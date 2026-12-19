@@ -13,8 +13,8 @@
 import { Match, Option, Result, Schema } from 'effect'
 import { expect } from 'vitest'
 import { Expr, Node, Path, Rec, Verdict } from '@doeixd/metakit'
-import { Abstract } from '@doeixd/metakit/abstract'
-import { sameAnswer } from '@doeixd/metakit/build'
+import { Abstract, domainOf } from '@doeixd/metakit/abstract'
+import { residualizeNode, sameAnswer } from '@doeixd/metakit/build'
 import * as Compile from '@doeixd/metakit/compile'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Kept from '@doeixd/metakit/kept'
@@ -92,6 +92,61 @@ export const residualOutcome = <Env, A>(
   known: Expr.PartialEnv<Env>,
   env: Env,
 ): Outcome => caught(() => referenceOutcome(Expr.residualize(expr, known), env))
+
+/**
+ * The known parts of `value` that leave out one thing at some depth: a
+ * record's field, or one field of a record inside a list, an `Option` or
+ * another record (a row known in part). A keyed list is kept whole: its rows
+ * held in part need its Schema (`Keyed.partial`). At most `limit`, outermost
+ * first.
+ */
+const partsOf = (value: unknown, limit = 24): ReadonlyArray<unknown> => {
+  const out: Array<unknown> = []
+  const walk = (current: unknown, rebuild: (part: unknown) => unknown): void => {
+    if (out.length >= limit || current === null || typeof current !== 'object') return
+    if (Option.isOption(current)) {
+      if (Option.isSome(current)) walk(current.value, part => rebuild(Option.some(part)))
+      return
+    }
+    if (Array.isArray(current)) {
+      current.forEach((each, at) =>
+        walk(each, part => rebuild(current.map((row, index) => (index === at ? part : row)))),
+      )
+      return
+    }
+    if (Object.getPrototypeOf(current) !== Object.prototype) return
+    const fields = Object.entries(current)
+    for (const [key, field] of fields) {
+      if (out.length >= limit) return
+      out.push(rebuild(Object.fromEntries(fields.filter(([name]) => name !== key))))
+      walk(field, part => rebuild({ ...Object.fromEntries(fields), [key]: part }))
+    }
+  }
+  walk(value, part => part)
+  return out
+}
+
+/**
+ * `Expr.residualize` over each known part of `env` that leaves out one thing
+ * at some depth (`partsOf`), then the reference over `env`: the first outcome
+ * that disagrees with `want`, or `want` where every part agrees. It declines
+ * an `env` outside the domain of an answer (`domainOf`).
+ */
+const residualOverParts = <Env, A>(
+  schema: Schema.Top,
+  expr: Expr.Expr<Env, A>,
+  env: Env,
+  want: Outcome,
+): Outcome => {
+  if (!domainOf(schema)(env)) return declined('outside the domain of an answer')
+  for (const part of partsOf(env)) {
+    const got = caught(() =>
+      referenceOutcome(Expr.fromNode<Env, A>(residualizeNode(expr.node, part)), env),
+    )
+    if (!agrees(want, got)) return got
+  }
+  return want
+}
 
 /** `Expr.judge` over `known`: `True` is true, `False` is not true, `Unknown` declines. */
 export const judgeOutcome = <Env>(
@@ -210,6 +265,8 @@ export const readers = [
   'residual over nothing',
   'residual over one field',
   'residual over everything',
+  /** Residualized over each known part that leaves out one thing at some depth (`partsOf`). */
+  'residual over a part at every depth',
   'judge over nothing',
   'judge over everything',
   'abstract',
@@ -287,6 +344,7 @@ export const lawCase = <S extends Schema.Top>(c: {
       'residual over nothing': () => residualOutcome(expr, nothing, c.env),
       'residual over one field': () => residualOutcome(expr, one, c.env),
       'residual over everything': () => residualOutcome(expr, everything, c.env),
+      'residual over a part at every depth': () => residualOverParts(c.schema, expr, c.env, want),
       'judge over nothing': asked(() => judgeOutcome(predicate, nothing)),
       'judge over everything': asked(() => judgeOutcome(predicate, everything)),
       abstract: asked(() => abstractOutcome(c.schema, predicate)),
