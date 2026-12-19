@@ -24,11 +24,6 @@ import { boundary, shapeCounts } from './support/shapes.js'
 const seed = 20261218
 const draws = 120
 
-const residual = [
-  'residual over nothing',
-  'residual over one field',
-  'residual over everything',
-] as const
 const kept = ['kept, fresh', 'kept, initialised', 'kept, stepped'] as const
 const visible = ['visible, made', 'visible, enqueued'] as const
 
@@ -49,27 +44,6 @@ const known: ReadonlyArray<Known> = [
     family: 'undeclaredOption',
     readers: ['abstract'],
     why: 'presence proved of a Struct({}) place holding an admitted Option.none',
-  },
-  {
-    issue: 788,
-    family: 'extraKeys',
-    readers: residual,
-    holds: /^\(a == a\)/,
-    why: 'reflexivity folded over a record whose undeclared key holds NaN or a NUL',
-  },
-  {
-    issue: 851,
-    family: 'anyEquality',
-    readers: ['compiled'],
-    holds: /^\(l == r\) @ .*("Map"|"Uint8Array"|"class"|"hidden"|"symbols"|\\ud800)/,
-    why: 'equality on a Map, typed array, class instance, symbol or hidden key, or inside an Option, is another kernel',
-  },
-  {
-    issue: 789,
-    family: 'optionInRecord',
-    readers: ['compiled'],
-    holds: /rec\.make/,
-    why: 'a record holding an Effect Option compared with a built record',
   },
   {
     issue: 805,
@@ -111,12 +85,6 @@ const known: ReadonlyArray<Known> = [
     readers: ['declared result'],
     holds: /r\.x/,
     why: 'Rec.with stores a logical null into a required UndefinedOr field',
-  },
-  {
-    issue: 804,
-    family: 'partialKeyed',
-    readers: ['twin'],
-    why: 'a partial keyed list under Option.some is counted as complete',
   },
   {
     issue: 799,

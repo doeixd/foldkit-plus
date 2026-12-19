@@ -11,16 +11,6 @@ import type { Pin } from '../keyedPin.js'
 import { type HeldList, rowsOf } from '../pathStore.js'
 import type { ForeignImplementations } from './eval.js'
 
-/** The environment a body reads for one element: `env` with the element under `binder`'s slot. */
-export const withEach = (
-  env: unknown,
-  element: unknown,
-  binder: Node.Binder,
-): Readonly<Record<PropertyKey, unknown>> =>
-  env !== null && typeof env === 'object' && !Array.isArray(env)
-    ? { ...(env as Record<PropertyKey, unknown>), [binder.slot]: element }
-    : { [binder.slot]: element }
-
 /** The elements a `Rows` node folds, read from its source, or the value it gives without them. */
 export type Elements = Data.TaggedEnum<{
   Held: { readonly elements: ReadonlyArray<unknown>; readonly whole: boolean }
@@ -183,7 +173,7 @@ export const answersBy = (
   const envOf = (index: number): unknown => {
     let known = envs.get(index)
     if (known === undefined) {
-      known = withEach(env, elements[index], rows.binder)
+      known = Node.withEach(env, elements[index], rows.binder)
       envs.set(index, known)
     }
     return known

@@ -9,7 +9,7 @@
  */
 import { Option } from 'effect'
 import * as Node from '../node.js'
-import { readHeld } from '../nodeText.js'
+import { readHeld, readValue } from '../nodeText.js'
 import { readable } from '../path.js'
 import { isHeldList, rowAtSegment } from '../pathStore.js'
 import { copyRead, onTheWay } from '../readOnce.js'
@@ -69,8 +69,10 @@ export const readSegment = (current: unknown, segment: string, reads?: Copying):
 
 /**
  * The value at `segments`: null where a step is absent, and held values
- * (`Option`, `Set`) read through the single boundary. In lazy mode (`reads`)
- * each part on the way is read once and the value read is a copy.
+ * (`Option`, `Set`) read through the single boundary. A list held in part
+ * is refused wherever it ends the read, inside an `Option` included. In lazy
+ * mode (`reads`) each part on the way is read once and the value read is a
+ * copy.
  */
 export const readSegments = (
   env: unknown,
@@ -84,7 +86,8 @@ export const readSegments = (
   }
   if (reads !== undefined) current = whole(current, reads)
   if (Node.isRefusal(current)) return current
-  return isHeldList(current) && !current.whole ? partialList() : readHeld(current)
+  const leaf = readable(current)
+  return isHeldList(leaf) && !leaf.whole ? partialList() : readValue(leaf)
 }
 
 /** Keep the NUL screen for arrays whose elements refer back to them. */
@@ -191,7 +194,11 @@ const evalRead = (
   Node.$match(node, {
     Lit: ({ value }) => valueOf(value),
     Path: ({ segments, bound }) =>
-      readSegments(bound === undefined ? env : Node.element(env, bound), segments, reads),
+      readSegments(
+        bound === undefined ? Node.rootOf(env) : Node.element(env, bound),
+        segments,
+        reads,
+      ),
     Call: ({ op, args }) => {
       const values = args.map(arg => evalRead(arg, env, foreign, reads))
       return Node.isForeign(op) ? applyForeign(op, values, foreign) : applyCallOp(op, values, args)

@@ -24,7 +24,7 @@ export default [
       {
         file: '../src/ops/partial.ts',
         find: `  return raw || isWhole(current, ast)
-    ? Option.some(raw ? normalizeRead(current) : readHeld(current))
+    ? Option.some(raw ? normalizeRead(current) : readValue(current))
     : Option.none()`,
         replace:
           '  return raw || isWhole(current, ast) ? Option.some(normalizeRead(current)) : Option.none()',

@@ -32,9 +32,13 @@ describe('W12 item 67: the read half and one equality', () => {
     expect(Schema.is(S)(env)).toBe(true)
     const want = referenceOutcome(goal, env)
     expect(want).toEqual({ kind: 'refused', reason: 'non-finite' })
-    stillDisagrees(788, want, abstractOutcome(S, goal))
-    stillDisagrees(788, want, judgeOutcome(goal, {}))
-    stillDisagrees(788, want, residualOutcome(goal, {}, env))
+    // No reader folds reflexivity over a record: each declines or keeps the comparison.
+    expect(abstractOutcome(S, goal).kind).toBe('declined')
+    expect(judgeOutcome(goal, {}).kind).toBe('declined')
+    expect(residualOutcome(goal, {}, env)).toEqual(want)
+    // A scalar read is still folded: its Schema shows it comparable.
+    const n = Path.from(Schema.Struct({ n: Schema.Int })).n
+    expect(judgeOutcome(Eq.is(n, n), {})).toEqual(value(true))
   })
 
   it('#789: the compiled equality reads an Option field as evaluation does', () => {
@@ -43,7 +47,10 @@ describe('W12 item 67: the read half and one equality', () => {
     const goal = Eq.is(p.a, Rec.make(R, { n: 1 }))
     const some = { a: { n: Option.some(1) } }
     expect(referenceOutcome(goal, some)).toEqual(value(true))
-    stillDisagrees(789, referenceOutcome(goal, some), compiledOutcome(goal, some))
+    expect(compiledOutcome(goal, some)).toEqual(value(true))
+    const none = { a: { n: Option.none() } }
+    expect(referenceOutcome(goal, none)).toEqual(value(false))
+    expect(compiledOutcome(goal, none)).toEqual(value(false))
     const nan = { a: { n: Option.some(NaN) } }
     // The issue's second case, a NaN inside the Some, now refuses alike.
     expect(referenceOutcome(goal, nan)).toEqual({ kind: 'refused', reason: 'non-finite' })
@@ -87,11 +94,21 @@ describe('W12 item 67: the read half and one equality', () => {
 
   it('#803: a fold body reads the root list it folds', () => {
     const xs = Path.from(Schema.Array(Schema.Int))
-    const goal = Arr.any(xs, () => Eq.is(xs, [2, 4]))
     const env = [2, 4]
-    // Every element sees the root [2, 4], so the body is true: the compiled reader is right here.
+    // Every element sees the root [2, 4], so the body is true.
+    const goal = Arr.any(xs, () => Eq.is(xs, [2, 4]))
+    expect(referenceOutcome(goal, env)).toEqual(value(true))
     expect(compiledOutcome(goal, env)).toEqual(value(true))
-    stillDisagrees(803, compiledOutcome(goal, env), referenceOutcome(goal, env))
+    expect(residualOutcome(goal, env, env)).toEqual(value(true))
+    const nested = Arr.sum(xs, () => Arr.count(xs))
+    expect(referenceOutcome(nested, env)).toEqual(value(4))
+    expect(residualOutcome(nested, env, env)).toEqual(value(4))
+    // A record root read whole inside a fold is the root, not the fold's scope.
+    const R = Schema.Struct({ ns: Schema.Array(Schema.Int) })
+    const r = Path.from(R)
+    const whole = Arr.every(r.ns, () => Eq.is(r, { ns: [1] }))
+    expect(referenceOutcome(whole, { ns: [1] })).toEqual(value(true))
+    expect(compiledOutcome(whole, { ns: [1] })).toEqual(value(true))
   })
 
   it('#804: a partial keyed list under Option.some is not counted as complete', () => {
@@ -100,8 +117,10 @@ describe('W12 item 67: the read half and one equality', () => {
     const p = Path.from(Schema.Struct({ a: L, b: Schema.Option(L) }))
     const env = { a: xs, b: Option.some(xs) }
     const bare = referenceOutcome(Arr.count(p.a), env)
-    expect(bare.kind).toBe('refused')
-    stillDisagrees(804, bare, referenceOutcome(Arr.count(p.b), env))
+    expect(bare).toEqual({ kind: 'refused', reason: 'unsupported' })
+    expect(referenceOutcome(Arr.count(p.b), env)).toEqual(bare)
+    expect(compiledOutcome(Arr.count(p.b), env).kind).not.toBe('value')
+    expect(referenceOutcome(Arr.count(p.b), { ...env, b: Option.none() })).toEqual(value(null))
   })
 
   it('#805: the compiled Arr.find reads an Option element as the reference does', () => {
@@ -118,26 +137,43 @@ describe('W12 item 67: the read half and one equality', () => {
     const p = Path.from(S)
 
     it('#850 (fixed by the one Option recogniser): a Some with an extra own key is screened for a NUL alike', () => {
-      const env = { l: Object.assign(Option.some('a\u0000'), { extra: 1 }), r: Option.some('x') }
-      const want = referenceOutcome(Eq.is(p.l, p.r), env)
+      const o = Path.from(Schema.Struct({ l: Schema.Option(Schema.String), r: Schema.String }))
+      const env = { l: Object.assign(Option.some('a\u0000'), { extra: 1 }), r: 'x' }
+      const want = referenceOutcome(Eq.is(o.l, o.r), env)
       expect(want).toEqual({ kind: 'refused', reason: 'unportable' })
-      expect(compiledOutcome(Eq.is(p.l, p.r), env)).toEqual(want)
+      expect(compiledOutcome(Eq.is(o.l, o.r), env)).toEqual(want)
     })
 
     it('#851: equality inside an Option and on a Map is the one kernel in both readers', () => {
-      const options = { l: Option.some('\uD800'), r: Option.some('�') }
-      expect(referenceOutcome(Eq.is(p.l, p.r), options)).toEqual(value(true))
-      stillDisagrees(
-        851,
-        referenceOutcome(Eq.is(p.l, p.r), options),
-        compiledOutcome(Eq.is(p.l, p.r), options),
-      )
-      const maps = { l: new Map([['a', 1]]), r: new Map([['a', 1]]) }
-      stillDisagrees(
-        851,
-        referenceOutcome(Eq.is(p.l, p.r), maps),
-        compiledOutcome(Eq.is(p.l, p.r), maps),
-      )
+      // Options inside a value read whole, below every place whose Schema declares a form.
+      const options = { l: [Option.some('\uD800')], r: [Option.some('�')] }
+      const goal = Eq.is(p.l, p.r)
+      expect(referenceOutcome(goal, options)).toEqual(value(true))
+      expect(compiledOutcome(goal, options)).toEqual(value(true))
+      // An Option in either form is one value to equality.
+      const forms = { l: [Option.some(1)], r: [{ _tag: 'Some', value: 1 }] }
+      expect(referenceOutcome(goal, forms)).toEqual(value(true))
+      expect(compiledOutcome(goal, forms)).toEqual(value(true))
+      // A value of no kind equality compares is refused by name in both.
+      class P {
+        constructor(readonly x: number) {}
+      }
+      const outside = { kind: 'refused', reason: 'unsupported' } as const
+      for (const [l, r] of [
+        [new Map([['a', 1]]), new Map([['a', 1]])],
+        [new Uint8Array([1]), new Uint8Array([1])],
+        [new P(1), { x: 1 }],
+      ] as const) {
+        expect(referenceOutcome(goal, { l, r })).toEqual(outside)
+        expect(compiledOutcome(goal, { l, r })).toEqual(outside)
+      }
+      // A symbol key is no part of a record's value; a hidden one no decoded value holds, so both readers' one read refuses it.
+      const symbols = { l: { x: 1, [Symbol('s')]: 2 }, r: { x: 1 } }
+      expect(referenceOutcome(goal, symbols)).toEqual(value(true))
+      expect(compiledOutcome(goal, symbols)).toEqual(value(true))
+      const hidden = { l: Object.defineProperty({ x: 1 }, 'y', { value: 2 }), r: { x: 1 } }
+      expect(referenceOutcome(goal, hidden)).toEqual(outside)
+      expect(compiledOutcome(goal, hidden)).toEqual(outside)
     })
 
     it('#852: an Effect Option where the Schema declares none is read alike (or refused by name)', () => {

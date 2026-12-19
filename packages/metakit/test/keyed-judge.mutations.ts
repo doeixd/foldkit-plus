@@ -92,8 +92,8 @@ export default [
     edits: [
       {
         file: evaluate,
-        find: 'return isHeldList(current) && !current.whole ? partialList() : readHeld(current)',
-        replace: 'return readHeld(current)',
+        find: 'return isHeldList(leaf) && !leaf.whole ? partialList() : readValue(leaf)',
+        replace: 'return readValue(leaf)',
       },
     ],
     tests: [test],

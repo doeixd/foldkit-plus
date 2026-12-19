@@ -6,8 +6,8 @@ export default [
     edits: [
       {
         file: '../src/nodeText.ts',
-        find: '  if (Object.is(unwrapped, -0)) return 0',
-        replace: '',
+        find: '  if (value === undefined) return null\n  if (Object.is(value, -0)) return 0',
+        replace: '  if (value === undefined) return null',
       },
     ],
     tests,
@@ -17,7 +17,7 @@ export default [
     edits: [
       {
         file: '../src/ops/partial.ts',
-        find: 'Option.some(raw ? normalizeRead(current) : readHeld(current))',
+        find: 'Option.some(raw ? normalizeRead(current) : readValue(current))',
         replace: 'Option.some(current)',
       },
     ],

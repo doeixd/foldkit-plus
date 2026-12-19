@@ -363,9 +363,9 @@ export default [
     'a part of a struct is read as the whole',
     partial,
     `  return raw || isWhole(current, ast)
-    ? Option.some(raw ? normalizeRead(current) : readHeld(current))
+    ? Option.some(raw ? normalizeRead(current) : readValue(current))
     : Option.none()`,
-    '  return Option.some(raw ? normalizeRead(current) : readHeld(current))',
+    '  return Option.some(raw ? normalizeRead(current) : readValue(current))',
   ),
   mutation(
     nullStrict,

@@ -21,7 +21,6 @@ import {
   pinnedAt,
   readRelatedSlot,
   relatedSlotKey,
-  withEach,
 } from './rows.js'
 
 const containsRelated = (node: Node.Node): boolean =>
@@ -200,7 +199,7 @@ export const partialRows = <T>(
     if (!Object.hasOwn(elements, index)) return keptOpen()
   }
   const answer = (node: Node.Node, index: number): T =>
-    reader.judge(node, withEach(outer, elements[index], rows.binder))
+    reader.judge(node, Node.withEach(outer, elements[index], rows.binder))
   const tests = Option.match(rows.where, {
     onNone: () => Array.from({ length: elements.length }, () => reader.value(true)),
     onSome: where => Array.from({ length: elements.length }, (_, index) => answer(where, index)),

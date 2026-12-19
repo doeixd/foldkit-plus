@@ -269,8 +269,10 @@ export const lawCase = <S extends Schema.Top>(c: {
     const expr = Expr.fromNode<S['Type'], unknown>(node)
     const predicate = Expr.fromNode<S['Type'], boolean | null>(node)
     const want = referenceOutcome(expr, c.env)
+    // A predicate refused on an admitted environment is still asked: a `True` there does not hold.
     const isPredicate =
-      want.kind === 'value' && (typeof want.value === 'boolean' || want.value === null)
+      (want.kind === 'value' && (typeof want.value === 'boolean' || want.value === null)) ||
+      (want.kind === 'refused' && Node.$is('Call')(node) && node.op.returns === 'boolean')
     const [nothing, one, everything] = c.known
     const visible = lazily(() =>
       c.visible === undefined
@@ -349,7 +351,12 @@ const keptOutcomes = <Env>(
   try {
     const { sourcePath, pipeline } = Kept.fromExpr(expr)
     const list = Option.getOrUndefined(Path.readAt(sourcePath, env, true))
-    const rows = Array.isArray(list) ? list : Keyed.isKeyed(list) ? Keyed.toArray(list) : undefined
+    // A list held in part is not its rows: no caller hands a pipeline its known rows as the list.
+    const rows = Array.isArray(list)
+      ? list
+      : Keyed.isKeyed(list) && list.whole
+        ? Keyed.toArray(list)
+        : undefined
     if (rows === undefined) {
       const why = declined('the source is no list the caller can hand over')
       return [why, why, why]

@@ -18,7 +18,7 @@ import { Option, Result, type SchemaAST } from 'effect'
 import { Absent } from './absent.js'
 import { uncertainAncestorPrefixes } from './footprint.js'
 import * as Node from './node.js'
-import { ownFold } from './nodeTree.js'
+import { ownFold, withEach } from './nodeTree.js'
 import { anyFold, patchFold } from './ops/folds.js'
 import { makeOp } from './ops/rec.js'
 import { isHeldList, readAt, type HeldList } from './pathStore.js'
@@ -95,15 +95,6 @@ export const wrapRefused = (refused: Refused): Node.Refusal =>
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
-
-const withEach = (
-  env: unknown,
-  element: unknown,
-  binder: Node.Binder,
-): Readonly<Record<PropertyKey, unknown>> =>
-  env !== null && typeof env === 'object' && !Array.isArray(env)
-    ? { ...(env as Record<PropertyKey, unknown>), [binder.slot]: element }
-    : { [binder.slot]: element }
 
 const withoutEach = (env: unknown, binder: Node.Binder): unknown => {
   if (env === null || typeof env !== 'object' || !Object.hasOwn(env, binder.slot)) return env

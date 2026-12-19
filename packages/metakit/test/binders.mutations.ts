@@ -7,8 +7,8 @@ export default [
     edits: [
       {
         file: '../src/ops/eval.ts',
-        find: 'readSegments(bound === undefined ? env : Node.element(env, bound), segments, reads),',
-        replace: 'readSegments(env, segments, reads),',
+        find: 'bound === undefined ? Node.rootOf(env) : Node.element(env, bound),',
+        replace: 'env,',
       },
     ],
     tests,

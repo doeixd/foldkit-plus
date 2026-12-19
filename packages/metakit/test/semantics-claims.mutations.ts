@@ -52,8 +52,8 @@ export default [
   edit(
     'a path leaves negative zero unchanged',
     'nodeText.ts',
-    '  if (Object.is(unwrapped, -0)) return 0',
-    '',
+    '  if (value === undefined) return null\n  if (Object.is(value, -0)) return 0',
+    '  if (value === undefined) return null',
   ),
   edit(
     'a Match permits a case label containing a NUL',
@@ -150,14 +150,14 @@ export default [
   edit(
     'a bound path reads the environment, not its element',
     'ops/eval.ts',
-    'readSegments(bound === undefined ? env : Node.element(env, bound), segments, reads),',
-    'readSegments(env, segments, reads),',
+    'bound === undefined ? Node.rootOf(env) : Node.element(env, bound),',
+    'Node.rootOf(env),',
   ),
   edit(
     'an outer fold keeps the element an inner fold with the same binder binds',
-    'ops/rows.ts',
-    '? { ...(env as Record<PropertyKey, unknown>), [binder.slot]: element }',
-    '? { [binder.slot]: element, ...(env as Record<PropertyKey, unknown>) }',
+    'nodeTree.ts',
+    "  ...(env !== null && typeof env === 'object' && !Array.isArray(env) ? env : {}),\n  [ROOT]: rootOf(env),\n  [binder.slot]: element,",
+    "  [ROOT]: rootOf(env),\n  [binder.slot]: element,\n  ...(env !== null && typeof env === 'object' && !Array.isArray(env) ? env : {}),",
   ),
   edit(
     "a body's path to the element is used after the body is built",

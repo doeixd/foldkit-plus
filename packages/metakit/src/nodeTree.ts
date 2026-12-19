@@ -368,6 +368,34 @@ export const held = (env: unknown, binder: Binder): Option.Option<unknown> =>
 export const element = (env: unknown, binder: Binder): unknown =>
   Option.getOrThrowWith(held(env, binder), escaped)
 
+/** The key a fold's scope holds the environment its outermost fold was given under. */
+const ROOT: unique symbol = Symbol('metakit/foldRoot') // local: a fold scope's own key, never stored or sent
+
+/**
+ * The environment `env` reads at its root: the one the outermost fold was
+ * given where `env` is a fold's scope, so a body's unbound read reads that
+ * environment whatever its shape (a list, a scalar), never the scope.
+ */
+export const rootOf = (env: unknown): unknown =>
+  env !== null && typeof env === 'object' && Object.hasOwn(env, ROOT)
+    ? (env as Readonly<Record<typeof ROOT, unknown>>)[ROOT]
+    : env
+
+/**
+ * The environment a fold's body reads for one element: `env`'s fields and
+ * the elements of the folds around it, the element under `binder`'s slot,
+ * and the environment its unbound reads read (`rootOf`).
+ */
+export const withEach = (
+  env: unknown,
+  element: unknown,
+  binder: Binder,
+): Readonly<Record<PropertyKey, unknown>> => ({
+  ...(env !== null && typeof env === 'object' && !Array.isArray(env) ? env : {}),
+  [ROOT]: rootOf(env),
+  [binder.slot]: element,
+})
+
 /** The error of a bound read outside every fold or write that binds it. */
 export const escaped = (): Error =>
   new Error('[metakit] a path bound to an element was read outside the fold or write that binds it')

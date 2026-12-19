@@ -5,7 +5,7 @@
  */
 import { Option, Redacted, SchemaAST } from 'effect'
 import * as Node from '../node.js'
-import { readHeld } from '../nodeText.js'
+import { readValue } from '../nodeText.js'
 import * as Path from '../path.js'
 import { readerAst } from '../pathSchema.js'
 import { isHeldList, rowAtSegment } from '../pathStore.js'
@@ -288,7 +288,7 @@ export const lookupPartial = (
   current = Path.readable(current)
   if (current === undefined) return Option.none()
   return raw || isWhole(current, ast)
-    ? Option.some(raw ? normalizeRead(current) : readHeld(current))
+    ? Option.some(raw ? normalizeRead(current) : readValue(current))
     : Option.none()
 }
 
@@ -306,7 +306,7 @@ const readPartial = (
   reads: Copying | undefined,
 ): Option.Option<unknown> =>
   path.bound === undefined
-    ? lookupPartial(partial, path.segments, path.ast, false, reads)
+    ? lookupPartial(Node.rootOf(partial), path.segments, path.ast, false, reads)
     : Option.flatMap(Node.held(partial, path.bound), element =>
         lookupPartial(element, path.segments, path.ast, false, reads),
       )

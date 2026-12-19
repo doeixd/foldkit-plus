@@ -50,8 +50,8 @@ export default [
     edits: [
       {
         file: '../src/ops/eval.ts',
-        find: 'readSegments(bound === undefined ? env : Node.element(env, bound), segments, reads)',
-        replace: 'readSegments(bound === undefined ? env : Node.element(env, bound), segments)',
+        find: '        segments,\n        reads,\n      ),',
+        replace: '        segments,\n      ),',
       },
     ],
     tests,

@@ -70,8 +70,10 @@ export {
   rowsFolds,
   rowsSource,
   ownerOf,
+  rootOf,
   unbound,
   unknownFold,
+  withEach,
 } from './nodeTree.js'
 export type {
   Binder,
