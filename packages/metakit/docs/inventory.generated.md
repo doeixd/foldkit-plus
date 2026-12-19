@@ -1779,6 +1779,8 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `foreignAllowlist` | const |
 | `foreignName` | const |
 | `foreignTable` | const |
+| `formsInserted` | const |
+| `formsJoined` | const |
 | `held` | const |
 | `holdsNul` | const |
 | `illTyped` | const |
