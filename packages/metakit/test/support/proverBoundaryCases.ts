@@ -42,10 +42,19 @@ export type Predicate<T> = <Env>(p: Path.PathAccessor<Env, T>) => Goal<Env>
 /** A state Schema whose Type is `T`. */
 export type SchemaOf<T> = Path.SchemaOf & { readonly Type: T }
 
+/**
+ * The boundary shapes wholly outside the domain of an answer (`covers`): the
+ * families still draw them, each only among a case's `outside` states, which
+ * `prover-domain.test.ts` holds to that and to evaluation.
+ */
+export const outsideTheDomain: ReadonlyArray<Countable> = [table.extraKeys, table.optionExtraKey]
+
 /** The answers of a prover's test that draws the boundary shapes here: each it can reach is drawn. */
 export const proverBoundaryDrawn: BoundaryAnswers = {
   undeclaredShape: table.undeclaredShape,
-  extraKeys: table.extraKeys,
+  extraKeys: doesNotApply(
+    'outside the domain of an answer (`covers`): a record holding a key its Schema does not declare is not its declared form, though evaluation reads the key (`prover-domain.test.ts`)',
+  ),
   absentAncestor: table.absentAncestor,
   partialKeyedUnderOption: doesNotApply(
     'a prover is asked of states the Schema admits whole, not of a list known in part',

@@ -13,7 +13,7 @@ import { Eq, Expr, Path } from '@doeixd/metakit'
 import { covers } from '@doeixd/metakit/abstract'
 import { show } from './support/holdLaw.js'
 import { seeded } from './support/holdLawCases.js'
-import { boundaryFamilies } from './support/proverBoundaryCases.js'
+import { boundaryFamilies, outsideTheDomain } from './support/proverBoundaryCases.js'
 
 /** States outside the domain that evaluation answers of without refusing, each to be filed. */
 const answeredAnyway: ReadonlyArray<{
@@ -67,6 +67,24 @@ describe('a key the Schema does not declare', () => {
 })
 
 describe('the domain of an answer', () => {
+  it('holds no state drawn in a shape outside it, and draws each such shape', () => {
+    const inside = new Map<unknown, number>()
+    const outside = new Map<unknown, number>()
+    const count = (into: Map<unknown, number>, shapes: ReadonlyArray<unknown>) => {
+      for (const shape of new Set(shapes)) into.set(shape, (into.get(shape) ?? 0) + 1)
+    }
+    for (const family of boundaryFamilies(seeded(1))) {
+      family()(c => {
+        for (const held of c.states) count(inside, held.shapes)
+        for (const held of c.outside) count(outside, held.shapes)
+      })
+    }
+    for (const shape of outsideTheDomain) {
+      expect(inside.get(shape) ?? 0, shape.label).toBe(0)
+      expect(outside.get(shape) ?? 0, shape.label).toBeGreaterThan(0)
+    }
+  })
+
   it('holds the boundary states outside it that evaluation refuses by name', () => {
     const found = new Set<(typeof answeredAnyway)[number]>()
     let refused = 0

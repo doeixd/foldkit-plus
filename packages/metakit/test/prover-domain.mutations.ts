@@ -23,6 +23,17 @@ export default [
     tests: ['packages/metakit/test/prover-domain.test.ts'],
   },
   {
+    name: 'the boundary sweeps ask a reader of states outside the domain of its answer',
+    edits: [
+      {
+        file: './support/proverBoundaryCases.ts',
+        find: '    states: admitted.filter(within),',
+        replace: '    states: admitted,',
+      },
+    ],
+    tests: ['packages/metakit/test/prover-domain.test.ts'],
+  },
+  {
     name: "a refusal for an operation the host holds no implementation of counts as the goal's failure",
     edits: [
       {

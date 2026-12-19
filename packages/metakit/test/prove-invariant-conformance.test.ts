@@ -763,15 +763,6 @@ const boundaryProved = 66
 /** The wrong answers the boundary shapes find, each to be filed; a fix makes its entry stale. */
 const boundaryKnown: ReadonlyArray<KnownFinding> = [
   {
-    id: 'PB-extra-key-reflexive',
-    readers: ['invariant'],
-    family: 'extraKeys',
-    holds: /^\(a == a\) @ .*"NaN"/,
-    why: 'reflexivity proved of a record holding an undeclared key whose NaN evaluation refuses',
-    replay:
-      'seed 20261231, draw 23, extraKeys: (a == a) @ {"k":1,"a":{"x":1,"y":{"number":"NaN"}}} => {"refused":"non-finite"}',
-  },
-  {
     id: 'PB-declare-null',
     readers: ['invariant'],
     family: 'transportedFact',
