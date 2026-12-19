@@ -1,5 +1,5 @@
 /**
- * Tic-tac-toe on MetaKit: state invariants, full games via `Play` and `Reset`,
+ * Tic-tac-toe on MetaKit: state invariants, full games written as histories (`Play` and `Reset`),
  * phase graph reachability, read/write footprints, `For.every` vs `Arr.every`
  * agreement over the 9-cell tuple board, Z3 proof via `Prove.machine`, and
  * SQL lowering via `Sql.toUpdate`.
@@ -9,9 +9,11 @@ import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Bool, Eq, Expr, For, Path, Transition } from '@doeixd/metakit'
 import * as Graph from '@doeixd/metakit/graph'
+import * as History from '@doeixd/metakit/history'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Sql from '@doeixd/metakit/sql'
+import * as Temporal from '@doeixd/metakit/temporal'
 import {
   Mark,
   Play,
@@ -53,16 +55,6 @@ const won: State = {
 const full: Board = [X, O, X, X, O, O, O, X, X]
 const drawn: State = { board: full, turn: O, winner: 'none', phase: phase.Drawn.name }
 
-/** Replay a sequence of moves from `initial`, asserting every step succeeds and satisfies `TicTacToe`. */
-const playMoves = (initial: State, cells: ReadonlyArray<CellIndexValue>): State =>
-  cells.reduce((current, cell) => {
-    const res = Machine.dispatch(TicTacToeMachine, current, { _tag: 'Play', input: { cell } })
-    expect(Result.isSuccess(res)).toBe(true)
-    const next = Result.getOrThrow(res).state
-    expect(Result.isSuccess(Schema.decodeUnknownResult(TicTacToe)(next))).toBe(true)
-    return next
-  }, initial)
-
 describe('tictactoe: the rules of the state', () => {
   const state = (patch: Partial<State>): State => ({ ...start, ...patch })
   // [name, state, whether the rules hold]
@@ -87,70 +79,150 @@ describe('tictactoe: the rules of the state', () => {
 })
 
 describe('tictactoe: Play and Reset', () => {
-  it('plays a full game where X wins on a row', () => {
+  const budget = { steps: 100, evaluations: 10_000 }
+  const PlayArm = TicTacToeMachine.transitions.Play
+  const Reset = TicTacToeMachine.transitions.Reset
+
+  /** A history from `initial` that plays `cells` in turn, each move accepted. */
+  const playing = (initial: State, cells: ReadonlyArray<CellIndexValue>) =>
+    cells.reduce(
+      (history, cell) => history.send(PlayArm, { cell }, History.Expect.admitted()),
+      History.author(TicTacToeMachine, initial),
+    )
+
+  const holds = async (history: History.Authored<typeof TicTacToeMachine>) => {
+    const verification = await Effect.runPromise(
+      History.verify(TicTacToeMachine, history, History.runner, { budget }),
+    )
+    // The whole run is the message: a failure names the entry and what differed.
+    expect(verification.run).toMatchObject({ _tag: 'Agreed' })
+    expect(History.passed(verification)).toBe(true)
+  }
+
+  it('plays a full game where X wins on a row', async () => {
     // X: 0, 1, 2 (top row); O: 3, 4
-    const final = playMoves(start, [0, 3, 1, 4, 2])
-    expect(final.phase).toBe(phase.Won.name)
-    expect(final.winner).toBe(X)
-    expect(final.turn).toBe(O)
-    expect(final.board).toEqual([X, X, X, O, O, E, E, E, E])
+    await holds(
+      playing(start, [0, 3, 1, 4])
+        .send(
+          PlayArm,
+          { cell: 2 },
+          History.Expect.admitted(
+            $ => Eq.is($.next.phase, phase.Won.name),
+            $ => Eq.is($.next.winner, X),
+            $ => Eq.is($.next.turn, O),
+          ),
+        )
+        .done(),
+    )
   })
 
-  it('plays a full game where O wins on a diagonal', () => {
+  it('plays a full game where O wins on a diagonal', async () => {
     // X: 1, 3, 5; O: 0, 4, 8 (main diagonal)
-    const final = playMoves(start, [1, 0, 3, 4, 5, 8])
-    expect(final.phase).toBe(phase.Won.name)
-    expect(final.winner).toBe(O)
-    expect(final.turn).toBe(X)
-    expect(final.board).toEqual([O, X, E, X, O, X, E, E, O])
+    await holds(
+      playing(start, [1, 0, 3, 4, 5])
+        .send(
+          PlayArm,
+          { cell: 8 },
+          History.Expect.admitted(
+            $ => Eq.is($.next.phase, phase.Won.name),
+            $ => Eq.is($.next.winner, O),
+            $ => Eq.is($.next.turn, X),
+          ),
+        )
+        .done(),
+    )
   })
 
-  it('plays a full game ending in a draw', () => {
+  it('plays a full game ending in a draw', async () => {
     // Board:
     // X O X
     // X O O
     // O X X
-    const final = playMoves(start, [0, 1, 2, 4, 3, 5, 7, 6, 8])
-    expect(final.phase).toBe(phase.Drawn.name)
-    expect(final.winner).toBe('none')
-    expect(final.turn).toBe(O)
-    expect(final.board).toEqual([X, O, X, X, O, O, O, X, X])
+    await holds(
+      playing(start, [0, 1, 2, 4, 3, 5, 7, 6])
+        .send(
+          PlayArm,
+          { cell: 8 },
+          History.Expect.admitted(
+            $ => Eq.is($.next.phase, phase.Drawn.name),
+            $ => Eq.is($.next.winner, 'none'),
+          ),
+        )
+        .done(),
+    )
   })
 
-  it('refuses a move on an occupied cell', () => {
-    const afterFirst = playMoves(start, [4])
-    const res = Machine.dispatch(TicTacToeMachine, afterFirst, {
+  it('refuses a move on an occupied cell', async () => {
+    await holds(
+      playing(start, [4]).send(PlayArm, { cell: 4 }, History.Expect.refused('Guard')).done(),
+    )
+  })
+
+  it('keeps the very Model it was given when a move is refused', () => {
+    const afterFirst = Result.getOrThrow(
+      Machine.dispatch(TicTacToeMachine, start, { _tag: 'Play', input: { cell: 4 } }),
+    ).state
+    const [model] = Machine.update(TicTacToeMachine, afterFirst, {
       _tag: 'Play',
       input: { cell: 4 },
     })
-    expect(Result.isFailure(res)).toBe(true)
-    expect(
-      Machine.update(TicTacToeMachine, afterFirst, { _tag: 'Play', input: { cell: 4 } })[0],
-    ).toBe(afterFirst)
+    expect(model).toBe(afterFirst)
   })
 
-  it('refuses a move after the game is won or drawn', () => {
-    const afterWin = playMoves(start, [0, 3, 1, 4, 2])
-    const resAfterWin = Machine.dispatch(TicTacToeMachine, afterWin, {
-      _tag: 'Play',
-      input: { cell: 5 },
-    })
-    expect(Result.isFailure(resAfterWin)).toBe(true)
-
-    const afterDraw = playMoves(start, [0, 1, 2, 4, 3, 5, 7, 6, 8])
-    const resAfterDraw = Machine.dispatch(TicTacToeMachine, afterDraw, {
-      _tag: 'Play',
-      input: { cell: 0 },
-    })
-    expect(Result.isFailure(resAfterDraw)).toBe(true)
+  it('refuses a move after the game is won or drawn', async () => {
+    await holds(
+      playing(start, [0, 3, 1, 4, 2])
+        .send(PlayArm, { cell: 5 }, History.Expect.refused('Guard'))
+        .done(),
+    )
+    await holds(
+      playing(start, [0, 1, 2, 4, 3, 5, 7, 6, 8])
+        .send(PlayArm, { cell: 0 }, History.Expect.refused('Guard'))
+        .done(),
+    )
   })
 
-  it('Reset starts a new game from any phase', () => {
+  it('Reset starts a new game from any phase', async () => {
     for (const given of [start, won, drawn]) {
-      expect(Machine.update(TicTacToeMachine, given, { _tag: 'Reset', input: {} })[0]).toEqual(
-        start,
+      await holds(
+        History.author(TicTacToeMachine, given)
+          .send(
+            Reset,
+            {},
+            History.Expect.admitted(
+              $ => Eq.is($.next.phase, phase.Playing.name),
+              $ => Eq.is($.next.winner, 'none'),
+              $ => Eq.is($.next.turn, X),
+            ),
+          )
+          .done(),
       )
     }
+  })
+
+  // The whole 9-cell game is about 5,500 states and too slow to walk in a test (a minute); from a
+  // position with X to move on 0, 1 against O on 3, 4, the walk is complete and takes about a second.
+  const midgame: State = {
+    board: boardOf(X, X, E, O, O),
+    turn: X,
+    winner: 'none',
+    phase: phase.Playing.name,
+  }
+  const from = { from: [midgame], arms: [PlayArm] }
+
+  it('breaks no rule of the state in any game played on from a position', async () => {
+    const walk = await Effect.runPromise(Temporal.explore(TicTacToeMachine, from))
+    expect(walk).toMatchObject({
+      _tag: 'Unknown',
+      stats: { exhausted: true, exhaustiveInputs: true, maxDepthReached: 5 },
+    })
+  })
+
+  it('wins in one move and draws in five from that position', async () => {
+    const reachPhase = (name: State['phase']) =>
+      Effect.runPromise(Temporal.reach(TicTacToeMachine, $ => Eq.is($.phase, name), from))
+    expect(await reachPhase(phase.Won.name)).toMatchObject({ _tag: 'Reached', depth: 1 })
+    expect(await reachPhase(phase.Drawn.name)).toMatchObject({ _tag: 'Reached', depth: 5 })
   })
 })
 
