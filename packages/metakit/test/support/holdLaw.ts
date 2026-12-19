@@ -139,13 +139,15 @@ export const show = (held: unknown): string =>
     return typeof each === 'object' && each !== null ? described(each) : plainly(json)
   })
 
-/** A leaf JSON keeps but cannot spell (NaN, an infinity, undefined), named. */
+/** A leaf JSON keeps but cannot spell (NaN, an infinity, undefined, a bigint), named. */
 const plainly = (each: unknown): unknown =>
   typeof each === 'number' && !Number.isFinite(each)
     ? { number: String(each) }
     : each === undefined
       ? { undefined: true }
-      : each
+      : typeof each === 'bigint'
+        ? { bigint: String(each) }
+        : each
 
 /** An object as the readers may see it: what an `Option` holds beside its parts, a collection's members, a class, symbol and hidden keys. */
 const described = (each: object): unknown => {
