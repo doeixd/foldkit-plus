@@ -1,5 +1,6 @@
 /**
- * The machine's Schema owns every arm's step (#873), broken in turn:
+ * The machine's Schema owns every arm's step (#873), and a `Machine.each`
+ * child's Schema the row it steps (#876), broken in turn:
  * `pnpm mutate packages/metakit/test/machine-owner.mutations.ts`.
  */
 const tests = ['packages/metakit/test/machine-owner.test.ts']
@@ -24,6 +25,72 @@ export default [
         find: '            stateSchema: arm.stateSchema,\n            carried: [{ schema: stateSchema, at: [] }, ...arm.carried],',
         replace:
           '            stateSchema: Option.some(stateSchema),\n            carried: arm.carried,',
+      },
+    ],
+    tests,
+  },
+  {
+    name: '#876: Machine.each keeps no child Schema at the row it steps (the old binding)',
+    edits: [
+      {
+        file: '../src/machineEach.ts',
+        find: '  const fold = parentKeeps\n',
+        replace: '  const fold = true\n',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "#876: the child's Schema is taken as kept wherever the parent's list has a row Schema",
+    edits: [
+      {
+        file: '../src/machineEach.ts',
+        find: '.every(schema => schema !== undefined && Option.contains(rowAstOfList, schema.ast))',
+        replace: '.every(() => Option.isSome(rowAstOfList))',
+      },
+    ],
+    tests,
+  },
+  {
+    name: '#876: the row check reads every row of a held list, not the one its key pins',
+    edits: [
+      {
+        file: '../src/machineEachFold.ts',
+        find: '      if (Option.isSome(after)) return [after.value]',
+        replace: '      if (Option.isSome(after)) return next.toArray()',
+      },
+    ],
+    tests,
+  },
+  {
+    name: '#876: a refused row is named at its key alone, not under its list',
+    edits: [
+      {
+        file: '../src/machineEachFold.ts',
+        find: '[...list.place, key], list.target',
+        replace: '[key], list.target',
+      },
+    ],
+    tests,
+  },
+  {
+    name: '#876: Compile.machine lowers an each patch with no row check',
+    edits: [
+      {
+        file: '../src/compileRows.ts',
+        find: '...(eachRow === undefined ? [] : [',
+        replace: '...(true ? [] : [',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "#876: a lowered row check names the row without its list's place",
+    edits: [
+      {
+        file: '../src/loweredWritten.ts',
+        find: 'concat(storedPlace(base, list), [',
+        replace: 'concat([], [',
       },
     ],
     tests,

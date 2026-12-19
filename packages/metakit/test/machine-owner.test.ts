@@ -127,3 +127,132 @@ describe("a machine's Schema owns every arm's step (#873)", () => {
     expect(Result.isFailure(stepped) && stepped.failure.why._tag).toBe('Invalid')
   })
 })
+
+describe("a Machine.each child's Schema holds at the row it steps (#876)", () => {
+  const WideRows = Arr.keyed(Wide, row => row.id)
+  const Outer = Schema.Struct({ items: WideRows })
+  const Child = Machine.make({
+    state: Narrow,
+    transitions: { SetFive: SetTo(5), SetOne: SetTo(1) },
+  })
+  const ByPath = Machine.make({
+    state: Outer,
+    transitions: Machine.each(Path.from(Outer).items, Child).transitions,
+  })
+  const BySchema = Machine.make({
+    states: Machine.states({ Open: { items: Machine.each(WideRows, Child) } }),
+    transitions: () => ({}),
+  })
+  // Row `y` holds what the parent's rows admit and the child's Schema does not.
+  const rows = [start, { id: 'y', a: 3 }]
+  const refusedAt = (place: ReadonlyArray<unknown>, key: string) => ({
+    _tag: 'Invalid',
+    origin: { _tag: 'Write', target: ['items'] },
+    at: [
+      ...place,
+      { _tag: 'Field', name: 'items' },
+      { _tag: 'Key', key },
+      { _tag: 'Field', name: 'a' },
+    ],
+  })
+  const itemsOf = (state: typeof Outer.Type) => Keyed.toArray(state.items)
+
+  it('Machine.dispatch over a Path refuses the row the child Schema rejects, and checks no other row', () => {
+    const outer = { items: Keyed.make(WideRows, rows) }
+    const five = Machine.dispatch(ByPath, outer, { _tag: 'SetFive', input: { id: 'x' } })
+    expect(Result.isFailure(five) && five.failure.why).toEqual(refusedAt([], 'x'))
+    const fiveOnY = Machine.dispatch(ByPath, outer, { _tag: 'SetFive', input: { id: 'y' } })
+    expect(Result.isFailure(fiveOnY) && fiveOnY.failure.why).toEqual(refusedAt([], 'y'))
+    // Row `y` is out of the child's Schema, but a step on `x` does not read it.
+    const one = Machine.dispatch(ByPath, outer, { _tag: 'SetOne', input: { id: 'x' } })
+    expect(itemsOf(Result.getOrThrow(one).state)).toEqual(rows)
+    const oneOnY = Machine.dispatch(ByPath, outer, { _tag: 'SetOne', input: { id: 'y' } })
+    expect(itemsOf(Result.getOrThrow(oneOnY).state)).toEqual([start, { id: 'y', a: 1 }])
+  })
+
+  it("checks the child's Schema on the row the step changed, never on every row", () => {
+    let checked = 0
+    const Counted = Schema.Struct({
+      id: Schema.String,
+      a: Schema.Int.check(Schema.makeFilter(() => (checked++, true))),
+    })
+    const Counting = Machine.make({ state: Counted, transitions: { SetOne: SetTo(1) } })
+    const Parent = Machine.make({
+      state: Outer,
+      transitions: Machine.each(Path.from(Outer).items, Counting).transitions,
+    })
+    const many = Array.from({ length: 1_000 }, (_, i) => ({ id: `id${i}`, a: 2 }))
+    const outer = { items: Keyed.make(WideRows, many) }
+    checked = 0
+    const one = Machine.dispatch(Parent, outer, { _tag: 'SetOne', input: { id: 'id500' } })
+    expect(Result.isSuccess(one)).toBe(true)
+    expect(checked).toBeGreaterThan(0)
+    expect(checked).toBeLessThan(5)
+  })
+
+  it('Machine.update keeps the state it was given', () => {
+    const outer = { items: Keyed.make(WideRows, rows) }
+    expect(Machine.update(ByPath, outer, { _tag: 'SetFive', input: { id: 'x' } })[0]).toBe(outer)
+  })
+
+  it('Machine.stepObserved refuses as the step does', () => {
+    const outer = { items: Keyed.make(WideRows, rows) }
+    const five = Machine.stepObserved(ByPath.transitions.SetFive, outer, { id: 'x' })
+    expect(Result.isFailure(five) && five.failure.why).toEqual(refusedAt([], 'x'))
+  })
+
+  it('a Machine.each over a list Schema, as a member of Machine.states, refuses at the row', () => {
+    const open = BySchema.states.Open({ items: Keyed.make(WideRows, rows) })
+    const five = Machine.dispatch(BySchema, open, { _tag: 'SetFive', input: { id: 'x' } })
+    expect(Result.isFailure(five) && five.failure.why).toEqual(refusedAt([], 'x'))
+    const one = Machine.dispatch(BySchema, open, { _tag: 'SetOne', input: { id: 'y' } })
+    expect(Result.isSuccess(one)).toBe(true)
+  })
+
+  it('Compile.machine of an each refuses as the machine does', () => {
+    const compiled = Compile.machine(ByPath)
+    const outer = { items: Keyed.make(WideRows, rows) }
+    const five = compiled(outer, { _tag: 'SetFive', input: { id: 'x' } })
+    expect(five.ok ? five.state : five.why).toEqual(refusedAt([], 'x'))
+    const one = compiled(outer, { _tag: 'SetOne', input: { id: 'y' } })
+    expect(one.ok ? one.state.items.toArray() : one.why).toEqual([start, { id: 'y', a: 1 }])
+  })
+
+  it("a child write the each patch fold checks itself (a field under the row) keeps the child's Schema", () => {
+    const WideIn = Schema.Struct({ id: Schema.String, inner: Schema.Struct({ a: Schema.Int }) })
+    const NarrowIn = Schema.Struct({
+      id: Schema.String,
+      inner: Schema.Struct({ a: Schema.Literal(1) }),
+    })
+    const Rows = Arr.keyed(WideIn, row => row.id)
+    const Nested = Schema.Struct({ items: Rows })
+    const SetInner = (n: number) =>
+      Transition.make({
+        state: WideIn,
+        input: NoInput,
+        apply: ({ state }) => [Transition.set(state.inner.a, n)],
+      })
+    const InChild = Machine.make({
+      state: NarrowIn,
+      transitions: { SetFive: SetInner(5), SetOne: SetInner(1) },
+    })
+    const Parent = Machine.make({
+      state: Nested,
+      transitions: Machine.each(Path.from(Nested).items, InChild).transitions,
+    })
+    const outer = { items: Keyed.make(Rows, [{ id: 'x', inner: { a: 1 } }]) }
+    const five = Machine.dispatch(Parent, outer, { _tag: 'SetFive', input: { id: 'x' } })
+    expect(Result.isFailure(five) && five.failure.why).toEqual({
+      _tag: 'Invalid',
+      origin: { _tag: 'Write', target: ['items'] },
+      at: [
+        { _tag: 'Field', name: 'items' },
+        { _tag: 'Key', key: 'x' },
+        { _tag: 'Field', name: 'inner' },
+        { _tag: 'Field', name: 'a' },
+      ],
+    })
+    const one = Machine.dispatch(Parent, outer, { _tag: 'SetOne', input: { id: 'x' } })
+    expect(Result.isSuccess(one)).toBe(true)
+  })
+})

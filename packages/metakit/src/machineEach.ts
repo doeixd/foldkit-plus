@@ -20,6 +20,7 @@ import {
   type TransitionEmit,
 } from './machineTypes.js'
 import * as Node from './node.js'
+import { elementAstOfList } from './nodeListAst.js'
 import { rowsOver } from './ops/arr.js'
 import { declaredKeyOfNode, keyDeclarationOfAst, keyDeclarationOfNode } from './ops/arrKeyed.js'
 import type { EachPlace } from './machineMakeStateTypes.js'
@@ -34,16 +35,16 @@ import {
   eachPatchFold,
   EXPLICIT_UNDEFINED,
   fieldHoldsOf,
+  keepingRows,
   packEachPatch,
   wrapRefused,
 } from './machineEachFold.js'
+import { stateToEach } from './machineEachRewrite.js'
 import { substitute } from './machineEachSubstitute.js'
 import {
-  childInputNodeOf,
   childInputOf,
   keyPropertyOf,
   placedInputSchema,
-  placedRead,
   rewriteFootprintReads,
   stripKey,
   type EachTarget,
@@ -99,121 +100,6 @@ type EachResult<
   : L extends Schema.Top
     ? EachPlace<L, RowOfTarget<L>, KeyOfTarget<L>, Transitions>
     : never
-
-/**
- * Rewrites a child's node to read one element bound to `binder` instead of
- * `state`, preserves shared subterms, and adjusts `input` reads (nesting under
- * `input` on key collision, or stripping the injected `key` on bare `input`).
- */
-const stateToEach = (
-  projected: WeakMap<object, WeakMap<object, unknown>>,
-  binder: Node.Binder,
-  listSegments: ReadonlyArray<string>,
-  key: string,
-  nested: boolean,
-  childInputSchema: Option.Option<Schema.Codec<unknown, unknown, unknown, unknown>>,
-): ((node: Node.Node) => Node.Node) => {
-  const inputOf = (input: unknown): unknown => (nested ? childInputOf(input) : stripKey(input, key))
-  let strippedInput: Node.Node | undefined
-  const childInputNode = (): Node.Node =>
-    (strippedInput ??= childInputNodeOf(childInputSchema, key))
-  const moveRead = placedRead(listSegments, nested)
-  const memo = new WeakMap<Node.Node, Node.Node>()
-  const visit = (node: Node.Node): Node.Node => {
-    const known = memo.get(node)
-    if (known !== undefined) return known
-    const rewritten = rewrite(node)
-    const moved =
-      node.label === undefined || rewritten.label === node.label
-        ? rewritten
-        : Object.freeze(
-            Object.assign(Object.create(Object.getPrototypeOf(rewritten)) as Node.Node, rewritten, {
-              label: node.label,
-            }),
-          )
-    memo.set(node, moved)
-    return moved
-  }
-  const rewrite = (node: Node.Node): Node.Node =>
-    Node.$match(node, {
-      Lit: lit => lit,
-      Path: path =>
-        path.bound !== undefined
-          ? path
-          : path.segments[0] === 'state'
-            ? Node.Path({
-                segments: path.segments.slice(1),
-                ast: path.ast,
-                bound: binder,
-                ...(path.set === undefined ? {} : { set: path.set }),
-              })
-            : path.segments[0] === 'input'
-              ? nested
-                ? Node.Path({
-                    segments: ['input', ...path.segments],
-                    ast: path.ast,
-                    ...(path.set === undefined ? {} : { set: path.set }),
-                    ...(path.root === undefined
-                      ? {}
-                      : { root: { at: ['input', ...path.root.at], ast: path.root.ast } }),
-                  })
-                : path.segments.length === 1
-                  ? childInputNode()
-                  : path
-              : path,
-      Call: ({ op, args }) => Node.Call({ op, args: args.map(visit) }),
-      If: ({ cond, then, otherwise }) =>
-        Node.If({ cond: visit(cond), then: visit(then), otherwise: visit(otherwise) }),
-      Match: ({ on, cases, otherwise }) =>
-        Node.Match({
-          on: visit(on),
-          cases: cases.map(([v, b]) => [v, visit(b)] as const),
-          otherwise: Option.map(otherwise, visit),
-        }),
-      Rows: rows => Node.mapRows(rows, visit, visit),
-      Opaque: ({ name, reads, run }) =>
-        Node.Opaque({
-          name,
-          reads: Option.map(reads, list => list.map(moveRead)),
-          run: (env, foreign, evaluate) => {
-            const e = env as {
-              readonly input: unknown
-              readonly supplied: unknown
-            }
-            const elem = Option.getOrUndefined(Node.held(env, binder))
-            if (
-              env !== null &&
-              typeof env === 'object' &&
-              elem !== null &&
-              typeof elem === 'object'
-            ) {
-              let perElem = projected.get(env)
-              if (perElem === undefined) {
-                perElem = new WeakMap()
-                projected.set(env, perElem)
-              }
-              const known = perElem.get(elem)
-              if (known !== undefined) return run(known, foreign, evaluate)
-              // The elements outer folds hold stay held, so a placement nested in this one finds its row.
-              const childEnv = {
-                ...(env as Readonly<Record<PropertyKey, unknown>>),
-                state: elem,
-                input: inputOf(e.input),
-                supplied: e.supplied,
-              }
-              perElem.set(elem, childEnv)
-              return run(childEnv, foreign, evaluate)
-            }
-            return run(
-              { state: elem, input: inputOf(e.input), supplied: e.supplied },
-              foreign,
-              evaluate,
-            )
-          },
-        }),
-    })
-  return visit
-}
 
 /**
  * Whether `ast` is a plain scalar with no transformation. A check's `run` is
@@ -357,7 +243,22 @@ const liftEachTransition = <Outer, Child, K extends string>(
         binder,
       )
     : { plan: undefined, packedValue: undefined }
-  const fold = plan !== undefined ? eachPatchFold(plan, fieldHolds) : patchFold
+  const patched = plan !== undefined ? eachPatchFold(plan, fieldHolds) : patchFold
+  // The child's Schemas are kept at the row it writes, unless each is the list's own row
+  // Schema, which the parent's check already keeps there.
+  const rowAstOfList = Option.flatMap(list.ast, elementAstOfList)
+  const parentKeeps =
+    Option.isSome(rootOf(list)) &&
+    [
+      ...Option.toArray(transition.stateSchema),
+      ...transition.carried.map(owner => (owner.at.length === 0 ? owner.schema : undefined)),
+    ].every(schema => schema !== undefined && Option.contains(rowAstOfList, schema.ast))
+  const fold = parentKeeps
+    ? patched
+    : Option.match(transition.keeps.written, {
+        onNone: () => patched,
+        onSome: written => keepingRows(patched, key, written, transition.keeps.owners),
+      })
   const writes: ReadonlyArray<Transition.WriteEquation<Outer, unknown, unknown, unknown>> =
     fields.length === 0
       ? []
@@ -384,7 +285,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
     ),
     inputSchema,
     suppliedSchema: transition.suppliedSchema,
-    // The child's Schema applies at the rows it selects, not at a place of its own.
+    // The child's Schemas are kept at the row it writes by the patch (`keepingRows`), not at a place of its own.
     carried: [],
     when,
     writes,

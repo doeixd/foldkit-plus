@@ -167,7 +167,7 @@ export default [
   ),
   edit(
     'machineEach stateToEach drops labels when lifting over rows',
-    '../src/machineEach.ts',
+    '../src/machineEachRewrite.ts',
     'node.label === undefined || rewritten.label === node.label',
     'true',
   ),

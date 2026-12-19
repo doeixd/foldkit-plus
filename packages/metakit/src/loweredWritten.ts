@@ -26,7 +26,7 @@ import {
   startsWith,
   storedPlace,
 } from './loweredPlaces.js'
-import type { Origin, Segment, Why } from './loweredBase.js'
+import { at as fieldAt, Refusal, type Origin, type Segment, type Why } from './loweredBase.js'
 import { isTable } from './loweredTable.js'
 import { copiedOption, dataAt, field, formAt, index, passes } from './loweredWrittenCheck.js'
 import { copying, type Copying, isObject, ours, standsAsGiven, isStop, Stop } from './stateCopy.js'
@@ -111,6 +111,51 @@ export const written = (
     else if (copy !== held.value) next = putOwned(owned, next, copy)
   }
   return { ok: true, state: next }
+}
+
+/**
+ * Throws, as the step's refusal, where `row`, a row a `Machine.each` patch
+ * wrote, is not a value of each of the child's own checks (`owners`), as the
+ * each patch fold refuses it: at the row's place (the list at `list` under
+ * `base`, the row by its `keyField`), named after the write to the list.
+ */
+export const keptRow = (
+  owners: Owners,
+  base: unknown,
+  list: ReadonlyArray<string>,
+  keyField: string,
+  row: unknown,
+): void => {
+  const checked = written(owners, undefined, row, [])
+  if (checked.ok) return
+  const place = concat(storedPlace(base, list), [{ _tag: 'Key', key: fieldAt(row, keyField) }])
+  throw new Refusal(
+    'failed',
+    'Machine.each',
+    'the row is not a value of its Schema',
+    underRow(checked.why, place, list),
+  )
+}
+
+/** `why`, a refusal of a row's own checks, named at `place` and after the write to `list`. */
+const underRow = (why: Why, place: ReadonlyArray<Segment>, list: ReadonlyArray<string>): Why => {
+  switch (why._tag) {
+    case 'Invalid':
+      return { _tag: 'Invalid', origin: { _tag: 'Write', target: list }, at: concat(place, why.at) }
+    case 'Unreadable':
+    case 'Unavailable':
+      return { ...why, at: concat(place, why.at) }
+    case 'Input':
+    case 'Supplied':
+    case 'UnknownMessage':
+    case 'Guard':
+    case 'GuardRefused':
+    case 'Evaluation':
+    case 'Unwritable':
+      return why
+    default:
+      return why satisfies never
+  }
 }
 
 /** Whether `value`, which `check` admits, is in decoded form under it: the half of the whole check `admits` does not make. */

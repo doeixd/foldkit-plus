@@ -314,6 +314,7 @@ export const roles = {
   'machineEach.ts': 'value',
   'machineEachFold.ts': 'value',
   'machineEachInput.ts': 'value',
+  'machineEachRewrite.ts': 'value',
   'machineEachSubstitute.ts': 'value',
   'machineMake.ts': 'value',
   'machineMakeStateShapeTypes.ts': 'value',

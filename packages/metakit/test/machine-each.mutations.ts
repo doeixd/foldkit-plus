@@ -103,7 +103,7 @@ export default [
     name: "a read of the child's input reads the placed input's top, not the child's under `input`",
     edits: [
       {
-        file: '../src/machineEach.ts',
+        file: '../src/machineEachRewrite.ts',
         find: '              ? nested\n                ? Node.Path({',
         replace: '              ? false\n                ? Node.Path({',
       },
@@ -114,7 +114,7 @@ export default [
     name: 'an opaque child is handed the placed input, not its own',
     edits: [
       {
-        file: '../src/machineEach.ts',
+        file: '../src/machineEachRewrite.ts',
         find: '(nested ? childInputOf(input) : stripKey(input, key))',
         replace: 'input',
       },
@@ -136,7 +136,7 @@ export default [
     name: "an opaque child's environment drops the rows outer folds hold",
     edits: [
       {
-        file: '../src/machineEach.ts',
+        file: '../src/machineEachRewrite.ts',
         find: '                ...(env as Readonly<Record<PropertyKey, unknown>>),\n',
         replace: '',
       },

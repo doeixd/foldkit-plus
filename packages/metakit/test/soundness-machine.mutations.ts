@@ -101,7 +101,7 @@ export default [
   // H3: Machine.each strips injected outer key from bare Path(['input'])
   mutation(
     'H3: stateToEach leaves bare Path(["input"]) unrewritten when !nested',
-    'machineEach.ts',
+    'machineEachRewrite.ts',
     `                : path.segments.length === 1
                   ? childInputNode()
                   : path`,

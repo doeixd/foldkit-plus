@@ -133,19 +133,26 @@ const patchRow = (
   return writeFields(row as Readonly<Record<string, unknown>>, fields, set(row))
 }
 
-/** `patch`: each row that passes with `fields` set to what `set` gives for it; the list given where none changes. */
+/**
+ * `patch`: each row that passes with `fields` set to what `set` gives for
+ * it; the list given where none changes. `kept`, where given, is handed
+ * each row the patch changed, and throws to refuse it (`keptRow`).
+ */
 export const patch = (
   elements: ReadonlyArray<unknown> | null,
   where: (row: unknown) => unknown,
   fields: ReadonlyArray<string>,
   set: (row: unknown) => ReadonlyArray<unknown>,
+  kept?: (row: unknown) => void,
 ): ReadonlyArray<unknown> | null => {
   if (elements === null) return null
   let changed = false
   const out = elements.map(row => {
     if (!passes(where, row)) return row
     const next = patchRow('rows.patch', row, fields, set)
-    changed ||= next !== row
+    if (next === row) return row
+    kept?.(next)
+    changed = true
     return next
   })
   return changed ? out : elements

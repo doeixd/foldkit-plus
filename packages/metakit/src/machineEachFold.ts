@@ -24,8 +24,10 @@ import { makeOp } from './ops/rec.js'
 import { isHeldList, readAt, type HeldList } from './pathStore.js'
 import type { WriteCheck, WriteStep } from './machineEachSubstitute.js'
 import type { HeldWrite } from './passes/held.js'
+import { Segment } from './storedPath.js'
+import { storedPlace } from './storedPlace.js'
 import type * as Transition from './transitionShape.js'
-import { Refused, Why } from './transitionStep.js'
+import { Origin, Refused, Why } from './transitionStep.js'
 import { holdWrite } from './writeHoldRun.js'
 import { containsKeyedOrSet } from './writeHolds.js'
 import { insideOptionProblem, missingParentProblem, variantProblem } from './writeStepChecks.js'
@@ -37,6 +39,15 @@ export const EACH_GUARD_KEY = /*#__PURE__*/ Symbol.for('metakit/eachGuard')
 
 /** Symbol carrying the unlowerable reason on `eachPatchFold` so `Compile` refuses it cleanly. */
 export const EACH_PATCH_KEY = /*#__PURE__*/ Symbol.for('metakit/eachPatch')
+
+/** Symbol carrying, on a fold `keepingRows` made, its `RowKept`, so `Compile` checks each row it writes. */
+export const EACH_ROW_KEY = /*#__PURE__*/ Symbol.for('metakit/eachRow')
+
+/** What a `Machine.each` patch keeps at each row it writes: the child's owners (`Keeps.owners`), and the key field that names the row. */
+export interface RowKept {
+  readonly keyField: string
+  readonly owners: Transition.Keeps['owners']
+}
 
 /** Sentinel preserving an explicit own `undefined` from a child's `stepRow` across `evalNode`'s `Opaque` boundary. */
 export const EXPLICIT_UNDEFINED: unique symbol = Symbol('metakit/eachUndefined')
@@ -595,3 +606,109 @@ export const eachPatchFold = (
     ),
   )
 }
+
+/**
+ * Where the list a patch folds over is, under the state of the arm that
+ * holds it (the row an outer placement binds, where one does): the place a
+ * refusal of one of its rows is named under, and the write it is named after.
+ */
+const listOf = (
+  rows: Node.Rows,
+  env: unknown,
+): { readonly place: ReadonlyArray<Segment>; readonly target: ReadonlyArray<string> } => {
+  const source = Node.rowsSource(rows.over)
+  if (!Node.$is('Path')(source)) return { place: [], target: [] }
+  const [base, target] =
+    source.bound === undefined
+      ? [(env as { readonly state: unknown }).state, source.segments.slice(1)]
+      : [Option.getOrUndefined(Node.held(env, source.bound)), source.segments]
+  return { place: storedPlace(base, target), target }
+}
+
+/** Each row `next` holds in place of the one `source` held: on a held list, the one a pinned key finds. */
+const changedRows = (
+  source: unknown,
+  next: unknown,
+  rows: Node.Rows,
+  env: unknown,
+  run: (node: Node.Node, env: unknown) => unknown,
+): ReadonlyArray<unknown> => {
+  if (isHeldList(source) && isHeldList(next)) {
+    const pin = source.pinOf(rows)
+    if (Option.isSome(pin) && pin.value.field === source.keyField && !pin.value.negated) {
+      const key = source.keyOf(run(pin.value.value, env))
+      const after = Option.flatMap(key, found => next.get(found))
+      if (Option.isSome(after)) return [after.value]
+    }
+  }
+  const before = listElements(source) ?? []
+  const after = listElements(next) ?? []
+  return after.filter((row, index) => row !== before[index])
+}
+
+/** `why`, a refusal of a row's own checks, named at `place` under the arm's state and after its write to `target`. */
+const underRow = (why: Why, place: ReadonlyArray<Segment>, target: ReadonlyArray<string>): Why =>
+  Why.$match(why, {
+    Invalid: ({ at }) => Why.Invalid({ origin: Origin.Write({ target }), at: [...place, ...at] }),
+    Unreadable: ({ stage, at, kind }) => Why.Unreadable({ stage, at: [...place, ...at], kind }),
+    Unavailable: ({ stage, at }) => Why.Unavailable({ stage, at: [...place, ...at] }),
+    Input: () => why,
+    Supplied: () => why,
+    UnknownMessage: () => why,
+    Guard: () => why,
+    GuardRefused: () => why,
+    Evaluation: () => why,
+    Unwritable: () => why,
+    Unobservable: () => why,
+  })
+
+/**
+ * `fold`, a `Machine.each` patch, that also keeps the child's own Schemas
+ * at each row it writes, where the list's row Schema may admit more: the
+ * child's `Written` stage checks the row whole, and a row it rejects refuses
+ * the step as `Invalid` at that row. It reads only the rows the patch
+ * changed. Interim: an owner whose place is the row a key selects is to
+ * keep the child's Schema in its place.
+ */
+export const keepingRows = (
+  fold: Node.Fold,
+  keyField: string,
+  written: Transition.WrittenStage,
+  owners: Transition.Keeps['owners'],
+): Node.Fold =>
+  ownFold(
+    'Machine.each',
+    Object.assign(
+      {
+        id: 'patch' as const,
+        evaluate: (
+          rows: Node.Rows,
+          source: unknown,
+          env: unknown,
+          run: (node: Node.Node, env: unknown) => unknown,
+          foreign?: Node.ForeignImplementations,
+        ) => {
+          const next = fold.evaluate(rows, source, env, run, foreign)
+          if (next === source || Node.isRefusal(next)) return next
+          for (const row of changedRows(source, next, rows, env, run)) {
+            const checked = written.check(undefined, row, [])
+            if (Result.isFailure(checked)) {
+              // The row is named by its key, as the parent's check of a keyed list names it.
+              const key = Segment.Key({ key: isRecord(row) ? row[keyField] : undefined })
+              const list = listOf(rows, env)
+              return wrapRefused(
+                new Refused({
+                  why: underRow(checked.failure.why, [...list.place, key], list.target),
+                }),
+              )
+            }
+          }
+          return next
+        },
+        judge: fold.judge,
+      },
+      // The reason `Compile` refuses an `eachPatchFold` stays with it.
+      EACH_PATCH_KEY in fold ? { [EACH_PATCH_KEY]: Reflect.get(fold, EACH_PATCH_KEY) } : {},
+      { [EACH_ROW_KEY]: { keyField, owners } satisfies RowKept },
+    ),
+  )

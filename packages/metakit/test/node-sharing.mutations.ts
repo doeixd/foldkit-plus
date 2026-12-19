@@ -37,7 +37,7 @@ export default [
     name: 'Machine.each forgets the nodes it rewrote',
     edits: [
       {
-        file: '../src/machineEach.ts',
+        file: '../src/machineEachRewrite.ts',
         find: '    if (known !== undefined) return known\n',
         replace: '',
       },
@@ -48,14 +48,14 @@ export default [
     name: 'every Machine.each shares one memo, whatever its binder',
     edits: [
       {
-        file: '../src/machineEach.ts',
+        file: '../src/machineEachRewrite.ts',
         find: '  const memo = new WeakMap<Node.Node, Node.Node>()\n',
         replace: '',
       },
       {
-        file: '../src/machineEach.ts',
-        find: 'const stateToEach = (',
-        replace: 'const memo = new WeakMap<Node.Node, Node.Node>()\nconst stateToEach = (',
+        file: '../src/machineEachRewrite.ts',
+        find: 'export const stateToEach = (',
+        replace: 'const memo = new WeakMap<Node.Node, Node.Node>()\nexport const stateToEach = (',
       },
     ],
     tests,
