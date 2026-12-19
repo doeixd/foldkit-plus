@@ -1588,3 +1588,49 @@ ok we have fable usage
 
 keep the scoped name
 
+
+#### 2026-12-18 to 2026-12-19 (one session; times not kept)
+
+get yourself situated to continue implementaiton of the metakit plan
+
+ok there is a new rfc, have fable read it and use it to improve the plan / design.
+
+that rfc got a comment, and a new rfc was posted. can you resume the fable agent and tell it do look those over and integrate into plan where appropriate?
+
+a new rfc was posted, it has a comment too. resume fable
+
+a new rfc was posted. resume fable
+
+ok. spin off subagents to continue implementing the plan in parallel
+
+ok. you're the orchestrator. make sure subagents are always running in parallel
+
+work autonomously. im stepping away
+
+Continue. No more using Fable for this session unless I said so
+
+Can you have an agent work on stress testing the SQL/sqlite/postgres/drizzle stuff?
+
+Continue
+
+Update me on progress on all the workstreams
+
+Can you have more agents working in parallel?
+
+Continue
+
+There are new issues. Can you have Fable research them and update the plan/design where appropriate?
+
+Could you generate the full state chart tree for a 2x2 game of tic-tac-toe as an example demo?
+
+Given your experience on that example do you have any suggestions for how to improve the project?
+
+Okay integrate your suggestions into the plan
+
+It seems like the testing ergonomics could really use some work? We can make it more expressive and declarative? Seems like there's a lot of low hanging fruit around the testing story?
+
+Improve the skill /docs/ design/plan
+
+Ok. Continue implementing the plan with subagents
+
+Yes. Have a finite default
