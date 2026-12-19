@@ -268,6 +268,9 @@ const ON_A_PAGE: ReadonlyArray<RegExp> = [
   // load. They are evaluator code a page that evaluates already runs; their bytes were accepted with
   // the read-once ceilings (f2140830d).
   /^(readOnce|copyWalk|stateCopyMarks|stateCopyStop|loweredOption|effectOptions|platform)$/,
+  // `heldRead` is how the evaluator reads a path's declared forms (1e0399f07); `nodeOrder` is the
+  // canonical order of values `nodeText` used to hold (c1dadd868). Both are evaluator code.
+  /^(heldRead|nodeOrder)$/,
   /^ops\/(?!(residualize|lawEquations|textChecks)$)[^/]+$/,
   /^graph\/match$/,
   /^domain\/[^/]+$/,
