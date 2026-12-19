@@ -12,6 +12,7 @@ import { problemsOf as messageProblems } from '../commit-message-check.mjs'
 import { CUTOFF, kindOf, problemsOf as docProblems } from '../design-docs-check.mjs'
 import { root } from '../changed-projects.mjs'
 import { checks, filesOf, plan, readQuarantine, rulesOf, verdict } from '../rules.mjs'
+import { findingsOf, otherChange } from '../rules-attribute.mjs'
 import { REVIEW_ONLY, rules } from '../rules-table.mjs'
 
 const read = (path: string) => readFileSync(join(root, path), 'utf8').replaceAll('\r\n', '\n')
@@ -150,6 +151,139 @@ describe('scoping', () => {
     const { steps, skipped } = plan({ files: [], all: true })
     expect(steps.map(step => step.name)).toContain('census:exports')
     expect(skipped.map(skip => skip.name)).toContain('typecheck')
+  })
+})
+
+describe('whose failure it is: this commit, or another session’s uncommitted change', () => {
+  const theirs = 'packages/metakit/test/zz-their-census.test.ts'
+  const census = 'packages/metakit/test/file-size.test.ts'
+  const ours = 'packages/metakit/src/zz-ours.ts'
+  // A real, unmodified file: a failure there is the commit's.
+  const clean = 'packages/metakit/src/absence.ts'
+  const block = (file: string, received: string) =>
+    ` FAIL  |unit| ${file} > a census\nAssertionError: expected [ …(1) ] to deeply equal []\n\n- Expected\n+ Received\n\n- []\n+ [\n${received}\n+ ]\n`
+  const whose = (
+    name: string,
+    output: string,
+    foreign: ReadonlyArray<string>,
+    files?: ReadonlyArray<string>,
+    exported: Readonly<Record<string, ReadonlyArray<string>>> = {},
+  ) => {
+    const sets = { committed: new Set([ours]), foreign: new Set(foreign) }
+    const exporters = (_: string, name: string) => exported[name] ?? []
+    return otherChange({
+      findings: findingsOf({ name, output, files, exporters, ...sets }),
+      ...sets,
+    })
+  }
+
+  test.each([
+    ['an export only their file declares is theirs', { sameLawAnswer: [theirs] }, [theirs]],
+    ['an export an unmodified file declares is ours', { sameLawAnswer: [clean] }, undefined],
+    ['an export nobody declares is ours', {}, undefined],
+  ])('%s', (_, exported, expected) => {
+    const output = block(census, '+   "sameLawAnswer",')
+    expect(whose('census:base-boundary', output, [theirs], [census], exported)).toEqual(expected)
+    const inventory =
+      'Error: Kernel exports of @doeixd/metakit/build without a class, or classes of no export: sameLawAnswer'
+    expect(whose('inventory', inventory, [theirs], undefined, exported)).toEqual(expected)
+  })
+
+  test.each([
+    [
+      'a type error in their file is theirs',
+      'typecheck',
+      `${theirs}(636,9): error TS2304: Cannot find name 'x'.\n  more`,
+      [theirs],
+      [theirs],
+    ],
+    [
+      'a type error in a committed file is ours',
+      'typecheck',
+      `${ours}(1,1): error TS1: x`,
+      [],
+      undefined,
+    ],
+    [
+      'a type error in an unmodified file is ours',
+      'typecheck',
+      `${clean}(1,1): error TS1: x`,
+      [theirs],
+      undefined,
+    ],
+    [
+      'their file and an unmodified one: ours',
+      'tags',
+      `${theirs}:5  ternary on a tag\n${clean}:7  ternary on a tag`,
+      [theirs],
+      undefined,
+    ],
+    [
+      'output naming no file is ours',
+      'inventory',
+      'inventory.generated.md is stale',
+      [theirs],
+      undefined,
+    ],
+    [
+      'a spec whose anchor moved in their file is theirs',
+      'mutate',
+      'pnpm mutate: packages/metakit/test/a.mutations.ts: m: the anchor is not in ../src/zz-their.ts: "x"',
+      ['packages/metakit/src/zz-their.ts'],
+      ['packages/metakit/src/zz-their.ts'],
+    ],
+  ])('%s', (_, name, output, foreign, expected) => {
+    expect(whose(name, output, foreign)).toEqual(expected)
+  })
+
+  test('their export beside one nobody exports is ours', () => {
+    const inventory =
+      'Error: Kernel exports of x without a class, or classes of no export: sameLawAnswer, ghost'
+    expect(
+      whose('inventory', inventory, [theirs], undefined, { sameLawAnswer: [theirs] }),
+    ).toBeUndefined()
+  })
+
+  test('a census naming their module by its path under src is theirs', () => {
+    const output = block(census, '+   "zz-their.ts: 20102 characters",')
+    expect(
+      whose('census:file-size', output, ['packages/metakit/src/zz-their.ts'], [census]),
+    ).toEqual(['packages/metakit/src/zz-their.ts'])
+  })
+
+  test('a census naming a committed module is ours, even beside theirs', () => {
+    const output = block(census, '+   "zz-their.ts → zz-ours.ts: X",')
+    expect(
+      whose('census:file-size', output, ['packages/metakit/src/zz-their.ts'], [census]),
+    ).toBeUndefined()
+  })
+
+  test('a census failure naming no module is ours', () => {
+    const output = ` FAIL  |unit| ${census} > a census\nAssertionError: expected 0 to be greater than 0\n`
+    expect(whose('census:file-size', output, [theirs], [census])).toBeUndefined()
+  })
+
+  test('a census failing once for their module and once naming nothing is ours', () => {
+    const output = `${block(census, '+   "zz-their.ts: 20102 characters",')} FAIL  |unit| ${census} > another\nAssertionError: expected 0 to be greater than 0\n`
+    expect(
+      whose('census:file-size', output, ['packages/metakit/src/zz-their.ts'], [census]),
+    ).toBeUndefined()
+  })
+
+  test('a census whose own test file is their uncommitted change is theirs', () => {
+    const output = ` FAIL  |unit| ${theirs} > a census\nAssertionError: expected 0 to be greater than 0\n`
+    expect(whose('census:x', output, [theirs], [theirs])).toEqual([theirs])
+  })
+
+  test('a failure attributed to another change does not fail the gate, and says whose it is', () => {
+    const { failed, lines } = verdict({
+      results: [{ name: 'tags', status: 1, other: [theirs] }],
+      quarantine: [],
+    })
+    expect(failed).toBe(false)
+    expect(lines.join('\n')).toContain(
+      `belongs to an uncommitted change in ${theirs}, not this commit`,
+    )
   })
 })
 

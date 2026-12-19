@@ -33,6 +33,7 @@ import { join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { changedFiles, projectOf, root, stagedFiles } from './changed-projects.mjs'
 import { problemsOf as messageProblems } from './commit-message-check.mjs'
+import { findingsOf, otherChange } from './rules-attribute.mjs'
 import { argumentsFor } from './lint-cached.mjs'
 import { rules } from './rules-table.mjs'
 
@@ -297,7 +298,7 @@ export const plan = ({ files, all = false, message, messages }) => {
 export const verdict = ({ results, quarantine, all = false, closed = new Set() }) => {
   const lines = []
   let failed = false
-  for (const { name, status, seconds } of results) {
+  for (const { name, status, seconds, other } of results) {
     const held = quarantine.find(entry => entry.check === name)
     const time = seconds === undefined ? '' : ` (${seconds.toFixed(1)}s)`
     if (status === 0 && held !== undefined && all) {
@@ -307,6 +308,8 @@ export const verdict = ({ results, quarantine, all = false, closed = new Set() }
       lines.push(`  ok    ${name}${time}`)
     } else if (held !== undefined) {
       lines.push(`  QUAR  ${name}${time}: fails, quarantined under #${held.issue} (${held.why}); enforces ${enforces(name)}`)
+    } else if (other !== undefined) {
+      lines.push(`  OTHER ${name}${time}: belongs to an uncommitted change in ${other.join(', ')}, not this commit`)
     } else {
       failed = true
       lines.push(`  FAIL  ${name}${time}: enforces ${enforces(name)}`)
@@ -462,6 +465,18 @@ const main = async () => {
   ]
   const results = (await pool(tasks, jobs)).flat()
   const quarantine = readQuarantine()
+
+  // A scoped run judges the commit: a failure every finding of which is another
+  // session's uncommitted file is reported as theirs. `--all` judges the tree.
+  if (!all && results.some(result => result.status !== 0)) {
+    const committed = new Set(files.map(file => file.path))
+    const foreign = new Set(changedFiles().map(file => file.path).filter(path => !committed.has(path)))
+    for (const result of results) {
+      if (result.status === 0) continue
+      const findings = findingsOf({ name: result.name, output: result.output, files: result.bad, committed, foreign })
+      result.other = otherChange({ findings, committed, foreign })
+    }
+  }
 
   for (const result of results.filter(result => result.status !== 0)) {
     const label = result.bad === undefined ? '' : ` (${result.bad.join(', ')})`
