@@ -17,7 +17,14 @@ import { Arr, Bool, Eq, Expr, Opt, Num, Ord, Path, Sets, Time } from '@doeixd/me
 import { queryReadiness } from '@doeixd/metakit/graph/readiness'
 import * as Sql from '@doeixd/metakit/sql'
 import { awkwardNumbers, randomOf, texts } from './support/generateTransitions.js'
-import { shapeCounts, shapes, type Shape } from './support/shapes.js'
+import {
+  boundary,
+  notYetDrawn,
+  shapeCounts,
+  shapes,
+  sqlBoundary,
+  type Shape,
+} from './support/shapes.js'
 
 const seed = 20261203
 const count = 2_000
@@ -190,6 +197,13 @@ describe('queryReadiness conformance', () => {
     // residual is held to evaluation, not to the row's Schema) and writes nothing, so a broken
     // rule and a literal read back do not apply.
     const drawn = shapeCounts([
+      // The parameters are given in part, so a list known in part applies to readiness.
+      ...boundary({
+        ...sqlBoundary,
+        partialKeyedUnderOption: notYetDrawn(
+          'the parameters given in part are scalars; none is a keyed list under an Option',
+        ),
+      }),
       shapes.delimiterKey,
       shapes.targetColumn,
       shapes.controlText,

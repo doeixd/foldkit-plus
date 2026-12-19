@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest'
 import { Bool, Eq, Expr, Opt, Ord, Path, Verdict } from '@doeixd/metakit'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Relation from '@doeixd/metakit/relation'
-import { shapeCounts, shapes } from './support/shapes.js'
+import { boundary, proverBoundary, shapeCounts, shapes } from './support/shapes.js'
 
 const options: Prove.ProveOptions = { timeoutMs: 10_000 }
 const Order = Schema.Struct({ id: Schema.String })
@@ -68,7 +68,7 @@ describe('Prove.invariant does not trust a declared cardinality (#755)', () => {
   })
 
   it('agrees with evaluation for every relation on Schema-accepted rows, several included', async () => {
-    const drawn = shapeCounts([shapes.relatedBeyondAssumed])
+    const drawn = shapeCounts([...boundary(proverBoundary), shapes.relatedBeyondAssumed])
     const failures: Array<string> = []
     for (const R of relations) {
       const goals = [

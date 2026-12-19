@@ -17,7 +17,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { Arr, Eq, Expr, Node, Num, Ord, Path } from '@doeixd/metakit'
 import * as Rows from '@doeixd/metakit/aggregates'
 import * as RowsSql from '@doeixd/metakit/aggregates/sql'
-import { shapeCounts, shapes } from './support/shapes.js'
+import { boundary, evaluationBoundary, shapeCounts, shapes } from './support/shapes.js'
 
 const MAX = Number.MAX_SAFE_INTEGER
 const dotted = shapes.delimiterKey.keys[0]
@@ -122,7 +122,12 @@ const rowSets = (seed: number, count: number, rejected: number) => {
 
 /** What a row set holds of row 78's shapes and of the inputs #706 found apart. */
 const drawShapes = () => {
-  const drawn = shapeCounts([shapes.pastSafeRange, shapes.delimiterKey, shapes.untakenBranch])
+  const drawn = shapeCounts([
+    ...boundary(evaluationBoundary),
+    shapes.pastSafeRange,
+    shapes.delimiterKey,
+    shapes.untakenBranch,
+  ])
   const seen = new Map<string, number>()
   const saw = (label: string) => seen.set(label, (seen.get(label) ?? 0) + 1)
   return {

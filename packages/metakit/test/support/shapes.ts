@@ -5,9 +5,143 @@
  */
 import { Option } from 'effect'
 import { Node } from '@doeixd/metakit'
-import { shapes, type Shape } from '../../src/conformanceShapes.js'
+import {
+  boundaryShapes,
+  shapes,
+  type BoundaryShapeKey,
+  type Shape,
+} from '../../src/conformanceShapes.js'
 
 export { shapes, type Shape }
+
+/**
+ * A boundary shape a generated test does not draw, and why: it does not
+ * apply to the test's reader, or it applies and the test's generator does not
+ * reach it yet (`applies`), which is a gap in the reader's test.
+ */
+export interface NotDrawn {
+  readonly applies: boolean
+  readonly why: string
+}
+
+export const doesNotApply = (why: string): NotDrawn => ({ applies: false, why })
+export const notYetDrawn = (why: string): NotDrawn => ({ applies: true, why })
+
+/** What a generated test says of each boundary shape: the shape itself where it draws it, else why not. */
+export type BoundaryAnswers = { readonly [K in BoundaryShapeKey]: (typeof shapes)[K] | NotDrawn }
+
+/**
+ * The boundary shapes (row 267 H's and the cross-reader review's) a test
+ * draws, from what it says of each: a test that says nothing of one fails to
+ * compile, and throws here, so a shape added to the table reaches every test.
+ */
+export const boundary = (answers: BoundaryAnswers): ReadonlyArray<Countable> => {
+  for (const key of Object.keys(boundaryShapes)) {
+    if (!Reflect.has(answers, key)) {
+      throw new Error(`the test says nothing of the boundary shape "${key}"`)
+    }
+  }
+  return Object.values(answers).flatMap(answer => ('label' in answer ? [answer] : []))
+}
+
+/**
+ * A SQL reader's answers: it reads columns that the Schema's encoding wrote,
+ * so a runtime form that encoding replaces never reaches it.
+ */
+export const sqlBoundary: BoundaryAnswers = {
+  undeclaredShape: doesNotApply(
+    'a database holds what the Schema encodes, never a runtime form the Schema does not declare',
+  ),
+  extraKeys: doesNotApply('encoding writes a column per declared field and drops the rest'),
+  absentAncestor: notYetDrawn(
+    "a null parent applies to a nullable struct's columns; the generators draw no column beneath one",
+  ),
+  partialKeyedUnderOption: doesNotApply(
+    'a table holds every row: a list known in part is an environment, not a table',
+  ),
+  collectionForm: doesNotApply(
+    'a set and a keyed list are stored as the array the Schema encodes, one form per column',
+  ),
+  awkwardInRecord: doesNotApply(
+    'SQL refuses a record read whole (`structRead`), so no equality compares one',
+  ),
+  twinSchemas: doesNotApply('SQL refuses `Arr.with`, so no write chooses between list Schemas'),
+  foldReadsOwnList: notYetDrawn(
+    'a fold whose body reads its own list applies; the generated bodies read only the row',
+  ),
+  transportedFact: notYetDrawn(
+    "the lowering reads an element's Schema through a conditional list; the generators draw none",
+  ),
+  refusalOrder: doesNotApply(
+    'SQL has no refusal value (a refusal is NULL), so which refusal comes first is not seen',
+  ),
+  optionExtraKey: doesNotApply(
+    'an Effect Option reaches a database only as the column it encodes to',
+  ),
+  plainOption: doesNotApply('an Effect Option reaches a database only as the column it encodes to'),
+  opaqueEquality: doesNotApply(
+    'a Map, typed array, class instance or symbol has no column form; encoding refuses it first',
+  ),
+  changingGetter: doesNotApply('encoding reads each field once, so a database sees one value'),
+}
+
+/**
+ * A prover's answers (`Prove`, `Abstract`, the pair and policy readers): a
+ * `True` must hold of every value the Schema admits, undeclared runtime
+ * forms included, but the generators sample states from the Schema, which
+ * gives only declared forms. W12 item 67's law draws these shapes against
+ * `Abstract.checkInvariant` and `Expr.judge`; the solver's generators do not yet.
+ */
+export const proverBoundary: BoundaryAnswers = {
+  undeclaredShape: notYetDrawn('the generators sample declared forms only'),
+  extraKeys: notYetDrawn('the generators sample declared forms only'),
+  absentAncestor: notYetDrawn('the generated states hold no record beneath an absent ancestor'),
+  partialKeyedUnderOption: doesNotApply(
+    'a prover is asked of states the Schema admits whole, not of a list known in part',
+  ),
+  collectionForm: notYetDrawn('the generators sample declared forms only'),
+  awkwardInRecord: notYetDrawn('the generated goals compare no record whole'),
+  twinSchemas: notYetDrawn('the generated steps write no list through a conditional'),
+  foldReadsOwnList: notYetDrawn('the generated fold bodies read only the row'),
+  transportedFact: notYetDrawn(
+    'the generators draw no fold over a conditional list and no nullable declaration',
+  ),
+  refusalOrder: doesNotApply(
+    'a prover reports that a goal is refused, not which refusal comes first',
+  ),
+  optionExtraKey: notYetDrawn('the generators sample declared forms only'),
+  plainOption: notYetDrawn('the generators sample declared forms only'),
+  opaqueEquality: notYetDrawn('the generated Schemas hold no `Schema.Any` place'),
+  changingGetter: doesNotApply(
+    'a prover answers of the values a Schema admits; a getter is how a host passes one, not a value',
+  ),
+}
+
+/**
+ * The answers of a test of evaluation or of a reader held to it value by
+ * value (`Compile`, a kept fold, an aggregate): W12 item 67's law
+ * (`item67-law.test.ts`) draws every boundary shape against evaluation,
+ * `Compile.expr`, residualize, the kept pipeline and Visible; these
+ * generators do not yet.
+ */
+export const evaluationBoundary: BoundaryAnswers = {
+  undeclaredShape: notYetDrawn('the generators build declared forms only'),
+  extraKeys: notYetDrawn('the generators build declared forms only'),
+  absentAncestor: notYetDrawn(
+    'the generated environments hold no record beneath an absent ancestor',
+  ),
+  partialKeyedUnderOption: notYetDrawn('the generators build no list known in part'),
+  collectionForm: notYetDrawn('the generators build declared forms only'),
+  awkwardInRecord: notYetDrawn('the generated terms compare no record whole'),
+  twinSchemas: notYetDrawn('the generated terms write no list through a conditional'),
+  foldReadsOwnList: notYetDrawn('the generated fold bodies read only the row'),
+  transportedFact: notYetDrawn('the generators draw no fold over a conditional list'),
+  refusalOrder: notYetDrawn('the generated folds refuse at most for one reason'),
+  optionExtraKey: notYetDrawn('the generators build declared forms only'),
+  plainOption: notYetDrawn('the generators build declared forms only'),
+  opaqueEquality: notYetDrawn('the generated Schemas hold no `Schema.Any` place'),
+  changingGetter: notYetDrawn('the generated environments are plain data'),
+}
 
 /** The last segment of each path `node` reads, outside a fold: the fields a term reads. */
 export const fieldsRead = (node: Node.Node): ReadonlyArray<string> =>

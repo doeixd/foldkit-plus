@@ -15,7 +15,7 @@ import * as Policy from '@doeixd/metakit/policy'
 import * as Prove from '@doeixd/metakit/prove'
 import { generatePolicies, type GeneratedPolicy } from './support/generatePolicies.js'
 import { declined, type Ceilings } from './support/declined.js'
-import { shapeCounts, shapes } from './support/shapes.js'
+import { boundary, proverBoundary, shapeCounts, shapes } from './support/shapes.js'
 import { under } from './support/witness.js'
 
 // Seed shifted from 20261201 -> 20261203 after `generatePolicies` migrated onto `valuesForSchema`
@@ -74,7 +74,7 @@ const policyShapes = [
 
 /** What `sweep` drew of `policyShapes`. */
 const shapesOf = (sweep: ReadonlyArray<GeneratedPolicy>) => {
-  const drawn = shapeCounts(policyShapes)
+  const drawn = shapeCounts([...policyShapes, ...boundary(proverBoundary)])
   for (const g of sweep) drawn.drew(...g.shapes)
   return drawn
 }

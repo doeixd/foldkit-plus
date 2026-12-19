@@ -31,7 +31,7 @@ import * as Pairs from '@doeixd/metakit/pairs'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Sql from '@doeixd/metakit/sql'
 import { reasonOf } from './support/refusal.js'
-import { shapeCounts, shapes } from './support/shapes.js'
+import { boundary, evaluationBoundary, shapeCounts, shapes } from './support/shapes.js'
 
 const MAX = Number.MAX_SAFE_INTEGER
 const Cell = Schema.Literals(['empty', 'X', 'O'])
@@ -359,7 +359,7 @@ describe('the static readers', () => {
   })
 
   it("SQL refuses by name at each of row 78's computed indexes, read, compared and written, and reads a literal safe integer", () => {
-    const drawn = shapeCounts([shapes.computedIndex])
+    const drawn = shapeCounts([...boundary(evaluationBoundary), shapes.computedIndex])
     const Row = Schema.Struct({
       list: Schema.Array(Schema.Int),
       at: Schema.NullOr(Schema.Number),

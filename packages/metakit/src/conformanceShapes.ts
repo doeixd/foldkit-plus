@@ -7,6 +7,59 @@ const FIRST_DAY = -719_162
 const LAST_DAY = 2_932_896
 
 /**
+ * The shapes at the stored↔logical boundary: from `undeclaredShape` to
+ * `refusalOrder` the ones the readers broke on when the hold plan was
+ * designed, and after it the ones a review of the readers against each other
+ * found. Each is a value crossing between the form a Schema stores
+ * and the form expressions evaluate in. Every generated test of a reader says
+ * of each that it draws it or why it does not (`test/support/shapes.ts`'s
+ * `boundary`), so a shape added here fails each test until it does.
+ */
+export const boundaryShapes = {
+  /**
+   * A value its Schema admits in a runtime shape the Schema does not declare:
+   * an Effect `Option` at a `Struct({})` or `Unknown` place, null at a
+   * `Schema.declare` that admits it.
+   */
+  undeclaredShape: {
+    label: 'a value its Schema admits in a runtime shape the Schema does not declare',
+  },
+  /** A record holding keys its Schema does not declare, a class instance's own keys included. */
+  extraKeys: { label: 'a record holding keys its Schema does not declare' },
+  /** A record beneath an absent ancestor, in each absence form: null, `Option.none()`, a missing key, `undefined`. */
+  absentAncestor: { label: 'an absent ancestor, of every absence form' },
+  /** A keyed list known only in part (`Keyed.partial`), held under `Option.some`. */
+  partialKeyedUnderOption: { label: 'a partial keyed list under an Option' },
+  /** A set or keyed list where an array is declared, and an array where a set is. */
+  collectionForm: { label: 'a set or keyed element where an array is declared, and the reverse' },
+  /** A NaN, a NUL or a lone surrogate inside a record an equality compares whole. */
+  awkwardInRecord: { label: 'a NaN, a NUL or a lone surrogate inside a record an equality reads' },
+  /** Two Schemas equal in structure but allocated apart, at the branches of one conditional. */
+  twinSchemas: {
+    label: "two separately allocated but equal Schemas at one conditional's branches",
+  },
+  /** A fold whose row expression reads the list it folds. */
+  foldReadsOwnList: { label: 'a row expression reading the list it folds' },
+  /** A fact shown at a union, a conditional's branch or a declaration, used past it. */
+  transportedFact: { label: 'a fact carried across a union, a conditional or a declaration' },
+  /** A fold whose predicate refuses on one row and its projection on another, for different reasons. */
+  refusalOrder: { label: 'a row whose predicate and projection refuse for different reasons' },
+  /** An Effect `Some` with an extra own key, or whose `value` is a getter. */
+  optionExtraKey: { label: 'an Effect Some with an extra own key or a value getter' },
+  /** An Effect `Option` beside the plain object of the same tag and value. */
+  plainOption: { label: 'an Effect Option and the plain Option form of the same value' },
+  /** Equality on a Map, a typed array, a class instance, a symbol key or a key that is not enumerable. */
+  opaqueEquality: {
+    label: 'equality on a Map, typed array, class instance, symbol or non-enumerable key',
+  },
+  /** An environment field read through a getter that answers differently the second time. */
+  changingGetter: { label: 'a getter whose second read differs' },
+} as const
+
+/** The key of one of the `boundaryShapes`. */
+export type BoundaryShapeKey = keyof typeof boundaryShapes
+
+/**
  * The shapes of input every generated test of a reader draws where they
  * apply, each from a wrong answer a reader once gave on
  * it. A test takes a shape by its key here and counts what it drew of it;
@@ -15,6 +68,7 @@ const LAST_DAY = 2_932_896
  * adds it here.
  */
 export const shapes = {
+  ...boundaryShapes,
   /** A key holding a character a reader names fields with, beside the nested field `p.q` it would collide with. */
   delimiterKey: {
     label: 'a key holding ".", "\\" or "$" beside the field it would name',

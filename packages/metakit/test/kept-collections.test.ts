@@ -5,7 +5,7 @@ import * as Rows from '@doeixd/metakit/aggregates'
 import * as Kept from '@doeixd/metakit/kept'
 import * as Operation from '@doeixd/metakit/operation'
 import * as Relation from '@doeixd/metakit/relation'
-import { shapeCounts, shapes } from './support/shapes.js'
+import { boundary, evaluationBoundary, shapeCounts, shapes } from './support/shapes.js'
 
 const prng = (seed: number) => {
   let state = seed >>> 0
@@ -154,7 +154,11 @@ const applyTraceStep = (
 describe('Kept collections over 1,000 generated rows (soundness against recomputation)', () => {
   it('agrees with recomputation after every change for filter, map, group, and sort (including NaN and refusing rows)', () => {
     const draw = prng(24_001)
-    const drawn = shapeCounts([shapes.controlText, shapes.pastSafeRange])
+    const drawn = shapeCounts([
+      ...boundary(evaluationBoundary),
+      shapes.controlText,
+      shapes.pastSafeRange,
+    ])
     const rows: Array<Row> = Array.from({ length: 1000 }, (_, i) => makeRow(`r${i}`, draw))
     const initialEntries = rows.map(r => [r.id, r] as const)
 
@@ -324,7 +328,11 @@ describe('Kept folds and Arr.sum(Arr.keep(...)) chained by typed RowDeltas', () 
     checkAll()
 
     // Now run 100 steps including NaN, safe-int overflow, current-min removal, and recovery!
-    const drawn = shapeCounts([shapes.controlText, shapes.pastSafeRange])
+    const drawn = shapeCounts([
+      ...boundary(evaluationBoundary),
+      shapes.controlText,
+      shapes.pastSafeRange,
+    ])
     for (let step = 0; step < 100; step++) {
       const deltas = applyTraceStep(rows, draw, step, drawn)
       sSum = Kept.stepPipeline(sSum, deltas).state

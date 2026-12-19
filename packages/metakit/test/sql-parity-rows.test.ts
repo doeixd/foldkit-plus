@@ -36,7 +36,7 @@ import * as Operation from '@doeixd/metakit/operation'
 import * as OperationSql from '@doeixd/metakit/operation/sql'
 import * as Relation from '@doeixd/metakit/relation'
 import * as Sql from '@doeixd/metakit/sql'
-import { fieldsRead, shapeCounts, shapes } from './support/shapes.js'
+import { boundary, fieldsRead, shapeCounts, shapes, sqlBoundary } from './support/shapes.js'
 
 const Owner = Schema.Struct({ id: Schema.String })
 const Line = Schema.Struct({
@@ -1891,7 +1891,12 @@ describe('generated terms over lists named like json_each, lists of lists and ca
     const days: ReadonlyArray<number> = shapes.calendarEnds.days
     const months: ReadonlyArray<number> = shapes.calendarEnds.months
     const counted = (terms: ReadonlyArray<X<unknown>>) => {
-      const drawn = shapeCounts([shapes.targetColumn, shapes.listOfLists, shapes.calendarEnds])
+      const drawn = shapeCounts([
+        ...boundary(sqlBoundary),
+        shapes.targetColumn,
+        shapes.listOfLists,
+        shapes.calendarEnds,
+      ])
       for (const expr of terms) {
         const read = fieldsRead(expr.node)
         for (const row of sweepRows) {

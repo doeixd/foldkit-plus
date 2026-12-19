@@ -21,7 +21,7 @@ import * as Operation from '@doeixd/metakit/operation'
 import { lowering, lowerings, piece } from '@doeixd/metakit/operation/sql'
 import * as Relation from '@doeixd/metakit/relation'
 import * as Sql from '@doeixd/metakit/sql'
-import { shapeCounts, shapes, type Shape } from './support/shapes.js'
+import { boundary, shapeCounts, shapes, sqlBoundary, type Shape } from './support/shapes.js'
 
 const seed = 20261130
 const pastSafe: ReadonlyArray<number> = shapes.pastSafeRange.values
@@ -100,6 +100,7 @@ it(`selects on SQLite through Drizzle the owners evaluation selects (seed ${seed
   // lowerings write (held by sql-shapes and sql-parity-rows over a list of lists, the calendar's
   // ends and a null container); it reads no Schema and writes nothing.
   const drawn = shapeCounts([
+    ...boundary(sqlBoundary),
     shapes.delimiterKey,
     shapes.targetColumn,
     shapes.controlText,

@@ -7,7 +7,7 @@ import { coreOps } from '@doeixd/metakit/build'
 import * as Conformance from '@doeixd/metakit/conformance'
 import * as Prove from '@doeixd/metakit/prove'
 import { cases } from '../src/conformanceSamples.js'
-import { shapeCounts, shapes } from './support/shapes.js'
+import { boundary, evaluationBoundary, shapeCounts, shapes } from './support/shapes.js'
 
 describe('metakit/conformance (Galois & partial-eval soundness)', () => {
   const reports = Conformance.checkAllOps()
@@ -30,6 +30,7 @@ describe('metakit/conformance (Galois & partial-eval soundness)', () => {
 
   it("draws each of row 78's shapes that an operator alone can hold", () => {
     const drawn = shapeCounts([
+      ...boundary(evaluationBoundary),
       shapes.controlText,
       shapes.pastSafeRange,
       shapes.listOfLists,

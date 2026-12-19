@@ -3,13 +3,9 @@
  * Schema built from the places that family is about (and a filler place drawn
  * beside them), an environment the Schema admits holding the family's shape
  * or an ordinary value, and terms over the places, composed at random. Each
- * family marks the shapes it drew (row 267 H's, and those of the
- * cross-reader review of 2026-12-18), so the law fails on a shape drawn zero
- * times (rule 24).
- *
- * Row 267 H's shapes are not yet in the shared table (`conformanceShapes.ts`,
- * which this test does not edit); they are named here, as `support/shapes.ts`
- * allows a test to name its own, until the table grows them.
+ * family marks the shapes it drew from row 78's table (the boundary shapes of
+ * row 267 H and of the cross-reader review of 2026-12-18 among them), so the
+ * law fails on a shape drawn zero times (rule 24).
  */
 import { Equal, Option, Result, Schema } from 'effect'
 import { Arr, Eq, Expr, Num, Opt, Ord, Path, Rec, Sets, Transition } from '@doeixd/metakit'
@@ -28,33 +24,27 @@ import {
   type LawCase,
   type Outcome,
 } from './holdLaw.js'
-import { shapes as table } from './shapes.js'
+import { shapes as table, type BoundaryAnswers } from './shapes.js'
 
-/** Row 267 H's shapes, and the cross-reader review's (#850 to #853). */
-export const holdShapes = {
-  undeclaredShape: {
-    label: 'a value its Schema admits in a runtime shape the Schema does not declare',
-  },
-  extraKeys: { label: 'a record holding keys its Schema does not declare' },
-  absentAncestor: { label: 'an absent ancestor, of every absence form' },
-  partialKeyedUnderOption: { label: 'a partial keyed list under an Option' },
-  collectionForm: { label: 'a set or keyed element where an array is declared, and the reverse' },
-  awkwardInRecord: { label: 'a NaN, a NUL or a lone surrogate inside a record an equality reads' },
-  twinSchemas: {
-    label: "two separately allocated but equal Schemas at one conditional's branches",
-  },
-  foldReadsOwnList: { label: 'a row expression reading the list it folds' },
-  transportedFact: { label: 'a fact carried across a union, a conditional or a declaration' },
-  refusalOrder: { label: 'a row whose predicate and projection refuse for different reasons' },
-  optionExtraKey: { label: 'an Effect Some with an extra own key or a value getter (#850)' },
-  plainOption: { label: 'an Effect Option and the plain Option form of the same value (#850 M3)' },
-  opaqueEquality: {
-    label: 'equality on a Map, typed array, class instance, symbol or non-enumerable key (#851)',
-  },
-  changingGetter: { label: 'a getter whose second read differs (#853)' },
-} as const
+/** The law draws every boundary shape. */
+export const lawBoundary: BoundaryAnswers = {
+  undeclaredShape: table.undeclaredShape,
+  extraKeys: table.extraKeys,
+  absentAncestor: table.absentAncestor,
+  partialKeyedUnderOption: table.partialKeyedUnderOption,
+  collectionForm: table.collectionForm,
+  awkwardInRecord: table.awkwardInRecord,
+  twinSchemas: table.twinSchemas,
+  foldReadsOwnList: table.foldReadsOwnList,
+  transportedFact: table.transportedFact,
+  refusalOrder: table.refusalOrder,
+  optionExtraKey: table.optionExtraKey,
+  plainOption: table.plainOption,
+  opaqueEquality: table.opaqueEquality,
+  changingGetter: table.changingGetter,
+}
 
-/** The row 78 shapes the law also draws. */
+/** The other row 78 shapes the law draws. */
 export const tableShapes = [table.optionField, table.loneSurrogate, table.nullParent] as const
 
 type Countable = { readonly label: string }
@@ -144,7 +134,7 @@ export const families = (random: Random) => {
             known: [{}, { f: f.value }, env],
             visible: visibleOf(S, env),
           }),
-          shapes: absent ? [holdShapes.absentAncestor, table.nullParent] : [],
+          shapes: absent ? [table.absentAncestor, table.nullParent] : [],
         }
       },
       () => {
@@ -160,7 +150,7 @@ export const families = (random: Random) => {
             known: [{}, { f: f.value }, env],
             visible: visibleOf(S, env),
           }),
-          shapes: absent ? [holdShapes.absentAncestor, table.optionField] : [table.optionField],
+          shapes: absent ? [table.absentAncestor, table.optionField] : [table.optionField],
         }
       },
       () => {
@@ -176,7 +166,7 @@ export const families = (random: Random) => {
             known: [{}, { f: f.value }, env],
             visible: visibleOf(S, env),
           }),
-          shapes: absent ? [holdShapes.absentAncestor] : [],
+          shapes: absent ? [table.absentAncestor] : [],
         }
       },
       () => {
@@ -192,7 +182,7 @@ export const families = (random: Random) => {
             known: [{}, { f: f.value }, env],
             visible: visibleOf(S, env),
           }),
-          shapes: absent ? [holdShapes.absentAncestor] : [],
+          shapes: absent ? [table.absentAncestor] : [],
         }
       },
     ])()
@@ -220,7 +210,7 @@ export const families = (random: Random) => {
         known: [{}, { flag: env.flag }, env],
         visible: visibleOf(S, env),
       }),
-      shapes: undeclared ? [holdShapes.undeclaredShape] : [],
+      shapes: undeclared ? [table.undeclaredShape] : [],
     }
   }
 
@@ -261,9 +251,7 @@ export const families = (random: Random) => {
         known: [{}, { f: 2 }, env],
         visible: visibleOf(S, env),
       }),
-      shapes: extra
-        ? [holdShapes.extraKeys, holdShapes.undeclaredShape, holdShapes.awkwardInRecord]
-        : [],
+      shapes: extra ? [table.extraKeys, table.undeclaredShape, table.awkwardInRecord] : [],
     }
   }
 
@@ -304,7 +292,7 @@ export const families = (random: Random) => {
       }),
       shapes: [
         table.optionField,
-        ...(awkward ? [holdShapes.awkwardInRecord] : []),
+        ...(awkward ? [table.awkwardInRecord] : []),
         ...(Option.contains(t, '\uD800') ? [table.loneSurrogate] : []),
       ],
     }
@@ -329,24 +317,24 @@ export const families = (random: Random) => {
       { value: () => 1, shapes: [] },
       { value: () => ({ x: 1 }), shapes: [] },
       { value: () => Option.some(1), shapes: [] },
-      { value: () => withKey('a\u0000'), shapes: [holdShapes.optionExtraKey] },
-      { value: () => withKey(NaN), shapes: [holdShapes.optionExtraKey] },
-      { value: () => withGetter('a\u0000'), shapes: [holdShapes.optionExtraKey] },
-      { value: () => ({ _tag: 'Some', value: 1 }), shapes: [holdShapes.plainOption] },
+      { value: () => withKey('a\u0000'), shapes: [table.optionExtraKey] },
+      { value: () => withKey(NaN), shapes: [table.optionExtraKey] },
+      { value: () => withGetter('a\u0000'), shapes: [table.optionExtraKey] },
+      { value: () => ({ _tag: 'Some', value: 1 }), shapes: [table.plainOption] },
       {
         value: () => ({ _id: 'Option', _tag: 'Some', value: 1 }),
-        shapes: [holdShapes.plainOption],
+        shapes: [table.plainOption],
       },
       {
         value: () => Option.some('\uD800'),
-        shapes: [holdShapes.opaqueEquality, table.loneSurrogate],
+        shapes: [table.opaqueEquality, table.loneSurrogate],
       },
-      { value: () => Option.some('�'), shapes: [holdShapes.opaqueEquality] },
-      { value: () => new Map([['a', 1]]), shapes: [holdShapes.opaqueEquality] },
-      { value: () => new Uint8Array([1]), shapes: [holdShapes.opaqueEquality] },
-      { value: () => new P(1), shapes: [holdShapes.opaqueEquality] },
-      { value: () => ({ x: 1, [Symbol.for('k')]: 2 }), shapes: [holdShapes.opaqueEquality] },
-      { value: () => hidden('y', NaN), shapes: [holdShapes.opaqueEquality] },
+      { value: () => Option.some('�'), shapes: [table.opaqueEquality] },
+      { value: () => new Map([['a', 1]]), shapes: [table.opaqueEquality] },
+      { value: () => new Uint8Array([1]), shapes: [table.opaqueEquality] },
+      { value: () => new P(1), shapes: [table.opaqueEquality] },
+      { value: () => ({ x: 1, [Symbol.for('k')]: 2 }), shapes: [table.opaqueEquality] },
+      { value: () => hidden('y', NaN), shapes: [table.opaqueEquality] },
     ]
     // Half the time a pair the review found readers to part on, else two drawn alone.
     const pairs: ReadonlyArray<readonly [Pooled, Pooled]> = [
@@ -361,7 +349,7 @@ export const families = (random: Random) => {
       [pool[6]!, pool[2]!],
       [pool[7]!, pool[2]!],
       [
-        { value: () => Option.none(), shapes: [holdShapes.undeclaredShape] },
+        { value: () => Option.none(), shapes: [table.undeclaredShape] },
         { value: () => null, shapes: [] },
       ],
       [pool[2]!, pool[0]!],
@@ -390,7 +378,7 @@ export const families = (random: Random) => {
         known: [{}, { r: env.r }, env],
       }),
       shapes: changing
-        ? [holdShapes.changingGetter, ...right.shapes]
+        ? [table.changingGetter, ...right.shapes]
         : [...left.shapes, ...right.shapes],
     }
   }
@@ -438,7 +426,7 @@ export const families = (random: Random) => {
         known: [{}, { xs: env.xs }, env],
         visible: visibleOf(S, env),
       }),
-      shapes: [holdShapes.collectionForm, table.optionField],
+      shapes: [table.collectionForm, table.optionField],
     }
   }
 
@@ -460,9 +448,7 @@ export const families = (random: Random) => {
         known: [{}, { a: xs }, env],
         twin: () => referenceOutcome(Arr.count(p.a), env),
       }),
-      shapes: partial
-        ? [holdShapes.partialKeyedUnderOption, table.optionField]
-        : [table.optionField],
+      shapes: partial ? [table.partialKeyedUnderOption, table.optionField] : [table.optionField],
     }
   }
 
@@ -491,7 +477,7 @@ export const families = (random: Random) => {
             env,
           ),
       }),
-      shapes: [holdShapes.twinSchemas],
+      shapes: [table.twinSchemas],
     }
   }
 
@@ -516,7 +502,7 @@ export const families = (random: Random) => {
         env,
         known: [{}, { a: env.a }, env],
       }),
-      shapes: undefinedField ? [holdShapes.absentAncestor] : [],
+      shapes: undefinedField ? [table.absentAncestor] : [],
     }
   }
 
@@ -538,7 +524,7 @@ export const families = (random: Random) => {
         known: [{}, {}, env],
         visible: visibleOf(S, env),
       }),
-      shapes: [holdShapes.foldReadsOwnList],
+      shapes: [table.foldReadsOwnList],
     }
   }
 
@@ -558,7 +544,7 @@ export const families = (random: Random) => {
             env,
             known: [{}, { flag: env.flag }, env],
           }),
-          shapes: [holdShapes.transportedFact],
+          shapes: [table.transportedFact],
         }
       },
       () => {
@@ -574,7 +560,7 @@ export const families = (random: Random) => {
             env,
             known: [{}, { ok: env.ok }, env],
           }),
-          shapes: [holdShapes.transportedFact, holdShapes.undeclaredShape],
+          shapes: [table.transportedFact, table.undeclaredShape],
         }
       },
       () => {
@@ -595,7 +581,7 @@ export const families = (random: Random) => {
             env,
             known: [{}, {}, env],
           }),
-          shapes: [holdShapes.transportedFact, holdShapes.collectionForm],
+          shapes: [table.transportedFact, table.collectionForm],
         }
       },
     ])()
@@ -632,7 +618,7 @@ export const families = (random: Random) => {
         known: [{}, {}, env],
         visible: visibleOf(S, env),
       }),
-      shapes: [holdShapes.refusalOrder],
+      shapes: [table.refusalOrder],
     }
   }
 

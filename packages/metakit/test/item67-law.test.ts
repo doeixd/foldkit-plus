@@ -13,13 +13,13 @@ import { describe, expect, it } from 'vitest'
 import { disagreementsOf, isKnown, type Disagreement, type Known } from './support/holdLaw.js'
 import {
   families,
-  holdShapes,
+  lawBoundary,
   roundTripPlaces,
   seeded,
   tableShapes,
   type RoundTripBreak,
 } from './support/holdLawCases.js'
-import { shapeCounts } from './support/shapes.js'
+import { boundary, shapeCounts } from './support/shapes.js'
 
 const seed = 20261218
 const draws = 120
@@ -169,7 +169,7 @@ const known: ReadonlyArray<Known> = [
 describe('W12 item 67: the differential law', () => {
   it(`readers agree with the reference or decline by name (seed ${seed}, ${draws} cases a family)`, () => {
     const random = seeded(seed)
-    const counts = shapeCounts([...Object.values(holdShapes), ...tableShapes])
+    const counts = shapeCounts([...boundary(lawBoundary), ...tableShapes])
     const found: Array<Disagreement> = []
     for (const [family, draw] of Object.entries(families(random))) {
       for (let at = 0; at < draws; at++) {

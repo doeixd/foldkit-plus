@@ -17,7 +17,7 @@ import { Path } from '@doeixd/metakit'
 import type * as Artifact from '@doeixd/metakit/artifact'
 import * as Sql from '@doeixd/metakit/sql'
 import { decodeCase, readCorpus, slotShapes, valueShapes } from './corpus/replay.js'
-import { shapeCounts, shapes } from './support/shapes.js'
+import { boundary, shapeCounts, shapes, sqlBoundary } from './support/shapes.js'
 
 const dialects = ['postgres', 'sqlite'] as const
 type Dialect = (typeof dialects)[number]
@@ -136,6 +136,7 @@ describe('the safe-int-k3 corpus through the SQL reader', () => {
       const file = readCorpus()
       // Row 78's shapes the database is sent: names in its columns, text in its cells.
       const drawn = shapeCounts([
+        ...boundary(sqlBoundary),
         shapes.delimiterKey,
         shapes.controlText,
         shapes.targetColumn,

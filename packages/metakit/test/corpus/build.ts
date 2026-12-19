@@ -12,7 +12,15 @@ import * as Conformance from '@doeixd/metakit/conformance'
 import * as Language from '@doeixd/metakit/language'
 import { operands } from '../../src/conformanceSamples.js'
 import { generate, type Env as FixtureEnv } from '../support/generate.js'
-import { shapeCounts, shapes, type Shape } from '../support/shapes.js'
+import {
+  boundary,
+  doesNotApply,
+  notYetDrawn,
+  shapeCounts,
+  shapes,
+  type BoundaryAnswers,
+  type Shape,
+} from '../support/shapes.js'
 import {
   Bump,
   BumpInner,
@@ -64,6 +72,28 @@ export const corpusShapes: ReadonlyArray<Shape> = [
   shapes.mixedArms,
 ]
 
+const scalarsOnly = doesNotApply('the profile has no list, record, Option or Schema.Any slot')
+
+/** The boundary shapes: a corpus's slots are scalars, so only an undeclared form applies. */
+const corpusBoundary: BoundaryAnswers = {
+  undeclaredShape: notYetDrawn(
+    'a slot holding a form its Schema does not declare is a call the host must refuse; no broken vector holds one',
+  ),
+  extraKeys: scalarsOnly,
+  absentAncestor: scalarsOnly,
+  partialKeyedUnderOption: scalarsOnly,
+  collectionForm: scalarsOnly,
+  awkwardInRecord: scalarsOnly,
+  twinSchemas: scalarsOnly,
+  foldReadsOwnList: scalarsOnly,
+  transportedFact: scalarsOnly,
+  refusalOrder: scalarsOnly,
+  optionExtraKey: scalarsOnly,
+  plainOption: scalarsOnly,
+  opaqueEquality: scalarsOnly,
+  changingGetter: doesNotApply('a vector is plain data the corpus writes as JSON'),
+}
+
 /**
  * A call the host must refuse: `base`'s slots with the slot at `path`
  * replaced by `value`. Throws where the host would take it, so a vector
@@ -91,7 +121,7 @@ interface Broken {
 
 export const buildCorpus = Effect.gen(function* () {
   const cases: Array<CorpusCase> = []
-  const drawn = shapeCounts(corpusShapes)
+  const drawn = shapeCounts([...corpusShapes, ...boundary(corpusBoundary)])
 
   const add = (
     name: string,

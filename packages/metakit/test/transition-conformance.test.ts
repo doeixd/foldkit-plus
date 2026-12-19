@@ -29,7 +29,7 @@ import {
 import { declined, type Ceilings } from './support/declined.js'
 import { generateDayTransitions } from './support/generateDayTransitions.js'
 import { generateVariantTransitions } from './support/generateVariantTransitions.js'
-import { shapeCounts, shapes, type Shape } from './support/shapes.js'
+import { boundary, proverBoundary, shapeCounts, shapes, type Shape } from './support/shapes.js'
 import { under } from './support/witness.js'
 import { refusedInvalid } from './support/refusedInvalid.js'
 
@@ -323,7 +323,7 @@ const shapesOf = <S, I>(
   sweep: ReadonlyArray<GeneratedTransition<S, I>>,
   applies: ReadonlyArray<Shape> = transitionShapes,
 ) => {
-  const drawn = shapeCounts(applies)
+  const drawn = shapeCounts([...applies, ...boundary(proverBoundary)])
   for (const g of sweep) drawn.drew(...g.shapes)
   return drawn
 }
@@ -734,7 +734,7 @@ describe('function conformance', () => {
 
   it(`holds Prove.fn to the call over row 78's shapes (seed ${shapeFnSeed}, ${fns} functions)`, async () => {
     const sweep = generateShapeFns(shapeFnSeed, fns)
-    const drawn = shapeCounts(fnShapes)
+    const drawn = shapeCounts([...fnShapes, ...boundary(proverBoundary)])
     for (const g of sweep) drawn.drew(...g.shapes)
     expect(drawn.missing(), show(drawn.report())).toEqual([])
     const { failures, trues, replayed, declines } = await proveFnSweep(

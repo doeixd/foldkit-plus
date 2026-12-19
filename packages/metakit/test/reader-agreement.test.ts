@@ -34,7 +34,7 @@ import * as Operation from '@doeixd/metakit/operation'
 import { Effect, Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import { Follows, generate, type Env } from './support/generate.js'
-import { shapeCounts, shapes } from './support/shapes.js'
+import { boundary, evaluationBoundary, shapeCounts, shapes } from './support/shapes.js'
 
 const seed = 20261128
 
@@ -62,7 +62,7 @@ it('prepared Match agrees with the reference on a record subject', async () => {
   // or lacking NUL text, held to the reference.
   type Env = typeof Env.Type
   const shape = shapes.matchRecordNul
-  const drawn = shapeCounts([shape])
+  const drawn = shapeCounts([...boundary(evaluationBoundary), shape])
   const random = mulberry32(seed)
   const pick = <A>(pool: ReadonlyArray<A>): A => pool[Math.floor(random() * pool.length)]!
   const nulTexts: ReadonlyArray<string> = shape.values
@@ -102,6 +102,7 @@ it('agrees across reference, prepared and residual evaluation on generated expre
   // Row 78: a reader-agreement term holds no SQL column and reads no Schema, so the
   // target's column names and a value breaking a Schema's rule do not apply.
   const drawn = shapeCounts([
+    ...boundary(evaluationBoundary),
     shapes.delimiterKey,
     shapes.controlText,
     shapes.pastSafeRange,
@@ -171,7 +172,7 @@ it("agrees across readers on a list read and written at a computed index (row 78
         return [asked, Option.some(asked)]
       },
     ])()
-  const drawn = shapeCounts([shapes.computedIndex])
+  const drawn = shapeCounts([...boundary(evaluationBoundary), shapes.computedIndex])
   const failures: Array<string> = []
   for (let n = 0; n < 600; n++) {
     const env = { list: pick(lists), index: pick(indexes), value: pick([null, 0, 3]) }
@@ -264,6 +265,7 @@ it('holds each True and False of Expr.judge over generated predicates to evaluat
   const pairs = generate(seed, 2_000)
   // Row 78, over the predicates alone: no SQL and no Schema, as above.
   const drawn = shapeCounts([
+    ...boundary(evaluationBoundary),
     shapes.delimiterKey,
     shapes.controlText,
     shapes.pastSafeRange,
@@ -453,7 +455,12 @@ it('agrees across residualize and judge on generated Schema-reading shapes (2026
     relatedEdges: { label: 'relatedEdges' },
     foreignPolicy: { label: 'foreignPolicy' },
   }
-  const drawn = shapeCounts([shapes.optionField, shapes.schemaRule, ...Object.values(reviewShapes)])
+  const drawn = shapeCounts([
+    ...boundary(evaluationBoundary),
+    shapes.optionField,
+    shapes.schemaRule,
+    ...Object.values(reviewShapes),
+  ])
 
   const random = mulberry32(seed + 20261206)
   const pick = <A>(pool: ReadonlyArray<A>): A => pool[Math.floor(random() * pool.length)]!
@@ -721,6 +728,7 @@ it('agrees across reference, specialize and judge under Abstract.facts (W12 item
   const random = mulberry32(seed + 20)
   const pick = <A>(pool: ReadonlyArray<A>): A => pool[Math.floor(random() * pool.length)]!
   const drawn = shapeCounts([
+    ...boundary(evaluationBoundary),
     shapes.schemaRule,
     shapes.optionField,
     shapes.untakenBranch,

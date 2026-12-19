@@ -24,7 +24,7 @@ import {
   type State,
 } from './support/generateTransitions.js'
 import { declined, type Ceilings } from './support/declined.js'
-import { shapeCounts, shapes, type Shape } from './support/shapes.js'
+import { boundary, proverBoundary, shapeCounts, shapes, type Shape } from './support/shapes.js'
 
 const seed = 20261206
 /** Goals asked of each reader. */
@@ -232,7 +232,7 @@ describe('goal conformance', { timeout: 60_000 }, () => {
   it(`holds each True and False of Abstract.checkInvariant to evaluation (seed ${seed}, ${count} compound goals)`, () => {
     const failures: Array<string> = []
     const counts = { trues: 0, falses: 0, compound: 0, nullBroken: 0 }
-    const drawn = shapeCounts(goalShapes)
+    const drawn = shapeCounts([...goalShapes, ...boundary(proverBoundary)])
     const declines = declined()
     const random = randomOf(seed)
     const nulls = randomOf(seed + 2)
@@ -298,7 +298,7 @@ goal ${Expr.show(goal)}`,
   it(`holds each True and False of Abstract.checkGoal to the step (seed ${seed}, ${count} compound goals)`, () => {
     const failures: Array<string> = []
     const counts = { trues: 0, falses: 0, assumed: 0, steps: 0, nullDecided: 0 }
-    const drawn = shapeCounts(goalShapes)
+    const drawn = shapeCounts([...goalShapes, ...boundary(proverBoundary)])
     const declines = declined()
     const random = randomOf(seed + 1)
     const nulls = randomOf(seed + 3)

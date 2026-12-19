@@ -27,7 +27,7 @@ import * as Domain from '@doeixd/metakit/domain'
 import * as Drizzle from '@doeixd/metakit/drizzle'
 import * as Sql from '@doeixd/metakit/sql'
 import { awkwardNumbers, randomOf, texts, type Random } from './support/generateTransitions.js'
-import { fieldsRead, shapeCounts, shapes } from './support/shapes.js'
+import { boundary, fieldsRead, shapeCounts, shapes, sqlBoundary } from './support/shapes.js'
 
 /** Row 78's shapes: a key holding a dot, and a column named as json_each names its own. */
 const dotted = shapes.delimiterKey.keys[0]
@@ -290,6 +290,7 @@ describe('CHECK conformance on SQLite', () => {
       // literal read back does not apply. SQL lowers no term of a null container (it refuses a
       // NUL, an element that may refuse and one past the safe range), so it does not either.
       const drawn = shapeCounts([
+        ...boundary(sqlBoundary),
         shapes.delimiterKey,
         shapes.targetColumn,
         shapes.controlText,

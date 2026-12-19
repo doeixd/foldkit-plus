@@ -46,7 +46,7 @@ import {
   type Random,
 } from './support/generateTransitions.js'
 import { declined, type Ceilings } from './support/declined.js'
-import { shapeCounts, shapes as row78 } from './support/shapes.js'
+import { boundary, proverBoundary, shapeCounts, shapes as row78 } from './support/shapes.js'
 import { under } from './support/witness.js'
 
 const seed = 20261231
@@ -663,7 +663,7 @@ const sweep = async (drawn: number, count: number) => {
     proved: { constant: 0, conditional: 0, list: 0, option: 0, each: 0, compound: 0 },
     refuted: { constant: 0, conditional: 0, list: 0, option: 0, each: 0, compound: 0 },
   }
-  const shaped = shapeCounts(goalShapes)
+  const shaped = shapeCounts([...goalShapes, ...boundary(proverBoundary)])
   const declines = declined()
   const behindChecker = declined()
   const random = randomOf(drawn + 1)

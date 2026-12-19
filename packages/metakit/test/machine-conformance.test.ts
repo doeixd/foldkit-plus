@@ -24,7 +24,7 @@ import {
 } from './support/generateTransitions.js'
 import { generateDayMachines } from './support/generateDayTransitions.js'
 import { declined, type Ceilings } from './support/declined.js'
-import { shapeCounts, shapes, type Shape } from './support/shapes.js'
+import { boundary, proverBoundary, shapeCounts, shapes, type Shape } from './support/shapes.js'
 import { refusedInvalid } from './support/refusedInvalid.js'
 
 /**
@@ -127,7 +127,7 @@ const sweepMachines = async <S, I>(
 ) => {
   const failures: Array<string> = []
   const counts = { proved: 0, replayed: 0, sequenced: 0, started: 0, allProved: 0 }
-  const drawn = shapeCounts(applies)
+  const drawn = shapeCounts([...applies, ...boundary(proverBoundary)])
   // Row 80: arms a sampled step shows break the Schema that the prover left undecided.
   const declines = declined()
   for (const g of sweep) {

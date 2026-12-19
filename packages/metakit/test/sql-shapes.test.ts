@@ -59,7 +59,14 @@ import * as Drizzle from '@doeixd/metakit/drizzle'
 import * as Operation from '@doeixd/metakit/operation'
 import * as OperationSql from '@doeixd/metakit/operation/sql'
 import * as Sql from '@doeixd/metakit/sql'
-import { fieldsRead, shapeCounts, shapes, type Shape } from './support/shapes.js'
+import {
+  boundary,
+  fieldsRead,
+  shapeCounts,
+  shapes,
+  sqlBoundary,
+  type Shape,
+} from './support/shapes.js'
 
 const [dotted, , root] = shapes.delimiterKey.keys
 const controls: ReadonlyArray<string> = shapes.controlText.values
@@ -768,7 +775,7 @@ describe(`SQL over row 78's shapes (seed ${seed})`, { timeout: 60_000 }, () => {
     const nonFinite: ReadonlyArray<number> = shapes.nonFiniteNeedle.values
     /** `asked`: the fields each lowered term (or step, its guard and writes) reads. */
     const counted = (asked: ReadonlyArray<ReadonlyArray<string>>, applies = sqlShapes) => {
-      const drawn = shapeCounts(applies)
+      const drawn = shapeCounts([...applies, ...boundary(sqlBoundary)])
       for (const reads of asked) {
         for (const row of shpRows) {
           if (reads.includes('tag')) drawn.drew(shapes.caseOnlyLiterals)
@@ -854,13 +861,13 @@ describe(`SQL over row 78's shapes (seed ${seed})`, { timeout: 60_000 }, () => {
       expect(drawn.missing(), `${name} ${JSON.stringify(drawn.report())}`).toEqual([])
     }
     // A conditional whose arms differ in kind is drawn among the selected terms, and refused.
-    const mixed = shapeCounts([shapes.mixedArms])
+    const mixed = shapeCounts([...boundary(sqlBoundary), shapes.mixedArms])
     for (const expr of selected) {
       if (mixedTerms.includes(expr) && !selects(expr)) mixed.drew(shapes.mixedArms)
     }
     expect(mixed.missing()).toEqual([])
     // A struct read whole is drawn among them too, and refused by name.
-    const whole = shapeCounts([shapes.structRead])
+    const whole = shapeCounts([...boundary(sqlBoundary), shapes.structRead])
     for (const expr of selected) {
       if (structTerms.includes(expr) && !selects(expr)) whole.drew(shapes.structRead)
     }

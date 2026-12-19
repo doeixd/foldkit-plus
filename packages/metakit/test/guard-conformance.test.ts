@@ -17,7 +17,14 @@ import * as Machine from '@doeixd/metakit/machine'
 import { generateDayTransitions } from './support/generateDayTransitions.js'
 import { generateTransitions, type GeneratedTransition } from './support/generateTransitions.js'
 import { declined, type Ceilings } from './support/declined.js'
-import { shapeCounts, shapes } from './support/shapes.js'
+import {
+  boundary,
+  notYetDrawn,
+  proverBoundary,
+  shapeCounts,
+  shapes,
+  type BoundaryAnswers,
+} from './support/shapes.js'
 
 const seed = 20261205
 const count = 1_000
@@ -97,6 +104,14 @@ const guardShapes = [
   shapes.untakenBranch,
 ]
 
+/** `can` reads a partial environment, so a list known in part applies to it. */
+const guardBoundary: BoundaryAnswers = {
+  ...proverBoundary,
+  partialKeyedUnderOption: notYetDrawn(
+    'the partial environments leave out a scalar field; none holds a keyed list under an Option',
+  ),
+}
+
 /** What `can` answers about one run: over the whole environment, the state alone, and the state with one field unknown. */
 interface Asked {
   readonly whole: Verdict.Verdict<unknown>
@@ -170,7 +185,7 @@ const dayCanDeclines: Ceilings = {}
 describe('guard conformance', { timeout: 60_000 }, () => {
   it(`holds each answer of Transition.can to the step over days and lists (seed ${daySeed}, ${dayCount} transitions)`, () => {
     const sweep = generateDayTransitions(daySeed, dayCount)
-    const drawn = shapeCounts(dayGuardShapes)
+    const drawn = shapeCounts([...dayGuardShapes, ...boundary(guardBoundary)])
     for (const g of sweep) drawn.drew(...g.guardShapes)
     expect(drawn.missing(), show(drawn.report())).toEqual([])
     const { failures, counts, declines } = canSweep(sweep, 'n', (transition, state, input) => {
@@ -189,7 +204,7 @@ describe('guard conformance', { timeout: 60_000 }, () => {
   })
 
   it(`draws row 78's shapes into the guards (seed ${seed})`, () => {
-    const drawn = shapeCounts(guardShapes)
+    const drawn = shapeCounts([...guardShapes, ...boundary(guardBoundary)])
     for (const g of transitions) drawn.drew(...g.guardShapes)
     expect(drawn.missing(), show(drawn.report())).toEqual([])
   })
