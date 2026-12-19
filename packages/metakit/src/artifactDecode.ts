@@ -297,10 +297,14 @@ const decodeAgainstRoot = <Env, A>(
             Effect.map(literal => Node.Lit({ value: literal })),
           ),
         // The read the case around it narrows the path to, or the whole one: whichever the artifact carries.
-        Path: ({ segments, bound: distance, read }) =>
+        Path: ({ segments, bound: distance, read, forms: carried }) =>
           Effect.gen(function* () {
             const { binder, wide, raw } = yield* resolvePath(segments, distance, scope.bound)
-            const bound = binder === undefined ? {} : { bound: binder }
+            const formed = yield* formsOf(segments, carried)
+            const parts = {
+              ...(binder === undefined ? {} : { bound: binder }),
+              ...(formed === undefined ? {} : { forms: formed }),
+            }
             // A path written with no Schema (`read: null`) is refused when the receiver resolves a
             // Schema unless `allowUntypedReads` is set; when permitted, it reads no Schema here either.
             if (read === null) {
@@ -311,10 +315,10 @@ const decodeAgainstRoot = <Env, A>(
                     at: formatPath(segments),
                     detail: `path "${formatPath(segments)}" carries a null read interface where the receiver resolves a Schema`,
                   }),
-                  Node.Path({ segments: [...segments], ast: Option.none(), ...bound }),
+                  Node.Path({ segments: [...segments], ast: Option.none(), ...parts }),
                 )
               }
-              const path = Node.Path({ segments: [...segments], ast: Option.none(), ...bound })
+              const path = Node.Path({ segments: [...segments], ast: Option.none(), ...parts })
               receiverReads.set(path, wide)
               return path
             }
@@ -328,7 +332,7 @@ const decodeAgainstRoot = <Env, A>(
             return Node.Path({
               segments: [...segments],
               ast,
-              ...bound,
+              ...parts,
               ...(set === undefined ? {} : { set }),
             })
           }),
@@ -408,6 +412,22 @@ const decodeAgainstRoot = <Env, A>(
      * The fold `segments` reads from (none: the root) and its Schema there, before any case
      * narrows it: as a path built from it reads it (`wide`), and as declared (`raw`).
      */
+    /**
+     * The forms a path entry carries (`Node.PathNode.forms`), one per position.
+     * They are part of what the path means, and so of its hash: a receiver
+     * reads the path as it was written.
+     */
+    const formsOf = (
+      segments: ReadonlyArray<string>,
+      carried: ReadonlyArray<Node.HeldRead> | undefined,
+    ): Effect.Effect<ReadonlyArray<Node.HeldRead> | undefined, ArtifactError> =>
+      carried === undefined || carried.length === segments.length + 1
+        ? Effect.succeed(carried === undefined ? undefined : [...carried])
+        : schemaError(
+            'Path.forms',
+            `path "${formatPath(segments)}" carries ${carried.length} forms for ${segments.length + 1} positions`,
+          )
+
     const resolvePath = (
       segments: ReadonlyArray<string>,
       distance: number | undefined,

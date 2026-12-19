@@ -169,6 +169,10 @@ export const ArtifactEntry = Schema.Union([
     /** For a read of a fold's element: the folds between this read and that fold. */
     bound: Schema.optionalKey(Distance),
     read: PortableLiteral,
+    /** How each position is read (`Node.PathNode.forms`), one more than the segments; absent, every position is storage. */
+    forms: Schema.optionalKey(
+      Schema.Array(Schema.Literals(['option', 'value', 'exact', 'storage'])),
+    ),
   }),
   Schema.TaggedStruct('Call', {
     op: PortableOpRef,

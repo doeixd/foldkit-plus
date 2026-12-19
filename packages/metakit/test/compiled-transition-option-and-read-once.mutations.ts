@@ -50,8 +50,8 @@ export default [
     edits: [
       {
         file: '../src/ops/eval.ts',
-        find: '        segments,\n        reads,\n      ),',
-        replace: '        segments,\n      ),',
+        find: '        segments,\n        reads,\n        forms,\n      ),',
+        replace: '        segments,\n        undefined,\n        forms,\n      ),',
       },
     ],
     tests,

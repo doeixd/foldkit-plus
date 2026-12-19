@@ -377,12 +377,13 @@ const boundaryKnown: ReadonlyArray<KnownFinding> = [
   {
     id: 'PB-undeclared-option',
     bySolver: true,
-    readers: ['policyImplies', 'policyConsistent'],
+    readers: ['policyImplies'],
     family: 'undeclaredShape',
-    holds: /^!null\.isNull\(x\) @ .*"x":\{"Option":"None"\}/,
-    why: 'the solver takes a `Struct({})` place as present where it holds an admitted `Option.none()`, so it proves the rule true of every row and its negation dead',
+    holds:
+      /^(\(x == x\)|!null\.isNull\(x\)) @ \{"k":1,"x":\{"Option":"None"\},"u":1,"r":\{\}\} => \{"refused":"unsupported"\}$/,
+    why: 'reflexivity proved of a `Struct({})` place holding an admitted `Option.none()`, which evaluation, reading the declared form, refuses (#793)',
     replay:
-      'seed 20261203, draw 33, undeclaredShape: !null.isNull(x) @ {"k":1,"x":{"Option":"None"},"u":1,"r":{}} => {"value":false}',
+      'seed 20261203, draw 55, undeclaredShape: (x == x) @ {"k":1,"x":{"Option":"None"},"u":1,"r":{}} => {"refused":"unsupported"}',
   },
   {
     id: 'PB-option-extra-key',

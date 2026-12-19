@@ -341,10 +341,11 @@ const boundaryKnown: ReadonlyArray<KnownFinding> = [
     id: 'PB-undeclared-option',
     readers: ['machine'],
     family: 'undeclaredShape',
-    holds: /^!null\.isNull\(x\) @ .*"x":\{"Option":"None"\}.*false/,
-    why: 'an arm guarded by the absence of a `Struct({})` place is proved to keep the Schema, since the place is taken as present where it holds an admitted `Option.none()`',
+    holds:
+      /^!null\.isNull\(x\) @ \{"k":2,"x":\{\},"u":1,"r":\{"Option":"None"\}\} => the step refuses as Invalid/,
+    why: 'a `Record` place holding an admitted `Option.none()` is taken as a record, so the step is proved to keep the Schema where it refuses the state as `Invalid` (#793)',
     replay:
-      'seed 20261207, draw 44, undeclaredShape: !null.isNull(x) @ {"k":1,"x":{"Option":"None"},"u":1,"r":{}} => the step refuses as Invalid: the predicate gives {"value":false}',
+      'seed 20261207, draw 44, undeclaredShape: !null.isNull(x) @ {"k":2,"x":{},"u":1,"r":{"Option":"None"}} => the step refuses as Invalid: the predicate gives {"value":true}',
   },
   {
     id: 'PB-declare-null',

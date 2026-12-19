@@ -10,7 +10,7 @@
 import { Option } from 'effect'
 import * as Node from '../node.js'
 import { readHeld, readValue } from '../nodeText.js'
-import { readable } from '../path.js'
+import { formAt, heldAt } from '../heldRead.js'
 import { isHeldList, rowAtSegment } from '../pathStore.js'
 import { copyRead, onTheWay } from '../readOnce.js'
 import { type Copying, fieldOnce, isStop, reading, type Stop } from '../copyWalk.js'
@@ -49,13 +49,20 @@ const settled = (value: unknown, reads: Copying): unknown => {
 
 /**
  * One step of a path read: a held list's row by index, else an own property;
- * null where absent. In lazy mode (`reads`), each own property is read once
- * by its descriptor (`fieldOnce`) and any other object is read off its copy.
+ * null where absent. The value stepped from is first read as `form` says
+ * (`heldAt`). In lazy mode (`reads`), each own property is read once by its
+ * descriptor (`fieldOnce`) and any other object is read off its copy.
  */
-export const readSegment = (current: unknown, segment: string, reads?: Copying): unknown => {
+export const readSegment = (
+  current: unknown,
+  segment: string,
+  reads?: Copying,
+  form: Node.HeldRead = 'storage',
+): unknown => {
   const held = reads === undefined ? current : settled(current, reads)
   if (Node.isRefusal(held)) return held
-  const value = readable(held)
+  const value = heldAt(held, form)
+  if (Node.isRefusal(value)) return value
   if (isHeldList(value)) {
     return value.whole ? Option.getOrNull(rowAtSegment(value, segment)) : partialList()
   }
@@ -69,24 +76,27 @@ export const readSegment = (current: unknown, segment: string, reads?: Copying):
 
 /**
  * The value at `segments`: null where a step is absent, and held values
- * (`Option`, `Set`) read through the single boundary. A list held in part
- * is refused wherever it ends the read, inside an `Option` included. In lazy
- * mode (`reads`) each part on the way is read once and the value read is a
- * copy.
+ * (`Option`, `Set`) read through the single boundary, each position as
+ * `forms` says (storage where it says nothing: `Node.PathNode.forms`). A
+ * list held in part is refused wherever it ends the read, inside an `Option`
+ * included. In lazy mode (`reads`) each part on the way is read once and the
+ * value read is a copy.
  */
 export const readSegments = (
   env: unknown,
   segments: ReadonlyArray<string>,
   reads?: Copying,
+  forms?: ReadonlyArray<Node.HeldRead>,
 ): unknown => {
   let current: unknown = env
-  for (const segment of segments) {
-    current = readSegment(current, segment, reads)
+  for (let at = 0; at < segments.length; at++) {
+    current = readSegment(current, segments[at]!, reads, formAt(forms, at))
     if (current === null || Node.isRefusal(current)) return current
   }
   if (reads !== undefined) current = whole(current, reads)
   if (Node.isRefusal(current)) return current
-  const leaf = readable(current)
+  const leaf = heldAt(current, formAt(forms, segments.length))
+  if (Node.isRefusal(leaf)) return leaf
   return isHeldList(leaf) && !leaf.whole ? partialList() : readValue(leaf)
 }
 
@@ -197,11 +207,12 @@ const evalRead = (
 ): unknown =>
   Node.$match(node, {
     Lit: ({ value }) => valueOf(value),
-    Path: ({ segments, bound }) =>
+    Path: ({ segments, bound, forms }) =>
       readSegments(
         bound === undefined ? Node.rootOf(env) : Node.element(env, bound),
         segments,
         reads,
+        forms,
       ),
     Call: ({ op, args }) => {
       const values = args.map(arg => evalRead(arg, env, foreign, reads))

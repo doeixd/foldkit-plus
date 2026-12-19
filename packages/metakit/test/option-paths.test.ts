@@ -103,6 +103,9 @@ describe('Path.get and Path.set read and write the logical value', () => {
     const composed = Path.compose(Path.forSchema(Outer).model, inner)
     expect(Path.set(composed, { model: busy }, null).model.editingId).toEqual(Option.none())
     expect(Path.set(composed, { model: idle }, 't3').model.editingId).toEqual(Option.some('t3'))
+    // It reads as the path it ends with: the Option its Schema declares is opened.
+    expect(Expr.evaluate(composed, { model: busy })).toBe('t1')
+    expect(Expr.evaluate(composed, { model: idle })).toBeNull()
   })
 
   it('leaves a raw path on storage, an Option included', () => {

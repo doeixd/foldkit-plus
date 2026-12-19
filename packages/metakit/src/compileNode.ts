@@ -15,6 +15,7 @@ import { keyedSourceOf, lowerRows, sourceAsts } from './compileRows.js'
 import { hoist, refuse, refuser, temp, use, useStructured, type Scope } from './compileScope.js'
 import type { StructuredKey } from './keySelection.js'
 import type * as Lowered from './lowered.js'
+import { formAt } from './heldRead.js'
 import * as Node from './node.js'
 import { planAt, printableHoldPlan } from './passes/held.js'
 import {
@@ -502,17 +503,32 @@ const lowerPath = (scope: Scope, path: Node.PathNode): J.Js => {
             : walkAstOptions(refuser(scope, path), element, segments).options
         })()
   const leafOption = (options[segments.length] ?? false) || isOptionAst(ofPath(path))
+  // Where no Option is declared, the form the path carries says how evaluation reads the position.
+  const offset = path.segments.length - segments.length
   // Reading once, an Option is opened on its copy, so its own properties are read with the rest of it.
   const ended = (expr: J.Js): J.Js =>
     scope.reads === undefined ? expr : J.invoke(J.member(scope.reads, 'end'), [expr])
-  const unwrap = (expr: J.Js, isOpt: boolean): J.Js =>
-    isOpt ? J.invoke(use(scope.unit, 'unwrapOption'), [ended(expr)]) : expr
+  const unwrap = (expr: J.Js, position: number, isOpt: boolean): J.Js => {
+    const form: Node.HeldRead = isOpt ? 'option' : formAt(path.forms, offset + position)
+    switch (form) {
+      case 'option':
+        return J.invoke(use(scope.unit, 'unwrapOption'), [ended(expr)])
+      case 'value':
+        return J.invoke(use(scope.unit, 'declared'), [expr])
+      // Where the path carries no Schema the compiled reader reads by the root Schema it
+      // compiles against (`options`), which said no Option is declared there.
+      case 'exact':
+      case 'storage':
+        return expr
+    }
+  }
   const at = scope.reads === undefined ? use(scope.unit, 'at') : J.member(scope.reads, 'at')
-  const start = unwrap(base, segments.length === 0 ? leafOption : (options[0] ?? false))
+  const start = unwrap(base, 0, segments.length === 0 ? leafOption : (options[0] ?? false))
   const walked = segments.reduce<J.Js>(
     (from, segment, index) =>
       unwrap(
         J.invoke(at, [from, J.value(segment)]),
+        index + 1,
         index === segments.length - 1 ? leafOption : (options[index + 1] ?? false),
       ),
     start,

@@ -106,8 +106,21 @@ const rebuild = (
             Effect.catchTag('UnsupportedNodeError', err => Effect.fail(wireError(err.detail))),
             Effect.map(literal => Node.Lit({ value: literal })),
           ),
-        Path: ({ segments }) =>
-          Effect.succeed(Node.Path({ segments, ast: resolveAstSegments(root, segments) })),
+        // The forms a path carries say how it reads, as its hash holds them.
+        Path: ({ segments, forms }) =>
+          forms !== undefined && forms.length !== segments.length + 1
+            ? Effect.fail(
+                wireError(
+                  `node ${index} carries ${forms.length} forms for ${segments.length + 1} positions of "${formatPath(segments)}"`,
+                ),
+              )
+            : Effect.succeed(
+                Node.Path({
+                  segments,
+                  ast: resolveAstSegments(root, segments),
+                  ...(forms === undefined ? {} : { forms }),
+                }),
+              ),
         Call: ({ op, args }) => {
           if (!isCoreOpId(op.id)) {
             return Effect.fail(

@@ -876,12 +876,23 @@ const NonNegative = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 const boundaryKnown: ReadonlyArray<KnownFinding> = [
   {
     id: 'PB-undeclared-option',
-    readers: ['checkTransition, refutes'],
+    readers: ['fn'],
     family: 'undeclaredShape',
-    holds: /^!null\.isNull\(x\) @ .*"x":\{"Option":"None"\}.*false/,
-    why: 'the checker takes a `Struct({})` place holding an admitted `Option.none()` as present, so it proves a step guarded by its absence never runs',
+    holds:
+      /^\(x == x\) @ \{"k":1,"x":\{"Option":"None"\},"u":1,"r":\{\}\} => it refuses: unsupported$/,
+    why: 'reflexivity proved of a `Struct({})` place holding an admitted `Option.none()`, which evaluation, reading the declared form, refuses (#793)',
     replay:
-      'seed 20261130, draw 121, undeclaredShape: !null.isNull(x) @ {"k":1,"x":{"Option":"None"},"u":1,"r":{}} => the step refuses as Invalid: the predicate gives {"value":false}',
+      'seed 20261130, draw 55, undeclaredShape: (x == x) @ {"k":1,"x":{"Option":"None"},"u":1,"r":{}} => it refuses: unsupported',
+  },
+  {
+    id: 'PB-undeclared-option',
+    readers: ['transition'],
+    family: 'undeclaredShape',
+    holds:
+      /^\(x == x\) @ \{"k":2,"x":\{\},"u":1,"r":\{"Option":"None"\}\} => the step refuses as Invalid/,
+    why: 'a `Record` place holding an admitted `Option.none()` is taken as a record, so the step is proved to keep the Schema where it refuses the state as `Invalid` (#793)',
+    replay:
+      'seed 20261130, draw 55, undeclaredShape: (x == x) @ {"k":2,"x":{},"u":1,"r":{"Option":"None"}} => the step refuses as Invalid: the predicate gives {"value":true}',
   },
   {
     id: 'PB-declare-null',

@@ -34,12 +34,6 @@ const visible = ['visible, made', 'visible, enqueued'] as const
  */
 const known: ReadonlyArray<Known> = [
   {
-    issue: 852,
-    readers: ['compiled'],
-    holds: /^(x|null\.isNull\(x\)|l|\(l == r\)) @ .*"Option":"(Some|None)"(?!.*"getter")/,
-    why: 'evaluation unwraps an Effect Option where the Schema declares none (an extra own key included); the compiled reader does not',
-  },
-  {
     issue: 793,
     family: 'undeclaredOption',
     readers: ['abstract'],

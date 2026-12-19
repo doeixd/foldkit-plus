@@ -148,11 +148,28 @@ const RawAstKey: unique symbol = Symbol.for('metakit/Path.rawAst') // global: sa
 const rawAstOf = (path: object): Option.Option<SchemaAST.AST> =>
   Option.fromUndefinedOr((path as { readonly [RawAstKey]?: SchemaAST.AST })[RawAstKey])
 
-/** A `Path` over `read`, what was read of its Schema; none for a path of raw segments. */
+/** Every position of a read of `segments` taken as storage: no Schema is carried above its end. */
+const stored = (segments: ReadonlyArray<string>): ReadonlyArray<Node.HeldRead> =>
+  segments.map(() => 'storage')
+
+/** How a read takes the value at the end of a path over `read`: storage where it has no Schema. */
+const formAtEnd = (read: Option.Option<PathRead>): Node.HeldRead =>
+  Option.isSome(read) ? read.value.form : 'storage'
+
+/** How a read of `path` takes each of its positions (`Node.PathNode.forms`). */
+const formsAlong = (path: Node.PathNode): ReadonlyArray<Node.HeldRead> =>
+  path.forms ?? [...stored(path.segments), 'storage']
+
+/**
+ * A `Path` over `read`, what was read of its Schema; none for a path of raw
+ * segments. `forms` is how each position is read, the environment first and
+ * the end last, from the Schemas the accessors on the way were built from.
+ */
 const carrier = <Env, A>(
   segments: ReadonlyArray<string>,
   read: Option.Option<PathRead>,
   bound: Node.Binder | undefined,
+  forms: ReadonlyArray<Node.HeldRead>,
   under = false,
   set = Option.isSome(read) ? read.value.set : undefined,
   root?: Node.PathRoot,
@@ -166,6 +183,8 @@ const carrier = <Env, A>(
     ...(bound === undefined ? {} : { bound }),
     ...(set === undefined ? {} : { set }),
     ...(bound === undefined && root !== undefined ? { root } : {}),
+    // A read of no Schema anywhere is storage, which a path with no `forms` says.
+    ...(forms.every(form => form === 'storage') ? {} : { forms: Object.freeze([...forms]) }),
   })
   return Object.assign(Object.create(pathProto) as Path<Env, A>, {
     // cast: the type ids are phantom brands that exist only in the type, so no value is read from them
@@ -185,7 +204,10 @@ export const make = <Env, A>(
   segments: ReadonlyArray<string>,
   ast: Option.Option<SchemaAST.AST> = Option.none(),
   bound?: Node.Binder,
-): Path<Env, A> => carrier(segments, Option.map(ast, readOf), bound)
+): Path<Env, A> => {
+  const read = Option.map(ast, readOf)
+  return carrier(segments, read, bound, [...stored(segments), formAtEnd(read)])
+}
 
 /** The identity path `Env -> Env`. */
 export const root = <Env>(ast: Option.Option<SchemaAST.AST> = Option.none()): Path<Env, Env> =>
@@ -221,6 +243,11 @@ export function compose<Outer, Mid, Inner>(
               ast: Option.getOrElse(rawAstOf(outer), () => outerAst.value),
             }
           : undefined))
+  // `Mid` is read as the outer path's Schema says, else as the inner's.
+  const outerForms = formsAlong(outer.node)
+  const innerForms = formsAlong(inner.node)
+  const mid = outerForms[outerForms.length - 1] !== 'storage' ? outerForms.at(-1)! : innerForms[0]!
+  const forms = [...outerForms.slice(0, -1), mid, ...innerForms.slice(1)]
   return withRoot(
     carrier<Outer, Inner>(
       [...outer.segments, ...inner.segments],
@@ -228,8 +255,10 @@ export function compose<Outer, Mid, Inner>(
         ast,
         rawAst: Option.getOrUndefined(rawAstOf(inner)),
         option: holdsOption(inner),
+        form: forms.at(-1)!,
       })),
       outer.node.bound,
+      forms,
       underOption(outer) || holdsOption(outer) || underOption(inner),
       inner.node.set as PathRead['set'],
       anchor,
@@ -496,7 +525,10 @@ export const reroot = <Env, A>(
     Option.map(ast, schemaOf),
     bound === undefined ? undefined : (held ?? { binder: bound, open: () => true, name: 'Path' }),
     rootOf(path),
+    formsAlong(path.node).slice(0, -1),
     anchor,
+    // `ast` narrows what is read there (a variant), not how it is stored: an Option stays one.
+    formsAlong(path.node).at(-1),
   )
 }
 
@@ -517,6 +549,7 @@ export const accessor = <Env, A>(
     Option.map(ast, schemaOf),
     element,
     Option.none(),
+    stored(segments),
     element === undefined && Option.isSome(ast)
       ? { at: Object.freeze([...segments]), ast: ast.value }
       : undefined,
@@ -535,7 +568,9 @@ const rootedAccessor = <Env, A>(
   schema: Option.Option<PathSchema>,
   element: Element | undefined,
   root: Option.Option<Schema.Top>,
+  above: ReadonlyArray<Node.HeldRead>,
   anchor?: Node.PathRoot,
+  own: Node.HeldRead = 'storage',
 ): PathAccessor<Env, A> => {
   if (Option.isSome(schema)) {
     // An `Option` of a nullable value or another `Option`: two absences collapse into one null in expressions.
@@ -554,6 +589,7 @@ const rootedAccessor = <Env, A>(
     segments,
     schema,
     element?.binder,
+    [...above, own === 'storage' ? formAtEnd(schema) : own],
     Option.exists(schema, ({ underOption }) => underOption),
     undefined,
     anchor,
@@ -613,6 +649,7 @@ const rootedAccessor = <Env, A>(
           fieldOf(prop),
           element,
           root,
+          formsAlong(base.node),
           anchor,
         )
         children.set(prop, child)
@@ -624,7 +661,7 @@ const rootedAccessor = <Env, A>(
 
 /** Build a `PathAccessor` for any TypeScript type `Env` (e.g. `Path.of<AppModel>().account`). */
 export const of = <Env>(): PathAccessor<Env, Env> =>
-  rootedAccessor<Env, Env>([], Option.none(), undefined, Option.none())
+  rootedAccessor<Env, Env>([], Option.none(), undefined, Option.none(), [])
 
 /** Build a `PathAccessor` for a single Schema's `Type`. */
 export const forSchema = <S extends Schema.Top>(schema: S): PathAccessor<S['Type'], S['Type']> =>
@@ -633,6 +670,7 @@ export const forSchema = <S extends Schema.Top>(schema: S): PathAccessor<S['Type
     Option.some(schemaOf(schema.ast)),
     undefined,
     Option.some(schema),
+    [],
     { at: Object.freeze([]), ast: schema.ast },
   )
 

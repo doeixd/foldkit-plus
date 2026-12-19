@@ -43,17 +43,21 @@ describe('an observed step refuses what the wire cannot carry', () => {
     expect(Result.isSuccess(Transition.step(SetBlob, start, { blob }))).toBe(true)
   })
 
-  // A step stores a Set as its array and an Option as its value where no held form is declared.
-  it.each([
-    ['a Set', new Set([1, 2]), [1, 2]],
-    ['an Option', Option.some(1), 1],
-  ] as const)(
-    'takes %s written under Unknown, as the plain value the step stores',
-    (_n, blob, held) => {
-      const stepped = Result.getOrThrow(Machine.stepObserved(SetBlob, start, { blob }))
-      expect(stepped.state.blob).toEqual(held)
-    },
-  )
+  // A step stores a Set as its array where no held form is declared.
+  it('takes a Set written under Unknown, as the plain value the step stores', () => {
+    const stepped = Result.getOrThrow(
+      Machine.stepObserved(SetBlob, start, { blob: new Set([1, 2]) }),
+    )
+    expect(stepped.state.blob).toEqual([1, 2])
+  })
+
+  // The declared form decides: an Effect Option where the Schema declares none is refused where it is read.
+  it('refuses an Option written under Unknown, by name', () => {
+    const stepped = Machine.stepObserved(SetBlob, start, { blob: Option.some(1) })
+    expect(Result.isFailure(stepped) ? String(stepped.failure) : 'stepped').toContain(
+      'an Effect Option where its Schema declares none',
+    )
+  })
 
   it('takes JSON values under Unknown', () => {
     const blob = { a: [1, 'x', null, true, { b: -0 }], c: Number.NaN }

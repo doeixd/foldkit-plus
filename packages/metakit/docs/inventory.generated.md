@@ -373,6 +373,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `ClaimSamples` | interface | boundary: evidence |
 | `DiscriminantKey` | type | derived abstraction: tagged variants read off a Schema |
 | `DiscriminatedUnion` | interface | derived abstraction: tagged variants read off a Schema |
+| `EnvOfEach` | type | formation rule: apply |
 | `EnvOfInput` | type | formation rule: apply |
 | `ExprInput` | type | formation rule: apply |
 | `Facts` | namespace re-export | derived abstraction: facts read off a term |
@@ -386,6 +387,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `NullWritePolicy` | type | derived abstraction: absence read off a Schema |
 | `RewritePolicy` | namespace re-export | boundary: laws a reader may rewrite by |
 | `Settled` | const, type | boundary: reader |
+| `UnionToIntersection` | type | formation rule: apply |
 | `UnionVariant` | interface | derived abstraction: tagged variants read off a Schema |
 | `ValueOfInput` | type | formation rule: apply |
 | `absenceOf` | const | derived abstraction: absence read off a Schema |
@@ -1487,6 +1489,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `contains` | const |
 | `copied` | const |
 | `count` | const |
+| `declared` | const |
 | `decoded` | const |
 | `eachGuard` | const |
 | `endsWith` | const |
@@ -1743,6 +1746,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `ForeignOp` | interface |
 | `ForeignOperation` | interface |
 | `ForeignSchemaCheck` | interface |
+| `HeldRead` | type |
 | `If` | const, interface |
 | `Lit` | const, interface |
 | `Match` | const, interface |

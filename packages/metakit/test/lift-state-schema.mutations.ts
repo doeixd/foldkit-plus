@@ -33,9 +33,9 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: '        child = rootedAccessor<Env, unknown>(\n          [...segments, prop],\n          fieldOf(prop),\n          element,\n          root,\n          anchor,\n        )',
+        find: '        child = rootedAccessor<Env, unknown>(\n          [...segments, prop],\n          fieldOf(prop),\n          element,\n          root,\n          formsAlong(base.node),\n          anchor,\n        )',
         replace:
-          '        child = rootedAccessor<Env, unknown>(\n          [...segments, prop],\n          fieldOf(prop),\n          element,\n          Option.none(),\n          anchor,\n        )',
+          '        child = rootedAccessor<Env, unknown>(\n          [...segments, prop],\n          fieldOf(prop),\n          element,\n          Option.none(),\n          formsAlong(base.node),\n          anchor,\n        )',
       },
     ],
     tests,

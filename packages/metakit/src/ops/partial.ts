@@ -6,6 +6,7 @@
 import { Option, Redacted, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { readValue } from '../nodeText.js'
+import { formAt, heldAt } from '../heldRead.js'
 import * as Path from '../path.js'
 import { readerAst } from '../pathSchema.js'
 import { isHeldList, rowAtSegment } from '../pathStore.js'
@@ -255,16 +256,20 @@ export const lookupPartial = (
   ast: Option.Option<SchemaAST.AST>,
   raw = false,
   reads?: Copying,
+  forms?: ReadonlyArray<Node.HeldRead>,
 ): Option.Option<unknown> => {
   let current: unknown = partial
-  for (const segment of segments) {
+  for (let at = 0; at < segments.length; at++) {
+    const segment = segments[at]!
     // Reading once (`reads`): a part no copy reads (an accessor) is not known.
     if (reads !== undefined) {
       const held = onTheWay(current, reads)
       if (isStop<unknown>(held)) return Option.none()
       current = held
     }
-    current = Path.readable(current)
+    // A form the Schema contradicts is left to evaluation, which refuses it.
+    current = heldAt(current, formAt(forms, at))
+    if (Node.isRefusal(current)) return Option.none()
     // A none is a value: what is read through it is null.
     if (current === null) return Option.some(null)
     if (isHeldList(current)) {
@@ -285,8 +290,8 @@ export const lookupPartial = (
     if (isStop<unknown>(copy)) return Option.none()
     current = copy
   }
-  current = Path.readable(current)
-  if (current === undefined) return Option.none()
+  current = heldAt(current, formAt(forms, segments.length))
+  if (current === undefined || Node.isRefusal(current)) return Option.none()
   return raw || isWhole(current, ast)
     ? Option.some(raw ? normalizeRead(current) : readValue(current))
     : Option.none()
@@ -306,9 +311,9 @@ const readPartial = (
   reads: Copying | undefined,
 ): Option.Option<unknown> =>
   path.bound === undefined
-    ? lookupPartial(Node.rootOf(partial), path.segments, path.ast, false, reads)
+    ? lookupPartial(Node.rootOf(partial), path.segments, path.ast, false, reads, path.forms)
     : Option.flatMap(Node.held(partial, path.bound), element =>
-        lookupPartial(element, path.segments, path.ast, false, reads),
+        lookupPartial(element, path.segments, path.ast, false, reads, path.forms),
       )
 
 /**

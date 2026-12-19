@@ -48,11 +48,18 @@ export default [
         ast,
         rawAst: Option.getOrUndefined(rawAstOf(inner)),
         option: holdsOption(inner),
+        form: forms.at(-1)!,
       })),`,
         replace: `      Option.map(inner.ast, ast => ({
         ast,
         option: false,
+        form: forms.at(-1)!,
       })),`,
+      },
+      {
+        file: '../src/path.ts',
+        find: '      outer.node.bound,\n      forms,\n',
+        replace: "      outer.node.bound,\n      forms.map(() => 'exact' as const),\n",
       },
     ],
     tests,

@@ -29,7 +29,7 @@ export {
   type Segment,
   type Why,
 } from './loweredBase.js'
-export { nulRefusal, optionSet, subject, unwrapOption } from './loweredScreen.js'
+export { declared, nulRefusal, optionSet, subject, unwrapOption } from './loweredScreen.js'
 export {
   add,
   among,

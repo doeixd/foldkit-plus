@@ -81,6 +81,7 @@ export type {
   Fold,
   ForeignImplementation,
   ForeignImplementations,
+  HeldRead,
   Node,
   PathNode,
   PathRoot,

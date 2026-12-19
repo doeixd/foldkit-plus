@@ -43,8 +43,13 @@ export interface PreparedPlan<Env, A> {
 type CompiledFn = (env: unknown) => unknown
 
 // Each step and the leaf are evaluation's own (`readSegment`, `readHeld`), so a
-// held list, a `Set` or a `-0` reads here as `Expr.evaluate` reads it.
-const compilePath = (segments: ReadonlyArray<string>): CompiledFn => {
+// held list, a `Set` or a `-0` reads here as `Expr.evaluate` reads it. A path whose
+// Schema says how a position is read (`forms`) reads through evaluation's whole read.
+const compilePath = (
+  segments: ReadonlyArray<string>,
+  forms: ReadonlyArray<Node.HeldRead> | undefined,
+): CompiledFn => {
+  if (forms !== undefined) return env => readSegments(env, segments, undefined, forms)
   switch (segments.length) {
     case 0:
       return env => readHeld(env)
@@ -74,8 +79,8 @@ const compileNode = (
         const resolved = valueOf(value)
         return () => resolved
       },
-      Path: ({ segments, bound }): CompiledFn => {
-        const read = compilePath(segments)
+      Path: ({ segments, bound, forms }): CompiledFn => {
+        const read = compilePath(segments, forms)
         return bound === undefined ? read : env => read(Node.element(env, bound))
       },
       Call: ({ op, args }): CompiledFn => {

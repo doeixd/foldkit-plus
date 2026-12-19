@@ -7,7 +7,8 @@
  */
 import { Option, SchemaAST } from 'effect'
 import { append, optionShape, presentMembers } from './absenceShape.js'
-import type { HeldSetAccess } from './nodeTree.js'
+import { formsOf } from './absenceShape.js'
+import type { HeldRead, HeldSetAccess } from './nodeTree.js'
 import type { WriteHolds } from './writeHolds.js'
 import {
   KEYED_ANNOTATION_KEY,
@@ -53,6 +54,8 @@ export interface PathRead {
   readonly option: boolean
   /** Carried by a `Sets.of` declaration's annotation so no generic module imports set code. */
   readonly set?: SetListInfo | undefined
+  /** How a read takes the value there (`formOf`). */
+  readonly form: HeldRead
 }
 
 /** A path's `PathRead`, and what an accessor needs to build the paths under it. */
@@ -67,12 +70,61 @@ export interface PathSchema extends PathRead {
   readonly field: (name: string) => Option.Option<PathSchema>
 }
 
+/** A key an Effect `Option` may answer a struct's check for. */
+const isOptionKey = (name: string): boolean => name === '_tag' || name === 'value' || name === '_id'
+
+/**
+ * Whether a value `ast` admits may be an Effect `Option`, which `Schema.is`
+ * does not tell from a value it declares: a record with no required field of
+ * its own, `Unknown`, `Any`, a declaration.
+ */
+const admitsOption = (ast: SchemaAST.AST): boolean => {
+  const members = presentMembers(ast)
+  for (let at = 0; at < members.length; at++) {
+    const member = members[at]!
+    if (SchemaAST.isObjects(member)) {
+      const signatures = member.propertySignatures
+      let own = false
+      for (let each = 0; each < signatures.length && !own; each++) {
+        const prop = signatures[each]!
+        own =
+          typeof prop.name === 'string' &&
+          !isOptionKey(prop.name) &&
+          !formsOf(prop.type).forms.omitted
+      }
+      if (!own) return true
+    } else if (!(
+      SchemaAST.isArrays(member) ||
+      SchemaAST.isString(member) ||
+      SchemaAST.isNumber(member) ||
+      SchemaAST.isBoolean(member) ||
+      SchemaAST.isLiteral(member) ||
+      SchemaAST.isBigInt(member) ||
+      SchemaAST.isSymbol(member) ||
+      SchemaAST.isTemplateLiteral(member) ||
+      SchemaAST.isEnum(member)
+    ))
+      return true
+  }
+  return false
+}
+
+/**
+ * How a read takes a value of `ast` (`Node.HeldRead`): an `Option` opened
+ * where it declares one, as one of its members included; refused where it
+ * declares none and admits a value an `Option` could be; the value itself
+ * otherwise.
+ */
+export const formOf = (ast: SchemaAST.AST): HeldRead =>
+  formsOf(ast).forms.none ? 'option' : admitsOption(ast) ? 'value' : 'exact'
+
 /** What a path's own reads and writes need of `ast`: all `Path.make` reads, so a step that makes paths keeps no field reader. */
 export const readOf = (ast: SchemaAST.AST): PathRead => ({
   ast: readerAst(ast),
   rawAst: ast,
   option: optionShape(ast).isOption,
   set: setOf(ast),
+  form: formOf(ast),
 })
 
 /** Reads, once, what an accessor over `ast` needs of it; each field's `PathSchema` when it is first asked for. */
@@ -85,6 +137,7 @@ export const schemaOf = (ast: SchemaAST.AST, underOption = false): PathSchema =>
     rawAst: ast,
     option: absence.isOption,
     set: setOf(ast),
+    form: formOf(ast),
     nullableOption: absence.isNullableOption,
     nestedOption: absence.isNestedOption,
     underOption,

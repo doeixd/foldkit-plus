@@ -235,6 +235,7 @@ export const tableWith = (
                 segments: [...segments],
                 ...(distance === undefined ? {} : { bound: distance }),
                 read,
+                ...(path.forms === undefined ? {} : { forms: [...path.forms] }),
               } satisfies ArtifactEntry
             }),
           Call: ({ op, args }) =>

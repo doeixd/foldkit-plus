@@ -190,6 +190,13 @@ export const unwrapOption = (value: unknown): unknown => {
   return option === undefined ? value : heldOf('path', option)
 }
 
+/** One read at a place whose Schema declares no Option but admits a value one could be: the value as it is, refused where it is an Effect `Option`, which the Schema contradicts (`heldRead.heldAt`'s `'value'`). */
+export const declared = (value: unknown): unknown => {
+  if (typeof value === 'object' && value !== null && effectOption(value) !== undefined)
+    throw new Refusal('unsupported', 'path', 'an Effect Option where its Schema declares none')
+  return value
+}
+
 /** What a write of `value` stores where `held` is: `held` itself where it is an Option already holding `value`, `value` as an Option where `held` is one, and `value` otherwise. */
 export const optionSet = (held: unknown, value: unknown): unknown => {
   const option = optionOf(held)

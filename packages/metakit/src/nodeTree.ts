@@ -44,8 +44,23 @@ export interface PathRoot {
 }
 
 /**
+ * How a read takes the value at one position of a path, as the Schema the
+ * path was built from declares it: `'option'` where it declares an
+ * `Option`, so the read takes what it holds and a none as null; `'value'`
+ * where it declares none but admits a value an Effect `Option` could be (a
+ * record with no required field of its own, `Unknown`), so an `Option` there
+ * contradicts the Schema and is refused by name; `'exact'` where it admits no
+ * `Option` (a number, text, a list); `'storage'` where no Schema is carried,
+ * read by its runtime shape.
+ */
+export type HeldRead = 'option' | 'value' | 'exact' | 'storage'
+
+/**
  * A read at `segments`, typed by the Schema it was built from: of the
  * environment, or, where `bound` is set, of the element that binder holds.
+ * `forms` says how each position is read, the environment first and the
+ * value read last (`segments.length + 1` of them); absent, every position is
+ * storage. It is part of what the path means, so its key and its hash hold it.
  */
 export interface PathNode extends LabeledNode {
   readonly _tag: 'Path'
@@ -54,6 +69,7 @@ export interface PathNode extends LabeledNode {
   readonly bound?: Binder | undefined
   readonly set?: HeldSetAccess | undefined
   readonly root?: PathRoot | undefined
+  readonly forms?: ReadonlyArray<HeldRead> | undefined
 }
 
 /** An operator applied to arguments. */

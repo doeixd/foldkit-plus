@@ -6,11 +6,12 @@
  * `stillDisagrees`, so the phase that fixes it fails here until the marker
  * becomes an agreement test. `#722`, fixed, is an agreement test.
  */
-import { Option, Schema } from 'effect'
+import { Effect, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Eq, Expr, Num, Opt, Path, Rec, Sets } from '@doeixd/metakit'
 import { call, coreOps } from '@doeixd/metakit/build'
 import { Text } from '@doeixd/metakit/domain'
+import * as Artifact from '@doeixd/metakit/artifact'
 import * as Keyed from '@doeixd/metakit/keyed'
 import {
   abstractOutcome,
@@ -62,10 +63,15 @@ describe('W12 item 67: the read half and one equality', () => {
     const env = { x: Option.none() }
     const goal = Opt.isSome(Path.from(S).x)
     expect(Schema.is(S)(env)).toBe(true)
+    // The declared form decides (rule 30): an Option where the Schema declares a record is refused.
     const want = referenceOutcome(goal, env)
-    expect(want).toEqual(value(false))
+    expect(want).toEqual({ kind: 'refused', reason: 'unsupported' })
+    expect(compiledOutcome(goal, env)).toEqual(want)
+    expect(residualOutcome(goal, {}, env)).toEqual(want)
+    // The record it declares is still read as a value, by both.
+    expect(referenceOutcome(goal, { x: {} })).toEqual(value(true))
+    expect(compiledOutcome(goal, { x: {} })).toEqual(value(true))
     stillDisagrees(793, want, abstractOutcome(S, goal))
-    stillDisagrees(793, want, compiledOutcome(goal, env))
   })
 
   it("#794: residualizing Arr.with's list keeps the element's set storage", () => {
@@ -190,13 +196,33 @@ describe('W12 item 67: the read half and one equality', () => {
       expect(compiledOutcome(goal, hidden)).toEqual(outside)
     })
 
-    it('#852: an Effect Option where the Schema declares none is read alike (or refused by name)', () => {
-      const env = { l: Option.none(), r: null }
-      stillDisagrees(
-        852,
-        referenceOutcome(Eq.is(p.l, p.r), env),
-        compiledOutcome(Eq.is(p.l, p.r), env),
+    it('#852: an Effect Option where the Schema declares none is read alike (or refused by name)', async () => {
+      const refusal = { kind: 'refused', reason: 'unsupported' } as const
+      for (const env of [
+        { l: Option.none(), r: null },
+        { l: Option.some(1), r: 1 },
+      ]) {
+        expect(referenceOutcome(Eq.is(p.l, p.r), env)).toEqual(refusal)
+        expect(compiledOutcome(Eq.is(p.l, p.r), env)).toEqual(refusal)
+      }
+      // Under an Option the Schema declares, a Some is opened by both, and its field read.
+      const some = { a: Option.some({ b: 1 }) }
+      const o = Path.from(Schema.Struct({ a: Schema.Option(Schema.Struct({ b: Schema.Int })) }))
+      expect(referenceOutcome(o.a.b, some)).toEqual(value(1))
+      expect(compiledOutcome(o.a.b, some)).toEqual(value(1))
+      // How a path reads each position is part of it: an artifact keeps it, and its hash holds it.
+      const goal = Eq.is(p.l, 1)
+      const wire = await Effect.runPromise(Artifact.encodeExpr(goal))
+      const decoded = await Effect.runPromise(
+        Artifact.decodeForSchema(wire, { schema: S, result: Schema.Boolean }),
       )
+      expect(referenceOutcome(decoded, { l: Option.some(1), r: null })).toEqual(refusal)
+      const hashOf = async (expr: Expr.Expr<never, unknown>) =>
+        Effect.runPromise(Artifact.fingerprint(expr))
+      expect(await hashOf(goal)).not.toEqual(await hashOf(Eq.is(Path.make(['l'], p.l.ast), 1)))
+      // With no Schema a read is storage: an Option is opened by its shape.
+      const raw = Path.of<{ readonly l: unknown }>().l
+      expect(referenceOutcome(Eq.is(raw, 1), { l: Option.some(1) })).toEqual(value(true))
     })
 
     it("#853 (fixed): a value is read once, so a getter's second read cannot make a value unequal to itself", () => {

@@ -86,4 +86,81 @@ export default [
     ],
     tests: [...tests, 'packages/metakit/test/item67-read.test.ts'],
   },
+  {
+    name: 'evaluation opens an Effect Option where the Schema declares none (#852)',
+    edits: [
+      {
+        file: '../src/heldRead.ts',
+        find: "  return form === 'value'",
+        replace: "  return form === 'nothing'",
+      },
+    ],
+    tests: [
+      'packages/metakit/test/item67-law.test.ts',
+      'packages/metakit/test/item67-read.test.ts',
+      'packages/metakit/test/observed-domain.test.ts',
+    ],
+  },
+  {
+    name: 'the compiled reader reads an Option where the Schema declares none as it is (#852)',
+    edits: [
+      {
+        file: '../src/compileNode.ts',
+        find: "        return J.invoke(use(scope.unit, 'declared'), [expr])",
+        replace: '        return expr',
+      },
+    ],
+    tests: [
+      'packages/metakit/test/item67-law.test.ts',
+      'packages/metakit/test/item67-read.test.ts',
+      'packages/metakit/test/compiled-transition-option-and-read-once.test.ts',
+    ],
+  },
+  {
+    name: 'a path built from a Schema carries no forms (#852)',
+    edits: [
+      {
+        file: '../src/path.ts',
+        find: "    ...(forms.every(form => form === 'storage') ? {} : { forms: Object.freeze([...forms]) }),",
+        replace: '    ...{},',
+      },
+    ],
+    tests: [
+      'packages/metakit/test/item67-law.test.ts',
+      'packages/metakit/test/item67-read.test.ts',
+    ],
+  },
+  {
+    name: "a rerooted path takes the narrowed Schema's form, dropping the Option it is stored in",
+    edits: [
+      {
+        file: '../src/path.ts',
+        find: '    formsAlong(path.node).at(-1),',
+        replace: '    undefined,',
+      },
+    ],
+    tests: ['packages/metakit/test/custom-discriminant.test.ts'],
+  },
+  {
+    name: 'an artifact drops the forms a path carries',
+    edits: [
+      {
+        file: '../src/artifactTable.ts',
+        find: '                ...(path.forms === undefined ? {} : { forms: [...path.forms] }),\n',
+        replace: '',
+      },
+    ],
+    tests: ['packages/metakit/test/item67-read.test.ts'],
+  },
+  {
+    name: 'a decoded path drops the forms its entry carries',
+    edits: [
+      {
+        file: '../src/artifactDecode.ts',
+        find: '              ...(formed === undefined ? {} : { forms: formed }),\n',
+        replace: '',
+      },
+    ],
+    tests: ['packages/metakit/test/item67-read.test.ts'],
+  },
 ]
