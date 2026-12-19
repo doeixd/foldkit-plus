@@ -181,7 +181,10 @@ describe('SQL', () => {
   it('writes the SQL its lowering gives, with the parameters in place', () => {
     const where = Result.getOrThrow(Sql.toWhere(isBig, { dialect: 'sqlite', foreign: doubleSql }))
     // The lowering is written in parentheses of its own and screened for ±Infinity on SQLite.
-    expect(where.text).toBe('(NULLIF(NULLIF(((2 * "n")), 9e999), -9e999) > CAST(? AS INTEGER))')
+    // `+ 0`: the argument reads as evaluation reads it, `-0` as `0` (#856).
+    expect(where.text).toBe(
+      '(NULLIF(NULLIF(((2 * ("n" + 0))), 9e999), -9e999) > CAST(? AS INTEGER))',
+    )
     const found = db
       .prepare(`SELECT "id" FROM "rows" WHERE ${where.text}`)
       .all(...(where.params as Array<SQLInputValue>))

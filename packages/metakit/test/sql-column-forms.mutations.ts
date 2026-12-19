@@ -24,6 +24,12 @@ export default [
     '  if (true) return sql',
   ),
   edit(
+    'H1: an equality is written pinned alone, which no index of the column’s collation serves',
+    '../src/sqlExact.ts',
+    '  pinned.length === plain.length ? plain : q`(${plain} AND ${pinned})`',
+    '  pinned',
+  ),
+  edit(
     'H1: strpos reads the column collation on Postgres',
     '../src/sqlOperators.ts',
     "(${exactText(ctx.dialect, s, ctx.dialect === 'postgres')}, ${sub})",

@@ -19,9 +19,11 @@ import {
   flipObserve,
   isBareNull,
   type LoweringContext,
+  type SqlDialect,
 } from './sqlPieces.js'
 import {
   exactCollation,
+  exactMatch,
   exactText,
   exactValue,
   sqliteCollation,
@@ -106,6 +108,16 @@ const oneKind =
       proof => lower(checked, proof, ctx),
     )
 
+/** `target IN (items)`, with the text among `items` compared by code point (`exactMatch`). */
+const exactIn = (dialect: SqlDialect, target: Sql, items: ReadonlyArray<Sql>): Sql =>
+  exactMatch(
+    q`(${target} IN (${joined(items, ', ')}))`,
+    q`(${target} IN (${joined(
+      items.map(item => exactValue(dialect, item)),
+      ', ',
+    )}))`,
+  )
+
 /** The lowering of every primitive: a new one fails to compile until it has a row here. */
 export const internalOps: { readonly [Id in Node.CoreOpId]: CheckedLowerer<Id> } = {
   'bool.and': ({ args }, ctx) => {
@@ -163,7 +175,7 @@ export const internalOps: { readonly [Id in Node.CoreOpId]: CheckedLowerer<Id> }
         for (const item of present) {
           const lowered = literal(item)
           if (Result.isFailure(lowered)) return lowered
-          items.push(exactValue(ctx.dialect, lowered.success))
+          items.push(lowered.success)
         }
         // Unlike `eq.among`, membership refuses NUL text and NaN even among no candidate.
         const guarded = (body: Sql) =>
@@ -174,7 +186,7 @@ export const internalOps: { readonly [Id in Node.CoreOpId]: CheckedLowerer<Id> }
           )
         if (candidates.length === 0) return guarded(q`FALSE`)
         if (items.length === 0) return guarded(q`(${target} IS NULL)`)
-        const among = q`(${target} IN (${joined(items, ', ')}))`
+        const among = exactIn(ctx.dialect, target, items)
         // `IN` is unknown of a null needle; membership answers false, so `NOT` of it holds.
         return guarded(
           present.length < candidates.length
@@ -209,16 +221,12 @@ export const internalOps: { readonly [Id in Node.CoreOpId]: CheckedLowerer<Id> }
       for (const item of candidates) {
         const lowered = literal(item)
         if (Result.isFailure(lowered)) return lowered
-        items.push(exactValue(ctx.dialect, lowered.success))
+        items.push(lowered.success)
       }
-      if (ctx.covered) return Result.succeed(q`(${target} IN (${joined(items, ', ')}))`)
+      const among = exactIn(ctx.dialect, target, items)
+      if (ctx.covered) return Result.succeed(among)
       return Result.succeed(
-        guardOperands(
-          ctx.dialect,
-          [[args[0]!, needle]],
-          q`(${target} IN (${joined(items, ', ')}))`,
-          { nul: true, nan: true },
-        ),
+        guardOperands(ctx.dialect, [[args[0]!, needle]], among, { nul: true, nan: true }),
       )
     })
   }),

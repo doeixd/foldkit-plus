@@ -30,7 +30,7 @@ import {
   unsupported,
   type Lowered,
 } from './sqlPieces.js'
-import { exactText, sqliteCollation } from './sqlExact.js'
+import { exactMatch, exactText, sqliteCollation } from './sqlExact.js'
 import { bound, listParameter, PARAMETER_LIMIT, parameterCast } from './sqlRender.js'
 import { atNode } from './sqlSource.js'
 import { lowerStep, namingTransition, updateGuard } from './sqlStatements.js'
@@ -217,9 +217,10 @@ export const lowerUpdateTemplate = <D extends SqlDialect = SqlDialect>(
             )
           }
           const slot = slotPiece({ _tag: 'WhereId', field, kind })
-          return Result.succeed(
-            q`${columnPiece([field])}${sqliteCollation(dialect, kind === 'text')} = ${exactText(dialect, slot, dialect === 'postgres' && kind === 'text')} AND (${when})`,
-          )
+          const test = (each: Sql) =>
+            q`${columnPiece([field])}${sqliteCollation(dialect, kind === 'text')} = ${each}`
+          const pinned = exactText(dialect, slot, dialect === 'postgres' && kind === 'text')
+          return Result.succeed(q`${exactMatch(test(slot), test(pinned))} AND (${when})`)
         })
       },
     })

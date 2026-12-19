@@ -89,7 +89,7 @@ describe('an instantiation', () => {
     const atText = Result.getOrThrow(
       Sql.toValue(larger(Schema.String)(row.name, 'm'), { dialect: 'sqlite', foreign }),
     )
-    expect(atQty.text).toContain('max("q", ')
+    expect(atQty.text).toContain('max(("q" + 0), ')
     expect(atText.text).toContain('max("name", ')
   })
 

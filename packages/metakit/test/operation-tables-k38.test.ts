@@ -64,7 +64,7 @@ describe('two operations of one id and version, each with its own table', () => 
 
   it('each gets its own lowering, and one is never emitted for the other', () => {
     const intWhere = Sql.toWhere(Ord.gt(atInt(row.n, 5), 6), { dialect: 'sqlite', foreign: intSql })
-    expect(Result.getOrThrow(intWhere).text).toContain('coalesce("n", ')
+    expect(Result.getOrThrow(intWhere).text).toContain('coalesce(("n" + 0), ')
     const textValue = Sql.toValue(atText(row.s, 'm'), { dialect: 'sqlite', foreign: textSql })
     expect(Result.getOrThrow(textValue).text).toContain('min("s", ')
     const stood = Sql.toValue(atText(row.s, 'm'), { dialect: 'sqlite', foreign: intSql })

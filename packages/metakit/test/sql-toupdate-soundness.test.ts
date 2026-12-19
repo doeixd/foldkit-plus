@@ -571,7 +571,7 @@ describe('Sql.toUpdate soundness (reader review 2026-12-14)', () => {
           { dialect: 'postgres', whereId: { field: s => s.id, value: 'a' } },
         ),
       )
-      expect(sql.text).toContain('WHERE "id" = $2 COLLATE "C" AND ($3::boolean)')
+      expect(sql.text).toContain('WHERE ("id" = $2 AND "id" = $3 COLLATE "C") AND ($4::boolean)')
     })
   })
 })

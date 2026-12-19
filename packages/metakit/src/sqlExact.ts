@@ -47,6 +47,16 @@ export const withSqliteBinary = (
 ): Sql => exactText(dialect, sql, dialect === 'sqlite' && needed, parenthesize)
 
 /**
+ * An equality or membership test `plain`, and `pinned`, the same test with
+ * its bound text pinned (`exactValue`): both where they differ. Postgres uses
+ * an index only under the collation it was built with, so `plain` lets an
+ * index of the column's own collation find the rows, and `pinned` keeps only
+ * those equal by code point. A pinned test that is true is true unpinned too.
+ */
+export const exactMatch = (plain: Sql, pinned: Sql): Sql =>
+  pinned.length === plain.length ? plain : q`(${plain} AND ${pinned})`
+
+/**
  * `sql` compared by code point on Postgres where it is a bound text value: a
  * lone `Value` piece holding text or a list of text. Postgres resolves a bound
  * value to the type of the column it meets and drops the clause where that

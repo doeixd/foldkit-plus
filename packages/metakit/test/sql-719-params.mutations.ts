@@ -11,9 +11,8 @@ export default [
     edits: [
       {
         file: '../src/sqlPipeline.ts',
-        find: 'Result.map(\n                  literal(value),',
-        replace:
-          "Result.map(\n                  Result.succeed([{ _tag: 'Value' as const, value }]),",
+        find: 'Result.map(literal(value), bound => {',
+        replace: "Result.map(Result.succeed([{ _tag: 'Value' as const, value }]), bound => {",
       },
     ],
     tests: [test],

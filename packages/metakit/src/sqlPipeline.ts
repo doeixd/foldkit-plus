@@ -19,7 +19,7 @@ import type * as Path from './path.js'
 import { astOperandKind, ofValue } from './passes/shapeKind.js'
 import { present } from './schemaAdmits.js'
 import { normalizeNegativeZero } from './sqlBuilders.js'
-import { exactValue, sqliteCollation } from './sqlExact.js'
+import { exactMatch, exactValue, sqliteCollation } from './sqlExact.js'
 import { specializeUnder } from './sqlParameters.js'
 import { singleAstAt } from './sqlCheckExact.js'
 import { defaultRowPrefix, literal, lowerNode, lowerPredicate, type Sql } from './sqlLowering.js'
@@ -236,15 +236,16 @@ const lowerStepPass = Pass.sync<StepRequest, SqlFragment, LowerUnsupportedError 
             [String(value), ofValue(value)],
           ])
           if (Result.isFailure(checked)) return Result.fail(checked.failure)
+          const key = columnPiece([field])
           return Result.map(
             value === null || value === undefined
-              ? Result.succeed(q` IS NULL`)
-              : Result.map(
-                  literal(value),
-                  bound =>
-                    q`${sqliteCollation(dialect, typeof value === 'string')} = ${exactValue(dialect, bound)}`,
-                ),
-            test => q`${columnPiece([field])}${test} AND (${when})`,
+              ? Result.succeed(q`${key} IS NULL`)
+              : Result.map(literal(value), bound => {
+                  const test = (each: Sql) =>
+                    q`${key}${sqliteCollation(dialect, typeof value === 'string')} = ${each}`
+                  return exactMatch(test(bound), test(exactValue(dialect, bound)))
+                }),
+            test => q`${test} AND (${when})`,
           )
         },
       })

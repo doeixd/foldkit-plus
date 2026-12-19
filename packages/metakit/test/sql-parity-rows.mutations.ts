@@ -62,9 +62,9 @@ export default [
     edits: [
       {
         file: '../src/sqlBuilders.ts',
-        find: 'const cmp = q`(${exactValue(ctx.dialect, left)}${sqliteCollation(ctx.dialect, text)} ${operator(ctx.dialect)} ${exactValue(ctx.dialect, right)})`',
+        find: 'q`(${l}${sqliteCollation(ctx.dialect, text)} ${operator(ctx.dialect)} ${r})`',
         replace:
-          "const cmp = text && ctx.dialect === 'sqlite' ? q`(${left} COLLATE NOCASE ${operator(ctx.dialect)} ${right})` : q`(${left} ${operator(ctx.dialect)} ${right})`",
+          "text && ctx.dialect === 'sqlite' ? q`(${l} COLLATE NOCASE ${operator(ctx.dialect)} ${r})` : q`(${l} ${operator(ctx.dialect)} ${r})`",
       },
     ],
     tests,

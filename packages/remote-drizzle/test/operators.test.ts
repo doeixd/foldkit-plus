@@ -147,7 +147,9 @@ describe('A primitive operator in SQL', () => {
       { s: '!' },
       'Glued',
     )
-    expect(renderedPg(glued!).sql).toBe('("items"."code" || $1) = $2')
+    expect(renderedPg(glued!).sql).toBe(
+      '(("items"."code" || $1) = $2) AND (("items"."code" || $3) = $4 COLLATE "C")',
+    )
   })
 
   it('casts a boolean as one', () => {

@@ -21,7 +21,7 @@ import {
   type SqlContext,
   type LoweringContext,
 } from './sqlPieces.js'
-import { exactText, exactValue, sqliteCollation } from './sqlExact.js'
+import { exactMatch, exactText, exactValue, sqliteCollation } from './sqlExact.js'
 import { isSafeBounded, mayHoldNul, mayBeNaN } from './passes/shape.js'
 import { astOperandKind, operandKind } from './passes/shapeKind.js'
 import { integerArithmetic, needleKind } from './sqlShapes.js'
@@ -485,7 +485,8 @@ export const textOrder =
  * `=`, `IS`: exact identity. A column may declare a collation that matches
  * text the expression does not (SQLite's `NOCASE`, `RTRIM`; a Postgres
  * nondeterministic collation), so the comparison is pinned to code points:
- * the term on SQLite, the bound value on Postgres (`exactValue`).
+ * the term on SQLite, the bound value on Postgres (`exactValue`, beside the
+ * plain test an index can serve: `exactMatch`).
  */
 export const textEqual =
   (operator: (dialect: SqlDialect) => string): SameKindLowerer =>
@@ -493,7 +494,12 @@ export const textEqual =
     const text = needleKind(args[0]!) === 'text' || needleKind(args[1]!) === 'text'
     return Result.flatMap(noFractionBesideInteger(args[0]!, args[1]!), () =>
       both(args, ctx, (left, right) => {
-        const cmp = q`(${exactValue(ctx.dialect, left)}${sqliteCollation(ctx.dialect, text)} ${operator(ctx.dialect)} ${exactValue(ctx.dialect, right)})`
+        const compare = (l: Sql, r: Sql) =>
+          q`(${l}${sqliteCollation(ctx.dialect, text)} ${operator(ctx.dialect)} ${r})`
+        const cmp = exactMatch(
+          compare(left, right),
+          compare(exactValue(ctx.dialect, left), exactValue(ctx.dialect, right)),
+        )
         return ctx.covered
           ? cmp
           : guardOperands(

@@ -195,8 +195,8 @@ export default [
     edits: [
       {
         file: '../src/sqlPipeline.ts',
-        find: "q`${sqliteCollation(dialect, typeof value === 'string')} = ${exactValue(dialect, bound)}`,",
-        replace: 'q` = ${exactValue(dialect, bound)}`,',
+        find: "q`${key}${sqliteCollation(dialect, typeof value === 'string')} = ${each}`",
+        replace: 'q`${key} = ${each}`',
       },
     ],
     tests,

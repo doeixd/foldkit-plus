@@ -221,13 +221,40 @@ describe('a Postgres column whose type compares text otherwise (#855 H1)', () =>
     expect(found.map(row => row.id)).toEqual([1])
   })
 
+  it('leaves an index of the column’s own collation able to serve an equality or membership', async () => {
+    const K = Schema.Struct({ k: Schema.String })
+    const k = Path.forSchema(Schema.Struct({ row: K })).row
+    await pg.exec(
+      `CREATE TABLE "keyed" ("k" text); CREATE INDEX "keyed_k" ON "keyed" ("k"); SET enable_seqscan = off;`,
+    )
+    for (const term of [Eq.equals(k.k, 'a'), Eq.in(k.k, ['a', 'b'])]) {
+      const where = Result.getOrThrow(Sql.toWhere(term, { dialect: 'postgres' }))
+      const plan = await pg.query<Record<string, string>>(
+        `EXPLAIN SELECT * FROM "keyed" WHERE ${where.text}`,
+        [...where.params],
+      )
+      expect(
+        plan.rows.map(row => Object.values(row).join('')).join(' | '),
+        Expr.show(term),
+      ).toContain('keyed_k')
+    }
+    await pg.exec(`SET enable_seqscan = on;`)
+  })
+
   it('compares text by code point on Postgres where a value meets a term', async () => {
     const S = Schema.Struct({ s: Schema.String })
     const s = Path.forSchema(Schema.Struct({ row: S })).row
     const pinned: ReadonlyArray<readonly [Expr.Expr<any, boolean | null>, string]> = [
-      [Eq.equals(s.s, 'a'), '("s" = $1 COLLATE "C")'],
-      [Eq.is(s.s, 'a'), '("s" IS NOT DISTINCT FROM $1 COLLATE "C")'],
-      [Eq.among(s.s, ['a', 'b']), '("s" IN ($1 COLLATE "C", $2 COLLATE "C"))'],
+      // Beside the plain test, which an index of the column's own collation serves.
+      [Eq.equals(s.s, 'a'), '(("s" = $1) AND ("s" = $2 COLLATE "C"))'],
+      [
+        Eq.is(s.s, 'a'),
+        '(("s" IS NOT DISTINCT FROM $1) AND ("s" IS NOT DISTINCT FROM $2 COLLATE "C"))',
+      ],
+      [
+        Eq.among(s.s, ['a', 'b']),
+        '(("s" IN ($1, $2)) AND ("s" IN ($3 COLLATE "C", $4 COLLATE "C")))',
+      ],
       [Str.startsWith(s.s, 'a'), 'LEFT("s", char_length($1)) COLLATE "C" = $2'],
       [Str.endsWith(s.s, 'a'), 'RIGHT("s", char_length($1)) COLLATE "C" = $2'],
       [Str.contains(s.s, 'a'), 'strpos("s" COLLATE "C", $1)'],
