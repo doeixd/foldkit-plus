@@ -4,6 +4,7 @@
  */
 import {
   equalityRefusal,
+  heldOf,
   ill,
   MAX,
   nulRefusal,
@@ -14,6 +15,7 @@ import {
   unportable,
   wellFormed,
 } from './loweredBase.js'
+import { effectOption } from './loweredOption.js'
 
 const kleene = (id: string, decided: boolean, args: ReadonlyArray<unknown>): boolean | null => {
   const other = args.findIndex(arg => arg !== null && typeof arg !== 'boolean')
@@ -78,11 +80,23 @@ export const among = (needle: unknown, candidates: unknown): boolean | null => {
 /** `null.isNull`. */
 export const isNull = (value: unknown): boolean => value === null
 
+/**
+ * What a numeric operator's non-finite screen reads of an operand: what an
+ * Effect `Some` holds, as evaluation's path read unwraps one, so both refuse
+ * `Some(NaN)` for the same reason; the operand itself otherwise.
+ */
+const screened = (id: string, value: unknown): unknown => {
+  const option = typeof value === 'object' && value !== null ? effectOption(value) : undefined
+  return option === undefined ? value : heldOf(id, option)
+}
+
 /** NaN or an infinity, refused before null by the numeric operators. */
 const finite = (id: string, values: ReadonlyArray<unknown>): void => {
-  for (const value of values)
+  for (const operand of values) {
+    const value = screened(id, operand)
     if (typeof value === 'number' && !Number.isFinite(value))
       throw new Refusal('non-finite', id, `an operand is ${value}`)
+  }
 }
 
 const arithmetic = (
@@ -121,7 +135,7 @@ const comparison = (
   b: unknown,
   decide: (x: number, y: number) => boolean,
 ): boolean | null => {
-  for (const value of [a, b]) if (Number.isNaN(value)) throw unordered(id)
+  for (const value of [a, b]) if (Number.isNaN(screened(id, value))) throw unordered(id)
   if (a === null || b === null) return null
   if (typeof a !== 'number') throw ill(id, 'a number', a)
   if (typeof b !== 'number') throw ill(id, 'a number', b)
