@@ -792,7 +792,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 2,029, plus 1%.
   // 2026-12-14, row 244: the platform builds its lists by the captured `Array.prototype.toSpliced` (`listOf`, `splicedOf`), which made the lowered insert gate pass again; measured 2,076, plus 1%.
   // 2026-12-15: Compile/lowered H4–H6 soundness fixes (`loweredBase` captured built-ins via `platform.ts`); measured 3,433, plus 3%.
-  './lowered/structured': 3_600,
+  // 2026-12-18: one Option recogniser read by descriptors, refusing an accessor (`e4dfce58e`); measured 3,661, plus 1%.
+  './lowered/structured': 3_700,
   // 5,145 on 2026-12-06, plus 3%: zero-Effect observed-write fold (`loweredObserved`, `loweredBase`,
   // `keyedTable`), kept off ordinary lowered pages (design review H5).
   // 6,132 on 2026-12-06, plus 3%: `50347ba6b` (explicit `delete`/`keyed-field-delete` observed writes
@@ -807,7 +808,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 10,581, plus 1%.
   // 2026-12-14, row 244: the platform builds its lists by the captured `Array.prototype.toSpliced` (`listOf`, `splicedOf`), which made the lowered insert gate pass again; measured 10,702, plus 1%.
   // 2026-12-15: Compile/lowered H4–H6 soundness fixes (`loweredBase`); measured 10,871, plus 3%.
-  './lowered/observed': 11_200,
+  // 2026-12-18: as `./lowered/structured` (`e4dfce58e`); measured 11,231, plus 0.5%.
+  './lowered/observed': 11_290,
 }
 
 /** Entries no page imports: the build step runs in Node, beside Vite (W12 item 41 f). */
