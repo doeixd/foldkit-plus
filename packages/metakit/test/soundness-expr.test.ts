@@ -466,26 +466,34 @@ describe('H12: Path.get routes logical reads through readHeld', () => {
 // H13: eq.in treats sparse array holes as null
 // ---------------------------------------------------------------------------
 describe('H13: eq.in treats sparse array holes as null, matching eq.among and Rows', () => {
+  // The operator's own rule, over a list it is handed: a hole is null.
   it('matches null against a hole in a sparse array', () => {
     const sparse: Array<number> = []
     sparse[1] = 5
-    const xsNode = Path.make(['xs']).node
+    const xsNode = Node.Lit({ value: sparse })
 
     expect(
-      Build.evalNode(Node.Call({ op: Eq.inOp, args: [Node.Lit({ value: null }), xsNode] }), {
-        xs: sparse,
-      }),
+      Build.evalNode(Node.Call({ op: Eq.inOp, args: [Node.Lit({ value: null }), xsNode] }), {}),
     ).toBe(true)
     expect(
-      Build.evalNode(Node.Call({ op: Eq.inOp, args: [Node.Lit({ value: 5 }), xsNode] }), {
-        xs: sparse,
-      }),
+      Build.evalNode(Node.Call({ op: Eq.inOp, args: [Node.Lit({ value: 5 }), xsNode] }), {}),
     ).toBe(true)
     expect(
-      Build.evalNode(Node.Call({ op: Eq.inOp, args: [Node.Lit({ value: 99 }), xsNode] }), {
-        xs: sparse,
-      }),
+      Build.evalNode(Node.Call({ op: Eq.inOp, args: [Node.Lit({ value: 99 }), xsNode] }), {}),
     ).toBe(false)
+  })
+
+  // Reading the environment, a sparse array is no value: the read refuses it (rule 35's walk, as
+  // the literal domain refuses a sparse array), before the operator sees it.
+  it('refuses a sparse array the environment holds, where it is read', () => {
+    const sparse: Array<number> = []
+    sparse[1] = 5
+    expect(
+      Build.evalNode(
+        Node.Call({ op: Eq.inOp, args: [Node.Lit({ value: null }), Path.make(['xs']).node] }),
+        { xs: sparse },
+      ),
+    ).toMatchObject({ _tag: 'Refusal', reason: 'unsupported', at: 'path' })
   })
 })
 

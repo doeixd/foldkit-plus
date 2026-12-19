@@ -12,7 +12,7 @@ import { isHeldList, rowAtSegment } from '../pathStore.js'
 import { isPlainObject } from '../plain.js'
 import { copyRead, onTheWay } from '../readOnce.js'
 import { type Copying, fieldOnce, isStop } from '../copyWalk.js'
-import { envGuide, normalizeRead } from './eval.js'
+import { normalizeRead } from './eval.js'
 import { present } from '../schemaAdmits.js'
 
 const ownField = (value: unknown, key: string): unknown =>
@@ -260,7 +260,7 @@ export const lookupPartial = (
   for (const segment of segments) {
     // Reading once (`reads`): a part no copy reads (an accessor) is not known.
     if (reads !== undefined) {
-      const held = onTheWay(envGuide, current, reads)
+      const held = onTheWay(current, reads)
       if (isStop<unknown>(held)) return Option.none()
       current = held
     }
@@ -281,7 +281,7 @@ export const lookupPartial = (
     current = next
   }
   if (reads !== undefined) {
-    const copy = copyRead(envGuide, current, reads)
+    const copy = copyRead(current, reads)
     if (isStop<unknown>(copy)) return Option.none()
     current = copy
   }

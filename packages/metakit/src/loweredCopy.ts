@@ -48,7 +48,7 @@ import {
   Stop,
 } from './stateCopy.js'
 import type { PortableCheck } from './valueCheck.js'
-import { copyRead, type EffectOptions, onTheWay, type Place, readGuide } from './readOnce.js'
+import { copyRead, onTheWay, type Place } from './readOnce.js'
 
 type Checks = ReadonlyArray<PortableCheck>
 
@@ -124,6 +124,19 @@ const key = (at: unknown): Segment => ({ _tag: 'Key', key: at })
 /** Whether `value` carries the type id Effect's `Redacted.isRedacted` tests. */
 // reads the chain: Effect's type id sits on its prototype, as `Redacted.isRedacted` reads it
 const isRedacted = (value: object): boolean => carries(value, '~effect/Redacted')
+
+/**
+ * Effect's `Option`, as a host that imports Effect hands it to a step's
+ * copy: the prototypes of its `Some` and its `None`, read off `Option.some(0)`
+ * and `Option.none()`. A copy given them knows an Effect `Option` by those
+ * prototypes, never by what the value says of itself, and rebuilds one as
+ * the step's own copy does; a page that runs a printed module has none, so
+ * it refuses one and holds the plain form only.
+ */
+export interface EffectOptions {
+  readonly someProto: object
+  readonly noneProto: object
+}
 
 /** How a copy reads a state: as a page does, or as a host that hands it Effect's `Option`. */
 export type CopyGuide = Guide<Checks, Segment>
@@ -348,11 +361,11 @@ export const copyChecked = (
 
 /** How a compiled expression reads its environment, once (`readsUnder`). */
 export interface EnvReads {
-  /** The environment a read starts from: the caller's plain record, or a copy of any other value. */
+  /** The environment a read starts from: the caller's plain record, or any other value walked once. */
   readonly root: unknown
   /** One segment of a read, `from` at `key`, or null where it holds none. */
   readonly at: (from: unknown, key: string) => unknown
-  /** The value a read ends at, as a copy. */
+  /** The value a read ends at, walked once: the caller's own where it is plain data. */
   readonly end: (value: unknown) => unknown
 }
 
@@ -360,41 +373,37 @@ export interface EnvReads {
  * The reads of one evaluation of a compiled expression over `env`, as
  * evaluation reads its environment (`readOnce.ts`): each own property on a
  * path read once by its descriptor, so an accessor is refused unrun; any
- * other object on the way and each value a read ends at read off a copy
- * made once. A part no copy reads throws the `unsupported` refusal
- * evaluation gives. `effect` is Effect's `Option` where the reader imports
- * Effect; a page hands none and reads an Effect `Option` in place.
+ * other object on the way and each value a read ends at walked once, and
+ * given back as the caller's own where it is plain data. A part no walk
+ * reads throws the `unsupported` refusal evaluation gives.
  */
-export const readsUnder = (effect: EffectOptions | undefined) => {
-  const guide = readGuide(effect)
-  return (env: unknown): EnvReads => {
-    const state = reading()
-    const whole = (value: unknown): unknown => {
-      const copy = copyRead(guide, value, state)
-      if (isStop<Place>(copy)) throw unreadable(copy)
-      return copy
-    }
-    const field = (owner: object, key: PropertyKey): unknown => {
-      const read = fieldOnce<Place>(owner, key, state)
-      if (isStop<Place>(read)) throw unreadable(read)
-      return read === undefined ? undefined : read.value
-    }
-    const walked = (value: unknown): unknown => {
-      const held = onTheWay(guide, value, state)
-      if (isStop<Place>(held)) throw unreadable(held)
-      return held
-    }
-    return {
-      root: walked(env),
-      at: (from, key) => {
-        const held = walked(from)
-        if (!isObject(held)) return null
-        if (isTable(held)) return at(held, key)
-        const value = field(held, key)
-        return value === undefined ? null : walked(value)
-      },
-      end: whole,
-    }
+export const reads = (env: unknown): EnvReads => {
+  const state = reading()
+  const whole = (value: unknown): unknown => {
+    const copy = copyRead(value, state)
+    if (isStop<Place>(copy)) throw unreadable(copy)
+    return copy
+  }
+  const field = (owner: object, key: PropertyKey): unknown => {
+    const read = fieldOnce<Place>(owner, key, state)
+    if (isStop<Place>(read)) throw unreadable(read)
+    return read === undefined ? undefined : read.value
+  }
+  const walked = (value: unknown): unknown => {
+    const held = onTheWay(value, state)
+    if (isStop<Place>(held)) throw unreadable(held)
+    return held
+  }
+  return {
+    root: walked(env),
+    at: (from, key) => {
+      const held = walked(from)
+      if (!isObject(held)) return null
+      if (isTable(held)) return at(held, key)
+      const value = field(held, key)
+      return value === undefined ? null : walked(value)
+    },
+    end: whole,
   }
 }
 
@@ -404,6 +413,3 @@ const unreadable = (stop: Stop<Place>): Refusal =>
     'path',
     stop.kind ?? 'an accessor or a property no decoded value holds, which no reader runs',
   )
-
-/** A page's reads of a compiled expression's environment: an Effect `Option` read in place. */
-export const reads = /* @__PURE__ */ readsUnder(undefined)

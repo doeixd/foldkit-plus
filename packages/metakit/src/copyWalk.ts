@@ -253,6 +253,17 @@ export const remember = <A extends object>(value: A, deep: boolean, state: Copyi
   return value
 }
 
+/**
+ * Whether a walk gives `value` back as it is where every part it read is the
+ * part it holds: a copy MetaKit made; or, in lazy mode (`reading`), the
+ * caller's own plain data, once the walk has read it all and found data
+ * properties only (no accessor, no hole, no value that holds itself), so a
+ * reader that compares by identity (an observed write, a footprint, `find`'s
+ * element, a kept view) still finds the caller's object.
+ */
+const sharedAsRead = (value: object, state: Copying): boolean =>
+  state.reads !== undefined || ours.has(value)
+
 /** A data property's value, or the `Stop` of an accessor or a property no decoded value holds (not enumerable). */
 const dataOf = <S>(value: object, key: PropertyKey): { readonly value: unknown } | Stop<S> => {
   const descriptor = descriptorOf(value, key)
@@ -273,7 +284,7 @@ const recordCopy = <G, S>(
   const out: object = proto === null ? create(null) : {}
   const fieldOf = side.fields(guide, value)
   let deep = true
-  let same = ours.has(value)
+  let same = sharedAsRead(value, state)
   const keys = ownKeys(value)
   for (let at = 0; at < keys.length; at++) {
     const key = keys[at]!
@@ -314,7 +325,7 @@ const arrayCopy = <G, S>(
   }
   const out: Array<unknown> = []
   let deep = true
-  let same = ours.has(value)
+  let same = sharedAsRead(value, state)
   for (let at = 0; at < length; at++) {
     const segment = side.indexSegment(at)
     const read = dataOf<S>(value, `${at}`)

@@ -12,8 +12,7 @@ import * as Node from '../node.js'
 import { readHeld } from '../nodeText.js'
 import { readable } from '../path.js'
 import { isHeldList, rowAtSegment } from '../pathStore.js'
-import { effectOptions } from '../effectOptions.js'
-import { copyRead, onTheWay, readGuide, rooted } from '../readOnce.js'
+import { copyRead, onTheWay, rooted } from '../readOnce.js'
 import { type Copying, fieldOnce, isStop, reading, type Stop } from '../copyWalk.js'
 import { applyForeign } from './foreignCall.js'
 import { formatValue } from './format.js'
@@ -36,18 +35,15 @@ const unreadable = (stop: Stop<unknown>): Node.Refusal =>
     detail: stop.kind ?? 'an accessor or a property no decoded value holds, which no reader runs',
   })
 
-/** How evaluation and partial evaluation read their environment once (`readOnce.ts`), rebuilding an Effect `Option` as Effect reads it. */
-export const envGuide = /* @__PURE__ */ readGuide(effectOptions)
-
-/** `value` copied once in `reads`, or the refusal of one no copy reads. */
+/** `value` walked once in `reads` (`readOnce.ts`), or the refusal of one no walk reads. */
 const whole = (value: unknown, reads: Copying): unknown => {
-  const copy = copyRead(envGuide, value, reads)
+  const copy = copyRead(value, reads)
   return isStop<unknown>(copy) ? unreadable(copy) : copy
 }
 
 /** A value on a path as `reads` walks it (`onTheWay`), or the refusal of one no copy reads. */
 const settled = (value: unknown, reads: Copying): unknown => {
-  const held = onTheWay(envGuide, value, reads)
+  const held = onTheWay(value, reads)
   return isStop<unknown>(held) ? unreadable(held) : held
 }
 
