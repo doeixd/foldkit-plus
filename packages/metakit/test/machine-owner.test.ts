@@ -5,12 +5,14 @@
  * Schema alone would let a step write a value the machine's Schema rejects.
  * `pnpm mutate packages/metakit/test/machine-owner.mutations.ts`.
  */
+import { DatabaseSync } from 'node:sqlite'
 import { Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Path, Transition } from '@doeixd/metakit'
+import { Arr, Expr, Ord, Path, Transition } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
+import * as Sql from '@doeixd/metakit/sql'
 
 const Wide = Schema.Struct({ id: Schema.String, a: Schema.Int })
 const Narrow = Schema.Struct({ id: Schema.String, a: Schema.Literal(1) })
@@ -254,5 +256,42 @@ describe("a Machine.each child's Schema holds at the row it steps (#876)", () =>
     })
     const one = Machine.dispatch(Parent, outer, { _tag: 'SetOne', input: { id: 'x' } })
     expect(Result.isSuccess(one)).toBe(true)
+  })
+})
+
+describe("the SQL update keeps a machine's Schema beside the arm's own (#873 and Sql.toUpdate)", () => {
+  const Id = Schema.String
+  const Own = Schema.Struct({ id: Id, a: Schema.Int })
+  const Fit = Schema.Struct({ id: Id, a: Schema.Literals([1, 2]) })
+  const Rule = Own.pipe(Expr.refine($ => Ord.lte($.a, 2), { message: 'a is at most 2' }))
+  const arm = (n: number) =>
+    Transition.make({
+      state: Own,
+      input: NoInput,
+      apply: ({ state }) => [Transition.set(state.a, n)],
+    })
+  // The machine's check is a column's own fit, or a rule over the written columns.
+  const machines = [
+    ['a column fit', Machine.make({ state: Fit, transitions: { Two: arm(2), Five: arm(5) } })],
+    ['a rule', Machine.make({ state: Rule, transitions: { Two: arm(2), Five: arm(5) } })],
+  ] as const
+
+  it.each(machines)('writes what %s admits and leaves the row it rejects', (_name, machine) => {
+    const db = new DatabaseSync(':memory:')
+    try {
+      const run = (arm: 'Two' | 'Five') => {
+        db.exec('DROP TABLE IF EXISTS t; CREATE TABLE t (id TEXT PRIMARY KEY, a INTEGER NOT NULL)')
+        db.exec("INSERT INTO t VALUES ('x', 1)")
+        const sql = Sql.toUpdate('t', machine.transitions[arm], {}, { dialect: 'sqlite' })
+        expect(Result.isSuccess(sql)).toBe(true)
+        const { text, params } = Result.getOrThrow(sql)
+        db.prepare(text).run(...(params as Array<string | number | null>))
+        return (db.prepare('SELECT a FROM t').get() as { a: number }).a
+      }
+      expect(run('Two')).toBe(2)
+      expect(run('Five')).toBe(1)
+    } finally {
+      db.close()
+    }
   })
 })

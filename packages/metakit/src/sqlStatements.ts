@@ -1076,20 +1076,30 @@ const fitsByOwn = (
     ),
   )
 
-/** Whether `node` reads nothing: no path, no rows, no opaque or custom operation, so it has one value. */
-const isClosed = (node: Node.Node): boolean =>
-  Node.$match(node, {
+/**
+ * Whether `node` reads nothing outside itself: no environment path, no opaque
+ * or custom operation, so it has one value. A fold over a closed source is
+ * closed when it reads only its own binders (`inFold`: a read of a binder is
+ * checked at the fold, `Node.unbound`).
+ */
+const isClosed = (node: Node.Node, inFold = false): boolean => {
+  const closed = (part: Node.Node): boolean => isClosed(part, inFold)
+  return Node.$match(node, {
     Lit: () => true,
-    Path: () => false,
-    Call: ({ op, args }) => !Node.isForeign(op) && args.every(isClosed),
-    If: ({ cond, then, otherwise }) => [cond, then, otherwise].every(isClosed),
+    Path: path => inFold && path.bound !== undefined,
+    Call: ({ op, args }) => !Node.isForeign(op) && args.every(closed),
+    If: ({ cond, then, otherwise }) => [cond, then, otherwise].every(closed),
     Match: ({ on, cases, otherwise }) =>
-      isClosed(on) &&
-      cases.every(([, arm]) => isClosed(arm)) &&
-      Option.match(otherwise, { onNone: () => true, onSome: isClosed }),
+      closed(on) &&
+      cases.every(([, arm]) => closed(arm)) &&
+      Option.match(otherwise, { onNone: () => true, onSome: closed }),
     Opaque: () => false,
-    Rows: () => false,
+    Rows: rows =>
+      isClosed(Node.rowsSource(rows.over)) &&
+      Node.rowsBody(rows).every(part => isClosed(part, true)) &&
+      Option.isNone(Node.unbound(node)),
   })
+}
 
 /**
  * `conditions` with each that reads nothing decided: one true dropped, one
@@ -1241,7 +1251,7 @@ interface WrittenColumn {
  * check that reads no written place held of the row before the step, which
  * the step takes valid.
  */
-const writtenScreen = (
+const writtenScreenOver = (
   transition: {
     readonly stateSchema: Option.Option<Schema.Top>
     readonly carried: ReadonlyArray<Owner>
@@ -1471,6 +1481,44 @@ const writtenScreen = (
   return Result.map(stated({ conditions, pieces }), lowered =>
     lowered.length === 0 ? Sql.empty : q`NOT ((${joined(lowered, ' AND ')}) IS TRUE)`,
   )
+}
+
+/**
+ * `writtenScreenOver` for the state Schema and for each Schema the step
+ * carries at the root beside it (a machine's, over an arm bound to its own):
+ * the step keeps every one, so a row any of them rejects is left unwritten.
+ */
+const writtenScreen = (
+  transition: {
+    readonly stateSchema: Option.Option<Schema.Top>
+    readonly carried: ReadonlyArray<Owner>
+  },
+  written: ReadonlyArray<WrittenColumn>,
+  options: { readonly dialect: SqlDialect; readonly rowPrefix: Path.AnyPath },
+): Lowered => {
+  if (Option.isNone(transition.stateSchema)) return Result.succeed(Sql.empty)
+  const own = typeOf(transition.stateSchema.value.ast)
+  const beside = (owner: Owner) => owner.at.length === 0 && typeOf(owner.schema.ast) !== own
+  const screens = Result.all([
+    writtenScreenOver(
+      { stateSchema: transition.stateSchema, carried: transition.carried.filter(o => !beside(o)) },
+      written,
+      options,
+    ),
+    ...transition.carried
+      .filter(beside)
+      .map(owner =>
+        writtenScreenOver(
+          { stateSchema: Option.some(owner.schema), carried: [] },
+          written,
+          options,
+        ),
+      ),
+  ])
+  return Result.map(screens, each => {
+    const refused = each.filter(sql => sql !== Sql.empty)
+    return refused.length === 0 ? Sql.empty : joined(refused, ' OR ')
+  })
 }
 
 export const lowerStep = <State, Input, Emit, Supplied, InputServices>(
