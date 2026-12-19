@@ -11,6 +11,7 @@ import { Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Arr, Bool, Eq, Expr, For, Opt, Path } from '../src/index.js'
 import * as Language from '../src/language.js'
+import * as Node from '../src/node.js'
 import * as Sql from '../src/sql.js'
 
 const Cell = Schema.Literals(['empty', 'X', 'O'])
@@ -298,7 +299,7 @@ describe('a text element read out of a SQLite list', () => {
         const got = db.prepare(`SELECT hex(${value.text}) AS "h" FROM t`).get(...value.params)?.[
           'h'
         ]
-        expect(got).toBe(Buffer.from(each.toWellFormed(), 'utf8').toString('hex').toUpperCase())
+        expect(got).toBe(Buffer.from(Node.wellFormed(each), 'utf8').toString('hex').toUpperCase())
       } finally {
         db.close()
       }
