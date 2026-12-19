@@ -158,7 +158,7 @@ const checkOver = (
   write: AnyWrite,
   assumed: ReadonlyArray<Invariant>,
   goal: Node.Node,
-): Verdict.Verdict<never> => {
+): Verdict.Verdict<Abstract.Witness> => {
   const { transition, stateSchema, assume } = build(write, assumed)
   return Abstract.checkGoal(stateSchema, transition, {
     assume: assume as never,
@@ -181,7 +181,7 @@ export const meetable = (write: AnyWrite, invariants: ReadonlyArray<Invariant>):
   }
 }
 
-const tierOf = (verdict: Extract<Verdict.Verdict<never>, { readonly _tag: 'True' }>) =>
+const tierOf = (verdict: Extract<Verdict.Verdict<Abstract.Witness>,{ readonly _tag: 'True' }>) =>
   Option.match(verdict.evidence, { onNone: () => 'concrete' as const, onSome: ({ tier }) => tier })
 
 /** One declared write against one invariant of its Entity (or its own postcondition). */
@@ -192,7 +192,7 @@ export const decide = (
   operators: MemoryOperators,
 ): Decision => {
   const assumed = assumedOf(write, invariants)
-  let verdict: Verdict.Verdict<never>
+  let verdict: Verdict.Verdict<Abstract.Witness>
   try {
     const goal = underStates(held.predicate.node, 'next', true)
     verdict = checkOver(write, assumed, goal)

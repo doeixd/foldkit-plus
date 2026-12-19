@@ -81,13 +81,14 @@ export interface CoverageOptions {
  * - Different entities -> `Verdict.False()`.
  * - `held` has no `where` predicates -> `Verdict.True()` (holds all rows of that entity).
  * - Otherwise proves `asked.where ⇒ held.where`: `True` means covered, `False`
- *   means disjoint/contradictory, `Unknown` means ask the server.
+ *   means disjoint/contradictory (carrying, when the checker found one, the
+ *   row and input it replayed), `Unknown` means ask the server.
  */
 export const covers = (
   held: AnyQuery,
   asked: AnyQuery,
   options?: CoverageOptions,
-): Verdict.Verdict<never> => {
+): Verdict.Verdict<Abstract.Witness> => {
   if (held.entity.name !== asked.entity.name) {
     return Verdict.False()
   }

@@ -27,6 +27,8 @@ import { afterWritesRead, checkTransitionGaps, stepState, unlessDropped } from '
 import { provedVacuously, rerooted } from './support.js'
 
 // The published face: what a caller asks. MetaKit's own readers take the rest from `readers.ts`.
+/** The state and input a `False` replayed: the counterexample it carries. */
+export type { Witness }
 export { facts } from './factSource.js'
 export type { FactsOptions, SlicedFactsOptions } from './factSource.js'
 export { fieldsOf } from './fields.js'
