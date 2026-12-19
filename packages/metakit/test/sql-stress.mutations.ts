@@ -80,8 +80,22 @@ export default [
     [update],
   ),
   edit(
+    'a term deeper than SQL lowers is lowered, and exhausts the stack (SS-L2)',
+    '../src/sqlDepth.ts',
+    '  return depth > MAX_TERM_DEPTH',
+    '  return depth > MAX_TERM_DEPTH * 100',
+    [limits],
+  ),
+  edit(
+    'a statement nested deeper than the dialect parses is handed to the database (SS-L1)',
+    '../src/sqlDepth.ts',
+    '  return depth > MAX_NESTING[dialect]',
+    '  return depth > MAX_NESTING[dialect] * 100',
+    [limits],
+  ),
+  edit(
     'Drizzle reads a Postgres uuid or enum column as the column compares (SS-K1..K3)',
-    '../src/drizzle.ts',
+    '../src/drizzleColumns.ts',
     '    ? sql`${rendered}::text`',
     '    ? rendered',
     ['packages/metakit/test/sql-stress-columns.test.ts'],

@@ -36,7 +36,8 @@ describe('M1: lowering a nested sum is linear in its size', () => {
   it.each(['sqlite', 'postgres'] as const)(
     'reads the column a bounded number of times on %s',
     dialect => {
-      for (const depth of [10, 200]) {
+      // 120 deep: a sum nests about five parentheses a level, and SQLite's limit is 750 (#865).
+      for (const depth of [10, 120]) {
         const value = chain(depth)
         expect(Result.isSuccess(Sql.toValue(value.term, { dialect }))).toBe(true)
         expect(value.reads()).toBeLessThan(depth * 4)

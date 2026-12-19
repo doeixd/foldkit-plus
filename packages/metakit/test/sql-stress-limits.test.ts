@@ -1,9 +1,10 @@
 /**
  * Stress: the SQL lowerings at their limits, on Postgres (PGlite) and SQLite
  * (`node:sqlite`). A membership list at each dialect's binding limit lowers
- * and runs, and one past it is refused by name; a deep term lowers in time
- * near linear in its depth (known: SQLite's depth limit raises instead of a
- * refusal, SS-L1, and the lowering throws past about 2,000 deep, SS-L2); long
+ * and runs, and one past it is refused by name; a term deeper than the
+ * lowering takes or nested deeper than the dialect parses is refused by name
+ * (SS-L1, SS-L2), and a deep sum still lowers in time quadratic in its depth
+ * (known: SS-L3); long
  * text, many columns, reserved and quote-heavy names, and the terms SQL must
  * refuse by name (row 78's `mixedArms`, `structRead`, `listOfLists`,
  * `delimiterKey`, `calendarEnds`). With `SQL_STRESS_BIG=1`, generated
@@ -146,13 +147,20 @@ describe.each(dialects)('%s', dialect => {
         : Bool.and(tree(from, (from + to) >> 1), tree((from + to) >> 1, to))
     return tree(0, size)
   }
-  /** The fastest of three lowerings of `term`, in milliseconds. */
+  /**
+   * The fastest of three lowerings of `term`, in milliseconds: each lowers, or
+   * is refused once lowered as nested deeper than the dialect parses.
+   */
   const fastest = (term: Expr.Expr<{ readonly row: typeof N.Type }, boolean | null>) =>
     Math.min(
       ...[0, 1, 2].map(() => {
         const started = performance.now()
-        expect(Result.isSuccess(Sql.toWhere(term, { dialect }))).toBe(true)
-        return performance.now() - started
+        const lowered = Sql.toWhere(term, { dialect })
+        const took = performance.now() - started
+        if (Result.isFailure(lowered)) {
+          expect(lowered.failure.message).toMatch(/parses an expression nested at most/)
+        }
+        return took
       }),
     )
 
@@ -166,8 +174,8 @@ describe.each(dialects)('%s', dialect => {
   }, 120_000)
 
   it('lowers a deep sum in time quadratic in its depth (known: SS-L3)', () => {
-    fastest(deepSum(100))
-    const [small, large] = [fastest(deepSum(250)), fastest(deepSum(1000))]
+    fastest(deepSum(50))
+    const [small, large] = [fastest(deepSum(98)), fastest(deepSum(392))]
     // SS-L3: four times the depth takes about twelve times the time. The per-level re-walks are
     // gone (#865); what is left is each level copying the flat pieces of the term it wraps (`q`),
     // 130 ms at 1,000 deep on SQLite. Once the lowering is linear this falls under eight, and fails.
@@ -176,22 +184,59 @@ describe.each(dialects)('%s', dialect => {
     )
   }, 120_000)
 
-  it('runs a term as deep as it lowers, or refuses it by name (known: SS-L1, SS-L2)', async () => {
-    const term = deep(1000)
-    const lowered = Sql.toWhere(term, { dialect })
-    expect(Result.isSuccess(lowered)).toBe(true)
-    if (Result.isFailure(lowered)) return
-    const got = await kept(db, 't', lowered.success)
-    if (dialect === 'postgres') expect(got).toEqual(Result.succeed(want(term)))
-    // SS-L1: SQLite parses no expression deeper than 1000 (SQLITE_MAX_EXPR_DEPTH), so the WHERE
-    // the lowering gave raises instead of being refused by name. Once refused, this fails.
-    else expect(Result.isFailure(got) && got.failure).toMatch(/Expression tree is too large/)
-    // SS-L2: a term 2,500 deep throws out of `Sql.toWhere` and `Drizzle.toWhere` where a door
-    // returns a Result: a RangeError on Node 22, and on Node 26 the exhausted stack surfaces as
-    // "undefined is not a function". Once it returns one, this fails.
-    const deeper = deep(2_500)
-    expect(() => Sql.toWhere(deeper, { dialect })).toThrow()
-    expect(() => Drizzle.toWhere(deeper, table(dialect), { dialect })).toThrow()
+  /** `Bool.and` nested `depth` deep on its right, which SQLite's parser nests deeper than the left. */
+  const deepRight = (depth: number) => {
+    let term: Expr.Expr<{ readonly row: typeof N.Type }, boolean | null> = Ord.gt(n.n, -1000)
+    for (let level = 0; level < depth; level++) term = Bool.and(Ord.lt(n.n, 1000 + level), term)
+    return term
+  }
+
+  /** `term` through both `WHERE` doors: the rows each keeps, or its refusal's message. */
+  const throughDoors = async (
+    term: Expr.Expr<{ readonly row: typeof N.Type }, boolean | null>,
+  ): Promise<ReadonlyArray<Result.Result<ReadonlyArray<number>, string>>> => {
+    const doors: ReadonlyArray<Lowered> = [
+      Result.map(Sql.toWhere(term, { dialect }), each => ({
+        text: each.text,
+        params: each.params,
+      })),
+      Result.map(Drizzle.toWhere(term, table(dialect), { dialect }), each =>
+        drizzleQuery(dialect, each),
+      ),
+    ]
+    return Promise.all(
+      doors.map(lowered =>
+        Result.isFailure(lowered)
+          ? Promise.resolve(Result.fail(lowered.failure.message))
+          : kept(db, 't', lowered.success),
+      ),
+    )
+  }
+
+  // SS-L1, SS-L2 (#865): past the depth the lowering takes (400) or the nesting the dialect parses
+  // (SQLite 750, Postgres 1,500), both doors refuse by name; they neither throw nor hand the
+  // database a statement it raises on.
+  it('refuses by name a term deeper than it lowers or the database parses', async () => {
+    for (const term of [deep(1_000), deep(2_500), deepRight(2_500), deepSum(1_000)]) {
+      for (const got of await throughDoors(term)) {
+        expect(Result.isFailure(got) && got.failure).toMatch(
+          /SQL lowers a term at most 400 deep|parses an expression nested at most/,
+        )
+      }
+    }
+  }, 120_000)
+
+  it('runs each term within both limits as evaluation does, or refuses it by name', async () => {
+    let ran = 0
+    for (const term of [deep(390), deepRight(390), ...[50, 100, 150, 200, 250, 390].map(deepSum)]) {
+      for (const got of await throughDoors(term)) {
+        if (Result.isSuccess(got)) {
+          ran++
+          expect(got.success).toEqual(want(term))
+        } else expect(got.failure).toMatch(/parses an expression nested at most/)
+      }
+    }
+    expect(ran).toBeGreaterThan(6)
   }, 120_000)
 
   it('names each term it cannot lower, and agrees where it lowers', async () => {
@@ -357,7 +402,9 @@ describe.each(dialects)('%s', dialect => {
       `INSERT INTO "many" VALUES (2, ${Array.from({ length: width }, (_, index) => (index === width - 1 ? '-1' : '0')).join(', ')})`,
     )
     expect(await kept(db, 'many', lowered.success)).toEqual(Result.succeed([1]))
-    expect(Result.isSuccess(Sql.toWhere(term, { dialect }))).toBe(true)
+    // The same 600 tests as a chain are 601 deep: refused by name, not lowered (#865).
+    const chain = Sql.toWhere(term, { dialect })
+    expect(Result.isFailure(chain) && chain.failure.message).toMatch(/at most 400 deep/)
   }, 120_000)
 
   it.runIf(BIG)(

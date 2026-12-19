@@ -11,7 +11,7 @@ import type * as Node from './node.js'
 import type { ForeignLowerings } from './operationSql.js'
 import type { LowerUnsupportedError } from './passes/error.js'
 import * as Front from './passes/front.js'
-import { over, thenOver } from './passes/frontOver.js'
+import { thenOver } from './passes/frontOver.js'
 import * as Pass from './passes/pass.js'
 import * as Pipeline from './passes/pipeline.js'
 import * as Target from './passes/target.js'
@@ -20,6 +20,7 @@ import { astOperandKind, ofValue } from './passes/shapeKind.js'
 import { present } from './schemaAdmits.js'
 import { normalizeNegativeZero } from './sqlBuilders.js'
 import { exactMatch, exactValue, sqliteCollation } from './sqlExact.js'
+import { termDepthRefusal } from './sqlDepth.js'
 import { specializeUnder } from './sqlParameters.js'
 import { singleAstAt } from './sqlCheckExact.js'
 import { defaultRowPrefix, literal, lowerNode, lowerPredicate, type Sql } from './sqlLowering.js'
@@ -286,8 +287,34 @@ const lowerCheckPass = Pass.sync<CheckRequest, PartialCheck<string>, LowerUnsupp
   },
 })
 
+/**
+ * A term deeper than SQL lowers is refused before any pass recurses into it
+ * (`termDepthRefusal`): the front, the specialization and the lowering each
+ * recurse once per level.
+ */
+const depthPass = <R>(terms: (request: R) => ReadonlyArray<Node.Node>) =>
+  Pass.sync<R, R, LowerUnsupportedError>({
+    id: 'metakit.sql.depth',
+    version: 1,
+    kind: 'rewrite',
+    run: request => {
+      for (const term of terms(request)) {
+        const deep = termDepthRefusal(term)
+        if (Option.isSome(deep)) return Result.fail(deep.value)
+      }
+      return Result.succeed(request)
+    },
+  })
+
+const exprDepthPass = depthPass((request: ExprRequest) => [request.node])
+const stepDepthPass = depthPass((request: StepRequest) => Front.transitionTerms(request.transition))
+const stepTemplateDepthPass = depthPass((request: StepTemplateRequest) =>
+  Front.transitionTerms(request.transition),
+)
+
 const pipelinesFor = (front: Front.Front) => ({
-  expr: Pipeline.start(specializeExprPass).pipe(
+  expr: Pipeline.start(exprDepthPass).pipe(
+    Pipeline.andThen(specializeExprPass),
     thenOver(
       front,
       (alone, request: ExprRequest) => withNode(request, Front.run(alone, request.node)),
@@ -295,22 +322,28 @@ const pipelinesFor = (front: Front.Front) => ({
     ),
     Pipeline.andThen(lowerExprPass),
   ),
-  step: over(
-    front,
-    (alone, request: StepRequest) => {
-      const transition = Front.transition(alone, request.transition)
-      return transition === request.transition ? request : { ...request, transition }
-    },
-    request => Front.transitionTerms(request.transition),
-  ).pipe(Pipeline.andThen(lowerStepPass)),
-  stepTemplate: over(
-    front,
-    (alone, request: StepTemplateRequest) => {
-      const transition = Front.transition(alone, request.transition)
-      return transition === request.transition ? request : { ...request, transition }
-    },
-    request => Front.transitionTerms(request.transition),
-  ).pipe(Pipeline.andThen(lowerStepTemplatePass)),
+  step: Pipeline.start(stepDepthPass).pipe(
+    thenOver(
+      front,
+      (alone, request: StepRequest) => {
+        const transition = Front.transition(alone, request.transition)
+        return transition === request.transition ? request : { ...request, transition }
+      },
+      request => Front.transitionTerms(request.transition),
+    ),
+    Pipeline.andThen(lowerStepPass),
+  ),
+  stepTemplate: Pipeline.start(stepTemplateDepthPass).pipe(
+    thenOver(
+      front,
+      (alone, request: StepTemplateRequest) => {
+        const transition = Front.transition(alone, request.transition)
+        return transition === request.transition ? request : { ...request, transition }
+      },
+      request => Front.transitionTerms(request.transition),
+    ),
+    Pipeline.andThen(lowerStepTemplatePass),
+  ),
 })
 
 const built = new WeakMap<Front.Front, ReturnType<typeof pipelinesFor>>() // state: each front's pipelines, built on its first use

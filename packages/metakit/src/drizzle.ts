@@ -9,10 +9,8 @@
  */
 import { atNode, atPiece } from './sqlSource.js'
 import {
-  Column,
   getTableColumns,
   getTableName,
-  is,
   isTableAlias,
   sql,
   type AnyColumn,
@@ -24,9 +22,16 @@ import { Option, Result } from 'effect'
 import type { Schema } from 'effect'
 import type * as Expr from './expr.js'
 import type * as Path from './path.js'
-import { LowerUnsupportedError } from './passes/error.js'
+import type { LowerUnsupportedError } from './passes/error.js'
 import { lowerings, type ForeignLowerings } from './operationSql.js'
-import { run as runFront, standard as defaultFront, type Front } from './passes/front.js'
+import {
+  run as runFront,
+  standard as defaultFront,
+  transitionTerms,
+  type Front,
+} from './passes/front.js'
+import { exactColumn, readColumn, textKey } from './drizzleColumns.js'
+import { nestingRefusal, termDepthRefusal } from './sqlDepth.js'
 import { joinCollation } from './sqlExact.js'
 import { specializeUnder } from './sqlParameters.js'
 import {
@@ -37,13 +42,7 @@ import {
   type SqlDialect,
   type SqlPiece,
 } from './sqlLowering.js'
-import {
-  matchSqlPiece,
-  sqlLowerPass,
-  sqlTargetId,
-  unsupported,
-  unsupportedError,
-} from './sqlPieces.js'
+import { matchSqlPiece, unsupported, unsupportedError } from './sqlPieces.js'
 import {
   claimUnder,
   exactCheck,
@@ -108,58 +107,6 @@ const columnOf = (
     ? Result.succeed(columns[name]!)
     : Result.fail(unsupportedError(`table has no column "${name}"`))
 
-/**
- * A Postgres column type whose comparison of text is not the driver's read
- * of it: `char(n)` pads with spaces it then ignores, `citext` folds case, and
- * a declared collation may be nondeterministic. No collation on the
- * comparison repairs `char(n)`, so a column of these is refused where it is read.
- */
-const inexactText = /^\s*(?:(?:char|character)\b(?!\s+varying)|bpchar\b|citext\b)|\bcollate\b/i
-
-/**
- * `chunk`, a column the lowering reads (by its table key `key`, else its
- * name), refused where it compares text otherwise than evaluation.
- */
-const exactColumn = (
-  dialect: SqlDialect,
-  chunk: SQLChunk,
-  key?: string,
-): Result.Result<SQLChunk, LowerUnsupportedError> => {
-  if (dialect !== 'postgres' || !is(chunk, Column)) return Result.succeed(chunk)
-  const type = chunk.getSQLType()
-  const name = key ?? chunk.name
-  return inexactText.test(type)
-    ? Result.fail(
-        new LowerUnsupportedError({
-          target: sqlTargetId,
-          pass: sqlLowerPass,
-          parts: [
-            {
-              at: [name],
-              node: Option.none(),
-              detail: `the column "${name}" is ${type}, which compares text otherwise than the driver reads it`,
-              fix: 'declare the column text or varchar, under a deterministic collation',
-            },
-          ],
-        }),
-      )
-    : Result.succeed(chunk)
-}
-
-/**
- * `rendered`, the column `chunk` read where a term reads it: a Postgres `uuid`
- * or enum column as its text (`"u"::text`), which is what the driver reads.
- * A `uuid` compares case-blind and an enum orders by its declaration, and
- * either raises on text it cannot hold or a text function, where evaluation
- * compares the text by code point.
- */
-const readColumn = (dialect: SqlDialect, chunk: SQLChunk, rendered: SQLChunk): SQLChunk =>
-  dialect === 'postgres' &&
-  is(chunk, Column) &&
-  (chunk.dataType === 'string uuid' || chunk.dataType === 'string enum')
-    ? sql`${rendered}::text`
-    : rendered
-
 const isColumns = (
   value: AnyColumn | ReadonlyArray<AnyColumn>,
 ): value is ReadonlyArray<AnyColumn> => Array.isArray(value)
@@ -216,6 +163,10 @@ const renderer = (
     pieces: Sql,
     aliasStack: ReadonlyArray<AliasEntry> = [],
   ): Result.Result<SQL, LowerUnsupportedError> => {
+    if (aliasStack.length === 0) {
+      const nested = nestingRefusal(options.dialect, pieces)
+      if (Option.isSome(nested)) return Result.fail(nested.value)
+    }
     const chunks: Array<SQLChunk> = []
     for (const piece of pieces) {
       const chunk = matchSqlPiece(piece, {
@@ -396,8 +347,9 @@ const renderer = (
                         foreignCols.map((fc, i) => {
                           const left = aliasedCol(fc, alias)
                           const right = aliasedCol(ownCols[i]!, targetAlias)
-                          const text = is(fc, Column) && fc.dataType === 'string'
-                          const joinEq = sql.raw(`${joinCollation(options.dialect, text)} = `)
+                          const joinEq = sql.raw(
+                            `${joinCollation(options.dialect, textKey(fc))} = `,
+                          )
                           return sql`${left}${joinEq}${right}`
                         }),
                         sql.raw(' AND '),
@@ -454,6 +406,8 @@ export const toWhere = <Env>(
   table: Table,
   options?: DrizzleOptions,
 ): Result.Result<SQL, LowerUnsupportedError> => {
+  const deep = termDepthRefusal(expr.node)
+  if (Option.isSome(deep)) return Result.fail(deep.value)
   const env = options?.env
   const specialized =
     env === undefined
@@ -500,6 +454,10 @@ export const toUpdate = <State, Input, Emit>(
   { readonly set: Readonly<Record<string, SQL>>; readonly where: SQL },
   LowerUnsupportedError | Refused
 > => {
+  for (const term of transitionTerms(transition)) {
+    const deep = termDepthRefusal(term)
+    if (Option.isSome(deep)) return namingTransition(transition, Result.fail(deep.value))
+  }
   const dialect = options?.dialect ?? 'postgres'
   const { column, render } = renderer(table, {
     dialect,

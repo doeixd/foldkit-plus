@@ -8,6 +8,7 @@ import { Option, Result } from 'effect'
 import type { LowerUnsupportedError } from './passes/error.js'
 import { lowerings, type ForeignLowerings } from './operationSql.js'
 import { literal, type Sql, type SqlDialect, type SqlPiece } from './sqlLowering.js'
+import { nestingRefusal } from './sqlDepth.js'
 import { joinCollation } from './sqlExact.js'
 import { astOperandKind } from './passes/shapeKind.js'
 import { fieldsOf } from './sqlPresence.js'
@@ -116,6 +117,10 @@ export const renderer = <D extends SqlDialect>(options: {
     sql: Sql,
     aliasStack: ReadonlyArray<AliasEntry> = [],
   ): Result.Result<string, LowerUnsupportedError> => {
+    if (aliasStack.length === 0) {
+      const nested = nestingRefusal(options.dialect, sql)
+      if (Option.isSome(nested)) return Result.fail(nested.value)
+    }
     let text = ''
     for (const piece of sql) {
       const part = matchSqlPiece(piece, {
