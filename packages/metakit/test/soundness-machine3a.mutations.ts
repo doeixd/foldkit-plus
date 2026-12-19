@@ -31,7 +31,7 @@ export default [
     name: 'H1: removeAt skips HeldList branch',
     edits: [
       {
-        file: transitionStep,
+        file: '../src/pathRemove.ts',
         find: '  if (isHeldList(current)) {',
         replace: '  if (false && isHeldList(current)) {',
       },
@@ -42,7 +42,7 @@ export default [
     name: 'H1: removeAt stops throwing Node.Refusal from HeldList.setAt/rebuild',
     edits: [
       {
-        file: transitionStep,
+        file: '../src/pathRemove.ts',
         find: '    if (isRefusal(next)) throw next',
         replace: '    if (false && isRefusal(next)) throw next',
       },
@@ -78,6 +78,8 @@ export default [
   // H6: Transition.replace, Machine.states, Machine.phases omit null on optionalKey
   {
     name: 'H6: transitionReplace drops omitNull for optionalKey fields',
+    survives:
+      "redundant since one decision stores a null: the field's write plan leaves the key out of the record itself, and the step's hold of the whole variant does again",
     edits: [
       {
         file: transitionReplace,
@@ -89,6 +91,8 @@ export default [
   },
   {
     name: 'H6: transitionReplace drops attachFieldHold on optionalKey fields',
+    survives:
+      "redundant since one decision stores a null: the step holds the variant written whole by its writer's plan, which leaves a null optionalKey field out",
     edits: [
       {
         file: transitionReplace,
@@ -113,6 +117,8 @@ export default [
   },
   {
     name: 'H7: agreedHoldPlan ignores unheld union members instead of returning none',
+    survives:
+      "under the writer's plan every member of these tests' unions holds a plan (its Int fields' absence step), so no member's plan is none",
     edits: [
       {
         file: writeHolds,
@@ -127,7 +133,7 @@ export default [
     edits: [
       {
         file: writeHoldsOf,
-        find: '  const agreed = agreedHoldPlan(declaring.map(prop => planForTarget(prop.type, target, start + 1)))\n  if (Option.isSome(agreed)) return agreed',
+        find: '  const agreed = agreedHoldPlan(\n    declaring.map(prop => planForTarget(prop.type, target, start + 1, planAt)),\n  )\n  if (Option.isSome(agreed)) return agreed',
         replace:
           '  const agreed = Option.none<HoldPlan>()\n  if (Option.isSome(agreed)) return agreed',
       },

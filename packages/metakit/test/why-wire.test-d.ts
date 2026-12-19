@@ -11,6 +11,7 @@ type WireTag = History.WhyWire['_tag']
 const tags: Record<Exclude<Why['_tag'], 'Unobservable'>, WireTag> = {
   Input: 'Input',
   Supplied: 'Supplied',
+  State: 'State',
   UnknownMessage: 'UnknownMessage',
   Guard: 'Guard',
   GuardRefused: 'GuardRefused',
@@ -24,6 +25,7 @@ void tags
 
 // A pattern is derived from the wire: its stage is the wire's, its fields optional.
 History.Expect.refused({ _tag: 'Unreadable', stage: 'Written' })
+History.Expect.refused({ _tag: 'State' })
 // @ts-expect-error `Guard` is no stage of a check
 History.Expect.refused({ _tag: 'Unreadable', stage: 'Guard' })
 // @ts-expect-error `Input` carries no place

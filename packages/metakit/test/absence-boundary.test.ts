@@ -655,3 +655,19 @@ test('every exception says why, and names the question it answers', () => {
     }
   }
 })
+
+/**
+ * Row 288: what a write of `null` stores is decided in one place, `absenceWrite.ts`
+ * (from `absenceShape.absentWriteOf`), and `loweredRows.ts` mirrors it for a page that
+ * holds no Effect (held to the same answers by the compiled steps' agreement tests).
+ * A module that turns an `AbsentWrite` into a stored form itself (`case 'omit'`) is a
+ * second meaning, and so is the old state-dependent `whereAbsent`.
+ */
+test('no module but the home and its lowered mirror decides what a null stores', () => {
+  const deciders = readdirSync(srcDir, { recursive: true, encoding: 'utf8' })
+    .map(path => path.replaceAll('\\', '/'))
+    .filter(file => file.endsWith('.ts') && !file.endsWith('.d.ts'))
+    .filter(file => /case 'omit'|whereAbsent/.test(read(file, srcDir)))
+    .sort()
+  expect(deciders).toEqual(['absenceWrite.ts', 'loweredRows.ts'])
+})

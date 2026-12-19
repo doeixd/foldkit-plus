@@ -18,6 +18,7 @@ const refusal = illTyped('n', 'an integer', 'x')
 const sample: { readonly [T in Why['_tag']]: Extract<Why, { readonly _tag: T }> } = {
   Input: Why.Input(),
   Supplied: Why.Supplied(),
+  State: Why.State({ at }),
   UnknownMessage: Why.UnknownMessage({ tag: 'Nope' }),
   Guard: Why.Guard({ answer: false }),
   GuardRefused: Why.GuardRefused({ refusal }),
@@ -70,6 +71,7 @@ describe('the refusals of a step on the history wire', () => {
   const stored: ReadonlyArray<unknown> = [
     { _tag: 'Input' },
     { _tag: 'Supplied' },
+    { _tag: 'State', at: [{ _tag: 'Field', name: 'n' }] },
     { _tag: 'UnknownMessage' },
     { _tag: 'Guard', answer: false },
     { _tag: 'Guard', answer: null },

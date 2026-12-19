@@ -17,7 +17,7 @@ export default [
     name: 'a null is stored verbatim where the place holds absence as undefined (#814, #818)',
     edits: [
       {
-        file: '../src/absenceShape.ts',
+        file: '../src/absenceWrite.ts',
         find: "    case 'undefined':\n      return undefined\n",
         replace: "    case 'undefined':\n      return null\n",
       },
@@ -28,7 +28,7 @@ export default [
     name: 'a null written where the key may be left out is stored as null (#814)',
     edits: [
       {
-        file: '../src/absenceShape.ts',
+        file: '../src/absenceWrite.ts',
         find: "    case 'omit':\n      return leftOut\n",
         replace: "    case 'omit':\n      return null\n",
       },
@@ -39,9 +39,9 @@ export default [
     name: 'a scalar null is stored verbatim (#813)',
     edits: [
       {
-        file: '../src/absenceShape.ts',
-        find: "    case 'refused':\n      return refused(",
-        replace: "    case 'refused':\n      return null\n      return refused(",
+        file: '../src/absenceWrite.ts',
+        find: "    case 'refused':\n      return nullRefused(",
+        replace: "    case 'refused':\n      return null\n      return nullRefused(",
       },
     ],
     tests,
@@ -50,7 +50,7 @@ export default [
     name: 'a no-op null write does not keep the absence the place holds (round trip)',
     edits: [
       {
-        file: '../src/absenceShape.ts',
+        file: '../src/absenceWrite.ts',
         find: '    if (forms.undefined) return previous\n',
         replace: '',
       },
@@ -106,8 +106,9 @@ export default [
     edits: [
       {
         file: '../src/ops/arrIndex.ts',
-        find: '      : holdOptionAst(value, element.value, prev, true)',
-        replace: '      : value',
+        find: '    const held = Option.isSome(plan) ? plan.value.writeHolds.hold(value, prev) : value',
+        replace:
+          '    const held = value === null ? value : Option.isSome(plan) ? plan.value.writeHolds.hold(value, prev) : value',
       },
     ],
     tests,
@@ -134,5 +135,33 @@ export default [
       },
     ],
     tests,
+  },
+  {
+    name: 'the hold plan takes no absence step, so a plan-driven write stores null verbatim (#792)',
+    edits: [
+      {
+        file: '../src/writeHoldsOf.ts',
+        find: '    : Option.some(HoldPlan.Absence({ write, forms, inner: body }))',
+        replace: '    : body',
+      },
+    ],
+    tests: [
+      'packages/metakit/test/item67-write.test.ts',
+      'packages/metakit/test/hold-absence.test.ts',
+    ],
+  },
+  {
+    name: "the plan's absence step stores null whatever the place holds (#792)",
+    edits: [
+      {
+        file: '../src/writeHolds.ts',
+        find: '          : heldAbsence(forms, write, previous, !absent)',
+        replace: '          : null',
+      },
+    ],
+    tests: [
+      'packages/metakit/test/item67-write.test.ts',
+      'packages/metakit/test/hold-absence.test.ts',
+    ],
   },
 ]

@@ -20,7 +20,7 @@ import { pinOf } from './keyedPin.js'
 import type * as LoweredStructured from './loweredStructured.js'
 import type { RowKept } from './machineEachFold.js'
 import * as Node from './node.js'
-import { planAt, printableHoldPlan } from './passes/held.js'
+import { printableHoldPlan, writtenPlanAt } from './passes/held.js'
 import {
   astHoldsSet,
   keyedByOptionField,
@@ -217,8 +217,9 @@ const keptRowOf = (scope: Scope, rows: Node.Rows, source: Node.PathNode, kept: R
       ? scope.root(source.segments, source)
       : [J.name(scope.elements.get(source.bound)!), source.segments]
   const row = fresh(unit, 'r')
+  const before = fresh(unit, 'b')
   return J.arrow(
-    [row],
+    [row, before],
     [
       J.run(
         J.invoke(use(unit, 'keptRow'), [
@@ -227,6 +228,7 @@ const keptRowOf = (scope: Scope, rows: Node.Rows, source: Node.PathNode, kept: R
           hoist(unit, 'w', J.value(list)),
           J.value(kept.keyField),
           J.name(row),
+          J.name(before),
         ]),
       ),
     ],
@@ -320,7 +322,7 @@ export const lowerRows = (
                     return refuse(inner, 'a write to a declared set', value)
                   }
                   const lowered = lower(inner, value)
-                  const fieldHold = planAt(rowAsts, [field])
+                  const fieldHold = writtenPlanAt(rowAsts, [field])
                   if (Option.isSome(fieldHold)) {
                     const printed = printableHoldPlan(
                       fieldHold.value,

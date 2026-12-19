@@ -160,12 +160,9 @@ describe('M-1: a lifted step with no root Schema reads the way to its place once
       { count: 1.5, other: 0 },
       { get: (t, k, r) => (k === 'count' ? 1 : Reflect.get(t, k, r)) },
     )
+    // Its own data is what the step reads, and the Schema refuses it as the start (row 291).
     expect(verdictOf(() => Transition.step(Lifted, root, {}))).toEqual({
-      why: {
-        _tag: 'Invalid',
-        origin: { _tag: 'Write', target: ['count'] },
-        at: [{ _tag: 'Field', name: 'count' }],
-      },
+      why: { _tag: 'State', at: [{ _tag: 'Field', name: 'count' }] },
     })
   })
 

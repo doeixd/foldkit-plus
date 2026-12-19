@@ -1265,17 +1265,14 @@ describe('H8: duplicate keys on plain arrays refused cleanly', () => {
         { id: 'a', n: 20 },
       ],
     ],
-  ] as const)('%s -> GuardRefused(duplicate-key)', (_label, dupRows) => {
-    // @ts-expect-error deliberate runtime plain array with duplicate keys
-    const res = Transition.step(placed, { rows: dupRows }, { id: 'a' })
-    expect(Result.isFailure(res)).toBe(true)
-    if (Result.isFailure(res)) {
-      expect(res.failure.why._tag).toBe('GuardRefused')
-      if (res.failure.why._tag === 'GuardRefused') {
-        expect(res.failure.why.refusal.reason).toBe('duplicate-key')
-      }
-    }
-  })
+  ] as const)(
+    '%s -> State: a plain array is no value of the keyed list (row 291)',
+    (_label, dupRows) => {
+      // @ts-expect-error deliberate runtime plain array with duplicate keys
+      const res = Transition.step(placed, { rows: dupRows }, { id: 'a' })
+      expect(Result.isFailure(res) && res.failure.why._tag).toBe('State')
+    },
+  )
 })
 
 describe('H9: non-boolean and null child guards', () => {

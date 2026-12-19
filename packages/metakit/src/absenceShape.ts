@@ -6,7 +6,17 @@
  * two cannot disagree.
  */
 import { Option, Predicate, SchemaAST } from 'effect'
-import { isRefusal, readable, Refusal } from './nodeOps.js'
+import {
+  heldAbsence,
+  leftOut,
+  nullRefused,
+  storedAbsence,
+  type AbsenceForms,
+  type AbsentWrite,
+} from './absenceWrite.js'
+import { isRefusal, readable, type Refusal } from './nodeOps.js'
+
+export { leftOut, type AbsenceForms, type AbsentWrite }
 
 // Captured here when MetaKit loads, not from `platform.ts`, which a page that reads paths keeps off:
 // a step's write calls `holdOptionAst` after a trap may have swapped a global.
@@ -140,16 +150,6 @@ const stripNullish = (ast: SchemaAST.AST): SchemaAST.AST => {
   return ast
 }
 
-/** The ways a field holds no value, each of which an expression reads as `null`. */
-export interface AbsenceForms {
-  readonly null: boolean
-  readonly undefined: boolean
-  /** Its key may be left out (`Schema.optionalKey`, `Schema.optional`). */
-  readonly omitted: boolean
-  /** It stores an `Option`, so a none, and a value inside a `Some`. */
-  readonly none: boolean
-}
-
 /** The forms of absence `ast` admits, and how it holds an `Option`: what `absenceOf` and `absentWriteOf` both read. */
 export const formsOf = (
   ast: SchemaAST.AST,
@@ -168,14 +168,11 @@ export const formsOf = (
 }
 
 /**
- * What a write of logical `null` stores at a place of `ast`: a none where it
- * holds an `Option`, a `null` where it admits one, the key left out, an
- * `undefined`, or nothing it can hold, so the write refuses. A Schema whose
- * members may themselves admit `null` (`Unknown`, `Any`, a declaration that
- * is no `Option`) keeps the `null` for that Schema to take or refuse.
+ * What a write of logical `null` stores at a place of `ast` (`AbsentWrite`).
+ * A Schema whose members may themselves admit `null` (`Unknown`, `Any`, a
+ * declaration that is no `Option`) keeps the `null` for that Schema to take
+ * or refuse.
  */
-export type AbsentWrite = 'none' | 'null' | 'omit' | 'undefined' | 'refused'
-
 export const absentWriteOf = (
   ast: SchemaAST.AST,
   forms: AbsenceForms = formsOf(ast).forms,
@@ -243,41 +240,22 @@ const presentMembersInto = (out: Array<SchemaAST.AST>, ast: SchemaAST.AST): void
 
 const unwrapSuspendAst = (ast: SchemaAST.AST): SchemaAST.AST => unwrapSuspend(ast, undefined).ast
 
-/** What `holdOptionAst` gives for a `null` written where the place's key may be left out: the key is left out. */
-export const leftOut: unique symbol = Symbol('metakit/leftOut') // local: a result of this module's write, never stored
-
-const refused = (detail: string): Refusal =>
-  new Refusal({ reason: 'ill-typed', at: 'write', detail })
-
 /**
- * What a write of logical `null` stores at a place of `ast` (`absentWriteOf`):
- * the absence the place holds already where its Schema admits that form, so a
- * no-op write keeps it; else a none, a `null`, the key left out (`leftOut`),
- * an `undefined`, or a refusal where the place holds no absence.
- * `hasPrevious` is false where the key is left out now.
+ * What a write of `null` stores at a place of `ast` holding `previous`, as
+ * every writer stores it: `storedAbsence` at a place of a value built afresh
+ * (`fresh`: a record or list no earlier one stood for), else `heldAbsence`.
  */
-const absentHeld = (ast: SchemaAST.AST, previous: unknown, hasPrevious: boolean): unknown => {
+const absentHeld = (
+  ast: SchemaAST.AST,
+  previous: unknown,
+  hasPrevious: boolean,
+  fresh: boolean,
+): unknown => {
   const { forms } = formsOf(ast)
-  if (!hasPrevious) {
-    if (forms.omitted) return leftOut
-  } else if (previous === undefined) {
-    if (forms.undefined) return previous
-  } else if (previous === null) {
-    if (forms.null) return previous
-    // What reads as null and is neither null nor undefined is an `Option` holding none (or a `null`).
-  } else if (readable(previous) === null && forms.none) return previous
-  switch (absentWriteOf(ast, forms)) {
-    case 'none':
-      return Option.none()
-    case 'null':
-      return null
-    case 'omit':
-      return leftOut
-    case 'undefined':
-      return undefined
-    case 'refused':
-      return refused('null written where the Schema holds no absence')
-  }
+  const write = absentWriteOf(ast, forms)
+  return fresh && !hasPrevious
+    ? storedAbsence(write)
+    : heldAbsence(forms, write, previous, hasPrevious)
 }
 
 /**
@@ -294,9 +272,10 @@ export const holdOptionAst = (
   previous: unknown,
   hasPrevious: boolean,
   ancestors?: Passed,
+  fresh = false,
 ): unknown => {
   const current = unwrapSuspendAst(ast)
-  if (value === null) return absentHeld(current, previous, hasPrevious)
+  if (value === null) return absentHeld(current, previous, hasPrevious, fresh)
   if (hasPassed(ancestors, current)) return value
   const nextAncestors: Passed = { node: current, before: ancestors }
 
@@ -364,10 +343,11 @@ export const holdOptionAst = (
         prevArr?.[i],
         prevArr !== undefined && i < prevArr.length,
         nextAncestors,
+        prevArr === undefined,
       )
       if (isRefusal(kept)) return kept
       if (kept === leftOut)
-        return refused('null written at a list position, which has no key to leave out')
+        return nullRefused('null written at a list position, which has no key to leave out')
       if (same(kept, value[i])) continue
       if (next === undefined) {
         // A copy of `value`, element by element, holes kept: no `slice`, no setter.
@@ -429,6 +409,7 @@ export const holdOptionAst = (
       hasField ? prevRec[prop.name] : undefined,
       hasField,
       nextAncestors,
+      prevRec === undefined,
     )
     if (isRefusal(kept)) return kept
     if (same(kept, record[prop.name])) continue
@@ -454,6 +435,7 @@ export const holdOptionAst = (
         hasField ? prevRec[key] : undefined,
         hasField,
         nextAncestors,
+        prevRec === undefined,
       )
       if (isRefusal(kept)) return kept
       if (same(kept, record[key])) continue

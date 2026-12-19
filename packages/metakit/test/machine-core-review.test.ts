@@ -902,7 +902,8 @@ describe('H3 & Observation 2: choose with nullable when and Machine.states choos
       )
     })
 
-    it.fails('preserves an own optional key holding undefined', () => {
+    // The untaken branch writes back the null it reads, which keeps the held `undefined` (row 288).
+    it('preserves an own optional key holding undefined', () => {
       const Decide = from(phase.Idle).choose(({ state }) => [
         { when: false, to: phase.High, writes: [Transition.set(state.opt, 1)] },
         { otherwise: true, to: phase.Low },

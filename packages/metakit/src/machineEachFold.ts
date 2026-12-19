@@ -625,31 +625,38 @@ const listOf = (
   return { place: storedPlace(base, target), target }
 }
 
-/** Each row `next` holds in place of the one `source` held: on a held list, the one a pinned key finds. */
+/**
+ * Each row `next` holds in place of the one `source` held, with that one: on
+ * a held list, the one a pinned key finds.
+ */
 const changedRows = (
   source: unknown,
   next: unknown,
   rows: Node.Rows,
   env: unknown,
   run: (node: Node.Node, env: unknown) => unknown,
-): ReadonlyArray<unknown> => {
+): ReadonlyArray<readonly [row: unknown, before: unknown]> => {
   if (isHeldList(source) && isHeldList(next)) {
     const pin = source.pinOf(rows)
     if (Option.isSome(pin) && pin.value.field === source.keyField && !pin.value.negated) {
       const key = source.keyOf(run(pin.value.value, env))
       const after = Option.flatMap(key, found => next.get(found))
-      if (Option.isSome(after)) return [after.value]
+      const before = Option.flatMap(key, found => source.get(found))
+      if (Option.isSome(after)) return [[after.value, Option.getOrUndefined(before)]]
     }
   }
   const before = listElements(source) ?? []
   const after = listElements(next) ?? []
-  return after.filter((row, index) => row !== before[index])
+  return after.flatMap((row, index) =>
+    row === before[index] ? [] : [[row, before[index]] as const],
+  )
 }
 
 /** `why`, a refusal of a row's own checks, named at `place` under the arm's state and after its write to `target`. */
 const underRow = (why: Why, place: ReadonlyArray<Segment>, target: ReadonlyArray<string>): Why =>
   Why.$match(why, {
     Invalid: ({ at }) => Why.Invalid({ origin: Origin.Write({ target }), at: [...place, ...at] }),
+    State: ({ at }) => Why.State({ at: [...place, ...at] }),
     Unreadable: ({ stage, at, kind }) => Why.Unreadable({ stage, at: [...place, ...at], kind }),
     Unavailable: ({ stage, at }) => Why.Unavailable({ stage, at: [...place, ...at] }),
     Input: () => why,
@@ -690,8 +697,13 @@ export const keepingRows = (
         ) => {
           const next = fold.evaluate(rows, source, env, run, foreign)
           if (next === source || Node.isRefusal(next)) return next
-          for (const row of changedRows(source, next, rows, env, run)) {
-            const checked = written.check(undefined, row, [])
+          for (const [row, before] of changedRows(source, next, rows, env, run)) {
+            // A row the child's Schema refuses before the step is the start's fault.
+            const started = before === undefined ? undefined : written.copy(before)
+            const checked =
+              started !== undefined && Result.isFailure(started)
+                ? started
+                : written.check(undefined, row, [])
             if (Result.isFailure(checked)) {
               // The row is named by its key, as the parent's check of a keyed list names it.
               const key = Segment.Key({ key: isRecord(row) ? row[keyField] : undefined })

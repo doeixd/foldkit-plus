@@ -14,8 +14,12 @@ import {
 
 export type { AbsenceForms, AbsentWrite } from './absenceShape.js'
 
-/** What writing `null` onto a field leaves: fits, fits only where the key is absent, or is refused. */
-export type NullWritePolicy = 'fits' | 'whereAbsent' | 'refused'
+/**
+ * What writing `null` onto a field leaves: a state its Schema admits, the
+ * field's absence stored whatever it held (`fits`, `absentWriteOf`), or
+ * nothing, where the field holds no absence (`refused`).
+ */
+export type NullWritePolicy = 'fits' | 'refused'
 
 /** Complete absence metadata for a field's Schema AST. */
 export interface AbsenceInfo {
@@ -44,12 +48,7 @@ export const absenceOf = (ast: SchemaAST.AST): AbsenceInfo => {
     shape: { inner: current, isOption, isNestedOption, isNullableOption },
   } = formsOf(ast)
   const mayBeAbsent = forms.null || forms.undefined || forms.omitted || forms.none
-  const nullWrite: NullWritePolicy =
-    forms.null || (isOption && !forms.undefined && !isNestedOption)
-      ? 'fits'
-      : forms.omitted && !forms.undefined
-        ? 'whereAbsent'
-        : 'refused'
+  const absentWrite = absentWriteOf(ast, forms)
 
   return {
     mayBeAbsent,
@@ -61,9 +60,11 @@ export const absenceOf = (ast: SchemaAST.AST): AbsenceInfo => {
     isOption,
     isNestedOption,
     isNullableOption,
-    nullWrite,
+    // A null fits where the field holds an absence. A Schema that holds none but may
+    // take a null itself (`Unknown`, a declaration) keeps it for that Schema: no reader claims it fits.
+    nullWrite: mayBeAbsent ? 'fits' : 'refused',
     omitsNull: !isOption && forms.omitted && !forms.null,
-    absentWrite: absentWriteOf(ast, forms),
+    absentWrite,
   }
 }
 

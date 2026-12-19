@@ -71,6 +71,7 @@ export const written = (
   given: unknown = before,
   copies: Copying = copying(),
   guide: CopyGuide = copyGuide(undefined),
+  stage: 'State' | 'Written' = 'Written',
 ): Written => {
   // A step whose writes changed nothing makes no state: it hands back the one it was given,
   // checked again where a part a copy made may have changed in place since.
@@ -93,8 +94,10 @@ export const written = (
       const place = storedPlace(next, owned)
       const at = concat(place, isStop<Segment>(failed) ? failed.at : failed)
       if (isStop<Segment>(failed) && failed.kind !== undefined) {
-        return { ok: false, why: { _tag: 'Unreadable', stage: 'Written', at, kind: failed.kind } }
+        return { ok: false, why: { _tag: 'Unreadable', stage, at, kind: failed.kind } }
       }
+      // A start the Schemas refuse is the caller's, owed by no write.
+      if (stage === 'State') return { ok: false, why: { _tag: 'State', at } }
       const stored = map(targets, target => ({ target, path: storedPlace(next, target) }))
       const reaching =
         find(stored, ({ path }) => startsWith(at, path) || startsWith(path, at)) ??
@@ -117,7 +120,8 @@ export const written = (
  * Throws, as the step's refusal, where `row`, a row a `Machine.each` patch
  * wrote, is not a value of each of the child's own checks (`owners`), as the
  * each patch fold refuses it: at the row's place (the list at `list` under
- * `base`, the row by its `keyField`), named after the write to the list.
+ * `base`, the row by its `keyField`), named after the write to the list;
+ * and first where the row it replaced, `before`, is not, refused as `State`.
  */
 export const keptRow = (
   owners: Owners,
@@ -125,8 +129,20 @@ export const keptRow = (
   list: ReadonlyArray<string>,
   keyField: string,
   row: unknown,
+  before: unknown,
 ): void => {
-  const checked = written(owners, undefined, row, [])
+  // A row the child's Schema refuses before the step is the start's fault.
+  const started = written(
+    owners,
+    undefined,
+    before,
+    [],
+    before,
+    copying(),
+    copyGuide(undefined),
+    'State',
+  )
+  const checked = started.ok ? written(owners, undefined, row, []) : started
   if (checked.ok) return
   const place = concat(storedPlace(base, list), [{ _tag: 'Key', key: fieldAt(row, keyField) }])
   throw new Refusal(
@@ -144,6 +160,7 @@ const underRow = (why: Why, place: ReadonlyArray<Segment>, list: ReadonlyArray<s
       return { _tag: 'Invalid', origin: { _tag: 'Write', target: list }, at: concat(place, why.at) }
     case 'Unreadable':
     case 'Unavailable':
+    case 'State':
       return { ...why, at: concat(place, why.at) }
     case 'Input':
     case 'Supplied':
@@ -240,10 +257,11 @@ const spineOf = (at: ReadonlyArray<string>, value: unknown, from = 0): unknown =
 /**
  * The `State` stage of a lowered step: the state it is `given`, read once
  * into a copy (each Schema it keeps copying the value at its place, the root
- * first), unchecked. A read that throws refuses it as `Unreadable`, a value
+ * first). A read that throws refuses it as `Unreadable`, a value
  * no copy rebuilds as `Unreadable` and a part that is not data as `Invalid`,
  * at the stored place, owed by its place's selection. Where no Schema binds
- * the root, the way to each place is copied too (`spineOf`).
+ * the root, the way to each place is copied too (`spineOf`). The copy is
+ * then checked as `written` checks it, a failure refused as `State`.
  */
 export const copied = (
   owners: Owners,
@@ -300,7 +318,10 @@ export const copied = (
       }
     }
   }
-  return { ok: true, state: next, copies }
+  // A start the Schemas refuse is the caller's fault, named as such, as the
+  // `Written` stage would find it of the copy; a copy that passed is known to pass after.
+  const checked = written(owners, undefined, next, [], next, copies, guide, 'State')
+  return checked.ok ? { ok: true, state: checked.state, copies } : checked
 }
 
 /**

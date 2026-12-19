@@ -184,6 +184,9 @@ const stepOutcome = (
         Supplied: (): BundleOutcome => ({
           outsideProfile: 'a supplied value is not a value of its Schema',
         }),
+        State: (): BundleOutcome => ({
+          outsideProfile: 'the state is not a value of its Schema',
+        }),
         UnknownMessage: ({ tag }): BundleOutcome => ({
           outsideProfile: `unknown message "${tag}"`,
         }),

@@ -17,8 +17,9 @@ import * as Node from '../node.js'
 import * as Path from '../path.js'
 import type { Transition, TransitionWrite } from '../transitionShape.js'
 import { portableCheck, type PortableCheck } from '../valueCheck.js'
+import { absenceKinds } from '../absenceWrite.js'
 import { HoldPlan } from '../writeHolds.js'
-import { compileHoldPlan } from '../writeHoldsOf.js'
+import { compileHoldPlan, writePlanOf } from '../writeHoldsOf.js'
 import { fact } from './pass.js'
 import {
   astHoldsSet,
@@ -43,6 +44,16 @@ export const planAt = (places: Places, target: ReadonlyArray<string>): Option.Op
   return Option.map(compileHoldPlan(ast, target), compiled => compiled.plan)
 }
 
+/** The writer's plan of `target` under a value of any of `places` (`writePlanOf`): also what a `null` stores there. */
+export const writtenPlanAt = (
+  places: Places,
+  target: ReadonlyArray<string>,
+): Option.Option<HoldPlan> => {
+  if (places.length === 0) return Option.none()
+  const ast = places.length === 1 ? places[0]! : new SchemaAST.Union(places)
+  return Option.map(writePlanOf(ast, target), compiled => compiled.plan)
+}
+
 const variantMemberAsts = (asts: Places, tag: string, tagValue: unknown): Places => {
   const matched = expandAst(asts).filter(member => {
     if (!SchemaAST.isObjects(member)) return false
@@ -57,6 +68,7 @@ const variantMemberAsts = (asts: Places, tag: string, tagValue: unknown): Places
 const planIsOption = (plan: HoldPlan): boolean =>
   HoldPlan.$match(plan, {
     Option: () => true,
+    Absence: ({ inner }) => Option.exists(inner, planIsOption),
     Union: ({ members }) => members.some(planIsOption),
     Keyed: () => false,
     Set: () => false,
@@ -69,6 +81,7 @@ const planIsOption = (plan: HoldPlan): boolean =>
 const planFieldIsOption = (plan: HoldPlan, field: string): boolean =>
   HoldPlan.$match(plan, {
     Option: () => false,
+    Absence: ({ inner }) => Option.exists(inner, each => planFieldIsOption(each, field)),
     Keyed: () => false,
     Set: () => false,
     Array: () => false,
@@ -83,6 +96,12 @@ const planFieldIsOption = (plan: HoldPlan, field: string): boolean =>
 /** `plan` as plain JSON data (`@doeixd/metakit/lowered`'s `Plan`), refusing any hold form the lowered runtime cannot execute soundly. */
 export const printableHoldPlan = (plan: HoldPlan, refuse: Refuse, asts: Places): Lowered.Plan =>
   HoldPlan.$match(plan, {
+    Absence: ({ write, forms, inner }): Lowered.Plan => ({
+      _tag: 'Absence',
+      write,
+      forms: absenceKinds.filter(kind => forms[kind]),
+      ...(Option.isSome(inner) ? { inner: printableHoldPlan(inner.value, refuse, asts) } : {}),
+    }),
     Option: (optPlan): Lowered.Plan => {
       if ('onlyIfOption' in optPlan && optPlan.onlyIfOption === true) {
         return refuse('a write to an ambiguous union holding an Option')

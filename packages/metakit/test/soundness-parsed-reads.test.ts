@@ -128,16 +128,14 @@ describe('a parsed-only rule on a field written whole (#758)', () => {
       input: Schema.Struct({ p: Schema.Struct({ child: XY }) }),
       apply: ({ state, input }) => [Transition.set(state.p, input.p)],
     })
-    // Storage holds `y`; the first member parses it away, so the field's rule fails.
-    expect(
-      refusedInvalid(
-        Transition.step(
-          replace,
-          { p: { child: { x: 0, y: 1 } } },
-          { p: { child: { x: 1, y: 2 } } },
-        ),
-      ),
-    ).toBe(true)
+    // Storage holds `y`; the first member parses it away, so the field's rule fails: of the
+    // start too, which the step refuses as the start's (row 291).
+    const stepped = Transition.step(
+      replace,
+      { p: { child: { x: 0, y: 1 } } },
+      { p: { child: { x: 1, y: 2 } } },
+    )
+    expect(Result.isFailure(stepped) && stepped.failure.why._tag).toBe('State')
     expect(proves(Abstract.checkTransition(state, replace))).toBe(false)
     expect(proves(await Effect.runPromise(Prove.transition(state, replace, options)))).toBe(false)
   })

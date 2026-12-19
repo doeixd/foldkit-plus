@@ -7,6 +7,7 @@
  * carries its own constructor on its annotation.
  */
 import { Equal, Option, SchemaAST } from 'effect'
+import { absenceOf } from './absence.js'
 import { optionInner } from './absenceShape.js'
 import { KEYED_ANNOTATION_KEY, keyedListOf, setListOf, type SetListInfo } from './pathSchema.js'
 import { readable } from './pathStore.js'
@@ -101,9 +102,20 @@ const holdSetWith =
       : value
   }
 
+/**
+ * The plan of a place of a Schema, under its `ancestors`: `heldAt` (a held
+ * form's plan) or `writtenAt` (a writer's, which also says what a `null`
+ * stores). The walk below reads every place through the one it is given.
+ */
+type PlaceOf = (
+  ast: SchemaAST.AST,
+  ancestors: ReadonlySet<SchemaAST.AST>,
+) => Option.Option<HoldPlan>
+
 const keyedHoldOf = (
   ast: SchemaAST.AST,
   ancestors: ReadonlySet<SchemaAST.AST>,
+  planAt: PlaceOf,
   fallbackOnIllTyped?: boolean,
 ): Option.Option<HoldPlan> => {
   if (!SchemaAST.isDeclaration(ast)) return Option.none()
@@ -147,6 +159,7 @@ const indexRestType = (member: SchemaAST.Objects): Option.Option<SchemaAST.AST> 
 const fieldsPlanOf = (
   member: SchemaAST.Objects,
   ancestors: ReadonlySet<SchemaAST.AST>,
+  planAt: PlaceOf,
 ): Option.Option<HoldPlan> => {
   const fields = member.propertySignatures.flatMap(property =>
     typeof property.name === 'string'
@@ -171,6 +184,7 @@ const fieldsPlanOf = (
 const arrayPlanOf = (
   arr: SchemaAST.Arrays,
   ancestors: ReadonlySet<SchemaAST.AST>,
+  planAt: PlaceOf,
 ): Option.Option<HoldPlan> => {
   const elements = arr.elements.map(el => planAt(el, ancestors))
   const rest = arr.rest.length === 1 ? planAt(arr.rest[0]!, ancestors) : Option.none<HoldPlan>()
@@ -179,12 +193,41 @@ const arrayPlanOf = (
     : Option.some(HoldPlan.Array({ elements, rest }))
 }
 
-const planAt = (
-  ast: SchemaAST.AST,
-  ancestors: ReadonlySet<SchemaAST.AST>,
-): Option.Option<HoldPlan> => {
+/**
+ * The held-form plan of a place of `ast`: where it holds an `Option`, a keyed
+ * list or a set, and how a value is rebuilt into them. None where it holds
+ * none, which every reader of `compileHoldPlan` takes to mean so.
+ */
+const heldAt: PlaceOf = (ast, ancestors) => {
+  const current = unwrapSuspend(ast)
+  return ancestors.has(current) ? Option.none() : valuePlanAt(current, ancestors, heldAt)
+}
+
+/**
+ * The writer's plan of a place of `ast`: what a write of `null` stores there
+ * (`Absence`, from `absenceOf`'s `absentWrite`) around the plan of any other value. A
+ * place that holds an `Option` writes `null` as a none (`HoldPlan.Option`),
+ * and one whose only absence is `null` stores it as it is, so neither takes
+ * an `Absence` step.
+ */
+const writtenAt: PlaceOf = (ast, ancestors) => {
   const current = unwrapSuspend(ast)
   if (ancestors.has(current)) return Option.none()
+  const body = valuePlanAt(current, ancestors, writtenAt)
+  const { forms, absentWrite: write } = absenceOf(ast)
+  // An Option place writes null as a none (`HoldPlan.Option`); one whose key may be left out keeps it left out.
+  if (Option.isSome(optionTargetInner(current)) && !forms.omitted) return body
+  return write === 'null' && !forms.undefined && !forms.omitted
+    ? body
+    : Option.some(HoldPlan.Absence({ write, forms, inner: body }))
+}
+
+/** The plan of a value other than `null` written at a place of `current`. */
+const valuePlanAt = (
+  current: SchemaAST.AST,
+  ancestors: ReadonlySet<SchemaAST.AST>,
+  planAt: PlaceOf,
+): Option.Option<HoldPlan> => {
   const nextAncestors = new Set(ancestors)
   nextAncestors.add(current)
 
@@ -212,7 +255,7 @@ const planAt = (
       )
       continue
     }
-    const keyed = keyedHoldOf(member, nextAncestors, hasOpenMember)
+    const keyed = keyedHoldOf(member, nextAncestors, planAt, hasOpenMember)
     if (Option.isSome(keyed)) {
       arrayMemberCount++
       listLikeMembers.push(keyed.value)
@@ -231,7 +274,7 @@ const planAt = (
     }
     if (SchemaAST.isArrays(member)) {
       arrayMemberCount++
-      const arrPlan = arrayPlanOf(member, nextAncestors)
+      const arrPlan = arrayPlanOf(member, nextAncestors, planAt)
       if (Option.isSome(arrPlan)) listLikeMembers.push(arrPlan.value)
       continue
     }
@@ -248,7 +291,7 @@ const planAt = (
     if (Option.isSome(agreedList)) parts.push(agreedList.value)
   }
   if (structs.length === 1) {
-    const fields = fieldsPlanOf(structs[0]!, nextAncestors)
+    const fields = fieldsPlanOf(structs[0]!, nextAncestors, planAt)
     if (Option.isSome(fields)) parts.push(fields.value)
   } else if (structs.length > 1) {
     const variants = Option.flatMap(
@@ -257,7 +300,7 @@ const planAt = (
         const held = variantMembers.flatMap((member, index) =>
           Option.toArray(
             Option.map(
-              fieldsPlanOf(member, nextAncestors),
+              fieldsPlanOf(member, nextAncestors, planAt),
               inner => [tags[index]!, inner] as const,
             ),
           ),
@@ -301,6 +344,7 @@ const planForTarget = (
   ast: SchemaAST.AST,
   target: ReadonlyArray<string>,
   start: number,
+  planAt: PlaceOf,
 ): Option.Option<HoldPlan> => {
   if (start >= target.length) return planAt(ast, new Set())
   if (Option.isSome(optionTargetInner(ast))) return Option.none()
@@ -312,21 +356,21 @@ const planForTarget = (
     const only = members[0]!
     if (SchemaAST.isObjects(only)) {
       const prop = propertyOf(only, field)
-      if (Option.isSome(prop)) return planForTarget(prop.value.type, target, start + 1)
+      if (Option.isSome(prop)) return planForTarget(prop.value.type, target, start + 1, planAt)
       const restType = indexRestType(only)
       if (Option.isSome(restType)) {
-        return planForTarget(restType.value, target, start + 1)
+        return planForTarget(restType.value, target, start + 1, planAt)
       }
       return Option.none()
     }
     if (SchemaAST.isArrays(only) && ARRAY_INDEX.test(field)) {
       const el = only.elements[Number(field)] ?? only.rest[0]
-      return el === undefined ? Option.none() : planForTarget(el, target, start + 1)
+      return el === undefined ? Option.none() : planForTarget(el, target, start + 1, planAt)
     }
     const keyed = keyedListOf(only)
     if (Option.isSome(keyed) && ARRAY_INDEX.test(field)) {
       const el = keyed.value.list.rest[0]
-      return el === undefined ? Option.none() : planForTarget(el, target, start + 1)
+      return el === undefined ? Option.none() : planForTarget(el, target, start + 1, planAt)
     }
     return Option.none()
   }
@@ -335,7 +379,9 @@ const planForTarget = (
   if (structs.length === 0) return Option.none()
   const declaring = structs.flatMap(member => Option.toArray(propertyOf(member, field)))
   if (declaring.length === 0) return Option.none()
-  const agreed = agreedHoldPlan(declaring.map(prop => planForTarget(prop.type, target, start + 1)))
+  const agreed = agreedHoldPlan(
+    declaring.map(prop => planForTarget(prop.type, target, start + 1, planAt)),
+  )
   if (Option.isSome(agreed)) return agreed
 
   return Option.flatMap(taggedUnion(structs), ({ members: variants, tag, tags }) => {
@@ -344,7 +390,7 @@ const planForTarget = (
     for (const [n, variant] of variants.entries()) {
       const prop = propertyOf(variant, field)
       if (Option.isNone(prop)) continue
-      const sub = planForTarget(prop.value.type, target, start + 1)
+      const sub = planForTarget(prop.value.type, target, start + 1, planAt)
       if (Option.isSome(sub)) branches.push([tags[n]!, sub.value])
     }
     return branches.length === 0
@@ -359,36 +405,58 @@ export interface CompiledHold {
   readonly writeHolds: WriteHolds
 }
 
-const compiledHolds = new WeakMap<SchemaAST.AST, Map<string, Option.Option<CompiledHold>>>() // state: immutable Schema ASTs share their plans across transition definitions
+type Compiled = WeakMap<SchemaAST.AST, Map<string, Option.Option<CompiledHold>>>
 
-/** Compile the hold plan for `target` once for this Schema AST. */
-export const compileHoldPlan = (
+/** The plan `planAt` reads for `target` of `state`, compiled once per Schema AST into `cache`. */
+const compiledIn =
+  (cache: Compiled, planAt: PlaceOf) =>
+  (state: SchemaAST.AST, target: ReadonlyArray<string>): Option.Option<CompiledHold> => {
+    let targets = cache.get(state)
+    if (targets === undefined) {
+      targets = new Map()
+      cache.set(state, targets)
+    }
+    const key = JSON.stringify(target)
+    const cached = targets.get(key)
+    if (cached !== undefined) return cached
+    const compiled = Option.map(planForTarget(state, target, 0, planAt), plan => ({
+      plan,
+      hasKeyedOrSet: containsKeyedOrSet(plan),
+      writeHolds: makeWriteHolds(plan),
+    }))
+    targets.set(key, compiled)
+    return compiled
+  }
+
+/**
+ * The held-form plan for `target` of `state`: where the place holds an
+ * `Option`, a keyed list or a set, and how a written value is rebuilt into
+ * them; none where it holds none. Compiled once per Schema AST.
+ */
+export const compileHoldPlan: (
   state: SchemaAST.AST,
   target: ReadonlyArray<string>,
-): Option.Option<CompiledHold> => {
-  let targets = compiledHolds.get(state)
-  if (targets === undefined) {
-    targets = new Map()
-    compiledHolds.set(state, targets)
-  }
-  const key = JSON.stringify(target)
-  const cached = targets.get(key)
-  if (cached !== undefined) return cached
-  const compiled = Option.map(planForTarget(state, target, 0), plan => ({
-    plan,
-    hasKeyedOrSet: containsKeyedOrSet(plan),
-    writeHolds: makeWriteHolds(plan),
-  }))
-  targets.set(key, compiled)
-  return compiled
-}
+) => Option.Option<CompiledHold> = compiledIn(new WeakMap(), heldAt) // state: immutable Schema ASTs share their plans across transition definitions
 
-/** Convenience adapter matching the annotation `holdsOf` signature. */
+/**
+ * The writer's plan for `target` of `state`: the held-form plan, plus what a
+ * write of `null` stores at each place (`Absence`, through
+ * `absenceShape.heldAbsence`). Only a writer runs it (`rec.make`, a step's
+ * write, `Arr.with`, `Path.set` on a keyed or set Schema), so every writer
+ * gives a null one meaning; a reader asking what a place holds reads
+ * `compileHoldPlan`.
+ */
+export const writePlanOf: (
+  state: SchemaAST.AST,
+  target: ReadonlyArray<string>,
+) => Option.Option<CompiledHold> = compiledIn(new WeakMap(), writtenAt) // state: immutable Schema ASTs share their plans across transition definitions
+
+/** The writer's plan as the annotation `holdPlanOf` resolver gives it to `Path.set`. */
 export const holdPlanOf = (
   state: SchemaAST.AST,
   target: ReadonlyArray<string>,
 ): Option.Option<WriteHolds> =>
-  Option.map(compileHoldPlan(state, target), compiled => compiled.writeHolds)
+  Option.map(writePlanOf(state, target), compiled => compiled.writeHolds)
 
 /**
  * The lowerable keyed-list plan (`Holds`) at `target` of `state`, extracted

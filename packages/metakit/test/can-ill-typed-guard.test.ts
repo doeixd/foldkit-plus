@@ -19,6 +19,7 @@ it('Transition.can refuses a guard that is not a boolean as the step does', () =
   const refusal = Transition.Why.$match(stepped.failure.why, {
     Input: () => undefined,
     Supplied: () => undefined,
+    State: () => undefined,
     UnknownMessage: () => undefined,
     Guard: () => undefined,
     GuardRefused: ({ refusal }) => refusal,

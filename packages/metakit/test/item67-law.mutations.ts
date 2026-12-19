@@ -57,7 +57,7 @@ export default [
     name: "the plan's write stores a logical null verbatim at an Option place",
     edits: [
       {
-        file: '../src/absenceShape.ts',
+        file: '../src/absenceWrite.ts',
         find: "    case 'none':\n      return Option.none()",
         replace: "    case 'none':\n      return null",
       },

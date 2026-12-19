@@ -230,7 +230,7 @@ export const readModel = (
         if (own.as === 'null') write(info.segments, null)
         if (own.as === 'undefined') write(info.segments, undefined)
         // A key the model leaves out is left out of the witness too, so that it replays: null is not absent.
-        if (own.as !== 'omitted') named.push([name, info])
+        if (own.as !== 'omit') named.push([name, info])
       }
       continue
     }

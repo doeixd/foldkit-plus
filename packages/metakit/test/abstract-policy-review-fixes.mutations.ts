@@ -36,12 +36,12 @@ export default [
     tests,
   },
   {
-    name: 'Abstract H1: fitsAt struct copy uses whole.nullable instead of rootAcceptsNull',
+    name: 'Abstract H1: fitsAt struct copy takes a null source for a root that holds no absence',
     edits: [
       {
         file: '../src/abstract/stepCheck.ts',
-        find: '  if (!rootAcceptsNull && !state.hasValue(value)) {',
-        replace: '  if (!whole.nullable && !state.hasValue(value)) {',
+        find: "  if (absenceOf(whole.ast).nullWrite === 'refused' && !state.hasValue(value)) {",
+        replace: '  if (false && !state.hasValue(value)) {',
       },
     ],
     tests,
@@ -129,26 +129,22 @@ export default [
     edits: [
       {
         file: '../src/abstract/fits.ts',
-        find: `      const held =
-        absence.isOption && !absence.isNestedOption
-          ? Option.fromNullOr(literal ?? null)
-          : (literal ?? null)`,
-        replace: '      const held = literal ?? null',
+        find: '      const held = absence.isOption && !absence.isNestedOption ? Option.some(literal) : literal',
+        replace: '      const held = literal',
       },
     ],
     tests,
   },
   {
-    name: 'Abstract H8: fits(Lit) refutes null written to absent Schema.optional(S)',
+    name: 'Abstract H8: fits(Lit) refutes null written to Schema.optional(S)',
     edits: [
       {
         file: '../src/abstract/fits.ts',
-        find: '      if ((literal ?? null) !== null || !absence.forms.omitted) return refuted()',
-        replace:
-          "      if ((literal ?? null) !== null || absence.nullWrite !== 'whereAbsent') return refuted()",
+        find: "        if (absence.absentWrite === 'omit') return proved('concrete')",
+        replace: "        if (absence.absentWrite === 'omit') return refuted()",
       },
     ],
-    tests,
+    tests: [...tests, 'packages/metakit/test/prove-optional-null-write.test.ts'],
   },
   {
     name: 'Abstract H9: fits(Match) ignores known-null scrutinee',

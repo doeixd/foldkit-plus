@@ -70,23 +70,18 @@ const cases: Readonly<Record<string, Case>> = {
       ],
       writes: () => [
         ['absent', Transition.run(Write, {}, { x: null }), Result.succeed({})],
-        // Refused where held: `{ k: null }` is no value of the Schema, so the step's check refuses it.
-        [
-          'held',
-          Result.mapError(Transition.run(Write, { k: 3 }, { x: null }), refused => refused.why),
-          Result.fail(
-            Transition.Why.Invalid({
-              origin: Transition.Origin.Write({ target: ['k'] }),
-              at: [Path.Segment.Field({ name: 'k' })],
-            }),
-          ),
-        ],
+        ['held', Transition.run(Write, { k: 3 }, { x: null }), Result.succeed({})],
       ],
     }
   })(),
   '`Schema.optional(S)`': (() => {
     const St = Schema.Struct({ k: Schema.optional(Value) })
     const $ = Path.from(St)
+    const Write = Transition.make({
+      state: St,
+      input: Input,
+      apply: ({ state, input }) => [Transition.set(state.k, input.x)],
+    })
     return {
       ast: fieldAst(St),
       reads: () => [
@@ -97,7 +92,16 @@ const cases: Readonly<Record<string, Case>> = {
           Expr.eval(Opt.isSome($.k), { k: 3 }),
         ],
       ],
-      writes: () => [],
+      writes: () => [
+        ['held', Transition.run(Write, { k: 3 }, { x: null }), Result.succeed({})],
+        ['absent', Transition.run(Write, {}, { x: null }), Result.succeed({})],
+        // The absence held is kept: writing back what was read changes nothing.
+        [
+          'held undefined',
+          Transition.run(Write, { k: undefined }, { x: null }),
+          Result.succeed({ k: undefined }),
+        ],
+      ],
     }
   })(),
   '`Schema.Option(S)`': (() => {
@@ -179,6 +183,11 @@ const cases: Readonly<Record<string, Case>> = {
   '`Schema.optional(Schema.Option(S))`': (() => {
     const St = Schema.Struct({ k: Schema.optional(Schema.Option(Value)) })
     const $ = Path.from(St)
+    const Write = Transition.make({
+      state: St,
+      input: Input,
+      apply: ({ state, input }) => [Transition.set(state.k, input.x)],
+    })
     return {
       ast: fieldAst(St),
       reads: () => [
@@ -198,7 +207,19 @@ const cases: Readonly<Record<string, Case>> = {
           Expr.eval(Opt.isSome($.k), { k: Option.some(3) }),
         ],
       ],
-      writes: () => [],
+      writes: () => [
+        [
+          'held',
+          Transition.run(Write, { k: Option.some(3) }, { x: null }),
+          Result.succeed({ k: Option.none() }),
+        ],
+        ['absent', Transition.run(Write, {}, { x: null }), Result.succeed({})],
+        [
+          'held undefined',
+          Transition.run(Write, { k: undefined }, { x: null }),
+          Result.succeed({ k: undefined }),
+        ],
+      ],
     }
   })(),
   '`Schema.optionalKey(Schema.Option(S))`': (() => {
@@ -272,7 +293,7 @@ const policyOf: Readonly<Record<string, NullWritePolicy>> = {
   refused: 'refused',
   '`null`': 'fits',
   'a none': 'fits',
-  'the key left out; refused where held': 'whereAbsent',
+  'the key left out': 'fits',
 }
 
 describe('semantics.md: the table of ways a field holds no value', () => {

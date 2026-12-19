@@ -63,7 +63,7 @@ export default [
     edits: [
       {
         file: '../src/prove/witness.ts',
-        find: "        if (own.as !== 'omitted') named.push([name, info])",
+        find: "        if (own.as !== 'omit') named.push([name, info])",
         replace: '        named.push([name, info])',
       },
       {
@@ -135,9 +135,9 @@ export default [
     edits: [
       {
         file: '../src/abstract/fits.ts',
-        find: '      if ((literal ?? null) !== null || !absence.forms.omitted) return refuted()',
+        find: '      return refuted()\n    },\n    Opaque:',
         replace:
-          "      if ((literal ?? null) !== null || !absence.forms.omitted) return typeof literal === 'string' ? Verdict.Unknown('string literal unchecked') : refuted()",
+          "      return typeof literal === 'string' ? Verdict.Unknown('string literal unchecked') : refuted()\n    },\n    Opaque:",
       },
     ],
     tests,

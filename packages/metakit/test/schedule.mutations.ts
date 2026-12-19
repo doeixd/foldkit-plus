@@ -11,7 +11,7 @@ const readers = {
   sql: 'packages/metakit/test/schedule-sql.test.ts',
 }
 
-const writeOrder = "['Variant', 'Hold', 'InsideOption', 'MissingParent', 'Mutate']"
+const writeOrder = "['Variant', 'InsideOption', 'MissingParent', 'Hold', 'Mutate']"
 
 const swaps = [
   {
@@ -40,14 +40,14 @@ const swaps = [
     replace: "['Hold', 'Variant', 'InsideOption', 'MissingParent', 'Mutate']",
   },
   {
-    name: "a write's parent is checked before it is held",
+    name: 'a write is held before its parent is checked',
     find: writeOrder,
-    replace: "['Variant', 'MissingParent', 'InsideOption', 'Hold', 'Mutate']",
+    replace: "['Variant', 'InsideOption', 'Hold', 'MissingParent', 'Mutate']",
   },
   {
     name: "a write's parent is checked before the Options above it",
     find: writeOrder,
-    replace: "['Variant', 'Hold', 'MissingParent', 'InsideOption', 'Mutate']",
+    replace: "['Variant', 'MissingParent', 'InsideOption', 'Hold', 'Mutate']",
   },
 ]
 

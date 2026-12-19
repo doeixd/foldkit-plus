@@ -20,12 +20,12 @@ const observedTable = '../src/loweredObservedTable.ts'
 export default [
   // H1: Compile absent optionalKey(Option), patch rows, ByVariant
   {
-    name: 'H1: lowered hold Option wraps null when absent at target root instead of leaving key absent',
+    name: 'H1: the lowered hold writes null where a key left out may stay left out, instead of leaving it absent',
     edits: [
       {
         file: loweredRows,
-        find: '      if (atTargetRoot && absent && value === null) return null',
-        replace: '      if (false && atTargetRoot && absent && value === null) return null',
+        find: "    if (!fresh && admits('omitted')) return ABSENT",
+        replace: "    if (false && admits('omitted')) return ABSENT",
       },
     ],
     tests,
@@ -46,7 +46,7 @@ export default [
     edits: [
       {
         file: compileRows,
-        find: '                  const fieldHold = planAt(rowAsts, [field])',
+        find: '                  const fieldHold = writtenPlanAt(rowAsts, [field])',
         replace: '                  const fieldHold = Option.none()',
       },
     ],

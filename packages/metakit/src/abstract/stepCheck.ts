@@ -267,15 +267,7 @@ const fitsAt = (
     return Result.succeed(kleeneAnd(state.fits(value, whole), parsedOnly))
   }
   // A struct written from a path: each field takes the field of the same name.
-  const wholeAbsence = absenceOf(whole.ast)
-  const rootAcceptsNull =
-    wholeAbsence.nullWrite === 'fits' ||
-    (wholeAbsence.nullWrite === 'whereAbsent' &&
-      Option.exists(
-        state.nullness(Node.Path({ segments: written, ast: Option.none() })),
-        absent => absent,
-      ))
-  if (!rootAcceptsNull && !state.hasValue(value)) {
+  if (absenceOf(whole.ast).nullWrite === 'refused' && !state.hasValue(value)) {
     return Result.fail(
       undecided(
         'refused',

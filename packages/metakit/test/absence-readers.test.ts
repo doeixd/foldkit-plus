@@ -2,7 +2,7 @@
  * Regression tests for consolidating absence checks onto `absenceOf` across
  * `abstract/fields.ts`, `abstract/fits.ts`, and `sqlPresence.ts`.
  */
-import { Result, Schema } from 'effect'
+import { Option, Result, Schema } from 'effect'
 import { Bool, Expr, Opt, Ord, Path, Transition } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import * as Sql from '@doeixd/metakit/sql'
@@ -84,8 +84,11 @@ describe('Abstract.fieldsOf and Abstract.checkInvariant with Option combinations
       input: Schema.Struct({}),
       apply: ({ state }) => [Transition.set(state.optionalInt, null)],
     })
-    // Writing null onto an omitted `optional` key succeeds, while onto a present key fails: Unknown, neither True nor False.
-    expect(Abstract.checkTransition(DirectFields, ClearOptionalInt)._tag).toBe('Unknown')
+    // A null onto an `optional` key leaves it out whether or not it is held (row 288).
+    expect(Abstract.checkTransition(DirectFields, ClearOptionalInt)._tag).toBe('True')
+    expect(
+      Transition.run(ClearOptionalInt, { suspendedOptInt: Option.none(), optionalInt: 3 }, {}),
+    ).toEqual(Result.succeed({ suspendedOptInt: Option.none() }))
   })
 
   it('handles literal and path writes to non-direct Option combinations soundly', () => {
@@ -121,7 +124,11 @@ describe('Abstract.fieldsOf and Abstract.checkInvariant with Option combinations
       input: Schema.Struct({ s: Schema.NullOr(Schema.String) }),
       apply: ({ state, input }) => [Transition.set(state.x, input.s as never)],
     })
-    expect(Abstract.checkTransition(UnionState, WriteUnion)._tag).not.toBe('True')
+    // A null stores the union's none, and a text its text: every step lands in the Schema (row 288).
+    expect(Abstract.checkTransition(UnionState, WriteUnion)._tag).toBe('True')
+    expect(Transition.run(WriteUnion, { x: 'a' }, { s: null })).toEqual(
+      Result.succeed({ x: Option.none() }),
+    )
 
     // (c) Schema.NullOr(Schema.Option(Schema.Int)) with literal 5 vs dynamic input, and Schema.Option(Schema.Option(Schema.Int))
     const NullOrOptionState = Schema.Struct({

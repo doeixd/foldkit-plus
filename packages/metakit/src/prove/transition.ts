@@ -284,34 +284,25 @@ export const recordFits = (
         }
         if (isRecordWrite(field, at)) return [recordFits(info.ast, at, field, shape, rootPrefix)]
         const fieldUnread = unread.filter(check => check.at[0] === name)
-        const present: PathInfo = {
-          ...info,
-          nullWrite:
-            spec?.omitNull === true && absenceOf(info.ast).forms.omitted
-              ? 'fits'
-              : info.nullWrite === 'whereAbsent'
-                ? 'refused'
-                : info.nullWrite,
-        }
         if (Node.$is('Lit')(field)) {
-          if ((field.value ?? null) === null) return [lit(present.nullWrite === 'fits')]
-          if (present.held === undefined) return [lit(takesExactly(info.ast, field.value))]
-          return writtenFits(present, field, shape)
+          if ((field.value ?? null) === null) return [lit(info.nullWrite === 'fits')]
+          if (info.held === undefined) return [lit(takesExactly(info.ast, field.value))]
+          return writtenFits(info, field, shape)
         }
-        if (present.sort === 'struct') {
+        if (info.sort === 'struct') {
           if (fieldUnread.length > 0 || !Node.$is('Path')(field)) {
             throw unsupported(`a write to "${Path.format(at)}" no goal says, written whole`)
           }
-          return [...writtenFits(present, field, shape), ...copyFits(own, present, field, shape)]
+          return [...writtenFits(info, field, shape), ...copyFits(own, info, field, shape)]
         }
         if (presentMembers(info.ast).some(SchemaAST.isArrays)) {
           if (!isArrayExpr(field, shape)) {
             throw unsupported(`a non-array write to "${Path.format(at)}" written whole`)
           }
-          return writtenFits(present, field, shape)
+          return writtenFits(info, field, shape)
         }
         if (SchemaAST.isUnion(info.ast)) {
-          if (present.literals.length > 0 && present.sort !== 'other') {
+          if (info.literals.length > 0 && info.sort !== 'other') {
             if (fieldUnread.length > 0) {
               throw unsupported(`a check on "${Path.format(at)}" no goal says, written whole`)
             }
@@ -320,23 +311,23 @@ export const recordFits = (
               Option.exists(
                 writtenKind(field, shape),
                 kind =>
-                  (present.sort === 'text' && kind === 'text') ||
-                  (present.sort === 'bool' && kind === 'boolean') ||
-                  ((present.sort === 'int' || present.sort === 'real') && kind === 'number'),
+                  (info.sort === 'text' && kind === 'text') ||
+                  (info.sort === 'bool' && kind === 'boolean') ||
+                  ((info.sort === 'int' || info.sort === 'real') && kind === 'number'),
               )
             if (!ok) {
               throw unsupported(`a write to "${Path.format(at)}" of incompatible type`)
             }
-            return writtenFits(present, field, shape)
+            return writtenFits(info, field, shape)
           }
-          return [...writtenFits(present, field, shape), ...unionFits(present, field, shape)]
+          return [...writtenFits(info, field, shape), ...unionFits(info, field, shape)]
         }
         const saidUnread = (check: Expr.UnreadCheck) =>
-          check.at.length === 1 && (present.sort === 'text' || Option.exists(check.id, makesFinite))
+          check.at.length === 1 && (info.sort === 'text' || Option.exists(check.id, makesFinite))
         if (!fieldUnread.every(saidUnread) || !fitsScalarType(info.ast, field, shape)) {
           throw unsupported(`a write to "${Path.format(at)}" no goal says, written whole`)
         }
-        return writtenFits(present, field, shape)
+        return writtenFits(info, field, shape)
       })
       const givenMap = new Map(given)
       const isTargetSet = (segs: ReadonlyArray<string>): boolean =>

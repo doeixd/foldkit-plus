@@ -30,6 +30,12 @@ const store = (
   const key = target[index]!
   const base =
     current !== null && typeof current === 'object' ? (current as Record<string, unknown>) : {}
+  // A key the write's plan leaves out (`Absence`) is deleted, as the step's `putAt` deletes it.
+  if (value === ABSENT && index === target.length - 1) {
+    const next = { ...base }
+    Reflect.deleteProperty(next, key)
+    return next
+  }
   const child =
     index === target.length - 1
       ? value
@@ -45,7 +51,8 @@ const store = (
 /**
  * `state` with `value` at `target`, copied along the spine, or `state`
  * itself where it holds that value there already; null written onto an
- * absent key leaves it absent; an empty target writes the whole state, as
+ * absent key leaves it absent, and `ABSENT` (a key the plan leaves out)
+ * deletes it; an empty target writes the whole state, as
  * `Machine.states` does entering a state. Throws `Blocked` for a write under
  * a parent that holds no value.
  */
@@ -67,7 +74,7 @@ export const put = <State>(state: State, target: ReadonlyArray<string>, value: u
   }
   const last = target[target.length - 1]!
   const owned = current !== null && typeof current === 'object' && Object.hasOwn(current, last)
-  if (!owned && value === null) return state
+  if (!owned && (value === null || value === ABSENT)) return state
   if (owned && Object.is((current as Record<string, unknown>)[last], value)) return state
   // cast: a write copies `state`'s own shape with one value replaced
   return store(state, target, 0, value) as State

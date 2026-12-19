@@ -23,8 +23,8 @@ export default [
   ),
   edit(
     'a record that is none is left out of the witness',
-    "if (own.as !== 'omitted') named.push([name, info])",
-    "if (own.as !== 'omitted' && info.sort !== 'struct') named.push([name, info])",
+    "if (own.as !== 'omit') named.push([name, info])",
+    "if (own.as !== 'omit' && info.sort !== 'struct') named.push([name, info])",
   ),
   edit(
     'a present record inside an Option is left out of the witness',

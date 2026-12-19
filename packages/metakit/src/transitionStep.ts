@@ -6,12 +6,15 @@
  * term hands it the evaluator of whichever reader runs the term.
  */
 import { Data, Option, Result } from 'effect'
+import { refusesNull } from './absenceWrite.js'
 import { Absent } from './absent.js'
 import { illTyped, isRefusal, type Refusal } from './nodeOps.js'
 import type { Evaluate, Node } from './nodeTree.js'
-import { format, isHeldList, readAt, rowAtSegment, setAt } from './pathStore.js'
-import { add, append, concat, isArray, isInteger, put, same, scratch, sliced } from './platform.js'
+import { removeAt } from './pathRemove.js'
+import { format, readAt, setAt } from './pathStore.js'
+import { add, append, concat, put, same, scratch } from './platform.js'
 import { formatPlace, type Segment } from './storedPath.js'
+import { storedPlace } from './storedPlace.js'
 import type {
   Transition,
   TransitionEnv,
@@ -50,6 +53,8 @@ export type CheckingStage = (typeof CheckingStages)[number]
 export type Why = Data.TaggedEnum<{
   Input: {}
   Supplied: {}
+  /** The state the step was given is not a value of a Schema the step keeps, at the stored place `at`: the caller's fault, never the transition's. */
+  State: { readonly at: ReadonlyArray<Segment> }
   UnknownMessage: { readonly tag: string }
   Guard: { readonly answer: false | null }
   GuardRefused: { readonly refusal: Refusal }
@@ -89,6 +94,7 @@ export class Refused extends Data.TaggedError('Refused')<{
     return Why.$match(this.why, {
       Input: () => 'the input is not a value of its Schema',
       Supplied: () => 'a supplied value is not a value of its Schema',
+      State: ({ at }) => `the state is not a value of its Schema at ${formatPlace(at)}`,
       UnknownMessage: ({ tag }) => `unknown message "${tag}"`,
       Guard: () => 'transition guard evaluated to false',
       GuardRefused: () => 'transition guard evaluated to false',
@@ -391,19 +397,6 @@ const writeOne = <State>(
         if (Option.isSome(variant)) return Result.fail(variant.value)
         break
       }
-      case 'Hold':
-        if (value !== Absent) {
-          value = holdWrite(
-            value,
-            readAt(target, current),
-            current,
-            write.holds ?? write.optionHold,
-          )
-          if (isRefusal(value)) {
-            return Result.fail(new Refused({ why: Why.Evaluation({ refusal: value }) }))
-          }
-        }
-        break
       case 'InsideOption': {
         const inside = unwritable(target, insideOptionProblem(current, target))
         if (Option.isSome(inside)) return Result.fail(inside.value)
@@ -414,6 +407,19 @@ const writeOne = <State>(
         if (Option.isSome(missing)) return Result.fail(missing.value)
         break
       }
+      case 'Hold':
+        if (value !== Absent) {
+          value = holdWrite(
+            value,
+            readAt(target, current),
+            current,
+            write.holds ?? write.optionHold,
+          )
+          if (isRefusal(value)) {
+            return Result.fail(new Refused({ why: holdRefusal(value, current, target) }))
+          }
+        }
+        break
       case 'Mutate': {
         const put = putAt(current, target, value)
         if (Result.isFailure(put)) return put
@@ -426,6 +432,16 @@ const writeOne = <State>(
   }
   return Result.succeed(next)
 }
+
+/**
+ * Why a write's hold refused: a `null` its place holds no absence for leaves
+ * a state that is no value of its Schema there, owed by the write (`Invalid`
+ * at its stored place in `state`); any other refusal is `Evaluation`.
+ */
+const holdRefusal = (refusal: Refusal, state: unknown, target: ReadonlyArray<string>): Why =>
+  refusesNull(refusal)
+    ? Why.Invalid({ origin: Origin.Write({ target }), at: storedPlace(state, target) })
+    : Why.Evaluation({ refusal })
 
 /** A write check's problem with `target`, as the step's refusal. */
 const unwritable = (
@@ -465,43 +481,4 @@ const putAt = <State>(
     }
     throw err
   }
-}
-
-/** `current` without the key at `target` from `index` on, copied along the spine; the parent checks found every parent holds a record. */
-const removeAt = (current: unknown, target: ReadonlyArray<string>, index: number): unknown => {
-  const key = target[index]!
-  if (isHeldList(current)) {
-    const row = rowAtSegment(current, key)
-    if (Option.isNone(row)) return current
-    const idx = +key
-    // held list's method: a `Keyed`'s, frozen, or a caller's, whose answer the `Written` stage's
-    // copy refuses (it rebuilds only a `Keyed`)
-    const rows = current.toArray()
-    const next =
-      index === target.length - 1
-        ? current.rebuild(concat(sliced(rows, 0, idx), sliced(rows, idx + 1))) // held list's method
-        : current.setAt(idx, removeAt(row.value, target, index + 1)) // held list's method
-    if (isRefusal(next)) throw next
-    return next
-  }
-  const record = current as Readonly<Record<string, unknown>>
-  if (index === target.length - 1) {
-    if (isArray(current)) {
-      const idx = +key
-      return isInteger(idx) && idx >= 0 && idx < current.length
-        ? concat(sliced(current, 0, idx), sliced(current, idx + 1))
-        : current
-    }
-    // An object spread copies own enumerable data and calls no built-in a caller can replace.
-    const rest: Record<string, unknown> = { ...record }
-    delete rest[key]
-    return rest
-  }
-  const child = removeAt(record[key], target, index + 1)
-  if (isArray(current)) {
-    const next = sliced(current, 0)
-    put(next, +key, child)
-    return next
-  }
-  return { ...record, [key]: child }
 }

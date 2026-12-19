@@ -73,6 +73,7 @@ export class Blocked {
 export type Why =
   | { readonly _tag: 'Input' }
   | { readonly _tag: 'Supplied' }
+  | { readonly _tag: 'State'; readonly at: ReadonlyArray<Segment> }
   | { readonly _tag: 'UnknownMessage'; readonly tag: string }
   | { readonly _tag: 'Guard'; readonly answer: false | null }
   | { readonly _tag: 'GuardRefused'; readonly refusal: Refusal }

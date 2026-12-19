@@ -17,12 +17,12 @@ export default [
     tests,
   },
   {
-    name: 'absenceOf stores a null written onto an optional key where the key is held',
+    name: 'absenceOf refuses a null written onto an optional key',
     edits: [
       {
         file: '../src/absence.ts',
-        find: "? 'whereAbsent'",
-        replace: "? 'fits'",
+        find: '  const mayBeAbsent = forms.null || forms.undefined || forms.omitted || forms.none',
+        replace: '  const mayBeAbsent = forms.null || forms.undefined || forms.none',
       },
     ],
     tests,
@@ -50,12 +50,12 @@ export default [
     tests,
   },
   {
-    name: 'a step that writes null onto an Option stores a none no more',
+    name: 'a null written onto an Option is read as refused',
     edits: [
       {
         file: '../src/absence.ts',
-        find: '    forms.null || (isOption && !forms.undefined && !isNestedOption)',
-        replace: '    forms.null',
+        find: '  const mayBeAbsent = forms.null || forms.undefined || forms.omitted || forms.none',
+        replace: '  const mayBeAbsent = forms.null || forms.undefined || forms.omitted',
       },
     ],
     tests,

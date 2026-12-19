@@ -19,7 +19,7 @@ import { LowerUnsupportedError } from '../passes/error.js'
 import { readName, unsupported } from './lower.js'
 import { refusesKind, sayable, writtenKind } from './fitsKinds.js'
 import { patchFits, type FieldFits } from './patchRows.js'
-import { shapeOf, type NullWrite, type PathInfo, type Shape } from './shape.js'
+import { shapeOf, type PathInfo, type Shape } from './shape.js'
 
 const call = (op: Node.Op, ...args: ReadonlyArray<Node.Node>): Node.Node => Node.Call({ op, args })
 const lit = (value: unknown): Node.Node => Node.Lit({ value })
@@ -291,20 +291,12 @@ const patchedField: FieldFits = ({ info, declared, value, unread, shape }) => {
 }
 
 /**
- * A term over the state before the step, true where null written at `info`
- * leaves a state its Schema takes (`PathInfo.nullWrite`): always where the
- * field takes null, and where an optional key is absent (`writeAt` leaves it
- * out). A step whose write has a parent that holds no value is refused, and
- * `solveTransition` assumes none is.
+ * Whether null written at `info` leaves a state its Schema takes
+ * (`PathInfo.nullWrite`): wherever the field holds an absence, whatever the
+ * state held. A step whose write has a parent that holds no value
+ * is refused, and `solveTransition` assumes none is.
  */
-const nullFits = (info: PathInfo): boolean | Node.Node => {
-  const byWrite: Readonly<Record<NullWrite, () => boolean | Node.Node>> = {
-    fits: () => true,
-    whereAbsent: () => call(isNullOp, Node.Path({ segments: info.segments, ast: Option.none() })),
-    refused: () => false,
-  }
-  return byWrite[info.nullWrite]()
-}
+const nullFits = (info: PathInfo): boolean => info.nullWrite === 'fits'
 
 /** Whether `node` can be null, read off its form: an operator is null only of a null operand. */
 const mayBeNull = (node: Node.Node, shape: Shape): boolean =>

@@ -65,7 +65,7 @@ const cases: ReadonlyArray<Case> = [
     ast: fieldAst(Record, 'optionalKey'),
     mayBeAbsent: true,
     forms: { null: false, undefined: false, omitted: true, none: false },
-    nullWrite: 'whereAbsent',
+    nullWrite: 'fits',
     isOption: false,
     isNestedOption: false,
     isNullableOption: false,
@@ -75,7 +75,7 @@ const cases: ReadonlyArray<Case> = [
     ast: fieldAst(Record, 'optional'),
     mayBeAbsent: true,
     forms: { null: false, undefined: true, omitted: true, none: false },
-    nullWrite: 'refused',
+    nullWrite: 'fits',
     isOption: false,
     isNestedOption: false,
     isNullableOption: false,
@@ -115,7 +115,7 @@ const cases: ReadonlyArray<Case> = [
     ast: fieldAst(Record, 'optionalOption'),
     mayBeAbsent: true,
     forms: { null: false, undefined: true, omitted: true, none: true },
-    nullWrite: 'refused',
+    nullWrite: 'fits',
     isOption: true,
     isNestedOption: false,
     isNullableOption: false,
@@ -135,7 +135,7 @@ const cases: ReadonlyArray<Case> = [
     ast: fieldAst(Record, 'nestedOption'),
     mayBeAbsent: true,
     forms: { null: false, undefined: false, omitted: false, none: true },
-    nullWrite: 'refused',
+    nullWrite: 'fits',
     isOption: true,
     isNestedOption: true,
     isNullableOption: false,
@@ -216,7 +216,8 @@ describe('absenceOf', () => {
     expect(info.mayBeAbsent).toBe(true)
     expect(info.forms.none).toBe(true)
     expect(info.isOption).toBe(false)
-    expect(info.nullWrite).toBe('refused')
+    // A null stores the union's none (row 288), as the step stores it.
+    expect(info.nullWrite).toBe('fits')
   })
 })
 

@@ -112,7 +112,7 @@ export default [
     edits: [
       {
         file: rows,
-        find: '                  const fieldHold = planAt(rowAsts, [field])',
+        find: '                  const fieldHold = writtenPlanAt(rowAsts, [field])',
         replace: '                  const fieldHold = Option.none()',
       },
       {

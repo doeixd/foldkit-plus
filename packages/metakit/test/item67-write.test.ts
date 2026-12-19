@@ -63,7 +63,17 @@ describe('W12 item 67: the write half', () => {
     const p = Path.from(Schema.Struct({ a: R }))
     const env = { a: { x: undefined, y: 1 } }
     const changed = Result.getOrThrow(Expr.evalResult(Rec.with(p.a, { y: 2 }), env))
-    stillBroken(792, 'the changed record fits its Schema', Schema.is(R)(changed))
+    // The field's null is stored as the field holds absence: undefined, its key kept.
+    expect(changed).toStrictEqual({ x: undefined, y: 2 })
+    expect(Schema.is(R)(changed)).toBe(true)
+    // A null written to a field that may be left out leaves it out; to an Int field, it refuses.
+    const O = Schema.Struct({ o: Schema.optionalKey(Schema.Int), n: Schema.Int })
+    const q = Path.from(Schema.Struct({ b: O, m: Schema.NullOr(Schema.Int) }))
+    const built = Expr.evalResult(Rec.make(O, { o: q.m, n: 1 }), { b: { n: 0 }, m: null })
+    expect(Result.getOrThrow(built)).toStrictEqual({ n: 1 })
+    // @ts-expect-error a nullable value is no Int: the type refuses it, and the runtime write does too
+    const refused = Expr.evalResult(Rec.make(O, { n: q.m }), { b: { n: 0 }, m: null })
+    expect(Result.isFailure(refused) ? refused.failure.reason : 'built').toBe('ill-typed')
   })
 
   it('#813: Path.set refuses null into an Int place (its type already does)', () => {
@@ -105,6 +115,13 @@ describe('W12 item 67: the write half', () => {
     const rows = Result.getOrThrow(Expr.evalResult(w, { rs: [{ k: 1, u: 2 }] }))
     expect(rows).toStrictEqual([{ u: undefined }])
     expect(Schema.is(Rows)(rows)).toBe(true)
+    // So does a record written whole through `Path.set`, over a record that holds the key.
+    const Holder = Schema.Struct({
+      r: Schema.Struct({ k: Schema.optionalKey(Schema.Int), i: Schema.Int }),
+    })
+    // @ts-expect-error a nested null is no stored value of the field
+    const record = Path.set(Path.from(Holder).r, { r: { k: 3, i: 0 } }, { k: null, i: 1 })
+    expect(record).toStrictEqual({ r: { i: 1 } })
   })
 
   it('#815: Path.set beneath a null parent refuses rather than building a record', () => {

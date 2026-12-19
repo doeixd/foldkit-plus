@@ -32,7 +32,7 @@ import { Solver, type Proof } from './solve.js'
  */
 export const PROVER = {
   id: '@doeixd/metakit/prove',
-  version: `${PACKAGE_VERSION}+prove@6`,
+  version: `${PACKAGE_VERSION}+prove@7`,
 } as const
 
 const StoredAssumption = Schema.Struct({

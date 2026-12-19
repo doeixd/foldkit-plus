@@ -209,28 +209,32 @@ describe('a carried Schema is checked at its place', () => {
     apply: ({ state }) => [Transition.set(state.x, 1)],
   })
 
-  it('refuses a raw Path.of lift that leaves { c: { x: 1, y: 0 } }', () => {
+  it('refuses a raw Path.of lift from { c: { x: 0, y: 0 } }, which the child Schema refuses', () => {
     const raw = Transition.lift(Path.of<{ readonly c: typeof Data.Type }>().c, arm)
     expect(whyOf(raw, { c: { x: 0, y: 0 } }, {})).toEqual(
-      invalid(Transition.Origin.Write({ target: ['c', 'x'] }), [field('c'), field('y')]),
+      Option.some(Transition.Why.State({ at: [field('c'), field('y')] })),
     )
     expect(whyOf(raw, { c: { x: 0, y: 2 } }, {})).toEqual(Option.none())
   })
 
-  it('refuses a lift bound to a looser outer Schema, by the child Schema (placement.ts)', () => {
+  it('refuses a lift bound to a looser outer Schema, by the child Schema, at its start (placement.ts)', () => {
     const State = Schema.Struct({ c: Data })
     const bound = Transition.lift(Path.from(State).c, arm)
     expect(whyOf(bound, { c: { x: 0, y: 0 } }, {})).toEqual(
-      invalid(Transition.Origin.Write({ target: ['c', 'x'] }), [field('c'), field('y')]),
+      Option.some(Transition.Why.State({ at: [field('c'), field('y')] })),
     )
   })
 
   it('hands back the state a child that writes nothing was given: it makes none (row 241)', () => {
     const noWrite = Transition.make({ state: Checked, input: NoInput, apply: () => [] })
     const raw = Transition.lift(Path.of<{ readonly c: typeof Data.Type }>().c, noWrite)
-    const given = { c: { x: 0, y: 0 } }
+    const given = { c: { x: 0, y: 1 } }
     const stepped = Transition.step(raw, given, {})
     expect(Result.isSuccess(stepped) && stepped.success.state).toBe(given)
+    // One the child's Schema refuses is refused, though no write changes it (row 291).
+    expect(whyOf(raw, { c: { x: 0, y: 0 } }, {})).toEqual(
+      Option.some(Transition.Why.State({ at: [field('c'), field('y')] })),
+    )
   })
 
   it('blames the selection of a place no write reached', () => {

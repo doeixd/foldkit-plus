@@ -44,6 +44,8 @@ const fallbackStructured = new WeakMap<KeySelectorShape, StructuredKey>()
 /** Project the single Schema-driven `HoldPlan` into a JSON-portable `ObservedPlan`. */
 const fromHoldPlan = (plan: HoldPlan): ObservedPlan | undefined =>
   HoldPlan.$match(plan, {
+    // What a write of null stores is the step's, before the value is observed; the value's plan is the rest.
+    Absence: ({ inner }) => (Option.isSome(inner) ? fromHoldPlan(inner.value) : undefined),
     Option: ({ inner, onlyIfOption }): ObservedPlan => {
       const sub = Option.isSome(inner) ? fromHoldPlan(inner.value) : undefined
       return {

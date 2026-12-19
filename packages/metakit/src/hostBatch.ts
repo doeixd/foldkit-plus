@@ -327,6 +327,7 @@ export const refusedToAnswer = (refused: Refused): Answer => {
   return Why.$match(refused.why, {
     Input: () => makeRefused('input', some('Input'), [], refused.reason),
     Supplied: () => makeRefused('supplied', some('Supplied'), [], refused.reason),
+    State: ({ at }) => makeRefused('state', some('State'), segmentsToStrings(at), refused.reason),
     UnknownMessage: () => makeRefused('unknown-message', some('Input'), [], refused.reason),
     Guard: () => makeRefused('guard', some('Guard'), [], refused.reason),
     GuardRefused: ({ refusal }) =>

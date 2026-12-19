@@ -9,6 +9,7 @@ import { refusedForEquality, textIdentity } from './nodeText.js'
 import { readable } from './pathStore.js'
 import type { VariantTag } from './transitionShape.js'
 import { isPlainRecord } from './writeHoldRun.js'
+import { absenceKinds, isAbsentWrite } from './absenceWrite.js'
 import { HoldPlan, makeSetHold, type HoldPlanDescriptor } from './writeHolds.js'
 
 export interface KeyedConstructor {
@@ -33,6 +34,9 @@ export const collectKeyedConstructors = (
       if (Option.isSome(element)) collectKeyedConstructors(element.value, out)
     },
     Option: ({ inner }) => {
+      if (Option.isSome(inner)) collectKeyedConstructors(inner.value, out)
+    },
+    Absence: ({ inner }) => {
       if (Option.isSome(inner)) collectKeyedConstructors(inner.value, out)
     },
     Array: ({ elements, rest }) => {
@@ -96,6 +100,7 @@ const isVariantTag = (v: unknown): v is VariantTag =>
   typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean'
 
 const holdPlanTags = {
+  Absence: true,
   Option: true,
   Keyed: true,
   Set: true,
@@ -123,6 +128,30 @@ export const hydrateHoldPlan = (
     return Option.isSome(hydrated) ? Option.some(Option.some(hydrated.value)) : Option.none()
   }
   switch (tag) {
+    case 'Absence': {
+      const write = raw['write']
+      const forms = raw['forms']
+      if (
+        !isAbsentWrite(write) ||
+        !Array.isArray(forms) ||
+        !forms.every(kind => absenceKinds.includes(kind))
+      )
+        return Option.none()
+      const inner = subOpt(raw['inner'])
+      if (Option.isNone(inner)) return Option.none()
+      return Option.some(
+        HoldPlan.Absence({
+          write,
+          forms: {
+            none: forms.includes('none'),
+            null: forms.includes('null'),
+            omitted: forms.includes('omitted'),
+            undefined: forms.includes('undefined'),
+          },
+          inner: inner.value,
+        }),
+      )
+    }
     case 'Option': {
       const inner = subOpt(raw['inner'])
       if (Option.isNone(inner)) return Option.none()

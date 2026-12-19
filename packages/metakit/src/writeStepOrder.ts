@@ -32,12 +32,14 @@ export type StepStage = (typeof StepOrder)[number]
 /**
  * What the step does for each write, in order, before the next write: refuse
  * a write to a field the union's held variant lacks, or a tag written alone
- * (`Variant`, read from the state before the step); hold the value by the
- * write's plan, which may refuse (`Hold`); refuse a write inside an `Option`
- * (`InsideOption`), then under a field that holds no value (`MissingParent`),
- * both read from the state the earlier writes left; then store it (`Mutate`).
+ * (`Variant`, read from the state before the step); refuse a write inside an
+ * `Option` (`InsideOption`), then under a field that holds no value
+ * (`MissingParent`), both read from the state the earlier writes left; hold
+ * the value by the write's plan (`Hold`), which refuses a `null` its place
+ * holds no absence for as `Invalid` at that place; then store it
+ * (`Mutate`). A write's structural refusals come before what its value stores.
  */
-export const WriteOrder = ['Variant', 'Hold', 'InsideOption', 'MissingParent', 'Mutate'] as const
+export const WriteOrder = ['Variant', 'InsideOption', 'MissingParent', 'Hold', 'Mutate'] as const
 
 /** Whether stage `a` runs before stage `b`, for a reader that runs two stages as one. */
 export const runsBefore = <S extends string>(order: ReadonlyArray<S>, a: S, b: S): boolean =>

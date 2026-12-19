@@ -50,23 +50,23 @@ export default [
     tests,
   },
   {
-    name: 'absenceOf treats optional(T) as whereAbsent instead of refused',
+    name: 'absenceOf refuses a null written onto a key that may be left out',
     edits: [
       {
         file: '../src/absence.ts',
-        find: '      : forms.omitted && !forms.undefined',
-        replace: '      : forms.omitted',
+        find: '  const mayBeAbsent = forms.null || forms.undefined || forms.omitted || forms.none',
+        replace: '  const mayBeAbsent = forms.null || forms.undefined || forms.none',
       },
     ],
     tests,
   },
   {
-    name: 'absenceOf treats optionalKey(T) as refused instead of whereAbsent',
+    name: 'absenceOf lets a null fit where the field holds no absence',
     edits: [
       {
         file: '../src/absence.ts',
-        find: "        ? 'whereAbsent'",
-        replace: "        ? 'refused'",
+        find: "    nullWrite: mayBeAbsent ? 'fits' : 'refused',",
+        replace: "    nullWrite: 'fits',",
       },
     ],
     tests,
@@ -76,8 +76,8 @@ export default [
     edits: [
       {
         file: '../src/absence.ts',
-        find: '    forms.null || (isOption && !forms.undefined && !isNestedOption)',
-        replace: '    forms.null',
+        find: '  const mayBeAbsent = forms.null || forms.undefined || forms.omitted || forms.none',
+        replace: '  const mayBeAbsent = forms.null || forms.undefined || forms.omitted',
       },
     ],
     tests,

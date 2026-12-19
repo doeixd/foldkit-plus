@@ -19,6 +19,17 @@ export default [
     tests,
   },
   {
+    name: 'the wire loses the State variant',
+    edits: [
+      {
+        file: '../src/historyWire.ts',
+        find: "  Schema.TaggedStruct('State', { at: Schema.Array(SegmentWire) }),\n",
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'the checking stages lose Written',
     edits: [
       {

@@ -1,15 +1,20 @@
 /**
- * Null written onto an optional key leaves the key out only where the state
- * does not hold it (`writeAt`); onto a held key the null stays, and a Schema
- * that takes no null refuses it. `Prove.transition` and `Abstract.checkTransition`
- * answer `True` only where every such write lands on an absent key.
+ * Row 288: a null written onto a place whose Schema holds any absence stores
+ * that absence, whatever the state held: onto an optional key it leaves the
+ * key out, held or not, and keeps an absence held. It is refused only where
+ * the place holds no absence, and the step refuses that as `Invalid` (row
+ * 289), which `Prove.transition` replays as a counterexample. The step, the
+ * compiled step, `absenceOf`'s `nullWrite`, `Abstract.checkTransition` and
+ * `Prove.transition` give one answer.
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Bool, Opt, Transition, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
+import * as Compile from '@doeixd/metakit/compile'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
+import { absenceOf } from '../src/absence.js'
 import { refusedInvalid } from './support/refusedInvalid.js'
 import { under } from './support/witness.js'
 
@@ -29,45 +34,25 @@ const admitted = <S extends Schema.Top>(schema: S, value: unknown): S['Type'] =>
   return value
 }
 
-/** That `Prove.transition` refutes `transition` with a witness whose step the Schema refuses. */
-const refutedWithReplay = async <S extends Schema.Top, I extends Schema.Top>(
+const proved = async <S extends Schema.Top, I>(
   schema: S,
-  transition: Transition.Transition<S['Type'], I['Type']>,
-  inputSchema: I,
-) => {
-  const verdict = await Effect.runPromise(Prove.transition(schema, transition))
-  expect(verdict._tag).toBe('False')
-  const witness = Verdict.isFalse(verdict) ? Option.getOrUndefined(verdict.witness) : undefined
-  expect(witness).toBeDefined()
-  const before = admitted(schema, under(witness ?? {}, 'state'))
-  const input = admitted(inputSchema, under(witness ?? {}, 'input'))
-  const stepped = Transition.step(transition, before, input)
-  expect(refusedInvalid(stepped)).toBe(true)
-  return { before, input }
-}
+  transition: Transition.Transition<S['Type'], I>,
+): Promise<string> => (await Effect.runPromise(Prove.transition(schema, transition)))._tag
 
 describe('null written onto an optional key', () => {
-  // The step checks the state it leaves (W12 item 66): `{ o: null }` is no value of the Schema.
-  it('the reference refuses a null written onto a held key and leaves an absent one out', () => {
-    expect(refusedInvalid(Transition.step(Copy, { o: 5 }, { x: null }))).toBe(true)
+  it('the reference leaves the key out, held or not', () => {
+    expect(Transition.run(Copy, { o: 5 }, { x: null })).toEqual(Result.succeed({}))
     expect(Transition.run(Copy, {}, { x: null })).toEqual(Result.succeed({}))
+    expect(Compile.transition(Copy)({ o: 5 }, { x: null })).toMatchObject({ ok: true, state: {} })
   })
 
-  it('Prove.transition refutes it onto a held key, with a witness that replays', async () => {
-    const { before, input } = await refutedWithReplay(State, Copy, Input)
-    expect(before).toEqual({ o: expect.any(Number) })
-    expect(input).toEqual({ x: null })
-  }, 30_000)
-
-  it('Abstract.checkTransition does not answer True', () => {
-    expect(Abstract.checkTransition(State, Copy)._tag).not.toBe('True')
-  })
-
-  it('Prove.machine refutes the step', async () => {
+  it('Prove.transition, Abstract.checkTransition and Prove.machine prove it', async () => {
+    expect(await proved(State, Copy)).toBe('True')
+    expect(Abstract.checkTransition(State, Copy)._tag).toBe('True')
     const proof = await Effect.runPromise(
       Prove.machine(Machine.make({ state: State, transitions: { copy: Copy } })),
     )
-    expect(proof.entries.map(entry => [entry.tag, entry.status])).toEqual([['copy', 'refuted']])
+    expect(proof.entries.map(entry => [entry.tag, entry.status])).toEqual([['copy', 'proved']])
   }, 30_000)
 
   it('Prove.transition proves it where the key also takes null', async () => {
@@ -77,26 +62,8 @@ describe('null written onto an optional key', () => {
       input: Input,
       apply: ({ state, input }) => [Transition.set(state.o, input.x)],
     })
-    expect((await Effect.runPromise(Prove.transition(Nullable, copy)))._tag).toBe('True')
+    expect(await proved(Nullable, copy)).toBe('True')
   }, 30_000)
-
-  it.each([
-    ['the key is absent', 'absent'],
-    ['the written value is not null', 'valued'],
-  ] as const)(
-    'Prove.transition proves it under a guard that %s',
-    async (_, guard) => {
-      const guarded = Transition.make({
-        state: State,
-        input: Input,
-        when: ({ state, input }) =>
-          guard === 'absent' ? Opt.isNone(state.o) : Bool.not(Opt.isNone(input.x)),
-        apply: ({ state, input }) => [Transition.set(state.o, input.x)],
-      })
-      expect((await Effect.runPromise(Prove.transition(State, guarded)))._tag).toBe('True')
-    },
-    30_000,
-  )
 
   const writeNull = (when: 'absent' | 'held' | 'either') =>
     Transition.make({
@@ -107,31 +74,28 @@ describe('null written onto an optional key', () => {
       apply: ({ state }) => [Transition.set(state.o, null)],
     })
 
-  it('a literal null is proved where the key is absent, and refuted where it is held', async () => {
-    expect(Abstract.checkTransition(State, writeNull('absent'))._tag).toBe('True')
-    expect((await Effect.runPromise(Prove.transition(State, writeNull('absent'))))._tag).toBe(
-      'True',
-    )
-    expect(Abstract.checkTransition(State, writeNull('held'))._tag).toBe('False')
-    // Where either may be, the checker leaves it to the solver, whose witness holds the key.
-    expect(Abstract.checkTransition(State, writeNull('either'))._tag).toBe('Unknown')
-    const verdict = await Effect.runPromise(Prove.transition(State, writeNull('either')))
-    const witness = Verdict.isFalse(verdict) ? Option.getOrUndefined(verdict.witness) : undefined
-    const before = admitted(State, under(witness ?? {}, 'state'))
-    expect(refusedInvalid(Transition.step(writeNull('either'), before, {}))).toBe(true)
-  }, 30_000)
+  it.each(['absent', 'held', 'either'] as const)(
+    'a literal null is proved where the key is %s',
+    async when => {
+      expect(Abstract.checkTransition(State, writeNull(when))._tag).toBe('True')
+      expect(await proved(State, writeNull(when))).toBe('True')
+    },
+    30_000,
+  )
 
-  it('Prove.transition refutes it onto a key that reads null but holds undefined (Schema.optional)', async () => {
+  it('keeps an undefined held, and leaves out a value held (Schema.optional)', async () => {
     const Undefinable = Schema.Struct({ o: Schema.optional(Positive) })
     const copy = Transition.make({
       state: Undefinable,
       input: Input,
-      when: ({ state }) => Opt.isNone(state.o),
       apply: ({ state, input }) => [Transition.set(state.o, input.x)],
     })
-    expect(refusedInvalid(Transition.step(copy, { o: undefined }, { x: null }))).toBe(true)
-    const { before } = await refutedWithReplay(Undefinable, copy, Input)
-    expect(before).toEqual({ o: undefined })
+    expect(Transition.run(copy, { o: undefined }, { x: null })).toEqual(
+      Result.succeed({ o: undefined }),
+    )
+    expect(Transition.run(copy, { o: 3 }, { x: null })).toEqual(Result.succeed({}))
+    expect(await proved(Undefinable, copy)).toBe('True')
+    expect(Abstract.checkTransition(Undefinable, copy)._tag).toBe('True')
   }, 30_000)
 
   // Text has no rule, so only the fit of the write itself can refuse the null.
@@ -143,11 +107,17 @@ describe('null written onto an optional key', () => {
       input: TextInput,
       apply: ({ state, input }) => [Transition.set(state.p.o, input.x)],
     })
-    const { before } = await refutedWithReplay(Nested, copy, TextInput)
+    const verdict = await Effect.runPromise(Prove.transition(Nested, copy))
+    expect(verdict._tag).toBe('False')
+    const witness = Verdict.isFalse(verdict) ? Option.getOrUndefined(verdict.witness) : undefined
+    const before = admitted(Nested, under(witness ?? {}, 'state'))
+    const input = admitted(TextInput, under(witness ?? {}, 'input'))
     expect(before).toEqual({ p: { o: expect.any(String) } })
+    // The step refuses the null at its write, as `Invalid`: the witness replays.
+    expect(refusedInvalid(Transition.step(copy, before, input))).toBe(true)
   }, 30_000)
 
-  it('Prove.transition refutes it onto an optional key under an optional one', async () => {
+  it('Prove.transition proves it onto an optional key under an optional one', async () => {
     const Nested = Schema.Struct({
       p: Schema.optionalKey(Schema.Struct({ o: Schema.optionalKey(Positive) })),
     })
@@ -156,7 +126,26 @@ describe('null written onto an optional key', () => {
       input: Input,
       apply: ({ state, input }) => [Transition.set(state.p.o, input.x)],
     })
-    const { before } = await refutedWithReplay(Nested, copy, Input)
-    expect(before).toEqual({ p: { o: expect.any(Number) } })
+    expect(Transition.run(copy, { p: { o: 3 } }, { x: null })).toEqual(Result.succeed({ p: {} }))
+    expect(await proved(Nested, copy)).toBe('True')
+  }, 30_000)
+})
+
+describe('the four readers of a null onto optional(Option(Int)) holding a value', () => {
+  const Field = Schema.optional(Schema.Option(Schema.Int))
+  const OptState = Schema.Struct({ o: Field })
+  const Clear = Transition.make({
+    state: OptState,
+    input: Schema.Struct({}),
+    apply: ({ state }) => [Transition.set(state.o, null)],
+  })
+
+  it('the table, the step, the checker and the prover agree', async () => {
+    expect(absenceOf(Field.ast).nullWrite).toBe('fits')
+    expect(Transition.run(Clear, { o: Option.some(5) }, {})).toEqual(
+      Result.succeed({ o: Option.none() }),
+    )
+    expect(Abstract.checkTransition(OptState, Clear)._tag).toBe('True')
+    expect(await proved(OptState, Clear)).toBe('True')
   }, 30_000)
 })

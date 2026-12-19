@@ -615,9 +615,15 @@ describe('the differential law over states shaped like an Option', () => {
     return verdicts.every(each => each === verdicts[0]) ? verdicts[0] : verdicts.join(' / ')
   }
 
-  /** The lowered check of `start` with `d` added to its `n`, as a step's write leaves it. */
+  /** The lowered check of `start` (a start its Schema refuses is refused, row 291), then of it with `d` added to its `n`, as a step's write leaves it. */
   const lowered = (schema: Schema.Top, start: { readonly n: number }, d: number) =>
-    given(() => written([[portable(schema), []]], undefined, { ...start, n: start.n + d }, [['n']]))
+    given(() => {
+      const owners = [[portable(schema), []]] as const
+      const started = written(owners, undefined, start, [])
+      return started.ok
+        ? written(owners, undefined, { ...start, n: start.n + d }, [['n']])
+        : started
+    })
 
   it('written, the compiled step, Transition.step and Machine.dispatch agree with the oracle', () => {
     const counts = { admitted: 0, refused: 0 }

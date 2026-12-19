@@ -27,9 +27,9 @@ import {
 /** A list's value: the list or tuple, or null. */
 type Items = ReadonlyArray<unknown> | null
 import { present } from '../schemaAdmits.js'
-import { holdOptionAst, leftOut } from '../absenceShape.js'
+import { leftOut } from '../absenceShape.js'
 import { elementAstOfList, nodeListAst } from '../nodeListAst.js'
-import { compileHoldPlan } from '../writeHoldsOf.js'
+import { writePlanOf } from '../writeHoldsOf.js'
 import { atOp, badIndex } from './arrAt.js'
 
 const evaluateWith = (args: ReadonlyArray<unknown>, nodes?: ReadonlyArray<Node.Node>): unknown => {
@@ -60,11 +60,10 @@ const evaluateWith = (args: ReadonlyArray<unknown>, nodes?: ReadonlyArray<Node.N
       : Option.flatMap(nodeListAst(nodes[0]!), ast => elementAstOfList(ast, at))
   if (Option.isSome(element)) {
     const prev = Array.isArray(list) ? list[at] : Option.getOrUndefined(list.at(at))
-    // A null is stored as the element holds absence; any other value through the element's plan.
-    const plan = value === null ? Option.none() : compileHoldPlan(element.value, [])
-    const held = Option.isSome(plan)
-      ? plan.value.writeHolds.hold(value, prev)
-      : holdOptionAst(value, element.value, prev, true)
+    // Every value through the element's plan, a null as the element holds absence (`Absence`); an
+    // element with no plan holds neither an absence but null nor a held form, so it is stored as it is.
+    const plan = writePlanOf(element.value, [])
+    const held = Option.isSome(plan) ? plan.value.writeHolds.hold(value, prev) : value
     if (Node.isRefusal(held)) return held
     if (held === leftOut) {
       return new Node.Refusal({

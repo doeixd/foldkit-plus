@@ -497,15 +497,16 @@ describe('a structured keyed list agrees with the array and the lowered step', (
           const before = { rows: Keyed.make(TupleRows, rows) }
           const stepped = Transition.step(definition, before, input)
           const printed = lowered(before, input)
-          // Exercise the same write against unheld rows. The step holds its result
-          // by the declared key, so it must also refuse a duplicate produced by the array.
+          // Unheld rows are no value of the declared keyed list: the start is refused as the
+          // caller's, whatever the write (row 291).
           const arrayState = { rows } as unknown as typeof before
           const arrayStep = Transition.step(definition, arrayState, input)
+          const inputRefused = Result.isFailure(stepped) && stepped.failure.why._tag === 'Input'
+          expect(Result.isFailure(arrayStep) && arrayStep.failure.why._tag, `seed ${seed}`).toBe(
+            inputRefused ? 'Input' : 'State',
+          )
           if (Result.isSuccess(stepped)) {
             expect(printed.ok, `seed ${seed}`).toBe(true)
-            expect(Result.map(arrayStep, result => Keyed.toArray(result.state.rows))).toEqual(
-              Result.succeed(Keyed.toArray(stepped.success.state.rows)),
-            )
             if (printed.ok) {
               expect(printed.state.rows.toArray(), `seed ${seed}`).toEqual(
                 Keyed.toArray(stepped.success.state.rows),
@@ -515,12 +516,6 @@ describe('a structured keyed list agrees with the array and the lowered step', (
             expect(Keyed.toArray(stepped.success.state.rows), `seed ${seed}`).toEqual(plain)
           } else {
             const why = stepped.failure.why
-            expect(Result.isFailure(arrayStep) && arrayStep.failure.why).toMatchObject({
-              _tag: why._tag,
-              ...(Transition.Why.$is('Evaluation')(why)
-                ? { refusal: { reason: why.refusal.reason } }
-                : {}),
-            })
             expect(printed, `seed ${seed}`).toMatchObject({
               ok: false,
               why: {

@@ -19,9 +19,8 @@ export default [
     edits: [
       {
         file,
-        find: ': Option.exists(invalidOutput, candidate => invalid(check, candidate))',
-        replace:
-          ": result.failure.why._tag === 'Guard' || Option.exists(invalidOutput, candidate => invalid(check, candidate))",
+        find: '    return Option.isSome(invalidOutput)',
+        replace: "    return result.failure.why._tag === 'Guard' || Option.isSome(invalidOutput)",
       },
     ],
     tests,
@@ -31,8 +30,8 @@ export default [
     edits: [
       {
         file,
-        find: ': Option.exists(invalidOutput, candidate => invalid(check, candidate))',
-        replace: ": result.failure.why._tag === 'Invalid'",
+        find: '          !valuesRefuse(state, transition, env)',
+        replace: '          true',
       },
     ],
     tests,
@@ -62,7 +61,13 @@ export default [
   },
   {
     name: 'skip preservation checks on committed states',
-    edits: [{ file, find: '? invalid(check, result.success.state)', replace: '? false' }],
+    edits: [
+      {
+        file,
+        find: '    if (Result.isSuccess(result)) return invalid(check, result.success.state)',
+        replace: '    if (Result.isSuccess(result)) return false',
+      },
+    ],
     tests,
   },
   {

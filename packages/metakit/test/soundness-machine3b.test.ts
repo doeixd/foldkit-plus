@@ -240,116 +240,36 @@ describe('H4: Compile holds scalar keyed writes on plain-array inputs and refuse
     apply: ({ state, input }) => [Transition.remove(state.rows, input.id)],
   })
 
-  it('refuses duplicate keys on plain-array inputs for patch, append, and remove in both in-process Compile and Compile.source', () => {
-    const cPatch = Compile.transition(tPatch)
-    const sPatch = evalSource(Compile.source(cPatch))
-    const cAppend = Compile.transition(tAppend)
-    const sAppend = evalSource(Compile.source(cAppend))
-    const cRemove = Compile.transition(tRemove)
-    const sRemove = evalSource(Compile.source(cRemove))
-
-    const dupPlain = {
-      rows: [
-        { id: 'a', n: 1 },
-        { id: 'a', n: 2 },
-      ],
-    } as unknown as typeof State.Type
-    const stepPatch = Transition.step(tPatch, dupPlain, { id: 'a' })
-    expect(Result.isFailure(stepPatch)).toBe(true)
-    const inPatch = cPatch(dupPlain as never, { id: 'a' })
-    const srcPatch = sPatch(dupPlain, { id: 'a' }) as typeof inPatch
-    expect(inPatch.ok).toBe(false)
-    expect(srcPatch.ok).toBe(false)
-    if (!inPatch.ok && !srcPatch.ok) {
-      expect(inPatch.why._tag).toBe('Evaluation')
-      expect(srcPatch.why._tag).toBe('Evaluation')
-      if (inPatch.why._tag === 'Evaluation' && srcPatch.why._tag === 'Evaluation') {
-        expect(inPatch.why.refusal.reason).toBe('duplicate-key')
-        expect(srcPatch.why.refusal.reason).toBe('duplicate-key')
+  // Plain arrays are no value of the declared keyed list: every door refuses such a start as the
+  // caller's (row 291), with or without duplicate keys, before any write could hold it.
+  it('refuses a plain-array start, duplicate keys or not, in the step, in-process Compile and Compile.source', () => {
+    const plain = (rows: ReadonlyArray<{ readonly id: string; readonly n: number }>) =>
+      ({ rows }) as unknown as typeof State.Type
+    const dup = plain([
+      { id: 'a', n: 1 },
+      { id: 'a', n: 2 },
+      { id: 'b', n: 3 },
+    ])
+    const uniq = plain([
+      { id: 'a', n: 1 },
+      { id: 'b', n: 2 },
+    ])
+    const cases = [
+      [tPatch, { id: 'a' }],
+      [tAppend, { id: 'c', n: 3 }],
+      [tRemove, { id: 'b' }],
+    ] as const
+    for (const [transition, input] of cases) {
+      const compiled = Compile.transition(transition as never)
+      const source = evalSource(Compile.source(compiled))
+      for (const start of [dup, uniq]) {
+        const stepped = Transition.step(transition as never, start, input as never)
+        expect(Result.isFailure(stepped) && stepped.failure.why._tag).toBe('State')
+        const inProcess = compiled(start as never, input as never)
+        const fromSource = source(start, input) as typeof inProcess
+        expect(inProcess.ok ? 'ok' : inProcess.why._tag).toBe('State')
+        expect(fromSource.ok ? 'ok' : fromSource.why._tag).toBe('State')
       }
-    }
-
-    const uniqPlain = { rows: [{ id: 'a', n: 1 }] } as unknown as typeof State.Type
-    const stepAppend = Transition.step(tAppend, uniqPlain, { id: 'a', n: 1 })
-    expect(Result.isFailure(stepAppend)).toBe(true)
-    const inAppend = cAppend(uniqPlain as never, { id: 'a', n: 1 })
-    const srcAppend = sAppend(uniqPlain, { id: 'a', n: 1 }) as typeof inAppend
-    expect(inAppend.ok).toBe(false)
-    expect(srcAppend.ok).toBe(false)
-    if (!inAppend.ok && !srcAppend.ok) {
-      expect(inAppend.why._tag).toBe('Evaluation')
-      expect(srcAppend.why._tag).toBe('Evaluation')
-      if (inAppend.why._tag === 'Evaluation' && srcAppend.why._tag === 'Evaluation') {
-        expect(inAppend.why.refusal.reason).toBe('duplicate-key')
-        expect(srcAppend.why.refusal.reason).toBe('duplicate-key')
-      }
-    }
-
-    const dupKeep = {
-      rows: [
-        { id: 'a', n: 1 },
-        { id: 'a', n: 2 },
-        { id: 'b', n: 3 },
-      ],
-    } as unknown as typeof State.Type
-    const stepRemove = Transition.step(tRemove, dupKeep, { id: 'b' })
-    expect(Result.isFailure(stepRemove)).toBe(true)
-    const inRemove = cRemove(dupKeep as never, { id: 'b' })
-    const srcRemove = sRemove(dupKeep, { id: 'b' }) as typeof inRemove
-    expect(inRemove.ok).toBe(false)
-    expect(srcRemove.ok).toBe(false)
-  })
-
-  it('returns a KeyedTable (not a plain Array) on unique plain-array inputs for patch, append, remove, and Machine.each', () => {
-    const cPatch = Compile.transition(tPatch)
-    const sPatch = evalSource(Compile.source(cPatch))
-    const cAppend = Compile.transition(tAppend)
-    const sAppend = evalSource(Compile.source(cAppend))
-    const cRemove = Compile.transition(tRemove)
-    const sRemove = evalSource(Compile.source(cRemove))
-
-    const uniqPlain = {
-      rows: [
-        { id: 'a', n: 1 },
-        { id: 'b', n: 2 },
-      ],
-    } as unknown as typeof State.Type
-
-    const rPatchIn = cPatch(uniqPlain as never, { id: 'a' })
-    const rPatchSrc = sPatch(uniqPlain, { id: 'a' }) as typeof rPatchIn
-    expect(rPatchIn.ok).toBe(true)
-    expect(rPatchSrc.ok).toBe(true)
-    if (rPatchIn.ok && rPatchSrc.ok) {
-      expect(Lowered.isTable(rPatchIn.state.rows)).toBe(true)
-      expect(Lowered.isTable(rPatchSrc.state.rows)).toBe(true)
-      expect(rPatchSrc.state.rows.toArray()).toEqual([
-        { id: 'a', n: 2 },
-        { id: 'b', n: 2 },
-      ])
-    }
-
-    const rAppendIn = cAppend(uniqPlain as never, { id: 'c', n: 3 })
-    const rAppendSrc = sAppend(uniqPlain, { id: 'c', n: 3 }) as typeof rAppendIn
-    expect(rAppendIn.ok).toBe(true)
-    expect(rAppendSrc.ok).toBe(true)
-    if (rAppendIn.ok && rAppendSrc.ok) {
-      expect(Lowered.isTable(rAppendIn.state.rows)).toBe(true)
-      expect(Lowered.isTable(rAppendSrc.state.rows)).toBe(true)
-      expect(rAppendSrc.state.rows.toArray()).toEqual([
-        { id: 'a', n: 1 },
-        { id: 'b', n: 2 },
-        { id: 'c', n: 3 },
-      ])
-    }
-
-    const rRemoveIn = cRemove(uniqPlain as never, { id: 'b' })
-    const rRemoveSrc = sRemove(uniqPlain, { id: 'b' }) as typeof rRemoveIn
-    expect(rRemoveIn.ok).toBe(true)
-    expect(rRemoveSrc.ok).toBe(true)
-    if (rRemoveIn.ok && rRemoveSrc.ok) {
-      expect(Lowered.isTable(rRemoveIn.state.rows)).toBe(true)
-      expect(Lowered.isTable(rRemoveSrc.state.rows)).toBe(true)
-      expect(rRemoveSrc.state.rows.toArray()).toEqual([{ id: 'a', n: 1 }])
     }
 
     const child = Machine.make({
@@ -369,33 +289,13 @@ describe('H4: Compile holds scalar keyed writes on plain-array inputs and refuse
     })
     const cMachine = Compile.machine(parent)
     const sMachine = evalSource(Compile.source(cMachine))
-
-    const rEachIn = cMachine(uniqPlain as never, { _tag: 'RBump', input: { id: 'a' } })
-    const rEachSrc = sMachine(uniqPlain, { _tag: 'RBump', input: { id: 'a' } }) as typeof rEachIn
-    expect(rEachIn.ok).toBe(true)
-    expect(rEachSrc.ok).toBe(true)
-    if (rEachIn.ok && rEachSrc.ok) {
-      expect(Lowered.isTable(rEachIn.state.rows)).toBe(true)
-      expect(Lowered.isTable(rEachSrc.state.rows)).toBe(true)
-      expect(rEachSrc.state.rows.toArray()).toEqual([
-        { id: 'a', n: 11 },
-        { id: 'b', n: 2 },
-      ])
+    for (const start of [dup, uniq]) {
+      const message = { _tag: 'RBump', input: { id: 'a' } } as const
+      const inProcess = cMachine(start as never, message)
+      const fromSource = sMachine(start, message) as typeof inProcess
+      expect(inProcess.ok ? 'ok' : inProcess.why._tag).toBe('State')
+      expect(fromSource.ok ? 'ok' : fromSource.why._tag).toBe('State')
     }
-
-    const dupPlain = {
-      rows: [
-        { id: 'a', n: 1 },
-        { id: 'a', n: 2 },
-      ],
-    } as unknown as typeof State.Type
-    const rEachDupIn = cMachine(dupPlain as never, { _tag: 'RBump', input: { id: 'a' } })
-    const rEachDupSrc = sMachine(dupPlain, {
-      _tag: 'RBump',
-      input: { id: 'a' },
-    }) as typeof rEachDupIn
-    expect(rEachDupIn.ok).toBe(false)
-    expect(rEachDupSrc.ok).toBe(false)
   })
 
   it('still lowers and runs structured Key.by patch, append, remove, and setAt', () => {

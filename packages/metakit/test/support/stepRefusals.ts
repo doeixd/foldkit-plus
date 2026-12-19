@@ -21,7 +21,7 @@ export const semantics6 = [
   'EmitValues',
   'Writes',
 ] as const
-export const semantics6Write = ['Variant', 'Hold', 'InsideOption', 'MissingParent'] as const
+export const semantics6Write = ['Variant', 'InsideOption', 'MissingParent', 'Hold'] as const
 
 export type Stage = (typeof semantics6)[number]
 export type WriteCheck = (typeof semantics6Write)[number]

@@ -110,7 +110,8 @@ describe('H1: Compile lowered step for Machine.each preserves eachGuardFold and 
     // @ts-expect-error deliberate plain array to exercise scan path of eachGuard
     const nullPlainLow = lowered(nullPlainState, { _tag: 'EBump', input: { id: 'r1' } })
     expect(nullPlainLow).toEqual(nullPlainRef)
-    expect(nullPlainLow).toEqual({ ok: false, why: { _tag: 'Guard', answer: null } })
+    // A plain array is no value of the declared keyed list: the start is refused (row 291).
+    expect(nullPlainLow.ok ? 'ok' : nullPlainLow.why._tag).toBe('State')
 
     // Non-boolean child guard: GuardRefused(ill-typed)
     const nonBoolState = { items: Lowered.keyed('id', [{ id: 'r1', qty: 5, val: 42 }]) }
@@ -143,13 +144,10 @@ describe('H1: Compile lowered step for Machine.each preserves eachGuardFold and 
     expect(dupRef.ok).toBe(false)
     expect(dupLow.ok).toBe(false)
     if (!dupRef.ok && !dupLow.ok) {
-      expect(dupRef.why._tag).toBe('GuardRefused')
-      expect(dupLow.why._tag).toBe('GuardRefused')
-      if (dupRef.why._tag === 'GuardRefused' && dupLow.why._tag === 'GuardRefused') {
-        expect(dupRef.why.refusal.reason).toBe('duplicate-key')
-        expect(dupLow.why.refusal.reason).toBe('duplicate-key')
-      }
+      expect(dupRef.why._tag).toBe('State')
+      expect(dupLow.why._tag).toBe('State')
     }
+    expect(Result.isFailure(dupDispatch) && dupDispatch.failure.why._tag).toBe('State')
   })
 
   it('3: Compile refuses Machine.each write under nullable parent with LowerUnsupportedError', () => {

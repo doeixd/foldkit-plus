@@ -3,8 +3,8 @@
  * what the step needs of them (a step holds no Schema): the check of the
  * input and of the supplied values (`checkOf`), the whole checks its Schemas
  * owe (`checkerOf`), what the state must hold
- * for each write to go (`variantOf`), and the single Schema-driven hold plan
- * (`compileHoldPlan`). `make`, `lift`, `opaque` and `Machine.each` all build
+ * for each write to go (`variantOf`), and each write's plan (`writePlanOf`:
+ * its held forms, and what a null stores). `make`, `lift`, `opaque` and `Machine.each` all build
  * through it, so no transition lacks the records; it builds through `recorded`,
  * as a trusted loader does from records it already holds.
  */
@@ -18,7 +18,7 @@ import { Check } from './valueCheck.js'
 import { variantOf } from './variantWrite.js'
 import { stepCheckOf, stepCopyOf } from './stepCheck.js'
 import { checkerOf, unwalkable } from './wholeCheck.js'
-import { compileHoldPlan } from './writeHoldsOf.js'
+import { writePlanOf } from './writeHoldsOf.js'
 import { writtenStage } from './writtenStage.js'
 
 /** Throws, naming `schema`'s role, where the step's whole check could not walk it: binding declines it by name. */
@@ -93,7 +93,7 @@ export const assemble = <
   const state = Option.map(parts.stateSchema, schema => schema.ast)
   // Walk the root state Schema once to validate against raw ReadonlySet/HashSet even for 0-write transitions,
   // and reuse the compiled root plan for any whole-state write (`target.length === 0`).
-  const rootPlan = Option.flatMap(state, ast => compileHoldPlan(ast, []))
+  const rootPlan = Option.flatMap(state, ast => writePlanOf(ast, []))
   return recorded<State, Input, Emit, Supplied, InputServices>({
     ...parts,
     accepts: {
@@ -105,7 +105,7 @@ export const assemble = <
       const compiled =
         write.target.length === 0
           ? rootPlan
-          : Option.flatMap(state, ast => compileHoldPlan(ast, write.target))
+          : Option.flatMap(state, ast => writePlanOf(ast, write.target))
       return {
         ...write,
         variant: variantOf(state, write.target),

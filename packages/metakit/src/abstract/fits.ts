@@ -1,5 +1,6 @@
 /** `AbstractState.fits`, kept apart from the class: `this` is the state. */
 import { Array as Arr, Option, Schema, SchemaAST } from 'effect'
+import { storedAbsence } from '../absenceWrite.js'
 import { absenceOf } from '../build.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
@@ -182,13 +183,17 @@ export function fits(
 ): Verdict.Verdict<never> {
   const absence = absenceOf(info.ast)
   const acceptsNull = absence.nullWrite === 'fits'
-  const nullMsg = `null written onto the optional key "${Path.format(info.segments)}" fits only where the key is`
   return Node.$match(value, {
     Lit: ({ value: literal }) => {
-      const held =
-        absence.isOption && !absence.isNestedOption
-          ? Option.fromNullOr(literal ?? null)
-          : (literal ?? null)
+      // A null stores the place's absence: the key left out, or the form `absentWrite`
+      // names, which the field's own checks must take.
+      if ((literal ?? null) === null) {
+        if (absence.absentWrite === 'omit') return proved('concrete')
+        return acceptsNull && takesExactly(info.ast, storedAbsence(absence.absentWrite))
+          ? proved('concrete')
+          : refuted()
+      }
+      const held = absence.isOption && !absence.isNestedOption ? Option.some(literal) : literal
       if (takesExactly(info.ast, held)) return proved('concrete')
       if (Option.isNone(wrapperUnread(info.ast))) {
         const keyed = keyedWrite(info.ast, literal)
@@ -202,20 +207,7 @@ export function fits(
         }
         if (setWrite(info.ast, literal)) return proved('concrete')
       }
-      if ((literal ?? null) !== null || !absence.forms.omitted) return refuted()
-      // A step's parents hold values (`stepState`), so it is this key's own presence that decides.
-      return Option.match(
-        this.nullness(Node.Path({ segments: info.segments, ast: Option.none() })),
-        {
-          onNone: () => undecided('imprecise', `${nullMsg} absent`, Path.format(info.segments)),
-          onSome: absent =>
-            !absent
-              ? refuted()
-              : absence.nullWrite === 'whereAbsent'
-                ? proved('zone')
-                : undecided('imprecise', `${nullMsg} omitted`, Path.format(info.segments)),
-        },
-      )
+      return refuted()
     },
     Opaque: ({ name }) =>
       Verdict.Unknown(`opaque term "${name}"`, Option.some({ kind: 'opaque', detail: name })),

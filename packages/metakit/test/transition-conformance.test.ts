@@ -164,10 +164,13 @@ const opaque =
 // turns refutations under unread Schema checks into `opaque` (`checkerDeclines` 0 -> 16,
 // `constantCheckerDeclines` 0 -> 23) and raises `unsupported` where a gap precedes the refutation
 // (`checkerDeclines` 630 -> 638, `constantCheckerDeclines` 70 -> 72).
+// 2026-12-19 (rows 288, 289): a null stores the place's absence, so a null onto an optional key
+// fits whatever it held, and a write's own refusal of a null replays: `checkerDeclines` 638/40 ->
+// 629/29, `constantCheckerDeclines` 72/19 -> 70/17.
 const checkerDeclines: Ceilings = {
-  unsupported: [638, checkerUnsupported],
+  unsupported: [629, checkerUnsupported],
   imprecise: [126, checkerImprecise],
-  refused: [40, refused],
+  refused: [29, refused],
   opaque: [16, opaque],
 }
 const proverDeclines: Ceilings = {
@@ -177,8 +180,8 @@ const proverDeclines: Ceilings = {
 }
 const proverBehindChecker: Ceilings = {}
 const constantCheckerDeclines: Ceilings = {
-  unsupported: [72, checkerUnsupported],
-  imprecise: [19, checkerImprecise],
+  unsupported: [70, checkerUnsupported],
+  imprecise: [17, checkerImprecise],
   refused: [10, refused],
   opaque: [23, opaque],
 }

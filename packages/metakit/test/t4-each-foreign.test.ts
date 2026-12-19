@@ -142,6 +142,7 @@ const guardRefusalOf = (why: Transition.Why) =>
   Transition.Why.$match(why, {
     Input: () => undefined,
     Supplied: () => undefined,
+    State: () => undefined,
     UnknownMessage: () => undefined,
     Guard: () => undefined,
     GuardRefused: ({ refusal }) => refusal,
@@ -157,6 +158,7 @@ const evalRefusalOf = (why: Transition.Why) =>
   Transition.Why.$match(why, {
     Input: () => undefined,
     Supplied: () => undefined,
+    State: () => undefined,
     UnknownMessage: () => undefined,
     Guard: () => undefined,
     GuardRefused: () => undefined,

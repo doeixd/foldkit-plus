@@ -69,7 +69,8 @@ describe('Policy H1: string Schema checks require NUL-free Text.schema before lo
 describe('Abstract.checkTransition H1: fitsAt struct copy enforces optionalKey/optional root absence', () => {
   const Box = Schema.Struct({ x: Schema.NullOr(Schema.Int) })
 
-  it('does not prove True for optionalKey(Box) <- optionalKey(Box) without absence guard', () => {
+  // A null written onto an optional key stores its absence, held or not (row 288): the copy fits.
+  it('proves True for optionalKey(Box) <- optionalKey(Box) without absence guard', () => {
     const State = Schema.Struct({ box: Schema.optionalKey(Box) })
     const Input = Schema.Struct({ box: Schema.optionalKey(Box) })
     const t = Transition.make({
@@ -77,11 +78,11 @@ describe('Abstract.checkTransition H1: fitsAt struct copy enforces optionalKey/o
       input: Input,
       apply: ({ state, input }) => [Transition.set(state.box, input.box)],
     })
-    expect(Result.isFailure(Transition.step(t, { box: { x: 1 } }, {}))).toBe(true)
-    expect(Verdict.isTrue(Abstract.checkTransition(State, t))).toBe(false)
+    expect(Transition.run(t, { box: { x: 1 } }, {})).toEqual(Result.succeed({}))
+    expect(Verdict.isTrue(Abstract.checkTransition(State, t))).toBe(true)
   })
 
-  it('does not prove True for optional(Box) <- optional(Box) without absence guard', () => {
+  it('proves True for optional(Box) <- optional(Box) without absence guard', () => {
     const State = Schema.Struct({ box: Schema.optional(Box) })
     const Input = Schema.Struct({ box: Schema.optional(Box) })
     const t = Transition.make({
@@ -89,11 +90,24 @@ describe('Abstract.checkTransition H1: fitsAt struct copy enforces optionalKey/o
       input: Input,
       apply: ({ state, input }) => [Transition.set(state.box, input.box)],
     })
-    expect(Result.isFailure(Transition.step(t, { box: { x: 1 } }, {}))).toBe(true)
+    expect(Transition.run(t, { box: { x: 1 } }, {})).toEqual(Result.succeed({}))
+    expect(Verdict.isTrue(Abstract.checkTransition(State, t))).toBe(true)
+  })
+
+  it('does not prove True for a required Box <- NullOr(Box): the root holds no absence', () => {
+    const State = Schema.Struct({ box: Box })
+    const Input = Schema.Struct({ box: Schema.NullOr(Box) })
+    const t = Transition.make({
+      state: State,
+      input: Input,
+      // @ts-expect-error a nullable source onto a field that takes no null
+      apply: ({ state, input }) => [Transition.set(state.box, input.box)],
+    })
+    expect(Result.isFailure(Transition.step(t, { box: { x: 1 } }, { box: null }))).toBe(true)
     expect(Verdict.isTrue(Abstract.checkTransition(State, t))).toBe(false)
   })
 
-  it('does not prove True for optional(Box) <- NullOr(Box) even when Opt.isNone(state.box)', () => {
+  it('proves True for optional(Box) <- NullOr(Box), keeping an undefined held', () => {
     const State = Schema.Struct({ box: Schema.optional(Box) })
     const Input = Schema.Struct({ box: Schema.NullOr(Box) })
     const t = Transition.make({
@@ -102,9 +116,10 @@ describe('Abstract.checkTransition H1: fitsAt struct copy enforces optionalKey/o
       when: ({ state }) => Opt.isNone(state.box),
       apply: ({ state, input }) => [Transition.set(state.box, input.box)],
     })
-    // `{ box: undefined }` satisfies `Opt.isNone(state.box)` yet fails on null write.
-    expect(Result.isFailure(Transition.step(t, { box: undefined }, { box: null }))).toBe(true)
-    expect(Verdict.isTrue(Abstract.checkTransition(State, t))).toBe(false)
+    expect(Transition.run(t, { box: undefined }, { box: null })).toEqual(
+      Result.succeed({ box: undefined }),
+    )
+    expect(Verdict.isTrue(Abstract.checkTransition(State, t))).toBe(true)
   })
 
   it('proves True for optionalKey(Box) <- optionalKey(Box) when Opt.isNone(state.box)', () => {

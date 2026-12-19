@@ -157,6 +157,14 @@ describe("a Machine.each child's Schema holds at the row it steps (#876)", () =>
       { _tag: 'Field', name: 'a' },
     ],
   })
+  const startRefusedAt = (key: string) => ({
+    _tag: 'State',
+    at: [
+      { _tag: 'Field', name: 'items' },
+      { _tag: 'Key', key },
+      { _tag: 'Field', name: 'a' },
+    ],
+  })
   const itemsOf = (state: typeof Outer.Type) => Keyed.toArray(state.items)
 
   it('Machine.dispatch over a Path refuses the row the child Schema rejects, and checks no other row', () => {
@@ -164,12 +172,14 @@ describe("a Machine.each child's Schema holds at the row it steps (#876)", () =>
     const five = Machine.dispatch(ByPath, outer, { _tag: 'SetFive', input: { id: 'x' } })
     expect(Result.isFailure(five) && five.failure.why).toEqual(refusedAt([], 'x'))
     const fiveOnY = Machine.dispatch(ByPath, outer, { _tag: 'SetFive', input: { id: 'y' } })
-    expect(Result.isFailure(fiveOnY) && fiveOnY.failure.why).toEqual(refusedAt([], 'y'))
-    // Row `y` is out of the child's Schema, but a step on `x` does not read it.
+    // Row `y` is out of the child's Schema before the step: the start's fault (row 291).
+    expect(Result.isFailure(fiveOnY) && fiveOnY.failure.why).toEqual(startRefusedAt('y'))
+    // A step on `x` does not read row `y`.
     const one = Machine.dispatch(ByPath, outer, { _tag: 'SetOne', input: { id: 'x' } })
     expect(itemsOf(Result.getOrThrow(one).state)).toEqual(rows)
+    // A child is not stepped from a row outside its Schema, so none is "repaired" by a step.
     const oneOnY = Machine.dispatch(ByPath, outer, { _tag: 'SetOne', input: { id: 'y' } })
-    expect(itemsOf(Result.getOrThrow(oneOnY).state)).toEqual([start, { id: 'y', a: 1 }])
+    expect(Result.isFailure(oneOnY) && oneOnY.failure.why).toEqual(startRefusedAt('y'))
   })
 
   it("checks the child's Schema on the row the step changed, never on every row", () => {
@@ -208,7 +218,7 @@ describe("a Machine.each child's Schema holds at the row it steps (#876)", () =>
     const five = Machine.dispatch(BySchema, open, { _tag: 'SetFive', input: { id: 'x' } })
     expect(Result.isFailure(five) && five.failure.why).toEqual(refusedAt([], 'x'))
     const one = Machine.dispatch(BySchema, open, { _tag: 'SetOne', input: { id: 'y' } })
-    expect(Result.isSuccess(one)).toBe(true)
+    expect(Result.isFailure(one) && one.failure.why._tag).toBe('State')
   })
 
   it('Compile.machine of an each refuses as the machine does', () => {
@@ -217,7 +227,7 @@ describe("a Machine.each child's Schema holds at the row it steps (#876)", () =>
     const five = compiled(outer, { _tag: 'SetFive', input: { id: 'x' } })
     expect(five.ok ? five.state : five.why).toEqual(refusedAt([], 'x'))
     const one = compiled(outer, { _tag: 'SetOne', input: { id: 'y' } })
-    expect(one.ok ? one.state.items.toArray() : one.why).toEqual([start, { id: 'y', a: 1 }])
+    expect(one.ok ? one.state.items.toArray() : one.why).toEqual(startRefusedAt('y'))
   })
 
   it("a child write the each patch fold checks itself (a field under the row) keeps the child's Schema", () => {

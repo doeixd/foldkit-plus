@@ -93,10 +93,11 @@ describe('H1: Machine.each eachGuardFold.judge matches Transition.step', () => {
           { id: 'a', ok },
         ],
       }
+      // The step refuses the plain-array start itself (row 291); `can` reads only the guard.
       const stepped = Transition.step(parent.transitions.Act, state as never, input)
       expect(stepped).toMatchObject({
         failure: {
-          why: { _tag: 'GuardRefused', refusal: { reason: 'duplicate-key', at: 'keyed' } },
+          why: { _tag: 'State' },
         },
       })
 
@@ -130,7 +131,7 @@ describe('H1: Machine.each eachGuardFold.judge matches Transition.step', () => {
     }
     const nulStep = Transition.step(strParent.transitions.Act, nulState as never, { id: 'a' })
     expect(nulStep).toMatchObject({
-      failure: { why: { _tag: 'GuardRefused', refusal: { reason: 'unportable', at: 'eq.is' } } },
+      failure: { why: { _tag: 'State' } },
     })
     const nulCan = Transition.can(strParent.transitions.Act, {
       state: nulState as never,
@@ -165,7 +166,7 @@ describe('H1: Machine.each eachGuardFold.judge matches Transition.step', () => {
     }
     const nanStep = Transition.step(numParent.transitions.Act, nanState as never, { id: 1 })
     expect(nanStep).toMatchObject({
-      failure: { why: { _tag: 'GuardRefused', refusal: { reason: 'non-finite', at: 'eq.is' } } },
+      failure: { why: { _tag: 'State' } },
     })
     const nanCan = Transition.can(numParent.transitions.Act, {
       state: nanState as never,

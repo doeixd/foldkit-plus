@@ -234,7 +234,7 @@ export default [
     edits: [
       {
         file: rows,
-        find: '        const kept = holdAt(record[field], inner, prevField, state, false, false)',
+        find: '        const kept = holdAt(\n          record[field],\n          inner,\n          hasField ? prevRec[field] : undefined,\n          state,\n          prevRec === undefined,\n          !hasField,\n        )',
         replace: '        const kept = record[field]',
       },
     ],

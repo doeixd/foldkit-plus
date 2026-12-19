@@ -138,6 +138,8 @@ const tagOf = (value: unknown, tag: string): unknown =>
 /** Where `value` breaks what `plan` says it holds; `state` is the whole state, for `ByVariant`. */
 const breaks = (plan: HoldPlan, value: unknown, state: unknown): Option.Option<string> =>
   HoldPlan.$match(plan, {
+    Absence: ({ inner }) =>
+      value === null || Option.isNone(inner) ? Option.none() : breaks(inner.value, value, state),
     Option: ({ inner, onlyIfOption }) => {
       if (onlyIfOption === true || value === undefined) return Option.none()
       if (!Option.isOption(value)) return Option.some('an Option the step stored unwrapped')
@@ -191,6 +193,7 @@ const breaks = (plan: HoldPlan, value: unknown, state: unknown): Option.Option<s
 const countShapes = (plan: HoldPlan, seen: Map<HoldPlan['_tag'], number>): void => {
   seen.set(plan._tag, (seen.get(plan._tag) ?? 0) + 1)
   HoldPlan.$match(plan, {
+    Absence: ({ inner }) => Option.map(inner, each => countShapes(each, seen)),
     Option: ({ inner }) => Option.map(inner, each => countShapes(each, seen)),
     Keyed: ({ row }) => Option.map(row, each => countShapes(each, seen)),
     Set: ({ element }) => Option.map(element, each => countShapes(each, seen)),

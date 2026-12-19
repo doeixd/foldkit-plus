@@ -74,7 +74,7 @@ const expandNonNullBranches = (
   return [cur]
 }
 
-const stepAstField = (
+export const stepAstField = (
   asts: ReadonlyArray<SchemaAST.AST>,
   name: string | symbol,
 ): ReadonlyArray<SchemaAST.AST> => {
@@ -93,7 +93,7 @@ const stepAstField = (
   return next
 }
 
-const stepAstElement = (
+export const stepAstElement = (
   asts: ReadonlyArray<SchemaAST.AST>,
   index?: number,
 ): ReadonlyArray<SchemaAST.AST> => {

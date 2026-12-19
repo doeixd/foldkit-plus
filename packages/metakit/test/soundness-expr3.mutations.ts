@@ -86,7 +86,7 @@ export default [
   mutation(
     "H4: arr.with skips its element's hold plan",
     'ops/arrIndex.ts',
-    '    const plan = value === null ? Option.none() : compileHoldPlan(element.value, [])',
+    '    const plan = writePlanOf(element.value, [])',
     '    const plan = Option.none()',
   ),
   mutation(

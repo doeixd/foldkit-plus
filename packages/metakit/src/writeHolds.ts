@@ -7,9 +7,19 @@
  * step time and without importing keyed-list, key-codec, or set modules.
  */
 import { Data, Equal, Option } from 'effect'
+import {
+  absenceKinds,
+  heldAbsence,
+  leftOut,
+  nullRefused,
+  storedAbsence,
+  type AbsenceForms,
+  type AbsentWrite,
+} from './absenceWrite.js'
 import * as Node from './node.js'
 import { FieldHoldKey } from './nodeKey.js'
 import { textIdentity } from './nodeText.js'
+import { isTable, readerOf } from './loweredTable.js'
 import { isHeldList, readable, readAt } from './pathStore.js'
 import type { VariantTag } from './transitionShape.js'
 import { isPlainRecord, type FieldHoldMeta, type Holds, type WriteHolds } from './writeHoldRun.js'
@@ -22,8 +32,16 @@ export type { FieldHoldMeta, Holds, WriteHolds } from './writeHoldRun.js'
  * shared union fields with differing Schemas) after a write. Computed once per
  * Schema at definition time; never imports keyed-list, key-codec, or set
  * modules (each declaration carries its own constructor on its annotation).
+ * `Absence` says what a write of `null` stores at a place (`absentWriteOf`: a
+ * none, a null, the key left out, an undefined, or a refusal), the rest of the
+ * plan applying to any other value.
  */
 export type HoldPlan = Data.TaggedEnum<{
+  Absence: {
+    readonly write: AbsentWrite
+    readonly forms: AbsenceForms
+    readonly inner: Option.Option<HoldPlan>
+  }
   Option: {
     readonly inner: Option.Option<HoldPlan>
     readonly onlyIfOption?: boolean | undefined
@@ -70,6 +88,7 @@ export const containsKeyedOrSet = (plan: HoldPlan): boolean =>
   HoldPlan.$match(plan, {
     Keyed: () => true,
     Set: () => true,
+    Absence: ({ inner }) => Option.exists(inner, containsKeyedOrSet),
     Option: ({ inner }) => Option.exists(inner, containsKeyedOrSet),
     Array: ({ elements, rest }) =>
       elements.some(el => Option.exists(el, containsKeyedOrSet)) ||
@@ -87,6 +106,7 @@ export const containsKeyed = (plan: HoldPlan): boolean =>
   HoldPlan.$match(plan, {
     Keyed: () => true,
     Set: () => false,
+    Absence: ({ inner }) => Option.exists(inner, containsKeyed),
     Option: ({ inner }) => Option.exists(inner, containsKeyed),
     Array: ({ elements, rest }) =>
       elements.some(el => Option.exists(el, containsKeyed)) || Option.exists(rest, containsKeyed),
@@ -108,6 +128,7 @@ export const lowerablePlan = (plan: HoldPlan): Holds | undefined =>
     ByVariant: () => undefined,
     Option: () => undefined,
     Array: () => undefined,
+    Absence: ({ inner }) => (Option.isSome(inner) ? lowerablePlan(inner.value) : undefined),
     Keyed: ({ field, structured, keyed, row }): Holds | undefined =>
       Option.exists(row, containsKeyedOrSet)
         ? undefined
@@ -150,6 +171,7 @@ export const keyedPlacesPlan = (plan: HoldPlan): Holds | undefined =>
     Option: () => undefined,
     Array: () => undefined,
     ByVariant: () => undefined,
+    Absence: ({ inner }) => (Option.isSome(inner) ? keyedPlacesPlan(inner.value) : undefined),
     Keyed: ({ field, structured, keyed }): Holds | undefined => ({
       _tag: 'Keyed',
       field,
@@ -184,6 +206,11 @@ export const shiftHoldPlan = (plan: HoldPlan, prefix: ReadonlyArray<string>): Ho
   prefix.length === 0
     ? plan
     : HoldPlan.$match(plan, {
+        Absence: entry =>
+          HoldPlan.Absence({
+            ...entry,
+            inner: Option.map(entry.inner, p => shiftHoldPlan(p, prefix)),
+          }),
         Option: entry =>
           HoldPlan.Option({
             ...entry,
@@ -228,11 +255,8 @@ const applyOptionPlan = (
   onlyIfOption: boolean | undefined,
   previous: unknown,
   state: unknown,
-  atTargetRoot: boolean,
-  absent: boolean,
 ): unknown => {
   if (onlyIfOption === true && !Option.isOption(value)) return value
-  if (atTargetRoot && absent && value === null) return null
   if (value === undefined) return undefined
   const prevIsOpt = Option.isOption(previous)
   const prevInner = prevIsOpt ? readable(previous) : undefined
@@ -271,7 +295,9 @@ const applySetPlan = (
     if (Option.isNone(elementPlan)) return setHold(value, previous)
     let next: Array<unknown> | undefined
     for (let i = 0; i < value.length; i++) {
-      const kept = applyHoldPlan(value[i], elementPlan.value, undefined, state, false, false)
+      const kept = positioned(
+        applyHoldPlan(value[i], elementPlan.value, undefined, state, false, false),
+      )
       if (Node.isRefusal(kept)) return kept
       if (Object.is(kept, value[i])) continue
       next ??= value.slice()
@@ -284,7 +310,9 @@ const applySetPlan = (
     const items: Array<unknown> = []
     let changed = false
     for (const item of value) {
-      const kept = applyHoldPlan(item, elementPlan.value, undefined, state, false, false)
+      const kept = positioned(
+        applyHoldPlan(item, elementPlan.value, undefined, state, false, false),
+      )
       if (Node.isRefusal(kept)) return kept
       if (!Object.is(kept, item)) changed = true
       items.push(kept)
@@ -292,6 +320,48 @@ const applySetPlan = (
     return setHold(changed ? items : value, previous)
   }
   return value
+}
+
+const noneOrRefuses = (plan: Option.Option<HoldPlan>): boolean =>
+  Option.isNone(plan) || onlyRefuses(plan.value)
+
+/**
+ * Whether `plan` only refuses a `null` where its place holds no absence, and
+ * otherwise gives every value back as it is: no held form to rebuild, no
+ * absence to store. A list whose rows hold such a plan need not be walked
+ * whole on a write; only the rows the write changed are checked.
+ */
+export const onlyRefuses = (plan: HoldPlan): boolean =>
+  HoldPlan.$match(plan, {
+    Absence: ({ write, inner }) => write === 'refused' && noneOrRefuses(inner),
+    Fields: ({ fields, rest }) =>
+      fields.every(([, inner]) => onlyRefuses(inner)) && noneOrRefuses(rest),
+    Array: ({ elements, rest }) => elements.every(noneOrRefuses) && noneOrRefuses(rest),
+    Option: () => false,
+    Keyed: () => false,
+    Set: () => false,
+    Variants: () => false,
+    ByVariant: () => false,
+    Union: () => false,
+  })
+
+/**
+ * The rows `value` holds that `previous` did not, where both are lists the
+ * table module made and it can tell (`TableReader.since`); undefined
+ * otherwise, so the caller reads every row.
+ */
+const changedRows = (
+  value: unknown,
+  previous: unknown,
+): ReadonlyArray<readonly [unknown, unknown]> | undefined => {
+  const reader = readerOf(value)
+  const earlier = readable(previous)
+  return reader === undefined ||
+    !isTable(value) ||
+    !isTable(earlier) ||
+    readerOf(earlier) === undefined
+    ? undefined
+    : reader.since(value, earlier)
 }
 
 const applyKeyedPlan = (
@@ -308,6 +378,20 @@ const applyKeyedPlan = (
     isHeldList(value) && value.keyField === field && value.structured === structuredRef
   // Fast O(1) path: a matching HeldList whose rows carry no nested held forms needs no scan.
   if (alreadyKeyed && Option.isNone(rowPlan)) return value
+  // A row plan that only refuses a null its place cannot hold checks only the rows the write
+  // changed, where the list can tell which those are; it rebuilds nothing.
+  if (alreadyKeyed && Option.isSome(rowPlan) && onlyRefuses(rowPlan.value)) {
+    const fresh = changedRows(value, previous)
+    if (fresh !== undefined) {
+      for (let at = 0; at < fresh.length; at++) {
+        const kept = positioned(
+          applyHoldPlan(fresh[at]![1], rowPlan.value, undefined, state, false, false),
+        )
+        if (Node.isRefusal(kept)) return kept
+      }
+      return value
+    }
+  }
 
   const holdRows = (
     rows: ReadonlyArray<unknown>,
@@ -334,7 +418,7 @@ const applyKeyedPlan = (
         )
         if (Option.isSome(looked)) prevRow = looked.value
       }
-      const kept = applyHoldPlan(row, rowPlan.value, prevRow, state, false, false)
+      const kept = positioned(applyHoldPlan(row, rowPlan.value, prevRow, state, false, false))
       if (Node.isRefusal(kept)) return kept
       if (Object.is(kept, row)) continue
       next ??= rows.slice()
@@ -373,7 +457,16 @@ const applyArrayPlan = (
   for (let i = 0; i < value.length; i++) {
     const slot = i < elements.length ? elements[i]! : rest
     if (Option.isNone(slot)) continue
-    const kept = applyHoldPlan(value[i], slot.value, prevArr?.[i], state, false, false)
+    const kept = positioned(
+      applyHoldPlan(
+        value[i],
+        slot.value,
+        prevArr?.[i],
+        state,
+        prevArr === undefined,
+        prevArr === undefined || i >= prevArr.length,
+      ),
+    )
     if (Node.isRefusal(kept)) return kept
     if (Object.is(kept, value[i])) continue
     next ??= value.slice()
@@ -422,41 +515,75 @@ const applyFieldsPlan = (
   let next: Record<string, unknown> | undefined
   for (const [field, inner] of fields) {
     if (!Object.hasOwn(record, field)) continue
-    const prevField =
-      prevRec !== undefined && Object.hasOwn(prevRec, field) ? prevRec[field] : undefined
-    const kept = applyHoldPlan(record[field], inner, prevField, state, false, false)
+    const hasField = prevRec !== undefined && Object.hasOwn(prevRec, field)
+    const kept = applyHoldPlan(
+      record[field],
+      inner,
+      hasField ? prevRec[field] : undefined,
+      state,
+      prevRec === undefined,
+      !hasField,
+    )
     if (Node.isRefusal(kept)) return kept
     if (Object.is(kept, record[field])) continue
     next ??= { ...record }
-    setOwn(next, field, kept)
+    if (kept === leftOut) Reflect.deleteProperty(next, field)
+    else setOwn(next, field, kept)
   }
   if (Option.isSome(rest)) {
     for (const key of Object.keys(record)) {
       if (known.has(key)) continue
-      const prevField =
-        prevRec !== undefined && Object.hasOwn(prevRec, key) ? prevRec[key] : undefined
-      const kept = applyHoldPlan(record[key], rest.value, prevField, state, false, false)
+      const hasField = prevRec !== undefined && Object.hasOwn(prevRec, key)
+      const kept = applyHoldPlan(
+        record[key],
+        rest.value,
+        hasField ? prevRec[key] : undefined,
+        state,
+        prevRec === undefined,
+        !hasField,
+      )
       if (Node.isRefusal(kept)) return kept
       if (Object.is(kept, record[key])) continue
       next ??= { ...record }
-      setOwn(next, key, kept)
+      if (kept === leftOut) Reflect.deleteProperty(next, key)
+      else setOwn(next, key, kept)
     }
   }
   return next ?? record
 }
 
-/** Execute `plan` on a written `value`, preserving no-op reference identity against `previous`. */
+/** What a list position, a set element or a keyed row holds of `kept`: no key to leave out, so a left-out key refuses. */
+const positioned = (kept: unknown): unknown =>
+  kept === leftOut
+    ? nullRefused('null written at a list position, which has no key to leave out')
+    : kept
+
+/**
+ * Execute `plan` on a written `value`, preserving no-op reference identity
+ * against `previous`; `absent` where the place's key is left out now, and
+ * `fresh` where it lies in a record or list no earlier one stood for (a
+ * `Rec.make` field, a variant entered), whose null takes `storedAbsence`.
+ * Gives `leftOut` where the place's key is to be left out (`Absence`).
+ */
 export const applyHoldPlan = (
   value: unknown,
   plan: HoldPlan,
   previous?: unknown,
   state?: unknown,
-  atTargetRoot = true,
+  fresh = false,
   absent = false,
 ): unknown =>
   HoldPlan.$match(plan, {
+    Absence: ({ write, forms, inner }) =>
+      value === null
+        ? absent && fresh
+          ? storedAbsence(write)
+          : heldAbsence(forms, write, previous, !absent)
+        : Option.isSome(inner)
+          ? applyHoldPlan(value, inner.value, previous, state, fresh, absent)
+          : value,
     Option: ({ inner, onlyIfOption }) =>
-      applyOptionPlan(value, inner, onlyIfOption, previous, state, atTargetRoot, absent),
+      applyOptionPlan(value, inner, onlyIfOption, previous, state),
     Keyed: ({ field, structuredRef, keyed, row, fallbackOnIllTyped }) =>
       applyKeyedPlan(value, field, structuredRef, keyed, row, fallbackOnIllTyped, previous, state),
     Set: ({ hold: setHold, element }) => applySetPlan(value, setHold, element, previous, state),
@@ -486,11 +613,11 @@ export const applyHoldPlan = (
       const matched = members.find(([each]) => Object.is(each, currentTag))
       return matched === undefined
         ? value
-        : applyHoldPlan(value, matched[1], previous, state, atTargetRoot, absent)
+        : applyHoldPlan(value, matched[1], previous, state, fresh, absent)
     },
     Union: ({ members }) => {
       for (const member of members) {
-        const next = applyHoldPlan(value, member, previous, state, atTargetRoot, absent)
+        const next = applyHoldPlan(value, member, previous, state, fresh, absent)
         if (Node.isRefusal(next) || !Object.is(next, value)) return next
       }
       return value
@@ -502,7 +629,7 @@ export const makeWriteHolds = (plan: HoldPlan): WriteHolds => ({
   plan: lowerablePlan(plan),
   held: plan,
   hold: (value, previous, state, absent) =>
-    applyHoldPlan(value, plan, previous, state, true, absent ?? false),
+    applyHoldPlan(value, plan, previous, state, false, absent ?? false),
   shift: prefix => makeWriteHolds(shiftHoldPlan(plan, prefix)),
 })
 
@@ -526,6 +653,12 @@ export const makeSetHold =
 
 /** Canonical JSON-portable description of a `HoldPlan`, for `Node.key`, `Artifact.fingerprint`, and wire round-trip. */
 export type HoldPlanDescriptor =
+  | {
+      readonly _tag: 'Absence'
+      readonly write: AbsentWrite
+      readonly forms: ReadonlyArray<keyof AbsenceForms>
+      readonly inner: HoldPlanDescriptor | null
+    }
   | {
       readonly _tag: 'Option'
       readonly inner: HoldPlanDescriptor | null
@@ -566,6 +699,12 @@ export type HoldPlanDescriptor =
 /** Serialize `plan` to its canonical JSON-portable descriptor. */
 export const describeHoldPlan = (plan: HoldPlan): HoldPlanDescriptor =>
   HoldPlan.$match(plan, {
+    Absence: ({ write, forms, inner }): HoldPlanDescriptor => ({
+      _tag: 'Absence',
+      write,
+      forms: absenceKinds.filter(kind => forms[kind]),
+      inner: Option.isSome(inner) ? describeHoldPlan(inner.value) : null,
+    }),
     Option: ({ inner, onlyIfOption }): HoldPlanDescriptor => ({
       _tag: 'Option',
       inner: Option.isSome(inner) ? describeHoldPlan(inner.value) : null,
@@ -614,8 +753,12 @@ export const describeHoldPlan = (plan: HoldPlan): HoldPlanDescriptor =>
 const directKeyedMeta = (
   plan: HoldPlan,
 ): { readonly field: string; readonly structured: boolean } | undefined => {
+  // A keyed field's null write refuses before any list is built: the list's plan is the rest.
+  if (HoldPlan.$is('Absence')(plan))
+    return Option.isSome(plan.inner) ? directKeyedMeta(plan.inner.value) : undefined
+  // A row plan that only refuses a null rebuilds no row: the list is keyed directly all the same.
   if (HoldPlan.$is('Keyed')(plan)) {
-    return Option.isNone(plan.row) && plan.fallbackOnIllTyped !== true
+    return noneOrRefuses(plan.row) && plan.fallbackOnIllTyped !== true
       ? { field: plan.field, structured: Boolean(plan.structured) }
       : undefined
   }
@@ -624,7 +767,7 @@ const directKeyedMeta = (
     plan.onlyIfOption !== true &&
     Option.isSome(plan.inner) &&
     HoldPlan.$is('Keyed')(plan.inner.value) &&
-    Option.isNone(plan.inner.value.row) &&
+    noneOrRefuses(plan.inner.value.row) &&
     plan.inner.value.fallbackOnIllTyped !== true
   ) {
     return {
@@ -643,7 +786,7 @@ export const isPlainOptionPlan = (plan: HoldPlan): boolean =>
 const makeFieldHoldMeta = (plan: HoldPlan): FieldHoldMeta => {
   const keyed = directKeyedMeta(plan)
   return {
-    hold: value => applyHoldPlan(value, plan, undefined, undefined, true, false),
+    hold: value => applyHoldPlan(value, plan, undefined, undefined, true, true),
     plan,
     descriptor: describeHoldPlan(plan),
     ...(keyed === undefined ? {} : keyed),
@@ -676,6 +819,9 @@ const structuredRefsOf = (plan: HoldPlan, out: Array<unknown>): void => {
     Keyed: ({ structured, structuredRef, row }) => {
       if (structured === true) out.push(structuredRef)
       if (Option.isSome(row)) structuredRefsOf(row.value, out)
+    },
+    Absence: ({ inner }) => {
+      if (Option.isSome(inner)) structuredRefsOf(inner.value, out)
     },
     Option: ({ inner }) => {
       if (Option.isSome(inner)) structuredRefsOf(inner.value, out)

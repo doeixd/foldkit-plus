@@ -75,8 +75,9 @@ it('takes a valid projection and refuses an invalid one, by the projection Schem
     _tag: 'Invalid',
     at: [Path.Segment.Field({ name: 'price' })],
   })
-  // The state Schema refuses the projection itself: the page holds no secret and no box.
-  expect(whyOf(step(Reprice, plan.state, { price: 5 }))).toMatchObject({ _tag: 'Invalid' })
+  // The state Schema refuses the projection itself, as a start (row 291): the page holds no
+  // secret and no box.
+  expect(whyOf(step(Reprice, plan.state, { price: 5 }))).toMatchObject({ _tag: 'State' })
 })
 
 it('keeps whole a node whose check reads across its parts', () => {

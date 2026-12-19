@@ -1228,9 +1228,9 @@ describe('a state is the copy a step checked (row 240)', () => {
       input: B,
       apply: ({ state, input }) => [Transition.set(state.b, input.b)],
     })
-    // A start a caller read off the wire, which no type stands for.
+    // A start a caller read off the wire, which no type stands for: refused as the start (row 291).
     expect(reason(Transition.step(SetB, JSON.parse('{ "t": [1], "b": 0 }'), { b: 1 }))).toBe(
-      'the next state is not a value of its Schema at t.1',
+      'the state is not a value of its Schema at t.1',
     )
   })
 
@@ -1291,7 +1291,7 @@ describe('a state is the copy a step checked (row 240)', () => {
     expect(Result.isSuccess(second) && second.success.state).toBe(first.success.state)
   })
 
-  it('a step that changes nothing makes no state: it hands back the one the caller built, refused or not', () => {
+  it('a step that changes nothing makes no state: it hands back the one the caller built, once admitted', () => {
     const State = Schema.Struct({ a: Schema.Struct({ n: Positive }), b: Int })
     const SetB = Transition.make({
       state: State,
@@ -1312,10 +1312,12 @@ describe('a state is the copy a step checked (row 240)', () => {
       false,
     ])
     expect(Object.isFrozen(changed.success.state)).toBe(true)
-    // And refuses one it cannot admit, which a no-op handed back unchecked.
+    // And refuses one it cannot admit, a no-op too, as the start's fault (row 291).
     const bad = { a: { n: -1 }, b: 0 }
-    expect(Result.isSuccess(Transition.step(SetB, bad, { b: 0 }))).toBe(true)
-    expect(Result.isFailure(Transition.step(SetB, bad, { b: 1 }))).toBe(true)
+    const refusedStart = (stepped: Result.Result<unknown, Transition.Refused>) =>
+      Result.isFailure(stepped) && stepped.failure.why._tag
+    expect(refusedStart(Transition.step(SetB, bad, { b: 0 }))).toBe('State')
+    expect(refusedStart(Transition.step(SetB, bad, { b: 1 }))).toBe('State')
   })
 
   it('the lowered check hands back a state no write changed, and checks one a write did', () => {

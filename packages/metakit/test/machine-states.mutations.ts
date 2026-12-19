@@ -60,7 +60,7 @@ export default [
     edits: [
       {
         file: '../src/transitionAssemble.ts',
-        find: '  const rootPlan = Option.flatMap(state, ast => compileHoldPlan(ast, []))',
+        find: '  const rootPlan = Option.flatMap(state, ast => writePlanOf(ast, []))',
         replace: '  const rootPlan = Option.none<import("./writeHoldsOf.js").CompiledHold>()',
       },
     ],

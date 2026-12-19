@@ -1,29 +1,20 @@
 /**
  * Mutations proving the null-write tests catch each part of the fit of a null
- * written onto an optional key:
+ * written onto a place that holds an absence, and one that holds none:
  *   `pnpm mutate packages/metakit/test/prove-optional-null-write.mutations.ts`
  */
 const tests = ['packages/metakit/test/prove-optional-null-write.test.ts']
 
 export default [
   {
-    name: 'the prover lets null onto an optional key fit where the key is held',
+    name: 'the prover refuses a null onto a place that holds an absence',
+    survives:
+      "Prove.transition asks the checker first, and the checker proves each of this file's null writes onto an absence before the solver reads `nullFits`",
     edits: [
       {
         file: '../src/prove/fits.ts',
-        find: '    whereAbsent: () => call(isNullOp, Node.Path({ segments: info.segments, ast: Option.none() })),',
-        replace: '    whereAbsent: () => true,',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'the prover reads an optional key that takes undefined as absent where it reads null',
-    edits: [
-      {
-        file: '../src/prove/shape.ts',
-        find: '  else if (optional && !admitsUndefined) nullWrite',
-        replace: '  else if (optional) nullWrite',
+        find: "const nullFits = (info: PathInfo): boolean => info.nullWrite === 'fits'",
+        replace: 'const nullFits = (info: PathInfo): boolean => false',
       },
     ],
     tests,
@@ -34,30 +25,20 @@ export default [
     edits: [
       {
         file: '../src/prove/fits.ts',
-        find: '    refused: () => false,',
-        replace: '    refused: () => true,',
+        find: "const nullFits = (info: PathInfo): boolean => info.nullWrite === 'fits'",
+        replace: 'const nullFits = (info: PathInfo): boolean => true',
       },
     ],
     tests,
   },
   {
-    name: 'the checker refutes a literal null onto an optional key whatever its presence',
+    name: 'the checker refutes a literal null onto an Option it stores as a none',
     edits: [
       {
         file: '../src/abstract/fits.ts',
-        find: 'if ((literal ?? null) !== null || !absence.forms.omitted) return refuted()',
-        replace: 'if (true) return refuted()',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'the checker proves a literal null onto an optional key it knows is held',
-    edits: [
-      {
-        file: '../src/abstract/fits.ts',
-        find: "          onSome: absent =>\n            !absent\n              ? refuted()\n              : absence.nullWrite === 'whereAbsent'\n                ? proved('zone')\n                : undecided('imprecise', `${nullMsg} omitted`, Path.format(info.segments)),",
-        replace: "          onSome: () => proved('zone'),",
+        find: '        return acceptsNull && takesExactly(info.ast, storedAbsence(absence.absentWrite))',
+        replace:
+          '        return false && takesExactly(info.ast, storedAbsence(absence.absentWrite))',
       },
     ],
     tests,

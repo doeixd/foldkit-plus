@@ -1,7 +1,7 @@
 import { Option, Schema, SchemaAST } from 'effect'
 import type { Slice } from '../abstract/check.js'
 import { absentForms, type Absent } from '../abstract/readers.js'
-import { absenceOf } from '../absence.js'
+import { absenceOf, type AbsentWrite, type NullWritePolicy } from '../absence.js'
 import * as Node from '../node.js'
 import { isFiniteNumber, isInteger } from '../schemaAdmits.js'
 import { lengthIn, numberShape, type End, type NumberShape } from '../passes/shapeSchema.js'
@@ -18,13 +18,8 @@ export interface PathInfo {
   readonly ast: SchemaAST.AST
   /** The flags any of which makes a read of this path null: its ancestors' and its own. */
   readonly flags: ReadonlyArray<string>
-  /**
-   * What a write of null here leaves (`writeAt`): `fits` where the Schema takes
-   * null or stores an `Option`; `whereAbsent` on an optional key that takes
-   * neither null nor undefined, where null written onto an absent key leaves
-   * it out and onto a held one stays and is refused; `refused` otherwise.
-   */
-  readonly nullWrite: NullWrite
+  /** What a write of null here leaves (`absenceOf`'s `nullWrite`): `fits` where the place holds any absence, else `refused`. */
+  readonly nullWrite: NullWritePolicy
   /** The ways the field itself, not a parent, holds no value. */
   readonly absent: Absent
   readonly literals: ReadonlyArray<string | number | boolean>
@@ -115,12 +110,10 @@ const oneRow = (segments: ReadonlyArray<string>): Option.Option<BoundedList> =>
     positionFlags: [[0, `pos:${Path.format(positionSegments(segments, 0))}`]],
   })
 
-export type NullWrite = 'fits' | 'whereAbsent' | 'refused'
-
-/** A path that may read as null, and what a witness writes there: null, undefined, omitted, or Option.none(). */
+/** A path that may read as null, and what a witness writes there: what a write of null stores (`absenceOf`'s `absentWrite`). */
 interface Absence {
   readonly segments: ReadonlyArray<string>
-  readonly as: 'null' | 'undefined' | 'omitted' | 'none'
+  readonly as: Exclude<AbsentWrite, 'refused'>
   readonly always: boolean
 }
 
@@ -333,20 +326,14 @@ const readShape = (
     }
     present = [current]
   }
-  const mayBeAbsent = admitsNull || optional || admitsUndefined || isOption
+  const mayBeAbsent = kernel.mayBeAbsent || optional
   const flag = `absent:${name}`
   const flags = mayBeAbsent ? [...above, flag] : above
-  if (mayBeAbsent) {
-    shape.absences.set(flag, {
-      segments,
-      as: isOption ? 'none' : admitsNull ? 'null' : admitsUndefined ? 'undefined' : 'omitted',
-      always: present.length === 0,
-    })
+  // A field that may be absent holds some absence, so a null written there is never refused.
+  if (mayBeAbsent && kernel.absentWrite !== 'refused') {
+    shape.absences.set(flag, { segments, as: kernel.absentWrite, always: present.length === 0 })
   }
-  let nullWrite: NullWrite = 'refused'
-  if (admitsNull || isOption) nullWrite = 'fits'
-  // An optional key that takes undefined may hold it, and null written onto a held key stays.
-  else if (optional && !admitsUndefined) nullWrite = 'whereAbsent'
+  const { nullWrite } = kernel
   const inner = present.length === 1 ? present[0]! : current
   const info = (sort: Sort, more?: Partial<PathInfo>): void => {
     shape.paths.set(name, {
@@ -548,7 +535,7 @@ const readVariants = (
     if (absentAtAll(type)) return false
     const flag = `absent:${Path.format(child)}`
     read.push(() => {
-      shape.absences.set(flag, { segments: child, as: 'omitted', always: false })
+      shape.absences.set(flag, { segments: child, as: 'omit', always: false })
       shape.variants.push({
         flag,
         tag: Path.format([...segments, tag]),

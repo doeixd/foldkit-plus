@@ -223,6 +223,8 @@ const stepAsOutcome = <S, I, E, Sup>(
           }
         case 'Unwritable':
           return { ok: false, why: { _tag: 'Unwritable', target: w.target, detail: w.detail } }
+        case 'State':
+          return { ok: false, why: { _tag: 'State', at: w.at } }
         case 'Invalid':
           return { ok: false, why: { _tag: 'Invalid', origin: w.origin, at: w.at } }
         case 'Unreadable':
@@ -425,19 +427,40 @@ describe('H1 & H2: observedPlanOf preserves every HoldPlan field (onlyIfOption, 
     const PlainSome = Schema.Struct({ _tag: Schema.Literal('Some'), value: Schema.Int })
     const PlainNone = Schema.Struct({ _tag: Schema.Literal('None') })
 
+    /** Whether `plan` holds anything an observed plan carries: a keyed list, a set or an Option somewhere. */
+    const projects = (plan: HoldPlan): boolean =>
+      HoldPlan.$match(plan, {
+        Absence: ({ inner }) => Option.exists(inner, projects),
+        Option: () => true,
+        Keyed: () => true,
+        Set: () => true,
+        Array: ({ elements, rest }) =>
+          elements.some(each => Option.exists(each, projects)) || Option.exists(rest, projects),
+        Fields: ({ fields, rest }) =>
+          fields.some(([, inner]) => projects(inner)) || Option.exists(rest, projects),
+        Variants: ({ members }) => members.some(([, inner]) => projects(inner)),
+        ByVariant: () => false,
+        Union: ({ members }) => members.some(projects),
+      })
+
     const checkPlanCorrespondence = (
       hold: HoldPlan,
       obs: ObservedPlan | undefined,
       at: string,
     ): void => {
       HoldPlan.$match(hold, {
+        Absence: ({ inner }) => {
+          if (Option.isSome(inner) && projects(inner.value))
+            checkPlanCorrespondence(inner.value, obs, at)
+          else expect(obs, `${at}: an absence step alone observes nothing`).toBeUndefined()
+        },
         Option: ({ inner, onlyIfOption }) => {
           expect(obs?._tag, `${at}: Option tag`).toBe('Option')
           if (obs?._tag !== 'Option') return
           expect(obs.onlyIfOption === true, `${at}: Option.onlyIfOption`).toBe(
             onlyIfOption === true,
           )
-          if (Option.isSome(inner)) {
+          if (Option.isSome(inner) && projects(inner.value)) {
             expect(obs.inner, `${at}: Option.inner present`).toBeDefined()
             checkPlanCorrespondence(inner.value, obs.inner, `${at}.inner`)
           } else {
@@ -447,7 +470,7 @@ describe('H1 & H2: observedPlanOf preserves every HoldPlan field (onlyIfOption, 
         Set: ({ element }) => {
           expect(obs?._tag, `${at}: Set tag`).toBe('Set')
           if (obs?._tag !== 'Set') return
-          if (Option.isSome(element)) {
+          if (Option.isSome(element) && projects(element.value)) {
             expect(obs.element, `${at}: Set.element present`).toBeDefined()
             checkPlanCorrespondence(element.value, obs.element, `${at}.element`)
           } else {
@@ -462,7 +485,7 @@ describe('H1 & H2: observedPlanOf preserves every HoldPlan field (onlyIfOption, 
               obs.fallbackOnIllTyped === true,
               `${at}: KeyedStructured.fallbackOnIllTyped`,
             ).toBe(fallbackOnIllTyped === true)
-            if (Option.isSome(row)) {
+            if (Option.isSome(row) && projects(row.value)) {
               expect(obs.row, `${at}: KeyedStructured.row present`).toBeDefined()
               checkPlanCorrespondence(row.value, obs.row, `${at}.row`)
             } else {
@@ -475,7 +498,7 @@ describe('H1 & H2: observedPlanOf preserves every HoldPlan field (onlyIfOption, 
             expect(obs.fallbackOnIllTyped === true, `${at}: Keyed.fallbackOnIllTyped`).toBe(
               fallbackOnIllTyped === true,
             )
-            if (Option.isSome(row)) {
+            if (Option.isSome(row) && projects(row.value)) {
               expect(obs.row, `${at}: Keyed.row present`).toBeDefined()
               checkPlanCorrespondence(row.value, obs.row, `${at}.row`)
             } else {
@@ -495,7 +518,7 @@ describe('H1 & H2: observedPlanOf preserves every HoldPlan field (onlyIfOption, 
             const nonEmpty = elements
               .map((el, i) => [i, el] as const)
               .filter((entry): entry is readonly [number, Option.Some<HoldPlan>] =>
-                Option.isSome(entry[1]),
+                Option.exists(entry[1], projects),
               )
             expect(obs.elements.length, `${at}: Tuple.elements count`).toBe(nonEmpty.length)
             for (let k = 0; k < nonEmpty.length; k++) {
@@ -506,7 +529,7 @@ describe('H1 & H2: observedPlanOf preserves every HoldPlan field (onlyIfOption, 
                 `${at}[${nonEmpty[k]![0]}]`,
               )
             }
-            if (Option.isSome(rest)) {
+            if (Option.isSome(rest) && projects(rest.value)) {
               expect(obs.from, `${at}: Tuple.from`).toBe(elements.length)
               checkPlanCorrespondence(rest.value, obs.rest, `${at}.rest`)
             } else {
@@ -514,22 +537,25 @@ describe('H1 & H2: observedPlanOf preserves every HoldPlan field (onlyIfOption, 
             }
           }
         },
-        Fields: ({ fields, rest, known }) => {
+        Fields: ({ fields: all, rest, known }) => {
           expect(obs?._tag, `${at}: Fields tag`).toBe('Fields')
           if (obs?._tag !== 'Fields') return
+          // A field whose plan is only what a null write stores has nothing to observe.
+          const fields = all.filter(([, inner]) => projects(inner))
           expect(obs.fields.length, `${at}: Fields.fields count`).toBe(fields.length)
           for (let i = 0; i < fields.length; i++) {
             expect(obs.fields[i]![0], `${at}: Fields.fields[${i}].name`).toBe(fields[i]![0])
             checkPlanCorrespondence(fields[i]![1], obs.fields[i]![1], `${at}.${fields[i]![0]}`)
           }
-          if (Option.isSome(rest)) {
+          if (Option.isSome(rest) && projects(rest.value)) {
             checkPlanCorrespondence(rest.value, obs.rest, `${at}.*`)
             expect([...(obs.known ?? [])].sort(), `${at}: Fields.known`).toEqual([...known].sort())
           } else {
             expect(obs.rest, `${at}: Fields.rest absent`).toBeUndefined()
           }
         },
-        Variants: ({ tag, members }) => {
+        Variants: ({ tag, members: all }) => {
+          const members = all.filter(([, inner]) => projects(inner))
           expect(obs?._tag, `${at}: Variants tag`).toBe('Variants')
           if (obs?._tag !== 'Variants') return
           expect(obs.tag, `${at}: Variants.tag`).toBe(tag)
@@ -546,7 +572,13 @@ describe('H1 & H2: observedPlanOf preserves every HoldPlan field (onlyIfOption, 
         ByVariant: () => {
           throw new Error('ByVariant should not appear at root target []')
         },
-        Union: ({ members }) => {
+        Union: ({ members: all }) => {
+          // A member holding only what a null write stores observes nothing; one left is the union's own.
+          const members = all.filter(projects)
+          if (members.length === 1) {
+            checkPlanCorrespondence(members[0]!, obs, at)
+            return
+          }
           expect(obs?._tag, `${at}: Union tag`).toBe('Union')
           if (obs?._tag !== 'Union') return
           expect(obs.members.length, `${at}: Union.members count`).toBe(members.length)

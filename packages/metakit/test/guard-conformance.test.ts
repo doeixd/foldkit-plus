@@ -66,6 +66,7 @@ const atGuard = <S, I>(
         GuardRefused: (): Guarded => 'refused',
         Input: (): Guarded => 'holds',
         Supplied: (): Guarded => 'holds',
+        State: (): Guarded => 'holds',
         UnknownMessage: (): Guarded => 'holds',
         Evaluation: (): Guarded => 'holds',
         Unwritable: (): Guarded => 'holds',

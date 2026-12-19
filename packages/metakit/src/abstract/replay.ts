@@ -334,6 +334,21 @@ const replayStep = <S, I, Emit, Sup>(
   return { result, invalidOutput }
 }
 
+/** Whether a value the step evaluates before it writes (a write's, an emit's) refuses at `env`. */
+const valuesRefuse = <S, I, Emit, Sup>(
+  state: AbstractState,
+  transition: Transition<S, I, Emit, Sup>,
+  env: TransitionEnv<unknown, unknown, unknown>,
+): boolean => {
+  const refuses = (node: Node.Node) => Node.isRefusal(evalNode(node, env, state.foreign))
+  return (
+    transition.writes.some(write => refuses(write.value.node)) ||
+    transition.emits.some(
+      emit => Option.exists(emit.when, refuses) || emit.fields.some(([, node]) => refuses(node)),
+    )
+  )
+}
+
 export const transitionCounterexample = <S, I, Emit, Sup>(
   state: AbstractState,
   schema: Schema.Top,
@@ -341,9 +356,15 @@ export const transitionCounterexample = <S, I, Emit, Sup>(
 ): Option.Option<unknown> =>
   stepCounterexample(state, schema, transition, (env, check) => {
     const { result, invalidOutput } = replayStep(state, transition, env)
-    return Result.isSuccess(result)
-      ? invalid(check, result.success.state)
-      : Option.exists(invalidOutput, candidate => invalid(check, candidate))
+    if (Result.isSuccess(result)) return invalid(check, result.success.state)
+    // A write's own `Invalid` (a null its place holds no absence for) leaves no
+    // candidate: it counts where the Schema checked is the one the step keeps, and no value the
+    // step evaluated refused (an `Invalid` a step run inside one passes on is no write's).
+    return Option.isSome(invalidOutput)
+      ? invalid(check, invalidOutput.value)
+      : Why.$is('Invalid')(result.failure.why) &&
+          Option.exists(transition.stateSchema, bound => bound === schema) &&
+          !valuesRefuse(state, transition, env)
   })
 
 export const goalCounterexample = <S, I, Emit, Sup>(

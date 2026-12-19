@@ -60,13 +60,6 @@ const known: ReadonlyArray<Known> = [
     why: 'Visible publishes a refusal as the derived value',
   },
   {
-    issue: 792,
-    family: 'recordWrite',
-    readers: ['declared result'],
-    holds: /r\.x/,
-    why: 'Rec.with stores a logical null into a required UndefinedOr field',
-  },
-  {
     issue: 799,
     family: 'foldReadsOwnList',
     readers: ['kept, stepped'],

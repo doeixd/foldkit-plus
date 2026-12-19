@@ -140,8 +140,8 @@ export default [
     edits: [
       {
         file: stage,
-        find: '      const checked = owner.check(earlierAt(owner.at, before), held.value, state)\n',
-        replace: '      const checked = owner.check(earlierAt(owner.at, before), held.value)\n',
+        find: '    const checked = owner.check(earlierAt(owner.at, before), held.value, state)\n',
+        replace: '    const checked = owner.check(earlierAt(owner.at, before), held.value)\n',
       },
     ],
     tests,
@@ -151,8 +151,8 @@ export default [
     edits: [
       {
         file: stage,
-        find: '    return Result.succeed(next)\n  },\n  under',
-        replace: '    return Result.succeed(candidate)\n  },\n  under',
+        find: '  return Result.succeed(next)\n}\n',
+        replace: '  return Result.succeed(candidate)\n}\n',
       },
     ],
     tests,

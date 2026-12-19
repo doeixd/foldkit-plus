@@ -17,10 +17,11 @@ import {
   rowAt,
 } from './keyedTable.js'
 import { ABSENT, ill, isRefusal, Refusal, refusalOf } from './loweredBase.js'
+import { storedPlace } from './loweredPlaces.js'
 import { heldOf, keyFrom, rowKey } from './loweredScreen.js'
 import { plainOption } from './loweredOption.js'
 import { append, elementOf } from './loweredOps.js'
-import { setTableBuilder } from './loweredTable.js'
+import { readerOf, setTableBuilder } from './loweredTable.js'
 
 /** The rows of a fold's source: null gives null, and anything but a list is refused. */
 export const rows = (id: string, source: unknown): ReadonlyArray<unknown> | null => {
@@ -143,7 +144,7 @@ export const patch = (
   where: (row: unknown) => unknown,
   fields: ReadonlyArray<string>,
   set: (row: unknown) => ReadonlyArray<unknown>,
-  kept?: (row: unknown) => void,
+  kept?: (row: unknown, before: unknown) => void,
 ): ReadonlyArray<unknown> | null => {
   if (elements === null) return null
   let changed = false
@@ -151,7 +152,7 @@ export const patch = (
     if (!passes(where, row)) return row
     const next = patchRow('rows.patch', row, fields, set)
     if (next === row) return row
-    kept?.(next)
+    kept?.(next, row)
     changed = true
     return next
   })
@@ -240,6 +241,12 @@ export const rekeyed = (list: unknown, rows: unknown): unknown =>
  * a tagged union's `Variants`, a `ByVariant` dispatch against state, or a `Union`.
  */
 export type Plan =
+  | {
+      readonly _tag: 'Absence'
+      readonly write: 'none' | 'null' | 'omit' | 'undefined' | 'refused'
+      readonly forms: ReadonlyArray<'none' | 'null' | 'omitted' | 'undefined'>
+      readonly inner?: Plan | undefined
+    }
   | { readonly _tag: 'Option'; readonly inner?: Plan | undefined }
   | { readonly _tag: 'Keyed'; readonly field: string; readonly row?: Plan | undefined }
   | {
@@ -328,17 +335,90 @@ const tableByField = (keyField: string, rows: ReadonlyArray<unknown>): KeyedTabl
   }
 }
 
+/** Whether `plan` only refuses a null its place cannot hold, giving every other value back as it is (`writeHolds.onlyRefuses`). */
+const onlyRefuses = (plan: Plan | null | undefined): boolean => {
+  if (plan === undefined || plan === null) return true
+  switch (plan._tag) {
+    case 'Absence':
+      return plan.write === 'refused' && onlyRefuses(plan.inner)
+    case 'Fields':
+      return plan.fields.every(([, inner]) => onlyRefuses(inner)) && onlyRefuses(plan.rest)
+    case 'Array':
+      return (plan.elements ?? []).every(onlyRefuses) && onlyRefuses(plan.rest)
+    case 'Option':
+    case 'Keyed':
+    case 'Variants':
+    case 'ByVariant':
+    case 'Union':
+      return false
+  }
+}
+
+/** The site a refusal of a `null` its place cannot hold names, as `absenceShape.nullRefused` names it. */
+const nullSite = 'write'
+
+/** A list position, a set element or a keyed row: no key to leave out, so a left-out key refuses. */
+const positioned = (kept: unknown): unknown => {
+  if (kept === ABSENT)
+    throw new Refusal(
+      'ill-typed',
+      nullSite,
+      'null written at a list position, which has no key to leave out',
+    )
+  return kept
+}
+
+/**
+ * What a write of `null` stores where `plan` says the place holds absence: the
+ * absence the place holds already where admitted, else what `write` says
+ * (`ABSENT` for a key left out). The Effect-free mirror of
+ * `absenceShape.heldAbsence`, held to it by `test/hold-absence.test.ts`.
+ */
+const absenceHeld = (
+  plan: Extract<Plan, { readonly _tag: 'Absence' }>,
+  previous: unknown,
+  hasPrevious: boolean,
+  fresh: boolean,
+): unknown => {
+  const admits = (form: 'none' | 'null' | 'omitted' | 'undefined') => plan.forms.includes(form)
+  // A place of a record or list no earlier one stood for takes the stored form alone (`storedAbsence`).
+  if (!hasPrevious) {
+    if (!fresh && admits('omitted')) return ABSENT
+  } else if (previous === undefined) {
+    if (admits('undefined')) return previous
+  } else if (previous === null) {
+    if (admits('null')) return previous
+  } else if (plainOption(previous)?.read === 'none' && admits('none')) return previous
+  switch (plan.write) {
+    case 'none':
+      return { _tag: 'None' }
+    case 'null':
+      return null
+    case 'omit':
+      return ABSENT
+    case 'undefined':
+      return undefined
+    case 'refused':
+      throw new Refusal('ill-typed', nullSite, 'null written where the Schema holds no absence')
+  }
+}
+
 const holdAt = (
   value: unknown,
   plan: Plan,
   previous: unknown,
   state: unknown,
-  atTargetRoot: boolean,
+  fresh: boolean,
   absent: boolean,
 ): unknown => {
   switch (plan._tag) {
+    case 'Absence':
+      return value === null
+        ? absenceHeld(plan, previous, !absent, fresh)
+        : plan.inner === undefined
+          ? value
+          : holdAt(value, plan.inner, previous, state, fresh, absent)
     case 'Option': {
-      if (atTargetRoot && absent && value === null) return null
       if (value === undefined) return undefined
       const prevOption = plainOption(previous)
       const prevIsOpt = prevOption !== undefined
@@ -364,6 +444,20 @@ const holdAt = (
       const alreadyKeyed =
         isTable(value) && value.keyField === plan.field && value.structured === undefined
       if (alreadyKeyed && plan.row === undefined) return value
+      // A row plan that only refuses a null checks only the rows the write changed (`writeHolds.onlyRefuses`).
+      if (alreadyKeyed && onlyRefuses(plan.row)) {
+        const reader = readerOf(value)
+        const earlier = unwrapOpt(previous)
+        const changed =
+          reader === undefined || !isTable(earlier) || readerOf(earlier) === undefined
+            ? undefined
+            : reader.since(value, earlier)
+        if (changed !== undefined && plan.row !== undefined) {
+          for (let at = 0; at < changed.length; at++)
+            positioned(holdAt(changed[at]![1], plan.row, undefined, state, false, false))
+          return value
+        }
+      }
       const holdRows = (
         rows: ReadonlyArray<unknown>,
       ): { readonly rows: ReadonlyArray<unknown>; readonly changed: boolean } => {
@@ -391,7 +485,7 @@ const holdAt = (
             const ord = k === undefined ? undefined : ordOf(prevTable, k)
             if (ord !== undefined) prevRow = rowAt(prevTable, ord)
           }
-          const kept = holdAt(row, plan.row, prevRow, state, false, false)
+          const kept = positioned(holdAt(row, plan.row, prevRow, state, false, false))
           if (Object.is(kept, row)) continue
           next ??= rows.slice()
           next[i] = kept
@@ -418,7 +512,16 @@ const holdAt = (
         const slot =
           plan.elements !== undefined && i < plan.elements.length ? plan.elements[i] : plan.rest
         if (slot === undefined || slot === null) continue
-        const kept = holdAt(value[i], slot, prevArr?.[i], state, false, false)
+        const kept = positioned(
+          holdAt(
+            value[i],
+            slot,
+            prevArr?.[i],
+            state,
+            prevArr === undefined,
+            prevArr === undefined || i >= prevArr.length,
+          ),
+        )
         if (Object.is(kept, value[i])) continue
         next ??= value.slice()
         next[i] = kept
@@ -444,22 +547,36 @@ const holdAt = (
       let next: Record<string, unknown> | undefined
       for (const [field, inner] of plan.fields) {
         if (!Object.hasOwn(record, field)) continue
-        const prevField =
-          prevRec !== undefined && Object.hasOwn(prevRec, field) ? prevRec[field] : undefined
-        const kept = holdAt(record[field], inner, prevField, state, false, false)
+        const hasField = prevRec !== undefined && Object.hasOwn(prevRec, field)
+        const kept = holdAt(
+          record[field],
+          inner,
+          hasField ? prevRec[field] : undefined,
+          state,
+          prevRec === undefined,
+          !hasField,
+        )
         if (Object.is(kept, record[field])) continue
         next ??= { ...record }
-        setOwn(next, field, kept)
+        if (kept === ABSENT) Reflect.deleteProperty(next, field)
+        else setOwn(next, field, kept)
       }
       if (plan.rest !== undefined) {
         for (const key of Object.keys(record)) {
           if (plan.known !== undefined && plan.known.includes(key)) continue
-          const prevField =
-            prevRec !== undefined && Object.hasOwn(prevRec, key) ? prevRec[key] : undefined
-          const kept = holdAt(record[key], plan.rest, prevField, state, false, false)
+          const hasField = prevRec !== undefined && Object.hasOwn(prevRec, key)
+          const kept = holdAt(
+            record[key],
+            plan.rest,
+            hasField ? prevRec[key] : undefined,
+            state,
+            prevRec === undefined,
+            !hasField,
+          )
           if (Object.is(kept, record[key])) continue
           next ??= { ...record }
-          setOwn(next, key, kept)
+          if (kept === ABSENT) Reflect.deleteProperty(next, key)
+          else setOwn(next, key, kept)
         }
       }
       return next ?? record
@@ -490,13 +607,11 @@ const holdAt = (
       }
       const currentTag = (union as Readonly<Record<string, unknown>>)[plan.tag]
       const member = plan.members.find(([each]) => Object.is(each, currentTag))
-      return member === undefined
-        ? value
-        : holdAt(value, member[1], previous, state, atTargetRoot, absent)
+      return member === undefined ? value : holdAt(value, member[1], previous, state, fresh, absent)
     }
     case 'Union': {
       for (const member of plan.members) {
-        const next = holdAt(value, member, previous, state, atTargetRoot, absent)
+        const next = holdAt(value, member, previous, state, fresh, absent)
         if (!Object.is(next, value)) return next
       }
       return value
@@ -513,14 +628,24 @@ export const hold = (
 ): unknown => {
   if (value === ABSENT) return ABSENT
   const slot = target === undefined ? ABSENT : readSlot(state, target)
-  return holdAt(
-    value,
-    plan,
-    slot === ABSENT ? undefined : slot,
-    state,
-    target !== undefined,
-    slot === ABSENT,
-  )
+  try {
+    return holdAt(
+      value,
+      plan,
+      slot === ABSENT ? undefined : slot,
+      state,
+      target === undefined,
+      slot === ABSENT,
+    )
+  } catch (error) {
+    // A null its place holds no absence for refuses the step as `Invalid` at the write's place.
+    if (target === undefined || !isRefusal(error) || error.at !== nullSite) throw error
+    throw new Refusal(error.reason, error.at, error.detail, {
+      _tag: 'Invalid',
+      origin: { _tag: 'Write', target },
+      at: storedPlace(state, target),
+    })
+  }
 }
 
 /** The fields of `Row` a keyed table may be keyed by: text, a number, a boolean, or null (including optional fields). */

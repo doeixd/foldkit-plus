@@ -301,7 +301,8 @@ describe('the lowered step checks a declared set as the step does', () => {
   it('refuses an element its Schema refuses at the set, as the parse places it', () => {
     const [lowered, stepped] = both({ n: 0, small: new Set([1, 5]), tags: new Set() })
     expect(lowered).toEqual(stepped)
-    expect(stepped).toMatchObject({ _tag: 'Invalid', at: [{ _tag: 'Field', name: 'small' }] })
+    // A start the Schema refuses is refused as the start's (row 291).
+    expect(stepped).toMatchObject({ _tag: 'State', at: [{ _tag: 'Field', name: 'small' }] })
   })
 
   it('refuses an element out of decoded form at its position in insertion order', () => {

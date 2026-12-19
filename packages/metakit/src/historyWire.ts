@@ -7,13 +7,19 @@
  * `Schema.Redacted` ancestor.
  */
 import { Match, Option, Result, Schema, SchemaAST } from 'effect'
-import { absenceOf } from './build.js'
-import { keyedListOf } from './pathSchema.js'
 import { Segment } from './storedPath.js'
 import { StepOrder } from './writeStepOrder.js'
 import { CheckingStages, Origin, Why, type CheckingStage } from './transitionStep.js'
-import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
 import { UnrecordableError, type RejectedWhy } from './historyTypes.js'
+import {
+  isRedactedBranch,
+  stepAstElement,
+  stepAstField,
+  stopStringPathAtRedacted,
+} from './redactedFlow.js'
+
+// Where a place stops at a redacted ancestor is `redactedFlow.ts`'s one answer.
+export { isRedactedBranch, stopStringPathAtRedacted }
 
 const WireKeyJson: Schema.Codec<unknown, unknown> = Schema.suspend(() =>
   Schema.Union([
@@ -77,6 +83,7 @@ type Unrecordable = 'Unobservable'
 export const WhyWire = Schema.Union([
   Schema.TaggedStruct('Input', {}),
   Schema.TaggedStruct('Supplied', {}),
+  Schema.TaggedStruct('State', { at: Schema.Array(SegmentWire) }),
   Schema.TaggedStruct('UnknownMessage', {}),
   Schema.TaggedStruct('Guard', { answer: Schema.Union([Schema.Literal(false), Schema.Null]) }),
   Schema.TaggedStruct('GuardRefused', { reason: RefusalReasonSchema, at: Schema.String }),
@@ -129,99 +136,6 @@ export type WhyPattern = WhyWire extends infer W
       }
     : never
   : never
-
-/** Unwrap Suspend / Option / NullOr / Union wrappers around an AST node. */
-const unwrapToBranches = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
-  const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
-  const info = absenceOf(cur)
-  if (info.isOption || SchemaAST.isUnion(cur)) {
-    return info.present.flatMap(unwrapToBranches)
-  }
-  const cls = classFields(cur)
-  if (Option.isSome(cls)) return unwrapToBranches(cls.value)
-  return [cur]
-}
-
-/** Whether any branch of `ast` is a `Schema.Redacted` declaration. */
-export const isRedactedBranch = (ast: SchemaAST.AST): boolean =>
-  unwrapToBranches(ast).some(branch => Option.isSome(redactedInner(branch)))
-
-/** Step `ast` by one property key (string or registered symbol), returning all matching child ASTs. */
-const stepAstField = (
-  asts: ReadonlyArray<SchemaAST.AST>,
-  name: string | symbol,
-): ReadonlyArray<SchemaAST.AST> => {
-  const next: Array<SchemaAST.AST> = []
-  for (const raw of asts) {
-    for (const ast of unwrapToBranches(raw)) {
-      if (SchemaAST.isObjects(ast)) {
-        const prop = ast.propertySignatures.find(p => p.name === name)
-        if (prop !== undefined) next.push(prop.type)
-        else if (typeof name === 'string') {
-          for (const sig of ast.indexSignatures) next.push(sig.type)
-        }
-      }
-    }
-  }
-  return next
-}
-
-/** Step `ast` by one index or dynamic key, returning all matching child ASTs. */
-const stepAstElement = (
-  asts: ReadonlyArray<SchemaAST.AST>,
-  index?: number,
-): ReadonlyArray<SchemaAST.AST> => {
-  const next: Array<SchemaAST.AST> = []
-  for (const raw of asts) {
-    for (const ast of unwrapToBranches(raw)) {
-      const keyed = keyedListOf(ast)
-      if (Option.isSome(keyed)) {
-        const row = keyed.value.list.rest[0]
-        if (row !== undefined) next.push(row)
-        continue
-      }
-      const map = mapOf(ast)
-      if (Option.isSome(map)) {
-        next.push(map.value.value)
-        continue
-      }
-      if (SchemaAST.isArrays(ast)) {
-        if (index !== undefined && index < ast.elements.length) {
-          next.push(ast.elements[index]!)
-        } else if (ast.rest.length > 0) {
-          next.push(ast.rest[0]!)
-        }
-        continue
-      }
-      if (SchemaAST.isObjects(ast)) {
-        for (const sig of ast.indexSignatures) next.push(sig.type)
-      }
-    }
-  }
-  return next
-}
-
-/** Stop a string path at its first redacted ancestor under `stateAst`. */
-export const stopStringPathAtRedacted = (
-  stateAst: SchemaAST.AST | undefined,
-  path: ReadonlyArray<string>,
-): ReadonlyArray<string> => {
-  if (stateAst === undefined || path.length === 0) return path
-  let current: ReadonlyArray<SchemaAST.AST> = [stateAst]
-  if (current.some(isRedactedBranch)) return []
-  for (let i = 0; i < path.length; i++) {
-    const seg = path[i]!
-    const byField = stepAstField(current, seg)
-    const next =
-      byField.length > 0
-        ? byField
-        : stepAstElement(current, /^\d+$/.test(seg) ? Number(seg) : undefined)
-    if (next.some(isRedactedBranch)) return path.slice(0, i + 1)
-    if (next.length === 0) return path
-    current = next
-  }
-  return path
-}
 
 /** Stop a `SegmentWire` place at its first redacted ancestor under `stateAst`. */
 export const stopWirePlaceAtRedacted = (
@@ -314,6 +228,8 @@ export const isStepOneRefusal = (why: Why): boolean =>
     UnknownMessage: () => true,
     Unreadable: ({ stage }) => isStepOneStage(stage),
     Unavailable: ({ stage }) => isStepOneStage(stage),
+    // It names a place of the state, as `Invalid` does.
+    State: () => false,
     Guard: () => false,
     GuardRefused: () => false,
     Evaluation: () => false,
@@ -336,6 +252,7 @@ export const toRejectedWhy = (why: Why): Option.Option<RejectedWhy> =>
       isStepOneStage(stage)
         ? Option.some<RejectedWhy>({ _tag: 'Unavailable', stage })
         : Option.none(),
+    State: () => Option.none(),
     Guard: () => Option.none(),
     GuardRefused: () => Option.none(),
     Evaluation: () => Option.none(),
@@ -352,6 +269,8 @@ export const whyToWire = (
   Why.$match(why, {
     Input: () => Result.succeed<WhyWire>({ _tag: 'Input' }),
     Supplied: () => Result.succeed<WhyWire>({ _tag: 'Supplied' }),
+    State: ({ at }) =>
+      Result.map(segmentsToWire(at, stateAst), wireAt => ({ _tag: 'State' as const, at: wireAt })),
     UnknownMessage: () => Result.succeed<WhyWire>({ _tag: 'UnknownMessage' }),
     Guard: ({ answer }) => Result.succeed<WhyWire>({ _tag: 'Guard', answer }),
     GuardRefused: ({ refusal }) =>
@@ -407,6 +326,7 @@ export const stopWhyWire = (why: WhyWire, stateAst?: SchemaAST.AST): WhyWire =>
   Match.valueTags(why, {
     Input: (): WhyWire => why,
     Supplied: (): WhyWire => why,
+    State: ({ at }): WhyWire => ({ _tag: 'State', at: stopWirePlaceAtRedacted(stateAst, at) }),
     UnknownMessage: (): WhyWire => why,
     Guard: (): WhyWire => why,
     GuardRefused: (): WhyWire => why,
@@ -454,6 +374,7 @@ export const equalWhyWire = (a: WhyWire, b: WhyWire): boolean =>
       b._tag === 'Invalid' && sameOrigin(inv.origin, b.origin) && sameSegments(inv.at, b.at),
     Input: () => b._tag === 'Input',
     Supplied: () => b._tag === 'Supplied',
+    State: state => b._tag === 'State' && sameSegments(state.at, b.at),
     UnknownMessage: () => b._tag === 'UnknownMessage',
     Guard: () => b._tag === 'Guard' && JSON.stringify(a) === JSON.stringify(b),
     GuardRefused: () => b._tag === 'GuardRefused' && JSON.stringify(a) === JSON.stringify(b),
@@ -469,6 +390,7 @@ export const matchesWhyPattern = (pattern: WhyPattern, actual: WhyWire): boolean
   return Match.valueTags(pattern, {
     Input: () => true,
     Supplied: () => true,
+    State: p => actual._tag === 'State' && (p.at === undefined || sameSegments(p.at, actual.at)),
     UnknownMessage: () => true,
     Guard: p =>
       actual._tag === 'Guard' && (p.answer === undefined || Object.is(p.answer, actual.answer)),

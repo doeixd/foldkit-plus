@@ -5,6 +5,7 @@ declare const refused: Transition.Refused
 const cases = {
   Input: () => 'input',
   Supplied: () => 'supplied',
+  State: ({ at }: { readonly at: ReadonlyArray<Path.Segment> }) => Path.formatPlace(at),
   UnknownMessage: ({ tag }: { readonly tag: string }) => tag,
   Guard: ({ answer }: { readonly answer: false | null }) => String(answer),
   GuardRefused: () => 'guard refused',

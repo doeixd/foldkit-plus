@@ -175,6 +175,9 @@ describe('M-1: an Error class whose fields declare its message or cause', () => 
     expect([
       ...sides(Named, withOwn(new Named({ message: 'fine' }), 'message', '')),
       ...sides(Caused, withOwn(new Caused({ cause: 1 }), 'cause', 'not an int')),
-    ]).toEqual(Array(6).fill('Invalid'))
+    ]).toEqual(
+      // The checks refuse the value `Invalid`; the step refuses it as its start (row 291).
+      ['Invalid', 'Invalid', 'State', 'Invalid', 'Invalid', 'State'],
+    )
   })
 })

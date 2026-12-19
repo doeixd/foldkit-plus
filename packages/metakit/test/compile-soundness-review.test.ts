@@ -114,11 +114,8 @@ describe('Compile & lowered runtime soundness review (H1–H8, M1–M2)', () => 
       expect(Result.isFailure(ref)).toBe(true)
       expect(comp.ok).toBe(false)
       if (!comp.ok) {
-        expect(comp.why).toEqual({
-          _tag: 'Invalid',
-          origin: { _tag: 'Write', target: ['n'] },
-          at: [{ _tag: 'Field', name: 'opt' }],
-        })
+        // The start is refused as the caller's, before the write (row 291).
+        expect(comp.why).toEqual({ _tag: 'State', at: [{ _tag: 'Field', name: 'opt' }] })
       }
     })
 
@@ -137,7 +134,7 @@ describe('Compile & lowered runtime soundness review (H1–H8, M1–M2)', () => 
       expect(Result.isFailure(ref)).toBe(true)
       expect(comp.ok).toBe(false)
       if (!comp.ok) {
-        expect(comp.why._tag).toBe('Invalid')
+        expect(comp.why._tag).toBe('State')
       }
     })
 
@@ -449,7 +446,7 @@ describe('Compile & lowered runtime soundness review (H1–H8, M1–M2)', () => 
           { opt: { _tag: 'Some', value: 1 }, n: 1 },
         )
         expect(badState.ok).toBe(false)
-        if (!badState.ok) expect(badState.why._tag).toBe('Invalid')
+        if (!badState.ok) expect(badState.why._tag).toBe('State')
       }
 
       // Inherited _tag is also rejected in both input and state

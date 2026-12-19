@@ -255,6 +255,8 @@ const stepAsOutcome = <S, I, E, Sup>(
           }
         case 'Unwritable':
           return { ok: false, why: { _tag: 'Unwritable', target: w.target, detail: w.detail } }
+        case 'State':
+          return { ok: false, why: { _tag: 'State', at: w.at } }
         case 'Invalid':
           return { ok: false, why: { _tag: 'Invalid', origin: w.origin, at: w.at } }
         case 'Unreadable':

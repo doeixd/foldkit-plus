@@ -96,49 +96,69 @@ export const writtenStage = (owed: ReadonlyArray<Owed>): WrittenStage => ({
       if (copy === held.value) continue
       next = owner.at.length === 0 ? copy : putOwned(owner.at, next, copy)
     }
-    return Result.succeed(next)
+    // A start the Schemas refuse is the caller's fault, named as such; a copy that
+    // passed is known to pass, so a step from a state a step gave checks nothing more here.
+    return checkOwners(owed, undefined, next, 'State', (_, at) => Why.State({ at }))
   },
   check: (before, candidate, writes, given = before) => {
     // A step whose writes changed nothing makes no state: it hands back the one it was given,
-    // checked again where a part a copy made may have changed in place since.
+    // which the `State` stage checked, checked again where a part a copy made may have changed
+    // in place since.
     if (same(candidate, before) && standsAsGiven(given)) return Result.succeed(given)
-    const state = copying()
-    let next = candidate
-    for (let each = 0; each < owed.length; each++) {
-      const owner = owed[each]!
-      const held = ownedAt(owner.at, next)
-      if (Option.isNone(held)) continue
-      const checked = owner.check(earlierAt(owner.at, before), held.value, state)
-      const place = (): ReadonlyArray<Segment> => storedPlace(next, owner.at)
-      if (Result.isFailure(checked)) {
-        return Result.fail(
-          new Refused({
-            why: whyOf(checked.failure, 'Written', place(), at =>
-              Why.Invalid({ origin: originOf(writes, next, place(), at), at }),
-            ),
-          }),
-        )
-      }
-      if (checked.success === held.value) continue
-      if (owner.at.length === 0) {
-        next = checked.success
-        continue
-      }
-      // A place no earlier owner copied (no Schema binds the root): its copy is put there.
-      try {
-        next = putOwned(owner.at, next, checked.success)
-      } catch {
-        return Result.fail(
-          new Refused({
-            why: Why.Invalid({ origin: Origin.Selection({ place: place() }), at: place() }),
-          }),
-        )
-      }
-    }
-    return Result.succeed(next)
+    return checkOwners(owed, before, candidate, 'Written', (place, at, next) =>
+      Why.Invalid({ origin: originOf(writes, next, place, at), at }),
+    )
   },
   under: path => writtenStage(map(owed, owner => ({ ...owner, at: concat(path, owner.at) }))),
 })
+
+/**
+ * `candidate` checked against each of `owed` at its place, in order, each
+ * handed what its place held `before` (undefined at `State`, which checks a
+ * start whole unless a copy is known to pass), with each check's copy put at
+ * its place; a failure refused at `stage`, an `Invalid` one as `invalid`
+ * names it from the place, the failing part and the state checked so far.
+ */
+const checkOwners = (
+  owed: ReadonlyArray<Owed>,
+  before: unknown,
+  candidate: unknown,
+  stage: 'State' | 'Written',
+  invalid: (place: ReadonlyArray<Segment>, at: ReadonlyArray<Segment>, next: unknown) => Why,
+): Result.Result<unknown, Refused> => {
+  const state = copying()
+  let next = candidate
+  for (let each = 0; each < owed.length; each++) {
+    const owner = owed[each]!
+    const held = ownedAt(owner.at, next)
+    if (Option.isNone(held)) continue
+    const checked = owner.check(earlierAt(owner.at, before), held.value, state)
+    const place = (): ReadonlyArray<Segment> => storedPlace(next, owner.at)
+    if (Result.isFailure(checked)) {
+      return Result.fail(
+        new Refused({
+          why: whyOf(checked.failure, stage, place(), at => invalid(place(), at, next)),
+        }),
+      )
+    }
+    if (checked.success === held.value) continue
+    if (owner.at.length === 0) {
+      next = checked.success
+      continue
+    }
+    // A place no earlier owner copied (no Schema binds the root): its copy is put there.
+    try {
+      next = putOwned(owner.at, next, checked.success)
+    } catch {
+      return Result.fail(
+        new Refused({
+          why: Why.Invalid({ origin: Origin.Selection({ place: place() }), at: place() }),
+        }),
+      )
+    }
+  }
+  return Result.succeed(next)
+}
 
 /**
  * `value` with each part on the way to `at` read once, by its own data

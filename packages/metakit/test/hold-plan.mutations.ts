@@ -67,12 +67,12 @@ export default [
 
   // H9 / Core H5(1): optionalKey(Option(T))
   {
-    name: 'H9: applyOptionPlan wraps null onto absent optionalKey(Option) instead of leaving absent',
+    name: 'H9: an optionalKey(Option) place writes null as a none instead of leaving its key absent',
     edits: [
       {
-        file: holds,
-        find: '  if (atTargetRoot && absent && value === null) return null',
-        replace: '  if (false && atTargetRoot && absent && value === null) return null',
+        file: '../src/writeHoldsOf.ts',
+        find: '  if (Option.isSome(optionTargetInner(current)) && !forms.omitted) return body',
+        replace: '  if (Option.isSome(optionTargetInner(current))) return body',
       },
     ],
     tests,
@@ -161,7 +161,7 @@ export default [
     edits: [
       {
         file: holds,
-        find: '      return matched === undefined\n        ? value\n        : applyHoldPlan(value, matched[1], previous, state, atTargetRoot, absent)',
+        find: '      return matched === undefined\n        ? value\n        : applyHoldPlan(value, matched[1], previous, state, fresh, absent)',
         replace: '      return value',
       },
     ],

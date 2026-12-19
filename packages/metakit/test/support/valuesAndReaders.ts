@@ -30,6 +30,7 @@ export type Role = 'value' | 'reader' | 'shared' | 'entry'
 export const roles = {
   'absence.ts': 'value',
   'absenceShape.ts': 'value',
+  'absenceWrite.ts': 'value',
   'absent.ts': 'value',
   // An address is written by its keys' codec when it is made.
   'address.ts': 'reader',
@@ -470,6 +471,7 @@ export const roles = {
   'passes/specialize.ts': 'reader',
   'passes/target.ts': 'reader',
   'path.ts': 'value',
+  'pathRemove.ts': 'shared',
   'pathRoot.ts': 'value',
   'pathSchema.ts': 'value',
   'pathSchemaLists.ts': 'value',

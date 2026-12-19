@@ -198,6 +198,7 @@ const atGuard = (
           throw new Error(`an input the Schema refuses was drawn: ${JSON.stringify(input)}`)
         },
         Supplied: (): Guarded => 'holds',
+        State: (): Guarded => 'holds',
         UnknownMessage: (): Guarded => 'holds',
         Evaluation: (): Guarded => 'holds',
         Unwritable: (): Guarded => 'holds',

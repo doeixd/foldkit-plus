@@ -199,6 +199,7 @@ const directKeyedOf = (plan: HoldPlan): Extract<HoldPlan, { readonly _tag: 'Keye
   HoldPlan.$match(plan, {
     Keyed: entry => (Option.exists(entry.row, containsKeyedOrSet) ? undefined : entry),
     Option: ({ inner }) => Option.getOrUndefined(Option.map(inner, directKeyedOf)),
+    Absence: ({ inner }) => Option.getOrUndefined(Option.map(inner, directKeyedOf)),
     Set: () => undefined,
     Array: () => undefined,
     Fields: () => undefined,
