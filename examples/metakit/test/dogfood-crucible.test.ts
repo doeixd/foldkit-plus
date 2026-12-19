@@ -782,7 +782,8 @@ describe('W11 Build 12 — Soundness & Cross-Feature Interaction Crucible', () =
     } finally {
       sqlite.close()
     }
-  })
+    // Six readers and PGlite's start: about 3 s on a workstation, past the 5 s default on CI's unit shard.
+  }, 30_000)
 
   // -------------------------------------------------------------------------
   // 4. Policies, ScopedRelations (readable / allRows) & Cross-Tenant Isolation
