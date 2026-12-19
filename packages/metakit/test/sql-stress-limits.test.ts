@@ -2,18 +2,18 @@
  * Stress: the SQL lowerings at their limits, on Postgres (PGlite) and SQLite
  * (`node:sqlite`). A membership list at each dialect's binding limit lowers
  * and runs, and one past it is refused by name; a deep term lowers in time
- * linear in its depth and is refused, never thrown, where the database's own
- * depth limit would raise; long text, many columns, reserved and quote-heavy
- * names, and the terms SQL must refuse by name (row 78's `mixedArms`,
- * `structRead`, `listOfLists`, `delimiterKey`, `calendarEnds`). With
- * `SQL_STRESS_BIG=1`, generated predicates also run over 100,000 rows (about
- * a minute; off by default).
+ * near linear in its depth (known: SQLite's depth limit raises instead of a
+ * refusal, SS-L1, and the lowering throws past about 2,000 deep, SS-L2); long
+ * text, many columns, reserved and quote-heavy names, and the terms SQL must
+ * refuse by name (row 78's `mixedArms`, `structRead`, `listOfLists`,
+ * `delimiterKey`, `calendarEnds`). With `SQL_STRESS_BIG=1`, generated
+ * predicates also run over 100,000 rows (about two minutes; off by default).
  */
 import { pgTable, bigint, text as pgText } from 'drizzle-orm/pg-core'
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Opt, Ord, Path, Str, Time } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Num, Opt, Ord, Path, Str, Time } from '@doeixd/metakit'
 import * as Drizzle from '@doeixd/metakit/drizzle'
 import * as Sql from '@doeixd/metakit/sql'
 import {
@@ -129,23 +129,49 @@ describe.each(dialects)('%s', dialect => {
     return term
   }
 
-  it('lowers a deep term in time near linear in its depth', () => {
-    /** The fastest of three lowerings of a term `depth` deep, in milliseconds. */
-    const fastest = (depth: number) => {
-      const term = deep(depth)
-      return Math.min(
-        ...[0, 1, 2].map(() => {
-          const started = performance.now()
-          expect(Result.isSuccess(Sql.toWhere(term, { dialect }))).toBe(true)
-          return performance.now() - started
-        }),
-      )
-    }
-    fastest(100)
-    const [small, large] = [fastest(250), fastest(1000)]
-    // Four times the depth within ten times the time; a quadratic lowering takes sixteen.
+  /** `Num.add` of 1 nested `depth` deep, compared with 0. */
+  const deepSum = (depth: number) => {
+    let term: Expr.Expr<{ readonly row: typeof N.Type }, number | null> = n.n
+    for (let level = 0; level < depth; level++) term = Num.add(term, 1)
+    return Ord.gt(term, 0)
+  }
+  /** `Bool.and` of `size` comparisons as a balanced tree. */
+  const balanced = (size: number) => {
+    const tree = (
+      from: number,
+      to: number,
+    ): Expr.Expr<{ readonly row: typeof N.Type }, boolean | null> =>
+      to - from === 1
+        ? Ord.lt(n.n, from)
+        : Bool.and(tree(from, (from + to) >> 1), tree((from + to) >> 1, to))
+    return tree(0, size)
+  }
+  /** The fastest of three lowerings of `term`, in milliseconds. */
+  const fastest = (term: Expr.Expr<{ readonly row: typeof N.Type }, boolean | null>) =>
+    Math.min(
+      ...[0, 1, 2].map(() => {
+        const started = performance.now()
+        expect(Result.isSuccess(Sql.toWhere(term, { dialect }))).toBe(true)
+        return performance.now() - started
+      }),
+    )
+
+  it('lowers a wide term in time near linear in its size', () => {
+    fastest(balanced(100))
+    const [small, large] = [fastest(balanced(250)), fastest(balanced(1000))]
+    // Four times the size within ten times the time; a quadratic lowering takes sixteen.
     expect(large, `${small.toFixed(1)}ms at 250, ${large.toFixed(1)}ms at 1000`).toBeLessThan(
       Math.max(10 * small, 40),
+    )
+  }, 120_000)
+
+  it('lowers a deep sum in time quadratic in its depth (known: SS-L3)', () => {
+    fastest(deepSum(100))
+    const [small, large] = [fastest(deepSum(250)), fastest(deepSum(1000))]
+    // SS-L3: four times the depth takes about sixteen times the time (1,500 deep: 1.3 s on SQLite,
+    // 2.7 s on Postgres). Once the lowering is linear this falls under eight, and fails.
+    expect(large, `${small.toFixed(1)}ms at 250, ${large.toFixed(1)}ms at 1000`).toBeGreaterThan(
+      8 * small,
     )
   }, 120_000)
 
@@ -159,11 +185,12 @@ describe.each(dialects)('%s', dialect => {
     // SS-L1: SQLite parses no expression deeper than 1000 (SQLITE_MAX_EXPR_DEPTH), so the WHERE
     // the lowering gave raises instead of being refused by name. Once refused, this fails.
     else expect(Result.isFailure(got) && got.failure).toMatch(/Expression tree is too large/)
-    // SS-L2: a term 2,500 deep throws a RangeError out of `Sql.toWhere` and `Drizzle.toWhere`,
-    // where a door returns a Result. Once it returns one, this fails.
+    // SS-L2: a term 2,500 deep throws out of `Sql.toWhere` and `Drizzle.toWhere` where a door
+    // returns a Result: a RangeError on Node 22, and on Node 26 the exhausted stack surfaces as
+    // "undefined is not a function". Once it returns one, this fails.
     const deeper = deep(2_500)
-    expect(() => Sql.toWhere(deeper, { dialect })).toThrow(RangeError)
-    expect(() => Drizzle.toWhere(deeper, table(dialect), { dialect })).toThrow(RangeError)
+    expect(() => Sql.toWhere(deeper, { dialect })).toThrow()
+    expect(() => Drizzle.toWhere(deeper, table(dialect), { dialect })).toThrow()
   }, 120_000)
 
   it('names each term it cannot lower, and agrees where it lowers', async () => {

@@ -15,8 +15,9 @@
  * reads "dropped" as "false"). A `WHERE` that raises is a disagreement. A
  * value's refusal is `NULL` or a raise.
  *
- * Seed 20261218; 72 rows per dialect; 220 predicates (each also negated), 110
- * numbers and 110 texts per dialect.
+ * Seed 20261218; 72 rows per dialect; every one-operation term over a column
+ * (`grid`), then 220 random predicates (each also negated), 110 numbers and
+ * 110 texts per dialect.
  */
 import {
   bigint,
@@ -63,7 +64,6 @@ import {
   type Dialect,
   type Disagreement,
   type Env,
-  type Kind,
   type Known,
   type NumSpec,
   type Row,
@@ -80,9 +80,11 @@ const COUNTS = { predicate: 220, numeric: 110, textual: 110 }
  * (`Expr.show`). Each is a finding of `docs/design/metakit/probes/sql-stress-2026-12-18.md`
  * and replays below from its own row.
  */
-const known: ReadonlyArray<
-  Known & { readonly replay: { readonly spec: Spec; readonly row: Row } }
-> = (() => {
+type KnownHere = Known & {
+  readonly door: Door
+  readonly replay: { readonly spec: Spec; readonly row: Row }
+}
+const known: ReadonlyArray<KnownHere> = (() => {
   // A row whose list holds a lone surrogate at each position (row 78's `loneSurrogate`).
   const row: Row = {
     id: 7,
@@ -101,10 +103,10 @@ const known: ReadonlyArray<
   }
   const why =
     'SQLite: json_extract decodes a JSON "\\ud800" escape to three bytes the driver reads as three U+FFFD; evaluation reads one U+FFFD'
-  return [0, 1].map(at => ({
+  return [0, 1].map((at): KnownHere => ({
     id: `SS-V1.${at}`,
     door: 'Sql.toValue',
-    dialect: 'sqlite' as const,
+    dialect: 'sqlite',
     term: `arr.at(row.tags, ${at})`,
     why,
     replay: { spec: { kind: 'text', spec: { k: 'at', i: { k: 'lit', v: at } } }, row },
@@ -116,19 +118,27 @@ type Spec =
   | { readonly kind: 'number'; readonly spec: NumSpec }
   | { readonly kind: 'text'; readonly spec: TxtSpec }
 
-const build = (spec: Spec): Expr.Expr<Env, unknown> =>
-  spec.kind === 'boolean'
-    ? bool(spec.spec, rowPath, rowMatches)
-    : spec.kind === 'number'
-      ? num(spec.spec, rowPath, rowMatches)
-      : txt(spec.spec, rowPath, rowMatches)
+const build = (spec: Spec): Expr.Expr<Env, unknown> => {
+  switch (spec.kind) {
+    case 'boolean':
+      return bool(spec.spec, rowPath, rowMatches)
+    case 'number':
+      return num(spec.spec, rowPath, rowMatches)
+    case 'text':
+      return txt(spec.spec, rowPath, rowMatches)
+  }
+}
 
-const shrinkSpec = (spec: Spec): ReadonlyArray<Spec> =>
-  spec.kind === 'boolean'
-    ? shrinkBool(spec.spec).map(each => ({ kind: 'boolean', spec: each }))
-    : spec.kind === 'number'
-      ? shrinkNum(spec.spec).map(each => ({ kind: 'number', spec: each }))
-      : shrinkTxt(spec.spec).map(each => ({ kind: 'text', spec: each }))
+const shrinkSpec = (spec: Spec): ReadonlyArray<Spec> => {
+  switch (spec.kind) {
+    case 'boolean':
+      return shrinkBool(spec.spec).map(each => ({ kind: 'boolean', spec: each }))
+    case 'number':
+      return shrinkNum(spec.spec).map(each => ({ kind: 'number', spec: each }))
+    case 'text':
+      return shrinkTxt(spec.spec).map(each => ({ kind: 'text', spec: each }))
+  }
+}
 
 /** The table Drizzle is given, with each column's key as the lowering names it. */
 const drizzleTable = (dialect: Dialect, name: string) => {
@@ -208,6 +218,8 @@ const lower = (
 const predicateOf = (spec: Spec): Expr.Expr<Env, boolean | null> | undefined =>
   spec.kind === 'boolean' ? bool(spec.spec, rowPath, rowMatches) : undefined
 
+const controls: ReadonlyArray<string> = shapes.controlText.values
+
 /** Row 78's shapes a row holds in the fields `expr` reads, on `dialect`. */
 const rowShapes = (
   dialect: Dialect,
@@ -226,7 +238,7 @@ const rowShapes = (
   const when = (shape: Shape, holds: boolean) => holds && found.push(shape)
   when(
     shapes.controlText,
-    texts.some(each => (shapes.controlText.values as ReadonlyArray<string>).includes(each)),
+    texts.some(each => controls.includes(each)),
   )
   when(
     shapes.loneSurrogate,
@@ -278,8 +290,6 @@ const only: Readonly<Record<Dialect, ReadonlyArray<Shape>>> = {
   sqlite: [shapes.untypedNegativeZero, shapes.matchRecordNul],
 }
 
-const quote = (name: string) => `"${name}"`
-
 describe.each(dialects)('%s', dialect => {
   let db: Database
   let rows: ReadonlyArray<Row>
@@ -310,13 +320,13 @@ describe.each(dialects)('%s', dialect => {
     }
     const text =
       door === 'Sql.toValue'
-        ? `SELECT ${valueSelect(dialect, kindOf(spec), lowered.text)} AS "v" FROM "one"`
+        ? `SELECT ${valueSelect(dialect, spec.kind, lowered.text)} AS "v" FROM "one"`
         : `SELECT "id" FROM "one" WHERE ${lowered.text}`
     const got = await db.run(text, lowered.params)
     const ok =
       door === 'Sql.toValue'
         ? agrees(
-            kindOf(spec),
+            spec.kind,
             want,
             Result.map(got, found => found[0]?.['v'] ?? null),
           )
@@ -375,7 +385,7 @@ describe.each(dialects)('%s', dialect => {
     const outcomes = rows.map(row => evaluate(expr, row))
     if (door === 'Sql.toValue') {
       const got = await db.run(
-        `SELECT "id", ${valueSelect(dialect, kindOf(spec), result.text)} AS "v" FROM "stress" ORDER BY "id"`,
+        `SELECT "id", ${valueSelect(dialect, spec.kind, result.text)} AS "v" FROM "stress" ORDER BY "id"`,
         result.params,
       )
       for (const [index, row] of rows.entries()) {
@@ -386,7 +396,7 @@ describe.each(dialects)('%s', dialect => {
         const disagrees =
           one === undefined
             ? (await onOne(door, spec, row)) !== undefined
-            : !agrees(kindOf(spec), outcomes[index]!, one)
+            : !agrees(spec.kind, outcomes[index]!, one)
         if (disagrees) {
           found.push(await shrunk(door, spec, row))
           return
@@ -467,18 +477,12 @@ describe.each(dialects)('%s', dialect => {
     'known %s still disagrees (delete it from `known` once fixed)',
     async (_, entry) => {
       await holdOne(entry.replay.row)
-      const seen = await onOne(entry.door as Door, entry.replay.spec, entry.replay.row)
+      const seen = await onOne(entry.door, entry.replay.spec, entry.replay.row)
       expect(seen, `${entry.id}: ${entry.why}`).toBeDefined()
     },
   )
 })
 
-function kindOf(spec: Spec): Kind {
-  return spec.kind
-}
-
 function shownOutcome(outcome: ReturnType<typeof evaluate>): string {
   return outcome.refused ? `refused (${outcome.reason})` : shown(outcome.value)
 }
-
-export { quote }

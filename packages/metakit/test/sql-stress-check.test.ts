@@ -34,6 +34,9 @@ import { shapeCounts, shapes } from './support/shapes.js'
 
 const SEED = 20261218
 const SCHEMAS = 160
+const pastSafe: ReadonlyArray<number> = shapes.pastSafeRange.values
+const controls: ReadonlyArray<string> = shapes.controlText.values
+const lone: ReadonlyArray<string> = shapes.loneSurrogate.values
 
 type Codec = Schema.Codec<unknown, unknown>
 type Kind = 'int' | 'number' | 'text' | 'boolean'
@@ -51,7 +54,7 @@ const candidates = (kind: Kind, dialect: Dialect): ReadonlyArray<Candidate> => {
       return [
         ...[0, 1, -1, 7, 10, 11, MAX, -MAX, 2 ** 31 - 1, 2 ** 31, -(2 ** 31)].map(same),
         // Past the safe range, and a fraction: Schema.Int refuses both.
-        ...(shapes.pastSafeRange.values as ReadonlyArray<number>).map(same),
+        ...pastSafe.map(same),
         same(1.5),
         same(null),
         // SQLite stores text that reads as an integer in an INTEGER column as the integer, and other text as text.
@@ -83,9 +86,9 @@ const candidates = (kind: Kind, dialect: Dialect): ReadonlyArray<Candidate> => {
           '\u{1F600}\u{1F600}',
           '\u{1F600}\u{1F600}\u{1F600}',
         ].map(same),
-        ...(shapes.controlText.values as ReadonlyArray<string>).map(same),
+        ...controls.map(same),
         // A lone surrogate reaches the column as U+FFFD; the value decoded is what the driver reads.
-        ...(shapes.loneSurrogate.values as ReadonlyArray<string>).map(each => ({
+        ...lone.map(each => ({
           stored: each,
           value: Option.some(each.replace(/[\ud800-\udfff]/g, '�')),
         })),

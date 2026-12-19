@@ -58,7 +58,7 @@ describe('a Postgres uuid or enum column', () => {
     rows = Result.getOrThrow(read).map(row => ({
       id: Number(row['id']),
       u: String(row['u']),
-      k: Labels[Labels.indexOf(String(row['k']) as (typeof Labels)[number])]!,
+      k: Labels.find(label => label === row['k'])!,
     }))
   }, 60_000)
   afterAll(() => db.close())
