@@ -9,6 +9,7 @@ import type * as Expr from './expr.js'
 import type * as Transition from './transition.js'
 import { assemble } from './transitionAssemble.js'
 import { isTransition } from './transitionRecorded.js'
+import type { Owner } from './transitionShape.js'
 
 export type AnyTransition<State> = {
   readonly _tag: 'Transition'
@@ -246,17 +247,43 @@ export interface Machine<State, Transitions extends Readonly<Record<string, unkn
   readonly transitions: Transitions
 }
 
-/** Re-assemble an arm against `stateSchema` when it carries none (e.g. lifted via `Path.of`/`Path.make` or `Machine.each`). */
+/** The Schema an arm is bound to at its root and the ones it carries. */
+interface Bound {
+  readonly stateSchema: Option.Option<Schema.Codec<unknown, unknown, unknown, unknown>>
+  readonly carried: ReadonlyArray<Owner>
+}
+
+/**
+ * Re-assemble an arm so its step keeps the machine's `stateSchema`: bound at
+ * the root where the arm carries no Schema (e.g. lifted via `Path.of` or
+ * `Machine.each`), carried at the root beside the arm's own where the arm
+ * brings a different one. An arm's type may be over a wider state than the
+ * machine's (its guard reads the state contravariantly), so its own Schema
+ * alone would let a step leave a state the machine's Schema rejects.
+ */
 export const withStateSchema = <State>(
   arm: AnyTransition<State>,
   stateSchema: Schema.Codec<State, unknown, unknown, unknown>,
 ): AnyTransition<State> => {
-  if (!isTransition(arm) || Option.isSome(arm.stateSchema)) return arm
+  if (!isTransition(arm)) return arm
+  const keeps = (schema: Schema.Top): boolean => schema.ast === stateSchema.ast
+  const bound = Option.match(arm.stateSchema, {
+    onNone: (): Option.Option<Bound> =>
+      Option.some({ stateSchema: Option.some(stateSchema), carried: arm.carried }),
+    onSome: (own): Option.Option<Bound> =>
+      keeps(own) || arm.carried.some(owner => owner.at.length === 0 && keeps(owner.schema))
+        ? Option.none()
+        : Option.some({
+            stateSchema: arm.stateSchema,
+            carried: [{ schema: stateSchema, at: [] }, ...arm.carried],
+          }),
+  })
+  if (Option.isNone(bound)) return arm
   const assembled = assemble({
-    stateSchema: Option.some(stateSchema),
+    stateSchema: bound.value.stateSchema,
     inputSchema: arm.inputSchema,
     suppliedSchema: arm.suppliedSchema,
-    carried: arm.carried,
+    carried: bound.value.carried,
     when: arm.when,
     writes: arm.writes,
     emits: arm.emits,

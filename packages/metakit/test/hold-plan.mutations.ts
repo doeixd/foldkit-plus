@@ -229,8 +229,8 @@ export default [
     edits: [
       {
         file: mTypes,
-        find: '  if (!isTransition(arm) || Option.isSome(arm.stateSchema)) return arm',
-        replace: '  if (true || !isTransition(arm) || Option.isSome(arm.stateSchema)) return arm',
+        find: '  if (!isTransition(arm)) return arm',
+        replace: '  if (true || !isTransition(arm)) return arm',
       },
     ],
     tests,

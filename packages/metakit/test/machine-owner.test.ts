@@ -1,0 +1,129 @@
+/**
+ * A machine's Schema is kept by every step of every arm, whatever Schema the
+ * arm brings (#873): an arm made over a wider state is admitted by
+ * `Machine.make`'s type (an arm's state is read contravariantly), and its own
+ * Schema alone would let a step write a value the machine's Schema rejects.
+ * `pnpm mutate packages/metakit/test/machine-owner.mutations.ts`.
+ */
+import { Result, Schema } from 'effect'
+import { describe, expect, it } from 'vitest'
+import { Arr, Path, Transition } from '@doeixd/metakit'
+import * as Compile from '@doeixd/metakit/compile'
+import * as Keyed from '@doeixd/metakit/keyed'
+import * as Machine from '@doeixd/metakit/machine'
+
+const Wide = Schema.Struct({ id: Schema.String, a: Schema.Int })
+const Narrow = Schema.Struct({ id: Schema.String, a: Schema.Literal(1) })
+const NoInput = Schema.Struct({})
+
+const SetTo = (n: number) =>
+  Transition.make({
+    state: Wide,
+    input: NoInput,
+    apply: ({ state }) => [Transition.set(state.a, n)],
+  })
+
+const M = Machine.make({ state: Narrow, transitions: { SetFive: SetTo(5), SetOne: SetTo(1) } })
+const start = { id: 'x', a: 1 as const }
+const refusedAtA = {
+  _tag: 'Invalid',
+  origin: { _tag: 'Write', target: ['a'] },
+  at: [{ _tag: 'Field', name: 'a' }],
+}
+
+describe("a machine's Schema owns every arm's step (#873)", () => {
+  it('Machine.dispatch refuses the write the arm Schema admits and the machine Schema does not', () => {
+    const stepped = Machine.dispatch(M, start, { _tag: 'SetFive', input: {} })
+    expect(Result.isFailure(stepped) && stepped.failure.why).toEqual(refusedAtA)
+    expect(
+      Result.getOrThrow(Machine.dispatch(M, start, { _tag: 'SetOne', input: {} })).state,
+    ).toEqual(start)
+  })
+
+  it('Machine.update keeps the state it was given', () => {
+    expect(Machine.update(M, start, { _tag: 'SetFive', input: {} })[0]).toBe(start)
+  })
+
+  it('the arm on the machine keeps its own Schema as well', () => {
+    const Even = Schema.Struct({ id: Schema.String, a: Schema.Int.check(Schema.isMultipleOf(2)) })
+    const SetThree = Transition.make({
+      state: Even,
+      input: NoInput,
+      apply: ({ state }) => [Transition.set(state.a, 3)],
+    })
+    const Loose = Machine.make({ state: Wide, transitions: { SetThree } })
+    const stepped = Machine.dispatch(Loose, { id: 'x', a: 2 }, { _tag: 'SetThree', input: {} })
+    expect(Result.isFailure(stepped) && stepped.failure.why._tag).toBe('Invalid')
+  })
+
+  it('Compile.machine refuses as the machine does', () => {
+    const compiled = Compile.machine(M)
+    const five = compiled(start, { _tag: 'SetFive', input: {} })
+    expect(five.ok ? five.state : five.why).toEqual(refusedAtA)
+    const one = compiled(start, { _tag: 'SetOne', input: {} })
+    expect(one.ok ? one.state : one.why).toEqual(start)
+  })
+
+  it("a Machine.lift child's arm keeps the child machine's Schema at its place, under a wider parent place", () => {
+    const Outer = Schema.Struct({ one: Wide })
+    const Child = Machine.make({ state: Narrow, transitions: { SetFive: SetTo(5) } })
+    const Parent = Machine.make({
+      state: Outer,
+      transitions: Machine.lift(Path.from(Outer).one, Child).transitions,
+    })
+    const stepped = Machine.dispatch(Parent, { one: start }, { _tag: 'SetFive', input: {} })
+    expect(Result.isFailure(stepped) && stepped.failure.why).toEqual({
+      _tag: 'Invalid',
+      origin: { _tag: 'Write', target: ['one', 'a'] },
+      at: [
+        { _tag: 'Field', name: 'one' },
+        { _tag: 'Field', name: 'a' },
+      ],
+    })
+  })
+
+  it("a Machine.states child's arm keeps the child machine's Schema at its place", () => {
+    const Child = Machine.make({ state: Narrow, transitions: { SetFive: SetTo(5) } })
+    const Parent = Machine.make({
+      states: Machine.states({ On: { child: Child } }),
+      transitions: () => ({}),
+    })
+    const on = Parent.states.On({ child: start })
+    const stepped = Machine.dispatch(Parent, on, { _tag: 'SetFive', input: {} })
+    expect(Result.isFailure(stepped) && stepped.failure.why._tag).toBe('Invalid')
+  })
+
+  it('a Machine.phases arm over a wider state is refused by the machine Schema', () => {
+    const Idle = Schema.Struct({ kind: Schema.Literal('idle') })
+    const State = (count: Schema.Codec<number, number, never, never>) =>
+      Schema.Struct({
+        status: Schema.Union([Idle, Schema.Struct({ kind: Schema.Literal('active'), count })]),
+      })
+    const WideState = State(Schema.Int)
+    const NarrowState = State(Schema.Literal(1))
+    const { phase, from } = Machine.phases(WideState, state => state.status)
+    const Start = (count: number) => from(phase.idle).to(phase.active, () => ({ with: { count } }))
+    const Phased = Machine.make({
+      state: NarrowState,
+      transitions: { StartFive: Start(5), StartOne: Start(1) },
+    })
+    const idle = { status: { kind: 'idle' as const } }
+    const five = Machine.dispatch(Phased, idle, { _tag: 'StartFive', input: {} })
+    expect(Result.isFailure(five) && five.failure.why._tag).toBe('Invalid')
+    const one = Machine.dispatch(Phased, idle, { _tag: 'StartOne', input: {} })
+    expect(Result.getOrThrow(one).state).toEqual({ status: { kind: 'active', count: 1 } })
+  })
+
+  it("a Machine.each child's arm keeps the row Schema of the list it is lifted over", () => {
+    const Rows = Arr.keyed(Narrow, row => row.id)
+    const Outer = Schema.Struct({ items: Rows })
+    const Child = Machine.make({ state: Narrow, transitions: { SetFive: SetTo(5) } })
+    const Parent = Machine.make({
+      state: Outer,
+      transitions: Machine.each(Path.from(Outer).items, Child).transitions,
+    })
+    const outer = { items: Keyed.make(Rows, [start]) }
+    const stepped = Machine.dispatch(Parent, outer, { _tag: 'SetFive', input: { id: 'x' } })
+    expect(Result.isFailure(stepped) && stepped.failure.why._tag).toBe('Invalid')
+  })
+})
