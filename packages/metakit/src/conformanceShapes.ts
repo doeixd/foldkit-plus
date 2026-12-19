@@ -352,7 +352,9 @@ export const shapes = {
     label: 'a symbol and a deeply nested value in a part of the parameters the term does not read',
     depth: 200_000,
   },
-} as const satisfies Readonly<Record<string, { readonly label: string }>>
+} as const satisfies Readonly<
+  Record<string, { readonly label: string; readonly [detail: string]: unknown }>
+>
 
 /** One of the `shapes`. */
 export type Shape = (typeof shapes)[keyof typeof shapes]
