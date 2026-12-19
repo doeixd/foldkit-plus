@@ -80,6 +80,13 @@ export default [
     [update],
   ),
   edit(
+    'a text element read out of a SQLite list keeps a lone surrogate as three bytes (SS-V1)',
+    '../src/sqlElementAt.ts',
+    'const text = positions.some(mayHoldLoneSurrogate)',
+    'const text = positions.some(mayHoldLoneSurrogate) && at < 0',
+    [whereValue, 'packages/metakit/test/sql-element-at.test.ts'],
+  ),
+  edit(
     'a struct that may hold no value is not held all null or present (SS-C1)',
     '../src/sqlStoredForm.ts',
     'if (info.mayBeAbsent && witnesses.length > 0 && all.length > 1) {',

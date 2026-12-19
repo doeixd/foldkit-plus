@@ -278,3 +278,30 @@ describe('what SQL does not read', () => {
     expect(reason(expr)).toMatch(why)
   })
 })
+
+describe('a text element read out of a SQLite list', () => {
+  const Tags = Schema.Struct({ tags: Schema.Array(Schema.String) })
+  const tags = Path.forSchema(Schema.Struct({ row: Tags })).row.tags
+  // JSON as another writer may hold it: an escaped pair, lone escapes, U+FFFD and the two non-characters GLOB reads as it.
+  const stored = String.raw`["😀", "a𐀀\udfffb", "\ud800\ud800", "�", "￾￿", "", "plain"]`
+  const held: ReadonlyArray<string> = JSON.parse(stored)
+
+  it.each(held.map((each, at) => [at, each] as const))(
+    'at %i reads each lone surrogate as one U+FFFD, as evaluation does',
+    (at, each) => {
+      const db = new DatabaseSync(':memory:')
+      try {
+        db.exec('CREATE TABLE t (tags TEXT)')
+        db.prepare('INSERT INTO t VALUES (?)').run(stored)
+        const value = Result.getOrThrow(Sql.toValue(Arr.at(tags, at), { dialect: 'sqlite' }))
+        // Read as bytes: a driver may cut text at a NUL or read bad bytes its own way.
+        const got = db.prepare(`SELECT hex(${value.text}) AS "h" FROM t`).get(...value.params)?.[
+          'h'
+        ]
+        expect(got).toBe(Buffer.from(each.toWellFormed(), 'utf8').toString('hex').toUpperCase())
+      } finally {
+        db.close()
+      }
+    },
+  )
+})

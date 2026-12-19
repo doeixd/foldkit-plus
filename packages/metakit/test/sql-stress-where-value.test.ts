@@ -84,7 +84,13 @@ type KnownHere = Known & {
   readonly door: Door
   readonly replay: { readonly spec: Spec; readonly row: Row }
 }
-const known: ReadonlyArray<KnownHere> = (() => {
+const known: ReadonlyArray<KnownHere> = []
+
+/**
+ * Findings fixed since, each replayed from its own row and held to agree:
+ * SS-V1, a lone surrogate read out of a SQLite text list (#864).
+ */
+const fixed: ReadonlyArray<KnownHere> = (() => {
   // A row whose list holds a lone surrogate at each position (row 78's `loneSurrogate`).
   const row: Row = {
     id: 7,
@@ -473,14 +479,14 @@ describe.each(dialects)('%s', dialect => {
     expect(counts.missing()).toEqual([])
   }, 240_000)
 
-  it.each(known.filter(each => each.dialect === dialect).map(each => [each.id, each] as const))(
-    'known %s still disagrees (delete it from `known` once fixed)',
-    async (_, entry) => {
+  it('replays each known disagreement, and each fixed one agrees (delete a known one once fixed)', async () => {
+    for (const entry of [...known, ...fixed].filter(each => each.dialect === dialect)) {
       await holdOne(entry.replay.row)
       const seen = await onOne(entry.door, entry.replay.spec, entry.replay.row)
-      expect(seen, `${entry.id}: ${entry.why}`).toBeDefined()
-    },
-  )
+      if (known.includes(entry)) expect(seen, `${entry.id}: ${entry.why}`).toBeDefined()
+      else expect(seen, entry.id).toBeUndefined()
+    }
+  })
 })
 
 function shownOutcome(outcome: ReturnType<typeof evaluate>): string {
