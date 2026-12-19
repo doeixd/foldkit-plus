@@ -140,8 +140,9 @@ export const noCandidate = (candidates: Node.Node | undefined): boolean =>
 
 /**
  * `path` read from `root` in place of its first segment (a goal's `next`
- * read as the state's), each position read as `path` reads it (rule 37): a
- * reroot that dropped `forms` would read every position as storage.
+ * read as the state's), each position read as `path` reads it, as a
+ * prefixed or lifted read keeps its own: a reroot that dropped `forms` would
+ * read every position as storage.
  */
 export const rerooted = (path: Node.PathNode, root: string): Node.PathNode =>
   Node.Path({
