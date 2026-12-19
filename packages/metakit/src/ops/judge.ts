@@ -47,6 +47,7 @@ import {
   kindOf,
   kindOfValue,
   partialFoldCannotRefuse,
+  readsAlike,
   safeBoundedSum,
   sameKind,
 } from './kind.js'
@@ -108,7 +109,8 @@ const same = (left: unknown, right: unknown): boolean =>
   isLeftover(right) &&
   (left.path !== undefined && right.path !== undefined
     ? (left.path.set === undefined) === (right.path.set === undefined) &&
-      Node.key(left.path) === Node.key(right.path)
+      Node.key(left.path) === Node.key(right.path) &&
+      readsAlike(left.path, right.path)
     : left.unary !== undefined &&
       right.unary !== undefined &&
       left.unary.id === right.unary.id &&

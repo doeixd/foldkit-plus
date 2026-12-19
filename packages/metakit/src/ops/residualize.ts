@@ -59,6 +59,7 @@ import {
   isSafeRead,
   kindOf,
   partialFoldCannotRefuse,
+  readsAlike,
 } from './kind.js'
 import { nullBesideUnrefused, rewrite } from './laws.js'
 import { lookupHeld, lookupPartial, lookupRead } from './partial.js'
@@ -110,7 +111,9 @@ export const nodeView: Node.View<Node.Node> = {
         }
       : undefined,
   same: (left, right) =>
-    Node.key(left) === Node.key(right) && keyWithin(left, [], true) === keyWithin(right, [], true),
+    Node.key(left) === Node.key(right) &&
+    keyWithin(left, [], true) === keyWithin(right, [], true) &&
+    readsAlike(left, right),
   ast: astOfNode,
 }
 

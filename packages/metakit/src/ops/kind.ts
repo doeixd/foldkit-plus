@@ -52,6 +52,42 @@ const holdsNoNulText = (ast: SchemaAST.AST, seen: Set<SchemaAST.AST> = new Set()
   }
 }
 
+/** The terms directly inside `node`, in a fixed order: a fold's source, then its body. */
+const partsOf = (node: Node.Node): ReadonlyArray<Node.Node> =>
+  Node.$match(node, {
+    Lit: () => [],
+    Path: () => [],
+    Opaque: () => [],
+    Call: ({ args }) => args,
+    If: ({ cond, then, otherwise }) => [cond, then, otherwise],
+    Match: ({ on, cases, otherwise }) => [
+      on,
+      ...cases.map(([, arm]) => arm),
+      ...Option.toArray(otherwise),
+    ],
+    Rows: rows => [Node.rowsSource(rows.over), ...Node.rowsBody(rows)],
+  })
+
+/**
+ * Whether two terms of one `Node.key` read every place through the same
+ * forms. The key names the place a path reads, not how it reads it, so a
+ * typed and a storage read of one place share a key and may differ: a rule
+ * that treats two terms as one (a reflexive or idempotent law) asks this too.
+ */
+export const readsAlike = (left: Node.Node, right: Node.Node): boolean => {
+  if (Node.$is('Path')(left) || Node.$is('Path')(right)) {
+    if (!Node.$is('Path')(left) || !Node.$is('Path')(right)) return false
+    const [a, b] = [left.forms, right.forms]
+    return a === undefined || b === undefined
+      ? a === b
+      : a.length === b.length && a.every((form, at) => form === b[at])
+  }
+  const [inLeft, inRight] = [partsOf(left), partsOf(right)]
+  return (
+    inLeft.length === inRight.length && inLeft.every((part, at) => readsAlike(part, inRight[at]!))
+  )
+}
+
 /**
  * A literal or a path that holds neither text with a NUL character nor NaN:
  * a term evaluation reads, which no text or equality operation refuses for it.

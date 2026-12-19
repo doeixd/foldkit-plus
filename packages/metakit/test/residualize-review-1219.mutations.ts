@@ -88,6 +88,51 @@ export default [
     tests,
   },
   {
+    name: "H4: residualize's same term ignores the forms",
+    edits: [
+      {
+        file: '../src/ops/residualize.ts',
+        find: '    readsAlike(left, right),',
+        replace: '    true,',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "H4: the judge's same term ignores the forms",
+    edits: [
+      {
+        file: '../src/ops/judge.ts',
+        find: '      readsAlike(left.path, right.path)',
+        replace: '      true',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'H4: two reads with forms are alike whatever the forms',
+    edits: [
+      {
+        file: '../src/ops/kind.ts',
+        find: '      : a.length === b.length && a.every((form, at) => form === b[at])',
+        replace: '      : true',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'H4: no two reads are ever alike',
+    edits: [
+      {
+        file: '../src/ops/kind.ts',
+        find: "    if (!Node.$is('Path')(left) || !Node.$is('Path')(right)) return false\n    const [a, b] = [left.forms, right.forms]",
+        replace:
+          "    if (!Node.$is('Path')(left) || !Node.$is('Path')(right)) return false\n    return false\n    const [a, b] = [left.forms, right.forms]",
+      },
+    ],
+    tests,
+  },
+  {
     name: 'L1: the judge reads a path without the read-once walk',
     edits: [
       {

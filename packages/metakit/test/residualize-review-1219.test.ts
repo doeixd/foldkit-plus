@@ -7,7 +7,7 @@
  */
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Eq, Expr, Node, Ord, Path, Verdict } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Node, Opt, Ord, Path, Verdict } from '@doeixd/metakit'
 import { evalNode, judgeNode, residualizeNode, sameAnswer } from '@doeixd/metakit/build'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Relation from '@doeixd/metakit/relation'
@@ -192,6 +192,45 @@ describe('H3: a fold source is read through its path forms', () => {
         false,
       )
     }
+  })
+})
+
+describe('H4: two reads of one place that read it differently are not one term', () => {
+  const raw = Path.of<{ x: unknown }>().x.node
+  const typedAt = (schema: Schema.Top) => Path.forSchema(Schema.Struct({ x: schema })).x.node
+  const cases = [
+    ['coalesce(raw, typed) at Struct({})', Opt.coalesceOp, Schema.Struct({}), 'raw', Option.none()],
+    [
+      'coalesce(raw, typed) at Struct({ a?: Int })',
+      Opt.coalesceOp,
+      Schema.Struct({ a: Schema.optionalKey(Schema.Int) }),
+      'raw',
+      Option.none(),
+    ],
+    ['coalesce(raw, typed) at Unknown', Opt.coalesceOp, Schema.Unknown, 'raw', Option.none()],
+    ['is(typed, raw) at Int', Eq.isOp, Schema.Int, 'typed', Option.some(1)],
+    ['and(typed, raw) at Boolean', Bool.andOp, Schema.Boolean, 'typed', Option.some(true)],
+  ] as const
+  it.each(cases)('%s', (_name, op, schema, first, x) => {
+    const typed = typedAt(schema)
+    const args = first === 'raw' ? [raw, typed] : [typed, raw]
+    const node = Node.Call({ op, args })
+    expectAgrees(node, {}, { x })
+    // The judge may stay open; where it answers true, evaluation does.
+    if (evalNode(node, { x }) !== true) expect(Verdict.isTrue(judgeNode(node, {}))).toBe(false)
+  })
+
+  it('two typed reads of one place whose Schemas give different forms', () => {
+    const asOption = typedAt(Schema.Option(Schema.Struct({})))
+    const asStruct = typedAt(Schema.Struct({}))
+    const node = Node.Call({ op: Opt.coalesceOp, args: [asOption, asStruct] })
+    expectAgrees(node, {}, { x: Option.none() })
+  })
+
+  it('two reads of one place through the same forms are still one term', () => {
+    const node = Node.Call({ op: Eq.isOp, args: [typedAt(Schema.Int), typedAt(Schema.Int)] })
+    expect(residualizeNode(node, {})).toEqual(Node.Lit({ value: true }))
+    expect(Verdict.isTrue(judgeNode(node, {}))).toBe(true)
   })
 })
 
