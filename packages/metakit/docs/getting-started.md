@@ -153,5 +153,6 @@ If you attach `Schema.annotate({ title, description })` alongside `Expr.refine(.
 ## Next
 
 - Model currency-safe money, dates, ordered statuses, and sums: [Model domain types and row aggregates](./domain-types.md).
+- Check a machine you wrote with histories, walks and mutants: [Test a machine you wrote](./testing.md).
 - Pin proofs and handle opaque JavaScript transitions in CI: [Verify a state machine in CI](./proving-transitions.md).
 - Compute update maps, shrink SSR payloads, and gate dependent queries: [Prune SSR payloads and gate dependent queries](./resumability-and-queries.md).

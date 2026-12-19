@@ -119,4 +119,5 @@ The prover first tries its own checkers, which reason from the bounds of each nu
 - How do I write a language for my own domain? [Write your own typed language](../../docs/guides/write-a-language.md).
 - What does keeping rules as data make possible, and what is built today? [Why keep rules as data](./docs/why-metakit.md).
 - How can a program kept as data make an application smaller and faster? [How preserved program information makes applications smaller and faster](../../docs/guides/optimization.md).
+- How do I test a machine I wrote: a run, a rule that must always hold, the shortest path to a state? [Test a machine you wrote](./docs/testing.md).
 - How do I check a state machine in CI? [Verify a state machine in CI](./docs/proving-transitions.md).
