@@ -17,7 +17,6 @@ import { copyRead, onTheWay, readGuide, rooted } from '../readOnce.js'
 import { type Copying, fieldOnce, isStop, reading, type Stop } from '../copyWalk.js'
 import { applyForeign } from './foreignCall.js'
 import { formatValue } from './format.js'
-import { rootOf } from './rows.js'
 
 export const normalizeRead = (value: unknown): unknown => (Object.is(value, -0) ? 0 : value)
 
@@ -199,7 +198,7 @@ const evalRead = (
   Node.$match(node, {
     Lit: ({ value }) => valueOf(value),
     Path: ({ segments, bound }) =>
-      readSegments(bound === undefined ? rootOf(env) : Node.element(env, bound), segments, reads),
+      readSegments(bound === undefined ? env : Node.element(env, bound), segments, reads),
     Call: ({ op, args }) => {
       const values = args.map(arg => evalRead(arg, env, foreign, reads))
       return Node.isForeign(op) ? applyForeign(op, values, foreign) : applyCallOp(op, values, args)
