@@ -28,8 +28,8 @@ export default [
   edit(
     'H3: isDistinctSetExpr accepts unsorted distinct array literals for Sets.of',
     '../src/abstract/afterWrites.ts',
-    'if (compareCanonical(norm(value[i - 1]!), norm(value[i]!)) >= 0) return false',
-    'if (compareCanonical(norm(value[i - 1]!), norm(value[i]!)) === 0) return false',
+    'if (order >= 0) return false',
+    'if (order === 0) return false',
   ),
   edit(
     'H4: collectFields ignores Unknown/Any/Void when computing nullable',

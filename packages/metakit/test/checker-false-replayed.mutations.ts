@@ -8,7 +8,7 @@ export default [
     edits: [
       {
         file,
-        find: '  if (!Verdict.isFalse(verdict) || replay()) return verdict',
+        find: '  if (!Verdict.isFalse(verdict)) return verdict',
         replace: '  return verdict',
       },
     ],
@@ -70,9 +70,9 @@ export default [
     edits: [
       {
         file,
-        find: '  if (!Verdict.isFalse(verdict) || replay()) return verdict',
+        find: '  if (!Verdict.isFalse(verdict)) return verdict',
         replace:
-          '  if (!Verdict.isFalse(verdict)) return verdict\n  try { if (replay()) return verdict } catch {}',
+          '  if (!Verdict.isFalse(verdict)) return verdict\n  try { replay() } catch {}\n  return verdict',
       },
     ],
     tests,
@@ -82,8 +82,8 @@ export default [
     edits: [
       {
         file,
-        find: '      Result.isSuccess(result) &&\n      doesNotHold(',
-        replace: '      Result.isFailure(result) ||\n      doesNotHold(',
+        find: '      Result.isSuccess(result) &&\n      fails(',
+        replace: '      Result.isFailure(result) ||\n      fails(',
       },
     ],
     tests,
@@ -115,8 +115,8 @@ export default [
     edits: [
       {
         file,
-        find: "value !== true && !(Node.isRefusal(value) && value.reason === 'unsupported')",
-        replace: 'value === false',
+        find: "    value !== true &&\n    !(Node.isRefusal(value) && value.reason === 'unsupported' && hostLacks.has(value.at))",
+        replace: '    value === false',
       },
     ],
     tests,
@@ -126,8 +126,8 @@ export default [
     edits: [
       {
         file,
-        find: "value !== true && !(Node.isRefusal(value) && value.reason === 'unsupported')",
-        replace: 'value !== true',
+        find: "    value !== true &&\n    !(Node.isRefusal(value) && value.reason === 'unsupported' && hostLacks.has(value.at))",
+        replace: '    value !== true',
       },
     ],
     tests,

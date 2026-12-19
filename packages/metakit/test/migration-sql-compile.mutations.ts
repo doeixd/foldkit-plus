@@ -61,8 +61,8 @@ export default [
     edits: [
       {
         file: '../src/sqlMigration.ts',
-        find: '  Result.flatMap(migrationPreflightPartial(table, migration, options), exactCheck)',
-        replace: '  Result.map(migrationPreflightPartial(table, migration, options), p => p.sql)',
+        find: '...options),\n    exactCheck,',
+        replace: '...options),\n    p => Result.succeed(p.sql),',
       },
     ],
     tests,

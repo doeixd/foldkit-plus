@@ -373,8 +373,8 @@ const transitions = [
     suppliedTests,
     'a goal reads the state before as the state after',
     '../src/abstract/check.ts',
-    "segments[0] === 'next'\n          ? Option.some(\n              afterWritesRead(",
-    "segments[0] === 'next'\n          ? Option.some(\n              ((node: Node.Node, _: unknown) => node)(",
+    "? afterWritesRead(rerooted(path, 'state'), writes)",
+    "? rerooted(path, 'state')",
   ),
   mutation(
     suppliedTests,

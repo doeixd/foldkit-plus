@@ -266,7 +266,7 @@ export default [
     step,
     'the checker matches a raw value',
     '../src/abstract/matches.ts',
-    'if (Node.wellFormed(k) === held) return Option.some(arm)',
+    'if (Node.textIdentity(k) === held) return Option.some(arm)',
     'if (k === value) return Option.some(arm)',
   ),
   // Text written to a field with checks.

@@ -118,8 +118,8 @@ export default [
     edits: [
       {
         file: '../src/abstract/afterWrites.ts',
-        find: "typeof el === 'string' ? Node.wellFormed(el) : Object.is(el, -0) ? 0 : el",
-        replace: 'Object.is(el, -0) ? 0 : el',
+        find: 'const order = compareCanonical(Node.textIdentity(value[i - 1]), Node.textIdentity(value[i]))',
+        replace: 'const order = compareCanonical(value[i - 1] as string, value[i] as string)',
       },
     ],
     tests,
