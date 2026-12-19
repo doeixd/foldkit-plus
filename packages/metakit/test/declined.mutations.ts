@@ -81,7 +81,7 @@ export default [
     name: 'the solver names no kind for a counterexample that does not replay',
     edits: [
       {
-        file: '../src/prove/solve.ts',
+        file: '../src/prove/refute.ts',
         find: "  Option.some({ kind: 'unreplayed', detail: 'the solver assignment' }),",
         replace: '  Option.none(),',
       },

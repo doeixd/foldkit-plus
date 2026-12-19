@@ -18,7 +18,8 @@ import * as Verdict from '../verdict.js'
 import { direction, type ChangeDirection } from './direction.js'
 import { fitGoalsForTarget, migration, renameRoot, wellDefinedGoals } from './migration.js'
 import { shapeOf } from './shape.js'
-import { refute, type Proof, type SolverUnavailableError } from './solve.js'
+import { refute } from './refute.js'
+import type { Proof, SolverUnavailableError } from './solve.js'
 
 /** Verification entry for a single arm of `Prove.machineMigration`. */
 export interface ArmMigrationProof<Tag extends string = string> {

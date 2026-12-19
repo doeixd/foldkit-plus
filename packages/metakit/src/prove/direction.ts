@@ -18,10 +18,10 @@ import { rebuilt } from '../schemaRebuild.js'
 import * as Verdict from '../verdict.js'
 import { frontFact } from './facts.js'
 import { frontPipelines, fronted } from './frontPipelines.js'
+import { refute } from './refute.js'
 import {
   beforeSolver,
   DEFAULT_TIMEOUT_MS,
-  refute,
   type Proof,
   type SolverUnavailableError,
 } from './solve.js'

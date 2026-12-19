@@ -6,7 +6,7 @@ export default [
     name: 'a True under facts is not asked whether they admit anything',
     edits: [
       {
-        file: '../src/prove/solve.ts',
+        file: '../src/prove/refute.ts',
         find: '          : admitsNothing(slices, given, options, spentMs, perRow),',
         replace: '          : Effect.succeed(false),',
       },
@@ -17,7 +17,7 @@ export default [
     name: 'every True under facts is vacuous',
     edits: [
       {
-        file: '../src/prove/solve.ts',
+        file: '../src/prove/refute.ts',
         find: "    return SolverAnswer.$is('Unsat')(answer)\n",
         replace: '    return answer !== undefined\n',
       },
@@ -28,7 +28,7 @@ export default [
     name: 'a True under facts does not list them',
     edits: [
       {
-        file: '../src/prove/solve.ts',
+        file: '../src/prove/refute.ts',
         find: '              ...Verdict.Proved(evidence.tier, evidence.solver, assumptions),',
         replace: '              ...Verdict.Proved(evidence.tier, evidence.solver),',
       },

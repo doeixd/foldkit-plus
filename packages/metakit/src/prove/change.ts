@@ -16,7 +16,8 @@ import type { ProveOptions } from '../prove.js'
 import * as Verdict from '../verdict.js'
 import { throughStore, type ProofSubject } from './evidence.js'
 import { factAssumptionsKey, prefixFact, type ProveFact } from './facts.js'
-import { refute, type Proof } from './solve.js'
+import { refute } from './refute.js'
+import type { Proof } from './solve.js'
 
 /** A value (`-0` apart from `0`), a null, or a refusal by its reason, as text. */
 const outcomeOf = (node: Node.Node, env: unknown): string => {

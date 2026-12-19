@@ -14,13 +14,8 @@ import type { Slice } from './abstract/check.js'
 import { invariantUnder } from './abstract/readers.js'
 import type * as Expr from './expr.js'
 import * as Front from './passes/front.js'
-import {
-  beforeSolver,
-  refute,
-  SolverUnavailableError,
-  underFacts,
-  type Proof,
-} from './prove/solve.js'
+import { refute, underFacts } from './prove/refute.js'
+import { beforeSolver, SolverUnavailableError, type Proof } from './prove/solve.js'
 import { frontFact, partitionFacts, type ProveFact } from './prove/facts.js'
 import { frontPipelines, fronted } from './prove/frontPipelines.js'
 import { proveTransition } from './prove/transition.js'

@@ -1,6 +1,7 @@
-const mutation = (name: string, find: string, replace: string) => ({
+const refute = '../src/prove/refute.ts'
+const mutation = (name: string, find: string, replace: string, file = '../src/prove/solve.ts') => ({
   name,
-  edits: [{ file: '../src/prove/solve.ts', find, replace }],
+  edits: [{ file, find, replace }],
   tests: ['packages/metakit/test/solver-backend.test.ts'],
 })
 
@@ -11,7 +12,7 @@ export default [
     name: 'another copy’s backend is trusted as tier z3 by the name it gives itself',
     edits: [
       {
-        file: '../src/prove/solve.ts',
+        file: refute,
         find: "backend === z3Backend ? 'z3' : 'solver'",
         replace: "backend.name === 'z3' ? 'z3' : 'solver'",
       },
@@ -33,11 +34,13 @@ export default [
     'the prover ignores the injected solver backend',
     'const backend = yield* Solver\n    const { wholeSlots, assumedNodes } = partitionFacts(options?.facts)\n    const startedAt',
     'const backend = z3Backend\n    const { wholeSlots, assumedNodes } = partitionFacts(options?.facts)\n    const startedAt',
+    refute,
   ),
   mutation(
     'a solver assignment skips validation and replay',
     'valid(slices, env) &&\n            given.every(rule => holdsOf(rule, env)) &&\n            reproduces(env) &&\n            assumedNodes.every(rule => holdsOf(rule, env))',
     'true',
+    refute,
   ),
   {
     name: 'a cold Z3 worker receives only one interrupt',

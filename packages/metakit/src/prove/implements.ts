@@ -31,10 +31,10 @@ import { frontFact } from './facts.js'
 import { frontPipelines, fronted } from './frontPipelines.js'
 import { verifyEmits } from './implementsEmits.js'
 import { schemaDirection } from './schemaDirection.js'
+import { refute } from './refute.js'
 import {
   beforeSolver,
   DEFAULT_TIMEOUT_MS,
-  refute,
   remainingBudget,
   type Proof,
   type SolverUnavailableError,

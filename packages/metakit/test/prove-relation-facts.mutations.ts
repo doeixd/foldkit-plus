@@ -86,7 +86,7 @@ export default [
     name: 'Z3 proof verdict omits assumptions',
     edits: [
       {
-        file: '../src/prove/solve.ts',
+        file: '../src/prove/refute.ts',
         find: '              ...Verdict.Proved(evidence.tier, evidence.solver, assumptions),',
         replace: '              ...Verdict.Proved(evidence.tier, evidence.solver),',
       },

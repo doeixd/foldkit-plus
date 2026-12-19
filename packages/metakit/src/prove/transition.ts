@@ -40,13 +40,8 @@ import { readName, unsupported } from './lower.js'
 import { nextAsState, rowByRow, rowsMeetTheirRules } from './patchRows.js'
 import { positionSegments, shapeOf, type PathInfo, type Shape } from './shape.js'
 import { partitionFacts } from './facts.js'
-import {
-  beforeSolver,
-  refute,
-  underFacts,
-  type Proof,
-  type SolverUnavailableError,
-} from './solve.js'
+import { refute, underFacts } from './refute.js'
+import { beforeSolver, type Proof, type SolverUnavailableError } from './solve.js'
 import { at, candidateOf, holdsOf, type Replay } from './witness.js'
 
 export { writtenFits } from './fits.js'
