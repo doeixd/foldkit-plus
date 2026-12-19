@@ -76,7 +76,7 @@ describe('W12 item 67: the read half and one equality', () => {
     const want = referenceOutcome(goal, env)
     expect(want).toEqual(value(true))
     expect(residualOutcome(goal, { x: env.x }, env)).toEqual(want)
-    stillDisagrees(794, want, residualOutcome(goal, { xs: env.xs }, env))
+    expect(residualOutcome(goal, { xs: env.xs }, env)).toEqual(want)
   })
 
   it("#797: a text check's rule refuses or is unread where its subject may be ill-formed", () => {

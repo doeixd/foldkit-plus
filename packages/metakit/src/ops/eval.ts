@@ -156,6 +156,10 @@ type CallAwareOp = Node.Op & {
   ) => unknown
 }
 
+/** Whether `op` reads its argument nodes as well as their values (`arr.with`, `arr.append`: the list's Schema). */
+export const readsArgNodes = (op: Node.Op): boolean =>
+  (op as CallAwareOp).evaluateCall !== undefined
+
 /** Apply `op` to evaluated `values`, handing `args` nodes to Schema-aware list builders (`arr.with`, `arr.append`). */
 export const applyCallOp = (
   op: Node.Op,

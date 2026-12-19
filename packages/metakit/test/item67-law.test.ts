@@ -46,13 +46,6 @@ const known: ReadonlyArray<Known> = [
     why: 'presence proved of a Struct({}) place holding an admitted Option.none',
   },
   {
-    issue: 794,
-    family: 'collectionForm',
-    readers: ['residual over one field'],
-    holds: /arr\.with\(xs, 0, x\)/,
-    why: "residualizing Arr.with's list loses its element's set storage",
-  },
-  {
     issue: 809,
     family: 'collectionForm',
     readers: [...kept, ...visible],

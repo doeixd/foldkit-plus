@@ -9,6 +9,18 @@ const tests = ['packages/metakit/test/item67-law.test.ts']
 
 export default [
   {
+    name: "residualize replaces Arr.with's list operand with a literal, dropping the Schema it writes through",
+    edits: [
+      {
+        file: '../src/ops/residualize.ts',
+        find: '    ? [args[0]!, ...nextArgs.slice(1)]',
+        replace: '    ? nextArgs',
+      },
+    ],
+    // conformance.test.ts's `arr.with` case kills it too (a null written at a text element).
+    tests: [...tests, 'packages/metakit/test/item67-read.test.ts'],
+  },
+  {
     name: 'a kept pipeline starts its fold without the outer environment',
     edits: [
       {
