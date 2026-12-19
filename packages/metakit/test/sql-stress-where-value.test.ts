@@ -40,6 +40,7 @@ import {
   drawRows,
   drizzleQuery,
   evaluate,
+  grid,
   insertRows,
   knownOf,
   lowerBoundOf,
@@ -408,6 +409,15 @@ describe.each(dialects)('%s', dialect => {
 
   it('each door answers as evaluation of the rows the driver reads, or refuses by name', async () => {
     const generate = terms(SEED + (dialect === 'postgres' ? 1 : 2), dialect)
+    const each = grid(dialect)
+    const none = new Set<Shape>()
+    for (const spec of each.predicate) {
+      await sweep('Sql.toWhere', { kind: 'boolean', spec }, none)
+      await sweep('Drizzle.toWhere', { kind: 'boolean', spec }, none)
+      await sweep('Sql.toValue', { kind: 'boolean', spec }, none)
+    }
+    for (const spec of each.numeric) await sweep('Sql.toValue', { kind: 'number', spec }, none)
+    for (const spec of each.textual) await sweep('Sql.toValue', { kind: 'text', spec }, none)
     for (let n = 0; n < COUNTS.predicate; n++) {
       const { spec, shapes: drew } = generate.predicate()
       for (const each of [spec, { k: 'not', a: spec } satisfies BoolSpec]) {

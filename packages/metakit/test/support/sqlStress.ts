@@ -685,6 +685,58 @@ export const terms = (
   }
 }
 
+/**
+ * Every one-operation term over a column, beside the random terms: each text
+ * operation of each text column, and each comparison and pattern test of each
+ * column against each of a few literals, so no operation is left to the draw.
+ */
+export const grid = (dialect: Dialect) => {
+  const textCols: ReadonlyArray<TxtCol> = ['s', 't', 'e', 'city', 'zip']
+  const numCols: ReadonlyArray<NumCol> = ['i', 'j', 'value', 'w', 'x']
+  const texts = ['', 'a', 'A', 'x', ' ', 'é', ...(dialect === 'sqlite' ? ['a\u0000'] : [])]
+  const numbers = [0, -1, 7, -0, MAX, 0.5]
+  const col = (each: TxtCol): TxtSpec => ({ k: 'col', col: each })
+  return {
+    textual: textCols.flatMap(each =>
+      (['lower', 'upper', 'trim'] as const).map((k): TxtSpec => ({ k, a: col(each) })),
+    ),
+    numeric: [
+      ...textCols.map((each): NumSpec => ({ k: 'len', s: col(each) })),
+      ...numCols.flatMap(each =>
+        (['neg', 'abs'] as const).map((k): NumSpec => ({ k, a: { k: 'col', col: each } })),
+      ),
+    ],
+    predicate: [
+      ...textCols.flatMap(each =>
+        texts.flatMap(v => [
+          ...(['lt', 'lte', 'gt', 'gte', 'equals', 'is'] as const).map((op): BoolSpec => ({
+            k: 'tcmp',
+            op,
+            a: col(each),
+            b: { k: 'lit', v },
+          })),
+          ...(['startsWith', 'endsWith', 'contains'] as const).map((op): BoolSpec => ({
+            k: 'test',
+            op,
+            a: col(each),
+            b: { k: 'lit', v },
+          })),
+        ]),
+      ),
+      ...numCols.flatMap(each =>
+        numbers.flatMap(v =>
+          (['lt', 'lte', 'gt', 'gte', 'equals', 'is', 'isNot'] as const).map((op): BoolSpec => ({
+            k: 'cmp',
+            op,
+            a: { k: 'col', col: each },
+            b: { k: 'lit', v },
+          })),
+        ),
+      ),
+    ],
+  }
+}
+
 // Shrinking: each spec's smaller candidates, children first.
 
 export const shrinkNum = (spec: NumSpec): ReadonlyArray<NumSpec> => {
