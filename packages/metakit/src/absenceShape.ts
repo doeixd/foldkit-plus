@@ -20,6 +20,11 @@ const ownNames = Object.keys // at load
 const SetOf = Set // at load
 const setAdd = Set.prototype.add // at load
 const setHas = Set.prototype.has // at load
+const arraySome = Array.prototype.some // at load
+
+/** Whether any member passes `test`, through the `some` captured at load. */
+const anyOf = <A>(list: ReadonlyArray<A>, test: (item: A) => boolean): boolean =>
+  apply(arraySome, list, [test])
 
 // The one descriptor `put` hands the platform: no prototype, so a `get` or `set` a caller adds to
 // `Object.prototype` never joins it.
@@ -153,8 +158,8 @@ export const formsOf = (
   const shape = optionShape(ast)
   return {
     forms: {
-      null: outerMembers.some(SchemaAST.isNull),
-      undefined: outerMembers.some(SchemaAST.isUndefined),
+      null: anyOf(outerMembers, SchemaAST.isNull),
+      undefined: anyOf(outerMembers, SchemaAST.isUndefined),
       omitted: SchemaAST.isOptional(ast),
       none: shape.isOption || containsOption(shape.inner),
     },
@@ -179,7 +184,8 @@ export const absentWriteOf = (
   if (forms.null) return 'null'
   if (forms.omitted) return 'omit'
   if (forms.undefined) return 'undefined'
-  return flatUnion(ast).some(
+  return anyOf(
+    flatUnion(ast),
     member =>
       SchemaAST.isUnknown(member) || SchemaAST.isAny(member) || SchemaAST.isDeclaration(member),
   )
