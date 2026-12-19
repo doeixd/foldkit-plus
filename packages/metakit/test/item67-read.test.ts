@@ -8,7 +8,7 @@
  */
 import { Effect, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Eq, Expr, Node, Num, Opt, Path, Rec, Sets, Transition } from '@doeixd/metakit'
+import { Arr, Eq, Expr, Node, Num, Opt, Path, Rec, Sets, Str, Transition } from '@doeixd/metakit'
 import { call, coreOps } from '@doeixd/metakit/build'
 import { Text } from '@doeixd/metakit/domain'
 import * as Artifact from '@doeixd/metakit/artifact'
@@ -19,6 +19,7 @@ import {
   compiledOutcome,
   judgeOutcome,
   referenceOutcome,
+  refused,
   residualOutcome,
   stillBroken,
   stillDisagrees,
@@ -97,6 +98,22 @@ describe('W12 item 67: the read half and one equality', () => {
     // (Read as a guard here: a step first copies its state by the Schema, which this case is not about.)
     const env = { state: { child: { x: Option.none(), k: 0 } }, input: {}, supplied: {} }
     expect(referenceOutcome(lifted.when, env)).toEqual({ kind: 'refused', reason: 'unsupported' })
+  })
+
+  it('a read put under a place reads that place as the Schema outside stores it (#852, 72faaf23c)', () => {
+    // The child reads text; the place outside holds it in an Option, which the read opens.
+    const NonEmpty = Schema.String.pipe(Expr.refine($ => Num.gt(Str.len($), 0)))
+    const User = Schema.Struct({ nickname: Schema.Option(NonEmpty) })
+    const rules = Expr.rulesOf(User)
+    expect(rules.map(rule => rule.at)).toEqual([['nickname']])
+    const rule = rules[0]!.expr
+    expect(referenceOutcome(rule, { nickname: Option.none() })).toEqual(value(true))
+    expect(referenceOutcome(rule, { nickname: Option.some('ada') })).toEqual(value(true))
+    expect(referenceOutcome(rule, { nickname: Option.some('') })).toEqual(value(false))
+    // A lifted read with no Schema of its own reads the place as the path it is lifted along does.
+    const S = Schema.Struct({ x: Schema.Struct({}) })
+    const lifted = Expr.lift(Path.from(S).x, Opt.isSome(Path.of<{}>()))
+    expect(referenceOutcome(lifted, { x: Option.none() })).toEqual(refused('unsupported'))
   })
 
   it("#794: residualizing Arr.with's list keeps the element's set storage", () => {

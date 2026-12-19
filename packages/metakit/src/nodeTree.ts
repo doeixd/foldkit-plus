@@ -91,6 +91,22 @@ export const formsInserted = (
         ...path.forms.slice(at),
       ]
 
+/**
+ * The forms of a read that reaches a place along `outer` and reads `inner`'s
+ * positions from there (each `segments.length + 1` long): the place is read
+ * as `outer` says, which knows how it is stored, and as `inner` says only
+ * where `outer` carries no Schema for it; `outer`'s positions before it and
+ * `inner`'s after it keep their forms. `Path.compose` and `Node.prefix` join
+ * by it.
+ */
+export const formsJoined = (
+  outer: ReadonlyArray<HeldRead>,
+  inner: ReadonlyArray<HeldRead>,
+): ReadonlyArray<HeldRead> => {
+  const place = outer[outer.length - 1]!
+  return [...outer.slice(0, -1), place === 'storage' ? inner[0]! : place, ...inner.slice(1)]
+}
+
 /** An operator applied to arguments. */
 export interface Call extends LabeledNode {
   readonly _tag: 'Call'

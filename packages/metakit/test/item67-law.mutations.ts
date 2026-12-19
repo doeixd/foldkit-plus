@@ -168,8 +168,41 @@ export default [
     edits: [
       {
         file: '../src/nodePaths.ts',
-        find: '            ...(path.forms === undefined ? {} : { forms: formsInserted(path, 0, segments.length) }),\n',
+        find: '            ...formsPrefixed(path, segments.length, outer),\n',
         replace: '',
+      },
+    ],
+    tests: ['packages/metakit/test/item67-read.test.ts'],
+  },
+  {
+    name: 'a joined read takes the place as the inner path reads it, not as the outer stores it',
+    edits: [
+      {
+        file: '../src/nodeTree.ts',
+        find: "place === 'storage' ? inner[0]! : place",
+        replace: 'inner[0]!',
+      },
+    ],
+    tests: ['packages/metakit/test/item67-read.test.ts'],
+  },
+  {
+    name: "a rule read through an Option is prefixed without the place's forms",
+    edits: [
+      {
+        file: '../src/exprRules.ts',
+        find: 'Node.prefix(ann[REFINEMENT_ANNOTATION_KEY] as Node.Node, at, place)',
+        replace: 'Node.prefix(ann[REFINEMENT_ANNOTATION_KEY] as Node.Node, at)',
+      },
+    ],
+    tests: ['packages/metakit/test/item67-read.test.ts'],
+  },
+  {
+    name: "Expr.lift prefixes without its path's forms",
+    edits: [
+      {
+        file: '../src/exprTerms.ts',
+        find: 'Node.prefix(expr.node, path.segments, path.node.forms)',
+        replace: 'Node.prefix(expr.node, path.segments)',
       },
     ],
     tests: ['packages/metakit/test/item67-read.test.ts'],

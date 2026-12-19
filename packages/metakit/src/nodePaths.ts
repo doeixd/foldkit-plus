@@ -4,13 +4,14 @@ import { readHeldPath } from './nodeText.js'
 import { isPlainObject } from './plain.js'
 import {
   Call,
-  formsInserted,
+  formsJoined,
   If,
   Match,
   Opaque,
   Path,
   $match,
   mapRows,
+  type HeldRead,
   type Node,
   type PathNode,
 } from './nodeTree.js'
@@ -94,12 +95,35 @@ export const rewriteReads = (
   return visit
 }
 
+const allStorage = (count: number): ReadonlyArray<HeldRead> =>
+  Array.from({ length: count }, (): HeldRead => 'storage')
+
+/** The forms of `path` read from the place `outer` (`inserted + 1` long) reaches; none where every position is storage. */
+const formsPrefixed = (
+  path: PathNode,
+  inserted: number,
+  outer: ReadonlyArray<HeldRead> | undefined,
+): { readonly forms?: ReadonlyArray<HeldRead> } => {
+  const forms = formsJoined(
+    outer ?? allStorage(inserted + 1),
+    path.forms ?? allStorage(path.segments.length + 1),
+  )
+  return forms.every(form => form === 'storage') ? {} : { forms }
+}
+
 /**
  * Prefix every read of the environment (and `Opaque` read/env) inside `node` with `segments`.
- * A subterm `node` shares is shared in the result.
+ * `outer` is how a read takes each position `segments` reach, the environment first and the
+ * place `node`'s environment is read at last (a path to it carries them); where it is not
+ * given they carry no Schema, so the place is read as `node`'s own paths read their
+ * environment (`formsJoined`). A subterm `node` shares is shared in the result.
  */
-export const prefix = (node: Node, segments: ReadonlyArray<string>): Node =>
-  segments.length === 0
+export const prefix = (
+  node: Node,
+  segments: ReadonlyArray<string>,
+  outer?: ReadonlyArray<HeldRead>,
+): Node =>
+  segments.length === 0 && outer === undefined
     ? node
     : rewriteReads(
         path =>
@@ -107,7 +131,7 @@ export const prefix = (node: Node, segments: ReadonlyArray<string>): Node =>
             segments: [...segments, ...path.segments],
             ast: path.ast,
             ...(path.set === undefined ? {} : { set: path.set }),
-            ...(path.forms === undefined ? {} : { forms: formsInserted(path, 0, segments.length) }),
+            ...formsPrefixed(path, segments.length, outer),
             ...(path.root === undefined
               ? {}
               : { root: { at: [...segments, ...path.root.at], ast: path.root.ast } }),

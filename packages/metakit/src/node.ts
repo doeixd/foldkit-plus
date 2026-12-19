@@ -63,6 +63,7 @@ export {
   element,
   escaped,
   formsInserted,
+  formsJoined,
   held,
   mapRows,
   outsideRoots,

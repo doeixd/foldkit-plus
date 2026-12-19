@@ -243,11 +243,7 @@ export function compose<Outer, Mid, Inner>(
               ast: Option.getOrElse(rawAstOf(outer), () => outerAst.value),
             }
           : undefined))
-  // `Mid` is read as the outer path's Schema says, else as the inner's.
-  const outerForms = formsAlong(outer.node)
-  const innerForms = formsAlong(inner.node)
-  const mid = outerForms[outerForms.length - 1] !== 'storage' ? outerForms.at(-1)! : innerForms[0]!
-  const forms = [...outerForms.slice(0, -1), mid, ...innerForms.slice(1)]
+  const forms = Node.formsJoined(formsAlong(outer.node), formsAlong(inner.node))
   return withRoot(
     carrier<Outer, Inner>(
       [...outer.segments, ...inner.segments],

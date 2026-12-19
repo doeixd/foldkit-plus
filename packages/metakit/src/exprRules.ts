@@ -10,7 +10,7 @@ import { isNullOp } from './ops/optOps.js'
 import * as Path from './path.js'
 import type { Expr as ExprType } from './path.js'
 import { projectedRead } from './parsedReads.js'
-import { readerAst } from './pathSchema.js'
+import { formOf, readerAst } from './pathSchema.js'
 import { CheckMeaning, readCheck } from './schemaChecks.js'
 
 /** Annotation key under which `Expr.refine` stores its `Node` on a `SchemaAST.Filter`. */
@@ -71,7 +71,7 @@ export interface ExactRules<A> {
  * it holds of what the parser hands the filter, not of the stored value.
  */
 export const rulesOfExact = <S extends Schema.Top>(schema: S): ExactRules<S['Type']> => {
-  const { rules, unread } = collectAstRefinements(schema.ast, [], schema.ast)
+  const { rules, unread } = collectAstRefinements(schema.ast, [], schema.ast, [formOf(schema.ast)])
   return {
     rules: rules.map(rule => ({
       at: rule.at,
@@ -201,9 +201,15 @@ export const jsonSchemaForRefine = (
   }
 }
 
+/**
+ * `place` is how a read takes each position from the root to `at`, as the root
+ * Schema stores them: a rule written over a Schema an `Option` at `at` holds
+ * reads that place as the `Option` it is stored as.
+ */
 const collectChecks = (
   checks: ReadonlyArray<SchemaAST.Check<unknown>>,
   at: ReadonlyArray<string>,
+  place: ReadonlyArray<Node.HeldRead>,
   ast: SchemaAST.AST,
   root: SchemaAST.AST,
   groupMessage: Option.Option<string>,
@@ -230,7 +236,7 @@ const collectChecks = (
     const ann = check.annotations
     const message = Option.orElse(Option.fromUndefinedOr(ann?.message), () => groupMessage)
     if (ann !== undefined && REFINEMENT_ANNOTATION_KEY in ann) {
-      keep(Node.prefix(ann[REFINEMENT_ANNOTATION_KEY] as Node.Node, at), message)
+      keep(Node.prefix(ann[REFINEMENT_ANNOTATION_KEY] as Node.Node, at, place), message)
       continue
     }
     Match.valueTags(check, {
@@ -246,7 +252,7 @@ const collectChecks = (
           })
           if (handled) return
         }
-        collectChecks(group.checks, at, ast, root, message, out, unread)
+        collectChecks(group.checks, at, place, ast, root, message, out, unread)
       },
       Filter: () => {
         CheckMeaning.$match(readCheck(check, self, ast), {
@@ -303,6 +309,7 @@ const collectAstRefinements = (
   schemaAst: SchemaAST.AST,
   at: ReadonlyArray<string>,
   root: SchemaAST.AST,
+  place: ReadonlyArray<Node.HeldRead>,
 ): { readonly rules: ReadonlyArray<RuleNode>; readonly unread: ReadonlyArray<UnreadCheck> } => {
   // A keyed list is read as the list of its rows, as a path to it reads it.
   const ast = readerAst(schemaAst)
@@ -313,7 +320,7 @@ const collectAstRefinements = (
       if (typeof prop.name === 'string') {
         const childAt = [...at, prop.name]
         const isOptionalKey = SchemaAST.isOptional(prop.type)
-        const child = collectAstRefinements(prop.type, childAt, root)
+        const child = collectAstRefinements(prop.type, childAt, root, [...place, formOf(prop.type)])
         for (const rule of child.rules) {
           out.push(
             isOptionalKey
@@ -328,7 +335,7 @@ const collectAstRefinements = (
     const nullish = ast.types.filter(t => SchemaAST.isNull(t) || SchemaAST.isUndefined(t))
     const presentMembers = ast.types.filter(t => !SchemaAST.isNull(t) && !SchemaAST.isUndefined(t))
     if (nullish.length > 0 && presentMembers.length === 1) {
-      const inner = collectAstRefinements(presentMembers[0]!, at, root)
+      const inner = collectAstRefinements(presentMembers[0]!, at, root, place)
       for (const rule of inner.rules) {
         out.push({
           at: rule.at,
@@ -339,7 +346,7 @@ const collectAstRefinements = (
       unread.push(...inner.unread)
     } else if (presentMembers.length > 1) {
       const hasNested = presentMembers.some(member => {
-        const sub = collectAstRefinements(member, at, root)
+        const sub = collectAstRefinements(member, at, root, place)
         return sub.rules.length > 0 || sub.unread.length > 0
       })
       if (hasNested) {
@@ -349,7 +356,7 @@ const collectAstRefinements = (
   } else {
     const optInner = Path.optionInner(ast)
     if (Option.isSome(optInner)) {
-      const inner = collectAstRefinements(optInner.value, at, root)
+      const inner = collectAstRefinements(optInner.value, at, root, place)
       for (const rule of inner.rules) {
         out.push({
           at: rule.at,
@@ -361,7 +368,7 @@ const collectAstRefinements = (
     }
   }
   if (ast.checks !== undefined) {
-    collectChecks(ast.checks, at, ast, root, Option.none(), out, unread)
+    collectChecks(ast.checks, at, place, ast, root, Option.none(), out, unread)
   }
   return { rules: out, unread }
 }
