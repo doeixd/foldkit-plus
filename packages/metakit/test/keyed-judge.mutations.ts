@@ -70,8 +70,8 @@ export default [
     edits: [
       {
         file: partial,
-        find: 'return value.whole && listWhole(value.toArray(), ast)',
-        replace: 'return listWhole(value.toArray(), ast)',
+        find: 'return value.whole && listWhole(value.toArray(), ast, open)',
+        replace: 'return listWhole(value.toArray(), ast, open)',
       },
     ],
     tests: [test],

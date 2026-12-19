@@ -469,7 +469,7 @@ export default [
     edits: [
       {
         file: '../src/ops/partial.ts',
-        find: '  if (Array.isArray(value)) return listWhole(value, ast)',
+        find: '  if (Array.isArray(value)) return listWhole(value, ast, open)',
         replace: '  if (Array.isArray(value)) return elementAsts(ast)(0) !== undefined',
       },
     ],
@@ -554,7 +554,7 @@ export default [
     edits: [
       {
         file: '../src/ops/partial.ts',
-        find: '  if (!relatedWhole(value)) return false\n',
+        find: '  if (!relatedWhole(value, open)) return false\n',
         replace: '',
       },
     ],

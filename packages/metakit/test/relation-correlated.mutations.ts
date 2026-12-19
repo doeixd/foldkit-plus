@@ -121,12 +121,9 @@ export default [
     edits: [
       {
         file: '../src/ops/partialRows.ts',
-        find: `          const target =
-            related.of.bound === undefined
-              ? lookup(related.of.segments)
-              : lookupBound(partialEnv, related.of.bound, related.of.segments)`,
-        replace: `          const target =
-            related.of.bound === undefined ? lookup(related.of.segments) : Option.none()`,
+        find: '          return Option.flatMap(lookup(related.of), row =>',
+        replace:
+          '          return Option.flatMap(related.of.bound === undefined ? lookup(related.of) : Option.none(), row =>',
       },
     ],
     tests,

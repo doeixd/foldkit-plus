@@ -39,13 +39,13 @@ export default [
   edit(
     'H2a: isWhole skips Redacted values',
     'ops/partial.ts',
-    'if (Redacted.isRedacted(value)) return isWhole(Redacted.value(value), redactedInnerAst(ast))',
+    'if (Redacted.isRedacted(value)) return isWhole(Redacted.value(value), redactedInnerAst(ast), open)',
     'if (Redacted.isRedacted(value)) return true',
   ),
   edit(
     'H2b: isWhole skips Schema.Class / non-plain object checks',
     'ops/partial.ts',
-    'if (!isPlainObject(value)) return classInstanceWhole(value, ast)',
+    'if (!isPlainObject(value)) return classInstanceWhole(value, ast, open)',
     'if (!isPlainObject(value)) return true',
   ),
   edit(

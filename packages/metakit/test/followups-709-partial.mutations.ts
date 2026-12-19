@@ -44,7 +44,7 @@ export default [
     edits: [
       {
         file: '../src/ops/partial.ts',
-        find: '  if (Array.isArray(value)) return listWhole(value, ast)',
+        find: '  if (Array.isArray(value)) return listWhole(value, ast, open)',
         replace: '  if (Array.isArray(value)) return elementAsts(ast)(0) !== undefined',
       },
     ],
@@ -55,7 +55,7 @@ export default [
     edits: [
       {
         file: '../src/ops/partial.ts',
-        find: 'isWhole(rows[index], elementAt(index))',
+        find: 'isWhole(rows[index], elementAt(index), open)',
         replace: 'isWhole(rows[index], Option.none())',
       },
     ],

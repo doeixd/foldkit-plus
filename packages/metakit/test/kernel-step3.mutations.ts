@@ -145,8 +145,8 @@ export default [
     rowsTests,
     'judge takes some related rows for all of them',
     residual,
-    'if (whole && !missingOp && answers.every(each => Option.isSome(reader.known(each)))) {',
-    'if (!missingOp && answers.every(each => Option.isSome(reader.known(each)))) {',
+    'if (whole && !missingOp) {',
+    'if (!missingOp) {',
   ),
 
   // What a fold reads.

@@ -6,14 +6,14 @@ export default [
     edits: [
       {
         file: '../src/ops/partialRows.ts',
-        find: `    const normalized =
-      (rows.fold.id === 'find' || rows.fold.id === 'the') &&
-      Option.isNone(rows.value) &&
-      !Node.isRefusal(result)
-        ? readHeld(result)
-        : result
-    return reader.value(normalized)`,
-        replace: '    return reader.value(result)',
+        find: `      const normalized =
+        (rows.fold.id === 'find' || rows.fold.id === 'the') &&
+        Option.isNone(rows.value) &&
+        !Node.isRefusal(result)
+          ? readHeld(result)
+          : result
+      return reader.value(normalized)`,
+        replace: '      return reader.value(result)',
       },
     ],
     tests,
@@ -23,11 +23,11 @@ export default [
     edits: [
       {
         file: '../src/ops/partial.ts',
-        find: `  return raw || isWhole(current, ast)
+        find: `  return raw || isWhole(current, ast, new Set())
     ? Option.some(raw ? normalizeRead(current) : readValue(current))
     : Option.none()`,
         replace:
-          '  return raw || isWhole(current, ast) ? Option.some(normalizeRead(current)) : Option.none()',
+          '  return raw || isWhole(current, ast, new Set()) ? Option.some(normalizeRead(current)) : Option.none()',
       },
     ],
     tests,

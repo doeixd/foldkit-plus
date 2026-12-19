@@ -21,7 +21,7 @@ export default [
     edits: [
       {
         file: '../src/ops/partial.ts',
-        find: '  if (!relatedWhole(value)) return false\n',
+        find: '  if (!relatedWhole(value, open)) return false\n',
         replace: '',
       },
     ],
@@ -43,7 +43,7 @@ export default [
     edits: [
       {
         file: '../src/ops/partial.ts',
-        find: "      isWhole(slot['rows'], Option.none())",
+        find: "      isWhole(slot['rows'], Option.none(), open)",
         replace: '      true',
       },
     ],

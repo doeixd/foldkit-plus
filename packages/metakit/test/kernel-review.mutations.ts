@@ -61,14 +61,14 @@ export default [
   edit(
     'isWhole skips unwrapping Option.some',
     'ops/partial.ts',
-    '  const unwrapped = Path.readable(value)\n  if (!Object.is(unwrapped, value)) return isWhole(unwrapped, ast)',
+    '  const unwrapped = Path.readable(value)\n  if (!Object.is(unwrapped, value)) return isWhole(unwrapped, ast, open)',
     '',
     bothTests,
   ),
   edit(
     'isWhole treats HeldList (Keyed) as always whole',
     'ops/partial.ts',
-    '  if (isHeldList(value)) return value.whole && listWhole(value.toArray(), ast)',
+    '  if (isHeldList(value)) return value.whole && listWhole(value.toArray(), ast, open)',
     '  if (isHeldList(value)) return true',
     bothTests,
   ),
@@ -78,7 +78,7 @@ export default [
     `  if (value instanceof Set) {
     const elementAt = elementAsts(ast)
     for (const element of value) {
-      if (!isWhole(element, elementAt(0))) return false
+      if (!isWhole(element, elementAt(0), open)) return false
     }
     return true
   }`,
@@ -88,8 +88,8 @@ export default [
   edit(
     'listWhole skips sparse array holes',
     'ops/partial.ts',
-    '    if (!Object.hasOwn(rows, index) || !isWhole(rows[index], elementAt(index))) return false',
-    '    if (Object.hasOwn(rows, index) && !isWhole(rows[index], elementAt(index))) return false',
+    '    if (!Object.hasOwn(rows, index) || !isWhole(rows[index], elementAt(index), open)) return false',
+    '    if (Object.hasOwn(rows, index) && !isWhole(rows[index], elementAt(index), open)) return false',
     bothTests,
   ),
   edit(
@@ -203,13 +203,17 @@ export default [
     residualizeTests,
   ),
   // Cause 8: Sets.of vs raw Path.of distinction (R-H12)
-  edit(
-    'residualize nodeView.same ignores Path.set',
-    'ops/residualize.ts',
-    '  same: (left, right) =>\n    Node.key(left) === Node.key(right) && keyWithin(left, [], true) === keyWithin(right, [], true),',
-    '  same: (left, right) => Node.key(left) === Node.key(right),',
-    residualizeTests,
-  ),
+  {
+    ...edit(
+      'residualize nodeView.same ignores Path.set',
+      'ops/residualize.ts',
+      '  same: (left, right) =>\n    Node.key(left) === Node.key(right) &&\n    keyWithin(left, [], true) === keyWithin(right, [], true) &&',
+      '  same: (left, right) =>\n    Node.key(left) === Node.key(right) &&',
+      residualizeTests,
+    ),
+    survives:
+      'readsAlike (#869 H4) also tells these reads apart: a Sets.of read carries other forms than a raw or a list read of one place in each shape the tests draw',
+  },
   edit(
     'judge same ignores Path.set',
     'ops/judge.ts',

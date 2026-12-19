@@ -54,17 +54,6 @@ export default [
     tests,
   },
   {
-    name: '`the` over known passes is never ambiguous before every row is known',
-    edits: [
-      {
-        file: '../src/ops/partialRows.ts',
-        find: '    (knownPasses(tests, reader.known)?.length ?? 0) > 1',
-        replace: '    false',
-      },
-    ],
-    tests: ['packages/metakit/test/relation-the-distinct.test.ts'],
-  },
-  {
     name: 'H2: isWhole walks into a value it is already inside',
     edits: [
       {

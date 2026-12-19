@@ -11,13 +11,7 @@ export default [
     edits: [
       {
         file: '../src/ops/folds.ts',
-        find: `  if (passing.length > 1) {
-    return new Node.Refusal({
-      reason: 'ambiguous',
-      at: at(rows),
-      detail: 'expected at most one matching row, found more than one',
-    })
-  }`,
+        find: '  if (passing.length > 1) return ambiguous(rows)',
         replace: `  if (passing.length > 100) return null`,
       },
     ],
@@ -128,16 +122,8 @@ export default [
     edits: [
       {
         file: '../src/ops/partialRows.ts',
-        find: `    if (passingCount > 1) {
-      return reader.value(
-        new Node.Refusal({
-          reason: 'ambiguous',
-          at: 'rows.the',
-          detail: 'expected at most one matching row, found more than one',
-        }),
-      )
-    }`,
-        replace: `    if (passingCount > 100) return keptOpen()`,
+        find: '    (knownPasses(tests, reader.known)?.length ?? 0) > 1',
+        replace: '    (knownPasses(tests, reader.known)?.length ?? 0) > 100',
       },
     ],
     tests,
