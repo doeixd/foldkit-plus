@@ -785,7 +785,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-14, row 247: the lowered `State` stage (`copied`) and an Option opened only where a check declares one (`loweredPlaces`); measured 15,835, plus 1%.
   // 2026-12-14, row 250: a step reads its input and supplied values into a copy (`taken`), a machine its message and options through one reader (`dispatched`), and an unbound root's way to a place (`spineOf`); measured 16,299, plus 1%.
   // 2026-12-15: Compile/lowered H1–H8 & M1–M2 soundness fixes (`loweredBase`, `loweredOps`, `loweredPlaces`, `loweredWrittenCheck`); measured 17,149, plus 3%.
-  './lowered': 17_700,
+  // 2026-12-18: a compiled step reads an Effect Option through the host's copy guide and `admitsOption`, and screens a Some(NaN) index (`ef9f20b4b`, `979e0f3bb`, `298b51ea1`); measured 17,854, plus 0.5%.
+  './lowered': 17_950,
   // 1,414 on 2026-12-06: W12 item 56 structured keyed-list runtime for lowered steps (`loweredStructured`,
   // `loweredBase`, `loweredOps`, `keyedTable`), kept off ordinary lowered pages.
   // 1,560 on 2026-12-07, plus 3%: footprint4/expr3 lowered structured-key updates (`3762c1cf2`, `76a8ee9bb`).
@@ -793,7 +794,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-14, row 244: the platform builds its lists by the captured `Array.prototype.toSpliced` (`listOf`, `splicedOf`), which made the lowered insert gate pass again; measured 2,076, plus 1%.
   // 2026-12-15: Compile/lowered H4–H6 soundness fixes (`loweredBase` captured built-ins via `platform.ts`); measured 3,433, plus 3%.
   // 2026-12-18: one Option recogniser read by descriptors, refusing an accessor (`e4dfce58e`); measured 3,661, plus 1%.
-  './lowered/structured': 3_700,
+  // 2026-12-18: as `./lowered` (the Some(NaN) index screen, `979e0f3bb`); measured 3,748, plus 1%.
+  './lowered/structured': 3_790,
   // 5,145 on 2026-12-06, plus 3%: zero-Effect observed-write fold (`loweredObserved`, `loweredBase`,
   // `keyedTable`), kept off ordinary lowered pages (design review H5).
   // 6,132 on 2026-12-06, plus 3%: `50347ba6b` (explicit `delete`/`keyed-field-delete` observed writes
