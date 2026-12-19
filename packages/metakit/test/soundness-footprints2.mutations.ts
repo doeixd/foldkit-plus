@@ -79,14 +79,14 @@ export default [
   edit(
     'H3: loweredStructured.move reports ill-typed instead of non-finite on NaN index',
     '../src/loweredStructured.ts',
-    "    if (!Number.isFinite(index)) {\n      throw new Refusal('non-finite', 'arr.move', `index is ${index}`)\n    }",
+    "  if (typeof at === 'number' && !Number.isFinite(at))\n    throw new Refusal('non-finite', 'arr.move', `index is ${at}`)\n",
     '',
   ),
   edit(
     'H3: loweredStructured.move short-circuits raw === null before validating index',
     '../src/loweredStructured.ts',
-    "  screenMoveKey('arr.move', raw)\n  if (typeof index === 'number') {",
-    "  if (raw === null) return source\n  screenMoveKey('arr.move', raw)\n  if (typeof index === 'number') {",
+    "  screenMoveKey('arr.move', raw)\n  const at = screened('arr.move', index)",
+    "  if (raw === null) return source\n  screenMoveKey('arr.move', raw)\n  const at = screened('arr.move', index)",
   ),
 
   edit(
