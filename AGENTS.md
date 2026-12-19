@@ -71,6 +71,7 @@ When a decision goes to Fable or to another model (an API's shape, a design note
   - **Functional:** values and pure functions; effects at the edge, as typed Effects; data that can be read as well as run.
   - **Great types, inference and DX:** a call site infers with no annotation and no cast, a mistake is an error on the line it was made, things are referred to by typed reference, and the smallest example is small.
   - **At home in Effect:** it uses Effect's Schema, traits, Layers, data types and conventions wherever their meaning is ours, so Effect code and ours work together with no adapter, and it says exactly where our meaning parts from Effect's and why.
+- **State the seams.** Name every concept the design touches and every reader that gives it meaning (`packages/metakit/docs/seams.md`), how each stays the same as the one kernel answer, and the test that holds their agreement (MetaKit plan, rule 47). A design whose concept would be implemented twice is not finished.
 - **A better design is a reason to reopen a decision.** A recorded decision is not reopened by restating an option it already rejected for the reason it rejected it. It is reopened when a design is shown to be better by these measures; the record then says what changed and what the old decision got wrong.
 - **Boldness is not licence.** A larger change is checked harder: read the source and probe before building on a claim, keep every guarantee the old design gave or say which one goes and why, and hold the result to the same tests, mutations and reviews. The order of the stages (`docs/direction.md`) says when a thing is built; this section says what is built.
 
@@ -99,6 +100,7 @@ When re-reading the bout's diff, check each of these deliberately:
 
 - **Logic and correctness.** Does it do what the message claims? Trace the real control flow, not the intended one.
 - **Edge cases.** Empty, missing, duplicate, already-aborted, out-of-order, called-twice, called-after-dispose.
+- **Seams.** For each concept the change gives meaning to (absence, read forms, equality, the domain, a step's stages, refusal, printing), which other readers give it meaning too? Look it up in `packages/metakit/docs/seams.md` and search `src`: each must import the one kernel answer or refuse by name. A second copy is a defect (MetaKit plan, rules 32 and 47).
 - **Synergy with existing features.** Does it compose with what is already here, or bolt on a second way to do the same thing? Pass its outputs to the APIs that take them, and theirs to it, with no annotation.
 - **Types and TypeScript DX.** No accidental `any` (especially from `Parameters<>` on intersections or circular conditionals). Errors land at the mistake and read clearly. Inference works at the call site without annotation ceremony. A parameter that takes another API's generic type takes it the way that API's constructors produce it (its type parameters added since included), and an input checked against a type the call already inferred is `NoInfer`.
 - **Comments.** Explain why, not what; delete any that restate the code. Doc comments on public API, none on the obvious.
