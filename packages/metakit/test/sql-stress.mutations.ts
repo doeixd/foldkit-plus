@@ -79,4 +79,25 @@ export default [
     '          ? `MAX(CASE WHEN ${r.text} THEN 0 ELSE 0 END)`',
     [update],
   ),
+  edit(
+    'a struct that may hold no value is not held all null or present (SS-C1)',
+    '../src/sqlStoredForm.ts',
+    'if (info.mayBeAbsent && witnesses.length > 0 && all.length > 1) {',
+    'if (info.mayBeAbsent && witnesses.length > 0 && all.length > 100) {',
+    [check],
+  ),
+  edit(
+    "a SQLite number or text column's CHECK states no kind (SS-C2)",
+    '../src/sqlStoredForm.ts',
+    "SchemaAST.isNumber(ast) ? ['integer', 'real'] : SchemaAST.isString(ast) ? ['text'] : []",
+    '[]',
+    [check],
+  ),
+  edit(
+    'a value stored in a form only its decode reads is not named as left out (SS-C3)',
+    '../src/sqlStoredForm.ts',
+    '    if (info.present.some(decodedOnRead)) {',
+    '    if (info.present.some(decodedOnRead) && at.length > 100) {',
+    [check],
+  ),
 ]

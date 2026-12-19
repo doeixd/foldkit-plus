@@ -92,7 +92,8 @@ const candidates = (kind: Kind, dialect: Dialect): ReadonlyArray<Candidate> => {
           stored: each,
           value: Option.some(each.replace(/[\ud800-\udfff]/g, '�')),
         })),
-        ...(dialect === 'sqlite' ? [same('a\u0000b')] : []),
+        // A SQLite column with no type keeps a number stored in it a number, which a text Schema refuses.
+        ...(dialect === 'sqlite' ? [same('a\u0000b'), same(1), same(1.5)] : []),
         same(null),
       ]
     case 'boolean':
@@ -112,7 +113,7 @@ const columnType = (kind: Kind, dialect: Dialect): string =>
   dialect === 'postgres'
     ? { int: 'bigint', number: 'float8', text: 'text', boolean: 'boolean' }[kind]
     : // SQLite: an integer column with INTEGER affinity, the others with none, so a CHECK sees what is stored.
-      { int: 'INTEGER', number: '', text: 'TEXT', boolean: '' }[kind]
+      { int: 'INTEGER', number: '', text: '', boolean: '' }[kind]
 
 /**
  * One generated field: its kind, its Schema and a name for the report. A
@@ -424,27 +425,7 @@ const known: ReadonlyArray<{
   readonly id: string
   readonly dialects: ReadonlyArray<Dialect>
   readonly line: RegExp
-}> = [
-  {
-    // A struct under NullOr is present where its witness column (`o_x`) is not null; a null in
-    // another never-null field under it is a value Schema.is refuses, which no NOT NULL can forbid.
-    id: 'SS-C1',
-    dialects: ['postgres', 'sqlite'],
-    line: /^(Sql|Drizzle)\.toCheck a struct under NullOr whose field is checked stored \[1,null\]: Schema\.is false, CHECK stores true/,
-  },
-  {
-    // SQLite types a column by nothing: a Schema.Number field's CHECK states no kind, so text is stored.
-    id: 'SS-C2',
-    dialects: ['sqlite'],
-    line: /^(Sql|Drizzle)\.toCheck (NullOr )?Number stored \["x"\]: Schema\.is false, CHECK stores true \(CHECK \(TRUE\)\)$/,
-  },
-  {
-    // The encoded text of a BigDecimal or a DateTimeUtc is not checked, and not named as omitted.
-    id: 'SS-C3',
-    dialects: ['postgres', 'sqlite'],
-    line: /^(Sql|Drizzle)\.toCheck BigDecimal and DateTimeUtc, as their encoded text stored \["(not a number|1)","[^"]*"\]: Schema\.is false, CHECK stores true \(CHECK \(TRUE\)\)$/,
-  },
-]
+}> = []
 
 describe.each(dialects)('%s', dialect => {
   let db: Database
@@ -521,4 +502,15 @@ describe.each(dialects)('%s', dialect => {
     expect(checked).toBeGreaterThan(SCHEMAS)
     expect(counts.missing()).toEqual([])
   }, 120_000)
+
+  it('names a field stored in a form only its decode reads as a check it leaves out', () => {
+    const schema = Schema.Struct({ amount: Schema.BigDecimal, at: Schema.DateTimeUtc })
+    const partial = Result.getOrThrow(Sql.toCheckPartial(schema, { dialect }))
+    expect(partial.omitted.map(each => each.at)).toEqual([['amount'], ['at']])
+    const exact = Sql.toCheck(schema, { dialect })
+    expect(Result.isFailure(exact) && exact.failure.parts.map(part => part.at)).toEqual([
+      ['amount'],
+      ['at'],
+    ])
+  })
 })

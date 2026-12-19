@@ -552,6 +552,7 @@ export const roles = {
   'sqlStatements.ts': 'reader',
   'sqlStored.ts': 'reader',
   'sqlStoredCompile.ts': 'reader',
+  'sqlStoredForm.ts': 'reader',
   'sqlTemplate.ts': 'reader',
   'sqlTemplateSlots.ts': 'reader',
   'sqlText.ts': 'reader',

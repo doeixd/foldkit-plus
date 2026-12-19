@@ -40,6 +40,7 @@ import {
   singleAstAt,
   withSchemaAst,
 } from './sqlCheckExact.js'
+import { storedFormRules } from './sqlStoredForm.js'
 import { normalizeNegativeZero } from './sqlBuilders.js'
 import {
   lowerKept,
@@ -152,6 +153,9 @@ export const lowerCheckPartial = (
     rules.push(lowered.success)
   }
   rules.push(...kinds)
+  const stored = storedFormRules(schema.ast, dialect)
+  rules.push(...stored.rules)
+  unread.push(...stored.omitted)
   if (rules.length === 0) return Result.succeed({ sql: textPiece('TRUE'), omitted: unread })
   const all = joined(rules, ' AND ')
   return Result.succeed({ sql: q`(${all}) IS TRUE`, omitted: unread })

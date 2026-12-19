@@ -168,7 +168,12 @@ describe('Sql.toCheck / Sql.toCheckPartial with schemaChecks lowering and omitte
 
     for (const dialect of ['sqlite', 'postgres'] as const) {
       const check = Result.getOrThrow(Sql.toCheckPartial(Unlowered, { dialect }))
-      expect(check.sql).toBe('CHECK (TRUE)')
+      // SQLite types a column by nothing, so its CHECK still holds each column to text.
+      expect(check.sql).toBe(
+        dialect === 'sqlite'
+          ? `CHECK ((typeof("slug") IN ('null', 'text') AND typeof("label") IN ('null', 'text')) IS TRUE)`
+          : 'CHECK (TRUE)',
+      )
       expect(
         check.omitted.map(item => ({ at: item.at, id: Option.getOrUndefined(item.id) })),
       ).toEqual([

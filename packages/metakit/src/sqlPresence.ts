@@ -75,6 +75,36 @@ export const presence = (
 }
 
 /**
+ * The columns a flattened row keeps under the struct `fields` at `at`: `all`
+ * of them, and `witnesses`, those null only where the struct holds no value.
+ * A union of structs under it keeps columns of its own, which `all` leaves out.
+ */
+export const columnsUnder = (
+  fields: ReadonlyArray<SchemaAST.PropertySignature>,
+  at: ReadonlyArray<string>,
+): {
+  readonly all: ReadonlyArray<ReadonlyArray<string>>
+  readonly witnesses: ReadonlyArray<ReadonlyArray<string>>
+} => {
+  const all: Array<ReadonlyArray<string>> = []
+  const witnessing: Array<ReadonlyArray<string>> = []
+  for (const field of fields) {
+    if (typeof field.name !== 'string') continue
+    const segments = [...at, field.name]
+    const inner = fieldsOf(field.type)
+    if (Option.isSome(inner)) {
+      const under = columnsUnder(inner.value, segments)
+      all.push(...under.all)
+      if (witnesses(field.type)) witnessing.push(...under.witnesses)
+    } else if (!present(field.type).some(SchemaAST.isObjects)) {
+      all.push(segments)
+      if (witnesses(field.type)) witnessing.push(segments)
+    }
+  }
+  return { all, witnesses: witnessing }
+}
+
+/**
  * What `isNull` reads of `node`: a struct's presence column where `node` reads
  * a struct, since the row has no column of the struct; `node` itself otherwise.
  */
