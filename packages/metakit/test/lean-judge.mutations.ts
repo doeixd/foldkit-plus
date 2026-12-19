@@ -105,4 +105,10 @@ export default [
     'return [...new Map(paths.map(segments => [JSON.stringify(segments), segments])).values()]',
     'return paths',
   ),
+  mutation(
+    'a list operand written through its Schema is taken by its value, as residualize does not (5b3de98f6)',
+    '    ? [leftoverOfNode(args[0]!, foreign), ...judged.slice(1)]',
+    '    ? judged',
+  ),
+  mutation('a kept operand reads nothing', '    readsOfTerm(node),\n', '    Option.some([]),\n'),
 ]

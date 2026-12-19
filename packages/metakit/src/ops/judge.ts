@@ -13,8 +13,10 @@ import {
   ifArm,
   matchArm,
   normalizeRead,
+  readsArgNodes,
   type ForeignImplementations,
 } from './eval.js'
+import { nodeListAst } from '../writeHoldsJoin.js'
 import {
   createEvidenceTracker,
   decideIfCondWithFacts,
@@ -50,7 +52,7 @@ import {
 } from './kind.js'
 import { nullBesideUnrefused, rewrite } from './laws.js'
 import { lookupPartial, lookupRead } from './partial.js'
-import { readsOfRows, type Read } from './reads.js'
+import { readsOfRows, readsOfTerm, type Read } from './reads.js'
 import type { ForeignRewritePolicy } from './rewritePolicy.js'
 import { maxMagnitude } from '../passes/shapeSchema.js'
 
@@ -203,6 +205,96 @@ const openChoice = (
 const toNode = (judged: unknown): Node.Node =>
   isLeftover(judged) ? judged.node! : Node.Lit({ value: judged })
 
+/** Whether `node` holds an opaque term. */
+export const holdsOpaque = (node: Node.Node): boolean =>
+  Node.$match(node, {
+    Lit: () => false,
+    Path: () => false,
+    Call: ({ args }) => args.some(holdsOpaque),
+    If: ({ cond, then, otherwise }) =>
+      holdsOpaque(cond) || holdsOpaque(then) || holdsOpaque(otherwise),
+    Match: ({ on, cases, otherwise }) =>
+      holdsOpaque(on) ||
+      cases.some(([, branch]) => holdsOpaque(branch)) ||
+      Option.match(otherwise, { onNone: () => false, onSome: holdsOpaque }),
+    Opaque: () => true,
+    Rows: rows => [Node.rowsSource(rows.over), ...Node.rowsBody(rows)].some(holdsOpaque),
+  })
+
+/** Each foreign operation `node` calls, in the order a walk meets them. */
+export const foreignCallsIn = (node: Node.Node): ReadonlyArray<Node.ForeignOp> =>
+  Node.$match(node, {
+    Lit: () => [],
+    Path: () => [],
+    Call: ({ op, args }) => [...(Node.isForeign(op) ? [op] : []), ...args.flatMap(foreignCallsIn)],
+    If: ({ cond, then, otherwise }) => [cond, then, otherwise].flatMap(foreignCallsIn),
+    Match: ({ on, cases, otherwise }) =>
+      [on, ...cases.map(([, branch]) => branch), ...Option.toArray(otherwise)].flatMap(
+        foreignCallsIn,
+      ),
+    Opaque: () => [],
+    Rows: rows => [Node.rowsSource(rows.over), ...Node.rowsBody(rows)].flatMap(foreignCallsIn),
+  })
+
+/**
+ * `node` kept whole in what is left, as the laws see a residual node (`residualize.nodeView`):
+ * a foreign call is taken as one that may refuse.
+ */
+const leftoverOfNode = (node: Node.Node, foreign: ForeignImplementations): Leftover => {
+  const unaryArg =
+    Node.$is('Call')(node) && node.args.length === 1
+      ? {
+          id: Node.isForeign(node.op) ? Node.foreignName(node.op) : node.op.id,
+          arg: leftoverOfNode(node.args[0]!, foreign),
+        }
+      : undefined
+  return new Leftover(
+    kindOf(node),
+    nodeCannotRefuse(node),
+    Node.$is('Path')(node) ? node : undefined,
+    unaryArg,
+    readsOfTerm(node),
+    holdsOpaque(node),
+    foreignCallsIn(node).find(op => !Object.hasOwn(foreign, Node.foreignName(op))),
+    Node.$is('Path')(node)
+      ? node.ast
+      : Node.$is('Call')(node) && Node.isForeign(node.op) && node.op.result !== undefined
+        ? Option.some(Schema.NullOr(node.op.result).ast)
+        : Option.none(),
+    node,
+  )
+}
+
+const nodeCannotRefuse = (node: Node.Node): boolean =>
+  !Node.$is('Call')(node)
+    ? cannotRefuse(node)
+    : !Node.isForeign(node.op) &&
+      (cannotRefuse(node) ||
+        callCannotRefuse(
+          node.op,
+          node.args.map(arg => [nodeCannotRefuse(arg), kindOf(arg)] as const),
+        ))
+
+/**
+ * The parts of a call left partly open, with its list operand kept whole where the op writes
+ * through that operand's Schema and its value alone would drop it, as residualize keeps it
+ * (`keepReadOperand`): what is left reads that operand again.
+ */
+const keptOperand = (
+  op: Node.AnyOp,
+  args: ReadonlyArray<Node.Node>,
+  judged: ReadonlyArray<unknown>,
+  foreign: ForeignImplementations,
+): ReadonlyArray<unknown> =>
+  !Node.isForeign(op) &&
+  readsArgNodes(op) &&
+  judged.length > 0 &&
+  !isLeftover(judged[0]) &&
+  judged.some(isLeftover) &&
+  Option.isSome(nodeListAst(args[0]!))
+    ? [leftoverOfNode(args[0]!, foreign), ...judged.slice(1)]
+    : judged
+
 /**
  * What a partly known environment settles a node to: its value (null or a
  * `Node.Refusal` among them), or, where it rests on what the environment
@@ -291,7 +383,12 @@ const settleWithTracker = (
           ),
         ),
       Call: ({ op, args }) => {
-        const judged = args.map(arg => visit(arg, env, activeFacts, inBranch))
+        const judged = keptOperand(
+          op,
+          args,
+          args.map(arg => visit(arg, env, activeFacts, inBranch)),
+          foreign,
+        )
         if (nullBesideUnrefused(view, op, judged)) return null
         const known = !judged.some(isLeftover)
         const builtNode = (): Node.Call | undefined =>
