@@ -842,6 +842,8 @@ export const roundTripPlaces = (): ReadonlyArray<() => RoundTrips> => {
       path: Path.from(InSet).p,
       writes: [[], [1, 2]],
       states: [{ p: new Set([3]) }, { p: new Set<number>() }, { p: new Set([2, 1]) }],
+      // The one form that loses something: a set writes back as a set of the same members.
+      canonical: state => ({ p: new Set([...state.p]) }),
     }),
     place({
       label: 'Array',

@@ -52,6 +52,15 @@ Two forms are refused where the accessor is built, since a none and the value in
 - `Opt.filter(x, p)` is `Option.getOrNull(Option.filter(Option.fromNullOr(x), p))`, a `p` that gives `null` counting as false.
 - A refusal in `x` is the answer of each, before `null` decides, and a branch not taken is not evaluated.
 
+### Reading what was written
+
+A place's value is stored in the form its Schema declares and read in the form a term evaluates in. The write and the read are one plan, derived from the Schema, and they undo each other (`test/item67-law.test.ts` holds the first three over a field held as `NullOr`, `UndefinedOr`, `optionalKey`, `optional` and `Option`, a set, a list, a child of a nullable record and a union's fields; `test/absent-ancestor-write.test.ts` holds the last):
+
+- For every value `v` the plan can write at a place, writing `v` and then reading the place gives `v`, and the state written is one the Schema admits. Where it cannot do both, the write refuses by name.
+- For every state `s` the Schema admits, reading a place and writing back what was read gives `s`, or the form of `s` the plan names as its canonical one where it names that form as losing something. Where it cannot, the read refuses by name.
+- No form loses anything except a set, which writes back as the same members. A key left out writes back as left out, a held `undefined` as `undefined`, and `Option.none()` as `Option.none()`.
+- A write beneath an ancestor that holds no value refuses. It never builds the ancestor.
+
 ## 2. Five-Reader Capability & Evidence Matrix
 
 | Feature / Node                                                      | JS Reference (`Expr.evaluate`)                                                 | Partial Eval / Judge (`Expr.judge`)                                  | PostgreSQL (`Sql.toCheck` / `toWhere`)                                           | SQLite (`Sql.toCheck` / `toWhere`)                                     | Tier 3 / Z3 (`Abstract` / `Prove`)                                                                    |
