@@ -168,7 +168,7 @@ export default [
     edits: [
       {
         file: '../src/nodePaths.ts',
-        find: '            ...formsPrefixed(path, segments.length, outer),\n',
+        find: '            ...forms,\n',
         replace: '',
       },
     ],
