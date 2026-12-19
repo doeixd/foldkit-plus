@@ -52,10 +52,12 @@ export {
   isExpr,
   toNode,
   wrap,
+  type EnvOfEach,
   type EnvOfInput,
   type ExprInput,
   type NullIn,
   type NullOf,
+  type UnionToIntersection,
   type ValueOfInput,
 } from './ops/core.js'
 export { applyForeign } from './ops/foreignCall.js'

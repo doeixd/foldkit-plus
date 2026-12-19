@@ -1489,7 +1489,6 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `contains` | const |
 | `copied` | const |
 | `count` | const |
-| `declared` | const |
 | `decoded` | const |
 | `eachGuard` | const |
 | `endsWith` | const |
@@ -1746,7 +1745,6 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `ForeignOp` | interface |
 | `ForeignOperation` | interface |
 | `ForeignSchemaCheck` | interface |
-| `HeldRead` | type |
 | `If` | const, interface |
 | `Lit` | const, interface |
 | `Match` | const, interface |

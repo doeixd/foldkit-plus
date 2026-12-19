@@ -140,6 +140,7 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `ClaimSamples` | base | Supplies the argument tuples on which to check each declared claim. |
 | `DiscriminatedUnion` | base | Describes the discriminant field and tagged variants of a discriminated union Schema AST. |
 | `DiscriminantKey` | base | Type-level counterpart to `discriminantOf`: infers the unique string-literal discriminant key (preferring `_tag`) of a union of 2+ structs. |
+| `EnvOfEach` | base | The environment a term built from several inputs needs: the intersection of each input's own, `unknown` for none or only literals, and exactly `E` for inputs generic in `E`. |
 | `EnvOfInput` | base | The environment an argument needs: the expression's own, or none for a literal. |
 | `ExprInput` | base | Types arguments that can become expressions. |
 | `Facts` | base | Shared static facts about terms, Schemas and values. |
@@ -153,6 +154,7 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `NullWritePolicy` | base | Whether writing `null` to a Schema field fits (`fits`), fits only when absent (`whereAbsent`), or is refused (`refused`). |
 | `RewritePolicy` | base | Shares the claim gate and policy values exposed by `Expr.RewritePolicy`. |
 | `Settled` | base | Represents the result of partial evaluation, including an unknown result. |
+| `UnionToIntersection` | base | The intersection of a union's members, which `EnvOfEach` builds on. |
 | `UnionVariant` | base | Describes one tagged variant (`tag`, `ast`) inside a `DiscriminatedUnion`. |
 | `ValueOfInput` | base | The value type of an argument: the expression's result, or the literal's own. |
 | `absenceOf` | base | Single kernel classifier answering how a Schema AST holds no value and what a `null` write leaves. |
