@@ -54,6 +54,10 @@ Two forms are refused where the accessor is built, since a none and the value in
 - `Opt.filter(x, p)` is `Option.getOrNull(Option.filter(Option.fromNullOr(x), p))`, a `p` that gives `null` counting as false.
 - A refusal in `x` is the answer of each, before `null` decides, and a branch not taken is not evaluated.
 
+### What a reader's answer covers
+
+A reader's `True` covers every value the Schema admits (`Schema.is`) that is plain data in its declared form: no accessor, no cycle, no hole in a list, and no Effect `Option` where the Schema declares none. Evaluation refuses each of those by name, so no reader's answer is claimed for them; a `False`'s witness is always such a value, and any refusal at one, other than for an operation the host holds no implementation of, counts against the goal (`test/prover-domain.test.ts`).
+
 ### Reading what was written
 
 A place's value is stored in the form its Schema declares and read in the form a term evaluates in. The write and the read are one plan, derived from the Schema, and they undo each other (`test/item67-law.test.ts` holds the first three over a field held as `NullOr`, `UndefinedOr`, `optionalKey`, `optional` and `Option`, a set, a list, a child of a nullable record and a union's fields; `test/absent-ancestor-write.test.ts` holds the last):
