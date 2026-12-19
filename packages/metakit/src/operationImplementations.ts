@@ -1,13 +1,8 @@
-import { Option, type Schema } from 'effect'
+import { Option, type Schema, type Types } from 'effect'
 import * as Node from './node.js'
 import type { ForeignImplementation, ForeignImplementations } from './ops/eval.js'
-import {
-  genericHead,
-  genericOf,
-  type AnyGenericOperation,
-  type AnyOperation,
-  type Operation,
-} from './operationDefine.js'
+import { genericHead, genericOf, type AnyGenericOperation } from './operationDefine.js'
+import type { OperationTypeId, Top as OperationTop } from './operationTop.js'
 
 /** Argument tuple for `implement`, adding `null` only when `N` is `'own'`. */
 export type RunArgs<Args extends ReadonlyArray<Schema.Top>, N extends 'strict' | 'own'> = {
@@ -19,51 +14,35 @@ export type RunArgs<Args extends ReadonlyArray<Schema.Top>, N extends 'strict' |
 }
 
 /** What an implementation or a lowering binds: an operation, or a generic one, which binds every instantiation. */
-export type Implementable = AnyOperation | AnyGenericOperation
+export type Implementable = OperationTop | AnyGenericOperation
 
-/** The operation `O` binds: itself, or a generic operation's instantiation at `over`'s constraint. */
-type Bound<O extends Implementable> = O extends AnyOperation
-  ? O
-  : O extends (...schemas: never) => infer At
-    ? At
+/**
+ * The record of the operation `O` binds: its own, or that of a generic
+ * operation's instantiation at `over`'s constraint. Read without distributing
+ * over a union.
+ */
+type BoundRecord<O extends Implementable> = [O] extends [OperationTop]
+  ? O[typeof OperationTypeId]
+  : // Naked: TypeScript infers from a generic signature's result only outside a tuple.
+    O extends (...schemas: never) => { readonly [OperationTypeId]: infer V }
+    ? V
     : never
 
-/** The argument Schemas an implementation or lowering of `O` is typed by. */
+/** The argument Schemas an implementation or lowering of `O` is typed by. Over a union, any member's. */
 export type ArgsOf<O extends Implementable> =
-  Bound<O> extends Operation<
-    infer _Id,
-    infer _V,
-    infer Args extends ReadonlyArray<Schema.Top>,
-    infer _R,
-    infer _N,
-    infer _C
-  >
+  BoundRecord<O> extends {
+    readonly _Args: Types.Covariant<infer Args extends ReadonlyArray<Schema.Top>>
+  }
     ? Args
     : never
 
-/** The result Schema an implementation of `O` gives. */
+/** The result Schema an implementation of `O` gives. Over a union, any member's. */
 export type ResultOf<O extends Implementable> =
-  Bound<O> extends Operation<
-    infer _Id,
-    infer _V,
-    infer _Args,
-    infer R extends Schema.Top,
-    infer _N,
-    infer _C
-  >
-    ? R
-    : never
+  BoundRecord<O> extends { readonly _R: Types.Covariant<infer R extends Schema.Top> } ? R : never
 
 /** The null rule of `O`. */
 export type NullsOf<O extends Implementable> =
-  Bound<O> extends Operation<
-    infer _Id,
-    infer _V,
-    infer _Args,
-    infer _R,
-    infer N extends 'strict' | 'own',
-    infer _C
-  >
+  BoundRecord<O> extends { readonly _N: Types.Covariant<infer N extends 'strict' | 'own'> }
     ? N
     : never
 
@@ -244,9 +223,9 @@ export type OperationImplementations<K extends string = string> = ForeignImpleme
     readonly [IMPLEMENTATIONS_META]: ImplementationsMeta
   }
 
-type BindingKey<Op extends Implementable> = Op extends AnyOperation
+type BindingKey<Op extends Implementable> = Op extends OperationTop
   ? `${Op['descriptor']['id']}@${Op['descriptor']['version']}`
-  : Op extends (...schemas: never) => AnyOperation
+  : Op extends (...schemas: never) => OperationTop
     ? `${ReturnType<Op>['descriptor']['id']}@${ReturnType<Op>['descriptor']['version']}`
     : never
 

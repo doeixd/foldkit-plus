@@ -13,6 +13,7 @@ import {
   type RuleOf,
 } from './policyMake.js'
 import type { ListRelation, Relation, RelationSource, ScopedRelation } from './relation.js'
+import { RelationTypeId, relationRecord } from './relationScope.js'
 
 const unscopedRelationName = <To, From, EL>(
   source: Relation<To, From> | ListRelation<To, From, EL>,
@@ -51,6 +52,7 @@ export const readable = <
     )
   }
   return {
+    [RelationTypeId]: relationRecord,
     _tag: 'ScopedRelation',
     source,
     scope: {
@@ -73,6 +75,7 @@ export const allRows = <To, From, EL = unknown>(
     throw new Error('[metakit/policy] Policy.allRows: disclosure must be a non-empty string')
   }
   return {
+    [RelationTypeId]: relationRecord,
     _tag: 'ScopedRelation',
     source,
     scope: {

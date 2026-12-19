@@ -372,6 +372,7 @@ export const roles = {
   'operationImplementations.ts': 'value',
   'operationSchema.ts': 'reader',
   'operationSql.ts': 'reader',
+  'operationTop.ts': 'value',
   'ops/admitted.ts': 'value',
   'ops/arith.ts': 'value',
   'ops/arity.ts': 'value',

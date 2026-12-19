@@ -19,7 +19,7 @@ import {
 } from './artifactEntry.js'
 import { coreOps, isCoreOpId } from './build.js'
 import * as Node from './node.js'
-import type { AnyOperation } from './operation.js'
+import type { Top as OperationTop } from './operation.js'
 import { wrap } from './ops/core.js'
 import { folds } from './ops/folds.js'
 import { format as formatPath, readerAst, type EnvOf, type Expr } from './path.js'
@@ -139,7 +139,7 @@ const decodeAgainstRoot = <Env, A>(
       id: string,
       version: number,
       calls: string | null | undefined,
-    ): Effect.Effect<AnyOperation, UnknownOperationError> => {
+    ): Effect.Effect<OperationTop, UnknownOperationError> => {
       const key = Node.foreignName({ id, version })
       if (!Node.isForeignAllowed(key, foreignAllow)) {
         return Effect.fail(

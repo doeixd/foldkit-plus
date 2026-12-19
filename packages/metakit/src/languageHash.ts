@@ -10,7 +10,7 @@ import type { EncodeError } from './artifactSchema.js'
 import { claimsPayload, operationContract } from './definitionHash.js'
 import { domains, type Digest, type Hashable, type Unhashable } from './hash.js'
 import * as Node from './node.js'
-import type { AnyOperation } from './operation.js'
+import type { Top as OperationTop } from './operation.js'
 import { interfaceOfAst } from './schemaInterface.js'
 import { hashed, type Hashed } from './transitionHash.js'
 
@@ -18,7 +18,7 @@ const byCodeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 
 
 /** What `languageExecutable` and `languageFingerprint` read of a `Language`. */
 export interface LanguageDefinition {
-  readonly families: Readonly<Record<string, Readonly<Record<string, AnyOperation>>>>
+  readonly families: Readonly<Record<string, Readonly<Record<string, OperationTop>>>>
 }
 
 type Failure = Unhashable | EncodeError
@@ -28,7 +28,7 @@ const isDerived = (
 ): op is Node.ForeignOp & { readonly definition: Node.ForeignDefinition } =>
   op.definition !== undefined
 
-const hashLanguageOp = (op: AnyOperation): Effect.Effect<Hashable, Failure> =>
+const hashLanguageOp = (op: OperationTop): Effect.Effect<Hashable, Failure> =>
   Effect.gen(function* () {
     const { descriptor } = op
     if (isDerived(descriptor)) {

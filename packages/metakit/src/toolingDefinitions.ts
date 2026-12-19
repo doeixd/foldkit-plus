@@ -14,7 +14,7 @@ import type { LanguageDefinition } from './languageHash.js'
 import type { ReadinessTarget, UnsupportedReason } from './languageReadiness.js'
 import type { Migration } from './migrationTypes.js'
 import type * as Node from './node.js'
-import type { AnyOperation } from './operationDefine.js'
+import type { Top as OperationTop } from './operationTop.js'
 import { validate } from './operationSchema.js'
 import type { Expr as ExprType } from './path.js'
 import type { PolicyDefinition } from './policyHash.js'
@@ -198,7 +198,7 @@ export const Definition = {
   }),
   /** A derived or primitive operation (`Operation.derived` / `Operation.define`), validated by `Operation.validate`. */
   operation: (
-    ref: Ref<string, string, AnyOperation>,
+    ref: Ref<string, string, OperationTop>,
     options?: DefinitionOptions,
   ): DefinitionEntry => ({
     ...base(ref, options, 'Definition.operation'),

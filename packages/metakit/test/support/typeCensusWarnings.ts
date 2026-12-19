@@ -16,7 +16,6 @@
 export const reasons = {
   phase2:
     'W12 item 69 phase 2 (checks carry their readings) owns the reading of an Effect `Check<any>`',
-  step3: 'design §4 step 3: Relation, Operation and Fn (annotations, records, tops, accessors)',
   step4: 'design §4 step 4: Transition (annotations, record, Top, Over, accessors, parts)',
   step5: 'design §4 step 5: Machine, Migration, Policy, TransitionContract and Language tops',
   step6: 'design §4 step 6: Path.Top replaces the written extremes',
@@ -95,15 +94,11 @@ export const warnings: Readonly<Record<string, Reason>> = {
   '/tooling#Definition.transitionContract :: options.implements :: anyArgument TransitionContract':
     'step5',
   '/tooling#DefinitionEntry :: anyAlias': 'step5',
-  'Fn :: noRecord Fn': 'step3',
   'Language :: noRecord Language': 'step5',
   'Machine :: noRecord Machine': 'step5',
   'MachineMigration :: noRecord MachineMigration': 'step5',
   'Migration :: noRecord Migration': 'step5',
-  'Operation :: noRecord Operation': 'step3',
   'Policy :: noRecord Policy': 'step5',
-  'Relation :: noRecord Relation': 'step3',
-  'RelationSource :: noRecord RelationSource': 'step3',
   'ReversibleMigration :: noRecord ReversibleMigration': 'step5',
   'Transition :: noRecord Transition': 'step4',
   'TransitionContract :: noRecord TransitionContract': 'step5',

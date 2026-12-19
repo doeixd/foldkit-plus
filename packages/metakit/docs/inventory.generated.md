@@ -286,7 +286,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `EvidenceKeyInput` | interface |
 | `EvidenceMismatchError` | class |
 | `EvidenceStore` | class |
-| `FnDefinition` | interface |
+| `FnDefinition` | type |
 | `Hash` | namespace re-export |
 | `KeptDefinition` | type |
 | `KeptOutput` | interface |
@@ -728,6 +728,8 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `FnContractError` | class |
 | `FnObligation` | interface |
 | `FnSpec` | interface |
+| `FnTypeId` | const |
+| `FnVariance` | interface |
 | `Guard` | interface |
 | `GuardSubject` | const, type |
 | `KeepsDeclared` | type |
@@ -735,9 +737,13 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `ParamPaths` | type |
 | `ParamSchemas` | type |
 | `ParamValues` | type |
+| `ParamsOf` | type |
+| `Parts` | type |
 | `ProjectedFrom` | const, type |
 | `ReturnCarrier` | type |
+| `ReturnOf` | type |
 | `ReturnsDeclared` | interface |
+| `Top` | interface |
 | `Unstated` | const, type |
 | `UnstatedGuard` | class |
 | `and` | const |
@@ -756,6 +762,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `or` | const |
 | `params` | const |
 | `partial` | const |
+| `parts` | const |
 | `run` | const |
 | `runChecked` | const |
 
@@ -887,6 +894,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `ContractHistory` | type |
 | `ContractTarget` | type |
 | `CrossSegmentError` | class |
+| `DEFAULT_BUDGET` | const |
 | `DecodeOptions` | interface |
 | `Decoded` | type |
 | `Difference` | type |
@@ -1325,7 +1333,6 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `AddressText` | type |
 | `AnswerTransitions` | type |
 | `AnyGenericOperation` | type |
-| `AnyOperation` | type |
 | `AnyPath` | type |
 | `AnyRef` | type |
 | `AnyRefs` | type |
@@ -1371,6 +1378,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `NullsOf` | type |
 | `Operation` | type |
 | `OperationImplementations` | type |
+| `OperationTop` | interface |
 | `ParamPaths` | type |
 | `ParamSchemas` | type |
 | `ParamValues` | type |
@@ -1873,7 +1881,6 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | --- | --- |
 | `AnyDerivedOperation` | interface |
 | `AnyGenericOperation` | type |
-| `AnyOperation` | type |
 | `ArgValue` | type |
 | `ArgsOf` | type |
 | `Call` | type |
@@ -1884,6 +1891,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `GenericOperation` | type |
 | `GenericSignature` | interface |
 | `IMPLEMENTATIONS_META` | const |
+| `IdOf` | type |
 | `Implementable` | type |
 | `Implementation` | interface |
 | `ImplementationsMeta` | interface |
@@ -1893,12 +1901,16 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Operation` | type |
 | `OperationDescription` | interface |
 | `OperationImplementations` | type |
+| `OperationTypeId` | const |
+| `OperationVariance` | interface |
 | `OrderedParamSchemas` | type |
+| `Parts` | type |
 | `ResultOf` | type |
 | `RunArgs` | type |
 | `Shape` | interface |
 | `Signature` | interface |
 | `StoredClaims` | type |
+| `Top` | interface |
 | `compare` | const |
 | `define` | function |
 | `derived` | const |
@@ -1907,6 +1919,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `implement` | const |
 | `implementations` | const |
 | `implementationsMeta` | const |
+| `parts` | const |
 | `validate` | const |
 
 ## `@doeixd/metakit/operation/sql`
@@ -2148,14 +2161,21 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Cardinality` | type |
 | `DistinctValue` | type |
 | `FoldScope` | type |
+| `FromOf` | type |
 | `KeyFields` | type |
 | `KeySelector` | type |
 | `ListRelation` | interface |
 | `OnDelete` | type |
+| `Parts` | type |
 | `Relation` | interface |
 | `RelationOptions` | interface |
 | `RelationSource` | type |
+| `RelationTypeId` | const |
+| `RelationVariance` | interface |
 | `ScopedRelation` | interface |
+| `SourceTop` | type |
+| `ToOf` | type |
+| `Top` | type |
 | `any` | const |
 | `count` | const |
 | `countDistinct` | const |
@@ -2166,6 +2186,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `max` | const |
 | `min` | const |
 | `over` | const |
+| `parts` | const |
 | `reduce` | const |
 | `sum` | const |
 | `the` | const |

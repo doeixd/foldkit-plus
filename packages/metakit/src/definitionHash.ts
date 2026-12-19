@@ -12,6 +12,7 @@ import {
 } from './artifactCalls.js'
 import { rootHashes } from './artifactCalls.js'
 import type { EncodeError } from './artifactSchema.js'
+import type { Top as FnTop } from './fnTypes.js'
 import { domains, type Digest, type Hashable, Unhashable } from './hash.js'
 import { isAnswerArm, isInternalArm } from './machineTypes.js'
 import * as Node from './node.js'
@@ -28,22 +29,8 @@ import {
 
 type Failure = Unhashable | EncodeError
 
-type Clause = { readonly node: Node.Node }
-
-/** A function as its hashes read it: what `Fn.params(...)…body(...)` builds. */
-export interface FnDefinition {
-  readonly params: Readonly<Record<string, Schema.Top>>
-  readonly returnSchema: Option.Option<Schema.Top>
-  readonly whereClauses: ReadonlyArray<Clause>
-  readonly obligations: ReadonlyArray<{
-    readonly when: Option.Option<Clause>
-    readonly expr: Clause
-    readonly schema: Option.Option<Schema.Top>
-    readonly ensures: ReadonlyArray<Clause>
-  }>
-  readonly body: Clause
-  readonly ensuresClauses: ReadonlyArray<Clause>
-}
+/** A function as its hashes read it: any function, `Fn.Top`. */
+export type FnDefinition = FnTop
 
 /** A machine as its hashes read it: its state Schema, its start and its arms by message tag. */
 export interface MachineDefinition {

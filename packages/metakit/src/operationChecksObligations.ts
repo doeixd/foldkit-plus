@@ -4,7 +4,7 @@ import type { Language } from './language.js'
 import * as Node from './node.js'
 import {
   implementationsMeta,
-  type AnyOperation,
+  type Top as OperationTop,
   type OperationImplementations,
 } from './operation.js'
 import type { SqlDialect } from './operationSql.js'
@@ -47,7 +47,7 @@ export const lawObligations = (
         }>
       }
     | Expr<never, unknown>
-    | ReadonlyArray<AnyOperation>,
+    | ReadonlyArray<OperationTop>,
   tables: ReadonlyArray<OperationImplementations>,
   options?: { readonly dialects?: ReadonlyArray<SqlDialect> },
 ): ReadonlyArray<Temporal.WalkObligation> => {

@@ -77,7 +77,7 @@ const addLowerings = OperationSql.lowerings(
 )
 
 /** Does any node under `node` call `op`? */
-const calls = (node: Node.Node, op: Operation.AnyOperation): boolean =>
+const calls = (node: Node.Node, op: Operation.Top): boolean =>
   Node.$match(node, {
     Lit: () => false,
     Path: () => false,

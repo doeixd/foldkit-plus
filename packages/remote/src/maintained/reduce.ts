@@ -12,12 +12,12 @@
 import { Option } from 'effect'
 import { Node, type Expr } from '@doeixd/metakit'
 import { applyForeign, reduceProperties } from '@doeixd/metakit/build'
-import type { AnyOperation, OperationImplementations } from '@doeixd/metakit/operation'
+import type { Top as OperationTop, OperationImplementations } from '@doeixd/metakit/operation'
 import type { Keeper } from './deltas.js'
 
 export interface ReduceDefinition<Row, V> {
   readonly _tag: 'Reduce'
-  readonly op: AnyOperation
+  readonly op: OperationTop
   readonly pick: (row: Row) => V | null | undefined
   readonly implementations: OperationImplementations
   readonly rewritePolicy: Expr.ForeignRewritePolicy | undefined
@@ -28,7 +28,7 @@ export interface ReduceOptions {
   readonly rewritePolicy?: Expr.ForeignRewritePolicy
 }
 
-const opTag = (op: AnyOperation): string => `${op.descriptor.id}@${op.descriptor.version}`
+const opTag = (op: OperationTop): string => `${op.descriptor.id}@${op.descriptor.version}`
 
 const hasImpl = (implementations: OperationImplementations, key: string): boolean =>
   Object.hasOwn(implementations, key) && implementations[key] !== undefined
@@ -39,7 +39,7 @@ const hasImpl = (implementations: OperationImplementations, key: string): boolea
  * `associative: true`, and an `identity`.
  */
 export const reduce = <Row, V>(
-  op: AnyOperation,
+  op: OperationTop,
   pick: (row: Row) => V | null | undefined,
   implementations: OperationImplementations,
   options?: ReduceOptions,

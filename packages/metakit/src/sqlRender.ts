@@ -27,7 +27,7 @@ export const PARAMETER_LIMIT = { sqlite: 32_766, postgres: 65_535 } as const sat
  * A relation as a table of relations names it: the `Relation` value, by its
  * name, with the Schema of its rows, which says what their keys hold.
  */
-export type RelationName = Pick<Relation<unknown>, '_tag' | 'name' | 'from'>
+export type RelationName = Pick<Relation<unknown, unknown>, '_tag' | 'name' | 'from'>
 
 /**
  * The entries of a list of `[relation, table]` pairs by the relation's name.

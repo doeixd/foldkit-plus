@@ -23,9 +23,25 @@ import {
 import { isNullOp } from './ops/optOps.js'
 import { getOp } from './ops/recGet.js'
 import { assertCompatibleFields, assertDeclared, fieldAst } from './relationCheck.js'
-import { scopedWhere, type FoldScope, type ScopedRelation } from './relationScope.js'
+import {
+  RelationTypeId,
+  relationRecord,
+  scopedWhere,
+  type FoldScope,
+  type FromOf,
+  type RelationVariance,
+  type ScopedRelation,
+  type ToOf,
+} from './relationScope.js'
 
-export type { FoldScope, ScopedRelation } from './relationScope.js'
+export {
+  RelationTypeId,
+  type FoldScope,
+  type FromOf,
+  type RelationVariance,
+  type ScopedRelation,
+  type ToOf,
+} from './relationScope.js'
 
 /** @deprecated */ export type Cardinality = 'one' | 'optional' | 'many'
 /** @deprecated */ export type OnDelete = 'restrict' | 'cascade' | 'setNull'
@@ -59,6 +75,7 @@ type MatchingBy<B, K> = [ValueTypesOf<B>] extends [ValueTypesOf<K>]
   : KeyMismatch<B, K>
 
 const relationProto = /*#__PURE__*/ (() => ({
+  [RelationTypeId]: relationRecord,
   pipe(this: unknown) {
     return Pipeable.pipeArguments(this, arguments)
   },
@@ -71,7 +88,8 @@ const relationProto = /*#__PURE__*/ (() => ({
 }))()
 
 /** A typed reference from rows of `From` (holding `by`) to rows of `To` (holding `key`). */
-export interface Relation<out To, out From = unknown> extends Pipeable.Pipeable {
+export interface Relation<out To, out From> extends Pipeable.Pipeable {
+  readonly [RelationTypeId]: RelationVariance<To, From>
   readonly _tag: 'Relation'
   readonly name: string
   /** Unique `Symbol` under which `withRows` attaches `{ rows, whole }`. */
@@ -88,17 +106,40 @@ export interface Relation<out To, out From = unknown> extends Pipeable.Pipeable 
 }
 
 /** A `Relation<To, From>` backed by a model-held list of `From` rows. */
-export interface ListRelation<To, From, EL> {
+export interface ListRelation<out To, out From, in EL> {
+  readonly [RelationTypeId]: RelationVariance<To, From>
   readonly _tag: 'ListRelation'
   readonly relation: Relation<To, From>
   readonly list: Expr<EL, ReadonlyArray<From> | null>
 }
 
 /** A slot/table-backed `Relation`, a model-held `ListRelation` from `Relation.over`, or a `ScopedRelation`. */
-export type RelationSource<To, From, EL = unknown> =
+export type RelationSource<To, From, EL = unknown> = (
   | Relation<To, From>
   | ListRelation<To, From, EL>
   | ScopedRelation<To, From, EL>
+) & { readonly [RelationTypeId]: RelationVariance<To, From> }
+
+/**
+ * Any relation. A function of your own over any relation takes
+ * `R extends Relation.Top`, states its other arguments with `ToOf<R>` and
+ * `FromOf<R>`, and reaches a typed reader through `Relation.parts`.
+ */
+export type Top = Relation<unknown, unknown>
+
+/** Any relation source: a relation, one bound to a list, or a scoped one, over any environment. */
+export type SourceTop =
+  | Top
+  | ListRelation<unknown, unknown, never>
+  | ScopedRelation<unknown, unknown, never>
+
+/** A relation typed as `Relation<To, From>`, its ends read back from its record. */
+export type Parts<R extends Top> = Relation<ToOf<R>, FromOf<R>>
+
+/** The relation, typed as `Relation<To, From>` with its ends read from its record. An identity. */
+export const parts = <R extends Top>(relation: R): Parts<R> =>
+  // cast: the record is written by the only maker of a relation, so its ends are the relation's own.
+  relation as unknown as Parts<R>
 
 const legacyRelations = new WeakSet<object>()
 const inverses = new WeakMap<object, Relation<any, any>>()
@@ -267,7 +308,12 @@ export const over = <To, From, EL>(
   list: ExprInput<EL, ReadonlyArray<From> | null>,
 ): ListRelation<To, From, EL> => {
   assertTyped(relation, 'Relation.over')
-  return { _tag: 'ListRelation', relation, list: wrap(toNode(list)) }
+  return {
+    [RelationTypeId]: relationRecord,
+    _tag: 'ListRelation',
+    relation,
+    list: wrap(toNode(list)),
+  }
 }
 
 /** Attach related rows to `row` under `relation.slot` (`whole` defaults to `true`). */

@@ -7,7 +7,8 @@
 import { Equal, Match, Option, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './build.js'
 import * as Node from './node.js'
-import { valueKind, type AnyOperation } from './operationDefine.js'
+import { valueKind } from './operationDefine.js'
+import type { Top as OperationTop } from './operationTop.js'
 import { readerAst } from './path.js'
 import { NumericCheck, readNumericCheck } from './schemaNumericChecks.js'
 
@@ -217,7 +218,7 @@ const admitted = (
  * `op`, so a test or a language writes `Operation.validate(Operation.define({ … }))`.
  * `Language.make`, `Conformance.checkOperation` and the tooling manifest call it.
  */
-export const validate = <O extends AnyOperation>(op: O): O => {
+export const validate = <O extends OperationTop>(op: O): O => {
   const { id, args, result, claims } = op.descriptor
   args.forEach((argument, index) => {
     const label = `argument ${index + 1}`
@@ -278,7 +279,7 @@ export interface OperationDescription {
 }
 
 /** Build a serializable description of `op` for comparing client and server declarations. */
-export const describe = (op: AnyOperation): OperationDescription => {
+export const describe = (op: OperationTop): OperationDescription => {
   const { descriptor } = op
   const { claims } = descriptor
   return {

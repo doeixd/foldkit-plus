@@ -3,8 +3,9 @@
  * `FnSpec`, `Fn`, obligations, and the two errors a function raises.
  */
 import { Data } from 'effect'
-import type { Option, Pipeable, Result, Schema } from 'effect'
+import type { Option, Pipeable, Result, Schema, Types } from 'effect'
 import type * as Expr from './expr.js'
+import type { Node } from './node.js'
 import type { EnvOfEach, ExprInput } from './ops/core.js'
 import type * as Path from './path.js'
 import type { Expr as ExprType, PathAccessor, SchemaOf } from './path.js'
@@ -227,6 +228,77 @@ export class UnstatedGuard extends Data.TaggedError('UnstatedGuard')<{
   }
 }
 
+/** The key of a function's variance record. */
+export const FnTypeId: unique symbol = Symbol.for('metakit/Fn') // global: a function built by one copy of the package carries the key another copy's types name
+
+/**
+ * What a function holds: its parameter Schemas (`P`) and the type it gives
+ * (`R`). The Schemas are held, as an operation's are, so a function whose
+ * Schemas are narrower than a field declares still fits it; its call signature
+ * checks the arguments.
+ */
+export interface FnVariance<out P, out R> {
+  readonly _P: Types.Covariant<P>
+  readonly _R: Types.Covariant<R>
+}
+
+/**
+ * What `buildFn` writes at `FnTypeId`. The record is read only by the type
+ * checker, so the value is `undefined`.
+ */
+// cast: phantom record: the symbol property exists only in the type, never as a value.
+export const fnRecord: never = undefined as never
+
+/** An expression a field of `Top` holds, over any environment. */
+interface Clause {
+  readonly node: Node
+}
+
+/**
+ * Any function, as its readers read it (its hashes, the tooling, `Prove.fn`).
+ * A function of your own over any function takes `F extends Fn.Top`, reads its
+ * parts with `ParamsOf` and `ReturnOf`, and reaches a typed reader through
+ * `Fn.parts`.
+ */
+export interface Top {
+  readonly [FnTypeId]: { readonly [K in keyof FnVariance<never, never>]: (_: never) => unknown }
+  readonly _tag: 'Fn'
+  (args: never): ExprType<never, unknown>
+  readonly params: Readonly<Record<string, Schema.Top>>
+  readonly returnSchema: Option.Option<Schema.Top>
+  readonly whereClauses: ReadonlyArray<Clause>
+  readonly obligations: ReadonlyArray<{
+    readonly when: Option.Option<Clause>
+    readonly expr: Clause
+    readonly schema: Option.Option<Schema.Top>
+    readonly ensures: ReadonlyArray<Clause>
+  }>
+  readonly body: Clause
+  readonly ensuresClauses: ReadonlyArray<Clause>
+}
+
+/** A function's parameter Schemas. Over a union, any member's. */
+export type ParamsOf<F extends Top> = [F] extends [
+  { readonly [FnTypeId]: { readonly _P: Types.Covariant<infer P extends ParamSchemas> } },
+]
+  ? P
+  : never
+
+/** What a function gives. Over a union, any member's. */
+export type ReturnOf<F extends Top> = [F] extends [
+  { readonly [FnTypeId]: { readonly _R: Types.Covariant<infer R> } },
+]
+  ? R
+  : never
+
+/** A function typed as `Fn<P, R>`, its parts read back from its record. */
+export type Parts<F extends Top> = Fn<ParamsOf<F>, ReturnOf<F>>
+
+/** The function, typed as `Fn<P, R>` with its parts read from its record. An identity. */
+export const parts = <F extends Top>(fn: F): Parts<F> =>
+  // cast: only `buildFn` writes the record, from the Schemas and body the function holds.
+  fn as unknown as Parts<F>
+
 /** What a `Fn` is built from. */
 export interface FnParts<P extends ParamSchemas, R> {
   readonly params: P
@@ -292,7 +364,9 @@ export interface FnSpec<P extends ParamSchemas, R = unknown> extends Pipeable.Pi
  * - **Formal verification (`Prove.fn(fn)`)**: proves well-definedness, all
  *   scoped `obligations`, `returns`, and `ensures` in Z3.
  */
+// Not annotated `in out`: that pins `P` and `R` by identity, refusing a function whose parameter Schemas are narrower than a field declares (`Schema.Array` where `Schema.Codec<Grid>` is declared), which the measured variance admits (generateTransitions.ts's GeneratedShapeFn). The record carries the polarity its accessors read.
 export interface Fn<P extends ParamSchemas, R> extends Pipeable.Pipeable {
+  readonly [FnTypeId]: FnVariance<P, R>
   readonly _tag: 'Fn'
   readonly params: P
   readonly paramsSchema: Schema.Struct<P>

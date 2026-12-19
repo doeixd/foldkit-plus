@@ -16,7 +16,7 @@ import * as Artifact from './artifact.js'
 import * as Expr from './expr.js'
 import type { Language } from './language.js'
 import { readiness } from './languageReadiness.js'
-import type { AnyOperation, OperationImplementations } from './operation.js'
+import type { Top as OperationTop, OperationImplementations } from './operation.js'
 import type { ForeignLowerings, SqlDialect } from './operationSql.js'
 import type { Expr as ExprType } from './path.js'
 
@@ -29,7 +29,7 @@ export {
   type DualTernary0,
 } from './syntaxDual.js'
 
-type FamilyMap = Readonly<Record<string, Readonly<Record<string, AnyOperation>>>>
+type FamilyMap = Readonly<Record<string, Readonly<Record<string, OperationTop>>>>
 
 // ---------------------------------------------------------------------------
 // 3. Shared DSL TestKit (bounded testing, distinct from formal proof)

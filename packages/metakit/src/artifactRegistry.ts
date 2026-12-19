@@ -1,25 +1,25 @@
 import { Effect, Option } from 'effect'
 import { callsOf } from './artifactCalls.js'
 import * as Node from './node.js'
-import { compare, describe, type AnyOperation } from './operation.js'
+import { compare, describe, type Top as OperationTop } from './operation.js'
 import { genericOf } from './operationDefine.js'
 import { DuplicateOperationError } from './artifactSchema.js'
 
 /** Source accepted by `Artifact.registry`: a single `Operation` or a `Language`. */
-export type RegistrySource = AnyOperation | { readonly operations: ReadonlyArray<AnyOperation> }
+export type RegistrySource = OperationTop | { readonly operations: ReadonlyArray<OperationTop> }
 
 const isLanguageSource = (
   source: RegistrySource,
-): source is { readonly operations: ReadonlyArray<AnyOperation> } =>
+): source is { readonly operations: ReadonlyArray<OperationTop> } =>
   'operations' in source && Array.isArray(source.operations)
 
-/** Immutable registry resolving `(id, version)`, and a call's `calls` hash, to declared `AnyOperation`s. */
+/** Immutable registry resolving `(id, version)`, and a call's `calls` hash, to declared `OperationTop`s. */
 export interface OperationRegistry {
   /**
    * The operations under each `id@version`: one, or the instantiations of one
    * generic operation, told apart by their signatures.
    */
-  readonly operations: ReadonlyMap<string, ReadonlyArray<AnyOperation>>
+  readonly operations: ReadonlyMap<string, ReadonlyArray<OperationTop>>
   /**
    * The operation a call of `id@version` holding `calls` means: the one
    * registered, or of several instantiations the one whose signature hash is
@@ -29,11 +29,11 @@ export interface OperationRegistry {
     id: string,
     version: number,
     calls?: string | null,
-  ) => Option.Option<AnyOperation>
+  ) => Option.Option<OperationTop>
 }
 
 interface Entry {
-  readonly op: AnyOperation
+  readonly op: OperationTop
   /** What a call of an instantiation holds (`callsOf`); none for any other operation, or where a Schema has no interface. */
   readonly calls: Option.Option<string | null>
 }
@@ -55,7 +55,7 @@ const makeRegistry = (entries: ReadonlyMap<string, ReadonlyArray<Entry>>): Opera
 /** Registry with no foreign operations (core operators only). */
 export const emptyRegistry: OperationRegistry = makeRegistry(new Map())
 
-const compatibleOps = (a: AnyOperation, b: AnyOperation): boolean =>
+const compatibleOps = (a: OperationTop, b: OperationTop): boolean =>
   a === b || Option.isNone(compare(describe(a), describe(b)))
 
 /**
@@ -72,7 +72,7 @@ export const registry = (
   Effect.gen(function* () {
     const map = new Map<string, Array<Entry>>()
     for (const source of sources) {
-      const ops: ReadonlyArray<AnyOperation> = isLanguageSource(source)
+      const ops: ReadonlyArray<OperationTop> = isLanguageSource(source)
         ? source.operations
         : [source]
       for (const op of ops) {

@@ -4,7 +4,8 @@
  */
 import type { Schema } from 'effect'
 import type * as Node from './node.js'
-import type { AnyOperation, Operation } from './operationDefine.js'
+import type { Operation } from './operationDefine.js'
+import type { Top as OperationTop } from './operationTop.js'
 
 /**
  * `Yes` where `Args` is two arguments and they and `R` hold one type, else `No`.
@@ -118,10 +119,10 @@ export type Claims<Args extends ReadonlyArray<Schema.Top>, R extends Schema.Top>
 export type StoredClaims<C> = {
   readonly [K in keyof C]: K extends 'invertible'
     ? C[K] extends { readonly inverse: infer I }
-      ? { readonly inverse: I extends AnyOperation ? I['descriptor'] : I }
+      ? { readonly inverse: I extends OperationTop ? I['descriptor'] : I }
       : C[K]
     : K extends 'retraction'
-      ? C[K] extends { readonly of: infer O extends AnyOperation }
+      ? C[K] extends { readonly of: infer O extends OperationTop }
         ? { readonly of: O['descriptor'] }
         : C[K]
       : C[K]

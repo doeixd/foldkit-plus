@@ -507,7 +507,7 @@ describe('W9 Security Review Regressions: Low (L1–L5)', () => {
     const langOf = (descriptor: Node.ForeignOp): LanguageDefinition => ({
       families: {
         bare: {
-          op: { descriptor } as unknown as Operation.AnyOperation,
+          op: { descriptor } as unknown as Operation.Top,
         },
       },
     })

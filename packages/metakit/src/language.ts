@@ -8,7 +8,7 @@ import {
   describe as describeOp,
   implementationsMeta,
   validate,
-  type AnyOperation,
+  type Top as OperationTop,
   type OperationDescription,
   type OperationImplementations,
 } from './operation.js'
@@ -24,14 +24,14 @@ export {
   type UnsupportedReason,
 } from './languageReadiness.js'
 
-type FamilyMap = Readonly<Record<string, Readonly<Record<string, AnyOperation>>>>
+type FamilyMap = Readonly<Record<string, Readonly<Record<string, OperationTop>>>>
 type LoweringEntries = Pick<ForeignLowerings, 'entries'>
 
 export interface Language<F extends FamilyMap = FamilyMap> {
   /** The declared operation families, callable directly as expression constructors. */
   readonly families: F
   /** Flat list of every operation declared in `families`. */
-  readonly operations: ReadonlyArray<AnyOperation>
+  readonly operations: ReadonlyArray<OperationTop>
   /** Default SQL lowering entries, preserved through composition, restriction, and shallow copies. */
   readonly lowerings?: LoweringEntries | undefined
 }
@@ -46,7 +46,7 @@ export interface LanguageOptions {
  * operation at two tuples of Schemas, which a language holds together under
  * its one `id@version`.
  */
-const instantiationsOfOne = (a: AnyOperation, b: AnyOperation): boolean => {
+const instantiationsOfOne = (a: OperationTop, b: OperationTop): boolean => {
   const generic = genericOf(a.descriptor)
   return a !== b && generic !== undefined && generic === genericOf(b.descriptor)
 }
@@ -55,17 +55,17 @@ const instantiationsOfOne = (a: AnyOperation, b: AnyOperation): boolean => {
  * Whether `a` and `b` are one operation: the same value, or instantiations of
  * one generic operation at Schemas of one content (two builds of one Schema).
  */
-const sameOperation = (a: AnyOperation, b: AnyOperation): boolean =>
+const sameOperation = (a: OperationTop, b: OperationTop): boolean =>
   a === b || (instantiationsOfOne(a, b) && Option.isNone(compare(describeOp(a), describeOp(b))))
 
 /** `op`'s signature as `describe` prints it, to tell two operations of one `id@version` apart. */
-const signatureText = (op: AnyOperation): string => {
+const signatureText = (op: OperationTop): string => {
   const { args, result } = describeOp(op)
   return `(${args.join(', ')}) => ${result}`
 }
 
 /** `", as <one> and as <other>"` where `a` and `b` are two operations, for a refusal naming both. */
-const asBoth = (a: AnyOperation, b: AnyOperation): string =>
+const asBoth = (a: OperationTop, b: OperationTop): string =>
   a === b ? '' : `, as ${signatureText(a)} and as ${signatureText(b)}`
 
 /**
@@ -79,8 +79,8 @@ export const make = <const Families extends FamilyMap>(
   families: Families,
   options?: LanguageOptions,
 ): Language<Families> => {
-  const operations: Array<AnyOperation> = []
-  const seen = new Map<string, AnyOperation>()
+  const operations: Array<OperationTop> = []
+  const seen = new Map<string, OperationTop>()
   const defaults = options?.lowerings
 
   for (const familyName of Object.keys(families)) {
@@ -113,7 +113,7 @@ export const make = <const Families extends FamilyMap>(
   }
 }
 
-type OperationKey<Op> = Op extends AnyOperation
+type OperationKey<Op> = Op extends OperationTop
   ? `${Op['descriptor']['id']}@${Op['descriptor']['version']}`
   : never
 
@@ -201,7 +201,7 @@ export type ComposedFamilies<A extends FamilyMap, B extends FamilyMap> = {
 
 /**
  * Compose two `Language`s into one while preserving literal operation IDs and types.
- * Identical `AnyOperation` references, and instantiations of one generic
+ * Identical `OperationTop` references, and instantiations of one generic
  * operation at Schemas of one content, are merged idempotently; conflicting
  * operations or distinct default lowerings for the same operation and dialect
  * throw `LanguageConflictError`.
@@ -210,8 +210,8 @@ export const compose = <A extends FamilyMap, B extends FamilyMap>(
   a: Language<A>,
   b: Language<B>,
 ): Language<ComposedFamilies<A, B>> => {
-  const merged: Record<string, Record<string, AnyOperation>> = {}
-  const byOpKey = new Map<string, { readonly slot: string; readonly op: AnyOperation }>()
+  const merged: Record<string, Record<string, OperationTop>> = {}
+  const byOpKey = new Map<string, { readonly slot: string; readonly op: OperationTop }>()
 
   const addLanguage = (families: FamilyMap): void => {
     for (const familyName of Object.keys(families)) {
@@ -312,17 +312,17 @@ export const restrict = <F extends FamilyMap, const S extends FamilySelection<F>
   language: Language<F>,
   selection: S & NoUnknownFamilies<F, S>,
 ): Language<RestrictedFamilies<F, S>> => {
-  const out: Record<string, Record<string, AnyOperation>> = {}
+  const out: Record<string, Record<string, OperationTop>> = {}
   for (const familyName of Object.keys(selection)) {
-    const picked = (selection as Record<string, Record<string, AnyOperation> | undefined>)[
+    const picked = (selection as Record<string, Record<string, OperationTop> | undefined>)[
       familyName
     ]
     if (picked === undefined) continue
     if (!Object.hasOwn(language.families, familyName)) {
       throw new Error(`[metakit/language] restrict: unknown family "${familyName}"`)
     }
-    const own = language.families[familyName] as Record<string, AnyOperation>
-    const subset: Record<string, AnyOperation> = {}
+    const own = language.families[familyName] as Record<string, OperationTop>
+    const subset: Record<string, OperationTop> = {}
     for (const opName of Object.keys(picked)) {
       const op = picked[opName]!
       if (!Object.hasOwn(own, opName) || own[opName] !== op) {

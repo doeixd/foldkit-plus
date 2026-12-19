@@ -10,7 +10,7 @@ import { Data, Match } from 'effect'
 import { Query as Relational, type AnyQuery } from 'foldkit-entity'
 import type { Expr } from '@doeixd/metakit'
 import { reduceProperties } from '@doeixd/metakit/build'
-import type { AnyOperation, OperationImplementations } from '@doeixd/metakit/operation'
+import type { Top as OperationTop, OperationImplementations } from '@doeixd/metakit/operation'
 import type { Definition } from './definition.js'
 
 export type Classification = Data.TaggedEnum<{
@@ -82,7 +82,7 @@ export const classify = <Row>(
  * applies `invertible` and the inverse is implemented.
  */
 export const classifyOperation = (
-  op: AnyOperation,
+  op: OperationTop,
   options?: {
     readonly on?: 'insert' | 'delete' | undefined
     readonly implementations?: OperationImplementations | undefined

@@ -32,7 +32,6 @@ export type {
 export type { Claims, StoredClaims } from './operationClaims.js'
 export type {
   AnyGenericOperation,
-  AnyOperation,
   GenericOperation,
   GenericSignature,
   NotCore,
@@ -40,6 +39,7 @@ export type {
   Shape,
   Signature,
 } from './operationDefine.js'
+export type { Top as OperationTop } from './operationTop.js'
 export type { EnvOfAll, NullOfAll } from './operationCall.js'
 export type {
   ArgsOf,

@@ -34,7 +34,7 @@ import type {
   KeepsDeclared,
   ReturnsDeclared,
 } from './fnTypes.js'
-import { GuardSubject, UnstatedGuard } from './fnTypes.js'
+import { FnTypeId, GuardSubject, UnstatedGuard, fnRecord } from './fnTypes.js'
 import * as Node from './node.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
 import type { Expr as ExprType, SchemaOf } from './path.js'
@@ -110,6 +110,7 @@ export const buildFn = <P extends ParamSchemas, R>(parts: FnParts<P, R>): Fn<P, 
     )
 
   const self: Fn<P, R> = Object.assign(callSymbolic, {
+    [FnTypeId]: fnRecord,
     _tag: 'Fn' as const,
     params: parts.params,
     paramsSchema: parts.paramsSchema,

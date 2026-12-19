@@ -8,6 +8,12 @@ import * as Node from './node.js'
 import { toNode, wrap } from './ops/core.js'
 import type { Call } from './operationCall.js'
 import type { Claims, StoredClaims } from './operationClaims.js'
+import {
+  OperationTypeId,
+  operationRecord,
+  type OperationVariance,
+  type Top,
+} from './operationTop.js'
 import type { Expr } from './path.js'
 
 type CorePrefix = (typeof Node.RESERVED_PREFIXES)[number]
@@ -46,14 +52,9 @@ export type Operation<
   R extends Schema.Top,
   N extends 'strict' | 'own',
   C extends object = {},
-> = Call<Args, R, N> & { readonly descriptor: Descriptor<Id, V, Args, R, N, C> }
-
-/** Any declared `Operation`, regardless of id, version, arity, null rule or claims. */
-export type AnyOperation = {
-  readonly descriptor: Node.ForeignOp & {
-    readonly args: ReadonlyArray<Schema.Top>
-    readonly result: Schema.Top
-  }
+> = Call<Args, R, N> & {
+  readonly [OperationTypeId]: OperationVariance<Id, V, Args, R, N, C>
+  readonly descriptor: Descriptor<Id, V, Args, R, N, C>
 }
 
 /** What a declaration states: its id, version, Schemas, null rule and claims. */
@@ -112,7 +113,7 @@ export type GenericOperation<
 > = (...schemas: P) => Operation<Id, V, Args, R, N, C>
 
 /** Any generic operation, whatever its Schema parameters. */
-export type AnyGenericOperation = (...schemas: never) => AnyOperation
+export type AnyGenericOperation = (...schemas: never) => Top
 
 /**
  * Declare a typed custom operation with Schemas and algebraic claims.
@@ -159,7 +160,7 @@ export function define<
 >(spec: Misstated<Id, V, P, Args, R, N, C>): (...schemas: P) => never
 export function define(
   spec: AnySignature | AnyGenericSignature,
-): AnyOperation | ((...schemas: ReadonlyArray<Schema.Top>) => AnyOperation) {
+): Top | ((...schemas: ReadonlyArray<Schema.Top>) => Top) {
   if (!('over' in spec)) return declare(spec, {})
   if ('args' in spec || 'returns' in spec || 'claims' in spec) {
     throw new Error(
@@ -235,7 +236,7 @@ export const genericOf = (
 /** The instantiations made at one prefix of Schema arguments: the one at exactly them, and the longer ones by the next Schema. */
 interface Instances {
   // state: the operation at exactly this prefix, made on first use.
-  at?: AnyOperation
+  at?: Top
   readonly next: WeakMap<Schema.Top, Instances>
 }
 
@@ -253,7 +254,7 @@ const generic = (spec: AnyGenericSignature) => {
     )
   }
   const root: Instances = { next: new WeakMap() }
-  const instantiate = (...schemas: ReadonlyArray<Schema.Top>): AnyOperation => {
+  const instantiate = (...schemas: ReadonlyArray<Schema.Top>): Top => {
     let instances = root
     for (const schema of schemas) {
       let next = instances.next.get(schema)
@@ -363,8 +364,8 @@ interface StatedClaims {
   readonly idempotent?: true | string
   readonly commutative?: true | string
   readonly associative?: true | { readonly unlessRefused: true } | string
-  readonly invertible?: { readonly inverse: 'self' | AnyOperation } | string
-  readonly retraction?: { readonly of: AnyOperation } | string
+  readonly invertible?: { readonly inverse: 'self' | Top } | string
+  readonly retraction?: { readonly of: Top } | string
   readonly monotone?: ReadonlyArray<Node.MonotoneDirection>
   readonly total?: true
 }
@@ -480,7 +481,10 @@ export const declare = <
     return wrap(Node.Call({ op: descriptor, args: args.map(toNode) }))
   }
   // cast: `Call` picks its form by `Args`'s arity, which a body generic in `Args` cannot resolve.
-  return Object.assign(build, { descriptor }) as unknown as Operation<Id, V, Args, R, N, C> & {
+  return Object.assign(build, {
+    [OperationTypeId]: operationRecord,
+    descriptor,
+  }) as unknown as Operation<Id, V, Args, R, N, C> & {
     readonly descriptor: X
   }
 }

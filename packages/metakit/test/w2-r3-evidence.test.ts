@@ -200,7 +200,7 @@ describe('W2 review finding 2: rewrite evidence cannot outlive what it proved', 
       ...add.descriptor,
       claims: { identity: mutableIdentity },
     }
-    const customOp: Operation.AnyOperation = { descriptor: mutableDescriptor }
+    const customOp: Operation.Top = { ...add, descriptor: mutableDescriptor }
     const table = Operation.implementations(
       'honest',
       Operation.implement(add, (a, b) => Math.min(100, a + b)),

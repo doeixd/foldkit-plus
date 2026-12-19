@@ -12,7 +12,7 @@ import * as Node from './node.js'
 import {
   implementationsMeta,
   validate,
-  type AnyOperation,
+  type Top as OperationTop,
   type OperationImplementations,
 } from './operation.js'
 import type { SqlDialect } from './operationSql.js'
@@ -124,7 +124,7 @@ const checkRetraction = (
  * closes only that instantiation's laws.
  */
 export const checkOperation = (
-  op: AnyOperation,
+  op: OperationTop,
   table: OperationImplementations,
   options?: {
     readonly seed?: number

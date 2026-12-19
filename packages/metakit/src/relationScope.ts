@@ -4,9 +4,44 @@
  * or reader imports.
  */
 import { Match, Option } from 'effect'
+import type { Types } from 'effect'
 import * as Node from './node.js'
 import { coalesceOp } from './ops/optOps.js'
 import type { ListRelation, Relation } from './relation.js'
+
+/**
+ * The key of a relation's variance record. Declared here, the module every
+ * maker of a relation source imports, so `relation.ts` and `policyScope.ts`
+ * write one key with no cycle.
+ */
+export const RelationTypeId: unique symbol = Symbol.for('metakit/Relation') // global: a relation built by one copy of the package carries the key another copy's types name
+
+/** What a relation source points at (`To`) and holds rows of (`From`); both are read, never written. */
+export interface RelationVariance<out To, out From> {
+  readonly _To: Types.Covariant<To>
+  readonly _From: Types.Covariant<From>
+}
+
+/**
+ * What each maker of a relation source writes at `RelationTypeId`. The record
+ * is read only by the type checker, so the value is `undefined`.
+ */
+// cast: phantom record: the symbol property exists only in the type, never as a value.
+export const relationRecord: never = undefined as never
+
+/** What a relation points at: its parent rows. Over a union, any member's. */
+export type ToOf<R> = [R] extends [
+  { readonly [RelationTypeId]: { readonly _To: Types.Covariant<infer To> } },
+]
+  ? To
+  : never
+
+/** The rows a relation holds the reference in: its child rows. Over a union, any member's. */
+export type FromOf<R> = [R] extends [
+  { readonly [RelationTypeId]: { readonly _From: Types.Covariant<infer From> } },
+]
+  ? From
+  : never
 
 /** Visibility scope attached to a related-row fold (`Policy.readable` or `Policy.allRows`). */
 export type FoldScope =
@@ -23,7 +58,8 @@ export type FoldScope =
     }
 
 /** A `Relation` or `ListRelation` carrying an explicit visibility `scope`. */
-export interface ScopedRelation<To, From, EL = unknown> {
+export interface ScopedRelation<out To, out From, in EL = unknown> {
+  readonly [RelationTypeId]: RelationVariance<To, From>
   readonly _tag: 'ScopedRelation'
   readonly source: Relation<To, From> | ListRelation<To, From, EL>
   readonly scope: FoldScope

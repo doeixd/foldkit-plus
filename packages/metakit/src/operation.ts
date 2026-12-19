@@ -12,7 +12,6 @@
 export {
   define,
   type AnyGenericOperation,
-  type AnyOperation,
   type GenericOperation,
   type GenericSignature,
   type NotCore,
@@ -20,6 +19,14 @@ export {
   type Shape,
   type Signature,
 } from './operationDefine.js'
+export {
+  OperationTypeId,
+  parts,
+  type IdOf,
+  type OperationVariance,
+  type Parts,
+  type Top,
+} from './operationTop.js'
 export type { ArgValue, Call, CallResult, EnvOfAll, NullOfAll } from './operationCall.js'
 export type { Claims, StoredClaims } from './operationClaims.js'
 export { compare, describe, validate, type OperationDescription } from './operationSchema.js'

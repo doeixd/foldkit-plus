@@ -50,9 +50,9 @@ export default [
     edits: [
       {
         file: '../src/language.ts',
-        find: 'const own = language.families[familyName] as Record<string, AnyOperation>',
+        find: 'const own = language.families[familyName] as Record<string, OperationTop>',
         replace:
-          'const own = Object.assign({}, ...Object.values(language.families)) as Record<string, AnyOperation>',
+          'const own = Object.assign({}, ...Object.values(language.families)) as Record<string, OperationTop>',
       },
     ],
     tests,

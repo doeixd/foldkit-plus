@@ -13,7 +13,7 @@ import { Data, Match } from 'effect'
 import type { CollectionOpTop, JoinOpTop } from './keptMake.js'
 import type { FoldSpecTop } from './keptMakeFolds.js'
 import * as Node from './node.js'
-import type { AnyOperation } from './operationDefine.js'
+import type { Top as OperationTop } from './operationTop.js'
 import { reduceProperties } from './ops/reduceProperties.js'
 import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
 
@@ -52,7 +52,7 @@ export interface ClassifyOptions {
  * delete when `invertible` is also applied and its inverse is implemented.
  */
 export const classifyOperation = (
-  op: AnyOperation | Node.ForeignOp,
+  op: OperationTop | Node.ForeignOp,
   options?: {
     readonly on?: 'insert' | 'delete' | undefined
     readonly implementations?: Node.ForeignImplementations | undefined

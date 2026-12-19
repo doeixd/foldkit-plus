@@ -4,7 +4,7 @@ import type { ForeignImplementation } from './build.js'
 import * as Node from './node.js'
 import {
   implementationsMeta,
-  type AnyOperation,
+  type Top as OperationTop,
   type Implementable,
   type Implementation,
   type OperationImplementations,
@@ -30,7 +30,7 @@ const derivedImplementationOf = (op: Implementable): Implementation | undefined 
     : undefined
 
 export const collectDependencies = (
-  op: AnyOperation,
+  op: OperationTop,
   name: string,
   boundImpl: ForeignImplementation | undefined,
   table: OperationImplementations,

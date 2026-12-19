@@ -61,7 +61,7 @@ export type {
   AddressText,
   AnswerTransitions,
   AnyGenericOperation,
-  AnyOperation,
+  OperationTop,
   AnyPath,
   ArgsOf,
   ArmOf,

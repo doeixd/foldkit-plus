@@ -10,10 +10,12 @@
 export { guard, guardOf, type Guard } from './fnGuard.js'
 export {
   FnContractError,
+  FnTypeId,
   GuardSubject,
   ProjectedFrom,
   Unstated,
   UnstatedGuard,
+  parts,
   type ArgInputs,
   type DeferredArgs,
   type EnsuresEnv,
@@ -21,13 +23,18 @@ export {
   type Fn,
   type FnObligation,
   type FnSpec,
+  type FnVariance,
   type MergedArgEnv,
   type ParamPaths,
   type ParamSchemas,
   type ParamValues,
+  type ParamsOf,
+  type Parts,
   type ReturnCarrier,
+  type ReturnOf,
   type KeepsDeclared,
   type ReturnsDeclared,
+  type Top,
 } from './fnTypes.js'
 export { DEFAULT_MAX_EXPANSION_NODES } from './fnSubstitute.js'
 export { compose, map, partial } from './fnBuild.js'

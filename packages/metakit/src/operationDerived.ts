@@ -12,7 +12,8 @@ import { isFiniteNumber, isText, present } from './schemaAdmits.js'
 import { isNullOp } from './ops/optOps.js'
 import { readsOfNode } from './ops/reads.js'
 import type { Claims } from './operationClaims.js'
-import { declare, type AnyOperation, type NotCore, type Operation } from './operationDefine.js'
+import { declare, type NotCore, type Operation } from './operationDefine.js'
+import type { Top as OperationTop } from './operationTop.js'
 import { differenceFrom, type Implementation } from './operationImplementations.js'
 import type { Expr } from './path.js'
 
@@ -67,8 +68,8 @@ export type DerivedOperation<
 }
 
 /** Any `DerivedOperation`, regardless of its concrete signature. */
-export interface AnyDerivedOperation extends AnyOperation {
-  readonly descriptor: AnyOperation['descriptor'] & { readonly definition: Node.ForeignDefinition }
+export interface AnyDerivedOperation extends OperationTop {
+  readonly descriptor: OperationTop['descriptor'] & { readonly definition: Node.ForeignDefinition }
   readonly definition: {
     readonly body: Expr<never, unknown>
   }
