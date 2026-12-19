@@ -23,6 +23,14 @@ export const Elements = Data.taggedEnum<Elements>()
 /** Where a refusal of `rows` is said to arise. */
 export const at = (rows: Node.Rows): string => `rows.${rows.fold.id}`
 
+/** `the`'s refusal where more than one element passes. */
+export const ambiguous = (rows: Node.Rows): Node.Refusal =>
+  new Node.Refusal({
+    reason: 'ambiguous',
+    at: at(rows),
+    detail: 'expected at most one matching row, found more than one',
+  })
+
 export const isRecord = (value: unknown): value is Readonly<Record<PropertyKey, unknown>> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
 

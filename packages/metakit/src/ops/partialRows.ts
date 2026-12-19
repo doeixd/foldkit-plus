@@ -1,7 +1,8 @@
 /**
  * A `Rows` node over a partly known environment, for both readers of one: a
- * value where its elements and every answer its body gives for them are
- * known, decided early where a law of its fold says so (`foldLaws`), and left
+ * value where its elements are known and the fold's own kernel (`folds.ts`),
+ * reading them in evaluation's order, reaches its answer through known
+ * answers only; decided early where a law of its fold says so (`foldLaws`); left
  * to the reader otherwise, which keeps it with its body partly evaluated
  * (`residualizeNode`) or as what stands open (`judgeNode`).
  */
@@ -11,7 +12,10 @@ import { readHeld } from '../nodeText.js'
 import { type HeldList, isHeldList, readable } from '../pathStore.js'
 import { isPlainObject } from '../plain.js'
 import { foldLaws } from './foldLaws.js'
+import { cannotRefuse } from './kind.js'
 import {
+  ambiguous,
+  at,
   canonicalDistinctKey,
   type Combine,
   Elements,
@@ -211,13 +215,20 @@ export const partialRows = <T>(
   const sets = Array.from({ length: elements.length }, (_, index) =>
     rows.set.map(([field, value]) => [field, answer(value, index)] as const),
   )
-  const answers = [...tests, ...values, ...sets.flat().map(([, value]) => value)]
   const missingOp =
     rows.op !== undefined &&
     (foreign === undefined || !Object.hasOwn(foreign, Node.foreignName(rows.op)))
-  if (whole && !missingOp && answers.every(each => Option.isSome(reader.known(each)))) {
-    const valueOf = (judged: T | undefined): unknown =>
-      judged === undefined ? null : Option.getOrNull(reader.known(judged))
+  // The fold's own kernel reads the rows in evaluation's order; where it asks for an answer the
+  // environment does not hold, a row read before it could refuse or decide first, so it is open.
+  let open = false
+  const valueOf = (judged: T | undefined): unknown => {
+    if (judged === undefined) return null
+    const known = reader.known(judged)
+    if (Option.isSome(known)) return known.value
+    open = true
+    return notHeld
+  }
+  if (whole && !missingOp) {
     const combined = combine(
       rows,
       elements,
@@ -228,77 +239,93 @@ export const partialRows = <T>(
       },
       foreign ?? {},
     )
-    const fromRelatedLookup = Option.isNone(sourceValue) && Option.isNone(knownRows)
-    const emitsRows =
-      rows.fold.id === 'keep' ||
-      rows.fold.id === 'patch' ||
-      ((rows.fold.id === 'find' || rows.fold.id === 'the') && Option.isNone(rows.value))
-    if (fromRelatedLookup && emitsRows && !isAtomic(combined)) return keptOpen()
-    const result =
-      writes &&
-      Option.isSome(sourceValue) &&
-      isHeldList(sourceValue.value) &&
-      Array.isArray(combined)
-        ? combined === elements
-          ? sourceValue.value
-          : sourceValue.value.rebuild(combined)
-        : combined
-    const normalized =
-      (rows.fold.id === 'find' || rows.fold.id === 'the') &&
-      Option.isNone(rows.value) &&
-      !Node.isRefusal(result)
-        ? readHeld(result)
-        : result
-    return reader.value(normalized)
+    if (!open) {
+      const fromRelatedLookup = Option.isNone(sourceValue) && Option.isNone(knownRows)
+      const emitsRows =
+        rows.fold.id === 'keep' ||
+        rows.fold.id === 'patch' ||
+        ((rows.fold.id === 'find' || rows.fold.id === 'the') && Option.isNone(rows.value))
+      if (fromRelatedLookup && emitsRows && !isAtomic(combined)) return keptOpen()
+      const result =
+        writes &&
+        Option.isSome(sourceValue) &&
+        isHeldList(sourceValue.value) &&
+        Array.isArray(combined)
+          ? combined === elements
+            ? sourceValue.value
+            : sourceValue.value.rebuild(combined)
+          : combined
+      const normalized =
+        (rows.fold.id === 'find' || rows.fold.id === 'the') &&
+        Option.isNone(rows.value) &&
+        !Node.isRefusal(result)
+          ? readHeld(result)
+          : result
+      return reader.value(normalized)
+    }
   }
-  const foldId = rows.fold.id
-  if (foldId === 'the') {
-    let passingCount = 0
-    for (const test of tests) {
-      const k = reader.known(test)
-      if (Option.isNone(k)) continue
-      const p = passing(k.value)
-      if (Node.isRefusal(p)) return reader.value(p)
-      if (p === true) passingCount++
-    }
-    if (passingCount > 1) {
-      return reader.value(
-        new Node.Refusal({
-          reason: 'ambiguous',
-          at: 'rows.the',
-          detail: 'expected at most one matching row, found more than one',
-        }),
-      )
-    }
-    return keptOpen()
+  if (rows.fold.id === 'count' || rows.fold.id === 'countDistinct') {
+    return keptOpen(lowerBound(rows, tests, values, reader.known))
   }
-  if (foldId === 'count' || foldId === 'countDistinct') {
-    const passingIndices: Array<number> = []
-    for (let i = 0; i < tests.length; i++) {
-      const k = reader.known(tests[i]!)
-      if (Option.isNone(k)) continue
-      const p = passing(k.value)
-      if (Node.isRefusal(p)) return reader.value(p)
-      if (p === true) passingIndices.push(i)
-    }
-    let lb = 0
-    if (foldId === 'count') {
-      lb = passingIndices.length
-    } else {
-      const seen = new Set<string>()
-      for (const i of passingIndices) {
-        const kv = values[i] === undefined ? Option.none() : reader.known(values[i]!)
-        if (Option.isNone(kv)) continue
-        const key = canonicalDistinctKey(kv.value, 'rows.countDistinct')
-        if (Node.isRefusal(key)) return reader.value(key)
-        if (key !== null) seen.add(key)
-      }
-      lb = seen.size
-    }
-    return keptOpen(lb)
+  // `the` reads every test before it judges: two passes are ambiguous where no row's test can refuse.
+  if (
+    rows.fold.id === 'the' &&
+    Option.match(rows.where, { onNone: () => true, onSome: cannotRefuse }) &&
+    (knownPasses(tests, reader.known)?.length ?? 0) > 1
+  ) {
+    return reader.value(ambiguous(rows))
   }
   return Option.match(decidedBy(rows, whole, tests, reader.known), {
     onNone: () => keptOpen(),
     onSome: value => reader.value(value),
   })
+}
+
+/** The rows whose known test passes, in order; none where a known test refuses. */
+const knownPasses = <T>(
+  tests: ReadonlyArray<T>,
+  known: Node.RowsReader<T>['known'],
+): ReadonlyArray<number> | undefined => {
+  const passingAt: Array<number> = []
+  for (let index = 0; index < tests.length; index++) {
+    const test = known(tests[index]!)
+    if (Option.isNone(test)) continue
+    const passed = passing(test.value)
+    if (Node.isRefusal(passed)) return undefined
+    if (passed) passingAt.push(index)
+  }
+  return passingAt
+}
+
+/** An answer the environment does not hold, which the fold kernel is handed in its place and whose result is then dropped. */
+const notHeld = new Node.Refusal({
+  reason: 'unsupported',
+  at: 'rows',
+  detail: 'an answer the partial environment does not hold',
+})
+
+/**
+ * The fewest rows a `count` (distinct values, for `countDistinct`) can give
+ * over a list whose tests are known for some rows only: the known passes. None
+ * where a known answer refuses, since the fold then gives no number.
+ */
+const lowerBound = <T>(
+  rows: Node.Rows,
+  tests: ReadonlyArray<T>,
+  values: ReadonlyArray<T>,
+  known: Node.RowsReader<T>['known'],
+): number | undefined => {
+  const passingAt = knownPasses(tests, known)
+  if (passingAt === undefined) return undefined
+  if (rows.fold.id === 'count') return passingAt.length
+  const seen = new Set<string>()
+  for (const index of passingAt) {
+    const judged = values[index]
+    const value = judged === undefined ? Option.none() : known(judged)
+    if (Option.isNone(value)) continue
+    const key = canonicalDistinctKey(value.value, at(rows))
+    if (Node.isRefusal(key)) return undefined
+    if (key !== null) seen.add(key)
+  }
+  return seen.size
 }

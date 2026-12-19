@@ -24,6 +24,7 @@ import type { ForeignImplementations } from './eval.js'
 import { applyForeign } from './foreignCall.js'
 import { partialRows } from './partialRows.js'
 import {
+  ambiguous,
   type Answers,
   answersBy,
   at,
@@ -388,13 +389,7 @@ export const theFold: Node.Fold = /* @__PURE__ */ fold('the', (rows, elements, a
     if (passed) passing.push(index)
   }
   if (passing.length === 0) return null
-  if (passing.length > 1) {
-    return new Node.Refusal({
-      reason: 'ambiguous',
-      at: at(rows),
-      detail: 'expected at most one matching row, found more than one',
-    })
-  }
+  if (passing.length > 1) return ambiguous(rows)
   const idx = passing[0]!
   const found = Option.isSome(rows.value) ? answers.value(idx) : elements[idx]
   return found === undefined ? null : found
