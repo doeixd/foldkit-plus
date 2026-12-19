@@ -181,7 +181,7 @@ export const meetable = (write: AnyWrite, invariants: ReadonlyArray<Invariant>):
   }
 }
 
-const tierOf = (verdict: Extract<Verdict.Verdict<Abstract.Witness>,{ readonly _tag: 'True' }>) =>
+const tierOf = (verdict: Extract<Verdict.Verdict<Abstract.Witness>, { readonly _tag: 'True' }>) =>
   Option.match(verdict.evidence, { onNone: () => 'concrete' as const, onSome: ({ tier }) => tier })
 
 /** One declared write against one invariant of its Entity (or its own postcondition). */
