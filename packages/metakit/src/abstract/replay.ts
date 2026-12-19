@@ -180,7 +180,7 @@ export const replayFalse = (
  * of the declared form, though evaluation reads it (equality compares it).
  * A `True` is claimed of no value outside it, and a witness is one inside it.
  */
-export const domainCheck = (schema: Schema.Top): WholeCheck => {
+const domainCheck = (schema: Schema.Top): WholeCheck => {
   const type = rebuiltType(schema.ast)
   return value => {
     const checked = checkOfType(type, value)
