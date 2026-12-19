@@ -256,8 +256,9 @@ export const remember = <A extends object>(value: A, deep: boolean, state: Copyi
 /**
  * Whether a walk gives `value` back as it is where every part it read is the
  * part it holds: a copy MetaKit made; or, in lazy mode (`reading`), the
- * caller's own plain data, once the walk has read it all and found data
- * properties only (no accessor, no hole, no value that holds itself), so a
+ * caller's own plain data, once the walk has read it and found data
+ * properties only (no accessor, no hole, no value that holds itself; a
+ * list's positions, not its elements, which a fold reads as it goes), so a
  * reader that compares by identity (an observed write, a footprint, `find`'s
  * element, a kept view) still finds the caller's object.
  */
@@ -330,7 +331,12 @@ const arrayCopy = <G, S>(
     const segment = side.indexSegment(at)
     const read = dataOf<S>(value, `${at}`)
     if (isStop(read)) return read.under(segment)
-    const part = copy(side.index(guide, at, length), read.value, priorAt(earlier, `${at}`))
+    // A reader in lazy mode checks a list's positions, not its elements: a fold or a patch reads
+    // each element's parts as it reads them, through the memo, so no row is read that it does not.
+    const part =
+      state.reads === undefined
+        ? copy(side.index(guide, at, length), read.value, priorAt(earlier, `${at}`))
+        : read.value
     if (isStop(part)) return part.under(segment)
     append(out, part)
     deep &&= settled(part)

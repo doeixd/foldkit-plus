@@ -3,9 +3,11 @@
  * beside it (an expression's environment, read by evaluation, partial
  * evaluation and a compiled expression) reads it once: in the copy's lazy
  * mode (`reading`), each own property on a path read once by its
- * descriptor and each value a path ends at walked once (`copyRead`). Plain
- * data the walk read whole (data properties only: no accessor, no hole, no
- * value that holds itself) is given back as the caller's own object, so a
+ * descriptor and each value a path ends at walked once (`copyRead`): a
+ * record's fields, a list's positions (not its elements, whose parts a fold
+ * or a patch reads as it reads them, through the memo). Plain data the walk
+ * read (data properties only: no accessor, no hole, no value that holds
+ * itself) is given back as the caller's own object, so a
  * reader that compares by identity (an observed write, a footprint, `find`'s
  * element, a kept view, a resumed state) still finds it. An Effect `Option`
  * is read as Effect reads it (`effectOption`): what it holds is walked, an

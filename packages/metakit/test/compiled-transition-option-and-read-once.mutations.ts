@@ -12,6 +12,19 @@ const structured = '../src/loweredStructured.ts'
 
 export default [
   {
+    name: 'a lazy walk reads every element of a list a path ends at, not only what a fold reads',
+    edits: [
+      {
+        file: '../src/copyWalk.ts',
+        find: '      state.reads === undefined
+        ? copy(',
+        replace: '      true
+        ? copy(',
+      },
+    ],
+    tests: [...tests, 'packages/metakit/test/footprint-agreement.test.ts'],
+  },
+  {
     name: 'a value a path ends at is copied again at every read of it',
     edits: [
       {
