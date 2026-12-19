@@ -875,26 +875,6 @@ const NonNegative = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 /** The wrong answers the boundary shapes find, each to be filed; a fix makes its entry stale. */
 const boundaryKnown: ReadonlyArray<KnownFinding> = [
   {
-    id: 'PB-undeclared-option',
-    readers: ['fn'],
-    family: 'undeclaredShape',
-    holds:
-      /^\(x == x\) @ \{"k":1,"x":\{"Option":"None"\},"u":1,"r":\{\}\} => it refuses: unsupported$/,
-    why: 'reflexivity proved of a `Struct({})` place holding an admitted `Option.none()`, which evaluation, reading the declared form, refuses (#793)',
-    replay:
-      'seed 20261130, draw 55, undeclaredShape: (x == x) @ {"k":1,"x":{"Option":"None"},"u":1,"r":{}} => it refuses: unsupported',
-  },
-  {
-    id: 'PB-undeclared-option',
-    readers: ['transition'],
-    family: 'undeclaredShape',
-    holds:
-      /^\(x == x\) @ \{"k":2,"x":\{\},"u":1,"r":\{"Option":"None"\}\} => the step refuses as Invalid/,
-    why: 'a `Record` place holding an admitted `Option.none()` is taken as a record, so the step is proved to keep the Schema where it refuses the state as `Invalid` (#793)',
-    replay:
-      'seed 20261130, draw 55, undeclaredShape: (x == x) @ {"k":2,"x":{},"u":1,"r":{"Option":"None"}} => the step refuses as Invalid: the predicate gives {"value":true}',
-  },
-  {
     id: 'PB-declare-null',
     readers: ['checkTransition, refutes', 'transition, refutes'],
     family: 'transportedFact',
@@ -902,27 +882,6 @@ const boundaryKnown: ReadonlyArray<KnownFinding> = [
     why: 'a `Schema.declare` that admits null is taken as present, so a step guarded by its absence is proved never to run',
     replay:
       'seed 20261130, draw 216, transportedFact: !null.isNull(x) @ {"k":0,"xs":[2],"flag":false,"x":null,...} => the step refuses as Invalid: the predicate gives {"value":false}',
-  },
-  {
-    id: 'PB-option-extra-key',
-    bySolver: true,
-    readers: ['fn'],
-    family: 'optionExtraKey',
-    holds:
-      /^(\(o == o\)|\(null\.coalesce\(o, 0\) >= 0\)) @ .*"Option":"Some","(getter|value)".*refuses: unsupported/,
-    why: 'the solver proves a call over a `Schema.Option` parameter field fits where the field holds an Effect Some with an extra own key or a `value` getter, which evaluation refuses (`unsupported`)',
-    replay:
-      'seed 20261130, draw 52, optionExtraKey: (o == o) @ {"k":0,"o":{"Option":"Some","value":1,"extra":["extra"]},"any":1} => it refuses: unsupported',
-  },
-  {
-    id: 'PB-step-invalid-unwritten',
-    bySolver: true,
-    readers: ['transition'],
-    family: 'undeclaredShape',
-    holds: /^\(x == x\) @ .*"x":\{"Option":"None"\}.*predicate gives \{"value":true\}/,
-    why: "a step that writes only `k` is refused as `Invalid` at `x`, a field it does not write, where `x: Struct({})` holds an `Option.none()` the Schema admits and a step writing nothing runs: the solver's `True` stands on the Schema, the step's whole check refuses the state",
-    replay:
-      'seed 20261130, draw 55, undeclaredShape: (x == x) @ {"k":1,"x":{"Option":"None"},"u":1,"r":{}} => the step refuses as Invalid: the predicate gives {"value":true}',
   },
 ]
 

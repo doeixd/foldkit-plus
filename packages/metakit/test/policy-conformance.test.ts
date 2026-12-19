@@ -373,30 +373,7 @@ const wrongRows = <T extends { readonly k: number }>(
   )
 
 /** The wrong answers the boundary shapes find, each to be filed; a fix makes its entry stale. */
-const boundaryKnown: ReadonlyArray<KnownFinding> = [
-  {
-    id: 'PB-undeclared-option',
-    bySolver: true,
-    readers: ['policyImplies'],
-    family: 'undeclaredShape',
-    holds:
-      /^(\(x == x\)|!null\.isNull\(x\)) @ \{"k":1,"x":\{"Option":"None"\},"u":1,"r":\{\}\} => \{"refused":"unsupported"\}$/,
-    why: 'reflexivity proved of a `Struct({})` place holding an admitted `Option.none()`, which evaluation, reading the declared form, refuses (#793)',
-    replay:
-      'seed 20261203, draw 55, undeclaredShape: (x == x) @ {"k":1,"x":{"Option":"None"},"u":1,"r":{}} => {"refused":"unsupported"}',
-  },
-  {
-    id: 'PB-option-extra-key',
-    bySolver: true,
-    readers: ['policyImplies'],
-    family: 'optionExtraKey',
-    holds:
-      /^(\(null\.coalesce\(o, 0\) >= 0\)|\(o == o\)) @ .*"Option":"Some","(getter|value)".*"refused":"unsupported"/,
-    why: 'the solver proves a predicate over a `Schema.Option` field true where the field holds an Effect Some with an extra own key or a `value` getter, which evaluation refuses (`unsupported`)',
-    replay:
-      'seed 20261203, draw 63, optionExtraKey: (null.coalesce(o, 0) >= 0) @ {"k":0,"o":{"Option":"Some","value":1,"extra":["extra"]},"any":1} => {"refused":"unsupported"}',
-  },
-]
+const boundaryKnown: ReadonlyArray<KnownFinding> = []
 
 describe('policy conformance on the boundary shapes (W12 item 67)', () => {
   it(`holds each True and witnessed False of Prove.policyImplies, and each rule Prove.policyAllConsistent calls dead, on runtime forms the Schema admits (seed ${seed}, ${boundaryProved} draws)`, async () => {

@@ -21,6 +21,7 @@ import { expect } from 'vitest'
 import { Arr, Bool, Eq, Expr, Num, Opt, Ord, Path, Rec, Sets, Transition } from '@doeixd/metakit'
 import type { NoSupplied } from '@doeixd/metakit'
 import * as Keyed from '@doeixd/metakit/keyed'
+import { domainOf } from '../../src/abstract/readers.js'
 import { show } from './holdLaw.js'
 import { refusedInvalid } from './refusedInvalid.js'
 import { seeded } from './holdLawCases.js'
@@ -57,7 +58,9 @@ export const proverBoundaryDrawn: BoundaryAnswers = {
   refusalOrder: doesNotApply(
     'a prover reports that a goal is refused, not which refusal comes first',
   ),
-  optionExtraKey: table.optionExtraKey,
+  optionExtraKey: doesNotApply(
+    'outside the domain of an answer (`domainOf`): an Option whose value is an accessor, which evaluation refuses by name, or an Effect Some with an extra own key, which the whole check refuses (`prover-domain.test.ts`)',
+  ),
   plainOption: table.plainOption,
   opaqueEquality: table.opaqueEquality,
   changingGetter: doesNotApply(
@@ -79,7 +82,12 @@ export interface BoundaryCase<T extends { readonly k: number }> {
   readonly goal: Predicate<T>
   /** The predicate unwrapped: what a disagreement is shrunk to where it still disagrees. */
   readonly atom: Predicate<T>
+  /** Every predicate the family draws from, each over the boundary place. */
+  readonly atoms: ReadonlyArray<Predicate<T>>
+  /** The states inside the domain of a prover's answer (`domainOf`), each the Schema admits. */
   readonly states: ReadonlyArray<HeldState<T>>
+  /** The states the Schema admits outside that domain, each of which evaluation refuses by name. */
+  readonly outside: ReadonlyArray<HeldState<T>>
 }
 
 /** A state of a case, also typed as the partial environment it is, for a reader of one (`Transition.can`). */
@@ -110,12 +118,14 @@ const caseOf = <T extends { readonly k: number }>(
   const is = Schema.is(schema)
   // A whole state is a partial environment that leaves nothing out.
   const isPartial = (state: unknown): state is Expr.PartialEnv<T> => is(state)
+  const inDomain = domainOf(schema)
   const admitted = states.map(({ state, shapes }): HeldState<T> => {
     if (!is(state) || !isPartial(state)) {
       throw new Error(`${family}: the state ${show(state)} is not admitted`)
     }
     return { state, partial: state, shapes }
   })
+  const within = (held: HeldState<T>): boolean => Result.isSuccess(inDomain(held.state))
   const at = Math.floor(random() * atoms(Path.from(schema)).length)
   const wrap = Math.floor(random() * 5)
   const atom = <Env>(p: Path.PathAccessor<Env, T>): Goal<Env> => atoms(p)[at]!
@@ -129,7 +139,19 @@ const caseOf = <T extends { readonly k: number }>(
       () => Bool.or(a, Bool.and(a, Expr.lit(false))),
     ][wrap]!()
   }
-  const made: BoundaryCase<T> = { family, schema, goal, atom, states: admitted }
+  const made: BoundaryCase<T> = {
+    family,
+    schema,
+    goal,
+    atom,
+    atoms: atoms(Path.from(schema)).map(
+      (_, index) =>
+        <Env>(p: Path.PathAccessor<Env, T>): Goal<Env> =>
+          atoms(p)[index]!,
+    ),
+    states: admitted.filter(within),
+    outside: admitted.filter(held => !within(held)),
+  }
   return use => use(made)
 }
 

@@ -763,16 +763,6 @@ const boundaryProved = 66
 /** The wrong answers the boundary shapes find, each to be filed; a fix makes its entry stale. */
 const boundaryKnown: ReadonlyArray<KnownFinding> = [
   {
-    id: 'PB-undeclared-option',
-    readers: ['invariant'],
-    family: 'undeclaredShape',
-    holds:
-      /^(\(x == x\)|!null\.isNull\(x\)) @ \{"k":1,"x":\{"Option":"None"\},"u":1,"r":\{\}\} => \{"refused":"unsupported"\}$/,
-    why: 'reflexivity proved of a `Struct({})` place holding an admitted `Option.none()`, which evaluation, reading the declared form, refuses (#793)',
-    replay:
-      'seed 20261231, draw 11, undeclaredShape: (x == x) @ {"k":1,"x":{"Option":"None"},"u":1,"r":{}} => {"refused":"unsupported"}',
-  },
-  {
     id: 'PB-extra-key-reflexive',
     readers: ['invariant'],
     family: 'extraKeys',

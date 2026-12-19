@@ -338,16 +338,6 @@ const boundaryProved = 66
 /** The wrong answers the boundary shapes find, each to be filed; a fix makes its entry stale. */
 const boundaryKnown: ReadonlyArray<KnownFinding> = [
   {
-    id: 'PB-undeclared-option',
-    readers: ['machine'],
-    family: 'undeclaredShape',
-    holds:
-      /^!null\.isNull\(x\) @ \{"k":2,"x":\{\},"u":1,"r":\{"Option":"None"\}\} => the step refuses as Invalid/,
-    why: 'a `Record` place holding an admitted `Option.none()` is taken as a record, so the step is proved to keep the Schema where it refuses the state as `Invalid` (#793)',
-    replay:
-      'seed 20261207, draw 44, undeclaredShape: !null.isNull(x) @ {"k":2,"x":{},"u":1,"r":{"Option":"None"}} => the step refuses as Invalid: the predicate gives {"value":true}',
-  },
-  {
     id: 'PB-declare-null',
     readers: ['machine'],
     family: 'transportedFact',

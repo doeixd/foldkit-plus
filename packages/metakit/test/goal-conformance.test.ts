@@ -411,15 +411,6 @@ const boundaryDraws = 220
 /** The wrong answers the boundary shapes find, each to be filed; a fix makes its entry stale. */
 const boundaryKnown: ReadonlyArray<KnownFinding> = [
   {
-    id: 'PB-undeclared-option',
-    readers: ['checkInvariant', 'checkGoal'],
-    family: 'undeclaredShape',
-    holds: /^!null\.isNull\(x\) @ .*"x":\{"Option":"None"\}/,
-    why: 'presence proved of a `Struct({})` place holding an admitted `Option.none()` (the law shows it as #793)',
-    replay:
-      'seed 20261206, draw 187, undeclaredShape: !null.isNull(x) @ {"k":1,"x":{"Option":"None"},"u":1,"r":{}} => {"value":false}',
-  },
-  {
     id: 'PB-declare-null',
     readers: ['checkInvariant', 'checkGoal'],
     family: 'transportedFact',
@@ -427,15 +418,6 @@ const boundaryKnown: ReadonlyArray<KnownFinding> = [
     why: 'a `Schema.declare` that admits null is taken as present (the law shows it as #812)',
     replay:
       'seed 20261206, draw 205, transportedFact: !null.isNull(x) @ {"k":0,"xs":[2],"flag":false,"x":null,...} => {"value":false}',
-  },
-  {
-    id: 'PB-option-extra-key',
-    readers: ['checkInvariant', 'checkGoal'],
-    family: 'optionExtraKey',
-    holds: /^\(o == o\) @ .*"Option":"Some","(getter|value)".*"refused":"unsupported"/,
-    why: 'reflexivity proved of a `Schema.Option` field holding an Effect Some with a `value` getter or an extra own key, which evaluation refuses (`unsupported`)',
-    replay:
-      'seed 20261206, optionExtraKey: (o == o) @ {"k":1,"o":{"Option":"Some","getter":true},"any":1} => {"refused":"unsupported"}',
   },
 ]
 

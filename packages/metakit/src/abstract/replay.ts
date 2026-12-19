@@ -142,7 +142,15 @@ export const replayFalse = (
   return Verdict.Unknown(detail, Option.some({ kind: 'unreplayed', detail }))
 }
 
-const checkSchema = (schema: Schema.Top): WholeCheck => {
+/**
+ * The domain of every answer the checker and the provers give, as `schema`'s
+ * whole check: a value `Schema.is` admits that is plain data in its declared
+ * form, with no accessor, no cycle, no hole in a list, and no Effect `Option`
+ * where the Schema declares none. Evaluation refuses each of those by name,
+ * so a `True` is claimed of no value outside it, and a witness is one inside
+ * it.
+ */
+export const domainOf = (schema: Schema.Top): WholeCheck => {
   const type = rebuiltType(schema.ast)
   return value => checkOfType(type, value)
 }
@@ -155,8 +163,38 @@ const invalid = (check: WholeCheck, value: unknown): boolean => {
 const admits = (check: Option.Option<WholeCheck>, value: unknown): boolean =>
   !Option.exists(check, test => Result.isFailure(test(value)))
 
-const doesNotHold = (value: unknown): boolean =>
-  value !== true && !(Node.isRefusal(value) && value.reason === 'unsupported')
+/** The ids of the custom operations `node` calls that `foreign` holds no implementation of. */
+const unheld = (node: Node.Node, foreign: AbstractState['foreign']): ReadonlySet<string> => {
+  const ids = new Set<string>()
+  const visit = (each: Node.Node): void =>
+    Node.$match(each, {
+      Lit: () => {},
+      Path: () => {},
+      Opaque: () => {},
+      Rows: rows => Node.rowsBody(rows).forEach(visit),
+      If: ({ cond, then, otherwise }) => [cond, then, otherwise].forEach(visit),
+      Match: ({ on, cases, otherwise }) =>
+        [on, ...cases.map(([, arm]) => arm), ...Option.toArray(otherwise)].forEach(visit),
+      Call: ({ op, args }) => {
+        if (Node.isForeign(op) && !Object.hasOwn(foreign, Node.foreignName(op))) ids.add(op.id)
+        args.forEach(visit)
+      },
+    })
+  visit(node)
+  return ids
+}
+
+/**
+ * Whether `goal` is not true at a value of the domain: false, null or
+ * refused, whatever the refusal, but one for an operation this host holds no
+ * implementation of, which says nothing of the value.
+ */
+const doesNotHold = (state: AbstractState, goal: Node.Node) => {
+  const hostLacks = unheld(goal, state.foreign)
+  return (value: unknown): boolean =>
+    value !== true &&
+    !(Node.isRefusal(value) && value.reason === 'unsupported' && hostLacks.has(value.at))
+}
 
 export const invariantCounterexample = (
   state: AbstractState,
@@ -164,12 +202,13 @@ export const invariantCounterexample = (
   assume: ReadonlyArray<Node.Node>,
   goal: Node.Node,
 ): boolean => {
-  const check = checkSchema(schema)
+  const check = domainOf(schema)
+  const fails = doesNotHold(state, goal)
   return candidates(state, []).some(
     value =>
       Result.isSuccess(check(value)) &&
       assume.every(node => evalNode(node, value, state.foreign) === true) &&
-      doesNotHold(evalNode(goal, value, state.foreign)),
+      fails(evalNode(goal, value, state.foreign)),
   )
 }
 
@@ -179,9 +218,9 @@ const stepCounterexample = <S, I, Emit, Sup>(
   transition: Transition<S, I, Emit, Sup>,
   refutes: (env: TransitionEnv<unknown, unknown, unknown>, check: WholeCheck) => boolean,
 ): boolean => {
-  const check = checkSchema(schema)
+  const check = domainOf(schema)
   const bound = Option.filter(transition.stateSchema, bound => bound !== schema)
-  const boundCheck = Option.map(bound, checkSchema)
+  const boundCheck = Option.map(bound, domainOf)
   const keeps = transition.keeps
   for (const [value, input, supplied] of combinations([
     candidates(state, ['state']),
@@ -261,12 +300,14 @@ export const goalCounterexample = <S, I, Emit, Sup>(
   transition: Transition<S, I, Emit, Sup>,
   assume: ReadonlyArray<Node.Node>,
   goal: Node.Node,
-): boolean =>
-  stepCounterexample(state, schema, transition, env => {
+): boolean => {
+  const fails = doesNotHold(state, goal)
+  return stepCounterexample(state, schema, transition, env => {
     if (!assume.every(node => evalNode(node, env, state.foreign) === true)) return false
     const { result } = replayStep(state, transition, env)
     return (
       Result.isSuccess(result) &&
-      doesNotHold(evalNode(goal, { ...env, next: result.success.state }, state.foreign))
+      fails(evalNode(goal, { ...env, next: result.success.state }, state.foreign))
     )
   })
+}
