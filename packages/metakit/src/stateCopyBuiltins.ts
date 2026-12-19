@@ -20,7 +20,7 @@ import {
   setProto,
   textOf,
 } from './platform.js'
-import type { Copy, Copying, Guide } from './stateCopy.js'
+import type { Copy, Copying, Guide } from './copyWalk.js'
 import { isObject, ours, positionOf, priorAt } from './stateCopyMarks.js'
 import { isStop, Stop } from './stateCopyStop.js'
 
@@ -172,8 +172,7 @@ export const builtinCopy = <G, S>(
     const text = textOf(paramsText, value)
     return ownProperty(plain, value) ?? fresh(ours.has(value) ? value : new ParamsOf(text), state)
   }
-  // A reader in lazy mode reads a kind no copy rebuilds in place, as its own methods answer for it.
-  return state.reads === undefined ? new Stop<S>([], kindOf(proto)) : value
+  return new Stop<S>([], kindOf(proto))
 }
 
 /** `out`, made this step and changeable through its own methods, so never `made`. */

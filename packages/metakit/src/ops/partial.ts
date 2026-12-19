@@ -11,7 +11,7 @@ import { readerAst } from '../pathSchema.js'
 import { isHeldList, rowAtSegment } from '../pathStore.js'
 import { isPlainObject } from '../plain.js'
 import { copyRead, onTheWay } from '../readOnce.js'
-import { type Copying, fieldOnce, isStop } from '../stateCopy.js'
+import { type Copying, fieldOnce, isStop } from '../copyWalk.js'
 import { envGuide, normalizeRead } from './eval.js'
 import { present } from '../schemaAdmits.js'
 

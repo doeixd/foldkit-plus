@@ -563,6 +563,8 @@ export const roles = {
   // The copy both step checks read a state through (row 240); it imports nothing.
   'stateCopy.ts': 'shared',
   'readOnce.ts': 'reader',
+  // The walk over plain records and arrays every copy makes (`stateCopy`, `readOnce`); it imports no copier.
+  'copyWalk.ts': 'shared',
   'stateCopyStop.ts': 'shared',
   // What a copy records of the values it makes (`made`, `ours`), and the built-ins it rebuilds.
   'stateCopyMarks.ts': 'shared',

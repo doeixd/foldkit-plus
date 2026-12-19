@@ -15,8 +15,8 @@ export default [
     name: 'a value a path ends at is copied again at every read of it',
     edits: [
       {
-        file: '../src/stateCopy.ts',
-        find: '  if (known !== undefined) return known\n',
+        file: '../src/copyWalk.ts',
+        find: '    if (known !== undefined) return known\n',
         replace: '',
       },
     ],
@@ -26,7 +26,7 @@ export default [
     name: 'an own accessor read in lazy mode runs its getter',
     edits: [
       {
-        file: '../src/stateCopy.ts',
+        file: '../src/copyWalk.ts',
         find: "  return hasOwn(descriptor, 'value') ? { value: descriptor.value } : new Stop<S>([], undefined)",
         replace:
           "  return hasOwn(descriptor, 'value') ? { value: descriptor.value } : { value: Reflect.get(owner, key) }",
@@ -83,9 +83,9 @@ export default [
     name: 'a lazy read refuses a kind no copy rebuilds (a keyed list, a class instance) instead of reading it in place',
     edits: [
       {
-        file: '../src/stateCopyBuiltins.ts',
-        find: 'return state.reads === undefined ? new Stop<S>([], kindOf(proto)) : value',
-        replace: 'return new Stop<S>([], kindOf(proto))',
+        file: '../src/readOnce.ts',
+        find: 'walkWith((_side, _guide, value) => value)',
+        replace: "walkWith(() => new Stop([], 'an object of a kind no copy rebuilds'))",
       },
     ],
     tests: [...tests, 'packages/metakit/test/keyed-reads.test.ts'],

@@ -5,7 +5,7 @@ const tests = [
   'packages/metakit/test/written-incremental.test.ts',
   'packages/metakit/test/whole-check.test.ts',
 ]
-const copy = '../src/stateCopy.ts'
+const copy = '../src/copyWalk.ts'
 const builtins = '../src/stateCopyBuiltins.ts'
 const forms = '../src/stateCopyForms.ts'
 const stage = '../src/writtenStage.ts'
@@ -31,9 +31,9 @@ export default [
     edits: [
       {
         file: copy,
-        find: '  if (!isObject(value) || made.has(value) || state.fresh.has(value)) return value\n',
+        find: '    if (!isObject(value) || made.has(value) || state.fresh.has(value)) return value\n',
         replace:
-          '  if (!isObject(value) || Object.isFrozen(value) || made.has(value) || state.fresh.has(value)) return value\n',
+          '    if (!isObject(value) || Object.isFrozen(value) || made.has(value) || state.fresh.has(value)) return value\n',
       },
     ],
     tests,

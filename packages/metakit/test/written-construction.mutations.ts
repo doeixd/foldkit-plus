@@ -56,7 +56,7 @@ export default [
     name: "build a list's copy with Array.prototype.push as it is now",
     edits: [
       {
-        file: '../src/stateCopy.ts',
+        file: '../src/copyWalk.ts',
         find: '    append(out, part)\n',
         replace: '    out.push(part)\n',
       },

@@ -6,15 +6,14 @@
  * descriptor and each value a path ends at copied once (`copyRead`). An
  * Effect `Option` is read as Effect reads it (`effectOption`), rebuilt
  * where its reader hands it Effect's prototypes and read in place where
- * none are handed (a page, which holds none); a kind no copy rebuilds (a
- * keyed list, whose rows are then read one at a time; a class instance) is
- * read in place. It imports nothing of Effect.
+ * none are handed (a page, which holds none). Every other kind of object (a
+ * `Map`, `Set`, `Date`, keyed list, whose rows are then read one at a time,
+ * class instance, `Data` value or `HashSet`) is read in place, as its own
+ * methods answer for it. It builds on the plain walk alone (`copyWalk.ts`),
+ * no copier of a built-in, and imports nothing of Effect.
  */
-import { effectOption } from './loweredOption.js'
-import { create, ownKeys, put } from './platform.js'
 import {
   type Copying,
-  copyOf,
   fieldOnce,
   type Guide,
   isObject,
@@ -25,7 +24,13 @@ import {
   NOT_MINE,
   settled,
   Stop,
-} from './stateCopy.js'
+  walkWith,
+} from './copyWalk.js'
+import { effectOption } from './loweredOption.js'
+import { create, ownKeys, put } from './platform.js'
+
+/** The walk of a reader that reads every object neither plain nor an `Option` in place. */
+const readWalk = /* @__PURE__ */ walkWith((_side, _guide, value) => value)
 
 /**
  * Effect's `Option`, as a reader that imports Effect hands it: the
@@ -84,7 +89,7 @@ export const readGuide = (effect: EffectOptions | undefined): ReadGuide => ({
 
 /** A copy of `value`, made once in `state` (lazy mode, `reading`), or the `Stop` that refuses it. */
 export const copyRead = (guide: ReadGuide, value: unknown, state: Copying): unknown =>
-  copyOf(guide, undefined, value, undefined, state)
+  readWalk(guide, undefined, value, undefined, state)
 
 /**
  * A value on a path as a reader in lazy mode walks it: the caller's plain

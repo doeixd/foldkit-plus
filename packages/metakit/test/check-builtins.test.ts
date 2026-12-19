@@ -24,6 +24,7 @@ const entries: Readonly<Record<string, string>> = {
   'stepCheck.ts': 'the check the `Written` stage runs of each owed place',
   'wholeCheck.ts': 'the oracle, and the whole check of the input and supplied values',
   'stateCopy.ts': 'the copy every check makes',
+  'copyWalk.ts': 'the walk over plain records and arrays every copy makes',
   'keyedCopy.ts': "the copy of a keyed list, which the list's module registers",
   'loweredWritten.ts': "the lowered step's check",
   'loweredWrittenTable.ts': "the lowered check's reading of a keyed table",

@@ -2,7 +2,7 @@
 const law = ['packages/metakit/test/written-incremental.test.ts']
 const step = '../src/stepCheck.ts'
 const keyed = '../src/keyedList.ts'
-const copy = '../src/stateCopy.ts'
+const copy = '../src/copyWalk.ts'
 const forms = '../src/stateCopyForms.ts'
 const lowered = '../src/loweredWritten.ts'
 const loweredCheck = '../src/loweredWrittenCheck.ts'
@@ -209,8 +209,8 @@ export default [
     edits: [
       {
         file: copy,
-        find: "    return state.reads === undefined ? new Stop<S>([], 'a function') : value\n",
-        replace: '    return value\n',
+        find: "      return state.reads === undefined ? new Stop([], 'a function') : value\n",
+        replace: '      return value\n',
       },
     ],
     tests: law,
@@ -231,8 +231,8 @@ export default [
     edits: [
       {
         file: copy,
-        find: "  } catch {\n    // A read that throws (a revoked proxy, a trap that throws) leaves nothing to check.\n    return new Stop<S>([], 'a value whose reading throws')\n  } finally {",
-        replace: '  } finally {',
+        find: "    } catch {\n      // A read that throws (a revoked proxy, a trap that throws) leaves nothing to check.\n      return new Stop([], 'a value whose reading throws')\n    } finally {",
+        replace: '    } finally {',
       },
     ],
     tests: law,

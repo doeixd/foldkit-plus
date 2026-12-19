@@ -13,7 +13,7 @@ import { readHeld } from '../nodeText.js'
 import { readable } from '../path.js'
 import { isHeldList, rowAtSegment } from '../pathStore.js'
 import { copyRead, type EffectOptions, onTheWay, readGuide, rooted } from '../readOnce.js'
-import { type Copying, fieldOnce, isStop, reading, type Stop } from '../stateCopy.js'
+import { type Copying, fieldOnce, isStop, reading, type Stop } from '../copyWalk.js'
 import { applyForeign } from './foreignCall.js'
 import { formatValue } from './format.js'
 

@@ -62,7 +62,7 @@ import {
 import { nullBesideUnrefused, rewrite } from './laws.js'
 import { lookupPartial, lookupRead } from './partial.js'
 import { rooted } from '../readOnce.js'
-import { reading } from '../stateCopy.js'
+import { reading } from '../copyWalk.js'
 import type { ForeignRewritePolicy } from './rewritePolicy.js'
 
 const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> =>

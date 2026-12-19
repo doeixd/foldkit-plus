@@ -14,10 +14,5 @@ export default [
     '  passedUnder.set(node, made)\n',
     '',
   ),
-  one(
-    'no value a copy made is recorded as made',
-    'stateCopy.ts',
-    '  if (deep) made.add(out)\n',
-    '',
-  ),
+  one('no value a copy made is recorded as made', 'copyWalk.ts', '  if (deep) made.add(out)\n', ''),
 ]

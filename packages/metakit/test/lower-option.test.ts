@@ -984,10 +984,10 @@ describe('Compile lowers Schema.Option to Effect 4 JSON-encoded plain shape', ()
       const metakitModules = inputs
         .map(([path]) => path.replace(/^src\//, ''))
         .filter(path => path.endsWith('.ts'))
-      // `stateCopy` is the copy the `Written` check reads (row 240), `stateCopyStop` its refusal, `readOnce` an expression's read of its environment, `platform` the functions it captures at load (row 241); none imports Effect.
+      // `stateCopy` is the copy the `Written` check reads (row 240), on the walk `copyWalk`, with `stateCopyStop` its refusal, `stateCopyMarks` and `stateCopyBuiltins` its marks and built-in copiers; `readOnce` an expression's read of its environment, `platform` the functions it captures at load (row 241); none imports Effect.
       expect(
         metakitModules.every(path =>
-          /^(?:lowered\w*|keyedTable|keyedTree|keyedIndex|stateCopy|stateCopyStop|readOnce|platform)\.ts$/.test(
+          /^(?:lowered\w*|keyedTable|keyedTree|keyedIndex|stateCopy|stateCopyStop|stateCopyMarks|stateCopyBuiltins|copyWalk|readOnce|platform)\.ts$/.test(
             path,
           ),
         ),
