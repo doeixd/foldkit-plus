@@ -311,7 +311,7 @@ const foreign = [
   mutation(
     foreignTests,
     'judge answers of a foreign call it holds no implementation of as missing environment',
-    '../src/ops/judge.ts',
+    '../src/ops/leftover.ts',
     'Node.isForeign(op) && !Object.hasOwn(foreign, Node.foreignName(op)) ? op : unsupportedIn(args),',
     'unsupportedIn(args),',
   ),

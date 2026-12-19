@@ -97,7 +97,7 @@ const unsafeOperands = [
   mutation(
     gateTests,
     'the judge takes every read as a safe number',
-    '../src/ops/judge.ts',
+    '../src/ops/leftover.ts',
     '? judged.path !== undefined && isSafeRead(judged.path)',
     '? true',
   ),

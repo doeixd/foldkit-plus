@@ -6,9 +6,9 @@
 import { Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { isHeldList, readable } from '../pathStore.js'
-import { isPlainObject } from '../plain.js'
 import { isFiniteNumber, isInteger, isText, present } from '../schemaAdmits.js'
 import { maxMagnitude } from '../passes/shapeSchema.js'
+import { admitted, admitsNoRefusable, isPortableValue, isSafeNumber } from './admitted.js'
 
 const isRecord = (value: unknown): value is Record<string | symbol, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -97,10 +97,6 @@ export const isPortableRead = (node: Node.Node): boolean => {
   return Node.$is('Path')(node) && Option.isSome(node.ast) && holdsNoNulText(node.ast.value)
 }
 
-/** A number within ±(2^53−1), past which arithmetic refuses an operand. */
-export const isSafeNumber = (value: unknown): boolean =>
-  typeof value === 'number' && Math.abs(value) <= Number.MAX_SAFE_INTEGER
-
 /**
  * A literal or a path that, whenever it holds a number, holds one within
  * ±(2^53−1): a path whose Schema admits only integers (`Schema.Int` takes
@@ -111,59 +107,6 @@ export const isSafeRead = (node: Node.Node): boolean =>
   Node.$is('Lit')(node)
     ? isSafeNumber(node.value)
     : Node.$is('Path')(node) && Option.exists(node.ast, ast => present(ast).every(isInteger))
-
-/** A literal `isPortableRead` takes: not a refusal, no text holding a NUL, and not NaN. */
-export const isPortableValue = (value: unknown): boolean =>
-  !Node.isRefusal(value) && Node.refusedForEquality('eq.is', value) === undefined
-
-const admittedInner = (value: unknown, seen: Set<object>): boolean => {
-  if (typeof value === 'number') return Number.isFinite(value)
-  if (typeof value === 'string') return !value.includes('\u0000')
-  if (value === null || value === undefined || typeof value !== 'object') return true
-  if (Node.isRefusal(value)) return false
-  if (seen.has(value)) return true
-  seen.add(value)
-  const unwrapped = readable(value)
-  if (unwrapped !== value) return admittedInner(unwrapped, seen)
-  if (Array.isArray(value)) {
-    for (let i = 0; i < value.length; i++) {
-      if (!admittedInner(value[i], seen)) return false
-    }
-    return true
-  }
-  if (isHeldList(value)) return value.toArray().every(item => admittedInner(item, seen))
-  if (value instanceof Set) {
-    for (const item of value) {
-      if (!admittedInner(item, seen)) return false
-    }
-    return true
-  }
-  if (isPlainObject(value)) {
-    for (const key of Object.keys(value)) {
-      if (!admittedInner(value[key], seen)) return false
-    }
-    return true
-  }
-  return !Node.holdsNul([value])
-}
-
-/** A value no operation refuses for itself: not a refusal, no text holding a NUL, no NaN or infinity. */
-export const admitted = (value: unknown): boolean => {
-  if (typeof value === 'number') return Number.isFinite(value)
-  if (typeof value === 'string') return !value.includes('\u0000')
-  if (value === null || value === undefined || typeof value !== 'object') return true
-  return admittedInner(value, new Set())
-}
-
-/** Every value of `ast`, null aside, is one `admitted` takes. */
-export const admitsNoRefusable = (ast: SchemaAST.AST): boolean =>
-  present(ast).every(
-    member =>
-      isFiniteNumber(member) ||
-      SchemaAST.isBoolean(member) ||
-      isText(member) ||
-      (SchemaAST.isLiteral(member) && admitted(member.literal)),
-  )
 
 /**
  * Whether evaluation can never refuse `node`, nor give a value an operation

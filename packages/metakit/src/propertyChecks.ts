@@ -7,7 +7,7 @@
  */
 import { sameAnswer } from './ops/sameAnswer.js'
 import * as Node from './node.js'
-import { isPortableValue, isSafeNumber } from './ops/kind.js'
+import { isPortableValue, isSafeNumber } from './ops/admitted.js'
 import { wellFormed } from './ops/str.js'
 import { EARLIEST_DAY, LATEST_DAY } from './ops/time.js'
 import type { Domain, OpProperties, Side } from './properties.js'

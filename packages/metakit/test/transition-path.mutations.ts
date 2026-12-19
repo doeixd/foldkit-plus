@@ -10,7 +10,7 @@ export default [
     name: 'a read outside the roots is let through',
     edits: [
       {
-        file: '../src/nodeTree.ts',
+        file: '../src/nodeReads.ts',
         find: 'root !== undefined && !roots.includes(root)',
         replace: 'root !== undefined && false',
       },
@@ -21,7 +21,7 @@ export default [
     name: 'the walk stops at a fold, missing a read in its body',
     edits: [
       {
-        file: '../src/nodeTree.ts',
+        file: '../src/nodeReads.ts',
         find: '          first(rowsBody(rows), part => visit(part, [...scope, rows.binder])),',
         replace: '          Option.none(),',
       },

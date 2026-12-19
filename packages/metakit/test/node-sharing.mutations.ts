@@ -75,17 +75,17 @@ export default [
     name: 'unbound keeps one answer per node, whatever the scope',
     edits: [
       {
-        file: '../src/nodeTree.ts',
+        file: '../src/nodeReads.ts',
         find: '    let inScope = memo.get(scope)',
         replace: '    let inScope = memo.get(EMPTY_SCOPE)',
       },
       {
-        file: '../src/nodeTree.ts',
+        file: '../src/nodeReads.ts',
         find: '      memo.set(scope, inScope)',
         replace: '      memo.set(EMPTY_SCOPE, inScope)',
       },
       {
-        file: '../src/nodeTree.ts',
+        file: '../src/nodeReads.ts',
         find: 'export const unbound = (',
         replace: 'const EMPTY_SCOPE: ReadonlyArray<Binder> = []\nexport const unbound = (',
       },

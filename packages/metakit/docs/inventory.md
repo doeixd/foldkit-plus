@@ -33,8 +33,10 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `nodeKey.ts` | kernel |
 | `nodeOps.ts` | kernel |
 | `nodePaths.ts` | kernel |
+| `nodeReads.ts` | kernel |
 | `nodeText.ts` | kernel |
 | `nodeTree.ts` | kernel |
+| `ops/admitted.ts` | kernel |
 | `ops/arity.ts` | kernel |
 | `ops/arith.ts` | kernel |
 | `ops/arr.ts` | kernel |
@@ -61,6 +63,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `ops/laws.ts` | kernel |
 | `ops/lawsForeign.ts` | kernel |
 | `ops/lawsSchema.ts` | kernel |
+| `ops/leftover.ts` | kernel |
 | `ops/mulScaled.ts` | kernel |
 | `ops/nonFinite.ts` | kernel |
 | `ops/num.ts` | kernel |

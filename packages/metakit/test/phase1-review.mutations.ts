@@ -60,7 +60,7 @@ export default [
   ),
   mutation(
     'a foreign call of another version than the implementation counts as implemented',
-    '../src/ops/judge.ts',
+    '../src/ops/leftover.ts',
     'Node.isForeign(op) && !Object.hasOwn(foreign, Node.foreignName(op))',
     'Node.isForeign(op) && !Object.keys(foreign).some(name => name.startsWith(`${op.id}@`))',
   ),

@@ -32,7 +32,7 @@ export default [
   // Cause 2: admitted inspects plain objects and Option.some for non-finite numbers (R-H3, J-H2)
   edit(
     'admitted skips plain objects for non-finite numbers',
-    'ops/kind.ts',
+    'ops/admitted.ts',
     `  if (isPlainObject(value)) {
     for (const key of Object.keys(value)) {
       if (!admittedInner(value[key], seen)) return false
@@ -44,7 +44,7 @@ export default [
   ),
   edit(
     'admitted skips Option.some for non-finite numbers',
-    'ops/kind.ts',
+    'ops/admitted.ts',
     '  const unwrapped = readable(value)\n  if (unwrapped !== value) return admittedInner(unwrapped, seen)',
     '',
     bothTests,
@@ -159,7 +159,7 @@ export default [
   ),
   edit(
     'judge openCall drops eq.in/eq.among unrefused alignment with residualize',
-    'ops/judge.ts',
+    'ops/leftover.ts',
     `      (((op.id === 'eq.in' || op.id === 'eq.among') &&
         !isLeftover(args[1]) &&
         Array.isArray(args[1])) ||`,
@@ -216,7 +216,7 @@ export default [
   },
   edit(
     'judge same ignores Path.set',
-    'ops/judge.ts',
+    'ops/leftover.ts',
     '    ? (left.path.set === undefined) === (right.path.set === undefined) &&',
     '    ?',
     judgeTests,

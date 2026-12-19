@@ -7,7 +7,7 @@
  */
 import { Option, Schema } from 'effect'
 import * as Node from './node.js'
-import { outsideRoots } from './nodeTree.js'
+import { outsideRoots } from './nodeReads.js'
 import {
   toNode,
   wrap,

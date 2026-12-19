@@ -83,7 +83,7 @@ export default [
     name: 'the lean judge keeps no kind of an open choice',
     edits: [
       {
-        file: '../src/ops/judge.ts',
+        file: '../src/ops/leftover.ts',
         find: 'sameKind(arms.map(kindOfJudged)),',
         replace: 'Option.none(),',
       },

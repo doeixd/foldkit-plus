@@ -66,14 +66,12 @@ export {
   formsJoined,
   held,
   mapRows,
-  outsideRoots,
   relatedSegment,
   rowsBody,
   rowsFolds,
   rowsSource,
   ownerOf,
   rootOf,
-  unbound,
   unknownFold,
   withEach,
 } from './nodeTree.js'
@@ -90,6 +88,7 @@ export type {
   RowsFold,
   RowsReader,
 } from './nodeTree.js'
+export { outsideRoots, unbound } from './nodeReads.js'
 export { key, keyWithin } from './nodeKey.js'
 export {
   foldScopes,

@@ -74,7 +74,7 @@ export default [
     name: 'Node.unbound counts a read bound by an enclosing fold as unbound',
     edits: [
       {
-        file: '../src/nodeTree.ts',
+        file: '../src/nodeReads.ts',
         find: '          first(rowsBody(rows), part => visit(part, [...scope, rows.binder])),',
         replace: '          first(rowsBody(rows), part => visit(part, scope)),',
       },

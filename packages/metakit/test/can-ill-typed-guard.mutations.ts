@@ -17,7 +17,7 @@ export default [
     name: 'two folds reading the same path are one term',
     edits: [
       {
-        file: judge,
+        file: '../src/ops/leftover.ts',
         find: 'Node.key(left.path) === Node.key(right.path)',
         replace:
           'left.path.segments.length === right.path.segments.length && left.path.segments.every((segment, at) => segment === right.path!.segments[at])',

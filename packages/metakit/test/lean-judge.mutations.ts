@@ -9,6 +9,9 @@
  */
 const judge = '../src/ops/judge.ts'
 
+// The open-term summary the judge reads (`view`, `openCall`) lives in `ops/leftover.ts`.
+const leftover = '../src/ops/leftover.ts'
+
 const tests = [
   'packages/metakit/test/lean-judge.differential.test.ts',
   'packages/entity/test/leanJudge.differential.test.ts',
@@ -20,48 +23,54 @@ const mutation = (name: string, find: string, replace: string) => ({
   tests,
 })
 
+const inLeftover = (name: string, find: string, replace: string) => ({
+  name,
+  edits: [{ file: leftover, find, replace }],
+  tests,
+})
+
 export default [
-  mutation(
+  inLeftover(
     'two reads of one path are taken as two terms',
     'Node.key(left.path) === Node.key(right.path)',
     'false',
   ),
-  mutation(
+  inLeftover(
     'two calls of one operation on one argument are taken as two terms',
     'left.unary.id === right.unary.id &&',
     'false &&',
   ),
-  mutation(
+  inLeftover(
     'what is left is taken to be refusable whatever its Schema says',
     'cannotRefuse: judged => (isLeftover(judged) ? judged.cannotRefuse : admitted(judged)),',
     'cannotRefuse: judged => (isLeftover(judged) ? false : admitted(judged)),',
   ),
-  mutation(
+  inLeftover(
     'a read left over is not shown as a read',
     'isRead: judged => isLeftover(judged) && judged.path !== undefined,',
     'isRead: () => false,',
   ),
-  mutation(
+  inLeftover(
     'a read left over is taken to hold no NUL text whatever its Schema',
     '? judged.path !== undefined && isPortableRead(judged.path)',
     '? judged.path !== undefined',
   ),
-  mutation(
+  inLeftover(
     'a call of one argument left over is not shown as one',
     'unary: judged => (isLeftover(judged) ? judged.unary : undefined),',
     'unary: () => undefined,',
   ),
-  mutation(
+  inLeftover(
     'a call left over has no kind',
     'callKind(op, args.map(kindOfJudged)),',
     'Option.none(),',
   ),
-  mutation(
+  inLeftover(
     'a call left over is never shown unrefused',
     'callKind(op, args.map(kindOfJudged)),\n    unrefused,',
     'callKind(op, args.map(kindOfJudged)),\n    false,',
   ),
-  mutation(
+  inLeftover(
     'a foreign call left over with no implementation is not named',
     'Node.isForeign(op) && !Object.hasOwn(foreign, Node.foreignName(op)) ? op : unsupportedIn(args),',
     'unsupportedIn(args),',

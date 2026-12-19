@@ -91,7 +91,7 @@ export default [
     name: "H4: the judge's same term ignores the forms",
     edits: [
       {
-        file: '../src/ops/judge.ts',
+        file: '../src/ops/leftover.ts',
         find: '      readsAlike(left.path, right.path)',
         replace: '      true',
       },

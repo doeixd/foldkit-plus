@@ -16,7 +16,7 @@ const lawChecks = /^(?:operationChecks\w*\.ts|temporal\w*\.ts|effect\/Arbitrary)
 const storeCheck = /^storeCheck\.ts$/
 const checker = /^abstract(?:\/.*|)\.ts$/
 const inMemory = [sql, drizzle, solver, storeCheck]
-const readers = /^ops\/(?:judge|laws\w*|residualize|partial|reads)\.ts$/
+const readers = /^ops\/(?:judge|laws\w*|leftover|residualize|partial|reads)\.ts$/
 const beyondBase = [/^ops\//, /^(?:expr\w*|transition\w*)\.ts$/]
 const beyondNode = [/^path\w*\.ts$/, /^absence\w*\.ts$/]
 const beyondTerms = [lawChecks, checker, /^(?:interpreter|tooling|artifact(?!Limits))\w*\.ts$/]
@@ -137,10 +137,15 @@ const entries = [
   { entry: './build', excludes: [...inMemory, checker] },
   { entry: './relation', excludes: inMemory },
   // A keyed list is a value: it keeps no operator, expression or transition, nor any reader,
-  // but `ops/kind`, which tells it whether a conjunct beside a pinned key can refuse.
+  // but `ops/kind` and `ops/admitted`, which tell it whether a conjunct beside a pinned key can refuse.
   {
     entry: './keyed',
-    excludes: [...inMemory, readers, /^ops\/(?!kind\.ts$)/, /^(?:expr\w*|transition\w*)\.ts$/],
+    excludes: [
+      ...inMemory,
+      readers,
+      /^ops\/(?!(?:admitted|kind)\.ts$)/,
+      /^(?:expr\w*|transition\w*)\.ts$/,
+    ],
   },
   // Key.by builds selectors using the existing append and record terms. It brings no array
   // builders or folds, transitions, evaluator or SQL into the key entry.

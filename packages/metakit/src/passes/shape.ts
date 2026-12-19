@@ -13,7 +13,8 @@
  */
 import { Option, SchemaAST } from 'effect'
 import { isAlwaysInteger } from '../ops/integerTerm.js'
-import { cannotRefuse, isSafeNumber, isSafeRead, kindOf } from '../ops/kind.js'
+import { isSafeNumber } from '../ops/admitted.js'
+import { cannotRefuse, isSafeRead, kindOf } from '../ops/kind.js'
 import { isFiniteNumber, isText, present } from '../schemaAdmits.js'
 import { isOnZero, isRoundingMode } from '../ops/num.js'
 import { readerAst } from '../pathSchema.js'
