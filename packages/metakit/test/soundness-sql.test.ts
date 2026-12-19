@@ -89,7 +89,7 @@ describe('H12: Sql.toUpdate and Drizzle.toUpdate enforce transition.suppliedSche
     }
 
     for (const dialect of dialects) {
-      // @ts-expect-error deliberately passing a transition with required supplied values
+      // @ts-expect-error deliberately omitting required supplied values to verify runtime refusal
       const sqlUpd = Sql.toUpdate('h12_tbl', NeedsSupplied, { delta: 2 }, { dialect })
       expect(Result.isFailure(sqlUpd)).toBe(true)
       if (Result.isFailure(sqlUpd)) {
@@ -99,10 +99,10 @@ describe('H12: Sql.toUpdate and Drizzle.toUpdate enforce transition.suppliedSche
         }
       }
       const drUpd = Drizzle.toUpdate(
-        // @ts-expect-error deliberately passing a transition with required supplied values
         NeedsSupplied,
         { delta: 2 },
         dialect === 'postgres' ? pgTbl : sqTbl,
+        // @ts-expect-error deliberately omitting required supplied values to verify runtime refusal
         { dialect },
       )
       expect(Result.isFailure(drUpd)).toBe(true)

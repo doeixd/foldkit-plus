@@ -41,9 +41,11 @@ import {
   claimUnder,
   exactCheck,
   lowerCheckPartial,
+  suppliedOf,
   totalUnder,
   type ClaimOptions,
   type PartialCheck,
+  type SuppliedOptionsArgs,
 } from './sqlStatements.js'
 import {
   defaultColumn,
@@ -55,16 +57,15 @@ import {
 
 const fromRow = Path.of<{ readonly from: object }>().from
 
-/** Options shared by `Sql.migrationPreflight`, `Sql.migrationUpdate`, and `Sql.migrationSelect`. */
-export interface SqlMigrationOptions<
-  Supplied = unknown,
-  D extends SqlDialect = 'postgres',
-> extends ClaimOptions {
+/**
+ * Options shared by `Sql.migrationPreflight`, `Sql.migrationUpdate`, and
+ * `Sql.migrationSelect`. A migration that declares supplied values also takes
+ * them as `supplied`, typed by it (`SuppliedOptionsArgs`).
+ */
+export interface SqlMigrationOptions<D extends SqlDialect = 'postgres'> extends ClaimOptions {
   /** Default `'postgres'`; also types the bound parameter array. */
   readonly dialect?: D
   readonly column?: ColumnName
-  /** Host-supplied context when the migration declares `suppliedSchema`. */
-  readonly supplied?: Supplied
   readonly foreign?: ForeignLowerings
   readonly front?: Front
   /** Only for `migrationPreflight*`: whether to check `fromSchema` rules as well (default `true`). */
@@ -84,7 +85,7 @@ interface PreparedMigration {
 
 const prepareMigration = <From, To, Supplied, D extends SqlDialect>(
   migration: Migration<From, To, Supplied>,
-  options: SqlMigrationOptions<Supplied, D> | undefined,
+  options: SqlMigrationOptions<D> | undefined,
   context: string,
 ): Result.Result<PreparedMigration, LowerUnsupportedError> => {
   const dialect: SqlDialect = options?.dialect ?? 'postgres'
@@ -130,7 +131,7 @@ const prepareMigration = <From, To, Supplied, D extends SqlDialect>(
 
   let suppliedValue: unknown = {}
   if (Option.isSome(migration.keeps.supplied)) {
-    const checked = migration.keeps.supplied.value(options?.supplied)
+    const checked = migration.keeps.supplied.value(suppliedOf(options))
     if (Result.isFailure(checked)) {
       return Result.fail(
         unsupportedError(`${context}: supplied values are missing or invalid for suppliedSchema`),
@@ -279,7 +280,7 @@ const succeedingWhere = (prep: PreparedMigration): Sql => {
 export const migrationPreflightPartial = <From, To, Supplied, D extends SqlDialect = 'postgres'>(
   table: string,
   migration: Migration<From, To, Supplied>,
-  options?: SqlMigrationOptions<Supplied, D>,
+  ...[options]: SuppliedOptionsArgs<Supplied, SqlMigrationOptions<D>>
 ): Result.Result<PartialCheck<SqlFragment<D>>, LowerUnsupportedError> => {
   const dialect = (options?.dialect ?? 'postgres') as D
   const prepRes = prepareMigration(migration, options, 'Sql.migrationPreflight')
@@ -327,9 +328,12 @@ export const migrationPreflightPartial = <From, To, Supplied, D extends SqlDiale
 export const migrationPreflight = <From, To, Supplied, D extends SqlDialect = 'postgres'>(
   table: string,
   migration: Migration<From, To, Supplied>,
-  options?: SqlMigrationOptions<Supplied, D>,
+  ...options: SuppliedOptionsArgs<Supplied, SqlMigrationOptions<D>>
 ): Result.Result<SqlFragment<D>, LowerUnsupportedError> =>
-  Result.flatMap(migrationPreflightPartial(table, migration, options), exactCheck)
+  Result.flatMap(
+    migrationPreflightPartial<From, To, Supplied, D>(table, migration, ...options),
+    exactCheck,
+  )
 
 const isIdentityColumn = (col: LoweredColumn): boolean => {
   const expr = col.expr
@@ -349,7 +353,7 @@ const isIdentityColumn = (col: LoweredColumn): boolean => {
 export const migrationUpdate = <From, To, Supplied, D extends SqlDialect = 'postgres'>(
   table: string,
   migration: Migration<From, To, Supplied>,
-  options?: SqlMigrationOptions<Supplied, D>,
+  ...[options]: SuppliedOptionsArgs<Supplied, SqlMigrationOptions<D>>
 ): Result.Result<SqlFragment<D>, LowerUnsupportedError> => {
   const dialect = (options?.dialect ?? 'postgres') as D
   const prepRes = prepareMigration(migration, options, 'Sql.migrationUpdate')
@@ -394,7 +398,7 @@ export const migrationUpdate = <From, To, Supplied, D extends SqlDialect = 'post
 export const migrationSelect = <From, To, Supplied, D extends SqlDialect = 'postgres'>(
   fromTable: string,
   migration: Migration<From, To, Supplied>,
-  options?: SqlMigrationOptions<Supplied, D>,
+  ...[options]: SuppliedOptionsArgs<Supplied, SqlMigrationOptions<D>>
 ): Result.Result<SqlFragment<D>, LowerUnsupportedError> => {
   const dialect = (options?.dialect ?? 'postgres') as D
   const prepRes = prepareMigration(migration, options, 'Sql.migrationSelect')

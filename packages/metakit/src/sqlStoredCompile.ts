@@ -32,7 +32,12 @@ import { schemaFingerprint } from './schemaInterface.js'
 import { toCheck, type SqlOptions } from './sql.js'
 import { defaultRowPrefix, type SqlDialect } from './sqlLowering.js'
 import { sqlTarget } from './sqlPipeline.js'
-import { namingTransition, stepAdmits } from './sqlStatements.js'
+import {
+  namingTransition,
+  stepAdmits,
+  suppliedOf,
+  type SuppliedOptionsArgs,
+} from './sqlStatements.js'
 import {
   bindSlots,
   collectEnvSlotPaths,
@@ -323,37 +328,42 @@ export const storedWith = (compiler: SqlCompiler) => {
     /**
      * `Sql.toUpdate`, lowered to an instance-free `SqlTemplate` keyed by the
      * transition's executable hash (`metakit/transition@6`), `Target.identity`,
-     * dialect, table, and `whereId` column name (never `input` or
+     * dialect, table, and `whereId` column name (never `input`, `supplied` or
      * `whereId.value`). `stepAdmits` runs before the store; `bindSlots` binds
-     * the admitted input and `whereId.value` at call time.
+     * the admitted input, supplied values and `whereId.value` at call time.
      */
     toUpdate: <
       State,
       Input,
       Emit,
+      Supplied,
+      InputServices,
       K extends keyof State & string,
       D extends SqlDialect = 'postgres',
     >(
       table: string,
-      transition: Transition<State, Input, Emit>,
-      input: Input,
-      options?: {
-        readonly dialect?: D
-        readonly whereId?: {
-          readonly field: Path.Selector<NoInfer<State>, K>
-          readonly value: NoInfer<State[K]>
-        }
-        readonly foreign?: ForeignLowerings
-        readonly front?: Front.Front
-      } & StoredOptions,
+      transition: Transition<State, Input, Emit, Supplied, InputServices>,
+      input: NoInfer<Input>,
+      ...[options]: SuppliedOptionsArgs<
+        Supplied,
+        {
+          readonly dialect?: D
+          readonly whereId?: {
+            readonly field: Path.Selector<NoInfer<State>, K>
+            readonly value: NoInfer<State[K]>
+          }
+          readonly foreign?: ForeignLowerings
+          readonly front?: Front.Front
+        } & StoredOptions
+      >
     ): Effect.Effect<
       StoredSql<SqlFragment<D>>,
       LowerUnsupportedError | Refused | KeyFailure | EvidenceMismatchError,
       EvidenceStore
     > =>
       Effect.gen(function* () {
-        const admittedInput = yield* Effect.fromResult(
-          namingTransition(transition, stepAdmits(transition, input)),
+        const admitted = yield* Effect.fromResult(
+          namingTransition(transition, stepAdmits(transition, input, suppliedOf(options))),
         )
         const dialect = dialectOf(options)
         const front = options?.front ?? Front.standard
@@ -409,7 +419,8 @@ export const storedWith = (compiler: SqlCompiler) => {
           namingTransition(
             transition,
             bindSlots(kept.value, {
-              input: admittedInput,
+              input: admitted.input,
+              supplied: admitted.supplied,
               whereIdValue: Option.match(whereId, {
                 onNone: () => undefined,
                 onSome: ({ value }) => value,

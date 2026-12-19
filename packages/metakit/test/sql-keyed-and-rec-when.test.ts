@@ -55,13 +55,13 @@ const PatchWithSupplied = Transition.make({
     slotId: SlotId,
     status: BookingStatus.schema,
   }),
-  supplied: { now: Schema.Int },
-  apply: ({ state, input }) => [
+  supplied: { status: BookingStatus.schema },
+  apply: ({ state, input, supplied }) => [
     Transition.patch(
       state.bookings,
       Arr.make(BookingKeySchema, [input.resourceId, input.slotId]),
       () => ({
-        status: input.status,
+        status: supplied.status,
       }),
     ),
   ],
@@ -134,7 +134,55 @@ describe('Sql.toKeyedUpdate with Transition.make and Machine arms', () => {
     }
   })
 
-  it('accepts supplied transitions at the type level and refuses them cleanly at runtime', () => {
+  it('lowers a transition with supplied values, writing what Transition.step writes', () => {
+    const table = Result.getOrThrow(
+      Sql.toKeyedTable('bookings', BookingList, {
+        dialect: 'sqlite',
+        references: [
+          [ResourceId, { table: 'resources' }],
+          [SlotId, { table: 'slots' }],
+        ],
+      }),
+    )
+    const input = { resourceId: roomA, slotId: slot1, status: 'pending' as const }
+    const supplied = { status: 'cancelled' as const }
+    const update = Result.getOrThrow(
+      Sql.toKeyedUpdate(table, PatchWithSupplied, input, { supplied }),
+    )
+    const fromArm = Result.getOrThrow(
+      Sql.toKeyedUpdate(table, BookingMachine.transitions.PatchWithSupplied, input, { supplied }),
+    )
+    expect(fromArm).toEqual(update)
+    const sqlite = new DatabaseSync(':memory:')
+    try {
+      sqlite.exec('CREATE TABLE resources (id TEXT PRIMARY KEY)')
+      sqlite.exec('CREATE TABLE slots (id TEXT PRIMARY KEY)')
+      sqlite.exec("INSERT INTO resources VALUES ('res_a')")
+      sqlite.exec("INSERT INTO slots VALUES ('slot_1'), ('slot_2')")
+      sqlite.exec(table.create)
+      const ins = sqlite.prepare(
+        'INSERT INTO bookings ("resourceId", "slotId", "status") VALUES (?, ?, ?)',
+      )
+      for (const row of initialRows) ins.run(row.resourceId, row.slotId, row.status)
+      sqlite.prepare(update.text).run(...update.params)
+      const stored = sqlite
+        .prepare(`SELECT "resourceId", "slotId", "status" FROM bookings ${table.orderBy}`)
+        .all()
+      const expected = Result.getOrThrow(
+        Transition.step(
+          PatchWithSupplied,
+          { bookings: Keyed.make(BookingList, initialRows) },
+          input,
+          supplied,
+        ),
+      ).state.bookings
+      expect(stored).toEqual(Keyed.toArray(expected))
+    } finally {
+      sqlite.close()
+    }
+  })
+
+  it('refuses a transition missing its supplied values, as Transition.step does', () => {
     const table = Result.getOrThrow(
       Sql.toKeyedTable('bookings', BookingList, {
         dialect: 'postgres',
@@ -145,10 +193,13 @@ describe('Sql.toKeyedUpdate with Transition.make and Machine arms', () => {
       }),
     )
     const input = { resourceId: roomA, slotId: slot1, status: 'cancelled' as const }
+    // @ts-expect-error a transition with supplied values needs them; the runtime refuses too
     const failed = Sql.toKeyedUpdate(table, PatchWithSupplied, input)
-    expect(Result.isFailure(failed)).toBe(true)
-    const failedArm = Sql.toKeyedUpdate(table, BookingMachine.transitions.PatchWithSupplied, input)
-    expect(Result.isFailure(failedArm)).toBe(true)
+    expect(
+      Result.isFailure(failed) &&
+        failed.failure instanceof Transition.Refused &&
+        failed.failure.why._tag,
+    ).toBe('Supplied')
   })
 })
 

@@ -12,8 +12,8 @@ export default [
     edits: [
       {
         file,
-        find: '        const admittedInput = yield* Effect.fromResult(\n          namingTransition(transition, stepAdmits(transition, input)),\n        )',
-        replace: '        const admittedInput = input',
+        find: '        const admitted = yield* Effect.fromResult(\n          namingTransition(transition, stepAdmits(transition, input, suppliedOf(options))),\n        )',
+        replace: '        const admitted = { input, supplied: suppliedOf(options) }',
       },
     ],
     tests,

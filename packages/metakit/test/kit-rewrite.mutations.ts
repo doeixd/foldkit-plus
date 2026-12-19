@@ -147,8 +147,9 @@ export default [
     edits: [
       {
         file: drizzle,
-        find: 'lowerUpdate(transition, input, dialect, total, options?.front, options)',
-        replace: 'lowerUpdate(transition, input, dialect, total, undefined, options)',
+        find: 'lowerUpdate(transition, input, suppliedOf(options), dialect, total, options?.front, options)',
+        replace:
+          'lowerUpdate(transition, input, suppliedOf(options), dialect, total, undefined, options)',
       },
     ],
     tests,

@@ -49,10 +49,12 @@ import {
   lowerCheckPartial,
   lowerUpdate,
   namingTransition,
+  suppliedOf,
   totalUnder,
   updateGuard,
   type ClaimOptions,
   type PartialCheck,
+  type SuppliedOptionsArgs,
 } from './sqlStatements.js'
 import {
   PARAMETER_LIMIT,
@@ -437,19 +439,24 @@ export const toWhere = <Env>(
  * A `Transition` and one `input` as `{ set, where }` for
  * `db.update(table).set(set).where(where)`, `set` keyed by the table's column
  * keys. `where` holds of a row only where the guard does and its step does
- * not refuse. An input the transition's input Schema refuses is `Refused`.
- * Where `transition` is a machine's arm, a `LowerUnsupportedError` names it.
+ * not refuse. A transition that declares supplied values takes them as
+ * `options.supplied`, typed by it. An input or supplied value the
+ * transition's Schema refuses is `Refused`. Where `transition` is a machine's
+ * arm, a `LowerUnsupportedError` names it.
  */
-export const toUpdate = <State, Input, Emit>(
-  transition: Transition<State, Input, Emit>,
-  input: Input,
+export const toUpdate = <State, Input, Emit, Supplied, InputServices>(
+  transition: Transition<State, Input, Emit, Supplied, InputServices>,
+  input: NoInfer<Input>,
   table: Table,
-  options?: {
-    readonly dialect?: SqlDialect
-    readonly foreign?: ForeignLowerings
-    /** As `Sql.toUpdate`'s `front`. */
-    readonly front?: Front
-  } & ClaimOptions,
+  ...[options]: SuppliedOptionsArgs<
+    Supplied,
+    {
+      readonly dialect?: SqlDialect
+      readonly foreign?: ForeignLowerings
+      /** As `Sql.toUpdate`'s `front`. */
+      readonly front?: Front
+    } & ClaimOptions
+  >
 ): Result.Result<
   { readonly set: Readonly<Record<string, SQL>>; readonly where: SQL },
   LowerUnsupportedError | Refused
@@ -466,7 +473,7 @@ export const toUpdate = <State, Input, Emit>(
   })
   const total = totalUnder(options?.rewritePolicy, options?.implementations)
   const lowered = Result.flatMap(
-    lowerUpdate(transition, input, dialect, total, options?.front, options),
+    lowerUpdate(transition, input, suppliedOf(options), dialect, total, options?.front, options),
     update => {
       const set: Record<string, SQL> = Object.create(null)
       for (const [target, value, source] of update.sets) {

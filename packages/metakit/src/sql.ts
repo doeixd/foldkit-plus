@@ -22,10 +22,12 @@ import * as Front from './passes/front.js'
 import { sqlCheckPipeline, sqlPipelines, type SqlOptions } from './sqlPipeline.js'
 import {
   exactCheck,
+  suppliedOf,
   totalUnder,
   updateProblem,
   type ClaimOptions,
   type PartialCheck,
+  type SuppliedOptionsArgs,
 } from './sqlStatements.js'
 import { defaultColumn, type ColumnName, type SqlFragment } from './sqlText.js'
 import type { Refused, Transition } from './transition.js'
@@ -45,7 +47,7 @@ export const SqlPiece = Data.taggedEnum<SqlPiece>()
 export { pieces } from './sqlRope.js'
 export { relatedSubquery } from './sqlRender.js'
 export type { ColumnName, RelationTable, RelationTables, SqlFragment, SqlParam } from './sqlText.js'
-export type { ClaimOptions, PartialCheck } from './sqlStatements.js'
+export type { ClaimOptions, PartialCheck, SuppliedOptionsArgs } from './sqlStatements.js'
 export { toKeyedTable, toKeyedUpdate, toKeyWhere, type KeyedSqlTable } from './sqlKeyed.js'
 export {
   migrationPreflight,
@@ -165,7 +167,9 @@ const fragment = <Env, D extends SqlDialect>(
  * `column` names for it. A write under a struct that may hold null refuses the
  * step where it does, told by a field under it that is never null otherwise;
  * a struct with no such field, or a write inside an `Option`, is a
- * `LowerUnsupportedError`. An input the transition's input Schema refuses is
+ * `LowerUnsupportedError`. A transition that declares supplied values takes
+ * them as `options.supplied`, typed by it, and the statement holds them as
+ * bound values. An input or supplied value the transition's Schema refuses is
  * `Refused`. A written value that calls a custom operation is refused, since
  * SQL cannot tell where the operation refuses, unless `rewritePolicy` lets
  * the lowering read the operation's `total` claim (`ClaimOptions`).
@@ -176,27 +180,32 @@ export const toUpdate = <
   State,
   Input,
   Emit,
+  Supplied,
+  InputServices,
   K extends keyof State & string,
   D extends SqlDialect = 'postgres',
 >(
   table: string,
-  transition: Transition<State, Input, Emit>,
+  transition: Transition<State, Input, Emit, Supplied, InputServices>,
   input: NoInfer<Input>,
-  options?: {
-    /** Default `postgres`; it also types what the statement binds (`SqlParam`). */
-    readonly dialect?: D
-    readonly column?: ColumnName
-    readonly whereId?: {
-      readonly field: Path.Selector<NoInfer<State>, K>
-      readonly value: NoInfer<State[K]>
-    }
-    readonly foreign?: ForeignLowerings
-    /**
-     * The rewrites the step's terms go through, after they are specialized
-     * under `input` (`Front` from `@doeixd/metakit/kit`); default `Front.standard`.
-     */
-    readonly front?: Front.Front
-  } & ClaimOptions,
+  ...[options]: SuppliedOptionsArgs<
+    Supplied,
+    {
+      /** Default `postgres`; it also types what the statement binds (`SqlParam`). */
+      readonly dialect?: D
+      readonly column?: ColumnName
+      readonly whereId?: {
+        readonly field: Path.Selector<NoInfer<State>, K>
+        readonly value: NoInfer<State[K]>
+      }
+      readonly foreign?: ForeignLowerings
+      /**
+       * The rewrites the step's terms go through, after they are specialized
+       * under `input` (`Front` from `@doeixd/metakit/kit`); default `Front.standard`.
+       */
+      readonly front?: Front.Front
+    } & ClaimOptions
+  >
 ): Result.Result<SqlFragment<D>, LowerUnsupportedError | Refused> => {
   const key = Option.map(Option.fromUndefinedOr(options?.whereId), ({ field, value }) => ({
     field: fieldOf(
@@ -211,6 +220,7 @@ export const toUpdate = <
     table,
     transition,
     input,
+    supplied: suppliedOf(options),
     key,
     options,
   }) as Result.Result<SqlFragment<D>, LowerUnsupportedError | Refused>

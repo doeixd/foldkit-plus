@@ -112,16 +112,38 @@ test('Sql.toKeyedUpdate accepts Transition.make and Machine arms under exactOpti
     slotId: slot1,
     status: 'confirmed',
   })
-  const suppliedRes = Sql.toKeyedUpdate(pgTable, PatchWithSupplied, {
+  const suppliedRes = Sql.toKeyedUpdate(
+    pgTable,
+    PatchWithSupplied,
+    { resourceId: roomA, slotId: slot1, status: 'confirmed' },
+    { supplied: { now: 1 } },
+  )
+  const suppliedArmRes = Sql.toKeyedUpdate(
+    pgTable,
+    BookingMachine.transitions.PatchWithSupplied,
+    { resourceId: roomA, slotId: slot1, status: 'confirmed' },
+    { supplied: { now: 1 } },
+  )
+  // @ts-expect-error a transition with supplied values needs them
+  Sql.toKeyedUpdate(pgTable, PatchWithSupplied, {
     resourceId: roomA,
     slotId: slot1,
     status: 'confirmed',
   })
-  const suppliedArmRes = Sql.toKeyedUpdate(pgTable, BookingMachine.transitions.PatchWithSupplied, {
-    resourceId: roomA,
-    slotId: slot1,
-    status: 'confirmed',
-  })
+  Sql.toKeyedUpdate(
+    pgTable,
+    PatchWithSupplied,
+    { resourceId: roomA, slotId: slot1, status: 'confirmed' },
+    // @ts-expect-error `now` is an Int, not a string
+    { supplied: { now: 'x' } },
+  )
+  Sql.toKeyedUpdate(
+    pgTable,
+    PatchWithSupplied,
+    // @ts-expect-error 'nope' is not a booking status
+    { resourceId: roomA, slotId: slot1, status: 'nope' },
+    { supplied: { now: 1 } },
+  )
 
   expectTypeOf(pgRes).toMatchTypeOf<Result.Result<Sql.SqlFragment<'postgres'>, unknown>>()
   expectTypeOf(sqRes).toMatchTypeOf<Result.Result<Sql.SqlFragment<'sqlite'>, unknown>>()

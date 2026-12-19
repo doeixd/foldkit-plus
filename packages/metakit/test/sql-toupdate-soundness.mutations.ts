@@ -100,8 +100,8 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: "    holdsSymbol(admitted)\n      ? Result.fail(\n          unsupportedError('the input holds a symbol, which is not a value a column holds'),\n        )\n      : lowerStep(",
-        replace: '    lowerStep(',
+        find: '    if (holdsSymbol(admitted.input)) {',
+        replace: '    if (false) {',
       },
     ],
     tests: [test],
@@ -122,8 +122,8 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: '              partial: { input: admitted, supplied: {} },\n              foreign: claim?.implementations,\n              rewritePolicy: claim?.rewritePolicy,',
-        replace: '              partial: { input: admitted, supplied: {} },',
+        find: '          partial: { input: admitted.input, supplied: admitted.supplied },\n          foreign: claim?.implementations,\n          rewritePolicy: claim?.rewritePolicy,',
+        replace: '          partial: { input: admitted.input, supplied: admitted.supplied },',
       },
     ],
     tests: [test],

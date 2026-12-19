@@ -2205,11 +2205,13 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `SqlOptions` | interface |
 | `SqlParam` | type |
 | `SqlPiece` | const, type |
+| `SuppliedOptionsArgs` | type |
 | `lowerNode` | const |
 | `migrationPreflight` | const |
 | `migrationPreflightPartial` | const |
 | `migrationSelect` | const |
 | `migrationUpdate` | const |
+| `pieces` | const |
 | `readiness` | const |
 | `relatedSubquery` | const |
 | `sqlOps` | const |

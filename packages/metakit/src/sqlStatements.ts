@@ -619,57 +619,84 @@ export const updateGuard = ({ when, refused }: LoweredUpdate): Sql =>
   refused.length === 0 ? when : q`(${when}) AND NOT COALESCE((${refused}), FALSE)`
 
 /**
- * Lower `transition` for `input`. The input is checked against the
- * transition's input Schema first: the guard and the proofs take its rules as
- * given, so an update built from an input that breaks them is refused.
- * `total` says which custom operations' `total` claim the caller's policy
- * lets the lowering read (`totalUnder`).
+ * The options a SQL door for a transition or a migration takes last:
+ * `supplied`, typed by the definition, is required where it declares supplied
+ * values and not taken where it declares none, as `Transition.run` takes them.
  */
-export const lowerUpdate = <State, Input, Emit>(
-  transition: Transition<State, Input, Emit>,
+export type SuppliedOptionsArgs<Supplied, Options> = [keyof Supplied] extends [never]
+  ? [options?: Options]
+  : [options: Options & { readonly supplied: NoInfer<Supplied> }]
+
+/** The supplied values a door's options carry (`SuppliedOptionsArgs`), where they carry any. */
+export const suppliedOf = (options: object | undefined): unknown =>
+  options !== undefined && 'supplied' in options ? options.supplied : undefined
+
+/**
+ * Lower `transition` for `input` and the values it is `supplied`. Both are
+ * checked against the transition's Schemas first: the guard and the proofs
+ * take their rules as given, so an update built from values that break them
+ * is refused. `total` says which custom operations' `total` claim the
+ * caller's policy lets the lowering read (`totalUnder`).
+ */
+export const lowerUpdate = <State, Input, Emit, Supplied, InputServices>(
+  transition: Transition<State, Input, Emit, Supplied, InputServices>,
   input: Input,
+  supplied: unknown,
   dialect: SqlDialect,
   total?: (op: Node.ForeignOp) => boolean,
   front: Front = defaultFront,
   claim?: ClaimOptions,
 ): Result.Result<LoweredUpdate, LowerUnsupportedError | Refused> =>
-  Result.flatMap(stepAdmits(transition, input), admitted =>
-    holdsSymbol(admitted)
-      ? Result.fail(
-          unsupportedError('the input holds a symbol, which is not a value a column holds'),
-        )
-      : lowerStep(
-          transition,
-          specializingFront(
-            {
-              partial: { input: admitted, supplied: {} },
-              foreign: claim?.implementations,
-              rewritePolicy: claim?.rewritePolicy,
-            },
-            front,
-          ),
-          {
-            dialect,
-            rowPrefix: stateRow,
-            ...(total === undefined ? {} : { total }),
-            ...(claim === undefined
-              ? {}
-              : { claim: claimUnder(claim.rewritePolicy, claim.implementations) }),
-          },
-        ),
-  )
+  Result.flatMap(stepAdmits(transition, input, supplied), admitted => {
+    if (holdsSymbol(admitted.input)) {
+      return Result.fail(
+        unsupportedError('the input holds a symbol, which is not a value a column holds'),
+      )
+    }
+    if (holdsSymbol(admitted.supplied)) {
+      return Result.fail(
+        unsupportedError('a supplied value holds a symbol, which is not a value a column holds'),
+      )
+    }
+    return lowerStep(
+      transition,
+      specializingFront(
+        {
+          partial: { input: admitted.input, supplied: admitted.supplied },
+          foreign: claim?.implementations,
+          rewritePolicy: claim?.rewritePolicy,
+        },
+        front,
+      ),
+      {
+        dialect,
+        rowPrefix: stateRow,
+        ...(total === undefined ? {} : { total }),
+        ...(claim === undefined
+          ? {}
+          : { claim: claimUnder(claim.rewritePolicy, claim.implementations) }),
+      },
+    )
+  })
 
 /**
  * What the step's `UPDATE` checks before it lowers anything: a write to make,
- * the input against its Schema and the supplied values. Stored SQL runs it
- * before the store, so a kept statement never answers an input this refuses.
+ * the input and the supplied values against their Schemas (absent supplied
+ * values are none, as `Transition.run` reads them). It gives the copies the
+ * checks made. Stored SQL runs it before the store, so a kept statement never
+ * answers values this refuses.
  */
-export const stepAdmits = <State, Input, Emit>(
-  transition: Transition<State, Input, Emit>,
+export const stepAdmits = <State, Input, Emit, Supplied, InputServices>(
+  transition: Transition<State, Input, Emit, Supplied, InputServices>,
   input: Input,
-): Result.Result<Input, LowerUnsupportedError | Refused> => {
+  supplied: unknown,
+): Result.Result<
+  { readonly input: Input; readonly supplied: unknown },
+  LowerUnsupportedError | Refused
+> => {
   if (transition.writes.length === 0) return Result.fail(noWrites())
   let admittedInput: Input = input
+  let admittedSupplied: unknown = supplied ?? {}
   for (const stage of StepOrder) {
     switch (stage) {
       case 'Input': {
@@ -689,11 +716,12 @@ export const stepAdmits = <State, Input, Emit>(
         const admitted = admission(
           transition.keeps.supplied,
           transition.accepts.supplied,
-          {},
+          admittedSupplied,
           stage,
           Why.Supplied(),
         )
         if (Result.isFailure(admitted)) return Result.fail(admitted.failure)
+        admittedSupplied = admitted.success
         break
       }
       // A row is read by the database, never by caller code: there is no value to copy.
@@ -711,7 +739,7 @@ export const stepAdmits = <State, Input, Emit>(
         return stage satisfies never
     }
   }
-  return Result.succeed(admittedInput)
+  return Result.succeed({ input: admittedInput, supplied: admittedSupplied })
 }
 
 // No write exists to name. A guard is not the missing assignment.

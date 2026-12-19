@@ -18,7 +18,7 @@ import { isInteger, present } from './schemaAdmits.js'
 import { defaultRowPrefix, lowerKept, lowerNode, lowerPredicate } from './sqlLowering.js'
 import { holdsSymbol, joined, q, unsupported, type Sql, type SqlDialect } from './sqlPieces.js'
 import { foldRefusal } from './sqlRelatedRows.js'
-import { updateGuard } from './sqlStatements.js'
+import { suppliedOf, updateGuard, type SuppliedOptionsArgs } from './sqlStatements.js'
 import { defaultColumn, quoteIdent, renderer, type SqlFragment } from './sqlText.js'
 import { Why, type NoSupplied, type Refused, type Transition } from './transition.js'
 
@@ -266,7 +266,11 @@ const checkedAboveColumns = (state: SchemaAST.AST, field: string): boolean => {
   })
 }
 
-/** Lower a transition's one pinned patch of this list to an indexed `UPDATE`. */
+/**
+ * Lower a transition's one pinned patch of this list to an indexed `UPDATE`.
+ * A transition that declares supplied values takes them as `options.supplied`,
+ * typed by it; an input or supplied value its Schema refuses is `Refused`.
+ */
 export const toKeyedUpdate = <
   State,
   Input,
@@ -279,7 +283,7 @@ export const toKeyedUpdate = <
   table: KeyedSqlTable<Q, D>,
   transition: Transition<State, Input, Emit, Supplied, InputServices>,
   input: NoInfer<Input>,
-  options?: { readonly front?: Front },
+  ...[options]: SuppliedOptionsArgs<Supplied, { readonly front?: Front }>
 ): Result.Result<SqlFragment<D>, LowerUnsupportedError | Refused> => {
   const admittedInput = admission(
     transition.keeps.input,
@@ -292,19 +296,21 @@ export const toKeyedUpdate = <
   if (holdsSymbol(admittedInput.success)) {
     return unsupported('the input holds a symbol, which is not a value a column holds')
   }
-  // Write count, emissions and supplied input are properties of the step as a whole.
+  // Write count and emissions are properties of the step as a whole.
   if (transition.emits.length > 0 || transition.writes.length !== 1) {
     return unsupported('a SQL keyed update needs one write with no emitted records')
   }
   const admittedSupplied = admission(
     transition.keeps.supplied,
     transition.accepts.supplied,
-    {},
+    suppliedOf(options) ?? {},
     'Supplied',
     Why.Supplied(),
   )
-  if (Result.isFailure(admittedSupplied))
-    return unsupported('a SQL keyed update has no supplied values')
+  if (Result.isFailure(admittedSupplied)) return Result.fail(admittedSupplied.failure)
+  if (holdsSymbol(admittedSupplied.success)) {
+    return unsupported('a supplied value holds a symbol, which is not a value a column holds')
+  }
   const { value, target } = transition.writes[0]!
   const node = value.node
   if (
@@ -353,7 +359,7 @@ export const toKeyedUpdate = <
     )
   }
   const front = specializingFront(
-    { partial: { input: admittedInput.success, supplied: {} } },
+    { partial: { input: admittedInput.success, supplied: admittedSupplied.success } },
     options?.front,
   )
   const held = runFront(front, pin.value.value)

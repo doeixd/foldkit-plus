@@ -32,6 +32,7 @@ export type SqlScalarSlotKind = Exclude<SqlSlotKind, `${string}[]`>
 /** One parameter position in a `SqlTemplate`, in placeholder order. */
 export type SqlParamSlot =
   | { readonly _tag: 'Input'; readonly path: ReadonlyArray<string>; readonly kind: SqlSlotKind }
+  | { readonly _tag: 'Supplied'; readonly path: ReadonlyArray<string>; readonly kind: SqlSlotKind }
   | { readonly _tag: 'Env'; readonly path: ReadonlyArray<string>; readonly kind: SqlSlotKind }
   | { readonly _tag: 'WhereId'; readonly field: string; readonly kind: SqlScalarSlotKind }
   | { readonly _tag: 'Literal'; readonly value: SqlParam }
@@ -64,6 +65,7 @@ const SqlLiteralParamSchema = Schema.Union([
 ])
 const SqlParamSlotSchema = Schema.Union([
   Schema.TaggedStruct('Input', { path: Schema.Array(Schema.String), kind: SqlSlotKindSchema }),
+  Schema.TaggedStruct('Supplied', { path: Schema.Array(Schema.String), kind: SqlSlotKindSchema }),
   Schema.TaggedStruct('Env', { path: Schema.Array(Schema.String), kind: SqlSlotKindSchema }),
   Schema.TaggedStruct('WhereId', { field: Schema.String, kind: SqlScalarKindSchema }),
   Schema.TaggedStruct('Literal', { value: SqlLiteralParamSchema }),
@@ -447,7 +449,7 @@ const bindSlotValue = <D extends SqlDialect>(
 }
 
 /**
- * Bind runtime values (`input`, `env`, `whereIdValue`) into `template.slots`,
+ * Bind runtime values (`input`, `supplied`, `env`, `whereIdValue`) into `template.slots`,
  * enforcing prototype-safe `readSegments`, `-0 -> 0` normalization, `unheld()`
  * checks on every value, and dialect-specific `bound()`.
  */
@@ -455,6 +457,7 @@ export const bindSlots = <D extends SqlDialect>(
   template: SqlTemplate<D>,
   bindings: {
     readonly input?: unknown
+    readonly supplied?: unknown
     readonly env?: Readonly<Record<string, unknown>> | undefined
     readonly whereIdValue?: unknown
   },
@@ -470,6 +473,13 @@ export const bindSlots = <D extends SqlDialect>(
           kind,
           template.dialect,
           Path.format(['input', ...path]),
+        ),
+      Supplied: ({ path, kind }) =>
+        bindSlotValue(
+          readSegments(bindings.supplied, path),
+          kind,
+          template.dialect,
+          Path.format(['supplied', ...path]),
         ),
       Env: ({ path, kind }) =>
         bindSlotValue(readSegments(bindings.env, path), kind, template.dialect, Path.format(path)),

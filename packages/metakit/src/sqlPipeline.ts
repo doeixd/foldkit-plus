@@ -94,8 +94,10 @@ interface ExprRequest {
 interface StepRequest {
   readonly table: string
   // any: a transition is invariant in its types, and lowering reads its parts whatever they are
-  readonly transition: Transition<any, any, any>
+  readonly transition: Transition<any, any, any, any, any>
   readonly input: unknown
+  /** The values the transition is supplied, unchecked (`stepAdmits` checks them); absent, none. */
+  readonly supplied?: unknown
   /** The column of the key field and the value it must hold, from `whereId`. */
   readonly key: Option.Option<{ readonly field: string; readonly value: unknown }>
   readonly options:
@@ -179,14 +181,14 @@ const lowerExprPass = Pass.sync<ExprRequest, SqlFragment, LowerUnsupportedError>
 })
 
 /**
- * The step's `UPDATE`. It checks the input against the transition's input
- * Schema first (`Refused`), then runs the front specializing under the input,
- * since the front needs the input the check admits.
+ * The step's `UPDATE`. It checks the input and the supplied values against
+ * the transition's Schemas first (`Refused`), then runs the front
+ * specializing under them, since the front needs the values the checks admit.
  */
 const lowerStepPass = Pass.sync<StepRequest, SqlFragment, LowerUnsupportedError | Refused>({
   ...sqlLowerPass,
   kind: 'lower',
-  run: ({ table, transition, input, key, options }) => {
+  run: ({ table, transition, input, supplied, key, options }) => {
     const dialect = options?.dialect ?? 'postgres'
     const { params, column, render } = renderer({
       dialect,
@@ -196,7 +198,7 @@ const lowerStepPass = Pass.sync<StepRequest, SqlFragment, LowerUnsupportedError 
     })
     const total = totalUnder(options?.rewritePolicy, options?.implementations)
     const front = options?.front ?? Front.standard
-    const updated = lowerUpdate(transition, input, dialect, total, front, options)
+    const updated = lowerUpdate(transition, input, supplied, dialect, total, front, options)
     const lowered = Result.flatMap(updated, update => {
       const when = updateGuard(update)
       const assignments: Array<string> = []

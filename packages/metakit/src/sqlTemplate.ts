@@ -116,11 +116,17 @@ const templateRenderer = <D extends SqlDialect>(options: {
 
 const stateRow = Path.of<{ readonly state: object }>().state
 
+/** Where a path of the step's parameters binds from, and the Schema that types it. */
+interface ParameterRoot {
+  readonly slot: 'Input' | 'Supplied'
+  readonly schema: Option.Option<{ readonly ast: SchemaAST.AST }>
+}
+
 /** Request accepted by `sqlTarget.capabilities.lowerStepTemplate`. */
 export interface StepTemplateRequest {
   readonly table: string
   // any: a transition is invariant in its types, and lowering reads its parts whatever they are
-  readonly transition: Transition<any, any, any>
+  readonly transition: Transition<any, any, any, any, any>
   readonly whereIdField: Option.Option<string>
   readonly options:
     | {
@@ -142,8 +148,19 @@ export const lowerUpdateTemplate = <D extends SqlDialect = SqlDialect>(
   // cast: default dialect is `'postgres'` when absent, matching `Sql.toUpdate`.
   const dialect = (options?.dialect ?? 'postgres') as D
   const front = options?.front ?? Front.standard
-  const isInputPath = (read: Node.PathNode): boolean =>
-    read.segments.length >= 2 && read.segments[0] === 'input'
+  // The input and the supplied values are bound per call; the state is the row.
+  const parameterSchema = (read: Node.PathNode): Option.Option<ParameterRoot> => {
+    if (read.segments.length < 2) return Option.none()
+    switch (read.segments[0]) {
+      case 'input':
+        return Option.some({ slot: 'Input', schema: transition.inputSchema })
+      case 'supplied':
+        return Option.some({ slot: 'Supplied', schema: transition.suppliedSchema })
+      default:
+        return Option.none()
+    }
+  }
+  const isParameterPath = (read: Node.PathNode): boolean => Option.isSome(parameterSchema(read))
 
   const allNodes: ReadonlyArray<Node.Node> = [
     transition.when.node,
@@ -154,32 +171,29 @@ export const lowerUpdateTemplate = <D extends SqlDialect = SqlDialect>(
     ]),
   ]
   for (const node of allNodes) {
-    const checked = checkNoValueSpecialization(node, isInputPath)
+    const checked = checkNoValueSpecialization(node, isParameterPath)
     if (Result.isFailure(checked)) return namingTransition(transition, Result.fail(checked.failure))
   }
 
-  const resolveParam = (read: Node.PathNode): Option.Option<Lowered> => {
-    if (!isInputPath(read)) return Option.none()
-    const path = read.segments.slice(1)
-    const label = Path.format(read.segments)
-    const astResult: Result.Result<SchemaAST.AST, LowerUnsupportedError> = Option.match(
-      transition.inputSchema,
-      {
-        onSome: schema => resolveInputAst(schema.ast, path, label),
+  const resolveParam = (read: Node.PathNode): Option.Option<Lowered> =>
+    Option.map(parameterSchema(read), ({ slot, schema }) => {
+      const path = read.segments.slice(1)
+      const label = Path.format(read.segments)
+      const astResult: Result.Result<SchemaAST.AST, LowerUnsupportedError> = Option.match(schema, {
+        onSome: each => resolveInputAst(each.ast, path, label),
         onNone: () =>
           Option.match(read.ast, {
             onSome: ast => Result.succeed(ast),
             onNone: () =>
-              unsupported(`${label}: untyped input path cannot be parameterized in SQL`),
+              unsupported(
+                `${label}: untyped ${read.segments[0]} path cannot be parameterized in SQL`,
+              ),
           }),
-      },
-    )
-    return Option.some(
-      Result.flatMap(astResult, ast =>
-        Result.map(slotKindOfAst(ast, label), kind => slotPiece({ _tag: 'Input', path, kind })),
-      ),
-    )
-  }
+      })
+      return Result.flatMap(astResult, ast =>
+        Result.map(slotKindOfAst(ast, label), kind => slotPiece({ _tag: slot, path, kind })),
+      )
+    })
 
   const { slots, column, render } = templateRenderer({
     dialect,

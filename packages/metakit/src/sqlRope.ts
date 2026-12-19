@@ -155,7 +155,10 @@ export class Sql {
 export const forEachPiece = (sql: Sql, visit: (piece: SqlPiece) => void): void =>
   Sql.forEach(sql, visit)
 
-/** The pieces of `sql` in the order they are written, flattened once. */
+/**
+ * The pieces of `sql` in the order they are written, flattened once: how a
+ * renderer of its own reads what `lowerNode` returns (`SqlPiece` matches each).
+ */
 export const pieces = (sql: Sql): ReadonlyArray<SqlPiece> => {
   const out: Array<SqlPiece> = []
   forEachPiece(sql, piece => out.push(piece))
