@@ -4,6 +4,7 @@ import type { Keyed } from './keyed.js'
 import { isTable } from './keyedTable.js'
 import { ill, isPlain, Refusal, refusalOf, unportable } from './loweredBase.js'
 import { elementOf, is } from './loweredOps.js'
+import { screened } from './loweredScreen.js'
 
 type StructuredTable = Keyed<unknown> & { readonly structured: StructuredKey }
 
@@ -55,6 +56,11 @@ const screenMoveKey = (at: string, value: unknown, seen: Set<object> = new Set()
   }
   if (value === null || typeof value !== 'object' || seen.has(value)) return
   seen.add(value)
+  const held = screened(at, value)
+  if (held !== value) {
+    screenMoveKey(at, held, seen)
+    return
+  }
   if (value instanceof Set || Array.isArray(value) || isTable(value)) {
     for (const item of value) screenMoveKey(at, item, seen)
     return
@@ -68,10 +74,10 @@ const screenMoveKey = (at: string, value: unknown, seen: Set<object> = new Set()
 
 export const move = (source: unknown, id: string, raw: unknown, index: unknown): unknown => {
   screenMoveKey('arr.move', raw)
+  const at = screened('arr.move', index)
+  if (typeof at === 'number' && !Number.isFinite(at))
+    throw new Refusal('non-finite', 'arr.move', `index is ${at}`)
   if (typeof index === 'number') {
-    if (!Number.isFinite(index)) {
-      throw new Refusal('non-finite', 'arr.move', `index is ${index}`)
-    }
     if (Number.isInteger(index) && !Number.isSafeInteger(index)) {
       throw new Refusal('unsafe-integer', 'arr.move', `index ${index} is outside ±(2^53−1)`)
     }
@@ -106,8 +112,9 @@ export const setAt = (
   row: unknown,
   holdRow?: (value: unknown, list: unknown, target: ReadonlyArray<string>) => unknown,
 ): unknown => {
-  if (typeof index === 'number' && !Number.isFinite(index)) {
-    throw new Refusal('non-finite', 'arr.with', `index is ${index}`)
+  const finite = screened('arr.with', index)
+  if (typeof finite === 'number' && !Number.isFinite(finite)) {
+    throw new Refusal('non-finite', 'arr.with', `index is ${finite}`)
   }
   if (typeof index === 'number' && !Number.isInteger(index))
     throw ill('arr.with', 'an integer index', index)

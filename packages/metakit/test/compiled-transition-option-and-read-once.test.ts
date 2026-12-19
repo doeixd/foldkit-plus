@@ -9,8 +9,11 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Expr, Num, Opt, Ord, Path, Transition } from '@doeixd/metakit'
+import { Arr, Expr, Num, Opt, Ord, Path, Transition } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
+import { Text } from '@doeixd/metakit/domain'
+import * as Key from '@doeixd/metakit/key'
+import * as Keyed from '@doeixd/metakit/keyed'
 
 const AnyEnv = Schema.Struct({ a: Schema.Any, b: Schema.Any })
 const Any = Path.from(AnyEnv)
@@ -103,5 +106,47 @@ describe('where both refuse, the compiled reader gives the reference reason', ()
       evaluated: 'non-finite',
       compiled: 'non-finite',
     })
+  })
+
+  const Stock = Schema.Struct({ tenant: Text.wellFormed, product: Schema.Int, qty: Schema.Int })
+  const Rows = Arr.keyed(
+    Stock,
+    Key.by(each => [each.tenant, each.product]),
+  )
+  const rows = Keyed.make(Rows, [{ tenant: 'a', product: 1, qty: 0 }])
+
+  it.each([Option.some(NaN), Option.some(Infinity)])(
+    'Arr.with over a structured keyed list at index %s: non-finite from both',
+    at => {
+      const $ = Path.forSchema(Schema.Struct({ rows: Rows, at: Schema.Any, row: Stock }))
+      const goal = Arr.with($.rows, $.at, $.row)
+      const env = { rows, at, row: { tenant: 'a', product: 1, qty: 2 } }
+      const evaluated = Expr.evalResult(goal, env)
+      const compiled = Compile.expr(goal)(env)
+      expect({
+        evaluated: Result.isFailure(evaluated) ? evaluated.failure.reason : 'answered',
+        compiled: compiled.ok ? 'answered' : compiled.refusal.reason,
+      }).toEqual({ evaluated: 'non-finite', compiled: 'non-finite' })
+    },
+  )
+
+  const move = Transition.make({
+    state: Schema.Struct({ rows: Rows }),
+    input: Schema.Struct({ key: Schema.Any, at: Schema.Any }),
+    apply: ({ state, input }) => [Transition.move(state.rows, input.key, input.at)],
+  })
+  const compiledMove = Compile.transition(move)
+
+  it.each([
+    ['index Some(NaN)', ['a', 1], Option.some(NaN), 'non-finite'],
+    ['index Some(Infinity)', ['a', 1], Option.some(Infinity), 'non-finite'],
+    ['key Some([a, NaN])', Option.some(['a', NaN]), 0, 'non-finite'],
+    ['key [a, Some(NaN)]', ['a', Option.some(NaN)], 0, 'non-finite'],
+    ['key [a, Some(NUL)]', ['a', Option.some('b\u0000')], 0, 'unportable'],
+  ])('Transition.move, %s: both refuse at arr.move with %s', (_, key, at, reason) => {
+    const why = { _tag: 'Evaluation', refusal: { reason, at: 'arr.move' } }
+    const stepped = Transition.step(move, { rows }, { key, at })
+    expect(Result.isFailure(stepped) ? stepped.failure.why : 'answered').toMatchObject(why)
+    expect(compiledMove({ rows }, { key, at })).toMatchObject({ ok: false, why })
   })
 })

@@ -3,8 +3,7 @@
  * evaluation's answer for it, with the operator's own refusals thrown.
  */
 import { ill, MAX, Refusal, same, unordered, unportable, wellFormed } from './loweredBase.js'
-import { equalityRefusal, heldOf, nulRefusal, screenEquality } from './loweredScreen.js'
-import { effectOption } from './loweredOption.js'
+import { equalityRefusal, nulRefusal, screened, screenEquality } from './loweredScreen.js'
 
 const kleene = (id: string, decided: boolean, args: ReadonlyArray<unknown>): boolean | null => {
   const other = args.findIndex(arg => arg !== null && typeof arg !== 'boolean')
@@ -68,16 +67,6 @@ export const among = (needle: unknown, candidates: unknown): boolean | null => {
 
 /** `null.isNull`. */
 export const isNull = (value: unknown): boolean => value === null
-
-/**
- * What a numeric operator's non-finite screen reads of an operand: what an
- * Effect `Some` holds, as evaluation's path read unwraps one, so both refuse
- * `Some(NaN)` for the same reason; the operand itself otherwise.
- */
-const screened = (id: string, value: unknown): unknown => {
-  const option = typeof value === 'object' && value !== null ? effectOption(value) : undefined
-  return option === undefined ? value : heldOf(id, option)
-}
 
 /** NaN or an infinity, refused before null by the numeric operators. */
 const finite = (id: string, values: ReadonlyArray<unknown>): void => {

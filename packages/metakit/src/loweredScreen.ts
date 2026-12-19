@@ -47,6 +47,16 @@ export const heldOf = (at: string, option: OptionRead): unknown => {
   }
 }
 
+/**
+ * What a numeric screen reads of an operand: what an Effect `Some` holds, as
+ * evaluation's path read unwraps one, so both refuse `Some(NaN)` for the
+ * same reason; the operand itself otherwise.
+ */
+export const screened = (at: string, value: unknown): unknown => {
+  const option = typeof value === 'object' && value !== null ? effectOption(value) : undefined
+  return option === undefined ? value : heldOf(at, option)
+}
+
 /** The refusal a text operator gives `value`: text holding a NUL, at any depth of arrays, sets, keyed tables, plain records and Effect Options. */
 export const nulRefusal = (
   at: string,

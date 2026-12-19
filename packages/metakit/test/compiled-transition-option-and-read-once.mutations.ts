@@ -8,8 +8,42 @@ const ops = '../src/loweredOps.ts'
 const step = '../src/compileStep.ts'
 const copy = '../src/loweredCopy.ts'
 const check = '../src/loweredWrittenCheck.ts'
+const structured = '../src/loweredStructured.ts'
 
 export default [
+  {
+    name: "arr.with's index screen reads an Effect Some, not what it holds",
+    edits: [
+      {
+        file: structured,
+        find: "const finite = screened('arr.with', index)",
+        replace: 'const finite = index',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "arr.move's index screen reads an Effect Some, not what it holds",
+    edits: [
+      {
+        file: structured,
+        find: "const at = screened('arr.move', index)",
+        replace: 'const at = index',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "arr.move's key screen does not look inside an Effect Some",
+    edits: [
+      {
+        file: structured,
+        find: '  const held = screened(at, value)\n',
+        replace: '  const held = value\n',
+      },
+    ],
+    tests,
+  },
   {
     name: 'Compile.transition runs against the page runtime, whose copy refuses an Effect Option',
     edits: [
