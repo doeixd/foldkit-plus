@@ -65,9 +65,16 @@ export const rewriteReads = (
     const rewritten = $match(current, {
       Lit: lit => lit,
       Path: path => (path.bound === undefined ? free(path) : path),
-      Call: ({ op, args }) => Call({ op, args: args.map(visit) }),
-      If: ({ cond, then, otherwise }) =>
-        If({ cond: visit(cond), then: visit(then), otherwise: visit(otherwise) }),
+      Call: call => {
+        const args = call.args.map(visit)
+        return args.every((arg, i) => arg === call.args[i]) ? call : Call({ op: call.op, args })
+      },
+      If: node => {
+        const [cond, then, otherwise] = [visit(node.cond), visit(node.then), visit(node.otherwise)]
+        return cond === node.cond && then === node.then && otherwise === node.otherwise
+          ? node
+          : If({ cond, then, otherwise })
+      },
       Match: ({ on, cases, otherwise }) =>
         Match({
           on: visit(on),
@@ -111,12 +118,21 @@ const formsPrefixed = (
   return forms.every(form => form === 'storage') ? {} : { forms }
 }
 
+const sameForms = (
+  a: ReadonlyArray<HeldRead> | undefined,
+  b: ReadonlyArray<HeldRead> | undefined,
+): boolean =>
+  a === b ||
+  ((a ?? []).length === (b ?? []).length && (a ?? []).every((form, i) => form === (b ?? [])[i]))
+
 /**
  * Prefix every read of the environment (and `Opaque` read/env) inside `node` with `segments`.
  * `outer` is how a read takes each position `segments` reach, the environment first and the
  * place `node`'s environment is read at last (a path to it carries them); where it is not
  * given they carry no Schema, so the place is read as `node`'s own paths read their
- * environment (`formsJoined`). A subterm `node` shares is shared in the result.
+ * environment (`formsJoined`). A subterm `node` shares is shared in the result, and a
+ * term the prefix changes nothing in is the term itself, so a refusal still names the node
+ * its author holds.
  */
 export const prefix = (
   node: Node,
@@ -126,16 +142,19 @@ export const prefix = (
   segments.length === 0 && outer === undefined
     ? node
     : rewriteReads(
-        path =>
-          Path({
+        path => {
+          const forms = formsPrefixed(path, segments.length, outer)
+          if (segments.length === 0 && sameForms(forms.forms, path.forms)) return path
+          return Path({
             segments: [...segments, ...path.segments],
             ast: path.ast,
             ...(path.set === undefined ? {} : { set: path.set }),
-            ...formsPrefixed(path, segments.length, outer),
+            ...forms,
             ...(path.root === undefined
               ? {}
               : { root: { at: [...segments, ...path.root.at], ast: path.root.ast } }),
-          }),
+          })
+        },
         ({ name, reads, run }) =>
           Opaque({
             name,

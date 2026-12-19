@@ -72,4 +72,26 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'a prefix that changes nothing rebuilds the Call the author holds',
+    edits: [
+      {
+        file: '../src/nodePaths.ts',
+        find: 'return args.every((arg, i) => arg === call.args[i]) ? call : Call({ op: call.op, args })',
+        replace: 'return Call({ op: call.op, args })',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a prefix by no segment rebuilds a read whose forms it leaves as they were',
+    edits: [
+      {
+        file: '../src/nodePaths.ts',
+        find: 'if (segments.length === 0 && sameForms(forms.forms, path.forms)) return path',
+        replace: '',
+      },
+    ],
+    tests,
+  },
 ]
