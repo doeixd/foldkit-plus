@@ -39,7 +39,7 @@ export const goldenHashes: Readonly<Record<string, Golden>> = {
     hash: 'sha256:715a368b967d9d8d4e57ebe583ab192da0423c3efbcc22a9f7d412a8b0de171c',
   },
   'expr match': {
-    hash: 'sha256:dd40f3db6a717d066c39eab6fecab16a6cecf3131a9b8809090afdf4d491c032',
+    hash: 'sha256:e49a4cb3d903ff1f852617f6c04a7719b51fb436f542749cdec366b88471a7f5',
   },
   'expr derived call': {
     hash: 'sha256:ac694fbb6a883e826aba9a4fc0f96a0b5b04bd3e38e32cc712eac4f0bd40f25a',
@@ -100,8 +100,8 @@ export const goldenHashes: Readonly<Record<string, Golden>> = {
     contract: 'sha256:b53a0058c34100f7ffcadcad11470a1750fef4fa4a076d256d21d603c2f451f1',
   },
   'transition update': {
-    executable: 'sha256:57f4cc8056a7f7bca085af41645317e98ece077333f8c4571375f118afa1d037',
-    contract: 'sha256:a9f7f20d2f186a361a04c846ece1fdbaa65b9cc5c553d1b8c58ea37e93fd8fc2',
+    executable: 'sha256:9e32d93cbe1d8b9671dfb984c213c9534906e1c16f0f09c873352542e856c8ef',
+    contract: 'sha256:ca4ed543f6b0c0ab426fcfac30c9b5d068f736554d874b2216d17a663cf4866c',
   },
   'transition freeze': {
     executable: 'sha256:5518ae5c1bcbd460c9bafe410afddf2b025d0de9eac65cddb7a98395e06984e3',
@@ -120,8 +120,8 @@ export const goldenHashes: Readonly<Record<string, Golden>> = {
     contract: 'sha256:ade3908cdcc18966461d93d83630944196eef26c777918406517ce2df4c4ee6e',
   },
   'machine ledger': {
-    executable: 'sha256:d95aa720201dc07dec20a3aef13220e78d500c0c55a7d93705843c909b9cd721',
-    contract: 'sha256:d67433fcf8adb02d5e4c980fe520182cef94147dc758a5b34234dbb78e5b4b96',
+    executable: 'sha256:e60a116e78882dae134cfbb8e5e23c213c51b318fb75e9a62bab062262a6a78e',
+    contract: 'sha256:c46cc37a0623454c9537993782b1939f839a74174d70e5345ad2c930be7ce592',
   },
   'machine board': {
     executable: 'sha256:d14efc113463cb7480ac063ebfea6f7e79271dd25e62981dd8d46dcc3f0b6de4',
