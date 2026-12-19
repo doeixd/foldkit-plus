@@ -77,6 +77,25 @@ export {
   type SqlPiece,
 } from './sqlPieces.js'
 
+/**
+ * An operand's own refusal, where the operand the kind check refused is one SQL
+ * does not lower: evaluation refuses an operand before its operator reads it,
+ * so the operand's reason is the first (`Str.len(Rec.get(…))` is refused as
+ * `rec.get`, not as a kind `str.len` cannot read). Else the kind refusal.
+ */
+const operandFirst = (
+  refused: LowerUnsupportedError,
+  args: ReadonlyArray<Node.Node>,
+  ctx: LoweringContext,
+): Result.Result<never, LowerUnsupportedError> => {
+  const operand = args.find(arg =>
+    refused.parts.some(part => Option.exists(part.node, node => node === arg)),
+  )
+  return operand === undefined || !Node.$is('Call')(operand)
+    ? Result.fail(refused)
+    : Result.flatMap(ctx.lower(operand), () => Result.fail(refused))
+}
+
 // Primitive lowerers receive arguments, never the call node. lowerAt supplies it
 // for failures of the operation as a whole, preserving a more specific operand.
 const lowerCoreOp = <Id extends Node.CoreOpId>(
@@ -84,8 +103,9 @@ const lowerCoreOp = <Id extends Node.CoreOpId>(
   args: ReadonlyArray<Node.Node>,
   ctx: LoweringContext,
 ): Lowered =>
-  Result.flatMap(checkOperandKinds(id, args), checked =>
-    Result.map(internalOps[id](checked, ctx), markUntyped),
+  Result.flatMap(
+    Result.orElse(checkOperandKinds(id, args), refused => operandFirst(refused, args, ctx)),
+    checked => Result.map(internalOps[id](checked, ctx), markUntyped),
   )
 
 export const sqlOps: Readonly<Record<Node.CoreOpId, SqlLowerer>> = Object.fromEntries(

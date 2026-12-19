@@ -5,14 +5,7 @@
 import { Option, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
 import * as Node from './node.js'
-import {
-  toNode,
-  wrapOver,
-  type EnvOfInput,
-  type ExprInput,
-  type UnionToIntersection,
-  type ValueOfInput,
-} from './ops/core.js'
+import { toNode, wrapOver, type EnvOfEach, type ExprInput, type ValueOfInput } from './ops/core.js'
 import { present } from './schemaAdmits.js'
 import * as Path from './path.js'
 import type { Expr as ExprType, Path as PathType, PathAccessor } from './path.js'
@@ -41,12 +34,13 @@ const nulLabel = (keys: ReadonlyArray<string>): string | undefined => {
   const nul = keys.find(key => key.includes('\u0000'))
   return nul === undefined
     ? undefined
-    : `case label ${JSON.stringify(nul)} holds a NUL character, which Postgres cannot store`
+    : `case label ${JSON.stringify(nul)} holds a NUL character, and a Match refuses a subject holding one, so no value takes this case; remove the case`
 }
 
 /**
  * What is wrong with the case labels `keys` of a `Match` on `on`, or
- * `undefined`: a label holding a NUL character (Postgres cannot store one), a
+ * `undefined`: a label holding a NUL character (no value takes its case, on
+ * any target: evaluation refuses a subject holding a NUL), a
  * label given twice, a label the Schema of `on` cannot hold and, where
  * `exhaustive`, a value of it with no case. A builder throws it; a decoder
  * refuses with it.
@@ -101,10 +95,7 @@ export const match = <
 >(
   on: ExprType<Env, K>,
   cases: Cases & { readonly [P in Exclude<keyof Cases, K>]: never },
-): ExprType<
-  Env & UnionToIntersection<EnvOfInput<Cases[keyof Cases]>>,
-  ValueOfInput<Cases[keyof Cases]>
-> => {
+): ExprType<Env & EnvOfEach<Cases[keyof Cases]>, ValueOfInput<Cases[keyof Cases]>> => {
   const entries = Object.entries(cases)
   checkCases(
     'match',
@@ -137,7 +128,7 @@ export const matchOrElse = <
   cases: Cases,
   otherwise: ExprInput<EF, F>,
 ): ExprType<
-  Env & UnionToIntersection<EnvOfInput<Exclude<Cases[keyof Cases], undefined>>> & EF,
+  Env & EnvOfEach<Exclude<Cases[keyof Cases], undefined>> & EF,
   ValueOfInput<Exclude<Cases[keyof Cases], undefined>> | F
 > => {
   const entries = Object.entries(cases).filter(([, branch]) => branch !== undefined)
@@ -294,7 +285,7 @@ export const matchTagsExhaustive = <
         : never
   },
   ..._discriminant: [DiscriminantKey<U>] extends [never] ? [never] : []
-): ExprType<Env & UnionToIntersection<EnvOfInput<R[keyof R]>>, ValueOfInput<R[keyof R]>> =>
+): ExprType<Env & EnvOfEach<R[keyof R]>, ValueOfInput<R[keyof R]>> =>
   // cast: cases maps each tag to its own narrowed handler; buildTagMatch takes them as one record, and a handler is contravariant in its variant.
   wrapOver(...buildTagMatch('matchTagsExhaustive', on, cases as never, Option.none()))
 
@@ -324,7 +315,7 @@ export const matchTags = <
   otherwise: ExprInput<EF, F>,
   ..._discriminant: [DiscriminantKey<Exclude<U, null>>] extends [never] ? [never] : []
 ): ExprType<
-  Env & UnionToIntersection<EnvOfInput<Exclude<R[keyof R], undefined>>> & EF,
+  Env & EnvOfEach<Exclude<R[keyof R], undefined>> & EF,
   ValueOfInput<Exclude<R[keyof R], undefined>> | F
 > =>
   // cast: cases maps each tag to its own narrowed handler; buildTagMatch takes them as one record, and a handler is contravariant in its variant.

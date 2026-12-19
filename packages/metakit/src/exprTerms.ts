@@ -14,11 +14,10 @@ import {
   toNode,
   wrap,
   wrapOver,
-  type EnvOfInput,
+  type EnvOfEach,
   type ExprInput,
   type NullIn,
   type NullOf,
-  type UnionToIntersection,
 } from './ops/core.js'
 import { readsOfNode } from './ops/reads.js'
 import * as Path from './path.js'
@@ -40,10 +39,6 @@ export type PlainLiteral =
 export const lit = <const A extends PlainLiteral>(value: A): ExprType<unknown, A> =>
   wrap(literal(value))
 
-type TupleEnv<Terms extends ReadonlyArray<ExprInput<never, unknown>>> = Terms extends readonly []
-  ? unknown
-  : UnionToIntersection<EnvOfInput<Terms[number]>>
-
 /** Balance the tree without changing leaf order, so the first refusal still wins. */
 const joined = (
   op: Node.Op,
@@ -61,13 +56,13 @@ const joined = (
 /** Conjunction in a balanced tree, preserving term order (empty = `true`). */
 export const all = <const Terms extends ReadonlyArray<ExprInput<never, boolean | null>>>(
   ...terms: Terms
-): ExprType<TupleEnv<Terms>, boolean | NullOf<Terms[number]>> =>
+): ExprType<EnvOfEach<Terms[number]>, boolean | NullOf<Terms[number]>> =>
   wrap(joined(Bool.andOp, true, terms))
 
 /** Disjunction in a balanced tree, preserving term order (empty = `false`). */
 export const any = <const Terms extends ReadonlyArray<ExprInput<never, boolean | null>>>(
   ...terms: Terms
-): ExprType<TupleEnv<Terms>, boolean | NullOf<Terms[number]>> =>
+): ExprType<EnvOfEach<Terms[number]>, boolean | NullOf<Terms[number]>> =>
   wrap(joined(Bool.orOp, false, terms))
 
 /** Logical negation. */
