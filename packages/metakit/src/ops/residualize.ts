@@ -65,14 +65,16 @@ import { nullBesideUnrefused, rewrite } from './laws.js'
 import { lookupHeld, lookupPartial, lookupRead } from './partial.js'
 import { reading } from '../copyWalk.js'
 import type { ForeignRewritePolicy } from './rewritePolicy.js'
-import { nodeListAst } from '../nodeListAst.js'
+import { nodeListAst } from '../writeHoldsJoin.js'
 
 /**
  * The arguments of a call left partly unknown, with the list operand kept as given where the op
- * writes through that node's Schema (`arr.with`, `arr.append`) and a literal would drop it: the
- * residual writes as the call does, refusing the null a text element refuses and keeping a set
- * element a set. A call whose arguments are all known folds with its
- * given nodes (`applyCallOp`), so it is not this case.
+ * writes through that node's Schema (`arr.with`, `arr.append`) and its residual is not a read,
+ * which alone carries a Schema whatever is known: a literal, or a node that may hold one (an `If`
+ * whose arms were read, an `arr.at` or `keep` of a known list) would drop it. The residual writes
+ * as the call does, refusing the null a text element refuses and keeping a set element a set.
+ * The judge keeps the same operand (`keptOperand`). A call whose arguments are all known folds
+ * with its given nodes (`applyCallOp`), so it is not this case.
  */
 const keepReadOperand = (
   op: Node.AnyOp,
@@ -82,7 +84,7 @@ const keepReadOperand = (
   !Node.isForeign(op) &&
   readsArgNodes(op) &&
   nextArgs.length > 0 &&
-  Node.$is('Lit')(nextArgs[0]!) &&
+  !Node.$is('Path')(nextArgs[0]!) &&
   Option.isSome(nodeListAst(args[0]!))
     ? [args[0]!, ...nextArgs.slice(1)]
     : nextArgs

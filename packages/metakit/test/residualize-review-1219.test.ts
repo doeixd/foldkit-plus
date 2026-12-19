@@ -7,7 +7,8 @@
  */
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Node, Opt, Ord, Path, Verdict } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Node, Opt, Ord, Path, Sets, Verdict } from '@doeixd/metakit'
+import { Text } from '@doeixd/metakit/domain'
 import { evalNode, judgeNode, residualizeNode, sameAnswer } from '@doeixd/metakit/build'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Relation from '@doeixd/metakit/relation'
@@ -258,5 +259,49 @@ describe('L1: related rows under a fold element are read through the read-once w
     const verdict = judgeNode(expr.node, env)
     expect(calls).toBe(0)
     expect(Verdict.isUnknown(verdict)).toBe(true)
+  })
+})
+
+describe('H5: a list operand keeps its Schema through a residual node', () => {
+  const Env = Schema.Struct({
+    ta: Schema.Array(Text.schema),
+    tb: Schema.Array(Text.schema),
+    tl: Schema.Array(Schema.Array(Text.schema)),
+    oa: Schema.Array(Schema.Option(Schema.Int)),
+    ob: Schema.Array(Schema.Option(Schema.Int)),
+    sa: Schema.Array(Sets.of(Text.schema)),
+    sb: Schema.Array(Sets.of(Text.schema)),
+    c: Schema.Boolean,
+    i: Schema.Int,
+    k: Schema.String,
+    t: Schema.NullOr(Text.schema),
+    el: Schema.Array(Text.schema),
+  })
+  const $ = Path.forSchema(Env)
+  const known = {
+    ta: ['x'],
+    tb: ['y'],
+    tl: [['x']],
+    oa: [Option.some(1)],
+    ob: [Option.none()],
+    sa: [new Set(['q'])],
+    sb: [new Set(['r'])],
+    el: ['b', 'a'],
+  }
+  const full = { ...known, c: true, i: 0, k: 'x', t: null }
+  const operands = [
+    ['If over text lists', Expr.when($.c, { then: $.ta, else: $.tb }).node, $.t.node],
+    ['arr.at of a list of text lists', Arr.at($.tl, $.i).node, $.t.node],
+    ['keep of a text list', Arr.keep($.ta, each => Eq.is(each, $.k)).node, $.t.node],
+    ['If over Option lists', Expr.when($.c, { then: $.oa, else: $.ob }).node, $.t.node],
+    ['If over lists of sets', Expr.when($.c, { then: $.sa, else: $.sb }).node, $.el.node],
+  ] as const
+  it.each(operands)('%s', (_name, list, value) => {
+    expectAgrees(Node.Call({ op: Arr.appendOp, args: [list, value] }), known, full)
+    expectAgrees(
+      Node.Call({ op: Arr.withOp, args: [list, Node.Lit({ value: 0 }), value] }),
+      known,
+      full,
+    )
   })
 })

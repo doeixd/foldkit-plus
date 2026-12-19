@@ -16,7 +16,7 @@ import {
   readsArgNodes,
   type ForeignImplementations,
 } from './eval.js'
-import { nodeListAst } from '../nodeListAst.js'
+import { nodeListAst } from '../writeHoldsJoin.js'
 import {
   createEvidenceTracker,
   decideIfCondWithFacts,
@@ -280,8 +280,9 @@ const nodeCannotRefuse = (node: Node.Node): boolean =>
 
 /**
  * The parts of a call left partly open, with its list operand kept whole where the op writes
- * through that operand's Schema and its value alone would drop it, as residualize keeps it
- * (`keepReadOperand`): what is left reads that operand again.
+ * through that operand's Schema and what is left of it is not a read (a value, or an open term
+ * that may have dropped it), as residualize keeps it (`keepReadOperand`): what is left reads that
+ * operand again.
  */
 const keptOperand = (
   op: Node.AnyOp,
@@ -292,7 +293,7 @@ const keptOperand = (
   !Node.isForeign(op) &&
   readsArgNodes(op) &&
   judged.length > 0 &&
-  !isLeftover(judged[0]) &&
+  !(isLeftover(judged[0]) && judged[0].path !== undefined) &&
   judged.some(isLeftover) &&
   Option.isSome(nodeListAst(args[0]!))
     ? [leftoverOfNode(args[0]!, foreign), ...judged.slice(1)]
