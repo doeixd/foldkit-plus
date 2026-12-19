@@ -139,6 +139,17 @@ export default [
     tests,
   },
   {
+    name: 'CRLF output is read as it comes',
+    edits: [
+      {
+        file: attribute,
+        find: "const output = raw.replaceAll('\\r\\n', '\\n')",
+        replace: 'const output = raw',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'an attributed failure fails the gate',
     edits: [
       {

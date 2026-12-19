@@ -185,7 +185,7 @@ describe('whose failure it is: this commit, or another session’s uncommitted c
     const output = block(census, '+   "sameLawAnswer",')
     expect(whose('census:base-boundary', output, [theirs], [census], exported)).toEqual(expected)
     const inventory =
-      'Error: Kernel exports of @doeixd/metakit/build without a class, or classes of no export: sameLawAnswer'
+      'Error: Kernel exports of @doeixd/metakit/build without a class, or classes of no export: sameLawAnswer\r\n    at x\r\n'
     expect(whose('inventory', inventory, [theirs], undefined, exported)).toEqual(expected)
   })
 

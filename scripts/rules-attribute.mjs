@@ -131,7 +131,9 @@ const lineFindings = (output, known) =>
  * A failed check's findings: for a census, `files` are its test files; for
  * `mutate`, its spec lines; for any other, its lines that start with a file.
  */
-export const findingsOf = ({ name, output, files, committed, foreign, exporters = exportersIn }) => {
+export const findingsOf = ({ name, output: raw, files, committed, foreign, exporters = exportersIn }) => {
+  // A Windows child writes CRLF, and `.` does not cross the CR.
+  const output = raw.replaceAll('\r\n', '\n')
   const known = path => committed.has(path) || foreign.has(path) || existsSync(join(root, path))
   if (files !== undefined) return censusFindings(output, files, known, foreign, exporters)
   if (name === 'mutate') return mutateFindings(output, known)
