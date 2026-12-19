@@ -1,6 +1,7 @@
-import { Option, Result, Schema } from 'effect'
+import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as Machine from '@doeixd/metakit/machine'
+import * as Temporal from '@doeixd/metakit/temporal'
 import {
   gameTree,
   Mark,
@@ -57,5 +58,28 @@ describe('tictactoe 2×2: the whole game tree', () => {
   it('has Drawn reachable in the phase graph, though no game reaches it', () => {
     expect(Machine.reachability(TicTacToe2x2Machine).unreachable).toEqual([])
     expect(Machine.diagram(TicTacToe2x2Machine)).toContain('Playing --> Drawn: Play')
+  })
+
+  it('agrees with Temporal.explore, whose complete walk never takes the edge into Drawn', async () => {
+    const { stats } = await Effect.runPromise(Temporal.explore(TicTacToe2x2Machine))
+    const distinct = new Set(all.map(node => node.state.board.join(','))).size
+    expect(stats.statesVisited).toBe(distinct)
+    expect(stats.exhausted && stats.exhaustiveInputs).toBe(true)
+    const coverage = Option.getOrThrow(stats.phaseCoverage)
+    const edge = (e: {
+      readonly phase: { readonly name: string }
+      readonly to: { readonly name: string }
+    }) => `${e.phase.name} -> ${e.to.name}`
+    expect(coverage.uncovered.map(edge)).toEqual(['Playing -> Drawn'])
+    expect(coverage.covered.map(e => [edge(e), e.count])).toEqual(
+      expect.arrayContaining([
+        ['Playing -> Won', leaves.length],
+        ['Playing -> Playing', all.length - 1 - leaves.length],
+      ]),
+    )
+    // Every dead end is a won game: the walk lists them, and cannot yet say they are finished (row 286 C).
+    expect(stats.deadEnds.map(end => end.state.phase)).toEqual(
+      Array.from({ length: stats.deadEnds.length }, () => phase.Won.name),
+    )
   })
 })

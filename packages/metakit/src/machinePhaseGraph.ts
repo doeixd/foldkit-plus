@@ -346,8 +346,10 @@ const reachabilityOf = (
  * leave, and each placed child's. It follows edges between phases and reads
  * no guard, so a phase it calls unreachable is (no transition but those
  * built with `from` moves the phase), while one it reaches may still be
- * guarded off. A machine with phases and no start is refused unless `from`
- * gives the states to begin in.
+ * guarded off. `Temporal.explore` asks the guards: it walks the states the
+ * machine reaches, and its `phaseCoverage.uncovered` lists each edge no step
+ * took. A machine with phases and no start is refused unless `from` gives the
+ * states to begin in.
  */
 export const reachability = <State, Transitions extends Readonly<Record<string, unknown>>>(
   machine: Machine<State, Transitions>,
