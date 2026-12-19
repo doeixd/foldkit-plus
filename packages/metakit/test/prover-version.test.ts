@@ -15,7 +15,7 @@ import { PROVER } from '../src/prove/evidence.js'
 
 const recorded = {
   version: 'prove@5',
-  sources: 'bc78dcb53e5c1c8da8a9a74d69f2ab274df615a5d011544c62fe1e4f18e03c81',
+  sources: '030aef15933c8c22f916d2e41fac07c7d752a4ee1dec8470d41b24d75568a5da',
 }
 
 const src = fileURLToPath(new URL('../src', import.meta.url))

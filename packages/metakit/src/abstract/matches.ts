@@ -9,7 +9,7 @@ export const resolveMatchArm = (node: Node.Match, value: unknown): Option.Option
   if (Node.holdsNul([value])) return Option.none()
   const held = Node.textIdentity(value)
   for (const [k, arm] of node.cases) {
-    if (Node.wellFormed(k) === held) return Option.some(arm)
+    if (Node.textIdentity(k) === held) return Option.some(arm)
   }
   return node.otherwise
 }

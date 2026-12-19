@@ -43,10 +43,10 @@ export const isDistinctSetExpr = (
       ) {
         return false
       }
-      const norm = (el: string | number | boolean) =>
-        typeof el === 'string' ? Node.wellFormed(el) : Object.is(el, -0) ? 0 : el
+      // Each element as the kernel keys it, so two the kernel calls one are not distinct.
       for (let i = 1; i < value.length; i++) {
-        if (compareCanonical(norm(value[i - 1]!), norm(value[i]!)) >= 0) return false
+        const order = compareCanonical(Node.textIdentity(value[i - 1]), Node.textIdentity(value[i]))
+        if (order >= 0) return false
       }
       return true
     },
