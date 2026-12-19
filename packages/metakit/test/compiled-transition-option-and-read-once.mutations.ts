@@ -16,10 +16,8 @@ export default [
     edits: [
       {
         file: '../src/copyWalk.ts',
-        find: '      state.reads === undefined
-        ? copy(',
-        replace: '      true
-        ? copy(',
+        find: '      state.reads === undefined\n        ? copy(',
+        replace: '      true\n        ? copy(',
       },
     ],
     tests: [...tests, 'packages/metakit/test/footprint-agreement.test.ts'],
