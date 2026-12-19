@@ -1792,6 +1792,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `refusedForEquality` | const |
 | `relatedSegment` | const |
 | `rewriteReads` | const |
+| `rootOf` | const |
 | `rowsBody` | const |
 | `rowsFolds` | const |
 | `rowsSource` | const |
@@ -1803,6 +1804,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `unportable` | const |
 | `unsupported` | const |
 | `wellFormed` | const |
+| `withEach` | const |
 
 ## `@doeixd/metakit/num`
 
