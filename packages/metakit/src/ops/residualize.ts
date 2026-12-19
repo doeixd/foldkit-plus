@@ -65,7 +65,7 @@ import { nullBesideUnrefused, rewrite } from './laws.js'
 import { lookupHeld, lookupPartial, lookupRead } from './partial.js'
 import { reading } from '../copyWalk.js'
 import type { ForeignRewritePolicy } from './rewritePolicy.js'
-import { nodeListAst } from '../writeHoldsJoin.js'
+import { nodeListAst } from '../nodeListAst.js'
 
 /**
  * The arguments of a call left partly unknown, with the list operand kept as given where the op

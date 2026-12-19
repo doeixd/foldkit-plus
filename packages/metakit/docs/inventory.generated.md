@@ -1509,6 +1509,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `isTable` | const |
 | `keep` | const |
 | `keepsTag` | const |
+| `keptRow` | const |
 | `keyOf` | const |
 | `keyed` | const |
 | `keyedRows` | const |
