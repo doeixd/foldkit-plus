@@ -43,16 +43,6 @@ const raised = [
     ],
   },
   {
-    name: 'absence boundary: operationDerived walks held values itself again (dcbfa51f1)',
-    target: 'operationDerived.ts',
-    pairs: [
-      [
-        "!Node.isRefusal(value) && refusedForSet('derived', value) === undefined",
-        '!Node.isRefusal(value) && (!Option.isOption(value) || Option.isNone(value))',
-      ],
-    ],
-  },
-  {
     name: 'absence boundary: fnGuardPlan asks null and undefined of its unions itself again (dcbfa51f1)',
     target: 'fnGuardPlan.ts',
     pairs: [

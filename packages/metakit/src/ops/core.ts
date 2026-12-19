@@ -91,8 +91,9 @@ export const isExpr = (value: unknown): value is Expr<never, unknown> =>
 
 /**
  * The record Schemas an expression knows for nodes inside it, by node identity, until a node
- * carries its type (W12 item 69 phase 6). They ride on the expression, never on the node: one
- * node can sit in two expressions that know it by different Schemas (row 270 J).
+ * carries its type. They ride on the expression, never on the node: one node can sit in two
+ * expressions that know it by different Schemas, and a Schema written onto the node would let
+ * the later overwrite the earlier.
  */
 const RecordSchemasKey: unique symbol = Symbol.for('metakit/Rec.schemas')
 

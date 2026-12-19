@@ -7,7 +7,7 @@ import { orOp } from './ops/bool.js'
 import { wrap } from './ops/core.js'
 import type { ForeignImplementations } from './ops/eval.js'
 import { cannotRefuse } from './ops/kind.js'
-import { refusedForSet } from './nodeText.js'
+import { isPlainObject } from './plain.js'
 import { isFiniteNumber, isText, present } from './schemaAdmits.js'
 import { isNullOp } from './ops/optOps.js'
 import { readsOfNode } from './ops/reads.js'
@@ -254,9 +254,28 @@ const anyNull = (args: ReadonlyArray<Node.Node>): Node.Node =>
     .map<Node.Node>(value => Node.Call({ op: isNullOp, args: [value] }))
     .reduce((left, right) => Node.Call({ op: orOp, args: [left, right] }))
 
-/** No refusal, non-finite number or text holding a NUL at any depth: the held-value screen's walk. */
-const isAdmittedValue = (value: unknown): boolean =>
-  !Node.isRefusal(value) && refusedForSet('derived', value) === undefined
+const isAdmittedValue = (value: unknown, seen: Set<object> = new Set()): boolean => {
+  if (typeof value === 'number') return Number.isFinite(value)
+  if (typeof value === 'string') return !value.includes('\u0000')
+  if (value === null || value === undefined || typeof value !== 'object') return true
+  if (Node.isRefusal(value)) return false
+  if (seen.has(value)) return true
+  seen.add(value)
+  if (Option.isOption(value)) {
+    return Option.isSome(value) ? isAdmittedValue(value.value, seen) : true
+  }
+  if (Array.isArray(value)) return value.every(item => isAdmittedValue(item, seen))
+  if (value instanceof Set) {
+    for (const item of value) {
+      if (!isAdmittedValue(item, seen)) return false
+    }
+    return true
+  }
+  if (isPlainObject(value)) {
+    return Object.keys(value).every(key => isAdmittedValue(value[key], seen))
+  }
+  return !Node.holdsNul([value])
+}
 
 const isAdmittedAst = (ast: SchemaAST.AST, seen: Set<SchemaAST.AST> = new Set()): boolean => {
   if (seen.has(ast)) return false

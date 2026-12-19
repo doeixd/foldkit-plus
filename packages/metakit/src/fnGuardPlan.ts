@@ -1,6 +1,5 @@
 import { Option, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
-import { flatUnion } from './absenceShape.js'
 import { CheckMeaning, readCheck } from './schemaChecks.js'
 import { rulesOfExact, type UnreadCheck } from './exprRules.js'
 import * as Node from './node.js'
@@ -107,10 +106,14 @@ const compare = (op: typeof isOp | typeof inOp, target: Node.Node, value: unknow
 const nullishMember = (ast: SchemaAST.AST): boolean =>
   SchemaAST.isNull(ast) || SchemaAST.isUndefined(ast)
 
+const admitsAnyValue = (ast: SchemaAST.AST): boolean =>
+  SchemaAST.isAny(ast) ||
+  SchemaAST.isUnknown(ast) ||
+  (SchemaAST.isUnion(ast) && ast.types.some(admitsAnyValue))
+
 /** The value `null` itself is admitted: a null member (the kernel's `null` form), or `Any` or `Unknown`. */
 const admitsExplicitNull = (ast: SchemaAST.AST): boolean =>
-  absenceOf(ast).forms.null ||
-  flatUnion(ast).some(member => SchemaAST.isAny(member) || SchemaAST.isUnknown(member))
+  absenceOf(ast).forms.null || admitsAnyValue(ast)
 
 type ValueType = 'string' | 'number' | 'boolean' | 'object'
 

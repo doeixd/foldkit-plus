@@ -187,6 +187,12 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
     ),
   },
   'operationDerived.ts': {
+    // A copy of nodeText's held-value screen (`refusedForSet`), which no door here reaches: it
+    // leaves when that screen is reachable from here.
+    'Option.isOption': heldValue(
+      1,
+      "looks inside a held Option for a non-finite number or a NUL text, asking whether a literal can be refused by a foreign call's own screen",
+    ),
     'SchemaAST.isOptional': keyOmitted(
       1,
       'decides whether a null literal given for an argument that may be left out is passed as a present key',
