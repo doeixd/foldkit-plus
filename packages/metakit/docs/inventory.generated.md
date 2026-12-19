@@ -1495,11 +1495,11 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `gte` | const |
 | `guardRefused` | const |
 | `hold` | const |
-| `holdsNul` | const |
 | `ill` | const |
 | `is` | const |
 | `isIn` | const |
 | `isNull` | const |
+| `isOption` | const |
 | `isTable` | const |
 | `keep` | const |
 | `keepsTag` | const |
@@ -1513,6 +1513,8 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `mul` | const |
 | `neg` | const |
 | `not` | const |
+| `nulRefusal` | const |
+| `optionSet` | const |
 | `or` | const |
 | `patch` | const |
 | `pin` | const |
@@ -1535,9 +1537,11 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `textGte` | const |
 | `textLt` | const |
 | `textLte` | const |
+| `toOption` | const |
 | `trim` | const |
 | `unguarded` | const |
 | `unmatched` | const |
+| `unwrapOption` | const |
 | `upperAscii` | const |
 | `variant` | const |
 | `written` | const |

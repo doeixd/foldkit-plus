@@ -5,7 +5,7 @@
  * condition's branch. It imports only `platform.ts`, whose functions it calls
  * as they were when MetaKit loaded.
  */
-import { heldBy, isEffectOption } from './loweredOption.js'
+import { effectOption, optionOf, type OptionRead, type PlainOption } from './loweredOption.js'
 import { isTable, readerOf } from './loweredTable.js'
 import {
   append,
@@ -344,29 +344,68 @@ const canonicalSet = (set: object, seen: Marks = marks()): ReadonlyArray<unknown
   return out
 }
 
-/** Whether `value` holds text with a NUL, at any depth of arrays, sets, keyed tables, plain records and Effect Options. */
-export const holdsNul = (value: unknown, seen: Marks = marks()): boolean => {
-  if (typeof value === 'string') return hasNul(value)
-  if (value === null || typeof value !== 'object' || seen.has(value)) return false
+/** The refusal of an Option whose tag or held value is an accessor, which no reader runs. */
+const accessorRefusal = (at: string): Refusal =>
+  new Refusal(
+    'unsupported',
+    at,
+    'an Option whose tag or value is an accessor, which no reader runs',
+  )
+
+/** What `option` holds as a read gives it: null for a `None`; refused where reading it would run an accessor. */
+export const heldOf = (at: string, option: OptionRead): unknown => {
+  switch (option.read) {
+    case 'none':
+      return null
+    case 'some':
+      return option.held
+    case 'accessor':
+      throw accessorRefusal(at)
+  }
+}
+
+/** The refusal a text operator gives `value`: text holding a NUL, at any depth of arrays, sets, keyed tables, plain records and Effect Options. */
+export const nulRefusal = (
+  at: string,
+  value: unknown,
+  seen: Marks = marks(),
+): Refusal | undefined => {
+  if (typeof value === 'string') return hasNul(value) ? unportable(at) : undefined
+  if (value === null || typeof value !== 'object' || seen.has(value)) return undefined
   seen.add(value)
-  if (isEffectOption(value)) {
-    const held = heldBy(value)
-    return held !== undefined && holdsNul(held.value, seen)
+  const option = effectOption(value)
+  if (option !== undefined) {
+    switch (option.read) {
+      case 'none':
+        return undefined
+      case 'some':
+        return nulRefusal(at, option.held, seen)
+      case 'accessor':
+        return accessorRefusal(at)
+    }
   }
   const items = isSetObject(value) ? setItems(value) : tableRows(value)
   if (items !== undefined) {
-    for (let index = 0; index < items.length; index++) if (holdsNul(items[index], seen)) return true
-    return false
+    for (let index = 0; index < items.length; index++) {
+      const refused = nulRefusal(at, items[index], seen)
+      if (refused !== undefined) return refused
+    }
+    return undefined
   }
   if (isArray(value)) {
-    for (let index = 0; index < value.length; index++) if (holdsNul(value[index], seen)) return true
-    return false
+    for (let index = 0; index < value.length; index++) {
+      const refused = nulRefusal(at, value[index], seen)
+      if (refused !== undefined) return refused
+    }
+    return undefined
   }
-  if (!isPlain(value)) return false
+  if (!isPlain(value)) return undefined
   const keys = ownNames(value)
-  for (let at = 0; at < keys.length; at++)
-    if (holdsNul((value as Record<string, unknown>)[keys[at]!], seen)) return true
-  return false
+  for (let each = 0; each < keys.length; each++) {
+    const refused = nulRefusal(at, (value as Record<string, unknown>)[keys[each]!], seen)
+    if (refused !== undefined) return refused
+  }
+  return undefined
 }
 
 /** The refusal equality gives `value`: text holding a NUL or NaN, at any depth. */
@@ -379,9 +418,16 @@ export const equalityRefusal = (
   if (typeof value === 'number') return objectIs(value, NaN) ? unordered(at) : undefined
   if (value === null || typeof value !== 'object' || seen.has(value)) return undefined
   seen.add(value)
-  if (isEffectOption(value)) {
-    const held = heldBy(value)
-    return held === undefined ? undefined : equalityRefusal(at, held.value, seen)
+  const option = effectOption(value)
+  if (option !== undefined) {
+    switch (option.read) {
+      case 'none':
+        return undefined
+      case 'some':
+        return equalityRefusal(at, option.held, seen)
+      case 'accessor':
+        return accessorRefusal(at)
+    }
   }
   const items = isSetObject(value) ? setItems(value) : tableRows(value)
   if (items !== undefined) {
@@ -494,6 +540,26 @@ export const at = (from: unknown, key: string): unknown => {
   return hasOwn(from, key) ? (from as Record<string, unknown>)[key] : null
 }
 
+/** Whether `value` is an Option in a form a page may hold it in (`loweredOption.optionOf`). */
+export const isOption = (value: unknown): boolean => optionOf(value) !== undefined
+
+/** One read at a place whose Schema declares an Option: what the Option holds, null for a `None`; any other value as it is. */
+export const unwrapOption = (value: unknown): unknown => {
+  const option = optionOf(value)
+  return option === undefined ? value : heldOf('path', option)
+}
+
+/** `value` held as a page's plain Option: null and undefined as a `None`. */
+export const toOption = (value: unknown): PlainOption =>
+  value === null || value === undefined ? { _tag: 'None' } : { _tag: 'Some', value }
+
+/** What a write of `value` stores where `held` is: `held` itself where it is an Option already holding `value`, `value` as an Option where `held` is one, and `value` otherwise. */
+export const optionSet = (held: unknown, value: unknown): unknown => {
+  const option = optionOf(held)
+  if (option === undefined) return value
+  return objectIs(heldOf('path', option), value) ? held : toOption(value)
+}
+
 /** A read's value as evaluation gives it: absent is null, -0 is 0, and a Set is its canonical sorted array. */
 export const read = (value: unknown): unknown =>
   value === undefined ? null : value === 0 ? 0 : isSet(value) ? canonicalSet(value) : value
@@ -508,7 +574,8 @@ export const branch = (cond: unknown): boolean | null => {
 
 /** A `Match`'s subject as its cases name values: text made well formed; refused where it holds a NUL. */
 export const subject = (target: unknown): unknown => {
-  if (holdsNul(target)) throw unportable('match')
+  const refused = nulRefusal('match', target)
+  if (refused !== undefined) throw refused
   return typeof target === 'string' ? wellFormed(target) : target
 }
 

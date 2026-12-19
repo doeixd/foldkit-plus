@@ -4,9 +4,9 @@
  */
 import {
   equalityRefusal,
-  holdsNul,
   ill,
   MAX,
+  nulRefusal,
   Refusal,
   same,
   screenEquality,
@@ -147,7 +147,10 @@ const textual = <A>(
   args: ReadonlyArray<unknown>,
   decide: (texts: ReadonlyArray<string>) => A,
 ): A | null => {
-  for (const value of args) if (value !== null && holdsNul(value)) throw unportable(id)
+  for (const value of args) {
+    const refused = value === null ? undefined : nulRefusal(id, value)
+    if (refused !== undefined) throw refused
+  }
   if (args.includes(null)) return null
   const other = args.find(arg => typeof arg !== 'string')
   if (other !== undefined) throw ill(id, 'a string', other)

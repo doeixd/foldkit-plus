@@ -14,8 +14,23 @@ import {
   rowAt,
   type Parts,
 } from './keyedTable.js'
-import { equalityRefusal, ill, isPlain, isRefusal, Refusal, wellFormed } from './loweredBase.js'
-import { isEffectOption as carriesOption } from './loweredOption.js'
+import {
+  equalityRefusal,
+  heldOf,
+  ill,
+  isPlain,
+  isRefusal,
+  Refusal,
+  wellFormed,
+} from './loweredBase.js'
+import {
+  effectOption,
+  jsonOption,
+  optionOf,
+  plainOption,
+  type OptionRead,
+  type PlainOption,
+} from './loweredOption.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
 
 /** Which row fields form a structured key (`Key.by`), as plain JSON data. */
@@ -80,7 +95,6 @@ interface TableCodec {
 
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/
-const TAG_KEY = '_tag'
 
 /** Sentinel returned by `unwrapSome` when a value is not a `Some` option. */
 export const NOT_SOME: unique symbol = Symbol('not-some')
@@ -165,30 +179,18 @@ const byCodeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 
 export const readOwn = (value: object, field: string): unknown =>
   Object.hasOwn(value, field) ? (value as Readonly<Record<string, unknown>>)[field] : undefined
 
-export const isEffectOption = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === 'object' && value !== null && carriesOption(value)
+export const isEffectOption = (value: unknown): boolean =>
+  typeof value === 'object' && value !== null && effectOption(value) !== undefined
 
-export const isJsonEffectOption = (value: unknown): value is Readonly<Record<string, unknown>> => {
-  if (typeof value !== 'object' || value === null || !isPlain(value)) return false
-  if (readOwn(value, '_id') !== 'Option') return false
-  const tag = readOwn(value, TAG_KEY)
-  const keys = Object.keys(value)
-  if (tag === 'None') return keys.length === 2
-  return tag === 'Some' && Object.hasOwn(value, 'value') && keys.length === 3
-}
+export const isJsonEffectOption = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  jsonOption(value) !== undefined
 
 /** Whether `value` is unambiguously an Effect `Option` (live or `Option.toJSON()`), never a plain user struct. */
 export const isExplicitOption = (value: unknown): boolean =>
   isEffectOption(value) || isJsonEffectOption(value)
 
 /** Whether `value` is a cold-page plain `Option` (`{ _tag: 'None' }` or `{ _tag: 'Some', value }`). */
-export const isPlainOption = (value: unknown): boolean => {
-  if (typeof value !== 'object' || value === null || !isPlain(value)) return false
-  const tag = readOwn(value, TAG_KEY)
-  const keys = Object.keys(value)
-  if (tag === 'None') return keys.length === 1
-  return tag === 'Some' && Object.hasOwn(value, 'value') && keys.length === 2
-}
+export const isPlainOption = (value: unknown): boolean => plainOption(value) !== undefined
 
 /** Whether `value` is an `Option` container (plain, JSON-serialized Effect, or live Effect `Option`). */
 export const isOptionShape = (value: unknown): boolean =>
@@ -196,14 +198,8 @@ export const isOptionShape = (value: unknown): boolean =>
 
 /** The wrapped value when `value` is a `Some` option (plain, JSON-Effect or live Effect), else `NOT_SOME`. */
 export const unwrapSome = (value: unknown): unknown => {
-  if (isEffectOption(value)) {
-    return value[TAG_KEY] === 'Some' ? value.value : NOT_SOME
-  }
-  if (isPlainOption(value) || isJsonEffectOption(value)) {
-    const record = value as Readonly<Record<string, unknown>>
-    return readOwn(record, TAG_KEY) === 'Some' ? record.value : NOT_SOME
-  }
-  return NOT_SOME
+  const option = optionOf(value) ?? jsonOption(value)
+  return option === undefined || option.read === 'none' ? NOT_SOME : heldOf('keyed', option)
 }
 
 /** The canonical key string for a structured key value, matching `Key.encode` (`hash.ts` canonical JSON with `-0` as `0`). */
@@ -381,11 +377,8 @@ const decodeWireRecord = (
     }
     return decodeWireValue(inner, convertJsonOptions)
   }
-  if (convertJsonOptions && isJsonEffectOption(record)) {
-    return readOwn(record, TAG_KEY) === 'Some'
-      ? { _tag: 'Some', value: decodeWireValue(record.value, true) }
-      : { _tag: 'None' }
-  }
+  const json = convertJsonOptions ? jsonOption(record) : undefined
+  if (json !== undefined) return decodedOption(json, true)
   let next: Record<string, unknown> | undefined
   for (const key of Object.keys(record)) {
     const decoded = decodeWireValue(record[key], convertJsonOptions)
@@ -395,6 +388,12 @@ const decodeWireRecord = (
     }
   }
   return next ?? record
+}
+
+/** `option` as a page's plain Option, what it holds decoded; refused where that is an accessor. */
+const decodedOption = (option: OptionRead, convertJsonOptions: boolean): PlainOption => {
+  if (option.read === 'none') return { _tag: 'None' }
+  return { _tag: 'Some', value: decodeWireValue(heldOf('keyed', option), convertJsonOptions) }
 }
 
 const decodeWireValue = (value: unknown, convertJsonOptions: boolean): unknown => {
@@ -411,11 +410,8 @@ const decodeWireValue = (value: unknown, convertJsonOptions: boolean): unknown =
     }
     return nextRows === undefined ? value : rebuildTable(value, nextRows)
   }
-  if (isEffectOption(value)) {
-    return value[TAG_KEY] === 'Some'
-      ? { _tag: 'Some', value: decodeWireValue(value.value, convertJsonOptions) }
-      : { _tag: 'None' }
-  }
+  const option = effectOption(value)
+  if (option !== undefined) return decodedOption(option, convertJsonOptions)
   if (Array.isArray(value)) {
     let next: Array<unknown> | undefined
     for (let i = 0; i < value.length; i++) {

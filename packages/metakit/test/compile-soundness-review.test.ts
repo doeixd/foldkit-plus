@@ -246,8 +246,8 @@ describe('Compile & lowered runtime soundness review (H1–H8, M1–M2)', () => 
       expect(compNaN.ok).toBe(false)
       if (!compNaN.ok) expect(compNaN.refusal.reason).toBe('non-finite')
 
-      expect(Lowered.holdsNul(nulTable)).toBe(true)
-      expect(Lowered.holdsNul(new Set(['x\0y']))).toBe(true)
+      expect(Lowered.nulRefusal('match', nulTable)?.reason).toBe('unportable')
+      expect(Lowered.nulRefusal('match', new Set(['x\0y']))?.reason).toBe('unportable')
     })
   })
 

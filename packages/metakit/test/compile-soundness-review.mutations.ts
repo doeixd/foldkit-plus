@@ -1,7 +1,7 @@
 const tests = ['packages/metakit/test/compile-soundness-review.test.ts']
 
 const loweredOps = '../src/loweredOps.ts'
-const loweredPlaces = '../src/loweredPlaces.ts'
+const loweredOption = '../src/loweredOption.ts'
 const loweredWrittenCheck = '../src/loweredWrittenCheck.ts'
 const loweredBase = '../src/loweredBase.ts'
 const compileMigration = '../src/compileMigration.ts'
@@ -57,8 +57,8 @@ export default [
     edits: [
       {
         file: loweredWrittenCheck,
-        find: `      return !option.some || issueAt(check.value, option.held) === undefined`,
-        replace: `      return (!option.some || option.held === null) || issueAt(check.value, option.held) === undefined`,
+        find: `          return issueAt(check.value, option.held) === undefined ? undefined : []`,
+        replace: `          return option.held === null || issueAt(check.value, option.held) === undefined ? undefined : []`,
       },
     ],
     tests,
@@ -163,9 +163,9 @@ export default [
     name: 'M1a: plainOption accepts extra keys on None',
     edits: [
       {
-        file: loweredPlaces,
-        find: `  if (tag === 'None') return keys.length === 1 && keys[0] === '_tag' ? { some: false } : undefined`,
-        replace: `  if (tag === 'None') return { some: false }`,
+        file: loweredOption,
+        find: `  if (tag.value === 'None') return keys === 1 ? NONE : undefined`,
+        replace: `  if (tag.value === 'None') return NONE`,
       },
     ],
     tests,

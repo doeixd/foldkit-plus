@@ -9,7 +9,6 @@ import * as J from './compileJs.js'
 import {
   fresh,
   hoist,
-  optSetHelper,
   refuse,
   refuser,
   temp,
@@ -292,7 +291,7 @@ export const lowerRows = (
                   }
                   const isOptField = walked?.options[1] === true
                   return isOptField
-                    ? J.invoke(optSetHelper(unit), [
+                    ? J.invoke(use(unit, 'optionSet'), [
                         J.invoke(use(unit, 'at'), [
                           J.name(inner.elements.get(rows.binder)!),
                           J.value(field),

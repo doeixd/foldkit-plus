@@ -4,7 +4,7 @@
  */
 import { Option, Result } from 'effect'
 import * as J from './compileJs.js'
-import { isOptHelper, use, type Unit } from './compileScope.js'
+import { use, type Unit } from './compileScope.js'
 import * as Path from './path.js'
 import type { TransitionWrite } from './transitionShape.js'
 import { WriteOrder } from './writeStepOrder.js'
@@ -63,7 +63,7 @@ export const insideOptionChecks = (
     if (!options[k]) continue
     const ancestor = write.target.slice(0, k)
     statements.push(
-      J.when(J.invoke(isOptHelper(unit), [readInState(unit, ancestor)]), [
+      J.when(J.invoke(use(unit, 'isOption'), [readInState(unit, ancestor)]), [
         J.run(
           J.invoke(use(unit, 'blocked'), [
             target,

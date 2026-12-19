@@ -3,7 +3,7 @@
  * reading `PortableCheck` without importing Effect.
  */
 import type { Segment } from './loweredBase.js'
-import { plainOption } from './loweredPlaces.js'
+import { plainOption } from './loweredOption.js'
 import { holds, isDataField, listPlaces, obeys } from './loweredRules.js'
 import { isTable, readerOf } from './loweredTable.js'
 import {
@@ -111,8 +111,15 @@ const issueAt = (check: PortableCheck, value: unknown): Found => {
       return some(check.members, member => issueAt(member, value) === undefined) ? undefined : []
     case 'Option': {
       const option = plainOption(value)
-      if (option === undefined) return []
-      return !option.some || issueAt(check.value, option.held) === undefined ? undefined : []
+      switch (option?.read) {
+        case undefined:
+        case 'accessor':
+          return []
+        case 'none':
+          return undefined
+        case 'some':
+          return issueAt(check.value, option.held) === undefined ? undefined : []
+      }
     }
     case 'Set': {
       // Effect parses a set's elements as a list under the synthetic key `values`, no stored step.
@@ -170,7 +177,7 @@ export const formAt = (check: PortableCheck, value: unknown): Found => {
     }
     case 'Option': {
       const option = plainOption(value)
-      return option === undefined || !option.some ? undefined : formAt(check.value, option.held)
+      return option?.read === 'some' ? formAt(check.value, option.held) : undefined
     }
     case 'Set': {
       // Its elements in insertion order, by position, as the oracle walks them.

@@ -12,17 +12,7 @@ import { Absent } from './absent.js'
 import { plainLiteral } from './compileHeld.js'
 import * as J from './compileJs.js'
 import { keyedSourceOf, lowerRows, sourceAsts } from './compileRows.js'
-import {
-  hoist,
-  refuse,
-  refuser,
-  temp,
-  toOptHelper,
-  unwrapOptHelper,
-  use,
-  useStructured,
-  type Scope,
-} from './compileScope.js'
+import { hoist, refuse, refuser, temp, use, useStructured, type Scope } from './compileScope.js'
 import type { StructuredKey } from './keySelection.js'
 import type * as Lowered from './lowered.js'
 import * as Node from './node.js'
@@ -319,7 +309,7 @@ const lowerRecordValues = (
         hoist(scope.unit, 'h', J.value({ _tag: 'Keyed', field: holdMeta.field })),
       ])
     }
-    return spec[index]?.[1] === true ? J.invoke(toOptHelper(scope.unit), [lowered]) : lowered
+    return spec[index]?.[1] === true ? J.invoke(use(scope.unit, 'toOption'), [lowered]) : lowered
   })
 
 const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
@@ -513,7 +503,7 @@ const lowerPath = (scope: Scope, path: Node.PathNode): J.Js => {
         })()
   const leafOption = (options[segments.length] ?? false) || isOptionAst(ofPath(path))
   const unwrap = (expr: J.Js, isOpt: boolean): J.Js =>
-    isOpt ? J.invoke(unwrapOptHelper(scope.unit), [expr]) : expr
+    isOpt ? J.invoke(use(scope.unit, 'unwrapOption'), [expr]) : expr
   const at = use(scope.unit, 'at')
   const start = unwrap(base, segments.length === 0 ? leafOption : (options[0] ?? false))
   const walked = segments.reduce<J.Js>(

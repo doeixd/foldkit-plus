@@ -5,7 +5,7 @@
 const tests = ['packages/metakit/test/lower-option.test.ts']
 const check = '../src/compileCheck.ts'
 const held = '../src/compileHeld.ts'
-const scope = '../src/compileScope.ts'
+const base = '../src/loweredBase.ts'
 const heldFact = '../src/passes/held.ts'
 const heldAsts = '../src/passes/heldAsts.ts'
 const node = '../src/compileNode.ts'
@@ -36,23 +36,24 @@ export default [
     tests,
   },
   {
-    name: 'unwrapOpt returns the Option wrapper instead of its value on Some',
+    name: 'unwrapOption returns the Option wrapper instead of its value on Some',
     edits: [
       {
-        file: scope,
-        find: "              J.value(null),\n              J.member(v, 'value'),\n",
-        replace: '              J.value(null),\n              v,\n',
+        file: base,
+        find: "  return option === undefined ? value : heldOf('path', option)",
+        replace: '  return value',
       },
     ],
     tests,
   },
   {
-    name: 'toOpt writes _id on None, diverging from Schema.toCodecJson(Schema.Option)',
+    name: 'toOption writes _id on None, diverging from Schema.toCodecJson(Schema.Option)',
     edits: [
       {
-        file: scope,
-        find: "            J.record([['_tag', J.value('None')]]),\n",
-        replace: "            J.record([['_id', J.value('Option')], ['_tag', J.value('None')]]),\n",
+        file: base,
+        find: "  value === null || value === undefined ? { _tag: 'None' } : { _tag: 'Some', value }",
+        replace:
+          "  value === null || value === undefined ? { _id: 'Option', _tag: 'None' } : { _tag: 'Some', value }",
       },
     ],
     tests,
@@ -85,7 +86,7 @@ export default [
     edits: [
       {
         file: node,
-        find: 'return spec[index]?.[1] === true ? J.invoke(toOptHelper(scope.unit), [lowered]) : lowered',
+        find: "return spec[index]?.[1] === true ? J.invoke(use(scope.unit, 'toOption'), [lowered]) : lowered",
         replace: 'return lowered',
       },
     ],
@@ -162,7 +163,7 @@ export default [
       },
       {
         file: lower,
-        find: '    const written =\n      !heldByPlan && options[write.target.length]\n        ? J.invoke(optSetHelper(unit), [readInState(unit, write.target), heldValue])\n        : heldValue',
+        find: "    const written =\n      !heldByPlan && options[write.target.length]\n        ? J.invoke(use(unit, 'optionSet'), [readInState(unit, write.target), heldValue])\n        : heldValue",
         replace: '    const written = heldValue',
       },
     ],

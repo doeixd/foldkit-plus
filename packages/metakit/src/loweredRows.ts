@@ -16,7 +16,17 @@ import {
   replacedAt,
   rowAt,
 } from './keyedTable.js'
-import { ABSENT, ill, isRefusal, keyFrom, Refusal, refusalOf, rowKey } from './loweredBase.js'
+import {
+  ABSENT,
+  heldOf,
+  ill,
+  isRefusal,
+  keyFrom,
+  Refusal,
+  refusalOf,
+  rowKey,
+} from './loweredBase.js'
+import { plainOption } from './loweredOption.js'
 import { append, elementOf } from './loweredOps.js'
 import { setTableBuilder } from './loweredTable.js'
 
@@ -258,37 +268,12 @@ export type Plan =
   | { readonly _tag: 'Union'; readonly members: ReadonlyArray<Plan> }
 
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/
-const OPT_TAG = '_tag'
 
-type PlainOption = { readonly _tag: 'None' } | { readonly _tag: 'Some'; readonly value: unknown }
-
-const isPlainOpt = (value: unknown): value is PlainOption => {
-  if (value === null || typeof value !== 'object' || Array.isArray(value) || isTable(value)) {
-    return false
-  }
-  const record = value as Readonly<Record<string, unknown>>
-  const tag = Object.hasOwn(record, OPT_TAG) ? record[OPT_TAG] : undefined
-  const keys = Object.keys(record)
-  switch (tag) {
-    case 'None':
-      return keys.length === 1
-    case 'Some':
-      return Object.hasOwn(record, 'value') && keys.length === 2
-    default:
-      return false
-  }
+/** What `value` holds where it is a page's plain Option (null for a `None`), or `value` itself. */
+const unwrapOpt = (value: unknown): unknown => {
+  const option = plainOption(value)
+  return option === undefined ? value : heldOf('keyed', option)
 }
-
-const optInnerOrNull = (opt: PlainOption): unknown => {
-  switch (opt._tag) {
-    case 'None':
-      return null
-    case 'Some':
-      return opt.value
-  }
-}
-
-const unwrapOpt = (value: unknown): unknown => (isPlainOpt(value) ? optInnerOrNull(value) : value)
 
 const readSlot = (state: unknown, path: ReadonlyArray<string>): unknown => {
   let current = state
@@ -356,13 +341,15 @@ const holdAt = (
     case 'Option': {
       if (atTargetRoot && absent && value === null) return null
       if (value === undefined) return undefined
-      const prevIsOpt = isPlainOpt(previous)
-      const prevInner = prevIsOpt ? optInnerOrNull(previous) : undefined
+      const prevOption = plainOption(previous)
+      const prevIsOpt = prevOption !== undefined
+      const prevInner = prevIsOpt ? heldOf('keyed', prevOption) : undefined
       if (value === null) {
         return prevIsOpt && prevInner === null ? previous : { _tag: 'None' }
       }
-      const valueIsOpt = isPlainOpt(value)
-      const raw = valueIsOpt ? optInnerOrNull(value) : value
+      const valueOption = plainOption(value)
+      const valueIsOpt = valueOption !== undefined
+      const raw = valueIsOpt ? heldOf('keyed', valueOption) : value
       if (raw === null) {
         return prevIsOpt && prevInner === null ? previous : valueIsOpt ? value : { _tag: 'None' }
       }
@@ -445,7 +432,7 @@ const holdAt = (
         typeof value !== 'object' ||
         Array.isArray(value) ||
         isTable(value) ||
-        isPlainOpt(value)
+        plainOption(value) !== undefined
       ) {
         return value
       }

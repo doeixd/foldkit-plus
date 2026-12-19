@@ -26,7 +26,6 @@ import {
   hoist,
   holdKeyedHelper,
   jsTargetId,
-  optSetHelper,
   refuse,
   refuser,
   runtime,
@@ -264,7 +263,7 @@ const lowerStep = (
     const heldValue = prepared === undefined ? stored : J.name(`h${index}`)
     const written =
       !heldByPlan && options[write.target.length]
-        ? J.invoke(optSetHelper(unit), [readInState(unit, write.target), heldValue])
+        ? J.invoke(use(unit, 'optionSet'), [readInState(unit, write.target), heldValue])
         : heldValue
     return WriteOrder.flatMap((stage): ReadonlyArray<J.Statement> => {
       switch (stage) {

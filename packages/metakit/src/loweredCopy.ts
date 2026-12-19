@@ -11,7 +11,7 @@
  */
 import type { Segment } from './loweredBase.js'
 import { rowKey } from './loweredBase.js'
-import { carries, heldBy, isEffectOption } from './loweredOption.js'
+import { carries, effectOption } from './loweredOption.js'
 import { holds, listPlaces } from './loweredRules.js'
 import { buildTable, isTable, readerOf, type TableReader } from './loweredTable.js'
 import { type ListCheck, tableRead } from './loweredWrittenTable.js'
@@ -165,9 +165,11 @@ const loweredGuide: Guide<Checks, Segment> = {
       return new Stop<Segment>([], 'a Redacted, whose value a page cannot read')
     // An Effect `Option` (a page holds a plain one) is refused, as no copy here rebuilds one; but
     // first where what it holds is, at that place, as the Effect side names an `Option` through it.
-    const held = isEffectOption(value) ? heldBy(value) : undefined
-    if (held !== undefined) {
-      const part = copy(loweredGuide.fields(checks, value)('value').guide, held.value, undefined)
+    const option = effectOption(value)
+    if (option?.read === 'accessor')
+      return new Stop<Segment>([], 'an Option whose tag or value is an accessor')
+    if (option?.read === 'some') {
+      const part = copy(loweredGuide.fields(checks, value)('value').guide, option.held, undefined)
       if (isStop(part)) return part
     }
     return NOT_MINE

@@ -2,11 +2,12 @@ import { Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Eq, Expr, Path } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
-import { equalityRefusal, holdsNul as loweredHoldsNul } from '../src/loweredBase.js'
+import { equalityRefusal, nulRefusal } from '../src/loweredBase.js'
 import { holdsNul as nodeHoldsNul } from '../src/nodeText.js'
 
 describe('the lowered equality screen descends into an Effect Option (#819)', () => {
   it('both NUL walks see the payload of a Some, and nothing in a None', () => {
+    const loweredHoldsNul = (value: unknown): boolean => nulRefusal('match', value) !== undefined
     expect(nodeHoldsNul([Option.some('a\u0000b')])).toBe(true)
     expect(loweredHoldsNul(Option.some('a\u0000b'))).toBe(true)
     expect(nodeHoldsNul([Option.some('plain')])).toBe(loweredHoldsNul(Option.some('plain')))

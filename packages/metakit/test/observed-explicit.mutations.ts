@@ -217,7 +217,7 @@ export default [
     edits: [
       {
         file: table,
-        find: "  if (convertJsonOptions && isJsonEffectOption(record)) {\n    return readOwn(record, TAG_KEY) === 'Some'\n      ? { _tag: 'Some', value: decodeWireValue(record.value, true) }\n      : { _tag: 'None' }\n  }",
+        find: '  if (json !== undefined) return decodedOption(json, true)',
         replace: '',
       },
     ],

@@ -7,6 +7,7 @@
  */
 import type { Segment } from './loweredBase.js'
 import { flat } from './loweredCopy.js'
+import { plainOption } from './loweredOption.js'
 import { listPlaces } from './loweredRules.js'
 import { isTable } from './loweredTable.js'
 import { tableRead, tableRow } from './loweredWrittenTable.js'
@@ -29,35 +30,6 @@ import {
 } from './platform.js'
 import { isObject, ours, priorAt } from './stateCopy.js'
 import type { PortableCheck } from './valueCheck.js'
-
-/**
- * A page's plain `Option` (`{ _tag: 'None' }` or `{ _tag: 'Some', value }`)
- * as a discriminated result: `{ some: false }` for a none, `{ some: true, held }`
- * for a some, or undefined for any other value (including objects with extra
- * own enumerable keys). Read by own data properties, so no getter runs; a value
- * a check names an `Option` is read so only where the check declares one.
- */
-export const plainOption = (
-  value: unknown,
-): { readonly some: false } | { readonly some: true; readonly held: unknown } | undefined => {
-  if (typeof value !== 'object' || value === null || isArray(value) || isTable(value))
-    return undefined
-  if (!hasOwn(value, '_tag')) return undefined
-  const tag: unknown = priorAt(value, '_tag')
-  const keys = ownNames(value)
-  // tag-check: open, a page's plain Option comes off the wire, its tag text compared with the two its encoding writes
-  if (tag === 'None') return keys.length === 1 && keys[0] === '_tag' ? { some: false } : undefined
-  // tag-check: open, the same wire text
-  if (
-    tag === 'Some' &&
-    hasOwn(value, 'value') &&
-    keys.length === 2 &&
-    ((keys[0] === '_tag' && keys[1] === 'value') || (keys[0] === 'value' && keys[1] === '_tag'))
-  ) {
-    return { some: true, held: priorAt(value, 'value') }
-  }
-  return undefined
-}
 
 /** The Schemas a lowered step keeps: each a check and its place, the root's first. */
 export type Owners = ReadonlyArray<readonly [PortableCheck, ReadonlyArray<string>]>
@@ -133,7 +105,7 @@ export const ownedAt = (
     const held = each === 0 ? undefined : optionHeld(checks)
     const option = held === undefined ? undefined : plainOption(current)
     if (option !== undefined) {
-      if (!option.some) return undefined
+      if (option.read !== 'some') return undefined
       current = option.held
       checks = held!
     }
