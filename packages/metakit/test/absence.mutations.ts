@@ -32,7 +32,7 @@ export default [
     edits: [
       {
         file: '../src/absenceShape.ts',
-        find: '      null: outerMembers.some(SchemaAST.isNull),',
+        find: '      null: anyOf(outerMembers, SchemaAST.isNull),',
         replace: '      null: false,',
       },
     ],
@@ -43,7 +43,7 @@ export default [
     edits: [
       {
         file: '../src/absenceShape.ts',
-        find: '      undefined: outerMembers.some(SchemaAST.isUndefined),',
+        find: '      undefined: anyOf(outerMembers, SchemaAST.isUndefined),',
         replace: '      undefined: false,',
       },
     ],
