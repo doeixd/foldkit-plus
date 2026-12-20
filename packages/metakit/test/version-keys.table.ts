@@ -101,6 +101,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'EVALUATION_VERSION 4 (#915) is part of every key this row`s answers are kept under (`proofKey` for a kept proof, `Target.identity` for a lowering), so each answer kept before is retired by it; this row`s code moved with the writer`s plan that leaves an undeclared key out (`closed`, the row-local keyed path, a migration held by that plan)',
       },
+      {
+        version: '+prove@7 1',
+        hash: 'd15324cde029053f2707b063b7f0ae1a4af998f2be77910c03f16ab6df642647',
+        unchanged:
+          '#901: the history and journal readers ask one recogniser of the redaction marker (exactly its one own key, as it is written); no history or journal this build wrote holds a marker with another key, and no proof reads one, so no stored answer changes',
+      },
     ],
   },
   {

@@ -18,8 +18,8 @@ import {
   isNullOrRedacted,
   isOptionOfRedacted,
   isRedactedAst,
-  WIRE_REDACTED_ID,
 } from './historyRedact.js'
+import { isRedactedMarker } from './redactedMarker.js'
 import type { AnyMachine, HistorySchemaError } from './historyTypes.js'
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
@@ -342,7 +342,7 @@ export const findRedactedPlacesInStart = (
     const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
     if (isRedactedAst(cur) || isOptionOfRedacted(cur) || Option.isSome(isNullOrRedacted(cur))) {
       const held = readHeld(value)
-      if (held === null || (isPlainRecord(held) && held._id === WIRE_REDACTED_ID)) {
+      if (held === null || isRedactedMarker(held)) {
         out.push(prefix)
       }
       return out

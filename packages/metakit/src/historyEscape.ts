@@ -26,7 +26,11 @@ import { isPlainRecord } from './transitionObserveSchema.js'
 import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
 import { HistoryDecodeError } from './historyTypes.js'
 
-import { REDACTED_ID as WIRE_REDACTED_ID, REDACTED_MARKER } from './redactedMarker.js'
+import {
+  isRedactedMarker,
+  REDACTED_ID as WIRE_REDACTED_ID,
+  REDACTED_MARKER,
+} from './redactedMarker.js'
 
 /** The wire marker written in place of any `Schema.Redacted` value, and its `_id`. */
 export { REDACTED_MARKER, WIRE_REDACTED_ID }
@@ -114,16 +118,10 @@ const setOwnSafe = (target: Record<string, unknown>, key: string, value: unknown
   }
 }
 
-const isExactRedactedMarker = (value: unknown): boolean =>
-  isPlainRecord(value) &&
-  Object.keys(value).length === 1 &&
-  Object.hasOwn(value, '_id') &&
-  value._id === WIRE_REDACTED_ID
-
 /** A wire `Some` (the one plain form `plainOption` knows) holding the marker. */
 const isWireSomeRedacted = (value: unknown): boolean => {
   const read = plainOption(value)
-  return read?.read === 'some' && isExactRedactedMarker(read.held)
+  return read?.read === 'some' && isRedactedMarker(read.held)
 }
 
 const memberMatchesRecord = (
@@ -187,7 +185,7 @@ export const escapeWireValue = (value: unknown, ast?: SchemaAST.AST): unknown =>
   const curAst = ast !== undefined && SchemaAST.isSuspend(ast) ? ast.thunk() : ast
   if (
     curAst !== undefined &&
-    isExactRedactedMarker(value) &&
+    isRedactedMarker(value) &&
     (isRedactedAst(curAst) || Option.isSome(isNullOrRedacted(curAst)))
   ) {
     return value
@@ -278,7 +276,7 @@ export const unescapeWireValue = (
         if (
           curAst !== undefined &&
           isOptionalRedactedProp(curAst, k, inner) &&
-          isExactRedactedMarker(inner[k])
+          isRedactedMarker(inner[k])
         ) {
           continue
         }
@@ -305,7 +303,7 @@ export const unescapeWireValue = (
     if (
       curAst !== undefined &&
       isOptionalRedactedProp(curAst, k, value) &&
-      isExactRedactedMarker(value[k])
+      isRedactedMarker(value[k])
     ) {
       continue
     }

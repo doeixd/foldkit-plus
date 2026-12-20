@@ -12,7 +12,7 @@ import { absenceOf } from './absence.js'
 import { optionInner } from './absenceShape.js'
 import { plainOption } from './loweredOption.js'
 import { readerOf } from './loweredTable.js'
-import { REDACTED_ID } from './redactedMarker.js'
+import { isRedactedMarker, REDACTED_ID } from './redactedMarker.js'
 import { readHeld } from './nodeText.js'
 import { keyedListOf } from './pathSchemaLists.js'
 import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
@@ -106,12 +106,6 @@ const isRecordLike = (value: unknown): value is Readonly<Record<string, unknown>
   !Array.isArray(value) &&
   !(value instanceof Map) &&
   !(value instanceof Set)
-
-const isRedactedMarker = (value: unknown): boolean =>
-  isPlainRecord(value) &&
-  Object.hasOwn(value, '_id') &&
-  Object.keys(value).length === 1 &&
-  value._id === WIRE_REDACTED_ID
 
 const isRedactedValue = (value: unknown): boolean =>
   Redacted.isRedacted(value) || isRedactedMarker(value)

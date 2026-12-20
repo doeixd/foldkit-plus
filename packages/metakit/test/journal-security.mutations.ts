@@ -154,10 +154,10 @@ export default [
     edits: [
       {
         file: '../src/journalVerify.ts',
-        find: `  if (isExactRedactedMarker(value)) {
+        find: `  if (isRedactedMarker(value)) {
     return curAst === undefined || isRedactedAst(curAst) || Option.isSome(isNullOrRedacted(curAst))
   }`,
-        replace: `  if (isExactRedactedMarker(value)) {
+        replace: `  if (isRedactedMarker(value)) {
     return true
   }`,
       },

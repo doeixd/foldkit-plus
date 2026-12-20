@@ -6,19 +6,12 @@
  */
 import { Option, SchemaAST } from 'effect'
 import { absenceOf, readHeld } from './build.js'
-import {
-  isNullOrRedacted,
-  isOptionOfRedacted,
-  isRedactedAst,
-  WIRE_REDACTED_ID,
-} from './historyEscape.js'
+import { isNullOrRedacted, isOptionOfRedacted, isRedactedAst } from './historyEscape.js'
 import * as Node from './node.js'
 import { recordFields } from './ops/rec.js'
 import { nodeReadsRedacted } from './redactedFlow.js'
+import { isRedactedMarker } from './redactedMarker.js'
 import { isPlainRecord } from './transitionObserveSchema.js'
-
-const isRedactedMarker = (value: unknown): boolean =>
-  isPlainRecord(value) && value._id === WIRE_REDACTED_ID
 
 export const normalizeRedactedMarkers = (
   value: unknown,

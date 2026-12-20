@@ -8,7 +8,8 @@ import { optionInner } from './absenceShape.js'
 import { astAtWritePath, hashAny } from './historyEncode.js'
 import { childElementAst, childFieldAst, isNullOrRedacted, isRedactedAst } from './historyEscape.js'
 import { isValidWritePlace } from './historyFlow.js'
-import { buildHistoryValueCodec, WIRE_REDACTED_ID } from './historyRedact.js'
+import { buildHistoryValueCodec } from './historyRedact.js'
+import { isRedactedMarker } from './redactedMarker.js'
 import { runner as referenceRunner } from './historyRunner.js'
 import type {
   AnyMachine,
@@ -47,7 +48,7 @@ import { stopSegmentsAtRedacted } from './redactedFlow.js'
 import { rebuilt } from './schemaRebuild.js'
 import { Segment } from './storedPath.js'
 import { applyObserved, observedPlanOf } from './transitionObserve.js'
-import { isPlainRecord, type ObservedWrite } from './transitionObserveSchema.js'
+import type { ObservedWrite } from './transitionObserveSchema.js'
 import { checkerOf, WholeFailure } from './wholeCheck.js'
 import { mapOf } from './wholeCheckForms.js'
 
@@ -109,17 +110,11 @@ interface VerifiableSegment<M extends AnyMachine> {
   readonly recorded: RecordedData<M>
 }
 
-const isExactRedactedMarker = (value: unknown): boolean =>
-  isPlainRecord(value) &&
-  Object.keys(value).length === 1 &&
-  Object.hasOwn(value, '_id') &&
-  value._id === WIRE_REDACTED_ID
-
 const containsRedactedValue = (value: unknown, ast: SchemaAST.AST | undefined): boolean => {
   if (Redacted.isRedacted(value)) return true
   if (value === null || typeof value !== 'object') return false
   const curAst = ast !== undefined && SchemaAST.isSuspend(ast) ? ast.thunk() : ast
-  if (isExactRedactedMarker(value)) {
+  if (isRedactedMarker(value)) {
     return curAst === undefined || isRedactedAst(curAst) || Option.isSome(isNullOrRedacted(curAst))
   }
   if (Option.isOption(value)) {

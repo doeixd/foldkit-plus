@@ -21,8 +21,8 @@ import {
   isNullOrRedacted,
   isOptionOfRedacted,
   isRedactedAst,
-  WIRE_REDACTED_ID,
 } from './historyEscape.js'
+import { isRedactedMarker } from './redactedMarker.js'
 import { collectForeignOps } from './historyRecord.js'
 import type {
   AnyMachine,
@@ -171,11 +171,7 @@ const valueHasRedactedForAst = (
     if (isRedactedAst(cur) || isOptionOfRedacted(cur) || Option.isSome(isNullOrRedacted(cur))) {
       // Any value (live Redacted, marker, or decoded absence) at a redacted schema position counts as redacted.
       const held = readHeld(value)
-      return (
-        held === null ||
-        Redacted.isRedacted(held) ||
-        (isPlainRecord(held) && held._id === WIRE_REDACTED_ID)
-      )
+      return held === null || Redacted.isRedacted(held) || isRedactedMarker(held)
     }
     const opt = optionInner(cur)
     if (Option.isSome(opt)) {

@@ -196,12 +196,12 @@ export default [
         file: '../src/historyEscape.ts',
         find: `  if (
     curAst !== undefined &&
-    isExactRedactedMarker(value) &&
+    isRedactedMarker(value) &&
     (isRedactedAst(curAst) || Option.isSome(isNullOrRedacted(curAst)))
   ) {
     return value
   }`,
-        replace: `  if (isExactRedactedMarker(value)) {
+        replace: `  if (isRedactedMarker(value)) {
     return value
   }`,
       },
@@ -246,11 +246,11 @@ export default [
         find: `    if (
       curAst !== undefined &&
       isOptionalRedactedProp(curAst, k, value) &&
-      isExactRedactedMarker(value[k])
+      isRedactedMarker(value[k])
     ) {
       continue
     }`,
-        replace: `    if (false && curAst !== undefined && isOptionalRedactedProp(curAst, k, value) && isExactRedactedMarker(value[k])) {
+        replace: `    if (false && curAst !== undefined && isOptionalRedactedProp(curAst, k, value) && isRedactedMarker(value[k])) {
       continue
     }`,
       },
@@ -405,11 +405,11 @@ export default [
         find: `        if (
           curAst !== undefined &&
           isOptionalRedactedProp(curAst, k, inner) &&
-          isExactRedactedMarker(inner[k])
+          isRedactedMarker(inner[k])
         ) {
           continue
         }`,
-        replace: `        if (false && curAst !== undefined && isOptionalRedactedProp(curAst, k, inner) && isExactRedactedMarker(inner[k])) {
+        replace: `        if (false && curAst !== undefined && isOptionalRedactedProp(curAst, k, inner) && isRedactedMarker(inner[k])) {
           continue
         }`,
       },
