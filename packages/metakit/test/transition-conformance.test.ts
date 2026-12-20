@@ -166,7 +166,13 @@ const opaque =
 // (`checkerDeclines` 630 -> 638, `constantCheckerDeclines` 70 -> 72).
 // 2026-12-19 (rows 288, 289): a null stores the place's absence, so a null onto an optional key
 // fits whatever it held, and a write's own refusal of a null replays: `checkerDeclines` 638/40 ->
-// 629/29, `constantCheckerDeclines` 72/19 -> 70/17.
+// 629/29, `constantCheckerDeclines` 72/19 -> 70/17. Its `refused` 10 -> 11, which that change
+// left at 10 though its own code gives 11 on every run: two transitions the checker already
+// declined (#65, #171) wrote null onto the optional `o` (`imprecise` before, whether the key was
+// held), which now fits, so the checker reaches their next write and declines it as `refused`: a
+// branch whose condition may be refused (text holding a NUL, past the safe range) stands beside
+// branches that break the field. No transition is newly declined (the sweep's declines fell
+// 124 -> 121; #195 moved from `refused` to `imprecise`). Deciding them is #912.
 const checkerDeclines: Ceilings = {
   unsupported: [629, checkerUnsupported],
   imprecise: [126, checkerImprecise],
@@ -182,14 +188,16 @@ const proverBehindChecker: Ceilings = {}
 const constantCheckerDeclines: Ceilings = {
   unsupported: [70, checkerUnsupported],
   imprecise: [17, checkerImprecise],
-  refused: [10, refused],
+  refused: [11, refused],
   opaque: [23, opaque],
 }
 const constantProverDeclines: Ceilings = {
   // 2026-12-06 (prover soundness pass H3/H11): unreadable wrapper checks on `state` block Z3 `True` via `gap` and witness-free Tier 3 `False` is removed, raising `unsupported` 30 -> 34.
   // 2026-12-14 (abstract/prove soundness fixes): `unsupported` 34 -> 35.
   // 2026-12-15 (abstract goals soundness M1): dropping non-Kind unread checks prevents Tier 3 `False` from bypassing `gaps`, raising `unsupported` 35 -> 39.
-  unsupported: [39, proverUnsupported],
+  // 2026-12-19 (rows 288, 289): a null onto an optional key fits, `unsupported` 39 -> 37 (measured on
+  // e65b66f06 and its parent; that change's run stopped at the checker's count and never reached this).
+  unsupported: [37, proverUnsupported],
   // The most any run has given: 7, on two runs before K35 (one gave 4 and one 3 after it).
   unreplayed: [7, noReplay],
 }
