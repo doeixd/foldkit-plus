@@ -12,6 +12,7 @@ import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { PROVER } from '../src/prove/evidence.js'
+import { codeOf } from './support/versionKeys.js'
 
 const recorded = {
   version: 'prove@7',
@@ -24,38 +25,6 @@ const filesUnder = (dir: string): ReadonlyArray<string> =>
   readdirSync(dir, { withFileTypes: true }).flatMap(entry =>
     entry.isDirectory() ? filesUnder(join(dir, entry.name)) : [join(dir, entry.name)],
   )
-
-/**
- * `text` without its comments, with each run of whitespace as one space.
- * Quoted and template text is kept as it is, so a `//` inside one is not a
- * comment; a regular expression is read as code, which only means a change
- * inside one past a quote may be missed, never that code is dropped.
- */
-const codeOf = (text: string): string => {
-  let out = ''
-  let at = 0
-  while (at < text.length) {
-    const char = text[at]!
-    const next = text[at + 1]
-    if (char === '/' && next === '/') {
-      const end = text.indexOf('\n', at)
-      at = end === -1 ? text.length : end
-    } else if (char === '/' && next === '*') {
-      const end = text.indexOf('*/', at + 2)
-      at = end === -1 ? text.length : end + 2
-      out += ' '
-    } else if (char === "'" || char === '"' || char === '`') {
-      let end = at + 1
-      while (end < text.length && text[end] !== char) end += text[end] === '\\' ? 2 : 1
-      out += text.slice(at, end + 1)
-      at = end + 1
-    } else {
-      out += char
-      at += 1
-    }
-  }
-  return out.replace(/\s+/g, ' ').trim()
-}
 
 /** The hash of the prover's code, each file's text read by `read` (by its path under `src`). */
 const sourcesHash = (

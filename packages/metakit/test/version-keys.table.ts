@@ -1,0 +1,377 @@
+/**
+ * Every version in `src` that keys a stored answer, with the code whose
+ * answers it keys (decision row 295 E, #858). `version-keys.test.ts` holds
+ * each row to its code and the table to `src`: a version written in `src`
+ * that no row names, or a row naming one that is gone, fails.
+ *
+ * Adding a record: when the code a row stands for changed, either bump the
+ * version in `src` and append a record with the new version and the hash the
+ * failing test prints, or, where no stored answer changes, append a record
+ * with the same version, the new hash and an `unchanged` reason. Never edit
+ * a record in place.
+ *
+ * A hash domain's rows hold the modules that build its payload, not
+ * `hash.ts`: the canonical form is held by the golden vectors
+ * (`c7-golden.test.ts`), whose pinned digests move with any change to it.
+ */
+import type { VersionKey } from './support/versionKeys.js'
+
+export const versionKeys: ReadonlyArray<VersionKey> = [
+  {
+    id: 'evaluation',
+    keys: 'every kept proof (`proofKey`), a target identity (`Target.identity`) and the prepare reader`s evidence: what `evalNode` and partial evaluation answer',
+    roots: ['ops/eval.ts', 'ops/residualize.ts'],
+    sites: ['evaluationVersion.ts#EVALUATION_VERSION'],
+    history: [
+      { version: '2', hash: '7709a15852e8e70c749849a8b01d96ce10abb5c19c64e2a6893b6c7d2d6f196a' },
+      { version: '3', hash: '05e2eeff3ac66fc3dc04045c02488272ed5b5f2bc42f13138e171920b3a049a7' },
+    ],
+  },
+  {
+    id: 'prover',
+    keys: 'every kept proof (`PROVER.version`): the solver encodings and the checker',
+    roots: ['prove.ts'],
+    sites: ['prove/evidence.ts#+prove@', 'prove/lowerTypes.ts#version-literal'],
+    history: [],
+    heldBy: 'prover-version.test.ts',
+  },
+  {
+    id: 'pairs',
+    keys: 'the evidence key of a pair`s `declare` or `settle` answer',
+    roots: ['pairs.ts', 'pairsWalk.ts', 'pairsEvidence.ts'],
+    through: ['evaluation', 'prover'],
+    sites: ['pairsEvidence.ts#+pairs@'],
+    history: [
+      {
+        version: '+pairs@1',
+        hash: '572b21d15ba6183896f2bcaafe212b3ddec6b1b20518d7b4b9bd85fd064e9f45',
+      },
+    ],
+  },
+  {
+    id: 'loadable',
+    keys: 'the evidence of a lowered module the Vite plugin writes',
+    files: ['loadableStore.ts'],
+    sites: ['loadableStore.ts#LOADABLE_WRITER_VERSION', 'loadableStore.ts#metakit/vite-loadable@'],
+    history: [
+      {
+        version: "'metakit/vite-loadable@1' metakit/vite-loadable@1",
+        hash: 'f7ebbda41f922d0c8c4f151625e39961e412ee1800f70b99f885116fe86b3979',
+      },
+      {
+        version: "'metakit/vite-loadable@2' metakit/vite-loadable@2",
+        hash: 'ad4729ea7c63f4766ba2ede1b0807b947e8e2bef7eb3f2cee08069d6625c10cb',
+      },
+    ],
+  },
+  {
+    id: 'passes-js',
+    keys: 'a target identity and every lowering kept under it: the JavaScript passes and the runtime contracts',
+    roots: ['compileJsPipeline.ts', 'compileMigration.ts'],
+    through: ['evaluation'],
+    sites: [
+      'compileJsPipeline.ts#version-literal',
+      'compileJsPipeline.ts#metakit/lowered@',
+      'compileJsPipeline.ts#metakit/lowered-structured@',
+      'compileMigration.ts#version-literal',
+    ],
+    history: [
+      {
+        version: '2,2,2,2,2 metakit/lowered@1 metakit/lowered-structured@1 2',
+        hash: '1fbf6fb5267f751b37d27f2b78fc532a2b0b79456a349720d6d7115a15ab7c0d',
+      },
+    ],
+  },
+  {
+    id: 'passes-sql',
+    keys: 'a target identity and every lowering kept under it: the SQL passes',
+    roots: ['sqlPipeline.ts', 'sqlPieces.ts'],
+    through: ['evaluation'],
+    sites: ['sqlPipeline.ts#version-literal', 'sqlPieces.ts#version-literal'],
+    history: [
+      {
+        version: '1,1,1 1',
+        hash: '31a0f28a93456b5c25d11a5286ac163bb496a30499b9953268d2c52a1413732e',
+      },
+      {
+        version: '2,2,2 2',
+        hash: 'f03db71583fc04f7b5a6009a8e6184cb7e858a566fe36f8dad63d29a2e0b7954',
+      },
+    ],
+  },
+  {
+    id: 'passes-rewrite',
+    keys: 'a target identity: the rewrite passes (normalize, shape, specialize, held)',
+    roots: ['passes/held.ts', 'passes/normalize.ts', 'passes/shape.ts', 'passes/specialize.ts'],
+    through: ['evaluation'],
+    sites: [
+      'passes/held.ts#version-literal',
+      'passes/normalize.ts#version-literal',
+      'passes/shape.ts#version-literal',
+      'passes/specialize.ts#version-literal',
+    ],
+    history: [
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: '662180648e80a7e1162054841a1b61fe5faa3f75a5258955b681ba43cc77b363',
+      },
+    ],
+  },
+  {
+    id: 'passes-write-checks',
+    keys: 'a target identity: the write-check pass',
+    roots: ['writeChecks.ts'],
+    through: ['evaluation'],
+    sites: ['writeChecks.ts#version-literal'],
+    history: [
+      { version: '1', hash: 'db8632f8f5f769e88f964ea8922cc8343690b38df43f346041b560a400dd933d' },
+      { version: '2', hash: '57cfb6f346eeff9016e27fea44dbb8550dcf8bfd4513de8c137c0cc9314682f3' },
+    ],
+  },
+  {
+    id: 'reference-run',
+    keys: 'the identity of a history run on the reference, and the pass a calibrated mutant run falls back to',
+    files: ['historyRunner.ts', 'mutantCalibrate.ts'],
+    sites: ['historyRunner.ts#version-literal', 'mutantCalibrate.ts#version-literal'],
+    history: [
+      {
+        version: "1,1,'1' 1",
+        hash: 'c35e2885b6315e8cbb2364ee84a96f41186a496396faf5af34b9f9372facb6c0',
+      },
+    ],
+  },
+  {
+    id: 'codec-artifact',
+    keys: 'a stored expression artifact: its wire format',
+    files: ['artifactSchema.ts', 'artifactEncode.ts'],
+    sites: ['artifactSchema.ts#CODEC_VERSION'],
+    history: [
+      { version: '2', hash: '18ebaf92c7d54b641da9312d6ec966556ccee906711c086206850a62598dd843' },
+      { version: '3', hash: 'f36f08582af485b1dc5cb9dff20af87f7d154f781dba73924c98f200f791ca44' },
+    ],
+  },
+  {
+    id: 'codec-history',
+    keys: 'a stored history: its wire format and content-hash domain',
+    files: ['historyTypes.ts', 'historyCodec.ts', 'historySchema.ts'],
+    sites: [
+      'historyTypes.ts#metakit-history@',
+      'historyTypes.ts#metakit/history@',
+      'historyTypes.ts#version-literal',
+    ],
+    history: [
+      {
+        version: 'metakit-history@1 metakit/history@1 1',
+        hash: 'ccde01210593c85e6ee9b0c3a140b636c795919a70d078a6e8027aa87acbefeb',
+      },
+    ],
+  },
+  {
+    id: 'codec-journal',
+    keys: 'a stored journal: its wire format',
+    files: ['journalCodec.ts'],
+    sites: ['journalCodec.ts#JOURNAL_FORMAT', 'journalCodec.ts#metakit-journal@'],
+    history: [
+      {
+        version: "'metakit-journal@1' metakit-journal@1",
+        hash: 'f0bb4a9d49dbd37806dc7b8bad0cf73073b5f7639f1b3f2c3fa9cad406f4fdd8',
+      },
+    ],
+  },
+  {
+    id: 'codec-batch',
+    keys: 'a host batch on the wire: its protocol',
+    files: ['hostBatch.ts'],
+    sites: ['hostBatch.ts#BATCH_PROTOCOL_VERSION'],
+    history: [
+      { version: '1', hash: '12fb509d239a8b9c680f2e0ee19cb3d91fcdfef5d903329ecdca3e658098935d' },
+    ],
+  },
+  {
+    id: 'codec-manifest',
+    keys: 'a stored tooling manifest and the diff read from two of them',
+    files: ['toolingManifest.ts', 'toolingDiff.ts'],
+    sites: ['toolingManifest.ts#metakit/manifest@', 'toolingDiff.ts#metakit/manifest@'],
+    history: [
+      {
+        version: 'metakit/manifest@2 metakit/manifest@2',
+        hash: '6e17b2657827f68d513284b2cf2420766ff63c77403497643bd3da2ae16b8ab4',
+      },
+    ],
+  },
+  {
+    id: 'target-table',
+    keys: 'the identity of a target table',
+    files: ['targetTable.ts'],
+    sites: ['targetTable.ts#metakit/target-table@'],
+    history: [
+      {
+        version: 'metakit/target-table@1',
+        hash: 'c3b840fea1c3611965fd4640a9919cb3f572c3ed88c17ed5472e63f31ed362c0',
+      },
+    ],
+  },
+  {
+    id: 'language-profile',
+    keys: 'a language profile a stored definition names (`safe-int-k3`)',
+    files: ['languageReadiness.ts'],
+    sites: ['languageReadiness.ts#metakit/safe-int-k3@'],
+    history: [
+      {
+        version: 'metakit/safe-int-k3@1',
+        hash: '20b724fe7373dac266ead61c3470627e67c59a8e58a74b1dd5bb9c955770ebb1',
+      },
+    ],
+  },
+  {
+    id: 'hash-expr',
+    keys: 'an expression`s content hash',
+    files: ['artifactEntry.ts', 'artifactTable.ts'],
+    sites: ['hash.ts#domain:expr'],
+    history: [
+      { version: '4', hash: '10bd808a436bfaf462bac9239b8b97884080d6dea1243754fad7165c6dac8d13' },
+    ],
+  },
+  {
+    id: 'hash-transition',
+    keys: 'a transition`s executable and contract hashes',
+    files: ['transitionHash.ts', 'bundle.ts'],
+    sites: ['hash.ts#domain:transition', 'hash.ts#domain:transition-contract'],
+    history: [
+      { version: '6 2', hash: '0f691878de7f0c1f95fefe57cd535b8539c7a01e8e8eb72a7a7cd39633877ae4' },
+    ],
+  },
+  {
+    id: 'hash-transition-spec',
+    keys: 'a body-less transition contract`s hash',
+    files: ['transitionSpecHash.ts'],
+    sites: ['hash.ts#domain:transition-spec'],
+    history: [
+      { version: '1', hash: '4bea3755b8984ec8c1848fe007b8f6838294f561f375b1eb5813d8acf54d3e93' },
+    ],
+  },
+  {
+    id: 'hash-definitions',
+    keys: 'the executable and contract hashes of functions, derived operations and machines',
+    files: ['definitionHash.ts', 'artifactCalls.ts', 'toolingAnalysis.ts'],
+    sites: [
+      'hash.ts#domain:fn',
+      'hash.ts#domain:fn-contract',
+      'hash.ts#domain:machine',
+      'hash.ts#domain:machine-contract',
+      'hash.ts#domain:operation',
+      'hash.ts#domain:operation-contract',
+    ],
+    history: [
+      {
+        version: '2 2 4 2 2 2',
+        hash: '70f8234ff2a32246ba5e1a45a73b96743884644f88d276f7dd0fe432e86567fa',
+      },
+    ],
+  },
+  {
+    id: 'hash-signature',
+    keys: 'a primitive operation`s signature hash',
+    files: ['artifactCalls.ts', 'toolingManifest.ts'],
+    sites: ['hash.ts#domain:signature'],
+    history: [
+      { version: '1', hash: 'def2a4d77087457e0168471fa07d18c3d5325911e68d9fd77097b50d6f33677b' },
+    ],
+  },
+  {
+    id: 'hash-relation',
+    keys: 'a relation`s contract hash',
+    files: ['relationHash.ts', 'toolingManifest.ts'],
+    sites: ['hash.ts#domain:relation'],
+    history: [
+      { version: '1', hash: '69850f9a5ad5ee37c1047db6ade0104591619f7d34b42c29ac01fe52c949df9f' },
+    ],
+  },
+  {
+    id: 'hash-migration',
+    keys: 'the executable and contract hashes of migrations and machine migrations',
+    files: ['migrationHash.ts'],
+    sites: [
+      'hash.ts#domain:migration',
+      'hash.ts#domain:migration-contract',
+      'hash.ts#domain:reversible-migration-contract',
+      'hash.ts#domain:machine-migration',
+      'hash.ts#domain:machine-migration-contract',
+    ],
+    history: [
+      {
+        version: '1 1 1 1 1',
+        hash: '05813bf4a53f20b9de72f111fcbd390e37bf566d17b709f5ece96b126b9b6412',
+      },
+    ],
+  },
+  {
+    id: 'hash-policy',
+    keys: 'an authorization policy`s hash',
+    files: ['policyHash.ts'],
+    sites: ['hash.ts#domain:policy'],
+    history: [
+      { version: '1', hash: 'a7c0b502daa71773ee66c9e5dab79b36710b19219444a5bd87e4dc7269486841' },
+    ],
+  },
+  {
+    id: 'hash-kept',
+    keys: 'a kept collection pipeline or join`s hash',
+    files: ['keptHash.ts'],
+    sites: ['hash.ts#domain:kept'],
+    history: [
+      { version: '1', hash: '9e980474f4bbc4ffa067c3f787f390e39aaa1f09a1adce16c9afe30f607ba523' },
+    ],
+  },
+  {
+    id: 'hash-language',
+    keys: 'a domain language`s hash',
+    files: ['languageHash.ts'],
+    sites: ['hash.ts#domain:language'],
+    history: [
+      { version: '1', hash: '971726ae6c49744792abeafc37625f1805c3750288f0693977b8ccad1fc9d59c' },
+    ],
+  },
+  {
+    id: 'hash-schema',
+    keys: 'a Schema`s interface hash',
+    files: ['schemaInterface.ts'],
+    sites: ['hash.ts#domain:schema'],
+    history: [
+      { version: '2', hash: '937fcfa7a6e0c533fb506fadee8bdab02b35c53c5f0e971335f7746fcda076b3' },
+    ],
+  },
+  {
+    id: 'hash-evidence',
+    keys: 'an evidence key',
+    files: ['artifactEvidence.ts'],
+    sites: ['hash.ts#domain:evidence'],
+    history: [
+      { version: '2', hash: 'c6b33031d2ea62cacb34da63153d40e06e4fc01624127dd5e0b0f05a9e0f03e9' },
+    ],
+  },
+  {
+    id: 'hash-target',
+    keys: 'a target`s identity digest',
+    files: ['artifactTarget.ts'],
+    sites: ['hash.ts#domain:target'],
+    history: [
+      { version: '1', hash: 'e3d8e117d7c66e962f4682476c021408265ef1ba105cb01e846dd2752564c422' },
+    ],
+  },
+  {
+    id: 'hash-output',
+    keys: 'a kept output`s content hash',
+    files: ['evidenceStore.ts'],
+    sites: ['hash.ts#domain:output'],
+    history: [
+      { version: '1', hash: '901df9aeb67e1bfe0d65d3b091dedc332ec07baf7ea437e3f06a2ae1e9d8ae21' },
+    ],
+  },
+]
+
+/** Versions written in `src` that key nothing stored, each with why. */
+export const notKeys: Readonly<Record<string, string>> = {
+  'packageVersion.ts#PACKAGE_VERSION':
+    'the package`s release version; readers append their own `+name@N` to it',
+}

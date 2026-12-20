@@ -611,6 +611,8 @@ export const roles = {
   // A stored place as a refusal names it: plain data the step and its readers share.
   'storedPath.ts': 'shared',
   'storedPlace.ts': 'shared',
+  // Whether a store keeps two values apart: the comparison the pair walk and the kept views share.
+  'storedSame.ts': 'shared',
   'syntax.ts': 'reader',
   'syntaxDual.ts': 'value',
   'targetTable.ts': 'reader',

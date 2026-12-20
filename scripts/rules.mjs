@@ -49,8 +49,10 @@ const formatted = path => /\.(?:ts|json|yaml)$/.test(path)
  * writing; until its file exists it is skipped by name.
  */
 const census = (file, reads, optional = false) => ({ kind: 'census', file, reads, optional })
-const metakitSrcOr = (...more) => path =>
-  inMetakitSrc(path) || more.some(prefix => path === prefix || path.startsWith(prefix))
+const metakitSrcOr =
+  (...more) =>
+  path =>
+    inMetakitSrc(path) || more.some(prefix => path === prefix || path.startsWith(prefix))
 
 /**
  * Every check of the gate. `also` names what it enforces beyond the plan's §4
@@ -63,7 +65,7 @@ export const checks = {
     also: 'AGENTS.md: a commit is gated on typecheck:fast',
     plan: ({ projects }) =>
       projects.length === 0 ? undefined : ['node', 'scripts/typecheck-fast.mjs', ...projects],
-    whole: { skip: 'CI\'s typecheck job runs tsc -b on every project; it is the verdict' },
+    whole: { skip: "CI's typecheck job runs tsc -b on every project; it is the verdict" },
   },
   format: {
     also: 'AGENTS.md: format with pnpm format',
@@ -78,7 +80,9 @@ export const checks = {
     plan: ({ present }) => {
       const projects = [
         ...new Set(
-          present.filter(path => isTs(path) && /^(?:packages|examples)\//.test(path)).flatMap(path => projectOf(path) ?? []),
+          present
+            .filter(path => isTs(path) && /^(?:packages|examples)\//.test(path))
+            .flatMap(path => projectOf(path) ?? []),
         ),
       ].sort()
       return projects.length === 0 ? undefined : ['node', 'scripts/tags-check.mjs', ...projects]
@@ -95,7 +99,11 @@ export const checks = {
   },
   namespaces: {
     plan: ({ present }) =>
-      present.some(path => (isTs(path) && /^(?:packages|examples)\//.test(path)) || path === 'scripts/namespaces-check.mjs')
+      present.some(
+        path =>
+          (isTs(path) && /^(?:packages|examples)\//.test(path)) ||
+          path === 'scripts/namespaces-check.mjs',
+      )
         ? ['node', 'scripts/namespaces-check.mjs']
         : undefined,
     whole: { cached: 'namespaces' },
@@ -116,7 +124,9 @@ export const checks = {
     also: 'AGENTS.md: every test can fail',
     plan: ({ present, touched }) => {
       const specs = specsTouching(present, touched)
-      return specs.length === 0 ? undefined : ['npx', 'tsx', 'scripts/mutate.mjs', '--check', ...specs]
+      return specs.length === 0
+        ? undefined
+        : ['npx', 'tsx', 'scripts/mutate.mjs', '--check', ...specs]
     },
     whole: { cached: 'mutate' },
   },
@@ -165,7 +175,10 @@ export const checks = {
   },
   'census:exports': census(
     `${metakit}test/exports-census.test.ts`,
-    path => path.startsWith(`${metakit}src/`) || path.startsWith(`${metakit}test/`) || path === `${metakit}package.json`,
+    path =>
+      path.startsWith(`${metakit}src/`) ||
+      path.startsWith(`${metakit}test/`) ||
+      path === `${metakit}package.json`,
   ),
   'census:type-composition': census(
     `${metakit}test/type-composition-census.test.ts`,
@@ -187,7 +200,10 @@ export const checks = {
     metakitSrcOr(`${metakit}package.json`),
   ),
   'census:semantics-claims': {
-    ...census(`${metakit}test/semantics-claims.test.ts`, metakitSrcOr(`${metakit}docs/semantics.md`)),
+    ...census(
+      `${metakit}test/semantics-claims.test.ts`,
+      metakitSrcOr(`${metakit}docs/semantics.md`),
+    ),
     files: [
       'semantics-claims.test.ts',
       'semantics-claims-hashes.test.ts',
@@ -199,6 +215,10 @@ export const checks = {
   'census:absence-table': census(
     `${metakit}test/absence-table.test.ts`,
     metakitSrcOr(`${metakit}docs/semantics.md`),
+  ),
+  'census:version-keys': census(
+    `${metakit}test/version-keys.test.ts`,
+    metakitSrcOr(`${metakit}test/version-keys.table.ts`, `${metakit}test/support/versionKeys.ts`),
   ),
   'census:absence-boundary': census(
     `${metakit}test/absence-boundary.test.ts`,
@@ -261,7 +281,8 @@ export const rulesOf = name =>
 
 const enforces = name => {
   const numbers = rulesOf(name)
-  const parts = numbers.length === 0 ? [] : [`plan rule${numbers.length > 1 ? 's' : ''} ${numbers.join(', ')}`]
+  const parts =
+    numbers.length === 0 ? [] : [`plan rule${numbers.length > 1 ? 's' : ''} ${numbers.join(', ')}`]
   if (checks[name].also !== undefined) parts.push(checks[name].also)
   return parts.join('; ')
 }
@@ -295,14 +316,18 @@ export const plan = ({ files, all = false, message, messages }) => {
     }
     const whole = all ? check.whole : undefined
     if (whole?.skip !== undefined) skipped.push({ name, why: whole.skip })
-    else if (whole?.cached !== undefined) steps.push({ name, command: ['node', ...argumentsFor(whole.cached)] })
+    else if (whole?.cached !== undefined)
+      steps.push({ name, command: ['node', ...argumentsFor(whole.cached)] })
     else if (whole?.command !== undefined) steps.push({ name, command: whole.command })
     else {
       const command = check.plan(context)
       if (command === undefined) {
         skipped.push({
           name,
-          why: name === 'commit-message' ? 'no message given (--message, --messages)' : 'the change touches nothing it reads',
+          why:
+            name === 'commit-message'
+              ? 'no message given (--message, --messages)'
+              : 'the change touches nothing it reads',
         })
       } else steps.push({ name, command })
     }
@@ -322,13 +347,19 @@ export const verdict = ({ results, quarantine, all = false, closed = new Set() }
     const time = seconds === undefined ? '' : ` (${seconds.toFixed(1)}s)`
     if (status === 0 && held !== undefined && all) {
       failed = true
-      lines.push(`  FAIL  ${name}${time}: passes, but is quarantined under #${held.issue}; remove its entry from scripts/rules-quarantine.json`)
+      lines.push(
+        `  FAIL  ${name}${time}: passes, but is quarantined under #${held.issue}; remove its entry from scripts/rules-quarantine.json`,
+      )
     } else if (status === 0) {
       lines.push(`  ok    ${name}${time}`)
     } else if (held !== undefined) {
-      lines.push(`  QUAR  ${name}${time}: fails, quarantined under #${held.issue} (${held.why}); enforces ${enforces(name)}`)
+      lines.push(
+        `  QUAR  ${name}${time}: fails, quarantined under #${held.issue} (${held.why}); enforces ${enforces(name)}`,
+      )
     } else if (other !== undefined) {
-      lines.push(`  OTHER ${name}${time}: belongs to an uncommitted change in ${other.join(', ')}, not this commit`)
+      lines.push(
+        `  OTHER ${name}${time}: belongs to an uncommitted change in ${other.join(', ')}, not this commit`,
+      )
     } else {
       failed = true
       lines.push(`  FAIL  ${name}${time}: enforces ${enforces(name)}`)
@@ -341,7 +372,9 @@ export const verdict = ({ results, quarantine, all = false, closed = new Set() }
     }
     if (closed.has(entry.issue)) {
       failed = true
-      lines.push(`  FAIL  quarantine of ${entry.check}: issue #${entry.issue} is closed; fix the check or reopen the issue`)
+      lines.push(
+        `  FAIL  quarantine of ${entry.check}: issue #${entry.issue} is closed; fix the check or reopen the issue`,
+      )
     }
   }
   return { lines, failed }
@@ -357,15 +390,21 @@ const quote = arg => (/[\s"&|<>^()%!]/.test(arg) ? `"${arg.replace(/"/g, '\\"')}
 const exec = command =>
   new Promise(done => {
     const started = Date.now()
-    const child = spawn(windows ? command.map(quote).join(' ') : command[0], windows ? [] : command.slice(1), {
-      cwd: root,
-      shell: windows,
-      env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1' },
-    })
+    const child = spawn(
+      windows ? command.map(quote).join(' ') : command[0],
+      windows ? [] : command.slice(1),
+      {
+        cwd: root,
+        shell: windows,
+        env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1' },
+      },
+    )
     let output = ''
     child.stdout.on('data', chunk => (output += chunk))
     child.stderr.on('data', chunk => (output += chunk))
-    child.on('close', status => done({ status: status ?? 1, output, seconds: (Date.now() - started) / 1000 }))
+    child.on('close', status =>
+      done({ status: status ?? 1, output, seconds: (Date.now() - started) / 1000 }),
+    )
     child.on('error', error => done({ status: 2, output: String(error), seconds: 0 }))
   })
 
@@ -375,8 +414,15 @@ const runCensuses = async steps => {
   const report = join(dir, 'vitest.json')
   const files = [...new Set(steps.flatMap(step => step.files))]
   const run = await exec([
-    'npx', 'vitest', 'run', '--project', 'unit', ...files,
-    '--reporter=default', '--reporter=json', `--outputFile.json=${report}`,
+    'npx',
+    'vitest',
+    'run',
+    '--project',
+    'unit',
+    ...files,
+    '--reporter=default',
+    '--reporter=json',
+    `--outputFile.json=${report}`,
     // The gate runs beside other checks on a shared machine: a slow census is not a failed one.
     '--testTimeout=60000',
   ])
@@ -384,14 +430,23 @@ const runCensuses = async steps => {
   rmSync(dir, { recursive: true, force: true })
   const statusOf = new Map(
     json.testResults.map(result => [
-      result.name.split(sep).join('/').replace(`${root.split(sep).join('/')}/`, ''),
+      result.name
+        .split(sep)
+        .join('/')
+        .replace(`${root.split(sep).join('/')}/`, ''),
       result.status,
     ]),
   )
   return steps.map(step => {
     // A file Vitest never reported did not load: that fails too.
     const bad = step.files.filter(file => statusOf.get(file) !== 'passed')
-    return { name: step.name, status: bad.length === 0 ? 0 : 1, output: bad.length === 0 ? '' : run.output, seconds: run.seconds, bad }
+    return {
+      name: step.name,
+      status: bad.length === 0 ? 0 : 1,
+      output: bad.length === 0 ? '' : run.output,
+      seconds: run.seconds,
+      bad,
+    }
   })
 }
 
@@ -413,7 +468,16 @@ const pool = async (tasks, size) => {
 const closedIssues = async quarantine => {
   const closed = new Set()
   for (const { issue } of quarantine) {
-    const result = await exec(['gh', 'issue', 'view', String(issue), '--json', 'state', '--jq', '.state'])
+    const result = await exec([
+      'gh',
+      'issue',
+      'view',
+      String(issue),
+      '--json',
+      'state',
+      '--jq',
+      '.state',
+    ])
     if (result.status !== 0) return { closed, unknown: result.output.trim() }
     if (result.output.trim() === 'CLOSED') closed.add(issue)
   }
@@ -441,7 +505,8 @@ const main = async () => {
   const all = args.includes('--all')
   const filesAt = args.indexOf('--files')
   const message =
-    at('--message') ?? (at('--message-file') === undefined ? undefined : readFileSync(at('--message-file'), 'utf8'))
+    at('--message') ??
+    (at('--message-file') === undefined ? undefined : readFileSync(at('--message-file'), 'utf8'))
   const messages = at('--messages')
   let files
   let source
@@ -463,7 +528,10 @@ const main = async () => {
   } else {
     const staged = stagedFiles()
     files = staged.length > 0 ? staged : changedFiles({ since: at('--since') })
-    source = staged.length > 0 ? `${files.length} staged files` : `${files.length} changed files in the working tree`
+    source =
+      staged.length > 0
+        ? `${files.length} staged files`
+        : `${files.length} changed files in the working tree`
   }
 
   const { steps, skipped } = plan({ files, all, message, messages })
@@ -479,7 +547,10 @@ const main = async () => {
   const tasks = [
     ...(censuses.length === 0 ? [] : [() => runCensuses(censuses)]),
     ...processes.map(step => async () => [
-      { name: step.name, ...(typeof step.command === 'function' ? step.command() : await exec(step.command)) },
+      {
+        name: step.name,
+        ...(typeof step.command === 'function' ? step.command() : await exec(step.command)),
+      },
     ]),
   ]
   const results = (await pool(tasks, jobs)).flat()
@@ -489,10 +560,20 @@ const main = async () => {
   // session's uncommitted file is reported as theirs. `--all` judges the tree.
   if (!all && results.some(result => result.status !== 0)) {
     const committed = new Set(files.map(file => file.path))
-    const foreign = new Set(changedFiles().map(file => file.path).filter(path => !committed.has(path)))
+    const foreign = new Set(
+      changedFiles()
+        .map(file => file.path)
+        .filter(path => !committed.has(path)),
+    )
     for (const result of results) {
       if (result.status === 0) continue
-      const findings = findingsOf({ name: result.name, output: result.output, files: result.bad, committed, foreign })
+      const findings = findingsOf({
+        name: result.name,
+        output: result.output,
+        files: result.bad,
+        committed,
+        foreign,
+      })
       result.other = otherChange({ findings, committed, foreign })
     }
   }
@@ -501,7 +582,10 @@ const main = async () => {
     const label = result.bad === undefined ? '' : ` (${result.bad.join(', ')})`
     console.log(`\n== ${result.name}${label}: enforces ${enforces(result.name)}`)
     // The census run's output is shared: print it once.
-    if (result.bad === undefined || result === results.find(other => other.bad !== undefined && other.status !== 0)) {
+    if (
+      result.bad === undefined ||
+      result === results.find(other => other.bad !== undefined && other.status !== 0)
+    ) {
       console.log(result.output.trimEnd().split('\n').slice(-80).join('\n'))
     }
   }

@@ -20,7 +20,7 @@ export default [
     name: 'the laws read the calendar range through the time operators',
     edits: [
       {
-        file: './import-graph.test.ts',
+        file: './support/importGraph.ts',
         find,
         replace: reading("\nimport { EARLIEST_DAY } from './time.js'\n", 'ops/laws.ts'),
       },
@@ -31,7 +31,7 @@ export default [
     name: 'the kind reader looks operators up in the table of every operator',
     edits: [
       {
-        file: './import-graph.test.ts',
+        file: './support/importGraph.ts',
         find,
         replace: reading("\nimport { coreOps } from './table.js'\n", 'ops/kind.ts'),
       },
@@ -42,7 +42,7 @@ export default [
     name: 'partial evaluation reads the gathered table of properties',
     edits: [
       {
-        file: './import-graph.test.ts',
+        file: './support/importGraph.ts',
         find,
         replace: reading(
           "\nimport { opProperties } from '../opProperties.js'\n",
@@ -56,7 +56,7 @@ export default [
     name: 'the judge imports the trusted policy',
     edits: [
       {
-        file: './import-graph.test.ts',
+        file: './support/importGraph.ts',
         find,
         replace: reading("\nimport { trusted } from './lawsForeign.js'\n", 'ops/judge.ts'),
       },
@@ -67,7 +67,7 @@ export default [
     name: 'partial evaluation reaches the claim reader through the policy namespace',
     edits: [
       {
-        file: './import-graph.test.ts',
+        file: './support/importGraph.ts',
         find,
         replace: reading(
           "\nimport * as RewritePolicy from './rewritePolicy.js'\n",
@@ -81,7 +81,7 @@ export default [
     name: 'the laws read Schema checks through the claim reader',
     edits: [
       {
-        file: './import-graph.test.ts',
+        file: './support/importGraph.ts',
         find,
         replace: reading("\nimport { astWithin } from './lawsSchema.js'\n", 'ops/laws.ts'),
       },

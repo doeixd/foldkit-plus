@@ -132,7 +132,7 @@ const withNode = (request: Rewritten, node: Node.Node): Rewritten =>
  */
 const specializeExprPass = Pass.rewrite<ExprRequest>({
   id: 'metakit.sql.specialize',
-  version: 1,
+  version: 2,
   rewrite: (request: Rewritten) => {
     const env = request.options?.env
     if (env === undefined) return request
@@ -272,7 +272,7 @@ const lowerStepTemplatePass = Pass.sync<StepTemplateRequest, SqlTemplate, LowerU
 /** The ending that emits SQL text (a `SqlTemplate` or rendered SQL string). */
 const renderSqlTextPass = Pass.sync<SqlTemplate, SqlTemplate>({
   id: 'metakit.sql.text',
-  version: 1,
+  version: 2,
   kind: 'emit',
   run: template => Result.succeed(template),
 })
@@ -297,7 +297,7 @@ const lowerCheckPass = Pass.sync<CheckRequest, PartialCheck<string>, LowerUnsupp
 const depthPass = <R>(terms: (request: R) => ReadonlyArray<Node.Node>) =>
   Pass.sync<R, R, LowerUnsupportedError>({
     id: 'metakit.sql.depth',
-    version: 1,
+    version: 2,
     kind: 'rewrite',
     run: request => {
       for (const term of terms(request)) {

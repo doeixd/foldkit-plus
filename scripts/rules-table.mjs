@@ -28,9 +28,11 @@ export const rules = {
   },
   2: { ci: { job: 'unit', tests: ['packages/metakit/test/conformance.test.ts'] } },
   3: { ci: { job: 'unit', tests: ['packages/metakit/test/conformance.test.ts'] } },
-  4: { checks: ['evidence'] },
+  4: { checks: ['evidence', 'census:version-keys'] },
   5: { review: 'which of four questions an API answers is a modelling judgement no search reads' },
-  6: { review: 'what a refusal names is held structurally by rule 40, whose census is not built yet' },
+  6: {
+    review: 'what a refusal names is held structurally by rule 40, whose census is not built yet',
+  },
   7: { review: 'a "parallel type system" has no syntactic signature to search for' },
   8: { review: 'a second AST or evaluator is recognised by what it means, not by a name' },
   9: { checks: ['census:base-boundary'] },
@@ -46,7 +48,9 @@ export const rules = {
   19: { checks: ['census:semantics-claims'] },
   20: { review: 'an independent review is the check' },
   21: { review: 'recording a missed gate is a coordinator act, not a property of the tree' },
-  22: { review: 'a string naming a defined thing is told from a wire or report string only by its use' },
+  22: {
+    review: 'a string naming a defined thing is told from a wire or report string only by its use',
+  },
   23: { checks: ['census:base-boundary'] },
   24: {
     ci: {

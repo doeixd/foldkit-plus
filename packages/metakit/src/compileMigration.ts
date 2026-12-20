@@ -37,7 +37,7 @@ import { rebuilt } from './schemaRebuild.js'
 import { portableCheck, type PortableCheck } from './valueCheck.js'
 import { compileHoldPlan } from './writeHoldsOf.js'
 
-const MIGRATION_PASS: PassMeta = { id: 'metakit.js.lowerMigration', version: 1 }
+const MIGRATION_PASS: PassMeta = { id: 'metakit.js.lowerMigration', version: 2 }
 
 /** Trailing argument for a compiled migration: omitted when `Supplied` declares no keys. */
 export type MigrationSuppliedArg<Supplied> = [keyof Supplied] extends [never]

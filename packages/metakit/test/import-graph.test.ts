@@ -1,106 +1,7 @@
-import { readFileSync, readdirSync } from 'node:fs'
-import { posix } from 'node:path'
 import ts from 'typescript-6'
 import { expect, test } from 'vitest'
+import { buildGraph, entries, loadSources, reachableFrom } from './support/importGraph.js'
 import { debt, roles, type Role } from './support/valuesAndReaders.js'
-
-const packageDir = new URL('../', import.meta.url)
-const srcDir = new URL('src/', packageDir)
-const read = (path: string, dir = packageDir) => readFileSync(new URL(path, dir), 'utf8')
-
-const manifest: { name: string; exports: Record<string, { 'foldkit-plus:source': string }> } =
-  JSON.parse(read('package.json'))
-const entries = new Map(
-  Object.entries(manifest.exports).map(([subpath, entry]) => [
-    manifest.name + subpath.slice(1),
-    posix.relative('src', entry['foldkit-plus:source']),
-  ]),
-)
-
-// W3 step 11 does not say whether type-only imports count. Count value edges
-// only: type-only imports and exports are erased at emit time and carry no
-// run-time initialization cycle or bundle cost.
-const isTypeOnlyImport = (node: ts.ImportDeclaration): boolean => {
-  const clause = node.importClause
-  if (!clause) return false
-  if (clause.isTypeOnly) return true
-  if (clause.name) return false
-  const named = clause.namedBindings
-  return Boolean(
-    named &&
-    ts.isNamedImports(named) &&
-    named.elements.length > 0 &&
-    named.elements.every(element => element.isTypeOnly),
-  )
-}
-
-const isTypeOnlyExport = (node: ts.ExportDeclaration): boolean => {
-  if (node.isTypeOnly) return true
-  const clause = node.exportClause
-  return Boolean(
-    clause &&
-    ts.isNamedExports(clause) &&
-    clause.elements.length > 0 &&
-    clause.elements.every(element => element.isTypeOnly),
-  )
-}
-
-const loadSources = (): Map<string, ts.SourceFile> =>
-  new Map(
-    readdirSync(srcDir, { recursive: true, encoding: 'utf8' }).flatMap(path => {
-      const file = path.replaceAll('\\', '/')
-      if (!file.endsWith('.ts') || file.endsWith('.d.ts')) return []
-      return [
-        [file, ts.createSourceFile(file, read(file, srcDir), ts.ScriptTarget.Latest)] as const,
-      ]
-    }),
-  )
-
-const buildGraph = (sources: ReadonlyMap<string, ts.SourceFile>): Map<string, string[]> => {
-  const resolve = (importer: string, specifier: string): string | undefined => {
-    if (!specifier.startsWith('.')) return entries.get(specifier)
-    const target = posix.join(posix.dirname(importer), specifier).replace(/\.js$/, '.ts')
-    return [target, `${target}.ts`, posix.join(target, 'index.ts')].find(candidate =>
-      sources.has(candidate),
-    )
-  }
-
-  const graph = new Map<string, string[]>()
-  for (const [file, source] of sources) {
-    const targets = new Set<string>()
-    const addEdge = (specifier: string) => {
-      const target = resolve(file, specifier)
-      if (target) targets.add(target)
-    }
-    const visit = (node: ts.Node) => {
-      if (
-        ts.isImportDeclaration(node) &&
-        ts.isStringLiteral(node.moduleSpecifier) &&
-        !isTypeOnlyImport(node)
-      ) {
-        addEdge(node.moduleSpecifier.text)
-      }
-      if (
-        ts.isExportDeclaration(node) &&
-        node.moduleSpecifier &&
-        ts.isStringLiteral(node.moduleSpecifier) &&
-        !isTypeOnlyExport(node)
-      ) {
-        addEdge(node.moduleSpecifier.text)
-      }
-      if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
-        const [first] = node.arguments
-        if (first && (ts.isStringLiteral(first) || ts.isNoSubstitutionTemplateLiteral(first))) {
-          addEdge(first.text)
-        }
-      }
-      ts.forEachChild(node, visit)
-    }
-    visit(source)
-    graph.set(file, [...targets].sort())
-  }
-  return graph
-}
 
 const sccContaining = (
   start: string,
@@ -225,14 +126,6 @@ test('MetaKit source modules have an acyclic value-import graph', () => {
   const stale = allowlist.filter(cycle => !cycles.has(cycle))
   expect({ unexpected, stale }).toEqual({ unexpected: [], stale: [] })
 })
-
-const reachableFrom = (graph: ReadonlyMap<string, ReadonlyArray<string>>, entry: string) => {
-  const reachable = new Set([entry])
-  for (const file of reachable) {
-    for (const dependency of graph.get(file) ?? []) reachable.add(dependency)
-  }
-  return reachable
-}
 
 test.each(['index.ts', 'build.ts'])('%s does not reach the abstract checker', entry => {
   const reachable = reachableFrom(buildGraph(loadSources()), entry)

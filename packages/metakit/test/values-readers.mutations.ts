@@ -21,7 +21,7 @@ export default [
     name: 'a transition’s shape hashes',
     edits: [
       {
-        file: './import-graph.test.ts',
+        file: './support/importGraph.ts',
         find,
         replace: appending("\nimport { sha256Hex } from './hashSha256.js'\n", 'transitionShape.ts'),
       },
@@ -32,7 +32,7 @@ export default [
     name: 'a shared helper hashes',
     edits: [
       {
-        file: './import-graph.test.ts',
+        file: './support/importGraph.ts',
         find,
         replace: appending("\nimport { sha256Hex } from './hashSha256.js'\n", 'pathSegments.ts'),
       },
@@ -43,7 +43,7 @@ export default [
     name: 'a shared helper imports an entry',
     edits: [
       {
-        file: './import-graph.test.ts',
+        file: './support/importGraph.ts',
         find,
         replace: appending("\nimport { define } from './operation.js'\n", 'member.ts'),
       },
@@ -54,7 +54,7 @@ export default [
     name: 'the root entry declares a value',
     edits: [
       {
-        file: './import-graph.test.ts',
+        file: './support/importGraph.ts',
         find,
         replace: appending('\nexport const answer = 42\n', 'index.ts'),
       },
@@ -65,7 +65,7 @@ export default [
     name: 'a listed edge goes and stays listed',
     edits: [
       {
-        file: './import-graph.test.ts',
+        file: './support/importGraph.ts',
         find,
         replace: reading(
           `read(file, srcDir).replace("from './ops/eval.js'", "from './ops/core.js'")`,

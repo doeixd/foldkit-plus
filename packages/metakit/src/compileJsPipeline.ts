@@ -35,7 +35,7 @@ interface LowerMachineRequest {
 const annotate = <Def>(id: string) =>
   Pass.sync<Def, Pass.Annotated<Def>>({
     id,
-    version: 1,
+    version: 2,
     kind: 'annotate',
     run: definition => Result.succeed(Pass.annotate(definition)),
   })
@@ -45,7 +45,7 @@ const lower = <Def>(
   lowerer: (annotated: Pass.Annotated<Def>, pass: PassMeta) => Module,
   facts: ReadonlyArray<PassMeta>,
 ) => {
-  const meta: PassMeta = { id, version: 1 }
+  const meta: PassMeta = { id, version: 2 }
   return Pass.sync<Pass.Annotated<Def>, Module, LowerUnsupportedError>({
     ...meta,
     kind: 'lower',
@@ -70,7 +70,7 @@ const annotateMachineRequestPass = Pass.sync<
   { readonly annotated: Pass.Annotated<AnyMachine>; readonly clientOnly: boolean }
 >({
   id: 'metakit.annotate.machineRequest',
-  version: 1,
+  version: 2,
   kind: 'annotate',
   run: request =>
     Result.succeed({
@@ -95,7 +95,7 @@ const lowerMachineClientPass = lower<AnyMachine>(
   [heldOfMachine.meta],
 )
 const lowerMachineRequestPass = (() => {
-  const meta: PassMeta = { id: 'metakit.js.lowerMachineRequest', version: 1 }
+  const meta: PassMeta = { id: 'metakit.js.lowerMachineRequest', version: 2 }
   return Pass.sync<
     { readonly annotated: Pass.Annotated<AnyMachine>; readonly clientOnly: boolean },
     Module,
@@ -119,7 +119,7 @@ export const lowerExprPass = lower<Node>('metakit.js.lowerExpr', lowerExpression
 /** The ending that prints a `J.Module` as ES module source. */
 export const printModulePass = Pass.sync<Module, string>({
   id: 'metakit.js.printModule',
-  version: 1,
+  version: 2,
   kind: 'emit',
   run: program => Result.succeed(printModule(program)),
 })
