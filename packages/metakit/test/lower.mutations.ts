@@ -254,6 +254,8 @@ export default [
       },
     ],
     tests,
+    survives:
+      'holdAt on a whole variant reaches rows from an input that carries plain arrays where the state holds them by key; no typed call writes one without a cast (#917), so no test reaches it',
   },
   {
     name: 'a fold or an append through a union field reads an array',

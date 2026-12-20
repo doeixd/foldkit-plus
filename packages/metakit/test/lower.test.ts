@@ -666,27 +666,15 @@ const Held = Schema.Struct({
   n: Schema.Int,
 })
 const RowsInput = Schema.Struct({ id: Schema.String, rows: Schema.Array(Row) })
-const PhaseInput = Schema.Struct({
-  phase: Schema.Union([
-    Schema.TaggedStruct('Open', { lines: Schema.Array(Row) }),
-    Schema.TaggedStruct('Closed', {}),
-  ]),
-})
-/** `phase.lines`, a field of the `Open` variant only, read through the accessor's untyped side as data from the wire is. */
-const openLines = <Lines>(phase: unknown, typed: Lines): Lines =>
-  (phase as { readonly lines: typeof typed }).lines
-/** `wire` read as the `typed` slot's type, as data from the wire is: its lists arrive as plain arrays where the state holds them by key. */
-const asPhase = <Phase>(typed: Phase, wire: unknown): Phase => wire as Phase
+const { phase: heldPhase, from: heldFrom } = Machine.phases(Held, state => state.phase)
+// `variant` is the phase field as the Open phase holds it, so its own `lines` are typed.
+const inOpen = heldFrom(heldPhase.Open).input(RowsInput)
 const HeldMachine = Machine.make({
   state: Held,
   transitions: {
-    SetOpen: Transition.make({
-      state: Held,
-      input: RowsInput,
-      apply: ({ state, input }) => [
-        Transition.set(openLines(state.phase, state.box.lines), input.rows),
-      ],
-    }),
+    SetOpen: inOpen.to(heldPhase.Open, ({ variant, input }) => [
+      Transition.set(variant.lines, input.rows),
+    ]),
     SetBox: Transition.make({
       state: Held,
       input: RowsInput,
@@ -700,57 +688,37 @@ const HeldMachine = Machine.make({
       input: RowsInput,
       apply: ({ state }) => [Transition.set(state.box, state.spare)],
     }),
-    // A variant written whole from the input, whose rows arrive as a plain array.
-    SetPhase: Transition.make({
-      state: Held,
-      input: PhaseInput,
-      apply: ({ state, input }) => [Transition.set(state.phase, asPhase(state.phase, input.phase))],
-    }),
+    // A variant entered by its fields from the input, whose rows arrive as a plain array: each is held by key.
+    SetPhase: heldFrom(heldPhase.Open, heldPhase.Closed)
+      .input(RowsInput)
+      .to(heldPhase.Open, ({ input }) => ({ with: { lines: input.rows } })),
     CopyPhase: Transition.make({
       state: Held,
       input: RowsInput,
       apply: ({ state }) => [Transition.set(state.phase, state.sparePhase)],
     }),
-    CountOpen: Transition.make({
-      state: Held,
-      input: RowsInput,
-      apply: ({ state }) => [
-        Transition.set(
-          state.n,
-          Arr.count(openLines(state.phase, state.box.lines), () => true),
-        ),
-      ],
-    }),
-    PatchOpen: Transition.make({
-      state: Held,
-      input: RowsInput,
-      apply: ({ state, input }) => [
-        Transition.patch(openLines(state.phase, state.box.lines), input.id, row => ({
-          q: Num.add(row.q, 1),
-        })),
-      ],
-    }),
-    AppendOpen: Transition.make({
-      state: Held,
-      input: RowsInput,
-      apply: ({ state, input }) => [
-        Transition.append(openLines(state.phase, state.box.lines), { id: input.id, q: 0 }),
-      ],
-    }),
-    RemoveOpen: Transition.make({
-      state: Held,
-      input: RowsInput,
-      apply: ({ state, input }) => [
-        Transition.remove(openLines(state.phase, state.box.lines), input.id),
-      ],
-    }),
-    HasOpen: Transition.make({
-      state: Held,
-      input: RowsInput,
-      when: ({ state, input }) =>
-        Arr.any(openLines(state.phase, state.box.lines), row => Eq.is(row.id, input.id)),
-      apply: ({ state }) => [Transition.set(state.n, 1)],
-    }),
+    CountOpen: inOpen.to(heldPhase.Open, ({ state, variant }) => [
+      Transition.set(
+        state.n,
+        Arr.count(variant.lines, () => true),
+      ),
+    ]),
+    PatchOpen: inOpen.to(heldPhase.Open, ({ variant, input }) => [
+      Transition.patch(variant.lines, input.id, row => ({ q: Num.add(row.q, 1) })),
+    ]),
+    AppendOpen: inOpen.to(heldPhase.Open, ({ variant, input }) => [
+      Transition.append(variant.lines, { id: input.id, q: 0 }),
+    ]),
+    RemoveOpen: inOpen.to(heldPhase.Open, ({ variant, input }) => [
+      Transition.remove(variant.lines, input.id),
+    ]),
+    HasOpen: inOpen.choose(({ state, variant, input }) => [
+      {
+        when: Arr.any(variant.lines, row => Eq.is(row.id, input.id)),
+        to: heldPhase.Open,
+        writes: [Transition.set(state.n, 1)],
+      },
+    ]),
   },
 })
 // A field that may hold a list keyed by one field or by another: its Schema declares no one key.
@@ -1111,13 +1079,13 @@ describe('what lowering cannot write as plain code is refused, naming the part',
       // Its path's Schema cannot say, but the state declares a keyed list there.
       'an operator of a list a union field may hold keyed',
       () =>
-        Transition.make({
-          state: Held,
-          input: Schema.Struct({}),
-          when: ({ state }) =>
-            Eq.is(openLines(state.phase, state.box.lines), openLines(state.phase, state.box.lines)),
-          apply: ({ state }) => [Transition.set(state.n, 1)],
-        }),
+        heldFrom(heldPhase.Open).choose(({ state, variant }) => [
+          {
+            when: Eq.is(variant.lines, variant.lines),
+            to: heldPhase.Open,
+            writes: [Transition.set(state.n, 1)],
+          },
+        ]),
       /eq\.is of a keyed list/,
     ],
     [
