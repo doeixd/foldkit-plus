@@ -5,10 +5,12 @@
  * lint, the commit message, the scoping and the quarantine) fails on a planted
  * violation.
  */
-import { existsSync, readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { problemsOf as messageProblems } from '../commit-message-check.mjs'
+import { messagesIn, problemsOf as messageProblems } from '../commit-message-check.mjs'
 import { CUTOFF, kindOf, problemsOf as docProblems } from '../design-docs-check.mjs'
 import { root } from '../changed-projects.mjs'
 import { checks, filesOf, plan, readQuarantine, rulesOf, verdict } from '../rules.mjs'
@@ -403,5 +405,31 @@ describe('the commit message (AGENTS.md "Fixing a finding", rule 42)', () => {
     ['Git comments are not read', '# fix: not the subject\nfeat: a thing\n', 0],
   ])('%s', (_, message, problems) => {
     expect(messageProblems(message)).toHaveLength(problems)
+  })
+
+  test('a range is read from after the rule: a fix written before it is not judged', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'rules-range-'))
+    try {
+      const git = (...args: ReadonlyArray<string>) =>
+        execFileSync(
+          'git',
+          ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args],
+          { cwd: repo, encoding: 'utf8' },
+        ).trim()
+      const commit = (message: string) => {
+        git('commit', '--allow-empty', '-q', '-m', message)
+        return git('rev-parse', 'HEAD')
+      }
+      git('init', '-q')
+      const base = commit('feat: the base')
+      commit('fix: before the rule')
+      const rule = commit('feat: the rule')
+      commit('fix: after the rule')
+      expect(messagesIn(`${base}..HEAD`, rule, repo).map(({ text }) => text.trim())).toEqual([
+        'fix: after the rule',
+      ])
+    } finally {
+      rmSync(repo, { recursive: true, force: true })
+    }
   })
 })

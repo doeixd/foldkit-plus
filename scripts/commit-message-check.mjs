@@ -15,7 +15,7 @@
  *
  *   node scripts/commit-message-check.mjs <file>          the commit-msg hook's form
  *   node scripts/commit-message-check.mjs --message <text>
- *   node scripts/commit-message-check.mjs --range <a..b>  every commit in a range
+ *   node scripts/commit-message-check.mjs --range <a..b>  every commit in a range made after the rule's
  */
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -66,9 +66,17 @@ export const problemsOf = message => {
   const problems = []
   if (klass !== undefined) {
     if (!ways.test(klass)) {
-      problems.push('the "Class:" line does not say how the class is removed: construction, one answer, or a guard')
-    } else if (guard.test(klass) && !/\b(?:construction|one answer)\b/i.test(klass) && !guardNamed.test(klass)) {
-      problems.push('the "Class:" line names a guard but not its test or census (a *.test.ts path, or the census)')
+      problems.push(
+        'the "Class:" line does not say how the class is removed: construction, one answer, or a guard',
+      )
+    } else if (
+      guard.test(klass) &&
+      !/\b(?:construction|one answer)\b/i.test(klass) &&
+      !guardNamed.test(klass)
+    ) {
+      problems.push(
+        'the "Class:" line names a guard but not its test or census (a *.test.ts path, or the census)',
+      )
     }
   }
   if (klass === undefined && slip.trim().split(/\s+/).length < 3) {
@@ -77,7 +85,25 @@ export const problemsOf = message => {
   return problems
 }
 
-const git = args => spawnSync('git', args, { cwd: root, encoding: 'utf8' })
+/**
+ * The commit that made the rule. A range reaching behind it (a push whose
+ * `before` is days old named 2,003 commits) would judge messages written
+ * before the rule existed, so a range is read from after it.
+ */
+export const RULE_COMMIT = '646ec866ecd5062b85ded799327c5b817b3590c0'
+
+/** Each commit of `range` made after `since`, with its message, newest first. */
+export const messagesIn = (range, since = RULE_COMMIT, cwd = root) => {
+  const git = args => {
+    const result = spawnSync('git', args, { cwd, encoding: 'utf8' })
+    if (result.status !== 0) throw new Error(`git ${args.join(' ')}: ${result.stderr.trim()}`)
+    return result.stdout
+  }
+  return git(['rev-list', '--no-merges', range, `^${since}`])
+    .split('\n')
+    .filter(Boolean)
+    .map(sha => ({ name: sha.slice(0, 9), text: git(['log', '-1', '--format=%B', sha]) }))
+}
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2)
@@ -85,20 +111,21 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
   const range = at('--range')
   const messages =
     range !== undefined
-      ? git(['rev-list', '--no-merges', range])
-          .stdout.split('\n')
-          .filter(Boolean)
-          .map(sha => ({ name: sha.slice(0, 9), text: git(['log', '-1', '--format=%B', sha]).stdout }))
+      ? messagesIn(range)
       : at('--message') !== undefined
         ? [{ name: 'message', text: at('--message') }]
         : args[0] !== undefined
           ? [{ name: args[0], text: readFileSync(args[0], 'utf8') }]
           : []
   if (messages.length === 0 && range === undefined) {
-    console.error('usage: node scripts/commit-message-check.mjs <file> | --message <text> | --range <a..b>')
+    console.error(
+      'usage: node scripts/commit-message-check.mjs <file> | --message <text> | --range <a..b>',
+    )
     process.exit(2)
   }
-  const found = messages.flatMap(({ name, text }) => problemsOf(text).map(problem => `${name}: ${problem}`))
+  const found = messages.flatMap(({ name, text }) =>
+    problemsOf(text).map(problem => `${name}: ${problem}`),
+  )
   for (const line of found) console.error(`commit-message: ${line}`)
   if (found.length === 0) console.log(`commit-message: ${messages.length} messages, none lacking`)
   process.exit(found.length === 0 ? 0 : 1)

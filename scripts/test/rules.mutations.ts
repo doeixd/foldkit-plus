@@ -227,4 +227,15 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'a range judges commits written before the rule',
+    edits: [
+      {
+        file: message,
+        find: "git(['rev-list', '--no-merges', range, `^${since}`])",
+        replace: "git(['rev-list', '--no-merges', range])",
+      },
+    ],
+    tests,
+  },
 ]
