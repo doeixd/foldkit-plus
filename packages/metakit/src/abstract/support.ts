@@ -4,6 +4,7 @@ import * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import { wrap } from '../ops/core.js'
 import * as Path from '../path.js'
+import { hasNul } from '../portable.js'
 import { isFiniteNumber, isText, present } from '../schemaAdmits.js'
 import * as Verdict from '../verdict.js'
 import type { AbstractState } from './state.js'
@@ -305,7 +306,7 @@ const elementAstScalarKind = (ast: SchemaAST.AST): Option.Option<'number' | 'str
       isText(member) ||
       (SchemaAST.isLiteral(member) &&
         typeof member.literal === 'string' &&
-        !member.literal.includes('\u0000')),
+        !hasNul(member.literal)),
   )
   return allText ? Option.some('string') : Option.none()
 }
@@ -332,7 +333,7 @@ const scalarListKind = (state: AbstractState, node: Node.Node): Option.Option<Sc
         if (typeof item === 'number' && Number.isFinite(item)) {
           if (kind === 'string') return Option.none()
           kind = 'number'
-        } else if (typeof item === 'string' && !item.includes('\u0000')) {
+        } else if (typeof item === 'string' && !hasNul(item)) {
           if (kind === 'number') return Option.none()
           kind = 'string'
         } else {
@@ -387,8 +388,7 @@ const scalarValueKind = (
   Node.$match(node, {
     Lit: ({ value }) => {
       if (typeof value === 'number' && Number.isFinite(value)) return Option.some('number' as const)
-      if (typeof value === 'string' && !value.includes('\u0000'))
-        return Option.some('string' as const)
+      if (typeof value === 'string' && !hasNul(value)) return Option.some('string' as const)
       return Option.none()
     },
     Path: path =>
@@ -403,7 +403,7 @@ const scalarValueKind = (
           if (info.literals.value.every(v => typeof v === 'number' && Number.isFinite(v))) {
             return Option.some('number' as const)
           }
-          if (info.literals.value.every(v => typeof v === 'string' && !v.includes('\u0000'))) {
+          if (info.literals.value.every(v => typeof v === 'string' && !hasNul(v))) {
             return Option.some('string' as const)
           }
         }

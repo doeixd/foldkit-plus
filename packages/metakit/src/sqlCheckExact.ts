@@ -3,7 +3,7 @@
  * dialect-specific built-in check matching (Postgres NaN bounds, SQLite NUL text),
  * `kindRule`, and `literalRules`.
  */
-import { Data, Match, Option, Result, Schema, SchemaAST, String as Str } from 'effect'
+import { Data, Match, Option, Result, Schema, SchemaAST } from 'effect'
 import { absenceOf, CheckMeaning, readCheck, type CheckKind } from './build.js'
 import { structsOf } from './abstract/readers.js'
 import type * as Expr from './expr.js'
@@ -12,6 +12,7 @@ import { inOp } from './ops/eq.js'
 import type { LowerUnsupportedError } from './passes/error.js'
 import { madeFrom } from './passes/origin.js'
 import * as Path from './path.js'
+import { holdsLoneSurrogate } from './portable.js'
 import { present } from './schemaAdmits.js'
 import {
   NumericCheck,
@@ -514,7 +515,7 @@ export const literalRules = (
     }
     // The database stores a lone surrogate as U+FFFD, so the column could not hold this literal
     // and would hold the different text it becomes, which `Schema.is` refuses.
-    const unstorable = values.find(value => typeof value === 'string' && !Str.isWellFormed(value))
+    const unstorable = values.find(value => typeof value === 'string' && holdsLoneSurrogate(value))
     if (unstorable !== undefined) {
       omit(
         at,

@@ -172,7 +172,7 @@ export default [
       {
         file: '../src/passes/shape.ts',
         find: `      (SchemaAST.isEnum(member) &&
-        member.enums.some(([, value]) => typeof value === 'string' && value.includes('\\u0000'))),`,
+        member.enums.some(([, value]) => typeof value === 'string' && hasNul(value))),`,
         replace: `      false,`,
       },
     ],

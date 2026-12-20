@@ -11,6 +11,7 @@
 import { Schema } from 'effect'
 import type { Brand } from 'effect'
 import type { KeyTypeCheck } from '../keyTypes.js'
+import { hasNul } from '../portable.js'
 import { DOMAIN_ANNOTATION_KEY } from './annotation.js'
 import { refusesLoneSurrogate } from './wellFormed.js'
 
@@ -44,7 +45,7 @@ const textId = (entity: string, options: IdOptions | undefined) => {
   const maxLen = options?.maxLength
   const filter = Schema.makeFilter<string>(
     value => {
-      if (value.includes('\u0000')) return `${entity} id must not contain a NUL character`
+      if (hasNul(value)) return `${entity} id must not contain a NUL character`
       if (value.length < minLen) return `${entity} id must be at least ${minLen} characters`
       if (maxLen !== undefined && value.length > maxLen) {
         return `${entity} id must be at most ${maxLen} characters`

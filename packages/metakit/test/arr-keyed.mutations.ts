@@ -32,7 +32,7 @@ export default [
   ),
   edit(
     'keyed: skips refusedForEquality screening for NaN and NUL keys',
-    "if (typeof value === 'string')\n    return holdsNulText(value) ? unportable('keyed') : wellFormed(value)\n  // Written so NaN is refused: it is the one number not equal to itself.\n  if (typeof value === 'number') return value === value ? value + 0 : unordered('keyed')",
+    "if (typeof value === 'string')\n    return hasNul(value) ? unportable('keyed') : wellFormed(value)\n  // Written so NaN is refused: it is the one number not equal to itself.\n  if (typeof value === 'number') return value === value ? value + 0 : unordered('keyed')",
     "if (typeof value === 'string') return wellFormed(value)\n  if (typeof value === 'number') return value + 0",
     '../src/keyedList.ts',
   ),

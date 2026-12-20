@@ -13,6 +13,7 @@ import * as Bool from '../ops/bool.js'
 import type { ExprInput, NullIn } from '../build.js'
 import * as Str from '../ops/str.js'
 import type { Expr } from '../path.js'
+import { hasNul } from '../portable.js'
 import { DOMAIN_ANNOTATION_KEY } from './annotation.js'
 
 declare const OrdinalBrand: unique symbol
@@ -38,7 +39,7 @@ export const schema: Schema.Codec<OrdinalValue, string> = Schema.String.check(
   Schema.isMinLength(1),
   Schema.makeFilter<string>(
     value => {
-      if (value.includes('\u0000') || !VALID_RE.test(value)) {
+      if (hasNul(value) || !VALID_RE.test(value)) {
         return 'ordinal must be a non-empty base-62 string (0-9A-Za-z)'
       }
       return undefined

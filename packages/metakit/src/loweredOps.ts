@@ -2,8 +2,9 @@
  * Each core operator a lowering writes as a call, as a plain function giving
  * evaluation's answer for it, with the operator's own refusals thrown.
  */
-import { ill, MAX, Refusal, same, unordered, unportable, wellFormed } from './loweredBase.js'
+import { ill, MAX, Refusal, same, unordered, unportable } from './loweredBase.js'
 import { equalityRefusal, nulRefusal, screened, screenEquality } from './loweredScreen.js'
+import { wellFormed } from './portable.js'
 
 const kleene = (id: string, decided: boolean, args: ReadonlyArray<unknown>): boolean | null => {
   const other = args.findIndex(arg => arg !== null && typeof arg !== 'boolean')

@@ -13,6 +13,7 @@ import { isExpr, toNode, wrap, type ExprInput } from '../ops/core.js'
 import * as Num from '../ops/num.js'
 import * as Ord from '../ops/ord.js'
 import type { Expr } from '../path.js'
+import { hasNul } from '../portable.js'
 import { DOMAIN_ANNOTATION_KEY } from './annotation.js'
 
 export interface OrderedEnum<Values extends readonly [string, ...Array<string>]> {
@@ -56,7 +57,7 @@ export const make = <const Values extends readonly [string, ...Array<string>]>(
   const rankMap = new Map<string, number>()
   for (let i = 0; i < values.length; i++) {
     const v = values[i]!
-    if (v.includes('\u0000')) {
+    if (hasNul(v)) {
       throw new Error(
         `[metakit] OrderedEnum.make: value ${JSON.stringify(v)} holds a NUL character, which Postgres cannot store`,
       )

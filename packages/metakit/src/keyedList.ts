@@ -68,6 +68,7 @@ import {
   seen,
   trunc,
 } from './platform.js'
+import { hasNul } from './portable.js'
 
 /** Phantom symbol carrying the declared key field name on a keyed list's type. */
 export declare const KeyedBy: unique symbol
@@ -89,18 +90,12 @@ export type KeyedArray<E, K extends string = string, Q = unknown> = ReadonlyArra
  * well-formed, -0 as 0, an `Option` as its value or null. Refused where
  * `eq.is` refuses (NaN, text holding a NUL) and for a value that is no scalar.
  */
-/** Whether `text` holds a NUL character, read by code unit: no string method runs. */
-const holdsNulText = (text: string): boolean => {
-  for (let at = 0; at < text.length; at++) if (text[at] === '\u0000') return true
-  return false
-}
-
 const keyFrom = (raw: unknown, structured?: StructuredKey): unknown => {
   if (structured !== undefined) return structured.encode(raw)
   const value = readable(raw)
   if (value === undefined || value === null) return null
   if (typeof value === 'string')
-    return holdsNulText(value) ? unportable('keyed') : wellFormed(value)
+    return hasNul(value) ? unportable('keyed') : wellFormed(value)
   // Written so NaN is refused: it is the one number not equal to itself.
   if (typeof value === 'number') return value === value ? value + 0 : unordered('keyed')
   if (typeof value === 'boolean') return value

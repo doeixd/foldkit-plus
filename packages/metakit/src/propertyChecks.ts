@@ -8,8 +8,8 @@
 import { sameLawAnswer } from './ops/sameAnswer.js'
 import * as Node from './node.js'
 import { isPortableValue, isSafeNumber } from './ops/admitted.js'
-import { wellFormed } from './ops/str.js'
 import { EARLIEST_DAY, LATEST_DAY } from './ops/time.js'
+import { hasNul, holdsLoneSurrogate } from './portable.js'
 import type { Domain, OpProperties, Side } from './properties.js'
 
 const MAX = Number.MAX_SAFE_INTEGER
@@ -64,11 +64,9 @@ const within = (
         )
       : domain === 'portableText'
         ? values.filter(
-            value => typeof value !== 'string' || (!holdsNul(value) && wellFormed(value) === value),
+            value => typeof value !== 'string' || (!hasNul(value) && !holdsLoneSurrogate(value)),
           )
         : values.filter(value => typeof value !== 'number' || Number.isSafeInteger(value))
-
-const holdsNul = (value: unknown): boolean => typeof value === 'string' && value.includes('\u0000')
 
 const label = (value: unknown): string => {
   if (Node.isRefusal(value)) return 'a refusal'

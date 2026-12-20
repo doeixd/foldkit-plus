@@ -100,9 +100,9 @@ export default [
     edits: [
       {
         file: '../src/ops/traits.ts',
-        find: "      if (literal.includes('\\u0000')) {\n        throw new Error(\n          '[metakit] Eq.equivalence: string literal holds a NUL character, which Eq.is refuses.',",
+        find: "      if (hasNul(literal)) {\n        throw new Error(\n          '[metakit] Eq.equivalence: string literal holds a NUL character, which Eq.is refuses.',",
         replace:
-          "      if (false && literal.includes('\\u0000')) {\n        throw new Error(\n          '[metakit] Eq.equivalence: string literal holds a NUL character, which Eq.is refuses.',",
+          "      if (false && hasNul(literal)) {\n        throw new Error(\n          '[metakit] Eq.equivalence: string literal holds a NUL character, which Eq.is refuses.',",
       },
     ],
     tests,

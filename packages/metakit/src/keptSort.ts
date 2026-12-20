@@ -22,6 +22,7 @@ import {
   syncPositions,
 } from './keptPositions.js'
 import * as Node from './node.js'
+import { hasNul } from './portable.js'
 
 const normKey = <K>(k: K): K => (Object.is(k, -0) ? (0 as K) : k)
 
@@ -69,7 +70,7 @@ const evalSortKey = <Row>(
       continue
     }
     if (typeof raw === 'string') {
-      if (raw.includes('\u0000')) return Result.fail(Node.unportable('kept.sort'))
+      if (hasNul(raw)) return Result.fail(Node.unportable('kept.sort'))
       parts[i] = Node.wellFormed(raw)
       continue
     }

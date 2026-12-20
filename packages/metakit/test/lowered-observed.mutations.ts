@@ -48,7 +48,7 @@ export default [
     edits: [
       {
         file: table,
-        find: "if (value.includes('\\u0000') || LONE_SURROGATE.test(value)) return undefined",
+        find: 'if (hasNul(value) || holdsLoneSurrogate(value)) return undefined',
         replace: '',
       },
     ],

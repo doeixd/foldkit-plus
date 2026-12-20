@@ -2,7 +2,8 @@
  * Cold-page keyed-table codecs, hold-plan rehydration, and plain-`Option`
  * helpers for `@doeixd/metakit/lowered/observed`.
  *
- * Imports nothing from Effect: only `keyedTable` and `loweredBase`.
+ * Imports nothing from Effect: only `keyedTable`, the lowered runtime and
+ * `portable.ts`.
  */
 import {
   entryAt,
@@ -14,7 +15,7 @@ import {
   rowAt,
   type Parts,
 } from './keyedTable.js'
-import { ill, isPlain, isRefusal, Refusal, wellFormed } from './loweredBase.js'
+import { ill, isPlain, isRefusal, Refusal } from './loweredBase.js'
 import { equalityRefusal, heldOf } from './loweredScreen.js'
 import {
   effectOption,
@@ -24,6 +25,7 @@ import {
   type OptionRead,
   type PlainOption,
 } from './loweredOption.js'
+import { hasNul, holdsLoneSurrogate, wellFormed } from './portable.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
 
 /** Which row fields form a structured key (`Key.by`), as plain JSON data. */
@@ -86,7 +88,6 @@ interface TableCodec {
   readonly make: (parts: Parts) => KeyedTable
 }
 
-const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/
 
 /** Sentinel returned by `unwrapSome` when a value is not a `Some` option. */
@@ -198,7 +199,7 @@ export const unwrapSome = (value: unknown): unknown => {
 /** The canonical key string for a structured key value, matching `Key.encode` (`hash.ts` canonical JSON with `-0` as `0`). */
 export const canonicalKey = (value: unknown): string | undefined => {
   if (typeof value === 'string') {
-    if (value.includes('\u0000') || LONE_SURROGATE.test(value)) return undefined
+    if (hasNul(value) || holdsLoneSurrogate(value)) return undefined
     return JSON.stringify(value)
   }
   if (typeof value === 'number') {

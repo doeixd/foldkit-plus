@@ -1,8 +1,9 @@
 /**
- * Zero-import persistent 32-way HAMT (`PersistentMap`), pure array-slot copy
- * helpers (no `Array.splice`), and canonical key comparators (Unicode code
- * point for strings, -0 equal to 0, null first).
+ * Persistent 32-way HAMT (`PersistentMap`), pure array-slot copy helpers (no
+ * `Array.splice`), and canonical key comparators (Unicode code point for
+ * strings, -0 equal to 0, null first). It imports only `portable.ts`.
  */
+import { wellFormed } from './portable.js'
 
 export const insertSlot = <A>(items: ReadonlyArray<A>, at: number, value: A): ReadonlyArray<A> => {
   const len = items.length
@@ -65,11 +66,6 @@ export const concatTwo = <A>(left: ReadonlyArray<A>, right: ReadonlyArray<A>): R
   return out
 }
 
-const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g
-const REPLACEMENT = '\uFFFD'
-
-const wellFormedText = (text: string): string => text.replace(LONE_SURROGATE, REPLACEMENT)
-
 /** Code-point comparison over strings (never locale collation or UTF-16 code units). */
 export const compareCodePoint = (a: string, b: string): number => {
   if (a === b) return 0
@@ -110,7 +106,7 @@ export const compareCanonicalKey = (a: unknown, b: unknown): number => {
     if (Number.isNaN(nb)) return -1
     return na < nb ? -1 : na > nb ? 1 : 0
   }
-  if (ra === 3) return compareCodePoint(wellFormedText(a as string), wellFormedText(b as string))
+  if (ra === 3) return compareCodePoint(wellFormed(a as string), wellFormed(b as string))
   return compareCodePoint(String(a), String(b))
 }
 

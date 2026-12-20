@@ -67,19 +67,21 @@ const entries = [
   // (`keyedIndex`, `keyedTree`), and the copy its whole check shares with the interpreter's
   // (`stateCopy` on the walk `copyWalk`, row 240) with the platform functions it captures at load
   // (`platform`, row 241), and the read-once of an expression's environment it shares with
-  // evaluation (`readOnce`); not even Effect.
+  // evaluation (`readOnce`), and the answer to whether text is portable it shares with evaluation
+  // (`portable`, #899); not even Effect.
   {
     entry: './lowered',
     excludes: [
-      /^(?!(?:lowered\w*|keyedTable|keyedTree|keyedIndex|stateCopy|stateCopyStop|stateCopyMarks|stateCopyBuiltins|copyWalk|readOnce|platform)\.ts$)/,
+      /^(?!(?:lowered\w*|keyedTable|keyedTree|keyedIndex|stateCopy|stateCopyStop|stateCopyMarks|stateCopyBuiltins|copyWalk|readOnce|platform|portable)\.ts$)/,
     ],
   },
   // What a lowered step calls for a structured keyed list: its own runtime entry and the keyed
   // table with its index and tree, whose records of the tables it vouches for are asked through
-  // the platform functions captured at load (`platform`, row 243); not even Effect.
+  // the platform functions captured at load (`platform`, row 243), and the answer to whether
+  // text is portable (`portable`, #899); not even Effect.
   {
     entry: './lowered/structured',
-    excludes: [/^(?!(?:lowered\w*|keyedTable|keyedTree|keyedIndex|platform)\.ts$)/],
+    excludes: [/^(?!(?:lowered\w*|keyedTable|keyedTree|keyedIndex|platform|portable)\.ts$)/],
   },
   // Zero-Effect observed-write fold for a cold page: its own runtime entry, not even Effect.
   {
@@ -87,9 +89,10 @@ const entries = [
     // The keyed table brings its index and tree (`keyedIndex.ts`, `keyedTree.ts`) and the mark every table carries (`loweredTable.ts`),
     // whose records are asked through the platform functions captured at load (`platform.ts`, row 243),
     // and knows an Effect Option by its type id without importing Effect (`loweredOption.ts`).
-    // The NUL, NaN and accessor-Option screens a read applies are one more lowered module (`loweredScreen.ts`).
+    // The NUL, NaN and accessor-Option screens a read applies are one more lowered module (`loweredScreen.ts`),
+    // over the one answer to whether text is portable (`portable.ts`, #899).
     excludes: [
-      /^(?!(?:loweredObserved\w*|loweredBase|loweredScreen|loweredOption|loweredTable|keyedTable|keyedTree|keyedIndex|platform)\.ts$)/,
+      /^(?!(?:loweredObserved\w*|loweredBase|loweredScreen|loweredOption|loweredTable|keyedTable|keyedTree|keyedIndex|platform|portable)\.ts$)/,
     ],
   },
   { entry: './graph', excludes: [...inMemory, /^graph\/readiness\.ts$/] },

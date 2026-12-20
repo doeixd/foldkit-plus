@@ -3,8 +3,8 @@ import { Option } from 'effect'
 import type { Machine, PhaseEdges } from '../machine.js'
 import { isClientArm } from '../machineTypes.js'
 import { memberName } from '../member.js'
-import { wellFormed } from '../node.js'
 import * as Path from '../path.js'
+import { hasNul, holdsLoneSurrogate } from '../portable.js'
 import type { EmitSpec } from '../transition.js'
 
 type Segments = ReadonlyArray<string>
@@ -68,8 +68,7 @@ export const reachable = <S, T extends Arms>(
     if (space === undefined) {
       space = edges.value
       // The reference compares well-formed text and refuses NUL. Only prune on exact labels.
-      if (refs.some(({ name }) => wellFormed(name) !== name || name.includes('\0')))
-        return unknown()
+      if (refs.some(({ name }) => holdsLoneSurrogate(name) || hasNul(name))) return unknown()
       const current = Path.readAt(path, state, false)
       if (Option.isNone(current) || !refs.some(ref => ref.name === current.value)) return unknown()
       phases.add(String(current.value))

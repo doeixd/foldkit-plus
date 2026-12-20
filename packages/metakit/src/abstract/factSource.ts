@@ -8,6 +8,7 @@
 import { Match, Option, Schema } from 'effect'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
+import { hasNul } from '../portable.js'
 import * as Verdict from '../verdict.js'
 import { fieldsOf, type FieldInfo } from './fields.js'
 import { literalsLeft } from './matches.js'
@@ -235,7 +236,7 @@ const buildFactSource = <Env>(
             evidence: Option.some(Verdict.Proved('zone')),
           })
         }
-        if (typeof only === 'string' && !only.includes('\u0000')) {
+        if (typeof only === 'string' && !hasNul(only)) {
           return Option.some({ value: only, evidence: Option.some(Verdict.Proved('zone')) })
         }
       }

@@ -9,6 +9,7 @@ import { toNode, wrapOver, type EnvOfEach, type ExprInput, type ValueOfInput } f
 import { formOf } from './pathSchema.js'
 import { present } from './schemaAdmits.js'
 import * as Path from './path.js'
+import { hasNul } from './portable.js'
 import type { Expr as ExprType, Path as PathType, PathAccessor } from './path.js'
 import { discriminantOf, type DiscriminantKey } from './unionDiscriminant.js'
 
@@ -32,7 +33,7 @@ const literalsOf = (on: Node.PathNode): Option.Option<ReadonlyArray<string>> => 
 }
 
 const nulLabel = (keys: ReadonlyArray<string>): string | undefined => {
-  const nul = keys.find(key => key.includes('\u0000'))
+  const nul = keys.find(hasNul)
   return nul === undefined
     ? undefined
     : `case label ${JSON.stringify(nul)} holds a NUL character, and a Match refuses a subject holding one, so no value takes this case; remove the case`

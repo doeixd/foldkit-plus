@@ -53,7 +53,7 @@ export default [
     edits: [
       {
         file: shape,
-        find: "Lit: ({ value }) => typeof value === 'string' && value.includes('\\u0000'),",
+        find: "Lit: ({ value }) => typeof value === 'string' && hasNul(value),",
         replace: 'Lit: () => false,',
       },
     ],

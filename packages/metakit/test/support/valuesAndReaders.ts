@@ -484,6 +484,7 @@ export const roles = {
   'place.ts': 'value',
   'plain.ts': 'shared',
   'platform.ts': 'shared',
+  'portable.ts': 'shared',
   'policy.ts': 'entry',
   'policyChecks.ts': 'reader',
   'policyCompose.ts': 'value',

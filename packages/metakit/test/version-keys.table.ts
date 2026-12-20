@@ -25,6 +25,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
     history: [
       { version: '2', hash: '7709a15852e8e70c749849a8b01d96ce10abb5c19c64e2a6893b6c7d2d6f196a' },
       { version: '3', hash: '05e2eeff3ac66fc3dc04045c02488272ed5b5f2bc42f13138e171920b3a049a7' },
+      {
+        version: '3',
+        hash: 'f467be4f66a38016961846a254f3e807f51a4124283c15edac89a462e39ecb45',
+        unchanged:
+          'the text predicates moved onto one leaf (`portable.ts`, #899): each reader refuses a NUL and reads a lone surrogate as U+FFFD where it did, in the same words, so no stored answer changes',
+      },
     ],
   },
   {
@@ -51,6 +57,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '2e6c770d35e3f0e202c0f8f2fa7f877e360b7b81d63f0b63225ff2a043c4243c',
         unchanged:
           'machineMake.ts and temporalDiagnoseFacts.ts compare by the kernel`s referee (#893): Machine.compose builds a reset to a start it refused before, and Temporal.diagnose offers fewer candidates; no kept proof is of either',
+      },
+      {
+        version: '+prove@7 1',
+        hash: '5ac4130951376fe87d2f29d8f42d5de97ef5a6298c62e7a53e98416b02401311',
+        unchanged:
+          'the text predicates moved onto one leaf (`portable.ts`, #899): each reader refuses a NUL and reads a lone surrogate as U+FFFD where it did, in the same words, so no stored answer changes',
       },
     ],
   },
@@ -115,6 +127,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           "the step's copy keeps a None of its own, equal to Effect's: no pass's output changes",
       },
+      {
+        version: '2,2,2,2,2 metakit/lowered@1 metakit/lowered-structured@1 2',
+        hash: '21b01e72229a296c0a9465ea17c0e9150006b67cc5021cef029c53445368e2db',
+        unchanged:
+          'the text predicates moved onto one leaf (`portable.ts`, #899): each reader refuses a NUL and reads a lone surrogate as U+FFFD where it did, in the same words, so no stored answer changes',
+      },
     ],
   },
   {
@@ -144,6 +162,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'abstract/replay.ts gained an export (`outside`) and abstract/readers.ts a re-export of it and of `covers`, for #891; the SQL passes import readers.ts for `structsOf` alone, and can.ts changed in comments only',
       },
+      {
+        version: '2,2,2 2',
+        hash: '98537ada1d36690848499771452bb934afaacb8a07e8c224bd527b1a12fd8b55',
+        unchanged:
+          'the text predicates moved onto one leaf (`portable.ts`, #899): each reader refuses a NUL and reads a lone surrogate as U+FFFD where it did, in the same words, so no stored answer changes',
+      },
     ],
   },
   {
@@ -162,6 +186,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '1,1,1 1 1,1 1',
         hash: '662180648e80a7e1162054841a1b61fe5faa3f75a5258955b681ba43cc77b363',
       },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: '18d88f6d2e0975fccb6f13bd5660a946048a9d6d16650a028672903cf0f88d7b',
+        unchanged:
+          'the text predicates moved onto one leaf (`portable.ts`, #899): each reader refuses a NUL and reads a lone surrogate as U+FFFD where it did, in the same words, so no stored answer changes',
+      },
     ],
   },
   {
@@ -178,6 +208,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '5e25adeb2a300d06ff2df7ee893f401adeff0e5dac5c4d8d4961c465e5656e82',
         unchanged:
           "the step's copy keeps a None of its own, equal to Effect's: no pass's output changes",
+      },
+      {
+        version: '2',
+        hash: '1168de0870468a6891e9fc49e79fa88c3f15b5be685e0896164ac3d620a32697',
+        unchanged:
+          'the text predicates moved onto one leaf (`portable.ts`, #899): each reader refuses a NUL and reads a lone surrogate as U+FFFD where it did, in the same words, so no stored answer changes',
       },
     ],
   },
@@ -284,6 +320,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: 'metakit/safe-int-k3@1',
         hash: '20b724fe7373dac266ead61c3470627e67c59a8e58a74b1dd5bb9c955770ebb1',
+      },
+      {
+        version: 'metakit/safe-int-k3@1',
+        hash: '2df1888b7bfaec4fcb7ee36289374e7f94a784ccbacf7113091d94edb4db5774',
+        unchanged:
+          'the text predicates moved onto one leaf (`portable.ts`, #899): each reader refuses a NUL and reads a lone surrogate as U+FFFD where it did, in the same words, so no stored answer changes',
       },
     ],
   },

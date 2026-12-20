@@ -61,7 +61,7 @@ export default [
     'Option.isOption(value) && admits(check.value, (value as { readonly value?: unknown }).value)',
   ),
   edit('a pattern keeps its last index between tests', rules, '    pattern.lastIndex = 0\n', ''),
-  edit('text holding a NUL is taken', rules, "!apply(textIncludes, value, ['\\u0000']),", 'true,'),
+  edit('text holding a NUL is taken', rules, '!hasNul(value as string),', 'true,'),
   edit(
     'a Tested check is called portable',
     check,

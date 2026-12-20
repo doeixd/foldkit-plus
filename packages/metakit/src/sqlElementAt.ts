@@ -9,10 +9,11 @@
  * `Arr.at` of a tuple path at a fixed position is built, so the two
  * spellings of one read lower alike.
  */
-import { Option, Result, SchemaAST, String as Str } from 'effect'
+import { Option, Result, SchemaAST } from 'effect'
 import * as Node from './node.js'
 import { astOperandKind, elementAstsAt } from './passes/shapeKind.js'
 import { optionInner } from './path.js'
+import { holdsLoneSurrogate } from './portable.js'
 import { present } from './schemaAdmits.js'
 import { q, unsupported, type Lowered, type LoweringContext, type Sql } from './sqlPieces.js'
 
@@ -59,7 +60,7 @@ const mayHoldLoneSurrogate = (ast: SchemaAST.AST): boolean =>
     member =>
       SchemaAST.isLiteral(member) &&
       typeof member.literal === 'string' &&
-      Str.isWellFormed(member.literal),
+      !holdsLoneSurrogate(member.literal),
   )
 
 /**

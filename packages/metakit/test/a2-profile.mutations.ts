@@ -48,7 +48,7 @@ export default [
     edits: [
       {
         file: '../src/languageReadiness.ts',
-        find: `    : LONE_SURROGATE.test(text)`,
+        find: `    : holdsLoneSurrogate(text)`,
         replace: `    : false`,
       },
     ],

@@ -5,6 +5,7 @@ import { isTable } from './keyedTable.js'
 import { ill, isPlain, Refusal, refusalOf, unportable } from './loweredBase.js'
 import { elementOf, is } from './loweredOps.js'
 import { screened } from './loweredScreen.js'
+import { hasNul } from './portable.js'
 
 type StructuredTable = Keyed<unknown> & { readonly structured: StructuredKey }
 
@@ -47,7 +48,7 @@ export const rekeyed = (source: unknown, id: string, rows: unknown) =>
 
 const screenMoveKey = (at: string, value: unknown, seen: Set<object> = new Set()): void => {
   if (typeof value === 'string') {
-    if (value.includes('\u0000')) throw unportable(at)
+    if (hasNul(value)) throw unportable(at)
     return
   }
   if (typeof value === 'number') {

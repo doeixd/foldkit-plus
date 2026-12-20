@@ -52,7 +52,7 @@ export default [
     edits: [
       {
         file: '../src/domain/orderedEnum.ts',
-        find: `    if (v.includes('\\u0000')) {
+        find: `    if (hasNul(v)) {
       throw new Error(
         \`[metakit] OrderedEnum.make: value \${JSON.stringify(v)} holds a NUL character, which Postgres cannot store\`,
       )

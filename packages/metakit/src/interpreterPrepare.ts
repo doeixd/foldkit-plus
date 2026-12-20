@@ -7,6 +7,7 @@ import { Interpreter } from './interpreterBackend.js'
 import { readiness } from './languageReadiness.js'
 import * as Node from './node.js'
 import { readHeld } from './nodeText.js'
+import { hasNul } from './portable.js'
 import {
   applyCallOp,
   evalNode,
@@ -119,7 +120,7 @@ const compileNode = (
         return (env: unknown) => {
           const target = onFn(env)
           if (Node.isRefusal(target)) return target
-          if (typeof target === 'string' && !target.includes('\u0000')) {
+          if (typeof target === 'string' && !hasNul(target)) {
             const hit = table.get(Node.wellFormed(target))
             if (hit !== undefined) return hit(env)
           } else {

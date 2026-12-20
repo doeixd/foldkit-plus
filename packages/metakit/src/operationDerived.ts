@@ -8,6 +8,7 @@ import { wrap } from './ops/core.js'
 import type { ForeignImplementations } from './ops/eval.js'
 import { cannotRefuse } from './ops/kind.js'
 import { isPlainObject } from './plain.js'
+import { hasNul } from './portable.js'
 import { isFiniteNumber, isText, present } from './schemaAdmits.js'
 import { isNullOp } from './ops/optOps.js'
 import { readsOfNode } from './ops/reads.js'
@@ -257,7 +258,7 @@ const anyNull = (args: ReadonlyArray<Node.Node>): Node.Node =>
 
 const isAdmittedValue = (value: unknown, seen: Set<object> = new Set()): boolean => {
   if (typeof value === 'number') return Number.isFinite(value)
-  if (typeof value === 'string') return !value.includes('\u0000')
+  if (typeof value === 'string') return !hasNul(value)
   if (value === null || value === undefined || typeof value !== 'object') return true
   if (Node.isRefusal(value)) return false
   if (seen.has(value)) return true

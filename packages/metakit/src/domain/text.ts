@@ -7,20 +7,12 @@
  */
 import { Schema } from 'effect'
 import { DOMAIN_ANNOTATION_KEY } from './annotation.js'
+import { hasNul } from '../portable.js'
 import { refusesLoneSurrogate } from './wellFormed.js'
-
-/**
- * Whether `text` holds a NUL, read by code unit: a step's check runs it, so
- * it calls no string method a caller could replace while the step runs.
- */
-const holdsNul = (text: string): boolean => {
-  for (let at = 0; at < text.length; at++) if (text[at] === '\u0000') return true
-  return false
-}
 
 /** `Schema.String` refusing text that holds a NUL, with `@doeixd/metakit/domain` metadata `{ kind: 'text' }`. */
 export const schema: Schema.String = Schema.String.check(
-  Schema.makeFilter<string>(text => (holdsNul(text) ? 'text holding a NUL character' : undefined), {
+  Schema.makeFilter<string>(text => (hasNul(text) ? 'text holding a NUL character' : undefined), {
     [DOMAIN_ANNOTATION_KEY]: { kind: 'text' },
     // Its identity in Effect's `SchemaRepresentation`, so a Schema holding it has a hash.
     representation: { id: 'metakit/text/noNul', payload: null },

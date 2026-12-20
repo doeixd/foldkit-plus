@@ -18,7 +18,7 @@ export default [
     'H1b: mayHoldNul skips arr.at element inspection',
     '../src/passes/shape.ts',
     `        : op.id === 'arr.at'
-          ? atElementMay(args, v => typeof v === 'string' && v.includes('\\u0000'), astMayHoldNul)
+          ? atElementMay(args, v => typeof v === 'string' && hasNul(v), astMayHoldNul)
           : op.returns === 'operand' && args.some(mayHoldNul),`,
     `        : op.returns === 'operand' && args.some(mayHoldNul),`,
   ),

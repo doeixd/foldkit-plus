@@ -2,8 +2,9 @@
  * Whether a value obeys one rule of a `Check` (`valueCheck.ts`), and how a
  * list's places are walked: what the step's `admits` and the lowered step's
  * whole check (`loweredWritten.ts`) share. Part of the lowered runtime: it
- * imports only the platform's functions captured at load, so a page that
- * runs a lowered step holds it.
+ * imports only the platform's functions captured at load and the one answer
+ * to whether text is portable (`portable.ts`), so a page that runs a lowered
+ * step holds it.
  */
 import {
   apply,
@@ -19,13 +20,13 @@ import {
   ownKeys,
   put,
 } from './platform.js'
+import { hasNul } from './portable.js'
 import type { Rule } from './valueCheck.js'
 
 const patterns = facts<Rule, RegExp>() // state: one compiled RegExp per Pattern rule, weakly held; a second copy only compiles its own
 
 const RegExpOf = RegExp
 const regexpExec = RegExp.prototype.exec
-const textIncludes = String.prototype.includes
 
 const patternOf = (rule: Extract<Rule, { readonly _tag: 'Pattern' }>): RegExp => {
   let compiled = patterns.get(rule)
@@ -66,7 +67,7 @@ const obeysCases: {
     // `exec` captured at load: `test` reads `exec` off the pattern's prototype when it runs.
     return apply(regexpExec, pattern, [value]) !== null
   },
-  NoNul: (_, value) => !apply(textIncludes, value, ['\u0000']),
+  NoNul: (_, value) => !hasNul(value as string),
 }
 
 /** Whether `value`, already of the rule's kind, obeys `rule`. */

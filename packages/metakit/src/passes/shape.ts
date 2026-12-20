@@ -19,6 +19,7 @@ import { isFiniteNumber, isText, present } from '../schemaAdmits.js'
 import { isOnZero, isRoundingMode } from '../ops/num.js'
 import { readerAst } from '../pathSchema.js'
 import * as Node from '../node.js'
+import { hasNul } from '../portable.js'
 import { fact } from './pass.js'
 import { exact, integral } from './shapeExact.js'
 import {
@@ -246,9 +247,9 @@ export const astMayHoldNul = (ast: SchemaAST.AST): boolean =>
       (SchemaAST.isTemplateLiteral(member) && member.parts.some(astMayHoldNul)) ||
       (SchemaAST.isLiteral(member) &&
         typeof member.literal === 'string' &&
-        member.literal.includes('\u0000')) ||
+        hasNul(member.literal)) ||
       (SchemaAST.isEnum(member) &&
-        member.enums.some(([, value]) => typeof value === 'string' && value.includes('\u0000'))),
+        member.enums.some(([, value]) => typeof value === 'string' && hasNul(value))),
   )
 
 /** Whether a value of `ast` can be NaN or an infinity: number literals and enums included. */
@@ -272,12 +273,10 @@ const astProvenNoNul = (ast: SchemaAST.AST): boolean => {
         isText(member) ||
         (SchemaAST.isLiteral(member) &&
           typeof member.literal === 'string' &&
-          !member.literal.includes('\u0000')) ||
+          !hasNul(member.literal)) ||
         (SchemaAST.isEnum(member) &&
           member.enums.length > 0 &&
-          member.enums.every(
-            ([, value]) => typeof value === 'string' && !value.includes('\u0000'),
-          )),
+          member.enums.every(([, value]) => typeof value === 'string' && !hasNul(value))),
     )
   )
 }
@@ -335,13 +334,13 @@ const atElementMay = (
 /** Whether `node` can evaluate to text holding a NUL character on SQLite. */
 export const mayHoldNul = (node: Node.Node): boolean =>
   Node.$match(node, {
-    Lit: ({ value }) => typeof value === 'string' && value.includes('\u0000'),
+    Lit: ({ value }) => typeof value === 'string' && hasNul(value),
     Path: ({ ast }) => Option.match(ast, { onNone: () => true, onSome: astMayHoldNul }),
     Call: ({ op, args }) =>
       Node.isForeign(op)
         ? foreignMayHoldNul(op, args)
         : op.id === 'arr.at'
-          ? atElementMay(args, v => typeof v === 'string' && v.includes('\u0000'), astMayHoldNul)
+          ? atElementMay(args, v => typeof v === 'string' && hasNul(v), astMayHoldNul)
           : op.returns === 'operand' && args.some(mayHoldNul),
     If: ({ then, otherwise }) => mayHoldNul(then) || mayHoldNul(otherwise),
     Match: ({ cases, otherwise }) =>

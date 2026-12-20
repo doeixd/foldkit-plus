@@ -11,6 +11,7 @@ import { sameAnswer } from './ops/sameAnswer.js'
 import * as Ord from './ops/ord.js'
 import * as Path from './path.js'
 import { isHeldList } from './pathStore.js'
+import { hasNul } from './portable.js'
 
 /**
  * A candidate inductive fact synthesized from states reached by a bounded walk.
@@ -99,7 +100,7 @@ const containsRedacted = (value: unknown, visiting = new Set<object>()): boolean
 const isPortablePrimitive = (v: unknown): boolean => {
   if (v === null || typeof v === 'boolean') return true
   if (typeof v === 'number') return Number.isFinite(v)
-  if (typeof v === 'string') return !v.includes('\0')
+  if (typeof v === 'string') return !hasNul(v)
   return false
 }
 

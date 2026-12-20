@@ -1,7 +1,11 @@
 /** The closed set of primitive operators, refusals, operator descriptors and the foreign table. */
 import { Data, Option, type Schema, type SchemaAST } from 'effect'
 import type { Node } from './nodeTree.js'
+import { NAN_REFUSED, NUL_REFUSED } from './portable.js'
 import type { OpProperties } from './properties.js'
+
+// Where a step reads it: one answer, which the lowered runtime holds too.
+export { wellFormed } from './portable.js'
 
 /** The closed set of 51 primitive operators. */
 export type CoreOpId =
@@ -176,41 +180,12 @@ export const unportable = (at: string): Refusal =>
   new Refusal({
     reason: 'unportable',
     at,
-    detail: 'text holding a NUL character, which Postgres cannot store',
+    detail: NUL_REFUSED,
   })
 
 /** The refusal of NaN by an operation that orders or compares numbers, as the databases part over it. */
 export const unordered = (at: string): Refusal =>
-  new Refusal({ reason: 'non-finite', at, detail: 'NaN has no order and no equal' })
-
-// Text is read by code unit, each a text of one unit compared as such: no string method runs.
-
-const isHigh = (unit: string | undefined): boolean =>
-  unit !== undefined && unit >= '\uD800' && unit <= '\uDBFF'
-const isLow = (unit: string | undefined): boolean =>
-  unit !== undefined && unit >= '\uDC00' && unit <= '\uDFFF'
-
-/** `text` as SQLite's and Postgres's drivers hold it: each lone surrogate as U+FFFD. */
-export const wellFormed = (text: string): string => {
-  // Most text holds no surrogate: it is given back as it is, and built again only where one is found.
-  let surrogate = false
-  for (let at = 0; at < text.length && !surrogate; at++)
-    surrogate = isHigh(text[at]) || isLow(text[at])
-  if (!surrogate) return text
-  let out = ''
-  let changed = false
-  for (let at = 0; at < text.length; at++) {
-    const unit = text[at]!
-    if (isHigh(unit) && isLow(text[at + 1])) {
-      out += unit + text[at + 1]!
-      at++
-    } else if (isHigh(unit) || isLow(unit)) {
-      out += '�'
-      changed = true
-    } else out += unit
-  }
-  return changed ? out : text
-}
+  new Refusal({ reason: 'non-finite', at, detail: NAN_REFUSED })
 
 /** What an operator's result is, which decides the properties that may return an operand of it. */
 export type ValueKind = 'number' | 'boolean' | 'text'

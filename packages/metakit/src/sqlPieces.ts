@@ -4,6 +4,7 @@ import { isFraction, isIntegerTerm } from './ops/integerTerm.js'
 import type { ForeignClaimKind } from './ops/rewritePolicy.js'
 import * as Node from './node.js'
 import { refusal, type LowerUnsupportedError, type PassMeta } from './passes/error.js'
+import { hasNul } from './portable.js'
 import { onlyPiece, pieces, Sql } from './sqlRope.js'
 import { copySite, sourced } from './sqlSource.js'
 
@@ -262,9 +263,7 @@ export const unheld = (value: unknown): Option.Option<string> => {
     return Option.none()
   }
   if (typeof value === 'string') {
-    return value.includes('\u0000')
-      ? Option.some('text literal holds a NUL character')
-      : Option.none()
+    return hasNul(value) ? Option.some('text literal holds a NUL character') : Option.none()
   }
   if (typeof value === 'boolean') return Option.none()
   return Option.some(`a literal of type ${typeof value} is not a value a column holds`)

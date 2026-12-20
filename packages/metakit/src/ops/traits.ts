@@ -15,6 +15,7 @@ import { absenceOf } from '../absence.js'
 import { optionInner } from '../absenceShape.js'
 import * as Node from '../node.js'
 import { same } from '../nodeText.js'
+import { hasNul } from '../portable.js'
 import { isFiniteNumber, isText } from '../schemaAdmits.js'
 
 type OrderKind = 'number' | 'text' | 'boolean'
@@ -89,7 +90,7 @@ const validateEquivalenceAst = (ast: SchemaAST.AST, seen: ReadonlySet<SchemaAST.
       return
     }
     if (typeof literal === 'string') {
-      if (literal.includes('\u0000')) {
+      if (hasNul(literal)) {
         throw new Error(
           '[metakit] Eq.equivalence: string literal holds a NUL character, which Eq.is refuses.',
         )
@@ -241,7 +242,7 @@ const orderKindOf = (ast: SchemaAST.AST, seen: ReadonlySet<SchemaAST.AST>): Orde
       return 'number'
     }
     if (typeof literal === 'string') {
-      if (literal.includes('\u0000')) {
+      if (hasNul(literal)) {
         throw new Error(
           '[metakit] Ord.order: string literal holds a NUL character, which Str.lt refuses.',
         )

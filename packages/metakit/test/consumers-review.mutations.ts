@@ -233,7 +233,7 @@ export default [
   mutation(
     'a NUL in text is lowered',
     '../src/sqlPieces.ts',
-    "value.includes('\\u0000')",
+    'hasNul(value)',
     'false',
     loweringTests,
   ),

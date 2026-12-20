@@ -1,0 +1,103 @@
+/**
+ * Mutations for the one answer to whether text is portable (#899) and the
+ * CLI's printing of a secret (#902): the leaf breaks and its test goes red; a
+ * reader given back its own test, or dropping its import of the leaf, turns the
+ * seam map red; a placeholder of the CLI's own turns the census and its test red.
+ *
+ * Run: `pnpm mutate packages/metakit/test/portable.mutations.ts`
+ */
+const leaf = ['packages/metakit/test/portable.test.ts']
+const seams = ['packages/metakit/test/seams-map.test.ts']
+const sourcesAnchor = 'const texts = readSources()'
+
+/** Replace `find` in the seam map test's copy of `file` (it reads `src` as text). */
+const edit = (file: string, find: string, replace: string) => ({
+  file: './seams-map.test.ts',
+  find: sourcesAnchor,
+  replace: `${sourcesAnchor}\n{ const before = texts.get(${JSON.stringify(file)})!; const after = before.replace(${JSON.stringify(find)}, ${JSON.stringify(replace)}); if (after === before) throw new Error('mutation anchor missing'); texts.set(${JSON.stringify(file)}, after) }`,
+})
+
+export default [
+  {
+    name: 'the leaf misses a NUL in the first code unit',
+    edits: [
+      {
+        file: '../src/portable.ts',
+        find: "for (let at = 0; at < text.length; at++) if (text[at] === '\\u0000') return true",
+        replace: "for (let at = 1; at < text.length; at++) if (text[at] === '\\u0000') return true",
+      },
+    ],
+    tests: leaf,
+  },
+  {
+    name: 'the leaf takes a high surrogate before a low one for a lone one',
+    edits: [
+      {
+        file: '../src/portable.ts',
+        find: '    if (isHigh(unit) && isLow(text[at + 1])) at++\n    else if (isHigh(unit) || isLow(unit)) return true',
+        replace: '    if (isHigh(unit) || isLow(unit)) return true',
+      },
+    ],
+    tests: leaf,
+  },
+  {
+    name: 'the leaf keeps a lone low surrogate as it is',
+    edits: [
+      {
+        file: '../src/portable.ts',
+        find: "out += isHigh(unit) || isLow(unit) ? '�' : unit",
+        replace: "out += isHigh(unit) ? '�' : unit",
+      },
+    ],
+    tests: leaf,
+  },
+  {
+    name: 'the lowered runtime refuses a NUL in words of its own',
+    edits: [
+      {
+        file: '../src/loweredBase.ts',
+        find: "new Refusal('unportable', at, NUL_REFUSED)",
+        replace: "new Refusal('unportable', at, 'text holding a NUL')",
+      },
+    ],
+    tests: leaf,
+  },
+  {
+    name: 'the compiled step given back its own NUL test is caught',
+    edits: [
+      edit(
+        'loweredStructured.ts',
+        'if (hasNul(value)) throw unportable(at)',
+        "if (value.includes('\\u0000')) throw unportable(at)",
+      ),
+    ],
+    tests: seams,
+  },
+  {
+    name: 'SQL given back its own lone-surrogate test is caught',
+    edits: [
+      edit(
+        'sqlElementAt.ts',
+        '!holdsLoneSurrogate(member.literal)',
+        'Str.isWellFormed(member.literal)',
+      ),
+    ],
+    tests: seams,
+  },
+  {
+    name: 'a kept view given back its own pattern is caught',
+    edits: [
+      edit(
+        'keptMap.ts',
+        "import { wellFormed } from './portable.js'",
+        "const wellFormed = (text: string) => text.replace(/[\\uD800-\\uDBFF](?![\\uDC00-\\uDFFF])|(?<![\\uD800-\\uDBFF])[\\uDC00-\\uDFFF]/g, '\\uFFFD')",
+      ),
+    ],
+    tests: seams,
+  },
+  {
+    name: 'a reader that drops its import of the leaf is caught',
+    edits: [edit('exprMatch.ts', "import { hasNul } from './portable.js'", '')],
+    tests: seams,
+  },
+]

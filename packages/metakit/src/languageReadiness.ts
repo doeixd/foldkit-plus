@@ -7,6 +7,7 @@ import { differenceFrom } from './operationImplementations.js'
 import type { Transition } from './transitionShape.js'
 import type { ForeignLowerings, SqlDialect } from './operationSql.js'
 import type { Expr } from './path.js'
+import { hasNul, holdsLoneSurrogate } from './portable.js'
 
 /** The node kinds a profile can admit. `Rows` and `Opaque` are outside every profile. */
 export type ProfileNode = 'Lit' | 'Path' | 'Call' | 'If' | 'Match'
@@ -95,13 +96,11 @@ export const safeIntK3 = {
   limits: DEFAULT_LIMITS,
 } as const satisfies ReadinessProfile
 
-const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
-
 /** Why `text` is not admissible in a profile (a NUL or a lone surrogate), or `undefined`. */
 export const inadmissibleText = (text: string): string | undefined =>
-  text.includes('\u0000')
+  hasNul(text)
     ? `text ${JSON.stringify(text)} holds a NUL character`
-    : LONE_SURROGATE.test(text)
+    : holdsLoneSurrogate(text)
       ? `text ${JSON.stringify(text)} holds a lone surrogate`
       : undefined
 
@@ -204,7 +203,7 @@ const Z3_SUPPORTED_RELATED_FOLDS = new Set<Node.RowsFold>([
 ])
 
 const checkSqlLiteral = (value: unknown): string | undefined => {
-  if (typeof value === 'string' && value.includes('\u0000')) {
+  if (typeof value === 'string' && hasNul(value)) {
     return 'string literal containing NUL byte (\\u0000) is refused by SQL'
   }
   if (typeof value === 'number' && Number.isInteger(value) && !Number.isSafeInteger(value)) {

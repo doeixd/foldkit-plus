@@ -7,9 +7,10 @@
  * Everything else is refused with the part and the reason, as a value, so
  * tooling can list every refusal of a Schema at once.
  */
-import { Result, Schema, SchemaAST, String as Str } from 'effect'
+import { Result, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
 import { WELL_FORMED_ID } from './domain/annotation.js'
+import { hasNul, holdsLoneSurrogate } from './portable.js'
 import { isFiniteNumber, isInteger, isText } from './schemaAdmits.js'
 
 /** Why a part of a Schema is not a key. */
@@ -148,10 +149,10 @@ const walk = (
     if (typeof literal === 'number' && !Number.isSafeInteger(literal)) {
       return void refuse('not-safe-integer', `the literal ${literal} is not a safe integer`)
     }
-    if (typeof literal === 'string' && literal.includes('\u0000')) {
+    if (typeof literal === 'string' && hasNul(literal)) {
       return void refuse('nul', 'a literal holding a NUL')
     }
-    if (typeof literal === 'string' && !Str.isWellFormed(literal)) {
+    if (typeof literal === 'string' && holdsLoneSurrogate(literal)) {
       return void refuse('lone-surrogate', 'a literal holding a lone surrogate')
     }
     return

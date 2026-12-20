@@ -45,7 +45,7 @@ export default [
     edits: [
       {
         file: '../src/interpreterPrepare.ts',
-        find: "          if (typeof target === 'string' && !target.includes('\\u0000')) {",
+        find: "          if (typeof target === 'string' && !hasNul(target)) {",
         replace: "          if (typeof target === 'string') {",
       },
     ],

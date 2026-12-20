@@ -116,7 +116,7 @@ export default [
     edits: [
       {
         file: '../src/sqlCheckExact.ts',
-        find: "values.find(value => typeof value === 'string' && !Str.isWellFormed(value))",
+        find: "values.find(value => typeof value === 'string' && holdsLoneSurrogate(value))",
         replace: 'values.find(() => false)',
       },
     ],

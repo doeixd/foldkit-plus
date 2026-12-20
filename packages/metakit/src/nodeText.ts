@@ -3,6 +3,7 @@ import { Option } from 'effect'
 import { HeldListId, readable, Refusal, unordered, unportable, wellFormed } from './nodeOps.js'
 import { canonicalizeSet } from './nodeOrder.js'
 import { isPlainObject } from './plain.js'
+import { hasNul } from './portable.js'
 
 // Each lives where a step reads it (`nodeOps.ts`), which the step's guard holds to the built-ins captured at load.
 export { HeldListId, readable, unordered, unportable, wellFormed }
@@ -304,7 +305,7 @@ export const same = (left: unknown, right: unknown): boolean => {
 }
 
 const valueHoldsNul = (value: unknown, seen: Set<object>): boolean => {
-  if (typeof value === 'string') return value.includes('\u0000')
+  if (typeof value === 'string') return hasNul(value)
   if (value === null || typeof value !== 'object') return false
   if (seen.has(value)) return false
   seen.add(value)
@@ -352,7 +353,7 @@ const refusedForEqualityInner = (
       open.delete(value)
     }
   }
-  if (typeof value === 'string') return value.includes('\u0000') ? unportable(at) : undefined
+  if (typeof value === 'string') return hasNul(value) ? unportable(at) : undefined
   if (typeof value === 'number') {
     if (finite && !Number.isFinite(value)) {
       return new Refusal({ reason: 'non-finite', at, detail: `${value} in a set or list` })
@@ -423,7 +424,7 @@ export const OUTSIDE_EQUALITY =
  * text holding a NUL, or NaN; candidates, arrays and plain objects are looked into.
  */
 export const refusedForEquality = (at: string, value: unknown): Refusal | undefined => {
-  if (typeof value === 'string') return value.includes('\u0000') ? unportable(at) : undefined
+  if (typeof value === 'string') return hasNul(value) ? unportable(at) : undefined
   if (typeof value === 'number') return Number.isNaN(value) ? unordered(at) : undefined
   if (value === null || typeof value !== 'object') return undefined
   return refusedForEqualityInner(at, value, new Set(), false)

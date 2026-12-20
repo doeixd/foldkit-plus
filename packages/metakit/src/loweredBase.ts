@@ -3,9 +3,11 @@
  * shares: the refusal it throws, the reasons and outcomes it gives, text and
  * equality as every reader compares them, a read of the state, and a
  * condition's branch. It imports only `platform.ts`, whose functions it calls
- * as they were when MetaKit loaded.
+ * as they were when MetaKit loaded, and the one answer to whether text is
+ * portable (`portable.ts`), which evaluation reads too.
  */
 import { optionOf, type PlainOption } from './loweredOption.js'
+import { NAN_REFUSED, NUL_REFUSED, wellFormed } from './portable.js'
 import { isTable, readerOf } from './loweredTable.js'
 import {
   append,
@@ -133,45 +135,13 @@ const kind = (value: unknown): string => (isArray(value) ? 'an array' : typeof v
 export const ill = (at: string, expected: string, value: unknown): Refusal =>
   new Refusal('ill-typed', at, `expected ${expected}, got ${kind(value)}`)
 
-export const unportable = (at: string): Refusal =>
-  new Refusal('unportable', at, 'text holding a NUL character, which Postgres cannot store')
+export const unportable = (at: string): Refusal => new Refusal('unportable', at, NUL_REFUSED)
 
-export const unordered = (at: string): Refusal =>
-  new Refusal('non-finite', at, 'NaN has no order and no equal')
+export const unordered = (at: string): Refusal => new Refusal('non-finite', at, NAN_REFUSED)
 
 export const isPlain = (value: object): boolean => {
   const proto: unknown = protoOf(value)
   return proto === objectProto || proto === null
-}
-
-/** `text` as a database holds it: each lone surrogate as U+FFFD. */
-export const wellFormed = (text: string): string => {
-  // Most text holds no surrogate: it is given back as it is, and built again only where one is found.
-  let surrogate = false
-  for (let at = 0; at < text.length && !surrogate; at++)
-    surrogate = isHigh(text[at]) || isLow(text[at])
-  if (!surrogate) return text
-  let out = ''
-  for (let at = 0; at < text.length; at++) {
-    const unit = text[at]!
-    if (isHigh(unit) && isLow(text[at + 1])) {
-      out += unit + text[at + 1]!
-      at++
-    } else out += isHigh(unit) || isLow(unit) ? '�' : unit
-  }
-  return out
-}
-
-// Text is read by code unit, each a text of one unit compared as such: no string method runs.
-const isHigh = (unit: string | undefined): boolean =>
-  unit !== undefined && unit >= '\uD800' && unit <= '\uDBFF'
-const isLow = (unit: string | undefined): boolean =>
-  unit !== undefined && unit >= '\uDC00' && unit <= '\uDFFF'
-
-/** Whether `text` holds a NUL character. */
-export const hasNul = (text: string): boolean => {
-  for (let at = 0; at < text.length; at++) if (text[at] === '\u0000') return true
-  return false
 }
 
 /** The value as JSON, or as text, for a refusal's words. */

@@ -83,7 +83,7 @@ export default [
     edits: [
       {
         file: '../../metakit/src/sqlPieces.ts',
-        find: "value.includes('\\u0000')",
+        find: 'hasNul(value)',
         replace: 'false',
       },
     ],

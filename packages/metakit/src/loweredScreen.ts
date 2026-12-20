@@ -2,11 +2,11 @@
  * What a lowered step's runtime refuses before it compares or reads a value:
  * text holding a NUL, a NaN, an Option held as an accessor, and a key no row
  * may hold, with the reads of an Option's payload and a `Match`'s subject that
- * apply those screens. It imports `loweredBase`, `loweredOption` and `platform.ts`.
+ * apply those screens. It imports `loweredBase`, `loweredOption`, `platform.ts`
+ * and `portable.ts`.
  */
 import {
   equalMethod,
-  hasNul,
   ill,
   isPlain,
   isSetObject,
@@ -15,7 +15,6 @@ import {
   toOption,
   unordered,
   unportable,
-  wellFormed,
 } from './loweredBase.js'
 import { effectOption, optionOf, type OptionRead } from './loweredOption.js'
 import {
@@ -29,6 +28,7 @@ import {
   same as objectIs,
   setItems,
 } from './platform.js'
+import { hasNul, wellFormed } from './portable.js'
 
 /** The refusal of an Option whose tag or held value is an accessor, which no reader runs. */
 const accessorRefusal = (at: string): Refusal =>

@@ -3,6 +3,7 @@ import { SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { isHeldList, readable } from '../pathStore.js'
 import { isPlainObject } from '../plain.js'
+import { hasNul } from '../portable.js'
 import { isFiniteNumber, isText, present } from '../schemaAdmits.js'
 
 /** A number within ±(2^53−1), past which arithmetic refuses an operand. */
@@ -15,7 +16,7 @@ export const isPortableValue = (value: unknown): boolean =>
 
 const admittedInner = (value: unknown, seen: Set<object>): boolean => {
   if (typeof value === 'number') return Number.isFinite(value)
-  if (typeof value === 'string') return !value.includes('\u0000')
+  if (typeof value === 'string') return !hasNul(value)
   if (value === null || value === undefined || typeof value !== 'object') return true
   if (Node.isRefusal(value)) return false
   if (seen.has(value)) return true
@@ -47,7 +48,7 @@ const admittedInner = (value: unknown, seen: Set<object>): boolean => {
 /** A value no operation refuses for itself: not a refusal, no text holding a NUL, no NaN or infinity. */
 export const admitted = (value: unknown): boolean => {
   if (typeof value === 'number') return Number.isFinite(value)
-  if (typeof value === 'string') return !value.includes('\u0000')
+  if (typeof value === 'string') return !hasNul(value)
   if (value === null || value === undefined || typeof value !== 'object') return true
   return admittedInner(value, new Set())
 }

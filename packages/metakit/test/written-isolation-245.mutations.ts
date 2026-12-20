@@ -26,7 +26,7 @@ export default [
   one(
     "H-2: Text.schema's filter by the live includes",
     'domain/text.ts',
-    'holdsNul(text) ?',
+    'hasNul(text) ?',
     "text.includes('\\u0000') ?",
   ),
   one(
