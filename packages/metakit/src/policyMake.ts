@@ -191,6 +191,7 @@ const onNextNode = (node: Node.Node): Node.Node =>
         segments: ['next', ...path.segments.slice(1)],
         ast: path.ast,
         ...(path.set === undefined ? {} : { set: path.set }),
+        ...(path.forms === undefined ? {} : { forms: path.forms }),
         ...(path.root === undefined
           ? {}
           : {
@@ -275,6 +276,7 @@ export const substituteNext = <Row, Rest, A>(
         segments: ['row', ...path.segments.slice(1)],
         ast: path.ast,
         ...(path.set === undefined ? {} : { set: path.set }),
+        ...(path.forms === undefined ? {} : { forms: path.forms }),
         ...(path.root === undefined
           ? {}
           : {

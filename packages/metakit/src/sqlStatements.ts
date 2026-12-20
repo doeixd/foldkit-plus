@@ -10,6 +10,7 @@ import { holdPlanOf } from './writeHoldsOf.js'
 import { absenceOf, admission, readSegments } from './build.js'
 import * as Expr from './expr.js'
 import * as Node from './node.js'
+import { joinedReadForms } from './pathSchema.js'
 import { structsOf } from './abstract/readers.js'
 import { checkOf } from './checkOf.js'
 import { andOp, notOp, orOp } from './ops/bool.js'
@@ -552,7 +553,13 @@ const columnOf = (
       ),
     Path: path =>
       path.bound === undefined && Path.format(path.segments) === Path.format(['state', ...target])
-        ? Result.succeed(Node.Path({ segments: [...path.segments, ...rest], ast: Option.none() }))
+        ? Result.succeed(
+            Node.Path({
+              segments: [...path.segments, ...rest],
+              ast: Option.none(),
+              ...joinedReadForms(path, rest, Option.none()),
+            }),
+          )
         : Result.fail(
             `"${Path.format(path.segments)}" is copied whole, and a struct read whole has no column`,
           ),
@@ -1517,6 +1524,8 @@ const writtenScreenOver = (
         segments: [...prefix, ...path.segments],
         ast: path.ast,
         ...(path.set === undefined ? {} : { set: path.set }),
+        // The prefix carries no Schema; the rule's positions keep their forms.
+        ...(path.forms === undefined ? {} : { forms: Node.formsInserted(path, 0, prefix.length) }),
       })
     })
     if (Option.isSome(through)) return declined(through.value, 'a rule that reads past it')

@@ -3,7 +3,16 @@ const tests = ['packages/metakit/test/k31-lift-absent-child.test.ts']
 const choice = `        : Node.If({
             cond: Node.Call({
               op: isNullOp,
-              args: [Node.Path({ segments: ['state', ...path.segments], ast: path.ast })],
+              args: [
+                Node.Path({
+                  segments: ['state', ...path.segments],
+                  ast: path.ast,
+                  // \`state\` carries no Schema; the place's positions keep their forms.
+                  ...(path.node.forms === undefined
+                    ? {}
+                    : { forms: Node.formsInserted(path.node, 0, 1) }),
+                }),
+              ],
             }),
             then: Node.Lit({ value: false }),
             otherwise: move(transition.when.node),

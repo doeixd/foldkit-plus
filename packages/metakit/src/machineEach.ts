@@ -130,7 +130,12 @@ const liftEachTransition = <Outer, Child, K extends string>(
   tag: string,
 ): Transition.Transition<Outer, unknown, unknown, unknown> => {
   const { schema: inputSchema, nested } = placedInputSchema(transition, key, keyAst, tag)
-  const listNode = Node.Path({ segments: ['state', ...list.segments], ast: list.ast })
+  const listNode = Node.Path({
+    segments: ['state', ...list.segments],
+    ast: list.ast,
+    // `state` carries no Schema; the list's positions keep their forms.
+    ...(list.node.forms === undefined ? {} : { forms: Node.formsInserted(list.node, 0, 1) }),
+  })
   const binder = Node.binder()
   const keyFieldNode = Node.Path({ segments: [key], ast: Option.none(), bound: binder })
   const inputKeyNode = Node.Path({ segments: ['input', key], ast: Option.none() })

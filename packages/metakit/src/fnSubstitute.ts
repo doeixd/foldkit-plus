@@ -6,6 +6,7 @@ import { Option, SchemaAST } from 'effect'
 import type { Schema } from 'effect'
 import * as Node from './node.js'
 import { toNode, wrap } from './ops/core.js'
+import { joinedReadForms } from './pathSchema.js'
 import { present } from './schemaAdmits.js'
 import * as Path from './path.js'
 import type { Expr as ExprType } from './path.js'
@@ -72,12 +73,15 @@ export const projectArg = (
   subject: GuardSubject,
 ): Node.Node =>
   Node.$match(arg, {
-    Path: ({ segments, ast, bound }) =>
-      Node.Path({
-        segments: [...segments, ...rest],
-        ast: fieldAstOf(ast, rest),
-        ...(bound === undefined ? {} : { bound }),
-      }),
+    Path: path => {
+      const ast = fieldAstOf(path.ast, rest)
+      return Node.Path({
+        segments: [...path.segments, ...rest],
+        ast,
+        ...(path.bound === undefined ? {} : { bound: path.bound }),
+        ...joinedReadForms(path, rest, ast),
+      })
+    },
     Lit: ({ value }) =>
       Node.Lit({ value: Option.getOrNull(Path.get(Path.make<unknown, unknown>(rest), value)) }),
     If: ({ cond, then, otherwise }) =>

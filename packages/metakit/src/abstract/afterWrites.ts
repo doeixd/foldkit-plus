@@ -6,6 +6,7 @@
  */
 import { Option, type SchemaAST } from 'effect'
 import * as Node from '../node.js'
+import { joinedReadForms } from '../pathSchema.js'
 import { compareCanonical } from '../build.js'
 import { atOp } from '../ops/arrAt.js'
 import { isNullOp } from '../ops/optOps.js'
@@ -95,11 +96,12 @@ export const project = (
   unfollowable: Unfollowable,
 ): Node.Node =>
   Node.$match(written, {
-    Path: ({ segments, bound }) =>
+    Path: path =>
       Node.Path({
-        segments: [...segments, ...rest],
+        segments: [...path.segments, ...rest],
         ast: Option.none(),
-        ...(bound === undefined ? {} : { bound }),
+        ...(path.bound === undefined ? {} : { bound: path.bound }),
+        ...joinedReadForms(path, rest, Option.none()),
       }),
     Lit: ({ value }) =>
       Node.Lit({ value: Option.getOrNull(Path.get(Path.make<unknown, unknown>(rest), value)) }),

@@ -53,6 +53,8 @@ export const stateToEach = (
                 ast: path.ast,
                 bound: binder,
                 ...(path.set === undefined ? {} : { set: path.set }),
+                // The element stands where `state` stood; its positions keep their forms.
+                ...(path.forms === undefined ? {} : { forms: path.forms.slice(1) }),
               })
             : path.segments[0] === 'input'
               ? nested
@@ -60,6 +62,8 @@ export const stateToEach = (
                     segments: ['input', ...path.segments],
                     ast: path.ast,
                     ...(path.set === undefined ? {} : { set: path.set }),
+                    // The outer `input` carries no Schema; the child's input keeps its forms.
+                    ...(path.forms === undefined ? {} : { forms: Node.formsInserted(path, 0, 1) }),
                     ...(path.root === undefined
                       ? {}
                       : { root: { at: ['input', ...path.root.at], ast: path.root.ast } }),

@@ -6,8 +6,8 @@ export default [
     edits: [
       {
         file: '../src/exprRules.ts',
-        find: 'const self = Node.Path({ segments: at, ast: Option.some(ast) })',
-        replace: 'const self = Node.Path({ segments: at, ast: Option.none() })',
+        find: '    ast: Option.some(ast),\n    ...readForms(at, Option.some(ast)),',
+        replace: '    ast: Option.none(),',
       },
     ],
     tests,

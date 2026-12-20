@@ -84,6 +84,8 @@ const rebindReadRule = (readRule: Node.Node, binder: Node.Binder): Node.Node =>
             ast: path.ast,
             bound: binder,
             ...(path.set === undefined ? {} : { set: path.set }),
+            // The element stands where `row` stood; its positions keep their forms.
+            ...(path.forms === undefined ? {} : { forms: path.forms.slice(1) }),
           })
         : path,
     ({ name, reads, run }) =>

@@ -7,6 +7,7 @@
 import { Equal, Match, Option, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
 import * as Node from './node.js'
+import { joinedReadForms } from './pathSchema.js'
 import { readsOfTerm } from './ops/reads.js'
 import * as Rec from './ops/rec.js'
 import * as Path from './path.js'
@@ -270,12 +271,15 @@ const projectNode = (expr: Node.Node, rest: ReadonlyArray<string>): Node.Node =>
     return found === undefined ? Node.Lit({ value: null }) : projectNode(found[1], tail)
   }
   return Node.$match(expr, {
-    Path: ({ segments, ast, bound }) =>
-      Node.Path({
-        segments: [...segments, ...rest],
-        ast: projectFieldAst(ast, rest),
-        ...(bound === undefined ? {} : { bound }),
-      }),
+    Path: path => {
+      const ast = projectFieldAst(path.ast, rest)
+      return Node.Path({
+        segments: [...path.segments, ...rest],
+        ast,
+        ...(path.bound === undefined ? {} : { bound: path.bound }),
+        ...joinedReadForms(path, rest, ast),
+      })
+    },
     Lit: ({ value }) =>
       Node.Lit({ value: Option.getOrNull(Path.get(Path.make<unknown, unknown>(rest), value)) }),
     If: ({ cond, then, otherwise }) =>

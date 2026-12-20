@@ -5,6 +5,7 @@ import { isAlwaysInteger, isIntegerLiteral, isIntegerTerm } from './ops/integerT
 import { EARLIEST_DAY, LATEST_DAY } from './ops/time.js'
 import { LEFT, type Chunk } from './sqlMulScaled.js'
 import * as Node from './node.js'
+import { readForms } from './pathSchema.js'
 import {
   type SqlDialect,
   Sql,
@@ -84,7 +85,9 @@ export const normalizeNegativeZero = (
   if (Option.isSome(targetAst)) {
     const targetKind = astOperandKind(targetAst.value)
     if (targetKind === 'number') {
-      const integer = isIntegerTerm(Node.Path({ segments: [], ast: targetAst }))
+      const integer = isIntegerTerm(
+        Node.Path({ segments: [], ast: targetAst, ...readForms([], targetAst) }),
+      )
       return Result.succeed(mayBeNegativeZero(dialect, integer) ? q`(${sql} + 0)` : sql)
     }
     if (targetKind !== 'unknown' || astMatchesDomain(targetAst.value, 'list')) {

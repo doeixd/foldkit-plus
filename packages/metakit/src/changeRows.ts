@@ -13,6 +13,7 @@ import { linearForm, sameForm, type LinearForm } from './changeLinear.js'
 import { exact, integral } from './passes/shapeExact.js'
 import { declaredKeyOfList } from './footprintWalk.js'
 import * as Node from './node.js'
+import { readForms } from './pathSchema.js'
 import { addOp } from './ops/arith.js'
 import { isOp } from './ops/eq.js'
 import type { FactSource, Receipt } from './ops/factSource.js'
@@ -108,7 +109,9 @@ const wholeNumber = (ast: Option.Option<SchemaAST.AST>): boolean =>
   Option.exists(
     ast,
     read =>
-      integral(Node.Path({ segments: [], ast: Option.some(read) })) && !absenceOf(read).mayBeAbsent,
+      integral(
+        Node.Path({ segments: [], ast: Option.some(read), ...readForms([], Option.some(read)) }),
+      ) && !absenceOf(read).mayBeAbsent,
   )
 
 /** What the rule needs to know of the step beyond its writes. */
@@ -215,7 +218,14 @@ export const keptByKeys = (
           const [read] = path.segments as [string]
           if (read === keyField) return keys[at]
           return Option.isSome(path.ast)
-            ? Node.Path({ segments: [...segments, `#${at}`, read], ast: path.ast })
+            ? Node.Path({
+                segments: [...segments, `#${at}`, read],
+                ast: path.ast,
+                // The list's place carries no Schema; the row's read keeps its forms.
+                ...(path.forms === undefined
+                  ? {}
+                  : { forms: Node.formsInserted(path, 0, segments.length + 1) }),
+              })
             : undefined
         },
         Call: call => {

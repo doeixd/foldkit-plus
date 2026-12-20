@@ -533,6 +533,7 @@ export const roles = {
   'prove/transition.ts': 'reader',
   'prove/witness.ts': 'reader',
   'provePretty.ts': 'reader',
+  'readFormsJoin.ts': 'value',
   'recordFields.ts': 'value',
   'redactedFlow.ts': 'value',
   'redactedJson.ts': 'reader',

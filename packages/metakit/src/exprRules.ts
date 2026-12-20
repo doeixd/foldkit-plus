@@ -10,7 +10,7 @@ import { isNullOp } from './ops/optOps.js'
 import * as Path from './path.js'
 import type { Expr as ExprType } from './path.js'
 import { projectedRead } from './parsedReads.js'
-import { formOf, readerAst } from './pathSchema.js'
+import { formOf, readerAst, readForms } from './pathSchema.js'
 import { CheckMeaning, readCheck } from './schemaChecks.js'
 
 /** Annotation key under which `Expr.refine` stores its `Node` on a `SchemaAST.Filter`. */
@@ -216,7 +216,11 @@ const collectChecks = (
   out: Array<RuleNode>,
   unread: Array<UnreadCheck>,
 ): void => {
-  const self = Node.Path({ segments: at, ast: Option.some(ast) })
+  const self = Node.Path({
+    segments: at,
+    ast: Option.some(ast),
+    ...readForms(at, Option.some(ast)),
+  })
   // A rule holds of the parsed value; one that reads where storage may differ is unread.
   const keep = (node: Node.Node, message: Option.Option<string>): void =>
     Option.match(projectedRead(root, node), {

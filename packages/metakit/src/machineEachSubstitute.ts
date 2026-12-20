@@ -17,6 +17,7 @@ import { isNullOp } from './ops/optOps.js'
 import { makeOp, recordFields } from './ops/rec.js'
 import { getOp } from './ops/recGet.js'
 import * as Path from './path.js'
+import { readForms } from './pathSchema.js'
 import { present } from './schemaAdmits.js'
 import type { Transition, VariantWrite } from './transitionShape.js'
 import { taggedUnion } from './variantWrite.js'
@@ -122,7 +123,7 @@ export const substitute = <State>(
     throw new Error(`[metakit] Machine.each: transition "${tag}" ${detail}`)
   }
   const read = (segments: ReadonlyArray<string>, ast: Option.Option<SchemaAST.AST>): Node.Node =>
-    Node.Path({ segments, ast, bound: binder })
+    Node.Path({ segments, ast, bound: binder, ...readForms(segments, ast) })
 
   const wholeWrite = transition.writes.find(write => write.target.length === 0)
   if (wholeWrite !== undefined) {

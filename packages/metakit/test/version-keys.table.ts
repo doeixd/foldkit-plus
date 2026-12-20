@@ -50,6 +50,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the builders of #892 read absentWriteOf through absenceOf (its absentWrite), the same answer; nodeText takes back its own copy of the plain Option rule, the same rule as plainOption: no answer changes',
       },
+      {
+        version: '4',
+        hash: '0de29233502ff0ca5f24f44a05cb320bf94bdb8bac2864e3fea7c5ef8a114a7e',
+        unchanged:
+          '#896: the builders that made a path node by hand now give it the read forms Path.make or Path.compose would (readForms, joinedReadForms, Node.formsInserted); a node that gains forms carries them in its key and hash, so a definition whose reads change is keyed anew and no answer stored under an unchanged key changes',
+      },
     ],
   },
   {
@@ -131,6 +137,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the builders of #892 read absentWriteOf through absenceOf (its absentWrite), the same answer; nodeText takes back its own copy of the plain Option rule, the same rule as plainOption: no answer changes',
       },
+      {
+        version: '+prove@7 1',
+        hash: 'd717dc501fb555c25bd83bd36c85d3567f73d9f430a6d288d74ab58f5a6e628e',
+        unchanged:
+          '#896: the builders that made a path node by hand now give it the read forms Path.make or Path.compose would (readForms, joinedReadForms, Node.formsInserted); a node that gains forms carries them in its key and hash, so a definition whose reads change is keyed anew and no answer stored under an unchanged key changes',
+      },
     ],
   },
   {
@@ -159,6 +171,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '86ecd0df9732ad19bb66a0f093b118a825eb3e71c0d6813120f45c1c336af478',
         unchanged:
           'key identity reads one kernel (`keyRow.ts`, #900): evaluation`s scalar key, key text and duplicate refusal are what they were (the refusal`s words were already the kernel`s), Machine.each`s duplicate refusal now names the key as a keyed list reads it, a path no Keyed or admitted start reaches, and Arr.keyed`s decode issue reads in the kernel`s words, a Schema message no key stores',
+      },
+      {
+        version: '+pairs@2',
+        hash: '2a62c532a8bf5daf8e830595085157a19811ca316caab27df43722c542978fbf',
+        unchanged:
+          '#896: the builders that made a path node by hand now give it the read forms Path.make or Path.compose would (readForms, joinedReadForms, Node.formsInserted); a node that gains forms carries them in its key and hash, so a definition whose reads change is keyed anew and no answer stored under an unchanged key changes',
       },
     ],
   },
@@ -300,6 +318,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the builders of #892 read absentWriteOf through absenceOf (its absentWrite), the same answer; nodeText takes back its own copy of the plain Option rule, the same rule as plainOption: no answer changes',
       },
+      {
+        version: '2,2,2 2',
+        hash: '8fc4308c33af2f451469a42d47961b5b7bd07ab774f69f648440dfa92d554fad',
+        unchanged:
+          '#896: the builders that made a path node by hand now give it the read forms Path.make or Path.compose would (readForms, joinedReadForms, Node.formsInserted); a node that gains forms carries them in its key and hash, so a definition whose reads change is keyed anew and no answer stored under an unchanged key changes',
+      },
     ],
   },
   {
@@ -412,6 +436,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '466bd6ac0e5151aec7ce4f4446442214119db34518015634cb7da267c7292742',
         unchanged:
           'the builders of #892 read absentWriteOf through absenceOf (its absentWrite), the same answer; nodeText takes back its own copy of the plain Option rule, the same rule as plainOption: no answer changes',
+      },
+      {
+        version: '2',
+        hash: 'bf25153e1a02f12ae4310ccce001158877df49ef92e265f667e8746c7fd29122',
+        unchanged:
+          '#896: the builders that made a path node by hand now give it the read forms Path.make or Path.compose would (readForms, joinedReadForms, Node.formsInserted); a node that gains forms carries them in its key and hash, so a definition whose reads change is keyed anew and no answer stored under an unchanged key changes',
       },
     ],
   },

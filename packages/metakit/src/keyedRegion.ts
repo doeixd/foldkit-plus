@@ -5,6 +5,7 @@
 import { Option, SchemaAST } from 'effect'
 import { pinOf, safeConjunct } from './keyedPin.js'
 import * as Node from './node.js'
+import { joinedReadForms } from './pathSchema.js'
 import { keyWithin } from './nodeKey.js'
 import { keyDeclarationOfNode } from './ops/arrKeyed.js'
 import { andOp } from './ops/bool.js'
@@ -424,7 +425,16 @@ const projectPart = (
 ): Option.Option<Node.Node> => {
   if (rest.length === 0) return Option.some(part)
   if (Node.$is('Path')(part)) {
-    return Option.some(Node.Path({ ...part, segments: [...part.segments, ...rest], ast }))
+    return Option.some(
+      Node.Path({
+        segments: [...part.segments, ...rest],
+        ast,
+        ...(part.bound === undefined ? {} : { bound: part.bound }),
+        ...(part.root === undefined ? {} : { root: part.root }),
+        ...(part.label === undefined ? {} : { label: part.label }),
+        ...joinedReadForms(part, rest, ast),
+      }),
+    )
   }
   if (Node.$is('Lit')(part)) {
     let cur: unknown = part.value
@@ -496,7 +506,12 @@ export const bindToSlice = (node: Node.Node, binder: Node.Binder, slice: string)
     Lit: () => node,
     Path: path =>
       path.bound === binder
-        ? Node.Path({ segments: [slice, ...path.segments], ast: path.ast })
+        ? Node.Path({
+            segments: [slice, ...path.segments],
+            ast: path.ast,
+            // The slice carries no Schema; the element's positions keep their forms.
+            ...(path.forms === undefined ? {} : { forms: Node.formsInserted(path, 0, 1) }),
+          })
         : node,
     Call: ({ op, args }) => Node.Call({ op, args: args.map(a => bindToSlice(a, binder, slice)) }),
     If: ({ cond, then, otherwise }) =>

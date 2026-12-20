@@ -12,6 +12,7 @@ import type { Keyed, KeyedBy } from './keyedList.js'
 import * as Node from './node.js'
 import { makeOp } from './ops/rec.js'
 import * as Path from './path.js'
+import { readForms } from './pathSchema.js'
 
 /** What `Machine.each` accepts as its list: a path to a keyed list in a parent state, or a keyed list Schema for a state member. */
 export type EachTarget = Path.Path<never, ReadonlyArray<unknown>> | Schema.Top
@@ -227,7 +228,9 @@ export const childInputNodeOf = (
       return fallback()
     }
     spec.push([property.name, Option.isSome(Path.optionInner(property.type))])
-    values.push(Node.Path({ segments: ['input', property.name], ast: Option.some(property.type) }))
+    const segments = ['input', property.name]
+    const ast = Option.some(property.type)
+    values.push(Node.Path({ segments, ast, ...readForms(segments, ast) }))
   }
   return Node.Call({ op: makeOp, args: [Node.Lit({ value: spec }), ...values] })
 }

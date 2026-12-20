@@ -211,8 +211,11 @@ type Builders = {
 
 const builders: Builders = {
   Lit: ({ value }) => Result.succeed(Node.Lit({ value })),
-  // A trusted step reads a path by its segments; no Schema is needed.
-  Path: ({ segments }) => Result.succeed(Node.Path({ segments, ast: Option.none() })),
+  // A trusted step reads a path by its segments and the forms the bundle carries; no Schema is needed.
+  Path: ({ segments, forms }) =>
+    Result.succeed(
+      Node.Path({ segments, ast: Option.none(), ...(forms === undefined ? {} : { forms }) }),
+    ),
   Call: ({ op, args }, at, operator) =>
     Result.map(operator(refName(op)), found => Node.Call({ op: found, args: args.map(at) })),
   If: ({ cond, then: t, otherwise }, at) =>

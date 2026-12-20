@@ -2,6 +2,7 @@ import { Option } from 'effect'
 import type { Json } from './keyCodec.js'
 import type { SelectorShape, StructuredKey } from './keySelection.js'
 import * as Node from './node.js'
+import { joinedReadForms } from './pathSchema.js'
 import { appendOp } from './ops/arrOps.js'
 import { makeOp, recordFields } from './ops/rec.js'
 import type { HeldList } from './pathStore.js'
@@ -37,9 +38,12 @@ export const partsOf = (
     return parts.map(([segment, field]) => [
       field,
       Node.Path({
-        ...value,
         segments: [...value.segments, segment],
         ast: Option.none(),
+        ...(value.bound === undefined ? {} : { bound: value.bound }),
+        ...(value.root === undefined ? {} : { root: value.root }),
+        ...(value.label === undefined ? {} : { label: value.label }),
+        ...joinedReadForms(value, [segment], Option.none()),
       }),
     ])
   }

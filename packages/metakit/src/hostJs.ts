@@ -211,10 +211,10 @@ const rebuildNodes = (
               detail: `node ${i}: ${String(e)}`,
             })),
           ),
-        Path: ({ segments, bound }) =>
+        Path: ({ segments, bound, forms }) =>
           bound !== undefined
             ? failReason('unsupported-program', `node ${i} reads a fold element`)
-            : Effect.succeed(Node.Path({ segments, ast: Option.none() })),
+            : Effect.succeed(Node.Path({ segments, ast: Option.none(), ...(forms && { forms }) })),
         Call: ({ op, args }) =>
           Match.valueTags(op, {
             Foreign: ({ id, version }) =>

@@ -244,13 +244,14 @@ const snapshotNode = (node: unknown, seen = new Map<object, unknown>()): Node.No
   const labelProp = snap.label !== undefined ? { label: snap.label } : {}
   const out = Node.$match(snap, {
     Lit: ({ value }) => Node.Lit({ value: deepFreezeClone(value, seen), ...labelProp }),
-    Path: ({ segments, ast, bound, set, root }) =>
+    Path: ({ segments, ast, bound, set, root, forms }) =>
       Node.Path({
         segments: deepFreezeClone(segments, seen) as ReadonlyArray<string>,
         ast: readOption<SchemaAST.AST>(ast),
         ...(bound !== undefined ? { bound } : {}),
         ...(set !== undefined ? { set } : {}),
         ...(root !== undefined ? { root } : {}),
+        ...(forms !== undefined ? { forms: Object.freeze([...forms]) } : {}),
         ...labelProp,
       }),
     Call: ({ op, args }) =>

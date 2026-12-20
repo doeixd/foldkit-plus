@@ -1,0 +1,33 @@
+/**
+ * The read-form makers broken in turn (#896). A site given back a bare
+ * `Path({ segments, ast })` is found by the seam map's detectors, which read
+ * the source from disk, so no in-memory mutation reaches them; their own
+ * cases are in seams-map.test.ts.
+ * `pnpm mutate packages/metakit/test/read-forms-makers.mutations.ts`.
+ */
+const makers = ['packages/metakit/test/read-forms-makers.test.ts']
+
+export default [
+  {
+    name: 'readForms reads the end as storage',
+    edits: [
+      {
+        file: '../src/pathSchema.ts',
+        find: 'freeze(formsEnding(segments, formOf(ast.value)))',
+        replace: "freeze(formsEnding(segments, 'storage'))",
+      },
+    ],
+    tests: makers,
+  },
+  {
+    name: 'joinedReadForms drops the inner forms',
+    edits: [
+      {
+        file: '../src/pathSchema.ts',
+        find: '    readForms(segments, ast).forms ?? storedForms(segments),',
+        replace: '    storedForms(segments),',
+      },
+    ],
+    tests: makers,
+  },
+]

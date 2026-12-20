@@ -8,7 +8,8 @@
 import { Option, SchemaAST } from 'effect'
 import { append, optionShape, presentMembers } from './absenceShape.js'
 import { formsOf } from './absenceShape.js'
-import type { HeldRead, HeldSetAccess } from './nodeTree.js'
+import type { HeldRead, HeldSetAccess, PathNode } from './nodeTree.js'
+import { formsJoined } from './readFormsJoin.js'
 import type { WriteHolds } from './writeHolds.js'
 import {
   KEYED_ANNOTATION_KEY,
@@ -34,6 +35,7 @@ const apply = Reflect.apply // at load
 const create = Object.create // at load
 const protoOf = Object.getPrototypeOf // at load
 const assign = Object.assign // at load
+const freeze = Object.freeze // at load
 const asText = String // at load
 const MapOf = Map // at load
 const mapGet = Map.prototype.get // at load
@@ -117,6 +119,53 @@ const admitsOption = (ast: SchemaAST.AST): boolean => {
  */
 export const formOf = (ast: SchemaAST.AST): HeldRead =>
   formsOf(ast).forms.none ? 'option' : admitsOption(ast) ? 'value' : 'exact'
+
+/**
+ * The read forms of a path node over `segments` whose end is `ast`, as
+ * `Path.make` writes them: each position above the end storage, since no
+ * Schema is carried there, and the end read as `ast` declares. A node built
+ * with no Schema (`Option.none()`) carries none, which reads as storage
+ * throughout, so asking here is how a builder says so.
+ */
+export const readForms = (
+  segments: ReadonlyArray<string>,
+  ast: Option.Option<SchemaAST.AST>,
+): { readonly forms?: ReadonlyArray<HeldRead> } =>
+  Option.isNone(ast) ? {} : { forms: freeze(formsEnding(segments, formOf(ast.value))) }
+
+/** A position per segment read as storage, then the end read as `end`. */
+const formsEnding = (segments: ReadonlyArray<string>, end: HeldRead): Array<HeldRead> => {
+  const forms: Array<HeldRead> = []
+  for (let at = 0; at < segments.length; at++) append(forms, 'storage')
+  append(forms, end)
+  return forms
+}
+
+/** Every position of a read over `segments` as storage, the end included: what a node with no `forms` reads. */
+const storedForms = (segments: ReadonlyArray<string>): ReadonlyArray<HeldRead> =>
+  formsEnding(segments, 'storage')
+
+const allStorage = (forms: ReadonlyArray<HeldRead>): boolean => {
+  for (let at = 0; at < forms.length; at++) if (forms[at] !== 'storage') return false
+  return true
+}
+
+/**
+ * The read forms of a read that goes along `path` and on along `segments` to
+ * an end of `ast`, joined as `Path.compose` joins two paths (`formsJoined`);
+ * none where every position is storage.
+ */
+export const joinedReadForms = (
+  path: PathNode,
+  segments: ReadonlyArray<string>,
+  ast: Option.Option<SchemaAST.AST>,
+): { readonly forms?: ReadonlyArray<HeldRead> } => {
+  const forms = formsJoined(
+    path.forms ?? storedForms(path.segments),
+    readForms(segments, ast).forms ?? storedForms(segments),
+  )
+  return allStorage(forms) ? {} : { forms: freeze(forms) }
+}
 
 /** What a path's own reads and writes need of `ast`: all `Path.make` reads, so a step that makes paths keeps no field reader. */
 export const readOf = (ast: SchemaAST.AST): PathRead => ({

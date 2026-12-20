@@ -7,6 +7,7 @@ import { Option, Schema } from 'effect'
 import { fieldsOf, type FieldInfo } from './abstract/check.js'
 import { MAX, shapes } from './conformanceShapes.js'
 import * as Node from './node.js'
+import { readForms } from './pathSchema.js'
 
 /** What an operand is drawn from: a field of a kind, or a literal the call is written with. */
 type Operand =
@@ -382,7 +383,11 @@ export const cases = (op: Node.Op): ReadonlyArray<Case> =>
       const args = chosen.map((sample, index) =>
         Option.match(sample.schema, {
           onNone: () => Node.Lit({ value: sample.value }),
-          onSome: each => Node.Path({ segments: [fieldKey(index)], ast: Option.some(each.ast) }),
+          onSome: each => {
+            const segments = [fieldKey(index)]
+            const ast = Option.some(each.ast)
+            return Node.Path({ segments, ast, ...readForms(segments, ast) })
+          },
         }),
       )
       return { chosen, schema, fields, env, args, call: Node.Call({ op, args }) }

@@ -11,6 +11,7 @@ import {
 import { pinOf } from './keyedPin.js'
 import { regionCanonicalKey } from './keyedRegion.js'
 import * as Node from './node.js'
+import { readForms } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
 import { Dynamic, type Place, type Segment } from './place.js'
 
@@ -64,7 +65,10 @@ export const readsIn = (
         place: segments,
         value: Option.flatMap(roots, schemas => {
           const ast = astAtPlace(schemas, segments)
-          return scrubOption(settle(Node.Path({ segments, ast }), env), ast)
+          return scrubOption(
+            settle(Node.Path({ segments, ast, ...readForms(segments, ast) }), env),
+            ast,
+          )
         }),
       })),
     Rows: rows => [inner(Node.rowsSource(rows.over)), ...Node.rowsBody(rows).map(inner)].flat(),

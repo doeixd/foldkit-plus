@@ -178,7 +178,7 @@ export default [
     name: 'a joined read takes the place as the inner path reads it, not as the outer stores it',
     edits: [
       {
-        file: '../src/nodeTree.ts',
+        file: '../src/readFormsJoin.ts',
         find: "place === 'storage' ? inner[0]! : place",
         replace: 'inner[0]!',
       },

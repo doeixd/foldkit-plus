@@ -95,6 +95,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `pathStore.ts` | kernel |
 | `plain.ts` | kernel |
 | `properties.ts` | kernel |
+| `readFormsJoin.ts` | kernel |
 | `schemaAdmits.ts` | kernel |
 | `schemaChecks.ts` | kernel |
 | `transition.ts` | kernel |
@@ -183,6 +184,7 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `isCoreOpId` | base | Says whether a string names a core operator. |
 | `isExpr` | base | Recognizes a typed expression when a constructor accepts expressions and literals. |
 | `isPlainObject` | base | Says whether a value is a plain record (made by `{}` or `Object.create(null)`), not an array or class instance; a reader walks only such a value as fields. |
+| `joinedReadForms` | base | The read forms of a path read on along more segments to a new end, joined as `Path.compose` joins them; a rewriter that lengthens a path takes its forms here. |
 | `judgeNode` | base | Answers a predicate with a verdict from a partial environment. |
 | `knownVerdict` | base | Gives the verdict a fully known value has: held, false, or refused as evaluation refuses it. |
 | `matchArm` | base | Chooses the branch a `Match` takes for a value, or the null or refusal it gives instead. A second reader shares it. |
@@ -190,6 +192,7 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `ownFold` | base | Records a fold built under a kernel name with a reading of its own (`Machine.each`'s guard and patch): `Node.key` names it by identity, no artifact carries it, SQL refuses it, and its reading must agree with the kernel fold's wherever a reader reads the fold by its id. |
 | `pathReadOf` | base | What a path's reads and writes need of a Schema, as `Path.make` records it; a decoder rebuilds a path through it. |
 | `readCheck` | base | Classifies an Effect Schema check against `SCHEMA_CHECKS` into a kind, a MetaKit term, or a named refusal. |
+| `readForms` | base | The read forms a path node built over segments with an end Schema carries, as `Path.make` writes them; with no Schema, none, which reads as storage. A module that builds a `Node.Path` by hand takes its forms here. |
 | `readHeld` | base | A held value as a read gives it: an `Option` unwrapped, `undefined` as null, `-0` as `0`, a `Set` through the canonical reader. A second reader shares it. |
 | `readHeldValue` | base | Converts an Effect host value of a `HeldForm` to its exact scalar or list representation without rounding. |
 | `readSegment` | base | One step of a path read as the reference reader takes it: a held list's row by index, else an own property, null where absent. A second reader shares it. |
@@ -406,11 +409,13 @@ Entity and Remote Drizzle import individual core descriptors to build calls and 
 | `isCoreOpId` | Kernel | says whether a string names a core operator | 0 | No | Yes, from the core operator table |
 | `isExpr` | Kernel | recognizes the expression brand | 5 · [packages/entity/src/expr/dependencies.ts](../../../packages/entity/src/expr/dependencies.ts), [packages/entity/src/expr/operand.ts](../../../packages/entity/src/expr/operand.ts), [packages/entity/src/expr/relation.ts](../../../packages/entity/src/expr/relation.ts), [packages/entity/src/expr/show.ts](../../../packages/entity/src/expr/show.ts), [packages/entity/src/sets.ts](../../../packages/entity/src/sets.ts) | No | Yes, from Path.ExprTypeId |
 | `isPlainObject` | Kernel | says whether a value is a plain record | 0 | No | Yes, from the value's prototype |
+| `joinedReadForms` | Kernel | gives the read forms of a path read on to a new end | 0 | No | Yes, from formsJoined and readForms |
 | `judgeNode` | Kernel | converts partial boolean evaluation to a Verdict | 1 · [packages/guard/src/condition.ts](../../../packages/guard/src/condition.ts) | No | Yes, from settleNode and Verdict |
 | `matchArm` | Kernel | chooses the branch a `Match` takes, or the null or refusal it gives | 0 | No | No, reference arm rule |
 | `normalizeRead` | Kernel | reads `-0` as `0` as the reference reader does | 0 | No | No, reference read rule |
 | `ownFold` | Kernel | records a fold under a kernel name with a reading of its own, keyed by identity and carried by no artifact | 0 | Yes, a property set once on the fold | No, the kernel's record of the folds it accepts |
 | `pathReadOf` | Kernel | gives what a path's reads and writes need of a Schema | 0 | No | No, the path's record of its Schema |
+| `readForms` | Kernel | gives the read forms of a path node built by hand from its end Schema | 0 | No | Yes, from formOf |
 | `readHeld` | Kernel | gives a held value as a read gives it | 0 | No | No, reference read rule |
 | `readSegments` | Kernel | reads the value at a path's segments as the reference reader does | 0 | No | No, reference read rule |
 | `readsOfNode` | Kernel | gathers static read paths or reports unbounded reads | 1 · [packages/guard/src/check.ts](../../../packages/guard/src/check.ts) | No | Yes, from traversal of Nodes and opaque read declarations |

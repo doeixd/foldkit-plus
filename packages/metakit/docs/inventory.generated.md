@@ -414,6 +414,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `isCoreOpId` | const | formation rule: apply |
 | `isExpr` | const | formation rule: the judgement |
 | `isPlainObject` | const | boundary: reader |
+| `joinedReadForms` | const | boundary: reader |
 | `judgeNode` | const | boundary: reader |
 | `knownVerdict` | const | boundary: reader |
 | `matchArm` | const | boundary: reader |
@@ -421,6 +422,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `ownFold` | const | formation rule: bind |
 | `pathReadOf` | const | boundary: reader |
 | `readCheck` | const | derived abstraction: checks read off a Schema |
+| `readForms` | const | boundary: reader |
 | `readHeld` | const | boundary: reader |
 | `readHeldValue` | const | boundary: reader |
 | `readSegment` | const | boundary: reader |

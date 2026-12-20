@@ -8,6 +8,7 @@ import { isOp } from './ops/eq.js'
 import { addOp } from './ops/num.js'
 import { recordFields } from './ops/rec.js'
 import type { WayOfWriting } from './ops/ways.js'
+import { joinedReadForms } from './pathSchema.js'
 import type { WriteEquation } from './transition.js'
 import { readsList, readsTargetOf } from './transitionPatch.js'
 
@@ -72,7 +73,14 @@ const appendedKey = (
   if (first === undefined) return undefined
   if (fields.length === 0) {
     if (!Node.$is('Path')(first)) return undefined
-    return Node.Path({ ...first, segments: [...first.segments, key] })
+    return Node.Path({
+      segments: [...first.segments, key],
+      ast: first.ast,
+      ...(first.bound === undefined ? {} : { bound: first.bound }),
+      ...(first.root === undefined ? {} : { root: first.root }),
+      ...(first.label === undefined ? {} : { label: first.label }),
+      ...joinedReadForms(first, [key], Option.none()),
+    })
   }
   if (!Node.$is('Lit')(first) || !Array.isArray(first.value)) return undefined
   const index = first.value.findIndex(field => Array.isArray(field) && field[0] === key)

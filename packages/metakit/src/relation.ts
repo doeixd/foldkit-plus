@@ -5,6 +5,7 @@ import { fieldsOf } from './fieldSelector.js'
 import * as Path from './path.js'
 import type { Expr } from './path.js'
 import * as Node from './node.js'
+import { joinedReadForms, readForms } from './pathSchema.js'
 import { assertCommutativeMonoid, bodyOf, type CommutativeMonoid, type Each } from './ops/arr.js'
 import { andOp, notOp } from './ops/bool.js'
 import { toNode, wrap, type ExprInput, type NullIn } from './ops/core.js'
@@ -339,18 +340,21 @@ const fieldOfNode = (
   target: Node.Node,
   field: string,
   fallbackAst: Option.Option<SchemaAST.AST>,
-): Node.Node =>
-  Node.$is('Path')(target)
-    ? Node.Path({
-        segments: [...target.segments, field],
-        ast: fieldAst(
-          Option.orElse(target.ast, () => fallbackAst),
-          field,
-        ),
-        ...(target.bound === undefined ? {} : { bound: target.bound }),
-        ...(target.root === undefined ? {} : { root: target.root }),
-      })
-    : Node.Call({ op: getOp, args: [target, Node.Lit({ value: field })] })
+): Node.Node => {
+  if (!Node.$is('Path')(target))
+    return Node.Call({ op: getOp, args: [target, Node.Lit({ value: field })] })
+  const ast = fieldAst(
+    Option.orElse(target.ast, () => fallbackAst),
+    field,
+  )
+  return Node.Path({
+    segments: [...target.segments, field],
+    ast,
+    ...(target.bound === undefined ? {} : { bound: target.bound }),
+    ...(target.root === undefined ? {} : { root: target.root }),
+    ...joinedReadForms(target, [field], ast),
+  })
+}
 
 const foldOverList = <To, From, EL>(
   fold: Node.Fold,
@@ -366,10 +370,12 @@ const foldOverList = <To, From, EL>(
     toAst = Option.some(relation.to.ast)
   const call = (op: Node.AnyOp, ...args: ReadonlyArray<Node.Node>) => Node.Call({ op, args })
   const joinChecks = relation.by.map((byField, i) => {
+    const keyAst = fieldAst(fromAst, byField)
     const eachKey = Node.Path({
       segments: [byField],
-      ast: fieldAst(fromAst, byField),
+      ast: keyAst,
       bound: binder,
+      ...readForms([byField], keyAst),
     })
     const ofKey = fieldOfNode(of, relation.key[i]!, toAst)
     const keyPresent = call(notOp, call(isNullOp, ofKey))

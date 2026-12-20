@@ -15,6 +15,7 @@ import * as RewritePolicy from './ops/rewritePolicy.js'
 import type { ForeignClaimKind } from './ops/rewritePolicy.js'
 import { readsOfNode, readsOfTerm } from './ops/reads.js'
 import * as Path from './path.js'
+import { readForms } from './pathSchema.js'
 import type { CommuteCondition } from './properties.js'
 import { sameStored } from './storedSame.js'
 import type { Transition, WriteEquation } from './transition.js'
@@ -312,7 +313,12 @@ export const steady = (write: AnyWrite): boolean => {
   const keyed = (key: string, value: Node.Node) =>
     Facts.cannotRefuse(value) &&
     Facts.cannotRefuse(
-      Node.Path({ segments: [key], ast: elementField(write, key), bound: Node.binder() }),
+      Node.Path({
+        segments: [key],
+        ast: elementField(write, key),
+        bound: Node.binder(),
+        ...readForms([key], elementField(write, key)),
+      }),
     )
   const patchSteady = (set: ReadonlyArray<readonly [string, Node.Node]>) => {
     if (!preservesDeclaredKey(write)) return false

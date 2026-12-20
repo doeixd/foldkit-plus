@@ -29,13 +29,25 @@ const ROW = '<row>'
 
 /** `node` with each read of `binder`'s element made a read under `ROW`, which a shape of the row names. */
 const asRow = (node: Node.Node, binder: Node.Binder): Node.Node =>
-  bind(node, binder, path => Node.Path({ segments: [ROW, ...path.segments], ast: path.ast }))
+  bind(node, binder, path =>
+    Node.Path({
+      segments: [ROW, ...path.segments],
+      ast: path.ast,
+      // `ROW` carries no Schema; the element's positions keep their forms.
+      ...(path.forms === undefined ? {} : { forms: Node.formsInserted(path, 0, 1) }),
+    }),
+  )
 
 /** `node` with each read under `ROW` made a read of `binder`'s element again. */
 const fromRow = (node: Node.Node, binder: Node.Binder): Node.Node =>
   Node.mapPaths(node, path =>
     path.segments[0] === ROW
-      ? Node.Path({ segments: path.segments.slice(1), ast: path.ast, bound: binder })
+      ? Node.Path({
+          segments: path.segments.slice(1),
+          ast: path.ast,
+          bound: binder,
+          ...(path.forms === undefined ? {} : { forms: path.forms.slice(1) }),
+        })
       : path,
   )
 
@@ -165,7 +177,12 @@ export const rowsMeetTheirRules = (
     const binder = Node.binder()
     const each = (rule: Node.Node) =>
       Node.mapPaths(rule, path =>
-        Node.Path({ segments: path.segments, ast: path.ast, bound: binder }),
+        Node.Path({
+          segments: path.segments,
+          ast: path.ast,
+          bound: binder,
+          ...(path.forms === undefined ? {} : { forms: path.forms }),
+        }),
       )
     return [
       Node.Rows({

@@ -8,6 +8,7 @@ import { Match, Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { applyForeign, CheckMeaning, readCheck, type ForeignImplementations } from '../build.js'
 import * as RewritePolicy from '../ops/rewritePolicy.js'
+import { readForms } from '../pathSchema.js'
 import type { ForeignRewritePolicy } from '../ops/rewritePolicy.js'
 import * as Verdict from '../verdict.js'
 import * as Interval from './interval.js'
@@ -73,7 +74,11 @@ const numericArgShape = (
   ast: SchemaAST.AST,
 ): { readonly convex: boolean; readonly isInt: boolean } => {
   if (!SchemaAST.isNumber(ast)) return { convex: false, isInt: false }
-  const self = Node.Path({ segments: [], ast: Option.some(ast) })
+  const self = Node.Path({
+    segments: [],
+    ast: Option.some(ast),
+    ...readForms([], Option.some(ast)),
+  })
   const meanings = flatChecks(ast.checks).map(check => readCheck(check, self, ast))
   const convex = meanings.every(meaning =>
     CheckMeaning.$match(meaning, {

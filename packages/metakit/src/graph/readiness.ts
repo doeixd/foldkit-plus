@@ -10,6 +10,7 @@ import * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import type { LowerUnsupportedError } from '../passes/error.js'
 import * as Path from '../path.js'
+import { readForms } from '../pathSchema.js'
 import { defaultRowPrefix, literal, lowerPredicate, type Sql } from '../sqlLowering.js'
 import { matchSqlPiece, pieces, unsupportedError } from '../sqlPieces.js'
 import { columnNames, PARAMETER_LIMIT } from '../sqlRender.js'
@@ -101,7 +102,9 @@ const isBoundInPartial = (
 ): boolean => {
   const star = segments.indexOf('*')
   if (star === -1) {
-    return Node.$is('Lit')(residualizeNode(Node.Path({ segments, ast }), partial))
+    return Node.$is('Lit')(
+      residualizeNode(Node.Path({ segments, ast, ...readForms(segments, ast) }), partial),
+    )
   }
   let current: unknown = partial
   for (let i = 0; i < star; i++) {

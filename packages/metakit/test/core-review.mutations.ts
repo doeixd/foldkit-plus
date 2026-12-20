@@ -231,7 +231,16 @@ const transitions = [
     edges,
     'a lifted transition writes into a child that is not there',
     '../src/transitionLift.ts',
-    "args: [Node.Path({ segments: ['state', ...path.segments], ast: path.ast })],",
+    `args: [
+                Node.Path({
+                  segments: ['state', ...path.segments],
+                  ast: path.ast,
+                  // \`state\` carries no Schema; the place's positions keep their forms.
+                  ...(path.node.forms === undefined
+                    ? {}
+                    : { forms: Node.formsInserted(path.node, 0, 1) }),
+                }),
+              ],`,
     'args: [Node.Lit({ value: 1 })],',
   ),
   mutation(

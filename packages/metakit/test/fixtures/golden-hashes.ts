@@ -124,7 +124,7 @@ export const goldenHashes: Readonly<Record<string, Golden>> = {
     contract: 'sha256:c46cc37a0623454c9537993782b1939f839a74174d70e5345ad2c930be7ce592',
   },
   'machine board': {
-    executable: 'sha256:d14efc113463cb7480ac063ebfea6f7e79271dd25e62981dd8d46dcc3f0b6de4',
-    contract: 'sha256:98a77ea4864d05d931a6bb1368fbf477171b059dd6c0534c7a069f96f490f5a3',
+    executable: 'sha256:c0c0d5820a33a98bb53fb1287eedb3bb88587fe920ff500cbc440f545e280979',
+    contract: 'sha256:b0141a0aad4c7dea2f775716d72c6a3420dbfaa89dc4706dd23e9d46c5ed7136',
   },
 }

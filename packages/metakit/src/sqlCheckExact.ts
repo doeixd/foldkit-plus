@@ -8,6 +8,7 @@ import { absenceOf, CheckMeaning, readCheck, type CheckKind } from './build.js'
 import { structsOf } from './abstract/readers.js'
 import type * as Expr from './expr.js'
 import * as Node from './node.js'
+import { readForms } from './pathSchema.js'
 import { inOp } from './ops/eq.js'
 import type { LowerUnsupportedError } from './passes/error.js'
 import { madeFrom } from './passes/origin.js'
@@ -82,7 +83,9 @@ const attachAst = (node: Node.Node, root: SchemaAST.AST, prefix: ReadonlyArray<s
       const rel = path.segments.slice(prefix.length)
       if (rel.length === 0) return path
       const found = singleAstAt(Option.some(root), rel)
-      return Option.isSome(found) ? Node.Path({ segments: path.segments, ast: found }) : path
+      return Option.isSome(found)
+        ? Node.Path({ segments: path.segments, ast: found, ...readForms(path.segments, found) })
+        : path
     },
     Call: ({ op, args }) => Node.Call({ op, args: args.map(rec) }),
     If: ({ cond, then, otherwise }) =>
@@ -375,7 +378,14 @@ export const kindRule = (
   const known = Option.map(Option.flatMap(check.id, kindOfCheckId), kind => kindChecks[kind])
   if (Option.isNone(known) || check.at.length === 0) return Option.none()
   const { kind, holds } = known.value
-  const column = lowerValueCheck(Node.Path({ segments: check.at, ast: Option.some(kind) }), dialect)
+  const column = lowerValueCheck(
+    Node.Path({
+      segments: check.at,
+      ast: Option.some(kind),
+      ...readForms(check.at, Option.some(kind)),
+    }),
+    dialect,
+  )
   return Option.some(
     Result.map(column, value =>
       Option.match(holds(value, dialect), {
@@ -528,7 +538,11 @@ export const literalRules = (
       Node.Call({
         op: inOp,
         args: [
-          Node.Path({ segments: at, ast: Option.some(kindAst) }),
+          Node.Path({
+            segments: at,
+            ast: Option.some(kindAst),
+            ...readForms(at, Option.some(kindAst)),
+          }),
           Node.Lit({ value: mayBeNull ? [...values, null] : values }),
         ],
       }),
