@@ -540,7 +540,9 @@ describe('H2: ops/reads.ts separates reads from provenance for RowsOver.Related'
     const t2ThenT1 = Result.flatMap(Transition.step(T2, s0, {}), r =>
       Transition.step(T1, r.state, { order: order2 }),
     )
-    expect(Result.getOrThrow(t1ThenT2).state.out).toBe(99)
+    // T1 stores only the fields Order declares (#915), so the row it writes holds no related
+    // rows and T2 reads their sum as null; T2 first reads order1's.
+    expect(Result.getOrThrow(t1ThenT2).state.out).toBe(null)
     expect(Result.getOrThrow(t2ThenT1).state.out).toBe(10)
   })
 

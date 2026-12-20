@@ -185,11 +185,6 @@ describe('a rule that reads a struct whole (#758)', () => {
 
   it('is unread, since the parser drops a key storage keeps', async () => {
     expect(rootUnread(state)).toBe(1)
-    const widen = Transition.make({
-      state,
-      input: Schema.Struct({ v: Wide }),
-      apply: ({ state, input }) => [Transition.set(state.a, input.v)],
-    })
     const next = Transition.make({
       state,
       input: Schema.Struct({}),
@@ -197,8 +192,10 @@ describe('a rule that reads a struct whole (#758)', () => {
         Transition.set(state.z, Expr.when(Eq.is(state.a, state.b), { then: 1, else: 0 })),
       ],
     })
-    const start = Schema.decodeUnknownSync(state)({ a: { x: 1 }, b: { x: 1 }, z: 1 })
-    const widened = Result.getOrThrow(Transition.run(widen, start, { v: { x: 1, extra: 2 } }))
+    // A write no longer stores the undeclared key (#915), but a start may hold one: a step's
+    // whole check admits it and carries it through (semantics.md, "What a reader's answer covers").
+    const wide: typeof Wide.Type = { x: 1, extra: 2 }
+    const widened: typeof state.Type = { a: wide, b: { x: 1 }, z: 1 }
     expect(Schema.is(state)(widened)).toBe(true)
     expect(refusedInvalid(Transition.step(next, widened, {}))).toBe(true)
     expect(proves(Abstract.checkTransition(state, next))).toBe(false)
@@ -251,14 +248,8 @@ describe('a tagged union projects too (#758, row 225 A review H3)', () => {
         .unread.filter(Expr.isProjectedRead)
         .map(check => check.reads),
     ).toEqual([['child', 'y']])
-    const load = Transition.make({
-      state,
-      input: Schema.Struct({ child }),
-      apply: ({ state, input }) => [Transition.set(state.child, input.child)],
-    })
-    const loaded = Result.getOrThrow(
-      Transition.run(load, { child: { _tag: 'A', x: 0 }, flag: 0 }, { child: stored }),
-    )
+    // A start holding member A's stray `y`, as above: no write stores it since #915.
+    const loaded: typeof state.Type = { child: stored, flag: 0 }
     expect(Schema.is(state)(loaded)).toBe(true)
     const raise = Transition.make({
       state,
