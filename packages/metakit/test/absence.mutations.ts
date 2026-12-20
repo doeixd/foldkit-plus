@@ -6,6 +6,55 @@ const tests = ['packages/metakit/test/absence.test.ts']
 
 export default [
   {
+    // #892: the readers that build a record now ask `absentWriteOf`, so its rank reaches them.
+    name: 'absentWriteOf ranks the key left out before a none',
+    edits: [
+      {
+        file: '../src/absenceShape.ts',
+        find: "  if (forms.none) return 'none'\n  if (forms.null) return 'null'\n  if (forms.omitted) return 'omit'\n",
+        replace:
+          "  if (forms.omitted) return 'omit'\n  if (forms.none) return 'none'\n  if (forms.null) return 'null'\n",
+      },
+    ],
+    tests: ['packages/metakit/test/absence-readers.test.ts'],
+  },
+  {
+    name: 'Rec.make summarises a null left out by its own rule again (#892)',
+    edits: [
+      {
+        file: '../src/ops/recSchema.ts',
+        find: "  const omitNull = absentWriteOf(type) === 'omit'",
+        replace:
+          '  const omitNull = !absence.isOption && absence.forms.omitted && !absence.forms.null',
+      },
+    ],
+    tests: ['packages/metakit/test/absence-readers.test.ts'],
+  },
+  {
+    name: 'Transition.replace summarises a null left out by its own rule again (#892)',
+    edits: [
+      {
+        file: '../src/transitionReplace.ts',
+        find: "    const omitNull = absentWriteOf(property.type) === 'omit'",
+        replace:
+          '    const omitNull = !absence.isOption && absence.forms.omitted && !absence.forms.null',
+      },
+    ],
+    tests: ['packages/metakit/test/absence-readers.test.ts'],
+  },
+  {
+    name: 'Machine.each summarises a null left out by its own rule again (#892)',
+    edits: [
+      {
+        file: '../src/machineEachSubstitute.ts',
+        find: "          if (absentWriteOf(property.type) !== 'omit') return [property.name, lifted] as const",
+        replace:
+          '          if (!(absenceOf(property.type).forms.omitted && !absenceOf(property.type).isOption && !absenceOf(property.type).forms.null)) return [property.name, lifted] as const',
+      },
+    ],
+    tests: ['packages/metakit/test/absence-readers.test.ts'],
+  },
+  {
     name: 'optionInner fails to recognise Option declarations',
     edits: [
       {

@@ -83,7 +83,7 @@ export default [
     edits: [
       {
         file: transitionReplace,
-        find: '    const omitNull = absence.omitsNull',
+        find: "    const omitNull = absentWriteOf(property.type) === 'omit'",
         replace: '    const omitNull = false',
       },
     ],

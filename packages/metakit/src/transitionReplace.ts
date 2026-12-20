@@ -5,6 +5,7 @@
  */
 import { Option, SchemaAST, type Schema } from 'effect'
 import { absenceOf } from './absence.js'
+import { absentWriteOf } from './absenceShape.js'
 import type { DiscriminantKey } from './build.js'
 import * as Node from './node.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
@@ -99,7 +100,7 @@ export const recordOf = (
     }
     const absence = absenceOf(property.type)
     const option = absence.isOption
-    const omitNull = absence.omitsNull
+    const omitNull = absentWriteOf(property.type) === 'omit'
     const plan = Option.map(compileHoldPlan(property.type, []), compiled => compiled.plan)
     spec.push(attachFieldHold(name, option, omitNull, plan))
     values.push(value.value)

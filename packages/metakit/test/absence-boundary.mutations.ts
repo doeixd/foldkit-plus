@@ -161,6 +161,18 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'absence boundary: absenceOf summarises again whether a null leaves the key out (#892)',
+    edits: [
+      {
+        file: './absence-boundary.test.ts',
+        find: '        read(file, srcDir),\n      ),\n    )',
+        replace:
+          "        read(file, srcDir) +\n          (file === 'absence.ts' ? 'omits: !isOption && forms.omitted && !forms.null,' : ''),\n      ),\n    )",
+      },
+    ],
+    tests,
+  },
   ...raised.map(({ name, target, pairs }) => ({
     name,
     edits: [{ file: './absence-boundary.test.ts', find, replace: restoring(target, pairs) }],

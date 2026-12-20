@@ -35,9 +35,7 @@ export interface AbsenceInfo {
   /** `Option<T | null | undefined>` (none and some-of-null would read alike). */
   readonly isNullableOption: boolean
   readonly nullWrite: NullWritePolicy
-  /** Whether writing `null` onto a record field (`Transition.replace`, `Rec.make`, `Machine.each`) omits the key. */
-  readonly omitsNull: boolean
-  /** What the hold plan stores for a write of logical `null` (`absentWriteOf`). */
+  /** What a write of logical `null` stores (`absentWriteOf`); `'omit'` leaves the key out. */
   readonly absentWrite: AbsentWrite
 }
 
@@ -63,7 +61,6 @@ export const absenceOf = (ast: SchemaAST.AST): AbsenceInfo => {
     // A null fits where the field holds an absence. A Schema that holds none but may
     // take a null itself (`Unknown`, a declaration) keeps it for that Schema: no reader claims it fits.
     nullWrite: mayBeAbsent ? 'fits' : 'refused',
-    omitsNull: !isOption && forms.omitted && !forms.null,
     absentWrite,
   }
 }

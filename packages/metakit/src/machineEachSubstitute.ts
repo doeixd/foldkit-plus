@@ -10,6 +10,7 @@
 import { Option, Result, SchemaAST } from 'effect'
 import { Absent } from './absent.js'
 import { absenceOf } from './absence.js'
+import { absentWriteOf } from './absenceShape.js'
 import { uncertainAncestorPrefixes } from './footprint.js'
 import * as Node from './node.js'
 import { isOp } from './ops/eq.js'
@@ -157,7 +158,7 @@ export const substitute = <State>(
           const val = given.get(property.name)
           if (val === undefined) return [property.name, Node.Lit({ value: Absent })] as const
           const lifted = onRow(val)
-          if (!absenceOf(property.type).omitsNull) return [property.name, lifted] as const
+          if (absentWriteOf(property.type) !== 'omit') return [property.name, lifted] as const
           if (Node.$is('Lit')(lifted) && (lifted.value === null || lifted.value === undefined)) {
             return [property.name, Node.Lit({ value: Absent })] as const
           }

@@ -64,6 +64,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the text predicates moved onto one leaf (`portable.ts`, #899): each reader refuses a NUL and reads a lone surrogate as U+FFFD where it did, in the same words, so no stored answer changes',
       },
+      {
+        version: '+prove@7 1',
+        hash: 'aaa1a627cb23b5485f85fe89e31435f64855720d2f1f6197bfe98231410477e0',
+        unchanged:
+          '#892: Rec.make, Transition.replace and Machine.each ask absentWriteOf whether a null leaves a key out; what changes is the field spec those builders write into a definition (its omitNull), so an affected definition, and every key over it, changes with it, and no answer stored under an unchanged key changes',
+      },
     ],
   },
   {
@@ -133,6 +139,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the text predicates moved onto one leaf (`portable.ts`, #899): each reader refuses a NUL and reads a lone surrogate as U+FFFD where it did, in the same words, so no stored answer changes',
       },
+      {
+        version: '2,2,2,2,2 metakit/lowered@1 metakit/lowered-structured@1 2',
+        hash: 'c102735cb4e873132de8224b4f11a60384a859a63e72ec914f3fea8223399d2c',
+        unchanged:
+          '#892: Rec.make, Transition.replace and Machine.each ask absentWriteOf whether a null leaves a key out; what changes is the field spec those builders write into a definition (its omitNull), so an affected definition, and every key over it, changes with it, and no answer stored under an unchanged key changes',
+      },
     ],
   },
   {
@@ -168,6 +180,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the text predicates moved onto one leaf (`portable.ts`, #899): each reader refuses a NUL and reads a lone surrogate as U+FFFD where it did, in the same words, so no stored answer changes',
       },
+      {
+        version: '2,2,2 2',
+        hash: 'fa8d3a7046ed8fd387a82c617b311d261f6b5b0d8d66f7d61a53c3efb2573cbf',
+        unchanged:
+          '#892: Rec.make, Transition.replace and Machine.each ask absentWriteOf whether a null leaves a key out; what changes is the field spec those builders write into a definition (its omitNull), so an affected definition, and every key over it, changes with it, and no answer stored under an unchanged key changes',
+      },
     ],
   },
   {
@@ -192,6 +210,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the text predicates moved onto one leaf (`portable.ts`, #899): each reader refuses a NUL and reads a lone surrogate as U+FFFD where it did, in the same words, so no stored answer changes',
       },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: '7c158ab116bec9a10133369c9c1e3d22fedbe9e6cc5a5d6f0c30ab87c3c5bc77',
+        unchanged:
+          '#892: Rec.make, Transition.replace and Machine.each ask absentWriteOf whether a null leaves a key out; what changes is the field spec those builders write into a definition (its omitNull), so an affected definition, and every key over it, changes with it, and no answer stored under an unchanged key changes',
+      },
     ],
   },
   {
@@ -214,6 +238,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '1168de0870468a6891e9fc49e79fa88c3f15b5be685e0896164ac3d620a32697',
         unchanged:
           'the text predicates moved onto one leaf (`portable.ts`, #899): each reader refuses a NUL and reads a lone surrogate as U+FFFD where it did, in the same words, so no stored answer changes',
+      },
+      {
+        version: '2',
+        hash: '4fd8f48528399737eb78e2a0d4f71e7a65854d740b1aa44d4e1beea4c33ced79',
+        unchanged:
+          '#892: Rec.make, Transition.replace and Machine.each ask absentWriteOf whether a null leaves a key out; what changes is the field spec those builders write into a definition (its omitNull), so an affected definition, and every key over it, changes with it, and no answer stored under an unchanged key changes',
       },
     ],
   },

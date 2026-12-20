@@ -85,18 +85,22 @@ export default [
     '        true &&',
   ),
 
-  // H5: Machine.each lifts Transition.replace optionalKey null through absenceOf.omitsNull
+  // H5: Machine.each lifts Transition.replace optionalKey null through absentWriteOf
+  {
+    ...edit(
+      'H5: machineEachSubstitute ignores absentWrite when lifting Transition.replace fields',
+      '../src/machineEachSubstitute.ts',
+      "          if (absentWriteOf(property.type) !== 'omit') return [property.name, lifted] as const",
+      '          if (true) return [property.name, lifted] as const',
+    ),
+    survives:
+      "redundant since row 288: the lifted Transition.replace record's own field spec leaves a null optionalKey field out, so dropping the lift's wrapper stores the same row (absence.mutations.ts's 'Machine.each summarises …' is killed: a wrong rule here is seen)",
+  },
   edit(
-    'H5: machineEachSubstitute ignores omitsNull when lifting Transition.replace fields',
-    '../src/machineEachSubstitute.ts',
-    '          if (!absenceOf(property.type).omitsNull) return [property.name, lifted] as const',
-    '          if (true) return [property.name, lifted] as const',
-  ),
-  edit(
-    'H5: absenceOf.omitsNull drops !forms.null guard (omits null on optionalKey(NullOr))',
-    '../src/absence.ts',
-    '    omitsNull: !isOption && forms.omitted && !forms.null,',
-    '    omitsNull: !isOption && forms.omitted,',
+    'H5: absentWriteOf ranks the key left out before a null (omits null on optionalKey(NullOr))',
+    '../src/absenceShape.ts',
+    "  if (forms.null) return 'null'\n  if (forms.omitted) return 'omit'\n",
+    "  if (forms.omitted) return 'omit'\n  if (forms.null) return 'null'\n",
   ),
 
   // H6: Compile lowers Lit(Absent) to ABSENT, loweredRows hold preserves ABSENT, nodeKey accepts Absent

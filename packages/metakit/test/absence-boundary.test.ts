@@ -664,13 +664,19 @@ test('every exception says why, and names the question it answers', () => {
  * (from `absenceShape.absentWriteOf`), and `loweredRows.ts` mirrors it for a page that
  * holds no Effect (held to the same answers by the compiled steps' agreement tests).
  * A module that turns an `AbsentWrite` into a stored form itself (`case 'omit'`) is a
- * second meaning, and so is the old state-dependent `whereAbsent`.
+ * second meaning, and so is the old state-dependent `whereAbsent`, and so is a summary of
+ * whether a null leaves the key out worked out from the forms (`omitsNull`, removed for #892:
+ * it read `forms.omitted && !forms.null` and missed an `Option` inside a union).
  */
 test('no module but the home and its lowered mirror decides what a null stores', () => {
   const deciders = readdirSync(srcDir, { recursive: true, encoding: 'utf8' })
     .map(path => path.replaceAll('\\', '/'))
     .filter(file => file.endsWith('.ts') && !file.endsWith('.d.ts'))
-    .filter(file => /case 'omit'|whereAbsent/.test(read(file, srcDir)))
+    .filter(file =>
+      /case 'omit'|whereAbsent|\bomitsNull\b|\.omitted\s*&&\s*![\w.]*\.null\b/.test(
+        read(file, srcDir),
+      ),
+    )
     .sort()
   expect(deciders).toEqual(['absenceWrite.ts', 'loweredRows.ts'])
 })

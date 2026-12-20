@@ -3,10 +3,13 @@
  * `abstract/fields.ts`, `abstract/fits.ts`, and `sqlPresence.ts`.
  */
 import { Option, Result, Schema } from 'effect'
-import { Bool, Expr, Opt, Ord, Path, Transition } from '@doeixd/metakit'
+import { Arr, Bool, Expr, Opt, Ord, Path, Rec, Transition } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import * as Sql from '@doeixd/metakit/sql'
 import { describe, expect, it } from 'vitest'
+import { Text } from '../src/domain.js'
+import * as Keyed from '../src/keyed.js'
+import * as Machine from '../src/machine.js'
 import { mayHoldNoValue } from '../src/sqlPresence.js'
 
 const NonNegInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
@@ -243,5 +246,47 @@ describe('Sql presence and Option fields', () => {
       expect(refusedUpd.failure._tag).toBe('LowerUnsupportedError')
       expect(refusedUpd.failure.message).toContain('inside the Option')
     }
+  })
+})
+
+// #892: an `Option` member of a union beside an optional key. A step stores a none there
+// (`absentWriteOf`), and every reader that builds a record writes what the step writes.
+describe.each([
+  ['optionalKey', Schema.optionalKey(Schema.Union([Schema.Option(Schema.Int), Schema.String]))],
+  ['optional', Schema.optional(Schema.Union([Schema.Option(Schema.Int), Schema.String]))],
+])('a null written onto %s(Union(Option(Int), String))', (_, field) => {
+  const Row = Schema.Struct({ id: Text.wellFormed, f: field })
+  const before: typeof Row.Type = { id: 'a', f: Option.some(1) }
+  const set = Transition.make({
+    state: Row,
+    input: Schema.Struct({}),
+    apply: ({ state }) => [Transition.set(state.f, null)],
+  })
+  const replace = Transition.make({
+    state: Row,
+    input: Schema.Struct({}),
+    apply: ({ state }) => [Transition.replace(state, Row, { id: state.id, f: null })],
+  })
+  const stepped = () => Result.getOrThrow(Transition.step(set, before, {})).state
+
+  it('is stored as a none by the step', () => {
+    expect(stepped()).toEqual({ id: 'a', f: Option.none() })
+  })
+
+  it('is stored as the step stores it by Rec.make, Transition.replace and Machine.each', () => {
+    const Rows = Arr.keyed(Row, row => row.id)
+    const Table = Schema.Struct({ rows: Rows })
+    const each = Machine.each(
+      Path.from(Table).rows,
+      Machine.make({ state: Row, transitions: { replace } }),
+    ).transitions.replace
+    const eachRow = Result.getOrThrow(
+      Transition.step(each, { rows: Keyed.make(Rows, [before]) }, { id: 'a' }),
+    ).state.rows.toArray()[0]
+    expect({
+      make: Result.getOrThrow(Expr.evalResult(Rec.make(Row, { id: 'a', f: null }), before)),
+      replace: Result.getOrThrow(Transition.step(replace, before, {})).state,
+      each: eachRow,
+    }).toEqual({ make: stepped(), replace: stepped(), each: stepped() })
   })
 })

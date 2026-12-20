@@ -41,6 +41,14 @@ const kinds: ReadonlyArray<Kind> = [
     size: 2,
     literal: 'x',
   },
+  // An absence form around one member of a union, not the whole kind: a null written
+  // beside an optional key stores a none (#892). Its size counts the `Option` as a form.
+  {
+    label: 'Union(Option(Int), String)',
+    schema: Schema.Union([Schema.Option(Schema.Int), Schema.String]),
+    size: 3,
+    literal: 'x',
+  },
   { label: 'Array(Int)', schema: Schema.Array(Schema.Int), size: 2, literal: [1] },
   {
     label: 'Record(String, Int)',
