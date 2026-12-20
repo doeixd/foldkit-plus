@@ -10,7 +10,7 @@ import { andOp, orOp } from './ops/bool.js'
 import { evalNode } from './ops/eval.js'
 import { addOp, subOp } from './ops/num.js'
 import type { Domain, FoldProperties } from './properties.js'
-import { sameAnswer } from './ops/sameAnswer.js'
+import { sameLawAnswer } from './ops/sameAnswer.js'
 import type { PropertyFailure, PropertyReport } from './propertyChecks.js'
 
 /** The descriptors of the operations a fold takes its properties from, and their inverses. */
@@ -130,21 +130,21 @@ export const checkFoldProperties = (
   )
   const { identity, absorbing, commutative, associative, invertible, monotone } = properties
   if (identity !== undefined)
-    expect('identity', [], sameAnswer(run([]), identity.value), 'over none')
+    expect('identity', [], sameLawAnswer(run([]), identity.value), 'over none')
   for (const list of lists) {
     const answer = run(list)
     if (
       absorbing !== undefined &&
       list.some(({ t }) => (t === true) === absorbing.value && !Node.isRefusal(t))
     ) {
-      expect('absorbing', list, sameAnswer(answer, absorbing.result), 'one element decides it')
+      expect('absorbing', list, sameLawAnswer(answer, absorbing.result), 'one element decides it')
     }
     if (commutative !== undefined && within(commutative.over, list)) {
-      expect('commutative', list, sameAnswer(answer, run([...list].reverse())), 'in reverse')
+      expect('commutative', list, sameLawAnswer(answer, run([...list].reverse())), 'in reverse')
       expect(
         'commutative',
         list,
-        sameAnswer(answer, run([...list.slice(1), ...list.slice(0, 1)])),
+        sameLawAnswer(answer, run([...list.slice(1), ...list.slice(0, 1)])),
         'rotated',
       )
     }
@@ -168,7 +168,7 @@ export const checkFoldProperties = (
         expect(
           'associative',
           list,
-          Option.exists(joined, value => sameAnswer(answer, value)),
+          Option.exists(joined, value => sameLawAnswer(answer, value)),
           'of two parts joined',
         )
       }
@@ -180,7 +180,7 @@ export const checkFoldProperties = (
         expect(
           'invertible',
           list,
-          Option.exists(back, value => sameAnswer(value, before)),
+          Option.exists(back, value => sameLawAnswer(value, before)),
           'is taken back out',
         )
       }

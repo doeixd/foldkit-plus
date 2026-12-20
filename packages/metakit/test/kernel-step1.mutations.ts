@@ -54,15 +54,15 @@ const checks = [
     propertyTests,
     'the identity check compares nothing',
     propertyChecks,
-    "expect('identity', args, sameAnswer(run(args), x), `gives ${label(x)}`)",
+    "expect('identity', args, sameLawAnswer(run(args), x), `gives ${label(x)}`)",
     "expect('identity', args, true, `gives ${label(x)}`)",
   ),
   mutation(
     propertyTests,
     'the commutative check runs one order twice',
     propertyChecks,
-    'sameAnswer(run([x, y]), run([y, x]))',
-    'sameAnswer(run([x, y]), run([x, y]))',
+    'sameLawAnswer(run([x, y]), run([y, x]))',
+    'sameLawAnswer(run([x, y]), run([x, y]))',
   ),
   mutation(
     propertyTests,
@@ -82,8 +82,8 @@ const checks = [
     propertyTests,
     'the involution check compares once with the operand',
     propertyChecks,
-    "expect('involution', [x], sameAnswer(run([run([x])]), x), 'undoes itself')",
-    "expect('involution', [x], sameAnswer(run([run([x])]), run([run([x])])), 'undoes itself')",
+    "expect('involution', [x], sameLawAnswer(run([run([x])]), x), 'undoes itself')",
+    "expect('involution', [x], sameLawAnswer(run([run([x])]), run([run([x])])), 'undoes itself')",
   ),
 ]
 

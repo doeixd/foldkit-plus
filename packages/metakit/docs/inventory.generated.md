@@ -430,6 +430,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `reduceProperties` | const | boundary: laws a reader may rewrite by |
 | `residualizeNode` | const | boundary: reader |
 | `sameAnswer` | const | boundary: reader |
+| `sameLawAnswer` | const | boundary: reader |
 | `settleNode` | const | boundary: reader |
 | `toNode` | const | formation rule: the judgement |
 | `valueOf` | const | function valueOf() { [native code] } |

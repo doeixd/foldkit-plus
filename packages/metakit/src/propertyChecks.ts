@@ -5,7 +5,7 @@
  * fraction, the empty text, an astral character, a lone surrogate and a NUL.
  * A property whose check fails must not be declared.
  */
-import { sameAnswer } from './ops/sameAnswer.js'
+import { sameLawAnswer } from './ops/sameAnswer.js'
 import * as Node from './node.js'
 import { isPortableValue, isSafeNumber } from './ops/admitted.js'
 import { wellFormed } from './ops/str.js'
@@ -136,7 +136,7 @@ export const checkProperties = (
   if (identity !== undefined) {
     for (const x of within(identity.over ?? 'all', returned)) {
       for (const args of placed(identity.side, x, identity.value)) {
-        expect('identity', args, sameAnswer(run(args), x), `gives ${label(x)}`)
+        expect('identity', args, sameLawAnswer(run(args), x), `gives ${label(x)}`)
       }
     }
   }
@@ -145,7 +145,7 @@ export const checkProperties = (
     const over = absorbing.unlessRefused === true ? base.filter(x => !Node.isRefusal(x)) : base
     for (const x of over) {
       for (const args of placed(absorbing.side, x, absorbing.value)) {
-        expect('absorbing', args, sameAnswer(run(args), absorbing.result), 'gives its result')
+        expect('absorbing', args, sameLawAnswer(run(args), absorbing.result), 'gives its result')
       }
     }
   }
@@ -153,23 +153,23 @@ export const checkProperties = (
     for (const x of arity === 1 ? awkward : ofKind(op)) {
       const once = run([x])
       const twice = arity === 1 ? run([once]) : run([x, x])
-      expect('idempotent', [x], sameAnswer(twice, arity === 1 ? once : x), 'twice is once')
+      expect('idempotent', [x], sameLawAnswer(twice, arity === 1 ? once : x), 'twice is once')
     }
   }
   if (properties.involution === true) {
     for (const x of returned) {
-      expect('involution', [x], sameAnswer(run([run([x])]), x), 'undoes itself')
+      expect('involution', [x], sameLawAnswer(run([run([x])]), x), 'undoes itself')
     }
   }
   if (reflexive !== undefined) {
     // The reflexive law applies to a read no equality refuses (`isPortableRead`): no NUL text, no NaN.
     for (const x of awkward.filter(isPortableValue)) {
-      expect('reflexive', [x, x], sameAnswer(run([x, x]), reflexive.value), 'of one read')
+      expect('reflexive', [x, x], sameLawAnswer(run([x, x]), reflexive.value), 'of one read')
     }
   }
   if (properties.commutative === true) {
     for (const [x, y] of pairs(awkward)) {
-      expect('commutative', [x, y], sameAnswer(run([x, y]), run([y, x])), 'in either order')
+      expect('commutative', [x, y], sameLawAnswer(run([x, y]), run([y, x])), 'in either order')
     }
   }
   if (associative !== undefined) {
@@ -182,7 +182,12 @@ export const checkProperties = (
         const skip =
           associative.unlessRefused && (Node.isRefusal(leftFirst) || Node.isRefusal(rightFirst))
         if (!skip) {
-          expect('associative', [x, y, z], sameAnswer(leftFirst, rightFirst), 'in either grouping')
+          expect(
+            'associative',
+            [x, y, z],
+            sameLawAnswer(leftFirst, rightFirst),
+            'in either grouping',
+          )
         }
       }
     }
@@ -192,7 +197,7 @@ export const checkProperties = (
     for (const [x, y] of pairs(within(invertible.over, ofKind(op)))) {
       const result = run([x, y])
       if (result === null || Node.isRefusal(result)) continue
-      expect('invertible', [x, y], sameAnswer(Node.apply(inverse, [result, y]), x), 'is undone')
+      expect('invertible', [x, y], sameLawAnswer(Node.apply(inverse, [result, y]), x), 'is undone')
     }
   }
   if (monotone !== undefined) {

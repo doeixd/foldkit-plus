@@ -4,7 +4,7 @@ import type { ForeignImplementations } from './eval.js'
 import { applyForeign } from './foreignCall.js'
 import { issueForeignEvidence, type ForeignRewriteEvidence } from './lawsForeign.js'
 import type { ForeignClaimKind } from './rewritePolicy.js'
-import { sameAnswer } from './sameAnswer.js'
+import { sameLawAnswer } from './sameAnswer.js'
 
 type Args = ReadonlyArray<unknown>
 
@@ -112,7 +112,7 @@ export const attestClaims = (
     expected: unknown,
     inputs = args,
   ): Check =>
-    sameAnswer(actual, expected)
+    sameLawAnswer(actual, expected)
       ? valueWitness(inputs, actual, expected)
       : ClaimResult.Broken({ claim, args, actual, expected })
 

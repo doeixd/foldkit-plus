@@ -9,7 +9,7 @@
 import { Effect, Equal, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Eq, Expr, Node, Path, Sets, Verdict } from '@doeixd/metakit'
-import { sameAnswer } from '@doeixd/metakit/build'
+import { sameLawAnswer } from '@doeixd/metakit/build'
 import { refusedForSet } from '../src/nodeText.js'
 import * as Interpreter from '@doeixd/metakit/interpreter'
 
@@ -154,7 +154,7 @@ const agrees = async <Env>(
 ): Promise<ReadonlyArray<string>> => {
   const wrong: Array<string> = []
   const check = (reader: string, answer: unknown) => {
-    if (!sameAnswer(answer, expected)) wrong.push(reader)
+    if (!sameLawAnswer(answer, expected)) wrong.push(reader)
   }
   check('reference', Result.merge(Expr.evalResult(expr, env)))
   const prepared = await Effect.runPromise(Interpreter.prepare(expr))
@@ -169,7 +169,7 @@ const agrees = async <Env>(
       Verdict.isFalse(verdict) &&
       !Option.match(verdict.witness, {
         onNone: () => expected === false || expected === null,
-        onSome: refusal => sameAnswer(refusal, expected),
+        onSome: refusal => sameLawAnswer(refusal, expected),
       })
     ) {
       wrong.push(`judge False ${index}`)
@@ -250,7 +250,7 @@ describe('Sets.subset and Sets.disjoint are Arr.isEmpty over difference and inte
       ] as const) {
         const expected = Node.apply(old, [env.a, env.b])
         expect(expected).toMatchObject({ reason })
-        expect(sameAnswer(Result.merge(Expr.evalResult(expr, env)), expected)).toBe(true)
+        expect(sameLawAnswer(Result.merge(Expr.evalResult(expr, env)), expected)).toBe(true)
       }
     }
   })

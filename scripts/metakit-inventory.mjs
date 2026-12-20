@@ -273,6 +273,7 @@ const kernelClasses = {
     reduceProperties: laws,
     residualizeNode: reader,
     sameAnswer: reader,
+    sameLawAnswer: reader,
     settleNode: reader,
     toNode: `${formation}: the judgement`,
     wrap: `${formation}: the judgement`,
