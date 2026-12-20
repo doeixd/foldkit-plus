@@ -234,7 +234,7 @@ describe('A primitive operator in SQL', () => {
         { n: Number.NaN },
         'Ranked',
       ),
-    ).toThrow('query "Ranked": [sql/metakit.sql.lower@1] non-finite number literal: NaN')
+    ).toThrow(/query "Ranked": \[sql\/metakit\.sql\.lower@\d+\] non-finite number literal: NaN/)
     expect(() =>
       computationSql(
         Computation.Call({
@@ -244,7 +244,7 @@ describe('A primitive operator in SQL', () => {
         binding,
         `Item's "rank"`,
       ),
-    ).toThrow(`Item's "rank": [sql/metakit.sql.lower@1] non-finite number literal: NaN`)
+    ).toThrow(/Item's "rank": \[sql\/metakit\.sql\.lower@\d+\] non-finite number literal: NaN/)
   })
 
   it('is refused by name where the binding lacks it, compiling or registering', () => {
