@@ -450,8 +450,8 @@ describe('SqlStored Phase 5: instance-free SqlTemplate and bindSlots', () => {
   it('invalidates the key on target ending pass version bump while keeping outputHash (early cutoff)', async () => {
     const deposit = makeDeposit(Account)
     const bumpedEnding = Pass.sync({
-      id: 'metakit.sql.text',
-      version: 2,
+      id: Sql.sqlTarget.endings.text.meta.id,
+      version: Sql.sqlTarget.endings.text.meta.version + 1,
       kind: 'emit',
       run: (template: SqlTemplate) => Result.succeed(template),
     })
