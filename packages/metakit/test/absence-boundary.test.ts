@@ -222,14 +222,14 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
       'builds and matches a record by its keys: which may be left out, and which literal fixes a variant',
     ),
   },
+  'ops/sameAnswer.ts': {
+    'Option.isOption': heldValue(
+      4,
+      'two answers are one only when both hold an Option or neither does, compared inside it',
+    ),
+  },
   'pairs.ts': {
     'Option.isOption': heldValue(1, 'reads the leaves of a held value, going inside an Option'),
-  },
-  'pairsOutcome.ts': {
-    'Option.isOption': heldValue(
-      2,
-      'compares the values held by two Options in either order of a pair',
-    ),
   },
   'passes/shapeSchema.ts': {
     'SchemaAST.isOptional': keyOmitted(
@@ -275,10 +275,10 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
       "passes a key's omission to `readShape`, which merges it with `absenceOf`'s forms",
     ),
   },
-  'toolingFormat.ts': {
+  'storedSame.ts': {
     'Option.isOption': heldValue(
-      1,
-      'converts held Effect Options inside dynamic JSON/witness payloads to T | null during defense-in-depth sanitization',
+      2,
+      'two stored values are the same only when both hold an Option or neither does, compared inside it',
     ),
   },
   'transitionObserve.ts': {
@@ -342,6 +342,12 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
     'Option.isOption': heldValue(
       1,
       'tests that a held value is an Option, as `Schema.is` does of an Option Schema',
+    ),
+  },
+  'valueJson.ts': {
+    'Option.isOption': heldValue(
+      1,
+      'converts held Effect Options inside dynamic JSON/witness payloads to T | null during defense-in-depth sanitization',
     ),
   },
   'variantWrite.ts': {
