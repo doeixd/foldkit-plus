@@ -102,7 +102,14 @@ row(Operation.implement, () => {
   Operation.implement(addWithFee(), (a, b) => a + b)
   // @ts-expect-error the operation gives an integer, not text
   Operation.implement(addWithFee(), (a, b) => `${a + b}`)
+  // @ts-expect-error a derived operation is bound by its own .implementation
+  Operation.implement(derivedFee(), (base, fee) => base + fee)
 })
+
+// An exported binding's declaration names the operation by its alias: a
+// consumer that inferred the record's shape instead would have to spell
+// `[OperationTypeId]`, which declaration emit cannot (TS4023).
+export const exportedImplementation = Operation.implement(addWithFee(), (a, b) => a + b)
 
 // The union row: a lowering of an operation that may be either of two takes the pieces of either.
 row(OperationSql.lowering, () => {

@@ -187,9 +187,13 @@ export const bindingKey = (op: Implementable, caller: string): string =>
  * For a derived operation, use its own `.implementation`. Given a generic
  * operation, it binds every instantiation, typed at `over`'s constraint, and
  * each instantiation checks its own Schemas around the call.
+ *
+ * The derived refusal is on `O`'s constraint, not the parameter: inferring
+ * `O` from `O & {…}` drops the `Operation` alias, so an exported binding's
+ * declaration had to spell `[OperationTypeId]`, which it cannot name.
  */
-export const implement = <O extends Implementable>(
-  op: O & { readonly implementation?: never },
+export const implement = <O extends Implementable & { readonly implementation?: never }>(
+  op: O,
   run: (...args: RunArgs<ArgsOf<O>, NullsOf<O>>) => Schema.Schema.Type<ResultOf<O>> | null,
 ): Implementation<O> => {
   const key = bindingKey(op, 'Operation.implement')
