@@ -686,6 +686,7 @@ published files, and every other package that depends on one of them follows.
 
 ### Added
 
+- `@doeixd/metakit/transition`: `CheckingStages`, the stage names a `Why.Unreadable` or `Why.Unavailable` carries, as a list (the values of `CheckingStage`).
 - `foldkit-entity`: `Expr.implies(condition, then)` is `Expr.or(Expr.not(condition), then)`, the same nodes, so every reader runs it already: "while open, the balance is not negative" is `Expr.implies(Expr.eq(after.status, 'open'), Expr.gte(after.balance, 0))`.
 - `foldkit-entity`: `Expr.add(a, b)` and `Expr.sub(a, b)`, a sum and a difference of numbers, are the kernel's primitive operators `number.add` and `number.subtract`: in `Operators.kernel` and `foldkit-remote-drizzle`'s `DrizzleOperators.kernel` (`+` and `-` on SQLite and Postgres), held to one answer by new conformance cases, printed infix by `Expr.show`, and declared commutative (`add`) and monotonic over finite numbers. A null on either side gives null; a text operand is a type error at the argument. A comparison, an order term, an invariant, a write's `when` and its `compute` read one as any number, and a sum or difference of integers computes a `Schema.Int` field. Past what a double holds the readers part: memory and SQLite give an infinity, and Postgres refuses the statement.
 - `foldkit-entity`: `Entity.invariant(id, build, { message, in: State })` binds a rule to the rows a write leaves in an `Entity.refine` state, as `Expr.implies(State.after, rule)`; a state of another Entity, or one reaching another row, is refused where the rule is declared.
@@ -711,6 +712,7 @@ published files, and every other package that depends on one of them follows.
 
 ### Fixed
 
+- `@doeixd/metakit/operation`: a binding of `Operation.implement`'s result can be exported: its declaration named `OperationTypeId`, which declaration emit cannot write (TS4023). A derived operation is still refused, on the type parameter instead of the argument.
 - `foldkit-entity`: `Laws.check` kept by disjointness, and issued an `Enumerated` record for, a write relinking the relation a rule reads another row through (`Expr.path(Claim.relations.customer, Customer.fields.name)`), since a pair's `reads` held its own row's fields alone. A pair now reads the relation each path or exists leaves its row by, so such a write is judged, and `Laws.facts` draws that read. A report that was green may now show that pair `refused` or `undecided`: it names a real gap, so declare the rule's guard on the write or accept the finding, and drop an `Enumerated` record you kept for it.
 
 ## 0.42.0
