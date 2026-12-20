@@ -51,17 +51,6 @@ export default [
     tests,
   },
   {
-    name: 'holdOptionAst stores a value beside an Option as it is',
-    edits: [
-      {
-        file: '../src/absenceShape.ts',
-        find: '  if (value !== undefined && !Option.isOption(value) && Option.isSome(beside)) {',
-        replace: '  if (false) {',
-      },
-    ],
-    tests,
-  },
-  {
     name: 'the writer`s plan carries no tests for a union beside an Option',
     edits: [
       {

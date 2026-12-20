@@ -72,9 +72,9 @@ export default [
     name: 'a null inside a written record is not held by its field (the #792 shape through Arr.with)',
     edits: [
       {
-        file: '../src/absenceShape.ts',
-        find: '    if (kept === leftOut) drop(next, prop.name)\n    else put(next, prop.name, kept)',
-        replace: '    put(next, prop.name, kept)',
+        file: '../src/writeHolds.ts',
+        find: '    if (kept === leftOut) Reflect.deleteProperty(next, field)\n    else setOwn(next, field, kept)',
+        replace: '    setOwn(next, field, kept)',
       },
     ],
     tests,

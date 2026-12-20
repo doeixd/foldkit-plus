@@ -3,14 +3,12 @@
  * `Option`s), a written value is read the same whether it is stored inside
  * the `Option` or as it is, so neither its form nor the previous value's
  * decides; the member that admits it does (`absenceWrite.storedInside`,
- * `docs/semantics.md`, "Reading what was written"). Held here in both write
- * interpreters (`holdOptionAst`, the writer's plan) and in every door that
- * writes: a step, `Path.set` and `Rec.make`.
+ * `docs/semantics.md`, "Reading what was written"). Held here in the writer's
+ * plan and in every door that writes: a step, `Path.set` and `Rec.make`.
  */
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Expr, Path, Rec, Transition } from '@doeixd/metakit'
-import { holdOptionAst } from '../src/absenceShape.js'
 import { writePlanOf } from '../src/writeHoldsOf.js'
 
 const Beside = Schema.Union([Schema.Option(Schema.Int), Schema.String])
@@ -34,7 +32,8 @@ const cases: ReadonlyArray<readonly [string, Schema.Top, unknown, unknown, unkno
 describe('#916: a union holding an Option beside other members stores a value in the member that admits it', () => {
   it.each(cases)('%s, case %#', (_, union, value, start, stored) => {
     const plan = Option.getOrThrow(writePlanOf(union.ast, []))
-    expect(holdOptionAst(value, union.ast, start, true)).toStrictEqual(stored)
+    const a = Path.forSchema(Schema.Struct({ a: union })).a
+    expect(Path.set(a, { a: start }, value)).toStrictEqual({ a: stored })
     expect(plan.writeHolds.hold(value, start, undefined, false)).toStrictEqual(stored)
     expect(Schema.is(union)(stored)).toBe(true)
   })

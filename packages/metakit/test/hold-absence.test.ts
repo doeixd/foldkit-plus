@@ -1,15 +1,16 @@
 /**
  * W12 item 67, #792: what a write of `null` stores is one decision
- * (`absenceShape.heldAbsence`), taken by both write interpreters: the light
- * `holdOptionAst`, which a page that holds no keyed list or set keeps, and the
- * hold plan's `Absence` step, which every plan-driven write runs (`rec.make`,
- * a step's write, `Arr.with`, `Path.set` on a keyed or set Schema). The two
- * are held to one answer here over Schemas of every absence form, at every
- * depth, with and without a previous value.
+ * (`absenceShape.heldAbsence`), taken by the writer's plan's `Absence` step,
+ * which every door that writes runs (`rec.make`, a step's write, `Arr.with`,
+ * `Path.set`). `Path.set` ran a light interpreter of its own on a Schema with
+ * no keyed list or set, which kept a key the plan leaves out (#915); it runs
+ * the plan now, and the two are held to one answer here over Schemas of every
+ * absence form, at every depth, with and without a previous value.
  */
-import { Option, Schema, SchemaAST } from 'effect'
+import { Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { holdOptionAst, leftOut } from '../src/absenceShape.js'
+import { Path } from '@doeixd/metakit'
+import { leftOut } from '../src/absenceShape.js'
 import { isRefusal } from '../src/nodeOps.js'
 import { writePlanOf } from '../src/writeHoldsOf.js'
 
@@ -54,24 +55,49 @@ const previous: ReadonlyArray<readonly [string, unknown, boolean]> = [
   ['a list', [{ k: 1, u: 2, n: 3, i: 4 }], true],
 ]
 
-/** What a write gives, as both are compared: a refusal by its reason, a left-out key by name. */
+/** What the plan gives, as `Path.set` shows it: a refusal as a throw, a left-out key by name. */
 const outcome = (held: unknown): unknown =>
-  held === leftOut ? 'left out' : isRefusal(held) ? { refused: held.reason } : held
+  held === leftOut ? 'left out' : isRefusal(held) ? 'refused' : held
+
+/** What `write` stores at `v`, as the plan's outcome reads: a throw as a refusal, `v` gone as left out. */
+const stored = (write: () => Readonly<Record<string, unknown>>): unknown => {
+  try {
+    const after = write()
+    return Object.hasOwn(after, 'v') ? after['v'] : 'left out'
+  } catch {
+    return 'refused'
+  }
+}
+
+/**
+ * What `Path.set` stores at `v` of a record holding `prior` there, and what the
+ * writer's plan of that place gives. With no previous value `v` is an optional
+ * key, as a place whose key is missing is one.
+ */
+const both = (schema: Schema.Top, value: unknown, prior: unknown, hasPrior: boolean) => {
+  const Holder = hasPrior
+    ? Schema.Struct({ v: schema })
+    : Schema.Struct({ v: Schema.optionalKey(schema) })
+  const plan = writePlanOf(Holder.ast, ['v'])
+  return {
+    set: hasPrior
+      ? stored(() => Path.set(Path.from(Schema.Struct({ v: schema })).v, { v: prior }, value))
+      : stored(() =>
+          Path.set(Path.from(Schema.Struct({ v: Schema.optionalKey(schema) })).v, {}, value),
+        ),
+    planned: outcome(
+      Option.isSome(plan) ? plan.value.writeHolds.hold(value, prior, undefined, !hasPrior) : value,
+    ),
+  }
+}
 
 describe('#792: one decision for what a write of null stores', () => {
-  it.each(schemas)('the light write and the hold plan agree, %s', (_, schema) => {
-    const ast: SchemaAST.AST = schema.ast
-    const plan = writePlanOf(ast, [])
+  it.each(schemas)('Path.set and the writer`s plan agree, %s', (_, schema) => {
     let compared = 0
     for (const value of values)
       for (const [, prior, hasPrior] of previous) {
-        const light = outcome(holdOptionAst(value, ast, prior, hasPrior))
-        const planned = outcome(
-          Option.isSome(plan)
-            ? plan.value.writeHolds.hold(value, prior, undefined, !hasPrior)
-            : value,
-        )
-        expect(planned, `${JSON.stringify(value)} over ${String(prior)}`).toStrictEqual(light)
+        const { set, planned } = both(schema, value, prior, hasPrior)
+        expect(set, `${JSON.stringify(value)} over ${String(prior)}`).toStrictEqual(planned)
         compared++
       }
     expect(compared).toBe(values.length * previous.length)
@@ -84,6 +110,6 @@ describe('#792: one decision for what a write of null stores', () => {
         Option.map(plan, each => each.writeHolds.hold(value, undefined, undefined, false)),
       )
     expect(hold({ k: null, u: null, n: null, i: 1 })).toStrictEqual({ u: undefined, n: null, i: 1 })
-    expect(outcome(hold({ u: 1, n: 2, i: null }))).toEqual({ refused: 'ill-typed' })
+    expect(outcome(hold({ u: 1, n: 2, i: null }))).toEqual('refused')
   })
 })

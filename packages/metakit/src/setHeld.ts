@@ -2,15 +2,13 @@
  * Runtime reading, canonical ordering, rebuilding, equality, and set write
  * helpers for sets declared with `Sets.of(Element)`. Carried on the
  * declaration's `metakit/set` annotation so pages that declare no set keep
- * none of this module. Write-hold planning delegates to the single
- * Schema-driven hold plan (`holdPlanOf` in `writeHoldsOf.ts`).
+ * none of this module. What a write stores is the writer's plan's
+ * (`writePlanOf` in `writeHoldsOf.ts`), which reads this declaration.
  */
 import { Equal, Option, type SchemaAST } from 'effect'
 import { textIdentity } from './nodeText.js'
 import type { SetListInfo } from './pathSchema.js'
 import { readable, readAt, storeAt } from './pathStore.js'
-import type { WriteHolds } from './writeHolds.js'
-import { holdPlanOf } from './writeHoldsOf.js'
 
 const readSet = (value: unknown): unknown => (value instanceof Set ? textIdentity(value) : value)
 
@@ -41,13 +39,6 @@ const writeSet = (
   return empty ? stored : storeAt(segments, env, stored)
 }
 
-/** Single Schema-driven hold plan for writes targeting `state` at `target` (delegates to `holdPlanOf`). */
-export const setHoldsOf = (
-  state: SchemaAST.AST,
-  target: ReadonlyArray<string>,
-  _prior?: WriteHolds,
-): Option.Option<WriteHolds> => holdPlanOf(state, target)
-
 /** The descriptor attached to a `Sets.of(Element)` declaration's `metakit/set` annotation. */
 export const setDeclaration = (element: SchemaAST.AST, list: SchemaAST.Arrays): SetListInfo => ({
   element,
@@ -55,5 +46,4 @@ export const setDeclaration = (element: SchemaAST.AST, list: SchemaAST.Arrays): 
   read: readSet,
   fromArray,
   write: writeSet,
-  holdsOf: setHoldsOf,
 })

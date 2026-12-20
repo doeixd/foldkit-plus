@@ -30,7 +30,7 @@ import { isOp } from './eq.js'
 import { findFold } from './folds.js'
 import { structAstOf, structFromAst, withRecordSchema } from './recSchema.js'
 import { joinBranches } from '../schemaJoin.js'
-import { holdPlanOf, holdsOf } from '../writeHoldsOf.js'
+import { holdsOf } from '../writeHoldsOf.js'
 import type { ElementOf, NullableItems } from './arr.js'
 
 export { KEYED_ANNOTATION_KEY }
@@ -304,7 +304,6 @@ export function keyed<S extends Schema.Top>(
         list: list.ast,
         rows: (rows: ReadonlyArray<unknown>) => keyedFromRows(key, rows, structured),
         holdsOf,
-        holdPlanOf,
       },
       expected: `a keyed list by "${key}"`,
       toEquivalence:

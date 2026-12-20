@@ -63,6 +63,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
           '#903: the plain Option rule has one home, the leaf `plainOption.ts`, read by the equality kernel, the lowered pages and the observed-write readers; the kernel and the lowered pages read it as they did, and an observed write is revived by it, so a record with a symbol key beside the form is no longer an Option, which JSON never writes: no stored answer changes',
       },
       { version: '5', hash: '6e7731dacfb3c58dcd27658dac9712fc388bb74a4382a11b0f0ac121d2928f8e' },
+      {
+        version: '5',
+        hash: '28f9489686287b505a66d9a866f08c537af24c98423d498bdc755ec1bf668b8c',
+        unchanged:
+          '#915 at `Path.set`: `Path.set` runs the writer`s plan (`writePlanOf`), and its light interpreter (`holdOptionAst`) and the resolver the keyed and set annotations carried for it (`findHoldPlanOf`, `holdPlanOf`, `SetListInfo.holdsOf`) are deleted; no evaluation, step, check or lowering runs `Path.set` on a Schema path (its callers in `src`, `prove/witness.ts` and `transitionObserve.ts`, write raw paths, which take no plan) or read that resolver, and no plan changes: no stored answer changes',
+      },
     ],
   },
   {
@@ -173,6 +179,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'f42524d889f9b912a11000abe47c2b85eb2d8870d23ddd27afb35f49e229d328',
         unchanged:
           '#914 follow-up: a False`s witness names an empty present record only where its place may be absent, so a required record (an always-present slice) is no longer named; only the witness a False reports changes, and only a True is kept, so no stored answer changes',
+      },
+      {
+        version: '+prove@7 1',
+        hash: '78bb8d90465aa53f54367e5cdb9d6e3dc0646d183a00b60cf84c078ebe7b98f9',
+        unchanged:
+          '#915 at `Path.set`: `Path.set` runs the writer`s plan (`writePlanOf`), and its light interpreter (`holdOptionAst`) and the resolver the keyed and set annotations carried for it (`findHoldPlanOf`, `holdPlanOf`, `SetListInfo.holdsOf`) are deleted; no evaluation, step, check or lowering runs `Path.set` on a Schema path (its callers in `src`, `prove/witness.ts` and `transitionObserve.ts`, write raw paths, which take no plan) or read that resolver, and no plan changes: no stored answer changes',
       },
     ],
   },
@@ -291,6 +303,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'EVALUATION_VERSION 5 (#916) is part of every key this row`s answers are kept under (`proofKey` for a kept proof, `Target.identity` for a lowering), so each answer kept before is retired by it; this row`s code moved with the writer`s plan at a union of an Option and members that hold none (`optionBeside`, `storedInside`, `holdsOption`)',
       },
+      {
+        version: '2,2,2,2,2 metakit/lowered@1 metakit/lowered-structured@1 2',
+        hash: '7a0eeedf4da99925bdae8419c330e4e8ae638a57457344d1ea896555074c4844',
+        unchanged:
+          '#915 at `Path.set`: `Path.set` runs the writer`s plan (`writePlanOf`), and its light interpreter (`holdOptionAst`) and the resolver the keyed and set annotations carried for it (`findHoldPlanOf`, `holdPlanOf`, `SetListInfo.holdsOf`) are deleted; no evaluation, step, check or lowering runs `Path.set` on a Schema path (its callers in `src`, `prove/witness.ts` and `transitionObserve.ts`, write raw paths, which take no plan) or read that resolver, and no plan changes: no stored answer changes',
+      },
     ],
   },
   {
@@ -373,6 +391,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'EVALUATION_VERSION 5 (#916) is part of every key this row`s answers are kept under (`proofKey` for a kept proof, `Target.identity` for a lowering), so each answer kept before is retired by it; this row`s code moved with the writer`s plan at a union of an Option and members that hold none (`optionBeside`, `storedInside`, `holdsOption`)',
       },
+      {
+        version: '2,2,2 2',
+        hash: 'afc98525e3a57c98bf30f39c93b8d86a66f7ec565625c3f2394d60ccdd1debcc',
+        unchanged:
+          '#915 at `Path.set`: `Path.set` runs the writer`s plan (`writePlanOf`), and its light interpreter (`holdOptionAst`) and the resolver the keyed and set annotations carried for it (`findHoldPlanOf`, `holdPlanOf`, `SetListInfo.holdsOf`) are deleted; no evaluation, step, check or lowering runs `Path.set` on a Schema path (its callers in `src`, `prove/witness.ts` and `transitionObserve.ts`, write raw paths, which take no plan) or read that resolver, and no plan changes: no stored answer changes',
+      },
     ],
   },
   {
@@ -432,6 +456,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '7a0bebe0d1fa6ff7746c9a285f22d1d3c7890cde33eab80bf69442ce7e0b7b21',
         unchanged:
           'EVALUATION_VERSION 5 (#916) is part of every key this row`s answers are kept under (`proofKey` for a kept proof, `Target.identity` for a lowering), so each answer kept before is retired by it; this row`s code moved with the writer`s plan at a union of an Option and members that hold none (`optionBeside`, `storedInside`, `holdsOption`)',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: 'bd404f65891903140980ca5d8eb3b3e558a9e0d0cde99a57a9575c945d089d8d',
+        unchanged:
+          '#915 at `Path.set`: `Path.set` runs the writer`s plan (`writePlanOf`), and its light interpreter (`holdOptionAst`) and the resolver the keyed and set annotations carried for it (`findHoldPlanOf`, `holdPlanOf`, `SetListInfo.holdsOf`) are deleted; no evaluation, step, check or lowering runs `Path.set` on a Schema path (its callers in `src`, `prove/witness.ts` and `transitionObserve.ts`, write raw paths, which take no plan) or read that resolver, and no plan changes: no stored answer changes',
       },
     ],
   },
@@ -503,6 +533,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'a5dbf9d31a6fe2cdb465478ddadf7be78431d3a5932b42c15277982cb7092f66',
         unchanged:
           'EVALUATION_VERSION 5 (#916) is part of every key this row`s answers are kept under (`proofKey` for a kept proof, `Target.identity` for a lowering), so each answer kept before is retired by it; this row`s code moved with the writer`s plan at a union of an Option and members that hold none (`optionBeside`, `storedInside`, `holdsOption`)',
+      },
+      {
+        version: '2',
+        hash: '8b0b3f58aa581c31871a09d2dd82c55d53f95c291c2ebfa120d9ef9ec6c7f2d5',
+        unchanged:
+          '#915 at `Path.set`: `Path.set` runs the writer`s plan (`writePlanOf`), and its light interpreter (`holdOptionAst`) and the resolver the keyed and set annotations carried for it (`findHoldPlanOf`, `holdPlanOf`, `SetListInfo.holdsOf`) are deleted; no evaluation, step, check or lowering runs `Path.set` on a Schema path (its callers in `src`, `prove/witness.ts` and `transitionObserve.ts`, write raw paths, which take no plan) or read that resolver, and no plan changes: no stored answer changes',
       },
     ],
   },

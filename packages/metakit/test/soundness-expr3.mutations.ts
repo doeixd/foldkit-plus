@@ -104,10 +104,10 @@ export default [
     `    const fieldPlan = Option.none<never>()`,
   ),
   mutation(
-    'H4: Path.set skips Schema holdPlanOf lookup',
+    "H4: Path.set skips the Schema's writer plan",
     'path.ts',
-    `    const holdPlanOf = findHoldPlanOf(planAst)`,
-    `    const holdPlanOf = undefined`,
+    `    const held = Option.isSome(plan)`,
+    `    const held = false`,
   ),
 
   // H5: rec.make hold metadata in Node.key, Equal.equals, Artifact.fingerprint, and codec

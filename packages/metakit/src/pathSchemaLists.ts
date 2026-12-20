@@ -7,7 +7,6 @@
 import { Option, SchemaAST } from 'effect'
 import { append } from './absenceShape.js'
 import type { HeldSetAccess } from './nodeTree.js'
-import type { WriteHolds } from './writeHolds.js'
 
 // Captured when MetaKit loads, not from `platform.ts`, which a page that reads paths keeps off.
 const hasOwn = Object.hasOwn // at load
@@ -93,11 +92,6 @@ export interface SetListInfo extends HeldSetAccess {
   readonly element: SchemaAST.AST
   readonly list: SchemaAST.Arrays
   readonly fromArray: (items: ReadonlyArray<unknown>) => unknown
-  readonly holdsOf: (
-    state: SchemaAST.AST,
-    target: ReadonlyArray<string>,
-    prior?: WriteHolds,
-  ) => Option.Option<WriteHolds>
 }
 
 export const setInfoOf = (ast: SchemaAST.AST): SetListInfo | undefined => {

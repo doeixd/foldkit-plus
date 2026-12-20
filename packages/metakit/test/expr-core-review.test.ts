@@ -31,7 +31,7 @@ import * as Key from '../src/key.js'
 import * as Keyed from '../src/keyed.js'
 import * as Operation from '../src/operation.js'
 import { patchFold } from '../src/ops/folds.js'
-import { setHoldsOf } from '../src/setHeld.js'
+import { holdPlanOf } from '../src/writeHoldsOf.js'
 
 const UNSAFE = Number.MAX_SAFE_INTEGER + 1
 
@@ -253,9 +253,9 @@ describe('H3: held-value hooks survive Rec.get, Arr.at, Arr.find, Option(Array) 
 })
 
 // ---------------------------------------------------------------------------
-// H9: Unified Set canonicalization and nested setHoldsOf
+// H9: Unified Set canonicalization and the writer's plan of a nested set
 // ---------------------------------------------------------------------------
-describe('H9: Set canonicalization (surrogates, structs) and nested setHoldsOf', () => {
+describe("H9: Set canonicalization (surrogates, structs) and the writer's plan of a nested set", () => {
   const TagSet = Sets.of(Schema.String)
   const StructItem = Schema.Struct({ a: Schema.Int, b: Schema.Int })
   const StructSet = Sets.of(StructItem)
@@ -317,7 +317,7 @@ describe('H9: Set canonicalization (surrogates, structs) and nested setHoldsOf',
   })
 
   it('holds declared sets under Option(StructWithSet), nested Option, and Array(StructWithSet)', () => {
-    const optHold = setHoldsOf(Env.ast, ['optInner'])
+    const optHold = holdPlanOf(Env.ast, ['optInner'])
     expect(Option.isSome(optHold)).toBe(true)
     if (Option.isSome(optHold)) {
       const held = optHold.value.hold({ tags: ['b', 'a', 'b'] })
@@ -331,7 +331,7 @@ describe('H9: Set canonicalization (surrogates, structs) and nested setHoldsOf',
       ).toBe(true)
     }
 
-    const nestedHold = setHoldsOf(Env.ast, ['box'])
+    const nestedHold = holdPlanOf(Env.ast, ['box'])
     expect(Option.isSome(nestedHold)).toBe(true)
     if (Option.isSome(nestedHold)) {
       const held = nestedHold.value.hold({ opt: Option.some({ tags: ['b', 'a'] }) })
@@ -348,7 +348,7 @@ describe('H9: Set canonicalization (surrogates, structs) and nested setHoldsOf',
       ).toBe(true)
     }
 
-    const arrHold = setHoldsOf(Env.ast, ['rows'])
+    const arrHold = holdPlanOf(Env.ast, ['rows'])
     expect(Option.isSome(arrHold)).toBe(true)
     if (Option.isSome(arrHold)) {
       const held = arrHold.value.hold([{ tags: ['b', 'a'] }])

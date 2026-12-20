@@ -1,38 +1,18 @@
 /**
  * The part of the kernel's reading of absence that a path needs: whether a Schema AST
- * holds an `Option`, and of what, the forms of absence it admits, and the write half
- * of the hold plan built on them (`holdOptionAst`: what a logical value written at a
- * place stores). `absenceOf` (`absence.ts`) builds its answer from `formsOf`, so the
- * two cannot disagree.
+ * holds an `Option`, and of what, and the forms of absence it admits. `absenceOf`
+ * (`absence.ts`) builds its answer from `formsOf`, and the writer's plan
+ * (`writeHoldsOf.ts`) what a write stores from `absenceOf`, so none can disagree.
  */
 import { Option, Predicate, SchemaAST } from 'effect'
-import {
-  heldAbsence,
-  leftOut,
-  nullRefused,
-  optionBeside,
-  storedAbsence,
-  storedInside,
-  type AbsenceForms,
-  type AbsentWrite,
-  type OptionBeside,
-} from './absenceWrite.js'
-import { isRefusal, readable, type Refusal } from './nodeOps.js'
+import { leftOut, type AbsenceForms, type AbsentWrite } from './absenceWrite.js'
 
 export { leftOut, type AbsenceForms, type AbsentWrite }
 
 // Captured here when MetaKit loads, not from `platform.ts`, which a page that reads paths keeps off:
-// a step's write calls `holdOptionAst` after a trap may have swapped a global.
+// a step reads these after a trap may have swapped a global.
 const define = Reflect.defineProperty // at load
-const hasOwn = Object.hasOwn // at load
-const isArray = Array.isArray // at load
-const same = Object.is // at load
 const apply = Reflect.apply // at load
-const drop = Reflect.deleteProperty // at load
-const ownNames = Object.keys // at load
-const SetOf = Set // at load
-const setAdd = Set.prototype.add // at load
-const setHas = Set.prototype.has // at load
 const arraySome = Array.prototype.some // at load
 
 /** Whether any member passes `test`, through the `some` captured at load. */
@@ -47,11 +27,11 @@ const slot: PropertyDescriptor = /* @__PURE__ */ Object.setPrototypeOf(
 )
 
 /**
- * Puts `value` at `key` of `out`, an object this module (or `pathSchema.ts`) is
+ * Puts `value` at `key` of `out`, an array this module (or `pathSchema.ts`) is
  * building, as an own enumerable data property: a plain assignment would run a
  * setter `out`'s prototypes hold.
  */
-export const put = (out: object, key: PropertyKey, value: unknown): void => {
+const put = (out: object, key: PropertyKey, value: unknown): void => {
   slot.value = value
   define(out, key, slot)
   slot.value = undefined
@@ -225,20 +205,6 @@ export const optionShape = (ast: SchemaAST.AST): OptionShape => {
   return { inner: current, isOption, isNestedOption, isNullableOption }
 }
 
-/** The tests of the union `ast` where it holds an `Option` beside other members (`optionBeside`). */
-const optionBesideOf = (ast: SchemaAST.AST): Option.Option<OptionBeside> => {
-  const insides: Array<SchemaAST.AST> = []
-  const bares: Array<SchemaAST.AST> = []
-  const members = SchemaAST.isUnion(ast) ? flatUnion(ast) : []
-  for (let at = 0, length = members.length; at < length; at++) {
-    const member = members[at]!
-    const inner = optionInner(member)
-    if (Option.isSome(inner)) append(insides, inner.value)
-    else if (!SchemaAST.isNull(member) && !SchemaAST.isUndefined(member)) append(bares, member)
-  }
-  return optionBeside(ast, insides, bares)
-}
-
 /** The members of `ast` a path reads a value of: through an `Option`, without null and undefined. */
 export const presentMembers = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
   const out: Array<SchemaAST.AST> = []
@@ -253,234 +219,4 @@ const presentMembersInto = (out: Array<SchemaAST.AST>, ast: SchemaAST.AST): void
     const types = ast.types
     for (let at = 0, length = types.length; at < length; at++) presentMembersInto(out, types[at]!)
   } else if (!SchemaAST.isNull(ast) && !SchemaAST.isUndefined(ast)) append(out, ast)
-}
-
-const unwrapSuspendAst = (ast: SchemaAST.AST): SchemaAST.AST => unwrapSuspend(ast, undefined).ast
-
-/** The value's Schema of the one `Option` among the members of the union `ast`; undefined where it holds none or several. */
-const soleOptionInner = (ast: SchemaAST.AST): SchemaAST.AST | undefined => {
-  if (!SchemaAST.isUnion(ast)) return undefined
-  let found: SchemaAST.AST | undefined
-  const members = flatUnion(ast)
-  for (let at = 0, length = members.length; at < length; at++) {
-    const inner = optionInner(members[at]!)
-    if (Option.isNone(inner)) continue
-    if (found !== undefined) return undefined
-    found = inner.value
-  }
-  return found
-}
-
-/**
- * What a write of `null` stores at a place of `ast` holding `previous`, as
- * every writer stores it: `storedAbsence` at a place of a value built afresh
- * (`fresh`: a record or list no earlier one stood for), else `heldAbsence`.
- */
-const absentHeld = (
-  ast: SchemaAST.AST,
-  previous: unknown,
-  hasPrevious: boolean,
-  fresh: boolean,
-): unknown => {
-  const { forms } = formsOf(ast)
-  const write = absentWriteOf(ast, forms)
-  return fresh && !hasPrevious
-    ? storedAbsence(write)
-    : heldAbsence(forms, write, previous, hasPrevious)
-}
-
-/**
- * The stored form of a logical `value` written at a place of `ast` whose
- * value is `previous` (`hasPrevious` false where its key is left out): a
- * `null` as the place holds absence (`absentHeld`), at every depth, and an
- * `Option` rebuilt, reference identity kept against `previous`. Gives
- * `leftOut` where the key is to be left out, and a `Refusal` where the value
- * has no stored form there. The Schema holds neither `Sets.of` nor `Arr.keyed`.
- */
-export const holdOptionAst = (
-  value: unknown,
-  ast: SchemaAST.AST,
-  previous: unknown,
-  hasPrevious: boolean,
-  ancestors?: Passed,
-  fresh = false,
-): unknown => {
-  const current = unwrapSuspendAst(ast)
-  if (value === null) return absentHeld(current, previous, hasPrevious, fresh)
-  if (hasPassed(ancestors, current)) return value
-  const nextAncestors: Passed = { node: current, before: ancestors }
-
-  const shape = optionShape(current)
-  if (shape.isOption) {
-    if (value === undefined) return undefined
-    const prevIsOpt = Option.isOption(previous)
-    const prevInner = prevIsOpt ? readable(previous) : undefined
-    const valueIsOpt = Option.isOption(value)
-    const raw = valueIsOpt ? readable(value) : value
-    if (raw === null) {
-      return prevIsOpt && prevInner === null ? previous : valueIsOpt ? value : Option.none()
-    }
-    const kept = holdOptionAst(
-      raw,
-      shape.inner,
-      prevInner === null ? undefined : prevInner,
-      prevIsOpt && prevInner !== null,
-      nextAncestors,
-    )
-    if (isRefusal(kept)) return kept
-    if (prevIsOpt && prevInner !== null && same(prevInner, kept)) return previous
-    if (valueIsOpt && same(raw, kept)) return value
-    return Option.some(kept)
-  }
-
-  const beside = optionBesideOf(current)
-  if (value !== undefined && !Option.isOption(value) && Option.isSome(beside)) {
-    const prevIsOpt = Option.isOption(previous)
-    const prevInner = prevIsOpt ? readable(previous) : null
-    const inner = soleOptionInner(current)
-    const kept =
-      inner === undefined
-        ? value
-        : holdOptionAst(value, inner, prevInner ?? undefined, prevInner !== null, nextAncestors)
-    if (!isRefusal(kept) && storedInside(beside.value, value, kept, prevIsOpt))
-      return prevIsOpt && prevInner !== null && same(prevInner, kept) ? previous : Option.some(kept)
-  }
-
-  if (typeof value !== 'object') return value
-
-  if (Option.isOption(value)) {
-    if (Option.isNone(value)) return value
-    const inner = soleOptionInner(current)
-    if (inner !== undefined) {
-      const kept = holdOptionAst(value.value, inner, undefined, false, nextAncestors)
-      if (isRefusal(kept)) return kept
-      return same(kept, value.value) ? value : Option.some(kept)
-    }
-    return value
-  }
-
-  if (isArray(value)) {
-    const arrays: Array<SchemaAST.Arrays> = []
-    const present = presentMembers(current)
-    for (let at = 0; at < present.length; at++) {
-      const member = unwrapSuspendAst(present[at]!)
-      if (SchemaAST.isArrays(member)) append(arrays, member)
-    }
-    if (arrays.length !== 1) return value
-    const arr = arrays[0]!
-    const prevArr = isArray(readable(previous))
-      ? (readable(previous) as ReadonlyArray<unknown>)
-      : undefined
-    let next: Array<unknown> | undefined
-    for (let i = 0; i < value.length; i++) {
-      const slot = i < arr.elements.length ? arr.elements[i] : arr.rest[0]
-      if (slot === undefined) continue
-      const kept = holdOptionAst(
-        value[i],
-        slot,
-        prevArr?.[i],
-        prevArr !== undefined && i < prevArr.length,
-        nextAncestors,
-        prevArr === undefined,
-      )
-      if (isRefusal(kept)) return kept
-      if (kept === leftOut)
-        return nullRefused('null written at a list position, which has no key to leave out')
-      if (same(kept, value[i])) continue
-      if (next === undefined) {
-        // A copy of `value`, element by element, holes kept: no `slice`, no setter.
-        next = []
-        next.length = value.length
-        for (let each = 0; each < value.length; each++)
-          if (hasOwn(value, each)) put(next, each, value[each])
-      }
-      put(next, i, kept)
-    }
-    return next ?? value
-  }
-
-  const members = presentMembers(current)
-  const structs: Array<SchemaAST.Objects> = []
-  for (let at = 0; at < members.length; at++) {
-    const member = unwrapSuspendAst(members[at]!)
-    if (SchemaAST.isObjects(member)) append(structs, member)
-  }
-  if (structs.length === 0) return value
-  const record = value as Readonly<Record<string, unknown>>
-  let targetStruct: SchemaAST.Objects | undefined
-  if (structs.length === 1) targetStruct = structs[0]!
-  else {
-    for (let at = 0; at < structs.length && targetStruct === undefined; at++) {
-      const signatures = structs[at]!.propertySignatures
-      for (let index = 0; index < signatures.length; index++) {
-        const p = signatures[index]!
-        if (
-          typeof p.name === 'string' &&
-          SchemaAST.isLiteral(p.type) &&
-          !SchemaAST.isOptional(p.type) &&
-          hasOwn(record, p.name) &&
-          same(record[p.name], p.type.literal)
-        ) {
-          targetStruct = structs[at]!
-          break
-        }
-      }
-    }
-  }
-  if (targetStruct === undefined) return value
-  const prevRaw = readable(previous)
-  const prevRec =
-    prevRaw !== null && typeof prevRaw === 'object'
-      ? (prevRaw as Readonly<Record<string, unknown>>)
-      : undefined
-  let next: Record<string, unknown> | undefined
-  const known = new SetOf<string>()
-  for (let at = 0; at < targetStruct.propertySignatures.length; at++) {
-    const prop = targetStruct.propertySignatures[at]!
-    if (typeof prop.name !== 'string') continue
-    apply(setAdd, known, [prop.name])
-    if (!hasOwn(record, prop.name)) continue
-    const hasField = prevRec !== undefined && hasOwn(prevRec, prop.name)
-    const kept = holdOptionAst(
-      record[prop.name],
-      prop.type,
-      hasField ? prevRec[prop.name] : undefined,
-      hasField,
-      nextAncestors,
-      prevRec === undefined,
-    )
-    if (isRefusal(kept)) return kept
-    if (same(kept, record[prop.name])) continue
-    next ??= { ...record }
-    if (kept === leftOut) drop(next, prop.name)
-    else put(next, prop.name, kept)
-  }
-  const restTypes: Array<SchemaAST.AST> = []
-  for (let at = 0; at < targetStruct.indexSignatures.length; at++) {
-    const sig = targetStruct.indexSignatures[at]!
-    if (!SchemaAST.isSymbol(unwrapSuspendAst(sig.parameter))) append(restTypes, sig.type)
-  }
-  if (restTypes.length > 0) {
-    const restAst = restTypes.length === 1 ? restTypes[0]! : new SchemaAST.Union(restTypes)
-    const keys = ownNames(record)
-    for (let at = 0; at < keys.length; at++) {
-      const key = keys[at]!
-      if (apply(setHas, known, [key])) continue
-      const hasField = prevRec !== undefined && hasOwn(prevRec, key)
-      const kept = holdOptionAst(
-        record[key],
-        restAst,
-        hasField ? prevRec[key] : undefined,
-        hasField,
-        nextAncestors,
-        prevRec === undefined,
-      )
-      if (isRefusal(kept)) return kept
-      if (same(kept, record[key])) continue
-      next ??= { ...record }
-      if (kept === leftOut) drop(next, key)
-      else put(next, key, kept)
-    }
-  }
-  return next ?? record
 }

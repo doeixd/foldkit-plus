@@ -10,14 +10,7 @@ import { append, optionShape, presentMembers } from './absenceShape.js'
 import { formsOf } from './absenceShape.js'
 import type { HeldRead, HeldSetAccess, PathNode } from './nodeTree.js'
 import { formsJoined } from './readFormsJoin.js'
-import type { WriteHolds } from './writeHolds.js'
-import {
-  KEYED_ANNOTATION_KEY,
-  keyedListOf,
-  ownValue,
-  setInfoOf,
-  type SetListInfo,
-} from './pathSchemaLists.js'
+import { keyedListOf, setInfoOf, type SetListInfo } from './pathSchemaLists.js'
 
 export {
   isKeyedCheckId,
@@ -30,7 +23,6 @@ export {
 } from './pathSchemaLists.js'
 
 // Captured here when MetaKit loads, not from `platform.ts`, which a page that reads paths keeps off.
-const hasOwn = Object.hasOwn // at load
 const apply = Reflect.apply // at load
 const create = Object.create // at load
 const protoOf = Object.getPrototypeOf // at load
@@ -45,7 +37,6 @@ const WeakMapOf = WeakMap // at load
 const weakGet = WeakMap.prototype.get // at load
 const weakSet = WeakMap.prototype.set // at load
 const setAdd = Set.prototype.add // at load
-const setHas = Set.prototype.has // at load
 
 /** What a path's own reads and writes need of its Schema. */
 export interface PathRead {
@@ -323,66 +314,3 @@ export const declaredFields = (
     }
     return names
   })
-
-type HoldPlanResolver = (
-  state: SchemaAST.AST,
-  target: ReadonlyArray<string>,
-) => Option.Option<WriteHolds>
-
-/**
- * Find the single Schema-driven `holdPlanOf` function carried on any `Arr.keyed`
- * or `Sets.of` declaration inside `ast`, so `Path.set` executes the exact same
- * `HoldPlan` without statically importing `writeHoldsOf` on pages that use neither.
- */
-export const findHoldPlanOf = (
-  ast: SchemaAST.AST,
-  seen: Set<SchemaAST.AST> = new SetOf(),
-): HoldPlanResolver | undefined => {
-  if (apply(setHas, seen, [ast])) return undefined
-  apply(setAdd, seen, [ast])
-  if (SchemaAST.isSuspend(ast)) return findHoldPlanOf(ast.thunk(), seen)
-  if (SchemaAST.isDeclaration(ast)) {
-    const keyed: unknown = ownValue(ast.annotations, KEYED_ANNOTATION_KEY)
-    if (typeof keyed === 'object' && keyed !== null && hasOwn(keyed, 'holdPlanOf')) {
-      // cast: `Arr.keyed` stores its hold-plan resolver under this key
-      const resolver = (keyed as { readonly holdPlanOf?: unknown }).holdPlanOf
-      if (typeof resolver === 'function') return resolver as HoldPlanResolver
-    }
-    const set = setInfoOf(ast)
-    if (set !== undefined) return set.holdsOf
-    for (let at = 0; at < ast.typeParameters.length; at++) {
-      const found = findHoldPlanOf(ast.typeParameters[at]!, seen)
-      if (found !== undefined) return found
-    }
-    return undefined
-  }
-  if (SchemaAST.isUnion(ast)) {
-    for (let at = 0; at < ast.types.length; at++) {
-      const found = findHoldPlanOf(ast.types[at]!, seen)
-      if (found !== undefined) return found
-    }
-    return undefined
-  }
-  if (SchemaAST.isArrays(ast)) {
-    for (let at = 0; at < ast.elements.length; at++) {
-      const found = findHoldPlanOf(ast.elements[at]!, seen)
-      if (found !== undefined) return found
-    }
-    for (let at = 0; at < ast.rest.length; at++) {
-      const found = findHoldPlanOf(ast.rest[at]!, seen)
-      if (found !== undefined) return found
-    }
-    return undefined
-  }
-  if (SchemaAST.isObjects(ast)) {
-    for (let at = 0; at < ast.propertySignatures.length; at++) {
-      const found = findHoldPlanOf(ast.propertySignatures[at]!.type, seen)
-      if (found !== undefined) return found
-    }
-    for (let at = 0; at < ast.indexSignatures.length; at++) {
-      const found = findHoldPlanOf(ast.indexSignatures[at]!.type, seen)
-      if (found !== undefined) return found
-    }
-  }
-  return undefined
-}

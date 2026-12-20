@@ -10,8 +10,8 @@ import type { Schema, SchemaAST } from 'effect'
 import type { Keyed, KeyedArray } from './keyedList.js'
 import * as Node from './node.js'
 import { rootOf, withRoot } from './pathRoot.js'
-import { holdOptionAst, leftOut } from './absenceShape.js'
-import { findHoldPlanOf, readOf, schemaOf, type PathRead, type PathSchema } from './pathSchema.js'
+import { leftOut } from './absenceShape.js'
+import { readOf, schemaOf, type PathRead, type PathSchema } from './pathSchema.js'
 import {
   format,
   isHeldList,
@@ -21,6 +21,7 @@ import {
   storeAt,
 } from './pathStore.js'
 import { readHeld } from './nodeText.js'
+import { writePlanOf } from './writeHoldsOf.js'
 
 export { optionInner } from './absenceShape.js'
 export {
@@ -316,8 +317,8 @@ export const get = <Env, A>(path: Path<Env, A>, env: Env): Option.Option<A> => {
 }
 
 /**
- * `env` with `held`, the stored form the hold plan gave for a write at
- * `segments` (`holdOptionAst`), put there: the key left out for `leftOut`,
+ * `env` with `held`, the stored form the writer's plan gave for a write at
+ * `segments` (`writePlanOf`), put there: the key left out for `leftOut`,
  * `env` itself where the place holds it already; a refusal throws.
  */
 const storeHeld = <Env>(
@@ -383,39 +384,23 @@ export const set = <Env, A>(path: Path<Env, A>, env: Env, value: NoInfer<A>): En
   }
   const root = rootOf(path)
   const rawAst = rawAstOf(path)
-  const planAst = Option.isSome(root) ? root.value.ast : Option.getOrUndefined(rawAst)
-  if (planAst !== undefined) {
+  if (Option.isSome(root) || Option.isSome(rawAst)) {
     const prevOpt = path.segments.length === 0 ? Option.some(env) : readStored(path.segments, env)
-    const prevVal = Option.getOrUndefined(prevOpt)
-    // A null is stored as the place holds absence, whatever else its Schema holds.
-    if (value === null && Option.isSome(rawAst)) {
-      return storeHeld(
-        path.segments,
-        env,
-        prevOpt,
-        holdOptionAst(null, rawAst.value, prevVal, Option.isSome(prevOpt)),
-      )
-    }
-    const holdPlanOf = findHoldPlanOf(planAst)
-    if (holdPlanOf !== undefined) {
-      const targetSegs = Option.isSome(root) ? path.segments : []
-      const plan = holdPlanOf(planAst, targetSegs)
-      if (Option.isSome(plan)) {
-        const held = plan.value.hold(value, prevVal, env, false)
-        if (Node.isRefusal(held)) throw new Error(`[metakit] Path.set: ${held.detail}`)
-        if (Option.isSome(prevOpt) && Object.is(prevOpt.value, held)) return env
-        // cast: a write at a place copies `env`'s own shape with one value replaced
-        return (path.segments.length === 0 ? held : storeAt(path.segments, env, held)) as Env
-      }
-    }
-    if (Option.isSome(rawAst)) {
-      return storeHeld(
-        path.segments,
-        env,
-        prevOpt,
-        holdOptionAst(value, rawAst.value, prevVal, Option.isSome(prevOpt)),
-      )
-    }
+    // The writer's plan, as every door that writes runs it: from the root, which tells a variant's
+    // field by the state's tag, else from the place's own Schema.
+    const plan = Option.orElse(
+      Option.flatMap(root, ({ ast }) => writePlanOf(ast, path.segments)),
+      () => Option.flatMap(rawAst, ast => writePlanOf(ast, [])),
+    )
+    const held = Option.isSome(plan)
+      ? plan.value.writeHolds.hold(
+          value,
+          Option.getOrUndefined(prevOpt),
+          env,
+          Option.isNone(prevOpt),
+        )
+      : value
+    return storeHeld(path.segments, env, prevOpt, held)
   }
   if (path.node.set !== undefined) {
     // cast: a write at a place copies `env`'s own shape with one value replaced

@@ -468,7 +468,7 @@ export const compileHoldPlan: (
  * The writer's plan for `target` of `state`: the held-form plan, plus what a
  * write of `null` stores at each place (`Absence`, through
  * `absenceShape.heldAbsence`). Only a writer runs it (`rec.make`, a step's
- * write, `Arr.with`, `Path.set` on a keyed or set Schema), so every writer
+ * write, `Arr.with`, `Path.set`, a migration's upcast value), so every writer
  * gives a null one meaning; a reader asking what a place holds reads
  * `compileHoldPlan`.
  */
@@ -477,7 +477,7 @@ export const writePlanOf: (
   target: ReadonlyArray<string>,
 ) => Option.Option<CompiledHold> = compiledIn(new WeakMap(), writtenAt) // state: immutable Schema ASTs share their plans across transition definitions
 
-/** The writer's plan as the annotation `holdPlanOf` resolver gives it to `Path.set`. */
+/** The writer's plan's runner alone (`writePlanOf`), for a writer that needs no more of it. */
 export const holdPlanOf = (
   state: SchemaAST.AST,
   target: ReadonlyArray<string>,
