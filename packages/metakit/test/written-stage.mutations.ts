@@ -171,8 +171,8 @@ export default [
     edits: [
       {
         file: '../src/wholeCheck.ts',
-        find: 'return Redacted.isRedacted(value) ? walk(hidden.value, Redacted.value(value)) : invalid([])',
-        replace: 'return passed',
+        find: 'walk(hidden.value, Redacted.value(value), atLeaf)',
+        replace: 'passed',
       },
     ],
     tests: [...readers, ...oracle],

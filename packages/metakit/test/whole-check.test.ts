@@ -10,7 +10,8 @@ import { describe, expect, it } from 'vitest'
 import { Arr, Sets } from '@doeixd/metakit'
 import * as Keyed from '@doeixd/metakit/keyed'
 import { Segment } from '../src/storedPath.js'
-import { unwalkable, wholeCheck, WholeFailure } from '../src/wholeCheck.js'
+import { wholeCheck, WholeFailure } from '../src/wholeCheck.js'
+import { unwalkable } from '../src/wholeCheckWalkable.js'
 
 const failureOf = (schema: Schema.Top, value: unknown): Option.Option<WholeFailure> => {
   const checked = wholeCheck(schema.ast, value)

@@ -91,6 +91,49 @@ const admittedOutside = [
     outsider: Option.some(1),
     insider: { value: 1 },
   },
+  // A place that declares no Option but admits one (#913): the `'value'` read refuses it there.
+  {
+    label: 'an Effect Option at an Unknown place',
+    schema: Schema.Struct({ a: Schema.Unknown }),
+    outsider: { a: Option.some(1) },
+    insider: { a: 1 },
+  },
+  {
+    label: 'an Effect Option inside an Unknown value',
+    schema: Schema.Struct({ a: Schema.Unknown }),
+    outsider: { a: { b: [Option.none()] } },
+    insider: { a: { b: [null] } },
+  },
+  {
+    label: 'an Effect Option in a list at an Unknown place',
+    schema: Schema.Struct({ a: Schema.Unknown }),
+    outsider: { a: [1, Option.some(1)] },
+    insider: { a: [1, 1] },
+  },
+  {
+    label: 'an Effect Option at an Any place',
+    schema: Schema.Struct({ a: Schema.Any }),
+    outsider: { a: Option.none() },
+    insider: { a: null },
+  },
+  {
+    label: 'an Effect Option at an object place',
+    schema: Schema.Struct({ a: Schema.ObjectKeyword }),
+    outsider: { a: Option.some(1) },
+    insider: { a: { value: 1 } },
+  },
+  {
+    label: "an Effect Option as an index signature's Unknown value",
+    schema: Schema.Record(Schema.String, Schema.Unknown),
+    outsider: { k: Option.some(1) },
+    insider: { k: 1 },
+  },
+  {
+    label: "an Effect Option inside an Option's Unknown value",
+    schema: Schema.Struct({ a: Schema.Option(Schema.Unknown) }),
+    outsider: { a: Option.some(Option.some(1)) },
+    insider: { a: Option.some(1) },
+  },
 ] as const
 
 /** A solver that names `env` for every problem, so each entry point's replay alone decides. */

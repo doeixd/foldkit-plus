@@ -694,6 +694,7 @@ export const roles = {
   'wholeCheck.ts': 'value',
   'wholeCheckForms.ts': 'value',
   'wholeCheckPath.ts': 'value',
+  'wholeCheckWalkable.ts': 'value',
   'writeChecks.ts': 'reader',
   'writeHoldRun.ts': 'value',
   'writeHolds.ts': 'value',

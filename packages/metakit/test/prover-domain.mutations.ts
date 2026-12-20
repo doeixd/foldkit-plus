@@ -64,8 +64,44 @@ export default [
     edits: [
       {
         file: '../src/abstract/replay.ts',
-        find: '!holdsOnlyDeclared(type, checked.success)',
-        replace: 'false',
+        find: '  holdsOnlyDeclared(type, copy) && ',
+        replace: '  ',
+      },
+    ],
+    tests: ['packages/metakit/test/prover-domain.test.ts'],
+  },
+  {
+    name: 'the domain of an answer takes in an Effect Option at a place that declares none (#913)',
+    edits: [
+      {
+        file: '../src/abstract/replay.ts',
+        find: ' && Result.isSuccess(walk(type, copy, noUndeclaredOption))',
+        replace: '',
+      },
+    ],
+    tests: [
+      'packages/metakit/test/prover-domain.test.ts',
+      'packages/metakit/test/small-agreement-read-forms.test.ts',
+    ],
+  },
+  {
+    name: 'the domain of an answer takes in an Effect Option held inside an Unknown value (#913)',
+    edits: [
+      {
+        file: '../src/abstract/replay.ts',
+        find: '  return isPlainObject(value) && Object.values(value).some(holdsAnOption)',
+        replace: '  return false',
+      },
+    ],
+    tests: ['packages/metakit/test/prover-domain.test.ts'],
+  },
+  {
+    name: 'the domain of an answer takes in an Effect Option held in a list at an Unknown place (#913)',
+    edits: [
+      {
+        file: '../src/abstract/replay.ts',
+        find: '  if (Array.isArray(value)) return value.some(holdsAnOption)',
+        replace: '  if (Array.isArray(value)) return false',
       },
     ],
     tests: ['packages/metakit/test/prover-domain.test.ts'],

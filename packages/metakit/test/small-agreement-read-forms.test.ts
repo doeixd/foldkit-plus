@@ -26,22 +26,6 @@ const refused = (answer: Answer): boolean => answer.kind === 'value' && Node.isR
 /** The disagreements the code still gives, keyed by the issue of their class. */
 const known: ReadonlyArray<Known> = [
   {
-    issue: 913,
-    // The readers whose answers are claimed over `covers`: the compiled term, and each prover's True.
-    readers: ['Compile.expr', 'Abstract.checkInvariant', 'Prove.invariant'],
-    cases: [
-      {
-        name: "covers admits an Effect Option at an Unknown place, which the 'value' read refuses",
-        is: found =>
-          found.label.includes('Unknown') &&
-          found.want.kind === 'value' &&
-          Node.isRefusal(found.want.value) &&
-          found.want.value.reason === 'unsupported' &&
-          found.want.value.at === 'path',
-      },
-    ],
-  },
-  {
     issue: 896,
     readers: ['SQLite', 'Postgres'],
     cases: [

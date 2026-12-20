@@ -13,7 +13,8 @@ import { checkOf } from '../src/checkOf.js'
 import { written } from '../src/loweredWritten.js'
 import { stepCheckOf } from '../src/stepCheck.js'
 import { portableCheck } from '../src/valueCheck.js'
-import { checkerOf, unwalkable } from '../src/wholeCheck.js'
+import { checkerOf } from '../src/wholeCheck.js'
+import { unwalkable } from '../src/wholeCheckWalkable.js'
 
 const Int = Schema.Int
 

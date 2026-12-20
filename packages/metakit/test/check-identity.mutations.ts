@@ -59,8 +59,8 @@ export default [
   one(
     "the whole check walks a keyed row as its list's annotation keeps it",
     'wholeCheck.ts',
-    '      const walked = rowAst === undefined ? invalid([]) : walk(rowAst, row)\n',
-    '      const walked = walk(keyed.value.list.rest[0]!, row)\n',
+    '      const walked = rowAst === undefined ? invalid([]) : walk(rowAst, row, atLeaf)\n',
+    '      const walked = walk(keyed.value.list.rest[0]!, row, atLeaf)\n',
   ),
   one(
     "a step's row check walks a keyed row as its list's annotation keeps it",

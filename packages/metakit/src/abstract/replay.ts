@@ -10,7 +10,15 @@ import type { Transition, TransitionEnv } from '../transition.js'
 import type { WrittenStage } from '../transitionShape.js'
 import { stepWith, Why } from '../transitionStep.js'
 import * as Verdict from '../verdict.js'
-import { checkOfType, holdsOnlyDeclared, WholeFailure, type WholeCheck } from '../wholeCheck.js'
+import { effectOption } from '../loweredOption.js'
+import {
+  checkOfType,
+  holdsOnlyDeclared,
+  type Leaf,
+  walk,
+  WholeFailure,
+  type WholeCheck,
+} from '../wholeCheck.js'
 import { collectFields, pathKey, type FieldInfo } from './fields.js'
 import { literalsLeft } from './matches.js'
 import type { AbstractState } from './state.js'
@@ -184,11 +192,31 @@ const domainCheck = (schema: Schema.Top): WholeCheck => {
   const type = rebuiltType(schema.ast)
   return value => {
     const checked = checkOfType(type, value)
-    return Result.isSuccess(checked) && !holdsOnlyDeclared(type, checked.success)
+    return Result.isSuccess(checked) && !declaredForm(type, checked.success)
       ? Result.fail(WholeFailure.Invalid({ at: [] }))
       : checked
   }
 }
+
+/** Whether `copy`, which the whole check of `type` passed, holds no undeclared key and no undeclared Effect `Option`. */
+const declaredForm = (type: SchemaAST.AST, copy: unknown): boolean =>
+  holdsOnlyDeclared(type, copy) && Result.isSuccess(walk(type, copy, noUndeclaredOption))
+
+/**
+ * Whether `value`, a copy the whole check made (plain data), is or holds an
+ * Effect `Option` at any depth, known by the recogniser the `'value'` read
+ * refuses one by (`heldAt`).
+ */
+const holdsAnOption = (value: unknown): boolean => {
+  if (typeof value !== 'object' || value === null) return false
+  if (effectOption(value) !== undefined) return true
+  if (Array.isArray(value)) return value.some(holdsAnOption)
+  return isPlainObject(value) && Object.values(value).some(holdsAnOption)
+}
+
+/** A place the walk does not go into (`Unknown`, `Any`, `object`) declares no Option, so holds none. */
+const noUndeclaredOption: Leaf = value =>
+  holdsAnOption(value) ? Result.fail(WholeFailure.Invalid({ at: [] })) : Result.void
 
 /**
  * Whether `value` is one a reader's answer covers: admitted by `Schema.is`

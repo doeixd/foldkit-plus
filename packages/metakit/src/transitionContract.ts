@@ -27,7 +27,7 @@ import type {
   TransitionPostPaths,
   WriteEquation,
 } from './transitionShape.js'
-import { unwalkable } from './wholeCheck.js'
+import { unwalkable } from './wholeCheckWalkable.js'
 import { compileHoldPlan } from './writeHoldsOf.js'
 
 /** A Schema whose decoded value is a tagged record `{ readonly _tag: string }`. */

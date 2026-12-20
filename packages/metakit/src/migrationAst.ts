@@ -13,7 +13,7 @@ import * as Rec from './ops/rec.js'
 import * as Path from './path.js'
 import { frozen } from './schemaFreeze.js'
 import { rebuilt } from './schemaRebuild.js'
-import { unwalkable } from './wholeCheck.js'
+import { unwalkable } from './wholeCheckWalkable.js'
 import { representationOf } from './wholeCheckForms.js'
 
 /** Freeze, check walkability, and rebuild a Schema so runtime checks match representation ids. */

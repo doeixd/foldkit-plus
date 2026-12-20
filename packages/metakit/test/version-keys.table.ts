@@ -186,6 +186,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '#915 at `Path.set`: `Path.set` runs the writer`s plan (`writePlanOf`), and its light interpreter (`holdOptionAst`) and the resolver the keyed and set annotations carried for it (`findHoldPlanOf`, `holdPlanOf`, `SetListInfo.holdsOf`) are deleted; no evaluation, step, check or lowering runs `Path.set` on a Schema path (its callers in `src`, `prove/witness.ts` and `transitionObserve.ts`, write raw paths, which take no plan) or read that resolver, and no plan changes: no stored answer changes',
       },
+      {
+        version: '+prove@7 1',
+        hash: 'eb07abb103bb003a8dfda0f33d59f0f33f11d380b8509993cc969f2c64571a96',
+        unchanged:
+          '#913: the domain of an answer (`covers`, `outside`) leaves out an Effect Option at a place that declares none, at any depth; the domain only narrows, so a True kept before still holds of every value now in it, and no candidate the checker draws nor witness the solver builds holds such an Option, so no verdict changes: no stored answer changes',
+      },
     ],
   },
   {
@@ -309,6 +315,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '#915 at `Path.set`: `Path.set` runs the writer`s plan (`writePlanOf`), and its light interpreter (`holdOptionAst`) and the resolver the keyed and set annotations carried for it (`findHoldPlanOf`, `holdPlanOf`, `SetListInfo.holdsOf`) are deleted; no evaluation, step, check or lowering runs `Path.set` on a Schema path (its callers in `src`, `prove/witness.ts` and `transitionObserve.ts`, write raw paths, which take no plan) or read that resolver, and no plan changes: no stored answer changes',
       },
+      {
+        version: '2,2,2,2,2 metakit/lowered@1 metakit/lowered-structured@1 2',
+        hash: '36262648b7e4fd61a64cc22b9b8b74a359d188289997fb5a375fa483674167df',
+        unchanged:
+          '#913: the whole check`s walk (`wholeCheck.ts`) takes a `Leaf` question for the places it does not go into, which only the domain (`covers`, `outside`) asks; a step`s check passes every leaf, as before, and `unwalkable` moved unchanged to `wholeCheckWalkable.ts`: no stored answer changes',
+      },
     ],
   },
   {
@@ -396,6 +408,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'afc98525e3a57c98bf30f39c93b8d86a66f7ec565625c3f2394d60ccdd1debcc',
         unchanged:
           '#915 at `Path.set`: `Path.set` runs the writer`s plan (`writePlanOf`), and its light interpreter (`holdOptionAst`) and the resolver the keyed and set annotations carried for it (`findHoldPlanOf`, `holdPlanOf`, `SetListInfo.holdsOf`) are deleted; no evaluation, step, check or lowering runs `Path.set` on a Schema path (its callers in `src`, `prove/witness.ts` and `transitionObserve.ts`, write raw paths, which take no plan) or read that resolver, and no plan changes: no stored answer changes',
+      },
+      {
+        version: '2,2,2 2',
+        hash: 'd1909290d31ae29daf029807635e445c0dbcd8ed6fa50302fd437a924d35b8cd',
+        unchanged:
+          '#913: the whole check`s walk (`wholeCheck.ts`) takes a `Leaf` question for the places it does not go into, which only the domain (`covers`, `outside`) asks; a step`s check passes every leaf, as before, and `unwalkable` moved unchanged to `wholeCheckWalkable.ts`: no stored answer changes',
       },
     ],
   },
@@ -539,6 +557,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '8b0b3f58aa581c31871a09d2dd82c55d53f95c291c2ebfa120d9ef9ec6c7f2d5',
         unchanged:
           '#915 at `Path.set`: `Path.set` runs the writer`s plan (`writePlanOf`), and its light interpreter (`holdOptionAst`) and the resolver the keyed and set annotations carried for it (`findHoldPlanOf`, `holdPlanOf`, `SetListInfo.holdsOf`) are deleted; no evaluation, step, check or lowering runs `Path.set` on a Schema path (its callers in `src`, `prove/witness.ts` and `transitionObserve.ts`, write raw paths, which take no plan) or read that resolver, and no plan changes: no stored answer changes',
+      },
+      {
+        version: '2',
+        hash: '23b25aabaf4c4c62ad7d710414d9712133e481d77e75d6372386d95e41969497',
+        unchanged:
+          '#913: the whole check`s walk (`wholeCheck.ts`) takes a `Leaf` question for the places it does not go into, which only the domain (`covers`, `outside`) asks; a step`s check passes every leaf, as before, and `unwalkable` moved unchanged to `wholeCheckWalkable.ts`: no stored answer changes',
       },
     ],
   },

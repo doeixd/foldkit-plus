@@ -480,7 +480,9 @@ export const boundaryFamilies = (random: Random): ReadonlyArray<() => SomeCase> 
   })()
 
   const plainOption = (() => {
-    const S = Schema.Struct({ k: NonNegative, l: Schema.Any, r: Schema.Any })
+    // An Effect Option is in the domain only where its Schema declares one (`r`); at `l`, which
+    // declares none, its plain form is a record.
+    const S = Schema.Struct({ k: NonNegative, l: Schema.Any, r: Schema.Option(Schema.Int) })
     return () =>
       caseOf(
         random,
@@ -488,7 +490,7 @@ export const boundaryFamilies = (random: Random): ReadonlyArray<() => SomeCase> 
         S,
         p => [Eq.is(p.l, p.r), Bool.not(Eq.is(p.l, p.r)), Opt.isSome(p.l), Opt.isNone(p.l)],
         [
-          { state: { k: 0, l: Option.some(1), r: Option.some(1) }, shapes: [] },
+          { state: { k: 0, l: 1, r: Option.some(1) }, shapes: [] },
           {
             state: { k: 0, l: { _tag: 'Some', value: 1 }, r: Option.some(1) },
             shapes: [table.plainOption],

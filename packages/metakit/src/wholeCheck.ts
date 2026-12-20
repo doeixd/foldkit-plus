@@ -32,7 +32,6 @@ import { keyedListOf, setListOf } from './pathSchema.js'
 import { isTable, readerOf } from './loweredTable.js'
 import { isHeldList } from './pathStore.js'
 import {
-  concat,
   create,
   descriptorOf,
   errorProto,
@@ -41,8 +40,6 @@ import {
   freeze,
   hasOwn,
   isOf,
-  map,
-  marks,
   objectProto,
   ownKeys,
   prepend,
@@ -53,7 +50,7 @@ import {
   thrownText,
 } from './platform.js'
 import { frozen } from './schemaFreeze.js'
-import { copying, isPlainArray, isStop, priorAt, Stop } from './stateCopy.js'
+import { copying, isPlainArray, isStop, Stop } from './stateCopy.js'
 import { copyUnder } from './stateCopyForms.js'
 import { Segment } from './storedPath.js'
 import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
@@ -147,6 +144,11 @@ const parserOf = (
 export const holdsOnlyDeclared = (ast: SchemaAST.AST, value: unknown): boolean =>
   Exit.isSuccess(parserOf(ast, declaredParser, declaredOnly)(value))
 
+/** What the walk asks of a place it does not go into (`Unknown`, `Any`, `object`, a scalar). */
+export type Leaf = (value: unknown) => Outcome
+
+const anyLeaf: Leaf = () => passed
+
 /**
  * The issue a refusal reports: of every issue a parse reporting all of them
  * finds, the one `storedPathOf` takes at the least part of each node, so the
@@ -224,7 +226,12 @@ export const isPlainObject = (value: unknown): value is object => {
  * matches (every role of a key is walked). `plain` is false for a class's
  * fields, held on its instance.
  */
-const walkObjects = (ast: SchemaAST.Objects, value: unknown, plain: boolean): Outcome => {
+const walkObjects = (
+  ast: SchemaAST.Objects,
+  value: unknown,
+  plain: boolean,
+  atLeaf: Leaf,
+): Outcome => {
   if (plain ? !isPlainObject(value) : typeof value !== 'object' || value === null) {
     return invalid([])
   }
@@ -247,7 +254,7 @@ const walkObjects = (ast: SchemaAST.Objects, value: unknown, plain: boolean): Ou
     if (failed !== undefined && !precedes(property.name, failed.name)) continue
     const walked =
       isDataField(record, property.name) || (constructed && isOwnData(record, property.name))
-        ? walk(property.type, record[property.name])
+        ? walk(property.type, record[property.name], atLeaf)
         : invalid([])
     if (Result.isFailure(walked)) failed = { name: property.name, outcome: walked }
   }
@@ -258,7 +265,9 @@ const walkObjects = (ast: SchemaAST.Objects, value: unknown, plain: boolean): Ou
     const keys = indexKeys(record, signature.parameter)
     for (let each = 0; each < keys.length; each++) {
       const key = keys[each]!
-      const walked = isDataField(record, key) ? walk(signature.type, record[key]) : invalid([])
+      const walked = isDataField(record, key)
+        ? walk(signature.type, record[key], atLeaf)
+        : invalid([])
       if (Result.isFailure(walked)) return below(segmentOf(key), walked)
     }
   }
@@ -289,18 +298,19 @@ const isError = (value: object): boolean => {
 /**
  * Decoded form of `value` under the type-side `ast`, which Effect's parser
  * has accepted it by. A failure's `at` is a stored path from `value`.
+ * `atLeaf` is asked of each place it does not go into; a step's check passes them.
  */
-export const walk = (ast: SchemaAST.AST, value: unknown): Outcome => {
+export const walk = (ast: SchemaAST.AST, value: unknown, atLeaf: Leaf = anyLeaf): Outcome => {
   const node = unwrap(ast)
-  if (SchemaAST.isDeclaration(node)) return walkDeclaration(node, value)
-  if (SchemaAST.isObjects(node)) return walkObjects(node, value, true)
+  if (SchemaAST.isDeclaration(node)) return walkDeclaration(node, value, atLeaf)
+  if (SchemaAST.isObjects(node)) return walkObjects(node, value, true, atLeaf)
   if (SchemaAST.isArrays(node)) {
     if (!isPlainArray(value)) return invalid([])
     for (let index = 0; index < value.length; index++) {
       const position = positionAst(node, index, value.length)
       const walked =
         isDataField(value, `${index}`) && Option.isSome(position)
-          ? walk(position.value, value[index])
+          ? walk(position.value, value[index], atLeaf)
           : invalid([])
       if (Result.isFailure(walked)) return below(Segment.Index({ index }), walked)
     }
@@ -311,13 +321,13 @@ export const walk = (ast: SchemaAST.AST, value: unknown): Outcome => {
     if (Result.isFailure(member)) return Result.fail(member.failure)
     return Option.match(member.success, {
       onNone: () => invalid([]),
-      onSome: chosen => walk(chosen, value),
+      onSome: chosen => walk(chosen, value, atLeaf),
     })
   }
-  return passed
+  return atLeaf(value)
 }
 
-const walkDeclaration = (ast: SchemaAST.Declaration, value: unknown): Outcome => {
+const walkDeclaration = (ast: SchemaAST.Declaration, value: unknown, atLeaf: Leaf): Outcome => {
   const keyed = keyedListOf(ast)
   if (Option.isSome(keyed)) {
     const { field } = keyed.value
@@ -330,7 +340,7 @@ const walkDeclaration = (ast: SchemaAST.Declaration, value: unknown): Outcome =>
     const rowAst = ast.typeParameters[0]
     for (let index = 0; index < rows.length; index++) {
       const row = rows[index]
-      const walked = rowAst === undefined ? invalid([]) : walk(rowAst, row)
+      const walked = rowAst === undefined ? invalid([]) : walk(rowAst, row, atLeaf)
       if (Result.isFailure(walked)) return below(Segment.Key({ key: keyOfRow(row, field) }), walked)
     }
     return passed
@@ -340,7 +350,7 @@ const walkDeclaration = (ast: SchemaAST.Declaration, value: unknown): Outcome =>
     if (!isOf(value, setProto)) return invalid([])
     const elements = setItems(value)
     for (let index = 0; index < elements.length; index++) {
-      const walked = walk(set.value.element, elements[index])
+      const walked = walk(set.value.element, elements[index], atLeaf)
       if (Result.isFailure(walked)) return below(Segment.Index({ index }), walked)
     }
     return passed
@@ -353,20 +363,24 @@ const walkDeclaration = (ast: SchemaAST.Declaration, value: unknown): Outcome =>
     for (let at = 0; at < entries.value.length; at++) {
       const key = entries.value[at]![0]
       const held = entries.value[at]![1]
-      const walked = walk(map.value.key, key)
-      const whole = Result.isFailure(walked) ? walked : walk(map.value.value, held)
+      const walked = walk(map.value.key, key, atLeaf)
+      const whole = Result.isFailure(walked) ? walked : walk(map.value.value, held, atLeaf)
       if (Result.isFailure(whole)) return below(Segment.Key({ key }), whole)
     }
     return passed
   }
   const inner = optionInner(ast)
   if (Option.isSome(inner)) {
-    return Option.isOption(value) && Option.isSome(value) ? walk(inner.value, value.value) : passed
+    return Option.isOption(value) && Option.isSome(value)
+      ? walk(inner.value, value.value, atLeaf)
+      : passed
   }
   const hidden = redactedInner(ast)
   if (Option.isSome(hidden)) {
     // The parse accepted a Redacted; its place stands for the value it hides.
-    return Redacted.isRedacted(value) ? walk(hidden.value, Redacted.value(value)) : invalid([])
+    return Redacted.isRedacted(value)
+      ? walk(hidden.value, Redacted.value(value), atLeaf)
+      : invalid([])
   }
   const fields = classFields(ast)
   if (Option.isSome(fields)) {
@@ -374,9 +388,11 @@ const walkDeclaration = (ast: SchemaAST.Declaration, value: unknown): Outcome =>
     const parsed = parse(fields.value, value)
     if (Result.isFailure(parsed)) return parsed
     const struct = unwrap(fields.value)
-    return SchemaAST.isObjects(struct) ? walkObjects(struct, value, false) : walk(struct, value)
+    return SchemaAST.isObjects(struct)
+      ? walkObjects(struct, value, false, atLeaf)
+      : walk(struct, value, atLeaf)
   }
-  return passed
+  return atLeaf(value)
 }
 
 /**
@@ -426,57 +442,4 @@ export type WholeCheck = (value: unknown) => Checked
 export const checkerOf = (schema: Schema.Top): WholeCheck => {
   const type = SchemaAST.toType(frozen(schema).ast)
   return value => checkOfType(type, value)
-}
-
-/**
- * Why the whole check cannot walk `ast`, where it cannot: a declaration with
- * type parameters other than MetaKit's held forms, an `Option`, a
- * `Schema.Redacted`, a `Schema.ReadonlyMap` or `Schema.HashMap`, or a
- * `Schema.Class`, since a retained Schema node cannot show what its callback
- * validated. A Schema that holds one is declined where it is bound.
- */
-export const unwalkable = (ast: SchemaAST.AST): Option.Option<string> => {
-  const seen = marks()
-  const visit = (node: SchemaAST.AST): Option.Option<string> => {
-    if (seen.has(node)) return Option.none()
-    seen.add(node)
-    if (SchemaAST.isSuspend(node)) return visit(node.thunk())
-    if (SchemaAST.isDeclaration(node)) {
-      const keyed = keyedListOf(node)
-      if (Option.isSome(keyed)) return visit(keyed.value.list)
-      const set = setListOf(node)
-      if (Option.isSome(set)) return visit(set.value.element)
-      const map = mapOf(node)
-      if (Option.isSome(map)) {
-        return Option.orElse(visit(map.value.key), () => visit(map.value.value))
-      }
-      const inner = optionInner(node)
-      if (Option.isSome(inner)) return visit(inner.value)
-      const hidden = redactedInner(node)
-      if (Option.isSome(hidden)) return visit(hidden.value)
-      const fields = classFields(node)
-      if (Option.isSome(fields)) return visit(fields.value)
-      if (node.typeParameters.length === 0) return Option.none()
-      const name = priorAt(node.annotations, 'identifier')
-      return Option.some(
-        `holds a declaration${typeof name === 'string' ? ` (${name})` : ''} whose parameters the whole check cannot walk`,
-      )
-    }
-    const children: ReadonlyArray<SchemaAST.AST> = SchemaAST.isObjects(node)
-      ? concat(
-          map(node.propertySignatures, p => p.type),
-          map(node.indexSignatures, s => s.type),
-        )
-      : SchemaAST.isArrays(node)
-        ? concat(node.elements, node.rest)
-        : SchemaAST.isUnion(node)
-          ? node.types
-          : []
-    for (let at = 0; at < children.length; at++) {
-      const found = visit(children[at]!)
-      if (Option.isSome(found)) return found
-    }
-    return Option.none()
-  }
-  return visit(SchemaAST.toType(ast))
 }

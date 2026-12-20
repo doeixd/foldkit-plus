@@ -12,7 +12,8 @@ import { Text } from '@doeixd/metakit/domain'
 import * as Key from '@doeixd/metakit/key'
 import * as Sql from '@doeixd/metakit/sql'
 import * as Compile from '../src/compile.js'
-import { unwalkable, wholeCheck } from '../src/wholeCheck.js'
+import { wholeCheck } from '../src/wholeCheck.js'
+import { unwalkable } from '../src/wholeCheckWalkable.js'
 
 const field = (name: string) => Path.Segment.Field({ name })
 const failedAt = (outcome: ReturnType<typeof wholeCheck>) =>
