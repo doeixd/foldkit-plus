@@ -37,8 +37,11 @@ export const absentWrites = ['none', 'null', 'omit', 'undefined', 'refused'] as 
 export type AbsentWrite = (typeof absentWrites)[number]
 
 /** Whether `value` names an `AbsentWrite`, as a decoded plan's descriptor gives one. */
-export const isAbsentWrite = (value: unknown): value is AbsentWrite =>
-  absentWrites.some(each => each === value)
+export const isAbsentWrite = (value: unknown): value is AbsentWrite => {
+  // By index: a step runs this, and `some` would be looked up on the prototype when called.
+  for (let i = 0; i < absentWrites.length; i++) if (absentWrites[i] === value) return true
+  return false
+}
 
 /**
  * What a write of `null` gives where the place's key may be left out: the key
