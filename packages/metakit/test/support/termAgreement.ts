@@ -112,14 +112,18 @@ const fromCompiled = (outcome: ReturnType<Compile.Evaluation<unknown, unknown>>)
     : new Node.Refusal({ reason, at: outcome.refusal.at, detail: outcome.refusal.detail })
 }
 
-/** The goal the provers are asked of a term: the term where it is a boolean, else that it has a value. */
-const goalOf = (each: SmallTerm): Node.Node =>
-  each.predicate
-    ? each.node
-    : Node.Call({
-        op: coreOps['bool.not'],
-        args: [Node.Call({ op: coreOps['null.isNull'], args: [each.node] })],
-      })
+/**
+ * The goals the provers are asked of a term: a boolean as itself, and that
+ * the term has a value, which null or a refusal anywhere in the domain makes
+ * false (so a True also claims the term cannot refuse).
+ */
+const goalsOf = (each: SmallTerm): ReadonlyArray<Node.Node> => [
+  ...(each.predicate ? [each.node] : []),
+  Node.Call({
+    op: coreOps['bool.not'],
+    args: [Node.Call({ op: coreOps['null.isNull'], args: [each.node] })],
+  }),
+]
 
 // ---------------------------------------------------------------------------
 // SQL: a table of the environments whose fields a column holds.
@@ -513,7 +517,10 @@ const askFamily = async (
 
       const partials: ReadonlyArray<readonly [string, Env]> = [
         ['nothing', {}],
-        ...(first === undefined ? [] : [[first, { [first]: env[first] }] as const]),
+        // A key the environment leaves out is not known to be anything.
+        ...(first === undefined || !Object.hasOwn(env, first)
+          ? []
+          : [[first, { [first]: env[first] }] as const]),
         ['everything', env],
       ]
       for (const [known, partial] of partials) {
@@ -546,8 +553,7 @@ const askFamily = async (
     }
 
     // The provers: each True replayed at every environment in the domain, each False at its witness.
-    if (each.predicate || family.proveValues) {
-      const goal = goalOf(each)
+    for (const goal of goalsOf(each)) {
       const goalExpr = Expr.fromNode<unknown, boolean | null>(goal)
       replay(
         result,

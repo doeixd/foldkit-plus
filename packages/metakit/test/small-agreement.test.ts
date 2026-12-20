@@ -451,7 +451,8 @@ const sweep = async (
   row: string,
   steps: ReadonlyArray<SmallStep>,
   rowReaders: ReadonlyArray<Reader>,
-  rowKnown: ReadonlyArray<Known> = known,
+  /** The row's own known disagreements: a case of another row's cannot reproduce here. */
+  rowKnown: ReadonlyArray<Known>,
 ): Promise<void> => {
   const started = performance.now()
   const result = tally()
@@ -461,7 +462,7 @@ const sweep = async (
 
 describe('every reader of a step agrees with the reference on every small input', () => {
   it(`absence and the step's stages, within scope ${scope.name}`, async () => {
-    await sweep("absence and the step's stages", smallSteps(scope.schemaSize), readers)
+    await sweep("absence and the step's stages", smallSteps(scope.schemaSize), readers, known)
   }, 600_000)
 
   // Fixed machines, the same in both scopes: their starts and inputs grow with the scope.
@@ -470,11 +471,12 @@ describe('every reader of a step agrees with the reference on every small input'
       'refusal and its order, as steps',
       refusalSteps(),
       readers.filter(reader => reader !== 'SQLite'),
+      [],
     )
   }, 600_000)
 
   it(`numeric and text portability, as steps, within scope ${scope.name}`, async () => {
-    await sweep('numeric and text portability, as steps', portableSteps(), readers)
+    await sweep('numeric and text portability, as steps', portableSteps(), readers, [])
   }, 600_000)
 
   // A bundle writes scalars only, and SQL no struct whole: they decline these by name. No known

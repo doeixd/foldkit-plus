@@ -52,13 +52,6 @@ export interface Family {
   readonly terms: ReadonlyArray<SmallTerm>
   /** The environments' size. */
   readonly valueSize: number
-  /**
-   * Whether the provers are asked that a term which is no boolean has a
-   * value. The read-forms row asks them only its booleans: `null.isNull` of
-   * each read already asks it, and the solver's time per goal is most of a
-   * sweep's.
-   */
-  readonly proveValues: boolean
 }
 
 const call = (id: Node.CoreOpId, ...args: ReadonlyArray<Node.Node>): Node.Node =>
@@ -84,8 +77,10 @@ const term = (label: string, node: Node.Node, predicate = false): SmallTerm => (
 /** The read the Schema gives at `segments`, its forms carried, as `Path.forSchema` builds it. */
 const typedRead = (schema: Schema.Top, segments: ReadonlyArray<string>): Node.Node => {
   let at: unknown = Path.forSchema(schema)
-  for (const segment of segments) at = Reflect.get(at as object, segment)
-  return (at as { readonly node: Node.Node }).node
+  for (const segment of segments)
+    at = typeof at === 'object' && at !== null ? Reflect.get(at, segment) : undefined
+  if (!Path.isPath(at)) throw new Error(`no path at ${segments.join('.')}`)
+  return at.node
 }
 
 /** A read of `segments` carrying no Schema: every position storage. */
@@ -177,7 +172,6 @@ const readFamily = (field: Field, valueSize: number): Family => {
     size: field.size,
     env,
     valueSize,
-    proveValues: false,
     terms: [
       ...readsOf(field, typedRead(env, ['a']), 'a'),
       ...readsOf(field, storageRead(['a']), 'storage a'),
@@ -197,7 +191,6 @@ const nestedFamily = (
     size: field.size + 1 + parent.size,
     env,
     valueSize,
-    proveValues: false,
     terms: [
       ...readsOf(field, typedRead(env, ['p', 'a']), 'p.a'),
       ...readsOf(field, storageRead(['p', 'a']), 'storage p.a'),
@@ -324,7 +317,6 @@ export const refusalFamilies = (size: number, valueSize: number): ReadonlyArray<
       size,
       env: RefusalEnv,
       valueSize,
-      proveValues: true,
       terms,
     },
   ]
@@ -340,7 +332,11 @@ const numberTerms = (at: Node.Node, name: string): ReadonlyArray<SmallTerm> => [
   term(`-${name}`, call('num.neg', at)),
   term(`${name} * 2`, call('num.mul', at, lit(2))),
   term(`${name} < 0`, call('ord.lt', at, lit(0)), true),
+  term(`${name} + 0 < 0`, call('ord.lt', call('num.add', at, lit(0)), lit(0)), true),
   term(`${name} = 0`, call('eq.is', at, lit(0)), true),
+  // One candidate: what partial evaluation may rewrite into `eq.is` or `eq.equals` (#907).
+  term(`${name} in [0]`, call('eq.in', at, lit([0])), true),
+  term(`${name} among [0]`, call('eq.among', at, lit([0])), true),
 ]
 
 /** The terms that screen a text at `at`: bare, equality, order, length, joining and a `Match`. */
@@ -349,6 +345,8 @@ const textTerms = (at: Node.Node, name: string): ReadonlyArray<SmallTerm> => [
   term(`${name} = ""`, call('eq.is', at, lit('')), true),
   term(`${name} = "\\uFFFD"`, call('eq.is', at, lit(String.fromCharCode(0xfffd))), true),
   term(`${name} < "a"`, call('str.lt', at, lit('a')), true),
+  term(`${name} in [""]`, call('eq.in', at, lit([''])), true),
+  term(`${name} among [""]`, call('eq.among', at, lit([''])), true),
   term(`len(${name})`, call('str.len', at)),
   term(`${name} ++ ""`, call('str.concat', at, lit(''))),
   term(
@@ -370,7 +368,6 @@ const portable = (
     size: 1,
     env,
     valueSize,
-    proveValues: true,
     terms: terms(env),
   }
 }
@@ -427,8 +424,9 @@ export const portabilityFamilies = (valueSize: number): ReadonlyArray<Family> =>
     ),
     // A literal holds each atom: the term is the same at every environment.
     portable(
+      // `v` is read by no term; it gives SQL a table to select the literals over.
       'Literal',
-      Schema.Null,
+      Schema.Int,
       () => [...literals(numberAtoms, numberTerms), ...literals(textAtoms, textTerms)],
       0,
     ),

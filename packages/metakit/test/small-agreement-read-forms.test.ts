@@ -27,7 +27,8 @@ const refused = (answer: Answer): boolean => answer.kind === 'value' && Node.isR
 const known: ReadonlyArray<Known> = [
   {
     issue: 913,
-    readers: ['Compile.expr'],
+    // The readers whose answers are claimed over `covers`: the compiled term, and each prover's True.
+    readers: ['Compile.expr', 'Abstract.checkInvariant', 'Prove.invariant'],
     cases: [
       {
         name: "covers admits an Effect Option at an Unknown place, which the 'value' read refuses",
