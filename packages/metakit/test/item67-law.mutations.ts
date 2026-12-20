@@ -13,8 +13,8 @@ export default [
     edits: [
       {
         file: '../src/ops/residualize.ts',
-        find: '    ? [args[0]!, ...nextArgs.slice(1)]',
-        replace: '    ? nextArgs',
+        find: '          ? [args[0]!, ...visited.slice(1)]',
+        replace: '          ? visited',
       },
     ],
     // conformance.test.ts's `arr.with` case kills it too (a null written at a text element).

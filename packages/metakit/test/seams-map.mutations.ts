@@ -183,6 +183,21 @@ export default [
       tests,
     },
   ]),
+  // #897: residualize and the judge each given back their own rule for the operand kept whole.
+  ...['ops/residualize.ts', 'ops/judge.ts'].map(file => ({
+    name: `read forms: a rule for the kept operand restored in ${file} is caught`,
+    edits: [
+      {
+        file: './seams-map.test.ts',
+        find: sourcesAnchor,
+        replace: plant(
+          file,
+          'const keepAgain = (op: never, given: never) => readsArgNodes(op) && nodeListAst(given)',
+        ),
+      },
+    ],
+    tests,
+  })),
   {
     name: 'key identity: an own copy cell whose copy is gone is caught',
     edits: [

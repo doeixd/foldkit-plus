@@ -31,6 +31,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the text predicates moved onto one leaf (`portable.ts`, #899): each reader refuses a NUL and reads a lone surrogate as U+FFFD where it did, in the same words, so no stored answer changes',
       },
+      {
+        version: '3',
+        hash: '09aaf9c46cff5b4888efc1ba8025e31f28800930843b3de5334db9beb99591aa',
+        unchanged:
+          'residualize and the judge ask one rule for the list operand they keep whole (`keepsGivenOperand`, `ops/eval.ts`, #897); it answers as both copies did on every call (the judge`s "a part is open" was residualize`s caller`s "not every argument known"), so no residual, verdict or pass output changes',
+      },
     ],
   },
   {
@@ -69,6 +75,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'aaa1a627cb23b5485f85fe89e31435f64855720d2f1f6197bfe98231410477e0',
         unchanged:
           '#892: Rec.make, Transition.replace and Machine.each ask absentWriteOf whether a null leaves a key out; what changes is the field spec those builders write into a definition (its omitNull), so an affected definition, and every key over it, changes with it, and no answer stored under an unchanged key changes',
+      },
+      {
+        version: '+prove@7 1',
+        hash: 'cd4005c332817101a35ed1833fc331c28d9df7e845ac1dc58ed7062a29d8dfb4',
+        unchanged:
+          'residualize and the judge ask one rule for the list operand they keep whole (`keepsGivenOperand`, `ops/eval.ts`, #897); it answers as both copies did on every call (the judge`s "a part is open" was residualize`s caller`s "not every argument known"), so no residual, verdict or pass output changes',
       },
     ],
   },
@@ -186,6 +198,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '#892: Rec.make, Transition.replace and Machine.each ask absentWriteOf whether a null leaves a key out; what changes is the field spec those builders write into a definition (its omitNull), so an affected definition, and every key over it, changes with it, and no answer stored under an unchanged key changes',
       },
+      {
+        version: '2,2,2 2',
+        hash: '71292f884861b673233e8dfb8b0560472188e90c9d3329d394a6b8927b08a096',
+        unchanged:
+          'residualize and the judge ask one rule for the list operand they keep whole (`keepsGivenOperand`, `ops/eval.ts`, #897); it answers as both copies did on every call (the judge`s "a part is open" was residualize`s caller`s "not every argument known"), so no residual, verdict or pass output changes',
+      },
     ],
   },
   {
@@ -216,6 +234,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '#892: Rec.make, Transition.replace and Machine.each ask absentWriteOf whether a null leaves a key out; what changes is the field spec those builders write into a definition (its omitNull), so an affected definition, and every key over it, changes with it, and no answer stored under an unchanged key changes',
       },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: 'cbb7a5c74ee85c5d2ee2dbf4766e03641e18b749b01c14abfea9b74b061ab210',
+        unchanged:
+          'residualize and the judge ask one rule for the list operand they keep whole (`keepsGivenOperand`, `ops/eval.ts`, #897); it answers as both copies did on every call (the judge`s "a part is open" was residualize`s caller`s "not every argument known"), so no residual, verdict or pass output changes',
+      },
     ],
   },
   {
@@ -244,6 +268,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '4fd8f48528399737eb78e2a0d4f71e7a65854d740b1aa44d4e1beea4c33ced79',
         unchanged:
           '#892: Rec.make, Transition.replace and Machine.each ask absentWriteOf whether a null leaves a key out; what changes is the field spec those builders write into a definition (its omitNull), so an affected definition, and every key over it, changes with it, and no answer stored under an unchanged key changes',
+      },
+      {
+        version: '2',
+        hash: 'fecb69da59d137faba98f953358278e5966b41b96b75ab47ebf185450aaa6b2e',
+        unchanged:
+          'residualize and the judge ask one rule for the list operand they keep whole (`keepsGivenOperand`, `ops/eval.ts`, #897); it answers as both copies did on every call (the judge`s "a part is open" was residualize`s caller`s "not every argument known"), so no residual, verdict or pass output changes',
       },
     ],
   },

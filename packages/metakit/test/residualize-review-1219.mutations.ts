@@ -125,23 +125,14 @@ export default [
     name: 'H5: the list operand is kept only where its residual is a literal',
     edits: [
       {
-        file: '../src/ops/residualize.ts',
-        find: "  !Node.$is('Path')(nextArgs[0]!) &&",
-        replace: "  Node.$is('Lit')(nextArgs[0]!) &&",
+        file: '../src/ops/eval.ts',
+        find: '  !view.isRead(left[0]!) &&',
+        replace: '  Option.isSome(view.known(left[0]!)) &&',
       },
     ],
-    tests,
-  },
-  {
-    name: 'H5: the judge keeps the list operand only where it is known',
-    edits: [
-      {
-        file: '../src/ops/judge.ts',
-        find: '  !(isLeftover(judged[0]) && judged[0].path !== undefined) &&',
-        replace: '  !isLeftover(judged[0]) &&',
-      },
-    ],
-    tests: ['packages/metakit/test/lean-judge.differential.test.ts'],
+    // One rule for residualize and the judge (#897): the lean judge's differential cannot see a
+    // change both readers share, so the rule's own table holds it beside residualize's agreement.
+    tests: [...tests, 'packages/metakit/test/kept-operand.test.ts'],
   },
   {
     name: 'L1: the judge reads a path without the read-once walk',

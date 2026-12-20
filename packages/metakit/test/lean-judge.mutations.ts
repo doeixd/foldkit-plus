@@ -116,8 +116,8 @@ export default [
   ),
   mutation(
     'a list operand written through its Schema is taken by its value, as residualize does not (5b3de98f6)',
-    '    ? [leftoverOfNode(args[0]!, foreign), ...judged.slice(1)]',
-    '    ? judged',
+    '          ? [leftoverOfNode(args[0]!, foreign), ...parts.slice(1)]',
+    '          ? parts',
   ),
   mutation('a kept operand reads nothing', '    readsOfTerm(node),\n', '    Option.some([]),\n'),
 ]

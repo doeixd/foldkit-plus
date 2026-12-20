@@ -14,6 +14,7 @@ import { formAt, heldAt } from '../heldRead.js'
 import { isHeldList, rowAtSegment } from '../pathStore.js'
 import { copyRead, listRead, onTheWay } from '../readOnce.js'
 import { type Copying, fieldOnce, isStop, reading, type Stop } from '../copyWalk.js'
+import { nodeListAst } from '../nodeListAst.js'
 import { applyForeign } from './foreignCall.js'
 import { formatValue } from './format.js'
 
@@ -175,6 +176,31 @@ type CallAwareOp = Node.Op & {
 /** Whether `op` reads its argument nodes as well as their values (`arr.with`, `arr.append`: the list's Schema). */
 export const readsArgNodes = (op: Node.Op): boolean =>
   (op as CallAwareOp).evaluateCall !== undefined
+
+/**
+ * Whether a call left partly known keeps its list operand as `given` in what
+ * is left, in place of what is left of it (`left[0]`, seen through `view`):
+ * the op writes through that operand's Schema (`readsArgNodes`), an operand is
+ * still open, and what is left of the list operand is no read. A read alone
+ * carries its Schema whatever is known; a value, or an open term that may
+ * hold one (an `If` whose arms were read, an `arr.at` or `keep` of a known
+ * list), would drop it, and the residual would write as the call does not
+ * (a null a text element refuses, a set element not kept a set). A call
+ * known whole folds with its given nodes (`applyCallOp`), so it is not this
+ * case. Residualize and the judge both ask it, each through its own view.
+ */
+export const keepsGivenOperand = <T>(
+  view: Node.View<T>,
+  op: Node.AnyOp,
+  given: ReadonlyArray<Node.Node>,
+  left: ReadonlyArray<T>,
+): boolean =>
+  !Node.isForeign(op) &&
+  readsArgNodes(op) &&
+  left.length > 0 &&
+  left.some(part => Option.isNone(view.known(part))) &&
+  !view.isRead(left[0]!) &&
+  Option.isSome(nodeListAst(given[0]!))
 
 /** Apply `op` to evaluated `values`, handing `args` nodes to Schema-aware list builders (`arr.with`, `arr.append`). */
 export const applyCallOp = (

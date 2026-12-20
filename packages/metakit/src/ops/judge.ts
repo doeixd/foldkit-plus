@@ -11,12 +11,11 @@ import {
   applyCallOp,
   evalNode,
   ifArm,
+  keepsGivenOperand,
   matchArm,
   normalizeRead,
-  readsArgNodes,
   type ForeignImplementations,
 } from './eval.js'
-import { nodeListAst } from '../nodeListAst.js'
 import { foreignCallsIn, holdsOpaque } from '../nodeReads.js'
 import {
   createEvidenceTracker,
@@ -101,27 +100,6 @@ const nodeCannotRefuse = (node: Node.Node): boolean =>
           node.op,
           node.args.map(arg => [nodeCannotRefuse(arg), kindOf(arg)] as const),
         ))
-
-/**
- * The parts of a call left partly open, with its list operand kept whole where the op writes
- * through that operand's Schema and what is left of it is not a read (a value, or an open term
- * that may have dropped it), as residualize keeps it (`keepReadOperand`): what is left reads that
- * operand again.
- */
-const keptOperand = (
-  op: Node.AnyOp,
-  args: ReadonlyArray<Node.Node>,
-  judged: ReadonlyArray<unknown>,
-  foreign: ForeignImplementations,
-): ReadonlyArray<unknown> =>
-  !Node.isForeign(op) &&
-  readsArgNodes(op) &&
-  judged.length > 0 &&
-  !(isLeftover(judged[0]) && judged[0].path !== undefined) &&
-  judged.some(isLeftover) &&
-  Option.isSome(nodeListAst(args[0]!))
-    ? [leftoverOfNode(args[0]!, foreign), ...judged.slice(1)]
-    : judged
 
 /**
  * What a partly known environment settles a node to: its value (null or a
@@ -213,12 +191,10 @@ const settleWithTracker = (
           ),
         ),
       Call: ({ op, args }) => {
-        const judged = keptOperand(
-          op,
-          args,
-          args.map(arg => visit(arg, env, activeFacts, inBranch)),
-          foreign,
-        )
+        const parts = args.map(arg => visit(arg, env, activeFacts, inBranch))
+        const judged = keepsGivenOperand(view, op, args, parts)
+          ? [leftoverOfNode(args[0]!, foreign), ...parts.slice(1)]
+          : parts
         if (nullBesideUnrefused(view, op, judged)) return null
         const known = !judged.some(isLeftover)
         const builtNode = (): Node.Call | undefined =>

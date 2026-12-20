@@ -21,9 +21,9 @@ import {
   applyCallOp,
   evalNode,
   ifArm,
+  keepsGivenOperand,
   matchArm,
   normalizeRead,
-  readsArgNodes,
   type ForeignImplementations,
 } from './eval.js'
 import {
@@ -65,29 +65,6 @@ import { nullBesideUnrefused, rewrite } from './laws.js'
 import { lookupHeld, lookupPartial, lookupRead } from './partial.js'
 import { reading } from '../copyWalk.js'
 import type { ForeignRewritePolicy } from './rewritePolicy.js'
-import { nodeListAst } from '../nodeListAst.js'
-
-/**
- * The arguments of a call left partly unknown, with the list operand kept as given where the op
- * writes through that node's Schema (`arr.with`, `arr.append`) and its residual is not a read,
- * which alone carries a Schema whatever is known: a literal, or a node that may hold one (an `If`
- * whose arms were read, an `arr.at` or `keep` of a known list) would drop it. The residual writes
- * as the call does, refusing the null a text element refuses and keeping a set element a set.
- * The judge keeps the same operand (`keptOperand`). A call whose arguments are all known folds
- * with its given nodes (`applyCallOp`), so it is not this case.
- */
-const keepReadOperand = (
-  op: Node.AnyOp,
-  args: ReadonlyArray<Node.Node>,
-  nextArgs: ReadonlyArray<Node.Node>,
-): ReadonlyArray<Node.Node> =>
-  !Node.isForeign(op) &&
-  readsArgNodes(op) &&
-  nextArgs.length > 0 &&
-  !Node.$is('Path')(nextArgs[0]!) &&
-  Option.isSome(nodeListAst(args[0]!))
-    ? [args[0]!, ...nextArgs.slice(1)]
-    : nextArgs
 
 const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> =>
   Node.$is('Path')(node)
@@ -244,9 +221,9 @@ const runSpecialize = (
         }),
       Call: ({ op, args }) => {
         const visited = args.map(arg => visit(arg, env, activeFacts, inBranch))
-        const nextArgs = visited.every(Node.$is('Lit'))
-          ? visited
-          : keepReadOperand(op, args, visited)
+        const nextArgs = keepsGivenOperand(residual, op, args, visited)
+          ? [args[0]!, ...visited.slice(1)]
+          : visited
         discardPendingTotals(trace)
         if (nullBesideUnrefused(residual, op, nextArgs)) {
           flushPendingTotals(trace)
