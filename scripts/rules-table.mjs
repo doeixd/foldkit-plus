@@ -116,4 +116,6 @@ export const CI_ONLY = {
     'behaviour of the operations over awkward values, not a scan of the source',
   'packages/metakit/test/kernel-step4b.test.ts':
     'behaviour of the step-4 meanings in every reader, not a scan of the source',
+  'packages/metakit/test/key-kernel.test.ts':
+    "behaviour: every reader's row key against evaluation's, not a scan of the source",
 }
