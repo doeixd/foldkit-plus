@@ -55,21 +55,6 @@ const known: ReadonlyArray<Known> = [
       },
     ],
   },
-  {
-    issue: 914,
-    readers: ['Prove.invariant'],
-    cases: [
-      {
-        name: "a False's witness drops a present record that holds no field",
-        is: found =>
-          /null\.isNull\((storage )?(a|p|p\.a)\)$/.test(found.label) &&
-          found.want.kind === 'value' &&
-          found.want.value === true &&
-          found.got.kind === 'refused' &&
-          found.got.why.startsWith('False'),
-      },
-    ],
-  },
 ]
 
 describe("every reader of a value's read forms agrees with the reference on every small input", () => {

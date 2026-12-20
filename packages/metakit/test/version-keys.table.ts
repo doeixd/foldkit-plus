@@ -155,6 +155,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '#903: the plain Option rule has one home, the leaf `plainOption.ts`, read by the equality kernel, the lowered pages and the observed-write readers; the kernel and the lowered pages read it as they did, and an observed write is revived by it, so a record with a symbol key beside the form is no longer an Option, which JSON never writes: no stored answer changes',
       },
+      {
+        version: '+prove@7 1',
+        hash: '032906b72d42ca6f871b8373851e0baf70586f9f18f499261b939918cfc9a99e',
+        unchanged:
+          '#914: a False`s witness names a present record whose fields are all left out (`readModel`, `prove/witness.ts`); only the witness a False reports changes, the replay that decides it runs on the model`s whole environment as before, and only a True is kept, so no stored answer changes',
+      },
     ],
   },
   {

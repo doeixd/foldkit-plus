@@ -254,17 +254,26 @@ export const readModel = (
   }
   // The deepest first, so a record inside an Option is whole before it is wrapped.
   for (const segments of [...wrapped].reverse()) write(segments, Option.some(read(segments)))
+  const below = (outer: ReadonlyArray<string>, segments: ReadonlyArray<string>): boolean =>
+    outer.length < segments.length && outer.every((segment, i) => segments[i] === segment)
   const inside = (segments: ReadonlyArray<string>): boolean =>
-    wrapped.some(
-      outer =>
-        outer.length < segments.length && outer.every((segment, i) => segments[i] === segment),
-    )
+    wrapped.some(outer => below(outer, segments))
   // Each value is what the Schema admits there, an Option as an Option, so the witness replays
   // through the Schemas; a field inside an Option is named by the Option, whole.
   const flat: Record<string, unknown> = {}
   // A list's elements are named by the list, whole.
-  for (const [name, info] of named) {
-    if (!inside(info.segments) && info.element === undefined) flat[name] = read(info.segments)
+  const shown = named.filter(([, info]) => !inside(info.segments) && info.element === undefined)
+  for (const [name, info] of shown) flat[name] = read(info.segments)
+  // A present record is named by its fields; one that names none (each left out) is named itself,
+  // or the witness would leave it out, and replay it as absent where the model holds it present.
+  for (const [name, info] of [...byDepth].reverse()) {
+    if (info.sort !== 'struct' || info.isOption || info.element !== undefined) continue
+    if (inside(info.segments) || shown.some(([, each]) => below(info.segments, each.segments)))
+      continue
+    const record = read(info.segments)
+    if (typeof record !== 'object' || record === null || Option.isOption(record)) continue
+    flat[name] = record
+    shown.push([name, info])
   }
   return Option.some({ env, flat })
 }

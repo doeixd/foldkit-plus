@@ -26,6 +26,22 @@ export default [
     "if (own.as !== 'omit') named.push([name, info])",
     "if (own.as !== 'omit' && info.sort !== 'struct') named.push([name, info])",
   ),
+  {
+    name: 'a present record that names no field is left out of the witness (#914)',
+    edits: [
+      {
+        file: '../src/prove/witness.ts',
+        find: '    flat[name] = record\n',
+        replace: '\n',
+      },
+    ],
+    tests: [...tests, 'packages/metakit/test/small-agreement-read-forms.test.ts'],
+  },
+  edit(
+    'a present record inside a present record names neither (#914)',
+    'shown.push([name, info])',
+    'void 0',
+  ),
   edit(
     'a present record inside an Option is left out of the witness',
     "if (info.sort !== 'struct' || info.isOption) named.push([name, info])",

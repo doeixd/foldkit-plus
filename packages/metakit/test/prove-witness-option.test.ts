@@ -14,6 +14,7 @@ import * as Policy from '../src/policy.js'
 import * as Prove from '../src/prove.js'
 import * as Transition from '../src/transition.js'
 import * as Verdict from '../src/verdict.js'
+import { show } from './support/holdLaw.js'
 import { refusedInvalid } from './support/refusedInvalid.js'
 import { under } from './support/witness.js'
 
@@ -175,4 +176,68 @@ describe('the other provers give an Option field the same shape', () => {
     const stepped = Transition.step(copy, before, {})
     expect(refusedInvalid(stepped)).toBe(true)
   }, 30_000)
+})
+
+// A present value with nothing inside it is still present: left out of the witness it replays as absent (#914).
+describe('a witness keeps a present value that holds nothing', () => {
+  /** `null.isNull(p)`, refuted only where `p` holds a value, which the witness must keep. */
+  const refuted = <S extends Schema.Top>(
+    label: string,
+    env: S,
+    absent: (s: Path.PathAccessor<S['Type'], S['Type']>) => Expr.Expr<S['Type'], boolean>,
+  ) => ({
+    label,
+    run: async () => {
+      const isAbsent = absent(Path.forSchema(env))
+      const witness = witnessOf(await Effect.runPromise(Prove.invariant(env, isAbsent, options)))
+      const replayed = under(
+        Object.fromEntries(Object.entries(witness).map(([k, v]) => [`s.${k}`, v])),
+        's',
+      )
+      if (!Schema.is(env)(replayed))
+        throw new Error(`the Schema refuses ${JSON.stringify(witness)}`)
+      const names = Object.keys(witness)
+      expect(
+        names.filter(name => name === 'p' || name.startsWith('p.')),
+        show(witness),
+      ).not.toEqual([])
+      expect(Result.getOrUndefined(Expr.evalResult(isAbsent, replayed))).toBe(false)
+      // Each value is named once: no name is another's record.
+      expect(names.filter(name => names.some(other => other.startsWith(`${name}.`)))).toEqual([])
+    },
+  })
+  const Empty = Schema.Struct({ a: Schema.optionalKey(Schema.Int) })
+
+  it.each([
+    refuted(
+      'a record whose every field is left out, under optionalKey',
+      Schema.Struct({ p: Schema.optionalKey(Empty) }),
+      s => Opt.isNone(s.p),
+    ),
+    refuted(
+      'a record whose every field may be undefined, under optional',
+      Schema.Struct({ p: Schema.optional(Schema.Struct({ a: Schema.optional(Schema.Int) })) }),
+      s => Opt.isNone(s.p),
+    ),
+    refuted(
+      'a nullable record under optionalKey',
+      Schema.Struct({ p: Schema.optionalKey(Schema.NullOr(Empty)) }),
+      s => Opt.isNone(s.p),
+    ),
+    refuted(
+      'a record inside a present record',
+      Schema.Struct({ p: Schema.optionalKey(Schema.Struct({ q: Empty })) }),
+      s => Opt.isNone(s.p),
+    ),
+    refuted(
+      'an empty list under optionalKey',
+      Schema.Struct({ p: Schema.optionalKey(Schema.Array(Schema.Int)) }),
+      s => Opt.isNone(s.p),
+    ),
+    refuted(
+      'an Option under optionalKey',
+      Schema.Struct({ p: Schema.optionalKey(Schema.Option(Schema.Int)) }),
+      s => Opt.isNone(s.p),
+    ),
+  ])('Prove.invariant of "it is absent", refuted: $label', ({ run }) => run(), 30_000)
 })
