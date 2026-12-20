@@ -272,6 +272,7 @@ const kernelClasses = {
     readsOfTerm: reader,
     reduceProperties: laws,
     residualizeNode: reader,
+    same: reader,
     sameAnswer: reader,
     sameLawAnswer: reader,
     settleNode: reader,

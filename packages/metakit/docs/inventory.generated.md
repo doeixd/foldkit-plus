@@ -429,6 +429,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `readsOfTerm` | const | boundary: reader |
 | `reduceProperties` | const | boundary: laws a reader may rewrite by |
 | `residualizeNode` | const | boundary: reader |
+| `same` | const | boundary: reader |
 | `sameAnswer` | const | boundary: reader |
 | `sameLawAnswer` | const | boundary: reader |
 | `settleNode` | const | boundary: reader |

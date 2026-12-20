@@ -42,7 +42,7 @@ import type {
   StatesSpec,
 } from './machineMakeStateTypes.js'
 import { checkedState } from './machineStart.js'
-import { sameAnswer } from './ops/sameAnswer.js'
+import { same } from './nodeText.js'
 import * as Path from './path.js'
 import { assertLiftablePath, lift as liftTransition } from './transitionLift.js'
 import type * as Transition from './transitionShape.js'
@@ -188,12 +188,12 @@ const samePlacement = (left: Placement, right: Placement): boolean =>
 
 /**
  * Whether a written value leaves a child at its start: the language's equality
- * of the two plain values (`-0` as `0`, a lone surrogate as U+FFFD), asked of
- * its public referee, since every reader of the child reads them alike. The
- * hold rebuilds each held form from the Schema, so both sides are compared plain.
+ * of the two plain values (`-0` as `0`, a lone surrogate as U+FFFD), since every
+ * reader of the child reads them alike. The hold rebuilds each held form from
+ * the Schema, so both sides are compared plain.
  */
 const isStart = (value: unknown, start: unknown): boolean =>
-  sameAnswer(plainHeld(value), plainHeld(start))
+  same(plainHeld(value), plainHeld(start))
 
 const recMakeEntries = (
   node: Node.Node,

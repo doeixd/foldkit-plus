@@ -107,6 +107,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '#901: the history and journal readers ask one recogniser of the redaction marker (exactly its one own key, as it is written); no history or journal this build wrote holds a marker with another key, and no proof reads one, so no stored answer changes',
       },
+      {
+        version: '+prove@7 1',
+        hash: 'fcae16d68824284fd6b3ec990e3456d23e4ef105262c6be591299eecc4572871',
+        unchanged:
+          'machineMake.ts asks the kernel`s same, now published in /build, where it asked the referee (#893): the two agree on the plain values it compares; no kept proof is of a composition',
+      },
     ],
   },
   {
@@ -241,6 +247,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'EVALUATION_VERSION 4 (#915) is part of every key this row`s answers are kept under (`proofKey` for a kept proof, `Target.identity` for a lowering), so each answer kept before is retired by it; this row`s code moved with the writer`s plan that leaves an undeclared key out (`closed`, the row-local keyed path, a migration held by that plan)',
       },
+      {
+        version: '2,2,2 2',
+        hash: '277439c87c546f8ae5803ef97a7dda91f000457aa8b334184ad4b1caf8745607',
+        unchanged:
+          'build.ts also exports the kernel`s same (#893); no SQL pass calls it',
+      },
     ],
   },
   {
@@ -323,6 +335,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'a9b090e057aa0087d444918b5a295d8d9acebf064ecc4cc81a165c0b34d71df4',
         unchanged:
           'EVALUATION_VERSION 4 (#915) is part of every key this row`s answers are kept under (`proofKey` for a kept proof, `Target.identity` for a lowering), so each answer kept before is retired by it; this row`s code moved with the writer`s plan that leaves an undeclared key out (`closed`, the row-local keyed path, a migration held by that plan)',
+      },
+      {
+        version: '2',
+        hash: 'e19df7d1adf70b9e58f991cf517b6a29200f73fc3ab58cfcced15272d37f4bbb',
+        unchanged:
+          'build.ts also exports the kernel`s same (#893); the write-check pass does not call it',
       },
     ],
   },

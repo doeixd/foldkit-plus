@@ -10,7 +10,7 @@ export default [
     edits: [
       {
         file: '../src/machineMake.ts',
-        find: '  sameAnswer(plainHeld(value), plainHeld(start))',
+        find: '  same(plainHeld(value), plainHeld(start))',
         replace: '  Object.is(plainHeld(value), plainHeld(start))',
       },
     ],

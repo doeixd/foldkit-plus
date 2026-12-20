@@ -198,6 +198,7 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `readsOfTerm` | base | The reads of a term with the binder each bound read names, so a reader can tell an element's fields from the state's. |
 | `reduceProperties` | base | A `reduce` fold's properties from its operation's claims, under the rewrite policy (decision 46); in `ops/` so a page maintaining a reduce reaches the claim gate without the property table. |
 | `residualizeNode` | base | Simplifies a node using known inputs and preserves what remains to evaluate. |
+| `same` | base | The language's equality of two values (`semantics.md`, "Equality"): text after its lone surrogates become U+FFFD, `-0` as `0`, an `Option` in either form by what it holds. A module outside the kernel that compares two values asks it. |
 | `sameAnswer` | base | The referee of agreement: two answers of one term are one where the values are equal by the kernel's equality and held in one runtime form, or the refusals share reason and place. |
 | `sameLawAnswer` | base | The referee of a law: as `sameAnswer`, but two refusals need only share a reason, since a law's two sides are different terms. |
 | `settleNode` | base | Reports whether partial evaluation settled a node's value. |

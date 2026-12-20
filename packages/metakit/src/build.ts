@@ -73,7 +73,7 @@ export {
   type ForeignImplementations,
 } from './ops/eval.js'
 export { compareCanonical } from './nodeOrder.js'
-export { readHeld } from './nodeText.js'
+export { readHeld, same } from './nodeText.js'
 export { isPlainObject } from './plain.js'
 export { ARRAY_INDEX } from './pathStore.js'
 export { readOf as pathReadOf } from './pathSchema.js'
