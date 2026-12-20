@@ -1,0 +1,328 @@
+/**
+ * Every small state Schema and the small machine over it, for the agreement
+ * on every small input (W12 item 74 (a)): each field kind, each absence form
+ * and each pair of them, nesting to two levels, one union, one list and one
+ * record, up to a size; and the steps that write the field's place, run from
+ * every start and input `enumerateForSchema` gives up to a size, the Schemas
+ * admitting some and refusing others.
+ *
+ * A Schema's size is one for each field kind (two for the union, the list and
+ * the record, which hold another), one for each absence form around it, one
+ * for the record a nested place sits in and one for that record's form. The
+ * scope's two sizes are the only knobs (item 74's Seams).
+ *
+ * Each step's state and input are typed as the widest records its paths
+ * compile against (`Flat`, `Nested`), so a start its Schema refuses is still
+ * of its type; a value that is not (a start that is no record) is one no
+ * caller can pass, and the guards beside each step tell it apart.
+ */
+import { Opt, Transition } from '@doeixd/metakit'
+import type { NoSupplied } from '@doeixd/metakit'
+import { Option, Schema } from 'effect'
+import { enumerateForSchema } from '../../src/conformanceEnumerate.js'
+
+/** How far the enumerators go: the largest state Schema, and the largest start and input. */
+export interface Scope {
+  readonly name: string
+  readonly schemaSize: number
+  readonly valueSize: number
+}
+
+type Value = Schema.Codec<unknown>
+
+/** A field's Schema before any absence form, with the literal a write of it stores. */
+interface Kind {
+  readonly label: string
+  readonly schema: Value
+  readonly size: number
+  readonly literal: unknown
+}
+
+const kinds: ReadonlyArray<Kind> = [
+  { label: 'Int', schema: Schema.Int, size: 1, literal: 1 },
+  { label: 'String', schema: Schema.String, size: 1, literal: 'x' },
+  { label: 'Boolean', schema: Schema.Boolean, size: 1, literal: false },
+  {
+    label: 'Union(Int, String)',
+    schema: Schema.Union([Schema.Int, Schema.String]),
+    size: 2,
+    literal: 'x',
+  },
+  { label: 'Array(Int)', schema: Schema.Array(Schema.Int), size: 2, literal: [1] },
+  {
+    label: 'Record(String, Int)',
+    schema: Schema.Record(Schema.String, Schema.Int),
+    size: 2,
+    literal: { k: 1 },
+  },
+]
+
+/** An absence form a field's Schema is wrapped in. */
+interface Form {
+  readonly label: string
+  readonly wrap: (inner: Value) => Value
+}
+
+/** The forms a value's Schema holds, which may sit inside another. */
+const innerForms: ReadonlyArray<Form> = [
+  { label: 'NullOr', wrap: inner => Schema.NullOr(inner) },
+  { label: 'UndefinedOr', wrap: inner => Schema.UndefinedOr(inner) },
+  { label: 'Option', wrap: inner => Schema.Option(inner) },
+]
+
+/** The forms a key may have, outermost: the key's own two, then the value's. */
+const outerForms: ReadonlyArray<Form> = [
+  { label: 'optionalKey', wrap: inner => Schema.optionalKey(inner) },
+  { label: 'optional', wrap: inner => Schema.optional(inner) },
+  ...innerForms,
+]
+
+/** No form, one form, or a pair of two different forms, the outer one first. */
+const formChains: ReadonlyArray<ReadonlyArray<Form>> = [
+  [],
+  ...outerForms.map(form => [form]),
+  ...outerForms.flatMap(outer =>
+    innerForms.filter(inner => inner.label !== outer.label).map(inner => [outer, inner]),
+  ),
+]
+
+/** A field's Schema: a kind inside a chain of absence forms. */
+export interface Field {
+  readonly label: string
+  readonly schema: Value
+  readonly size: number
+  readonly kind: string
+  readonly forms: ReadonlyArray<string>
+  readonly literal: unknown
+}
+
+/** Every field whose Schema is at most `size`. */
+export const fieldsUpTo = (size: number): ReadonlyArray<Field> =>
+  kinds.flatMap(kind =>
+    formChains
+      .filter(chain => kind.size + chain.length <= size)
+      .map(chain => ({
+        label: chain.reduceRight((inner, form) => `${form.label}(${inner})`, kind.label),
+        schema: chain.reduceRight((inner, form) => form.wrap(inner), kind.schema),
+        size: kind.size + chain.length,
+        kind: kind.label,
+        forms: chain.map(form => form.label),
+        literal: kind.literal,
+      })),
+  )
+
+type Flat = { readonly a?: unknown }
+type Nested = { readonly p?: Flat | Option.Option<Flat> | null | undefined }
+type In = { readonly v?: unknown }
+type NoInput = Readonly<Record<never, never>>
+
+const NoInputSchema: Schema.Codec<NoInput> = Schema.Struct({})
+
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) && !Option.isOption(value)
+
+const isFlat = (value: unknown): value is Flat => isRecord(value)
+const isIn = (value: unknown): value is In => isRecord(value)
+const isNoInput = (value: unknown): value is NoInput => isRecord(value)
+const isNested = (value: unknown): value is Nested => {
+  if (!isRecord(value)) return false
+  const p = value['p']
+  return (
+    p === undefined ||
+    p === null ||
+    isRecord(p) ||
+    (Option.isOption(p) && Option.match(p, { onNone: () => true, onSome: isRecord }))
+  )
+}
+
+/** A step's Schemas, and whether a value is of the type its state and input take. */
+export interface Typed<S, I> {
+  readonly state: Schema.Codec<S>
+  readonly input: Schema.Codec<I>
+  readonly isState: (value: unknown) => value is S
+  readonly isInput: (value: unknown) => value is I
+}
+
+/** What a reader is asked of a step, given the step with its own types. */
+export type Use<R> = <S, I>(
+  transition: Transition.Transition<S, I, never, NoSupplied>,
+  typed: Typed<S, I>,
+) => R
+
+/** A step of a small machine and what it is named by. */
+export interface SmallStep {
+  readonly label: string
+  /** The size of its state Schema. */
+  readonly size: number
+  readonly stateSchema: Schema.Top
+  readonly inputSchema: Schema.Top
+  /** One field `a` at the top, or `a` in a record `p`. */
+  readonly nested: boolean
+  readonly field: Field
+  /** Asks `use` of the step and its Schemas, with their types. */
+  readonly use: <R>(use: Use<R>) => R
+}
+
+/**
+ * The step `make` gives, or none where `Transition.make` refuses the
+ * definition by name (a write into a nested `Option`): the reference then
+ * runs nothing, so no reader is asked.
+ */
+const stepOf = <S, I>(
+  shape: Omit<SmallStep, 'use' | 'stateSchema' | 'inputSchema'>,
+  typed: Typed<S, I>,
+  make: () => Transition.Transition<S, I, never, NoSupplied>,
+): ReadonlyArray<SmallStep> => {
+  let transition: Transition.Transition<S, I, never, NoSupplied>
+  try {
+    transition = make()
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('[metakit')) return []
+    throw error
+  }
+  return [
+    {
+      ...shape,
+      stateSchema: typed.state,
+      inputSchema: typed.input,
+      use: use => use(transition, typed),
+    },
+  ]
+}
+
+/**
+ * The input a step copies into the field: a value of the field's Schema or a
+ * null, so a null read from the input meets every absence form (`#792`).
+ */
+const inputOf = (field: Field): Schema.Codec<In> =>
+  Schema.Struct({ v: Schema.NullOr(field.schema) })
+
+/** The writes of one field's machine: a null, a literal, the input's value, itself, and a guarded literal. */
+const flatSteps = (field: Field): ReadonlyArray<SmallStep> => {
+  const state: Schema.Codec<Flat> = Schema.Struct({ a: field.schema })
+  const input = inputOf(field)
+  const none: Typed<Flat, NoInput> = {
+    state,
+    input: NoInputSchema,
+    isState: isFlat,
+    isInput: isNoInput,
+  }
+  const literal = field.literal
+  const shape = (write: string) => ({
+    label: `{ a: ${field.label} } ${write}`,
+    size: field.size,
+    nested: false,
+    field,
+  })
+  return [
+    ...stepOf(shape('a := null'), none, () =>
+      Transition.make({
+        state,
+        input: NoInputSchema,
+        apply: $ => [Transition.set($.state.a, null)],
+      }),
+    ),
+    ...stepOf(shape(`a := ${JSON.stringify(literal)}`), none, () =>
+      Transition.make({
+        state,
+        input: NoInputSchema,
+        apply: $ => [Transition.set($.state.a, literal)],
+      }),
+    ),
+    ...stepOf(shape('a := input.v'), { state, input, isState: isFlat, isInput: isIn }, () =>
+      Transition.make({ state, input, apply: $ => [Transition.set($.state.a, $.input.v)] }),
+    ),
+    ...stepOf(shape('a := a'), none, () =>
+      Transition.make({
+        state,
+        input: NoInputSchema,
+        apply: $ => [Transition.set($.state.a, $.state.a)],
+      }),
+    ),
+    ...stepOf(shape(`when isNone(a), a := ${JSON.stringify(literal)}`), none, () =>
+      Transition.make({
+        state,
+        input: NoInputSchema,
+        when: $ => Opt.isNone($.state.a),
+        apply: $ => [Transition.set($.state.a, literal)],
+      }),
+    ),
+  ]
+}
+
+/** The forms the record `p` may be held in. */
+const parents: ReadonlyArray<{
+  readonly label: string
+  readonly size: number
+  readonly wrap: (
+    inner: Schema.Codec<Flat>,
+  ) => Schema.Codec<Flat | Option.Option<Flat> | null | undefined>
+}> = [
+  { label: 'Struct', size: 0, wrap: inner => inner },
+  { label: 'optionalKey', size: 1, wrap: inner => Schema.optionalKey(inner) },
+  { label: 'optional', size: 1, wrap: inner => Schema.optional(inner) },
+  { label: 'NullOr', size: 1, wrap: inner => Schema.NullOr(inner) },
+  { label: 'UndefinedOr', size: 1, wrap: inner => Schema.UndefinedOr(inner) },
+  { label: 'Option', size: 1, wrap: inner => Schema.Option(inner) },
+]
+
+/** The writes at `p.a` where `p` is a record in each form, and a null onto `p`. */
+const nestedSteps = (field: Field, size: number): ReadonlyArray<SmallStep> => {
+  const inner: Schema.Codec<Flat> = Schema.Struct({ a: field.schema })
+  const input = inputOf(field)
+  const literal = field.literal
+  return parents
+    .filter(parent => field.size + 1 + parent.size <= size)
+    .flatMap(parent => {
+      const state: Schema.Codec<Nested> = Schema.Struct({ p: parent.wrap(inner) })
+      const none: Typed<Nested, NoInput> = {
+        state,
+        input: NoInputSchema,
+        isState: isNested,
+        isInput: isNoInput,
+      }
+      const shape = (write: string) => ({
+        label: `{ p: ${parent.label}({ a: ${field.label} }) } ${write}`,
+        size: field.size + 1 + parent.size,
+        nested: true,
+        field,
+      })
+      return [
+        ...stepOf(shape('p.a := null'), none, () =>
+          Transition.make({
+            state,
+            input: NoInputSchema,
+            apply: $ => [Transition.set($.state.p.a, null)],
+          }),
+        ),
+        ...stepOf(shape(`p.a := ${JSON.stringify(literal)}`), none, () =>
+          Transition.make({
+            state,
+            input: NoInputSchema,
+            apply: $ => [Transition.set($.state.p.a, literal)],
+          }),
+        ),
+        ...stepOf(shape('p.a := input.v'), { state, input, isState: isNested, isInput: isIn }, () =>
+          Transition.make({ state, input, apply: $ => [Transition.set($.state.p.a, $.input.v)] }),
+        ),
+        ...stepOf(shape('p := null'), none, () =>
+          Transition.make({
+            state,
+            input: NoInputSchema,
+            apply: $ => [Transition.set($.state.p, null)],
+          }),
+        ),
+      ]
+    })
+}
+
+/** Every step of every small machine whose state Schema is at most `size`, smallest first. */
+export const smallSteps = (size: number): ReadonlyArray<SmallStep> =>
+  [
+    ...fieldsUpTo(size).flatMap(flatSteps),
+    ...fieldsUpTo(size - 1).flatMap(field => nestedSteps(field, size)),
+  ].sort((left, right) => left.size - right.size)
+
+/** Every value of `schema` up to `size`, with ones it refuses beside them, ordered by size. */
+export const smallValues = (schema: Schema.Top, size: number): ReadonlyArray<unknown> =>
+  enumerateForSchema(schema, { size, outside: true }).map(each => each.value)
