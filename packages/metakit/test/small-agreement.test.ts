@@ -27,6 +27,14 @@
  * every start, valid or not; and a start or an input its Schema refuses is
  * refused at its own stage.
  *
+ * The same readers answer two more rows as steps (W12 item 74 (e)): refusal
+ * and its order (`refusalSteps`: two writes, a guard and a write, a written
+ * check beside a refused value) and numeric and text portability
+ * (`portableSteps`: NaN, `-0`, the infinities, the safe-range ends, a NUL and
+ * a lone surrogate in the start, the input, a written value and a guard).
+ * Those rows as terms, with the read forms, are
+ * `small-agreement-{read-forms,refusal,portability}.test.ts`.
+ *
  * A value outside the domain of an answer is asserted refused by the
  * reference or excluded by `covers`, never silently compared. Every
  * disagreement is a known one keyed by its issue, each of whose cases must
@@ -49,14 +57,31 @@ import { coreOps } from '@doeixd/metakit/build'
 import * as Compile from '@doeixd/metakit/compile'
 import * as Interpreter from '@doeixd/metakit/interpreter'
 import * as Language from '@doeixd/metakit/language'
-import { LowerUnsupportedError } from '@doeixd/metakit/pass'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Sql from '@doeixd/metakit/sql'
 import { covers } from '../src/abstract/replay.js'
 import { plainLiteral } from '../src/compileHeld.js'
 import { sameAnswer } from '../src/ops/sameAnswer.js'
 import { show } from './support/holdLaw.js'
-import { smallSteps, smallValues, type Scope, type SmallStep } from './support/smallMachines.js'
+import {
+  answered,
+  attempt,
+  bump,
+  compare,
+  expectAgreement,
+  tally,
+  type Answer,
+  type Known,
+  type Scope,
+  type Tally,
+} from './support/smallAgreement.js'
+import {
+  portableSteps,
+  refusalSteps,
+  smallSteps,
+  smallValues,
+  type SmallStep,
+} from './support/smallMachines.js'
 
 /** The scope CI runs on every push, and the one a size larger that runs nightly. */
 const scopes = {
@@ -68,12 +93,6 @@ const scope: Scope = process.env['METAKIT_SCOPE'] === 'nightly' ? scopes.nightly
 const profile = Language.safeIntK3
 const operators = Object.values(coreOps)
 const proveOptions: Prove.ProveOptions = { timeoutMs: 2_000 }
-
-/** What a step reader answered: the state left and the records emitted, a refusal by name, or a decline. */
-type Answer =
-  | { readonly kind: 'value'; readonly state: unknown; readonly emitted: unknown }
-  | { readonly kind: 'refused'; readonly why: string }
-  | { readonly kind: 'declined'; readonly why: string }
 
 interface WhyLike {
   readonly _tag: string
@@ -111,7 +130,7 @@ const fromStep = (
   >,
 ): Answer =>
   Result.match(stepped, {
-    onSuccess: ({ state, emitted }) => ({ kind: 'value', state, emitted }),
+    onSuccess: ({ state, emitted }) => ({ kind: 'value', value: { state, emitted } }),
     onFailure: ({ why }) => ({ kind: 'refused', why: whyOf(why) }),
   })
 
@@ -121,49 +140,8 @@ const fromCompiled = (
     | { readonly ok: false; readonly why: WhyLike },
 ): Answer =>
   outcome.ok
-    ? { kind: 'value', state: outcome.state, emitted: outcome.emitted }
+    ? { kind: 'value', value: { state: outcome.state, emitted: outcome.emitted } }
     : { kind: 'refused', why: whyOf(outcome.why) }
-
-/** A refusal MetaKit names by throwing: a lowering it has no code for, or an error it prefixes. */
-const named = (error: unknown): Option.Option<string> => {
-  const message = error instanceof Error ? error.message : String(error)
-  return error instanceof LowerUnsupportedError || message.startsWith('[metakit')
-    ? Option.some(message)
-    : Option.none()
-}
-
-/** A reader's answer, a decline where it threw a named refusal, or a crash, which agrees with nothing. */
-const answered = (thunk: () => Answer): Answer => {
-  try {
-    return thunk()
-  } catch (error) {
-    return Option.match(named(error), {
-      onNone: () => ({ kind: 'refused', why: `crashed: ${String(error)}` }),
-      onSome: why => ({ kind: 'declined', why }),
-    })
-  }
-}
-
-/** `make`'s value, or the name of the refusal it threw; anything else it throws is rethrown. */
-const attempt = <A>(make: () => A): Result.Result<A, string> => {
-  try {
-    return Result.succeed(make())
-  } catch (error) {
-    return Option.match(named(error), {
-      onNone: () => {
-        throw error
-      },
-      onSome: Result.fail,
-    })
-  }
-}
-
-/** Two answers the referee calls one: values `sameAnswer` equates, or refusals by one name. */
-const agrees = (want: Answer, got: Answer): boolean => {
-  if (want.kind === 'value' && got.kind === 'value')
-    return sameAnswer(want.state, got.state) && sameAnswer(want.emitted, got.emitted)
-  return want.kind === 'refused' && got.kind === 'refused' && want.why === got.why
-}
 
 const readers = [
   'Compile.transition',
@@ -176,86 +154,16 @@ const readers = [
 ] as const
 type Reader = (typeof readers)[number]
 
-/** One disagreement, as a line that replays. */
-interface Found {
-  readonly reader: Reader
-  readonly step: string
-  readonly state: unknown
-  readonly input: unknown
-  /** Whether the state Schema admits the start. */
-  readonly admitted: boolean
-  readonly want: Answer
-  readonly got: Answer
-}
-
-/** A case of a known disagreement, told apart by where it started and what each side answered. */
-interface KnownCase {
-  readonly name: string
-  readonly is: (found: Found) => boolean
-}
-
-/** A disagreement the code still gives, keyed by the issue of its class; each case must still be found, so the fix shows here. */
-interface Known {
-  readonly issue: number
-  readonly readers: ReadonlyArray<Reader>
-  readonly cases: ReadonlyArray<KnownCase>
-}
-
 const refusedAs =
   (tag: string) =>
   (answer: Answer): boolean =>
     answer.kind === 'refused' && answer.why.startsWith(`["${tag}"`)
 
-const known: ReadonlyArray<Known> = []
-
-const knownCase = (found: Found): Option.Option<KnownCase> =>
-  Option.fromUndefinedOr(
-    known
-      .filter(k => k.readers.includes(found.reader))
-      .flatMap(k => k.cases)
-      .find(c => c.is(found)),
-  )
-
-/** What a sweep found and counted. */
-interface Tally {
-  readonly found: Array<Found>
-  /** Cases each reader answered (agreeing or not). */
-  readonly answers: Map<Reader, number>
-  /** Definitions or cases each reader declined by name (rule 33). */
-  readonly declines: Map<Reader, number>
-  /** Runs outside the domain of an answer the reference did not refuse, which no reader is held to. */
-  excluded: number
-  /** Starts and inputs no caller can pass, being of no type the step takes. */
-  untyped: number
-  steps: number
-  runs: number
-}
-
-const tally = (): Tally => ({
-  found: [],
-  answers: new Map(),
-  declines: new Map(),
-  excluded: 0,
-  untyped: 0,
-  steps: 0,
-  runs: 0,
-})
-
-const bump = (counts: Map<Reader, number>, reader: Reader, by = 1) =>
-  counts.set(reader, (counts.get(reader) ?? 0) + by)
-
-const compare = (result: Tally, each: Found): void => {
-  if (each.got.kind === 'declined') {
-    bump(result.declines, each.reader)
-    return
-  }
-  bump(result.answers, each.reader)
-  if (!agrees(each.want, each.got)) result.found.push(each)
-}
-
-const line = ({ reader, step, state, input, want, got }: Found): string =>
-  `${reader} | ${step} | from ${show({ state, input })} | want ${show(want)} | got ${show(got)}`
-
+/** The state a step's answer left, where it answered one. */
+const stateOf = (answer: Answer): Option.Option<unknown> =>
+  answer.kind === 'value' && typeof answer.value === 'object' && answer.value !== null
+    ? Option.some(Reflect.get(answer.value, 'state'))
+    : Option.none()
 /** A value as a SQLite column holds it: every absence as NULL, an Option by what it holds, a boolean as 0 or 1. */
 const columnOf = (value: unknown): unknown => {
   if (value === undefined || value === null) return null
@@ -308,12 +216,7 @@ const printed = async (compiled: Parameters<typeof Compile.source>[0]): Promise<
  * each start and input in that form (`plainLiteral`) and answers in it.
  */
 const heldAnswer = (answer: Answer): Answer =>
-  answer.kind === 'value'
-    ? { kind: 'value', state: plainLiteral(answer.state), emitted: plainLiteral(answer.emitted) }
-    : answer
-
-/** The kinds a SQLite column holds as a scalar; a list and a record are JSON, which this slice does not read back. */
-const sqliteKinds = new Set(['Int', 'String', 'Boolean', 'Union(Int, String)'])
+  answer.kind === 'value' ? { kind: 'value', value: plainLiteral(answer.value) } : answer
 
 /** Asks every reader of `small` from every start and input of the scope, against the reference. */
 const ask = async (result: Tally, small: SmallStep): Promise<void> =>
@@ -385,19 +288,19 @@ const ask = async (result: Tally, small: SmallStep): Promise<void> =>
         result.runs++
         const want = fromStep(Transition.step(transition, state, input))
         const admitted = isAdmitted(state)
+        const at = { state, input }
         const lawFound = (got: Answer) =>
           result.found.push({
             reader: 'reference laws',
-            step: small.label,
-            state,
-            input,
+            label: small.label,
+            at,
             admitted,
             want,
             got,
           })
         // Laws whose oracle is `Schema.is`: what a step commits passes its Schema; a start or input it refuses is refused at its stage.
         bump(result.answers, 'reference laws')
-        if (want.kind === 'value' && !isAdmitted(want.state))
+        if (Option.exists(stateOf(want), committed => !isAdmitted(committed)))
           lawFound({ kind: 'refused', why: 'a committed state its Schema refuses' })
         if (!isInputAdmitted(input) && !refusedAs('Input')(want))
           lawFound({ kind: 'refused', why: 'an input its Schema refuses, not refused as Input' })
@@ -420,9 +323,8 @@ const ask = async (result: Tally, small: SmallStep): Promise<void> =>
         if (Result.isSuccess(compiled) && pageHolds)
           compare(result, {
             reader: 'Compile.transition',
-            step: small.label,
-            state,
-            input,
+            label: small.label,
+            at,
             admitted,
             want: heldAnswer(want),
             got: answered(() =>
@@ -433,9 +335,8 @@ const ask = async (result: Tally, small: SmallStep): Promise<void> =>
           if (Result.isSuccess(made))
             compare(result, {
               reader,
-              step: small.label,
-              state,
-              input,
+              label: small.label,
+              at,
               admitted,
               want,
               got: answered(() => made.success(state, input)),
@@ -455,9 +356,8 @@ const ask = async (result: Tally, small: SmallStep): Promise<void> =>
         if (refusedAs('Invalid')(want))
           result.found.push({
             reader,
-            step: small.label,
-            state,
-            input,
+            label: small.label,
+            at: { state, input },
             admitted: true,
             want,
             got: { kind: 'refused', why: 'True: every step keeps the state in its Schema' },
@@ -472,7 +372,7 @@ const ask = async (result: Tally, small: SmallStep): Promise<void> =>
 
     // SQLite: one row per start a column holds, one UPDATE per input. The place is
     // the table's one column, named as SQL names a path (`a`, `p_a`).
-    if (!sqliteKinds.has(small.field.kind)) return
+    if (!small.sqlite) return
     const name = small.nested ? 'p_a' : 'a'
     const rows = covered
       .map(([state]) => state)
@@ -500,67 +400,63 @@ const ask = async (result: Tally, small: SmallStep): Promise<void> =>
       const insert = lite.prepare('INSERT INTO t VALUES (?, ?)')
       rows.forEach(({ column }, id) => insert.run(id, column))
       lite.prepare(lowered.success.text).run(...params)
-      const after = lite.prepare(`SELECT "${name}" FROM t ORDER BY id`).all()
+      // Read as a bigint, so an integer past the safe range is given back, not thrown;
+      // one a number holds exactly is that number.
+      const select = lite.prepare(`SELECT "${name}" FROM t ORDER BY id`)
+      select.setReadBigInts(true)
+      const after = select.all().map(row => {
+        const held = row[name]
+        return typeof held === 'bigint' && BigInt(Number(held)) === held
+          ? { [name]: Number(held) }
+          : row
+      })
       rows.forEach(({ state }, id) => {
         bump(result.answers, 'SQLite')
         const want = fromStep(Transition.step(transition, state, input))
-        const expected = columnOf(fieldOf(want.kind === 'value' ? want.state : state))
+        const expected = columnOf(fieldOf(Option.getOrElse(stateOf(want), () => state)))
         const got = after[id]?.[name]
         if (!sameAnswer(expected, got))
           result.found.push({
             reader: 'SQLite',
-            step: small.label,
-            state,
-            input,
+            label: small.label,
+            at: { state, input },
             admitted: true,
-            want: { kind: 'value', state: expected, emitted: [] },
-            got: { kind: 'value', state: got, emitted: [] },
+            want: { kind: 'value', value: expected },
+            got: { kind: 'value', value: got },
           })
       })
     }
   })
 
-/** What a sweep counted, for the report and for the scope's record. */
-const report = (result: Tally, ms: number): string =>
-  [
-    `complete within scope ${scope.name} (state Schemas up to size ${scope.schemaSize}, starts and inputs up to size ${scope.valueSize}): ${result.steps} steps, ${result.runs} runs, ${Math.round(ms)} ms`,
-    `answered ${JSON.stringify(Object.fromEntries(result.answers))}`,
-    `declined ${JSON.stringify(Object.fromEntries(result.declines))}`,
-    `outside the domain and not refused (excluded): ${result.excluded}; of no type the step takes: ${result.untyped}`,
-  ].join('\n')
+/** The disagreements the code still gives, keyed by the issue of their class. */
+const known: ReadonlyArray<Known> = []
 
-describe('every reader of absence and the step agrees with the reference on every small input', () => {
-  it(`within scope ${scope.name}`, async () => {
-    const started = performance.now()
-    const result = tally()
-    for (const small of smallSteps(scope.schemaSize)) await ask(result, small)
-    const ms = performance.now() - started
-    console.log(report(result, ms))
-    if (process.env['MEASURE_SMALL']) {
-      const kinds = new Map<string, { first: Found; count: number; steps: Set<string> }>()
-      const side = (answer: Answer) => (answer.kind === 'refused' ? answer.why : answer.kind)
-      for (const each of result.found) {
-        const key = `${each.reader} | ${Option.match(knownCase(each), { onNone: () => 'UNKNOWN', onSome: c => c.name })} | want ${side(each.want)} | got ${side(each.got)}`
-        const seen = kinds.get(key)
-        if (seen === undefined)
-          kinds.set(key, { first: each, count: 1, steps: new Set([each.step]) })
-        else {
-          seen.count++
-          seen.steps.add(each.step)
-        }
-      }
-      for (const [key, { first, count, steps }] of kinds)
-        console.log(`${count} x ${key}\n   ${line(first)}\n   steps: ${[...steps].join(' ; ')}`)
-    }
-    const unknown = result.found.filter(each => Option.isNone(knownCase(each)))
-    expect(unknown.slice(0, 3).map(line), `${unknown.length} disagreements`).toEqual([])
-    for (const k of known)
-      for (const c of k.cases)
-        expect(
-          result.found.some(each => Option.contains(knownCase(each), c)),
-          `#${k.issue} "${c.name}" no longer reproduces: the fix landed, so drop the case`,
-        ).toBe(true)
-    for (const reader of readers)
-      expect(result.answers.get(reader) ?? 0, `${reader} answered nothing`).toBeGreaterThan(0)
+const sweep = async (
+  row: string,
+  steps: ReadonlyArray<SmallStep>,
+  rowReaders: ReadonlyArray<Reader>,
+): Promise<void> => {
+  const started = performance.now()
+  const result = tally()
+  for (const small of steps) await ask(result, small)
+  expectAgreement(row, scope, result, performance.now() - started, known, rowReaders)
+}
+
+describe('every reader of a step agrees with the reference on every small input', () => {
+  it(`absence and the step's stages, within scope ${scope.name}`, async () => {
+    await sweep("absence and the step's stages", smallSteps(scope.schemaSize), readers)
+  }, 600_000)
+
+  // Fixed machines, the same in both scopes: their starts and inputs grow with the scope.
+  it(`refusal and its order, as steps, within scope ${scope.name}`, async () => {
+    await sweep(
+      'refusal and its order, as steps',
+      refusalSteps(),
+      readers.filter(reader => reader !== 'SQLite'),
+    )
+  }, 600_000)
+
+  it(`numeric and text portability, as steps, within scope ${scope.name}`, async () => {
+    await sweep('numeric and text portability, as steps', portableSteps(), readers)
   }, 600_000)
 })

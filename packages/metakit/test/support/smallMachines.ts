@@ -16,22 +16,15 @@
  * of its type; a value that is not (a start that is no record) is one no
  * caller can pass, and the guards beside each step tell it apart.
  */
-import { Opt, Transition } from '@doeixd/metakit'
+import { Eq, Num, Opt, Ord, Str, Transition } from '@doeixd/metakit'
 import type { NoSupplied } from '@doeixd/metakit'
 import { Option, Schema } from 'effect'
 import { enumerateForSchema } from '../../src/conformanceEnumerate.js'
 
-/** How far the enumerators go: the largest state Schema, and the largest start and input. */
-export interface Scope {
-  readonly name: string
-  readonly schemaSize: number
-  readonly valueSize: number
-}
-
 type Value = Schema.Codec<unknown>
 
 /** A field's Schema before any absence form, with the literal a write of it stores. */
-interface Kind {
+export interface Kind {
   readonly label: string
   readonly schema: Value
   readonly size: number
@@ -96,9 +89,9 @@ export interface Field {
   readonly literal: unknown
 }
 
-/** Every field whose Schema is at most `size`. */
-export const fieldsUpTo = (size: number): ReadonlyArray<Field> =>
-  kinds.flatMap(kind =>
+/** Every field of one of `of` whose Schema is at most `size`. */
+export const fieldsUpTo = (size: number, of: ReadonlyArray<Kind> = kinds): ReadonlyArray<Field> =>
+  of.flatMap(kind =>
     formChains
       .filter(chain => kind.size + chain.length <= size)
       .map(chain => ({
@@ -159,6 +152,8 @@ export interface SmallStep {
   /** One field `a` at the top, or `a` in a record `p`. */
   readonly nested: boolean
   readonly field: Field
+  /** Whether SQLite's table is one column, the place's, holding a scalar (`a`, or `p.a` as `p_a`). */
+  readonly sqlite: boolean
   /** Asks `use` of the step and its Schemas, with their types. */
   readonly use: <R>(use: Use<R>) => R
 }
@@ -190,6 +185,9 @@ const stepOf = <S, I>(
   ]
 }
 
+/** The kinds a SQLite column holds as a scalar; a list and a record are JSON, which these tests do not read back. */
+const sqliteKinds = new Set(['Int', 'Number', 'String', 'Boolean', 'Union(Int, String)'])
+
 /**
  * The input a step copies into the field: a value of the field's Schema or a
  * null, so a null read from the input meets every absence form (`#792`).
@@ -213,6 +211,7 @@ const flatSteps = (field: Field): ReadonlyArray<SmallStep> => {
     size: field.size,
     nested: false,
     field,
+    sqlite: sqliteKinds.has(field.kind),
   })
   return [
     ...stepOf(shape('a := null'), none, () =>
@@ -251,7 +250,7 @@ const flatSteps = (field: Field): ReadonlyArray<SmallStep> => {
 }
 
 /** The forms the record `p` may be held in. */
-const parents: ReadonlyArray<{
+export const parents: ReadonlyArray<{
   readonly label: string
   readonly size: number
   readonly wrap: (
@@ -286,6 +285,7 @@ const nestedSteps = (field: Field, size: number): ReadonlyArray<SmallStep> => {
         size: field.size + 1 + parent.size,
         nested: true,
         field,
+        sqlite: sqliteKinds.has(field.kind),
       })
       return [
         ...stepOf(shape('p.a := null'), none, () =>
@@ -322,6 +322,180 @@ export const smallSteps = (size: number): ReadonlyArray<SmallStep> =>
     ...fieldsUpTo(size).flatMap(flatSteps),
     ...fieldsUpTo(size - 1).flatMap(field => nestedSteps(field, size)),
   ].sort((left, right) => left.size - right.size)
+
+// ---------------------------------------------------------------------------
+// Steps that compute: refusal and its order, and numeric and text portability.
+
+type Numbers = { readonly a?: number | null; readonly b?: number | null }
+type NumberIn = { readonly v?: number | null }
+type Texts = { readonly a?: string | null }
+type TextIn = { readonly v?: string | null }
+
+const isNumberish = (value: unknown): boolean =>
+  value === undefined || value === null || typeof value === 'number'
+const isTextish = (value: unknown): boolean =>
+  value === undefined || value === null || typeof value === 'string'
+const isNumbers = (value: unknown): value is Numbers =>
+  isRecord(value) && isNumberish(value['a']) && isNumberish(value['b'])
+const isNumberIn = (value: unknown): value is NumberIn => isRecord(value) && isNumberish(value['v'])
+const isTexts = (value: unknown): value is Texts => isRecord(value) && isTextish(value['a'])
+const isTextIn = (value: unknown): value is TextIn => isRecord(value) && isTextish(value['v'])
+
+const plainField = (kind: Kind): Field => ({
+  label: kind.label,
+  schema: kind.schema,
+  size: kind.size,
+  kind: kind.label,
+  forms: [],
+  literal: kind.literal,
+})
+
+const numberKinds: ReadonlyArray<Kind & { readonly schema: Schema.Codec<number> }> = [
+  { label: 'Number', schema: Schema.Number, size: 1, literal: 0 },
+  { label: 'Int', schema: Schema.Int, size: 1, literal: 0 },
+]
+
+/**
+ * The steps of the portability row: a number (`Number`, which admits NaN and
+ * the infinities, and `Int`) or a text held at `a`, written as it is, from the
+ * input, through an operator that screens it, and under a guard that compares
+ * it. The atoms reach every position a step holds a value: the start, the
+ * input, the value written and the guard's operands.
+ */
+export const portableSteps = (): ReadonlyArray<SmallStep> => {
+  const numbers = numberKinds.flatMap(kind => {
+    const field = plainField(kind)
+    const state: Schema.Codec<Numbers> = Schema.Struct({ a: kind.schema })
+    const input: Schema.Codec<NumberIn> = Schema.Struct({ v: kind.schema })
+    const typed: Typed<Numbers, NumberIn> = {
+      state,
+      input,
+      isState: isNumbers,
+      isInput: isNumberIn,
+    }
+    const shape = (write: string) => ({
+      label: `{ a: ${kind.label} } ${write}`,
+      size: kind.size,
+      nested: false,
+      field,
+      sqlite: true,
+    })
+    return [
+      ...stepOf(shape('a := a'), typed, () =>
+        Transition.make({ state, input, apply: $ => [Transition.set($.state.a, $.state.a)] }),
+      ),
+      ...stepOf(shape('a := input.v'), typed, () =>
+        Transition.make({ state, input, apply: $ => [Transition.set($.state.a, $.input.v)] }),
+      ),
+      ...stepOf(shape('a := a + input.v'), typed, () =>
+        Transition.make({
+          state,
+          input,
+          apply: $ => [Transition.set($.state.a, Num.add($.state.a, $.input.v))],
+        }),
+      ),
+      ...stepOf(shape('when a = input.v, a := 0'), typed, () =>
+        Transition.make({
+          state,
+          input,
+          when: $ => Eq.is($.state.a, $.input.v),
+          apply: $ => [Transition.set($.state.a, 0)],
+        }),
+      ),
+    ]
+  })
+  const text = plainField({ label: 'String', schema: Schema.String, size: 1, literal: '' })
+  const state: Schema.Codec<Texts> = Schema.Struct({ a: Schema.String })
+  const input: Schema.Codec<TextIn> = Schema.Struct({ v: Schema.String })
+  const typed: Typed<Texts, TextIn> = { state, input, isState: isTexts, isInput: isTextIn }
+  const shape = (write: string) => ({
+    label: `{ a: String } ${write}`,
+    size: 1,
+    nested: false,
+    field: text,
+    sqlite: true,
+  })
+  return [
+    ...numbers,
+    ...stepOf(shape('a := input.v'), typed, () =>
+      Transition.make({ state, input, apply: $ => [Transition.set($.state.a, $.input.v)] }),
+    ),
+    ...stepOf(shape('a := a ++ input.v'), typed, () =>
+      Transition.make({
+        state,
+        input,
+        apply: $ => [Transition.set($.state.a, Str.concat($.state.a, $.input.v))],
+      }),
+    ),
+    ...stepOf(shape('when a = input.v, a := ""'), typed, () =>
+      Transition.make({
+        state,
+        input,
+        when: $ => Eq.is($.state.a, $.input.v),
+        apply: $ => [Transition.set($.state.a, '')],
+      }),
+    ),
+  ]
+}
+
+/**
+ * The steps of the refusal-order row: each has two parts that may refuse
+ * for reasons of their own, so which a reader names first is seen. Two
+ * writes each refused by the input past the safe range (`a + v`, `b + v`); a
+ * guard and a write both computing it; and a write whose value the written
+ * check refuses (`b` holds no negative) beside one whose value is refused,
+ * the first listed first, since a step evaluates every write's value before
+ * it checks what any write left.
+ */
+export const refusalSteps = (): ReadonlyArray<SmallStep> => {
+  const field = plainField({ label: 'Int', schema: Schema.Int, size: 1, literal: 0 })
+  const input: Schema.Codec<NumberIn> = Schema.Struct({ v: Schema.Int })
+  const state: Schema.Codec<Numbers> = Schema.Struct({ a: Schema.Int, b: Schema.Int })
+  const typed: Typed<Numbers, NumberIn> = { state, input, isState: isNumbers, isInput: isNumberIn }
+  // A slot of a bundle carries no check, so the loaded readers decline this one by name.
+  const checked: Schema.Codec<Numbers> = Schema.Struct({
+    a: Schema.Int,
+    b: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  })
+  const checkedTyped: Typed<Numbers, NumberIn> = { ...typed, state: checked }
+  const shape = (write: string, b = 'Int') => ({
+    label: `{ a: Int, b: ${b} } ${write}`,
+    size: 2,
+    nested: false,
+    field,
+    sqlite: false,
+  })
+  return [
+    ...stepOf(shape('a := a + v, b := b + v'), typed, () =>
+      Transition.make({
+        state,
+        input,
+        apply: $ => [
+          Transition.set($.state.a, Num.add($.state.a, $.input.v)),
+          Transition.set($.state.b, Num.add($.state.b, $.input.v)),
+        ],
+      }),
+    ),
+    ...stepOf(shape('when a + v < 0, a := a + v'), typed, () =>
+      Transition.make({
+        state,
+        input,
+        when: $ => Ord.lt(Num.add($.state.a, $.input.v), 0),
+        apply: $ => [Transition.set($.state.a, Num.add($.state.a, $.input.v))],
+      }),
+    ),
+    ...stepOf(shape('b := v, a := a + v', 'Int >= 0'), checkedTyped, () =>
+      Transition.make({
+        state: checked,
+        input,
+        apply: $ => [
+          Transition.set($.state.b, $.input.v),
+          Transition.set($.state.a, Num.add($.state.a, $.input.v)),
+        ],
+      }),
+    ),
+  ]
+}
 
 /** Every value of `schema` up to `size`, with ones it refuses beside them, ordered by size. */
 export const smallValues = (schema: Schema.Top, size: number): ReadonlyArray<unknown> =>
