@@ -395,7 +395,12 @@ export const toKeyedUpdate = <
       return unsupported(`the patch field "${field}" has no scalar SQL column`, body)
     const term = Node.mapPaths(runFront(front, body), path =>
       path.bound === node.binder
-        ? Node.Path({ segments: ['row', ...path.segments], ast: path.ast })
+        ? Node.Path({
+            segments: ['row', ...path.segments],
+            ast: path.ast,
+            // `row` carries no Schema; the element's positions keep their forms.
+            ...(path.forms === undefined ? {} : { forms: Node.formsInserted(path, 0, 1) }),
+          })
         : path,
     )
     if (Node.$is('Lit')(term)) {
