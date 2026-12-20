@@ -6,6 +6,7 @@ import {
   hasWrapperChecks,
   isDistinctSetExpr,
   isRecordWrite,
+  outside,
   project,
   readRecordWrite,
   rerooted,
@@ -645,6 +646,7 @@ const solveTransition = <State, Input, Emit, Supplied>(
   )
 
   let replayed = Option.none<Replay>()
+  const leavesDomain = outside(stateSchema)
   return Effect.map(
     refute(
       slices,
@@ -673,7 +675,7 @@ const solveTransition = <State, Input, Emit, Supplied>(
           replayed = Option.some({ before, input, after: candidateOf(tr, before, input, supplied) })
           return true
         }
-        const schemaOk = Schema.is(stateSchema)(stepped.success)
+        const schemaOk = !leavesDomain(stepped.success)
         const ensuresOk = Option.match(ensuresOpt, {
           onNone: () => true,
           onSome: e => holdsOf(e.node, { state: before, input, supplied, next: stepped.success }),

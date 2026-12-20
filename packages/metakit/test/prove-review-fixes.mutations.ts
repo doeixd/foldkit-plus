@@ -183,7 +183,7 @@ export default [
     edits: [
       {
         file: '../src/prove/fn.ts',
-        find: '      if (Result.isSuccess(decodeParams(paramsVal))) {\n        inputForRun = paramsVal\n      } else if (isParams(paramsVal) && hasOptionValue(paramsVal)) {\n        const encoded = encodeParams(paramsVal)\n        if (Result.isFailure(encoded)) return false\n        inputForRun = encoded.success\n      } else {\n        return false\n      }',
+        find: '      if (Result.isSuccess(decodeParams(paramsVal))) {\n        inputForRun = paramsVal\n      } else if (hasOptionValue(paramsVal)) {\n        // `refute` replays only a witness whose params are in their domain (`valid`): its Type form, encoded.\n        const encoded = encodeParams(paramsVal)\n        if (Result.isFailure(encoded)) return false\n        inputForRun = encoded.success\n      } else {\n        return false\n      }',
         replace: '      inputForRun = paramsVal',
       },
     ],

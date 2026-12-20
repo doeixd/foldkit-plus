@@ -10,7 +10,7 @@
 import { Effect, Option, Result, Schema, SchemaAST } from 'effect'
 import { absenceOf } from '../absence.js'
 import type { Slice } from '../abstract/check.js'
-import { isDistinctSetExpr, type Write } from '../abstract/readers.js'
+import { isDistinctSetExpr, outside, type Write } from '../abstract/readers.js'
 import * as Node from '../node.js'
 import { keyDeclarationOfAst } from '../ops/arrKeyed.js'
 import { countOp } from '../ops/arrOps.js'
@@ -57,37 +57,19 @@ const recordOf = (u: unknown): Option.Option<Readonly<Record<string, unknown>>> 
     ? Option.some(u as Readonly<Record<string, unknown>>)
     : Option.none()
 
-const checkEmitStructure = (
-  emitSpec: EmitSpec,
-  declaredAst: SchemaAST.AST,
-): {
-  readonly ok: boolean
-  readonly declaredNames: ReadonlySet<string>
-  readonly closed: boolean
-} => {
+/** Whether `emitSpec` provides every field a declared struct requires, and, where it has no index signature, none it does not declare. */
+const fitsStructure = (emitSpec: EmitSpec, declaredAst: SchemaAST.AST): boolean => {
   const ast = unwrapSuspend(declaredAst)
-  if (!SchemaAST.isObjects(ast)) {
-    return { ok: true, declaredNames: new Set(), closed: false }
-  }
+  if (!SchemaAST.isObjects(ast)) return true
   const provided = new Set(emitSpec.fields.map(([name]) => name))
   const declaredNames = new Set<string>()
   for (const prop of ast.propertySignatures) {
     if (typeof prop.name !== 'string') continue
     declaredNames.add(prop.name)
     if (prop.name === '_tag') continue
-    if (!absenceOf(prop.type).forms.omitted && !provided.has(prop.name)) {
-      return { ok: false, declaredNames, closed: ast.indexSignatures.length === 0 }
-    }
+    if (!absenceOf(prop.type).forms.omitted && !provided.has(prop.name)) return false
   }
-  const closed = ast.indexSignatures.length === 0
-  if (closed) {
-    for (const name of provided) {
-      if (!declaredNames.has(name)) {
-        return { ok: false, declaredNames, closed }
-      }
-    }
-  }
-  return { ok: true, declaredNames, closed }
+  return ast.indexSignatures.length > 0 || [...provided].every(name => declaredNames.has(name))
 }
 
 const buildEmitRecordNode = (emitSpec: EmitSpec): Node.Node => {
@@ -295,9 +277,8 @@ export const verifyEmits = <State, Input, Supplied>(
         continue
       }
 
-      const structure = checkEmitStructure(emitSpec, declaredSchema.ast)
       let goal: Node.Node
-      if (!structure.ok) {
+      if (!fitsStructure(emitSpec, declaredSchema.ast)) {
         goal = lit(false)
       } else {
         try {
@@ -310,7 +291,7 @@ export const verifyEmits = <State, Input, Supplied>(
         }
       }
 
-      const isDeclared = Schema.is(declaredSchema)
+      const leavesDomain = outside(declaredSchema)
       const { verdict } = yield* refute(
         contractSlices,
         emitGiven,
@@ -331,10 +312,7 @@ export const verifyEmits = <State, Input, Supplied>(
             Option.exists(recordOf(e), rec => {
               // tag-check: open — emitted records carry an open user-declared string _tag
               if (rec['_tag'] !== emitSpec.tag) return false
-              if (!isDeclared(rec)) return true
-              return (
-                structure.closed && Object.keys(rec).some(key => !structure.declaredNames.has(key))
-              )
+              return leavesDomain(rec)
             }),
           )
         },

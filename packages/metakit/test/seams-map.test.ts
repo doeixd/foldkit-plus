@@ -252,6 +252,7 @@ const narrowsAType = (node: ts.Node): boolean =>
 const answeringReaders = (file: string): boolean =>
   file.startsWith('abstract/') ||
   file.startsWith('prove/') ||
+  file.startsWith('pairs') ||
   ['prove.ts', 'ops/judge.ts', 'ops/residualize.ts', 'residualJudge.ts'].includes(file)
 
 const calls = (node: ts.Node, name: string): boolean =>
@@ -1050,6 +1051,13 @@ describe('the seam map', () => {
     expect(domain!.finds(inProver('const ok = Schema.is(stateSchema)(value)'))).toBe(true)
     expect(domain!.finds(inProver('const ok = Schema.is(Schema.make(ast))(value)'))).toBe(false)
     expect(domain!.finds(parse('const ok = Schema.is(stateSchema)(value)'))).toBe(false)
+    const inPairs = ts.createSourceFile(
+      'pairs.ts',
+      'const ok = Schema.is(codec)',
+      ts.ScriptTarget.Latest,
+      true,
+    )
+    expect(domain!.finds(inPairs)).toBe(true)
     const [effectEquality, handRolled] = detectors['Equality of two values']!
     expect(effectEquality!.finds(parse('const same = (a, b) => Equal.equals(a, b)'))).toBe(true)
     expect(effectEquality!.finds(parse('const ok = Option.isSome(x)'))).toBe(false)

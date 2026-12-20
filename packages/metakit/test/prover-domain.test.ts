@@ -5,12 +5,19 @@
  * evaluation would answer of: each such state of the provers' boundary
  * families is checked here against the predicates its family draws, but
  * those the whole check refuses and evaluation still answers of, each listed
- * with why.
+ * with why. Every prover entry point asks the one `covers` whether a witness
+ * is in the domain and whether a value a replay gave left it (#891).
  */
-import { Option, Result, Schema } from 'effect'
+import { Effect, Layer, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Eq, Expr, Path } from '@doeixd/metakit'
+import { Bool, Eq, Expr, Num, Path, Transition, Verdict } from '@doeixd/metakit'
 import { covers } from '@doeixd/metakit/abstract'
+import * as Fn from '@doeixd/metakit/fn'
+import * as Prove from '@doeixd/metakit/prove'
+import { outside } from '../src/abstract/replay.js'
+import * as Machine from '../src/machine.js'
+import * as Migration from '../src/migration.js'
+import { valid } from '../src/prove/witness.js'
 import { show } from './support/holdLaw.js'
 import { seeded } from './support/holdLawCases.js'
 import { boundaryFamilies, outsideTheDomain } from './support/proverBoundaryCases.js'
@@ -63,6 +70,137 @@ describe('a key the Schema does not declare', () => {
 
   it("is inside it where a record's index signature declares it", () => {
     expect(inDomain({ ...plain, tags: { t: 1, u: 2 } })).toBe(true)
+  })
+})
+
+const X = Schema.Struct({ x: Schema.Int })
+const XY = Schema.Struct({ x: Schema.Int, y: Schema.Int })
+
+/** Values `Schema.is` admits that are outside the domain, each beside one inside it. */
+const admittedOutside = [
+  { label: 'an undeclared key', schema: X, outsider: { x: 1, y: 2 }, insider: { x: 1 } },
+  {
+    label: 'an undeclared key one struct down',
+    schema: Schema.Struct({ a: X }),
+    outsider: { a: { x: 1, y: 2 } },
+    insider: { a: { x: 1 } },
+  },
+  {
+    label: 'an Effect Option where none is declared',
+    schema: Schema.Struct({ value: Schema.Int }),
+    outsider: Option.some(1),
+    insider: { value: 1 },
+  },
+] as const
+
+/** A solver that names `env` for every problem, so each entry point's replay alone decides. */
+const namesOnly = (env: unknown) =>
+  Layer.succeed(Prove.Solver, {
+    name: 'fixture',
+    encoding: 'fixture',
+    solve: () => Effect.succeed(Prove.SolverAnswer.Sat({ env, flat: {} })),
+  })
+
+const unreplayed = (verdict: Verdict.Verdict<unknown>) =>
+  Verdict.isUnknown(verdict) &&
+  Option.exists(verdict.obligation, each => each.kind === 'unreplayed')
+
+describe('every prover entry point asks the one domain (#891)', () => {
+  it.each(admittedOutside)('admits no witness holding $label, as covers does', row => {
+    expect(Schema.is(row.schema)(row.outsider)).toBe(true)
+    for (const [value, inside] of [
+      [row.outsider, false],
+      [row.insider, true],
+    ] as const) {
+      expect(covers(row.schema)(value), show(value)).toBe(inside)
+      expect(valid([[['v'], row.schema]], { v: value }), show(value)).toBe(inside)
+      expect(outside(row.schema)(value), show(value)).toBe(!inside)
+    }
+  })
+
+  // Each ensures below, n * n is not 4, fails at this n alone.
+  const ensuresFails = 2
+
+  it.each(admittedOutside)('replays no witness holding $label: Prove.transition', async row => {
+    const state = Schema.Struct({ r: row.schema, n: Schema.Int })
+    const keep = Transition.make({
+      state,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.n, state.n)],
+      ensures: ({ next }) => Bool.not(Eq.is(Num.mul(next.n, next.n), 4)),
+    })
+    const prove = (r: unknown) =>
+      Effect.runPromise(
+        Prove.transition(state, keep).pipe(
+          Effect.provide(namesOnly({ state: { r, n: ensuresFails }, input: {}, supplied: {} })),
+        ),
+      )
+    expect(Verdict.isFalse(await prove(row.insider))).toBe(true)
+    expect(unreplayed(await prove(row.outsider))).toBe(true)
+  })
+
+  it.each(admittedOutside)('replays no witness holding $label: Prove.fn', async row => {
+    const fn = Fn.make({ r: row.schema, n: Schema.Int }, ({ n }) => n).ensures(({ result }) =>
+      Bool.not(Eq.is(Num.mul(result, result), 4)),
+    )
+    const prove = (r: unknown) =>
+      Effect.runPromise(
+        Prove.fn(fn).pipe(Effect.provide(namesOnly({ params: { r, n: ensuresFails } }))),
+      )
+    expect(Verdict.isFalse(await prove(row.insider))).toBe(true)
+    expect(unreplayed(await prove(row.outsider))).toBe(true)
+  })
+
+  it('counts a state after holding an undeclared key against Prove.transition', async () => {
+    const state = Schema.Struct({ r: X, s: XY, n: Schema.Int })
+    const widen = Transition.make({
+      state,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.r, state.s)],
+      ensures: ({ next }) => Bool.not(Eq.is(Num.mul(next.n, next.n), 4)),
+    })
+    const before = { r: { x: 1 }, s: { x: 1, y: 2 }, n: 3 }
+    const stepped = Transition.step(widen, before, {})
+    expect(Result.isSuccess(stepped) && Schema.is(state)(stepped.success.state)).toBe(true)
+    const verdict = await Effect.runPromise(
+      Prove.transition(state, widen).pipe(
+        Effect.provide(namesOnly({ state: before, input: {}, supplied: {} })),
+      ),
+    )
+    expect(Verdict.isFalse(verdict)).toBe(true)
+  })
+
+  it('counts an upcast input holding an undeclared key against Prove.machineMigration', async () => {
+    const S = Schema.Struct({ n: Schema.Int })
+    const from = Machine.make({
+      state: S,
+      transitions: { Wide: Transition.make({ state: S, input: XY, apply: () => [] }) },
+    })
+    const to = Machine.make({
+      state: S,
+      transitions: { Narrow: Transition.make({ state: S, input: X, apply: () => [] }) },
+    })
+    const migration = Migration.machine({
+      from,
+      to,
+      state: Migration.make({
+        from: S,
+        to: S,
+        transform: ({ from }) => Migration.carry(from, S, {}),
+      }),
+      commands: ({ from, to }) => [
+        Migration.upcast(from.Wide, to.Narrow, { input: ({ input }) => input }),
+      ],
+    })
+    const prove = (input: unknown) =>
+      Effect.runPromise(
+        Prove.machineMigration(migration).pipe(
+          Effect.provide(namesOnly({ state: { n: 1 }, input, supplied: {} })),
+        ),
+      )
+    const fitOf = (report: Prove.MachineMigrationReport) =>
+      Option.getOrThrow(report.arms[0]!.inputFit)
+    expect(Verdict.isFalse(fitOf(await prove({ x: 1, y: 2 })))).toBe(true)
   })
 })
 

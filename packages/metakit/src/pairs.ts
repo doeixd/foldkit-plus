@@ -17,6 +17,7 @@
  * graph adds only the bridges between rows and Model paths that none has.
  */
 import { Arbitrary, Effect, Option, Result, Schema } from 'effect'
+import { covers } from './abstract/readers.js'
 import type { ReaderOptions } from './expr.js'
 import type { ArmOf, Machine } from './machine.js'
 import { dispatch as dispatchMessage } from './machineRun.js'
@@ -154,7 +155,7 @@ const withLeaf = (value: unknown, at: number, next: string | number): unknown =>
 /**
  * `input` with some of its strings and numbers replaced by ones the state
  * holds, so a generated Message meets the rows the state has (a random id
- * would name none). A replacement the input's Schema refuses is dropped.
+ * would name none). A replacement outside the input's domain (`covers`) is dropped.
  */
 const meeting = (
   input: unknown,
@@ -165,7 +166,7 @@ const meeting = (
   const pool = leavesOf(state)
   const accepts = Option.match(schema, {
     onNone: () => () => true,
-    onSome: codec => Schema.is(codec),
+    onSome: codec => covers(codec),
   })
   let current = input
   for (const [at, leaf] of leavesOf(input).entries()) {

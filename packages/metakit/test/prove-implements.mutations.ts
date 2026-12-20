@@ -97,7 +97,7 @@ export default [
     edits: [
       {
         file: emitsFile,
-        find: 'if (!structure.ok) {\n        goal = lit(false)\n      }',
+        find: 'if (!fitsStructure(emitSpec, declaredSchema.ast)) {\n        goal = lit(false)\n      }',
         replace: 'if (false) {\n        goal = lit(false)\n      }',
       },
     ],
@@ -108,8 +108,8 @@ export default [
     edits: [
       {
         file: emitsFile,
-        find: 'structure.closed && Object.keys(rec).some(key => !structure.declaredNames.has(key))',
-        replace: 'false',
+        find: 'return leavesDomain(rec)',
+        replace: 'return false',
       },
     ],
     tests,

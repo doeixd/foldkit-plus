@@ -1,6 +1,7 @@
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import type { Model } from 'z3-solver'
 import type { Slice } from '../abstract/check.js'
+import { covers } from '../abstract/readers.js'
 import { absenceOf } from '../absence.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
@@ -278,8 +279,9 @@ export const holdsOf = (node: Node.Node, env: unknown): boolean =>
 export const at = (env: unknown, under: ReadonlyArray<string>): unknown =>
   Option.getOrUndefined(Path.get(Path.make<unknown, unknown>(under), env))
 
+/** Whether each slice of `env` is in its Schema's domain (`covers`): a witness outside it refutes nothing claimed. */
 export const valid = (slices: ReadonlyArray<Slice>, env: unknown): boolean =>
-  slices.every(([under, schema]) => Schema.is(schema)(at(env, under)))
+  slices.every(([under, schema]) => covers(schema)(at(env, under)))
 
 /**
  * The state `tr`'s writes leave from `before`, which its `Written` stage

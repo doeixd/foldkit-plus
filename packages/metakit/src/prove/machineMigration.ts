@@ -5,6 +5,7 @@
  */
 import { Effect, Match, Option, Schema } from 'effect'
 import type { Slice } from '../abstract/check.js'
+import { outside } from '../abstract/readers.js'
 import { wrap } from '../build.js'
 import * as Expr from '../expr.js'
 import { substituteRoot } from '../migrationAst.js'
@@ -66,11 +67,11 @@ const proveValueFits = (
         Verdict.Unknown(detail, Option.some({ kind: 'unsupported', detail })),
       )
     }
-    const isTarget = Schema.is(targetRebuilt)
+    const leavesTarget = outside(targetRebuilt)
     return Effect.map(
       refute(slices, given, goals, options, env => {
         const val = Expr.evaluate(wrap<unknown, unknown>(exprNode), env)
-        return Node.isRefusal(val) || !isTarget(val)
+        return Node.isRefusal(val) || leavesTarget(val)
       }),
       ({ verdict }) => verdict,
     )

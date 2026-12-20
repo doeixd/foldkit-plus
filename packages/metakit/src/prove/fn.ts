@@ -228,7 +228,6 @@ const proveFnNow = <P extends ParamSchemas, R>(
   const decodeParams = Schema.decodeUnknownResult(
     fn.paramsSchema as unknown as Schema.Codec<unknown>,
   )
-  const isParams = Schema.is(fn.paramsSchema)
   // cast: `Schema.Struct<P>` has unresolved `EncodingServices<P>` under generic `P`; `Fn` params are synchronous.
   const encodeParams = Schema.encodeUnknownResult(
     fn.paramsSchema as unknown as Schema.Codec<unknown>,
@@ -239,7 +238,8 @@ const proveFnNow = <P extends ParamSchemas, R>(
       let inputForRun: unknown
       if (Result.isSuccess(decodeParams(paramsVal))) {
         inputForRun = paramsVal
-      } else if (isParams(paramsVal) && hasOptionValue(paramsVal)) {
+      } else if (hasOptionValue(paramsVal)) {
+        // `refute` replays only a witness whose params are in their domain (`valid`): its Type form, encoded.
         const encoded = encodeParams(paramsVal)
         if (Result.isFailure(encoded)) return false
         inputForRun = encoded.success

@@ -16,7 +16,8 @@ import { codeOf } from './support/versionKeys.js'
 
 const recorded = {
   version: 'prove@7',
-  sources: '67b991be19570216a4e2269ef8e6c564167b37811447406d4fe55d8a0f1a4b4e',
+  // prove@7 kept through #891: the replay's domain moved onto `covers`, which turns only a `False` into an `Unknown` or back, and a store keeps only a `True`.
+  sources: '315c66963b0788af93c24ca3e31f790b24eab0494f745491754832a2bf97783e',
 }
 
 const src = fileURLToPath(new URL('../src', import.meta.url))

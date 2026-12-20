@@ -103,16 +103,23 @@ export default [
     tests,
   },
   {
-    name: 'an own copy cell whose copy is gone is caught',
+    name: 'a second domain check, planted in the pairs reader, is caught',
     edits: [
       {
         file: './seams-map.test.ts',
         find: sourcesAnchor,
-        replace: edit(
-          'prove/witness.ts',
-          'Schema.is(schema)(at(env, under))',
-          'Schema.is(Schema.make(schema.ast))(at(env, under))',
-        ),
+        replace: plant('pairs.ts', 'export const inDomain = (schema: any) => Schema.is(schema)'),
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'domain: a prover module that drops its import of covers is caught',
+    edits: [
+      {
+        file: './seams-map.test.ts',
+        find: sourcesAnchor,
+        replace: edit('prove/witness.ts', "import { covers } from '../abstract/readers.js'", ''),
       },
     ],
     tests,

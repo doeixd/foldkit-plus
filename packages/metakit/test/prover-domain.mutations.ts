@@ -1,5 +1,51 @@
 /** `pnpm mutate packages/metakit/test/prover-domain.mutations.ts` */
+const domainTests = ['packages/metakit/test/prover-domain.test.ts']
+
 export default [
+  {
+    name: "the prover's witness check is Schema.is again, not covers (#891)",
+    edits: [
+      {
+        file: '../src/prove/witness.ts',
+        find: 'slices.every(([under, schema]) => covers(schema)(at(env, under)))',
+        replace: 'slices.every(([under, schema]) => Schema.is(schema)(at(env, under)))',
+      },
+    ],
+    tests: domainTests,
+  },
+  {
+    name: "Prove.transition's state after is checked by Schema.is again, not outside (#891)",
+    edits: [
+      {
+        file: '../src/prove/transition.ts',
+        find: 'const schemaOk = !leavesDomain(stepped.success)',
+        replace: 'const schemaOk = Schema.is(stateSchema)(stepped.success)',
+      },
+    ],
+    tests: domainTests,
+  },
+  {
+    name: "Prove.machineMigration's upcast value is checked by Schema.is again, not outside (#891)",
+    edits: [
+      {
+        file: '../src/prove/machineMigration.ts',
+        find: 'return Node.isRefusal(val) || leavesTarget(val)',
+        replace: 'return Node.isRefusal(val) || !Schema.is(targetRebuilt)(val)',
+      },
+    ],
+    tests: domainTests,
+  },
+  {
+    name: "Prove.implements' emitted record is checked by Schema.is again, not outside (#891)",
+    edits: [
+      {
+        file: '../src/prove/implementsEmits.ts',
+        find: 'return leavesDomain(rec)',
+        replace: 'return !Schema.is(declaredSchema)(rec)',
+      },
+    ],
+    tests: ['packages/metakit/test/prove-implements.test.ts'],
+  },
   {
     name: 'the domain of an answer is every value the Schema admits',
     edits: [

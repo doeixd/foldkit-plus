@@ -207,6 +207,17 @@ const invalid = (check: WholeCheck, value: unknown): boolean => {
   return Result.isFailure(checked) && checked.failure._tag === 'Invalid'
 }
 
+/**
+ * Whether a value a replay gave (a step's state after, an emitted record, a
+ * migrated value) is outside `schema`'s domain for certain: refused as
+ * `Invalid`, not by a check that could not finish. Such a value is a
+ * counterexample to a claim that the result is one of `schema`'s.
+ */
+export const outside = (schema: Schema.Top) => {
+  const check = domainCheck(schema)
+  return (value: unknown): boolean => invalid(check, value)
+}
+
 const admits = (check: Option.Option<WholeCheck>, value: unknown): boolean =>
   !Option.exists(check, test => Result.isFailure(test(value)))
 
