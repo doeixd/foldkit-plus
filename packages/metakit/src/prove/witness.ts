@@ -267,11 +267,13 @@ export const readModel = (
   // A present record is named by its fields; one that names none (each left out) is named itself,
   // or the witness would leave it out, and replay it as absent where the model holds it present.
   for (const [name, info] of [...byDepth].reverse()) {
+    // A record its Schema requires is present by its parent; only one that may be absent needs naming.
     if (info.sort !== 'struct' || info.isOption || info.element !== undefined) continue
+    if (!shape.absences.has(`absent:${name}`)) continue
     if (inside(info.segments) || shown.some(([, each]) => below(info.segments, each.segments)))
       continue
     const record = read(info.segments)
-    if (typeof record !== 'object' || record === null || Option.isOption(record)) continue
+    if (typeof record !== 'object' || record === null) continue
     flat[name] = record
     shown.push([name, info])
   }

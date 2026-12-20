@@ -42,6 +42,17 @@ export default [
     'shown.push([name, info])',
     'void 0',
   ),
+  {
+    name: 'a present record its Schema requires is named too, an always-present slice among them (#914)',
+    edits: [
+      {
+        file: '../src/prove/witness.ts',
+        find: '    if (!shape.absences.has(`absent:${name}`)) continue\n',
+        replace: '\n',
+      },
+    ],
+    tests: ['packages/metakit/test/prove-review.test.ts'],
+  },
   edit(
     'a present record inside an Option is left out of the witness',
     "if (info.sort !== 'struct' || info.isOption) named.push([name, info])",

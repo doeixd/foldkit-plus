@@ -230,6 +230,11 @@ describe('a witness keeps a present value that holds nothing', () => {
       s => Opt.isNone(s.p),
     ),
     refuted(
+      'a record that may be absent inside one that may be absent, both present',
+      Schema.Struct({ p: Schema.optionalKey(Schema.Struct({ q: Schema.optionalKey(Empty) })) }),
+      s => Opt.isNone(s.p.q),
+    ),
+    refuted(
       'an empty list under optionalKey',
       Schema.Struct({ p: Schema.optionalKey(Schema.Array(Schema.Int)) }),
       s => Opt.isNone(s.p),

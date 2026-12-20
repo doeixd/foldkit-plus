@@ -168,6 +168,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'EVALUATION_VERSION 5 (#916) is part of every key this row`s answers are kept under (`proofKey` for a kept proof, `Target.identity` for a lowering), so each answer kept before is retired by it; this row`s code moved with the writer`s plan at a union of an Option and members that hold none (`optionBeside`, `storedInside`, `holdsOption`)',
       },
+      {
+        version: '+prove@7 1',
+        hash: 'f42524d889f9b912a11000abe47c2b85eb2d8870d23ddd27afb35f49e229d328',
+        unchanged:
+          '#914 follow-up: a False`s witness names an empty present record only where its place may be absent, so a required record (an always-present slice) is no longer named; only the witness a False reports changes, and only a True is kept, so no stored answer changes',
+      },
     ],
   },
   {
