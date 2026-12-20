@@ -21,8 +21,8 @@ export default [
   edit(
     'H1: holdInterp converts plain Some structs when onlyIfOption is true',
     '../src/transitionObservePlan.ts',
-    '          (plan.onlyIfOption !== true && keys.length === 2 && isPlainSome(value))',
-    '          (keys.length === 2 && isPlainSome(value))',
+    '        const read = json ?? (plan.onlyIfOption === true ? undefined : plainOption(value))',
+    '        const read = json ?? plainOption(value)',
   ),
   edit(
     'H1: loweredObservedTable hold runs Option inner plan on plain structs when onlyIfOption is true',

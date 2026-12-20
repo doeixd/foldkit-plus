@@ -129,8 +129,9 @@ export default [
     edits: [
       {
         file: schema,
-        find: '        if (keys.length === 2 && isJsonEffectNone(value)) return Option.none()\n        if (keys.length === 3 && isJsonEffectSome(value)) {\n          const inner = Option.isSome(prior)\n            ? reviveAgainst(prior.value, value.value, depth + 1, ancestors)\n            : decodeWireValue(value.value, false, depth + 1, ancestors)\n          return Option.some(inner)\n        }',
-        replace: '',
+        find: "        const read = plainOption(value) ?? jsonOption(value)\n        if (read?.read === 'none') return Option.none()\n        if (read?.read === 'some') {\n          const inner = Option.isSome(prior)\n            ? reviveAgainst(",
+        replace:
+          "        const read = plainOption(value)\n        if (read?.read === 'none') return Option.none()\n        if (read?.read === 'some') {\n          const inner = Option.isSome(prior)\n            ? reviveAgainst(",
       },
     ],
     tests,
@@ -140,8 +141,9 @@ export default [
     edits: [
       {
         file: schema,
-        find: '        if (keys.length === 1 && isPlainNone(value)) return Option.none()',
-        replace: '',
+        find: "        const read = plainOption(value) ?? jsonOption(value)\n        if (read?.read === 'none') return Option.none()\n        if (read?.read === 'some') {\n          const inner = Option.isSome(prior)\n            ? reviveAgainst(",
+        replace:
+          "        const read = jsonOption(value)\n        if (read?.read === 'none') return Option.none()\n        if (read?.read === 'some') {\n          const inner = Option.isSome(prior)\n            ? reviveAgainst(",
       },
     ],
     tests,

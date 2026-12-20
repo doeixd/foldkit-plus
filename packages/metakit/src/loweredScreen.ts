@@ -18,7 +18,8 @@ import {
   unportable,
 } from './loweredBase.js'
 import { distinctKeys, duplicateKey, type KeyRefusals, scalarKey } from './keyRow.js'
-import { effectOption, optionOf, type OptionRead } from './loweredOption.js'
+import { effectOption, optionOf } from './loweredOption.js'
+import type { OptionRead } from './plainOption.js'
 import {
   dateTime,
   hasOwn,

@@ -18,6 +18,7 @@ import * as LoweredObserved from '@doeixd/metakit/lowered/observed'
 import * as Machine from '@doeixd/metakit/machine'
 import { isHeldList } from '../src/pathStore.js'
 import { observedPlanOf } from '../src/transitionObservePlan.js'
+import { reviveAgainst } from '../src/transitionObserveSchema.js'
 
 const seeded = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0
@@ -1938,5 +1939,25 @@ describe('seeded property: stepObserved -> JSON -> ObservedWrite decode -> apply
       }
     }
     expect(cases).toBe(300)
+  })
+})
+
+// #903: an observed write is revived to an Option by the one recogniser of a plain Option, so a
+// record is an Option only where its own keys, symbols included, are the form's.
+describe('a plain Option in an observed write is read by plainOption', () => {
+  const marked = Symbol('marked')
+  it.each([
+    ['a None', { _tag: 'None' }, Option.none()],
+    ['a Some', { _tag: 'Some', value: 1 }, Option.some(1)],
+    ['a JSON None', { _id: 'Option', _tag: 'None' }, Option.none()],
+    ['a JSON Some', { _id: 'Option', _tag: 'Some', value: 1 }, Option.some(1)],
+  ])('revives %s against an Option', (_name, wire, expected) => {
+    expect(reviveAgainst(Option.some(0), wire)).toEqual(expected)
+  })
+  it.each([
+    ['a None with a symbol key', { _tag: 'None', [marked]: 1 }],
+    ['a Some with a symbol key', { _tag: 'Some', value: 1, [marked]: 1 }],
+  ])('leaves %s a record', (_name, wire) => {
+    expect(Option.isOption(reviveAgainst(Option.some(0), wire))).toBe(false)
   })
 })

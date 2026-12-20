@@ -1,7 +1,7 @@
 const tests = ['packages/metakit/test/compile-soundness-review.test.ts']
 
 const loweredOps = '../src/loweredOps.ts'
-const loweredOption = '../src/loweredOption.ts'
+const plainOption = '../src/plainOption.ts'
 const loweredWrittenCheck = '../src/loweredWrittenCheck.ts'
 const loweredBase = '../src/loweredBase.ts'
 const compileMigration = '../src/compileMigration.ts'
@@ -163,7 +163,7 @@ export default [
     name: 'M1a: plainOption accepts extra keys on None',
     edits: [
       {
-        file: loweredOption,
+        file: plainOption,
         find: `  if (tag.value === 'None') return keys === 1 ? NONE : undefined`,
         replace: `  if (tag.value === 'None') return NONE`,
       },

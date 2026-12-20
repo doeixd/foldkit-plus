@@ -913,6 +913,8 @@ describe('agreement between Machine.applyObserved and lowered/observed', () => {
       'src/loweredOption.ts',
       'src/loweredScreen.ts',
       'src/loweredTable.ts',
+      // The plain Option forms, the one recogniser the shared equality kernel reads too (#903).
+      'src/plainOption.ts',
       // The functions the table's records are asked through, captured at load (row 243).
       'src/platform.ts',
       // Whether text is portable, the one answer every reader asks (#899).

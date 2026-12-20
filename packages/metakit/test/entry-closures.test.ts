@@ -73,7 +73,7 @@ const entries = [
   {
     entry: './lowered',
     excludes: [
-      /^(?!(?:lowered\w*|keyedTable|keyedTree|keyedIndex|keyRow|stateCopy|stateCopyStop|stateCopyMarks|stateCopyBuiltins|copyWalk|readOnce|platform|portable)\.ts$)/,
+      /^(?!(?:lowered\w*|keyedTable|keyedTree|keyedIndex|keyRow|stateCopy|stateCopyStop|stateCopyMarks|stateCopyBuiltins|copyWalk|readOnce|platform|portable|plainOption)\.ts$)/,
     ],
   },
   // What a lowered step calls for a structured keyed list: its own runtime entry and the keyed
@@ -83,19 +83,21 @@ const entries = [
   // not even Effect.
   {
     entry: './lowered/structured',
-    excludes: [/^(?!(?:lowered\w*|keyedTable|keyedTree|keyedIndex|keyRow|platform|portable)\.ts$)/],
+    excludes: [
+      /^(?!(?:lowered\w*|keyedTable|keyedTree|keyedIndex|keyRow|platform|portable|plainOption)\.ts$)/,
+    ],
   },
   // Zero-Effect observed-write fold for a cold page: its own runtime entry, not even Effect.
   {
     entry: './lowered/observed',
     // The keyed table brings its index and tree (`keyedIndex.ts`, `keyedTree.ts`) and the mark every table carries (`loweredTable.ts`),
     // whose records are asked through the platform functions captured at load (`platform.ts`, row 243),
-    // and knows an Effect Option by its type id without importing Effect (`loweredOption.ts`).
+    // and knows an Effect Option by its type id without importing Effect (`loweredOption.ts`), and the plain Option forms both it and the shared equality kernel read (`plainOption.ts`, #903).
     // The NUL, NaN and accessor-Option screens a read applies are one more lowered module (`loweredScreen.ts`),
     // over the one answer to whether text is portable (`portable.ts`, #899), and a key's text and
     // the refusal of two rows of one key are evaluation's (`keyRow.ts`, #900).
     excludes: [
-      /^(?!(?:loweredObserved\w*|loweredBase|loweredScreen|loweredOption|loweredTable|keyedTable|keyedTree|keyedIndex|keyRow|platform|portable)\.ts$)/,
+      /^(?!(?:loweredObserved\w*|loweredBase|loweredScreen|loweredOption|loweredTable|keyedTable|keyedTree|keyedIndex|keyRow|platform|portable|plainOption)\.ts$)/,
     ],
   },
   { entry: './graph', excludes: [...inMemory, /^graph\/readiness\.ts$/] },

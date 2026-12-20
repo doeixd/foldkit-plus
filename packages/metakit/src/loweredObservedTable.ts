@@ -18,14 +18,8 @@ import {
 import { keyText } from './keyRow.js'
 import { ill, isPlain, isRefusal } from './loweredBase.js'
 import { heldOf, keyFrom, keysOf, refusalFrom } from './loweredScreen.js'
-import {
-  effectOption,
-  jsonOption,
-  optionOf,
-  plainOption,
-  type OptionRead,
-  type PlainOption,
-} from './loweredOption.js'
+import { effectOption, optionOf } from './loweredOption.js'
+import { jsonOption, plainOption, type OptionRead, type PlainOption } from './plainOption.js'
 import { hasNul, holdsLoneSurrogate } from './portable.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
 

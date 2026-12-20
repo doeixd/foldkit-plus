@@ -4,6 +4,7 @@
  */
 const tests = ['packages/metakit/test/compiled-option-recognition.test.ts']
 const option = '../src/loweredOption.ts'
+const plain = '../src/plainOption.ts'
 const copy = '../src/loweredCopy.ts'
 
 export default [
@@ -33,7 +34,7 @@ export default [
     name: 'compileScope isOpt / loweredRows isPlainOpt: keys counted by Object.keys, so a symbol key passes',
     edits: [
       {
-        file: option,
+        file: plain,
         find: '  const keys = ownKeys(value).length - (withId ? 1 : 0)',
         replace: '  const keys = Object.keys(value).length - (withId ? 1 : 0)',
       },
@@ -56,7 +57,7 @@ export default [
     name: "loweredPlaces.plainOption: a plain Some's accessor value read as no value",
     edits: [
       {
-        file: option,
+        file: plain,
         find: "  return isAccessor(held) ? ACCESSOR : { read: 'some', held: held.value }",
         replace: "  return { read: 'some', held: held.value }",
       },

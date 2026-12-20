@@ -3,6 +3,7 @@ import { Option } from 'effect'
 import { HeldListId, readable, Refusal, unordered, unportable, wellFormed } from './nodeOps.js'
 import { canonicalizeSet } from './nodeOrder.js'
 import { isPlainObject } from './plain.js'
+import { type OptionRead, plainOption } from './plainOption.js'
 import { hasNul } from './portable.js'
 
 // Each lives where a step reads it (`nodeOps.ts`), which the step's guard holds to the built-ins captured at load.
@@ -218,18 +219,12 @@ const equalMethod = (value: object): ((other: unknown) => boolean) | undefined =
   return typeof fn === 'function' ? (fn as (other: unknown) => boolean) : undefined
 }
 
-type OptionHeld =
-  | { readonly read: 'none' }
-  | { readonly read: 'some'; readonly held: unknown }
-  | { readonly read: 'accessor' }
-
 /**
  * An Option in either form a page holds one in, as the mirror reads it
- * (`loweredOption.optionOf`): an Effect `Option`, or a plain record whose own
- * keys are exactly `_tag` (`'None'`), or `_tag` (`'Some'`) and `value`;
- * undefined for any other value. Read by descriptors, so no getter runs.
+ * (`loweredOption.optionOf`): an Effect `Option`, or a plain Option as
+ * `plainOption` reads it; undefined for any other value. No getter runs.
  */
-const optionHeld = (value: object): OptionHeld | undefined => {
+const optionHeld = (value: object): OptionRead | undefined => {
   if (Option.isOption(value)) {
     if (Option.isNone(value)) return { read: 'none' }
     const held = Object.getOwnPropertyDescriptor(value, 'value')
@@ -237,15 +232,7 @@ const optionHeld = (value: object): OptionHeld | undefined => {
       ? { read: 'accessor' }
       : { read: 'some', held: value.value }
   }
-  if (!isPlainObject(value)) return undefined
-  const tag = Object.getOwnPropertyDescriptor(value, '_tag')
-  if (tag === undefined || !('value' in tag)) return undefined
-  const keys = Reflect.ownKeys(value).length
-  if (tag.value === 'None') return keys === 1 ? { read: 'none' } : undefined
-  const held =
-    tag.value === 'Some' && keys === 2 ? Object.getOwnPropertyDescriptor(value, 'value') : undefined
-  if (held === undefined) return undefined
-  return 'value' in held ? { read: 'some', held: held.value } : { read: 'accessor' }
+  return plainOption(value)
 }
 
 /** A side of an equality as it is compared: a set as its canonical list, a held list as its rows. */

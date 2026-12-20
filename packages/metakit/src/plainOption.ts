@@ -1,0 +1,60 @@
+/**
+ * The one recogniser of a plain Option, the form `Schema.toCodecJson(Schema.Option(A))`
+ * writes, and of the `Option.toJSON` record. A leaf with no Effect import, so
+ * a lowered page and a shared module read the same rule. Read by descriptors,
+ * so a getter never runs.
+ */
+import { descriptorOf, hasOwn, objectProto, ownKeys, protoOf } from './platform.js'
+
+/** An Option read once: a `None`, a `Some` and what it holds, or an accessor where its tag or what it holds would run code. */
+export type OptionRead =
+  | { readonly read: 'none' }
+  | { readonly read: 'some'; readonly held: unknown }
+  | { readonly read: 'accessor' }
+
+/** A page's plain Option, as `plainOption` knows one. */
+export type PlainOption =
+  | { readonly _tag: 'None' }
+  | { readonly _tag: 'Some'; readonly value: unknown }
+
+/** An Option read as a `None`. */
+export const NONE: OptionRead = { read: 'none' }
+/** An Option read as an accessor. */
+export const ACCESSOR: OptionRead = { read: 'accessor' }
+
+/** Whether a descriptor is an accessor, not a data property. */
+export const isAccessor = (descriptor: PropertyDescriptor | undefined): boolean =>
+  descriptor !== undefined && !hasOwn(descriptor, 'value')
+
+/** A plain object whose own keys are `_tag` and, for a `Some`, `value`, with `_id: 'Option'` beside them where `withId`. */
+const tagged = (value: unknown, withId: boolean): OptionRead | undefined => {
+  if (typeof value !== 'object' || value === null) return undefined
+  const proto: unknown = protoOf(value)
+  if (proto !== objectProto && proto !== null) return undefined
+  if (withId) {
+    const id = descriptorOf(value, '_id')
+    if (id === undefined || isAccessor(id) || id.value !== 'Option') return undefined
+  }
+  const tag = descriptorOf(value, '_tag')
+  if (tag === undefined || isAccessor(tag)) return undefined
+  const keys = ownKeys(value).length - (withId ? 1 : 0)
+  if (tag.value === 'None') return keys === 1 ? NONE : undefined
+  const held = tag.value === 'Some' && keys === 2 ? descriptorOf(value, 'value') : undefined
+  if (held === undefined) return undefined
+  return isAccessor(held) ? ACCESSOR : { read: 'some', held: held.value }
+}
+
+/**
+ * A page's plain Option, in the one form `Schema.toCodecJson(Schema.Option(A))`
+ * writes: a plain object whose own keys are exactly `_tag` (`'None'`), or
+ * `_tag` (`'Some'`) and `value`. Undefined for any other value, an
+ * `Option.toJSON` record with its `_id` among them.
+ */
+export const plainOption = (value: unknown): OptionRead | undefined => tagged(value, false)
+
+/**
+ * The record `Option.toJSON` writes (`JSON.stringify` of an Effect Option):
+ * the plain form with `_id: 'Option'` beside it. No Schema declares it; it is
+ * read only where no Schema is carried to say which form a value holds.
+ */
+export const jsonOption = (value: unknown): OptionRead | undefined => tagged(value, true)

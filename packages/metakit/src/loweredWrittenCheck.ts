@@ -3,7 +3,8 @@
  * reading `PortableCheck` without importing Effect.
  */
 import type { Segment } from './loweredBase.js'
-import { effectOption, type OptionRead, plainOption } from './loweredOption.js'
+import { effectOption } from './loweredOption.js'
+import { type OptionRead, plainOption } from './plainOption.js'
 import { holds, isDataField, listPlaces, obeys } from './loweredRules.js'
 import { isTable, readerOf } from './loweredTable.js'
 import {

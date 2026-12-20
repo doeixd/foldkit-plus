@@ -6,7 +6,8 @@
  * declared form here and keep no Schema reader.
  */
 import { Refusal } from './nodeOps.js'
-import { effectOption, optionOf, type OptionRead } from './loweredOption.js'
+import { effectOption, optionOf } from './loweredOption.js'
+import type { OptionRead } from './plainOption.js'
 import type { HeldRead } from './nodeTree.js'
 
 export type { HeldRead } from './nodeTree.js'

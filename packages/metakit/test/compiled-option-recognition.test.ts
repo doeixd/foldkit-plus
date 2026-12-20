@@ -9,7 +9,8 @@ import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Eq, Expr, Num, Opt, Path, Transition } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
-import { effectOption, jsonOption, plainOption } from '../src/loweredOption.js'
+import { effectOption } from '../src/loweredOption.js'
+import { jsonOption, plainOption } from '../src/plainOption.js'
 
 type Outcome = { readonly ok: true; readonly value: unknown } | { readonly ok: false }
 

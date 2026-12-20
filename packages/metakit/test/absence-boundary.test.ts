@@ -29,8 +29,8 @@ const kernel: ReadonlySet<string> = new Set(['absence.ts', 'absenceShape.ts'])
 
 /**
  * `"_tag === 'Some'"` stands for any comparison with the text `'Some'` or `'None'` (`===`,
- * `!==`, a `case`): a value recognised as an `Option` by its tag by hand (#903). The one
- * recogniser of a plain `Option` is `loweredOption.ts`'s, and of an Effect one
+ * `!==`, a `case`, a `Literal('Some')` or a `Match.when('None', …)`): a value recognised as an `Option` by
+ * its tag by hand (#903). The one recogniser of a plain `Option` is `plainOption.ts`'s, and of an Effect one
  * `effectOptions.ts`'s; every other reader asks them.
  */
 const tagAsk = "_tag === 'Some'"
@@ -44,7 +44,11 @@ const asks = [
 type Ask = (typeof asks)[number]
 
 /** The modules that recognise an `Option` by its tag: the census does not count their tag tests. */
-const tagKernel: ReadonlySet<string> = new Set(['loweredOption.ts', 'effectOptions.ts'])
+const tagKernel: ReadonlySet<string> = new Set([
+  'loweredOption.ts',
+  'plainOption.ts',
+  'effectOptions.ts',
+])
 
 interface Exception {
   readonly kind: 'held value' | 'key omitted' | 'null node' | 'undefined node' | 'tag literal'
@@ -159,7 +163,21 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
       'normalizes held Option values carrying Redacted markers when sanitizing observed writes',
     ),
   },
+  'historyRedact.ts': {
+    [tagAsk]: {
+      kind: 'tag literal',
+      count: 2,
+      because:
+        "declares the redacted Option's wire form as a Schema (a `None`, or a `Some` of the redaction marker) for the history codec to decode to `Option.none()`; it recognises no held value, which `plainOption` does",
+    },
+  },
   'hostWire.ts': {
+    [tagAsk]: {
+      kind: 'tag literal',
+      count: 2,
+      because:
+        "dispatches on the `_tag` of the wire's own `metakit/Option` envelope (`_id` and exact keys already checked), not on a held value; a plain Option is a different form",
+    },
     // No Schema reaches the wire codec, so there is no plan to ask; the held-forms table of
     // W12 item 69 phase 3 takes these over.
     'Option.isOption': heldValue(1, 'a held Option is a wire sentinel (encodeNode)'),
@@ -196,15 +214,6 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
       3,
       'Option equality, and walks held values for text, NUL and unordered numbers',
     ),
-    // Debt, #903: a copy of `loweredOption.plainOption`'s rule for the equality kernel. Rule 26
-    // (`import-graph.test.ts`) refuses the import, since `nodeText.ts` is shared and
-    // `loweredOption.ts` a reader; it moves when the plain form has a home both may import.
-    [tagAsk]: {
-      kind: 'tag literal',
-      count: 2,
-      because:
-        "own copy (#903): recognises a plain Option for `same` by plainOption's rule, which it may not import",
-    },
   },
   'operationDerived.ts': {
     // A copy of nodeText's held-value screen (`refusedForSet`), which no door here reaches: it
@@ -654,7 +663,11 @@ const asked = (file: string, text: string): Partial<Record<Ask, number>> => {
       (ts.isBinaryExpression(node) &&
         comparing.has(node.operatorToken.kind) &&
         (optionTag(node.left) || optionTag(node.right))) ||
-      (ts.isCaseClause(node) && optionTag(node.expression))
+      (ts.isCaseClause(node) && optionTag(node.expression)) ||
+      (ts.isCallExpression(node) &&
+        ts.isPropertyAccessExpression(node.expression) &&
+        (node.expression.name.text === 'Literal' || node.expression.name.text === 'when') &&
+        node.arguments.some(optionTag))
     if (tagTest && !tagKernel.has(file)) counts[tagAsk] = (counts[tagAsk] ?? 0) + 1
     ts.forEachChild(node, visit)
   }

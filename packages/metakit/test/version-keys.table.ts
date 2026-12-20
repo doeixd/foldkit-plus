@@ -56,6 +56,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '#896: the builders that made a path node by hand now give it the read forms Path.make or Path.compose would (readForms, joinedReadForms, Node.formsInserted); a node that gains forms carries them in its key and hash, so a definition whose reads change is keyed anew and no answer stored under an unchanged key changes',
       },
+      {
+        version: '4',
+        hash: '7d1197d3ed31cdcf0dcc9bfe82fb1edd1a975221e34edd74248edde7b6831ded',
+        unchanged:
+          '#903: the plain Option rule has one home, the leaf `plainOption.ts`, read by the equality kernel, the lowered pages and the observed-write readers; the kernel and the lowered pages read it as they did, and an observed write is revived by it, so a record with a symbol key beside the form is no longer an Option, which JSON never writes: no stored answer changes',
+      },
     ],
   },
   {
@@ -142,6 +148,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'd717dc501fb555c25bd83bd36c85d3567f73d9f430a6d288d74ab58f5a6e628e',
         unchanged:
           '#896: the builders that made a path node by hand now give it the read forms Path.make or Path.compose would (readForms, joinedReadForms, Node.formsInserted); a node that gains forms carries them in its key and hash, so a definition whose reads change is keyed anew and no answer stored under an unchanged key changes',
+      },
+      {
+        version: '+prove@7 1',
+        hash: '31f66b6e176cf72f10c4c21be931151f3d59ab3efc1e0e48ff658a11274a8354',
+        unchanged:
+          '#903: the plain Option rule has one home, the leaf `plainOption.ts`, read by the equality kernel, the lowered pages and the observed-write readers; the kernel and the lowered pages read it as they did, and an observed write is revived by it, so a record with a symbol key beside the form is no longer an Option, which JSON never writes: no stored answer changes',
       },
     ],
   },
@@ -247,6 +259,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '8dd238b8cfc81b696179d534208fa89d9d182943e7730542a2a8ee934bb33582',
         unchanged:
           'the builders of #892 read absentWriteOf through absenceOf (its absentWrite), the same answer; nodeText takes back its own copy of the plain Option rule, the same rule as plainOption: no answer changes',
+      },
+      {
+        version: '2,2,2,2,2 metakit/lowered@1 metakit/lowered-structured@1 2',
+        hash: '2c58a504fea9ad3e0e331488d21035364e1f2e113e6e3f49388a720a9c166573',
+        unchanged:
+          '#903: the plain Option rule has one home, the leaf `plainOption.ts`, read by the equality kernel, the lowered pages and the observed-write readers; the kernel and the lowered pages read it as they did, and an observed write is revived by it, so a record with a symbol key beside the form is no longer an Option, which JSON never writes: no stored answer changes',
       },
     ],
   },

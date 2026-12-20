@@ -24,13 +24,8 @@ import * as Node from './node.js'
 import { isRefusal } from './nodeOps.js'
 import { refusedForEquality } from './nodeText.js'
 import { isHeldList } from './pathStore.js'
-import {
-  isJsonEffectNone,
-  isJsonEffectSome,
-  isPlainNone,
-  isPlainRecord,
-  isPlainSome,
-} from './transitionObserveSchema.js'
+import { jsonOption, plainOption } from './plainOption.js'
+import { isPlainRecord } from './transitionObserveSchema.js'
 import { HoldPlan } from './writeHolds.js'
 import { compileHoldPlan } from './writeHoldsOf.js'
 
@@ -295,18 +290,11 @@ export const holdInterp = (value: unknown, plan: ObservedPlan): unknown => {
         return Object.is(kept, value.value) ? value : Option.some(kept)
       }
       if (isPlainRecord(value)) {
-        const keys = Object.keys(value)
-        if (
-          (keys.length === 2 && isJsonEffectNone(value)) ||
-          (plan.onlyIfOption !== true && keys.length === 1 && isPlainNone(value))
-        ) {
-          return Option.none()
-        }
-        if (
-          (keys.length === 3 && isJsonEffectSome(value)) ||
-          (plan.onlyIfOption !== true && keys.length === 2 && isPlainSome(value))
-        ) {
-          const inner = plan.inner === undefined ? value.value : holdInterp(value.value, plan.inner)
+        const json = jsonOption(value)
+        const read = json ?? (plan.onlyIfOption === true ? undefined : plainOption(value))
+        if (read?.read === 'none') return Option.none()
+        if (read?.read === 'some') {
+          const inner = plan.inner === undefined ? read.held : holdInterp(read.held, plan.inner)
           return Option.some(inner)
         }
       }

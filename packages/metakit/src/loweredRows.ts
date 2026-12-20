@@ -19,7 +19,7 @@ import {
 import { ABSENT, ill, isRefusal, Refusal, refusalOf } from './loweredBase.js'
 import { storedPlace } from './loweredPlaces.js'
 import { duplicate, heldOf, keyFrom, keysOf, rowKey } from './loweredScreen.js'
-import { plainOption } from './loweredOption.js'
+import { plainOption } from './plainOption.js'
 import { append, elementOf } from './loweredOps.js'
 import { readerOf, setTableBuilder } from './loweredTable.js'
 

@@ -10,6 +10,7 @@ import { Option, Schema } from 'effect'
 import type { Json } from './keyCodec.js'
 import { decodeWireLeaf, isWireEscape, WIRE_NOT_SENTINEL } from './loweredObservedTable.js'
 import { isRefusal } from './nodeOps.js'
+import { jsonOption, plainOption } from './plainOption.js'
 import { isHeldList } from './pathStore.js'
 
 /** Whether `value` is a plain record (`Object.prototype` or `null` prototype). */
@@ -158,21 +159,6 @@ export const ObservedWrite = Schema.Union([
 
 export type ObservedWrite = Schema.Schema.Type<typeof ObservedWrite>
 
-export const isJsonEffectNone = Schema.is(
-  Schema.Struct({ _id: Schema.Literal('Option'), _tag: Schema.Literal('None') }),
-)
-export const isJsonEffectSome = Schema.is(
-  Schema.Struct({
-    _id: Schema.Literal('Option'),
-    _tag: Schema.Literal('Some'),
-    value: Schema.Unknown,
-  }),
-)
-export const isPlainNone = Schema.is(Schema.Struct({ _tag: Schema.Literal('None') }))
-export const isPlainSome = Schema.is(
-  Schema.Struct({ _tag: Schema.Literal('Some'), value: Schema.Unknown }),
-)
-
 const sameVariant = (
   prior: Readonly<Record<string, unknown>>,
   next: Readonly<Record<string, unknown>>,
@@ -279,9 +265,10 @@ const decodeWireValue = (
       return reviveEscaped(value.value, convertJsonOptions, depth + 1, ancestors)
     const keys = Object.keys(value)
     if (convertJsonOptions) {
-      if (keys.length === 2 && isJsonEffectNone(value)) return Option.none()
-      if (keys.length === 3 && isJsonEffectSome(value)) {
-        return Option.some(decodeWireValue(value.value, true, depth + 1, ancestors))
+      const json = jsonOption(value)
+      if (json?.read === 'none') return Option.none()
+      if (json?.read === 'some') {
+        return Option.some(decodeWireValue(json.held, true, depth + 1, ancestors))
       }
     }
     let next: Record<string, unknown> | undefined
@@ -375,19 +362,12 @@ const revivePlainOptionsAgainst = (
         return Object.is(inner, value.value) ? value : Option.some(inner)
       }
       if (isPlainRecord(value)) {
-        const count = Object.keys(value).length
-        if (count === 1 && isPlainNone(value)) return Option.none()
-        if (count === 2 && isPlainSome(value)) {
+        const read = plainOption(value) ?? jsonOption(value)
+        if (read?.read === 'none') return Option.none()
+        if (read?.read === 'some') {
           const inner = Option.isSome(prior)
-            ? revivePlainOptionsAgainst(prior.value, value.value, depth + 1, ancestors)
-            : value.value
-          return Option.some(inner)
-        }
-        if (count === 2 && isJsonEffectNone(value)) return Option.none()
-        if (count === 3 && isJsonEffectSome(value)) {
-          const inner = Option.isSome(prior)
-            ? revivePlainOptionsAgainst(prior.value, value.value, depth + 1, ancestors)
-            : value.value
+            ? revivePlainOptionsAgainst(prior.value, read.held, depth + 1, ancestors)
+            : read.held
           return Option.some(inner)
         }
       }
@@ -445,19 +425,12 @@ export const reviveAgainst = (
         const leaf = decodeWireLeaf(value)
         if (leaf !== WIRE_NOT_SENTINEL) return leaf
         if (isWireEscape(value)) return reviveEscaped(value.value, false, depth + 1, ancestors)
-        const keys = Object.keys(value)
-        if (keys.length === 1 && isPlainNone(value)) return Option.none()
-        if (keys.length === 2 && isPlainSome(value)) {
+        const read = plainOption(value) ?? jsonOption(value)
+        if (read?.read === 'none') return Option.none()
+        if (read?.read === 'some') {
           const inner = Option.isSome(prior)
-            ? reviveAgainst(prior.value, value.value, depth + 1, ancestors)
-            : decodeWireValue(value.value, false, depth + 1, ancestors)
-          return Option.some(inner)
-        }
-        if (keys.length === 2 && isJsonEffectNone(value)) return Option.none()
-        if (keys.length === 3 && isJsonEffectSome(value)) {
-          const inner = Option.isSome(prior)
-            ? reviveAgainst(prior.value, value.value, depth + 1, ancestors)
-            : decodeWireValue(value.value, false, depth + 1, ancestors)
+            ? reviveAgainst(prior.value, read.held, depth + 1, ancestors)
+            : decodeWireValue(read.held, false, depth + 1, ancestors)
           return Option.some(inner)
         }
       }

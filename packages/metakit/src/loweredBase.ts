@@ -6,7 +6,8 @@
  * as they were when MetaKit loaded, and the one answer to whether text is
  * portable (`portable.ts`), which evaluation reads too.
  */
-import { optionOf, type PlainOption } from './loweredOption.js'
+import { optionOf } from './loweredOption.js'
+import type { PlainOption } from './plainOption.js'
 import { NAN_REFUSED, NUL_REFUSED, wellFormed } from './portable.js'
 import { isTable, readerOf } from './loweredTable.js'
 import {
