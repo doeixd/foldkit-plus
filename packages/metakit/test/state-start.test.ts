@@ -8,7 +8,7 @@
  */
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Expr, type Node, Transition } from '@doeixd/metakit'
+import { Expr, type Node, Transition, Verdict } from '@doeixd/metakit'
 import { covers } from '@doeixd/metakit/abstract'
 import * as Compile from '@doeixd/metakit/compile'
 import * as Machine from '@doeixd/metakit/machine'
@@ -97,6 +97,15 @@ describe('row 291: a start its Schema refuses is refused at the State stage', ()
     expect(Result.isFailure(stepped) && stepped.failure.reason).toBe(
       'the state is not a value of its Schema at o',
     )
+  })
+
+  // Stated, not a defect: `can` reads a guard over what is known in part and no Schema, so it answers over admitted states (row 291).
+  it('can, affordances and intent.can answer by the guard alone, where step refuses the start as State', () => {
+    const stepped = Transition.step(arms.SetK, bad, { v: null })
+    expect(Result.isFailure(stepped) && stepped.failure.why._tag).toBe('State')
+    expect(Verdict.isTrue(Transition.can(arms.SetK, { state: bad }))).toBe(true)
+    expect(Verdict.isTrue(Machine.intent(machine.transitions.SetK).can({ state: bad }))).toBe(true)
+    expect(Machine.affordances(machine, bad).available).toContain('SetK')
   })
 
   it('gives back an admitted start the caller built where the step changes nothing', () => {

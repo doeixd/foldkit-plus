@@ -56,6 +56,7 @@ A step checks its input and supplied values, copies the state, evaluates the gua
 **Other answers:**
 
 - `historyMigrate.ts`: names why an upcast of a recorded command was refused (`UpcastRefused`), passing on the names of the step's refusals; it orders no stage. It is listed in the row for refusal and its order.
+- `can.ts` (`Transition.can`, `Machine.affordances`, `Machine.intent`): runs no step. It judges the guard over a state known in part and reads no Schema, so it answers over states the Schema admits; from a start the Schema refuses it does not give the step's `State` refusal. This is stated, not a defect, and `state-start.test.ts` holds it.
 
 **Searches:** `git grep -n -E "from '\.+/(writeStepOrder|writtenStage|transitionStep|writeStepChecks|stepCheck|wholeCheck)(\.js)?'" -- packages/metakit/src`; `git grep -n -E "'(WriteValues|EmitValues|Writes|Written|InsideOption|MissingParent|Mutate|Guard)'"`; `git grep -n -i -E "stage|StepOrder|Why\b" -- vitestMatchers.ts valueScrub.ts provePretty.ts historyPretty.ts`.
 

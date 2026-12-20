@@ -12,6 +12,17 @@ const tests = [
 
 export default [
   {
+    name: 'can answers nothing of a guard it reads',
+    edits: [
+      {
+        file: '../src/can.ts',
+        find: '  return judgeNode(transition.when.node, partial, foreign.value, options?.rewritePolicy)',
+        replace: "  return Verdict.Unknown('x', Option.none())",
+      },
+    ],
+    tests,
+  },
+  {
     name: 'the State stage checks nothing of a start the caller built',
     edits: [
       {

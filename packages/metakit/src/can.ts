@@ -44,6 +44,13 @@ const foreignOf = (
  * supplied }` environment (e.g. `{ state: currentAccount }`), as `Expr.judge`
  * does: a guard known to refuse is `False` carrying the refusal, since the
  * step refuses it too.
+ *
+ * It reads the guard and no Schema, and a state known in part cannot be
+ * checked against one, so it answers over states the Schema admits: from a
+ * start the Schema refuses, `Transition.step` refuses `State` before the
+ * guard, and `can` may still answer `True` (or the guard's refusal). Check a
+ * state that comes from outside (`Schema.is`) before asking. `affordances`
+ * and `intent(...).can` ask this and answer the same way.
  */
 export const can = <State, Input, Emit, Supplied>(
   transition: Transition<State, Input, Emit, Supplied>,
@@ -129,6 +136,7 @@ export const intent = <
  * Every client-callable tag of `machine`, as `available`, `disabled`, or
  * `pending` (its guard is undecided), using `options` for custom operation
  * implementations and the rewrite policy. Excludes internal and answer arms.
+ * Each tag is `can`'s answer, so over states the Schema admits.
  */
 export const affordances = <State, Transitions extends Readonly<Record<string, unknown>>>(
   machine: Machine<State, Transitions>,
