@@ -278,6 +278,24 @@ export default [
     tests,
   },
   {
+    // c35090273's test at a union holding an `Option` beside other members, which kept Effect's
+    // `Schema` and its parser in every page that calls `Path.set` or `Arr.with`.
+    name: "the writer's plan tests a union's members by Schema.is",
+    edits: [
+      {
+        file: '../../packages/metakit/src/absenceWrite.ts',
+        find: "import { Option, type SchemaAST } from 'effect'",
+        replace: "import { Option, Schema, type SchemaAST } from 'effect'",
+      },
+      {
+        file: '../../packages/metakit/src/absenceWrite.ts',
+        find: '  const tests = map(members, typeAdmits)',
+        replace: '  const tests = map(members, member => Schema.is(Schema.make(member)))',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'the package is built linked into its entries',
     edits: [
       {

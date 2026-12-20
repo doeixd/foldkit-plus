@@ -681,6 +681,8 @@ export const roles = {
   'transitionStep.ts': 'value',
   'transitionWay.ts': 'value',
   'transitionWrites.ts': 'reader',
+  // The membership test a write asks of a union's members, as `Schema.is` answers it.
+  'typeAdmits.ts': 'shared',
   'unionDiscriminant.ts': 'shared',
   'valueCheck.ts': 'value',
   'valueJson.ts': 'reader',

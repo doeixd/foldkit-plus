@@ -2,13 +2,16 @@
  * What a write of `null` stores at a place, from the forms of absence its
  * Schema admits (`absenceShape.formsOf`), what a null write stores there
  * (`absenceShape.absentWriteOf`) and what the place holds: the one decision
- * every writer takes. A leaf that walks no Schema, so the hold
- * plan's `Absence` step (`writeHolds.ts`) and `holdOptionAst` run the same;
- * so too where a union holds an `Option` beside other members (`storedInside`).
+ * every writer takes. A leaf that keeps no Schema parser, so every writer
+ * of the hold plan (`writeHolds.ts`: a step, `Path.set`, `Arr.with`) runs
+ * the same; so too where a union holds an `Option` beside other members
+ * (`storedInside`), whose tests read the members' ASTs (`typeAdmits`).
  */
-import { Option, Schema, SchemaAST } from 'effect'
+import { Option, type SchemaAST } from 'effect'
 import { Absent } from './absent.js'
 import { readable, Refusal } from './nodeOps.js'
+import { map, some } from './platform.js'
+import { typeAdmits } from './typeAdmits.js'
 
 /** The forms of absence a field's Schema admits. */
 export interface AbsenceForms {
@@ -107,10 +110,11 @@ export interface OptionBeside {
   readonly inside: (value: unknown) => boolean
 }
 
-const admitsOf = (members: ReadonlyArray<SchemaAST.AST>): ((value: unknown) => boolean) =>
-  members.length === 0
-    ? () => false
-    : Schema.is(Schema.make(members.length === 1 ? members[0]! : new SchemaAST.Union(members)))
+/** Whether one of `members` admits a value, as their union's `Schema.is` asks. */
+const admitsOf = (members: ReadonlyArray<SchemaAST.AST>): ((value: unknown) => boolean) => {
+  const tests = map(members, typeAdmits)
+  return value => some(tests, test => test(value))
+}
 
 /**
  * The tests of the union `of`, from the value Schemas of its `Option` members

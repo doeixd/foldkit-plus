@@ -378,6 +378,12 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
       'tests that a held value is an Option, as `Schema.is` does of an Option Schema',
     ),
   },
+  'typeAdmits.ts': {
+    'SchemaAST.isOptional': keyOmitted(
+      2,
+      'admits a missing tuple position or struct key where its Schema may leave it out, as Effect’s parser does, testing membership with no parser',
+    ),
+  },
   'valueJson.ts': {
     'Option.isOption': heldValue(
       1,
