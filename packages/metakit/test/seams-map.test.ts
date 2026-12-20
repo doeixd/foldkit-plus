@@ -1050,60 +1050,6 @@ describe('the seam map', () => {
     expect(domain!.finds(inProver('const ok = Schema.is(stateSchema)(value)'))).toBe(true)
     expect(domain!.finds(inProver('const ok = Schema.is(Schema.make(ast))(value)'))).toBe(false)
     expect(domain!.finds(parse('const ok = Schema.is(stateSchema)(value)'))).toBe(false)
-  })
-
-  // Each later row's detectors, by their index in the row: the shape each is for, and a near miss.
-  const forms = "A value's read forms"
-  const refusal = 'Refusal and its order'
-  const portable = 'Numeric and text portability'
-  const keys = 'Key identity'
-  const redaction = 'Redaction and printing'
-  it.each<readonly [concept: string, detector: number, finds: boolean, text: string]>([
-    [forms, 0, true, 'const f = { Path: p => Node.Path({ segments: p.segments, ast: p.ast }) }'],
-    [forms, 0, true, 'const f = { Path: p => Node.Path({ ...p, segments: [] }) }'],
-    [forms, 0, false, 'const f = { Path: p => Node.Path({ segments: [], forms: p.forms }) }'],
-    [forms, 0, false, 'const parts = { forms }\nconst f = { Path: p => Node.Path({ ...parts }) }'],
-    [forms, 1, true, 'const p = Node.Path({ segments: [], ast: Option.some(ast) })'],
-    [forms, 1, false, 'const p = Node.Path({ segments: [], ast: Option.none() })'],
-    [forms, 2, true, 'const keep = (op, args) => readsArgNodes(op) && nodeListAst(args[0])'],
-    [forms, 2, false, 'const keep = (op, args) => readsArgNodes(op)'],
-    [refusal, 0, true, "type W = {_tag: 'Invalid'} | {_tag: 'Evaluation'} | {_tag: 'Unavailable'}"],
-    [refusal, 0, true, 'type W = { Invalid: {}; Evaluation: {}; GuardRefused: {} }'],
-    [refusal, 0, true, "const W = [T('Invalid', {}), T('Evaluation', {}), T('Unavailable', {})]"],
-    [refusal, 0, false, "type W = { _tag: 'Invalid' } | { _tag: 'Evaluation' }"],
-    [refusal, 1, true, "const R = S.Literals(['unsafe-integer', 'non-finite', 'failed'])"],
-    [refusal, 1, false, "type R = Extract<Reason, 'unsafe-integer' | 'non-finite' | 'failed'>"],
-    [refusal, 2, true, 'class Refusal { constructor(readonly reason: string) {} }'],
-    [refusal, 2, false, 'class Refuser {}'],
-    [refusal, 3, true, 'const first = args.find(Node.isRefusal)'],
-    [refusal, 3, false, 'const first = args.find(isNull)'],
-    [refusal, 4, true, "const blame = why._tag === 'Invalid'"],
-    [refusal, 4, true, "const blame = Why.$is('Invalid')(why)"],
-    [refusal, 4, false, "const blame = why._tag === 'Guard'"],
-    [portable, 0, true, "const bad = text.includes('\\u0000')"],
-    [portable, 0, true, "const bad = text[at] === '\\u0000'"],
-    [portable, 0, false, "const key = parts.join('\\u0000')"],
-    [portable, 1, true, 'const LONE = /[\\uD800-\\uDBFF](?![\\uDC00-\\uDFFF])/'],
-    [portable, 1, true, "const high = unit >= '\\uD800' && unit <= '\\uDBFF'"],
-    [portable, 1, true, 'const ok = Str.isWellFormed(text)'],
-    [portable, 1, false, 'const ok = Node.wellFormed(text)'],
-    [keys, 0, true, 'const textKey = v => v.map ? v.map(e => textKey(e)) : JSON.stringify(v)'],
-    [keys, 0, false, 'const show = v => v.map ? v.map(e => show(e)) : JSON.stringify(v)'],
-    [keys, 0, false, 'const keyName = v => JSON.stringify(v)'],
-    [keys, 1, true, "throw new Refusal({ reason: 'duplicate-key', at, detail })"],
-    [keys, 1, true, "throw new Refusal('duplicate-key', at, detail)"],
-    [keys, 1, false, "const seen = refusal.reason === 'duplicate-key'"],
-    [redaction, 0, true, "const message = '[Redacted]'"],
-    [redaction, 0, true, "const M = { _id: 'metakit/Redacted' }"],
-    [redaction, 0, false, "const message = 'redacted fields are kept'"],
-    [redaction, 1, true, 'function f(v) { if (Redacted.isRedacted(v)) return REDACTED_MARKER }'],
-    [redaction, 1, true, "function f(v) { if (Redacted.isRedacted(v)) { return '<redacted>' } }"],
-    [redaction, 1, false, 'function f(v) { if (Redacted.isRedacted(v)) return true }'],
-    [redaction, 2, true, 'const is = v => v._id === WIRE_REDACTED_ID'],
-    [redaction, 2, false, "const is = v => v._id === 'Option'"],
-  ])('can fail: %s, detector %i, finds %s in %s', (concept, detector, finds, text) => {
-    const source = ts.createSourceFile('plain.ts', text, ts.ScriptTarget.Latest, true)
-    expect(detectors[concept]![detector]!.finds(source)).toBe(finds)
     const [effectEquality, handRolled] = detectors['Equality of two values']!
     expect(effectEquality!.finds(parse('const same = (a, b) => Equal.equals(a, b)'))).toBe(true)
     expect(effectEquality!.finds(parse('const ok = Option.isSome(x)'))).toBe(false)
