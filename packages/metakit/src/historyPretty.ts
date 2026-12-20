@@ -141,7 +141,7 @@ export const showPlace = (segments: ReadonlyArray<SegmentWire>, values: ValuePri
         .replace(/^\./, '')
 
 /** A refusal's reason as a clause: `Guard (false)`, `Invalid at board[0]`. */
-export const showWhy = (why: WhyWire, values: ValuePrinter): string =>
+const showWhy = (why: WhyWire, values: ValuePrinter): string =>
   Match.valueTags(why, {
     Input: () => 'Input: the input fails its Schema',
     Supplied: () => 'Supplied: a supplied value fails its Schema',
@@ -165,7 +165,7 @@ const showPattern = (pattern: WhyWire | WhyPattern): string => pattern._tag
 const pad = (label: string): string => `  ${label.padEnd(10)} `
 
 /** One entry of a run as lines: the message, its outcome and its writes. */
-export const stepLines = (
+const stepLines = (
   index: number,
   entry: ExactEntry<AnyMachine>,
   values: ValuePrinter,

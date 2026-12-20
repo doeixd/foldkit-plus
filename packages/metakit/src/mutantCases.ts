@@ -13,7 +13,7 @@ import { Taken } from './machinePhaseTypes.js'
 import { isTrue } from './machinePhases.js'
 
 /** One alternative of a `choose` arm that has a condition. */
-export interface ChooseCase {
+interface ChooseCase {
   readonly index: number
   /** The phase the alternative enters. */
   readonly to: string

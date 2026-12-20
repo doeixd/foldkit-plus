@@ -39,7 +39,7 @@ type PhaseNameFor<State, Transitions> = [PhaseNameOf<Transitions>] extends [neve
   : PhaseNameOf<Transitions>
 
 type AnyPhase = Phase<unknown, string, unknown>
-export type AnyEdges = PhaseEdges<unknown, unknown, string>
+type AnyEdges = PhaseEdges<unknown, unknown, string>
 type AnyMachine = Machine<unknown, Readonly<Record<string, unknown>>>
 
 interface Arm {

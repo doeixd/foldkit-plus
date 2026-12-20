@@ -105,7 +105,7 @@ export const scrubFlatWitness = (
 }
 
 /** A prover's replayed counterexample, its values scrubbed. */
-export interface ScrubbedWitness {
+interface ScrubbedWitness {
   readonly witness: { readonly before: unknown; readonly input: unknown; readonly after: unknown }
   /** Rebuilt from the scrubbed values; a raw `reproducer` is never forwarded. */
   readonly reproducer: string

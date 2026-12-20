@@ -1,9 +1,3 @@
 {
-  "entries": [
-    {
-      "check": "census:exports",
-      "issue": 894,
-      "why": "five exports with no consumer on main (861be1901, aef225c25)"
-    }
-  ]
+  "entries": []
 }
