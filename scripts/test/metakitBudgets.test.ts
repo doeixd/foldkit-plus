@@ -910,7 +910,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-18: the copy split into `copyWalk` (`545566abb`); measured 18,378, plus 0.5%.
   // 2026-12-19: the read-once walk reads a list by its positions (`3f691e825`, `e481298b8`, `9e34871bc`); the compiled reader's equality kernel and path forms (`b2fa35c1c`, `e481298b8`, `9e34871bc`); measured 18,842 (18,441 at ee2e1b334), plus 0.5%.
   // 2026-12-20: modules gained since 6de3abab6, by rendered bytes: new `plainOption` 1,029 (`4c8a7684e`), `portable` 1,021 (`94e2a29a8`), `keyRow` 900 (``); grown `loweredRows` +2,423 (`4c8a7684e`, `5929e23a7`, `148caff12`), `loweredScreen` +596 (`4c8a7684e`, `5929e23a7`, `94e2a29a8`), `loweredWritten` +373 (`e65b66f06`); measured 19,517 (18,872 at 6de3abab6) on a clean export of `29496b1b5`, plus 0.5%.
-  './lowered': 19_620,
+  // 2026-12-20: the hold split into `hold` (`loweredHold`) and `holdKeyed` (`loweredRows`), both exported; measured 19,684 on a clean export, plus 0.5%.
+  './lowered': 19_790,
   // 1,414 on 2026-12-06: W12 item 56 structured keyed-list runtime for lowered steps (`loweredStructured`,
   // `loweredBase`, `loweredOps`, `keyedTable`), kept off ordinary lowered pages.
   // 1,560 on 2026-12-07, plus 3%: footprint4/expr3 lowered structured-key updates (`3762c1cf2`, `76a8ee9bb`).
@@ -1958,7 +1959,15 @@ console.log(step(Increment, { count: 0 }, {}))`,
   counterLowered: {
     source: `import Increment from './IncrementLowered.mjs'
 console.log(Increment({ count: 0 }, {}))`,
-    modules: [...loweredChecking, 'loweredBase', 'loweredScreen', 'loweredOps', 'loweredStep'],
+    // 2026-12-20: a write's hold of a plan with no keyed list (`loweredHold`), apart from the keyed table.
+    modules: [
+      ...loweredChecking,
+      'loweredBase',
+      'loweredHold',
+      'loweredScreen',
+      'loweredOps',
+      'loweredStep',
+    ],
     // 2,156 / 2,249 on 2026-12-05 (Brotli 1,016 / 1,035), plus 2%: against 102,975 as it is.
     // 2,198 / 2,291 on 2026-12-07 (Brotli 1,025 / 1,055), plus 2%: expr3/footprint4 `loweredBase`/`loweredOps` (`3762c1cf2`, `76a8ee9bb`).
     // 7,145 / 7,319 on 2026-12-12, plus 2%: the lowered step checks the whole state it leaves
@@ -1984,7 +1993,8 @@ console.log(Increment({ count: 0 }, {}))`,
     // 2026-12-18: the copy split into `copyWalk` (`545566abb`); measured 30,594 in Rolldown / 31,110 in esbuild, plus 0.5%.
     // 2026-12-19: the read-once walk reads a list by its positions (`3f691e825`, `e481298b8`, `9e34871bc`); the compiled reader's equality kernel and path forms (`b2fa35c1c`, `e481298b8`, `9e34871bc`); measured 31,145 in Rolldown / 31,681 in esbuild (30,594 / 31,110 at ee2e1b334), plus 0.5%.
     // 2026-12-20, OPEN DEFECT, ceiling not raised: measured 45,107 in Rolldown / 45,754 in esbuild on a clean export of `29496b1b5` (brotli 14,287). Every write now prints `hold(value, plan, state, target)` with an absence plan (`e65b66f06`), so the page keeps `loweredRows` and the keyed table (`keyedIndex`, `keyedTable`, `keyedTree`) though it holds no keyed list; the "keeps no module of a keyed list" guard reports it. The fix is a `hold` for a plan with no keyed list that lives apart from `loweredRows`.
-    ceilings: { rolldown: 31_310, esbuild: 31_840 },
+    // 2026-12-20, the defect above fixed: a write's plan with no keyed list is held by `hold` (`loweredHold`), and only a plan that holds one calls `holdKeyed` (`loweredRows` and the table); what stays is the hold of each write's absence (`e65b66f06`, row 288) and the screens' leaves (`keyRow`, `plainOption`, `portable`: `5929e23a7`, `4c8a7684e`, `94e2a29a8`); measured 34,275 in Rolldown / 34,875 in esbuild (45,107 / 45,754 before; brotli 10,884) on a clean export, plus 0.5%.
+    ceilings: { rolldown: 34_450, esbuild: 35_050 },
   },
   cartLowered: {
     source: `import AddItem from './AddItemLowered.mjs'
@@ -1992,6 +2002,7 @@ console.log(AddItem({ items: [], checkout: { step: 'idle' } }, { id: 'a', sku: '
     modules: [
       ...loweredChecking,
       'loweredBase',
+      'loweredHold',
       'loweredScreen',
       'loweredOps',
       'loweredRows',
@@ -2018,7 +2029,8 @@ console.log(AddItem({ items: [], checkout: { step: 'idle' } }, { id: 'a', sku: '
     // 2026-12-18: the copy split into `copyWalk` (`545566abb`); measured 32,155 in Rolldown / 32,721 in esbuild, plus 0.5%.
     // 2026-12-19: the read-once walk reads a list by its positions (`3f691e825`, `e481298b8`, `9e34871bc`); the compiled reader's equality kernel and path forms (`b2fa35c1c`, `e481298b8`, `9e34871bc`); measured 32,706 in Rolldown / 33,292 in esbuild (32,155 / 32,721 at ee2e1b334), plus 0.5%.
     // 2026-12-20, OPEN DEFECT, ceiling not raised: measured 47,970 in Rolldown / 48,677 in esbuild on a clean export of `29496b1b5` (brotli 14,987). Every write now prints `hold(value, plan, state, target)` with an absence plan (`e65b66f06`), so the page keeps `loweredRows` and the keyed table (`keyedIndex`, `keyedTable`, `keyedTree`) though it holds no keyed list; the "keeps no module of a keyed list" guard reports it. The fix is a `hold` for a plan with no keyed list that lives apart from `loweredRows`.
-    ceilings: { rolldown: 32_870, esbuild: 33_460 },
+    // 2026-12-20, the defect above fixed as in `counterLowered`; measured 37,129 in Rolldown / 37,793 in esbuild (47,970 / 48,677 before; brotli 11,588) on a clean export, plus 0.5%.
+    ceilings: { rolldown: 37_320, esbuild: 37_990 },
   },
   // A cart whose lines are a keyed list, lowered: the page holds the keyed table, so an insert
   // or a patch by key costs O(log n); only a page that writes a keyed list keeps the table.
@@ -2032,6 +2044,7 @@ console.log(Cart({ lines: keyed('id', []) }, { _tag: 'Insert', input: { id: 'a',
       'keyedTable',
       'keyedTree',
       'loweredBase',
+      'loweredHold',
       'loweredScreen',
       'loweredOps',
       'loweredRows',
@@ -2057,13 +2070,21 @@ console.log(Cart({ lines: keyed('id', []) }, { _tag: 'Insert', input: { id: 'a',
     // 2026-12-18: as `counterLowered` (`ef9f20b4b`); CI measured 44,942 / 45,602, plus 0.5%.
     // 2026-12-19: the read-once walk reads a list by its positions (`3f691e825`, `e481298b8`, `9e34871bc`); the compiled reader's equality kernel and path forms (`b2fa35c1c`, `e481298b8`, `9e34871bc`); measured 45,829 in Rolldown / 46,532 in esbuild (45,106 / 45,778 at ee2e1b334), plus 0.5%.
     // 2026-12-20: the lowered runtime's screens ask the key kernel's Effect-free half (`keyRow`, `5929e23a7`), the plain-Option rule (`plainOption`, `4c8a7684e`) and the portable-text leaf (`portable`, `94e2a29a8`), and each write carries its absence (`e65b66f06`); measured 51,648 in Rolldown / 52,439 in esbuild on a clean export of `29496b1b5`, plus 0.5%.
-    ceilings: { rolldown: 51_910, esbuild: 52_710 },
+    // 2026-12-20: the hold split in two (`loweredHold` walks, `holdKeyed` hands it the table's code), one more step per keyed list; measured 51,966 in Rolldown / 52,773 in esbuild on a clean export, plus 0.5%.
+    ceilings: { rolldown: 52_230, esbuild: 53_040 },
   },
   // The `step` use's transition lowered: a guard, two writes, no Effect and no interpreter.
   stepLowered: {
     source: `import Add from './AddLowered.mjs'
 console.log(Add({ count: 0, last: 0, status: 'open' }, { by: 1 }))`,
-    modules: [...loweredChecking, 'loweredBase', 'loweredScreen', 'loweredOps', 'loweredStep'],
+    modules: [
+      ...loweredChecking,
+      'loweredBase',
+      'loweredHold',
+      'loweredScreen',
+      'loweredOps',
+      'loweredStep',
+    ],
     // 3,815 / 3,934 on 2026-12-05 (Brotli 1,571 / 1,628), plus 2%: against `load`'s 32,990.
     // 3,862 / 4,002 on 2026-12-07 (Brotli 1,592 / 1,643), plus 2%: expr3 `loweredBase`/`loweredOps` (`76a8ee9bb`).
     // 8,947 / 9,171 on 2026-12-12, plus 2%: the lowered step checks the whole state it leaves.
@@ -2085,7 +2106,8 @@ console.log(Add({ count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     // 2026-12-18: the copy split into `copyWalk` (`545566abb`); measured 31,394 in Rolldown / 31,941 in esbuild, plus 0.5%.
     // 2026-12-19: the read-once walk reads a list by its positions (`3f691e825`, `e481298b8`, `9e34871bc`); the compiled reader's equality kernel and path forms (`b2fa35c1c`, `e481298b8`, `9e34871bc`); measured 31,945 in Rolldown / 32,512 in esbuild (31,394 / 31,941 at ee2e1b334), plus 0.5%.
     // 2026-12-20, OPEN DEFECT, ceiling not raised: measured 46,874 in Rolldown / 47,561 in esbuild on a clean export of `29496b1b5` (brotli 14,697). Every write now prints `hold(value, plan, state, target)` with an absence plan (`e65b66f06`), so the page keeps `loweredRows` and the keyed table (`keyedIndex`, `keyedTable`, `keyedTree`) though it holds no keyed list; the "keeps no module of a keyed list" guard reports it. The fix is a `hold` for a plan with no keyed list that lives apart from `loweredRows`.
-    ceilings: { rolldown: 32_110, esbuild: 32_680 },
+    // 2026-12-20, the defect above fixed as in `counterLowered`; measured 36,038 in Rolldown / 36,685 in esbuild (46,874 / 47,561 before; brotli 11,339) on a clean export, plus 0.5%.
+    ceilings: { rolldown: 36_220, esbuild: 36_870 },
   },
   machine: {
     source: `import { Schema } from 'effect'

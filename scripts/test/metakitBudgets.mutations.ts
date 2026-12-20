@@ -296,6 +296,21 @@ export default [
     tests,
   },
   {
+    // e65b66f06's runtime: the hold every printed write calls carried the keyed table. (The
+    // printer's own choice is not mutated here: the plugin serves a lowering it stored under the
+    // same pass versions; `lower.mutations.ts` breaks `holdsKeyed` instead.)
+    name: 'the plain hold is the keyed one',
+    edits: [
+      {
+        file: '../../packages/metakit/src/lowered.ts',
+        find: "export { hold, type Plan } from './loweredHold.js'",
+        replace:
+          "export { holdKeyed as hold } from './loweredRows.js'\nexport type { Plan } from './loweredHold.js'",
+      },
+    ],
+    tests,
+  },
+  {
     name: 'the package is built linked into its entries',
     edits: [
       {

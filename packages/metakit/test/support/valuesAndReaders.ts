@@ -302,6 +302,7 @@ export const roles = {
   'loweredBase.ts': 'reader',
   'loweredObserved.ts': 'reader',
   'loweredObservedTable.ts': 'reader',
+  'loweredHold.ts': 'reader',
   'loweredOps.ts': 'reader',
   'loweredPlaces.ts': 'reader',
   'loweredScreen.ts': 'reader',

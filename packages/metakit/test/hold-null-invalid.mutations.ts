@@ -38,7 +38,7 @@ export default [
     name: 'a refused null is Evaluation in the lowered step',
     edits: [
       {
-        file: '../src/loweredRows.ts',
+        file: '../src/loweredHold.ts',
         find: '!isRefusal(error) || error.at !== nullSite) throw error',
         replace: '!isRefusal(error) || error.at === error.at) throw error',
       },

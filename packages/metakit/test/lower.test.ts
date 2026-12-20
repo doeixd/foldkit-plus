@@ -1135,7 +1135,7 @@ describe('what lowering cannot write as plain code is refused, naming the part',
       ],
     })
     expect(() => Compile.machine(Machine.make({ state: State, transitions: { Halve } }))).toThrow(
-      /^\[js\/metakit\.js\.lowerMachine@2\] Halve, the write to count: the operator num\.div has no lowering$/,
+      /^\[js\/metakit\.js\.lowerMachine@3\] Halve, the write to count: the operator num\.div has no lowering$/,
     )
   })
 })

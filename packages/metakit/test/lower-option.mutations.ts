@@ -66,7 +66,7 @@ export default [
     name: 'hold skips the no-op identity check and reallocates unchanged Options',
     edits: [
       {
-        file: '../src/loweredRows.ts',
+        file: '../src/loweredHold.ts',
         find: '      if (prevIsOpt && prevInner !== null && Object.is(prevInner, kept)) return previous',
         replace:
           '      if (false && prevIsOpt && prevInner !== null && Object.is(prevInner, kept)) return previous',

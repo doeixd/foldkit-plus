@@ -19,7 +19,6 @@ const over: Readonly<Record<string, string>> = {
     'split after machine2/footprint4 soundness passes (observed replay and plain-array held forms)',
   'loweredObservedTable.ts':
     'split after machine2/footprint4 soundness passes (keyed-table observed replay)',
-  'loweredRows.ts': 'split after expr3 soundness pass (safe-integer sum and move screening)',
   'machineEachFold.ts':
     'split after machine2/hold-plan soundness passes (HoldPlan field holds and refusal order)',
   'machineMake.ts':

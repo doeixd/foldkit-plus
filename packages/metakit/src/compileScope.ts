@@ -6,6 +6,7 @@
  */
 import * as J from './compileJs.js'
 import type * as Lowered from './lowered.js'
+import { holdsKeyed } from './loweredHold.js'
 import type * as LoweredStructured from './loweredStructured.js'
 import type * as Node from './node.js'
 import { refusal, type PassMeta } from './passes/error.js'
@@ -99,6 +100,10 @@ const helper = (unit: Unit, key: string, make: () => J.Js): J.Js => {
   unit.helpers.set(key, name)
   return J.name(name)
 }
+
+/** The runtime's hold of `plan`: `holdKeyed` where it holds a keyed list, else `hold`, so a page that holds none imports no table. */
+export const useHold = (unit: Unit, plan: Lowered.Plan): J.Js =>
+  use(unit, holdsKeyed(plan) ? 'holdKeyed' : 'hold')
 
 /** Ensures `v` is held as a scalar `KeyedTable` keyed by `f`, rebuilding plain arrays (or tables keyed differently) via `keyed`. */
 export const holdKeyedHelper = (unit: Unit): J.Js =>

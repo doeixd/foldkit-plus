@@ -112,7 +112,7 @@ export default [
   ),
   edit(
     'H6: loweredRows hold wraps ABSENT in Option instead of passing ABSENT through',
-    '../src/loweredRows.ts',
+    '../src/loweredHold.ts',
     '  if (value === ABSENT) return ABSENT',
     '',
   ),

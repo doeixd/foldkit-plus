@@ -20,6 +20,7 @@ import {
   runtime,
   structuredRuntime,
   use,
+  useHold,
   type Scope,
   type Unit,
 } from './compileScope.js'
@@ -37,7 +38,7 @@ import { rebuilt } from './schemaRebuild.js'
 import { portableCheck, type PortableCheck } from './valueCheck.js'
 import { writePlanOf } from './writeHoldsOf.js'
 
-const MIGRATION_PASS: PassMeta = { id: 'metakit.js.lowerMigration', version: 2 }
+const MIGRATION_PASS: PassMeta = { id: 'metakit.js.lowerMigration', version: 3 }
 
 /** Trailing argument for a compiled migration: omitted when `Supplied` declares no keys. */
 export type MigrationSuppliedArg<Supplied> = [keyof Supplied] extends [never]
@@ -265,7 +266,7 @@ const lowerMigrationModule = <From, To, Supplied>(
             J.run(
               J.assign(
                 'held',
-                J.invoke(use(unit, 'hold'), [
+                J.invoke(useHold(unit, printed), [
                   J.name('raw'),
                   hoistedPlan,
                   J.name('raw'),

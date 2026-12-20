@@ -12,7 +12,16 @@ import { Absent } from './absent.js'
 import { plainLiteral } from './compileHeld.js'
 import * as J from './compileJs.js'
 import { keyedSourceOf, lowerRows, sourceAsts } from './compileRows.js'
-import { hoist, refuse, refuser, temp, use, useStructured, type Scope } from './compileScope.js'
+import {
+  hoist,
+  refuse,
+  refuser,
+  temp,
+  use,
+  useHold,
+  useStructured,
+  type Scope,
+} from './compileScope.js'
 import type { StructuredKey } from './keySelection.js'
 import type * as Lowered from './lowered.js'
 import { formAt } from './heldRead.js'
@@ -297,7 +306,7 @@ const lowerRecordValues = (
       }
       if (holdMeta.kind === 'plan') {
         const printed = printableHoldPlan(holdMeta.plan, refuser(scope, arg), argAsts)
-        return J.invoke(use(scope.unit, 'hold'), [
+        return J.invoke(useHold(scope.unit, printed), [
           lowered,
           hoist(scope.unit, 'h', J.value(printed)),
         ])
@@ -305,7 +314,7 @@ const lowerRecordValues = (
       if (holdMeta.structured) {
         return refuse(scope, 'rec.make with a structured keyed list field', arg)
       }
-      lowered = J.invoke(use(scope.unit, 'hold'), [
+      lowered = J.invoke(use(scope.unit, 'holdKeyed'), [
         lowered,
         hoist(scope.unit, 'h', J.value({ _tag: 'Keyed', field: holdMeta.field })),
       ])
@@ -388,7 +397,7 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
             refuser(scope, call),
             walkAstOptions(refuser(scope, call), rowAsts, [entry[0]]).leaf,
           )
-          return J.invoke(use(unit, 'hold'), [valueJs, hoist(unit, 'h', J.value(printed))])
+          return J.invoke(useHold(unit, printed), [valueJs, hoist(unit, 'h', J.value(printed))])
         }),
       ]
     } else {
@@ -397,7 +406,7 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
       const heldRow =
         rowHold === undefined
           ? rowJs
-          : J.invoke(use(unit, 'hold'), [rowJs, hoist(unit, 'h', J.value(rowHold))])
+          : J.invoke(useHold(unit, rowHold), [rowJs, hoist(unit, 'h', J.value(rowHold))])
       lowered = [lower(scope, args[0]!), heldRow]
     }
     if (structured !== undefined)
@@ -435,7 +444,7 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
                 ['r', 'l', 't'],
                 [
                   J.returns(
-                    J.invoke(use(unit, 'hold'), [
+                    J.invoke(useHold(unit, rowHold), [
                       J.name('r'),
                       hoist(unit, 'h', J.value(rowHold)),
                       J.name('l'),

@@ -32,6 +32,7 @@ import {
   runtime,
   structuredRuntime,
   use,
+  useHold,
   type Scope,
   type Unit,
 } from './compileScope.js'
@@ -240,7 +241,7 @@ const lowerStep = (
         if (printed._tag === 'Keyed' && printed.row === undefined) {
           return J.invoke(holdKeyedHelper(unit), [value, J.value(printed.field)])
         }
-        return J.invoke(use(unit, 'hold'), [
+        return J.invoke(useHold(unit, printed), [
           value,
           hoist(unit, 'h', J.value(printed)),
           J.name('s'),

@@ -199,6 +199,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'EVALUATION_VERSION 6 is part of every key this row`s answers are kept under (`proofKey` for a kept proof, `Target.identity` for a lowering), so each answer kept before is retired by it; this row`s code moved with the test a union holding an Option beside other members tries its members by (`typeAdmits`, which answers as `Schema.is` with no parser and refuses a template literal or an index signature where the plan is built)',
       },
+      {
+        version: '+prove@7 1',
+        hash: '91f8e4de5021d364783b77e2b6a6b52f16a3f23d0f56f9a28da7d140992def3d',
+        unchanged:
+          'the lowered runtime`s hold moved, unchanged, into `loweredHold.ts` (`hold`, a plan with no keyed list) and `loweredRows.ts` (`holdKeyed`, which hands the same walk the keyed table`s code); every plan is held as before, so no replay a proof rests on changes: no stored answer changes',
+      },
     ],
   },
   {
@@ -327,6 +333,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '36262648b7e4fd61a64cc22b9b8b74a359d188289997fb5a375fa483674167df',
         unchanged:
           '#913: the whole check`s walk (`wholeCheck.ts`) takes a `Leaf` question for the places it does not go into, which only the domain (`covers`, `outside`) asks; a step`s check passes every leaf, as before, and `unwalkable` moved unchanged to `wholeCheckWalkable.ts`: no stored answer changes',
+      },
+      {
+        version: '2,3,2,3,2 metakit/lowered@2 metakit/lowered-structured@1 3',
+        hash: 'c3aae90b6ba06da4ad2a1ed44cf07ed480808b9dd54553e40e72c21e3f6e92ea',
       },
     ],
   },

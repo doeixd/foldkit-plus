@@ -723,7 +723,7 @@ test('every exception says why, and names the question it answers', () => {
 
 /**
  * Row 288: what a write of `null` stores is decided in one place, `absenceWrite.ts`
- * (from `absenceShape.absentWriteOf`), and `loweredRows.ts` mirrors it for a page that
+ * (from `absenceShape.absentWriteOf`), and `loweredHold.ts` mirrors it for a page that
  * holds no Effect (held to the same answers by the compiled steps' agreement tests).
  * A module that turns an `AbsentWrite` into a stored form itself (`case 'omit'`) is a
  * second meaning, and so is the old state-dependent `whereAbsent`, and so is a summary of
@@ -740,5 +740,5 @@ test('no module but the home and its lowered mirror decides what a null stores',
       ),
     )
     .sort()
-  expect(deciders).toEqual(['absenceWrite.ts', 'loweredRows.ts'])
+  expect(deciders).toEqual(['absenceWrite.ts', 'loweredHold.ts'])
 })

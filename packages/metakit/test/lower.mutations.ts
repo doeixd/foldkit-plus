@@ -6,6 +6,7 @@ const tests = ['packages/metakit/test/lower.test.ts']
 const base = '../src/loweredBase.ts'
 const ops = '../src/loweredOps.ts'
 const rows = '../src/loweredRows.ts'
+const hold = '../src/loweredHold.ts'
 const step = '../src/loweredStep.ts'
 const check = '../src/compileCheck.ts'
 const js = '../src/compileJs.ts'
@@ -15,6 +16,18 @@ const compileRows = '../src/compileRows.ts'
 const table = '../src/keyedTable.ts'
 
 export default [
+  {
+    // The printer then sends a keyed list's plan to `hold`, which holds no table.
+    name: 'a plan whose keyed list sits in a field is read as holding none',
+    edits: [
+      {
+        file: hold,
+        find: '      return plan.fields.some(([, inner]) => holdsKeyed(inner)) || holdsKeyed(plan.rest)',
+        replace: '      return false',
+      },
+    ],
+    tests,
+  },
   {
     name: 'a read keeps -0',
     edits: [
@@ -237,8 +250,8 @@ export default [
     name: 'the hold leaves the fields of a record written whole',
     edits: [
       {
-        file: rows,
-        find: '        const kept = holdAt(\n          record[field],\n          inner,\n          hasField ? prevRec[field] : undefined,\n          state,\n          prevRec === undefined,\n          !hasField,\n        )',
+        file: hold,
+        find: '        const kept = holdAt(\n          keyed,\n          record[field],\n          inner,\n          hasField ? prevRec[field] : undefined,\n          state,\n          prevRec === undefined,\n          !hasField,\n        )',
         replace: '        const kept = record[field]',
       },
     ],
@@ -248,8 +261,8 @@ export default [
     name: 'the hold leaves the fields of a variant',
     edits: [
       {
-        file: rows,
-        find: '      return holdAt(value, member[1], samePrev, state, false, false)',
+        file: hold,
+        find: '      return holdAt(keyed, value, member[1], samePrev, state, false, false)',
         replace: '      return value',
       },
     ],

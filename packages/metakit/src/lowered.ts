@@ -68,7 +68,7 @@ export {
   count,
   every,
   find,
-  hold,
+  holdKeyed,
   keep,
   keyed,
   keyedRows,
@@ -80,8 +80,8 @@ export {
   replace,
   rowOf,
   rows,
-  type Plan,
 } from './loweredRows.js'
+export { hold, type Plan } from './loweredHold.js'
 export { isTable, type KeyedTable } from './keyedTable.js'
 export { reads, type EnvReads } from './loweredCopy.js'
 export { admitsOption, copied, decoded, keptRow, taken, written } from './loweredWritten.js'

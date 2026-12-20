@@ -13,6 +13,7 @@ import {
   refuser,
   temp,
   use,
+  useHold,
   useStructured,
   type Scope,
 } from './compileScope.js'
@@ -329,7 +330,7 @@ export const lowerRows = (
                       refuser(inner, value),
                       walked?.leaf ?? [],
                     )
-                    return J.invoke(use(unit, 'hold'), [
+                    return J.invoke(useHold(unit, printed), [
                       lowered,
                       hoist(unit, 'h', J.value(printed)),
                       J.name(inner.elements.get(rows.binder)!),

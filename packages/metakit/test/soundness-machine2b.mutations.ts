@@ -9,6 +9,7 @@ const compileNode = '../src/compileNode.ts'
 const compileRows = '../src/compileRows.ts'
 const heldFact = '../src/passes/held.ts'
 const loweredRows = '../src/loweredRows.ts'
+const loweredHold = '../src/loweredHold.ts'
 const machineEach = '../src/machineEach.ts'
 const machineEachFold = '../src/machineEachFold.ts'
 const machineEachSub = '../src/machineEachSubstitute.ts'
@@ -23,7 +24,7 @@ export default [
     name: 'H1: the lowered hold writes null where a key left out may stay left out, instead of leaving it absent',
     edits: [
       {
-        file: loweredRows,
+        file: loweredHold,
         find: "    if (!fresh && admits('omitted')) return ABSENT",
         replace: "    if (false && admits('omitted')) return ABSENT",
       },
@@ -34,7 +35,7 @@ export default [
     name: 'H1: lowered hold Option skips wrapping non-null when previous is absent',
     edits: [
       {
-        file: loweredRows,
+        file: loweredHold,
         find: "      return { _tag: 'Some', value: kept }",
         replace: "      return absent ? kept : { _tag: 'Some', value: kept }",
       },
@@ -58,10 +59,10 @@ export default [
     name: 'H1: lowered hold ByVariant skips variant dispatch',
     edits: [
       {
-        file: loweredRows,
-        find: "    case 'ByVariant': {\n      const union = readSlot(state, plan.at)",
+        file: loweredHold,
+        find: "    case 'ByVariant': {\n      const union = readSlot(keyed, state, plan.at)",
         replace:
-          "    case 'ByVariant': {\n      return value\n      const union = readSlot(state, plan.at)",
+          "    case 'ByVariant': {\n      return value\n      const union = readSlot(keyed, state, plan.at)",
       },
     ],
     tests,
@@ -84,8 +85,8 @@ export default [
     edits: [
       {
         file: loweredRows,
-        find: '        if (plan.row === undefined) return { rows, changed: false }',
-        replace: '        if (true || plan.row === undefined) return { rows, changed: false }',
+        find: '    if (plan.row === undefined) return { rows, changed: false }',
+        replace: '    if (true || plan.row === undefined) return { rows, changed: false }',
       },
     ],
     tests,
@@ -122,8 +123,8 @@ export default [
     edits: [
       {
         file: loweredRows,
-        find: '      const alreadyKeyed =\n        isTable(value) && value.keyField === plan.field && value.structured === undefined',
-        replace: '      const alreadyKeyed = isTable(value)',
+        find: '  const alreadyKeyed =\n    isTable(value) && value.keyField === plan.field && value.structured === undefined',
+        replace: '  const alreadyKeyed = isTable(value)',
       },
     ],
     tests,

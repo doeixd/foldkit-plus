@@ -116,7 +116,7 @@ export default [
     name: 'the compiled step keeps the undeclared key',
     edits: [
       {
-        file: '../src/loweredRows.ts',
+        file: '../src/loweredHold.ts',
         find: 'if (plan.closed === true) {',
         replace: 'if (false) {',
       },
@@ -128,8 +128,8 @@ export default [
     edits: [
       {
         file: '../src/loweredRows.ts',
-        find: '          if (rowsKept) return value',
-        replace: '          return value',
+        find: '      if (rowsKept) return value',
+        replace: '      return value',
       },
     ],
     tests,
