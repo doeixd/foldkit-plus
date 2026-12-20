@@ -232,7 +232,12 @@ export interface View<T> {
   readonly lowerBound?: (operand: T) => Option.Option<number>
 }
 
-/** What a rule makes of a call: a value, one of its operands (or an operand's own), or a call of another operation over the operand and a literal. */
+/**
+ * What a rule makes of a call: a value, one of its operands (or an operand's
+ * own), or a call of another operation over the operand and a literal, which
+ * partial evaluation takes only where that call refuses nothing of its own,
+ * since a refusal names the operation that raised it.
+ */
 export type Rewrite<T> =
   | { readonly value: unknown }
   | { readonly operand: T }

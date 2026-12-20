@@ -39,11 +39,28 @@ export const nullBesideUnrefused = <T>(
 }
 
 /**
+ * Whether a rewrite answers as the call it replaces, refusals included. A
+ * refusal names the operation that raised it (`at`), so a call of another
+ * operation (`eq.in` over one candidate as `eq.is`) stands for the call only
+ * where it raises no refusal of its own: an operation that refuses only for
+ * its operands' values (`total`, of any kind), over an operand whose value it
+ * cannot refuse and a literal it cannot refuse. A refusal of the operand
+ * passes through either call alike.
+ */
+const keepsPlace = <T>(view: Node.View<T>, made: Node.Rewrite<T>): boolean =>
+  !('call' in made) ||
+  (made.call.total !== undefined &&
+    made.call.total.over === undefined &&
+    (view.isPortableRead(made.operand) || view.cannotRefuse(made.operand)) &&
+    Node.refusedForEquality(made.call.id, made.literal) === undefined)
+
+/**
  * The size-reducing rewrite of a core call some of whose operands are not
  * known: the operator's own `partial` rule, then its `properties`. A law that
  * returns an operand holds only where the operand is what the operation
  * would have returned: `x + 0` over text is refused, `x` is not, and so is
- * `x + 0` over 2^60.
+ * `x + 0` over 2^60. A rule that calls another operation holds only where
+ * that call refuses nothing of its own (`keepsPlace`).
  */
 export const rewrite = <T>(
   view: Node.View<T>,
@@ -52,7 +69,7 @@ export const rewrite = <T>(
 ): Option.Option<Node.Rewrite<T>> => {
   if (op.partial !== undefined) {
     const own = op.partial(view, args)
-    if (Option.isSome(own)) return own
+    if (Option.isSome(own) && keepsPlace(view, own.value)) return own
   }
   const laws = op.properties
   const ofKind = (operand: T): boolean =>
