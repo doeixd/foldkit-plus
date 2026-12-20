@@ -3,7 +3,8 @@
  * buckets + reverse HAMT (`rowKey -> groupKey`) + optional per-group kept fold
  * + canonical group order index.
  */
-import { Equal, Match, Result } from 'effect'
+import { Match, Result } from 'effect'
+import { sameStored } from './storedSame.js'
 import { entryAt, type KeyedTable, ordOf, rankOf } from './keyedTable.js'
 import { addedDelta, movedDelta, removedDelta, updatedDelta, type RowDelta } from './keptDelta.js'
 import { evaluateFold, foldOutcome, initFold, stepFold, type FoldState } from './keptFolds.js'
@@ -26,7 +27,6 @@ import {
 import * as Node from './node.js'
 
 const normKey = <K>(k: K): K => (Object.is(k, -0) ? (0 as K) : k)
-const sameValue = (a: unknown, b: unknown): boolean => Object.is(a, b) || Equal.equals(a, b)
 
 /** Persistent state of a kept `GroupOp`. */
 export interface GroupState<Row, Out> {
@@ -195,7 +195,7 @@ export const stepGroupOne = <Row, Out>(
         Value: ({ value }) => {
           foldRefusals = foldRefusals.remove(gKey)
           const nextOut = { key: gKey, value } as Out
-          if (prevEntry !== undefined && sameValue(prevEntry.value, nextOut)) return
+          if (prevEntry !== undefined && sameStored(prevEntry.value, nextOut)) return
           const up = groupOrder.upsert(gKey, gKey, nextOut)
           groupOrder = up.index
           if (up.oldRank === -1) out.push(addedDelta(gKey, nextOut, up.newRank))
@@ -214,7 +214,7 @@ export const stepGroupOne = <Row, Out>(
       return
     }
     const nextOut = { key: gKey, rows: nextBucket.toArray() } as Out
-    if (prevEntry !== undefined && sameValue(prevEntry.value, nextOut)) return
+    if (prevEntry !== undefined && sameStored(prevEntry.value, nextOut)) return
     const up = groupOrder.upsert(gKey, gKey, nextOut)
     groupOrder = up.index
     if (up.oldRank === -1) out.push(addedDelta(gKey, nextOut, up.newRank))

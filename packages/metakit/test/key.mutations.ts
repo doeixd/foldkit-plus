@@ -80,9 +80,9 @@ export default [
     edits: [
       {
         file: '../src/ops/traits.ts',
-        find: '  return Object.is(left, right) || (left === 0 && right === 0) || Equal.equals(left, right)',
+        find: 'same(a ?? null, b ?? null)',
         replace:
-          '  return Object.is(left, right) || (left === 0 && right === 0) || (Array.isArray(left) && Array.isArray(right) ? Equal.equals(left[0], right[0]) : Equal.equals(left, right))',
+          'Array.isArray(a) && Array.isArray(b) ? same(a[0], b[0]) : same(a ?? null, b ?? null)',
       },
     ],
     tests: laws,

@@ -16,7 +16,7 @@ import type { ForeignClaimKind } from './ops/rewritePolicy.js'
 import { readsOfNode, readsOfTerm } from './ops/reads.js'
 import * as Path from './path.js'
 import type { CommuteCondition } from './properties.js'
-import { sameValue } from './pairsOutcome.js'
+import { sameStored } from './storedSame.js'
 import type { Transition, WriteEquation } from './transition.js'
 import { Way, wayOf } from './transitionWay.js'
 import { variantReads } from './variantWrite.js'
@@ -380,7 +380,7 @@ export const holds = (
         return Option.isSome(kx) && Option.isSome(ky) && kx.value === ky.value
       })
     case 'same-literal':
-      return Option.exists(literals(wa, wb), ([x, y]) => sameValue(x, y))
+      return Option.exists(literals(wa, wb), ([x, y]) => sameStored(x, y))
     case 'different-literals':
       return Option.exists(literals(wa, wb), ([x, y]) => differ(x, y))
     case 'same-operation': {

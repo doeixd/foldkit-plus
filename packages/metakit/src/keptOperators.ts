@@ -3,7 +3,8 @@
  * dispatch over all single-input collection operators (`initOperator`,
  * `stepOperator`, `operatorEntries`, `operatorOutcome`, `evaluateOperator`).
  */
-import { Equal, Match } from 'effect'
+import { Match } from 'effect'
+import { sameStored } from './storedSame.js'
 import { entryAt, KeyedTable, ordOf, partsOf, rankOf, rowAt } from './keyedTable.js'
 import {
   addedDelta,
@@ -47,7 +48,6 @@ import { evaluateSort, initSort, sortEntries, stepSortOne, type SortState } from
 import * as Node from './node.js'
 
 const normKey = <K>(k: K): K => (Object.is(k, -0) ? (0 as K) : k)
-const sameValue = (a: unknown, b: unknown): boolean => Object.is(a, b) || Equal.equals(a, b)
 
 /** Record of an operator that fell back to recomputing during a step. */
 export interface RecomputeEvent {
@@ -263,7 +263,7 @@ const stepFilterOne = <Row>(
         if (curOrd !== undefined) {
           const prevRow = rowAt(table, curOrd) as Row
           table = setAuxAt(table, k, sync.newOrd, after)
-          if (!sameValue(prevRow, after)) out.push(updatedDelta(k, prevRow, after))
+          if (!sameStored(prevRow, after)) out.push(updatedDelta(k, prevRow, after))
         } else {
           table = setAuxAt(table, k, sync.newOrd, after)
           out.push(addedDelta(k, after, rankOf(table, sync.newOrd)))
@@ -334,7 +334,7 @@ const stepMapOne = <In, Out>(
       if (curOrd !== undefined) {
         const prevRow = rowAt(table, curOrd) as Out
         table = setAuxAt(table, k, sync.newOrd, val)
-        if (!sameValue(prevRow, val)) out.push(updatedDelta(k, prevRow, val))
+        if (!sameStored(prevRow, val)) out.push(updatedDelta(k, prevRow, val))
       } else {
         table = setAuxAt(table, k, sync.newOrd, val)
         out.push(addedDelta(k, val, rankOf(table, sync.newOrd)))

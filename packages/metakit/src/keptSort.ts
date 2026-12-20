@@ -3,7 +3,8 @@
  * a 32-way order-statistic B-tree (`OrderIndex`), with Unicode code-point text
  * ordering, `-0` normalization, NaN/NUL refusal, and completeness enforcement.
  */
-import { Equal, Match, Result } from 'effect'
+import { Match, Result } from 'effect'
+import { sameStored } from './storedSame.js'
 import { entryAt, type KeyedTable } from './keyedTable.js'
 import { addedDelta, movedDelta, removedDelta, updatedDelta, type RowDelta } from './keptDelta.js'
 import type { SortOp } from './keptMake.js'
@@ -23,7 +24,6 @@ import {
 import * as Node from './node.js'
 
 const normKey = <K>(k: K): K => (Object.is(k, -0) ? (0 as K) : k)
-const sameValue = (a: unknown, b: unknown): boolean => Object.is(a, b) || Equal.equals(a, b)
 
 /** The clauses' values, then the row's key as its stage's `KeyOrder` reads it. */
 type SortTuple = ReadonlyArray<unknown>
@@ -153,7 +153,7 @@ const emitWindowUpsert = <Row>(
     if (oldRank === -1) {
       out.push(addedDelta(key, row, newRank))
     } else {
-      if (!sameValue(previousValue, row)) out.push(updatedDelta(key, previousValue!, row))
+      if (!sameStored(previousValue, row)) out.push(updatedDelta(key, previousValue!, row))
       if (oldRank !== newRank) out.push(movedDelta(key, oldRank, newRank, row))
     }
     return
@@ -170,7 +170,7 @@ const emitWindowUpsert = <Row>(
   }
   if (oldRank >= limit && newRank >= limit) return
   if (oldRank < limit && newRank < limit) {
-    if (!sameValue(previousValue, row)) out.push(updatedDelta(key, previousValue!, row))
+    if (!sameStored(previousValue, row)) out.push(updatedDelta(key, previousValue!, row))
     if (oldRank !== newRank) out.push(movedDelta(key, oldRank, newRank, row))
     return
   }

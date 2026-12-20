@@ -1,6 +1,7 @@
 const pairs = '../src/pairs.ts'
 const writes = '../src/transitionWrites.ts'
 const outcome = '../src/pairsOutcome.ts'
+const stored = '../src/storedSame.ts'
 const edit = (name: string, file: string, find: string, replace: string) => ({
   name,
   edits: [{ file, find, replace }],
@@ -33,7 +34,7 @@ export default [
   ),
   edit(
     'a stored map is compared by Effect equality, which equates the signs of zero',
-    outcome,
+    stored,
     '  if (x instanceof Map || y instanceof Map) {',
     '  if (false) {',
   ),
@@ -51,14 +52,14 @@ export default [
   ),
   edit(
     'H18: compare stored values as JSON',
-    outcome,
+    stored,
     'if (Object.is(x, y)) return true',
     'if (JSON.stringify(x) === JSON.stringify(y)) return true',
   ),
   edit(
     'H18: decide nested literal equality after losing the sign of zero',
     writes,
-    '([x, y]) => sameValue(x, y)',
+    '([x, y]) => sameStored(x, y)',
     '([x, y]) => JSON.stringify(x) === JSON.stringify(y)',
   ),
   edit('H19: display absent fields as undefined', outcome, "'<missing>'", 'show(undefined)'),

@@ -1,0 +1,58 @@
+/**
+ * Whether two values are one stored value: the second equality question rule
+ * 32 allows beside the language's (`nodeText.same`), and the one place it is
+ * answered.
+ *
+ * The language's equality asks whether a reader can tell two values apart, so
+ * it reads `-0` as `0`, a lone surrogate as `U+FFFD` and an Effect `Option` as
+ * the plain record of the same tag. This asks whether a store keeps them apart:
+ * two orders of steps leave one state only if what they store is identical
+ * (`pairsOutcome.ts`, `transitionWrites.ts`), and a kept view may skip a
+ * row's update only if the row it keeps is the row recomputing would keep
+ * (`keptDelta.ts`, `keptGroup.ts`, `keptOperators.ts`, `keptSort.ts`). Calling
+ * two stored values apart when a reader could not costs one redundant update;
+ * calling them one when a store could tell them apart loses one, so every sign
+ * of zero, form of an `Option` and code unit of text is kept distinct. A value
+ * the language does not compare (a class instance, a `Data` value) is held to
+ * its own Effect `Equal`.
+ */
+import { Equal, Option } from 'effect'
+import { isHeldList } from './pathStore.js'
+import { isPlainObject } from './plain.js'
+
+export const sameStored = (x: unknown, y: unknown): boolean => {
+  if (Object.is(x, y)) return true
+  if (typeof x !== 'object' || typeof y !== 'object' || x === null || y === null) return false
+  const leftOption = Option.isOption(x)
+  const rightOption = Option.isOption(y)
+  if (leftOption || rightOption) return leftOption && rightOption && sameOption(x, y)
+  if (isHeldList(x) || isHeldList(y)) {
+    return (
+      isHeldList(x) &&
+      isHeldList(y) &&
+      x.keyField === y.keyField &&
+      Equal.equals(x.structured?.shape, y.structured?.shape) &&
+      sameStored(x.toArray(), y.toArray())
+    )
+  }
+  if (Array.isArray(x) !== Array.isArray(y)) return false
+  // Effect's equality of a map equates the two signs of zero in its values; a stored map is read exactly.
+  if (x instanceof Map || y instanceof Map) {
+    return (
+      x instanceof Map &&
+      y instanceof Map &&
+      x.size === y.size &&
+      [...x].every(([key, value]) => y.has(key) && sameStored(value, y.get(key)))
+    )
+  }
+  if (!Array.isArray(x) && (!isPlainObject(x) || !isPlainObject(y))) {
+    return Equal.equals(x, y)
+  }
+  const keys = Reflect.ownKeys(x)
+  return (
+    keys.length === Reflect.ownKeys(y).length &&
+    keys.every(k => Object.hasOwn(y, k) && sameStored(Reflect.get(x, k), Reflect.get(y, k)))
+  )
+}
+
+const sameOption = Option.makeEquivalence(sameStored)

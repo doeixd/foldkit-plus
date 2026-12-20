@@ -64,7 +64,7 @@ export default [
     transitionTests,
     'rule 4: two sets commute whatever their values',
     '../src/transitionWrites.ts',
-    'return Option.exists(literals(wa, wb), ([x, y]) => sameValue(x, y))',
+    'return Option.exists(literals(wa, wb), ([x, y]) => sameStored(x, y))',
     'return true',
   ),
   mutation(

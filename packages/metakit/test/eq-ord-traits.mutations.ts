@@ -6,13 +6,12 @@ const tests = ['packages/metakit/test/eq-ord-traits.test.ts']
 
 export default [
   {
-    name: 'sameValue drops textIdentity normalization of lone surrogates',
+    name: 'sameValue compares by identity, not the kernel (lone surrogates, -0 and 0)',
     edits: [
       {
         file: '../src/ops/traits.ts',
-        find: '  const left = Node.textIdentity(a === undefined ? null : a)\n  const right = Node.textIdentity(b === undefined ? null : b)',
-        replace:
-          '  const left = a === undefined ? null : a\n  const right = b === undefined ? null : b',
+        find: 'same(a ?? null, b ?? null)',
+        replace: 'Object.is(a ?? null, b ?? null)',
       },
     ],
     tests,
@@ -22,19 +21,8 @@ export default [
     edits: [
       {
         file: '../src/ops/traits.ts',
-        find: '  const left = Node.textIdentity(a === undefined ? null : a)',
-        replace: '  const left = Node.textIdentity(a)',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'sameValue fails to equate -0 and 0',
-    edits: [
-      {
-        file: '../src/ops/traits.ts',
-        find: '  return Object.is(left, right) || (left === 0 && right === 0) || Equal.equals(left, right)',
-        replace: '  return Object.is(left, right)',
+        find: 'same(a ?? null, b ?? null)',
+        replace: 'same(a, b)',
       },
     ],
     tests,

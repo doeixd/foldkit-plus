@@ -4,7 +4,8 @@
  * deltas on one key or a batch, and lowering a transition's `ObservedWrite`s
  * to `RowDelta`s without scanning untouched rows.
  */
-import { Equal, Match, Option } from 'effect'
+import { Match, Option } from 'effect'
+import { sameStored } from './storedSame.js'
 import {
   appended,
   entryAt,
@@ -151,8 +152,6 @@ export const applyDeltas = <Row, K extends string>(
   return current
 }
 
-const sameRow = (a: unknown, b: unknown): boolean => Object.is(a, b) || Equal.equals(a, b)
-
 /**
  * Compute a sequence of `RowDelta`s transforming `before` into `after`
  * (preserving both values and exact row order: `applyDeltas(before, diffTables(before, after))`
@@ -218,7 +217,7 @@ export const placeGiving = <Row, K extends string>(
       continue
     }
     const prevRow = rowAt(current, ord) as Row
-    if (!sameRow(prevRow, row)) {
+    if (!sameStored(prevRow, row)) {
       deltas.push(updatedDelta(k, prevRow, row))
       current = withParts(current, replacedAt(current, ord, k, k, row))
     }
@@ -258,7 +257,7 @@ export const composeKeyDeltas = <Row, K = unknown>(
       Match.valueTags(second, {
         Added: a => {
           if (r.at === undefined || a.at === undefined) return [r, a]
-          const contentChanged = !sameRow(r.row, a.row)
+          const contentChanged = !sameStored(r.row, a.row)
           if (r.at === a.at) return contentChanged ? [updatedDelta(r.key, r.row, a.row)] : []
           const out: Array<RowDelta<Row, K>> = []
           if (contentChanged) out.push(updatedDelta(r.key, r.row, a.row))
@@ -274,20 +273,20 @@ export const composeKeyDeltas = <Row, K = unknown>(
         Added: a => [updatedDelta(u.key, u.before, a.row)],
         Removed: r => [removedDelta(u.key, u.before, r.at)],
         Updated: u2 =>
-          sameRow(u.before, u2.after) ? [] : [updatedDelta(u.key, u.before, u2.after)],
-        Moved: m => (sameRow(u.before, m.row) ? [m] : [updatedDelta(u.key, u.before, m.row), m]),
+          sameStored(u.before, u2.after) ? [] : [updatedDelta(u.key, u.before, u2.after)],
+        Moved: m => (sameStored(u.before, m.row) ? [m] : [updatedDelta(u.key, u.before, m.row), m]),
       }),
     Moved: m =>
       Match.valueTags(second, {
         Added: a => [updatedDelta(m.key, m.row, a.row)],
         Removed: () => [removedDelta(m.key, m.row, m.from)],
         Updated: u =>
-          sameRow(u.before, u.after)
+          sameStored(u.before, u.after)
             ? [m]
             : [updatedDelta(m.key, u.before, u.after), movedDelta(m.key, m.from, m.to, u.after)],
         Moved: m2 =>
           m.from === m2.to
-            ? sameRow(m.row, m2.row)
+            ? sameStored(m.row, m2.row)
               ? []
               : [updatedDelta(m.key, m.row, m2.row)]
             : [movedDelta(m.key, m.from, m2.to, m2.row)],
@@ -435,7 +434,7 @@ export const deltasFromObserved = <Row, K extends string>(
     } else if (beforeOrd !== undefined && afterOrd !== undefined) {
       const beforeRow = rowAt(before, beforeOrd) as Row
       const afterRow = rowAt(after, afterOrd) as Row
-      if (!sameRow(beforeRow, afterRow)) {
+      if (!sameStored(beforeRow, afterRow)) {
         deltas.push(updatedDelta(key, beforeRow, afterRow))
       }
       const fromRank = rankOf(before, beforeOrd)

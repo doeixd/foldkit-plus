@@ -9,20 +9,18 @@
  * length, a union of kinds). Over admitted values the
  * returned functions are total and agree with the operators on every pair.
  */
-import { Equal, Option, SchemaAST } from 'effect'
+import { Option, SchemaAST } from 'effect'
 import type { Equivalence, Order, Ordering, Schema } from 'effect'
 import { absenceOf } from '../absence.js'
 import { optionInner } from '../absenceShape.js'
 import * as Node from '../node.js'
+import { same } from '../nodeText.js'
 import { isFiniteNumber, isText } from '../schemaAdmits.js'
 
 type OrderKind = 'number' | 'text' | 'boolean'
 
-const sameValue = (a: unknown, b: unknown): boolean => {
-  const left = Node.textIdentity(a === undefined ? null : a)
-  const right = Node.textIdentity(b === undefined ? null : b)
-  return Object.is(left, right) || (left === 0 && right === 0) || Equal.equals(left, right)
-}
+/** `Eq.is` of two admitted values: the kernel's equality, an absent value read as `null`. */
+const sameValue = (a: unknown, b: unknown): boolean => same(a ?? null, b ?? null)
 
 const byCodePoint = (a: string, b: string): Ordering.Ordering => {
   const left = Array.from(a)
