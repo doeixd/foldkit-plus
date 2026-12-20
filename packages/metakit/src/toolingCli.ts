@@ -53,9 +53,10 @@ const wantsJsonFlag = (argv: ReadonlyArray<string>): boolean => {
   return false
 }
 
+// A secret, as the error or its detail, is printed through the one printer, which writes the marker.
 const extractErrorInfo = (err: unknown): { readonly tag: string; readonly message: string } => {
   if (Redacted.isRedacted(err)) {
-    return { tag: 'RedactedError', message: '[Redacted]' }
+    return { tag: 'RedactedError', message: Tooling.safeJsonStringify(err, 0) }
   }
   if (typeof err === 'object' && err !== null) {
     const rec = err as Readonly<Record<string, unknown>>
@@ -65,15 +66,16 @@ const extractErrorInfo = (err: unknown): { readonly tag: string; readonly messag
     if (typeof rawDetail === 'string' && rawDetail.length > 0) {
       return { tag, message: rawDetail }
     }
-    if (Redacted.isRedacted(rawDetail)) {
-      return { tag, message: '[Redacted]' }
+    return {
+      tag,
+      message: Tooling.safeJsonStringify(Redacted.isRedacted(rawDetail) ? rawDetail : err, 0),
     }
-    return { tag, message: Tooling.safeJsonStringify(err, 0) }
   }
   return { tag: 'CliError', message: String(err) }
 }
 
-const formatCliError = (err: unknown, json: boolean): string => {
+/** The line the CLI writes to stderr for a failure: text, or JSON where `--json` was asked. */
+export const formatCliError = (err: unknown, json: boolean): string => {
   const { tag, message } = extractErrorInfo(err)
   if (json) {
     return Tooling.safeJsonStringify({ ok: false, error: { _tag: tag, message } })

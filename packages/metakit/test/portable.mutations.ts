@@ -100,4 +100,33 @@ export default [
     edits: [edit('exprMatch.ts', "import { hasNul } from './portable.js'", '')],
     tests: seams,
   },
+  {
+    name: 'the CLI prints a placeholder of its own for a secret error',
+    edits: [
+      {
+        file: '../src/toolingCli.ts',
+        find: "return { tag: 'RedactedError', message: Tooling.safeJsonStringify(err, 0) }",
+        replace: "return { tag: 'RedactedError', message: '[Redacted]' }",
+      },
+    ],
+    tests: [
+      'packages/metakit/test/tooling-cli-redacted.test.ts',
+      'packages/metakit/test/value-printers-census.test.ts',
+    ],
+  },
+  {
+    name: 'the CLI prints a secret detail as its own placeholder',
+    edits: [
+      {
+        file: '../src/toolingCli.ts',
+        find: 'Tooling.safeJsonStringify(Redacted.isRedacted(rawDetail) ? rawDetail : err, 0)',
+        replace:
+          "Redacted.isRedacted(rawDetail) ? '(redacted)' : Tooling.safeJsonStringify(err, 0)",
+      },
+    ],
+    tests: [
+      'packages/metakit/test/tooling-cli-redacted.test.ts',
+      'packages/metakit/test/value-printers-census.test.ts',
+    ],
+  },
 ]
