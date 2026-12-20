@@ -90,8 +90,8 @@ export default [
     ...edit(
       'H5: machineEachSubstitute ignores absentWrite when lifting Transition.replace fields',
       '../src/machineEachSubstitute.ts',
-      "          if (absentWriteOf(property.type) !== 'omit') return [property.name, lifted] as const",
-      '          if (true) return [property.name, lifted] as const',
+      "          if (absenceOf(property.type).absentWrite !== 'omit')\n",
+      '          if (true)\n',
     ),
     survives:
       "redundant since row 288: the lifted Transition.replace record's own field spec leaves a null optionalKey field out, so dropping the lift's wrapper stores the same row (absence.mutations.ts's 'Machine.each summarises …' is killed: a wrong rule here is seen)",

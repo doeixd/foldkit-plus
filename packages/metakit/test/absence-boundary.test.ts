@@ -196,6 +196,15 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
       3,
       'Option equality, and walks held values for text, NUL and unordered numbers',
     ),
+    // Debt, #903: a copy of `loweredOption.plainOption`'s rule for the equality kernel. Rule 26
+    // (`import-graph.test.ts`) refuses the import, since `nodeText.ts` is shared and
+    // `loweredOption.ts` a reader; it moves when the plain form has a home both may import.
+    [tagAsk]: {
+      kind: 'tag literal',
+      count: 2,
+      because:
+        "own copy (#903): recognises a plain Option for `same` by plainOption's rule, which it may not import",
+    },
   },
   'operationDerived.ts': {
     // A copy of nodeText's held-value screen (`refusedForSet`), which no door here reaches: it

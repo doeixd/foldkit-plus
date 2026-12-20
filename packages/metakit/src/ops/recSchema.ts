@@ -4,7 +4,6 @@
  */
 import { Option, Schema, SchemaAST } from 'effect'
 import { absenceOf } from '../absence.js'
-import { absentWriteOf } from '../absenceShape.js'
 import { carriedRecords, wrapOver } from './core.js'
 import * as Node from '../node.js'
 import type { FieldHoldKey } from '../nodeKey.js'
@@ -338,7 +337,7 @@ const unwrapSuspend = (ast: SchemaAST.AST): SchemaAST.AST => {
 export const fieldSpec = (name: string, type: SchemaAST.AST): FieldSpec => {
   const absence = absenceOf(type)
   const option = absence.isOption
-  const omitNull = absentWriteOf(type) === 'omit'
+  const omitNull = absence.absentWrite === 'omit'
   const plan = Option.map(writePlanOf(type, []), compiled => compiled.plan)
   return attachFieldHold(name, option, omitNull, plan)
 }

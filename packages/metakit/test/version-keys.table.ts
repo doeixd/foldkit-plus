@@ -44,6 +44,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
           '#903: the journal, history escape and the equality kernel read a plain Option through plainOption; escape and the kernel required its exact keys already, and the journal no longer reads a record with an extra key as a Some, which no journal or history this build wrote holds, so no stored answer changes',
       },
       { version: '4', hash: '0865797c956f8080d5cc6968302c9048ba7d43b608b6060ef6a0d6e401c1cb27' },
+      {
+        version: '4',
+        hash: 'e1f1695607764070d988e007881c76f530dbce8551458158b813f08395151af3',
+        unchanged:
+          'the builders of #892 read absentWriteOf through absenceOf (its absentWrite), the same answer; nodeText takes back its own copy of the plain Option rule, the same rule as plainOption: no answer changes',
+      },
     ],
   },
   {
@@ -118,6 +124,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '33e9bb70d9f32fb6c0ae7e664e585ac688d87dd6403f7138d5cb89ea9d283457',
         unchanged:
           'key identity reads one kernel (`keyRow.ts`, #900): evaluation`s scalar key, key text and duplicate refusal are what they were (the refusal`s words were already the kernel`s), Machine.each`s duplicate refusal now names the key as a keyed list reads it, a path no Keyed or admitted start reaches, and Arr.keyed`s decode issue reads in the kernel`s words, a Schema message no key stores',
+      },
+      {
+        version: '+prove@7 1',
+        hash: '18fde53031214c2178c195c888507e73181f971d6c6044678f4d29bc452a93e6',
+        unchanged:
+          'the builders of #892 read absentWriteOf through absenceOf (its absentWrite), the same answer; nodeText takes back its own copy of the plain Option rule, the same rule as plainOption: no answer changes',
       },
     ],
   },
@@ -212,6 +224,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the lowered runtime reads keys by the kernel (`keyRow.ts`, #900): no pass prints other code, and the runtime`s contract keeps every export; at run time a key field holding an Effect Option is read by its value and a key that is no scalar is refused ill-typed, as evaluation does, answers a step computes and no store keeps',
       },
+      {
+        version: '2,2,2,2,2 metakit/lowered@1 metakit/lowered-structured@1 2',
+        hash: '8dd238b8cfc81b696179d534208fa89d9d182943e7730542a2a8ee934bb33582',
+        unchanged:
+          'the builders of #892 read absentWriteOf through absenceOf (its absentWrite), the same answer; nodeText takes back its own copy of the plain Option rule, the same rule as plainOption: no answer changes',
+      },
     ],
   },
   {
@@ -276,6 +294,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'key identity reads one kernel (`keyRow.ts`, #900): evaluation`s scalar key, key text and duplicate refusal are what they were (the refusal`s words were already the kernel`s), Machine.each`s duplicate refusal now names the key as a keyed list reads it, a path no Keyed or admitted start reaches, and Arr.keyed`s decode issue reads in the kernel`s words, a Schema message no key stores',
       },
+      {
+        version: '2,2,2 2',
+        hash: '72ec46f1f6f0964b22dc9b541f8f25886d93a5b00b3ada3498c63d6fd0ef5cd4',
+        unchanged:
+          'the builders of #892 read absentWriteOf through absenceOf (its absentWrite), the same answer; nodeText takes back its own copy of the plain Option rule, the same rule as plainOption: no answer changes',
+      },
     ],
   },
   {
@@ -323,6 +347,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'e4dd5cbf822c5107af4c2a436ee4ef6abfdaf3468616d323e79b708ed0d1a285',
         unchanged:
           'key identity reads one kernel (`keyRow.ts`, #900): evaluation`s scalar key, key text and duplicate refusal are what they were (the refusal`s words were already the kernel`s), Machine.each`s duplicate refusal now names the key as a keyed list reads it, a path no Keyed or admitted start reaches, and Arr.keyed`s decode issue reads in the kernel`s words, a Schema message no key stores',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: 'd1e7e77b926c78ea5c1b664c84c7de0b400c493954c7aae32190c735bb23b36b',
+        unchanged:
+          'the builders of #892 read absentWriteOf through absenceOf (its absentWrite), the same answer; nodeText takes back its own copy of the plain Option rule, the same rule as plainOption: no answer changes',
       },
     ],
   },
@@ -376,6 +406,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'ea9944bca7dbbf33a7c742f39383f9025864445b2c7d033c7c469842d1dc86b5',
         unchanged:
           'key identity reads one kernel (`keyRow.ts`, #900): evaluation`s scalar key, key text and duplicate refusal are what they were (the refusal`s words were already the kernel`s), Machine.each`s duplicate refusal now names the key as a keyed list reads it, a path no Keyed or admitted start reaches, and Arr.keyed`s decode issue reads in the kernel`s words, a Schema message no key stores',
+      },
+      {
+        version: '2',
+        hash: '466bd6ac0e5151aec7ce4f4446442214119db34518015634cb7da267c7292742',
+        unchanged:
+          'the builders of #892 read absentWriteOf through absenceOf (its absentWrite), the same answer; nodeText takes back its own copy of the plain Option rule, the same rule as plainOption: no answer changes',
       },
     ],
   },

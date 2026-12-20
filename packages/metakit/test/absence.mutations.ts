@@ -23,7 +23,7 @@ export default [
     edits: [
       {
         file: '../src/ops/recSchema.ts',
-        find: "  const omitNull = absentWriteOf(type) === 'omit'",
+        find: "  const omitNull = absence.absentWrite === 'omit'",
         replace:
           '  const omitNull = !absence.isOption && absence.forms.omitted && !absence.forms.null',
       },
@@ -35,7 +35,7 @@ export default [
     edits: [
       {
         file: '../src/transitionReplace.ts',
-        find: "    const omitNull = absentWriteOf(property.type) === 'omit'",
+        find: "    const omitNull = absence.absentWrite === 'omit'",
         replace:
           '    const omitNull = !absence.isOption && absence.forms.omitted && !absence.forms.null',
       },
@@ -47,9 +47,9 @@ export default [
     edits: [
       {
         file: '../src/machineEachSubstitute.ts',
-        find: "          if (absentWriteOf(property.type) !== 'omit') return [property.name, lifted] as const",
+        find: "          if (absenceOf(property.type).absentWrite !== 'omit')\n",
         replace:
-          '          if (!(absenceOf(property.type).forms.omitted && !absenceOf(property.type).isOption && !absenceOf(property.type).forms.null)) return [property.name, lifted] as const',
+          '          if (!(absenceOf(property.type).forms.omitted && !absenceOf(property.type).isOption && !absenceOf(property.type).forms.null))\n',
       },
     ],
     tests: ['packages/metakit/test/absence-readers.test.ts'],
