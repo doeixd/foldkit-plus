@@ -714,7 +714,11 @@ describe('hostJs: portable safe-int-k3 corpus replay via hostBatch and hostedLaw
         Transition: (t): InProcessProgram => {
           transitionCases++
           const loaded = Interpreter.load(
-            { bundle: t, accepts: { input: Check.Anything(), supplied: Check.Anything() } },
+            {
+              bundle: t,
+              accepts: { input: Check.Anything(), supplied: Check.Anything() },
+              keeps: [],
+            },
             allOps,
           )
           if (Result.isFailure(loaded)) {

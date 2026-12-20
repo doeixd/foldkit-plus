@@ -645,9 +645,9 @@ describe('§3 portable artifact versioning policy', () => {
   const Env = { n: Schema.Int }
   const term = Expr.in(Env, ({ n }) => Num.add(n, 1))
 
-  it('CODEC_VERSION is 2, and every encoded artifact carries codecVersion: 2', async () => {
-    expect(Artifact.CODEC_VERSION).toBe(2)
-    expect((await Effect.runPromise(Artifact.encodeExpr(term))).codecVersion).toBe(2)
+  it('CODEC_VERSION is 3, and every encoded artifact carries codecVersion: 3', async () => {
+    expect(Artifact.CODEC_VERSION).toBe(3)
+    expect((await Effect.runPromise(Artifact.encodeExpr(term))).codecVersion).toBe(3)
   })
 
   it('an artifact is its node table: each distinct node once, every node after its children, the root last', async () => {

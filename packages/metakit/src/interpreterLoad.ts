@@ -7,28 +7,166 @@
  * it named.
  */
 import { Data, Option, Result } from 'effect'
+import { heldAbsence, type AbsenceForms } from './absenceWrite.js'
 import { refName } from './artifactOpRef.js'
 import type { ArtifactEntry } from './artifactSchema.js'
-import type { PortableTransitionBundle, WriteRequirement } from './bundleSchema.js'
+import type { PortableAbsence, PortableTransitionBundle, WriteRequirement } from './bundleSchema.js'
+import { effectOptions } from './effectOptions.js'
+import type * as Lowered from './loweredBase.js'
+import type { Owners } from './loweredPlaces.js'
+import { hostStages } from './loweredWritten.js'
 import * as Node from './node.js'
 import { wrap } from './ops/core.js'
-import type { Accepts, Transition, TransitionWrite, VariantWrite } from './transitionShape.js'
+import { Segment } from './storedPath.js'
+import type {
+  Accepts,
+  Keeps,
+  Transition,
+  TransitionWrite,
+  VariantWrite,
+  WrittenStage,
+} from './transitionShape.js'
 import { keepsNone, recorded } from './transitionRecorded.js'
+import { Origin, Refused, Why } from './transitionStep.js'
+import type { PortableCheck } from './valueCheck.js'
+import type { HoldPlan, WriteHolds } from './writeHolds.js'
 
 /**
- * A transition as a page loads it: its bundle (`docs/bundles.md`) and what
- * its step checks of its input and supplied values. `Artifact.encodeLoadable`
- * writes one at build time, where `accepts` is plain data the build writes
- * into a module; `Artifact.decodeLoadable` makes one from a bundle received
- * from elsewhere, after every check `decodeBundle` makes, with `accepts` read
- * from the receiver's own Schemas. Nothing else should make one: `load`
- * believes it.
+ * A transition as a page loads it: its bundle (`docs/bundles.md`), what its
+ * step checks of its input and supplied values, and the check of each Schema
+ * its `State` and `Written` stages keep, at its place, the state's at the
+ * root first. `Artifact.encodeLoadable` writes one at build time,
+ * where `accepts` and `keeps` are plain data the build writes into a module;
+ * `Artifact.decodeLoadable` makes one from a bundle received from elsewhere,
+ * after every check `decodeBundle` makes, with `accepts` and `keeps` read from
+ * the receiver's own Schemas. Nothing else should make one: `load` believes it.
  */
 export interface Loadable<State = unknown, Input = unknown, Emit = unknown, Supplied = unknown> {
   readonly bundle: PortableTransitionBundle
   readonly accepts: Accepts
+  readonly keeps: ReadonlyArray<{
+    readonly at: ReadonlyArray<string>
+    readonly check: PortableCheck
+  }>
   readonly _types?: (state: State, input: Input, supplied: Supplied) => Emit
 }
+
+/*
+ * Interim, and written to be deleted: the step skeleton run over the plain
+ * concrete domain (`docs/design/metakit-step-pipeline-DESIGN.md`, "The
+ * loaded bundle") replaces what follows, reading the same carried descriptor
+ * and checks. Until then a loaded step runs the reference's stages with the
+ * two answers the bundle carries, each through code that is the reference's
+ * own or the lowered step's, never a copy: a write's `absence` goes through
+ * `heldAbsence`, the hold every writer runs, as the plan's `Absence` step;
+ * the kept checks go through the lowered runtime's `State` and `Written`
+ * checks (`hostStages`), their refusals named as `Transition.step` names
+ * them.
+ */
+
+/** Builds the plan the hold runs, so the page holds no `writeHolds` module. */
+const Plan = /* @__PURE__ */ Data.taggedEnum<HoldPlan>()
+
+/** The hold of a write whose place stores `absence` for a `null`: the `Absence` step of the reference's plan, on the profile's scalar places. */
+const absenceHold = ({ write, forms: listed }: PortableAbsence): WriteHolds => {
+  const forms: AbsenceForms = {
+    none: listed.includes('none'),
+    null: listed.includes('null'),
+    omitted: listed.includes('omitted'),
+    undefined: listed.includes('undefined'),
+  }
+  return {
+    held: Plan.Absence({ write, forms, inner: Option.none() }),
+    hold: (value, previous, _state, absent) =>
+      value === null ? heldAbsence(forms, write, previous, absent !== true) : value,
+  }
+}
+
+const segmentOf = (segment: Lowered.Segment): Segment => {
+  switch (segment._tag) {
+    case 'Field':
+      return Segment.Field({ name: segment.name })
+    case 'Index':
+      return Segment.Index({ index: segment.index })
+    case 'Key':
+      return Segment.Key({ key: segment.key })
+    default:
+      return segment satisfies never
+  }
+}
+
+const placeOf = (at: ReadonlyArray<Lowered.Segment>): ReadonlyArray<Segment> => at.map(segmentOf)
+
+const originOf = (origin: Lowered.Origin): Origin => {
+  switch (origin._tag) {
+    case 'Write':
+      return Origin.Write({ target: origin.target })
+    case 'Selection':
+      return Origin.Selection({ place: placeOf(origin.place) })
+    default:
+      return origin satisfies never
+  }
+}
+
+/** A refusal of the lowered `State` or `Written` check, as `Transition.step` names it. */
+const refusedOf = (why: Lowered.Why): Refused => {
+  switch (why._tag) {
+    case 'State':
+      return new Refused({ why: Why.State({ at: placeOf(why.at) }) })
+    case 'Invalid':
+      return new Refused({
+        why: Why.Invalid({ origin: originOf(why.origin), at: placeOf(why.at) }),
+      })
+    case 'Unreadable':
+      return new Refused({
+        why: Why.Unreadable({ stage: why.stage, at: placeOf(why.at), kind: why.kind }),
+      })
+    case 'Unavailable':
+      return new Refused({ why: Why.Unavailable({ stage: why.stage, at: placeOf(why.at) }) })
+    case 'Input':
+    case 'Supplied':
+    case 'UnknownMessage':
+    case 'Guard':
+    case 'GuardRefused':
+    case 'Evaluation':
+    case 'Unwritable':
+      throw new Error(`a loaded step's state check gave ${why._tag}, which no state check gives`)
+    default:
+      return why satisfies never
+  }
+}
+
+/** The `State` and `Written` stages of the Schemas a loaded step keeps (`owners`), as the lowered step runs them. */
+const keptStage = (owners: Owners): WrittenStage => {
+  const host = hostStages(effectOptions)
+  return {
+    copy: given => {
+      const copied = host.copied(owners, given)
+      return copied.ok ? Result.succeed(copied.state) : Result.fail(refusedOf(copied.why))
+    },
+    check: (before, candidate, writes, given = before) => {
+      const checked = host.written(
+        owners,
+        before,
+        candidate,
+        writes.map(write => write.target),
+        given,
+      )
+      return checked.ok ? Result.succeed(checked.state) : Result.fail(refusedOf(checked.why))
+    },
+    under: path => keptStage(owners.map(([check, at]) => [check, [...path, ...at]] as const)),
+  }
+}
+
+/** The whole checks a loaded step keeps: none where the definition keeps no Schema. */
+const keepsOf = (kept: Loadable['keeps']): Keeps =>
+  kept.length === 0
+    ? keepsNone
+    : {
+        ...keepsNone,
+        written: Option.some(keptStage(kept.map(({ at, check }) => [check, at] as const))),
+        owners: kept,
+      }
 
 /** The definition calls `op` (an operator id, or `id@version`), which `load` was not given. */
 export class MissingOperator extends Data.TaggedError('MissingOperator')<{
@@ -95,10 +233,13 @@ const builders: Builders = {
  * The `Transition` of `definition`, its calls bound to `operators` (core
  * operators' descriptors such as `Num.addOp`, or foreign operations'), and
  * `MissingOperator` naming the first operator its table calls that
- * `operators` lacks. Nothing is decoded and nothing is checked against a
- * Schema: the definition's records are believed, which is right for one this
- * build wrote and wrong for anything received; decode those with
- * `Artifact.decodeLoadable` first. Step the result with `Transition.step`.
+ * `operators` lacks. Nothing is decoded and no Schema is read: the
+ * definition's records (each write's `absence`, the kept checks) are believed,
+ * which is right for one this build wrote and wrong for anything received;
+ * decode those with `Artifact.decodeLoadable` first. Step the result with
+ * `Transition.step`, which checks the start and the next state by the kept
+ * checks and refuses a `null` each write's place holds no absence for, as it
+ * does for the transition the definition came from.
  */
 export const load = <State, Input, Emit, Supplied>(
   definition: Loadable<State, Input, Emit, Supplied>,
@@ -130,13 +271,14 @@ export const load = <State, Input, Emit, Supplied>(
       target: write.target,
       value: wrap(at(write.value)),
       variant: Result.succeed(variantOf(write.target, write.requires ?? [])),
+      optionHold: absenceHold(write.absence),
     }),
   )
   return Result.succeed(
     recorded<State, Input, Emit, Supplied>({
       stateSchema: Option.none(),
       carried: [],
-      keeps: keepsNone,
+      keeps: keepsOf(definition.keeps),
       inputSchema: Option.none(),
       suppliedSchema: Option.none(),
       accepts: definition.accepts,

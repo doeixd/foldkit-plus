@@ -32,12 +32,32 @@ export const requiredOperators = (bundle: PortableBundle): ReadonlyArray<string>
   ),
 ]
 
+/** `check` as plain data, or `BundleRefusedError` (`accepts`) naming the Schema at `at` whose check has none. */
+const portable = (profile: ReadinessProfile, check: Check, at: string) =>
+  Option.match(portableCheck(check), {
+    onNone: () =>
+      Effect.fail(
+        new BundleRefusedError({
+          profile: profile.id,
+          refusals: [
+            {
+              at,
+              reason: 'accepts',
+              detail: `the ${at} Schema has a check with no plain-data form, so a page cannot hold its test`,
+            },
+          ],
+        }),
+      ),
+    onSome: Effect.succeed,
+  })
+
 /**
- * `transition` as its build writes it for a page: its bundle of `profile`
- * and its step's input and supplied checks as plain data. Fails as
+ * `transition` as its build writes it for a page: its bundle of `profile`,
+ * its step's input and supplied checks, and the check of each Schema its
+ * `State` and `Written` stages keep, as plain data. Fails as
  * `encodeTransitionBundle` does, and with `BundleRefusedError` (`accepts`)
- * where the input or supplied Schema has a check with no plain-data form (a
- * filter with no identity, a class), whose test cannot be written down.
+ * where one of those Schemas has a check with no plain-data form (a filter
+ * with no identity, a class), whose test cannot be written down.
  */
 export const encodeLoadable = <State, Input, Emit, Supplied, InputServices>(
   transition: Transition<State, Input, Emit, Supplied, InputServices>,
@@ -45,37 +65,30 @@ export const encodeLoadable = <State, Input, Emit, Supplied, InputServices>(
 ): Effect.Effect<Loadable<State, Input, Emit, Supplied>, BundleError> =>
   Effect.gen(function* () {
     const bundle = yield* encodeTransitionBundle(transition, options)
-    const portable = (check: Check, at: string) =>
-      Option.match(portableCheck(check), {
-        onNone: () =>
-          Effect.fail(
-            new BundleRefusedError({
-              profile: options.profile.id,
-              refusals: [
-                {
-                  at,
-                  reason: 'accepts',
-                  detail: `the ${at} Schema has a check with no plain-data form, so a page cannot hold its test`,
-                },
-              ],
-            }),
-          ),
-        onSome: Effect.succeed,
-      })
+    const keeps = yield* Effect.forEach(transition.keeps.owners, ({ at, check }) =>
+      Effect.map(
+        portable(options.profile, check, at.length === 0 ? 'state' : `state.${at.join('.')}`),
+        made => ({ at, check: made }),
+      ),
+    )
     return {
       bundle,
       accepts: {
-        input: yield* portable(transition.accepts.input, 'input'),
-        supplied: yield* portable(transition.accepts.supplied, 'supplied'),
+        input: yield* portable(options.profile, transition.accepts.input, 'input'),
+        supplied: yield* portable(options.profile, transition.accepts.supplied, 'supplied'),
       },
+      keeps,
     }
   })
 
 /**
  * A received transition bundle as a loadable definition: `decodeBundle` with
- * every check it makes against `env`, then the step's input and supplied
- * checks read from `env`'s own Schemas. Fails as `decodeBundle` does, and
- * with `ArtifactDecodeError` for a bundle of an expression.
+ * every check it makes against `env` (each write's `absence` derived from
+ * `env.state` and compared), then the step's input and supplied checks and
+ * its state's check read from `env`'s own Schemas. Fails as `decodeBundle`
+ * does, with `ArtifactDecodeError` for a bundle of an expression, and with
+ * `BundleRefusedError` (`accepts`) where the state Schema's check has no
+ * plain-data form, which a loaded step's `State` and `Written` stages read.
  */
 export const decodeLoadable = <S extends Schema.Top, I extends Schema.Top, Sup extends Schema.Top>(
   raw: unknown,
@@ -101,5 +114,8 @@ export const decodeLoadable = <S extends Schema.Top, I extends Schema.Top, Sup e
     return {
       bundle,
       accepts: { input: checkOf(options.env.input), supplied: checkOf(options.env.supplied) },
+      keeps: [
+        { at: [], check: yield* portable(options.profile, checkOf(options.env.state), 'state') },
+      ],
     }
   })

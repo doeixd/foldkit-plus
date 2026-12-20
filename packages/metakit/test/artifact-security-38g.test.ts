@@ -375,7 +375,7 @@ describe('H2: resource-limit enforcement on Path.read, Call, bundle metadata & e
             writes: Array.from({ length: 5 }, (_, i) => ({
               target: ['f' + i],
               kind: 'int',
-              nullable: false,
+              absence: { write: 'refused', forms: [] },
               way: 'set',
               value: 0,
             })),

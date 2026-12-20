@@ -194,55 +194,17 @@ interface KnownCase {
   readonly is: (found: Found) => boolean
 }
 
-/** A disagreement the code still gives, keyed by the issue of its class. */
+/** A disagreement the code still gives, keyed by the issue of its class; each case must still be found, so the fix shows here. */
 interface Known {
   readonly issue: number
   readonly readers: ReadonlyArray<Reader>
   readonly cases: ReadonlyArray<KnownCase>
-  /**
-   * Whether each case must still be found, so the fix shows here. `#880`'s
-   * need not: its fix (row 290) is being built in the shared tree, and the
-   * cases it is held to are `step-readers-conformance.test.ts`'s.
-   */
-  readonly reproduces: boolean
 }
 
 const refusedAs =
   (tag: string) =>
   (answer: Answer): boolean =>
     answer.kind === 'refused' && answer.why.startsWith(`["${tag}"`)
-
-/** Whether `got` holds `want` but for a null where `want` holds none (a key left out, or undefined). */
-const nullForAbsence = (want: unknown, got: unknown): boolean => {
-  if (got === null && want === undefined) return true
-  if (typeof want !== 'object' || want === null || typeof got !== 'object' || got === null)
-    return sameAnswer(want, got)
-  if (Array.isArray(want) || Array.isArray(got) || Option.isOption(want) || Option.isOption(got))
-    return sameAnswer(want, got)
-  const keys = new Set([...Object.keys(want), ...Object.keys(got)])
-  return [...keys].every(key => nullForAbsence(Reflect.get(want, key), Reflect.get(got, key)))
-}
-
-/** `#880`: from an admitted state, a loaded step commits a write the reference refuses as `Invalid`. */
-const loadedCommitsInvalid: KnownCase = {
-  name: 'from an admitted state, commits a write the reference refuses as Invalid',
-  is: ({ admitted, want, got }) => admitted && refusedAs('Invalid')(want) && got.kind === 'value',
-}
-/** `#880`: a loaded step stores a written null where the reference keeps the place absent. */
-const loadedStoresNull: KnownCase = {
-  name: 'from an admitted state, stores a written null where the reference keeps the place absent',
-  is: ({ admitted, want, got }) =>
-    admitted &&
-    want.kind === 'value' &&
-    got.kind === 'value' &&
-    nullForAbsence(want.state, got.state),
-}
-/** `#880`: a loaded step makes no `State` check of its start. */
-const loadedSkipsStart: KnownCase = {
-  name: 'from a state its Schema refuses, answers other than the State refusal the reference gives',
-  is: ({ admitted, want, got }) =>
-    !admitted && refusedAs('State')(want) && !refusedAs('State')(got),
-}
 
 /** A SQLite row, from an admitted start, left as it started where the reference commits another value. */
 const sqlLeavesUnwritten: KnownCase = {
@@ -256,15 +218,6 @@ const sqlLeavesUnwritten: KnownCase = {
 
 const known: ReadonlyArray<Known> = [
   {
-    // Class: a loaded step answers a write's absence step and the step's start and
-    // result checks on its own (row 290): it carries neither the write's `Absence`
-    // descriptor nor the state's check.
-    issue: 880,
-    readers: ['loaded, written', 'loaded, received'],
-    cases: [loadedCommitsInvalid, loadedStoresNull, loadedSkipsStart],
-    reproduces: false,
-  },
-  {
     // Class: SQL's `Written` screen judges the term a write gives against its
     // place's check, not the value the write's hold stores (`heldAbsence`,
     // `holdOptionAst`): a null onto a key that may be left out and a value into
@@ -273,7 +226,6 @@ const known: ReadonlyArray<Known> = [
     issue: 909,
     readers: ['SQLite'],
     cases: [sqlLeavesUnwritten],
-    reproduces: true,
   },
 ]
 
@@ -623,7 +575,7 @@ describe('every reader of absence and the step agrees with the reference on ever
     }
     const unknown = result.found.filter(each => Option.isNone(knownCase(each)))
     expect(unknown.slice(0, 3).map(line), `${unknown.length} disagreements`).toEqual([])
-    for (const k of known.filter(each => each.reproduces))
+    for (const k of known)
       for (const c of k.cases)
         expect(
           result.found.some(each => Option.contains(knownCase(each), c)),

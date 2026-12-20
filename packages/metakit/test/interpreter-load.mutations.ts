@@ -74,4 +74,93 @@ export default [
     ],
     tests,
   },
+  // Row 290 (#880): the loaded step's hold and its State and Written checks.
+  {
+    name: "the loaded hold ignores the write's absence and stores the null as given",
+    edits: [
+      {
+        file: load,
+        find: 'value === null ? heldAbsence(forms, write, previous, absent !== true) : value,',
+        replace: 'value,',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the loaded hold takes the place as holding a value where its key is left out',
+    edits: [
+      {
+        file: load,
+        find: 'heldAbsence(forms, write, previous, absent !== true)',
+        replace: 'heldAbsence(forms, write, previous, true)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a loaded step keeps no check of its state',
+    edits: [{ file: load, find: '  kept.length === 0\n', replace: '  true\n' }],
+    tests,
+  },
+  {
+    name: "a loaded step's State stage takes the start as given",
+    edits: [
+      {
+        file: load,
+        find: 'return copied.ok ? Result.succeed(copied.state) : Result.fail(refusedOf(copied.why))',
+        replace: 'return Result.succeed(given)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "a loaded step's Written stage takes the next state as given",
+    edits: [
+      {
+        file: load,
+        find: 'return checked.ok ? Result.succeed(checked.state) : Result.fail(refusedOf(checked.why))',
+        replace: 'return Result.succeed(candidate)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "a loaded step's State refusal names no place",
+    edits: [
+      {
+        file: load,
+        find: 'Why.State({ at: placeOf(why.at) })',
+        replace: 'Why.State({ at: [] })',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a definition the build writes carries no state check',
+    edits: [{ file: loadable, find: '      keeps,\n', replace: '      keeps: [],\n' }],
+    tests,
+  },
+  {
+    name: 'a received definition takes no state check from its env',
+    edits: [
+      {
+        file: loadable,
+        find: "      keeps: [\n        { at: [], check: yield* portable(options.profile, checkOf(options.env.state), 'state') },\n      ],\n",
+        replace: '      keeps: [],\n',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a state check with no plain form is written down anyway',
+    edits: [
+      {
+        file: loadable,
+        find: 'onNone: () =>\n      Effect.fail(',
+        replace:
+          "onNone: () =>\n      Effect.succeed({ _tag: 'Anything' } as never) ?? Effect.fail(",
+      },
+    ],
+    tests,
+  },
 ]

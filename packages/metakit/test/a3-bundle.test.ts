@@ -138,7 +138,7 @@ describe('the five CounterAccount bundles', () => {
       {
         target: ['count'],
         kind: 'int',
-        nullable: false,
+        absence: { write: 'refused', forms: [] },
         way: 'set',
         value: update.writes[0]!.value,
       },
@@ -244,11 +244,49 @@ describe('a write by addition', () => {
         },
       ],
     })
-    bundle.writes[0].way = 'add'
-    bundle.writes[0].nullable = true
-    expect(await failureOf(Artifact.decodeBundle(bundle, options))).toMatchObject({
-      refusals: [{ at: 'write:count', reason: 'write' }],
+  })
+
+  // Row 290 C: what a null stores is the receiver's Schema's to say, so a bundle's own is compared.
+  it.each([
+    ['a null that leaves the key out', { write: 'omit', forms: ['omitted'] }],
+    ['a null stored as given', { write: 'null', forms: ['null'] }],
+    ['the refusal with a form it does not admit', { write: 'refused', forms: ['undefined'] }],
+  ])(
+    'is refused where the bundle states %s at a place that holds no absence',
+    async (_, absence) => {
+      const bundle = JSON.parse(
+        JSON.stringify(await run(Artifact.encodeTransitionBundle(Bump, { profile }))),
+      )
+      expect(bundle.writes[0].absence).toEqual({ write: 'refused', forms: [] })
+      bundle.writes[0].absence = absence
+      expect(await failureOf(Artifact.decodeBundle(bundle, options))).toMatchObject({
+        _tag: 'BundleRefusedError',
+        refusals: [
+          {
+            at: 'write:count',
+            reason: 'write',
+            detail: `the bundle states a null that stores ${absence.write}, at a place admitting [${absence.forms.join(', ')}]; its env gives a null that stores refused, at a place admitting []`,
+          },
+        ],
+      })
+    },
+  )
+
+  it.each([
+    ['optionalKey', Schema.optionalKey(Schema.Int), { write: 'omit', forms: ['omitted'] }],
+    ['optional', Schema.optional(Schema.Int), { write: 'omit', forms: ['omitted', 'undefined'] }],
+    ['UndefinedOr', Schema.UndefinedOr(Schema.Int), { write: 'undefined', forms: ['undefined'] }],
+    ['NullOr', Schema.NullOr(Schema.Int), { write: 'null', forms: ['null'] }],
+    ['Int', Schema.Int, { write: 'refused', forms: [] }],
+  ])('states what a null written at a place of %s stores', async (_, field, absence) => {
+    const Holding = Schema.Struct({ o: field })
+    const SetO = Transition.make({
+      state: Holding,
+      input: Schema.Struct({ o: Schema.NullOr(Schema.Int) }),
+      apply: ({ state, input }) => [Transition.set(state.o, input.o)],
     })
+    const bundle = await run(Artifact.encodeTransitionBundle(SetO, { profile }))
+    expect(bundle.writes.map(write => write.absence)).toEqual([absence])
   })
 })
 

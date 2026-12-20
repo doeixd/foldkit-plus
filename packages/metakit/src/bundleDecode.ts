@@ -35,6 +35,7 @@ import {
   PortableBundle,
   type BundleError,
   type BundleWrite,
+  type PortableAbsence,
   type PortableExprBundle,
   type PortableTransitionBundle,
   type Refusal,
@@ -278,8 +279,21 @@ const checkExprBundle = (
     return checked
   })
 
-const describeWrite = ({ way, nullable, kind }: Omit<BundleWrite, 'value' | 'target'>): string =>
-  `${way} of a ${nullable ? 'nullable ' : ''}${kind}`
+const describeWrite = ({ way, kind }: Omit<BundleWrite, 'value' | 'target'>): string =>
+  `${way} of a ${kind}`
+
+const describeAbsence = ({ write, forms }: PortableAbsence): string =>
+  `a null that stores ${write}, at a place admitting [${forms.join(', ')}]`
+
+/**
+ * Whether two statements of what a write's `null` stores are one: the
+ * receiver's Schema derives one, and a bundle whose own differs is refused,
+ * not believed.
+ */
+const sameAbsence = (left: PortableAbsence, right: PortableAbsence): boolean =>
+  left.write === right.write &&
+  left.forms.length === right.forms.length &&
+  left.forms.every((form, at) => form === right.forms[at])
 
 const checkTransitionBundle = (
   bundle: PortableTransitionBundle,
@@ -336,16 +350,21 @@ const checkTransitionBundle = (
         onSuccess: write => {
           stated.push(write)
           const at = `write:${formatPath(given.target)}`
-          if (
-            write.kind !== given.kind ||
-            write.nullable !== given.nullable ||
-            write.way !== given.way
-          ) {
+          if (write.kind !== given.kind || write.way !== given.way) {
             return [
               {
                 at,
                 reason: 'write',
                 detail: `the bundle states ${describeWrite(given)}; its env and value give ${describeWrite(write)}`,
+              },
+            ]
+          }
+          if (!sameAbsence(write.absence, given.absence)) {
+            return [
+              {
+                at,
+                reason: 'write',
+                detail: `the bundle states ${describeAbsence(given.absence)}; its env gives ${describeAbsence(write.absence)}`,
               },
             ]
           }

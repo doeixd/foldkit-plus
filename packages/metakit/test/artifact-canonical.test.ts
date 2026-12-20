@@ -41,7 +41,7 @@ it("writes an artifact's canonical JSON with the keys inside a literal sorted", 
   }
   expect(Artifact.canonicalJson(artifact)).toEqual(
     Result.succeed(
-      '{"codecVersion":2,"nodes":[{"_tag":"Path","read":null,"segments":["row","qty"]},{"_tag":"Lit","value":{"a":2,"b":1}},{"_tag":"Call","args":[0,1],"op":{"_tag":"Core","id":"ord.gt"}}]}',
+      '{"codecVersion":3,"nodes":[{"_tag":"Path","read":null,"segments":["row","qty"]},{"_tag":"Lit","value":{"a":2,"b":1}},{"_tag":"Call","args":[0,1],"op":{"_tag":"Core","id":"ord.gt"}}]}',
     ),
   )
 })

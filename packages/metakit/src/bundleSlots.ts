@@ -5,9 +5,16 @@
  */
 import { Match, Option, Result, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
+import { absenceKinds } from './absenceWrite.js'
 import { kindOfAst, resolveAstSegments } from './artifactKinds.js'
 import { declaresNoNul } from './build.js'
-import type { BundleWrite, PortableSlot, Refusal, WriteRequirement } from './bundleSchema.js'
+import type {
+  BundleWrite,
+  PortableAbsence,
+  PortableSlot,
+  Refusal,
+  WriteRequirement,
+} from './bundleSchema.js'
 import { inadmissibleText, readiness, type ReadinessProfile } from './languageReadiness.js'
 import * as Node from './node.js'
 import { wrap } from './ops/core.js'
@@ -350,7 +357,23 @@ export const predicateRefusals = (
     }),
   )
 
-/** A write as a bundle states it: its target's kind and nullability, its way and what it requires, or why it cannot be stated. */
+/**
+ * What a write of `null` stores at the place of `ast`, and the forms of
+ * absence it admits, as the reference's hold plan reads them (the one
+ * decision every writer takes, `absentWriteOf`).
+ */
+const absenceAt = (ast: SchemaAST.AST): PortableAbsence => {
+  const { forms, absentWrite } = absenceOf(ast)
+  return { write: absentWrite, forms: absenceKinds.filter(kind => forms[kind]) }
+}
+
+/**
+ * A write as a bundle states it: its target's kind, what a `null` written
+ * there stores (`absence`), its way and what it requires, or why it cannot
+ * be stated. A term that may give `null` is stated onto any place, as the
+ * reference takes it: the write refuses a `null` its place holds no absence
+ * for, where it is made.
+ */
 export const writeOf = (
   root: SchemaAST.AST,
   write: WriteTerm,
@@ -365,10 +388,11 @@ export const writeOf = (
     })
   }
   const refuse = (detail: string) => Result.fail<Refusal>({ at, reason: 'write', detail })
-  return Result.match(slotOf(root, ['state', ...write.target]), {
+  const place = ['state', ...write.target]
+  return Result.match(slotOf(root, place), {
     onFailure: refuse,
-    onSuccess: ({ kind, nullable }) => {
-      const wrong = kindProblem(root, write.value.node, kind, nullable)
+    onSuccess: ({ kind }) => {
+      const wrong = kindProblem(root, write.value.node, kind, true)
       if (Option.isSome(wrong)) return refuse(wrong.value)
       return Result.match(requirementsOf(root, write), {
         onFailure: refuse,
@@ -376,7 +400,8 @@ export const writeOf = (
           Result.succeed({
             target: write.target,
             kind,
-            nullable,
+            // `slotOf` found the place, so it resolves.
+            absence: absenceAt(Option.getOrThrow(resolveAstSegments(root, place))),
             way,
             ...(requires.length === 0 ? {} : { requires }),
           }),

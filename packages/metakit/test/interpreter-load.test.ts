@@ -7,7 +7,7 @@
  */
 import { Effect, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Eq, Num, Transition } from '@doeixd/metakit'
+import { Eq, Expr, Node, Num, Transition } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
 import * as Interpreter from '@doeixd/metakit/interpreter'
 import * as Language from '@doeixd/metakit/language'
@@ -141,5 +141,160 @@ describe('what a write requires of the state', () => {
     expect(docs.map(doc => outcome(Transition.step(loaded, doc, { text: 't' })))).toContainEqual({
       refused: 'Unwritable',
     })
+  })
+})
+
+/**
+ * Row 290 (#880): a loaded step refuses what the reference refuses. Each case
+ * is a place of one form written a null from the input, stepped from a start
+ * that holds a value, one that holds none, and one its Schema refuses, by the
+ * definition as the build writes it and as a page receives it.
+ */
+describe('a loaded step answers as the transition it came from (row 290)', () => {
+  const NullableInt = Schema.Struct({ o: Schema.NullOr(Schema.Int) })
+  /** A step's answer with the place of its refusal: what the reference and a loaded step must agree on. */
+  const answer = (result: ReturnType<typeof Transition.step>) =>
+    Result.match(result, {
+      onSuccess: ({ state }) => ({ state }),
+      onFailure: ({ why }) => ({ why: why._tag, at: 'at' in why ? why.at : undefined }),
+    })
+  const loadedBoth = async <S extends Schema.Top>(
+    state: S,
+    transition: Transition.Transition<S['Type'], typeof NullableInt.Type, never, {}>,
+  ) => {
+    const written = structuredClone(await run(Artifact.encodeLoadable(transition, { profile })))
+    const received = await run(
+      Artifact.decodeLoadable(JSON.parse(JSON.stringify(written.bundle)), {
+        env: { state, input: NullableInt, supplied: Schema.Struct({}) },
+        profile,
+      }),
+    )
+    return [written, received].map(each => Result.getOrThrow(Interpreter.load(each, [])))
+  }
+
+  /** Each start stepped by `transition` and by both loaded forms of it: all three give `want`. */
+  const agree = async <S extends Schema.Top>(
+    state: S,
+    transition: Transition.Transition<S['Type'], typeof NullableInt.Type, never, {}>,
+    starts: ReadonlyArray<S['Type']>,
+    want: ReadonlyArray<unknown>,
+  ) => {
+    const reference = starts.map(start => answer(Transition.step(transition, start, { o: null })))
+    // Strict: a key left out and a key holding `undefined` are two states.
+    expect(reference).toStrictEqual(want)
+    for (const loaded of await loadedBoth(state, transition)) {
+      expect(
+        starts.map(start => answer(Transition.step(loaded, start, { o: null }))),
+      ).toStrictEqual(want)
+    }
+  }
+  const field = (name: string) => [{ _tag: 'Field', name }]
+
+  it('writing null at a place of Int refuses at the write', async () => {
+    const Holding = Schema.Struct({ n: Schema.Int, o: Schema.Int })
+    // Only a term built from a node, which claims its type, writes a null onto an `Int`.
+    const SetO = Transition.make({
+      state: Holding,
+      input: NullableInt,
+      apply: ({ state }) => [
+        Transition.set(state.o, Expr.fromNode<unknown, number>(Node.Lit({ value: null }))),
+      ],
+    })
+    await agree(Holding, SetO, [{ n: 0, o: 1 }], [{ why: 'Invalid', at: field('o') }])
+  })
+
+  it('writing null at a place of UndefinedOr stores undefined', async () => {
+    const Holding = Schema.Struct({ n: Schema.Int, o: Schema.UndefinedOr(Schema.Int) })
+    const SetO = Transition.make({
+      state: Holding,
+      input: NullableInt,
+      apply: ({ state, input }) => [Transition.set(state.o, input.o)],
+    })
+    await agree(Holding, SetO, [{ n: 0, o: 1 }], [{ state: { n: 0, o: undefined } }])
+  })
+
+  it('writing null at a place of optionalKey leaves the key out', async () => {
+    const Holding = Schema.Struct({ n: Schema.Int, o: Schema.optionalKey(Schema.Int) })
+    const SetO = Transition.make({
+      state: Holding,
+      input: NullableInt,
+      apply: ({ state, input }) => [Transition.set(state.o, input.o)],
+    })
+    await agree(
+      Holding,
+      SetO,
+      [{ n: 0, o: 1 }, { n: 0 }],
+      [{ state: { n: 0 } }, { state: { n: 0 } }],
+    )
+  })
+
+  it('writing null at a place of optional leaves the key out, and keeps an undefined held', async () => {
+    const Holding = Schema.Struct({ n: Schema.Int, o: Schema.optional(Schema.Int) })
+    const SetO = Transition.make({
+      state: Holding,
+      input: NullableInt,
+      apply: ({ state, input }) => [Transition.set(state.o, input.o)],
+    })
+    await agree(
+      Holding,
+      SetO,
+      [{ n: 0, o: 1 }, { n: 0 }, { n: 0, o: undefined }],
+      [{ state: { n: 0 } }, { state: { n: 0 } }, { state: { n: 0, o: undefined } }],
+    )
+  })
+
+  it('refuses as State a start its Schema refuses, and as Invalid a next state it refuses', async () => {
+    const Limited = Schema.Struct({ n: Schema.Int, t: Schema.Literals(['a', 'b']) })
+    // A term built from a node claims its type: here a literal the Schema does not admit.
+    const SetT = Transition.make({
+      state: Limited,
+      input: NullableInt,
+      apply: ({ state }) => [
+        Transition.set(state.t, Expr.fromNode<unknown, 'a' | 'b'>(Node.Lit({ value: 'c' }))),
+      ],
+    })
+    // A write of what the place holds changes nothing; the start is still checked.
+    const KeepN = Transition.make({
+      state: Limited,
+      input: NullableInt,
+      apply: ({ state }) => [Transition.set(state.n, state.n)],
+    })
+    await agree(Limited, SetT, [{ n: 0, t: 'a' }], [{ why: 'Invalid', at: field('t') }])
+    await agree(
+      Limited,
+      KeepN,
+      [
+        { n: 1.5, t: 'a' },
+        { n: 1, t: 'a' },
+      ],
+      [{ why: 'State', at: field('n') }, { state: { n: 1, t: 'a' } }],
+    )
+  })
+
+  it('is refused on receipt where the state Schema has a check with no plain-data form', async () => {
+    // On a field the step never reads, so no slot refuses it first.
+    const Even = Schema.Struct({ n: Schema.Int, m: Schema.Int.check(Schema.isMultipleOf(2)) })
+    const Keep = Transition.make({
+      state: Even,
+      input: NullableInt,
+      apply: ({ state }) => [Transition.set(state.n, state.n)],
+    })
+    const expected = { _tag: 'BundleRefusedError', refusals: [{ at: 'state', reason: 'accepts' }] }
+    expect(await run(Effect.flip(Artifact.encodeLoadable(Keep, { profile })))).toMatchObject(
+      expected,
+    )
+    const sent = JSON.parse(
+      JSON.stringify(await run(Artifact.encodeTransitionBundle(Keep, { profile }))),
+    )
+    expect(
+      await run(
+        Effect.flip(
+          Artifact.decodeLoadable(sent, {
+            env: { state: Even, input: NullableInt, supplied: Schema.Struct({}) },
+            profile,
+          }),
+        ),
+      ),
+    ).toMatchObject(expected)
   })
 })

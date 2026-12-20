@@ -330,7 +330,7 @@ describe('W11 Cold Build 5 — Feature-Flag & Pricing Rules Engine', () => {
 
       // 3. Out-of-range node index
       const badIndex = {
-        codecVersion: 2,
+        codecVersion: Artifact.CODEC_VERSION,
         nodes: [{ _tag: 'Call', op: { _tag: 'Core', id: 'bool.not' }, args: [999] }],
       }
       const errIndex = await runFailure(Artifact.decodeForSchema(badIndex, decodeFlagOpts))
@@ -338,7 +338,7 @@ describe('W11 Cold Build 5 — Feature-Flag & Pricing Rules Engine', () => {
 
       // 4. Unknown operator id
       const unknownOp = {
-        codecVersion: 2,
+        codecVersion: Artifact.CODEC_VERSION,
         nodes: [
           { _tag: 'Lit', value: 1 },
           { _tag: 'Call', op: { _tag: 'Core', id: 'evil.evalJs' }, args: [0] },
@@ -349,7 +349,7 @@ describe('W11 Cold Build 5 — Feature-Flag & Pricing Rules Engine', () => {
 
       // 5. Wrong operator arity (bool.not expects 1 arg, given 2)
       const badArity = {
-        codecVersion: 2,
+        codecVersion: Artifact.CODEC_VERSION,
         nodes: [
           { _tag: 'Lit', value: true },
           { _tag: 'Call', op: { _tag: 'Core', id: 'bool.not' }, args: [0, 0] },
@@ -419,7 +419,7 @@ describe('W11 Cold Build 5 — Feature-Flag & Pricing Rules Engine', () => {
     it('rejects oversized payloads with ArtifactLimitError', async () => {
       // Oversized string literal (> 65,536 chars)
       const hugeStringArtifact = {
-        codecVersion: 2,
+        codecVersion: Artifact.CODEC_VERSION,
         nodes: [{ _tag: 'Lit', value: 'x'.repeat(70_000) }],
       }
       const errStr = await runFailure(Artifact.decodeForSchema(hugeStringArtifact, decodeFlagOpts))

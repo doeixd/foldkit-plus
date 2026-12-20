@@ -67,7 +67,8 @@ export type Load = (specifier: string) => Promise<Record<string, unknown>>
 
 const EVIDENCE_KEY_RE = /^ev:sha256:([0-9a-f]{64})$/
 const MAX_ENTRY_BYTES = 16 * 1024 * 1024
-const LOADABLE_WRITER_VERSION = 'metakit/vite-loadable@1'
+// @2: a written definition carries its writes' `absence` and its kept checks.
+const LOADABLE_WRITER_VERSION = 'metakit/vite-loadable@2'
 const deferredCompileKey = '@doeixd/metakit/DeferredCompile'
 const deferredCompileId: unique symbol = Symbol.for(deferredCompileKey)
 

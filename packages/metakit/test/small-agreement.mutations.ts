@@ -2,13 +2,33 @@
  * `pnpm mutate packages/metakit/test/small-agreement.mutations.ts`: per
  * reader of absence and the step's stages, one mutation that breaks its use
  * of the kernel (W12 item 74's done-when), each killed by the agreement on
- * every small input. The loaded bundle's is owed: its use of the kernel is
- * being moved by row 290 (`#880`), and an anchor in code not yet committed
- * would not hold on `main`.
+ * every small input.
  */
 const tests = ['packages/metakit/test/small-agreement.test.ts']
 
 export default [
+  {
+    name: "the loaded step's hold ignores the write's absence (row 290)",
+    edits: [
+      {
+        file: '../src/interpreterLoad.ts',
+        find: 'value === null ? heldAbsence(forms, write, previous, absent !== true) : value,',
+        replace: 'value,',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "the loaded step's State stage takes the start as given (row 290)",
+    edits: [
+      {
+        file: '../src/interpreterLoad.ts',
+        find: 'return copied.ok ? Result.succeed(copied.state) : Result.fail(refusedOf(copied.why))',
+        replace: 'return Result.succeed(given)',
+      },
+    ],
+    tests,
+  },
   {
     name: 'the compiled step walks the stages in the wrong order',
     edits: [

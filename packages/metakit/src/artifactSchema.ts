@@ -4,10 +4,12 @@ import type { Unhashable } from './hash.js'
 import { rowsFolds } from './nodeTree.js'
 
 /**
- * Current wire format version for portable expression artifacts. Version 2 is
- * the node table: each distinct node once, children by index.
+ * Current wire format version for portable artifacts and bundles. Version 2 is
+ * the node table: each distinct node once, children by index. Version 3: a
+ * transition bundle's write states what its `null` stores (`absence`) where
+ * it stated `nullable`.
  */
-export const CODEC_VERSION = 2 as const
+export const CODEC_VERSION = 3 as const
 
 export { DEFAULT_LIMITS, type ArtifactLimits } from './artifactLimits.js'
 

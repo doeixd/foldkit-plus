@@ -1,5 +1,6 @@
 /** The bundle format (`docs/bundles.md`): its wire schemas and its refusal. */
 import { Schema } from 'effect'
+import { absentWrites } from './absenceWrite.js'
 import {
   ArtifactEntry,
   CODEC_VERSION,
@@ -54,11 +55,25 @@ export const WriteRequirement = Schema.Union([
 export type WriteRequirement = typeof WriteRequirement.Type
 
 /**
+ * What a write of `null` stores at a write's place, as the hold plan's
+ * `Absence` step states it (`absentWriteOf`): `write`, and the forms
+ * of absence the place admits, in `absenceKinds` order, by which a held
+ * absence is kept. A function of the state Schema, so a decoder
+ * derives it again and refuses one that differs.
+ */
+export const PortableAbsence = Schema.Struct({
+  write: Schema.Literals(absentWrites),
+  forms: Schema.Array(Schema.Literals(['none', 'null', 'omitted', 'undefined'])),
+})
+export type PortableAbsence = typeof PortableAbsence.Type
+
+/**
  * A transition's bundle: each expression a step evaluates is a root in
  * `nodes`. `ensures` is left out, as the executable hash leaves it out: no step
  * evaluates it, and a prover keys its work by the contract hash. `state`,
  * `input` and `supplied` are the interfaces of the Schemas the step checks,
- * which the executable hash covers.
+ * which the executable hash covers. A write's `absence` is what its `null`
+ * stores; whether a read may give no value is its slot's.
  */
 export const PortableTransitionBundle = Schema.TaggedStruct('Transition', {
   ...header,
@@ -70,7 +85,7 @@ export const PortableTransitionBundle = Schema.TaggedStruct('Transition', {
     Schema.Struct({
       target: Segments,
       kind: SlotKind,
-      nullable: Schema.Boolean,
+      absence: PortableAbsence,
       way: Schema.Literals(['set', 'add']),
       value: Index,
       /** Absent where no state makes the write unwritable. */
@@ -96,8 +111,9 @@ export type BundleWrite = PortableTransitionBundle['writes'][number]
 
 /**
  * Why a bundle refuses a definition; the first four are `readiness`'s kinds.
- * `accepts`: a loadable definition's input or supplied Schema has a check
- * with no plain-data form (`Artifact.encodeLoadable`). `type`: a guard or an
+ * `accepts`: a loadable definition's state, input or supplied Schema has a
+ * check with no plain-data form (`Artifact.encodeLoadable`,
+ * `Artifact.decodeLoadable`). `type`: a guard or an
  * emit's condition gives no boolean.
  */
 const BundleRefusalReason = Schema.Literals([

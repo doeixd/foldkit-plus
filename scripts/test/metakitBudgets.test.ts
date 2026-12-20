@@ -313,7 +313,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-14: least failing place (#769) and correlated related folds (`d18708f4d`); measured 65,466, plus 2%.
   // 2026-12-15: `ops/partial` class/Map/Redacted wholeness (`wholeCheckForms`) and `Can` soundness fixes; measured 66,823, plus 3%.
   // 2026-12-19: a path carries how it reads each position (`1e0399f07`, `72faaf23c`, `510e7cac1`: `heldRead`, `pathSchema`); the read-once walk reads a list by its positions (`3f691e825`, `e481298b8`, `9e34871bc`); one equality kernel for evaluation and the compiled reader (`b2fa35c1c`; `nodeOrder` split out of `nodeText` by `c1dadd868`); the lean judge keeps a list operand's Schema (`669f95d0a`, `9e34871bc`, `10f430979`); the splits of `nodeTree`, `ops/judge` and `ops/kind` under the size limit and `nodeListAst`'s leaf (`9133fb055`, `10f430979`); the compiled reader's equality kernel and path forms (`b2fa35c1c`, `e481298b8`, `9e34871bc`); measured 70,548 (68,275 at ee2e1b334), plus 0.5%.
-  './interpreter': 70_910,
+  // 2026-12-20, row 290 (#880): `Interpreter.load`'s step checks by the lowered runtime's checks (`loadedChecking`, as the `load` use); measured 77,343 in a tree holding other sessions' uncommitted work, plus 0.5%.
+  './interpreter': 77_730,
   // 17,119 bytes measured on 2026-12-05: the keyed list's tree and index (W12 item 42), with Effect's
   // `HashMap`, and the pin it reads off a fold (`keyedPin`, with `ops/kind`).
   // Effect 4.2: 15,138.
@@ -1308,6 +1309,28 @@ const loweredChecking = [
   'stateCopyStop',
 ]
 
+/**
+ * Row 290 (#880): a loaded step's `State` and `Written` checks, run by the lowered runtime's checks
+ * over the plain checks the definition carries (`interpreterLoad`'s `keptStage`), and each write's
+ * null by `absenceWrite`'s hold. W12 item 76 replaces the interim loader and must add nothing here.
+ */
+const loadedChecking = [
+  'absenceWrite',
+  'effectOptions',
+  'loweredBase',
+  'loweredCopy',
+  'loweredPlaces',
+  'loweredScreen',
+  'loweredTable',
+  'loweredWritten',
+  'loweredWrittenCheck',
+  'loweredWrittenTable',
+  'pathRemove',
+  'stateCopy',
+  'stateCopyBuiltins',
+  'storedPlace',
+]
+
 const uses: Record<string, Use> = {
   path: {
     source: `import * as Path from '@doeixd/metakit/path'
@@ -1734,6 +1757,7 @@ console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
       'writeHoldRun',
       'writeStepChecks',
       'writeStepOrder',
+      ...loadedChecking,
     ],
     // 32,555 / 43,256 on 2026-12-05, plus 2%: `stepAlone`'s modules, the loader
     // (`interpreterLoad`, `transitionRecorded`), the two operators (`ops/eq`, `ops/arith` with
@@ -1753,7 +1777,13 @@ console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     // 2026-12-14: least failing place (#769) and correlated body reads (`d18708f4d`); measured 45,821 in Rolldown / 57,340 in esbuild, plus 2%.
     // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 51,053 in Rolldown / 62,727 in esbuild, plus 0.5%.
     // 2026-12-19: a path carries how it reads each position (`1e0399f07`, `72faaf23c`, `510e7cac1`: `heldRead`, `pathSchema`); the read-once walk reads a list by its positions (`3f691e825`, `e481298b8`, `9e34871bc`); one equality kernel for evaluation and the compiled reader (`b2fa35c1c`; `nodeOrder` split out of `nodeText` by `c1dadd868`); the splits of `nodeTree`, `ops/judge` and `ops/kind` under the size limit and `nodeListAst`'s leaf (`9133fb055`, `10f430979`); the compiled reader's equality kernel and path forms (`b2fa35c1c`, `e481298b8`, `9e34871bc`); measured 54,667 in Rolldown / 66,344 in esbuild (51,053 / 62,727 at ee2e1b334), plus 0.5%.
-    ceilings: { rolldown: 54_950, esbuild: 66_680 },
+    // 2026-12-20, row 290 (#880): a loaded step checks its start and its next state by the plain checks
+    // the definition carries and holds each write's null by its place's absence (`loadedChecking`;
+    // the largest, by Rolldown's rendered length: `loweredWrittenCheck` 8.3k, `loweredCopy` 7.1k,
+    // `loweredWritten` 5.0k, `stateCopyBuiltins` 5.0k, `loweredPlaces` 4.1k, `loweredWrittenTable`
+    // 3.1k, `loweredScreen` 2.5k, `loweredBase` 2.1k; and `interpreterLoad`'s adapter); the step-pipeline
+    // note estimated 70,000 to 75,000; measured 77,222 in Rolldown / 89,146 in esbuild, plus 0.5%.
+    ceilings: { rolldown: 77_610, esbuild: 89_600 },
   },
   // Gate G28 (W12 item 13): item 41 (g)'s counter loaded (`Interpreter.load`, by `loadables()`).
   // The cart cannot be loaded: its insert folds over the list, and the bundle profile holds no fold.
@@ -1795,6 +1825,7 @@ console.log(step(Increment, { count: 0 }, {}))`,
       'writeHoldRun',
       'writeStepChecks',
       'writeStepOrder',
+      ...loadedChecking,
     ],
     // 31,515 / 42,298 on 2026-12-05 (Brotli 10,291 / 13,867), plus 2%.
     // 32,173 in Rolldown on 2026-12-06, plus 2%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
@@ -1810,7 +1841,8 @@ console.log(step(Increment, { count: 0 }, {}))`,
     // 2026-12-14: least failing place (#769) and correlated body reads (`d18708f4d`); measured 44,100 in Rolldown / 55,557 in esbuild, plus 2%.
     // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 49,332 in Rolldown / 60,951 in esbuild, plus 0.5%.
     // 2026-12-19: a path carries how it reads each position (`1e0399f07`, `72faaf23c`, `510e7cac1`: `heldRead`, `pathSchema`); the read-once walk reads a list by its positions (`3f691e825`, `e481298b8`, `9e34871bc`); the splits of `nodeTree`, `ops/judge` and `ops/kind` under the size limit and `nodeListAst`'s leaf (`9133fb055`, `10f430979`); the compiled reader's equality kernel and path forms (`b2fa35c1c`, `e481298b8`, `9e34871bc`); measured 50,693 in Rolldown / 62,335 in esbuild (49,332 / 60,951 at ee2e1b334), plus 0.5%.
-    ceilings: { rolldown: 50_950, esbuild: 62_650 },
+    // 2026-12-20, row 290 (#880): as `load` (`loadedChecking`); measured 73,099 in Rolldown / 84,986 in esbuild, plus 0.5%.
+    ceilings: { rolldown: 73_470, esbuild: 85_420 },
   },
   // Gate G28: the counter and the cart lowered (`Compile.transition`, by `loadables()`): the page
   // holds the printed step and the runtime functions it calls, and no Effect.

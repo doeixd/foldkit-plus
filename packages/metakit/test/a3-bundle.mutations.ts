@@ -78,8 +78,41 @@ export default [
     edits: [
       {
         file: '../src/bundleDecode.ts',
-        find: `            write.kind !== given.kind ||\n            write.nullable !== given.nullable ||\n            write.way !== given.way\n`,
-        replace: `            false\n`,
+        find: `          if (write.kind !== given.kind || write.way !== given.way) {`,
+        replace: `          if (false) {`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: "decode believes a bundle's own absence (row 290 C)",
+    edits: [
+      {
+        file: '../src/bundleDecode.ts',
+        find: `          if (!sameAbsence(write.absence, given.absence)) {`,
+        replace: `          if (false) {`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'decode compares only what a null stores, not the forms (row 290 C)',
+    edits: [
+      {
+        file: '../src/bundleDecode.ts',
+        find: `  left.write === right.write &&\n  left.forms.length === right.forms.length &&`,
+        replace: `  left.write === right.write &&`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: "a write's absence is not its place's (row 290 A)",
+    edits: [
+      {
+        file: '../src/bundleSlots.ts',
+        find: `  return { write: absentWrite, forms: absenceKinds.filter(kind => forms[kind]) }`,
+        replace: `  return { write: absentWrite === 'omit' ? 'null' : absentWrite, forms: absenceKinds.filter(kind => forms[kind]) }`,
       },
     ],
     tests,

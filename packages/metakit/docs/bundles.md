@@ -36,7 +36,7 @@ const same = await Effect.runPromise(
 ```json
 {
   "_tag": "Expr",
-  "codecVersion": 2,
+  "codecVersion": 3,
   "profile": "metakit/safe-int-k3@1",
   "fingerprint": "sha256:d6b6ddad0f51e9baf464ca53d86c023da8b9da0fd72e00a3eee0d0b22f6b23bc",
   "slots": [
@@ -73,7 +73,7 @@ Every bundle has:
 | Field          | What it holds                                                             |
 | -------------- | ------------------------------------------------------------------------- |
 | `_tag`         | `"Expr"` or `"Transition"`                                                |
-| `codecVersion` | `2`                                                                       |
+| `codecVersion` | `3`                                                                       |
 | `profile`      | The profile's id, `"metakit/safe-int-k3@1"`                               |
 | `fingerprint`  | The rule's definition hash (below): `sha256:` and 64 lowercase hex digits |
 | `slots`        | Each path the rule reads, once, sorted                                    |
@@ -86,7 +86,7 @@ An expression's bundle adds `node`, the index of its root. A transition's adds:
 | `state`             | The interface of the transition's state Schema, which its step checks the state it writes against; a JSON value that only the fingerprint uses. A transition that carries a Schema of its own at a place of its state (a lifted step) has no bundle: the encoder refuses it there                   |
 | `input`, `supplied` | The interfaces of the transition's input and supplied Schemas, which its step refuses a value on; JSON values that only the fingerprint uses                                                                                                                                                        |
 | `when`              | The guard's root                                                                                                                                                                                                                                                                                    |
-| `writes`            | Per write, in order: `target` (the state path without `state`), its slot's `kind` and `nullable`, `way` (`"set"` or `"add"`), `value` (a root), and `requires`, what the state before the step must hold for the write to go (absent where no state stops it; "Writes that a state can stop" below) |
+| `writes`            | Per write, in order: `target` (the state path without `state`), its slot's `kind`, `absence` (what a null written there stores; "What a null written stores" below), `way` (`"set"` or `"add"`), `value` (a root), and `requires`, what the state before the step must hold for the write to go (absent where no state stops it; "Writes that a state can stop" below) |
 | `emits`             | Per emitted record, in order: `tag`, `when` (a root; absent means always) and `fields`, a list of `[name, root]`                                                                                                                                                                                    |
 
 A transition's postcondition (`ensures`) is not in its bundle: no step evaluates it, and a proof of it is keyed by the transition's contract hash ([`semantics.md`](./semantics.md), "Executable and contract hashes"), which the bundle does not carry.
@@ -106,6 +106,14 @@ Some writes go only where the state before the step holds something the target d
 | `{ "_tag": "KeepsTag", "slot": path }`                   | the slot, the tag written, equals the write's value | a union's tag written alone, which may not change the variant                                                                                                            |
 
 For `Transition.set(state.phase._tag, 'Editing')` over `phase: Union(TaggedStruct('Closed', {}), TaggedStruct('Editing', { draft: String }))`, the write is `{ "target": ["phase", "_tag"], …, "requires": [{ "_tag": "KeepsTag", "slot": ["state", "phase", "_tag"] }] }` and `state.phase._tag` is a slot, though no node reads it: a call with the tag `"Closed"` is unwritable. A host checks every requirement of every write after the values (a refused value is the answer first) and before writing; any that does not hold makes the step unwritable. A write whose requirement no slot can read (a record that may be null with no field that is never null in it) is refused when the bundle is written.
+
+### What a null written stores
+
+A write's value may give null onto any place; what that stores is its place's, and each write states it as `absence`, `{ "write": …, "forms": [ … ] }`, derived from the state Schema as MetaKit's step derives it ([`semantics.md`](./semantics.md), "No value"). `forms` lists the absences the place admits (`"null"`, `"omitted"` for a key that may be left out, `"undefined"`), and `write` is what a null stores where the place holds a value: `"null"`, `"omit"` (the key left out), `"undefined"`, or `"refused"` where the place admits none, which refuses the step as `Invalid` at the write. A place that already holds one of its absences keeps it. So a null onto `Schema.optional(Schema.Int)` is `{ "write": "omit", "forms": ["omitted", "undefined"] }`: it leaves the key out, or keeps an `undefined` already there; onto `Schema.Int` it is `{ "write": "refused", "forms": [] }`. A decoder derives `absence` again from its own Schema and refuses a bundle whose own differs.
+
+### Loading a transition on a page
+
+`Artifact.encodeLoadable` writes a transition for a page as its bundle, the plain checks of its input and supplied values (`accepts`), and the plain check of its state Schema (`keeps`, `{ at, check }` per Schema the step keeps). `Interpreter.load` makes a `Transition` of it that reads no Schema, and `Transition.step` on it answers as on the transition it came from: it refuses a start its state Schema refuses (`State`), a null its place holds no absence for, and a next state its Schema refuses (`Invalid`). `Artifact.decodeLoadable` makes one from a received bundle, reading `accepts` and `keeps` from the receiver's Schemas. A Schema whose check has no plain form (a filter with no identity, a class) cannot be written down, and both refuse it (`BundleRefusedError`, reason `accepts`).
 
 ### Slots
 
@@ -174,14 +182,14 @@ A transition's fingerprint is its executable hash, which leaves `ensures` out, s
 
 `decodeBundle(raw, { env, profile })` takes the parsed JSON, the Schemas its paths are read against (`env`, such as `{ state: Account }` for the expression above, or `{ state, input, supplied }` for a transition) and the profile. It refuses a bundle that `encodeExprBundle` or `encodeTransitionBundle` would not have written, and stops at the first of these that fails:
 
-1. `codecVersion` is 2 (`ArtifactDecodeError`, phase `version`).
+1. `codecVersion` is 3 (`ArtifactDecodeError`, phase `version`).
 2. Strings, keys and nesting are within the bounds of "Size", before anything else reads the value (`ArtifactLimitError`, kind `string` or `depth`).
 3. The shape is the one in "The fields": every key present with the right type, no key not listed, and `profile` the one given (`ArtifactDecodeError`, phase `schema`). An index must be a non-negative integer.
 4. The table is the canonical one, and every index is in range (`ArtifactDecodeError`).
 5. Each root is within the size bound (`ArtifactLimitError`, kind `nodes` or `depth`).
 6. Each `Call`'s `op` is a core operator id (`UnknownOperationError`) (the full MetaKit set, wider than the profile's 27) with its number of arguments (`ArtifactDecodeError`, phase `arity`; the counts of the profile's operators are above), and each `Match`'s labels pass the check `Expr.match` makes: no NUL, none twice, each a value of what `on` matches where that is a set of literals (`ArtifactDecodeError`).
 7. A transition's writes name no target twice and none under another, and no emit names a field `_tag` (the record's tag) or one field twice: what `Transition.make` refuses (`ArtifactDecodeError`, phase `schema`, at `$.writes` or `$.emits[i].fields`).
-8. Read against `env`, the profile admits every node (an operator outside its 27, a node kind outside its five, or a `Lit` holding anything but a safe integer, a boolean, null or text without NUL or lone surrogate, is refused), every path is a slot, every write states the kind, nullability, way and `requires` its target and value give, each write's value gives its slot's kind (null only where the slot is nullable), and the guard and each emit's `when` give a boolean or null (reason `type`). These are the encoder's own checks, and refuse with the same `BundleRefusedError` listing every refusal and where it is: `$.args[1]`, `when:$.cond`, `state.limit`, `write:count`, `when`.
+8. Read against `env`, the profile admits every node (an operator outside its 27, a node kind outside its five, or a `Lit` holding anything but a safe integer, a boolean, null or text without NUL or lone surrogate, is refused), every path is a slot, every write states the kind, `absence`, way and `requires` its target and value give, each write's value gives its slot's kind or null (a null its place holds no absence for is refused where it is written, as MetaKit's step refuses it), and the guard and each emit's `when` give a boolean or null (reason `type`). These are the encoder's own checks, and refuse with the same `BundleRefusedError` listing every refusal and where it is: `$.args[1]`, `when:$.cond`, `state.limit`, `write:count`, `when`.
 9. A transition's `state`, `input` and `supplied` are the interfaces of `env`'s `state`, `input` and `supplied` Schemas, which the encoder always writes, so `null` there is refused; and each `Path` entry's `read` is the interface of the Schema `env` gives its path, or, inside a `Match` case on a union's tag, of the field of the variant that case selects (what `Expr.matchTags` reads there); a `read` of `null` claims no Schema and passes (`ArtifactClaimError`, `fact: 'read'`, naming the path or `$.input`). The sender wrote these; the bundle is not the receiver's rule until they are its own.
 10. The slots are the ones step 8 derives (`BundleRefusedError`, `$.slots`).
 11. The fingerprint is the one the content gives (`BundleRefusedError`, `$.fingerprint`).
