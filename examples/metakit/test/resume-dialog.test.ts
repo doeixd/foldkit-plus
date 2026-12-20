@@ -105,7 +105,15 @@ it('covers the dialog walks from every cut, including failed guards and both clo
             const actual = step(arm, local, input)
             if (Result.isFailure(expected)) {
               refused++
-              expect(Result.isFailure(actual) && actual.failure.why).toEqual(expected.failure.why)
+              if (!Result.isFailure(actual))
+                throw new Error('the projection stepped where the state did not')
+              // A step refuses a start its Schema refuses before it asks any guard, and the
+              // projection leaves out what no arm of the plan reads: an arm the plan left out may
+              // be refused as State there. One it keeps is refused as it is on the whole state.
+              const why = included.has(arm.name)
+                ? expected.failure.why
+                : expect.objectContaining({ _tag: 'State' })
+              expect([expected.failure.why, why]).toContainEqual(actual.failure.why)
               continue
             }
             reached.add(arm.name)
