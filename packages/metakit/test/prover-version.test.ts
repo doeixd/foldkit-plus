@@ -16,7 +16,7 @@ import { codeOf } from './support/versionKeys.js'
 
 const recorded = {
   version: 'prove@7',
-  sources: '57d0ec85653adca7baf68cff55a451015f9cf4ca054e1c38cf87ff7ac5352dfc',
+  sources: '67b991be19570216a4e2269ef8e6c564167b37811447406d4fe55d8a0f1a4b4e',
 }
 
 const src = fileURLToPath(new URL('../src', import.meta.url))
