@@ -57,8 +57,8 @@ export default [
   mutation(
     'H6: applyFieldsPlan applies rest hold plan to declared non-held properties',
     'writeHolds.ts',
-    '      if (known.has(key)) continue',
-    '      if (false && known.has(key)) continue',
+    '      if (known.has(key)) continue\n      const hasField',
+    '      if (false && known.has(key)) continue\n      const hasField',
   ),
   mutation(
     'H6: containsKeyedOrSet ignores Fields rest plan',

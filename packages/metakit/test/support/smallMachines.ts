@@ -505,6 +505,55 @@ export const refusalSteps = (): ReadonlyArray<SmallStep> => {
   ]
 }
 
+// ---------------------------------------------------------------------------
+// Steps that write a value wider than its place: an undeclared key (#915).
+
+type Copies = { readonly r?: unknown; readonly s?: unknown }
+type CopyIn = { readonly v?: unknown }
+
+const isCopies = (value: unknown): value is Copies => isRecord(value)
+const isCopyIn = (value: unknown): value is CopyIn => isRecord(value)
+
+const A = Schema.Struct({ a: Schema.Int })
+const AB = Schema.Struct({ a: Schema.Int, b: Schema.Int })
+
+/** A place `r` and a wider value of its kind: a struct, one nested, a list of them, an `Option` of one. */
+const widenings: ReadonlyArray<{ readonly label: string; readonly r: Value; readonly s: Value }> = [
+  { label: 'Struct', r: A, s: AB },
+  { label: 'Struct(Struct)', r: Schema.Struct({ p: A }), s: Schema.Struct({ p: AB }) },
+  { label: 'Array(Struct)', r: Schema.Array(A), s: Schema.Array(AB) },
+  { label: 'Option(Struct)', r: Schema.Option(A), s: Schema.Option(AB) },
+]
+
+/**
+ * The steps of the undeclared-key row: `r := s` and `r := input.v`, where `s`
+ * and the input hold a value of a Schema that declares a key `r`'s does not.
+ * A write stores the declared fields alone (`docs/semantics.md`, "Reading
+ * what was written"), so from a start in the domain the state after is in it.
+ */
+export const undeclaredKeySteps = (): ReadonlyArray<SmallStep> =>
+  widenings.flatMap(({ label, r, s }) => {
+    const field = plainField({ label, schema: r, size: 2, literal: null })
+    const state: Schema.Codec<Copies> = Schema.Struct({ r, s })
+    const input: Schema.Codec<CopyIn> = Schema.Struct({ v: s })
+    const typed: Typed<Copies, CopyIn> = { state, input, isState: isCopies, isInput: isCopyIn }
+    const shape = (write: string) => ({
+      label: `{ r: ${label}, s: wider } ${write}`,
+      size: 2,
+      nested: false,
+      field,
+      sqlite: false,
+    })
+    return [
+      ...stepOf(shape('r := s'), typed, () =>
+        Transition.make({ state, input, apply: $ => [Transition.set($.state.r, $.state.s)] }),
+      ),
+      ...stepOf(shape('r := input.v'), typed, () =>
+        Transition.make({ state, input, apply: $ => [Transition.set($.state.r, $.input.v)] }),
+      ),
+    ]
+  })
+
 /** Every value of `schema` up to `size`, with ones it refuses beside them, ordered by size. */
 export const smallValues = (schema: Schema.Top, size: number): ReadonlyArray<unknown> =>
   enumerateForSchema(schema, { size, outside: true }).map(each => each.value)

@@ -11,13 +11,13 @@ import { present } from '../schemaAdmits.js'
 import { recordFields } from '../ops/rec.js'
 import * as Path from '../path.js'
 import { describeHoldPlan } from '../writeHolds.js'
-import { compileHoldPlan } from '../writeHoldsOf.js'
+import { writePlanOf } from '../writeHoldsOf.js'
 import { readFieldHold, type FieldHoldMeta } from '../writeHoldRun.js'
 
-/** Whether a `rec.make` field's compiled hold metadata matches `targetAst`'s hold plan. */
+/** Whether a `rec.make` field's hold is the writer's plan of `targetAst` (`writePlanOf`), which `Rec.make` and `Transition.replace` both attach. */
 export const holdCompatible = (hold: FieldHoldMeta, targetAst: SchemaAST.AST): boolean =>
   Option.exists(
-    compileHoldPlan(targetAst, []),
+    writePlanOf(targetAst, []),
     compiled => JSON.stringify(describeHoldPlan(compiled.plan)) === JSON.stringify(hold.descriptor),
   )
 

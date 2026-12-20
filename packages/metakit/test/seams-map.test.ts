@@ -253,6 +253,8 @@ const answeringReaders = (file: string): boolean =>
   file.startsWith('abstract/') ||
   file.startsWith('prove/') ||
   file.startsWith('pairs') ||
+  file.startsWith('temporal') ||
+  file.startsWith('tooling') ||
   ['prove.ts', 'ops/judge.ts', 'ops/residualize.ts', 'residualJudge.ts'].includes(file)
 
 const calls = (node: ts.Node, name: string): boolean =>
@@ -1058,6 +1060,11 @@ describe('the seam map', () => {
       true,
     )
     expect(domain!.finds(inPairs)).toBe(true)
+    for (const reader of ['temporalShrink.ts', 'toolingVerifyWitness.ts']) {
+      const planted = 'const ok = Schema.is(machine.stateSchema)(state)'
+      const inReader = ts.createSourceFile(reader, planted, ts.ScriptTarget.Latest, true)
+      expect(domain!.finds(inReader)).toBe(true)
+    }
     const [effectEquality, handRolled] = detectors['Equality of two values']!
     expect(effectEquality!.finds(parse('const same = (a, b) => Equal.equals(a, b)'))).toBe(true)
     expect(effectEquality!.finds(parse('const ok = Option.isSome(x)'))).toBe(false)

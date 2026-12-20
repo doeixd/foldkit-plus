@@ -4,6 +4,7 @@
  * `@doeixd/metakit/tooling/verify`.
  */
 import { Duration, Effect, Match, Option, Result, Schema } from 'effect'
+import { outside } from './abstract/readers.js'
 import type * as Artifact from './artifact.js'
 import * as History from './history.js'
 import * as Temporal from './temporal.js'
@@ -102,6 +103,8 @@ export const dischargeWalkObligations = (
     start: history.start,
     commands: extractSentCommands(history),
   }))
+  // A state a walk gave is checked as a replay's result is: refused as outside the domain.
+  const leftTheDomain = outside(machine.stateSchema)
 
   for (const walkObl of walkObligations) {
     const claim = `walk:${walkObl.name}`
@@ -128,9 +131,9 @@ export const dischargeWalkObligations = (
           },
         })),
         holds: state =>
-          Schema.is(machine.stateSchema)(state)
-            ? Option.none()
-            : Option.some('state Schema invariant violated during walk'),
+          leftTheDomain(state)
+            ? Option.some('state Schema invariant violated during walk')
+            : Option.none(),
       }
       const d = Temporal.discharge(walkObl, scenario, { seed: 1, runs: 50 })
       if (Temporal.WalkResult.$is('Broken')(d.result)) {

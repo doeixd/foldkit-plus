@@ -214,6 +214,7 @@ export const hydrateHoldPlan = (
           fields,
           rest: rest.value,
           known: new Set(raw['known'] as ReadonlyArray<string>),
+          closed: raw['closed'] === true,
         }),
       )
     }

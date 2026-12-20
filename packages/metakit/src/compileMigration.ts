@@ -35,7 +35,7 @@ import { astMayBeKeyed, walkAstOptions, type Walked } from './passes/heldAsts.js
 import * as Path from './path.js'
 import { rebuilt } from './schemaRebuild.js'
 import { portableCheck, type PortableCheck } from './valueCheck.js'
-import { compileHoldPlan } from './writeHoldsOf.js'
+import { writePlanOf } from './writeHoldsOf.js'
 
 const MIGRATION_PASS: PassMeta = { id: 'metakit.js.lowerMigration', version: 2 }
 
@@ -250,7 +250,7 @@ const lowerMigrationModule = <From, To, Supplied>(
     at: [],
   })
 
-  const toPlanOpt = compileHoldPlan(toRebuilt.ast, [])
+  const toPlanOpt = writePlanOf(toRebuilt.ast, [])
   const holdStage: ReadonlyArray<J.Statement> = Option.match(toPlanOpt, {
     onNone: () => [J.constant('held', J.name('raw'))],
     onSome: compiled => {

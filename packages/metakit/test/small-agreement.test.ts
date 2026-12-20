@@ -80,6 +80,7 @@ import {
   refusalSteps,
   smallSteps,
   smallValues,
+  undeclaredKeySteps,
   type SmallStep,
 } from './support/smallMachines.js'
 
@@ -353,7 +354,9 @@ const ask = async (result: Tally, small: SmallStep): Promise<void> =>
       for (const [state, input] of covered) {
         bump(result.answers, reader)
         const want = fromStep(Transition.step(transition, state, input))
-        if (refusedAs('Invalid')(want))
+        // From a start in the domain the state after is in it too: refused as Invalid, or one
+        // `covers` refuses (a key the Schema does not declare, #915), breaks the True.
+        if (refusedAs('Invalid')(want) || Option.exists(stateOf(want), after => !inDomain(after)))
           result.found.push({
             reader,
             label: small.label,
@@ -448,11 +451,12 @@ const sweep = async (
   row: string,
   steps: ReadonlyArray<SmallStep>,
   rowReaders: ReadonlyArray<Reader>,
+  rowKnown: ReadonlyArray<Known> = known,
 ): Promise<void> => {
   const started = performance.now()
   const result = tally()
   for (const small of steps) await ask(result, small)
-  expectAgreement(row, scope, result, performance.now() - started, known, rowReaders)
+  expectAgreement(row, scope, result, performance.now() - started, rowKnown, rowReaders)
 }
 
 describe('every reader of a step agrees with the reference on every small input', () => {
@@ -471,5 +475,16 @@ describe('every reader of a step agrees with the reference on every small input'
 
   it(`numeric and text portability, as steps, within scope ${scope.name}`, async () => {
     await sweep('numeric and text portability, as steps', portableSteps(), readers)
+  }, 600_000)
+
+  // A bundle writes scalars only, and SQL no struct whole: they decline these by name. No known
+  // disagreement of the absence row can reproduce over these machines.
+  it(`a value wider than its place, as steps, within scope ${scope.name}`, async () => {
+    await sweep(
+      'a value wider than its place, as steps',
+      undeclaredKeySteps(),
+      ['Compile.transition', 'Abstract.checkTransition', 'Prove.transition', 'reference laws'],
+      [],
+    )
   }, 600_000)
 })

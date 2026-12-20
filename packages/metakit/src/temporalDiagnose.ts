@@ -8,6 +8,7 @@
  * exclusion.
  */
 import { Data, Effect, Match, Option, Result, Schema } from 'effect'
+import { covers } from './abstract/readers.js'
 import { readHeld } from './build.js'
 import * as History from './history.js'
 import { getMachineCodecs } from './historySchema.js'
@@ -267,7 +268,8 @@ export const diagnose = <M extends History.AnyMachine>(
           canonicalStateKey(st, bfs.redactedIds) === canonicalStateKey(mStart, bfs.redactedIds),
       )
 
-    const isValidState = Schema.is(machine.stateSchema)
+    // A witness is replayed only where it is a value the prover's answer is about.
+    const isValidState = covers(machine.stateSchema)
     const arms: Array<ArmDiagnosis<M>> = []
 
     for (const entry of proof.entries) {

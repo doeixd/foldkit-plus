@@ -151,7 +151,9 @@ describe('every prover entry point asks the one domain (#891)', () => {
     expect(unreplayed(await prove(row.outsider))).toBe(true)
   })
 
-  it('counts a state after holding an undeclared key against Prove.transition', async () => {
+  // A write stores the fields its place declares (#915), so a step from a start in the domain
+  // leaves none outside it: the copy that once added `y` to `r` is no counterexample.
+  it('finds the state after a struct copied onto a narrower place in the domain', async () => {
     const state = Schema.Struct({ r: X, s: XY, n: Schema.Int })
     const widen = Transition.make({
       state,
@@ -161,13 +163,13 @@ describe('every prover entry point asks the one domain (#891)', () => {
     })
     const before = { r: { x: 1 }, s: { x: 1, y: 2 }, n: 3 }
     const stepped = Transition.step(widen, before, {})
-    expect(Result.isSuccess(stepped) && Schema.is(state)(stepped.success.state)).toBe(true)
+    expect(Result.isSuccess(stepped) && covers(state)(stepped.success.state)).toBe(true)
     const verdict = await Effect.runPromise(
       Prove.transition(state, widen).pipe(
         Effect.provide(namesOnly({ state: before, input: {}, supplied: {} })),
       ),
     )
-    expect(Verdict.isFalse(verdict)).toBe(true)
+    expect(unreplayed(verdict)).toBe(true)
   })
 
   it('counts an upcast input holding an undeclared key against Prove.machineMigration', async () => {

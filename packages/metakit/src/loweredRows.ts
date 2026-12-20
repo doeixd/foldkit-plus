@@ -259,6 +259,8 @@ export type Plan =
       readonly fields: ReadonlyArray<readonly [string, Plan]>
       readonly rest?: Plan | undefined
       readonly known?: ReadonlyArray<string> | undefined
+      /** A key outside `known` is one the struct does not declare: the write leaves it out. */
+      readonly closed?: true | undefined
     }
   | {
       readonly _tag: 'Variants'
@@ -335,16 +337,16 @@ const tableByField = (keyField: string, rows: ReadonlyArray<unknown>): KeyedTabl
   }
 }
 
-/** Whether `plan` only refuses a null its place cannot hold, giving every other value back as it is (`writeHolds.onlyRefuses`). */
-const onlyRefuses = (plan: Plan | null | undefined): boolean => {
+/** Whether `plan` rebuilds no held form and stores no absence, so a row it kept was held when written (`writeHolds.rowLocal`). */
+const rowLocal = (plan: Plan | null | undefined): boolean => {
   if (plan === undefined || plan === null) return true
   switch (plan._tag) {
     case 'Absence':
-      return plan.write === 'refused' && onlyRefuses(plan.inner)
+      return plan.write === 'refused' && rowLocal(plan.inner)
     case 'Fields':
-      return plan.fields.every(([, inner]) => onlyRefuses(inner)) && onlyRefuses(plan.rest)
+      return plan.fields.every(([, inner]) => rowLocal(inner)) && rowLocal(plan.rest)
     case 'Array':
-      return (plan.elements ?? []).every(onlyRefuses) && onlyRefuses(plan.rest)
+      return (plan.elements ?? []).every(rowLocal) && rowLocal(plan.rest)
     case 'Option':
     case 'Keyed':
     case 'Variants':
@@ -444,8 +446,9 @@ const holdAt = (
       const alreadyKeyed =
         isTable(value) && value.keyField === plan.field && value.structured === undefined
       if (alreadyKeyed && plan.row === undefined) return value
-      // A row plan that only refuses a null checks only the rows the write changed (`writeHolds.onlyRefuses`).
-      if (alreadyKeyed && onlyRefuses(plan.row)) {
+      // A row-local plan runs only at the rows the write changed (`writeHolds.rowLocal`); the list
+      // is given back unless one of them comes back other than it went in.
+      if (alreadyKeyed && rowLocal(plan.row)) {
         const reader = readerOf(value)
         const earlier = unwrapOpt(previous)
         const changed =
@@ -453,9 +456,15 @@ const holdAt = (
             ? undefined
             : reader.since(value, earlier)
         if (changed !== undefined && plan.row !== undefined) {
-          for (let at = 0; at < changed.length; at++)
-            positioned(holdAt(changed[at]![1], plan.row, undefined, state, false, false))
-          return value
+          let rowsKept = true
+          for (let at = 0; at < changed.length && rowsKept; at++) {
+            const row = changed[at]![1]
+            rowsKept = Object.is(
+              positioned(holdAt(row, plan.row, undefined, state, false, false)),
+              row,
+            )
+          }
+          if (rowsKept) return value
         }
       }
       const holdRows = (
@@ -577,6 +586,13 @@ const holdAt = (
           next ??= { ...record }
           if (kept === ABSENT) Reflect.deleteProperty(next, key)
           else setOwn(next, key, kept)
+        }
+      }
+      if (plan.closed === true) {
+        for (const key of Object.keys(record)) {
+          if (plan.known !== undefined && plan.known.includes(key)) continue
+          next ??= { ...record }
+          Reflect.deleteProperty(next, key)
         }
       }
       return next ?? record

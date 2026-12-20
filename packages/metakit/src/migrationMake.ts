@@ -35,7 +35,7 @@ import type { Expr, PathAccessor } from './path.js'
 import { assertNoRedactedLeak, assertNoRedactedRead, collectRedactedPaths } from './redactedFlow.js'
 import type { NoSupplied } from './transitionShape.js'
 import { checkerOf } from './wholeCheck.js'
-import { compileHoldPlan } from './writeHoldsOf.js'
+import { writePlanOf } from './writeHoldsOf.js'
 
 /** The Schema of each supplied value, by name: `{ now: Schema.Int, currency: Schema.String }`. */
 export type MigrationSuppliedShape = Readonly<Record<string, Schema.Top>>
@@ -219,7 +219,7 @@ export const make = <
     from: checkerOf(fromRebuilt),
     supplied: Option.map(suppliedRebuilt, checkerOf),
     to: checkerOf(toRebuilt),
-    toHoldPlan: Option.map(compileHoldPlan(toRebuilt.ast, []), compiled => compiled.writeHolds),
+    toHoldPlan: Option.map(writePlanOf(toRebuilt.ast, []), compiled => compiled.writeHolds),
   }
 
   return buildMigration<F['Type'], T['Type'], Path.EnvOf<Sup>>({

@@ -66,6 +66,12 @@ export type HoldPlan = Data.TaggedEnum<{
     readonly fields: ReadonlyArray<readonly [string, HoldPlan]>
     readonly rest: Option.Option<HoldPlan>
     readonly known: ReadonlySet<string>
+    /**
+     * A writer's plan of a struct with no index signature: a key outside
+     * `known` is one its Schema does not declare, and the write leaves it
+     * out, so no undeclared key enters committed state.
+     */
+    readonly closed: boolean
   }
   Variants: {
     readonly tag: string
@@ -228,11 +234,12 @@ export const shiftHoldPlan = (plan: HoldPlan, prefix: ReadonlyArray<string>): Ho
             elements: elements.map(el => Option.map(el, p => shiftHoldPlan(p, prefix))),
             rest: Option.map(rest, p => shiftHoldPlan(p, prefix)),
           }),
-        Fields: ({ fields, rest, known }) =>
+        Fields: ({ fields, rest, known, closed }) =>
           HoldPlan.Fields({
             fields: fields.map(([name, inner]) => [name, shiftHoldPlan(inner, prefix)] as const),
             rest: Option.map(rest, inner => shiftHoldPlan(inner, prefix)),
             known,
+            closed,
           }),
         Variants: ({ tag, members }) =>
           HoldPlan.Variants({
@@ -322,21 +329,22 @@ const applySetPlan = (
   return value
 }
 
-const noneOrRefuses = (plan: Option.Option<HoldPlan>): boolean =>
-  Option.isNone(plan) || onlyRefuses(plan.value)
+const noneOrRowLocal = (plan: Option.Option<HoldPlan>): boolean =>
+  Option.isNone(plan) || rowLocal(plan.value)
 
 /**
- * Whether `plan` only refuses a `null` where its place holds no absence, and
- * otherwise gives every value back as it is: no held form to rebuild, no
- * absence to store. A list whose rows hold such a plan need not be walked
- * whole on a write; only the rows the write changed are checked.
+ * Whether `plan` rebuilds no held form and stores no absence: it refuses a
+ * `null` where its place holds no absence, leaves out a key its Schema does
+ * not declare, and otherwise gives a value back as it is. A list whose rows
+ * hold such a plan need not be walked whole on a write: a row the write kept
+ * was held when it was written, so only the rows the write changed are run.
  */
-export const onlyRefuses = (plan: HoldPlan): boolean =>
+export const rowLocal = (plan: HoldPlan): boolean =>
   HoldPlan.$match(plan, {
-    Absence: ({ write, inner }) => write === 'refused' && noneOrRefuses(inner),
+    Absence: ({ write, inner }) => write === 'refused' && noneOrRowLocal(inner),
     Fields: ({ fields, rest }) =>
-      fields.every(([, inner]) => onlyRefuses(inner)) && noneOrRefuses(rest),
-    Array: ({ elements, rest }) => elements.every(noneOrRefuses) && noneOrRefuses(rest),
+      fields.every(([, inner]) => rowLocal(inner)) && noneOrRowLocal(rest),
+    Array: ({ elements, rest }) => elements.every(noneOrRowLocal) && noneOrRowLocal(rest),
     Option: () => false,
     Keyed: () => false,
     Set: () => false,
@@ -378,18 +386,19 @@ const applyKeyedPlan = (
     isHeldList(value) && value.keyField === field && value.structured === structuredRef
   // Fast O(1) path: a matching HeldList whose rows carry no nested held forms needs no scan.
   if (alreadyKeyed && Option.isNone(rowPlan)) return value
-  // A row plan that only refuses a null its place cannot hold checks only the rows the write
-  // changed, where the list can tell which those are; it rebuilds nothing.
-  if (alreadyKeyed && Option.isSome(rowPlan) && onlyRefuses(rowPlan.value)) {
+  // A row-local plan runs only at the rows the write changed, where the list can tell which those
+  // are; the list is given back unless one of them comes back other than it went in.
+  if (alreadyKeyed && Option.isSome(rowPlan) && rowLocal(rowPlan.value)) {
     const fresh = changedRows(value, previous)
     if (fresh !== undefined) {
-      for (let at = 0; at < fresh.length; at++) {
-        const kept = positioned(
-          applyHoldPlan(fresh[at]![1], rowPlan.value, undefined, state, false, false),
-        )
+      let rowsKept = true
+      for (let at = 0; at < fresh.length && rowsKept; at++) {
+        const row = fresh[at]![1]
+        const kept = positioned(applyHoldPlan(row, rowPlan.value, undefined, state, false, false))
         if (Node.isRefusal(kept)) return kept
+        rowsKept = Object.is(kept, row)
       }
-      return value
+      if (rowsKept) return value
     }
   }
 
@@ -493,6 +502,7 @@ const applyFieldsPlan = (
   fields: ReadonlyArray<readonly [string, HoldPlan]>,
   rest: Option.Option<HoldPlan>,
   known: ReadonlySet<string>,
+  closed: boolean,
   previous: unknown,
   state: unknown,
 ): unknown => {
@@ -549,6 +559,13 @@ const applyFieldsPlan = (
       else setOwn(next, key, kept)
     }
   }
+  if (closed) {
+    for (const key of Object.keys(record)) {
+      if (known.has(key)) continue
+      next ??= { ...record }
+      Reflect.deleteProperty(next, key)
+    }
+  }
   return next ?? record
 }
 
@@ -588,8 +605,8 @@ export const applyHoldPlan = (
       applyKeyedPlan(value, field, structuredRef, keyed, row, fallbackOnIllTyped, previous, state),
     Set: ({ hold: setHold, element }) => applySetPlan(value, setHold, element, previous, state),
     Array: ({ elements, rest }) => applyArrayPlan(value, elements, rest, previous, state),
-    Fields: ({ fields, rest, known }) =>
-      applyFieldsPlan(value, fields, rest, known, previous, state),
+    Fields: ({ fields, rest, known, closed }) =>
+      applyFieldsPlan(value, fields, rest, known, closed, previous, state),
     Variants: ({ tag, members }) => {
       if (value === null || typeof value !== 'object' || Array.isArray(value)) return value
       const currentTag = (value as Readonly<Record<string, unknown>>)[tag]
@@ -682,6 +699,7 @@ export type HoldPlanDescriptor =
       readonly fields: ReadonlyArray<readonly [string, HoldPlanDescriptor]>
       readonly rest: HoldPlanDescriptor | null
       readonly known: ReadonlyArray<string>
+      readonly closed?: true | undefined
     }
   | {
       readonly _tag: 'Variants'
@@ -726,11 +744,12 @@ export const describeHoldPlan = (plan: HoldPlan): HoldPlanDescriptor =>
       elements: elements.map(el => (Option.isSome(el) ? describeHoldPlan(el.value) : null)),
       rest: Option.isSome(rest) ? describeHoldPlan(rest.value) : null,
     }),
-    Fields: ({ fields, rest, known }): HoldPlanDescriptor => ({
+    Fields: ({ fields, rest, known, closed }): HoldPlanDescriptor => ({
       _tag: 'Fields',
       fields: fields.map(([name, inner]) => [name, describeHoldPlan(inner)] as const),
       rest: Option.isSome(rest) ? describeHoldPlan(rest.value) : null,
       known: [...known].sort(),
+      ...(closed ? { closed: true as const } : {}),
     }),
     Variants: ({ tag, members }): HoldPlanDescriptor => ({
       _tag: 'Variants',
@@ -756,9 +775,9 @@ const directKeyedMeta = (
   // A keyed field's null write refuses before any list is built: the list's plan is the rest.
   if (HoldPlan.$is('Absence')(plan))
     return Option.isSome(plan.inner) ? directKeyedMeta(plan.inner.value) : undefined
-  // A row plan that only refuses a null rebuilds no row: the list is keyed directly all the same.
+  // A row-local row plan rebuilds no held form in a row: the list is keyed directly all the same.
   if (HoldPlan.$is('Keyed')(plan)) {
-    return noneOrRefuses(plan.row) && plan.fallbackOnIllTyped !== true
+    return noneOrRowLocal(plan.row) && plan.fallbackOnIllTyped !== true
       ? { field: plan.field, structured: Boolean(plan.structured) }
       : undefined
   }
@@ -767,7 +786,7 @@ const directKeyedMeta = (
     plan.onlyIfOption !== true &&
     Option.isSome(plan.inner) &&
     HoldPlan.$is('Keyed')(plan.inner.value) &&
-    noneOrRefuses(plan.inner.value.row) &&
+    noneOrRowLocal(plan.inner.value.row) &&
     plan.inner.value.fallbackOnIllTyped !== true
   ) {
     return {

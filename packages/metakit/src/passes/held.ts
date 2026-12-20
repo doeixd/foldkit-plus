@@ -156,7 +156,7 @@ export const printableHoldPlan = (plan: HoldPlan, refuse: Refuse, asts: Places):
         ...(Option.isSome(printedRest) ? { rest: printedRest.value } : {}),
       }
     },
-    Fields: ({ fields, rest, known }): Lowered.Plan => {
+    Fields: ({ fields, rest, known, closed }): Lowered.Plan => {
       const expanded = expandAst(asts)
       const printedFields = fields.map(
         ([field, inner]) =>
@@ -169,12 +169,11 @@ export const printableHoldPlan = (plan: HoldPlan, refuse: Refuse, asts: Places):
       return {
         _tag: 'Fields',
         fields: printedFields,
-        ...(Option.isSome(printedRest)
-          ? {
-              rest: printedRest.value,
-              ...(known.size > 0 ? { known: [...known].sort() } : {}),
-            }
+        ...(Option.isSome(printedRest) ? { rest: printedRest.value } : {}),
+        ...((Option.isSome(printedRest) || closed) && known.size > 0
+          ? { known: [...known].sort() }
           : {}),
+        ...(closed ? { closed: true as const } : {}),
       }
     },
     Variants: ({ tag, members }): Lowered.Plan => ({

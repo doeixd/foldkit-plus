@@ -113,6 +113,17 @@ export default [
     ],
     tests,
   },
+  ...['temporalInputs.ts', 'toolingVerifyWitness.ts'].map(file => ({
+    name: `a second domain check, planted in ${file}, is caught`,
+    edits: [
+      {
+        file: './seams-map.test.ts',
+        find: sourcesAnchor,
+        replace: plant(file, 'export const inDomain = (schema: any) => Schema.is(schema)'),
+      },
+    ],
+    tests,
+  })),
   {
     name: 'domain: a prover module that drops its import of covers is caught',
     edits: [

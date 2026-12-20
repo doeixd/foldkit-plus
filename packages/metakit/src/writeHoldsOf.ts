@@ -156,10 +156,16 @@ const indexRestType = (member: SchemaAST.Objects): Option.Option<SchemaAST.AST> 
   return Option.some(types.length === 1 ? types[0]! : new SchemaAST.Union(types))
 }
 
+/**
+ * The plan of a struct's fields. A writer's plan (`closes`) of a struct with
+ * no index signature leaves out every key the struct does not declare, so a
+ * write stores the declared fields alone; a held-form plan reads none.
+ */
 const fieldsPlanOf = (
   member: SchemaAST.Objects,
   ancestors: ReadonlySet<SchemaAST.AST>,
   planAt: PlaceOf,
+  closes: boolean,
 ): Option.Option<HoldPlan> => {
   const fields = member.propertySignatures.flatMap(property =>
     typeof property.name === 'string'
@@ -172,13 +178,14 @@ const fieldsPlanOf = (
       : [],
   )
   const rest = Option.flatMap(indexRestType(member), type => planAt(type, ancestors))
-  if (fields.length === 0 && Option.isNone(rest)) return Option.none()
+  const closed = closes && member.indexSignatures.length === 0
+  if (fields.length === 0 && Option.isNone(rest) && !closed) return Option.none()
   const known = new Set(
     member.propertySignatures.flatMap(property =>
       typeof property.name === 'string' ? [property.name] : [],
     ),
   )
-  return Option.some(HoldPlan.Fields({ fields, rest, known }))
+  return Option.some(HoldPlan.Fields({ fields, rest, known, closed }))
 }
 
 const arrayPlanOf = (
@@ -200,12 +207,13 @@ const arrayPlanOf = (
  */
 const heldAt: PlaceOf = (ast, ancestors) => {
   const current = unwrapSuspend(ast)
-  return ancestors.has(current) ? Option.none() : valuePlanAt(current, ancestors, heldAt)
+  return ancestors.has(current) ? Option.none() : valuePlanAt(current, ancestors, heldAt, false)
 }
 
 /**
  * The writer's plan of a place of `ast`: what a write of `null` stores there
- * (`Absence`, from `absenceOf`'s `absentWrite`) around the plan of any other value. A
+ * (`Absence`, from `absenceOf`'s `absentWrite`) around the plan of any other
+ * value, whose structs store their declared fields alone (`fieldsPlanOf`). A
  * place that holds an `Option` writes `null` as a none (`HoldPlan.Option`),
  * and one whose only absence is `null` stores it as it is, so neither takes
  * an `Absence` step.
@@ -213,7 +221,7 @@ const heldAt: PlaceOf = (ast, ancestors) => {
 const writtenAt: PlaceOf = (ast, ancestors) => {
   const current = unwrapSuspend(ast)
   if (ancestors.has(current)) return Option.none()
-  const body = valuePlanAt(current, ancestors, writtenAt)
+  const body = valuePlanAt(current, ancestors, writtenAt, true)
   const { forms, absentWrite: write } = absenceOf(ast)
   // An Option place writes null as a none (`HoldPlan.Option`); one whose key may be left out keeps it left out.
   if (Option.isSome(optionTargetInner(current)) && !forms.omitted) return body
@@ -222,11 +230,12 @@ const writtenAt: PlaceOf = (ast, ancestors) => {
     : Option.some(HoldPlan.Absence({ write, forms, inner: body }))
 }
 
-/** The plan of a value other than `null` written at a place of `current`. */
+/** The plan of a value other than `null` written at a place of `current`; a writer's (`closes`) leaves out undeclared keys. */
 const valuePlanAt = (
   current: SchemaAST.AST,
   ancestors: ReadonlySet<SchemaAST.AST>,
   planAt: PlaceOf,
+  closes: boolean,
 ): Option.Option<HoldPlan> => {
   const nextAncestors = new Set(ancestors)
   nextAncestors.add(current)
@@ -291,7 +300,7 @@ const valuePlanAt = (
     if (Option.isSome(agreedList)) parts.push(agreedList.value)
   }
   if (structs.length === 1) {
-    const fields = fieldsPlanOf(structs[0]!, nextAncestors, planAt)
+    const fields = fieldsPlanOf(structs[0]!, nextAncestors, planAt, closes)
     if (Option.isSome(fields)) parts.push(fields.value)
   } else if (structs.length > 1) {
     const variants = Option.flatMap(
@@ -300,7 +309,7 @@ const valuePlanAt = (
         const held = variantMembers.flatMap((member, index) =>
           Option.toArray(
             Option.map(
-              fieldsPlanOf(member, nextAncestors, planAt),
+              fieldsPlanOf(member, nextAncestors, planAt, closes),
               inner => [tags[index]!, inner] as const,
             ),
           ),
@@ -313,7 +322,8 @@ const valuePlanAt = (
     if (Option.isSome(variants)) {
       parts.push(variants.value)
     } else {
-      // Untagged union of structs: rebuild any field whose HoldPlan is unambiguous across declaring structs.
+      // Untagged union of structs: rebuild any field whose HoldPlan is unambiguous across declaring
+      // structs; a writer leaves out a key no member declares.
       const byName = new Map<string, Array<SchemaAST.AST>>()
       for (const s of structs) {
         for (const prop of s.propertySignatures) {
@@ -329,7 +339,10 @@ const valuePlanAt = (
         const inner = agreedHoldPlan(types.map(type => planAt(type, nextAncestors)))
         if (Option.isSome(inner)) fields.push([name, inner.value])
       }
-      if (fields.length > 0) parts.push(HoldPlan.Fields({ fields, rest: Option.none(), known }))
+      const closed = closes && structs.every(member => member.indexSignatures.length === 0)
+      if (fields.length > 0 || closed) {
+        parts.push(HoldPlan.Fields({ fields, rest: Option.none(), known, closed }))
+      }
     }
   }
 

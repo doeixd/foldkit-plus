@@ -5,6 +5,7 @@
  */
 import { Effect, Option, Schema, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
+import { covers } from './abstract/readers.js'
 import { valuesForSchema } from './conformanceValues.js'
 import type { Digest } from './hash.js'
 import { lengthsOf, numberShape } from './passes/shapeSchema.js'
@@ -199,12 +200,13 @@ export const drawValuesForSchema = (
     readonly harvested?: ReadonlyArray<HarvestedLiteral>
   },
 ): DrawnValues => {
-  const is = Schema.is(schema)
+  // A value drawn is one the arm's answers are about (`covers`), not every value `Schema.is` admits.
+  const is = covers(schema)
   const typeAst = SchemaAST.toType(schema.ast)
   const seen = new Set<string>()
   const redactedIds = new Map<string, number>()
 
-  // Tier 1: exact finite enumeration via Shape.valuesOf, filtered by Schema.is.
+  // Tier 1: exact finite enumeration via Shape.valuesOf, filtered by `covers`.
   const finite = enumerateAst(typeAst, options.finiteCap, new Set())
   if (Option.isSome(finite)) {
     const valid: Array<unknown> = []

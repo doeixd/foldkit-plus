@@ -23,6 +23,8 @@ export default [
       },
     ],
     tests: domainTests,
+    survives:
+      'equivalent since #915: a write stores declared fields alone, so no step from a start in the domain is known to leave a state Schema.is admits and outside refuses (its one example, write-declared.test.ts, is now in the domain); the check stays as the guard should a write regress',
   },
   {
     name: "Prove.machineMigration's upcast value is checked by Schema.is again, not outside (#891)",

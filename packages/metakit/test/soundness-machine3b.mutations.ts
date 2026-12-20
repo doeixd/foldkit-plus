@@ -82,8 +82,8 @@ export default [
   edit(
     'H10: writeHoldsOf drops untagged struct union fields',
     '../src/writeHoldsOf.ts',
-    '      if (fields.length > 0) parts.push(HoldPlan.Fields({ fields, rest: Option.none(), known }))',
-    '      if (false && fields.length > 0) parts.push(HoldPlan.Fields({ fields, rest: Option.none(), known }))',
+    '      if (fields.length > 0 || closed) {',
+    '      if (false) {',
   ),
   edit(
     'H10: transitionObservePlan drops Variants projection from HoldPlan',

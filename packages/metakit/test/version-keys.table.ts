@@ -43,6 +43,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '#903: the journal, history escape and the equality kernel read a plain Option through plainOption; escape and the kernel required its exact keys already, and the journal no longer reads a record with an extra key as a Some, which no journal or history this build wrote holds, so no stored answer changes',
       },
+      { version: '4', hash: '0865797c956f8080d5cc6968302c9048ba7d43b608b6060ef6a0d6e401c1cb27' },
     ],
   },
   {
@@ -93,6 +94,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'd3a2ebeda838722a5af4c02a56f8c78bf8768e047970f7e6f2b2f83d2b1a4164',
         unchanged:
           '#903: the journal, history escape and the equality kernel read a plain Option through plainOption; escape and the kernel required its exact keys already, and the journal no longer reads a record with an extra key as a Some, which no journal or history this build wrote holds, so no stored answer changes',
+      },
+      {
+        version: '+prove@7 1',
+        hash: '22dd91c6994e3643052212b7be7f5db2fd1a7067b4893ade5b2d666eefb4d338',
+        unchanged:
+          'EVALUATION_VERSION 4 (#915) is part of every key this row`s answers are kept under (`proofKey` for a kept proof, `Target.identity` for a lowering), so each answer kept before is retired by it; this row`s code moved with the writer`s plan that leaves an undeclared key out (`closed`, the row-local keyed path, a migration held by that plan)',
       },
     ],
   },
@@ -169,6 +176,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '#892: Rec.make, Transition.replace and Machine.each ask absentWriteOf whether a null leaves a key out; what changes is the field spec those builders write into a definition (its omitNull), so an affected definition, and every key over it, changes with it, and no answer stored under an unchanged key changes',
       },
+      {
+        version: '2,2,2,2,2 metakit/lowered@1 metakit/lowered-structured@1 2',
+        hash: '34fddae5e91090b487448e3f1e7bec397ca20469233e1b7c8eda3f3628a032a1',
+        unchanged:
+          'EVALUATION_VERSION 4 (#915) is part of every key this row`s answers are kept under (`proofKey` for a kept proof, `Target.identity` for a lowering), so each answer kept before is retired by it; this row`s code moved with the writer`s plan that leaves an undeclared key out (`closed`, the row-local keyed path, a migration held by that plan)',
+      },
     ],
   },
   {
@@ -216,6 +229,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'residualize and the judge ask one rule for the list operand they keep whole (`keepsGivenOperand`, `ops/eval.ts`, #897); it answers as both copies did on every call (the judge`s "a part is open" was residualize`s caller`s "not every argument known"), so no residual, verdict or pass output changes',
       },
+      {
+        version: '2,2,2 2',
+        hash: 'eb97e82dc897b51e4bd0bc471d48c19c309ad9aa745c16e673294d358bc87778',
+        unchanged:
+          'EVALUATION_VERSION 4 (#915) is part of every key this row`s answers are kept under (`proofKey` for a kept proof, `Target.identity` for a lowering), so each answer kept before is retired by it; this row`s code moved with the writer`s plan that leaves an undeclared key out (`closed`, the row-local keyed path, a migration held by that plan)',
+      },
     ],
   },
   {
@@ -252,6 +271,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'residualize and the judge ask one rule for the list operand they keep whole (`keepsGivenOperand`, `ops/eval.ts`, #897); it answers as both copies did on every call (the judge`s "a part is open" was residualize`s caller`s "not every argument known"), so no residual, verdict or pass output changes',
       },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: 'd32c3ce274629543f40325a14e23e9875c9aa74590a3fc461d82fa5ec4700fd5',
+        unchanged:
+          'EVALUATION_VERSION 4 (#915) is part of every key this row`s answers are kept under (`proofKey` for a kept proof, `Target.identity` for a lowering), so each answer kept before is retired by it; this row`s code moved with the writer`s plan that leaves an undeclared key out (`closed`, the row-local keyed path, a migration held by that plan)',
+      },
     ],
   },
   {
@@ -286,6 +311,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'fecb69da59d137faba98f953358278e5966b41b96b75ab47ebf185450aaa6b2e',
         unchanged:
           'residualize and the judge ask one rule for the list operand they keep whole (`keepsGivenOperand`, `ops/eval.ts`, #897); it answers as both copies did on every call (the judge`s "a part is open" was residualize`s caller`s "not every argument known"), so no residual, verdict or pass output changes',
+      },
+      {
+        version: '2',
+        hash: 'a9b090e057aa0087d444918b5a295d8d9acebf064ecc4cc81a165c0b34d71df4',
+        unchanged:
+          'EVALUATION_VERSION 4 (#915) is part of every key this row`s answers are kept under (`proofKey` for a kept proof, `Target.identity` for a lowering), so each answer kept before is retired by it; this row`s code moved with the writer`s plan that leaves an undeclared key out (`closed`, the row-local keyed path, a migration held by that plan)',
       },
     ],
   },

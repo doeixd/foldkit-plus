@@ -8,6 +8,7 @@
  */
 import { Effect, Match, Option, Redacted, Result, Schema, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
+import { covers } from './abstract/readers.js'
 import { readHeld } from './build.js'
 import * as History from './history.js'
 import { childElementAst, childFieldAst } from './historyRedact.js'
@@ -366,7 +367,8 @@ export const shrink = <M extends History.AnyMachine, H extends ShrinkableHistory
         Effect.gen(function* () {
           if (Option.isNone(schemaOpt)) return
           const schema = schemaOpt.value
-          const isValid = Schema.is(schema)
+          // A shrunk value stays one the arm's answers are about (`covers`).
+          const isValid = covers(schema)
           const ast = SchemaAST.toType(schema.ast)
 
           let improved = true

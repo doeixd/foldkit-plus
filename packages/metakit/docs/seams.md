@@ -66,6 +66,8 @@ A step checks its input and supplied values, copies the state, evaluates the gua
 
 An answer is claimed for every value the Schema admits that is plain data in its declared form (`docs/semantics.md`, "What a reader's answer covers"). `covers` (`abstract/replay.ts`, built on `checkOfType` and `holdsOnlyDeclared` in `wholeCheck.ts`) says whether a value is one; evaluation refuses the values outside it that it reads (an accessor, a cycle, a hole in a list) through `copyRead` (`readOnce.ts`). A replay asks it twice: whether a witness is in the domain (`covers`, which the Z3 prover's `refute` asks of every witness through `valid` in `prove/witness.ts`, and the pairs reader of every Message it draws), and whether a value the replay gave left it (`outside`, the same check refusing the value as `Invalid`: a step's state after, an emitted record, an upcast input).
 
+The temporal tools and the verifier ask the same two questions: `temporalInputs.ts` and `temporalShrink.ts` draw and shrink only values `covers` admits, `temporalDiagnose.ts` replays a witness only where `covers` admits its state, and `toolingVerifyWitness.ts` counts a walk's state against its claim where `outside` refuses it. They are not columns, as they answer through the reference step; the row's detector reads them.
+
 A `Schema.is` of one place's Schema (`Schema.make(ast)`, in `prove/fits.ts`, `prove/shape.ts` or `abstract/unordered.ts`) asks whether a literal or `NaN` fits that place, a question about a Schema while a term is lowered, not whether a value is in an answer's domain; the row's detector leaves it out.
 
 **Other answers:** none.
