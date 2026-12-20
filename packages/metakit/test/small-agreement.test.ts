@@ -206,28 +206,7 @@ const refusedAs =
   (answer: Answer): boolean =>
     answer.kind === 'refused' && answer.why.startsWith(`["${tag}"`)
 
-/** A SQLite row, from an admitted start, left as it started where the reference commits another value. */
-const sqlLeavesUnwritten: KnownCase = {
-  name: 'from an admitted state, leaves the row unwritten where the reference commits',
-  is: ({ admitted, state, want, got }) =>
-    admitted &&
-    want.kind === 'value' &&
-    got.kind === 'value' &&
-    sameAnswer(got.state, columnOf(fieldOf(state))),
-}
-
-const known: ReadonlyArray<Known> = [
-  {
-    // Class: SQL's `Written` screen judges the term a write gives against its
-    // place's check, not the value the write's hold stores (`heldAbsence`,
-    // `holdOptionAst`): a null onto a key that may be left out and a value into
-    // an `Option` under another absence form fit as the reference holds them,
-    // and SQL refuses the row, leaving it unwritten.
-    issue: 909,
-    readers: ['SQLite'],
-    cases: [sqlLeavesUnwritten],
-  },
-]
+const known: ReadonlyArray<Known> = []
 
 const knownCase = (found: Found): Option.Option<KnownCase> =>
   Option.fromUndefinedOr(

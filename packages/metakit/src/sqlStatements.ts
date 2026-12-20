@@ -5,6 +5,8 @@
  */
 import { atNode, sourced } from './sqlSource.js'
 import { Option, Result, Schema, SchemaAST } from 'effect'
+import { leftOut } from './absenceWrite.js'
+import { holdPlanOf } from './writeHoldsOf.js'
 import { absenceOf, admission, readSegments } from './build.js'
 import * as Expr from './expr.js'
 import * as Node from './node.js'
@@ -964,21 +966,56 @@ const heldPlainly = (check: PortableCheck): boolean =>
   })
 
 /**
- * Whether a literal `term` fits `check`, decided here: a plain value, or a
- * list whose check holds each element plainly, which the column holds as
- * written. None where it is null or a record, whose fit SQL states.
+ * What a write of `value` stores at `at` of `owner`: the writer's hold plan
+ * run on it (`holdPlanOf`), as a step's write runs it, so SQL and the step
+ * cannot disagree on it. A null stores the place's absence (`leftOut` where
+ * its key is left out) or a refusal, a value under an `Option` its `Some`.
+ * The row's value before is not known here: a null takes the absence the
+ * place stores afresh, which its Schema admits as any other it holds.
  */
-const literalFits = (check: PortableCheck, term: Node.Node): Option.Option<boolean> => {
+const storedAt =
+  (owner: SchemaAST.AST, at: ReadonlyArray<string>) =>
+  (value: unknown): unknown =>
+    Option.match(holdPlanOf(owner, at), {
+      onNone: () => value,
+      onSome: ({ hold }) => hold(value, undefined, undefined, true),
+    })
+
+/**
+ * Whether a literal `term` fits `check`, decided here by the value the write
+ * stores (`stored`): a plain value, a null, or a list whose check holds each
+ * element plainly, which the column holds as written. None where it is a
+ * record, whose fit SQL states.
+ */
+const literalFits = (
+  check: PortableCheck,
+  term: Node.Node,
+  stored: (value: unknown) => unknown,
+): Option.Option<boolean> => {
   if (!Node.$is('Lit')(term)) return Option.none()
-  const own = heldCheck(check)
   const { value } = term
-  return typeof value === 'string' ||
+  if (!(
+    value === null ||
+    typeof value === 'string' ||
     typeof value === 'number' ||
     typeof value === 'boolean' ||
     typeof value === 'bigint' ||
-    (Array.isArray(value) && heldPlainly(own))
-    ? Option.some(admits(own, value))
-    : Option.none()
+    (Array.isArray(value) && heldPlainly(heldCheck(check)))
+  ))
+    return Option.none()
+  return Option.some(storedFits(check, stored, value))
+}
+
+/** Whether what a write of `value` stores (`stored`) fits `check`. */
+const storedFits = (
+  check: PortableCheck,
+  stored: (value: unknown) => unknown,
+  value: unknown,
+): boolean => {
+  const held = stored(value)
+  // A key is left out only where its Schema lets it be (`absentWriteOf`).
+  if (held === leftOut) return true
+  return !Node.isRefusal(held) && admits(check, held)
 }
 
 /** `ast` with its suspensions followed and its encoding dropped: the type a value of it holds. */
@@ -1114,25 +1151,32 @@ const settled = (conditions: ReadonlyArray<Node.Node>): ReadonlyArray<Node.Node>
   })
 
 /**
- * What the column at `at` owes of `term` written there (`Fit`): a literal's
- * fit decided, a read whose own place's check asks as much nothing, else its
- * check's fit; none where SQL cannot state it.
+ * What the column owes of `term` written there (`Fit`), judged by what the
+ * write stores there (`stored`), as the step judges it: a literal's fit
+ * decided (`literalFits`), a read whose own place's check asks as much
+ * nothing, else its check's fit, where a null fits wherever what the write
+ * stores for one does; none where SQL cannot state it.
  */
 const owedAt = (
   check: PortableCheck,
   term: Node.Node,
+  stored: (value: unknown) => unknown,
   root: SchemaAST.AST,
   prefix: ReadonlyArray<string>,
   dialect: SqlDialect,
 ): Option.Option<Fit> => {
   if (Node.$is('Lit')(term) && Node.isRefusal(term.value)) return Option.some(fitsWhole)
-  const decided = literalFits(check, term)
+  const decided = literalFits(check, term, stored)
   if (Option.isSome(decided)) {
     return Option.some(decided.value ? fitsWhole : { ...fitsWhole, conditions: [lit(false)] })
   }
   const held = neverNull(term, root, prefix)
-  return Option.map(fitOf(check, term, held, dialect), fit =>
-    fitsByOwn(term, fit, held, root, prefix, dialect) ? fitsWhole : fit,
+  const nullFits = storedFits(check, stored, null)
+  const fit = nullFits
+    ? orNull(term, held, each => fitOf(check, term, each, dialect))
+    : fitOf(check, term, held, dialect)
+  return Option.map(fit, each =>
+    fitsByOwn(term, each, held, root, prefix, dialect) ? fitsWhole : each,
   )
 }
 
@@ -1318,7 +1362,7 @@ const writtenScreenOver = (
     term: Node.Node,
   ): Result.Result<Owed, LowerUnsupportedError> => {
     const fit = Option.flatMap(columnCheck(owner, at), check =>
-      owedAt(check, term, schema.ast, prefix, options.dialect),
+      owedAt(check, term, storedAt(owner, at), schema.ast, prefix, options.dialect),
     )
     if (Option.isNone(fit)) return declined(column.at, 'the check of its Schema')
     const value = column.sql

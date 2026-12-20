@@ -36,8 +36,8 @@ export default [
     edits: [
       {
         file,
-        find: '    ? Option.some(admits(own, value))\n',
-        replace: '    ? Option.some(false)\n',
+        find: '  return Option.some(storedFits(check, stored, value))',
+        replace: '  return Option.some(false)',
       },
     ],
     tests: [test],
