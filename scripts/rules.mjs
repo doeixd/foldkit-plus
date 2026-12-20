@@ -6,6 +6,9 @@
  *   pnpm rules [--changed]       the change being committed: the paths the index
  *                                differs from HEAD in, or, when nothing is staged,
  *                                what the working tree changed (as `check:changed`)
+ *   pnpm rules --staged          the commit being made, as a hook runs it: the paths the
+ *                                index differs from HEAD in, and nothing when none is
+ *                                staged (an empty commit), never the working tree
  *   pnpm rules --files <path...> these paths (the temporary-index recipe's form)
  *   pnpm rules --all             every check over the whole tree (CI's `rules` job)
  *   --message <text> | --message-file <path>   also check a commit message
@@ -57,7 +60,7 @@ const metakitSrcOr =
 /**
  * Every check of the gate. `also` names what it enforces beyond the plan's §4
  * (the table says which §4 rules it holds). A process check's `plan` returns the
- * command for a change set, or `undefined` when nothing it reads was touched;
+ * command for a change set (an array, or `{ command, paths }` where it takes the paths of the change, which run in batches), or `undefined` when nothing it reads was touched;
  * `whole` is its form over the tree (`--all`), or a `cached` name of `lint:cached`.
  */
 export const checks = {
@@ -71,7 +74,7 @@ export const checks = {
     also: 'AGENTS.md: format with pnpm format',
     plan: ({ present }) => {
       const files = present.filter(formatted)
-      return files.length === 0 ? undefined : ['npx', 'oxfmt', '--check', ...files]
+      return files.length === 0 ? undefined : { command: ['npx', 'oxfmt', '--check'], paths: files }
     },
     whole: { cached: 'format' },
   },
@@ -126,7 +129,7 @@ export const checks = {
       const specs = specsTouching(present, touched)
       return specs.length === 0
         ? undefined
-        : ['npx', 'tsx', 'scripts/mutate.mjs', '--check', ...specs]
+        : { command: ['npx', 'tsx', 'scripts/mutate.mjs', '--check'], paths: specs }
     },
     whole: { cached: 'mutate' },
   },
@@ -146,7 +149,9 @@ export const checks = {
   'design-docs': {
     plan: ({ present }) => {
       const files = present.filter(path => path.startsWith('docs/design/') && path.endsWith('.md'))
-      return files.length === 0 ? undefined : ['node', 'scripts/design-docs-check.mjs', ...files]
+      return files.length === 0
+        ? undefined
+        : { command: ['node', 'scripts/design-docs-check.mjs'], paths: files }
     },
     whole: { command: ['node', 'scripts/design-docs-check.mjs', '--all'] },
   },
@@ -329,7 +334,9 @@ export const plan = ({ files, all = false, message, messages }) => {
               ? 'no message given (--message, --messages)'
               : 'the change touches nothing it reads',
         })
-      } else steps.push({ name, command })
+      } else if (Array.isArray(command) || typeof command === 'function') {
+        steps.push({ name, command })
+      } else steps.push({ name, ...command })
     }
   }
   return { steps, skipped }
@@ -386,8 +393,52 @@ export const readQuarantine = () =>
 const windows = process.platform === 'win32'
 const quote = arg => (/[\s"&|<>^()%!]/.test(arg) ? `"${arg.replace(/"/g, '\\"')}"` : arg)
 
+/** Under cmd.exe's 8,191-character line, with room for the shell's own prefix. */
+const LINE_LIMIT = 6000
+
+/**
+ * `command` followed by `paths`, as lines each no longer than `limit`: a long
+ * list of paths (a working tree of thousands of files) overflows the command
+ * line (ENAMETOOLONG). The tools take paths as arguments only (`oxfmt` reads no list file).
+ */
+export const batches = (command, paths, limit = LINE_LIMIT) => {
+  const lines = []
+  let current = []
+  let length = command.map(quote).join(' ').length
+  for (const path of paths) {
+    const added = quote(path).length + 1
+    if (current.length > 0 && length + added > limit) {
+      lines.push([...command, ...current])
+      current = []
+      length = command.map(quote).join(' ').length
+    }
+    current.push(path)
+    length += added
+  }
+  if (current.length > 0 || lines.length === 0) lines.push([...command, ...current])
+  return lines
+}
+
+/** The files a run is about: with `staged` (a commit's hook), what is staged and only that; otherwise what is staged, or, with nothing, the working tree's (read only then). */
+export const changeSet = ({ staged, commit, working }) =>
+  commit || staged.length > 0 ? staged : working()
+
+/** Runs `command` over `paths` in batches, the output kept; the first failing status is the result. */
+const exec = async (command, paths = []) => {
+  let status = 0
+  let output = ''
+  let seconds = 0
+  for (const line of batches(command, paths)) {
+    const done = await run(line)
+    if (status === 0) status = done.status
+    output += done.output
+    seconds += done.seconds
+  }
+  return { status, output, seconds }
+}
+
 /** Runs one command, its output kept; resolves to its status and output. */
-const exec = command =>
+const run = command =>
   new Promise(done => {
     const started = Date.now()
     const child = spawn(
@@ -503,6 +554,7 @@ const main = async () => {
     return 0
   }
   const all = args.includes('--all')
+  const commit = args.includes('--staged')
   const filesAt = args.indexOf('--files')
   const message =
     at('--message') ??
@@ -527,11 +579,13 @@ const main = async () => {
     source = `${files.length} named files`
   } else {
     const staged = stagedFiles()
-    files = staged.length > 0 ? staged : changedFiles({ since: at('--since') })
+    files = changeSet({ staged, commit, working: () => changedFiles({ since: at('--since') }) })
     source =
       staged.length > 0
         ? `${files.length} staged files`
-        : `${files.length} changed files in the working tree`
+        : commit
+          ? 'nothing staged'
+          : `${files.length} changed files in the working tree`
   }
 
   const { steps, skipped } = plan({ files, all, message, messages })
@@ -549,7 +603,9 @@ const main = async () => {
     ...processes.map(step => async () => [
       {
         name: step.name,
-        ...(typeof step.command === 'function' ? step.command() : await exec(step.command)),
+        ...(typeof step.command === 'function'
+          ? step.command()
+          : await exec(step.command, step.paths)),
       },
     ]),
   ]

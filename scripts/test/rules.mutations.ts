@@ -288,4 +288,31 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'a hook with nothing staged reads the working tree',
+    edits: [
+      {
+        file: gate,
+        find: 'commit || staged.length > 0 ? staged : working()',
+        replace: 'staged.length > 0 ? staged : working()',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a long list of paths goes to one command line',
+    edits: [{ file: gate, find: 'length + added > limit', replace: 'false' }],
+    tests,
+  },
+  {
+    name: 'the format check takes its paths on the command line',
+    edits: [
+      {
+        file: gate,
+        find: "{ command: ['npx', 'oxfmt', '--check'], paths: files }",
+        replace: "{ command: ['npx', 'oxfmt', '--check', ...files], paths: [] }",
+      },
+    ],
+    tests,
+  },
 ]

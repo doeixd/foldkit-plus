@@ -13,7 +13,16 @@ import { describe, expect, test } from 'vitest'
 import { messagesIn, problemsOf as messageProblems } from '../commit-message-check.mjs'
 import { CUTOFF, kindOf, problemsOf as docProblems } from '../design-docs-check.mjs'
 import { root } from '../changed-projects.mjs'
-import { checks, filesOf, plan, readQuarantine, rulesOf, verdict } from '../rules.mjs'
+import {
+  batches,
+  changeSet,
+  checks,
+  filesOf,
+  plan,
+  readQuarantine,
+  rulesOf,
+  verdict,
+} from '../rules.mjs'
 import { findingsOf, otherChange } from '../rules-attribute.mjs'
 import { CI_ONLY, REVIEW_ONLY, rules } from '../rules-table.mjs'
 
@@ -484,5 +493,49 @@ describe('the commit message (AGENTS.md "Fixing a finding", rule 42)', () => {
     } finally {
       rmSync(repo, { recursive: true, force: true })
     }
+  })
+})
+
+describe('a commit with nothing staged, and a change of thousands of files', () => {
+  const file = (path: string) => ({ path, exists: true })
+
+  test('a hook checks what is staged, and an empty commit reads no working tree', () => {
+    let read = 0
+    const working = () => {
+      read += 1
+      return [file('a.ts')]
+    }
+    expect(changeSet({ staged: [], commit: true, working })).toEqual([])
+    expect(read).toBe(0)
+    expect(changeSet({ staged: [file('b.ts')], commit: true, working })).toEqual([file('b.ts')])
+    expect(changeSet({ staged: [], commit: false, working })).toEqual([file('a.ts')])
+    expect(read).toBe(1)
+  })
+
+  test('the pre-commit hook asks for the commit, not the working tree', () => {
+    expect(read('.githooks/pre-commit')).toContain('rules.mjs --staged')
+  })
+
+  test('batches hold every path once, in order, each line within the limit', () => {
+    const paths = Array.from({ length: 3000 }, (_, at) => `packages/metakit/src/module${at}.ts`)
+    const command = ['npx', 'oxfmt', '--check']
+    const lines = batches(command, paths, 4000)
+    expect(lines.length).toBeGreaterThan(10)
+    expect(lines.flatMap(line => line.slice(command.length))).toEqual(paths)
+    for (const line of lines) {
+      expect(line.slice(0, command.length)).toEqual(command)
+      expect(line.join(' ').length).toBeLessThanOrEqual(4000)
+    }
+  })
+
+  test('no paths is one run of the command alone', () => {
+    expect(batches(['node', 'x.mjs'], [])).toEqual([['node', 'x.mjs']])
+  })
+
+  test('the format check takes its paths apart from its command', () => {
+    const files = Array.from({ length: 2500 }, (_, at) => file(`docs/zz/m${at}.json`))
+    const format = plan({ files }).steps.find(step => step.name === 'format')!
+    expect(format.command).toEqual(['npx', 'oxfmt', '--check'])
+    expect(format.paths).toHaveLength(2500)
   })
 })
