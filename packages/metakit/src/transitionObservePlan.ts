@@ -26,7 +26,7 @@ import { refusedForEquality } from './nodeText.js'
 import { isHeldList } from './pathStore.js'
 import { jsonOption, plainOption } from './plainOption.js'
 import { isPlainRecord } from './transitionObserveSchema.js'
-import { HoldPlan } from './writeHolds.js'
+import { HoldPlan, namesOf } from './writeHolds.js'
 import { compileHoldPlan } from './writeHoldsOf.js'
 
 // state: derived observed-replay plans cached per Schema AST so repeated calls walk each Schema once.
@@ -96,9 +96,10 @@ const fromHoldPlan = (plan: HoldPlan): ObservedPlan | undefined =>
       const restPlan = Option.isSome(rest) ? fromHoldPlan(rest.value) : undefined
       if (outFields.length === 0 && restPlan === undefined) return undefined
       if (restPlan === undefined) return { _tag: 'Fields', fields: outFields }
-      return known.size === 0
+      const names = namesOf(known)
+      return names.length === 0
         ? { _tag: 'Fields', fields: outFields, rest: restPlan }
-        : { _tag: 'Fields', fields: outFields, rest: restPlan, known: [...known] }
+        : { _tag: 'Fields', fields: outFields, rest: restPlan, known: names }
     },
     Variants: ({ tag, members }): ObservedPlan | undefined => {
       const outMembers: Array<readonly [unknown, ObservedPlan]> = []

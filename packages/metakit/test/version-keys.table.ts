@@ -76,6 +76,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '`takesExactly` moved from `variantWrite.ts` to `writeHoldsOf.ts`, beside the new `storesExactly`; only the checker and the prover (`abstract/`, `prove/`) call either, so no evaluation answers differently: no stored answer changes',
       },
+      {
+        version: '6',
+        hash: '067cd17210864212581e5573f464601f93f50ff892136866630028d7a2c121c2',
+        unchanged:
+          'the writer`s plan leaves out an own symbol key its place does not declare, as it left out a name (rows `Relation.withRows` attaches); a value holding one is outside `covers`, which every kept answer is about, and no step from a start in it writes one (a literal refuses such a value, and an input holding one is outside its domain); a printed plan names the same keys (`namesOf`): no stored answer changes',
+      },
     ],
   },
   {
@@ -217,6 +223,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the checker and the solver ask a literal written whole as the writer`s plan stores it (`storesExactly`), not as written (`takesExactly`); a value `takesExactly` took is stored as one it takes, so no True is withdrawn, and a step whose literal holds a key the write leaves out (#915), refused before and replayed to Unknown, is now proved; a store keeps only Trues: no stored answer changes',
       },
+      {
+        version: '+prove@7 1',
+        hash: 'c6e502848060ae9a73f4860416bc80a668f8f8a85a8072920157c5bed85f0d0a',
+        unchanged:
+          'the writer`s plan leaves out an own symbol key its place does not declare, as it left out a name (rows `Relation.withRows` attaches); a value holding one is outside `covers`, which a kept proof is about, and no literal the checker or the solver asks holds one (a literal refuses it): no stored answer changes',
+      },
     ],
   },
   {
@@ -355,6 +367,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'c62113a904c12fc1e0868dd29f5b4784ab1b5384798ea5ab7b9f35d049f2840c',
         unchanged:
           '`takesExactly` moved from `variantWrite.ts` to `writeHoldsOf.ts`, beside the new `storesExactly`; only the checker and the prover call either, so no pass lowers differently: no stored answer changes',
+      },
+      {
+        version: '2,3,2,3,2 metakit/lowered@2 metakit/lowered-structured@1 3',
+        hash: 'cc178e7955ebd5d13ae06575ba233a7e80c0a6e60bc308321020c5da532df0bb',
+        unchanged:
+          'the runtime`s `hold` leaves out an own symbol key a closed plan does not declare, as the writer`s plan does; a page imports the runtime and prints the same plan (`namesOf` names the same keys), so a kept lowering`s text is unchanged and runs the new `hold`: no stored answer changes',
       },
     ],
   },
@@ -527,6 +545,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'bd404f65891903140980ca5d8eb3b3e558a9e0d0cde99a57a9575c945d089d8d',
         unchanged:
           '#915 at `Path.set`: `Path.set` runs the writer`s plan (`writePlanOf`), and its light interpreter (`holdOptionAst`) and the resolver the keyed and set annotations carried for it (`findHoldPlanOf`, `holdPlanOf`, `SetListInfo.holdsOf`) are deleted; no evaluation, step, check or lowering runs `Path.set` on a Schema path (its callers in `src`, `prove/witness.ts` and `transitionObserve.ts`, write raw paths, which take no plan) or read that resolver, and no plan changes: no stored answer changes',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: '1331d3a281578bd2929dfd2e375367ee63feebb88cd0aa87784a12cbf76dc157',
+        unchanged:
+          'a `Fields` plan`s declared keys may hold a symbol, which the held pass prints through `namesOf`, the same names it printed before: no stored answer changes',
       },
     ],
   },

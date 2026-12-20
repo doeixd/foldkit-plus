@@ -182,11 +182,7 @@ const fieldsPlanOf = (
   const rest = Option.flatMap(indexRestType(member), type => planAt(type, ancestors))
   const closed = closes && member.indexSignatures.length === 0
   if (fields.length === 0 && Option.isNone(rest) && !closed) return Option.none()
-  const known = new Set(
-    member.propertySignatures.flatMap(property =>
-      typeof property.name === 'string' ? [property.name] : [],
-    ),
-  )
+  const known = new Set(member.propertySignatures.map(property => property.name))
   return Option.some(HoldPlan.Fields({ fields, rest, known, closed }))
 }
 
@@ -348,7 +344,7 @@ const valuePlanAt = (
         }
       }
       const fields: Array<readonly [string, HoldPlan]> = []
-      const known = new Set<string>(byName.keys())
+      const known = new Set(structs.flatMap(s => s.propertySignatures.map(prop => prop.name)))
       for (const [name, types] of byName) {
         const inner = agreedHoldPlan(types.map(type => planAt(type, nextAncestors)))
         if (Option.isSome(inner)) fields.push([name, inner.value])

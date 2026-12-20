@@ -18,8 +18,8 @@ export default [
     edits: [
       {
         file: '../src/writeHolds.ts',
-        find: '  if (closed) {\n    for (const key of Object.keys(record)) {',
-        replace: '  if (false) {\n    for (const key of Object.keys(record)) {',
+        find: '  if (closed) {\n    for (const key of ownKeys(record)) {',
+        replace: '  if (false) {\n    for (const key of ownKeys(record)) {',
       },
     ],
     tests,

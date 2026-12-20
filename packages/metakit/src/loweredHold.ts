@@ -11,6 +11,7 @@ import { storedPlace } from './loweredPlaces.js'
 import { heldOf } from './loweredScreen.js'
 import { isTable } from './loweredTable.js'
 import { plainOption } from './plainOption.js'
+import { ownKeys } from './platform.js'
 import type { KeyedTable } from './keyedTable.js'
 
 /**
@@ -324,8 +325,10 @@ const holdAt = (
         }
       }
       if (plan.closed === true) {
-        for (const key of Object.keys(record)) {
-          if (plan.known !== undefined && plan.known.includes(key)) continue
+        // A symbol key is never declared here (`Compile` refuses a Schema that declares one).
+        for (const key of ownKeys(record)) {
+          if (typeof key === 'string' && plan.known !== undefined && plan.known.includes(key))
+            continue
           next ??= { ...record }
           Reflect.deleteProperty(next, key)
         }

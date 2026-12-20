@@ -24,6 +24,7 @@ import { FieldHoldKey } from './nodeKey.js'
 import { textIdentity } from './nodeText.js'
 import { isTable, readerOf } from './loweredTable.js'
 import { isHeldList, readable, readAt } from './pathStore.js'
+import { ownKeys } from './platform.js'
 import type { VariantTag } from './transitionShape.js'
 import { isPlainRecord, type FieldHoldMeta, type Holds, type WriteHolds } from './writeHoldRun.js'
 
@@ -75,11 +76,14 @@ export type HoldPlan = Data.TaggedEnum<{
   Fields: {
     readonly fields: ReadonlyArray<readonly [string, HoldPlan]>
     readonly rest: Option.Option<HoldPlan>
-    readonly known: ReadonlySet<string>
+    readonly known: ReadonlySet<PropertyKey>
     /**
-     * A writer's plan of a struct with no index signature: a key outside
-     * `known` is one its Schema does not declare, and the write leaves it
-     * out, so no undeclared key enters committed state.
+     * A writer's plan of a struct with no index signature: an own key outside
+     * `known`, a name or a symbol, is one its Schema does not declare, and the
+     * write leaves it out, so no undeclared key enters committed state. Rows
+     * a relation attaches to a row (`Relation.withRows`, under the relation's
+     * symbol or its `<name` segment) are such keys: they are handed to a read,
+     * never stored in the row.
      */
     readonly closed: boolean
   }
@@ -518,11 +522,19 @@ const setOwn = (target: Record<string, unknown>, key: string, value: unknown): v
   }
 }
 
+/**
+ * The names of a `Fields` plan's declared keys that have a portable form,
+ * for a printed or wire plan: a symbol has none, and `Compile` refuses a
+ * Schema that declares one.
+ */
+export const namesOf = (known: ReadonlySet<PropertyKey>): ReadonlyArray<string> =>
+  [...known].filter((key): key is string => typeof key === 'string')
+
 const applyFieldsPlan = (
   value: unknown,
   fields: ReadonlyArray<readonly [string, HoldPlan]>,
   rest: Option.Option<HoldPlan>,
-  known: ReadonlySet<string>,
+  known: ReadonlySet<PropertyKey>,
   closed: boolean,
   previous: unknown,
   state: unknown,
@@ -581,7 +593,7 @@ const applyFieldsPlan = (
     }
   }
   if (closed) {
-    for (const key of Object.keys(record)) {
+    for (const key of ownKeys(record)) {
       if (known.has(key)) continue
       next ??= { ...record }
       Reflect.deleteProperty(next, key)
@@ -784,7 +796,7 @@ export const describeHoldPlan = (plan: HoldPlan): HoldPlanDescriptor =>
       _tag: 'Fields',
       fields: fields.map(([name, inner]) => [name, describeHoldPlan(inner)] as const),
       rest: Option.isSome(rest) ? describeHoldPlan(rest.value) : null,
-      known: [...known].sort(),
+      known: [...namesOf(known)].sort(),
       ...(closed ? { closed: true as const } : {}),
     }),
     Variants: ({ tag, members }): HoldPlanDescriptor => ({
