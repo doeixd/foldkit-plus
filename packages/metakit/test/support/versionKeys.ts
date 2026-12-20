@@ -7,7 +7,6 @@
  */
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { buildGraph, parseSources, reachableFrom } from './importGraph.js'
 
@@ -25,6 +24,8 @@ export interface VersionKey {
   readonly keys: string
   /** Modules whose code is hashed as they are, each by its path under `src`. */
   readonly files?: ReadonlyArray<string>
+  /** Folders (each ending in `/`) whose every module is hashed, so one added later is held too. */
+  readonly dirs?: ReadonlyArray<string>
   /** Modules whose code is hashed with every module they import at run time. */
   readonly roots?: ReadonlyArray<string>
   /** Versions whose closure this one rests on: their modules are left out, since their version stands for them. */
@@ -33,8 +34,6 @@ export interface VersionKey {
   readonly sites: ReadonlyArray<string>
   /** Oldest first. The last is the state the code and the version are held to. */
   readonly history: ReadonlyArray<VersionRecord>
-  /** A version held by a test of its own: it is checked there, and only listed here. */
-  readonly heldBy?: string
 }
 
 const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url))
@@ -98,10 +97,6 @@ export const readSource = (file: string): string => {
   return text
 }
 
-/** Whether a file of the test folder named `name` exists. */
-export const testFileExists = (name: string): boolean =>
-  existsSync(fileURLToPath(new URL(`../${name}`, import.meta.url)))
-
 /**
  * `text` without its comments, with each run of whitespace as one space.
  * Quoted and template text is kept as it is, so a `//` inside one is not a
@@ -137,7 +132,7 @@ export const codeOf = (text: string): string => {
 let graph: Map<string, string[]> | undefined
 const importGraph = () => (graph ??= buildGraph(parseSources(indexTree())))
 
-/** The modules a version's code is: its files, and the import closure of its roots minus what the versions it rests on stand for. */
+/** The modules a version's code is: its files, every module of its folders, and the import closure of its roots minus what the versions it rests on stand for. */
 export const modulesOf = (
   key: VersionKey,
   all: ReadonlyArray<VersionKey>,
@@ -145,6 +140,7 @@ export const modulesOf = (
 ): ReadonlyArray<string> => {
   const own = new Set(key.files ?? [])
   for (const root of key.roots ?? []) for (const file of reachableFrom(imports, root)) own.add(file)
+  for (const file of imports.keys()) if (key.dirs?.some(dir => file.startsWith(dir))) own.add(file)
   for (const id of key.through ?? []) {
     const lower = all.find(other => other.id === id)
     if (lower === undefined)

@@ -30,10 +30,17 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
   {
     id: 'prover',
     keys: 'every kept proof (`PROVER.version`): the solver encodings and the checker',
+    files: ['prove.ts'],
+    dirs: ['prove/', 'abstract/'],
     roots: ['prove.ts'],
+    through: ['evaluation'],
     sites: ['prove/evidence.ts#+prove@', 'prove/lowerTypes.ts#version-literal'],
-    history: [],
-    heldBy: 'prover-version.test.ts',
+    history: [
+      {
+        version: '+prove@7 1',
+        hash: '9485d75b8d606facaf6c4ba4cc72ffcb6b1b04de40a1ae9084499b4b97c90231',
+      },
+    ],
   },
   {
     id: 'pairs',
@@ -45,6 +52,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '+pairs@1',
         hash: '572b21d15ba6183896f2bcaafe212b3ddec6b1b20518d7b4b9bd85fd064e9f45',
+      },
+      {
+        version: '+pairs@1',
+        hash: '88fdaf52d35010a7c18378c5fb5c64d6c494b7f6ae37bbca651ccf33a0490c4c',
+        unchanged:
+          'pairs.ts and abstract/replay.ts changed with #891 (the replay`s domain moved onto covers), which kept prove@7: it moves a Sat`s replay between False and Unknown only, and a store keeps only a True',
       },
     ],
   },
@@ -108,6 +121,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '05b35a8919f40aa07ae3600473348197797fbd435231e2fe59cbd2fe83244d34',
         unchanged:
           "the step's copy keeps a None of its own, equal to Effect's: no pass's output changes",
+      },
+      {
+        version: '2,2,2 2',
+        hash: '7473d22606701bfb1babdd3108eafa7df0a6fae5701ac7a7b3ae54a491f3e309',
+        unchanged:
+          'abstract/replay.ts and abstract/readers.ts changed with #891 (the prover`s replay asks covers); no SQL pass reads them for its output',
       },
     ],
   },

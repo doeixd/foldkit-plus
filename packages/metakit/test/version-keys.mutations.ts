@@ -26,6 +26,28 @@ export default [
     tests,
   },
   {
+    name: "the prover's reader version moves without a record",
+    edits: [
+      {
+        file: '../src/prove/evidence.ts',
+        find: '  version: `${PACKAGE_VERSION}+prove@7`,',
+        replace: '  version: `${PACKAGE_VERSION}+prove@8`,',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "the solver's lowering pass moves without a record",
+    edits: [
+      {
+        file: '../src/prove/lowerTypes.ts',
+        find: "export const z3LowerPass: PassMeta = { id: 'metakit.z3.lower', version: 1 }",
+        replace: "export const z3LowerPass: PassMeta = { id: 'metakit.z3.lower', version: 2 }",
+      },
+    ],
+    tests,
+  },
+  {
     name: 'a version is deleted from the table',
     edits: [
       {
@@ -54,6 +76,17 @@ export default [
         file: './support/versionKeys.ts',
         find: 'for (const file of modulesOf(lower, all, imports)) own.delete(file)',
         replace: 'for (const file of modulesOf(lower, all, imports)) own.add(file)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a folder a row names holds only the modules its roots import',
+    edits: [
+      {
+        file: './support/versionKeys.ts',
+        find: 'if (key.dirs?.some(dir => file.startsWith(dir))) own.add(file)',
+        replace: 'if (false) own.add(file)',
       },
     ],
     tests,

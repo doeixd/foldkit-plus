@@ -9,6 +9,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { EVALUATION_VERSION } from '../src/evaluationVersion.js'
+import { PROVER } from '../src/prove/evidence.js'
+import { z3LowerPass } from '../src/prove/lowerTypes.js'
 import { versionKeys, notKeys } from './version-keys.table.js'
 import {
   codeHash,
@@ -16,7 +18,6 @@ import {
   indexSources,
   modulesOf,
   readSource,
-  testFileExists,
   scanSites,
   siteValue,
   sourceFiles,
@@ -26,7 +27,7 @@ import {
 } from './support/versionKeys.js'
 
 describe('every version that keys a stored answer is held to its code', () => {
-  for (const key of versionKeys.filter(key => key.heldBy === undefined)) {
+  for (const key of versionKeys) {
     it(key.id, () => {
       const stale = staleness(key, versionKeys)
       if (stale === undefined) return
@@ -45,12 +46,6 @@ describe('every version that keys a stored answer is held to its code', () => {
       ).toEqual([])
     })
   }
-
-  it('a row held by a test of its own names a test that exists', () => {
-    for (const key of versionKeys.filter(key => key.heldBy !== undefined)) {
-      expect(testFileExists(key.heldBy!), key.id).toBe(true)
-    }
-  })
 })
 
 describe('the table holds every version written in src', () => {
@@ -73,8 +68,18 @@ describe('the table holds every version written in src', () => {
       for (const lower of key.through ?? [])
         expect(ids, `${key.id} rests on ${lower}`).toContain(lower)
       expect(key.through ?? []).not.toContain(key.id)
-      expect(key.files !== undefined || key.roots !== undefined, `${key.id} has no code`).toBe(true)
+      expect(
+        key.files !== undefined || key.roots !== undefined || key.dirs !== undefined,
+        `${key.id} has no code`,
+      ).toBe(true)
     }
+  })
+
+  it('reads the prover`s version from the sites it is written in', () => {
+    const prover = versionKeys.find(key => key.id === 'prover')!
+    expect(PROVER.version.endsWith(siteValue('prove/evidence.ts#+prove@'))).toBe(true)
+    expect(String(z3LowerPass.version)).toBe(siteValue('prove/lowerTypes.ts#version-literal'))
+    expect(prover.sites).toHaveLength(2)
   })
 
   it('reads the evaluator`s version from the one site it is written in', () => {
@@ -146,6 +151,15 @@ describe('the mechanism', () => {
     const below = new Set(modulesOf(sample('evaluation'), versionKeys))
     expect(rest.filter(file => below.has(file))).toEqual([])
     expect(rest).toContain('compileJsPipeline.ts')
+  })
+
+  it('holds every module of a folder a row names, imported or not', () => {
+    const modules = modulesOf(sample('prover'), versionKeys)
+    const folder = sourceFiles().filter(
+      file => file.startsWith('prove/') || file.startsWith('abstract/'),
+    )
+    expect(folder.filter(file => !modules.includes(file))).toEqual([])
+    expect(modules).toContain('prove.ts')
   })
 
   it('refuses a code change with no new version, and a repeat without a reason', () => {
