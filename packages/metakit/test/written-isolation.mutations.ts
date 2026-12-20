@@ -44,8 +44,8 @@ export default [
     edits: [
       {
         file: forms,
-        find: 'return ownExactly(value, []) ? Option.none() : new Stop<Segment>([], undefined)',
-        replace: 'return Option.none()',
+        find: '    if (!ownExactly(value, [])) return new Stop<Segment>([], undefined)',
+        replace: '',
       },
     ],
     tests: cases,

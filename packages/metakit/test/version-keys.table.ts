@@ -80,6 +80,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '2,2,2,2,2 metakit/lowered@1 metakit/lowered-structured@1 2',
         hash: '1fbf6fb5267f751b37d27f2b78fc532a2b0b79456a349720d6d7115a15ab7c0d',
       },
+      {
+        version: '2,2,2,2,2 metakit/lowered@1 metakit/lowered-structured@1 2',
+        hash: '464a74ef3fcedf750cb7a23c3876af52b6f17af2571879f82c2541193becf6a5',
+        unchanged:
+          "the step's copy keeps a None of its own, equal to Effect's: no pass's output changes",
+      },
     ],
   },
   {
@@ -96,6 +102,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,2,2 2',
         hash: 'f03db71583fc04f7b5a6009a8e6184cb7e858a566fe36f8dad63d29a2e0b7954',
+      },
+      {
+        version: '2,2,2 2',
+        hash: '05b35a8919f40aa07ae3600473348197797fbd435231e2fe59cbd2fe83244d34',
+        unchanged:
+          "the step's copy keeps a None of its own, equal to Effect's: no pass's output changes",
       },
     ],
   },
@@ -126,6 +138,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
     history: [
       { version: '1', hash: 'db8632f8f5f769e88f964ea8922cc8343690b38df43f346041b560a400dd933d' },
       { version: '2', hash: '57cfb6f346eeff9016e27fea44dbb8550dcf8bfd4513de8c137c0cc9314682f3' },
+      {
+        version: '2',
+        hash: '5e25adeb2a300d06ff2df7ee893f401adeff0e5dac5c4d8d4961c465e5656e82',
+        unchanged:
+          "the step's copy keeps a None of its own, equal to Effect's: no pass's output changes",
+      },
     ],
   },
   {

@@ -196,7 +196,11 @@ const optionCopy = (
   state: Copying,
 ): unknown => {
   if (proto === noneProto) {
-    return ownExactly(value, []) ? Option.none() : new Stop<Segment>([], undefined)
+    if (!ownExactly(value, [])) return new Stop<Segment>([], undefined)
+    // A `None` of the copy's own, frozen and `made`, as the lowered copy keeps one: Effect's
+    // shared `Option.none()` can be given an own key by anyone, so a state holding it would never
+    // be `made` and every step would check it again whole.
+    return ours.has(value) ? value : keep(create(noneProto), true, state)
   }
   const held = ownExactly(value, ['value']) ? dataAt(value, 'value') : undefined
   // An `Option` is named through the value it holds.
