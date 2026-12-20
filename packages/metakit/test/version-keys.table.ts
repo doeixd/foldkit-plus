@@ -40,6 +40,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '+prove@7 1',
         hash: '9485d75b8d606facaf6c4ba4cc72ffcb6b1b04de40a1ae9084499b4b97c90231',
       },
+      {
+        version: '+prove@7 1',
+        hash: '266e0b0ddce2e04cf90ce7575797b871b75bd7a02873aeb759418b6e845f18c0',
+        unchanged:
+          'only the pairs reader version in pairsEvidence.ts changed (+pairs@1 to +pairs@2); the module is in the closure of prove.ts and a pair`s evidence key carries it and a prover proof`s key does not',
+      },
     ],
   },
   {
@@ -57,7 +63,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '+pairs@1',
         hash: '88fdaf52d35010a7c18378c5fb5c64d6c494b7f6ae37bbca651ccf33a0490c4c',
         unchanged:
-          'pairs.ts and abstract/replay.ts changed with #891 (the replay`s domain moved onto covers), which kept prove@7: it moves a Sat`s replay between False and Unknown only, and a store keeps only a True',
+          'pairs.ts changed with #891 (a drawn replacement is kept by covers, not Schema.is), which can change the inputs a walk samples and so a stored answer: +pairs@2 follows this record',
+      },
+      {
+        version: '+pairs@2',
+        hash: '88fdaf52d35010a7c18378c5fb5c64d6c494b7f6ae37bbca651ccf33a0490c4c',
       },
     ],
   },
@@ -126,7 +136,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '2,2,2 2',
         hash: '7473d22606701bfb1babdd3108eafa7df0a6fae5701ac7a7b3ae54a491f3e309',
         unchanged:
-          'abstract/replay.ts and abstract/readers.ts changed with #891 (the prover`s replay asks covers); no SQL pass reads them for its output',
+          'abstract/replay.ts gained an export (`outside`) and abstract/readers.ts a re-export of it and of `covers`, for #891; the SQL passes import readers.ts for `structsOf` alone, and can.ts changed in comments only',
       },
     ],
   },
