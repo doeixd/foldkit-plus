@@ -901,6 +901,8 @@ describe('agreement between Machine.applyObserved and lowered/observed', () => {
     expect(externals).toEqual([])
     expect(inputs.sort()).toEqual([
       '<stdin>',
+      // The key kernel's Effect-free half: a key's text and the refusal of two rows of one key (#900).
+      'src/keyRow.ts',
       'src/keyedIndex.ts',
       'src/keyedTable.ts',
       'src/keyedTree.ts',
@@ -913,6 +915,8 @@ describe('agreement between Machine.applyObserved and lowered/observed', () => {
       'src/loweredTable.ts',
       // The functions the table's records are asked through, captured at load (row 243).
       'src/platform.ts',
+      // Whether text is portable, the one answer every reader asks (#899).
+      'src/portable.ts',
     ])
   })
 })

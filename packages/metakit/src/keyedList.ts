@@ -18,6 +18,7 @@
 import { Equal, Hash, Inspectable, Option, Pipeable, Predicate } from 'effect'
 import type { Schema } from 'effect'
 import type { SelectedKey, StructuredKey } from './keySelection.js'
+import { distinctKeys, duplicateKey, type KeyRefusals, scalarKey } from './keyRow.js'
 import {
   appended,
   entryAt,
@@ -53,11 +54,10 @@ import { HeldListId, type HeldList } from './pathStore.js'
 import {
   add,
   append,
-  asJson,
-  asText,
   every,
   freeze,
   hasOwn,
+  isArray,
   isInteger,
   map,
   marks,
@@ -65,7 +65,6 @@ import {
   min,
   same,
   scratch,
-  seen,
   trunc,
 } from './platform.js'
 import { hasNul } from './portable.js'
@@ -90,17 +89,15 @@ export type KeyedArray<E, K extends string = string, Q = unknown> = ReadonlyArra
  * well-formed, -0 as 0, an `Option` as its value or null. Refused where
  * `eq.is` refuses (NaN, text holding a NUL) and for a value that is no scalar.
  */
-const keyFrom = (raw: unknown, structured?: StructuredKey): unknown => {
-  if (structured !== undefined) return structured.encode(raw)
-  const value = readable(raw)
-  if (value === undefined || value === null) return null
-  if (typeof value === 'string')
-    return hasNul(value) ? unportable('keyed') : wellFormed(value)
-  // Written so NaN is refused: it is the one number not equal to itself.
-  if (typeof value === 'number') return value === value ? value + 0 : unordered('keyed')
-  if (typeof value === 'boolean') return value
-  return illTyped('keyed', 'a scalar key', value)
-}
+const keyFrom = (raw: unknown, structured?: StructuredKey): unknown =>
+  structured !== undefined ? structured.encode(raw) : scalarKey(readable(raw), keyRefusals)
+
+/** How evaluation refuses a scalar key no row may hold (`keyRow.scalarKey`). */
+const keyRefusals: KeyRefusals<Refusal> = /* @__PURE__ */ freeze({
+  text: (text: string) => (hasNul(text) ? unportable('keyed') : wellFormed(text)),
+  nan: () => unordered('keyed'),
+  notScalar: (value: unknown) => illTyped('keyed', 'a scalar key', value),
+})
 
 export const rowKey = (row: unknown, field: string, structured?: StructuredKey): unknown =>
   structured !== undefined
@@ -111,12 +108,7 @@ export const rowKey = (row: unknown, field: string, structured?: StructuredKey):
           : undefined,
       )
 
-const duplicate = (field: string, key: unknown): Refusal =>
-  new Refusal({
-    reason: 'duplicate-key',
-    at: 'keyed',
-    detail: `two rows would hold the key ${typeof key === 'string' ? asJson(key) : asText(key)} on field "${field}"`,
-  })
+const duplicate = (field: string, key: unknown): Refusal => new Refusal(duplicateKey(field, key))
 
 const notARow = (row: unknown): Refusal => illTyped('keyed', 'a record', row)
 
@@ -369,19 +361,20 @@ export const keyedFromRows = <Row, K extends string, Q = unknown>(
   // Read by index, each row once, into lists of this module's own: a caller's array may read otherwise.
   const held = scratch<Row>()
   for (let at = 0, length = rows.length; at < length; at++) add(held, rows[at]!)
-  const keys = scratch<unknown>()
-  const found = seen()
   let agrees = true
-  for (let at = 0; at < held.length; at++) {
-    const row = held[at]!
-    agrees &&= keyReadAgrees(row, keyField, structured)
-    const key =
-      typeof row !== 'object' || row === null ? notARow(row) : rowKey(row, keyField, structured)
-    if (isRefusal(key)) return key
-    if (found.has(key)) return duplicate(keyField, key)
-    found.add(key)
-    add(keys, key)
-  }
+  const keys = distinctKeys(
+    keyField,
+    held,
+    row => {
+      agrees &&= keyReadAgrees(row, keyField, structured)
+      return typeof row !== 'object' || row === null
+        ? notARow(row)
+        : rowKey(row, keyField, structured)
+    },
+    isRefusal,
+  )
+  if (isRefusal(keys)) return keys
+  if (!isArray(keys)) return new Refusal(keys)
   const parts = partsOf(keys, held)
   const made = new Keyed<Row, K, Q>(keyField, parts[0], parts[1], structured)
   if (agrees) keyedByRows.add(made)

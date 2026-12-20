@@ -1,14 +1,20 @@
 /**
- * The functions a structured key (`Key.by`) carries into a step: reading a
- * row's key, its text, and whether a write left it. A keyed list's copy and
- * its checks call them while a caller's value is being read, so they read
- * lists by index and call only the built-ins `platform.ts` captured at load
+ * A row's key in a step, for every reader: a scalar key as `eq.is` compares
+ * it (`scalarKey`), a structured key's text and reads (`keyText`,
+ * `keyRowOf`), and the refusal of two rows holding one key (`distinctKeys`,
+ * `duplicateKey`). It imports no Effect, so evaluation and the compiled
+ * step's runtime (`@doeixd/metakit/lowered`) both call it, each making the
+ * refusals in its own refusal class. A keyed list's copy and its checks call
+ * it while a caller's value is being read, so it reads lists by index and
+ * calls only the built-ins `platform.ts` captured at load
  * (`test/check-builtins.test.ts`). A key's text is its canonical JSON, written
  * here: Effect's encoder only says whether the Schema admits the key, so a
  * built-in replaced under it can refuse a key but never give two keys one text.
  */
 import {
+  add,
   asJson,
+  asText,
   hasOwn,
   isFiniteNumber,
   isArray,
@@ -16,9 +22,73 @@ import {
   ownNames,
   put,
   same,
+  scratch,
+  seen,
   every,
 } from './platform.js'
 import type { SelectorShape } from './keySelection.js'
+
+/** How a reader refuses a value no row may hold as its key, in its own refusal class. */
+export interface KeyRefusals<R> {
+  /** Text as a key holds it (each lone surrogate as U+FFFD), or its refusal (text holding a NUL). */
+  readonly text: (text: string) => string | R
+  /** The refusal of NaN, which equals no key. */
+  readonly nan: () => R
+  /** The refusal of a value that is no scalar. */
+  readonly notScalar: (value: unknown) => R
+}
+
+/**
+ * The scalar key `value` is, as `eq.is` compares it: null for none, text as
+ * `refusals.text` holds it (well-formed), `-0` as `0`, a boolean; refused for
+ * NaN and for a value that is no scalar. `value` is what the reader reads at
+ * the key field (what an Effect `Option` holds, null for a `None`).
+ */
+export const scalarKey = <R>(
+  value: unknown,
+  refusals: KeyRefusals<R>,
+): string | number | boolean | null | R => {
+  if (value === undefined || value === null) return null
+  if (typeof value === 'string') return refusals.text(value)
+  // Written so NaN is refused: it is the one number not equal to itself.
+  if (typeof value === 'number') return value === value ? value + 0 : refusals.nan()
+  if (typeof value === 'boolean') return value
+  return refusals.notScalar(value)
+}
+
+/** The refusal of two rows that would hold `key` on `field`, as its parts: each reader makes it in its own refusal class. */
+export const duplicateKey = (
+  field: string,
+  key: unknown,
+): { readonly reason: 'duplicate-key'; readonly at: 'keyed'; readonly detail: string } => ({
+  reason: 'duplicate-key',
+  at: 'keyed',
+  detail: `two rows would hold the key ${typeof key === 'string' ? asJson(key) : asText(key)} on field "${field}"`,
+})
+
+/**
+ * The key of each of `rows` in order, read by `keyOf`, compared as a keyed
+ * list compares them (a key is a scalar `scalarKey` gave or a structured
+ * key's text, so same-value is `eq.is`); the first key `refused` names, as
+ * it is; or, where two rows read one key, the refusal of it on `field`.
+ */
+export const distinctKeys = <R>(
+  field: string,
+  rows: ReadonlyArray<unknown>,
+  keyOf: (row: unknown) => unknown,
+  refused: (key: unknown) => key is R,
+): Array<unknown> | R | ReturnType<typeof duplicateKey> => {
+  const keys = scratch<unknown>()
+  const found = seen()
+  for (let at = 0; at < rows.length; at++) {
+    const key = keyOf(rows[at])
+    if (refused(key)) return key
+    if (found.has(key)) return duplicateKey(field, key)
+    found.add(key)
+    add(keys, key)
+  }
+  return keys
+}
 
 /** What a structured key reads and writes in a step. */
 interface KeyRow {

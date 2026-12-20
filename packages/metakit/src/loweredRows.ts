@@ -18,7 +18,7 @@ import {
 } from './keyedTable.js'
 import { ABSENT, ill, isRefusal, Refusal, refusalOf } from './loweredBase.js'
 import { storedPlace } from './loweredPlaces.js'
-import { heldOf, keyFrom, rowKey } from './loweredScreen.js'
+import { duplicate, heldOf, keyFrom, keysOf, rowKey } from './loweredScreen.js'
 import { plainOption } from './loweredOption.js'
 import { append, elementOf } from './loweredOps.js'
 import { readerOf, setTableBuilder } from './loweredTable.js'
@@ -167,13 +167,6 @@ export const keyOf = (value: unknown): unknown => {
   return key === null || isRefusal(key) ? undefined : key
 }
 
-const duplicate = (field: string, key: unknown): Refusal =>
-  new Refusal(
-    'duplicate-key',
-    'keyed',
-    `two rows would hold the key ${typeof key === 'string' ? JSON.stringify(key) : String(key)} on field "${field}"`,
-  )
-
 /** How a table reads a row's key: by its field, or by the declaration a `Key.by` list was made with. */
 type KeyedBy = Pick<KeyedTable, 'keyField' | 'structured'>
 
@@ -316,14 +309,7 @@ const setOwn = (target: Record<string, unknown>, key: string, value: unknown): v
 
 const buildKeyed = (by: KeyedBy, rows: ReadonlyArray<unknown>): KeyedTable => {
   setTableBuilder(tableByField)
-  const keys: Array<unknown> = []
-  const seen = new Set<unknown>()
-  for (const row of rows) {
-    const key = writtenKey(row, by)
-    if (seen.has(key)) throw duplicate(by.keyField, key)
-    seen.add(key)
-    keys.push(key)
-  }
+  const keys = keysOf(by.keyField, rows, row => writtenKey(row, by))
   return new KeyedTable(by.keyField, ...partsOf(keys, rows), by.structured)
 }
 

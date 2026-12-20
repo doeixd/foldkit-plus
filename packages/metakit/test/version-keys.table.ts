@@ -113,6 +113,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'machineMake.ts asks the kernel`s same, now published in /build, where it asked the referee (#893): the two agree on the plain values it compares; no kept proof is of a composition',
       },
+      {
+        version: '+prove@7 1',
+        hash: '33e9bb70d9f32fb6c0ae7e664e585ac688d87dd6403f7138d5cb89ea9d283457',
+        unchanged:
+          'key identity reads one kernel (`keyRow.ts`, #900): evaluation`s scalar key, key text and duplicate refusal are what they were (the refusal`s words were already the kernel`s), Machine.each`s duplicate refusal now names the key as a keyed list reads it, a path no Keyed or admitted start reaches, and Arr.keyed`s decode issue reads in the kernel`s words, a Schema message no key stores',
+      },
     ],
   },
   {
@@ -135,6 +141,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '+pairs@2',
         hash: '88fdaf52d35010a7c18378c5fb5c64d6c494b7f6ae37bbca651ccf33a0490c4c',
+      },
+      {
+        version: '+pairs@2',
+        hash: '86ecd0df9732ad19bb66a0f093b118a825eb3e71c0d6813120f45c1c336af478',
+        unchanged:
+          'key identity reads one kernel (`keyRow.ts`, #900): evaluation`s scalar key, key text and duplicate refusal are what they were (the refusal`s words were already the kernel`s), Machine.each`s duplicate refusal now names the key as a keyed list reads it, a path no Keyed or admitted start reaches, and Arr.keyed`s decode issue reads in the kernel`s words, a Schema message no key stores',
       },
     ],
   },
@@ -194,6 +206,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'EVALUATION_VERSION 4 (#915) is part of every key this row`s answers are kept under (`proofKey` for a kept proof, `Target.identity` for a lowering), so each answer kept before is retired by it; this row`s code moved with the writer`s plan that leaves an undeclared key out (`closed`, the row-local keyed path, a migration held by that plan)',
       },
+      {
+        version: '2,2,2,2,2 metakit/lowered@1 metakit/lowered-structured@1 2',
+        hash: '7332fe6bbb2e1b0aeda0d7a081f8c8fe4522fd3946c41c8c7b31c4351bfb777a',
+        unchanged:
+          'the lowered runtime reads keys by the kernel (`keyRow.ts`, #900): no pass prints other code, and the runtime`s contract keeps every export; at run time a key field holding an Effect Option is read by its value and a key that is no scalar is refused ill-typed, as evaluation does, answers a step computes and no store keeps',
+      },
     ],
   },
   {
@@ -250,8 +268,13 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,2,2 2',
         hash: '277439c87c546f8ae5803ef97a7dda91f000457aa8b334184ad4b1caf8745607',
+        unchanged: 'build.ts also exports the kernel`s same (#893); no SQL pass calls it',
+      },
+      {
+        version: '2,2,2 2',
+        hash: 'a0893082e7c9054df981ab0c9587c9000321cb9905edfd66c8aafa420b1a2f45',
         unchanged:
-          'build.ts also exports the kernel`s same (#893); no SQL pass calls it',
+          'key identity reads one kernel (`keyRow.ts`, #900): evaluation`s scalar key, key text and duplicate refusal are what they were (the refusal`s words were already the kernel`s), Machine.each`s duplicate refusal now names the key as a keyed list reads it, a path no Keyed or admitted start reaches, and Arr.keyed`s decode issue reads in the kernel`s words, a Schema message no key stores',
       },
     ],
   },
@@ -294,6 +317,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'd32c3ce274629543f40325a14e23e9875c9aa74590a3fc461d82fa5ec4700fd5',
         unchanged:
           'EVALUATION_VERSION 4 (#915) is part of every key this row`s answers are kept under (`proofKey` for a kept proof, `Target.identity` for a lowering), so each answer kept before is retired by it; this row`s code moved with the writer`s plan that leaves an undeclared key out (`closed`, the row-local keyed path, a migration held by that plan)',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: 'e4dd5cbf822c5107af4c2a436ee4ef6abfdaf3468616d323e79b708ed0d1a285',
+        unchanged:
+          'key identity reads one kernel (`keyRow.ts`, #900): evaluation`s scalar key, key text and duplicate refusal are what they were (the refusal`s words were already the kernel`s), Machine.each`s duplicate refusal now names the key as a keyed list reads it, a path no Keyed or admitted start reaches, and Arr.keyed`s decode issue reads in the kernel`s words, a Schema message no key stores',
       },
     ],
   },
@@ -341,6 +370,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'e19df7d1adf70b9e58f991cf517b6a29200f73fc3ab58cfcced15272d37f4bbb',
         unchanged:
           'build.ts also exports the kernel`s same (#893); the write-check pass does not call it',
+      },
+      {
+        version: '2',
+        hash: 'ea9944bca7dbbf33a7c742f39383f9025864445b2c7d033c7c469842d1dc86b5',
+        unchanged:
+          'key identity reads one kernel (`keyRow.ts`, #900): evaluation`s scalar key, key text and duplicate refusal are what they were (the refusal`s words were already the kernel`s), Machine.each`s duplicate refusal now names the key as a keyed list reads it, a path no Keyed or admitted start reaches, and Arr.keyed`s decode issue reads in the kernel`s words, a Schema message no key stores',
       },
     ],
   },

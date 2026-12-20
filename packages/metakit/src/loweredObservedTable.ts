@@ -2,8 +2,8 @@
  * Cold-page keyed-table codecs, hold-plan rehydration, and plain-`Option`
  * helpers for `@doeixd/metakit/lowered/observed`.
  *
- * Imports nothing from Effect: only `keyedTable`, the lowered runtime and
- * `portable.ts`.
+ * Imports nothing from Effect: only `keyedTable`, the lowered runtime, the
+ * key kernel's Effect-free half (`keyRow.ts`) and `portable.ts`.
  */
 import {
   entryAt,
@@ -15,8 +15,9 @@ import {
   rowAt,
   type Parts,
 } from './keyedTable.js'
-import { ill, isPlain, isRefusal, Refusal } from './loweredBase.js'
-import { equalityRefusal, heldOf } from './loweredScreen.js'
+import { keyText } from './keyRow.js'
+import { ill, isPlain, isRefusal } from './loweredBase.js'
+import { heldOf, keyFrom, keysOf, refusalFrom } from './loweredScreen.js'
 import {
   effectOption,
   jsonOption,
@@ -25,7 +26,7 @@ import {
   type OptionRead,
   type PlainOption,
 } from './loweredOption.js'
-import { hasNul, holdsLoneSurrogate, wellFormed } from './portable.js'
+import { hasNul, holdsLoneSurrogate } from './portable.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
 
 /** Which row fields form a structured key (`Key.by`), as plain JSON data. */
@@ -168,8 +169,6 @@ const setOwn = (target: Record<string, unknown>, key: string, value: unknown): v
 // state: structured key selectors carried for cold-page `KeyedTable`s built without Effect's `Key.by`; dies with each table.
 const selectors = new WeakMap<KeyedTable, KeySelectorShape>()
 
-const byCodeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
-
 export const readOwn = (value: object, field: string): unknown =>
   Object.hasOwn(value, field) ? (value as Readonly<Record<string, unknown>>)[field] : undefined
 
@@ -196,39 +195,25 @@ export const unwrapSome = (value: unknown): unknown => {
   return option === undefined || option.read === 'none' ? NOT_SOME : heldOf('keyed', option)
 }
 
-/** The canonical key string for a structured key value, matching `Key.encode` (`hash.ts` canonical JSON with `-0` as `0`). */
-export const canonicalKey = (value: unknown): string | undefined => {
-  if (typeof value === 'string') {
-    if (hasNul(value) || holdsLoneSurrogate(value)) return undefined
-    return JSON.stringify(value)
-  }
-  if (typeof value === 'number') {
-    if (!Number.isFinite(value)) return undefined
-    return JSON.stringify(value + 0)
-  }
-  if (typeof value === 'boolean') return value ? 'true' : 'false'
-  if (Array.isArray(value)) {
-    const out: Array<string> = []
-    for (let i = 0; i < value.length; i++) {
-      const part = canonicalKey(value[i])
-      if (part === undefined) return undefined
-      out.push(part)
-    }
-    return `[${out.join(',')}]`
-  }
-  if (typeof value === 'object' && value !== null && isPlain(value)) {
-    const record = value as Readonly<Record<string, unknown>>
-    const keys = Object.keys(record).sort(byCodeUnits)
-    const out: Array<string> = []
-    for (const key of keys) {
-      const part = canonicalKey(record[key])
-      if (part === undefined) return undefined
-      out.push(`${JSON.stringify(key)}:${part}`)
-    }
-    return `{${out.join(',')}}`
-  }
-  return undefined
+/**
+ * Whether `value` is data some admitted key Schema gives: text holding no NUL
+ * and no lone surrogate, a finite number, a boolean, and a list or a plain
+ * record of these. A lowered plan carries no key Schema to ask, so this is
+ * what `Key.by`'s admission (`keyAdmission.ts`) promises of every key.
+ */
+export const isKeyData = (value: unknown): boolean => {
+  if (typeof value === 'string') return !(hasNul(value) || holdsLoneSurrogate(value))
+  if (typeof value === 'number') return Number.isFinite(value)
+  if (typeof value === 'boolean') return true
+  if (Array.isArray(value)) return value.every(isKeyData)
+  if (typeof value === 'object' && value !== null && isPlain(value))
+    return Object.values(value).every(isKeyData)
+  return false
 }
+
+/** A structured key's text (`keyRow.keyText`, the reference's), or undefined for a value no admitted key Schema gives. */
+export const canonicalKey = (value: unknown): string | undefined =>
+  isKeyData(value) ? keyText(value) : undefined
 
 export const selectorId = (selector: KeySelectorShape): string => {
   if ('field' in selector) return JSON.stringify({ field: selector.field })
@@ -236,31 +221,14 @@ export const selectorId = (selector: KeySelectorShape): string => {
   return JSON.stringify({ struct: selector.struct })
 }
 
-export const readSelector = (selector: KeySelectorShape, row: object): unknown => {
+const readSelector = (selector: KeySelectorShape, row: object): unknown => {
   if ('field' in selector) return readOwn(row, selector.field)
   if ('tuple' in selector) return selector.tuple.map(field => readOwn(row, field))
   return Object.fromEntries(selector.struct.map(([name, field]) => [name, readOwn(row, field)]))
 }
 
-export const duplicate = (field: string, key: unknown): Refusal =>
-  new Refusal(
-    'duplicate-key',
-    'keyed',
-    `two rows would hold the key ${typeof key === 'string' ? JSON.stringify(key) : String(key)} on field "${field}"`,
-  )
-
-const scalarKeyFrom = (raw: unknown): unknown => {
-  if (raw === undefined || raw === null) return null
-  const refused = equalityRefusal('keyed', raw)
-  if (refused !== undefined) return refused
-  if (typeof raw === 'string') return wellFormed(raw)
-  if (typeof raw === 'number') return raw + 0
-  if (typeof raw === 'boolean') return raw
-  return ill('keyed', 'a scalar key', raw)
-}
-
 export const scalarLookupKey = (raw: unknown): unknown => {
-  const key = scalarKeyFrom(raw)
+  const key = keyFrom(raw)
   return key === null || isRefusal(key) ? undefined : key
 }
 
@@ -281,21 +249,41 @@ const writtenScalarKey = (row: unknown, field: string): unknown => {
   if (row === null || typeof row !== 'object') throw ill('keyed', 'a record', row)
   const raw = readOwn(row, field)
   const inner = unwrapSome(raw)
-  const key = scalarKeyFrom(inner !== NOT_SOME ? inner : isOptionShape(raw) ? null : raw)
+  const key = keyFrom(inner !== NOT_SOME ? inner : isOptionShape(raw) ? null : raw)
   if (isRefusal(key)) throw key
   return key
 }
 
-const keyedScalar = (field: string, rows: ReadonlyArray<unknown>): KeyedTable => {
-  const keys: Array<unknown> = []
-  const seen = new Set<unknown>()
-  for (const row of rows) {
-    const key = writtenScalarKey(row, field)
-    if (seen.has(key)) throw duplicate(field, key)
-    seen.add(key)
-    keys.push(key)
-  }
-  return new KeyedTable(field, ...partsOf(keys, rows))
+const keyedScalar = (field: string, rows: ReadonlyArray<unknown>): KeyedTable =>
+  new KeyedTable(
+    field,
+    ...partsOf(
+      keysOf(field, rows, row => writtenScalarKey(row, field)),
+      rows,
+    ),
+  )
+
+/** The text a `Key.by` list's declaration reads of `row`; refused for a row that is no record, or as the declaration refuses its key. */
+const structuredRowKey = (
+  structured: NonNullable<KeyedTable['structured']>,
+  row: unknown,
+): string => {
+  if (row === null || typeof row !== 'object') throw ill('keyed', 'a record', row)
+  const key = structured.rowKey(row)
+  if (typeof key === 'string') return key
+  // cast: a declaration's `rowKey` gives its text or the refusal of the key, whose parts these are
+  throw refusalFrom(
+    key as { readonly reason: string; readonly at: string; readonly detail: string },
+  )
+}
+
+/** The text of the structured key `selector` reads of `row`; refused for a row that is no record or a key no admitted key Schema gives. */
+const selectedKey = (selector: KeySelectorShape, row: unknown): string => {
+  if (row === null || typeof row !== 'object') throw ill('keyed', 'a record', row)
+  const raw = readSelector(selector, row)
+  const key = canonicalKey(raw)
+  if (key === undefined) throw ill('keyed', 'a key admitted by Key.by', raw)
+  return key
 }
 
 /**
@@ -307,42 +295,17 @@ export const keyedStructured = <Row>(
   rows: ReadonlyArray<Row>,
 ): KeyedTable<Row> => {
   const field = selectorId(selector)
-  const keys: Array<unknown> = []
-  const seen = new Set<unknown>()
-  for (const row of rows) {
-    if (row === null || typeof row !== 'object') throw ill('keyed', 'a record', row)
-    const raw = readSelector(selector, row)
-    const key = canonicalKey(raw)
-    if (key === undefined) throw ill('keyed', 'a key admitted by Key.by', raw)
-    if (seen.has(key)) throw duplicate(field, key)
-    seen.add(key)
-    keys.push(key)
-  }
+  const keys = keysOf(field, rows, row => selectedKey(selector, row))
   const table = new KeyedTable<Row>(field, ...partsOf(keys, rows))
   selectors.set(table, selector)
   return table
 }
 
 export const rebuildTable = (prior: KeyedTable, rows: ReadonlyArray<unknown>): KeyedTable => {
-  if (prior.structured !== undefined) {
-    const keys: Array<unknown> = []
-    const seen = new Set<unknown>()
-    for (const row of rows) {
-      if (row === null || typeof row !== 'object') throw ill('keyed', 'a record', row)
-      const key = prior.structured.rowKey(row)
-      if (typeof key !== 'string') {
-        const refusal = key as {
-          readonly reason: string
-          readonly at: string
-          readonly detail: string
-        }
-        throw new Refusal(refusal.reason, refusal.at, refusal.detail)
-      }
-      if (seen.has(key)) throw duplicate(prior.keyField, key)
-      seen.add(key)
-      keys.push(key)
-    }
-    return new KeyedTable(prior.keyField, ...partsOf(keys, rows), prior.structured)
+  const structured = prior.structured
+  if (structured !== undefined) {
+    const keys = keysOf(prior.keyField, rows, row => structuredRowKey(structured, row))
+    return new KeyedTable(prior.keyField, ...partsOf(keys, rows), structured)
   }
   const selector = selectors.get(prior)
   if (selector !== undefined) return keyedStructured(selector, rows)
@@ -745,19 +708,7 @@ export const codecOf = (table: KeyedTable): TableCodec => {
     const structured = table.structured
     return {
       encodeKey: raw => structured.encode(raw),
-      rowKeyOf: row => {
-        if (row === null || typeof row !== 'object') throw ill('keyed', 'a record', row)
-        const key = structured.rowKey(row)
-        if (typeof key !== 'string') {
-          const refusal = key as {
-            readonly reason: string
-            readonly at: string
-            readonly detail: string
-          }
-          throw new Refusal(refusal.reason, refusal.at, refusal.detail)
-        }
-        return key
-      },
+      rowKeyOf: row => structuredRowKey(structured, row),
       make: parts => new KeyedTable(table.keyField, parts[0], parts[1], structured),
     }
   }
@@ -765,13 +716,7 @@ export const codecOf = (table: KeyedTable): TableCodec => {
   if (selector !== undefined) {
     return {
       encodeKey: raw => canonicalKey(raw),
-      rowKeyOf: row => {
-        if (row === null || typeof row !== 'object') throw ill('keyed', 'a record', row)
-        const raw = readSelector(selector, row)
-        const key = canonicalKey(raw)
-        if (key === undefined) throw ill('keyed', 'a key admitted by Key.by', raw)
-        return key
-      },
+      rowKeyOf: row => selectedKey(selector, row),
       make: parts => {
         const next = new KeyedTable(table.keyField, parts[0], parts[1])
         selectors.set(next, selector)

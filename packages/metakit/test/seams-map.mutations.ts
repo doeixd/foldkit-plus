@@ -209,13 +209,46 @@ export default [
     ],
     tests,
   })),
+  // #900: each reader that consumes the key kernel now, given its copy back.
+  ...(
+    [
+      [
+        'machineEachFold.ts',
+        "const again = (detail: string) => new Node.Refusal({ reason: 'duplicate-key', at: 'keyed', detail })",
+      ],
+      [
+        'loweredRows.ts',
+        "const again = (detail: string) => new Refusal('duplicate-key', 'keyed', detail)",
+      ],
+      [
+        'loweredStep.ts',
+        "const again = (detail: string) => new Refusal('duplicate-key', 'keyed', detail)",
+      ],
+      [
+        'writeHoldsCodec.ts',
+        "const again = (detail: string) => new Node.Refusal({ reason: 'duplicate-key', at: 'keyed', detail })",
+      ],
+      [
+        'loweredObservedTable.ts',
+        'const rowKeyText = (v: unknown): string =>\n  Array.isArray(v) ? `[${v.map(e => rowKeyText(e))}]` : JSON.stringify(v)',
+      ],
+    ] as const
+  ).map(([file, copy]) => ({
+    name: `key identity: a copy restored in ${file} is caught`,
+    edits: [{ file: './seams-map.test.ts', find: sourcesAnchor, replace: plant(file, copy) }],
+    tests,
+  })),
   {
-    name: 'key identity: an own copy cell whose copy is gone is caught',
+    name: 'key identity: the compiled step dropping the kernel scalar key is caught',
     edits: [
       {
         file: './seams-map.test.ts',
         find: sourcesAnchor,
-        replace: edit('machineEachFold.ts', "reason: 'duplicate-key',", "reason: 'unsupported',"),
+        replace: edit(
+          'loweredScreen.ts',
+          "import { distinctKeys, duplicateKey, type KeyRefusals, scalarKey } from './keyRow.js'",
+          "import { distinctKeys, duplicateKey, type KeyRefusals } from './keyRow.js'",
+        ),
       },
     ],
     tests,

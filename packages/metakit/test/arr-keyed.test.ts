@@ -60,7 +60,10 @@ describe('Arr.keyed', () => {
   })
 
   it('refuses duplicate keys when it decodes', () => {
-    expect(() => decode([apple, { ...apple, name: 'Apricot' }])).toThrow(/duplicate key.*sku/)
+    // Decoding and `Keyed.make` refuse in the kernel's words (`keyRow.duplicateKey`).
+    expect(() => decode([apple, { ...apple, name: 'Apricot' }])).toThrow(
+      /two rows would hold the key "A" on field "sku"/,
+    )
     expect(() => Keyed.make(KeyedItems, [apple, { ...apple, name: 'Apricot' }])).toThrow(
       /two rows would hold the key "A" on field "sku"/,
     )
@@ -73,7 +76,7 @@ describe('Arr.keyed', () => {
         { code: 0, label: 'zero' },
         { code: -0, label: 'neg-zero' },
       ]),
-    ).toThrow(/duplicate key/)
+    ).toThrow(/two rows would hold the key 0 on field "code"/)
     expect(
       decodeNumeric([
         { code: 1, label: 'one' },
@@ -158,7 +161,7 @@ describe('Arr.keyed', () => {
         { sku: '\uD800', name: 'lone', qty: 1 },
         { sku: '�', name: 'replacement', qty: 2 },
       ]),
-    ).toThrow(/duplicate key/)
+    ).toThrow(/two rows would hold the key "�" on field "sku"/)
   })
 
   it('builds values from the Schema: Keyed.empty and Keyed.make', () => {

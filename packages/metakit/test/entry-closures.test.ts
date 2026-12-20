@@ -68,20 +68,22 @@ const entries = [
   // (`stateCopy` on the walk `copyWalk`, row 240) with the platform functions it captures at load
   // (`platform`, row 241), and the read-once of an expression's environment it shares with
   // evaluation (`readOnce`), and the answer to whether text is portable it shares with evaluation
-  // (`portable`, #899); not even Effect.
+  // (`portable`, #899), and a row's key as evaluation reads and compares it (`keyRow`, #900);
+  // not even Effect.
   {
     entry: './lowered',
     excludes: [
-      /^(?!(?:lowered\w*|keyedTable|keyedTree|keyedIndex|stateCopy|stateCopyStop|stateCopyMarks|stateCopyBuiltins|copyWalk|readOnce|platform|portable)\.ts$)/,
+      /^(?!(?:lowered\w*|keyedTable|keyedTree|keyedIndex|keyRow|stateCopy|stateCopyStop|stateCopyMarks|stateCopyBuiltins|copyWalk|readOnce|platform|portable)\.ts$)/,
     ],
   },
   // What a lowered step calls for a structured keyed list: its own runtime entry and the keyed
   // table with its index and tree, whose records of the tables it vouches for are asked through
-  // the platform functions captured at load (`platform`, row 243), and the answer to whether
-  // text is portable (`portable`, #899); not even Effect.
+  // the platform functions captured at load (`platform`, row 243), the answer to whether
+  // text is portable (`portable`, #899) and a row's key as evaluation reads it (`keyRow`, #900);
+  // not even Effect.
   {
     entry: './lowered/structured',
-    excludes: [/^(?!(?:lowered\w*|keyedTable|keyedTree|keyedIndex|platform|portable)\.ts$)/],
+    excludes: [/^(?!(?:lowered\w*|keyedTable|keyedTree|keyedIndex|keyRow|platform|portable)\.ts$)/],
   },
   // Zero-Effect observed-write fold for a cold page: its own runtime entry, not even Effect.
   {
@@ -90,9 +92,10 @@ const entries = [
     // whose records are asked through the platform functions captured at load (`platform.ts`, row 243),
     // and knows an Effect Option by its type id without importing Effect (`loweredOption.ts`).
     // The NUL, NaN and accessor-Option screens a read applies are one more lowered module (`loweredScreen.ts`),
-    // over the one answer to whether text is portable (`portable.ts`, #899).
+    // over the one answer to whether text is portable (`portable.ts`, #899), and a key's text and
+    // the refusal of two rows of one key are evaluation's (`keyRow.ts`, #900).
     excludes: [
-      /^(?!(?:loweredObserved\w*|loweredBase|loweredScreen|loweredOption|loweredTable|keyedTable|keyedTree|keyedIndex|platform|portable)\.ts$)/,
+      /^(?!(?:loweredObserved\w*|loweredBase|loweredScreen|loweredOption|loweredTable|keyedTable|keyedTree|keyedIndex|keyRow|platform|portable)\.ts$)/,
     ],
   },
   { entry: './graph', excludes: [...inMemory, /^graph\/readiness\.ts$/] },

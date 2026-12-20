@@ -21,19 +21,24 @@ export default [
   ),
   edit(
     'keyed: allows duplicate keys at decode',
-    'if (seen.has(held)) return `duplicate key ${String(held)} on field "${key}"`',
-    '',
+    'return Array.isArray(keys) ? undefined : keys.detail',
+    'return undefined',
   ),
-  edit(
-    'keyed: skips normalizing readable Option keys',
-    'const value = readable(raw)',
-    'const value = raw',
-    '../src/keyedList.ts',
-  ),
+  {
+    // arr-keyed.test.ts fails to load under it (a list it builds at load holds an Option key), so
+    // the reader agreement over every key kind holds it.
+    ...edit(
+      'keyed: skips normalizing readable Option keys',
+      'scalarKey(readable(raw), keyRefusals)',
+      'scalarKey(raw, keyRefusals)',
+      '../src/keyedList.ts',
+    ),
+    tests: ['packages/metakit/test/key-kernel.test.ts'],
+  },
   edit(
     'keyed: skips refusedForEquality screening for NaN and NUL keys',
-    "if (typeof value === 'string')\n    return hasNul(value) ? unportable('keyed') : wellFormed(value)\n  // Written so NaN is refused: it is the one number not equal to itself.\n  if (typeof value === 'number') return value === value ? value + 0 : unordered('keyed')",
-    "if (typeof value === 'string') return wellFormed(value)\n  if (typeof value === 'number') return value + 0",
+    "text: (text: string) => (hasNul(text) ? unportable('keyed') : wellFormed(text)),\n  nan: () => unordered('keyed'),",
+    'text: (text: string) => wellFormed(text),\n  nan: () => 0,',
     '../src/keyedList.ts',
   ),
   edit(

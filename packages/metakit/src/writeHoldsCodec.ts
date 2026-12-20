@@ -4,9 +4,8 @@
  * transitions never bundle the artifact wire decoder.
  */
 import { Option } from 'effect'
+import { keyedFromRows } from './keyedList.js'
 import * as Node from './node.js'
-import { refusedForEquality, textIdentity } from './nodeText.js'
-import { readable } from './pathStore.js'
 import type { VariantTag } from './transitionShape.js'
 import { isPlainRecord } from './writeHoldRun.js'
 import { absenceKinds, isAbsentWrite } from './absenceWrite.js'
@@ -60,40 +59,17 @@ export const collectKeyedConstructors = (
   return out
 }
 
-/** Scalar duplicate-key enforcer used only when decoding an expression whose `Keyed` Schema is absent from both `schema` and `result`. */
+/**
+ * Where an expression's `Keyed` Schema is absent from both `schema` and
+ * `result`: the rows as they are, refused where a keyed list by `field`
+ * would refuse them (`keyedFromRows`: a row that is no record, a key no row
+ * may hold, two rows holding one key).
+ */
 const scalarKeyFallback =
   (field: string) =>
   (rows: ReadonlyArray<unknown>): unknown => {
-    const seen = new Set<unknown>()
-    for (const row of rows) {
-      if (row === null || typeof row !== 'object' || Array.isArray(row)) {
-        return Node.illTyped('keyed', 'a record', row)
-      }
-      const raw = Object.hasOwn(row, field)
-        ? readable((row as Readonly<Record<string, unknown>>)[field])
-        : null
-      if (raw !== null && raw !== undefined) {
-        const refused = refusedForEquality('keyed', raw)
-        if (refused !== undefined) return refused
-        if (typeof raw === 'number' && !Number.isFinite(raw)) {
-          return new Node.Refusal({
-            reason: 'non-finite',
-            at: 'keyed',
-            detail: `key "${field}" is ${raw}`,
-          })
-        }
-      }
-      const key = raw === undefined ? null : textIdentity(raw)
-      if (seen.has(key)) {
-        return new Node.Refusal({
-          reason: 'duplicate-key',
-          at: 'keyed',
-          detail: `duplicate key ${String(key)} on field "${field}"`,
-        })
-      }
-      seen.add(key)
-    }
-    return rows
+    const built = keyedFromRows(field, rows)
+    return Node.isRefusal(built) ? built : rows
   }
 
 const isVariantTag = (v: unknown): v is VariantTag =>

@@ -9,10 +9,10 @@ import type { Schema, SchemaAST } from 'effect'
 import { isTable } from './keyedTable.js'
 import { keyedFromRows } from './keyedList.js'
 import { sealedKey, type StructuredKey } from './keySelection.js'
+import { keyRowOf } from './keyRow.js'
 import {
-  canonicalKey,
+  isKeyData,
   planAt,
-  readSelector,
   resolveVariantPlan,
   rowPlanOf,
   selectorId,
@@ -140,11 +140,6 @@ export const observedPlanOf = (schema: Schema.Top): ObservedPlan | undefined => 
   return built
 }
 
-const readField = (row: unknown, field: string): unknown =>
-  typeof row === 'object' && row !== null && Object.hasOwn(row, field)
-    ? (row as Readonly<Record<string, unknown>>)[field]
-    : undefined
-
 const structuredKeyFor = (
   plan: Extract<ObservedPlan, { readonly _tag: 'KeyedStructured' }>,
 ): StructuredKey => {
@@ -160,29 +155,28 @@ const structuredKeyFor = (
       : 'tuple' in shape
         ? shape.tuple
         : shape.struct.map(([, field]) => field)
-  const read = (row: unknown): unknown =>
-    typeof row === 'object' && row !== null ? readSelector(shape, row) : undefined
+  // With no key Schema to ask, a key is admitted where it is data some admitted key Schema gives.
+  const { read, rowKey, unchanged, encode } = keyRowOf(
+    shape,
+    fields,
+    isKeyData,
+    key =>
+      refusedForEquality('keyed', key) ?? Node.illTyped('keyed', 'a key admitted by Key.by', key),
+  )
   const structured: StructuredKey = {
     id,
     shape,
     fields,
     read,
-    encode: canonicalKey,
+    encode,
     decode: () => {
       throw new Error('[metakit] applyObserved: a lowered plan carries no key Schema to decode by')
     },
     order: () => {
       throw new Error('[metakit] applyObserved: a lowered plan carries no key Schema to order by')
     },
-    rowKey: row => {
-      const key = read(row)
-      const encoded = canonicalKey(key)
-      if (encoded !== undefined) return encoded
-      const refused = refusedForEquality('keyed', key)
-      return refused ?? Node.illTyped('keyed', 'a key admitted by Key.by', key)
-    },
-    unchanged: (before, after) =>
-      fields.every(field => Object.is(readField(before, field), readField(after, field))),
+    rowKey,
+    unchanged,
     term: () => Node.Lit({ value: null }),
     parts: () => undefined,
     pin: () => undefined,
@@ -197,7 +191,7 @@ const structuredKeyFor = (
         if (next === list) throw new Error('[metakit] applyObserved: the removed row is absent')
         return next
       }
-      if (canonicalKey(read(write.value)) !== held) {
+      if (encode(read(write.value)) !== held) {
         throw new Error('[metakit] applyObserved: the inserted row has a different key')
       }
       const next = list.append(write.value)

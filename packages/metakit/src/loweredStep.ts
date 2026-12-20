@@ -5,11 +5,10 @@
  */
 import {
   ABSENT,
-  at,
   Blocked,
   format,
   ill,
-  Refusal,
+  type Refusal,
   refusalOf,
   shown,
   type Answer,
@@ -17,6 +16,7 @@ import {
   type Why,
 } from './loweredBase.js'
 import { keyOf } from './loweredRows.js'
+import { duplicate, rowKey } from './loweredScreen.js'
 import { asText, descriptorOf, hasOwn } from './platform.js'
 
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/
@@ -169,13 +169,7 @@ export const eachGuard = (
     }
     if (hit !== true) continue
     if (++count === 1) matched = row
-    else {
-      throw new Refusal(
-        'duplicate-key',
-        'keyed',
-        `two rows hold the key ${shown(at(row, keyField))} on field "${keyField}"`,
-      )
-    }
+    else throw duplicate(keyField, rowKey(row, keyField))
   }
   if (refused !== undefined) throw refused
   return count === 0 ? false : check(matched)

@@ -10,7 +10,7 @@ const one = (name: string, file: string, find: string, replace: string) => ({
 export default [
   one(
     'H-1: build a keyed list with a live Set',
-    'keyedList.ts',
+    'keyRow.ts',
     '  const found = seen()\n',
     '  const found = new Set<unknown>()\n',
   ),

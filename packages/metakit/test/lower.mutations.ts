@@ -61,7 +61,11 @@ export default [
   {
     name: 'a list written over a keyed one is not checked for two rows of one key',
     edits: [
-      { file: rows, find: 'if (seen.has(key)) throw duplicate(by.keyField, key)', replace: '' },
+      {
+        file: rows,
+        find: 'const keys = keysOf(by.keyField, rows, row => writtenKey(row, by))',
+        replace: 'const keys = rows.map(row => writtenKey(row, by))',
+      },
     ],
     tests,
   },

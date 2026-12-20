@@ -19,6 +19,7 @@ import type { KeyTypeCheck } from '../keyTypes.js'
 import type { SelectedKey } from '../keySelection.js'
 import { madeByKeyBy } from '../loweredTable.js'
 import { keyedFromRows, rowKey, rowsSince, type Keyed, type KeyedBy } from '../keyedList.js'
+import { distinctKeys } from '../keyRow.js'
 import { keyedParsing } from '../keyedParse.js'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
@@ -222,14 +223,8 @@ const listOf = <S extends Schema.Top>(
   return Schema.Array(row).check(
     Schema.makeFilter<ReadonlyArray<S['Type']>>(
       rows => {
-        const seen = new Set<unknown>()
-        for (const each of rows) {
-          const held = keyOf(each)
-          if (Node.isRefusal(held)) return held.detail
-          if (seen.has(held)) return `duplicate key ${String(held)} on field "${key}"`
-          seen.add(held)
-        }
-        return undefined
+        const keys = distinctKeys(key, rows, keyOf, Node.isRefusal)
+        return Array.isArray(keys) ? undefined : keys.detail
       },
       {
         representation: { id: KEYED_ANNOTATION_KEY, payload },

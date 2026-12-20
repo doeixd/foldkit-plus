@@ -11,10 +11,10 @@
  */
 import { entryAt, insertedAt, isTable, ordOf, removedAt, replacedAt, rowAt } from './keyedTable.js'
 import { isPlain } from './loweredBase.js'
+import { duplicate } from './loweredScreen.js'
 import {
   codecOf,
   decodeWire,
-  duplicate,
   hold,
   isEffectOption,
   isExplicitOption,

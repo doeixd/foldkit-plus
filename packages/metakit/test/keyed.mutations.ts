@@ -115,8 +115,8 @@ export default [
     name: 'a list built with two rows of one key is not refused',
     edits: [
       {
-        file: keyed,
-        find: 'if (found.has(key)) return duplicate(keyField, key)',
+        file: '../src/keyRow.ts',
+        find: 'if (found.has(key)) return duplicateKey(field, key)',
         replace: '',
       },
     ],
@@ -131,9 +131,9 @@ export default [
     name: 'a key of -0 is held apart from 0',
     edits: [
       {
-        file: keyed,
-        find: "return value === value ? value + 0 : unordered('keyed')",
-        replace: "return value === value ? value : unordered('keyed')",
+        file: '../src/keyRow.ts',
+        find: 'return value === value ? value + 0 : refusals.nan()',
+        replace: 'return value === value ? value : refusals.nan()',
       },
     ],
     tests: [value],

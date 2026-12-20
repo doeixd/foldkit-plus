@@ -61,20 +61,19 @@ export default [
     `      default:
         return J.invoke(use(unit, id), [pinnedRows, where, ...rest])`,
   ),
-  mutation(
-    'H1: loweredStep eachGuard swallows duplicate-key match on plain array',
-    'loweredStep.ts',
-    `    if (++count === 1) matched = row
-    else {
-      throw new Refusal(
-        'duplicate-key',
-        'keyed',
-        \`two rows hold the key \${shown(at(row, keyField))} on field "\${keyField}"\`,
-      )
-    }`,
-    `    count++
+  {
+    // A plain array holding two rows of one key is now a refused start (row 291), so the step's
+    // test no longer reaches the guard; the key kernel's law calls the guard itself.
+    ...mutation(
+      'H1: loweredStep eachGuard swallows duplicate-key match on plain array',
+      'loweredStep.ts',
+      `    if (++count === 1) matched = row
+    else throw duplicate(keyField, rowKey(row, keyField))`,
+      `    count++
     matched = row`,
-  ),
+    ),
+    tests: ['packages/metakit/test/key-kernel.test.ts'],
+  },
   mutation(
     'H1: loweredStep eachGuard coerces raw guard answer to boolean',
     'loweredStep.ts',

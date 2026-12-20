@@ -36,9 +36,9 @@ export default [
     name: 'canonicalKey does not sort struct key fields',
     edits: [
       {
-        file: table,
-        find: 'const keys = Object.keys(record).sort(byCodeUnits)',
-        replace: 'const keys = Object.keys(record)',
+        file: '../src/keyRow.ts',
+        find: 'const keys = sorted(ownNames(record))',
+        replace: 'const keys = ownNames(record)',
       },
     ],
     tests,
@@ -48,8 +48,8 @@ export default [
     edits: [
       {
         file: table,
-        find: 'if (hasNul(value) || holdsLoneSurrogate(value)) return undefined',
-        replace: '',
+        find: "if (typeof value === 'string') return !(hasNul(value) || holdsLoneSurrogate(value))",
+        replace: "if (typeof value === 'string') return true",
       },
     ],
     tests,

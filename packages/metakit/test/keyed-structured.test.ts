@@ -23,7 +23,9 @@ it('decodes and looks up tuple keys by their full value', () => {
   expect(Keyed.get(held, ['a,b', 3])).toEqual(Option.some(rows[1]))
   expect(Keyed.get(held, ['a,b', 2])).toEqual(Option.none())
   expect(Schema.encodeSync(Rows)(held)).toEqual(rows)
-  expect(() => Schema.decodeUnknownSync(Rows)([rows[0], rows[0]])).toThrow(/duplicate key/)
+  expect(() => Schema.decodeUnknownSync(Rows)([rows[0], rows[0]])).toThrow(
+    /two rows would hold the key/,
+  )
 })
 
 it('records the struct selector in declared order and uses its aliases on lookup', () => {

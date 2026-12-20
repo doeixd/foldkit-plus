@@ -17,6 +17,8 @@
 import { Option, Result, type SchemaAST } from 'effect'
 import { Absent } from './absent.js'
 import { uncertainAncestorPrefixes } from './footprint.js'
+import { rowKey } from './keyedList.js'
+import { duplicateKey } from './keyRow.js'
 import * as Node from './node.js'
 import { ownFold, withEach } from './nodeTree.js'
 import { anyFold, patchFold } from './ops/folds.js'
@@ -116,17 +118,9 @@ const withoutEach = (env: unknown, binder: Node.Binder): unknown => {
 const listElements = (source: unknown): ReadonlyArray<unknown> | undefined =>
   isHeldList(source) ? source.toArray() : Array.isArray(source) ? source : undefined
 
-const duplicateKeyRefusal = (element: unknown, keyField: string): Node.Refusal => {
-  const dupKey =
-    element !== null && typeof element === 'object' && Object.hasOwn(element, keyField)
-      ? (element as Readonly<Record<string, unknown>>)[keyField]
-      : undefined
-  return new Node.Refusal({
-    reason: 'duplicate-key',
-    at: 'keyed',
-    detail: `two rows hold the key ${typeof dupKey === 'string' ? JSON.stringify(dupKey) : String(dupKey)} on field "${keyField}"`,
-  })
-}
+/** The refusal of a second row matching the key `element` holds, as a keyed list reads its key. */
+export const duplicateKeyRefusal = (element: unknown, keyField: string): Node.Refusal =>
+  new Node.Refusal(duplicateKey(keyField, rowKey(element, keyField)))
 
 /** Guard fold for `Machine.each`: see module documentation. */
 export const eachGuardFold = (keyField: string): Node.Fold =>
