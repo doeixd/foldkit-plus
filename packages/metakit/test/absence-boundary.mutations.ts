@@ -19,16 +19,6 @@ const restoring = (target: string, pairs: ReadonlyArray<readonly [string, string
  */
 const raised = [
   {
-    name: 'absence boundary: hostWire asks each side twice again (a4376b871)',
-    target: 'hostWire.ts',
-    pairs: [
-      [
-        '  const aIsOption = Option.isOption(a)\n  const bIsOption = Option.isOption(b)\n  if (aIsOption || bIsOption) {\n    if (!aIsOption || !bIsOption) return false',
-        '  if (Option.isOption(a) || Option.isOption(b)) {\n    if (!Option.isOption(a) || !Option.isOption(b)) return false',
-      ],
-    ],
-  },
-  {
     name: 'absence boundary: fnGuardedCall asks SchemaAST.isOptional again (dcbfa51f1)',
     target: 'fnGuardedCall.ts',
     pairs: [
@@ -172,6 +162,32 @@ export default [
       },
     ],
     tests,
+  },
+  {
+    name: "absence boundary: a reader outside the list recognises an Option by `_tag === 'Some'` (#903)",
+    edits: [
+      {
+        file: './absence-boundary.test.ts',
+        find,
+        replace: reading(
+          "\nexport const some = (v: { readonly _tag: string }) => v._tag === 'Some'\n",
+          'journalRedactNormalize.ts',
+        ),
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the journal recognises a plain Some by its own rule again, extra keys admitted (#903)',
+    edits: [
+      {
+        file: '../src/journalRedactNormalize.ts',
+        find: "  if (read?.read === 'some') return Option.some(read.held)",
+        replace:
+          "  if (read?.read === 'some') return Option.some(read.held)\n  if (isPlainRecord(value) && value._tag === 'Some' && Object.hasOwn(value, 'value')) return Option.some(value.value)",
+      },
+    ],
+    tests: ['packages/metakit/test/journal-core.test.ts'],
   },
   ...raised.map(({ name, target, pairs }) => ({
     name,

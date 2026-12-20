@@ -37,6 +37,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'residualize and the judge ask one rule for the list operand they keep whole (`keepsGivenOperand`, `ops/eval.ts`, #897); it answers as both copies did on every call (the judge`s "a part is open" was residualize`s caller`s "not every argument known"), so no residual, verdict or pass output changes',
       },
+      {
+        version: '3',
+        hash: '0b177f20e4112506f7810d5884bc2688175636eed5fcb92f3923f40365f2cfcb',
+        unchanged:
+          '#903: the journal, history escape and the equality kernel read a plain Option through plainOption; escape and the kernel required its exact keys already, and the journal no longer reads a record with an extra key as a Some, which no journal or history this build wrote holds, so no stored answer changes',
+      },
     ],
   },
   {
@@ -81,6 +87,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'cd4005c332817101a35ed1833fc331c28d9df7e845ac1dc58ed7062a29d8dfb4',
         unchanged:
           'residualize and the judge ask one rule for the list operand they keep whole (`keepsGivenOperand`, `ops/eval.ts`, #897); it answers as both copies did on every call (the judge`s "a part is open" was residualize`s caller`s "not every argument known"), so no residual, verdict or pass output changes',
+      },
+      {
+        version: '+prove@7 1',
+        hash: 'd3a2ebeda838722a5af4c02a56f8c78bf8768e047970f7e6f2b2f83d2b1a4164',
+        unchanged:
+          '#903: the journal, history escape and the equality kernel read a plain Option through plainOption; escape and the kernel required its exact keys already, and the journal no longer reads a record with an extra key as a Some, which no journal or history this build wrote holds, so no stored answer changes',
       },
     ],
   },

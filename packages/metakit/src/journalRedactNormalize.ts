@@ -10,6 +10,7 @@ import { Match, Option, Redacted, SchemaAST } from 'effect'
 import type { Schema } from 'effect'
 import { absenceOf } from './absence.js'
 import { optionInner } from './absenceShape.js'
+import { plainOption } from './loweredOption.js'
 import { readerOf } from './loweredTable.js'
 import { REDACTED_ID } from './redactedMarker.js'
 import { readHeld } from './nodeText.js'
@@ -115,11 +116,12 @@ const isRedactedMarker = (value: unknown): boolean =>
 const isRedactedValue = (value: unknown): boolean =>
   Redacted.isRedacted(value) || isRedactedMarker(value)
 
-const isPlainSome = (value: unknown): value is { readonly _tag: 'Some'; readonly value: unknown } =>
-  isPlainRecord(value) &&
-  // tag-check: open — plain Option wire object from loweredObserved on a cold page
-  value._tag === 'Some' &&
-  Object.hasOwn(value, 'value')
+/** What a cold page's plain `Some` holds, in the one form `plainOption` knows (own keys `_tag` and `value`, no more). */
+const plainSomeHeld = (value: unknown): Option.Option<unknown> => {
+  const read = plainOption(value)
+  if (read?.read === 'some') return Option.some(read.held)
+  return Option.none()
+}
 
 const isRedactedAst = (ast: SchemaAST.AST): boolean => Option.isSome(redactedInner(ast))
 
@@ -424,8 +426,9 @@ const normalizeValue = (value: unknown, plan: RedactedPlan): unknown =>
       if (Option.isOption(value)) {
         return Option.isSome(value) && isRedactedValue(value.value) ? Option.none() : value
       }
-      if (isPlainSome(value)) {
-        return isRedactedValue(value.value) ? Option.none() : value
+      const plainHeld = plainSomeHeld(value)
+      if (Option.isSome(plainHeld)) {
+        return isRedactedValue(plainHeld.value) ? Option.none() : value
       }
       if (typeof value === 'object' && value !== null && !(value instanceof Set)) {
         const held = readHeld(value)
@@ -441,9 +444,10 @@ const normalizeValue = (value: unknown, plan: RedactedPlan): unknown =>
         const next = normalizeValue(value.value, inner)
         return Object.is(next, value.value) ? value : Option.some(next)
       }
-      if (isPlainSome(value)) {
-        const next = normalizeValue(value.value, inner)
-        return Object.is(next, value.value) ? value : { _tag: 'Some', value: next }
+      const plainHeld = plainSomeHeld(value)
+      if (Option.isSome(plainHeld)) {
+        const next = normalizeValue(plainHeld.value, inner)
+        return Object.is(next, plainHeld.value) ? value : { _tag: 'Some', value: next }
       }
       return value
     },

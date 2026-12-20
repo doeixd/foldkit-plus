@@ -268,6 +268,28 @@ describe('journalRedactNormalize: RedactedPlan across all containers', () => {
     const secret = { _tag: 'Secret', v: MARKER }
     expect(normalizeRedactedByPlan(secret, plan)).toEqual({ _tag: 'Secret', v: null })
   })
+
+  // #903: a plain Some is the one form `plainOption` knows (own keys `_tag` and `value`, no more).
+  it('reads a plain Some as plainOption does, at a redacted Option and an Option of a record', () => {
+    const S = Schema.Struct({
+      token: Schema.Option(Schema.Redacted(Schema.String)),
+      box: Schema.Option(Schema.Struct({ pin: Schema.NullOr(Schema.Redacted(Schema.String)) })),
+    })
+    const plan = redactedPlanOf(S)
+    const plain = {
+      token: { _tag: 'Some', value: MARKER },
+      box: { _tag: 'Some', value: { pin: MARKER } },
+    }
+    const extra = {
+      token: { _tag: 'Some', value: MARKER, x: 2 },
+      box: { _tag: 'Some', value: { pin: MARKER }, x: 2 },
+    }
+    expect(normalizeRedactedByPlan(plain, plan)).toEqual({
+      token: Option.none(),
+      box: { _tag: 'Some', value: { pin: null } },
+    })
+    expect(normalizeRedactedByPlan(extra, plan)).toBe(extra)
+  })
 })
 
 const CounterState = Schema.Struct({

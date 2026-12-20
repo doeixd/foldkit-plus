@@ -27,16 +27,27 @@ const read = (path: string, dir = packageDir) => readFileSync(new URL(path, dir)
 /** The modules that answer the question: `absenceOf` and the Schema walk it is built on. */
 const kernel: ReadonlySet<string> = new Set(['absence.ts', 'absenceShape.ts'])
 
+/**
+ * `"_tag === 'Some'"` stands for any comparison with the text `'Some'` or `'None'` (`===`,
+ * `!==`, a `case`): a value recognised as an `Option` by its tag by hand (#903). The one
+ * recogniser of a plain `Option` is `loweredOption.ts`'s, and of an Effect one
+ * `effectOptions.ts`'s; every other reader asks them.
+ */
+const tagAsk = "_tag === 'Some'"
 const asks = [
   'Option.isOption',
   'SchemaAST.isOptional',
   'SchemaAST.isNull',
   'SchemaAST.isUndefined',
+  tagAsk,
 ] as const
 type Ask = (typeof asks)[number]
 
+/** The modules that recognise an `Option` by its tag: the census does not count their tag tests. */
+const tagKernel: ReadonlySet<string> = new Set(['loweredOption.ts', 'effectOptions.ts'])
+
 interface Exception {
-  readonly kind: 'held value' | 'key omitted' | 'null node' | 'undefined node'
+  readonly kind: 'held value' | 'key omitted' | 'null node' | 'undefined node' | 'tag literal'
   readonly count: number
   readonly because: string
 }
@@ -227,6 +238,14 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   },
   'pairs.ts': {
     'Option.isOption': heldValue(1, 'reads the leaves of a held value, going inside an Option'),
+  },
+  'passes/heldAsts.ts': {
+    [tagAsk]: {
+      kind: 'tag literal',
+      count: 4,
+      because:
+        "asks whether a Schema's `_tag` literal or enum could name an Option's tag, of the Schema's AST, not of a held value",
+    },
   },
   'passes/shapeSchema.ts': {
     'SchemaAST.isOptional': keyOmitted(
@@ -608,12 +627,26 @@ const exceptions: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = Ob
 /** The questions `text` asks of `Option.isOption` and `SchemaAST.isOptional`, by name and count. */
 const asked = (file: string, text: string): Partial<Record<Ask, number>> => {
   const counts: Partial<Record<Ask, number>> = {}
+  const optionTag = (node: ts.Node): boolean =>
+    ts.isStringLiteralLike(node) && (node.text === 'Some' || node.text === 'None')
+  const comparing = new Set([
+    ts.SyntaxKind.EqualsEqualsEqualsToken,
+    ts.SyntaxKind.ExclamationEqualsEqualsToken,
+    ts.SyntaxKind.EqualsEqualsToken,
+    ts.SyntaxKind.ExclamationEqualsToken,
+  ])
   const visit = (node: ts.Node): void => {
     if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression)) {
       const name = `${node.expression.text}.${node.name.text}`
       const ask = asks.find(each => each === name)
       if (ask !== undefined) counts[ask] = (counts[ask] ?? 0) + 1
     }
+    const tagTest =
+      (ts.isBinaryExpression(node) &&
+        comparing.has(node.operatorToken.kind) &&
+        (optionTag(node.left) || optionTag(node.right))) ||
+      (ts.isCaseClause(node) && optionTag(node.expression))
+    if (tagTest && !tagKernel.has(file)) counts[tagAsk] = (counts[tagAsk] ?? 0) + 1
     ts.forEachChild(node, visit)
   }
   visit(ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true))
@@ -648,6 +681,7 @@ test('every exception says why, and names the question it answers', () => {
     'SchemaAST.isOptional': 'key omitted',
     'SchemaAST.isNull': 'null node',
     'SchemaAST.isUndefined': 'undefined node',
+    [tagAsk]: 'tag literal',
   }
   for (const byAsk of Object.values(exceptions)) {
     for (const ask of asks) {

@@ -9,6 +9,7 @@
  */
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
+import { plainOption } from './loweredOption.js'
 import { absenceOf } from './build.js'
 import {
   decodeWireLeaf,
@@ -119,11 +120,11 @@ const isExactRedactedMarker = (value: unknown): boolean =>
   Object.hasOwn(value, '_id') &&
   value._id === WIRE_REDACTED_ID
 
-const isWireSomeRedacted = (value: Record<string, unknown>, keyCount: number): boolean =>
-  keyCount === 2 &&
-  // tag-check: open — raw JSON wire object checked for Option.Some encoding at the boundary
-  value._tag === 'Some' &&
-  isExactRedactedMarker(value.value)
+/** A wire `Some` (the one plain form `plainOption` knows) holding the marker. */
+const isWireSomeRedacted = (value: unknown): boolean => {
+  const read = plainOption(value)
+  return read?.read === 'some' && isExactRedactedMarker(read.held)
+}
 
 const memberMatchesRecord = (
   ast: SchemaAST.AST,
@@ -191,11 +192,7 @@ export const escapeWireValue = (value: unknown, ast?: SchemaAST.AST): unknown =>
   ) {
     return value
   }
-  if (
-    curAst !== undefined &&
-    isOptionOfRedacted(curAst) &&
-    isWireSomeRedacted(value, Object.keys(value).length)
-  ) {
+  if (curAst !== undefined && isOptionOfRedacted(curAst) && isWireSomeRedacted(value)) {
     return value
   }
 
@@ -299,11 +296,7 @@ export const unescapeWireValue = (
     )
   }
 
-  if (
-    curAst !== undefined &&
-    isOptionOfRedacted(curAst) &&
-    isWireSomeRedacted(value, keys.length)
-  ) {
+  if (curAst !== undefined && isOptionOfRedacted(curAst) && isWireSomeRedacted(value)) {
     return Result.succeed(value)
   }
 
