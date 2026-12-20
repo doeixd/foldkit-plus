@@ -94,8 +94,12 @@ export const RULE_COMMIT = '646ec866ecd5062b85ded799327c5b817b3590c0'
 
 /** Each commit of `range` made after `since`, with its message, newest first. */
 export const messagesIn = (range, since = RULE_COMMIT, cwd = root) => {
+  // A hook's GIT_DIR would read the committing repository whatever `cwd` says.
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')),
+  )
   const git = args => {
-    const result = spawnSync('git', args, { cwd, encoding: 'utf8' })
+    const result = spawnSync('git', args, { cwd, encoding: 'utf8', env })
     if (result.status !== 0) throw new Error(`git ${args.join(' ')}: ${result.stderr.trim()}`)
     return result.stdout
   }

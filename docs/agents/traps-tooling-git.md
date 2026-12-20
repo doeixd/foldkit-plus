@@ -18,6 +18,8 @@ Read before staging, committing, moving files, rebuilding a commit through a tem
   `F="…"` in one call and `git commit -m … -- $F` in the next committed only what `git add` had staged (69cd3085) and needed a second commit. Set the list and commit in one command.
 - **`git checkout -- <file>` drops every uncommitted change in it.**
   Used to take a debug line out of a test it also took the session's new tests in that file. Copy the file aside (`cp`) before a temporary edit and copy it back.
+- **A test that runs git must clear every `GIT_*` variable, because the pre-commit gate runs tests under the hook's `GIT_DIR` and `GIT_INDEX_FILE`.**
+  `scripts/test/rules.test.ts` ran `git init` and four `git commit --allow-empty` in a temporary folder; under the hook they landed in the shared branch, and the first carried the committing session's staged files under the message "feat: the base" (removed by rebuilding the chain, 7d6789e9b). Pass `env` without `GIT_*` and `-c core.hooksPath=` to every git a test spawns, and run the test once with `GIT_DIR` and `GIT_INDEX_FILE` pointing at nothing.
 - **Sessions share one scratchpad.**
   A commit's file built at a fixed name (`readme.mine`) was overwritten by another session between two commands and the commit carried its README. Name scratch files uniquely (a PID or timestamp) and grep the committed blob before `update-ref`.
 

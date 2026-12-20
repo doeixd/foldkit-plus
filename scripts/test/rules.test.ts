@@ -409,12 +409,30 @@ describe('the commit message (AGENTS.md "Fixing a finding", rule 42)', () => {
 
   test('a range is read from after the rule: a fix written before it is not judged', () => {
     const repo = mkdtempSync(join(tmpdir(), 'rules-range-'))
+    // Under a hook Git exports GIT_DIR and GIT_INDEX_FILE: inherited, they
+    // aimed these commits at the repository being committed to.
+    const env = Object.fromEntries(
+      Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')),
+    )
+    // Another session may commit meanwhile, so the check is that no fixture commit reached it.
+    const realSubjects = () =>
+      execFileSync('git', ['log', '-8', '--format=%s'], { cwd: root, encoding: 'utf8', env })
     try {
       const git = (...args: ReadonlyArray<string>) =>
         execFileSync(
           'git',
-          ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args],
-          { cwd: repo, encoding: 'utf8' },
+          [
+            '-c',
+            'user.name=t',
+            '-c',
+            'user.email=t@t',
+            '-c',
+            'commit.gpgsign=false',
+            '-c',
+            'core.hooksPath=',
+            ...args,
+          ],
+          { cwd: repo, encoding: 'utf8', env },
         ).trim()
       const commit = (message: string) => {
         git('commit', '--allow-empty', '-q', '-m', message)
@@ -428,6 +446,9 @@ describe('the commit message (AGENTS.md "Fixing a finding", rule 42)', () => {
       expect(messagesIn(`${base}..HEAD`, rule, repo).map(({ text }) => text.trim())).toEqual([
         'fix: after the rule',
       ])
+      expect(realSubjects()).not.toMatch(
+        /^(feat: the base|fix: before the rule|feat: the rule|fix: after the rule)$/m,
+      )
     } finally {
       rmSync(repo, { recursive: true, force: true })
     }

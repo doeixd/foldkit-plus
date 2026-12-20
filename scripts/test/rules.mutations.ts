@@ -221,8 +221,8 @@ export default [
     edits: [
       {
         file: message,
-        find: '    } else if (guard.test(klass) && !/\\b(?:construction|one answer)\\b/i.test(klass) && !guardNamed.test(klass)) {',
-        replace: '    } else if (false) {',
+        find: '    } else if (\n      guard.test(klass) &&',
+        replace: '    } else if (\n      false &&\n      guard.test(klass) &&',
       },
     ],
     tests,
