@@ -200,6 +200,25 @@ export const checks = {
     `${metakit}test/absence-table.test.ts`,
     metakitSrcOr(`${metakit}docs/semantics.md`),
   ),
+  'census:absence-boundary': census(
+    `${metakit}test/absence-boundary.test.ts`,
+    metakitSrcOr(`${metakit}test/support/`),
+  ),
+  'census:abstract-equality-kernel': census(
+    `${metakit}test/abstract-equality-kernel.test.ts`,
+    metakitSrcOr(),
+  ),
+  'census:check-builtins': {
+    also: 'rows 243 and 244: no module a step runs calls a built-in a caller can replace mid-step',
+    ...census(
+      `${metakit}test/check-builtins.test.ts`,
+      metakitSrcOr(`${metakit}test/support/builtinGuard.ts`),
+    ),
+  },
+  'census:check-identity-boundary': {
+    also: 'a check identity is read in one place (schemaChecks.ts), by the table of rule 38',
+    ...census(`${metakit}test/check-identity-boundary.test.ts`, metakitSrcOr()),
+  },
   'census:seams-map': census(
     `${metakit}test/seams-map.test.ts`,
     metakitSrcOr(`${metakit}docs/seams.md`),

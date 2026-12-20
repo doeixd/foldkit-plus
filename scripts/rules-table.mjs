@@ -17,7 +17,7 @@
 
 export const rules = {
   1: {
-    checks: ['census:equality-kernel'],
+    checks: ['census:equality-kernel', 'census:abstract-equality-kernel'],
     ci: {
       job: 'unit',
       tests: [
@@ -64,7 +64,7 @@ export const rules = {
   27: { checks: ['census:import-graph'] },
   28: { checks: ['census:import-graph'] },
   29: { checks: ['namespaces'] },
-  30: { checks: ['census:absence-table'] },
+  30: { checks: ['census:absence-table', 'census:absence-boundary'] },
   31: {
     ci: { job: 'unit', tests: ['packages/metakit/test/transition-conformance.test.ts'] },
   },
@@ -91,3 +91,25 @@ export const rules = {
 
 /** How many rules are "review only" today. It may only fall: lower it when one gains a check. */
 export const REVIEW_ONLY = 18
+
+/**
+ * A test file named like a census (see `censusNamed` in `scripts/test/rules.test.ts`)
+ * that the gate does not run, with why. `rules.test.ts` fails a census-named file that
+ * is neither a gate check nor listed here, and a listed file that is also a gate check.
+ */
+export const CI_ONLY = {
+  'packages/metakit/test/check-conformance.test.ts':
+    'seeded SQLite differential, 16 s: CI `unit` is the verdict',
+  'packages/metakit/test/check-identity.test.ts':
+    'behavioural conformance of a forged check identity, not a scan of the source',
+  'packages/metakit/test/check-soundness.test.ts':
+    'runs the solver over written cases; a reader conformance, not a scan of the source',
+  'packages/metakit/test/aggregates-kernel-conformance.test.ts':
+    'runs SQLite and Postgres (PGlite) over seeded rows: too slow for a commit',
+  'packages/metakit/test/kernel-asks.test.ts':
+    'runs SQLite and Postgres (PGlite): too slow for a commit',
+  'packages/metakit/test/kernel-ops.test.ts':
+    'behaviour of the operations over awkward values, not a scan of the source',
+  'packages/metakit/test/kernel-step4b.test.ts':
+    'behaviour of the step-4 meanings in every reader, not a scan of the source',
+}

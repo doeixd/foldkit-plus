@@ -238,4 +238,54 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'a census-named test leaves the gate and is recorded nowhere',
+    edits: [
+      {
+        file: gate,
+        find: "  'census:check-builtins': {",
+        replace: "  'census:check-builtins-gone': {",
+      },
+      {
+        file: gate,
+        find: '`${metakit}test/check-builtins.test.ts`,',
+        replace: '`${metakit}test/check-builtins-gone.test.ts`,',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a CI-only entry loses its reason',
+    edits: [
+      {
+        file: table,
+        find: "    'runs SQLite and Postgres (PGlite): too slow for a commit',\n  'packages/metakit/test/kernel-ops",
+        replace: "    'slow',\n  'packages/metakit/test/kernel-ops",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a CI-only entry names a file that is not there',
+    edits: [
+      {
+        file: table,
+        find: "'packages/metakit/test/kernel-asks.test.ts'",
+        replace: "'packages/metakit/test/kernel-asks-gone.test.ts'",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a CI-only file is also a gate check',
+    edits: [
+      {
+        file: gate,
+        find: "'census:seams-map': census(",
+        replace:
+          "'census:ci-only': census(`${metakit}test/kernel-ops.test.ts`, metakitSrcOr()),\n  'census:seams-map': census(",
+      },
+    ],
+    tests,
+  },
 ]

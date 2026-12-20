@@ -6,7 +6,7 @@
  * violation.
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
@@ -15,7 +15,7 @@ import { CUTOFF, kindOf, problemsOf as docProblems } from '../design-docs-check.
 import { root } from '../changed-projects.mjs'
 import { checks, filesOf, plan, readQuarantine, rulesOf, verdict } from '../rules.mjs'
 import { findingsOf, otherChange } from '../rules-attribute.mjs'
-import { REVIEW_ONLY, rules } from '../rules-table.mjs'
+import { CI_ONLY, REVIEW_ONLY, rules } from '../rules-table.mjs'
 
 const read = (path: string) => readFileSync(join(root, path), 'utf8').replaceAll('\r\n', '\n')
 
@@ -81,6 +81,38 @@ describe('the rules table', () => {
       if (!('kind' in check) || check.optional === true) continue
       for (const file of filesOf(check))
         expect(existsSync(join(root, file)), `${name}: ${file}`).toBe(true)
+    }
+  })
+
+  test('a test file named like a census is a gate check or a recorded CI-only entry', () => {
+    const named =
+      /census|boundary|ratchet|closures|seams|version-keys|kernel|^check-|file-size|import-graph|absence-table|semantics-claims/
+    const found = [
+      ...readdirSync(join(root, 'packages')).map(pkg => `packages/${pkg}/test`),
+      'scripts/test',
+    ]
+      .filter(dir => existsSync(join(root, dir)))
+      .flatMap(dir =>
+        readdirSync(join(root, dir))
+          .filter(
+            name =>
+              name.endsWith('.test.ts') && !name.endsWith('.browser.test.ts') && named.test(name),
+          )
+          .map(name => `${dir}/${name}`),
+      )
+    const gated = new Set(
+      Object.values(checks).flatMap(check => ('kind' in check ? filesOf(check) : [])),
+    )
+    expect(found.length).toBeGreaterThan(20)
+    const unaccounted = found.filter(file => !gated.has(file) && !(file in CI_ONLY))
+    expect(
+      unaccounted,
+      'add a census check to rules.mjs, or a CI_ONLY entry with its reason',
+    ).toEqual([])
+    for (const file of Object.keys(CI_ONLY)) {
+      expect(existsSync(join(root, file)), `CI_ONLY ${file} exists`).toBe(true)
+      expect(gated.has(file), `${file} is gated, so it is not CI-only`).toBe(false)
+      expect(CI_ONLY[file as keyof typeof CI_ONLY].length, `${file} says why`).toBeGreaterThan(10)
     }
   })
 
