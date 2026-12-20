@@ -114,6 +114,8 @@ export default [
       },
     ],
     tests,
+    survives:
+      "from every start its Schema admits, a probe with the comparison removed gives the same state (the target keyed by sku) and the same duplicate-key refusal, because the runtime hold's Keyed arm (killed by the next mutation) rekeys what this compile-time check lets through.",
   },
   {
     name: 'H3: lowered hold Keyed skips rekeying a KeyedTable with different keyField or structured descriptor',
@@ -136,6 +138,8 @@ export default [
       },
     ],
     tests,
+    survives:
+      "the same equivalence for the branches of an If: a probe with the comparison removed gives the same state (keyed by sku, both rows) from every admitted start, since the runtime hold's Keyed arm rekeys what it lets through.",
   },
 
   // H4: Machine.each refusal order between holdWrite and writeChecks
