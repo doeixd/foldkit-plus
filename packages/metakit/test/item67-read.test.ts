@@ -116,6 +116,21 @@ describe('W12 item 67: the read half and one equality', () => {
     expect(referenceOutcome(lifted, { x: Option.none() })).toEqual(refused('unsupported'))
   })
 
+  it("a built-in check's rule reads its place as the Schema outside stores it (4ddb1ec3f)", () => {
+    // The check sits on the Int inside the Option; the place holds the Option, which the read opens.
+    const Score = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100 }))
+    for (const field of [Schema.Option(Score), Schema.OptionFromNullOr(Score)]) {
+      const rules = Expr.rulesOf(Schema.Struct({ score: field }))
+      expect(rules.map(rule => rule.at)).toEqual([['score'], ['score']])
+      const outcomes = (score: Option.Option<number>) =>
+        rules.map(({ expr }) => referenceOutcome(expr, { score }))
+      expect(outcomes(Option.none())).toEqual([value(true), value(true)])
+      expect(outcomes(Option.some(50))).toEqual([value(true), value(true)])
+      expect(outcomes(Option.some(-1))).toEqual([value(false), value(true)])
+      expect(outcomes(Option.some(101))).toEqual([value(true), value(false)])
+    }
+  })
+
   it("#794: residualizing Arr.with's list keeps the element's set storage", () => {
     const S = Schema.Struct({ xs: Schema.Array(Sets.of(Schema.Int)), x: Schema.Array(Schema.Int) })
     const p = Path.from(S)

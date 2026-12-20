@@ -6,7 +6,7 @@ export default [
     edits: [
       {
         file: '../src/exprRules.ts',
-        find: '    ast: Option.some(ast),\n    ...readForms(at, Option.some(ast)),',
+        find: '    ast: Option.some(ast),\n    forms: Node.formsJoined(place, [formOf(ast)]),',
         replace: '    ast: Option.none(),',
       },
     ],

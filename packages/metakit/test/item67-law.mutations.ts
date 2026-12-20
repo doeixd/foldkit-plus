@@ -197,6 +197,17 @@ export default [
     tests: ['packages/metakit/test/item67-read.test.ts'],
   },
   {
+    name: "a built-in check's rule reads its place by the inner Schema, not as the root stores it",
+    edits: [
+      {
+        file: '../src/exprRules.ts',
+        find: 'forms: Node.formsJoined(place, [formOf(ast)]),',
+        replace: 'forms: Node.formsJoined([...place.slice(0, -1), formOf(ast)], [formOf(ast)]),',
+      },
+    ],
+    tests: ['packages/metakit/test/item67-read.test.ts'],
+  },
+  {
     name: "Expr.lift prefixes without its path's forms",
     edits: [
       {
