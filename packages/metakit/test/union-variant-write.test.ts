@@ -249,9 +249,9 @@ describe('Prove.transition', () => {
     const stepped = Result.getOrThrow(Transition.run(close, editing, { value: '' }))
     expect(stepped.phase).toStrictEqual({ _tag: 'Closed' })
     expect(accepts(Dialog)(stepped)).toBe(true)
-    // The step stays in the domain, so no reader may refute it (both answer Unknown today).
-    expect(Verdict.isFalse(Abstract.checkTransition(Dialog, close))).toBe(false)
-    expect(Verdict.isFalse(await prove(Dialog, close))).toBe(false)
+    // Each reader asks what the write stores (`storesExactly`), which the Schema takes.
+    expect(Verdict.isTrue(Abstract.checkTransition(Dialog, close))).toBe(true)
+    expect(Verdict.isTrue(await prove(Dialog, close))).toBe(true)
   })
 
   it('does not prove a write into a field its variants give different Schemas', async () => {

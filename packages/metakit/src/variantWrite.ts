@@ -6,7 +6,7 @@
  * asks the same question of the state Schema: `variantChecks` says, for a
  * target, which tags the union at each place may hold for the write to go.
  */
-import { Option, Result, Schema, SchemaAST } from 'effect'
+import { Option, Result, SchemaAST } from 'effect'
 import * as Node from './node.js'
 import { present } from './schemaAdmits.js'
 import * as Path from './path.js'
@@ -96,19 +96,6 @@ const stateGuardVerdict = (node: Node.Node, stateName: string): boolean | undefi
 /** Whether `node` (a transition guard) is guaranteed false when `state._tag === stateName`. */
 export const impossibleInState = (node: Node.Node, stateName: string): boolean =>
   stateGuardVerdict(node, stateName) === false
-
-/**
- * Whether a literal written at a field of Schema `ast` is a value it takes,
- * with no key it does not declare (`Schema.is` ignores such a key). The
- * write leaves such a key out (`{ _tag: 'Closed', draft: 'x' }` is stored as
- * `{ _tag: 'Closed' }`), so refusing it here is conservative.
- */
-export const takesExactly = (ast: SchemaAST.AST, written: unknown): boolean =>
-  Result.isSuccess(
-    Schema.decodeUnknownResult(Schema.toType(Schema.make<Schema.Top>(ast)))(written, {
-      onExcessProperty: 'error',
-    }),
-  )
 
 /** A union of structs, each declaring the field `tag` as a literal of its own. */
 export interface Tagged {

@@ -206,7 +206,7 @@ Count each hidden field, private import source and installed callback once. The 
 8. `compileRows.ts:20,348` and `sqlKeyed.ts:9,325` recognise a lookup by key with `pinOf` from `keyedPin.ts:83`.
 9. `sql.ts:14,185` and `sqlStoredCompile.ts:15,281` extract the chosen key field with `fieldOf` from `fieldSelector.ts:42`.
 10. SQL uses `bindingKey`, `identityTable`, `namedBy` and `Identified` from `operationImplementations.ts:84-124` to identify custom operations. See `operationSql.ts:11,142` and `sqlStoredCompile.ts:19,96,126-136`.
-11. SQL and Z3 use `taggedUnion`, `variantChecks` or `takesExactly` from `variantWrite.ts:105,140,413` to inspect variants and permitted writes. See `sqlPresence.ts:13,63`, `sqlStatements.ts:65,232,311`, `prove/shape.ts:10,509`, `prove/fits.ts:17,261` and `prove/transition.ts:30,236,459`.
+11. SQL and Z3 use `taggedUnion` or `variantChecks` from `variantWrite.ts` to inspect variants, and Z3 asks a written literal as the writer stores it with `storesExactly` from `writeHoldsOf.ts`. See `sqlPresence.ts:13,63`, `sqlStatements.ts:65,232,311`, `prove/shape.ts:10,509`, `prove/fits.ts:17,261` and `prove/transition.ts:30,236,459`.
 12. `prove/patchRows.ts:14,260` checks which list a write reads with `readsList` and `readsTargetOf` from `transitionPatch.ts:8-17`.
 13. `prove/witness.ts:11,294-302` uses `recorded` from `transitionRecorded.ts:95` to replay a rejected write without its final state check.
 14. All three reach beyond the exported error type for `refusal`, `within` or `explain` in `passes/error.ts:38-68`. See `compileLower.ts:42`, `compileScope.ts:11`, `sqlPieces.ts:5`, `sqlStatements.ts:25`, `prove/lowerTypes.ts:3`, `prove/fn.ts:19`, `prove/solve.ts:20` and `prove/transition.ts:34`.

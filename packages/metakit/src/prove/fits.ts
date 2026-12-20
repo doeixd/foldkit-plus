@@ -14,7 +14,7 @@ import { isNullOp } from '../ops/optOps.js'
 import { gtOp, gteOp, ltOp, lteOp } from '../ops/ord.js'
 import { lenOp } from '../ops/str.js'
 import * as Path from '../path.js'
-import { takesExactly } from '../variantWrite.js'
+import { storesExactly, takesExactly } from '../writeHoldsOf.js'
 import { LowerUnsupportedError } from '../passes/error.js'
 import { readName, unsupported } from './lower.js'
 import { refusesKind, sayable, writtenKind } from './fitsKinds.js'
@@ -277,7 +277,11 @@ const listFits = (ast: SchemaAST.AST, value: Node.Node, shape: Shape): ReadonlyA
  * what the goals let through, and leaves the proof undecided.
  */
 const patchedField: FieldFits = ({ info, declared, value, unread, shape }) => {
-  if (Node.$is('Lit')(value)) return [lit(takesExactly(declared, value.value ?? null))]
+  if (Node.$is('Lit')(value)) {
+    // A null is asked as written: it stores the field's absence, which is no value to hold.
+    const written = value.value ?? null
+    return [lit(written === null ? takesExactly(declared, null) : storesExactly(declared, written))]
+  }
   const saidUnread = (check: Expr.UnreadCheck) =>
     check.at.length === 1 && (info.sort === 'text' || Option.exists(check.id, makesFinite))
   const members = present(declared)

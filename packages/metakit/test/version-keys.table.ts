@@ -70,6 +70,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
           '#915 at `Path.set`: `Path.set` runs the writer`s plan (`writePlanOf`), and its light interpreter (`holdOptionAst`) and the resolver the keyed and set annotations carried for it (`findHoldPlanOf`, `holdPlanOf`, `SetListInfo.holdsOf`) are deleted; no evaluation, step, check or lowering runs `Path.set` on a Schema path (its callers in `src`, `prove/witness.ts` and `transitionObserve.ts`, write raw paths, which take no plan) or read that resolver, and no plan changes: no stored answer changes',
       },
       { version: '6', hash: '763fb04cfcb470b66f716e3a4ac7a7569efd984c31de38e63c1d608cedad13a1' },
+      {
+        version: '6',
+        hash: 'ec37d01f8e3dadbb802e3393f82d283335a9ca709381398e5e035c2407a09821',
+        unchanged:
+          '`takesExactly` moved from `variantWrite.ts` to `writeHoldsOf.ts`, beside the new `storesExactly`; only the checker and the prover (`abstract/`, `prove/`) call either, so no evaluation answers differently: no stored answer changes',
+      },
     ],
   },
   {
@@ -205,6 +211,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the lowered runtime`s hold moved, unchanged, into `loweredHold.ts` (`hold`, a plan with no keyed list) and `loweredRows.ts` (`holdKeyed`, which hands the same walk the keyed table`s code); every plan is held as before, so no replay a proof rests on changes: no stored answer changes',
       },
+      {
+        version: '+prove@7 1',
+        hash: 'b930af4bc5a697f0adeff591055b2f08da839403f53b53f9069fc71f255ff4f2',
+        unchanged:
+          'the checker and the solver ask a literal written whole as the writer`s plan stores it (`storesExactly`), not as written (`takesExactly`); a value `takesExactly` took is stored as one it takes, so no True is withdrawn, and a step whose literal holds a key the write leaves out (#915), refused before and replayed to Unknown, is now proved; a store keeps only Trues: no stored answer changes',
+      },
     ],
   },
   {
@@ -338,6 +350,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '2,3,2,3,2 metakit/lowered@2 metakit/lowered-structured@1 3',
         hash: 'c3aae90b6ba06da4ad2a1ed44cf07ed480808b9dd54553e40e72c21e3f6e92ea',
       },
+      {
+        version: '2,3,2,3,2 metakit/lowered@2 metakit/lowered-structured@1 3',
+        hash: 'c62113a904c12fc1e0868dd29f5b4784ab1b5384798ea5ab7b9f35d049f2840c',
+        unchanged:
+          '`takesExactly` moved from `variantWrite.ts` to `writeHoldsOf.ts`, beside the new `storesExactly`; only the checker and the prover call either, so no pass lowers differently: no stored answer changes',
+      },
     ],
   },
   {
@@ -437,6 +455,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '65b1ee71f2e5c0b23663c208e98526a4134e7e477c4a65ae2323a68fb2253cfc',
         unchanged:
           'EVALUATION_VERSION 6 is part of every key this row`s answers are kept under (`Target.identity`), so each lowering kept before is retired by it; this row`s code moved with the test a union holding an Option beside other members tries its members by (`typeAdmits`, which answers as `Schema.is` with no parser and refuses a template literal or an index signature where the plan is built)',
+      },
+      {
+        version: '2,2,2 2',
+        hash: 'ecfe05a4a27a46f4be3553425d518645776f0fe0d79595515f70d9cbbde75863',
+        unchanged:
+          '`takesExactly` moved from `variantWrite.ts` to `writeHoldsOf.ts`, beside the new `storesExactly`; only the checker and the prover call either, so no SQL pass lowers differently: no stored answer changes',
       },
     ],
   },
@@ -586,6 +610,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '23b25aabaf4c4c62ad7d710414d9712133e481d77e75d6372386d95e41969497',
         unchanged:
           '#913: the whole check`s walk (`wholeCheck.ts`) takes a `Leaf` question for the places it does not go into, which only the domain (`covers`, `outside`) asks; a step`s check passes every leaf, as before, and `unwalkable` moved unchanged to `wholeCheckWalkable.ts`: no stored answer changes',
+      },
+      {
+        version: '2',
+        hash: '8692b7d6c434123d57b177694b40cddf635db8be0f60484129e1638d666fe9db',
+        unchanged:
+          '`takesExactly` moved from `variantWrite.ts` to `writeHoldsOf.ts`, beside the new `storesExactly`; only the checker and the prover call either, so the write-check pass lowers as before: no stored answer changes',
       },
     ],
   },

@@ -6,10 +6,11 @@
  * Imports neither keyed-list, key-codec, nor set modules; each declaration
  * carries its own constructor on its annotation.
  */
-import { Equal, Option, SchemaAST } from 'effect'
+import { Equal, Option, Result, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
 import { optionInner } from './absenceShape.js'
 import { optionBeside } from './absenceWrite.js'
+import * as Node from './node.js'
 import { KEYED_ANNOTATION_KEY, keyedListOf, setListOf, type SetListInfo } from './pathSchema.js'
 import { readable } from './pathStore.js'
 import { present, propertyOf, unwrapSuspend } from './schemaAdmits.js'
@@ -476,6 +477,32 @@ export const writePlanOf: (
   state: SchemaAST.AST,
   target: ReadonlyArray<string>,
 ) => Option.Option<CompiledHold> = compiledIn(new WeakMap(), writtenAt) // state: immutable Schema ASTs share their plans across transition definitions
+
+/**
+ * Whether `written` is a value of Schema `ast` with no key it does not declare
+ * (`Schema.is` ignores such a key).
+ */
+export const takesExactly = (ast: SchemaAST.AST, written: unknown): boolean =>
+  Result.isSuccess(
+    Schema.decodeUnknownResult(Schema.toType(Schema.make<Schema.Top>(ast)))(written, {
+      onExcessProperty: 'error',
+    }),
+  )
+
+/**
+ * Whether a value written whole at a place of Schema `ast` is stored as one
+ * `ast` takes exactly: asked of what the writer's plan stores, which leaves
+ * out a key the place does not declare (`{ _tag: 'Closed', draft: 'x' }` is
+ * stored as `{ _tag: 'Closed' }`), not of the value as written. A write
+ * the plan refuses stores nothing, so it is not one.
+ */
+export const storesExactly = (ast: SchemaAST.AST, written: unknown): boolean => {
+  const stored = Option.match(writePlanOf(ast, []), {
+    onNone: () => written,
+    onSome: ({ writeHolds }) => writeHolds.hold(written),
+  })
+  return !Node.isRefusal(stored) && takesExactly(ast, stored)
+}
 
 /** The writer's plan's runner alone (`writePlanOf`), for a writer that needs no more of it. */
 export const holdPlanOf = (

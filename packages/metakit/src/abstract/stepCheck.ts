@@ -24,7 +24,7 @@ import { collectFields, nanUpperBoundsOf, pathKey, takesAbsence, type FieldInfo 
 import { normalize, normalizeWritten } from './normalize.js'
 import { hasWrapperChecks, holdCompatible, isRecordWrite, readRecordWrite } from './recordFits.js'
 import { abstractOf } from './rowOf.js'
-import { takesExactly } from '../variantWrite.js'
+import { storesExactly } from '../writeHoldsOf.js'
 import { AbstractState } from './state.js'
 import { kleeneAnd, proved, provedVacuously, refuted, undecided } from './support.js'
 
@@ -460,7 +460,7 @@ const recordFits = (
     whole: literal =>
       Option.match(literal, {
         onNone: () => proved('zone'),
-        onSome: each => (takesExactly(held, each) ? proved('concrete') : refuted()),
+        onSome: each => (storesExactly(held, each) ? proved('concrete') : refuted()),
       }),
     stray: () =>
       undecided(

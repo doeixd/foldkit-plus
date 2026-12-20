@@ -31,7 +31,8 @@ import type { ProveOptions } from '../prove.js'
 import { isInteger, present as presentMembers } from '../schemaAdmits.js'
 import { rebuilt } from '../schemaRebuild.js'
 import * as Transition from '../transition.js'
-import { takesExactly, variantChecks } from '../variantWrite.js'
+import { variantChecks } from '../variantWrite.js'
+import { storesExactly } from '../writeHoldsOf.js'
 import * as Verdict from '../verdict.js'
 import { makesFinite, unionFits, writtenFits } from './fits.js'
 import { literalKind, writtenKind } from './fitsKinds.js'
@@ -287,7 +288,7 @@ export const recordFits = (
         const fieldUnread = unread.filter(check => check.at[0] === name)
         if (Node.$is('Lit')(field)) {
           if ((field.value ?? null) === null) return [lit(info.nullWrite === 'fits')]
-          if (info.held === undefined) return [lit(takesExactly(info.ast, field.value))]
+          if (info.held === undefined) return [lit(storesExactly(info.ast, field.value))]
           return writtenFits(info, field, shape)
         }
         if (info.sort === 'struct') {
@@ -344,7 +345,7 @@ export const recordFits = (
         : allGoals.reduce((all, goal) => call(andOp, all, goal))
     },
     whole: literal =>
-      lit(Option.match(literal, { onNone: () => true, onSome: each => takesExactly(held, each) })),
+      lit(Option.match(literal, { onNone: () => true, onSome: each => storesExactly(held, each) })),
     stray: () => {
       throw unsupported(`a record of no member of "${Path.format(target)}" is written`)
     },

@@ -121,14 +121,14 @@ export default [
     name: 'the checker takes a literal with a key its Schema does not declare',
     edits: [
       {
-        file: '../src/variantWrite.ts',
+        file: '../src/writeHoldsOf.ts',
         find: "      onExcessProperty: 'error',\n",
         replace: "      onExcessProperty: 'ignore',\n",
       },
     ],
     tests: [test],
     survives:
-      "since #915 a write leaves out a key its place does not declare, so a literal holding one is stored without it and taking it is sound: the refusal only costs precision, and no reader's answer in this file turns on it",
+      "every literal a reader asks of a write is first stored by the writer's plan (`storesExactly`), which leaves out a key its place does not declare (#915), so no value reaching the excess-property check holds one while the plan is right; the check guards the plan, whose own mutations write-declared.mutations.ts kills. The literal case it once decided is asked as stored in write-literal-stored.test.ts",
   },
   {
     name: 'the solver holds a tagged union as a token',

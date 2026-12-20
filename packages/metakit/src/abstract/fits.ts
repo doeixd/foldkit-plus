@@ -10,7 +10,7 @@ import { coalesceOp } from '../ops/optOps.js'
 import { textChecksOf } from '../ops/textChecks.js'
 import * as Str from '../ops/str.js'
 import * as Path from '../path.js'
-import { takesExactly } from '../variantWrite.js'
+import { storesExactly, takesExactly } from '../writeHoldsOf.js'
 import * as Verdict from '../verdict.js'
 import { isPrimitive, type FieldInfo, type FieldKind } from './fields.js'
 import { membersWithin, sourceFieldOf, typeGap } from './fitsTypes.js'
@@ -194,7 +194,7 @@ export function fits(
           : refuted()
       }
       const held = absence.isOption && !absence.isNestedOption ? Option.some(literal) : literal
-      if (takesExactly(info.ast, held)) return proved('concrete')
+      if (storesExactly(info.ast, held)) return proved('concrete')
       if (Option.isNone(wrapperUnread(info.ast))) {
         const keyed = keyedWrite(info.ast, literal)
         if (keyed === 'fits') return proved('concrete')
