@@ -127,6 +127,8 @@ export default [
       },
     ],
     tests: [test],
+    survives:
+      "since #915 a write leaves out a key its place does not declare, so a literal holding one is stored without it and taking it is sound: the refusal only costs precision, and no reader's answer in this file turns on it",
   },
   {
     name: 'the solver holds a tagged union as a token',

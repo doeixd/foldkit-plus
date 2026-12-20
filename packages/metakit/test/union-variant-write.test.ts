@@ -239,7 +239,7 @@ describe('Prove.transition', () => {
     expect(Verdict.isTrue(await prove(Flagged, mark))).toBe(true)
   })
 
-  it('does not prove a variant written whole with a key it does not declare', async () => {
+  it('stores a variant written whole without a key it does not declare (#915)', async () => {
     const closedWithDraft = { _tag: 'Closed' as const, draft: 'x' }
     const close = Transition.make({
       state: Dialog,
@@ -247,9 +247,11 @@ describe('Prove.transition', () => {
       apply: ({ state }) => [Transition.set(state.phase, closedWithDraft)],
     })
     const stepped = Result.getOrThrow(Transition.run(close, editing, { value: '' }))
-    expect(accepts(Dialog)(stepped)).toBe(false)
-    expect(Verdict.isTrue(Abstract.checkTransition(Dialog, close))).toBe(false)
-    expect(Verdict.isTrue(await prove(Dialog, close))).toBe(false)
+    expect(stepped.phase).toStrictEqual({ _tag: 'Closed' })
+    expect(accepts(Dialog)(stepped)).toBe(true)
+    // The step stays in the domain, so no reader may refute it (both answer Unknown today).
+    expect(Verdict.isFalse(Abstract.checkTransition(Dialog, close))).toBe(false)
+    expect(Verdict.isFalse(await prove(Dialog, close))).toBe(false)
   })
 
   it('does not prove a write into a field its variants give different Schemas', async () => {

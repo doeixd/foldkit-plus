@@ -98,9 +98,10 @@ export const impossibleInState = (node: Node.Node, stateName: string): boolean =
   stateGuardVerdict(node, stateName) === false
 
 /**
- * Whether a literal written at a field of Schema `ast` leaves a value it
- * takes, with no key it does not declare: `Schema.is` ignores such a key, and
- * the step writes the literal as it is (`{ _tag: 'Closed', draft: 'x' }`).
+ * Whether a literal written at a field of Schema `ast` is a value it takes,
+ * with no key it does not declare (`Schema.is` ignores such a key). The
+ * write leaves such a key out (`{ _tag: 'Closed', draft: 'x' }` is stored as
+ * `{ _tag: 'Closed' }`), so refusing it here is conservative.
  */
 export const takesExactly = (ast: SchemaAST.AST, written: unknown): boolean =>
   Result.isSuccess(
