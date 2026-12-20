@@ -404,7 +404,7 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   },
   'writeHolds.ts': {
     'Option.isOption': heldValue(
-      4,
+      3,
       'reads the storage forms of previous and written values to rebuild them and preserve no-op identity',
     ),
   },

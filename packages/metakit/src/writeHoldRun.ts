@@ -46,6 +46,12 @@ export interface WriteHolds {
   readonly plan?: Holds | undefined
   /** The whole hold plan `hold` runs, which `Compile` lowers so the page holds what the step holds. */
   readonly held: HoldPlan
+  /**
+   * Whether the plan's place holds an `Option` (`planHoldsOption`): the plan
+   * then decides whether a value is stored in one, and the previous value's
+   * form is not asked.
+   */
+  readonly holdsOption: boolean
   readonly hold: (value: unknown, previous?: unknown, state?: unknown, absent?: boolean) => unknown
   readonly shift?: ((prefix: ReadonlyArray<string>) => WriteHolds) | undefined
 }
@@ -86,9 +92,10 @@ export const holdWrite = (
   const planned =
     plan === undefined ? value : plan.hold(value, held, state, Option.isNone(previous))
   if (isRefusal(planned)) return planned
-  if (!Option.isOption(held)) return plan === undefined ? rebuildList(planned, held) : planned
+  if (!Option.isOption(held) || plan?.holdsOption === true)
+    return plan === undefined ? rebuildList(planned, held) : planned
 
-  // A lifted write can know the child's Schema without knowing the parent wraps it in an Option.
+  // A plan that knows of no Option at its place (a lifted child's, a bundle's) is held to the one there.
   const inner = Option.getOrNull(held)
   const raw = readable(planned)
   const kept = rebuildList(raw, inner)

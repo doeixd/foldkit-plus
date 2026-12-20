@@ -49,6 +49,14 @@ const kinds: ReadonlyArray<Kind> = [
     size: 3,
     literal: 'x',
   },
+  // A union of two `Option`s and nothing beside them: a value written is stored in the one that
+  // admits it (#916).
+  {
+    label: 'Union(Option(Int), Option(String))',
+    schema: Schema.Union([Schema.Option(Schema.Int), Schema.Option(Schema.String)]),
+    size: 4,
+    literal: 'x',
+  },
   { label: 'Array(Int)', schema: Schema.Array(Schema.Int), size: 2, literal: [1] },
   {
     label: 'Record(String, Int)',

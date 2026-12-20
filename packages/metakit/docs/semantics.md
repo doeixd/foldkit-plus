@@ -68,6 +68,7 @@ A place's value is stored in the form its Schema declares and read in the form a
 - For every state `s` the Schema admits, reading a place and writing back what was read gives `s`, or the form of `s` the plan names as its canonical one where it names that form as losing something. Where it cannot, the read refuses by name.
 - No form loses anything except a set, which writes back as the same members. A key left out writes back as left out, a held `undefined` as `undefined`, and `Option.none()` as `Option.none()`.
 - A write beneath an ancestor that holds no value refuses. It never builds the ancestor.
+- At a union of an `Option` and members that hold none (`Schema.Union([Schema.Option(Schema.Int), Schema.String])`), or of several `Option`s, a value read the same in either form is stored in the member that admits it: inside the `Option` where only it does (`1` as `Option.some(1)`), as it is where only another does (`"x"`), and where both do, in the form the place holds now. What the place held before never stores a value its Schema refuses.
 
 A value an expression reads is read once: an accessor is refused without running it, and a value that holds itself or a sparse list is refused by name where it is read (`test/k13-eval-outcomes.test.ts`, `test/compiled-transition-option-and-read-once.test.ts`).
 

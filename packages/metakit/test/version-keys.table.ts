@@ -62,6 +62,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '#903: the plain Option rule has one home, the leaf `plainOption.ts`, read by the equality kernel, the lowered pages and the observed-write readers; the kernel and the lowered pages read it as they did, and an observed write is revived by it, so a record with a symbol key beside the form is no longer an Option, which JSON never writes: no stored answer changes',
       },
+      { version: '5', hash: '6e7731dacfb3c58dcd27658dac9712fc388bb74a4382a11b0f0ac121d2928f8e' },
     ],
   },
   {
@@ -160,6 +161,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '032906b72d42ca6f871b8373851e0baf70586f9f18f499261b939918cfc9a99e',
         unchanged:
           '#914: a False`s witness names a present record whose fields are all left out (`readModel`, `prove/witness.ts`); only the witness a False reports changes, the replay that decides it runs on the model`s whole environment as before, and only a True is kept, so no stored answer changes',
+      },
+      {
+        version: '+prove@7 1',
+        hash: 'fc1b82d6e233cc3f26ba6af8d547b2edb1b27b48fb126b5e547a8ead8f05f7c1',
+        unchanged:
+          'EVALUATION_VERSION 5 (#916) is part of every key this row`s answers are kept under (`proofKey` for a kept proof, `Target.identity` for a lowering), so each answer kept before is retired by it; this row`s code moved with the writer`s plan at a union of an Option and members that hold none (`optionBeside`, `storedInside`, `holdsOption`)',
       },
     ],
   },
@@ -272,6 +279,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '#903: the plain Option rule has one home, the leaf `plainOption.ts`, read by the equality kernel, the lowered pages and the observed-write readers; the kernel and the lowered pages read it as they did, and an observed write is revived by it, so a record with a symbol key beside the form is no longer an Option, which JSON never writes: no stored answer changes',
       },
+      {
+        version: '2,2,2,2,2 metakit/lowered@1 metakit/lowered-structured@1 2',
+        hash: 'ce54111c4fd441747e960f3f08894cb3f862bd5416c44bed129dc50706ded348',
+        unchanged:
+          'EVALUATION_VERSION 5 (#916) is part of every key this row`s answers are kept under (`proofKey` for a kept proof, `Target.identity` for a lowering), so each answer kept before is retired by it; this row`s code moved with the writer`s plan at a union of an Option and members that hold none (`optionBeside`, `storedInside`, `holdsOption`)',
+      },
     ],
   },
   {
@@ -348,6 +361,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '#896: the builders that made a path node by hand now give it the read forms Path.make or Path.compose would (readForms, joinedReadForms, Node.formsInserted); a node that gains forms carries them in its key and hash, so a definition whose reads change is keyed anew and no answer stored under an unchanged key changes',
       },
+      {
+        version: '2,2,2 2',
+        hash: 'bdbc361a9239be4f9f6b4fbba54d5255d1603387f04d4df43df049f2b5ae140f',
+        unchanged:
+          'EVALUATION_VERSION 5 (#916) is part of every key this row`s answers are kept under (`proofKey` for a kept proof, `Target.identity` for a lowering), so each answer kept before is retired by it; this row`s code moved with the writer`s plan at a union of an Option and members that hold none (`optionBeside`, `storedInside`, `holdsOption`)',
+      },
     ],
   },
   {
@@ -401,6 +420,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'd1e7e77b926c78ea5c1b664c84c7de0b400c493954c7aae32190c735bb23b36b',
         unchanged:
           'the builders of #892 read absentWriteOf through absenceOf (its absentWrite), the same answer; nodeText takes back its own copy of the plain Option rule, the same rule as plainOption: no answer changes',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: '7a0bebe0d1fa6ff7746c9a285f22d1d3c7890cde33eab80bf69442ce7e0b7b21',
+        unchanged:
+          'EVALUATION_VERSION 5 (#916) is part of every key this row`s answers are kept under (`proofKey` for a kept proof, `Target.identity` for a lowering), so each answer kept before is retired by it; this row`s code moved with the writer`s plan at a union of an Option and members that hold none (`optionBeside`, `storedInside`, `holdsOption`)',
       },
     ],
   },
@@ -466,6 +491,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'bf25153e1a02f12ae4310ccce001158877df49ef92e265f667e8746c7fd29122',
         unchanged:
           '#896: the builders that made a path node by hand now give it the read forms Path.make or Path.compose would (readForms, joinedReadForms, Node.formsInserted); a node that gains forms carries them in its key and hash, so a definition whose reads change is keyed anew and no answer stored under an unchanged key changes',
+      },
+      {
+        version: '2',
+        hash: 'a5dbf9d31a6fe2cdb465478ddadf7be78431d3a5932b42c15277982cb7092f66',
+        unchanged:
+          'EVALUATION_VERSION 5 (#916) is part of every key this row`s answers are kept under (`proofKey` for a kept proof, `Target.identity` for a lowering), so each answer kept before is retired by it; this row`s code moved with the writer`s plan at a union of an Option and members that hold none (`optionBeside`, `storedInside`, `holdsOption`)',
       },
     ],
   },

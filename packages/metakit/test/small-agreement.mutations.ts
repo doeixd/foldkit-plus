@@ -84,4 +84,26 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'the reference holds a write in the Option the place held before, whatever its Schema says (#916)',
+    edits: [
+      {
+        file: '../src/writeHoldRun.ts',
+        find: '  if (!Option.isOption(held) || plan?.holdsOption === true)',
+        replace: '  if (!Option.isOption(held))',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the reference stores a value at a union beside an Option as it is, even where only the Option admits it (#916)',
+    edits: [
+      {
+        file: '../src/absenceWrite.ts',
+        find: '): boolean => beside.inside(kept) && (holdsOption || !beside.bare(value))',
+        replace: '): boolean => beside.inside(kept) && holdsOption',
+      },
+    ],
+    tests,
+  },
 ]

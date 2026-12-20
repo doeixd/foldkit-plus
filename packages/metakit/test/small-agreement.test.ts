@@ -432,20 +432,7 @@ const ask = async (result: Tally, small: SmallStep): Promise<void> =>
   })
 
 /** The disagreements the code still gives, keyed by the issue of their class. */
-const known: ReadonlyArray<Known> = [
-  {
-    issue: 916,
-    readers: ['Abstract.checkTransition', 'Prove.transition'],
-    cases: [
-      {
-        name: 'the step refuses a String written where an Option(Int) shares the union; the provers answer True',
-        is: found =>
-          found.label.startsWith('{ a: Union(Option(Int), String) }') &&
-          refusedAs('Invalid')(found.want),
-      },
-    ],
-  },
-]
+const known: ReadonlyArray<Known> = []
 
 const sweep = async (
   row: string,

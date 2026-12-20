@@ -10,9 +10,12 @@ import {
   heldAbsence,
   leftOut,
   nullRefused,
+  optionBeside,
   storedAbsence,
+  storedInside,
   type AbsenceForms,
   type AbsentWrite,
+  type OptionBeside,
 } from './absenceWrite.js'
 import { isRefusal, readable, type Refusal } from './nodeOps.js'
 
@@ -222,6 +225,20 @@ export const optionShape = (ast: SchemaAST.AST): OptionShape => {
   return { inner: current, isOption, isNestedOption, isNullableOption }
 }
 
+/** The tests of the union `ast` where it holds an `Option` beside other members (`optionBeside`). */
+const optionBesideOf = (ast: SchemaAST.AST): Option.Option<OptionBeside> => {
+  const insides: Array<SchemaAST.AST> = []
+  const bares: Array<SchemaAST.AST> = []
+  const members = SchemaAST.isUnion(ast) ? flatUnion(ast) : []
+  for (let at = 0, length = members.length; at < length; at++) {
+    const member = members[at]!
+    const inner = optionInner(member)
+    if (Option.isSome(inner)) append(insides, inner.value)
+    else if (!SchemaAST.isNull(member) && !SchemaAST.isUndefined(member)) append(bares, member)
+  }
+  return optionBeside(ast, insides, bares)
+}
+
 /** The members of `ast` a path reads a value of: through an `Option`, without null and undefined. */
 export const presentMembers = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
   const out: Array<SchemaAST.AST> = []
@@ -239,6 +256,20 @@ const presentMembersInto = (out: Array<SchemaAST.AST>, ast: SchemaAST.AST): void
 }
 
 const unwrapSuspendAst = (ast: SchemaAST.AST): SchemaAST.AST => unwrapSuspend(ast, undefined).ast
+
+/** The value's Schema of the one `Option` among the members of the union `ast`; undefined where it holds none or several. */
+const soleOptionInner = (ast: SchemaAST.AST): SchemaAST.AST | undefined => {
+  if (!SchemaAST.isUnion(ast)) return undefined
+  let found: SchemaAST.AST | undefined
+  const members = flatUnion(ast)
+  for (let at = 0, length = members.length; at < length; at++) {
+    const inner = optionInner(members[at]!)
+    if (Option.isNone(inner)) continue
+    if (found !== undefined) return undefined
+    found = inner.value
+  }
+  return found
+}
 
 /**
  * What a write of `null` stores at a place of `ast` holding `previous`, as
@@ -302,21 +333,28 @@ export const holdOptionAst = (
     return Option.some(kept)
   }
 
+  const beside = optionBesideOf(current)
+  if (value !== undefined && !Option.isOption(value) && Option.isSome(beside)) {
+    const prevIsOpt = Option.isOption(previous)
+    const prevInner = prevIsOpt ? readable(previous) : null
+    const inner = soleOptionInner(current)
+    const kept =
+      inner === undefined
+        ? value
+        : holdOptionAst(value, inner, prevInner ?? undefined, prevInner !== null, nextAncestors)
+    if (!isRefusal(kept) && storedInside(beside.value, value, kept, prevIsOpt))
+      return prevIsOpt && prevInner !== null && same(prevInner, kept) ? previous : Option.some(kept)
+  }
+
   if (typeof value !== 'object') return value
 
   if (Option.isOption(value)) {
     if (Option.isNone(value)) return value
-    if (SchemaAST.isUnion(current)) {
-      const optMembers: Array<SchemaAST.AST> = []
-      for (let at = 0, length = current.types.length; at < length; at++) {
-        const inner = optionInner(unwrapSuspendAst(current.types[at]!))
-        if (Option.isSome(inner)) append(optMembers, inner.value)
-      }
-      if (optMembers.length === 1) {
-        const kept = holdOptionAst(value.value, optMembers[0]!, undefined, false, nextAncestors)
-        if (isRefusal(kept)) return kept
-        return same(kept, value.value) ? value : Option.some(kept)
-      }
+    const inner = soleOptionInner(current)
+    if (inner !== undefined) {
+      const kept = holdOptionAst(value.value, inner, undefined, false, nextAncestors)
+      if (isRefusal(kept)) return kept
+      return same(kept, value.value) ? value : Option.some(kept)
     }
     return value
   }

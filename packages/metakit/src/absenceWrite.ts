@@ -2,10 +2,11 @@
  * What a write of `null` stores at a place, from the forms of absence its
  * Schema admits (`absenceShape.formsOf`), what a null write stores there
  * (`absenceShape.absentWriteOf`) and what the place holds: the one decision
- * every writer takes. A leaf that reads no Schema, so the hold
- * plan's `Absence` step (`writeHolds.ts`) and `holdOptionAst` run the same.
+ * every writer takes. A leaf that walks no Schema, so the hold
+ * plan's `Absence` step (`writeHolds.ts`) and `holdOptionAst` run the same;
+ * so too where a union holds an `Option` beside other members (`storedInside`).
  */
-import { Option } from 'effect'
+import { Option, Schema, SchemaAST } from 'effect'
 import { Absent } from './absent.js'
 import { readable, Refusal } from './nodeOps.js'
 
@@ -89,6 +90,55 @@ export const heldAbsence = (
   } else if (readable(previous) === null && forms.none) return previous
   return storedAbsence(write)
 }
+
+/**
+ * How a union that holds an `Option` beside members that hold none (or
+ * several `Option`s) stores a value written there, other than a null or an
+ * `Option`: in an `Option` (`Option.some`) or as it is. The value read is the
+ * same either way, so neither the value's form nor the previous value's says
+ * which; the members' Schemas do (`storedInside`).
+ */
+export interface OptionBeside {
+  /** The union the tests are of: two plans of one union agree (`agreedHoldPlan`). */
+  readonly of: SchemaAST.AST
+  /** Whether a member other than the `Option`s admits the value as it is. */
+  readonly bare: (value: unknown) => boolean
+  /** Whether an `Option` member admits the value as the value it holds. */
+  readonly inside: (value: unknown) => boolean
+}
+
+const admitsOf = (members: ReadonlyArray<SchemaAST.AST>): ((value: unknown) => boolean) =>
+  members.length === 0
+    ? () => false
+    : Schema.is(Schema.make(members.length === 1 ? members[0]! : new SchemaAST.Union(members)))
+
+/**
+ * The tests of the union `of`, from the value Schemas of its `Option` members
+ * (`insides`) and its members that hold none (`bares`); none where it holds no
+ * `Option` or is one alone.
+ */
+export const optionBeside = (
+  of: SchemaAST.AST,
+  insides: ReadonlyArray<SchemaAST.AST>,
+  bares: ReadonlyArray<SchemaAST.AST>,
+): Option.Option<OptionBeside> =>
+  insides.length === 0 || insides.length + bares.length < 2
+    ? Option.none()
+    : Option.some({ of, bare: admitsOf(bares), inside: admitsOf(insides) })
+
+/**
+ * Whether a written `value`, held as `kept` inside an `Option`, is stored
+ * inside it at a place `beside` chooses for: where only an `Option` admits
+ * it, or both do and the place holds an `Option` now, so writing back what
+ * was read changes nothing. Where neither admits it, it is stored as it is,
+ * for the place's Schema to refuse.
+ */
+export const storedInside = (
+  beside: OptionBeside,
+  value: unknown,
+  kept: unknown,
+  holdsOption: boolean,
+): boolean => beside.inside(kept) && (holdsOption || !beside.bare(value))
 
 /** What `write` stores for a `null`: a none, a `null`, the key left out (`leftOut`), an `undefined`, or a refusal where the place holds no absence. */
 export const storedAbsence = (write: AbsentWrite): unknown => {

@@ -4,7 +4,8 @@
  * printed by `Compile` (`compileLower.ts`). Rebuilds `Option`, keyed lists
  * (`Arr.keyed`, `Key.by`), declared sets (`Sets.of`), tuples, arrays, structs,
  * unions, and shared union fields after a write without reading any Schema at
- * step time and without importing keyed-list, key-codec, or set modules.
+ * step time (but a union's `beside` tests, built from it at definition time)
+ * and without importing keyed-list, key-codec, or set modules.
  */
 import { Data, Equal, Option } from 'effect'
 import {
@@ -13,8 +14,10 @@ import {
   leftOut,
   nullRefused,
   storedAbsence,
+  storedInside,
   type AbsenceForms,
   type AbsentWrite,
+  type OptionBeside,
 } from './absenceWrite.js'
 import * as Node from './node.js'
 import { FieldHoldKey } from './nodeKey.js'
@@ -44,7 +47,14 @@ export type HoldPlan = Data.TaggedEnum<{
   }
   Option: {
     readonly inner: Option.Option<HoldPlan>
+    /** A member of a union beside others: a value that is no `Option` is held as `beside` chooses. */
     readonly onlyIfOption?: boolean | undefined
+    /**
+     * The tests choosing where such a value is stored (`storedInside`), read
+     * from the union's Schema; none on a plan hydrated from its descriptor,
+     * which then stores the value as it is.
+     */
+    readonly beside?: OptionBeside | undefined
   }
   Keyed: {
     readonly field: string
@@ -260,31 +270,42 @@ const applyOptionPlan = (
   value: unknown,
   inner: Option.Option<HoldPlan>,
   onlyIfOption: boolean | undefined,
+  beside: OptionBeside | undefined,
   previous: unknown,
   state: unknown,
 ): unknown => {
-  if (onlyIfOption === true && !Option.isOption(value)) return value
-  if (value === undefined) return undefined
+  const valueIsOpt = Option.isOption(value)
   const prevIsOpt = Option.isOption(previous)
   const prevInner = prevIsOpt ? readable(previous) : undefined
+  const keptOf = (raw: unknown): unknown =>
+    Option.isSome(inner)
+      ? applyHoldPlan(
+          raw,
+          inner.value,
+          prevInner === null ? undefined : prevInner,
+          state,
+          false,
+          false,
+        )
+      : raw
+  if (onlyIfOption === true && !valueIsOpt) {
+    // A member of a union beside others: stored in the `Option` where `beside` chooses it.
+    if (beside === undefined || value === null || value === undefined) return value
+    const kept = keptOf(value)
+    if (Node.isRefusal(kept) || !storedInside(beside, value, kept, prevIsOpt)) return value
+    return prevIsOpt && prevInner !== null && Object.is(prevInner, kept)
+      ? previous
+      : Option.some(kept)
+  }
+  if (value === undefined) return undefined
   if (value === null) {
     return prevIsOpt && prevInner === null ? previous : Option.none()
   }
-  const valueIsOpt = Option.isOption(value)
   const raw = valueIsOpt ? readable(value) : value
   if (raw === null) {
     return prevIsOpt && prevInner === null ? previous : valueIsOpt ? value : Option.none()
   }
-  const kept = Option.isSome(inner)
-    ? applyHoldPlan(
-        raw,
-        inner.value,
-        prevInner === null ? undefined : prevInner,
-        state,
-        false,
-        false,
-      )
-    : raw
+  const kept = keptOf(raw)
   if (Node.isRefusal(kept)) return kept
   if (prevIsOpt && prevInner !== null && Object.is(prevInner, kept)) return previous
   if (valueIsOpt && Object.is(raw, kept)) return value
@@ -599,8 +620,8 @@ export const applyHoldPlan = (
         : Option.isSome(inner)
           ? applyHoldPlan(value, inner.value, previous, state, fresh, absent)
           : value,
-    Option: ({ inner, onlyIfOption }) =>
-      applyOptionPlan(value, inner, onlyIfOption, previous, state),
+    Option: ({ inner, onlyIfOption, beside }) =>
+      applyOptionPlan(value, inner, onlyIfOption, beside, previous, state),
     Keyed: ({ field, structuredRef, keyed, row, fallbackOnIllTyped }) =>
       applyKeyedPlan(value, field, structuredRef, keyed, row, fallbackOnIllTyped, previous, state),
     Set: ({ hold: setHold, element }) => applySetPlan(value, setHold, element, previous, state),
@@ -641,10 +662,25 @@ export const applyHoldPlan = (
     },
   })
 
+/** Whether the place `plan` is of holds an `Option`, alone or as a member of a union. */
+export const planHoldsOption = (plan: HoldPlan): boolean =>
+  HoldPlan.$match(plan, {
+    Option: () => true,
+    Absence: ({ inner }) => Option.exists(inner, planHoldsOption),
+    Union: ({ members }) => members.some(planHoldsOption),
+    Keyed: () => false,
+    Set: () => false,
+    Array: () => false,
+    Fields: () => false,
+    Variants: () => false,
+    ByVariant: () => false,
+  })
+
 /** Build a `WriteHolds` closure around `plan` with its lowerable projection and lift shifter. */
 export const makeWriteHolds = (plan: HoldPlan): WriteHolds => ({
   plan: lowerablePlan(plan),
   held: plan,
+  holdsOption: planHoldsOption(plan),
   hold: (value, previous, state, absent) =>
     applyHoldPlan(value, plan, previous, state, false, absent ?? false),
   shift: prefix => makeWriteHolds(shiftHoldPlan(plan, prefix)),
@@ -833,44 +869,46 @@ export const attachFieldHold = (
   return entry
 }
 
-const structuredRefsOf = (plan: HoldPlan, out: Array<unknown>): void => {
+/** What `plan` holds that its descriptor does not (a structured keyed list's codec, a union's `beside` tests), in order. */
+const liveRefsOf = (plan: HoldPlan, out: Array<unknown>): void => {
   HoldPlan.$match(plan, {
     Keyed: ({ structured, structuredRef, row }) => {
       if (structured === true) out.push(structuredRef)
-      if (Option.isSome(row)) structuredRefsOf(row.value, out)
+      if (Option.isSome(row)) liveRefsOf(row.value, out)
     },
     Absence: ({ inner }) => {
-      if (Option.isSome(inner)) structuredRefsOf(inner.value, out)
+      if (Option.isSome(inner)) liveRefsOf(inner.value, out)
     },
-    Option: ({ inner }) => {
-      if (Option.isSome(inner)) structuredRefsOf(inner.value, out)
+    Option: ({ inner, beside }) => {
+      if (beside !== undefined) out.push(beside.of)
+      if (Option.isSome(inner)) liveRefsOf(inner.value, out)
     },
     Set: ({ element }) => {
-      if (Option.isSome(element)) structuredRefsOf(element.value, out)
+      if (Option.isSome(element)) liveRefsOf(element.value, out)
     },
     Array: ({ elements, rest }) => {
-      for (const el of elements) if (Option.isSome(el)) structuredRefsOf(el.value, out)
-      if (Option.isSome(rest)) structuredRefsOf(rest.value, out)
+      for (const el of elements) if (Option.isSome(el)) liveRefsOf(el.value, out)
+      if (Option.isSome(rest)) liveRefsOf(rest.value, out)
     },
     Fields: ({ fields, rest }) => {
-      for (const [, inner] of fields) structuredRefsOf(inner, out)
-      if (Option.isSome(rest)) structuredRefsOf(rest.value, out)
+      for (const [, inner] of fields) liveRefsOf(inner, out)
+      if (Option.isSome(rest)) liveRefsOf(rest.value, out)
     },
     Variants: ({ members }) => {
-      for (const [, inner] of members) structuredRefsOf(inner, out)
+      for (const [, inner] of members) liveRefsOf(inner, out)
     },
     ByVariant: ({ members }) => {
-      for (const [, inner] of members) structuredRefsOf(inner, out)
+      for (const [, inner] of members) liveRefsOf(inner, out)
     },
     Union: ({ members }) => {
-      for (const member of members) structuredRefsOf(member, out)
+      for (const member of members) liveRefsOf(member, out)
     },
   })
 }
 
 /**
  * The single `HoldPlan` all entries agree on structurally (via canonical
- * `describeHoldPlan` and `Key.by` codec identity), or none when empty, when
+ * `describeHoldPlan`, and `liveRefsOf` identity), or none when empty, when
  * any entry is unheld, or when two entries disagree.
  */
 export const agreedHoldPlan = (
@@ -882,7 +920,7 @@ export const agreedHoldPlan = (
   if (plans.length === 1) return Option.some(first)
   const firstDesc = JSON.stringify(describeHoldPlan(first))
   const firstRefs: Array<unknown> = []
-  structuredRefsOf(first, firstRefs)
+  liveRefsOf(first, firstRefs)
   for (let i = 1; i < plans.length; i++) {
     const opt = plans[i]!
     if (Option.isNone(opt)) return Option.none()
@@ -890,7 +928,7 @@ export const agreedHoldPlan = (
     if (JSON.stringify(describeHoldPlan(candidate)) !== firstDesc) return Option.none()
     if (firstRefs.length > 0) {
       const refs: Array<unknown> = []
-      structuredRefsOf(candidate, refs)
+      liveRefsOf(candidate, refs)
       if (refs.length !== firstRefs.length || refs.some((ref, idx) => ref !== firstRefs[idx])) {
         return Option.none()
       }

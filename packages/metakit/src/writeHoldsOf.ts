@@ -9,6 +9,7 @@
 import { Equal, Option, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
 import { optionInner } from './absenceShape.js'
+import { optionBeside } from './absenceWrite.js'
 import { KEYED_ANNOTATION_KEY, keyedListOf, setListOf, type SetListInfo } from './pathSchema.js'
 import { readable } from './pathStore.js'
 import { present, propertyOf, unwrapSuspend } from './schemaAdmits.js'
@@ -256,11 +257,23 @@ const valuePlanAt = (
   let arrayMemberCount = 0
   const structs: Array<SchemaAST.Objects> = []
 
+  const insides = members.flatMap(member => Option.toArray(optionTargetInner(member)))
+  const beside = Option.getOrUndefined(
+    optionBeside(
+      current,
+      insides,
+      members.filter(member => Option.isNone(optionTargetInner(member))),
+    ),
+  )
   for (const member of members) {
     const innerOpt = optionTargetInner(member)
     if (Option.isSome(innerOpt)) {
       optionMembers.push(
-        HoldPlan.Option({ inner: planAt(innerOpt.value, nextAncestors), onlyIfOption: true }),
+        HoldPlan.Option({
+          inner: planAt(innerOpt.value, nextAncestors),
+          onlyIfOption: true,
+          beside,
+        }),
       )
       continue
     }
@@ -487,6 +500,7 @@ export const holdsOf = (
       : Option.some({
           plan,
           held: compiled.plan,
+          holdsOption: compiled.writeHolds.holdsOption,
           hold: compiled.writeHolds.hold,
         })
   })

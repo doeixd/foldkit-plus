@@ -18,7 +18,7 @@ import * as Path from '../path.js'
 import type { Transition, TransitionWrite } from '../transitionShape.js'
 import { portableCheck, type PortableCheck } from '../valueCheck.js'
 import { absenceKinds } from '../absenceWrite.js'
-import { HoldPlan } from '../writeHolds.js'
+import { HoldPlan, planHoldsOption } from '../writeHolds.js'
 import { compileHoldPlan, writePlanOf } from '../writeHoldsOf.js'
 import { fact } from './pass.js'
 import {
@@ -65,19 +65,6 @@ const variantMemberAsts = (asts: Places, tag: string, tagValue: unknown): Places
   return matched.length > 0 ? matched : asts
 }
 
-const planIsOption = (plan: HoldPlan): boolean =>
-  HoldPlan.$match(plan, {
-    Option: () => true,
-    Absence: ({ inner }) => Option.exists(inner, planIsOption),
-    Union: ({ members }) => members.some(planIsOption),
-    Keyed: () => false,
-    Set: () => false,
-    Array: () => false,
-    Fields: () => false,
-    Variants: () => false,
-    ByVariant: () => false,
-  })
-
 const planFieldIsOption = (plan: HoldPlan, field: string): boolean =>
   HoldPlan.$match(plan, {
     Option: () => false,
@@ -86,8 +73,8 @@ const planFieldIsOption = (plan: HoldPlan, field: string): boolean =>
     Set: () => false,
     Array: () => false,
     Fields: ({ fields, rest, known }) =>
-      fields.some(([name, inner]) => name === field && planIsOption(inner)) ||
-      (!known.has(field) && Option.exists(rest, planIsOption)),
+      fields.some(([name, inner]) => name === field && planHoldsOption(inner)) ||
+      (!known.has(field) && Option.exists(rest, planHoldsOption)),
     Variants: ({ members }) => members.some(([, inner]) => planFieldIsOption(inner, field)),
     ByVariant: ({ members }) => members.some(([, inner]) => planFieldIsOption(inner, field)),
     Union: ({ members }) => members.some(member => planFieldIsOption(member, field)),
