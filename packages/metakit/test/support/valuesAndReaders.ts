@@ -119,6 +119,7 @@ export const roles = {
   'compileStored.ts': 'reader',
   'compileStoredLower.ts': 'reader',
   'conformance.ts': 'reader',
+  'conformanceEnumerate.ts': 'reader',
   'conformanceLowerings.ts': 'reader',
   'conformanceSamples.ts': 'reader',
   'conformanceShapes.ts': 'reader',

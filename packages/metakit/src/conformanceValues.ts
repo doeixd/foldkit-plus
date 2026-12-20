@@ -28,13 +28,13 @@ interface Candidate {
   readonly shapes: ReadonlyArray<string>
 }
 
-const MAX_DEPTH = 6
+export const MAX_DEPTH = 6
 const DEFAULT_SEED = 1
 const DEFAULT_COUNT = 24
 const DEFAULT_SIZE = 10
 
 /** Deterministic structural key distinguishing `-0`, `NaN`, infinities, `Option`, `Date`, `RegExp`, `Set`, `Map`, arrays and structs. */
-const valueKey = (value: unknown): string => {
+export const valueKey = (value: unknown): string => {
   if (value === null) return 'null'
   if (typeof value === 'number') {
     if (Object.is(value, -0)) return 'num:-0'
@@ -150,7 +150,7 @@ const minLengthOf = (ast: SchemaAST.AST): number =>
   Math.max(0, ...lengthsOf(ast).map(length => length.min))
 
 /** The value a keyed list's Schema decodes from `rows`: none where the rows are no list it admits (a key two rows hold). */
-const heldOf = (ast: SchemaAST.AST, rows: unknown): Option.Option<unknown> =>
+export const heldOf = (ast: SchemaAST.AST, rows: unknown): Option.Option<unknown> =>
   Schema.decodeUnknownOption(Schema.make<Schema.Codec<unknown>>(ast))(rows)
 
 /** Synthesize a simple deterministic fallback value for `ast` when no sampled base is available. */
@@ -229,6 +229,33 @@ const stringCandidates: ReadonlyArray<Candidate> = [
   { value: ' a ', shapes: ['paddedText'] },
 ]
 
+/**
+ * The atoms a leaf Schema is asked about, the first the plainest: the
+ * adversarial numbers and texts where readers have disagreed (null, NaN, `-0`,
+ * a NUL, the ends of the safe range), both booleans, the literal, the null or
+ * the undefined. None where `ast` is no leaf.
+ */
+export const leafCandidates = (
+  ast: SchemaAST.AST,
+): Option.Option<
+  ReadonlyArray<{ readonly value: unknown; readonly shapes: ReadonlyArray<string> }>
+> => {
+  if (SchemaAST.isNumber(ast)) return Option.some(numberCandidates(ast))
+  if (SchemaAST.isString(ast)) return Option.some(stringCandidates)
+  if (SchemaAST.isBoolean(ast)) {
+    return Option.some([
+      { value: true, shapes: ['booleanValue'] },
+      { value: false, shapes: ['booleanValue'] },
+    ])
+  }
+  if (SchemaAST.isNull(ast)) return Option.some([{ value: null, shapes: ['nullValue'] }])
+  if (SchemaAST.isUndefined(ast))
+    return Option.some([{ value: undefined, shapes: ['undefinedValue'] }])
+  if (SchemaAST.isLiteral(ast))
+    return Option.some([{ value: ast.literal, shapes: ['literalValue'] }])
+  return Option.none()
+}
+
 /** Walk `ast` and produce targeted adversarial candidates at every reachable position. */
 const generateInjections = (
   ast: SchemaAST.AST,
@@ -263,17 +290,8 @@ const generateInjections = (
     ]
   }
 
-  if (SchemaAST.isNumber(ast)) return numberCandidates(ast)
-  if (SchemaAST.isString(ast)) return stringCandidates
-  if (SchemaAST.isBoolean(ast)) {
-    return [
-      { value: true, shapes: ['booleanValue'] },
-      { value: false, shapes: ['booleanValue'] },
-    ]
-  }
-  if (SchemaAST.isNull(ast)) return [{ value: null, shapes: ['nullValue'] }]
-  if (SchemaAST.isUndefined(ast)) return [{ value: undefined, shapes: ['undefinedValue'] }]
-  if (SchemaAST.isLiteral(ast)) return [{ value: ast.literal, shapes: ['literalValue'] }]
+  const leaf = leafCandidates(ast)
+  if (Option.isSome(leaf)) return leaf.value
   if (SchemaAST.isSuspend(ast)) return generateInjections(ast.thunk(), baseValue, depth + 1)
 
   if (SchemaAST.isUnion(ast)) {
