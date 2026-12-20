@@ -2,7 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 74". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-20).** First slice (d) built, with (a) to (c) and (f) for its two rows (below). Decided in [row 292](../../decisions/292.md) C; amends rule 24.
+**Status (2026-12-20).** First slice (d) built, with (a) to (c) and (f) for its two rows; (e) built for three more rows (a value's read forms, refusal and its order, numeric and text portability), with (f) for them (below). Equality waits on `#904`; key identity and redaction remain. Decided in [row 292](../../decisions/292.md) C; amends rule 24.
 
 **The claim.** Within a stated small scope, every reader in a row of the seam map (item 73) gives the reference's answer, or a refusal its cell names, on every input: not on a sample. A defect inside the scope cannot survive CI.
 
@@ -60,6 +60,65 @@ Missed by both scopes, and why (what the bound does not reach):
 - `#850`, `#861` (an Effect `Some` with an extra own key or a value getter): the outside atoms hold no accessor and no `Option` with an extra key.
 - `#852` for `Schema.Unknown` / `Any`: no such kind.
 - `#862` (the prover proves a step `Invalid` at a field it does not write): every state holds one field.
+
+## (e) Three more rows, as built (2026-12-20)
+
+A value's read forms, refusal and its order, and numeric and text portability. The harness the first slice had inline is shared (`test/support/smallAgreement.ts`: the answer, the referee's verdict, known entries, the report); the term readers are `test/support/termAgreement.ts`, the term enumerators `test/support/smallTerms.ts`, the step machines of the two rows that reach a step `refusalSteps` and `portableSteps` in `test/support/smallMachines.ts`. Each term row is its own file, so CI runs them side by side: `small-agreement-read-forms.test.ts`, `small-agreement-refusal.test.ts`, `small-agreement-portability.test.ts`; the step halves are two more tests in `small-agreement.test.ts`. The nightly job (`.github/workflows/nightly.yml`) runs all four files.
+
+- **What is enumerated.** *Read forms:* a field of every kind (the slice's, with `Unknown` and a record with no required field, the two a `'value'` read meets, and a keyed list) in every absence form and pair, at the top or in a record `p` held in each form, read by the path its Schema gives (`'option'`, `'value'`, `'exact'`) and by a path that carries none (`'storage'`), bare, under `null.isNull`, `null.coalesce`, `eq.is` and `arr.count`. *Refusal order:* calls of two operands each of which may refuse for a reason of its own (`unsafe-integer` past the safe range, `non-finite` from NaN or an infinity, `unportable` from a NUL, `unmatched` from a `Match` with no fallback, `ill-typed` from an environment outside the Schema), under `num.add`, `ord.lt`, `eq.is`, `str.concat`, `bool.and`, `bool.or`, `null.coalesce` and `If`; as steps, two writes refused by one input, a guard and a write computing the same refused sum, and a write the written check refuses listed before one whose value is refused. *Portability:* the atoms `leafCandidates` gives (NaN, `-0`, the infinities, the safe-range ends and past them, a NUL, a lone surrogate) at a field, a literal, an `Option`'s value, a list's element and a record's entry, bare and under arithmetic, order, equality (`eq.is`, `eq.in`, `eq.among`), `str.len`, `str.concat` and a `Match`; as steps, in the start, the input, a written value and a guard. `failed`, `unsupported` from a foreign call, `duplicate-key` and `ambiguous` are not enumerated: no term of the grammar raises them (a foreign operation, a keyed write, a kept view), and `unsupported` at a read is the read-forms row's.
+- **The term readers.** The loaded term (`Interpreter.prepare`) as built and as received as JSON; `Compile.expr` handed the held form; `Expr.residualize` and `Expr.judge` with nothing, the first field and everything known; `Abstract.checkInvariant` and `Prove.invariant` of a boolean term and of "the term has a value" (which a refusal anywhere in the domain makes false), every `True` replayed at each environment in the domain and every `False` at its witness; SQLite and Postgres (`toValue`, and `toWhere` of a boolean) on a table of the environments whose fields a column gives back as written (a STRICT SQLite table, typed Postgres columns), a refusal being NULL or an error. Outside the domain of an answer a reader is held only where evaluation refuses the value at the read (`at: 'path'`), as `semantics.md` ("What a reader's answer covers") says.
+- **Scopes.** CI: read forms Schemas up to size 3, refusal terms up to 3 calls, environments up to size 1, the solver 100 ms a goal. Nightly: read forms size 4, refusal terms 4 calls, environments size 2, the solver 2 s. The solver's time per goal was most of a sweep's; at 100 ms it answers what it answers at 300 ms (164 against 165 replays on the refusal row) in half the time.
+
+| Row | Scope | Definitions | Runs | Time (one machine, files side by side) | Result |
+| --- | --- | --- | --- | --- | --- |
+| Read forms | CI | 688 | 9,907 | 23–50 s | complete within scope; #913, #914, #896 known |
+| Read forms | nightly | 1,843 | 37,236 | 47–54 s | complete within scope; the same three, green |
+| Refusal order, terms | CI | 253 | 8,602 | 13–20 s | complete within scope; green |
+| Refusal order, terms | nightly | 271 | 80,758 | 73 s | complete within scope; green |
+| Portability, terms | CI | 231 | 967 | 13–19 s | complete within scope; green |
+| Portability, terms | nightly | 165 (before `eq.in`, `eq.among`) | 1,164 | 10 s | complete within scope; green |
+| Refusal order, steps | CI / nightly | 3 | 1,260 / 7,740 | 0.5 s / 2 s | complete within scope; green |
+| Portability, steps | CI / nightly | 11 | 2,100 / 2,100 | 1 s / 1 s | complete within scope; green |
+
+Answers per reader at the CI scope (declines by name in brackets): read forms: loaded 3,754 and 2,010 received (326), `Compile.expr` 1,891 (397), residualize 11,024, judge 2,696 (3,127), Abstract 2,265, Prove 2,703, SQLite and Postgres 2,384 each (266); portability: loaded 464 and 428 received (36), `Compile.expr` 385 (31), residualize 1,392, judge 553 (209), Abstract 231 (171), Prove 299 (103), SQLite 474, Postgres 488 (86 each); refusal order: loaded 3,230 each (63), `Compile.expr` 3,230 (63), residualize 12,903, judge 3,179 (1,921), Abstract 170 (343), Prove 243 (270), SQLite 2,775, Postgres 2,960 (168 each); as steps, `Compile.transition` 1,070, the loaded bundle 418 each (the step with a checked `b` declined: a slot carries no check), each prover's one `True` replayed.
+
+**Findings, by class** (each a known entry that must keep reproducing):
+
+- `#913` (new): `covers` admits an Effect `Option` at an `Unknown` place, which the `'value'` read refuses; `Compile.expr` answers there, and both provers prove "`null.isNull(a)` has a value" over it. 140 runs over 20 definitions at the CI scope (70 compiled, 35 each prover).
+- `#914` (new): the prover's `False` witness drops a present record that holds no field, so it replays as the key left out. 4 definitions at CI, 26 at nightly (nested `p`, `p.a`).
+- `#896` (comment): SQL lowers `null.isNull` of a path with no Schema as a column of its own name; a record has none, so both databases raise an error where evaluation answers. 148 runs over 7 definitions at CI.
+
+Refusal order and portability agree on every input of both scopes. The rows' *own copy* cells (#898, #899) are copies held to the kernel here, not found wrong.
+
+### Calibration of (e) against the record (f)
+
+| Defect | Smallest witness | In scope |
+| --- | --- | --- |
+| `#852` an Effect `Option` read where the Schema declares none | `{ a: Struct({ b?: Int }) }`, `a`, at `{ a: Some({}) }` (2 + 1) | CI; for `Unknown` it is `#913`, found here |
+| `#793` an admitted `none` reads as present | `{ a: Option(Int) }`, `null.isNull(a)`, at `{ a: none }` (2 + 0) | CI |
+| `#817` a path with no Schema reads an `Option` as itself or its payload | `{ a: Option(Int) }`, `storage a`, at `{ a: Some(0) }` (2 + 1) | CI |
+| `#907` a residual's refusal names `eq.is` for `eq.in` | `{ v: Number }`, `v in [0]`, at `{ v: NaN }` (1 + 1) | CI; its fix taken back is killed (mutations below) |
+| `#819`, `#853` L1 a NUL inside an `Option` passes the compiled equality screen | `{ v: Option(String) }`, `v = ""`, at `{ v: Some("a\0b") }` (2 + 2) | nightly |
+| `#823` the prover says `Arr.has` cannot refuse over a list that may hold an infinity | `{ v: Array(Number) }`, "`has(v, 0)` has a value", at `{ v: [Infinity] }` (2 + 2) | nightly |
+| `#834` the prover says an optional number is finite | `{ v: Option(Number) }`, "`v + 0` has a value", at `{ v: Some(Infinity) }` (2 + 2) | nightly |
+
+Missed by both scopes, and why:
+
+- `#869` H1 and H3 (a fold's refusal order, a fold source read without its forms), `#805`: the grammar has no fold.
+- `#869` H4 (`Node.key` ignores forms, `coalesce(raw, typed)`): no term mixes a typed and a storage read of one place.
+- `#875` (decoded forms unchecked): the received reader decodes what the encoder wrote; no tampered artifact is enumerated.
+- `#835` (equality of list literals holding NaN): a literal holds one atom, never a list of them.
+- `#850`, `#861`: no outside atom is a `Some` with an extra key or a getter (as the slice).
+- `#856` (`-0` from an untyped SQLite column): the referee reads `-0` as `0` (`semantics.md`, "Equality"), so a reader giving `-0` for `0` agrees by definition.
+- `#864` (SQL's `Arr.at` over a text list and a lone surrogate): no SQL table holds a list column.
+- `#866` SS-M1 and SS-R1 (a NUL `Match` label, `Str.len(Rec.get(…))`'s reason): `Match` labels are fixed, and no record holds text.
+- `#802`, `#862` (a null divisor in a step, `Invalid` at an unwritten field): no step computes a division, and no step leaves a field it does not write invalid.
+
+### Mutations of (e)
+
+`test/small-agreement-terms.mutations.ts`, one per reader per row, breaking its use of the row's kernel or its own copy, each run against that row's file alone. Killed (22 of 26): read forms by evaluation (the leaf read by shape), `Compile.expr` (no `Option` opened), the loaded term (a path read without its forms), residualize and the judge (a path looked up without its forms), the abstract checker (a field that may hold no value read as always holding one), SQL (a nested place read from a column its path does not name); refusal order by evaluation (`applying` passes on the last refused operand), `Compile.expr` (null before the operands' screen), the loaded `If` (a refused condition read as ill-typed), residualize and the judge (null beside an operand that may refuse), SQL (`null.coalesce` passes a refused operand by), the abstract checker (every number finite); portability by evaluation (`eq.is` and `num.add` unscreened), `Compile.expr` (arithmetic over NaN), the loaded `Match` (a NUL subject looked up), residualize (every read portable), the abstract checker (every number finite), SQL (a NUL text literal written); and the calibration mutation, `#907`'s fix taken back.
+
+Survive, each with its reason in the spec and owed: the prover's two (read forms, portability), since Z3 answers none of these goals within the CI scope's 100 ms a goal (a probe: Unknown at 100 ms, `False` with the right witness at 2 s), so every prover answer at CI is Tier 3's; the prover's step check of `Invalid` (refusal as steps), which no step of the row reaches before the prover answers otherwise; and the judge's portable-read and cannot-refuse tests, which no term of the portability row reaches (residualize's twin is killed). A kill for each at the nightly scope's 2 s, or a term that reaches the judge's rewrite, is owed.
 
 **Done when** every row of the seam map has its bounded-exhaustive test green in CI at the CI scope, each with a mutation per reader (break the reader's use of the kernel) that turns it red, and the nightly scope has run green once.
 
