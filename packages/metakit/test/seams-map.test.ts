@@ -182,7 +182,7 @@ const names = (module: string, name: string): boolean => {
 
 type Detector = { readonly what: string; readonly finds: (source: ts.SourceFile) => boolean }
 
-const some = (source: ts.SourceFile, test: (node: ts.Node) => boolean): boolean => {
+const some = (source: ts.Node, test: (node: ts.Node) => boolean): boolean => {
   let found = false
   const visit = (node: ts.Node): void => {
     if (test(node)) found = true
@@ -498,6 +498,20 @@ const replacesSecret = (node: ts.Node): boolean => {
   )
 }
 
+/** The names a module compares by identity under: `Object.is`, and `platform.ts`'s captured `same` as it is imported. */
+const identityNames = (source: ts.SourceFile): ReadonlySet<string> => {
+  const out = new Set(['Object.is'])
+  for (const statement of source.statements) {
+    if (!ts.isImportDeclaration(statement)) continue
+    const specifier = specifierOf(statement)
+    const bindings = statement.importClause?.namedBindings
+    if (!specifier?.endsWith('/platform.js') || !bindings || !ts.isNamedImports(bindings)) continue
+    for (const element of bindings.elements)
+      if ((element.propertyName ?? element.name).text === 'same') out.add(element.name.text)
+  }
+  return out
+}
+
 const detectors: Readonly<Record<string, ReadonlyArray<Detector>>> = {
   'Absence and the hold of a written null': [
     {
@@ -553,6 +567,48 @@ const detectors: Readonly<Record<string, ReadonlyArray<Detector>>> = {
             calls(node, 'holdsOnlyDeclared') ||
             calls(node, 'checkOfType'),
         ),
+    },
+  ],
+  'Equality of two values': [
+    {
+      what: "Effect's equality asked or given (`Equal.equals`, `Equal.equivalence`, an `[Equal.symbol]` method)",
+      finds: source =>
+        some(
+          source,
+          node =>
+            ts.isPropertyAccessExpression(node) &&
+            /^Equal\.(equals|equivalence|symbol)$/.test(node.getText(source)),
+        ),
+    },
+    {
+      what: 'a two-parameter function that compares its own two parameters by identity (`Object.is(a, b)`, or the captured `same`/`objectIs` of `platform.ts`)',
+      finds: source => {
+        const identity = identityNames(source)
+        return some(source, node => {
+          if (
+            !(
+              ts.isArrowFunction(node) ||
+              ts.isFunctionExpression(node) ||
+              ts.isFunctionDeclaration(node)
+            ) ||
+            node.body === undefined ||
+            node.parameters.length !== 2
+          )
+            return false
+          const params = node.parameters.map(each =>
+            ts.isIdentifier(each.name) ? each.name.text : '',
+          )
+          return some(
+            node.body,
+            call =>
+              ts.isCallExpression(call) &&
+              identity.has(call.expression.getText(source)) &&
+              call.arguments.length === 2 &&
+              call.arguments.every(arg => ts.isIdentifier(arg) && params.includes(arg.text)) &&
+              call.arguments[0]!.getText(source) !== call.arguments[1]!.getText(source),
+          )
+        })
+      },
     },
   ],
   "A value's read forms": [
@@ -994,6 +1050,77 @@ describe('the seam map', () => {
     expect(domain!.finds(inProver('const ok = Schema.is(stateSchema)(value)'))).toBe(true)
     expect(domain!.finds(inProver('const ok = Schema.is(Schema.make(ast))(value)'))).toBe(false)
     expect(domain!.finds(parse('const ok = Schema.is(stateSchema)(value)'))).toBe(false)
+  })
+
+  // Each later row's detectors, by their index in the row: the shape each is for, and a near miss.
+  const forms = "A value's read forms"
+  const refusal = 'Refusal and its order'
+  const portable = 'Numeric and text portability'
+  const keys = 'Key identity'
+  const redaction = 'Redaction and printing'
+  it.each<readonly [concept: string, detector: number, finds: boolean, text: string]>([
+    [forms, 0, true, 'const f = { Path: p => Node.Path({ segments: p.segments, ast: p.ast }) }'],
+    [forms, 0, true, 'const f = { Path: p => Node.Path({ ...p, segments: [] }) }'],
+    [forms, 0, false, 'const f = { Path: p => Node.Path({ segments: [], forms: p.forms }) }'],
+    [forms, 0, false, 'const parts = { forms }\nconst f = { Path: p => Node.Path({ ...parts }) }'],
+    [forms, 1, true, 'const p = Node.Path({ segments: [], ast: Option.some(ast) })'],
+    [forms, 1, false, 'const p = Node.Path({ segments: [], ast: Option.none() })'],
+    [forms, 2, true, 'const keep = (op, args) => readsArgNodes(op) && nodeListAst(args[0])'],
+    [forms, 2, false, 'const keep = (op, args) => readsArgNodes(op)'],
+    [refusal, 0, true, "type W = {_tag: 'Invalid'} | {_tag: 'Evaluation'} | {_tag: 'Unavailable'}"],
+    [refusal, 0, true, 'type W = { Invalid: {}; Evaluation: {}; GuardRefused: {} }'],
+    [refusal, 0, true, "const W = [T('Invalid', {}), T('Evaluation', {}), T('Unavailable', {})]"],
+    [refusal, 0, false, "type W = { _tag: 'Invalid' } | { _tag: 'Evaluation' }"],
+    [refusal, 1, true, "const R = S.Literals(['unsafe-integer', 'non-finite', 'failed'])"],
+    [refusal, 1, false, "type R = Extract<Reason, 'unsafe-integer' | 'non-finite' | 'failed'>"],
+    [refusal, 2, true, 'class Refusal { constructor(readonly reason: string) {} }'],
+    [refusal, 2, false, 'class Refuser {}'],
+    [refusal, 3, true, 'const first = args.find(Node.isRefusal)'],
+    [refusal, 3, false, 'const first = args.find(isNull)'],
+    [refusal, 4, true, "const blame = why._tag === 'Invalid'"],
+    [refusal, 4, true, "const blame = Why.$is('Invalid')(why)"],
+    [refusal, 4, false, "const blame = why._tag === 'Guard'"],
+    [portable, 0, true, "const bad = text.includes('\\u0000')"],
+    [portable, 0, true, "const bad = text[at] === '\\u0000'"],
+    [portable, 0, false, "const key = parts.join('\\u0000')"],
+    [portable, 1, true, 'const LONE = /[\\uD800-\\uDBFF](?![\\uDC00-\\uDFFF])/'],
+    [portable, 1, true, "const high = unit >= '\\uD800' && unit <= '\\uDBFF'"],
+    [portable, 1, true, 'const ok = Str.isWellFormed(text)'],
+    [portable, 1, false, 'const ok = Node.wellFormed(text)'],
+    [keys, 0, true, 'const textKey = v => v.map ? v.map(e => textKey(e)) : JSON.stringify(v)'],
+    [keys, 0, false, 'const show = v => v.map ? v.map(e => show(e)) : JSON.stringify(v)'],
+    [keys, 0, false, 'const keyName = v => JSON.stringify(v)'],
+    [keys, 1, true, "throw new Refusal({ reason: 'duplicate-key', at, detail })"],
+    [keys, 1, true, "throw new Refusal('duplicate-key', at, detail)"],
+    [keys, 1, false, "const seen = refusal.reason === 'duplicate-key'"],
+    [redaction, 0, true, "const message = '[Redacted]'"],
+    [redaction, 0, true, "const M = { _id: 'metakit/Redacted' }"],
+    [redaction, 0, false, "const message = 'redacted fields are kept'"],
+    [redaction, 1, true, 'function f(v) { if (Redacted.isRedacted(v)) return REDACTED_MARKER }'],
+    [redaction, 1, true, "function f(v) { if (Redacted.isRedacted(v)) { return '<redacted>' } }"],
+    [redaction, 1, false, 'function f(v) { if (Redacted.isRedacted(v)) return true }'],
+    [redaction, 2, true, 'const is = v => v._id === WIRE_REDACTED_ID'],
+    [redaction, 2, false, "const is = v => v._id === 'Option'"],
+  ])('can fail: %s, detector %i, finds %s in %s', (concept, detector, finds, text) => {
+    const source = ts.createSourceFile('plain.ts', text, ts.ScriptTarget.Latest, true)
+    expect(detectors[concept]![detector]!.finds(source)).toBe(finds)
+    const [effectEquality, handRolled] = detectors['Equality of two values']!
+    expect(effectEquality!.finds(parse('const same = (a, b) => Equal.equals(a, b)'))).toBe(true)
+    expect(effectEquality!.finds(parse('const ok = Option.isSome(x)'))).toBe(false)
+    expect(
+      handRolled!.finds(parse('const sameRow = (a, b) => Object.is(a, b) || deep(a, b)')),
+    ).toBe(true)
+    expect(
+      handRolled!.finds(
+        parse("import { same as is } from './platform.js'\nconst eq = (l, r) => is(l, r)"),
+      ),
+    ).toBe(true)
+    expect(handRolled!.finds(parse('const negZero = (a, b) => Object.is(a, -0)'))).toBe(false)
+    expect(
+      handRolled!.finds(
+        parse("import { same } from './nodeText.js'\nconst eq = (l, r) => same(l, r)"),
+      ),
+    ).toBe(false)
   })
 
   // Each later row's detectors, by their index in the row: the shape each is for, and a near miss.
