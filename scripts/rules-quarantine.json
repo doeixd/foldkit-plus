@@ -1,9 +1,3 @@
 {
-  "entries": [
-    {
-      "check": "census:base-boundary",
-      "issue": 910,
-      "why": "historyWire.ts imports CheckingStages and prove/shape.ts imports AbsentWrite outside the allowed doors (e84d3dffe, e65b66f06)"
-    }
-  ]
+  "entries": []
 }

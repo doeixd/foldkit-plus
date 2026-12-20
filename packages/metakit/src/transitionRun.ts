@@ -11,7 +11,14 @@ import { descriptorOf, hasOwn } from './platform.js'
 import type { Transition, WriteEquation } from './transitionShape.js'
 import { Refused, stepWith, unreadable, Why, type StepResult } from './transitionStep.js'
 
-export { Origin, Refused, Why, type CheckingStage, type StepResult } from './transitionStep.js'
+export {
+  CheckingStages,
+  Origin,
+  Refused,
+  Why,
+  type CheckingStage,
+  type StepResult,
+} from './transitionStep.js'
 
 /** What `step` takes for a transition's supplied values: nothing for one that declares none. */
 export type SuppliedArgs<Supplied> = [keyof Supplied] extends [never]

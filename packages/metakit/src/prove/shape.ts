@@ -1,7 +1,7 @@
 import { Option, Schema, SchemaAST } from 'effect'
 import type { Slice } from '../abstract/check.js'
 import { absentForms, type Absent } from '../abstract/readers.js'
-import { absenceOf, type AbsentWrite, type NullWritePolicy } from '../absence.js'
+import { absenceOf, type AbsenceInfo, type NullWritePolicy } from '../absence.js'
 import * as Node from '../node.js'
 import { isFiniteNumber, isInteger } from '../schemaAdmits.js'
 import { lengthIn, numberShape, type End, type NumberShape } from '../passes/shapeSchema.js'
@@ -113,7 +113,7 @@ const oneRow = (segments: ReadonlyArray<string>): Option.Option<BoundedList> =>
 /** A path that may read as null, and what a witness writes there: what a write of null stores (`absenceOf`'s `absentWrite`). */
 interface Absence {
   readonly segments: ReadonlyArray<string>
-  readonly as: Exclude<AbsentWrite, 'refused'>
+  readonly as: Exclude<AbsenceInfo['absentWrite'], 'refused'>
   readonly always: boolean
 }
 
