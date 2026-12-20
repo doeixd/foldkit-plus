@@ -164,6 +164,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: 'metakit-history@1 metakit/history@1 1',
         hash: 'ccde01210593c85e6ee9b0c3a140b636c795919a70d078a6e8027aa87acbefeb',
       },
+      {
+        version: 'metakit-history@1 metakit/history@1 1',
+        hash: '9de3b4dcd29ab4b1f7a693e228dafbeea28052d4cc353f094bb79f496de72092',
+        unchanged: 'a refusal by name replaces a crash, no stored answer changes',
+      },
     ],
   },
   {

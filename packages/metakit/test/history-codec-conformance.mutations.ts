@@ -11,8 +11,8 @@ export default [
     edits: [
       {
         file: '../src/historyEncode.ts',
-        find: '    const startWire = encodeState(history.start) as Hashable',
-        replace: '    const startWire = history.start as Hashable',
+        find: '      startWire = encodeState(history.start) as Hashable',
+        replace: '      startWire = history.start as Hashable',
       },
     ],
     tests,
@@ -24,6 +24,29 @@ export default [
         file: '../src/historyCodec.ts',
         find: '    return Result.map(unescapeWireValue(w.value, valAst), value => ({ ...w, value }))',
         replace: '    return Result.succeed(w)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a start its state Schema refuses kills History.encode instead of being refused (#905)',
+    edits: [
+      {
+        file: '../src/historyEncode.ts',
+        find: "detail: 'start does not match the state schema',",
+        replace: "detail: (() => { throw new Error('died') })(),",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a value its Schema refuses kills History.schema instead of being refused (#905)',
+    edits: [
+      {
+        file: '../src/historySchema.ts',
+        find: 'encode: SchemaGetter.transformEffect((val: unknown) => {',
+        replace:
+          'encode: SchemaGetter.transform((val: unknown) => escapeWireValue(encodeBase(val), rawAst)),\n      extra: SchemaGetter.transformEffect((val: unknown) => {',
       },
     ],
     tests,

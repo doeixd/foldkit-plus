@@ -1287,3 +1287,15 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     }
   })
 })
+
+describe('a history that starts from a state its Schema refuses', () => {
+  it('fails the run by name instead of dying', async () => {
+    const auth = History.author(Bank, { a: 0.5, b: 0 })
+      .send(Bank.transitions.Transfer, { amount: 5 }, History.Expect.admitted())
+      .done()
+    const verified = await Effect.runPromise(
+      History.verify(Bank, auth, History.runner, { budget: BUDGET }),
+    )
+    expect(verified.run._tag).toBe('Differs')
+  })
+})

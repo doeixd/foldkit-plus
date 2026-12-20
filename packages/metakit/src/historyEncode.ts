@@ -180,7 +180,15 @@ export const encodeValue = <M extends AnyMachine>(
   Effect.gen(function* () {
     const codecs = yield* Effect.fromResult(getMachineCodecs(machine))
     const encodeState = Schema.encodeSync(codecs.stateCodec)
-    const startWire = encodeState(history.start) as Hashable
+    let startWire: Hashable
+    try {
+      startWire = encodeState(history.start) as Hashable
+    } catch {
+      return yield* new HistoryEncodeError({
+        phase: 'schema',
+        detail: 'start does not match the state schema',
+      })
+    }
     const stateAst = machine.stateSchema.ast
 
     const encodeSent = (

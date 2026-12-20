@@ -213,7 +213,7 @@ describe('the history codec gives back what it was given', () => {
   }, 300_000)
 
   it(`refuses at encode, by name, a start its state Schema refuses (seed ${seed}, ${machines} machines)`, async () => {
-    const answers = { refused: 0, died: 0, schemaDied: 0 }
+    const answers = { refused: 0 }
     const wrong: Array<string> = []
     for (const m of generateMachines(seed, machines)) {
       const start = m.states[0]
@@ -226,24 +226,17 @@ describe('the history codec gives back what it was given', () => {
       if (broken === undefined) continue
       const where = `#${m.index} from ${show(broken)}`
       const authored = History.author(m.machine, broken).done()
-      // `History.schema` is the codec's Schema: it refuses the history with an issue, or (#905) dies.
+      // `History.schema` is the codec's Schema: it refuses the history with an issue, never a defect.
       const bySchema = Schema.encodeUnknownExit(History.schema(m.machine))(authored)
       if (Exit.isSuccess(bySchema)) wrong.push(`${where}: History.schema encoded it`)
-      else if (Cause.hasDies(bySchema.cause)) answers.schemaDied++
+      else if (Cause.hasDies(bySchema.cause)) wrong.push(`${where}: History.schema died`)
       const exit = await Effect.runPromiseExit(History.encode(m.machine, authored))
       if (Exit.isSuccess(exit)) wrong.push(`${where}: History.encode encoded it`)
       else if (Option.isSome(Cause.findErrorOption(exit.cause))) answers.refused++
-      else answers.died++
+      else wrong.push(`${where}: History.encode died, not refused by name`)
     }
     if (process.env['MEASURE_SHAPES']) console.log('REFUSED STARTS', JSON.stringify(answers))
     expect(wrong.slice(0, 3), `${wrong.length} wrong`).toEqual([])
-    // #905: the encoder and `History.schema` die where they should refuse by name. Each count
-    // is every case drawn; the fix turns them into refusals, and this into `refused`.
-    expect(
-      answers.died,
-      '#905 no longer reproduces: assert every broken start is refused by name',
-    ).toBeGreaterThan(0)
-    expect(answers.schemaDied, '#905: History.schema').toBeGreaterThan(0)
-    expect(answers.refused + answers.died).toBeGreaterThan(machines / 4)
+    expect(answers.refused).toBeGreaterThan(machines / 4)
   }, 300_000)
 })

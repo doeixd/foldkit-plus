@@ -143,7 +143,16 @@ const withEscapes = (
           )
         }
       }),
-      encode: SchemaGetter.transform((val: unknown) => escapeWireValue(encodeBase(val), rawAst)),
+      // A value the Schema refuses is a refusal, not a defect: `encodeBase` throws on it.
+      encode: SchemaGetter.transformEffect((val: unknown) => {
+        try {
+          return Effect.succeed(escapeWireValue(encodeBase(val), rawAst))
+        } catch {
+          return Effect.fail(
+            new SchemaIssue.InvalidValue({ message: 'value does not match schema' }),
+          )
+        }
+      }),
     }),
   ) as Schema.Codec<unknown, unknown>
 }
