@@ -22,7 +22,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { posix } from 'node:path'
 import ts from 'typescript-6'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 
 const packageDir = new URL('../', import.meta.url)
 const srcDir = new URL('src/', packageDir)
@@ -59,6 +59,24 @@ const specifierOf = (node: ts.ImportDeclaration | ts.ExportDeclaration): string 
     ? node.moduleSpecifier.text
     : undefined
 
+/** The module and name a value import binds `local` to in `module` (`import { a as local } from './m.js'`). */
+const importedAs = (
+  module: string,
+  local: string,
+): { readonly from: string; readonly name: string } | undefined => {
+  for (const statement of sources.get(module)?.statements ?? []) {
+    if (!ts.isImportDeclaration(statement)) continue
+    const specifier = specifierOf(statement)
+    const from = specifier === undefined ? undefined : resolveSpecifier(module, specifier)
+    const bindings = statement.importClause?.namedBindings
+    if (from === undefined || !bindings || !ts.isNamedImports(bindings)) continue
+    for (const element of bindings.elements)
+      if (element.name.text === local)
+        return { from, name: (element.propertyName ?? element.name).text }
+  }
+  return undefined
+}
+
 /** The module and name that define `name` as `module` exports it, following re-exports. */
 const origin = (module: string, name: string, seen = new Set<string>()): string | undefined => {
   const key = `${module}#${name}`
@@ -81,6 +99,8 @@ const origin = (module: string, name: string, seen = new Set<string>()): string 
         if (element.name.text !== name) continue
         const local = (element.propertyName ?? element.name).text
         if (target !== undefined) return origin(target, local, seen)
+        const imported = importedAs(module, local)
+        if (imported !== undefined) return origin(imported.from, imported.name, seen)
         return local === name ? key : origin(module, local, seen)
       }
       continue
@@ -237,6 +257,247 @@ const answeringReaders = (file: string): boolean =>
 const calls = (node: ts.Node, name: string): boolean =>
   ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === name
 
+/** Whether `source`'s text holds `pattern`: a cheap test before a detector walks the tree. */
+const mentions = (source: ts.SourceFile, pattern: RegExp): boolean => pattern.test(source.text)
+
+/** A `Path(…)` or `Node.Path(…)` call given an object literal: a path node built by hand. */
+const pathLiteral = (node: ts.Node): ts.ObjectLiteralExpression | undefined => {
+  if (!ts.isCallExpression(node) || node.arguments.length !== 1) return undefined
+  const [arg] = node.arguments
+  const callee = node.expression
+  const isPath =
+    (ts.isIdentifier(callee) && callee.text === 'Path') ||
+    (ts.isPropertyAccessExpression(callee) &&
+      callee.name.text === 'Path' &&
+      ts.isIdentifier(callee.expression) &&
+      callee.expression.text === 'Node')
+  return isPath && arg !== undefined && ts.isObjectLiteralExpression(arg) ? arg : undefined
+}
+
+const propertyNamed = (
+  literal: ts.ObjectLiteralExpression,
+  name: string,
+): ts.ObjectLiteralElementLike | undefined =>
+  literal.properties.find(
+    each =>
+      (ts.isPropertyAssignment(each) || ts.isShorthandPropertyAssignment(each)) &&
+      ts.isIdentifier(each.name) &&
+      each.name.text === name,
+  )
+
+/** The object literal a spread `...name` reads, where `name` is a constant of this file holding one. */
+const spreadLiteral = (
+  source: ts.SourceFile,
+  spread: ts.Expression,
+): ts.ObjectLiteralExpression | undefined => {
+  if (!ts.isIdentifier(spread)) return undefined
+  let out: ts.ObjectLiteralExpression | undefined
+  some(source, node => {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.name.text === spread.text &&
+      node.initializer !== undefined &&
+      ts.isObjectLiteralExpression(node.initializer)
+    )
+      out = node.initializer
+    return out !== undefined
+  })
+  return out
+}
+
+/**
+ * How a hand-built path stands to its read forms: it carries them (a `forms` property, or a
+ * spread that names them), copies another path whole (`...path`), or neither.
+ */
+const formsOfLiteral = (
+  source: ts.SourceFile,
+  literal: ts.ObjectLiteralExpression,
+): 'carried' | 'copied' | 'none' => {
+  if (propertyNamed(literal, 'forms') !== undefined) return 'carried'
+  let copied = false
+  for (const each of literal.properties) {
+    if (!ts.isSpreadAssignment(each)) continue
+    const local = spreadLiteral(source, each.expression)
+    if (/\bforms\b|Forms\b/.test((local ?? each.expression).getText(source))) return 'carried'
+    if (
+      local === undefined &&
+      (ts.isIdentifier(each.expression) || ts.isPropertyAccessExpression(each.expression))
+    )
+      copied = true
+  }
+  return copied ? 'copied' : 'none'
+}
+
+/** Whether `node` is inside the function a rewriter gives for a path: a `Path:` arm, or `rewriteReads`'s first argument. */
+const inPathArm = (node: ts.Node): boolean => {
+  for (let at = node.parent; at !== undefined; at = at.parent) {
+    if (!ts.isArrowFunction(at) && !ts.isFunctionExpression(at)) continue
+    const holder = at.parent
+    return (
+      (ts.isPropertyAssignment(holder) &&
+        ts.isIdentifier(holder.name) &&
+        holder.name.text === 'Path') ||
+      (ts.isCallExpression(holder) &&
+        /\brewriteReads$/.test(holder.expression.getText()) &&
+        holder.arguments[0] === at)
+    )
+  }
+  return false
+}
+
+/** A function, declared or written as a value. */
+const isFunction = (node: ts.Node): node is ts.SignatureDeclaration =>
+  ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isFunctionDeclaration(node)
+
+/** Whether `node` holds a call of `callee`, as written (`name` or `Namespace.name`). */
+const callsWithin = (node: ts.Node, callee: string): boolean => {
+  let found = false
+  const visit = (at: ts.Node): void => {
+    if (ts.isCallExpression(at) && at.expression.getText() === callee) found = true
+    if (!found) ts.forEachChild(at, visit)
+  }
+  visit(node)
+  return found
+}
+
+/**
+ * The names among `node`'s own members, as a list of variants spells them: `literalsOf`'s, the
+ * `_tag`s of a union of object types, the keys of a type literal (a `Data.TaggedEnum`'s map), and
+ * the tags of an array of tagged constructors (`[Schema.TaggedStruct('Invalid', …), …]`).
+ */
+const variantsOf = (node: ts.Node): ReadonlyArray<string> => {
+  if (ts.isUnionTypeNode(node))
+    return [
+      ...literalsOf(node),
+      ...node.types.flatMap(each => {
+        if (!ts.isTypeLiteralNode(each)) return []
+        const tag = each.members.find(
+          member =>
+            ts.isPropertySignature(member) &&
+            ts.isIdentifier(member.name) &&
+            member.name.text === '_tag',
+        )
+        return tag !== undefined &&
+          ts.isPropertySignature(tag) &&
+          tag.type !== undefined &&
+          ts.isLiteralTypeNode(tag.type) &&
+          ts.isStringLiteral(tag.type.literal)
+          ? [tag.type.literal.text]
+          : []
+      }),
+    ]
+  if (ts.isTypeLiteralNode(node))
+    return node.members.flatMap(member =>
+      member.name !== undefined && ts.isIdentifier(member.name) ? [member.name.text] : [],
+    )
+  if (ts.isArrayLiteralExpression(node))
+    return [
+      ...literalsOf(node),
+      ...node.elements.flatMap(each =>
+        ts.isCallExpression(each) &&
+        each.arguments[0] !== undefined &&
+        ts.isStringLiteral(each.arguments[0])
+          ? [each.arguments[0].text]
+          : [],
+      ),
+    ]
+  return literalsOf(node)
+}
+
+const namesThree = (node: ts.Node, among: ReadonlySet<string>): boolean =>
+  new Set(variantsOf(node).filter(each => among.has(each))).size >= 3
+
+/** The reasons a step refuses for that no stage list names. */
+const stepReasons = new Set([
+  'UnknownMessage',
+  'GuardRefused',
+  'Evaluation',
+  'Unwritable',
+  'Invalid',
+  'Unreadable',
+  'Unavailable',
+  'Unobservable',
+])
+const evaluationReasons = new Set([
+  'unsafe-integer',
+  'non-finite',
+  'ill-typed',
+  'unmatched',
+  'unportable',
+  'unsupported',
+  'failed',
+  'duplicate-key',
+  'ambiguous',
+])
+
+/** A string literal, or a comparison of `_tag` with one: `x._tag === 'Invalid'`, `Why.$is('Invalid')`. */
+const testsTag = (node: ts.Node, tag: string): boolean =>
+  (ts.isBinaryExpression(node) &&
+    [ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken].includes(
+      node.operatorToken.kind,
+    ) &&
+    [node.left, node.right].some(side => ts.isStringLiteral(side) && side.text === tag) &&
+    [node.left, node.right].some(
+      side => ts.isPropertyAccessExpression(side) && side.name.text === '_tag',
+    )) ||
+  (ts.isCallExpression(node) &&
+    ts.isPropertyAccessExpression(node.expression) &&
+    node.expression.name.text === '$is' &&
+    node.arguments.some(arg => ts.isStringLiteral(arg) && arg.text === tag))
+
+const NUL = '\u0000'
+const surrogateEnds = new Set(['\uD800', '\uDBFF', '\uDC00', '\uDFFF'])
+
+/** A text compared against `among` by a call (`includes`, `indexOf`) or by `===`. */
+const textTest = (node: ts.Node, among: (text: string) => boolean): boolean =>
+  (ts.isCallExpression(node) &&
+    ts.isPropertyAccessExpression(node.expression) &&
+    ['includes', 'indexOf'].includes(node.expression.name.text) &&
+    node.arguments.some(arg => ts.isStringLiteral(arg) && among(arg.text))) ||
+  (ts.isBinaryExpression(node) &&
+    [
+      ts.SyntaxKind.EqualsEqualsEqualsToken,
+      ts.SyntaxKind.ExclamationEqualsEqualsToken,
+      ts.SyntaxKind.GreaterThanEqualsToken,
+      ts.SyntaxKind.LessThanEqualsToken,
+    ].includes(node.operatorToken.kind) &&
+    [node.left, node.right].some(side => ts.isStringLiteral(side) && among(side.text)))
+
+/** Text that stands where a secret was: the marker's id, or a printed placeholder. */
+const isMarkerText = (text: string): boolean =>
+  text === 'metakit/Redacted' || /^[<[]redacted[>\]]$/i.test(text)
+
+/**
+ * A `Redacted.isRedacted(…)` test whose branch returns a replacement: the marker, a marker made
+ * on the spot, or a placeholder text. A branch that returns what the secret holds, or a
+ * boolean, reads the secret and replaces nothing.
+ */
+const replacesSecret = (node: ts.Node): boolean => {
+  if (
+    !ts.isIfStatement(node) ||
+    !ts.isCallExpression(node.expression) ||
+    node.expression.expression.getText() !== 'Redacted.isRedacted'
+  )
+    return false
+  const branch = node.thenStatement
+  const returned = (ts.isBlock(branch) ? branch.statements : [branch]).flatMap(each =>
+    ts.isReturnStatement(each) && each.expression !== undefined ? [each.expression] : [],
+  )
+  return returned.some(
+    each =>
+      /^(REDACTED_MARKER|marker\(\))$/.test(each.getText()) ||
+      some(
+        each.getSourceFile(),
+        inner =>
+          inner.pos >= each.pos &&
+          inner.end <= each.end &&
+          ts.isStringLiteralLike(inner) &&
+          isMarkerText(inner.text),
+      ),
+  )
+}
+
 const detectors: Readonly<Record<string, ReadonlyArray<Detector>>> = {
   'Absence and the hold of a written null': [
     {
@@ -291,6 +552,182 @@ const detectors: Readonly<Record<string, ReadonlyArray<Detector>>> = {
               !ts.isCallExpression(node.arguments[0]!)) ||
             calls(node, 'holdsOnlyDeclared') ||
             calls(node, 'checkOfType'),
+        ),
+    },
+  ],
+  "A value's read forms": [
+    {
+      what: "a path rebuilt from another without its read forms (in a rewriter's `Path` arm, or a copy of a path given new segments)",
+      finds: source =>
+        mentions(source, /\bPath\(\{/) &&
+        some(source, node => {
+          const literal = pathLiteral(node)
+          if (literal === undefined) return false
+          const forms = formsOfLiteral(source, literal)
+          return forms === 'copied'
+            ? propertyNamed(literal, 'segments') !== undefined
+            : forms === 'none' && inPathArm(node)
+        }),
+    },
+    {
+      what: 'a path built with a Schema and no read forms',
+      finds: source =>
+        mentions(source, /\bPath\(\{/) &&
+        some(source, node => {
+          const literal = pathLiteral(node)
+          if (literal === undefined || formsOfLiteral(source, literal) !== 'none') return false
+          const ast = propertyNamed(literal, 'ast')
+          return (
+            ast !== undefined &&
+            !(ts.isPropertyAssignment(ast) && ast.initializer.getText(source) === 'Option.none()')
+          )
+        }),
+    },
+    {
+      what: "a rule for which operand a partly known call keeps whole (`readsArgNodes` beside the operand's list Schema)",
+      finds: source =>
+        mentions(source, /readsArgNodes[\s\S]*nodeListAst|nodeListAst[\s\S]*readsArgNodes/) &&
+        some(
+          source,
+          node =>
+            isFunction(node) &&
+            callsWithin(node, 'readsArgNodes') &&
+            callsWithin(node, 'nodeListAst'),
+        ),
+    },
+  ],
+  'Refusal and its order': [
+    {
+      what: 'three or more of the reasons a step refuses for, named together',
+      finds: source =>
+        mentions(source, /Unwritable|Unreadable|Unavailable|GuardRefused|Evaluation/) &&
+        some(source, node => namesThree(node, stepReasons)),
+    },
+    {
+      what: 'three or more of the reasons evaluation refuses for, named together',
+      finds: source =>
+        mentions(source, /'(unsafe-integer|non-finite|ill-typed|unmatched)'/) &&
+        some(source, node => namesThree(node, evaluationReasons) && !narrowsAType(node)),
+    },
+    {
+      what: 'a refusal class of its own (a class named `Refusal` or `Refused`)',
+      finds: source =>
+        mentions(source, /class Refus/) &&
+        some(
+          source,
+          node =>
+            ts.isClassDeclaration(node) &&
+            (node.name?.text === 'Refusal' || node.name?.text === 'Refused'),
+        ),
+    },
+    {
+      what: 'which refused operand a call passes on, written out (`args.find(isRefusal)`)',
+      finds: source =>
+        mentions(source, /isRefusal/) &&
+        some(
+          source,
+          node =>
+            ts.isCallExpression(node) &&
+            ts.isPropertyAccessExpression(node.expression) &&
+            node.expression.name.text === 'find' &&
+            node.arguments.length === 1 &&
+            /\bisRefusal$/.test(node.arguments[0]!.getText(source)),
+        ),
+    },
+    {
+      what: "whether a refusal counts against the transition, by its tag (`_tag === 'Invalid'`, `$is('Invalid')`)",
+      finds: source =>
+        mentions(source, /'Invalid'/) && some(source, node => testsTag(node, 'Invalid')),
+    },
+  ],
+  'Numeric and text portability': [
+    {
+      what: 'a test of text for a NUL character',
+      finds: source =>
+        mentions(source, /\\u0000|\\x00|\\0|\0/) &&
+        some(source, node => textTest(node, text => text === NUL)),
+    },
+    {
+      what: 'a test for a lone surrogate (a surrogate range in a pattern or a comparison, or `isWellFormed`)',
+      finds: source =>
+        mentions(source, /\\uD[89A-F]|isWellFormed/i) &&
+        some(
+          source,
+          node =>
+            (ts.isRegularExpressionLiteral(node) && /\\uD[89A-F]00/i.test(node.text)) ||
+            textTest(node, text => surrogateEnds.has(text)) ||
+            (ts.isCallExpression(node) &&
+              ts.isPropertyAccessExpression(node.expression) &&
+              node.expression.name.text === 'isWellFormed'),
+        ),
+    },
+  ],
+  'Key identity': [
+    {
+      what: 'a canonical key text written by hand (a recursive function named for a key that writes JSON)',
+      finds: source =>
+        mentions(source, /JSON\.stringify|asJson/) &&
+        some(source, node => {
+          const [name, fn] = ts.isVariableDeclaration(node)
+            ? [node.name, node.initializer]
+            : ts.isFunctionDeclaration(node)
+              ? [node.name, node]
+              : [undefined, undefined]
+          return (
+            name !== undefined &&
+            ts.isIdentifier(name) &&
+            /key/i.test(name.text) &&
+            fn !== undefined &&
+            isFunction(fn) &&
+            callsWithin(fn, name.text) &&
+            (callsWithin(fn, 'asJson') || callsWithin(fn, 'JSON.stringify'))
+          )
+        }),
+    },
+    {
+      what: "a refusal of two rows holding one key, made here ('duplicate-key' as a refusal's reason)",
+      finds: source =>
+        mentions(source, /'duplicate-key'/) &&
+        some(
+          source,
+          node =>
+            ts.isStringLiteral(node) &&
+            node.text === 'duplicate-key' &&
+            ((ts.isPropertyAssignment(node.parent) &&
+              ts.isIdentifier(node.parent.name) &&
+              node.parent.name.text === 'reason') ||
+              (ts.isNewExpression(node.parent) && node.parent.arguments?.[0] === node)),
+        ),
+    },
+  ],
+  'Redaction and printing': [
+    {
+      what: "a redaction marker written by hand ('metakit/Redacted', '<redacted>' or '[Redacted]' in code)",
+      finds: source =>
+        mentions(source, /metakit\/Redacted|redacted[>\]]/i) &&
+        some(source, node => ts.isStringLiteralLike(node) && isMarkerText(node.text)),
+    },
+    {
+      what: 'a runtime secret replaced on the spot (`if (Redacted.isRedacted(v)) return …`)',
+      finds: source => mentions(source, /Redacted\.isRedacted/) && some(source, replacesSecret),
+    },
+    {
+      what: 'the marker recognised by its `_id` (`value._id === REDACTED_ID`)',
+      finds: source =>
+        mentions(source, /\._id\b/) &&
+        some(
+          source,
+          node =>
+            ts.isBinaryExpression(node) &&
+            node.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken &&
+            [node.left, node.right].some(
+              side => ts.isPropertyAccessExpression(side) && side.name.text === '_id',
+            ) &&
+            [node.left, node.right].some(
+              side =>
+                (ts.isIdentifier(side) && /REDACTED_ID$/.test(side.text)) ||
+                (ts.isStringLiteral(side) && side.text === 'metakit/Redacted'),
+            ),
         ),
     },
   ],
@@ -414,15 +851,28 @@ const sectionOf = (page: string, concept: string): Section | undefined => {
   return { kernel: modulesIn(kernelLine), others }
 }
 
-const found = (concept: string): ReadonlyArray<string> =>
-  [...sources]
+const foundBy = new Map<string, ReadonlyArray<string>>()
+
+/** The modules a row's detectors find an answer in, walked once per row. */
+const found = (concept: string): ReadonlyArray<string> => {
+  const known = foundBy.get(concept)
+  if (known !== undefined) return known
+  const hits = [...sources]
     .filter(([, source]) => (detectors[concept] ?? []).some(detector => detector.finds(source)))
     .map(([file]) => file)
     .sort()
+  foundBy.set(concept, hits)
+  return hits
+}
 
 const { header, rows } = parseTable(doc)
 
 describe('the seam map', () => {
+  // Every row's detectors walk every module once, here, so no single test pays for the walk.
+  beforeAll(() => {
+    for (const concept of Object.keys(detectors)) found(concept)
+  }, 120_000)
+
   it('has the columns of row 292 and a filled cell of known kinds in each', () => {
     expect(header).toEqual(columns)
     expect(rows.length).toBeGreaterThan(0)
@@ -544,5 +994,59 @@ describe('the seam map', () => {
     expect(domain!.finds(inProver('const ok = Schema.is(stateSchema)(value)'))).toBe(true)
     expect(domain!.finds(inProver('const ok = Schema.is(Schema.make(ast))(value)'))).toBe(false)
     expect(domain!.finds(parse('const ok = Schema.is(stateSchema)(value)'))).toBe(false)
+  })
+
+  // Each later row's detectors, by their index in the row: the shape each is for, and a near miss.
+  const forms = "A value's read forms"
+  const refusal = 'Refusal and its order'
+  const portable = 'Numeric and text portability'
+  const keys = 'Key identity'
+  const redaction = 'Redaction and printing'
+  it.each<readonly [concept: string, detector: number, finds: boolean, text: string]>([
+    [forms, 0, true, 'const f = { Path: p => Node.Path({ segments: p.segments, ast: p.ast }) }'],
+    [forms, 0, true, 'const f = { Path: p => Node.Path({ ...p, segments: [] }) }'],
+    [forms, 0, false, 'const f = { Path: p => Node.Path({ segments: [], forms: p.forms }) }'],
+    [forms, 0, false, 'const parts = { forms }\nconst f = { Path: p => Node.Path({ ...parts }) }'],
+    [forms, 1, true, 'const p = Node.Path({ segments: [], ast: Option.some(ast) })'],
+    [forms, 1, false, 'const p = Node.Path({ segments: [], ast: Option.none() })'],
+    [forms, 2, true, 'const keep = (op, args) => readsArgNodes(op) && nodeListAst(args[0])'],
+    [forms, 2, false, 'const keep = (op, args) => readsArgNodes(op)'],
+    [refusal, 0, true, "type W = {_tag: 'Invalid'} | {_tag: 'Evaluation'} | {_tag: 'Unavailable'}"],
+    [refusal, 0, true, 'type W = { Invalid: {}; Evaluation: {}; GuardRefused: {} }'],
+    [refusal, 0, true, "const W = [T('Invalid', {}), T('Evaluation', {}), T('Unavailable', {})]"],
+    [refusal, 0, false, "type W = { _tag: 'Invalid' } | { _tag: 'Evaluation' }"],
+    [refusal, 1, true, "const R = S.Literals(['unsafe-integer', 'non-finite', 'failed'])"],
+    [refusal, 1, false, "type R = Extract<Reason, 'unsafe-integer' | 'non-finite' | 'failed'>"],
+    [refusal, 2, true, 'class Refusal { constructor(readonly reason: string) {} }'],
+    [refusal, 2, false, 'class Refuser {}'],
+    [refusal, 3, true, 'const first = args.find(Node.isRefusal)'],
+    [refusal, 3, false, 'const first = args.find(isNull)'],
+    [refusal, 4, true, "const blame = why._tag === 'Invalid'"],
+    [refusal, 4, true, "const blame = Why.$is('Invalid')(why)"],
+    [refusal, 4, false, "const blame = why._tag === 'Guard'"],
+    [portable, 0, true, "const bad = text.includes('\\u0000')"],
+    [portable, 0, true, "const bad = text[at] === '\\u0000'"],
+    [portable, 0, false, "const key = parts.join('\\u0000')"],
+    [portable, 1, true, 'const LONE = /[\\uD800-\\uDBFF](?![\\uDC00-\\uDFFF])/'],
+    [portable, 1, true, "const high = unit >= '\\uD800' && unit <= '\\uDBFF'"],
+    [portable, 1, true, 'const ok = Str.isWellFormed(text)'],
+    [portable, 1, false, 'const ok = Node.wellFormed(text)'],
+    [keys, 0, true, 'const textKey = v => v.map ? v.map(e => textKey(e)) : JSON.stringify(v)'],
+    [keys, 0, false, 'const show = v => v.map ? v.map(e => show(e)) : JSON.stringify(v)'],
+    [keys, 0, false, 'const keyName = v => JSON.stringify(v)'],
+    [keys, 1, true, "throw new Refusal({ reason: 'duplicate-key', at, detail })"],
+    [keys, 1, true, "throw new Refusal('duplicate-key', at, detail)"],
+    [keys, 1, false, "const seen = refusal.reason === 'duplicate-key'"],
+    [redaction, 0, true, "const message = '[Redacted]'"],
+    [redaction, 0, true, "const M = { _id: 'metakit/Redacted' }"],
+    [redaction, 0, false, "const message = 'redacted fields are kept'"],
+    [redaction, 1, true, 'function f(v) { if (Redacted.isRedacted(v)) return REDACTED_MARKER }'],
+    [redaction, 1, true, "function f(v) { if (Redacted.isRedacted(v)) { return '<redacted>' } }"],
+    [redaction, 1, false, 'function f(v) { if (Redacted.isRedacted(v)) return true }'],
+    [redaction, 2, true, 'const is = v => v._id === WIRE_REDACTED_ID'],
+    [redaction, 2, false, "const is = v => v._id === 'Option'"],
+  ])('can fail: %s, detector %i, finds %s in %s', (concept, detector, finds, text) => {
+    const source = ts.createSourceFile('plain.ts', text, ts.ScriptTarget.Latest, true)
+    expect(detectors[concept]![detector]!.finds(source)).toBe(finds)
   })
 })

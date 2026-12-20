@@ -96,7 +96,8 @@ export default [
       {
         file: './seams-map.test.ts',
         find: docAnchor,
-        replace: `${docAnchor}.replace('and \`historySchema.ts\`, #890', 'and \`historySchema.ts\`')`,
+        // The anchor must be on the page, or the mutation changes nothing and survives for that reason.
+        replace: `${docAnchor}.replace('in \`toolingCli.ts\`, #902', 'in \`toolingCli.ts\`'); if (!doc.includes('in \`toolingCli.ts\` |')) throw new Error('mutation anchor missing')`,
       },
     ],
     tests,
@@ -112,6 +113,76 @@ export default [
           'Schema.is(schema)(at(env, under))',
           'Schema.is(Schema.make(schema.ast))(at(env, under))',
         ),
+      },
+    ],
+    tests,
+  },
+  ...[
+    {
+      row: 'read forms',
+      drop: edit(
+        'compileNode.ts',
+        "import { formAt } from './heldRead.js'",
+        "import { heldAt as formAt } from './heldRead.js'",
+      ),
+      plant: plant(
+        'plain.ts',
+        "export const p = Node.Path({ segments: ['a'], ast: Option.some(ast) })",
+      ),
+    },
+    {
+      row: 'refusal and its order',
+      drop: edit(
+        'ops/residualize.ts',
+        "import { nullBesideUnrefused, rewrite } from './laws.js'",
+        "import { rewrite } from './laws.js'",
+      ),
+      plant: plant('plain.ts', 'export class Refusal { constructor(readonly reason: string) {} }'),
+    },
+    {
+      row: 'numeric and text portability',
+      drop: edit('ops/arith.ts', "import { notFinite } from './nonFinite.js'", ''),
+      plant: plant(
+        'plain.ts',
+        "export const holdsNul = (text: string) => text.includes('\\u0000')",
+      ),
+    },
+    {
+      row: 'key identity',
+      drop: edit(
+        'ops/arrKeyed.ts',
+        'import { keyedFromRows, rowKey, rowsSince,',
+        'import { keyedFromRows, rowsSince,',
+      ),
+      plant: plant(
+        'plain.ts',
+        "export const twice = () => new Refusal({ reason: 'duplicate-key', at: 'keyed', detail: '' })",
+      ),
+    },
+    {
+      row: 'redaction and printing',
+      drop: edit('provePretty.ts', "import { safeJsonStringify } from './valueJson.js'", ''),
+      plant: plant('plain.ts', "export const hidden = '[Redacted]'"),
+    },
+  ].flatMap(({ row, drop, plant: planted }) => [
+    {
+      name: `${row}: a reader that drops its import of the kernel export is caught`,
+      edits: [{ file: './seams-map.test.ts', find: sourcesAnchor, replace: drop }],
+      tests,
+    },
+    {
+      name: `${row}: a second answer, planted in another module, is caught`,
+      edits: [{ file: './seams-map.test.ts', find: sourcesAnchor, replace: planted }],
+      tests,
+    },
+  ]),
+  {
+    name: 'key identity: an own copy cell whose copy is gone is caught',
+    edits: [
+      {
+        file: './seams-map.test.ts',
+        find: sourcesAnchor,
+        replace: edit('machineEachFold.ts', "reason: 'duplicate-key',", "reason: 'unsupported',"),
       },
     ],
     tests,
