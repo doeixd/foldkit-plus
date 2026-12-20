@@ -135,8 +135,8 @@ export default [
     edits: [
       {
         file: '../src/temporalDiagnoseFacts.ts',
-        find: `    if (!tooMany && !distinct.some(d => sameValue(d, leaf.beforeVal))) {`,
-        replace: `    if (false && !tooMany && !distinct.some(d => sameValue(d, leaf.beforeVal))) {`,
+        find: `    if (!tooMany && !distinct.some(d => sameAnswer(d, leaf.beforeVal))) {`,
+        replace: `    if (false && !tooMany && !distinct.some(d => sameAnswer(d, leaf.beforeVal))) {`,
       },
     ],
     tests,
@@ -146,10 +146,10 @@ export default [
     edits: [
       {
         file: '../src/temporalDiagnoseFacts.ts',
-        find: `      const allEqual = left.reached.every((a, k) => sameValue(a, right.reached[k]))
-      if (allEqual && !sameValue(left.beforeVal, right.beforeVal)) {`,
-        replace: `      const allEqual = left.reached.every((a, k) => sameValue(a, right.reached[k]))
-      if (false && allEqual && !sameValue(left.beforeVal, right.beforeVal)) {`,
+        find: `      const allEqual = left.reached.every((a, k) => sameAnswer(a, right.reached[k]))
+      if (allEqual && !sameAnswer(left.beforeVal, right.beforeVal)) {`,
+        replace: `      const allEqual = left.reached.every((a, k) => sameAnswer(a, right.reached[k]))
+      if (false && allEqual && !sameAnswer(left.beforeVal, right.beforeVal)) {`,
       },
     ],
     tests,

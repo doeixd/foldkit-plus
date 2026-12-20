@@ -84,17 +84,6 @@ export default [
     tests,
   },
   {
-    name: 'wireValuesEqual compares Set elements by insertion order',
-    edits: [
-      {
-        file: '../src/hostWire.ts',
-        find: `    const buckets = new Map<string, Array<unknown>>()\n    for (const item of b) {\n      const k = wireBucketKey(item, 0)\n      const list = buckets.get(k)\n      if (list !== undefined) list.push(item)\n      else buckets.set(k, [item])\n    }\n    for (const item of a) {\n      const list = buckets.get(wireBucketKey(item, 0))\n      if (list === undefined) return false\n      const idx = list.findIndex(cand => wireValuesEqual(item, cand))\n      if (idx === -1) return false\n      list.splice(idx, 1)\n    }\n    return true`,
-        replace: `    const left = Array.from(a)\n    const right = Array.from(b)\n    return left.every((item, index) => wireValuesEqual(item, right[index]))`,
-      },
-    ],
-    tests,
-  },
-  {
     name: 'hostWire rejects bigint on encode',
     edits: [
       {

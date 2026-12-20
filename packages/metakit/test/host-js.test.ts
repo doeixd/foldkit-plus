@@ -27,7 +27,8 @@ import {
   verifyJsHostWith,
 } from '../src/hostJs.js'
 import { hostedLaw, hostedLawWith, matchReport } from '../src/hostLaw.js'
-import { WIRE_NON_FINITE_ID, wireValuesEqual } from '../src/hostWire.js'
+import { WIRE_NON_FINITE_ID } from '../src/hostWire.js'
+import { sameAnswer } from '../src/ops/sameAnswer.js'
 import { Check } from '../src/valueCheck.js'
 import { decodeCase, envOfSlots, profile as corpusProfile, readCorpus } from './corpus/replay.js'
 import { Bump, Empty, State, UpdateCounter } from './corpus/rules.js'
@@ -218,7 +219,7 @@ describe('hostJs: portable expression and transition bundle execution', () => {
         if (Result.isSuccess(expected)) {
           expect(actual._tag, entry.id).toBe('Value')
           if (actual._tag === 'Value') {
-            expect(wireValuesEqual(actual.value, expected.success), entry.id).toBe(true)
+            expect(sameAnswer(actual.value, expected.success), entry.id).toBe(true)
           }
         } else {
           expect(actual._tag, entry.id).toBe('Refused')

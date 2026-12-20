@@ -32,8 +32,8 @@ import {
   WIRE_UNDEFINED_ID,
   WireValue,
   wireValueSchema,
-  wireValuesEqual,
 } from '../src/hostWire.js'
+import { wireIdentical } from './support/wireIdentical.js'
 
 const roundTripWire = (value: unknown, codec = WireValue): unknown => {
   const encoded = Schema.encodeSync(codec)(value)
@@ -56,7 +56,7 @@ describe('hostWire: bounded bidirectional WireValue codec', () => {
       { a: 1, b: [true, { c: 'nested' }] },
     ]
     for (const value of cases) {
-      expect(wireValuesEqual(value, roundTripWire(value))).toBe(true)
+      expect(wireIdentical(value, roundTripWire(value))).toBe(true)
     }
   })
 
@@ -67,11 +67,11 @@ describe('hostWire: bounded bidirectional WireValue codec', () => {
     const negZero = roundTripWire(-0)
     expect(Object.is(negZero, -0)).toBe(true)
     expect(Object.is(roundTripWire(0), 0)).toBe(true)
-    expect(wireValuesEqual(-0, 0)).toBe(false)
+    expect(wireIdentical(-0, 0)).toBe(false)
 
     const nan = roundTripWire(Number.NaN)
     expect(Number.isNaN(nan)).toBe(true)
-    expect(wireValuesEqual(Number.NaN, nan)).toBe(true)
+    expect(wireIdentical(Number.NaN, nan)).toBe(true)
 
     expect(roundTripWire(Number.POSITIVE_INFINITY)).toBe(Number.POSITIVE_INFINITY)
     expect(roundTripWire(Number.NEGATIVE_INFINITY)).toBe(Number.NEGATIVE_INFINITY)
@@ -83,14 +83,14 @@ describe('hostWire: bounded bidirectional WireValue codec', () => {
 
     const optNested = Option.some(Option.some({ n: -0, u: undefined }))
     const optNestedOut = roundTripWire(optNested)
-    expect(wireValuesEqual(optNested, optNestedOut)).toBe(true)
+    expect(wireIdentical(optNested, optNestedOut)).toBe(true)
 
     const setIn = new Set<unknown>([1, 'two', Option.some(true), Number.NaN, Absent])
     const setOut = roundTripWire(setIn)
     expect(setOut instanceof Set).toBe(true)
     expect(Array.isArray(setOut)).toBe(false)
-    expect(wireValuesEqual(setIn, setOut)).toBe(true)
-    expect(wireValuesEqual(setIn, Array.from(setIn))).toBe(false)
+    expect(wireIdentical(setIn, setOut)).toBe(true)
+    expect(wireIdentical(setIn, Array.from(setIn))).toBe(false)
 
     const decimals = [
       BigDecimal.make(12345n, 2),
@@ -100,19 +100,19 @@ describe('hostWire: bounded bidirectional WireValue codec', () => {
     for (const bd of decimals) {
       const out = roundTripWire(bd)
       expect(BigDecimal.isBigDecimal(out)).toBe(true)
-      expect(wireValuesEqual(bd, out)).toBe(true)
+      expect(wireIdentical(bd, out)).toBe(true)
     }
-    expect(wireValuesEqual(BigDecimal.make(100n, 2), BigDecimal.make(1n, 0))).toBe(false)
+    expect(wireIdentical(BigDecimal.make(100n, 2), BigDecimal.make(1n, 0))).toBe(false)
 
     const utc = DateTime.makeUnsafe(1_700_000_000_000)
     const utcOut = roundTripWire(utc)
     expect(DateTime.isDateTime(utcOut) && DateTime.isUtc(utcOut)).toBe(true)
-    expect(wireValuesEqual(utc, utcOut)).toBe(true)
+    expect(wireIdentical(utc, utcOut)).toBe(true)
 
     const jsDate = new Date(-86_400_000)
     const jsDateOut = roundTripWire(jsDate)
     expect(jsDateOut instanceof Date).toBe(true)
-    expect(wireValuesEqual(jsDate, jsDateOut)).toBe(true)
+    expect(wireIdentical(jsDate, jsDateOut)).toBe(true)
 
     const durations = [
       Duration.millis(250),
@@ -122,7 +122,7 @@ describe('hostWire: bounded bidirectional WireValue codec', () => {
     ]
     for (const d of durations) {
       const out = roundTripWire(d)
-      expect(Duration.isDuration(out) && wireValuesEqual(d, out)).toBe(true)
+      expect(Duration.isDuration(out) && wireIdentical(d, out)).toBe(true)
     }
   })
 
@@ -140,7 +140,7 @@ describe('hostWire: bounded bidirectional WireValue codec', () => {
       const encoded = Schema.encodeSync(WireValue)(record)
       expect(encoded).toMatchObject({ _id: WIRE_ESCAPE_ID })
       const decoded = Schema.decodeUnknownSync(WireValue)(JSON.parse(JSON.stringify(encoded)))
-      expect(wireValuesEqual(record, decoded)).toBe(true)
+      expect(wireIdentical(record, decoded)).toBe(true)
     }
 
     const ordinary = { _id: 'user/42', name: 'Ada' }
@@ -268,7 +268,7 @@ describe('hostBatch: parameterized BatchRequest / BatchResponse & inProcessHost'
     )
     expect(decoded.program).toEqual(req.program)
     expect(decoded.calls.length).toBe(3)
-    expect(wireValuesEqual(decoded.calls[0]?.call, req.calls[0]?.call)).toBe(true)
+    expect(wireIdentical(decoded.calls[0]?.call, req.calls[0]?.call)).toBe(true)
 
     // Excess property rejected
     const withExtra = Object.assign({}, encoded, { rogue: true })

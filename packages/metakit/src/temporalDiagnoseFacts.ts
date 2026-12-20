@@ -7,6 +7,7 @@ import { Data, Option, Redacted, Schema, SchemaAST } from 'effect'
 import { absenceOf, readHeld } from './build.js'
 import { collectRedactedPaths } from './historyFlow.js'
 import * as Eq from './ops/eq.js'
+import { sameAnswer } from './ops/sameAnswer.js'
 import * as Ord from './ops/ord.js'
 import * as Path from './path.js'
 import { isHeldList } from './pathStore.js'
@@ -101,8 +102,6 @@ const isPortablePrimitive = (v: unknown): boolean => {
   if (typeof v === 'string') return !v.includes('\0')
   return false
 }
-
-const sameValue = (a: unknown, b: unknown): boolean => Object.is(a, b) || (a === 0 && b === 0)
 
 const collectLeafPaths = (
   rootAst: SchemaAST.AST,
@@ -245,7 +244,7 @@ export const synthesizeCandidates = <State>(
     const distinct: Array<unknown> = []
     let tooMany = false
     for (const v of leaf.reached) {
-      if (!distinct.some(d => sameValue(d, v))) {
+      if (!distinct.some(d => sameAnswer(d, v))) {
         distinct.push(v)
         if (distinct.length > opts.maxObservedValues) {
           tooMany = true
@@ -253,7 +252,7 @@ export const synthesizeCandidates = <State>(
         }
       }
     }
-    if (!tooMany && !distinct.some(d => sameValue(d, leaf.beforeVal))) {
+    if (!tooMany && !distinct.some(d => sameAnswer(d, leaf.beforeVal))) {
       const expr = distinct.every(isPortablePrimitive)
         ? Option.some(
             Eq.oneOf(Path.make<State, unknown>(leaf.field), distinct) as Path.Expr<
@@ -283,7 +282,7 @@ export const synthesizeCandidates = <State>(
       for (let k = 0; k < reachedStates.length; k++) {
         const a = left.reached[k]
         const b = right.reached[k]
-        if (!distinctPairs.some(([pa, pb]) => sameValue(pa, a) && sameValue(pb, b))) {
+        if (!distinctPairs.some(([pa, pb]) => sameAnswer(pa, a) && sameAnswer(pb, b))) {
           if (distinctPairs.length < opts.maxObservedValues) {
             distinctPairs.push([a, b])
           } else {
@@ -292,8 +291,8 @@ export const synthesizeCandidates = <State>(
         }
       }
 
-      const allEqual = left.reached.every((a, k) => sameValue(a, right.reached[k]))
-      if (allEqual && !sameValue(left.beforeVal, right.beforeVal)) {
+      const allEqual = left.reached.every((a, k) => sameAnswer(a, right.reached[k]))
+      if (allEqual && !sameAnswer(left.beforeVal, right.beforeVal)) {
         facts.push(
           CandidateFact.FieldPair({
             left: left.field,
@@ -368,7 +367,7 @@ export const synthesizeCandidates = <State>(
       if (
         !pairsOverflow &&
         !distinctPairs.some(
-          ([pa, pb]) => sameValue(pa, left.beforeVal) && sameValue(pb, right.beforeVal),
+          ([pa, pb]) => sameAnswer(pa, left.beforeVal) && sameAnswer(pb, right.beforeVal),
         )
       ) {
         const pairList = distinctPairs

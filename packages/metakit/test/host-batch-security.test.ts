@@ -21,9 +21,12 @@ import {
   WIRE_BIG_INT_ID,
   WIRE_NON_FINITE_ID,
   WireValue,
-  wireValuesEqual,
 } from '../src/hostWire.js'
 import { Row, Table } from '../src/targetTable.js'
+import { wireIdentical } from './support/wireIdentical.js'
+
+const agreeOn = (expected: unknown, actual: unknown): boolean =>
+  answersAgree({ _tag: 'Value', value: expected }, { _tag: 'Value', value: actual })
 
 const runExit = <A, E>(effect: Effect.Effect<A, E>) => Effect.runSyncExit(effect)
 
@@ -405,14 +408,14 @@ describe('hostBatch & hostLaw correctness and boundary validation', () => {
 })
 
 describe('hostWire fidelity: order-independent Set equality and BigInt codec', () => {
-  it('compares Set elements order-independently in wireValuesEqual', () => {
+  it('answersAgree compares Set elements order-independently', () => {
     const s1 = new Set<unknown>([1, 'two', Option.some(-0), { a: 1 }])
     const s2 = new Set<unknown>([{ a: 1 }, Option.some(-0), 'two', 1])
-    expect(wireValuesEqual(s1, s2)).toBe(true)
+    expect(agreeOn(s1, s2)).toBe(true)
 
     const dupLeft = new Set<unknown>([{ a: 1 }, { a: 1 }])
     const dupRight = new Set<unknown>([{ a: 1 }, { a: 2 }])
-    expect(wireValuesEqual(dupLeft, dupRight)).toBe(false)
+    expect(agreeOn(dupLeft, dupRight)).toBe(false)
   })
 
   it('round-trips BigInt via metakit/BigInt and rejects malformed sentinels', () => {
@@ -421,10 +424,10 @@ describe('hostWire fidelity: order-independent Set equality and BigInt codec', (
       expect(encoded).toEqual({ _id: WIRE_BIG_INT_ID, value: n.toString() })
       const decoded = Schema.decodeUnknownSync(WireValue)(JSON.parse(JSON.stringify(encoded)))
       expect(decoded).toBe(n)
-      expect(wireValuesEqual(n, decoded)).toBe(true)
+      expect(wireIdentical(n, decoded)).toBe(true)
     }
-    expect(wireValuesEqual(1n, 1)).toBe(false)
-    expect(wireValuesEqual(1n, 2n)).toBe(false)
+    expect(wireIdentical(1n, 1)).toBe(false)
+    expect(wireIdentical(1n, 2n)).toBe(false)
 
     expect(decodeWireValue({ _id: WIRE_BIG_INT_ID, value: '01' })._tag).toBe('Failure')
     expect(decodeWireValue({ _id: WIRE_BIG_INT_ID, value: '1', extra: true })._tag).toBe('Failure')
@@ -465,10 +468,10 @@ describe('hostWire fidelity: order-independent Set equality and BigInt codec', (
 
     const start = performance.now()
     for (let k = 0; k < 10; k++) {
-      expect(wireValuesEqual(a, b)).toBe(true)
+      expect(agreeOn(a, b)).toBe(true)
     }
     expect(performance.now() - start).toBeLessThan(200)
-    expect(wireValuesEqual(a, c)).toBe(false)
+    expect(agreeOn(a, c)).toBe(false)
   })
 })
 

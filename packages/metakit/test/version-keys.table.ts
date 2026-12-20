@@ -46,6 +46,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'only the pairs reader version in pairsEvidence.ts changed (+pairs@1 to +pairs@2); the module is in the closure of prove.ts and a pair`s evidence key carries it and a prover proof`s key does not',
       },
+      {
+        version: '+prove@7 1',
+        hash: '2e6c770d35e3f0e202c0f8f2fa7f877e360b7b81d63f0b63225ff2a043c4243c',
+        unchanged:
+          'machineMake.ts and temporalDiagnoseFacts.ts compare by the kernel`s referee (#893): Machine.compose builds a reset to a start it refused before, and Temporal.diagnose offers fewer candidates; no kept proof is of either',
+      },
     ],
   },
   {
@@ -237,6 +243,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
     sites: ['hostBatch.ts#BATCH_PROTOCOL_VERSION'],
     history: [
       { version: '1', hash: '12fb509d239a8b9c680f2e0ee19cb3d91fcdfef5d903329ecdca3e658098935d' },
+      {
+        version: '1',
+        hash: '0fc73140e016d71a70b3298c305d807686f6f60319aed00017e7635de49a77d0',
+        unchanged:
+          'answersAgree compares values by the referee sameAnswer instead of a wire equality of its own (#893): a referee keys no stored answer, and the protocol`s wire form is the same',
+      },
     ],
   },
   {

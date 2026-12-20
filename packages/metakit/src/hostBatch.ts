@@ -2,11 +2,12 @@
 import { Data, Effect, Match, Option, Result, Schema } from 'effect'
 import type { ArtifactLimits } from './artifactLimits.js'
 import { resolveLimits } from './artifactWire.js'
-import { wireValueSchema, wireValuesEqual } from './hostWire.js'
+import { wireValueSchema } from './hostWire.js'
 import { dispatched, type MessageWhy } from './loweredStep.js'
 import { isClientArm, type Machine } from './machineTypes.js'
 import * as Node from './node.js'
 import { evalNode } from './ops/eval.js'
+import { sameAnswer } from './ops/sameAnswer.js'
 import type { Expr } from './path.js'
 import { Segment } from './storedPath.js'
 import { stepObserved } from './transitionObserve.js'
@@ -503,15 +504,19 @@ const originEqual = (a: RefusalOrigin, b: RefusalOrigin): boolean =>
     Selection: ({ place }) => b._tag === 'Selection' && stringArrayEqual(place, b.place),
   })
 
-/** Structural agreement between two `Answer`s; `Crashed` never agrees. */
+/**
+ * Whether a host's `Answer` is the reference's: values by the referee every
+ * agreement test asks (`sameAnswer`), refusals by reason, stage, place and
+ * origin; `Crashed` never agrees.
+ */
 export const answersAgree = (expected: Answer, actual: Answer): boolean =>
   Match.valueTags(expected, {
-    Value: ({ value }) => actual._tag === 'Value' && wireValuesEqual(value, actual.value),
+    Value: ({ value }) => actual._tag === 'Value' && sameAnswer(value, actual.value),
     Stepped: ({ state, emitted, writes }) =>
       actual._tag === 'Stepped' &&
-      wireValuesEqual(state, actual.state) &&
-      wireValuesEqual(emitted, actual.emitted) &&
-      wireValuesEqual(writes, actual.writes),
+      sameAnswer(state, actual.state) &&
+      sameAnswer(emitted, actual.emitted) &&
+      sameAnswer(writes, actual.writes),
     Refused: ({ reason, stage, place, origin }) =>
       actual._tag === 'Refused' &&
       reason === actual.reason &&

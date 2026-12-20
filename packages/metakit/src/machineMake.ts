@@ -42,6 +42,7 @@ import type {
   StatesSpec,
 } from './machineMakeStateTypes.js'
 import { checkedState } from './machineStart.js'
+import { sameAnswer } from './ops/sameAnswer.js'
 import * as Path from './path.js'
 import { assertLiftablePath, lift as liftTransition } from './transitionLift.js'
 import type * as Transition from './transitionShape.js'
@@ -185,31 +186,14 @@ const samePlacement = (left: Placement, right: Placement): boolean =>
   sameState(left.state, right.state) &&
   left.each === right.each
 
-const plainEqual = (left: unknown, right: unknown): boolean => {
-  if (Object.is(left, right)) return true
-  if (left === null || right === null || typeof left !== 'object' || typeof right !== 'object') {
-    return false
-  }
-  if (Array.isArray(left) || Array.isArray(right)) {
-    return (
-      Array.isArray(left) &&
-      Array.isArray(right) &&
-      left.length === right.length &&
-      left.every((item, index) => plainEqual(item, right[index]))
-    )
-  }
-  const leftKeys = Object.keys(left)
-  const rightKeys = Object.keys(right)
-  if (leftKeys.length !== rightKeys.length) return false
-  return leftKeys.every(
-    key =>
-      Object.hasOwn(right, key) &&
-      plainEqual(
-        (left as Readonly<Record<string, unknown>>)[key],
-        (right as Readonly<Record<string, unknown>>)[key],
-      ),
-  )
-}
+/**
+ * Whether a written value leaves a child at its start: the language's equality
+ * of the two plain values (`-0` as `0`, a lone surrogate as U+FFFD), asked of
+ * its public referee, since every reader of the child reads them alike. The
+ * hold rebuilds each held form from the Schema, so both sides are compared plain.
+ */
+const isStart = (value: unknown, start: unknown): boolean =>
+  sameAnswer(plainHeld(value), plainHeld(start))
 
 const recMakeEntries = (
   node: Node.Node,
@@ -357,10 +341,10 @@ const isAuthorizedChildWrite = (
     Path: () => isSameStatePath(node, place.at),
     Lit: ({ value }) =>
       (value === null && admitsAbsence(stateAst, place.at, place.state)) ||
-      Option.exists(place.machine.start, start => plainEqual(plainHeld(value), plainHeld(start))),
+      Option.exists(place.machine.start, start => isStart(value, start)),
     Call: () =>
       Option.exists(constantValue(node), value =>
-        Option.exists(place.machine.start, start => plainEqual(plainHeld(value), plainHeld(start))),
+        Option.exists(place.machine.start, start => isStart(value, start)),
       ),
     Opaque: () => false,
     Rows: () => false,

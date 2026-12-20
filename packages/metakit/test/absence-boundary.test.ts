@@ -151,10 +151,7 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   'hostWire.ts': {
     // No Schema reaches the wire codec, so there is no plan to ask; the held-forms table of
     // W12 item 69 phase 3 takes these over.
-    'Option.isOption': heldValue(
-      4,
-      'a held Option is a wire sentinel (encodeNode), a bucket of its own (wireBucketKey), and equal only to an Option (wireValuesEqual, once per side)',
-    ),
+    'Option.isOption': heldValue(1, 'a held Option is a wire sentinel (encodeNode)'),
   },
   'inspect.ts': {
     'SchemaAST.isOptional': keyOmitted(1, 'reports each field of a Schema as optional or required'),
