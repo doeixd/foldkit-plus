@@ -28,6 +28,7 @@ import {
   ReopenAndBump,
   UpdateCounter,
 } from './corpus/rules.js'
+import { admittedStart, refusedStart } from './support/startStates.js'
 import { cart, HandCart, Line, LineMachine, Lines } from './support/eachRows.js'
 import { Cart as StatesCart, Checkout } from './support/statesCart.js'
 
@@ -133,6 +134,15 @@ const lineInput = (random: Random) =>
     ),
   }))
 
+// A parent a key may leave out holds no value, as a null does: a write under it is refused, not made up.
+const Nested = Schema.Struct({ inner: Schema.optionalKey(Schema.Struct({ n: Schema.Int })) })
+const SetInner = Transition.make({
+  state: Nested,
+  input: Schema.Struct({}),
+  apply: ({ state }) => [Transition.set(state.inner.n, 1)],
+})
+const nestedState = (random: Random) => (random() < 0.5 ? {} : { inner: { n: int(random) } })
+
 const Tally = Schema.Struct({ total: Schema.Int, label: Schema.NullOr(Schema.Int) })
 // The check of a list of lists reads every index, a hole included, as `Schema.is` reads it.
 const Total = Transition.make({
@@ -180,67 +190,128 @@ const agree = (lowered: Outcome, reference: Outcome, given: unknown, at: string)
     expect(lowered.state === given, `${at}: kept the state`).toBe(reference.state === given)
 }
 
+/** The stage a refusal came from and the place it names, which the two ways of stepping spell alike (their detail texts differ). */
+const whereRefused = (why: unknown): unknown => {
+  const { _tag, target, at } = JSON.parse(JSON.stringify(why))
+  return { _tag, target, at }
+}
+
 const SEEDS = Array.from({ length: 12 }, (_, i) => i + 1)
 const STEPS = 250
 
-describe('a lowered transition agrees with the transition stepped as it is', () => {
-  const cases: ReadonlyArray<
-    readonly [
-      string,
-      // Each case feeds its transition values its Schemas refuse, so the cases share no State type.
-      Transition.Transition<never, never, unknown>,
-      (random: Random) => unknown,
-      (random: Random) => unknown,
+describe(
+  'a lowered transition agrees with the transition stepped as it is',
+  { timeout: 120_000 },
+  () => {
+    const cases: ReadonlyArray<
+      readonly [
+        string,
+        // Each case feeds its transition values its Schemas refuse, so the cases share no State type.
+        Transition.Transition<never, never, unknown>,
+        (random: Random) => unknown,
+        (random: Random) => unknown,
+      ]
+    > = [
+      ['UpdateCounter', UpdateCounter as never, counterState, counterInput],
+      ['Freeze', Freeze as never, counterState, () => ({})],
+      [
+        'Bump',
+        Bump as never,
+        counterState,
+        random => sometimes(random, () => ({ by: int(random) })),
+      ],
+      ['Reopen', Reopen as never, docState, () => ({})],
+      ['BumpInner', BumpInner as never, docState, () => ({})],
+      ['ReopenAndBump', ReopenAndBump as never, docState, () => ({})],
+      ['SetInner', SetInner as never, nestedState, () => ({})],
+      [
+        'Total',
+        Total as never,
+        tallyState,
+        random =>
+          sometimes(random, () => ({
+            xs: sometimes(random, () => pick(random, [[[1]], [[1, 2], []], [], [[1.5]]])),
+          })),
+      ],
+      [
+        'Label',
+        Label as never,
+        tallyState,
+        random =>
+          sometimes(random, () => ({
+            word: sometimes(random, () => pick(random, ['a', 'b', 'c'])),
+          })),
+      ],
     ]
-  > = [
-    ['UpdateCounter', UpdateCounter as never, counterState, counterInput],
-    ['Freeze', Freeze as never, counterState, () => ({})],
-    ['Bump', Bump as never, counterState, random => sometimes(random, () => ({ by: int(random) }))],
-    ['Reopen', Reopen as never, docState, () => ({})],
-    ['BumpInner', BumpInner as never, docState, () => ({})],
-    ['ReopenAndBump', ReopenAndBump as never, docState, () => ({})],
-    [
-      'Total',
-      Total as never,
-      tallyState,
-      random =>
-        sometimes(random, () => ({
-          xs: sometimes(random, () => pick(random, [[[1]], [[1, 2], []], [], [[1.5]]])),
-        })),
-    ],
-    [
-      'Label',
-      Label as never,
-      tallyState,
-      random =>
-        sometimes(random, () => ({
-          word: sometimes(random, () => pick(random, ['a', 'b', 'c'])),
-        })),
-    ],
-  ]
-  it.each(cases)('%s, over random states and inputs', async (_, transition, state, input) => {
-    const compiled = Compile.transition(transition)
-    const lowered = await printed(compiled)
-    for (const seed of SEEDS) {
-      const random = seeded(seed)
-      for (let n = 0; n < STEPS; n++) {
-        const [s, i] = [state(random), input(random)]
-        const reference = compiled(s as never, i as never)
-        agree(lowered(s as never, i as never), reference, s, `seed ${seed} step ${n}`)
-        // The function in the process is the transition stepped as it is.
-        const changed: Array<ReadonlyArray<string>> = []
-        const direct = evaluateStep(transition, s as never, i as never, [undefined], write => {
-          changed.push(write.target)
-        })
-        expect(Result.isSuccess(direct)).toBe(reference.ok)
-        if (Result.isSuccess(direct) && reference.ok) {
-          expect(reference.state).toEqual(direct.success.state)
-          expect(reference.writes, 'the writes that changed the state').toEqual(changed)
+    it.each(cases)('%s, over random states and inputs', async (_, transition, state, input) => {
+      const compiled = Compile.transition(transition)
+      const lowered = await printed(compiled)
+      const schema = Option.getOrThrow(transition.stateSchema)
+      for (const seed of SEEDS) {
+        const random = seeded(seed)
+        for (let n = 0; n < STEPS; n++) {
+          // Edge values belong to the input and to the refused starts below: a start its Schema refuses stops at State, before any write.
+          const [s, i] = [admittedStart(schema, random, state), input(random)]
+          const reference = compiled(s as never, i as never)
+          agree(lowered(s as never, i as never), reference, s, `seed ${seed} step ${n}`)
+          // The function in the process is the transition stepped as it is.
+          const changed: Array<ReadonlyArray<string>> = []
+          const direct = evaluateStep(transition, s as never, i as never, [undefined], write => {
+            changed.push(write.target)
+          })
+          expect(Result.isSuccess(direct)).toBe(reference.ok)
+          if (Result.isSuccess(direct) && reference.ok) {
+            expect(reference.state).toEqual(direct.success.state)
+            expect(reference.writes, 'the writes that changed the state').toEqual(changed)
+          }
+          // The reference above runs the lowered code's own helpers, so it is the stepped transition that names the refusal.
+          const stepped = Transition.step(transition, s as never, i as never)
+          if (Result.isSuccess(stepped) && reference.ok)
+            expect(reference.emitted, 'the emitted records').toEqual(stepped.success.emitted)
+          if (Result.isFailure(stepped) && !reference.ok)
+            expect(whereRefused(reference.why), 'the refusal').toEqual(
+              whereRefused(stepped.failure.why),
+            )
         }
       }
-    }
-  })
-})
+    })
+
+    // The stages a refused start stopped at: the input's refusal comes before State, and a step whose whole check reads only what it writes refuses at its write.
+    const stoppedAt = new Set<string>()
+    it.each(cases)(
+      '%s, from a start its Schema refuses, is refused as the stepped transition refuses it',
+      async (_, transition, state, input) => {
+        const compiled = Compile.transition(transition)
+        const lowered = await printed(compiled)
+        const schema = Option.getOrThrow(transition.stateSchema)
+        for (const seed of SEEDS) {
+          const random = seeded(seed)
+          for (let n = 0; n < 40; n++) {
+            const [s, i] = [refusedStart(schema, random, state), input(random)]
+            const stepped = Transition.step(transition, s as never, i as never)
+            expect(Result.isFailure(stepped), `seed ${seed} step ${n}`).toBe(true)
+            if (Result.isSuccess(stepped)) continue
+            stoppedAt.add(stepped.failure.why._tag)
+            for (const answer of [
+              compiled(s as never, i as never),
+              lowered(s as never, i as never),
+            ]) {
+              expect(answer.ok, `seed ${seed} step ${n}`).toBe(false)
+              if (!answer.ok)
+                expect(whereRefused(answer.why), `seed ${seed} step ${n}`).toEqual(
+                  whereRefused(stepped.failure.why),
+                )
+            }
+          }
+        }
+      },
+    )
+
+    it('a start its Schema refuses was refused as State by some case', () => {
+      expect(stoppedAt).toContain('State')
+    })
+  },
+)
 
 /** The cart of `metakitBudgets.test.ts`'s `cart` use, with its keyed list and its row machine. */
 const Item = Schema.Struct({
@@ -498,7 +569,8 @@ const walk = async (
   for (const seed of SEEDS) {
     const random = seeded(seed)
     for (let n = 0; n < STEPS; n++) {
-      const state = stateOf(random)
+      // Edge values and lists held as plain arrays are refused starts, which stop at State: they have a walk of their own.
+      const state = admittedStart(definition.stateSchema, random, stateOf, interpreted)
       const sent = { _tag: pick(random, tags), input: inputOf(random) } as never
       const reference = compiled(state as never, sent)
       agree(lowered(state as never, sent), reference, state, `seed ${seed} step ${n}`)
@@ -546,6 +618,14 @@ const machineInput = (random: Random): unknown =>
         ['id', pick(random, ['a', 'b', 'z'])],
         ['orderId', pick(random, ['o1', 'o2'])],
         ['receipt', 'r'],
+        [
+          'phase',
+          pick(random, [
+            { _tag: 'Closed' },
+            { _tag: 'Open', lines: [] },
+            { _tag: 'Open', lines: [{ id: 'a', q: 1 }] },
+          ]),
+        ],
         ['reason', 'why'],
         ['category', pick(random, ['c', 'd', 3])],
         [
@@ -573,6 +653,7 @@ const machineInput = (random: Random): unknown =>
 const Row = Schema.Struct({ id: Schema.String, q: Schema.Int })
 const Rows = Arr.keyed(Row, each => each.id)
 const Box = Schema.Struct({ lines: Rows, label: Schema.String })
+
 const HeldPhase = Schema.Union([
   Schema.TaggedStruct('Open', { lines: Rows }),
   Schema.TaggedStruct('Closed', {}),
@@ -585,9 +666,17 @@ const Held = Schema.Struct({
   n: Schema.Int,
 })
 const RowsInput = Schema.Struct({ id: Schema.String, rows: Schema.Array(Row) })
+const PhaseInput = Schema.Struct({
+  phase: Schema.Union([
+    Schema.TaggedStruct('Open', { lines: Schema.Array(Row) }),
+    Schema.TaggedStruct('Closed', {}),
+  ]),
+})
 /** `phase.lines`, a field of the `Open` variant only, read through the accessor's untyped side as data from the wire is. */
 const openLines = <Lines>(phase: unknown, typed: Lines): Lines =>
   (phase as { readonly lines: typeof typed }).lines
+/** `wire` read as the `typed` slot's type, as data from the wire is: its lists arrive as plain arrays where the state holds them by key. */
+const asPhase = <Phase>(typed: Phase, wire: unknown): Phase => wire as Phase
 const HeldMachine = Machine.make({
   state: Held,
   transitions: {
@@ -610,6 +699,12 @@ const HeldMachine = Machine.make({
       state: Held,
       input: RowsInput,
       apply: ({ state }) => [Transition.set(state.box, state.spare)],
+    }),
+    // A variant written whole from the input, whose rows arrive as a plain array.
+    SetPhase: Transition.make({
+      state: Held,
+      input: PhaseInput,
+      apply: ({ state, input }) => [Transition.set(state.phase, asPhase(state.phase, input.phase))],
     }),
     CopyPhase: Transition.make({
       state: Held,
@@ -689,151 +784,189 @@ const heldRows = (random: Random) =>
     ...new Set(Array.from({ length: Math.floor(random() * 4) }, () => pick(random, ['a', 'b']))),
   ].map(id => ({ id, q: pick(random, [0, 1]) }))
 
-describe('a lowered machine agrees where a write holds a keyed list or enters a state whole', () => {
-  it('Checkout, written with Machine.states, entering each state whole', async () => {
-    await walk(Checkout as never, checkoutOf, machineInput)
-  })
+// Each start is drawn until its Schema admits it, which checks every draw.
+describe(
+  'a lowered machine agrees where a write holds a keyed list or enters a state whole',
+  { timeout: 120_000 },
+  () => {
+    it('Checkout, written with Machine.states, entering each state whole', async () => {
+      await walk(Checkout as never, checkoutOf, machineInput)
+    })
 
-  it('the states cart, with its placed checkout and Machine.each lines', async () => {
-    await walk(
-      StatesCart as never,
-      random =>
-        sometimes(random, () =>
-          pick(random, [
-            { _tag: 'Empty' },
-            {
-              _tag: 'Open',
-              lines:
-                random() < 0.12
-                  ? [
-                      { id: 'a', name: 'n', price: 1, qty: 1, stock: 3 },
-                      { id: 'a', name: 'n', price: 1, qty: 2, stock: 3 },
-                    ]
-                  : Lowered.keyed('id', statesLines(random)),
-              checkout: checkoutOf(random),
-              category: pick(random, ['c', 'd']),
-            },
-          ]),
-        ),
-      machineInput,
-    )
-  })
+    it('the states cart, with its placed checkout and Machine.each lines', async () => {
+      await walk(
+        StatesCart as never,
+        random =>
+          sometimes(random, () =>
+            pick(random, [
+              { _tag: 'Empty' },
+              {
+                _tag: 'Open',
+                lines:
+                  random() < 0.12
+                    ? [
+                        { id: 'a', name: 'n', price: 1, qty: 1, stock: 3 },
+                        { id: 'a', name: 'n', price: 1, qty: 2, stock: 3 },
+                      ]
+                    : Lowered.keyed('id', statesLines(random)),
+                checkout: checkoutOf(random),
+                category: pick(random, ['c', 'd']),
+              },
+            ]),
+          ),
+        machineInput,
+      )
+    })
 
-  it('a keyed list under a union variant, and one inside a record written whole', async () => {
-    await walk(
-      HeldMachine as never,
-      random => ({
-        phase: sometimes(random, () =>
-          pick(random, [
+    it('a keyed list under a union variant, and one inside a record written whole', async () => {
+      await walk(
+        HeldMachine as never,
+        random => ({
+          phase: sometimes(random, () =>
+            pick(random, [
+              { _tag: 'Open', lines: Lowered.keyed('id', heldRows(random)) },
+              { _tag: 'Closed' },
+            ]),
+          ),
+          sparePhase: pick(random, [
             { _tag: 'Open', lines: Lowered.keyed('id', heldRows(random)) },
             { _tag: 'Closed' },
           ]),
-        ),
-        // A copy source whose lists are plain arrays, as a page that never held them by key has them.
-        sparePhase: pick(random, [{ _tag: 'Open', lines: heldRows(random) }, { _tag: 'Closed' }]),
-        box: { lines: Lowered.keyed('id', heldRows(random)), label: '' },
-        spare: { lines: heldRows(random), label: 's' },
-        n: int(random),
-      }),
-      machineInput,
-    )
-  })
-
-  it('a list a union field may hold keyed by either of two fields', async () => {
-    const slots = (random: Random) =>
-      [
-        ...new Set(
-          Array.from({ length: Math.floor(random() * 4) }, () => pick(random, ['a', 'b'])),
-        ),
-      ].map(id => ({ id, sku: `s-${id}` }))
-    await walk(
-      EitherMachine as never,
-      random => ({
-        xs: pick(random, [
-          Lowered.keyed('id', slots(random)),
-          Lowered.keyed('sku', slots(random)),
-          slots(random),
-        ]),
-        n: int(random),
-      }),
-      machineInput,
-    )
-  })
-
-  it('a state entered whole holds its keyed list by its key', async () => {
-    const Filled = Machine.make({
-      states: Machine.states({ Empty: {}, Open: { lines: Rows } }),
-      start: ({ state }) => state.Empty(),
-      transitions: ({ state, on }) => ({
-        Fill: on(RowsInput)
-          .from(state.Empty, state.Open)
-          .to(state.Open, ({ input }) => ({ lines: input.rows })),
-      }),
+          box: { lines: Lowered.keyed('id', heldRows(random)), label: '' },
+          spare: { lines: Lowered.keyed('id', heldRows(random)), label: 's' },
+          n: int(random),
+        }),
+        machineInput,
+      )
     })
-    await walk(
-      Filled as never,
-      random =>
-        sometimes(random, () =>
-          pick(random, [{ _tag: 'Empty' }, { _tag: 'Open', lines: Lowered.keyed('id', []) }]),
-        ),
-      machineInput,
-    )
-  })
 
-  it('rekeys a keyed list copied into a target keyed by another field over seeded states (H3)', async () => {
-    const RekeyRow = Schema.Struct({ id: Schema.String, sku: Schema.String })
-    const ById = Arr.keyed(RekeyRow, r => r.id)
-    const BySku = Arr.keyed(RekeyRow, r => r.sku)
-    const RekeyState = Schema.Struct({ byId: ById, bySku: BySku })
-    const CopyToSku = Transition.make({
-      state: RekeyState,
-      input: Schema.Struct({}),
-      // @ts-expect-error copying Keyed(id) into Keyed(sku) exercises runtime rekeying
-      apply: ({ state }) => [Transition.set(state.bySku, state.byId)],
-    })
-    const compiled = Compile.transition(CopyToSku)
-    const lowered = await printed(compiled)
-    const skus = ['S1', 'S2', 'S3'] as const
-    let cases = 0
-    for (const seed of SEEDS) {
-      const random = seeded(seed)
-      for (let step = 0; step < 30; step++) {
-        const count = Math.floor(random() * 4)
-        const rows = Array.from({ length: count }, (_, i) => ({
-          id: `id${i}`,
-          sku: pick(random, skus),
-        }))
-        const pageState: Compile.Held<typeof RekeyState.Type> = {
-          byId: Lowered.keyed('id', rows),
-          bySku: Lowered.keyed('sku', []),
+    it('a page holding a list as a plain array where its Schema declares a keyed one is refused as State', async () => {
+      const compiled = Compile.machine(HeldMachine as never)
+      const lowered = await printed(compiled)
+      for (const seed of SEEDS) {
+        const random = seeded(seed)
+        for (let n = 0; n < 40; n++) {
+          const state = {
+            phase: { _tag: 'Open', lines: heldRows(random) },
+            sparePhase: { _tag: 'Closed' },
+            box: { lines: Lowered.keyed('id', heldRows(random)), label: '' },
+            spare: { lines: Lowered.keyed('id', heldRows(random)), label: 's' },
+            n: int(random),
+          }
+          const sent = {
+            _tag: pick(random, Object.keys(HeldMachine.transitions)),
+            input: machineInput(random),
+          } as never
+          const direct = Machine.dispatch(HeldMachine as never, interpreted(state) as never, sent)
+          expect(Result.isFailure(direct), `seed ${seed} step ${n} dispatch`).toBe(true)
+          for (const answer of [compiled(state as never, sent), lowered(state as never, sent)]) {
+            expect(answer.ok, `seed ${seed} step ${n}`).toBe(false)
+            if (!answer.ok && Result.isFailure(direct))
+              expect(answer.why._tag, `seed ${seed} step ${n}`).toBe(direct.failure.why._tag)
+          }
         }
-        const reference = compiled(pageState, {})
-        const answer = lowered(pageState, {})
-        agree(answer, reference, pageState, `rekey seed ${seed} step ${step}`)
-        if (answer.ok && reference.ok) {
-          expect(answer.state.bySku.keyField).toBe('sku')
-        }
-        cases++
       }
-    }
-    expect(cases).toBe(SEEDS.length * 30)
-  })
-
-  it('finds the arm of a tag that is not text as dispatch finds it', () => {
-    const Count = Schema.Struct({ n: Schema.Int })
-    const One = Transition.make({
-      state: Count,
-      input: Schema.Struct({}),
-      apply: ({ state }) => [Transition.set(state.n, 1)],
     })
-    const definition = Machine.make({ state: Count, transitions: { '1': One } })
-    // A tag from outside the types: `Object.hasOwn` reads 1 as "1".
-    const sent = { _tag: 1, input: {} } as never
-    const direct = Machine.dispatch(definition, { n: 0 }, sent)
-    expect(Result.isSuccess(direct)).toBe(true)
-    expect(Compile.machine(definition)({ n: 0 }, sent)).toMatchObject({ ok: true, state: { n: 1 } })
-  })
-})
+
+    it('a list a union field may hold keyed by either of two fields', async () => {
+      const slots = (random: Random) =>
+        [
+          ...new Set(
+            Array.from({ length: Math.floor(random() * 4) }, () => pick(random, ['a', 'b'])),
+          ),
+        ].map(id => ({ id, sku: `s-${id}` }))
+      await walk(
+        EitherMachine as never,
+        random => ({
+          xs: pick(random, [
+            Lowered.keyed('id', slots(random)),
+            Lowered.keyed('sku', slots(random)),
+            slots(random),
+          ]),
+          n: int(random),
+        }),
+        machineInput,
+      )
+    })
+
+    it('a state entered whole holds its keyed list by its key', async () => {
+      const Filled = Machine.make({
+        states: Machine.states({ Empty: {}, Open: { lines: Rows } }),
+        start: ({ state }) => state.Empty(),
+        transitions: ({ state, on }) => ({
+          Fill: on(RowsInput)
+            .from(state.Empty, state.Open)
+            .to(state.Open, ({ input }) => ({ lines: input.rows })),
+        }),
+      })
+      await walk(
+        Filled as never,
+        random =>
+          sometimes(random, () =>
+            pick(random, [{ _tag: 'Empty' }, { _tag: 'Open', lines: Lowered.keyed('id', []) }]),
+          ),
+        machineInput,
+      )
+    })
+
+    it('rekeys a keyed list copied into a target keyed by another field over seeded states (H3)', async () => {
+      const RekeyRow = Schema.Struct({ id: Schema.String, sku: Schema.String })
+      const ById = Arr.keyed(RekeyRow, r => r.id)
+      const BySku = Arr.keyed(RekeyRow, r => r.sku)
+      const RekeyState = Schema.Struct({ byId: ById, bySku: BySku })
+      const CopyToSku = Transition.make({
+        state: RekeyState,
+        input: Schema.Struct({}),
+        // @ts-expect-error copying Keyed(id) into Keyed(sku) exercises runtime rekeying
+        apply: ({ state }) => [Transition.set(state.bySku, state.byId)],
+      })
+      const compiled = Compile.transition(CopyToSku)
+      const lowered = await printed(compiled)
+      const skus = ['S1', 'S2', 'S3'] as const
+      let cases = 0
+      for (const seed of SEEDS) {
+        const random = seeded(seed)
+        for (let step = 0; step < 30; step++) {
+          const count = Math.floor(random() * 4)
+          const rows = Array.from({ length: count }, (_, i) => ({
+            id: `id${i}`,
+            sku: pick(random, skus),
+          }))
+          const pageState: Compile.Held<typeof RekeyState.Type> = {
+            byId: Lowered.keyed('id', rows),
+            bySku: Lowered.keyed('sku', []),
+          }
+          const reference = compiled(pageState, {})
+          const answer = lowered(pageState, {})
+          agree(answer, reference, pageState, `rekey seed ${seed} step ${step}`)
+          if (answer.ok && reference.ok) {
+            expect(answer.state.bySku.keyField).toBe('sku')
+          }
+          cases++
+        }
+      }
+      expect(cases).toBe(SEEDS.length * 30)
+    })
+
+    it('finds the arm of a tag that is not text as dispatch finds it', () => {
+      const Count = Schema.Struct({ n: Schema.Int })
+      const One = Transition.make({
+        state: Count,
+        input: Schema.Struct({}),
+        apply: ({ state }) => [Transition.set(state.n, 1)],
+      })
+      const definition = Machine.make({ state: Count, transitions: { '1': One } })
+      // A tag from outside the types: `Object.hasOwn` reads 1 as "1".
+      const sent = { _tag: 1, input: {} } as never
+      const direct = Machine.dispatch(definition, { n: 0 }, sent)
+      expect(Result.isSuccess(direct)).toBe(true)
+      expect(Compile.machine(definition)({ n: 0 }, sent)).toMatchObject({
+        ok: true,
+        state: { n: 1 },
+      })
+    })
+  },
+)
 
 describe('a lowered expression agrees with evaluation', () => {
   it.each([
@@ -1034,8 +1167,21 @@ describe('what lowering cannot write as plain code is refused, naming the part',
       ],
     })
     expect(() => Compile.machine(Machine.make({ state: State, transitions: { Halve } }))).toThrow(
-      /^\[js\/metakit\.js\.lowerMachine@1\] Halve, the write to count: the operator num\.div has no lowering$/,
+      /^\[js\/metakit\.js\.lowerMachine@2\] Halve, the write to count: the operator num\.div has no lowering$/,
     )
+  })
+})
+
+describe('the runtime a printed step imports, asked directly', () => {
+  it('put refuses a write under a parent that holds no value, absent or null', () => {
+    for (const state of [{}, { inner: null }, { inner: undefined }])
+      expect(() => Lowered.put(state, ['inner', 'n'], 1)).toThrow(Lowered.Blocked)
+    expect(Lowered.put({ inner: { n: 0 } }, ['inner', 'n'], 1)).toEqual({ inner: { n: 1 } })
+  })
+
+  it('all reads a hole as undefined, as Schema.is does', () => {
+    expect(Lowered.all(holed, element => typeof element === 'number')).toBe(false)
+    expect(Lowered.all([1, 2], element => typeof element === 'number')).toBe(true)
   })
 })
 
