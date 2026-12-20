@@ -4,11 +4,6 @@
       "check": "census:exports",
       "issue": 894,
       "why": "five exports with no consumer on main (861be1901, aef225c25)"
-    },
-    {
-      "check": "census:import-graph",
-      "issue": 895,
-      "why": "mutantCases.ts and mutantSample.ts have no role in valuesAndReaders.ts"
     }
   ]
 }
