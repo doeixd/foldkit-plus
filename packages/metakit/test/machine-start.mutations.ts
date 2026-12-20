@@ -72,8 +72,8 @@ export default [
   ),
   edit(
     'the report line is printed for every machine',
-    '../src/prove/machine.ts',
-    '...(Option.isSome(m.start) ?',
+    '../src/provePretty.ts',
+    '...(report.startChecked ?',
     '...(true ?',
   ),
 ]

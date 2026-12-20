@@ -125,8 +125,8 @@ export default [
   ),
   mutation(
     'the proof report carries no obligations',
-    'const obligations = Temporal.obligations(m)',
-    'const obligations: ReturnType<typeof Temporal.obligations<State, Transitions>> = []',
+    'obligations: Temporal.obligations(m),',
+    'obligations: [],',
     proveMachine,
   ),
   mutation(
