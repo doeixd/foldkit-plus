@@ -8,17 +8,20 @@
 import { Effect, Option, type SchemaAST } from 'effect'
 import { callsOf } from './artifactCalls.js'
 import { childrenOf } from './artifactEntry.js'
-import { resolveAstSegments } from './artifactKinds.js'
+import { resolveAstSegments, resolveRawSegments } from './artifactKinds.js'
 import {
   ArtifactClaimError,
   ArtifactDecodeError,
+  ArtifactLimitError,
   CODEC_VERSION,
   type ArtifactEntry,
   type PortableLiteral,
 } from './artifactSchema.js'
+import { checkCaseLabels } from './artifactWire.js'
 import { canonical, type Hashable } from './hash.js'
 import { formAt, type HeldRead } from './heldRead.js'
 import * as Node from './node.js'
+import { readerAst } from './path.js'
 import { formOf } from './pathSchema.js'
 import { interfaceOfRead } from './schemaInterface.js'
 import { discriminantOf } from './unionDiscriminant.js'
@@ -56,11 +59,11 @@ export interface Narrowing {
 }
 
 /**
- * The Schema the innermost case around a path narrows it to (`narrowed`,
- * innermost last), or none where no case narrows it: the variant's field a
- * case's path reads, where the whole input's field may be of another variant.
+ * The raw (unstripped) Schema the innermost case around a path narrows it to,
+ * or none where no case narrows it. Kept raw so `formOf` and `PathNode.set`
+ * see `Sets.of` and `Arr.keyed` declarations before `readerAst` strips them.
  */
-export const narrowedRead = (
+const narrowedRaw = (
   narrowed: ReadonlyArray<Narrowing>,
   binder: Node.Binder | undefined,
   segments: ReadonlyArray<string>,
@@ -72,11 +75,22 @@ export const narrowedRead = (
       prefix.length <= segments.length &&
       prefix.every((segment, j) => segments[j] === segment)
     ) {
-      return resolveAstSegments(member, segments.slice(prefix.length))
+      return resolveRawSegments(member, segments.slice(prefix.length))
     }
   }
   return Option.none()
 }
+
+/**
+ * The reader Schema the innermost case around a path narrows it to (`narrowed`,
+ * innermost last), or none where no case narrows it: the variant's field a
+ * case's path reads, where the whole input's field may be of another variant.
+ */
+export const narrowedRead = (
+  narrowed: ReadonlyArray<Narrowing>,
+  binder: Node.Binder | undefined,
+  segments: ReadonlyArray<string>,
+): Option.Option<SchemaAST.AST> => Option.map(narrowedRaw(narrowed, binder, segments), readerAst)
 
 /**
  * Each case's narrowing, by label, of a `Match` on the path `on` where `on`
@@ -107,16 +121,22 @@ const refusedRead = (at: string, detail: string) =>
 
 /**
  * Reads `raw.codecVersion` without crashing on null-prototype objects or throwing
- * getters/coercions; returns a version `ArtifactDecodeError` when present and unsupported.
+ * getters/coercions; returns a version `ArtifactDecodeError` when present and unsupported,
+ * and records whether an own valid `codecVersion` was observed so callers avoid reading it twice.
  */
-export const codecVersionError = (raw: unknown): ArtifactDecodeError | undefined => {
+export const codecVersionError = (
+  raw: unknown,
+  found?: { present: boolean },
+): ArtifactDecodeError | undefined => {
   if (typeof raw !== 'object' || raw === null) return undefined
   let present: boolean
   let version: unknown
+  let own = false
   try {
     present = 'codecVersion' in raw
     if (!present) return undefined
     version = (raw as { readonly codecVersion?: unknown }).codecVersion
+    own = Object.hasOwn(raw, 'codecVersion')
   } catch {
     return new ArtifactDecodeError({
       phase: 'version',
@@ -124,7 +144,10 @@ export const codecVersionError = (raw: unknown): ArtifactDecodeError | undefined
       detail: `unreadable codecVersion; expected ${CODEC_VERSION}`,
     })
   }
-  if (version === CODEC_VERSION) return undefined
+  if (version === CODEC_VERSION) {
+    if (found !== undefined) found.present = own
+    return undefined
+  }
   const shown =
     typeof version === 'string' || typeof version === 'number' || typeof version === 'boolean'
       ? String(version)
@@ -284,6 +307,165 @@ export const checkForms = (
     }
   }
   return Effect.void
+}
+
+/** One consistent Schema view (either narrowed or wide) of a path and all its prefixes. */
+interface PathCandidate {
+  readonly raw: Option.Option<SchemaAST.AST>
+  readonly read: Option.Option<SchemaAST.AST>
+  readonly rawAt: (position: number) => Option.Option<SchemaAST.AST>
+}
+
+/** Build the ordered `[narrowed, wide]` (or `[wide]`) coupled candidate views for a path. */
+export const pathCandidates = (
+  narrowed: ReadonlyArray<Narrowing>,
+  binder: Node.Binder | undefined,
+  segments: ReadonlyArray<string>,
+  wideRaw: Option.Option<SchemaAST.AST>,
+  declaredAt: (prefix: ReadonlyArray<string>) => Option.Option<SchemaAST.AST>,
+): ReadonlyArray<PathCandidate> => {
+  const wideCandidate: PathCandidate = {
+    raw: wideRaw,
+    read: Option.map(wideRaw, readerAst),
+    rawAt: position => declaredAt(segments.slice(0, position)),
+  }
+  const narrowedEndRaw = narrowedRaw(narrowed, binder, segments)
+  if (Option.isNone(narrowedEndRaw)) return [wideCandidate]
+  return [
+    {
+      raw: narrowedEndRaw,
+      read: Option.map(narrowedEndRaw, readerAst),
+      rawAt: position => {
+        const prefix = segments.slice(0, position)
+        return Option.orElse(narrowedRaw(narrowed, binder, prefix), () => declaredAt(prefix))
+      },
+    },
+    wideCandidate,
+  ]
+}
+
+/**
+ * Validate `(carriedRead, carriedForms)` as a coupled pair against a single
+ * candidate in `candidates`, so a narrowed `read` can never be paired with a
+ * wide candidate's `forms` or vice versa. Returns the winning candidate.
+ */
+export const choosePathClaim = (
+  carriedRead: PortableLiteral,
+  carriedForms: ReadonlyArray<HeldRead> | undefined,
+  positions: number,
+  candidates: ReadonlyArray<PathCandidate>,
+  at: string,
+): Effect.Effect<PathCandidate, ArtifactClaimError> =>
+  Effect.gen(function* () {
+    if (carriedRead === null) {
+      if (candidates.some(candidate => Option.isSome(candidate.read))) {
+        return yield* refusedRead(
+          at,
+          `path "${at}" carries a null read interface where the receiver resolves a Schema`,
+        )
+      }
+      yield* checkForms(carriedForms, positions, () => [], at)
+      return { raw: Option.none(), read: Option.none(), rawAt: () => Option.none() }
+    }
+    const claimed = yield* canonicalText(carriedRead, at, 'the carried interface')
+    let first: string | undefined
+    const matchedRead: Array<PathCandidate> = []
+    for (const candidate of candidates) {
+      const own = yield* interfaceOfRead(candidate.read, at).pipe(
+        Effect.mapError(error =>
+          refusedRead(
+            at,
+            `the receiver's Schema at ${at} has no interface to check the carried one against: ${why(error)}`,
+          ),
+        ),
+      )
+      const text = yield* canonicalText(own, at, "the receiver's interface")
+      if (text === claimed) matchedRead.push(candidate)
+      first ??= text
+    }
+    if (matchedRead.length === 0) {
+      return yield* refusedRead(
+        at,
+        `the artifact carries the interface ${bounded(claimed)}; the receiver's Schema there gives ${first ?? 'none'}`,
+      )
+    }
+    let firstFormError: ArtifactClaimError | undefined
+    for (const candidate of matchedRead) {
+      const result = yield* Effect.result(
+        checkForms(carriedForms, positions, position => [candidate.rawAt(position)], at),
+      )
+      if (result._tag === 'Success') return candidate
+      firstFormError ??= result.failure
+    }
+    return yield* firstFormError!
+  })
+
+/**
+ * Validate every `Match` node's case labels under its narrowed `Match` scope
+ * so nested tagged unions check labels against the narrowed variant's tags.
+ */
+export const checkMatchLabels = (
+  nodes: ReadonlyArray<ArtifactEntry>,
+  roots: ReadonlyArray<number>,
+  live: ReadonlyArray<Node.Node>,
+  root: SchemaAST.AST,
+): Effect.Effect<void, ArtifactDecodeError | ArtifactLimitError> => {
+  const done = new Set<string>()
+  const narrowingKey = narrowingProjector(nodes)
+  const maxVisits = Math.max(nodes.length * 16, 64)
+  let visits = 0
+  const visit = (
+    index: number,
+    narrowed: ReadonlyArray<Narrowing>,
+  ): Effect.Effect<void, ArtifactDecodeError | ArtifactLimitError> =>
+    Effect.suspend(() => {
+      if (++visits > maxVisits) {
+        return Effect.fail(
+          new ArtifactLimitError({ kind: 'nodes', limit: maxVisits, actual: visits }),
+        )
+      }
+      const key = `${index},${narrowingKey(index, narrowed)}`
+      if (done.has(key)) return Effect.void
+      done.add(key)
+      const entry = nodes[index]!
+      if (entry._tag !== 'Match') {
+        return Effect.forEach(childrenOf(entry), child => visit(child, narrowed), { discard: true })
+      }
+      const on = nodes[entry.on]!
+      let onNode = live[entry.on]!
+      let narrowings: ReadonlyMap<string, Narrowing> = new Map()
+      if (on._tag === 'Path' && on.segments.length > 0) {
+        const narrowedOn = narrowedRead(narrowed, undefined, on.segments)
+        if (Option.isSome(narrowedOn) && Node.$is('Path')(onNode)) {
+          onNode = Node.Path({ ...onNode, ast: narrowedOn })
+        }
+        const prefix = on.segments.slice(0, -1)
+        const prefixAst = Option.orElse(narrowedRead(narrowed, undefined, prefix), () =>
+          resolveAstSegments(root, prefix),
+        )
+        narrowings = caseNarrowings(undefined, on.segments, prefixAst)
+      }
+      return checkCaseLabels(
+        onNode,
+        entry.cases.map(([label]) => label),
+      ).pipe(
+        Effect.andThen(visit(entry.on, narrowed)),
+        Effect.andThen(
+          Effect.forEach(
+            [
+              ...entry.cases.map(([label, arm]) => {
+                const narrowing = narrowings.get(label)
+                return [arm, narrowing === undefined ? narrowed : [...narrowed, narrowing]] as const
+              }),
+              ...(entry.otherwise === undefined ? [] : [[entry.otherwise, narrowed] as const]),
+            ],
+            ([arm, inCase]) => visit(arm, inCase),
+            { discard: true },
+          ),
+        ),
+      )
+    })
+  return Effect.forEach(roots, index => visit(index, []), { discard: true })
 }
 
 /** Refuses unless `carried` is the interface of `ast`, the one Schema the receiver reads at `at`. */

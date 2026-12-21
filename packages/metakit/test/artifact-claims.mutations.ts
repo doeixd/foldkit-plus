@@ -30,7 +30,7 @@ export default [
     edits: [
       {
         file: claims,
-        find: '      return resolveAstSegments(member, segments.slice(prefix.length))',
+        find: '      return resolveRawSegments(member, segments.slice(prefix.length))',
         replace: '      return Option.none()',
       },
     ],
@@ -73,9 +73,9 @@ export default [
     name: "a decoded path's forms are taken without checking them (#875)",
     edits: [
       {
-        file: '../src/artifactDecode.ts',
-        find: '            yield* checkForms(\n',
-        replace: '            void checkForms(\n',
+        file: claims,
+        find: "      const result = yield* Effect.result(\n        checkForms(carriedForms, positions, position => [candidate.rawAt(position)], at),\n      )\n      if (result._tag === 'Success') return candidate",
+        replace: '      return candidate',
       },
     ],
     tests,
@@ -85,8 +85,9 @@ export default [
     edits: [
       {
         file: bundleDecode,
-        find: '          checkForms(\n',
-        replace: '          Effect.void ?? checkForms(\n',
+        find: '        return Effect.asVoid(\n          choosePathClaim(entry.read, entry.forms, entry.segments.length + 1, candidates, at),\n        )',
+        replace:
+          '        return Effect.asVoid(\n          choosePathClaim(entry.read, undefined, entry.segments.length + 1, candidates, at),\n        )',
       },
     ],
     tests,
@@ -118,8 +119,9 @@ export default [
     edits: [
       {
         file: '../src/artifactDecode.ts',
-        find: '                if (read === null) return []\n',
-        replace: '',
+        find: '              yield* checkForms(formed, segments.length + 1, () => [], at).pipe(',
+        replace:
+          '              yield* checkForms(formed, segments.length + 1, position => [declaredAt(segments.slice(0, position), distance, scope.bound)], at).pipe(',
       },
     ],
     tests: ['packages/metakit/test/security-artifact-decode.test.ts'],

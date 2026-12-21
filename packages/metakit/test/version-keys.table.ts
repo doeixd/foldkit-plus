@@ -330,6 +330,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Wave 1 Codex fixes (H1-H4, M1): `transitionAssemble` enforces `writeTargetsProblem` and `transitionPreserve` keeps recorded admission on schema-less loaded transitions across `lift`/`each`/`insideState`/`withStateSchema`; Schema-backed well-formed transitions prove identically',
       },
+      {
+        version: '+prove@8 1',
+        hash: 'e0ce78bcd56f76abfbc422360eb2d52e6b3a12f4ab2d36eb2e9db86a062c01b6',
+        unchanged:
+          'Artifact decoder review fixes (H1-H11, M1-M6, L1-L4): `holdCompatible` and `hasWrapperChecks` moved unchanged from `abstract/recordFits.ts` to `writeHoldsJoin.ts`, and decoder hardening only rejects malformed/forged wire artifacts; solver encodings and kept proofs are unchanged',
+      },
     ],
   },
   {
@@ -681,6 +687,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Wave 1 Codex fixes (H1-H4): `transitionAssemble` write-target enforcement and `transitionPreserve` recorded-admission preservation do not change SQL lowering',
       },
+      {
+        version: '2,2,2 2',
+        hash: '1ac0917e525898ab3f240ae4325be6139f887daef1ce461932224ca0dcec2887',
+        unchanged:
+          'Artifact decoder review fixes: pure `holdCompatible` and `hasWrapperChecks` moved unchanged from `abstract/recordFits.ts` to `writeHoldsJoin.ts`; SQL lowering is unchanged',
+      },
     ],
   },
   {
@@ -890,6 +902,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Wave 1 Codex fixes (H1-H4): `transitionAssemble` write-target enforcement and `transitionPreserve` recorded-admission preservation do not change the write-check pass',
       },
+      {
+        version: '2',
+        hash: '2fb9ba3bc1d11c98b1796691522a062024cf8f04c82e49caa732e5d61b85f6e1',
+        unchanged:
+          'Artifact decoder review fixes: `holdCompatible` and `hasWrapperChecks` added to `writeHoldsJoin.ts` for decoder/abstract sharing; the write-check pass does not call them and lowers identically',
+      },
     ],
   },
   {
@@ -912,6 +930,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
     history: [
       { version: '2', hash: '18ebaf92c7d54b641da9312d6ec966556ccee906711c086206850a62598dd843' },
       { version: '3', hash: 'f36f08582af485b1dc5cb9dff20af87f7d154f781dba73924c98f200f791ca44' },
+      {
+        version: '3',
+        hash: 'c3ee94a5e7b23a2d7a38e8b54e0ae4f0189f92ab0ee28db36124fd3ccd38c527',
+        unchanged:
+          'Artifact decoder review fixes: `PortableLiteral` rejects non-plain JS objects (`Date`, `Option`, class instances) at decode via `PlainPortableRecord`; valid JSON wire format is unchanged',
+      },
     ],
   },
   {

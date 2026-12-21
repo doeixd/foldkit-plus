@@ -6,7 +6,7 @@ export default [
     edits: [
       {
         file: '../src/artifactWire.ts',
-        find: "    if (visited > maxJsonValues) {\n      return new ArtifactLimitError({ kind: 'nodes', limit: maxJsonValues, actual: visited })\n    }",
+        find: "    if (visited > maxJsonValues) {\n      return fail(new ArtifactLimitError({ kind: 'nodes', limit: maxJsonValues, actual: visited }))\n    }",
         replace: '',
       },
     ],
@@ -17,8 +17,8 @@ export default [
     edits: [
       {
         file: '../src/artifactDecode.ts',
-        find: 'yield* boundJson(raw, { ...limits, maxStringLength: Math.max(limits.maxStringLength, 80) }, -3)',
-        replace: 'yield* boundJson(raw, { ...limits, maxStringLength: Infinity }, -3)',
+        find: '      { ...limits, maxStringLength: Math.max(limits.maxStringLength, 80) },',
+        replace: '      { ...limits, maxStringLength: Infinity },',
       },
     ],
     tests,
@@ -28,8 +28,8 @@ export default [
     edits: [
       {
         file: '../src/artifactDecode.ts',
-        find: "const { nodes } = yield* decodeWire(raw, { onExcessProperty: 'error' }).pipe(",
-        replace: 'const { nodes } = yield* decodeWire(raw).pipe(',
+        find: "const { nodes } = yield* decodeWire(snapshot, { onExcessProperty: 'error' }).pipe(",
+        replace: 'const { nodes } = yield* decodeWire(snapshot).pipe(',
       },
     ],
     tests,

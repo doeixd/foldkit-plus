@@ -2,6 +2,7 @@
 import { Schema } from 'effect'
 import type { Unhashable } from './hash.js'
 import { rowsFolds } from './nodeTree.js'
+import { isPlainObject } from './plain.js'
 
 /**
  * Current wire format version for portable artifacts and bundles. Version 2 is
@@ -129,6 +130,16 @@ const PositiveVersion = Schema.Int.check(Schema.isGreaterThan(0))
 /** The folds between a bound read and the one that binds it: 0 for the nearest. */
 const Distance = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 
+const PlainPortableRecord: Schema.Codec<{ readonly [key: string]: PortableLiteral }> =
+  Schema.declare((u): u is { readonly [key: string]: PortableLiteral } => isPlainObject(u)).pipe(
+    Schema.decodeTo(
+      Schema.Record(
+        Schema.String,
+        Schema.suspend(() => PortableLiteral),
+      ),
+    ),
+  )
+
 export const PortableLiteral: Schema.Codec<PortableLiteral> = Schema.suspend(() =>
   Schema.Union([
     Schema.Null,
@@ -136,7 +147,7 @@ export const PortableLiteral: Schema.Codec<PortableLiteral> = Schema.suspend(() 
     FiniteNumber,
     Schema.String,
     Schema.Array(PortableLiteral),
-    Schema.Record(Schema.String, PortableLiteral),
+    PlainPortableRecord,
   ]),
 )
 

@@ -449,10 +449,6 @@ const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
       1,
       'asks whether a Schema node is an undefined leaf, which a decoded null value fits, while matching a decoded value to its declared node',
     ),
-    'SchemaAST.isOptional': keyOmitted(
-      3,
-      'matches a decoded record to its struct keys: a key may be absent from the record only where the Schema leaves it out',
-    ),
   },
   'checkOf.ts': {
     'SchemaAST.isNull': nullNode(1, 'builds the Check of a null leaf as the literal it admits'),

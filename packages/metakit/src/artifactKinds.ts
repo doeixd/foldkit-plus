@@ -3,10 +3,11 @@ import { Option, Schema, SchemaAST } from 'effect'
 import * as Node from './node.js'
 import { optionInner, readerAst } from './path.js'
 import { ARRAY_INDEX } from './pathStore.js'
+import { unwrapSuspend } from './schemaAdmits.js'
 
 const unwrapNullable = (declared: SchemaAST.AST): SchemaAST.AST => {
   // A keyed list is read as the list of its rows, as a path to it reads it.
-  const ast = readerAst(declared)
+  const ast = readerAst(unwrapSuspend(declared))
   const opt = optionInner(ast)
   if (Option.isSome(opt)) return unwrapNullable(opt.value)
   if (!SchemaAST.isUnion(ast)) return ast
@@ -22,12 +23,24 @@ const unwrapNullable = (declared: SchemaAST.AST): SchemaAST.AST => {
  * one, as a path built from the union reads it, and nullable where a member
  * lacks the field).
  */
+const openSuspend = (ast: SchemaAST.AST): SchemaAST.AST => {
+  const at = unwrapSuspend(ast)
+  if (!SchemaAST.isUnion(at)) return at
+  let changed = false
+  const types = at.types.map(member => {
+    const next = openSuspend(member)
+    if (next !== member) changed = true
+    return next
+  })
+  return changed ? new SchemaAST.Union(types) : at
+}
+
 export const resolveRawSegments = (
   root: SchemaAST.AST,
   segments: ReadonlyArray<string>,
 ): Option.Option<SchemaAST.AST> => {
   const [segment, ...rest] = segments
-  if (segment === undefined) return Option.some(root)
+  if (segment === undefined) return Option.some(openSuspend(root))
   const unwrapped = unwrapNullable(root)
   if (SchemaAST.isObjects(unwrapped)) {
     const prop = unwrapped.propertySignatures.find(p => p.name === segment)
@@ -137,11 +150,8 @@ export const inferNodeKind = (node: Node.Node): InferredKind => {
         if (op.id === 'rec.get') return 'unknown'
         // An element's kind is its list's, which no kind here names; the list written is a list.
         if (op.id === 'arr.at') return 'unknown'
-        if (op.id === 'arr.with') return 'array'
-        if (op.returns === 'operand') {
-          return args.reduce<InferredKind>((acc, arg) => joinKinds(acc, visit(arg)), 'null')
-        }
         if (
+          op.id === 'arr.with' ||
           op.id === 'arr.append' ||
           op.id === 'arr.include' ||
           op.id === 'arr.exclude' ||
@@ -151,6 +161,9 @@ export const inferNodeKind = (node: Node.Node): InferredKind => {
           op.id === 'set.difference'
         ) {
           return 'array'
+        }
+        if (op.returns === 'operand') {
+          return args.reduce<InferredKind>((acc, arg) => joinKinds(acc, visit(arg)), 'null')
         }
         return op.returns
       },

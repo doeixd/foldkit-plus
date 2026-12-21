@@ -54,8 +54,8 @@ export default [
   edit(
     'a decoder accepts any codec version',
     'artifactDecode.ts',
-    '      raw.codecVersion !== CODEC_VERSION',
-    'false',
+    '    if (versionErr !== undefined) return yield* versionErr',
+    '    void versionErr',
     [readers],
   ),
   edit(

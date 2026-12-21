@@ -57,7 +57,7 @@ export default [
     edits: [
       {
         file: decode,
-        find: '              if (Option.isSome(wide) && options.allowUntypedReads !== true) {',
+        find: '              if (\n                (Option.isSome(wide) || distance !== undefined) &&\n                options.allowUntypedReads !== true\n              ) {',
         replace: '              if (false) {',
       },
     ],
@@ -79,9 +79,9 @@ export default [
     edits: [
       {
         file: claims,
-        find: "  try {\n    present = 'codecVersion' in raw\n    if (!present) return undefined\n    version = (raw as { readonly codecVersion?: unknown }).codecVersion\n  } catch {\n    return new ArtifactDecodeError({\n      phase: 'version',\n      path: '$.codecVersion',\n      detail: `unreadable codecVersion; expected ${CODEC_VERSION}`,\n    })\n  }",
+        find: "  try {\n    present = 'codecVersion' in raw\n    if (!present) return undefined\n    version = (raw as { readonly codecVersion?: unknown }).codecVersion\n    own = Object.hasOwn(raw, 'codecVersion')\n  } catch {\n    return new ArtifactDecodeError({\n      phase: 'version',\n      path: '$.codecVersion',\n      detail: `unreadable codecVersion; expected ${CODEC_VERSION}`,\n    })\n  }",
         replace:
-          "  present = 'codecVersion' in raw\n  if (!present) return undefined\n  version = (raw as { readonly codecVersion?: unknown }).codecVersion",
+          "  present = 'codecVersion' in raw\n  if (!present) return undefined\n  version = (raw as { readonly codecVersion?: unknown }).codecVersion\n  own = Object.hasOwn(raw, 'codecVersion')",
       },
     ],
     tests,

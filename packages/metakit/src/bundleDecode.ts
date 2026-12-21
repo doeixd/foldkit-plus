@@ -2,16 +2,18 @@
 import { Effect, Match, Option, Result, Schema, type SchemaAST } from 'effect'
 import {
   caseNarrowings,
-  checkForms,
+  checkMatchLabels,
   checkRead,
-  chooseRead,
+  choosePathClaim,
   codecVersionError,
   narrowedRead,
   narrowingProjector,
+  pathCandidates,
   type Narrowing,
 } from './artifactClaims.js'
 import {
   boundStrings,
+  callsProblem,
   childrenOf,
   literalSize,
   measureTable,
@@ -27,7 +29,7 @@ import {
   type ArtifactEntry,
   type PortableLiteral,
 } from './artifactSchema.js'
-import { boundJson, checkArity, checkCaseLabels, copyLiteral } from './artifactWire.js'
+import { boundJson, checkArity, copyLiteral } from './artifactWire.js'
 import { coreOps, isCoreOpId } from './build.js'
 import { partsOfTransition, requiredSlots, transitionBundleHash, transitionRoot } from './bundle.js'
 import {
@@ -143,11 +145,7 @@ const rebuild = (
         If: ({ cond, then: t, otherwise }) =>
           Effect.succeed(Node.If({ cond: at(cond), then: at(t), otherwise: at(otherwise) })),
         Match: ({ on, cases, otherwise }) =>
-          Effect.as(
-            checkCaseLabels(
-              at(on),
-              cases.map(([label]) => label),
-            ),
+          Effect.succeed(
             Node.Match({
               on: at(on),
               cases: cases.map(([label, index]) => [label, at(index)] as const),
@@ -196,19 +194,15 @@ const checkReads = (
       const entry = nodes[index]!
       if (entry._tag === 'Path') {
         const at = formatPath(entry.segments)
-        return Effect.andThen(
-          chooseRead(entry.read, readAt(narrowed, entry.segments), at),
-          // How it reads each position, as the receiver's Schema there reads it.
-          checkForms(
-            entry.forms,
-            entry.segments.length + 1,
-            position => {
-              if (entry.read === null) return []
-              const prefix = entry.segments.slice(0, position)
-              return [narrowedRead(narrowed, undefined, prefix), resolveRawSegments(root, prefix)]
-            },
-            at,
-          ),
+        const candidates = pathCandidates(
+          narrowed,
+          undefined,
+          entry.segments,
+          resolveRawSegments(root, entry.segments),
+          prefix => resolveRawSegments(root, prefix),
+        )
+        return Effect.asVoid(
+          choosePathClaim(entry.read, entry.forms, entry.segments.length + 1, candidates, at),
         )
       }
       if (entry._tag !== 'Match') {
@@ -273,6 +267,7 @@ const checkExprBundle = (
   Effect.gen(function* () {
     const root = Schema.Struct(env).ast
     const live = yield* rebuild(bundle.nodes, root)
+    yield* checkMatchLabels(bundle.nodes, rootsOf(bundle), live, root)
     const checked = checkParts([{ label: '', node: live[bundle.node]!, root }], profile)
     // The encoder's refusals first; a bundle it would have written is then held to its carried reads.
     if (checked.refusals.length === 0) yield* checkReads(bundle.nodes, rootsOf(bundle), root)
@@ -328,6 +323,7 @@ const checkTransitionBundle = (
     }
     const root = transitionRoot({ state, input, supplied })
     const live = yield* rebuild(bundle.nodes, root)
+    yield* checkMatchLabels(bundle.nodes, rootsOf(bundle), live, root)
     const at = (index: number) => live[index]!
     const terms = {
       when: { node: at(bundle.when) },
@@ -420,10 +416,16 @@ export const decodeBundle = <Shape extends Readonly<Record<string, Schema.Top>>>
 ): Effect.Effect<PortableBundle, BundleError> =>
   Effect.gen(function* () {
     const { profile, env } = options
-    const versionErr = codecVersionError(raw)
+    const versionFound = { present: false }
+    const versionErr = codecVersionError(raw, versionFound)
     if (versionErr !== undefined) return yield* versionErr
-    yield* boundJson(raw, profile.limits)
-    const bundle = yield* decodeWire(raw, { onExcessProperty: 'error' }).pipe(
+    const snapshot = yield* boundJson(
+      raw,
+      { ...profile.limits, maxStringLength: Math.max(profile.limits.maxStringLength, 80) },
+      -3,
+      versionFound.present,
+    )
+    const bundle = yield* decodeWire(snapshot, { onExcessProperty: 'error' }).pipe(
       Effect.mapError(error => wireError(String(error))),
     )
     if (bundle.profile !== profile.id) {
@@ -467,6 +469,16 @@ export const decodeBundle = <Shape extends Readonly<Record<string, Schema.Top>>>
     yield* boundStrings(bundle.nodes, profile.limits.maxStringLength)
     const problem = tableProblem(bundle.nodes, rootsOf(bundle))
     if (problem !== undefined) return yield* wireError(problem)
+    for (const [index, entry] of bundle.nodes.entries()) {
+      const wrong = callsProblem(entry)
+      if (wrong !== undefined) {
+        return yield* new ArtifactDecodeError({
+          phase: 'schema',
+          path: `$.nodes[${index}]`,
+          detail: wrong,
+        })
+      }
+    }
     yield* measureTable(bundle.nodes, profile.limits)
 
     const refused = (refusals: ReadonlyArray<Refusal>) =>

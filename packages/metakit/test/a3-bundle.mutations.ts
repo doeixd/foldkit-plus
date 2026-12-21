@@ -166,8 +166,8 @@ export default [
     edits: [
       {
         file: '../src/artifactWire.ts',
-        find: 'const failed = visit(key, depth) ?? visit(field, depth + 1)',
-        replace: 'const failed = visit(field, depth + 1)',
+        find: '      if (!checkString(key)) return undefined',
+        replace: '',
       },
     ],
     tests,

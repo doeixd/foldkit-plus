@@ -3,6 +3,7 @@ import type { Schema } from 'effect'
 import type { OperationRegistry } from './artifactRegistry.js'
 import type { ArtifactLimits } from './artifactSchema.js'
 import type * as Node from './node.js'
+import type { Top as RelationTop } from './relation.js'
 
 /** Policy controlling which operators an externally received artifact may invoke. */
 export interface AllowlistPolicy {
@@ -31,6 +32,11 @@ export interface DecodeBaseOptions<R extends Schema.Top> {
    * untyped reads with `ArtifactClaimError` so carried interface checks cannot be bypassed.
    */
   readonly allowUntypedReads?: boolean
+  /**
+   * Typed relations whose rows `RowsOver.Related` folds may read. Supplies each
+   * relation's row Schema for bound-path verification and restores its runtime slot.
+   */
+  readonly relations?: ReadonlyArray<RelationTop>
 }
 
 export interface DecodeEnvOptions<

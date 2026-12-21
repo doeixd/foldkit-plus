@@ -126,7 +126,7 @@ export interface Part extends TransitionPart {
 }
 
 const pathKey = (segments: ReadonlyArray<string>): string => JSON.stringify(segments)
-export const byCodeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
+const byCodeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 
 /** Each distinct path the parts read, with the root of the first part that reads it. */
 const pathsOf = (

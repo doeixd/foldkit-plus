@@ -4,16 +4,19 @@
  * be proven to fit, since nothing checks the value when it is evaluated.
  */
 import { Effect, Option, Schema, SchemaAST } from 'effect'
+import { absenceOf } from './absence.js'
+import { hasWrapperChecks, holdCompatible } from './writeHoldsJoin.js'
 import { arrayElementAst } from './artifactKinds.js'
 import * as Node from './node.js'
 import { astFitsTarget, nodeFitsForeignArg } from './passes/shapeKind.js'
 import { optionInner, readerAst } from './path.js'
 import { keyedListOf } from './pathSchema.js'
-import { present } from './schemaAdmits.js'
+import { present, unwrapSuspend } from './schemaAdmits.js'
 import { interfaceOfAst } from './schemaInterface.js'
-
-const unwrapSuspend = (ast: SchemaAST.AST): SchemaAST.AST =>
-  SchemaAST.isSuspend(ast) ? unwrapSuspend(ast.thunk()) : ast
+import { joinBranches } from './schemaJoin.js'
+import { isPlainOptionPlan } from './writeHolds.js'
+import { writePlanOf } from './writeHoldsOf.js'
+import { readFieldHold } from './writeHoldRun.js'
 
 const acceptsAny = (ast: SchemaAST.AST): boolean => {
   const at = unwrapSuspend(ast)
@@ -67,13 +70,22 @@ export const valueFits = (value: unknown, declared: SchemaAST.AST): boolean | un
   }
   if (SchemaAST.isObjects(ast)) {
     if (typeof value !== 'object' || Array.isArray(value)) return false
+    const declaredNames = new Set(
+      ast.propertySignatures.flatMap(({ name }) => (typeof name === 'string' ? [name] : [])),
+    )
+    if (
+      ast.indexSignatures.length === 0 &&
+      Object.keys(value).some(key => !declaredNames.has(key))
+    ) {
+      return false
+    }
     const fields = every(
       ast.propertySignatures.map(({ name, type }) =>
         typeof name !== 'string'
           ? undefined
           : Object.hasOwn(value, name)
             ? valueFits(Reflect.get(value, name), type)
-            : SchemaAST.isOptional(type),
+            : absenceOf(type).forms.omitted,
       ),
     )
     return fields === false
@@ -85,7 +97,7 @@ export const valueFits = (value: unknown, declared: SchemaAST.AST): boolean | un
   return undefined
 }
 
-const sameInterface = (a: SchemaAST.AST, b: SchemaAST.AST): boolean => {
+export const sameInterface = (a: SchemaAST.AST, b: SchemaAST.AST): boolean => {
   const of = (ast: SchemaAST.AST) =>
     Effect.runSync(Effect.option(Effect.map(interfaceOfAst(ast), value => JSON.stringify(value))))
   const left = of(a)
@@ -96,6 +108,8 @@ const sameInterface = (a: SchemaAST.AST, b: SchemaAST.AST): boolean => {
 const keepsList: ReadonlySet<string> = new Set([
   'arr.with',
   'arr.append',
+  'arr.include',
+  'arr.exclude',
   'arr.move',
   'set.union',
   'set.intersect',
@@ -126,6 +140,61 @@ export const listAstOf = (
     return listAstOf(node.over.list, readOf)
   }
   return Option.none()
+}
+
+/**
+ * The element Schema of a list-producing expression, handling paths, list-preserving
+ * operators, `keep`/`patch` folds, `null.coalesce`, `If`, and `Match` branches.
+ */
+export const elementAstOf = (
+  node: Node.Node,
+  readOf: (path: Node.PathNode) => Option.Option<SchemaAST.AST>,
+): Option.Option<SchemaAST.AST> => {
+  const visit = (at: Node.Node): Option.Option<SchemaAST.AST> =>
+    Node.$match(at, {
+      Path: path =>
+        Option.flatMap(
+          Option.orElse(path.ast, () => readOf(path)),
+          arrayElementAst,
+        ),
+      Call: ({ op, args }) => {
+        if (Node.isForeign(op)) return Option.none()
+        if (keepsList.has(op.id) && args.length > 0) return visit(args[0]!)
+        if (op.id === 'null.coalesce' && args.length === 2) {
+          return joinBranches(visit, args[0]!, args[1]!)
+        }
+        return Option.none()
+      },
+      Rows: rows =>
+        (rows.fold.id === 'keep' || rows.fold.id === 'patch') &&
+        Node.RowsOver.$is('List')(rows.over)
+          ? visit(rows.over.list)
+          : Option.none(),
+      If: ({ then: t, otherwise }) => joinBranches(visit, t, otherwise),
+      Match: ({ cases, otherwise }) => {
+        const arms = [
+          ...cases.map(([, arm]) => arm),
+          ...(Option.isSome(otherwise) ? [otherwise.value] : []),
+        ]
+        let acc: Option.Option<SchemaAST.AST> = Option.none()
+        for (const arm of arms) {
+          const next = visit(arm)
+          if (Option.isNone(next)) {
+            if (Node.$is('Lit')(arm) && arm.value === null) continue
+            return Option.none()
+          }
+          acc = Option.isNone(acc)
+            ? next
+            : Option.some(
+                acc.value === next.value ? acc.value : new SchemaAST.Union([acc.value, next.value]),
+              )
+        }
+        return acc
+      },
+      Lit: () => Option.none(),
+      Opaque: () => Option.none(),
+    })
+  return visit(node)
 }
 
 /** `node` with each path that carries no Schema given the receiver's there, for a proof to read. */
@@ -188,53 +257,93 @@ export const fitsResult = (
   const rowsFit = (value: Node.Node, row: SchemaAST.AST) =>
     Node.$is('Lit')(value)
       ? Array.isArray(value.value) && value.value.every(item => valueFits(item, row) === true)
-      : Option.exists(Option.flatMap(listAstOf(value, readOf), arrayElementAst), element =>
-          astFits(element, row),
-        )
+      : Option.exists(elementAstOf(value, readOf), element => astFits(element, row))
+
+  /** Homogeneous list members of `ast` carrying no length, uniqueness, refinement, or wrapper checks. */
+  const uncheckedListMembers = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
+    const at = unwrapSuspend(ast)
+    if ((at.checks ?? []).length > 0) return []
+    const inner = optionInner(at)
+    if (Option.isSome(inner)) return uncheckedListMembers(inner.value)
+    if (SchemaAST.isUnion(at)) return at.types.flatMap(uncheckedListMembers)
+    const reader = readerAst(at)
+    if (!SchemaAST.isArrays(reader)) return []
+    if (
+      (reader.checks ?? []).length > 0 ||
+      reader.elements.length > 0 ||
+      reader.rest.length !== 1
+    ) {
+      return []
+    }
+    return [at]
+  }
 
   const fits = (at: Node.Node, target: SchemaAST.AST): boolean => {
     if (acceptsAny(target)) return true
     let byTarget = memo.get(at)
     const known = byTarget?.get(target)
     if (known !== undefined) return known
-    const intoElement = (child: Node.Node) =>
-      Option.exists(arrayElementAst(target), element => fits(child, element))
     const elementFits = (list: Node.Node) =>
-      Option.exists(Option.flatMap(listAstOf(list, readOf), arrayElementAst), element =>
-        astFits(element, target),
-      )
+      Option.exists(elementAstOf(list, readOf), element => astFits(element, target))
     const fieldFits = (value: Node.Node, field: SchemaAST.AST): boolean =>
       (Node.$is('Lit')(value) ? valueFits(value.value, field) === true : fits(value, field)) ||
       Option.exists(keyedListOf(field), ({ list }) => {
         const [row] = list.rest
         return row !== undefined && rowsFit(value, row)
       })
-    // `rec.make(fields, ...values)`: a struct of the target that declares each field and needs no other.
+    // `rec.make(fields, ...values)`: a struct of the target that declares each field, carries
+    // no unchecked struct/wrapper checks, and matches the target field's absence/Option/hold plan.
     const recordFits = (spec: Node.Node, values: ReadonlyArray<Node.Node>) => {
       if (!Node.$is('Lit')(spec) || !Array.isArray(spec.value)) return false
+      if (hasWrapperChecks(unwrapSuspend(target))) return false
       const fields: ReadonlyArray<unknown> = spec.value
+      if (fields.length !== values.length) return false
+      const seenNames = new Set<string>()
+      for (const field of fields) {
+        if (
+          !Array.isArray(field) ||
+          typeof field[0] !== 'string' ||
+          typeof field[1] !== 'boolean' ||
+          (field.length !== 2 && (field.length !== 3 || typeof field[2] !== 'boolean')) ||
+          seenNames.has(field[0])
+        ) {
+          return false
+        }
+        seenNames.add(field[0])
+      }
       return present(readerAst(target)).some(member => {
-        if (!SchemaAST.isObjects(member) || fields.length !== values.length) return false
+        if (!SchemaAST.isObjects(member) || (member.checks ?? []).length > 0) return false
         const declared = new Map(member.propertySignatures.map(({ name, type }) => [name, type]))
-        const named = fields.flatMap(field =>
-          Array.isArray(field) && typeof field[0] === 'string' ? [field[0]] : [],
-        )
         if (
           member.propertySignatures.some(
-            p => !SchemaAST.isOptional(p.type) && !named.includes(String(p.name)),
+            p => !absenceOf(p.type).forms.omitted && !seenNames.has(String(p.name)),
           )
         ) {
           return false
         }
         return fields.every((field, i) => {
-          if (!Array.isArray(field)) return false
-          const [name, option, omitNull] = field
-          const type = typeof name === 'string' ? declared.get(name) : undefined
+          const [name, option, omitNull] = field as readonly [string, boolean, boolean?]
+          const type = declared.get(name)
           const value = values[i]
           if (value === undefined || type === undefined) return false
-          if (omitNull === true && !SchemaAST.isOptional(type)) return false
-          if (option !== true) return fieldFits(value, type)
-          return Option.exists(optionInner(type), inner => fieldFits(value, inner))
+          const targetAbsence = absenceOf(type)
+          if (option !== targetAbsence.isOption) return false
+          if (Boolean(omitNull) !== (targetAbsence.absentWrite === 'omit')) return false
+          const hold = readFieldHold(field)
+          const expected = writePlanOf(type, [])
+          const needsHold = Option.isSome(expected) && !isPlainOptionPlan(expected.value.plan)
+          if (needsHold) {
+            if (hold === undefined || !holdCompatible(hold, type)) return false
+          } else if (hold !== undefined) {
+            return false
+          }
+          if (Node.$is('Lit')(value) && value.value === null) {
+            return targetAbsence.mayBeAbsent
+          }
+          if (option) {
+            return Option.exists(optionInner(type), inner => fieldFits(value, inner))
+          }
+          return fieldFits(value, type)
         })
       })
     }
@@ -266,22 +375,46 @@ export const fitsResult = (
             return (
               first !== undefined &&
               third !== undefined &&
-              fits(first, target) &&
-              intoElement(third)
+              uncheckedListMembers(target).some(
+                list =>
+                  fits(first, list) &&
+                  Option.exists(arrayElementAst(list), element => fieldFits(third, element)),
+              )
             )
           case 'arr.append':
             return (
               args.length === 2 &&
               first !== undefined &&
               second !== undefined &&
-              fits(first, target) &&
-              intoElement(second)
+              uncheckedListMembers(target).some(
+                list =>
+                  fits(first, list) &&
+                  Option.exists(arrayElementAst(list), element => fieldFits(second, element)),
+              )
             )
+          case 'arr.include':
+            return (
+              args.length === 2 &&
+              first !== undefined &&
+              second !== undefined &&
+              uncheckedListMembers(target).some(
+                list =>
+                  fits(first, list) &&
+                  Option.exists(arrayElementAst(list), element => fits(second, element)),
+              )
+            )
+          case 'arr.exclude':
           case 'arr.move':
           case 'set.intersect':
           case 'set.difference':
-            return first !== undefined && fits(first, target)
+            return (
+              first !== undefined && uncheckedListMembers(target).some(list => fits(first, list))
+            )
           case 'set.union':
+            return (
+              args.length > 0 &&
+              uncheckedListMembers(target).some(list => args.every(arg => fits(arg, list)))
+            )
           case 'null.coalesce':
             return args.every(arg => fits(arg, target))
           case 'rec.make':
@@ -296,15 +429,25 @@ export const fitsResult = (
         const list = Node.RowsOver.$is('List')(rows.over)
           ? Option.some(rows.over.list)
           : Option.none()
+        const relatedElement =
+          Node.RowsOver.$is('Related')(rows.over) &&
+          rows.over.ref !== undefined &&
+          'from' in rows.over.ref &&
+          Schema.isSchema(rows.over.ref.from)
+            ? Option.some(rows.over.ref.from.ast)
+            : Option.none()
+        const rowElementFits = () =>
+          Option.exists(list, elementFits) ||
+          Option.exists(relatedElement, element => astFits(element, target))
         switch (rows.fold.id) {
           case 'keep':
-            return Option.exists(list, source => fits(source, target))
+            return Option.exists(list, source =>
+              uncheckedListMembers(target).some(member => fits(source, member)),
+            )
           case 'find':
-            return Option.exists(list, elementFits)
+            return rowElementFits()
           case 'the':
-            return Option.isSome(rows.value)
-              ? fits(rows.value.value, target)
-              : Option.exists(list, elementFits)
+            return Option.isSome(rows.value) ? fits(rows.value.value, target) : rowElementFits()
           case 'patch':
             return false
           default:

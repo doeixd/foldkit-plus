@@ -55,8 +55,8 @@ export default [
     edits: [
       {
         file: decode,
-        find: 'const list = listAstOf(source, receiverRead)',
-        replace: "const list = Node.$is('Path')(source) ? source.ast : Option.none()",
+        find: 'const knownList = listAstOf(source, receiverRead)',
+        replace: "const knownList = Node.$is('Path')(source) ? source.ast : Option.none()",
       },
     ],
     tests,

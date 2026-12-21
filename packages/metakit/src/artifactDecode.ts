@@ -1,13 +1,16 @@
 /** Decoding and validation of wire artifacts (node tables) into typed `Expr`s. */
-import { Effect, Match, Option, Schema, SchemaAST } from 'effect'
+import { Effect, Match, Option, Result, Schema, SchemaAST } from 'effect'
+import { absenceOf } from './absence.js'
+import type { OptionBeside } from './absenceWrite.js'
 import {
   caseNarrowings,
   checkCalls,
   checkForms,
-  chooseRead,
+  choosePathClaim,
   codecVersionError,
   narrowedRead,
   narrowingProjector,
+  pathCandidates,
   type Narrowing,
 } from './artifactClaims.js'
 import {
@@ -53,15 +56,19 @@ import {
   kindOfAst,
   resolveRawSegments,
 } from './artifactKinds.js'
-import { fitsResult, listAstOf } from './artifactResult.js'
-import { readOf } from './pathSchema.js'
-import { attachFieldHold } from './writeHolds.js'
+import { elementAstOf, fitsResult, listAstOf, sameInterface } from './artifactResult.js'
+import { canonical, type Hashable } from './hash.js'
+import { optionInner } from './path.js'
+import { keyedListOf, readOf, setListOf } from './pathSchema.js'
+import { unwrapSuspend } from './schemaAdmits.js'
+import { agreedHoldPlan, attachFieldHold, describeHoldPlan, HoldPlan } from './writeHolds.js'
 import {
   collectKeyedConstructors,
+  collectOptionBesides,
   hydrateHoldPlan,
   type KeyedConstructor,
 } from './writeHoldsCodec.js'
-import { compileHoldPlan } from './writeHoldsOf.js'
+import { compileHoldPlan, writePlanOf } from './writeHoldsOf.js'
 
 const toSet = <T>(
   input: ReadonlySet<T> | ReadonlyArray<T> | undefined,
@@ -94,26 +101,20 @@ const decodeAgainstRoot = <Env, A>(
   options: DecodeBaseOptions<Schema.Top>,
 ): Effect.Effect<Expr<Env, A>, ArtifactError> =>
   Effect.gen(function* () {
-    let checkVersion = false
-    try {
-      checkVersion =
-        typeof raw === 'object' &&
-        raw !== null &&
-        'codecVersion' in raw &&
-        raw.codecVersion !== CODEC_VERSION
-    } catch {
-      checkVersion = true
-    }
-    if (checkVersion) {
-      const versionErr = codecVersionError(raw)
-      if (versionErr !== undefined) return yield* versionErr
-    }
+    const versionFound = { present: false }
+    const versionErr = codecVersionError(raw, versionFound)
+    if (versionErr !== undefined) return yield* versionErr
     const limits = resolveLimits(options.limits)
     // An entry's fields sit three levels in (`$.nodes[i].value`): a literal's own nesting counts from there.
     // Floor at 80 so format keys and SHA-256 digests pass when a caller configures a tiny string limit;
     // `boundStrings` enforces the exact limit on user strings below.
-    yield* boundJson(raw, { ...limits, maxStringLength: Math.max(limits.maxStringLength, 80) }, -3)
-    const { nodes } = yield* decodeWire(raw, { onExcessProperty: 'error' }).pipe(
+    const snapshot = yield* boundJson(
+      raw,
+      { ...limits, maxStringLength: Math.max(limits.maxStringLength, 80) },
+      -3,
+      versionFound.present,
+    )
+    const { nodes } = yield* decodeWire(snapshot, { onExcessProperty: 'error' }).pipe(
       Effect.mapError(err => schemaError('$', String(err))),
     )
     if (nodes.length === 0)
@@ -236,42 +237,173 @@ const decodeAgainstRoot = <Env, A>(
         )
       })
 
+    const collectStructs = (
+      root: SchemaAST.AST,
+      out: Array<SchemaAST.Objects> = [],
+      seen: Set<SchemaAST.AST> = new Set(),
+    ): ReadonlyArray<SchemaAST.Objects> => {
+      const ast = unwrapSuspend(root)
+      if (seen.has(ast)) return out
+      seen.add(ast)
+      const opt = optionInner(ast)
+      if (Option.isSome(opt)) return collectStructs(opt.value, out, seen)
+      const keyed = keyedListOf(ast)
+      if (Option.isSome(keyed)) return collectStructs(keyed.value.list, out, seen)
+      const set = setListOf(ast)
+      if (Option.isSome(set)) return collectStructs(set.value.element, out, seen)
+      if (SchemaAST.isObjects(ast)) {
+        out.push(ast)
+        for (const prop of ast.propertySignatures) collectStructs(prop.type, out, seen)
+        for (const sig of ast.indexSignatures) collectStructs(sig.type, out, seen)
+      } else if (SchemaAST.isArrays(ast)) {
+        for (const el of ast.elements) collectStructs(el, out, seen)
+        for (const rest of ast.rest) collectStructs(rest, out, seen)
+      } else if (SchemaAST.isUnion(ast)) {
+        for (const member of ast.types) collectStructs(member, out, seen)
+      }
+      return out
+    }
+
     let cachedKeyedConstructors: Map<string, KeyedConstructor> | undefined
-    const getKeyedConstructors = (): ReadonlyMap<string, KeyedConstructor> => {
-      if (cachedKeyedConstructors === undefined) {
-        cachedKeyedConstructors = new Map()
-        for (const ast of [rootAst, options.result.ast]) {
-          const compiled = compileHoldPlan(ast, [])
+    let cachedOptionBesides: Map<string, OptionBeside | 'ambiguous'> | undefined
+    let cachedResultStructs: ReadonlyArray<SchemaAST.Objects> | undefined
+    let cachedRootStructs: ReadonlyArray<SchemaAST.Objects> | undefined
+
+    const initHoldCaches = () => {
+      if (cachedKeyedConstructors !== undefined) return
+      cachedKeyedConstructors = new Map()
+      cachedOptionBesides = new Map()
+      for (const ast of [rootAst, options.result.ast]) {
+        for (const compiled of [compileHoldPlan(ast, []), writePlanOf(ast, [])]) {
           if (Option.isSome(compiled)) {
             collectKeyedConstructors(compiled.value.plan, cachedKeyedConstructors)
+            collectOptionBesides(compiled.value.plan, cachedOptionBesides)
           }
         }
       }
-      return cachedKeyedConstructors
+    }
+
+    const getKeyedConstructors = (): ReadonlyMap<string, KeyedConstructor> => {
+      initHoldCaches()
+      return cachedKeyedConstructors!
+    }
+
+    const getOptionBesides = (): ReadonlyMap<string, OptionBeside | 'ambiguous'> => {
+      initHoldCaches()
+      return cachedOptionBesides!
+    }
+
+    const canonicalDescriptor = (value: unknown): string | undefined =>
+      Result.getOrUndefined(canonical(value as Hashable))
+
+    const matchFieldPlans = (
+      structs: ReadonlyArray<SchemaAST.Objects>,
+      entries: ReadonlyArray<unknown>,
+      valueArgs: ReadonlyArray<Node.Node>,
+    ): ReadonlyMap<string, HoldPlan> => {
+      const names = entries.flatMap(e =>
+        Array.isArray(e) && typeof e[0] === 'string' ? [e[0]] : [],
+      )
+      const nameSet = new Set(names)
+      const matching = structs.filter(member => {
+        const declared = new Map(
+          member.propertySignatures.flatMap(prop =>
+            typeof prop.name === 'string' ? [[prop.name, prop.type] as const] : [],
+          ),
+        )
+        if (!names.every(name => declared.has(name))) return false
+        for (const [name, type] of declared) {
+          if (absenceOf(type).forms.omitted) continue
+          if (!nameSet.has(name)) return false
+          if (SchemaAST.isLiteral(type)) {
+            const idx = names.indexOf(name)
+            const val = valueArgs[idx]
+            if (val === undefined || !Node.$is('Lit')(val) || val.value !== type.literal) {
+              return false
+            }
+          }
+        }
+        for (const entry of entries) {
+          if (!Array.isArray(entry) || entry.length !== 4 || typeof entry[0] !== 'string') continue
+          const type = declared.get(entry[0])
+          if (type === undefined) return false
+          const compiled = writePlanOf(type, [])
+          if (Option.isNone(compiled)) return false
+          const want = canonicalDescriptor(describeHoldPlan(compiled.value.plan))
+          const got = canonicalDescriptor(entry[3])
+          if (want === undefined || got !== want) return false
+        }
+        return true
+      })
+      const plans = new Map<string, HoldPlan>()
+      if (matching.length === 0) return plans
+      for (const name of names) {
+        const candidates = matching.map(member => {
+          const prop = member.propertySignatures.find(p => p.name === name)
+          return prop === undefined
+            ? Option.none<HoldPlan>()
+            : Option.map(writePlanOf(prop.type, []), c => c.plan)
+        })
+        const agreed = agreedHoldPlan(candidates)
+        if (Option.isSome(agreed)) plans.set(name, agreed.value)
+      }
+      return plans
     }
 
     const restoreRecMakeSpec = (
       specArg: Node.Node,
+      valueArgs: ReadonlyArray<Node.Node>,
     ): Effect.Effect<Node.Node, ArtifactDecodeError> => {
       if (!Node.$is('Lit')(specArg) || !Array.isArray(specArg.value)) {
         return Effect.succeed(specArg)
       }
+      const hasDescriptors = specArg.value.some(entry => Array.isArray(entry) && entry.length >= 4)
+      let expectedPlans: ReadonlyMap<string, HoldPlan> | undefined
+      if (hasDescriptors) {
+        cachedResultStructs ??= collectStructs(options.result.ast)
+        expectedPlans = matchFieldPlans(cachedResultStructs, specArg.value, valueArgs)
+        if (expectedPlans.size === 0) {
+          cachedRootStructs ??= collectStructs(rootAst)
+          expectedPlans = matchFieldPlans(cachedRootStructs, specArg.value, valueArgs)
+        }
+      }
       let changed = false
       const rebuilt: Array<unknown> = []
       for (const entry of specArg.value) {
-        if (
-          Array.isArray(entry) &&
-          entry.length === 4 &&
-          typeof entry[0] === 'string' &&
-          typeof entry[1] === 'boolean' &&
-          typeof entry[2] === 'boolean'
-        ) {
-          const hydrated = hydrateHoldPlan(entry[3], getKeyedConstructors())
+        if (Array.isArray(entry) && entry.length >= 4) {
+          if (
+            entry.length !== 4 ||
+            typeof entry[0] !== 'string' ||
+            typeof entry[1] !== 'boolean' ||
+            typeof entry[2] !== 'boolean'
+          ) {
+            return Effect.fail(
+              schemaError('Call.args[0]', 'rec.make field spec tuple has an invalid shape'),
+            )
+          }
+          const hydrated = hydrateHoldPlan(
+            entry[3],
+            getKeyedConstructors(),
+            expectedPlans?.get(entry[0]),
+            getOptionBesides(),
+          )
           if (Option.isNone(hydrated)) {
             return Effect.fail(
               schemaError(
                 'Call.args[0]',
                 `rec.make field "${entry[0]}" carries an unknown or unresolvable hold descriptor`,
+              ),
+            )
+          }
+          if (
+            HoldPlan.$is('Absence')(hydrated.value) &&
+            hydrated.value.write === 'omit' &&
+            !entry[2]
+          ) {
+            return Effect.fail(
+              schemaError(
+                'Call.args[0]',
+                `rec.make field "${entry[0]}" carries an omit hold descriptor without omitNull`,
               ),
             )
           }
@@ -302,35 +434,29 @@ const decodeAgainstRoot = <Env, A>(
           Effect.gen(function* () {
             const { binder, wide, raw } = yield* resolvePath(segments, distance, scope.bound)
             const formed = yield* formsOf(segments, carried)
-            // How the path reads each position is checked against the receiver's Schema there, so a
-            // claimed storage cannot open an Option the Schema does not declare; a path written with
-            // no Schema reads every position as storage.
-            yield* checkForms(
-              formed,
-              segments.length + 1,
-              position => {
-                if (read === null) return []
-                const prefix = segments.slice(0, position)
-                return [
-                  narrowedRead(scope.narrowed, binder, prefix),
-                  declaredAt(prefix, distance, scope.bound),
-                ]
-              },
-              formatPath(segments),
-            ).pipe(Effect.catchTag('ArtifactClaimError', error => claimLater(error, undefined)))
             const parts = {
               ...(binder === undefined ? {} : { bound: binder }),
               ...(formed === undefined ? {} : { forms: formed }),
             }
+            const at = formatPath(segments)
             // A path written with no Schema (`read: null`) is refused when the receiver resolves a
-            // Schema unless `allowUntypedReads` is set; when permitted, it reads no Schema here either.
+            // Schema (or inside a fold whose element has no Schema) unless `allowUntypedReads` is set;
+            // when permitted, it reads every position as storage and carries no Schema here either.
             if (read === null) {
-              if (Option.isSome(wide) && options.allowUntypedReads !== true) {
+              yield* checkForms(formed, segments.length + 1, () => [], at).pipe(
+                Effect.catchTag('ArtifactClaimError', error => claimLater(error, undefined)),
+              )
+              if (
+                (Option.isSome(wide) || distance !== undefined) &&
+                options.allowUntypedReads !== true
+              ) {
                 return yield* claimLater(
                   new ArtifactClaimError({
                     fact: 'read',
-                    at: formatPath(segments),
-                    detail: `path "${formatPath(segments)}" carries a null read interface where the receiver resolves a Schema`,
+                    at,
+                    detail: Option.isSome(wide)
+                      ? `path "${at}" carries a null read interface where the receiver resolves a Schema`
+                      : `path "${at}" reads a fold element with no Schema; pass allowUntypedReads: true or supply the fold's Schema`,
                   }),
                   Node.Path({ segments: [...segments], ast: Option.none(), ...parts }),
                 )
@@ -339,16 +465,21 @@ const decodeAgainstRoot = <Env, A>(
               receiverReads.set(path, wide)
               return path
             }
-            const narrowed = narrowedRead(scope.narrowed, binder, segments)
-            const ast = yield* chooseRead(
+            const candidates = pathCandidates(scope.narrowed, binder, segments, raw, prefix =>
+              declaredAt(prefix, distance, scope.bound),
+            )
+            const wideCandidate = candidates[candidates.length - 1]!
+            const matched = yield* choosePathClaim(
               read,
-              Option.isSome(narrowed) ? [narrowed, wide] : [wide],
-              formatPath(segments),
-            ).pipe(Effect.catchTag('ArtifactClaimError', error => claimLater(error, wide)))
-            const set = Option.isSome(raw) ? readOf(raw.value).set : undefined
+              formed,
+              segments.length + 1,
+              candidates,
+              at,
+            ).pipe(Effect.catchTag('ArtifactClaimError', error => claimLater(error, wideCandidate)))
+            const set = Option.isSome(matched.raw) ? readOf(matched.raw.value).set : undefined
             return Node.Path({
               segments: [...segments],
-              ast,
+              ast: matched.read,
               ...parts,
               ...(set === undefined ? {} : { set }),
             })
@@ -372,7 +503,7 @@ const decodeAgainstRoot = <Env, A>(
               resolvedOp.id === 'rec.make' &&
               rebuiltArgs.length > 0
             ) {
-              const restoredSpec = yield* restoreRecMakeSpec(rebuiltArgs[0]!)
+              const restoredSpec = yield* restoreRecMakeSpec(rebuiltArgs[0]!, rebuiltArgs.slice(1))
               if (restoredSpec !== rebuiltArgs[0]) {
                 return Node.Call({ op: resolvedOp, args: [restoredSpec, ...rebuiltArgs.slice(1)] })
               }
@@ -547,9 +678,9 @@ const decodeAgainstRoot = <Env, A>(
                   }),
                 )
               }
-              const list = listAstOf(source, receiverRead)
-              if (Option.isSome(list)) {
-                const element = arrayElementAst(list.value)
+              const knownList = listAstOf(source, receiverRead)
+              if (Option.isSome(knownList)) {
+                const element = arrayElementAst(knownList.value)
                 if (Option.isNone(element)) {
                   const where = Node.$is('Path')(source)
                     ? formatPath(source.segments)
@@ -563,17 +694,59 @@ const decodeAgainstRoot = <Env, A>(
                   )
                 }
                 elementAst = element
+              } else {
+                elementAst = elementAstOf(source, receiverRead)
               }
               return Effect.succeed(Node.RowsOver.List({ list: source }))
             }),
           Related: ({ of, relation, cardinality }) =>
-            Effect.map(rebuild(of, scope), source =>
-              Node.RowsOver.Related({
-                of: source,
-                relation,
-                ...(cardinality === undefined ? {} : { cardinality }),
-              }),
-            ),
+            Effect.flatMap(rebuild(of, scope), source => {
+              const matching = (options.relations ?? []).filter(rel => rel.name === relation)
+              let chosen = matching.length === 1 ? matching[0] : undefined
+              if (matching.length > 1 && Node.$is('Path')(source)) {
+                const sourceAst = Option.orElse(source.ast, () => receiverRead(source))
+                if (Option.isSome(sourceAst)) {
+                  const byTo = matching.filter(
+                    rel => rel.to !== undefined && sameInterface(sourceAst.value, rel.to.ast),
+                  )
+                  if (byTo.length === 1) chosen = byTo[0]
+                }
+              }
+              if (matching.length > 1 && chosen === undefined) {
+                return Effect.fail(
+                  new ArtifactDecodeError({
+                    phase: 'scope',
+                    path: `Rows.over.${relation}`,
+                    detail: `ambiguous relation "${relation}" in decode options`,
+                  }),
+                )
+              }
+              if (chosen !== undefined) {
+                elementAst = Option.some(chosen.from.ast)
+                return Effect.succeed(
+                  Node.RowsOver.Related({
+                    of: source,
+                    relation,
+                    ...(chosen.to === undefined ? {} : { ref: chosen }),
+                    ...(cardinality === undefined ? {} : { cardinality }),
+                  }),
+                )
+              }
+              if (Node.$is('Path')(source)) {
+                const sourceAst = Option.orElse(source.ast, () => receiverRead(source))
+                const relField = Option.flatMap(sourceAst, ast =>
+                  resolveRawSegments(ast, [Node.relatedSegment(relation)]),
+                )
+                elementAst = Option.flatMap(relField, arrayElementAst)
+              }
+              return Effect.succeed(
+                Node.RowsOver.Related({
+                  of: source,
+                  relation,
+                  ...(cardinality === undefined ? {} : { cardinality }),
+                }),
+              )
+            }),
         })
         let foreignOp: Node.ForeignOp | undefined = undefined
         if (rows.op !== undefined) {
@@ -599,8 +772,30 @@ const decodeAgainstRoot = <Env, A>(
           rows.where === undefined ? Option.none() : Option.some(yield* rebuild(rows.where, inner))
         const value =
           rows.value === undefined ? Option.none() : Option.some(yield* rebuild(rows.value, inner))
+        const seenSetFields = new Set<string>()
         const set = yield* Effect.forEach(rows.set, ([field, index]) =>
-          Effect.map(rebuild(index, inner), node => [field, node] as const),
+          Effect.gen(function* () {
+            if (seenSetFields.has(field)) {
+              return yield* schemaError('Rows.set', `duplicate Rows.set field "${field}"`)
+            }
+            seenSetFields.add(field)
+            if (Option.isSome(elementAst)) {
+              if (Option.isNone(resolveRawSegments(elementAst.value, [field]))) {
+                return yield* new ArtifactDecodeError({
+                  phase: 'scope',
+                  path: `Rows.set.${field}`,
+                  detail: `Rows.set field "${field}" does not exist on the fold element Schema`,
+                })
+              }
+            } else if (field === '__proto__' || options.allowUntypedReads !== true) {
+              return yield* new ArtifactDecodeError({
+                phase: 'scope',
+                path: `Rows.set.${field}`,
+                detail: `Rows.set field "${field}" cannot be validated without an element Schema`,
+              })
+            }
+            return [field, yield* rebuild(index, inner)] as const
+          }),
         )
         return Node.Rows({
           fold: folds[rows.fold],

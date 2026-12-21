@@ -5,10 +5,12 @@
  * agree (`agreedHoldPlan` over its members, in `writeHoldsOf.ts`).
  * `Arr.with` and `Arr.append` find their element's plan here.
  */
-import { Option } from 'effect'
+import { Option, SchemaAST } from 'effect'
+import { optionInner } from './absenceShape.js'
 import type * as Node from './node.js'
 import { elementAstOfList, nodeListAst } from './nodeListAst.js'
-import { compileHoldPlan, type CompiledHold } from './writeHoldsOf.js'
+import { describeHoldPlan, type FieldHoldMeta } from './writeHolds.js'
+import { compileHoldPlan, writePlanOf, type CompiledHold } from './writeHoldsOf.js'
 
 /** Compile the hold plan for an element of `listNode` (at tuple position `index` when given). */
 export const compileNodeElementHold = (
@@ -18,3 +20,18 @@ export const compileNodeElementHold = (
   Option.flatMap(nodeListAst(listNode), ast =>
     Option.flatMap(elementAstOfList(ast, index), el => compileHoldPlan(el, [])),
   )
+
+/** Whether a `rec.make` field's hold is the writer's plan of `targetAst` (`writePlanOf`), which `Rec.make` and `Transition.replace` both attach. */
+export const holdCompatible = (hold: FieldHoldMeta, targetAst: SchemaAST.AST): boolean =>
+  Option.exists(
+    writePlanOf(targetAst, []),
+    compiled => JSON.stringify(describeHoldPlan(compiled.plan)) === JSON.stringify(hold.descriptor),
+  )
+
+/** Whether a union or `Option` wrapper around a record carries checks of its own. */
+export const hasWrapperChecks = (ast: SchemaAST.AST): boolean => {
+  if (SchemaAST.isObjects(ast)) return false
+  if ((ast.checks ?? []).length > 0) return true
+  if (SchemaAST.isUnion(ast)) return ast.types.some(hasWrapperChecks)
+  return Option.exists(optionInner(ast), hasWrapperChecks)
+}

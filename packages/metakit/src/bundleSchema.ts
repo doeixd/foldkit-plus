@@ -89,7 +89,7 @@ export const PortableTransitionBundle = Schema.TaggedStruct('Transition', {
       way: Schema.Literals(['set', 'add']),
       value: Index,
       /** Absent where no state makes the write unwritable. */
-      requires: Schema.optionalKey(Schema.Array(WriteRequirement)),
+      requires: Schema.optionalKey(Schema.Array(WriteRequirement).check(Schema.isMinLength(1))),
     }),
   ),
   emits: Schema.Array(

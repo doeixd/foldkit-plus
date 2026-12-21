@@ -83,9 +83,9 @@ export default [
     name: "the checker reads a Rec.make field's hold against the held-form plan again",
     edits: [
       {
-        file: '../src/abstract/recordFits.ts',
-        find: "import { writePlanOf } from '../writeHoldsOf.js'",
-        replace: "import { compileHoldPlan as writePlanOf } from '../writeHoldsOf.js'",
+        file: '../src/writeHoldsJoin.ts',
+        find: 'writePlanOf(targetAst, []),',
+        replace: 'compileHoldPlan(targetAst, []),',
       },
     ],
     tests,
