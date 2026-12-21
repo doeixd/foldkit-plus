@@ -45,11 +45,6 @@ export default [
     tests,
   },
   {
-    name: 'a check that is off runs',
-    edits: [{ file: gate, find: 'if (check.off !== undefined) {', replace: 'if (false) {' }],
-    tests,
-  },
-  {
     name: 'a rule of the plan missing from the table',
     edits: [
       {

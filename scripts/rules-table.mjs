@@ -92,6 +92,7 @@ export const rules = {
   46: { review: 'no census yet of the functions evidence meets in' },
   47: { checks: ['design-docs', 'census:seams-map'] },
   48: {
+    checks: ['agreement'],
     ci: {
       job: 'unit',
       tests: [

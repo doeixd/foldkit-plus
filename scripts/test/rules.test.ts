@@ -643,17 +643,6 @@ describe('the agreement check (row 302 B, rule 48)', () => {
     expect(command).toEqual(expect.arrayContaining([...tests, '--maxWorkers=5']))
     expect(checks.agreement.plan({ touched: ['docs/a.md'], base: root })).toBeUndefined()
   })
-
-  test('a check that is off is skipped, and says why', () => {
-    const { steps, skipped } = plan({
-      files: [{ path: 'packages/metakit/src/ops/eval.ts', exists: true }],
-    })
-    const off = Object.entries(checks).filter(([, check]) => 'off' in check)
-    for (const [name] of off) {
-      expect(steps.map(step => step.name)).not.toContain(name)
-      expect(skipped.find(skip => skip.name === name)?.why).toMatch(/item \d+/)
-    }
-  })
 })
 
 describe('a commit is judged on its own tree (#918)', BUILDS_A_REPOSITORY, () => {

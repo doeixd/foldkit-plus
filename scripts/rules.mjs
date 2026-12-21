@@ -82,8 +82,7 @@ const metakitSrcOr =
  * paths of the change, which run in batches), or `undefined` when
  * nothing it reads was touched; `whole` is its form over the tree (`--all`), or a
  * `cached` name of `lint:cached`. `plan` reads file content under `base`, the
- * folder holding the tree being judged. A check with `off` is not run yet, and
- * every run says why.
+ * folder holding the tree being judged.
  */
 export const checks = {
   typecheck: {
@@ -94,7 +93,6 @@ export const checks = {
   },
   agreement: {
     also: 'row 302 B: a shared meaning changes in every reader at once',
-    off: 'not turned on yet: its tests are red on HEAD (shape-fact, small-agreement-read-forms), W12 item 77 (e)',
     plan: ({ touched, base }) => {
       const tests = agreementFor({ touched, base })
       return tests.length === 0
@@ -361,10 +359,6 @@ export const plan = ({ files, all = false, message, messages, base = root }) => 
   const steps = []
   const skipped = []
   for (const [name, check] of Object.entries(checks)) {
-    if (check.off !== undefined) {
-      skipped.push({ name, why: check.off })
-      continue
-    }
     if (check.kind === 'census') {
       if (check.optional && !existsSync(join(base, check.file))) {
         skipped.push({ name, why: `${check.file} does not exist yet` })
