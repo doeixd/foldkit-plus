@@ -61,7 +61,7 @@ import { canonical, type Hashable } from './hash.js'
 import { optionInner } from './path.js'
 import { keyedListOf, readOf, setListOf } from './pathSchema.js'
 import { unwrapSuspend } from './schemaAdmits.js'
-import { agreedHoldPlan, attachFieldHold, describeHoldPlan, HoldPlan } from './writeHolds.js'
+import { agreedHoldPlan, attachFieldHold, describeHoldPlan, type HoldPlan } from './writeHolds.js'
 import {
   collectKeyedConstructors,
   collectOptionBesides,
@@ -293,6 +293,25 @@ const decodeAgainstRoot = <Env, A>(
       return cachedOptionBesides!
     }
 
+    const collectReceiverStructs = (): ReadonlyArray<SchemaAST.Objects> => {
+      const out: Array<SchemaAST.Objects> = []
+      const seen = new Set<SchemaAST.AST>()
+      collectStructs(rootAst, out, seen)
+      for (const rel of options.relations ?? []) {
+        collectStructs(rel.from.ast, out, seen)
+        if (rel.to !== undefined) collectStructs(rel.to.ast, out, seen)
+      }
+      for (const variants of reg.operations.values()) {
+        for (const op of variants) {
+          for (const arg of op.descriptor.args ?? []) collectStructs(arg.ast, out, seen)
+          if (op.descriptor.result !== undefined) {
+            collectStructs(op.descriptor.result.ast, out, seen)
+          }
+        }
+      }
+      return out
+    }
+
     const canonicalDescriptor = (value: unknown): string | undefined =>
       Result.getOrUndefined(canonical(value as Hashable))
 
@@ -324,9 +343,14 @@ const decodeAgainstRoot = <Env, A>(
           }
         }
         for (const entry of entries) {
-          if (!Array.isArray(entry) || entry.length !== 4 || typeof entry[0] !== 'string') continue
+          if (!Array.isArray(entry) || typeof entry[0] !== 'string') return false
           const type = declared.get(entry[0])
           if (type === undefined) return false
+          const abs = absenceOf(type)
+          if (entry[1] !== abs.isOption || Boolean(entry[2]) !== (abs.absentWrite === 'omit')) {
+            return false
+          }
+          if (entry.length !== 4) continue
           const compiled = writePlanOf(type, [])
           if (Option.isNone(compiled)) return false
           const want = canonicalDescriptor(describeHoldPlan(compiled.value.plan))
@@ -363,7 +387,7 @@ const decodeAgainstRoot = <Env, A>(
         cachedResultStructs ??= collectStructs(options.result.ast)
         expectedPlans = matchFieldPlans(cachedResultStructs, specArg.value, valueArgs)
         if (expectedPlans.size === 0) {
-          cachedRootStructs ??= collectStructs(rootAst)
+          cachedRootStructs ??= collectReceiverStructs()
           expectedPlans = matchFieldPlans(cachedRootStructs, specArg.value, valueArgs)
         }
       }
@@ -381,10 +405,19 @@ const decodeAgainstRoot = <Env, A>(
               schemaError('Call.args[0]', 'rec.make field spec tuple has an invalid shape'),
             )
           }
+          const expectedPlan = expectedPlans?.get(entry[0])
+          if (expectedPlan === undefined) {
+            return Effect.fail(
+              schemaError(
+                'Call.args[0]',
+                `rec.make field "${entry[0]}" carries a hold descriptor with no matching receiver Schema`,
+              ),
+            )
+          }
           const hydrated = hydrateHoldPlan(
             entry[3],
             getKeyedConstructors(),
-            expectedPlans?.get(entry[0]),
+            expectedPlan,
             getOptionBesides(),
           )
           if (Option.isNone(hydrated)) {
@@ -392,18 +425,6 @@ const decodeAgainstRoot = <Env, A>(
               schemaError(
                 'Call.args[0]',
                 `rec.make field "${entry[0]}" carries an unknown or unresolvable hold descriptor`,
-              ),
-            )
-          }
-          if (
-            HoldPlan.$is('Absence')(hydrated.value) &&
-            hydrated.value.write === 'omit' &&
-            !entry[2]
-          ) {
-            return Effect.fail(
-              schemaError(
-                'Call.args[0]',
-                `rec.make field "${entry[0]}" carries an omit hold descriptor without omitNull`,
               ),
             )
           }

@@ -19,56 +19,68 @@ export interface KeyedConstructor {
   readonly ambiguous?: true | undefined
 }
 
-const descriptorKey = (desc: HoldPlanDescriptor | null): string =>
-  Result.getOrElse(canonical(desc as Hashable), () => '')
+const descriptorKey = (desc: HoldPlanDescriptor | null): Option.Option<string> => {
+  const res = canonical(desc as Hashable)
+  return Result.isSuccess(res) ? Option.some(res.success) : Option.none()
+}
 
 const keyedLookupKey = (field: string, structured: boolean, rowDescriptor: string): string =>
   `${structured ? 'S' : 'K'}:${field}:${rowDescriptor}`
+
+/** Walk every direct child `HoldPlan` of `plan`. */
+const forEachChildPlan = (plan: HoldPlan, visit: (child: HoldPlan) => void): void => {
+  HoldPlan.$match(plan, {
+    Keyed: ({ row }) => {
+      if (Option.isSome(row)) visit(row.value)
+    },
+    Set: ({ element }) => {
+      if (Option.isSome(element)) visit(element.value)
+    },
+    Option: ({ inner }) => {
+      if (Option.isSome(inner)) visit(inner.value)
+    },
+    Absence: ({ inner }) => {
+      if (Option.isSome(inner)) visit(inner.value)
+    },
+    Array: ({ elements, rest }) => {
+      for (const el of elements) if (Option.isSome(el)) visit(el.value)
+      if (Option.isSome(rest)) visit(rest.value)
+    },
+    Fields: ({ fields, rest }) => {
+      for (const [, inner] of fields) visit(inner)
+      if (Option.isSome(rest)) visit(rest.value)
+    },
+    Variants: ({ members }) => {
+      for (const [, inner] of members) visit(inner)
+    },
+    ByVariant: ({ members }) => {
+      for (const [, inner] of members) visit(inner)
+    },
+    Union: ({ members }) => {
+      for (const member of members) visit(member)
+    },
+  })
+}
 
 /** Collect every live `Keyed` row builder inside `plan` into `out`, keying by full structural identity and flagging collisions. */
 export const collectKeyedConstructors = (
   plan: HoldPlan,
   out: Map<string, KeyedConstructor> = new Map(),
 ): Map<string, KeyedConstructor> => {
-  HoldPlan.$match(plan, {
-    Keyed: ({ field, structured, structuredRef, keyed, row }) => {
-      const rowDesc = descriptorKey(Option.isSome(row) ? describeHoldPlan(row.value) : null)
-      const key = keyedLookupKey(field, Boolean(structured), rowDesc)
+  if (HoldPlan.$is('Keyed')(plan)) {
+    const { field, structured, structuredRef, keyed, row } = plan
+    const rowDesc = descriptorKey(Option.isSome(row) ? describeHoldPlan(row.value) : null)
+    if (Option.isSome(rowDesc)) {
+      const key = keyedLookupKey(field, Boolean(structured), rowDesc.value)
       const prev = out.get(key)
       if (prev !== undefined && Boolean(structured) && prev.structuredRef !== structuredRef) {
         out.set(key, { keyed: prev.keyed, structuredRef: undefined, ambiguous: true })
       } else if (prev === undefined) {
         out.set(key, { keyed, structuredRef })
       }
-      if (Option.isSome(row)) collectKeyedConstructors(row.value, out)
-    },
-    Set: ({ element }) => {
-      if (Option.isSome(element)) collectKeyedConstructors(element.value, out)
-    },
-    Option: ({ inner }) => {
-      if (Option.isSome(inner)) collectKeyedConstructors(inner.value, out)
-    },
-    Absence: ({ inner }) => {
-      if (Option.isSome(inner)) collectKeyedConstructors(inner.value, out)
-    },
-    Array: ({ elements, rest }) => {
-      for (const el of elements) if (Option.isSome(el)) collectKeyedConstructors(el.value, out)
-      if (Option.isSome(rest)) collectKeyedConstructors(rest.value, out)
-    },
-    Fields: ({ fields, rest }) => {
-      for (const [, inner] of fields) collectKeyedConstructors(inner, out)
-      if (Option.isSome(rest)) collectKeyedConstructors(rest.value, out)
-    },
-    Variants: ({ members }) => {
-      for (const [, inner] of members) collectKeyedConstructors(inner, out)
-    },
-    ByVariant: ({ members }) => {
-      for (const [, inner] of members) collectKeyedConstructors(inner, out)
-    },
-    Union: ({ members }) => {
-      for (const member of members) collectKeyedConstructors(member, out)
-    },
-  })
+    }
+  }
+  forEachChildPlan(plan, child => collectKeyedConstructors(child, out))
   return out
 }
 
@@ -77,46 +89,18 @@ export const collectOptionBesides = (
   plan: HoldPlan,
   out: Map<string, OptionBeside | 'ambiguous'> = new Map(),
 ): Map<string, OptionBeside | 'ambiguous'> => {
-  HoldPlan.$match(plan, {
-    Option: opt => {
-      if (opt.onlyIfOption === true && opt.beside !== undefined) {
-        const key = descriptorKey(describeHoldPlan(plan))
-        const prev = out.get(key)
-        if (prev !== undefined && (prev === 'ambiguous' || prev.of !== opt.beside.of)) {
-          out.set(key, 'ambiguous')
-        } else if (prev === undefined) {
-          out.set(key, opt.beside)
-        }
+  if (HoldPlan.$is('Option')(plan) && plan.onlyIfOption === true && plan.beside !== undefined) {
+    const key = descriptorKey(describeHoldPlan(plan))
+    if (Option.isSome(key)) {
+      const prev = out.get(key.value)
+      if (prev !== undefined && (prev === 'ambiguous' || prev.of !== plan.beside.of)) {
+        out.set(key.value, 'ambiguous')
+      } else if (prev === undefined) {
+        out.set(key.value, plan.beside)
       }
-      if (Option.isSome(opt.inner)) collectOptionBesides(opt.inner.value, out)
-    },
-    Keyed: ({ row }) => {
-      if (Option.isSome(row)) collectOptionBesides(row.value, out)
-    },
-    Set: ({ element }) => {
-      if (Option.isSome(element)) collectOptionBesides(element.value, out)
-    },
-    Absence: ({ inner }) => {
-      if (Option.isSome(inner)) collectOptionBesides(inner.value, out)
-    },
-    Array: ({ elements, rest }) => {
-      for (const el of elements) if (Option.isSome(el)) collectOptionBesides(el.value, out)
-      if (Option.isSome(rest)) collectOptionBesides(rest.value, out)
-    },
-    Fields: ({ fields, rest }) => {
-      for (const [, inner] of fields) collectOptionBesides(inner, out)
-      if (Option.isSome(rest)) collectOptionBesides(rest.value, out)
-    },
-    Variants: ({ members }) => {
-      for (const [, inner] of members) collectOptionBesides(inner, out)
-    },
-    ByVariant: ({ members }) => {
-      for (const [, inner] of members) collectOptionBesides(inner, out)
-    },
-    Union: ({ members }) => {
-      for (const member of members) collectOptionBesides(member, out)
-    },
-  })
+    }
+  }
+  forEachChildPlan(plan, child => collectOptionBesides(child, out))
   return out
 }
 
@@ -205,6 +189,24 @@ const isCanonicalAbsence = (
 }
 
 const variantTagKey = (tag: VariantTag): string => `${typeof tag}:${String(tag)}`
+
+const validateVariantMembers = (
+  raw: unknown,
+): Option.Option<ReadonlyArray<readonly [VariantTag, HoldPlanDescriptor]>> => {
+  if (!Array.isArray(raw) || raw.length === 0) return Option.none()
+  const members: Array<readonly [VariantTag, HoldPlanDescriptor]> = []
+  const seenTags = new Set<string>()
+  for (const pair of raw) {
+    if (!Array.isArray(pair) || pair.length !== 2 || !isVariantTag(pair[0])) return Option.none()
+    const tk = variantTagKey(pair[0])
+    if (seenTags.has(tk)) return Option.none()
+    seenTags.add(tk)
+    const inner = validateDescriptor(pair[1])
+    if (Option.isNone(inner)) return Option.none()
+    members.push([pair[0], inner.value])
+  }
+  return Option.some(members)
+}
 
 /** Strictly validate `raw` as a canonical `HoldPlanDescriptor` without resolving live refs. */
 const validateDescriptor = (raw: unknown): Option.Option<HoldPlanDescriptor> => {
@@ -306,57 +308,27 @@ const validateDescriptor = (raw: unknown): Option.Option<HoldPlanDescriptor> => 
       })
     }
     case 'Variants': {
-      if (
-        typeof raw['tag'] !== 'string' ||
-        !Array.isArray(raw['members']) ||
-        raw['members'].length === 0
-      ) {
-        return Option.none()
-      }
-      const members: Array<readonly [VariantTag, HoldPlanDescriptor]> = []
-      const seenTags = new Set<string>()
-      for (const pair of raw['members']) {
-        if (!Array.isArray(pair) || pair.length !== 2 || !isVariantTag(pair[0])) {
-          return Option.none()
-        }
-        const tk = variantTagKey(pair[0])
-        if (seenTags.has(tk)) return Option.none()
-        seenTags.add(tk)
-        const inner = validateDescriptor(pair[1])
-        if (Option.isNone(inner)) return Option.none()
-        members.push([pair[0], inner.value])
-      }
-      return Option.some({ _tag: 'Variants', tag: raw['tag'], members })
+      if (typeof raw['tag'] !== 'string') return Option.none()
+      return Option.map(validateVariantMembers(raw['members']), members => ({
+        _tag: 'Variants',
+        tag: raw['tag'] as string,
+        members,
+      }))
     }
     case 'ByVariant': {
       if (
         !Array.isArray(raw['at']) ||
         !raw['at'].every(s => typeof s === 'string') ||
-        typeof raw['tag'] !== 'string' ||
-        !Array.isArray(raw['members']) ||
-        raw['members'].length === 0
+        typeof raw['tag'] !== 'string'
       ) {
         return Option.none()
       }
-      const members: Array<readonly [VariantTag, HoldPlanDescriptor]> = []
-      const seenTags = new Set<string>()
-      for (const pair of raw['members']) {
-        if (!Array.isArray(pair) || pair.length !== 2 || !isVariantTag(pair[0])) {
-          return Option.none()
-        }
-        const tk = variantTagKey(pair[0])
-        if (seenTags.has(tk)) return Option.none()
-        seenTags.add(tk)
-        const inner = validateDescriptor(pair[1])
-        if (Option.isNone(inner)) return Option.none()
-        members.push([pair[0], inner.value])
-      }
-      return Option.some({
+      return Option.map(validateVariantMembers(raw['members']), members => ({
         _tag: 'ByVariant',
         at: [...(raw['at'] as ReadonlyArray<string>)],
-        tag: raw['tag'],
+        tag: raw['tag'] as string,
         members,
-      })
+      }))
     }
     case 'Union': {
       if (!Array.isArray(raw['members']) || raw['members'].length < 2) return Option.none()
@@ -369,6 +341,20 @@ const validateDescriptor = (raw: unknown): Option.Option<HoldPlanDescriptor> => 
       return Option.some({ _tag: 'Union', members })
     }
   }
+}
+
+const hydrateVariantMembers = (
+  rawMembers: ReadonlyArray<readonly [VariantTag, HoldPlanDescriptor]>,
+  keyedConstructors: ReadonlyMap<string, KeyedConstructor>,
+  optionBesides?: ReadonlyMap<string, OptionBeside | 'ambiguous'>,
+): Option.Option<ReadonlyArray<readonly [VariantTag, HoldPlan]>> => {
+  const members: Array<readonly [VariantTag, HoldPlan]> = []
+  for (const [tag, child] of rawMembers) {
+    const inner = hydrateValidated(child, keyedConstructors, optionBesides)
+    if (Option.isNone(inner)) return Option.none()
+    members.push([tag, inner.value])
+  }
+  return Option.some(members)
 }
 
 const hydrateValidated = (
@@ -403,7 +389,9 @@ const hydrateValidated = (
       if (Option.isNone(inner)) return Option.none()
       let beside: OptionBeside | undefined
       if (desc.onlyIfOption === true && optionBesides !== undefined) {
-        const found = optionBesides.get(descriptorKey(desc))
+        const key = descriptorKey(desc)
+        if (Option.isNone(key)) return Option.none()
+        const found = optionBesides.get(key.value)
         if (found === undefined || found === 'ambiguous') return Option.none()
         beside = found
       }
@@ -418,9 +406,9 @@ const hydrateValidated = (
     case 'Keyed': {
       const row = subOpt(desc.row)
       if (Option.isNone(row)) return Option.none()
-      const found = keyedConstructors.get(
-        keyedLookupKey(desc.field, desc.structured, descriptorKey(desc.row)),
-      )
+      const rowKey = descriptorKey(desc.row)
+      if (Option.isNone(rowKey)) return Option.none()
+      const found = keyedConstructors.get(keyedLookupKey(desc.field, desc.structured, rowKey.value))
       if (found?.ambiguous === true) return Option.none()
       if (found === undefined && desc.structured) return Option.none()
       return Option.some(
@@ -469,22 +457,14 @@ const hydrateValidated = (
       )
     }
     case 'Variants': {
-      const members: Array<readonly [VariantTag, HoldPlan]> = []
-      for (const [tag, child] of desc.members) {
-        const inner = hydrateValidated(child, keyedConstructors, optionBesides)
-        if (Option.isNone(inner)) return Option.none()
-        members.push([tag, inner.value])
-      }
-      return Option.some(HoldPlan.Variants({ tag: desc.tag, members }))
+      const members = hydrateVariantMembers(desc.members, keyedConstructors, optionBesides)
+      return Option.map(members, ms => HoldPlan.Variants({ tag: desc.tag, members: ms }))
     }
     case 'ByVariant': {
-      const members: Array<readonly [VariantTag, HoldPlan]> = []
-      for (const [tag, child] of desc.members) {
-        const inner = hydrateValidated(child, keyedConstructors, optionBesides)
-        if (Option.isNone(inner)) return Option.none()
-        members.push([tag, inner.value])
-      }
-      return Option.some(HoldPlan.ByVariant({ at: desc.at, tag: desc.tag, members }))
+      const members = hydrateVariantMembers(desc.members, keyedConstructors, optionBesides)
+      return Option.map(members, ms =>
+        HoldPlan.ByVariant({ at: desc.at, tag: desc.tag, members: ms }),
+      )
     }
     case 'Union': {
       const members: Array<HoldPlan> = []
@@ -500,10 +480,10 @@ const hydrateValidated = (
 
 /**
  * Hydrate a wire `HoldPlanDescriptor` back into a live `HoldPlan`.
- * Strictly validates canonical descriptor shape before attaching any live
- * constructor or `OptionBeside` test; when `expected` is provided and matches
- * the validated descriptor, returns `expected` directly so composite key codecs
- * and union `beside` tests survive round-trip with no ambiguity.
+ * Strictly validates canonical descriptor shape and fails closed if canonical
+ * serialization fails. When `expected` is provided, requires exact canonical
+ * agreement with `expected` (never falling back to independent hydration) so
+ * receiver authority, composite key codecs, and union `beside` tests are preserved.
  */
 export const hydrateHoldPlan = (
   raw: unknown,
@@ -513,11 +493,13 @@ export const hydrateHoldPlan = (
 ): Option.Option<HoldPlan> => {
   const validated = validateDescriptor(raw)
   if (Option.isNone(validated)) return Option.none()
-  if (
-    expected !== undefined &&
-    descriptorKey(describeHoldPlan(expected)) === descriptorKey(validated.value)
-  ) {
-    return Option.some(expected)
+  const gotKey = descriptorKey(validated.value)
+  if (Option.isNone(gotKey)) return Option.none()
+  if (expected !== undefined) {
+    const wantKey = descriptorKey(describeHoldPlan(expected))
+    return Option.isSome(wantKey) && wantKey.value === gotKey.value
+      ? Option.some(expected)
+      : Option.none()
   }
   return hydrateValidated(validated.value, keyedConstructors, optionBesides)
 }

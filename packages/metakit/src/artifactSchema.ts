@@ -130,15 +130,48 @@ const PositiveVersion = Schema.Int.check(Schema.isGreaterThan(0))
 /** The folds between a bound read and the one that binds it: 0 for the nearest. */
 const Distance = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 
+const isPortableLiteralValue = (u: unknown, seen: Set<object>): u is PortableLiteral => {
+  if (u === null || typeof u === 'boolean' || typeof u === 'string') return true
+  if (typeof u === 'number') return Number.isFinite(u) && !Object.is(u, -0)
+  if (typeof u !== 'object' || seen.has(u)) return false
+  seen.add(u)
+  try {
+    if (Array.isArray(u)) {
+      const len: unknown = Reflect.get(u, 'length')
+      if (typeof len !== 'number' || !Number.isSafeInteger(len) || len < 0) return false
+      for (let i = 0; i < len; i++) {
+        if (!isPortableLiteralValue(Reflect.get(u, i), seen)) return false
+      }
+      return true
+    }
+    if (!isPlainObject(u)) return false
+    for (const key of Object.keys(u)) {
+      if (!isPortableLiteralValue(Reflect.get(u, key), seen)) return false
+    }
+    return true
+  } catch {
+    return false
+  } finally {
+    seen.delete(u)
+  }
+}
+
+const isPlainPortableRecord = (u: unknown): u is { readonly [key: string]: PortableLiteral } => {
+  if (typeof u !== 'object' || u === null) return false
+  try {
+    if (!isPlainObject(u)) return false
+    const seen = new Set<object>([u])
+    for (const key of Object.keys(u)) {
+      if (!isPortableLiteralValue(Reflect.get(u, key), seen)) return false
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
 const PlainPortableRecord: Schema.Codec<{ readonly [key: string]: PortableLiteral }> =
-  Schema.declare((u): u is { readonly [key: string]: PortableLiteral } => isPlainObject(u)).pipe(
-    Schema.decodeTo(
-      Schema.Record(
-        Schema.String,
-        Schema.suspend(() => PortableLiteral),
-      ),
-    ),
-  )
+  Schema.declare(isPlainPortableRecord)
 
 export const PortableLiteral: Schema.Codec<PortableLiteral> = Schema.suspend(() =>
   Schema.Union([

@@ -378,6 +378,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Compile confirm fixes (F1-F6): prover reaches only shared `lowered*.ts` helpers (`machineRun`, `abstract/replay`, `transitionObserve*`, `interpreterLoad`); solver encodings and `covers`-admitted witness replays do not run lowered JS steps, so all kept proofs over `covers`-admitted inputs are unchanged',
       },
+      {
+        version: '+prove@8 1',
+        hash: '05178c437ba1dc2666736be42574f6a7879dc92cca06862d111b3bcf8b2d940b',
+        unchanged:
+          'Artifact decoder confirm fixes (F1-F6): changes are confined to artifact decoding, wire/result/schema checks, and `writeHoldsJoin.ts#hasWrapperChecks` union/Option wrapper checks; solver encodings and kept proofs over well-formed terms are unchanged',
+      },
     ],
   },
   {
@@ -773,6 +779,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'can.ts confirm fixes: extracting `readerOptions.ts` and explicit traversal threading do not change SQL lowering',
       },
+      {
+        version: '2,2,2 2',
+        hash: '80b7fb7c501fc53fd8beaf5998417ee2d1c9c5a8e313ce361084b260a67d22db',
+        unchanged:
+          'Artifact decoder confirm fixes: `hasWrapperChecks` in `writeHoldsJoin.ts` is not called by SQL passes; SQL lowering is unchanged',
+      },
     ],
   },
   {
@@ -1012,6 +1024,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'can.ts confirm fixes: extracting `readerOptions.ts` and explicit traversal threading do not change the write-check pass',
       },
+      {
+        version: '2',
+        hash: '27ff6a74b20ba1d4a26595867184e7fcde3c11301dcc95d47cd867e0da163514',
+        unchanged:
+          'Artifact decoder confirm fixes: `hasWrapperChecks` in `writeHoldsJoin.ts` is not called by the write-check pass; write-check lowering is unchanged',
+      },
     ],
   },
   {
@@ -1039,6 +1057,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'c3ee94a5e7b23a2d7a38e8b54e0ae4f0189f92ab0ee28db36124fd3ccd38c527',
         unchanged:
           'Artifact decoder review fixes: `PortableLiteral` rejects non-plain JS objects (`Date`, `Option`, class instances) at decode via `PlainPortableRecord`; valid JSON wire format is unchanged',
+      },
+      {
+        version: '3',
+        hash: '2d7360ae0a8b7400648082b9667d25c111b573a3577a819b695894e111a39215',
+        unchanged:
+          'Artifact decoder confirm fixes: `isPlainPortableRecord` validates plain records recursively at decode; valid JSON expression wire format is unchanged',
       },
     ],
   },

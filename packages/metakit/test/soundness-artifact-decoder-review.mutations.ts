@@ -1,5 +1,6 @@
 /**
- * Mutation spec for the 2026-12-21 outside reader + security review fixes:
+ * Mutation spec for the 2026-12-21 outside reader + security review fixes and
+ * confirming review fixes (F1–F6):
  * `pnpm mutate packages/metakit/test/soundness-artifact-decoder-review.mutations.ts`.
  */
 const tests = ['packages/metakit/test/soundness-artifact-decoder-review.test.ts']
@@ -7,6 +8,7 @@ const claims = '../src/artifactClaims.ts'
 const decode = '../src/artifactDecode.ts'
 const kinds = '../src/artifactKinds.ts'
 const result = '../src/artifactResult.ts'
+const resultChecks = '../src/artifactResultChecks.ts'
 const schema = '../src/artifactSchema.ts'
 const wire = '../src/artifactWire.ts'
 const bundleDecode = '../src/bundleDecode.ts'
@@ -15,10 +17,10 @@ const codec = '../src/writeHoldsCodec.ts'
 
 export default [
   {
-    name: 'H1: recordFits skips holdCompatible validation',
+    name: 'H1: recordCallFits skips holdCompatible validation',
     edits: [
       {
-        file: result,
+        file: resultChecks,
         find: 'if (hold === undefined || !holdCompatible(hold, type)) return false',
         replace: 'if (false) return false',
       },
@@ -26,21 +28,21 @@ export default [
     tests,
   },
   {
-    name: 'H1: restoreRecMakeSpec allows omit hold without omitNull',
+    name: 'H1: matchFieldPlans allows omit hold without omitNull',
     edits: [
       {
         file: decode,
-        find: "          if (\n            HoldPlan.$is('Absence')(hydrated.value) &&\n            hydrated.value.write === 'omit' &&\n            !entry[2]\n          ) {",
+        find: "          if (entry[1] !== abs.isOption || Boolean(entry[2]) !== (abs.absentWrite === 'omit')) {",
         replace: '          if (false) {',
       },
     ],
     tests,
   },
   {
-    name: 'H2: recordFits allows option: false on Option field',
+    name: 'H2: recordCallFits allows option: false on Option field',
     edits: [
       {
-        file: result,
+        file: resultChecks,
         find: 'if (option !== targetAbsence.isOption) return false',
         replace: 'if (false) return false',
       },
@@ -48,10 +50,10 @@ export default [
     tests,
   },
   {
-    name: 'H2: recordFits ignores struct-level member.checks',
+    name: 'H2: recordCallFits ignores struct-level member.checks',
     edits: [
       {
-        file: result,
+        file: resultChecks,
         find: 'if (!SchemaAST.isObjects(member) || (member.checks ?? []).length > 0) return false',
         replace: 'if (!SchemaAST.isObjects(member)) return false',
       },
@@ -63,7 +65,7 @@ export default [
     edits: [
       {
         file: codec,
-        find: '  if (\n    expected !== undefined &&\n    descriptorKey(describeHoldPlan(expected)) === descriptorKey(validated.value)\n  ) {\n    return Option.some(expected)\n  }',
+        find: '  if (expected !== undefined) {\n    const wantKey = descriptorKey(describeHoldPlan(expected))\n    return Option.isSome(wantKey) && wantKey.value === gotKey.value\n      ? Option.some(expected)\n      : Option.none()\n  }',
         replace: '',
       },
     ],
@@ -137,12 +139,12 @@ export default [
     tests,
   },
   {
-    name: 'H9: uncheckedListMembers ignores array checks',
+    name: 'H9: listMembers ignores array checks',
     edits: [
       {
-        file: result,
-        find: 'if ((at.checks ?? []).length > 0) return []',
-        replace: 'if (false) return []',
+        file: resultChecks,
+        find: '  const checksOk = preserveLength\n    ? (!checked || onlyLengthChecks(at.checks)) && onlyLengthChecks(reader.checks)\n    : !checked && (reader.checks ?? []).length === 0',
+        replace: '  const checksOk = true',
       },
     ],
     tests,
@@ -287,6 +289,153 @@ export default [
         file: bundleDecode,
         find: '      { ...profile.limits, maxStringLength: Math.max(profile.limits.maxStringLength, 80) },',
         replace: '      profile.limits,',
+      },
+    ],
+    tests,
+  },
+  // Confirming review (F1–F5 + PlainPortableRecord precision) mutations
+  {
+    name: 'F1: boundJson skips array length safe-integer validation',
+    edits: [
+      {
+        file: wire,
+        find: "      if (typeof rawLength !== 'number' || !Number.isSafeInteger(rawLength) || rawLength < 0) {",
+        replace: '      if (false) {',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'F1: boundJson skips array length resource bound before traversal',
+    edits: [
+      {
+        file: wire,
+        find: '      if (rawLength > maxJsonValues - visited) {',
+        replace: '      if (false) {',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'F2: fitsResult unconditionally allows Lit(null) regardless of allowNull',
+    edits: [
+      {
+        file: result,
+        find: '      Lit: ({ value }) => (value === null && allowNull) || valueFits(value, target) === true,',
+        replace: '      Lit: ({ value }) => value === null || valueFits(value, target) === true,',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'F2: astFits allows Null-only source Schema for non-nullable target',
+    edits: [
+      {
+        file: result,
+        find: '    if (present(sourceReader).length === 0) {\n      return allowNull || valueFits(null, into) === true\n    }',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'F3: callPreservesElement trusts arr.append without checking inserted value',
+    edits: [
+      {
+        file: result,
+        find: "    if (opId === 'arr.append')\n      return args.length === 2 && second !== undefined && fieldFits(second, el, false)",
+        replace: "    if (opId === 'arr.append') return true",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'F3: patchPreservesElement trusts Rows.patch without checking replacement expressions',
+    edits: [
+      {
+        file: resultChecks,
+        find: '  return set.every(([field, expr]) => {',
+        replace: '  return true || set.every(([field, expr]) => {',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'F3: arrayElementAst ignores fixed tuple elements on TupleWithRest',
+    edits: [
+      {
+        file: kinds,
+        find: '  if (\n    !SchemaAST.isArrays(unwrapped) ||\n    unwrapped.elements.length > 0 ||\n    unwrapped.rest.length !== 1\n  )\n    return Option.none()',
+        replace:
+          '  if (!SchemaAST.isArrays(unwrapped) || unwrapped.rest.length === 0) return Option.none()',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'F4: acceptsAny ignores checks on Unknown/Any',
+    edits: [
+      {
+        file: resultChecks,
+        find: 'export const acceptsAny = (ast: SchemaAST.AST): boolean => {\n  const { ast: at, checked } = unwrapChecking(ast)\n  if (checked) return false',
+        replace:
+          'export const acceptsAny = (ast: SchemaAST.AST): boolean => {\n  const { ast: at } = unwrapChecking(ast)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'F4: valueFits ignores checks on Union',
+    edits: [
+      {
+        file: result,
+        find: '    if (!hasChecks) return true\n    return Schema.is(Schema.make(declared))(value) ? true : undefined',
+        replace: '    return true',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'F4: openSuspend drops checks when reconstructing Union',
+    edits: [
+      {
+        file: kinds,
+        find: '  return changed\n    ? new SchemaAST.Union(\n        types,\n        at.options,\n        at.annotations,\n        at.checks,\n        at.encoding,\n        at.context,\n        at.encodingChecks,\n      )\n    : at',
+        replace: '  return changed ? new SchemaAST.Union(types) : at',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'F5: restoreRecMakeSpec falls back to independent hydration without matching receiver plan',
+    edits: [
+      {
+        file: decode,
+        find: '          const expectedPlan = expectedPlans?.get(entry[0])\n          if (expectedPlan === undefined) {\n            return Effect.fail(\n              schemaError(\n                \'Call.args[0]\',\n                `rec.make field "${entry[0]}" carries a hold descriptor with no matching receiver Schema`,\n              ),\n            )\n          }',
+        replace: '          const expectedPlan = expectedPlans?.get(entry[0])',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'F5: hydrateHoldPlan falls back to hydrateValidated when expected disagrees',
+    edits: [
+      {
+        file: codec,
+        find: '  if (expected !== undefined) {\n    const wantKey = descriptorKey(describeHoldPlan(expected))\n    return Option.isSome(wantKey) && wantKey.value === gotKey.value\n      ? Option.some(expected)\n      : Option.none()\n  }',
+        replace:
+          '  if (expected !== undefined) {\n    const wantKey = descriptorKey(describeHoldPlan(expected))\n    if (Option.isSome(wantKey) && wantKey.value === gotKey.value) return Option.some(expected)\n  }',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'F5: PlainPortableRecord skips recursive portable literal validation',
+    edits: [
+      {
+        file: schema,
+        find: '    const seen = new Set<object>([u])\n    for (const key of Object.keys(u)) {\n      if (!isPortableLiteralValue(Reflect.get(u, key), seen)) return false\n    }',
+        replace: '',
       },
     ],
     tests,

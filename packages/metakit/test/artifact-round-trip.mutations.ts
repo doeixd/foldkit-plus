@@ -77,7 +77,7 @@ export default [
     edits: [
       {
         file: result,
-        find: 'Lit: ({ value }) => value === null || valueFits(value, target) === true,',
+        find: 'Lit: ({ value }) => (value === null && allowNull) || valueFits(value, target) === true,',
         replace: 'Lit: () => true,',
       },
     ],
@@ -88,8 +88,8 @@ export default [
     edits: [
       {
         file: result,
-        find: '        source => astFits(source, target),',
-        replace: '        () => true,',
+        find: '          source => astFits(source, target, allowNull),',
+        replace: '          () => true,',
       },
     ],
     tests,

@@ -5,7 +5,7 @@
  */
 import { Cause, Effect, Exit, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Eq, Expr, Ord, Path, Rec, Sets, Transition } from '../src/index.js'
+import { Arr, Eq, Expr, Num, Ord, Path, Rec, Sets, Transition } from '../src/index.js'
 import * as Artifact from '../src/artifact.js'
 import { tableHashes } from '../src/artifactEntry.js'
 import * as Build from '../src/build.js'
@@ -61,7 +61,41 @@ describe('H1 + H2: rec.make hold validation and recordFits soundness', () => {
       ],
     }
     const err = await failOf(Artifact.decodeForSchema(forged, { schema: Env, result: IntStruct }))
-    expect(err).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+    expect(err).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'schema' })
+
+    // Even when the receiver environment genuinely declares a struct with an Option hold,
+    // recordFits still rejects returning that hold against a non-Option IntStruct result.
+    const OptXStruct = Schema.Struct({ x: Schema.Option(Schema.Int) })
+    const EnvWithOpt = Schema.Struct({
+      n: Schema.Int,
+      optRec: OptXStruct,
+    })
+    const receiverAuthorizedOpt = await run(
+      Artifact.encodeExpr(Rec.make(OptXStruct, { x: Expr.lit(42) })),
+    )
+    const errType = await failOf(
+      Artifact.decodeForSchema(receiverAuthorizedOpt, { schema: EnvWithOpt, result: IntStruct }),
+    )
+    expect(errType).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+
+    // And when option flags match (both false) while holds disagree (Set vs plain Array),
+    // recordFits rejects the mismatched holdCompatibility with phase: 'type'.
+    const EnvWithSet = Schema.Struct({
+      setRec: Schema.Struct({ xs: Sets.of(Schema.String) }),
+    })
+    const PlainArrStruct = Schema.Struct({ xs: Schema.Array(Schema.String) })
+    const receiverAuthorizedSet = await run(
+      Artifact.encodeExpr(
+        Rec.make(Schema.Struct({ xs: Sets.of(Schema.String) }), { xs: Expr.lit(['a']) }),
+      ),
+    )
+    const errHoldCompat = await failOf(
+      Artifact.decodeForSchema(receiverAuthorizedSet, {
+        schema: EnvWithSet,
+        result: PlainArrStruct,
+      }),
+    )
+    expect(errHoldCompat).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
   })
 
   it('H1: refuses forged Absence(omit) without omitNull at root and in sub-expressions (no Absent symbol leak)', async () => {
@@ -112,6 +146,15 @@ describe('H1 + H2: rec.make hold validation and recordFits soundness', () => {
       Artifact.decodeForSchema(forgedSub, { schema: Env, result: Schema.Boolean }),
     )
     expect(errSub).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'schema' })
+
+    // Even when Env declares an optionalKey struct, omit hold without omitNull: true is refused.
+    const EnvWithOptKey = Schema.Struct({
+      optKey: Schema.Struct({ x: Schema.optionalKey(Schema.Int) }),
+    })
+    const errSubOptKey = await failOf(
+      Artifact.decodeForSchema(forgedSub, { schema: EnvWithOptKey, result: Schema.Boolean }),
+    )
+    expect(errSubOptKey).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'schema' })
   })
 
   it('H1: refuses forged Set and closed-empty Fields HoldPlanDescriptor on rec.make', async () => {
@@ -140,7 +183,7 @@ describe('H1 + H2: rec.make hold validation and recordFits soundness', () => {
       ],
     }
     const err = await failOf(Artifact.decodeForSchema(forged, { schema: Env, result: Target }))
-    expect(err).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+    expect(err).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'schema' })
   })
 
   it('H2: refuses rec.make with option: false on Schema.Option field', async () => {
@@ -367,7 +410,7 @@ describe('H5 + H6 + M4: Match narrowing coupled claims, raw forms, and PathNode.
     expect(err).toMatchObject({ _tag: 'ArtifactClaimError', fact: 'read', at: 'row.u.x' })
   })
 
-  it('H6: refuses tampering Sets.of / Arr.keyed forms inside Match cases in decodeExpr and decodeBundle', async () => {
+  it('H6: refuses tampering Sets.of / Arr.keyed narrowed forms in decodeExpr and Match path forms in decodeBundle', async () => {
     const SetUnion = Schema.Union([
       Schema.TaggedStruct('A', { tags: Sets.of(Schema.String) }),
       Schema.TaggedStruct('B', { n: Schema.Int }),
@@ -422,6 +465,30 @@ describe('H5 + H6 + M4: Match narrowing coupled claims, raw forms, and PathNode.
     }
     const kErr = await failOf(Artifact.decodeExpr(kTampered, { env: KEnv, result: Schema.Int }))
     expect(kErr).toMatchObject({ _tag: 'ArtifactClaimError', fact: 'read', at: 'row.u.items' })
+
+    // decodeBundle parity: tampering Match path forms in an expression bundle is refused.
+    const BundleUnion = Schema.Union([
+      Schema.TaggedStruct('Reset', {}),
+      Schema.TaggedStruct('Set', { count: Schema.Int }),
+    ])
+    const BEnv = { msg: BundleUnion }
+    const bExpr = Expr.in(BEnv, ({ msg }) =>
+      Expr.matchTagsExhaustive(msg, { Reset: () => 0, Set: s => s.count }),
+    )
+    const bBundle = await run(
+      Artifact.encodeExprBundle(bExpr, { env: BEnv, profile: safeIntProfile }),
+    )
+    const bTamperedNodes = bBundle.nodes.map(entry =>
+      entry._tag === 'Path' && entry.segments.join('.') === 'msg._tag'
+        ? { ...entry, forms: ['storage', 'storage', 'exact'] as const }
+        : entry,
+    )
+    const bHashes = Result.getOrThrow(tableHashes(bTamperedNodes))
+    const bTampered = { ...bBundle, nodes: bTamperedNodes, fingerprint: bHashes[bBundle.node]! }
+    const bErr = await failOf(
+      Artifact.decodeBundle(bTampered, { env: BEnv, profile: safeIntProfile }),
+    )
+    expect(bErr).toMatchObject({ _tag: 'ArtifactClaimError', fact: 'read', at: 'msg._tag' })
   })
 
   it('M4: preserves PathNode.set on Sets.of inside Match case when sibling variant has plain Array', async () => {
@@ -663,6 +730,71 @@ describe('H8 + H9: array/set op kind inference and list/set check enforcement', 
       ),
     ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
 
+    // Additional H9 coverage across arr.include, arr.exclude, set.intersect, arr.with, and arr.move.
+    const includeWire = await run(
+      Artifact.encodeExpr(
+        Expr.in({ row: Schema.Struct({ xs: Max2 }) }, ({ row }) => Sets.include(row.xs, 9)),
+      ),
+    )
+    expect(
+      await failOf(
+        Artifact.decodeExpr(includeWire, {
+          env: { row: Schema.Struct({ xs: Max2 }) },
+          result: Max2,
+        }),
+      ),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+
+    const excludeWire = await run(
+      Artifact.encodeExpr(Expr.in(CheckedEnv, ({ row }) => Sets.exclude(row.xs, 1))),
+    )
+    expect(
+      await failOf(Artifact.decodeExpr(excludeWire, { env: CheckedEnv, result: Min2 })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+
+    const intersectWire = await run(
+      Artifact.encodeExpr(Expr.in(CheckedEnv, ({ row }) => Sets.intersect(row.xs, row.ys))),
+    )
+    expect(
+      await failOf(Artifact.decodeExpr(intersectWire, { env: CheckedEnv, result: Min2 })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+
+    // Custom non-length list refinements are refused even for length-preserving arr.with and arr.move.
+    const CustomCheckedList = Schema.Array(Schema.Int).check(
+      Schema.makeFilter(xs => xs.length === 0 || xs[0]! > 0, {
+        title: 'firstPositive',
+        representation: { id: 'test/firstPositive', payload: {} },
+      }),
+    )
+    const CustomEnv = { row: Schema.Struct({ xs: CustomCheckedList }) }
+    const withWire = await run(
+      Artifact.encodeExpr(Expr.in(CustomEnv, ({ row }) => Arr.with(row.xs, 0, Expr.lit(-5)))),
+    )
+    expect(
+      await failOf(Artifact.decodeExpr(withWire, { env: CustomEnv, result: CustomCheckedList })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+
+    const moveWire = await run(
+      Artifact.encodeExpr(
+        Expr.in(CustomEnv, ({ row }) =>
+          Build.wrap<unknown, ReadonlyArray<number>>(
+            Node.Call({
+              op: Arr.moveOp,
+              args: [
+                row.xs.node,
+                Node.Lit({ value: 'id' }),
+                Node.Lit({ value: 0 }),
+                Node.Lit({ value: 1 }),
+              ],
+            }),
+          ),
+        ),
+      ),
+    )
+    expect(
+      await failOf(Artifact.decodeExpr(moveWire, { env: CustomEnv, result: CustomCheckedList })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+
     // Wrapper check on NullOr(Array(Int)) must also refuse list-mutating ops.
     const PlainNullList = Schema.NullOr(Schema.Array(Schema.Int))
     const CheckedNullList = PlainNullList.check(
@@ -766,7 +898,7 @@ describe('H10 + M2 + L1 + L4: decodeBundle canonicality, narrowing parity, and l
     expect(err).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'schema' })
   })
 
-  it('L4: decodeBundle floors boundJson string limit at 80 for sha256 fingerprints under tiny limits', async () => {
+  it('L4: decodeBundle matches decodeExpr on string-length floor (80) and depth-boundary equivalence', async () => {
     const Env = { state: Schema.Struct({ n: Schema.Int }) }
     const tinyProfile = {
       ...safeIntProfile,
@@ -776,6 +908,38 @@ describe('H10 + M2 + L1 + L4: decodeBundle canonicality, narrowing parity, and l
     const bundle = await run(Artifact.encodeExprBundle(expr, { env: Env, profile: safeIntProfile }))
     const decoded = await run(Artifact.decodeBundle(bundle, { env: Env, profile: tinyProfile }))
     expect(decoded.fingerprint).toBe(bundle.fingerprint)
+
+    // Depth-boundary equivalence: depth === maxDepth succeeds, depth === maxDepth + 1 fails in both decoders.
+    const depthLimits = { maxDepth: 4, maxNodes: 64, maxStringLength: 1024 }
+    const depthProfile = { ...safeIntProfile, limits: depthLimits }
+    const nested = (levels: number) => {
+      let current: Expr.Expr<{ readonly state: { readonly n: number } }, number> = Expr.in(
+        Env,
+        ({ state }) => state.n,
+      )
+      for (let i = 0; i < levels; i++) current = Num.add(current, 1)
+      return current
+    }
+    const atLimitExpr = nested(4)
+    const overLimitExpr = nested(5)
+    const atWire = await run(Artifact.encodeExpr(atLimitExpr))
+    const overWire = await run(Artifact.encodeExpr(overLimitExpr))
+    const atBundle = await run(
+      Artifact.encodeExprBundle(atLimitExpr, { env: Env, profile: safeIntProfile }),
+    )
+    const overBundle = await run(
+      Artifact.encodeExprBundle(overLimitExpr, { env: Env, profile: safeIntProfile }),
+    )
+    await run(Artifact.decodeExpr(atWire, { env: Env, result: Schema.Int, limits: depthLimits }))
+    await run(Artifact.decodeBundle(atBundle, { env: Env, profile: depthProfile }))
+    expect(
+      await failOf(
+        Artifact.decodeExpr(overWire, { env: Env, result: Schema.Int, limits: depthLimits }),
+      ),
+    ).toMatchObject({ _tag: 'ArtifactLimitError', kind: 'depth' })
+    expect(
+      await failOf(Artifact.decodeBundle(overBundle, { env: Env, profile: depthProfile })),
+    ).toMatchObject({ _tag: 'ArtifactLimitError', kind: 'depth' })
   })
 })
 
@@ -911,6 +1075,14 @@ describe('M3 + M6: Schema.suspend resolution, Rows.set validation, and Lit exces
     )
     const sample = { tree: { next: { v: 7 } } }
     expect(Expr.evalResult(decoded, sample)).toEqual(Expr.evalResult(expr, sample))
+
+    const decodedForSchema = await run(
+      Artifact.decodeForSchema(wire, {
+        schema: Schema.Struct({ tree: SuspendedOuter }),
+        result: Schema.NullOr(Schema.Int),
+      }),
+    )
+    expect(Expr.evalResult(decodedForSchema, sample)).toEqual(Expr.evalResult(expr, sample))
   })
 
   it('M6: refuses Rows.set with undeclared field names or __proto__', async () => {
@@ -947,5 +1119,622 @@ describe('M3 + M6: Schema.suspend resolution, Rows.set validation, and Lit exces
     }
     const err = await failOf(Artifact.decodeExpr(forged, { env: Env, result: Closed }))
     expect(err).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Confirming review fixes (F1–F5 + PlainPortableRecord precision)
+// ---------------------------------------------------------------------------
+describe('F1: boundJson array proxy length validation and pre-traversal resource bound', () => {
+  const Env = { state: Schema.Struct({ n: Schema.Int }) }
+
+  const makeLengthProxy = (lengthValue: unknown) =>
+    new Proxy([] as Array<unknown>, {
+      get(target, prop, receiver) {
+        if (prop === 'length') return lengthValue
+        return Reflect.get(target, prop, receiver)
+      },
+    })
+
+  it('refuses Symbol, throwing valueOf, negative, and fractional proxy array lengths in all three decoders', async () => {
+    const throwingValueOf = {
+      valueOf() {
+        throw new Error('length-valueOf-exploded')
+      },
+    }
+    const badLengths: ReadonlyArray<unknown> = [
+      Symbol('bad-len'),
+      throwingValueOf,
+      -1,
+      0.5,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+    ]
+    for (const badLen of badLengths) {
+      const proxyArr = makeLengthProxy(badLen)
+      const exprWire = {
+        codecVersion: Artifact.CODEC_VERSION,
+        nodes: [{ _tag: 'Lit', value: proxyArr }],
+      }
+      const exprExit = await Effect.runPromiseExit(
+        Artifact.decodeExpr(exprWire, { env: Env, result: Schema.Unknown }),
+      )
+      expect(Exit.isFailure(exprExit)).toBe(true)
+      if (Exit.isFailure(exprExit)) {
+        expect(Cause.hasDies(exprExit.cause)).toBe(false)
+        const err = await failOf(
+          Artifact.decodeExpr(exprWire, { env: Env, result: Schema.Unknown }),
+        )
+        expect(err).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'schema' })
+      }
+
+      const schemaErr = await failOf(
+        Artifact.decodeForSchema(exprWire, {
+          schema: Schema.Struct(Env),
+          result: Schema.Unknown,
+        }),
+      )
+      expect(schemaErr).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'schema' })
+
+      const bundleWire = {
+        _tag: 'Expr',
+        codecVersion: Artifact.CODEC_VERSION,
+        profile: safeIntProfile.id,
+        fingerprint: 'sha256:' + '0'.repeat(64),
+        slots: [],
+        nodes: [{ _tag: 'Lit', value: proxyArr }],
+        node: 0,
+      }
+      const bundleErr = await failOf(
+        Artifact.decodeBundle(bundleWire, { env: Env, profile: safeIntProfile }),
+      )
+      expect(bundleErr).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'schema' })
+    }
+  })
+
+  it('enforces maxJsonValues before traversing huge sparse/proxy array lengths', async () => {
+    let elementReads = 0
+    const hugeProxy = new Proxy([] as Array<unknown>, {
+      get(target, prop, receiver) {
+        if (prop === 'length') return 1_000_000_000
+        if (typeof prop === 'string' && /^\d+$/.test(prop)) elementReads++
+        return Reflect.get(target, prop, receiver)
+      },
+    })
+    const wire = {
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [{ _tag: 'Lit', value: hugeProxy }],
+    }
+    const err = await failOf(
+      Artifact.decodeExpr(wire, {
+        env: Env,
+        result: Schema.Unknown,
+        limits: { maxNodes: 8 },
+      }),
+    )
+    expect(err).toMatchObject({ _tag: 'ArtifactLimitError', kind: 'nodes' })
+    expect(elementReads).toBe(0)
+  })
+})
+
+describe('F2: explicit absence admission in general result proof', () => {
+  const Env = {
+    row: Schema.Struct({
+      n: Schema.Int,
+      s: Schema.Literals(['a', 'b']),
+      onlyNull: Schema.Null,
+      xs: Schema.Array(Schema.Int),
+    }),
+  }
+
+  it('refuses If(true, null, 1) and Match/coalesce/strict null branches for non-nullable Schema.Int', async () => {
+    const ifNull: Artifact.PortableArtifact = {
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [
+        { _tag: 'Lit', value: true },
+        { _tag: 'Lit', value: null },
+        { _tag: 'Lit', value: 1 },
+        { _tag: 'If', cond: 0, then: 1, otherwise: 2 },
+      ],
+    }
+    expect(
+      await failOf(Artifact.decodeExpr(ifNull, { env: Env, result: Schema.Int })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+
+    // Same expression succeeds when result explicitly admits null.
+    const decodedNullable = await run(
+      Artifact.decodeExpr(ifNull, { env: Env, result: Schema.NullOr(Schema.Int) }),
+    )
+    expect(
+      Expr.evaluate(decodedNullable, { row: { n: 1, s: 'a', onlyNull: null, xs: [] } }),
+    ).toBeNull()
+
+    // Literal null condition in If is refused for non-nullable Schema.Int.
+    const ifNullCond: Artifact.PortableArtifact = {
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [
+        { _tag: 'Lit', value: null },
+        { _tag: 'Lit', value: 1 },
+        { _tag: 'Lit', value: 2 },
+        { _tag: 'If', cond: 0, then: 1, otherwise: 2 },
+      ],
+    }
+    expect(
+      await failOf(Artifact.decodeExpr(ifNullCond, { env: Env, result: Schema.Int })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+
+    // Match with a null case arm or null otherwise is refused for Schema.Int.
+    const sRead = (await run(Artifact.encodeExpr(Expr.in(Env, ({ row }) => row.s)))).nodes[0]!
+    const matchNullArm: Artifact.PortableArtifact = {
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [
+        sRead,
+        { _tag: 'Lit', value: null },
+        { _tag: 'Lit', value: 1 },
+        {
+          _tag: 'Match',
+          on: 0,
+          cases: [
+            ['a', 1],
+            ['b', 2],
+          ],
+        },
+      ],
+    }
+    expect(
+      await failOf(Artifact.decodeExpr(matchNullArm, { env: Env, result: Schema.Int })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+
+    // null.coalesce(1, null) is refused for Schema.Int, whereas null.coalesce(null, 1) succeeds.
+    const coalesceTrailingNull: Artifact.PortableArtifact = {
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [
+        { _tag: 'Lit', value: 1 },
+        { _tag: 'Lit', value: null },
+        { _tag: 'Call', op: { _tag: 'Core', id: 'null.coalesce' }, args: [0, 1] },
+      ],
+    }
+    expect(
+      await failOf(Artifact.decodeExpr(coalesceTrailingNull, { env: Env, result: Schema.Int })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+
+    const coalesceLeadingNull: Artifact.PortableArtifact = {
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [
+        { _tag: 'Lit', value: null },
+        { _tag: 'Lit', value: 1 },
+        { _tag: 'Call', op: { _tag: 'Core', id: 'null.coalesce' }, args: [0, 1] },
+      ],
+    }
+    const decCoalesce = await run(
+      Artifact.decodeExpr(coalesceLeadingNull, { env: Env, result: Schema.Int }),
+    )
+    expect(Expr.evaluate(decCoalesce, { row: { n: 1, s: 'a', onlyNull: null, xs: [] } })).toBe(1)
+
+    // Strict op with literal null argument is refused for Schema.Int.
+    const addNull: Artifact.PortableArtifact = {
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [
+        { _tag: 'Lit', value: null },
+        { _tag: 'Lit', value: 1 },
+        { _tag: 'Call', op: { _tag: 'Core', id: 'num.add' }, args: [0, 1] },
+      ],
+    }
+    expect(
+      await failOf(Artifact.decodeExpr(addNull, { env: Env, result: Schema.Int })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+
+    // Null-only Path branch in If(true, row.onlyNull, 1) is refused for Schema.Int.
+    const onlyNullRead = (await run(Artifact.encodeExpr(Expr.in(Env, ({ row }) => row.onlyNull))))
+      .nodes[0]!
+    const ifNullPath: Artifact.PortableArtifact = {
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [
+        { _tag: 'Lit', value: true },
+        onlyNullRead,
+        { _tag: 'Lit', value: 1 },
+        { _tag: 'If', cond: 0, then: 1, otherwise: 2 },
+      ],
+    }
+    expect(
+      await failOf(Artifact.decodeExpr(ifNullPath, { env: Env, result: Schema.Int })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+
+    // arr.append(xs, null) is refused for Array(Int).
+    const xsRead = (await run(Artifact.encodeExpr(Expr.in(Env, ({ row }) => row.xs)))).nodes[0]!
+    const appendNull: Artifact.PortableArtifact = {
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [
+        xsRead,
+        { _tag: 'Lit', value: null },
+        { _tag: 'Call', op: { _tag: 'Core', id: 'arr.append' }, args: [0, 1] },
+      ],
+    }
+    expect(
+      await failOf(Artifact.decodeExpr(appendNull, { env: Env, result: Schema.Array(Schema.Int) })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+  })
+})
+
+describe('F3: element-preservation proof across composed list ops, folds, patches, and tuples', () => {
+  const Row = Schema.Struct({ a: Schema.Int, b: Schema.Int })
+  const CheckedRow = Row.pipe(Expr.refine($ => Ord.lte($.a, $.b)))
+  const Env = {
+    row: Schema.Struct({
+      xs: Schema.Array(Schema.Int),
+      ys: Schema.Array(Schema.String),
+      rows: Schema.Array(Row),
+      checkedRows: Schema.Array(CheckedRow),
+      mixedTuple: Schema.TupleWithRest(Schema.Tuple([Schema.String]), [Schema.Int]),
+    }),
+  }
+
+  it('refuses arr.at, nested list ops, and folds consuming unproved arr.append / arr.with / arr.include / set.union', async () => {
+    const xsEntry = (await run(Artifact.encodeExpr(Expr.in(Env, ({ row }) => row.xs)))).nodes[0]!
+    const ysEntry = (await run(Artifact.encodeExpr(Expr.in(Env, ({ row }) => row.ys)))).nodes[0]!
+
+    // arr.at(arr.append(xs, "wrong"), 0)
+    const atAppendWrong: Artifact.PortableArtifact = {
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [
+        xsEntry,
+        { _tag: 'Lit', value: 'wrong' },
+        { _tag: 'Call', op: { _tag: 'Core', id: 'arr.append' }, args: [0, 1] },
+        { _tag: 'Lit', value: 0 },
+        { _tag: 'Call', op: { _tag: 'Core', id: 'arr.at' }, args: [2, 3] },
+      ],
+    }
+    expect(
+      await failOf(Artifact.decodeExpr(atAppendWrong, { env: Env, result: Schema.Int })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+
+    // arr.at(arr.with(xs, 0, "wrong"), 0)
+    const atWithWrong: Artifact.PortableArtifact = {
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [
+        xsEntry,
+        { _tag: 'Lit', value: 0 },
+        { _tag: 'Lit', value: 'wrong' },
+        { _tag: 'Call', op: { _tag: 'Core', id: 'arr.with' }, args: [0, 1, 2] },
+        { _tag: 'Call', op: { _tag: 'Core', id: 'arr.at' }, args: [3, 1] },
+      ],
+    }
+    expect(
+      await failOf(Artifact.decodeExpr(atWithWrong, { env: Env, result: Schema.Int })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+
+    // arr.at(arr.include(xs, "wrong"), 0)
+    const atIncludeWrong: Artifact.PortableArtifact = {
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [
+        xsEntry,
+        { _tag: 'Lit', value: 'wrong' },
+        { _tag: 'Call', op: { _tag: 'Core', id: 'arr.include' }, args: [0, 1] },
+        { _tag: 'Lit', value: 0 },
+        { _tag: 'Call', op: { _tag: 'Core', id: 'arr.at' }, args: [2, 3] },
+      ],
+    }
+    expect(
+      await failOf(Artifact.decodeExpr(atIncludeWrong, { env: Env, result: Schema.Int })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+
+    // arr.at(set.union(xs, ys), 0) where ys: Array(String)
+    const atUnionMixed: Artifact.PortableArtifact = {
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [
+        xsEntry,
+        ysEntry,
+        { _tag: 'Call', op: { _tag: 'Core', id: 'set.union' }, args: [0, 1] },
+        { _tag: 'Lit', value: 0 },
+        { _tag: 'Call', op: { _tag: 'Core', id: 'arr.at' }, args: [2, 3] },
+      ],
+    }
+    expect(
+      await failOf(Artifact.decodeExpr(atUnionMixed, { env: Env, result: Schema.Int })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+
+    // arr.at(set.union(xs, ["wrong"]), 0)
+    const atUnionLitWrong: Artifact.PortableArtifact = {
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [
+        xsEntry,
+        { _tag: 'Lit', value: ['wrong'] },
+        { _tag: 'Call', op: { _tag: 'Core', id: 'set.union' }, args: [0, 1] },
+        { _tag: 'Lit', value: 0 },
+        { _tag: 'Call', op: { _tag: 'Core', id: 'arr.at' }, args: [2, 3] },
+      ],
+    }
+    expect(
+      await failOf(Artifact.decodeExpr(atUnionLitWrong, { env: Env, result: Schema.Int })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+
+    // Nested: arr.at(arr.exclude(arr.append(xs, "wrong"), 0), 0)
+    const nestedExcludeAppend: Artifact.PortableArtifact = {
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [
+        xsEntry,
+        { _tag: 'Lit', value: 'wrong' },
+        { _tag: 'Call', op: { _tag: 'Core', id: 'arr.append' }, args: [0, 1] },
+        { _tag: 'Lit', value: 0 },
+        { _tag: 'Call', op: { _tag: 'Core', id: 'arr.exclude' }, args: [2, 3] },
+        { _tag: 'Call', op: { _tag: 'Core', id: 'arr.at' }, args: [4, 3] },
+      ],
+    }
+    expect(
+      await failOf(Artifact.decodeExpr(nestedExcludeAppend, { env: Env, result: Schema.Int })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+
+    // Rows.find(arr.append(xs, "wrong"), () => true) against Schema.Int
+    const findAppendWrong: Artifact.PortableArtifact = {
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [
+        xsEntry,
+        { _tag: 'Lit', value: 'wrong' },
+        { _tag: 'Call', op: { _tag: 'Core', id: 'arr.append' }, args: [0, 1] },
+        { _tag: 'Lit', value: true },
+        { _tag: 'Rows', fold: 'find', over: { _tag: 'List', list: 2 }, where: 3, set: [] },
+      ],
+    }
+    expect(
+      await failOf(Artifact.decodeExpr(findAppendWrong, { env: Env, result: Schema.Int })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+
+    // Rows.any(arr.append(xs, "wrong"), x => Ord.gt(x, 0)) refuses bound read claiming Int
+    const intIface = JSON.parse(JSON.stringify(await run(Artifact.schemaInterface(Schema.Int))))
+    const foldOverAppendWrong: Artifact.PortableArtifact = {
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [
+        xsEntry,
+        { _tag: 'Lit', value: 'wrong' },
+        { _tag: 'Call', op: { _tag: 'Core', id: 'arr.append' }, args: [0, 1] },
+        { _tag: 'Path', segments: [], bound: 0, read: intIface },
+        { _tag: 'Lit', value: 0 },
+        { _tag: 'Call', op: { _tag: 'Core', id: 'ord.gt' }, args: [3, 4] },
+        { _tag: 'Rows', fold: 'any', over: { _tag: 'List', list: 2 }, where: 5, set: [] },
+      ],
+    }
+    expect(
+      await failOf(Artifact.decodeExpr(foldOverAppendWrong, { env: Env, result: Schema.Boolean })),
+    ).toMatchObject({ _tag: 'ArtifactClaimError', fact: 'read' })
+
+    // Positive: arr.at(arr.append(xs, 99), 0) succeeds and evaluates properly.
+    const atAppendGood: Artifact.PortableArtifact = {
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [
+        xsEntry,
+        { _tag: 'Lit', value: 99 },
+        { _tag: 'Call', op: { _tag: 'Core', id: 'arr.append' }, args: [0, 1] },
+        { _tag: 'Lit', value: 0 },
+        { _tag: 'Call', op: { _tag: 'Core', id: 'arr.at' }, args: [2, 3] },
+      ],
+    }
+    const decGood = await run(Artifact.decodeExpr(atAppendGood, { env: Env, result: Schema.Int }))
+    expect(
+      Expr.evaluate(decGood, {
+        row: { xs: [], ys: [], rows: [], checkedRows: [], mixedTuple: ['s'] },
+      }),
+    ).toBe(99)
+  })
+
+  it('refuses arr.at and folds over Rows.patch with ill-typed replacement or struct-level checks, and rejects TupleWithRest', async () => {
+    const rowsEntry = (await run(Artifact.encodeExpr(Expr.in(Env, ({ row }) => row.rows))))
+      .nodes[0]!
+    const checkedRowsEntry = (
+      await run(Artifact.encodeExpr(Expr.in(Env, ({ row }) => row.checkedRows)))
+    ).nodes[0]!
+    const tupleEntry = (await run(Artifact.encodeExpr(Expr.in(Env, ({ row }) => row.mixedTuple))))
+      .nodes[0]!
+
+    // arr.at(Rows.patch(rows, set: [['a', "wrong"]]), 0) against Row
+    const atPatchWrong: Artifact.PortableArtifact = {
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [
+        rowsEntry,
+        { _tag: 'Lit', value: 'wrong' },
+        {
+          _tag: 'Rows',
+          fold: 'patch',
+          over: { _tag: 'List', list: 0 },
+          set: [['a', 1]],
+        },
+        { _tag: 'Lit', value: 0 },
+        { _tag: 'Call', op: { _tag: 'Core', id: 'arr.at' }, args: [2, 3] },
+      ],
+    }
+    expect(
+      await failOf(Artifact.decodeExpr(atPatchWrong, { env: Env, result: Row })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+
+    // arr.at(Rows.patch(checkedRows, set: [['a', 999]]), 0) against CheckedRow (breaks a <= b)
+    const atPatchChecked: Artifact.PortableArtifact = {
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [
+        checkedRowsEntry,
+        { _tag: 'Lit', value: 999 },
+        {
+          _tag: 'Rows',
+          fold: 'patch',
+          over: { _tag: 'List', list: 0 },
+          set: [['a', 1]],
+        },
+        { _tag: 'Lit', value: 0 },
+        { _tag: 'Call', op: { _tag: 'Core', id: 'arr.at' }, args: [2, 3] },
+      ],
+    }
+    expect(
+      await failOf(Artifact.decodeExpr(atPatchChecked, { env: Env, result: CheckedRow })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+
+    // Positive: arr.at(Rows.patch(rows, set: [['a', 7]]), 0) against unchecked Row succeeds.
+    const atPatchGood: Artifact.PortableArtifact = {
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [
+        rowsEntry,
+        { _tag: 'Lit', value: 7 },
+        {
+          _tag: 'Rows',
+          fold: 'patch',
+          over: { _tag: 'List', list: 0 },
+          set: [['a', 1]],
+        },
+        { _tag: 'Lit', value: 0 },
+        { _tag: 'Call', op: { _tag: 'Core', id: 'arr.at' }, args: [2, 3] },
+      ],
+    }
+    const decPatch = await run(Artifact.decodeExpr(atPatchGood, { env: Env, result: Row }))
+    expect(
+      Expr.evaluate(decPatch, {
+        row: { xs: [], ys: [], rows: [{ a: 1, b: 2 }], checkedRows: [], mixedTuple: ['s'] },
+      }),
+    ).toEqual({ a: 7, b: 2 })
+
+    // TupleWithRest([String], [Int]): arr.at(mixedTuple, 0) cannot prove Schema.Int!
+    const atMixedTuple: Artifact.PortableArtifact = {
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [
+        tupleEntry,
+        { _tag: 'Lit', value: 0 },
+        { _tag: 'Call', op: { _tag: 'Core', id: 'arr.at' }, args: [0, 1] },
+      ],
+    }
+    expect(
+      await failOf(Artifact.decodeExpr(atMixedTuple, { env: Env, result: Schema.Int })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+  })
+})
+
+describe('F4: wrapper refinements preserved on Unknown, Union, and openSuspend', () => {
+  const NonZeroUnion = Schema.Union([Schema.Int, Schema.String]).check(
+    Schema.makeFilter(v => v !== 0, { title: 'nonZeroUnion' }),
+  )
+  const NonZeroUnknown = Schema.Unknown.check(
+    Schema.makeFilter(v => v !== 0, { title: 'nonZeroUnknown' }),
+  )
+  const NonNullNullOr = Schema.NullOr(Schema.Int).check(
+    Schema.makeFilter(v => v !== null, { title: 'nonNullRefined' }),
+  )
+  const Env = { row: Schema.Struct({ n: Schema.Int }) }
+
+  it('refuses literals and terms violating refinements attached to Union, Unknown, and NullOr', async () => {
+    const litZero: Artifact.PortableArtifact = {
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [{ _tag: 'Lit', value: 0 }],
+    }
+    const litOne: Artifact.PortableArtifact = {
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [{ _tag: 'Lit', value: 1 }],
+    }
+    const litNull: Artifact.PortableArtifact = {
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [{ _tag: 'Lit', value: null }],
+    }
+
+    expect(
+      await failOf(Artifact.decodeExpr(litZero, { env: Env, result: NonZeroUnion })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+    await run(Artifact.decodeExpr(litOne, { env: Env, result: NonZeroUnion }))
+
+    expect(
+      await failOf(Artifact.decodeExpr(litZero, { env: Env, result: NonZeroUnknown })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+    await run(Artifact.decodeExpr(litOne, { env: Env, result: NonZeroUnknown }))
+
+    expect(
+      await failOf(Artifact.decodeExpr(litNull, { env: Env, result: NonNullNullOr })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+
+    // Path and arithmetic terms cannot bypass Union-level refinements via astFits / byKind.
+    const pathWire = await run(Artifact.encodeExpr(Expr.in(Env, ({ row }) => row.n)))
+    expect(
+      await failOf(Artifact.decodeExpr(pathWire, { env: Env, result: NonZeroUnion })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+
+    const addWire = await run(Artifact.encodeExpr(Expr.in(Env, ({ row }) => Num.add(row.n, 1))))
+    expect(
+      await failOf(Artifact.decodeExpr(addWire, { env: Env, result: NonZeroUnion })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+  })
+
+  it('openSuspend preserves checks attached to a Union whose member is a Schema.suspend', async () => {
+    const SuspendedInt = Schema.suspend(() => Schema.Int)
+    const CheckedSuspendedUnion = Schema.Union([SuspendedInt, Schema.String]).check(
+      Schema.makeFilter(v => v !== 0, { title: 'checkedSuspendedUnion' }),
+    )
+    const PlainSuspendedUnion = Schema.Union([Schema.Int, Schema.String])
+    const UncheckedEnv = { row: Schema.Struct({ u: PlainSuspendedUnion }) }
+    const CheckedEnv = { row: Schema.Struct({ u: CheckedSuspendedUnion }) }
+
+    // Reading row.u from an unchecked union and decoding against CheckedEnv must refuse the
+    // read interface (openSuspend must not strip CheckedSuspendedUnion's checks!).
+    const wire = await run(Artifact.encodeExpr(Expr.in(UncheckedEnv, ({ row }) => row.u)))
+    const err = await failOf(Artifact.decodeExpr(wire, { env: CheckedEnv, result: Schema.Unknown }))
+    expect(err).toMatchObject({ _tag: 'ArtifactClaimError', fact: 'read', at: 'row.u' })
+  })
+})
+
+describe('F5: receiver-authority hold hydration, fail-closed canonicalization, and PlainPortableRecord precision', () => {
+  const Env = { row: Schema.Struct({ n: Schema.Int }) }
+
+  it('refuses unanchored hold descriptors in subexpressions and under Schema.Unknown results', async () => {
+    const forgedSubSet: Artifact.PortableArtifact = {
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [
+        { _tag: 'Lit', value: [['xs', false, false, { _tag: 'Set', element: null }]] },
+        { _tag: 'Lit', value: [1, 2] },
+        { _tag: 'Call', op: { _tag: 'Core', id: 'rec.make' }, args: [0, 1] },
+        { _tag: 'Lit', value: { xs: [1, 2] } },
+        { _tag: 'Call', op: { _tag: 'Core', id: 'eq.is' }, args: [2, 3] },
+      ],
+    }
+    expect(
+      await failOf(Artifact.decodeExpr(forgedSubSet, { env: Env, result: Schema.Boolean })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'schema' })
+
+    const forgedUnknownOpt: Artifact.PortableArtifact = {
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [
+        { _tag: 'Lit', value: [['x', false, false, { _tag: 'Option', inner: null }]] },
+        { _tag: 'Lit', value: 42 },
+        { _tag: 'Call', op: { _tag: 'Core', id: 'rec.make' }, args: [0, 1] },
+      ],
+    }
+    expect(
+      await failOf(Artifact.decodeExpr(forgedUnknownOpt, { env: Env, result: Schema.Unknown })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'schema' })
+  })
+
+  it('hydrateHoldPlan refuses when expected disagrees and fails closed on unhashable descriptors', () => {
+    const empty = new Map<string, KeyedConstructor>()
+    const expected = Option.getOrThrow(writePlanOf(Schema.Int.ast, [])).plan
+    // When expected is supplied and differs from raw, never fall back to hydrating raw!
+    expect(Option.isNone(hydrateHoldPlan({ _tag: 'Set', element: null }, empty, expected))).toBe(
+      true,
+    )
+
+    // Unhashable variant tag (-0 or NaN) must fail closed, never collide on ''!
+    const badNegZero = {
+      _tag: 'Variants',
+      tag: '_tag',
+      members: [[-0, { _tag: 'Set', element: null }]],
+    }
+    const badNaN = {
+      _tag: 'Variants',
+      tag: '_tag',
+      members: [[Number.NaN, { _tag: 'Set', element: null }]],
+    }
+    expect(Option.isNone(hydrateHoldPlan(badNegZero, empty))).toBe(true)
+    expect(Option.isNone(hydrateHoldPlan(badNaN, empty))).toBe(true)
+  })
+
+  it('PlainPortableRecord predicate rejects invalid nested values and cyclic plain objects directly', () => {
+    const isPortable = Schema.is(Artifact.PortableLiteral)
+    expect(isPortable({ a: 1, b: ['ok', null, true] })).toBe(true)
+    expect(isPortable({ a: new Date(0) })).toBe(false)
+    expect(isPortable({ a: -0 })).toBe(false)
+    expect(isPortable({ a: Number.NaN })).toBe(false)
+    expect(isPortable({ a: [new Set([1])] })).toBe(false)
+    const cyclic: Record<string, unknown> = {}
+    cyclic['self'] = cyclic
+    expect(isPortable(cyclic)).toBe(false)
   })
 })

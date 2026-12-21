@@ -87,17 +87,29 @@ export const boundJson = (
       return unreadable()
     }
     if (isArr) {
-      let length: number
+      let rawLength: unknown
       try {
-        length = (at as ReadonlyArray<unknown>).length
+        rawLength = Reflect.get(at, 'length')
       } catch {
         return unreadable()
       }
+      if (typeof rawLength !== 'number' || !Number.isSafeInteger(rawLength) || rawLength < 0) {
+        return unreadable()
+      }
+      if (rawLength > maxJsonValues - visited) {
+        return fail(
+          new ArtifactLimitError({
+            kind: 'nodes',
+            limit: maxJsonValues,
+            actual: visited + rawLength,
+          }),
+        )
+      }
       const out: Array<unknown> = []
-      for (let i = 0; i < length; i++) {
+      for (let i = 0; i < rawLength; i++) {
         let item: unknown
         try {
-          item = (at as ReadonlyArray<unknown>)[i]
+          item = Reflect.get(at, i)
         } catch {
           return unreadable()
         }

@@ -24,6 +24,8 @@ const unwrapNullable = (declared: SchemaAST.AST): SchemaAST.AST => {
  * lacks the field).
  */
 const openSuspend = (ast: SchemaAST.AST): SchemaAST.AST => {
+  // Keep a checked Suspend intact so wrapper refinements attached to it are not dropped.
+  if (SchemaAST.isSuspend(ast) && (ast.checks ?? []).length > 0) return ast
   const at = unwrapSuspend(ast)
   if (!SchemaAST.isUnion(at)) return at
   let changed = false
@@ -32,7 +34,17 @@ const openSuspend = (ast: SchemaAST.AST): SchemaAST.AST => {
     if (next !== member) changed = true
     return next
   })
-  return changed ? new SchemaAST.Union(types) : at
+  return changed
+    ? new SchemaAST.Union(
+        types,
+        at.options,
+        at.annotations,
+        at.checks,
+        at.encoding,
+        at.context,
+        at.encodingChecks,
+      )
+    : at
 }
 
 export const resolveRawSegments = (
@@ -84,9 +96,13 @@ export const resolveAstSegments = (
 
 export const arrayElementAst = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> => {
   const unwrapped = unwrapNullable(ast)
-  if (!SchemaAST.isArrays(unwrapped)) return Option.none()
-  const rest = unwrapped.rest[0]
-  return rest !== undefined ? Option.some(rest) : Option.none()
+  if (
+    !SchemaAST.isArrays(unwrapped) ||
+    unwrapped.elements.length > 0 ||
+    unwrapped.rest.length !== 1
+  )
+    return Option.none()
+  return Option.some(unwrapped.rest[0]!)
 }
 
 type InferredKind =
