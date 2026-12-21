@@ -7,9 +7,10 @@
  * `Unknown` that names why, and none of them answers differently from the
  * reference where it answers.
  */
-import { Option, Result, Schema } from 'effect'
+import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Expr, Node, Num, Ord, Path, Rec } from '@doeixd/metakit'
+import * as Artifact from '@doeixd/metakit/artifact'
 import * as Sql from '@doeixd/metakit/sql'
 import {
   codecRoundTrip,
@@ -35,6 +36,13 @@ const sum = Expr.in(Env.fields, ({ a, b }) => {
     Rec.get(point, p => p.y),
   )
 })
+// The same term, its record written out at each read.
+const twice = Expr.in(Env.fields, ({ a, b }) =>
+  Num.add(
+    Rec.get(Rec.make(Point, { x: a, y: Num.add(a, b) }), p => p.x),
+    Rec.get(Rec.make(Point, { x: a, y: Num.add(a, b) }), p => p.y),
+  ),
+)
 const made = Expr.in(Env.fields, ({ a, b }) => Rec.make(Point, { x: a, y: Num.add(a, b) }))
 const nested = Expr.in(Env.fields, ({ a, b }) =>
   Rec.make(Boxed, { at: Rec.make(Point, { x: a, y: Num.add(a, b) }), n: a }),
@@ -140,26 +148,39 @@ describe('a built record under the abstract checker and the solver', () => {
 })
 
 describe('a built record through the codec', () => {
-  it.each(names)('%s: the fingerprint, the printing and the answers survive', async name => {
-    await codecRoundTrip(terms[name].expr, { env: Env.fields, result: terms[name].result }, samples)
-  })
+  const sent = { ...terms, twice: { expr: twice, result: Schema.Number } }
+  /**
+   * The terms a decoder refuses, each still refused for this reason. An encoded
+   * `rec.make` carries each field's hold descriptor, and a sender's descriptor
+   * must not grant behaviour only a Schema grants, so a record built on the way
+   * and read back, which neither the result's Schema nor the environment's
+   * accounts for, is refused (row 296, order step 4). That step takes the
+   * descriptors out of the wire form: the three then round trip, the test of
+   * each goes red, and this table goes with it.
+   */
+  const refused: ReadonlySet<string> = new Set<keyof typeof sent>(['sum', 'deep', 'twice'])
+
+  it.each(Object.keys(sent) as ReadonlyArray<keyof typeof sent>)(
+    '%s: the fingerprint, the printing and the answers survive, or the decoder refuses it as known',
+    async name => {
+      const { expr, result } = sent[name]
+      const trip = codecRoundTrip(expr, { env: Env.fields, result }, samples)
+      if (!refused.has(name)) return void (await trip)
+      await expect(trip, `${name} decodes: take it out of \`refused\``).rejects.toMatchObject({
+        _tag: 'ArtifactDecodeError',
+        phase: 'schema',
+        detail: 'rec.make field "x" carries a hold descriptor with no matching receiver Schema',
+      })
+    },
+  )
 
   it('writes the record built once and read twice as one node', async () => {
-    const [{ nodes }, { nodes: again }] = await Promise.all([
-      codecRoundTrip(sum, { env: Env.fields, result: Schema.Number }, samples),
-      codecRoundTrip(
-        Expr.in(Env.fields, ({ a, b }) =>
-          Num.add(
-            Rec.get(Rec.make(Point, { x: a, y: Num.add(a, b) }), p => p.x),
-            Rec.get(Rec.make(Point, { x: a, y: Num.add(a, b) }), p => p.y),
-          ),
-        ),
-        { env: Env.fields, result: Schema.Number },
-        samples,
-      ),
-    ])
+    const [once, again] = await Promise.all(
+      [sum, twice].map(expr => Effect.runPromise(Artifact.encodeExpr(expr))),
+    )
     // The table holds each distinct node once, so built twice or once it is the same table.
-    expect(again).toBe(nodes)
+    expect(again).toEqual(once)
+    expect(once!.nodes.filter(node => JSON.stringify(node).includes('rec.make'))).toHaveLength(1)
   })
 })
 
