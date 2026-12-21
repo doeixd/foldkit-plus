@@ -10,15 +10,7 @@ import * as Sql from '@doeixd/metakit/sql'
 import { describe, expect, it } from 'vitest'
 import { define } from '../src/operation.js'
 import { readsAt, writesAt } from './footprintRoots.js'
-
-const Account = Schema.Struct({
-  id: Schema.String,
-  balance: Schema.Int,
-  reserved: Schema.Int,
-  status: Schema.Literals(['open', 'frozen']),
-  featureFlag: Schema.Boolean,
-  discount: Schema.NullOr(Schema.Int),
-})
+import { Account, AccountMachine } from './support/accountMachine.js'
 
 /** The Model the graph tests address, and the stored rows they bridge to it. */
 const shown = Path.forSchema(
@@ -32,36 +24,6 @@ const shown = Path.forSchema(
   }),
 )
 const noteField = Path.forSchema(Schema.Struct({ id: Schema.String, title: Schema.String }))
-
-const AccountMachine = Machine.make({
-  state: Account,
-  transitions: {
-    Withdraw: Transition.make({
-      state: Account,
-      input: Schema.Struct({ amount: Schema.Int }),
-      when: ({ state, input }) =>
-        Expr.all(
-          Eq.is(state.status, 'open'),
-          Num.gt(input.amount, 0),
-          Num.lte(input.amount, Num.sub(state.balance, state.reserved)),
-        ),
-      apply: ({ state, input }) => [
-        Transition.set(state.balance, Num.sub(state.balance, input.amount)),
-      ],
-    }),
-    Freeze: Transition.make({
-      state: Account,
-      input: Schema.Struct({}),
-      when: ({ state }) => Eq.is(state.status, 'open'),
-      apply: ({ state }) => [Transition.set(state.status, 'frozen')],
-    }),
-    AuditPing: Transition.make({
-      state: Account,
-      input: Schema.Struct({}),
-      apply: () => [],
-    }),
-  },
-})
 
 /** What each part of a readiness's refusal says, where it is not ready for one. */
 const details = <Env, A>(readiness: QueryReadiness<Env, A>) =>
