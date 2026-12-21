@@ -74,6 +74,28 @@ export default [
     tests,
   },
   {
+    name: 'the corpus leaves out the generated calls holding a lone surrogate',
+    edits: [
+      {
+        file: './corpus/build.ts',
+        find: '      surrogateSlots(encoded.success, environments),\n',
+        replace: '      [],\n',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a host takes text holding a lone surrogate',
+    edits: [
+      {
+        file: '../src/conformanceVectors.ts',
+        find: 'const inadmissible = inadmissibleText(value)',
+        replace: 'const inadmissible = inadmissibleText(value.toWellFormed())',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'the corpus leaves out the arms of different kinds',
     edits: [
       {

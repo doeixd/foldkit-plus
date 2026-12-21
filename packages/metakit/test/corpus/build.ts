@@ -11,6 +11,7 @@ import * as Build from '@doeixd/metakit/build'
 import * as Conformance from '@doeixd/metakit/conformance'
 import * as Language from '@doeixd/metakit/language'
 import { operands } from '../../src/conformanceSamples.js'
+import { holdsLoneSurrogate } from '../../src/portable.js'
 import { generate, type Env as FixtureEnv } from '../support/generate.js'
 import {
   boundary,
@@ -117,7 +118,37 @@ interface Broken {
   readonly path: string
   readonly value: unknown
   readonly shapes?: ReadonlyArray<Shape>
+  /** The call whose other slots it keeps: the first when not given. */
+  readonly call?: number
 }
+
+/** What `env` holds at `path`, unread: evaluation reads a lone surrogate there as U+FFFD. */
+const heldAt = (env: unknown, path: ReadonlyArray<string>): unknown =>
+  path.reduce<unknown>(
+    (held, key) =>
+      typeof held === 'object' && held !== null
+        ? Object.getOwnPropertyDescriptor(held, key)?.value
+        : undefined,
+    env,
+  )
+
+/**
+ * The calls a host must refuse where an environment holds a lone surrogate. A
+ * vector's slots are read as evaluation reads them, so none holds one; a host
+ * is handed the text itself (`docs/bundles.md`, "Slots").
+ */
+const surrogateSlots = (
+  bundle: Artifact.PortableBundle,
+  environments: ReadonlyArray<unknown>,
+): ReadonlyArray<Broken> =>
+  environments.flatMap((env, call) =>
+    bundle.slots.flatMap(({ path }): ReadonlyArray<Broken> => {
+      const value = heldAt(env, path)
+      return typeof value === 'string' && holdsLoneSurrogate(value)
+        ? [{ path: path.join('.'), value, call, shapes: [shapes.loneSurrogate] }]
+        : []
+    }),
+  )
 
 export const buildCorpus = Effect.gen(function* () {
   const cases: Array<CorpusCase> = []
@@ -132,7 +163,7 @@ export const buildCorpus = Effect.gen(function* () {
   ) => {
     const outside = broken.map(each => {
       drawn.drew(...(each.shapes ?? []))
-      return breakSlot(bundle, vectors[0]!, each.path, each.value)
+      return breakSlot(bundle, vectors[each.call ?? 0]!, each.path, each.value)
     })
     cases.push({
       name,
@@ -462,7 +493,7 @@ export const buildCorpus = Effect.gen(function* () {
       'fixture',
       encoded.success,
       Conformance.bundleVectors(expr, encoded.success, environments),
-      [],
+      surrogateSlots(encoded.success, environments),
     )
   }
 

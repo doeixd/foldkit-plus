@@ -39674,21 +39674,27 @@
           }
         },
         {
+          "slots": [-2, null, "�"],
+          "expected": {
+            "value": null
+          }
+        },
+        {
+          "slots": [-2, null, "Y'ls4"],
+          "expected": {
+            "value": null
+          }
+        },
+        {
+          "slots": [-2, null, "Y'ls4"],
+          "expected": {
+            "value": null
+          }
+        },
+        {
           "slots": [-2, null, "\ud800"],
           "expected": {
             "outsideProfile": "string: text \"\\ud800\" holds a lone surrogate"
-          }
-        },
-        {
-          "slots": [-2, null, "Y'ls4"],
-          "expected": {
-            "value": null
-          }
-        },
-        {
-          "slots": [-2, null, "Y'ls4"],
-          "expected": {
-            "value": null
           }
         }
       ]
@@ -40092,9 +40098,9 @@
           }
         },
         {
-          "slots": [null, 22, "oCrMePh", "\udc00"],
+          "slots": [null, 22, "oCrMePh", "�"],
           "expected": {
-            "outsideProfile": "text: text \"\\udc00\" holds a lone surrogate"
+            "value": null
           }
         },
         {
@@ -40110,9 +40116,9 @@
           }
         },
         {
-          "slots": [null, -18, "", "\ud800"],
+          "slots": [null, -18, "", "�"],
           "expected": {
-            "outsideProfile": "text: text \"\\ud800\" holds a lone surrogate"
+            "value": null
           }
         },
         {
@@ -40155,6 +40161,18 @@
           "slots": [-6, 11, "RZQ.JM$Y<", "h_#PhsZFV`"],
           "expected": {
             "value": true
+          }
+        },
+        {
+          "slots": [null, 22, "oCrMePh", "\udc00"],
+          "expected": {
+            "outsideProfile": "text: text \"\\udc00\" holds a lone surrogate"
+          }
+        },
+        {
+          "slots": [null, -18, "", "\ud800"],
+          "expected": {
+            "outsideProfile": "text: text \"\\ud800\" holds a lone surrogate"
           }
         }
       ]
@@ -42519,9 +42537,9 @@
       },
       "vectors": [
         {
-          "slots": ["\ud800"],
+          "slots": ["�"],
           "expected": {
-            "outsideProfile": "text: text \"\\ud800\" holds a lone surrogate"
+            "value": "�"
           }
         },
         {
@@ -42588,6 +42606,12 @@
           "slots": [","],
           "expected": {
             "value": ","
+          }
+        },
+        {
+          "slots": ["\ud800"],
+          "expected": {
+            "outsideProfile": "text: text \"\\ud800\" holds a lone surrogate"
           }
         }
       ]
@@ -43064,9 +43088,9 @@
       },
       "vectors": [
         {
-          "slots": [true, "oCrMePh", "\udc00"],
+          "slots": [true, "oCrMePh", "�"],
           "expected": {
-            "outsideProfile": "text: text \"\\udc00\" holds a lone surrogate"
+            "value": "__proto__oCrMePh"
           }
         },
         {
@@ -43094,9 +43118,9 @@
           }
         },
         {
-          "slots": [false, "_U~HCK", "\ud800"],
+          "slots": [false, "_U~HCK", "�"],
           "expected": {
-            "outsideProfile": "text: text \"\\ud800\" holds a lone surrogate"
+            "value": "�_U~HCK"
           }
         },
         {
@@ -43118,9 +43142,9 @@
           }
         },
         {
-          "slots": [false, "Y'ls4", "\ud800"],
+          "slots": [false, "Y'ls4", "�"],
           "expected": {
-            "outsideProfile": "text: text \"\\ud800\" holds a lone surrogate"
+            "value": "�Y'ls4"
           }
         },
         {
@@ -43133,6 +43157,24 @@
           "slots": [false, "Y'ls4", "a.b"],
           "expected": {
             "value": "a.bY'ls4"
+          }
+        },
+        {
+          "slots": [true, "oCrMePh", "\udc00"],
+          "expected": {
+            "outsideProfile": "text: text \"\\udc00\" holds a lone surrogate"
+          }
+        },
+        {
+          "slots": [false, "_U~HCK", "\ud800"],
+          "expected": {
+            "outsideProfile": "text: text \"\\ud800\" holds a lone surrogate"
+          }
+        },
+        {
+          "slots": [false, "Y'ls4", "\ud800"],
+          "expected": {
+            "outsideProfile": "text: text \"\\ud800\" holds a lone surrogate"
           }
         }
       ]
@@ -43252,27 +43294,33 @@
           }
         },
         {
+          "slots": ["�"],
+          "expected": {
+            "value": "�"
+          }
+        },
+        {
+          "slots": [","],
+          "expected": {
+            "value": ","
+          }
+        },
+        {
+          "slots": [","],
+          "expected": {
+            "value": ","
+          }
+        },
+        {
+          "slots": [","],
+          "expected": {
+            "value": ","
+          }
+        },
+        {
           "slots": ["\ud800"],
           "expected": {
             "outsideProfile": "text: text \"\\ud800\" holds a lone surrogate"
-          }
-        },
-        {
-          "slots": [","],
-          "expected": {
-            "value": ","
-          }
-        },
-        {
-          "slots": [","],
-          "expected": {
-            "value": ","
-          }
-        },
-        {
-          "slots": [","],
-          "expected": {
-            "value": ","
           }
         }
       ]
@@ -45673,9 +45721,9 @@
           }
         },
         {
-          "slots": ["\ud800"],
+          "slots": ["�"],
           "expected": {
-            "outsideProfile": "text: text \"\\ud800\" holds a lone surrogate"
+            "value": false
           }
         },
         {
@@ -45688,6 +45736,12 @@
           "slots": [","],
           "expected": {
             "value": false
+          }
+        },
+        {
+          "slots": ["\ud800"],
+          "expected": {
+            "outsideProfile": "text: text \"\\ud800\" holds a lone surrogate"
           }
         }
       ]
@@ -45878,9 +45932,9 @@
           }
         },
         {
-          "slots": ["\ud800"],
+          "slots": ["�"],
           "expected": {
-            "outsideProfile": "text: text \"\\ud800\" holds a lone surrogate"
+            "value": "�"
           }
         },
         {
@@ -45893,6 +45947,12 @@
           "slots": [","],
           "expected": {
             "value": ","
+          }
+        },
+        {
+          "slots": ["\ud800"],
+          "expected": {
+            "outsideProfile": "text: text \"\\ud800\" holds a lone surrogate"
           }
         }
       ]
@@ -48636,9 +48696,9 @@
       },
       "vectors": [
         {
-          "slots": ["\ud800"],
+          "slots": ["�"],
           "expected": {
-            "outsideProfile": "string: text \"\\ud800\" holds a lone surrogate"
+            "value": false
           }
         },
         {
@@ -48705,6 +48765,12 @@
           "slots": ["\n"],
           "expected": {
             "value": false
+          }
+        },
+        {
+          "slots": ["\ud800"],
+          "expected": {
+            "outsideProfile": "string: text \"\\ud800\" holds a lone surrogate"
           }
         }
       ]
@@ -49512,9 +49578,9 @@
           }
         },
         {
-          "slots": ["\udc00"],
+          "slots": ["�"],
           "expected": {
-            "outsideProfile": "string: text \"\\udc00\" holds a lone surrogate"
+            "value": "�"
           }
         },
         {
@@ -49527,6 +49593,12 @@
           "slots": ["4294967295"],
           "expected": {
             "value": "4294967295"
+          }
+        },
+        {
+          "slots": ["\udc00"],
+          "expected": {
+            "outsideProfile": "string: text \"\\udc00\" holds a lone surrogate"
           }
         }
       ]
@@ -49687,9 +49759,9 @@
       },
       "vectors": [
         {
-          "slots": ["\ud800"],
+          "slots": ["�"],
           "expected": {
-            "outsideProfile": "text: text \"\\ud800\" holds a lone surrogate"
+            "value": "�"
           }
         },
         {
@@ -49717,9 +49789,9 @@
           }
         },
         {
-          "slots": ["\ud800"],
+          "slots": ["�"],
           "expected": {
-            "outsideProfile": "text: text \"\\ud800\" holds a lone surrogate"
+            "value": "�"
           }
         },
         {
@@ -49756,6 +49828,18 @@
           "slots": [","],
           "expected": {
             "value": ","
+          }
+        },
+        {
+          "slots": ["\ud800"],
+          "expected": {
+            "outsideProfile": "text: text \"\\ud800\" holds a lone surrogate"
+          }
+        },
+        {
+          "slots": ["\ud800"],
+          "expected": {
+            "outsideProfile": "text: text \"\\ud800\" holds a lone surrogate"
           }
         }
       ]
@@ -50149,9 +50233,9 @@
           }
         },
         {
-          "slots": [false, "\ud800", ","],
+          "slots": [false, "�", ","],
           "expected": {
-            "outsideProfile": "string: text \"\\ud800\" holds a lone surrogate"
+            "value": "\u0001"
           }
         },
         {
@@ -50176,6 +50260,18 @@
           "slots": [false, "Od32y/+", " "],
           "expected": {
             "value": "\u0001"
+          }
+        },
+        {
+          "slots": [false, "", "�"],
+          "expected": {
+            "value": "a"
+          }
+        },
+        {
+          "slots": [false, "\ud800", ","],
+          "expected": {
+            "outsideProfile": "string: text \"\\ud800\" holds a lone surrogate"
           }
         },
         {
@@ -50499,9 +50595,9 @@
           }
         },
         {
-          "slots": ["\udc00"],
+          "slots": ["�"],
           "expected": {
-            "outsideProfile": "string: text \"\\udc00\" holds a lone surrogate"
+            "value": "�"
           }
         },
         {
@@ -50538,6 +50634,12 @@
           "slots": ["Y'ls4"],
           "expected": {
             "value": "Y'ls4"
+          }
+        },
+        {
+          "slots": ["\udc00"],
+          "expected": {
+            "outsideProfile": "string: text \"\\udc00\" holds a lone surrogate"
           }
         }
       ]
@@ -50860,9 +50962,9 @@
           }
         },
         {
-          "slots": ["\ud800"],
+          "slots": ["�"],
           "expected": {
-            "outsideProfile": "text: text \"\\ud800\" holds a lone surrogate"
+            "value": "a\"4L$"
           }
         },
         {
@@ -50917,6 +51019,12 @@
           "slots": [","],
           "expected": {
             "value": "a\"4L$"
+          }
+        },
+        {
+          "slots": ["\ud800"],
+          "expected": {
+            "outsideProfile": "text: text \"\\ud800\" holds a lone surrogate"
           }
         }
       ]
@@ -57246,33 +57354,39 @@
           }
         },
         {
+          "slots": ["�"],
+          "expected": {
+            "value": "�"
+          }
+        },
+        {
+          "slots": [","],
+          "expected": {
+            "value": ","
+          }
+        },
+        {
+          "slots": [","],
+          "expected": {
+            "value": ","
+          }
+        },
+        {
+          "slots": [","],
+          "expected": {
+            "value": ","
+          }
+        },
+        {
+          "slots": [","],
+          "expected": {
+            "value": ","
+          }
+        },
+        {
           "slots": ["\udc00"],
           "expected": {
             "outsideProfile": "text: text \"\\udc00\" holds a lone surrogate"
-          }
-        },
-        {
-          "slots": [","],
-          "expected": {
-            "value": ","
-          }
-        },
-        {
-          "slots": [","],
-          "expected": {
-            "value": ","
-          }
-        },
-        {
-          "slots": [","],
-          "expected": {
-            "value": ","
-          }
-        },
-        {
-          "slots": [","],
-          "expected": {
-            "value": ","
           }
         }
       ]
@@ -57424,6 +57538,12 @@
           }
         },
         {
+          "slots": ["Y'ls4", "�"],
+          "expected": {
+            "value": false
+          }
+        },
+        {
           "slots": ["Y'ls4", "\ud800"],
           "expected": {
             "outsideProfile": "text: text \"\\ud800\" holds a lone surrogate"
@@ -57488,9 +57608,9 @@
           }
         },
         {
-          "slots": ["\udc00"],
+          "slots": ["�"],
           "expected": {
-            "outsideProfile": "text: text \"\\udc00\" holds a lone surrogate"
+            "value": "�"
           }
         },
         {
@@ -57539,6 +57659,12 @@
           "slots": [","],
           "expected": {
             "value": ","
+          }
+        },
+        {
+          "slots": ["\udc00"],
+          "expected": {
+            "outsideProfile": "text: text \"\\udc00\" holds a lone surrogate"
           }
         }
       ]
@@ -59682,9 +59808,9 @@
           }
         },
         {
-          "slots": ["\udc00"],
+          "slots": ["�"],
           "expected": {
-            "outsideProfile": "text: text \"\\udc00\" holds a lone surrogate"
+            "value": "�J_Y{)=q@9t"
           }
         },
         {
@@ -59739,6 +59865,12 @@
           "slots": [","],
           "expected": {
             "value": ",J_Y{)=q@9t"
+          }
+        },
+        {
+          "slots": ["\udc00"],
+          "expected": {
+            "outsideProfile": "text: text \"\\udc00\" holds a lone surrogate"
           }
         }
       ]
@@ -60313,9 +60445,9 @@
           }
         },
         {
-          "slots": [false, "Y'ls4", "\ud800"],
+          "slots": [false, "Y'ls4", "�"],
           "expected": {
-            "outsideProfile": "text: text \"\\ud800\" holds a lone surrogate"
+            "value": true
           }
         },
         {
@@ -60352,6 +60484,12 @@
           "slots": [true, "", " "],
           "expected": {
             "value": true
+          }
+        },
+        {
+          "slots": [false, "Y'ls4", "\ud800"],
+          "expected": {
+            "outsideProfile": "text: text \"\\ud800\" holds a lone surrogate"
           }
         }
       ]
@@ -60844,9 +60982,9 @@
           }
         },
         {
-          "slots": [94, "\udc00"],
+          "slots": [94, "�"],
           "expected": {
-            "outsideProfile": "string: text \"\\udc00\" holds a lone surrogate"
+            "value": 1
           }
         },
         {
@@ -60883,6 +61021,12 @@
           "slots": [-2, "Y'ls4"],
           "expected": {
             "value": 5
+          }
+        },
+        {
+          "slots": [94, "\udc00"],
+          "expected": {
+            "outsideProfile": "string: text \"\\udc00\" holds a lone surrogate"
           }
         }
       ]
@@ -62641,9 +62785,9 @@
       },
       "vectors": [
         {
-          "slots": ["", "\ud800"],
+          "slots": ["", "�"],
           "expected": {
-            "outsideProfile": "text: text \"\\ud800\" holds a lone surrogate"
+            "value": true
           }
         },
         {
@@ -62710,6 +62854,12 @@
           "slots": ["Y'ls4", ","],
           "expected": {
             "value": true
+          }
+        },
+        {
+          "slots": ["", "\ud800"],
+          "expected": {
+            "outsideProfile": "text: text \"\\ud800\" holds a lone surrogate"
           }
         }
       ]
@@ -65576,21 +65726,27 @@
           }
         },
         {
+          "slots": ["�"],
+          "expected": {
+            "value": "�"
+          }
+        },
+        {
+          "slots": [","],
+          "expected": {
+            "value": ","
+          }
+        },
+        {
+          "slots": [","],
+          "expected": {
+            "value": ","
+          }
+        },
+        {
           "slots": ["\udc00"],
           "expected": {
             "outsideProfile": "text: text \"\\udc00\" holds a lone surrogate"
-          }
-        },
-        {
-          "slots": [","],
-          "expected": {
-            "value": ","
-          }
-        },
-        {
-          "slots": [","],
-          "expected": {
-            "value": ","
           }
         }
       ]
@@ -66243,9 +66399,9 @@
           }
         },
         {
-          "slots": [false, "", "\ud800"],
+          "slots": [false, "", "�"],
           "expected": {
-            "outsideProfile": "text: text \"\\ud800\" holds a lone surrogate"
+            "value": " a "
           }
         },
         {
@@ -66276,6 +66432,12 @@
           "slots": [false, "", "-1"],
           "expected": {
             "value": " a "
+          }
+        },
+        {
+          "slots": [false, "", "\ud800"],
+          "expected": {
+            "outsideProfile": "text: text \"\\ud800\" holds a lone surrogate"
           }
         }
       ]

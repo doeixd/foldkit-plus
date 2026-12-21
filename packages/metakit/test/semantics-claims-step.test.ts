@@ -837,8 +837,8 @@ describe('§7 the profile metakit/safe-int-k3@1', () => {
     ) as { cases: ReadonlyArray<{ vectors: ReadonlyArray<{ expected: Record<string, unknown> }> }> }
     const vectors = corpus.cases.flatMap(each => each.vectors.map(v => v.expected))
 
-    it('the corpus holds 7,311 calls', () => {
-      expect(vectors).toHaveLength(7311)
+    it('the corpus holds 7,338 calls', () => {
+      expect(vectors).toHaveLength(7338)
     })
 
     it('an expression gives a value, null, or a refusal; only unsafe-integer occurs as a reason in the corpus', () => {

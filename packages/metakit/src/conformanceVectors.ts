@@ -119,9 +119,10 @@ const recordOf = (record: unknown): EmittedRecord => {
  * from the environment as evaluation reads a path, and the reference's answer.
  * Give each environment as values of the rule's Schemas (`{ state, input,
  * supplied }` for a transition), so the step's input check sees a real input;
- * a slot value the host refuses (a NUL, a lone surrogate) answers
- * `outsideProfile` before the rule runs. A step refused for its input or
- * supplied value answers `outsideProfile` too.
+ * a slot value the host refuses (a NUL) answers `outsideProfile` before the
+ * rule runs. A lone surrogate is read as U+FFFD, as evaluation reads it, so no
+ * vector holds one: write the call a host refuses with `slotProblem`. A step
+ * refused for its input or supplied value answers `outsideProfile` too.
  */
 export function bundleVectors<Env>(
   rule: Expr<Env, unknown>,
