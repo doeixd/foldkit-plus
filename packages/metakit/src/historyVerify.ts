@@ -1,8 +1,4 @@
-/**
- * `History.verify`: reruns a `History<M>` or `Decoded<M>` against any `Runner`,
- * keeping identity apart from execution, enforcing a finite budget, tracking
- * taint, and minting `Verified<M>` only when `passed` holds.
- */
+/** `History.verify`: reruns a history against any `Runner` with finite budget and taint tracking. */
 import { Effect, Match, Option, Result } from 'effect'
 import { dispatched } from './loweredStep.js'
 import { isClientArm } from './machineTypes.js'
@@ -13,7 +9,7 @@ import { resolveBudget } from './historyBudget.js'
 import { hashAny } from './historyEncode.js'
 import { findRedactedPlacesInStart } from './historyFlow.js'
 import { buildHistoryValueCodec } from './historyRedact.js'
-import { resolveRequiredForeign } from './historyRecord.js'
+import { containsMutableBuiltin, resolveRequiredForeign } from './historyRecord.js'
 import type { AuthoredFor } from './historySignature.js'
 import {
   brandVerified,
@@ -57,7 +53,7 @@ import {
   writeTargetPaths,
 } from './historyWitness.js'
 
-/** Result of internal `verifySegment` with final state, taint, and exact budget usage. */
+/** Internal `verifySegment` result with final state, taint, and budget usage. */
 interface SegmentVerification<M extends AnyMachine> {
   readonly verification: Verification<M>
   readonly finalState: StateOf<M>
@@ -66,7 +62,7 @@ interface SegmentVerification<M extends AnyMachine> {
   readonly evaluationsUsed: number
 }
 
-/** Internal: verify one segment with optional inherited taint and exact budget accounting. */
+/** Internal: verify one segment with optional inherited taint and budget accounting. */
 export const verifySegment = <M extends AnyMachine, R = never>(
   machine: M,
   history: History<M> | Decoded<M> | AuthoredFor<M>,
@@ -195,16 +191,20 @@ export const verifySegment = <M extends AnyMachine, R = never>(
         if (Option.isNone(resolved)) return pack(base)
         const hashed = yield* hashAny(machine, h).pipe(Effect.result)
         if (Result.isFailure(hashed)) return pack(base)
+        const hasMutable = containsMutableBuiltin(h)
         return pack({
           identity,
           run,
           verified: Option.some(
-            brandVerified<M>({
-              history: h,
-              hash: hashed.success,
-              target: runner.target,
-              foreignIdentities: resolved.value,
-            }),
+            brandVerified<M>(
+              {
+                history: h,
+                hash: hashed.success,
+                target: runner.target,
+                foreignIdentities: resolved.value,
+              },
+              hasMutable ? sealed => snapshotHistory(sealed, machine) : undefined,
+            ),
           ),
         })
       })

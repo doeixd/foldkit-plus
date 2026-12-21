@@ -184,7 +184,7 @@ interface KeyedWriteBranch {
 }
 
 /** Return typed keyed-write descriptors for every `Arr.keyed` branch of `ast` matching `keyField`. */
-export const keyedBranchesForField = (
+const keyedBranchesForField = (
   ast: SchemaAST.AST,
   keyField: string,
 ): ReadonlyArray<KeyedWriteBranch> => {
@@ -218,7 +218,7 @@ const unwrapKeyOptionAst = (ast: SchemaAST.AST): SchemaAST.AST => {
 }
 
 /** Whether `keyValue` conforms to `branch`'s declared key domain and identity rules. */
-export const keyMatchesBranch = (branch: KeyedWriteBranch, keyValue: unknown): boolean => {
+const keyMatchesBranch = (branch: KeyedWriteBranch, keyValue: unknown): boolean => {
   if (branch.structured !== undefined) {
     return branch.structured.encode(keyValue) !== undefined
   }
@@ -280,6 +280,32 @@ export const astAtWritePath = (
   return current
 }
 
+/**
+ * Resolve every keyed collection branch matching `write`'s path, key field,
+ * key domain, and (for `keyed-field` / `keyed-field-delete`) non-key field
+ * validity against the SAME branch descriptor (H3/H4).
+ */
+export const matchingKeyedBranches = (
+  stateAst: SchemaAST.AST,
+  write: Extract<
+    ObservedWrite,
+    { readonly kind: 'keyed-remove' | 'keyed-insert' | 'keyed-field' | 'keyed-field-delete' }
+  >,
+): ReadonlyArray<KeyedWriteBranch> => {
+  const target = astAtWritePath(stateAst, write.path)
+  if (target === undefined) return []
+  return keyedBranchesForField(target, write.key.field).filter(b => {
+    if (!keyMatchesBranch(b, write.key.value)) return false
+    if (write.kind === 'keyed-field') {
+      return !b.keyFields.has(write.field) && childFieldAst(b.rowAst, write.field) !== undefined
+    }
+    if (write.kind === 'keyed-field-delete') {
+      return !b.keyFields.has(write.field) && isDeletableFieldAst(b.rowAst, write.field)
+    }
+    return true
+  })
+}
+
 /** Resolve the target Schema AST for an `ObservedWrite`'s `value` field. */
 export const writeValueAst = (
   stateAst: SchemaAST.AST,
@@ -289,19 +315,15 @@ export const writeValueAst = (
     return astAtWritePath(stateAst, w.path)
   }
   if (w.kind === 'keyed-field') {
-    const listAst = astAtWritePath(stateAst, w.path)
-    if (listAst === undefined) return undefined
     const matches: Array<SchemaAST.AST> = []
-    for (const b of keyedBranchesForField(listAst, w.key.field)) {
+    for (const b of matchingKeyedBranches(stateAst, w)) {
       const f = childFieldAst(b.rowAst, w.field)
       if (f !== undefined) matches.push(f)
     }
     return mergeUnionMatches(matches)
   }
   if (w.kind === 'keyed-insert') {
-    const listAst = astAtWritePath(stateAst, w.path)
-    if (listAst === undefined) return undefined
-    return mergeUnionMatches(keyedBranchesForField(listAst, w.key.field).map(b => b.rowAst))
+    return mergeUnionMatches(matchingKeyedBranches(stateAst, w).map(b => b.rowAst))
   }
   return undefined
 }
@@ -341,35 +363,10 @@ export const isValidWritePlace = (stateAst: SchemaAST.AST, write: ObservedWrite)
       return target !== undefined && hasCollectionBranch(target)
     }
     case 'keyed-remove':
-    case 'keyed-insert': {
-      const target = astAtWritePath(stateAst, write.path)
-      return (
-        target !== undefined &&
-        keyedBranchesForField(target, write.key.field).some(b =>
-          keyMatchesBranch(b, write.key.value),
-        )
-      )
-    }
-    case 'keyed-field': {
-      const target = astAtWritePath(stateAst, write.path)
-      if (target === undefined) return false
-      return keyedBranchesForField(target, write.key.field).some(
-        b =>
-          keyMatchesBranch(b, write.key.value) &&
-          !b.keyFields.has(write.field) &&
-          childFieldAst(b.rowAst, write.field) !== undefined,
-      )
-    }
-    case 'keyed-field-delete': {
-      const target = astAtWritePath(stateAst, write.path)
-      if (target === undefined) return false
-      return keyedBranchesForField(target, write.key.field).some(
-        b =>
-          keyMatchesBranch(b, write.key.value) &&
-          !b.keyFields.has(write.field) &&
-          isDeletableFieldAst(b.rowAst, write.field),
-      )
-    }
+    case 'keyed-insert':
+    case 'keyed-field':
+    case 'keyed-field-delete':
+      return matchingKeyedBranches(stateAst, write).length > 0
     default:
       return write satisfies never
   }

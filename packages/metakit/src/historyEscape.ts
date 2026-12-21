@@ -342,15 +342,23 @@ export const escapeWireValue = (
   ancestors.add(value)
   try {
     if (Array.isArray(value)) {
-      return value.map((item, i) =>
-        escapeWireValue(
-          item,
-          ast !== undefined ? childElementAst(ast, i) : undefined,
-          depth + 1,
-          ancestors,
-          allowNonPlain,
-        ),
-      )
+      if (!allowNonPlain && Object.getPrototypeOf(value) !== Array.prototype) {
+        throw new Error('non-plain array cannot be wire-encoded')
+      }
+      const len = value.length
+      const out: Array<unknown> = []
+      for (let i = 0; i < len; i++) {
+        out.push(
+          escapeWireValue(
+            value[i],
+            ast !== undefined ? childElementAst(ast, i) : undefined,
+            depth + 1,
+            ancestors,
+            allowNonPlain,
+          ),
+        )
+      }
+      return out
     }
     if (!isPlainRecord(value)) {
       if (allowNonPlain) return value

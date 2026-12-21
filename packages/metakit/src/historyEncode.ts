@@ -1,7 +1,4 @@
-/**
- * History JSON encoding (`encode`, `encodeValue`) and `metakit/history@1`
- * content hashing (`hash`, `hashAny`).
- */
+/** History JSON encoding (`encode`, `encodeValue`) and `metakit/history@1` hashing. */
 import { BigDecimal, Effect, Match, Option, Redacted, Schema, SchemaAST } from 'effect'
 import { digest, type Digest, type Hashable, type Unhashable } from './hash.js'
 import { encodeNonFinite, WIRE_ESCAPE_ID, WIRE_UNDEFINED } from './loweredObservedTable.js'
@@ -79,7 +76,15 @@ export const sanitizeValue = (
         onSome: inner => ({ _tag: 'Some' as const, value: recur(inner) }),
       })
     }
-    if (Array.isArray(value)) return value.map(recur)
+    if (Array.isArray(value)) {
+      if (options.rejectNonPlain && Object.getPrototypeOf(value) !== Array.prototype) {
+        throw new Error('non-plain array cannot be wire-encoded')
+      }
+      const len = value.length
+      const out: Array<unknown> = []
+      for (let i = 0; i < len; i++) out.push(recur(value[i]))
+      return out
+    }
     if (!options.rejectNonPlain) {
       if (value instanceof Map)
         return new Map(Array.from(value.entries(), ([k, v]) => [recur(k), recur(v)]))
@@ -133,14 +138,18 @@ const encodePins = (pins: Pins): Hashable => ({
   ),
 })
 
-/** Replace any live `Redacted` values and normalize `Option` wrappers into canonical wire form. */
+/** Replace live `Redacted` values and normalize `Option` wrappers into wire form. */
 export const sanitizeObservedWrites = (
   _stateAst: SchemaAST.AST,
   writes: ReadonlyArray<ObservedWrite>,
-): ReadonlyArray<ObservedWrite> =>
-  writes.map(w =>
-    'value' in w ? { ...w, value: sanitizeValue(w.value, { preserveOption: false }) } : w,
-  )
+): ReadonlyArray<ObservedWrite> => {
+  const out: Array<ObservedWrite> = []
+  for (let i = 0; i < writes.length; i++) {
+    const w = writes[i]!
+    out.push('value' in w ? { ...w, value: sanitizeValue(w.value, { preserveOption: false }) } : w)
+  }
+  return out
+}
 
 const encodeWriteTargetValue = (targetAst: SchemaAST.AST | undefined, raw: unknown): Hashable => {
   if (targetAst === undefined) {
@@ -494,18 +503,14 @@ export const encode = <M extends AnyMachine>(
     }
   })
 
-/** Internal: hash any history (including `Recorded` for segment chaining and `Verified`). */
+/** Internal: hash any history (including `Recorded`). */
 export const hashAny = <M extends AnyMachine>(
   machine: M,
   history: History<M> | Decoded<M>,
 ): Effect.Effect<Digest<'history'>, HistoryEncodeError | HistorySchemaError | Unhashable> =>
   Effect.flatMap(encodeValue(machine, history), wire => digest(HISTORY_DOMAIN, wire))
 
-/**
- * Content hash (`metakit/history@1`) of an `Authored`, `Generated`, `Witness`,
- * `Decoded`, or `Verified` history over its canonical wire form.
- * Refuses `Recorded` histories and unbranded `{ history, hash }` objects at runtime.
- */
+/** Content hash (`metakit/history@1`) of a history or `Verified` certificate. Refuses `Recorded` and unverified objects. */
 export const hash = <M extends AnyMachine>(
   machine: M,
   history: Authored<M> | Generated<M> | Witness<M> | Decoded<M> | Verified<M>,

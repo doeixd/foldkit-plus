@@ -25,7 +25,7 @@ import { create, protoOf } from './platform.js'
 import { isRedactedMarker } from './redactedMarker.js'
 import { classFields, mapOf, redactedInner, representationOf } from './wholeCheckForms.js'
 import { HistorySchemaError } from './historyTypes.js'
-
+import { type RecursAst, withContextAndChecks } from './historyBudget.js'
 import {
   childElementAst,
   childFieldAst,
@@ -389,18 +389,6 @@ const unionAllowsString = (ast: SchemaAST.AST, seen = new Set<SchemaAST.AST>()):
   return false
 }
 
-interface Recurs {
-  readonly recur: (recur: (ast: SchemaAST.AST) => SchemaAST.AST) => SchemaAST.AST
-}
-
-const withContextAndChecks = (decl: SchemaAST.AST, source: SchemaAST.AST): SchemaAST.AST =>
-  source.checks !== undefined || source.context !== undefined
-    ? Object.assign(create(protoOf(decl)), decl, {
-        ...(source.checks !== undefined ? { checks: source.checks } : {}),
-        ...(source.context !== undefined ? { context: source.context } : {}),
-      })
-    : decl
-
 interface RewriteMemos {
   readonly compat: Map<SchemaAST.AST, SchemaAST.AST>
   readonly strict: Map<SchemaAST.AST, SchemaAST.AST>
@@ -522,7 +510,7 @@ const rewriteAst = (
   if ('recur' in ast) {
     const childStrict = SchemaAST.isUnion(ast) ? inStringUnion || unionAllowsString(ast) : false
     // cast: Effect AST nodes expose `recur` at runtime; Suspend's recur is lazy.
-    const made = (ast as unknown as Recurs).recur(child =>
+    const made = (ast as unknown as RecursAst).recur(child =>
       rewriteAst(child, memos, allowMarkers, childStrict),
     )
     memo.set(ast, made)

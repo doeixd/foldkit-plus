@@ -1,10 +1,4 @@
-/**
- * Core types, brands, errors, and runner contracts for MetaKit histories.
- *
- * A `History<M>` is branded with a module-private symbol that only in-process
- * constructors set. Decoding bytes yields `Decoded<M>`, which lacks the brand
- * and is rejected at compile time by `replay`, `cut`, and `adopt`.
- */
+/** Core types, brands, errors, and runner contracts for MetaKit histories. */
 import { Context, Data, Effect, Option, Schema } from 'effect'
 import type { Digest, HashDomain } from './hash.js'
 import type {
@@ -272,11 +266,7 @@ export interface TargetIdentity {
 
 declare const VerifiedBrand: unique symbol
 
-/**
- * A passing verification certificate carrying the decoded history, its hash,
- * the runner's target identity, and the foreign implementation identities.
- * Cannot be passed to `replay`, `cut`, or `adopt`.
- */
+/** Passing verification certificate carrying the decoded history, hash, target, and foreign identities. */
 export interface Verified<M> {
   readonly [VerifiedBrand]: true
   readonly history: Decoded<M>
@@ -288,13 +278,21 @@ export interface Verified<M> {
 const verifiedHashes = new WeakMap<object, Digest<'history'>>()
 
 /** Internal: construct a frozen, branded `Verified<M>` certificate with an immutable hash binding. */
-export const brandVerified = <M>(data: Omit<Verified<M>, typeof VerifiedBrand>): Verified<M> => {
+export const brandVerified = <M>(
+  data: Omit<Verified<M>, typeof VerifiedBrand>,
+  cloneHistory?: (h: Decoded<M>) => Decoded<M>,
+): Verified<M> => {
+  const sealed = data.history
   const out = {
-    history: data.history,
     hash: data.hash,
-    target: data.target,
+    target: Option.map(data.target, t => Object.freeze({ id: t.id, version: t.version })),
     foreignIdentities: Object.freeze({ ...data.foreignIdentities }),
   }
+  Object.defineProperty(out, 'history', {
+    enumerable: true,
+    configurable: false,
+    get: cloneHistory !== undefined ? () => cloneHistory(sealed) : () => sealed,
+  })
   Object.freeze(out)
   verifiedHashes.set(out, data.hash)
   return out as Verified<M>
@@ -312,10 +310,7 @@ export interface VerifyBudget {
   readonly evaluations: number
 }
 
-/**
- * The budget `verify` uses when it is given none: far above any history a
- * test writes, and finite, so a run that loops ends `Exceeded`.
- */
+/** Default finite budget for `verify`. */
 export const DEFAULT_BUDGET: VerifyBudget = Object.freeze({
   steps: 10_000,
   evaluations: 1_000_000,

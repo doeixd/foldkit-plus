@@ -12,7 +12,13 @@ import * as History from '@doeixd/metakit/history'
 import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
+import { digest } from '../src/hash.js'
+import { hashAny, sanitizeObservedWrites } from '../src/historyEncode.js'
 import { escapeWireValue } from '../src/historyEscape.js'
+import { isValidWritePlace } from '../src/historyFlow.js'
+import { encodeExprCore } from '../src/historySchema.js'
+import { HISTORY_DOMAIN } from '../src/historyTypes.js'
+import { HeldListId } from '../src/pathStore.js'
 import { collectRedactedPaths, isRedactedTarget } from '../src/redactedFlow.js'
 
 const DECODE: History.DecodeOptions = { maxBytes: 1_000_000, maxDepth: 64 }
@@ -521,6 +527,17 @@ describe('History outside reader + security review fixes', () => {
         )
         expect(Result.isFailure(res), `expected refusal for ${JSON.stringify(write)}`).toBe(true)
       }
+
+      // Direct isValidWritePlace guard check: keyed-field on plain Array is refused
+      expect(
+        isValidWritePlace(S.ast, {
+          kind: 'keyed-field',
+          path: ['items'],
+          key: { field: 'id', value: 'a' },
+          field: 'n',
+          value: 2,
+        }),
+      ).toBe(false)
 
       // Honest delete on optionalKey is still accepted
       const okDelete = structuredClone(base)
@@ -1798,6 +1815,751 @@ describe('History outside reader + security review fixes', () => {
       const encoded = await Effect.runPromise(History.encode(M, hNonEnum))
       expect(encoded).not.toContain('leaked')
       expect(JSON.parse(encoded).entries[0].command.message).toEqual({ ok: 1 })
+    })
+  })
+
+  describe('Round 2 confirming review fixes (H1–H4, M1–M2, L1–L2)', () => {
+    it('Round2-H1: snapshots expression trees and schema-directed payloads once at ingress so nested throwing/flipping getters produce typed HistoryEncodeError', async () => {
+      const S = Schema.Struct({ n: Schema.Int })
+      const M = Machine.make({
+        state: S,
+        transitions: {
+          Add: Transition.make({
+            state: S,
+            input: Schema.Struct({ by: Schema.Int }),
+            supplied: { tok: Schema.String },
+            apply: ({ state, input }) => [Transition.set(state.n, Num.add(state.n, input.by))],
+          }),
+        },
+      })
+
+      // Codex exact counterexample: throwing getter on expr.node._tag
+      const throwingTagNode: Record<string, unknown> = {}
+      Object.defineProperty(throwingTagNode, '_tag', {
+        enumerable: true,
+        get() {
+          throw new Error('unreadable node')
+        },
+      })
+      const badInvHistory = {
+        _tag: 'Authored',
+        format: History.FORMAT,
+        mode: 'host',
+        start: { n: 1 },
+        invariants: [{ node: throwingTagNode }],
+        entries: [],
+      } as unknown as History.Decoded<typeof M>
+
+      const exTag = await Effect.runPromiseExit(History.encode(M, badInvHistory))
+      expect(Exit.isFailure(exTag)).toBe(true)
+      if (Exit.isFailure(exTag)) {
+        expect(Cause.hasDies(exTag.cause)).toBe(false)
+        const err = Cause.findErrorOption(exTag.cause)
+        expect(Option.isSome(err)).toBe(true)
+        if (Option.isSome(err)) {
+          expect(err.value._tag).toBe('HistoryEncodeError')
+          if (err.value._tag === 'HistoryEncodeError') expect(err.value.phase).toBe('expr')
+        }
+      }
+
+      // Direct encodeExprCore call on throwing node also produces typed HistoryEncodeError (no Defect)
+      const exDirect = await Effect.runPromiseExit(
+        encodeExprCore(
+          { node: throwingTagNode } as unknown as History.StatePredicate<typeof M>,
+          [],
+        ),
+      )
+      expect(Exit.isFailure(exDirect)).toBe(true)
+      if (Exit.isFailure(exDirect)) {
+        expect(Cause.hasDies(exDirect.cause)).toBe(false)
+        const err = Cause.findErrorOption(exDirect.cause)
+        expect(Option.isSome(err)).toBe(true)
+        if (Option.isSome(err)) expect(err.value._tag).toBe('HistoryEncodeError')
+      }
+
+      // Nested throwing getter inside If.cond
+      const badNestedExpr = {
+        node: {
+          _tag: 'If',
+          cond: throwingTagNode,
+          then: { _tag: 'Lit', value: true },
+          otherwise: { _tag: 'Lit', value: false },
+        },
+      }
+      const badNestedHistory = {
+        ...badInvHistory,
+        invariants: [badNestedExpr],
+      } as unknown as History.Decoded<typeof M>
+      const exNested = await Effect.runPromiseExit(History.encode(M, badNestedHistory))
+      expect(Exit.isFailure(exNested)).toBe(true)
+      if (Exit.isFailure(exNested)) {
+        expect(Cause.hasDies(exNested.cause)).toBe(false)
+        const err = Cause.findErrorOption(exNested.cause)
+        expect(Option.isSome(err)).toBe(true)
+        if (Option.isSome(err)) expect(err.value._tag).toBe('HistoryEncodeError')
+      }
+
+      // Flipping getter on Path.segments inside invariant is read once
+      let segReads = 0
+      const flippingPathNode: Record<string, unknown> = {
+        _tag: 'Path',
+        ast: Option.none(),
+      }
+      Object.defineProperty(flippingPathNode, 'segments', {
+        enumerable: true,
+        get() {
+          segReads++
+          return segReads === 1 ? ['n'] : ['secret']
+        },
+      })
+      const flipExprHistory = {
+        ...badInvHistory,
+        invariants: [
+          {
+            node: {
+              _tag: 'Call',
+              op: { _tag: 'Core', id: 'eq' },
+              args: [flippingPathNode, { _tag: 'Lit', value: 1 }],
+            },
+          },
+        ],
+      } as unknown as History.Decoded<typeof M>
+      await Effect.runPromiseExit(History.encode(M, flipExprHistory))
+      expect(segReads).toBe(1)
+
+      // Throwing getter inside Sent.input, Sent.supplied, and start produces typed HistoryEncodeError
+      const throwingInput: Record<string, unknown> = {}
+      Object.defineProperty(throwingInput, 'by', {
+        enumerable: true,
+        get() {
+          throw new Error('input getter exploded')
+        },
+      })
+      const badInputHistory = {
+        _tag: 'Authored',
+        format: History.FORMAT,
+        mode: 'host',
+        start: { n: 1 },
+        invariants: [],
+        entries: [
+          {
+            command: { _tag: 'Sent', arm: 'Add', input: throwingInput, supplied: { tok: 'ok' } },
+            expect: { _tag: 'Admitted', predicates: [], emitted: Option.none() },
+          },
+        ],
+      } as unknown as History.Decoded<typeof M>
+      const exInput = await Effect.runPromiseExit(History.encode(M, badInputHistory))
+      expect(Exit.isFailure(exInput)).toBe(true)
+      if (Exit.isFailure(exInput)) {
+        expect(Cause.hasDies(exInput.cause)).toBe(false)
+        const err = Cause.findErrorOption(exInput.cause)
+        expect(Option.isSome(err)).toBe(true)
+        if (Option.isSome(err)) expect(err.value._tag).toBe('HistoryEncodeError')
+      }
+
+      // Flipping Proxy inside Sent.input is read once at ingress before Schema.encodeSync
+      let proxyReads = 0
+      const flippingProxyInput = new Proxy(
+        { by: 2 },
+        {
+          get(target, prop, receiver) {
+            if (prop === 'by') {
+              proxyReads++
+              return proxyReads === 1 ? 2 : 999
+            }
+            return Reflect.get(target, prop, receiver)
+          },
+        },
+      )
+      const proxyHistory = {
+        _tag: 'Authored',
+        format: History.FORMAT,
+        mode: 'host',
+        start: { n: 1 },
+        invariants: [],
+        entries: [
+          {
+            command: {
+              _tag: 'Sent',
+              arm: 'Add',
+              input: flippingProxyInput,
+              supplied: { tok: 'ok' },
+            },
+            expect: { _tag: 'Admitted', predicates: [], emitted: Option.none() },
+          },
+        ],
+      } as unknown as History.Decoded<typeof M>
+      const encProxy = await Effect.runPromise(History.encode(M, proxyHistory))
+      expect(proxyReads).toBe(1)
+      expect(JSON.parse(encProxy).entries[0].command.input).toEqual({ by: 2 })
+    })
+
+    it('Round2-H2: Verified certificates isolate mutable Date/URL/Map/Set in start, Class fields, writes, and emitted values', async () => {
+      class Stamp extends Schema.Class<Stamp>('Round2Stamp')({
+        when: Schema.Date,
+        note: Schema.String,
+      }) {}
+      const S = Schema.Struct({
+        at: Schema.Date,
+        link: Schema.URL,
+        tags: Sets.of(Schema.String),
+        counts: Schema.ReadonlyMap(Schema.String, Schema.Int),
+        stamp: Stamp,
+      })
+      const M = Machine.make({
+        state: S,
+        transitions: {
+          Touch: Transition.make({
+            state: S,
+            input: Schema.Struct({ nextAt: Schema.Date }),
+            apply: ({ state, input }) => [Transition.set(state.at, input.nextAt)],
+            emits: ({ input }) => [Transition.emit('Logged', { ts: input.nextAt })],
+          }),
+        },
+      })
+
+      const t0 = new Date('2026-01-01T00:00:00.000Z')
+      const t1 = new Date('2026-02-02T12:30:00.000Z')
+      const t2 = new Date('2026-03-03T15:45:00.000Z')
+      const start = {
+        at: t0,
+        link: new URL('https://metakit.example/start'),
+        tags: new Set(['alpha', 'beta']),
+        counts: new Map([['k', 7]]),
+        stamp: new Stamp({ when: new Date('2026-01-15T00:00:00.000Z'), note: 'ok' }),
+      }
+
+      const authored = History.author(M, start)
+        .send(
+          M.transitions.Touch,
+          { nextAt: t1 },
+          History.Expect.exact({
+            _tag: 'Admitted',
+            writes: [{ kind: 'path', path: ['at'], value: t1 }],
+            emitted: [{ _tag: 'Logged', ts: t1 }],
+          }),
+        )
+        .send(
+          M.transitions.Touch,
+          { nextAt: t2 },
+          History.Expect.admitted({ emitted: [{ _tag: 'Logged', ts: t2 }] }),
+        )
+        .done()
+      const json = await Effect.runPromise(History.encode(M, authored))
+      const decoded = await Effect.runPromise(History.decode(M, json, DECODE))
+      const ver = await Effect.runPromise(
+        History.verify(M, decoded, History.runner, { budget: BUDGET }),
+      )
+      expect(ver.run._tag).toBe('Agreed')
+      expect(Option.isSome(ver.verified)).toBe(true)
+      if (Option.isNone(ver.verified)) return
+
+      const cert = ver.verified.value
+      const beforeHash = cert.hash
+      const snap1 = cert.history
+      expect(snap1.start.stamp instanceof Stamp).toBe(true)
+
+      // Attempt every built-in mutation on the returned certificate history (direct & prototype .call)
+      snap1.start.at.setTime(0)
+      Date.prototype.setTime.call(snap1.start.at, 12345)
+      snap1.start.link.href = 'https://evil.example/pwned'
+      ;(snap1.start.tags as Set<string>).clear()
+      ;(snap1.start.counts as Map<string, number>).clear()
+      snap1.start.stamp.when.setTime(0)
+      if (snap1._tag === 'Authored') {
+        const exp0 = snap1.entries[0]!.expect
+        if (exp0._tag === 'Exact' && exp0.outcome._tag === 'Admitted') {
+          const w0 = exp0.outcome.writes[0]
+          if (w0 && 'value' in w0 && w0.value instanceof Date) w0.value.setTime(0)
+          exp0.outcome.emitted[0]!.ts.setTime(0)
+        }
+        const exp1 = snap1.entries[1]!.expect
+        if (exp1._tag === 'Admitted' && Option.isSome(exp1.emitted)) {
+          exp1.emitted.value[0]!.ts.setTime(0)
+        }
+      }
+
+      // Subsequent reads still return the exact original verified values
+      const snap2 = cert.history
+      expect(snap2.start.at.toISOString()).toBe('2026-01-01T00:00:00.000Z')
+      expect(snap2.start.link.href).toBe('https://metakit.example/start')
+      expect([...snap2.start.tags]).toEqual(['alpha', 'beta'])
+      expect([...snap2.start.counts.entries()]).toEqual([['k', 7]])
+      expect(snap2.start.stamp instanceof Stamp).toBe(true)
+      expect(snap2.start.stamp.when.toISOString()).toBe('2026-01-15T00:00:00.000Z')
+      if (snap2._tag === 'Authored') {
+        const exp0 = snap2.entries[0]!.expect
+        if (exp0._tag === 'Exact' && exp0.outcome._tag === 'Admitted') {
+          const w0 = exp0.outcome.writes[0]
+          if (w0 && 'value' in w0) {
+            expect((w0.value as Date).toISOString()).toBe('2026-02-02T12:30:00.000Z')
+          }
+          expect(exp0.outcome.emitted[0]!.ts.toISOString()).toBe('2026-02-02T12:30:00.000Z')
+        }
+        const exp1 = snap2.entries[1]!.expect
+        if (exp1._tag === 'Admitted' && Option.isSome(exp1.emitted)) {
+          expect(exp1.emitted.value[0]!.ts.toISOString()).toBe('2026-03-03T15:45:00.000Z')
+        }
+      }
+
+      // Certificate hash and canonical re-encode remain intact and valid
+      expect(await Effect.runPromise(History.hash(M, cert))).toBe(beforeHash)
+      expect(await Effect.runPromise(History.hash(M, cert.history))).toBe(beforeHash)
+      expect(
+        Result.isSuccess(await Effect.runPromise(Effect.result(History.encode(M, cert.history)))),
+      ).toBe(true)
+    })
+
+    it('Round2-H3: keyed-field and keyed-field-delete correlate key domain, mutability, and value schema on the same union branch', async () => {
+      const RowA = Schema.Struct({
+        id: Schema.Int,
+        v: Schema.String,
+        opt: Schema.optionalKey(Schema.String),
+      })
+      const RowB = Schema.Struct({
+        id: Schema.String,
+        v: Schema.Int,
+        opt: Schema.Int,
+      })
+
+      for (const [label, rowsSchema] of [
+        ['A-then-B', Schema.Union([Arr.keyed(RowA, r => r.id), Arr.keyed(RowB, r => r.id)])],
+        ['B-then-A', Schema.Union([Arr.keyed(RowB, r => r.id), Arr.keyed(RowA, r => r.id)])],
+      ] as const) {
+        const S = Schema.Struct({ rows: rowsSchema })
+        const M = Machine.make({
+          state: S,
+          transitions: {
+            Noop: Transition.make({ state: S, input: Schema.Struct({}), apply: () => [] }),
+          },
+        })
+        const r0 = Result.getOrThrow(
+          History.recording(M, {
+            rows: Keyed.make(
+              Arr.keyed(RowA, r => r.id),
+              [{ id: 1, v: 'init' }],
+            ),
+          }),
+        )
+        const r1 = Result.getOrThrow(History.record(r0, { _tag: 'Noop', input: {} }))
+        const base = JSON.parse(
+          await Effect.runPromise(
+            History.encode(M, await Effect.runPromise(History.finish(r1.recording))),
+          ),
+        )
+
+        // Codex exact cross-branch attacks: key from A + value from B, key from B + value from A,
+        // and keyed-field-delete on B's required `opt` field using B's string key
+        const crossBranchBad = [
+          {
+            kind: 'keyed-field',
+            path: ['rows'],
+            key: { field: 'id', value: 1 },
+            field: 'v',
+            value: 42,
+          },
+          {
+            kind: 'keyed-field',
+            path: ['rows'],
+            key: { field: 'id', value: 'a' },
+            field: 'v',
+            value: 'bad',
+          },
+          {
+            kind: 'keyed-field-delete',
+            path: ['rows'],
+            key: { field: 'id', value: 'a' },
+            field: 'opt',
+          },
+        ]
+        for (const w of crossBranchBad) {
+          const wire = structuredClone(base)
+          wire.entries[0].outcome.writes = [w]
+          const res = await Effect.runPromise(
+            Effect.result(History.decode(M, JSON.stringify(wire), DECODE)),
+          )
+          expect(
+            Result.isFailure(res),
+            `[${label}] cross-branch write should be refused: ${JSON.stringify(w)}`,
+          ).toBe(true)
+        }
+
+        // Same-branch writes succeed in both union orders
+        const sameBranchGood = [
+          {
+            kind: 'keyed-field',
+            path: ['rows'],
+            key: { field: 'id', value: 1 },
+            field: 'v',
+            value: 'ok',
+          },
+          {
+            kind: 'keyed-field',
+            path: ['rows'],
+            key: { field: 'id', value: 'a' },
+            field: 'v',
+            value: 42,
+          },
+          {
+            kind: 'keyed-field-delete',
+            path: ['rows'],
+            key: { field: 'id', value: 1 },
+            field: 'opt',
+          },
+        ]
+        const okWire = structuredClone(base)
+        okWire.entries[0].outcome.writes = sameBranchGood
+        expect(
+          Result.isSuccess(
+            await Effect.runPromise(
+              Effect.result(History.decode(M, JSON.stringify(okWire), DECODE)),
+            ),
+          ),
+          `[${label}] same-branch writes should succeed`,
+        ).toBe(true)
+      }
+    })
+
+    it('Round2-H4: verify rejects malformed non-array containers instead of silently normalizing to []', async () => {
+      const S = Schema.Struct({ n: Schema.Int })
+      const M = Machine.make({
+        state: S,
+        transitions: {
+          Inc: Transition.make({
+            state: S,
+            input: Schema.Struct({}),
+            apply: ({ state }) => [Transition.set(state.n, Num.add(state.n, 1))],
+          }),
+        },
+      })
+
+      const validEmpty = History.author(M, { n: 1 }).done()
+      const okVer = await Effect.runPromise(
+        History.verify(M, validEmpty, History.runner, { budget: BUDGET }),
+      )
+      expect(okVer.run._tag).toBe('Agreed')
+      expect(Option.isSome(okVer.verified)).toBe(true)
+
+      const malformedCases: ReadonlyArray<readonly [string, unknown]> = [
+        ['authored invariants: {}', { ...validEmpty, invariants: {} }],
+        ['authored entries: {}', { ...validEmpty, entries: {} }],
+        [
+          'expect.predicates: {}',
+          {
+            ...validEmpty,
+            entries: [
+              {
+                command: { _tag: 'Sent', arm: 'Inc', input: {}, supplied: {} },
+                expect: { _tag: 'Admitted', predicates: {}, emitted: Option.none() },
+              },
+            ],
+          },
+        ],
+        [
+          'expect.emitted: Some({})',
+          {
+            ...validEmpty,
+            entries: [
+              {
+                command: { _tag: 'Sent', arm: 'Inc', input: {}, supplied: {} },
+                expect: { _tag: 'Admitted', predicates: [], emitted: Option.some({}) },
+              },
+            ],
+          },
+        ],
+        [
+          'outcome.writes: {}',
+          {
+            ...validEmpty,
+            entries: [
+              {
+                command: { _tag: 'Sent', arm: 'Inc', input: {}, supplied: {} },
+                expect: {
+                  _tag: 'Exact',
+                  outcome: { _tag: 'Admitted', writes: {}, emitted: [] },
+                },
+              },
+            ],
+          },
+        ],
+        [
+          'outcome.emitted: {}',
+          {
+            ...validEmpty,
+            entries: [
+              {
+                command: { _tag: 'Sent', arm: 'Inc', input: {}, supplied: {} },
+                expect: {
+                  _tag: 'Exact',
+                  outcome: { _tag: 'Admitted', writes: [], emitted: {} },
+                },
+              },
+            ],
+          },
+        ],
+        [
+          'write.path: {}',
+          {
+            ...validEmpty,
+            entries: [
+              {
+                command: { _tag: 'Sent', arm: 'Inc', input: {}, supplied: {} },
+                expect: {
+                  _tag: 'Exact',
+                  outcome: {
+                    _tag: 'Admitted',
+                    writes: [{ kind: 'path', path: {}, value: 2 }],
+                    emitted: [],
+                  },
+                },
+              },
+            ],
+          },
+        ],
+      ]
+
+      for (const [label, forged] of malformedCases) {
+        const ver = await Effect.runPromise(
+          History.verify(M, forged as History.Decoded<typeof M>, History.runner, {
+            budget: BUDGET,
+          }),
+        )
+        expect(ver.run._tag, `${label} must fail verification`).toBe('Failed')
+        expect(Option.isNone(ver.verified), `${label} must never mint Verified`).toBe(true)
+      }
+    })
+
+    it('Round2-M1: refuses Array subclasses with inherited toJSON and copies plain arrays by index without calling .map()', async () => {
+      const S = Schema.Struct({ n: Schema.Int })
+      const M = Machine.make({ state: S, transitions: {} })
+
+      class Payload extends Array<unknown> {
+        toJSON() {
+          return 'inherited'
+        }
+      }
+
+      const evilTop = new Payload(1, 2)
+      const evilNested = { items: new Payload(3, 4) }
+
+      // escapeWireValue directly refuses Array subclass
+      expect(() => escapeWireValue(evilTop)).toThrow(/non-plain array/)
+
+      // History.encode refuses Array subclass in Raw.message, nested in Raw.message, and Raw.supplied
+      for (const rawCmd of [
+        { message: evilTop },
+        { message: evilNested },
+        { message: { ok: 1 }, supplied: evilTop },
+      ]) {
+        const h = History.author(M, { n: 1 })
+          .sendRaw(rawCmd, History.Expect.refused('UnknownMessage'))
+          .done()
+        const enc = await Effect.runPromise(Effect.result(History.encode(M, h)))
+        expect(Result.isFailure(enc)).toBe(true)
+        if (Result.isFailure(enc)) expect(enc.failure._tag).toBe('HistoryEncodeError')
+      }
+
+      // Genuine plain array with shadowed .map and non-enumerable .toJSON is copied by index safely
+      const tamperedArr = [1, 2]
+      let mapCalled = false
+      Object.defineProperty(tamperedArr, 'map', {
+        enumerable: false,
+        value: () => {
+          mapCalled = true
+          return 'hijacked'
+        },
+      })
+      Object.defineProperty(tamperedArr, 'toJSON', {
+        enumerable: false,
+        value: () => 'hijacked-json',
+      })
+      const hTampered = History.author(M, { n: 1 })
+        .sendRaw({ message: tamperedArr }, History.Expect.refused('UnknownMessage'))
+        .done()
+      const encTampered = await Effect.runPromise(History.encode(M, hTampered))
+      expect(mapCalled).toBe(false)
+      expect(encTampered).not.toContain('hijacked')
+      expect(JSON.parse(encTampered).entries[0].command.message).toEqual([1, 2])
+
+      // sanitizeObservedWrites also avoids calling tampered .map()
+      const tamperedWrites = [{ kind: 'path' as const, path: ['n'], value: 2 }]
+      let writesMapCalled = false
+      Object.defineProperty(tamperedWrites, 'map', {
+        enumerable: false,
+        value: () => {
+          writesMapCalled = true
+          return []
+        },
+      })
+      const sanitized = sanitizeObservedWrites(S.ast, tamperedWrites)
+      expect(writesMapCalled).toBe(false)
+      expect(sanitized).toHaveLength(1)
+    })
+
+    it('Round2-M2: keyed snapshot restoration fails loudly on mismatched keyField or rebuild refusal, and handles keyed unions in both orders', async () => {
+      class ItemA extends Schema.Class<ItemA>('Round2ItemA')({
+        n: Schema.Int,
+      }) {}
+      class ItemB extends Schema.Class<ItemB>('Round2ItemB')({
+        label: Schema.String,
+      }) {}
+      const RowA = Schema.Struct({ aId: Schema.String, item: ItemA })
+      const RowB = Schema.Struct({ bId: Schema.String, item: ItemB })
+      const KeyedA = Arr.keyed(RowA, r => r.aId)
+      const KeyedB = Arr.keyed(RowB, r => r.bId)
+      const WrongKeyed = Arr.keyed(Schema.Struct({ zId: Schema.String }), r => r.zId)
+
+      // 1. Mismatched keyField HeldList fails verification instead of silently keeping original value
+      const SingleS = Schema.Struct({ rows: KeyedA })
+      const SingleM = Machine.make({ state: SingleS, transitions: {} })
+      const mismatched = {
+        _tag: 'Authored',
+        format: History.FORMAT,
+        mode: 'host',
+        start: { rows: Keyed.make(WrongKeyed, [{ zId: 'z1' }]) },
+        invariants: [],
+        entries: [],
+      } as unknown as History.Decoded<typeof SingleM>
+      const verMismatch = await Effect.runPromise(
+        History.verify(SingleM, mismatched, History.runner, { budget: BUDGET }),
+      )
+      expect(verMismatch.run._tag).toBe('Failed')
+      expect(Option.isNone(verMismatch.verified)).toBe(true)
+
+      // 2. HeldList whose rebuild returns a real Refusal fails verification instead of keeping original value
+      const rowA1 = { aId: 'a1', item: new ItemA({ n: 1 }) }
+      const honestList = Keyed.make(KeyedA, [rowA1])
+      const realRefusal = honestList.rebuild([rowA1, rowA1])
+      const refusingList = {
+        [HeldListId]: true,
+        keyField: 'aId',
+        size: honestList.size,
+        whole: honestList.whole,
+        toArray: () => honestList.toArray(),
+        at: (i: number) => honestList.at(i),
+        keyOf: (v: unknown) => honestList.keyOf(v),
+        get: (k: unknown) => honestList.get(k),
+        indexOf: (k: unknown) => honestList.indexOf(k),
+        replace: (k: unknown, r: unknown) => honestList.replace(k, r),
+        remove: (k: unknown) => honestList.remove(k),
+        append: (r: unknown) => honestList.append(r),
+        setAt: (i: number, r: unknown) => honestList.setAt(i, r),
+        move: (k: unknown, i: number) => honestList.move(k, i),
+        pinOf: honestList.pinOf,
+        rebuild: () => realRefusal,
+      }
+      const badRebuildHistory = {
+        _tag: 'Authored',
+        format: History.FORMAT,
+        mode: 'host',
+        start: { rows: refusingList },
+        invariants: [],
+        entries: [],
+      } as unknown as History.Decoded<typeof SingleM>
+      const verRefused = await Effect.runPromise(
+        History.verify(SingleM, badRebuildHistory, History.runner, { budget: BUDGET }),
+      )
+      expect(verRefused.run._tag).toBe('Failed')
+      expect(Option.isNone(verRefused.verified)).toBe(true)
+
+      // 3. Union of two keyed collections with different key fields restores second branch in both orders
+      for (const [label, rowsUnion] of [
+        ['A-then-B', Schema.Union([KeyedA, KeyedB])],
+        ['B-then-A', Schema.Union([KeyedB, KeyedA])],
+      ] as const) {
+        const UnionS = Schema.Struct({ rows: rowsUnion })
+        const UnionM = Machine.make({ state: UnionS, transitions: {} })
+        const h = History.author(UnionM, {
+          rows: Keyed.make(KeyedB, [{ bId: 'b1', item: new ItemB({ label: 'ok' }) }]),
+        }).done()
+        const dec = await Effect.runPromise(
+          History.decode(UnionM, await Effect.runPromise(History.encode(UnionM, h)), DECODE),
+        )
+        const ver = await Effect.runPromise(
+          History.verify(UnionM, dec, History.runner, { budget: BUDGET }),
+        )
+        expect(ver.run._tag, `[${label}] should agree`).toBe('Agreed')
+        expect(Option.isSome(ver.verified), `[${label}] should mint Verified`).toBe(true)
+        if (Option.isSome(ver.verified)) {
+          const rows = (
+            ver.verified.value.history.start.rows as Keyed.Keyed<
+              Schema.Schema.Type<typeof RowB>,
+              'bId'
+            >
+          ).toArray()
+          expect(rows[0]!.item instanceof ItemB, `[${label}] row item must be restored ItemB`).toBe(
+            true,
+          )
+          expect(Object.isFrozen(rows[0]!.item)).toBe(true)
+        }
+      }
+    })
+
+    it('Round2-L1: frozen finite Authored & 2-segment Recorded chain fixtures preserve exact digests and chain links', async () => {
+      const S = Schema.Struct({ n: Schema.Int, label: Schema.String })
+      const M = Machine.make({
+        state: S,
+        transitions: {
+          Add: Transition.make({
+            state: S,
+            input: Schema.Struct({ by: Schema.Int }),
+            apply: ({ state, input }) => [Transition.set(state.n, Num.add(state.n, input.by))],
+          }),
+        },
+      })
+
+      // Frozen pre-change finite Authored wire JSON (byte-identical to pre-8c4b4b48d format)
+      const frozenAuthoredJson =
+        '{"_tag":"Authored","format":"metakit-history@1","mode":"host","start":{"n":10,"label":"init"},"invariants":[],"entries":[{"command":{"_tag":"Sent","arm":"Add","input":{"by":5},"supplied":{}},"expect":{"_tag":"Admitted","predicates":[],"emitted":{"_tag":"None"}}}]}'
+      const expectedAuthDigest = await Effect.runPromise(
+        digest(HISTORY_DOMAIN, JSON.parse(frozenAuthoredJson)),
+      )
+      const decAuth = await Effect.runPromise(History.decode(M, frozenAuthoredJson, DECODE))
+      expect(await Effect.runPromise(History.encode(M, decAuth))).toBe(frozenAuthoredJson)
+      expect(await Effect.runPromise(History.hash(M, decAuth))).toBe(expectedAuthDigest)
+
+      // 2-segment Recorded chain: segment 1's `previous` carries segment 0's exact digest
+      const r0 = Result.getOrThrow(History.recording(M, { n: 0, label: 'seg' }))
+      const s1 = Result.getOrThrow(History.record(r0, { _tag: 'Add', input: { by: 3 } }))
+      const seg0 = await Effect.runPromise(History.finish(s1.recording))
+      const seg0Json = await Effect.runPromise(History.encode(M, seg0))
+      const seg0ExpectedDigest = await Effect.runPromise(
+        digest(HISTORY_DOMAIN, JSON.parse(seg0Json)),
+      )
+      const seg0Hash = await Effect.runPromise(hashAny(M, seg0))
+      expect(seg0Hash).toBe(seg0ExpectedDigest)
+
+      const r1 = Result.getOrThrow(
+        History.recording(M, s1.recording.state, { previous: Option.some(seg0Hash) }),
+      )
+      const s2 = Result.getOrThrow(History.record(r1, { _tag: 'Add', input: { by: 4 } }))
+      const seg1 = await Effect.runPromise(History.finish(s2.recording))
+      const seg1Json = await Effect.runPromise(History.encode(M, seg1))
+
+      // Round-trip both segments through decode and confirm chain link and digest stability
+      const decSeg0 = await Effect.runPromise(History.decode(M, seg0Json, DECODE))
+      const decSeg1 = await Effect.runPromise(History.decode(M, seg1Json, DECODE))
+      expect(await Effect.runPromise(hashAny(M, decSeg0))).toBe(seg0ExpectedDigest)
+      expect(decSeg1._tag).toBe('Recorded')
+      if (decSeg1._tag === 'Recorded') {
+        expect(decSeg1.previous).toEqual(Option.some(seg0ExpectedDigest))
+      }
+
+      // Policy for historical non-finite values: legacy v1 "NaN" decodes to NaN,
+      // re-hashes via canonical metakit/NonFinite (distinct from ambiguous string "NaN").
+      const NumOrStrS = Schema.Struct({ v: Schema.Union([Schema.Number, Schema.String]) })
+      const NumOnlyS = Schema.Struct({ v: Schema.Number })
+      const NumOrStrM = Machine.make({ state: NumOrStrS, transitions: {} })
+      const NumOnlyM = Machine.make({ state: NumOnlyS, transitions: {} })
+      const legacyNanJson =
+        '{"_tag":"Authored","format":"metakit-history@1","mode":"host","start":{"v":"NaN"},"invariants":[],"entries":[]}'
+      const decNum = await Effect.runPromise(History.decode(NumOnlyM, legacyNanJson, DECODE))
+      const decStr = await Effect.runPromise(History.decode(NumOrStrM, legacyNanJson, DECODE))
+      const hashNum = await Effect.runPromise(History.hash(NumOnlyM, decNum))
+      const hashStr = await Effect.runPromise(History.hash(NumOrStrM, decStr))
+      expect(Object.is(decNum.start.v, Number.NaN)).toBe(true)
+      expect(decStr.start.v).toBe('NaN')
+      expect(hashNum).not.toBe(hashStr)
     })
   })
 })

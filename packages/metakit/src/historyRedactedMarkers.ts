@@ -1,12 +1,16 @@
 /**
- * Redacted markers in a segment's state: where a wire marker stands for a
- * redacted value (`normalizeRedactedMarkers`), and whether a migration node
- * reads through one (`findNonIdentityRedactedRead`). Split from
- * `historyMigrate.ts`, which crosses segments with them.
+ * Redacted marker normalization and read-once encode ingress snapshotting.
  */
 import { Option, Redacted, Result, Schema, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
 import { absenceOf, readHeld } from './build.js'
+import {
+  copyArrayOnce,
+  type RecursAst,
+  snapshotCoreExpr,
+  snapshotPayloadOnce,
+  withContextAndChecks,
+} from './historyBudget.js'
 import {
   isNullOrRedacted,
   isOptionOfRedacted,
@@ -125,18 +129,6 @@ export const findNonIdentityRedactedRead = (
   })
 }
 
-interface Recurs {
-  readonly recur: (recur: (ast: SchemaAST.AST) => SchemaAST.AST) => SchemaAST.AST
-}
-
-const withContextAndChecks = (decl: SchemaAST.AST, source: SchemaAST.AST): SchemaAST.AST =>
-  source.checks !== undefined || source.context !== undefined
-    ? Object.assign(create(protoOf(decl)), decl, {
-        ...(source.checks !== undefined ? { checks: source.checks } : {}),
-        ...(source.context !== undefined ? { context: source.context } : {}),
-      })
-    : decl
-
 const matchesInnerRedacted = (ast: SchemaAST.AST, value: unknown): boolean => {
   if (!Redacted.isRedacted(value)) return false
   const inner = redactedInner(ast)
@@ -213,7 +205,7 @@ export const wholeCheckAstFor = (
   }
 
   if ('recur' in ast) {
-    const made = (ast as unknown as Recurs).recur(child =>
+    const made = (ast as unknown as RecursAst).recur(child =>
       wholeCheckAstFor(child, allowMarkers, memo),
     )
     memo.set(ast, made)
@@ -268,14 +260,6 @@ const snapshotPlainData = (
   }
 }
 
-const readArrayOnce = (raw: unknown, label: string): ReadonlyArray<unknown> => {
-  if (!Array.isArray(raw)) throw new Error(`${label} must be an array`)
-  const len = raw.length
-  const out: Array<unknown> = []
-  for (let i = 0; i < len; i++) out.push(raw[i])
-  return out
-}
-
 const snapshotOptString = (raw: unknown): Option.Option<string> => {
   if (typeof raw !== 'object' || raw === null || raw instanceof Set) {
     throw new Error('expected Option<string>')
@@ -317,14 +301,14 @@ const snapshotObservedKey = (raw: unknown): { readonly field: string; readonly v
 const snapshotWriteOnce = (raw: unknown): ObservedWrite => {
   if (!isPlainRecord(raw)) throw new Error('write must be a plain record')
   const kind = raw.kind
-  const path = readArrayOnce(raw.path, 'write.path').map(seg => {
+  const path = copyArrayOnce(raw.path, 'write.path').map(seg => {
     if (typeof seg !== 'string') throw new Error('write path segment must be a string')
     return seg
   })
   switch (kind) {
     case 'path':
     case 'membership':
-      return { kind, path, value: raw.value } as ObservedWrite
+      return { kind, path, value: snapshotPayloadOnce(raw.value) } as ObservedWrite
     case 'delete':
       return { kind, path } as ObservedWrite
     case 'keyed-remove':
@@ -337,7 +321,7 @@ const snapshotWriteOnce = (raw: unknown): ObservedWrite => {
         path,
         key: snapshotObservedKey(raw.key),
         index,
-        value: raw.value,
+        value: snapshotPayloadOnce(raw.value),
       } as ObservedWrite
     }
     case 'keyed-field': {
@@ -348,7 +332,7 @@ const snapshotWriteOnce = (raw: unknown): ObservedWrite => {
         path,
         key: snapshotObservedKey(raw.key),
         field,
-        value: raw.value,
+        value: snapshotPayloadOnce(raw.value),
       } as ObservedWrite
     }
     case 'keyed-field-delete': {
@@ -358,6 +342,25 @@ const snapshotWriteOnce = (raw: unknown): ObservedWrite => {
     }
     default:
       throw new Error('unknown write kind')
+  }
+}
+
+const snapshotPayloadArray = (raw: unknown, label: string): ReadonlyArray<unknown> => {
+  const items = copyArrayOnce(raw, label)
+  const out: Array<unknown> = []
+  for (let i = 0; i < items.length; i++) out.push(snapshotPayloadOnce(items[i]))
+  return out
+}
+
+const snapshotExprStrict = (raw: unknown, entry?: number): unknown => {
+  try {
+    return snapshotCoreExpr(raw)
+  } catch (err) {
+    throw new HistoryEncodeError({
+      phase: 'expr',
+      entry,
+      detail: err instanceof Error ? err.message : 'unreadable history expression',
+    })
   }
 }
 
@@ -380,8 +383,8 @@ const outcomeReaders: Readonly<
   Refused: raw => ({ _tag: 'Refused' as const, why: snapshotPlainData(raw.why) }),
   Admitted: raw => ({
     _tag: 'Admitted' as const,
-    writes: readArrayOnce(raw.writes, 'outcome.writes').map(snapshotWriteOnce),
-    emitted: readArrayOnce(raw.emitted, 'outcome.emitted'),
+    writes: copyArrayOnce(raw.writes, 'outcome.writes').map(snapshotWriteOnce),
+    emitted: snapshotPayloadArray(raw.emitted, 'outcome.emitted'),
   }),
 }
 
@@ -390,7 +393,12 @@ const snapshotOutcomeOnce = (raw: unknown): unknown => readTagged(raw, outcomeRe
 const snapshotSentFields = (raw: Readonly<Record<string, unknown>>) => {
   const arm = raw.arm
   if (typeof arm !== 'string') throw new Error('Sent command arm must be a string')
-  return { _tag: 'Sent' as const, arm, input: raw.input, supplied: raw.supplied }
+  return {
+    _tag: 'Sent' as const,
+    arm,
+    input: snapshotPayloadOnce(raw.input),
+    supplied: snapshotPayloadOnce(raw.supplied),
+  }
 }
 
 const sentOnlyReaders: Readonly<
@@ -420,22 +428,26 @@ const authoredCmdReaders: Readonly<
   },
 }
 
-const expectReaders: Readonly<Record<string, (raw: Readonly<Record<string, unknown>>) => unknown>> =
-  {
-    Exact: raw => ({ _tag: 'Exact' as const, outcome: snapshotOutcomeOnce(raw.outcome) }),
-    Refused: raw => ({ _tag: 'Refused' as const, pattern: snapshotPlainData(raw.pattern, true) }),
-    Admitted: raw => {
-      const predicates = readArrayOnce(raw.predicates, 'expect.predicates')
-      const rawEm = raw.emitted
-      if (typeof rawEm !== 'object' || rawEm === null || rawEm instanceof Set) {
-        throw new Error('expect.emitted must be an Option')
-      }
-      const held = readHeld(rawEm)
-      if (held === rawEm) throw new Error('expect.emitted must be an Option')
-      const emitted = held === null ? Option.none() : Option.some(readArrayOnce(held, 'emitted'))
-      return { _tag: 'Admitted' as const, predicates, emitted }
-    },
-  }
+const expectReadersFor = (
+  entry: number,
+): Readonly<Record<string, (raw: Readonly<Record<string, unknown>>) => unknown>> => ({
+  Exact: raw => ({ _tag: 'Exact' as const, outcome: snapshotOutcomeOnce(raw.outcome) }),
+  Refused: raw => ({ _tag: 'Refused' as const, pattern: snapshotPlainData(raw.pattern, true) }),
+  Admitted: raw => {
+    const predicates = copyArrayOnce(raw.predicates, 'expect.predicates').map(p =>
+      snapshotExprStrict(p, entry),
+    )
+    const rawEm = raw.emitted
+    if (typeof rawEm !== 'object' || rawEm === null || rawEm instanceof Set) {
+      throw new Error('expect.emitted must be an Option')
+    }
+    const held = readHeld(rawEm)
+    if (held === rawEm) throw new Error('expect.emitted must be an Option')
+    const emitted =
+      held === null ? Option.none() : Option.some(snapshotPayloadArray(held, 'emitted'))
+    return { _tag: 'Admitted' as const, predicates, emitted }
+  },
+})
 
 const claimReaders: Readonly<Record<string, (raw: Readonly<Record<string, unknown>>) => unknown>> =
   {
@@ -449,7 +461,7 @@ const claimReaders: Readonly<Record<string, (raw: Readonly<Record<string, unknow
       if (typeof arm !== 'string') throw new Error('Ensures claim arm must be a string')
       return { _tag: 'Ensures' as const, arm }
     },
-    Predicate: raw => ({ _tag: 'Predicate' as const, expr: raw.expr }),
+    Predicate: raw => ({ _tag: 'Predicate' as const, expr: snapshotExprStrict(raw.expr) }),
   }
 
 const snapshotSentEntries = (rawEntries: ReadonlyArray<unknown>, label: string) =>
@@ -461,7 +473,7 @@ const snapshotSentEntries = (rawEntries: ReadonlyArray<unknown>, label: string) 
     }
   })
 
-/** Single-read ingress snapshot of a history passed to `encode` / `encodeValue` (Rule 35). */
+/** Single-read ingress snapshot of a history passed to `encode`. */
 export const snapshotEncodeInput = <M extends AnyMachine>(
   history: unknown,
 ): Result.Result<Decoded<M>, HistoryEncodeError> => {
@@ -474,7 +486,7 @@ export const snapshotEncodeInput = <M extends AnyMachine>(
     const tag: unknown = Reflect.get(history, '_tag')
     const format: unknown = Reflect.get(history, 'format')
     const mode: unknown = Reflect.get(history, 'mode')
-    const start: unknown = Reflect.get(history, 'start')
+    const start: unknown = snapshotPayloadOnce(Reflect.get(history, 'start'))
     if (
       (tag !== 'Recorded' && tag !== 'Authored' && tag !== 'Generated' && tag !== 'Witness') ||
       format !== FORMAT ||
@@ -485,7 +497,7 @@ export const snapshotEncodeInput = <M extends AnyMachine>(
       )
     }
     const safeMode: HistoryMode = mode
-    const rawEntries = readArrayOnce(Reflect.get(history, 'entries'), 'entries')
+    const rawEntries = copyArrayOnce(Reflect.get(history, 'entries'), 'entries')
     if (tag === 'Recorded') {
       const pins = snapshotPinsOnce(Reflect.get(history, 'pins'))
       const previous = snapshotOptString(Reflect.get(history, 'previous'))
@@ -507,12 +519,14 @@ export const snapshotEncodeInput = <M extends AnyMachine>(
       } as unknown as Decoded<M>)
     }
     if (tag === 'Authored') {
-      const invariants = readArrayOnce(Reflect.get(history, 'invariants'), 'invariants')
-      const entries = rawEntries.map(entry => {
+      const invariants = copyArrayOnce(Reflect.get(history, 'invariants'), 'invariants').map(inv =>
+        snapshotExprStrict(inv),
+      )
+      const entries = rawEntries.map((entry, idx) => {
         if (!isPlainRecord(entry)) throw new Error('entry must be a plain record')
         return {
           command: readTagged(entry.command, authoredCmdReaders, 'Authored command'),
-          expect: readTagged(entry.expect, expectReaders, 'expectation'),
+          expect: readTagged(entry.expect, expectReadersFor(idx), 'expectation'),
         }
       })
       return Result.succeed({
@@ -552,6 +566,7 @@ export const snapshotEncodeInput = <M extends AnyMachine>(
       entries: snapshotSentEntries(rawEntries, 'Witness'),
     } as unknown as Decoded<M>)
   } catch (err) {
+    if (err instanceof HistoryEncodeError) return Result.fail(err)
     return Result.fail(
       new HistoryEncodeError({
         phase: 'schema',

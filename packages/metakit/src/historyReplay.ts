@@ -6,29 +6,25 @@
  * `Decoded<M>`, `Authored<M>`, `Witness<M>`, `Verified<M>`, and plain object
  * literals are compile errors.
  */
-import {
-  BigDecimal,
-  Match,
-  Option,
-  Redacted,
-  Result,
-  Schema,
-  SchemaAST,
-  SchemaTransformation,
-} from 'effect'
+import { BigDecimal, Match, Option, Redacted, Result, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
 import { readHeld } from './build.js'
-import { records as recordsSchemaOf } from './machineRecords.js'
 import { isRefusal } from './nodeOps.js'
-import { keyedListOf, setListOf } from './pathSchema.js'
+import { setListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
 import { applyObserved } from './transitionObserve.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
-import type { Transition } from './transitionShape.js'
 import { classFields, mapOf, representationOf } from './wholeCheckForms.js'
+import { copyArrayOnce, makeSnapshotExpr } from './historyBudget.js'
 import { childElementAst, childFieldAst } from './historyEscape.js'
 import { writeValueAst } from './historyFlow.js'
-import { makeSnapshotExpr } from './historyRecord.js'
+import {
+  armAstsOf,
+  findClassMatchInUnion,
+  findKeyedRowAstForList,
+  restoreClassStrict,
+  type ArmSnapshotAsts,
+} from './historyRecord.js'
 import {
   brandHistory,
   isBrandedHistory,
@@ -141,104 +137,10 @@ export const cut = <M extends AnyMachine, H extends Replayable<M>>(
   })
 }
 
-interface ArmSnapshotAsts {
-  readonly input: SchemaAST.AST | undefined
-  readonly supplied: SchemaAST.AST | undefined
-  readonly emitted: SchemaAST.AST | undefined
-}
-
-const restoreClassStrict = (cur: SchemaAST.Declaration, inner: unknown): unknown => {
-  const describe = cur.annotations?.['~constructor']
-  const link =
-    typeof describe === 'function'
-      ? (describe(cur.typeParameters) as { readonly link?: unknown } | undefined)?.link
-      : undefined
-  if (
-    !(link instanceof SchemaAST.Link) ||
-    !(link.transformation instanceof SchemaTransformation.Transformation)
-  ) {
-    throw new Error('[metakit/history] Schema.Class cannot be restored without a constructor link')
-  }
-  const schema = Schema.make(
-    SchemaAST.decodeTo(SchemaAST.unknown, SchemaAST.unknown, link.transformation),
-  ) as Schema.Codec<unknown, unknown>
-  return Object.freeze(Schema.decodeUnknownSync(schema)(inner))
-}
-
-const findKeyedRowAst = (
-  ast: SchemaAST.AST | undefined,
-  seen = new Set<SchemaAST.AST>(),
-): SchemaAST.AST | undefined => {
-  if (ast === undefined || seen.has(ast)) return undefined
-  seen.add(ast)
-  const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
-  const opt = optionInner(cur)
-  if (Option.isSome(opt)) return findKeyedRowAst(opt.value, seen)
-  const keyed = keyedListOf(cur)
-  if (Option.isSome(keyed)) return keyed.value.list.rest[0]
-  if (SchemaAST.isUnion(cur)) {
-    for (const m of cur.types) {
-      const row = findKeyedRowAst(m, new Set(seen))
-      if (row !== undefined) return row
-    }
-  }
-  return undefined
-}
-
-const findClassMatchInUnion = (
-  union: SchemaAST.Union,
-  value: object,
-): { readonly decl: SchemaAST.Declaration; readonly fields: SchemaAST.AST } | undefined => {
-  const proto: unknown = Object.getPrototypeOf(value)
-  if (proto === Object.prototype || proto === null) return undefined
-  for (const m of union.types) {
-    const cur = SchemaAST.isSuspend(m) ? m.thunk() : m
-    if (!SchemaAST.isDeclaration(cur)) continue
-    const cls = classFields(cur)
-    if (Option.isNone(cls)) continue
-    if (Schema.is(Schema.make(cur))(value)) return { decl: cur, fields: cls.value }
-  }
-  return undefined
-}
-
-const armAstsOf = (
-  machine: AnyMachine | undefined,
-  armTag: string | undefined,
-  cache: Map<string, ArmSnapshotAsts>,
-): ArmSnapshotAsts | undefined => {
-  if (
-    machine === undefined ||
-    armTag === undefined ||
-    !Object.hasOwn(machine.transitions, armTag)
-  ) {
-    return undefined
-  }
-  const existing = cache.get(armTag)
-  if (existing !== undefined) return existing
-  const arm = machine.transitions[armTag] as Transition<unknown, unknown, unknown, unknown>
-  let emitted: SchemaAST.AST | undefined
-  if (arm.emits.length > 0) {
-    try {
-      emitted = SchemaAST.toType(recordsSchemaOf(arm).ast)
-    } catch {
-      emitted = undefined
-    }
-  }
-  const built: ArmSnapshotAsts = {
-    input: Option.isSome(arm.inputSchema) ? SchemaAST.toType(arm.inputSchema.value.ast) : undefined,
-    supplied: Option.isSome(arm.suppliedSchema)
-      ? SchemaAST.toType(arm.suppliedSchema.value.ast)
-      : undefined,
-    emitted,
-  }
-  cache.set(armTag, built)
-  return built
-}
-
 /**
  * Deep-clone and freeze values reading each own enumerable property once,
- * integrating schema-aware `BigDecimal` and `Schema.Class` restoration directly
- * into the immutable snapshot boundary (failing loudly on Class restoration failure).
+ * integrating schema-aware `BigDecimal`, `Schema.Class`, and `Keyed` restoration
+ * directly into the immutable snapshot boundary (failing loudly on refusal — H2/M2/L2).
  */
 const deepFreezeClone = (
   value: unknown,
@@ -249,10 +151,18 @@ const deepFreezeClone = (
   if (Redacted.isRedacted(value)) return value
   const cur = ast !== undefined && SchemaAST.isSuspend(ast) ? ast.thunk() : ast
   if (isHeldList(value)) {
-    const rowAst = findKeyedRowAst(cur)
-    if (rowAst === undefined) return value
-    const rebuilt = value.rebuild(value.toArray().map(r => deepFreezeClone(r, seen, rowAst)))
-    return isRefusal(rebuilt) ? value : rebuilt
+    const rowAst = cur !== undefined ? findKeyedRowAstForList(cur, value.keyField) : undefined
+    if (cur !== undefined && rowAst === undefined) {
+      throw new Error('[metakit/history] keyed list does not match declared schema')
+    }
+    const rows = value.toArray()
+    const cloned: Array<unknown> = []
+    for (let i = 0; i < rows.length; i++) cloned.push(deepFreezeClone(rows[i], seen, rowAst))
+    const rebuilt = value.rebuild(cloned)
+    if (isRefusal(rebuilt)) {
+      throw new Error('[metakit/history] keyed list restoration refused')
+    }
+    return rebuilt
   }
   const existing = seen.get(value)
   if (existing !== undefined) return existing
@@ -384,7 +294,7 @@ const snapshotWriteFrozen = (rawWrite: unknown, stateAst: SchemaAST.AST | undefi
   if (rawWrite === null || typeof rawWrite !== 'object') return deepFreezeClone(rawWrite)
   const rec = rawWrite as Readonly<Record<string, unknown>>
   const kind = rec.kind
-  const path = deepFreezeClone(rec.path) as ReadonlyArray<string>
+  const path = Object.freeze(copyArrayOnce(rec.path, 'write.path')) as ReadonlyArray<string>
   const key = 'key' in rec ? deepFreezeClone(rec.key) : undefined
   const field = 'field' in rec ? rec.field : undefined
   const index = 'index' in rec ? rec.index : undefined
@@ -410,15 +320,11 @@ const snapshotOutcomeFrozen = (
   const rec = rawOut as Readonly<Record<string, unknown>>
   // tag-check: open — snapshotting an untrusted Outcome object at the verify boundary
   if (rec._tag === 'Admitted') {
-    const rawWrites = rec.writes
-    const rawEmitted = rec.emitted
-    const writes = Object.freeze(
-      Array.isArray(rawWrites) ? rawWrites.map(w => snapshotWriteFrozen(w, stateAst)) : [],
-    )
+    const rawWrites = copyArrayOnce(rec.writes, 'outcome.writes')
+    const rawEmitted = copyArrayOnce(rec.emitted, 'outcome.emitted')
+    const writes = Object.freeze(rawWrites.map(w => snapshotWriteFrozen(w, stateAst)))
     const emitted = Object.freeze(
-      Array.isArray(rawEmitted)
-        ? rawEmitted.map(item => deepFreezeClone(item, new Map(), emittedAst))
-        : [],
+      rawEmitted.map(item => deepFreezeClone(item, new Map(), emittedAst)),
     )
     return Object.freeze({ _tag: 'Admitted' as const, writes, emitted })
   }
@@ -458,8 +364,8 @@ export const snapshotHistory = <M extends AnyMachine>(
       const expRec = exp as Readonly<Record<string, unknown>>
       // tag-check: open — snapshotting an untrusted Expectation object at the verify boundary
       if (expRec._tag === 'Admitted') {
-        const predsRaw = expRec.predicates
-        const predicates = Object.freeze(Array.isArray(predsRaw) ? predsRaw.map(snapshotExpr) : [])
+        const predsRaw = copyArrayOnce(expRec.predicates, 'expect.predicates')
+        const predicates = Object.freeze(predsRaw.map(snapshotExpr))
         const emRaw = expRec.emitted
         let emitted: unknown
         if (emRaw !== null && typeof emRaw === 'object' && !(emRaw instanceof Set)) {
@@ -470,16 +376,16 @@ export const snapshotHistory = <M extends AnyMachine>(
                 ? Option.none()
                 : Option.some(
                     Object.freeze(
-                      Array.isArray(held)
-                        ? held.map(item => deepFreezeClone(item, new Map(), emittedAst))
-                        : [],
+                      copyArrayOnce(held, 'expect.emitted').map(item =>
+                        deepFreezeClone(item, new Map(), emittedAst),
+                      ),
                     ),
                   )
           } else {
-            emitted = deepFreezeClone(emRaw)
+            throw new Error('expect.emitted must be an Option')
           }
         } else {
-          emitted = deepFreezeClone(emRaw)
+          throw new Error('expect.emitted must be an Option')
         }
         return Object.freeze({
           command,
@@ -510,13 +416,13 @@ export const snapshotHistory = <M extends AnyMachine>(
     })
   }
   const snapshotExactEntries = (entRaw: unknown) =>
-    Object.freeze(Array.isArray(entRaw) ? entRaw.map(snapshotExactEntry) : [])
+    Object.freeze(copyArrayOnce(entRaw, 'entries').map(snapshotExactEntry))
 
   const start = deepFreezeClone(raw.start, new Map(), stateAst)
   const base = Match.valueTags(raw, {
     Authored: h => {
-      const invRaw = h.invariants
-      const entRaw = h.entries
+      const invRaw = copyArrayOnce(h.invariants, 'invariants')
+      const entRaw = copyArrayOnce(h.entries, 'entries')
       return {
         _tag: 'Authored' as const,
         format: h.format,

@@ -1,13 +1,25 @@
 /** Recording a live machine run into a `Recorded<M>` history (`recording`, `record`, `finish`). */
-import { Effect, Option, Result, type SchemaAST } from 'effect'
+import {
+  BigDecimal,
+  Effect,
+  Option,
+  Redacted,
+  Result,
+  Schema,
+  SchemaAST,
+  SchemaTransformation,
+} from 'effect'
+import { optionInner } from './absenceShape.js'
 import { readHeld } from './build.js'
 import type { Digest } from './hash.js'
 import { dispatched, type MessageWhy } from './loweredStep.js'
+import { records as recordsSchemaOf } from './machineRecords.js'
 import { isClientArm } from './machineTypes.js'
 import * as Node from './node.js'
-import { wrap } from './ops/core.js'
 import type { ForeignImplementations } from './ops/eval.js'
 import * as Path from './path.js'
+import { keyedListOf } from './pathSchema.js'
+import { isHeldList } from './pathStore.js'
 import { schemaFingerprint } from './schemaInterface.js'
 import { transitionFingerprint, transitionParts } from './transitionHash.js'
 import { stepObserved } from './transitionObserve.js'
@@ -15,7 +27,9 @@ import type { ObservedWrite } from './transitionObserveSchema.js'
 import { step as runTransitionStep } from './transitionRun.js'
 import type { Transition } from './transitionShape.js'
 import { Refused, Why, type StepResult } from './transitionStep.js'
+import { classFields } from './wholeCheckForms.js'
 import { sanitizeValue } from './historyEncode.js'
+import { mergeUnionMatches } from './historyEscape.js'
 import { getMachineCodecs } from './historySchema.js'
 import {
   brandHistory,
@@ -365,147 +379,139 @@ export const finish = <M extends AnyMachine>(
     })
   })
 
-const ROWS_OVER_TAGS = new Set<Node.RowsOver['_tag']>(['List', 'Related'])
-const NODE_TAGS = new Set<Node.Node['_tag']>([
-  'Lit',
-  'Path',
-  'Call',
-  'If',
-  'Match',
-  'Opaque',
-  'Rows',
-])
-
-const readOption = <A>(value: unknown): Option.Option<A> => {
-  if (value === null || typeof value !== 'object' || value instanceof Set) return Option.none()
-  const held = readHeld(value)
-  return held !== value && held !== null ? Option.some(held as A) : Option.none()
+export interface ArmSnapshotAsts {
+  readonly input: SchemaAST.AST | undefined
+  readonly supplied: SchemaAST.AST | undefined
+  readonly emitted: SchemaAST.AST | undefined
 }
 
-export const makeSnapshotExpr = (
-  cloneValue: (value: unknown, seen?: Map<object, unknown>) => unknown,
-) => {
-  const snapshotRowsOver = (over: unknown, seen: Map<object, unknown>): Node.RowsOver => {
-    if (over === null || typeof over !== 'object') return over as Node.RowsOver
-    const raw = over as Readonly<Record<string, unknown>>
-    const tag = raw._tag
-    if (typeof tag !== 'string' || !ROWS_OVER_TAGS.has(tag as Node.RowsOver['_tag'])) {
-      return cloneValue(over, seen) as Node.RowsOver
-    }
-    return Object.freeze(
-      Node.RowsOver.$match({ ...raw, _tag: tag } as Node.RowsOver, {
-        List: ({ list }) => Node.RowsOver.List({ list: snapshotNode(list, seen) }),
-        Related: ({ of: ofNode, relation, ref, id, cardinality }) =>
-          Node.RowsOver.Related({
-            of: snapshotNode(ofNode, seen),
-            relation,
-            ...(ref !== undefined ? { ref } : {}),
-            ...(id !== undefined ? { id } : {}),
-            ...(cardinality !== undefined ? { cardinality } : {}),
-          }),
-      }),
-    )
+/** Reconstruct and freeze a `Schema.Class` instance strictly, failing loudly on error (L2). */
+export const restoreClassStrict = (cur: SchemaAST.Declaration, inner: unknown): unknown => {
+  const describe = cur.annotations?.['~constructor']
+  const link =
+    typeof describe === 'function'
+      ? (describe(cur.typeParameters) as { readonly link?: unknown } | undefined)?.link
+      : undefined
+  if (
+    !(link instanceof SchemaAST.Link) ||
+    !(link.transformation instanceof SchemaTransformation.Transformation)
+  ) {
+    throw new Error('[metakit/history] Schema.Class cannot be restored without a constructor link')
   }
+  const schema = Schema.make(
+    SchemaAST.decodeTo(SchemaAST.unknown, SchemaAST.unknown, link.transformation),
+  ) as Schema.Codec<unknown, unknown>
+  return Object.freeze(Schema.decodeUnknownSync(schema)(inner))
+}
 
-  const snapshotNode = (node: unknown, seen = new Map<object, unknown>()): Node.Node => {
-    if (node === null || typeof node !== 'object') return node as Node.Node
-    const existing = seen.get(node)
-    if (existing !== undefined) return existing as Node.Node
-    const raw = node as Readonly<Record<string, unknown>>
-    const tag = raw._tag
-    if (typeof tag !== 'string' || !NODE_TAGS.has(tag as Node.Node['_tag'])) {
-      return cloneValue(node, seen) as Node.Node
+/**
+ * Resolve every keyed-list row AST matching `keyField` across unions (preserving all
+ * matching branches via `mergeUnionMatches`, never picking only the first branch — M2).
+ */
+export const findKeyedRowAstForList = (
+  ast: SchemaAST.AST | undefined,
+  keyField: string,
+  seen = new Set<SchemaAST.AST>(),
+): SchemaAST.AST | undefined => {
+  if (ast === undefined || seen.has(ast)) return undefined
+  seen.add(ast)
+  const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
+  const opt = optionInner(cur)
+  if (Option.isSome(opt)) return findKeyedRowAstForList(opt.value, keyField, seen)
+  const keyed = keyedListOf(cur)
+  if (Option.isSome(keyed) && keyed.value.field === keyField) return keyed.value.list.rest[0]
+  if (SchemaAST.isUnion(cur)) {
+    const matches: Array<SchemaAST.AST> = []
+    for (const m of cur.types) {
+      const row = findKeyedRowAstForList(m, keyField, new Set(seen))
+      if (row !== undefined) matches.push(row)
     }
-    const snap = { ...raw, _tag: tag } as Node.Node
-    const labelProp = snap.label !== undefined ? { label: snap.label } : {}
-    const out = Node.$match(snap, {
-      Lit: ({ value }) => Node.Lit({ value: cloneValue(value, seen), ...labelProp }),
-      Path: ({ segments, ast, bound, set, root, forms }) =>
-        Node.Path({
-          segments: cloneValue(segments, seen) as ReadonlyArray<string>,
-          ast: readOption<SchemaAST.AST>(ast),
-          ...(bound !== undefined ? { bound } : {}),
-          ...(set !== undefined ? { set } : {}),
-          ...(root !== undefined ? { root } : {}),
-          ...(forms !== undefined ? { forms: Object.freeze([...forms]) } : {}),
-          ...labelProp,
-        }),
-      Call: ({ op, args }) =>
-        Node.Call({
-          op,
-          args: Array.isArray(args)
-            ? Object.freeze(args.map(a => snapshotNode(a, seen)))
-            : Object.freeze([]),
-          ...labelProp,
-        }),
-      If: ({ cond, then: thenNode, otherwise }) =>
-        Node.If({
-          cond: snapshotNode(cond, seen),
-          then: snapshotNode(thenNode, seen),
-          otherwise: snapshotNode(otherwise, seen),
-          ...labelProp,
-        }),
-      Match: ({ on, cases, otherwise }) =>
-        Node.Match({
-          on: snapshotNode(on, seen),
-          cases: Array.isArray(cases)
-            ? Object.freeze(
-                cases.map(c =>
-                  Array.isArray(c)
-                    ? (Object.freeze([c[0] as string, snapshotNode(c[1], seen)]) as readonly [
-                        string,
-                        Node.Node,
-                      ])
-                    : (cloneValue(c, seen) as readonly [string, Node.Node]),
-                ),
-              )
-            : Object.freeze([]),
-          otherwise: Option.map(readOption<unknown>(otherwise), o => snapshotNode(o, seen)),
-          ...labelProp,
-        }),
-      Opaque: ({ name, reads, run }) =>
-        Node.Opaque({
-          name,
-          reads: Option.map(
-            readOption<unknown>(reads),
-            r => cloneValue(r, seen) as ReadonlyArray<ReadonlyArray<string>>,
-          ),
-          run,
-          ...labelProp,
-        }),
-      Rows: ({ fold, over, where, value, set, op, binder }) =>
-        Node.Rows({
-          fold,
-          over: snapshotRowsOver(over, seen),
-          where: Option.map(readOption<unknown>(where), w => snapshotNode(w, seen)),
-          value: Option.map(readOption<unknown>(value), v => snapshotNode(v, seen)),
-          set: Array.isArray(set)
-            ? Object.freeze(
-                set.map(s =>
-                  Array.isArray(s)
-                    ? (Object.freeze([s[0] as string, snapshotNode(s[1], seen)]) as readonly [
-                        string,
-                        Node.Node,
-                      ])
-                    : (cloneValue(s, seen) as readonly [string, Node.Node]),
-                ),
-              )
-            : Object.freeze([]),
-          ...(op !== undefined ? { op } : {}),
-          binder,
-          ...labelProp,
-        }),
-    })
-    Object.freeze(out)
-    seen.set(node, out)
-    return out
+    return mergeUnionMatches(matches)
   }
+  return undefined
+}
 
-  return (expr: unknown): unknown => {
-    const node =
-      typeof expr === 'object' && expr !== null
-        ? snapshotNode((expr as Readonly<Record<string, unknown>>).node)
-        : undefined
-    return Object.freeze(wrap(node as Node.Node))
+export const findClassMatchInUnion = (
+  union: SchemaAST.Union,
+  value: object,
+): { readonly decl: SchemaAST.Declaration; readonly fields: SchemaAST.AST } | undefined => {
+  const proto: unknown = Object.getPrototypeOf(value)
+  if (proto === Object.prototype || proto === null) return undefined
+  for (const m of union.types) {
+    const cur = SchemaAST.isSuspend(m) ? m.thunk() : m
+    if (!SchemaAST.isDeclaration(cur)) continue
+    const cls = classFields(cur)
+    if (Option.isNone(cls)) continue
+    if (Schema.is(Schema.make(cur))(value)) return { decl: cur, fields: cls.value }
   }
+  return undefined
+}
+
+export const armAstsOf = (
+  machine: AnyMachine | undefined,
+  armTag: string | undefined,
+  cache: Map<string, ArmSnapshotAsts>,
+): ArmSnapshotAsts | undefined => {
+  if (
+    machine === undefined ||
+    armTag === undefined ||
+    !Object.hasOwn(machine.transitions, armTag)
+  ) {
+    return undefined
+  }
+  const existing = cache.get(armTag)
+  if (existing !== undefined) return existing
+  const arm = machine.transitions[armTag] as Transition<unknown, unknown, unknown, unknown>
+  let emitted: SchemaAST.AST | undefined
+  if (arm.emits.length > 0) {
+    try {
+      emitted = SchemaAST.toType(recordsSchemaOf(arm).ast)
+    } catch {
+      emitted = undefined
+    }
+  }
+  const built: ArmSnapshotAsts = {
+    input: Option.isSome(arm.inputSchema) ? SchemaAST.toType(arm.inputSchema.value.ast) : undefined,
+    supplied: Option.isSome(arm.suppliedSchema)
+      ? SchemaAST.toType(arm.suppliedSchema.value.ast)
+      : undefined,
+    emitted,
+  }
+  cache.set(armTag, built)
+  return built
+}
+
+/** Whether `value` contains any mutable native built-in (`Date`, `URL`, `Map`, `Set`) anywhere inside it (H2). */
+export const containsMutableBuiltin = (value: unknown, seen = new Set<object>()): boolean => {
+  if (value === null || typeof value !== 'object') return false
+  if (
+    value instanceof Date ||
+    value instanceof URL ||
+    value instanceof Map ||
+    value instanceof Set
+  ) {
+    return true
+  }
+  if (Redacted.isRedacted(value) || BigDecimal.isBigDecimal(value)) return false
+  if (seen.has(value)) return false
+  seen.add(value)
+  if (isHeldList(value)) {
+    const rows = value.toArray()
+    for (let i = 0; i < rows.length; i++) {
+      if (containsMutableBuiltin(rows[i], seen)) return true
+    }
+    return false
+  }
+  const held = readHeld(value)
+  if (held !== value) return held !== null && containsMutableBuiltin(held, seen)
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      if (containsMutableBuiltin(value[i], seen)) return true
+    }
+    return false
+  }
+  for (const k of Object.keys(value)) {
+    if (containsMutableBuiltin((value as Readonly<Record<string, unknown>>)[k], seen)) return true
+  }
+  return false
 }

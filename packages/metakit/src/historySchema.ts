@@ -20,12 +20,11 @@ import type { Transition } from './transitionShape.js'
 import { prepareObserved } from './transitionObservePrepare.js'
 import { hasNonFinite, hasUndefined, ObservedWrite } from './transitionObserveSchema.js'
 import { checkOfType, holdsOnlyDeclared } from './wholeCheck.js'
+import { snapshotCoreExpr } from './historyBudget.js'
 import { allowsRedactedMarkerAst } from './historyEscape.js'
 import {
-  astAtWritePath,
   checkMachineSecretFlow,
-  keyedBranchesForField,
-  keyMatchesBranch,
+  matchingKeyedBranches,
   postRedactedPaths,
   rowKeyMatchesBranch,
 } from './historyFlow.js'
@@ -247,11 +246,7 @@ export const decodeKeyedInsertWrite = (
   stateAst: SchemaAST.AST,
   w: Extract<ObservedWrite, { readonly kind: 'keyed-insert' }>,
 ): Result.Result<ObservedWrite, HistoryDecodeError> => {
-  const target = astAtWritePath(stateAst, w.path)
-  const branches =
-    target !== undefined
-      ? keyedBranchesForField(target, w.key.field).filter(b => keyMatchesBranch(b, w.key.value))
-      : []
+  const branches = matchingKeyedBranches(stateAst, w)
   if (branches.length === 0) {
     return Result.fail(
       new HistoryDecodeError({ phase: 'write-place', detail: 'invalid keyed-insert target' }),
@@ -519,17 +514,20 @@ export const encodeExprCore = (
   redactedPaths: ReadonlyArray<ReadonlyArray<string>> = [],
   entry?: number,
 ): Effect.Effect<Hashable, HistoryEncodeError> => {
-  let node: Node.Node | undefined
+  let snapped: Expr<never, unknown>
   try {
-    if (typeof expr === 'object' && expr !== null && 'node' in expr) {
-      node = expr.node
-    }
-  } catch {
+    snapped = snapshotCoreExpr(expr) as Expr<never, unknown>
+  } catch (err) {
     return Effect.fail(
-      new HistoryEncodeError({ phase: 'expr', entry, detail: 'unreadable history expression' }),
+      new HistoryEncodeError({
+        phase: 'expr',
+        entry,
+        detail: err instanceof Error ? err.message : 'unreadable history expression',
+      }),
     )
   }
-  if (node === undefined || !hasOnlyCoreOps(node)) {
+  const node = snapped.node
+  if (!hasOnlyCoreOps(node)) {
     return Effect.fail(
       new HistoryEncodeError({
         phase: 'expr',
@@ -548,7 +546,7 @@ export const encodeExprCore = (
       }),
     )
   }
-  return encodeExpr({ node } as Expr<never, unknown>).pipe(
+  return encodeExpr(snapped).pipe(
     Effect.mapError(err => new HistoryEncodeError({ phase: 'expr', entry, detail: String(err) })),
     Effect.map(artifact => artifact as unknown as Hashable),
   )

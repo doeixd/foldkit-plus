@@ -410,6 +410,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Pairs/Change/Footprint/Kept audit fixes (H1-H6, M1-M5, L1): freezing cached footprint reads/writes and bumping `Pairs` to `+pairs@4` do not change solver encodings or kept prover proofs',
       },
+      {
+        version: '+prove@9 1',
+        hash: 'c2651baf9e7431aa5bd0e0a9b4cc9fb557d446b2e50a1ab411dbb6701a7a66f6',
+        unchanged:
+          'History codec Round 2 confirm fixes (H1-H4, M1-M2, L1-L2): `history*.ts` snapshotting, verified-cert cloning, branch-correlated keyed validation, and array-subclass rejection do not change solver encodings or kept prover proofs',
+      },
     ],
   },
   {
@@ -1214,6 +1220,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'cab0b87cf79741ddd2e66a58ecb7789e59790882fee8a8477c07e545c25c29fe',
         unchanged:
           'History codec confirm + bundle leak fixes (H1-H5, M1-M3, L1-L2, H10): pure `Schema.Number` decodes legacy v1 `"NaN"`/`"Infinity"`/`"-Infinity"` strings to non-finite numbers while encoding to unambiguous `metakit/NonFinite` tokens (all finite histories encode, decode, and hash identically; legacy non-finite pure-Number histories decode identically); read-once encode snapshot, deeply frozen verified certificates, keyed-write key validation, non-lossy union field traversal, raw-ReadonlySet checkOfType restoration, and moving expression decoders into `historyCodec.ts` leave finite wire format unchanged',
+      },
+      {
+        version: 'metakit-history@1 metakit/history@1 1',
+        hash: 'cd234ad036a2b3752657fb113bc8af830f36c8e1d37151f37dfde88faae022c3',
+        unchanged:
+          'History codec Round 2 confirm fixes (H1-H4, M1-M2, L1-L2): read-once expression/payload snapshots, mutable-builtin cloning on verified certificates, branch-correlated keyed write validation, array-subclass/non-array rejection, and keyField-matched union snapshot restoration leave the canonical finite wire format and 2-segment chain digests unchanged (pinned by Round2-L1)',
       },
     ],
   },

@@ -115,14 +115,20 @@ export default [
     edits: [
       {
         file: '../src/historyFlow.ts',
-        find: `      return keyedBranchesForField(target, write.key.field).some(
-        b =>
-          keyMatchesBranch(b, write.key.value) &&
-          !b.keyFields.has(write.field) &&
-          childFieldAst(b.rowAst, write.field) !== undefined,
-      )`,
-        replace: `      const row = childElementAst(target, 0)
-      return row !== undefined && childFieldAst(row, write.field) !== undefined`,
+        find: `    case 'keyed-remove':
+    case 'keyed-insert':
+    case 'keyed-field':
+    case 'keyed-field-delete':
+      return matchingKeyedBranches(stateAst, write).length > 0`,
+        replace: `    case 'keyed-remove':
+    case 'keyed-insert':
+    case 'keyed-field-delete':
+      return matchingKeyedBranches(stateAst, write).length > 0
+    case 'keyed-field': {
+      const target = astAtWritePath(stateAst, write.path)
+      const row = target !== undefined ? childElementAst(target, 0) : undefined
+      return row !== undefined && childFieldAst(row, write.field) !== undefined
+    }`,
       },
     ],
     tests,
@@ -345,7 +351,7 @@ export default [
     name: 'Confirm-H2: restoreClassStrict returns unfrozen Schema.Class instance',
     edits: [
       {
-        file: '../src/historyReplay.ts',
+        file: '../src/historyRecord.ts',
         find: `  return Object.freeze(Schema.decodeUnknownSync(schema)(inner))`,
         replace: `  return Schema.decodeUnknownSync(schema)(inner)`,
       },
@@ -357,8 +363,8 @@ export default [
     edits: [
       {
         file: '../src/historyReplay.ts',
-        find: `        ? rawEmitted.map(item => deepFreezeClone(item, new Map(), emittedAst))`,
-        replace: `        ? rawEmitted.map(item => deepFreezeClone(item, new Map()))`,
+        find: `      rawEmitted.map(item => deepFreezeClone(item, new Map(), emittedAst)),`,
+        replace: `      rawEmitted.map(item => deepFreezeClone(item, new Map())),`,
       },
     ],
     tests,
@@ -367,7 +373,7 @@ export default [
     name: 'Confirm-L2: restoreClassStrict silently falls back to plain inner on error',
     edits: [
       {
-        file: '../src/historyReplay.ts',
+        file: '../src/historyRecord.ts',
         find: `  return Object.freeze(Schema.decodeUnknownSync(schema)(inner))`,
         replace: `  try { return Object.freeze(Schema.decodeUnknownSync(schema)(inner)) } catch { return inner }`,
       },
@@ -375,14 +381,12 @@ export default [
     tests,
   },
   {
-    name: 'Confirm-H3a: isValidWritePlace skips keyMatchesBranch on keyed-remove/insert',
+    name: 'Confirm-H3a: isValidWritePlace skips keyMatchesBranch on keyed writes',
     edits: [
       {
         file: '../src/historyFlow.ts',
-        find: `        keyedBranchesForField(target, write.key.field).some(b =>
-          keyMatchesBranch(b, write.key.value),
-        )`,
-        replace: `        keyedBranchesForField(target, write.key.field).length > 0`,
+        find: `    if (!keyMatchesBranch(b, write.key.value)) return false`,
+        replace: `    if (false && !keyMatchesBranch(b, write.key.value)) return false`,
       },
     ],
     tests,
@@ -403,11 +407,12 @@ export default [
     edits: [
       {
         file: '../src/historyFlow.ts',
-        find: `          keyMatchesBranch(b, write.key.value) &&
-          !b.keyFields.has(write.field) &&
-          childFieldAst(b.rowAst, write.field) !== undefined,`,
-        replace: `          keyMatchesBranch(b, write.key.value) &&
-          childFieldAst(b.rowAst, write.field) !== undefined,`,
+        find: `    if (write.kind === 'keyed-field') {
+      return !b.keyFields.has(write.field) && childFieldAst(b.rowAst, write.field) !== undefined
+    }`,
+        replace: `    if (write.kind === 'keyed-field') {
+      return childFieldAst(b.rowAst, write.field) !== undefined
+    }`,
       },
     ],
     tests,
@@ -508,6 +513,125 @@ export default [
                   skipped.tainted++
                   continue
                 }`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Round2-H1a: encodeExprCore skips snapshotCoreExpr',
+    edits: [
+      {
+        file: '../src/historySchema.ts',
+        find: `    snapped = snapshotCoreExpr(expr) as Expr<never, unknown>`,
+        replace: `    snapped = expr as Expr<never, unknown>`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Round2-H1b: snapshotSentFields skips snapshotPayloadOnce on input',
+    edits: [
+      {
+        file: '../src/historyRedactedMarkers.ts',
+        find: `    input: snapshotPayloadOnce(raw.input),`,
+        replace: `    input: raw.input,`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Round2-H2: verify omits defensive cloneHistory on Verified certificates with mutable built-ins',
+    edits: [
+      {
+        file: '../src/historyVerify.ts',
+        find: `              hasMutable ? sealed => snapshotHistory(sealed, machine) : undefined,`,
+        replace: `              undefined,`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Round2-H3: writeValueAst ignores key-branch correlation on keyed-field',
+    edits: [
+      {
+        file: '../src/historyFlow.ts',
+        find: `    for (const b of matchingKeyedBranches(stateAst, w)) {`,
+        replace: `    const t = astAtWritePath(stateAst, w.path)
+    for (const b of t !== undefined ? keyedBranchesForField(t, w.key.field) : []) {`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Round2-H4a: snapshotHistory silently normalizes non-array invariants to []',
+    edits: [
+      {
+        file: '../src/historyReplay.ts',
+        find: `      const invRaw = copyArrayOnce(h.invariants, 'invariants')`,
+        replace: `      const invRaw = Array.isArray(h.invariants) ? h.invariants : []`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Round2-H4b: snapshotHistory silently normalizes non-array entries to []',
+    edits: [
+      {
+        file: '../src/historyReplay.ts',
+        find: `      const entRaw = copyArrayOnce(h.entries, 'entries')`,
+        replace: `      const entRaw = Array.isArray(h.entries) ? h.entries : []`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Round2-M1a: sanitizeValue skips non-plain array subclass check',
+    edits: [
+      {
+        file: '../src/historyEncode.ts',
+        find: `      if (options.rejectNonPlain && Object.getPrototypeOf(value) !== Array.prototype) {`,
+        replace: `      if (false && options.rejectNonPlain && Object.getPrototypeOf(value) !== Array.prototype) {`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Round2-M1b: escapeWireValue skips non-plain array subclass check',
+    edits: [
+      {
+        file: '../src/historyEscape.ts',
+        find: `      if (!allowNonPlain && Object.getPrototypeOf(value) !== Array.prototype) {`,
+        replace: `      if (false && !allowNonPlain && Object.getPrototypeOf(value) !== Array.prototype) {`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Round2-M2a: deepFreezeClone silently falls back to original HeldList when rowAst is undefined',
+    edits: [
+      {
+        file: '../src/historyReplay.ts',
+        find: `    if (cur !== undefined && rowAst === undefined) {
+      throw new Error('[metakit/history] keyed list does not match declared schema')
+    }`,
+        replace: `    if (cur !== undefined && rowAst === undefined) {
+      return value
+    }`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Round2-M2b: deepFreezeClone silently falls back to original HeldList on rebuild refusal',
+    edits: [
+      {
+        file: '../src/historyReplay.ts',
+        find: `    if (isRefusal(rebuilt)) {
+      throw new Error('[metakit/history] keyed list restoration refused')
+    }`,
+        replace: `    if (isRefusal(rebuilt)) {
+      return value
+    }`,
       },
     ],
     tests,
