@@ -36,6 +36,7 @@ import {
   setProto,
   sort,
 } from './platform.js'
+import type { RefusalReason } from './refusalReasons.js'
 import type { CheckingStage } from './writeStepOrder.js'
 
 let refused!: (value: unknown) => value is Refusal // state: the brand check, set once by the class's static block
@@ -47,7 +48,7 @@ export class Refusal {
   readonly #brand = true
 
   constructor(
-    readonly reason: string,
+    readonly reason: RefusalReason,
     readonly at: string,
     readonly detail: string,
     /** Where a row machine's own step refused (`Machine.each`): the step answers with this. */

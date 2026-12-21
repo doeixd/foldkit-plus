@@ -540,6 +540,7 @@ export const roles = {
   'redactedFlow.ts': 'value',
   'redactedJson.ts': 'reader',
   'redactedMarker.ts': 'shared',
+  'refusalReasons.ts': 'shared',
   'relation.ts': 'value',
   'relationCheck.ts': 'value',
   'relationHash.ts': 'reader',

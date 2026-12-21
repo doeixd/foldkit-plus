@@ -87,6 +87,18 @@ describe('the refusals of a step on the history wire', () => {
     { _tag: 'Invalid', at: [], origin: { _tag: 'Write', target: ['n'] } },
     { _tag: 'Unreadable', stage: 'Input', at: [] },
     { _tag: 'Unavailable', stage: 'Written', at: [{ _tag: 'SymbolField', key: 'k' }] },
+    // One refusal of evaluation for each reason it gives (#898): the wire reads them from the one list.
+    ...[
+      'unsafe-integer',
+      'non-finite',
+      'ill-typed',
+      'unmatched',
+      'unportable',
+      'unsupported',
+      'failed',
+      'duplicate-key',
+      'ambiguous',
+    ].map(reason => ({ _tag: 'Evaluation', reason, at: 'op' })),
   ]
 
   it.each(stored.map(each => [JSON.stringify(each), each] as const))(

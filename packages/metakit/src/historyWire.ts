@@ -9,6 +9,7 @@
 import { Match, Option, Result, Schema, SchemaAST } from 'effect'
 import { Segment } from './storedPath.js'
 import { CheckingStages, StepOrder, type CheckingStage } from './writeStepOrder.js'
+import { RefusalReasons } from './refusalReasons.js'
 import { Origin, Why } from './transitionStep.js'
 import { UnrecordableError, type RejectedWhy } from './historyTypes.js'
 import {
@@ -50,17 +51,7 @@ export const OriginWire = Schema.Union([
 
 export type OriginWire = Schema.Schema.Type<typeof OriginWire>
 
-const RefusalReasonSchema = Schema.Literals([
-  'unsafe-integer',
-  'non-finite',
-  'ill-typed',
-  'unmatched',
-  'unportable',
-  'unsupported',
-  'failed',
-  'duplicate-key',
-  'ambiguous',
-])
+const RefusalReasonSchema = Schema.Literals(RefusalReasons)
 
 const CheckingStageSchema = Schema.Literals(CheckingStages)
 
@@ -123,8 +114,7 @@ export const RejectedWhyWire = Schema.Union([
 
 // A rejected entry's reasons are wire refusals, with the stage of the first two.
 export type RejectedIsOnTheWire = Assert<
-  Same<Schema.Schema.Type<typeof RejectedWhyWire>, RejectedWhy> &
-    ([RejectedWhy['_tag']] extends [WhyWire['_tag']] ? true : false) &
+  ([RejectedWhy['_tag']] extends [WhyWire['_tag']] ? true : false) &
     ([StageOf<RejectedWhy>] extends [StepOneStage] ? true : false)
 >
 

@@ -3,6 +3,7 @@ import { Data, Option, type Schema, type SchemaAST } from 'effect'
 import type { Node } from './nodeTree.js'
 import { NAN_REFUSED, NUL_REFUSED } from './portable.js'
 import type { OpProperties } from './properties.js'
+import type { RefusalReason } from './refusalReasons.js'
 
 // Where a step reads it: one answer, which the lowered runtime holds too.
 export { wellFormed } from './portable.js'
@@ -91,16 +92,7 @@ export const HeldListId: unique symbol = Symbol.for('@doeixd/metakit/HeldList') 
 let refused!: (value: unknown) => value is Refusal // state: the brand check, set once by the class's static block
 
 export class Refusal extends Data.TaggedError('Refusal')<{
-  readonly reason:
-    | 'unsafe-integer'
-    | 'non-finite'
-    | 'ill-typed'
-    | 'unmatched'
-    | 'unportable'
-    | 'unsupported'
-    | 'failed'
-    | 'duplicate-key'
-    | 'ambiguous'
+  readonly reason: RefusalReason
   /** The operator id, or `if` or `match`. */
   readonly at: string
   readonly detail: string

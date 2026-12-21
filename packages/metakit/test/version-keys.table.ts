@@ -89,6 +89,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           "`CheckingStages` moved from `transitionStep.ts` to `writeStepOrder.ts` (the same four stages), and a node`s key tests the one `Absent` (`absent.ts`) where it spelled `Symbol.for('metakit/Absent')`, the same symbol (#889, #887): no stored answer changes",
       },
+      {
+        version: '7',
+        hash: '40d0330a61e89b5facea03f396de2e1cb98e1184151939533b33ab89b7189492',
+        unchanged:
+          'a `Refusal`s reason is typed by the one list `RefusalReasons` (`refusalReasons.ts`), the same nine reasons it spelled as a union (#898): a type, no answer changes',
+      },
     ],
   },
   {
@@ -254,6 +260,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '`CheckingStages` moved to `writeStepOrder.ts` and a node`s key reads the one `Absent`, the same stages and the same symbol (#889, #887): no stored answer changes',
       },
+      {
+        version: '+prove@7 1',
+        hash: '10916c3fd2f2fd1f78d7337ea7c9068d34d9a1521b4b916695ba65c7255699fc',
+        unchanged:
+          'a `Refusal``s reason is typed by the one list `RefusalReasons`, the same nine reasons (#898); the provers` counterexample rule is unchanged: no stored answer changes',
+      },
     ],
   },
   {
@@ -414,6 +426,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '63320064f7a7c6fbda9e75715010cb08634c2176adf346f21be04454ac9f369a',
         unchanged:
           "the lowered runtime names the same stages (`CheckingStage`, a type) and the same symbol (`ABSENT` is `Absent`, `Symbol.for('metakit/Absent')` as before), and a printed step calls `ABSENT` by the same name: no stored answer changes (#889, #887)",
+      },
+      {
+        version: '2,3,2,3,2 metakit/lowered@2 metakit/lowered-structured@1 3',
+        hash: '723f2b991c6e9e543e56e4aeb770485cc459c25e0b8d58f6f98b49e2b0d21cd7',
+        unchanged:
+          'the lowered `Refusal`s reason is typed by `RefusalReasons`, the reasons evaluation gives, where it took any text (#898); a type-only import, so no printed module or runtime changes: no stored answer changes',
       },
     ],
   },
@@ -754,6 +772,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '83b2aaaf8636d7dedbef38004f3c975b86cb07d27a801f5d1f5cf1146dce6715',
         unchanged:
           'the wire reads `CheckingStages` from `writeStepOrder.ts`, the same four stages, so its literals are the same set (#889): no stored history changes',
+      },
+      {
+        version: 'metakit-history@1 metakit/history@1 1',
+        hash: '26b025485f9d73b263f1165354e6e038591934140e255db9c6523ebbb2dc6a18',
+        unchanged:
+          'the wire takes a refusal`s reasons from `RefusalReasons`, the same nine literals it spelled, and `RejectedWhy` is the type of `RejectedWhyWire`, which the wire already held it equal to (#898): no stored history changes',
       },
     ],
   },

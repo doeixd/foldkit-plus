@@ -21,6 +21,7 @@ import { heldOf, keyFrom, keysOf, refusalFrom } from './loweredScreen.js'
 import { effectOption, optionOf } from './loweredOption.js'
 import { jsonOption, plainOption, type OptionRead, type PlainOption } from './plainOption.js'
 import { hasNul, holdsLoneSurrogate } from './portable.js'
+import type { RefusalReason } from './refusalReasons.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
 
 /** Which row fields form a structured key (`Key.by`), as plain JSON data. */
@@ -267,7 +268,7 @@ const structuredRowKey = (
   if (typeof key === 'string') return key
   // cast: a declaration's `rowKey` gives its text or the refusal of the key, whose parts these are
   throw refusalFrom(
-    key as { readonly reason: string; readonly at: string; readonly detail: string },
+    key as { readonly reason: RefusalReason; readonly at: string; readonly detail: string },
   )
 }
 

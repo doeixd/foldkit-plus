@@ -21,7 +21,7 @@ import type { Expr } from './path.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
 import type { TransitionPostEnv } from './transitionShape.js'
 import type { CheckingStage } from './writeStepOrder.js'
-import type { WhyWire, WhyPattern, SegmentWire } from './historyWire.js'
+import type { RejectedWhyWire, WhyWire, WhyPattern, SegmentWire } from './historyWire.js'
 import type { MachineSignature } from './historySignature.js'
 
 /** Wire format identifier for MetaKit histories. */
@@ -101,13 +101,8 @@ export type RecordedCommand<M> = SentCommand<M> | RejectedCommand<M>
 export type AuthoredCommand<M> = SentCommand<M> | RawCommand
 export type Command<M> = SentCommand<M> | RawCommand | RejectedCommand<M>
 
-/** Step-1 rejection reason stored on a `Rejected` entry (never holds a place or prose). */
-export type RejectedWhy =
-  | { readonly _tag: 'Input' }
-  | { readonly _tag: 'Supplied' }
-  | { readonly _tag: 'UnknownMessage' }
-  | { readonly _tag: 'Unreadable'; readonly stage: 'Input' | 'Supplied' }
-  | { readonly _tag: 'Unavailable'; readonly stage: 'Input' | 'Supplied' }
+/** Step-1 rejection reason stored on a `Rejected` entry (never holds a place or prose): its wire schema's type. */
+export type RejectedWhy = Schema.Schema.Type<typeof RejectedWhyWire>
 
 /** Exact outcome of a stepped entry. */
 export type Outcome<M> =

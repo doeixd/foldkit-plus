@@ -32,6 +32,7 @@ import {
   setItems,
 } from './platform.js'
 import { hasNul, wellFormed } from './portable.js'
+import type { RefusalReason } from './refusalReasons.js'
 
 /** The refusal of an Option whose tag or held value is an accessor, which no reader runs. */
 const accessorRefusal = (at: string): Refusal =>
@@ -207,7 +208,7 @@ export const keyFrom = (raw: unknown): unknown => {
 
 /** The lowered refusal whose parts evaluation's kernel gives (`keyRow`). */
 export const refusalFrom = (parts: {
-  readonly reason: string
+  readonly reason: RefusalReason
   readonly at: string
   readonly detail: string
 }): Refusal => new Refusal(parts.reason, parts.at, parts.detail)
