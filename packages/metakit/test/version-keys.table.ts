@@ -82,6 +82,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the writer`s plan leaves out an own symbol key its place does not declare, as it left out a name (rows `Relation.withRows` attaches); a value holding one is outside `covers`, which every kept answer is about, and no step from a start in it writes one (a literal refuses such a value, and an input holding one is outside its domain); a printed plan names the same keys (`namesOf`): no stored answer changes',
       },
+      { version: '7', hash: '10790830778a0bed14cf10927797cb4d8d9641612ec8332b886466ddcbb68460' },
     ],
   },
   {
@@ -235,6 +236,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the hold`s plan type is split (`PlanOf`, `Plan`, `UnkeyedPlan`, so `hold` takes no keyed plan by type) and the printer chooses `hold` by `unkeyedPlan`, which rebuilds a plan as an `UnkeyedPlan`, in place of `holdsKeyed`; both answer by the same recursion over the plan, so every lowering prints and holds as before: no stored answer changes',
       },
+      {
+        version: '+prove@7 1',
+        hash: '3cfc6709eb12dba6b5ea31709402d02907e0a51d54513f85088832410bfaace5',
+        unchanged:
+          'a set write keeps the held set only when it stores the same set (`sameStored`, #893), where it kept one equal to the language; EVALUATION_VERSION 7 is part of every kept proof`s key (`proofKey`), so each proof kept before is retired by it, and the solver encodings ask no set write',
+      },
     ],
   },
   {
@@ -269,6 +276,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '2a62c532a8bf5daf8e830595085157a19811ca316caab27df43722c542978fbf',
         unchanged:
           '#896: the builders that made a path node by hand now give it the read forms Path.make or Path.compose would (readForms, joinedReadForms, Node.formsInserted); a node that gains forms carries them in its key and hash, so a definition whose reads change is keyed anew and no answer stored under an unchanged key changes',
+      },
+      {
+        version: '+pairs@3',
+        hash: '69a34725753b893dd7020dcae10f253e5cd09417729179d2582b84ef6115fa7e',
       },
     ],
   },
@@ -492,6 +503,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '`takesExactly` moved from `variantWrite.ts` to `writeHoldsOf.ts`, beside the new `storesExactly`; only the checker and the prover call either, so no SQL pass lowers differently: no stored answer changes',
       },
+      {
+        version: '2,2,2 2',
+        hash: '768bb78de7ebcea24ca5a0cd62aaee172ce35377220da12e34f1074d0aa56acd',
+        unchanged:
+          'EVALUATION_VERSION 7 is part of every key this row`s answers are kept under (`Target.identity`), so each lowering kept before is retired by it; this row`s code moved with a set write keeping the held set only when it stores the same set (`setHeld.ts`, `sameStored`, #893), which no SQL pass prints',
+      },
     ],
   },
   {
@@ -652,6 +669,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '8692b7d6c434123d57b177694b40cddf635db8be0f60484129e1638d666fe9db',
         unchanged:
           '`takesExactly` moved from `variantWrite.ts` to `writeHoldsOf.ts`, beside the new `storesExactly`; only the checker and the prover call either, so the write-check pass lowers as before: no stored answer changes',
+      },
+      {
+        version: '2',
+        hash: '78398786800a38e58a92fd09333034917b5db06cb126f40a509ed7328915cf78',
+        unchanged:
+          'EVALUATION_VERSION 7 is part of every key this row`s answers are kept under (`Target.identity`), so each lowering kept before is retired by it; this row`s code moved with a set write keeping the held set only when it stores the same set (`setHeld.ts`, `sameStored`, #893), which the write-check pass does not print',
       },
     ],
   },

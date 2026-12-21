@@ -70,13 +70,13 @@ export default [
     'writeHoldsOf.ts',
     `      listLikeMembers.push(
         HoldPlan.Set({
-          hold: holdSetWith(set.value),
+          hold: makeSetHold(),
           element: planAt(set.value.element, nextAncestors),
         }),
       )`,
     `      listLikeMembers.push(
         HoldPlan.Set({
-          hold: holdSetWith(set.value),
+          hold: makeSetHold(),
           element: Option.none(),
         }),
       )`,

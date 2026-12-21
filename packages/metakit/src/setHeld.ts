@@ -5,23 +5,15 @@
  * none of this module. What a write stores is the writer's plan's
  * (`writePlanOf` in `writeHoldsOf.ts`), which reads this declaration.
  */
-import { Equal, Option, type SchemaAST } from 'effect'
+import { Option, type SchemaAST } from 'effect'
 import { textIdentity } from './nodeText.js'
 import type { SetListInfo } from './pathSchema.js'
 import { readable, readAt, storeAt } from './pathStore.js'
+import { sameStored } from './storedSame.js'
 
 const readSet = (value: unknown): unknown => (value instanceof Set ? textIdentity(value) : value)
 
 const fromArray = (items: ReadonlyArray<unknown>): ReadonlySet<unknown> => new Set(items)
-
-/** Whether two values are identical, or two `Set`s with the same canonical members. */
-const sameSet = (held: unknown, next: unknown): boolean => {
-  if (Object.is(held, next)) return true
-  if (held instanceof Set && next instanceof Set) {
-    return Equal.equals(textIdentity(held), textIdentity(next))
-  }
-  return false
-}
 
 const writeSet = (
   segments: ReadonlyArray<string>,
@@ -33,7 +25,9 @@ const writeSet = (
   const held = empty ? Option.some(env) : readAt(segments, env)
   const built = Array.isArray(value) ? new Set(value) : value
   const stored = option ? (value === null ? Option.none() : Option.some(built)) : built
-  if (Option.exists(held, current => sameSet(option ? readable(current) : current, built))) {
+  // The held set is kept only when it is the set the write stores, not merely one a reader cannot
+  // tell apart from it (a lone surrogate beside its U+FFFD, `-0` beside `0` in a member).
+  if (Option.exists(held, current => sameStored(option ? readable(current) : current, built))) {
     return env
   }
   return empty ? stored : storeAt(segments, env, stored)

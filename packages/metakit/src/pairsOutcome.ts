@@ -1,25 +1,11 @@
 import { Formatter } from 'effect'
 import { isPlainObject } from './plain.js'
-import { sameStored } from './storedSame.js'
+import { sameBag, sameStored } from './storedSame.js'
 
 export interface Outcome {
   readonly state: unknown
   readonly emitted: ReadonlyArray<unknown>
   readonly refused: ReadonlyArray<unknown>
-}
-
-// Emissions and refused messages are unordered, with multiplicity. Two steps
-// leave a handful of each, so matching pairwise by `sameStored` alone is cheap
-// and needs no hash to agree with it.
-const sameBag = (x: ReadonlyArray<unknown>, y: ReadonlyArray<unknown>): boolean => {
-  if (x.length !== y.length) return false
-  const remaining = [...y]
-  return x.every(value => {
-    const at = remaining.findIndex(other => sameStored(value, other))
-    if (at < 0) return false
-    remaining.splice(at, 1)
-    return true
-  })
 }
 
 export const show = (value: unknown): string => {
@@ -44,6 +30,8 @@ export const differences = (forward: Outcome, backward: Outcome): string => {
       }
     }
   } else if (!sameStored(x, y)) fields.push('the state')
+  // Emissions and refused messages are unordered, with multiplicity: two steps leave a handful
+  // of each, so pairwise matching is cheap.
   if (!sameBag(forward.emitted, backward.emitted)) fields.push('the records emitted')
   if (!sameBag(forward.refused, backward.refused)) fields.push('which step was refused')
   return fields.join(', ')

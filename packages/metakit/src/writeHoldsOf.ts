@@ -6,13 +6,12 @@
  * Imports neither keyed-list, key-codec, nor set modules; each declaration
  * carries its own constructor on its annotation.
  */
-import { Equal, Option, Result, Schema, SchemaAST } from 'effect'
+import { Option, Result, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
 import { optionInner } from './absenceShape.js'
 import { optionBeside } from './absenceWrite.js'
 import * as Node from './node.js'
-import { KEYED_ANNOTATION_KEY, keyedListOf, setListOf, type SetListInfo } from './pathSchema.js'
-import { readable } from './pathStore.js'
+import { KEYED_ANNOTATION_KEY, keyedListOf, setListOf } from './pathSchema.js'
 import { present, propertyOf, unwrapSuspend } from './schemaAdmits.js'
 import type { VariantTag } from './transitionShape.js'
 import {
@@ -20,6 +19,7 @@ import {
   containsKeyedOrSet,
   HoldPlan,
   keyedPlacesPlan,
+  makeSetHold,
   makeWriteHolds,
   type Holds,
   type WriteHolds,
@@ -84,25 +84,6 @@ const nonNullMembers = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
   if (SchemaAST.isUnion(current)) return current.types.flatMap(nonNullMembers)
   return present(current).length > 0 ? [current] : []
 }
-
-const holdSetWith =
-  (set: SetListInfo) =>
-  (value: unknown, previous?: unknown): unknown => {
-    const prev = readable(previous)
-    if (Array.isArray(value)) {
-      const next = set.fromArray(value)
-      return prev instanceof Set &&
-        next instanceof Set &&
-        Equal.equals(set.read(prev), set.read(next))
-        ? prev
-        : next
-    }
-    return value instanceof Set &&
-      prev instanceof Set &&
-      Equal.equals(set.read(prev), set.read(value))
-      ? prev
-      : value
-  }
 
 /**
  * The plan of a place of a Schema, under its `ancestors`: `heldAt` (a held
@@ -285,7 +266,7 @@ const valuePlanAt = (
       arrayMemberCount++
       listLikeMembers.push(
         HoldPlan.Set({
-          hold: holdSetWith(set.value),
+          hold: makeSetHold(),
           element: planAt(set.value.element, nextAncestors),
         }),
       )

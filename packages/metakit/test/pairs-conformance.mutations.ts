@@ -12,7 +12,7 @@ export default [
     name: 'walkPair: the records emitted are compared as a set',
     edits: [
       {
-        file: '../src/pairsOutcome.ts',
+        file: '../src/storedSame.ts',
         find: '  if (x.length !== y.length) return false\n  const remaining = [...y]\n  return x.every(value => {\n    const at = remaining.findIndex(other => sameStored(value, other))\n    if (at < 0) return false\n    remaining.splice(at, 1)\n    return true\n  })',
         replace:
           '  return x.every(value => y.some(other => sameStored(value, other))) &&\n    y.every(value => x.some(other => sameStored(value, other)))',
@@ -24,7 +24,7 @@ export default [
     name: 'walkPair: the records emitted are compared in order',
     edits: [
       {
-        file: '../src/pairsOutcome.ts',
+        file: '../src/storedSame.ts',
         find: '    const at = remaining.findIndex(other => sameStored(value, other))',
         replace: '    const at = sameStored(value, remaining[0]) ? 0 : -1',
       },

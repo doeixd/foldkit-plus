@@ -50,4 +50,48 @@ export default [
     ],
     tests: [...tests, 'packages/metakit/test/host-batch-security.test.ts'],
   },
+  {
+    name: "a declared set's hold keeps the held set by identity",
+    edits: [
+      {
+        file: '../src/writeHolds.ts',
+        find: 'prev instanceof Set && sameStored(prev, next) ? prev : next',
+        replace: 'prev instanceof Set && Object.is(prev, next) ? prev : next',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "a declared set's hold asks the language's equality, not the stored one",
+    edits: [
+      {
+        file: '../src/writeHolds.ts',
+        find: "import { sameStored } from './storedSame.js'",
+        replace: "import { same as sameStored } from './nodeText.js'",
+      },
+    ],
+    tests,
+  },
+  {
+    name: "a set declaration's write keeps the held set by identity",
+    edits: [
+      {
+        file: '../src/setHeld.ts',
+        find: 'current => sameStored(option ? readable(current) : current, built)',
+        replace: 'current => Object.is(option ? readable(current) : current, built)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "sameStored leaves a set to Effect's Equal, which reads -0 in a member as 0",
+    edits: [
+      {
+        file: '../src/storedSame.ts',
+        find: '    return x instanceof Set && y instanceof Set && x.size === y.size && sameMembers(x, y)',
+        replace: '    return Equal.equals(x, y)',
+      },
+    ],
+    tests,
+  },
 ]

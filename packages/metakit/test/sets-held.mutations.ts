@@ -74,13 +74,12 @@ export default [
     tests,
   },
   {
-    name: 'holdSetWith does not rebuild a Set when Transition.step writes an array onto a declared or absent set',
+    name: "a declared set's hold does not rebuild a Set when Transition.step writes an array onto a declared or absent set",
     edits: [
       {
-        file: '../src/writeHoldsOf.ts',
-        find: '    if (Array.isArray(value)) {\n      const next = set.fromArray(value)\n      return prev instanceof Set &&\n        next instanceof Set &&\n        Equal.equals(set.read(prev), set.read(next))\n        ? prev\n        : next\n    }',
-        replace:
-          '    if (false && Array.isArray(value)) {\n      const next = set.fromArray(value)\n      return prev instanceof Set &&\n        next instanceof Set &&\n        Equal.equals(set.read(prev), set.read(next))\n        ? prev\n        : next\n    }',
+        file: '../src/writeHolds.ts',
+        find: '    const next = Array.isArray(value) ? new Set(value) : value',
+        replace: '    const next = value',
       },
     ],
     tests,

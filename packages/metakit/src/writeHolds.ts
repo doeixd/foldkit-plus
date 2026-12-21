@@ -7,7 +7,7 @@
  * step time (but a union's `beside` tests, built from it at definition time)
  * and without importing keyed-list, key-codec, or set modules.
  */
-import { Data, Equal, Option } from 'effect'
+import { Data, Option } from 'effect'
 import {
   absenceKinds,
   heldAbsence,
@@ -21,10 +21,10 @@ import {
 } from './absenceWrite.js'
 import * as Node from './node.js'
 import { FieldHoldKey } from './nodeKey.js'
-import { textIdentity } from './nodeText.js'
 import { isTable, readerOf } from './loweredTable.js'
 import { isHeldList, readable, readAt } from './pathStore.js'
 import { ownKeys } from './platform.js'
+import { sameStored } from './storedSame.js'
 import type { VariantTag } from './transitionShape.js'
 import { isPlainRecord, type FieldHoldMeta, type Holds, type WriteHolds } from './writeHoldRun.js'
 
@@ -698,22 +698,17 @@ export const makeWriteHolds = (plan: HoldPlan): WriteHolds => ({
   shift: prefix => makeWriteHolds(shiftHoldPlan(plan, prefix)),
 })
 
-/** Pure JS set rebuilder (imports neither `ops/set` nor `setHeld`), shared by `hydrateHoldPlan`. */
+/**
+ * A declared set's hold (imports neither `ops/set` nor `setHeld`): a list is
+ * stored as a `Set`, and the held set is kept when it is the set the write
+ * stores (`sameStored`), so a write that changes nothing returns what it was given.
+ */
 export const makeSetHold =
   (): ((value: unknown, previous?: unknown) => unknown) =>
   (value: unknown, previous?: unknown): unknown => {
     const prev = readable(previous)
-    if (Array.isArray(value)) {
-      const next = new Set(value)
-      return prev instanceof Set && Equal.equals(textIdentity(prev), textIdentity(next))
-        ? prev
-        : next
-    }
-    return value instanceof Set &&
-      prev instanceof Set &&
-      Equal.equals(textIdentity(prev), textIdentity(value))
-      ? prev
-      : value
+    const next = Array.isArray(value) ? new Set(value) : value
+    return next instanceof Set && prev instanceof Set && sameStored(prev, next) ? prev : next
   }
 
 /** Canonical JSON-portable description of a `HoldPlan`, for `Node.key`, `Artifact.fingerprint`, and wire round-trip. */

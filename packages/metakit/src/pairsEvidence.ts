@@ -11,7 +11,7 @@ import { schemaFingerprint } from './schemaInterface.js'
 import type { PairName } from './temporalObligations.js'
 import { transitionHashes, type TransitionDefinition } from './transitionHash.js'
 
-const reader = { id: '@doeixd/metakit/pairs', version: `${PACKAGE_VERSION}+pairs@2` }
+const reader = { id: '@doeixd/metakit/pairs', version: `${PACKAGE_VERSION}+pairs@3` }
 
 /** The reader options `Pairs.pairs` was given, and the walks `Pairs.settle` ran. */
 export interface PairKeyOptions extends ReaderOptions {
