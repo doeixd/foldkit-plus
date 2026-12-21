@@ -22,6 +22,8 @@ import {
   fieldOf,
   holdWritten,
   isRecord,
+  copyOf,
+  isSameStored,
   outOfForm,
   ownOf,
   placeUnder,
@@ -180,7 +182,7 @@ const variantTakes = (place: Place, before: unknown, { target, value }: Write): 
   })
 }
 
-/** `held` with `target` holding `stored`, or a refusal by the check it fails. */
+/** `held` with `write` stored at `target`: `held` itself where that changes nothing, a refusal by the check it fails. */
 const put = (
   place: Place,
   held: unknown,
@@ -202,6 +204,7 @@ const put = (
           origin: { _tag: 'Write', target: write.target },
         }))
   return Result.map(left, stored => {
+    if (isSameStored(now, stored)) return held
     const others = Object.entries(held).filter(([key]) => key !== name)
     return Object.fromEntries([
       ...others,
@@ -235,9 +238,9 @@ const refuse = (why: SpecWhy): Result.Result<never, SpecWhy> => Result.fail(why)
 /** What `transition` does from `state`, in the order of `semantics.md` §6. */
 export const specStep = <State, Input, Emit, Supplied>(
   transition: TransitionDef<State, Input, Emit, Supplied>,
-  state: unknown,
-  input: unknown,
-  supplied: unknown,
+  given: unknown,
+  givenInput: unknown,
+  givenSupplied: unknown,
 ): Stage<SpecStepped> => {
   const bound = Option.getOrThrowWith(
     transition.stateSchema,
@@ -248,6 +251,9 @@ export const specStep = <State, Input, Emit, Supplied>(
   const inputSchema = schemaOr(transition.inputSchema)
   const suppliedSchema = schemaOr(transition.suppliedSchema)
   const owners: ReadonlyArray<Owner> = [{ schema: bound, at: [] }, ...transition.carried]
+
+  // Each is read once, into a copy, so nothing read from the input is the value the state holds.
+  const [state, input, supplied] = [copyOf(given), copyOf(givenInput), copyOf(givenSupplied)]
 
   // 1. The input, the supplied values and the state are values of their Schemas.
   if (Option.isSome(failsAt(inputSchema, input))) return refuse({ _tag: 'Input' })
@@ -265,7 +271,7 @@ export const specStep = <State, Input, Emit, Supplied>(
   const answer = guard.success
   if (answer === false || answer === null) return refuse({ _tag: 'Guard', answer })
   if (answer !== true)
-    return refuse({ _tag: 'GuardRefused', refusal: Refused.unstated('a guard that is no boolean') })
+    return refuse({ _tag: 'GuardRefused', refusal: Refused.unplaced('ill-typed') })
 
   // 3. Every write's value, then each emit's `when` and, where it fires, its fields.
   const refusals: Array<Refused> = []
@@ -299,8 +305,8 @@ export const specStep = <State, Input, Emit, Supplied>(
     after = left.success
   }
 
-  // 7. A step whose writes change nothing gives back the state it was given.
-  if (Equal.equals(state, after)) return Result.succeed({ state, emitted, isUnchanged: true })
+  // 7. A step where every write left the state as it was gives back the state it was given.
+  if (after === state) return Result.succeed({ state: given, emitted, isUnchanged: true })
 
   // 6. What the writes left is a value of every Schema the step keeps.
   const failure = firstFailure(owners, after)

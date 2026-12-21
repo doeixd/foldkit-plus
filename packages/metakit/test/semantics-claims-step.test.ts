@@ -414,6 +414,31 @@ describe('§6 a step', () => {
       // It makes no state (row 241), whether the caller built the one it was given or a step gave it.
       expect(Result.getOrThrow(Transition.step(noop, start, {})).state).toBe(start)
     })
+
+    it('a write is a change by identity: 0 over -0 and an equal list from the input are, the list read from the place is not', () => {
+      const Held = Schema.Struct({ n: Schema.Number, l: Schema.Array(Schema.Int) })
+      const held = { n: -0, l: [1] }
+      const after = (apply: 'n' | 'read' | 'input') =>
+        Result.getOrThrow(
+          Transition.step(
+            Transition.make({
+              state: Held,
+              input: Schema.Struct({ l: Schema.Array(Schema.Int) }),
+              apply: ({ state, input }) => [
+                apply === 'n'
+                  ? Transition.set(state.n, state.n)
+                  : Transition.set(state.l, apply === 'read' ? state.l : input.l),
+              ],
+            }),
+            held,
+            { l: [1] },
+          ),
+        ).state
+      expect(Object.is(after('n').n, 0)).toBe(true)
+      expect(after('input')).not.toBe(held)
+      expect(after('input')).toEqual(held)
+      expect(after('read')).toBe(held)
+    })
   })
 
   describe('what a step never or always does', () => {
@@ -777,6 +802,14 @@ describe('§7 the profile metakit/safe-int-k3@1', () => {
       const { s } = Path.forEnv({ s: Schema.String })
       expect(Expr.evaluate(s, { s: 'a\u0000' })).toBe('a\u0000')
       expect(Expr.evaluate(s, { s: '\uD800' })).toBe('\uFFFD')
+    })
+
+    it('a read that carries no Schema opens an Option at every level, and well-forms text in a value and a key', () => {
+      const read = Expr.fromNode<unknown, unknown>(
+        Node.Path({ segments: ['a'], ast: Option.none() }),
+      )
+      expect(Expr.evaluate(read, { a: Option.some(Option.some(1)) })).toBe(1)
+      expect(Expr.evaluate(read, { a: [{ '\uD800': '\uD800' }] })).toEqual([{ '\uFFFD': '\uFFFD' }])
     })
 
     it('a text literal holding a NUL or a lone surrogate is refused when the bundle is written', async () => {

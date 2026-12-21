@@ -14,7 +14,7 @@
  * changes nothing must give back the very state it was given.
  *
  * Where the document says a term is refused and does not say by what name, the
- * reference must refuse and the name is not compared; those runs are counted.
+ * reference must refuse and what is unnamed is not compared; those runs are counted.
  * `pnpm mutate packages/metakit/test/spec-step.mutations.ts`.
  */
 import { Option, Result, Schema } from 'effect'
@@ -75,10 +75,12 @@ const nameOf = (
   result: Reached,
 ): string => {
   if (refused._tag === 'Named') return `${refused.reason} at ${refused.at}`
-  result.unstated.set(refused.rule, (result.unstated.get(refused.rule) ?? 0) + 1)
+  const isUnplaced = refused._tag === 'Unplaced'
+  const unstated = isUnplaced ? `where ${refused.reason} was refused` : refused.rule
+  result.unstated.set(unstated, (result.unstated.get(unstated) ?? 0) + 1)
   return Option.match(reference, {
-    onNone: () => refused.rule,
-    onSome: ({ reason, at }) => `${reason} at ${at}`,
+    onNone: () => unstated,
+    onSome: ({ reason, at }) => `${isUnplaced ? refused.reason : reason} at ${at}`,
   })
 }
 
@@ -228,13 +230,14 @@ const askTerms = (result: Reached, families: ReadonlyArray<Family>): void => {
 }
 
 /**
- * A class of disagreement still open, by what is wrong: the reference, or the
- * document, where it does not decide the case. A wrong specification is fixed
- * and never listed. Each must still be found, so its fix takes it off here.
+ * A class of disagreement still open: the document decides it and the reference
+ * does otherwise. A wrong specification or document is fixed and never listed.
+ * Each must still be found, so its fix takes it off here.
  */
 interface Open {
   readonly name: string
-  readonly wrong: 'reference' | 'document'
+  /** What closes it. */
+  readonly tracked: string
   /** The sentence of `semantics.md` it turns on. */
   readonly rule: string
   readonly is: (found: Found) => boolean
@@ -252,7 +255,7 @@ type Env = Readonly<Record<string, unknown>>
 
 const noneOverHeld: Open = {
   name: 'a null written where NullOr(Option) or UndefinedOr(Option) holds null or undefined stores a none',
-  wrong: 'reference',
+  tracked: '#926',
   rule: '"No value": a write of null stores "the form the field holds already, where its Schema admits that form"',
   is: found =>
     /\b(NullOr|UndefinedOr)\(Option\(/.test(found.label) &&
@@ -262,49 +265,35 @@ const noneOverHeld: Open = {
     ),
 }
 
-const newStateForSame: Open = {
-  name: 'a write that reads the same as the state (an equal list or record, 0 over -0, a lone surrogate) makes a new state',
-  wrong: 'reference',
-  rule: '§6, step 7: a step whose writes change nothing "(each reads the same as the state)" gives back the very state object',
-  is: found =>
-    Option.exists(
-      committed(found),
-      ({ want, got }) =>
-        got['isUnchanged'] === true &&
-        want['isUnchanged'] === false &&
-        sameAnswer(want['state'], got['state']),
-    ),
-}
-
-const surrogateKey: Open = {
-  name: 'a read replaces a lone surrogate, in a key of an Unknown value too',
-  wrong: 'reference',
-  rule: '§1: evaluation gives "\\ud800" as it is; §7: "a path read gives back a NUL or a lone surrogate unchanged"',
-  is: found =>
-    /\{ a: .*Unknown/.test(found.label) &&
-    found.want.kind === 'value' &&
-    found.got.kind === 'value' &&
-    /\p{Surrogate}/u.test(Object.keys(Object(Object(found.got.value)[0])).join('')),
-}
-
 const optionAtExact: Open = {
   name: 'an Effect Option at a place whose Schema admits none is read, not refused, outside the Schema',
-  wrong: 'document',
-  rule: '"What a reader\'s answer covers" says evaluation refuses it by name; §5 says of the "exact" read that no Option is possible',
+  tracked: 'row 296, step 3: the read plan reaches every depth',
+  rule: '§1, "What a reader\'s answer covers": evaluation refuses it by name where a read meets it; §5: at an "exact" read as at a "value" one',
   is: found => !found.admitted && found.want.kind === 'value' && found.got.kind === 'refused',
 }
 
-/** Its smallest input is of size 2, so only the nightly scope holds one. */
-const nestedStorage: Open = {
-  name: 'a read that carries no Schema opens an Option inside an Option, where the specification opens one',
-  wrong: 'document',
-  rule: '§5 names the "storage" read "no Schema is carried" and does not say what it does with an Option',
-  is: ({ label, want, got }) =>
-    / storage /.test(label) &&
+/** The referee takes text with a lone surrogate for its replacement, so a difference shows only in a key. */
+const nestedSurrogate: Open = {
+  name: 'a read by a declared Schema leaves a lone surrogate inside a list or record',
+  tracked: 'row 296, step 3: the read plan reaches every depth',
+  rule: '§1, "Text normalization": a read gives each lone surrogate as U+FFFD, in a value and in a record\'s key, at every depth',
+  is: ({ want, got }) =>
     want.kind === 'value' &&
     got.kind === 'value' &&
-    Option.isOption(got.value) &&
-    sameAnswer(want.value, Option.getOrNull(got.value)),
+    JSON.stringify(want.value)?.replace(/\\ud[89a-f][\da-f]{2}/g, '\uFFFD') ===
+      JSON.stringify(got.value),
+}
+
+/** Its smallest input is of size 2, so only the nightly scope holds one. */
+const throughNested: Open = {
+  name: 'a path with no Schema that goes on through an Option inside an Option reads null',
+  tracked: '#927',
+  rule: '§5: at a "storage" position an Option is opened, "and so is one held directly inside it, at every level"',
+  is: ({ label, at }) =>
+    /storage p\.a/.test(label) &&
+    isRecord(at) &&
+    Option.isOption(at['p']) &&
+    Option.exists(at['p'], Option.isOption),
 }
 
 const sweep = (row: string, open: ReadonlyArray<Open>, ask: (result: Reached) => void): Reached => {
@@ -319,9 +308,7 @@ const sweep = (row: string, open: ReadonlyArray<Open>, ask: (result: Reached) =>
     expect(found.some(each.is), `"${each.name}" no longer reproduces: drop it`).toBe(true)
   const unknown = found.filter(each => !open.some(({ is }) => is(each)))
   console.log(
-    open
-      .map(each => `${found.filter(each.is).length} x ${each.wrong} wrong: ${each.name}`)
-      .join('\n'),
+    open.map(each => `${found.filter(each.is).length} x ${each.name} (${each.tracked})`).join('\n'),
   )
   expectAgreement(
     row,
@@ -336,23 +323,20 @@ const sweep = (row: string, open: ReadonlyArray<Open>, ask: (result: Reached) =>
 
 describe('the reference agrees with the specification step on every small input', () => {
   it(`absence, a written value and the step's stages, within scope ${scope.name}`, () => {
-    sweep(
-      "absence and the step's stages, against the specification",
-      [noneOverHeld, newStateForSame],
-      result =>
-        askSmall(result, [
-          ...smallSteps(scope.schemaSize),
-          ...refusalSteps(),
-          ...portableSteps(),
-          ...undeclaredKeySteps(),
-        ]),
+    sweep("absence and the step's stages, against the specification", [noneOverHeld], result =>
+      askSmall(result, [
+        ...smallSteps(scope.schemaSize),
+        ...refusalSteps(),
+        ...portableSteps(),
+        ...undeclaredKeySteps(),
+      ]),
     )
   }, 600_000)
 
   it(`the stages those steps have none of, within scope ${scope.name}`, () => {
     const { stages } = sweep(
       'supplied values, emits, variants and carried Schemas, against the specification',
-      [newStateForSame],
+      [],
       askStages,
     )
     // Every outcome §6 names for plain data, so no stage agrees by never being asked.
@@ -373,7 +357,7 @@ describe('the reference agrees with the specification step on every small input'
   it.each([
     [
       'read forms',
-      [surrogateKey, optionAtExact, ...(scope === scopes.nightly ? [nestedStorage] : [])],
+      [nestedSurrogate, optionAtExact, ...(scope === scopes.nightly ? [throughNested] : [])],
       () => readFormFamilies(scope.schemaSize, scope.valueSize),
     ],
     [

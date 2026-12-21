@@ -82,22 +82,43 @@ export type Read = Result.Result<unknown, 'undeclared Option'>
 
 /**
  * A held value as a term reads it: each of the four absences as null, a
- * declared `Option` by what it holds, `-0` as `0`. `Option.none()` stands for
- * a path that carries no Schema.
+ * declared `Option` by what it holds, `-0` as `0`, text and record keys well
+ * formed. `Option.none()` stands for a path that carries no Schema, which
+ * opens an `Option` inside an `Option` too.
  */
 export const readHeld = (place: Option.Option<Place>, held: unknown): Read => {
   if (held === undefined || held === null) return Result.succeed(null)
   if (Option.isOption(held)) {
     if (Option.exists(place, each => insidesOf(each).length === 0))
       return Result.fail('undeclared Option')
-    return Result.succeed(
-      Option.match(held, {
-        onNone: () => null,
-        onSome: value => (value === 0 ? 0 : (value ?? null)),
-      }),
-    )
+    if (Option.isNone(held)) return Result.succeed(null)
+    return Option.isNone(place)
+      ? readHeld(place, held.value)
+      : Result.succeed(held.value === 0 ? 0 : wellFormed(held.value ?? null))
   }
-  return Result.succeed(held === 0 ? 0 : held)
+  return Result.succeed(held === 0 ? 0 : wellFormed(held))
+}
+
+/** Each lone surrogate as U+FFFD, in keys too; `value` itself where it has none. */
+const wellFormed = (value: unknown): unknown => {
+  if (typeof value === 'string') return value.replace(/\p{Surrogate}/gu, '\uFFFD')
+  if (Array.isArray(value)) return unlessSame(value, value.map(wellFormed))
+  if (!isRecord(value)) return value
+  const entries = Object.entries(value).map(([key, each]) => [
+    key.replace(/\p{Surrogate}/gu, '\uFFFD'),
+    wellFormed(each),
+  ])
+  return unlessSame(value, Object.fromEntries(entries))
+}
+
+/** `built`, or `from` itself where it was built from `from` and no part differs by identity. */
+export const unlessSame = (from: object, built: object): object => {
+  const before = Object.entries(from)
+  const after = Object.entries(built)
+  const isSame =
+    before.length === after.length &&
+    before.every(([key, part], at) => key === after[at]?.[0] && Object.is(part, after[at]?.[1]))
+  return isSame ? from : built
 }
 
 export const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
@@ -211,10 +232,13 @@ const holdNull = (place: Place, held: Stored): Result.Result<Stored, 'no absence
 /** `value` with only the fields `ast` declares, at every depth: an undeclared key is never stored. */
 const declaredOnly = (ast: SchemaAST.AST, value: unknown): unknown => {
   if (SchemaAST.isArrays(ast) && Array.isArray(value))
-    return value.map((each: unknown, at) => {
-      const element = ast.elements[at] ?? ast.rest[0]
-      return element === undefined ? each : holdValue([element], each, Option.none())
-    })
+    return unlessSame(
+      value,
+      value.map((each: unknown, at) => {
+        const element = ast.elements[at] ?? ast.rest[0]
+        return element === undefined ? each : holdValue([element], each, Option.none())
+      }),
+    )
   if (!SchemaAST.isObjects(ast) || !isRecord(value)) return value
   const entries = Object.entries(value).flatMap(([name, each]) => {
     const type = Option.orElse(fieldOf(ast, name), () =>
@@ -224,7 +248,7 @@ const declaredOnly = (ast: SchemaAST.AST, value: unknown): unknown => {
       Option.map(type, found => [name, holdValue([found], each, Option.none())] as const),
     )
   })
-  return Object.fromEntries(entries)
+  return unlessSame(value, Object.fromEntries(entries))
 }
 
 /** The value, held by the first of `place`'s members that admits it so. */
@@ -258,6 +282,27 @@ const holdValue = (place: Place, value: unknown, held: Stored): unknown => {
   if (Option.isSome(some)) return Option.some(some.value)
   if (Option.isSome(bare)) return bare.value
   return beside.length === 0 ? Option.some(value) : value
+}
+
+/** Whether two stored values are one: by identity, an `Option` by what it holds. */
+export const isSameStored = (held: Stored, stored: Stored): boolean =>
+  Option.match(held, {
+    onNone: () => Option.isNone(stored),
+    onSome: before =>
+      Option.exists(stored, after =>
+        Option.isOption(before) && Option.isOption(after)
+          ? isSameStored(before, after)
+          : Object.is(before, after),
+      ),
+  })
+
+/** A copy of plain data and `Option`s, sharing no part with `value`. */
+export const copyOf = (value: unknown): unknown => {
+  if (Option.isOption(value)) return Option.map(value, copyOf)
+  if (Array.isArray(value)) return value.map(copyOf)
+  return isRecord(value)
+    ? Object.fromEntries(Object.entries(value).map(([key, each]) => [key, copyOf(each)]))
+    : value
 }
 
 /** What writing `value` stores at `place`, which holds `held` now; fails for a null no absence of the place takes. */

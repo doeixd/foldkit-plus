@@ -15,15 +15,17 @@ import { readAt } from './held.js'
 
 /**
  * A refusal as the document names one: its reason, and the operator (or `if`
- * or `match`) that refused. `unstated` where the document says a term is
- * refused and not by what name.
+ * or `match`) that refused. `Unplaced` where the document gives the reason and
+ * not the operator, `Unstated` where it gives neither.
  */
 export type Refused =
   | { readonly _tag: 'Named'; readonly reason: string; readonly at: string }
+  | { readonly _tag: 'Unplaced'; readonly reason: string }
   | { readonly _tag: 'Unstated'; readonly rule: string }
 
 export const Refused = {
   named: (reason: string, at: string): Refused => ({ _tag: 'Named', reason, at }),
+  unplaced: (reason: string): Refused => ({ _tag: 'Unplaced', reason }),
   unstated: (rule: string): Refused => ({ _tag: 'Unstated', rule }),
 }
 

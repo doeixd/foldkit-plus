@@ -133,6 +133,53 @@ const refusing = timedStep(
   { state: takes(Count), input: takes(Amount) },
 )
 
+/** `a` as a boolean, which it is not: a guard of the wrong type, as data from the wire can hold. */
+const illTyped = plainStep(
+  'when a, a := v',
+  Transition.make({
+    state: Count,
+    input: Amount,
+    when: $ =>
+      Expr.fromNode<Transition.TransitionEnv<typeof Count.Type, typeof Amount.Type>, boolean>(
+        $.state.a.node,
+      ),
+    apply: $ => [Transition.set($.state.a, $.input.v)],
+  }),
+  { state: takes(Count), input: takes(Amount) },
+)
+
+/** A number, a list and an `Option` written back, and a list written afresh: which of them is a change. */
+const Kept = Schema.Struct({
+  n: Schema.Number,
+  l: Schema.Array(Schema.Int),
+  s: Schema.Option(Schema.Array(Schema.Int)),
+})
+const Afresh = Schema.Struct({ l: Schema.Array(Schema.Int) })
+const keeping = [
+  plainStep(
+    'n := n, l := l, s := s',
+    Transition.make({
+      state: Kept,
+      input: NoInput,
+      apply: $ => [
+        Transition.set($.state.n, $.state.n),
+        Transition.set($.state.l, $.state.l),
+        Transition.set($.state.s, $.state.s),
+      ],
+    }),
+    { state: takes(Kept), input: takes(NoInput) },
+  ),
+  plainStep(
+    'l := input.l',
+    Transition.make({
+      state: Kept,
+      input: Afresh,
+      apply: $ => [Transition.set($.state.l, $.input.l)],
+    }),
+    { state: takes(Kept), input: takes(Afresh) },
+  ),
+]
+
 // --- A union of structs ---
 
 const Closed = Schema.TaggedStruct('Closed', { seen: Schema.Boolean })
@@ -225,6 +272,8 @@ const twoWrites = [
 export const stageSteps: ReadonlyArray<StageStep> = [
   emitting,
   refusing,
+  illTyped,
+  ...keeping,
   ...variants,
   carried,
   ...twoWrites,

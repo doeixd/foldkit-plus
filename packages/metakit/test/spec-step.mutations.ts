@@ -149,6 +149,25 @@ export default [
     tests,
   },
   {
+    name: 'a write that stores what is held makes a new state',
+    edits: [
+      { file: step, find: 'next = put.success', replace: 'next = { ...current, ...put.success }' },
+    ],
+    tests,
+  },
+  {
+    name: 'an equal value written afresh is compared deeply and is no change',
+    edits: [
+      {
+        file: step,
+        find: 'next = put.success',
+        replace:
+          'next = JSON.stringify(put.success) === JSON.stringify(current) ? current : put.success',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'a null decides before a refusal',
     edits: [
       {
