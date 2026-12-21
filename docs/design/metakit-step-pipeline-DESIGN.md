@@ -1,8 +1,8 @@
 # MetaKit: one step plan, read by every reader (W12 item 76)
 
-A design note for [W12 item 76](./metakit/workstreams/W12/item-76.md), decided in [row 297](./metakit/decisions/297.md) (amending [row 293](./metakit/decisions/293.md) C and D and [row 294](./metakit/decisions/294.md) E and I), aligned with [row 296](./metakit/decisions/296.md) (equality congruence, `#904`), [row 298](./metakit/decisions/298.md) (closed obligation algebra and pre-code admission), and [W12 item 75](./metakit-construction-DESIGN.md) (Round 5 unified revision, §4.4 authoritative shared executable contract). It specifies how a step's stages are represented once as a sealed phased plan, driven by one frame-threading driver, specialised into the compiled and loaded steps, and proved sound across exact, over-approximating, and staged readers.
+A design note for [W12 item 76](./metakit/workstreams/W12/item-76.md), decided in [row 297](./metakit/decisions/297.md) (amending [row 293](./metakit/decisions/293.md) C and D and [row 294](./metakit/decisions/294.md) E and I), aligned with [row 296](./metakit/decisions/296.md) (equality congruence, `#904`), [row 298](./metakit/decisions/298.md) (closed obligation algebra and pre-code admission), and [W12 item 75](./metakit-construction-DESIGN.md) (Round 6 unified revision, §4.4 authoritative shared executable contract). It specifies how a step's stages are represented once as a sealed phased plan, driven by one frame-threading driver, specialised into the compiled and loaded steps, and proved sound across exact, over-approximating, and staged readers.
 
-**Status (2026-12-21).** Round 5 revision, decided in [row 297](./metakit/decisions/297.md) and revised in one unified lockstep pass with Item 75 Round 5 ([metakit-construction-DESIGN.md](./metakit-construction-DESIGN.md) §4.4, [design-review-construction-4-codex-2026-12-21.md](./metakit/probes/design-review-construction-4-codex-2026-12-21.md)) and Decisions [293](./metakit/decisions/293.md) and [297](./metakit/decisions/297.md), closing all 5 findings (R4-H1, R4-H2, R4-M1, R4-M2, R4-L1) from Codex's Round 4 review ([design-review-step-4-codex-2026-12-21.md](./metakit/probes/design-review-step-4-codex-2026-12-21.md), verdict *Rework*; complete Round 4 disposition in §11), following Round 1 ([design-review-step-codex-2026-12-21.md](./metakit/probes/design-review-step-codex-2026-12-21.md), `7c3126bdf`), Round 2 ([design-review-step-2-codex-2026-12-21.md](./metakit/probes/design-review-step-2-codex-2026-12-21.md), `d8610204b`), and Round 3 ([design-review-step-3-codex-2026-12-21.md](./metakit/probes/design-review-step-3-codex-2026-12-21.md), `b2f8f82e3`). **Current codebase state (HEAD `260c00785`):** the initial Wave 1 Codex review (`3d481703d`) completed and `#922`, `#923`, `#924`, `#919` (start-copy blame), and `87f2a7372` (`transitionAssemble.ts` + `transitionPreserve.ts`) landed in committed source; `87a6ee2af` recorded the Wave 1 confirming review ([fix-soundness-review-wave1-confirm-codex-2026-12-21.md](./metakit/probes/fix-soundness-review-wave1-confirm-codex-2026-12-21.md)) finding 3 remaining Highs whose follow-up fixes and clean confirming review remain a Gate 0 prerequisite (§7.2). **No item 76 production code or step 0 probe has started:** step 0 waits on Gate 0 (§7.2). Runtime `SEAL` + `#planId` constructor-recovery / cross-plan substitution blocking and the scalar-root `-0 → 0` / `NaN` predicate divergence were verified by a standalone Node JS probe (13/13 assertions). Historical probe outputs from 2026-12-19 (`c9169d914`) and 2026-12-21 (`095d3eeae`) are preserved with their commit identifiers in the Appendix. Claims marked *by reading* were verified against committed source at HEAD `260c00785` without executing tests.
+**Status (2026-12-21).** Round 6 revision, decided in [row 297](./metakit/decisions/297.md) and revised in one unified lockstep pass with Item 75 Round 6 ([metakit-construction-DESIGN.md](./metakit-construction-DESIGN.md) §4.4) and Decisions [293](./metakit/decisions/293.md) and [297](./metakit/decisions/297.md), closing the sole remaining Medium finding (R5-M2; 0 Highs) and keeping R5-L1 accurately tracked from Codex's joint Round 5 confirming review ([design-review-items75-76-5-codex-2026-12-21.md](./metakit/probes/design-review-items75-76-5-codex-2026-12-21.md), commit `868c826c5`, verdict *Adopt with changes*, confirming 12/12 shared-contract agreement; complete disposition in §11), following Round 1 ([design-review-step-codex-2026-12-21.md](./metakit/probes/design-review-step-codex-2026-12-21.md), `7c3126bdf`), Round 2 ([design-review-step-2-codex-2026-12-21.md](./metakit/probes/design-review-step-2-codex-2026-12-21.md), `d8610204b`), Round 3 ([design-review-step-3-codex-2026-12-21.md](./metakit/probes/design-review-step-3-codex-2026-12-21.md), `b2f8f82e3`), and Round 4 ([design-review-step-4-codex-2026-12-21.md](./metakit/probes/design-review-step-4-codex-2026-12-21.md), `868c826c5`). **Current codebase state (HEAD `260c00785` / `868c826c5`):** the initial Wave 1 Codex review (`3d481703d`) completed and `#922`, `#923`, `#924`, `#919` (start-copy blame), and `87f2a7372` (`transitionAssemble.ts` + `transitionPreserve.ts`) landed in committed source; `87a6ee2af` recorded the Wave 1 confirming review ([fix-soundness-review-wave1-confirm-codex-2026-12-21.md](./metakit/probes/fix-soundness-review-wave1-confirm-codex-2026-12-21.md)) finding 3 remaining Highs whose follow-up fixes and clean confirming review remain a Gate 0 prerequisite (§7.2). **No item 76 production code or step 0 probe has started:** step 0 waits on Gate 0 (§7.2). The realizable cross-class lexical `planIdOf*` ownership protocol (including positive same-plan consumption and negative same-emit swapped-field / cross-plan / constructor-recovery / frozen-prototype tamper checks) and scalar-root `-0 → 0` / `NaN` predicate divergence were verified by a standalone Node JS probe (21/21 assertions). Historical probe outputs from 2026-12-19 (`c9169d914`) and 2026-12-21 (`095d3eeae`) are preserved with their commit identifiers in the Appendix. Claims marked *by reading* were verified against committed source at HEAD `260c00785` / `868c826c5` without executing tests.
 
 Measures are the project's ("What a delegated judgement aims for", root `AGENTS.md`): the best design, not the smallest change; correct by construction before checked; state the seams.
 
@@ -27,9 +27,9 @@ Wave 1 proved why shared order tables alone do not prevent false proofs: `#922` 
 3. **Clear mutation identity vs cross-reader stored equality (including scalar-root `-0 → 0` and `NaN`).** Per-mutation change detection (`ChangeDecision`), changed targets (`writes`), deferred `onWrite` notices (`WriteNotice<S>`), and row 291 B `noop` identity follow **reference identity (`!Object.is(working, working')`)** backed by an explicit `Hold` reference-preservation contract — preserving O(log n) keyed patches, signed-zero and omission sensitivity, and zero behavioral break. For whole-state writes (`target.length === 0`, which admit scalar roots such as `-0 → 0` and `NaN`) or whenever `obligations.root` can admit a non-object value, the compiler emits `!Object.is(n, s)` (`!Object["is"](n, s)`, zero new runtime imports; landed as a targeted pre-Gate-1 fix in `compileLower.ts:281`); for `target.length > 0` on provably object-only roots, `n !== s` is provably identical to `!Object.is(n, s)`. Structural **`sameStored`** governs cross-reader stored-value agreement, commutativity, and kept views.
 4. **Clean cross-design boundaries (zero parallel definitions).** Item 75 §4.4 (and row 298) is the **sole authoritative owner** of `RootAdmission`, `TransitionObligations`, `PartialObligations`, `BoundWrite`, `WritePlan`, `Absence`/`nullStores`/`nullStorageDisposition`, `Checked<S>`, `StepCompletion<S, E>`, `WriteNotice<S>`, `RefusalOccurrence` (`OccurrenceSite` + `nestedProvenance`), and claim classifiers. Row 296 owns the logical evaluation domain, recursive read plans, destination-only storage reconstruction, `sameStored` vs logical `same`, and union-read ambiguity. Item 76 consumes both verbatim without duplicating or re-deriving any of them.
 
-## 1. The decisions (row 297, refined through Round 5)
+## 1. The decisions (row 297, refined through Round 6)
 
-1. **Sealed phased `StepPlan` (`SEAL` + `#planId` runtime authority) consuming Item 75 §4.4 verbatim (`stepPlan.ts`).** Every plan and slot class (`StepPlan`, `BoundWriteStep`, `EmitScopePlan`, `EmitFieldBinding`, `WriteSlotRef`, `EmitFieldSlotRef`) has compile-time `private constructor()` + ECMAScript `#brand` AND runtime module-private `SEAL: unique symbol` + private per-plan `#planId: symbol` verification (blocking JS `new (instance.constructor)(...)` constructor recovery and cross-plan slot substitution) plus frozen snapshotted internals. `StepPlan` consumes Item 75's sealed `TransitionObligations` (mandatory `RootAdmission` at `at: []` + `additionalOwners` in placement order, distinct from intermediate `PartialObligations` on `TransitionPart`; rejecting empty and child-only loadables with `MissingAdmission`), sealed `BoundWrite` (`equation`, `variant`, `plan`) atomically inside producer-owned `BoundWriteStep`s (build/profile-unsupported destinations refused before execution; sole executable `Impossible(UnwritableVariant)` refusing at `WriteOrder[0] = 'Variant'`), and scoped `EmitScopePlan` subprograms (§2.1, §2.2).
+1. **Sealed phased `StepPlan` (`SEAL` + frozen prototypes + lexical `planIdOf*` runtime authority) consuming Item 75 §4.4 verbatim (`stepPlan.ts`).** Every plan and slot class (`StepPlan`, `BoundWriteStep`, `EmitScopePlan`, `EmitFieldBinding`, `WriteSlotRef`, `EmitFieldSlotRef`) has compile-time `private constructor()` + ECMAScript `#brand` AND runtime module-private `SEAL: unique symbol`, `Object.freeze(Cls.prototype)` at module load, and per-class lexical `planIdOf*` checking closures (blocking JS `new (instance.constructor)(...)` constructor recovery, prototype-descriptor replacement, cross-plan slot substitution, and same-emit swapped-field substitution across `(planId, writeIndex)` and `(planId, emitIndex, fieldIndex)`) plus frozen snapshotted internals. `StepPlan` consumes Item 75's sealed `TransitionObligations` (mandatory `RootAdmission` at `at: []` + `additionalOwners` in placement order, distinct from intermediate `PartialObligations` on `TransitionPart`; rejecting empty and child-only loadables with `MissingAdmission`), sealed `BoundWrite` (`equation`, `variant`, `plan`) atomically inside producer-owned `BoundWriteStep`s (build/profile-unsupported destinations refused before execution; sole executable `Impossible(UnwritableVariant)` refusing at `WriteOrder[0] = 'Variant'`), and scoped `EmitScopePlan` subprograms (§2.1, §2.2).
 2. **One frame-threading driver (`stepDriver.ts`).** Threads a phase-indexed symbolic execution frame (`Frame`) and immutable accumulated terminals (`Terminals`) across four control primitives: **Gate** (returning guarded terminals + continuing frame), **Collect**, **Scoped Emit + Join**, and **Refusing Mutation (`Mutate`)** (§2.3).
 3. **Explicit mutation-change and identity protocol (including scalar-root `-0 → 0` and `NaN`).** `ChangeDecision` at `Mutate` is `!Object.is(working, working')` paired with a shared `Hold` reference-preservation contract (scalars by `Object.is`, `'keep'` absences return `previous`, null/delete on absent key returns `working`, matching sets return `previous`, keyed no-ops return `previous`, fresh records/lists allocate consistently across reference and lowered). The compiler emits `!Object.is(n, s)` (`!Object["is"](n, s)`, zero new imports; pre-Gate-1 fix in `compileLower.ts:281`) for `target.length === 0` or non-object-admitting roots, and provably identical `n !== s` for `target.length > 0` on provably object-only roots. `sameStored` governs cross-reader stored-value agreement, commutativity, and kept views — never whole-state comparison inside `Mutate` (§2.3, §2.6, §2.7, §4.2).
 4. **Nominally separated carriers (`StepAlgebra`) with honest static/builder/runtime boundaries.** Clearly states what TypeScript enforces statically (`private constructor()`, `#brand`, cross-kind slot separation, `TransitionPart` rejection), what the private builder guarantees by construction (1-to-1 producer-owned write slots, scope-local emit field slots), and what runtime `SEAL` + `#planId` + `#brand in` checks, censuses, and hostile-JS runtime tests enforce (§2.1, §2.4, §2.9).
@@ -38,17 +38,31 @@ Wave 1 proved why shared order tables alone do not prevent false proofs: `#922` 
 7. **Verbatim consumption of Item 75 §4.4's `StepCompletion<S, E>`, `WriteNotice<S>`, `RefusalOccurrence`, `OccurrenceSite`, and claim classifiers.** Item 76 defines zero competing completion or occurrence types or fields (`no exprSite`, `no nested`, `no optional fieldIndex`); it produces Item 75 §4.4's exact `StepCompletion<S, E>` carrying `RefusalOccurrence` (`site: OccurrenceSite` constructed via `Site.*`, `nestedProvenance`) and projects each reader's public API from it (§2.7).
 8. **No data-only escape hatch for execution-modeling proof readers.** `Abstract`, `Prove.transition`, `prove/implementsEmits.ts`, and `mutantEquivalenceGoals.ts` all consume guarded outcomes and reachability from the symbolic `stepDriver`. `Machine.each` shares emit-vs-write precedence inside the row-step subprogram (§3).
 9. **Staged compilation under a raw-call + admitted-call denotation law.** Two-pass code algebra (resolve in diagnostic order, then print in execution order) gated byte-identically against the pre-Gate-1 repaired `compileLower.ts`, proved by Theorem 1C covering both raw-call admission boundaries and admitted execution (including scalar-root `-0 → 0` and `NaN` via `!Object.is(n, s)`), with six *sufficient* premises for early exit from delayed evaluation (§4.2, §5.4).
-10. **Unambiguous three-gate schedule and vertical step 0 probe.** Strict separation between Gate 0 (prerequisites to start step 0: confirming Codex Round 5 `Adopt`, Wave 1 follow-up + clean confirming review, pre-Gate-1 `compileLower.ts:281` `!Object.is(n, s)` fix, settled Row 296, item 78 (b), and item 75 Round 5 `Adopt` + contracts), Gate 1 (vertical probe over a named versioned probe corpus + both bundlers + explicit median pass / p95 diagnostic / IQR noise-inconclusive rules), and Gate 2 (full lowering corpus byte-identical + all 39 adversarial matrix cases) (§7).
+10. **Unambiguous three-gate schedule and vertical step 0 probe.** Strict separation between Gate 0 (prerequisites to start step 0: confirming Codex Round 6 `Adopt`, Wave 1 follow-up + clean confirming review, pre-Gate-1 `compileLower.ts:281` `!Object.is(n, s)` fix, settled Row 296, item 78 (b), and item 75 Round 6 `Adopt` + contracts), Gate 1 (vertical probe over a named versioned probe corpus + both bundlers + explicit median pass / p95 diagnostic / IQR noise-inconclusive rules), and Gate 2 (full lowering corpus byte-identical + all 39 adversarial matrix cases) (§7).
 
 ## 2. The plan, the execution frame, the driver, and the algebra
 
-### 2.1 Sealed phased `StepPlan` (`SEAL` + `#planId` runtime authority) and honest construction invariants
+### 2.1 Sealed phased `StepPlan` (`SEAL`, frozen prototypes, and lexical `planIdOf*` runtime authority) and honest construction invariants
 
-A flat `ReadonlyArray<Instruction>` cannot rule out malformed sequences (a `Put` without a `Hold`, a `Hold` reading another write's slot, an emit field read outside its emit scope, or `Check` before `Settle`). Moreover, Round 4's `private constructor()` + `#brand` alone did not block JavaScript constructor recovery (`new (instance.constructor)(...)` initializes genuine `#brand` slots; Codex R4-M2) or cross-plan slot substitution. Round 5 closes both by adding a **module-private, non-exported `const SEAL: unique symbol = Symbol('metakit/stepPlan/seal')`** checked synchronously in every sealed constructor (never stored on `this`, never registered via `Symbol.for`, throwing `InvalidDefinitionError` on `seal !== SEAL`) and a **private per-plan `#planId: symbol`** checked at runtime on every plan/slot boundary, while retaining Item 75 §4.4's sealed `TransitionObligations` and `BoundWrite` atomically.
+A flat `ReadonlyArray<Instruction>` cannot rule out malformed sequences (a `Put` without a `Hold`, a `Hold` reading another write's slot, an emit field read outside its emit scope, or `Check` before `Settle`). Moreover, TypeScript erases `private constructor()`, and JavaScript private field names (`#planId`) are lexically scoped per declaring class (so checking `slot.#planId === plan.#planId` across two different classes throws `TypeError`; Codex R5-M2). Round 6 closes this with a **realizable JS lexical ownership protocol** verified in Node: each declaring class installs a module-private `planIdOf*` closure from its own `static { ... }` lexical scope (and freezes `Cls.prototype`), while every constructor checks a module-private, non-exported `SEAL: unique symbol` and all required identity coordinates:
+
+| Product | Required runtime identity checks |
+| --- | --- |
+| **Write slot (`WriteSlotRef`)** | Plan identity (`planIdOfWriteSlot(slot) === expectedPlanId`) AND `slot.writeIndex === expectedWriteIndex` |
+| **Emit-field slot (`EmitFieldSlotRef`)** | Plan identity (`planIdOfEmitFieldSlot(slot) === expectedPlanId`), `slot.emitIndex === expectedEmitIndex`, AND `slot.fieldIndex === expectedFieldIndex` |
+| **Scheduled product (`BoundWriteStep`, `EmitFieldBinding`, `EmitScopePlan`, `StepPlan`)** | Authentic sealed bound product (`isBoundWrite` / `isObligations`) AND matching producer-owned slots verified by `planIdOf*` and exact position indices |
 
 ```ts
 // stepPlan.ts (new): sealed construction boundary; no constructor exported publicly
 const SEAL: unique symbol = Symbol('metakit/stepPlan/seal') // module-private, never exported, never stored on `this`
+
+// Module-private identity extractors installed by each declaring class's own lexical `static {}` scope (R5-M2)
+let planIdOfStepPlan!: (u: unknown) => symbol | undefined
+let planIdOfWriteSlot!: (u: unknown) => symbol | undefined
+let planIdOfEmitFieldSlot!: (u: unknown) => symbol | undefined
+let planIdOfEmitFieldBinding!: (u: unknown) => symbol | undefined
+let planIdOfEmitScope!: (u: unknown) => symbol | undefined
+let planIdOfBoundWriteStep!: (u: unknown) => symbol | undefined
 
 export class WriteSlotRef {
   readonly #writeSlotBrand = true
@@ -60,7 +74,11 @@ export class WriteSlotRef {
     this.writeIndex = writeIndex
     Object.freeze(this)
   }
-  // internal helper inside stepPlan.ts verifies `#writeSlotBrand in slot && slot.#planId === plan.#planId`
+  static {
+    Object.freeze(WriteSlotRef.prototype)
+    planIdOfWriteSlot = u =>
+      typeof u === 'object' && u !== null && #writeSlotBrand in u ? u.#planId : undefined
+  }
 }
 
 export class EmitFieldSlotRef {
@@ -75,7 +93,11 @@ export class EmitFieldSlotRef {
     this.fieldIndex = fieldIndex
     Object.freeze(this)
   }
-  // internal helper inside stepPlan.ts verifies `#emitFieldSlotBrand in slot && slot.#planId === plan.#planId`
+  static {
+    Object.freeze(EmitFieldSlotRef.prototype)
+    planIdOfEmitFieldSlot = u =>
+      typeof u === 'object' && u !== null && #emitFieldSlotBrand in u ? u.#planId : undefined
+  }
 }
 
 export class EmitFieldBinding {
@@ -83,13 +105,36 @@ export class EmitFieldBinding {
   readonly #planId: symbol
   readonly fieldIndex: number
   readonly name: string
-  readonly slot: EmitFieldSlotRef // invariant enforced in constructor: same #planId & slot.emitIndex === parent emitIndex
+  readonly slot: EmitFieldSlotRef // invariant enforced in constructor: (planId, emitIndex, fieldIndex) all match
   readonly node: Node.Node
-  private constructor(seal: symbol, planId: symbol, /* frozen fields */) {
+  private constructor(
+    seal: symbol,
+    planId: symbol,
+    emitIndex: number,
+    fieldIndex: number,
+    name: string,
+    slot: EmitFieldSlotRef,
+    node: Node.Node,
+  ) {
     if (seal !== SEAL) throw new InvalidDefinitionError('EmitFieldBinding: unauthorized direct construction')
-    /* validate slot ownership & planId, freeze */
+    if (
+      planIdOfEmitFieldSlot(slot) !== planId ||
+      slot.emitIndex !== emitIndex ||
+      slot.fieldIndex !== fieldIndex
+    ) {
+      throw new InvalidDefinitionError('EmitFieldBinding: slot (planId, emitIndex, fieldIndex) mismatch')
+    }
     this.#planId = planId
+    this.fieldIndex = fieldIndex
+    this.name = name
+    this.slot = slot
+    this.node = node
     Object.freeze(this)
+  }
+  static {
+    Object.freeze(EmitFieldBinding.prototype)
+    planIdOfEmitFieldBinding = u =>
+      typeof u === 'object' && u !== null && #emitFieldBindingBrand in u ? u.#planId : undefined
   }
 }
 
@@ -100,11 +145,19 @@ export class EmitScopePlan {
   readonly tag: string
   readonly when: Option.Option<Node.Node>
   readonly fields: ReadonlyArray<EmitFieldBinding> // producer-owned field slots scoped to this emit
-  private constructor(seal: symbol, planId: symbol, /* frozen snapshotted fields */) {
+  private constructor(seal: symbol, planId: symbol, emitIndex: number, /* frozen snapshotted fields */) {
     if (seal !== SEAL) throw new InvalidDefinitionError('EmitScopePlan: unauthorized direct construction')
-    /* validate field bindings & planId, snapshot & freeze */
+    /* verify every fields[i] has planIdOfEmitFieldBinding === planId, fieldIndex === i,
+       planIdOfEmitFieldSlot(fields[i].slot) === planId, slot.emitIndex === emitIndex, slot.fieldIndex === i;
+       snapshot & freeze */
     this.#planId = planId
+    this.emitIndex = emitIndex
     Object.freeze(this)
+  }
+  static {
+    Object.freeze(EmitScopePlan.prototype)
+    planIdOfEmitScope = u =>
+      typeof u === 'object' && u !== null && #emitScopeBrand in u ? u.#planId : undefined
   }
 }
 
@@ -117,8 +170,8 @@ export class BoundWriteStep {
   readonly #boundWriteStepBrand = true
   readonly #planId: symbol
   readonly writeIndex: number
-  readonly slot: WriteSlotRef // invariant enforced in constructor: same #planId & slot.writeIndex === writeIndex
-  /** Indivisible sealed product from Item 75 §4.4 (`equation`, `variant`, `plan: WritePlan`). */
+  readonly slot: WriteSlotRef // invariant enforced in constructor: (planId, writeIndex) match
+  /** Indivisible sealed product from Item 75 §4.4 (`equation`, `variant`, `plan: WritePlan`; zero prototype getters). */
   readonly write: BoundWrite<unknown, unknown, unknown, unknown>
   /** Ancestor option and nullable positions derived once from the write's target and Schema. */
   readonly options: OptionPlaces
@@ -127,11 +180,23 @@ export class BoundWriteStep {
   readonly canDelete: boolean
   /** Preserves keyed vs unkeyed lowered runtime closure split. */
   readonly keyedFamily: 'keyed' | 'unkeyed'
-  private constructor(seal: symbol, planId: symbol, /* frozen snapshotted fields */) {
+  private constructor(seal: symbol, planId: symbol, writeIndex: number, slot: WriteSlotRef, write: BoundWrite<unknown, unknown, unknown, unknown>, /* ... */) {
     if (seal !== SEAL) throw new InvalidDefinitionError('BoundWriteStep: unauthorized direct construction')
-    /* verify isBoundWrite(write), slot.#planId === planId, slot.writeIndex === writeIndex; snapshot & freeze */
+    if (!isBoundWrite(write)) throw new InvalidDefinitionError('BoundWriteStep: invalid BoundWrite')
+    if (planIdOfWriteSlot(slot) !== planId || slot.writeIndex !== writeIndex) {
+      throw new InvalidDefinitionError('BoundWriteStep: slot (planId, writeIndex) mismatch')
+    }
     this.#planId = planId
+    this.writeIndex = writeIndex
+    this.slot = slot
+    this.write = write
+    /* snapshot & freeze remaining fields */
     Object.freeze(this)
+  }
+  static {
+    Object.freeze(BoundWriteStep.prototype)
+    planIdOfBoundWriteStep = u =>
+      typeof u === 'object' && u !== null && #boundWriteStepBrand in u ? u.#planId : undefined
   }
 }
 
@@ -149,9 +214,39 @@ export class StepPlan {
   readonly emits: ReadonlyArray<EmitScopePlan>
   private constructor(seal: symbol, planId: symbol, /* frozen snapshotted fields */) {
     if (seal !== SEAL) throw new InvalidDefinitionError('StepPlan: unauthorized direct construction')
-    /* verify isObligations(obligations), every write/emit matches #planId; snapshot & freeze */
+    /* verify isObligations(obligations), every writes[i] has planIdOfBoundWriteStep === planId && writeIndex === i,
+       every emits[j] has planIdOfEmitScope === planId && emitIndex === j; snapshot & freeze */
     this.#planId = planId
     Object.freeze(this)
+  }
+  static {
+    Object.freeze(StepPlan.prototype)
+    planIdOfStepPlan = u =>
+      typeof u === 'object' && u !== null && #stepPlanBrand in u ? u.#planId : undefined
+  }
+}
+
+// Consumer-side cross-class assertions inside stepPlan.ts (never expose #planId publicly):
+export const assertWriteSlotForPlan = (plan: StepPlan, slot: WriteSlotRef, expectedWriteIndex: number): void => {
+  const pid = planIdOfStepPlan(plan)
+  if (pid === undefined || planIdOfWriteSlot(slot) !== pid || slot.writeIndex !== expectedWriteIndex) {
+    throw new InvalidDefinitionError('WriteSlotRef: forged, foreign-plan, or wrong-index slot')
+  }
+}
+export const assertEmitFieldSlotForPlan = (
+  plan: StepPlan,
+  slot: EmitFieldSlotRef,
+  expectedEmitIndex: number,
+  expectedFieldIndex: number,
+): void => {
+  const pid = planIdOfStepPlan(plan)
+  if (
+    pid === undefined ||
+    planIdOfEmitFieldSlot(slot) !== pid ||
+    slot.emitIndex !== expectedEmitIndex ||
+    slot.fieldIndex !== expectedFieldIndex
+  ) {
+    throw new InvalidDefinitionError('EmitFieldSlotRef: forged, foreign-plan, or wrong-emit/field-index slot')
   }
 }
 ```
@@ -175,7 +270,7 @@ export class StepPlan {
 **Honest boundary of static vs builder vs runtime guarantees (R3-M1, R4-M2):**
 - *Enforced statically by TypeScript:* `new StepPlan()`, `new BoundWriteStep()`, `new EmitScopePlan()`, `new EmitFieldBinding()`, `new WriteSlotRef()`, `new EmitFieldSlotRef()`, subclassing, literal construction, outer object spreads (`{ ...plan }`, `{ ...step, write: otherWrite }`), cross-kind slot substitution (`EmitFieldSlotRef` for `WriteSlotRef`), passing `TransitionPart` to `planStep`, and passing raw values where checked/admitted carriers are due.
 - *Enforced by the private builder (`stepPlan.ts`) and `SEAL` + `#planId` sealed ownership:* 1-to-1 binding between each `BoundWriteStep.slot` (`slot.writeIndex === writeIndex`) and its `BoundWrite` under one `#planId`; strict scope membership of `EmitFieldBinding.slot` (`slot.emitIndex === emit.emitIndex`) under one `#planId`; deep snapshotting and `Object.freeze` of internal arrays at plan construction so caller aliases cannot mutate targets or owners post-construction.
-- *Enforced at runtime, by censuses, and by negative/differential tests:* because TypeScript erases `private constructor()`, runtime authenticity rests on the **module-private `SEAL` token** (blocking `new (instance.constructor)(...)` constructor recovery), **private `#planId` verification** (blocking cross-plan substitution of authentic slots from unrelated plans), and **`#brand in` checks** (blocking `Object.create(proto)`, generic spreads `<T>(x: T) => ({ ...x })`, `Object.assign`, and `structuredClone`), all exercised by hostile-JS runtime tests (§7.5 Case 39) alongside compile-time `@ts-expect-error` tests (§7.5 Case 33) and the zero-cast census on `stepDriver.ts`.
+- *Enforced at runtime, by censuses, and by negative/differential tests:* because TypeScript erases `private constructor()`, runtime authenticity rests on the **module-private `SEAL` token** (blocking `new (instance.constructor)(...)` constructor recovery), **`Object.freeze(Cls.prototype)` at module load** (blocking `Object.defineProperty(Object.getPrototypeOf(instance), ...)` prototype tampering), **per-class lexical `planIdOf*` checking closures** (`assertWriteSlotForPlan` / `assertEmitFieldSlotForPlan`, blocking cross-plan slot substitution AND same-emit swapped-field substitution across `(planId, writeIndex)` and `(planId, emitIndex, fieldIndex)`), and **`#brand in` checks** (blocking `Object.create(proto)`, generic spreads `<T>(x: T) => ({ ...x })`, `Object.assign`, and `structuredClone`), all exercised by positive + negative hostile-JS runtime tests (§7.5 Case 39) alongside compile-time `@ts-expect-error` tests (§7.5 Case 33) and the zero-cast census on `stepDriver.ts`.
 
 ### 2.2 Single ownership with Item 75 §4.4 (and row 298) and complete admission
 
@@ -460,7 +555,7 @@ Per [row 298](./metakit/decisions/298.md), this design explicitly answers all fo
 
 1. **Forgery and JS hostility:**
    - *Caller values (`state`, `input`, `supplied`):* TypeScript `Checked<S>` is ergonomics only (never trusted at runtime). `Admit` runs complete 5-part read-once admission (`taken` + `decoded` + `admits`) before any expression executes, refusing getters, proxies, changing descriptors, and non-plain objects unrun. `TakeState` copies and validates `obligations.root` (`at: []`) + `additionalOwners` via contract-specific weak marks (`stateChecked.ts`), never sharing marks between reference and lowered contracts.
-   - *Plan & write products (`StepPlan`, `BoundWriteStep`, `EmitScopePlan`, `EmitFieldBinding`, `WriteSlotRef`, `EmitFieldSlotRef`):* All carry compile-time `private constructor()` + ECMAScript `#brand` AND runtime module-private `SEAL: unique symbol` (blocking `new (instance.constructor)(...)` constructor recovery) + private per-plan `#planId: symbol` (blocking cross-plan slot substitution) + deep-snapshotted `Object.freeze` internals so caller aliases cannot mutate targets or owners post-construction, and trusting entry points check `#brand in` + `#planId` authenticity against hostile JS / generic spreads (§7.5 Case 39).
+   - *Plan & write products (`StepPlan`, `BoundWriteStep`, `EmitScopePlan`, `EmitFieldBinding`, `WriteSlotRef`, `EmitFieldSlotRef`):* All carry compile-time `private constructor()` + ECMAScript `#brand` AND runtime module-private `SEAL: unique symbol` (blocking `new (instance.constructor)(...)` constructor recovery), `Object.freeze(Cls.prototype)` at module load (blocking prototype-descriptor tampering), per-class lexical `planIdOf*` checking closures verifying `(planId, writeIndex)` and `(planId, emitIndex, fieldIndex)` (blocking cross-plan and same-emit swapped-field substitution), and deep-snapshotted `Object.freeze` internals so caller aliases cannot mutate targets or owners post-construction (§7.5 Case 39).
 2. **Transform composition:**
    - `StepPlan` is built **only** from sealed `ExecutableTransition` (or root-verified `Loadable`), never from unplaced sealed `TransitionPart` (which carries intermediate `PartialObligations`), and consumes Item 75's single closed `TransitionObligations` carrier (preserving loaded-only, lifted, `each`, `insideState`, and `withStateSchema` obligations without ad-hoc `{ ...def }` reassembly). Machine root admission (`Machine.check`) stays cleanly separated from selected-arm obligations at dispatch.
 3. **Seam duplication (zero new *own copy* cells):**
@@ -698,12 +793,12 @@ The named probe corpus MUST include: successful steps, refusals at every stage (
 ### 7.2 Three cleanly separated gates (resolving R3-M3, R4-H2)
 
 **Gate 0 — Prerequisites to START step 0 (all required before writing probe code):**
-- [ ] Confirming Codex design review approves this **Round 5** revision (and Item 75 Round 5) with zero unresolved High findings.
+- [ ] Confirming Codex design review approves this **Round 6** revision (and Item 75 Round 6) with zero unresolved High findings.
 - [ ] The Wave 1 follow-up fixes for the 3 remaining Highs from `fix-soundness-review-wave1-confirm-codex-2026-12-21.md` (`87a6ee2af`) and a clean confirming soundness review are complete, with `#922`/`#923`/`#924`/`#919` regressions retained.
 - [ ] The targeted pre-Gate-1 soundness fix in `compileLower.ts:281` lands (emitting `!Object["is"](n, s)` for `write.target.length === 0` or non-object-admitting roots, bumping `passes-js` version key), reconciling scalar-root `-0 → 0` and `NaN` parity before Gate 1's byte-identical differential runs.
 - [ ] Row 296's logical-domain, deep read-plan, and list-protocol contract is settled and verified (no pre-Row-296 escape hatch for production permission).
 - [ ] W12 item 78 (b)'s independent specification step (`packages/metakit/test/spec/`) and its stage mutations are landed.
-- [ ] W12 item 75's confirming Codex `Adopt` and prerequisite contracts are complete (`SEAL`-guarded `RootAdmission`, closed `TransitionObligations` vs intermediate `PartialObligations` on sealed `TransitionPart`, sealed `BoundWrite` / `WritePlan`, `absenceTable.ts` `nullStores` + `nullStorageDisposition`, `writeStepOrder.ts` `BeforeState`, and authoritative §4.4 `StepCompletion<S, E>` / `WriteNotice<S>` / `RefusalOccurrence` / `OccurrenceSite` / `nestedProvenance` / claim classifiers).
+- [ ] W12 item 75 Round 6's confirming Codex `Adopt` and prerequisite contracts are complete (`SEAL`-guarded & frozen-prototype `RootAdmission`, closed `TransitionObligations` vs intermediate `PartialObligations` on sealed `TransitionPart`, sealed `BoundWrite` / `WritePlan` with canonical frozen `equation` and zero prototype getters, `absenceTable.ts` `nullStores` + `nullStorageDisposition`, `writeStepOrder.ts` `BeforeState`, and authoritative §4.4 `StepCompletion<S, E>` / `WriteNotice<S>` / `RefusalOccurrence` / `OccurrenceSite` / `nestedProvenance` / claim classifiers).
 
 **Gate 1 — Evidence PRODUCED BY step 0 to earn pre-gate production permission (row 297 D):**
 - [ ] **Both bundlers within every ceiling:** Rolldown AND esbuild pass all seven ceilings of §4.5 with zero ceiling raises, all import-closure checks (`metakitBudgets.test.ts`) pass unchanged, and any net byte growth over the immutable baseline commit SHA is reported per module.
@@ -782,7 +877,7 @@ All 39 cases below enter the shared, reader-independent agreement fixtures, type
 | 36 | Nested refusal projected through public API (`Refused` / `LoweredWhy`) | Internal `RefusalOccurrence.nestedProvenance` & exact `OccurrenceSite` (mandatory `fieldIndex` on emit-field sites) retained separately from projected `Why` | Reconstruct provenance from public `Why` or omit `fieldIndex` |
 | 37 | Missing parent AND genuinely reachable `Hold` refusal on the same write (e.g., `null` to required field or `duplicate-key` under absent parent; R4-H1) | `MissingParent` (`WriteOrder[2]`) wins with `Why.Unwritable` at `site: Site.Writes(writeIndex, 'MissingParent')` before `Hold` (`WriteOrder[3]`) runs | Run `Hold` before `MissingParent` |
 | 38 | Scalar-root whole-state write (`target: []`) replacing `-0` with `0` (and `NaN` with `NaN` on `Schema.Number`; R4-H2) | `!Object.is(-0, 0) === true` records `[]` in `changed`/`writes`, emits `WriteNotice`, and installs `0` across reference, plain/loaded, and compiled (via `!Object["is"](n, s)`); `NaN → NaN` reports unchanged | Emit `n !== s` for `target.length === 0` or non-object-admitting roots |
-| 39 | Runtime hostile JS on sealed plan/slot classes (`new (Object.getPrototypeOf(plan).constructor)(...)`, `new (slot.constructor)(...)`, `Object.create(proto)`, generic `{ ...plan }`, and substituting an authentic `WriteSlotRef`/`EmitFieldSlotRef` from an unrelated `StepPlan`; R4-M2) | Every one throws `InvalidDefinitionError` at runtime via module-private `SEAL` and private per-plan `#planId` | Omit `SEAL` check in constructor or omit `#planId` check on slot consumption |
+| 39 | Runtime authority & lexical ownership on sealed plan/slot classes (R4-M2, R5-M2): (a) **positive** same-plan `WriteSlotRef` `(planId, writeIndex)` and `EmitFieldSlotRef` `(planId, emitIndex, fieldIndex)` consumption; (b) **negative** swapping two authentic `EmitFieldSlotRef`s within the **same** `EmitScopePlan` (`fieldIndex: 0` vs `1`), substituting an authentic slot from an unrelated `StepPlan`, constructor recovery `new (Object.getPrototypeOf(x).constructor)(...)`, `Object.create(proto)`, generic `{ ...x }`, and prototype-descriptor replacement `Object.defineProperty(Object.getPrototypeOf(x), ...)` | (a) Positive same-plan consumption succeeds cleanly without throwing; (b) every negative attack throws (`InvalidDefinitionError` via `SEAL` / lexical `planIdOf*` / 3-coordinate checks, or `TypeError` on frozen prototype) | Omit `SEAL` check, omit `Object.freeze(Cls.prototype)`, use broken cross-class `#planId` access, omit `fieldIndex` check, or throw unconditionally |
 
 Plus `SomeOnly` (`Schema.Option(Schema.Finite).check(Option.isSome)`) and enclosing struct-filter regressions verifying that `nullStorageDisposition === 'declared'` never yields a false `True` in Abstract or Z3.
 
@@ -874,6 +969,15 @@ The **producer** of `changed` targets (`writes`) and deferred `WriteNotice<S>` (
 
 ## 11. Disposition of Reviews
 
+### Round 5 joint confirming review (`design-review-items75-76-5-codex-2026-12-21.md`, commit `868c826c5`, verdict *Adopt with changes* — 0 Highs on Item 76)
+
+Confirmed 12/12 shared-contract agreement, refusal ordering (Cases 26/27/37), and scalar-root signed-zero/`NaN` design. The sole remaining Medium finding (R5-M2) is closed in Round 6 and R5-L1 remains accurately tracked:
+
+| Round 5 Finding | Status | Resolution in Round 6 |
+| --- | --- | --- |
+| **R5-M2.** Cross-class `slot.#planId === plan.#planId` throws `TypeError` in JS; missing `slot.fieldIndex === binding.fieldIndex` check; Case 39 needed positive same-plan + negative same-emit swapped-field tests | **Accepted & closed** | Replaced cross-class `#planId` access with module-private lexical `planIdOf*` closures installed inside each declaring class's own `static { Object.freeze(Cls.prototype); ... }` block plus `assertWriteSlotForPlan` / `assertEmitFieldSlotForPlan` enforcing all 3 identity coordinates `(planId, writeIndex)` and `(planId, emitIndex, fieldIndex)` (including explicit `slot.fieldIndex === fieldIndex` in `EmitFieldBinding` and `EmitScopePlan`); updated Case 39 with positive same-plan consumption + negative same-emit swapped-field and frozen-prototype tamper tests; verified in Node JS (21/21 assertions) (§1, §2.1, §2.9, §7.5 #39; Decision 297). |
+| **R5-L1.** Companion records (`item-76.md`, `seams.md`) remain pending until approval commit | **Tracked for the approval commit** | Retained explicitly as *tracked for the approval commit* (not closed) here and in §8, §10.1, §12, and Decision 297. |
+
 ### Round 4 review (`design-review-step-4-codex-2026-12-21.md`, verdict *Rework*)
 
 All 5 findings from Codex Round 4 (and the cross-design alignment items from Item 75's Round 4 review [design-review-construction-4-codex-2026-12-21.md](./metakit/probes/design-review-construction-4-codex-2026-12-21.md)) are addressed in this unified Round 5 lockstep revision with Item 75, Decision 293, and Decision 297:
@@ -906,7 +1010,7 @@ Only genuinely undecided questions remain here (decisions settled in row 297 A�
 
 1. **Two concrete algebras or one (after row 296 and item 75).** The reference and plain algebras still differ in how stored `Option`s and whole-state checks are represented. Collapsing them into one concrete runtime remains a separate decision once row 296 and item 75 land; this note assumes two, held by §5.8's laws.
 2. **Public visibility of `StepPlan`.** Internal throughout the first and second halves; exposing a read-only plan inspector to external hosts/visualizers is a separate published-API decision.
-3. **Companion workstream and seam-map status refresh (tracked for the approval commit).** Upon Codex Round 5 `Adopt`, refresh `docs/design/metakit/workstreams/W12/item-76.md` (dropping its stale `residualize` paragraph) and `packages/metakit/docs/seams.md` (correcting the machine door cell to *consumes* `dispatched` and adding `prove/implementsEmits.ts` and `mutantEquivalenceGoals.ts` as `#906` entries until half 2 closes them).
+3. **Companion workstream and seam-map status refresh (tracked for the approval commit).** Upon Codex Round 6 `Adopt`, refresh `docs/design/metakit/workstreams/W12/item-76.md` (dropping its stale `residualize` paragraph) and `packages/metakit/docs/seams.md` (correcting the machine door cell to *consumes* `dispatched` and adding `prove/implementsEmits.ts` and `mutantEquivalenceGoals.ts` as `#906` entries until half 2 closes them).
 
 ## Appendix: historical probe output
 
