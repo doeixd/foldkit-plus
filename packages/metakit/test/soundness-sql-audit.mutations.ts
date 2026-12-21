@@ -162,4 +162,20 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'H1 follow-up: aggregatesSql emits IS TRUE / IS NOT TRUE on SQLite',
+    edits: [
+      {
+        file: '../src/aggregatesSql.ts',
+        find: "{ domain: 'boolean', settles: x => (postgres ? `(${x}) IS NOT TRUE` : `(${x}) IS NOT 1`) },",
+        replace: "{ domain: 'boolean', settles: x => `(${x}) IS NOT TRUE` },",
+      },
+      {
+        file: '../src/aggregatesSql.ts',
+        find: "{ domain: 'boolean', settles: x => (postgres ? `(${x}) IS TRUE` : `(${x}) IS 1`) },",
+        replace: "{ domain: 'boolean', settles: x => `(${x}) IS TRUE` },",
+      },
+    ],
+    tests,
+  },
 ]

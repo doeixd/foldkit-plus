@@ -265,7 +265,7 @@ export const toSql = <Row, D extends SqlDialect = 'postgres'>(
             ? `COALESCE(BOOL_AND(COALESCE(${x}, FALSE)), TRUE)`
             : `COALESCE(MIN(CASE WHEN ${x} THEN 1 ELSE 0 END), 1)`,
         ),
-        { domain: 'boolean', settles: x => `(${x}) IS NOT TRUE` },
+        { domain: 'boolean', settles: x => (postgres ? `(${x}) IS NOT TRUE` : `(${x}) IS NOT 1`) },
       ),
     Any: ({ expr }) =>
       kept(
@@ -275,7 +275,7 @@ export const toSql = <Row, D extends SqlDialect = 'postgres'>(
             ? `COALESCE(BOOL_OR(${x}), FALSE)`
             : `COALESCE(MAX(CASE WHEN ${x} THEN 1 ELSE 0 END), 0)`,
         ),
-        { domain: 'boolean', settles: x => `(${x}) IS TRUE` },
+        { domain: 'boolean', settles: x => (postgres ? `(${x}) IS TRUE` : `(${x}) IS 1`) },
       ),
   })
 }

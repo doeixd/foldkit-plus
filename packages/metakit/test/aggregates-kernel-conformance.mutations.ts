@@ -62,12 +62,12 @@ export default [
     edits: [
       {
         file: aggregatesSql,
-        find: "{ domain: 'boolean', settles: x => `(${x}) IS NOT TRUE` },",
+        find: "{ domain: 'boolean', settles: x => (postgres ? `(${x}) IS NOT TRUE` : `(${x}) IS NOT 1`) },",
         replace: "{ domain: 'boolean' },",
       },
       {
         file: aggregatesSql,
-        find: "{ domain: 'boolean', settles: x => `(${x}) IS TRUE` },",
+        find: "{ domain: 'boolean', settles: x => (postgres ? `(${x}) IS TRUE` : `(${x}) IS 1`) },",
         replace: "{ domain: 'boolean' },",
       },
     ],

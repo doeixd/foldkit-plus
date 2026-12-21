@@ -32,9 +32,11 @@ import {
   sqliteTableCreator,
   text as sqText,
 } from 'drizzle-orm/sqlite-core'
-import { Effect, Result, Schema } from 'effect'
+import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Bool, Eq, Expr, Num, Opt, Ord, Path, Rec, Transition } from '@doeixd/metakit'
+import * as Rows from '@doeixd/metakit/aggregates'
+import * as RowsSql from '@doeixd/metakit/aggregates/sql'
 import * as Artifact from '@doeixd/metakit/artifact'
 import { Text } from '@doeixd/metakit/domain'
 import * as Drizzle from '@doeixd/metakit/drizzle'
@@ -929,5 +931,47 @@ describe('L1: single shared SQL check-kind lowering across toCheck, toUpdate, an
     expect(pgCheck).not.toContain('char(0)')
     expect(pgPre.text).not.toContain('char(0)')
     db.close()
+  })
+
+  it('H1 follow-up: aggregatesSql Every/Any settles clauses use IS 1 / IS NOT 1 on SQLite even when a column is named "true"', () => {
+    const Row = Schema.Struct({ a: Schema.Int, true: Schema.Int })
+    const anyAgg = Rows.any(Row, r => Ord.gt(Num.add(r.a, 1), 0))
+    const everyAgg = Rows.every(Row, r => Ord.gt(Num.add(r.a, 1), 0))
+
+    const loweredAny = Result.getOrThrow(RowsSql.toSql(anyAgg, { dialect: 'sqlite' }))
+    const loweredEvery = Result.getOrThrow(RowsSql.toSql(everyAgg, { dialect: 'sqlite' }))
+    expect(loweredAny.value.text).not.toMatch(unquotedBoolKeyword)
+    expect(loweredEvery.value.text).not.toMatch(unquotedBoolKeyword)
+    expect(Option.getOrThrow(loweredAny.refused).text).not.toMatch(unquotedBoolKeyword)
+    expect(Option.getOrThrow(loweredEvery.refused).text).not.toMatch(unquotedBoolKeyword)
+
+    // Execute against SQLite where column `"true"` holds 0 (shadowing keyword TRUE if emitted!)
+    // alongside an overflowing row (MAX_SAFE_INTEGER + 1) and a settling row:
+    // Any settles true (row a=5 gives 6 > 0), Every settles false (row a=-5 gives -4 <= 0).
+    const db = new DatabaseSync(':memory:')
+    db.exec(`
+      CREATE TABLE "t" ("a" INTEGER, "true" INTEGER);
+      INSERT INTO "t" VALUES (${Number.MAX_SAFE_INTEGER}, 0), (5, 0), (-5, 0);
+    `)
+    const anyRow = db
+      .prepare(
+        `SELECT ${loweredAny.value.text} AS "v", ${Option.getOrThrow(loweredAny.refused).text} AS "r" FROM "t"`,
+      )
+      .get(
+        ...(loweredAny.value.params as ReadonlyArray<SQLInputValue>),
+        ...(Option.getOrThrow(loweredAny.refused).params as ReadonlyArray<SQLInputValue>),
+      ) as { v: number | null; r: number }
+    const everyRow = db
+      .prepare(
+        `SELECT ${loweredEvery.value.text} AS "v", ${Option.getOrThrow(loweredEvery.refused).text} AS "r" FROM "t"`,
+      )
+      .get(
+        ...(loweredEvery.value.params as ReadonlyArray<SQLInputValue>),
+        ...(Option.getOrThrow(loweredEvery.refused).params as ReadonlyArray<SQLInputValue>),
+      ) as { v: number | null; r: number }
+    db.close()
+
+    expect(anyRow).toEqual({ v: 1, r: 0 })
+    expect(everyRow).toEqual({ v: 0, r: 0 })
   })
 })
