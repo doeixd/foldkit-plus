@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Effect, Layer, Schema, Stream } from 'effect'
+import { Effect, Layer, Option, Schema, Stream } from 'effect'
 import { AiError, LanguageModel, type Prompt, type Response } from 'effect/ai'
 
 export interface CliBackend {
@@ -20,11 +20,27 @@ export const defaultCliBackends: ReadonlyArray<CliBackend> = [
 const RATE_LIMIT_MS = 15 * 60 * 1000
 const TRANSIENT_COOLDOWN_MS = 60 * 1000
 const CLI_TIMEOUT_MS = 180 * 1000
+const MAX_ERROR_SNIPPET = 240
 
 const RATE_LIMIT_RE =
   /rate[\s_-]?limit|too many requests|\b429\b|quota|usage[\s_-]?limit|overloaded|capacity|credits|billing|limit reached/i
 
+const ClaudeOutputSchema = Schema.Struct({
+  is_error: Schema.optionalKey(Schema.Boolean),
+  structured_output: Schema.optionalKey(Schema.Unknown),
+  result: Schema.optionalKey(Schema.String),
+})
+
+const decodeClaudeOutput = Schema.decodeUnknownSync(ClaudeOutputSchema)
+
 const cooldownUntil = new Map<string, number>()
+
+const summarizeFailure = (code: number, raw: string): string => {
+  const rateLimited = RATE_LIMIT_RE.test(raw)
+  if (rateLimited) return `exited ${code} (rate-limit/quota)`
+  const firstLine = raw.trim().split(/\r?\n/)[0] ?? ''
+  return `exited ${code}${firstLine ? `: ${firstLine.slice(0, MAX_ERROR_SNIPPET)}` : ''}`
+}
 
 const shellCommand = (command: string, args: ReadonlyArray<string>): [string, Array<string>] =>
   process.platform === 'win32'
@@ -136,12 +152,14 @@ const extractJsonText = (raw: string): string => {
 const invokeBackend = async (
   backend: CliBackend,
   promptText: string,
-  jsonSchema: Record<string, unknown> | undefined,
+  jsonSchema: Option.Option<Record<string, unknown>>,
 ): Promise<string> => {
-  const fullPrompt =
-    jsonSchema === undefined
-      ? promptText
-      : `${promptText}\n\nRespond ONLY with a single valid JSON object matching this JSON Schema (no markdown fences, no commentary):\n${JSON.stringify(jsonSchema)}`
+  const schemaText = Option.map(jsonSchema, schema => JSON.stringify(schema))
+  const fullPrompt = Option.match(schemaText, {
+    onNone: () => promptText,
+    onSome: schema =>
+      `${promptText}\n\nRespond ONLY with a single valid JSON object matching this JSON Schema (no markdown fences, no commentary):\n${schema}`,
+  })
 
   if (backend.kind === 'opencode') {
     const res = await runProcess(
@@ -150,10 +168,10 @@ const invokeBackend = async (
       fullPrompt,
     )
     if (res.code !== 0) {
-      throw new Error(`opencode exited ${res.code}: ${res.stderr || res.stdout}`)
+      throw new Error(`opencode ${summarizeFailure(res.code, res.stderr || res.stdout)}`)
     }
-    const text = jsonSchema ? extractJsonText(res.stdout) : res.stdout.trim()
-    if (text.length === 0) throw new Error(`opencode returned empty output: ${res.stderr}`)
+    const text = Option.isSome(schemaText) ? extractJsonText(res.stdout) : res.stdout.trim()
+    if (text.length === 0) throw new Error('opencode returned empty output')
     return text
   }
 
@@ -168,46 +186,41 @@ const invokeBackend = async (
       '--output-format',
       'json',
     ]
-    if (jsonSchema !== undefined) {
-      args.push('--json-schema', JSON.stringify(jsonSchema))
+    if (Option.isSome(schemaText)) {
+      args.push('--json-schema', schemaText.value)
     }
     const res = await runProcess('claude', args, promptText)
     if (res.code !== 0) {
-      throw new Error(`claude exited ${res.code}: ${res.stderr || res.stdout}`)
+      throw new Error(`claude ${summarizeFailure(res.code, res.stderr || res.stdout)}`)
     }
-    const parsed = JSON.parse(res.stdout) as {
-      readonly is_error?: boolean
-      readonly structured_output?: unknown
-      readonly result?: string
-    }
+    const parsed = decodeClaudeOutput(JSON.parse(res.stdout))
     if (parsed.is_error) {
-      throw new Error(`claude returned error: ${parsed.result ?? res.stdout}`)
+      throw new Error(`claude ${summarizeFailure(1, parsed.result ?? '')}`)
     }
-    if (jsonSchema !== undefined && parsed.structured_output !== undefined) {
+    if (Option.isSome(schemaText) && parsed.structured_output !== undefined) {
       return JSON.stringify(parsed.structured_output)
     }
     const text = parsed.result ?? ''
-    return jsonSchema ? extractJsonText(text) : text.trim()
+    return Option.isSome(schemaText) ? extractJsonText(text) : text.trim()
   }
 
-  // codex
   const dir = mkdtempSync(join(tmpdir(), 'traits-codex-'))
   try {
     const outPath = join(dir, 'out.txt')
     const args = ['exec', '--ephemeral', '-s', 'read-only', '-m', backend.model, '-o', outPath]
-    if (jsonSchema !== undefined) {
+    if (Option.isSome(schemaText)) {
       const schemaPath = join(dir, 'schema.json')
-      writeFileSync(schemaPath, JSON.stringify(jsonSchema), 'utf8')
+      writeFileSync(schemaPath, schemaText.value, 'utf8')
       args.push('--output-schema', schemaPath)
     }
     args.push('-')
     const res = await runProcess('codex', args, fullPrompt)
     if (res.code !== 0) {
-      throw new Error(`codex exited ${res.code}: ${res.stderr || res.stdout}`)
+      throw new Error(`codex ${summarizeFailure(res.code, res.stderr || res.stdout)}`)
     }
     const raw = readFileSync(outPath, 'utf8')
-    const text = jsonSchema ? extractJsonText(raw) : raw.trim()
-    if (text.length === 0) throw new Error(`codex returned empty output: ${res.stderr}`)
+    const text = Option.isSome(schemaText) ? extractJsonText(raw) : raw.trim()
+    if (text.length === 0) throw new Error('codex returned empty output')
     return text
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -217,31 +230,35 @@ const invokeBackend = async (
 const generateViaBackends = async (
   backends: ReadonlyArray<CliBackend>,
   promptText: string,
-  jsonSchema: Record<string, unknown> | undefined,
+  jsonSchema: Option.Option<Record<string, unknown>>,
 ): Promise<{ readonly text: string; readonly modelId: string }> => {
   const now = Date.now()
-  const ready = backends.filter(b => (cooldownUntil.get(b.id) ?? 0) <= now)
-  const ordered =
-    ready.length > 0 ? [...ready, ...backends.filter(b => !ready.includes(b))] : backends
+  const ready: Array<CliBackend> = []
+  const cooling: Array<CliBackend> = []
+  for (const backend of backends) {
+    if ((cooldownUntil.get(backend.id) ?? 0) <= now) ready.push(backend)
+    else cooling.push(backend)
+  }
+  const ordered = ready.length > 0 ? [...ready, ...cooling] : backends
   const errors: Array<string> = []
 
   for (const backend of ordered) {
     try {
       const text = await invokeBackend(backend, promptText, jsonSchema)
-      if (jsonSchema !== undefined) {
+      if (Option.isSome(jsonSchema)) {
         JSON.parse(text)
       }
       cooldownUntil.delete(backend.id)
       return { text, modelId: `${backend.kind}:${backend.model}` }
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = error instanceof Error ? error.message : 'backend failed'
       const wait = RATE_LIMIT_RE.test(message) ? RATE_LIMIT_MS : TRANSIENT_COOLDOWN_MS
       cooldownUntil.set(backend.id, Date.now() + wait)
       errors.push(`${backend.id}: ${message}`)
     }
   }
 
-  throw new Error(`All CLI backends failed:\n${errors.join('\n')}`)
+  throw new Error(`All CLI backends failed (${errors.length} tried)`)
 }
 
 export const layerCliCyclingLanguageModel = (
@@ -256,8 +273,8 @@ export const layerCliCyclingLanguageModel = (
             const promptText = renderPrompt(options.prompt)
             const jsonSchema =
               options.responseFormat.type === 'json'
-                ? jsonSchemaOf(options.responseFormat.schema)
-                : undefined
+                ? Option.some(jsonSchemaOf(options.responseFormat.schema))
+                : Option.none()
             const { text, modelId } = await generateViaBackends(backends, promptText, jsonSchema)
             const parts: Array<Response.PartEncoded> = [
               {
@@ -291,7 +308,7 @@ export const layerCliCyclingLanguageModel = (
               module: 'CliCyclingLanguageModel',
               method: 'generateText',
               reason: new AiError.UnknownError({
-                description: error instanceof Error ? error.message : String(error),
+                description: error instanceof Error ? error.message : 'CLI language model failed',
               }),
             }),
         }),
