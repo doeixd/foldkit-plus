@@ -477,28 +477,68 @@ const placeKey = (place: Place): string =>
     ),
   )
 
+const seal = Object.freeze
+const sealPairs = <V>(xs: ReadonlyArray<readonly [string, V]>) =>
+  seal(xs.map(([f, v]) => seal([f, v] as const)))
+const sealKey = ({ parts, termRoot, ...r }: KeyPlace): KeyPlace =>
+  seal(
+    Dynamic.Key({
+      ...r,
+      ...(parts ? { parts: sealPairs(parts) } : {}),
+      ...(termRoot ? { termRoot } : {}),
+    }),
+  )
+const sealSeg = (seg: Segment): Segment =>
+  typeof seg === 'string'
+    ? seg
+    : seal(
+        Dynamic.$match(seg, {
+          Key: sealKey,
+          Region: ({ keyAsts, ...r }) =>
+            Dynamic.Region({
+              ...r,
+              fields: seal([...r.fields]),
+              ...(keyAsts ? { keyAsts: sealPairs(keyAsts) } : {}),
+            }),
+          At: ({ index }) => Dynamic.At({ index }),
+          Membership: () => Dynamic.Membership(),
+          Order: ({ key }) => Dynamic.Order(key ? { key: sealKey(key) } : {}),
+        }),
+      )
+
+/** Seal `places` and nested dynamic segments without freezing borrowed nodes or ASTs. */
+export const freezePlaces = (ps: ReadonlyArray<Place>): ReadonlyArray<Place> =>
+  seal(ps.map(p => seal(p.map(sealSeg))))
+
+/** Seal a `Reads` descriptor, including its `Option` wrapper and nested places. */
+export const freezeReads = <R extends Root>(r: Reads<R>): Reads<R> =>
+  seal({
+    root: r.root,
+    must: freezePlaces(r.must),
+    may: seal(Option.isSome(r.may) ? Option.some(freezePlaces(r.may.value)) : Option.none()),
+  })
+
 /** A definite read supersedes a possible read at the same place. */
 export const collector = () => {
   const seen = new Map<string, Found>()
   let isUnknown = false
   return {
-    out: (found: Found): void => {
-      const k = placeKey(found.place)
+    out: (f: Found): void => {
+      const k = placeKey(f.place)
       const known = seen.get(k)
-      if (known === undefined || (!known.must && found.must)) seen.set(k, found)
+      if (known === undefined || (!known.must && f.must)) seen.set(k, f)
     },
     unknown: (): void => {
       isUnknown = true
     },
     reads: <R extends Root>(root: R): Reads<R> => {
       const all = Array.from(seen.values())
-      return {
+      const by = (m: boolean) => all.filter(f => f.must === m).map(f => f.place)
+      return freezeReads({
         root,
-        must: all.filter(found => found.must).map(found => found.place),
-        may: isUnknown
-          ? Option.none()
-          : Option.some(all.filter(found => !found.must).map(found => found.place)),
-      }
+        must: by(true),
+        may: isUnknown ? Option.none() : Option.some(by(false)),
+      })
     },
   }
 }
@@ -508,22 +548,13 @@ const exprMemoState = new WeakMap<Node.Node, Reads<'state'>>() // state: reads c
 
 /** The reads of `node` relative to `root`, which the caller vouches for (a binding typed over the state). */
 export const readsAt = <R extends Root>(node: Node.Node, root: R): Reads<R> => {
-  if (root === Root.Env) {
-    let walked = exprMemoEnv.get(node)
-    if (walked === undefined) {
-      const found = collector()
-      walk(node, true, false, new Map(), found.out, found.unknown, Root.Env)
-      walked = found.reads(Root.Env)
-      exprMemoEnv.set(node, walked)
-    }
-    return walked as Reads<R>
-  }
-  let walked = exprMemoState.get(node)
+  const memo = (root === Root.Env ? exprMemoEnv : exprMemoState) as WeakMap<Node.Node, Reads<R>>
+  let walked = memo.get(node)
   if (walked === undefined) {
     const found = collector()
-    walk(node, true, false, new Map(), found.out, found.unknown, Root.State)
-    walked = found.reads(Root.State)
-    exprMemoState.set(node, walked)
+    walk(node, true, false, new Map(), found.out, found.unknown, root)
+    walked = found.reads(root)
+    memo.set(node, walked)
   }
-  return walked as Reads<R>
+  return walked
 }

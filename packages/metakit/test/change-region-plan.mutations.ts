@@ -15,8 +15,8 @@ export default [
   mutation(
     'KeepWhile skips required-slice validation (H5)',
     '../src/change.ts',
-    'if (!hasRequiredSlices(plan.when, before)) return next(plan.otherwise, step)',
-    'if (false && !hasRequiredSlices(plan.when, before)) return next(plan.otherwise, step)',
+    'if (!hasRequiredSlices(plan.when, before)) return nextWith(plan.otherwise, step)',
+    'if (false && !hasRequiredSlices(plan.when, before)) return nextWith(plan.otherwise, step)',
   ),
   mutation(
     'Stage 1 Keep drops apartWithReceipt receipt',
@@ -27,19 +27,19 @@ export default [
   mutation(
     'hasRequiredSlices accepts undefined slice value (H5)',
     '../src/change.ts',
-    'return Object.hasOwn(before, root) && before[root] !== undefined',
-    'return Object.hasOwn(before, root)',
+    "        desc !== undefined &&\n        desc.enumerable === true &&\n        'value' in desc &&\n        desc.value !== undefined",
+    "        desc !== undefined && desc.enumerable === true && 'value' in desc",
   ),
   mutation(
     'KeepWhile treats null or refusal as keep instead of strict === true',
     '../src/change.ts',
-    'return evalNode(plan.when, env) === true ? step.held : next(plan.otherwise, step)',
-    'return evalNode(plan.when, env) !== false ? step.held : next(plan.otherwise, step)',
+    'return evalNode(plan.when, env) === true ? step.held : nextWith(plan.otherwise, step)',
+    'return evalNode(plan.when, env) !== false ? step.held : nextWith(plan.otherwise, step)',
   ),
   mutation(
     'KeepWhile skips plan.otherwise and always calls step.evaluate',
     '../src/change.ts',
-    'return evalNode(plan.when, env) === true ? step.held : next(plan.otherwise, step)',
+    'return evalNode(plan.when, env) === true ? step.held : nextWith(plan.otherwise, step)',
     'return evalNode(plan.when, env) === true ? step.held : step.evaluate()',
   ),
   mutation(

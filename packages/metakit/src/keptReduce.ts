@@ -74,14 +74,14 @@ export const initReduce = <Row, V>(
   for (let i = 0; i < entries.length; i++) {
     const row = entries[i]![1]
     if (spec.where !== undefined) {
-      const w = evalRowTerm(spec.where, row, outerEnv)
+      const w = evalRowTerm(spec.where, row, outerEnv, spec.implementations)
       if (Node.isRefusal(w)) {
         refusals = setAuxAt(refusals, keys[i]!, i, w)
         continue
       }
       if (w !== true) continue
     }
-    const v = evalRowTerm(spec.value, row, outerEnv)
+    const v = evalRowTerm(spec.value, row, outerEnv, spec.implementations)
     if (Node.isRefusal(v)) {
       refusals = setAuxAt(refusals, keys[i]!, i, v)
       continue
@@ -108,19 +108,23 @@ export const initReduce = <Row, V>(
   }
 }
 
-/** Read the current outcome of a persistent `ReduceState`. */
+/** Read the current outcome of a persistent `ReduceState`, preserving interleaved refusal precedence. */
 export const reduceOutcome = <Row, V>(state: ReduceState<Row, V>): KeptOutcome<V> => {
   const { spec } = state
   if (!Object.hasOwn(spec.implementations, Node.foreignName(spec.op))) {
     return keptRefused(Node.unsupported(spec.op))
   }
-  if (state.refusals.size > 0) return keptRefused(entryAt(state.refusals, 0)[2] as Node.Refusal)
-  if (!state.dirty) return keptValue(state.current)
+  if (state.refusals.size === 0 && !state.dirty) return keptValue(state.current)
+  const firstRefusal = state.refusals.size > 0 ? entryAt(state.refusals, 0) : undefined
+  const stopOrd = firstRefusal === undefined ? Number.POSITIVE_INFINITY : firstRefusal[0]
   let acc: unknown = spec.op.claims!.identity!.value
-  for (const val of state.values.toArray()) {
+  for (let i = 0; i < state.values.size; i++) {
+    const [ord, , val] = entryAt(state.values, i)
+    if (ord > stopOrd) break
     acc = applyForeign(spec.op, [acc, val], spec.implementations)
     if (Node.isRefusal(acc)) return keptRefused(acc)
   }
+  if (firstRefusal !== undefined) return keptRefused(firstRefusal[2] as Node.Refusal)
   return keptValue(acc as V)
 }
 
@@ -139,11 +143,11 @@ export const stepReduceOne = <Row, V>(
 
   const evalVal = (row: Row): Result.Result<V | null, Node.Refusal> => {
     if (spec.where !== undefined) {
-      const w = evalRowTerm(spec.where, row, outerEnv)
+      const w = evalRowTerm(spec.where, row, outerEnv, spec.implementations)
       if (Node.isRefusal(w)) return Result.fail(w)
       if (w !== true) return Result.succeed(null)
     }
-    const v = evalRowTerm(spec.value, row, outerEnv)
+    const v = evalRowTerm(spec.value, row, outerEnv, spec.implementations)
     if (Node.isRefusal(v)) return Result.fail(v)
     if (v === null || v === undefined) return Result.succeed(null)
     return Result.succeed(v as V)

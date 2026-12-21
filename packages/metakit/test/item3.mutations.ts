@@ -116,7 +116,7 @@ export default [
   ),
   edit(
     'next keeps a value kept while stable whatever it held',
-    '      return evalNode(plan.when, env) === true ? step.held : next(plan.otherwise, step)',
+    '      return evalNode(plan.when, env) === true ? step.held : nextWith(plan.otherwise, step)',
     '      return step.held',
     '../src/change.ts',
   ),

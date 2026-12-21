@@ -180,14 +180,14 @@ export default [
     edits: [
       {
         file: distinct,
-        find: '    for (let i = 0; i < x.length && i < y.length; i++) {\n      const c = compareCanonicalKey(x[i], y[i])',
+        find: '      for (let i = 0; i < x.length && i < y.length; i++) {\n        const c = compareCanonicalKey(x[i], y[i])',
         replace:
-          '    if (x.length !== y.length) return x.length - y.length\n    for (let i = 0; i < x.length && i < y.length; i++) {\n      const c = compareCanonicalKey(x[i], y[i])',
+          '      if (x.length !== y.length) return x.length - y.length\n      for (let i = 0; i < x.length && i < y.length; i++) {\n        const c = compareCanonicalKey(x[i], y[i])',
       },
       {
         file: distinct,
-        find: '      const c = compareCanonicalKey(x[i], y[i])',
-        replace: '      const c = compareCanonicalKey(y[i], x[i])',
+        find: '        const c = compareCanonicalKey(x[i], y[i])',
+        replace: '        const c = compareCanonicalKey(y[i], x[i])',
       },
     ],
     tests,
@@ -197,9 +197,9 @@ export default [
     edits: [
       {
         file: distinct,
-        find: '    const named = compareCodePoint(xs[i]!, ys[i]!)\n    if (named !== 0) return named\n    const c = compareCanonicalKey(x[xs[i]!], y[ys[i]!])\n    if (c !== 0) return c',
+        find: '      const named = compareCodePoint(xs[i]!, ys[i]!)\n      if (named !== 0) return named\n      const c = compareCanonicalKey(Reflect.get(x, xs[i]!), Reflect.get(y, ys[i]!))\n      if (c !== 0) return c',
         replace:
-          '    const c = compareCanonicalKey(x[xs[i]!], y[ys[i]!])\n    if (c !== 0) return c\n    const named = compareCodePoint(xs[i]!, ys[i]!)\n    if (named !== 0) return named',
+          '      const c = compareCanonicalKey(Reflect.get(x, xs[i]!), Reflect.get(y, ys[i]!))\n      if (c !== 0) return c\n      const named = compareCodePoint(xs[i]!, ys[i]!)\n      if (named !== 0) return named',
       },
     ],
     tests,

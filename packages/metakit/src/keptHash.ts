@@ -208,50 +208,75 @@ const hashJoinRelation = (relation: JoinOpTop['relation']): Effect.Effect<Hashab
   }))
 }
 
-/** The canonical payload and hash of a kept pipeline or join (`metakit/kept@1`). */
+/**
+ * The canonical payload and hash of a kept pipeline or join (`metakit/kept@1`).
+ *
+ * This is a portable definition identity covering structure, schemas, and
+ * operation contracts. It intentionally omits runtime closures
+ * (`implementations` and `rewritePolicy`) and must not be used alone as a
+ * cache key for materialized results or executable evidence without an
+ * execution-environment identity.
+ */
 export const keptExecutable = (
   kept: KeptDefinition,
   options?: EncodeOptions,
-): Effect.Effect<Hashed<'kept'>, Failure> =>
-  Match.valueTags(kept, {
-    CollectionPipeline: pipeline =>
-      Effect.gen(function* () {
-        const source = yield* interfaceOfAst(pipeline.source.ast, 'kept.source')
-        const operators = yield* Effect.forEach(pipeline.operators, op => hashOperator(op, options))
+): Effect.Effect<Hashed<'kept'>, Failure> => {
+  const encodeOptions = options === undefined ? undefined : { ...options }
+  return Match.valueTags(kept, {
+    CollectionPipeline: pipeline => {
+      const sourceAst = pipeline.source.ast
+      const ops = Array.from(pipeline.operators)
+      return Effect.gen(function* () {
+        const source = yield* interfaceOfAst(sourceAst, 'kept.source')
+        const operators = yield* Effect.forEach(ops, op => hashOperator(op, encodeOptions))
         return yield* hashed(domains.kept, {
           variant: 'pipeline',
           source,
           operators,
           fold: null,
         })
-      }),
-    FoldPipeline: pipeline =>
-      Effect.gen(function* () {
-        const source = yield* interfaceOfAst(pipeline.source.ast, 'kept.source')
-        const operators = yield* Effect.forEach(pipeline.operators, op => hashOperator(op, options))
-        const fold = yield* hashFold(pipeline.fold, options)
+      })
+    },
+    FoldPipeline: pipeline => {
+      const sourceAst = pipeline.source.ast
+      const ops = Array.from(pipeline.operators)
+      const foldSpec = pipeline.fold
+      return Effect.gen(function* () {
+        const source = yield* interfaceOfAst(sourceAst, 'kept.source')
+        const operators = yield* Effect.forEach(ops, op => hashOperator(op, encodeOptions))
+        const fold = yield* hashFold(foldSpec, encodeOptions)
         return yield* hashed(domains.kept, {
           variant: 'pipeline',
           source,
           operators,
           fold,
         })
-      }),
-    Join: join =>
-      Effect.gen(function* () {
-        const relation = yield* hashJoinRelation(join.relation)
-        const fold = join.fold === undefined ? null : yield* hashFold(join.fold, options)
+      })
+    },
+    Join: join => {
+      const rel = join.relation
+      const parentKeyFields = Array.from(join.parentKeyFields)
+      const foreignKeyFields = Array.from(join.foreignKeyFields)
+      const foldSpec = join.fold
+      return Effect.gen(function* () {
+        const relation = yield* hashJoinRelation(rel)
+        const fold = foldSpec === undefined ? null : yield* hashFold(foldSpec, encodeOptions)
         return yield* hashed(domains.kept, {
           variant: 'join',
           relation,
-          parentKeyFields: join.parentKeyFields,
-          foreignKeyFields: join.foreignKeyFields,
+          parentKeyFields,
+          foreignKeyFields,
           fold,
         })
-      }),
+      })
+    },
   })
+}
 
-/** Content hash (`metakit/kept@1`) of a kept collection pipeline or join. */
+/**
+ * Portable content hash (`metakit/kept@1`) of a kept collection pipeline or join.
+ * Identifies the definition, not runtime `implementations` or `rewritePolicy`.
+ */
 export const keptFingerprint = (
   kept: KeptDefinition,
   options?: EncodeOptions,

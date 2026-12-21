@@ -398,6 +398,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `applyForeign` | const | boundary: a custom operation's implementation |
 | `attestClaims` | const | boundary: evidence |
 | `call` | const | formation rule: apply |
+| `canonicalDistinctKey` | const | boundary: reader |
 | `caseProblem` | const | formation rule: the judgement |
 | `checkKindOfId` | const | derived abstraction: checks read off a Schema |
 | `compareCanonical` | const | boundary: reader |

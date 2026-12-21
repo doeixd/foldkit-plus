@@ -6,9 +6,12 @@ import * as Verdict from './verdict.js'
 export type SettleWalks = Pick<SettleOptions, 'seed' | 'runs' | 'checks'>
 
 /** The seed and runs `Pairs.settle` walks `pair` with. */
-export const settleWalk =
-  (options: SettleWalks) =>
-  ({ verdict }: Pair): Required<WalkOptions> => ({
-    seed: options.seed ?? 1,
-    runs: Verdict.isTrue(verdict) ? (options.checks ?? 40) : (options.runs ?? 100),
+export const settleWalk = (options: SettleWalks) => {
+  const seed = options.seed ?? 1
+  const runs = options.runs ?? 100
+  const checks = options.checks ?? 40
+  return ({ verdict }: Pair): Required<WalkOptions> => ({
+    seed,
+    runs: Verdict.isTrue(verdict) ? checks : runs,
   })
+}

@@ -41,7 +41,7 @@ export default [
   edit(
     'pairs read commutes with no policy',
     '../src/pairs.ts',
-    '      const verdict = commutes(a, b, options)',
+    '      const verdict = commutes(a, b, readerOptions)',
     '      const verdict = commutes(a, b)',
   ),
 ]

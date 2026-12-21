@@ -21,6 +21,7 @@ import {
   syncPositions,
 } from './keptPositions.js'
 import * as Node from './node.js'
+import { isPlainObject } from './plain.js'
 
 const AT = 'kept.distinct'
 
@@ -53,16 +54,72 @@ const scalarPart = (raw: unknown): unknown | Node.Refusal => {
   return Node.illTyped(AT, 'a scalar, or a record or tuple of scalars', raw)
 }
 
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
+const defineOwn = (target: Record<string, unknown>, name: string, value: unknown): void => {
+  Object.defineProperty(target, name, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  })
+}
 
-/** A row's value, screened as equality screens it, and its text, which compares and never orders. */
+/**
+ * How a distinct projection orders a record's fields for presentation:
+ * `Rec.make` uses its declared field list; an `Opaque` builder preserves its
+ * own construction order; path and expression reads from input data use
+ * canonical code-point order so ordering never depends on input key order.
+ */
+type RecordOrder =
+  | { readonly kind: 'canonical' }
+  | { readonly kind: 'declared'; readonly fields: ReadonlyArray<string> }
+  | { readonly kind: 'built' }
+
+const recordOrderOf = (node: Node.Node): RecordOrder => {
+  if (Node.$is('Opaque')(node)) return { kind: 'built' }
+  if (Node.$is('Call')(node) && !Node.isForeign(node.op) && node.op.id === 'rec.make') {
+    const spec = node.args[0]
+    if (spec !== undefined && Node.$is('Lit')(spec) && Array.isArray(spec.value)) {
+      const fields: Array<string> = []
+      for (const entry of spec.value) {
+        if (!Array.isArray(entry) || typeof entry[0] !== 'string') return { kind: 'canonical' }
+        fields.push(entry[0])
+      }
+      return { kind: 'declared', fields }
+    }
+  }
+  return { kind: 'canonical' }
+}
+
+const orderedRecordKeys = (
+  record: Readonly<Record<string, unknown>>,
+  order: RecordOrder,
+): ReadonlyArray<string> => {
+  const own = Object.keys(record)
+  if (order.kind === 'built') return own
+  if (order.kind === 'canonical') return own.sort(compareCodePoint)
+  const rank = new Map<string, number>()
+  for (let i = 0; i < order.fields.length; i++) rank.set(order.fields[i]!, i)
+  return own.sort((a, b) => {
+    const ra = rank.get(a)
+    const rb = rank.get(b)
+    if (ra !== undefined && rb !== undefined) return ra - rb
+    if (ra !== undefined) return -1
+    if (rb !== undefined) return 1
+    return compareCodePoint(a, b)
+  })
+}
+
+/**
+ * A row's value, screened as equality screens it, and its canonical identity
+ * text: scalars and positional tuples tagged by shape, and records keyed by
+ * `compareCodePoint`-sorted entries so identity never depends on runtime
+ * property insertion order and special keys like `__proto__` are preserved.
+ */
 const project = <In, Out>(spec: DistinctOp<In, Out>, row: In, outerEnv: unknown): Projected => {
   const raw = evalRowTerm(spec.project, row, outerEnv)
   if (Node.isRefusal(raw)) return Result.fail(raw)
   const unequal = Node.refusedForEquality(AT, raw)
   if (unequal !== undefined) return Result.fail(unequal)
-  let value: unknown
   if (Array.isArray(raw)) {
     const parts = new Array<unknown>(raw.length)
     for (let i = 0; i < raw.length; i++) {
@@ -70,61 +127,83 @@ const project = <In, Out>(spec: DistinctOp<In, Out>, row: In, outerEnv: unknown)
       if (Node.isRefusal(part)) return Result.fail(part)
       parts[i] = part
     }
-    value = parts
-  } else if (isRecord(raw)) {
-    const record: Record<string, unknown> = {}
-    for (const name of Object.keys(raw)) {
-      const part = scalarPart(raw[name])
-      if (Node.isRefusal(part)) return Result.fail(part)
-      record[name] = part
-    }
-    value = record
-  } else {
-    const part = scalarPart(raw)
-    if (Node.isRefusal(part)) return Result.fail(part)
-    value = part
+    return Result.succeed({ value: parts, text: `t:${JSON.stringify(parts)}` })
   }
-  return Result.succeed({ value, text: JSON.stringify(value) })
+  if (isPlainObject(raw)) {
+    const canonicalNames = Object.keys(raw).sort(compareCodePoint)
+    const partsByName = new Map<string, unknown>()
+    const entries: Array<readonly [string, unknown]> = new Array(canonicalNames.length)
+    for (let i = 0; i < canonicalNames.length; i++) {
+      const name = canonicalNames[i]!
+      const part = scalarPart(Reflect.get(raw, name))
+      if (Node.isRefusal(part)) return Result.fail(part)
+      partsByName.set(name, part)
+      entries[i] = [name, part]
+    }
+    const record: Record<string, unknown> = {}
+    const presentationNames = orderedRecordKeys(raw, recordOrderOf(spec.project.node))
+    for (const name of presentationNames) defineOwn(record, name, partsByName.get(name))
+    return Result.succeed({ value: record, text: `r:${JSON.stringify(entries)}` })
+  }
+  const part = scalarPart(raw)
+  if (Node.isRefusal(part)) return Result.fail(part)
+  return Result.succeed({ value: part, text: `s:${JSON.stringify(part)}` })
 }
 
-const shapeRank = (value: unknown): number => (Array.isArray(value) ? 1 : isRecord(value) ? 2 : 0)
+const shapeRank = (value: unknown): number =>
+  Array.isArray(value) ? 1 : isPlainObject(value) ? 2 : 0
 
 /**
  * Values part by part: a scalar as `compareCanonicalKey` orders it (text by code
- * point, numbers by value), a tuple by position, a record by its fields in the
- * order the projection builds them, then by length.
+ * point, numbers by value), a tuple by position, and a record by its fields in
+ * presentation order (`recordOrderOf`).
  */
-const compareDistinct = (a: unknown, b: unknown): number => {
-  const ra = shapeRank(a)
-  const rb = shapeRank(b)
-  if (ra !== rb) return ra - rb
-  if (ra === 0) return compareCanonicalKey(a, b)
-  if (ra === 1) {
-    const x = a as ReadonlyArray<unknown>
-    const y = b as ReadonlyArray<unknown>
-    for (let i = 0; i < x.length && i < y.length; i++) {
-      const c = compareCanonicalKey(x[i], y[i])
+const compareDistinctFor =
+  (order: RecordOrder = { kind: 'canonical' }) =>
+  (a: unknown, b: unknown): number => {
+    const ra = shapeRank(a)
+    const rb = shapeRank(b)
+    if (ra !== rb) return ra - rb
+    if (ra === 0) return compareCanonicalKey(a, b)
+    if (ra === 1) {
+      const x = a as ReadonlyArray<unknown>
+      const y = b as ReadonlyArray<unknown>
+      for (let i = 0; i < x.length && i < y.length; i++) {
+        const c = compareCanonicalKey(x[i], y[i])
+        if (c !== 0) return c
+      }
+      return x.length - y.length
+    }
+    const x = a as Readonly<Record<string, unknown>>
+    const y = b as Readonly<Record<string, unknown>>
+    const xs = orderedRecordKeys(x, order)
+    const ys = orderedRecordKeys(y, order)
+    for (let i = 0; i < xs.length && i < ys.length; i++) {
+      const named = compareCodePoint(xs[i]!, ys[i]!)
+      if (named !== 0) return named
+      const c = compareCanonicalKey(Reflect.get(x, xs[i]!), Reflect.get(y, ys[i]!))
       if (c !== 0) return c
     }
-    return x.length - y.length
+    return xs.length - ys.length
   }
-  const x = a as Readonly<Record<string, unknown>>
-  const y = b as Readonly<Record<string, unknown>>
-  const xs = Object.keys(x)
-  const ys = Object.keys(y)
-  for (let i = 0; i < xs.length && i < ys.length; i++) {
-    const named = compareCodePoint(xs[i]!, ys[i]!)
-    if (named !== 0) return named
-    const c = compareCanonicalKey(x[xs[i]!], y[ys[i]!])
-    if (c !== 0) return c
+
+const compareDistinct = compareDistinctFor()
+
+const decodeDistinctKey = (raw: unknown): unknown => {
+  const key = raw as string
+  if (key.startsWith('s:') || key.startsWith('t:')) return JSON.parse(key.slice(2))
+  if (key.startsWith('r:')) {
+    const entries = JSON.parse(key.slice(2)) as ReadonlyArray<readonly [string, unknown]>
+    const record: Record<string, unknown> = {}
+    for (const [name, value] of entries) defineOwn(record, name, value)
+    return record
   }
-  return xs.length - ys.length
+  return JSON.parse(key)
 }
 
-/** The order of a distinct's output keys: each is its value's text, read back and compared part by part. */
+/** The order of a distinct's output keys: each decoded from its canonical identity and compared part by part. */
 export const distinctKeyOrder: KeyOrder = {
-  // cast: a distinct's output key is the `JSON.stringify` text `project` wrote.
-  of: key => JSON.parse(key as string),
+  of: decodeDistinctKey,
   compare: compareDistinct,
 }
 
@@ -154,7 +233,8 @@ export const initDistinct = <In, Out>(
       firsts.push({ key: text, sortKey: value as Out, value: value as Out })
     }
   }
-  const values = orderIndexFromEntries(firsts, compareDistinct)
+  const cmp = compareDistinctFor(recordOrderOf(spec.project.node))
+  const values = orderIndexFromEntries(firsts, cmp)
   return { _tag: 'Distinct', spec, positions, reverse, counts, values, refusals, outerEnv }
 }
 
@@ -244,9 +324,8 @@ export const evaluateDistinct = <In, Out>(
     if (Result.isFailure(res)) return keptRefused(res.failure)
     if (!seen.has(res.success.text)) seen.set(res.success.text, res.success.value)
   }
+  const cmp = compareDistinctFor(recordOrderOf(spec.project.node))
   return keptValue(
-    [...seen]
-      .sort((a, b) => compareDistinct(a[1], b[1]))
-      .map(([text, value]) => [text, value as Out] as const),
+    [...seen].sort((a, b) => cmp(a[1], b[1])).map(([text, value]) => [text, value as Out] as const),
   )
 }

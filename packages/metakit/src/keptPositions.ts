@@ -98,7 +98,7 @@ export const syncPositions = (
       const k = Object.is(key, -0) ? 0 : key
       const existing = ordOf(positions, k)
       if (existing !== undefined) {
-        return { positions, oldOrd: existing, newOrd: existing, relabelled }
+        throw new Error(`[metakit] Kept: Added delta requires key ${String(k)} to be absent`)
       }
       const next =
         at === undefined || at >= positions.size
@@ -110,7 +110,7 @@ export const syncPositions = (
       const k = Object.is(key, -0) ? 0 : key
       const existing = ordOf(positions, k)
       if (existing === undefined) {
-        return { positions, oldOrd: undefined, newOrd: undefined, relabelled }
+        throw new Error(`[metakit] Kept: Removed delta requires key ${String(k)} to be present`)
       }
       const next = withParts(positions, removedAt(positions, existing, k))
       return { positions: next, oldOrd: existing, newOrd: undefined, relabelled }
@@ -118,13 +118,16 @@ export const syncPositions = (
     Updated: ({ key }) => {
       const k = Object.is(key, -0) ? 0 : key
       const existing = ordOf(positions, k)
+      if (existing === undefined) {
+        throw new Error(`[metakit] Kept: Updated delta requires key ${String(k)} to be present`)
+      }
       return { positions, oldOrd: existing, newOrd: existing, relabelled }
     },
     Moved: ({ key, to }) => {
       const k = Object.is(key, -0) ? 0 : key
       const existing = ordOf(positions, k)
       if (existing === undefined) {
-        return { positions, oldOrd: undefined, newOrd: undefined, relabelled }
+        throw new Error(`[metakit] Kept: Moved delta requires key ${String(k)} to be present`)
       }
       const without = withParts(positions, removedAt(positions, existing, k))
       const clamped = Math.max(0, Math.min(without.size, to))

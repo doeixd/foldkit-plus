@@ -105,7 +105,7 @@ export const applyDelta = <Row, K extends string>(
       const k = normalizeKey(key)
       const existingOrd = ordOf(table, k)
       if (existingOrd !== undefined) {
-        return withParts(table, replacedAt(table, existingOrd, k, k, row))
+        throw new Error(`[metakit] applyDelta: Added requires key ${String(k)} to be absent`)
       }
       if (at === undefined || at >= table.size) {
         return withParts(table, appended(table, k, row))
@@ -116,19 +116,25 @@ export const applyDelta = <Row, K extends string>(
     Removed: ({ key }) => {
       const k = normalizeKey(key)
       const existingOrd = ordOf(table, k)
-      if (existingOrd === undefined) return table
+      if (existingOrd === undefined) {
+        throw new Error(`[metakit] applyDelta: Removed requires key ${String(k)} to be present`)
+      }
       return withParts(table, removedAt(table, existingOrd, k))
     },
     Updated: ({ key, after }) => {
       const k = normalizeKey(key)
       const existingOrd = ordOf(table, k)
-      if (existingOrd === undefined) return table
+      if (existingOrd === undefined) {
+        throw new Error(`[metakit] applyDelta: Updated requires key ${String(k)} to be present`)
+      }
       return withParts(table, replacedAt(table, existingOrd, k, k, after))
     },
     Moved: ({ key, to, row }) => {
       const k = normalizeKey(key)
       const existingOrd = ordOf(table, k)
-      if (existingOrd === undefined) return table
+      if (existingOrd === undefined) {
+        throw new Error(`[metakit] applyDelta: Moved requires key ${String(k)} to be present`)
+      }
       const curRank = rankOf(table, existingOrd)
       const clamped = Math.max(0, Math.min(table.size - 1, to))
       if (curRank === clamped) {
@@ -248,7 +254,11 @@ export const composeKeyDeltas = <Row, K = unknown>(
   return Match.valueTags(first, {
     Added: a =>
       Match.valueTags(second, {
-        Added: b => [b],
+        Added: () => {
+          throw new Error(
+            `[metakit] composeKeyDeltas: cannot compose Added after Added for key ${String(k1)}`,
+          )
+        },
         Removed: () => [],
         Updated: u => [addedDelta(a.key, u.after, a.at)],
         Moved: m => [addedDelta(a.key, m.row, m.to)],
@@ -264,13 +274,29 @@ export const composeKeyDeltas = <Row, K = unknown>(
           out.push(movedDelta(r.key, r.at, a.at, a.row))
           return out
         },
-        Removed: () => [r],
-        Updated: () => [r],
-        Moved: () => [r],
+        Removed: () => {
+          throw new Error(
+            `[metakit] composeKeyDeltas: cannot compose Removed after Removed for key ${String(k1)}`,
+          )
+        },
+        Updated: () => {
+          throw new Error(
+            `[metakit] composeKeyDeltas: cannot compose Updated after Removed for key ${String(k1)}`,
+          )
+        },
+        Moved: () => {
+          throw new Error(
+            `[metakit] composeKeyDeltas: cannot compose Moved after Removed for key ${String(k1)}`,
+          )
+        },
       }),
     Updated: u =>
       Match.valueTags(second, {
-        Added: a => [updatedDelta(u.key, u.before, a.row)],
+        Added: () => {
+          throw new Error(
+            `[metakit] composeKeyDeltas: cannot compose Added after Updated for key ${String(k1)}`,
+          )
+        },
         Removed: r => [removedDelta(u.key, u.before, r.at)],
         Updated: u2 =>
           sameStored(u.before, u2.after) ? [] : [updatedDelta(u.key, u.before, u2.after)],
@@ -278,7 +304,11 @@ export const composeKeyDeltas = <Row, K = unknown>(
       }),
     Moved: m =>
       Match.valueTags(second, {
-        Added: a => [updatedDelta(m.key, m.row, a.row)],
+        Added: () => {
+          throw new Error(
+            `[metakit] composeKeyDeltas: cannot compose Added after Moved for key ${String(k1)}`,
+          )
+        },
         Removed: () => [removedDelta(m.key, m.row, m.from)],
         Updated: u =>
           sameStored(u.before, u.after)
@@ -383,6 +413,7 @@ export const deltasFromObserved = <Row, K extends string>(
   if (writes.length === 0) return []
   let relevant = false
   let needsFullDiff = false
+  let hasMembershipWrite = false
   const touchedKeys = new Set<unknown>()
   const structured = before.structured ?? after.structured
 
@@ -406,6 +437,7 @@ export const deltasFromObserved = <Row, K extends string>(
       }
       case 'keyed-remove':
       case 'keyed-insert': {
+        hasMembershipWrite = true
         touchedKeys.add(resolveObservedKey(write.key.value, structured))
         break
       }
@@ -419,29 +451,95 @@ export const deltasFromObserved = <Row, K extends string>(
   }
 
   if (!relevant) return []
-  if (needsFullDiff) return diffTables(before, after)
+  if (needsFullDiff || touchedKeys.size > 64) return diffTables(before, after)
 
-  const deltas: Array<RowDelta<Row, unknown>> = []
-  for (const key of touchedKeys) {
-    const beforeOrd = ordOf(before, key)
-    const afterOrd = ordOf(after, key)
-    if (beforeOrd === undefined && afterOrd !== undefined) {
-      const row = rowAt(after, afterOrd) as Row
-      deltas.push(addedDelta(key, row, rankOf(after, afterOrd)))
-    } else if (beforeOrd !== undefined && afterOrd === undefined) {
-      const row = rowAt(before, beforeOrd) as Row
-      deltas.push(removedDelta(key, row, rankOf(before, beforeOrd)))
-    } else if (beforeOrd !== undefined && afterOrd !== undefined) {
+  if (!hasMembershipWrite && before.size === after.size) {
+    const updates: Array<RowDelta<Row, unknown>> = []
+    let fieldOnly = true
+    for (const key of touchedKeys) {
+      const beforeOrd = ordOf(before, key)
+      const afterOrd = ordOf(after, key)
+      if (
+        beforeOrd === undefined ||
+        afterOrd === undefined ||
+        rankOf(before, beforeOrd) !== rankOf(after, afterOrd)
+      ) {
+        fieldOnly = false
+        break
+      }
       const beforeRow = rowAt(before, beforeOrd) as Row
       const afterRow = rowAt(after, afterOrd) as Row
-      if (!sameStored(beforeRow, afterRow)) {
-        deltas.push(updatedDelta(key, beforeRow, afterRow))
-      }
-      const fromRank = rankOf(before, beforeOrd)
-      const toRank = rankOf(after, afterOrd)
-      if (fromRank !== toRank) {
-        deltas.push(movedDelta(key, fromRank, toRank, afterRow))
-      }
+      if (!sameStored(beforeRow, afterRow)) updates.push(updatedDelta(key, beforeRow, afterRow))
+    }
+    if (fieldOnly) return updates
+  }
+
+  // Track evolving ranks against `working` so consecutive removals, insertions,
+  // and permutations (including structured-key rewrites) replay cleanly to `after`.
+  const deltas: Array<RowDelta<Row, unknown>> = []
+  let working: KeyedTable<Row, K> = before
+  const remaining: Array<{
+    readonly key: unknown
+    readonly afterOrd: number
+    readonly afterRank: number
+  }> = []
+
+  for (const key of touchedKeys) {
+    const afterOrd = ordOf(after, key)
+    if (afterOrd === undefined) {
+      working = removeGiving(working, key, deltas)
+    } else {
+      remaining.push({ key, afterOrd, afterRank: rankOf(after, afterOrd) })
+    }
+  }
+  remaining.sort((a, b) => a.afterRank - b.afterRank)
+
+  const unplaced = new Set<unknown>()
+  let additions = 0
+  for (const { key } of remaining) {
+    if (ordOf(working, key) !== undefined) unplaced.add(key)
+    else additions++
+  }
+  if (working.size + additions !== after.size) return diffTables(before, after)
+
+  const targetRank = (desired: number, uRanks: ReadonlyArray<number>): number => {
+    let pos = desired
+    for (const u of uRanks) {
+      if (u < pos) pos++
+      else break
+    }
+    return pos
+  }
+
+  for (const { key, afterOrd, afterRank } of remaining) {
+    const afterRow = rowAt(after, afterOrd) as Row
+    const curOrd = ordOf(working, key)
+    if (curOrd === undefined) {
+      const uRanks = Array.from(unplaced, u => rankOf(working, ordOf(working, u)!)).sort(
+        (a, b) => a - b,
+      )
+      const pos = targetRank(afterRank, uRanks)
+      deltas.push(addedDelta(key, afterRow, pos))
+      working = withParts(working, insertedAt(working, pos, key, afterRow))
+      continue
+    }
+    const beforeRow = rowAt(working, curOrd) as Row
+    if (!sameStored(beforeRow, afterRow)) {
+      deltas.push(updatedDelta(key, beforeRow, afterRow))
+      working = withParts(working, replacedAt(working, curOrd, key, key, afterRow))
+    }
+    unplaced.delete(key)
+    const nowOrd = ordOf(working, key)!
+    const curRank = rankOf(working, nowOrd)
+    const uRanks = Array.from(unplaced, u => rankOf(working, ordOf(working, u)!))
+    let beforeCur = 0
+    for (const u of uRanks) if (u < curRank) beforeCur++
+    if (curRank - beforeCur !== afterRank) {
+      const withoutRanks = uRanks.map(u => (u < curRank ? u : u - 1)).sort((a, b) => a - b)
+      const pos = targetRank(afterRank, withoutRanks)
+      deltas.push(movedDelta(key, curRank, pos, afterRow))
+      const without = withParts(working, removedAt(working, nowOrd, key))
+      working = withParts(without, insertedAt(without, pos, key, afterRow))
     }
   }
   return deltas

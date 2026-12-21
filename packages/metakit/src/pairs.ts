@@ -30,13 +30,52 @@ import { writeProperties } from './properties.js'
 import * as Temporal from './temporal.js'
 import { pairName, type PairName } from './temporalObligations.js'
 import type * as Transition from './transition.js'
-import { commuteConditions, commutes } from './transitionCommutes.js'
+import { commuteConditions, commutes as rawCommutes } from './transitionCommutes.js'
 import { wayOf } from './transitionWay.js'
 import * as Verdict from './verdict.js'
 
-export { commutes, idempotent } from './transitionCommutes.js'
+export { idempotent } from './transitionCommutes.js'
 
 type AnyTransition = Transition.Transition<unknown, unknown, unknown, unknown>
+
+const recordedStateReason =
+  'a transition carries recorded state admission that static pair analysis cannot read'
+
+const hasOpaqueStateAdmission = (transition: AnyTransition): boolean =>
+  Option.isSome(transition.keeps.recorded.state) ||
+  (Option.isNone(transition.stateSchema) && transition.carried.length === 0)
+
+const snapshotReaderOptions = (options?: ReaderOptions): ReaderOptions | undefined => {
+  if (options === undefined) return undefined
+  const foreign = options.foreign
+  const rewritePolicy = options.rewritePolicy
+  return {
+    ...(foreign === undefined ? {} : { foreign }),
+    ...(rewritePolicy === undefined ? {} : { rewritePolicy }),
+  }
+}
+
+/**
+ * Whether `a` and `b` give one state, the same emitted records (in any order,
+ * each counted) and the same refused steps in either order. Returns `Unknown`
+ * whenever either transition carries recorded state admission that static
+ * analysis does not read.
+ */
+export const commutes = <State, InputA, EmitA, SuppliedA, InputB, EmitB, SuppliedB>(
+  a: Transition.Transition<State, InputA, EmitA, SuppliedA>,
+  b: Transition.Transition<State, InputB, EmitB, SuppliedB>,
+  options?: ReaderOptions,
+): Verdict.Verdict<never> => {
+  // cast: erased read of transition admission records before delegating to the static analyzer
+  const [x, y] = [a as unknown as AnyTransition, b as unknown as AnyTransition]
+  if (hasOpaqueStateAdmission(x) || hasOpaqueStateAdmission(y)) {
+    return Verdict.Unknown(
+      recordedStateReason,
+      Option.some({ kind: 'walk', detail: recordedStateReason }),
+    )
+  }
+  return rawCommutes(a, b, snapshotReaderOptions(options))
+}
 
 /** One pair of transitions whose footprints overlap, and what `Pairs.commutes` says of it. */
 export interface Pair<Tag extends string = string> {
@@ -78,6 +117,7 @@ export const pairs = <State, Transitions extends Readonly<Record<string, unknown
   options?: ReaderOptions,
 ): ReadonlyArray<Pair<keyof Transitions & string>> => {
   type Tag = keyof Transitions & string
+  const readerOptions = snapshotReaderOptions(options)
   const overlapping = new Set<string>(Temporal.obligations(machine).map(({ name }) => name))
   const entries = Object.entries(machine.transitions) as ReadonlyArray<
     readonly [Tag, AnyTransition]
@@ -85,7 +125,7 @@ export const pairs = <State, Transitions extends Readonly<Record<string, unknown
   return entries.flatMap(([first, a], at) =>
     entries.slice(at).flatMap(([second, b]) => {
       const name = pairName(first, second)
-      const verdict = commutes(a, b, options)
+      const verdict = commutes(a, b, readerOptions)
       if (!overlapping.has(name) && Verdict.isTrue(verdict)) return []
       return [
         {
@@ -127,29 +167,83 @@ const owedOf = <Tag extends string>(
         ],
   )
 
-/** The strings and numbers inside `value`, through plain objects, arrays and an `Option`'s value. */
-const leavesOf = (value: unknown): ReadonlyArray<string | number> => {
-  if (typeof value === 'string' || typeof value === 'number') return [value]
-  if (Option.isOption(value)) return Option.isSome(value) ? leavesOf(value.value) : []
-  if (Path.isHeldList(value)) return value.toArray().flatMap(leavesOf)
-  if (Array.isArray(value)) return value.flatMap(leavesOf)
-  return isPlainObject(value) ? Object.values(value).flatMap(leavesOf) : []
+/** Single shared traversal over plain objects, arrays, held lists and `Option`s. */
+const walkLeaves = (
+  value: unknown,
+  onLeaf: (leaf: string | number) => string | number,
+  options: { readonly includeHeld: boolean; readonly rebuild: boolean },
+): unknown => {
+  if (typeof value === 'string' || typeof value === 'number') return onLeaf(value)
+  if (Option.isOption(value)) {
+    if (!Option.isSome(value)) return value
+    const next = walkLeaves(value.value, onLeaf, options)
+    return options.rebuild ? Option.some(next) : value
+  }
+  if (options.includeHeld && Path.isHeldList(value)) {
+    for (const row of value.toArray()) walkLeaves(row, onLeaf, options)
+    return value
+  }
+  if (Array.isArray(value)) {
+    if (!options.rebuild) {
+      for (const item of value) walkLeaves(item, onLeaf, options)
+      return value
+    }
+    return value.map(item => walkLeaves(item, onLeaf, options))
+  }
+  if (isPlainObject(value)) {
+    if (!options.rebuild) {
+      for (const item of Object.values(value)) walkLeaves(item, onLeaf, options)
+      return value
+    }
+    const out: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(value)) {
+      Object.defineProperty(out, k, {
+        value: walkLeaves(v, onLeaf, options),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      })
+    }
+    return out
+  }
+  return value
 }
 
-/** `value` with the `at`th string or number (in `leavesOf`'s order) replaced. */
+/** The strings and numbers inside `value`, through plain objects, arrays, held lists and `Option`s. */
+const leavesOf = (value: unknown): ReadonlyArray<string | number> => {
+  const out: Array<string | number> = []
+  walkLeaves(
+    value,
+    leaf => {
+      out.push(leaf)
+      return leaf
+    },
+    { includeHeld: true, rebuild: false },
+  )
+  return out
+}
+
+/** The replaceable strings and numbers inside an input, matching `withLeaf`'s traversal. */
+const inputLeavesOf = (value: unknown): ReadonlyArray<string | number> => {
+  const out: Array<string | number> = []
+  walkLeaves(
+    value,
+    leaf => {
+      out.push(leaf)
+      return leaf
+    },
+    { includeHeld: false, rebuild: false },
+  )
+  return out
+}
+
+/** `value` with the `at`th string or number (in `inputLeavesOf`'s order) replaced. */
 const withLeaf = (value: unknown, at: number, next: string | number): unknown => {
   let seen = -1
-  const go = (inner: unknown): unknown => {
-    if (typeof inner === 'string' || typeof inner === 'number') {
-      seen++
-      return seen === at ? next : inner
-    }
-    if (Array.isArray(inner)) return inner.map(go)
-    if (isPlainObject(inner))
-      return Object.fromEntries(Object.entries(inner).map(([k, v]) => [k, go(v)]))
-    return inner
-  }
-  return go(value)
+  return walkLeaves(value, leaf => (++seen === at ? next : leaf), {
+    includeHeld: false,
+    rebuild: true,
+  })
 }
 
 /**
@@ -169,7 +263,7 @@ const meeting = (
     onSome: codec => covers(codec),
   })
   let current = input
-  for (const [at, leaf] of leavesOf(input).entries()) {
+  for (const [at, leaf] of inputLeavesOf(input).entries()) {
     const pick = pool.filter(candidate => typeof candidate === typeof leaf)
     if (pick.length === 0 || next() > 0.75) continue
     const candidate = withLeaf(current, at, pick[Math.floor(next() * pick.length)]!)
@@ -225,6 +319,13 @@ export const walkPair = <State, Transitions extends Readonly<Record<string, unkn
   const dispatch = ((state, message, options) =>
     dispatchMessage(machine, state as never, message as never, options as never)) as Dispatch
 
+  const foreign = options?.foreign
+  const firstSeed = options?.seed ?? 1
+  const runs = options?.runs ?? 100
+  if (!Number.isInteger(runs) || runs <= 0) {
+    throw new Error(`[metakit] walkPair: runs must be a positive integer, got ${runs}`)
+  }
+
   /** What running `steps` in order leaves: the state, the records emitted and the steps refused. */
   const outcome = (state: unknown, steps: ReadonlyArray<WalkStep>): Outcome => {
     let at = state
@@ -233,7 +334,7 @@ export const walkPair = <State, Transitions extends Readonly<Record<string, unkn
     for (const step of steps) {
       const result = dispatch(at, step.message, {
         supplied: step.supplied,
-        foreign: options?.foreign,
+        foreign,
       })
       if (Result.isSuccess(result)) {
         at = result.success.state
@@ -244,12 +345,6 @@ export const walkPair = <State, Transitions extends Readonly<Record<string, unkn
       }
     }
     return { state: at, emitted, refused }
-  }
-
-  const firstSeed = options?.seed ?? 1
-  const runs = options?.runs ?? 100
-  if (!Number.isInteger(runs) || runs <= 0) {
-    throw new Error(`[metakit] walkPair: runs must be a positive integer, got ${runs}`)
   }
   let sampled = 0
   for (let run = 0; run < runs; run++) {
@@ -322,7 +417,8 @@ export const declare = <State, Transitions extends Readonly<Record<string, unkno
   machine: Machine<State, Transitions>,
   options: DeclareOptions,
 ): Temporal.Evidence => {
-  const all = pairs(machine, options)
+  const readerOptions = snapshotReaderOptions(options)
+  const all = pairs(machine, readerOptions)
   return Temporal.evidence(options, {
     owed: owedOf(all),
     decided: all
@@ -343,6 +439,7 @@ export const settle = <State, Transitions extends Readonly<Record<string, unknow
   machine: Machine<State, Transitions>,
   options: SettleOptions,
 ): Temporal.Evidence => {
+  const readerOptions = snapshotReaderOptions(options)
   const walking = settleWalk(options)
   const armsAt = (over: readonly [string, string]) =>
     // cast: map over a tuple returns an array and the record index is the wide Transitions member type; the tags were checked by the caller
@@ -350,9 +447,9 @@ export const settle = <State, Transitions extends Readonly<Record<string, unknow
       ArmOf<Transitions>,
       ArmOf<Transitions>,
     ]
-  const all = pairs(machine, options)
+  const all = pairs(machine, readerOptions)
   const check = (pair: Pair<keyof Transitions & string>) =>
-    walkPair(machine, armsAt(pair.over), { ...walking(pair), foreign: options.foreign })
+    walkPair(machine, armsAt(pair.over), { ...walking(pair), foreign: readerOptions?.foreign })
   return Temporal.evidence(options, {
     owed: owedOf(all),
     discharges: all

@@ -106,12 +106,14 @@ export default [
         file: '../src/keptTheDistinct.ts',
         find: `    Removed: ({ key }) => {
       if (sync.oldOrd === undefined) return
-      refusals = removeAuxKey(refusals, key)
+      whereRefusals = removeAuxKey(whereRefusals, key)
+      valueRefusals = removeAuxKey(valueRefusals, key)
       retract(key)
     },`,
         replace: `    Removed: ({ key }) => {
       if (sync.oldOrd === undefined) return
-      refusals = removeAuxKey(refusals, key)
+      whereRefusals = removeAuxKey(whereRefusals, key)
+      valueRefusals = removeAuxKey(valueRefusals, key)
     },`,
       },
     ],

@@ -13,6 +13,7 @@ import * as Node from './node.js'
 import { andOp } from './ops/bool.js'
 import { Assumption, assumptionCondition } from './ops/factSource.js'
 import type { FactSource, Receipt } from './ops/factSource.js'
+import { isTransition } from './transitionRecorded.js'
 import type { Transition } from './transitionShape.js'
 import * as Verdict from './verdict.js'
 
@@ -102,10 +103,47 @@ const schemaAssumption = (at: string, scope: 'decoded' | 'step-input') => (schem
 
 const isTrue = (node: Node.Node): boolean => Node.$is('Lit')(node) && node.value === true
 
+const snapshotOption = <A>(opt: Option.Option<A>): Option.Option<A> =>
+  Option.isSome(opt) ? Option.some(opt.value) : Option.none()
+
+/** Capture a non-MetaKit `Planning` object once so later readers cannot observe flipping getters. */
+const snapshotPlanning = (transition: AnyPlanning): AnyPlanning => {
+  if (isTransition(transition)) return transition
+  const when = transition.when
+  const rawWrites = transition.writes
+  const writes = Object.freeze(
+    Array.from(rawWrites, write =>
+      Object.freeze({
+        ...write,
+        target: Object.freeze(Array.from(write.target, seg => seg)),
+      }),
+    ),
+  )
+  const rawEmits = transition.emits
+  const emits = Object.freeze(
+    Array.from(rawEmits, entry =>
+      Object.freeze({
+        tag: entry.tag,
+        fields: Object.freeze(
+          Array.from(entry.fields, pair => Object.freeze([pair[0], pair[1]] as const)),
+        ),
+        when: snapshotOption(entry.when),
+      }),
+    ),
+  )
+  const rawAccepts = transition.accepts
+  const accepts = Object.freeze({ input: rawAccepts.input, supplied: rawAccepts.supplied })
+  const stateSchema = snapshotOption(transition.stateSchema)
+  const inputSchema = snapshotOption(transition.inputSchema)
+  const suppliedSchema = snapshotOption(transition.suppliedSchema)
+  return Object.freeze({ when, writes, emits, accepts, stateSchema, inputSchema, suppliedSchema })
+}
+
 export const stepOf = (
-  transition: AnyPlanning,
+  rawTransition: AnyPlanning,
   facts: Option.Option<ReadonlyArray<FactSource<never>>>,
 ): Step => {
+  const transition = snapshotPlanning(rawTransition)
   const conjuncts = conjunctsOf(transition.when.node)
   return {
     transition,

@@ -404,6 +404,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '+prove@9 1',
         hash: 'd8735c97e6eed16839b7e58096224d4923bb08cc1db643ca4f01c2736abbb185',
       },
+      {
+        version: '+prove@9 1',
+        hash: '5f4e6e23d05df485dcaa11463225b1b67542f3c75cfccba02648713fa05f2e68',
+        unchanged:
+          'Pairs/Change/Footprint/Kept audit fixes (H1-H6, M1-M5, L1): freezing cached footprint reads/writes and bumping `Pairs` to `+pairs@4` do not change solver encodings or kept prover proofs',
+      },
     ],
   },
   {
@@ -454,6 +460,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '14ad917e7cd0637b55107e11f721c7a9648d39f6d18ab23cfdb5de6e42d987d8',
         unchanged:
           'W12 item 80 (a) closed transition algebra & Wave 1 Round 2 closure: sealing `RecordedAdmission` and consolidating `Machine.each` starting-row admission only change invalid-row/forged-carrier refusal paths outside `covers`-admitted start states; stored pair verdicts are unchanged',
+      },
+      {
+        version: '+pairs@4',
+        hash: '8614680c2c821ac19a115d58566d0ccfed5fbe115a8597473e189b2262af2c30',
       },
     ],
   },
@@ -841,6 +851,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Prove/Abstract/Mutant audit fixes (H1-H2, M1-M3): `abstract/readers.ts` re-exports `observeTransitionStep` for `Prove` witness replay; SQL passes import `abstract/readers` for `structsOf` alone and lower identically',
       },
+      {
+        version: '2,2,2 2',
+        hash: 'bf628e7d974650e0c567afb22621c37fd9616ccd892f46b90a34817709e43bb5',
+        unchanged:
+          'Pairs/Change/Footprint/Kept audit fixes (H1-H6, M1-M5, L1): `build.ts` exports `canonicalDistinctKey` and footprint reads/writes are frozen; SQL passes lower identically',
+      },
     ],
   },
   {
@@ -1110,6 +1126,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'EVALUATION_VERSION 8 (row 296 Step 2, #904) is part of every target identity (`Target.identity`), so every write-check lowering kept before is retired by it; the write-check pass itself did not change',
       },
+      {
+        version: '2',
+        hash: '8e7ba1fc6d28ddbcc90faec358e9e9074e06e99fbc6cd1eb7ed42c96beb25e41',
+        unchanged:
+          'Pairs/Change/Footprint/Kept audit fixes (H1-H6, M1-M5, L1): `build.ts` exports `canonicalDistinctKey` and cached footprints are frozen; the write-check pass lowers identically',
+      },
     ],
   },
   {
@@ -1358,6 +1380,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
     sites: ['hash.ts#domain:kept'],
     history: [
       { version: '1', hash: '9e980474f4bbc4ffa067c3f787f390e39aaa1f09a1adce16c9afe30f607ba523' },
+      {
+        version: '1',
+        hash: '04f9226da78bd559e837175f1cd8ca767ebf27789dd9e3d0d156b1c9e18c5a72',
+        unchanged:
+          'Pairs/Change/Footprint/Kept audit fixes: `keptHash.ts` snapshots `options` and array fields once at ingress; canonical `metakit/kept@1` payloads and digests for well-formed kept definitions are unchanged',
+      },
     ],
   },
   {

@@ -238,6 +238,7 @@ const kernelClasses = {
     admission: `${boundary}: read-once input/supplied admission against a transition contract`,
     ARRAY_INDEX: reader,
     applyCallOp: apply,
+    canonicalDistinctKey: reader,
     applyForeign: `${boundary}: a custom operation's implementation`,
     attestClaims: `${boundary}: evidence`,
     call: apply,

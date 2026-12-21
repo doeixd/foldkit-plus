@@ -39,11 +39,7 @@ describe('W12 item 67: a kept pipeline is the reference fold maintained', () => 
     const want = referenceOutcome(goal, { xs })
     expect(want).toEqual({ kind: 'refused', reason: 'non-finite' })
     expect(keptOutcome(Kept.evaluatePipeline(pipeline, entries))).toEqual(want)
-    stillDisagrees(
-      798,
-      want,
-      keptOutcome(Kept.pipelineOutcome(Kept.initPipeline(pipeline, entries))),
-    )
+    expect(keptOutcome(Kept.pipelineOutcome(Kept.initPipeline(pipeline, entries)))).toEqual(want)
   })
 
   it('#799: a row expression reading the source list is refused at extraction or recomputed', () => {
@@ -100,7 +96,7 @@ describe('W12 item 67: a kept pipeline is the reference fold maintained', () => 
     const order = Kept.applyDeltas(before, deltas)
       .toArray()
       .map(r => r.id)
-    stillBroken(806, 'the deltas give the order the writes do', order.join() === '2,3')
+    expect(order.join()).toBe('2,3')
   })
 
   it('#706 (fixed): an aggregate evaluates as the kernel fold does on a refusing row and NaN', () => {

@@ -37,13 +37,13 @@ export default [
   ),
   edit(
     'ofState strips a side already rooted at the state',
-    '    reads.root === Root.State\n      ? { ...reads, root: Root.State }',
-    '    reads.root === Root.Env\n      ? { ...reads, root: Root.State }',
+    '      reads.root === Root.State\n        ? { ...reads, root: Root.State }',
+    '      reads.root === Root.Env\n        ? { ...reads, root: Root.State }',
   ),
   edit(
     'Transition.footprint is rooted at the state, whose places it starts with `state`',
-    '    reads: found.reads(Root.Env),\n    writes: { root: Root.Env,',
-    '    reads: found.reads(Root.State),\n    writes: { root: Root.State,',
+    '    reads: found.reads(Root.Env),\n    writes: freezeWrites({ root: Root.Env,',
+    '    reads: found.reads(Root.State),\n    writes: freezeWrites({ root: Root.State,',
   ),
   edit(
     'ofState labels the writes with the environment',

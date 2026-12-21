@@ -66,7 +66,7 @@ export default [
   edit(
     'H20: walk without the caller’s implementations',
     pairs,
-    '...walking(pair), foreign: options.foreign',
+    '...walking(pair), foreign: readerOptions?.foreign',
     '...walking(pair)',
   ),
   edit(

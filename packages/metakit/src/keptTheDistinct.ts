@@ -22,6 +22,7 @@ import {
   setAuxAt,
   syncPositions,
 } from './keptPositions.js'
+import { canonicalDistinctKey } from './build.js'
 import * as Node from './node.js'
 
 /** Persistent state of a kept `the` fold. */
@@ -41,7 +42,10 @@ export interface CountDistinctState<Row> {
   readonly positions: KeyedTable<undefined, string>
   readonly rowKeys: PersistentMap<unknown, string>
   readonly counts: PersistentMap<string, number>
-  readonly refusals: KeyedTable<Node.Refusal, string>
+  /** Refusals raised during the predicate phase (`where`), checked before value refusals. */
+  readonly whereRefusals: KeyedTable<Node.Refusal, string>
+  /** Refusals raised during the value phase, checked only when every predicate succeeded. */
+  readonly valueRefusals: KeyedTable<Node.Refusal, string>
   readonly outerEnv?: unknown
 }
 
@@ -135,31 +139,25 @@ export const stepTheOne = <Row, V>(
   return { ...state, positions: sync.positions, matches, refusals }
 }
 
-const canonicalDistinctKey = (value: unknown, where: string): string | null | Node.Refusal => {
-  if (value === null || value === undefined || Node.isRefusal(value)) return value ?? null
-  if (typeof value === 'number') {
-    return Number.isFinite(value)
-      ? `n:${value === 0 ? 0 : value}`
-      : new Node.Refusal({ reason: 'non-finite', at: where, detail: `a value is ${value}` })
-  }
-  if (typeof value === 'string') {
-    return Node.holdsNul([value]) ? Node.unportable(where) : `s:${Node.wellFormed(value)}`
-  }
-  if (typeof value === 'boolean') return value ? 'b:1' : 'b:0'
-  return Node.illTyped(where, 'a string, number, or boolean', value)
-}
+type DistinctContrib =
+  | { readonly _tag: 'WhereRefused'; readonly refusal: Node.Refusal }
+  | { readonly _tag: 'ValueRefused'; readonly refusal: Node.Refusal }
+  | { readonly _tag: 'Skip' }
+  | { readonly _tag: 'Key'; readonly key: string }
 
 const evalDistinctContrib = <Row>(
   spec: KeptCountDistinctSpec<Row>,
   row: Row,
   outerEnv: unknown,
-): string | null | Node.Refusal => {
+): DistinctContrib => {
   if (spec.where !== undefined) {
     const w = evalRowTerm(spec.where, row, outerEnv)
-    if (Node.isRefusal(w)) return w
-    if (w !== true) return null
+    if (Node.isRefusal(w)) return { _tag: 'WhereRefused', refusal: w }
+    if (w !== true) return { _tag: 'Skip' }
   }
-  return canonicalDistinctKey(evalRowTerm(spec.value, row, outerEnv), 'rows.countDistinct')
+  const key = canonicalDistinctKey(evalRowTerm(spec.value, row, outerEnv), 'rows.countDistinct')
+  if (Node.isRefusal(key)) return { _tag: 'ValueRefused', refusal: key }
+  return key === null ? { _tag: 'Skip' } : { _tag: 'Key', key }
 }
 
 const incCount = (
@@ -177,10 +175,15 @@ const decCount = (
 }
 
 /** Read the current `KeptOutcome<number>` of a persistent `CountDistinctState`. */
-export const countDistinctOutcome = <Row>(state: CountDistinctState<Row>): KeptOutcome<number> =>
-  state.refusals.size > 0
-    ? keptRefused(entryAt(state.refusals, 0)[2] as Node.Refusal)
-    : keptValue(state.counts.size)
+export const countDistinctOutcome = <Row>(state: CountDistinctState<Row>): KeptOutcome<number> => {
+  if (state.whereRefusals.size > 0) {
+    return keptRefused(entryAt(state.whereRefusals, 0)[2] as Node.Refusal)
+  }
+  if (state.valueRefusals.size > 0) {
+    return keptRefused(entryAt(state.valueRefusals, 0)[2] as Node.Refusal)
+  }
+  return keptValue(state.counts.size)
+}
 
 /** Initialize a persistent `CountDistinctState`. */
 export const initCountDistinct = <Row>(
@@ -192,17 +195,35 @@ export const initCountDistinct = <Row>(
 ): CountDistinctState<Row> => {
   let rowKeys = emptyMap<unknown, string>()
   let counts = emptyMap<string, number>()
-  let refusals = emptyAuxTable<Node.Refusal>()
+  let whereRefusals = emptyAuxTable<Node.Refusal>()
+  let valueRefusals = emptyAuxTable<Node.Refusal>()
   for (let i = 0; i < entries.length; i++) {
     const key = keys[i]!
     const res = evalDistinctContrib(spec, entries[i]![1], outerEnv)
-    if (Node.isRefusal(res)) refusals = setAuxAt(refusals, key, i, res)
-    else if (res !== null) {
-      rowKeys = rowKeys.set(key, res)
-      counts = incCount(counts, res)
-    }
+    Match.valueTags(res, {
+      WhereRefused: ({ refusal }) => {
+        whereRefusals = setAuxAt(whereRefusals, key, i, refusal)
+      },
+      ValueRefused: ({ refusal }) => {
+        valueRefusals = setAuxAt(valueRefusals, key, i, refusal)
+      },
+      Skip: () => {},
+      Key: ({ key: distinctKey }) => {
+        rowKeys = rowKeys.set(key, distinctKey)
+        counts = incCount(counts, distinctKey)
+      },
+    })
   }
-  return { _tag: 'CountDistinct', spec, positions, rowKeys, counts, refusals, outerEnv }
+  return {
+    _tag: 'CountDistinct',
+    spec,
+    positions,
+    rowKeys,
+    counts,
+    whereRefusals,
+    valueRefusals,
+    outerEnv,
+  }
 }
 
 /** Step a persistent `CountDistinctState` by one `RowDelta`. */
@@ -212,7 +233,8 @@ export const stepCountDistinctOne = <Row>(
 ): CountDistinctState<Row> => {
   const { spec, outerEnv } = state
   const sync = syncPositions(state.positions, delta)
-  let refusals = relabelAuxTable(state.refusals, sync.relabelled)
+  let whereRefusals = relabelAuxTable(state.whereRefusals, sync.relabelled)
+  let valueRefusals = relabelAuxTable(state.valueRefusals, sync.relabelled)
   let rowKeys = state.rowKeys
   let counts = state.counts
   const retract = (key: unknown): void => {
@@ -222,35 +244,45 @@ export const stepCountDistinctOne = <Row>(
       counts = decCount(counts, prev)
     }
   }
+  const apply = (key: unknown, ord: number, row: Row): void => {
+    Match.valueTags(evalDistinctContrib(spec, row, outerEnv), {
+      WhereRefused: ({ refusal }) => {
+        whereRefusals = setAuxAt(whereRefusals, key, ord, refusal)
+      },
+      ValueRefused: ({ refusal }) => {
+        valueRefusals = setAuxAt(valueRefusals, key, ord, refusal)
+      },
+      Skip: () => {},
+      Key: ({ key: distinctKey }) => {
+        rowKeys = rowKeys.set(key, distinctKey)
+        counts = incCount(counts, distinctKey)
+      },
+    })
+  }
   Match.valueTags(delta, {
     Added: ({ key, row }) => {
       if (sync.oldOrd !== undefined || sync.newOrd === undefined) return
-      const res = evalDistinctContrib(spec, row, outerEnv)
-      if (Node.isRefusal(res)) refusals = setAuxAt(refusals, key, sync.newOrd, res)
-      else if (res !== null) {
-        rowKeys = rowKeys.set(key, res)
-        counts = incCount(counts, res)
-      }
+      apply(key, sync.newOrd, row)
     },
     Removed: ({ key }) => {
       if (sync.oldOrd === undefined) return
-      refusals = removeAuxKey(refusals, key)
+      whereRefusals = removeAuxKey(whereRefusals, key)
+      valueRefusals = removeAuxKey(valueRefusals, key)
       retract(key)
     },
     Updated: ({ key, after }) => {
       if (sync.oldOrd === undefined || sync.newOrd === undefined) return
-      refusals = removeAuxKey(refusals, key)
+      whereRefusals = removeAuxKey(whereRefusals, key)
+      valueRefusals = removeAuxKey(valueRefusals, key)
       retract(key)
-      const res = evalDistinctContrib(spec, after, outerEnv)
-      if (Node.isRefusal(res)) refusals = setAuxAt(refusals, key, sync.newOrd, res)
-      else if (res !== null) {
-        rowKeys = rowKeys.set(key, res)
-        counts = incCount(counts, res)
-      }
+      apply(key, sync.newOrd, after)
     },
     Moved: ({ key }) => {
-      if (sync.newOrd !== undefined) refusals = moveAuxKey(refusals, key, sync.newOrd)
+      if (sync.newOrd !== undefined) {
+        whereRefusals = moveAuxKey(whereRefusals, key, sync.newOrd)
+        valueRefusals = moveAuxKey(valueRefusals, key, sync.newOrd)
+      }
     },
   })
-  return { ...state, positions: sync.positions, rowKeys, counts, refusals }
+  return { ...state, positions: sync.positions, rowKeys, counts, whereRefusals, valueRefusals }
 }

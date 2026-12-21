@@ -168,6 +168,7 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `applyForeign` | base | Runs a foreign call by the reference rules: refusals first, Schema checks, then the supplied implementation. A second reader shares it. |
 | `attestClaims` | base | Checks a custom operation's equations and issues bound evidence for each claim that held. |
 | `call` | base | Builds a call node and checks the arity of core operations. |
+| `canonicalDistinctKey` | base | Gives the canonical tagged key for a `countDistinct` value (`null` when skipped, `Refusal` when invalid, or a tagged string), shared between `ops/folds.ts`, `ops/partialRows.ts`, and kept `countDistinct`. |
 | `caseProblem` | base | Says what is wrong with a `Match`'s case labels, as `Expr.match` checks them; a decoder applies the builder's check through it. |
 | `checkKindOfId` | base | Returns the `CheckKind` (`int`, `finite`, `noNul`) refined by a registered Schema check representation identity, or `Option.none()` for any other identity. |
 | `compareCanonical` | base | Total canonical ordering over expression values shared by every set canonicalizer and checker so `Sets.of`, `Sets.*`, `arr.include`/`exclude`, and `heldForms` agree. |
@@ -397,6 +398,7 @@ Entity and Remote Drizzle import individual core descriptors to build calls and 
 | `ValueOfInput` | Kernel | gives the value type of an expression or literal argument | 0 | No | Yes, conditional type over Expression |
 | `applyForeign` | Kernel | performs the reference foreign lookup and call with refusal rules | 2 · [packages/remote/src/maintained/reduce.ts](../../../packages/remote/src/maintained/reduce.ts), [packages/remote/src/replay.ts](../../../packages/remote/src/replay.ts) | No | No, reference foreign-call semantics |
 | `call` | Kernel | builds an expression from an operator descriptor and checks core arity | 0 | No | Yes, from toNode, Node call constructors, arity and wrap |
+| `canonicalDistinctKey` | Kernel | maps a `countDistinct` value to its canonical tagged key, `null`, or refusal | 0 | No | No, reference `countDistinct` key rule |
 | `caseProblem` | Kernel | says what is wrong with a `Match`'s case labels, as the builders check them | 0 | No | No, the builders' label rule |
 | `coreArity` | Kernel | gives the argument count of each core operator | 0 | No | Yes, from the core operator table |
 | `coreOps` | Kernel | indexes descriptors for every primitive operator | 0 | No | Yes, from the built-in operator descriptors |

@@ -94,7 +94,17 @@ const isTuple = (values: Values): values is ReadonlyArray<Expr<never, unknown>> 
   Array.isArray(values)
 
 const sourcesOf = (facts: FactSources<never>): ReadonlyArray<FactSource<never>> =>
-  isList(facts) ? facts : [facts]
+  isList(facts) ? Object.freeze(Array.from(facts)) : Object.freeze([facts])
+
+const snapshotBudget = (raw?: Budget): Budget => {
+  if (raw === undefined) return {}
+  const questions = raw.questions
+  const millis = raw.millis
+  return Object.freeze({
+    ...(questions === undefined ? {} : { questions }),
+    ...(millis === undefined ? {} : { millis }),
+  })
+}
 
 /**
  * The plan for every transition in `transitions` against every value in
@@ -109,17 +119,25 @@ const sourcesOf = (facts: FactSources<never>): ReadonlyArray<FactSource<never>> 
 export const plans = <const V extends Values, T extends Planning<NoInfer<StateOf<V>>>, R = never>(
   over: { readonly transitions: ReadonlyArray<T>; readonly values: V },
   options: PlansOptions<NoInfer<T>, R> = {},
-): Effect.Effect<Plans<T, V>, never, R> =>
-  Effect.gen(function* () {
-    const entries: ReadonlyArray<readonly [PropertyKey, Node.Node]> = isTuple(over.values)
-      ? over.values.map((value, at) => [at, value.node] as const)
-      : Object.entries(over.values).map(([key, value]) => [key, value.node] as const)
+): Effect.Effect<Plans<T, V>, never, R> => {
+  const transitions = Object.freeze(Array.from(over.transitions))
+  const rawValues = over.values
+  const valuesIsTuple = isTuple(rawValues)
+  const entries: ReadonlyArray<readonly [PropertyKey, Node.Node]> = Object.freeze(
+    valuesIsTuple
+      ? Array.from(rawValues, (value, at) => Object.freeze([at, value.node] as const))
+      : Object.entries(rawValues).map(([key, value]) => Object.freeze([key, value.node] as const)),
+  )
+  const decide = options.decide
+  const factsOf = options.facts
+  const budget = snapshotBudget(options.budget)
+  return Effect.gen(function* () {
     const counted = new Map<string, number>()
     for (const [, node] of entries)
       for (const key of partKeys(node)) counted.set(key, (counted.get(key) ?? 0) + 1)
     const batch: Batch<R> = {
-      decide: options.decide,
-      budget: options.budget ?? {},
+      decide,
+      budget,
       shared: new Set(Array.from(counted).flatMap(([key, n]) => (n > 1 ? [key] : []))),
       questions: 0,
       millis: 0,
@@ -127,10 +145,9 @@ export const plans = <const V extends Values, T extends Planning<NoInfer<StateOf
     const pairs: Record<Stage, number> = { footprints: 0, rules: 0, decider: 0, none: 0 }
     const undecided: Array<Undecided<T>> = []
     const rows: Array<Row<T, V>> = []
-    for (const transition of over.transitions) {
-      const facts = Option.map(Option.fromUndefinedOr(options.facts), of =>
-        sourcesOf(of(transition)),
-      )
+    for (const transition of transitions) {
+      const facts =
+        factsOf === undefined ? Option.none() : Option.some(sourcesOf(factsOf(transition)))
       const step = stepOf(transition, facts)
       const planned: Array<readonly [PropertyKey, Planned<unknown>]> = []
       for (const [key, node] of entries) {
@@ -144,7 +161,7 @@ export const plans = <const V extends Values, T extends Planning<NoInfer<StateOf
         transition,
         admission: step.admission ?? Admission.Possible(),
         // Each value's plan, at its key: the planner kept no type but `A` of its value's `Expr`.
-        plans: (isTuple(over.values)
+        plans: (valuesIsTuple
           ? planned.map(([, each]) => each)
           : Object.fromEntries(planned)) as Row<T, V>['plans'],
         questions: { ...step.asked },
@@ -163,6 +180,7 @@ export const plans = <const V extends Values, T extends Planning<NoInfer<StateOf
       },
     }
   })
+}
 
 /**
  * The plan for one step of `transition` against `derived`, an expression over
@@ -182,13 +200,15 @@ export const plan = <State, Input, Emit, Supplied, A, R = never>(
   derived: Expr<NoInfer<State>, A>,
   options: PlanOptions<NoInfer<TransitionEnv<State, Input, Supplied>>, R> = {},
 ): Effect.Effect<Plan<A>, never, R> => {
-  const facts = options.facts
+  const rawFacts = options.facts
+  const facts = rawFacts === undefined ? undefined : sourcesOf(rawFacts)
+  const decide = options.decide
   return Effect.map(
     plans(
       { transitions: [transition], values: [derived] as const },
       {
         ...(facts === undefined ? {} : { facts: () => facts }),
-        ...(options.decide === undefined ? {} : { decide: options.decide }),
+        ...(decide === undefined ? {} : { decide }),
       },
     ),
     ({ rows: [row] }) => row!.plans[0].plan,
@@ -207,7 +227,7 @@ export interface Next<A> {
   readonly rows?: (list: ReadonlyArray<string>) => A
 }
 
-/** Whether `before` holds every root slice (other than `held`) read by `node` as an own defined property. */
+/** Whether `before` holds every root slice (other than `held`) read by `node` as an own enumerable data property. */
 const hasRequiredSlices = (node: Node.Node, before: Readonly<Record<string, unknown>>): boolean =>
   Node.$match(node, {
     Lit: () => true,
@@ -215,7 +235,13 @@ const hasRequiredSlices = (node: Node.Node, before: Readonly<Record<string, unkn
       if (bound !== undefined) return true
       const root = segments[0]
       if (root === undefined || root === 'held') return true
-      return Object.hasOwn(before, root) && before[root] !== undefined
+      const desc = Object.getOwnPropertyDescriptor(before, root)
+      return (
+        desc !== undefined &&
+        desc.enumerable === true &&
+        'value' in desc &&
+        desc.value !== undefined
+      )
     },
     Call: ({ args }) => args.every(arg => hasRequiredSlices(arg, before)),
     If: ({ cond, then, otherwise }) =>
@@ -235,15 +261,28 @@ const hasRequiredSlices = (node: Node.Node, before: Readonly<Record<string, unkn
     Opaque: () => false,
   })
 
-/**
- * What a derived value holds after a step its plan answered: what it held
- * where the plan keeps it, the value moved by the step's change where it
- * updates it, and the value evaluated afresh otherwise. The one function a
- * runtime calls to follow a plan. An `Update` by a term throws only on an
- * environment no Schema decoded, as a defect: the plan showed every part in
- * the safe range on every admitted step.
- */
-export const next = <A>(plan: Plan<A>, step: Next<A>): A => {
+/** Build a shallow own-property copy of a plain `before` object without invoking accessors. */
+const withHeld = (
+  before: Readonly<Record<string, unknown>>,
+  held: unknown,
+): Readonly<Record<string, unknown>> => {
+  const env: Record<string, unknown> = {}
+  for (const key of Object.keys(before)) {
+    const desc = Object.getOwnPropertyDescriptor(before, key)
+    if (desc !== undefined && desc.enumerable === true) {
+      Object.defineProperty(env, key, desc)
+    }
+  }
+  Object.defineProperty(env, 'held', {
+    value: held,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  })
+  return env
+}
+
+const nextWith = <A>(plan: Plan<A>, step: Next<A>): A => {
   // A switch over every action, not `$match`, whose `Unify` of a generic `A` is not `A`.
   switch (plan._tag) {
     case 'Keep':
@@ -251,12 +290,12 @@ export const next = <A>(plan: Plan<A>, step: Next<A>): A => {
     case 'KeepWhile': {
       const hasBefore = isPlainObject(step.before)
       if (KeepCondition.$is('Region')(plan.evidence) && !hasBefore) {
-        return next(plan.otherwise, step)
+        return nextWith(plan.otherwise, step)
       }
       const before: Readonly<Record<string, unknown>> = hasBefore ? step.before : {}
-      if (!hasRequiredSlices(plan.when, before)) return next(plan.otherwise, step)
-      const env = hasBefore ? { ...step.before, held: step.held } : { held: step.held }
-      return evalNode(plan.when, env) === true ? step.held : next(plan.otherwise, step)
+      if (!hasRequiredSlices(plan.when, before)) return nextWith(plan.otherwise, step)
+      const env = hasBefore ? withHeld(before, step.held) : { held: step.held }
+      return evalNode(plan.when, env) === true ? step.held : nextWith(plan.otherwise, step)
     }
     case 'Evaluate':
       return step.evaluate()
@@ -275,4 +314,20 @@ export const next = <A>(plan: Plan<A>, step: Next<A>): A => {
         }
       }
   }
+}
+
+/**
+ * What a derived value holds after a step its plan answered: what it held
+ * where the plan keeps it, the value moved by the step's change where it
+ * updates it, and the value evaluated afresh otherwise. The one function a
+ * runtime calls to follow a plan. An `Update` by a term throws only on an
+ * environment no Schema decoded, as a defect: the plan showed every part in
+ * the safe range on every admitted step.
+ */
+export const next = <A>(plan: Plan<A>, step: Next<A>): A => {
+  const held = step.held
+  const before = step.before
+  const evaluate = step.evaluate
+  const rows = step.rows
+  return nextWith(plan, { held, before, evaluate, ...(rows === undefined ? {} : { rows }) })
 }

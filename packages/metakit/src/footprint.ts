@@ -3,6 +3,8 @@ import { Data, Option, Result, SchemaAST, type Schema } from 'effect'
 import { absenceOf } from './absence.js'
 import {
   collector,
+  freezePlaces,
+  freezeReads,
   readsAt,
   walk,
   walkRows,
@@ -247,13 +249,21 @@ export const of = (transition: AnyTransition): Footprint<'env'> => {
     ...checked('supplied', transition.accepts.supplied),
   ])
     found.out(read)
-  const footprint: Footprint<'env'> = {
+  const writes = writesWith(transition, true)
+  const footprint: Footprint<'env'> = Object.freeze({
     reads: found.reads(Root.Env),
-    writes: { root: Root.Env, ...writesWith(transition, true) },
-  }
+    writes: freezeWrites({ root: Root.Env, ...writes }),
+  })
   memo.set(transition, footprint)
   return footprint
 }
+
+const freezeWrites = <R extends Root>(writes: Writes<R>): Writes<R> =>
+  Object.freeze({
+    root: writes.root,
+    must: freezePlaces(writes.must),
+    may: freezePlaces(writes.may),
+  })
 
 const writesWith = (transition: Pick<AnyTransition, 'writes'>, resolveKeys: boolean): Assigned => {
   const writes = transition.writes.map(write => written(write, resolveKeys))
@@ -308,21 +318,24 @@ const under = (places: ReadonlyArray<Place>): ReadonlyArray<Place> =>
  * Restrict the footprint to the state and express places relative to it: the
  * one way to change a root. A footprint already rooted at the state is returned as it is.
  */
-export const ofState = ({ reads, writes }: Footprint<Root>): Footprint<'state'> => ({
-  reads:
-    reads.root === Root.State
-      ? { ...reads, root: Root.State }
-      : { root: Root.State, must: under(reads.must), may: Option.map(reads.may, under) },
-  writes:
-    writes.root === Root.State
-      ? { ...writes, root: Root.State }
-      : { root: Root.State, must: under(writes.must), may: under(writes.may) },
-})
+export const ofState = ({ reads, writes }: Footprint<Root>): Footprint<'state'> =>
+  Object.freeze({
+    reads: freezeReads(
+      reads.root === Root.State
+        ? { ...reads, root: Root.State }
+        : { root: Root.State, must: under(reads.must), may: Option.map(reads.may, under) },
+    ),
+    writes: freezeWrites(
+      writes.root === Root.State
+        ? { ...writes, root: Root.State }
+        : { root: Root.State, must: under(writes.must), may: under(writes.may) },
+    ),
+  })
 
 /** The places one write of a transition assigns, relative to the state. */
 export const writeOf = (write: AnyTransition['writes'][number]): Writes<'state'> => {
   const { must, may } = written(write, true)
-  return { root: Root.State, must: under(must), may: under(may) }
+  return freezeWrites({ root: Root.State, must: under(must), may: under(may) })
 }
 
 /** The state paths written, without walking reads or resolving keys. */
