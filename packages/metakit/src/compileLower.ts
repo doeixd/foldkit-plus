@@ -204,7 +204,7 @@ const lowerStep = (
       ['_tag', J.value(entry.tag)],
       ...entry.fields.map(([field, node]) => [field, lower(at, node)] as const),
     ])
-    const push = J.run(J.invoke(J.member(J.name('emitted'), 'push'), [record]))
+    const push = J.run(J.invoke(use(unit, 'push'), [J.name('emitted'), record]))
     return Option.match(entry.when, {
       onNone: () => push,
       onSome: when => J.when(J.binary('===', lower(at, when), J.value(true)), [push]),
@@ -279,7 +279,7 @@ const lowerStep = (
           return [
             J.run(J.assign('n', J.invoke(use(unit, 'put'), [J.name('s'), target, written]))),
             J.when(J.binary('!==', J.name('n'), J.name('s')), [
-              J.run(J.invoke(J.member(J.name('writes'), 'push'), [target])),
+              J.run(J.invoke(use(unit, 'push'), [J.name('writes'), target])),
               J.run(J.assign('s', J.name('n'))),
             ]),
           ]

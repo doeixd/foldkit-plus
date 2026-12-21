@@ -161,6 +161,7 @@ export const holdKeyedHelper = (unit: Unit): J.Js =>
   helper(unit, 'holdKeyed', () => {
     const isTable = use(unit, 'isTable')
     const keyed = use(unit, 'keyed')
+    const isArray = use(unit, 'isArray')
     const v = J.name('v')
     const f = J.name('f')
     return J.arrow(
@@ -178,11 +179,7 @@ export const holdKeyedHelper = (unit: Unit): J.Js =>
               v,
               J.invoke(keyed, [f, J.invoke(J.member(v, 'toArray'), [])]),
             ),
-            J.choose(
-              J.invoke(J.member(J.name('Array'), 'isArray'), [v]),
-              J.invoke(keyed, [f, v]),
-              v,
-            ),
+            J.choose(J.invoke(isArray, [v]), J.invoke(keyed, [f, v]), v),
           ),
         ),
       ],

@@ -7,7 +7,7 @@
  * NUL, each end of both surrogate ranges, U+FFFD and a plain letter.
  */
 import { describe, expect, it } from 'vitest'
-import * as Lowered from '../src/loweredBase.js'
+import * as Lowered from '../src/loweredRefusal.js'
 import * as Node from '../src/nodeOps.js'
 import { hasNul, holdsLoneSurrogate, wellFormed } from '../src/portable.js'
 

@@ -42,7 +42,7 @@ export default [
   ),
   rule(
     'the guard lets a spread into a list through',
-    'offends: code => /(?<!\\{\\s*)\\.\\.\\.[A-Za-z_$([]/.test(code),',
+    'offends: code => /(?<!\\{\\s*)\\.\\.\\.(?![\\w$]+:)[A-Za-z_$([]/.test(code),',
     'offends: () => false,',
   ),
   rule(

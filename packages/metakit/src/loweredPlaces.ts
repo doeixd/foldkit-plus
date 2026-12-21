@@ -7,6 +7,7 @@
  */
 import type { Segment } from './loweredBase.js'
 import { flat } from './loweredCopy.js'
+import { keysOf, tableRowKey } from './loweredKey.js'
 import { copiedOption } from './loweredWrittenCheck.js'
 import { listPlaces } from './loweredRules.js'
 import { buildTable, isTable } from './loweredTable.js'
@@ -73,7 +74,7 @@ const checksAt = (
 const childAt = (state: unknown, segment: string): unknown =>
   isTable(state) ? tableRow(state, segment) : priorAt(state, segment)
 
-/** Replaces the row at index `key` in a keyed table while keeping its keyed-table representation. */
+/** Replaces the row at index `key` in a keyed table through its key-validating rebuild; propagates refusals on invalid or duplicate keys. */
 const withTable = (state: unknown, key: string, value: unknown): unknown => {
   const table = tableRead(state)
   if (table === undefined || !matches(ARRAY_INDEX, key)) return state
@@ -86,18 +87,13 @@ const withTable = (state: unknown, key: string, value: unknown): unknown => {
   for (let at = 0; at < rows.length; at++) append(nextRows, at === pos ? value : rows[at])
   const vouched = table.vouched
   if (vouched !== undefined) {
-    if (
-      vouched.table.structured === undefined &&
-      typeof table.keyField === 'string' &&
-      !same(priorAt(prior, table.keyField), priorAt(value, table.keyField))
-    ) {
-      const rebuilt = buildTable(table.keyField, nextRows)
-      if (rebuilt !== 'none' && rebuilt !== undefined) return rebuilt
-    }
     return vouched.reader.rebuild(vouched.table, nextRows)
   }
   if (typeof table.keyField === 'string') {
-    const rebuilt = buildTable(table.keyField, nextRows)
+    const by = { keyField: table.keyField }
+    // Refused here by name: `buildTable` says only that some row's key is refused.
+    keysOf(by.keyField, nextRows, row => tableRowKey(row, by))
+    const rebuilt = buildTable(by.keyField, nextRows)
     if (rebuilt !== 'none' && rebuilt !== undefined) return rebuilt
   }
   return state

@@ -2,9 +2,12 @@
  * Each core operator a lowering writes as a call, as a plain function giving
  * evaluation's answer for it, with the operator's own refusals thrown.
  */
-import { ill, MAX, Refusal, same, unordered } from './loweredBase.js'
+import { ill, Refusal, unordered } from './loweredRefusal.js'
+import { MAX, same } from './loweredBase.js'
 import { equalityRefusal, nulRefusal, screened, screenEquality } from './loweredScreen.js'
 import {
+  apply,
+  asText,
   codePointAt,
   concat as concatLists,
   every,
@@ -15,12 +18,18 @@ import {
   isFiniteNumber,
   isInteger,
   isSafeInteger,
-  map,
   put,
   same as objectIs,
   some,
 } from './platform.js'
 import { wellFormed } from './portable.js'
+
+const strStartsWith = String.prototype.startsWith // at load
+const strEndsWith = String.prototype.endsWith // at load
+const strIncludes = String.prototype.includes // at load
+const strReplace = String.prototype.replace // at load
+const strToLower = String.prototype.toLowerCase // at load
+const strToUpper = String.prototype.toUpperCase // at load
 
 const kleene = (id: string, decided: boolean, args: ReadonlyArray<unknown>): boolean | null => {
   const other = indexWhere(args, arg => arg !== null && typeof arg !== 'boolean')
@@ -105,16 +114,22 @@ const arithmetic = (
 ): number | null => {
   finite(id, args)
   if (includes(args, null)) return null
-  const other = indexWhere(args, arg => typeof arg !== 'number')
-  if (other >= 0) throw ill(id, 'a number', args[other])
+  const nums: Array<number> = []
   for (let i = 0; i < args.length; i++) {
-    const n = args[i] as number
+    const n = args[i]
+    if (typeof n !== 'number') throw ill(id, 'a number', n)
+    put(nums, i, n)
+  }
+  for (let i = 0; i < nums.length; i++) {
+    const n = nums[i]!
     if (n > MAX || n < -MAX)
       throw new Refusal('unsafe-integer', id, `the operand ${n} is past ±(2^53−1)`)
   }
-  const result = compute(args[0] as number, args[1] as number)
+  const a = nums[0]!
+  const b = nums.length > 1 ? nums[1]! : 0
+  const result = compute(a, b)
   if (isInteger(result) && !isSafeInteger(result)) {
-    const shownArgs = args.length > 1 ? `${args[0]}, ${args[1]}` : `${args[0]}`
+    const shownArgs = nums.length > 1 ? `${a}, ${b}` : `${a}`
     throw new Refusal('unsafe-integer', id, `the result of ${shownArgs} is past ±(2^53−1)`)
   }
   return result === 0 ? 0 : result
@@ -162,7 +177,7 @@ export const gte = (a: unknown, b: unknown): boolean | null =>
 const textual = <A>(
   id: string,
   args: ReadonlyArray<unknown>,
-  decide: (texts: ReadonlyArray<string>) => A,
+  decide: (first: string, second: string) => A,
 ): A | null => {
   for (let i = 0; i < args.length; i++) {
     const value = args[i]
@@ -170,9 +185,13 @@ const textual = <A>(
     if (refused !== undefined) throw refused
   }
   if (includes(args, null)) return null
-  const other = indexWhere(args, arg => typeof arg !== 'string')
-  if (other >= 0) throw ill(id, 'a string', args[other])
-  return decide(map(args as ReadonlyArray<string>, wellFormed))
+  const texts: Array<string> = []
+  for (let i = 0; i < args.length; i++) {
+    const value = args[i]
+    if (typeof value !== 'string') throw ill(id, 'a string', value)
+    put(texts, i, wellFormed(value))
+  }
+  return decide(texts[0]!, texts.length > 1 ? texts[1]! : '')
 }
 
 /** -1, 0 or 1 as `a` is before, at or after `b` by code point. */
@@ -190,50 +209,52 @@ const byCodePoint = (a: string, b: string): number => {
 
 /** `str.len`, in code points. */
 export const len = (a: unknown): number | null =>
-  textual('str.len', [a], ([text]) => {
+  textual('str.len', [a], text => {
     let count = 0
-    for (let i = 0; i < text!.length; count++) {
-      i += codePointAt(text!, i)! > 0xffff ? 2 : 1
+    for (let i = 0; i < text.length; count++) {
+      i += codePointAt(text, i)! > 0xffff ? 2 : 1
     }
     return count
   })
 /** `str.startsWith`. */
 export const startsWith = (a: unknown, b: unknown): boolean | null =>
-  textual('str.startsWith', [a, b], ([text, part]) => text!.startsWith(part!))
+  textual('str.startsWith', [a, b], (text, part) => apply(strStartsWith, text, [part]) === true)
 /** `str.endsWith`. */
 export const endsWith = (a: unknown, b: unknown): boolean | null =>
-  textual('str.endsWith', [a, b], ([text, part]) => text!.endsWith(part!))
+  textual('str.endsWith', [a, b], (text, part) => apply(strEndsWith, text, [part]) === true)
 /** `str.contains`. */
 export const contains = (a: unknown, b: unknown): boolean | null =>
-  textual('str.contains', [a, b], ([text, part]) => text!.includes(part!))
+  textual('str.contains', [a, b], (text, part) => apply(strIncludes, text, [part]) === true)
 /** `str.lowerAscii`. */
 export const lowerAscii = (a: unknown): string | null =>
-  textual('str.lowerAscii', [a], ([text]) =>
-    text!.replace(/[A-Z]/g, letter => letter.toLowerCase()),
+  textual('str.lowerAscii', [a], text =>
+    asText(apply(strReplace, text, [/[A-Z]/g, (letter: string) => apply(strToLower, letter, [])])),
   )
 /** `str.upperAscii`. */
 export const upperAscii = (a: unknown): string | null =>
-  textual('str.upperAscii', [a], ([text]) =>
-    text!.replace(/[a-z]/g, letter => letter.toUpperCase()),
+  textual('str.upperAscii', [a], text =>
+    asText(apply(strReplace, text, [/[a-z]/g, (letter: string) => apply(strToUpper, letter, [])])),
   )
 /** `str.concat`. */
 export const concat = (a: unknown, b: unknown): string | null =>
-  textual('str.concat', [a, b], ([left, right]) => left! + right!)
+  textual('str.concat', [a, b], (left, right) => left + right)
 /** `str.trim`: space, tab, line feed and carriage return. */
 export const trim = (a: unknown): string | null =>
-  textual('str.trim', [a], ([text]) => text!.replace(/^[ \t\n\r]+|[ \t\n\r]+$/g, ''))
+  textual('str.trim', [a], text =>
+    asText(apply(strReplace, text, [/^[ \t\n\r]+|[ \t\n\r]+$/g, ''])),
+  )
 /** `str.lt`, by code point. */
 export const textLt = (a: unknown, b: unknown): boolean | null =>
-  textual('str.lt', [a, b], ([x, y]) => byCodePoint(x!, y!) < 0)
+  textual('str.lt', [a, b], (x, y) => byCodePoint(x, y) < 0)
 /** `str.lte`. */
 export const textLte = (a: unknown, b: unknown): boolean | null =>
-  textual('str.lte', [a, b], ([x, y]) => byCodePoint(x!, y!) <= 0)
+  textual('str.lte', [a, b], (x, y) => byCodePoint(x, y) <= 0)
 /** `str.gt`. */
 export const textGt = (a: unknown, b: unknown): boolean | null =>
-  textual('str.gt', [a, b], ([x, y]) => byCodePoint(x!, y!) > 0)
+  textual('str.gt', [a, b], (x, y) => byCodePoint(x, y) > 0)
 /** `str.gte`. */
 export const textGte = (a: unknown, b: unknown): boolean | null =>
-  textual('str.gte', [a, b], ([x, y]) => byCodePoint(x!, y!) >= 0)
+  textual('str.gte', [a, b], (x, y) => byCodePoint(x, y) >= 0)
 
 type RecordFieldSpec = readonly [string, boolean, boolean?]
 

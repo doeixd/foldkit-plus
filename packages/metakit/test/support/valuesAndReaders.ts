@@ -306,6 +306,9 @@ export const roles = {
   'loweredObserved.ts': 'reader',
   'loweredObservedTable.ts': 'reader',
   'loweredHold.ts': 'reader',
+  // A row's key in the page runtime's refusals, and those refusals: leaves the keyed table reads too.
+  'loweredKey.ts': 'shared',
+  'loweredRefusal.ts': 'shared',
   'loweredOps.ts': 'reader',
   'loweredPlaces.ts': 'reader',
   'loweredScreen.ts': 'reader',

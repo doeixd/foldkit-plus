@@ -9,14 +9,16 @@ import {
   appended,
   entryAt,
   isTable,
-  KeyedTable,
+  type KeyedTable,
   ordOf,
-  partsOf,
   removedAt,
   replacedAt,
   rowAt,
+  tableOf,
+  tableOfRows,
 } from './keyedTable.js'
-import { ABSENT, ill, isRefusal, Refusal, refusalOf } from './loweredBase.js'
+import { ABSENT, refusalOf } from './loweredBase.js'
+import { ill, isRefusal, Refusal } from './loweredRefusal.js'
 import type { EffectOptions } from './loweredCopy.js'
 import {
   type HoldAt,
@@ -27,15 +29,24 @@ import {
   positioned,
   unwrapOpt,
 } from './loweredHold.js'
-import { duplicate, keyFrom, keysOf, rowKey } from './loweredScreen.js'
+import { duplicate, keyFrom, tableRowKey } from './loweredKey.js'
 import { append, elementOf } from './loweredOps.js'
 import { readerOf, setTableBuilder } from './loweredTable.js'
-import { put } from './platform.js'
+import {
+  append as pushItem,
+  every as everyItem,
+  hasOwn,
+  isArray,
+  listOf,
+  matches,
+  put,
+  same as objectIs,
+} from './platform.js'
 
 /** The rows of a fold's source: null gives null, and anything but a list is refused. */
 export const rows = (id: string, source: unknown): ReadonlyArray<unknown> | null => {
   if (source === null || source === undefined) return null
-  if (!Array.isArray(source)) throw ill(`rows.${id}`, 'a list', source)
+  if (!isArray(source)) throw ill(`rows.${id}`, 'a list', source)
   return source
 }
 
@@ -52,9 +63,9 @@ const quantify = (
 ): boolean | null => {
   if (elements === null) return null
   let refused: Refusal | undefined
-  for (const row of elements) {
+  for (let i = 0; i < elements.length; i++) {
     try {
-      if (passes(where, row) === decisive) return decisive
+      if (passes(where, elements[i]) === decisive) return decisive
     } catch (error) {
       refused ??= refusalOf(error)
     }
@@ -77,7 +88,7 @@ export const count = (
 ): number | null => {
   if (elements === null) return null
   let total = 0
-  for (const row of elements) if (passes(where, row)) total++
+  for (let i = 0; i < elements.length; i++) if (passes(where, elements[i])) total++
   return total
 }
 
@@ -88,11 +99,13 @@ export const find = (
   value?: (row: unknown) => unknown,
 ): unknown => {
   if (elements === null) return null
-  for (const row of elements)
+  for (let i = 0; i < elements.length; i++) {
+    const row = elements[i]
     if (passes(where, row)) {
       const found = value === undefined ? row : value(row)
       return found === undefined ? null : found
     }
+  }
   return null
 }
 
@@ -102,7 +115,11 @@ export const keep = (
   where: (row: unknown) => unknown,
 ): ReadonlyArray<unknown> | null => {
   if (elements === null) return null
-  const kept = elements.filter(row => passes(where, row))
+  const kept: Array<unknown> = []
+  for (let i = 0; i < elements.length; i++) {
+    const row = elements[i]
+    if (passes(where, row)) pushItem(kept, row)
+  }
   return kept.length === elements.length ? elements : kept
 }
 
@@ -117,19 +134,20 @@ const writeFields = (
   values: ReadonlyArray<unknown>,
 ): Readonly<Record<string, unknown>> => {
   let next: Record<string, unknown> | undefined
-  fields.forEach((field, index) => {
+  for (let index = 0; index < fields.length; index++) {
+    const field = fields[index]!
     const value = values[index] === undefined ? null : values[index]
-    const owned = Object.hasOwn(row, field)
-    if (!owned && (value === null || value === ABSENT)) return
+    const owned = hasOwn(row, field)
+    if (!owned && (value === null || value === ABSENT)) continue
     if (value === ABSENT) {
       next ??= { ...row }
       delete next[field]
-      return
+      continue
     }
-    if (Object.is(owned ? row[field] : undefined, value)) return
+    if (objectIs(owned ? row[field] : undefined, value)) continue
     next ??= { ...row }
     put(next, field, value)
-  })
+  }
   return next ?? row
 }
 
@@ -139,7 +157,7 @@ const patchRow = (
   fields: ReadonlyArray<string>,
   set: (row: unknown) => ReadonlyArray<unknown>,
 ): unknown => {
-  if (row === null || typeof row !== 'object' || Array.isArray(row)) throw ill(id, 'a record', row)
+  if (row === null || typeof row !== 'object' || isArray(row)) throw ill(id, 'a record', row)
   return writeFields(row as Readonly<Record<string, unknown>>, fields, set(row))
 }
 
@@ -157,14 +175,22 @@ export const patch = (
 ): ReadonlyArray<unknown> | null => {
   if (elements === null) return null
   let changed = false
-  const out = elements.map(row => {
-    if (!passes(where, row)) return row
+  const out: Array<unknown> = []
+  for (let i = 0; i < elements.length; i++) {
+    const row = elements[i]
+    if (!passes(where, row)) {
+      pushItem(out, row)
+      continue
+    }
     const next = patchRow('rows.patch', row, fields, set)
-    if (next === row) return row
-    kept?.(next, row)
+    if (next === row) {
+      pushItem(out, row)
+      continue
+    }
+    if (kept !== undefined) kept(next, row)
     changed = true
-    return next
-  })
+    pushItem(out, next)
+  }
   return changed ? out : elements
 }
 
@@ -179,23 +205,6 @@ export const keyOf = (value: unknown): unknown => {
 /** How a table reads a row's key: by its field, or by the declaration a `Key.by` list was made with. */
 type KeyedBy = Pick<KeyedTable, 'keyField' | 'structured'>
 
-/**
- * The key of a row about to be written, as `list` holds it: a `Key.by` list's
- * read by its declaration, as `Keyed` reads it, never by the field its key
- * text names. Refused for a row that is no record or holds no key a row may hold.
- */
-const writtenKey = (row: unknown, list: KeyedBy): unknown => {
-  if (row === null || typeof row !== 'object') throw ill('keyed', 'a record', row)
-  if (list.structured !== undefined) {
-    const key = list.structured.rowKey(row)
-    if (typeof key !== 'string') throw ill('keyed', 'a key admitted by Key.by', row)
-    return key
-  }
-  const key = rowKey(row, list.keyField)
-  if (isRefusal(key)) throw key
-  return key
-}
-
 /** The rows of a keyed table a fold's pinned test can pass: the one whose key is `key`, or none. */
 export const pinned = (list: KeyedTable, key: unknown): ReadonlyArray<unknown> => {
   const ord = ordOf(list, key)
@@ -205,27 +214,25 @@ export const pinned = (list: KeyedTable, key: unknown): ReadonlyArray<unknown> =
 /** The keyed `list` with its row at `key` replaced by `row`; refused where `row` takes another row's key. */
 export const replace = (list: KeyedTable, key: unknown, row: unknown): KeyedTable => {
   const ord = ordOf(list, key)
-  if (ord === undefined || Object.is(rowAt(list, ord), row)) return list
-  const next = writtenKey(row, list)
+  if (ord === undefined || objectIs(rowAt(list, ord), row)) return list
+  const next = tableRowKey(row, list)
   if (next !== key && ordOf(list, next) !== undefined) throw duplicate(list.keyField, next)
-  return new KeyedTable(list.keyField, ...replacedAt(list, ord, key, next, row), list.structured)
+  return tableOf(list, replacedAt(list, ord, key, next, row))
 }
 
 /** The keyed `list` without the row at `key`. */
 export const remove = (list: KeyedTable, key: unknown): KeyedTable => {
   const ord = ordOf(list, key)
-  return ord === undefined
-    ? list
-    : new KeyedTable(list.keyField, ...removedAt(list, ord, key), list.structured)
+  return ord === undefined ? list : tableOf(list, removedAt(list, ord, key))
 }
 
 /** `arr.append` on a list that may be a keyed table: there refused where a row holds the new row's key. */
 export const appendKeyed = (list: unknown, ...rest: ReadonlyArray<unknown>): unknown => {
-  if (!isTable(list)) return append(list, ...rest)
   const row = elementOf(rest)
-  const key = writtenKey(row, list)
+  if (!isTable(list)) return append(list, row)
+  const key = tableRowKey(row, list)
   if (ordOf(list, key) !== undefined) throw duplicate(list.keyField, key)
-  return new KeyedTable(list.keyField, ...appended(list, key, row), list.structured)
+  return tableOf(list, appended(list, key, row))
 }
 
 /**
@@ -234,14 +241,13 @@ export const appendKeyed = (list: unknown, ...rest: ReadonlyArray<unknown>): unk
  * list rebuilds them; the rows themselves otherwise.
  */
 export const rekeyed = (list: unknown, rows: unknown): unknown =>
-  isTable(list) && Array.isArray(rows) ? buildKeyed(list, rows) : rows
+  isTable(list) && isArray(rows) ? buildKeyed(list, rows) : rows
 
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/
 
 const buildKeyed = (by: KeyedBy, rows: ReadonlyArray<unknown>): KeyedTable => {
   setTableBuilder(tableByField)
-  const keys = keysOf(by.keyField, rows, row => writtenKey(row, by))
-  return new KeyedTable(by.keyField, ...partsOf(keys, rows), by.structured)
+  return tableOfRows(by, rows)
 }
 
 /** A table of `rows` by the plain field `keyField`, as the lowered check builds one in place of a table of another copy of the package; undefined where a row holds no key a row may hold, or two hold one. */
@@ -261,9 +267,11 @@ const rowLocal = (plan: Plan | null | undefined): boolean => {
     case 'Absence':
       return plan.write === 'refused' && rowLocal(plan.inner)
     case 'Fields':
-      return plan.fields.every(([, inner]) => rowLocal(inner)) && rowLocal(plan.rest)
+      return everyItem(plan.fields, entry => rowLocal(entry[1])) && rowLocal(plan.rest)
     case 'Array':
-      return (plan.elements ?? []).every(rowLocal) && rowLocal(plan.rest)
+      return (
+        (plan.elements === undefined || everyItem(plan.elements, rowLocal)) && rowLocal(plan.rest)
+      )
     case 'Option':
     case 'Keyed':
     case 'Variants':
@@ -275,8 +283,8 @@ const rowLocal = (plan: Plan | null | undefined): boolean => {
 
 /** The row at the list position `segment` of `table`, or `ABSENT` where none is. */
 const rowAtSegment = (table: KeyedTable, segment: string): unknown => {
-  if (!ARRAY_INDEX.test(segment)) return ABSENT
-  const at = Number(segment)
+  if (!matches(ARRAY_INDEX, segment)) return ABSENT
+  const at = +segment
   if (at >= table.size) return ABSENT
   return entryAt(table, at)[2]
 }
@@ -306,7 +314,7 @@ const holdKeyedList = (
       let rowsKept = true
       for (let at = 0; at < changed.length && rowsKept; at++) {
         const row = changed[at]![1]
-        rowsKept = Object.is(positioned(holdAt(row, plan.row, undefined, state, false, false)), row)
+        rowsKept = objectIs(positioned(holdAt(row, plan.row, undefined, state, false, false)), row)
       }
       if (rowsKept) return value
     }
@@ -318,7 +326,7 @@ const holdKeyedList = (
     const prevRaw = unwrapOpt(previous, effect)
     const prevTable = isTable(prevRaw) ? prevRaw : undefined
     const prevRows =
-      prevTable !== undefined ? prevTable.toArray() : Array.isArray(prevRaw) ? prevRaw : undefined
+      prevTable !== undefined ? prevTable.toArray() : isArray(prevRaw) ? prevRaw : undefined
     let next: Array<unknown> | undefined
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i]
@@ -328,16 +336,16 @@ const holdKeyedList = (
         prevTable.structured === undefined &&
         row !== null &&
         typeof row === 'object' &&
-        Object.hasOwn(row, plan.field)
+        hasOwn(row, plan.field)
       ) {
         const k = keyOf((row as Readonly<Record<string, unknown>>)[plan.field])
         const ord = k === undefined ? undefined : ordOf(prevTable, k)
         if (ord !== undefined) prevRow = rowAt(prevTable, ord)
       }
       const kept = positioned(holdAt(row, plan.row, prevRow, state, false, false))
-      if (Object.is(kept, row)) continue
-      next ??= rows.slice()
-      next[i] = kept
+      if (objectIs(kept, row)) continue
+      next ??= listOf(rows)
+      put(next, i, kept)
     }
     return next === undefined ? { rows, changed: false } : { rows: next, changed: true }
   }
@@ -347,7 +355,7 @@ const holdKeyedList = (
     const held = holdRows(value.toArray())
     return held.changed ? buildKeyed(by, held.rows) : value
   }
-  const source = isTable(value) ? value.toArray() : Array.isArray(value) ? value : undefined
+  const source = isTable(value) ? value.toArray() : isArray(value) ? value : undefined
   if (source === undefined) return value
   const held = holdRows(source)
   return buildKeyed(by, held.rows)

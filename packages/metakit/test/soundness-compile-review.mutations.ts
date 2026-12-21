@@ -74,9 +74,9 @@ export default [
     name: 'H3: compileRows drops absent-field null guard on rows.patch fieldHold',
     edits: [
       {
-        file: compileRows,
-        find: "                      J.not(\n                        J.invoke(J.member(J.name('Object'), 'hasOwn'), [elem, J.value(spec.field)]),\n                      ),",
-        replace: '                      J.value(false),',
+        file: '../src/compileRows.ts',
+        find: "J.not(J.invoke(use(unit, 'hasOwn'), [elem, J.value(spec.field)])),",
+        replace: 'J.value(false),',
       },
     ],
     tests,
@@ -172,25 +172,25 @@ export default [
     tests,
   },
   {
-    name: 'H10: loweredOps arithmetic uses find instead of indexWhere (misses undefined)',
+    name: 'H10: loweredOps arithmetic uses find instead of indexed loop (misses undefined)',
     edits: [
       {
         file: loweredOps,
-        find: "  const other = indexWhere(args, arg => typeof arg !== 'number')\n  if (other >= 0) throw ill(id, 'a number', args[other])",
+        find: "  const nums: Array<number> = []\n  for (let i = 0; i < args.length; i++) {\n    const n = args[i]\n    if (typeof n !== 'number') throw ill(id, 'a number', n)\n    put(nums, i, n)\n  }",
         replace:
-          "  const other = args.find(arg => typeof arg !== 'number')\n  if (other !== undefined) throw ill(id, 'a number', other)",
+          "  const other = args.find(arg => typeof arg !== 'number')\n  if (other !== undefined) throw ill(id, 'a number', other)\n  const nums = args as Array<number>",
       },
     ],
     tests,
   },
   {
-    name: 'H10: loweredOps textual uses find instead of indexWhere (misses undefined)',
+    name: 'H10: loweredOps textual uses find instead of indexed loop (misses undefined)',
     edits: [
       {
         file: loweredOps,
-        find: "  const other = indexWhere(args, arg => typeof arg !== 'string')\n  if (other >= 0) throw ill(id, 'a string', args[other])",
+        find: "  const texts: Array<string> = []\n  for (let i = 0; i < args.length; i++) {\n    const value = args[i]\n    if (typeof value !== 'string') throw ill(id, 'a string', value)\n    put(texts, i, wellFormed(value))\n  }",
         replace:
-          "  const other = args.find(arg => typeof arg !== 'string')\n  if (other !== undefined) throw ill(id, 'a string', other)",
+          "  const other = args.find(arg => typeof arg !== 'string')\n  if (other !== undefined) throw ill(id, 'a string', other)\n  const texts = (args as ReadonlyArray<string>).map(wellFormed)",
       },
     ],
     tests,
@@ -232,9 +232,9 @@ export default [
     name: 'M3: loadableWrite literal omits trailing comma for sparse arrays',
     edits: [
       {
-        file: loadableWrite,
-        find: "        return `[${items.join(',')}${lastHole ? ',' : ''}]`",
-        replace: "        return `[${items.join(',')}]`",
+        file: '../src/loadableWrite.ts',
+        find: "${length > 0 && !items.has(length - 1) ? ',' : ''}]`",
+        replace: ']`',
       },
     ],
     tests,
@@ -255,8 +255,8 @@ export default [
     edits: [
       {
         file: compileNode,
-        find: "      (each.length === 2 || (each.length === 3 && typeof each[2] === 'boolean')) &&",
-        replace: '      (each.length === 2 || (each.length === 3 && each[2] === false)) &&',
+        find: "        if (typeof omitDesc?.value !== 'boolean') return undefined",
+        replace: '        if (omitDesc?.value !== false) return undefined',
       },
     ],
     tests,
@@ -305,7 +305,7 @@ export default [
     edits: [
       {
         file: compileNode,
-        find: '  const anyHold = spec.some(entry => fieldHoldOfSpec(entry) !== undefined)',
+        find: '  const anyHold = spec.some(entry => entry.hold !== undefined)',
         replace: '  const anyHold = false',
       },
     ],
@@ -350,8 +350,9 @@ export default [
     edits: [
       {
         file: loweredOps,
-        find: "  const other = indexWhere(args, arg => typeof arg !== 'number')",
-        replace: "  const other = args.findIndex(arg => typeof arg !== 'number')",
+        find: "  const nums: Array<number> = []\n  for (let i = 0; i < args.length; i++) {\n    const n = args[i]\n    if (typeof n !== 'number') throw ill(id, 'a number', n)\n    put(nums, i, n)\n  }",
+        replace:
+          "  const other = args.findIndex(arg => typeof arg !== 'number')\n  if (other >= 0) throw ill(id, 'a number', args[other])\n  const nums = args as Array<number>",
       },
     ],
     tests,
@@ -368,35 +369,34 @@ export default [
     tests,
   },
   {
-    name: 'F5: compileHeld plainLiteral skips cycle check',
+    name: 'F5: readLiteral skips cycle check',
     edits: [
       {
-        file: '../src/compileHeld.ts',
-        find: "  if (active.has(value)) return fail('a cyclic literal')",
+        file: '../src/loadableWrite.ts',
+        find: "if (open.has(value)) return reader.refuse('cyclic', at, value)",
         replace: '',
       },
     ],
     tests,
   },
   {
-    name: 'F5: compileHeld plainLiteral skips accessor check on plain objects',
+    name: 'F5: readLiteral reads a part by get, running its accessor',
     edits: [
       {
-        file: '../src/compileHeld.ts',
-        find: "        if (desc === undefined || desc.enumerable !== true) continue\n        if (!Object.hasOwn(desc, 'value')) return fail('an accessor-backed literal')\n        const next = plainLiteral(desc.value, onRefuse, active)",
-        replace:
-          '        if (desc === undefined || desc.enumerable !== true) continue\n        const next = plainLiteral((value as Record<string, unknown>)[key], onRefuse, active)',
+        file: '../src/loadableWrite.ts',
+        find: "        Object.hasOwn(slot, 'value')\n          ? walk(slot.value, place)\n          : reader.refuse('accessor', place, value),",
+        replace: 'walk((value as Record<string | number, unknown>)[key], place),',
       },
     ],
     tests,
   },
   {
-    name: 'F5: loadableWrite literal skips cycle detection',
+    name: 'F5: readLiteral takes an Option whose tag is an accessor for a None',
     edits: [
       {
-        file: loadableWrite,
-        find: '    if (active.has(value)) {\n      throw new UnprintableLiteralError(`cyclic literal at ${at}`)\n    }',
-        replace: '',
+        file: '../src/loadableWrite.ts',
+        find: "      case 'accessor':\n        return { _tag: 'Accessor' }",
+        replace: "      case 'accessor':\n        return { _tag: 'Option', held: Option.none() }",
       },
     ],
     tests,
@@ -408,6 +408,121 @@ export default [
         file: compileJsPipeline,
         find: "    { entry: structuredRuntime, contract: 'metakit/lowered-structured@2' },",
         replace: "    { entry: structuredRuntime, contract: 'metakit/lowered-structured@1' },",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'R2-1: keyedTable tableReader.rebuild skips key validation and keeps obsolete keys',
+    edits: [
+      {
+        file: '../src/keyedTable.ts',
+        find: '  rebuild: (table: KeyedTable, rows: ReadonlyArray<unknown>) => tableOfRows(table, rows),',
+        replace:
+          '  rebuild: (table: KeyedTable, rows: ReadonlyArray<unknown>) =>\n    tableOf(table, partsOf(filled(table.size, at => entryAt(table, at)[1]), rows)),',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'R2-2: loweredOps len destructures via mutable Array.prototype[Symbol.iterator]',
+    edits: [
+      {
+        file: loweredOps,
+        find: "export const len = (a: unknown): number | null =>\n  textual('str.len', [a], text => {",
+        replace:
+          "export const len = (a: unknown): number | null =>\n  textual('str.len', [a], raw => {\n    const [text] = [raw]",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'R2-2: loweredHold Option comparison uses mutable Object.is instead of captured objectIs',
+    edits: [
+      {
+        file: loweredHold,
+        find: '      if (prevIsOpt && prevInner !== null && objectIs(prevInner, kept)) return previous',
+        replace:
+          '      if (prevIsOpt && prevInner !== null && Object.is(prevInner, kept)) return previous',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'R2-2: written code calls the live Array.isArray',
+    edits: [
+      {
+        file: '../src/lowered.ts',
+        find: "export { hasNul } from './portable.js'",
+        replace:
+          "export { hasNul } from './portable.js'\nexport const isArray = (value: unknown): boolean => Array.isArray(value)",
+      },
+      { file: '../src/lowered.ts', find: '  isArray,\n', replace: '' },
+    ],
+    tests,
+  },
+  {
+    name: 'R2-3: readLiteral asks what a value is outside reflect',
+    edits: [
+      {
+        file: '../src/loadableWrite.ts',
+        find: 'const read = reflect(() => literalKind(value, reader.option?.read))',
+        replace: 'const read = Option.some(literalKind(value, reader.option?.read))',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'R2-3: readLiteral reads a shared part again',
+    edits: [
+      {
+        file: '../src/loadableWrite.ts',
+        find: 'if (known !== undefined) return known.made',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'R2-3: readLiteral reads a descriptor outside reflect',
+    edits: [
+      {
+        file: '../src/loadableWrite.ts',
+        find: 'const read = reflect(() => Object.getOwnPropertyDescriptor(value, key))',
+        replace: 'const read = Option.some(Object.getOwnPropertyDescriptor(value, key))',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'R2-3: compileNode fieldSpec skips exception handling on hostile spec',
+    edits: [
+      {
+        file: compileNode,
+        find: '  } catch {\n    return undefined\n  }',
+        replace: '  } catch (error) {\n    throw error\n  }',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'R2-1: a table keyed by a selector is rebuilt by the field its key text names',
+    edits: [
+      {
+        file: '../src/loweredObservedTable.ts',
+        find: '  vouchIfMade(table, selectorReader)\n',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'R2-1: a row replaced drops a selector table to a plain one',
+    edits: [
+      {
+        file: '../src/loweredObservedTable.ts',
+        find: '? next : selected(next, selector)',
+        replace: '? next : next',
       },
     ],
     tests,

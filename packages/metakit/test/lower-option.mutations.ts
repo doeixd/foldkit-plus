@@ -67,9 +67,9 @@ export default [
     edits: [
       {
         file: '../src/loweredHold.ts',
-        find: '      if (prevIsOpt && prevInner !== null && Object.is(prevInner, kept)) return previous',
+        find: '      if (prevIsOpt && prevInner !== null && objectIs(prevInner, kept)) return previous',
         replace:
-          '      if (false && prevIsOpt && prevInner !== null && Object.is(prevInner, kept)) return previous',
+          '      if (false && prevIsOpt && prevInner !== null && objectIs(prevInner, kept)) return previous',
       },
     ],
     tests,
@@ -90,7 +90,7 @@ export default [
     edits: [
       {
         file: node,
-        find: "return entry?.[1] === true ? J.invoke(use(scope.unit, 'toOption'), [out]) : out",
+        find: "return entry?.tuple[1] === true ? J.invoke(use(scope.unit, 'toOption'), [out]) : out",
         replace: 'return out',
       },
     ],
@@ -138,9 +138,9 @@ export default [
     name: 'plainLiteral stops converting Option values inside Node.Lit',
     edits: [
       {
-        file: held,
-        find: '    isOpt = Option.isOption(value)',
-        replace: '    isOpt = false',
+        file: '../src/compileHeld.ts',
+        find: '      read: effectOption,\n',
+        replace: '      read: () => undefined,\n',
       },
     ],
     tests,

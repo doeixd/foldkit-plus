@@ -25,6 +25,8 @@ import {
 import type { StructuredKey } from './keySelection.js'
 import type * as Lowered from './lowered.js'
 import { formAt } from './heldRead.js'
+import { readLiteral } from './loadableWrite.js'
+import { effectOption } from './loweredOption.js'
 import * as Node from './node.js'
 import { planAt, printableHoldPlan, writtenPlanAt } from './passes/held.js'
 import {
@@ -131,43 +133,120 @@ const writtenRowHoldPlanOf = (
     : printableHoldPlan(compiled.value, refuser(scope, call), rowAsts)
 }
 
-type StaticFieldSpec = readonly [string, boolean] | readonly [string, boolean, boolean]
+type StaticFieldTuple = readonly [string, boolean] | readonly [string, boolean, boolean]
 
-/** A static `[fieldName, isOption, omitNull?]` list from `rec.make` or `arr.append`, or undefined if dynamic/malformed. */
-const fieldSpec = (node: Node.Node): ReadonlyArray<StaticFieldSpec> | undefined =>
-  Node.$is('Lit')(node) &&
-  Array.isArray(node.value) &&
-  node.value.every(
-    (each): each is StaticFieldSpec =>
-      Array.isArray(each) &&
-      (each.length === 2 || (each.length === 3 && typeof each[2] === 'boolean')) &&
-      typeof each[0] === 'string' &&
-      typeof each[1] === 'boolean',
-  )
-    ? node.value
-    : undefined
+interface StaticFieldSpec {
+  readonly tuple: StaticFieldTuple
+  readonly hold: RecFieldHold | undefined
+}
+
+const ownData = (owner: object, key: PropertyKey): { readonly value: unknown } | undefined => {
+  const desc = Object.getOwnPropertyDescriptor(owner, key)
+  return desc !== undefined && Object.hasOwn(desc, 'value') ? { value: desc.value } : undefined
+}
+
+const readFieldHold = (entry: object): RecFieldHold | undefined => {
+  const symbols = Object.getOwnPropertySymbols(entry)
+  for (let i = 0; i < symbols.length; i++) {
+    const sym = symbols[i]!
+    if (sym.description !== 'metakit/Rec.keyedHold') continue
+    const desc = ownData(entry, sym)
+    const value = desc?.value
+    if (typeof value !== 'object' || value === null) continue
+    const planDesc = ownData(value, 'plan')
+    if (planDesc !== undefined && typeof planDesc.value === 'object' && planDesc.value !== null) {
+      const fieldDesc = ownData(value, 'field')
+      const field = typeof fieldDesc?.value === 'string' ? fieldDesc.value : undefined
+      // cast: `FieldHoldMeta.plan` on `metakit/Rec.keyedHold` is a `HoldPlan`.
+      return { kind: 'plan', plan: planDesc.value as HoldPlan, field }
+    }
+    const fieldDesc = ownData(value, 'field')
+    const structuredDesc = ownData(value, 'structured')
+    if (typeof fieldDesc?.value === 'string' && typeof structuredDesc?.value === 'boolean') {
+      return { kind: 'keyed', field: fieldDesc.value, structured: structuredDesc.value }
+    }
+  }
+  return undefined
+}
+
+/**
+ * A read-once validated snapshot of a static `[fieldName, isOption, omitNull?]` list
+ * from `rec.make` or `arr.append`, or undefined if dynamic, malformed, accessor-backed,
+ * or throwing.
+ */
+const fieldSpec = (node: Node.Node): ReadonlyArray<StaticFieldSpec> | undefined => {
+  if (!Node.$is('Lit')(node)) return undefined
+  try {
+    const raw = node.value
+    if (!Array.isArray(raw)) return undefined
+    const length = raw.length
+    const out: Array<StaticFieldSpec> = []
+    for (let i = 0; i < length; i++) {
+      const entryDesc = ownData(raw, i)
+      if (entryDesc === undefined || !Array.isArray(entryDesc.value)) return undefined
+      const each = entryDesc.value
+      const eachLen = each.length
+      if (eachLen !== 2 && eachLen !== 3) return undefined
+      const nameDesc = ownData(each, 0)
+      const optDesc = ownData(each, 1)
+      if (typeof nameDesc?.value !== 'string' || typeof optDesc?.value !== 'boolean') {
+        return undefined
+      }
+      let tuple: StaticFieldTuple
+      if (eachLen === 3) {
+        const omitDesc = ownData(each, 2)
+        if (typeof omitDesc?.value !== 'boolean') return undefined
+        tuple = [nameDesc.value, optDesc.value, omitDesc.value]
+      } else {
+        tuple = [nameDesc.value, optDesc.value]
+      }
+      out.push({ tuple, hold: readFieldHold(each) })
+    }
+    return out
+  } catch {
+    return undefined
+  }
+}
 
 const specMarksOptionField = (
   spec: ReadonlyArray<StaticFieldSpec>,
   values: ReadonlyArray<Node.Node>,
   field: string,
 ): boolean => {
-  const index = spec.findIndex(([name]) => name === field)
+  const index = spec.findIndex(each => each.tuple[0] === field)
   if (index < 0) return false
-  if (spec[index]![1]) return true
+  if (spec[index]!.tuple[1]) return true
   const value = values[index]
-  return value !== undefined && Node.$is('Lit')(value) && Option.isOption(value.value)
+  return value !== undefined && Node.$is('Lit')(value) && optionsIn(value.value, field).option
 }
 
-const rowValueHasOptionKey = (row: unknown, field: string): boolean =>
-  row !== null &&
-  typeof row === 'object' &&
-  Object.hasOwn(row, field) &&
-  Option.isOption((row as Readonly<Record<string, unknown>>)[field])
+interface OptionsIn {
+  /** The literal is an Effect `Option`. */
+  readonly option: boolean
+  /** It is a record whose `field` holds one. */
+  readonly row: boolean
+  /** It is a list of which some row does. */
+  readonly rows: boolean
+}
+
+const NO_OPTIONS: OptionsIn = { option: false, row: false, rows: false }
+
+/** Where a literal holds an Effect `Option` at `field`. A part with no literal form holds none: lowering the literal refuses it by name. */
+const optionsIn = (value: unknown, field: string): OptionsIn =>
+  readLiteral<OptionsIn>(value, {
+    scalar: () => NO_OPTIONS,
+    list: (_, items) => ({ ...NO_OPTIONS, rows: [...items.values()].some(({ row }) => row) }),
+    record: fields => ({
+      ...NO_OPTIONS,
+      row: fields.some(([name, { option }]) => name === field && option),
+    }),
+    option: { read: effectOption, make: () => ({ ...NO_OPTIONS, option: true }) },
+    refuse: () => NO_OPTIONS,
+  })
 
 const rowNodeHasOptionField = (scope: Scope, node: Node.Node, field: string): boolean =>
   Node.$match(node, {
-    Lit: ({ value }) => rowValueHasOptionKey(value, field),
+    Lit: ({ value }) => optionsIn(value, field).row,
     Path: () => isOptionAst(fieldAstsOf(sourceAsts(scope, node), field)),
     If: ({ then, otherwise }) =>
       rowNodeHasOptionField(scope, then, field) || rowNodeHasOptionField(scope, otherwise, field),
@@ -196,7 +275,7 @@ const rowNodeHasOptionField = (scope: Scope, node: Node.Node, field: string): bo
 
 const nodeHasOptionKey = (scope: Scope, node: Node.Node, field: string): boolean =>
   Node.$match(node, {
-    Lit: ({ value }) => Array.isArray(value) && value.some(row => rowValueHasOptionKey(row, field)),
+    Lit: ({ value }) => optionsIn(value, field).rows,
     Path: () => false,
     If: ({ then, otherwise }) =>
       nodeHasOptionKey(scope, then, field) || nodeHasOptionKey(scope, otherwise, field),
@@ -234,16 +313,14 @@ const nodeHasOptionKey = (scope: Scope, node: Node.Node, field: string): boolean
     Opaque: () => false,
   })
 
-const valueHasSet = (value: unknown, seen: Set<object> = new Set()): boolean => {
-  if (value === null || typeof value !== 'object') return false
-  if (value instanceof Set) return true
-  if (seen.has(value)) return false
-  seen.add(value)
-  if (Array.isArray(value)) return value.some(item => valueHasSet(item, seen))
-  if (Option.isOption(value)) return Option.isSome(value) && valueHasSet(value.value, seen)
-  const record = value as Readonly<Record<string, unknown>>
-  return Object.keys(record).some(key => valueHasSet(record[key], seen))
-}
+const valueHasSet = (value: unknown): boolean =>
+  readLiteral<boolean>(value, {
+    scalar: () => false,
+    list: (_, items) => [...items.values()].includes(true),
+    record: fields => fields.some(([, held]) => held),
+    option: { read: effectOption, make: held => Option.contains(held, true) },
+    refuse: fault => fault === 'set',
+  })
 
 const nodeHasSet = (node: Node.Node): boolean =>
   Node.$match(node, {
@@ -269,28 +346,6 @@ type RecFieldHold =
       readonly structured: boolean
     }
 
-const fieldHoldOfSpec = (entry: StaticFieldSpec): RecFieldHold | undefined => {
-  for (const sym of Object.getOwnPropertySymbols(entry)) {
-    if (sym.description !== 'metakit/Rec.keyedHold') continue
-    const value: unknown = Reflect.get(entry, sym)
-    if (typeof value !== 'object' || value === null) continue
-    if ('plan' in value && typeof value.plan === 'object' && value.plan !== null) {
-      const field = 'field' in value && typeof value.field === 'string' ? value.field : undefined
-      // cast: `FieldHoldMeta.plan` on `metakit/Rec.keyedHold` is a `HoldPlan`.
-      return { kind: 'plan', plan: value.plan as HoldPlan, field }
-    }
-    if (
-      'field' in value &&
-      typeof value.field === 'string' &&
-      'structured' in value &&
-      typeof value.structured === 'boolean'
-    ) {
-      return { kind: 'keyed', field: value.field, structured: value.structured }
-    }
-  }
-  return undefined
-}
-
 /** Applies a single `rec.make` field's `HoldPlan` or `toOption` wrapper to an already-evaluated expression. */
 const applyRecordField = (
   scope: Scope,
@@ -298,7 +353,7 @@ const applyRecordField = (
   arg: Node.Node,
   expr: J.Js,
 ): J.Js => {
-  const holdMeta = entry === undefined ? undefined : fieldHoldOfSpec(entry)
+  const holdMeta = entry?.hold
   let out = expr
   if (holdMeta !== undefined) {
     const argAsts = sourceAsts(scope, arg)
@@ -327,7 +382,7 @@ const applyRecordField = (
       hoist(scope.unit, 'h', J.value({ _tag: 'Keyed', field: holdMeta.field })),
     ])
   }
-  return entry?.[1] === true ? J.invoke(use(scope.unit, 'toOption'), [out]) : out
+  return entry?.tuple[1] === true ? J.invoke(use(scope.unit, 'toOption'), [out]) : out
 }
 
 /** Applies a single record field's hold or `toOption` wrapper to an already-evaluated expression `expr`, preserving `omitNull` skips. */
@@ -337,7 +392,7 @@ const holdRecordField = (
   arg: Node.Node,
   expr: J.Js,
 ): J.Js => {
-  if (entry?.[2] === true && (fieldHoldOfSpec(entry) !== undefined || entry[1])) {
+  if (entry?.tuple[2] === true && (entry.hold !== undefined || entry.tuple[1])) {
     return J.choose(
       J.binary(
         '||',
@@ -358,13 +413,13 @@ const lowerRecordCall = (
   values: ReadonlyArray<Node.Node>,
   call: (heldValues: ReadonlyArray<J.Js>) => J.Js,
 ): J.Js => {
-  const anyHold = spec.some(entry => fieldHoldOfSpec(entry) !== undefined)
+  const anyHold = spec.some(entry => entry.hold !== undefined)
   if (!anyHold) {
     return call(
       values.map((arg, index) => {
         const entry = spec[index]
         const lowered = lower(scope, arg)
-        if (entry?.[2] === true && entry[1]) {
+        if (entry?.tuple[2] === true && entry.tuple[1]) {
           const v = temp(scope)
           return J.choose(
             J.binary(
@@ -406,17 +461,15 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
   if (op.id === 'rec.make') {
     const spec = args.length > 0 ? fieldSpec(args[0]!) : undefined
     if (spec === undefined) return refuse(scope, 'rec.make of fields not statically known', call)
-    const plainSpec = spec.every(entry => entry.length === 2)
-      ? lower(scope, args[0]!)
-      : hoist(
-          unit,
-          'k',
-          J.value(
-            spec.map(([name, option, omitNull]) =>
-              omitNull === true ? ([name, option, true] as const) : ([name, option] as const),
-            ),
-          ),
-        )
+    const plainSpec = hoist(
+      unit,
+      'k',
+      J.value(
+        spec.map(({ tuple: [name, option, omitNull] }) =>
+          omitNull === true ? ([name, option, true] as const) : ([name, option] as const),
+        ),
+      ),
+    )
     return lowerRecordCall(scope, spec, args.slice(1), heldValues =>
       J.invoke(use(unit, 'record'), [plainSpec, ...heldValues]),
     )
@@ -455,54 +508,51 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
         : use(unit, keyed ? 'appendKeyed' : 'append')
     const structuredArgs: ReadonlyArray<J.Js> =
       structured !== undefined ? [J.value(structured.id)] : []
-    const isList = (listVar: J.Js): J.Js =>
-      keyed
-        ? J.binary(
-            '||',
-            J.invoke(J.member(J.name('Array'), 'isArray'), [listVar]),
-            J.invoke(use(unit, 'isTable'), [listVar]),
-          )
-        : J.invoke(J.member(J.name('Array'), 'isArray'), [listVar])
+    const isList = (listVar: J.Js): J.Js => {
+      if (structured !== undefined) return J.invoke(use(unit, 'isTable'), [listVar])
+      const isPlainList = J.invoke(use(unit, 'isArray'), [listVar])
+      return keyed
+        ? J.binary('||', J.invoke(use(unit, 'isTable'), [listVar]), isPlainList)
+        : isPlainList
+    }
     const rowAsts = listElementAsts(listAsts)
     if (args.length > 2) {
       const spec = fieldSpec(args[1]!)
-      if (spec === undefined || !spec.every(entry => entry.length === 2))
+      if (spec === undefined || !spec.every(entry => entry.tuple.length === 2))
         return refuse(scope, 'arr.append of fields not statically known', call)
+      const plainSpec = hoist(
+        unit,
+        'k',
+        J.value(spec.map(({ tuple: [name, option] }) => [name, option] as const)),
+      )
       const valueNodes = args.slice(2)
       const fieldPlans = valueNodes.map((arg, index) => {
         const entry = spec[index]
-        if (entry === undefined || rowAsts.length === 0 || fieldHoldOfSpec(entry) !== undefined)
+        if (entry === undefined || rowAsts.length === 0 || entry.hold !== undefined)
           return undefined
-        const fieldHold = planAt(rowAsts, [entry[0]])
-        if (Option.isNone(fieldHold) || (entry[1] && isPlainOptionPlan(fieldHold.value)))
+        const fieldHold = planAt(rowAsts, [entry.tuple[0]])
+        if (Option.isNone(fieldHold) || (entry.tuple[1] && isPlainOptionPlan(fieldHold.value)))
           return undefined
         return printableHoldPlan(
           fieldHold.value,
           refuser(scope, call),
-          walkAstOptions(refuser(scope, call), rowAsts, [entry[0]]).leaf,
+          walkAstOptions(refuser(scope, call), rowAsts, [entry.tuple[0]]).leaf,
         )
       })
       const needsGuard =
-        fieldPlans.some(p => p !== undefined) ||
-        spec.some(entry => fieldHoldOfSpec(entry) !== undefined)
+        fieldPlans.some(p => p !== undefined) || spec.some(entry => entry.hold !== undefined)
       if (!needsGuard) {
         return lowerRecordCall(scope, spec, valueNodes, heldValues =>
-          J.invoke(appendFn, [
-            lower(scope, args[0]!),
-            ...structuredArgs,
-            lower(scope, args[1]!),
-            ...heldValues,
-          ]),
+          J.invoke(appendFn, [lower(scope, args[0]!), ...structuredArgs, plainSpec, ...heldValues]),
         )
       }
       const listVar = temp(scope)
-      const specVar = temp(scope)
       const valVars = valueNodes.map(() => temp(scope))
       const rawEvals = valueNodes.map((arg, index) => J.assign(valVars[index]!, lower(scope, arg)))
       const heldValues = valVars.map((name, index) => {
         const entry = spec[index]
         const raw = J.name(name)
-        if (entry !== undefined && fieldHoldOfSpec(entry) !== undefined) {
+        if (entry !== undefined && entry.hold !== undefined) {
           return J.choose(
             isList(J.name(listVar)),
             holdRecordField(scope, entry, valueNodes[index]!, raw),
@@ -517,13 +567,12 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
             raw,
           )
         }
-        return entry?.[1] === true ? J.invoke(use(unit, 'toOption'), [raw]) : raw
+        return entry?.tuple[1] === true ? J.invoke(use(unit, 'toOption'), [raw]) : raw
       })
       return J.sequence([
         J.assign(listVar, lower(scope, args[0]!)),
-        J.assign(specVar, lower(scope, args[1]!)),
         ...rawEvals,
-        J.invoke(appendFn, [J.name(listVar), ...structuredArgs, J.name(specVar), ...heldValues]),
+        J.invoke(appendFn, [J.name(listVar), ...structuredArgs, plainSpec, ...heldValues]),
       ])
     }
     const rowJs = lower(scope, args[1]!)

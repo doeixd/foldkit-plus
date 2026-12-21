@@ -22,29 +22,26 @@ const and = (parts: ReadonlyArray<J.Js>): J.Js =>
 const either = (parts: ReadonlyArray<J.Js>): J.Js =>
   parts.length === 0 ? J.value(false) : parts.reduce((any, part) => J.binary('||', any, part))
 
-const isArray = (value: J.Js): J.Js => J.invoke(J.member(J.name('Array'), 'isArray'), [value])
+const isArray = (unit: Unit, value: J.Js): J.Js => J.invoke(use(unit, 'isArray'), [value])
 
 const obeys = (unit: Unit, rule: Rule, value: J.Js): J.Js =>
   Match.valueTags(rule, {
-    Finite: () => J.invoke(J.member(J.name('Number'), 'isFinite'), [value]),
-    Int: () => J.invoke(J.member(J.name('Number'), 'isSafeInteger'), [value]),
+    Finite: () => J.invoke(use(unit, 'isFiniteNumber'), [value]),
+    Int: () => J.invoke(use(unit, 'isSafeInteger'), [value]),
     // NaN is below every bound, as Effect's `Order.Number` orders it: `>=` fails it, `!(>)` takes it.
     Min: ({ bound, exclusive }) => J.binary(exclusive ? '>' : '>=', value, J.value(bound)),
     Max: ({ bound, exclusive }) => J.not(J.binary(exclusive ? '>=' : '>', value, J.value(bound))),
     MinLength: ({ length }) => J.binary('>=', J.member(value, 'length'), J.value(length)),
     MaxLength: ({ length }) => J.binary('<=', J.member(value, 'length'), J.value(length)),
     Pattern: ({ source, flags }) =>
-      J.invoke(
-        J.member(
-          // A global or sticky pattern remembers where it stopped, so each test gets its own.
-          flags.includes('g') || flags.includes('y')
-            ? J.pattern(source, flags)
-            : hoist(unit, 'p', J.pattern(source, flags)),
-          'test',
-        ),
-        [value],
-      ),
-    NoNul: () => J.not(J.invoke(J.member(value, 'includes'), [J.value('\u0000')])),
+      J.invoke(use(unit, 'matches'), [
+        // A global or sticky pattern remembers where it stopped, so each test gets its own.
+        flags.includes('g') || flags.includes('y')
+          ? J.pattern(source, flags)
+          : hoist(unit, 'p', J.pattern(source, flags)),
+        value,
+      ]),
+    NoNul: () => J.not(J.invoke(use(unit, 'hasNul'), [value])),
   })
 
 // A check is a Schema's, not a term of the definition: its refusals name no node.
@@ -73,11 +70,11 @@ export const admits = (scope: Scope, check: PortableCheck, value: J.Js): J.Js =>
         : and([
             J.binary('===', J.typeOf(value), J.value('object')),
             J.binary('!==', value, J.value(null)),
-            J.not(isArray(value)),
+            J.not(isArray(scope.unit, value)),
             ...fields.map(field =>
               J.choose(
                 prototypeKeys.has(field.name)
-                  ? J.invoke(J.member(J.name('Object'), 'hasOwn'), [value, J.value(field.name)])
+                  ? J.invoke(use(scope.unit, 'hasOwn'), [value, J.value(field.name)])
                   : J.binary('in', J.value(field.name), value),
                 admits(scope, field.check, J.member(value, field.name)),
                 J.value(field.optional),
@@ -89,7 +86,7 @@ export const admits = (scope: Scope, check: PortableCheck, value: J.Js): J.Js =>
       if (rest.length === 0) {
         const length = J.member(value, 'length')
         return and([
-          isArray(value),
+          isArray(scope.unit, value),
           J.binary('<=', length, J.value(elements.length)),
           ...elements.map(({ check: element, optional }, index) =>
             J.choose(
@@ -104,7 +101,7 @@ export const admits = (scope: Scope, check: PortableCheck, value: J.Js): J.Js =>
       if (elements.length > 0 || rest.length !== 1) return refuse(scope, 'a tuple in the input')
       const element = fresh(scope.unit, 'x')
       return and([
-        isArray(value),
+        isArray(scope.unit, value),
         J.invoke(use(scope.unit, 'all'), [
           value,
           J.arrow([element], [J.returns(admits(scope, rest[0]!, J.name(element)))]),

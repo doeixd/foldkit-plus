@@ -356,7 +356,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '+prove@8 1',
         hash: '2189e3f4a153b20d25e3a905d9c3c7ed1173ae131bdab7e7b017339565cae6ae',
         unchanged:
-          'Compile review fixes (H1-H11, M1-M5): changes are confined to `lowered*.ts` runtime modules; solver encodings and kept proofs do not run lowered steps and are unchanged',
+          'Compile review fixes (H1-H11, M1-M5): changed `compile*.ts`, `loadableWrite.ts`, and `lowered*.ts`; prover reaches only shared `lowered*.ts` helpers (`machineRun`, `abstract/replay`, `transitionObserve*`, `interpreterLoad`), so solver encodings and kept proofs over `covers`-admitted inputs did not change',
       },
       {
         version: '+prove@8 1',
@@ -451,6 +451,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '1ec7b6d03b78b23dfe0d13ef8ae62ad6b8875e9f5cdc2d5d6cefd5dad2b14e3e',
         unchanged:
           'history audit fixes (W12 item 80 (d): A2, B2, B5): a recording takes its arm from the dispatch that ran, `crossSegment` requires every pin the segment needs, and tables define own keys, so a name `__proto__` is kept where it was dropped; a history or carried value without that name is written as before',
+      },
+      {
+        version: '+prove@9 1',
+        hash: '7252cdf0900ff5d0c98c2099eb443677a94959ef2c22ec70c767fa6aa13841a9',
+        unchanged:
+          "Compile Round 2 confirm fixes (R2-1..R2-4): a keyed table rebuilt from rows reads their keys (`loweredKey.ts`), and the compiled step calls captured built-ins; the prover reaches these only through a keyed list's copy, and no solver encoding or checker rule changed",
       },
     ],
   },
@@ -703,6 +709,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'policy audit fixes (W12 item 80 (d): A1, A3, C1): a policy and the terms and Schemas it holds are frozen when it is made (`schemaFreeze.ts` also freezes the type side of every node it reaches), and its tables hold own names only; freezing changes no node, key or answer, and a policy that lost a restriction named `__proto__` now conjoins it, which gives its rules other keys',
       },
+      {
+        version: '2,4,2,3,2 metakit/lowered@4 metakit/lowered-structured@2 3',
+        hash: '7f1ba7af39f56812e15546998161c1f0b23883392bad53dcefa120fc066101ee',
+      },
     ],
   },
   {
@@ -927,6 +937,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'policy audit fixes (W12 item 80 (d): A1, A3, C1): a policy and the terms and Schemas it holds are frozen when it is made (`schemaFreeze.ts` also freezes the type side of every node it reaches), and its tables hold own names only; freezing changes no node, key or answer, and a policy that lost a restriction named `__proto__` now conjoins it, which gives its rules other keys',
       },
+      {
+        version: '2,2,2 3',
+        hash: '2a2657a229370b6313d7ebd7e11d66dd908bac853066f4cc83b7e45db11d2c30',
+        unchanged:
+          "Compile Round 2 confirm fixes: the SQL passes reach only the keyed table, whose rebuild now reads its rows' keys; no pass builds one",
+      },
     ],
   },
   {
@@ -1034,6 +1050,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'b24f9dc112f7b79033a028185a367072cfa688219d5c6a5a148a64697ab64d7a',
         unchanged:
           "a transition's obligations are sealed, frozen to their leaves and checked before a transform reads one (transitionRecorded.ts), which changes which carriers are refused and no answer over a transition MetaKit built: the rewrite passes read none of them",
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: '2e984de12a9d6f9cd6f9e36c3287d69cd33d1c9f1f47704a2795866049c4c21a',
+        unchanged:
+          "Compile Round 2 confirm fixes: the rewrite passes reach only the keyed table, whose rebuild now reads its rows' keys; no pass builds one",
       },
     ],
   },
@@ -1219,6 +1241,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'ba98f7621fca401d2e321d793738a9f0c45570ca70690d2d4070495425ed766e',
         unchanged:
           'policy audit fixes (W12 item 80 (d): A1, A3, C1): a policy and the terms and Schemas it holds are frozen when it is made (`schemaFreeze.ts` also freezes the type side of every node it reaches), and its tables hold own names only; freezing changes no node, key or answer, and a policy that lost a restriction named `__proto__` now conjoins it, which gives its rules other keys',
+      },
+      {
+        version: '2',
+        hash: '882c28b767cb380827ee51ea05e9f833418ff2ab318a7d18fa5aa579f3cd8ff6',
+        unchanged:
+          "Compile Round 2 confirm fixes: the write-check pass reaches only the keyed table, whose rebuild now reads its rows' keys; the pass builds none",
       },
     ],
   },

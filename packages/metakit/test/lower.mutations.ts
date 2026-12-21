@@ -109,9 +109,9 @@ export default [
     name: 'a list written over a keyed one is not checked for two rows of one key',
     edits: [
       {
-        file: rows,
-        find: 'const keys = keysOf(by.keyField, rows, row => writtenKey(row, by))',
-        replace: 'const keys = rows.map(row => writtenKey(row, by))',
+        file: '../src/keyedTable.ts',
+        find: 'const keys = keysOfRows(by.keyField, rows, row => tableRowKey(row, by))',
+        replace: 'const keys = rows.map(row => tableRowKey(row, by))',
       },
     ],
     tests,
@@ -131,8 +131,8 @@ export default [
     name: 'a union tag written alone changes the variant',
     edits: [
       {
-        file: step,
-        find: 'if (held !== undefined && !Object.is(held.tag, value))',
+        file: '../src/loweredStep.ts',
+        find: 'if (held !== undefined && !same(held.tag, value))',
         replace: 'if (false)',
       },
     ],
@@ -142,9 +142,9 @@ export default [
     name: 'an integer input check takes any finite number',
     edits: [
       {
-        file: check,
-        find: "Int: () => J.invoke(J.member(J.name('Number'), 'isSafeInteger'), [value]),",
-        replace: "Int: () => J.invoke(J.member(J.name('Number'), 'isFinite'), [value]),",
+        file: '../src/compileCheck.ts',
+        find: "Int: () => J.invoke(use(unit, 'isSafeInteger'), [value]),",
+        replace: "Int: () => J.invoke(use(unit, 'isFiniteNumber'), [value]),",
       },
     ],
     tests,
@@ -164,8 +164,8 @@ export default [
     name: 'a write that changed the state is not reported',
     edits: [
       {
-        file: lower,
-        find: "J.run(J.invoke(J.member(J.name('writes'), 'push'), [target])),",
+        file: '../src/compileLower.ts',
+        find: "J.run(J.invoke(use(unit, 'push'), [J.name('writes'), target])),",
         replace: '',
       },
     ],
@@ -261,8 +261,8 @@ export default [
     name: 'a write of the whole state reads a key before its first segment',
     edits: [
       {
-        file: step,
-        find: "  if (target.length === 0) {\n    if (value === ABSENT) throw new Blocked(target, 'cannot be deleted: write the whole value')\n    // cast: the whole state written is the state the transition's writes give\n    return Object.is(state, value) ? state : (value as State)\n  }",
+        file: '../src/loweredStep.ts',
+        find: "  if (target.length === 0) {\n    if (value === ABSENT) throw new Blocked(target, 'cannot be deleted: write the whole value')\n    // cast: the whole state written is the state the transition's writes give\n    return same(state, value) ? state : (value as State)\n  }",
         replace: '',
       },
     ],
@@ -285,7 +285,7 @@ export default [
     edits: [
       {
         file: hold,
-        find: '        const kept = holdAt(\n          keyed,\n          effect,\n          record[field],\n          inner,\n          hasField ? prevRec[field] : undefined,\n          state,\n          prevRec === undefined,\n          !hasField,\n        )',
+        find: '        const kept = holdAt(\n          keyed,\n          effect,\n          record[field],\n          entry[1],\n          hasField ? prevRec[field] : undefined,\n          state,\n          prevRec === undefined,\n          !hasField,\n        )',
         replace: '        const kept = record[field]',
       },
     ],
@@ -334,7 +334,7 @@ export default [
     edits: [
       {
         file: rows,
-        find: 'isTable(list) && Array.isArray(rows) ? buildKeyed(list, rows) : rows',
+        find: 'isTable(list) && isArray(rows) ? buildKeyed(list, rows) : rows',
         replace: 'rows',
       },
     ],

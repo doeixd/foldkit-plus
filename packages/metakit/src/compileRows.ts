@@ -352,9 +352,7 @@ export const lowerRows = (
                         J.binary('===', raw, J.value(null)),
                         J.binary('===', raw, J.value(undefined)),
                       ),
-                      J.not(
-                        J.invoke(J.member(J.name('Object'), 'hasOwn'), [elem, J.value(spec.field)]),
-                      ),
+                      J.not(J.invoke(use(unit, 'hasOwn'), [elem, J.value(spec.field)])),
                     ),
                     J.value(null),
                     J.invoke(useHold(unit, spec.printed), [

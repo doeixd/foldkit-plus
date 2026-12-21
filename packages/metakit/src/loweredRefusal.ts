@@ -1,0 +1,57 @@
+/**
+ * The refusal a lowered step's runtime (`@doeixd/metakit/lowered`) throws,
+ * and the ones several of its parts make. A leaf: the table a keyed list is
+ * held in refuses rows by it as the readers do, and importing it loads none
+ * of them.
+ */
+import type { Why } from './loweredBase.js'
+import { freeze, isArray } from './platform.js'
+import { NAN_REFUSED, NUL_REFUSED } from './portable.js'
+import type { RefusalReason } from './refusalReasons.js'
+
+let refused!: (value: unknown) => value is Refusal // state: the brand check, set once by the class's static block
+
+/** Evaluation declined to answer: thrown by an operator and caught by the step, which says why it could not run. */
+export class Refusal {
+  // Its brand: a private field only this class's constructor gives, read by `#brand in`, which no
+  // `Symbol.hasInstance`, prototype or proxy can answer for.
+  readonly #brand = true
+
+  constructor(
+    readonly reason: RefusalReason,
+    readonly at: string,
+    readonly detail: string,
+    /** Where a row machine's own step refused (`Machine.each`): the step answers with this. */
+    readonly cause?: Why,
+  ) {}
+
+  static {
+    refused = (value: unknown): value is Refusal =>
+      typeof value === 'object' && value !== null && #brand in value
+  }
+}
+
+// A caller reaches the class as a refusal's `constructor`: nothing it holds may change.
+freeze(Refusal) // at load
+freeze(Refusal.prototype) // at load
+
+/** Whether `value` is a refusal this class made: by its private brand, never `instanceof`. */
+export const isRefusal = (value: unknown): value is Refusal => refused(value)
+
+const kind = (value: unknown): string => (isArray(value) ? 'an array' : typeof value)
+
+/** The refusal of an operand that is not of the operator's type. */
+export const ill = (at: string, expected: string, value: unknown): Refusal =>
+  new Refusal('ill-typed', at, `expected ${expected}, got ${kind(value)}`)
+
+export const unportable = (at: string): Refusal => new Refusal('unportable', at, NUL_REFUSED)
+
+export const unordered = (at: string): Refusal => new Refusal('non-finite', at, NAN_REFUSED)
+
+/** The refusal of an Option whose tag or held value is an accessor, which no reader runs. */
+export const accessorRefusal = (at: string): Refusal =>
+  new Refusal(
+    'unsupported',
+    at,
+    'an Option whose tag or value is an accessor, which no reader runs',
+  )

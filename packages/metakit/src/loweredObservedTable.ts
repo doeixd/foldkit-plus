@@ -13,13 +13,19 @@ import {
   partsOf,
   rankOf,
   rowAt,
+  tableReader,
   type Parts,
+  vouchIfMade,
 } from './keyedTable.js'
 import { keyText } from './keyRow.js'
-import { ill, isPlain, isRefusal } from './loweredBase.js'
-import { heldOf, keyFrom, keysOf, refusalFrom } from './loweredScreen.js'
+import { ill, isRefusal } from './loweredRefusal.js'
+import { isPlain } from './loweredBase.js'
+import { heldOf } from './loweredScreen.js'
+import { keyFrom, keysOf, refusalFrom } from './loweredKey.js'
 import { effectOption, optionOf } from './loweredOption.js'
+import type { TableReader } from './loweredTable.js'
 import { jsonOption, plainOption, type OptionRead, type PlainOption } from './plainOption.js'
+import { freeze } from './platform.js'
 import { hasNul, holdsLoneSurrogate } from './portable.js'
 import type { RefusalReason } from './refusalReasons.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
@@ -291,10 +297,31 @@ export const keyedStructured = <Row>(
 ): KeyedTable<Row> => {
   const field = selectorId(selector)
   const keys = keysOf(field, rows, row => selectedKey(selector, row))
-  const table = new KeyedTable<Row>(field, ...partsOf(keys, rows))
+  return selected(new KeyedTable<Row>(field, ...partsOf(keys, rows)), selector)
+}
+
+/**
+ * `table`, whose keys `selector` reads: a check rebuilds it by the same
+ * selector, since its rows hold no field its key text names.
+ */
+const selected = <Row>(table: KeyedTable<Row>, selector: KeySelectorShape): KeyedTable<Row> => {
   selectors.set(table, selector)
+  vouchIfMade(table, selectorReader)
   return table
 }
+
+/** How a check reads a table `keyedStructured` keyed: a row replaced or the rows rebuilt keep its selector. */
+const selectorReader: TableReader = /* @__PURE__ */ freeze({
+  rows: tableReader.rows,
+  held: tableReader.held,
+  since: tableReader.since,
+  replace: (table: KeyedTable, key: unknown, row: unknown) => {
+    const next = tableReader.replace(table, key, row)
+    const selector = selectors.get(table)
+    return next === undefined || selector === undefined ? next : selected(next, selector)
+  },
+  rebuild: (table: KeyedTable, rows: ReadonlyArray<unknown>) => rebuildTable(table, rows),
+})
 
 export const rebuildTable = (prior: KeyedTable, rows: ReadonlyArray<unknown>): KeyedTable => {
   const structured = prior.structured
@@ -712,11 +739,7 @@ export const codecOf = (table: KeyedTable): TableCodec => {
     return {
       encodeKey: raw => canonicalKey(raw),
       rowKeyOf: row => selectedKey(selector, row),
-      make: parts => {
-        const next = new KeyedTable(table.keyField, parts[0], parts[1])
-        selectors.set(next, selector)
-        return next
-      },
+      make: parts => selected(new KeyedTable(table.keyField, parts[0], parts[1]), selector),
     }
   }
   return {

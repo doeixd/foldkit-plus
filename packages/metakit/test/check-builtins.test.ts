@@ -27,6 +27,8 @@ const entries: Readonly<Record<string, string>> = {
   'copyWalk.ts': 'the walk over plain records and arrays every copy makes',
   'keyedCopy.ts': "the copy of a keyed list, which the list's module registers",
   'loweredWritten.ts': "the lowered step's check",
+  'lowered.ts': 'every function a compiled step calls on a page',
+  'loweredStructured.ts': 'what a compiled step calls of a structured keyed list',
   'loweredWrittenTable.ts': "the lowered check's reading of a keyed table",
   'keyedParse.ts': "the parse a keyed list's declaration runs, in the oracle's and a step's parse",
   'keyedList.ts':
@@ -148,10 +150,11 @@ describe('the modules a step runs call only built-ins captured at load', () => {
         '  if (#rows in node) return',
         '  type Each = { [K in keyof T]: T[K] }',
         "  fail('a value held in a list')",
+        'const f = (...rest: ReadonlyArray<unknown>) => rest',
         '  const text = `${at.size} in ${where}`',
         '  out.replace(key, row) // frozen method: Keyed.prototype is frozen',
         "  list.toArray() // held list's method: a Keyed's, or a caller's the copy refuses",
       ].map(line => found(line, allowed)),
-    ).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+    ).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
   })
 })

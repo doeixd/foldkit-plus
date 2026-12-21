@@ -17,10 +17,8 @@ export {
   at,
   Blocked,
   branch,
-  ill,
   isOption,
   read,
-  Refusal,
   toOption,
   unmatched,
   type Answer,
@@ -29,6 +27,7 @@ export {
   type Segment,
   type Why,
 } from './loweredBase.js'
+export { ill, Refusal } from './loweredRefusal.js'
 export { declared, nulRefusal, optionSet, subject, unwrapOption } from './loweredScreen.js'
 export {
   add,
@@ -83,6 +82,16 @@ export {
 } from './loweredRows.js'
 export { hold, type Plan, type UnkeyedPlan } from './loweredHold.js'
 export { isTable, type KeyedTable } from './keyedTable.js'
+// The built-ins a step's own code calls, captured at load: written code names no global.
+export {
+  append as push,
+  hasOwn,
+  isArray,
+  isFiniteNumber,
+  isSafeInteger,
+  matches,
+} from './platform.js'
+export { hasNul } from './portable.js'
 export { reads, type EnvReads } from './loweredCopy.js'
 export { admitsOption, copied, decoded, keptRow, taken, written } from './loweredWritten.js'
 export {

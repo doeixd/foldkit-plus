@@ -1530,13 +1530,18 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `gt` | const |
 | `gte` | const |
 | `guardRefused` | const |
+| `hasNul` | const |
+| `hasOwn` | const |
 | `hold` | const |
 | `holdKeyed` | const |
 | `ill` | const |
 | `is` | const |
+| `isArray` | const |
+| `isFiniteNumber` | const |
 | `isIn` | const |
 | `isNull` | const |
 | `isOption` | const |
+| `isSafeInteger` | const |
 | `isTable` | const |
 | `keep` | const |
 | `keepsTag` | const |
@@ -1548,6 +1553,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `lowerAscii` | const |
 | `lt` | const |
 | `lte` | const |
+| `matches` | const |
 | `mul` | const |
 | `neg` | const |
 | `not` | const |
@@ -1557,6 +1563,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `patch` | const |
 | `pin` | const |
 | `pinned` | const |
+| `push` | const |
 | `put` | const |
 | `read` | const |
 | `reads` | const |

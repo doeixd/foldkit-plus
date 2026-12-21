@@ -6,7 +6,9 @@
 import { Option } from 'effect'
 import type { Keyed } from './keyedList.js'
 import type { KeyedTable } from './keyedTable.js'
-import { UnprintableLiteralError } from './loadableWrite.js'
+import { readLiteral } from './loadableWrite.js'
+import { effectOption } from './loweredOption.js'
+import { put } from './platform.js'
 
 /**
  * The plain tagged shape `Schema.toCodecJson(Schema.Option(A))` encodes an
@@ -39,129 +41,41 @@ export type Held<S> =
         ? { [P in keyof S]: Held<S[P]> }
         : S
 
-const isPlainObject = (value: unknown): value is Readonly<Record<string, unknown>> => {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
-  const proto: unknown = Object.getPrototypeOf(value)
-  return proto === Object.prototype || proto === null
+const REASONS = {
+  cyclic: 'a cyclic literal',
+  accessor: 'an accessor-backed literal',
+  unreadable: 'a literal whose reading throws',
 }
 
 /**
- * Validates and snapshots a literal once at lowering ingress: converts Effect
- * `Option`s to their plain tagged shape, preserves sparse array holes, copies
- * arrays and plain objects through own data descriptors without re-reading
- * caller properties, and refuses cycles, accessors, and unprintable values
- * through `onRefuse` (defaulting to `UnprintableLiteralError`).
+ * A literal's snapshot at lowering ingress (`readLiteral`): plain data of its
+ * own, holes kept, each Effect `Option` in its plain tagged shape. A value
+ * that has none goes to `onRefuse`.
  */
-export const plainLiteral = (
-  value: unknown,
-  onRefuse?: (reason: string) => never,
-  active: Set<object> = new Set(),
-): unknown => {
-  const fail = (reason: string): never => {
-    if (onRefuse !== undefined) onRefuse(reason)
-    throw new UnprintableLiteralError(reason)
-  }
-  if (
-    value === null ||
-    value === undefined ||
-    typeof value === 'boolean' ||
-    typeof value === 'number' ||
-    typeof value === 'string' ||
-    typeof value === 'bigint'
-  ) {
-    return value
-  }
-  if (typeof value !== 'object') {
-    return fail(`a literal value with no plain JavaScript form (${typeof value})`)
-  }
-  if (active.has(value)) return fail('a cyclic literal')
-  let isOpt: boolean
-  let isArr: boolean
-  let isPlain: boolean
-  try {
-    isOpt = Option.isOption(value)
-    isArr = !isOpt && Array.isArray(value)
-    isPlain = !isOpt && !isArr && isPlainObject(value)
-  } catch {
-    return fail('a literal whose reading throws')
-  }
-  if (isOpt) {
-    active.add(value)
-    try {
-      const tagDesc = Object.getOwnPropertyDescriptor(value, '_tag')
-      if (tagDesc !== undefined && !Object.hasOwn(tagDesc, 'value')) {
-        return fail('an accessor-backed literal')
-      }
-      if (Option.isNone(value as Option.Option<unknown>)) return { _tag: 'None' }
-      const valDesc = Object.getOwnPropertyDescriptor(value, 'value')
-      if (valDesc === undefined || !Object.hasOwn(valDesc, 'value')) {
-        return fail('an accessor-backed literal')
-      }
-      return { _tag: 'Some', value: plainLiteral(valDesc.value, onRefuse, active) }
-    } finally {
-      active.delete(value)
-    }
-  }
-  if (isArr) {
-    active.add(value)
-    try {
-      const arr = value as ReadonlyArray<unknown>
-      const length = arr.length
+export const plainLiteral = (value: unknown, onRefuse: (reason: string) => never): unknown =>
+  readLiteral<unknown>(value, {
+    scalar: scalar => scalar,
+    list: (length, items) => {
       const out = new Array<unknown>(length)
-      for (let i = 0; i < length; i++) {
-        let desc: PropertyDescriptor | undefined
-        try {
-          desc = Object.getOwnPropertyDescriptor(arr, i)
-        } catch {
-          return fail('a literal whose reading throws')
-        }
-        if (desc === undefined) continue
-        if (!Object.hasOwn(desc, 'value')) return fail('an accessor-backed literal')
-        const next = plainLiteral(desc.value, onRefuse, active)
-        Object.defineProperty(out, i, {
-          value: next,
-          writable: true,
-          enumerable: true,
-          configurable: true,
-        })
-      }
+      for (const [index, item] of items) put(out, index, item)
       return out
-    } finally {
-      active.delete(value)
-    }
-  }
-  if (isPlain) {
-    active.add(value)
-    try {
-      let keys: ReadonlyArray<string>
-      try {
-        keys = Object.getOwnPropertyNames(value)
-      } catch {
-        return fail('a literal whose reading throws')
-      }
+    },
+    record: fields => {
       const out: Record<string, unknown> = {}
-      for (let i = 0; i < keys.length; i++) {
-        const key = keys[i]!
-        let desc: PropertyDescriptor | undefined
-        try {
-          desc = Object.getOwnPropertyDescriptor(value, key)
-        } catch {
-          return fail('a literal whose reading throws')
-        }
-        if (desc === undefined || desc.enumerable !== true) continue
-        if (!Object.hasOwn(desc, 'value')) return fail('an accessor-backed literal')
-        const next = plainLiteral(desc.value, onRefuse, active)
-        Object.defineProperty(out, key, {
-          value: next,
-          writable: true,
-          enumerable: true,
-          configurable: true,
-        })
-      }
+      for (const [name, field] of fields) put(out, name, field)
       return out
-    } finally {
-      active.delete(value)
-    }
-  }
-  return fail(`a literal value with no plain JavaScript form (${typeof value})`)
-}
+    },
+    option: {
+      read: effectOption,
+      make: Option.match({
+        onNone: () => ({ _tag: 'None' }),
+        onSome: held => ({ _tag: 'Some', value: held }),
+      }),
+    },
+    refuse: (fault, _, part) =>
+      onRefuse(
+        fault === 'formless' || fault === 'set'
+          ? `a literal value with no plain JavaScript form (${typeof part})`
+          : REASONS[fault],
+      ),
+  })

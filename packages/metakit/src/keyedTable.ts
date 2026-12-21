@@ -10,8 +10,8 @@
  * made together is vouched for (`loweredTable.ts`'s `readerOf`): the only
  * tables a check that read one before may trust again.
  *
- * It imports only its index, its tree, the mark every table carries (`loweredTable.ts`) and the
- * platform's captured functions, so a page running a lowered step (`@doeixd/metakit/lowered`) holds
+ * It imports only its index, its tree, the mark every table carries (`loweredTable.ts`), the reading
+ * of a row's key (`loweredKey.ts`, a leaf) and the platform's captured functions, so a page running a lowered step (`@doeixd/metakit/lowered`) holds
  * it without Effect, and a step's writes and checks, which run it, call no built-in a caller can
  * replace. Keys arrive as callers compare them (scalars, text
  * well-formed, -0 as 0, never NaN), and a write's preconditions (the key is
@@ -53,6 +53,7 @@ import {
   type Tree,
   updated,
 } from './keyedTree.js'
+import { keysOf as keysOfRows, tableRowKey } from './loweredKey.js'
 import { isTable, TableId, type TableReader, vouch } from './loweredTable.js'
 import { add, facts, filled, freeze, isFrozen, max, min, scratch } from './platform.js'
 
@@ -95,15 +96,8 @@ const made = (from: Source | undefined, index: Index, tree: Tree): Parts => {
   return [index, tree]
 }
 
-/** The keys of `table`'s rows, in order. */
-const tableKeys = (table: KeyedTable): ReadonlyArray<unknown> => {
-  const keys = scratch<unknown>()
-  for (let at = 0; at < table.size; at++) add(keys, entryAt(table, at)[1])
-  return keys
-}
-
-/** A plain `KeyedTable` of `parts`. */
-const tableOf = (table: KeyedTable, parts: Parts): KeyedTable =>
+/** A plain `KeyedTable` of `parts`, keyed as `table` is. */
+export const tableOf = (table: KeyedTable, parts: Parts): KeyedTable =>
   new KeyedTable(table.keyField, parts[0], parts[1], table.structured)
 
 /**
@@ -119,8 +113,7 @@ export const tableReader: TableReader = /* @__PURE__ */ freeze({
     const ord = ordOf(table, key)
     return ord === undefined ? undefined : tableOf(table, replacedAt(table, ord, key, key, row))
   },
-  rebuild: (table: KeyedTable, rows: ReadonlyArray<unknown>) =>
-    tableOf(table, partsOf(tableKeys(table), rows)),
+  rebuild: (table: KeyedTable, rows: ReadonlyArray<unknown>) => tableOfRows(table, rows),
 })
 
 /**
@@ -192,6 +185,20 @@ export class KeyedTable<out Row = unknown, out K extends string = string> implem
   toJSON(): unknown {
     return this.toArray()
   }
+}
+
+/**
+ * The table of `rows` keyed as `by` reads each row's key: the one way a plain
+ * table is made from rows, so no table holds a row under a key the row does
+ * not hold. Throws the refusal of a key no row may hold, or two rows hold.
+ */
+export const tableOfRows = (
+  by: Pick<KeyedTable, 'keyField' | 'structured'>,
+  rows: ReadonlyArray<unknown>,
+): KeyedTable => {
+  const keys = keysOfRows(by.keyField, rows, row => tableRowKey(row, by))
+  const parts = partsOf(keys, rows)
+  return new KeyedTable(by.keyField, parts[0], parts[1], by.structured)
 }
 
 /** The parts of a table holding `rows` in order, whose `keys` (one per row) are distinct. */

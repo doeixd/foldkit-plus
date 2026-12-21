@@ -9,8 +9,9 @@
  * is refused: this side imports nothing of Effect and cannot read it. It
  * imports nothing of Effect.
  */
-import { at, Refusal, type Segment } from './loweredBase.js'
-import { rowKey } from './loweredScreen.js'
+import { at, type Segment } from './loweredBase.js'
+import { Refusal } from './loweredRefusal.js'
+import { rowKey } from './loweredKey.js'
 import { carries, effectOption } from './loweredOption.js'
 import { holds, listPlaces } from './loweredRules.js'
 import { buildTable, isTable, readerOf, type TableReader } from './loweredTable.js'

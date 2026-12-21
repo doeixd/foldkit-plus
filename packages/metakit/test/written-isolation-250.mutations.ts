@@ -75,7 +75,7 @@ export default [
   one(
     "M-2: a throw while a message's supplied is looked for escapes",
     'loweredStep.ts',
-    "  try {\n    if ('supplied' in message) return no({ _tag: 'Supplied' })\n  } catch {\n    return no(unreadable('Supplied'))\n  }\n",
+    "  try {\n    // reads the chain: an inherited `supplied` is refused too\n    if ('supplied' in message) return no({ _tag: 'Supplied' })\n  } catch {\n    return no(unreadable('Supplied'))\n  }\n",
     "  if ('supplied' in message) return no({ _tag: 'Supplied' })\n",
   ),
   one(

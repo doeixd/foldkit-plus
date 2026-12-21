@@ -26,7 +26,8 @@ import {
   startsWith,
   storedPlace,
 } from './loweredPlaces.js'
-import { at as fieldAt, Refusal, type Origin, type Segment, type Why } from './loweredBase.js'
+import { at as fieldAt, type Origin, type Segment, type Why } from './loweredBase.js'
+import { Refusal } from './loweredRefusal.js'
 import { isTable } from './loweredTable.js'
 import { copiedOption, dataAt, field, formAt, index, passes } from './loweredWrittenCheck.js'
 import { copying, type Copying, isObject, ours, standsAsGiven, isStop, Stop } from './stateCopy.js'

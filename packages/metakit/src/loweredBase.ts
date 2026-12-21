@@ -1,8 +1,9 @@
 /**
  * What every part of a lowered step's runtime (`@doeixd/metakit/lowered`)
- * shares: the refusal it throws, the reasons and outcomes it gives, text and
+ * shares: the reasons and outcomes it gives (its refusal is
+ * `loweredRefusal.ts`'s), text and
  * equality as every reader compares them, a read of the state, and a
- * condition's branch. It imports only `platform.ts`, whose functions it calls
+ * condition's branch. It imports `platform.ts`, whose functions it calls
  * as they were when MetaKit loaded, and the one answer to whether text is
  * portable (`portable.ts`) and the marker of a key left out (`absent.ts`),
  * which evaluation reads too.
@@ -10,7 +11,8 @@
 import { Absent } from './absent.js'
 import { optionOf } from './loweredOption.js'
 import type { PlainOption } from './plainOption.js'
-import { NAN_REFUSED, NUL_REFUSED, wellFormed } from './portable.js'
+import { wellFormed } from './portable.js'
+import { ill, isRefusal, Refusal } from './loweredRefusal.js'
 import { isTable, readerOf } from './loweredTable.js'
 import {
   append,
@@ -37,45 +39,28 @@ import {
   setProto,
   sort,
 } from './platform.js'
-import type { RefusalReason } from './refusalReasons.js'
 import type { CheckingStage } from './writeStepOrder.js'
 
-let refused!: (value: unknown) => value is Refusal // state: the brand check, set once by the class's static block
-
-/** Evaluation declined to answer: thrown by an operator and caught by the step, which says why it could not run. */
-export class Refusal {
-  // Its brand: a private field only this class's constructor gives, read by `#brand in`, which no
-  // `Symbol.hasInstance`, prototype or proxy can answer for.
-  readonly #brand = true
-
-  constructor(
-    readonly reason: RefusalReason,
-    readonly at: string,
-    readonly detail: string,
-    /** Where a row machine's own step refused (`Machine.each`): the step answers with this. */
-    readonly cause?: Why,
-  ) {}
-
-  static {
-    refused = (value: unknown): value is Refusal =>
-      typeof value === 'object' && value !== null && #brand in value
-  }
-}
-
-// A caller reaches the class as a refusal's `constructor`: nothing it holds may change.
-freeze(Refusal) // at load
-freeze(Refusal.prototype) // at load
-
-/** Whether `value` is a refusal this class made: by its private brand, never `instanceof`. */
-export const isRefusal = (value: unknown): value is Refusal => refused(value)
+let blockedBrand!: (value: unknown) => value is Blocked // state: the brand check, set once by the class's static block
 
 /** A write the state cannot take, thrown by `put` and caught by the step. */
 export class Blocked {
+  // Its brand, as `Refusal`'s.
+  readonly #brand = true
+
   constructor(
     readonly target: ReadonlyArray<string>,
     readonly detail: string,
   ) {}
+
+  static {
+    blockedBrand = (value: unknown): value is Blocked =>
+      typeof value === 'object' && value !== null && #brand in value
+  }
 }
+
+/** Whether `value` is a `Blocked` this copy threw: by its private brand, never `instanceof`. */
+export const isBlocked = (value: unknown): value is Blocked => blockedBrand(value)
 
 /** The reason a lowered step could not run, as `Transition.step`'s `Refused` gives it, in plain data. */
 export type Why =
@@ -134,16 +119,6 @@ export type Outcome<State, Emit> =
 export { Absent as ABSENT }
 
 export const MAX = Number.MAX_SAFE_INTEGER
-
-const kind = (value: unknown): string => (isArray(value) ? 'an array' : typeof value)
-
-/** The refusal of an operand that is not of the operator's type. */
-export const ill = (at: string, expected: string, value: unknown): Refusal =>
-  new Refusal('ill-typed', at, `expected ${expected}, got ${kind(value)}`)
-
-export const unportable = (at: string): Refusal => new Refusal('unportable', at, NUL_REFUSED)
-
-export const unordered = (at: string): Refusal => new Refusal('non-finite', at, NAN_REFUSED)
 
 export const isPlain = (value: object): boolean => {
   const proto: unknown = protoOf(value)

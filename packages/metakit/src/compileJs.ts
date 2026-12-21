@@ -346,9 +346,6 @@ export const executeModule = (
   structuredBindings: Readonly<Record<string, unknown>>,
 ): unknown => {
   const root = childFrame(undefined)
-  root.values['Object'] = Object
-  root.values['Array'] = Array
-  root.values['Number'] = Number
   for (const imp of module.imports) root.values[imp] = runtimeBindings[imp]
   if (module.structured !== undefined) {
     for (const imp of module.structured.imports) {

@@ -18,8 +18,8 @@ export default [
     edits: [
       {
         file: '../src/loweredHold.ts',
-        find: '        for (const key of ownKeys(record)) {',
-        replace: '        for (const key of Object.keys(record)) {',
+        find: '        const keys = ownKeys(record)',
+        replace: '        const keys = Object.keys(record)',
       },
     ],
     tests,

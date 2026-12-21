@@ -92,18 +92,6 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
       'states whether each tuple position and struct key may be left out in the Check it builds, and refuses an optional rest',
     ),
   },
-  'compileHeld.ts': {
-    'Option.isOption': heldValue(
-      1,
-      'converts held Effect Options inside literal values to plain tagged page values',
-    ),
-  },
-  'compileNode.ts': {
-    'Option.isOption': heldValue(
-      3,
-      'reads held Effect Options inside literal record/array values while lowering compiled expressions',
-    ),
-  },
   'conformanceValues.ts': {
     'Option.isOption': heldValue(
       2,

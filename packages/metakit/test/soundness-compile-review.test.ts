@@ -17,11 +17,16 @@ import { effectOptions } from '../src/effectOptions.js'
 import { Arr, Eq, Expr, Num, Path, Rec, Str, Transition } from '../src/index.js'
 import * as Key from '../src/key.js'
 import * as Keyed from '../src/keyed.js'
+import { ordOf, tableReader } from '../src/keyedTable.js'
 import { literal, UnprintableLiteralError } from '../src/loadableWrite.js'
 import * as Lowered from '../src/lowered.js'
 import { copyChecked, copyGuide } from '../src/loweredCopy.js'
+import { hostHold } from '../src/loweredHold.js'
+import { plainLiteral } from '../src/compileHeld.js'
+import * as Observed from '../src/loweredObserved.js'
 import { ownedAt, putOwned } from '../src/loweredPlaces.js'
 import { keepsTag, variant } from '../src/loweredStep.js'
+import { readerOf } from '../src/loweredTable.js'
 import * as Machine from '../src/machine.js'
 import * as Node from '../src/node.js'
 import { evalNode } from '../src/ops/eval.js'
@@ -1169,6 +1174,12 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
       const { fn: pBox } = await printed(cBox)
       const cApp = Compile.transition(AppendRow)
       const { fn: pApp } = await printed(cApp)
+      const appendExpr = Expr.fromNode<
+        { readonly state: typeof State.Type; readonly input: { readonly sub: unknown } },
+        unknown
+      >(AppendRow.writes[0]!.value.node)
+      const cAppExpr = Compile.expr(appendExpr)
+      const { fn: pAppExpr } = await printed(cAppExpr)
 
       const sHost = { box: { keyed: Keyed.make(SubKeyed, []), n: 0 }, lines: [] }
       const sPage = { box: { keyed: Lowered.keyed('k', []), n: 0 }, lines: [] }
@@ -1715,6 +1726,380 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
       expect(built['keep']).toBeNull()
 
       expect(() => Lowered.record([['a', false, 'bad']], 1)).toThrow(Lowered.Refusal)
+    })
+  })
+
+  describe('R2-1: key-changing KeyedTable reconstruction refuses duplicate/invalid keys without stale index', () => {
+    it('throws duplicate-key and invalid-key Refusal from putOwned and tableReader.rebuild without corrupting table', () => {
+      const table = Lowered.keyed('id', [{ id: 'x' }, { id: 'y' }])
+
+      // Duplicate key via putOwned must throw Refusal (never silently fall back to obsolete keys)
+      let dupErr: unknown
+      try {
+        putOwned(['0', 'id'], table, 'y')
+      } catch (e) {
+        dupErr = e
+      }
+      expect(dupErr).toBeInstanceOf(Lowered.Refusal)
+      expect((dupErr as Lowered.Refusal).reason).toBe('duplicate-key')
+      expect((dupErr as Lowered.Refusal).at).toBe('keyed')
+      // Original table remains intact
+      expect(Lowered.rowOf(table, 'x')).toEqual({ id: 'x' })
+      expect(Lowered.rowOf(table, 'y')).toEqual({ id: 'y' })
+
+      // Invalid keys (NaN, NUL) via putOwned must also throw Refusal
+      let nanErr: unknown
+      try {
+        putOwned(['0', 'id'], table, Number.NaN)
+      } catch (e) {
+        nanErr = e
+      }
+      expect(nanErr).toBeInstanceOf(Lowered.Refusal)
+      expect((nanErr as Lowered.Refusal).reason).toBe('non-finite')
+
+      let nulErr: unknown
+      try {
+        putOwned(['0', 'id'], table, 'a\0b')
+      } catch (e) {
+        nulErr = e
+      }
+      expect(nulErr).toBeInstanceOf(Lowered.Refusal)
+      expect((nulErr as Lowered.Refusal).reason).toBe('unportable')
+
+      // Direct tableReader.rebuild also validates keys and refuses duplicates
+      let rebuildErr: unknown
+      try {
+        tableReader.rebuild(table, [{ id: 'y' }, { id: 'y' }])
+      } catch (e) {
+        rebuildErr = e
+      }
+      expect(rebuildErr).toBeInstanceOf(Lowered.Refusal)
+      expect((rebuildErr as Lowered.Refusal).reason).toBe('duplicate-key')
+
+      // Keyed (interpreter subclass) also refuses duplicate key through putOwned
+      const RowSchema = Schema.Struct({ id: Schema.String })
+      const KeyedSchema = Arr.keyed(RowSchema, r => r.id)
+      const heldKeyed = Keyed.make(KeyedSchema, [{ id: 'x' }, { id: 'y' }])
+      expect(() => putOwned(['0', 'id'], heldKeyed, 'y')).toThrow()
+    })
+
+    it('rebuilds and replaces a row of a table keyed by a selector by that selector, never by the field its key text names', () => {
+      const table = Observed.keyedStructured({ tuple: ['a', 'b'] }, [
+        { a: 1, b: 1, n: 0 },
+        { a: 1, b: 2, n: 0 },
+      ])
+      const next = [
+        { a: 1, b: 1, n: 5 },
+        { a: 2, b: 2, n: 5 },
+      ]
+      const rebuilt = readerOf(table)!.rebuild(table, next)
+      expect(rebuilt.toArray()).toEqual(next)
+      expect(ordOf(rebuilt, '[2,2]')).toBeDefined()
+      expect(ordOf(rebuilt, '[1,2]')).toBeUndefined()
+      const replaced = readerOf(rebuilt)!.replace(rebuilt, '[2,2]', { a: 2, b: 2, n: 9 })!
+      const again = [
+        { a: 3, b: 3, n: 0 },
+        { a: 4, b: 4, n: 0 },
+      ]
+      expect(readerOf(replaced)!.rebuild(replaced, again).toArray()).toEqual(again)
+      expect(() => readerOf(replaced)!.rebuild(replaced, [next[0], next[0]])).toThrow(
+        Lowered.Refusal,
+      )
+    })
+  })
+
+  describe('R2-2: captured intrinsics resist Array iterator, Object.is, and Array.isArray tampering', () => {
+    it('preserves text ops, Option holds, and arr.append guards under prototype/global tampering', async () => {
+      const Sub = Schema.Struct({ k: Schema.String })
+      const Row = Schema.Struct({ id: Schema.String, sub: Arr.keyed(Sub, s => s.k) })
+      const State = Schema.Struct({
+        len: Schema.Int,
+        joined: Schema.String,
+        opt: Schema.Option(Schema.Int),
+        lines: Schema.NullOr(Schema.Array(Row)),
+      })
+      const TextOps = Transition.make({
+        state: State,
+        input: Schema.Struct({ s: Schema.String }),
+        apply: ({ state, input }) => [
+          Transition.set(state.len, Str.len(input.s)),
+          Transition.set(state.joined, Str.concat(input.s, '!')),
+        ],
+      })
+      const SetOpt = Transition.make({
+        state: State,
+        input: Schema.Struct({ v: Schema.Int }),
+        apply: ({ state, input }) => [Transition.set(state.opt, input.v)],
+      })
+      const AppendRow = Transition.make({
+        state: State,
+        input: Schema.Struct({ sub: Schema.Unknown }),
+        apply: ({ state, input }) => [
+          Transition.append(state.lines as never, { id: 'a', sub: input.sub as never }),
+        ],
+      })
+
+      const cText = Compile.transition(TextOps)
+      const { fn: pText } = await printed(cText)
+      const cOpt = Compile.transition(SetOpt)
+      const { fn: pOpt } = await printed(cOpt)
+      const cApp = Compile.transition(AppendRow)
+      const { fn: pApp } = await printed(cApp)
+      const appendExpr = Expr.fromNode<
+        { readonly state: typeof State.Type; readonly input: { readonly sub: unknown } },
+        unknown
+      >(AppendRow.writes[0]!.value.node)
+      const cAppExpr = Compile.expr(appendExpr)
+      const { fn: pAppExpr } = await printed(cAppExpr)
+
+      const sHost = { len: 0, joined: '', opt: Option.some(1), lines: [] }
+      const sPage = { len: 0, joined: '', opt: { _tag: 'Some' as const, value: 1 }, lines: [] }
+      const dupSub = [{ k: 'dup' }, { k: 'dup' }]
+
+      const origIterator = Array.prototype[Symbol.iterator]
+      const origObjectIs = Object.is
+      const origIsArray = Array.isArray
+
+      try {
+        // 1. Tamper Array.prototype[Symbol.iterator] to yield only 'z'
+        Array.prototype[Symbol.iterator] = function* () {
+          yield 'z'
+        } as unknown as (typeof Array.prototype)[typeof Symbol.iterator]
+
+        const directLen = Lowered.len('abcd')
+        const directConcat = Lowered.concat('abcd', '!')
+        const directStarts = Lowered.startsWith('abcd', 'ab')
+        const directTrim = Lowered.trim(' ab ')
+        const prT = pText(sPage as never, { s: 'abcd' })
+
+        // Restore iterator before Vitest assertions & in-process Effect Match runner
+        Array.prototype[Symbol.iterator] = origIterator
+        expect(directLen).toBe(4)
+        expect(directConcat).toBe('abcd!')
+        expect(directStarts).toBe(true)
+        expect(directTrim).toBe('ab')
+        expect(prT.ok && prT.state.len).toBe(4)
+        expect(prT.ok && prT.state.joined).toBe('abcd!')
+        const inT = cText(sHost as never, { s: 'abcd' })
+        expect(inT.ok && inT.state.len).toBe(4)
+        expect(inT.ok && inT.state.joined).toBe('abcd!')
+
+        // 2. Tamper Object.is to always return true: hold 2 over Some(1) and rows.patch must NOT discard the write
+        Object.is = () => true
+        const heldPlain = Lowered.hold(2, { _tag: 'Option' }, { _tag: 'Some', value: 1 })
+        const heldHost = hostHold(effectOptions)(2, { _tag: 'Option' }, Option.some(1))
+        const patchedRows = Lowered.patch(
+          [{ id: 'a', n: 1 }],
+          () => true,
+          ['n'],
+          () => [2],
+        )
+        Object.is = origObjectIs
+        expect(heldPlain).toEqual({ _tag: 'Some', value: 2 })
+        expect(Option.isOption(heldHost)).toBe(true)
+        expect(Option.getOrNull(heldHost as never)).toBe(2)
+        expect(patchedRows).toEqual([{ id: 'a', n: 2 }])
+
+        // Also confirm end-to-end host & printed Option write succeeds with real Object.is
+        const inO = cOpt(sHost as never, { v: 2 })
+        const prO = pOpt(sPage as never, { v: 2 })
+        expect(inO.ok && prO.ok).toBe(true)
+        if (inO.ok && prO.ok) {
+          expect(Option.isOption(inO.state.opt)).toBe(true)
+          expect(Option.getOrNull(inO.state.opt as never)).toBe(2)
+          expect(prO.state.opt).toEqual({ _tag: 'Some', value: 2 })
+        }
+
+        // 3. Tamper Array.isArray to always return false: arr.append guard MUST still hold & refuse duplicate-key
+        Array.isArray = (() => false) as unknown as typeof Array.isArray
+        const inA = cApp(sHost as never, { sub: dupSub })
+        const prA = pApp(sPage as never, { sub: dupSub })
+        const inExprA = cAppExpr({ state: sHost, input: { sub: dupSub } } as never)
+        const prExprA = pAppExpr({ state: sPage, input: { sub: dupSub } } as never)
+        const inNull = cApp({ ...sHost, lines: null } as never, { sub: dupSub })
+        const prNull = pApp({ ...sPage, lines: null } as never, { sub: dupSub })
+        Array.isArray = origIsArray
+        expect(inA.ok).toBe(false)
+        expect(prA.ok).toBe(false)
+        expect(inExprA.ok).toBe(false)
+        expect(prExprA.ok).toBe(false)
+        if (!inExprA.ok && !prExprA.ok) {
+          expect(inExprA.refusal.reason).toBe('duplicate-key')
+          expect(prExprA.refusal.reason).toBe('duplicate-key')
+        }
+        if (!inA.ok && !prA.ok) {
+          expect((normalizeWhy(inA.why) as { reason: string }).reason).toBe('duplicate-key')
+          expect(normalizeWhy(prA.why)).toEqual(normalizeWhy(inA.why))
+        }
+        expect(inNull.ok && inNull.state.lines).toBeNull()
+        expect(prNull.ok && prNull.state.lines).toBeNull()
+      } finally {
+        Array.prototype[Symbol.iterator] = origIterator
+        Object.is = origObjectIs
+        Array.isArray = origIsArray
+      }
+    })
+  })
+
+  describe('R2-2: the code a lowering writes names no global a caller can replace', () => {
+    it('writes an input check, an append, a hold, an emit and a guard by captured functions only', async () => {
+      const Row = Schema.Struct({ id: Schema.String, n: Schema.Option(Schema.Int) })
+      const State = Schema.Struct({ rows: Schema.Array(Row), n: Schema.Int })
+      const Input = Schema.Struct({
+        id: Schema.String.pipe(Schema.check(Schema.isPattern(/^[a-z]+$/), Schema.isMaxLength(8))),
+        n: Schema.Int,
+        rate: Schema.Finite,
+        tags: Schema.Array(Schema.String),
+        toString: Schema.optionalKey(Schema.String),
+      })
+      const Add = Transition.make({
+        state: State,
+        input: Input,
+        when: ({ input }) => Num.gt(input.n, 0),
+        apply: ({ state, input }) => [
+          Transition.append(state.rows, { id: input.id, n: input.n }),
+          Transition.set(state.n, input.n),
+        ],
+      })
+      const compiled = Compile.transition(Add)
+      const { fn, source } = await printed(compiled)
+      // Strings are data; a pattern is built at load.
+      const code = source.replace(/"(?:[^"\\]|\\.)*"/g, '""').split('\n')
+      const globals = /(?<![\w$.])(?:Array|Object|Number|String|Reflect|Math|JSON|Symbol)\b/
+      expect(code.filter(line => globals.test(line))).toEqual([])
+      const methods = /\.(?:push|includes|test|map|some|every|slice)\(/
+      expect(code.filter(line => methods.test(line))).toEqual([])
+
+      const page = { rows: [], n: 0 }
+      const good = { id: 'ab', n: 1, rate: 0.5, tags: ['x'] }
+      expect(Reflect.apply(fn, undefined, [page, good])).toEqual({
+        ok: true,
+        state: { rows: [{ id: 'ab', n: { _tag: 'Some', value: 1 } }], n: 1 },
+        emitted: [],
+        writes: [['rows'], ['n']],
+      })
+      for (const bad of [
+        { ...good, id: 'AB' },
+        { ...good, n: 1.5 },
+        { ...good, rate: Infinity },
+        { ...good, tags: 'x' },
+        { ...good, toString: 1 },
+      ]) {
+        expect(Reflect.apply(fn, undefined, [page, bad])).toMatchObject({ ok: false })
+        expect(Reflect.apply(compiled, undefined, [page, bad])).toMatchObject({ ok: false })
+      }
+    })
+  })
+
+  describe('R2-3: literal ingress translates throwing traps, validates field specs once, and memoizes DAGs', () => {
+    it('translates throwing Proxy length, descriptor, Option, and fieldSpec traps into named lowering/literal errors', () => {
+      const throwingLength = new Proxy([1], {
+        get(target, key, receiver) {
+          if (key === 'length') throw new Error('length-trap')
+          return Reflect.get(target, key, receiver)
+        },
+      })
+      const throwingDesc = new Proxy(
+        { x: 1 },
+        {
+          getOwnPropertyDescriptor() {
+            throw new Error('desc-trap')
+          },
+        },
+      )
+      const throwingOpt = new Proxy(Option.some(1), {
+        getOwnPropertyDescriptor() {
+          throw new Error('opt-desc-trap')
+        },
+      })
+
+      for (const bad of [throwingLength, throwingDesc, throwingOpt]) {
+        const expr = Expr.fromNode<unknown, unknown>(Node.Lit({ value: bad }))
+        expect(() => Compile.expr(expr)).toThrow(LowerUnsupportedError)
+      }
+      // The readers that ask a literal for an Option or a Set before it is lowered run no trap of it either.
+      const throwingHas = new Proxy(
+        { id: 'a' },
+        {
+          has() {
+            throw new Error('has-trap')
+          },
+          getPrototypeOf() {
+            throw new Error('prototype-trap')
+          },
+        },
+      )
+      // An Option's tag held as an accessor, its own or its prototype's, is refused and never run.
+      let tagReads = 0
+      const tag = {
+        get: () => {
+          tagReads++
+          return 'Some'
+        },
+      }
+      const refuses = (value: unknown) =>
+        expect(() =>
+          plainLiteral(value, reason => {
+            throw new Error(reason)
+          }),
+        ).toThrow('an accessor-backed literal')
+      refuses(Object.create(Option.some(1), { _tag: tag }))
+      refuses(Object.create(Object.create(Option.some(1), { _tag: tag })))
+      expect(tagReads).toBe(0)
+      const appended = Expr.fromNode<unknown, unknown>(
+        Node.Call({
+          op: Arr.appendOp,
+          args: [Node.Lit({ value: [] }), Node.Lit({ value: throwingHas })],
+        }),
+      )
+      expect(() => Compile.expr(appended)).toThrow(LowerUnsupportedError)
+      expect(() => literal(throwingLength)).toThrow(UnprintableLiteralError)
+      expect(() => literal(throwingDesc)).toThrow(UnprintableLiteralError)
+
+      // Hostile fieldSpec in rec.make refuses cleanly with LowerUnsupportedError (not raw Error)
+      const throwingSpec = new Proxy([['a', false]], {
+        getOwnPropertyDescriptor() {
+          throw new Error('spec-trap')
+        },
+      })
+      const badRecExpr = Expr.fromNode<unknown, unknown>(
+        Node.Call({
+          op: Rec.makeOp,
+          args: [Node.Lit({ value: throwingSpec }), Node.Lit({ value: 1 })],
+        }),
+      )
+      expect(() => Compile.expr(badRecExpr)).toThrow(LowerUnsupportedError)
+    })
+
+    it('memoizes shared DAG objects so each object is read once and deep DAGs do not blow up', async () => {
+      let descCalls = 0
+      const shared = new Proxy(
+        { k: 7 },
+        {
+          getOwnPropertyDescriptor(target, prop) {
+            if (prop === 'k') descCalls++
+            return Reflect.getOwnPropertyDescriptor(target, prop)
+          },
+        },
+      )
+      const dagExpr = Expr.fromNode<unknown, ReadonlyArray<{ readonly k: number }>>(
+        Node.Lit({ value: [shared, shared, shared, shared] }),
+      )
+      const compiled = Compile.expr(dagExpr)
+      const { fn: lowered } = await printed(compiled)
+      expect(descCalls).toBe(1)
+      expect(compiled({})).toEqual({ ok: true, value: [{ k: 7 }, { k: 7 }, { k: 7 }, { k: 7 }] })
+      expect(lowered({})).toEqual({ ok: true, value: [{ k: 7 }, { k: 7 }, { k: 7 }, { k: 7 }] })
+
+      // Deep diamond DAG of depth 30 would take 2^30 steps without memoization
+      let node: unknown = { leaf: 1 }
+      for (let i = 0; i < 30; i++) node = [node, node]
+      // cast: the snapshot of a list is a list
+      const snap = plainLiteral(node, reason => {
+        throw new Error(reason)
+      }) as ReadonlyArray<unknown>
+      expect(Array.isArray(snap)).toBe(true)
+      expect(snap[0]).toBe(snap[1])
     })
   })
 })

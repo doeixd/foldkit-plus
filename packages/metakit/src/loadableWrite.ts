@@ -4,6 +4,7 @@
  * index by hash. Runs where the build runs, never on a page.
  */
 import { Option } from 'effect'
+import type { OptionRead } from './plainOption.js'
 
 /** Where a page imports one operator from: an operator entry of MetaKit and the export's name. */
 export interface OperatorImport {
@@ -48,11 +49,6 @@ export const operatorImport = (
     name => ({ from, name }),
   )
 
-const isRecord = (value: object): value is Readonly<Record<string, unknown>> => {
-  const prototype: unknown = Object.getPrototypeOf(value)
-  return prototype === null || prototype === Object.prototype
-}
-
 // A key written as `"__proto__": …` would set the object's prototype, not a field.
 const keyOf = (name: string) => (name === '__proto__' ? '["__proto__"]' : JSON.stringify(name))
 
@@ -64,67 +60,170 @@ export class UnprintableLiteralError extends Error {
   }
 }
 
+/** Why a value has no literal form. */
+type LiteralFault = 'cyclic' | 'accessor' | 'unreadable' | 'set' | 'formless'
+
+/** What a reader of a literal makes of each part, from what its parts made. */
+interface LiteralReader<A> {
+  readonly scalar: (value: null | undefined | boolean | number | string | bigint) => A
+  /** A list of `length` places; a hole has no item. */
+  readonly list: (length: number, items: ReadonlyMap<number, A>) => A
+  readonly record: (fields: ReadonlyArray<readonly [name: string, value: A]>) => A
+  /** How it knows an Effect `Option`, and what it makes of one; undefined for a reader that takes none. */
+  readonly option:
+    | {
+        readonly read: (value: object) => OptionRead | undefined
+        readonly make: (held: Option.Option<A>) => A
+      }
+    | undefined
+  /** What it makes of a part that has no literal form; a reader that needs every part throws. */
+  readonly refuse: (fault: LiteralFault, at: string, value: unknown) => A
+}
+
+/** What a value is, asked by reflection only: a list's length is read once, here. */
+type LiteralKind =
+  | { readonly _tag: 'List'; readonly length: number }
+  | { readonly _tag: 'Option'; readonly held: Option.Option<unknown> }
+  | { readonly _tag: 'Accessor' | 'Record' | 'Set' | 'Formless' }
+
+const literalKind = (
+  value: object,
+  optionOf: (value: object) => OptionRead | undefined = () => undefined,
+): LiteralKind => {
+  const option = optionOf(value)
+  if (option !== undefined) {
+    switch (option.read) {
+      case 'none':
+        return { _tag: 'Option', held: Option.none() }
+      case 'some':
+        return { _tag: 'Option', held: Option.some(option.held) }
+      case 'accessor':
+        return { _tag: 'Accessor' }
+    }
+  }
+  if (Array.isArray(value)) return { _tag: 'List', length: value.length }
+  if (value instanceof Set) return { _tag: 'Set' }
+  const prototype: unknown = Object.getPrototypeOf(value)
+  return { _tag: prototype === null || prototype === Object.prototype ? 'Record' : 'Formless' }
+}
+
+/**
+ * The one reading of a literal a caller handed: each object once, by its own
+ * data descriptors, so a shared part is read once however often it occurs. A
+ * cycle, an accessor, a read that throws and a value of no plain form each go
+ * to `refuse`, never out as the caller's own error.
+ */
+export const readLiteral = <A>(root: unknown, reader: LiteralReader<A>): A => {
+  const open = new Set<object>()
+  const done = new Map<object, { readonly made: A }>()
+  const walk = (value: unknown, at: string): A => {
+    if (
+      value === null ||
+      value === undefined ||
+      typeof value === 'boolean' ||
+      typeof value === 'number' ||
+      typeof value === 'string' ||
+      typeof value === 'bigint'
+    ) {
+      return reader.scalar(value)
+    }
+    if (typeof value !== 'object') return reader.refuse('formless', at, value)
+    if (open.has(value)) return reader.refuse('cyclic', at, value)
+    const known = done.get(value)
+    if (known !== undefined) return known.made
+    /** What `read` reads by reflection; none where it throws, a trap of the caller's. */
+    const reflect = <B>(read: () => B): Option.Option<B> => {
+      try {
+        return Option.some(read())
+      } catch {
+        return Option.none()
+      }
+    }
+    /** The part at `key`; none where the value holds none there, or `shown` asks for an enumerable one and it is not. */
+    const part = (key: string | number, place: string, shown = false): Option.Option<A> => {
+      const read = reflect(() => Object.getOwnPropertyDescriptor(value, key))
+      if (Option.isNone(read)) return Option.some(reader.refuse('unreadable', place, value))
+      const slot = read.value
+      if (slot === undefined || (shown && slot.enumerable !== true)) return Option.none()
+      return Option.some(
+        Object.hasOwn(slot, 'value')
+          ? walk(slot.value, place)
+          : reader.refuse('accessor', place, value),
+      )
+    }
+    const make = (): A => {
+      const read = reflect(() => literalKind(value, reader.option?.read))
+      if (Option.isNone(read)) return reader.refuse('unreadable', at, value)
+      const kind = read.value
+      switch (kind._tag) {
+        case 'Option':
+          return reader.option!.make(Option.map(kind.held, held => walk(held, `${at}.value`)))
+        case 'Accessor':
+          return reader.refuse('accessor', at, value)
+        case 'List': {
+          const items = new Map<number, A>()
+          for (let index = 0; index < kind.length; index++) {
+            const item = part(index, `${at}[${index}]`)
+            if (Option.isSome(item)) items.set(index, item.value)
+          }
+          return reader.list(kind.length, items)
+        }
+        case 'Record': {
+          const fields: Array<readonly [string, A]> = []
+          const names = reflect(() => Object.getOwnPropertyNames(value))
+          if (Option.isNone(names)) return reader.refuse('unreadable', at, value)
+          for (const name of names.value) {
+            const field = part(name, `${at}.${name}`, true)
+            if (Option.isSome(field)) fields.push([name, field.value])
+          }
+          return reader.record(fields)
+        }
+        case 'Set':
+          return reader.refuse('set', at, value)
+        case 'Formless':
+          return reader.refuse('formless', at, value)
+      }
+    }
+    open.add(value)
+    const made = make()
+    open.delete(value)
+    done.set(value, { made })
+    return made
+  }
+  return walk(root, '$')
+}
+
+const literalSource: LiteralReader<string> = {
+  scalar: value => {
+    if (value === undefined) return 'undefined'
+    if (typeof value === 'bigint') return `${value}n`
+    if (typeof value === 'number') return Object.is(value, -0) ? '-0' : String(value)
+    return JSON.stringify(value)
+  },
+  list: (length, items) => {
+    const written = Array.from({ length }, (_, index) => items.get(index) ?? '')
+    // A hole at the end is written by one more comma, which adds no place.
+    return `[${written.join(',')}${length > 0 && !items.has(length - 1) ? ',' : ''}]`
+  },
+  record: fields => `{${fields.map(([name, value]) => `${keyOf(name)}:${value}`).join(',')}}`,
+  option: undefined,
+  refuse: (fault, at, value) => {
+    throw new UnprintableLiteralError(
+      fault === 'formless' || fault === 'set'
+        ? `no literal writes the value at ${at} (${typeof value})`
+        : `${fault} literal at ${at}`,
+    )
+  },
+}
+
 /**
  * `value` as a JavaScript expression that evaluates to an equal value: JSON
  * where JSON can say it, and `undefined`, a bigint, NaN, the infinities and
  * -0, which a check may hold and JSON cannot. Throws `UnprintableLiteralError`,
  * naming the place, on anything else (a function, a class instance, a symbol,
- * a cycle, or an accessor property).
+ * a cycle, an accessor property, or a throwing trap).
  */
-export const literal = (value: unknown, at = '$', active: Set<object> = new Set()): string => {
-  if (value === undefined) return 'undefined'
-  if (typeof value === 'bigint') return `${value}n`
-  if (typeof value === 'number')
-    return Object.is(value, -0) ? '-0' : Number.isNaN(value) ? 'NaN' : String(value)
-  if (value === null || typeof value === 'boolean' || typeof value === 'string')
-    return JSON.stringify(value)
-  if (typeof value === 'object') {
-    if (active.has(value)) {
-      throw new UnprintableLiteralError(`cyclic literal at ${at}`)
-    }
-    if (Array.isArray(value)) {
-      active.add(value)
-      try {
-        const items: Array<string> = []
-        let lastHole = false
-        for (let index = 0; index < value.length; index++) {
-          const desc = Object.getOwnPropertyDescriptor(value, index)
-          if (desc === undefined) {
-            items.push('')
-            lastHole = index === value.length - 1
-            continue
-          }
-          if (!Object.hasOwn(desc, 'value')) {
-            throw new UnprintableLiteralError(`accessor literal at ${at}[${index}]`)
-          }
-          items.push(literal(desc.value, `${at}[${index}]`, active))
-          lastHole = false
-        }
-        return `[${items.join(',')}${lastHole ? ',' : ''}]`
-      } finally {
-        active.delete(value)
-      }
-    }
-    if (isRecord(value)) {
-      active.add(value)
-      try {
-        const entries: Array<string> = []
-        for (const name of Object.getOwnPropertyNames(value)) {
-          const desc = Object.getOwnPropertyDescriptor(value, name)
-          if (desc === undefined || desc.enumerable !== true) continue
-          if (!Object.hasOwn(desc, 'value')) {
-            throw new UnprintableLiteralError(`accessor literal at ${at}.${name}`)
-          }
-          entries.push(`${keyOf(name)}:${literal(desc.value, `${at}.${name}`, active)}`)
-        }
-        return `{${entries.join(',')}}`
-      } finally {
-        active.delete(value)
-      }
-    }
-  }
-  throw new UnprintableLiteralError(`no literal writes the value at ${at} (${typeof value})`)
-}
+export const literal = (value: unknown): string => readLiteral(value, literalSource)
 
 /** The module that loads one definition with exactly the operators it calls, and exports the `Transition`. */
 export const definitionModule = (

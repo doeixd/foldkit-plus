@@ -6,15 +6,30 @@
  * code (`KeyedHolding`); `hold` takes only an `UnkeyedPlan`, so a page that
  * holds no keyed list keeps none of it.
  */
-import { ABSENT, isRefusal, Refusal } from './loweredBase.js'
+import { ABSENT } from './loweredBase.js'
+import { isRefusal, Refusal } from './loweredRefusal.js'
 import type { EffectOptions } from './loweredCopy.js'
 import { effectOption } from './loweredOption.js'
 import { storedPlace } from './loweredPlaces.js'
 import { heldOf } from './loweredScreen.js'
 import { isTable } from './loweredTable.js'
 import { type OptionRead, plainOption } from './plainOption.js'
-import { create, ownKeys, protoOf, put } from './platform.js'
+import {
+  create,
+  find,
+  hasOwn,
+  includes,
+  isArray,
+  listOf,
+  ownKeys,
+  ownNames,
+  protoOf,
+  put,
+  same as objectIs,
+} from './platform.js'
 import type { KeyedTable } from './keyedTable.js'
+
+const deleteOwn = Reflect.deleteProperty // at load
 
 /**
  * Where a written value holds plain `Option`s, and `Keyed` lists where `K` is
@@ -133,13 +148,14 @@ const readSlot = (
   path: ReadonlyArray<string>,
 ): unknown => {
   let current = state
-  for (const segment of path) {
+  for (let i = 0; i < path.length; i++) {
+    const segment = path[i]!
     if (isTable(current)) {
       current = (keyed ?? unkeyed()).rowAt(current, segment)
       if (current === ABSENT) return ABSENT
       continue
     }
-    if (current === null || typeof current !== 'object' || !Object.hasOwn(current, segment)) {
+    if (current === null || typeof current !== 'object' || !hasOwn(current, segment)) {
       return ABSENT
     }
     current = (current as Readonly<Record<string, unknown>>)[segment]
@@ -148,16 +164,7 @@ const readSlot = (
 }
 
 const setOwn = (target: Record<string, unknown>, key: string, value: unknown): void => {
-  if (key === '__proto__') {
-    Object.defineProperty(target, key, {
-      value,
-      writable: true,
-      enumerable: true,
-      configurable: true,
-    })
-  } else {
-    target[key] = value
-  }
+  put(target, key, value)
 }
 
 /** The site a refusal of a `null` its place cannot hold names, as `absenceShape.nullRefused` names it. */
@@ -189,7 +196,7 @@ const absenceHeld = (
   fresh: boolean,
   effect: EffectOptions | undefined,
 ): unknown => {
-  const admits = (form: 'none' | 'null' | 'omitted' | 'undefined') => plan.forms.includes(form)
+  const admits = (form: 'none' | 'null' | 'omitted' | 'undefined') => includes(plan.forms, form)
   // A place of a record or list no earlier one stood for takes the stored form alone (`storedAbsence`).
   if (!hasPrevious) {
     if (!fresh && admits('omitted')) return ABSENT
@@ -261,9 +268,8 @@ const holdAt = (
               false,
               false,
             )
-      if (prevIsOpt && prevInner !== null && Object.is(prevInner, kept)) return previous
-      if (valueIsOpt && Object.is(raw, kept) && (effect === undefined || valueIsEffect))
-        return value
+      if (prevIsOpt && prevInner !== null && objectIs(prevInner, kept)) return previous
+      if (valueIsOpt && objectIs(raw, kept) && (effect === undefined || valueIsEffect)) return value
       return makeSome(kept, effect)
     }
     case 'Keyed':
@@ -272,13 +278,13 @@ const holdAt = (
         plan,
         previous,
         state,
-        (...at) => holdAt(keyed, effect, ...at),
+        (v, p, prev, st, f, a) => holdAt(keyed, effect, v, p, prev, st, f, a),
         effect,
       )
     case 'Array': {
-      if (!Array.isArray(value)) return value
+      if (!isArray(value)) return value
       const prevRaw = unwrapOpt(previous, effect)
-      const prevArr = Array.isArray(prevRaw) ? prevRaw : undefined
+      const prevArr = isArray(prevRaw) ? prevRaw : undefined
       let next: Array<unknown> | undefined
       for (let i = 0; i < value.length; i++) {
         const slot =
@@ -296,9 +302,9 @@ const holdAt = (
             prevArr === undefined || i >= prevArr.length,
           ),
         )
-        if (Object.is(kept, value[i])) continue
-        next ??= value.slice()
-        next[i] = kept
+        if (objectIs(kept, value[i])) continue
+        next ??= listOf(value)
+        put(next, i, kept)
       }
       return next ?? value
     }
@@ -306,7 +312,7 @@ const holdAt = (
       if (
         value === null ||
         typeof value !== 'object' ||
-        Array.isArray(value) ||
+        isArray(value) ||
         isTable(value) ||
         readOpt(value, effect) !== undefined
       ) {
@@ -319,28 +325,32 @@ const holdAt = (
           ? (prevRaw as Readonly<Record<string, unknown>>)
           : undefined
       let next: Record<string, unknown> | undefined
-      for (const [field, inner] of plan.fields) {
-        if (!Object.hasOwn(record, field)) continue
-        const hasField = prevRec !== undefined && Object.hasOwn(prevRec, field)
+      for (let i = 0; i < plan.fields.length; i++) {
+        const entry = plan.fields[i]!
+        const field = entry[0]
+        if (!hasOwn(record, field)) continue
+        const hasField = prevRec !== undefined && hasOwn(prevRec, field)
         const kept = holdAt(
           keyed,
           effect,
           record[field],
-          inner,
+          entry[1],
           hasField ? prevRec[field] : undefined,
           state,
           prevRec === undefined,
           !hasField,
         )
-        if (Object.is(kept, record[field])) continue
+        if (objectIs(kept, record[field])) continue
         next ??= { ...record }
-        if (kept === ABSENT) Reflect.deleteProperty(next, field)
+        if (kept === ABSENT) deleteOwn(next, field)
         else setOwn(next, field, kept)
       }
       if (plan.rest !== undefined) {
-        for (const key of Object.keys(record)) {
-          if (plan.known !== undefined && plan.known.includes(key)) continue
-          const hasField = prevRec !== undefined && Object.hasOwn(prevRec, key)
+        const keys = ownNames(record)
+        for (let i = 0; i < keys.length; i++) {
+          const key = keys[i]!
+          if (plan.known !== undefined && includes(plan.known, key)) continue
+          const hasField = prevRec !== undefined && hasOwn(prevRec, key)
           const kept = holdAt(
             keyed,
             effect,
@@ -351,33 +361,35 @@ const holdAt = (
             prevRec === undefined,
             !hasField,
           )
-          if (Object.is(kept, record[key])) continue
+          if (objectIs(kept, record[key])) continue
           next ??= { ...record }
-          if (kept === ABSENT) Reflect.deleteProperty(next, key)
+          if (kept === ABSENT) deleteOwn(next, key)
           else setOwn(next, key, kept)
         }
       }
       if (plan.closed === true) {
         // A symbol key is never declared here (`Compile` refuses a Schema that declares one).
-        for (const key of ownKeys(record)) {
-          if (typeof key === 'string' && plan.known !== undefined && plan.known.includes(key))
+        const keys = ownKeys(record)
+        for (let i = 0; i < keys.length; i++) {
+          const key = keys[i]!
+          if (typeof key === 'string' && plan.known !== undefined && includes(plan.known, key))
             continue
           next ??= { ...record }
-          Reflect.deleteProperty(next, key)
+          deleteOwn(next, key)
         }
       }
       return next ?? record
     }
     case 'Variants': {
-      if (value === null || typeof value !== 'object' || Array.isArray(value)) return value
+      if (value === null || typeof value !== 'object' || isArray(value)) return value
       const tag = (value as Readonly<Record<string, unknown>>)[plan.tag]
-      const member = plan.members.find(([each]) => Object.is(each, tag))
+      const member = find(plan.members, each => objectIs(each[0], tag))
       if (member === undefined) return value
       const prevRaw = unwrapOpt(previous, effect)
       const samePrev =
         prevRaw !== null &&
         typeof prevRaw === 'object' &&
-        Object.is((prevRaw as Readonly<Record<string, unknown>>)[plan.tag], tag)
+        objectIs((prevRaw as Readonly<Record<string, unknown>>)[plan.tag], tag)
           ? prevRaw
           : undefined
       return holdAt(keyed, effect, value, member[1], samePrev, state, false, false)
@@ -388,20 +400,20 @@ const holdAt = (
         union === ABSENT ||
         union === null ||
         typeof union !== 'object' ||
-        !Object.hasOwn(union, plan.tag)
+        !hasOwn(union, plan.tag)
       ) {
         return value
       }
       const currentTag = (union as Readonly<Record<string, unknown>>)[plan.tag]
-      const member = plan.members.find(([each]) => Object.is(each, currentTag))
+      const member = find(plan.members, each => objectIs(each[0], currentTag))
       return member === undefined
         ? value
         : holdAt(keyed, effect, value, member[1], previous, state, fresh, absent)
     }
     case 'Union': {
-      for (const member of plan.members) {
-        const next = holdAt(keyed, effect, value, member, previous, state, fresh, absent)
-        if (!Object.is(next, value)) return next
+      for (let i = 0; i < plan.members.length; i++) {
+        const next = holdAt(keyed, effect, value, plan.members[i]!, previous, state, fresh, absent)
+        if (!objectIs(next, value)) return next
       }
       return value
     }

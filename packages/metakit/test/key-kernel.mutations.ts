@@ -14,13 +14,13 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 export default [
   edit(
     'the compiled step screens a key for equality before it asks whether it is a scalar',
-    'loweredScreen.ts',
+    'loweredKey.ts',
     '  const value = keyRead(raw)\n  return isRefusal(value) ? value : scalarKey(value, keyRefusals)',
     "  if (raw === undefined || raw === null) return null\n  const refused = equalityRefusal('keyed', raw)\n  if (refused !== undefined) return refused\n  return scalarKey(raw, keyRefusals)",
   ),
   edit(
     'the compiled step reads an Option held at a key field as no scalar',
-    'loweredScreen.ts',
+    'loweredKey.ts',
     '  if (option === undefined) return raw',
     '  if (option !== null) return raw',
   ),

@@ -99,7 +99,8 @@ export const forbidden: ReadonlyArray<Rule> = [
   },
   {
     why: 'a spread into a list or a call, which runs the iterator its prototype holds',
-    offends: code => /(?<!\{\s*)\.\.\.[A-Za-z_$([]/.test(code),
+    // `...name: T` declares a rest parameter: the engine gathers it, and no iterator runs.
+    offends: code => /(?<!\{\s*)\.\.\.(?![\w$]+:)[A-Za-z_$([]/.test(code),
   },
   {
     why: 'array destructuring, which runs the iterator its prototype holds',

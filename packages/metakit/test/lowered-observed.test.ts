@@ -910,9 +910,11 @@ describe('agreement between Machine.applyObserved and lowered/observed', () => {
       'src/keyedTree.ts',
       'src/loadables.ts',
       'src/loweredBase.ts',
+      'src/loweredKey.ts',
       'src/loweredObserved.ts',
       'src/loweredObservedTable.ts',
       'src/loweredOption.ts',
+      'src/loweredRefusal.ts',
       'src/loweredScreen.ts',
       'src/loweredTable.ts',
       // The plain Option forms, the one recogniser the shared equality kernel reads too (#903).

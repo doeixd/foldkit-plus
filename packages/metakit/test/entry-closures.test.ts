@@ -105,7 +105,7 @@ const entries = [
     // the refusal of two rows of one key are evaluation's (`keyRow.ts`, #900), and `loweredBase.ts`
     // names the one marker of a key left out (`absent.ts`, a leaf of one symbol, #887).
     excludes: [
-      /^(?!(?:loweredObserved\w*|loweredBase|loweredScreen|loweredOption|loweredTable|keyedTable|keyedTree|keyedIndex|keyRow|platform|portable|plainOption|absent)\.ts$)/,
+      /^(?!(?:loweredObserved\w*|loweredBase|loweredKey|loweredRefusal|loweredScreen|loweredOption|loweredTable|keyedTable|keyedTree|keyedIndex|keyRow|platform|portable|plainOption|absent)\.ts$)/,
     ],
   },
   { entry: './graph', excludes: [...inMemory, /^graph\/readiness\.ts$/] },

@@ -284,8 +284,8 @@ export default [
     name: "key a Key.by list's written row by its field (row 232)",
     edits: [
       {
-        file: rows,
-        find: '  if (list.structured !== undefined) {\n',
+        file: '../src/loweredKey.ts',
+        find: '  if (by.structured !== undefined) {\n',
         replace: '  if (false) {\n',
       },
     ],
@@ -295,9 +295,10 @@ export default [
     name: "drop a Key.by list's declaration on an append (row 232)",
     edits: [
       {
-        file: rows,
-        find: '...appended(list, key, row), list.structured)',
-        replace: '...appended(list, key, row))',
+        file: '../src/loweredRows.ts',
+        find: 'return tableOf(list, appended(list, key, row))',
+        replace:
+          'return tableOf({ ...list, structured: undefined } as never, appended(list, key, row))',
       },
     ],
     tests,
@@ -306,9 +307,10 @@ export default [
     name: "drop a Key.by list's declaration on a replace (row 232)",
     edits: [
       {
-        file: rows,
-        find: '...replacedAt(list, ord, key, next, row), list.structured)',
-        replace: '...replacedAt(list, ord, key, next, row))',
+        file: '../src/loweredRows.ts',
+        find: 'return tableOf(list, replacedAt(list, ord, key, next, row))',
+        replace:
+          'return tableOf({ ...list, structured: undefined } as never, replacedAt(list, ord, key, next, row))',
       },
     ],
     tests,
@@ -317,9 +319,9 @@ export default [
     name: "drop a Key.by list's declaration on a remove (row 232)",
     edits: [
       {
-        file: rows,
-        find: '...removedAt(list, ord, key), list.structured)',
-        replace: '...removedAt(list, ord, key))',
+        file: '../src/loweredRows.ts',
+        find: 'tableOf(list, removedAt(list, ord, key))',
+        replace: 'tableOf({ ...list, structured: undefined } as never, removedAt(list, ord, key))',
       },
     ],
     tests,
@@ -328,9 +330,9 @@ export default [
     name: "drop a Key.by list's declaration on a rebuild (row 232)",
     edits: [
       {
-        file: rows,
-        find: '...partsOf(keys, rows), by.structured)',
-        replace: '...partsOf(keys, rows))',
+        file: '../src/keyedTable.ts',
+        find: 'return new KeyedTable(by.keyField, parts[0], parts[1], by.structured)',
+        replace: 'return new KeyedTable(by.keyField, parts[0], parts[1])',
       },
     ],
     tests,

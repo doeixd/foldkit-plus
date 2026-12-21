@@ -35,7 +35,7 @@ export default [
   edit(
     'H2: lowerRecordValues skips fieldHoldOfSpec check on Rec.make',
     '../src/compileNode.ts',
-    'const holdMeta = entry === undefined ? undefined : fieldHoldOfSpec(entry)',
+    'const holdMeta = entry?.hold',
     'const holdMeta = undefined',
   ),
   edit(

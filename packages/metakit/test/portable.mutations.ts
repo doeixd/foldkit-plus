@@ -55,7 +55,7 @@ export default [
     name: 'the lowered runtime refuses a NUL in words of its own',
     edits: [
       {
-        file: '../src/loweredBase.ts',
+        file: '../src/loweredRefusal.ts',
         find: "new Refusal('unportable', at, NUL_REFUSED)",
         replace: "new Refusal('unportable', at, 'text holding a NUL')",
       },

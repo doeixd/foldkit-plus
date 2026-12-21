@@ -292,7 +292,7 @@ export default [
         file: './seams-map.test.ts',
         find: sourcesAnchor,
         replace: edit(
-          'loweredScreen.ts',
+          'loweredKey.ts',
           "import { distinctKeys, duplicateKey, type KeyRefusals, scalarKey } from './keyRow.js'",
           "import { distinctKeys, duplicateKey, type KeyRefusals } from './keyRow.js'",
         ),

@@ -1,30 +1,16 @@
 /**
  * What a lowered step's runtime refuses before it compares or reads a value:
- * text holding a NUL, a NaN, an Option held as an accessor, and a key no row
- * may hold, with the reads of an Option's payload and a `Match`'s subject that
- * apply those screens. It imports `loweredBase`, `loweredOption`, `platform.ts`
- * and `portable.ts`.
+ * text holding a NUL, a NaN and an Option held as an accessor, with the reads of an Option's payload and a `Match`'s subject that
+ * apply those screens. A row's key is `loweredKey.ts`'s.
  */
-import {
-  equalMethod,
-  ill,
-  isPlain,
-  isRefusal,
-  isSetObject,
-  Refusal,
-  tableRows,
-  toOption,
-  unordered,
-  unportable,
-} from './loweredBase.js'
-import { distinctKeys, duplicateKey, type KeyRefusals, scalarKey } from './keyRow.js'
+import { equalMethod, isPlain, isSetObject, tableRows, toOption } from './loweredBase.js'
+import { accessorRefusal, Refusal, unordered, unportable } from './loweredRefusal.js'
 import type { EffectOptions } from './loweredCopy.js'
 import { effectOption, optionOf } from './loweredOption.js'
 import type { OptionRead } from './plainOption.js'
 import {
   create,
   dateTime,
-  hasOwn,
   isArray,
   isFiniteNumber,
   marks,
@@ -36,15 +22,6 @@ import {
   setItems,
 } from './platform.js'
 import { hasNul, wellFormed } from './portable.js'
-import type { RefusalReason } from './refusalReasons.js'
-
-/** The refusal of an Option whose tag or held value is an accessor, which no reader runs. */
-const accessorRefusal = (at: string): Refusal =>
-  new Refusal(
-    'unsupported',
-    at,
-    'an Option whose tag or value is an accessor, which no reader runs',
-  )
 
 /** What `option` holds as a read gives it: null for a `None`; refused where reading it would run an accessor. */
 export const heldOf = (at: string, option: OptionRead): unknown => {
@@ -203,64 +180,6 @@ const refusedParts = (
 /** What both kernels say of a value equality has no meaning for (`nodeText.OUTSIDE_EQUALITY`). */
 const OUTSIDE_EQUALITY =
   'a value of no kind equality compares (a Map, a typed array, a class instance)'
-
-/** How the lowered runtime refuses a scalar key no row may hold (`keyRow.scalarKey`). */
-const keyRefusals: KeyRefusals<Refusal> = {
-  text: text => (hasNul(text) ? unportable('keyed') : wellFormed(text)),
-  nan: () => unordered('keyed'),
-  notScalar: value => ill('keyed', 'a scalar key', value),
-}
-
-/** What a key field holds as evaluation reads it (`nodeOps.readable`): an Effect `Option`'s value, null for a `None`. */
-const keyRead = (raw: unknown): unknown => {
-  const option = typeof raw === 'object' && raw !== null ? effectOption(raw) : undefined
-  if (option === undefined) return raw
-  switch (option.read) {
-    case 'none':
-      return null
-    case 'some':
-      return option.held
-    case 'accessor':
-      return accessorRefusal('keyed')
-  }
-}
-
-/** A key as a keyed list compares it (`keyRow.scalarKey`), or the refusal of one no row may hold; null for null. */
-export const keyFrom = (raw: unknown): unknown => {
-  const value = keyRead(raw)
-  return isRefusal(value) ? value : scalarKey(value, keyRefusals)
-}
-
-/** The lowered refusal whose parts evaluation's kernel gives (`keyRow`). */
-export const refusalFrom = (parts: {
-  readonly reason: RefusalReason
-  readonly at: string
-  readonly detail: string
-}): Refusal => new Refusal(parts.reason, parts.at, parts.detail)
-
-/** The refusal of two rows that would hold `key` on `field` (`keyRow.duplicateKey`). */
-export const duplicate = (field: string, key: unknown): Refusal =>
-  refusalFrom(duplicateKey(field, key))
-
-/** The key of each of `rows` by `keyOf`, as a keyed table holds them (`keyRow.distinctKeys`); throws the refusal of a key two rows read. */
-export const keysOf = (
-  field: string,
-  rows: ReadonlyArray<unknown>,
-  keyOf: (row: unknown) => unknown,
-): ReadonlyArray<unknown> => {
-  const keys = distinctKeys(field, rows, keyOf, isRefusal)
-  if (isRefusal(keys)) throw keys
-  if (!isArray(keys)) throw refusalFrom(keys)
-  return keys
-}
-
-/** The key `row` holds at its own `field`, as a keyed table keys it, or the refusal of one no row may hold. */
-export const rowKey = (row: unknown, field: string): unknown =>
-  keyFrom(
-    row !== null && typeof row === 'object' && hasOwn(row, field)
-      ? (row as Record<string, unknown>)[field]
-      : undefined,
-  )
 
 export const screenEquality = (at: string, values: ReadonlyArray<unknown>): void => {
   for (let index = 0; index < values.length; index++) {

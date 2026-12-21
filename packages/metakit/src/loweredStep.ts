@@ -7,8 +7,7 @@ import {
   ABSENT,
   Blocked,
   format,
-  ill,
-  type Refusal,
+  isBlocked,
   refusalOf,
   shown,
   tableRows,
@@ -16,11 +15,25 @@ import {
   type Outcome,
   type Why,
 } from './loweredBase.js'
+import { ill, type Refusal } from './loweredRefusal.js'
 import { keyOf } from './loweredRows.js'
-import { duplicate, rowKey } from './loweredScreen.js'
-import { asText, descriptorOf, hasOwn } from './platform.js'
+import { duplicate, rowKey } from './loweredKey.js'
+import {
+  asJson,
+  asText,
+  descriptorOf,
+  hasOwn,
+  isArray,
+  listOf,
+  matches,
+  put as putAt,
+  same,
+  sliced,
+  some,
+} from './platform.js'
 
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/
+const deleteOwn = Reflect.deleteProperty // at load: captured so runtime Reflect tampering cannot break key deletion
 
 const store = (
   current: unknown,
@@ -34,16 +47,16 @@ const store = (
   // A key the write's plan leaves out (`Absence`) is deleted, as the step's `putAt` deletes it.
   if (value === ABSENT && index === target.length - 1) {
     const next = { ...base }
-    Reflect.deleteProperty(next, key)
+    deleteOwn(next, key)
     return next
   }
   const child =
     index === target.length - 1
       ? value
-      : store(Object.hasOwn(base, key) ? base[key] : undefined, target, index + 1, value)
-  if (Array.isArray(current) && ARRAY_INDEX.test(key) && Number(key) <= current.length) {
-    const next = [...current]
-    next[Number(key)] = child
+      : store(hasOwn(base, key) ? base[key] : undefined, target, index + 1, value)
+  if (isArray(current) && matches(ARRAY_INDEX, key) && +key <= current.length) {
+    const next = listOf<unknown>(current)
+    putAt(next, +key, child)
     return next
   }
   return { ...base, [key]: child }
@@ -61,25 +74,25 @@ export const put = <State>(state: State, target: ReadonlyArray<string>, value: u
   if (target.length === 0) {
     if (value === ABSENT) throw new Blocked(target, 'cannot be deleted: write the whole value')
     // cast: the whole state written is the state the transition's writes give
-    return Object.is(state, value) ? state : (value as State)
+    return same(state, value) ? state : (value as State)
   }
   let current: unknown = state
   for (let index = 0; index < target.length - 1; index++) {
     const key = target[index]!
     current =
-      current !== null && typeof current === 'object' && Object.hasOwn(current, key)
+      current !== null && typeof current === 'object' && hasOwn(current, key)
         ? (current as Record<string, unknown>)[key]
         : undefined
     if (current === null || current === undefined)
       throw new Blocked(
         target,
-        `is under "${format(target.slice(0, index + 1))}", which holds no value: write the whole value`,
+        `is under "${format(sliced(target, 0, index + 1))}", which holds no value: write the whole value`,
       )
   }
   const last = target[target.length - 1]!
-  const owned = current !== null && typeof current === 'object' && Object.hasOwn(current, last)
+  const owned = current !== null && typeof current === 'object' && hasOwn(current, last)
   if (!owned && (value === null || value === ABSENT)) return state
-  if (owned && Object.is((current as Record<string, unknown>)[last], value)) return state
+  if (owned && same((current as Record<string, unknown>)[last], value)) return state
   // cast: a write copies `state`'s own shape with one value replaced
   return store(state, target, 0, value) as State
 }
@@ -91,23 +104,23 @@ const heldTag = (
   tag: string,
 ): { tag: unknown } | undefined => {
   let current = state
-  for (const key of at) {
+  for (let each = 0; each < at.length; each++) {
+    const key = at[each]!
     const rows = tableRows(current)
     if (rows !== undefined) {
-      if (!ARRAY_INDEX.test(key)) return undefined
-      const index = Number(key)
+      if (!matches(ARRAY_INDEX, key)) return undefined
+      const index = +key
       if (index >= rows.length) return undefined
       current = rows[index]
       continue
     }
-    if (current === null || typeof current !== 'object' || !Object.hasOwn(current, key))
-      return undefined
+    if (current === null || typeof current !== 'object' || !hasOwn(current, key)) return undefined
     current = (current as Record<string, unknown>)[key]
   }
   if (current === null || current === undefined) return undefined
   return {
     tag:
-      typeof current === 'object' && Object.hasOwn(current, tag)
+      typeof current === 'object' && hasOwn(current, tag)
         ? (current as Record<string, unknown>)[tag]
         : undefined,
   }
@@ -122,7 +135,7 @@ export const keepsTag = (
   tag: string,
 ): void => {
   const held = heldTag(before, at, tag)
-  if (held !== undefined && !Object.is(held.tag, value))
+  if (held !== undefined && !same(held.tag, value))
     throw new Blocked(
       target,
       `changes the variant of "${format(at)}" from ${shown(held.tag)} to ${shown(value)}: write the whole value`,
@@ -138,14 +151,17 @@ export const variant = (
   allowed: ReadonlyArray<unknown>,
 ): void => {
   const held = heldTag(before, at, tag)
-  if (held === undefined || allowed.some(each => Object.is(each, held.tag))) return
+  if (held === undefined || some(allowed, each => same(each, held.tag))) return
+  let names = ''
+  for (let each = 0; each < allowed.length; each++)
+    names += `${each === 0 ? '' : ', '}${asJson(allowed[each])}`
   const owners =
     allowed.length === 0
       ? 'a field of no variant'
-      : `a field of the variant${allowed.length > 1 ? 's' : ''} ${allowed.map(each => JSON.stringify(each)).join(', ')} only`
+      : `a field of the variant${allowed.length > 1 ? 's' : ''} ${names} only`
   throw new Blocked(
     target,
-    `is ${owners}, and "${format(at)}" holds the variant ${JSON.stringify(held.tag)}: write the whole value`,
+    `is ${owners}, and "${format(at)}" holds the variant ${asJson(held.tag)}: write the whole value`,
   )
 }
 
@@ -171,7 +187,8 @@ export const eachGuard = (
   let matched: unknown
   let count = 0
   let refused: Refusal | undefined
-  for (const row of elements) {
+  for (let each = 0; each < elements.length; each++) {
+    const row = elements[each]
     let hit: unknown
     try {
       hit = matches(row)
@@ -195,7 +212,7 @@ export const guardRefused = (error: unknown): Outcome<never, never> => ({
 
 /** What a write, an emitted value or a row machine's step that threw gives. */
 export const refused = (error: unknown): Outcome<never, never> => {
-  if (error instanceof Blocked)
+  if (isBlocked(error))
     return { ok: false, why: { _tag: 'Unwritable', target: error.target, detail: error.detail } }
   const refusal = refusalOf(error)
   return {
@@ -272,6 +289,7 @@ export const dispatched = <A>(
   const no = (why: MessageWhy): Dispatched<A> => ({ ok: false, why })
   if (message === null || typeof message !== 'object') return no(unknownTag(''))
   try {
+    // reads the chain: an inherited `supplied` is refused too
     if ('supplied' in message) return no({ _tag: 'Supplied' })
   } catch {
     return no(unreadable('Supplied'))

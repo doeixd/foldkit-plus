@@ -2,7 +2,8 @@
 import type { StructuredKey } from './keySelection.js'
 import type { Keyed } from './keyed.js'
 import { entryAt, isTable } from './keyedTable.js'
-import { ABSENT, ill, Refusal, refusalOf } from './loweredBase.js'
+import { ABSENT, refusalOf } from './loweredBase.js'
+import { ill, Refusal } from './loweredRefusal.js'
 import { elementOf, is } from './loweredOps.js'
 import { screened, setRefusal } from './loweredScreen.js'
 import { isArray, isFiniteNumber, isInteger, isSafeInteger } from './platform.js'
@@ -10,6 +11,7 @@ import { isArray, isFiniteNumber, isInteger, isSafeInteger } from './platform.js
 type StructuredTable = Keyed<unknown> & { readonly structured: StructuredKey }
 
 const tableOf = (value: unknown, id: string): StructuredTable => {
+  // reads the chain: `rebuild` is a method of `Keyed`'s frozen prototype
   if (!isTable(value) || value.structured?.id !== id || !('rebuild' in value)) {
     throw ill('keyed', 'a table made from the declared structured key', value)
   }
@@ -36,7 +38,7 @@ export const pin = (source: unknown, id: string, value: () => unknown): unknown 
 }
 
 export const replace = (source: unknown, id: string, key: unknown, row: unknown) =>
-  written(tableOf(source, id).replace(key, row))
+  written(tableOf(source, id).replace(key, row)) // frozen method
 
 export const remove = (source: unknown, id: string, key: unknown) => tableOf(source, id).remove(key)
 
