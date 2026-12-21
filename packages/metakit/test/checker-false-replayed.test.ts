@@ -103,6 +103,11 @@ describe('public checker refutations require reference replay', () => {
             supplied: Option.none(),
             written: Option.none(),
             owners: [],
+            recorded: {
+              input: Option.none(),
+              supplied: Option.none(),
+              state: Option.none(),
+            },
           },
         }
       }

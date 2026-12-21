@@ -122,8 +122,35 @@ const listElements = (source: unknown): ReadonlyArray<unknown> | undefined =>
 export const duplicateKeyRefusal = (element: unknown, keyField: string): Node.Refusal =>
   new Node.Refusal(duplicateKey(keyField, rowKey(element, keyField)))
 
+/**
+ * Check the child's starting-row state admission on `row` before its guard
+ * evaluates, matching direct child step precedence (`State` before `Guard` / `EmitValues`).
+ */
+const checkStartingRow = (
+  rows: Node.Rows,
+  env: unknown,
+  row: unknown,
+  keyField: string,
+  rowWritten: Transition.WrittenStage,
+):
+  | { readonly ok: true; readonly row: unknown }
+  | { readonly ok: false; readonly refusal: Node.Refusal } => {
+  const started = rowWritten.copy(row)
+  if (Result.isSuccess(started)) return { ok: true, row: started.success }
+  const key = Segment.Key({ key: isRecord(row) ? row[keyField] : undefined })
+  const list = listOf(rows, env)
+  return {
+    ok: false,
+    refusal: wrapRefused(
+      new Refused({
+        why: underRow(started.failure.why, [...list.place, key], list.target),
+      }),
+    ),
+  }
+}
+
 /** Guard fold for `Machine.each`: see module documentation. */
-export const eachGuardFold = (keyField: string): Node.Fold =>
+export const eachGuardFold = (keyField: string, rowWritten?: Transition.WrittenStage): Node.Fold =>
   ownFold(
     'Machine.each',
     Object.assign(
@@ -146,6 +173,11 @@ export const eachGuardFold = (keyField: string): Node.Fold =>
               if (Option.isSome(key)) {
                 const found = source.get(key.value)
                 if (Option.isNone(found)) return false
+                if (rowWritten !== undefined) {
+                  const checked = checkStartingRow(rows, env, found.value, keyField, rowWritten)
+                  if (!checked.ok) return checked.refusal
+                  return run(where.then, withEach(env, checked.row, rows.binder))
+                }
                 return run(where.then, withEach(env, found.value, rows.binder))
               }
             }
@@ -174,6 +206,11 @@ export const eachGuardFold = (keyField: string): Node.Fold =>
           }
           if (matchRefusal !== undefined) return matchRefusal
           if (matchCount === 0) return false
+          if (rowWritten !== undefined) {
+            const checked = checkStartingRow(rows, env, matched, keyField, rowWritten)
+            if (!checked.ok) return checked.refusal
+            return run(where.then, withEach(env, checked.row, rows.binder))
+          }
           return run(where.then, withEach(env, matched, rows.binder))
         },
         judge: <T>(

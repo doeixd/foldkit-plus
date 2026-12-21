@@ -212,7 +212,7 @@ const stages = <State, Input, Emit, Supplied>(
         break
       }
       case 'State': {
-        // A transition loaded from records keeps no Schema to copy by, and checks nothing.
+        // Only a transition constructed without any state stage skips copying and checking state.
         if (Option.isNone(transition.keeps.written)) break
         const copied = transition.keeps.written.value.copy(state)
         if (Result.isFailure(copied)) return Result.fail(copied.failure)
@@ -296,11 +296,11 @@ interface Notice<State, Input, Supplied> {
 
 /**
  * An input or supplied value as the step reads it, or its refusal: by its
- * Schema's whole check where the transition keeps one, which gives the copy
- * it checked, then by the check recorded from the Schema, which the step
- * keeps to. A transition loaded from records keeps no Schema to copy by, so
- * its check reads the value as given, and a read that throws refuses the
- * step as `Unreadable` at `stage`.
+ * whole check (from a live Schema or a loaded definition's recorded check)
+ * where the transition keeps one, which gives the copy it checked, then by
+ * the check recorded from the Schema. Where no whole check is kept, the
+ * recorded check reads the value as given, and a read that throws refuses
+ * the step as `Unreadable` at `stage`.
  */
 export const admission = (
   whole: Option.Option<WholeCheck>,
@@ -358,6 +358,7 @@ const guardRefusal = (answer: unknown): Refused | undefined => {
   if (answer === false || answer === null || answer === undefined) {
     return new Refused({ why: Why.Guard({ answer: answer ?? null }) })
   }
+  if (isRefusal(answer) && isRefused(answer.cause)) return answer.cause
   const refusal = isRefusal(answer) ? answer : illTyped('transition guard', 'a boolean', answer)
   return new Refused({ why: Why.GuardRefused({ refusal }) })
 }

@@ -103,8 +103,8 @@ export default [
     edits: [
       {
         file: load,
-        find: '  written: Option.some(keptStage(kept.map(({ at, check }) => [check, at] as const))),\n',
-        replace: '  written: Option.none(),\n',
+        find: '    written: Option.some(written),\n',
+        replace: '    written: Option.none(),\n',
       },
     ],
     tests,

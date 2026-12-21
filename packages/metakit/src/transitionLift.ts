@@ -13,7 +13,7 @@ import * as Path from './path.js'
 import type { Path as PathType } from './path.js'
 import { rootOf } from './pathRoot.js'
 import { assemble } from './transitionAssemble.js'
-import { preserveAdmission } from './transitionPreserve.js'
+import { shiftRecorded } from './transitionPreserve.js'
 import { recorded } from './transitionRecorded.js'
 import {
   type EmitSpec,
@@ -244,6 +244,7 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServ
   }
   // When lifted over `Path.of` or `Path.make` without an outer state Schema, shift and keep
   // the child's own variant checks and write holds instead of discarding them.
+  const shiftedRecorded = shiftRecorded(transition.keeps.recorded, path.segments)
   if (Option.isNone(parts.stateSchema)) {
     return recorded<Outer, Input, Emit, Supplied, InputServices>({
       ...parts,
@@ -256,6 +257,7 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServ
           at: [...path.segments, ...at],
           check,
         })),
+        recorded: shiftedRecorded,
       },
       writes: Object.freeze(
         parts.writes.map((write, index): TransitionWrite<Outer, Input, unknown, Supplied> => {
@@ -272,6 +274,8 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServ
       ),
     })
   }
-  const base = assemble<Outer, Input, Emit, Supplied, InputServices>(parts)
-  return preserveAdmission(transition, base, { at: path.segments })
+  return assemble<Outer, Input, Emit, Supplied, InputServices>({
+    ...parts,
+    keeps: { recorded: shiftedRecorded },
+  })
 }

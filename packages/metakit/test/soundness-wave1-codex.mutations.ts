@@ -1,6 +1,6 @@
 /**
  * Mutations verifying that `soundness-wave1-codex.test.ts` catches regressions
- * across Codex Wave 1 findings H1, H2, H3, H4, and M1.
+ * across Codex Wave 1 findings H1–H4, M1, and confirming review High 1–3 & Mediums 1–2.
  *
  * Run: `pnpm mutate packages/metakit/test/soundness-wave1-codex.mutations.ts`
  */
@@ -10,18 +10,60 @@ const preserve = '../src/transitionPreserve.ts'
 const lift = '../src/transitionLift.ts'
 const states = '../src/machineMakeStates.ts'
 const each = '../src/machineEach.ts'
+const eachFold = '../src/machineEachFold.ts'
 const eachInput = '../src/machineEachInput.ts'
 const load = '../src/interpreterLoad.ts'
+const step = '../src/transitionStep.ts'
 
 export default [
-  // H1: Transition.assemble write-target disjointness
+  // H1 & Confirm High 1: Transition.assemble read-once snapshot & write-target disjointness
   {
     name: 'H1: Transition.assemble skips writeTargetsProblem check',
     edits: [
       {
         file: assemble,
-        find: '  const targetProblem = writeTargetsProblem(parts.writes.map(write => write.target))\n  if (Option.isSome(targetProblem)) {\n    throw new Error(`[metakit] Transition.assemble: ${targetProblem.value}`)\n  }',
+        find: '  const targetProblem = writeTargetsProblem(writes.map(write => write.target))\n  if (Option.isSome(targetProblem)) {\n    throw new Error(`[metakit] Transition.assemble: ${targetProblem.value}`)\n  }',
         replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Confirm H1: Transition.assemble re-reads parts.writes instead of using snapshotted writes',
+    edits: [
+      {
+        file: assemble,
+        find: '    writes: writes.map(write => {',
+        replace: '    writes: parts.writes.map(write => {',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Confirm H1: Transition.assemble skips freezing/copying write target arrays (target getter)',
+    edits: [
+      {
+        file: assemble,
+        find: 'const snapshotStrings = (items: ReadonlyArray<string>): ReadonlyArray<string> =>\n  Object.freeze(Array.from(items, segment => segment))',
+        replace:
+          'const snapshotStrings = (items: ReadonlyArray<string>): ReadonlyArray<string> => items',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Confirm H1: Transition.assemble and recorded keep mutable caller target array',
+    edits: [
+      {
+        file: assemble,
+        find: 'const snapshotStrings = (items: ReadonlyArray<string>): ReadonlyArray<string> =>\n  Object.freeze(Array.from(items, segment => segment))',
+        replace:
+          'const snapshotStrings = (items: ReadonlyArray<string>): ReadonlyArray<string> => items',
+      },
+      {
+        file: '../src/transitionRecorded.ts',
+        find: 'const target = Object.freeze(Array.from(write.target, segment => segment))',
+        replace: 'const target = write.target',
       },
     ],
     tests,
@@ -55,9 +97,9 @@ export default [
     edits: [
       {
         file: eachInput,
-        find: '      return {\n        schema: Option.none(),\n        nested: true,\n        recorded: { accepts: placedAccepts, keeps: placedKeeps },\n      }',
+        find: '      return {\n        schema: Option.none(),\n        nested: true,\n        recorded: Object.freeze({ accepts: placedAccepts, keeps: placedKeeps }),\n      }',
         replace:
-          '      return {\n        schema: Option.none(),\n        nested: true,\n        recorded: { accepts: placedAccepts, keeps: Option.none() },\n      }',
+          '      return {\n        schema: Option.none(),\n        nested: true,\n        recorded: Object.freeze({ accepts: placedAccepts, keeps: Option.none() }),\n      }',
       },
     ],
     tests,
@@ -67,26 +109,26 @@ export default [
     edits: [
       {
         file: eachInput,
-        find: '    return {\n      schema: Option.none(),\n      nested: false,\n      recorded: { accepts: placedAccepts, keeps: placedKeeps },\n    }',
+        find: '    return {\n      schema: Option.none(),\n      nested: false,\n      recorded: Object.freeze({ accepts: placedAccepts, keeps: placedKeeps }),\n    }',
         replace:
-          '    return {\n      schema: Option.none(),\n      nested: false,\n      recorded: { accepts: placedAccepts, keeps: Option.none() },\n    }',
+          '    return {\n      schema: Option.none(),\n      nested: false,\n      recorded: Object.freeze({ accepts: placedAccepts, keeps: Option.none() }),\n    }',
       },
     ],
     tests,
   },
   {
-    name: 'H2: Machine.each skips preserveAdmission on assembled transition',
+    name: 'H2: Machine.each drops recorded input/supplied admission when assembling',
     edits: [
       {
         file: each,
-        find: '  return preserveAdmission(transition, base, {\n    keepState: false,\n    ...(placedInput.recorded === undefined ? {} : { input: placedInput.recorded }),\n  })',
-        replace: '  return base',
+        find: '    keeps: { recorded: recordedAdmission },',
+        replace: '',
       },
     ],
     tests,
   },
   {
-    name: 'H2: Machine.each skips keepingRows when child has recorded-only stricter state owners',
+    name: 'H2: Machine.each skips row checks when child has recorded-only stricter state owners',
     edits: [
       {
         file: each,
@@ -97,9 +139,55 @@ export default [
     tests,
   },
 
+  // Confirm High 3: Machine.each starting-row state admission before guard/emits
+  {
+    name: 'Confirm H3: Machine.each omits rowWritten from eachGuardFold (skips starting-row check on 0-write / unchanged / guard)',
+    edits: [
+      {
+        file: each,
+        find: '    rowsOver(eachGuardFold(key, rowWritten), listNode, { where: elementCond, binder }),',
+        replace: '    rowsOver(eachGuardFold(key), listNode, { where: elementCond, binder }),',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Confirm H3: eachGuardFold skips checkStartingRow on held Keyed lists',
+    edits: [
+      {
+        file: eachFold,
+        find: '                if (rowWritten !== undefined) {\n                  const checked = checkStartingRow(rows, env, found.value, keyField, rowWritten)\n                  if (!checked.ok) return checked.refusal\n                  return run(where.then, withEach(env, checked.row, rows.binder))\n                }',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Confirm H3: eachGuardFold skips checkStartingRow on plain arrays',
+    edits: [
+      {
+        file: eachFold,
+        find: '          if (rowWritten !== undefined) {\n            const checked = checkStartingRow(rows, env, matched, keyField, rowWritten)\n            if (!checked.ok) return checked.refusal\n            return run(where.then, withEach(env, checked.row, rows.binder))\n          }',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Confirm H3: guardRefusal does not unwrap cause Refused (turns Why.State into GuardRefused)',
+    edits: [
+      {
+        file: step,
+        find: '  if (isRefusal(answer) && isRefused(answer.cause)) return answer.cause\n',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+
   // H3: Declared-state placement guard update preserves admission
   {
-    name: 'H3: insideState re-assembles through assemble instead of withGuard',
+    name: 'H3: insideState re-assembles without recorded keeps instead of withGuard',
     edits: [
       {
         file: states,
@@ -109,7 +197,8 @@ export default [
       {
         file: states,
         find: '    withGuard(\n      transition,\n      wrap(',
-        replace: '    assemble({\n      ...transition,\n      when: wrap(',
+        replace:
+          '    assemble({\n      stateSchema: transition.stateSchema,\n      inputSchema: transition.inputSchema,\n      suppliedSchema: transition.suppliedSchema,\n      carried: transition.carried,\n      writes: transition.writes,\n      emits: transition.emits,\n      ensures: transition.ensures,\n      when: wrap(',
       },
       {
         file: states,
@@ -120,14 +209,37 @@ export default [
     tests,
   },
 
-  // H4: Binding and lifting preserve and shift recorded state ownership
+  // H4 & Confirm High 2: stateSchema getter & keeps.recorded preservation across assemble/bind/lift
   {
-    name: 'H4: preserveAdmission drops recorded-only state owners',
+    name: 'Confirm H2: Transition.assemble re-reads parts.stateSchema in keepsOf instead of snapshot',
     edits: [
       {
-        file: preserve,
-        find: '  const extraOwners =\n    options?.keepState === false ? [] : source.keeps.owners.slice(liveOwnerCount(source))',
-        replace: '  const extraOwners: ReadonlyArray<(typeof source.keeps.owners)[number]> = []',
+        file: assemble,
+        find: '    keeps: keepsOf({ stateSchema, inputSchema, suppliedSchema, carried, recorded: rec }),',
+        replace:
+          '    keeps: keepsOf({ stateSchema: parts.stateSchema, inputSchema, suppliedSchema, carried, recorded: rec }),',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Confirm H2: Transition.assemble drops keeps.recorded during reassembly',
+    edits: [
+      {
+        file: assemble,
+        find: '  const rec = snapshotRecorded(parts.keeps)',
+        replace: '  const rec = recordedNone',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Confirm H2: snapshotRecorded accepts empty owners in recorded.state',
+    edits: [
+      {
+        file: assemble,
+        find: '          return owners.length === 0\n            ? Option.none()\n            : Option.some(Object.freeze({ written, owners }))',
+        replace: '          return Option.some(Object.freeze({ written, owners }))',
       },
     ],
     tests,
@@ -160,8 +272,8 @@ export default [
     edits: [
       {
         file: lift,
-        find: '  return preserveAdmission(transition, base, { at: path.segments })',
-        replace: '  return preserveAdmission(transition, base)',
+        find: '  const shiftedRecorded = shiftRecorded(transition.keeps.recorded, path.segments)',
+        replace: '  const shiftedRecorded = transition.keeps.recorded',
       },
     ],
     tests,

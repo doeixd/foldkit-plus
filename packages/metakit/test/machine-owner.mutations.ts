@@ -34,8 +34,8 @@ export default [
     edits: [
       {
         file: '../src/machineEach.ts',
-        find: '  const fold = parentKeeps\n',
-        replace: '  const fold = true\n',
+        find: '  const fold =\n    rowWritten === undefined\n',
+        replace: '  const fold =\n    true\n',
       },
     ],
     tests,
@@ -70,6 +70,7 @@ export default [
         file: '../src/machineEachFold.ts',
         find: '[...list.place, key], list.target',
         replace: '[key], list.target',
+        all: true,
       },
     ],
     tests,

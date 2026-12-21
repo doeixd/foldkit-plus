@@ -172,7 +172,8 @@ export interface WrittenStage {
  * and supplied values', and the `Written` stage, which checks each Schema it
  * keeps at its place after the writes, the bound one at the root first, then
  * the carried ones in placement order. A transition loaded from a
- * definition's records keeps none, so its page carries no `Written` stage.
+ * definition's records keeps its recorded checks in `recorded` alongside the
+ * live stages, so reassembly and transforms preserve them without live Schemas.
  */
 export interface Keeps {
   readonly input: Option.Option<WholeCheck>
@@ -184,6 +185,21 @@ export interface Keeps {
    * stage without Effect's Schema lowers (`Compile`), so it loads no Schema reader.
    */
   readonly owners: ReadonlyArray<{ readonly at: ReadonlyArray<string>; readonly check: Check }>
+  /** Recorded admission obligations not backed by a live Schema on this transition. */
+  readonly recorded: {
+    readonly input: Option.Option<{
+      readonly accepts: Check
+      readonly keeps: Option.Option<WholeCheck>
+    }>
+    readonly supplied: Option.Option<{
+      readonly accepts: Check
+      readonly keeps: Option.Option<WholeCheck>
+    }>
+    readonly state: Option.Option<{
+      readonly written: WrittenStage
+      readonly owners: ReadonlyArray<{ readonly at: ReadonlyArray<string>; readonly check: Check }>
+    }>
+  }
 }
 
 /** What a step requires of its input and supplied values, read from their Schemas when the transition was assembled. */

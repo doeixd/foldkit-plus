@@ -306,8 +306,9 @@ export default [
     edits: [
       {
         file: '../src/transitionAssemble.ts',
-        find: '    owners: owed.map(({ schema, at }) => ({ at, check: checkOf(schema) })),',
-        replace: '    owners: [],',
+        find: '  const liveOwners = owed.map(({ schema, at }) => ({ at, check: checkOf(schema) }))',
+        replace:
+          '  const liveOwners: ReadonlyArray<{ readonly at: ReadonlyArray<string>; readonly check: Check }> = []',
       },
     ],
     tests: readers,

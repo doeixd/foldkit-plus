@@ -17,6 +17,12 @@ export default [
     edits: [
       {
         file: assemble,
+        find: "      return Object.freeze({ _tag: 'WriteEquation' as const, target, value })",
+        replace:
+          "      return Object.freeze({ ...write, _tag: 'WriteEquation' as const, target, value })",
+      },
+      {
+        file: assemble,
         find: '        _tag: write._tag,\n        target: write.target,\n        value: write.value,',
         replace: '        ...write,',
       },
@@ -30,7 +36,7 @@ export default [
     edits: [
       {
         file: assemble,
-        find: '  if (Option.isNone(parts.stateSchema) && parts.carried.length === 0) {',
+        find: '  if (Option.isNone(stateSchema) && carried.length === 0 && Option.isNone(rec.state)) {',
         replace: '  if (false) {',
       },
     ],
@@ -65,8 +71,8 @@ export default [
     edits: [
       {
         file: load,
-        find: "  input: Option.some(admittedStage(accepts.input, 'Input')),",
-        replace: '  input: Option.none(),',
+        find: "  const input = Option.some(admittedStage(accepts.input, 'Input'))",
+        replace: '  const input = Option.none()',
       },
     ],
     tests,
@@ -76,8 +82,8 @@ export default [
     edits: [
       {
         file: load,
-        find: "  supplied: Option.some(admittedStage(accepts.supplied, 'Supplied')),",
-        replace: '  supplied: Option.none(),',
+        find: "  const supplied = Option.some(admittedStage(accepts.supplied, 'Supplied'))",
+        replace: '  const supplied = Option.none()',
       },
     ],
     tests,
@@ -109,8 +115,8 @@ export default [
     edits: [
       {
         file: machineTypes,
-        find: '  const assembled = preserveAdmission(arm, base)',
-        replace: '  const assembled = base',
+        find: '    ensures: arm.ensures,\n    keeps: arm.keeps,\n  })',
+        replace: '    ensures: arm.ensures,\n  })',
       },
     ],
     tests,

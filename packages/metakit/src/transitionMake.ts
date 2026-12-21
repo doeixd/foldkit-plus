@@ -175,13 +175,20 @@ const closed = (node: Node.Node, what: string, env = roots): Node.Node => {
   return node
 }
 
-/** The writes of one transition, checked: no target twice, and none under another. */
-const checkedWrites = <W extends { readonly target: ReadonlyArray<string> }>(
-  writes: ReadonlyArray<W>,
-): ReadonlyArray<W> => {
-  const problem = writeTargetsProblem(writes.map(write => write.target))
+/** The writes of one transition, snapshotted once and checked: no target twice, and none under another. */
+const checkedWrites = <State, Input, Supplied>(
+  writes: ReadonlyArray<WriteEquation<State, Input, unknown, Supplied>>,
+): ReadonlyArray<WriteEquation<State, Input, unknown, Supplied>> => {
+  const snapped = Object.freeze(
+    Array.from(writes, write => {
+      const target = Object.freeze(Array.from(write.target, segment => segment))
+      const value = write.value
+      return Object.freeze({ _tag: 'WriteEquation' as const, target, value })
+    }),
+  )
+  const problem = writeTargetsProblem(snapped.map(write => write.target))
   if (Option.isSome(problem)) throw new Error(`[metakit] Transition.make ${problem.value}`)
-  return Object.freeze([...writes])
+  return snapped
 }
 
 /**

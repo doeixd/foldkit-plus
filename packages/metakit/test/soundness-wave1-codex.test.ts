@@ -1,14 +1,18 @@
 /**
- * Soundness regressions for the Wave 1 Codex review findings (H1–H4, M1):
- * - H1: `Transition.assemble` rejects overlapping/duplicate write targets before
- *   write metadata is compiled, preventing concrete-vs-checker/prover disagreement.
- * - H2: `Machine.each` preserves loaded child input (flat & nested key collision),
- *   supplied, read-once, and stricter child row state admission.
+ * Soundness regressions for the Wave 1 Codex review findings (H1–H4, M1) and
+ * confirming review findings (Confirm High 1–3, Mediums 1–2):
+ * - H1 / Confirm High 1: `Transition.assemble` snapshots its inputs once into
+ *   owned frozen data, rejects overlapping/duplicate write targets on that
+ *   snapshot, and is immune to flipping getters and post-assembly mutation.
+ * - H2 / Confirm High 3: `Machine.each` preserves loaded child input (flat &
+ *   nested key collision), supplied, read-once, and enforces child starting-row
+ *   state admission before guard/emits regardless of zero writes or unchanged patches.
  * - H3: Declared-state placement (`Machine.states` / `insideState`) updates only
  *   the guard via `withGuard` and preserves loaded admission intact.
- * - H4: Schema-bound lifting (`Transition.lift`) and binding (`Machine.make` /
- *   `withStateSchema`) compose and shift recorded state ownership (`State` and
- *   `Written` stages) at single and multi-level depth.
+ * - H4 / Confirm High 2 & Mediums 1–2: `Keeps.recorded` carries recorded-only
+ *   admission explicitly so `Transition.assemble`, `withStateSchema`, `lift`,
+ *   and `Machine.states` preserve and shift recorded obligations without
+ *   slicing by count or duplicating live checks.
  * - M1: `Interpreter.load` normalizes `definition.keeps` and `definition.accepts`
  *   once so getter-based definitions cannot bypass admission between check and use.
  *
@@ -992,5 +996,620 @@ describe('M1: Interpreter.load reads definition.keeps and definition.accepts onc
       ok: false,
       why: Why.Input(),
     })
+  })
+})
+
+describe('Confirming review High 1: Transition.assemble read-once snapshot of writes and targets', () => {
+  const FlatState = Schema.Struct({ x: Schema.Int, y: Schema.Int })
+  const EmptyInput = Schema.Struct({})
+
+  const writeX1 = Transition.make({
+    state: FlatState,
+    input: EmptyInput,
+    apply: ({ state }) => [Transition.set(state.x, 1)],
+    ensures: ({ next }) => Eq.is(next.x, 1),
+  })
+  const writeX2 = Transition.make({
+    state: FlatState,
+    input: EmptyInput,
+    apply: ({ state }) => [Transition.set(state.x, 2)],
+  })
+  const writeY2 = Transition.make({
+    state: FlatState,
+    input: EmptyInput,
+    apply: ({ state }) => [Transition.set(state.y, 2)],
+  })
+
+  it('fixture 1: disjoint writes first read, duplicates subsequently yields stable disjoint snapshot', async () => {
+    let reads = 0
+    const combined = Transition.assemble({
+      stateSchema: writeX1.stateSchema,
+      inputSchema: writeX1.inputSchema,
+      suppliedSchema: writeX1.suppliedSchema,
+      carried: writeX1.carried,
+      when: writeX1.when,
+      emits: writeX1.emits,
+      ensures: writeX1.ensures,
+      get writes() {
+        return ++reads === 1
+          ? [writeX1.writes[0]!, writeY2.writes[0]!]
+          : [writeX1.writes[0]!, writeX2.writes[0]!]
+      },
+    })
+
+    expect(reads).toBe(1)
+    expect(combined.writes.map(w => w.target)).toEqual([['x'], ['y']])
+    const stepped = Result.getOrThrow(Transition.step(combined, { x: 0, y: 0 }, {}))
+    expect(stepped.state).toEqual({ x: 1, y: 2 })
+    const proved = await run(Prove.transition(FlatState, combined))
+    expect(Verdict.isTrue(proved)).toBe(true)
+  })
+
+  it('fixture 2: target getter changing after validation keeps stable validated target', () => {
+    let targetReads = 0
+    const hostileWrite = {
+      _tag: 'WriteEquation' as const,
+      get target() {
+        return ++targetReads === 1 ? ['y'] : ['x']
+      },
+      value: writeY2.writes[0]!.value,
+    }
+    const combined = Transition.assemble({
+      ...writeX1,
+      writes: [writeX1.writes[0]!, hostileWrite],
+    })
+
+    expect(targetReads).toBe(1)
+    expect(combined.writes.map(w => w.target)).toEqual([['x'], ['y']])
+    const stepped = Result.getOrThrow(Transition.step(combined, { x: 0, y: 0 }, {}))
+    expect(stepped.state).toEqual({ x: 1, y: 2 })
+
+    // Element-index getter on the target array itself is also read once
+    let elemReads = 0
+    const getterTarget: Array<string> = []
+    Object.defineProperty(getterTarget, 0, {
+      enumerable: true,
+      get() {
+        return ++elemReads === 1 ? 'y' : 'x'
+      },
+    })
+    getterTarget.length = 1
+    const combinedElem = Transition.assemble({
+      ...writeX1,
+      writes: [
+        writeX1.writes[0]!,
+        { _tag: 'WriteEquation' as const, target: getterTarget, value: writeY2.writes[0]!.value },
+      ],
+    })
+    expect(elemReads).toBe(1)
+    expect(combinedElem.writes[1]!.target).toEqual(['y'])
+    expect(Result.getOrThrow(Transition.step(combinedElem, { x: 0, y: 0 }, {})).state).toEqual({
+      x: 1,
+      y: 2,
+    })
+  })
+
+  it('fixture 3: mutating target array or writes array after assembly leaves transition unchanged', () => {
+    const mutableTarget = ['y']
+    const mutableWrites = [
+      writeX1.writes[0]!,
+      { _tag: 'WriteEquation' as const, target: mutableTarget, value: writeY2.writes[0]!.value },
+    ]
+    const assembled = Transition.assemble({
+      ...writeX1,
+      writes: mutableWrites,
+    })
+
+    mutableTarget[0] = 'x'
+    mutableTarget.push('nested')
+    mutableWrites.push(writeX2.writes[0]!)
+
+    expect(assembled.writes).toHaveLength(2)
+    expect(assembled.writes[1]!.target).toEqual(['y'])
+    expect(Object.isFrozen(assembled.writes[1]!.target)).toBe(true)
+    const stepped = Result.getOrThrow(Transition.step(assembled, { x: 0, y: 0 }, {}))
+    expect(stepped.state).toEqual({ x: 1, y: 2 })
+  })
+})
+
+describe('Confirming review High 2 & Mediums 1–2: stateSchema getter and keeps.recorded preservation across assemble', () => {
+  const StrictState = Schema.Struct({ x: Schema.Int })
+  const LooseState = Schema.Struct({ x: Schema.Number })
+  const LooseMid = Schema.Struct({ inner: LooseState })
+
+  it('fixture 4: stateSchema present first read, absent subsequently yields stable owner and enforces State', () => {
+    const base = Transition.make({
+      state: StrictState,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.x, 1)],
+    })
+    let reads = 0
+    const assembled = Transition.assemble({
+      inputSchema: base.inputSchema,
+      suppliedSchema: base.suppliedSchema,
+      carried: [],
+      when: base.when,
+      writes: base.writes,
+      emits: base.emits,
+      ensures: base.ensures,
+      get stateSchema() {
+        return ++reads === 1 ? Option.some(StrictState) : Option.none()
+      },
+    })
+
+    expect(reads).toBe(1)
+    expect(Option.isSome(assembled.stateSchema)).toBe(true)
+    expect(Option.isSome(assembled.keeps.written)).toBe(true)
+    expect(assembled.keeps.owners).toHaveLength(1)
+    expect(whyOf(Transition.step(assembled, { x: 1.5 }, {}))).toEqual({
+      ok: false,
+      why: Why.State({ at: [Segment.Field({ name: 'x' })] }),
+    })
+    expect(whyOf(Transition.step(assembled, { x: 2 }, {}))).toEqual({
+      ok: true,
+      state: { x: 1 },
+    })
+
+    // Forged empty recorded.state owners cannot satisfy state admission when stateSchema and carried are empty
+    expect(() =>
+      Transition.assemble({
+        stateSchema: Option.none(),
+        inputSchema: Option.none(),
+        suppliedSchema: Option.none(),
+        carried: [],
+        when: base.when,
+        writes: [],
+        emits: [],
+        ensures: Option.none(),
+        keeps: {
+          recorded: {
+            input: Option.none(),
+            supplied: Option.none(),
+            state: Option.some({
+              written: Option.getOrThrow(base.keeps.written),
+              owners: [],
+            }),
+          },
+        },
+      }),
+    ).toThrow(/state Schema|carried owner/i)
+  })
+
+  it('fixture 5: Loaded -> bound -> assemble preserves all admission obligations without duplicating owners', async () => {
+    const ChildStep = Transition.make({
+      state: StrictState,
+      input: Schema.Struct({ amount: Schema.Int, v: Schema.Int }),
+      supplied: { limit: Schema.Int },
+      apply: ({ state, input }) => [Transition.set(state.x, input.v)],
+    })
+    const encoded = structuredClone(await run(Artifact.encodeLoadable(ChildStep, { profile })))
+    const loaded = Result.getOrThrow(
+      Interpreter.load(
+        {
+          ...encoded,
+          accepts: {
+            input: {
+              _tag: 'Struct',
+              fields: [
+                {
+                  name: 'amount',
+                  check: { _tag: 'Number', rules: [{ _tag: 'Int' }] },
+                  optional: false,
+                },
+                {
+                  name: 'v',
+                  check: { _tag: 'Number', rules: [{ _tag: 'Finite' }] },
+                  optional: false,
+                },
+              ],
+            },
+            supplied: encoded.accepts.supplied,
+          },
+        },
+        [],
+      ),
+    )
+
+    const boundMachine = Machine.make({
+      state: LooseState,
+      transitions: { Set: loaded },
+    })
+    const bound = boundMachine.transitions.Set
+    const reassembled = Transition.assemble({ ...bound })
+    const reassembledTwice = Transition.assemble({ ...reassembled })
+
+    // No duplicated owners across successive reassemblies (1 live LooseState + 1 recorded StrictState)
+    expect(reassembled.keeps.owners).toHaveLength(2)
+    expect(reassembledTwice.keeps.owners).toHaveLength(2)
+
+    for (const target of [reassembled, reassembledTwice]) {
+      // Valid control
+      expect(whyOf(Transition.step(target, { x: 2 }, { amount: 1, v: 4 }, { limit: 3 }))).toEqual({
+        ok: true,
+        state: { x: 4 },
+      })
+      // Stricter recorded State enforced
+      expect(whyOf(Transition.step(target, { x: 1.5 }, { amount: 1, v: 4 }, { limit: 3 }))).toEqual(
+        {
+          ok: false,
+          why: Why.State({ at: [Segment.Field({ name: 'x' })] }),
+        },
+      )
+      // Stricter recorded Written enforced
+      expect(whyOf(Transition.step(target, { x: 2 }, { amount: 1, v: 1.5 }, { limit: 3 }))).toEqual(
+        {
+          ok: false,
+          why: Why.Invalid({
+            origin: Origin.Write({ target: ['x'] }),
+            at: [Segment.Field({ name: 'x' })],
+          }),
+        },
+      )
+      // Recorded unused Input enforced
+      expect(whyOf(Transition.step(target, { x: 2 }, { amount: 1.5, v: 4 }, { limit: 3 }))).toEqual(
+        {
+          ok: false,
+          why: Why.Input(),
+        },
+      )
+      // Recorded Supplied enforced
+      expect(whyOf(Transition.step(target, { x: 2 }, { amount: 1, v: 4 }, { limit: 1.5 }))).toEqual(
+        {
+          ok: false,
+          why: Why.Supplied(),
+        },
+      )
+      // Read-once getter refused unrun
+      const gIn = getterObject('amount', { v: 4 })
+      expect(whyOf(Transition.step(target, { x: 2 }, gIn.obj as never, { limit: 3 }))).toEqual({
+        ok: false,
+        why: Why.Input(),
+      })
+      expect(gIn.calls()).toBe(0)
+    }
+  })
+
+  it('fixture 6: Loaded -> lift -> states -> assemble preserves shifted state, input, and supplied admission', async () => {
+    const ChildStep = Transition.make({
+      state: StrictState,
+      input: Schema.Struct({ amount: Schema.Int, v: Schema.Int }),
+      supplied: { limit: Schema.Int },
+      apply: ({ state, input }) => [Transition.set(state.x, input.v)],
+    })
+    const encoded = structuredClone(await run(Artifact.encodeLoadable(ChildStep, { profile })))
+    const loaded = Result.getOrThrow(
+      Interpreter.load(
+        {
+          ...encoded,
+          accepts: {
+            input: {
+              _tag: 'Struct',
+              fields: [
+                {
+                  name: 'amount',
+                  check: { _tag: 'Number', rules: [{ _tag: 'Int' }] },
+                  optional: false,
+                },
+                {
+                  name: 'v',
+                  check: { _tag: 'Number', rules: [{ _tag: 'Finite' }] },
+                  optional: false,
+                },
+              ],
+            },
+            supplied: encoded.accepts.supplied,
+          },
+        },
+        [],
+      ),
+    )
+
+    const lifted = Transition.lift(Path.from(LooseMid).inner, loaded)
+    const midMachine = Machine.make({
+      state: LooseMid,
+      start: { inner: { x: 0 } },
+      transitions: { Act: lifted },
+    })
+    const parent = Machine.make({
+      states: Machine.states({
+        Idle: {},
+        Active: { mid: midMachine },
+      }),
+      transitions: () => ({}),
+    })
+    const reassembled = Transition.assemble({ ...parent.transitions.Act })
+    const activeStart = parent.states.Active({ mid: { inner: { x: 2 } } })
+
+    // Valid control
+    expect(
+      whyOf(
+        Transition.step(
+          reassembled,
+          activeStart,
+          { amount: 1, v: 5 } as never,
+          { limit: 2 } as never,
+        ),
+      ),
+    ).toEqual({
+      ok: true,
+      state: { _tag: 'Active', mid: { inner: { x: 5 } } },
+    })
+    // Wrong declared state -> Guard
+    expect(
+      whyOf(
+        Transition.step(
+          reassembled,
+          parent.states.Idle(),
+          { amount: 1, v: 5 } as never,
+          { limit: 2 } as never,
+        ),
+      ),
+    ).toEqual({ ok: false, why: Why.Guard({ answer: false }) })
+    // Invalid stricter State at [mid, inner, x]
+    expect(
+      whyOf(
+        Transition.step(
+          reassembled,
+          parent.states.Active({ mid: { inner: { x: 1.5 } } }),
+          { amount: 1, v: 5 } as never,
+          { limit: 2 } as never,
+        ),
+      ),
+    ).toEqual({
+      ok: false,
+      why: Why.State({
+        at: [
+          Segment.Field({ name: 'mid' }),
+          Segment.Field({ name: 'inner' }),
+          Segment.Field({ name: 'x' }),
+        ],
+      }),
+    })
+    // Invalid stricter Written at [mid, inner, x]
+    expect(
+      whyOf(
+        Transition.step(
+          reassembled,
+          activeStart,
+          { amount: 1, v: 1.5 } as never,
+          { limit: 2 } as never,
+        ),
+      ),
+    ).toEqual({
+      ok: false,
+      why: Why.Invalid({
+        origin: Origin.Write({ target: ['mid', 'inner', 'x'] }),
+        at: [
+          Segment.Field({ name: 'mid' }),
+          Segment.Field({ name: 'inner' }),
+          Segment.Field({ name: 'x' }),
+        ],
+      }),
+    })
+    // Recorded unused Input and Supplied still enforced
+    expect(
+      whyOf(
+        Transition.step(
+          reassembled,
+          activeStart,
+          { amount: 1.5, v: 5 } as never,
+          { limit: 2 } as never,
+        ),
+      ),
+    ).toEqual({ ok: false, why: Why.Input() })
+    expect(
+      whyOf(
+        Transition.step(
+          reassembled,
+          activeStart,
+          { amount: 1, v: 5 } as never,
+          { limit: 1.5 } as never,
+        ),
+      ),
+    ).toEqual({ ok: false, why: Why.Supplied() })
+  })
+})
+
+describe('Confirming review High 3: Machine.each checks child starting-row state admission before guard/emits', () => {
+  const StrictRow = Schema.Struct({ id: Schema.String, x: Schema.Int })
+  const LooseRow = Schema.Struct({ id: Schema.String, x: Schema.Number })
+  const LooseRows = Arr.keyed(LooseRow, each => each.id)
+  const LooseOuter = Schema.Struct({ rows: LooseRows })
+  const expectedRowStateAt = [
+    Segment.Field({ name: 'rows' }),
+    Segment.Key({ key: 'a' }),
+    Segment.Field({ name: 'x' }),
+  ]
+
+  it('fixture 7: keyed child with zero writes and invalid starting row refuses with Why.State (held and plain)', async () => {
+    const NoOp = Transition.make({
+      state: StrictRow,
+      input: Schema.Struct({}),
+      apply: () => [],
+    })
+    const loadedNoOp = await loadTransition(NoOp)
+    const child = Machine.make({ state: LooseRow, transitions: { Ping: loadedNoOp } })
+    const parent = Machine.make({
+      state: LooseOuter,
+      transitions: Machine.each(Path.from(LooseOuter).rows, child).transitions,
+    })
+
+    // Valid control
+    expect(
+      whyOf(
+        Machine.dispatch(
+          parent,
+          { rows: Keyed.make(LooseRows, [{ id: 'a', x: 2 }]) },
+          { _tag: 'Ping', input: { id: 'a' } as never },
+        ),
+      ).ok,
+    ).toBe(true)
+
+    // Invalid starting row on Keyed held list -> Why.State
+    expect(
+      whyOf(
+        Machine.dispatch(
+          parent,
+          { rows: Keyed.make(LooseRows, [{ id: 'a', x: 1.5 }]) },
+          { _tag: 'Ping', input: { id: 'a' } as never },
+        ),
+      ),
+    ).toEqual({ ok: false, why: Why.State({ at: expectedRowStateAt }) })
+
+    // Invalid starting row on plain array (non-held path) -> Why.State
+    const PlainOuter = Schema.Struct({ rows: Schema.Array(LooseRow) })
+    const plainPing = Transition.assemble({
+      ...parent.transitions.Ping,
+      stateSchema: Option.some(PlainOuter as never),
+    })
+    const plainList = { rows: [{ id: 'a', x: 1.5 }] }
+    expect(whyOf(Transition.step(plainPing, plainList as never, { id: 'a' } as never))).toEqual({
+      ok: false,
+      why: Why.State({ at: expectedRowStateAt }),
+    })
+  })
+
+  it('fixture 8: keyed child with unchanged patch and invalid starting row refuses with Why.State', async () => {
+    const SameWrite = Transition.make({
+      state: StrictRow,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.x, state.x)],
+    })
+    const loadedSame = await loadTransition(SameWrite)
+    const child = Machine.make({ state: LooseRow, transitions: { Touch: loadedSame } })
+    const parent = Machine.make({
+      state: LooseOuter,
+      transitions: Machine.each(Path.from(LooseOuter).rows, child).transitions,
+    })
+
+    // Valid starting row with unchanged patch succeeds
+    const ok = Machine.dispatch(
+      parent,
+      { rows: Keyed.make(LooseRows, [{ id: 'a', x: 2 }]) },
+      { _tag: 'Touch', input: { id: 'a' } as never },
+    )
+    expect(Result.isSuccess(ok)).toBe(true)
+
+    // Invalid starting row with unchanged patch refuses with Why.State
+    expect(
+      whyOf(
+        Machine.dispatch(
+          parent,
+          { rows: Keyed.make(LooseRows, [{ id: 'a', x: 1.5 }]) },
+          { _tag: 'Touch', input: { id: 'a' } as never },
+        ),
+      ),
+    ).toEqual({ ok: false, why: Why.State({ at: expectedRowStateAt }) })
+  })
+
+  it('fixture 9: emit-only keyed child with invalid starting row refuses with Why.State before emission', async () => {
+    const EmitOnly = Transition.make({
+      state: StrictRow,
+      input: Schema.Struct({}),
+      apply: () => [],
+      emits: ({ state }) => [Transition.emit('Observed', { x: state.x })],
+    })
+    const loadedEmit = await loadTransition(EmitOnly)
+    const child = Machine.make({ state: LooseRow, transitions: { Report: loadedEmit } })
+    const parent = Machine.make({
+      state: LooseOuter,
+      transitions: Machine.each(Path.from(LooseOuter).rows, child).transitions,
+    })
+
+    // Valid starting row emits record
+    const ok = Result.getOrThrow(
+      Machine.dispatch(
+        parent,
+        { rows: Keyed.make(LooseRows, [{ id: 'a', x: 2 }]) },
+        { _tag: 'Report', input: { id: 'a' } as never },
+      ),
+    )
+    expect(ok.emitted).toEqual([{ _tag: 'Observed', x: 2 }])
+
+    // Invalid starting row refuses with Why.State before EmitValues (no emission)
+    const refused = Machine.dispatch(
+      parent,
+      { rows: Keyed.make(LooseRows, [{ id: 'a', x: 1.5 }]) },
+      { _tag: 'Report', input: { id: 'a' } as never },
+    )
+    expect(whyOf(refused)).toEqual({ ok: false, why: Why.State({ at: expectedRowStateAt }) })
+  })
+
+  it('fixture 10: invalid addressed row with refusing guard matches direct child refusal precedence (Why.State before Guard/GuardRefused)', async () => {
+    const GuardFalse = Transition.make({
+      state: StrictRow,
+      input: Schema.Struct({}),
+      when: ({ state }) => Eq.is(state.x, 99),
+      apply: () => [],
+    })
+    const GuardRefuses = Transition.make({
+      state: StrictRow,
+      input: Schema.Struct({}),
+      when: ({ state }) => Eq.is(Num.add(state.x, Number.MAX_SAFE_INTEGER), 1),
+      apply: () => [],
+    })
+    const loadedFalse = await loadTransition(GuardFalse, [Eq.isOp])
+    const loadedRefuses = await loadTransition(GuardRefuses, [Eq.isOp, Num.addOp])
+    const child = Machine.make({
+      state: LooseRow,
+      transitions: { GuardFalse: loadedFalse, GuardRefuses: loadedRefuses },
+    })
+    const parent = Machine.make({
+      state: LooseOuter,
+      transitions: Machine.each(Path.from(LooseOuter).rows, child).transitions,
+    })
+
+    // Direct child execution refuses Why.State before Guard (false) and before GuardRefused (div by 0)
+    const directFalse = whyOf(Transition.step(loadedFalse, { id: 'a', x: 1.5 }, {}))
+    const directRefuses = whyOf(Transition.step(loadedRefuses, { id: 'a', x: 1.5 }, {}))
+    expect(directFalse).toEqual({
+      ok: false,
+      why: Why.State({ at: [Segment.Field({ name: 'x' })] }),
+    })
+    expect(directRefuses).toEqual({
+      ok: false,
+      why: Why.State({ at: [Segment.Field({ name: 'x' })] }),
+    })
+
+    // Lifted Machine.each matches direct precedence on both Keyed and plain arrays
+    const PlainOuter = Schema.Struct({ rows: Schema.Array(LooseRow) })
+    for (const tag of ['GuardFalse', 'GuardRefuses'] as const) {
+      expect(
+        whyOf(
+          Machine.dispatch(
+            parent,
+            { rows: Keyed.make(LooseRows, [{ id: 'a', x: 1.5 }]) },
+            { _tag: tag, input: { id: 'a' } as never },
+          ),
+        ),
+      ).toEqual({ ok: false, why: Why.State({ at: expectedRowStateAt }) })
+
+      const plainArm = Transition.assemble({
+        ...parent.transitions[tag],
+        stateSchema: Option.some(PlainOuter as never),
+      })
+      expect(
+        whyOf(
+          Transition.step(plainArm, { rows: [{ id: 'a', x: 1.5 }] } as never, { id: 'a' } as never),
+        ),
+      ).toEqual({ ok: false, why: Why.State({ at: expectedRowStateAt }) })
+    }
+
+    // Valid starting row still produces the child's Guard / GuardRefused as expected
+    expect(
+      whyOf(
+        Machine.dispatch(
+          parent,
+          { rows: Keyed.make(LooseRows, [{ id: 'a', x: 2 }]) },
+          { _tag: 'GuardFalse', input: { id: 'a' } as never },
+        ),
+      ),
+    ).toEqual({ ok: false, why: Why.Guard({ answer: false }) })
+    const validDivZero = Machine.dispatch(
+      parent,
+      { rows: Keyed.make(LooseRows, [{ id: 'a', x: 2 }]) },
+      { _tag: 'GuardRefuses', input: { id: 'a' } as never },
+    )
+    expect(Result.isFailure(validDivZero) && validDivZero.failure.why._tag).toBe('GuardRefused')
   })
 })

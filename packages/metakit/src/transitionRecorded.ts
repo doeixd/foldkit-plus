@@ -22,6 +22,11 @@ import type {
   WriteEquation,
 } from './transitionShape.js'
 
+/** Internal aliases for `Keeps['recorded']`, kept off `transitionShape.ts` so `transition.ts` does not add public root types. */
+export type RecordedAdmission = Keeps['recorded']
+export type RecordedValueAdmission = Option.Option.Value<RecordedAdmission['input']>
+export type RecordedStateAdmission = Option.Option.Value<RecordedAdmission['state']>
+
 /** What a `Transition` is made of, before `assemble` records what its step reads of the Schemas. */
 export interface TransitionParts<State, Input, Supplied = NoSupplied, InputServices = unknown> {
   readonly stateSchema: Option.Option<Schema.Codec<State, unknown, unknown, unknown>>
@@ -34,6 +39,8 @@ export interface TransitionParts<State, Input, Supplied = NoSupplied, InputServi
   readonly ensures: Option.Option<
     ExprType<TransitionPostEnv<State, Input, Supplied>, boolean | null>
   >
+  /** Recorded admission from an existing transition being reassembled or transformed. */
+  readonly keeps?: Pick<Keeps, 'recorded'>
 }
 
 /** Shared prototype giving every `Transition` Effect `Pipeable` and `Inspectable` support. */
@@ -64,12 +71,19 @@ const transitionProto = /*#__PURE__*/ (() => ({
 /** `TransitionParts` with the records a step reads: `accepts`, and each write's `variant`. */
 interface RecordedParts<State, Input, Supplied = NoSupplied, InputServices = unknown> extends Omit<
   TransitionParts<State, Input, Supplied, InputServices>,
-  'writes'
+  'writes' | 'keeps'
 > {
   readonly accepts: Accepts
   readonly keeps: Keeps
   readonly writes: ReadonlyArray<TransitionWrite<State, Input, unknown, Supplied>>
 }
+
+/** Empty recorded admission: every admission obligation on the transition comes from live Schemas. */
+export const recordedNone: RecordedAdmission = Object.freeze({
+  input: Option.none(),
+  supplied: Option.none(),
+  state: Option.none(),
+})
 
 /** The whole checks of a transition built from records alone, which holds no Schema to check by. */
 export const keepsNone: Keeps = {
@@ -77,6 +91,7 @@ export const keepsNone: Keeps = {
   supplied: Option.none(),
   written: Option.none(),
   owners: [],
+  recorded: recordedNone,
 }
 
 /**
@@ -89,7 +104,7 @@ export const isTransition = (
 ): u is Transition<unknown, unknown, unknown, unknown, unknown> =>
   typeof u === 'object' && u !== null && Object.getPrototypeOf(u) === transitionProto
 
-/** The `Transition` of `parts`, its records taken as given. */
+/** The `Transition` of `parts`, its records taken as given and snapshotted once into owned frozen data. */
 export const recorded = <
   State,
   Input,
@@ -98,8 +113,67 @@ export const recorded = <
   InputServices = unknown,
 >(
   parts: RecordedParts<State, Input, Supplied, InputServices>,
-): Transition<State, Input, Emit, Supplied, InputServices> =>
-  Object.assign(
-    Object.create(transitionProto) as Transition<State, Input, Emit, Supplied, InputServices>,
-    { _tag: 'Transition' as const, ...parts, writes: Object.freeze([...parts.writes]) },
+): Transition<State, Input, Emit, Supplied, InputServices> => {
+  const stateSchema = parts.stateSchema
+  const inputSchema = parts.inputSchema
+  const suppliedSchema = parts.suppliedSchema
+  const carried = Object.freeze(
+    Array.from(parts.carried, owner =>
+      Object.freeze({
+        schema: owner.schema,
+        at: Object.freeze(Array.from(owner.at, segment => segment)),
+      }),
+    ),
   )
+  const rawAccepts = parts.accepts
+  const accepts: Accepts = Object.freeze({
+    input: rawAccepts.input,
+    supplied: rawAccepts.supplied,
+  })
+  const keeps = parts.keeps
+  const when = parts.when
+  const writes = Object.freeze(
+    Array.from(parts.writes, write => {
+      const target = Object.freeze(Array.from(write.target, segment => segment))
+      const value = write.value
+      const variant = write.variant
+      const holds = write.holds
+      const optionHold = write.optionHold
+      return Object.freeze({
+        _tag: 'WriteEquation' as const,
+        target,
+        value,
+        variant,
+        ...(holds === undefined ? {} : { holds }),
+        ...(optionHold === undefined ? {} : { optionHold }),
+      })
+    }),
+  )
+  const emits = Object.freeze(
+    Array.from(parts.emits, entry => {
+      const tag = entry.tag
+      const fields = Object.freeze(
+        Array.from(entry.fields, pair => Object.freeze([pair[0], pair[1]] as const)),
+      )
+      const emitWhen = entry.when
+      return Object.freeze({ tag, fields, when: emitWhen })
+    }),
+  )
+  const ensures = parts.ensures
+  return Object.assign(
+    Object.create(transitionProto) as Transition<State, Input, Emit, Supplied, InputServices>,
+    {
+      _tag: 'Transition' as const,
+      stateSchema,
+      inputSchema,
+      suppliedSchema,
+      carried,
+      accepts,
+      keeps,
+      when,
+      writes,
+      emits,
+      ensures,
+    },
+  )
+}

@@ -8,7 +8,6 @@ import type { Pipeable, Schema } from 'effect'
 import type * as Expr from './expr.js'
 import type * as Transition from './transition.js'
 import { assemble } from './transitionAssemble.js'
-import { preserveAdmission } from './transitionPreserve.js'
 import { isTransition } from './transitionRecorded.js'
 import type { Owner } from './transitionShape.js'
 
@@ -280,7 +279,7 @@ export const withStateSchema = <State>(
           }),
   })
   if (Option.isNone(bound)) return arm
-  const base = assemble({
+  const assembled = assemble({
     stateSchema: bound.value.stateSchema,
     inputSchema: arm.inputSchema,
     suppliedSchema: arm.suppliedSchema,
@@ -289,9 +288,8 @@ export const withStateSchema = <State>(
     writes: arm.writes,
     emits: arm.emits,
     ensures: arm.ensures,
+    keeps: arm.keeps,
   })
-  // Preserve recorded admission (input, supplied, and state ownership) where live Schemas are absent.
-  const assembled = preserveAdmission(arm, base)
   const withPlace = Option.match(placementOf(arm), {
     onNone: () => assembled,
     onSome: place => placed(assembled, place),

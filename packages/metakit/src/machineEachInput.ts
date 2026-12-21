@@ -15,8 +15,9 @@ import { makeOp } from './ops/rec.js'
 import * as Path from './path.js'
 import { readForms } from './pathSchema.js'
 import { Segment } from './storedPath.js'
+import type { RecordedValueAdmission } from './transitionRecorded.js'
 import type { Accepts, Keeps } from './transitionShape.js'
-import { Check } from './valueCheck.js'
+import { admits, Check } from './valueCheck.js'
 import { checkerOf, type WholeCheck, WholeFailure } from './wholeCheck.js'
 
 /** What `Machine.each` accepts as its list: a path to a keyed list in a parent state, or a keyed list Schema for a state member. */
@@ -145,6 +146,32 @@ const underField = (name: string, failure: WholeFailure): WholeFailure =>
     Unavailable: () => failure,
   })
 
+const projectRecordedInput = (
+  rec: RecordedValueAdmission,
+  key: string,
+  nested: boolean,
+): RecordedValueAdmission =>
+  Object.freeze({
+    accepts: Check.Anything(),
+    keeps: Option.some<WholeCheck>(value => {
+      const innerVal = nested ? childInputOf(value) : stripKey(value, key)
+      const checked = Option.isSome(rec.keeps)
+        ? rec.keeps.value(innerVal)
+        : Result.succeed(innerVal)
+      if (Result.isFailure(checked)) {
+        return Result.fail(nested ? underField('input', checked.failure) : checked.failure)
+      }
+      if (!admits(rec.accepts, checked.success)) {
+        return Result.fail(
+          nested
+            ? WholeFailure.Invalid({ at: [Segment.Field({ name: 'input' })] })
+            : WholeFailure.Invalid({ at: [] }),
+        )
+      }
+      return Result.succeed(value)
+    }),
+  })
+
 /**
  * The child's input with the key field added: every field and every check of
  * the child's input struct kept, and the key checked by the element's Schema.
@@ -169,10 +196,7 @@ export const placedInputSchema = (
 ): {
   readonly schema: Option.Option<Schema.Codec<unknown, unknown, unknown, unknown>>
   readonly nested: boolean
-  readonly recorded?: {
-    readonly accepts: Check
-    readonly keeps: Option.Option<WholeCheck>
-  }
+  readonly recorded?: RecordedValueAdmission
 } => {
   const keyField = Schema.make<Schema.Top>(keyAst)
   const { inputSchema } = transition
@@ -225,7 +249,7 @@ export const placedInputSchema = (
       return {
         schema: Option.none(),
         nested: true,
-        recorded: { accepts: placedAccepts, keeps: placedKeeps },
+        recorded: Object.freeze({ accepts: placedAccepts, keeps: placedKeeps }),
       }
     }
     const outerChecker = checkerOf(Schema.Struct({ ...childGuideFields, [key]: keyField }))
@@ -243,7 +267,7 @@ export const placedInputSchema = (
     return {
       schema: Option.none(),
       nested: false,
-      recorded: { accepts: placedAccepts, keeps: placedKeeps },
+      recorded: Object.freeze({ accepts: placedAccepts, keeps: placedKeeps }),
     }
   }
   const childSchema = inputSchema.value
@@ -257,6 +281,9 @@ export const placedInputSchema = (
     )
   }
   const nested = Option.isSome(keyPropertyOf(childSchema.ast, key))
+  const projectedRecorded = Option.getOrUndefined(
+    Option.map(transition.keeps.recorded.input, rec => projectRecordedInput(rec, key, nested)),
+  )
   if (nested) {
     return {
       schema: Option.some(
@@ -268,6 +295,7 @@ export const placedInputSchema = (
         >,
       ),
       nested: true,
+      ...(projectedRecorded === undefined ? {} : { recorded: projectedRecorded }),
     }
   }
   // cast: an Objects AST with no encoding and a `mapFields` is a Struct's
@@ -280,6 +308,7 @@ export const placedInputSchema = (
       }) as Schema.Codec<unknown, unknown, unknown, unknown>,
     ),
     nested: false,
+    ...(projectedRecorded === undefined ? {} : { recorded: projectedRecorded }),
   }
 }
 

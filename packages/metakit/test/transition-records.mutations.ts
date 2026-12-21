@@ -40,8 +40,8 @@ export default [
     edits: [
       {
         file: '../src/transitionAssemble.ts',
-        find: 'input: checkOfSchema(parts.inputSchema),',
-        replace: 'input: checkOfSchema(Option.none()),',
+        find: 'input: checkOfSchema(inputSchema, rec.input),',
+        replace: 'input: checkOfSchema(Option.none(), Option.none()),',
       },
     ],
     tests,
@@ -51,8 +51,8 @@ export default [
     edits: [
       {
         file: '../src/transitionAssemble.ts',
-        find: 'supplied: checkOfSchema(parts.suppliedSchema),',
-        replace: 'supplied: checkOfSchema(parts.inputSchema),',
+        find: 'supplied: checkOfSchema(suppliedSchema, rec.supplied),',
+        replace: 'supplied: checkOfSchema(inputSchema, rec.input),',
       },
     ],
     tests,

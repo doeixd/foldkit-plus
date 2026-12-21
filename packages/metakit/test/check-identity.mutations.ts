@@ -41,14 +41,14 @@ export default [
   one(
     "the Input check runs the author's Schema",
     'transitionAssemble.ts',
-    '    input: Option.map(parts.inputSchema, schema => checkerOf(rebuilt(schema))),\n',
-    '    input: Option.map(parts.inputSchema, checkerOf),\n',
+    '  const liveInput = Option.map(parts.inputSchema, schema => checkerOf(rebuilt(schema)))\n',
+    '  const liveInput = Option.map(parts.inputSchema, checkerOf)\n',
   ),
   one(
     "the Supplied check runs the author's Schema",
     'transitionAssemble.ts',
-    '    supplied: Option.map(parts.suppliedSchema, schema => checkerOf(rebuilt(schema))),\n',
-    '    supplied: Option.map(parts.suppliedSchema, checkerOf),\n',
+    '  const liveSupplied = Option.map(parts.suppliedSchema, schema => checkerOf(rebuilt(schema)))\n',
+    '  const liveSupplied = Option.map(parts.suppliedSchema, checkerOf)\n',
   ),
   one(
     "the Written check runs the author's Schema",

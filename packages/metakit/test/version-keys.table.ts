@@ -348,6 +348,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'History codec review fixes (H1-H10, M1-M7): changes are confined to the `history*.ts` codec and `redactedFlow.ts`; the prover reaches them only for witness printing and redacted-path collection, whose answers over well-formed histories are unchanged, and no solver encoding changes',
       },
+      {
+        version: '+prove@8 1',
+        hash: 'b1d2edace01b567ee79c87403d12d01bbcbbaef6da85121608ab7c593fb74306',
+        unchanged:
+          'Wave 1 confirm fixes: read-once `Transition.assemble` snapshot, required `Keeps.recorded` admission carrier, and `Machine.each` starting-row check before guard do not change solver encodings or kept proofs over Schema-backed transitions',
+      },
     ],
   },
   {
@@ -386,6 +392,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '+pairs@3',
         hash: '69a34725753b893dd7020dcae10f253e5cd09417729179d2582b84ef6115fa7e',
+      },
+      {
+        version: '+pairs@3',
+        hash: 'e8b4db1e98a713728c40e7d1ae617fb7a2228450559147d2ce61e43183a51666',
+        unchanged:
+          'Wave 1 confirm fixes: `transitionStep.ts` unwraps starting-row `Why.State` refusals from `eachGuardFold` before `Guard` on invalid keyed starting rows; `Pairs` only samples `covers`-admitted start states so no stored pair verdict changes',
       },
     ],
   },
@@ -542,6 +554,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,4,2,3,2 metakit/lowered@3 metakit/lowered-structured@1 3',
         hash: 'e390c31544ca8482aa93e5c36a37f05c5fba1d7651e1bfe31b2fbd322e92286d',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@3 metakit/lowered-structured@1 3',
+        hash: '01c6115805861082b272918ff08c1f64b3356199712b017bb1ccc359d49e08f1',
+        unchanged:
+          'Wave 1 confirm fixes: `Transition.assemble` read-once snapshot and required `Keeps.recorded` carrier do not change emitted JavaScript over Schema-backed transitions',
       },
     ],
   },
@@ -709,6 +727,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Artifact decoder review fixes: pure `holdCompatible` and `hasWrapperChecks` moved unchanged from `abstract/recordFits.ts` to `writeHoldsJoin.ts`; SQL lowering is unchanged',
       },
+      {
+        version: '2,2,2 2',
+        hash: '50d4d0518578ac7cb8ee87d9205b7e27afe6f99fef40f79acb9253c854f72dc7',
+        unchanged:
+          'Wave 1 confirm fixes: `Transition.assemble` snapshot, `Keeps.recorded`, and `Machine.each` starting-row guard fold do not change SQL lowering',
+      },
     ],
   },
   {
@@ -786,6 +810,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'cd42b436c68eb2600d6fd1e1c15d157d74b9b68ea13ed471e7a37941deb0fd5e',
         unchanged:
           'can.ts review fixes (H1-H2, M1-M4): own-data `foreignEntry` / `checkReaderOptions` and `activeReading` leave rewrite-pass output over well-formed options and `covers`-admitted environments unchanged',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: '48c3b5eaf00bcbe15f2f063b692909ef8f62c4cd1437adc532a8c6ba93da5dcb',
+        unchanged:
+          'Wave 1 confirm fixes: `Keeps.recorded` type-only field in `transitionShape.ts` does not change rewrite-pass output',
       },
     ],
   },
@@ -923,6 +953,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '2fb9ba3bc1d11c98b1796691522a062024cf8f04c82e49caa732e5d61b85f6e1',
         unchanged:
           'Artifact decoder review fixes: `holdCompatible` and `hasWrapperChecks` added to `writeHoldsJoin.ts` for decoder/abstract sharing; the write-check pass does not call them and lowers identically',
+      },
+      {
+        version: '2',
+        hash: '73b7398c7d6dc7b146ad5cfc07b3c9ffde71484e2eb2ea4e5adaafc5908c98ef',
+        unchanged:
+          'Wave 1 confirm fixes: `Transition.assemble` snapshot, `Keeps.recorded`, and `Machine.each` starting-row guard fold do not change the write-check pass',
       },
     ],
   },

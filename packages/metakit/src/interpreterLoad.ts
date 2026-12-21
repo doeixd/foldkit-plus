@@ -237,12 +237,22 @@ const keptStage = (owners: Owners): WrittenStage => ({
 })
 
 /** The whole checks a loaded step keeps: read-once input and supplied stages, and its state owners. */
-const keepsOf = (accepts: Accepts, kept: Loadable['keeps']): Keeps => ({
-  input: Option.some(admittedStage(accepts.input, 'Input')),
-  supplied: Option.some(admittedStage(accepts.supplied, 'Supplied')),
-  written: Option.some(keptStage(kept.map(({ at, check }) => [check, at] as const))),
-  owners: kept,
-})
+const keepsOf = (accepts: Accepts, kept: Loadable['keeps']): Keeps => {
+  const input = Option.some(admittedStage(accepts.input, 'Input'))
+  const supplied = Option.some(admittedStage(accepts.supplied, 'Supplied'))
+  const written = keptStage(kept.map(({ at, check }) => [check, at] as const))
+  return {
+    input,
+    supplied,
+    written: Option.some(written),
+    owners: kept,
+    recorded: Object.freeze({
+      input: Option.some(Object.freeze({ accepts: accepts.input, keeps: input })),
+      supplied: Option.some(Object.freeze({ accepts: accepts.supplied, keeps: supplied })),
+      state: Option.some(Object.freeze({ written, owners: kept })),
+    }),
+  }
+}
 
 /** The definition carries no state check (`keeps` is empty), so its step cannot admit a state. */
 export class MissingAdmission extends Data.TaggedError('MissingAdmission')<{}> {
