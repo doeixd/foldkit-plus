@@ -14,7 +14,8 @@ VARIABLES
   headVal,
   compacted,
   verifyAcceptedBad,
-  refusalCommitted
+  refusalCommitted,
+  verdict
 
 Init ==
   /\ rev = 0
@@ -24,8 +25,10 @@ Init ==
   /\ compacted = FALSE
   /\ verifyAcceptedBad = FALSE
   /\ refusalCommitted = FALSE
+  /\ verdict = "none"
 
 AppendAdmitted ==
+  /\ verdict' = "none"
   /\ rev < MaxRev
   /\ headKind \in {"cold", "matching"}
   /\ rev' = rev + 1
@@ -35,45 +38,52 @@ AppendAdmitted ==
   /\ UNCHANGED <<compacted, verifyAcceptedBad, refusalCommitted>>
 
 AppendRefused ==
+  /\ verdict' = "none"
   /\ UNCHANGED <<rev, logState, headKind, headVal, compacted, verifyAcceptedBad, refusalCommitted>>
 
 Compact ==
+  /\ verdict' = "none"
   /\ rev > 0
   /\ headKind = "matching"
   /\ compacted' = TRUE
   /\ UNCHANGED <<rev, logState, headKind, headVal, verifyAcceptedBad, refusalCommitted>>
 
 DropCache ==
+  /\ verdict' = "none"
   /\ headKind # "cold"
   /\ headKind' = "cold"
   /\ headVal' = 0
   /\ UNCHANGED <<rev, logState, compacted, verifyAcceptedBad, refusalCommitted>>
 
 TamperMalformed ==
+  /\ verdict' = "none"
   /\ headKind' = "malformed"
   /\ headVal' = 99
   /\ UNCHANGED <<rev, logState, compacted, verifyAcceptedBad, refusalCommitted>>
 
 TamperValidWrong ==
+  /\ verdict' = "none"
   /\ rev > 0
   /\ headKind' = "validWrong"
   /\ headVal' = 0
   /\ UNCHANGED <<rev, logState, compacted, verifyAcceptedBad, refusalCommitted>>
 
 Recover ==
-  IF headKind = "cold"
-  THEN /\ headKind' = "matching"
-       /\ headVal' = logState
-       /\ UNCHANGED <<rev, logState, compacted, verifyAcceptedBad, refusalCommitted>>
-  ELSE UNCHANGED <<rev, logState, headKind, headVal, compacted, verifyAcceptedBad, refusalCommitted>>
+  /\ verdict' = "none"
+  /\ IF headKind = "cold"
+     THEN /\ headKind' = "matching"
+          /\ headVal' = logState
+          /\ UNCHANGED <<rev, logState, compacted, verifyAcceptedBad, refusalCommitted>>
+     ELSE UNCHANGED <<rev, logState, headKind, headVal, compacted, verifyAcceptedBad, refusalCommitted>>
 
 Verify ==
   \* FAULT: trusts schema admission without checking replay equality `headVal = logState`.
   /\ LET headAdmitted == headKind \in {"matching", "validWrong"}
          matchesReplay == (headKind = "cold") \/ headAdmitted
-     IN IF matchesReplay
-        THEN verifyAcceptedBad' = (verifyAcceptedBad \/ headKind \in {"malformed", "validWrong"})
-        ELSE UNCHANGED verifyAcceptedBad
+     IN /\ verdict' = IF matchesReplay THEN "accept" ELSE "reject"
+        /\ IF matchesReplay
+           THEN verifyAcceptedBad' = (verifyAcceptedBad \/ headKind \in {"malformed", "validWrong"})
+           ELSE UNCHANGED verifyAcceptedBad
   /\ UNCHANGED <<rev, logState, headKind, headVal, compacted, refusalCommitted>>
 
 Next ==

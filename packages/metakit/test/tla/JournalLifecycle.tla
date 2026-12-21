@@ -8,6 +8,8 @@ EXTENDS Naturals
 \* - Recovery (`Recover`): admits cached head when present, or replays on cold
 \* - Verification (`Verify`): checks BOTH schema admission AND full segment replay
 \* - Refusal before commit (`AppendRefused`): never mutates log or head.
+\* It is the journal wanted, not today's: `tla-conformance-journal.test.ts`
+\* lists where the two differ.
 
 CONSTANTS MaxRev
 
@@ -18,7 +20,8 @@ VARIABLES
   headVal,
   compacted,
   verifyAcceptedBad,
-  refusalCommitted
+  refusalCommitted,
+  verdict
 
 Init ==
   /\ rev = 0
@@ -28,9 +31,11 @@ Init ==
   /\ compacted = FALSE
   /\ verifyAcceptedBad = FALSE
   /\ refusalCommitted = FALSE
+  /\ verdict = "none"
 
 \* Admitted append commits a new state and updates the matching cached head.
 AppendAdmitted ==
+  /\ verdict' = "none"
   /\ rev < MaxRev
   /\ headKind \in {"cold", "matching"}
   /\ rev' = rev + 1
@@ -41,10 +46,12 @@ AppendAdmitted ==
 
 \* Refused append must leave rev, logState, and head completely unchanged.
 AppendRefused ==
+  /\ verdict' = "none"
   /\ UNCHANGED <<rev, logState, headKind, headVal, compacted, verifyAcceptedBad, refusalCommitted>>
 
 \* Checkpoint/compaction preserves the replayed state and matching head.
 Compact ==
+  /\ verdict' = "none"
   /\ rev > 0
   /\ headKind = "matching"
   /\ compacted' = TRUE
@@ -52,6 +59,7 @@ Compact ==
 
 \* Cold restart drops the cached head while retaining the log.
 DropCache ==
+  /\ verdict' = "none"
   /\ headKind # "cold"
   /\ headKind' = "cold"
   /\ headVal' = 0
@@ -59,12 +67,14 @@ DropCache ==
 
 \* Storage tampering corrupts cached head to a schema-invalid ("malformed") value.
 TamperMalformed ==
+  /\ verdict' = "none"
   /\ headKind' = "malformed"
   /\ headVal' = 99
   /\ UNCHANGED <<rev, logState, compacted, verifyAcceptedBad, refusalCommitted>>
 
 \* Storage tampering replaces cached head with a schema-valid value that disagrees with replay.
 TamperValidWrong ==
+  /\ verdict' = "none"
   /\ rev > 0
   /\ headKind' = "validWrong"
   /\ headVal' = 0
@@ -72,19 +82,21 @@ TamperValidWrong ==
 
 \* Recovery: on cold cache replays log and rebuilds matching head; refuses malformed.
 Recover ==
-  IF headKind = "cold"
-  THEN /\ headKind' = "matching"
-       /\ headVal' = logState
-       /\ UNCHANGED <<rev, logState, compacted, verifyAcceptedBad, refusalCommitted>>
-  ELSE UNCHANGED <<rev, logState, headKind, headVal, compacted, verifyAcceptedBad, refusalCommitted>>
+  /\ verdict' = "none"
+  /\ IF headKind = "cold"
+     THEN /\ headKind' = "matching"
+          /\ headVal' = logState
+          /\ UNCHANGED <<rev, logState, compacted, verifyAcceptedBad, refusalCommitted>>
+     ELSE UNCHANGED <<rev, logState, headKind, headVal, compacted, verifyAcceptedBad, refusalCommitted>>
 
 \* Journal.verify: MUST verify both schema admission AND equality with full replay (`logState`).
 Verify ==
   /\ LET headAdmitted == headKind \in {"matching", "validWrong"}
          matchesReplay == (headKind = "cold") \/ (headAdmitted /\ headVal = logState)
-     IN IF matchesReplay
-        THEN verifyAcceptedBad' = (verifyAcceptedBad \/ headKind \in {"malformed", "validWrong"})
-        ELSE UNCHANGED verifyAcceptedBad
+     IN /\ verdict' = IF matchesReplay THEN "accept" ELSE "reject"
+        /\ IF matchesReplay
+           THEN verifyAcceptedBad' = (verifyAcceptedBad \/ headKind \in {"malformed", "validWrong"})
+           ELSE UNCHANGED verifyAcceptedBad
   /\ UNCHANGED <<rev, logState, headKind, headVal, compacted, refusalCommitted>>
 
 Next ==
