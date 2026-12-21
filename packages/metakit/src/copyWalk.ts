@@ -62,6 +62,8 @@ export interface Reads {
   readonly wholes: Facts<object, unknown>
   /** Each list read by its positions alone (`positionsOf`), which a whole read does not take for itself. */
   readonly lists: Facts<object, unknown>
+  /** How a part is read once (`fieldOnce`): held here, so a page whose copies are not lazy keeps no lazy reader. */
+  readonly once: typeof fieldOnce
 }
 
 export const copying = (): Copying => ({ fresh: marks(), open: marks() })
@@ -75,7 +77,7 @@ export const copying = (): Copying => ({ fresh: marks(), open: marks() })
 export const reading = (): Copying => ({
   fresh: marks(),
   open: marks(),
-  reads: { fields: facts(), wholes: facts(), lists: facts() },
+  reads: { fields: facts(), wholes: facts(), lists: facts(), once: fieldOnce },
 })
 
 /**
@@ -279,7 +281,7 @@ const dataOf = <S>(
 ): { readonly value: unknown } | Stop<S> => {
   const reads = state?.reads
   if (reads !== undefined && !ours.has(value) && !state!.fresh.has(value)) {
-    const read = fieldOnce<S>(value, key, state!)
+    const read = reads.once<S>(value, key, state!)
     if (read === undefined) return new Stop<S>([], undefined)
     if (isStop(read)) return read
     return read.enumerable === false ? new Stop<S>([], undefined) : read
