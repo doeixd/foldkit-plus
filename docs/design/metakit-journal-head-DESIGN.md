@@ -1,228 +1,229 @@
 # The journal's head is what its log replays to
 
-**Status (2026-12-21).** Proposed as [row 301](./metakit/decisions/301.md) for `#928`; not built. It waits for an adversarial review by the other model family (row 298), which could not run on the day it was written. Until a review adopts it, [item 75 §1.6](./metakit-construction-DESIGN.md) stands as written.
+**Status (2026-12-21).** Proposed as [row 301](./metakit/decisions/301.md) for `#928` and `#930`; not built. [Round 1](./metakit/probes/design-review-journal-head-codex-2026-12-21.md) of the review by the other model family said *revise*. This is the revised design; "What round 1 changed" answers each finding. Until a review adopts it, [item 75 §1.6](./metakit-construction-DESIGN.md) stands as written.
 
 ## The problem
 
-A journal is a list of segments. A segment holds a start state and the entries recorded since, and replaying it (applying each entry's stored writes to the start) gives the state it ends in. A `JournalStore` keeps the segments and, beside them, `headState`: a copy of what the last segment replays to.
+A journal is a list of segments. A segment holds a start state and the entries recorded since; replaying it (applying each entry's stored writes to the start) gives the state it ends in. A `JournalStore` keeps the segments and, beside them, `headState`: a copy of what the last segment replays to.
 
-The operations read the copy, not the log. With a log that replays to 1 and a copy that says 0, `checkpoint` starts a new segment at 0, `compact` drops the segments that said 1, and `verify` passes on 0. The evidence is gone and the check accepts the result.
+The operations read the copy. With a log that replays to 1 and a copy that says 0, `checkpoint` starts a new segment at 0, `compact` drops the segments that said 1, and `verify` passes on 0. The evidence is gone and the check accepts the result.
 
-The class is a stored copy read as the source of truth. A search of the journal found these, each confirmed by running it or by reading the line named:
+The class is a copy that could be worked out, read as the truth. In the journal it has these members:
 
-| Stored copy | Its truth | What goes wrong |
+| Copy | Its truth | What goes wrong |
 | --- | --- | --- |
-| `StreamSnapshot.headState` | replaying the last segment | the four rows of `#928` |
-| the same field, beside segments that did not come from a recording | the log's in-process brand | `append` takes the state from the copy, so it never asks whether the log is branded; `finish` then brands the result. A log `replay` refuses as `unbranded` is accepted after one append (run) |
-| `headRevision`, `floorRevision`, `endRevision` | the first `baseRevision` and the entry counts | `replay` and `compact` choose segments by them (`journalReplay.ts`, `computeRetentionFloor`), and `verify` reads neither of the first two (by reading) |
+| `StreamSnapshot.headState` | replaying the last segment | `#928` |
+| the same field, beside segments nobody recorded | the log's in-process brand | one `append` launders a log that `replay` refuses as `unbranded` (run) |
+| `headRevision`, `floorRevision`, `endRevision` | the first `baseRevision` and the entry counts | `replay` and `compact` choose segments by them; `encodeEnvelope` copies them |
 | a checkpoint's `start`, once the segment before it is dropped | the dropped segment | nothing checks it before the drop |
-| a segment's pins (the hashes of the definitions that ran its entries) | the definitions that ran them | `append` works them out again over every entry with the machine it is given, so older entries are relabelled and `verify` says `Pinned` (`#930`, run) |
-| the head revision, as the version a commit compares | the log | a checkpoint does not move the revision. An append that read before a checkpoint and commits after it passes the comparison and replaces the checkpoint, leaving two segments with index 0 (run) |
+| a segment's pins (the hashes of the definitions that ran its entries) | the definitions that ran them | `append` works them out again over every entry with the machine it is given, so older entries are relabelled (`#930`, run) |
+| the head revision, as the version a commit compares | the snapshot that was read | a checkpoint does not move it, so an append that read before one replaces it, and leaves two segments with index 0 (run) |
+| `migrationDigest`, passed to `Journal.migrate` | the migration, passed beside it | the boundary records whatever hash the caller names |
 
 ## The idea
 
-**The store holds the log and nothing that can be worked out from it. The journal works out the head, and starts a segment only from a head it worked out.**
+**The store holds the log. What can be worked out from the log is worked out, and what cannot be is part of the log and is said to be.**
 
-### A. The store has no copy to be wrong
+### A. What the store holds
 
-`headState` leaves `StreamSnapshot`, all three `CommitUpdate` variants and `JournalStoreService.create`. `headRevision`, `floorRevision` and `endRevision` leave them too; `Journal.headRevision(snapshot)`, `Journal.floorRevision(snapshot)` and one internal `endOf(segment)` compute them. What is left is the stream, the policy, the segments (`index`, `baseRevision`, `boundary`, `recorded`) and `entriesSinceCompact`. That last one is a counter nothing else records; a wrong one makes automatic compaction early or late, and never changes a state.
+A `StreamSnapshot` is the stream, the policy, the segments (`index`, `baseRevision`, `boundary`, `recorded`), `entriesSinceCompact`, and `version`. The four derived fields go. `Journal.headRevision(snapshot)` and `Journal.floorRevision(snapshot)` compute two of them.
 
-So a wrong cached head, a malformed one and a missing one are no longer cases. There is nothing to refuse, and nothing to repair.
+`version` is the store's own number for the snapshot, moved by every change, compaction included. A store has one way to change a stream, and it compares the version that was read:
 
-### B. Remembering the head without trusting anyone
+```ts
+commit(stream, version, {
+  extended: Option<JournalSegment>,   // the last segment, one entry longer
+  opened: ReadonlyArray<JournalSegment>,
+  dropBefore: Option<number>,         // a segment index
+  appendedEntries: number,
+})
+```
 
-Replaying the last segment for each append costs time in proportion to its length. The saving is kept, in a place no store or caller can write: a module-private weak map from the recorded segment itself to the state it replays to. A recorded segment is frozen and branded in process (`brandHistory`), so what it replays to never changes, and the map holds only what the fold gave. It is keyed by the segment and the state Schema, since the Schema decides how a stored write is read back.
+`truncateBefore` goes. `expectedRevision` stays as the caller's condition and is checked against the log that was read; it is never sent to the store in the version's place. So two writers cannot both succeed, whichever two operations they run and on however many servers.
 
-`append` makes a new recorded segment with one more entry. Its state is the remembered state with **that entry's stored writes** applied, not the state the step returned. The remembered state is therefore a replay by construction, taken one entry at a time.
+### B. A log the journal owns
 
-Three rules keep it one:
-
-- It is the state before markers are normalised (markers stand where a secret was), as `History.replaySegment` folds it. Normalising happens on the way out.
-- What a step, a foreign operation or a caller receives is a copy (`recording` already makes one), so a `Date` changed outside does not reach the map.
-- A segment the map does not know is folded from its start, admitted once (section E), and then known. Section G says when that happens and what it costs.
-
-Measured with `bench/journal-append.ts` and a probe over it (Windows, Node 26.5, medians, ms; the machine was shared, so read them to about a factor of two):
-
-| | 100 entries | 1,000 | 3,000 |
-| --- | --- | --- | --- |
-| counter: append today, from the copy | 1.4 | 2.4 | 13 |
-| counter: append, replaying each time | 3.1 | 8.8 | 44 |
-| cart of 1,000 rows: append today, from the copy | 4.3 | 8.6 | 17 |
-| cart of 1,000 rows: append, replaying each time | 45 | 74 | 81 |
-| counter: hashing the segment | 6.0 | 49 | 143 |
-
-Folding one more entry on the cart takes 0.013 ms. Append already grows with the segment today, because `finish` walks and freezes every entry again; this design neither causes nor fixes that.
-
-The hash row is why the copy is not kept in the store and bound to the log by the segment's hash and revision. Checking that binding costs five to eight times the replay it saves. It would also prove little: the hash has no secret in it, so a store that writes a wrong state writes the matching hash beside it, and a stale store returns an old state with its own old hash.
-
-### C. A segment's start is computed, never passed
-
-One module, `journalSegment.ts`, makes every segment. None of its functions takes a state except `begin`, the start the author opens with:
+One module, `journalSegment.ts`, makes every segment. It keeps a private weak map from a recording to what it knows of it: **the machine that wrote or decoded it** (its contract), and perhaps its head (section C). A recording in the map is *owned*. There are four ways into it:
 
 - `begin(machine, start)`: the first segment.
 - `extend(segment, machine, message, options)`: one more entry.
-- `follow(segment, by)`: the next segment. `by` is `Checkpoint`, `Installed { authority, writes }` or `Migration { migration, … }`, and the start is worked out from it: the head, the head with the stored writes applied, or the migration run on the head.
+- `follow(segment, by)`: the next segment, started by a checkpoint, an install or a migration. It takes no state.
+- `restore`: section F.
 
-**A segment's pins do not change under its entries.** `extend` works out the pins of the longer segment, as `finish` does today, and compares them with the pins the segment has:
+Each copies what it is given through the copier steps already use, so an owned recording holds no accessor and nothing a caller can reach. Owning is not the History brand, which says "these entries came from running the rule". The journal does not hand that brand out: `JournalSegment.recorded` is `RecordedData`, `History.replay` and `History.cut` refuse it, and `Journal.replay` reads it. So restoring text never gives anyone a branded history.
 
-- The state Schema differs: refused. A changed state Schema is what `migrate` is for.
-- An arm or a foreign operation the segment has already run now has another hash: `extend` does not lengthen it. It follows it with a checkpoint and puts the entry in the new segment, in one commit.
-- An arm the segment has not run yet: its pin is added.
+Because a recording carries its contract, hashing or encoding it uses the machine it was written with. Today both use whichever machine was passed last, so an envelope cannot be encoded at all once an arm's input Schema has changed (run). `encodeEnvelope(snapshot)` and `compact(stream)` take no machine.
 
-So `#930` is closed here, and `verify` can say `Drifted` of the old segment and `Pinned` of the new one. An arm with no hash (one holding opaque code) cannot be compared; its pin says so already.
+**Pins never change under their entries.** `extend` works out the pins of the longer segment and keeps every pin the segment already has.
 
-**A link is a proven fact about two segments:** the later one's start is what the earlier one replays to, with the boundary's own step (the installed writes, or the migration) applied. It depends on two frozen values, so once shown it stays true. There are two ways to show it, and one function, `proveLink`, that asks:
+- If the machine's state Schema is another one: refused, as `schema-changed`. That is what `migrate` is for.
+- If a pin would change, or the machine no longer writes the old entries as they were written (their hash differs under it): the entry goes into a new segment, after a checkpoint, in one commit.
+- Otherwise new arms add their pins.
 
-1. `follow` made the later segment from the earlier. It records the fact in a private weak map.
-2. Otherwise it is worked out again: fold the earlier segment, apply the boundary's step, admit the result, and compare with §1.6's `journalPersistedEqual`. If they are equal the fact is recorded; if not, the answer is no.
+The hash is compared only when the machine is not the object that wrote the segment. An arm holding opaque code has no hash, and its pin says so.
 
-Nothing else grants a link: not decoding, not a branded segment, and not the stored `previous` hash, which shows only which segment came before.
+### C. One fold, and what may be remembered
 
-For the second way to work after a migration, the log must hold what the migration was given. Today the boundary keeps the migration's digest and not its supplied values. It gains `supplied`, encoded with the redacting codec that commands' supplied values already use.
+One function folds a segment: admit the start, then apply each entry's stored writes, and after each put the absent form where a secret was. That is what ran, since every append steps from a state with its secrets already absent. The operations and `verify` use it. ("Admit" means normalised and accepted by the state Schema: item 75's `admitPersistedHead`.)
 
-### D. One reading of the log, and one commit
+**A committed head is the fold, admitted.** `append` folds its new entry onto the head it stepped from, and compares the result with what the step returned, secrets made absent in both.
 
-`readLog(stream)` is the only way an operation that writes gets a log. It reads the store's answer once into its own frozen value, then refuses with one error, `JournalLogError { stream, segmentIndex, reason }`:
+- They differ: the entry does not say what ran. The append is refused as `UnrecordableError` and nothing is written.
+- They are equal and the step's state held no secret: the step has admitted this very value.
+- They are equal and a secret was made absent: the absent form is admitted now.
 
-| `reason` | When |
+The comparison is `sameStored`, which stops at every part the two share, and §1.6's `journalPersistedEqual` where that says no. So no law about `stepObserved` is relied on, and the fallback recording path is held to the same test.
+
+The head may then be remembered in the map, **only if nothing can change it**. `settled` (`stateCopyMarks.ts`) already answers that: a scalar, or a frozen value MetaKit made whose every part is one. A state holding a `Date`, a `Map` or a class instance is not settled, and is folded from the log each time. A remembered head is therefore a value that was shown equal to the fold and cannot have moved since. Removing the map changes no answer.
+
+Measured on a keyed list of 1,000 rows, after one patch (medians, ms): a step 3.1; folding its entry 0.18; making secrets absent 0.01; a full admission 50; encoding the state for a comparison 19. The last two are why append compares first and admits only what the step did not. `bench/journal-append.ts` has the cost of today's append and of a fold from the start:
+
+| | 100 entries | 1,000 | 3,000 |
+| --- | --- | --- | --- |
+| counter: append today / with a fold from the start | 1.4 / 3.1 | 2.4 / 8.8 | 13 / 44 |
+| cart: append today / with a fold from the start | 4.3 / 45 | 8.6 / 74 | 17 / 81 |
+| counter: hashing the segment | 6.0 | 49 | 143 |
+
+Append already grows with the segment, since `finish` walks every entry again; a checkpoint policy bounds that. This design neither causes nor cures it.
+
+### D. What `compact` checks before it drops anything
+
+`compact` drops a segment only after showing that the log it keeps says everything the segment did about the state. For each dropped segment and the one after it:
+
+1. The segment folds, and its start and end are admitted.
+2. The later segment's `previous` is this segment's hash.
+3. At a checkpoint, the later start equals the fold. At an install, it equals the fold with the boundary's writes applied, admitted.
+4. At a migration, the state Schema pins match on both sides.
+
+Otherwise it refuses with `JournalContinuityError { stream, segmentIndex, reason }` and drops nothing.
+
+**A migration's start is not a copy.** It came from code, supplied values and foreign answers that the log does not hold, so nothing in the log can work it out. It is the log's only record of what the migration gave, as an install's writes are the only record of what an authority sent. `compact` takes it as given and says so: its result lists `givenAt`, the segment index of each migration it crossed. An earlier draft stored the supplied values to run the migration again. That needs deployment code at every compaction, cannot recover a secret or a foreign answer, and would make old boundaries unreadable once the code is gone.
+
+What this does not claim: that the entries are what the rules give. That is `verify`'s question. Nor can it see a segment altered together with every hash after it, which takes an authenticated store (row 253 §11).
+
+The cost is a hash and a fold for each dropped segment, once in its life: about 0.055 ms for each entry on the counter, paid by the compaction. An automatic compaction that fails is tried again after another `compactEvery` entries, not at every append.
+
+### E. What each operation does
+
+`readLog(stream)` is the one way to a log. It reads the store's answer once and refuses with `JournalLogError { stream, segmentIndex, reason }`: `empty`, `wrong-stream`, `not-owned`, `discontinuous` (index, base revision, or a count that is not a safe integer), or `schema-changed` between segments with no migration. One function gives the rule for each boundary; `readLog`, `restore`, `decodeEnvelope`, `verify` and `follow` read it. Three hold their own copy today.
+
+| Operation | Before it commits |
 | --- | --- |
-| `empty` | there are no segments |
-| `unbranded` | a segment's `recorded` was neither made here nor restored (section G) |
-| `discontinuous` | an index or base revision does not follow from the segment before and the boundary |
-| `schema-changed` | the machine's state Schema is not the one the last segment is pinned to (`append`, `checkpoint`, `install`) |
+| `open` | the live start is admitted, then its absent form |
+| `append`, `appendRaw` | section C, and the pins (B) |
+| automatic checkpoint | nothing more: the start is the admitted head |
+| `checkpoint` | nothing more: the head is folded and admitted, or remembered |
+| `install` | the writes, copied once, name places the Schema has; the live result is admitted; the start, from the stored writes, is admitted |
+| `migrate` | the pins match `from`; the migration reads no secret's place except to copy it; the new start is admitted |
+| `compact` | section D |
+| `replay` | ownership and revisions; it promises an observation, not an admitted state |
 
-The rule for a base revision (the same after a checkpoint, one more after an install or a migration) is one function. `readLog`, `follow`, `verify` and `decodeEnvelope` read it; three of those hold their own copy today.
+An operation plans its whole change before it commits it, and commits once. A refused step that the policy does not keep writes nothing: no entry, no checkpoint for a changed arm, no count. An append that opens a segment for a changed arm and then reaches its checkpoint policy opens two segments in the one commit.
 
-A commit has one shape in place of three: `{ extended: Option<segment>, opened: ReadonlyArray<segment>, appendedEntries }`. It is compared against the **position** the log was read at, `{ revision, segmentIndex }`, not the revision alone. A checkpoint moves the index, so two writers can no longer both pass, on one server or two.
+`migrate` computes the migration's hash, and `None` where the migration holds opaque code. Whether a migration may read a removed secret is decided today by looking for a marker in the state, so the same migration is refused before a checkpoint and allowed after it. In a journal a removed secret is always absent, so the answer comes from the Schema instead: any read of a secret's place that is not a copy is refused, always.
 
-**Links are required where evidence is destroyed, and only there.** `compact` proves the link across every boundary it is about to drop, up to and including the new first segment, and refuses with `JournalUnlinkedError { stream, segmentIndex, reason }`: `state-mismatch`, `replay-failed`, `state-refused` or `migration-needed`. An append adds evidence and destroys none, so it does not pay for this. If it builds on a checkpoint whose start is wrong, the segment that shows it is still in the log, `verify` reports it, and `compact` will not drop it.
+`AppendResult.compacted` becomes `compaction: Option<Result<Compacted, CompactError>>`. A failed automatic compaction is discarded today.
 
-**Refuse, not repair.** There is no second source to repair from; the copy that might have served was the defect. `replay` still answers from such a log, and `verify` reports on it.
+### F. After a restart, and on a second server
 
-### E. What each operation checks
+Nothing above needs memory of an earlier process. The map saves work in one; the log decides.
 
-"Admitted" means normalised and accepted by the state Schema: item 75's `admitPersistedHead`.
+**Coming back.** A durable store keeps text (`encodeEnvelope`) and its own version. `Journal.restore(machines, text, limits)` decodes it, checks it as `readLog` does, and owns what it decoded. It is for the application's own store, whose place it is to say which log is the log (row 253 §5). Text from anyone else goes to `decodeEnvelope` and `verifyDecoded`. Today no decoded log can be appended to or replayed.
 
-| Operation | Reads | Checks before it commits |
+Each segment is matched to a machine by its pins: the one whose hashes are the segment's; else the only one with its state Schema; else refused as ambiguous. So an application that changed an arm's input Schema lists the old machine too, for as long as the log holds entries it wrote.
+
+**What it costs.** For a log of 1,000 counter entries in one segment:
+
+| | Work | About |
 | --- | --- | --- |
-| `open` | nothing | the live start and its normalised form are admitted |
-| `append`, `appendRaw` | `readLog` | the pins still hold, or a new segment is cut; a head folded from its start is admitted; the new entry folds, and the folded state is admitted where normalising changed it |
-| automatic checkpoint | the segment `append` just made | the new start is admitted |
-| `checkpoint` | `readLog` | the new start is admitted |
-| `install` | `readLog` | the writes, read once, name places the Schema has; the live result is admitted; the new start, from the stored writes, is admitted |
-| `migrate` | `readLog` | `crossSegment`'s own checks; the new start is admitted |
-| `compact` | `readLog` | every dropped boundary is linked |
-| `verify` | the store, and it reports instead of failing | section F |
-| `replay` | the store | the brand and the revisions, as today; it promises an observation, not an admitted state |
-
-`append` does not run the full Schema check on every entry: that is about 50 ms on the 1,000-row cart, against 5 to 9 ms for the append. The step has already admitted the state it returned, and applying a step's recorded writes gives that state (`Machine.stepObserved`'s law, held by its tests). The case the law does not cover is a removed secret, and that one is checked. If the law were broken, the next step's own check of its state refuses it, and `verify` finds it.
-
-A failed automatic compaction is discarded today (`Effect.catch` in `appendInternal`). The append has committed, so it still succeeds, and its result carries the answer: `compaction: Option<Result<Compacted, CompactError>>` replaces `compacted: boolean`.
-
-`compact` takes the machine, `compact(stream, machine, { migrations })`, since working a link out needs the Schema. `migrations` is needed only for the boundaries it must work out again.
-
-### F. What `verify` says
-
-- **It admits each segment's start before anything else**, and reports `StartRefused { segmentIndex, at }`. Only admitted states are compared. This settles the `SchemaError`: `verifySegments` encodes both sides of a checkpoint to compare them, `encodeForCompare` uses `encodeSync`, and a start the Schema refuses makes it throw, which leaves `verify` as a defect its type does not mention (run). It also closes a quieter case: a single segment with a refused start and no entries verifies as `Agreed` today (run).
-- It compares neighbouring segments as it does now, by replaying them. It does not read links. It is the independent check of what links claim, and the only one for a decoded envelope, which has none.
-- **After compaction it can say less, and its report says so.** `givenStart: Option<{ segmentIndex, revision }>` is `None` when the first verified segment is the stream's first, and otherwise names the start that was taken as given. Everything after that start is re-run. The start itself rests on the links `compact` proved when it dropped what came before, and no later run can check it again. `fromSegment` gives the same answer for the same reason.
-
-### G. After a restart, and on a second server
-
-The head map and the links live in one process. Neither is part of the log, and no answer depends on having them: they save work.
-
-**Getting the log back.** A durable store keeps text (`encodeEnvelope`) or rows. Today a decoded log cannot be used again at all, because only values recorded in this process are branded. `Journal.restore(machines, text, options)` closes that gap. It runs `decodeEnvelope` (limits, Schemas, write places, revisions) and brands what it decoded. It takes text and never a decoded object, so nobody can hand it a value of their own making. It is for the application's own store; text from a client goes to `decodeEnvelope` and `verifyDecoded`, as now. Restoring says "this is the log", which is a store's to say (row 253 §5). It does not say the log is right, and grants no link.
-
-**What each fact then costs.** Decoding was measured; the rest follows from the table in B.
-
-| After a restart | Work | Measured |
-| --- | --- | --- |
-| first read | decode the retained log | 47 ms for 1,000 counter entries (165 kB), 141 ms for 3,000 |
-| first append | fold the last segment, admit the state | 6 ms at 1,000 entries; on the 1,000-row cart about 65 ms, and about 50 ms to admit |
+| first read | decode every retained segment | 47 ms (165 kB); 141 ms for 3,000 entries |
+| first append | fold and admit the last segment, then a normal append | 6 ms more. On the 1,000-row cart, about 65 to fold, and 50 to admit the start and 50 the end |
 | next append | nothing extra | as today |
-| first compaction | fold each dropped segment, compare one state for each boundary | the same folds, once |
+| first compaction | section D | as in any process |
 
-A log checkpointed every k entries folds at most k of them for an append.
+**A restarted server can always compact a log it could read.** `compact` runs no transition, guard, foreign operation or migration, and needs only the contracts `restore` used. It does not need `verify`, and does not stand in for it.
 
-**`compact` runs after a restart with no `verify`.** A link needs a fold and a comparison. It needs no transition, guard or foreign operation, apart from a migration's own. Each entry is folded once for its compaction and then dropped, so the cost for each append stays constant over a log's life. `verify` answers a different question, whether the entries are what these rules give, and compaction does not claim that.
+**A second server** folds its own heads and hashes its own segments. After another server's write it decodes and folds again.
 
-A boundary made by a migration needs the migration, which is code. After a deploy that migrated, call `compact` once with `{ migrations: [migration] }`; until then an automatic compaction reports `migration-needed` in its result, and drops nothing. The supplied values come from the boundary. One case needs them given again: a secret, which the log does not hold. Any stand-in does where the migration only moved the secret, since the comparison is of absent forms. Where a kept value was worked out from the secret, it takes the real one.
+**A store that returns new objects on every read** pays the first two rows on every append. Decoding is most of it, and is the store's to avoid: keep the snapshot until the version moves. `commit` returns the snapshot it made, so a store that keeps that one is warm after its own writes. A checkpoint policy bounds the fold, and compaction bounds the decoding.
 
-**A second server** reads the same rows, folds its own head, and proves its own links. Correctness rests on the store's comparison of positions, not on shared memory.
+### G. What `verify` says
 
-**A store that returns new objects on every read** never finds the map warm. Every append then decodes the retained log and folds the last segment: at 1,000 counter entries about 47 + 6 ms, against 2.4 ms warm. Folding is the small part of that. The remedy is the store's, and it is one line of its contract: return the snapshot you decoded for as long as its position has not moved. `commit` already hands back the segments it was given, so a store that keeps its last snapshot is warm after its own writes, and cold after another server's.
-
-So a cold fold happens at the first use in a process, after another server's write, on every read from a store that keeps nothing, and when a machine has another state Schema value.
-
-### The other cases
-
-- **A head the Schema refuses.** It cannot arrive from a cache. `restore` refuses a stored start like that when it decodes. In one put in the store by other means, the fold's admission refuses the append, `compact` says `state-refused`, and `verify` reports `StartRefused`.
-- **Redacted markers.** The remembered state holds markers. Every state that leaves, and every start, holds the absent form. Whether an absent form is allowed is admission's question (E).
-- **Foreign operations.** Replaying applies stored writes and runs none. A migration may run them, when `migrate` makes the segment and when a link across it is worked out again.
-- **`verify` and migrations.** It still reports `UnverifiedMigration`, because it is given no migration.
+- It admits each segment's start first and reports `StartRefused { segmentIndex, at }`. Today a refused start makes the comparison throw, so `verify` dies (run), and a segment with a refused start and no entries verifies as `Agreed` (run). A comparison that cannot be made is a reported failure, `NotComparable`, not a throw.
+- Hashes use each segment's contract. Entries are re-run with the machine it was given, as now.
+- `givenStarts` lists every start it took as given: the first one when the log was compacted or `fromSegment` was used, and each migration's. `UnverifiedMigration` stays.
 
 ### H. What this does not catch
 
-- A store that returns an older log, whole and consistent. `commit` compares the store's own revision, so a store that is merely behind fails there; one that has lost the newer entries everywhere is believed.
-- A store that ignores `truncateBefore`'s index and drops more. The next reading sees a log that starts later, which looks like one that was compacted.
-- A store that lies about both sides: a wrong checkpoint with an earlier segment altered to replay to it. The link is then true. `verify` finds it if the altered entries do not re-run, and nothing here finds a log rewritten throughout. That takes an authenticated store (row 253 §11).
-- Code that calls the store itself. The store is inside the application's trust (row 253 §5).
-- A store whose fields are throwing getters. They are read once, and a throw is a defect.
-- The same package loaded twice in one process. The two copies share no brand, so each refuses the other's log.
+- A store that returns an older log, whole and consistent, everywhere. One that is only behind fails at `commit`.
+- A log rewritten together with its hashes, and any change to the first retained start that its entries overwrite and no hash records.
+- Code that calls the store itself, which is inside the application's trust (row 253 §5).
+- A store whose fields are throwing getters: each is read once, and a throw is a defect.
+- The package loaded twice in one process: neither copy owns the other's log.
+
+## What round 1 changed
+
+| Finding | Answer |
+| --- | --- |
+| H1 mutable values | confirmed by a run (`setTime` on a stored start changes the log). Owned recordings are copies; only a settled head is remembered. A `Date` in a stored log can still be changed by code holding the store's own value, and then the log says so: nothing remembered disagrees with it |
+| H2, H7 links and migrations | there are no links; section D works each boundary out, and takes a migration as given |
+| H3 evidence dropped | section D adds the hash and both admissions, and the claim is narrowed |
+| H4 append's exemption | the comparison in section C. The reviewer's double run of a foreign operation was not reproduced: the secret-flow check refused that machine |
+| H5 two redaction answers | one fold, normalised at each entry; the migration question is asked of the Schema |
+| H6 contracts | confirmed by a run; a recording carries its contract |
+| H8 the compared position | the store's `version`, one `commit` |
+| H9 the History brand | the journal owns its log and hands out no brand |
+| M1 pins | `extend` asks only whether a stored pin would change, which is equality of two stored values. `checkIdentity` and `pinsMatch` keep their own question and are not touched here |
+| M2 to M9, L1, L2 | taken: one fold driver, a total comparison, `readLog`'s reasons, no wire change, the costs above, one planned commit, the seams below, the model below, item 75's other lines, and the wrong sentences |
 
 ## Item 75, section 1.6
 
-If this is adopted, §1.6 changes as follows, in the commit that builds it, so that one design is left:
+In the commit that builds this, so that one design is left:
 
-| §1.6 today | Becomes |
+| Today | Becomes |
 | --- | --- |
-| `readHead` admits `snap.headState` or the replayed segment | there is no `snap.headState` and no `readHead`; D and B |
-| `verify` checks the cached head: `HeadStateMismatch`, with a rule for `Option.none()` | removed, with mutation 15 and its two fixtures |
-| `install` stores `admitPersistedHead(liveChecked)`, with a law that it equals the stored writes applied to the persisted head | `install` stores the stored writes applied to the persisted head, admitted. The law is how it is computed. The live result is admitted and returned, never stored |
-| `append` stores `admitPersistedHead(stepped state)` | the same change: the entry's stored writes applied to the remembered state |
+| `readHead` admits `snap.headState` or the replayed segment; `verify` checks the cached head (`HeadStateMismatch`) | removed, with mutation 15 and its fixtures. Its place is taken by: a wrong checkpoint in an owned log cannot be compacted away |
+| `install` and `append` store `admitPersistedHead(live state)`, with a law relating it to the stored writes | they store the fold, and the law is a comparison made at each append |
 | `resumeRecording` for the `{ ...baseRec }` spread | the same helper, called only by `extend` |
-| `verifySegments` admits the installed state | it admits every segment's start first (F) |
 
-`admitPersistedHead` and `journalPersistedEqual` stay as §1.6 defines them. This note can be built before item 75, with `checkerOf(rebuilt(schema))` in the kernel's place, as `open` and `install` use it today; item 75 then changes that one call.
+The section's inventory rows, the acceptance matrix, the mutation list and decision 293 A name the cached head too, and change with it. `admitPersistedHead` and `journalPersistedEqual` stay as §1.6 defines them. This can be built before item 75, with `checkerOf(rebuilt(schema))` in the kernel's place, as `open` uses it today.
 
 ## The four questions of row 298
 
-- **Forgery and hostile JavaScript.** Links and remembered states are module-private and keyed by identity. A copied, spread or rebuilt segment has neither, and no brand. A recording made through the public `History.recording` and put in a store as a checkpoint is branded and has no link, so `compact` works it out and refuses it when it is wrong. `restore` takes text, so no accessor or prototype reaches it.
-- **Composition.** `extend` and `follow` are the closed set of transforms, and each keeps the links true: lengthening a segment does not change its start, and only `follow` records one. Tests cross restore, automatic checkpoint, a changed arm, install, migration, compaction, a removed secret, a keyed list and `keepRefused: false`.
-- **Seam duplication.** No new copy; three removed (below).
-- **Wire surface.** One field: a migration boundary's `supplied`, data only, redacted, decoded by the migration's own Schema when it is used. The format becomes `metakit-journal@2`. The envelope never carried `headState`; it goes on carrying the three revisions, which `encodeEnvelope` computes and `decodeEnvelope` checks, as now.
+- **Forgery and hostile JavaScript.** Ownership, contracts and heads are module-private and keyed by identity; a copied, spread or rebuilt recording has none. Inputs are copied once. `restore` checks that it was given a string.
+- **Composition.** `begin`, `extend`, `follow` and `restore` are the closed set.
+- **Seam duplication.** Below.
+- **Wire surface.** None added. The envelope still carries its three revisions; they are computed when written and checked when read. `metakit-journal@1` stays.
 
 ## Rejected
 
-- **Compare the stored head with a replay on every use.** This closes `#928`, but it pays for the replay, at which point the stored head saves nothing.
-- **Bind it by hash and revision.** Section B's measurement.
-- **Let the store keep a head and only `checkpoint` and `compact` check it.** `append` would still step from a wrong state and write what it did into the log.
-- **Links from `follow` alone.** An earlier draft of this note. After a restart no log would have one, so a restarted server could never compact.
-- **Links granted by decoding,** or by the `previous` hash. The first proves nothing. The second proves order; a store that writes a wrong start can hash it.
-- **Only working links out, never recording them.** Simpler by one map. Each compaction in a running process would then fold and compare what `follow` had just made, and would need the migration at hand straight after `migrate` ran it.
-- **Require every link on every append.** It would find a wrong checkpoint sooner, at the cost of folding the whole retained log on the first append after a restart.
-- **Replay each time and remember nothing.** Simplest, and 2 to 10 times slower per append in the table. The map is one small module and can be deleted without changing an answer, which is also its test.
+- **Compare a stored head with a replay on use.** It pays for the replay, so the copy saves nothing.
+- **Bind a stored head by hash.** Hashing costs five to eight times the fold it saves, and a store that writes a wrong state can write its hash.
+- **Remember that a boundary was shown** (the links of the earlier draft). It saves one hash and one fold per segment, once, and brought four rules to keep true.
+- **Admit the whole head on every append.** 50 ms on the cart, to learn what the comparison shows.
+- **Refuse an append whose arm changed.** Every deploy that edits an arm would stop its streams until something cut a checkpoint.
 
 ## Tests
 
-- *The law:* over generated walks (keyed rows, secrets, refusals, each boundary), the remembered head equals `Journal.replay`, which folds from the start with the other reader of observed writes.
-- *Conformance:* `JournalLifecycle.tla` loses the cached head, `DropCache`, `Recover` and both head-tampering actions. It gains `Checkpoint`, `Restart` (which forgets every link and head), the segments a compaction may drop, and an environment action that replaces a retained segment's start. Every action must end the same with links known and forgotten. Its invariants: a compaction never drops the evidence against a replaced start, and `verify` rejects a log that still holds it. The eight listed differences go with the state they were about. The model's `Compact` needed a matching head only because there was a head to match. The proof and both planted faults follow.
-- *Mutations:* the remembered state taken from the step, a link granted without a comparison, a link granted by `restore`, pins taken from the new machine, a commit compared by revision alone, each `readLog` reason dropped, admission skipped where a secret was removed, the start check dropped from `verify`, a compaction failure discarded.
-- *Restart:* the operations' tests run a second time over a store that encodes on each commit and restores on each read, and give the same answers.
-- *Performance:* `bench/journal-append.ts` before and after, with a warm append no slower than today beyond noise. The bytes of `./journal` are reported against its unchanged ceiling.
+- *The law:* over generated walks (keyed rows, secrets, refusals, every boundary, changed arms), three answers agree at every revision: the head as remembered, a fold with the map cleared, and `Journal.replay`, which uses the other reader of stored writes.
+- *Restart:* the operations' tests run again over a store that encodes at each commit and restores at each read, and give the same answers.
+- *Races:* each pair of operations from one snapshot; the second fails with a conflict.
+- *Conformance:* `JournalLifecycle.tla` loses the cached head, `DropCache`, `Recover` and both head-tampering actions. It gains two servers with their own snapshots and remembered heads, the store's version, `Checkpoint` and `Compact` as separate actions, a migration, `Restart`, and an environment action that replaces a retained start. Its invariants: a compaction drops nothing whose fold or hash disagrees with what is kept, no commit succeeds against a version that has moved, and a remembered head equals the fold. The eight listed differences go with the state they were about; the proof and planted faults follow.
+- *Mutations:* one for each check named above, and for each fact in the map being trusted where it should not be.
+- *Performance:* the bench rewritten over real commits and a restoring store, before and after. A warm append is no slower than today beyond noise. Bytes of `./journal` are reported against its unchanged ceiling.
 
-It breaks every `JournalStore` implementation and `StreamSnapshot`'s shape. In this repository that is the memory store, `journalOps.ts`, `journalMigrate.ts`, `journalReplay.ts`, `journalVerify.ts`, `journalCodec.ts`, their tests and one example test (`dogfood-cart.test.ts`).
+It breaks `JournalStoreService` (`create`, `commit`, `truncateBefore`), `StreamSnapshot`, `CommitUpdate`, `JournalSegment`, `AppendResult.compacted`, `encodeEnvelope`'s arguments and `migrate`'s `migrationDigest`. `historyRecord.ts` splits `finish` into its pinning and its branding, and `historyMigrate.ts` lets the journal cross a segment it owns from a head it folded.
 
 ## Seams
 
 | Concept | Today | After |
 | --- | --- | --- |
-| What a segment replays to | `History.replaySegment` in `readHead`; `Journal.replay`'s fold over the evaluator-free `applyObserved`; `foldRecordedState` in `verify`; a loop in `replayAcross`; and the stored copy | one fold in the journal over `transitionObserve.applyObserved`, read by the operations, `verify` and `replayAcross`. `Journal.replay` stays separate because a cold page must not load evaluators; the law above holds the two together. `History.replaySegment` stays in `historyMigrate.ts` for `crossSegment`, held by the same law |
-| Admission of a persisted state | `open` and `install` check; `checkpoint`, `append` and `migrate` do not | *consumes* item 75's `admitPersistedHead`, in `journalSegment.ts` and `verify` |
-| Equality of persisted states | `encodeForCompare` with `sameInMemoryRedacted`, in `verify` | *consumes* §1.6's `journalPersistedEqual`, in `verify` and `proveLink`, only on admitted states |
-| Whether a segment's start follows from the one before | `verify` | `proveLink` for `compact`; `verify` keeps its own walk, which re-runs the entries and carries what is unknown because of secrets. Both apply the boundary's step with one function and compare with the row above |
-| Whether definitions drifted | `checkIdentity` in `verify`; `pinsMatch` in `crossSegment` | `extend` compares two pin values of one format; a table of cases holds it to `checkIdentity` |
-| Redaction (the absent form) | `normalizeRedactedMarkers` | unchanged: *consumes* it |
-| Revision arithmetic at a boundary | written out in `journalOps.ts`, `journalVerify.ts` and `journalCodec.ts` | one function they all read |
+| What a segment replays to | `replaySegment` in `readHead`; `Journal.replay`; `foldRecordedState` in `verify`; a loop in `replayAcross`; and the stored copy | one fold for the operations, `verify` and `replayAcross`. `Journal.replay` stays apart, since a cold page must not load evaluators; `replaySegment` stays for History's own segments. The law above holds the first two together, and a case over one log holds the third |
+| Admission of a persisted state | `open` and `install` check; `checkpoint`, `append` and `migrate` do not | *consumes* `admitPersistedHead`, in the fold |
+| Equality of persisted states | `encodeForCompare` with `sameInMemoryRedacted`, in `verify` | *consumes* `journalPersistedEqual`, made total, in `verify`, `compact` and `append`; `sameStored` only ever shortens a yes |
+| Whether a value can change | not asked | *consumes* `settled` |
+| A removed secret | `normalizeRedactedMarkers` in the journal; a second function of that name in `historyRedactedMarkers.ts`, read by `crossSegment` | the journal *consumes* its own one everywhere. The second stays for History's segments, which keep their markers |
+| Which machine wrote a segment | whichever was passed | the recording's contract |
+| The rule for a boundary's index, revision and Schema | written out in `journalOps.ts`, `journalVerify.ts` and `journalCodec.ts` | one function they all read |
 
 No *own copy* cell is added to `packages/metakit/docs/seams.md`.
