@@ -91,6 +91,20 @@ export const rules = {
   45: { review: 'no generated test yet of demands and variances (W12 item 70)' },
   46: { review: 'no census yet of the functions evidence meets in' },
   47: { checks: ['design-docs', 'census:seams-map'] },
+  48: {
+    ci: {
+      job: 'unit',
+      tests: [
+        'packages/metakit/test/small-agreement.test.ts',
+        'packages/metakit/test/small-agreement-read-forms.test.ts',
+        'packages/metakit/test/small-agreement-equality.test.ts',
+        'packages/metakit/test/small-agreement-refusal.test.ts',
+        'packages/metakit/test/small-agreement-portability.test.ts',
+        'packages/metakit/test/spec-step.test.ts',
+        'packages/metakit/test/step-readers-conformance.test.ts',
+      ],
+    },
+  },
 }
 
 /** How many rules are "review only" today. It may only fall: lower it when one gains a check. */

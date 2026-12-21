@@ -1634,3 +1634,19 @@ Improve the skill /docs/ design/plan
 Ok. Continue implementing the plan with subagents
 
 Yes. Have a finite default
+
+get yourself situated to continue implementing the metakit plan where we left off
+
+there are no more agents working in this project
+
+I want you to be a orchestrator, and spin off work to appropriate subagents to work in parallel. dont use fable unless I tell you to in this session.
+
+also do you understand how to use the trait system? make sure we do that?
+
+a new rfc was added can you take a look at it and use good judgement to integrate into the plan in the best way? read all the comments
+
+agy was the previous agent that was working on this project, it was working on guidence / plan on how to best utilize tla-ts can you look up its transcripts for what it was doing?
+
+Is there a design issue causing the bugs?
+
+Okay do that continue implementing the plan and a wise way and make things in the plan more explicit so we can avoid issues like this in the future

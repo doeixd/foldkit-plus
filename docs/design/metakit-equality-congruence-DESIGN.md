@@ -198,7 +198,7 @@ Larger than the first estimate (twenty files, 800 lines), as the review said. On
 
 ## Order
 
-Soundness work: probe 2 gives a wrong `Eq.is` to a user on a value in its declared form. It runs in the soundness lane, as one piece, in this order. Each step ends green on the laws it owns and keeps the others' known entries reproducing.
+Soundness work: probe 2 gives a wrong `Eq.is` to a user on a value in its declared form. It runs in the soundness lane, as one piece, in this order. Each step ends green on the laws it owns and keeps the others' known entries reproducing. *From step 3 on ([row 302](./metakit/decisions/302.md), rule 48):* a step builds its new answer with nothing reading it, then switches every reader in one commit; a reader that cannot follow refuses by name in that commit. Step 2 moved evaluation alone, and nine test files went red.
 
 1. **The independent check, red** (H5). The oracle, the new pool, every reader, the new known entries (H1, H3, H4) and the ten mutations; the cost benchmarks' baseline.
 2. **The logical domain at ingress** (decision 3, 4): `literal()`'s refusals, the Schema-free read, well-formed text and the `str.*` census.
