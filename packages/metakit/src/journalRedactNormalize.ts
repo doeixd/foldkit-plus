@@ -364,7 +364,8 @@ const matchesUnionMember = (value: unknown, member: RedactedUnionMember): boolea
   if (member.literals.length === 0 && member.required.length === 0) return true
   if (!isRecordLike(value)) return false
   for (const [key, lit] of member.literals) {
-    if (!Object.hasOwn(value, key) || value[key] !== lit) return false
+    // A literal field may be left out where the member does not require it, which `required` answers.
+    if (Object.hasOwn(value, key) && value[key] !== lit) return false
   }
   for (const key of member.required) {
     if (!Object.hasOwn(value, key)) return false
@@ -489,12 +490,12 @@ const normalizeValue = (value: unknown, plan: RedactedPlan): unknown =>
       return changed ? new Map(entries) : value
     },
     Union: ({ members }) => {
+      // More than one member may match, so each takes out the secrets it names: stopping at the first would leave another's.
+      let current = value
       for (const member of members) {
-        if (!matchesUnionMember(value, member)) continue
-        const next = normalizeValue(value, member.plan)
-        if (!Object.is(next, value) || member.literals.length > 0) return next
+        if (matchesUnionMember(current, member)) current = normalizeValue(current, member.plan)
       }
-      return value
+      return current
     },
     Lazy: ({ get }) =>
       Option.match(get(), {
