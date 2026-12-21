@@ -11,8 +11,8 @@ export default [
     edits: [
       {
         file: '../src/historyEncode.ts',
-        find: '      startWire = encodeState(history.start) as Hashable',
-        replace: '      startWire = history.start as Hashable',
+        find: '      startWire = encodeState(startVal) as Hashable',
+        replace: '      startWire = startVal as Hashable',
       },
     ],
     tests,
@@ -22,7 +22,10 @@ export default [
     edits: [
       {
         file: '../src/historyCodec.ts',
-        find: '    return Result.map(unescapeWireValue(w.value, valAst), value => ({ ...w, value }))',
+        find: `    return Result.map(decodeWriteTargetValue(writeValueAst(stateAst, w), w.value), value => ({
+      ...w,
+      value,
+    }))`,
         replace: '    return Result.succeed(w)',
       },
     ],

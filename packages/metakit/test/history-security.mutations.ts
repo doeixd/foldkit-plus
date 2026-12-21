@@ -75,7 +75,7 @@ export default [
     name: 'H4: collectRedactedPaths keeps global seen set across sibling fields',
     edits: [
       {
-        file: '../src/historyFlow.ts',
+        file: '../src/redactedFlow.ts',
         find: `    if (SchemaAST.isArrays(ast)) {
       for (let i = 0; i < ast.elements.length; i++) {
         collectRedactedPaths(ast.elements[i]!, [...prefix, String(i)], out, visiting)
@@ -194,16 +194,16 @@ export default [
     edits: [
       {
         file: '../src/historyEscape.ts',
-        find: `  if (
-    curAst !== undefined &&
-    isRedactedMarker(value) &&
-    (isRedactedAst(curAst) || Option.isSome(isNullOrRedacted(curAst)))
-  ) {
-    return value
-  }`,
-        replace: `  if (isRedactedMarker(value)) {
-    return value
-  }`,
+        find: `    if (
+      curAst !== undefined &&
+      isRedactedMarker(value) &&
+      (isRedactedAst(curAst) || Option.isSome(isNullOrRedacted(curAst)))
+    ) {
+      return value
+    }`,
+        replace: `    if (isRedactedMarker(value)) {
+      return value
+    }`,
       },
     ],
     tests,
@@ -243,16 +243,16 @@ export default [
     edits: [
       {
         file: '../src/historyEscape.ts',
-        find: `    if (
-      curAst !== undefined &&
-      isOptionalRedactedProp(curAst, k, value) &&
-      isRedactedMarker(value[k])
-    ) {
-      continue
-    }`,
-        replace: `    if (false && curAst !== undefined && isOptionalRedactedProp(curAst, k, value) && isRedactedMarker(value[k])) {
-      continue
-    }`,
+        find: `      if (
+        curAst !== undefined &&
+        isOptionalRedactedProp(curAst, k, value) &&
+        isRedactedMarker(value[k])
+      ) {
+        continue
+      }`,
+        replace: `      if (false && curAst !== undefined && isOptionalRedactedProp(curAst, k, value) && isRedactedMarker(value[k])) {
+        continue
+      }`,
       },
     ],
     tests,
@@ -282,7 +282,7 @@ export default [
     name: 'Pass2-H1: isRedactedStateTarget accepts if only some union variant redacts',
     edits: [
       {
-        file: '../src/historyFlow.ts',
+        file: '../src/redactedFlow.ts',
         find: `  return branches.length > 0 && branches.every(isRedactedLeafAst)`,
         replace: `  return branches.length > 0 && branches.some(isRedactedLeafAst)`,
       },
@@ -380,8 +380,8 @@ export default [
     edits: [
       {
         file: '../src/historyCodec.ts',
-        find: `          if (arm !== undefined && arm.emits.length === 0 && outcome.emitted.length > 0) {`,
-        replace: `          if (false && arm !== undefined && arm.emits.length === 0 && outcome.emitted.length > 0) {`,
+        find: `          if (arm !== undefined && arm.emits.length === 0 && rawEmitted.length > 0) {`,
+        replace: `          if (false && arm !== undefined && arm.emits.length === 0 && rawEmitted.length > 0) {`,
       },
     ],
     tests,
@@ -402,16 +402,16 @@ export default [
     edits: [
       {
         file: '../src/historyEscape.ts',
-        find: `        if (
-          curAst !== undefined &&
-          isOptionalRedactedProp(curAst, k, inner) &&
-          isRedactedMarker(inner[k])
-        ) {
-          continue
-        }`,
-        replace: `        if (false && curAst !== undefined && isOptionalRedactedProp(curAst, k, inner) && isRedactedMarker(inner[k])) {
-          continue
-        }`,
+        find: `          if (
+            curAst !== undefined &&
+            isOptionalRedactedProp(curAst, k, inner) &&
+            isRedactedMarker(inner[k])
+          ) {
+            continue
+          }`,
+        replace: `          if (false && curAst !== undefined && isOptionalRedactedProp(curAst, k, inner) && isRedactedMarker(inner[k])) {
+            continue
+          }`,
       },
     ],
     tests,

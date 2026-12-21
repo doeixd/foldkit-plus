@@ -5,11 +5,24 @@
  * module's own encoder or a caller's `Schema.toCodecJson(History.schema(M))`—
  * writes `{ "_id": "metakit/Redacted" }` and never a secret's plain text.
  */
-import { Option, Redacted, Result, Schema, SchemaAST, SchemaGetter } from 'effect'
+import {
+  Effect,
+  Option,
+  Redacted,
+  Result,
+  Schema,
+  SchemaAST,
+  SchemaGetter,
+  SchemaIssue,
+} from 'effect'
 import { optionInner } from './absenceShape.js'
-import { absenceOf } from './build.js'
-import { keyedListOf, setListOf } from './pathSchema.js'
+import { absenceOf, readHeld } from './build.js'
+import { decodeWireLeaf, encodeNonFinite } from './loweredObservedTable.js'
+import { isRefusal } from './nodeOps.js'
+import { KEYED_ANNOTATION_KEY, keyedListOf, setListOf } from './pathSchema.js'
+import { isHeldList } from './pathStore.js'
 import { create, protoOf } from './platform.js'
+import { isRedactedMarker } from './redactedMarker.js'
 import { classFields, mapOf, redactedInner, representationOf } from './wholeCheckForms.js'
 import { HistorySchemaError } from './historyTypes.js'
 
@@ -20,6 +33,7 @@ import {
   isNullOrRedacted,
   isOptionOfRedacted,
   isRedactedAst,
+  NON_FINITE_TOKENS,
   REDACTED_MARKER,
   unescapeWireValue,
   WIRE_REDACTED_ID,
@@ -48,7 +62,7 @@ const BUILTIN_DECLARATIONS = new Set([
 ])
 
 /** Whether `ast` contains a `Schema.Redacted` node anywhere inside it. */
-export const containsRedacted = (ast: SchemaAST.AST, seen = new Set<SchemaAST.AST>()): boolean => {
+const containsRedacted = (ast: SchemaAST.AST, seen = new Set<SchemaAST.AST>()): boolean => {
   if (seen.has(ast)) return false
   seen.add(ast)
   if (isRedactedAst(ast)) return true
@@ -85,6 +99,35 @@ const hasCustomCodecAnnotation = (ast: SchemaAST.Declaration): boolean => {
   const ann = ast.annotations
   if (ann === undefined) return false
   return Object.hasOwn(ann, 'toCodecJson') || Object.hasOwn(ann, 'toCodec')
+}
+
+/** Whether a `Schema.Class` declaration carries a custom codec beyond Effect's default class transformation. */
+const hasCustomClassCodec = (ast: SchemaAST.Declaration): boolean => {
+  const ann = ast.annotations
+  if (ann === undefined) return false
+  if (Object.hasOwn(ann, 'toCodecJson')) return true
+  if (!Object.hasOwn(ann, 'toCodec')) return false
+  const toCodec: unknown = ann.toCodec
+  if (
+    typeof toCodec !== 'function' ||
+    ast.encoding === undefined ||
+    ast.encoding.length !== 1 ||
+    ast.typeParameters.length !== 1
+  ) {
+    return true
+  }
+  try {
+    const link: unknown = toCodec([Schema.make(ast.typeParameters[0]!)])
+    return !(
+      typeof link === 'object' &&
+      link !== null &&
+      (link as { readonly to?: unknown }).to === ast.typeParameters[0] &&
+      (link as { readonly transformation?: unknown }).transformation ===
+        ast.encoding[0]!.transformation
+    )
+  } catch {
+    return true
+  }
 }
 
 export const failSchema = (
@@ -227,14 +270,14 @@ const validateAstInner = (
 
     const cls = classFields(ast)
     if (Option.isSome(cls)) {
-      if (hasCustomCodecAnnotation(ast)) {
+      if (hasCustomClassCodec(ast)) {
         return failSchema(
           'custom-codec',
           place,
           'a Schema.Class with a custom toCodecJson or toCodec annotation is refused because it may write redacted fields in clear',
         )
       }
-      return validateAst(cls.value, place, false, seen)
+      return validateAst(ast.typeParameters[0]!, place, false, seen)
     }
 
     const repId = representationOf(ast)
@@ -299,38 +342,102 @@ const optionalRedactedLink = Schema.link<Redacted.Redacted<unknown> | undefined>
   },
 )
 
+const NonFiniteTokenSchema = Schema.Json.check(
+  Schema.makeFilter(v =>
+    typeof v === 'object' && v !== null && NON_FINITE_TOKENS.has(v)
+      ? undefined
+      : 'expected metakit/NonFinite token',
+  ),
+)
+
+const HistoryNumberWire = Schema.Union([Schema.Finite, NonFiniteTokenSchema])
+
+const historyNumberLink = Schema.link<number>()(HistoryNumberWire, {
+  decode: SchemaGetter.transform((v): number => {
+    if (typeof v === 'number') return v
+    const leaf = decodeWireLeaf(v as Readonly<Record<string, unknown>>)
+    return typeof leaf === 'number' ? leaf : Number.NaN
+  }),
+  encode: SchemaGetter.transform((n): Schema.Json => encodeNonFinite(n) ?? n),
+})
+
 interface Recurs {
   readonly recur: (recur: (ast: SchemaAST.AST) => SchemaAST.AST) => SchemaAST.AST
 }
 
+const withContextAndChecks = (decl: SchemaAST.AST, source: SchemaAST.AST): SchemaAST.AST =>
+  source.checks !== undefined || source.context !== undefined
+    ? Object.assign(create(protoOf(decl)), decl, {
+        ...(source.checks !== undefined ? { checks: source.checks } : {}),
+        ...(source.context !== undefined ? { context: source.context } : {}),
+      })
+    : decl
+
 const rewriteAst = (
   ast: SchemaAST.AST,
   memo = new Map<SchemaAST.AST, SchemaAST.AST>(),
+  allowMarkers = false,
 ): SchemaAST.AST => {
   const known = memo.get(ast)
   if (known !== undefined) return known
 
+  if (SchemaAST.isNumber(ast)) {
+    const decl = Schema.declare((u): u is number => typeof u === 'number', {
+      toCodecJson: () => historyNumberLink,
+      expected: 'number',
+    }).ast
+    const made = withContextAndChecks(decl, ast)
+    memo.set(ast, made)
+    return made
+  }
+
   if (isOptionOfRedacted(ast)) {
-    const made: SchemaAST.AST = Object.assign(create(protoOf(ast)), ast, {
-      annotations: { ...ast.annotations, toCodecJson: () => optionRedactedLink },
-    })
+    const made: SchemaAST.AST = allowMarkers
+      ? withContextAndChecks(
+          Schema.declare(
+            (u): u is Option.Option<Redacted.Redacted<unknown>> => {
+              if (typeof u !== 'object' || u === null || u instanceof Set) return false
+              const held = readHeld(u)
+              return (
+                held !== u && (held === null || Redacted.isRedacted(held) || isRedactedMarker(held))
+              )
+            },
+            { toCodecJson: () => optionRedactedLink },
+          ).ast,
+          ast,
+        )
+      : Object.assign(create(protoOf(ast)), ast, {
+          annotations: { ...ast.annotations, toCodecJson: () => optionRedactedLink },
+        })
     memo.set(ast, made)
     return made
   }
 
   if (Option.isSome(isNullOrRedacted(ast))) {
-    const made = Schema.declare(
-      (u): u is Redacted.Redacted<unknown> | null => u === null || Redacted.isRedacted(u),
-      { toCodecJson: () => nullRedactedLink },
-    ).ast
+    const made = withContextAndChecks(
+      Schema.declare(
+        (u): u is Redacted.Redacted<unknown> | null =>
+          u === null || Redacted.isRedacted(u) || (allowMarkers && isRedactedMarker(u)),
+        { toCodecJson: () => nullRedactedLink },
+      ).ast,
+      ast,
+    )
     memo.set(ast, made)
     return made
   }
 
   if (isRedactedAst(ast)) {
-    const made: SchemaAST.AST = Object.assign(create(protoOf(ast)), ast, {
-      annotations: { ...ast.annotations, toCodecJson: () => optionalRedactedLink },
-    })
+    const made: SchemaAST.AST = allowMarkers
+      ? withContextAndChecks(
+          Schema.declare(
+            (u): u is Redacted.Redacted<unknown> => Redacted.isRedacted(u) || isRedactedMarker(u),
+            { toCodecJson: () => optionalRedactedLink },
+          ).ast,
+          ast,
+        )
+      : Object.assign(create(protoOf(ast)), ast, {
+          annotations: { ...ast.annotations, toCodecJson: () => optionalRedactedLink },
+        })
     memo.set(ast, made)
     return made
   }
@@ -338,22 +445,35 @@ const rewriteAst = (
   const keyed = keyedListOf(ast)
   if (Option.isSome(keyed) && SchemaAST.isDeclaration(ast)) {
     const row = keyed.value.list.rest[0]
-    const rowAst = row === undefined ? SchemaAST.unknown : rewriteAst(row, memo)
+    const rowAst = row === undefined ? SchemaAST.unknown : rewriteAst(row, memo, allowMarkers)
     const rowSchema = Schema.make<Schema.Codec<unknown>>(rowAst)
+    const keyedMeta =
+      ast.annotations !== undefined && Object.hasOwn(ast.annotations, KEYED_ANNOTATION_KEY)
+        ? ast.annotations[KEYED_ANNOTATION_KEY]
+        : undefined
+    const buildRows =
+      typeof keyedMeta === 'object' &&
+      keyedMeta !== null &&
+      typeof (keyedMeta as { readonly rows?: unknown }).rows === 'function'
+        ? (keyedMeta as { readonly rows: (rows: ReadonlyArray<unknown>) => unknown }).rows
+        : undefined
     const arrLink = Schema.link<unknown>()(Schema.Array(rowSchema), {
-      decode: SchemaGetter.transform(rows => rows),
-      encode: SchemaGetter.transform((val): ReadonlyArray<unknown> => {
-        if (Array.isArray(val)) return val
-        if (
-          typeof val === 'object' &&
-          val !== null &&
-          'toArray' in val &&
-          typeof val.toArray === 'function'
-        ) {
-          return (val as { readonly toArray: () => ReadonlyArray<unknown> }).toArray()
+      decode: SchemaGetter.transformEffect((rows: ReadonlyArray<unknown>) => {
+        if (buildRows === undefined) {
+          return Effect.fail(
+            new SchemaIssue.InvalidValue({ message: 'missing keyed list builder' }),
+          )
         }
-        return []
+        const built = buildRows(rows)
+        return isRefusal(built)
+          ? Effect.fail(new SchemaIssue.InvalidValue({ message: built.detail }))
+          : Effect.succeed(built)
       }),
+      encode: SchemaGetter.transformEffect((val: unknown) =>
+        isHeldList(val)
+          ? Effect.succeed(val.toArray())
+          : Effect.fail(new SchemaIssue.InvalidValue({ message: 'expected a keyed list' })),
+      ),
     })
     const made: SchemaAST.AST = Object.assign(create(protoOf(ast)), ast, {
       annotations: { ...ast.annotations, toCodecJson: () => arrLink },
@@ -364,7 +484,7 @@ const rewriteAst = (
 
   if ('recur' in ast) {
     // cast: Effect AST nodes expose `recur` at runtime; Suspend's recur is lazy.
-    const made = (ast as unknown as Recurs).recur(child => rewriteAst(child, memo))
+    const made = (ast as unknown as Recurs).recur(child => rewriteAst(child, memo, allowMarkers))
     memo.set(ast, made)
     return made
   }
@@ -373,15 +493,64 @@ const rewriteAst = (
   return ast
 }
 
+const writeValueCodecCache = new WeakMap<SchemaAST.AST, Schema.Codec<unknown, unknown>>()
+
+/** Build the rewritten JSON codec for a validated state sub-AST (accepts `REDACTED_MARKER` on encode for observed writes). */
+export const buildWriteValueCodec = (ast: SchemaAST.AST): Schema.Codec<unknown, unknown> => {
+  const typeAst = SchemaAST.toType(ast)
+  const cached = writeValueCodecCache.get(typeAst)
+  if (cached !== undefined) return cached
+  const rewritten = rewriteAst(typeAst, new Map(), true)
+  const codec = Schema.toCodecJson(Schema.make<Schema.Codec<unknown>>(rewritten)) as Schema.Codec<
+    unknown,
+    unknown
+  >
+  writeValueCodecCache.set(typeAst, codec)
+  return codec
+}
+
+/** Whether `ast` contains a raw `Schema.ReadonlySet` (non-`Sets.of`) that `wholeCheck` declines. */
+export const containsRawReadonlySet = (
+  ast: SchemaAST.AST,
+  seen = new Set<SchemaAST.AST>(),
+): boolean => {
+  if (seen.has(ast)) return false
+  seen.add(ast)
+  if (SchemaAST.isSuspend(ast)) return containsRawReadonlySet(ast.thunk(), seen)
+  if (SchemaAST.isDeclaration(ast)) {
+    if (representationOf(ast) === 'effect/schema/ReadonlySet') {
+      try {
+        return Option.isNone(setListOf(ast))
+      } catch {
+        return true
+      }
+    }
+    return ast.typeParameters.some(tp => containsRawReadonlySet(tp, seen))
+  }
+  if (SchemaAST.isUnion(ast)) return ast.types.some(t => containsRawReadonlySet(t, seen))
+  if (SchemaAST.isObjects(ast)) {
+    return (
+      ast.propertySignatures.some(p => containsRawReadonlySet(p.type, seen)) ||
+      ast.indexSignatures.some(s => containsRawReadonlySet(s.type, seen))
+    )
+  }
+  if (SchemaAST.isArrays(ast)) {
+    return (
+      ast.elements.some(e => containsRawReadonlySet(e, seen)) ||
+      ast.rest.some(r => containsRawReadonlySet(r, seen))
+    )
+  }
+  return false
+}
+
 /** Build the redacted JSON codec for `schema`, validating all redaction rules first. */
 export const buildHistoryValueCodec = (
   schema: Schema.Top,
   rootName: string,
 ): Result.Result<Schema.Codec<unknown, unknown>, HistorySchemaError> => {
-  const typeAst = SchemaAST.toType(schema.ast)
-  const validated = validateAst(typeAst, rootName === '' ? [] : [rootName], false, new Set())
+  const validated = validateAst(schema.ast, rootName === '' ? [] : [rootName], false, new Set())
   if (Result.isFailure(validated)) return Result.fail(validated.failure)
-  const rewritten = rewriteAst(typeAst)
+  const rewritten = rewriteAst(SchemaAST.toType(schema.ast))
   const baseCodec = Schema.toCodecJson(Schema.make<Schema.Codec<unknown>>(rewritten))
   return Result.succeed(baseCodec as Schema.Codec<unknown, unknown>)
 }

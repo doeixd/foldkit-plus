@@ -97,9 +97,7 @@ export {
 
 export { REDACTED_MARKER, WIRE_REDACTED_ID } from './historyRedact.js'
 
-export { decode, encode, encodeValue, hash } from './historyCodec.js'
-
-export { schema } from './historySchema.js'
+export { decode, encode, encodeValue, hash, schema } from './historyCodec.js'
 
 export * as Expect from './historyExpect.js'
 

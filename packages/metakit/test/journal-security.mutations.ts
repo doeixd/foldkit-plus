@@ -52,8 +52,8 @@ export default [
     edits: [
       {
         file: '../src/historyEncode.ts',
-        find: `  if (value instanceof Map) {`,
-        replace: `  if (false && value instanceof Map) {`,
+        find: `    if (value instanceof Map)`,
+        replace: `    if (false && value instanceof Map)`,
       },
     ],
     tests,

@@ -2,14 +2,19 @@
  * History JSON encoding (`encode`, `encodeValue`) and `metakit/history@1`
  * content hashing (`hash`, `hashAny`).
  */
-import { Effect, Match, Option, Redacted, Schema, SchemaAST } from 'effect'
+import { BigDecimal, Effect, Match, Option, Redacted, Schema, SchemaAST } from 'effect'
 import { digest, type Digest, type Hashable, type Unhashable } from './hash.js'
 import { readerOf } from './loweredTable.js'
-import { isPlainRecord, type ObservedWrite } from './transitionObserveSchema.js'
-import { escapeWireValue } from './historyEscape.js'
-import { childElementAst, childFieldAst, REDACTED_MARKER } from './historyRedact.js'
-import { encodeExprCore, getMachineCodecs } from './historySchema.js'
+import { isClientArm } from './machineTypes.js'
+import { REDACTED_MARKER } from './redactedMarker.js'
+import { holdInterp, observedPlanOf } from './transitionObservePlan.js'
+import { decodeWire, isPlainRecord, type ObservedWrite } from './transitionObserveSchema.js'
+import type { Transition } from './transitionShape.js'
+import { escapeWireValue, MAX_WIRE_DEPTH, setOwnSafe } from './historyEscape.js'
+import { astAtWritePath, validateGeneratedMeta, writeValueAst } from './historyFlow.js'
+import { encodeExprCore, getMachineCodecs, getWriteValueCodec } from './historySchema.js'
 import {
+  FORMAT,
   getVerifiedHash,
   HISTORY_DOMAIN,
   HistoryEncodeError,
@@ -30,26 +35,64 @@ import {
   type WitnessData,
 } from './historyTypes.js'
 
-/** Resolve the Schema AST at `path` under `rootAst` (for write-value escaping/unescaping). */
-export const astAtWritePath = (
-  rootAst: SchemaAST.AST,
-  path: ReadonlyArray<string>,
-): SchemaAST.AST | undefined => {
-  let cur: SchemaAST.AST | undefined = SchemaAST.toType(rootAst)
-  for (const seg of path) {
-    if (cur === undefined) return undefined
-    const byField = childFieldAst(cur, seg)
-    if (byField !== undefined) {
-      cur = byField
-      continue
-    }
-    if (/^\d+$/.test(seg)) {
-      cur = childElementAst(cur, Number(seg))
-      continue
-    }
-    return undefined
+export { astAtWritePath, writeValueAst }
+
+const isAtomicBuiltin = (value: object): boolean =>
+  value instanceof Date || value instanceof URL || BigDecimal.isBigDecimal(value)
+
+/** Cycle-safe, depth-bounded sanitization replacing live `Redacted` with `REDACTED_MARKER`. */
+export const sanitizeValue = (
+  value: unknown,
+  options: { readonly preserveOption: boolean },
+  depth = 0,
+  ancestors = new Set<object>(),
+): unknown => {
+  if (Redacted.isRedacted(value)) return REDACTED_MARKER
+  if (typeof value === 'bigint' || typeof value === 'function' || typeof value === 'symbol') {
+    throw new Error(`non-JSON value (${typeof value}) cannot be wire-encoded`)
   }
-  return cur
+  if (value === null || typeof value !== 'object' || isAtomicBuiltin(value)) return value
+  if (depth > MAX_WIRE_DEPTH) throw new Error('value exceeds maximum nesting depth')
+  if (ancestors.has(value)) throw new Error('cyclic value is not supported')
+  ancestors.add(value)
+  const recur = (v: unknown) => sanitizeValue(v, options, depth + 1, ancestors)
+  try {
+    if (Option.isOption(value)) {
+      if (options.preserveOption)
+        return Option.isNone(value) ? value : Option.some(recur(value.value))
+      return Option.match(value, {
+        onNone: () => ({ _tag: 'None' as const }),
+        onSome: inner => ({ _tag: 'Some' as const, value: recur(inner) }),
+      })
+    }
+    if (Array.isArray(value)) return value.map(recur)
+    if (value instanceof Map)
+      return new Map(Array.from(value.entries(), ([k, v]) => [recur(k), recur(v)]))
+    if (value instanceof Set) return new Set(Array.from(value, recur))
+    const reader = readerOf(value)
+    if (reader !== undefined) {
+      // cast: `readerOf` returns a `TableReader` only for vouched `KeyedTable` / `Keyed` instances
+      return reader.rebuild(value as never, reader.rows(value as never).map(recur))
+    }
+    if (isPlainRecord(value)) {
+      const out: Record<string, unknown> = {}
+      for (const k of Object.keys(value)) setOwnSafe(out, k, recur(value[k]))
+      return out
+    }
+    const keys = Object.keys(value)
+    if (keys.length === 0) return value
+    let changed = false
+    const out = Object.create(Object.getPrototypeOf(value)) as Record<string, unknown>
+    for (const k of keys) {
+      const orig = (value as Record<string, unknown>)[k]
+      const next = recur(orig)
+      changed ||= !Object.is(next, orig)
+      setOwnSafe(out, k, next)
+    }
+    return changed ? out : value
+  } finally {
+    ancestors.delete(value)
+  }
 }
 
 const encodeOptionString = (opt: Option.Option<string>): Hashable =>
@@ -66,111 +109,32 @@ const encodePins = (pins: Pins): Hashable => ({
   ),
 })
 
-const putOwn = (out: object, key: string, value: unknown): void => {
-  Reflect.defineProperty(out, key, {
-    value,
-    enumerable: true,
-    writable: true,
-    configurable: true,
-  })
-}
-
-const sanitizeWriteValue = (value: unknown): unknown => {
-  if (Redacted.isRedacted(value)) return REDACTED_MARKER
-  if (Option.isOption(value)) {
-    return Option.match(value, {
-      onNone: () => ({ _tag: 'None' as const }),
-      onSome: inner => ({ _tag: 'Some' as const, value: sanitizeWriteValue(inner) }),
-    })
-  }
-  if (Array.isArray(value)) return value.map(sanitizeWriteValue)
-  if (value instanceof Map) {
-    return new Map(
-      Array.from(value.entries(), ([k, v]) => [sanitizeWriteValue(k), sanitizeWriteValue(v)]),
-    )
-  }
-  if (value instanceof Set) {
-    return new Set(Array.from(value, item => sanitizeWriteValue(item)))
-  }
-  const reader = readerOf(value)
-  if (reader !== undefined) {
-    // cast: `readerOf` returns a `TableReader` only for vouched `KeyedTable` / `Keyed` instances
-    const rows = reader.rows(value as never)
-    // cast: `readerOf` guarantees `value` matches `reader`'s table kind
-    return reader.rebuild(value as never, rows.map(sanitizeWriteValue))
-  }
-  if (isPlainRecord(value)) {
-    const out: Record<string, unknown> = {}
-    for (const k of Object.keys(value)) putOwn(out, k, sanitizeWriteValue(value[k]))
-    return out
-  }
-  if (typeof value === 'object' && value !== null) {
-    const keys = Object.keys(value)
-    if (keys.length === 0) return value
-    let changed = false
-    const out = Object.create(Object.getPrototypeOf(value)) as Record<string, unknown>
-    for (const k of keys) {
-      const orig = (value as Record<string, unknown>)[k]
-      const next = sanitizeWriteValue(orig)
-      if (!Object.is(next, orig)) changed = true
-      putOwn(out, k, next)
-    }
-    return changed ? out : value
-  }
-  return value
-}
-
 /** Replace any live `Redacted` values and normalize `Option` wrappers into canonical wire form. */
 export const sanitizeObservedWrites = (
   _stateAst: SchemaAST.AST,
   writes: ReadonlyArray<ObservedWrite>,
 ): ReadonlyArray<ObservedWrite> =>
-  writes.map(w => {
-    if (
-      w.kind === 'path' ||
-      w.kind === 'membership' ||
-      w.kind === 'keyed-field' ||
-      w.kind === 'keyed-insert'
-    ) {
-      return { ...w, value: sanitizeWriteValue(w.value) }
-    }
-    return w
-  })
+  writes.map(w =>
+    'value' in w ? { ...w, value: sanitizeValue(w.value, { preserveOption: false }) } : w,
+  )
 
-export const encodeWriteWire = (stateAst: SchemaAST.AST, w: ObservedWrite): Hashable => {
-  if (w.kind === 'path' || w.kind === 'membership') {
-    const valAst = astAtWritePath(stateAst, w.path)
-    return {
-      kind: w.kind,
-      path: w.path,
-      value: escapeWireValue(sanitizeWriteValue(w.value), valAst) as Hashable,
-    }
+const encodeWriteTargetValue = (targetAst: SchemaAST.AST | undefined, raw: unknown): Hashable => {
+  if (targetAst === undefined) {
+    return escapeWireValue(sanitizeValue(raw, { preserveOption: false }), undefined) as Hashable
   }
-  if (w.kind === 'keyed-field') {
-    const listAst = astAtWritePath(stateAst, w.path)
-    const rowAst = listAst !== undefined ? childElementAst(listAst, 0) : undefined
-    const fieldAst = rowAst !== undefined ? childFieldAst(rowAst, w.field) : undefined
-    return {
-      kind: w.kind,
-      path: w.path,
-      key: w.key as unknown as Hashable,
-      field: w.field,
-      value: escapeWireValue(sanitizeWriteValue(w.value), fieldAst) as Hashable,
-    }
-  }
-  if (w.kind === 'keyed-insert') {
-    const listAst = astAtWritePath(stateAst, w.path)
-    const rowAst = listAst !== undefined ? childElementAst(listAst, 0) : undefined
-    return {
-      kind: w.kind,
-      path: w.path,
-      key: w.key as unknown as Hashable,
-      index: w.index,
-      value: escapeWireValue(sanitizeWriteValue(w.value), rowAst) as Hashable,
-    }
-  }
-  return w as unknown as Hashable
+  const decoded = decodeWire(raw)
+  const plan = observedPlanOf(Schema.make(targetAst))
+  const runtime = plan !== undefined ? holdInterp(decoded, plan) : decoded
+  return Schema.encodeSync(getWriteValueCodec(targetAst))(runtime) as Hashable
 }
+
+export const encodeWriteWire = (stateAst: SchemaAST.AST, w: ObservedWrite): Hashable =>
+  'value' in w
+    ? ({
+        ...w,
+        value: encodeWriteTargetValue(writeValueAst(stateAst, w), w.value),
+      } as unknown as Hashable)
+    : (w as unknown as Hashable)
 
 /** Encode a history into its canonical JSON-ready wire object. */
 export const encodeValue = <M extends AnyMachine>(
@@ -179,10 +143,42 @@ export const encodeValue = <M extends AnyMachine>(
 ): Effect.Effect<Hashable, HistoryEncodeError | HistorySchemaError> =>
   Effect.gen(function* () {
     const codecs = yield* Effect.fromResult(getMachineCodecs(machine))
+    let tag: unknown
+    let format: unknown
+    let mode: unknown
+    let startVal: unknown
+    try {
+      if (typeof history !== 'object' || history === null) {
+        return yield* new HistoryEncodeError({
+          phase: 'schema',
+          detail: 'history must be an object',
+        })
+      }
+      tag = Reflect.get(history, '_tag')
+      format = Reflect.get(history, 'format')
+      mode = Reflect.get(history, 'mode')
+      startVal = Reflect.get(history, 'start')
+    } catch {
+      return yield* new HistoryEncodeError({
+        phase: 'schema',
+        detail: 'unreadable history value',
+      })
+    }
+    if (
+      (tag !== 'Recorded' && tag !== 'Authored' && tag !== 'Generated' && tag !== 'Witness') ||
+      format !== FORMAT ||
+      (mode !== 'host' && mode !== 'client')
+    ) {
+      return yield* new HistoryEncodeError({
+        phase: 'schema',
+        detail: 'invalid history header',
+      })
+    }
+
     const encodeState = Schema.encodeSync(codecs.stateCodec)
     let startWire: Hashable
     try {
-      startWire = encodeState(history.start) as Hashable
+      startWire = encodeState(startVal) as Hashable
     } catch {
       return yield* new HistoryEncodeError({
         phase: 'schema',
@@ -191,12 +187,30 @@ export const encodeValue = <M extends AnyMachine>(
     }
     const stateAst = machine.stateSchema.ast
 
+    const lookupArm = (armTag: string, idx: number) =>
+      Object.hasOwn(machine.transitions, armTag)
+        ? Effect.fromResult(codecs.armCodec(armTag))
+        : Effect.fail(
+            new HistoryEncodeError({
+              phase: 'schema',
+              entry: idx,
+              detail: `unknown arm "${armTag}"`,
+            }),
+          )
+
     const encodeSent = (
       cmd: { readonly arm: string; readonly input: unknown; readonly supplied: unknown },
       idx: number,
     ) =>
       Effect.gen(function* () {
-        const ac = yield* Effect.fromResult(codecs.armCodec(cmd.arm))
+        const ac = yield* lookupArm(cmd.arm, idx)
+        if (mode === 'client' && !isClientArm(machine.transitions[cmd.arm])) {
+          return yield* new HistoryEncodeError({
+            phase: 'schema',
+            entry: idx,
+            detail: `client-mode history cannot send non-client arm "${cmd.arm}"`,
+          })
+        }
         try {
           return {
             _tag: 'Sent',
@@ -213,24 +227,31 @@ export const encodeValue = <M extends AnyMachine>(
         }
       })
 
-    const encodeOutcome = (
-      outcome: Outcome<M> | RejectedOutcome,
+    const encodeEmittedList = (
       armTag: Option.Option<string>,
+      list: ReadonlyArray<unknown>,
       idx: number,
-    ): Effect.Effect<Hashable, HistoryEncodeError | HistorySchemaError> =>
+    ): Effect.Effect<ReadonlyArray<Hashable>, HistoryEncodeError | HistorySchemaError> =>
       Effect.gen(function* () {
-        if (outcome._tag === 'Refused') {
-          return { _tag: 'Refused', why: outcome.why as unknown as Hashable }
-        }
-        let emittedWire: ReadonlyArray<Hashable> = outcome.emitted.map(
-          e => escapeWireValue(e) as Hashable,
-        )
         if (Option.isSome(armTag)) {
-          const ac = yield* Effect.fromResult(codecs.armCodec(armTag.value))
+          const ac = yield* lookupArm(armTag.value, idx)
+          const rawArm = machine.transitions[armTag.value] as Transition<
+            unknown,
+            unknown,
+            unknown,
+            unknown
+          >
+          if (rawArm.emits.length === 0 && list.length > 0) {
+            return yield* new HistoryEncodeError({
+              phase: 'schema',
+              entry: idx,
+              detail: `arm "${armTag.value}" declares no emits`,
+            })
+          }
           if (Option.isSome(ac.emitted)) {
             const enc = Schema.encodeSync(ac.emitted.value)
             try {
-              emittedWire = outcome.emitted.map(e => enc(e) as Hashable)
+              return list.map(e => enc(e) as Hashable)
             } catch {
               return yield* new HistoryEncodeError({
                 phase: 'schema',
@@ -240,9 +261,42 @@ export const encodeValue = <M extends AnyMachine>(
             }
           }
         }
+        try {
+          return list.map(
+            e => sanitizeValue(escapeWireValue(e), { preserveOption: false }) as Hashable,
+          )
+        } catch (err) {
+          return yield* new HistoryEncodeError({
+            phase: 'schema',
+            entry: idx,
+            detail: err instanceof Error ? err.message : 'emitted value is not wire-encodable',
+          })
+        }
+      })
+
+    const encodeOutcome = (
+      outcome: Outcome<M> | RejectedOutcome,
+      armTag: Option.Option<string>,
+      idx: number,
+    ): Effect.Effect<Hashable, HistoryEncodeError | HistorySchemaError> =>
+      Effect.gen(function* () {
+        if (outcome._tag === 'Refused') {
+          return { _tag: 'Refused', why: outcome.why as unknown as Hashable }
+        }
+        const emittedWire = yield* encodeEmittedList(armTag, outcome.emitted, idx)
+        let writesWire: ReadonlyArray<Hashable>
+        try {
+          writesWire = outcome.writes.map(w => encodeWriteWire(stateAst, w))
+        } catch (err) {
+          return yield* new HistoryEncodeError({
+            phase: 'schema',
+            entry: idx,
+            detail: err instanceof Error ? err.message : 'write value does not match schema',
+          })
+        }
         return {
           _tag: 'Admitted',
-          writes: outcome.writes.map(w => encodeWriteWire(stateAst, w)),
+          writes: writesWire,
           emitted: emittedWire,
         }
       })
@@ -294,13 +348,29 @@ export const encodeValue = <M extends AnyMachine>(
                 armTag = Option.some(e.command.arm)
                 break
               case 'Raw':
-                command = {
-                  _tag: 'Raw',
-                  message: escapeWireValue(e.command.message) as Hashable,
-                  ...(e.command.supplied === undefined
-                    ? {}
-                    : { supplied: escapeWireValue(e.command.supplied) as Hashable }),
-                } as Hashable
+                try {
+                  const msgWire = sanitizeValue(escapeWireValue(e.command.message), {
+                    preserveOption: false,
+                  }) as Hashable
+                  const supWire =
+                    e.command.supplied === undefined
+                      ? undefined
+                      : (sanitizeValue(escapeWireValue(e.command.supplied), {
+                          preserveOption: false,
+                        }) as Hashable)
+                  command = {
+                    _tag: 'Raw',
+                    message: msgWire,
+                    ...(supWire === undefined ? {} : { supplied: supWire }),
+                  } as Hashable
+                } catch (err) {
+                  return yield* new HistoryEncodeError({
+                    phase: 'schema',
+                    entry: i,
+                    detail:
+                      err instanceof Error ? err.message : 'raw command is not wire-encodable',
+                  })
+                }
                 armTag = Option.none()
                 break
               default:
@@ -312,13 +382,12 @@ export const encodeValue = <M extends AnyMachine>(
               Admitted: ({ predicates, emitted }) =>
                 Effect.gen(function* () {
                   const encPreds = yield* Effect.forEach(predicates, p => encodeExprCore(p, i))
-                  const encEmitted = Option.match(emitted, {
-                    onNone: (): Hashable => ({ _tag: 'None' }),
-                    onSome: list => ({
-                      _tag: 'Some',
-                      value: list.map(item => escapeWireValue(item) as Hashable),
-                    }),
-                  })
+                  const encEmitted: Hashable = Option.isNone(emitted)
+                    ? { _tag: 'None' }
+                    : {
+                        _tag: 'Some',
+                        value: yield* encodeEmittedList(armTag, emitted.value, i),
+                      }
                   return { _tag: 'Admitted', predicates: encPreds, emitted: encEmitted } as Hashable
                 }),
               Refused: ({ pattern }) =>
@@ -339,13 +408,15 @@ export const encodeValue = <M extends AnyMachine>(
           } as Hashable
         }),
       Generated: (h: GeneratedData<M>) =>
-        Effect.forEach(h.entries, (e, i) =>
-          Effect.all({
-            command: encodeSent(e.command, i),
-            outcome: encodeOutcome(e.outcome, Option.some(e.command.arm), i),
-          }),
-        ).pipe(
-          Effect.map((entries): Hashable => ({
+        Effect.gen(function* () {
+          yield* Effect.fromResult(validateGeneratedMeta(h))
+          const entries = yield* Effect.forEach(h.entries, (e, i) =>
+            Effect.all({
+              command: encodeSent(e.command, i),
+              outcome: encodeOutcome(e.outcome, Option.some(e.command.arm), i),
+            }),
+          )
+          return {
             _tag: 'Generated',
             format: h.format,
             mode: h.mode,
@@ -355,10 +426,16 @@ export const encodeValue = <M extends AnyMachine>(
             assumptions: h.assumptions,
             start: startWire,
             entries,
-          })),
-        ),
+          } as Hashable
+        }),
       Witness: (h: WitnessData<M>) =>
         Effect.gen(function* () {
+          if (h.entries.length === 0) {
+            return yield* new HistoryEncodeError({
+              phase: 'schema',
+              detail: 'Witness history must have at least one entry',
+            })
+          }
           const claim: Hashable = yield* Match.valueTags(h.claim, {
             StateInvariant: c => Effect.succeed<Hashable>(c as unknown as Hashable),
             Ensures: c => Effect.succeed<Hashable>(c as unknown as Hashable),
@@ -391,7 +468,24 @@ export const encode = <M extends AnyMachine>(
   history: History<M> | Decoded<M>,
   options?: { readonly space?: number },
 ): Effect.Effect<string, HistoryEncodeError | HistorySchemaError> =>
-  Effect.map(encodeValue(machine, history), wire => JSON.stringify(wire, undefined, options?.space))
+  Effect.flatMap(encodeValue(machine, history), wire => {
+    try {
+      const json = JSON.stringify(wire, undefined, options?.space)
+      if (typeof json !== 'string') {
+        return Effect.fail(
+          new HistoryEncodeError({ phase: 'schema', detail: 'history is not JSON-serializable' }),
+        )
+      }
+      return Effect.succeed(json)
+    } catch (err) {
+      return Effect.fail(
+        new HistoryEncodeError({
+          phase: 'schema',
+          detail: err instanceof Error ? err.message : 'history is not JSON-serializable',
+        }),
+      )
+    }
+  })
 
 /** Internal: hash any history (including `Recorded` for segment chaining and `Verified`). */
 export const hashAny = <M extends AnyMachine>(

@@ -14,10 +14,11 @@
  * Each shape the machines drew is counted, and one drawn zero times fails.
  * `pnpm mutate packages/metakit/test/history-codec-conformance.mutations.ts`.
  */
-import { Cause, Effect, Exit, Option, Result, Schema } from 'effect'
+import { BigDecimal, Cause, Effect, Exit, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Num, Transition } from '@doeixd/metakit'
+import { Arr, Eq, Num, Ord, Sets, Transition } from '@doeixd/metakit'
 import * as History from '@doeixd/metakit/history'
+import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
 import { valuesForSchema } from '../src/conformanceValues.js'
 import { generateMachines, randomOf, sameValue } from './support/generateTransitions.js'
@@ -53,12 +54,15 @@ const awkward = [0.5, Number.NaN, Infinity, -Infinity, -0]
  * non-finite number as one (`metakit/NonFinite`), and the wire escapes every
  * such envelope again (`metakit/Escape`, `historyEscape.ts`) for decoding to undo.
  */
-const escaped = (value: unknown): boolean =>
-  typeof value === 'object' &&
-  value !== null &&
-  ((typeof Reflect.get(value, '_id') === 'string' &&
-    String(Reflect.get(value, '_id')).startsWith('metakit/')) ||
-    Object.values(value).some(escaped))
+const escaped = (value: unknown, seen = new Set<object>()): boolean => {
+  if (typeof value !== 'object' || value === null || seen.has(value)) return false
+  seen.add(value)
+  return (
+    (typeof Reflect.get(value, '_id') === 'string' &&
+      String(Reflect.get(value, '_id')).startsWith('metakit/')) ||
+    Object.values(value).some(item => escaped(item, seen))
+  )
+}
 
 /** Values a field of the generated states holds that some of its Schemas refuse. */
 const refusing = { n0: [Number.NaN, 0.5, 11, -1, 1e200], t: ['', 'a\u0000b', 'abcd'] } as const
@@ -239,4 +243,195 @@ describe('the history codec gives back what it was given', () => {
     expect(wrong.slice(0, 3), `${wrong.length} wrong`).toEqual([])
     expect(answers.refused).toBeGreaterThan(machines / 4)
   }, 300_000)
+
+  it('round-trips Row 267 H boundary shapes (Arr.keyed, Sets.of, Option, NullOr(Array), built-ins, Schema.Class, Authored/Generated/Witness)', async () => {
+    class Point extends Schema.Class<Point>('ConformancePoint')({
+      x: Schema.Int,
+      y: Schema.Int,
+    }) {}
+    const Row = Schema.Struct({ id: Schema.String, qty: Schema.Int })
+    const Rows = Arr.keyed(Row, r => r.id)
+    const BoundaryState = Schema.Struct({
+      rows: Rows,
+      tags: Sets.of(Schema.String),
+      note: Schema.Option(Schema.String),
+      optList: Schema.NullOr(Schema.Array(Schema.Struct({ n: Schema.Int }))),
+      when: Schema.Date,
+      link: Schema.URL,
+      amount: Schema.BigDecimal,
+      kv: Schema.ReadonlyMap(Schema.String, Schema.Int),
+      mix: Schema.Union([Schema.Number, Schema.String]),
+    })
+
+    const BoundaryMachine = Machine.make({
+      state: BoundaryState,
+      transitions: {
+        PatchQty: Transition.make({
+          state: BoundaryState,
+          input: Schema.Struct({ id: Schema.String, qty: Schema.Int }),
+          apply: ({ state, input }) => [
+            Transition.patch(state.rows, input.id, () => ({ qty: input.qty })),
+            Transition.include(state.tags, input.id),
+          ],
+          emits: ({ state }) => [Transition.emit('Updated', { when: state.when })],
+        }),
+        SetBuiltins: Transition.make({
+          state: BoundaryState,
+          input: Schema.Struct({
+            when: Schema.Date,
+            link: Schema.URL,
+            amount: Schema.BigDecimal,
+            kv: Schema.ReadonlyMap(Schema.String, Schema.Int),
+            mix: Schema.Union([Schema.Number, Schema.String]),
+          }),
+          apply: ({ state, input }) => [
+            Transition.set(state.when, input.when),
+            Transition.set(state.link, input.link),
+            Transition.set(state.amount, input.amount),
+            Transition.set(state.kv, input.kv),
+            Transition.set(state.mix, input.mix),
+          ],
+        }),
+        SetOptList: Transition.make({
+          state: BoundaryState,
+          input: Schema.Struct({
+            list: Schema.NullOr(Schema.Array(Schema.Struct({ n: Schema.Int }))),
+          }),
+          apply: ({ state, input }) => [Transition.set(state.optList, input.list)],
+          ensures: ({ next }) => Ord.gte(Arr.count(next.rows), 100),
+        }),
+      },
+    })
+
+    const start: Schema.Schema.Type<typeof BoundaryState> = {
+      rows: Keyed.make(Rows, [{ id: 'a', qty: 1 }]),
+      tags: new Set(['init']),
+      note: Option.some('hello'),
+      optList: [{ n: 1 }],
+      when: new Date('2026-01-01T00:00:00.000Z'),
+      link: new URL('https://example.com/a'),
+      amount: BigDecimal.fromNumberUnsafe(2.5),
+      kv: new Map([['k', 1]]),
+      mix: 'NaN',
+    }
+
+    // 1. Recorded round-trip across Arr.keyed, Sets.of, Option, built-in declarations, Union([Number, String])
+    let rec = Result.getOrThrow(History.recording(BoundaryMachine, start))
+    for (const msg of [
+      { _tag: 'PatchQty', input: { id: 'a', qty: 5 } },
+      {
+        _tag: 'SetBuiltins',
+        input: {
+          when: new Date('2026-06-15T12:00:00.000Z'),
+          link: new URL('https://example.com/b'),
+          amount: BigDecimal.fromNumberUnsafe(9.75),
+          kv: new Map([['z', 42]]),
+          mix: 'Infinity',
+        },
+      },
+      { _tag: 'SetOptList', input: { list: [{ n: 7 }] } },
+    ]) {
+      rec = Result.getOrThrow(History.record(rec, msg)).recording
+    }
+    const recorded = await Effect.runPromise(History.finish(rec))
+    const recJson = await Effect.runPromise(History.encode(BoundaryMachine, recorded))
+    const recDec = await Effect.runPromise(History.decode(BoundaryMachine, recJson, DECODE))
+    const recAgain = await Effect.runPromise(History.encode(BoundaryMachine, recDec))
+    expect(JSON.parse(recAgain)).toEqual(JSON.parse(recJson))
+    expect(Keyed.isKeyed(recDec.start.rows)).toBe(true)
+    expect(recDec.start.tags).toBeInstanceOf(Set)
+    expect(recDec.start.when).toBeInstanceOf(Date)
+    expect(recDec.start.link).toBeInstanceOf(URL)
+    expect(BigDecimal.isBigDecimal(recDec.start.amount)).toBe(true)
+    expect(recDec.start.kv).toBeInstanceOf(Map)
+    expect(recDec.start.mix).toBe('NaN')
+    const recVer = await Effect.runPromise(
+      History.verify(BoundaryMachine, recDec, History.runner, { budget: BUDGET }),
+    )
+    expect(recVer.run._tag).toBe('Agreed')
+    expect(Option.isSome(recVer.verified)).toBe(true)
+
+    // 1b. Plain Schema.Class Authored round-trip + verify
+    const ClassState = Schema.Struct({ pt: Point })
+    const ClassMachine = Machine.make({
+      state: ClassState,
+      transitions: {
+        Move: Transition.make({
+          state: ClassState,
+          input: Schema.Struct({ pt: Point }),
+          apply: ({ state, input }) => [Transition.set(state.pt, input.pt)],
+        }),
+      },
+    })
+    const classAuthored = History.author(ClassMachine, { pt: new Point({ x: 1, y: 2 }) })
+      .send(
+        ClassMachine.transitions.Move,
+        { pt: new Point({ x: 3, y: 4 }) },
+        History.Expect.admitted(),
+      )
+      .done()
+    const classJson = await Effect.runPromise(History.encode(ClassMachine, classAuthored))
+    const classDec = await Effect.runPromise(History.decode(ClassMachine, classJson, DECODE))
+    expect(classDec.start.pt).toBeInstanceOf(Point)
+    const classVer = await Effect.runPromise(
+      History.verify(ClassMachine, classDec, History.runner, { budget: BUDGET }),
+    )
+    expect(classVer.run._tag).toBe('Agreed')
+
+    // 2. Authored with invariant + Expect.admitted({ emitted }) carrying Option
+    const authored = History.author(BoundaryMachine, start)
+      .invariant(st => Ord.gte(Arr.count(st.rows), 1))
+      .send(
+        BoundaryMachine.transitions.PatchQty,
+        { id: 'a', qty: 2 },
+        History.Expect.admitted({
+          predicates: [({ next }) => Eq.is(Arr.count(next.rows), 1)],
+          emitted: [{ _tag: 'Updated', when: start.when }],
+        }),
+      )
+      .done()
+    const authoredJson = await Effect.runPromise(History.encode(BoundaryMachine, authored))
+    const authoredDec = await Effect.runPromise(
+      History.decode(BoundaryMachine, authoredJson, DECODE),
+    )
+    const authoredVer = await Effect.runPromise(
+      History.verify(BoundaryMachine, authoredDec, History.runner, { budget: BUDGET }),
+    )
+    expect(authoredVer.run._tag).toBe('Agreed')
+    expect(Option.isSome(authoredVer.verified)).toBe(true)
+
+    // 3. Generated round-trip
+    const gen = await Effect.runPromise(
+      History.generated(
+        BoundaryMachine,
+        start,
+        [{ _tag: 'Sent', arm: 'PatchQty', input: { id: 'a', qty: 3 }, supplied: {} }],
+        { seed: 7, bounds: { maxSteps: 5 }, assumptions: { ok: true } },
+      ),
+    )
+    const genJson = await Effect.runPromise(History.encode(BoundaryMachine, gen))
+    const genDec = await Effect.runPromise(History.decode(BoundaryMachine, genJson, DECODE))
+    const genVer = await Effect.runPromise(
+      History.verify(BoundaryMachine, genDec, History.runner, { budget: BUDGET }),
+    )
+    expect(genVer.run._tag).toBe('Agreed')
+    expect(Option.isSome(genVer.verified)).toBe(true)
+
+    // 4. Witness round-trip
+    const wit = await Effect.runPromise(
+      History.witnessTrace(
+        BoundaryMachine,
+        start,
+        [{ _tag: 'Sent', arm: 'SetOptList', input: { list: null }, supplied: {} }],
+        { _tag: 'Ensures', arm: 'SetOptList' },
+      ),
+    )
+    const witJson = await Effect.runPromise(History.encode(BoundaryMachine, wit))
+    const witDec = await Effect.runPromise(History.decode(BoundaryMachine, witJson, DECODE))
+    const witVer = await Effect.runPromise(
+      History.verify(BoundaryMachine, witDec, History.runner, { budget: BUDGET }),
+    )
+    expect(witVer.run._tag).toBe('Agreed')
+    expect(Option.isSome(witVer.verified)).toBe(true)
+  })
 })

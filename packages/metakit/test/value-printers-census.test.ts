@@ -35,7 +35,6 @@ const files = sources(src).map(file => ({
 const replacers: Readonly<Record<string, string>> = {
   'valueJson.ts': 'print a value as JSON when no Schema is in scope (every printer ends here)',
   'historyEncode.ts': "write a history's values to its wire form",
-  'historyRecord.ts': "record a step's writes into a history",
   'guardExplainRedact.ts': 'explain a guard that read a secret: withhold what it derived from it',
 }
 

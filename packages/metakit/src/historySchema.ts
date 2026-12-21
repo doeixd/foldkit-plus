@@ -1,5 +1,5 @@
 /**
- * `History.schema(machine)`, JSON byte/depth limit checking, and core-op
+ * Machine history codecs, JSON byte/depth limit checking, and core-op
  * expression validation.
  *
  * `History.schema(machine)`'s Type side is `Decoded<M>` (never branded
@@ -16,10 +16,19 @@ import type { Hashable } from './hash.js'
 import { records as recordsSchemaOf } from './machineRecords.js'
 import * as Node from './node.js'
 import type { Expr } from './path.js'
+import { collectRedactedPaths, nodeReadsRedacted } from './redactedFlow.js'
 import type { Transition } from './transitionShape.js'
 import { ObservedWrite } from './transitionObserveSchema.js'
+import { checkOfType, holdsOnlyDeclared } from './wholeCheck.js'
 import { checkMachineSecretFlow } from './historyFlow.js'
-import { buildHistoryValueCodec, escapeWireValue, unescapeWireValue } from './historyRedact.js'
+import {
+  buildHistoryValueCodec,
+  buildWriteValueCodec,
+  containsRawReadonlySet,
+  escapeWireValue,
+  failSchema,
+  unescapeWireValue,
+} from './historyRedact.js'
 import {
   FORMAT,
   HistoryDecodeError,
@@ -29,7 +38,7 @@ import {
   type DecodeOptions,
   type Decoded,
 } from './historyTypes.js'
-import { RejectedWhyWire, SegmentWire, WhyWire } from './historyWire.js'
+import { PortableFiniteNumber, RejectedWhyWire, SegmentWire, WhyWire } from './historyWire.js'
 
 const textEncoder = new TextEncoder()
 
@@ -121,21 +130,23 @@ export const hasOnlyCoreOps = (node: Node.Node): boolean =>
       set.every(([, e]) => hasOnlyCoreOps(e)),
   })
 
-/** Wrap a rewritten value codec with strict `metakit/` escaping on its JSON wire side. */
+/** Wrap a rewritten value codec with strict `metakit/` escaping and excess/undeclared-shape guards. */
 const withEscapes = (
   codec: Schema.Codec<unknown, unknown>,
   rawAst: SchemaAST.AST,
+  strict = true,
 ): Schema.Codec<unknown, unknown> => {
   const decodeBase = Schema.decodeUnknownSync(codec)
   const encodeBase = Schema.encodeSync(codec)
+  const runWholeCheck = strict && !containsRawReadonlySet(rawAst)
   return Schema.Unknown.pipe(
     Schema.decodeTo(Schema.Unknown, {
       decode: SchemaGetter.transformEffect((wire: unknown) => {
-        const unescaped = unescapeWireValue(wire, rawAst)
-        if (Result.isFailure(unescaped)) {
-          return Effect.fail(new SchemaIssue.InvalidValue({ message: unescaped.failure.detail }))
-        }
         try {
+          const unescaped = unescapeWireValue(wire, rawAst)
+          if (Result.isFailure(unescaped)) {
+            return Effect.fail(new SchemaIssue.InvalidValue({ message: unescaped.failure.detail }))
+          }
           return Effect.succeed(decodeBase(unescaped.success, { onExcessProperty: 'error' }))
         } catch {
           return Effect.fail(
@@ -146,7 +157,24 @@ const withEscapes = (
       // A value the Schema refuses is a refusal, not a defect: `encodeBase` throws on it.
       encode: SchemaGetter.transformEffect((val: unknown) => {
         try {
-          return Effect.succeed(escapeWireValue(encodeBase(val), rawAst))
+          let safeVal = val
+          if (runWholeCheck) {
+            const checked = checkOfType(rawAst, val)
+            if (Result.isFailure(checked)) {
+              return Effect.fail(
+                new SchemaIssue.InvalidValue({ message: 'value does not match schema' }),
+              )
+            }
+            if (!holdsOnlyDeclared(rawAst, checked.success)) {
+              return Effect.fail(
+                new SchemaIssue.InvalidValue({ message: 'value has excess properties' }),
+              )
+            }
+            safeVal = checked.success
+          }
+          return Effect.succeed(
+            escapeWireValue(encodeBase(safeVal, { onExcessProperty: 'error' }), rawAst),
+          )
         } catch {
           return Effect.fail(
             new SchemaIssue.InvalidValue({ message: 'value does not match schema' }),
@@ -155,6 +183,18 @@ const withEscapes = (
       }),
     }),
   ) as Schema.Codec<unknown, unknown>
+}
+
+const escapedWriteCodecCache = new WeakMap<SchemaAST.AST, Schema.Codec<unknown, unknown>>()
+
+/** Cached escaped codec for validating and encoding/decoding an `ObservedWrite` target AST. */
+export const getWriteValueCodec = (ast: SchemaAST.AST): Schema.Codec<unknown, unknown> => {
+  const typeAst = SchemaAST.toType(ast)
+  const cached = escapedWriteCodecCache.get(typeAst)
+  if (cached !== undefined) return cached
+  const codec = withEscapes(buildWriteValueCodec(typeAst), typeAst, false)
+  escapedWriteCodecCache.set(typeAst, codec)
+  return codec
 }
 
 interface ArmCodecs {
@@ -249,14 +289,19 @@ export const getMachineCodecs = (
 
     let emittedCodec: Option.Option<Schema.Codec<unknown, unknown>> = Option.none()
     if (rawArm.emits.length > 0) {
+      let recSchema: Schema.Top
       try {
-        const recSchema = recordsSchemaOf(rawArm)
-        const recBuilt = buildHistoryValueCodec(recSchema, `${tag}.emitted`)
-        if (Result.isFailure(recBuilt)) return Result.fail(recBuilt.failure)
-        emittedCodec = Option.some(withEscapes(recBuilt.success, SchemaAST.toType(recSchema.ast)))
-      } catch {
-        emittedCodec = Option.none()
+        recSchema = recordsSchemaOf(rawArm)
+      } catch (err) {
+        return failSchema(
+          'unsupported-declaration',
+          [`${tag}.emitted`],
+          err instanceof Error ? err.message : 'arm emits have no derivable schema',
+        )
       }
+      const recBuilt = buildHistoryValueCodec(recSchema, `${tag}.emitted`)
+      if (Result.isFailure(recBuilt)) return Result.fail(recBuilt.failure)
+      emittedCodec = Option.some(withEscapes(recBuilt.success, SchemaAST.toType(recSchema.ast)))
     }
 
     const built: ArmCodecs = {
@@ -345,11 +390,11 @@ export const getMachineCodecs = (
     format: Schema.Literal(FORMAT),
     mode: ModeSchema,
     pins: PinsSchema,
-    seed: Schema.Number,
-    bounds: Schema.Record(Schema.String, Schema.Number),
+    seed: PortableFiniteNumber,
+    bounds: Schema.Record(Schema.String, PortableFiniteNumber),
     assumptions: Schema.Record(
       Schema.String,
-      Schema.Union([Schema.String, Schema.Number, Schema.Boolean]),
+      Schema.Union([Schema.String, PortableFiniteNumber, Schema.Boolean]),
     ),
     start: stateCodec,
     entries: Schema.Array(
@@ -392,7 +437,12 @@ export const encodeExprCore = (
   expr: Expr<never, unknown>,
   entry?: number,
 ): Effect.Effect<Hashable, HistoryEncodeError> => {
-  if (!hasOnlyCoreOps(expr.node)) {
+  if (
+    typeof expr !== 'object' ||
+    expr === null ||
+    !('node' in expr) ||
+    !hasOnlyCoreOps(expr.node)
+  ) {
     return Effect.fail(
       new HistoryEncodeError({
         phase: 'expr',
@@ -407,7 +457,7 @@ export const encodeExprCore = (
   )
 }
 
-/** Decode a core-only state predicate expression against `machine.stateSchema`. */
+/** Decode a core-only state predicate expression against `machine.stateSchema`, refusing redacted reads. */
 export const decodeCoreStateExpr = (
   machine: AnyMachine,
   raw: unknown,
@@ -419,9 +469,21 @@ export const decodeCoreStateExpr = (
     result: Schema.NullOr(Schema.Boolean),
   }).pipe(
     Effect.mapError(err => new HistoryDecodeError({ phase: 'expr', detail: String(err) })),
-  ) as Effect.Effect<Expr<any, boolean | null>, HistoryDecodeError>
+    Effect.flatMap(expr => {
+      const stateRedacted = collectRedactedPaths(SchemaAST.toType(machine.stateSchema.ast), [])
+      const hit = nodeReadsRedacted(expr.node, stateRedacted)
+      return Option.isSome(hit)
+        ? Effect.fail(
+            new HistoryDecodeError({
+              phase: 'expr',
+              detail: `state expression cannot read redacted place "${hit.value.join('.')}"`,
+            }),
+          )
+        : Effect.succeed(expr as Expr<any, boolean | null>)
+    }),
+  )
 
-/** Decode a core-only post-step predicate expression against `{ state, next, input, supplied }`. */
+/** Decode a core-only post-step predicate expression against `{ state, next, input, supplied }`, refusing redacted reads. */
 export const decodeCorePostExpr = (
   machine: AnyMachine,
   armTag: Option.Option<string>,
@@ -451,7 +513,32 @@ export const decodeCorePostExpr = (
     result: Schema.NullOr(Schema.Boolean),
   }).pipe(
     Effect.mapError(err => new HistoryDecodeError({ phase: 'expr', detail: String(err) })),
-  ) as Effect.Effect<Expr<any, boolean | null>, HistoryDecodeError>
+    Effect.flatMap(expr => {
+      const allRedacted = [
+        ...collectRedactedPaths(SchemaAST.toType(env.state.ast), ['state']),
+        ...collectRedactedPaths(SchemaAST.toType(env.next.ast), ['next']),
+        ...collectRedactedPaths(SchemaAST.toType(env.input.ast), ['input']),
+        ...collectRedactedPaths(SchemaAST.toType(env.supplied.ast), ['supplied']),
+      ]
+      const hit = nodeReadsRedacted(expr.node, allRedacted)
+      return Option.isSome(hit)
+        ? Effect.fail(
+            new HistoryDecodeError({
+              phase: 'expr',
+              detail: `post expression cannot read redacted place "${hit.value.join('.')}"`,
+            }),
+          )
+        : Effect.succeed(expr as Expr<any, boolean | null>)
+    }),
+  )
+}
+
+type HistorySchemaBuilder = <M extends AnyMachine>(machine: M) => Schema.Codec<Decoded<M>, unknown>
+let unifiedSchemaBuilder: HistorySchemaBuilder | undefined
+
+/** Internal registration of the unified codec builder from `historyCodec.ts` (keeps the module graph acyclic). */
+export const registerHistorySchemaBuilder = (builder: HistorySchemaBuilder): void => {
+  unifiedSchemaBuilder = builder
 }
 
 /**
@@ -463,5 +550,7 @@ export const decodeCorePostExpr = (
 export const schema = <M extends AnyMachine>(machine: M): Schema.Codec<Decoded<M>, unknown> => {
   const built = getMachineCodecs(machine)
   if (Result.isFailure(built)) throw built.failure
-  return built.success.historySchema as Schema.Codec<Decoded<M>, unknown>
+  return unifiedSchemaBuilder !== undefined
+    ? unifiedSchemaBuilder(machine)
+    : (built.success.historySchema as Schema.Codec<Decoded<M>, unknown>)
 }

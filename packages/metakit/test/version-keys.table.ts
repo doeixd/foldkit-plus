@@ -342,6 +342,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Compile review fixes (H1-H11, M1-M5): changes are confined to `lowered*.ts` runtime modules; solver encodings and kept proofs do not run lowered steps and are unchanged',
       },
+      {
+        version: '+prove@8 1',
+        hash: 'd806142b202dde13498d51d43ed552cdf4b64f8f66b48ad8154b0a935f10db07',
+        unchanged:
+          'History codec review fixes (H1-H10, M1-M7): changes are confined to the `history*.ts` codec and `redactedFlow.ts`; the prover reaches them only for witness printing and redacted-path collection, whose answers over well-formed histories are unchanged, and no solver encoding changes',
+      },
     ],
   },
   {
@@ -978,6 +984,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '26b025485f9d73b263f1165354e6e038591934140e255db9c6523ebbb2dc6a18',
         unchanged:
           'the wire takes a refusal`s reasons from `RefusalReasons`, the same nine literals it spelled, and `RejectedWhy` is the type of `RejectedWhyWire`, which the wire already held it equal to (#898): no stored history changes',
+      },
+      {
+        version: 'metakit-history@1 metakit/history@1 1',
+        hash: 'd56146222108e1343e2728fbb97b402252dc078c9f7fdc8656436fd947ab0f06',
+        unchanged:
+          'History codec review fixes (H1-H10, M1-M7): the `metakit/NonFinite` token is new wire for values JSON could not hold before (`NaN`/`Infinity` encoded as `null`), `-0` was already written as `0` by JSON, and the other fixes refuse malformed, forged or redacted-reading input on decode or rebuild a held form (`Arr.keyed`, `Sets.of`, `Option`) the old decoder returned plain; every history the old encoder wrote decodes to the same entries and hashes the same',
       },
     ],
   },

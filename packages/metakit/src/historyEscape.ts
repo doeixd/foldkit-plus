@@ -1,5 +1,6 @@
 /**
- * Strict `metakit/` wire envelope escaping and unescaping for MetaKit histories.
+ * Strict `metakit/` wire envelope escaping, unescaping, bounded value
+ * sanitization, and hostile-input snapshotting for MetaKit histories.
  *
  * Only preserves `{ _id: 'metakit/Redacted' }` unescaped at schema positions
  * that are explicitly redacted; everywhere else (including untyped positions),
@@ -9,7 +10,6 @@
  */
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
-import { plainOption } from './plainOption.js'
 import { absenceOf } from './build.js'
 import {
   decodeWireLeaf,
@@ -22,33 +22,102 @@ import {
   WIRE_UNDEFINED_ID,
 } from './loweredObservedTable.js'
 import { keyedListOf, setListOf } from './pathSchema.js'
-import { isPlainRecord } from './transitionObserveSchema.js'
-import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
-import { HistoryDecodeError } from './historyTypes.js'
-
+import { plainOption } from './plainOption.js'
+import { isNullOrRedacted, isOptionOfRedacted, isRedactedAst } from './redactedFlow.js'
 import {
   isRedactedMarker,
   REDACTED_ID as WIRE_REDACTED_ID,
   REDACTED_MARKER,
 } from './redactedMarker.js'
+import { isPlainRecord } from './transitionObserveSchema.js'
+import { classFields, mapOf } from './wholeCheckForms.js'
+import { HistoryDecodeError } from './historyTypes.js'
 
 /** The wire marker written in place of any `Schema.Redacted` value, and its `_id`. */
-export { REDACTED_MARKER, WIRE_REDACTED_ID }
+export { isNullOrRedacted, isOptionOfRedacted, isRedactedAst, REDACTED_MARKER, WIRE_REDACTED_ID }
 
-export const isRedactedAst = (ast: SchemaAST.AST): boolean => Option.isSome(redactedInner(ast))
+export const MAX_WIRE_DEPTH = 128
 
-export const isNullOrRedacted = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> => {
-  if (!SchemaAST.isUnion(ast) || ast.types.length !== 2) return Option.none()
-  const info = absenceOf(ast)
-  if (!info.forms.null || info.forms.undefined || info.present.length !== 1) return Option.none()
-  const inner = info.present[0]!
-  return isRedactedAst(inner) ? Option.some(inner) : Option.none()
+const WIRE_NAN = encodeNonFinite(Number.NaN)!
+const WIRE_POS_INF = encodeNonFinite(Number.POSITIVE_INFINITY)!
+const WIRE_NEG_INF = encodeNonFinite(Number.NEGATIVE_INFINITY)!
+const WIRE_NEG_ZERO = encodeNonFinite(-0)!
+
+/** Exact frozen singletons emitted by the numeric history codec and trusted across the escape boundary. */
+export const NON_FINITE_TOKENS: ReadonlySet<object> = new Set([
+  WIRE_NAN,
+  WIRE_POS_INF,
+  WIRE_NEG_INF,
+  WIRE_NEG_ZERO,
+])
+
+const tokenForNonFinite = (raw: unknown): object | undefined => {
+  if (raw === 'NaN') return WIRE_NAN
+  if (raw === 'Infinity') return WIRE_POS_INF
+  if (raw === '-Infinity') return WIRE_NEG_INF
+  if (raw === '-0') return WIRE_NEG_ZERO
+  return undefined
 }
 
-export const isOptionOfRedacted = (ast: SchemaAST.AST): boolean =>
-  Option.exists(optionInner(ast), isRedactedAst)
+const allowsNumberAst = (ast: SchemaAST.AST, seen = new Set<SchemaAST.AST>()): boolean => {
+  if (seen.has(ast)) return false
+  seen.add(ast)
+  const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
+  if (SchemaAST.isNumber(cur)) return true
+  if (SchemaAST.isUnion(cur)) return cur.types.some(member => allowsNumberAst(member, seen))
+  return false
+}
 
-export const childFieldAst = (ast: SchemaAST.AST, field: string): SchemaAST.AST | undefined => {
+const pickUnionField = (matches: ReadonlyArray<SchemaAST.AST>): SchemaAST.AST | undefined => {
+  if (matches.length === 0) return undefined
+  if (matches.length === 1) return matches[0]
+  // Only treat the union's field as redacted if EVERY matching variant redacts it.
+  return matches.every(
+    m => isRedactedAst(m) || isOptionOfRedacted(m) || Option.isSome(isNullOrRedacted(m)),
+  )
+    ? matches[0]
+    : matches.find(
+        m => !isRedactedAst(m) && !isOptionOfRedacted(m) && Option.isNone(isNullOrRedacted(m)),
+      )
+}
+
+/** Step a state-path field segment through `ast` (unwraps `Option` transparently, never exposing wire `'value'`). */
+export const childFieldAst = (
+  ast: SchemaAST.AST,
+  field: string,
+  seen = new Set<SchemaAST.AST>(),
+): SchemaAST.AST | undefined => {
+  if (seen.has(ast)) return undefined
+  seen.add(ast)
+  const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
+  const opt = optionInner(cur)
+  if (Option.isSome(opt)) return childFieldAst(opt.value, field, seen)
+  if (SchemaAST.isObjects(cur)) {
+    const prop = cur.propertySignatures.find(p => p.name === field)
+    if (prop !== undefined) return prop.type
+    if (cur.indexSignatures.length > 0) return cur.indexSignatures[0]!.type
+  }
+  if (SchemaAST.isUnion(cur)) {
+    const matches: Array<SchemaAST.AST> = []
+    for (const member of cur.types) {
+      const found = childFieldAst(member, field, new Set(seen))
+      if (found !== undefined) matches.push(found)
+    }
+    return pickUnionField(matches)
+  }
+  const cls = classFields(cur)
+  if (Option.isSome(cls)) return childFieldAst(cls.value, field, seen)
+  return undefined
+}
+
+/** Step a JSON-wire key through `ast` (handles `Option`'s wire `{ _tag: 'Some', value }` wrapper). */
+const wireChildFieldAst = (
+  ast: SchemaAST.AST,
+  field: string,
+  seen = new Set<SchemaAST.AST>(),
+): SchemaAST.AST | undefined => {
+  if (seen.has(ast)) return undefined
+  seen.add(ast)
   const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
   const opt = optionInner(cur)
   if (Option.isSome(opt)) return field === 'value' ? opt.value : undefined
@@ -60,27 +129,27 @@ export const childFieldAst = (ast: SchemaAST.AST, field: string): SchemaAST.AST 
   if (SchemaAST.isUnion(cur)) {
     const matches: Array<SchemaAST.AST> = []
     for (const member of cur.types) {
-      const found = childFieldAst(member, field)
+      const found = wireChildFieldAst(member, field, new Set(seen))
       if (found !== undefined) matches.push(found)
     }
-    if (matches.length === 0) return undefined
-    if (matches.length === 1) return matches[0]
-    // Only treat the union's field as redacted if EVERY matching variant redacts it.
-    return matches.every(
-      m => isRedactedAst(m) || isOptionOfRedacted(m) || Option.isSome(isNullOrRedacted(m)),
-    )
-      ? matches[0]
-      : matches.find(
-          m => !isRedactedAst(m) && !isOptionOfRedacted(m) && Option.isNone(isNullOrRedacted(m)),
-        )
+    return pickUnionField(matches)
   }
   const cls = classFields(cur)
-  if (Option.isSome(cls)) return childFieldAst(cls.value, field)
+  if (Option.isSome(cls)) return wireChildFieldAst(cls.value, field, seen)
   return undefined
 }
 
-export const childElementAst = (ast: SchemaAST.AST, index: number): SchemaAST.AST | undefined => {
+/** Step an array/list/set/map element segment through `ast` (descends through `Option` and `Union`). */
+export const childElementAst = (
+  ast: SchemaAST.AST,
+  index: number,
+  seen = new Set<SchemaAST.AST>(),
+): SchemaAST.AST | undefined => {
+  if (seen.has(ast)) return undefined
+  seen.add(ast)
   const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
+  const opt = optionInner(cur)
+  if (Option.isSome(opt)) return childElementAst(opt.value, index, seen)
   const keyed = keyedListOf(cur)
   if (Option.isSome(keyed)) return keyed.value.list.rest[0]
   const setList = setListOf(cur)
@@ -91,6 +160,16 @@ export const childElementAst = (ast: SchemaAST.AST, index: number): SchemaAST.AS
   }
   if (SchemaAST.isArrays(cur)) {
     return index < cur.elements.length ? cur.elements[index] : cur.rest[0]
+  }
+  if (SchemaAST.isUnion(cur)) {
+    const matches: Array<SchemaAST.AST> = []
+    for (const member of cur.types) {
+      const found = childElementAst(member, index, new Set(seen))
+      if (found !== undefined) matches.push(found)
+    }
+    if (matches.length === 0) return undefined
+    if (matches.length === 1) return matches[0]
+    return new SchemaAST.Union(matches)
   }
   return undefined
 }
@@ -105,7 +184,7 @@ const KNOWN_METAKIT_IDS = new Set([
 const isMetakitId = (value: unknown): value is string =>
   typeof value === 'string' && value.startsWith('metakit/')
 
-const setOwnSafe = (target: Record<string, unknown>, key: string, value: unknown): void => {
+export const setOwnSafe = (target: Record<string, unknown>, key: string, value: unknown): void => {
   if (key === '__proto__') {
     Object.defineProperty(target, key, {
       value,
@@ -169,150 +248,225 @@ const isOptionalRedactedProp = (
 /**
  * Escape real JSON values whose `_id` starts with `metakit/` and lossless
  * non-finite / undefined leaves. Only preserves `{ _id: 'metakit/Redacted' }`
- * unescaped when `ast` is explicitly a redacted schema position.
+ * unescaped when `ast` is explicitly a redacted schema position, and replaces
+ * live `Redacted` values with `REDACTED_MARKER`. Rejects cycles, excessive
+ * depth, and non-JSON primitives (`bigint`, `function`, `symbol`).
  */
-export const escapeWireValue = (value: unknown, ast?: SchemaAST.AST): unknown => {
+export const escapeWireValue = (
+  value: unknown,
+  ast?: SchemaAST.AST,
+  depth = 0,
+  ancestors = new Set<object>(),
+): unknown => {
   if (value === undefined) return WIRE_UNDEFINED
   if (typeof value === 'number') return encodeNonFinite(value) ?? value
+  if (typeof value === 'bigint' || typeof value === 'function' || typeof value === 'symbol') {
+    throw new Error(`non-JSON value (${typeof value}) cannot be wire-encoded`)
+  }
   if (value === null || typeof value !== 'object') return value
-  if (Array.isArray(value)) {
-    return value.map((item, i) =>
-      escapeWireValue(item, ast !== undefined ? childElementAst(ast, i) : undefined),
-    )
-  }
-  if (!isPlainRecord(value)) return value
+  if (NON_FINITE_TOKENS.has(value)) return value
+  if (depth > MAX_WIRE_DEPTH) throw new Error('value exceeds maximum wire nesting depth')
+  if (ancestors.has(value)) throw new Error('cyclic value cannot be wire-encoded')
 
-  const curAst = ast !== undefined && SchemaAST.isSuspend(ast) ? ast.thunk() : ast
-  if (
-    curAst !== undefined &&
-    isRedactedMarker(value) &&
-    (isRedactedAst(curAst) || Option.isSome(isNullOrRedacted(curAst)))
-  ) {
-    return value
-  }
-  if (curAst !== undefined && isOptionOfRedacted(curAst) && isWireSomeRedacted(value)) {
-    return value
-  }
+  ancestors.add(value)
+  try {
+    if (Array.isArray(value)) {
+      return value.map((item, i) =>
+        escapeWireValue(
+          item,
+          ast !== undefined ? childElementAst(ast, i) : undefined,
+          depth + 1,
+          ancestors,
+        ),
+      )
+    }
+    if (!isPlainRecord(value)) return value
 
-  const out: Record<string, unknown> = {}
-  for (const key of Object.keys(value)) {
-    const childAst = curAst !== undefined ? childFieldAst(curAst, key) : undefined
-    setOwnSafe(out, key, escapeWireValue(value[key], childAst))
+    const curAst = ast !== undefined && SchemaAST.isSuspend(ast) ? ast.thunk() : ast
+    if (
+      curAst !== undefined &&
+      isRedactedMarker(value) &&
+      (isRedactedAst(curAst) || Option.isSome(isNullOrRedacted(curAst)))
+    ) {
+      return value
+    }
+    if (curAst !== undefined && isOptionOfRedacted(curAst) && isWireSomeRedacted(value)) {
+      return value
+    }
+
+    const out: Record<string, unknown> = {}
+    for (const key of Object.keys(value)) {
+      const childAst = curAst !== undefined ? wireChildFieldAst(curAst, key) : undefined
+      setOwnSafe(out, key, escapeWireValue(value[key], childAst, depth + 1, ancestors))
+    }
+    if (Object.hasOwn(value, '_id') && isMetakitId(value._id)) {
+      return { _id: WIRE_ESCAPE_ID, value: out }
+    }
+    return out
+  } finally {
+    ancestors.delete(value)
   }
-  if (Object.hasOwn(value, '_id') && isMetakitId(value._id)) {
-    return { _id: WIRE_ESCAPE_ID, value: out }
-  }
-  return out
 }
 
 /**
  * Unescape `metakit/` envelopes strictly, refusing malformed or unexpected
- * markers, omitting `optionalKey(Redacted)` markers so absence is installed,
- * and defining `__proto__` safely via `Object.defineProperty`.
+ * markers, cycles, excessive depth, or unreadable accessors, omitting
+ * `optionalKey(Redacted)` markers so absence is installed, and defining
+ * `__proto__` safely via `Object.defineProperty`.
  */
 export const unescapeWireValue = (
   value: unknown,
   ast?: SchemaAST.AST,
+  depth = 0,
+  ancestors = new Set<object>(),
 ): Result.Result<unknown, HistoryDecodeError> => {
-  if (value === null || typeof value !== 'object') return Result.succeed(value)
-  if (Array.isArray(value)) {
-    const out: Array<unknown> = []
-    for (let i = 0; i < value.length; i++) {
-      const elemAst = ast !== undefined ? childElementAst(ast, i) : undefined
-      const decoded = unescapeWireValue(value[i], elemAst)
-      if (Result.isFailure(decoded)) return Result.fail(decoded.failure)
-      out.push(decoded.success)
-    }
-    return Result.succeed(out)
+  if (depth > MAX_WIRE_DEPTH) {
+    return Result.fail(
+      new HistoryDecodeError({ phase: 'depth', detail: 'value exceeds maximum wire depth' }),
+    )
   }
-  if (!isPlainRecord(value)) return Result.succeed(value)
+  if (value === null || typeof value !== 'object') return Result.succeed(value)
+  if (ancestors.has(value)) {
+    return Result.fail(
+      new HistoryDecodeError({ phase: 'envelope', detail: 'cyclic value is not allowed' }),
+    )
+  }
 
-  const curAst = ast !== undefined && SchemaAST.isSuspend(ast) ? ast.thunk() : ast
-  const keys = Object.keys(value)
-  const id = Object.hasOwn(value, '_id') ? value._id : undefined
-
-  if (isMetakitId(id)) {
-    if (!KNOWN_METAKIT_IDS.has(id)) {
-      return Result.fail(
-        new HistoryDecodeError({ phase: 'envelope', detail: `unknown metakit envelope "${id}"` }),
-      )
-    }
-    if (id === WIRE_REDACTED_ID) {
-      if (keys.length !== 1) {
-        return Result.fail(
-          new HistoryDecodeError({
-            phase: 'envelope',
-            detail: 'metakit/Redacted envelope must have only _id',
-          }),
-        )
-      }
-      if (
-        curAst === undefined ||
-        (!isRedactedAst(curAst) && !Option.isSome(isNullOrRedacted(curAst)))
-      ) {
-        return Result.fail(
-          new HistoryDecodeError({
-            phase: 'envelope',
-            detail: 'unescaped metakit/Redacted marker at a non-redacted schema position',
-          }),
-        )
-      }
-      return Result.succeed(value)
-    }
-    const leaf = decodeWireLeaf(value)
-    if (leaf !== WIRE_NOT_SENTINEL) return Result.succeed(leaf)
-    if (isWireEscape(value)) {
-      const inner = value.value
-      if (!isPlainRecord(inner) || !Object.hasOwn(inner, '_id') || !isMetakitId(inner._id)) {
-        return Result.fail(
-          new HistoryDecodeError({
-            phase: 'envelope',
-            detail: 'metakit/Escape must wrap a plain object whose _id starts with "metakit/"',
-          }),
-        )
-      }
-      const out: Record<string, unknown> = {}
-      for (const k of Object.keys(inner)) {
-        if (
-          curAst !== undefined &&
-          isOptionalRedactedProp(curAst, k, inner) &&
-          isRedactedMarker(inner[k])
-        ) {
-          continue
-        }
-        const sub = unescapeWireValue(
-          inner[k],
-          curAst !== undefined ? childFieldAst(curAst, k) : undefined,
-        )
-        if (Result.isFailure(sub)) return Result.fail(sub.failure)
-        setOwnSafe(out, k, sub.success)
+  ancestors.add(value)
+  try {
+    if (Array.isArray(value)) {
+      const out: Array<unknown> = []
+      for (let i = 0; i < value.length; i++) {
+        const elemAst = ast !== undefined ? childElementAst(ast, i) : undefined
+        const decoded = unescapeWireValue(value[i], elemAst, depth + 1, ancestors)
+        if (Result.isFailure(decoded)) return Result.fail(decoded.failure)
+        out.push(decoded.success)
       }
       return Result.succeed(out)
     }
-    return Result.fail(
-      new HistoryDecodeError({ phase: 'envelope', detail: `malformed metakit envelope "${id}"` }),
-    )
-  }
+    if (!isPlainRecord(value)) return Result.succeed(value)
 
-  if (curAst !== undefined && isOptionOfRedacted(curAst) && isWireSomeRedacted(value)) {
-    return Result.succeed(value)
-  }
+    const curAst = ast !== undefined && SchemaAST.isSuspend(ast) ? ast.thunk() : ast
+    const keys = Object.keys(value)
+    const id = Object.hasOwn(value, '_id') ? value._id : undefined
 
-  const out: Record<string, unknown> = {}
-  for (const k of keys) {
-    if (
-      curAst !== undefined &&
-      isOptionalRedactedProp(curAst, k, value) &&
-      isRedactedMarker(value[k])
-    ) {
-      continue
+    if (isMetakitId(id)) {
+      if (!KNOWN_METAKIT_IDS.has(id)) {
+        return Result.fail(
+          new HistoryDecodeError({ phase: 'envelope', detail: `unknown metakit envelope "${id}"` }),
+        )
+      }
+      if (id === WIRE_REDACTED_ID) {
+        if (keys.length !== 1) {
+          return Result.fail(
+            new HistoryDecodeError({
+              phase: 'envelope',
+              detail: 'metakit/Redacted envelope must have only _id',
+            }),
+          )
+        }
+        if (
+          curAst === undefined ||
+          (!isRedactedAst(curAst) && !Option.isSome(isNullOrRedacted(curAst)))
+        ) {
+          return Result.fail(
+            new HistoryDecodeError({
+              phase: 'envelope',
+              detail: 'unescaped metakit/Redacted marker at a non-redacted schema position',
+            }),
+          )
+        }
+        return Result.succeed(value)
+      }
+      if (id === WIRE_NON_FINITE_ID) {
+        const token =
+          keys.length === 2 && Object.hasOwn(value, 'value')
+            ? tokenForNonFinite(value.value)
+            : undefined
+        if (token === undefined) {
+          return Result.fail(
+            new HistoryDecodeError({
+              phase: 'envelope',
+              detail: 'malformed metakit/NonFinite envelope',
+            }),
+          )
+        }
+        if (curAst === undefined) return Result.succeed(decodeWireLeaf(value))
+        if (!allowsNumberAst(curAst)) {
+          return Result.fail(
+            new HistoryDecodeError({
+              phase: 'envelope',
+              detail: 'unescaped metakit/NonFinite marker at a non-number schema position',
+            }),
+          )
+        }
+        return Result.succeed(token)
+      }
+      const leaf = decodeWireLeaf(value)
+      if (leaf !== WIRE_NOT_SENTINEL) return Result.succeed(leaf)
+      if (isWireEscape(value)) {
+        const inner = value.value
+        if (!isPlainRecord(inner) || !Object.hasOwn(inner, '_id') || !isMetakitId(inner._id)) {
+          return Result.fail(
+            new HistoryDecodeError({
+              phase: 'envelope',
+              detail: 'metakit/Escape must wrap a plain object whose _id starts with "metakit/"',
+            }),
+          )
+        }
+        const out: Record<string, unknown> = {}
+        for (const k of Object.keys(inner)) {
+          if (
+            curAst !== undefined &&
+            isOptionalRedactedProp(curAst, k, inner) &&
+            isRedactedMarker(inner[k])
+          ) {
+            continue
+          }
+          const sub = unescapeWireValue(
+            inner[k],
+            curAst !== undefined ? wireChildFieldAst(curAst, k) : undefined,
+            depth + 1,
+            ancestors,
+          )
+          if (Result.isFailure(sub)) return Result.fail(sub.failure)
+          setOwnSafe(out, k, sub.success)
+        }
+        return Result.succeed(out)
+      }
+      return Result.fail(
+        new HistoryDecodeError({ phase: 'envelope', detail: `malformed metakit envelope "${id}"` }),
+      )
     }
-    const sub = unescapeWireValue(
-      value[k],
-      curAst !== undefined ? childFieldAst(curAst, k) : undefined,
+
+    if (curAst !== undefined && isOptionOfRedacted(curAst) && isWireSomeRedacted(value)) {
+      return Result.succeed(value)
+    }
+
+    const out: Record<string, unknown> = {}
+    for (const k of keys) {
+      if (
+        curAst !== undefined &&
+        isOptionalRedactedProp(curAst, k, value) &&
+        isRedactedMarker(value[k])
+      ) {
+        continue
+      }
+      const sub = unescapeWireValue(
+        value[k],
+        curAst !== undefined ? wireChildFieldAst(curAst, k) : undefined,
+        depth + 1,
+        ancestors,
+      )
+      if (Result.isFailure(sub)) return Result.fail(sub.failure)
+      setOwnSafe(out, k, sub.success)
+    }
+    return Result.succeed(out)
+  } catch {
+    return Result.fail(
+      new HistoryDecodeError({ phase: 'envelope', detail: 'unreadable wire value' }),
     )
-    if (Result.isFailure(sub)) return Result.fail(sub.failure)
-    setOwnSafe(out, k, sub.success)
+  } finally {
+    ancestors.delete(value)
   }
-  return Result.succeed(out)
 }

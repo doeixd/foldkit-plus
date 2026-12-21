@@ -1,9 +1,7 @@
 /**
  * `History.verify`: reruns a `History<M>` or `Decoded<M>` against any `Runner`,
- * keeping identity (pins) apart from execution (`Agreed`, `Partial`, `Differs`,
- * `Unsupported`, `Missing`, `Exceeded`, `Failed`), enforcing a required finite
- * budget, tracking taint from redacted `start` places and skipped entries, and
- * minting a branded `Verified<M>` certificate only when `passed` holds.
+ * keeping identity apart from execution, enforcing a finite budget, tracking
+ * taint, and minting `Verified<M>` only when `passed` holds.
  */
 import { Effect, Match, Option, Result } from 'effect'
 import { dispatched } from './loweredStep.js'
@@ -16,7 +14,7 @@ import { resolveBudget } from './historyBudget.js'
 import { hashAny } from './historyCodec.js'
 import { findRedactedPlacesInStart } from './historyFlow.js'
 import { buildHistoryValueCodec } from './historyRedact.js'
-import { collectForeignOps } from './historyRecord.js'
+import { collectForeignOps, restoreSnapshottedHistory } from './historyRecord.js'
 import type { AuthoredFor } from './historySignature.js'
 import {
   brandVerified,
@@ -52,6 +50,7 @@ import {
   compareEmitted,
   encodeForCompare,
   findDiffPlaces,
+  nodeReadsTainted,
   passed,
   pathKey,
   sameInMemoryRedacted,
@@ -76,7 +75,10 @@ export const verifySegment = <M extends AnyMachine, R = never>(
 ): Effect.Effect<SegmentVerification<M>, never, R> =>
   Effect.gen(function* () {
     const { budget, invalid, exceeded } = resolveBudget(options.budget)
-    const h = snapshotHistory(history as History<M> | Decoded<M>)
+    const h = restoreSnapshottedHistory(
+      machine,
+      snapshotHistory(history as History<M> | Decoded<M>),
+    )
     const tainted = new Set<string>(options.initialTaint)
     let stepsUsed = 0
     let evaluationsUsed = 0
@@ -233,7 +235,12 @@ export const verifySegment = <M extends AnyMachine, R = never>(
 
     const checkInvariants = (entry: 'start' | number): Option.Option<VerificationRun> => {
       for (let idx = 0; idx < meta.invariants.length; idx++) {
-        const res = evalBool(meta.invariants[idx]!.node, currentState, entry)
+        const node = meta.invariants[idx]!.node
+        if (nodeReadsTainted(node, tainted)) {
+          skipped.tainted++
+          continue
+        }
+        const res = evalBool(node, currentState, entry)
         if (Result.isFailure(res)) return Option.some(res.failure)
         if (!res.success) {
           return Option.some({

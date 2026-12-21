@@ -7,6 +7,7 @@
  * `Schema.Redacted` ancestor.
  */
 import { Match, Option, Result, Schema, SchemaAST } from 'effect'
+import { canonical, type Hashable } from './hash.js'
 import { Segment } from './storedPath.js'
 import { CheckingStages, StepOrder, type CheckingStage } from './writeStepOrder.js'
 import { RefusalReasons } from './refusalReasons.js'
@@ -20,12 +21,17 @@ import {
 } from './redactedFlow.js'
 
 // Where a place stops at a redacted ancestor is `redactedFlow.ts`'s one answer.
-export { isRedactedBranch, stopStringPathAtRedacted }
+export { stopStringPathAtRedacted }
+
+/** Finite JSON number refusing `-0` (matches key and hash portability). */
+export const PortableFiniteNumber = Schema.Finite.check(
+  Schema.makeFilter(n => (!Object.is(n, -0) ? undefined : 'negative zero (-0) is not portable')),
+)
 
 const WireKeyJson: Schema.Codec<unknown, unknown> = Schema.suspend(() =>
   Schema.Union([
     Schema.String,
-    Schema.Number,
+    PortableFiniteNumber,
     Schema.Boolean,
     Schema.Null,
     Schema.Array(WireKeyJson),
@@ -228,6 +234,22 @@ export const isStepOneRefusal = (why: Why): boolean =>
     Unobservable: () => false,
   })
 
+/** Whether a wire `WhyWire` is a step-1 refusal (forbidden on recorded/generated/witness `Sent` entries). */
+export const isStepOneWhyWire = (why: WhyWire): boolean =>
+  Match.valueTags(why, {
+    Input: () => true,
+    Supplied: () => true,
+    UnknownMessage: () => true,
+    Unreadable: ({ stage }) => isStepOneStage(stage),
+    Unavailable: ({ stage }) => isStepOneStage(stage),
+    State: () => false,
+    Guard: () => false,
+    GuardRefused: () => false,
+    Evaluation: () => false,
+    Unwritable: () => false,
+    Invalid: () => false,
+  })
+
 /** Extract the place-free `RejectedWhy` for a step-1 refusal, or `Option.none()` for later stages. */
 export const toRejectedWhy = (why: Why): Option.Option<RejectedWhy> =>
   Why.$match(why, {
@@ -351,11 +373,19 @@ export const stopWhyWire = (why: WhyWire, stateAst?: SchemaAST.AST): WhyWire =>
     }),
   })
 
-const sameSegments = (a: ReadonlyArray<SegmentWire>, b: ReadonlyArray<SegmentWire>): boolean =>
-  a.length === b.length && JSON.stringify(a) === JSON.stringify(b)
+const canonicalText = (value: unknown): string => {
+  const res = canonical(value as Hashable)
+  return Result.isSuccess(res) ? res.success : JSON.stringify(value)
+}
+
+/** Key-order-independent structural equality on `SegmentWire` arrays. */
+export const sameSegments = (
+  a: ReadonlyArray<SegmentWire>,
+  b: ReadonlyArray<SegmentWire>,
+): boolean => a.length === b.length && canonicalText(a) === canonicalText(b)
 
 const sameOrigin = (a: OriginWire, b: OriginWire): boolean =>
-  a._tag === b._tag && JSON.stringify(a) === JSON.stringify(b)
+  a._tag === b._tag && canonicalText(a) === canonicalText(b)
 
 /** Exact structural equality on `WhyWire` compared fields. */
 export const equalWhyWire = (a: WhyWire, b: WhyWire): boolean =>
@@ -366,12 +396,12 @@ export const equalWhyWire = (a: WhyWire, b: WhyWire): boolean =>
     Supplied: () => b._tag === 'Supplied',
     State: state => b._tag === 'State' && sameSegments(state.at, b.at),
     UnknownMessage: () => b._tag === 'UnknownMessage',
-    Guard: () => b._tag === 'Guard' && JSON.stringify(a) === JSON.stringify(b),
-    GuardRefused: () => b._tag === 'GuardRefused' && JSON.stringify(a) === JSON.stringify(b),
-    Evaluation: () => b._tag === 'Evaluation' && JSON.stringify(a) === JSON.stringify(b),
-    Unwritable: () => b._tag === 'Unwritable' && JSON.stringify(a) === JSON.stringify(b),
-    Unreadable: () => b._tag === 'Unreadable' && JSON.stringify(a) === JSON.stringify(b),
-    Unavailable: () => b._tag === 'Unavailable' && JSON.stringify(a) === JSON.stringify(b),
+    Guard: g => b._tag === 'Guard' && Object.is(g.answer, b.answer),
+    GuardRefused: g => b._tag === 'GuardRefused' && g.reason === b.reason && g.at === b.at,
+    Evaluation: e => b._tag === 'Evaluation' && e.reason === b.reason && e.at === b.at,
+    Unwritable: u => b._tag === 'Unwritable' && canonicalText(u.target) === canonicalText(b.target),
+    Unreadable: u => b._tag === 'Unreadable' && u.stage === b.stage && sameSegments(u.at, b.at),
+    Unavailable: u => b._tag === 'Unavailable' && u.stage === b.stage && sameSegments(u.at, b.at),
   })
 
 /** Whether an actual `WhyWire` satisfies an authored `WhyPattern`. */
@@ -394,7 +424,7 @@ export const matchesWhyPattern = (pattern: WhyPattern, actual: WhyWire): boolean
       (p.at === undefined || p.at === actual.at),
     Unwritable: p =>
       actual._tag === 'Unwritable' &&
-      (p.target === undefined || JSON.stringify(p.target) === JSON.stringify(actual.target)),
+      (p.target === undefined || canonicalText(p.target) === canonicalText(actual.target)),
     Invalid: p =>
       actual._tag === 'Invalid' &&
       (p.at === undefined || sameSegments(p.at, actual.at)) &&

@@ -150,7 +150,6 @@ A plain `Some` around the marker is recognised in two steps: its form by `plainO
 
 - `guardExplainRedact.ts`: explains a guard that read a secret, withholding what it derived from it (the census's question for it).
 - `historyEncode.ts`: writes a history's values to its wire form, replacing a runtime secret with the marker it imports.
-- `historyRecord.ts`: records a step's writes into a history, the same.
 
 **Searches:** `git grep -n -E "metakit/Redacted|REDACTED_ID|REDACTED_MARKER" -- packages/metakit/src`; `git grep -n -A2 "if (Redacted.isRedacted"`; `git grep -n -i -E "'\[redacted\]'|<redacted>"`; `git grep -n "_id === WIRE_REDACTED_ID"`.
 

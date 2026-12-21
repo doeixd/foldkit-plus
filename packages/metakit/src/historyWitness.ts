@@ -15,6 +15,7 @@ import { isPlainRecord, type ObservedWrite } from './transitionObserveSchema.js'
 import type { Transition } from './transitionShape.js'
 import { mapOf } from './wholeCheckForms.js'
 import { collectRedactedPaths } from './historyFlow.js'
+import { nodeReadsRedacted } from './redactedFlow.js'
 import {
   childElementAst,
   escapeWireValue,
@@ -36,7 +37,7 @@ import type {
   VerificationRun,
   WitnessClaim,
 } from './historyTypes.js'
-import { stopStringPathAtRedacted, type WhyWire } from './historyWire.js'
+import { sameSegments, stopStringPathAtRedacted, type WhyWire } from './historyWire.js'
 
 /** Strict CI pass check: `Pinned` or `Unpinned` with `Agreed` at `full` fidelity. */
 export const passed = <M>(verification: Verification<M>): boolean =>
@@ -248,6 +249,15 @@ export const commandHasRedacted = (
   return check(arm.inputSchema, command.input) || check(arm.suppliedSchema, command.supplied)
 }
 
+export const nodeReadsTainted = (
+  node: import('./node.js').Node,
+  tainted: ReadonlySet<string>,
+): boolean => {
+  if (tainted.size === 0) return false
+  const paths = [...tainted].map(k => JSON.parse(k) as ReadonlyArray<string>)
+  return Option.isSome(nodeReadsRedacted(node, paths))
+}
+
 export const armReadsTainted = (
   arm: Transition<unknown, unknown, unknown, unknown>,
   tainted: ReadonlySet<string>,
@@ -408,7 +418,7 @@ export const checkWitnessClaim = <M extends AnyMachine>(
         lastAnswer._tag === 'Refused' &&
           lastAnswer.why._tag === 'Invalid' &&
           lastAnswer.why.origin._tag === origin &&
-          JSON.stringify(lastAnswer.why.at) === JSON.stringify(at),
+          sameSegments(lastAnswer.why.at, at),
       ),
     Ensures: ({ arm }) => {
       if (lastAnswer._tag !== 'Admitted' || lastCommand === undefined || lastCommand.arm !== arm) {

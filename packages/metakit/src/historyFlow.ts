@@ -6,11 +6,14 @@ import { Option, Result, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
 import { absenceOf, readHeld } from './build.js'
 import * as Node from './node.js'
-import { keyedListOf } from './pathSchema.js'
+import { keyedListOf, setListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
+import { collectRedactedPaths, isRedactedTarget, nodeReadsRedacted } from './redactedFlow.js'
+import { isRedactedMarker } from './redactedMarker.js'
 import type { Transition } from './transitionShape.js'
 import { isPlainRecord, type ObservedWrite } from './transitionObserveSchema.js'
-import { classFields, mapOf } from './wholeCheckForms.js'
+import { classFields, mapOf, representationOf } from './wholeCheckForms.js'
+import { MAX_WIRE_DEPTH, setOwnSafe } from './historyEscape.js'
 import {
   childElementAst,
   childFieldAst,
@@ -19,189 +22,17 @@ import {
   isOptionOfRedacted,
   isRedactedAst,
 } from './historyRedact.js'
-import { isRedactedMarker } from './redactedMarker.js'
-import type { AnyMachine, HistorySchemaError } from './historyTypes.js'
+import {
+  HistoryDecodeError,
+  HistoryEncodeError,
+  type AnyMachine,
+  type GeneratedData,
+  type HistorySchemaError,
+} from './historyTypes.js'
+
+export { collectRedactedPaths }
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
-
-/** Collect all redacted path prefixes under `ast`, rooted at `prefix` (ancestor-stack cycle detection). */
-export const collectRedactedPaths = (
-  ast: SchemaAST.AST,
-  prefix: ReadonlyArray<string>,
-  out: Array<ReadonlyArray<string>> = [],
-  visiting = new Set<SchemaAST.AST>(),
-): ReadonlyArray<ReadonlyArray<string>> => {
-  if (visiting.has(ast)) return out
-  visiting.add(ast)
-  try {
-    if (SchemaAST.isSuspend(ast)) return collectRedactedPaths(ast.thunk(), prefix, out, visiting)
-    if (isRedactedAst(ast) || isOptionOfRedacted(ast) || Option.isSome(isNullOrRedacted(ast))) {
-      out.push(prefix)
-      return out
-    }
-    const opt = optionInner(ast)
-    if (Option.isSome(opt)) return collectRedactedPaths(opt.value, prefix, out, visiting)
-    const cls = classFields(ast)
-    if (Option.isSome(cls)) return collectRedactedPaths(cls.value, prefix, out, visiting)
-    const keyed = keyedListOf(ast)
-    if (Option.isSome(keyed)) {
-      const row = keyed.value.list.rest[0]
-      if (row !== undefined) collectRedactedPaths(row, [...prefix, '*'], out, visiting)
-      return out
-    }
-    const map = mapOf(ast)
-    if (Option.isSome(map))
-      return collectRedactedPaths(map.value.value, [...prefix, '*'], out, visiting)
-    if (SchemaAST.isUnion(ast)) {
-      for (const member of ast.types) collectRedactedPaths(member, prefix, out, visiting)
-      return out
-    }
-    if (SchemaAST.isObjects(ast)) {
-      for (const prop of ast.propertySignatures) {
-        if (typeof prop.name === 'string') {
-          collectRedactedPaths(prop.type, [...prefix, prop.name], out, visiting)
-        }
-      }
-      for (const sig of ast.indexSignatures) {
-        collectRedactedPaths(sig.type, [...prefix, '*'], out, visiting)
-      }
-      return out
-    }
-    if (SchemaAST.isArrays(ast)) {
-      for (let i = 0; i < ast.elements.length; i++) {
-        collectRedactedPaths(ast.elements[i]!, [...prefix, String(i)], out, visiting)
-      }
-      for (const rest of ast.rest) {
-        collectRedactedPaths(rest, [...prefix, '*'], out, visiting)
-      }
-      return out
-    }
-    return out
-  } finally {
-    visiting.delete(ast)
-  }
-}
-
-const pathMatchesPrefix = (path: ReadonlyArray<string>, prefix: ReadonlyArray<string>): boolean => {
-  const len = Math.min(path.length, prefix.length)
-  for (let i = 0; i < len; i++) {
-    const a = path[i]!
-    const b = prefix[i]!
-    if (a !== '*' && b !== '*' && a !== b) return false
-  }
-  return true
-}
-
-/** Check whether `node` reads any path in `redactedPaths` (Opaque and foreign calls read all). */
-const nodeReadsRedacted = (
-  node: Node.Node,
-  redactedPaths: ReadonlyArray<ReadonlyArray<string>>,
-): Option.Option<ReadonlyArray<string>> => {
-  if (redactedPaths.length === 0) return Option.none()
-  return Node.$match(node, {
-    Lit: () => Option.none(),
-    Path: ({ segments, bound }) => {
-      if (bound !== undefined) return Option.none()
-      const hit = redactedPaths.find(p => pathMatchesPrefix(segments, p))
-      return hit === undefined ? Option.none() : Option.some(hit)
-    },
-    Call: ({ op, args }) => {
-      if (Node.isForeign(op)) return Option.some(redactedPaths[0]!)
-      for (const arg of args) {
-        const hit = nodeReadsRedacted(arg, redactedPaths)
-        if (Option.isSome(hit)) return hit
-      }
-      return Option.none()
-    },
-    If: ({ cond, then, otherwise }) =>
-      Option.orElse(nodeReadsRedacted(cond, redactedPaths), () =>
-        Option.orElse(nodeReadsRedacted(then, redactedPaths), () =>
-          nodeReadsRedacted(otherwise, redactedPaths),
-        ),
-      ),
-    Match: ({ on, cases, otherwise }) => {
-      const hitOn = nodeReadsRedacted(on, redactedPaths)
-      if (Option.isSome(hitOn)) return hitOn
-      for (const [, branch] of cases) {
-        const hit = nodeReadsRedacted(branch, redactedPaths)
-        if (Option.isSome(hit)) return hit
-      }
-      return Option.flatMap(otherwise, o => nodeReadsRedacted(o, redactedPaths))
-    },
-    Opaque: () => Option.some(redactedPaths[0]!),
-    Rows: ({ over, where, value, set }) => {
-      const hitSrc = nodeReadsRedacted(Node.rowsSource(over), redactedPaths)
-      if (Option.isSome(hitSrc)) return hitSrc
-      if (Option.isSome(where)) {
-        const hitW = nodeReadsRedacted(where.value, redactedPaths)
-        if (Option.isSome(hitW)) return hitW
-      }
-      if (Option.isSome(value)) {
-        const hitV = nodeReadsRedacted(value.value, redactedPaths)
-        if (Option.isSome(hitV)) return hitV
-      }
-      for (const [, expr] of set) {
-        const hitS = nodeReadsRedacted(expr, redactedPaths)
-        if (Option.isSome(hitS)) return hitS
-      }
-      return Option.none()
-    },
-  })
-}
-
-const isRedactedLeafAst = (ast: SchemaAST.AST): boolean => {
-  const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
-  return isRedactedAst(cur) || isOptionOfRedacted(cur) || Option.isSome(isNullOrRedacted(cur))
-}
-
-const expandNonNullBranches = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
-  const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
-  if (isRedactedLeafAst(cur)) return [cur]
-  const info = absenceOf(cur)
-  if (info.isOption || SchemaAST.isUnion(cur)) {
-    return info.present.flatMap(expandNonNullBranches)
-  }
-  const cls = classFields(cur)
-  if (Option.isSome(cls)) return expandNonNullBranches(cls.value)
-  return [cur]
-}
-
-/**
- * Whether `target` under `stateAst` is redacted in EVERY union variant that
- * can inhabit `target`. A union where one variant redacts a field and another
- * variant keeps it plain is NOT a redacted target.
- */
-const isRedactedStateTarget = (stateAst: SchemaAST.AST, target: ReadonlyArray<string>): boolean => {
-  if (target.some(seg => seg === '*')) return false
-  let branches: ReadonlyArray<SchemaAST.AST> = expandNonNullBranches(SchemaAST.toType(stateAst))
-  if (branches.length === 0) return false
-  for (const seg of target) {
-    if (branches.every(isRedactedLeafAst)) return true
-    const next: Array<SchemaAST.AST> = []
-    for (const branch of branches) {
-      if (isRedactedLeafAst(branch)) {
-        next.push(branch)
-        continue
-      }
-      if (SchemaAST.isObjects(branch)) {
-        const prop = branch.propertySignatures.find(p => p.name === seg)
-        if (prop !== undefined) {
-          next.push(...expandNonNullBranches(prop.type))
-          continue
-        }
-        for (const sig of branch.indexSignatures) {
-          next.push(...expandNonNullBranches(sig.type))
-        }
-      } else if (/^\d+$/.test(seg)) {
-        const child = childElementAst(branch, Number(seg))
-        if (child !== undefined) next.push(...expandNonNullBranches(child))
-      }
-    }
-    if (next.length === 0) return false
-    branches = next
-  }
-  return branches.length > 0 && branches.every(isRedactedLeafAst)
-}
 
 const isRecMakeFieldSpecs = (
   value: unknown,
@@ -230,7 +61,7 @@ export const checkMachineSecretFlow = (
       target: ReadonlyArray<string>,
       node: Node.Node,
     ): Result.Result<void, HistorySchemaError> => {
-      if (isRedactedStateTarget(machine.stateSchema.ast, target)) return Result.void
+      if (isRedactedTarget(machine.stateSchema.ast, target)) return Result.void
       if (Node.$is('Call')(node) && !Node.isForeign(node.op) && node.op.id === 'rec.make') {
         const specArg = node.args[0]
         if (
@@ -291,20 +122,64 @@ export const checkMachineSecretFlow = (
   return Result.void
 }
 
-/** Validate that an `ObservedWrite`'s path (and field) exists in `stateAst` and is not a prototype key. */
-export const isValidWritePlace = (stateAst: SchemaAST.AST, write: ObservedWrite): boolean => {
-  for (const seg of write.path) {
-    if (FORBIDDEN_KEYS.has(seg)) return false
+/** Collect all concrete non-wrapper branches under `ast` (unwrapping `Suspend`, `Option`, `Union`, `Schema.Class`). */
+const concreteBranches = (
+  ast: SchemaAST.AST,
+  seen = new Set<SchemaAST.AST>(),
+): ReadonlyArray<SchemaAST.AST> => {
+  if (seen.has(ast)) return []
+  seen.add(ast)
+  const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
+  const opt = optionInner(cur)
+  if (Option.isSome(opt)) return concreteBranches(opt.value, seen)
+  if (SchemaAST.isUnion(cur)) {
+    return cur.types.flatMap(member => concreteBranches(member, new Set(seen)))
   }
-  if (
-    (write.kind === 'keyed-field' || write.kind === 'keyed-field-delete') &&
-    FORBIDDEN_KEYS.has(write.field)
-  ) {
-    return false
+  const cls = classFields(cur)
+  if (Option.isSome(cls)) return concreteBranches(cls.value, seen)
+  return [cur]
+}
+
+/** Whether `field` can be deleted from at least one struct branch of `parentAst` (optional property or record index key). */
+const isDeletableFieldAst = (parentAst: SchemaAST.AST, field: string): boolean =>
+  concreteBranches(parentAst).some(branch => {
+    if (!SchemaAST.isObjects(branch)) return false
+    const prop = branch.propertySignatures.find(p => p.name === field)
+    if (prop !== undefined) return absenceOf(prop.type).forms.omitted
+    return branch.indexSignatures.length > 0
+  })
+
+/** Return row ASTs of every `Arr.keyed` branch of `ast` whose declared key field equals `keyField`. */
+const keyedRowsForField = (ast: SchemaAST.AST, keyField: string): ReadonlyArray<SchemaAST.AST> => {
+  const rows: Array<SchemaAST.AST> = []
+  for (const branch of concreteBranches(ast)) {
+    const keyed = keyedListOf(branch)
+    if (Option.isSome(keyed) && keyed.value.field === keyField) {
+      const row = keyed.value.list.rest[0]
+      if (row !== undefined) rows.push(row)
+    }
   }
+  return rows
+}
+
+/** Whether `ast` has at least one collection branch (array, keyed list, or set). */
+const hasCollectionBranch = (ast: SchemaAST.AST): boolean =>
+  concreteBranches(ast).some(
+    branch =>
+      SchemaAST.isArrays(branch) ||
+      Option.isSome(keyedListOf(branch)) ||
+      Option.isSome(setListOf(branch)) ||
+      (SchemaAST.isDeclaration(branch) && representationOf(branch) === 'effect/schema/ReadonlySet'),
+  )
+
+/** Resolve the Schema AST at `path` under `stateAst`, returning `undefined` if any segment is invalid. */
+export const astAtWritePath = (
+  stateAst: SchemaAST.AST,
+  path: ReadonlyArray<string>,
+): SchemaAST.AST | undefined => {
   let current: SchemaAST.AST | undefined = SchemaAST.toType(stateAst)
-  for (const seg of write.path) {
-    if (current === undefined) return false
+  for (const seg of path) {
+    if (current === undefined) return undefined
     const byField = childFieldAst(current, seg)
     if (byField !== undefined) {
       current = byField
@@ -317,15 +192,87 @@ export const isValidWritePlace = (stateAst: SchemaAST.AST, write: ObservedWrite)
         continue
       }
     }
+    return undefined
+  }
+  return current
+}
+
+/** Resolve the target Schema AST for an `ObservedWrite`'s `value` field. */
+export const writeValueAst = (
+  stateAst: SchemaAST.AST,
+  w: ObservedWrite,
+): SchemaAST.AST | undefined => {
+  if (w.kind === 'path' || w.kind === 'membership') {
+    return astAtWritePath(stateAst, w.path)
+  }
+  if (w.kind === 'keyed-field') {
+    const listAst = astAtWritePath(stateAst, w.path)
+    const rowAst = listAst !== undefined ? childElementAst(listAst, 0) : undefined
+    return rowAst !== undefined ? childFieldAst(rowAst, w.field) : undefined
+  }
+  if (w.kind === 'keyed-insert') {
+    const listAst = astAtWritePath(stateAst, w.path)
+    return listAst !== undefined ? childElementAst(listAst, 0) : undefined
+  }
+  return undefined
+}
+
+/** Validate that an `ObservedWrite`'s path, kind, and field match `stateAst` and hold no prototype keys. */
+export const isValidWritePlace = (stateAst: SchemaAST.AST, write: ObservedWrite): boolean => {
+  for (const seg of write.path) {
+    if (FORBIDDEN_KEYS.has(seg)) return false
+  }
+  if (
+    (write.kind === 'keyed-field' || write.kind === 'keyed-field-delete') &&
+    FORBIDDEN_KEYS.has(write.field)
+  ) {
     return false
   }
-  if (current === undefined) return false
-  if (write.kind === 'keyed-field' || write.kind === 'keyed-field-delete') {
-    const row = childElementAst(current, 0)
-    if (row === undefined) return false
-    return childFieldAst(row, write.field) !== undefined
+  if (
+    (write.kind === 'keyed-field' ||
+      write.kind === 'keyed-field-delete' ||
+      write.kind === 'keyed-remove' ||
+      write.kind === 'keyed-insert') &&
+    FORBIDDEN_KEYS.has(write.key.field)
+  ) {
+    return false
   }
-  return true
+
+  switch (write.kind) {
+    case 'delete': {
+      if (write.path.length === 0) return false
+      const parent = astAtWritePath(stateAst, write.path.slice(0, -1))
+      if (parent === undefined) return false
+      return isDeletableFieldAst(parent, write.path[write.path.length - 1]!)
+    }
+    case 'path':
+      return astAtWritePath(stateAst, write.path) !== undefined
+    case 'membership': {
+      const target = astAtWritePath(stateAst, write.path)
+      return target !== undefined && hasCollectionBranch(target)
+    }
+    case 'keyed-remove':
+    case 'keyed-insert': {
+      const target = astAtWritePath(stateAst, write.path)
+      return target !== undefined && keyedRowsForField(target, write.key.field).length > 0
+    }
+    case 'keyed-field': {
+      const target = astAtWritePath(stateAst, write.path)
+      if (target === undefined) return false
+      return keyedRowsForField(target, write.key.field).some(
+        row => childFieldAst(row, write.field) !== undefined,
+      )
+    }
+    case 'keyed-field-delete': {
+      const target = astAtWritePath(stateAst, write.path)
+      if (target === undefined) return false
+      return keyedRowsForField(target, write.key.field).some(row =>
+        isDeletableFieldAst(row, write.field),
+      )
+    }
+    default:
+      return write satisfies never
+  }
 }
 
 /** Find concrete/wildcard paths in `value` (under `ast`) that are absent at a redacted position (for taint init). */
@@ -415,5 +362,112 @@ export const findRedactedPlacesInStart = (
     return out
   } finally {
     visiting.delete(ast)
+  }
+}
+
+/** Whether `value` is a finite portable number (no `NaN`, `Infinity`, or `-0`). */
+export const isPortableFinite = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && !Object.is(value, -0)
+
+/** Validate `Generated` metadata (`seed`, `bounds`, `assumptions`) before encoding. */
+export const validateGeneratedMeta = (
+  h: GeneratedData<AnyMachine>,
+): Result.Result<void, HistoryEncodeError> => {
+  const fail = (detail: string) => Result.fail(new HistoryEncodeError({ phase: 'schema', detail }))
+  if (!isPortableFinite(h.seed)) return fail('generated history seed must be finite')
+  if (!isPlainRecord(h.bounds)) return fail('generated bounds must be a plain record')
+  for (const k of Object.keys(h.bounds)) {
+    if (!isPortableFinite(h.bounds[k])) return fail(`generated bound "${k}" must be finite`)
+  }
+  if (!isPlainRecord(h.assumptions)) return fail('generated assumptions must be a plain record')
+  for (const k of Object.keys(h.assumptions)) {
+    const v = h.assumptions[k]
+    if (typeof v === 'number' && !isPortableFinite(v)) {
+      return fail(`generated assumption "${k}" must be finite`)
+    }
+    if (typeof v !== 'string' && typeof v !== 'number' && typeof v !== 'boolean') {
+      return fail(`generated assumption "${k}" has unsupported type`)
+    }
+  }
+  return Result.void
+}
+
+/** Single-read snapshot of an untrusted wire object, refusing cycles, depth overflow, and accessors. */
+export const snapshotJsonInput = (
+  value: unknown,
+  depth = 0,
+  ancestors = new Set<object>(),
+): Result.Result<unknown, HistoryDecodeError> => {
+  if (depth > MAX_WIRE_DEPTH) {
+    return Result.fail(
+      new HistoryDecodeError({ phase: 'depth', detail: 'input exceeds maximum nesting depth' }),
+    )
+  }
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') {
+    return Result.succeed(value)
+  }
+  if (typeof value === 'number') {
+    return Number.isFinite(value)
+      ? Result.succeed(value)
+      : Result.fail(
+          new HistoryDecodeError({ phase: 'schema', detail: 'non-finite number in JSON wire' }),
+        )
+  }
+  if (typeof value !== 'object') {
+    return Result.fail(
+      new HistoryDecodeError({
+        phase: 'schema',
+        detail: `unsupported wire type "${typeof value}"`,
+      }),
+    )
+  }
+  if (ancestors.has(value)) {
+    return Result.fail(
+      new HistoryDecodeError({ phase: 'schema', detail: 'cyclic object in wire input' }),
+    )
+  }
+  ancestors.add(value)
+  try {
+    if (Array.isArray(value)) {
+      const out: Array<unknown> = []
+      for (let i = 0; i < value.length; i++) {
+        const desc = Object.getOwnPropertyDescriptor(value, i)
+        if (desc !== undefined && ('get' in desc || 'set' in desc)) {
+          return Result.fail(
+            new HistoryDecodeError({ phase: 'schema', detail: 'accessor property in wire input' }),
+          )
+        }
+        const elem = snapshotJsonInput(
+          desc !== undefined ? desc.value : value[i],
+          depth + 1,
+          ancestors,
+        )
+        if (Result.isFailure(elem)) return elem
+        out.push(elem.success)
+      }
+      return Result.succeed(out)
+    }
+    if (!isPlainRecord(value)) {
+      return Result.fail(
+        new HistoryDecodeError({ phase: 'schema', detail: 'wire object must be a plain record' }),
+      )
+    }
+    const out: Record<string, unknown> = {}
+    for (const key of Object.keys(value)) {
+      const desc = Object.getOwnPropertyDescriptor(value, key)
+      if (desc === undefined || 'get' in desc || 'set' in desc) {
+        return Result.fail(
+          new HistoryDecodeError({ phase: 'schema', detail: 'accessor property in wire input' }),
+        )
+      }
+      const sub = snapshotJsonInput(desc.value, depth + 1, ancestors)
+      if (Result.isFailure(sub)) return sub
+      setOwnSafe(out, key, sub.success)
+    }
+    return Result.succeed(out)
+  } catch {
+    return Result.fail(new HistoryDecodeError({ phase: 'schema', detail: 'unreadable wire input' }))
+  } finally {
+    ancestors.delete(value)
   }
 }

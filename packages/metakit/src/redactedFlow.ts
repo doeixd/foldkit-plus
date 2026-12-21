@@ -196,10 +196,7 @@ export const collectRedactedPaths = (
 }
 
 /** Whether concrete/wildcard `path` overlaps `prefix`. */
-export const pathMatchesPrefix = (
-  path: ReadonlyArray<string>,
-  prefix: ReadonlyArray<string>,
-): boolean => {
+const pathMatchesPrefix = (path: ReadonlyArray<string>, prefix: ReadonlyArray<string>): boolean => {
   const len = Math.min(path.length, prefix.length)
   for (let i = 0; i < len; i++) {
     const a = path[i]!

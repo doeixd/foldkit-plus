@@ -12,6 +12,7 @@ import { evalNode, type ForeignImplementations } from './ops/eval.js'
 import { stepObserved } from './transitionObserve.js'
 import { step as runTransitionStep } from './transitionRun.js'
 import type { Transition } from './transitionShape.js'
+import { isPortableFinite } from './historyFlow.js'
 import { computePins, fallbackObservedWrites } from './historyRecord.js'
 import { getMachineCodecs, hasOnlyCoreOps } from './historySchema.js'
 import {
@@ -33,7 +34,7 @@ import {
   type Witness,
   type WitnessClaim,
 } from './historyTypes.js'
-import { isStepOneRefusal, whyToWire } from './historyWire.js'
+import { isStepOneRefusal, sameSegments, whyToWire } from './historyWire.js'
 import { encodeForCompare, sameInMemoryRedacted } from './historyWitness.js'
 
 /** Input command for building a `Generated` or multi-entry `Witness` history. */
@@ -171,11 +172,11 @@ const cloneFiniteBounds = (
   const out: Record<string, number> = {}
   for (const key of Object.keys(bounds)) {
     const val = bounds[key]
-    if (typeof val !== 'number' || !Number.isFinite(val)) {
+    if (!isPortableFinite(val)) {
       return Effect.fail(
         new HistoryEncodeError({
           phase: 'schema',
-          detail: `bound "${key}" must be a finite number`,
+          detail: `bound "${key}" must be a finite portable number`,
         }),
       )
     }
@@ -190,11 +191,11 @@ const cloneFiniteAssumptions = (
   const out: Record<string, string | number | boolean> = {}
   for (const key of Object.keys(assumptions)) {
     const val = assumptions[key]!
-    if (typeof val === 'number' && !Number.isFinite(val)) {
+    if (typeof val === 'number' && !isPortableFinite(val)) {
       return Effect.fail(
         new HistoryEncodeError({
           phase: 'schema',
-          detail: `assumption "${key}" must be a finite number`,
+          detail: `assumption "${key}" must be a finite portable number`,
         }),
       )
     }
@@ -221,10 +222,10 @@ export const generated = <M extends AnyMachine>(
 ): Effect.Effect<Generated<M>, HistorySchemaError | UnrecordableError | HistoryEncodeError> =>
   Effect.gen(function* () {
     yield* Effect.fromResult(getMachineCodecs(machine))
-    if (!Number.isFinite(meta.seed)) {
+    if (!isPortableFinite(meta.seed)) {
       return yield* new HistoryEncodeError({
         phase: 'schema',
-        detail: 'generated history seed must be a finite number',
+        detail: 'generated history seed must be a finite portable number',
       })
     }
     const bounds = yield* cloneFiniteBounds(meta.bounds)
@@ -332,7 +333,7 @@ export const witnessTrace = <M extends AnyMachine>(
         claim._tag === 'StateInvariant' &&
         why._tag === 'Invalid' &&
         why.origin._tag === claim.origin &&
-        JSON.stringify(why.at) === JSON.stringify(claim.at),
+        sameSegments(why.at, claim.at),
       Admitted: () =>
         Match.valueTags(claim, {
           StateInvariant: () => false,
