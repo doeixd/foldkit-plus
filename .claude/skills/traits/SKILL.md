@@ -79,10 +79,13 @@ before retrying because writes/removals may have partially completed.
 
 1. Read applicable trait definitions and independently inspect the
    implementation.
-2. After TypeScript edits, call `check_traits` on the final changed files.
-   Before commit/PR, omit `traitNames` to review all traits. After saving
-   traits, check eligible files changed or directly involved in the task using
-   the saved names; reuse only exact unchanged reviews.
+2. After TypeScript edits, or after authoring/revising design docs
+   (`docs/design/*-DESIGN.md`), decision records, review/probe reports,
+   workstream plans, or public README/skill docs, call `check_traits` on the
+   final changed files. Before commit/PR, omit `traitNames` to review all
+   traits. After saving traits, check eligible files changed or directly
+   involved in the task using the saved names; reuse only exact unchanged
+   reviews.
 3. Include project-owned source and relevant authored configuration/docs.
    Exclude dependencies, reference code, generated output/lockfiles, Git
    metadata, secrets, `.env` files, credentials, and binaries. Whole-project
