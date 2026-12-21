@@ -1528,6 +1528,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `gte` | const |
 | `guardRefused` | const |
 | `hold` | const |
+| `holdKeyed` | const |
 | `ill` | const |
 | `is` | const |
 | `isIn` | const |
