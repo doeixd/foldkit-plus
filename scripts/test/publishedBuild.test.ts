@@ -271,6 +271,11 @@ const ON_A_PAGE: ReadonlyArray<RegExp> = [
   // `heldRead` is how the evaluator reads a path's declared forms (1e0399f07); `nodeOrder` is the
   // canonical order of values `nodeText` used to hold (c1dadd868). Both are evaluator code.
   /^(heldRead|nodeOrder)$/,
+  // `portable` (whether text holds a NUL or a lone surrogate) was `nodeText` and `nodeOps` code
+  // until 94e2a29a8 (#899) made it the one leaf every reader asks; `plainOption` (the one
+  // recogniser of a plain Option) was `loweredOption` and `heldRead` code until 4c8a7684e (#903).
+  // Both import nothing of Effect, and the evaluator a page keeps calls them.
+  /^(portable|plainOption)$/,
   // A list operand's Schema, read by the judge, the folds and `Arr.with` (fb87ef9b1), joined over a
   // conditional's branches (`schemaJoin`); the hold-plan compiler stays off the page.
   /^(nodeListAst|schemaJoin)$/,
