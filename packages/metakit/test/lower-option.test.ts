@@ -913,6 +913,26 @@ describe('Compile lowers Schema.Option to Effect 4 JSON-encoded plain shape', ()
     }
   })
 
+  // `Rec.make` gives each field its write plan; a term built from data names only which fields are Options.
+  it('holds an Option field of a record whose field list is data, with no write plan', async () => {
+    const Held = Schema.Struct({ note: Schema.NullOr(Schema.String) })
+    const { node: note } = Expr.in({ state: Held }, ({ state }) => state.note)
+    const built = Expr.fromNode<{ readonly state: typeof Held.Type }, unknown>(
+      Node.Call({ op: Rec.makeOp, args: [Node.Lit({ value: [['label', true]] }), note] }),
+    )
+    const compiled = Compile.expr(built)
+    const { fn: onPage } = await printed(compiled)
+    for (const [held, option, plain] of [
+      ['ok', Option.some('ok'), { _tag: 'Some', value: 'ok' }],
+      [null, Option.none(), { _tag: 'None' }],
+    ] as const) {
+      const env = { state: { note: held } }
+      expect(Expr.evaluate(built, env)).toEqual({ label: option })
+      expect(compiled(env)).toEqual({ ok: true, value: { label: option } })
+      expect(onPage(env)).toEqual({ ok: true, value: { label: plain } })
+    }
+  })
+
   it('lowers Compile.expr reading Option fields and building Option records', async () => {
     const State = Schema.Struct({
       note: Schema.Option(Schema.String),
@@ -937,13 +957,20 @@ describe('Compile lowers Schema.Option to Effect 4 JSON-encoded plain shape', ()
         const env = { state: { note, count } }
         expect(loweredLabel(env)).toEqual(compiledLabel(env))
         const expectedPlain = {
-          note: note._tag === 'Some' ? { _tag: 'Some', value: note.value } : { _tag: 'None' },
-          count: count._tag === 'Some' ? { _tag: 'Some', value: count.value } : { _tag: 'None' },
+          label: note._tag === 'Some' ? { _tag: 'Some', value: note.value } : { _tag: 'None' },
+          count:
+            count._tag === 'Some' ? { _tag: 'Some', value: count.value + 1 } : { _tag: 'None' },
         }
         const expectedHost = {
-          note: note._tag === 'Some' ? Option.some(note.value) : Option.none(),
+          label: note._tag === 'Some' ? Option.some(note.value) : Option.none(),
+          count: count._tag === 'Some' ? Option.some(count.value + 1) : Option.none(),
+        }
+        // The reference's own answer, which both compiled forms are held to.
+        const held = {
+          note: expectedHost.label,
           count: count._tag === 'Some' ? Option.some(count.value) : Option.none(),
         }
+        expect(Expr.evaluate(makeBoxExpr, { state: held })).toEqual(expectedHost)
         expect(loweredBox(env)).toEqual({ ok: true, value: expectedPlain })
         expect(compiledBox(env)).toEqual({ ok: true, value: expectedHost })
       }
