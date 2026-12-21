@@ -135,6 +135,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'an Opaque`s function reads the environment through one view of the reader`s traversal (`callerView.ts`) and `judge` and `residualize` take its answer into the logical domain as evaluation did; a term holding an Opaque has no hash, so nothing stored is about one. A foreign result is inspected inside its call`s boundary, and a callback`s answer is rebuilt whole: no policy MetaKit makes answers with the variant that was cut down, and on `covers`-admitted environments and well-formed options every answer is what it was',
       },
+      {
+        version: '8',
+        hash: 'd8fd1cf87fb16993f820ad16f8977ede920326a24f7d2162643ba22937cc16c9',
+        unchanged:
+          'whether a check is only a length is asked through `isLengthCheck` (`passes/shapeSchema.ts`), the expression `ops/textChecks.ts` held itself, moved: every check answers as it did',
+      },
     ],
   },
   {
@@ -487,6 +493,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '431cf2d86fa1e40ec9bde64cc76054a0a4249ea7f11581788be14dd2ec94187e',
         unchanged:
           "`Compile` ends each front with `Normalize.pass` (`frontOver.ts`), and its lowering no longer writes a literal `-0` or `undefined` canonically itself; the standard front holds that pass already, so it prints and answers as it did, and a front of a language's own is keyed by its passes",
+      },
+      {
+        version: '+prove@9 1',
+        hash: 'f8abe1dd4e16e76ea21f70ace45cc0365dc6d2d07eba5e88278b6d5a395edc9c',
+        unchanged:
+          'whether a check is only a length is asked through `isLengthCheck` (`passes/shapeSchema.ts`), the expression `ops/textChecks.ts` held itself, moved: every check answers as it did',
       },
     ],
   },
@@ -1013,6 +1025,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           "`Compile` ends each front with `Normalize.pass` (`frontOver.ts`), and its lowering no longer writes a literal `-0` or `undefined` canonically itself; the standard front holds that pass already, so it prints and answers as it did, and a front of a language's own is keyed by its passes",
       },
+      {
+        version: '2,2,2 3',
+        hash: 'c8ad29107463b0b5eb613bc71066cc11d01e04ef93b7986a154c70793a9d1416',
+        unchanged:
+          'whether a check is only a length is asked through `isLengthCheck` (`passes/shapeSchema.ts`), the expression `ops/textChecks.ts` held itself, moved: every check answers as it did',
+      },
     ],
   },
   {
@@ -1329,6 +1347,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '3edfb171229df00fc03eb25a7ae991365dc33286b20ac0c61254158d76711e2a',
         unchanged:
           'the callers of evaluation run an Opaque through `ops/opaqueView.ts` and read a policy through `readerPolicy.ts`, split from `readerOptions.ts`; the write-check pass runs neither: no stored check changes',
+      },
+      {
+        version: '2',
+        hash: 'e201ebba4ebc629fe7567c9ef98ebdaf944f39c7b5dbfee3fe7ef1c3a74e16da',
+        unchanged:
+          'whether a check is only a length is asked through `isLengthCheck` (`passes/shapeSchema.ts`), the expression `ops/textChecks.ts` held itself, moved: every check answers as it did',
       },
     ],
   },

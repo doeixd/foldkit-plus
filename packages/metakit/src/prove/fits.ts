@@ -9,7 +9,8 @@ import { coalesceOp } from '../ops/optOps.js'
 import { countOp } from '../ops/arrOps.js'
 import { isPortableRead } from '../ops/kind.js'
 import { present } from '../schemaAdmits.js'
-import { numericKindOfId, readTextCheck, TextCheck } from '../schemaNumericChecks.js'
+import { isLengthCheck } from '../passes/shapeSchema.js'
+import { numericKindOfId } from '../schemaNumericChecks.js'
 import { isNullOp } from '../ops/optOps.js'
 import { gtOp, gteOp, ltOp, lteOp } from '../ops/ord.js'
 import { lenOp } from '../ops/str.js'
@@ -44,8 +45,7 @@ const unmodelledTextCheckId = (ast: SchemaAST.AST): string | undefined => {
       const meaning = readCheck(check, SELF, ast)
       if (CheckMeaning.$is('Kind')(meaning) && meaning.kind === 'noNul') continue
       // A length bound is modelled: `textChecksOf` reads it and `textFits` says it.
-      const text = readTextCheck(check)
-      if (Option.isSome(text) && TextCheck.$is('Length')(text.value)) continue
+      if (isLengthCheck(check)) continue
       return meaning.id
     }
     return undefined
@@ -92,8 +92,7 @@ const onlyLengthChecks = (checks: ReadonlyArray<SchemaAST.Check<unknown>> | unde
   (checks ?? []).every(check => {
     if (check._tag === 'FilterGroup') return onlyLengthChecks(check.checks)
     if (Path.isKeyedCheckId(check.annotations?.['representation']?.['id'])) return true
-    const text = readTextCheck(check)
-    return Option.isSome(text) && TextCheck.$is('Length')(text.value)
+    return isLengthCheck(check)
   })
 
 /**

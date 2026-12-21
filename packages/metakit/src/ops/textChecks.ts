@@ -5,8 +5,7 @@
  */
 import { Option, SchemaAST } from 'effect'
 import { declaresNoNul } from '../schemaAdmits.js'
-import { lengthIn } from '../passes/shapeSchema.js'
-import { readTextCheck, TextCheck } from '../schemaNumericChecks.js'
+import { isLengthCheck, lengthIn } from '../passes/shapeSchema.js'
 
 /**
  * What the checks on a string Schema ask of a value: a length in UTF-16
@@ -31,7 +30,7 @@ export const textChecksOf = (ast: SchemaAST.AST): TextChecks => {
       }
       if (declaresNoNul(check)) nulFree = true
       // A length bound is modelled: the Schema half of the Shape fact reads it.
-      else if (!Option.exists(readTextCheck(check), TextCheck.$is('Length'))) modelled = false
+      else if (!isLengthCheck(check)) modelled = false
     }
   }
   read(ast.checks ?? [])

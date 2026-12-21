@@ -72,6 +72,10 @@ export type Values = Data.TaggedEnum<{
 
 export const Values = /* @__PURE__ */ Data.taggedEnum<Values>()
 
+/** Whether `check` asks only for a length, of text or of a list: `lengthsOf` says which. A group is not read: a caller recurses. */
+export const isLengthCheck = (check: SchemaAST.Check<unknown>): boolean =>
+  Option.exists(readTextCheck(check), TextCheck.$is('Length'))
+
 /** Every check of `checks`, each group and what it groups. */
 const everyCheck = (
   checks: ReadonlyArray<SchemaAST.Check<unknown>> | undefined,

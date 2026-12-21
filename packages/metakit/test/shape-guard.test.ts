@@ -32,8 +32,6 @@ const allowed: Readonly<Record<string, string>> = {
   'checkOf.ts': 'writes each check as one rule of the step’s portable check, bound for bound',
   'sqlCheckExact.ts': 'writes each check as SQL, bound for bound',
   'operationSchema.ts': 'describes each check in words',
-  'ops/textChecks.ts': 'asks which text checks a reader models; the length is the Schema half’s',
-  'prove/fits.ts': 'asks which checks the solver models; the length is the Schema half’s',
 }
 
 const sources = readdirSync(srcDir, { recursive: true, encoding: 'utf8' })

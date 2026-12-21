@@ -139,6 +139,17 @@ export default [
     tests,
   },
   {
+    name: 'H9: every check on a list is taken as a length bound',
+    edits: [
+      {
+        file: '../src/passes/shapeSchema.ts',
+        find: "  Option.exists(readTextCheck(check), TextCheck.$is('Length'))\n\n/** Every check",
+        replace: '  true\n\n/** Every check',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'H9: listMembers ignores array checks',
     edits: [
       {

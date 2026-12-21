@@ -330,8 +330,8 @@ export default [
     step,
     'a check of no length is taken as modelled',
     textChecks,
-    "      else if (!Option.exists(readTextCheck(check), TextCheck.$is('Length'))) modelled = false",
-    "      else if (!Option.exists(readTextCheck(check), TextCheck.$is('Length'))) modelled = true",
+    '      else if (!isLengthCheck(check)) modelled = false',
+    '      else if (!isLengthCheck(check)) modelled = true',
   ),
   // A foreign implementation that throws.
   mutation(

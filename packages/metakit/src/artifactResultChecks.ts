@@ -3,9 +3,9 @@ import { Effect, Match, Option, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
 import * as Node from './node.js'
 import { optionInner, readerAst } from './path.js'
+import { isLengthCheck } from './passes/shapeSchema.js'
 import { present } from './schemaAdmits.js'
 import { interfaceOfAst } from './schemaInterface.js'
-import { readTextCheck, TextCheck } from './schemaNumericChecks.js'
 import { isPlainOptionPlan } from './writeHolds.js'
 import { hasWrapperChecks, holdCompatible } from './writeHoldsJoin.js'
 import { writePlanOf } from './writeHoldsOf.js'
@@ -82,7 +82,7 @@ const onlyLengthChecks = (checks: ReadonlyArray<SchemaAST.Check<unknown>> | unde
   (checks ?? []).every(check =>
     Match.valueTags(check, {
       FilterGroup: group => onlyLengthChecks(group.checks),
-      Filter: () => Option.exists(readTextCheck(check), TextCheck.$is('Length')),
+      Filter: isLengthCheck,
     }),
   )
 
