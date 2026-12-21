@@ -1650,3 +1650,5 @@ agy was the previous agent that was working on this project, it was working on g
 Is there a design issue causing the bugs?
 
 Okay do that continue implementing the plan and a wise way and make things in the plan more explicit so we can avoid issues like this in the future
+
+Sure

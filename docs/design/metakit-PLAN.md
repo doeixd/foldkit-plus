@@ -160,7 +160,7 @@ The soundness work left before W10, in order. **A step starts when the one befor
 
 | Step | Work | Done when |
 | --- | --- | --- |
-| 1 | The repairs in progress: item 80's findings, the eight causes of row 302, `#926`, `#927`, the pages over their byte ceilings | CI is green on one commit of the shared branch, with no ceiling, budget or count raised |
+| 1 | The repairs in progress: item 80's findings, the eight causes of row 302, `#926`, `#927`, the pages over their byte ceilings | CI is green on one commit of the shared branch, with no ceiling, budget or count raised, except the one reset of the whole-entry ceilings in row 302 H |
 | 2 | The `agreement` check in `pnpm rules` (item 77) | It is on, it fails on `7a438e390`'s change put back, and it takes about a minute |
 | 3 | Row 296, steps 3 to 11, each built unread and then switched in every reader together | The note's laws are green, `oneForm` is deleted, `spec-step.test.ts` lists none of row 296's classes, and `test/spec/` has been read again against `semantics.md` (item 78 (b)) |
 | 4 | A fresh review by the other model family of steps 1 and 3 | No High or Medium left open |
