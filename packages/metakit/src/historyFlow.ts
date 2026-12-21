@@ -4,7 +4,8 @@
  */
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
-import { absenceOf, readHeld } from './build.js'
+import { absenceOf } from './absence.js'
+import { readHeld } from './nodeText.js'
 import { rowKey } from './keyedList.js'
 import type { StructuredKey } from './keySelection.js'
 import * as Node from './node.js'

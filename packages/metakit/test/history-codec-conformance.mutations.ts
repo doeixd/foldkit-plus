@@ -21,7 +21,7 @@ export default [
     name: 'a written value is decoded as its wire form, unescaped by no Schema',
     edits: [
       {
-        file: '../src/historyEntryDecode.ts',
+        file: '../src/historyValueCodec.ts',
         find: `    return Result.map(decodeWriteTargetValue(writeValueAst(stateAst, w), w.value), value => ({
       ...w,
       value,
@@ -46,7 +46,7 @@ export default [
     name: 'a value its Schema refuses kills History.schema instead of being refused (#905)',
     edits: [
       {
-        file: '../src/historySchema.ts',
+        file: '../src/historyValueCodec.ts',
         find: 'encode: SchemaGetter.transformEffect((val: unknown) => {',
         replace:
           'encode: SchemaGetter.transform((val: unknown) => escapeWireValue(encodeBase(val), rawAst)),\n      extra: SchemaGetter.transformEffect((val: unknown) => {',

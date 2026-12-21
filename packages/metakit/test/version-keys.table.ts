@@ -516,6 +516,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'EVALUATION_VERSION 9 (#926) is part of every kept proof`s key (`proofKey`), so each proof kept before is retired by it; this row`s code moved with the writers` plans, which keep the form of absence held, their Schema readings split onto a leaf (`writeHoldsShape.ts`), and the leaf a row`s field is put through (`putField.ts`)',
       },
+      {
+        version: '+prove@9 1',
+        hash: '427cec21af33a9f97bcf649ec8ce5b5676d0a53673f128266e4282e21c641015',
+        unchanged:
+          'the codecs of a stored value are a module of their own, `historyValueCodec.ts`, and `absenceOf` and `readHeld` are imported from the leaves that define them (row 301): the same code, and test/history-pinned-encoding.test.ts pins the bytes',
+      },
     ],
   },
   {
@@ -1449,6 +1455,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       'historyEntryDecode.ts',
       'historyEntryEncode.ts',
       'historySchema.ts',
+      'historyValueCodec.ts',
     ],
     sites: [
       'historyTypes.ts#metakit-history@',
@@ -1501,6 +1508,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the encoders and decoders of a state and of one entry are functions of their own, in `historyEntryEncode.ts` and `historyEntryDecode.ts`, which a history calls (row 301): the same text moved, and test/history-pinned-encoding.test.ts pins the bytes, taken before the move',
       },
+      {
+        version: 'metakit-history@1 metakit/history@1 1',
+        hash: 'c220b1b178b9598bc32f5fb12bb46668ea54175d081b12aeb55473e8f05663f3',
+        unchanged:
+          'the codecs of a stored value are a module of their own, `historyValueCodec.ts`, and `absenceOf` and `readHeld` are imported from the leaves that define them (row 301): the same code, and test/history-pinned-encoding.test.ts pins the bytes',
+      },
     ],
   },
   {
@@ -1518,6 +1531,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '5ee2e2a3d51e1302d981347951a1c6088c498f3d3ba4a42e3a6ae5925ca40bad',
         unchanged:
           'the encoders and decoders of a state and of one entry are functions of their own, in `historyEntryEncode.ts` and `historyEntryDecode.ts`, which a history calls (row 301): the same text moved, and test/history-pinned-encoding.test.ts pins the bytes, taken before the move',
+      },
+      {
+        version: "'metakit-journal@1' metakit-journal@1",
+        hash: 'edbb3673954c322919615bfc5d4494acbfc9c71399091a5325885af2e0f3be00',
+        unchanged:
+          'the codecs of a stored value are a module of their own, `historyValueCodec.ts`, and `absenceOf` and `readHeld` are imported from the leaves that define them (row 301): the same code, and test/history-pinned-encoding.test.ts pins the bytes',
       },
     ],
   },

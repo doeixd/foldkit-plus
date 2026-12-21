@@ -4,7 +4,7 @@
  * (`historyReplay.ts`) and `encode` (`historySchema.ts`).
  */
 import { BigDecimal, Option, Redacted, type SchemaAST } from 'effect'
-import { readHeld } from './build.js'
+import { readHeld } from './nodeText.js'
 import * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import { isHeldList } from './pathStore.js'

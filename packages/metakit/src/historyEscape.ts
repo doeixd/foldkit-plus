@@ -10,7 +10,7 @@
  */
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
-import { absenceOf } from './build.js'
+import { absenceOf } from './absence.js'
 import {
   decodeWireLeaf,
   encodeNonFinite,

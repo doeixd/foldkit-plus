@@ -1,21 +1,14 @@
 /**
- * How a history reads a state, a write and one entry back from JSON. Every
- * kind of history (`historyCodec.ts`) and a journal read them with these.
+ * How a history reads one entry back from JSON (its values by `historyValueCodec.ts`). Every
+ * kind of history (`historyCodec.ts`) and a journal read it with these.
  */
-import { Effect, Option, Result, Schema, SchemaAST } from 'effect'
+import { Effect, Option, Schema } from 'effect'
 import { isClientArm } from './machineTypes.js'
 import { type ObservedWrite } from './transitionObserveSchema.js'
 import type { Transition } from './transitionShape.js'
 import { unescapeWireValue } from './historyEscape.js'
-import { isValidWritePlace, writeValueAst } from './historyFlow.js'
-import {
-  decodeKeyedInsertWrite,
-  decodeWriteTargetValue,
-  getMachineCodecs,
-  recordedEntryCodec,
-  type RecordedEntryWire,
-  stateCodecOf,
-} from './historySchema.js'
+import { isValidWritePlace } from './historyFlow.js'
+import { getMachineCodecs, recordedEntryCodec, type RecordedEntryWire } from './historySchema.js'
 import {
   HistoryDecodeError,
   HistorySchemaError,
@@ -24,21 +17,8 @@ import {
   type Outcome,
   type RecordedEntry,
 } from './historyTypes.js'
+import { decodeWriteWire } from './historyValueCodec.js'
 import { equalWhyWire, isStepOneWhyWire, stopWhyWire } from './historyWire.js'
-
-export const decodeWriteWire = (
-  stateAst: SchemaAST.AST,
-  w: ObservedWrite,
-): Result.Result<ObservedWrite, HistoryDecodeError> => {
-  if (w.kind === 'keyed-insert') return decodeKeyedInsertWrite(stateAst, w)
-  if (w.kind === 'path' || w.kind === 'membership' || w.kind === 'keyed-field') {
-    return Result.map(decodeWriteTargetValue(writeValueAst(stateAst, w), w.value), value => ({
-      ...w,
-      value,
-    }))
-  }
-  return Result.succeed(w)
-}
 
 /** The decoders of an entry's parts, for a history of `machine`: every kind of history and a journal read an entry with these. */
 export const entryDecoders = (machine: AnyMachine) =>
@@ -242,22 +222,3 @@ export const decodeRecordedEntry = <M extends AnyMachine>(
     // cast: decoded with the codecs of `machine`'s own arm
     return (yield* decodeRecorded(wire, mode, index)) as RecordedEntry<M>
   })
-
-/** Decode a state of `schema` from its JSON, as a history's start holds it. */
-export const decodeState = <S>(
-  schema: Schema.Codec<S, unknown, unknown, unknown>,
-  raw: unknown,
-): Effect.Effect<S, HistoryDecodeError | HistorySchemaError> =>
-  Effect.flatMap(Effect.fromResult(stateCodecOf(schema)), codec =>
-    Schema.decodeUnknownEffect(codec)(raw).pipe(
-      Effect.mapBoth({
-        onFailure: () =>
-          new HistoryDecodeError({
-            phase: 'schema',
-            detail: 'start does not match the state schema',
-          }),
-        // cast: decoded with the codec of `schema`
-        onSuccess: state => state as S,
-      }),
-    ),
-  )

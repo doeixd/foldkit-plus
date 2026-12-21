@@ -13,7 +13,7 @@ import { decodeWire, isPlainRecord, type ObservedWrite } from './transitionObser
 import type { Transition } from './transitionShape.js'
 import { MAX_WIRE_DEPTH, setOwnSafe } from './historyEscape.js'
 import { writeValueAst } from './historyFlow.js'
-import { getMachineCodecs, getWriteValueCodec, stateCodecOf } from './historySchema.js'
+import { getMachineCodecs } from './historySchema.js'
 import {
   HistoryEncodeError,
   HistorySchemaError,
@@ -24,6 +24,7 @@ import {
   type RecordedEntry,
   type RejectedOutcome,
 } from './historyTypes.js'
+import { getWriteValueCodec, stateCodecOf } from './historyValueCodec.js'
 
 const isAtomicBuiltin = (value: object): boolean =>
   value instanceof Date || value instanceof URL || BigDecimal.isBigDecimal(value)

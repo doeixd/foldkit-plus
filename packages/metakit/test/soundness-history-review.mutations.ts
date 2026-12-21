@@ -220,7 +220,7 @@ export default [
     name: 'M1: withEscapes encode skips checkOfType whole check',
     edits: [
       {
-        file: '../src/historySchema.ts',
+        file: '../src/historyValueCodec.ts',
         find: `          const checked = checkOfType(checkAst, val)
           if (Result.isFailure(checked)) {`,
         replace: `          const checked = Result.succeed(val)
@@ -395,7 +395,7 @@ export default [
     name: 'Confirm-H3b: decodeKeyedInsertWrite skips rowKeyMatchesBranch identity check',
     edits: [
       {
-        file: '../src/historySchema.ts',
+        file: '../src/historyValueCodec.ts',
         find: `    if (rowKeyMatchesBranch(branch, pair.success.decoded, w.key.value)) {`,
         replace: `    if (true) {`,
       },

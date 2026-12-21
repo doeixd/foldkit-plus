@@ -5,7 +5,6 @@
 import { Effect, Match, Option, Result, Schema } from 'effect'
 import type { Digest, Hashable } from './hash.js'
 import { decode as decodeHistory } from './historyCodec.js'
-import { decodeWriteWire } from './historyEntryDecode.js'
 import { encodeValue } from './historyEncode.js'
 import { encodeWriteWire } from './historyEntryEncode.js'
 import { isValidWritePlace } from './historyFlow.js'
@@ -20,6 +19,7 @@ import {
   type RecordedData,
   type SentCommand,
 } from './historyTypes.js'
+import { decodeWriteWire } from './historyValueCodec.js'
 import { RetentionPolicySchema, type RetentionPolicy } from './journalRetention.js'
 import {
   authority,
