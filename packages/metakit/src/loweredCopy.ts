@@ -19,6 +19,7 @@ import type { KeyedTable } from './keyedTable.js'
 import {
   add,
   append,
+  arrayProto,
   asText,
   create,
   descriptorOf,
@@ -26,6 +27,7 @@ import {
   find,
   hasOwn,
   map,
+  objectProto,
   ownKeys,
   put,
   scratch,
@@ -229,7 +231,9 @@ const pageGuide: Guide<Checks, Segment> = {
     ),
   element: checks => flat(map(checks, check => partsOf(check).element)),
   entry: () => [NONE, NONE],
-  kind: (checks, value, _proto, earlier, copy, state) => {
+  kind: (checks, value, proto, earlier, copy, state) => {
+    // Plain objects and arrays are never keyed tables, Effect Redacted, or Effect Option instances; avoid descriptor probes on them.
+    if (proto === objectProto || proto === null || proto === arrayProto) return NOT_MINE
     if (isTable(value)) return tableCopy(checks, value, earlier, copy, state)
     if (isRedacted(value))
       return new Stop<Segment>([], 'a Redacted, whose value a page cannot read')

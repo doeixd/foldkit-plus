@@ -56,6 +56,7 @@ export const plainLiteral = (value: unknown, seen: Set<object> = new Set()): unk
   if (Array.isArray(value)) {
     let out: Array<unknown> | undefined
     for (let i = 0; i < value.length; i++) {
+      if (!Object.hasOwn(value, i)) continue
       const next = plainLiteral(value[i], seen)
       if (next !== value[i] && out === undefined) out = value.slice()
       if (out !== undefined) out[i] = next
@@ -69,7 +70,12 @@ export const plainLiteral = (value: unknown, seen: Set<object> = new Set()): unk
       const next = plainLiteral(value[key], seen)
       if (next !== value[key]) {
         out ??= { ...value }
-        out[key] = next
+        Object.defineProperty(out, key, {
+          value: next,
+          writable: true,
+          enumerable: true,
+          configurable: true,
+        })
       }
     }
     seen.delete(value)

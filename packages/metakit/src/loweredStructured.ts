@@ -1,11 +1,10 @@
 /** The printed step uses the key and operations of the table it was given. */
 import type { StructuredKey } from './keySelection.js'
 import type { Keyed } from './keyed.js'
-import { isTable } from './keyedTable.js'
-import { ill, isPlain, Refusal, refusalOf, unportable } from './loweredBase.js'
+import { entryAt, isTable } from './keyedTable.js'
+import { ABSENT, ill, Refusal, refusalOf } from './loweredBase.js'
 import { elementOf, is } from './loweredOps.js'
-import { screened } from './loweredScreen.js'
-import { hasNul } from './portable.js'
+import { screened, setRefusal } from './loweredScreen.js'
 
 type StructuredTable = Keyed<unknown> & { readonly structured: StructuredKey }
 
@@ -46,51 +45,31 @@ export const append = (source: unknown, id: string, ...rest: ReadonlyArray<unkno
 export const rekeyed = (source: unknown, id: string, rows: unknown) =>
   Array.isArray(rows) ? written(tableOf(source, id).rebuild(rows)) : rows
 
-const screenMoveKey = (at: string, value: unknown, seen: Set<object> = new Set()): void => {
-  if (typeof value === 'string') {
-    if (hasNul(value)) throw unportable(at)
-    return
-  }
-  if (typeof value === 'number') {
-    if (!Number.isFinite(value)) throw new Refusal('non-finite', at, `${value} in a set or list`)
-    return
-  }
-  if (value === null || typeof value !== 'object' || seen.has(value)) return
-  seen.add(value)
-  const held = screened(at, value)
-  if (held !== value) {
-    screenMoveKey(at, held, seen)
-    return
-  }
-  if (value instanceof Set || Array.isArray(value) || isTable(value)) {
-    for (const item of value) screenMoveKey(at, item, seen)
-    return
-  }
-  if (isPlain(value)) {
-    for (const key of Object.keys(value)) {
-      screenMoveKey(at, (value as Record<string, unknown>)[key], seen)
-    }
-  }
-}
-
 export const move = (source: unknown, id: string, raw: unknown, index: unknown): unknown => {
-  screenMoveKey('arr.move', raw)
+  if (raw !== null) {
+    const badKey = setRefusal('arr.move', raw)
+    if (badKey !== undefined) throw badKey
+  }
   const at = screened('arr.move', index)
-  if (typeof at === 'number' && !Number.isFinite(at))
-    throw new Refusal('non-finite', 'arr.move', `index is ${at}`)
-  if (typeof index === 'number') {
-    if (Number.isInteger(index) && !Number.isSafeInteger(index)) {
-      throw new Refusal('unsafe-integer', 'arr.move', `index ${index} is outside ±(2^53−1)`)
+  if (at !== null && at !== undefined) {
+    if (typeof at !== 'number') {
+      throw ill('arr.move', 'an integer index', at)
     }
-    if (!Number.isInteger(index)) {
-      throw ill('arr.move', 'an integer index', index)
+    if (!Number.isFinite(at)) {
+      throw new Refusal('non-finite', 'arr.move', `index is ${at}`)
+    }
+    if (Number.isInteger(at) && !Number.isSafeInteger(at)) {
+      throw new Refusal('unsafe-integer', 'arr.move', `index ${at} is outside ±(2^53−1)`)
+    }
+    if (!Number.isInteger(at)) {
+      throw ill('arr.move', 'an integer index', at)
     }
   }
   if (source === null) return null
   const list = tableOf(source, id)
   if (raw === null) return list
-  if (typeof index !== 'number') {
-    throw ill('arr.move', 'an integer index', index)
+  if (typeof at !== 'number') {
+    throw ill('arr.move', 'an integer index', at)
   }
   const { structured } = list
   let key = structured.encode(raw)
@@ -103,7 +82,7 @@ export const move = (source: unknown, id: string, raw: unknown, index: unknown):
       }
     }
   }
-  return key === undefined ? list : list.move(key, index)
+  return key === undefined ? list : list.move(key, at)
 }
 
 export const setAt = (
@@ -111,7 +90,7 @@ export const setAt = (
   id: string,
   index: unknown,
   row: unknown,
-  holdRow?: (value: unknown, list: unknown, target: ReadonlyArray<string>) => unknown,
+  holdRow?: (value: unknown, previous: unknown) => unknown,
 ): unknown => {
   const finite = screened('arr.with', index)
   if (typeof finite === 'number' && !Number.isFinite(finite)) {
@@ -133,6 +112,13 @@ export const setAt = (
       `index ${at} names no element of a list of length ${list.size}`,
     )
   }
-  const nextRow = holdRow === undefined ? row : holdRow(row, list, [String(at)])
+  const nextRow = holdRow === undefined ? row : holdRow(row, entryAt(list, at)[2])
+  if (nextRow === ABSENT) {
+    throw new Refusal(
+      'ill-typed',
+      'arr.with',
+      'null written at a list position, which has no key to leave out',
+    )
+  }
   return written(list.setAt(at, nextRow))
 }

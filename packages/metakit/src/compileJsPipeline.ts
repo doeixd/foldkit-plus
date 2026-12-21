@@ -11,9 +11,10 @@ import { Result } from 'effect'
 import { printModule, type Module } from './compileJs.js'
 import { lowerExpression, lowerMachine, lowerTransition } from './compileLower.js'
 import { jsTargetId, runtime, structuredRuntime } from './compileScope.js'
+import { UnprintableLiteralError } from './loadableWrite.js'
 import type { Machine } from './machineTypes.js'
 import type { Node } from './node.js'
-import { LowerUnsupportedError, type PassMeta } from './passes/error.js'
+import { LowerUnsupportedError, refusal, type PassMeta } from './passes/error.js'
 import * as Front from './passes/front.js'
 import { over } from './passes/frontOver.js'
 import { heldOfExpr, heldOfMachine, heldOfTransition } from './passes/held.js'
@@ -45,7 +46,7 @@ const lower = <Def>(
   lowerer: (annotated: Pass.Annotated<Def>, pass: PassMeta) => Module,
   facts: ReadonlyArray<PassMeta>,
 ) => {
-  const meta: PassMeta = { id, version: 3 }
+  const meta: PassMeta = { id, version: 4 }
   return Pass.sync<Pass.Annotated<Def>, Module, LowerUnsupportedError>({
     ...meta,
     kind: 'lower',
@@ -116,12 +117,22 @@ const lowerMachineRequestPass = (() => {
 })()
 export const lowerExprPass = lower<Node>('metakit.js.lowerExpr', lowerExpression, [heldOfExpr.meta])
 
+const printModuleMeta: PassMeta = { id: 'metakit.js.printModule', version: 2 }
+
 /** The ending that prints a `J.Module` as ES module source. */
-export const printModulePass = Pass.sync<Module, string>({
-  id: 'metakit.js.printModule',
-  version: 2,
+export const printModulePass = Pass.sync<Module, string, LowerUnsupportedError>({
+  ...printModuleMeta,
   kind: 'emit',
-  run: program => Result.succeed(printModule(program)),
+  run: program => {
+    try {
+      return Result.succeed(printModule(program))
+    } catch (error) {
+      if (error instanceof UnprintableLiteralError) {
+        return Result.fail(refusal(jsTargetId, printModuleMeta, error.message))
+      }
+      throw error
+    }
+  },
 })
 
 /**
@@ -183,7 +194,7 @@ export const jsTarget = Target.make({
   },
   endings: { print: printModulePass },
   runtime: [
-    { entry: runtime, contract: 'metakit/lowered@2' },
+    { entry: runtime, contract: 'metakit/lowered@3' },
     { entry: structuredRuntime, contract: 'metakit/lowered-structured@1' },
   ],
 })

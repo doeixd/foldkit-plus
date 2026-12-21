@@ -111,7 +111,7 @@ export const written = (
     // The root's copy is the state; a carried place's copy is put at its place, which the copy
     // before it made, so the candidate is never read again once it is copied.
     if (owned.length === 0) next = copy
-    else if (copy !== held.value) next = putOwned(owned, next, copy)
+    else if (copy !== held.value) next = putOwned(owned, next, copy, 0, owners, each)
   }
   return { ok: true, state: next }
 }
@@ -130,19 +130,11 @@ export const keptRow = (
   keyField: string,
   row: unknown,
   before: unknown,
+  guide: CopyGuide = copyGuide(undefined),
 ): void => {
   // A row the child's Schema refuses before the step is the start's fault.
-  const started = written(
-    owners,
-    undefined,
-    before,
-    [],
-    before,
-    copying(),
-    copyGuide(undefined),
-    'State',
-  )
-  const checked = started.ok ? written(owners, undefined, row, []) : started
+  const started = written(owners, undefined, before, [], before, copying(), guide, 'State')
+  const checked = started.ok ? written(owners, undefined, row, [], row, copying(), guide) : started
   if (checked.ok) return
   const place = concat(storedPlace(base, list), [{ _tag: 'Key', key: fieldAt(row, keyField) }])
   throw new Refusal(
@@ -293,7 +285,7 @@ export const copied = (
       if (held === undefined) continue
       copy = copyChecked(owners[each]![0], held.value, undefined, copies, guide)
       if (!isStop<Segment>(copy) && copy !== held.value)
-        next = owned.length === 0 ? copy : putOwned(owned, next, copy)
+        next = owned.length === 0 ? copy : putOwned(owned, next, copy, 0, owners, each)
     } catch {
       return {
         ok: false,
@@ -342,5 +334,13 @@ export const hostStages = (effect: EffectOptions) => {
       given: unknown = before,
       copies: Copying = copying(),
     ): Written => written(owners, before, state, targets, given, copies, guide),
+    keptRow: (
+      owners: Owners,
+      base: unknown,
+      list: ReadonlyArray<string>,
+      keyField: string,
+      row: unknown,
+      before: unknown,
+    ): void => keptRow(owners, base, list, keyField, row, before, guide),
   }
 }

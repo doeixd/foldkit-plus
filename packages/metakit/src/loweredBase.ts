@@ -30,6 +30,7 @@ import {
   objectProto,
   ownNames,
   protoOf,
+  put,
   regExpText,
   same as objectIs,
   setItems,
@@ -157,7 +158,11 @@ export const shown = (value: unknown): string => {
   } catch {
     // A bigint or a cycle has no JSON.
   }
-  return asText(value) || '<unprintable value>'
+  try {
+    return asText(value) || '<unprintable value>'
+  } catch {
+    return '<unprintable value>'
+  }
 }
 
 /** A path's segments as a refusal names them. */
@@ -298,7 +303,7 @@ const normalizeCanonical = (value: unknown, seen: Marks): unknown => {
   const keys = ownNames(value)
   for (let i = 0; i < keys.length; i++) {
     const k = keys[i]!
-    out[k] = normalizeCanonical((value as Record<string, unknown>)[k], seen)
+    put(out, k, normalizeCanonical((value as Record<string, unknown>)[k], seen))
   }
   seen.delete(value)
   return out

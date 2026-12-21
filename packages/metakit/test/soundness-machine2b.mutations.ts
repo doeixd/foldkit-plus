@@ -36,8 +36,8 @@ export default [
     edits: [
       {
         file: loweredHold,
-        find: "      return { _tag: 'Some', value: kept }",
-        replace: "      return absent ? kept : { _tag: 'Some', value: kept }",
+        find: '      return makeSome(kept, effect, preferEffect)',
+        replace: '      return absent ? kept : makeSome(kept, effect, preferEffect)',
       },
     ],
     tests,
@@ -47,7 +47,7 @@ export default [
     edits: [
       {
         file: compileRows,
-        find: '                  const fieldHold = writtenPlanAt(rowAsts, [field])',
+        find: '                  const fieldHold = planAt(rowAsts, [field])',
         replace: '                  const fieldHold = Option.none()',
       },
     ],

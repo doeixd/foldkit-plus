@@ -21,7 +21,7 @@ import { pinOf } from './keyedPin.js'
 import type * as LoweredStructured from './loweredStructured.js'
 import type { RowKept } from './machineEachFold.js'
 import * as Node from './node.js'
-import { printableHoldPlan, writtenPlanAt } from './passes/held.js'
+import { planAt, printableHoldPlan } from './passes/held.js'
 import {
   astHoldsSet,
   keyedByOptionField,
@@ -323,19 +323,35 @@ export const lowerRows = (
                     return refuse(inner, 'a write to a declared set', value)
                   }
                   const lowered = lower(inner, value)
-                  const fieldHold = writtenPlanAt(rowAsts, [field])
+                  const fieldHold = planAt(rowAsts, [field])
                   if (Option.isSome(fieldHold)) {
                     const printed = printableHoldPlan(
                       fieldHold.value,
                       refuser(inner, value),
                       walked?.leaf ?? [],
                     )
-                    return J.invoke(useHold(unit, printed), [
-                      lowered,
-                      hoist(unit, 'h', J.value(printed)),
-                      J.name(inner.elements.get(rows.binder)!),
-                      hoist(unit, 'w', J.value([field])),
-                    ])
+                    const v = temp(inner)
+                    const elem = J.name(inner.elements.get(rows.binder)!)
+                    return J.choose(
+                      J.binary(
+                        '&&',
+                        J.binary(
+                          '||',
+                          J.binary('===', J.assign(v, lowered), J.value(null)),
+                          J.binary('===', J.name(v), J.value(undefined)),
+                        ),
+                        J.not(
+                          J.invoke(J.member(J.name('Object'), 'hasOwn'), [elem, J.value(field)]),
+                        ),
+                      ),
+                      J.value(null),
+                      J.invoke(useHold(unit, printed), [
+                        J.name(v),
+                        hoist(unit, 'h', J.value(printed)),
+                        elem,
+                        hoist(unit, 'w', J.value([field])),
+                      ]),
+                    )
                   }
                   const isOptField = walked?.options[1] === true
                   return isOptField

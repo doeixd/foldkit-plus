@@ -85,8 +85,8 @@ const arithmetic = (
 ): number | null => {
   finite(id, args)
   if (args.includes(null)) return null
-  const other = args.find(arg => typeof arg !== 'number')
-  if (other !== undefined) throw ill(id, 'a number', other)
+  const other = args.findIndex(arg => typeof arg !== 'number')
+  if (other >= 0) throw ill(id, 'a number', args[other])
   const unsafe = (args as ReadonlyArray<number>).find(arg => Math.abs(arg) > MAX)
   if (unsafe !== undefined)
     throw new Refusal('unsafe-integer', id, `the operand ${unsafe} is past ±(2^53−1)`)
@@ -145,8 +145,8 @@ const textual = <A>(
     if (refused !== undefined) throw refused
   }
   if (args.includes(null)) return null
-  const other = args.find(arg => typeof arg !== 'string')
-  if (other !== undefined) throw ill(id, 'a string', other)
+  const other = args.findIndex(arg => typeof arg !== 'string')
+  if (other >= 0) throw ill(id, 'a string', args[other])
   return decide((args as ReadonlyArray<string>).map(wellFormed))
 }
 
@@ -223,15 +223,20 @@ export const record = (fields: unknown, ...values: ReadonlyArray<unknown>): unkn
     fields.every(
       each =>
         Array.isArray(each) &&
-        each.length === 2 &&
+        (each.length === 2 || (each.length === 3 && typeof each[2] === 'boolean')) &&
         typeof each[0] === 'string' &&
         typeof each[1] === 'boolean',
     )
   if (!isFieldList || fields.length !== values.length)
     throw ill('rec.make', 'a field per value', fields)
-  return Object.fromEntries(
-    fields.map(([name]: readonly [string, boolean], index) => [name, values[index] ?? null]),
-  )
+  const entries: Array<readonly [string, unknown]> = []
+  for (let index = 0; index < fields.length; index++) {
+    const [name, , omitNull] = fields[index] as readonly [string, boolean, boolean?]
+    const value = values[index] ?? null
+    if (omitNull === true && value === null) continue
+    entries.push([name, value])
+  }
+  return Object.fromEntries(entries)
 }
 
 /** `arr.append` on a list held as an array. */

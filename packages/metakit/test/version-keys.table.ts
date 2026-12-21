@@ -336,6 +336,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Artifact decoder review fixes (H1-H11, M1-M6, L1-L4): `holdCompatible` and `hasWrapperChecks` moved unchanged from `abstract/recordFits.ts` to `writeHoldsJoin.ts`, and decoder hardening only rejects malformed/forged wire artifacts; solver encodings and kept proofs are unchanged',
       },
+      {
+        version: '+prove@8 1',
+        hash: '2189e3f4a153b20d25e3a905d9c3c7ed1173ae131bdab7e7b017339565cae6ae',
+        unchanged:
+          'Compile review fixes (H1-H11, M1-M5): changes are confined to `lowered*.ts` runtime modules; solver encodings and kept proofs do not run lowered steps and are unchanged',
+      },
     ],
   },
   {
@@ -526,6 +532,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '62bbdaffcdf793194c30c911cb02307a3746591f8c86592ac2c5375bb0ccc4bb',
         unchanged:
           'Wave 1 Codex fixes (H1-H4): `transitionAssemble` write-target enforcement and `transitionPreserve` recorded-admission preservation leave lowered JS output over Schema-backed transitions unchanged',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@3 metakit/lowered-structured@1 3',
+        hash: 'e390c31544ca8482aa93e5c36a37f05c5fba1d7651e1bfe31b2fbd322e92286d',
       },
     ],
   },

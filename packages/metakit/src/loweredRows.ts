@@ -17,6 +17,7 @@ import {
   rowAt,
 } from './keyedTable.js'
 import { ABSENT, ill, isRefusal, Refusal, refusalOf } from './loweredBase.js'
+import type { EffectOptions } from './loweredCopy.js'
 import {
   type HoldAt,
   holdWith,
@@ -29,6 +30,7 @@ import {
 import { duplicate, keyFrom, keysOf, rowKey } from './loweredScreen.js'
 import { append, elementOf } from './loweredOps.js'
 import { readerOf, setTableBuilder } from './loweredTable.js'
+import { put } from './platform.js'
 
 /** The rows of a fold's source: null gives null, and anything but a list is refused. */
 export const rows = (id: string, source: unknown): ReadonlyArray<unknown> | null => {
@@ -126,7 +128,7 @@ const writeFields = (
     }
     if (Object.is(owned ? row[field] : undefined, value)) return
     next ??= { ...row }
-    next[field] = value
+    put(next, field, value)
   })
   return next ?? row
 }
@@ -286,6 +288,7 @@ const holdKeyedList = (
   previous: unknown,
   state: unknown,
   holdAt: HoldAt,
+  effect: EffectOptions | undefined,
 ): unknown => {
   const alreadyKeyed =
     isTable(value) && value.keyField === plan.field && value.structured === undefined
@@ -294,7 +297,7 @@ const holdKeyedList = (
   // is given back unless one of them comes back other than it went in.
   if (alreadyKeyed && rowLocal(plan.row)) {
     const reader = readerOf(value)
-    const earlier = unwrapOpt(previous)
+    const earlier = unwrapOpt(previous, effect)
     const changed =
       reader === undefined || !isTable(earlier) || readerOf(earlier) === undefined
         ? undefined
@@ -312,7 +315,7 @@ const holdKeyedList = (
     rows: ReadonlyArray<unknown>,
   ): { readonly rows: ReadonlyArray<unknown>; readonly changed: boolean } => {
     if (plan.row === undefined) return { rows, changed: false }
-    const prevRaw = unwrapOpt(previous)
+    const prevRaw = unwrapOpt(previous, effect)
     const prevTable = isTable(prevRaw) ? prevRaw : undefined
     const prevRows =
       prevTable !== undefined ? prevTable.toArray() : Array.isArray(prevRaw) ? prevRaw : undefined
@@ -359,6 +362,12 @@ export const holdKeyed = (
   state?: unknown,
   target?: ReadonlyArray<string>,
 ): unknown => holdWith(keyedHolding, value, plan, state, target)
+
+/** Host-mode `holdKeyed` that recognizes and preserves Effect `Option` values alongside plain options. */
+export const hostHoldKeyed =
+  (effect: EffectOptions) =>
+  (value: unknown, plan: Plan, state?: unknown, target?: ReadonlyArray<string>): unknown =>
+    holdWith(keyedHolding, value, plan, state, target, effect)
 
 /** The fields of `Row` a keyed table may be keyed by: text, a number, a boolean, or null (including optional fields). */
 type ScalarKeyField<Row> = {

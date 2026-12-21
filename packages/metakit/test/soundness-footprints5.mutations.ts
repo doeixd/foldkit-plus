@@ -111,13 +111,13 @@ export default [
   edit(
     'H5: compileNode structured arr.with skips rowHoldPlanOf',
     '../src/compileNode.ts',
-    'const rowHold = rowHoldPlanOf(scope, listAsts, call)\n      const holdArg',
+    'const rowHold = writtenRowHoldPlanOf(scope, listAsts, call)\n      const holdArg',
     'const rowHold = undefined\n      const holdArg',
   ),
   edit(
     'H5: loweredStructured setAt ignores holdRow callback',
     '../src/loweredStructured.ts',
-    'const nextRow = holdRow === undefined ? row : holdRow(row, list, [String(at)])',
+    'const nextRow = holdRow === undefined ? row : holdRow(row, entryAt(list, at)[2])',
     'const nextRow = row',
   ),
 ]

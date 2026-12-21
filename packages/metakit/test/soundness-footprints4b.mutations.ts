@@ -79,10 +79,9 @@ export default [
   edit(
     'H2: lowerRecordValues skips nodeHasOptionKey on non-Path literal/constructed rows',
     '../src/compileNode.ts',
-    `        holdMeta.field !== undefined &&
-        (keyedByOptionField(argAsts, holdMeta.field) ||
-          nodeHasOptionKey(scope, arg, holdMeta.field))`,
-    `        holdMeta.field !== undefined && keyedByOptionField(argAsts, holdMeta.field)`,
+    `      holdMeta.field !== undefined &&
+      (keyedByOptionField(argAsts, holdMeta.field) || nodeHasOptionKey(scope, arg, holdMeta.field))`,
+    `      holdMeta.field !== undefined && keyedByOptionField(argAsts, holdMeta.field)`,
   ),
   edit(
     'H2: lowerRecordValues skips nodeHasSet on literal Set rows',

@@ -15,6 +15,7 @@ import {
   append,
   asText,
   concat,
+  create,
   descriptorOf,
   every,
   filter,
@@ -24,11 +25,11 @@ import {
   map,
   matches,
   ownKeys,
-  ownNames,
+  protoOf,
   put as putAt,
   same,
 } from './platform.js'
-import { isObject, ours, priorAt } from './stateCopy.js'
+import { isObject, isPlainRecord, ours, priorAt } from './stateCopy.js'
 import type { PortableCheck } from './valueCheck.js'
 
 /** The Schemas a lowered step keeps: each a check and its place, the root's first. */
@@ -140,20 +141,47 @@ export const earlierAt = (owners: Owners, index: number, before: unknown): unkno
 }
 
 /**
- * `state` with `value` at `at`, from position `from`. Only a place no
- * earlier owner's copy holds is put, and only an earlier owner's check
- * declares an `Option`, so none is opened on the way.
+ * `state` with `value` at `at`, from position `from`: unwraps any `Option`
+ * ancestor declared by an earlier owner (or any `copiedOption` when called
+ * without `owners`) and keeps it in the same `Option` form.
  */
 export const putOwned = (
   at: ReadonlyArray<string>,
   state: unknown,
   value: unknown,
   from = 0,
+  owners?: Owners,
+  index = 0,
+  checks: ReadonlyArray<PortableCheck> = [],
 ): unknown => {
+  const maybeOpt =
+    owners === undefined ? true : from === 0 ? false : optionHeld(checks) !== undefined
+  const option = maybeOpt ? copiedOption(state) : undefined
+  if (option !== undefined) {
+    if (option.read !== 'some') return state
+    const innerChecks = owners === undefined ? [] : optionHeld(checks)!
+    const nextInner = putOwned(at, option.held, value, from, owners, index, innerChecks)
+    if (same(nextInner, option.held)) return state
+    if (isObject(state) && !isPlainRecord(state)) {
+      const out: object = create(protoOf(state))
+      putAt(out, 'value', nextInner)
+      return out
+    }
+    return { _tag: 'Some', value: nextInner }
+  }
+  let nextChecks = checks
+  if (owners !== undefined) {
+    for (let owner = 0; owner < index; owner++) {
+      const place = owners[owner]![1]
+      if (place.length === from && every(place, (name, k) => name === at[k]))
+        nextChecks = concat(nextChecks, flat([owners[owner]![0]]))
+    }
+  }
   if (from >= at.length) return value
   const head = at[from]!
+  const childChecks = owners === undefined ? [] : checksAt(nextChecks, head, state)
   const child = isTable(state) ? tableRow(state, head) : priorAt(state, head)
-  return withOwn(state, head, putOwned(at, child, value, from + 1))
+  return withOwn(state, head, putOwned(at, child, value, from + 1, owners, index, childChecks))
 }
 
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/

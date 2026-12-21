@@ -12,6 +12,9 @@ import type { Held } from './compileHeld.js'
 import { executeModule, type Module } from './compileJs.js'
 import { jsPipelines, printModulePass } from './compileJsPipeline.js'
 import * as Lowered from './lowered.js'
+import { hostHold } from './loweredHold.js'
+import { hostHoldKeyed } from './loweredRows.js'
+import { hostOptionSet } from './loweredScreen.js'
 import * as LoweredStructured from './loweredStructured.js'
 import { hostStages } from './loweredWritten.js'
 import { effectOptions } from './effectOptions.js'
@@ -110,6 +113,9 @@ export interface CompileOptions {
 export const hostLowered: Readonly<Record<string, unknown>> = {
   ...Lowered,
   ...hostStages(effectOptions),
+  hold: hostHold(effectOptions),
+  holdKeyed: hostHoldKeyed(effectOptions),
+  optionSet: hostOptionSet(effectOptions),
 }
 
 const pipelinesOf = (options: CompileOptions | undefined) =>

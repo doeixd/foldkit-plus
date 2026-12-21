@@ -51,42 +51,42 @@ export default [
     'Related: ({ of: row }) => visit(row, read),',
   ),
 
-  // H3: loweredStructured.ts (move validation before null/empty short-circuits)
+  // H3: loweredStructured.ts & loweredScreen.ts (move validation before null/empty short-circuits)
   edit(
     'H3: loweredStructured.move skips screenMoveKey on raw key',
     '../src/loweredStructured.ts',
-    "screenMoveKey('arr.move', raw)",
-    'void screenMoveKey',
+    "const badKey = setRefusal('arr.move', raw)",
+    'const badKey = undefined',
   ),
   edit(
     'H3: screenMoveKey checks only NaN and allows Infinity in structured key',
-    '../src/loweredStructured.ts',
-    "if (!Number.isFinite(value)) throw new Refusal('non-finite', at, `${value} in a set or list`)",
-    "if (Number.isNaN(value)) throw new Refusal('non-finite', at, `${value} in a set or list`)",
+    '../src/loweredScreen.ts',
+    "    if (finite && !isFiniteNumber(value))\n      return new Refusal('non-finite', at, `${value} in a set or list`)",
+    "    if (finite && objectIs(value, NaN))\n      return new Refusal('non-finite', at, `${value} in a set or list`)",
   ),
   edit(
     'H3: screenMoveKey skips plain object fields on structured-object keys',
-    '../src/loweredStructured.ts',
-    '  if (isPlain(value)) {\n    for (const key of Object.keys(value)) {\n      screenMoveKey(at, (value as Record<string, unknown>)[key], seen)\n    }\n  }',
-    '  void isPlain',
+    '../src/loweredScreen.ts',
+    '  const keys = ownNames(value)\n  for (let each = 0; each < keys.length; each++) {\n    const refused = equalityRefusal(\n      at,\n      (value as Record<string, unknown>)[keys[each]!],\n      seen,\n      open,\n      finite,\n    )\n    if (refused !== undefined) return refused\n  }',
+    '  void ownNames',
   ),
   edit(
     'H3: loweredStructured.move allows unsafe integer index',
     '../src/loweredStructured.ts',
-    "    if (Number.isInteger(index) && !Number.isSafeInteger(index)) {\n      throw new Refusal('unsafe-integer', 'arr.move', `index ${index} is outside ±(2^53−1)`)\n    }",
+    "    if (Number.isInteger(at) && !Number.isSafeInteger(at)) {\n      throw new Refusal('unsafe-integer', 'arr.move', `index ${at} is outside ±(2^53−1)`)\n    }",
     '',
   ),
   edit(
     'H3: loweredStructured.move reports ill-typed instead of non-finite on NaN index',
     '../src/loweredStructured.ts',
-    "  if (typeof at === 'number' && !Number.isFinite(at))\n    throw new Refusal('non-finite', 'arr.move', `index is ${at}`)\n",
+    "    if (!Number.isFinite(at)) {\n      throw new Refusal('non-finite', 'arr.move', `index is ${at}`)\n    }",
     '',
   ),
   edit(
     'H3: loweredStructured.move short-circuits raw === null before validating index',
     '../src/loweredStructured.ts',
-    "  screenMoveKey('arr.move', raw)\n  const at = screened('arr.move', index)",
-    "  if (raw === null) return source\n  screenMoveKey('arr.move', raw)\n  const at = screened('arr.move', index)",
+    "  if (raw !== null) {\n    const badKey = setRefusal('arr.move', raw)\n    if (badKey !== undefined) throw badKey\n  }\n  const at = screened('arr.move', index)",
+    "  if (raw === null) return source\n  const badKey = setRefusal('arr.move', raw)\n  if (badKey !== undefined) throw badKey\n  const at = screened('arr.move', index)",
   ),
 
   edit(

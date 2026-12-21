@@ -11,6 +11,7 @@ import {
   type Refusal,
   refusalOf,
   shown,
+  tableRows,
   type Answer,
   type Outcome,
   type Why,
@@ -57,8 +58,11 @@ const store = (
  * a parent that holds no value.
  */
 export const put = <State>(state: State, target: ReadonlyArray<string>, value: unknown): State => {
-  // cast: the whole state written is the state the transition's writes give
-  if (target.length === 0) return Object.is(state, value) ? state : (value as State)
+  if (target.length === 0) {
+    if (value === ABSENT) throw new Blocked(target, 'cannot be deleted: write the whole value')
+    // cast: the whole state written is the state the transition's writes give
+    return Object.is(state, value) ? state : (value as State)
+  }
   let current: unknown = state
   for (let index = 0; index < target.length - 1; index++) {
     const key = target[index]!
@@ -88,6 +92,14 @@ const heldTag = (
 ): { tag: unknown } | undefined => {
   let current = state
   for (const key of at) {
+    const rows = tableRows(current)
+    if (rows !== undefined) {
+      if (!ARRAY_INDEX.test(key)) return undefined
+      const index = Number(key)
+      if (index >= rows.length) return undefined
+      current = rows[index]
+      continue
+    }
     if (current === null || typeof current !== 'object' || !Object.hasOwn(current, key))
       return undefined
     current = (current as Record<string, unknown>)[key]

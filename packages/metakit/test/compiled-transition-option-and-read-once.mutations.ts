@@ -127,9 +127,9 @@ export default [
     name: "arr.move's key screen does not look inside an Effect Some",
     edits: [
       {
-        file: structured,
-        find: '  const held = screened(at, value)\n',
-        replace: '  const held = value\n',
+        file: '../src/loweredScreen.ts',
+        find: '        return equalityRefusal(at, option.held, seen, open, finite)',
+        replace: '        return undefined',
       },
     ],
     tests,

@@ -17,7 +17,7 @@ export default [
       {
         file: '../src/can.ts',
         find: '    ? judgeNode(transition.when.node, partial, checked.foreign, checked.rewritePolicy)',
-        replace: "  return Verdict.Unknown('x', Option.none())",
+        replace: "    ? Verdict.Unknown('x', Option.none())",
       },
     ],
     tests,
@@ -71,8 +71,8 @@ export default [
     edits: [
       {
         file: '../src/loweredWritten.ts',
-        find: '  const checked = started.ok ? written(owners, undefined, row, []) : started',
-        replace: '  const checked = written(owners, undefined, row, [])',
+        find: '  const checked = started.ok ? written(owners, undefined, row, [], row, copying(), guide) : started',
+        replace: '  const checked = written(owners, undefined, row, [], row, copying(), guide)',
       },
     ],
     tests,

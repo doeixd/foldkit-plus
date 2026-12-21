@@ -262,7 +262,7 @@ export default [
     edits: [
       {
         file: step,
-        find: 'if (target.length === 0) return Object.is(state, value) ? state : (value as State)',
+        find: "  if (target.length === 0) {\n    if (value === ABSENT) throw new Blocked(target, 'cannot be deleted: write the whole value')\n    // cast: the whole state written is the state the transition's writes give\n    return Object.is(state, value) ? state : (value as State)\n  }",
         replace: '',
       },
     ],
@@ -285,7 +285,7 @@ export default [
     edits: [
       {
         file: hold,
-        find: '        const kept = holdAt(\n          keyed,\n          record[field],\n          inner,\n          hasField ? prevRec[field] : undefined,\n          state,\n          prevRec === undefined,\n          !hasField,\n        )',
+        find: '        const kept = holdAt(\n          keyed,\n          effect,\n          record[field],\n          inner,\n          hasField ? prevRec[field] : undefined,\n          state,\n          prevRec === undefined,\n          !hasField,\n        )',
         replace: '        const kept = record[field]',
       },
     ],
@@ -296,7 +296,7 @@ export default [
     edits: [
       {
         file: hold,
-        find: '      return holdAt(keyed, value, member[1], samePrev, state, false, false)',
+        find: '      return holdAt(keyed, effect, value, member[1], samePrev, state, false, false)',
         replace: '      return value',
       },
     ],

@@ -69,9 +69,9 @@ export default [
     edits: [
       {
         file: '../src/loweredScreen.ts',
-        find: "        return equalityRefusal(at, option.held, seen, open)\n      case 'accessor':\n        return accessorRefusal(at)",
+        find: "        return equalityRefusal(at, option.held, seen, open, finite)\n      case 'accessor':\n        return accessorRefusal(at)",
         replace:
-          "        return equalityRefusal(at, option.held, seen, open)\n      case 'accessor':\n        return undefined",
+          "        return equalityRefusal(at, option.held, seen, open, finite)\n      case 'accessor':\n        return undefined",
       },
     ],
     tests: [...tests, 'packages/metakit/test/equality-kernel.test.ts'],

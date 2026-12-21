@@ -26,7 +26,7 @@ import type { StructuredKey } from './keySelection.js'
 import type * as Lowered from './lowered.js'
 import { formAt } from './heldRead.js'
 import * as Node from './node.js'
-import { planAt, printableHoldPlan } from './passes/held.js'
+import { planAt, printableHoldPlan, writtenPlanAt } from './passes/held.js'
 import {
   astHoldsSet,
   fieldAstsOf,
@@ -118,16 +118,29 @@ const rowHoldPlanOf = (
     : printableHoldPlan(compiled.value, refuser(scope, call), rowAsts)
 }
 
-type StaticFieldSpec = readonly [string, boolean] | readonly [string, boolean, false]
+/** Printable writer `HoldPlan` (`writePlanOf`) for a row element of `listAsts`, for `arr.with`. */
+const writtenRowHoldPlanOf = (
+  scope: Scope,
+  listAsts: Places,
+  call: Node.Call,
+): Lowered.Plan | undefined => {
+  const rowAsts = listElementAsts(listAsts)
+  const compiled = writtenPlanAt(rowAsts, [])
+  return Option.isNone(compiled)
+    ? undefined
+    : printableHoldPlan(compiled.value, refuser(scope, call), rowAsts)
+}
 
-/** A static `[fieldName, isOption]` (or `[fieldName, isOption, false]`) list from `rec.make` or `arr.append`, or undefined if dynamic/malformed or omitting nulls. */
+type StaticFieldSpec = readonly [string, boolean] | readonly [string, boolean, boolean]
+
+/** A static `[fieldName, isOption, omitNull?]` list from `rec.make` or `arr.append`, or undefined if dynamic/malformed. */
 const fieldSpec = (node: Node.Node): ReadonlyArray<StaticFieldSpec> | undefined =>
   Node.$is('Lit')(node) &&
   Array.isArray(node.value) &&
   node.value.every(
     (each): each is StaticFieldSpec =>
       Array.isArray(each) &&
-      (each.length === 2 || (each.length === 3 && each[2] === false)) &&
+      (each.length === 2 || (each.length === 3 && typeof each[2] === 'boolean')) &&
       typeof each[0] === 'string' &&
       typeof each[1] === 'boolean',
   )
@@ -278,6 +291,45 @@ const fieldHoldOfSpec = (entry: StaticFieldSpec): RecFieldHold | undefined => {
   return undefined
 }
 
+/** Applies a single `rec.make` field's `HoldPlan` or `toOption` wrapper to an already-evaluated expression. */
+const applyRecordField = (
+  scope: Scope,
+  entry: StaticFieldSpec | undefined,
+  arg: Node.Node,
+  expr: J.Js,
+): J.Js => {
+  const holdMeta = entry === undefined ? undefined : fieldHoldOfSpec(entry)
+  let out = expr
+  if (holdMeta !== undefined) {
+    const argAsts = sourceAsts(scope, arg)
+    if (
+      holdMeta.field !== undefined &&
+      (keyedByOptionField(argAsts, holdMeta.field) || nodeHasOptionKey(scope, arg, holdMeta.field))
+    ) {
+      return refuse(
+        scope,
+        `rec.make with a keyed list keyed by an Option field "${holdMeta.field}"`,
+        arg,
+      )
+    }
+    if (astHoldsSet(listElementAsts(argAsts)) || nodeHasSet(arg)) {
+      return refuse(scope, 'rec.make with a keyed list holding a declared set', arg)
+    }
+    if (holdMeta.kind === 'plan') {
+      const printed = printableHoldPlan(holdMeta.plan, refuser(scope, arg), argAsts)
+      return J.invoke(useHold(scope.unit, printed), [out, hoist(scope.unit, 'h', J.value(printed))])
+    }
+    if (holdMeta.structured) {
+      return refuse(scope, 'rec.make with a structured keyed list field', arg)
+    }
+    out = J.invoke(use(scope.unit, 'holdKeyed'), [
+      out,
+      hoist(scope.unit, 'h', J.value({ _tag: 'Keyed', field: holdMeta.field })),
+    ])
+  }
+  return entry?.[1] === true ? J.invoke(use(scope.unit, 'toOption'), [out]) : out
+}
+
 /** Lowered values for a record's fields, applying each field's `HoldPlan` or wrapping plain `Option` fields into their tagged shape. */
 const lowerRecordValues = (
   scope: Scope,
@@ -286,40 +338,20 @@ const lowerRecordValues = (
 ): ReadonlyArray<J.Js> =>
   values.map((arg, index) => {
     const entry = spec[index]
-    const holdMeta = entry === undefined ? undefined : fieldHoldOfSpec(entry)
-    let lowered = lower(scope, arg)
-    if (holdMeta !== undefined) {
-      const argAsts = sourceAsts(scope, arg)
-      if (
-        holdMeta.field !== undefined &&
-        (keyedByOptionField(argAsts, holdMeta.field) ||
-          nodeHasOptionKey(scope, arg, holdMeta.field))
-      ) {
-        return refuse(
-          scope,
-          `rec.make with a keyed list keyed by an Option field "${holdMeta.field}"`,
-          arg,
-        )
-      }
-      if (astHoldsSet(listElementAsts(argAsts)) || nodeHasSet(arg)) {
-        return refuse(scope, 'rec.make with a keyed list holding a declared set', arg)
-      }
-      if (holdMeta.kind === 'plan') {
-        const printed = printableHoldPlan(holdMeta.plan, refuser(scope, arg), argAsts)
-        return J.invoke(useHold(scope.unit, printed), [
-          lowered,
-          hoist(scope.unit, 'h', J.value(printed)),
-        ])
-      }
-      if (holdMeta.structured) {
-        return refuse(scope, 'rec.make with a structured keyed list field', arg)
-      }
-      lowered = J.invoke(use(scope.unit, 'holdKeyed'), [
-        lowered,
-        hoist(scope.unit, 'h', J.value({ _tag: 'Keyed', field: holdMeta.field })),
-      ])
+    const lowered = lower(scope, arg)
+    if (entry?.[2] === true && (fieldHoldOfSpec(entry) !== undefined || entry[1])) {
+      const v = temp(scope)
+      return J.choose(
+        J.binary(
+          '||',
+          J.binary('===', J.assign(v, lowered), J.value(null)),
+          J.binary('===', J.name(v), J.value(undefined)),
+        ),
+        J.value(null),
+        applyRecordField(scope, entry, arg, J.name(v)),
+      )
     }
-    return spec[index]?.[1] === true ? J.invoke(use(scope.unit, 'toOption'), [lowered]) : lowered
+    return applyRecordField(scope, entry, arg, lowered)
   })
 
 const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
@@ -342,7 +374,15 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
     if (spec === undefined) return refuse(scope, 'rec.make of fields not statically known', call)
     const plainSpec = spec.every(entry => entry.length === 2)
       ? lower(scope, args[0]!)
-      : hoist(unit, 'k', J.value(spec.map(([name, option]) => [name, option] as const)))
+      : hoist(
+          unit,
+          'k',
+          J.value(
+            spec.map(([name, option, omitNull]) =>
+              omitNull === true ? ([name, option, true] as const) : ([name, option] as const),
+            ),
+          ),
+        )
     return J.invoke(use(unit, 'record'), [
       plainSpec,
       ...lowerRecordValues(scope, spec, args.slice(1)),
@@ -376,46 +416,88 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
       !(Node.$is('Call')(args[0]!) && args[0]!.op.id === 'arr.append')
     )
       return refuse(scope, 'arr.append to a list that is not read from the state', call)
-    let lowered: ReadonlyArray<J.Js>
+    const appendFn =
+      structured !== undefined
+        ? useStructured(unit, 'append')
+        : use(unit, keyed ? 'appendKeyed' : 'append')
+    const structuredArgs: ReadonlyArray<J.Js> =
+      structured !== undefined ? [J.value(structured.id)] : []
+    const isList = (listVar: J.Js): J.Js =>
+      keyed
+        ? J.binary(
+            '||',
+            J.invoke(J.member(J.name('Array'), 'isArray'), [listVar]),
+            J.invoke(use(unit, 'isTable'), [listVar]),
+          )
+        : J.invoke(J.member(J.name('Array'), 'isArray'), [listVar])
     const rowAsts = listElementAsts(listAsts)
     if (args.length > 2) {
       const spec = fieldSpec(args[1]!)
-      if (spec === undefined)
+      if (spec === undefined || !spec.every(entry => entry.length === 2))
         return refuse(scope, 'arr.append of fields not statically known', call)
-      lowered = [
-        lower(scope, args[0]!),
-        lower(scope, args[1]!),
-        ...lowerRecordValues(scope, spec, args.slice(2)).map((valueJs, index) => {
-          const entry = spec[index]
-          if (entry === undefined || rowAsts.length === 0 || fieldHoldOfSpec(entry) !== undefined)
-            return valueJs
-          const fieldHold = planAt(rowAsts, [entry[0]])
-          if (Option.isNone(fieldHold) || (entry[1] && isPlainOptionPlan(fieldHold.value)))
-            return valueJs
-          const printed = printableHoldPlan(
-            fieldHold.value,
-            refuser(scope, call),
-            walkAstOptions(refuser(scope, call), rowAsts, [entry[0]]).leaf,
-          )
-          return J.invoke(useHold(unit, printed), [valueJs, hoist(unit, 'h', J.value(printed))])
-        }),
-      ]
-    } else {
-      const rowJs = lower(scope, args[1]!)
-      const rowHold = rowHoldPlanOf(scope, listAsts, call)
-      const heldRow =
-        rowHold === undefined
-          ? rowJs
-          : J.invoke(useHold(unit, rowHold), [rowJs, hoist(unit, 'h', J.value(rowHold))])
-      lowered = [lower(scope, args[0]!), heldRow]
-    }
-    if (structured !== undefined)
-      return J.invoke(useStructured(unit, 'append'), [
-        lowered[0]!,
-        J.value(structured.id),
-        ...lowered.slice(1),
+      const valueNodes = args.slice(2)
+      const fieldPlans = valueNodes.map((arg, index) => {
+        const entry = spec[index]
+        if (entry === undefined || rowAsts.length === 0 || fieldHoldOfSpec(entry) !== undefined)
+          return undefined
+        const fieldHold = planAt(rowAsts, [entry[0]])
+        if (Option.isNone(fieldHold) || (entry[1] && isPlainOptionPlan(fieldHold.value)))
+          return undefined
+        return printableHoldPlan(
+          fieldHold.value,
+          refuser(scope, call),
+          walkAstOptions(refuser(scope, call), rowAsts, [entry[0]]).leaf,
+        )
+      })
+      const needsGuard = fieldPlans.some(p => p !== undefined)
+      if (!needsGuard) {
+        return J.invoke(appendFn, [
+          lower(scope, args[0]!),
+          ...structuredArgs,
+          lower(scope, args[1]!),
+          ...lowerRecordValues(scope, spec, valueNodes),
+        ])
+      }
+      const listVar = temp(scope)
+      const specVar = temp(scope)
+      const valVars = valueNodes.map(() => temp(scope))
+      const rawValues = lowerRecordValues(scope, spec, valueNodes)
+      const heldValues = valVars.map((name, index) => {
+        const printed = fieldPlans[index]
+        if (printed === undefined) return J.name(name)
+        return J.choose(
+          isList(J.name(listVar)),
+          J.invoke(useHold(unit, printed), [J.name(name), hoist(unit, 'h', J.value(printed))]),
+          J.name(name),
+        )
+      })
+      return J.sequence([
+        J.assign(listVar, lower(scope, args[0]!)),
+        J.assign(specVar, lower(scope, args[1]!)),
+        ...valVars.map((name, index) => J.assign(name, rawValues[index]!)),
+        J.invoke(appendFn, [J.name(listVar), ...structuredArgs, J.name(specVar), ...heldValues]),
       ])
-    return J.invoke(use(unit, keyed ? 'appendKeyed' : 'append'), lowered)
+    }
+    const rowJs = lower(scope, args[1]!)
+    const rowHold = rowHoldPlanOf(scope, listAsts, call)
+    if (rowHold === undefined) {
+      return J.invoke(appendFn, [lower(scope, args[0]!), ...structuredArgs, rowJs])
+    }
+    const listVar = temp(scope)
+    const rowVar = temp(scope)
+    return J.sequence([
+      J.assign(listVar, lower(scope, args[0]!)),
+      J.assign(rowVar, rowJs),
+      J.invoke(appendFn, [
+        J.name(listVar),
+        ...structuredArgs,
+        J.choose(
+          isList(J.name(listVar)),
+          J.invoke(useHold(unit, rowHold), [J.name(rowVar), hoist(unit, 'h', J.value(rowHold))]),
+          J.name(rowVar),
+        ),
+      ]),
+    ])
   }
   if (op.id === 'arr.move' || op.id === 'arr.with') {
     const [list, selector, third, fourth] = args
@@ -435,20 +517,19 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
       if (nodeHasSet(third)) {
         return refuse(scope, 'arr.with of a row holding a declared set', call)
       }
-      const rowHold = rowHoldPlanOf(scope, listAsts, call)
+      const rowHold = writtenRowHoldPlanOf(scope, listAsts, call)
       const holdArg: ReadonlyArray<J.Js> =
         rowHold === undefined
           ? []
           : [
               J.arrow(
-                ['r', 'l', 't'],
+                ['r', 'p'],
                 [
                   J.returns(
                     J.invoke(useHold(unit, rowHold), [
                       J.name('r'),
                       hoist(unit, 'h', J.value(rowHold)),
-                      J.name('l'),
-                      J.name('t'),
+                      J.name('p'),
                     ]),
                   ),
                 ],
@@ -525,11 +606,10 @@ const lowerPath = (scope: Scope, path: Node.PathNode, rows = false): J.Js => {
         return J.invoke(use(scope.unit, 'unwrapOption'), [ended(expr)])
       case 'value':
         return J.invoke(use(scope.unit, 'declared'), [expr])
-      // Where the path carries no Schema the compiled reader reads by the root Schema it
-      // compiles against (`options`), which said no Option is declared there.
       case 'exact':
-      case 'storage':
         return expr
+      case 'storage':
+        return J.invoke(use(scope.unit, 'unwrapOption'), [expr, J.value(true)])
     }
   }
   const at = scope.reads === undefined ? use(scope.unit, 'at') : J.member(scope.reads, 'at')
@@ -555,7 +635,8 @@ export const lower = (scope: Scope, node: Node.Node): J.Js =>
   Node.$match(node, {
     Lit: ({ value }) => {
       if (value === Absent) return use(scope.unit, 'ABSENT')
-      const plain = plainLiteral(value)
+      const normalized = value === undefined ? null : Object.is(value, -0) ? 0 : value
+      const plain = plainLiteral(normalized)
       return plain !== null && typeof plain === 'object'
         ? hoist(scope.unit, 'k', J.value(plain))
         : J.value(plain)

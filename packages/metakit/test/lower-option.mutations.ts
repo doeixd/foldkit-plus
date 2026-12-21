@@ -90,8 +90,8 @@ export default [
     edits: [
       {
         file: node,
-        find: "return spec[index]?.[1] === true ? J.invoke(use(scope.unit, 'toOption'), [lowered]) : lowered",
-        replace: 'return lowered',
+        find: "return entry?.[1] === true ? J.invoke(use(scope.unit, 'toOption'), [out]) : out",
+        replace: 'return out',
       },
     ],
     tests,
@@ -112,7 +112,7 @@ export default [
     edits: [
       {
         file: rows,
-        find: '                  const fieldHold = writtenPlanAt(rowAsts, [field])',
+        find: '                  const fieldHold = planAt(rowAsts, [field])',
         replace: '                  const fieldHold = Option.none()',
       },
       {

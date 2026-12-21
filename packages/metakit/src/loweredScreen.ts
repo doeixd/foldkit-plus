@@ -18,15 +18,20 @@ import {
   unportable,
 } from './loweredBase.js'
 import { distinctKeys, duplicateKey, type KeyRefusals, scalarKey } from './keyRow.js'
+import type { EffectOptions } from './loweredCopy.js'
 import { effectOption, optionOf } from './loweredOption.js'
 import type { OptionRead } from './plainOption.js'
 import {
+  create,
   dateTime,
   hasOwn,
   isArray,
+  isFiniteNumber,
   marks,
   type Marks,
   ownNames,
+  protoOf,
+  put,
   regExpText,
   same as objectIs,
   setItems,
@@ -119,21 +124,36 @@ export const equalityRefusal = (
   value: unknown,
   seen: Marks = marks(),
   open: Marks = marks(),
+  finite = false,
 ): Refusal | undefined => {
   if (typeof value === 'string') return hasNul(value) ? unportable(at) : undefined
-  if (typeof value === 'number') return objectIs(value, NaN) ? unordered(at) : undefined
+  if (typeof value === 'number') {
+    if (finite && !isFiniteNumber(value))
+      return new Refusal('non-finite', at, `${value} in a set or list`)
+    return objectIs(value, NaN) ? unordered(at) : undefined
+  }
   if (value === null || typeof value !== 'object') return undefined
   if (open.has(value)) return new Refusal('unsupported', at, 'a value that holds itself')
   if (seen.has(value)) return undefined
   open.add(value)
   try {
-    return refusedParts(at, value, seen, open)
+    return refusedParts(at, value, seen, open, finite)
   } finally {
     open.delete(value)
   }
 }
 
-const refusedParts = (at: string, value: object, seen: Marks, open: Marks): Refusal | undefined => {
+/** Screen a key, set, or list operand for NUL text, non-finite numbers, cycles, and non-comparable objects. */
+export const setRefusal = (at: string, value: unknown): Refusal | undefined =>
+  equalityRefusal(at, value, marks(), marks(), true)
+
+const refusedParts = (
+  at: string,
+  value: object,
+  seen: Marks,
+  open: Marks,
+  finite: boolean,
+): Refusal | undefined => {
   seen.add(value)
   const option = effectOption(value)
   if (option !== undefined) {
@@ -141,7 +161,7 @@ const refusedParts = (at: string, value: object, seen: Marks, open: Marks): Refu
       case 'none':
         return undefined
       case 'some':
-        return equalityRefusal(at, option.held, seen, open)
+        return equalityRefusal(at, option.held, seen, open, finite)
       case 'accessor':
         return accessorRefusal(at)
     }
@@ -149,14 +169,14 @@ const refusedParts = (at: string, value: object, seen: Marks, open: Marks): Refu
   const items = isSetObject(value) ? setItems(value) : tableRows(value)
   if (items !== undefined) {
     for (let index = 0; index < items.length; index++) {
-      const refused = equalityRefusal(at, items[index], seen, open)
+      const refused = equalityRefusal(at, items[index], seen, open, finite)
       if (refused !== undefined) return refused
     }
     return undefined
   }
   if (isArray(value)) {
     for (let index = 0; index < value.length; index++) {
-      const refused = equalityRefusal(at, value[index], seen, open)
+      const refused = equalityRefusal(at, value[index], seen, open, finite)
       if (refused !== undefined) return refused
     }
     return undefined
@@ -169,7 +189,13 @@ const refusedParts = (at: string, value: object, seen: Marks, open: Marks): Refu
       : new Refusal('unsupported', at, OUTSIDE_EQUALITY)
   const keys = ownNames(value)
   for (let each = 0; each < keys.length; each++) {
-    const refused = equalityRefusal(at, (value as Record<string, unknown>)[keys[each]!], seen, open)
+    const refused = equalityRefusal(
+      at,
+      (value as Record<string, unknown>)[keys[each]!],
+      seen,
+      open,
+      finite,
+    )
     if (refused !== undefined) return refused
   }
   return undefined
@@ -244,8 +270,12 @@ export const screenEquality = (at: string, values: ReadonlyArray<unknown>): void
   }
 }
 
-/** One read at a place whose Schema declares an Option: what the Option holds, null for a `None`; any other value as it is. */
-export const unwrapOption = (value: unknown): unknown => {
+/** One read at a place whose Schema declares an Option (or, with `storage`, no Schema at all): what the Option holds, null for a `None`; any other value as it is. */
+export const unwrapOption = (value: unknown, storage?: boolean): unknown => {
+  if (storage === true) {
+    const option = typeof value === 'object' && value !== null ? effectOption(value) : undefined
+    return option === undefined ? value : heldOf('path', option)
+  }
   const option = optionOf(value)
   return option === undefined ? value : heldOf('path', option)
 }
@@ -263,6 +293,26 @@ export const optionSet = (held: unknown, value: unknown): unknown => {
   if (option === undefined) return value
   return objectIs(heldOf('path', option), value) ? held : toOption(value)
 }
+
+/** Host-mode `optionSet` that preserves Effect `Option` prototypes when `held` is an Effect `Option`. */
+export const hostOptionSet =
+  (effect: EffectOptions) =>
+  (held: unknown, value: unknown): unknown => {
+    const option = optionOf(held)
+    if (option === undefined) return value
+    if (objectIs(heldOf('path', option), value)) return held
+    if (
+      typeof held === 'object' &&
+      held !== null &&
+      (protoOf(held) === effect.someProto || protoOf(held) === effect.noneProto)
+    ) {
+      if (value === null || value === undefined) return create(effect.noneProto)
+      const out: object = create(effect.someProto)
+      put(out, 'value', value)
+      return out
+    }
+    return toOption(value)
+  }
 
 /** A `Match`'s subject as its cases name values: text made well formed; refused where it holds a NUL. */
 export const subject = (target: unknown): unknown => {

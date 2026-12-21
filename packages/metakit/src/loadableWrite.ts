@@ -56,11 +56,19 @@ const isRecord = (value: object): value is Readonly<Record<string, unknown>> => 
 // A key written as `"__proto__": …` would set the object's prototype, not a field.
 const keyOf = (name: string) => (name === '__proto__' ? '["__proto__"]' : JSON.stringify(name))
 
+/** Thrown by `literal` when a value has no JavaScript literal form. */
+export class UnprintableLiteralError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'UnprintableLiteralError'
+  }
+}
+
 /**
  * `value` as a JavaScript expression that evaluates to an equal value: JSON
  * where JSON can say it, and `undefined`, a bigint, NaN, the infinities and
- * -0, which a check may hold and JSON cannot. Throws, naming the place, on
- * anything else (a function, a class instance, a symbol).
+ * -0, which a check may hold and JSON cannot. Throws `UnprintableLiteralError`,
+ * naming the place, on anything else (a function, a class instance, a symbol).
  */
 export const literal = (value: unknown, at = '$'): string => {
   if (value === undefined) return 'undefined'
@@ -69,13 +77,19 @@ export const literal = (value: unknown, at = '$'): string => {
     return Object.is(value, -0) ? '-0' : Number.isNaN(value) ? 'NaN' : String(value)
   if (value === null || typeof value === 'boolean' || typeof value === 'string')
     return JSON.stringify(value)
-  if (Array.isArray(value))
-    return `[${value.map((each, index) => literal(each, `${at}[${index}]`)).join(',')}]`
+  if (Array.isArray(value)) {
+    const items: Array<string> = []
+    for (let index = 0; index < value.length; index++) {
+      items.push(Object.hasOwn(value, index) ? literal(value[index], `${at}[${index}]`) : '')
+    }
+    const trailing = value.length > 0 && !Object.hasOwn(value, value.length - 1) ? ',' : ''
+    return `[${items.join(',')}${trailing}]`
+  }
   if (typeof value === 'object' && isRecord(value))
     return `{${Object.entries(value)
       .map(([name, each]) => `${keyOf(name)}:${literal(each, `${at}.${name}`)}`)
       .join(',')}}`
-  throw new Error(`no literal writes the value at ${at} (${typeof value})`)
+  throw new UnprintableLiteralError(`no literal writes the value at ${at} (${typeof value})`)
 }
 
 /** The module that loads one definition with exactly the operators it calls, and exports the `Transition`. */
