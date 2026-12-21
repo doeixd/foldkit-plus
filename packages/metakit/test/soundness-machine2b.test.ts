@@ -515,14 +515,16 @@ describe('H3: Compile rekeys when copying a Keyed list into a target keyed by a 
     const ifDup = lowIf(dupPage, { useSku: false })
     expect(ifDup.ok).toBe(false)
 
-    // Also test Lowered.hold directly rekeying a structured KeyedTable into a scalar Keyed plan
+    // Also test Lowered.holdKeyed directly rekeying a structured KeyedTable into a scalar Keyed plan
     const StructuredRow = Schema.Struct({ id: Text.wellFormed, sku: Text.wellFormed })
     const ByTuple = Arr.keyed(
       StructuredRow,
       Key.by(r => [r.id, r.sku]),
     )
     const structTable = Keyed.make(ByTuple, [{ id: '1', sku: 'S1' }])
-    const rekeyed = Lowered.hold(structTable, { _tag: 'Keyed', field: 'sku' })
+    // @ts-expect-error `hold` takes a plan that holds no keyed list
+    expect(() => Lowered.hold(structTable, { _tag: 'Keyed', field: 'sku' })).toThrow(/holdKeyed/)
+    const rekeyed = Lowered.holdKeyed(structTable, { _tag: 'Keyed', field: 'sku' })
     expect(Lowered.isTable(rekeyed)).toBe(true)
     if (Lowered.isTable(rekeyed)) {
       expect(rekeyed.keyField).toBe('sku')

@@ -1500,6 +1500,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Plan` | type |
 | `Refusal` | class |
 | `Segment` | type |
+| `UnkeyedPlan` | type |
 | `Why` | type |
 | `add` | const |
 | `admitsOption` | const |

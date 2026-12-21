@@ -10,6 +10,7 @@ import { Option, Result, Schema } from 'effect'
 import { afterAll, describe, expect, it } from 'vitest'
 import { Arr, Bool, Eq, Expr, Num, Ord, Rec, Sets, Str, Transition } from '../src/index.js'
 import * as Compile from '../src/compile.js'
+import { unkeyedPlan } from '../src/compileScope.js'
 import * as Keyed from '../src/keyed.js'
 import * as Lowered from '../src/lowered.js'
 import * as Machine from '../src/machine.js'
@@ -935,6 +936,125 @@ describe(
     })
   },
 )
+
+// A plan holding a keyed list at each place a plan can hold one, beside the same place holding an Option.
+const keyedLeaf: Lowered.Plan = { _tag: 'Keyed', field: 'id' }
+const optionLeaf: Lowered.Plan = { _tag: 'Option' }
+const planShapes: ReadonlyArray<
+  readonly [string, (leaf: Lowered.Plan) => Lowered.Plan, unknown, unknown?]
+> = [
+  ['bare', leaf => leaf, []],
+  [
+    'under an absence',
+    leaf => ({ _tag: 'Absence', write: 'null', forms: ['null'], inner: leaf }),
+    [],
+  ],
+  ['inside an Option', leaf => ({ _tag: 'Option', inner: leaf }), { _tag: 'Some', value: [] }],
+  ['a tuple element', leaf => ({ _tag: 'Array', elements: [null, leaf] }), [0, []]],
+  ['every list element', leaf => ({ _tag: 'Array', rest: leaf }), [[]]],
+  ['a record field', leaf => ({ _tag: 'Fields', fields: [['xs', leaf]] }), { xs: [] }],
+  ['a record value', leaf => ({ _tag: 'Fields', fields: [], rest: leaf, known: [] }), { k: [] }],
+  [
+    'a variant',
+    leaf => ({
+      _tag: 'Variants',
+      tag: '_tag',
+      members: [['A', { _tag: 'Fields', fields: [['xs', leaf]] }]],
+    }),
+    { _tag: 'A', xs: [] },
+  ],
+  [
+    'the variant the state holds',
+    leaf => ({ _tag: 'ByVariant', at: ['phase'], tag: '_tag', members: [['A', leaf]] }),
+    [],
+    { phase: { _tag: 'A' } },
+  ],
+  // The walk takes the first member that changes the value, so the keyed one comes first.
+  ['a union member', leaf => ({ _tag: 'Union', members: [leaf, { _tag: 'Option' }] }), []],
+  [
+    'a keyed list in a row of an Option list',
+    leaf => ({
+      _tag: 'Option',
+      inner: { _tag: 'Array', rest: { _tag: 'Fields', fields: [['xs', leaf]] } },
+    }),
+    { _tag: 'Some', value: [{ xs: [] }] },
+  ],
+]
+
+describe('the printer prints `hold` for exactly the plans `hold` takes', () => {
+  for (const [name, shape, value, state] of planShapes) {
+    it(`a keyed list as ${name}`, () => {
+      const keyed = shape(keyedLeaf)
+      expect(Option.isNone(unkeyedPlan(keyed))).toBe(true)
+      // @ts-expect-error `hold` takes a plan that holds no keyed list
+      expect(() => Lowered.hold(value, keyed, state)).toThrow(/holdKeyed/)
+      expect(() => Lowered.holdKeyed(value, keyed, state)).not.toThrow()
+      const plain = unkeyedPlan(shape(optionLeaf))
+      expect(Option.isSome(plain)).toBe(true)
+      if (Option.isSome(plain)) {
+        expect(plain.value).toEqual(shape(optionLeaf))
+        expect(() => Lowered.hold(value, plain.value, state)).not.toThrow()
+      }
+    })
+  }
+})
+
+/** A copy of `b` onto `a` stepped by its lowered module and as it is, over seeded states. */
+const copies = async <S>(
+  compiled: (state: S, input: object) => Outcome,
+  make: (random: Random) => S,
+) => {
+  const lowered = await printed(compiled)
+  for (const seed of SEEDS) {
+    const random = seeded(seed)
+    for (let step = 0; step < 20; step++) {
+      const state = make(random)
+      agree(lowered(state, {}), compiled(state, {}), state, `seed ${seed} step ${step}`)
+    }
+  }
+}
+const pageRows = (random: Random) => Lowered.keyed('id', heldRows(random))
+
+describe('a lowered copy of a keyed list held inside an Option, a nullable field or a record value', () => {
+  it('inside an Option', async () => {
+    const State = Schema.Struct({ a: Schema.Option(Rows), b: Schema.Option(Rows) })
+    const Copy = Transition.make({
+      state: State,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.a, state.b)],
+    })
+    // A page holds an Option in its plain shape.
+    await copies(Compile.transition(Copy), (random): Compile.Held<typeof State.Type> => ({
+      a: { _tag: 'Some', value: pageRows(random) },
+      b: random() < 0.3 ? { _tag: 'None' } : { _tag: 'Some', value: pageRows(random) },
+    }))
+  })
+
+  it('in a nullable field', async () => {
+    const State = Schema.Struct({ a: Schema.NullOr(Rows), b: Schema.NullOr(Rows) })
+    const Copy = Transition.make({
+      state: State,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.a, state.b)],
+    })
+    await copies(Compile.transition(Copy), (random): Compile.Held<typeof State.Type> => ({
+      a: null,
+      b: random() < 0.3 ? null : pageRows(random),
+    }))
+  })
+
+  // A keyed list as a record's value is printed by no lowering (the state check has no plain
+  // form), so the plan table above holds that place.
+  it('as a record value, which no lowering prints', () => {
+    const State = Schema.Struct({ a: Schema.Record(Schema.String, Rows) })
+    const Clear = Transition.make({
+      state: State,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.a, {})],
+    })
+    expect(() => Compile.source(Compile.transition(Clear))).toThrow(/no plain form/)
+  })
+})
 
 describe('a lowered expression agrees with evaluation', () => {
   it.each([

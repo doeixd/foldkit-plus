@@ -14,16 +14,50 @@ const lower = '../src/compileLower.ts'
 const node = '../src/compileNode.ts'
 const compileRows = '../src/compileRows.ts'
 const table = '../src/keyedTable.ts'
+const scope = '../src/compileScope.ts'
 
 export default [
+  // Each: the printer then sends a keyed list's plan to `hold`, which holds no table.
   {
-    // The printer then sends a keyed list's plan to `hold`, which holds no table.
     name: 'a plan whose keyed list sits in a field is read as holding none',
     edits: [
       {
-        file: hold,
-        find: '      return plan.fields.some(([, inner]) => holdsKeyed(inner)) || holdsKeyed(plan.rest)',
-        replace: '      return false',
+        file: scope,
+        find: 'Option.all({ fields: members(plan.fields), rest: optional(plan.rest) })',
+        replace: 'Option.all({ fields: Option.some(plan.fields), rest: optional(plan.rest) })',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a plan whose keyed list is a record value is read as holding none',
+    edits: [
+      {
+        file: scope,
+        find: 'Option.all({ fields: members(plan.fields), rest: optional(plan.rest) })',
+        replace: 'Option.all({ fields: members(plan.fields), rest: Option.some(plan.rest) })',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a plan whose keyed list sits inside an Option or an absence is read as holding none',
+    edits: [
+      {
+        file: scope,
+        find: 'return Option.map(optional(plan.inner), inner => ({ ...plan, inner }))',
+        replace: 'return Option.some(plan)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a plan whose keyed list sits in a variant is read as holding none',
+    edits: [
+      {
+        file: scope,
+        find: 'return Option.map(members(plan.members), each => ({ ...plan, members: each }))',
+        replace: 'return Option.some(plan)',
       },
     ],
     tests,

@@ -4,9 +4,9 @@
  * written, and `refuse`, which throws the `LowerUnsupportedError` of a part
  * no plain code is written for.
  */
+import { Option } from 'effect'
 import * as J from './compileJs.js'
 import type * as Lowered from './lowered.js'
-import { holdsKeyed } from './loweredHold.js'
 import type * as LoweredStructured from './loweredStructured.js'
 import type * as Node from './node.js'
 import { refusal, type PassMeta } from './passes/error.js'
@@ -101,9 +101,60 @@ const helper = (unit: Unit, key: string, make: () => J.Js): J.Js => {
   return J.name(name)
 }
 
-/** The runtime's hold of `plan`: `holdKeyed` where it holds a keyed list, else `hold`, so a page that holds none imports no table. */
+/**
+ * `plan` rebuilt as the `UnkeyedPlan` `hold` takes, part by part, so the
+ * checker sees every part read (a part left unread keeps the type `Plan`, which
+ * does not fit); none where a keyed list sits anywhere in it.
+ */
+export const unkeyedPlan = (plan: Lowered.Plan): Option.Option<Lowered.UnkeyedPlan> => {
+  const optional = (
+    inner: Lowered.Plan | undefined,
+  ): Option.Option<Lowered.UnkeyedPlan | undefined> =>
+    inner === undefined ? Option.some(undefined) : unkeyedPlan(inner)
+  const members = <At>(entries: ReadonlyArray<readonly [At, Lowered.Plan]>) =>
+    Option.all(
+      entries.map(([at, inner]) => Option.map(unkeyedPlan(inner), each => [at, each] as const)),
+    )
+  switch (plan._tag) {
+    case 'Keyed':
+      return Option.none()
+    case 'Absence':
+    case 'Option':
+      return Option.map(optional(plan.inner), inner => ({ ...plan, inner }))
+    case 'Array':
+      return Option.map(
+        Option.all({
+          elements:
+            plan.elements === undefined
+              ? Option.some(undefined)
+              : Option.all(
+                  plan.elements.map(each =>
+                    each === null ? Option.some(null) : unkeyedPlan(each),
+                  ),
+                ),
+          rest: optional(plan.rest),
+        }),
+        parts => ({ ...plan, ...parts }),
+      )
+    case 'Fields':
+      return Option.map(
+        Option.all({ fields: members(plan.fields), rest: optional(plan.rest) }),
+        parts => ({ ...plan, ...parts }),
+      )
+    case 'Variants':
+    case 'ByVariant':
+      return Option.map(members(plan.members), each => ({ ...plan, members: each }))
+    case 'Union':
+      return Option.map(Option.all(plan.members.map(unkeyedPlan)), each => ({
+        ...plan,
+        members: each,
+      }))
+  }
+}
+
+/** The runtime's hold of `plan`: `hold` where it is an `UnkeyedPlan`, else `holdKeyed`, so a page that holds no keyed list imports no table. */
 export const useHold = (unit: Unit, plan: Lowered.Plan): J.Js =>
-  use(unit, holdsKeyed(plan) ? 'holdKeyed' : 'hold')
+  use(unit, Option.isSome(unkeyedPlan(plan)) ? 'hold' : 'holdKeyed')
 
 /** Ensures `v` is held as a scalar `KeyedTable` keyed by `f`, rebuilding plain arrays (or tables keyed differently) via `keyed`. */
 export const holdKeyedHelper = (unit: Unit): J.Js =>

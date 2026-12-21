@@ -229,6 +229,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the writer`s plan leaves out an own symbol key its place does not declare, as it left out a name (rows `Relation.withRows` attaches); a value holding one is outside `covers`, which a kept proof is about, and no literal the checker or the solver asks holds one (a literal refuses it): no stored answer changes',
       },
+      {
+        version: '+prove@7 1',
+        hash: '512d109e6258d184c83bc728b452fd8c0bc6969a9d9920985cc3efbc6f9676a2',
+        unchanged:
+          'the hold`s plan type is split (`PlanOf`, `Plan`, `UnkeyedPlan`, so `hold` takes no keyed plan by type) and the printer chooses `hold` by `unkeyedPlan`, which rebuilds a plan as an `UnkeyedPlan`, in place of `holdsKeyed`; both answer by the same recursion over the plan, so every lowering prints and holds as before: no stored answer changes',
+      },
     ],
   },
   {
@@ -373,6 +379,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'cc178e7955ebd5d13ae06575ba233a7e80c0a6e60bc308321020c5da532df0bb',
         unchanged:
           'the runtime`s `hold` leaves out an own symbol key a closed plan does not declare, as the writer`s plan does; a page imports the runtime and prints the same plan (`namesOf` names the same keys), so a kept lowering`s text is unchanged and runs the new `hold`: no stored answer changes',
+      },
+      {
+        version: '2,3,2,3,2 metakit/lowered@2 metakit/lowered-structured@1 3',
+        hash: 'fc0c41ecb9c2de7f0739f7ed70159a4ddf1d641489212c4c7dfdf1a9507b1854',
+        unchanged:
+          'the hold`s plan type is split (`PlanOf`, `Plan`, `UnkeyedPlan`, so `hold` takes no keyed plan by type) and the printer chooses `hold` by `unkeyedPlan`, which rebuilds a plan as an `UnkeyedPlan`, in place of `holdsKeyed`; both answer by the same recursion over the plan, so every lowering prints and holds as before: no stored answer changes',
       },
     ],
   },

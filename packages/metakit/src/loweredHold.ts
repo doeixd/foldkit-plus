@@ -3,8 +3,8 @@
  * `Option` rebuilt, each `null` stored as the absence its place admits, a key
  * the struct does not declare left out. A plan that holds a keyed list is
  * held by `holdKeyed` (`loweredRows.ts`), which hands this walk the table's
- * code (`KeyedHolding`); the printer calls `hold` for every other plan, so a
- * page that holds no keyed list keeps none of it.
+ * code (`KeyedHolding`); `hold` takes only an `UnkeyedPlan`, so a page that
+ * holds no keyed list keeps none of it.
  */
 import { ABSENT, isRefusal, Refusal } from './loweredBase.js'
 import { storedPlace } from './loweredPlaces.js'
@@ -15,29 +15,29 @@ import { ownKeys } from './platform.js'
 import type { KeyedTable } from './keyedTable.js'
 
 /**
- * Where a written value holds keyed lists or plain `Option`s, as `writeHolds.ts`
- * plans it and a lowering prints it: an `Option`, a `Keyed` list (with optional
- * row plan), an `Array`/tuple, a record's `Fields` (including index signatures),
- * a tagged union's `Variants`, a `ByVariant` dispatch against state, or a `Union`.
+ * Where a written value holds plain `Option`s, and `Keyed` lists where `K` is
+ * `KeyedPlan`: an `Option`, an `Array`/tuple, a record's `Fields` (including
+ * index signatures), a tagged union's `Variants`, a `ByVariant` dispatch
+ * against state, or a `Union`.
  */
-export type Plan =
+export type PlanOf<K> =
   | {
       readonly _tag: 'Absence'
       readonly write: 'none' | 'null' | 'omit' | 'undefined' | 'refused'
       readonly forms: ReadonlyArray<'none' | 'null' | 'omitted' | 'undefined'>
-      readonly inner?: Plan | undefined
+      readonly inner?: PlanOf<K> | undefined
     }
-  | { readonly _tag: 'Option'; readonly inner?: Plan | undefined }
-  | { readonly _tag: 'Keyed'; readonly field: string; readonly row?: Plan | undefined }
+  | { readonly _tag: 'Option'; readonly inner?: PlanOf<K> | undefined }
+  | K
   | {
       readonly _tag: 'Array'
-      readonly elements?: ReadonlyArray<Plan | null> | undefined
-      readonly rest?: Plan | undefined
+      readonly elements?: ReadonlyArray<PlanOf<K> | null> | undefined
+      readonly rest?: PlanOf<K> | undefined
     }
   | {
       readonly _tag: 'Fields'
-      readonly fields: ReadonlyArray<readonly [string, Plan]>
-      readonly rest?: Plan | undefined
+      readonly fields: ReadonlyArray<readonly [string, PlanOf<K>]>
+      readonly rest?: PlanOf<K> | undefined
       readonly known?: ReadonlyArray<string> | undefined
       /** A key outside `known` is one the struct does not declare: the write leaves it out. */
       readonly closed?: true | undefined
@@ -45,17 +45,28 @@ export type Plan =
   | {
       readonly _tag: 'Variants'
       readonly tag: string
-      readonly members: ReadonlyArray<readonly [unknown, Plan]>
+      readonly members: ReadonlyArray<readonly [unknown, PlanOf<K>]>
     }
   | {
       readonly _tag: 'ByVariant'
       readonly at: ReadonlyArray<string>
       readonly tag: string
-      readonly members: ReadonlyArray<readonly [unknown, Plan]>
+      readonly members: ReadonlyArray<readonly [unknown, PlanOf<K>]>
     }
-  | { readonly _tag: 'Union'; readonly members: ReadonlyArray<Plan> }
+  | { readonly _tag: 'Union'; readonly members: ReadonlyArray<PlanOf<K>> }
 
-export type KeyedPlan = Extract<Plan, { readonly _tag: 'Keyed' }>
+/** A keyed list's place in a plan: the field its rows are found by, and the plan of each row. */
+export interface KeyedPlan {
+  readonly _tag: 'Keyed'
+  readonly field: string
+  readonly row?: Plan | undefined
+}
+
+/** Where a written value holds keyed lists or plain `Option`s, as `writeHolds.ts` plans it and a lowering prints it; `holdKeyed` holds it. */
+export type Plan = PlanOf<KeyedPlan>
+
+/** A plan that holds no keyed list anywhere, which `hold` takes. */
+export type UnkeyedPlan = PlanOf<never>
 
 /** The walk's step into a part of the written value, which a keyed list's rows take too. */
 export type HoldAt = (
@@ -81,30 +92,9 @@ export interface KeyedHolding {
   ) => unknown
 }
 
-/** Whether `plan` holds a keyed list anywhere: then the printer calls `holdKeyed`, not `hold`. */
-export const holdsKeyed = (plan: Plan | null | undefined): boolean => {
-  if (plan === undefined || plan === null) return false
-  switch (plan._tag) {
-    case 'Keyed':
-      return true
-    case 'Absence':
-    case 'Option':
-      return holdsKeyed(plan.inner)
-    case 'Array':
-      return (plan.elements ?? []).some(holdsKeyed) || holdsKeyed(plan.rest)
-    case 'Fields':
-      return plan.fields.some(([, inner]) => holdsKeyed(inner)) || holdsKeyed(plan.rest)
-    case 'Variants':
-    case 'ByVariant':
-      return plan.members.some(([, inner]) => holdsKeyed(inner))
-    case 'Union':
-      return plan.members.some(holdsKeyed)
-  }
-}
-
-/** A keyed list met by `hold`, which the printer sends to `holdKeyed`: a fault of the printer, not of the value. */
+/** A keyed list met by `hold`, whose type admits none: a caller outside the types handed it one. */
 const unkeyed = (): never => {
-  throw new Error('[metakit] hold met a keyed list: a plan that holds one is printed to holdKeyed')
+  throw new Error('[metakit] hold met a keyed list: a plan that holds one is held by holdKeyed')
 }
 
 /** What `value` holds where it is a page's plain Option (null for a `None`), or `value` itself. */
@@ -409,7 +399,7 @@ export const holdWith = (
 /** `value` with each `Option` and absence of `plan` held in its page shape, as `Transition.step` holds it; a plan holding a keyed list is held by `holdKeyed`. */
 export const hold = (
   value: unknown,
-  plan: Plan,
+  plan: UnkeyedPlan,
   state?: unknown,
   target?: ReadonlyArray<string>,
 ): unknown => holdWith(undefined, value, plan, state, target)
