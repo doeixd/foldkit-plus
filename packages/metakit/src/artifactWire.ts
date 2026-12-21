@@ -35,6 +35,12 @@ export const boundJson = (
   const maxJsonValues = Math.max(limits.maxNodes * 32, 512)
   let visited = 0
   let failure: ArtifactLimitError | ArtifactDecodeError | undefined
+  let lastHeight = 0
+  const active = new Set<object>()
+  const memo = new Map<
+    object,
+    { readonly value: unknown; readonly cost: number; readonly height: number }
+  >()
   const fail = (err: ArtifactLimitError | ArtifactDecodeError): undefined => {
     failure ??= err
     return undefined
@@ -60,6 +66,8 @@ export const boundJson = (
     return true
   }
   const visit = (at: unknown, depth: number): unknown => {
+    const startVisited = visited
+    lastHeight = 0
     visited++
     if (visited > maxJsonValues) {
       return fail(new ArtifactLimitError({ kind: 'nodes', limit: maxJsonValues, actual: visited }))
@@ -77,105 +85,150 @@ export const boundJson = (
       return at
     }
     if (at === null || typeof at !== 'object') return at
-    if (depth > limits.maxDepth) {
-      return fail(new ArtifactLimitError({ kind: 'depth', limit: limits.maxDepth, actual: depth }))
-    }
-    let isArr: boolean
-    try {
-      isArr = Array.isArray(at)
-    } catch {
-      return unreadable()
-    }
-    if (isArr) {
-      let rawLength: unknown
-      try {
-        rawLength = Reflect.get(at, 'length')
-      } catch {
-        return unreadable()
-      }
-      if (typeof rawLength !== 'number' || !Number.isSafeInteger(rawLength) || rawLength < 0) {
-        return unreadable()
-      }
-      if (rawLength > maxJsonValues - visited) {
-        return fail(
-          new ArtifactLimitError({
-            kind: 'nodes',
-            limit: maxJsonValues,
-            actual: visited + rawLength,
-          }),
-        )
-      }
-      const out: Array<unknown> = []
-      for (let i = 0; i < rawLength; i++) {
-        let item: unknown
-        try {
-          item = Reflect.get(at, i)
-        } catch {
-          return unreadable()
-        }
-        const copied = visit(item, depth + 1)
-        if (failure !== undefined) return undefined
-        out.push(copied)
-      }
-      return out
-    }
-    let plain: boolean
-    try {
-      plain = isPlainObject(at)
-    } catch {
-      return unreadable()
-    }
-    if (!plain) {
+    if (active.has(at)) {
       return fail(
         new ArtifactDecodeError({
           phase: 'schema',
           path: '$',
-          detail: 'non-plain object is not valid wire JSON',
+          detail: 'cyclic wire value is not valid JSON',
         }),
       )
     }
-    let keys: ReadonlyArray<string>
-    try {
-      keys = Object.keys(at)
-    } catch {
-      return unreadable()
-    }
-    const out: Record<string, unknown> = {}
-    const isRoot = depth === from
-    if (isRoot && presetCodecVersion) {
-      if (!checkString('codecVersion')) return undefined
-      visited++
+    const cached = memo.get(at)
+    if (cached !== undefined) {
+      if (depth + cached.height > limits.maxDepth) {
+        return fail(
+          new ArtifactLimitError({
+            kind: 'depth',
+            limit: limits.maxDepth,
+            actual: depth + cached.height,
+          }),
+        )
+      }
+      visited += cached.cost - 1
       if (visited > maxJsonValues) {
         return fail(
           new ArtifactLimitError({ kind: 'nodes', limit: maxJsonValues, actual: visited }),
         )
       }
-      Object.defineProperty(out, 'codecVersion', {
-        value: CODEC_VERSION,
-        enumerable: true,
-        writable: true,
-        configurable: true,
-      })
+      lastHeight = cached.height
+      return cached.value
     }
-    for (const key of keys) {
-      if (isRoot && presetCodecVersion && key === 'codecVersion') continue
-      if (!checkString(key)) return undefined
-      let field: unknown
+    if (depth > limits.maxDepth) {
+      return fail(new ArtifactLimitError({ kind: 'depth', limit: limits.maxDepth, actual: depth }))
+    }
+    active.add(at)
+    try {
+      const finish = (out: unknown, height: number, cacheable = true): unknown => {
+        if (failure === undefined && cacheable) {
+          memo.set(at, { value: out, cost: visited - startVisited, height })
+        }
+        lastHeight = height
+        return out
+      }
+      let isArr: boolean
       try {
-        field = (at as Readonly<Record<string, unknown>>)[key]
+        isArr = Array.isArray(at)
       } catch {
         return unreadable()
       }
-      const copied = visit(field, depth + 1)
-      if (failure !== undefined) return undefined
-      Object.defineProperty(out, key, {
-        value: copied,
-        enumerable: true,
-        writable: true,
-        configurable: true,
-      })
+      if (isArr) {
+        let rawLength: unknown
+        try {
+          rawLength = Reflect.get(at, 'length')
+        } catch {
+          return unreadable()
+        }
+        if (typeof rawLength !== 'number' || !Number.isSafeInteger(rawLength) || rawLength < 0) {
+          return unreadable()
+        }
+        if (rawLength > maxJsonValues - visited) {
+          return fail(
+            new ArtifactLimitError({
+              kind: 'nodes',
+              limit: maxJsonValues,
+              actual: visited + rawLength,
+            }),
+          )
+        }
+        const out: Array<unknown> = []
+        let height = 0
+        for (let i = 0; i < rawLength; i++) {
+          let item: unknown
+          try {
+            item = Reflect.get(at, i)
+          } catch {
+            return unreadable()
+          }
+          const copied = visit(item, depth + 1)
+          if (failure !== undefined) return undefined
+          if (item !== null && typeof item === 'object') height = Math.max(height, lastHeight + 1)
+          out.push(copied)
+        }
+        return finish(out, height)
+      }
+      let plain: boolean
+      try {
+        plain = isPlainObject(at)
+      } catch {
+        return unreadable()
+      }
+      if (!plain) {
+        return fail(
+          new ArtifactDecodeError({
+            phase: 'schema',
+            path: '$',
+            detail: 'non-plain object is not valid wire JSON',
+          }),
+        )
+      }
+      let keys: ReadonlyArray<string>
+      try {
+        keys = Object.keys(at)
+      } catch {
+        return unreadable()
+      }
+      const out: Record<string, unknown> = {}
+      let height = 0
+      const isRoot = depth === from
+      if (isRoot && presetCodecVersion) {
+        if (!checkString('codecVersion')) return undefined
+        visited++
+        if (visited > maxJsonValues) {
+          return fail(
+            new ArtifactLimitError({ kind: 'nodes', limit: maxJsonValues, actual: visited }),
+          )
+        }
+        Object.defineProperty(out, 'codecVersion', {
+          value: CODEC_VERSION,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        })
+      }
+      for (const key of keys) {
+        if (isRoot && presetCodecVersion && key === 'codecVersion') continue
+        if (!checkString(key)) return undefined
+        let field: unknown
+        try {
+          field = (at as Readonly<Record<string, unknown>>)[key]
+        } catch {
+          return unreadable()
+        }
+        const copied = visit(field, depth + 1)
+        if (failure !== undefined) return undefined
+        if (field !== null && typeof field === 'object') height = Math.max(height, lastHeight + 1)
+        Object.defineProperty(out, key, {
+          value: copied,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        })
+      }
+      return finish(out, height, !(isRoot && presetCodecVersion))
+    } finally {
+      active.delete(at)
     }
-    return out
   }
   const copied = visit(value, from)
   return failure === undefined ? Effect.succeed(copied) : Effect.fail(failure)

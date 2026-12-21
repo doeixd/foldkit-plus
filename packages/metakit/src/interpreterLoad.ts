@@ -9,7 +9,7 @@
 import { Data, Option, Result } from 'effect'
 import { heldAbsence, type AbsenceForms } from './absenceWrite.js'
 import { refName } from './artifactOpRef.js'
-import type { ArtifactEntry } from './artifactSchema.js'
+import type { ArtifactEntry, PortableLiteral } from './artifactSchema.js'
 import type { PortableAbsence, PortableTransitionBundle, WriteRequirement } from './bundleSchema.js'
 import { effectOptions } from './effectOptions.js'
 import type * as Lowered from './loweredBase.js'
@@ -28,7 +28,7 @@ import type {
 } from './transitionShape.js'
 import { recorded } from './transitionRecorded.js'
 import { Origin, Refused, Why } from './transitionStep.js'
-import type { Check, PortableCheck } from './valueCheck.js'
+import type { Check, PortableCheck, Rule } from './valueCheck.js'
 import type { WholeCheck, WholeFailure } from './wholeCheck.js'
 import type { HoldPlan, WriteHolds } from './writeHolds.js'
 
@@ -140,6 +140,77 @@ const refusedOf = (why: Lowered.Why): Refused => {
 
 const Failure = /* @__PURE__ */ Data.taggedEnum<WholeFailure>()
 const host = /* @__PURE__ */ hostStages(effectOptions)
+
+const cloneRules = (rules: ReadonlyArray<Rule>): ReadonlyArray<Rule> =>
+  Object.freeze(rules.map(rule => Object.freeze({ ...rule })))
+
+/** Deep-clone and freeze a `Check` / `PortableCheck` so caller mutations after `load` cannot affect admission. */
+const cloneCheck = <T extends Check>(check: T): T => {
+  switch (check._tag) {
+    case 'Anything':
+      return Object.freeze({ _tag: 'Anything' }) as T
+    case 'Literals':
+      return Object.freeze({ _tag: 'Literals', values: Object.freeze([...check.values]) }) as T
+    case 'Number':
+      return Object.freeze({ _tag: 'Number', rules: cloneRules(check.rules) }) as T
+    case 'Text':
+      return Object.freeze({ _tag: 'Text', rules: cloneRules(check.rules) }) as T
+    case 'Struct':
+      return Object.freeze({
+        _tag: 'Struct',
+        fields: Object.freeze(
+          check.fields.map(field =>
+            Object.freeze({
+              name: field.name,
+              check: cloneCheck(field.check),
+              optional: field.optional,
+            }),
+          ),
+        ),
+      }) as T
+    case 'List':
+      return Object.freeze({
+        _tag: 'List',
+        ...(check.keyed === undefined ? {} : { keyed: check.keyed }),
+        ...(check.selected === undefined ? {} : { selected: check.selected }),
+        elements: Object.freeze(
+          check.elements.map(element =>
+            Object.freeze({ check: cloneCheck(element.check), optional: element.optional }),
+          ),
+        ),
+        rest: Object.freeze(check.rest.map(cloneCheck)),
+        rules: cloneRules(check.rules),
+      }) as T
+    case 'Union':
+      return Object.freeze({
+        _tag: 'Union',
+        members: Object.freeze(check.members.map(cloneCheck)),
+      }) as T
+    case 'Option':
+      return Object.freeze({ _tag: 'Option', value: cloneCheck(check.value) }) as T
+    case 'Set':
+      return Object.freeze({ _tag: 'Set', element: cloneCheck(check.element) }) as T
+    case 'Tested':
+      return Object.freeze({ _tag: 'Tested', test: check.test }) as T
+    default:
+      return check satisfies never
+  }
+}
+
+const cloneLiteral = (value: PortableLiteral): PortableLiteral => {
+  if (value === null || typeof value !== 'object') return value
+  if (Array.isArray(value)) return Object.freeze(value.map(cloneLiteral))
+  const out: Record<string, PortableLiteral> = {}
+  for (const key of Object.keys(value)) {
+    Object.defineProperty(out, key, {
+      value: cloneLiteral((value as Readonly<Record<string, PortableLiteral>>)[key]!),
+      enumerable: true,
+      writable: false,
+      configurable: false,
+    })
+  }
+  return Object.freeze(out)
+}
 
 /** `check` with any `Tested` replaced by `Anything`, so `taken` and `decoded` can walk its structure without Schema. */
 const copyGuideOf = (check: Check): PortableCheck => {
@@ -278,18 +349,23 @@ const variantOf = (
   requires: ReadonlyArray<WriteRequirement>,
 ): VariantWrite => {
   // A requirement's slot is `['state', ...at, tag]`; `Present` the step refuses by itself.
-  const place = (slot: ReadonlyArray<string>) => ({ at: slot.slice(1, -1), tag: slot.at(-1)! })
+  const place = (slot: ReadonlyArray<string>) =>
+    Object.freeze({ at: Object.freeze(slot.slice(1, -1)), tag: slot.at(-1)! })
   const variants = requires.filter(
     (each): each is Extract<WriteRequirement, { readonly _tag: 'Variant' }> =>
       each._tag === 'Variant',
   )
   const kept = requires.find(each => each._tag === 'KeepsTag')
   return {
-    checks: variants.map(each => ({
-      ...place(each.slot),
-      field: target[each.slot.length - 2]!,
-      allowed: each.allowed,
-    })),
+    checks: Object.freeze(
+      variants.map(each =>
+        Object.freeze({
+          ...place(each.slot),
+          field: target[each.slot.length - 2]!,
+          allowed: Object.freeze([...each.allowed]),
+        }),
+      ),
+    ),
     tagWrite: Option.map(Option.fromUndefinedOr(kept), each => place(each.slot)),
   }
 }
@@ -303,11 +379,15 @@ type Builders = {
 }
 
 const builders: Builders = {
-  Lit: ({ value }) => Result.succeed(Node.Lit({ value })),
+  Lit: ({ value }) => Result.succeed(Node.Lit({ value: cloneLiteral(value) })),
   // A trusted step reads a path by its segments and the forms the bundle carries; no Schema is needed.
   Path: ({ segments, forms }) =>
     Result.succeed(
-      Node.Path({ segments, ast: Option.none(), ...(forms === undefined ? {} : { forms }) }),
+      Node.Path({
+        segments: Object.freeze([...segments]),
+        ast: Option.none(),
+        ...(forms === undefined ? {} : { forms: Object.freeze([...forms]) }),
+      }),
     ),
   Call: ({ op, args }, at, operator) =>
     Result.map(operator(refName(op)), found => Node.Call({ op: found, args: args.map(at) })),
@@ -348,15 +428,15 @@ export const load = <State, Input, Emit, Supplied>(
     Array.isArray(rawKeeps)
       ? Object.freeze(
           Array.from(rawKeeps, entry =>
-            Object.freeze({ at: Object.freeze([...entry.at]), check: entry.check }),
+            Object.freeze({ at: Object.freeze([...entry.at]), check: cloneCheck(entry.check) }),
           ),
         )
       : []
   if (kept.length === 0) return Result.fail(new MissingAdmission())
   const rawAccepts = definition.accepts
   const accepts: Accepts = Object.freeze({
-    input: rawAccepts.input,
-    supplied: rawAccepts.supplied,
+    input: cloneCheck(rawAccepts.input),
+    supplied: cloneCheck(rawAccepts.supplied),
   })
   const given = new Map(operators.map(op => [nameOf(op), op] as const))
   const operator = (name: string) =>

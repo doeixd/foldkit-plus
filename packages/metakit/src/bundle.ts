@@ -7,10 +7,16 @@
  * `docs/bundles.md`; this module writes one and `bundleDecode.ts` reads one.
  */
 import { Effect, Option, Result, Schema, type SchemaAST } from 'effect'
-import { measureTable } from './artifactEntry.js'
+import { boundStrings, literalSize, measureTable } from './artifactEntry.js'
 import { hashTable } from './artifactCalls.js'
 import { jsonOf, type NodeTable } from './artifactTable.js'
-import { CODEC_VERSION, type PortableLiteral } from './artifactSchema.js'
+import {
+  ArtifactDecodeError,
+  ArtifactLimitError,
+  CODEC_VERSION,
+  type ArtifactLimits,
+  type PortableLiteral,
+} from './artifactSchema.js'
 import { boundJson } from './artifactWire.js'
 import {
   BundleRefusedError,
@@ -107,12 +113,170 @@ const assemble = (
     return { table, slots }
   })
 
-/** Run the decoder's bounds on what the encoder wrote, so each accepts what the other does. */
+/** Shared interface-size ceiling applied by both bundle encoder and decoder. */
+export const bundleInterfaceLimit = (maxNodes: number): number => Math.max(maxNodes * 32, 256)
+
+/** Check bundle-level slot, write, emit, and interface size limits consistently across encode and decode. */
+const checkBundleMetadataLimits = (
+  bundle: PortableBundle,
+  limits: ArtifactLimits,
+): Effect.Effect<void, ArtifactLimitError> => {
+  if (bundle.slots.length > limits.maxNodes) {
+    return Effect.fail(
+      new ArtifactLimitError({
+        kind: 'nodes',
+        limit: limits.maxNodes,
+        actual: bundle.slots.length,
+      }),
+    )
+  }
+  if (bundle._tag === 'Transition') {
+    if (bundle.writes.length > limits.maxNodes) {
+      return Effect.fail(
+        new ArtifactLimitError({
+          kind: 'nodes',
+          limit: limits.maxNodes,
+          actual: bundle.writes.length,
+        }),
+      )
+    }
+    if (bundle.emits.length > limits.maxNodes) {
+      return Effect.fail(
+        new ArtifactLimitError({
+          kind: 'nodes',
+          limit: limits.maxNodes,
+          actual: bundle.emits.length,
+        }),
+      )
+    }
+    const maxInterfaceSize = bundleInterfaceLimit(limits.maxNodes)
+    const interfaceSize =
+      literalSize(bundle.state).size +
+      literalSize(bundle.input).size +
+      literalSize(bundle.supplied).size
+    if (interfaceSize > maxInterfaceSize) {
+      return Effect.fail(
+        new ArtifactLimitError({
+          kind: 'nodes',
+          limit: maxInterfaceSize,
+          actual: interfaceSize,
+        }),
+      )
+    }
+  }
+  return Effect.void
+}
+
+/**
+ * Snapshot caller-supplied `{ env, profile }` once into frozen plain data objects so
+ * neither `decodeBundle` nor `decodeLoadable` re-observes caller getters after validation.
+ */
+export const snapshotBundleOptions = <Shape extends Readonly<Record<string, Schema.Top>>>(options: {
+  readonly env: Shape
+  readonly profile: ReadinessProfile
+}): Effect.Effect<
+  { readonly env: Shape; readonly profile: ReadinessProfile },
+  ArtifactDecodeError
+> => {
+  try {
+    const rawEnv = options.env
+    const rawProfile = options.profile
+    if (
+      rawEnv === null ||
+      typeof rawEnv !== 'object' ||
+      rawProfile === null ||
+      typeof rawProfile !== 'object'
+    ) {
+      return Effect.fail(
+        new ArtifactDecodeError({
+          phase: 'schema',
+          path: '$',
+          detail: 'decode options must provide env and profile objects',
+        }),
+      )
+    }
+    const env: Record<string, Schema.Top> = {}
+    for (const key of Object.keys(rawEnv)) {
+      Object.defineProperty(env, key, {
+        value: rawEnv[key],
+        enumerable: true,
+        writable: false,
+        configurable: false,
+      })
+    }
+    Object.freeze(env)
+    const rawLimits = rawProfile.limits
+    const limits = Object.freeze({
+      maxDepth: rawLimits.maxDepth,
+      maxNodes: rawLimits.maxNodes,
+      maxStringLength: rawLimits.maxStringLength,
+    })
+    const profile: ReadinessProfile = Object.freeze({
+      _tag: rawProfile._tag,
+      id: rawProfile.id,
+      operators: Object.freeze([...rawProfile.operators]),
+      nodes: Object.freeze([...rawProfile.nodes]),
+      limits,
+    })
+    // cast: `env` holds the exact own enumerable keys and Schema values read from `rawEnv`.
+    return Effect.succeed({ env: env as Shape, profile })
+  } catch {
+    return Effect.fail(
+      new ArtifactDecodeError({ phase: 'schema', path: '$', detail: 'unreadable decode options' }),
+    )
+  }
+}
+
+/** Refusals for recorded-only admission obligations that a bundle has no field to state. */
+const recordedAdmissionRefusals = (
+  transition: Pick<Transition<unknown, unknown, unknown, unknown, unknown>, 'keeps'>,
+): ReadonlyArray<Refusal> => {
+  const rec = transition.keeps.recorded
+  return [
+    ...(Option.isSome(rec.input)
+      ? [
+          {
+            at: 'input',
+            reason: 'accepts' as const,
+            detail:
+              'the transition carries recorded input admission beyond its live input Schema, which a bundle cannot state',
+          },
+        ]
+      : []),
+    ...(Option.isSome(rec.supplied)
+      ? [
+          {
+            at: 'supplied',
+            reason: 'accepts' as const,
+            detail:
+              'the transition carries recorded supplied admission beyond its live supplied Schema, which a bundle cannot state',
+          },
+        ]
+      : []),
+    ...(Option.isSome(rec.state)
+      ? rec.state.value.owners.map(({ at }) => ({
+          at: at.length === 0 ? 'state' : formatPath(['state', ...at]),
+          reason: 'accepts' as const,
+          detail:
+            'the transition carries recorded state admission beyond its live state Schema, which a bundle cannot state',
+        }))
+      : []),
+  ]
+}
+
+/** Run the decoder's exact bounds on what the encoder wrote, so each accepts what the other does. */
 const sealed = <B extends PortableBundle>(bundle: B, profile: ReadinessProfile) =>
-  Effect.as(
-    Effect.andThen(boundJson(bundle, profile.limits), measureTable(bundle.nodes, profile.limits)),
-    bundle,
-  )
+  Effect.gen(function* () {
+    yield* boundJson(
+      bundle,
+      { ...profile.limits, maxStringLength: Math.max(profile.limits.maxStringLength, 80) },
+      -3,
+    )
+    yield* checkBundleMetadataLimits(bundle, profile.limits)
+    yield* boundStrings(bundle.nodes, profile.limits.maxStringLength)
+    yield* measureTable(bundle.nodes, profile.limits)
+    return bundle
+  })
 
 /**
  * Write `expr` as a bundle of `profile` (`Language.safeIntK3`), its paths
@@ -224,6 +388,11 @@ export const encodeTransitionBundle = <State, Input, Emit, Supplied, InputServic
       reason: 'slot',
       detail: 'the transition carries a Schema of its own here, which a bundle cannot state',
     }))
+    // Recorded-only admission obligations cannot be stated in a bundle without dropping them on decode.
+    const recordedRefusals = recordedAdmissionRefusals(transition)
+    if (recordedRefusals.length > 0) {
+      return yield* new BundleRefusedError({ profile: profile.id, refusals: recordedRefusals })
+    }
     const { table, slots } = yield* assemble(
       partsOfTransition(transition, root),
       profile,

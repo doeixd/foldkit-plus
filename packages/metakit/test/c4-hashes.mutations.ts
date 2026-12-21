@@ -125,8 +125,8 @@ export default [
     edits: [
       {
         file: transitionHash,
-        find: "  Effect.all({\n    input: schemaPayload(transition.inputSchema, 'input'),",
-        replace: '  Effect.all({\n    input: Effect.succeed(null),',
+        find: "    const base = yield* Effect.all({\n      input: schemaPayload(transition.inputSchema, 'input'),",
+        replace: '    const base = yield* Effect.all({\n      input: Effect.succeed(null),',
       },
     ],
     tests,
@@ -136,8 +136,8 @@ export default [
     edits: [
       {
         file: transitionHash,
-        find: "    state: schemaPayload(transition.stateSchema, 'state'),\n    carried:",
-        replace: '    state: Effect.succeed(null),\n    carried:',
+        find: "      state: schemaPayload(transition.stateSchema, 'state'),\n      carried:",
+        replace: '      state: Effect.succeed(null),\n      carried:',
       },
     ],
     tests,

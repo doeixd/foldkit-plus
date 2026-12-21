@@ -1,8 +1,9 @@
 /**
  * Whether a decoded expression's every value fits the result Schema the
- * receiver names: a literal is checked against it, absence admission is tracked
- * explicitly, list transformations prove element preservation before supplying
- * an element Schema, and any other term must be proven to fit.
+ * receiver names: a literal is checked against it, absence admission (from
+ * literals, nullable paths, and absence-producing operations) is tracked
+ * explicitly, list transformations prove element preservation through one
+ * shared traversal, and any other term must be proven to fit.
  */
 import { Option, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
@@ -11,10 +12,11 @@ import {
   acceptsAny,
   hasOuterWrapperCheck,
   listMembers,
+  makeMayBeNull,
   patchPreservesElement,
   recordCallFits,
   sameInterface,
-  unwrapChecking,
+  unwrapWithChecks,
   withReads,
 } from './artifactResultChecks.js'
 import * as Node from './node.js'
@@ -38,9 +40,9 @@ const every = (answers: ReadonlyArray<boolean | undefined>): boolean | undefined
  * holds; `undefined` where its checks cannot be read here.
  */
 export const valueFits = (value: unknown, declared: SchemaAST.AST): boolean | undefined => {
-  const { ast: unwrapped, checked: outerChecked } = unwrapChecking(declared)
+  const { ast: unwrapped, allChecks } = unwrapWithChecks(declared)
   const ast = readerAst(unwrapped)
-  const hasChecks = outerChecked || (ast.checks ?? []).length > 0
+  const hasChecks = allChecks.length > 0 || (ast.checks ?? []).length > 0
   if (SchemaAST.isUnknown(ast) || SchemaAST.isAny(ast)) {
     return hasChecks ? Schema.is(Schema.make(declared))(value) : true
   }
@@ -120,6 +122,13 @@ const preservesElements: ReadonlySet<string> = new Set([
   'set.difference',
 ])
 
+interface ProvenList {
+  readonly list: Option.Option<SchemaAST.AST>
+  readonly element: Option.Option<SchemaAST.AST>
+}
+
+const noList: ProvenList = { list: Option.none(), element: Option.none() }
+
 /** Shared, memoized result/element/list proof engine over `readOf`. */
 const makeProof = (readOf: (path: Node.PathNode) => Option.Option<SchemaAST.AST>) => {
   const fitsMemo = new Map<
@@ -127,14 +136,20 @@ const makeProof = (readOf: (path: Node.PathNode) => Option.Option<SchemaAST.AST>
     Map<SchemaAST.AST, [boolean | undefined, boolean | undefined]>
   >()
   const readMemo = new Map<Node.Node, Node.Node>()
-  const elemMemo = new Map<Node.Node, Option.Option<SchemaAST.AST>>()
-  const listMemo = new Map<Node.Node, Option.Option<SchemaAST.AST>>()
+  const listInfoMemo = new Map<Node.Node, ProvenList>()
+  const mayBeNull = makeMayBeNull(readOf)
+
+  const targetAdmitsNull = (into: SchemaAST.AST, allowNull: boolean): boolean =>
+    allowNull || valueFits(null, into) === true
 
   const astFits = (source: SchemaAST.AST, into: SchemaAST.AST, allowNull: boolean): boolean => {
     const reader = readerAst(into)
     const sourceReader = readerAst(source)
+    if (absenceOf(source).mayBeAbsent && !targetAdmitsNull(into, allowNull)) {
+      return false
+    }
     if (present(sourceReader).length === 0) {
-      return allowNull || valueFits(null, into) === true
+      return targetAdmitsNull(into, allowNull)
     }
     if (source === reader || sameInterface(sourceReader, reader)) return true
     if (hasOuterWrapperCheck(into)) return false
@@ -146,7 +161,7 @@ const makeProof = (readOf: (path: Node.PathNode) => Option.Option<SchemaAST.AST>
   const rowsFit = (value: Node.Node, row: SchemaAST.AST): boolean =>
     Node.$is('Lit')(value)
       ? Array.isArray(value.value) && value.value.every(item => valueFits(item, row) === true)
-      : Option.exists(elementAst(value), element => astFits(element, row, false))
+      : Option.exists(provenList(value).element, element => astFits(element, row, false))
 
   const fieldFits = (value: Node.Node, field: SchemaAST.AST, allowNull: boolean): boolean =>
     (Node.$is('Lit')(value)
@@ -173,116 +188,84 @@ const makeProof = (readOf: (path: Node.PathNode) => Option.Option<SchemaAST.AST>
     return false
   }
 
-  const listAst = (node: Node.Node): Option.Option<SchemaAST.AST> => {
-    const known = listMemo.get(node)
+  /** One shared traversal computing both proven list Schema and proven element Schema. */
+  const provenList = (node: Node.Node): ProvenList => {
+    const known = listInfoMemo.get(node)
     if (known !== undefined) return known
-    let result: Option.Option<SchemaAST.AST> = Option.none()
-    if (Node.$is('Path')(node)) {
-      result = Option.orElse(node.ast, () => readOf(node))
-    } else if (Node.$is('Call')(node) && !Node.isForeign(node.op)) {
-      const [first] = node.args
-      if (preservesElements.has(node.op.id) && first !== undefined) {
-        result = listAst(first)
-      } else if (
-        (node.op.id === 'arr.append' ||
-          node.op.id === 'arr.with' ||
-          node.op.id === 'arr.include') &&
-        first !== undefined
-      ) {
-        result = Option.flatMap(listAst(first), list =>
-          Option.exists(arrayElementAst(list), el =>
-            callPreservesElement(node.op.id, node.args, el),
-          )
-            ? Option.some(list)
-            : Option.none(),
-        )
-      } else if (node.op.id === 'set.union' && first !== undefined) {
-        result = Option.flatMap(listAst(first), list => {
-          const el = arrayElementAst(list)
-          if (Option.isNone(el)) return Option.none()
-          const restOk = node.args
-            .slice(1)
-            .every(arg =>
-              Node.$is('Lit')(arg)
-                ? Array.isArray(arg.value) &&
-                  arg.value.every(item => valueFits(item, el.value) === true)
-                : Option.exists(elementAst(arg), other => astFits(other, el.value, false)),
-            )
-          return restOk ? Option.some(list) : Option.none()
-        })
-      }
-    } else if (Node.$is('Rows')(node) && Node.RowsOver.$is('List')(node.over)) {
-      if (node.fold.id === 'keep') result = listAst(node.over.list)
-      else if (node.fold.id === 'patch') {
-        result = Option.flatMap(listAst(node.over.list), list =>
-          Option.exists(arrayElementAst(list), el => patchPreservesElement(node.set, el, fieldFits))
-            ? Option.some(list)
-            : Option.none(),
-        )
-      }
-    }
-    listMemo.set(node, result)
-    return result
-  }
-
-  const elementAst = (node: Node.Node): Option.Option<SchemaAST.AST> => {
-    const known = elemMemo.get(node)
-    if (known !== undefined) return known
-    const result: Option.Option<SchemaAST.AST> = Node.$match(node, {
-      Path: path =>
-        Option.flatMap(
-          Option.orElse(path.ast, () => readOf(path)),
-          arrayElementAst,
-        ),
+    const elementOnly = (element: Option.Option<SchemaAST.AST>): ProvenList => ({
+      list: Option.none(),
+      element,
+    })
+    const result: ProvenList = Node.$match(node, {
+      Path: path => {
+        const list = Option.orElse(path.ast, () => readOf(path))
+        return { list, element: Option.flatMap(list, arrayElementAst) }
+      },
       Call: ({ op, args }) => {
-        if (Node.isForeign(op)) return Option.none()
+        if (Node.isForeign(op)) return noList
         const [first] = args
-        if (preservesElements.has(op.id) && first !== undefined) return elementAst(first)
+        if (preservesElements.has(op.id) && first !== undefined) return provenList(first)
         if (
           (op.id === 'arr.append' || op.id === 'arr.with' || op.id === 'arr.include') &&
           first !== undefined
         ) {
-          return Option.flatMap(elementAst(first), el =>
-            callPreservesElement(op.id, args, el) ? Option.some(el) : Option.none(),
-          )
+          const base = provenList(first)
+          return Option.exists(base.element, el => callPreservesElement(op.id, args, el))
+            ? base
+            : noList
         }
         if (op.id === 'set.union' && args.length > 0) {
           let joined: SchemaAST.AST | undefined
-          const litArgs: Array<unknown> = []
+          const litArgs: Array<ReadonlyArray<unknown>> = []
+          const nonLitElements: Array<SchemaAST.AST> = []
           for (const arg of args) {
             if (Node.$is('Lit')(arg)) {
-              if (!Array.isArray(arg.value)) return Option.none()
+              if (!Array.isArray(arg.value)) return noList
               litArgs.push(arg.value)
             } else {
-              const el = elementAst(arg)
-              if (Option.isNone(el)) return Option.none()
+              const el = provenList(arg).element
+              if (Option.isNone(el)) return noList
+              nonLitElements.push(el.value)
               joined = joined === undefined ? el.value : unionAst(joined, el.value)
             }
           }
-          if (joined === undefined) return Option.none()
+          if (joined === undefined) return noList
           const target = joined
-          return litArgs.every(
-            arr => Array.isArray(arr) && arr.every(item => valueFits(item, target) === true),
-          )
-            ? Option.some(target)
-            : Option.none()
+          if (!litArgs.every(arr => arr.every(item => valueFits(item, target) === true))) {
+            return noList
+          }
+          const firstInfo = provenList(args[0]!)
+          const keepsFirstList =
+            Option.isSome(firstInfo.list) &&
+            Option.exists(
+              firstInfo.element,
+              el =>
+                nonLitElements.every(other => astFits(other, el, false)) &&
+                litArgs.every(arr => arr.every(item => valueFits(item, el) === true)),
+            )
+          return {
+            list: keepsFirstList ? firstInfo.list : Option.none(),
+            element: Option.some(target),
+          }
         }
         if (op.id === 'null.coalesce' && args.length === 2) {
-          return joinBranches(elementAst, args[0]!, args[1]!)
+          return elementOnly(joinBranches(n => provenList(n).element, args[0]!, args[1]!))
         }
-        return Option.none()
+        return noList
       },
       Rows: rows => {
-        if (!Node.RowsOver.$is('List')(rows.over)) return Option.none()
-        if (rows.fold.id === 'keep') return elementAst(rows.over.list)
+        if (!Node.RowsOver.$is('List')(rows.over)) return noList
+        const base = provenList(rows.over.list)
+        if (rows.fold.id === 'keep') return base
         if (rows.fold.id === 'patch') {
-          return Option.flatMap(elementAst(rows.over.list), el =>
-            patchPreservesElement(rows.set, el, fieldFits) ? Option.some(el) : Option.none(),
-          )
+          return Option.exists(base.element, el => patchPreservesElement(rows.set, el, fieldFits))
+            ? base
+            : noList
         }
-        return Option.none()
+        return noList
       },
-      If: ({ then: t, otherwise }) => joinBranches(elementAst, t, otherwise),
+      If: ({ then: t, otherwise }) =>
+        elementOnly(joinBranches(n => provenList(n).element, t, otherwise)),
       Match: ({ cases, otherwise }) => {
         const arms = [
           ...cases.map(([, arm]) => arm),
@@ -290,19 +273,19 @@ const makeProof = (readOf: (path: Node.PathNode) => Option.Option<SchemaAST.AST>
         ]
         let acc: Option.Option<SchemaAST.AST> = Option.none()
         for (const arm of arms) {
-          const next = elementAst(arm)
+          const next = provenList(arm).element
           if (Option.isNone(next)) {
             if (Node.$is('Lit')(arm) && arm.value === null) continue
-            return Option.none()
+            return noList
           }
           acc = Option.isNone(acc) ? next : Option.some(unionAst(acc.value, next.value))
         }
-        return acc
+        return elementOnly(acc)
       },
-      Lit: () => Option.none(),
-      Opaque: () => Option.none(),
+      Lit: () => noList,
+      Opaque: () => noList,
     })
-    elemMemo.set(node, result)
+    listInfoMemo.set(node, result)
     return result
   }
 
@@ -312,18 +295,12 @@ const makeProof = (readOf: (path: Node.PathNode) => Option.Option<SchemaAST.AST>
     let byTarget = fitsMemo.get(at)
     const pair = byTarget?.get(target)
     if (pair?.[slot] !== undefined) return pair[slot]
+    const admitsNull = targetAdmitsNull(target, allowNull)
     const elementFits = (list: Node.Node) =>
-      Option.exists(elementAst(list), element => astFits(element, target, allowNull))
+      Option.exists(provenList(list).element, element => astFits(element, target, allowNull))
     const byKind = (term: Node.Node) => {
       if (hasOuterWrapperCheck(target)) return false
-      if (
-        Node.$is('Call')(term) &&
-        term.op.nulls === 'strict' &&
-        term.args.some(arg => Node.$is('Lit')(arg) && arg.value === null) &&
-        !(allowNull || valueFits(null, target) === true)
-      ) {
-        return false
-      }
+      if (!admitsNull && mayBeNull(term)) return false
       return nodeFitsForeignArg(withReads(term, readOf, readMemo), Schema.make(target), {
         is: value => valueFits(value, target) === true,
         issue: () => '',
@@ -337,14 +314,14 @@ const makeProof = (readOf: (path: Node.PathNode) => Option.Option<SchemaAST.AST>
           source => astFits(source, target, allowNull),
         ),
       If: ({ cond, then: t, otherwise }) =>
-        Node.$is('Lit')(cond) && cond.value === null
-          ? allowNull || valueFits(null, target) === true
-          : fits(t, target, allowNull) && fits(otherwise, target, allowNull),
+        (!admitsNull && mayBeNull(cond)) || !fits(t, target, allowNull)
+          ? false
+          : fits(otherwise, target, allowNull),
       Match: ({ on, cases, otherwise }) =>
-        Node.$is('Lit')(on) && on.value === null && Option.isNone(otherwise)
-          ? allowNull || valueFits(null, target) === true
-          : cases.every(([, arm]) => fits(arm, target, allowNull)) &&
-            Option.match(otherwise, {
+        (!admitsNull && Option.isNone(otherwise) && mayBeNull(on)) ||
+        !cases.every(([, arm]) => fits(arm, target, allowNull))
+          ? false
+          : Option.match(otherwise, {
               onNone: () => true,
               onSome: arm => fits(arm, target, allowNull),
             }),
@@ -355,15 +332,18 @@ const makeProof = (readOf: (path: Node.PathNode) => Option.Option<SchemaAST.AST>
         const [first, second, third] = args
         switch (op.id) {
           case 'arr.at':
-            return first !== undefined && elementFits(first)
+            // Out-of-bounds or negative index returns null, so the target must admit absence.
+            return admitsNull && first !== undefined && elementFits(first)
           case 'arr.with':
             return (
               args.length === 3 &&
               first !== undefined &&
+              second !== undefined &&
               third !== undefined &&
+              (admitsNull || !mayBeNull(second)) &&
               listMembers(target, true).some(
                 list =>
-                  fits(first, list, allowNull) &&
+                  fits(first, list, admitsNull) &&
                   Option.exists(arrayElementAst(list), element => fieldFits(third, element, false)),
               )
             )
@@ -374,7 +354,7 @@ const makeProof = (readOf: (path: Node.PathNode) => Option.Option<SchemaAST.AST>
               second !== undefined &&
               listMembers(target, false).some(
                 list =>
-                  fits(first, list, allowNull) &&
+                  fits(first, list, admitsNull) &&
                   Option.exists(arrayElementAst(list), element =>
                     fieldFits(second, element, false),
                   ),
@@ -387,26 +367,28 @@ const makeProof = (readOf: (path: Node.PathNode) => Option.Option<SchemaAST.AST>
               second !== undefined &&
               listMembers(target, false).some(
                 list =>
-                  fits(first, list, allowNull) &&
+                  fits(first, list, admitsNull) &&
                   Option.exists(arrayElementAst(list), element => fits(second, element, true)),
               )
             )
           case 'arr.move':
             return (
               first !== undefined &&
-              listMembers(target, true).some(list => fits(first, list, allowNull))
+              listMembers(target, true).some(list => fits(first, list, admitsNull))
             )
           case 'arr.exclude':
           case 'set.intersect':
           case 'set.difference':
             return (
               first !== undefined &&
-              listMembers(target, false).some(list => fits(first, list, allowNull))
+              listMembers(target, false).some(list => fits(first, list, admitsNull))
             )
           case 'set.union':
             return (
               args.length > 0 &&
-              listMembers(target, false).some(list => args.every(arg => fits(arg, list, allowNull)))
+              listMembers(target, false).some(list =>
+                args.every(arg => fits(arg, list, admitsNull)),
+              )
             )
           case 'null.coalesce':
             return (
@@ -447,14 +429,18 @@ const makeProof = (readOf: (path: Node.PathNode) => Option.Option<SchemaAST.AST>
         switch (rows.fold.id) {
           case 'keep':
             return Option.exists(list, source =>
-              listMembers(target, false).some(member => fits(source, member, allowNull)),
+              listMembers(target, false).some(member => fits(source, member, admitsNull)),
             )
           case 'find':
-            return rowElementFits()
+            // No matching row or empty list returns null, so the target must admit absence.
+            return admitsNull && rowElementFits()
           case 'the':
-            return Option.isSome(rows.value)
-              ? fits(rows.value.value, target, allowNull)
-              : rowElementFits()
+            return (
+              admitsNull &&
+              (Option.isSome(rows.value)
+                ? fits(rows.value.value, target, allowNull)
+                : rowElementFits())
+            )
           case 'patch':
             return false
           default:
@@ -469,7 +455,7 @@ const makeProof = (readOf: (path: Node.PathNode) => Option.Option<SchemaAST.AST>
     return result
   }
 
-  return { fits, elementAst, listAst }
+  return { fits, provenList }
 }
 
 /**
@@ -479,23 +465,22 @@ const makeProof = (readOf: (path: Node.PathNode) => Option.Option<SchemaAST.AST>
 export const listAstOf = (
   node: Node.Node,
   readOf: (path: Node.PathNode) => Option.Option<SchemaAST.AST>,
-): Option.Option<SchemaAST.AST> => makeProof(readOf).listAst(node)
+): Option.Option<SchemaAST.AST> => makeProof(readOf).provenList(node).list
 
 /**
  * The element Schema of a list-producing expression, proving element preservation
  * across list transformations (`arr.append`, `arr.with`, `arr.include`, `set.union`,
- * `Rows.patch`) before supplying that element Schema to downstream consumers.
+ * `Rows.patch`) through the shared `provenList` traversal.
  */
 export const elementAstOf = (
   node: Node.Node,
   readOf: (path: Node.PathNode) => Option.Option<SchemaAST.AST>,
-): Option.Option<SchemaAST.AST> => makeProof(readOf).elementAst(node)
+): Option.Option<SchemaAST.AST> => makeProof(readOf).provenList(node).element
 
 /**
- * Whether every value `node` gives (respecting explicit nullability and wrapper/struct
- * checks) is proven to fit `target`. `readOf` gives the Schema the receiver reads at a
- * path that carries none, which a path's value fits since the environment is checked
- * against it.
+ * Whether every value `node` gives (respecting explicit nullability, operation-produced
+ * absence, and wrapper/struct checks) is proven to fit `target`. `readOf` gives the
+ * Schema the receiver reads at a path that carries none.
  */
 export const fitsResult = (
   node: Node.Node,

@@ -31,7 +31,14 @@ import {
 } from './artifactSchema.js'
 import { boundJson, checkArity, copyLiteral } from './artifactWire.js'
 import { coreOps, isCoreOpId } from './build.js'
-import { partsOfTransition, requiredSlots, transitionBundleHash, transitionRoot } from './bundle.js'
+import {
+  bundleInterfaceLimit,
+  partsOfTransition,
+  requiredSlots,
+  snapshotBundleOptions,
+  transitionBundleHash,
+  transitionRoot,
+} from './bundle.js'
 import {
   BundleRefusedError,
   PortableBundle,
@@ -412,10 +419,10 @@ const fingerprintOf = (bundle: PortableBundle, hashes: ReadonlyArray<string>) =>
  */
 export const decodeBundle = <Shape extends Readonly<Record<string, Schema.Top>>>(
   raw: unknown,
-  options: { readonly env: Shape; readonly profile: ReadinessProfile },
+  rawOptions: { readonly env: Shape; readonly profile: ReadinessProfile },
 ): Effect.Effect<PortableBundle, BundleError> =>
   Effect.gen(function* () {
-    const { profile, env } = options
+    const { profile, env } = yield* snapshotBundleOptions(rawOptions)
     const versionFound = { present: false }
     const versionErr = codecVersionError(raw, versionFound)
     if (versionErr !== undefined) return yield* versionErr
@@ -453,7 +460,7 @@ export const decodeBundle = <Shape extends Readonly<Record<string, Schema.Top>>>
           actual: bundle.emits.length,
         })
       }
-      const maxInterfaceSize = Math.max(profile.limits.maxNodes * 32, 256)
+      const maxInterfaceSize = bundleInterfaceLimit(profile.limits.maxNodes)
       const interfaceSize =
         literalSize(bundle.state).size +
         literalSize(bundle.input).size +

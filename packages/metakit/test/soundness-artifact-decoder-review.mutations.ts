@@ -143,7 +143,7 @@ export default [
     edits: [
       {
         file: resultChecks,
-        find: '  const checksOk = preserveLength\n    ? (!checked || onlyLengthChecks(at.checks)) && onlyLengthChecks(reader.checks)\n    : !checked && (reader.checks ?? []).length === 0',
+        find: '  const checksOk = preserveLength ? onlyLengthChecks(checks) : checks.length === 0',
         replace: '  const checksOk = true',
       },
     ],
@@ -165,8 +165,8 @@ export default [
     edits: [
       {
         file: wire,
-        find: '      try {\n        field = (at as Readonly<Record<string, unknown>>)[key]\n      } catch {\n        return unreadable()\n      }',
-        replace: '      field = (at as Readonly<Record<string, unknown>>)[key]',
+        find: '        try {\n          field = (at as Readonly<Record<string, unknown>>)[key]\n        } catch {\n          return unreadable()\n        }',
+        replace: '        field = (at as Readonly<Record<string, unknown>>)[key]',
       },
     ],
     tests,
@@ -328,11 +328,11 @@ export default [
     tests,
   },
   {
-    name: 'F2: astFits allows Null-only source Schema for non-nullable target',
+    name: 'F2: astFits allows nullable or Null-only source Schema for non-nullable target',
     edits: [
       {
         file: result,
-        find: '    if (present(sourceReader).length === 0) {\n      return allowNull || valueFits(null, into) === true\n    }',
+        find: '    if (absenceOf(source).mayBeAbsent && !targetAdmitsNull(into, allowNull)) {\n      return false\n    }\n    if (present(sourceReader).length === 0) {\n      return targetAdmitsNull(into, allowNull)\n    }',
         replace: '',
       },
     ],
@@ -377,9 +377,9 @@ export default [
     edits: [
       {
         file: resultChecks,
-        find: 'export const acceptsAny = (ast: SchemaAST.AST): boolean => {\n  const { ast: at, checked } = unwrapChecking(ast)\n  if (checked) return false',
+        find: 'export const acceptsAny = (ast: SchemaAST.AST): boolean => {\n  const { ast: at, allChecks } = unwrapWithChecks(ast)\n  if (allChecks.length > 0) return false',
         replace:
-          'export const acceptsAny = (ast: SchemaAST.AST): boolean => {\n  const { ast: at } = unwrapChecking(ast)',
+          'export const acceptsAny = (ast: SchemaAST.AST): boolean => {\n  const { ast: at } = unwrapWithChecks(ast)',
       },
     ],
     tests,
@@ -434,8 +434,77 @@ export default [
     edits: [
       {
         file: schema,
-        find: '    const seen = new Set<object>([u])\n    for (const key of Object.keys(u)) {\n      if (!isPortableLiteralValue(Reflect.get(u, key), seen)) return false\n    }',
+        find: "    const seen = new Set<object>([u])\n    for (const key of Object.keys(u)) {\n      const desc = Object.getOwnPropertyDescriptor(u, key)\n      if (desc === undefined || !('value' in desc)) return false\n      if (!isPortableLiteralValue(desc.value, seen)) return false\n    }",
         replace: '',
+      },
+    ],
+    tests,
+  },
+  // Confirming review Round 2 (R2.1–R2.4) mutations
+  {
+    name: 'R2.1: astFits skips mixed source absence compatibility check',
+    edits: [
+      {
+        file: result,
+        find: '    if (absenceOf(source).mayBeAbsent && !targetAdmitsNull(into, allowNull)) {\n      return false\n    }',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'R2.2: arr.at ignores operation-produced absence',
+    edits: [
+      {
+        file: result,
+        find: '            return admitsNull && first !== undefined && elementFits(first)',
+        replace: '            return first !== undefined && elementFits(first)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'R2.2: Rows.find ignores operation-produced absence',
+    edits: [
+      {
+        file: result,
+        find: '            return admitsNull && rowElementFits()',
+        replace: '            return rowElementFits()',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'R2.2: Rows.the ignores operation-produced absence',
+    edits: [
+      {
+        file: result,
+        find: '            return (\n              admitsNull &&\n              (Option.isSome(rows.value)\n                ? fits(rows.value.value, target, allowNull)\n                : rowElementFits())\n            )',
+        replace:
+          '            return Option.isSome(rows.value) ? fits(rows.value.value, target, allowNull) : rowElementFits()',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'R2.3: unwrapWithChecks drops checks attached to Suspend wrappers',
+    edits: [
+      {
+        file: resultChecks,
+        find: '    if (current.checks !== undefined) wrapperChecks.push(...current.checks)',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'R2.4: PlainPortableRecord accepts getter-backed properties instead of rejecting accessors',
+    edits: [
+      {
+        file: schema,
+        find: "      const desc = Object.getOwnPropertyDescriptor(u, key)\n      if (desc === undefined || !('value' in desc)) return false\n      if (!isPortableLiteralValue(desc.value, seen)) return false",
+        replace: '      if (!isPortableLiteralValue(Reflect.get(u, key), seen)) return false',
+        all: true,
       },
     ],
     tests,

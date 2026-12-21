@@ -1497,7 +1497,8 @@ describe('F3: element-preservation proof across composed list ops, folds, patche
       await failOf(Artifact.decodeExpr(foldOverAppendWrong, { env: Env, result: Schema.Boolean })),
     ).toMatchObject({ _tag: 'ArtifactClaimError', fact: 'read' })
 
-    // Positive: arr.at(arr.append(xs, 99), 0) succeeds and evaluates properly.
+    // Positive (R2.2): arr.at can return null past end of list, so Schema.Int is refused while
+    // Schema.NullOr(Schema.Int) succeeds and evaluates properly.
     const atAppendGood: Artifact.PortableArtifact = {
       codecVersion: Artifact.CODEC_VERSION,
       nodes: [
@@ -1508,7 +1509,12 @@ describe('F3: element-preservation proof across composed list ops, folds, patche
         { _tag: 'Call', op: { _tag: 'Core', id: 'arr.at' }, args: [2, 3] },
       ],
     }
-    const decGood = await run(Artifact.decodeExpr(atAppendGood, { env: Env, result: Schema.Int }))
+    expect(
+      await failOf(Artifact.decodeExpr(atAppendGood, { env: Env, result: Schema.Int })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+    const decGood = await run(
+      Artifact.decodeExpr(atAppendGood, { env: Env, result: Schema.NullOr(Schema.Int) }),
+    )
     expect(
       Expr.evaluate(decGood, {
         row: { xs: [], ys: [], rows: [], checkedRows: [], mixedTuple: ['s'] },
@@ -1565,7 +1571,8 @@ describe('F3: element-preservation proof across composed list ops, folds, patche
       await failOf(Artifact.decodeExpr(atPatchChecked, { env: Env, result: CheckedRow })),
     ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
 
-    // Positive: arr.at(Rows.patch(rows, set: [['a', 7]]), 0) against unchecked Row succeeds.
+    // Positive (R2.2): arr.at(Rows.patch(rows, [['a', 7]]), 0) is refused for non-nullable Row
+    // and succeeds for Schema.NullOr(Row).
     const atPatchGood: Artifact.PortableArtifact = {
       codecVersion: Artifact.CODEC_VERSION,
       nodes: [
@@ -1581,7 +1588,12 @@ describe('F3: element-preservation proof across composed list ops, folds, patche
         { _tag: 'Call', op: { _tag: 'Core', id: 'arr.at' }, args: [2, 3] },
       ],
     }
-    const decPatch = await run(Artifact.decodeExpr(atPatchGood, { env: Env, result: Row }))
+    expect(await failOf(Artifact.decodeExpr(atPatchGood, { env: Env, result: Row }))).toMatchObject(
+      { _tag: 'ArtifactDecodeError', phase: 'type' },
+    )
+    const decPatch = await run(
+      Artifact.decodeExpr(atPatchGood, { env: Env, result: Schema.NullOr(Row) }),
+    )
     expect(
       Expr.evaluate(decPatch, {
         row: { xs: [], ys: [], rows: [{ a: 1, b: 2 }], checkedRows: [], mixedTuple: ['s'] },
@@ -1736,5 +1748,207 @@ describe('F5: receiver-authority hold hydration, fail-closed canonicalization, a
     const cyclic: Record<string, unknown> = {}
     cyclic['self'] = cyclic
     expect(isPortable(cyclic)).toBe(false)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Confirming review Round 2 fixes (R2.1–R2.4)
+// ---------------------------------------------------------------------------
+describe('R2.1–R2.4: mixed nullability, operation-produced absence, suspended wrapper checks, getter-free PortableLiteral', () => {
+  const NullableEnv = {
+    row: Schema.Struct({
+      n: Schema.NullOr(Schema.Int),
+      opt: Schema.Option(Schema.Int),
+      maybeFlag: Schema.NullOr(Schema.Boolean),
+      xs: Schema.Array(Schema.Int),
+    }),
+  }
+
+  it('R2.1: refuses mixed nullable paths and null-propagating ops for non-nullable results', async () => {
+    const pathNullOr = await run(Artifact.encodeExpr(Expr.in(NullableEnv, ({ row }) => row.n)))
+    expect(
+      await failOf(Artifact.decodeExpr(pathNullOr, { env: NullableEnv, result: Schema.Int })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+    await run(
+      Artifact.decodeExpr(pathNullOr, { env: NullableEnv, result: Schema.NullOr(Schema.Int) }),
+    )
+
+    const pathOpt = await run(Artifact.encodeExpr(Expr.in(NullableEnv, ({ row }) => row.opt)))
+    expect(
+      await failOf(Artifact.decodeExpr(pathOpt, { env: NullableEnv, result: Schema.Int })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+
+    const addNullable = await run(
+      Artifact.encodeExpr(Expr.in(NullableEnv, ({ row }) => Num.add(row.n, 1))),
+    )
+    expect(
+      await failOf(Artifact.decodeExpr(addNullable, { env: NullableEnv, result: Schema.Int })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+
+    const ifNullableCond = await run(
+      Artifact.encodeExpr(
+        Expr.in(NullableEnv, ({ row }) => Expr.when(row.maybeFlag, { then: 1, else: 2 })),
+      ),
+    )
+    expect(
+      await failOf(Artifact.decodeExpr(ifNullableCond, { env: NullableEnv, result: Schema.Int })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+
+    // Coalescing a nullable path with a non-null fallback satisfies non-nullable Schema.Int.
+    const coalesced = await run(
+      Artifact.encodeExpr(
+        Expr.in(NullableEnv, ({ row }) =>
+          Build.call<unknown, number>(Build.coreOps['null.coalesce'], [row.n, 0]),
+        ),
+      ),
+    )
+    const decCoalesced = await run(
+      Artifact.decodeExpr(coalesced, { env: NullableEnv, result: Schema.Int }),
+    )
+    expect(
+      Expr.evaluate(decCoalesced, {
+        row: { n: null, opt: Option.none(), maybeFlag: null, xs: [] },
+      }),
+    ).toBe(0)
+  })
+
+  it('R2.2: refuses arr.at, Rows.find, Rows.the, and Rows.min for non-nullable results while admitting NullOr and coalesce', async () => {
+    const xsEntry = (await run(Artifact.encodeExpr(Expr.in(NullableEnv, ({ row }) => row.xs))))
+      .nodes[0]!
+
+    const atExpr: Artifact.PortableArtifact = {
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [
+        xsEntry,
+        { _tag: 'Lit', value: 0 },
+        { _tag: 'Call', op: { _tag: 'Core', id: 'arr.at' }, args: [0, 1] },
+      ],
+    }
+    expect(
+      await failOf(Artifact.decodeExpr(atExpr, { env: NullableEnv, result: Schema.Int })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+    await run(Artifact.decodeExpr(atExpr, { env: NullableEnv, result: Schema.NullOr(Schema.Int) }))
+
+    const findExpr: Artifact.PortableArtifact = {
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [
+        xsEntry,
+        { _tag: 'Lit', value: true },
+        { _tag: 'Rows', fold: 'find', over: { _tag: 'List', list: 0 }, where: 1, set: [] },
+      ],
+    }
+    expect(
+      await failOf(Artifact.decodeExpr(findExpr, { env: NullableEnv, result: Schema.Int })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+    await run(
+      Artifact.decodeExpr(findExpr, { env: NullableEnv, result: Schema.NullOr(Schema.Int) }),
+    )
+
+    const theExpr: Artifact.PortableArtifact = {
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [
+        xsEntry,
+        { _tag: 'Lit', value: true },
+        { _tag: 'Rows', fold: 'the', over: { _tag: 'List', list: 0 }, where: 1, set: [] },
+      ],
+    }
+    expect(
+      await failOf(Artifact.decodeExpr(theExpr, { env: NullableEnv, result: Schema.Int })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+    await run(Artifact.decodeExpr(theExpr, { env: NullableEnv, result: Schema.NullOr(Schema.Int) }))
+
+    const minExpr: Artifact.PortableArtifact = {
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [
+        xsEntry,
+        {
+          _tag: 'Path',
+          segments: [],
+          bound: 0,
+          read: JSON.parse(JSON.stringify(await run(Artifact.schemaInterface(Schema.Int)))),
+        },
+        { _tag: 'Rows', fold: 'min', over: { _tag: 'List', list: 0 }, value: 1, set: [] },
+      ],
+    }
+    expect(
+      await failOf(Artifact.decodeExpr(minExpr, { env: NullableEnv, result: Schema.Int })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+    await run(Artifact.decodeExpr(minExpr, { env: NullableEnv, result: Schema.NullOr(Schema.Int) }))
+
+    // Wrapping arr.at in null.coalesce with a non-null fallback satisfies Schema.Int.
+    const coalescedAt: Artifact.PortableArtifact = {
+      codecVersion: Artifact.CODEC_VERSION,
+      nodes: [
+        xsEntry,
+        { _tag: 'Lit', value: 0 },
+        { _tag: 'Call', op: { _tag: 'Core', id: 'arr.at' }, args: [0, 1] },
+        { _tag: 'Call', op: { _tag: 'Core', id: 'null.coalesce' }, args: [2, 1] },
+      ],
+    }
+    const dec = await run(
+      Artifact.decodeExpr(coalescedAt, { env: NullableEnv, result: Schema.Int }),
+    )
+    expect(
+      Expr.evaluate(dec, { row: { n: null, opt: Option.none(), maybeFlag: null, xs: [] } }),
+    ).toBe(0)
+  })
+
+  it('R2.3: refuses arr.with against a checked Schema.suspend list wrapper carrying non-length refinements', async () => {
+    const firstPositive = Schema.Array(Schema.Int).check(
+      Schema.makeFilter(xs => xs.length === 0 || xs[0]! > 0, {
+        title: 'suspendedFirstPositive',
+        representation: { id: 'test/suspendedFirstPositive', payload: {} },
+      }),
+    ).ast.checks![0]!
+    const baseSuspend = Schema.suspend(() => Schema.Array(Schema.Int)).ast
+    const checkedSuspendAst = Object.assign(
+      Object.create(Object.getPrototypeOf(baseSuspend)),
+      baseSuspend,
+      { checks: [firstPositive] },
+    )
+    const SuspendedCheckedList =
+      Schema.make<Schema.Schema<ReadonlyArray<number>>>(checkedSuspendAst)
+    const Env = { row: Schema.Struct({ xs: Schema.Array(Schema.Int) }) }
+    const withExpr = await run(
+      Artifact.encodeExpr(Expr.in(Env, ({ row }) => Arr.with(row.xs, 0, Expr.lit(-1)))),
+    )
+    expect(
+      await failOf(Artifact.decodeExpr(withExpr, { env: Env, result: SuspendedCheckedList })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+
+    // Checked inner list inside Suspend and checked Union wrapper are also refused.
+    const InnerCheckedSuspended = Schema.suspend(() =>
+      Schema.Array(Schema.Int).check(
+        Schema.makeFilter(xs => xs.length === 0 || xs[0]! > 0, {
+          title: 'innerFirstPositive',
+          representation: { id: 'test/innerFirstPositive', payload: {} },
+        }),
+      ),
+    )
+    expect(
+      await failOf(Artifact.decodeExpr(withExpr, { env: Env, result: InnerCheckedSuspended })),
+    ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
+  })
+
+  it('R2.4: PlainPortableRecord rejects getter-backed objects and sparse arrays without invoking getters', async () => {
+    let reads = 0
+    const unstable = {
+      get x() {
+        reads++
+        return reads === 1 ? 1 : undefined
+      },
+    }
+    expect(Schema.is(Artifact.PortableLiteral)(unstable)).toBe(false)
+    const decoded = await Effect.runPromise(
+      Effect.result(Schema.decodeUnknownEffect(Artifact.PortableLiteral)(unstable)),
+    )
+    expect(Result.isFailure(decoded)).toBe(true)
+    expect(reads).toBe(0)
+
+    // Nested getter inside plain object and sparse array holes are also rejected.
+    const nestedGetter = { a: unstable }
+    expect(Schema.is(Artifact.PortableLiteral)(nestedGetter)).toBe(false)
+    const sparse = new Array(2)
+    expect(Schema.is(Artifact.PortableLiteral)({ arr: sparse })).toBe(false)
   })
 })

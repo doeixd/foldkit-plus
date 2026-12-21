@@ -5,7 +5,7 @@
  */
 import { Effect, Match, Option, type Schema } from 'effect'
 import { ArtifactDecodeError, type ArtifactEntry } from './artifactSchema.js'
-import { encodeTransitionBundle } from './bundle.js'
+import { encodeTransitionBundle, snapshotBundleOptions } from './bundle.js'
 import { decodeBundle } from './bundleDecode.js'
 import { BundleRefusedError, type BundleError, type PortableBundle } from './bundleSchema.js'
 import { checkOf } from './checkOf.js'
@@ -107,12 +107,13 @@ export const encodeLoadable = <State, Input, Emit, Supplied, InputServices>(
  */
 export const decodeLoadable = <S extends Schema.Top, I extends Schema.Top, Sup extends Schema.Top>(
   raw: unknown,
-  options: {
+  rawOptions: {
     readonly env: { readonly state: S; readonly input: I; readonly supplied: Sup }
     readonly profile: ReadinessProfile
   },
 ): Effect.Effect<Loadable<S['Type'], I['Type'], unknown, Sup['Type']>, BundleError> =>
   Effect.gen(function* () {
+    const options = yield* snapshotBundleOptions(rawOptions)
     const bundle = yield* Effect.flatMap(decodeBundle(raw, options), decoded =>
       Match.valueTags(decoded, {
         Expr: () =>

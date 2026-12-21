@@ -8,20 +8,14 @@ import { exprHash } from './artifactCanonical.js'
 import type { EncodeOptions } from './artifactEncode.js'
 import type { EncodeError } from './artifactSchema.js'
 import { rootHashes } from './artifactCalls.js'
-import {
-  digest,
-  domains,
-  type Digest,
-  type Hashable,
-  type HashDomain,
-  type Unhashable,
-} from './hash.js'
+import { digest, domains, Unhashable, type Digest, type Hashable, type HashDomain } from './hash.js'
 import type * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import { format as formatPath } from './path.js'
 import { interfaceOfAst } from './schemaInterface.js'
-import type { EmitSpec } from './transitionShape.js'
+import type { EmitSpec, Keeps } from './transitionShape.js'
 import { wayOf, type Way } from './transitionWay.js'
+import type { Check, Rule } from './valueCheck.js'
 
 /** One expression of a transition, labelled as a report names it (`when`, `write:count`, `emit:Tag:field`). */
 export interface TransitionPart {
@@ -89,10 +83,108 @@ const schemaPayload = (schema: Option.Option<Schema.Top>, where: string) =>
     onSome: known => interfaceOfAst(known.ast, where),
   })
 
+const hashableNumber = (n: number): Hashable =>
+  Object.is(n, -0) ? { _t: 'num', v: '-0' } : Number.isFinite(n) ? n : { _t: 'num', v: String(n) }
+
+const hashableLiteral = (
+  value: string | number | boolean | bigint | null | undefined,
+): Hashable => {
+  if (value === undefined) return { _t: 'undefined' }
+  if (typeof value === 'bigint') return { _t: 'bigint', v: value.toString() }
+  if (typeof value === 'number') return hashableNumber(value)
+  return value
+}
+
+const hashableRule = (rule: Rule): Hashable => {
+  switch (rule._tag) {
+    case 'Finite':
+    case 'Int':
+    case 'NoNul':
+      return { _tag: rule._tag }
+    case 'Min':
+    case 'Max':
+      return { _tag: rule._tag, bound: hashableNumber(rule.bound), exclusive: rule.exclusive }
+    case 'MinLength':
+    case 'MaxLength':
+      return { _tag: rule._tag, length: hashableNumber(rule.length) }
+    case 'Pattern':
+      return { _tag: rule._tag, source: rule.source, flags: rule.flags }
+    default:
+      return rule satisfies never
+  }
+}
+
+/** Lossless canonical hash representation of a recorded `Check`; fails with `Unhashable` on `Tested`. */
+const hashableCheck = (check: Check, where: string): Effect.Effect<Hashable, Unhashable> => {
+  switch (check._tag) {
+    case 'Anything':
+      return Effect.succeed({ _tag: 'Anything' })
+    case 'Literals':
+      return Effect.succeed({ _tag: 'Literals', values: check.values.map(hashableLiteral) })
+    case 'Number':
+    case 'Text':
+      return Effect.succeed({ _tag: check._tag, rules: check.rules.map(hashableRule) })
+    case 'Struct':
+      return Effect.map(
+        Effect.forEach(check.fields, field =>
+          Effect.map(hashableCheck(field.check, `${where}.${field.name}`), inner => ({
+            name: field.name,
+            optional: field.optional,
+            check: inner,
+          })),
+        ),
+        fields => ({ _tag: 'Struct', fields }),
+      )
+    case 'List':
+      return Effect.all({
+        elements: Effect.forEach(check.elements, (el, i) =>
+          Effect.map(hashableCheck(el.check, `${where}[${i}]`), inner => ({
+            optional: el.optional,
+            check: inner,
+          })),
+        ),
+        rest: Effect.forEach(check.rest, (r, i) => hashableCheck(r, `${where}[...${i}]`)),
+      }).pipe(
+        Effect.map(({ elements, rest }) => ({
+          _tag: 'List',
+          ...(check.keyed === undefined ? {} : { keyed: check.keyed }),
+          ...(check.selected === undefined ? {} : { selected: check.selected }),
+          elements,
+          rest,
+          rules: check.rules.map(hashableRule),
+        })),
+      )
+    case 'Union':
+      return Effect.map(
+        Effect.forEach(check.members, (m, i) => hashableCheck(m, `${where}|${i}`)),
+        members => ({ _tag: 'Union', members }),
+      )
+    case 'Option':
+      return Effect.map(hashableCheck(check.value, `${where}.value`), value => ({
+        _tag: 'Option',
+        value,
+      }))
+    case 'Set':
+      return Effect.map(hashableCheck(check.element, `${where}.element`), element => ({
+        _tag: 'Set',
+        element,
+      }))
+    case 'Tested':
+      return Effect.fail(
+        new Unhashable({
+          reason: 'unidentified',
+          detail: `recorded admission check at ${where} has no hashable plain-data form`,
+        }),
+      )
+    default:
+      return check satisfies never
+  }
+}
+
 /**
- * What a transition's executable hash reads: its terms and every Schema its
- * step checks: the input and supplied values' Schemas, the state Schema it is
- * bound to, and each Schema it carries at its place, in placement order.
+ * What a transition's executable hash reads: its terms, every Schema its
+ * step checks (input, supplied, bound state, carried), and any recorded-only
+ * admission obligations carried in `keeps.recorded`.
  */
 interface TransitionExecutableTerms extends TransitionTerms {
   readonly stateSchema: Option.Option<Schema.Top>
@@ -102,6 +194,7 @@ interface TransitionExecutableTerms extends TransitionTerms {
     readonly schema: Schema.Top
     readonly at: ReadonlyArray<string>
   }>
+  readonly keeps?: Pick<Keeps, 'recorded'>
 }
 
 /** The interfaces of the Schemas a step checks, as its executable payload holds them. */
@@ -110,6 +203,11 @@ export interface Checked {
   readonly supplied: Hashable
   readonly state: Hashable
   readonly carried: ReadonlyArray<{ readonly at: ReadonlyArray<string>; readonly schema: Hashable }>
+  readonly recorded?: {
+    readonly input: Hashable
+    readonly supplied: Hashable
+    readonly state: Hashable
+  }
 }
 
 /**
@@ -148,18 +246,51 @@ export const executablePayload = (
   return { when, writes, emits, ...checked }
 }
 
-/** The interfaces of the Schemas `transition`'s step checks; fails where one has none. */
+/** The interfaces of the Schemas and recorded obligations `transition`'s step checks; fails where one has none. */
 const checkedOf = (transition: TransitionExecutableTerms): Effect.Effect<Checked, EncodeError> =>
-  Effect.all({
-    input: schemaPayload(transition.inputSchema, 'input'),
-    supplied: schemaPayload(transition.suppliedSchema, 'supplied'),
-    state: schemaPayload(transition.stateSchema, 'state'),
-    carried: Effect.forEach(transition.carried, ({ schema, at }) =>
-      Effect.map(interfaceOfAst(schema.ast, formatPath(['state', ...at])), schema => ({
-        at,
-        schema,
-      })),
-    ),
+  Effect.gen(function* () {
+    const base = yield* Effect.all({
+      input: schemaPayload(transition.inputSchema, 'input'),
+      supplied: schemaPayload(transition.suppliedSchema, 'supplied'),
+      state: schemaPayload(transition.stateSchema, 'state'),
+      carried: Effect.forEach(transition.carried, ({ schema, at }) =>
+        Effect.map(interfaceOfAst(schema.ast, formatPath(['state', ...at])), schema => ({
+          at,
+          schema,
+        })),
+      ),
+    })
+    const rec = transition.keeps?.recorded
+    if (
+      rec === undefined ||
+      (Option.isNone(rec.input) && Option.isNone(rec.supplied) && Option.isNone(rec.state))
+    ) {
+      return base
+    }
+    const recorded = yield* Effect.all({
+      input: Option.match(rec.input, {
+        onNone: () => Effect.succeed<Hashable>(null),
+        onSome: entry => hashableCheck(entry.accepts, 'recorded.input'),
+      }),
+      supplied: Option.match(rec.supplied, {
+        onNone: () => Effect.succeed<Hashable>(null),
+        onSome: entry => hashableCheck(entry.accepts, 'recorded.supplied'),
+      }),
+      state: Option.match(rec.state, {
+        onNone: () => Effect.succeed<Hashable>(null),
+        onSome: entry =>
+          Effect.forEach(entry.owners, ({ at, check }) =>
+            Effect.map(
+              hashableCheck(
+                check,
+                at.length === 0 ? 'recorded.state' : `recorded.state.${formatPath(at)}`,
+              ),
+              hashedCheck => ({ at, check: hashedCheck }),
+            ),
+          ),
+      }),
+    })
+    return { ...base, recorded }
   })
 
 /** The executable payload and hash of a transition (`metakit/transition@6`). */

@@ -11,45 +11,65 @@ import { hasWrapperChecks, holdCompatible } from './writeHoldsJoin.js'
 import { writePlanOf } from './writeHoldsOf.js'
 import { readFieldHold } from './writeHoldRun.js'
 
-/** Unwrap Suspend layers while recording whether any Suspend or target node carries checks. */
-export const unwrapChecking = (
+/** Unwrap Suspend layers while preserving every check attached to traversed wrappers and the target AST. */
+export const unwrapWithChecks = (
   ast: SchemaAST.AST,
-): { readonly ast: SchemaAST.AST; readonly checked: boolean } => {
+): {
+  readonly ast: SchemaAST.AST
+  readonly wrapperChecks: ReadonlyArray<SchemaAST.Check<unknown>>
+  readonly allChecks: ReadonlyArray<SchemaAST.Check<unknown>>
+} => {
   let current = ast
-  let checked = false
+  const wrapperChecks: Array<SchemaAST.Check<unknown>> = []
   const seen = new Set<SchemaAST.AST>()
   while (SchemaAST.isSuspend(current) && !seen.has(current)) {
-    if ((current.checks ?? []).length > 0) checked = true
+    if (current.checks !== undefined) wrapperChecks.push(...current.checks)
     seen.add(current)
     current = current.thunk()
   }
-  if ((current.checks ?? []).length > 0) checked = true
-  return { ast: current, checked }
+  const ownChecks = current.checks ?? []
+  return {
+    ast: current,
+    wrapperChecks,
+    allChecks: wrapperChecks.length === 0 ? ownChecks : [...wrapperChecks, ...ownChecks],
+  }
 }
 
-/** Whether any `Suspend`, `Option`, or `Union` wrapper around `ast` carries checks of its own. */
-export const hasOuterWrapperCheck = (
+/** Collect every check attached to `Suspend`, `Option`, or `Union` wrappers around `ast`. */
+const collectOuterWrapperChecks = (
   ast: SchemaAST.AST,
-  seen: Set<SchemaAST.AST> = new Set(),
-): boolean => {
-  if (seen.has(ast)) return false
+  out: Array<SchemaAST.Check<unknown>>,
+  seen: Set<SchemaAST.AST>,
+): void => {
+  if (seen.has(ast)) return
   seen.add(ast)
   if (SchemaAST.isSuspend(ast)) {
-    return (ast.checks ?? []).length > 0 || hasOuterWrapperCheck(ast.thunk(), seen)
+    if (ast.checks !== undefined) out.push(...ast.checks)
+    collectOuterWrapperChecks(ast.thunk(), out, seen)
+    return
   }
   const inner = optionInner(ast)
   if (Option.isSome(inner)) {
-    return (ast.checks ?? []).length > 0 || hasOuterWrapperCheck(inner.value, seen)
+    if (ast.checks !== undefined) out.push(...ast.checks)
+    collectOuterWrapperChecks(inner.value, out, seen)
+    return
   }
   if (SchemaAST.isUnion(ast)) {
-    return (ast.checks ?? []).length > 0 || ast.types.some(m => hasOuterWrapperCheck(m, seen))
+    if (ast.checks !== undefined) out.push(...ast.checks)
+    for (const member of ast.types) collectOuterWrapperChecks(member, out, seen)
   }
-  return false
+}
+
+/** Whether any `Suspend`, `Option`, or `Union` wrapper around `ast` carries checks of its own. */
+export const hasOuterWrapperCheck = (ast: SchemaAST.AST): boolean => {
+  const checks: Array<SchemaAST.Check<unknown>> = []
+  collectOuterWrapperChecks(ast, checks, new Set())
+  return checks.length > 0
 }
 
 export const acceptsAny = (ast: SchemaAST.AST): boolean => {
-  const { ast: at, checked } = unwrapChecking(ast)
-  if (checked) return false
+  const { ast: at, allChecks } = unwrapWithChecks(ast)
+  if (allChecks.length > 0) return false
   return (
     SchemaAST.isUnknown(at) ||
     SchemaAST.isAny(at) ||
@@ -71,18 +91,20 @@ export const listMembers = (
   ast: SchemaAST.AST,
   preserveLength: boolean,
 ): ReadonlyArray<SchemaAST.AST> => {
-  const { ast: at, checked } = unwrapChecking(ast)
+  const { ast: at, allChecks } = unwrapWithChecks(ast)
   const inner = optionInner(at)
-  if (Option.isSome(inner)) return checked ? [] : listMembers(inner.value, preserveLength)
-  if (SchemaAST.isUnion(at))
-    return checked ? [] : at.types.flatMap(m => listMembers(m, preserveLength))
+  if (Option.isSome(inner)) {
+    return allChecks.length > 0 ? [] : listMembers(inner.value, preserveLength)
+  }
+  if (SchemaAST.isUnion(at)) {
+    return allChecks.length > 0 ? [] : at.types.flatMap(m => listMembers(m, preserveLength))
+  }
   const reader = readerAst(at)
   if (!SchemaAST.isArrays(reader) || reader.elements.length > 0 || reader.rest.length !== 1) {
     return []
   }
-  const checksOk = preserveLength
-    ? (!checked || onlyLengthChecks(at.checks)) && onlyLengthChecks(reader.checks)
-    : !checked && (reader.checks ?? []).length === 0
+  const checks = reader === at ? allChecks : [...allChecks, ...(reader.checks ?? [])]
+  const checksOk = preserveLength ? onlyLengthChecks(checks) : checks.length === 0
   return checksOk ? [at] : []
 }
 
@@ -125,6 +147,89 @@ export const withReads = (
   return out
 }
 
+/** Whether `node` can evaluate to `null` at runtime (from literals, nullable paths, or partial ops). */
+export const makeMayBeNull = (
+  readOf: (path: Node.PathNode) => Option.Option<SchemaAST.AST>,
+): ((node: Node.Node) => boolean) => {
+  const nullMemo = new Map<Node.Node, boolean>()
+  const mayBeNull = (node: Node.Node): boolean => {
+    const known = nullMemo.get(node)
+    if (known !== undefined) return known
+    const answer: boolean = Node.$match(node, {
+      Lit: ({ value }) => value === null,
+      Path: path =>
+        Option.match(
+          Option.orElse(path.ast, () => readOf(path)),
+          {
+            onNone: () => true,
+            onSome: ast => absenceOf(ast).mayBeAbsent,
+          },
+        ),
+      If: ({ cond, then: t, otherwise }) => mayBeNull(cond) || mayBeNull(t) || mayBeNull(otherwise),
+      Match: ({ on, cases, otherwise }) =>
+        (Option.isNone(otherwise) && mayBeNull(on)) ||
+        cases.some(([, arm]) => mayBeNull(arm)) ||
+        Option.exists(otherwise, mayBeNull),
+      Call: ({ op, args }) => {
+        if (Node.isForeign(op)) {
+          return (
+            op.result === undefined ||
+            absenceOf(op.result.ast).mayBeAbsent ||
+            (op.nulls === 'strict' && args.some(mayBeNull))
+          )
+        }
+        switch (op.id) {
+          case 'eq.is':
+          case 'null.isNull':
+          case 'rec.make':
+            return false
+          case 'null.coalesce':
+            return args.every(mayBeNull)
+          case 'arr.at':
+            return true
+          case 'arr.append':
+          case 'arr.include':
+          case 'arr.exclude':
+          case 'arr.move':
+            return args[0] === undefined || mayBeNull(args[0])
+          case 'arr.with':
+            return (
+              args[0] === undefined ||
+              args[1] === undefined ||
+              mayBeNull(args[0]) ||
+              mayBeNull(args[1])
+            )
+          default:
+            return args.some(mayBeNull)
+        }
+      },
+      Rows: rows => {
+        if (
+          rows.fold.id === 'find' ||
+          rows.fold.id === 'the' ||
+          rows.fold.id === 'min' ||
+          rows.fold.id === 'max'
+        ) {
+          return true
+        }
+        if (rows.fold.id === 'reduce') {
+          return (
+            rows.op === undefined ||
+            rows.op.claims?.identity === undefined ||
+            (rows.op.result !== undefined && absenceOf(rows.op.result.ast).mayBeAbsent) ||
+            (Node.RowsOver.$is('List')(rows.over) && mayBeNull(rows.over.list))
+          )
+        }
+        return Node.RowsOver.$is('List')(rows.over) && mayBeNull(rows.over.list)
+      },
+      Opaque: () => true,
+    })
+    nullMemo.set(node, answer)
+    return answer
+  }
+  return mayBeNull
+}
+
 /** Whether every field assignment of a `Rows.patch` preserves an unchecked struct element Schema. */
 export const patchPreservesElement = (
   set: ReadonlyArray<readonly [string, Node.Node]>,
@@ -132,9 +237,11 @@ export const patchPreservesElement = (
   fieldFits: (value: Node.Node, field: SchemaAST.AST, allowNull: boolean) => boolean,
 ): boolean => {
   if (hasOuterWrapperCheck(element)) return false
-  const { ast: unwrapped, checked } = unwrapChecking(element)
+  const { ast: unwrapped, allChecks } = unwrapWithChecks(element)
   const struct = readerAst(unwrapped)
-  if (checked || !SchemaAST.isObjects(struct) || (struct.checks ?? []).length > 0) return false
+  if (allChecks.length > 0 || !SchemaAST.isObjects(struct) || (struct.checks ?? []).length > 0) {
+    return false
+  }
   const declared = new Map(struct.propertySignatures.map(({ name, type }) => [name, type]))
   return set.every(([field, expr]) => {
     const type = declared.get(field)

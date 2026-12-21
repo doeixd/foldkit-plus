@@ -149,8 +149,8 @@ describe('a decoded artifact evaluates as the expression it came from (Highs 7-1
       await roundTrip(
         'computed index',
         Rows,
-        Schema.Int,
-        Path.make<typeof Rows.Type, number>(['rows', String(below(3)), pick(['a', 'b'])]),
+        Schema.NullOr(Schema.Int),
+        Path.make<typeof Rows.Type, number | null>(['rows', String(below(3)), pick(['a', 'b'])]),
         [{ rows: Keyed.make(ByBoth, rows()) }],
         true,
       )

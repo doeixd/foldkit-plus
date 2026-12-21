@@ -422,6 +422,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'History codec Round 2 confirm fixes (H1-H4, M1-M2, L1-L2): `history*.ts` snapshotting, verified-cert cloning, branch-correlated keyed validation, and array-subclass rejection do not change solver encodings or kept prover proofs',
       },
+      {
+        version: '+prove@9 1',
+        hash: 'bdb071e3d9a8af38ef5fd2d14128a13c765037628736504b621b63cb84b1c652',
+        unchanged:
+          'Artifact decoder Round 2 confirm & Loadables review #4 fixes: `transitionHash.ts` hashes `keeps.recorded` into executable hashes (only when non-empty) and `artifactResult*`/`bundle*` harden decoding; solver encodings and kept prover proofs over ordinary transitions are unchanged',
+      },
     ],
   },
   {
@@ -1182,6 +1188,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Artifact decoder confirm fixes: `isPlainPortableRecord` validates plain records recursively at decode; valid JSON expression wire format is unchanged',
       },
+      {
+        version: '3',
+        hash: 'f263faaa3e2bc7bf0687583e6aaf8a1edd457ea2354e8e2f7ff39fb107af39de',
+        unchanged:
+          'Artifact decoder Round 2 confirm fixes: `isPortableLiteralValue` / `isPlainPortableRecord` inspect descriptors to reject getters and sparse array holes without invoking accessors; valid JSON wire artifacts are unchanged',
+      },
     ],
   },
   {
@@ -1320,6 +1332,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
     sites: ['hash.ts#domain:transition', 'hash.ts#domain:transition-contract'],
     history: [
       { version: '6 2', hash: '0f691878de7f0c1f95fefe57cd535b8539c7a01e8e8eb72a7a7cd39633877ae4' },
+      {
+        version: '6 2',
+        hash: '94a7597b422b6741498f712b196d8f13334c4373adcaf1a6f3acda77f07c62a6',
+        unchanged:
+          'Loadables review #4 (H1, H2, M2): `transitionHash.ts` includes `keeps.recorded` in the executable hash only when non-empty (ordinary transitions hash identically, and recorded-obligation transitions hash to a fresh distinct payload that cannot hit prior collided cache entries); `bundle.ts` fails closed on recorded obligations and aligns emit/metadata limits',
+      },
     ],
   },
   {

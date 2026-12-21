@@ -137,16 +137,21 @@ const isPortableLiteralValue = (u: unknown, seen: Set<object>): u is PortableLit
   seen.add(u)
   try {
     if (Array.isArray(u)) {
-      const len: unknown = Reflect.get(u, 'length')
+      const lenDesc = Object.getOwnPropertyDescriptor(u, 'length')
+      const len: unknown = lenDesc !== undefined && 'value' in lenDesc ? lenDesc.value : undefined
       if (typeof len !== 'number' || !Number.isSafeInteger(len) || len < 0) return false
       for (let i = 0; i < len; i++) {
-        if (!isPortableLiteralValue(Reflect.get(u, i), seen)) return false
+        const desc = Object.getOwnPropertyDescriptor(u, i)
+        if (desc === undefined || !('value' in desc)) return false
+        if (!isPortableLiteralValue(desc.value, seen)) return false
       }
       return true
     }
     if (!isPlainObject(u)) return false
     for (const key of Object.keys(u)) {
-      if (!isPortableLiteralValue(Reflect.get(u, key), seen)) return false
+      const desc = Object.getOwnPropertyDescriptor(u, key)
+      if (desc === undefined || !('value' in desc)) return false
+      if (!isPortableLiteralValue(desc.value, seen)) return false
     }
     return true
   } catch {
@@ -162,7 +167,9 @@ const isPlainPortableRecord = (u: unknown): u is { readonly [key: string]: Porta
     if (!isPlainObject(u)) return false
     const seen = new Set<object>([u])
     for (const key of Object.keys(u)) {
-      if (!isPortableLiteralValue(Reflect.get(u, key), seen)) return false
+      const desc = Object.getOwnPropertyDescriptor(u, key)
+      if (desc === undefined || !('value' in desc)) return false
+      if (!isPortableLiteralValue(desc.value, seen)) return false
     }
     return true
   } catch {
