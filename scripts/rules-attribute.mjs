@@ -58,7 +58,15 @@ export const exportersIn = (src, name) => {
   if (!/^[A-Za-z_$][\w$]*$/.test(name)) return []
   const found = spawnSync(
     'git',
-    ['grep', '--untracked', '-l', '-E', `^export .*\\b${name.replaceAll('$', '\\$')}\\b`, '--', src],
+    [
+      'grep',
+      '--untracked',
+      '-l',
+      '-E',
+      `^export .*\\b${name.replaceAll('$', '\\$')}\\b`,
+      '--',
+      src,
+    ],
     { cwd: root, encoding: 'utf8' },
   )
   return found.status === 0 ? found.stdout.split('\n').filter(Boolean) : []
@@ -79,36 +87,44 @@ const inventoryFindings = (output, exporters) =>
     const at = /of no export: (.+)$/.exec(line)
     return at === null
       ? []
-      : [byExports(at[1].split(/,\s*/).map(name => name.trim()), 'packages/metakit/src', exporters)]
+      : [
+          byExports(
+            at[1].split(/,\s*/).map(name => name.trim()),
+            'packages/metakit/src',
+            exporters,
+          ),
+        ]
   })
 
 const censusFindings = (output, files, known, foreign, exporters) =>
-  output
-    .split(/\n(?= FAIL {2}\|\w+\| )/)
-    .flatMap(block => {
-      const head = /^ FAIL {2}\|\w+\| (\S+)/.exec(block)
-      if (head === null) return []
-      const file = head[1].replaceAll('\\', '/')
-      if (!files.includes(file)) return []
-      if (foreign.has(file)) return [[file]]
-      const bases = basesOf(file)
-      const named = block
-        .split('\n')
-        .filter(line => /^\+(?!\s*Received)/.test(line.trimStart()))
-        .map(line => {
-          const paths = [...line.matchAll(pathToken)].flatMap(
-            ([token]) => resolveToken(token, bases, known) ?? [],
-          )
-          if (paths.length > 0) return paths
-          // A received line that is one quoted name (`+   "sameLawAnswer",`) names an export.
-          const name = /^\+\s*"([A-Za-z_$][\w$]*)",?\s*$/.exec(line.trimStart())?.[1]
-          const src = bases[1]
-          return name === undefined ? [] : src === undefined ? [UNKNOWN] : byExports([name], src, exporters)
-        })
-        .filter(paths => paths.length > 0)
-      // A failed test naming no file cannot be attributed: it is this commit's.
-      return named.length === 0 ? [[]] : named
-    })
+  output.split(/\n(?= FAIL {2}\|\w+\| )/).flatMap(block => {
+    const head = /^ FAIL {2}\|\w+\| (\S+)/.exec(block)
+    if (head === null) return []
+    const file = head[1].replaceAll('\\', '/')
+    if (!files.includes(file)) return []
+    if (foreign.has(file)) return [[file]]
+    const bases = basesOf(file)
+    const named = block
+      .split('\n')
+      .filter(line => /^\+(?!\s*Received)/.test(line.trimStart()))
+      .map(line => {
+        const paths = [...line.matchAll(pathToken)].flatMap(
+          ([token]) => resolveToken(token, bases, known) ?? [],
+        )
+        if (paths.length > 0) return paths
+        // A received line that is one quoted name (`+   "sameLawAnswer",`) names an export.
+        const name = /^\+\s*"([A-Za-z_$][\w$]*)",?\s*$/.exec(line.trimStart())?.[1]
+        const src = bases[1]
+        return name === undefined
+          ? []
+          : src === undefined
+            ? [UNKNOWN]
+            : byExports([name], src, exporters)
+      })
+      .filter(paths => paths.length > 0)
+    // A failed test naming no file cannot be attributed: it is this commit's.
+    return named.length === 0 ? [[]] : named
+  })
 
 const mutateFindings = (output, known) =>
   output.split('\n').flatMap(line => {
@@ -116,13 +132,16 @@ const mutateFindings = (output, known) =>
     if (at === null) return []
     const spec = at[1].replaceAll('\\', '/')
     const anchor = / not in (\S+?):/.exec(line)
-    const edited = anchor === null ? undefined : resolveToken(anchor[1], [posix.dirname(spec)], known)
+    const edited =
+      anchor === null ? undefined : resolveToken(anchor[1], [posix.dirname(spec)], known)
     return [[spec, ...(edited === undefined ? [] : [edited])]]
   })
 
 const lineFindings = (output, known) =>
   output.split('\n').flatMap(line => {
-    const first = /^\s*([\w@.\\/-]+\.(?:ts|tsx|mts|cts|mjs|cjs|js|json|yaml|md))(?=[\s:(]|$)/.exec(line)
+    const first = /^\s*([\w@.\\/-]+\.(?:ts|tsx|mts|cts|mjs|cjs|js|json|yaml|md))(?=[\s:(]|$)/.exec(
+      line,
+    )
     const path = first === null ? undefined : resolveToken(first[1], [''], known)
     return path === undefined ? [] : [[path]]
   })
@@ -131,7 +150,14 @@ const lineFindings = (output, known) =>
  * A failed check's findings: for a census, `files` are its test files; for
  * `mutate`, its spec lines; for any other, its lines that start with a file.
  */
-export const findingsOf = ({ name, output: raw, files, committed, foreign, exporters = exportersIn }) => {
+export const findingsOf = ({
+  name,
+  output: raw,
+  files,
+  committed,
+  foreign,
+  exporters = exportersIn,
+}) => {
   // A Windows child writes CRLF, and `.` does not cross the CR.
   const output = raw.replaceAll('\r\n', '\n')
   const known = path => committed.has(path) || foreign.has(path) || existsSync(join(root, path))
