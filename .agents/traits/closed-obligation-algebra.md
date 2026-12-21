@@ -7,9 +7,9 @@ requirement: Obligations must be stored in one unified representation and
   by construction; never bolt a parallel obligation field beside an optional
   live Schema or reassemble an existing definition with ad-hoc object spread (`{
   ...def, ... }`) outside that module.
-applicability: Applies to production source under `packages/*/src`. Excludes
-  tests and the single blessed construction/transform module that owns the
-  invariant.
+applicability: Applies only to TypeScript production source under
+  `packages/*/src`. Excludes tests, Markdown documentation (`*.md`), and the
+  single blessed construction/transform module that owns the invariant.
 purpose: Prevents transforms (`lift`, `each`, `insideState`, `withStateSchema`,
   `assemble`) from silently dropping recorded admission, ownership, or
   write-target invariants when live Schemas are absent.

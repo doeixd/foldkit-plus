@@ -5,7 +5,7 @@ subject: Dispatch logic over closed language domains (stage orders, absence
 requirement: Drive behavior over a closed domain from one shared declarative
   table or kernel function rather than writing parallel `switch`/`if` chains
   across multiple modules that restate the same cases independently.
-applicability: Applies to production source under `packages/*/src`.
+applicability: Applies only to TypeScript production source under `packages/*/src`. Excludes Markdown documentation (`*.md`).
 purpose: Eliminates multi-copy drift where adding or fixing a case in one reader
   leaves sibling readers wrong.
 ---

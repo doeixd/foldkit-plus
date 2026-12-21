@@ -6,9 +6,9 @@ requirement: Represent mutually exclusive states and invariants with closed
   validated/sealed domain types rather than bags of parallel optional fields,
   correlated boolean flags (`isLoaded`, `hasError`, `value?`), or raw `unknown`
   values re-checked deep inside logic.
-applicability: Applies to TypeScript type and module designs under
-  `packages/*/src` and `examples/*/src`. Excludes wire-format DTOs at the
-  serialization boundary before decoding.
+applicability: Applies only to TypeScript type and module designs under
+  `packages/*/src` and `examples/*/src`. Excludes Markdown documentation
+  (`*.md`) and wire-format DTOs at the serialization boundary before decoding.
 purpose: Eliminates entire classes of impossible-state and forgotten-check bugs
   by construction at compile time.
 ---

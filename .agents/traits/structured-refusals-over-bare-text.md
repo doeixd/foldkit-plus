@@ -5,7 +5,7 @@ subject: Refusals, diagnostics, and lowering errors constructed in
 requirement: Construct refusals and diagnostics as typed values carrying
   structured required fields (place, check or operator, reason, and fix) rather
   than encoding those facts only in bare error message text.
-applicability: Applies to refusal and diagnostic construction in `packages/metakit/src`.
+applicability: Applies only to TypeScript refusal and diagnostic construction in `packages/metakit/src`. Excludes Markdown documentation (`*.md`).
 purpose: Makes refusals inspectable, testable, and uniformly projectable across
   reference, compiled, loaded, SQL, and prover readers.
 ---
