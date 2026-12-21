@@ -7,7 +7,7 @@ import { Option } from 'effect'
 import type { Pipeable, Schema } from 'effect'
 import type * as Expr from './expr.js'
 import type * as Transition from './transition.js'
-import { assemble } from './transitionAssemble.js'
+import { rebindStateSchema } from './transitionPreserve.js'
 import { isTransition } from './transitionRecorded.js'
 import type { Owner } from './transitionShape.js'
 
@@ -279,17 +279,7 @@ export const withStateSchema = <State>(
           }),
   })
   if (Option.isNone(bound)) return arm
-  const assembled = assemble({
-    stateSchema: bound.value.stateSchema,
-    inputSchema: arm.inputSchema,
-    suppliedSchema: arm.suppliedSchema,
-    carried: bound.value.carried,
-    when: arm.when,
-    writes: arm.writes,
-    emits: arm.emits,
-    ensures: arm.ensures,
-    keeps: arm.keeps,
-  })
+  const assembled = rebindStateSchema(arm, bound.value.stateSchema, bound.value.carried)
   const withPlace = Option.match(placementOf(arm), {
     onNone: () => assembled,
     onSome: place => placed(assembled, place),

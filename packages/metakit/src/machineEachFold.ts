@@ -150,7 +150,11 @@ const checkStartingRow = (
 }
 
 /** Guard fold for `Machine.each`: see module documentation. */
-export const eachGuardFold = (keyField: string, rowWritten?: Transition.WrittenStage): Node.Fold =>
+export const eachGuardFold = (
+  keyField: string,
+  rowWritten?: Transition.WrittenStage,
+  rowOwners?: Transition.Keeps['owners'],
+): Node.Fold =>
   ownFold(
     'Machine.each',
     Object.assign(
@@ -252,7 +256,13 @@ export const eachGuardFold = (keyField: string, rowWritten?: Transition.WrittenS
                 if (Option.isSome(key)) {
                   const found = heldList.get(key.value)
                   if (Option.isNone(found)) return heldList.whole ? reader.value(false) : kept()
-                  const judged = reader.judge(where.then, withEach(outer, found.value, rows.binder))
+                  let targetRow = found.value
+                  if (rowWritten !== undefined) {
+                    const checked = checkStartingRow(rows, outer, targetRow, keyField, rowWritten)
+                    if (!checked.ok) return reader.value(checked.refusal)
+                    targetRow = checked.row
+                  }
+                  const judged = reader.judge(where.then, withEach(outer, targetRow, rows.binder))
                   const known = reader.known(judged)
                   return Option.isSome(known) ? reader.value(known.value) : kept()
                 }
@@ -299,12 +309,21 @@ export const eachGuardFold = (keyField: string, rowWritten?: Transition.WrittenS
           if (hasUnknownCond) return kept()
           if (matchRefusal !== undefined) return reader.value(matchRefusal)
           if (matchCount === 0) return reader.value(false)
-          const judged = reader.judge(where.then, withEach(outer, matched, rows.binder))
+          let targetRow = matched
+          if (rowWritten !== undefined) {
+            const checked = checkStartingRow(rows, outer, targetRow, keyField, rowWritten)
+            if (!checked.ok) return reader.value(checked.refusal)
+            targetRow = checked.row
+          }
+          const judged = reader.judge(where.then, withEach(outer, targetRow, rows.binder))
           const known = reader.known(judged)
           return Option.isSome(known) ? reader.value(known.value) : kept()
         },
       },
       { [EACH_GUARD_KEY]: keyField },
+      rowWritten !== undefined && rowOwners !== undefined
+        ? { [EACH_ROW_KEY]: { keyField, owners: rowOwners } satisfies RowKept }
+        : {},
     ),
   )
 
@@ -651,7 +670,7 @@ const listOf = (
   if (!Node.$is('Path')(source)) return { place: [], target: [] }
   const [base, target] =
     source.bound === undefined
-      ? [(env as { readonly state: unknown }).state, source.segments.slice(1)]
+      ? [isRecord(env) ? env.state : undefined, source.segments.slice(1)]
       : [Option.getOrUndefined(Node.held(env, source.bound)), source.segments]
   return { place: storedPlace(base, target), target }
 }
@@ -728,13 +747,9 @@ export const keepingRows = (
         ) => {
           const next = fold.evaluate(rows, source, env, run, foreign)
           if (next === source || Node.isRefusal(next)) return next
-          for (const [row, before] of changedRows(source, next, rows, env, run)) {
-            // A row the child's Schema refuses before the step is the start's fault.
-            const started = before === undefined ? undefined : written.copy(before)
-            const checked =
-              started !== undefined && Result.isFailure(started)
-                ? started
-                : written.check(undefined, row, [])
+          for (const [row] of changedRows(source, next, rows, env, run)) {
+            // Starting-row admission ran once in `eachGuardFold` before the guard; check only the post-write row here.
+            const checked = written.check(undefined, row, [])
             if (Result.isFailure(checked)) {
               // The row is named by its key, as the parent's check of a keyed list names it.
               const key = Segment.Key({ key: isRecord(row) ? row[keyField] : undefined })

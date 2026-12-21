@@ -45,8 +45,9 @@ export default [
     edits: [
       {
         file: '../src/machineEach.ts',
-        find: '.every(schema => schema !== undefined && Option.contains(rowAstOfList, schema.ast))',
-        replace: '.every(() => Option.isSome(rowAstOfList))',
+        find: '  const rowWritten = Option.getOrUndefined(transition.keeps.written)',
+        replace:
+          '  const rowWritten = Option.isSome(list.ast) ? undefined : Option.getOrUndefined(transition.keeps.written)',
       },
     ],
     tests,

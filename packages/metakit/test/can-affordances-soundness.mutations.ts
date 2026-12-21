@@ -15,12 +15,10 @@ export default [
   edit(
     'H1a: eachGuardFold.judge coerces non-boolean pinned row guard through boolean comparison',
     'machineEachFold.ts',
-    `                  if (Option.isNone(found)) return heldList.whole ? reader.value(false) : kept()
-                  const judged = reader.judge(where.then, withEach(outer, found.value, rows.binder))
+    `                  const judged = reader.judge(where.then, withEach(outer, targetRow, rows.binder))
                   const known = reader.known(judged)
                   return Option.isSome(known) ? reader.value(known.value) : kept()`,
-    `                  if (Option.isNone(found)) return heldList.whole ? reader.value(false) : kept()
-                  const judged = reader.judge(where.then, withEach(outer, found.value, rows.binder))
+    `                  const judged = reader.judge(where.then, withEach(outer, targetRow, rows.binder))
                   const known = reader.known(judged)
                   return Option.isSome(known) ? reader.value(known.value === true) : kept()`,
   ),

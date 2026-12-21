@@ -279,6 +279,10 @@ export const checks = {
     metakitSrcOr(`${metakit}docs/seams.md`),
     true,
   ),
+  'census:transition-algebra': {
+    also: 'row 298 / W12 item 80 (a): closed transition obligation algebra with no ad-hoc Transition spreads outside transitionPreserve.ts',
+    ...census(`${metakit}test/transition-algebra-census.test.ts`, metakitSrcOr()),
+  },
 }
 
 /** The test files a census check runs (most run their one file). */

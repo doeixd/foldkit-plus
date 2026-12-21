@@ -114,9 +114,9 @@ export default [
     name: 'H4: withStateSchema drops recorded accepts/keeps of a loaded arm',
     edits: [
       {
-        file: machineTypes,
-        find: '    ensures: arm.ensures,\n    keeps: arm.keeps,\n  })',
-        replace: '    ensures: arm.ensures,\n  })',
+        file: '../src/transitionPreserve.ts',
+        find: '    ensures: transition.ensures,\n    keeps: transition.keeps,\n  })',
+        replace: '    ensures: transition.ensures,\n  })',
       },
     ],
     tests,

@@ -9,7 +9,7 @@
  * as a trusted loader (`Interpreter.load`) does from the recorded checks and
  * stages it carries.
  */
-import { Option, type Schema } from 'effect'
+import { Option, Result, type Schema } from 'effect'
 import { checkOf } from './checkOf.js'
 import { isPrefix } from './pathSegments.js'
 import { format } from './pathStore.js'
@@ -23,19 +23,17 @@ import type {
 } from './transitionShape.js'
 import { frozen } from './schemaFreeze.js'
 import { rebuilt } from './schemaRebuild.js'
-import { composeValueCheck, composeWritten } from './transitionPreserve.js'
 import {
   recorded,
-  recordedNone,
+  unsealRecorded,
   type RecordedAdmission,
-  type RecordedStateAdmission,
   type RecordedValueAdmission,
   type TransitionParts,
 } from './transitionRecorded.js'
-import { Check } from './valueCheck.js'
+import { admits, Check } from './valueCheck.js'
 import { variantOf } from './variantWrite.js'
 import { stepCheckOf, stepCopyOf } from './stepCheck.js'
-import { checkerOf } from './wholeCheck.js'
+import { checkerOf, type WholeCheck, WholeFailure } from './wholeCheck.js'
 import { unwalkable } from './wholeCheckWalkable.js'
 import { writePlanOf } from './writeHoldsOf.js'
 import { writtenStage } from './writtenStage.js'
@@ -71,52 +69,32 @@ const snapshotStrings = (items: ReadonlyArray<string>): ReadonlyArray<string> =>
 const snapshotOption = <A>(opt: Option.Option<A>): Option.Option<A> =>
   Option.isSome(opt) ? Option.some(opt.value) : Option.none()
 
-const isWrittenStage = (u: unknown): u is WrittenStage =>
-  typeof u === 'object' &&
-  u !== null &&
-  typeof (u as { readonly copy?: unknown }).copy === 'function' &&
-  typeof (u as { readonly check?: unknown }).check === 'function' &&
-  typeof (u as { readonly under?: unknown }).under === 'function'
+/** Compose two written stages in order: `first` runs, then `second` checks the copy `first` made. */
+const composeWritten = (first: WrittenStage, second: WrittenStage): WrittenStage => ({
+  copy: given => Result.flatMap(first.copy(given), copied => second.copy(copied)),
+  check: (before, candidate, writes, given) =>
+    Result.flatMap(first.check(before, candidate, writes, given), checked =>
+      second.check(before, checked, writes, given),
+    ),
+  under: path => composeWritten(first.under(path), second.under(path)),
+})
 
-const snapshotValueAdmission = (
-  admission: Option.Option<RecordedValueAdmission> | undefined,
-): Option.Option<RecordedValueAdmission> => {
-  if (admission === undefined || !Option.isSome(admission)) return Option.none()
-  const raw = admission.value
-  if (typeof raw !== 'object' || raw === null) return Option.none()
-  const accepts = raw.accepts
-  const keeps = snapshotOption(raw.keeps)
-  return Option.some(Object.freeze({ accepts, keeps }))
-}
-
-const snapshotRecorded = (rawKeeps: Pick<Keeps, 'recorded'> | undefined): RecordedAdmission => {
-  if (rawKeeps === undefined || rawKeeps === null) return recordedNone
-  const raw = rawKeeps.recorded
-  if (raw === undefined || raw === null) return recordedNone
-  const input = snapshotValueAdmission(raw.input)
-  const supplied = snapshotValueAdmission(raw.supplied)
-  const rawState = raw.state
-  const state: Option.Option<RecordedStateAdmission> =
-    rawState !== undefined && Option.isSome(rawState)
-      ? (() => {
-          const entry = rawState.value
-          if (typeof entry !== 'object' || entry === null) return Option.none()
-          const written = entry.written
-          const rawOwners = entry.owners
-          if (!isWrittenStage(written) || !Array.isArray(rawOwners)) return Option.none()
-          const owners = Object.freeze(
-            Array.from(rawOwners, owner => {
-              const at = snapshotStrings(owner.at)
-              const check = owner.check
-              return Object.freeze({ at, check })
-            }),
-          )
-          return owners.length === 0
-            ? Option.none()
-            : Option.some(Object.freeze({ written, owners }))
-        })()
-      : Option.none()
-  return Object.freeze({ input, supplied, state })
+/** Compose a live Schema whole check with a recorded input/supplied admission over the live copy. */
+const composeValueCheck = (
+  live: WholeCheck,
+  recordedAdmission: RecordedValueAdmission,
+): WholeCheck => {
+  return value => {
+    const first = live(value)
+    if (Result.isFailure(first)) return first
+    const checked = Option.isSome(recordedAdmission.keeps)
+      ? recordedAdmission.keeps.value(first.success)
+      : first
+    if (Result.isFailure(checked)) return checked
+    return admits(recordedAdmission.accepts, checked.success)
+      ? checked
+      : Result.fail(WholeFailure.Invalid({ at: [] }))
+  }
 }
 
 /** Throws, naming `schema`'s role, where the step's whole check could not walk it: binding declines it by name. */
@@ -249,7 +227,7 @@ export const assemble = <
     }),
   )
   const ensures = snapshotOption(parts.ensures)
-  const rec = snapshotRecorded(parts.keeps)
+  const rec = unsealRecorded(parts.keeps)
 
   if (Option.isNone(stateSchema) && carried.length === 0 && Option.isNone(rec.state)) {
     throw new Error(

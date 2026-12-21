@@ -384,6 +384,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Artifact decoder confirm fixes (F1-F6): changes are confined to artifact decoding, wire/result/schema checks, and `writeHoldsJoin.ts#hasWrapperChecks` union/Option wrapper checks; solver encodings and kept proofs over well-formed terms are unchanged',
       },
+      {
+        version: '+prove@8 1',
+        hash: '1dd52a73ba8cc6759976bcd4051d114aa93054b54afe23a77396322035f2cfcb',
+        unchanged:
+          'W12 item 80 (a) closed transition algebra & Wave 1 Round 2 closure: sealing `RecordedAdmission` in `transitionRecorded.ts`, routing transforms through `transitionPreserve.ts`, and removing duplicate `written.copy` / `parentKeeps` shortcuts in `Machine.each` leave solver encodings and kept proofs over `covers`-admitted inputs unchanged',
+      },
     ],
   },
   {
@@ -428,6 +434,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'e8b4db1e98a713728c40e7d1ae617fb7a2228450559147d2ce61e43183a51666',
         unchanged:
           'Wave 1 confirm fixes: `transitionStep.ts` unwraps starting-row `Why.State` refusals from `eachGuardFold` before `Guard` on invalid keyed starting rows; `Pairs` only samples `covers`-admitted start states so no stored pair verdict changes',
+      },
+      {
+        version: '+pairs@3',
+        hash: '14ad917e7cd0637b55107e11f721c7a9648d39f6d18ab23cfdb5de6e42d987d8',
+        unchanged:
+          'W12 item 80 (a) closed transition algebra & Wave 1 Round 2 closure: sealing `RecordedAdmission` and consolidating `Machine.each` starting-row admission only change invalid-row/forged-carrier refusal paths outside `covers`-admitted start states; stored pair verdicts are unchanged',
       },
     ],
   },
@@ -600,6 +612,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,4,2,3,2 metakit/lowered@3 metakit/lowered-structured@2 3',
         hash: '03450084cbbc5c8381b5d7c78b41625ae4fb85e2d5d299f9cc293d9818e2d95d',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@3 metakit/lowered-structured@2 3',
+        hash: '18cfc4c24d23c3e7e4ece3eff7ee3054d9e27f276d9f72a587fd783fad7cf798',
+        unchanged:
+          'W12 item 80 (a) closed transition algebra & Wave 1 Round 2 closure: sealing `RecordedAdmission` and routing transition transforms through `transitionPreserve.ts` leave lowered JavaScript output unchanged',
       },
     ],
   },
@@ -785,6 +803,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Artifact decoder confirm fixes: `hasWrapperChecks` in `writeHoldsJoin.ts` is not called by SQL passes; SQL lowering is unchanged',
       },
+      {
+        version: '2,2,2 2',
+        hash: '9c81eaa11239f8ff3c7fdd6ca460e7ff9518b82fd8766edaaa4ec6dc6039c0f4',
+        unchanged:
+          'W12 item 80 (a) closed transition algebra & Wave 1 Round 2 closure: sealed `RecordedAdmission` and `transitionPreserve.ts` transforms do not change SQL lowering',
+      },
     ],
   },
   {
@@ -874,6 +898,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '5bc9b1e1e0967e635bf04efc590d3ce8fbb25b229851f7d700451062aa6c9fc1',
         unchanged:
           'can.ts confirm fixes: extracting `readerOptions.ts` and explicit traversal threading leave rewrite-pass output over well-formed options unchanged',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: '57c85197b3820c27e63ae629b76dc505e76a0129018ac39fb1d67761b5f45394',
+        unchanged:
+          'W12 item 80 (a) closed transition algebra & Wave 1 Round 2 closure: sealing `RecordedAdmission` and consolidating `transitionPreserve.ts` transforms do not change rewrite-pass output',
       },
     ],
   },
@@ -1029,6 +1059,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '27ff6a74b20ba1d4a26595867184e7fcde3c11301dcc95d47cd867e0da163514',
         unchanged:
           'Artifact decoder confirm fixes: `hasWrapperChecks` in `writeHoldsJoin.ts` is not called by the write-check pass; write-check lowering is unchanged',
+      },
+      {
+        version: '2',
+        hash: 'e0a62a451edb70727c6da96eb4af35bdea085ff87de579e40ef3ef4313f05c50',
+        unchanged:
+          'W12 item 80 (a) closed transition algebra & Wave 1 Round 2 closure: sealing `RecordedAdmission` and routing transition transforms through `transitionPreserve.ts` do not change the write-check pass',
       },
     ],
   },

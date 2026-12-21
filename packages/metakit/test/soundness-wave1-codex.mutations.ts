@@ -1,13 +1,14 @@
 /**
  * Mutations verifying that `soundness-wave1-codex.test.ts` catches regressions
- * across Codex Wave 1 findings H1–H4, M1, and confirming review High 1–3 & Mediums 1–2.
+ * across Codex Wave 1 findings H1–H4, M1, confirming review Round 1 High 1–3 &
+ * Mediums 1–2, and confirming review Round 2 High 1–2 & Mediums 1–2.
  *
  * Run: `pnpm mutate packages/metakit/test/soundness-wave1-codex.mutations.ts`
  */
 const tests = ['packages/metakit/test/soundness-wave1-codex.test.ts']
 const assemble = '../src/transitionAssemble.ts'
 const preserve = '../src/transitionPreserve.ts'
-const lift = '../src/transitionLift.ts'
+const recorded = '../src/transitionRecorded.ts'
 const states = '../src/machineMakeStates.ts'
 const each = '../src/machineEach.ts'
 const eachFold = '../src/machineEachFold.ts'
@@ -61,7 +62,7 @@ export default [
           'const snapshotStrings = (items: ReadonlyArray<string>): ReadonlyArray<string> => items',
       },
       {
-        file: '../src/transitionRecorded.ts',
+        file: recorded,
         find: 'const target = Object.freeze(Array.from(write.target, segment => segment))',
         replace: 'const target = write.target',
       },
@@ -117,35 +118,35 @@ export default [
     tests,
   },
   {
-    name: 'H2: Machine.each drops recorded input/supplied admission when assembling',
+    name: 'H2: assemblePlacedEach drops recorded input/supplied admission when assembling',
     edits: [
       {
-        file: each,
-        find: '    keeps: { recorded: recordedAdmission },',
+        file: preserve,
+        find: '    keeps: { recorded: sealed },',
         replace: '',
       },
     ],
     tests,
   },
   {
-    name: 'H2: Machine.each skips row checks when child has recorded-only stricter state owners',
+    name: 'Round 2 M1: Machine.each drops child rowWritten (reintroduces broken parentKeeps omission)',
     edits: [
       {
         file: each,
-        find: '    !hasRecordedOwners(transition) &&',
-        replace: '    true &&',
+        find: '  const rowWritten = Option.getOrUndefined(transition.keeps.written)',
+        replace: '  const rowWritten = undefined',
       },
     ],
     tests,
   },
 
-  // Confirm High 3: Machine.each starting-row state admission before guard/emits
+  // Confirm High 3 & Round 2 High 2 / Medium 2: Machine.each starting-row state admission across readers & no duplicate check
   {
     name: 'Confirm H3: Machine.each omits rowWritten from eachGuardFold (skips starting-row check on 0-write / unchanged / guard)',
     edits: [
       {
         file: each,
-        find: '    rowsOver(eachGuardFold(key, rowWritten), listNode, { where: elementCond, binder }),',
+        find: '    rowsOver(eachGuardFold(key, rowWritten, rowOwners), listNode, { where: elementCond, binder }),',
         replace: '    rowsOver(eachGuardFold(key), listNode, { where: elementCond, binder }),',
       },
     ],
@@ -169,6 +170,51 @@ export default [
         file: eachFold,
         find: '          if (rowWritten !== undefined) {\n            const checked = checkStartingRow(rows, env, matched, keyField, rowWritten)\n            if (!checked.ok) return checked.refusal\n            return run(where.then, withEach(env, checked.row, rows.binder))\n          }',
         replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Round 2 H2: eachGuardFold.judge skips checkStartingRow on held Keyed lists',
+    edits: [
+      {
+        file: eachFold,
+        find: '                  if (rowWritten !== undefined) {\n                    const checked = checkStartingRow(rows, outer, targetRow, keyField, rowWritten)\n                    if (!checked.ok) return reader.value(checked.refusal)\n                    targetRow = checked.row\n                  }',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Round 2 H2: eachGuardFold.judge skips checkStartingRow on plain arrays',
+    edits: [
+      {
+        file: eachFold,
+        find: '          if (rowWritten !== undefined) {\n            const checked = checkStartingRow(rows, outer, targetRow, keyField, rowWritten)\n            if (!checked.ok) return reader.value(checked.refusal)\n            targetRow = checked.row\n          }',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Round 2 H2: eachGuardFold omits EACH_ROW_KEY metadata when rowWritten is set',
+    edits: [
+      {
+        file: eachFold,
+        find: '      rowWritten !== undefined && rowOwners !== undefined\n        ? { [EACH_ROW_KEY]: { keyField, owners: rowOwners } satisfies RowKept }\n        : {},',
+        replace: '      {},',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Round 2 M2: keepingRows reintroduces duplicate written.copy(before) on changed rows',
+    edits: [
+      {
+        file: eachFold,
+        find: '          for (const [row] of changedRows(source, next, rows, env, run)) {\n            // Starting-row admission ran once in `eachGuardFold` before the guard; check only the post-write row here.\n            const checked = written.check(undefined, row, [])',
+        replace:
+          '          for (const [row, before] of changedRows(source, next, rows, env, run)) {\n            const started = before === undefined ? undefined : written.copy(before)\n            const checked = started !== undefined && Result.isFailure(started) ? started : written.check(undefined, row, [])',
       },
     ],
     tests,
@@ -209,7 +255,7 @@ export default [
     tests,
   },
 
-  // H4 & Confirm High 2: stateSchema getter & keeps.recorded preservation across assemble/bind/lift
+  // H4 & Round 2 High 1: Unforgeable sealed keeps.recorded, stateSchema getter, and composition across assemble/bind/lift
   {
     name: 'Confirm H2: Transition.assemble re-reads parts.stateSchema in keepsOf instead of snapshot',
     edits: [
@@ -227,19 +273,19 @@ export default [
     edits: [
       {
         file: assemble,
-        find: '  const rec = snapshotRecorded(parts.keeps)',
-        replace: '  const rec = recordedNone',
+        find: '  const rec = unsealRecorded(parts.keeps)',
+        replace: '  const rec = unsealRecorded(undefined)',
       },
     ],
     tests,
   },
   {
-    name: 'Confirm H2: snapshotRecorded accepts empty owners in recorded.state',
+    name: 'Round 2 H1: unsealRecorded trusts unsealed caller-forged keeps.recorded',
     edits: [
       {
-        file: assemble,
-        find: '          return owners.length === 0\n            ? Option.none()\n            : Option.some(Object.freeze({ written, owners }))',
-        replace: '          return Option.some(Object.freeze({ written, owners }))',
+        file: recorded,
+        find: "  const sealed = sealedAdmissions.get(raw)\n  if (sealed === undefined) {\n    throw new Error(\n      '[metakit] Transition.assemble: untrusted or forged keeps.recorded; recorded admission must come from a MetaKit Transition or transform',\n    )\n  }\n  return sealed",
+        replace: '  return sealedAdmissions.get(raw) ?? raw',
       },
     ],
     tests,
@@ -248,7 +294,7 @@ export default [
     name: 'H4: composeWritten skips second stage copy (State stage)',
     edits: [
       {
-        file: preserve,
+        file: assemble,
         find: '  copy: given => Result.flatMap(first.copy(given), copied => second.copy(copied)),',
         replace: '  copy: given => first.copy(given),',
       },
@@ -259,7 +305,7 @@ export default [
     name: 'H4: composeWritten skips second stage check (Written stage)',
     edits: [
       {
-        file: preserve,
+        file: assemble,
         find: '  check: (before, candidate, writes, given) =>\n    Result.flatMap(first.check(before, candidate, writes, given), checked =>\n      second.check(before, checked, writes, given),\n    ),',
         replace:
           '  check: (before, candidate, writes, given) => first.check(before, candidate, writes, given),',
@@ -268,11 +314,11 @@ export default [
     tests,
   },
   {
-    name: 'H4: Transition.lift omits path shift when preserving loaded state ownership',
+    name: 'H4: liftTransitionParts omits path shift when preserving loaded state ownership',
     edits: [
       {
-        file: lift,
-        find: '  const shiftedRecorded = shiftRecorded(transition.keeps.recorded, path.segments)',
+        file: preserve,
+        find: '  const shiftedRecorded = shiftRecorded(transition.keeps.recorded, pathSegments)',
         replace: '  const shiftedRecorded = transition.keeps.recorded',
       },
     ],

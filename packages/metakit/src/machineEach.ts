@@ -20,7 +20,6 @@ import {
   type TransitionEmit,
 } from './machineTypes.js'
 import * as Node from './node.js'
-import { elementAstOfList } from './nodeListAst.js'
 import { rowsOver } from './ops/arr.js'
 import { declaredKeyOfNode, keyDeclarationOfAst, keyDeclarationOfNode } from './ops/arrKeyed.js'
 import type { EachPlace } from './machineMakeStateTypes.js'
@@ -54,9 +53,7 @@ import {
   type OuterOfPath,
   type RowOfTarget,
 } from './machineEachInput.js'
-import { assemble } from './transitionAssemble.js'
-import { hasRecordedOwners } from './transitionPreserve.js'
-import type { RecordedAdmission } from './transitionRecorded.js'
+import { assemblePlacedEach } from './transitionPreserve.js'
 import { of as footprint, readPaths } from './footprint.js'
 import type * as Transition from './transitionShape.js'
 import { stepWith } from './transitionStep.js'
@@ -228,22 +225,13 @@ const liftEachTransition = <Outer, Child, K extends string>(
     otherwise: Node.Lit({ value: false }),
   })
 
-  // The child's Schemas are kept at the addressed row, unless each is the list's own row
-  // Schema, which the parent's check already keeps there (and the child carries no recorded-only owners).
-  const rowAstOfList = Option.flatMap(list.ast, elementAstOfList)
-  const liveOwners = [
-    ...Option.toArray(transition.stateSchema),
-    ...transition.carried.map(owner => (owner.at.length === 0 ? owner.schema : undefined)),
-  ]
-  const parentKeeps =
-    Option.isSome(rootOf(list)) &&
-    !hasRecordedOwners(transition) &&
-    liveOwners.length > 0 &&
-    liveOwners.every(schema => schema !== undefined && Option.contains(rowAstOfList, schema.ast))
-  const rowWritten = parentKeeps ? undefined : Option.getOrUndefined(transition.keeps.written)
+  // Always carry the child's row-admission stage independently of the initial parent Schema,
+  // so later reassembly with a broader state Schema can never silently lose child row checks.
+  const rowWritten = Option.getOrUndefined(transition.keeps.written)
+  const rowOwners = rowWritten === undefined ? undefined : transition.keeps.owners
 
   const when: Expr.Expr<Transition.TransitionEnv<Outer, unknown, unknown>, boolean | null> = wrap(
-    rowsOver(eachGuardFold(key, rowWritten), listNode, { where: elementCond, binder }),
+    rowsOver(eachGuardFold(key, rowWritten, rowOwners), listNode, { where: elementCond, binder }),
   )
 
   // A patch at the input's key, as `Transition.patch` writes one: a held list
@@ -288,12 +276,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
           },
         ]
 
-  const recordedAdmission: RecordedAdmission = Object.freeze({
-    input: Option.fromUndefinedOr(placedInput.recorded),
-    supplied: transition.keeps.recorded.supplied,
-    state: Option.none(),
-  })
-  return assemble<Outer, unknown, unknown, unknown>({
+  return assemblePlacedEach<Outer>({
     stateSchema: Option.map(
       rootOf(list),
       // cast: the list path's root Schema describes its outer state
@@ -316,7 +299,8 @@ const liftEachTransition = <Outer, Child, K extends string>(
     writes,
     emits,
     ensures: Option.none(),
-    keeps: { recorded: recordedAdmission },
+    recordedInput: Option.fromUndefinedOr(placedInput.recorded),
+    recordedSupplied: transition.keeps.recorded.supplied,
   })
 }
 

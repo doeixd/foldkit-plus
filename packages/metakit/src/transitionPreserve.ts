@@ -1,20 +1,31 @@
 /**
- * Shared recorded-admission composition helpers used by `Transition.assemble`,
- * `Transition.lift`, `Machine.states` (`withGuard`), and `Machine.each`.
- * Recorded obligations live explicitly in `keeps.recorded`, so transforms
- * compose only recorded-only admission beside live Schemas without slicing
- * owner arrays or re-running previously bound live checks.
+ * The closed internal transform algebra for `Transition` values: guard updates
+ * (`withGuard`), root state-Schema rebinding (`rebindStateSchema`), lifting
+ * (`liftTransitionParts`), and keyed-row placement (`assemblePlacedEach`).
+ *
+ * Every transform preserves live Schemas and sealed recorded admission by
+ * construction through explicit fields, with no object spreads over existing
+ * transitions and no unsealed `keeps.recorded` literals outside this boundary.
  */
-import { Option, Result } from 'effect'
+import { Option, type Schema } from 'effect'
 import type { Expr as ExprType } from './path.js'
+import { assemble } from './transitionAssemble.js'
 import {
   recorded,
+  sealRecorded,
   type RecordedAdmission,
   type RecordedValueAdmission,
+  type TransitionParts,
 } from './transitionRecorded.js'
-import type { Transition, TransitionEnv, WrittenStage } from './transitionShape.js'
-import { admits } from './valueCheck.js'
-import { type WholeCheck, WholeFailure } from './wholeCheck.js'
+import type {
+  EmitSpec,
+  Owner,
+  Transition,
+  TransitionEnv,
+  TransitionPostEnv,
+  TransitionWrite,
+  WriteEquation,
+} from './transitionShape.js'
 
 /** A copy of `transition` with a new guard `when`, preserving its admission, writes, emits and postcondition. */
 export const withGuard = <State, Input, Emit, Supplied, InputServices>(
@@ -34,58 +45,122 @@ export const withGuard = <State, Input, Emit, Supplied, InputServices>(
     ensures: transition.ensures,
   })
 
-/** Whether `transition` carries recorded state owners not backed by live Schemas. */
-export const hasRecordedOwners = (
-  transition: Pick<Transition<unknown, unknown, unknown, unknown, unknown>, 'keeps'>,
-): boolean => Option.isSome(transition.keeps.recorded.state)
-
-/** Compose two written stages in order: `first` runs, then `second` checks the copy `first` made. */
-export const composeWritten = (first: WrittenStage, second: WrittenStage): WrittenStage => ({
-  copy: given => Result.flatMap(first.copy(given), copied => second.copy(copied)),
-  check: (before, candidate, writes, given) =>
-    Result.flatMap(first.check(before, candidate, writes, given), checked =>
-      second.check(before, checked, writes, given),
-    ),
-  under: path => composeWritten(first.under(path), second.under(path)),
-})
-
-/** Compose a live Schema whole check with a recorded input/supplied admission over the live copy. */
-export const composeValueCheck = (
-  live: WholeCheck,
-  recordedAdmission: RecordedValueAdmission,
-): WholeCheck => {
-  return value => {
-    const first = live(value)
-    if (Result.isFailure(first)) return first
-    const checked = Option.isSome(recordedAdmission.keeps)
-      ? recordedAdmission.keeps.value(first.success)
-      : first
-    if (Result.isFailure(checked)) return checked
-    return admits(recordedAdmission.accepts, checked.success)
-      ? checked
-      : Result.fail(WholeFailure.Invalid({ at: [] }))
-  }
-}
-
-/** Relocate recorded state admission under `at`, keeping recorded input and supplied admission unchanged. */
+/** Relocate sealed recorded state admission under `at`, keeping recorded input and supplied admission unchanged. */
 export const shiftRecorded = (
   recordedAdmission: RecordedAdmission,
   at: ReadonlyArray<string>,
 ): RecordedAdmission => {
   if (at.length === 0 || Option.isNone(recordedAdmission.state)) return recordedAdmission
   const state = recordedAdmission.state.value
-  return Object.freeze({
+  return sealRecorded({
     input: recordedAdmission.input,
     supplied: recordedAdmission.supplied,
-    state: Option.some(
-      Object.freeze({
-        written: state.written.under(at),
-        owners: Object.freeze(
-          state.owners.map(({ at: ownerAt, check }) =>
-            Object.freeze({ at: Object.freeze([...at, ...ownerAt]), check }),
-          ),
-        ),
-      }),
-    ),
+    state: Option.some({
+      written: state.written.under(at),
+      owners: state.owners.map(({ at: ownerAt, check }) => ({
+        at: [...at, ...ownerAt],
+        check,
+      })),
+    }),
+  })
+}
+
+/** Reassemble `transition` with a new root `stateSchema` and `carried` owners, preserving sealed recorded obligations. */
+export const rebindStateSchema = <State, Input, Emit, Supplied, InputServices>(
+  transition: Transition<State, Input, Emit, Supplied, InputServices>,
+  stateSchema: Option.Option<Schema.Codec<State, unknown, unknown, unknown>>,
+  carried: ReadonlyArray<Owner>,
+): Transition<State, Input, Emit, Supplied, InputServices> =>
+  assemble<State, Input, Emit, Supplied, InputServices>({
+    stateSchema,
+    inputSchema: transition.inputSchema,
+    suppliedSchema: transition.suppliedSchema,
+    carried,
+    when: transition.when,
+    writes: transition.writes,
+    emits: transition.emits,
+    ensures: transition.ensures,
+    keeps: transition.keeps,
+  })
+
+/**
+ * Assemble a lifted transition from rewritten `parts`: where an outer state
+ * Schema is present, re-assemble through `assemble` with shifted sealed
+ * recorded admission; where none is present, shift the child's whole checks,
+ * owners, variant checks and hold plans through `recorded`.
+ */
+export const liftTransitionParts = <Outer, Inner, Input, Emit, Supplied, InputServices>(
+  transition: Transition<Inner, Input, Emit, Supplied, InputServices>,
+  pathSegments: ReadonlyArray<string>,
+  parts: Omit<TransitionParts<Outer, Input, Supplied, InputServices>, 'keeps'>,
+  shiftedWrites: ReadonlyArray<TransitionWrite<Outer, Input, unknown, Supplied>>,
+): Transition<Outer, Input, Emit, Supplied, InputServices> => {
+  const shiftedRecorded = shiftRecorded(transition.keeps.recorded, pathSegments)
+  if (Option.isNone(parts.stateSchema)) {
+    return recorded<Outer, Input, Emit, Supplied, InputServices>({
+      stateSchema: parts.stateSchema,
+      inputSchema: parts.inputSchema,
+      suppliedSchema: parts.suppliedSchema,
+      carried: parts.carried,
+      when: parts.when,
+      emits: parts.emits,
+      ensures: parts.ensures,
+      accepts: transition.accepts,
+      keeps: {
+        input: transition.keeps.input,
+        supplied: transition.keeps.supplied,
+        written: Option.map(transition.keeps.written, written => written.under(pathSegments)),
+        owners: transition.keeps.owners.map(({ at, check }) => ({
+          at: [...pathSegments, ...at],
+          check,
+        })),
+        recorded: shiftedRecorded,
+      },
+      writes: shiftedWrites,
+    })
+  }
+  return assemble<Outer, Input, Emit, Supplied, InputServices>({
+    stateSchema: parts.stateSchema,
+    inputSchema: parts.inputSchema,
+    suppliedSchema: parts.suppliedSchema,
+    carried: parts.carried,
+    when: parts.when,
+    writes: parts.writes,
+    emits: parts.emits,
+    ensures: parts.ensures,
+    keeps: { recorded: shiftedRecorded },
+  })
+}
+
+/** Assemble a `Machine.each`-placed transition with its sealed projected input and supplied admission. */
+export const assemblePlacedEach = <Outer>(parts: {
+  readonly stateSchema: Option.Option<Schema.Codec<Outer, unknown, unknown, unknown>>
+  readonly inputSchema: Option.Option<Schema.Codec<unknown, unknown, unknown, unknown>>
+  readonly suppliedSchema: Option.Option<Schema.Codec<unknown, unknown, unknown, unknown>>
+  readonly carried: ReadonlyArray<Owner>
+  readonly when: ExprType<TransitionEnv<Outer, unknown, unknown>, boolean | null>
+  readonly writes: ReadonlyArray<WriteEquation<Outer, unknown, unknown, unknown>>
+  readonly emits: ReadonlyArray<EmitSpec>
+  readonly ensures: Option.Option<
+    ExprType<TransitionPostEnv<Outer, unknown, unknown>, boolean | null>
+  >
+  readonly recordedInput: Option.Option<RecordedValueAdmission>
+  readonly recordedSupplied: Option.Option<RecordedValueAdmission>
+}): Transition<Outer, unknown, unknown, unknown> => {
+  const sealed = sealRecorded({
+    input: parts.recordedInput,
+    supplied: parts.recordedSupplied,
+    state: Option.none(),
+  })
+  return assemble<Outer, unknown, unknown, unknown>({
+    stateSchema: parts.stateSchema,
+    inputSchema: parts.inputSchema,
+    suppliedSchema: parts.suppliedSchema,
+    carried: parts.carried,
+    when: parts.when,
+    writes: parts.writes,
+    emits: parts.emits,
+    ensures: parts.ensures,
+    keeps: { recorded: sealed },
   })
 }

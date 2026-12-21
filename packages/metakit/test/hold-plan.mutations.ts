@@ -184,7 +184,7 @@ export default [
     name: 'H4: Transition.lift discards child variant checks and holds when stateSchema is none',
     edits: [
       {
-        file: lift,
+        file: '../src/transitionPreserve.ts',
         find: '  if (Option.isNone(parts.stateSchema)) {',
         replace: '  if (false && Option.isNone(parts.stateSchema)) {',
       },

@@ -12,9 +12,7 @@ import { isNullOp } from './ops/optOps.js'
 import * as Path from './path.js'
 import type { Path as PathType } from './path.js'
 import { rootOf } from './pathRoot.js'
-import { assemble } from './transitionAssemble.js'
-import { shiftRecorded } from './transitionPreserve.js'
-import { recorded } from './transitionRecorded.js'
+import { liftTransitionParts } from './transitionPreserve.js'
 import {
   type EmitSpec,
   type NoSupplied,
@@ -244,38 +242,23 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServ
   }
   // When lifted over `Path.of` or `Path.make` without an outer state Schema, shift and keep
   // the child's own variant checks and write holds instead of discarding them.
-  const shiftedRecorded = shiftRecorded(transition.keeps.recorded, path.segments)
-  if (Option.isNone(parts.stateSchema)) {
-    return recorded<Outer, Input, Emit, Supplied, InputServices>({
-      ...parts,
-      accepts: transition.accepts,
-      // The child's whole checks, each at its place under `path` (the same places as `carried`).
-      keeps: {
-        ...transition.keeps,
-        written: Option.map(transition.keeps.written, written => written.under(path.segments)),
-        owners: transition.keeps.owners.map(({ at, check }) => ({
-          at: [...path.segments, ...at],
-          check,
-        })),
-        recorded: shiftedRecorded,
-      },
-      writes: Object.freeze(
-        parts.writes.map((write, index): TransitionWrite<Outer, Input, unknown, Supplied> => {
-          const eq = transition.writes[index]!
-          const holds = shiftHolds(eq.holds, path.segments)
-          const optionHold = shiftHolds(eq.optionHold, path.segments)
-          return {
-            ...write,
-            variant: shiftVariant(eq.variant, path.segments),
-            ...(holds === undefined ? {} : { holds }),
-            ...(optionHold === undefined ? {} : { optionHold }),
-          }
-        }),
-      ),
-    })
-  }
-  return assemble<Outer, Input, Emit, Supplied, InputServices>({
-    ...parts,
-    keeps: { recorded: shiftedRecorded },
-  })
+  const shiftedWrites = Object.freeze(
+    parts.writes.map((write, index): TransitionWrite<Outer, Input, unknown, Supplied> => {
+      const eq = transition.writes[index]!
+      const holds = shiftHolds(eq.holds, path.segments)
+      const optionHold = shiftHolds(eq.optionHold, path.segments)
+      return {
+        ...write,
+        variant: shiftVariant(eq.variant, path.segments),
+        ...(holds === undefined ? {} : { holds }),
+        ...(optionHold === undefined ? {} : { optionHold }),
+      }
+    }),
+  )
+  return liftTransitionParts<Outer, Inner, Input, Emit, Supplied, InputServices>(
+    transition,
+    path.segments,
+    parts,
+    shiftedWrites,
+  )
 }

@@ -29,6 +29,7 @@ import * as Language from '@doeixd/metakit/language'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
 import { Segment } from '../src/storedPath.js'
+import { EACH_ROW_KEY } from '../src/machineEachFold.js'
 import { Origin, Why } from '../src/transitionStep.js'
 
 const profile = Language.safeIntK3
@@ -1150,7 +1151,7 @@ describe('Confirming review High 2 & Mediums 1–2: stateSchema getter and keeps
       state: { x: 1 },
     })
 
-    // Forged empty recorded.state owners cannot satisfy state admission when stateSchema and carried are empty
+    // Forged plain recorded.state cannot satisfy state admission when stateSchema and carried are empty
     expect(() =>
       Transition.assemble({
         stateSchema: Option.none(),
@@ -1172,7 +1173,7 @@ describe('Confirming review High 2 & Mediums 1–2: stateSchema getter and keeps
           },
         },
       }),
-    ).toThrow(/state Schema|carried owner/i)
+    ).toThrow(/untrusted or forged keeps\.recorded/i)
   })
 
   it('fixture 5: Loaded -> bound -> assemble preserves all admission obligations without duplicating owners', async () => {
@@ -1559,7 +1560,7 @@ describe('Confirming review High 3: Machine.each checks child starting-row state
       transitions: Machine.each(Path.from(LooseOuter).rows, child).transitions,
     })
 
-    // Direct child execution refuses Why.State before Guard (false) and before GuardRefused (div by 0)
+    // Direct child execution refuses Why.State before Guard (false) and before GuardRefused (safe-integer overflow)
     const directFalse = whyOf(Transition.step(loadedFalse, { id: 'a', x: 1.5 }, {}))
     const directRefuses = whyOf(Transition.step(loadedRefuses, { id: 'a', x: 1.5 }, {}))
     expect(directFalse).toEqual({
@@ -1605,11 +1606,592 @@ describe('Confirming review High 3: Machine.each checks child starting-row state
         ),
       ),
     ).toEqual({ ok: false, why: Why.Guard({ answer: false }) })
-    const validDivZero = Machine.dispatch(
+    const validGuardRefused = Machine.dispatch(
       parent,
       { rows: Keyed.make(LooseRows, [{ id: 'a', x: 2 }]) },
       { _tag: 'GuardRefuses', input: { id: 'a' } as never },
     )
-    expect(Result.isFailure(validDivZero) && validDivZero.failure.why._tag).toBe('GuardRefused')
+    expect(Result.isFailure(validGuardRefused) && validGuardRefused.failure.why._tag).toBe(
+      'GuardRefused',
+    )
+  })
+})
+
+describe('Round 2 High 1: Unforgeable sealed Keeps.recorded carrier', () => {
+  const StrictState = Schema.Struct({ x: Schema.Int })
+  const LooseState = Schema.Struct({ x: Schema.Number })
+  const EmptyInput = Schema.Struct({})
+
+  const base = Transition.make({
+    state: StrictState,
+    input: EmptyInput,
+    apply: ({ state }) => [Transition.set(state.x, 1)],
+  })
+
+  it('rejects forged plain keeps.recorded with real or fake WrittenStage, with or without live stateSchema', () => {
+    const forgedPlain = {
+      input: Option.none(),
+      supplied: Option.none(),
+      state: Option.some({
+        written: Option.getOrThrow(base.keeps.written),
+        owners: base.keeps.owners,
+      }),
+    }
+
+    // Without live stateSchema: must throw untrusted/forged
+    expect(() =>
+      Transition.assemble({
+        stateSchema: Option.none(),
+        inputSchema: Option.none(),
+        suppliedSchema: Option.none(),
+        carried: [],
+        when: base.when,
+        writes: base.writes,
+        emits: [],
+        ensures: Option.none(),
+        keeps: { recorded: forgedPlain },
+      }),
+    ).toThrow(/untrusted or forged keeps\.recorded/i)
+
+    // With live stateSchema: must throw explicitly instead of silently discarding malformed recorded admission
+    expect(() =>
+      Transition.assemble({
+        stateSchema: Option.some(LooseState),
+        inputSchema: base.inputSchema,
+        suppliedSchema: base.suppliedSchema,
+        carried: [],
+        when: base.when,
+        writes: base.writes,
+        emits: [],
+        ensures: Option.none(),
+        keeps: { recorded: forgedPlain },
+      }),
+    ).toThrow(/untrusted or forged keeps\.recorded/i)
+  })
+
+  it('rejects flipping WrittenStage getter carrier, spread-tampered recorded, Proxy recorded, and malformed keeps', async () => {
+    const loaded = await loadTransition(base)
+    let copyGetterReads = 0
+    const flippingStage = {
+      get copy() {
+        copyGetterReads++
+        return copyGetterReads === 1
+          ? (given: unknown) => Result.succeed(given)
+          : (given: unknown) => Result.succeed(given)
+      },
+      check: (_before: unknown, candidate: unknown) => Result.succeed(candidate),
+      under: () => flippingStage,
+    }
+
+    expect(() =>
+      Transition.assemble({
+        stateSchema: Option.none(),
+        inputSchema: Option.none(),
+        suppliedSchema: Option.none(),
+        carried: [],
+        when: base.when,
+        writes: [],
+        emits: [],
+        ensures: Option.none(),
+        keeps: {
+          recorded: {
+            input: Option.none(),
+            supplied: Option.none(),
+            state: Option.some({
+              written: flippingStage as never,
+              owners: base.keeps.owners,
+            }),
+          },
+        },
+      }),
+    ).toThrow(/untrusted or forged keeps\.recorded/i)
+    expect(copyGetterReads).toBe(0)
+
+    // Spread-tampered recorded (attempting to drop recorded.state) is unsealed and rejected
+    expect(() =>
+      Transition.assemble({
+        ...loaded,
+        stateSchema: Option.some(LooseState),
+        keeps: {
+          recorded: {
+            ...loaded.keeps.recorded,
+            state: Option.none(),
+          },
+        },
+      }),
+    ).toThrow(/untrusted or forged keeps\.recorded/i)
+
+    // Proxy wrapping a real sealed recorded object has distinct identity and is rejected
+    expect(() =>
+      Transition.assemble({
+        ...loaded,
+        keeps: { recorded: new Proxy(loaded.keeps.recorded, {}) },
+      }),
+    ).toThrow(/untrusted or forged keeps\.recorded/i)
+
+    // Malformed keeps (null / primitive / null recorded) rejected explicitly even with live stateSchema
+    expect(() =>
+      Transition.assemble({
+        ...base,
+        keeps: null as never,
+      }),
+    ).toThrow(/invalid keeps/i)
+    expect(() =>
+      Transition.assemble({
+        ...base,
+        keeps: { recorded: null as never },
+      }),
+    ).toThrow(/untrusted or forged keeps\.recorded/i)
+  })
+
+  it('reads flipping keeps getter once and preserves authentic sealed loaded admission', async () => {
+    const loaded = await loadTransition(base)
+    let keepsReads = 0
+    const reassembled = Transition.assemble({
+      stateSchema: Option.some(LooseState),
+      inputSchema: Option.none(),
+      suppliedSchema: Option.none(),
+      carried: [],
+      when: loaded.when,
+      writes: loaded.writes,
+      emits: loaded.emits,
+      ensures: loaded.ensures,
+      get keeps() {
+        return ++keepsReads === 1 ? loaded.keeps : (null as never)
+      },
+    })
+
+    expect(keepsReads).toBe(1)
+    expect(whyOf(Transition.step(reassembled, { x: 1.5 }, {}))).toEqual({
+      ok: false,
+      why: Why.State({ at: [Segment.Field({ name: 'x' })] }),
+    })
+    expect(whyOf(Transition.step(reassembled, { x: 2 }, {}))).toEqual({
+      ok: true,
+      state: { x: 1 },
+    })
+  })
+})
+
+describe('Round 2 High 2 & Mediums 1–2: Starting-row agreement across readers, parentKeeps reassembly, and single starting check', () => {
+  const StrictRow = Schema.Struct({ id: Schema.String, x: Schema.Int })
+  const LooseRow = Schema.Struct({ id: Schema.String, x: Schema.Number })
+  const StrictRows = Arr.keyed(StrictRow, r => r.id)
+  const LooseRows = Arr.keyed(LooseRow, r => r.id)
+  const StrictOuter = Schema.Struct({ rows: StrictRows })
+  const LooseOuter = Schema.Struct({ rows: LooseRows })
+  const PlainLooseOuter = Schema.Struct({ rows: Schema.Array(LooseRow) })
+
+  it('High 2: eachGuardFold.judge (can / intent.can / affordances) enforces starting-row admission on held and plain lists', async () => {
+    const NoOp = Transition.make({
+      state: StrictRow,
+      input: Schema.Struct({}),
+      apply: () => [],
+    })
+    const loadedNoOp = await loadTransition(NoOp)
+    const child = Machine.make({
+      state: LooseRow,
+      transitions: { Live: NoOp, Loaded: loadedNoOp },
+    })
+    const parent = Machine.make({
+      state: LooseOuter,
+      transitions: Machine.each(Path.from(LooseOuter).rows, child).transitions,
+    })
+
+    const badHeld = { rows: Keyed.make(LooseRows, [{ id: 'a', x: 1.5 }]) }
+    const okHeld = { rows: Keyed.make(LooseRows, [{ id: 'a', x: 2 }]) }
+    const badPlain = { rows: [{ id: 'a', x: 1.5 }] }
+    const okPlain = { rows: [{ id: 'a', x: 2 }] }
+
+    for (const tag of ['Live', 'Loaded'] as const) {
+      const arm = parent.transitions[tag]
+      // Fold exposes RowKept obligation metadata for Compile and other readers
+      expect(arm.when.node._tag).toBe('Rows')
+      if (arm.when.node._tag === 'Rows') {
+        expect(Reflect.get(arm.when.node.fold, EACH_ROW_KEY)).toBeDefined()
+      }
+
+      // Held Keyed list: invalid row -> False (with refusal) in can & intent.can, agreeing with step's Why.State
+      const canBadHeld = Transition.can(arm, { state: badHeld, input: { id: 'a' } as never })
+      expect(Verdict.isFalse(canBadHeld)).toBe(true)
+      const intentCanBad = Machine.intent(arm).can({ state: badHeld, input: { id: 'a' } as never })
+      expect(Verdict.isFalse(intentCanBad)).toBe(true)
+
+      // Held Keyed list: valid row -> True
+      expect(
+        Verdict.isTrue(Transition.can(arm, { state: okHeld, input: { id: 'a' } as never })),
+      ).toBe(true)
+
+      // Held Keyed list: missing key input -> Unknown / pending
+      expect(Verdict.isUnknown(Transition.can(arm, { state: badHeld }))).toBe(true)
+
+      // Plain array: invalid row -> False, valid row -> True
+      const plainArm = Transition.assemble({
+        ...arm,
+        stateSchema: Option.some(PlainLooseOuter as never),
+      })
+      expect(
+        Verdict.isFalse(
+          Transition.can(plainArm, { state: badPlain as never, input: { id: 'a' } as never }),
+        ),
+      ).toBe(true)
+      expect(
+        Verdict.isTrue(
+          Transition.can(plainArm, { state: okPlain as never, input: { id: 'a' } as never }),
+        ),
+      ).toBe(true)
+    }
+
+    // Machine.affordances agrees (pending when key input is absent)
+    expect(Machine.affordances(parent, badHeld).pending).toEqual(['Live', 'Loaded'])
+  })
+
+  it('Medium 1: Machine.each where ParentRow === ChildRow still enforces child row admission after reassembly with a broader stateSchema', () => {
+    const child = Machine.make({
+      state: StrictRow,
+      transitions: {
+        SetX: Transition.make({
+          state: StrictRow,
+          input: Schema.Struct({ v: Schema.Number }),
+          apply: ({ state, input }) => [Transition.set(state.x, input.v as never)],
+        }),
+      },
+    })
+    // Originally ParentRow === ChildRow (StrictRow): parentKeeps would have omitted row checks!
+    const strictParent = Machine.make({
+      state: StrictOuter,
+      transitions: Machine.each(Path.from(StrictOuter).rows, child).transitions,
+    })
+
+    // Reassemble with a broader stateSchema (LooseRow allows non-integer numbers)
+    const broadened = Transition.assemble({
+      ...strictParent.transitions.SetX,
+      stateSchema: Option.some(LooseOuter as never),
+    })
+    const broadenedPlain = Transition.assemble({
+      ...strictParent.transitions.SetX,
+      stateSchema: Option.some(PlainLooseOuter as never),
+    })
+
+    // Valid control succeeds
+    expect(
+      whyOf(
+        Transition.step(
+          broadened,
+          { rows: Keyed.make(LooseRows, [{ id: 'a', x: 2 }]) } as never,
+          { id: 'a', v: 3 } as never,
+        ),
+      ).ok,
+    ).toBe(true)
+
+    // Invalid starting row (1.5) must still be refused with Why.State on both held and plain lists
+    expect(
+      whyOf(
+        Transition.step(
+          broadened,
+          { rows: Keyed.make(LooseRows, [{ id: 'a', x: 1.5 }]) } as never,
+          { id: 'a', v: 3 } as never,
+        ),
+      ),
+    ).toEqual({
+      ok: false,
+      why: Why.State({
+        at: [
+          Segment.Field({ name: 'rows' }),
+          Segment.Key({ key: 'a' }),
+          Segment.Field({ name: 'x' }),
+        ],
+      }),
+    })
+    expect(
+      whyOf(
+        Transition.step(
+          broadenedPlain,
+          { rows: [{ id: 'a', x: 1.5 }] } as never,
+          { id: 'a', v: 3 } as never,
+        ),
+      ),
+    ).toEqual({
+      ok: false,
+      why: Why.State({
+        at: [
+          Segment.Field({ name: 'rows' }),
+          Segment.Key({ key: 'a' }),
+          Segment.Field({ name: 'x' }),
+        ],
+      }),
+    })
+
+    // Partial judgment agrees on invalid starting row after broadening
+    expect(
+      Verdict.isFalse(
+        Transition.can(broadened, {
+          state: { rows: Keyed.make(LooseRows, [{ id: 'a', x: 1.5 }]) } as never,
+          input: { id: 'a', v: 3 } as never,
+        }),
+      ),
+    ).toBe(true)
+
+    // Invalid post-write value (2 -> 2.5) must still be refused with Why.Invalid
+    expect(
+      whyOf(
+        Transition.step(
+          broadened,
+          { rows: Keyed.make(LooseRows, [{ id: 'a', x: 2 }]) } as never,
+          { id: 'a', v: 2.5 } as never,
+        ),
+      ),
+    ).toEqual({
+      ok: false,
+      why: Why.Invalid({
+        origin: Origin.Write({ target: ['rows'] }),
+        at: [
+          Segment.Field({ name: 'rows' }),
+          Segment.Key({ key: 'a' }),
+          Segment.Field({ name: 'x' }),
+        ],
+      }),
+    })
+  })
+
+  it('Medium 2: changed row executes starting-row check once (no duplicate written.copy(before) in keepingRows)', () => {
+    const seen = new Map<number, number>()
+    const CountedInt = Schema.Number.check(
+      Schema.makeFilter(n => {
+        seen.set(n, (seen.get(n) ?? 0) + 1)
+        return Number.isInteger(n)
+      }),
+    )
+    // Include a mutable Date field so `before` is not cached as immutable by `passedOf`,
+    // ensuring any duplicate `written.copy(before)` call in `keepingRows` is directly observed.
+    const CountedRow = Schema.Struct({ id: Schema.String, x: CountedInt, at: Schema.Date })
+    const LooseDateRow = Schema.Struct({ id: Schema.String, x: Schema.Number, at: Schema.Date })
+    const LooseDateRows = Arr.keyed(LooseDateRow, r => r.id)
+    const LooseDateOuter = Schema.Struct({ rows: LooseDateRows })
+    const child = Machine.make({
+      state: CountedRow,
+      transitions: {
+        Inc: Transition.make({
+          state: CountedRow,
+          input: Schema.Struct({}),
+          apply: ({ state }) => [Transition.set(state.x, Num.add(state.x, 1))],
+        }),
+      },
+    })
+    const parent = Machine.make({
+      state: LooseDateOuter,
+      transitions: Machine.each(Path.from(LooseDateOuter).rows, child).transitions,
+    })
+
+    seen.clear()
+    const stepped = Machine.dispatch(
+      parent,
+      { rows: Keyed.make(LooseDateRows, [{ id: 'a', x: 2, at: new Date(1000) }]) },
+      { _tag: 'Inc', input: { id: 'a' } as never },
+    )
+    expect(Result.isSuccess(stepped)).toBe(true)
+    // Starting value 2 checked exactly once (in eachGuardFold), written value 3 checked exactly once (in keepingRows)
+    expect(seen.get(2)).toBe(1)
+    expect(seen.get(3)).toBe(1)
+  })
+})
+
+describe('W12 item 80 (a): Cross-transform feature matrix (loaded x bound x lifted x each x states x stricter child x overlapping writes x flipping nested input/supplied)', () => {
+  const StrictRow = Schema.Struct({ id: Schema.String, x: Schema.Int, note: Schema.String })
+  const LooseRow = Schema.Struct({ id: Schema.String, x: Schema.Number, note: Schema.String })
+  const LooseRows = Arr.keyed(LooseRow, r => r.id)
+  const BoxState = Schema.Struct({ rows: LooseRows })
+  const OuterState = Schema.Struct({ box: BoxState })
+
+  it('preserves obligations across loaded -> bound -> each (flat, nested colliding key, opaque fallback) -> lift -> states -> reassemble', async () => {
+    // 1. Flat input loaded child with stricter Int row + supplied check
+    const FlatChild = Transition.make({
+      state: StrictRow,
+      input: Schema.Struct({ v: Schema.Int, tag: Schema.Int }),
+      supplied: { limit: Schema.Int },
+      apply: ({ state, input }) => [Transition.set(state.x, input.v)],
+    })
+    // 2. Colliding key (`id`) nested input loaded child
+    const CollidingChild = Transition.make({
+      state: StrictRow,
+      input: Schema.Struct({ id: Schema.Int, v: Schema.Int }),
+      supplied: { limit: Schema.Int },
+      apply: ({ state, input }) => [Transition.set(state.x, input.v)],
+    })
+    // 3. Opaque fallback child (exercises steppedField / fallback path in Machine.each)
+    const OpaqueChild = Transition.opaque({
+      name: 'bumpNote',
+      state: StrictRow,
+      input: Schema.Struct({ suffix: Schema.String }),
+      reads: ({ state, input }) => [state.note, input.suffix],
+      writes: ({ state }) => [state.note],
+      run: (s, i) => ({ ...s, note: `${s.note}:${i.suffix}` }),
+    })
+
+    const loadedFlat = await loadTransition(FlatChild)
+    const loadedColliding = await loadTransition(CollidingChild)
+
+    const childMachine = Machine.make({
+      state: LooseRow,
+      transitions: {
+        Flat: loadedFlat,
+        Colliding: loadedColliding,
+        Opaque: OpaqueChild,
+      },
+    })
+    const boxMachine = Machine.make({
+      state: BoxState,
+      start: { rows: Keyed.make(LooseRows, []) },
+      transitions: Machine.each(Path.from(BoxState).rows, childMachine).transitions,
+    })
+    const liftedBox = Machine.make({
+      state: OuterState,
+      start: { box: { rows: Keyed.make(LooseRows, []) } },
+      transitions: Machine.lift(Path.from(OuterState).box, boxMachine).transitions,
+    })
+    const topMachine = Machine.make({
+      states: Machine.states({
+        Off: {},
+        On: { outer: liftedBox },
+      }),
+      transitions: () => ({}),
+    })
+
+    const flatArm = Transition.assemble({ ...topMachine.transitions.Flat })
+    const collidingArm = Transition.assemble({ ...topMachine.transitions.Colliding })
+    const opaqueArm = Transition.assemble({ ...topMachine.transitions.Opaque })
+
+    const mkOn = (x: number) =>
+      topMachine.states.On({
+        outer: { box: { rows: Keyed.make(LooseRows, [{ id: 'r1', x, note: 'hi' }]) } },
+      })
+
+    // Valid controls
+    expect(
+      whyOf(
+        Transition.step(
+          flatArm,
+          mkOn(2),
+          { id: 'r1', v: 7, tag: 1 } as never,
+          { limit: 5 } as never,
+        ),
+      ).ok,
+    ).toBe(true)
+    expect(
+      whyOf(
+        Transition.step(
+          collidingArm,
+          mkOn(2),
+          { id: 'r1', input: { id: 9, v: 8 } } as never,
+          { limit: 5 } as never,
+        ),
+      ).ok,
+    ).toBe(true)
+    expect(whyOf(Transition.step(opaqueArm, mkOn(2), { id: 'r1', suffix: 'ok' } as never)).ok).toBe(
+      true,
+    )
+
+    // Wrong phase -> Guard
+    expect(
+      whyOf(
+        Transition.step(
+          flatArm,
+          topMachine.states.Off(),
+          { id: 'r1', v: 7, tag: 1 } as never,
+          { limit: 5 } as never,
+        ),
+      ),
+    ).toEqual({ ok: false, why: Why.Guard({ answer: false }) })
+
+    // Stricter child Int starting row inside outer Number -> Why.State across all three (flat, colliding, opaque)
+    const matrixCases: ReadonlyArray<{
+      readonly arm: Transition.Transition<unknown, unknown, unknown, unknown>
+      readonly input: unknown
+      readonly supplied: unknown
+    }> = [
+      {
+        arm: flatArm as unknown as Transition.Transition<unknown, unknown, unknown, unknown>,
+        input: { id: 'r1', v: 7, tag: 1 },
+        supplied: { limit: 5 },
+      },
+      {
+        arm: collidingArm as unknown as Transition.Transition<unknown, unknown, unknown, unknown>,
+        input: { id: 'r1', input: { id: 9, v: 8 } },
+        supplied: { limit: 5 },
+      },
+      {
+        arm: opaqueArm as unknown as Transition.Transition<unknown, unknown, unknown, unknown>,
+        input: { id: 'r1', suffix: 'ok' },
+        supplied: undefined,
+      },
+    ]
+    for (const { arm, input, supplied } of matrixCases) {
+      expect(whyOf(Transition.step(arm, mkOn(1.5), input, supplied))).toEqual({
+        ok: false,
+        why: Why.State({
+          at: [
+            Segment.Field({ name: 'outer' }),
+            Segment.Field({ name: 'box' }),
+            Segment.Field({ name: 'rows' }),
+            Segment.Key({ key: 'r1' }),
+            Segment.Field({ name: 'x' }),
+          ],
+        }),
+      })
+      // Partial judgment agrees
+      expect(
+        Verdict.isFalse(
+          Transition.can(arm, {
+            state: mkOn(1.5),
+            input,
+            ...(supplied === undefined ? {} : { supplied }),
+          }),
+        ),
+      ).toBe(true)
+    }
+
+    // Flipping nested input and supplied proxies read once (no TOCTOU across nested colliding input)
+    const nestedV = incrementingProxy('v')
+    const supLimit = incrementingProxy('limit')
+    const steppedColliding = Transition.step(
+      collidingArm,
+      mkOn(2),
+      { id: 'r1', input: { id: 9, v: 3 } } as never,
+      supLimit.proxy as never,
+    )
+    expect(Result.isSuccess(steppedColliding)).toBe(true)
+    expect(supLimit.getCalls() + supLimit.descCalls()).toBeLessThanOrEqual(1)
+
+    const steppedNestedProxy = Transition.step(
+      collidingArm,
+      mkOn(2),
+      {
+        id: 'r1',
+        input: new Proxy(
+          { id: 9, v: 3 },
+          {
+            get(target, prop, receiver) {
+              if (prop === 'v') return nestedV.proxy.v
+              return Reflect.get(target, prop, receiver)
+            },
+            getOwnPropertyDescriptor(target, prop) {
+              if (prop === 'v') return Reflect.getOwnPropertyDescriptor(nestedV.proxy, 'v')
+              return Reflect.getOwnPropertyDescriptor(target, prop)
+            },
+          },
+        ),
+      } as never,
+      { limit: 5 } as never,
+    )
+    expect(Result.isSuccess(steppedNestedProxy)).toBe(true)
+    expect(nestedV.getCalls() + nestedV.descCalls()).toBeLessThanOrEqual(1)
+
+    // Overlapping writes still rejected at Transition.assemble even after full transform chain
+    expect(() =>
+      Transition.assemble({
+        ...flatArm,
+        writes: [...flatArm.writes, ...flatArm.writes],
+      }),
+    ).toThrow(/duplicate write target/i)
   })
 })

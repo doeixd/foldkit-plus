@@ -67,8 +67,8 @@ export default [
     edits: [
       {
         file: '../src/machineEachFold.ts',
-        find: '            const started = before === undefined ? undefined : written.copy(before)',
-        replace: '            const started = undefined',
+        find: '  const started = rowWritten.copy(row)\n  if (Result.isSuccess(started)) return { ok: true, row: started.success }',
+        replace: '  return { ok: true, row }',
       },
     ],
     tests,
