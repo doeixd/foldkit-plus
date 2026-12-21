@@ -35,7 +35,7 @@ import {
 } from './redactedFlow.js'
 import type { NoSupplied, Transition, TransitionEnv } from './transitionShape.js'
 import { checkerOf } from './wholeCheck.js'
-import { compileHoldPlan } from './writeHoldsOf.js'
+import { writePlanOf } from './writeHoldsOf.js'
 
 type NamedArm = { readonly name: string }
 
@@ -240,11 +240,11 @@ const compileTargetChecks = (toArm: RuntimeArm) => {
   return {
     toInputCheck: Option.map(rebuiltInput, checkerOf),
     toInputHoldPlan: Option.flatMap(rebuiltInput, s =>
-      Option.map(compileHoldPlan(s.ast, []), c => c.writeHolds),
+      Option.map(writePlanOf(s.ast, []), c => c.writeHolds),
     ),
     toSuppliedCheck: Option.map(rebuiltSupplied, checkerOf),
     toSuppliedHoldPlan: Option.flatMap(rebuiltSupplied, s =>
-      Option.map(compileHoldPlan(s.ast, []), c => c.writeHolds),
+      Option.map(writePlanOf(s.ast, []), c => c.writeHolds),
     ),
   }
 }

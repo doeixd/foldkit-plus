@@ -100,7 +100,7 @@ export default [
   mutation(
     'H4: patchFold writeFields skips Schema-driven fieldPlan',
     'ops/folds.ts',
-    `    const fieldPlan = Option.flatMap(rowAst, ast => compileHoldPlan(ast, [field]))`,
+    `    const fieldPlan = Option.flatMap(rowAst, ast => patchPlanOf(ast, [field]))`,
     `    const fieldPlan = Option.none<never>()`,
   ),
   mutation(

@@ -55,16 +55,16 @@ export default [
     tests,
   },
   {
-    name: 'H3: compileRows uses writtenPlanAt instead of planAt on rows.patch',
+    name: 'H3: compileRows holds a patched field by the plan of a whole write, which refuses a null',
     edits: [
       {
         file: compileRows,
-        find: "import { planAt, printableHoldPlan } from './passes/held.js'",
+        find: "import { patchPlanAt, printableHoldPlan } from './passes/held.js'",
         replace: "import { printableHoldPlan, writtenPlanAt } from './passes/held.js'",
       },
       {
         file: compileRows,
-        find: '                const fieldHold = planAt(rowAsts, [field])',
+        find: '                const fieldHold = patchPlanAt(rowAsts, [field])',
         replace: '                const fieldHold = writtenPlanAt(rowAsts, [field])',
       },
     ],

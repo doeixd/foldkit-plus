@@ -5,7 +5,7 @@
 import { Option, SchemaAST } from 'effect'
 import { changesKey, declaredKeyOfList } from './footprintWalk.js'
 import { changesAnyKey } from './footprintWrites.js'
-import { EACH_PATCH_KEY } from './machineEachFold.js'
+import { EACH_PATCH_KEY } from './machineEachRow.js'
 import * as Node from './node.js'
 import type { ReaderOptions } from './expr.js'
 import * as Facts from './facts.js'

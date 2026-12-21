@@ -136,7 +136,7 @@ const writeFields = (
   let next: Record<string, unknown> | undefined
   for (let index = 0; index < fields.length; index++) {
     const field = fields[index]!
-    const value = values[index] === undefined ? null : values[index]
+    const value = values[index]
     const owned = hasOwn(row, field)
     if (!owned && (value === null || value === ABSENT)) continue
     if (value === ABSENT) {
@@ -144,7 +144,7 @@ const writeFields = (
       delete next[field]
       continue
     }
-    if (objectIs(owned ? row[field] : undefined, value)) continue
+    if (owned && objectIs(row[field], value)) continue
     next ??= { ...row }
     put(next, field, value)
   }

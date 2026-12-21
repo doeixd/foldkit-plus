@@ -23,6 +23,7 @@ import * as Node from './node.js'
 import { ownFold, withEach } from './nodeTree.js'
 import { anyFold, patchFold } from './ops/folds.js'
 import { makeOp } from './ops/rec.js'
+import { putField } from './putField.js'
 import { isHeldList, readAt, type HeldList } from './pathStore.js'
 import type { WriteCheck, WriteStep } from './machineEachSubstitute.js'
 import type { HeldWrite } from './passes/held.js'
@@ -40,9 +41,7 @@ import {
 } from './machineEachRow.js'
 import { insideOptionProblem, missingParentProblem, variantProblem } from './writeStepChecks.js'
 import { runsBefore, StepOrder, WriteOrder } from './writeStepOrder.js'
-import { compileHoldPlan, type CompiledHold } from './writeHoldsOf.js'
-
-export { EACH_PATCH_KEY } // `transitionWrites.ts` reads it here
+import { type CompiledHold, patchPlanOf } from './writeHoldsOf.js'
 
 /** Sentinel preserving an explicit own `undefined` from a child's `stepRow` across `evalNode`'s `Opaque` boundary. */
 export const EXPLICIT_UNDEFINED: unique symbol = Symbol('metakit/eachUndefined')
@@ -84,7 +83,7 @@ export const fieldHoldsOf = (
   const fieldHolds = new Map<string, CompiledHold>()
   for (const [field] of fields) {
     const own = writes.find(write => write.target.length === 1 && write.target[0] === field)
-    const compiled = own === undefined ? compileHoldPlan(rowAst, [field]) : carriedHold(own)
+    const compiled = own === undefined ? patchPlanOf(rowAst, [field]) : carriedHold(own)
     if (Option.isSome(compiled)) {
       fieldHolds.set(field, compiled.value)
     }
@@ -337,44 +336,25 @@ const writeRowFields = (
 ): Readonly<Record<string, unknown>> | Node.Refusal => {
   let next: Record<string, unknown> | undefined
   for (const [field, value] of entries) {
-    const owned = Object.hasOwn(element, field)
     if (steppedFields.has(field)) {
-      if (value === Absent) {
-        if (!owned) continue
-        next ??= { ...element }
-        delete next[field]
-        continue
-      }
-      const raw = value === EXPLICIT_UNDEFINED ? undefined : value
-      if (owned && Object.is(element[field], raw)) continue
-      next ??= { ...element }
-      Object.defineProperty(next, field, {
-        value: raw,
-        enumerable: true,
-        writable: true,
-        configurable: true,
-      })
+      next = putField(element, next, field, value === EXPLICIT_UNDEFINED ? undefined : value)
       continue
     }
-    if (!owned && (value === null || value === Absent)) continue
-    if (value === Absent) {
-      next ??= { ...element }
-      delete next[field]
-      continue
-    }
-    const held = owned ? Option.some(element[field]) : Option.none()
-    const kept = preHeld.has(field)
-      ? preHeld.get(field)
-      : holdWrite(value, held, element, fieldHolds.get(field)?.writeHolds)
+    const owned = Object.hasOwn(element, field)
+    if (!owned && value === null) continue
+    const kept =
+      value === Absent
+        ? Absent
+        : preHeld.has(field)
+          ? preHeld.get(field)
+          : holdWrite(
+              value,
+              owned ? Option.some(element[field]) : Option.none(),
+              element,
+              fieldHolds.get(field)?.writeHolds,
+            )
     if (Node.isRefusal(kept)) return kept
-    if (Option.exists(held, current => Object.is(current, kept))) continue
-    next ??= { ...element }
-    Object.defineProperty(next, field, {
-      value: kept,
-      enumerable: true,
-      writable: true,
-      configurable: true,
-    })
+    next = putField(element, next, field, kept)
   }
   return next ?? element
 }

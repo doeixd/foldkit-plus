@@ -99,9 +99,9 @@ export default [
     name: 'a patch writes a deletion as null',
     edits: [
       {
-        file: '../src/ops/folds.ts',
-        find: '      delete next[field]',
-        replace: '      next[field] = null',
+        file: '../src/putField.ts',
+        find: '    delete next[field]',
+        replace: '    next[field] = null',
       },
     ],
     tests,

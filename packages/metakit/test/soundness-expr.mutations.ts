@@ -54,12 +54,11 @@ export default [
   mutation(
     'H7: writeFields skips readable unwrap and HoldPlan before isHeldList check',
     'ops/folds.ts',
-    `    const fieldPlan = Option.flatMap(rowAst, ast => compileHoldPlan(ast, [field]))
+    `    const fieldPlan = Option.flatMap(rowAst, ast => patchPlanOf(ast, [field]))
     let stored: unknown
     if (Option.isSome(fieldPlan)) {
       const kept = fieldPlan.value.writeHolds.hold(value, held, element, !owned)
       if (Node.isRefusal(kept)) return kept
-      if (owned && Object.is(held, kept)) continue
       if (!owned && kept === null) continue
       stored = kept
     } else {
@@ -79,12 +78,11 @@ export default [
   mutation(
     'H7: writeFields drops Set rebuilding',
     'ops/folds.ts',
-    `    const fieldPlan = Option.flatMap(rowAst, ast => compileHoldPlan(ast, [field]))
+    `    const fieldPlan = Option.flatMap(rowAst, ast => patchPlanOf(ast, [field]))
     let stored: unknown
     if (Option.isSome(fieldPlan)) {
       const kept = fieldPlan.value.writeHolds.hold(value, held, element, !owned)
       if (Node.isRefusal(kept)) return kept
-      if (owned && Object.is(held, kept)) continue
       if (!owned && kept === null) continue
       stored = kept
     } else {
@@ -106,15 +104,15 @@ export default [
           : value`,
   ),
   mutation(
-    'H7: writeFields assigns next[field] instead of Object.defineProperty',
-    'ops/folds.ts',
-    `    Object.defineProperty(next, field, {
-      value: stored,
-      enumerable: true,
-      writable: true,
-      configurable: true,
-    })`,
-    `    next[field] = stored`,
+    'H7: putField assigns next[field] instead of Object.defineProperty',
+    'putField.ts',
+    `  Object.defineProperty(next, field, {
+    value: kept,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  })`,
+    `  next[field] = kept`,
   ),
   // H8: pinOf / structuredPin require boolean kind on unpinned bool.and conjuncts
   mutation(

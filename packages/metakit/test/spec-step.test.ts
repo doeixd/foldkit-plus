@@ -243,28 +243,6 @@ interface Open {
   readonly is: (found: Found) => boolean
 }
 
-/** What each side left, where both committed. */
-const committed = ({
-  want,
-  got,
-}: Found): Option.Option<{ readonly want: Env; readonly got: Env }> =>
-  want.kind === 'value' && got.kind === 'value' && isRecord(want.value) && isRecord(got.value)
-    ? Option.some({ want: want.value, got: got.value })
-    : Option.none()
-type Env = Readonly<Record<string, unknown>>
-
-const noneOverHeld: Open = {
-  name: 'a null written where NullOr(Option) or UndefinedOr(Option) holds null or undefined stores a none',
-  tracked: '#926',
-  rule: '"No value": a write of null stores "the form the field holds already, where its Schema admits that form"',
-  is: found =>
-    /\b(NullOr|UndefinedOr)\(Option\(/.test(found.label) &&
-    Option.exists(
-      committed(found),
-      ({ want, got }) => got['isUnchanged'] === true && !sameAnswer(want['state'], got['state']),
-    ),
-}
-
 const optionAtExact: Open = {
   name: 'an Effect Option at a place whose Schema admits none is read, not refused, outside the Schema',
   tracked: 'row 296, step 3: the read plan reaches every depth',
@@ -323,7 +301,7 @@ const sweep = (row: string, open: ReadonlyArray<Open>, ask: (result: Reached) =>
 
 describe('the reference agrees with the specification step on every small input', () => {
   it(`absence, a written value and the step's stages, within scope ${scope.name}`, () => {
-    sweep("absence and the step's stages, against the specification", [noneOverHeld], result =>
+    sweep("absence and the step's stages, against the specification", [], result =>
       askSmall(result, [
         ...smallSteps(scope.schemaSize),
         ...refusalSteps(),

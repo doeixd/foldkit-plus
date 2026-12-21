@@ -26,7 +26,7 @@ import {
   type RowAdmission,
 } from './machineEachRow.js'
 import * as Node from './node.js'
-import { planAt, printableHoldPlan } from './passes/held.js'
+import { patchPlanAt, printableHoldPlan } from './passes/held.js'
 import {
   astHoldsSet,
   keyedByOptionField,
@@ -340,7 +340,7 @@ export const lowerRows = (
                 if (walked !== undefined && astHoldsSet(walked.leaf)) {
                   return refuse(inner, 'a write to a declared set', value)
                 }
-                const fieldHold = planAt(rowAsts, [field])
+                const fieldHold = patchPlanAt(rowAsts, [field])
                 const printed = Option.isSome(fieldHold)
                   ? printableHoldPlan(fieldHold.value, refuser(inner, value), walked?.leaf ?? [])
                   : undefined

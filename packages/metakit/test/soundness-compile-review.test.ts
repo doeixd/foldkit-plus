@@ -344,7 +344,7 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
     })
   })
 
-  describe('H3: rows.patch hold plan uses compileHoldPlan (matching ops/folds.ts)', () => {
+  describe('H3: rows.patch holds a field by patchPlanOf (matching ops/folds.ts)', () => {
     it('reports exact Invalid origin/at and succeeds in Compile.expr on null written to Int field', async () => {
       const Row = Schema.Struct({ id: Schema.String, qty: Schema.Int })
       const State = Schema.Struct({ lines: Schema.Array(Row) })

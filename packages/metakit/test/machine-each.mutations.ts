@@ -47,30 +47,9 @@ export default [
     name: 'a keyed list the child sets is written as the array it was given',
     edits: [
       {
-        file: '../src/ops/folds.ts',
-        find: `    const fieldPlan = Option.flatMap(rowAst, ast => compileHoldPlan(ast, [field]))
-    let stored: unknown
-    if (Option.isSome(fieldPlan)) {
-      const kept = fieldPlan.value.writeHolds.hold(value, held, element, !owned)
-      if (Node.isRefusal(kept)) return kept
-      if (owned && Object.is(held, kept)) continue
-      if (!owned && kept === null) continue
-      stored = kept
-    } else {
-      const inner = readable(held)
-      if (Object.is(inner, value)) continue
-      const kept =
-        isHeldList(inner) && Array.isArray(value)
-          ? inner.rebuild(value)
-          : inner instanceof Set && Array.isArray(value)
-            ? new Set(value)
-            : value
-      if (Node.isRefusal(kept)) return kept
-      stored = Option.isOption(held) ? Option.fromNullOr(kept) : kept
-    }`,
-        replace: `    const inner = readable(held)
-    if (Object.is(inner, value)) continue
-    const stored = Option.isOption(held) ? Option.fromNullOr(value) : value`,
+        file: '../src/machineEachFold.ts',
+        find: 'preHeld.set(field, kept)',
+        replace: 'preHeld.set(field, value)',
       },
     ],
     tests: agreement,

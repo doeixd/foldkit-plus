@@ -41,6 +41,8 @@ A write of `null` stores absence wherever the field holds one: the form the fiel
 | `Schema.optional(S)`                | no   | no   | yes          | yes              | the key left out                      |
 | `Schema.Option(S)`                  | yes  | no   | no           | no               | a none                                |
 | `Schema.OptionFromNullOr(S)`        | yes  | no   | no           | no               | a none                                |
+| `Schema.NullOr(Schema.Option(S))`   | yes  | yes  | no           | no               | a none                                |
+| `Schema.UndefinedOr(Schema.Option(S))` | yes | no  | no           | yes              | a none                                |
 | `Schema.optional(Schema.NullOr(S))` | no   | yes  | yes          | yes              | `null`                                |
 | `Schema.optional(Schema.Option(S))` | yes  | no   | yes          | yes              | a none                                |
 | `Schema.optionalKey(Schema.Option(S))` | yes | no  | yes          | no               | a none                                |

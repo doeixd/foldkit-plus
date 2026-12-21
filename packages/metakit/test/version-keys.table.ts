@@ -141,6 +141,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'whether a check is only a length is asked through `isLengthCheck` (`passes/shapeSchema.ts`), the expression `ops/textChecks.ts` held itself, moved: every check answers as it did',
       },
+      {
+        version: '9',
+        hash: '6e38e9b2c693234b0a986571dc3d69852a3d1f4390fdd3923282b6f5d5d6d6c4',
+      },
     ],
   },
   {
@@ -506,6 +510,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the encoders and decoders of a state and of one entry are functions of their own, in `historyEntryEncode.ts` and `historyEntryDecode.ts`, which a history calls (row 301): the same text moved, and test/history-pinned-encoding.test.ts pins the bytes, taken before the move',
       },
+      {
+        version: '+prove@9 1',
+        hash: 'b349625778b27a7a44729f2f294b50209bed3fe6b48df9ec24f307a18184219e',
+        unchanged:
+          'EVALUATION_VERSION 9 (#926) is part of every kept proof`s key (`proofKey`), so each proof kept before is retired by it; this row`s code moved with the writers` plans, which keep the form of absence held, their Schema readings split onto a leaf (`writeHoldsShape.ts`), and the leaf a row`s field is put through (`putField.ts`)',
+      },
     ],
   },
   {
@@ -566,6 +576,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'd490da22b0aaec0560ce6aee9e2eccc64ddcc103ae25d42a7f98b6877383db83',
         unchanged:
           'a compiled `Machine.each` checks the row it starts from (`machineEachRow.ts` holds the one description the reference folds and `Compile` read): the pair judge gets the answers it got',
+      },
+      {
+        version: '+pairs@4',
+        hash: '4734e6ad9e72516f91c38f7e63b95f1194090fc45e29ecefa09aedfc0eeee8e6',
+        unchanged:
+          'EVALUATION_VERSION 9 (#926) is part of the evidence key of a pair`s answer, so each answer kept before is retired by it; this row`s code moved with the writers` plans, which keep the form of absence held, their Schema readings split onto a leaf (`writeHoldsShape.ts`), and the leaf a row`s field is put through (`putField.ts`)',
       },
     ],
   },
@@ -788,6 +804,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'd1b0460e8156d3f62a886828e6b382345c0f26b7f2fc80b1abc88a613cf258d7',
         unchanged:
           "`Compile` ends each front with `Normalize.pass` (`frontOver.ts`), and its lowering no longer writes a literal `-0` or `undefined` canonically itself; the standard front holds that pass already, so it prints and answers as it did, and a front of a language's own is keyed by its passes",
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@6 metakit/lowered-structured@2 3',
+        hash: 'a836068f0e15f3809d810f96253c78f2ca61fe17ee7c115c91c126dfcabeab39',
       },
     ],
   },
@@ -1037,6 +1057,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'whether a check is only a length is asked through `isLengthCheck` (`passes/shapeSchema.ts`), the expression `ops/textChecks.ts` held itself, moved: every check answers as it did',
       },
+      {
+        version: '2,2,2 3',
+        hash: 'f1b700c93e19e10bd81e446ada2aacbbd43b0342dffbf87b2f90cc76d42c166e',
+        unchanged:
+          'EVALUATION_VERSION 9 (#926) is part of every target identity (`Target.identity`), so each lowering kept before is retired by it; this row`s code moved with the writers` plans, which keep the form of absence held, their Schema readings split onto a leaf (`writeHoldsShape.ts`), and the leaf a row`s field is put through (`putField.ts`)',
+      },
     ],
   },
   {
@@ -1156,6 +1182,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '589c55614c65dcd36041c2ea671ad047df95c151e9bdb4eee246b1f3405f0afb',
         unchanged:
           'the callers of evaluation run an Opaque through `ops/opaqueView.ts` and read a policy through `readerPolicy.ts`, split from `readerOptions.ts`; a term holding an Opaque has no hash a rewrite is kept under, and the policies MetaKit makes answer as they did',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: '5376f0f82d513ae95fe40f50c08b6f57f8010deab4ac1c9e22934b7b9c8926a2',
+        unchanged:
+          'EVALUATION_VERSION 9 (#926) is part of every target identity (`Target.identity`), so each lowering kept before is retired by it; this row`s code moved with the writers` plans, which keep the form of absence held, their Schema readings split onto a leaf (`writeHoldsShape.ts`), and the leaf a row`s field is put through (`putField.ts`)',
       },
     ],
   },
@@ -1359,6 +1391,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'e201ebba4ebc629fe7567c9ef98ebdaf944f39c7b5dbfee3fe7ef1c3a74e16da',
         unchanged:
           'whether a check is only a length is asked through `isLengthCheck` (`passes/shapeSchema.ts`), the expression `ops/textChecks.ts` held itself, moved: every check answers as it did',
+      },
+      {
+        version: '2',
+        hash: '8ee078904ae1fcf45da0c2b2dcf3a5e4a1b7b6ba47614a7c9a6326c2a832a399',
+        unchanged:
+          'EVALUATION_VERSION 9 (#926) is part of every target identity (`Target.identity`), so each lowering kept before is retired by it; this row`s code moved with the writers` plans, which keep the form of absence held, their Schema readings split onto a leaf (`writeHoldsShape.ts`), and the leaf a row`s field is put through (`putField.ts`)',
       },
     ],
   },

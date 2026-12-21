@@ -70,7 +70,7 @@ export default [
     name: 'a transition finds no keyed list inside a union of its state',
     edits: [
       {
-        file: '../src/writeHoldsOf.ts',
+        file: '../src/writeHoldsShape.ts',
         find: '  if (SchemaAST.isUnion(current)) return current.types.flatMap(nonNullMembers)',
         replace: '  if (SchemaAST.isUnion(current)) return []',
       },

@@ -402,7 +402,7 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
       'reads the storage forms of previous and written values to rebuild them and preserve no-op identity',
     ),
   },
-  'writeHoldsOf.ts': {
+  'writeHoldsShape.ts': {
     'SchemaAST.isOptional': keyOmitted(
       1,
       'a union variant tag used in HoldPlan compilation must be a required key',

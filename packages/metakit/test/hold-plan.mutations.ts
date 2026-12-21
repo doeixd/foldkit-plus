@@ -71,8 +71,8 @@ export default [
     edits: [
       {
         file: '../src/writeHoldsOf.ts',
-        find: '  if (Option.isSome(optionTargetInner(current)) && !forms.omitted) return body',
-        replace: '  if (Option.isSome(optionTargetInner(current))) return body',
+        find: 'absenceKinds.every(kind => kind === given || !forms[kind])',
+        replace: "absenceKinds.every(kind => kind === given || kind === 'omitted' || !forms[kind])",
       },
     ],
     tests,

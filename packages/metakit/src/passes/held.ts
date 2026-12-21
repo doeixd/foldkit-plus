@@ -19,7 +19,7 @@ import type { Transition, TransitionWrite } from '../transitionShape.js'
 import { portableCheck, type PortableCheck } from '../valueCheck.js'
 import { absenceKinds } from '../absenceWrite.js'
 import { HoldPlan, namesOf, planHoldsOption } from '../writeHolds.js'
-import { compileHoldPlan, writePlanOf } from '../writeHoldsOf.js'
+import { compileHoldPlan, patchPlanOf, writePlanOf } from '../writeHoldsOf.js'
 import { fact } from './pass.js'
 import {
   astHoldsSet,
@@ -37,22 +37,23 @@ import {
 
 // Hold plans --------------------------------------------------------------------
 
-/** The hold plan of `target` under a value of any of `places` (their union where more than one). */
-export const planAt = (places: Places, target: ReadonlyArray<string>): Option.Option<HoldPlan> => {
-  if (places.length === 0) return Option.none()
-  const ast = places.length === 1 ? places[0]! : new SchemaAST.Union(places)
-  return Option.map(compileHoldPlan(ast, target), compiled => compiled.plan)
-}
+/** `planOf` read at places: their union where more than one, no plan where none. */
+const planOver =
+  (planOf: typeof compileHoldPlan) =>
+  (places: Places, target: ReadonlyArray<string>): Option.Option<HoldPlan> => {
+    if (places.length === 0) return Option.none()
+    const ast = places.length === 1 ? places[0]! : new SchemaAST.Union(places)
+    return Option.map(planOf(ast, target), compiled => compiled.plan)
+  }
+
+/** The hold plan of `target` under a value of any of `places`. */
+export const planAt = planOver(compileHoldPlan)
 
 /** The writer's plan of `target` under a value of any of `places` (`writePlanOf`): also what a `null` stores there. */
-export const writtenPlanAt = (
-  places: Places,
-  target: ReadonlyArray<string>,
-): Option.Option<HoldPlan> => {
-  if (places.length === 0) return Option.none()
-  const ast = places.length === 1 ? places[0]! : new SchemaAST.Union(places)
-  return Option.map(writePlanOf(ast, target), compiled => compiled.plan)
-}
+export const writtenPlanAt = planOver(writePlanOf)
+
+/** The plan a patch writes `target` of a row of any of `places` by (`patchPlanOf`). */
+export const patchPlanAt = planOver(patchPlanOf)
 
 const variantMemberAsts = (asts: Places, tag: string, tagValue: unknown): Places => {
   const matched = expandAst(asts).filter(member => {

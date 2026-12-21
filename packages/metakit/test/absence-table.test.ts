@@ -31,6 +31,44 @@ interface Case {
 
 type Holding = 'none' | 'null' | 'key left out' | 'held undefined'
 
+/** An `Option` beside one other form of absence, held as `held`. */
+const besideOption = (
+  schema: Schema.Codec<Option.Option<number> | null | undefined>,
+  holding: Holding,
+  held: null | undefined,
+): Case => {
+  const St = Schema.Struct({ k: schema })
+  const $ = Path.from(St)
+  const Write = Transition.make({
+    state: St,
+    input: Input,
+    apply: ({ state, input }) => [Transition.set(state.k, input.x)],
+  })
+  return {
+    ast: fieldAst(St),
+    reads: () => [
+      [
+        'none',
+        Expr.eval(Opt.isNone($.k), { k: Option.none() }),
+        Expr.eval(Opt.isSome($.k), { k: Option.some(3) }),
+      ],
+      [
+        holding,
+        Expr.eval(Opt.isNone($.k), { k: held }),
+        Expr.eval(Opt.isSome($.k), { k: Option.some(3) }),
+      ],
+    ],
+    writes: () => [
+      [
+        'held',
+        Transition.run(Write, { k: Option.some(3) }, { x: null }),
+        Result.succeed({ k: Option.none() }),
+      ],
+      [holding, Transition.run(Write, { k: held }, { x: null }), Result.succeed({ k: held })],
+    ],
+  }
+}
+
 const cases: Readonly<Record<string, Case>> = {
   '`S`': (() => {
     const St = Schema.Struct({ k: Value })
@@ -156,6 +194,16 @@ const cases: Readonly<Record<string, Case>> = {
       ],
     }
   })(),
+  '`Schema.NullOr(Schema.Option(S))`': besideOption(
+    Schema.NullOr(Schema.Option(Value)),
+    'null',
+    null,
+  ),
+  '`Schema.UndefinedOr(Schema.Option(S))`': besideOption(
+    Schema.UndefinedOr(Schema.Option(Value)),
+    'held undefined',
+    undefined,
+  ),
   '`Schema.optional(Schema.NullOr(S))`': (() => {
     const St = Schema.Struct({ k: Schema.optional(Schema.NullOr(Value)) })
     const $ = Path.from(St)

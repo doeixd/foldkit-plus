@@ -17,9 +17,10 @@ import { Absent } from '../absent.js'
 import * as Node from '../node.js'
 import { kernelFold } from '../nodeTree.js'
 import { readable } from '../path.js'
+import { putField } from '../putField.js'
 import { isHeldList, type HeldList } from '../pathStore.js'
 import { elementAstOfList, nodeListAst } from '../nodeListAst.js'
-import { compileHoldPlan } from '../writeHoldsOf.js'
+import { patchPlanOf } from '../writeHoldsOf.js'
 import type { ForeignImplementations } from './eval.js'
 import { applyForeign } from './foreignCall.js'
 import { partialRows } from './partialRows.js'
@@ -245,8 +246,8 @@ const extreme =
 /**
  * `element` with each of `entries` written: when `rowAst` is known, every
  * written field is rebuilt through the single Schema-driven hold plan
- * (`compileHoldPlan`), handling `Option`, `optional(Option)`, `Sets.of`,
- * `Arr.keyed`, `Key.by`, and nested containers/unions even when the field
+ * (`patchPlanOf`, a null as every writer stores one), handling `Option`,
+ * `optional(Option)`, `Sets.of`, `Arr.keyed`, `Key.by`, and nested containers/unions even when the field
  * currently holds `Option.none()` or is absent. When no Schema AST is carried,
  * falls back to preserving the previously held container form. An element no
  * entry changes is returned as it was.
@@ -261,17 +262,15 @@ const writeFields = (
     const owned = Object.hasOwn(element, field)
     if (!owned && (value === null || value === Absent)) continue
     if (value === Absent) {
-      next ??= { ...element }
-      delete next[field]
+      next = putField(element, next, field, Absent)
       continue
     }
     const held = owned ? element[field] : undefined
-    const fieldPlan = Option.flatMap(rowAst, ast => compileHoldPlan(ast, [field]))
+    const fieldPlan = Option.flatMap(rowAst, ast => patchPlanOf(ast, [field]))
     let stored: unknown
     if (Option.isSome(fieldPlan)) {
       const kept = fieldPlan.value.writeHolds.hold(value, held, element, !owned)
       if (Node.isRefusal(kept)) return kept
-      if (owned && Object.is(held, kept)) continue
       if (!owned && kept === null) continue
       stored = kept
     } else {
@@ -286,13 +285,7 @@ const writeFields = (
       if (Node.isRefusal(kept)) return kept
       stored = Option.isOption(held) ? Option.fromNullOr(kept) : kept
     }
-    next ??= { ...element }
-    Object.defineProperty(next, field, {
-      value: stored,
-      enumerable: true,
-      writable: true,
-      configurable: true,
-    })
+    next = putField(element, next, field, stored)
   }
   return next ?? element
 }

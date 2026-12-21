@@ -8,11 +8,10 @@
  */
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
-import { optionInner } from './absenceShape.js'
-import { optionBeside } from './absenceWrite.js'
+import { absenceKinds, optionBeside } from './absenceWrite.js'
 import * as Node from './node.js'
 import { KEYED_ANNOTATION_KEY, keyedListOf, setListOf } from './pathSchema.js'
-import { present, propertyOf, unwrapSuspend } from './schemaAdmits.js'
+import { propertyOf, unwrapSuspend } from './schemaAdmits.js'
 import type { VariantTag } from './transitionShape.js'
 import {
   agreedHoldPlan,
@@ -23,66 +22,9 @@ import {
   type Holds,
   type WriteHolds,
 } from './writeHolds.js'
+import { indexRestType, nonNullMembers, optionTargetInner, taggedUnion } from './writeHoldsShape.js'
 
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/
-
-const literalTagOf = (ast: SchemaAST.AST): Option.Option<VariantTag> => {
-  const current = unwrapSuspend(ast)
-  if (SchemaAST.isOptional(current) || !SchemaAST.isLiteral(current)) return Option.none()
-  const v = current.literal
-  return typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean'
-    ? Option.some(v)
-    : Option.none()
-}
-
-const taggedUnion = (
-  structs: ReadonlyArray<SchemaAST.Objects>,
-): Option.Option<{
-  readonly members: ReadonlyArray<SchemaAST.Objects>
-  readonly tag: string
-  readonly tags: ReadonlyArray<VariantTag>
-}> => {
-  const [first] = structs
-  if (
-    first === undefined ||
-    structs.length < 2 ||
-    structs.some(member => member.indexSignatures.length > 0)
-  ) {
-    return Option.none()
-  }
-  const names = first.propertySignatures.flatMap(prop =>
-    typeof prop.name === 'string' ? [prop.name] : [],
-  )
-  const ordered = names.includes('_tag') ? ['_tag', ...names.filter(n => n !== '_tag')] : names
-  for (const tag of ordered) {
-    const tags = structs.flatMap(member =>
-      Option.toArray(Option.flatMap(propertyOf(member, tag), prop => literalTagOf(prop.type))),
-    )
-    if (tags.length === structs.length && new Set(tags).size === tags.length) {
-      return Option.some({ members: structs, tag, tags })
-    }
-  }
-  return Option.none()
-}
-
-/** The inner AST where `ast` declares an `Option` (directly, via `optionalKey`, `optional`, or `NullOr`). */
-const optionTargetInner = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> => {
-  const current = unwrapSuspend(ast)
-  const direct = optionInner(current)
-  if (Option.isSome(direct)) return direct
-  if (SchemaAST.isUnion(current)) {
-    const nonEmpty = current.types.filter(member => present(member).length > 0)
-    if (nonEmpty.length === 1) return optionTargetInner(nonEmpty[0]!)
-  }
-  return Option.none()
-}
-
-/** Non-nullish members of `ast` without unwrapping `Option` declarations. */
-const nonNullMembers = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
-  const current = unwrapSuspend(ast)
-  if (SchemaAST.isUnion(current)) return current.types.flatMap(nonNullMembers)
-  return present(current).length > 0 ? [current] : []
-}
 
 /**
  * The plan of a place of a Schema, under its `ancestors`: `heldAt` (a held
@@ -130,14 +72,6 @@ const keyedHoldOf = (
   )
 }
 
-const indexRestType = (member: SchemaAST.Objects): Option.Option<SchemaAST.AST> => {
-  const types = member.indexSignatures
-    .filter(sig => !SchemaAST.isSymbol(unwrapSuspend(sig.parameter)))
-    .map(sig => sig.type)
-  if (types.length === 0) return Option.none()
-  return Option.some(types.length === 1 ? types[0]! : new SchemaAST.Union(types))
-}
-
 /**
  * The plan of a struct's fields. A writer's plan (`closes`) of a struct with
  * no index signature leaves out every key the struct does not declare, so a
@@ -179,6 +113,24 @@ const arrayPlanOf = (
 }
 
 /**
+ * `body`, the plan of a place of `ast`, under the `Absence` step that stores
+ * a `null` in the form the place holds. `body` alone gives a `null` one form
+ * whatever is held (a none where it is an `Option`'s plan, else the `null`
+ * itself), so it stands alone only where that is the one form the place admits.
+ */
+const withAbsence = (
+  ast: SchemaAST.AST,
+  body: Option.Option<HoldPlan>,
+  isOption: boolean,
+): Option.Option<HoldPlan> => {
+  const { forms, absentWrite: write } = absenceOf(ast)
+  const given = isOption ? 'none' : 'null'
+  return write === given && absenceKinds.every(kind => kind === given || !forms[kind])
+    ? body
+    : Option.some(HoldPlan.Absence({ write, forms, inner: body }))
+}
+
+/**
  * The held-form plan of a place of `ast`: where it holds an `Option`, a keyed
  * list or a set, and how a value is rebuilt into them. None where it holds
  * none, which every reader of `compileHoldPlan` takes to mean so.
@@ -191,21 +143,23 @@ const heldAt: PlaceOf = (ast, ancestors) => {
 /**
  * The writer's plan of a place of `ast`: what a write of `null` stores there
  * (`Absence`, from `absenceOf`'s `absentWrite`) around the plan of any other
- * value, whose structs store their declared fields alone (`fieldsPlanOf`). A
- * place that holds an `Option` writes `null` as a none (`HoldPlan.Option`),
- * and one whose only absence is `null` stores it as it is, so neither takes
- * an `Absence` step.
+ * value, whose structs store their declared fields alone (`fieldsPlanOf`).
  */
 const writtenAt: PlaceOf = (ast, ancestors) => {
   const current = unwrapSuspend(ast)
   if (ancestors.has(current)) return Option.none()
   const body = valuePlanAt(current, ancestors, writtenAt, true)
-  const { forms, absentWrite: write } = absenceOf(ast)
-  // An Option place writes null as a none (`HoldPlan.Option`); one whose key may be left out keeps it left out.
-  if (Option.isSome(optionTargetInner(current)) && !forms.omitted) return body
-  return write === 'null' && !forms.undefined && !forms.omitted
+  return withAbsence(ast, body, Option.isSome(optionTargetInner(current)))
+}
+
+/** The writer's plan of a place of `ast`, a `null` it holds no absence for passed on as it is instead of refused (`patchPlanOf`). */
+const patchedAt: PlaceOf = (ast, ancestors) => {
+  const current = unwrapSuspend(ast)
+  if (ancestors.has(current)) return Option.none()
+  const body = valuePlanAt(current, ancestors, patchedAt, true)
+  return absenceOf(ast).absentWrite === 'refused'
     ? body
-    : Option.some(HoldPlan.Absence({ write, forms, inner: body }))
+    : withAbsence(ast, body, Option.isSome(optionTargetInner(current)))
 }
 
 /** The plan of a value other than `null` written at a place of `current`; a writer's (`closes`) leaves out undeclared keys. */
@@ -453,6 +407,17 @@ export const writePlanOf: (
   state: SchemaAST.AST,
   target: ReadonlyArray<string>,
 ) => Option.Option<CompiledHold> = compiledIn(new WeakMap(), writtenAt) // state: immutable Schema ASTs share their plans across transition definitions
+
+/**
+ * The plan of a field a patch of rows writes, at `target` of the row `state`:
+ * the writer's plan, refusing nothing. A patch is a value, and the write of
+ * the list it gives is what refuses a `null` its place holds no absence for,
+ * so that `null` stays in the row for it.
+ */
+export const patchPlanOf: (
+  state: SchemaAST.AST,
+  target: ReadonlyArray<string>,
+) => Option.Option<CompiledHold> = compiledIn(new WeakMap(), patchedAt) // state: immutable Schema ASTs share their plans across transition definitions
 
 /**
  * Whether `written` is a value of Schema `ast` with no key it does not declare

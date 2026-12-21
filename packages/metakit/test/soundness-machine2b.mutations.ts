@@ -47,7 +47,7 @@ export default [
     edits: [
       {
         file: compileRows,
-        find: '                const fieldHold = planAt(rowAsts, [field])',
+        find: '                const fieldHold = patchPlanAt(rowAsts, [field])',
         replace: '                const fieldHold = Option.none()',
       },
     ],

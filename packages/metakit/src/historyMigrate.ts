@@ -38,7 +38,7 @@ import { Segment } from './storedPath.js'
 import { applyObserved, observedPlanOf } from './transitionObserve.js'
 import type { Transition } from './transitionShape.js'
 import { checkerOf, WholeFailure, type WholeCheck } from './wholeCheck.js'
-import type { WriteHolds } from './writeHoldRun.js'
+import { holdWrite, type WriteHolds } from './writeHoldRun.js'
 
 /** Failure during `History.crossSegment`. */
 export class CrossSegmentError extends Data.TaggedError('CrossSegmentError')<{
@@ -311,8 +311,18 @@ const checkPart = (
   return Result.fail(new UpcastRefused({ migration, arm, why, at }))
 }
 
+/** A part of a command, and the value it is held against, whose forms of absence it keeps. */
+interface Part {
+  readonly value: unknown
+  readonly previous: Option.Option<unknown>
+}
+/** A part sent on as it was recorded: it holds its own forms already. */
+const carried = (value: unknown): Part => ({ value, previous: Option.some(value) })
+/** A part a term gave, which nothing held before. */
+const built = (value: unknown): Part => ({ value, previous: Option.none() })
+
 const applyHoldAndCheck = (
-  value: unknown,
+  { value, previous }: Part,
   holdPlan: Option.Option<WriteHolds>,
   check: Option.Option<WholeCheck>,
   ast: SchemaAST.AST | undefined,
@@ -321,7 +331,7 @@ const applyHoldAndCheck = (
 ): Result.Result<unknown, UpcastRefused> => {
   let held = value
   if (Option.isSome(holdPlan)) {
-    held = holdPlan.value.hold(value)
+    held = holdWrite(value, previous, undefined, holdPlan.value)
     if (Node.isRefusal(held)) {
       return Result.fail(
         new UpcastRefused({ migration, arm, why: 'Invalid', at: [], reason: held.message }),
@@ -477,8 +487,8 @@ export const upcastCommand = <M1 extends AnyMachine, M2 extends AnyMachine, Supp
 
   const finishSent = (
     toTag: string,
-    rawInput: unknown,
-    rawSupplied: unknown,
+    input: Part,
+    supplied: Part,
     checks: {
       readonly toInputCheck: Option.Option<WholeCheck>
       readonly toInputHoldPlan: Option.Option<WriteHolds>
@@ -490,7 +500,7 @@ export const upcastCommand = <M1 extends AnyMachine, M2 extends AnyMachine, Supp
     const inAst = Option.getOrUndefined(Option.map(toArm.inputSchema, s => s.ast))
     const supAst = Option.getOrUndefined(Option.map(toArm.suppliedSchema, s => s.ast))
     const outInput = applyHoldAndCheck(
-      rawInput,
+      input,
       checks.toInputHoldPlan,
       checks.toInputCheck,
       inAst,
@@ -499,7 +509,7 @@ export const upcastCommand = <M1 extends AnyMachine, M2 extends AnyMachine, Supp
     )
     if (Result.isFailure(outInput)) return Result.fail(outInput.failure)
     const outSupplied = applyHoldAndCheck(
-      rawSupplied,
+      supplied,
       checks.toSuppliedHoldPlan,
       checks.toSuppliedCheck,
       supAst,
@@ -518,7 +528,7 @@ export const upcastCommand = <M1 extends AnyMachine, M2 extends AnyMachine, Supp
   return Match.valueTags(disp, {
     Retire: ({ reason }) =>
       Result.fail(new UpcastRefused({ migration, arm, why: 'Retired', at: [], reason })),
-    Keep: keep => finishSent(keep.toTag, inputCopy, suppliedCopy, keep),
+    Keep: keep => finishSent(keep.toTag, carried(inputCopy), carried(suppliedCopy), keep),
     Upcast: up => {
       const env = { state: stateCopy, input: inputCopy, supplied: suppliedCopy }
       const whenVal = evalNode(up.when.node, env, foreign)
@@ -556,7 +566,7 @@ export const upcastCommand = <M1 extends AnyMachine, M2 extends AnyMachine, Supp
           }),
         )
       }
-      let rawSupplied: unknown = suppliedCopy
+      let sentSupplied = carried(suppliedCopy)
       if (Option.isSome(up.supplied)) {
         const evalSup = evalNode(up.supplied.value.node, env, foreign)
         if (Node.isRefusal(evalSup)) {
@@ -570,9 +580,9 @@ export const upcastCommand = <M1 extends AnyMachine, M2 extends AnyMachine, Supp
             }),
           )
         }
-        rawSupplied = evalSup
+        sentSupplied = built(evalSup)
       }
-      return finishSent(up.toTag, rawInput, rawSupplied, up)
+      return finishSent(up.toTag, built(rawInput), sentSupplied, up)
     },
   })
 }

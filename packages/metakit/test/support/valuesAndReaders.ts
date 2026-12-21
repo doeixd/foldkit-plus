@@ -547,6 +547,7 @@ export const roles = {
   'prove/witness.ts': 'reader',
   'provePretty.ts': 'reader',
   'readFormsJoin.ts': 'value',
+  'putField.ts': 'value',
   'readerOptions.ts': 'shared',
   'readerPolicy.ts': 'shared',
   'recordFields.ts': 'value',
@@ -721,6 +722,7 @@ export const roles = {
   // A list node's element hold plan, which Arr.with writes its element through.
   'writeHoldsJoin.ts': 'value',
   'writeHoldsOf.ts': 'value',
+  'writeHoldsShape.ts': 'value',
   // The checks a step makes of one write, run by the step and by Machine.each's row patch.
   'writeStepChecks.ts': 'value',
   // The order of a step's stages, as plain constants every reader of a step walks.
