@@ -70,4 +70,10 @@ export default [
     '// A visitor, or a viewer of another Entity.\n          onNone: () => null,',
     "// A visitor, or a viewer of another Entity.\n          onNone: () => ({ '#asker': 'a1' }),",
   ),
+  edit(
+    'SQLite reads a truth by the word TRUE, which a column may be named',
+    '../../../packages/metakit/src/sqlPieces.ts',
+    "  dialect === 'sqlite' ? (value ? '1' : '0') : value ? 'TRUE' : 'FALSE'",
+    "  value ? 'TRUE' : 'FALSE'",
+  ),
 ]
