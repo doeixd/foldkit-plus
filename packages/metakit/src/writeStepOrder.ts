@@ -30,6 +30,20 @@ export const StepOrder = [
 export type StepStage = (typeof StepOrder)[number]
 
 /**
+ * The stages that run a whole check, where one can find a check that cannot
+ * finish synchronously: the stage a refusal's `Unreadable` and `Unavailable`
+ * name, in the reference's `Why`, the lowered runtime's and the wire's.
+ */
+export const CheckingStages = [
+  'Input',
+  'Supplied',
+  'State',
+  'Written',
+] as const satisfies ReadonlyArray<StepStage>
+
+export type CheckingStage = (typeof CheckingStages)[number]
+
+/**
  * What the step does for each write, in order, before the next write: refuse
  * a write to a field the union's held variant lacks, or a tag written alone
  * (`Variant`, read from the state before the step); refuse a write inside an

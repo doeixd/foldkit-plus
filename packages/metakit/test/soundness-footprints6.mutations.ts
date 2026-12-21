@@ -119,7 +119,7 @@ export default [
   edit(
     'H6: nodeKey rejects Absent symbol literal',
     '../src/nodeKey.ts',
-    "  if (value === Symbol.for('metakit/Absent')) return 'absent'",
+    "  if (value === Absent) return 'absent'",
     '',
   ),
 ]

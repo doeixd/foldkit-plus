@@ -4,8 +4,10 @@
  * equality as every reader compares them, a read of the state, and a
  * condition's branch. It imports only `platform.ts`, whose functions it calls
  * as they were when MetaKit loaded, and the one answer to whether text is
- * portable (`portable.ts`), which evaluation reads too.
+ * portable (`portable.ts`) and the marker of a key left out (`absent.ts`),
+ * which evaluation reads too.
  */
+import { Absent } from './absent.js'
 import { optionOf } from './loweredOption.js'
 import type { PlainOption } from './plainOption.js'
 import { NAN_REFUSED, NUL_REFUSED, wellFormed } from './portable.js'
@@ -34,6 +36,7 @@ import {
   setProto,
   sort,
 } from './platform.js'
+import type { CheckingStage } from './writeStepOrder.js'
 
 let refused!: (value: unknown) => value is Refusal // state: the brand check, set once by the class's static block
 
@@ -89,13 +92,13 @@ export type Why =
   | { readonly _tag: 'Invalid'; readonly origin: Origin; readonly at: ReadonlyArray<Segment> }
   | {
       readonly _tag: 'Unreadable'
-      readonly stage: 'Input' | 'Supplied' | 'State' | 'Written'
+      readonly stage: CheckingStage
       readonly at: ReadonlyArray<Segment>
       readonly kind: string
     }
   | {
       readonly _tag: 'Unavailable'
-      readonly stage: 'Input' | 'Supplied' | 'State' | 'Written'
+      readonly stage: CheckingStage
       readonly at: ReadonlyArray<Segment>
     }
 /** A step into a stored value, as `Path.Segment` gives it, in plain data. */
@@ -125,8 +128,8 @@ export type Outcome<State, Emit> =
     }
   | { readonly ok: false; readonly why: Why }
 
-/** A field a row machine's step left out, which a patch then deletes. */
-export const ABSENT: unique symbol = Symbol.for('metakit/Absent')
+// A field a step left out, which a patch then deletes: the one marker, under the name printed steps call it by.
+export { Absent as ABSENT }
 
 export const MAX = Number.MAX_SAFE_INTEGER
 

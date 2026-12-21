@@ -530,16 +530,14 @@ const detectors: Readonly<Record<string, ReadonlyArray<Detector>>> = {
         ),
     },
     {
-      what: 'a marker for a key left out (a Symbol whose description names absence)',
+      what: 'a marker for a key left out (a Symbol whose description names absence, declared or inline)',
       finds: source =>
         some(
           source,
           node =>
-            ts.isVariableDeclaration(node) &&
-            node.initializer !== undefined &&
-            ts.isCallExpression(node.initializer) &&
-            /^Symbol(\.for)?$/.test(node.initializer.expression.getText(source)) &&
-            node.initializer.arguments.some(
+            ts.isCallExpression(node) &&
+            /^Symbol(\.for)?$/.test(node.expression.getText(source)) &&
+            node.arguments.some(
               arg => ts.isStringLiteral(arg) && /absent|left ?out|omit/i.test(arg.text),
             ),
         ),
@@ -1046,6 +1044,9 @@ describe('the seam map', () => {
     expect(policy!.finds(parse("let w: P = 'refused'; if (x) w = 'whereAbsent'"))).toBe(true)
     expect(policy!.finds(parse("const fits = info.nullWrite === 'whereAbsent'"))).toBe(false)
     expect(marker!.finds(parse("const GONE = Symbol.for('metakit/Absent')"))).toBe(true)
+    expect(marker!.finds(parse("if (v === Symbol.for('metakit/Absent')) return 'absent'"))).toBe(
+      true,
+    )
     expect(marker!.finds(parse("const KEY = Symbol('metakit/Key')"))).toBe(false)
     expect(forms!.finds(parse("const as = a ? 'none' : b ? 'null' : 'omitted'"))).toBe(true)
     expect(forms!.finds(parse("const as = a ? 'none' : 'null'"))).toBe(false)

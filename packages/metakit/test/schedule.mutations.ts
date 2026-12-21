@@ -16,8 +16,8 @@ const writeOrder = "['Variant', 'InsideOption', 'MissingParent', 'Hold', 'Mutate
 const swaps = [
   {
     name: 'the supplied values are checked before the input',
-    find: "  'Input',\n  'Supplied',",
-    replace: "  'Supplied',\n  'Input',",
+    find: "  'Input',\n  'Supplied',\n  'State',\n  'Guard',",
+    replace: "  'Supplied',\n  'Input',\n  'State',\n  'Guard',",
   },
   {
     name: 'the guard runs before the supplied values are checked',

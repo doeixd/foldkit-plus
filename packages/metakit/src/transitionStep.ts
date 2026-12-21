@@ -25,7 +25,7 @@ import { admits, type Check } from './valueCheck.js'
 import type { WholeCheck, WholeFailure } from './wholeCheck.js'
 import { holdWrite } from './writeHoldRun.js'
 import { insideOptionProblem, missingParentProblem, variantProblem } from './writeStepChecks.js'
-import { StepOrder, type StepStage, WriteOrder } from './writeStepOrder.js'
+import { type CheckingStage, StepOrder, WriteOrder } from './writeStepOrder.js'
 
 /**
  * What made a place owe the check that failed there: the first listed write
@@ -38,16 +38,6 @@ export type Origin = Data.TaggedEnum<{
 }>
 
 export const Origin = /* @__PURE__ */ Data.taggedEnum<Origin>()
-
-/** The stages that run a whole check, where one can find a check that cannot finish synchronously; the wire of a refusal takes its stage names from here. */
-export const CheckingStages = [
-  'Input',
-  'Supplied',
-  'State',
-  'Written',
-] as const satisfies ReadonlyArray<StepStage>
-
-export type CheckingStage = (typeof CheckingStages)[number]
 
 /** The reason a transition could not run or a machine could not dispatch its message. */
 export type Why = Data.TaggedEnum<{

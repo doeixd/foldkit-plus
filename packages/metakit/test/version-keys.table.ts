@@ -83,6 +83,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
           'the writer`s plan leaves out an own symbol key its place does not declare, as it left out a name (rows `Relation.withRows` attaches); a value holding one is outside `covers`, which every kept answer is about, and no step from a start in it writes one (a literal refuses such a value, and an input holding one is outside its domain); a printed plan names the same keys (`namesOf`): no stored answer changes',
       },
       { version: '7', hash: '10790830778a0bed14cf10927797cb4d8d9641612ec8332b886466ddcbb68460' },
+      {
+        version: '7',
+        hash: '1708e406f709fba5bdb3b1bd4c58e07000c70e86b0c35eebbcc70b63b11872d3',
+        unchanged:
+          "`CheckingStages` moved from `transitionStep.ts` to `writeStepOrder.ts` (the same four stages), and a node`s key tests the one `Absent` (`absent.ts`) where it spelled `Symbol.for('metakit/Absent')`, the same symbol (#889, #887): no stored answer changes",
+      },
     ],
   },
   {
@@ -242,6 +248,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a set write keeps the held set only when it stores the same set (`sameStored`, #893), where it kept one equal to the language; EVALUATION_VERSION 7 is part of every kept proof`s key (`proofKey`), so each proof kept before is retired by it, and the solver encodings ask no set write',
       },
+      {
+        version: '+prove@7 1',
+        hash: 'f80c80fed67d2b751d23795ad2b94d21bb0bacf851b666c320166cb75b1fa447',
+        unchanged:
+          '`CheckingStages` moved to `writeStepOrder.ts` and a node`s key reads the one `Absent`, the same stages and the same symbol (#889, #887): no stored answer changes',
+      },
     ],
   },
   {
@@ -397,6 +409,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the hold`s plan type is split (`PlanOf`, `Plan`, `UnkeyedPlan`, so `hold` takes no keyed plan by type) and the printer chooses `hold` by `unkeyedPlan`, which rebuilds a plan as an `UnkeyedPlan`, in place of `holdsKeyed`; both answer by the same recursion over the plan, so every lowering prints and holds as before: no stored answer changes',
       },
+      {
+        version: '2,3,2,3,2 metakit/lowered@2 metakit/lowered-structured@1 3',
+        hash: '63320064f7a7c6fbda9e75715010cb08634c2176adf346f21be04454ac9f369a',
+        unchanged:
+          "the lowered runtime names the same stages (`CheckingStage`, a type) and the same symbol (`ABSENT` is `Absent`, `Symbol.for('metakit/Absent')` as before), and a printed step calls `ABSENT` by the same name: no stored answer changes (#889, #887)",
+      },
     ],
   },
   {
@@ -508,6 +526,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '768bb78de7ebcea24ca5a0cd62aaee172ce35377220da12e34f1074d0aa56acd',
         unchanged:
           'EVALUATION_VERSION 7 is part of every key this row`s answers are kept under (`Target.identity`), so each lowering kept before is retired by it; this row`s code moved with a set write keeping the held set only when it stores the same set (`setHeld.ts`, `sameStored`, #893), which no SQL pass prints',
+      },
+      {
+        version: '2,2,2 2',
+        hash: '3e39e61ef59cc7d81240175ef939b8a4b596ff4f8b702ffa17cbbfdb7583910c',
+        unchanged:
+          '`CheckingStages` moved to `writeStepOrder.ts`, which SQL already walks, and a node`s key reads the one `Absent`, the same stages and the same symbol (#889, #887): no SQL pass lowers differently',
       },
     ],
   },
@@ -676,6 +700,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'EVALUATION_VERSION 7 is part of every key this row`s answers are kept under (`Target.identity`), so each lowering kept before is retired by it; this row`s code moved with a set write keeping the held set only when it stores the same set (`setHeld.ts`, `sameStored`, #893), which the write-check pass does not print',
       },
+      {
+        version: '2',
+        hash: 'b29b77b24dbe13dc8fe4b22f0b94766b19de9b63c1381b27c0ad59a2efb6a787',
+        unchanged:
+          '`CheckingStages` moved to `writeStepOrder.ts` and a node`s key reads the one `Absent`, the same stages and the same symbol (#889, #887): the write-check pass lowers as before',
+      },
     ],
   },
   {
@@ -718,6 +748,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: 'metakit-history@1 metakit/history@1 1',
         hash: '9de3b4dcd29ab4b1f7a693e228dafbeea28052d4cc353f094bb79f496de72092',
         unchanged: 'a refusal by name replaces a crash, no stored answer changes',
+      },
+      {
+        version: 'metakit-history@1 metakit/history@1 1',
+        hash: '83b2aaaf8636d7dedbef38004f3c975b86cb07d27a801f5d1f5cf1146dce6715',
+        unchanged:
+          'the wire reads `CheckingStages` from `writeStepOrder.ts`, the same four stages, so its literals are the same set (#889): no stored history changes',
       },
     ],
   },

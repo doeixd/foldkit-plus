@@ -68,23 +68,23 @@ const entries = [
   // (`stateCopy` on the walk `copyWalk`, row 240) with the platform functions it captures at load
   // (`platform`, row 241), and the read-once of an expression's environment it shares with
   // evaluation (`readOnce`), and the answer to whether text is portable it shares with evaluation
-  // (`portable`, #899), and a row's key as evaluation reads and compares it (`keyRow`, #900);
-  // not even Effect.
+  // (`portable`, #899), and a row's key as evaluation reads and compares it (`keyRow`, #900),
+  // and the one marker of a key left out (`absent`, a leaf of one symbol, #887); not even Effect.
   {
     entry: './lowered',
     excludes: [
-      /^(?!(?:lowered\w*|keyedTable|keyedTree|keyedIndex|keyRow|stateCopy|stateCopyStop|stateCopyMarks|stateCopyBuiltins|copyWalk|readOnce|platform|portable|plainOption)\.ts$)/,
+      /^(?!(?:lowered\w*|keyedTable|keyedTree|keyedIndex|keyRow|stateCopy|stateCopyStop|stateCopyMarks|stateCopyBuiltins|copyWalk|readOnce|platform|portable|plainOption|absent)\.ts$)/,
     ],
   },
   // What a lowered step calls for a structured keyed list: its own runtime entry and the keyed
   // table with its index and tree, whose records of the tables it vouches for are asked through
   // the platform functions captured at load (`platform`, row 243), the answer to whether
-  // text is portable (`portable`, #899) and a row's key as evaluation reads it (`keyRow`, #900);
-  // not even Effect.
+  // text is portable (`portable`, #899), a row's key as evaluation reads it (`keyRow`, #900) and
+  // the one marker of a key left out (`absent`, #887); not even Effect.
   {
     entry: './lowered/structured',
     excludes: [
-      /^(?!(?:lowered\w*|keyedTable|keyedTree|keyedIndex|keyRow|platform|portable|plainOption)\.ts$)/,
+      /^(?!(?:lowered\w*|keyedTable|keyedTree|keyedIndex|keyRow|platform|portable|plainOption|absent)\.ts$)/,
     ],
   },
   // Zero-Effect observed-write fold for a cold page: its own runtime entry, not even Effect.
@@ -95,9 +95,10 @@ const entries = [
     // and knows an Effect Option by its type id without importing Effect (`loweredOption.ts`), and the plain Option forms both it and the shared equality kernel read (`plainOption.ts`, #903).
     // The NUL, NaN and accessor-Option screens a read applies are one more lowered module (`loweredScreen.ts`),
     // over the one answer to whether text is portable (`portable.ts`, #899), and a key's text and
-    // the refusal of two rows of one key are evaluation's (`keyRow.ts`, #900).
+    // the refusal of two rows of one key are evaluation's (`keyRow.ts`, #900), and `loweredBase.ts`
+    // names the one marker of a key left out (`absent.ts`, a leaf of one symbol, #887).
     excludes: [
-      /^(?!(?:loweredObserved\w*|loweredBase|loweredScreen|loweredOption|loweredTable|keyedTable|keyedTree|keyedIndex|keyRow|platform|portable|plainOption)\.ts$)/,
+      /^(?!(?:loweredObserved\w*|loweredBase|loweredScreen|loweredOption|loweredTable|keyedTable|keyedTree|keyedIndex|keyRow|platform|portable|plainOption|absent)\.ts$)/,
     ],
   },
   { entry: './graph', excludes: [...inMemory, /^graph\/readiness\.ts$/] },

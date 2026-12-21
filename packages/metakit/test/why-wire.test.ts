@@ -8,7 +8,8 @@ import { describe, expect, it } from 'vitest'
 import * as History from '../src/history.js'
 import { illTyped } from '../src/nodeOps.js'
 import { Segment } from '../src/storedPath.js'
-import { CheckingStages, Origin, Why } from '../src/transitionStep.js'
+import { Origin, Why } from '../src/transitionStep.js'
+import { CheckingStages } from '../src/writeStepOrder.js'
 
 const State = Schema.Struct({ n: Schema.Int })
 const at = [Segment.Field({ name: 'n' })]

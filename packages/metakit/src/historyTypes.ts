@@ -20,7 +20,7 @@ import type { LowerUnsupportedError } from './passes/error.js'
 import type { Expr } from './path.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
 import type { TransitionPostEnv } from './transitionShape.js'
-import type { CheckingStage } from './transitionStep.js'
+import type { CheckingStage } from './writeStepOrder.js'
 import type { WhyWire, WhyPattern, SegmentWire } from './historyWire.js'
 import type { MachineSignature } from './historySignature.js'
 

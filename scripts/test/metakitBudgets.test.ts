@@ -1371,6 +1371,8 @@ const wholeChecking = [
 // Row 241: the platform functions a copy calls are captured at load (`platform`), so a global replaced later builds no copy.
 // 2026-12-14, #769 (`caa7ea0c3`): whole-check and incremental-check walks split out of `loweredWritten` into `loweredWrittenCheck`.
 const loweredChecking = [
+  // 2026-12-21, #887: the one marker of a key left out, which `loweredBase` names as `ABSENT`.
+  'absent',
   // 2026-12-18, 545566abb: the one copy walk `stateCopy` builds on.
   'copyWalk',
   'loweredCopy',
@@ -1425,7 +1427,8 @@ const uses: Record<string, Use> = {
     source: `import * as Path from '@doeixd/metakit/path'
 console.log(Path.of().segments)`,
     // 2026-12-13, row 244: `Path.format` lives in `pathStore`.
-    modules: ['nodeKey', 'nodeOps', 'nodeTree', 'path', 'pathRoot', 'pathStore', 'plain'],
+    // 2026-12-21, #887: a node's key tests the one `Absent` (`absent`), which it spelled inline.
+    modules: ['absent', 'nodeKey', 'nodeOps', 'nodeTree', 'path', 'pathRoot', 'pathStore', 'plain'],
     // 18,336 / 26,779 on 2026-12-07, plus 2%: expr3 `nodeKey`/`path` (`76a8ee9bb`).
     // 18,907 in Rolldown on 2026-12-07, plus 2%: #746 (`545082423`) and W12 item 21 (`51b7d208b`); the refusal of a fold outside the kernel runs in every evaluating page.
     // 27,605 in esbuild on 2026-12-11, plus 2%: the fold record `Node.key` reads (expression soundness round 4 H1, #756); it lives beside `unknownFold`, which the key runs, so no page that keys a node drops it.
@@ -1436,7 +1439,8 @@ console.log(Path.of().segments)`,
   literal: {
     source: `import * as Expr from '@doeixd/metakit/expr'
 console.log(Expr.lit(1))`,
-    modules: ['exprTerms', 'nodeKey', 'nodeOps', 'nodeTree', 'ops/core', 'path', 'plain'],
+    // 2026-12-21, #887: as `path` (`absent`).
+    modules: ['absent', 'exprTerms', 'nodeKey', 'nodeOps', 'nodeTree', 'ops/core', 'path', 'plain'],
     // 16,148 in Rolldown on 2026-12-07, plus 2%: sixth footprint soundness pass H3/H6 (`path` root anchor and `nodeKey` Absent key).
     // 17,641 / 26,068 on 2026-12-07, plus 2%: #746 (`545082423`) and W12 item 21 (`51b7d208b`); the refusal of a fold outside the kernel runs in every evaluating page.
     // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 18,144 in Rolldown / 26,674 in esbuild, plus 1%.
@@ -1448,6 +1452,8 @@ console.log(Expr.lit(1))`,
 import * as Ord from '@doeixd/metakit/ord'
 console.log(Expr.eval(Ord.gte(Expr.lit(3), 2), {}))`,
     modules: [
+      // 2026-12-21, #887: as `path` (`absent`).
+      'absent',
       'exprRead',
       'exprTerms',
       'heldRead',
@@ -2373,6 +2379,8 @@ console.log(Expr.judge(rule, { person: { role: 'guest' } }))`,
       // 2026-12-20: the equality kernel's plain-Option rule (`plainOption`, `4c8a7684e`) and the portable-text leaf (`portable`, `94e2a29a8`).
       'plainOption',
       'portable',
+      // 2026-12-21, #887: as `path` (`absent`).
+      'absent',
       'absenceShape',
       'domain/annotation',
       'exprRead',
@@ -2449,6 +2457,8 @@ import * as Operation from '@doeixd/metakit/operation'
 const double = Operation.define({ id: 'app.double', args: [Schema.Int], returns: Schema.Int })
 console.log(double(Expr.lit(2)))`,
     modules: [
+      // 2026-12-21, #887: as `path` (`absent`).
+      'absent',
       'exprTerms',
       'nodeKey',
       'nodeOps',
@@ -2637,10 +2647,11 @@ test.each(lowered.flatMap(name => bundlers.map(bundler => ({ name, bundler }))))
     expect(kept.effect, `${name} in ${bundler} keeps a module of Effect`).toBe(false)
     // The runtime is the `lowered*` modules, the keyed table they hold a keyed list in, `stateCopy` and `platform`.
     // 2026-12-20: and the leaves the screens ask: `keyRow` (the key kernel), `plainOption`, `portable`.
+    // 2026-12-21: and the one marker of a key left out, `absent` (#887).
     expect(
       kept.modules.filter(
         module =>
-          !/^(lowered\w*|copyWalk|keyRow|keyedIndex|keyedTable|keyedTree|plainOption|portable|stateCopy|stateCopyBuiltins|stateCopyMarks|stateCopyStop|platform)$/.test(
+          !/^(absent|lowered\w*|copyWalk|keyRow|keyedIndex|keyedTable|keyedTree|plainOption|portable|stateCopy|stateCopyBuiltins|stateCopyMarks|stateCopyStop|platform)$/.test(
             module,
           ),
       ),

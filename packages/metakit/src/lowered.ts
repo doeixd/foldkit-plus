@@ -4,7 +4,7 @@
  * state held as plain objects and arrays, and the table a keyed list is held
  * in, which a page builds with `keyed('id', rows)` and `Keyed` is too.
  * Nothing here imports Effect or any module of MetaKit but these, the table
- * and the one answer to whether text is portable (`portable.ts`), so a page that runs a step `Compile` wrote holds these functions and
+ * the one answer to whether text is portable (`portable.ts`) and the marker of a key left out (`absent.ts`), so a page that runs a step `Compile` wrote holds these functions and
  * nothing else; a bundler keeps the ones the step names.
  *
  * Every function gives evaluation's answer for the operator it is named

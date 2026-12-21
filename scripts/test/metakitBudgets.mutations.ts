@@ -107,9 +107,9 @@ export default [
     edits: [
       {
         file: './metakitBudgets.test.ts',
-        find: "modules: ['nodeKey', 'nodeOps', 'nodeTree', 'path', 'pathRoot', 'pathStore', 'plain'],",
+        find: "modules: ['absent', 'nodeKey', 'nodeOps', 'nodeTree', 'path', 'pathRoot', 'pathStore', 'plain'],",
         replace:
-          "modules: ['nodeKey', 'ops/judge', 'nodeOps', 'nodeTree', 'path', 'pathRoot', 'pathStore', 'plain'],",
+          "modules: ['absent', 'nodeKey', 'ops/judge', 'nodeOps', 'nodeTree', 'path', 'pathRoot', 'pathStore', 'plain'],",
       },
     ],
     tests,

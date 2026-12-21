@@ -1,5 +1,6 @@
 /** A node's key: the string equal for two nodes exactly when they are the same term. */
 import { Option } from 'effect'
+import { Absent } from './absent.js'
 import { FieldHoldKey, foreignName, isForeign, type AnyOp } from './nodeOps.js'
 import { isPlainObject } from './plain.js'
 import {
@@ -56,7 +57,7 @@ const litKey = (value: unknown): string => {
   if (typeof value === 'string' || typeof value === 'boolean') {
     return `${typeof value}:${JSON.stringify(value)}`
   }
-  if (value === Symbol.for('metakit/Absent')) return 'absent'
+  if (value === Absent) return 'absent'
   if (typeof value === 'symbol') {
     throw new Error(
       '[metakit] a literal cannot hold a symbol; a Lit node built by hand with one has no key',

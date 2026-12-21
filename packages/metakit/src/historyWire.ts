@@ -8,8 +8,8 @@
  */
 import { Match, Option, Result, Schema, SchemaAST } from 'effect'
 import { Segment } from './storedPath.js'
-import { StepOrder } from './writeStepOrder.js'
-import { CheckingStages, Origin, Why, type CheckingStage } from './transitionStep.js'
+import { CheckingStages, StepOrder, type CheckingStage } from './writeStepOrder.js'
+import { Origin, Why } from './transitionStep.js'
 import { UnrecordableError, type RejectedWhy } from './historyTypes.js'
 import {
   isRedactedBranch,

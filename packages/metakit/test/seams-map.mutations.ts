@@ -262,4 +262,32 @@ export default [
     ],
     tests,
   },
+  ...(
+    [
+      [
+        'absence: the compiled step declaring its own marker again is caught',
+        'loweredBase.ts',
+        'export { Absent as ABSENT }',
+        "export const ABSENT: unique symbol = Symbol.for('metakit/Absent')",
+      ],
+      [
+        'absence: a node key testing the marker inline is caught',
+        'nodeKey.ts',
+        'if (value === Absent)',
+        "if (value === Symbol.for('metakit/Absent'))",
+      ],
+      [
+        'stages: the compiled step spelling its stages again is caught',
+        'loweredBase.ts',
+        "readonly _tag: 'Unavailable'\n      readonly stage: CheckingStage",
+        "readonly _tag: 'Unavailable'\n      readonly stage: 'Input' | 'Supplied' | 'State' | 'Written'",
+      ],
+    ] as const
+  ).map(([name, file, find, replace]) => ({
+    name,
+    edits: [
+      { file: './seams-map.test.ts', find: sourcesAnchor, replace: edit(file, find, replace) },
+    ],
+    tests,
+  })),
 ]

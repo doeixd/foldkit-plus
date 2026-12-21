@@ -33,7 +33,7 @@ export default [
     name: 'the checking stages lose Written',
     edits: [
       {
-        file: '../src/transitionStep.ts',
+        file: '../src/writeStepOrder.ts',
         find: `  'State',
   'Written',
 ] as const satisfies ReadonlyArray<StepStage>`,
