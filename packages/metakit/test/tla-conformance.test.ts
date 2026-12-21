@@ -12,12 +12,18 @@
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { Result, Schema } from 'effect'
+import { Effect, Result, Schema } from 'effect'
 import { check, parseConfig, type Value } from 'tla'
 import { describe, expect, it } from 'vitest'
+import * as Artifact from '../src/artifact.js'
+import * as Fn from '../src/fn.js'
 import * as Eq from '../src/ops/eq.js'
 import * as Num from '../src/ops/num.js'
+import * as Ord from '../src/ops/ord.js'
+import * as Path from '../src/path.js'
+import * as Prove from '../src/prove.js'
 import * as Transition from '../src/transition.js'
+import * as Verdict from '../src/verdict.js'
 
 const tlaDir = join(import.meta.dirname, 'tla')
 
@@ -154,5 +160,110 @@ describe('W12 item 81 Bridge A: bidirectional TLA+ model conformance against liv
 
     // Bridge A non-vacuity requirement: every declared outcome class must occur >= 1 time.
     expect([...coveredOutcomes].sort()).toEqual([...ALL_STEP_OUTCOMES].sort())
+  })
+
+  it('EvidenceCache.tla matches live Prove.fn + EvidenceStore across caller-mutation traces', async () => {
+    const fn = Fn.params({ x: Schema.Int })
+      .returns(Schema.Int)
+      .ensures(({ result }) => Ord.gte(result, 0))
+      .body(({ x }) => x)
+    const p = Path.from(fn.paramsSchema)
+    const xGe0Fact = Prove.assume(Ord.gte(p.x, 0), 'declared', 'x >= 0')
+
+    // Extract TLC's reachable EvidenceCache.tla graph and verify every RunPending
+    // transition preserves NoPoisonedCache and NoUnsoundProof.
+    const runTransitions: Array<{
+      readonly subjectKey: string
+      readonly execFacts: string
+      readonly configFacts: string
+      readonly cacheNoneAfter: string
+      readonly cacheXGe0After: string
+      readonly servedUnsound: boolean
+    }> = []
+
+    const result = await check({
+      source: readTla('EvidenceCache.tla'),
+      config: parseConfig(readTla('EvidenceCache.cfg')),
+      seed: 1n,
+      workers: 1,
+      stateGraph: {
+        addInitialState: () => {},
+        addStep: (from, to, action) => {
+          if (action?.name !== 'RunPending') return
+          const before = from.getRecord()
+          const after = to.getRecord()
+          runTransitions.push({
+            subjectKey: String(before['pendingSubjectKey']),
+            execFacts: String(before['pendingExecFacts']),
+            configFacts: String(before['configFacts']),
+            cacheNoneAfter: String(after['cacheNone']),
+            cacheXGe0After: String(after['cacheXGe0']),
+            servedUnsound: after['servedUnsound'] === true,
+          })
+        },
+      },
+      readFile: () => undefined,
+      writeFile: () => {},
+      makeDirectory: () => {},
+    })
+
+    expect(result.status).toBe('success')
+    expect(runTransitions.length).toBeGreaterThan(0)
+
+    // Deduplicate TLC's reachable (initialFacts, postBuildMutatedFacts) pairs —
+    // covering all 4 combinations: None->None, None->XGe0, XGe0->None, XGe0->XGe0.
+    const scenarios = new Map<
+      string,
+      { readonly initial: 'None' | 'XGe0'; readonly mutatedTo: 'None' | 'XGe0' }
+    >()
+    for (const step of runTransitions) {
+      expect(step.servedUnsound).toBe(false)
+      expect(step.cacheNoneAfter).not.toBe('true')
+      expect(step.subjectKey).toBe(step.execFacts)
+      const initial = step.subjectKey === 'xGe0' ? 'XGe0' : 'None'
+      const mutatedTo = step.configFacts === 'xGe0' ? 'XGe0' : 'None'
+      scenarios.set(`${initial}->${mutatedTo}`, { initial, mutatedTo })
+    }
+    expect(scenarios.size).toBe(4)
+
+    const coveredOutcomes = new Set<string>()
+    for (const { initial, mutatedTo } of scenarios.values()) {
+      const factsArray: Array<Prove.ProveFact<{ readonly x: number }>> =
+        initial === 'XGe0' ? [xGe0Fact] : []
+      const options = { facts: factsArray, timeoutMs: 5_000 }
+
+      // BuildRequest: construct deferred Prove.fn effect.
+      const deferred = Prove.fn(fn, options)
+
+      // CallerMutatesOptions: mutate caller array & property before execution.
+      if (mutatedTo === 'XGe0') {
+        factsArray.length = 0
+        factsArray.push(xGe0Fact)
+      } else {
+        factsArray.length = 0
+      }
+      options.facts = mutatedTo === 'XGe0' ? [xGe0Fact] : []
+
+      // RunPending + QueryUnrestricted against one shared EvidenceStore.
+      const [first, unrestricted, withFactAgain] = await Effect.runPromise(
+        Effect.all([
+          deferred,
+          Prove.fn(fn, { timeoutMs: 5_000 }),
+          Prove.fn(fn, { facts: [xGe0Fact], timeoutMs: 5_000 }),
+        ]).pipe(Effect.provide(Artifact.EvidenceStore.layerMemory)),
+      )
+
+      // Exact bidirectional match with EvidenceCache.tla:
+      // 1. Deferred run observes `initial` (NOT `mutatedTo`): True iff initial === 'XGe0'.
+      expect(Verdict.isTrue(first), `${initial}->${mutatedTo} deferred`).toBe(initial === 'XGe0')
+      // 2. NoPoisonedCache / NoUnsoundProof: unrestricted query is NEVER True.
+      expect(Verdict.isTrue(unrestricted), `${initial}->${mutatedTo} unrestricted`).toBe(false)
+      // 3. Genuine XGe0 query proves True.
+      expect(Verdict.isTrue(withFactAgain), `${initial}->${mutatedTo} xGe0`).toBe(true)
+
+      coveredOutcomes.add(`${initial}->${mutatedTo}:${Verdict.isTrue(first)}`)
+    }
+
+    expect(coveredOutcomes.size).toBe(4)
   })
 })

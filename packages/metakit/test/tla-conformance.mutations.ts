@@ -41,4 +41,15 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'Bridge A: snapshotProofRequest keeps caller facts array live instead of copying',
+    edits: [
+      {
+        file: '../src/prove/evidence.ts',
+        find: '    for (let i = 0; i < len; i++) {\n      copied.push(snapshotFact(rawFacts[i]!))\n    }\n    facts = Object.freeze(copied)',
+        replace: '    facts = rawFacts',
+      },
+    ],
+    tests,
+  },
 ]

@@ -35,7 +35,7 @@ describe('text with a lone surrogate crossing to SQL', () => {
     await pg.close()
   })
 
-  it('is what evaluation returns, which is the surrogate itself', () => {
-    expect(Expr.evalResult(p, { p: lone })).toEqual(Result.succeed(lone))
+  it('is normalized to U+FFFD by evaluation at ingress (Row 296 Decision 4)', () => {
+    expect(Expr.evalResult(p, { p: lone })).toEqual(Result.succeed('\uFFFD'))
   })
 })
