@@ -290,6 +290,8 @@ export const checkedSchema: <X extends (ExecutableTransition.Top | Machine.Top) 
 
 ### 1.6 Complete whole-state admission and persistence inventory (R2-H4, R3-H2)
 
+**Open:** [row 301](./metakit/decisions/301.md) proposes to amend the journal parts of this section by removing the cached head ([note](./metakit-journal-head-DESIGN.md), "Item 75, section 1.6"). It is not adopted; build nothing on `snapshot.headState` until it is settled.
+
 Every consumer is classified by its exact **state representation** (*Live state*, *Projected state*, *Stored observation*, or *Redacted persistence form*), **authority**, **admission point**, **result**, **failure channel**, and **reuse**.
 
 **Journal persistence kernel, full producer inventory, exact equivalence predicate, and segment vs cached-head verification (closing R3-H2, R4-H3 & R5-H1):**
