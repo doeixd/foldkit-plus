@@ -202,7 +202,7 @@ Soundness work: probe 2 gives a wrong `Eq.is` to a user on a value in its declar
 
 1. **The independent check, red** (H5). The oracle, the new pool, every reader, the new known entries (H1, H3, H4) and the ten mutations; the cost benchmarks' baseline.
 2. **The logical domain at ingress** (decision 3, 4): `literal()`'s refusals, the Schema-free read, well-formed text and the `str.*` census.
-3. **The read plan to every depth** (decision 1, 2), the lazy keyed view and the compiled reader off `plainLiteral`, with the deep write half. "A whole value reads as its parts" and "answers are logical" turn green for reads; the cost rows are measured.
+3. **The read plan to every depth** (decision 1, 2), the lazy keyed view and the compiled reader off `plainLiteral`, with the deep write half. "A whole value reads as its parts" and "answers are logical" turn green for reads; the cost rows are measured. *Added 2026-12-21 from the specification step (W12 item 78 (b), `4f4af1c98`), which lists the first two as open until this step closes them:* a lone surrogate below the top of a declared value, in a value or a key, is still read as it is; an Effect `Option` where the declared Schema admits none is read instead of refused by name; and `semantics.md` §1 says an `Option` deeper inside an `Unknown` value is read as part of that value, which decision 1 ends, so a declared `Option(Unknown)` holding `Some(Some(1))` reads as `1` and the sentence changes with this step.
 4. **Construction logical** (decision 5). "Answers are logical" turns green for operators.
 5. **The list protocol** (decision 6, 7). Congruence and "an index changes no answer" turn green for keyed lists.
 6. **Other equalities** (decision 9) and `keptDistinct`.
