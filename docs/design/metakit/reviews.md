@@ -198,5 +198,23 @@ Work built without the review its kind needs. It is not counted as done until th
 - **Rows 294 and 295, the Fable review of soundness and trust** (2026-12-19; [report](./probes/fable-soundness-trust-2026-12-19.md)). The review ran nothing; its report says what it read whole and what only as index lines. Nothing it adds is built. Owed, each before the code it shapes, by the family that did not write the rows (§9.1, point 6):
   - a design review of **rows 294 and 295** together, checked against the seam map and row 274;
   - a cold reader of **item 78 (b)**'s brief, to confirm `semantics.md` alone is enough to write the specification step from;
+  - a **Codex (other-family) review of W12 item 78 (b)** (`test/spec/`) once built: verifying `test/spec/` imports no kernel module, matches `semantics.md` faithfully, kills the per-stage reference mutations, and has every disagreement recorded;
   - a design review of **item 70 (i)**, a `True` replayed on its own domain, with its measured cost and cap, then a reader review of the provers, whose answers change;
   - a cold reader of `semantics.md`'s section "What an answer tells you, and what it rests on", and its rule 19 cases in `semantics-claims-readers.test.ts`.
+
+- **Wave 1 soundness fixes (`#919`–`#924`, `195b561e1`..`2cb4d0c89`; 2026-12-21).** Built by Gemini Neon subagents after the Codex design reviews. Owed: an independent **Codex (other-family) fix & soundness review** checking Rule 42/43 across `writtenStage.ts`, `loweredWritten.ts`, `transitionAssemble.ts`, `interpreterLoad.ts`, `machineTypes.ts`, `transitionLift.ts`, `abstract/stepCheck.ts`, `abstract/replay.ts`, `prove/transition.ts`, and `prove/implementsEmits.ts` (including adversarial probes for multi-write ordering, loaded proxies/getters, and non-plain starts).
+
+- **Row 296 (`#904`, equality as a congruence; 2026-12-21).** Initial design review done by Codex ([report](./probes/design-review-equality-codex-2026-12-21.md), *adopt with changes*, all 12 findings accepted in `e7e8a3cbc`). Owed after the build lands:
+  - a **Codex (other-family) soundness & reader review** of Steps 1–9 (independent logical-value oracle, ingress, deep read plan + lazy keyed view, logical construction, list protocol, `keptDistinct`/`Eq.equivalence`/`hostBatch`, kernel shrink, and `oneForm` removal), checking that the oracle catches planted faults and no storage form or lone surrogate crosses into a term;
+  - a **Codex review of Step 8's SQL and prover M5 agreement rows** (guards building duplicate/non-row keyed lists, composite sets, ambiguous unions, whole-record `Eq.is`, `Transition.replace`);
+  - a **Codex types review + Jev** on Step 10's published logical read and `Rec.make` types (inference without annotations, negative type tests, declaration emit).
+
+- **Revised W12 item 75 (`metakit-construction-DESIGN.md`, `791ef80ca`; 2026-12-21).** First Codex design review ran 2026-12-21 ([report](./probes/design-review-construction-codex-2026-12-21.md), verdict *Rework*, H1–H9 and M1–M7 addressed in `791ef80ca`). Owed:
+  - a **confirming Codex design review** of the revised note (`#private` distributed `Checked<S>`, `Transition.Part` admission boundary, `Absence` with `Undeclared`, `WritePlan`/`bindWrite`, `PathRead`, refusal occurrence/claims) before any item 75 code starts;
+  - a **Codex post-build types, soundness & fix review** + Jev per published file after implementation (closing `#887`, `#896` construction, and `#898`).
+
+- **Revised W12 item 76 / Row 297 (`metakit-step-pipeline-DESIGN.md`, `7c3126bdf`, `4ed5cb631`; 2026-12-21).** First Codex design review ran 2026-12-21 ([report](./probes/design-review-step-codex-2026-12-21.md), verdict *Rework*, all 16 findings accepted in `7c3126bdf`). Owed:
+  - a **confirming Codex design review** of the revised `planStep` + single-driver + per-instruction algebra design before step 0 is built;
+  - while `#906`'s five hand-coded stage models remain (especially `abstract/stepCheck.ts`, `abstract/afterWrites.ts`, `prove/transition.ts`, `prove/implementsEmits.ts`, `mutantEquivalenceGoals.ts`), a **fresh zero-High Codex soundness review** over prover stage interactions + exhaustive `test/spec/` replay, and a **Codex review** of step 0's probe and both halves of item 76 when built.
+
+- **21 unreviewed answering readers (`packages/metakit/docs/inventory.md`, plan §8 entry 3).** Must reach 26/26 finished outside reviews (cross-family, including Codex passes on the high-risk readers: `Abstract.*`, `Prove.*`, `Sql.*`, `Compile.*`, `Interpreter.load`, `Kept.*`, `Change.plan`, `Policy.*`, `History.*`, `Migration.*`, `Machine.*`) before W10's three-family audit (Claude, Gemini, Codex). (`can.ts` review in flight 2026-12-21.)
