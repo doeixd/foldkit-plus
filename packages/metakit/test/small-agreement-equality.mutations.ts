@@ -1,8 +1,12 @@
 /**
  * `pnpm mutate packages/metakit/test/small-agreement-equality.mutations.ts`:
- * the laws that hold today are killed by a change that breaks them (the red
- * ones are held by their known entries, which fail the run when one stops
- * reproducing).
+ * mutations against existing code and the independent oracle that are killed
+ * right now by `small-agreement-equality.test.ts`. The ten design-note
+ * mutations covering Steps 2–9's new guarantees (shallow read, eager keyed
+ * read, `eq.in` refusing `Keyed`, `arr.append` refusing non-row or
+ * `duplicate-key`, `rec.make` building Option, kernel equating Option/plain,
+ * kernel ignoring non-enumerable prop, operator calling `readHeld`, union
+ * choosing first admitting member) join this spec as each step lands.
  */
 const tests = ['packages/metakit/test/small-agreement-equality.test.ts']
 
@@ -25,6 +29,62 @@ export default [
         file: '../src/ops/recGet.ts',
         find: '    return readHeld(raw)',
         replace: '    return raw',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'equality laws: arr.count refusing a keyed list is caught by index transparency',
+    edits: [
+      {
+        file: '../src/ops/arrOps.ts',
+        find: '    : isHeldList(items)\n      ? items.size',
+        replace: '    : false\n      ? 0',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'equality laws: leaf set read returning a raw Set is caught by the independent oracle',
+    edits: [
+      {
+        file: '../src/nodeText.ts',
+        find: '  if (value instanceof Set) return canonicalSetFrom(value)',
+        replace: '  if (false) return canonicalSetFrom(value)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'equality laws: oracle skipping keyed rows is caught',
+    edits: [
+      {
+        file: './support/logicalOracle.ts',
+        find: '  if (rows !== undefined)\n    return rows.flatMap((row, index) => domainViolations(row, `${at}[${index}]`, nextSeen))',
+        replace: '  if (rows !== undefined) return []',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'equality laws: oracle accepting arbitrary class instances is caught',
+    edits: [
+      {
+        file: './support/logicalOracle.ts',
+        find: '  return [`${at} is a class instance (${ctorName(value)})`]',
+        replace: '  return []',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'equality laws: oracle picking the first admitting union member instead of flagging ambiguity is caught',
+    edits: [
+      {
+        file: './support/logicalOracle.ts',
+        find: "        } else if (!oracleEqual(chosen, next.value)) {\n          return { ok: false, reason: 'ambiguous' }\n        }",
+        replace:
+          '        } else if (!oracleEqual(chosen, next.value)) {\n          continue\n        }',
       },
     ],
     tests,
