@@ -375,7 +375,7 @@ describe('H-4: the copy and the checks call no platform function a caller can re
       proxy => stepFrom(State, { ...first.state, p: proxy }),
     )
     expect(Result.getFailure(result).pipe(Option.map(refused => refused.why._tag))).toEqual(
-      Option.some('Invalid'),
+      Option.some('State'),
     )
   })
 

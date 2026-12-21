@@ -258,8 +258,8 @@ const spineOf = (at: ReadonlyArray<string>, value: unknown, from = 0): unknown =
  * The `State` stage of a lowered step: the state it is `given`, read once
  * into a copy (each Schema it keeps copying the value at its place, the root
  * first). A read that throws refuses it as `Unreadable`, a value
- * no copy rebuilds as `Unreadable` and a part that is not data as `Invalid`,
- * at the stored place, owed by its place's selection. Where no Schema binds
+ * no copy rebuilds as `Unreadable` and a part that is not data as `State`,
+ * at the stored place. Where no Schema binds
  * the root, the way to each place is copied too (`spineOf`). The copy is
  * then checked as `written` checks it, a failure refused as `State`.
  */
@@ -279,12 +279,11 @@ export const copied = (
       if (unbound) {
         const spine = spineOf(owned, next)
         if (isStop<Segment>(spine)) {
-          const place = storedPlace(next, owned)
           return {
             ok: false,
             why:
               spine.kind === undefined
-                ? { _tag: 'Invalid', origin: { _tag: 'Selection', place }, at: spine.at }
+                ? { _tag: 'State', at: spine.at }
                 : { _tag: 'Unreadable', stage: 'State', at: spine.at, kind: spine.kind },
           }
         }
@@ -313,7 +312,7 @@ export const copied = (
         ok: false,
         why:
           copy.kind === undefined
-            ? { _tag: 'Invalid', origin: { _tag: 'Selection', place }, at }
+            ? { _tag: 'State', at }
             : { _tag: 'Unreadable', stage: 'State', at, kind: copy.kind },
       }
     }

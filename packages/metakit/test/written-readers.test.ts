@@ -44,7 +44,7 @@ describe('a Schema.Redacted is walked as what it hides (row 226 A)', () => {
       apply: ({ state }) => [Transition.set(state.n, Num.add(state.n, 1))],
     })
     const stepped = Transition.step(Count, state, {})
-    expect(Result.isFailure(stepped) && stepped.failure.why._tag).toBe('Invalid')
+    expect(Result.isFailure(stepped) && stepped.failure.why._tag).toBe('State')
     expect(Result.isFailure(stepped) && stepped.failure.reason).not.toContain('S3CRET')
   })
 })
@@ -313,7 +313,7 @@ describe('the lowered step checks a declared set as the step does', () => {
     const [lowered, stepped] = both({ n: 0, small: new Set(), tags })
     expect(lowered).toEqual(stepped)
     expect(stepped).toMatchObject({
-      _tag: 'Invalid',
+      _tag: 'State',
       at: [
         { _tag: 'Field', name: 'tags' },
         { _tag: 'Index', index: 1 },

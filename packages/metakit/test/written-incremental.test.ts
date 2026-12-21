@@ -25,7 +25,7 @@ import { written } from '../src/loweredWritten.js'
 import { portableCheck } from '../src/valueCheck.js'
 import { checkerOf, WholeFailure } from '../src/wholeCheck.js'
 import { Segment } from '../src/storedPath.js'
-import { Origin, Why } from '../src/transitionStep.js'
+import { Why } from '../src/transitionStep.js'
 
 const Int = Schema.Int
 const Positive = Int.check(Schema.isGreaterThan(0))
@@ -1084,8 +1084,7 @@ describe("the design review's second round", () => {
     // A step is handed it as its state: read once by the `State` stage, the accessor is no value.
     const stepped = Transition.step(owned, old, { v: { child: { n: 1 } } })
     expect(Result.isFailure(stepped) && stepped.failure.why).toEqual(
-      Why.Invalid({
-        origin: Origin.Selection({ place: [] }),
+      Why.State({
         at: [Segment.Field({ name: 'v' }), Segment.Key({ key: 'child' })],
       }),
     )

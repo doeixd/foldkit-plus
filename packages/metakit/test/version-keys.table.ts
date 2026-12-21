@@ -278,6 +278,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '`makeSetHold` moved from `writeHolds.ts` to `setHeld.ts` and rides on `SetListInfo.hold` so non-Set pages drop `storedSame.ts`: the same hold function runs, so no stored answer changes',
       },
+      {
+        version: '+prove@7 1',
+        hash: '40079381a6ae776d3622313f6d1ff249800f34cec122292193e84b9636df8bf8',
+        unchanged:
+          '#919: `writtenStage.ts` refuses structural copy/spine stops at `State` as `Why.State` instead of `Why.Invalid(Selection)`; `covers` already excludes non-plain starts, so no kept proof changes',
+      },
     ],
   },
   {
@@ -445,6 +451,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the lowered `Refusal`s reason is typed by `RefusalReasons`, the reasons evaluation gives, where it took any text (#898); a type-only import, so no printed module or runtime changes: no stored answer changes',
       },
+      {
+        version: '2,3,2,3,2 metakit/lowered@2 metakit/lowered-structured@1 3',
+        hash: '086f936a695534e9287d70de932aaa862c6d786c09d4790e0fd1bb8581d690c7',
+        unchanged:
+          '#919: `loweredWritten.copied` refuses structural copy/spine stops at `State` as `State` instead of `Invalid(Selection)`; every printed module is byte-identical and runs the updated runtime helper: no stored lowering text changes',
+      },
     ],
   },
   {
@@ -568,6 +580,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '8688b5250127b9506720139f26b5d25213d3b52486ebb4e42a121e61d05ef15f',
         unchanged:
           '`makeSetHold` moved from `writeHolds.ts` to `setHeld.ts` and rides on `SetListInfo.hold`: no SQL pass calls it or lowers differently',
+      },
+      {
+        version: '2,2,2 2',
+        hash: '9c791bba3f8687dddbf1c8eb0ee483c8fdda6c4b2ce2f06e7656e8d7c297d291',
+        unchanged:
+          '#919: `writtenStage.ts` only affects the runtime `State` stage; no SQL pass has a `State` stage or lowers differently',
       },
     ],
   },
@@ -747,6 +765,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'bae2e7f983413bba7f47f8535946db3604b143310598354d5c72defb106aa434',
         unchanged:
           '`makeSetHold` moved from `writeHolds.ts` to `setHeld.ts` and rides on `SetListInfo.hold`: the write-check pass lowers as before',
+      },
+      {
+        version: '2',
+        hash: '9279710eb570d934096985ccaada7b940e9548c1f0f1f1eb076c899a1264a7c8',
+        unchanged:
+          '#919: `writtenStage.ts` only affects the runtime `State` stage; the write-check pass lowers as before',
       },
     ],
   },

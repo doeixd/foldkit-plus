@@ -109,7 +109,7 @@ describe('M-1: a check that meets a throw refuses, on every side', () => {
     const state = withThrowingGetter({ v: 0 }, 'n')
     const result = Transition.step(Count, state as never, {})
     expect(Result.getFailure(result).pipe(Option.map(refused => refused.why._tag))).toEqual(
-      Option.some('Invalid'),
+      Option.some('State'),
     )
   })
 

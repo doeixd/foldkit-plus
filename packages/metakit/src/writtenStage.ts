@@ -62,7 +62,7 @@ export const writtenStage = (owed: ReadonlyArray<Owed>): WrittenStage => ({
           if (isStop<Segment>(spine)) {
             return Result.fail(
               new Refused({
-                why: Why.Invalid({ origin: Origin.Selection({ place: place() }), at: spine.at }),
+                why: Why.State({ at: spine.at }),
               }),
             )
           }
@@ -88,7 +88,7 @@ export const writtenStage = (owed: ReadonlyArray<Owed>): WrittenStage => ({
           new Refused({
             why:
               copy.kind === undefined
-                ? Why.Invalid({ origin: Origin.Selection({ place: place() }), at })
+                ? Why.State({ at })
                 : Why.Unreadable({ stage: 'State', at, kind: copy.kind }),
           }),
         )
@@ -150,9 +150,13 @@ const checkOwners = (
     try {
       next = putOwned(owner.at, next, checked.success)
     } catch {
+      const at = place()
       return Result.fail(
         new Refused({
-          why: Why.Invalid({ origin: Origin.Selection({ place: place() }), at: place() }),
+          why:
+            stage === 'State'
+              ? Why.State({ at })
+              : Why.Invalid({ origin: Origin.Selection({ place: at }), at }),
         }),
       )
     }

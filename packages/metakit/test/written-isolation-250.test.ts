@@ -181,8 +181,7 @@ describe('M-1: a lifted step with no root Schema reads the way to its place once
     })
     expect(verdictOf(() => Transition.step(Lifted, getter, {}))).toEqual({
       why: {
-        _tag: 'Invalid',
-        origin: { _tag: 'Selection', place: [{ _tag: 'Field', name: 'count' }] },
+        _tag: 'State',
         at: [{ _tag: 'Field', name: 'count' }],
       },
     })
@@ -224,8 +223,7 @@ describe('M-1: a lifted step with no root Schema reads the way to its place once
       expect(copied(kept, getter)).toEqual({
         ok: false,
         why: {
-          _tag: 'Invalid',
-          origin: { _tag: 'Selection', place: [{ _tag: 'Field', name: 'count' }] },
+          _tag: 'State',
           at: [{ _tag: 'Field', name: 'count' }],
         },
       })
@@ -358,13 +356,36 @@ describe('M-2: a throw while the message, the input or the options are read refu
     })
   })
 
-  it('a transition loaded from records, which copies nothing, refuses an input whose reading throws', async () => {
+  it('a loaded transition copies its input like reference and compiled, and a throwing admits check refuses Unreadable', async () => {
     const written = await Effect.runPromise(
       Artifact.encodeLoadable(SetM, { profile: Language.safeIntK3 }),
     )
     const loaded = Result.getOrThrow(Interpreter.load(written, []))
-    const input = wrapped({ m: 1 }, { _tag: 'Throws', trap: 'get' }, [])
-    expect(verdictOf(() => Transition.step(loaded, start, input))).toEqual(unreadable('Input'))
+    for (const [trap, expected] of [
+      ['get', admitted],
+      ['has', admitted],
+      ['ownKeys', unreadable('Input')],
+      ['getOwnPropertyDescriptor', unreadable('Input')],
+    ] as const) {
+      const log: Array<string> = []
+      const input = wrapped({ m: 1 }, { _tag: 'Throws', trap }, log)
+      expect(verdictOf(() => Transition.step(loaded, start, input))).toEqual(expected)
+      expect(readAgain(log)).toEqual([])
+    }
+    const throwingCheck = {
+      ...loaded,
+      accepts: {
+        ...loaded.accepts,
+        input: Transition.Check.Tested({
+          test: () => {
+            throw new Error('admits check threw')
+          },
+        }),
+      },
+    }
+    expect(verdictOf(() => Transition.step(throwingCheck, start, { m: 1 }))).toEqual(
+      unreadable('Input'),
+    )
   })
 })
 

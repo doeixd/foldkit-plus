@@ -172,7 +172,7 @@ describe('an accessor is refused alike by the oracle, the step and the lowered c
       Result.isFailure(oracle) && oracle.failure._tag === 'Invalid' && oracle.failure.at,
     ).toEqual(at)
     const stepped = Transition.step(SetN, state, { n: 1 })
-    expect(Result.isFailure(stepped) && stepped.failure.why._tag).toBe('Invalid')
+    expect(Result.isFailure(stepped) && stepped.failure.why._tag).toBe('State')
     expect(lowered(State, undefined, state)).toEqual({
       _tag: 'Invalid',
       origin: { _tag: 'Selection', place: [] },
