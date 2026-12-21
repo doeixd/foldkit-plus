@@ -6,12 +6,29 @@
  * `Decoded<M>`, `Authored<M>`, `Witness<M>`, `Verified<M>`, and plain object
  * literals are compile errors.
  */
-import { Match, Option, Redacted, Result, type SchemaAST } from 'effect'
+import {
+  BigDecimal,
+  Match,
+  Option,
+  Redacted,
+  Result,
+  Schema,
+  SchemaAST,
+  SchemaTransformation,
+} from 'effect'
+import { optionInner } from './absenceShape.js'
 import { readHeld } from './build.js'
-import * as Node from './node.js'
-import { wrap } from './ops/core.js'
+import { records as recordsSchemaOf } from './machineRecords.js'
+import { isRefusal } from './nodeOps.js'
+import { keyedListOf, setListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
 import { applyObserved } from './transitionObserve.js'
+import type { ObservedWrite } from './transitionObserveSchema.js'
+import type { Transition } from './transitionShape.js'
+import { classFields, mapOf, representationOf } from './wholeCheckForms.js'
+import { childElementAst, childFieldAst } from './historyEscape.js'
+import { writeValueAst } from './historyFlow.js'
+import { makeSnapshotExpr } from './historyRecord.js'
 import {
   brandHistory,
   isBrandedHistory,
@@ -124,17 +141,126 @@ export const cut = <M extends AnyMachine, H extends Replayable<M>>(
   })
 }
 
+interface ArmSnapshotAsts {
+  readonly input: SchemaAST.AST | undefined
+  readonly supplied: SchemaAST.AST | undefined
+  readonly emitted: SchemaAST.AST | undefined
+}
+
+const restoreClassStrict = (cur: SchemaAST.Declaration, inner: unknown): unknown => {
+  const describe = cur.annotations?.['~constructor']
+  const link =
+    typeof describe === 'function'
+      ? (describe(cur.typeParameters) as { readonly link?: unknown } | undefined)?.link
+      : undefined
+  if (
+    !(link instanceof SchemaAST.Link) ||
+    !(link.transformation instanceof SchemaTransformation.Transformation)
+  ) {
+    throw new Error('[metakit/history] Schema.Class cannot be restored without a constructor link')
+  }
+  const schema = Schema.make(
+    SchemaAST.decodeTo(SchemaAST.unknown, SchemaAST.unknown, link.transformation),
+  ) as Schema.Codec<unknown, unknown>
+  return Object.freeze(Schema.decodeUnknownSync(schema)(inner))
+}
+
+const findKeyedRowAst = (
+  ast: SchemaAST.AST | undefined,
+  seen = new Set<SchemaAST.AST>(),
+): SchemaAST.AST | undefined => {
+  if (ast === undefined || seen.has(ast)) return undefined
+  seen.add(ast)
+  const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
+  const opt = optionInner(cur)
+  if (Option.isSome(opt)) return findKeyedRowAst(opt.value, seen)
+  const keyed = keyedListOf(cur)
+  if (Option.isSome(keyed)) return keyed.value.list.rest[0]
+  if (SchemaAST.isUnion(cur)) {
+    for (const m of cur.types) {
+      const row = findKeyedRowAst(m, new Set(seen))
+      if (row !== undefined) return row
+    }
+  }
+  return undefined
+}
+
+const findClassMatchInUnion = (
+  union: SchemaAST.Union,
+  value: object,
+): { readonly decl: SchemaAST.Declaration; readonly fields: SchemaAST.AST } | undefined => {
+  const proto: unknown = Object.getPrototypeOf(value)
+  if (proto === Object.prototype || proto === null) return undefined
+  for (const m of union.types) {
+    const cur = SchemaAST.isSuspend(m) ? m.thunk() : m
+    if (!SchemaAST.isDeclaration(cur)) continue
+    const cls = classFields(cur)
+    if (Option.isNone(cls)) continue
+    if (Schema.is(Schema.make(cur))(value)) return { decl: cur, fields: cls.value }
+  }
+  return undefined
+}
+
+const armAstsOf = (
+  machine: AnyMachine | undefined,
+  armTag: string | undefined,
+  cache: Map<string, ArmSnapshotAsts>,
+): ArmSnapshotAsts | undefined => {
+  if (
+    machine === undefined ||
+    armTag === undefined ||
+    !Object.hasOwn(machine.transitions, armTag)
+  ) {
+    return undefined
+  }
+  const existing = cache.get(armTag)
+  if (existing !== undefined) return existing
+  const arm = machine.transitions[armTag] as Transition<unknown, unknown, unknown, unknown>
+  let emitted: SchemaAST.AST | undefined
+  if (arm.emits.length > 0) {
+    try {
+      emitted = SchemaAST.toType(recordsSchemaOf(arm).ast)
+    } catch {
+      emitted = undefined
+    }
+  }
+  const built: ArmSnapshotAsts = {
+    input: Option.isSome(arm.inputSchema) ? SchemaAST.toType(arm.inputSchema.value.ast) : undefined,
+    supplied: Option.isSome(arm.suppliedSchema)
+      ? SchemaAST.toType(arm.suppliedSchema.value.ast)
+      : undefined,
+    emitted,
+  }
+  cache.set(armTag, built)
+  return built
+}
+
 /**
  * Deep-clone and freeze values reading each own enumerable property once,
- * cloning `Date`, `URL`, `Option`, `Array`, `Map`, and `Set`, and converting
- * any other object (including non-plain prototypes) into a fresh frozen plain
- * object while preserving immutable `Redacted` and `HeldList` references.
+ * integrating schema-aware `BigDecimal` and `Schema.Class` restoration directly
+ * into the immutable snapshot boundary (failing loudly on Class restoration failure).
  */
-const deepFreezeClone = (value: unknown, seen = new Map<object, unknown>()): unknown => {
+const deepFreezeClone = (
+  value: unknown,
+  seen = new Map<object, unknown>(),
+  ast?: SchemaAST.AST,
+): unknown => {
   if (value === null || typeof value !== 'object') return value
-  if (Redacted.isRedacted(value) || isHeldList(value)) return value
+  if (Redacted.isRedacted(value)) return value
+  const cur = ast !== undefined && SchemaAST.isSuspend(ast) ? ast.thunk() : ast
+  if (isHeldList(value)) {
+    const rowAst = findKeyedRowAst(cur)
+    if (rowAst === undefined) return value
+    const rebuilt = value.rebuild(value.toArray().map(r => deepFreezeClone(r, seen, rowAst)))
+    return isRefusal(rebuilt) ? value : rebuilt
+  }
   const existing = seen.get(value)
   if (existing !== undefined) return existing
+  if (BigDecimal.isBigDecimal(value)) {
+    const out = Object.freeze(BigDecimal.normalize(BigDecimal.make(value.value, value.scale)))
+    seen.set(value, out)
+    return out
+  }
   if (value instanceof Date) {
     const out = new Date(value.getTime())
     seen.set(value, out)
@@ -148,7 +274,9 @@ const deepFreezeClone = (value: unknown, seen = new Map<object, unknown>()): unk
   if (!(value instanceof Set)) {
     const held = readHeld(value)
     if (held !== value) {
-      const cloned = held === null ? Option.none() : Option.some(deepFreezeClone(held, seen))
+      const optAst = cur !== undefined ? Option.getOrUndefined(optionInner(cur)) : undefined
+      const cloned =
+        held === null ? Option.none() : Option.some(deepFreezeClone(held, seen, optAst))
       seen.set(value, cloned)
       return cloned
     }
@@ -156,28 +284,58 @@ const deepFreezeClone = (value: unknown, seen = new Map<object, unknown>()): unk
   if (Array.isArray(value)) {
     const out: Array<unknown> = []
     seen.set(value, out)
-    for (let i = 0; i < value.length; i++) out.push(deepFreezeClone(value[i], seen))
+    for (let i = 0; i < value.length; i++) {
+      out.push(
+        deepFreezeClone(value[i], seen, cur !== undefined ? childElementAst(cur, i) : undefined),
+      )
+    }
     return Object.freeze(out)
   }
   if (value instanceof Map) {
+    const mapInfo = cur !== undefined ? Option.getOrUndefined(mapOf(cur)) : undefined
     const out = new Map<unknown, unknown>()
     seen.set(value, out)
     for (const [k, v] of value.entries()) {
-      out.set(deepFreezeClone(k, seen), deepFreezeClone(v, seen))
+      out.set(deepFreezeClone(k, seen, mapInfo?.key), deepFreezeClone(v, seen, mapInfo?.value))
     }
     return out
   }
   if (value instanceof Set) {
+    const setInfo =
+      cur !== undefined && SchemaAST.isDeclaration(cur)
+        ? representationOf(cur) === 'effect/schema/ReadonlySet'
+          ? cur.typeParameters[0]
+          : Option.getOrUndefined(setListOf(cur))?.element
+        : undefined
     const out = new Set<unknown>()
     seen.set(value, out)
-    for (const item of value.values()) out.add(deepFreezeClone(item, seen))
+    for (const item of value.values()) out.add(deepFreezeClone(item, seen, setInfo))
     return out
+  }
+  if (cur !== undefined && SchemaAST.isDeclaration(cur)) {
+    const cls = classFields(cur)
+    if (Option.isSome(cls)) {
+      const fieldsObj = deepFreezeClone(value, new Map(seen), cls.value)
+      const restored = restoreClassStrict(cur, fieldsObj)
+      seen.set(value, restored)
+      return restored
+    }
+  }
+  if (cur !== undefined && SchemaAST.isUnion(cur)) {
+    const matchedClass = findClassMatchInUnion(cur, value)
+    if (matchedClass !== undefined) {
+      const fieldsObj = deepFreezeClone(value, new Map(seen), matchedClass.fields)
+      const restored = restoreClassStrict(matchedClass.decl, fieldsObj)
+      seen.set(value, restored)
+      return restored
+    }
   }
   const out: Record<string, unknown> = {}
   seen.set(value, out)
   const rec = value as Readonly<Record<string, unknown>>
   for (const k of Object.keys(rec)) {
-    const cloned = deepFreezeClone(rec[k], seen)
+    const childAst = cur !== undefined ? childFieldAst(cur, k) : undefined
+    const cloned = deepFreezeClone(rec[k], seen, childAst)
     if (k === '__proto__') {
       Object.defineProperty(out, k, {
         value: cloned,
@@ -192,166 +350,79 @@ const deepFreezeClone = (value: unknown, seen = new Map<object, unknown>()): unk
   return Object.freeze(out)
 }
 
-const ROWS_OVER_TAGS = new Set<Node.RowsOver['_tag']>(['List', 'Related'])
-const NODE_TAGS = new Set<Node.Node['_tag']>([
-  'Lit',
-  'Path',
-  'Call',
-  'If',
-  'Match',
-  'Opaque',
-  'Rows',
-])
+const snapshotExpr = makeSnapshotExpr(deepFreezeClone)
 
-const snapshotRowsOver = (over: unknown, seen: Map<object, unknown>): Node.RowsOver => {
-  if (over === null || typeof over !== 'object') return over as Node.RowsOver
-  const raw = over as Readonly<Record<string, unknown>>
-  const tag = raw._tag
-  if (typeof tag !== 'string' || !ROWS_OVER_TAGS.has(tag as Node.RowsOver['_tag'])) {
-    return deepFreezeClone(over, seen) as Node.RowsOver
+const snapshotCommand = (
+  rawCmd: unknown,
+  machine: AnyMachine | undefined,
+  armCache: Map<string, ArmSnapshotAsts>,
+): { readonly command: unknown; readonly armTag: string | undefined } => {
+  if (rawCmd === null || typeof rawCmd !== 'object') {
+    return { command: deepFreezeClone(rawCmd), armTag: undefined }
   }
+  const rec = rawCmd as Readonly<Record<string, unknown>>
+  const tag = rec._tag
+  // tag-check: open — snapshotting an untrusted Command object at the verify boundary
+  if (tag === 'Sent') {
+    const arm = rec.arm
+    const armTag = typeof arm === 'string' ? arm : undefined
+    const asts = armAstsOf(machine, armTag, armCache)
+    return {
+      command: Object.freeze({
+        _tag: 'Sent' as const,
+        arm,
+        input: deepFreezeClone(rec.input, new Map(), asts?.input),
+        supplied: deepFreezeClone(rec.supplied, new Map(), asts?.supplied),
+      }),
+      armTag,
+    }
+  }
+  return { command: deepFreezeClone(rawCmd), armTag: undefined }
+}
+
+const snapshotWriteFrozen = (rawWrite: unknown, stateAst: SchemaAST.AST | undefined): unknown => {
+  if (rawWrite === null || typeof rawWrite !== 'object') return deepFreezeClone(rawWrite)
+  const rec = rawWrite as Readonly<Record<string, unknown>>
+  const kind = rec.kind
+  const path = deepFreezeClone(rec.path) as ReadonlyArray<string>
+  const key = 'key' in rec ? deepFreezeClone(rec.key) : undefined
+  const field = 'field' in rec ? rec.field : undefined
+  const index = 'index' in rec ? rec.index : undefined
+  const shell = {
+    kind,
+    path,
+    ...(key !== undefined ? { key } : {}),
+    ...(field !== undefined ? { field } : {}),
+    ...(index !== undefined ? { index } : {}),
+  } as ObservedWrite
+  const targetAst = stateAst !== undefined ? writeValueAst(stateAst, shell) : undefined
   return Object.freeze(
-    Node.RowsOver.$match({ ...raw, _tag: tag } as Node.RowsOver, {
-      List: ({ list }) => Node.RowsOver.List({ list: snapshotNode(list, seen) }),
-      Related: ({ of: ofNode, relation, ref, id, cardinality }) =>
-        Node.RowsOver.Related({
-          of: snapshotNode(ofNode, seen),
-          relation,
-          ...(ref !== undefined ? { ref } : {}),
-          ...(id !== undefined ? { id } : {}),
-          ...(cardinality !== undefined ? { cardinality } : {}),
-        }),
-    }),
+    'value' in rec ? { ...shell, value: deepFreezeClone(rec.value, new Map(), targetAst) } : shell,
   )
 }
 
-const readOption = <A>(value: unknown): Option.Option<A> => {
-  if (value === null || typeof value !== 'object' || value instanceof Set) return Option.none()
-  const held = readHeld(value)
-  return held !== value && held !== null ? Option.some(held as A) : Option.none()
-}
-
-const snapshotNode = (node: unknown, seen = new Map<object, unknown>()): Node.Node => {
-  if (node === null || typeof node !== 'object') return node as Node.Node
-  const existing = seen.get(node)
-  if (existing !== undefined) return existing as Node.Node
-  const raw = node as Readonly<Record<string, unknown>>
-  const tag = raw._tag
-  if (typeof tag !== 'string' || !NODE_TAGS.has(tag as Node.Node['_tag'])) {
-    return deepFreezeClone(node, seen) as Node.Node
+const snapshotOutcomeFrozen = (
+  rawOut: unknown,
+  stateAst: SchemaAST.AST | undefined,
+  emittedAst: SchemaAST.AST | undefined,
+): unknown => {
+  if (rawOut === null || typeof rawOut !== 'object') return deepFreezeClone(rawOut)
+  const rec = rawOut as Readonly<Record<string, unknown>>
+  // tag-check: open — snapshotting an untrusted Outcome object at the verify boundary
+  if (rec._tag === 'Admitted') {
+    const rawWrites = rec.writes
+    const rawEmitted = rec.emitted
+    const writes = Object.freeze(
+      Array.isArray(rawWrites) ? rawWrites.map(w => snapshotWriteFrozen(w, stateAst)) : [],
+    )
+    const emitted = Object.freeze(
+      Array.isArray(rawEmitted)
+        ? rawEmitted.map(item => deepFreezeClone(item, new Map(), emittedAst))
+        : [],
+    )
+    return Object.freeze({ _tag: 'Admitted' as const, writes, emitted })
   }
-  const snap = { ...raw, _tag: tag } as Node.Node
-  const labelProp = snap.label !== undefined ? { label: snap.label } : {}
-  const out = Node.$match(snap, {
-    Lit: ({ value }) => Node.Lit({ value: deepFreezeClone(value, seen), ...labelProp }),
-    Path: ({ segments, ast, bound, set, root, forms }) =>
-      Node.Path({
-        segments: deepFreezeClone(segments, seen) as ReadonlyArray<string>,
-        ast: readOption<SchemaAST.AST>(ast),
-        ...(bound !== undefined ? { bound } : {}),
-        ...(set !== undefined ? { set } : {}),
-        ...(root !== undefined ? { root } : {}),
-        ...(forms !== undefined ? { forms: Object.freeze([...forms]) } : {}),
-        ...labelProp,
-      }),
-    Call: ({ op, args }) =>
-      Node.Call({
-        op,
-        args: Array.isArray(args)
-          ? Object.freeze(args.map(a => snapshotNode(a, seen)))
-          : Object.freeze([]),
-        ...labelProp,
-      }),
-    If: ({ cond, then: thenNode, otherwise }) =>
-      Node.If({
-        cond: snapshotNode(cond, seen),
-        then: snapshotNode(thenNode, seen),
-        otherwise: snapshotNode(otherwise, seen),
-        ...labelProp,
-      }),
-    Match: ({ on, cases, otherwise }) =>
-      Node.Match({
-        on: snapshotNode(on, seen),
-        cases: Array.isArray(cases)
-          ? Object.freeze(
-              cases.map(c =>
-                Array.isArray(c)
-                  ? (Object.freeze([c[0] as string, snapshotNode(c[1], seen)]) as readonly [
-                      string,
-                      Node.Node,
-                    ])
-                  : (deepFreezeClone(c, seen) as readonly [string, Node.Node]),
-              ),
-            )
-          : Object.freeze([]),
-        otherwise: Option.map(readOption<unknown>(otherwise), o => snapshotNode(o, seen)),
-        ...labelProp,
-      }),
-    Opaque: ({ name, reads, run }) =>
-      Node.Opaque({
-        name,
-        reads: Option.map(
-          readOption<unknown>(reads),
-          r => deepFreezeClone(r, seen) as ReadonlyArray<ReadonlyArray<string>>,
-        ),
-        run,
-        ...labelProp,
-      }),
-    Rows: ({ fold, over, where, value, set, op, binder }) =>
-      Node.Rows({
-        fold,
-        over: snapshotRowsOver(over, seen),
-        where: Option.map(readOption<unknown>(where), w => snapshotNode(w, seen)),
-        value: Option.map(readOption<unknown>(value), v => snapshotNode(v, seen)),
-        set: Array.isArray(set)
-          ? Object.freeze(
-              set.map(s =>
-                Array.isArray(s)
-                  ? (Object.freeze([s[0] as string, snapshotNode(s[1], seen)]) as readonly [
-                      string,
-                      Node.Node,
-                    ])
-                  : (deepFreezeClone(s, seen) as readonly [string, Node.Node]),
-              ),
-            )
-          : Object.freeze([]),
-        ...(op !== undefined ? { op } : {}),
-        binder,
-        ...labelProp,
-      }),
-  })
-  Object.freeze(out)
-  seen.set(node, out)
-  return out
-}
-
-const snapshotExpr = (expr: unknown): unknown => {
-  const node =
-    typeof expr === 'object' && expr !== null
-      ? snapshotNode((expr as Readonly<Record<string, unknown>>).node)
-      : undefined
-  return Object.freeze(wrap(node as Node.Node))
-}
-
-const snapshotAuthoredEntry = (entry: unknown): unknown => {
-  if (entry === null || typeof entry !== 'object') return deepFreezeClone(entry)
-  const raw = entry as Readonly<Record<string, unknown>>
-  const command = deepFreezeClone(raw.command)
-  const exp = raw.expect
-  if (exp !== null && typeof exp === 'object') {
-    const expRec = exp as Readonly<Record<string, unknown>>
-    // tag-check: open — snapshotting an untrusted Expectation object at the verify boundary
-    if (expRec._tag === 'Admitted') {
-      const predsRaw = expRec.predicates
-      const predicates = Object.freeze(Array.isArray(predsRaw) ? predsRaw.map(snapshotExpr) : [])
-      const emitted = deepFreezeClone(expRec.emitted)
-      return Object.freeze({
-        command,
-        expect: Object.freeze({ _tag: 'Admitted' as const, predicates, emitted }),
-      })
-    }
-  }
-  return Object.freeze({ command, expect: deepFreezeClone(exp) })
+  return deepFreezeClone(rawOut)
 }
 
 const snapshotWitnessClaim = (claim: unknown): unknown => {
@@ -366,14 +437,82 @@ const snapshotWitnessClaim = (claim: unknown): unknown => {
 }
 
 /**
- * Deeply snapshot a history into a frozen plain value once at entry to `verify`,
- * preventing both synchronous getter TOCTOU and async mutation TOCTOU.
+ * Deeply snapshot a history into a frozen, schema-restored value once at entry
+ * to `verify`, preventing getter TOCTOU, async mutation TOCTOU, and mutable
+ * post-verification certificates (Row 298 / H2 / M3 / L2).
  */
 export const snapshotHistory = <M extends AnyMachine>(
   history: History<M> | Decoded<M>,
+  machine?: M,
 ): Decoded<M> => {
   const raw = history as Decoded<M>
-  const start = deepFreezeClone(raw.start)
+  const stateAst = machine !== undefined ? SchemaAST.toType(machine.stateSchema.ast) : undefined
+  const armCache = new Map<string, ArmSnapshotAsts>()
+  const snapshotAuthoredEntry = (entry: unknown): unknown => {
+    if (entry === null || typeof entry !== 'object') return deepFreezeClone(entry)
+    const entryRec = entry as Readonly<Record<string, unknown>>
+    const { command, armTag } = snapshotCommand(entryRec.command, machine, armCache)
+    const emittedAst = armAstsOf(machine, armTag, armCache)?.emitted
+    const exp = entryRec.expect
+    if (exp !== null && typeof exp === 'object') {
+      const expRec = exp as Readonly<Record<string, unknown>>
+      // tag-check: open — snapshotting an untrusted Expectation object at the verify boundary
+      if (expRec._tag === 'Admitted') {
+        const predsRaw = expRec.predicates
+        const predicates = Object.freeze(Array.isArray(predsRaw) ? predsRaw.map(snapshotExpr) : [])
+        const emRaw = expRec.emitted
+        let emitted: unknown
+        if (emRaw !== null && typeof emRaw === 'object' && !(emRaw instanceof Set)) {
+          const held = readHeld(emRaw)
+          if (held !== emRaw) {
+            emitted =
+              held === null
+                ? Option.none()
+                : Option.some(
+                    Object.freeze(
+                      Array.isArray(held)
+                        ? held.map(item => deepFreezeClone(item, new Map(), emittedAst))
+                        : [],
+                    ),
+                  )
+          } else {
+            emitted = deepFreezeClone(emRaw)
+          }
+        } else {
+          emitted = deepFreezeClone(emRaw)
+        }
+        return Object.freeze({
+          command,
+          expect: Object.freeze({ _tag: 'Admitted' as const, predicates, emitted }),
+        })
+      }
+      // tag-check: open — snapshotting an untrusted Expectation object at the verify boundary
+      if (expRec._tag === 'Exact') {
+        return Object.freeze({
+          command,
+          expect: Object.freeze({
+            _tag: 'Exact' as const,
+            outcome: snapshotOutcomeFrozen(expRec.outcome, stateAst, emittedAst),
+          }),
+        })
+      }
+    }
+    return Object.freeze({ command, expect: deepFreezeClone(exp) })
+  }
+  const snapshotExactEntry = (entry: unknown): unknown => {
+    if (entry === null || typeof entry !== 'object') return deepFreezeClone(entry)
+    const entryRec = entry as Readonly<Record<string, unknown>>
+    const { command, armTag } = snapshotCommand(entryRec.command, machine, armCache)
+    const emittedAst = armAstsOf(machine, armTag, armCache)?.emitted
+    return Object.freeze({
+      command,
+      outcome: snapshotOutcomeFrozen(entryRec.outcome, stateAst, emittedAst),
+    })
+  }
+  const snapshotExactEntries = (entRaw: unknown) =>
+    Object.freeze(Array.isArray(entRaw) ? entRaw.map(snapshotExactEntry) : [])
+
+  const start = deepFreezeClone(raw.start, new Map(), stateAst)
   const base = Match.valueTags(raw, {
     Authored: h => {
       const invRaw = h.invariants
@@ -394,7 +533,7 @@ export const snapshotHistory = <M extends AnyMachine>(
       pins: deepFreezeClone(h.pins) as Pins,
       previous: deepFreezeClone(h.previous),
       start,
-      entries: deepFreezeClone(h.entries),
+      entries: snapshotExactEntries(h.entries),
     }),
     Generated: h => ({
       _tag: 'Generated' as const,
@@ -405,7 +544,7 @@ export const snapshotHistory = <M extends AnyMachine>(
       bounds: deepFreezeClone(h.bounds),
       assumptions: deepFreezeClone(h.assumptions),
       start,
-      entries: deepFreezeClone(h.entries),
+      entries: snapshotExactEntries(h.entries),
     }),
     Witness: h => ({
       _tag: 'Witness' as const,
@@ -415,7 +554,7 @@ export const snapshotHistory = <M extends AnyMachine>(
       claim: snapshotWitnessClaim(h.claim),
       reached: h.reached,
       start,
-      entries: deepFreezeClone(h.entries),
+      entries: snapshotExactEntries(h.entries),
     }),
   })
   return Object.freeze(base) as unknown as Decoded<M>

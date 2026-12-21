@@ -115,8 +115,11 @@ export default [
     edits: [
       {
         file: '../src/historyFlow.ts',
-        find: `      return keyedRowsForField(target, write.key.field).some(
-        row => childFieldAst(row, write.field) !== undefined,
+        find: `      return keyedBranchesForField(target, write.key.field).some(
+        b =>
+          keyMatchesBranch(b, write.key.value) &&
+          !b.keyFields.has(write.field) &&
+          childFieldAst(b.rowAst, write.field) !== undefined,
       )`,
         replace: `      const row = childElementAst(target, 0)
       return row !== undefined && childFieldAst(row, write.field) !== undefined`,
@@ -182,7 +185,7 @@ export default [
     name: 'H10: decodeCoreStateExpr omits redacted-read refusal',
     edits: [
       {
-        file: '../src/historySchema.ts',
+        file: '../src/historyCodec.ts',
         find: `      const stateRedacted = collectRedactedPaths(SchemaAST.toType(machine.stateSchema.ast), [])
       const hit = nodeReadsRedacted(expr.node, stateRedacted)`,
         replace: `      const hit = Option.none<ReadonlyArray<string>>()`,
@@ -208,12 +211,14 @@ export default [
     tests,
   },
   {
-    name: 'M1: withEscapes encode skips holdsOnlyDeclared check',
+    name: 'M1: withEscapes encode skips checkOfType whole check',
     edits: [
       {
         file: '../src/historySchema.ts',
-        find: `          if (runWholeCheck) {`,
-        replace: `          if (false && runWholeCheck) {`,
+        find: `          const checked = checkOfType(checkAst, val)
+          if (Result.isFailure(checked)) {`,
+        replace: `          const checked = Result.succeed(val)
+          if (false && Result.isFailure(checked)) {`,
       },
     ],
     tests,
@@ -321,6 +326,188 @@ export default [
   a: ReadonlyArray<SegmentWire>,
   b: ReadonlyArray<SegmentWire>,
 ): boolean => a.length === b.length && JSON.stringify(a) === JSON.stringify(b)`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Confirm-H1: encodeValue skips snapshotEncodeInput and reads original history',
+    edits: [
+      {
+        file: '../src/historyEncode.ts',
+        find: `    const snap = yield* Effect.fromResult(snapshotEncodeInput<M>(history))`,
+        replace: `    const snap = history as Decoded<M>`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Confirm-H2: restoreClassStrict returns unfrozen Schema.Class instance',
+    edits: [
+      {
+        file: '../src/historyReplay.ts',
+        find: `  return Object.freeze(Schema.decodeUnknownSync(schema)(inner))`,
+        replace: `  return Schema.decodeUnknownSync(schema)(inner)`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Confirm-M3: snapshotOutcomeFrozen skips emittedAst for admitted emitted items',
+    edits: [
+      {
+        file: '../src/historyReplay.ts',
+        find: `        ? rawEmitted.map(item => deepFreezeClone(item, new Map(), emittedAst))`,
+        replace: `        ? rawEmitted.map(item => deepFreezeClone(item, new Map()))`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Confirm-L2: restoreClassStrict silently falls back to plain inner on error',
+    edits: [
+      {
+        file: '../src/historyReplay.ts',
+        find: `  return Object.freeze(Schema.decodeUnknownSync(schema)(inner))`,
+        replace: `  try { return Object.freeze(Schema.decodeUnknownSync(schema)(inner)) } catch { return inner }`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Confirm-H3a: isValidWritePlace skips keyMatchesBranch on keyed-remove/insert',
+    edits: [
+      {
+        file: '../src/historyFlow.ts',
+        find: `        keyedBranchesForField(target, write.key.field).some(b =>
+          keyMatchesBranch(b, write.key.value),
+        )`,
+        replace: `        keyedBranchesForField(target, write.key.field).length > 0`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Confirm-H3b: decodeKeyedInsertWrite skips rowKeyMatchesBranch identity check',
+    edits: [
+      {
+        file: '../src/historySchema.ts',
+        find: `    if (rowKeyMatchesBranch(branch, pair.success.decoded, w.key.value)) {`,
+        replace: `    if (true) {`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Confirm-H3c: isValidWritePlace allows keyed-field on key fields',
+    edits: [
+      {
+        file: '../src/historyFlow.ts',
+        find: `          keyMatchesBranch(b, write.key.value) &&
+          !b.keyFields.has(write.field) &&
+          childFieldAst(b.rowAst, write.field) !== undefined,`,
+        replace: `          keyMatchesBranch(b, write.key.value) &&
+          childFieldAst(b.rowAst, write.field) !== undefined,`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Confirm-H4: mergeUnionMatches discards all union branches after matches[0]',
+    edits: [
+      {
+        file: '../src/historyEscape.ts',
+        find: `export const mergeUnionMatches = (
+  matches: ReadonlyArray<SchemaAST.AST>,
+): SchemaAST.AST | undefined => {
+  if (matches.length === 0) return undefined
+  if (matches.length === 1) return matches[0]
+  return new SchemaAST.Union(matches)
+}`,
+        replace: `export const mergeUnionMatches = (
+  matches: ReadonlyArray<SchemaAST.AST>,
+): SchemaAST.AST | undefined => {
+  if (matches.length === 0) return undefined
+  return matches[0]
+}`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Confirm-H5a: rewriteAst refuses legacy v1 non-finite strings on pure Schema.Number',
+    edits: [
+      {
+        file: '../src/historyRedact.ts',
+        find: `    const link = inStringUnion ? historyNumberLink : legacyHistoryNumberLink`,
+        replace: `    const link = historyNumberLink`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Confirm-H5b: rewriteAst coerces strings to numbers inside Union([Number, String])',
+    edits: [
+      {
+        file: '../src/historyRedact.ts',
+        find: `    const link = inStringUnion ? historyNumberLink : legacyHistoryNumberLink`,
+        replace: `    const link = legacyHistoryNumberLink`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Confirm-M1: wholeCheckAstFor skips annotating raw ReadonlySet leaf',
+    edits: [
+      {
+        file: '../src/historyRedactedMarkers.ts',
+        find: `    representationOf(ast) === 'effect/schema/ReadonlySet' &&`,
+        replace: `    false && representationOf(ast) === 'effect/schema/ReadonlySet' &&`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Confirm-M2: sanitizeValue allows non-plain objects in Raw payloads',
+    edits: [
+      {
+        file: '../src/historyEncode.ts',
+        find: `    if (options.rejectNonPlain) {
+      throw new Error('non-plain object cannot be wire-encoded')
+    }`,
+        replace: `    if (false && options.rejectNonPlain) {
+      throw new Error('non-plain object cannot be wire-encoded')
+    }`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Confirm-H10a: encodeExprCore omits redacted-read refusal',
+    edits: [
+      {
+        file: '../src/historySchema.ts',
+        find: `  const hit = nodeReadsRedacted(node, redactedPaths)
+  if (Option.isSome(hit)) {`,
+        replace: `  const hit = nodeReadsRedacted(node, redactedPaths)
+  if (false && Option.isSome(hit)) {`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Confirm-H10b: verify Expect.admitted skips nodeReadsPostTainted check',
+    edits: [
+      {
+        file: '../src/historyVerify.ts',
+        find: `                if (nodeReadsPostTainted(pNode, tainted)) {
+                  skipped.tainted++
+                  continue
+                }`,
+        replace: `                if (false && nodeReadsPostTainted(pNode, tainted)) {
+                  skipped.tainted++
+                  continue
+                }`,
       },
     ],
     tests,

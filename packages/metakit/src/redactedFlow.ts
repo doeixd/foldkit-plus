@@ -11,9 +11,19 @@ import { absenceOf } from './absence.js'
 import { optionInner } from './absenceShape.js'
 import * as Node from './node.js'
 import { recordFields } from './ops/rec.js'
-import { keyedListOf, setListOf } from './pathSchema.js'
+import { keyedListOf, SET_ANNOTATION_KEY, setListOf } from './pathSchema.js'
 import { Segment } from './storedPath.js'
-import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
+import { classFields, mapOf, redactedInner, representationOf } from './wholeCheckForms.js'
+
+const setElementOf = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> => {
+  if (!SchemaAST.isDeclaration(ast)) return Option.none()
+  if (ast.annotations !== undefined && Object.hasOwn(ast.annotations, SET_ANNOTATION_KEY)) {
+    return Option.map(setListOf(ast), s => s.element)
+  }
+  return representationOf(ast) === 'effect/schema/ReadonlySet' && ast.typeParameters.length === 1
+    ? Option.some(ast.typeParameters[0]!)
+    : Option.none()
+}
 
 /** Whether `ast` is directly a `Schema.Redacted` declaration. */
 export const isRedactedAst = (ast: SchemaAST.AST): boolean => Option.isSome(redactedInner(ast))
@@ -106,9 +116,9 @@ export const stepAstElement = (
         if (row !== undefined) next.push(row)
         continue
       }
-      const setList = setListOf(ast)
-      if (Option.isSome(setList)) {
-        next.push(setList.value.element)
+      const setEl = setElementOf(ast)
+      if (Option.isSome(setEl)) {
+        next.push(setEl.value)
         continue
       }
       const map = mapOf(ast)
@@ -157,9 +167,9 @@ export const collectRedactedPaths = (
       if (row !== undefined) collectRedactedPaths(row, [...prefix, '*'], out, visiting)
       return out
     }
-    const setList = setListOf(ast)
-    if (Option.isSome(setList)) {
-      return collectRedactedPaths(setList.value.element, [...prefix, '*'], out, visiting)
+    const setEl = setElementOf(ast)
+    if (Option.isSome(setEl)) {
+      return collectRedactedPaths(setEl.value, [...prefix, '*'], out, visiting)
     }
     const map = mapOf(ast)
     if (Option.isSome(map)) {

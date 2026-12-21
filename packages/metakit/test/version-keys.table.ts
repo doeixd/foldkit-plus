@@ -366,6 +366,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'can.ts confirm fixes: extracting `readerOptions.ts`, explicit traversal threading, and hostile-JS guards only change behavior on hostile/non-plain caller options outside `covers`; kept proofs are unchanged',
       },
+      {
+        version: '+prove@8 1',
+        hash: '80b498246fc3e7f8564bd8d4ee435dedb650f76a47b38e2052af6542586c0546',
+        unchanged:
+          'History codec confirm + temporal bundle leak fixes: changes are confined to `history*.ts`, `redactedFlow.ts`, and `temporalBfs.ts`/`temporalShrink.ts` switching to `getMachineCodecs`; solver encodings and kept proofs are unchanged',
+      },
     ],
   },
   {
@@ -1061,7 +1067,13 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: 'metakit-history@1 metakit/history@1 1',
         hash: 'd56146222108e1343e2728fbb97b402252dc078c9f7fdc8656436fd947ab0f06',
         unchanged:
-          'History codec review fixes (H1-H10, M1-M7): the `metakit/NonFinite` token is new wire for values JSON could not hold before (`NaN`/`Infinity` encoded as `null`), `-0` was already written as `0` by JSON, and the other fixes refuse malformed, forged or redacted-reading input on decode or rebuild a held form (`Arr.keyed`, `Sets.of`, `Option`) the old decoder returned plain; every history the old encoder wrote decodes to the same entries and hashes the same',
+          'History codec review fixes (H1-H10, M1-M7): see confirming entry below for legacy v1 pure-Number non-finite string decode compatibility and canonical `metakit/NonFinite` encoding',
+      },
+      {
+        version: 'metakit-history@1 metakit/history@1 1',
+        hash: 'cab0b87cf79741ddd2e66a58ecb7789e59790882fee8a8477c07e545c25c29fe',
+        unchanged:
+          'History codec confirm + bundle leak fixes (H1-H5, M1-M3, L1-L2, H10): pure `Schema.Number` decodes legacy v1 `"NaN"`/`"Infinity"`/`"-Infinity"` strings to non-finite numbers while encoding to unambiguous `metakit/NonFinite` tokens (all finite histories encode, decode, and hash identically; legacy non-finite pure-Number histories decode identically); read-once encode snapshot, deeply frozen verified certificates, keyed-write key validation, non-lossy union field traversal, raw-ReadonlySet checkOfType restoration, and moving expression decoders into `historyCodec.ts` leave finite wire format unchanged',
       },
     ],
   },

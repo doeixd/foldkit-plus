@@ -439,3 +439,36 @@ export const matchesWhyPattern = (pattern: WhyPattern, actual: WhyWire): boolean
       (p.at === undefined || sameSegments(p.at, actual.at)),
   })
 }
+
+/** Whether every place named by a refusal pattern stops at or before redacted boundaries. */
+export const isPatternStopped = (pattern: WhyPattern, stateAst: SchemaAST.AST): boolean =>
+  Match.valueTags(pattern, {
+    Input: () => true,
+    Supplied: () => true,
+    UnknownMessage: () => true,
+    Guard: () => true,
+    GuardRefused: () => true,
+    Evaluation: () => true,
+    State: p => p.at === undefined || sameSegments(p.at, stopWirePlaceAtRedacted(stateAst, p.at)),
+    Unwritable: p =>
+      p.target === undefined ||
+      p.target.length === stopStringPathAtRedacted(stateAst, p.target).length,
+    Invalid: p =>
+      (p.at === undefined || sameSegments(p.at, stopWirePlaceAtRedacted(stateAst, p.at))) &&
+      (p.origin === undefined ||
+        Match.valueTags(p.origin, {
+          Write: ({ target }) =>
+            target.length === stopStringPathAtRedacted(stateAst, target).length,
+          Selection: ({ place }) => sameSegments(place, stopWirePlaceAtRedacted(stateAst, place)),
+        })),
+    Unreadable: p => {
+      if (p.at === undefined) return true
+      if (p.stage === 'Input' || p.stage === 'Supplied') return p.at.length === 0
+      return sameSegments(p.at, stopWirePlaceAtRedacted(stateAst, p.at))
+    },
+    Unavailable: p => {
+      if (p.at === undefined) return true
+      if (p.stage === 'Input' || p.stage === 'Supplied') return p.at.length === 0
+      return sameSegments(p.at, stopWirePlaceAtRedacted(stateAst, p.at))
+    },
+  })

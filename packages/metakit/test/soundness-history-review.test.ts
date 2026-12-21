@@ -6,9 +6,13 @@
 import { BigDecimal, Cause, Effect, Exit, Option, Redacted, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Eq, Num, Opt, Ord, Sets, Transition } from '@doeixd/metakit'
+import * as Artifact from '@doeixd/metakit/artifact'
+import { Text } from '@doeixd/metakit/domain'
 import * as History from '@doeixd/metakit/history'
+import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
+import { escapeWireValue } from '../src/historyEscape.js'
 import { collectRedactedPaths, isRedactedTarget } from '../src/redactedFlow.js'
 
 const DECODE: History.DecodeOptions = { maxBytes: 1_000_000, maxDepth: 64 }
@@ -691,6 +695,7 @@ describe('History outside reader + security review fixes', () => {
       })
       const cyclicRaw: Record<string, unknown> = {}
       cyclicRaw.self = cyclicRaw
+      expect(() => escapeWireValue(cyclicRaw)).toThrow(/cyclic/)
 
       for (const [label, payload] of [
         ['throwing', throwingRaw],
@@ -771,13 +776,30 @@ describe('History outside reader + security review fixes', () => {
       },
     })
 
-    it('refuses decoded invariants and post-predicates that read redacted fields, and verify taints them instead of minting Verified', async () => {
+    it('refuses encoded and decoded invariants and post-predicates that read redacted fields, and verify taints them instead of minting Verified', async () => {
       const authored = History.author(M, { n: 1, secret: Option.some(Redacted.make('TOP_SECRET')) })
         .invariant(st => Opt.isNone(st.secret))
         .done()
 
-      const json = await Effect.runPromise(History.encode(M, authored))
-      const dec = await Effect.runPromise(Effect.result(History.decode(M, json, DECODE)))
+      // Encode refuses invariant reading redacted field
+      const encInv = await Effect.runPromise(Effect.result(History.encode(M, authored)))
+      expect(Result.isFailure(encInv)).toBe(true)
+      if (Result.isFailure(encInv)) {
+        expect(encInv.failure._tag).toBe('HistoryEncodeError')
+        if (encInv.failure._tag === 'HistoryEncodeError') expect(encInv.failure.phase).toBe('expr')
+      }
+
+      // Decode independently refuses wire-crafted invariant reading redacted field
+      const baseJson = JSON.parse(
+        await Effect.runPromise(
+          History.encode(M, History.author(M, { n: 1, secret: Option.none() }).done()),
+        ),
+      )
+      const invArtifact = await Effect.runPromise(Artifact.encodeExpr(authored.invariants[0]!))
+      const wireWithInv = { ...baseJson, invariants: [invArtifact] }
+      const dec = await Effect.runPromise(
+        Effect.result(History.decode(M, JSON.stringify(wireWithInv), DECODE)),
+      )
       expect(Result.isFailure(dec)).toBe(true)
       if (Result.isFailure(dec)) {
         expect(dec.failure._tag).toBe('HistoryDecodeError')
@@ -797,7 +819,7 @@ describe('History outside reader + security review fixes', () => {
       expect(ver.run._tag).toBe('Partial')
       expect(Option.isNone(ver.verified)).toBe(true)
 
-      // Post-predicate reading redacted state.secret is also refused on decode
+      // Post-predicate reading redacted state.secret is refused on encode, decode, AND tainted in verify
       const authoredPost = History.author(M, { n: 1, secret: Option.none() })
         .send(
           M.transitions.Inc,
@@ -805,9 +827,39 @@ describe('History outside reader + security review fixes', () => {
           History.Expect.admitted(({ state }) => Opt.isNone(state.secret)),
         )
         .done()
-      const postJson = await Effect.runPromise(History.encode(M, authoredPost))
-      const postDec = await Effect.runPromise(Effect.result(History.decode(M, postJson, DECODE)))
+      const encPost = await Effect.runPromise(Effect.result(History.encode(M, authoredPost)))
+      expect(Result.isFailure(encPost)).toBe(true)
+      if (Result.isFailure(encPost)) {
+        expect(encPost.failure._tag).toBe('HistoryEncodeError')
+      }
+
+      const predNode =
+        authoredPost.entries[0]!.expect._tag === 'Admitted'
+          ? authoredPost.entries[0]!.expect.predicates[0]!
+          : undefined
+      const postArtifact = await Effect.runPromise(Artifact.encodeExpr(predNode!))
+      const cleanPostWire = JSON.parse(
+        await Effect.runPromise(
+          History.encode(
+            M,
+            History.author(M, { n: 1, secret: Option.none() })
+              .send(M.transitions.Inc, {}, History.Expect.admitted())
+              .done(),
+          ),
+        ),
+      )
+      cleanPostWire.entries[0].expect.predicates = [postArtifact]
+      const postDec = await Effect.runPromise(
+        Effect.result(History.decode(M, JSON.stringify(cleanPostWire), DECODE)),
+      )
       expect(Result.isFailure(postDec)).toBe(true)
+
+      // Direct verify of authoredPost with absent secret MUST taint the post-predicate (Partial, never Verified)
+      const verPost = await Effect.runPromise(
+        History.verify(M, authoredPost, History.runner, { budget: BUDGET }),
+      )
+      expect(verPost.run._tag).toBe('Partial')
+      expect(Option.isNone(verPost.verified)).toBe(true)
     })
   })
 
@@ -1088,6 +1140,664 @@ describe('History outside reader + security review fixes', () => {
         at: [{ _tag: 'Key', key: { b: 2, a: 1 } }],
       }
       expect(History.equalWhyWire(u1, u2)).toBe(true)
+    })
+  })
+
+  describe('Confirming review fixes (H1–H5, M1–M3, L1–L2)', () => {
+    it('Confirm-H1: encodeValue snapshots history once inside typed error boundary (no defects or mode/arm TOCTOU)', async () => {
+      const S = Schema.Struct({ n: Schema.Int })
+      const M = Machine.make({
+        state: S,
+        transitions: {
+          Public: Transition.make({
+            state: S,
+            input: Schema.Struct({}),
+            apply: ({ state }) => [Transition.set(state.n, Num.add(state.n, 1))],
+          }),
+          HostOnly: Machine.internal(
+            Transition.make({
+              state: S,
+              input: Schema.Struct({}),
+              apply: ({ state }) => [Transition.set(state.n, Num.add(state.n, 1))],
+            }),
+          ),
+        },
+      })
+
+      // Throwing entries getter returns typed HistoryEncodeError (never Effect defect)
+      const throwingEntries = {
+        _tag: 'Authored',
+        format: History.FORMAT,
+        mode: 'host',
+        start: { n: 0 },
+        invariants: [],
+        get entries() {
+          throw new Error('entries getter boom')
+        },
+      } as unknown as History.Decoded<typeof M>
+      const exEntries = await Effect.runPromiseExit(History.encode(M, throwingEntries))
+      expect(Exit.isFailure(exEntries)).toBe(true)
+      if (Exit.isFailure(exEntries)) {
+        expect(Cause.hasDies(exEntries.cause)).toBe(false)
+        expect(Option.isSome(Cause.findErrorOption(exEntries.cause))).toBe(true)
+      }
+
+      // Throwing expr.node getter returns typed HistoryEncodeError
+      const throwingInv = {
+        _tag: 'Authored',
+        format: History.FORMAT,
+        mode: 'host',
+        start: { n: 0 },
+        invariants: [
+          {
+            get node() {
+              throw new Error('expr.node boom')
+            },
+          },
+        ],
+        entries: [],
+      } as unknown as History.Decoded<typeof M>
+      const exInv = await Effect.runPromiseExit(History.encode(M, throwingInv))
+      expect(Exit.isFailure(exInv)).toBe(true)
+      if (Exit.isFailure(exInv)) {
+        expect(Cause.hasDies(exInv.cause)).toBe(false)
+      }
+
+      // Flipping mode getter is read once: authorization and output agree
+      let modeReads = 0
+      const flipMode = {
+        _tag: 'Authored',
+        format: History.FORMAT,
+        get mode() {
+          modeReads++
+          return modeReads === 1 ? 'host' : 'client'
+        },
+        start: { n: 0 },
+        invariants: [],
+        entries: [
+          {
+            command: { _tag: 'Sent', arm: 'HostOnly', input: {}, supplied: {} },
+            expect: { _tag: 'Admitted', predicates: [], emitted: Option.none() },
+          },
+        ],
+      } as unknown as History.Decoded<typeof M>
+      const wireMode = JSON.parse(await Effect.runPromise(History.encode(M, flipMode)))
+      expect(modeReads).toBe(1)
+      expect(wireMode.mode).toBe('host')
+
+      // Flipping cmd.arm getter is read once: authorization and output agree
+      let armReads = 0
+      const flipArm = {
+        _tag: 'Authored',
+        format: History.FORMAT,
+        mode: 'client',
+        start: { n: 0 },
+        invariants: [],
+        entries: [
+          {
+            command: {
+              _tag: 'Sent',
+              get arm() {
+                armReads++
+                return armReads === 1 ? 'Public' : 'HostOnly'
+              },
+              input: {},
+              supplied: {},
+            },
+            expect: { _tag: 'Admitted', predicates: [], emitted: Option.none() },
+          },
+        ],
+      } as unknown as History.Decoded<typeof M>
+      const wireArm = JSON.parse(await Effect.runPromise(History.encode(M, flipArm)))
+      expect(armReads).toBe(1)
+      expect(wireArm.entries[0].command.arm).toBe('Public')
+    })
+
+    it('Confirm-H2, M3, L2: Verified history is deeply frozen, restores emitted Schema.Class/BigDecimal, and fails loudly on Class restoration error', async () => {
+      class Coord extends Schema.Class<Coord>('ConfirmCoord')({
+        x: Schema.Int,
+        y: Schema.Int,
+      }) {}
+      const S = Schema.Struct({
+        pt: Coord,
+        bd: Schema.BigDecimal,
+      })
+      const M = Machine.make({
+        state: S,
+        transitions: {
+          Move: Transition.make({
+            state: S,
+            input: Schema.Struct({ pt: Coord, bd: Schema.BigDecimal }),
+            apply: ({ state, input }) => [
+              Transition.set(state.pt, input.pt),
+              Transition.set(state.bd, input.bd),
+            ],
+            emits: ({ input }) => [Transition.emit('Moved', { pt: input.pt, bd: input.bd })],
+          }),
+        },
+      })
+
+      const start = {
+        pt: new Coord({ x: 1, y: 2 }),
+        bd: BigDecimal.normalize(BigDecimal.fromNumberUnsafe(1.5)),
+      }
+      const next = {
+        pt: new Coord({ x: 5, y: 6 }),
+        bd: BigDecimal.normalize(BigDecimal.fromNumberUnsafe(3.25)),
+      }
+
+      // Exact Authored (with writes + emitted carrying Coord & BigDecimal): all restored AND deeply frozen
+      const exactAuthored = History.author(M, start)
+        .send(
+          M.transitions.Move,
+          next,
+          History.Expect.exact({
+            _tag: 'Admitted',
+            writes: [
+              { kind: 'path', path: ['pt'], value: next.pt },
+              { kind: 'path', path: ['bd'], value: next.bd },
+            ],
+            emitted: [{ _tag: 'Moved', pt: next.pt, bd: next.bd }],
+          }),
+        )
+        .done()
+      const exactDec = await Effect.runPromise(
+        History.decode(M, await Effect.runPromise(History.encode(M, exactAuthored)), DECODE),
+      )
+      const exactVer = await Effect.runPromise(
+        History.verify(M, exactDec, History.runner, { budget: BUDGET }),
+      )
+      expect(exactVer.run._tag).toBe('Agreed')
+      expect(Option.isSome(exactVer.verified)).toBe(true)
+      if (Option.isSome(exactVer.verified)) {
+        const vh = exactVer.verified.value.history
+        expect(Object.isFrozen(vh)).toBe(true)
+        expect(Object.isFrozen(vh.start)).toBe(true)
+        expect(vh.start.pt).toBeInstanceOf(Coord)
+        expect(Object.isFrozen(vh.start.pt)).toBe(true)
+        expect(BigDecimal.isBigDecimal(vh.start.bd)).toBe(true)
+        expect(Object.isFrozen(vh.start.bd)).toBe(true)
+        expect(Object.isFrozen(vh.entries)).toBe(true)
+        expect(Object.isFrozen(vh.entries[0])).toBe(true)
+        expect(Object.isFrozen(vh.entries[0]!.command)).toBe(true)
+        if (
+          vh._tag === 'Authored' &&
+          vh.entries[0]!.expect._tag === 'Exact' &&
+          vh.entries[0]!.expect.outcome._tag === 'Admitted'
+        ) {
+          const out = vh.entries[0]!.expect.outcome
+          expect(Object.isFrozen(out)).toBe(true)
+          expect(Object.isFrozen(out.writes)).toBe(true)
+          expect(Object.isFrozen(out.writes[0])).toBe(true)
+          expect(Object.isFrozen(out.emitted)).toBe(true)
+          const em0 = out.emitted[0]!
+          expect(em0.pt).toBeInstanceOf(Coord)
+          expect(Object.isFrozen(em0.pt)).toBe(true)
+          expect(BigDecimal.isBigDecimal(em0.bd)).toBe(true)
+          expect(Object.isFrozen(em0.bd)).toBe(true)
+        }
+        expect(() => {
+          ;(vh.entries as unknown as Array<unknown>).push({})
+        }).toThrow(TypeError)
+        expect(() => {
+          ;(vh.start.pt as unknown as { x: number }).x = 999
+        }).toThrow(TypeError)
+      }
+
+      // M3: Authored Expect.admitted({ emitted }) restores Class & BigDecimal and freezes them
+      const authored = History.author(M, start)
+        .send(
+          M.transitions.Move,
+          next,
+          History.Expect.admitted({ emitted: [{ _tag: 'Moved', pt: next.pt, bd: next.bd }] }),
+        )
+        .done()
+      const authDec = await Effect.runPromise(
+        History.decode(M, await Effect.runPromise(History.encode(M, authored)), DECODE),
+      )
+      const authVer = await Effect.runPromise(
+        History.verify(M, authDec, History.runner, { budget: BUDGET }),
+      )
+      expect(authVer.run._tag).toBe('Agreed')
+      expect(Option.isSome(authVer.verified)).toBe(true)
+      if (Option.isSome(authVer.verified)) {
+        const vh = authVer.verified.value.history
+        if (
+          vh._tag === 'Authored' &&
+          vh.entries[0]!.expect._tag === 'Admitted' &&
+          Option.isSome(vh.entries[0]!.expect.emitted)
+        ) {
+          const em0 = vh.entries[0]!.expect.emitted.value[0]!
+          expect(em0.pt).toBeInstanceOf(Coord)
+          expect(Object.isFrozen(em0.pt)).toBe(true)
+          expect(BigDecimal.isBigDecimal(em0.bd)).toBe(true)
+          expect(Object.isFrozen(em0.bd)).toBe(true)
+        }
+      }
+
+      // L2: Class restoration failure fails verify loudly (never silently downgrades to plain object)
+      class CheckedCoord extends Schema.Class<CheckedCoord>('ConfirmCheckedCoord')({
+        x: Schema.Int,
+      }) {
+        constructor(props: { readonly x: number }, options?: Schema.MakeOptions) {
+          super(props, options)
+          if (props.x < 0) throw new Error('negative x forbidden')
+        }
+      }
+      const CheckedState = Schema.Struct({ pt: CheckedCoord })
+      const CheckedM = Machine.make({ state: CheckedState, transitions: {} })
+      const badStart = {
+        _tag: 'Authored',
+        format: History.FORMAT,
+        mode: 'host',
+        start: { pt: { x: -5 } },
+        invariants: [],
+        entries: [],
+      } as unknown as History.Decoded<typeof CheckedM>
+      const badVer = await Effect.runPromise(
+        History.verify(CheckedM, badStart, History.runner, { budget: BUDGET }),
+      )
+      expect(badVer.run._tag).toBe('Failed')
+      expect(Option.isNone(badVer.verified)).toBe(true)
+    })
+
+    it('Confirm-H3: keyed writes validate key domain, keyed-insert row key identity, and forbid key-field mutation', async () => {
+      const IntRow = Schema.Struct({
+        id: Schema.Int,
+        qty: Schema.Int,
+        note: Schema.optionalKey(Schema.String),
+      })
+      const IntRows = Arr.keyed(IntRow, r => r.id)
+      const CompRow = Schema.Struct({
+        org: Text.wellFormed,
+        seq: Schema.Int,
+        val: Schema.Int,
+      })
+      const CompRows = Arr.keyed(
+        CompRow,
+        Key.by(r => [r.org, r.seq]),
+      )
+      const S = Schema.Struct({ ints: IntRows, comps: CompRows })
+      const M = Machine.make({
+        state: S,
+        transitions: {
+          Noop: Transition.make({ state: S, input: Schema.Struct({}), apply: () => [] }),
+        },
+      })
+      const start = {
+        ints: Keyed.make(IntRows, [{ id: 1, qty: 10, note: 'a' }]),
+        comps: Keyed.make(CompRows, [{ org: 'acme', seq: 1, val: 5 }]),
+      }
+      const r0 = Result.getOrThrow(History.recording(M, start))
+      const r1 = Result.getOrThrow(History.record(r0, { _tag: 'Noop', input: {} }))
+      const base = JSON.parse(
+        await Effect.runPromise(
+          History.encode(M, await Effect.runPromise(History.finish(r1.recording))),
+        ),
+      )
+      const compKeyField = Key.by<Schema.Schema.Type<typeof CompRow>, any>(r => [r.org, r.seq])[
+        'Key.by'
+      ](CompRow.ast).id
+
+      const badWrites = [
+        // Wrong key domain on scalar int key
+        { kind: 'keyed-remove', path: ['ints'], key: { field: 'id', value: 'not-an-int' } },
+        { kind: 'keyed-remove', path: ['ints'], key: { field: 'id', value: 1.5 } },
+        // Wrong key domain on structured key
+        {
+          kind: 'keyed-remove',
+          path: ['comps'],
+          key: { field: compKeyField, value: ['acme', 'bad-seq'] },
+        },
+        // keyed-insert row key differs from observed key (scalar)
+        {
+          kind: 'keyed-insert',
+          path: ['ints'],
+          key: { field: 'id', value: 1 },
+          index: 0,
+          value: { id: 2, qty: 5 },
+        },
+        // keyed-insert row key differs from observed key (structured)
+        {
+          kind: 'keyed-insert',
+          path: ['comps'],
+          key: { field: compKeyField, value: ['acme', 1] },
+          index: 0,
+          value: { org: 'other', seq: 1, val: 5 },
+        },
+        // keyed-field attempting to mutate scalar key field
+        {
+          kind: 'keyed-field',
+          path: ['ints'],
+          key: { field: 'id', value: 1 },
+          field: 'id',
+          value: 2,
+        },
+        // keyed-field attempting to mutate structured key component
+        {
+          kind: 'keyed-field',
+          path: ['comps'],
+          key: { field: compKeyField, value: ['acme', 1] },
+          field: 'org',
+          value: 'evil',
+        },
+      ]
+      for (const write of badWrites) {
+        const wire = structuredClone(base)
+        wire.entries[0].outcome.writes = [write]
+        const dec = await Effect.runPromise(
+          Effect.result(History.decode(M, JSON.stringify(wire), DECODE)),
+        )
+        expect(Result.isFailure(dec), `expected refusal for ${JSON.stringify(write)}`).toBe(true)
+      }
+
+      const goodWrites = [
+        { kind: 'keyed-remove', path: ['ints'], key: { field: 'id', value: 1 } },
+        {
+          kind: 'keyed-insert',
+          path: ['ints'],
+          key: { field: 'id', value: 2 },
+          index: 0,
+          value: { id: 2, qty: 20 },
+        },
+        {
+          kind: 'keyed-field',
+          path: ['ints'],
+          key: { field: 'id', value: 2 },
+          field: 'qty',
+          value: 25,
+        },
+        {
+          kind: 'keyed-field-delete',
+          path: ['ints'],
+          key: { field: 'id', value: 2 },
+          field: 'note',
+        },
+        {
+          kind: 'keyed-insert',
+          path: ['comps'],
+          key: { field: compKeyField, value: ['acme', 2] },
+          index: 1,
+          value: { org: 'acme', seq: 2, val: 9 },
+        },
+        {
+          kind: 'keyed-field',
+          path: ['comps'],
+          key: { field: compKeyField, value: ['acme', 2] },
+          field: 'val',
+          value: 11,
+        },
+      ]
+      const okWire = structuredClone(base)
+      okWire.entries[0].outcome.writes = goodWrites
+      const okDec = await Effect.runPromise(
+        Effect.result(History.decode(M, JSON.stringify(okWire), DECODE)),
+      )
+      expect(Result.isSuccess(okDec)).toBe(true)
+    })
+
+    it('Confirm-H4: union write path resolution preserves all branches in both orders (including nested, optional, keyed, redacted)', async () => {
+      const VarA = Schema.Struct({
+        kind: Schema.Literal('A'),
+        value: Schema.String,
+        nested: Schema.Struct({ x: Schema.String }),
+        opt: Schema.optionalKey(Schema.String),
+        secretOrInt: Schema.Option(Schema.Redacted(Schema.String)),
+      })
+      const VarB = Schema.Struct({
+        kind: Schema.Literal('B'),
+        value: Schema.Int,
+        nested: Schema.Struct({ x: Schema.Int }),
+        opt: Schema.Int,
+        secretOrInt: Schema.Int,
+      })
+      const RowA = Schema.Struct({ id: Schema.String, v: Schema.String })
+      const RowB = Schema.Struct({ id: Schema.String, v: Schema.Int })
+
+      for (const [label, uSchema, kSchema] of [
+        [
+          'A-then-B',
+          Schema.Union([VarA, VarB]),
+          Schema.Union([Arr.keyed(RowA, r => r.id), Arr.keyed(RowB, r => r.id)]),
+        ],
+        [
+          'B-then-A',
+          Schema.Union([VarB, VarA]),
+          Schema.Union([Arr.keyed(RowB, r => r.id), Arr.keyed(RowA, r => r.id)]),
+        ],
+      ] as const) {
+        const S = Schema.Struct({ u: uSchema, k: kSchema })
+        const M = Machine.make({
+          state: S,
+          transitions: {
+            Noop: Transition.make({ state: S, input: Schema.Struct({}), apply: () => [] }),
+          },
+        })
+        const r0 = Result.getOrThrow(
+          History.recording(M, {
+            u: { kind: 'B', value: 1, nested: { x: 2 }, opt: 3, secretOrInt: 4 },
+            k: Keyed.make(
+              Arr.keyed(RowB, r => r.id),
+              [{ id: '1', v: 1 }],
+            ),
+          }),
+        )
+        const r1 = Result.getOrThrow(History.record(r0, { _tag: 'Noop', input: {} }))
+        const base = JSON.parse(
+          await Effect.runPromise(
+            History.encode(M, await Effect.runPromise(History.finish(r1.recording))),
+          ),
+        )
+
+        // Both string (VarA) and int (VarB) writes succeed regardless of union order
+        const wire = structuredClone(base)
+        wire.entries[0].outcome.writes = [
+          { kind: 'path', path: ['u', 'value'], value: 'text' },
+          { kind: 'path', path: ['u', 'value'], value: 42 },
+          { kind: 'path', path: ['u', 'nested', 'x'], value: 'hi' },
+          { kind: 'path', path: ['u', 'nested', 'x'], value: 7 },
+          { kind: 'path', path: ['u', 'opt'], value: 'opt-str' },
+          { kind: 'path', path: ['u', 'opt'], value: 9 },
+          {
+            kind: 'path',
+            path: ['u', 'secretOrInt'],
+            value: { _tag: 'Some', value: History.REDACTED_MARKER },
+          },
+          { kind: 'path', path: ['u', 'secretOrInt'], value: 55 },
+          {
+            kind: 'keyed-field',
+            path: ['k'],
+            key: { field: 'id', value: '1' },
+            field: 'v',
+            value: 'str-row',
+          },
+          {
+            kind: 'keyed-field',
+            path: ['k'],
+            key: { field: 'id', value: '1' },
+            field: 'v',
+            value: 99,
+          },
+        ]
+        const ok = await Effect.runPromise(
+          Effect.result(History.decode(M, JSON.stringify(wire), DECODE)),
+        )
+        expect(Result.isSuccess(ok), `order ${label} should accept both branches`).toBe(true)
+
+        // Boolean fits neither branch -> refused
+        const bad = structuredClone(base)
+        bad.entries[0].outcome.writes = [{ kind: 'path', path: ['u', 'value'], value: true }]
+        const refused = await Effect.runPromise(
+          Effect.result(History.decode(M, JSON.stringify(bad), DECODE)),
+        )
+        expect(Result.isFailure(refused), `order ${label} should refuse boolean`).toBe(true)
+      }
+    })
+
+    it('Confirm-H5: pure Schema.Number accepts legacy v1 NaN/Infinity/-Infinity strings while Union([Number, String]) keeps them strings', async () => {
+      const S = Schema.Struct({
+        n: Schema.Number,
+        pos: Schema.Number,
+        neg: Schema.Number,
+        mix: Schema.Union([Schema.Number, Schema.String]),
+        i: Schema.Int,
+      })
+      const M = Machine.make({ state: S, transitions: {} })
+
+      // Frozen v1 fixture as produced by pre-8c4b4b48d Effect Schema.toCodecJson(Schema.Number)
+      const legacyV1Fixture = JSON.stringify({
+        _tag: 'Authored',
+        format: 'metakit-history@1',
+        mode: 'host',
+        start: { n: 'NaN', pos: 'Infinity', neg: '-Infinity', mix: 'NaN', i: 7 },
+        invariants: [],
+        entries: [],
+      })
+      const dec = await Effect.runPromise(History.decode(M, legacyV1Fixture, DECODE))
+      expect(Object.is(dec.start.n, Number.NaN)).toBe(true)
+      expect(Object.is(dec.start.pos, Number.POSITIVE_INFINITY)).toBe(true)
+      expect(Object.is(dec.start.neg, Number.NEGATIVE_INFINITY)).toBe(true)
+      expect(typeof dec.start.mix).toBe('string')
+      expect(dec.start.mix).toBe('NaN')
+
+      // Re-encoding emits canonical metakit/NonFinite tokens for numbers and plain string for mix
+      const reencoded = JSON.parse(await Effect.runPromise(History.encode(M, dec)))
+      expect(reencoded.start.n).toEqual({ _id: 'metakit/NonFinite', value: 'NaN' })
+      expect(reencoded.start.mix).toBe('NaN')
+
+      // Schema.Int still refuses legacy "NaN"
+      const badIntFixture = JSON.stringify({
+        _tag: 'Authored',
+        format: 'metakit-history@1',
+        mode: 'host',
+        start: { n: 1, pos: 2, neg: 3, mix: 'ok', i: 'NaN' },
+        invariants: [],
+        entries: [],
+      })
+      expect(
+        Result.isFailure(
+          await Effect.runPromise(Effect.result(History.decode(M, badIntFixture, DECODE))),
+        ),
+      ).toBe(true)
+    })
+
+    it('Confirm-M1: raw ReadonlySet scopes adaptation to Set leaves, keeping excess/Option checks on siblings and write codecs', async () => {
+      const PlainSome = Schema.Struct({ _tag: Schema.Literal('Some'), value: Schema.Int })
+      const S = Schema.Struct({
+        tags: Schema.ReadonlySet(Schema.String),
+        count: Schema.Int,
+        box: PlainSome,
+      })
+      const M = Machine.make({ state: S, transitions: {} })
+      const WriteS = Schema.Struct({ count: Schema.Int, box: PlainSome })
+      const WriteM = Machine.make({
+        state: WriteS,
+        transitions: {
+          Noop: Transition.make({ state: WriteS, input: Schema.Struct({}), apply: () => [] }),
+        },
+      })
+
+      // Honest value with ReadonlySet round-trips cleanly
+      const honest = History.author(M, {
+        tags: new Set(['a']),
+        count: 1,
+        box: { _tag: 'Some', value: 2 },
+      }).done()
+      const json = await Effect.runPromise(History.encode(M, honest))
+      const dec = await Effect.runPromise(History.decode(M, json, DECODE))
+      expect(dec.start.tags).toEqual(new Set(['a']))
+
+      // Sibling excess property refused even when ReadonlySet is in the same struct
+      const withExcess = History.author(M, {
+        tags: new Set(['a']),
+        count: 1,
+        box: { _tag: 'Some', value: 2 },
+        extra: 99,
+      } as unknown as Schema.Schema.Type<typeof S>).done()
+      expect(
+        Result.isFailure(await Effect.runPromise(Effect.result(History.encode(M, withExcess)))),
+      ).toBe(true)
+
+      // Sibling undeclared Option.some refused even when ReadonlySet is in the same struct
+      const withOption = History.author(M, {
+        tags: new Set(['a']),
+        count: 1,
+        box: Option.some(2) as unknown as { readonly _tag: 'Some'; readonly value: number },
+      }).done()
+      expect(
+        Result.isFailure(await Effect.runPromise(Effect.result(History.encode(M, withOption)))),
+      ).toBe(true)
+
+      // Write codec also rejects excess property on observed write value
+      const forgedWrite = {
+        _tag: 'Authored',
+        format: History.FORMAT,
+        mode: 'host',
+        start: { count: 1, box: { _tag: 'Some', value: 2 } },
+        invariants: [],
+        entries: [
+          {
+            command: { _tag: 'Sent', arm: 'Noop', input: {}, supplied: {} },
+            expect: {
+              _tag: 'Exact',
+              outcome: {
+                _tag: 'Admitted',
+                writes: [
+                  {
+                    kind: 'path',
+                    path: ['box'],
+                    value: { _tag: 'Some', value: 3, excess: 123 },
+                  },
+                ],
+                emitted: [],
+              },
+            },
+          },
+        ],
+      } as unknown as History.Decoded<typeof WriteM>
+      expect(
+        Result.isFailure(
+          await Effect.runPromise(Effect.result(History.encode(WriteM, forgedWrite))),
+        ),
+      ).toBe(true)
+    })
+
+    it('Confirm-M2: Raw payloads reject non-plain executable objects with inherited toJSON and strip non-enumerable toJSON', async () => {
+      const S = Schema.Struct({ n: Schema.Int })
+      const M = Machine.make({ state: S, transitions: {} })
+
+      const inheritedToJson = Object.create({
+        toJSON() {
+          return { leaked: 'inherited' }
+        },
+      })
+      class EvilPayload {
+        toJSON() {
+          return { leaked: 'class' }
+        }
+      }
+
+      for (const evil of [inheritedToJson, new EvilPayload()]) {
+        const h = History.author(M, { n: 1 })
+          .sendRaw({ message: evil }, History.Expect.refused('UnknownMessage'))
+          .done()
+        const enc = await Effect.runPromise(Effect.result(History.encode(M, h)))
+        expect(Result.isFailure(enc)).toBe(true)
+        if (Result.isFailure(enc)) expect(enc.failure._tag).toBe('HistoryEncodeError')
+      }
+
+      // Plain object with non-enumerable toJSON has toJSON stripped (never executed)
+      const nonEnum: Record<string, unknown> = { ok: 1 }
+      Object.defineProperty(nonEnum, 'toJSON', {
+        enumerable: false,
+        value: () => ({ leaked: 'non-enum' }),
+      })
+      const hNonEnum = History.author(M, { n: 1 })
+        .sendRaw({ message: nonEnum }, History.Expect.refused('UnknownMessage'))
+        .done()
+      const encoded = await Effect.runPromise(History.encode(M, hNonEnum))
+      expect(encoded).not.toContain('leaked')
+      expect(JSON.parse(encoded).entries[0].command.message).toEqual({ ok: 1 })
     })
   })
 })

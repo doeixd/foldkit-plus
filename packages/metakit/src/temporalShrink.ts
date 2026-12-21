@@ -12,6 +12,7 @@ import { covers } from './abstract/readers.js'
 import { readHeld } from './build.js'
 import * as History from './history.js'
 import { childElementAst, childFieldAst } from './historyRedact.js'
+import { getMachineCodecs } from './historySchema.js'
 import { lengthsOf, numberShape } from './passes/shapeSchema.js'
 import { isHeldList } from './pathStore.js'
 import { step as runStep } from './transitionRun.js'
@@ -192,12 +193,7 @@ export const shrink = <M extends History.AnyMachine, H extends ShrinkableHistory
   const preserveStart = options?.preserveStart ?? true
 
   return Effect.gen(function* () {
-    try {
-      History.schema(machine)
-    } catch (err) {
-      if (err instanceof History.HistorySchemaError) return yield* err
-      throw err
-    }
+    yield* Effect.fromResult(getMachineCodecs(machine))
 
     const originalEntries = history.entries.length
     const target: ShrinkableHistory<M> = history

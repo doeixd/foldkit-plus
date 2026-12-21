@@ -6,7 +6,7 @@
 import { Effect, Option, Result, Schema } from 'effect'
 import type { Digest } from './hash.js'
 import * as History from './history.js'
-import { hasOnlyCoreOps } from './historySchema.js'
+import { getMachineCodecs, hasOnlyCoreOps } from './historySchema.js'
 import { checkedState, startsOf } from './machineStart.js'
 import { isClientArm } from './machineTypes.js'
 import { isRefusal } from './nodeOps.js'
@@ -207,12 +207,7 @@ export const prepareExploration = <M extends History.AnyMachine>(
   }
 
   return Effect.gen(function* () {
-    try {
-      History.schema(machine)
-    } catch (err) {
-      if (err instanceof History.HistorySchemaError) return yield* err
-      throw err
-    }
+    yield* Effect.fromResult(getMachineCodecs(machine))
 
     const foreignSvc = yield* Effect.serviceOption(History.Foreign)
     const foreignImpls = Option.match(foreignSvc, {

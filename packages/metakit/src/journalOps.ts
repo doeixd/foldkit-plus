@@ -7,7 +7,7 @@ import { hashAny, sanitizeObservedWrites } from './historyEncode.js'
 import { isValidWritePlace } from './historyFlow.js'
 import { replaySegment } from './historyMigrate.js'
 import { finish, record, recording, type Recording } from './historyRecord.js'
-import { schema as buildHistorySchema } from './historySchema.js'
+import { getMachineCodecs } from './historySchema.js'
 import {
   HistoryEncodeError,
   HistorySchemaError,
@@ -376,12 +376,7 @@ export const install = <M extends AnyMachine>(
   opts?: { readonly expectedRevision?: number; readonly foreignIdentities?: ForeignIds },
 ) =>
   Effect.gen(function* () {
-    try {
-      buildHistorySchema(machine)
-    } catch (err) {
-      if (err instanceof HistorySchemaError) return yield* err
-      throw err
-    }
+    yield* Effect.fromResult(getMachineCodecs(machine))
     const { store, expected, head, state } = yield* readHead(s, machine, opts?.expectedRevision)
     const ast = machine.stateSchema.ast
     for (const w of writes) {

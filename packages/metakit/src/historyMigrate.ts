@@ -12,7 +12,7 @@ import type { Digest } from './hash.js'
 import { hashAny } from './historyEncode.js'
 import { findNonIdentityRedactedRead, normalizeRedactedMarkers } from './historyRedactedMarkers.js'
 import { computePins } from './historyRecord.js'
-import { schema as buildHistorySchema } from './historySchema.js'
+import { getMachineCodecs } from './historySchema.js'
 import {
   brandHistory,
   FORMAT,
@@ -158,12 +158,7 @@ export const crossSegment = <M1 extends AnyMachine, M2 extends AnyMachine, Suppl
       })
     }
 
-    try {
-      buildHistorySchema(mm.to)
-    } catch (err) {
-      if (err instanceof HistorySchemaError) return yield* err
-      throw err
-    }
+    yield* Effect.fromResult(getMachineCodecs(mm.to))
 
     const expectedPins = yield* computePins(
       mm.from,

@@ -3,26 +3,21 @@
  * re-exports of encoding/hashing helpers.
  */
 import { Effect, Match, Option, Result, Schema, SchemaAST, SchemaGetter, SchemaIssue } from 'effect'
+import { decodeExpr, decodeForSchema } from './artifactDecode.js'
+import { emptyRegistry } from './artifactRegistry.js'
 import { isClientArm } from './machineTypes.js'
-import { isRedactedAst } from './redactedFlow.js'
-import { isRedactedMarker, REDACTED_MARKER } from './redactedMarker.js'
-import { prepareObserved } from './transitionObservePrepare.js'
-import {
-  hasNonFinite,
-  hasUndefined,
-  isPlainRecord,
-  type ObservedWrite,
-} from './transitionObserveSchema.js'
+import type { Expr } from './path.js'
+import { collectRedactedPaths, nodeReadsRedacted } from './redactedFlow.js'
+import { isPlainRecord, type ObservedWrite } from './transitionObserveSchema.js'
 import type { Transition } from './transitionShape.js'
 import { encodeValue, writeValueAst } from './historyEncode.js'
 import { unescapeWireValue } from './historyEscape.js'
-import { isValidWritePlace, snapshotJsonInput } from './historyFlow.js'
+import { isValidWritePlace } from './historyFlow.js'
 import {
-  decodeCorePostExpr,
-  decodeCoreStateExpr,
+  decodeKeyedInsertWrite,
+  decodeWriteTargetValue,
   getMachineCodecs,
-  getWriteValueCodec,
-  registerHistorySchemaBuilder,
+  postRedactedPaths,
   validateJsonLimits,
 } from './historySchema.js'
 import {
@@ -39,61 +34,90 @@ import {
 } from './historyTypes.js'
 import {
   equalWhyWire,
+  isPatternStopped,
   isStepOneWhyWire,
   sameSegments,
-  stopStringPathAtRedacted,
   stopWhyWire,
   stopWirePlaceAtRedacted,
   type WhyPattern,
 } from './historyWire.js'
-import { commandHasRedacted } from './historyWitness.js'
+import { commandHasRedacted, snapshotJsonInput } from './historyWitness.js'
 
 export { encode, encodeValue, hash, hashAny } from './historyEncode.js'
 
-const decodeWriteTargetValue = (
-  targetAst: SchemaAST.AST | undefined,
+const decodeCoreStateExpr = (
+  machine: AnyMachine,
   raw: unknown,
-): Result.Result<unknown, HistoryDecodeError> => {
-  if (targetAst === undefined) {
-    return Result.fail(
-      new HistoryDecodeError({ phase: 'write-place', detail: 'write place has no schema' }),
-    )
+): Effect.Effect<Expr<any, boolean | null>, HistoryDecodeError> =>
+  decodeForSchema(raw, {
+    schema: machine.stateSchema as Schema.Top,
+    registry: emptyRegistry,
+    allowlist: { foreign: [] },
+    result: Schema.NullOr(Schema.Boolean),
+  }).pipe(
+    Effect.mapError(err => new HistoryDecodeError({ phase: 'expr', detail: String(err) })),
+    Effect.flatMap(expr => {
+      const stateRedacted = collectRedactedPaths(SchemaAST.toType(machine.stateSchema.ast), [])
+      const hit = nodeReadsRedacted(expr.node, stateRedacted)
+      return Option.isSome(hit)
+        ? Effect.fail(
+            new HistoryDecodeError({
+              phase: 'expr',
+              detail: `state expression cannot read redacted place "${hit.value.join('.')}"`,
+            }),
+          )
+        : Effect.succeed(expr as Expr<any, boolean | null>)
+    }),
+  )
+
+const decodeCorePostExpr = (
+  machine: AnyMachine,
+  armTag: Option.Option<string>,
+  raw: unknown,
+): Effect.Effect<Expr<any, boolean | null>, HistoryDecodeError> => {
+  const arm =
+    Option.isSome(armTag) && Object.hasOwn(machine.transitions, armTag.value)
+      ? (machine.transitions[armTag.value] as Transition<unknown, unknown, unknown, unknown>)
+      : undefined
+  const env = {
+    state: machine.stateSchema as Schema.Top,
+    next: machine.stateSchema as Schema.Top,
+    input:
+      arm !== undefined && Option.isSome(arm.inputSchema)
+        ? (arm.inputSchema.value as Schema.Top)
+        : (Schema.Struct({}) as Schema.Top),
+    supplied:
+      arm !== undefined && Option.isSome(arm.suppliedSchema)
+        ? (arm.suppliedSchema.value as Schema.Top)
+        : (Schema.Struct({}) as Schema.Top),
   }
-  const typeAst = SchemaAST.toType(targetAst)
-  const codec = getWriteValueCodec(typeAst)
-  let decoded: unknown
-  try {
-    decoded = Schema.decodeUnknownSync(codec)(raw, { onExcessProperty: 'error' })
-  } catch {
-    return Result.fail(
-      new HistoryDecodeError({ phase: 'schema', detail: 'write value does not match schema' }),
-    )
-  }
-  if (isRedactedAst(typeAst) && decoded === undefined && isRedactedMarker(raw)) {
-    return Result.succeed(REDACTED_MARKER)
-  }
-  const observed = prepareObserved(decoded)
-  if (hasUndefined(observed) || hasNonFinite(observed)) {
-    return Result.fail(
-      new HistoryDecodeError({
-        phase: 'schema',
-        detail: 'write value holds unencoded undefined or non-finite number',
-      }),
-    )
-  }
-  return Result.succeed(observed)
+  return decodeExpr(raw, {
+    env,
+    registry: emptyRegistry,
+    allowlist: { foreign: [] },
+    result: Schema.NullOr(Schema.Boolean),
+  }).pipe(
+    Effect.mapError(err => new HistoryDecodeError({ phase: 'expr', detail: String(err) })),
+    Effect.flatMap(expr => {
+      const hit = nodeReadsRedacted(expr.node, postRedactedPaths(machine, armTag))
+      return Option.isSome(hit)
+        ? Effect.fail(
+            new HistoryDecodeError({
+              phase: 'expr',
+              detail: `post expression cannot read redacted place "${hit.value.join('.')}"`,
+            }),
+          )
+        : Effect.succeed(expr as Expr<any, boolean | null>)
+    }),
+  )
 }
 
 export const decodeWriteWire = (
   stateAst: SchemaAST.AST,
   w: ObservedWrite,
 ): Result.Result<ObservedWrite, HistoryDecodeError> => {
-  if (
-    w.kind === 'path' ||
-    w.kind === 'membership' ||
-    w.kind === 'keyed-field' ||
-    w.kind === 'keyed-insert'
-  ) {
+  if (w.kind === 'keyed-insert') return decodeKeyedInsertWrite(stateAst, w)
+  if (w.kind === 'path' || w.kind === 'membership' || w.kind === 'keyed-field') {
     return Result.map(decodeWriteTargetValue(writeValueAst(stateAst, w), w.value), value => ({
       ...w,
       value,
@@ -101,38 +125,6 @@ export const decodeWriteWire = (
   }
   return Result.succeed(w)
 }
-
-const isPatternStopped = (pattern: WhyPattern, stateAst: SchemaAST.AST): boolean =>
-  Match.valueTags(pattern, {
-    Input: () => true,
-    Supplied: () => true,
-    UnknownMessage: () => true,
-    Guard: () => true,
-    GuardRefused: () => true,
-    Evaluation: () => true,
-    State: p => p.at === undefined || sameSegments(p.at, stopWirePlaceAtRedacted(stateAst, p.at)),
-    Unwritable: p =>
-      p.target === undefined ||
-      p.target.length === stopStringPathAtRedacted(stateAst, p.target).length,
-    Invalid: p =>
-      (p.at === undefined || sameSegments(p.at, stopWirePlaceAtRedacted(stateAst, p.at))) &&
-      (p.origin === undefined ||
-        Match.valueTags(p.origin, {
-          Write: ({ target }) =>
-            target.length === stopStringPathAtRedacted(stateAst, target).length,
-          Selection: ({ place }) => sameSegments(place, stopWirePlaceAtRedacted(stateAst, place)),
-        })),
-    Unreadable: p => {
-      if (p.at === undefined) return true
-      if (p.stage === 'Input' || p.stage === 'Supplied') return p.at.length === 0
-      return sameSegments(p.at, stopWirePlaceAtRedacted(stateAst, p.at))
-    },
-    Unavailable: p => {
-      if (p.at === undefined) return true
-      if (p.stage === 'Input' || p.stage === 'Supplied') return p.at.length === 0
-      return sameSegments(p.at, stopWirePlaceAtRedacted(stateAst, p.at))
-    },
-  })
 
 /**
  * Decode an untrusted parsed/in-memory wire value into a validated `Decoded<M>`.
@@ -523,5 +515,3 @@ export const schema = <M extends AnyMachine>(machine: M): Schema.Codec<Decoded<M
     }),
   ) as Schema.Codec<Decoded<M>, unknown>
 }
-
-registerHistorySchemaBuilder(schema)

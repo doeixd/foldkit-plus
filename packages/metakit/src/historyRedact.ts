@@ -351,15 +351,43 @@ const NonFiniteTokenSchema = Schema.Json.check(
 )
 
 const HistoryNumberWire = Schema.Union([Schema.Finite, NonFiniteTokenSchema])
+const LegacyNonFiniteString = Schema.Literals(['NaN', 'Infinity', '-Infinity'])
+const LegacyHistoryNumberWire = Schema.Union([
+  Schema.Finite,
+  NonFiniteTokenSchema,
+  LegacyNonFiniteString,
+])
+
+const decodeHistoryNumber = (v: unknown): number => {
+  if (typeof v === 'number') return v
+  if (v === 'NaN') return Number.NaN
+  if (v === 'Infinity') return Number.POSITIVE_INFINITY
+  if (v === '-Infinity') return Number.NEGATIVE_INFINITY
+  const leaf = decodeWireLeaf(v as Readonly<Record<string, unknown>>)
+  return typeof leaf === 'number' ? leaf : Number.NaN
+}
 
 const historyNumberLink = Schema.link<number>()(HistoryNumberWire, {
-  decode: SchemaGetter.transform((v): number => {
-    if (typeof v === 'number') return v
-    const leaf = decodeWireLeaf(v as Readonly<Record<string, unknown>>)
-    return typeof leaf === 'number' ? leaf : Number.NaN
-  }),
+  decode: SchemaGetter.transform(decodeHistoryNumber),
   encode: SchemaGetter.transform((n): Schema.Json => encodeNonFinite(n) ?? n),
 })
+
+/** Decode-compat link for pure `Schema.Number` (outside string unions): accepts legacy v1 `"NaN"`/`"Infinity"`/`"-Infinity"`. */
+const legacyHistoryNumberLink = Schema.link<number>()(LegacyHistoryNumberWire, {
+  decode: SchemaGetter.transform(decodeHistoryNumber),
+  encode: SchemaGetter.transform((n): Schema.Json => encodeNonFinite(n) ?? n),
+})
+
+const unionAllowsString = (ast: SchemaAST.AST, seen = new Set<SchemaAST.AST>()): boolean => {
+  if (seen.has(ast)) return false
+  seen.add(ast)
+  const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
+  if (SchemaAST.isString(cur) || SchemaAST.isTemplateLiteral(cur)) return true
+  if (SchemaAST.isLiteral(cur)) return typeof cur.literal === 'string'
+  if (SchemaAST.isEnum(cur)) return cur.enums.some(([, v]) => typeof v === 'string')
+  if (SchemaAST.isUnion(cur)) return cur.types.some(t => unionAllowsString(t, seen))
+  return false
+}
 
 interface Recurs {
   readonly recur: (recur: (ast: SchemaAST.AST) => SchemaAST.AST) => SchemaAST.AST
@@ -373,17 +401,25 @@ const withContextAndChecks = (decl: SchemaAST.AST, source: SchemaAST.AST): Schem
       })
     : decl
 
+interface RewriteMemos {
+  readonly compat: Map<SchemaAST.AST, SchemaAST.AST>
+  readonly strict: Map<SchemaAST.AST, SchemaAST.AST>
+}
+
 const rewriteAst = (
   ast: SchemaAST.AST,
-  memo = new Map<SchemaAST.AST, SchemaAST.AST>(),
+  memos: RewriteMemos = { compat: new Map(), strict: new Map() },
   allowMarkers = false,
+  inStringUnion = false,
 ): SchemaAST.AST => {
+  const memo = inStringUnion ? memos.strict : memos.compat
   const known = memo.get(ast)
   if (known !== undefined) return known
 
   if (SchemaAST.isNumber(ast)) {
+    const link = inStringUnion ? historyNumberLink : legacyHistoryNumberLink
     const decl = Schema.declare((u): u is number => typeof u === 'number', {
-      toCodecJson: () => historyNumberLink,
+      toCodecJson: () => link,
       expected: 'number',
     }).ast
     const made = withContextAndChecks(decl, ast)
@@ -445,7 +481,8 @@ const rewriteAst = (
   const keyed = keyedListOf(ast)
   if (Option.isSome(keyed) && SchemaAST.isDeclaration(ast)) {
     const row = keyed.value.list.rest[0]
-    const rowAst = row === undefined ? SchemaAST.unknown : rewriteAst(row, memo, allowMarkers)
+    const rowAst =
+      row === undefined ? SchemaAST.unknown : rewriteAst(row, memos, allowMarkers, false)
     const rowSchema = Schema.make<Schema.Codec<unknown>>(rowAst)
     const keyedMeta =
       ast.annotations !== undefined && Object.hasOwn(ast.annotations, KEYED_ANNOTATION_KEY)
@@ -483,8 +520,11 @@ const rewriteAst = (
   }
 
   if ('recur' in ast) {
+    const childStrict = SchemaAST.isUnion(ast) ? inStringUnion || unionAllowsString(ast) : false
     // cast: Effect AST nodes expose `recur` at runtime; Suspend's recur is lazy.
-    const made = (ast as unknown as Recurs).recur(child => rewriteAst(child, memo, allowMarkers))
+    const made = (ast as unknown as Recurs).recur(child =>
+      rewriteAst(child, memos, allowMarkers, childStrict),
+    )
     memo.set(ast, made)
     return made
   }
@@ -500,47 +540,13 @@ export const buildWriteValueCodec = (ast: SchemaAST.AST): Schema.Codec<unknown, 
   const typeAst = SchemaAST.toType(ast)
   const cached = writeValueCodecCache.get(typeAst)
   if (cached !== undefined) return cached
-  const rewritten = rewriteAst(typeAst, new Map(), true)
+  const rewritten = rewriteAst(typeAst, { compat: new Map(), strict: new Map() }, true, false)
   const codec = Schema.toCodecJson(Schema.make<Schema.Codec<unknown>>(rewritten)) as Schema.Codec<
     unknown,
     unknown
   >
   writeValueCodecCache.set(typeAst, codec)
   return codec
-}
-
-/** Whether `ast` contains a raw `Schema.ReadonlySet` (non-`Sets.of`) that `wholeCheck` declines. */
-export const containsRawReadonlySet = (
-  ast: SchemaAST.AST,
-  seen = new Set<SchemaAST.AST>(),
-): boolean => {
-  if (seen.has(ast)) return false
-  seen.add(ast)
-  if (SchemaAST.isSuspend(ast)) return containsRawReadonlySet(ast.thunk(), seen)
-  if (SchemaAST.isDeclaration(ast)) {
-    if (representationOf(ast) === 'effect/schema/ReadonlySet') {
-      try {
-        return Option.isNone(setListOf(ast))
-      } catch {
-        return true
-      }
-    }
-    return ast.typeParameters.some(tp => containsRawReadonlySet(tp, seen))
-  }
-  if (SchemaAST.isUnion(ast)) return ast.types.some(t => containsRawReadonlySet(t, seen))
-  if (SchemaAST.isObjects(ast)) {
-    return (
-      ast.propertySignatures.some(p => containsRawReadonlySet(p.type, seen)) ||
-      ast.indexSignatures.some(s => containsRawReadonlySet(s.type, seen))
-    )
-  }
-  if (SchemaAST.isArrays(ast)) {
-    return (
-      ast.elements.some(e => containsRawReadonlySet(e, seen)) ||
-      ast.rest.some(r => containsRawReadonlySet(r, seen))
-    )
-  }
-  return false
 }
 
 /** Build the redacted JSON codec for `schema`, validating all redaction rules first. */

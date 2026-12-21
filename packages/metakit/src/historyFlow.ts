@@ -2,18 +2,28 @@
  * Secret-flow validation, write-place validation, and start-state taint
  * discovery for MetaKit histories.
  */
-import { Option, Result, SchemaAST } from 'effect'
+import { Option, Result, Schema, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
 import { absenceOf, readHeld } from './build.js'
+import { rowKey } from './keyedList.js'
+import type { StructuredKey } from './keySelection.js'
 import * as Node from './node.js'
-import { keyedListOf, setListOf } from './pathSchema.js'
+import { isRefusal } from './nodeOps.js'
+import { KEYED_ANNOTATION_KEY, keyedListOf, SET_ANNOTATION_KEY, setListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
 import { collectRedactedPaths, isRedactedTarget, nodeReadsRedacted } from './redactedFlow.js'
 import { isRedactedMarker } from './redactedMarker.js'
 import type { Transition } from './transitionShape.js'
 import { isPlainRecord, type ObservedWrite } from './transitionObserveSchema.js'
 import { classFields, mapOf, representationOf } from './wholeCheckForms.js'
-import { MAX_WIRE_DEPTH, setOwnSafe } from './historyEscape.js'
+import { mergeUnionMatches } from './historyEscape.js'
+import {
+  HistoryEncodeError,
+  type AnyMachine,
+  type GeneratedData,
+  type HistorySchemaError,
+} from './historyTypes.js'
+
 import {
   childElementAst,
   childFieldAst,
@@ -22,15 +32,30 @@ import {
   isOptionOfRedacted,
   isRedactedAst,
 } from './historyRedact.js'
-import {
-  HistoryDecodeError,
-  HistoryEncodeError,
-  type AnyMachine,
-  type GeneratedData,
-  type HistorySchemaError,
-} from './historyTypes.js'
 
 export { collectRedactedPaths }
+
+/** Collect all redacted paths in a post-step `{ state, next, input, supplied }` environment. */
+export const postRedactedPaths = (
+  machine: AnyMachine,
+  armTag: Option.Option<string>,
+): ReadonlyArray<ReadonlyArray<string>> => {
+  const stateAst = SchemaAST.toType(machine.stateSchema.ast)
+  const arm =
+    Option.isSome(armTag) && Object.hasOwn(machine.transitions, armTag.value)
+      ? (machine.transitions[armTag.value] as Transition<unknown, unknown, unknown, unknown>)
+      : undefined
+  return [
+    ...collectRedactedPaths(stateAst, ['state']),
+    ...collectRedactedPaths(stateAst, ['next']),
+    ...(arm !== undefined && Option.isSome(arm.inputSchema)
+      ? collectRedactedPaths(SchemaAST.toType(arm.inputSchema.value.ast), ['input'])
+      : []),
+    ...(arm !== undefined && Option.isSome(arm.suppliedSchema)
+      ? collectRedactedPaths(SchemaAST.toType(arm.suppliedSchema.value.ast), ['supplied'])
+      : []),
+  ]
+}
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
@@ -149,17 +174,74 @@ const isDeletableFieldAst = (parentAst: SchemaAST.AST, field: string): boolean =
     return branch.indexSignatures.length > 0
   })
 
-/** Return row ASTs of every `Arr.keyed` branch of `ast` whose declared key field equals `keyField`. */
-const keyedRowsForField = (ast: SchemaAST.AST, keyField: string): ReadonlyArray<SchemaAST.AST> => {
-  const rows: Array<SchemaAST.AST> = []
+/** Typed descriptor for a keyed collection branch resolved once from a state AST. */
+interface KeyedWriteBranch {
+  readonly field: string
+  readonly rowAst: SchemaAST.AST
+  readonly structured: StructuredKey | undefined
+  readonly keyFields: ReadonlySet<string>
+  readonly keyAst: SchemaAST.AST | undefined
+}
+
+/** Return typed keyed-write descriptors for every `Arr.keyed` branch of `ast` matching `keyField`. */
+export const keyedBranchesForField = (
+  ast: SchemaAST.AST,
+  keyField: string,
+): ReadonlyArray<KeyedWriteBranch> => {
+  const out: Array<KeyedWriteBranch> = []
   for (const branch of concreteBranches(ast)) {
     const keyed = keyedListOf(branch)
     if (Option.isSome(keyed) && keyed.value.field === keyField) {
-      const row = keyed.value.list.rest[0]
-      if (row !== undefined) rows.push(row)
+      const rowAst = keyed.value.list.rest[0]
+      if (rowAst === undefined) continue
+      const meta =
+        SchemaAST.isDeclaration(branch) &&
+        branch.annotations !== undefined &&
+        Object.hasOwn(branch.annotations, KEYED_ANNOTATION_KEY)
+          ? (branch.annotations[KEYED_ANNOTATION_KEY] as
+              | { readonly structured?: StructuredKey }
+              | undefined)
+          : undefined
+      const structured = meta?.structured
+      const keyFields = new Set(structured !== undefined ? structured.fields : [keyField])
+      const keyAst = structured === undefined ? childFieldAst(rowAst, keyField) : undefined
+      out.push({ field: keyField, rowAst, structured, keyFields, keyAst })
     }
   }
-  return rows
+  return out
+}
+
+const unwrapKeyOptionAst = (ast: SchemaAST.AST): SchemaAST.AST => {
+  const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
+  const opt = optionInner(cur)
+  return Option.isSome(opt) ? unwrapKeyOptionAst(opt.value) : cur
+}
+
+/** Whether `keyValue` conforms to `branch`'s declared key domain and identity rules. */
+export const keyMatchesBranch = (branch: KeyedWriteBranch, keyValue: unknown): boolean => {
+  if (branch.structured !== undefined) {
+    return branch.structured.encode(keyValue) !== undefined
+  }
+  if (branch.keyAst === undefined) return false
+  const scalarAst = unwrapKeyOptionAst(SchemaAST.toType(branch.keyAst))
+  if (!Schema.is(Schema.make(scalarAst))(keyValue)) return false
+  return !isRefusal(rowKey({ [branch.field]: keyValue }, branch.field))
+}
+
+/** Whether a decoded `row`'s actual key matches `keyValue` under `branch`'s key rules. */
+export const rowKeyMatchesBranch = (
+  branch: KeyedWriteBranch,
+  decodedRow: unknown,
+  keyValue: unknown,
+): boolean => {
+  if (branch.structured !== undefined) {
+    const expected = branch.structured.encode(keyValue)
+    if (expected === undefined) return false
+    return branch.structured.encode(branch.structured.read(decodedRow)) === expected
+  }
+  const expected = rowKey({ [branch.field]: keyValue }, branch.field)
+  const actual = rowKey(decodedRow, branch.field)
+  return !isRefusal(expected) && !isRefusal(actual) && Object.is(actual, expected)
 }
 
 /** Whether `ast` has at least one collection branch (array, keyed list, or set). */
@@ -168,8 +250,11 @@ const hasCollectionBranch = (ast: SchemaAST.AST): boolean =>
     branch =>
       SchemaAST.isArrays(branch) ||
       Option.isSome(keyedListOf(branch)) ||
-      Option.isSome(setListOf(branch)) ||
-      (SchemaAST.isDeclaration(branch) && representationOf(branch) === 'effect/schema/ReadonlySet'),
+      (SchemaAST.isDeclaration(branch) &&
+        ((branch.annotations !== undefined &&
+          Object.hasOwn(branch.annotations, SET_ANNOTATION_KEY) &&
+          Option.isSome(setListOf(branch))) ||
+          representationOf(branch) === 'effect/schema/ReadonlySet')),
   )
 
 /** Resolve the Schema AST at `path` under `stateAst`, returning `undefined` if any segment is invalid. */
@@ -180,19 +265,17 @@ export const astAtWritePath = (
   let current: SchemaAST.AST | undefined = SchemaAST.toType(stateAst)
   for (const seg of path) {
     if (current === undefined) return undefined
-    const byField = childFieldAst(current, seg)
-    if (byField !== undefined) {
-      current = byField
-      continue
-    }
-    if (/^\d+$/.test(seg)) {
-      const byIndex = childElementAst(current, Number(seg))
-      if (byIndex !== undefined) {
-        current = byIndex
-        continue
-      }
-    }
-    return undefined
+    const cur: SchemaAST.AST = current
+    const byField: SchemaAST.AST | undefined = childFieldAst(cur, seg)
+    const byIndex: SchemaAST.AST | undefined = /^\d+$/.test(seg)
+      ? childElementAst(cur, Number(seg))
+      : undefined
+    const next: SchemaAST.AST | undefined =
+      byField !== undefined && byIndex !== undefined
+        ? mergeUnionMatches([byField, byIndex])
+        : (byField ?? byIndex)
+    if (next === undefined) return undefined
+    current = next
   }
   return current
 }
@@ -207,17 +290,23 @@ export const writeValueAst = (
   }
   if (w.kind === 'keyed-field') {
     const listAst = astAtWritePath(stateAst, w.path)
-    const rowAst = listAst !== undefined ? childElementAst(listAst, 0) : undefined
-    return rowAst !== undefined ? childFieldAst(rowAst, w.field) : undefined
+    if (listAst === undefined) return undefined
+    const matches: Array<SchemaAST.AST> = []
+    for (const b of keyedBranchesForField(listAst, w.key.field)) {
+      const f = childFieldAst(b.rowAst, w.field)
+      if (f !== undefined) matches.push(f)
+    }
+    return mergeUnionMatches(matches)
   }
   if (w.kind === 'keyed-insert') {
     const listAst = astAtWritePath(stateAst, w.path)
-    return listAst !== undefined ? childElementAst(listAst, 0) : undefined
+    if (listAst === undefined) return undefined
+    return mergeUnionMatches(keyedBranchesForField(listAst, w.key.field).map(b => b.rowAst))
   }
   return undefined
 }
 
-/** Validate that an `ObservedWrite`'s path, kind, and field match `stateAst` and hold no prototype keys. */
+/** Validate that an `ObservedWrite`'s path, kind, key domain, and field match `stateAst` and hold no prototype keys. */
 export const isValidWritePlace = (stateAst: SchemaAST.AST, write: ObservedWrite): boolean => {
   for (const seg of write.path) {
     if (FORBIDDEN_KEYS.has(seg)) return false
@@ -254,20 +343,31 @@ export const isValidWritePlace = (stateAst: SchemaAST.AST, write: ObservedWrite)
     case 'keyed-remove':
     case 'keyed-insert': {
       const target = astAtWritePath(stateAst, write.path)
-      return target !== undefined && keyedRowsForField(target, write.key.field).length > 0
+      return (
+        target !== undefined &&
+        keyedBranchesForField(target, write.key.field).some(b =>
+          keyMatchesBranch(b, write.key.value),
+        )
+      )
     }
     case 'keyed-field': {
       const target = astAtWritePath(stateAst, write.path)
       if (target === undefined) return false
-      return keyedRowsForField(target, write.key.field).some(
-        row => childFieldAst(row, write.field) !== undefined,
+      return keyedBranchesForField(target, write.key.field).some(
+        b =>
+          keyMatchesBranch(b, write.key.value) &&
+          !b.keyFields.has(write.field) &&
+          childFieldAst(b.rowAst, write.field) !== undefined,
       )
     }
     case 'keyed-field-delete': {
       const target = astAtWritePath(stateAst, write.path)
       if (target === undefined) return false
-      return keyedRowsForField(target, write.key.field).some(row =>
-        isDeletableFieldAst(row, write.field),
+      return keyedBranchesForField(target, write.key.field).some(
+        b =>
+          keyMatchesBranch(b, write.key.value) &&
+          !b.keyFields.has(write.field) &&
+          isDeletableFieldAst(b.rowAst, write.field),
       )
     }
     default:
@@ -390,84 +490,4 @@ export const validateGeneratedMeta = (
     }
   }
   return Result.void
-}
-
-/** Single-read snapshot of an untrusted wire object, refusing cycles, depth overflow, and accessors. */
-export const snapshotJsonInput = (
-  value: unknown,
-  depth = 0,
-  ancestors = new Set<object>(),
-): Result.Result<unknown, HistoryDecodeError> => {
-  if (depth > MAX_WIRE_DEPTH) {
-    return Result.fail(
-      new HistoryDecodeError({ phase: 'depth', detail: 'input exceeds maximum nesting depth' }),
-    )
-  }
-  if (value === null || typeof value === 'string' || typeof value === 'boolean') {
-    return Result.succeed(value)
-  }
-  if (typeof value === 'number') {
-    return Number.isFinite(value)
-      ? Result.succeed(value)
-      : Result.fail(
-          new HistoryDecodeError({ phase: 'schema', detail: 'non-finite number in JSON wire' }),
-        )
-  }
-  if (typeof value !== 'object') {
-    return Result.fail(
-      new HistoryDecodeError({
-        phase: 'schema',
-        detail: `unsupported wire type "${typeof value}"`,
-      }),
-    )
-  }
-  if (ancestors.has(value)) {
-    return Result.fail(
-      new HistoryDecodeError({ phase: 'schema', detail: 'cyclic object in wire input' }),
-    )
-  }
-  ancestors.add(value)
-  try {
-    if (Array.isArray(value)) {
-      const out: Array<unknown> = []
-      for (let i = 0; i < value.length; i++) {
-        const desc = Object.getOwnPropertyDescriptor(value, i)
-        if (desc !== undefined && ('get' in desc || 'set' in desc)) {
-          return Result.fail(
-            new HistoryDecodeError({ phase: 'schema', detail: 'accessor property in wire input' }),
-          )
-        }
-        const elem = snapshotJsonInput(
-          desc !== undefined ? desc.value : value[i],
-          depth + 1,
-          ancestors,
-        )
-        if (Result.isFailure(elem)) return elem
-        out.push(elem.success)
-      }
-      return Result.succeed(out)
-    }
-    if (!isPlainRecord(value)) {
-      return Result.fail(
-        new HistoryDecodeError({ phase: 'schema', detail: 'wire object must be a plain record' }),
-      )
-    }
-    const out: Record<string, unknown> = {}
-    for (const key of Object.keys(value)) {
-      const desc = Object.getOwnPropertyDescriptor(value, key)
-      if (desc === undefined || 'get' in desc || 'set' in desc) {
-        return Result.fail(
-          new HistoryDecodeError({ phase: 'schema', detail: 'accessor property in wire input' }),
-        )
-      }
-      const sub = snapshotJsonInput(desc.value, depth + 1, ancestors)
-      if (Result.isFailure(sub)) return sub
-      setOwnSafe(out, key, sub.success)
-    }
-    return Result.succeed(out)
-  } catch {
-    return Result.fail(new HistoryDecodeError({ phase: 'schema', detail: 'unreadable wire input' }))
-  } finally {
-    ancestors.delete(value)
-  }
 }

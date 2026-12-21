@@ -21,7 +21,7 @@ import {
   WIRE_UNDEFINED,
   WIRE_UNDEFINED_ID,
 } from './loweredObservedTable.js'
-import { keyedListOf, setListOf } from './pathSchema.js'
+import { keyedListOf, SET_ANNOTATION_KEY, setListOf } from './pathSchema.js'
 import { plainOption } from './plainOption.js'
 import { isNullOrRedacted, isOptionOfRedacted, isRedactedAst } from './redactedFlow.js'
 import {
@@ -30,7 +30,7 @@ import {
   REDACTED_MARKER,
 } from './redactedMarker.js'
 import { isPlainRecord } from './transitionObserveSchema.js'
-import { classFields, mapOf } from './wholeCheckForms.js'
+import { classFields, mapOf, representationOf } from './wholeCheckForms.js'
 import { HistoryDecodeError } from './historyTypes.js'
 
 /** The wire marker written in place of any `Schema.Redacted` value, and its `_id`. */
@@ -68,17 +68,12 @@ const allowsNumberAst = (ast: SchemaAST.AST, seen = new Set<SchemaAST.AST>()): b
   return false
 }
 
-const pickUnionField = (matches: ReadonlyArray<SchemaAST.AST>): SchemaAST.AST | undefined => {
+export const mergeUnionMatches = (
+  matches: ReadonlyArray<SchemaAST.AST>,
+): SchemaAST.AST | undefined => {
   if (matches.length === 0) return undefined
   if (matches.length === 1) return matches[0]
-  // Only treat the union's field as redacted if EVERY matching variant redacts it.
-  return matches.every(
-    m => isRedactedAst(m) || isOptionOfRedacted(m) || Option.isSome(isNullOrRedacted(m)),
-  )
-    ? matches[0]
-    : matches.find(
-        m => !isRedactedAst(m) && !isOptionOfRedacted(m) && Option.isNone(isNullOrRedacted(m)),
-      )
+  return new SchemaAST.Union(matches)
 }
 
 /** Step a state-path field segment through `ast` (unwraps `Option` transparently, never exposing wire `'value'`). */
@@ -103,7 +98,7 @@ export const childFieldAst = (
       const found = childFieldAst(member, field, new Set(seen))
       if (found !== undefined) matches.push(found)
     }
-    return pickUnionField(matches)
+    return mergeUnionMatches(matches)
   }
   const cls = classFields(cur)
   if (Option.isSome(cls)) return childFieldAst(cls.value, field, seen)
@@ -114,6 +109,7 @@ export const childFieldAst = (
 const wireChildFieldAst = (
   ast: SchemaAST.AST,
   field: string,
+  record?: Readonly<Record<string, unknown>>,
   seen = new Set<SchemaAST.AST>(),
 ): SchemaAST.AST | undefined => {
   if (seen.has(ast)) return undefined
@@ -127,15 +123,18 @@ const wireChildFieldAst = (
     if (cur.indexSignatures.length > 0) return cur.indexSignatures[0]!.type
   }
   if (SchemaAST.isUnion(cur)) {
+    const narrowed =
+      record !== undefined ? cur.types.filter(m => memberMatchesRecord(m, record)) : []
+    const candidates = narrowed.length > 0 ? narrowed : cur.types
     const matches: Array<SchemaAST.AST> = []
-    for (const member of cur.types) {
-      const found = wireChildFieldAst(member, field, new Set(seen))
+    for (const member of candidates) {
+      const found = wireChildFieldAst(member, field, record, new Set(seen))
       if (found !== undefined) matches.push(found)
     }
-    return pickUnionField(matches)
+    return mergeUnionMatches(matches)
   }
   const cls = classFields(cur)
-  if (Option.isSome(cls)) return wireChildFieldAst(cls.value, field, seen)
+  if (Option.isSome(cls)) return wireChildFieldAst(cls.value, field, record, seen)
   return undefined
 }
 
@@ -152,8 +151,20 @@ export const childElementAst = (
   if (Option.isSome(opt)) return childElementAst(opt.value, index, seen)
   const keyed = keyedListOf(cur)
   if (Option.isSome(keyed)) return keyed.value.list.rest[0]
-  const setList = setListOf(cur)
-  if (Option.isSome(setList)) return setList.value.element
+  if (
+    SchemaAST.isDeclaration(cur) &&
+    cur.annotations !== undefined &&
+    Object.hasOwn(cur.annotations, SET_ANNOTATION_KEY)
+  ) {
+    const setList = setListOf(cur)
+    if (Option.isSome(setList)) return setList.value.element
+  } else if (
+    SchemaAST.isDeclaration(cur) &&
+    representationOf(cur) === 'effect/schema/ReadonlySet' &&
+    cur.typeParameters.length === 1
+  ) {
+    return cur.typeParameters[0]
+  }
   const map = mapOf(cur)
   if (Option.isSome(map)) {
     return Schema.Tuple([Schema.make(map.value.key), Schema.make(map.value.value)]).ast
@@ -245,18 +256,78 @@ const isOptionalRedactedProp = (
   return Option.isSome(cls) && isOptionalRedactedProp(cls.value, field, record)
 }
 
+const WIRE_SOME_REDACTED_SAMPLE: Readonly<Record<string, unknown>> = {
+  _tag: 'Some',
+  value: REDACTED_MARKER,
+}
+
+const couldMatchPlainRecord = (
+  ast: SchemaAST.AST,
+  record: Readonly<Record<string, unknown>>,
+  seen = new Set<SchemaAST.AST>(),
+): boolean => {
+  if (seen.has(ast)) return false
+  seen.add(ast)
+  const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
+  if (SchemaAST.isObjects(cur)) return memberMatchesRecord(cur, record)
+  if (SchemaAST.isUnknown(cur) || SchemaAST.isAny(cur) || SchemaAST.isObjectKeyword(cur)) {
+    return true
+  }
+  if (SchemaAST.isUnion(cur)) {
+    return cur.types.some(member => couldMatchPlainRecord(member, record, new Set(seen)))
+  }
+  const cls = classFields(cur)
+  return Option.isSome(cls) && memberMatchesRecord(cls.value, record)
+}
+
+/** Whether `ast` unambiguously admits an unescaped `REDACTED_MARKER` leaf. */
+export const allowsRedactedMarkerAst = (
+  ast: SchemaAST.AST,
+  seen = new Set<SchemaAST.AST>(),
+): boolean => {
+  if (seen.has(ast)) return false
+  seen.add(ast)
+  const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
+  if (isRedactedAst(cur) || Option.isSome(isNullOrRedacted(cur))) return true
+  if (!SchemaAST.isUnion(cur)) return false
+  return (
+    cur.types.some(m => allowsRedactedMarkerAst(m, new Set(seen))) &&
+    !cur.types.some(
+      m =>
+        !allowsRedactedMarkerAst(m, new Set(seen)) &&
+        couldMatchPlainRecord(m, REDACTED_MARKER as unknown as Readonly<Record<string, unknown>>),
+    )
+  )
+}
+
+const allowsOptionRedactedAst = (ast: SchemaAST.AST, seen = new Set<SchemaAST.AST>()): boolean => {
+  if (seen.has(ast)) return false
+  seen.add(ast)
+  const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
+  if (isOptionOfRedacted(cur)) return true
+  if (!SchemaAST.isUnion(cur)) return false
+  return (
+    cur.types.some(m => allowsOptionRedactedAst(m, new Set(seen))) &&
+    !cur.types.some(
+      m =>
+        !allowsOptionRedactedAst(m, new Set(seen)) &&
+        couldMatchPlainRecord(m, WIRE_SOME_REDACTED_SAMPLE),
+    )
+  )
+}
+
 /**
  * Escape real JSON values whose `_id` starts with `metakit/` and lossless
  * non-finite / undefined leaves. Only preserves `{ _id: 'metakit/Redacted' }`
- * unescaped when `ast` is explicitly a redacted schema position, and replaces
- * live `Redacted` values with `REDACTED_MARKER`. Rejects cycles, excessive
- * depth, and non-JSON primitives (`bigint`, `function`, `symbol`).
+ * unescaped when `ast` is explicitly a redacted schema position, and rejects
+ * non-plain objects unless `allowNonPlain` is set (for in-memory comparison).
  */
 export const escapeWireValue = (
   value: unknown,
   ast?: SchemaAST.AST,
   depth = 0,
   ancestors = new Set<object>(),
+  allowNonPlain = false,
 ): unknown => {
   if (value === undefined) return WIRE_UNDEFINED
   if (typeof value === 'number') return encodeNonFinite(value) ?? value
@@ -277,10 +348,14 @@ export const escapeWireValue = (
           ast !== undefined ? childElementAst(ast, i) : undefined,
           depth + 1,
           ancestors,
+          allowNonPlain,
         ),
       )
     }
-    if (!isPlainRecord(value)) return value
+    if (!isPlainRecord(value)) {
+      if (allowNonPlain) return value
+      throw new Error('non-plain object cannot be wire-encoded')
+    }
 
     const curAst = ast !== undefined && SchemaAST.isSuspend(ast) ? ast.thunk() : ast
     if (
@@ -290,14 +365,21 @@ export const escapeWireValue = (
     ) {
       return value
     }
-    if (curAst !== undefined && isOptionOfRedacted(curAst) && isWireSomeRedacted(value)) {
+    if (curAst !== undefined && isRedactedMarker(value) && allowsRedactedMarkerAst(curAst)) {
+      return value
+    }
+    if (curAst !== undefined && allowsOptionRedactedAst(curAst) && isWireSomeRedacted(value)) {
       return value
     }
 
     const out: Record<string, unknown> = {}
     for (const key of Object.keys(value)) {
-      const childAst = curAst !== undefined ? wireChildFieldAst(curAst, key) : undefined
-      setOwnSafe(out, key, escapeWireValue(value[key], childAst, depth + 1, ancestors))
+      const childAst = curAst !== undefined ? wireChildFieldAst(curAst, key, value) : undefined
+      setOwnSafe(
+        out,
+        key,
+        escapeWireValue(value[key], childAst, depth + 1, ancestors, allowNonPlain),
+      )
     }
     if (Object.hasOwn(value, '_id') && isMetakitId(value._id)) {
       return { _id: WIRE_ESCAPE_ID, value: out }
@@ -365,10 +447,7 @@ export const unescapeWireValue = (
             }),
           )
         }
-        if (
-          curAst === undefined ||
-          (!isRedactedAst(curAst) && !Option.isSome(isNullOrRedacted(curAst)))
-        ) {
+        if (curAst === undefined || !allowsRedactedMarkerAst(curAst)) {
           return Result.fail(
             new HistoryDecodeError({
               phase: 'envelope',
@@ -425,7 +504,7 @@ export const unescapeWireValue = (
           }
           const sub = unescapeWireValue(
             inner[k],
-            curAst !== undefined ? wireChildFieldAst(curAst, k) : undefined,
+            curAst !== undefined ? wireChildFieldAst(curAst, k, inner) : undefined,
             depth + 1,
             ancestors,
           )
@@ -439,7 +518,7 @@ export const unescapeWireValue = (
       )
     }
 
-    if (curAst !== undefined && isOptionOfRedacted(curAst) && isWireSomeRedacted(value)) {
+    if (curAst !== undefined && allowsOptionRedactedAst(curAst) && isWireSomeRedacted(value)) {
       return Result.succeed(value)
     }
 
@@ -454,7 +533,7 @@ export const unescapeWireValue = (
       }
       const sub = unescapeWireValue(
         value[k],
-        curAst !== undefined ? wireChildFieldAst(curAst, k) : undefined,
+        curAst !== undefined ? wireChildFieldAst(curAst, k, value) : undefined,
         depth + 1,
         ancestors,
       )

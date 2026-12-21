@@ -7,14 +7,13 @@ import { Effect, Match, Option, Result } from 'effect'
 import { dispatched } from './loweredStep.js'
 import { isClientArm } from './machineTypes.js'
 import { evalNode, type ForeignImplementations } from './ops/eval.js'
-import { transitionParts } from './transitionHash.js'
 import { applyObserved } from './transitionObserve.js'
 import type { Transition } from './transitionShape.js'
 import { resolveBudget } from './historyBudget.js'
-import { hashAny } from './historyCodec.js'
+import { hashAny } from './historyEncode.js'
 import { findRedactedPlacesInStart } from './historyFlow.js'
 import { buildHistoryValueCodec } from './historyRedact.js'
-import { collectForeignOps, restoreSnapshottedHistory } from './historyRecord.js'
+import { resolveRequiredForeign } from './historyRecord.js'
 import type { AuthoredFor } from './historySignature.js'
 import {
   brandVerified,
@@ -50,6 +49,7 @@ import {
   compareEmitted,
   encodeForCompare,
   findDiffPlaces,
+  nodeReadsPostTainted,
   nodeReadsTainted,
   passed,
   pathKey,
@@ -75,14 +75,16 @@ export const verifySegment = <M extends AnyMachine, R = never>(
 ): Effect.Effect<SegmentVerification<M>, never, R> =>
   Effect.gen(function* () {
     const { budget, invalid, exceeded } = resolveBudget(options.budget)
-    const h = restoreSnapshottedHistory(
-      machine,
-      snapshotHistory(history as History<M> | Decoded<M>),
-    )
+    const emptyDrifted: VerificationIdentity = {
+      _tag: 'Drifted',
+      state: Option.none(),
+      arms: [],
+      foreign: [],
+    }
     const tainted = new Set<string>(options.initialTaint)
     let stepsUsed = 0
     let evaluationsUsed = 0
-    let currentState: StateOf<M> = h.start
+    let currentState = undefined as unknown as StateOf<M>
     const pack = (verification: Verification<M>): SegmentVerification<M> => ({
       verification,
       finalState: currentState,
@@ -92,15 +94,16 @@ export const verifySegment = <M extends AnyMachine, R = never>(
     })
     const failPack = (id: VerificationIdentity, run: VerificationRun): SegmentVerification<M> =>
       pack({ identity: id, run, verified: Option.none() })
+    let h: Decoded<M>
+    try {
+      h = snapshotHistory(history as History<M> | Decoded<M>, machine)
+    } catch {
+      return failPack(emptyDrifted, { _tag: 'Failed', entry: 0, reason: 'invalid-answer' })
+    }
+    currentState = h.start
     const someDiff = (...d: ReadonlyArray<Difference>): Option.Option<ReadonlyArray<Difference>> =>
       Option.some(d)
 
-    const emptyDrifted: VerificationIdentity = {
-      _tag: 'Drifted',
-      state: Option.none(),
-      arms: [],
-      foreign: [],
-    }
     const noInvariants: ReadonlyArray<StatePredicate<M>> = []
     const noClaim = Option.none<WitnessClaim<M>>()
     const meta = Match.valueTags(h, {
@@ -126,12 +129,12 @@ export const verifySegment = <M extends AnyMachine, R = never>(
     }
 
     const foreignSvc = yield* Effect.serviceOption(Foreign)
-    const foreignIdentities: Readonly<Record<string, Option.Option<string>>> = Option.match(
-      foreignSvc,
-      { onNone: () => ({}), onSome: s => s.identities },
-    )
-    const foreignImpls: ForeignImplementations | undefined = Option.match(foreignSvc, {
-      onNone: () => undefined,
+    const foreignIdentities = Option.match(foreignSvc, {
+      onNone: (): Readonly<Record<string, Option.Option<string>>> => ({}),
+      onSome: s => s.identities,
+    })
+    const foreignImpls = Option.match(foreignSvc, {
+      onNone: (): ForeignImplementations | undefined => undefined,
       onSome: s => s.implementations,
     })
 
@@ -188,22 +191,8 @@ export const verifySegment = <M extends AnyMachine, R = never>(
       Effect.gen(function* () {
         const base: Verification<M> = { identity, run, verified: Option.none() }
         if (!passed(base)) return pack(base)
-        const requiredForeign = new Set<string>()
-        for (const tag of uniqueArms) {
-          const arm = machine.transitions[tag] as
-            | Transition<unknown, unknown, unknown, unknown>
-            | undefined
-          if (arm === undefined) continue
-          for (const part of transitionParts({ ...arm, ensures: Option.none() })) {
-            collectForeignOps(part.node, requiredForeign)
-          }
-        }
-        const resolvedForeign: Record<string, string> = {}
-        for (const opName of [...requiredForeign].sort()) {
-          const idOpt = foreignIdentities[opName]
-          if (idOpt === undefined || Option.isNone(idOpt)) return pack(base)
-          resolvedForeign[opName] = idOpt.value
-        }
+        const resolved = resolveRequiredForeign(machine, uniqueArms, foreignIdentities)
+        if (Option.isNone(resolved)) return pack(base)
         const hashed = yield* hashAny(machine, h).pipe(Effect.result)
         if (Result.isFailure(hashed)) return pack(base)
         return pack({
@@ -214,7 +203,7 @@ export const verifySegment = <M extends AnyMachine, R = never>(
               history: h,
               hash: hashed.success,
               target: runner.target,
-              foreignIdentities: resolvedForeign,
+              foreignIdentities: resolved.value,
             }),
           ),
         })
@@ -229,8 +218,7 @@ export const verifySegment = <M extends AnyMachine, R = never>(
         return Result.fail(exceeded('evaluations', entry === 'start' ? 0 : entry))
       }
       evaluationsUsed++
-      const val = evalNode(node, env, foreignImpls)
-      return Result.succeed(val === true)
+      return Result.succeed(evalNode(node, env, foreignImpls) === true)
     }
 
     const checkInvariants = (entry: 'start' | number): Option.Option<VerificationRun> => {
@@ -255,7 +243,6 @@ export const verifySegment = <M extends AnyMachine, R = never>(
 
     const startInvFail = checkInvariants('start')
     if (Option.isSome(startInvFail)) return yield* finishRun(startInvFail.value)
-
     const totalSkipped = () => skipped.rejected + skipped.redacted + skipped.tainted
 
     for (let i = 0; i < h.entries.length; i++) {
@@ -424,22 +411,34 @@ export const verifySegment = <M extends AnyMachine, R = never>(
                 readonly next: StateOf<M>
                 readonly input: unknown
                 readonly supplied: unknown
-              } = {
-                state: currentState,
-                next: normalizedAnswer.next,
-                input: undefined,
-                supplied: {},
               }
-              if (execCmd._tag === 'Sent') {
-                postEnv = {
-                  state: currentState,
-                  next: normalizedAnswer.next,
-                  input: execCmd.input,
-                  supplied: execCmd.supplied,
-                }
+              switch (execCmd._tag) {
+                case 'Sent':
+                  postEnv = {
+                    state: currentState,
+                    next: normalizedAnswer.next,
+                    input: execCmd.input,
+                    supplied: execCmd.supplied,
+                  }
+                  break
+                case 'Raw':
+                  postEnv = {
+                    state: currentState,
+                    next: normalizedAnswer.next,
+                    input: undefined,
+                    supplied: {},
+                  }
+                  break
+                default:
+                  return execCmd satisfies never
               }
               for (let pIdx = 0; pIdx < predicates.length; pIdx++) {
-                const res = evalBool(predicates[pIdx]!.node, postEnv, i)
+                const pNode = predicates[pIdx]!.node
+                if (nodeReadsPostTainted(pNode, tainted)) {
+                  skipped.tainted++
+                  continue
+                }
+                const res = evalBool(pNode, postEnv, i)
                 if (Result.isFailure(res)) return yield* Effect.fail(res.failure)
                 if (!res.success) return someDiff({ _tag: 'Predicate', index: pIdx })
               }
@@ -485,19 +484,22 @@ export const verifySegment = <M extends AnyMachine, R = never>(
     }
 
     const reached: Reached = { admitted: admittedCount, refused: refusedCounts }
+    const partialRun = (): VerificationRun => ({
+      _tag: 'Partial',
+      fidelity: runner.fidelity,
+      compared,
+      skipped,
+      reached,
+    })
 
-    if (totalSkipped() > 0) {
-      return yield* finishRun({
-        _tag: 'Partial',
-        fidelity: runner.fidelity,
-        compared,
-        skipped,
-        reached,
-      })
-    }
+    if (totalSkipped() > 0) return yield* finishRun(partialRun())
 
     if (Option.isSome(meta.claim)) {
       const claim = meta.claim.value
+      if (claim._tag === 'Predicate' && nodeReadsTainted(claim.expr.node, tainted)) {
+        skipped.tainted++
+        return yield* finishRun(partialRun())
+      }
       if (h.entries.length === 0 || lastAnswer === undefined) {
         return yield* finishRun({
           _tag: 'Differs',
@@ -533,10 +535,7 @@ export const verifySegment = <M extends AnyMachine, R = never>(
     })
   })
 
-/**
- * Verify a `History<M>`, `Decoded<M>`, or `AuthoredFor<M>` against `machine`
- * under `budget` (`DEFAULT_BUDGET` when none is given).
- */
+/** Verify a `History<M>`, `Decoded<M>`, or `AuthoredFor<M>` against `machine`. */
 export const verify = <M extends AnyMachine, R = never>(
   machine: M,
   history: History<M> | Decoded<M> | AuthoredFor<M>,
