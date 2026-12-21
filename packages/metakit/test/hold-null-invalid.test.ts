@@ -13,7 +13,7 @@ import { Abstract } from '@doeixd/metakit/abstract'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Compile from '@doeixd/metakit/compile'
 import * as Machine from '@doeixd/metakit/machine'
-import { recorded } from '../src/transitionRecorded.js'
+import { produced } from '../src/transitionRecorded.js'
 
 const State = Schema.Struct({
   a: Schema.Int,
@@ -121,7 +121,7 @@ describe('row 289: a null its place holds no absence for refuses at its write', 
   })
 
   it('refuses it in a step that keeps no whole check', () => {
-    const unchecked = recorded({
+    const unchecked = produced({
       ...NullOntoInt,
       keeps: { ...NullOntoInt.keeps, written: Option.none() },
     })

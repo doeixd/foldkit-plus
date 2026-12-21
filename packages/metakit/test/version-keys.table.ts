@@ -428,6 +428,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Artifact decoder Round 2 confirm & Loadables review #4 fixes: `transitionHash.ts` hashes `keeps.recorded` into executable hashes (only when non-empty) and `artifactResult*`/`bundle*` harden decoding; solver encodings and kept prover proofs over ordinary transitions are unchanged',
       },
+      {
+        version: '+prove@9 1',
+        hash: '6caee3c9b8ae1bbfc1402565a5bf557fad93773f057e2770b064867c056501d2',
+        unchanged:
+          "a transition's obligations are sealed, frozen to their leaves and checked before a transform reads one (transitionRecorded.ts), which changes which carriers are refused and no answer over a transition MetaKit built; a write taken from a loaded transition keeps what it must find when it is assembled again, and the executable hash covers that where a state is recorded, so such a definition is keyed anew: no answer stored under an unchanged key changes",
+      },
     ],
   },
   {
@@ -667,6 +673,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'EVALUATION_VERSION 8 (row 296 Step 2, #904) is part of every target identity (`Target.identity`), so every JS lowering kept before is retired by it; the JS pass modules themselves did not change',
       },
+      {
+        version: '2,4,2,3,2 metakit/lowered@3 metakit/lowered-structured@2 3',
+        hash: 'ee206a8930ba5ae61a868d2e5c7dbbed7e120800aac6ea3839f424d0e67dc7f7',
+        unchanged:
+          "a transition's obligations are sealed, frozen to their leaves and checked before a transform reads one (transitionRecorded.ts), which changes which carriers are refused and no answer over a transition MetaKit built; a write taken from a loaded transition keeps what it must find when it is assembled again, and the executable hash covers that where a state is recorded, so such a definition is keyed anew: no answer stored under an unchanged key changes",
+      },
     ],
   },
   {
@@ -879,6 +891,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '2,2,2 3',
         hash: 'a92ae8a3577b32fc7a642e6b1c15352a4ef4babb54d591782b964f82431fc021',
       },
+      {
+        version: '2,2,2 3',
+        hash: '81e026af66b8e16ce9148dfedbea5d498c94e7bc1b8b32464963e2e7bb2f0826',
+        unchanged:
+          "a transition's obligations are sealed, frozen to their leaves and checked before a transform reads one (transitionRecorded.ts), which changes which carriers are refused and no answer over a transition MetaKit built; a write taken from a loaded transition keeps what it must find when it is assembled again, and the executable hash covers that where a state is recorded, so such a definition is keyed anew: no answer stored under an unchanged key changes",
+      },
     ],
   },
   {
@@ -980,6 +998,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '7179234e8c26e5d34ceb9fe1d8b00fffe0b5d398018898af474b78249dc31c72',
         unchanged:
           'EVALUATION_VERSION 8 (row 296 Step 2, #904) is part of every target identity (`Target.identity`), so every rewrite output kept before is retired by it; the rewrite passes themselves did not change',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: 'b24f9dc112f7b79033a028185a367072cfa688219d5c6a5a148a64697ab64d7a',
+        unchanged:
+          "a transition's obligations are sealed, frozen to their leaves and checked before a transform reads one (transitionRecorded.ts), which changes which carriers are refused and no answer over a transition MetaKit built: the rewrite passes read none of them",
       },
     ],
   },
@@ -1153,6 +1177,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '8e7ba1fc6d28ddbcc90faec358e9e9074e06e99fbc6cd1eb7ed42c96beb25e41',
         unchanged:
           'Pairs/Change/Footprint/Kept audit fixes (H1-H6, M1-M5, L1): `build.ts` exports `canonicalDistinctKey` and cached footprints are frozen; the write-check pass lowers identically',
+      },
+      {
+        version: '2',
+        hash: '0c612e1b4fd1a3e9902d5de12363a0ea85526f130a72af57cdf082b45f0690f3',
+        unchanged:
+          "a transition's obligations are sealed, frozen to their leaves and checked before a transform reads one (transitionRecorded.ts), which changes which carriers are refused and no answer over a transition MetaKit built; a write taken from a loaded transition keeps what it must find when it is assembled again, and the executable hash covers that where a state is recorded, so such a definition is keyed anew: no answer stored under an unchanged key changes",
       },
     ],
   },
@@ -1337,6 +1367,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '94a7597b422b6741498f712b196d8f13334c4373adcaf1a6f3acda77f07c62a6',
         unchanged:
           'Loadables review #4 (H1, H2, M2): `transitionHash.ts` includes `keeps.recorded` in the executable hash only when non-empty (ordinary transitions hash identically, and recorded-obligation transitions hash to a fresh distinct payload that cannot hit prior collided cache entries); `bundle.ts` fails closed on recorded obligations and aligns emit/metadata limits',
+      },
+      {
+        version: '6 2',
+        hash: '0409e690811d028098de46daccca5b97146e31487e820ca5ed1491c507f1974e',
+        unchanged:
+          'the recorded part of the executable payload names what each write must find (its variant checks) where a state is recorded, which only a loaded transition or one assembled from it holds; every other transition hashes as it did, and one that gains the part is keyed anew',
       },
     ],
   },

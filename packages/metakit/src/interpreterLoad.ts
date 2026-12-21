@@ -26,7 +26,7 @@ import type {
   VariantWrite,
   WrittenStage,
 } from './transitionShape.js'
-import { recorded } from './transitionRecorded.js'
+import { produced } from './transitionRecorded.js'
 import { Origin, Refused, Why } from './transitionStep.js'
 import type { Check, PortableCheck, Rule } from './valueCheck.js'
 import type { WholeCheck, WholeFailure } from './wholeCheck.js'
@@ -468,7 +468,7 @@ export const load = <State, Input, Emit, Supplied>(
     }),
   )
   return Result.succeed(
-    recorded<State, Input, Emit, Supplied>({
+    produced<State, Input, Emit, Supplied>({
       stateSchema: Option.none(),
       carried: [],
       keeps: keepsOf(accepts, kept),

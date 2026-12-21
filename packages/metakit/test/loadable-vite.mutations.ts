@@ -132,8 +132,9 @@ export default [
     edits: [
       {
         file: '../src/transitionRecorded.ts',
-        find: 'Object.getPrototypeOf(u) === transitionProto',
-        replace: "'_tag' in u",
+        find: "  if (typeof u !== 'object' || u === null || Object.getPrototypeOf(u) !== transitionProto)\n    return false\n",
+        replace:
+          "  if (typeof u !== 'object' || u === null) return false\n  if ('_tag' in u) return true\n",
       },
     ],
     tests,

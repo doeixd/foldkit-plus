@@ -3,7 +3,7 @@
  *
  * Mutates `when`, `writes`, `emits`, and `ensures` in deterministic pre-order,
  * emits `drop-write`, `drop-emit`, and `drop-ensures`, clones transitions via
- * `recorded(...)` without recompiling Schemas, and captures definition-time
+ * `produced(...)` without recompiling Schemas, and captures definition-time
  * validation failures as `InvalidMutant`.
  */
 import { Option } from 'effect'
@@ -11,7 +11,7 @@ import * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import { kindOf } from './ops/kind.js'
 import * as Path from './path.js'
-import { recorded } from './transitionRecorded.js'
+import { authentic, produced } from './transitionRecorded.js'
 import type {
   EmitSpec,
   Transition,
@@ -112,9 +112,10 @@ const validateNode = (
 
 /** Generate all structural mutants of `transition`. */
 export const mutantsOfTransition = <State, Input, Emit, Supplied, InputServices>(
-  transition: Transition<State, Input, Emit, Supplied, InputServices>,
+  original: Transition<State, Input, Emit, Supplied, InputServices>,
   options?: MutantGenerateOptions,
 ): MutantSet<Transition<State, Input, Emit, Supplied, InputServices>> => {
+  const transition = authentic(original)
   const maxMutants = Math.max(0, options?.maxMutants ?? DEFAULT_EXPR_MAX_MUTANTS)
   const generationLimit = Math.max(maxMutants, GENERATION_CEILING)
   const seed = options?.seed ?? DEFAULT_SAMPLE_SEED
@@ -183,7 +184,7 @@ export const mutantsOfTransition = <State, Input, Emit, Supplied, InputServices>
       return
     }
     try {
-      const definition = recorded<State, Input, Emit, Supplied, InputServices>({
+      const definition = produced<State, Input, Emit, Supplied, InputServices>({
         stateSchema: transition.stateSchema,
         inputSchema: transition.inputSchema,
         suppliedSchema: transition.suppliedSchema,

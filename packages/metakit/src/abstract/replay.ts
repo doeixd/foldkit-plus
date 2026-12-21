@@ -9,7 +9,7 @@ import { setListOf } from '../pathSchema.js'
 import { isPlainObject } from '../plain.js'
 import { rebuiltType } from '../schemaRebuild.js'
 import type { Transition, TransitionEnv } from '../transition.js'
-import type { WrittenStage } from '../transitionShape.js'
+import { watchingWritten } from '../transitionPreserve.js'
 import { stepWith, Why } from '../transitionStep.js'
 import * as Verdict from '../verdict.js'
 import { effectOption } from '../loweredOption.js'
@@ -400,24 +400,10 @@ const replayStep = <S, I, Emit, Sup>(
   // cast: admitted by the transition's own checks
   const env = candidate as TransitionEnv<S, I, Sup>
   let invalidOutput = Option.none<unknown>()
-  const watched = Option.match(transition.keeps.written, {
-    onNone: () => transition,
-    onSome: (written): Transition<S, I, Emit, Sup> => ({
-      ...transition,
-      keeps: {
-        ...transition.keeps,
-        written: Option.some<WrittenStage>({
-          ...written,
-          check: (before, candidate, writes, given) => {
-            const checked = written.check(before, candidate, writes, given)
-            if (Result.isFailure(checked) && Why.$is('Invalid')(checked.failure.why)) {
-              invalidOutput = Option.some(candidate)
-            }
-            return checked
-          },
-        }),
-      },
-    }),
+  const watched = watchingWritten(transition, (left, checked) => {
+    if (Result.isFailure(checked) && Why.$is('Invalid')(checked.failure.why)) {
+      invalidOutput = Option.some(left)
+    }
   })
   let valueRefused = false
   const result = stepWith(

@@ -7,7 +7,7 @@
  * 2. Precondition / guard refinement (`contract.requires => transition.when`), with
  *    Tier 3 `checkImplies` then direct Z3 `refute` and `Transition.step` replay.
  * 3. State invariant preservation and `contract.ensures` (stripping any extra
- *    `transition.ensures`, using `recorded(...)` views over `I_c`/`P_c`).
+ *    `transition.ensures`, using `withProofView` views over `I_c`/`P_c`).
  * 4. Emit contract compatibility (`verifyEmits`).
  */
 import { Effect, Match, Option, Result, type Schema } from 'effect'
@@ -23,7 +23,7 @@ import { interfaceOfAst } from '../schemaInterface.js'
 import { rebuilt } from '../schemaRebuild.js'
 import * as Transition from '../transition.js'
 import type { TransitionContract } from '../transitionContract.js'
-import { recorded } from '../transitionRecorded.js'
+import { withProofView } from '../transitionPreserve.js'
 import type { TransitionEnv, TransitionPostEnv } from '../transitionShape.js'
 import * as Verdict from '../verdict.js'
 import { ChangeDirection } from './direction.js'
@@ -327,19 +327,18 @@ export const proveImplements = <State, Input, Emit, Supplied, EmitDeclared exten
       })
 
     if (sameGuardAndInputs) {
-      const view = recorded({ ...transition, ensures: ensuresOpt })
+      const view = withProofView(transition, { ensures: ensuresOpt })
       const short = yield* runStepProof(view)
       if (Option.isSome(short)) return short.value
     } else {
-      const invView = recorded({ ...transition, ensures: Option.none() })
+      const invView = withProofView(transition, { ensures: Option.none() })
       const invShort = yield* runStepProof(invView)
       if (Option.isSome(invShort)) return invShort.value
       if (Option.isSome(ensuresOpt)) {
         const narrowedWhen = wrap<TransitionEnv<State, Input, Supplied>, boolean | null>(
           conjoinNodes([reqNode, transition.when.node]),
         )
-        const postView = recorded({
-          ...transition,
+        const postView = withProofView(transition, {
           inputSchema: Option.some(iC),
           suppliedSchema: Option.some(pC),
           when: narrowedWhen,

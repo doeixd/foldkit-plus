@@ -13,6 +13,7 @@ import * as Path from './path.js'
 import type { Path as PathType } from './path.js'
 import { rootOf } from './pathRoot.js'
 import { liftTransitionParts } from './transitionPreserve.js'
+import { authentic } from './transitionRecorded.js'
 import {
   type EmitSpec,
   type NoSupplied,
@@ -169,7 +170,7 @@ const shiftHolds = (
  */
 export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServices = unknown>(
   path: PathType<Outer, Inner | null | undefined>,
-  transition: Transition<Inner, Input, Emit, Supplied, InputServices>,
+  child: Transition<Inner, Input, Emit, Supplied, InputServices>,
   options?: {
     /**
      * The Schema of the larger state, where `path` does not carry it: one made
@@ -180,6 +181,7 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServ
   },
 ): Transition<Outer, Input, Emit, Supplied, InputServices> => {
   assertLiftablePath(path)
+  const transition = authentic(child)
   const projected = new WeakMap<object, unknown>()
   const move = stateRewriter(path.segments, projected)
   const parts = {

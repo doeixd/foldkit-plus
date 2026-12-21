@@ -16,7 +16,7 @@ export default [
     edits: [
       {
         file: transitionHash,
-        find: '    return { ...base, recorded }',
+        find: '    if (Option.isNone(rec.state)) return { ...base, recorded }',
         replace: '    return base',
       },
     ],

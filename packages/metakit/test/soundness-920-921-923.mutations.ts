@@ -17,9 +17,8 @@ export default [
     edits: [
       {
         file: assemble,
-        find: "      return Object.freeze({ _tag: 'WriteEquation' as const, target, value })",
-        replace:
-          "      return Object.freeze({ ...write, _tag: 'WriteEquation' as const, target, value })",
+        find: '        value,\n        duties: dutiesOf(write),',
+        replace: '        ...write,\n        value,\n        duties: dutiesOf(write),',
       },
       {
         file: assemble,
@@ -115,8 +114,8 @@ export default [
     edits: [
       {
         file: '../src/transitionPreserve.ts',
-        find: '    ensures: transition.ensures,\n    keeps: transition.keeps,\n  })',
-        replace: '    ensures: transition.ensures,\n  })',
+        find: '    ensures: source.ensures,\n    keeps: source.keeps,\n  })',
+        replace: '    ensures: source.ensures,\n  })',
       },
     ],
     tests,

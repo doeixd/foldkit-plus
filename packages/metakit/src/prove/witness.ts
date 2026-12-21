@@ -9,7 +9,7 @@ import { wrap } from '../ops/core.js'
 import type { TextChecks } from '../ops/textChecks.js'
 import * as Path from '../path.js'
 import type * as Transition from '../transition.js'
-import { recorded } from '../transitionRecorded.js'
+import { withoutStateChecks } from '../transitionPreserve.js'
 import { evaluateStep } from '../transitionRun.js'
 import type { Lowered, Z3 } from './lower.js'
 import type { PathInfo, Shape } from './shape.js'
@@ -306,13 +306,7 @@ export const candidateOf = <State, Input, Emit, Supplied>(
   input: Input,
   supplied: Supplied,
 ): Option.Option<unknown> => {
-  const unchecked = recorded<State, Input, Emit, Supplied>({
-    ...tr,
-    stateSchema: Option.none(),
-    carried: [],
-    keeps: { ...tr.keeps, written: Option.none() },
-  })
-  const stepped = evaluateStep(unchecked, before, input, [supplied])
+  const stepped = evaluateStep(withoutStateChecks(tr), before, input, [supplied])
   return Result.isSuccess(stepped) ? Option.some(stepped.success.state) : Option.none()
 }
 

@@ -3,7 +3,7 @@
  * (`metakit/transition@6`), shared by `SemanticIndex` and bundles, and the
  * contract hash (`metakit/transition-contract@2`).
  */
-import { Effect, Option, type Schema } from 'effect'
+import { Effect, Option, Result, type Schema } from 'effect'
 import { exprHash } from './artifactCanonical.js'
 import type { EncodeOptions } from './artifactEncode.js'
 import type { EncodeError } from './artifactSchema.js'
@@ -13,7 +13,7 @@ import type * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import { format as formatPath } from './path.js'
 import { interfaceOfAst } from './schemaInterface.js'
-import type { EmitSpec, Keeps } from './transitionShape.js'
+import type { EmitSpec, Keeps, TransitionWrite } from './transitionShape.js'
 import { wayOf, type Way } from './transitionWay.js'
 import type { Check, Rule } from './valueCheck.js'
 
@@ -35,7 +35,7 @@ export interface TransitionTerms {
 }
 
 /** A transition as its hashes read it: its terms, the Schemas its step checks, and so the Schemas a proof of it assumes. */
-export interface TransitionDefinition extends TransitionTerms, TransitionExecutableTerms {}
+export interface TransitionDefinition extends TransitionExecutableTerms {}
 
 /** A definition's two hashes (`docs/semantics.md`, "Executable and contract hashes"). */
 export interface DefinitionHashes<Kind extends string> {
@@ -195,6 +195,9 @@ interface TransitionExecutableTerms extends TransitionTerms {
     readonly at: ReadonlyArray<string>
   }>
   readonly keeps?: Pick<Keeps, 'recorded'>
+  readonly writes: ReadonlyArray<
+    TransitionTerms['writes'][number] & Partial<Pick<TransitionWrite<never, never>, 'variant'>>
+  >
 }
 
 /** The interfaces of the Schemas a step checks, as its executable payload holds them. */
@@ -207,6 +210,8 @@ export interface Checked {
     readonly input: Hashable
     readonly supplied: Hashable
     readonly state: Hashable
+    /** What each write must find in a recorded state, which no Schema of the transition says. */
+    readonly writes?: Hashable
   }
 }
 
@@ -245,6 +250,18 @@ export const executablePayload = (
   }))
   return { when, writes, emits, ...checked }
 }
+
+const variantPayload = (variant: TransitionWrite<never, never>['variant']): Hashable =>
+  Result.match(variant, {
+    onFailure: detail => ({ unwritable: detail }),
+    onSuccess: ({ checks, tagWrite }) => ({
+      checks: checks.map(({ at, tag, field, allowed }) => ({ at, tag, field, allowed })),
+      tagWrite: Option.match(tagWrite, {
+        onNone: () => null,
+        onSome: ({ at, tag }) => ({ at, tag }),
+      }),
+    }),
+  })
 
 /** The interfaces of the Schemas and recorded obligations `transition`'s step checks; fails where one has none. */
 const checkedOf = (transition: TransitionExecutableTerms): Effect.Effect<Checked, EncodeError> =>
@@ -290,7 +307,11 @@ const checkedOf = (transition: TransitionExecutableTerms): Effect.Effect<Checked
           ),
       }),
     })
-    return { ...base, recorded }
+    if (Option.isNone(rec.state)) return { ...base, recorded }
+    const writes: Hashable = transition.writes.map(({ variant }) =>
+      variant === undefined ? null : variantPayload(variant),
+    )
+    return { ...base, recorded: { ...recorded, writes } }
   })
 
 /** The executable payload and hash of a transition (`metakit/transition@6`). */

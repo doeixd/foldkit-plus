@@ -1,5 +1,5 @@
 import type { Transition } from '@doeixd/metakit'
-import { keepsNone, recorded } from '../../src/transitionRecorded.js'
+import { keepsNone, produced } from '../../src/transitionRecorded.js'
 
 /**
  * `transition` keeping no whole check (W12 item 66): its terms evaluate and
@@ -11,4 +11,4 @@ import { keepsNone, recorded } from '../../src/transitionRecorded.js'
 export const unchecked = <State, Input, Emit, Supplied>(
   transition: Transition.Transition<State, Input, Emit, Supplied>,
 ): Transition.Transition<State, Input, Emit, Supplied> =>
-  recorded<State, Input, Emit, Supplied>({ ...transition, keeps: keepsNone })
+  produced<State, Input, Emit, Supplied>({ ...transition, keeps: keepsNone })

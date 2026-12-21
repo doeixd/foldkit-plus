@@ -29,8 +29,8 @@ export default [
     edits: [
       {
         file: '../src/transitionAssemble.ts',
-        find: 'variant: variantOf(state, write.target)',
-        replace: 'variant: variantOf(Option.none(), write.target)',
+        find: 'onNone: () => variantOf(state, write.target)',
+        replace: 'onNone: () => variantOf(Option.none(), write.target)',
       },
     ],
     tests,

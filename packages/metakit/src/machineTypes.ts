@@ -265,7 +265,15 @@ export const withStateSchema = <State>(
   arm: AnyTransition<State>,
   stateSchema: Schema.Codec<State, unknown, unknown, unknown>,
 ): AnyTransition<State> => {
-  if (!isTransition(arm)) return arm
+  if (!isTransition(arm)) {
+    // A copy or a carrier a caller wrote: left as it is, its step would keep no machine Schema.
+    if ('keeps' in arm) {
+      throw new Error(
+        '[metakit] Machine: an arm holds the checks of a transition and is not one MetaKit built; pass a changed copy through Transition.assemble',
+      )
+    }
+    return arm
+  }
   const keeps = (schema: Schema.Top): boolean => schema.ast === stateSchema.ast
   const bound = Option.match(arm.stateSchema, {
     onNone: (): Option.Option<Bound> =>

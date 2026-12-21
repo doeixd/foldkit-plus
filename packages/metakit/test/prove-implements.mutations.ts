@@ -86,8 +86,8 @@ export default [
     edits: [
       {
         file: implementsFile,
-        find: 'const view = recorded({ ...transition, ensures: ensuresOpt })',
-        replace: 'const view = recorded({ ...transition })',
+        find: 'const view = withProofView(transition, { ensures: ensuresOpt })',
+        replace: 'const view = withProofView(transition, { ensures: transition.ensures })',
       },
     ],
     tests,

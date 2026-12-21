@@ -185,8 +185,8 @@ export default [
     edits: [
       {
         file: '../src/transitionPreserve.ts',
-        find: '  if (Option.isNone(parts.stateSchema)) {',
-        replace: '  if (false && Option.isNone(parts.stateSchema)) {',
+        find: '    writes: shiftedWrites,\n    accepts: source.accepts,',
+        replace: '    writes: source.writes as never,\n    accepts: source.accepts,',
       },
     ],
     tests,
@@ -229,8 +229,8 @@ export default [
     edits: [
       {
         file: mTypes,
-        find: '  if (!isTransition(arm)) return arm',
-        replace: '  if (true || !isTransition(arm)) return arm',
+        find: '  if (!isTransition(arm)) {',
+        replace: '  if (true) return arm\n  if (!isTransition(arm)) {',
       },
     ],
     tests,

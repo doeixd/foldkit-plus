@@ -6,7 +6,7 @@ import * as Expr from '../src/expr.js'
 import * as Num from '../src/ops/num.js'
 import * as Ord from '../src/ops/ord.js'
 import * as Prove from '../src/prove.js'
-import { recorded } from '../src/transitionRecorded.js'
+import { produced } from '../src/transitionRecorded.js'
 import * as Transition from '../src/transition.js'
 import * as Verdict from '../src/verdict.js'
 
@@ -403,14 +403,14 @@ describe('Prove.implements (W12 item 64 phase 4)', () => {
       apply: ({ state, input }) => [Transition.add(state.balance, Num.neg(input.amount))],
     })
 
-    const noSchema = recorded({ ...tr, stateSchema: Option.none() })
+    const noSchema = produced({ ...tr, stateSchema: Option.none() })
     const missingVerdict = await run(Prove.implements(contract, noSchema))
     expect(Verdict.isUnknown(missingVerdict)).toBe(true)
     if (Verdict.isUnknown(missingVerdict)) {
       expect(Option.map(missingVerdict.obligation, o => o.kind)).toEqual(Option.some('missing-env'))
     }
 
-    const withCarried = recorded({
+    const withCarried = produced({
       ...tr,
       carried: [{ at: ['balance'], schema: Schema.Int }],
     })

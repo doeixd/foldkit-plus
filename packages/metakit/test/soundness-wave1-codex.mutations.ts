@@ -35,7 +35,8 @@ export default [
       {
         file: assemble,
         find: '    writes: writes.map(write => {',
-        replace: '    writes: parts.writes.map(write => {',
+        replace:
+          '    writes: parts.writes.map(raw => ({ ...raw, duties: dutiesOf(raw) })).map(write => {',
       },
     ],
     tests,
@@ -44,27 +45,9 @@ export default [
     name: 'Confirm H1: Transition.assemble skips freezing/copying write target arrays (target getter)',
     edits: [
       {
-        file: assemble,
-        find: 'const snapshotStrings = (items: ReadonlyArray<string>): ReadonlyArray<string> =>\n  Object.freeze(Array.from(items, segment => segment))',
-        replace:
-          'const snapshotStrings = (items: ReadonlyArray<string>): ReadonlyArray<string> => items',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'Confirm H1: Transition.assemble and recorded keep mutable caller target array',
-    edits: [
-      {
-        file: assemble,
-        find: 'const snapshotStrings = (items: ReadonlyArray<string>): ReadonlyArray<string> =>\n  Object.freeze(Array.from(items, segment => segment))',
-        replace:
-          'const snapshotStrings = (items: ReadonlyArray<string>): ReadonlyArray<string> => items',
-      },
-      {
         file: recorded,
-        find: 'const target = Object.freeze(Array.from(write.target, segment => segment))',
-        replace: 'const target = write.target',
+        find: 'freeze(Array.from(items, segment => segment))',
+        replace: 'items',
       },
     ],
     tests,
@@ -273,19 +256,19 @@ export default [
     edits: [
       {
         file: assemble,
-        find: '  const rec = unsealRecorded(parts.keeps)',
-        replace: '  const rec = unsealRecorded(undefined)',
+        find: '  const rec = authenticRecorded(parts.keeps)',
+        replace: '  const rec = authenticRecorded(undefined)',
       },
     ],
     tests,
   },
   {
-    name: 'Round 2 H1: unsealRecorded trusts unsealed caller-forged keeps.recorded',
+    name: 'Round 2 H1: authenticRecorded trusts unsealed caller-forged keeps.recorded',
     edits: [
       {
         file: recorded,
-        find: "  const sealed = sealedAdmissions.get(raw)\n  if (sealed === undefined) {\n    throw new Error(\n      '[metakit] Transition.assemble: untrusted or forged keeps.recorded; recorded admission must come from a MetaKit Transition or transform',\n    )\n  }\n  return sealed",
-        replace: '  return sealedAdmissions.get(raw) ?? raw',
+        find: "  if (!isSealed(admission, 'recorded')) {",
+        replace: '  if (false) {',
       },
     ],
     tests,
@@ -318,8 +301,8 @@ export default [
     edits: [
       {
         file: preserve,
-        find: '  const shiftedRecorded = shiftRecorded(transition.keeps.recorded, pathSegments)',
-        replace: '  const shiftedRecorded = transition.keeps.recorded',
+        find: '  const moved = recordedUnder(source.keeps.recorded, path)',
+        replace: '  const moved = source.keeps.recorded',
       },
     ],
     tests,

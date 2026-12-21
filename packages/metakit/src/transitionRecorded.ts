@@ -6,10 +6,10 @@
  * loader (`Interpreter.load`) builds through it from a definition's records,
  * so the page that loads holds no Schema reader.
  */
-import { Option, Pipeable, type Schema } from 'effect'
+import { Option, Pipeable, Result, type Schema } from 'effect'
 import * as Path from './path.js'
 import type { Expr as ExprType } from './path.js'
-import { facts } from './platform.js'
+import { descriptorOf, facts, freeze, marks, ownKeys } from './platform.js'
 import type {
   Accepts,
   EmitSpec,
@@ -20,6 +20,7 @@ import type {
   TransitionEnv,
   TransitionPostEnv,
   TransitionWrite,
+  VariantWrite,
   WriteEquation,
   WrittenStage,
 } from './transitionShape.js'
@@ -27,7 +28,6 @@ import type {
 /** Internal aliases for `Keeps['recorded']`, kept off `transitionShape.ts` so `transition.ts` does not add public root types. */
 export type RecordedAdmission = Keeps['recorded']
 export type RecordedValueAdmission = Option.Option.Value<RecordedAdmission['input']>
-type RecordedStateAdmission = Option.Option.Value<RecordedAdmission['state']>
 
 /** What a `Transition` is made of, before `assemble` records what its step reads of the Schemas. */
 export interface TransitionParts<State, Input, Supplied = NoSupplied, InputServices = unknown> {
@@ -71,145 +71,266 @@ const transitionProto = /*#__PURE__*/ (() => ({
 }))()
 
 /** `TransitionParts` with the records a step reads: `accepts`, and each write's `variant`. */
-interface RecordedParts<State, Input, Supplied = NoSupplied, InputServices = unknown> extends Omit<
-  TransitionParts<State, Input, Supplied, InputServices>,
-  'writes' | 'keeps'
-> {
+export interface RecordedParts<
+  State,
+  Input,
+  Supplied = NoSupplied,
+  InputServices = unknown,
+> extends Omit<TransitionParts<State, Input, Supplied, InputServices>, 'writes' | 'keeps'> {
   readonly accepts: Accepts
   readonly keeps: Keeps
   readonly writes: ReadonlyArray<TransitionWrite<State, Input, unknown, Supplied>>
 }
 
-const snapshotStrings = (items: ReadonlyArray<string>): ReadonlyArray<string> =>
-  Object.freeze(Array.from(items, segment => segment))
+/** `items`, each read once, in a frozen array of its own. */
+export const snapshotStrings = (items: ReadonlyArray<string>): ReadonlyArray<string> =>
+  freeze(Array.from(items, segment => segment))
 
-const snapshotOption = <A>(opt: Option.Option<A>): Option.Option<A> =>
-  Option.isSome(opt) ? Option.some(opt.value) : Option.none()
+/** `option` read once into one no caller can change: Effect's `Some` is an ordinary mutable object. */
+export const frozenOption = <A>(option: Option.Option<A>): Option.Option<A> =>
+  Option.isSome(option) ? freeze(Option.some(option.value)) : Option.none()
 
-/** Snapshot a `WrittenStage` once by capturing its method references so no getter can flip after validation. */
-const freezeWrittenStage = (stage: WrittenStage): WrittenStage => {
-  const copy = stage.copy
-  const check = stage.check
-  const under = stage.under
-  return Object.freeze<WrittenStage>({
-    copy: given => copy(given),
-    check: (before, candidate, writes, given) => check(before, candidate, writes, given),
-    under: path => freezeWrittenStage(under(path)),
-  })
+const nothing: Option.Option<never> = /*#__PURE__*/ Option.none()
+const frozenWhole = /*#__PURE__*/ marks() // state: data already frozen to its leaves, so a check many transitions share is walked once; dies with the object
+
+/** `value`, plain data MetaKit made, frozen to its leaves; a function in it is a leaf. */
+const frozenData = <A>(value: A): A => {
+  // Effect's one `none` holds nothing to change, and is not ours to freeze.
+  if (typeof value !== 'object' || value === null || Object.is(value, nothing)) return value
+  if (frozenWhole.has(value)) return value
+  frozenWhole.add(value)
+  freeze(value)
+  for (const key of ownKeys(value)) frozenData(descriptorOf(value, key)?.value)
+  return value
 }
 
-const snapshotValueAdmission = (
-  admission: Option.Option<RecordedValueAdmission>,
-): Option.Option<RecordedValueAdmission> => {
-  if (!Option.isSome(admission)) return Option.none()
-  const raw = admission.value
-  const accepts = raw.accepts
-  const keeps = snapshotOption(raw.keeps)
-  return Option.some(Object.freeze({ accepts, keeps }))
-}
-
-// Unforgeable seal tying each trusted `RecordedAdmission` (and frozen `Keeps`) to its frozen validated obligations.
-const sealedAdmissions = /*#__PURE__*/ facts<object, RecordedAdmission>() // state: unforgeable seal mapping trusted RecordedAdmission and Keeps objects to their frozen validated obligations; dies with the object
+/** A part of a transition that carries an obligation, by what it is. */
+type Obligation = 'keeps' | 'recorded' | 'value' | 'stage' | 'accepts' | 'variant' | 'holds'
 
 /**
- * Seal a `RecordedAdmission` produced by MetaKit's own loader or closed
- * transform algebra into an immutable, unforgeable record. Internal only:
- * never exported from public entries.
+ * The obligations this module made, each frozen to its leaves when it was
+ * sealed: an object found here is one a trusted producer built and is as it
+ * built it, which neither a copy, a spread, a proxy nor a prototype gives.
  */
-export const sealRecorded = (raw: RecordedAdmission): RecordedAdmission => {
-  const existing = sealedAdmissions.get(raw)
-  if (existing !== undefined) return existing
-  const input = snapshotValueAdmission(raw.input)
-  const supplied = snapshotValueAdmission(raw.supplied)
-  const state: Option.Option<RecordedStateAdmission> = Option.isSome(raw.state)
-    ? (() => {
-        const entry = raw.state.value
-        const written = freezeWrittenStage(entry.written)
-        const owners = Object.freeze(
-          Array.from(entry.owners, owner =>
-            Object.freeze({
-              at: snapshotStrings(owner.at),
-              check: owner.check,
-            }),
-          ),
-        )
-        if (owners.length === 0) {
-          throw new Error(
-            '[metakit] Transition: recorded state admission requires at least one owner',
-          )
-        }
-        return Option.some(Object.freeze({ written, owners }))
-      })()
-    : Option.none()
-  const sealed: RecordedAdmission = Object.freeze({ input, supplied, state })
-  sealedAdmissions.set(sealed, sealed)
-  return sealed
+const sealedAs = /*#__PURE__*/ facts<object, Obligation>() // state: which objects are obligations sealed here; dies with the object
+
+const seal = <A extends object>(value: A, as: Obligation): A => {
+  sealedAs.set(value, as)
+  return freeze(value)
 }
+
+const isSealed = (value: unknown, as: Obligation): boolean =>
+  typeof value === 'object' && value !== null && sealedAs.get(value) === as
+
+const sealStage = (stage: WrittenStage): WrittenStage => {
+  if (isSealed(stage, 'stage')) return stage
+  const { copy, check, under } = stage
+  return seal<WrittenStage>({ copy, check, under: path => sealStage(under(path)) }, 'stage')
+}
+
+const sealOwners = (owners: Keeps['owners']): Keeps['owners'] =>
+  freeze(
+    Array.from(owners, ({ at, check }) =>
+      freeze({ at: snapshotStrings(at), check: frozenData(check) }),
+    ),
+  )
+
+const sealValue = (admission: RecordedValueAdmission): RecordedValueAdmission =>
+  isSealed(admission, 'value')
+    ? admission
+    : seal(
+        { accepts: frozenData(admission.accepts), keeps: frozenOption(admission.keeps) },
+        'value',
+      )
 
 /**
- * Extract the sealed `RecordedAdmission` from `parts.keeps` passed into
- * `Transition.assemble`. Rejects any unsealed, malformed, or caller-forged
- * `keeps` / `keeps.recorded` explicitly (fail-closed) rather than silently
- * trusting or discarding it.
+ * `admission` sealed. It believes what it is given, so only a transform
+ * that took it from a source it checked, or a producer, calls it.
  */
-export const unsealRecorded = (
-  rawKeeps: Pick<Keeps, 'recorded'> | undefined,
-): RecordedAdmission => {
-  if (rawKeeps === undefined) return recordedNone
-  if (rawKeeps === null || typeof rawKeeps !== 'object') {
-    throw new Error(
-      '[metakit] Transition.assemble: invalid keeps; recorded admission must come from a MetaKit Transition or transform',
-    )
-  }
-  const fromKeeps = sealedAdmissions.get(rawKeeps)
-  if (fromKeeps !== undefined) return fromKeeps
-  const raw = rawKeeps.recorded
-  if (raw === null || typeof raw !== 'object') {
-    throw new Error(
-      '[metakit] Transition.assemble: untrusted or forged keeps.recorded; recorded admission must come from a MetaKit Transition or transform',
-    )
-  }
-  const sealed = sealedAdmissions.get(raw)
-  if (sealed === undefined) {
-    throw new Error(
-      '[metakit] Transition.assemble: untrusted or forged keeps.recorded; recorded admission must come from a MetaKit Transition or transform',
-    )
-  }
-  return sealed
+export const sealRecorded = (admission: RecordedAdmission): RecordedAdmission => {
+  if (isSealed(admission, 'recorded')) return admission
+  return seal(
+    {
+      input: frozenOption(Option.map(admission.input, sealValue)),
+      supplied: frozenOption(Option.map(admission.supplied, sealValue)),
+      state: frozenOption(
+        Option.map(admission.state, ({ written, owners }) => {
+          if (owners.length === 0) {
+            throw new Error(
+              '[metakit] Transition: recorded state admission requires at least one owner',
+            )
+          }
+          return freeze({ written: sealStage(written), owners: sealOwners(owners) })
+        }),
+      ),
+    },
+    'recorded',
+  )
 }
 
-/** Empty recorded admission: every admission obligation on the transition comes from live Schemas. */
-const recordedNone: RecordedAdmission = /*#__PURE__*/ sealRecorded({
-  input: Option.none(),
-  supplied: Option.none(),
-  state: Option.none(),
+const sealKeeps = (keeps: Keeps): Keeps =>
+  isSealed(keeps, 'keeps')
+    ? keeps
+    : seal(
+        {
+          input: frozenOption(keeps.input),
+          supplied: frozenOption(keeps.supplied),
+          written: frozenOption(Option.map(keeps.written, sealStage)),
+          owners: sealOwners(keeps.owners),
+          recorded: sealRecorded(keeps.recorded),
+        },
+        'keeps',
+      )
+
+const sealAccepts = (accepts: Accepts): Accepts =>
+  isSealed(accepts, 'accepts')
+    ? accepts
+    : seal({ input: frozenData(accepts.input), supplied: frozenData(accepts.supplied) }, 'accepts')
+
+type Variant = Result.Result<VariantWrite, string>
+
+const sealVariant = (variant: Variant): Variant =>
+  isSealed(variant, 'variant')
+    ? variant
+    : seal(
+        Result.isFailure(variant)
+          ? Result.fail(variant.failure)
+          : Result.succeed(frozenData(variant.success)),
+        'variant',
+      )
+
+/** What a write carries beside its target and value: what it must find in the state, and how its value is held. */
+type WriteDuties = Pick<TransitionWrite<never, never>, 'variant' | 'holds' | 'optionHold'>
+
+const sealDuties = ({ variant, holds, optionHold }: WriteDuties): WriteDuties => ({
+  variant: sealVariant(variant),
+  ...(holds === undefined ? {} : { holds: seal(holds, 'holds') }),
+  ...(optionHold === undefined ? {} : { optionHold: seal(optionHold, 'holds') }),
 })
 
-/** The whole checks of a transition built from records alone, which holds no Schema to check by. */
-export const keepsNone: Keeps = /*#__PURE__*/ (() => {
-  const none: Keeps = Object.freeze({
-    input: Option.none(),
-    supplied: Option.none(),
-    written: Option.none(),
-    owners: Object.freeze([]),
-    recorded: recordedNone,
-  })
-  sealedAdmissions.set(none, recordedNone)
-  return none
-})()
+const isSealedWrite = ({ variant, holds, optionHold }: WriteDuties): boolean =>
+  isSealed(variant, 'variant') &&
+  (holds === undefined || isSealed(holds, 'holds')) &&
+  (optionHold === undefined || isSealed(optionHold, 'holds'))
+
+/** `write` with what it carries sealed; as `sealRecorded`, it believes what it is given. */
+export const sealWrite = <W extends WriteDuties>(write: W): W => ({
+  ...write,
+  ...sealDuties(write),
+})
+
+/** What `write` carried on the transition it was taken from; none for a new equation, or where it is not what this module sealed. */
+export const dutiesOf = (write: object): Option.Option<WriteDuties> => {
+  // cast: read as duties only where each is an object sealed here
+  const { variant, holds, optionHold } = write as WriteDuties
+  const duties = { variant, holds, optionHold }
+  return isSealedWrite(duties) ? Option.some(duties) : Option.none()
+}
+
+const FORGED =
+  'must come from a MetaKit Transition or transform, and these were built or changed outside one'
+
+/** The recorded admission of `keeps`, refused unless this module sealed it; the empty one where a caller gives no `keeps`. */
+export const authenticRecorded = (
+  keeps: Pick<Keeps, 'recorded'> | undefined,
+): RecordedAdmission => {
+  if (keeps === undefined) return keepsNone.recorded
+  if (keeps === null || typeof keeps !== 'object') {
+    throw new Error(`[metakit] Transition.assemble: invalid keeps; recorded admission ${FORGED}`)
+  }
+  const admission: unknown = keeps.recorded
+  if (!isSealed(admission, 'recorded')) {
+    throw new Error(
+      `[metakit] Transition.assemble: untrusted or forged keeps.recorded; recorded admission ${FORGED}`,
+    )
+  }
+  // cast: only `sealRecorded` seals an object as 'recorded'
+  return admission as RecordedAdmission
+}
+
+/** `admission`, refused where it holds a value admission this module did not seal. */
+export const authenticValue = (
+  admission: RecordedAdmission['input'],
+): RecordedAdmission['input'] => {
+  if (Option.isSome(admission) && !isSealed(admission.value, 'value')) {
+    throw new Error(`[metakit] Transition: a forged recorded admission; it ${FORGED}`)
+  }
+  return frozenOption(admission)
+}
+
+declare const Authentic: unique symbol
+
+/** A transition's parts, read once, its obligations checked to be ones this module sealed: only `authentic` gives one. */
+export type Authentic<T> = T & { readonly [Authentic]: true }
+
+/** What a transition's obligations are read from. */
+interface Carrier {
+  readonly accepts: Accepts
+  readonly keeps: Keeps
+  readonly writes: ReadonlyArray<WriteDuties>
+}
 
 /**
- * Whether `u` is a `Transition` this module built (through `Transition.make`,
- * `assemble` or `Interpreter.load`), not a value of the same shape such as a
- * transition bundle, whose `_tag` is also `'Transition'`.
+ * The parts of `source`, whose obligations a transform is about to read or
+ * run, each read once; refused where one is not an obligation a trusted
+ * producer sealed. A transform asks this first and reads only what it gives,
+ * so a carrier a caller wrote can neither be run by it nor come out of it
+ * sealed, nor answer the check with one value and the transform with another.
+ */
+export const authentic = <T extends Carrier>(source: T): Authentic<T> => {
+  const parts = { ...source, writes: Array.from(source.writes, write => ({ ...write })) }
+  if (
+    !isSealed(parts.keeps, 'keeps') ||
+    !isSealed(parts.accepts, 'accepts') ||
+    !parts.writes.every(isSealedWrite)
+  ) {
+    throw new Error(
+      `[metakit] Transition: untrusted or forged keeps, accepts or writes; they ${FORGED}`,
+    )
+  }
+  // cast: the brand states the check just made of a copy of `source`
+  return parts as typeof parts & Authentic<T>
+}
+
+/** The whole checks of a transition built from records alone, which holds no Schema to check by. */
+export const keepsNone: Keeps = /*#__PURE__*/ sealKeeps({
+  input: nothing,
+  supplied: nothing,
+  written: nothing,
+  owners: [],
+  recorded: { input: nothing, supplied: nothing, state: nothing },
+})
+
+const dataAt = (value: object, key: string): unknown => descriptorOf(value, key)?.value
+
+/**
+ * Whether `u` is a `Transition` MetaKit built (through `Transition.make`,
+ * `assemble` or `Interpreter.load`; a machine's arm is a copy of one), not a
+ * value of the same shape such as a transition bundle, whose `_tag` is also
+ * `'Transition'`, nor one whose obligations were swapped for others.
  */
 export const isTransition = (
   u: unknown,
-): u is Transition<unknown, unknown, unknown, unknown, unknown> =>
-  typeof u === 'object' && u !== null && Object.getPrototypeOf(u) === transitionProto
+): u is Transition<unknown, unknown, unknown, unknown, unknown> => {
+  if (typeof u !== 'object' || u === null || Object.getPrototypeOf(u) !== transitionProto)
+    return false
+  const writes = dataAt(u, 'writes')
+  return (
+    isSealed(dataAt(u, 'keeps'), 'keeps') &&
+    isSealed(dataAt(u, 'accepts'), 'accepts') &&
+    Array.isArray(writes) &&
+    writes.every(isSealedWrite)
+  )
+}
 
-/** The `Transition` of `parts`, its records taken as given and snapshotted once into owned frozen data. */
-export const recorded = <
+/**
+ * The `Transition` of `parts`, its records taken as given, sealed, and
+ * snapshotted once into owned frozen data. It believes them, so only a
+ * producer that worked them out itself calls it: `assemble` from live
+ * Schemas, `Interpreter.load` from a definition the page trusts, and the
+ * transforms (`transitionPreserve.ts`) from a source they checked.
+ */
+export const produced = <
   State,
   Input,
   Emit = never,
@@ -218,54 +339,24 @@ export const recorded = <
 >(
   parts: RecordedParts<State, Input, Supplied, InputServices>,
 ): Transition<State, Input, Emit, Supplied, InputServices> => {
-  const stateSchema = parts.stateSchema
-  const inputSchema = parts.inputSchema
-  const suppliedSchema = parts.suppliedSchema
-  const carried = Object.freeze(
-    Array.from(parts.carried, owner =>
-      Object.freeze({
-        schema: owner.schema,
-        at: Object.freeze(Array.from(owner.at, segment => segment)),
-      }),
-    ),
+  const stateSchema = frozenOption(parts.stateSchema)
+  const inputSchema = frozenOption(parts.inputSchema)
+  const suppliedSchema = frozenOption(parts.suppliedSchema)
+  const carried = freeze(
+    Array.from(parts.carried, ({ schema, at }) => freeze({ schema, at: snapshotStrings(at) })),
   )
-  const rawAccepts = parts.accepts
-  const accepts: Accepts = Object.freeze({
-    input: rawAccepts.input,
-    supplied: rawAccepts.supplied,
-  })
-  const rawKeeps = parts.keeps
-  const sealedRec = sealRecorded(rawKeeps.recorded)
-  const keeps: Keeps = Object.freeze({
-    input: snapshotOption(rawKeeps.input),
-    supplied: snapshotOption(rawKeeps.supplied),
-    written: Option.map(snapshotOption(rawKeeps.written), freezeWrittenStage),
-    owners: Object.freeze(
-      Array.from(rawKeeps.owners, owner =>
-        Object.freeze({
-          at: snapshotStrings(owner.at),
-          check: owner.check,
-        }),
-      ),
-    ),
-    recorded: sealedRec,
-  })
-  sealedAdmissions.set(keeps, sealedRec)
+  const accepts = sealAccepts(parts.accepts)
+  const keeps = sealKeeps(parts.keeps)
   const when = parts.when
   const writes = Object.freeze(
     Array.from(parts.writes, write => {
-      const target = Object.freeze(Array.from(write.target, segment => segment))
+      const target = snapshotStrings(write.target)
       const value = write.value
-      const variant = write.variant
-      const holds = write.holds
-      const optionHold = write.optionHold
       return Object.freeze({
         _tag: 'WriteEquation' as const,
         target,
         value,
-        variant,
-        ...(holds === undefined ? {} : { holds }),
-        ...(optionHold === undefined ? {} : { optionHold }),
+        ...sealDuties(write),
       })
     }),
   )
@@ -275,11 +366,11 @@ export const recorded = <
       const fields = Object.freeze(
         Array.from(entry.fields, pair => Object.freeze([pair[0], pair[1]] as const)),
       )
-      const emitWhen = entry.when
+      const emitWhen = frozenOption(entry.when)
       return Object.freeze({ tag, fields, when: emitWhen })
     }),
   )
-  const ensures = parts.ensures
+  const ensures = frozenOption(parts.ensures)
   return Object.assign(
     Object.create(transitionProto) as Transition<State, Input, Emit, Supplied, InputServices>,
     {

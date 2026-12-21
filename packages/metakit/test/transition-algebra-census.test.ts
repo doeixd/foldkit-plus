@@ -1,364 +1,230 @@
 /**
- * Closed Transition & Machine obligation algebra census (`census:transition-algebra`).
+ * The closed Transition obligation algebra census (`census:transition-algebra`;
+ * row 298, W12 item 80 (a)).
  *
- * Every `Transition` record is constructed in one low-level module (`transitionRecorded.ts`)
- * and every transformation of an existing `Transition` (guard updates, lifting,
- * state-Schema rebinding, `Machine.each` placement) routes through the one closed
- * internal algebra (`transitionPreserve.ts`) and `transitionAssemble.ts`, with sealed
- * recorded admission (`sealRecorded` / `unsealRecorded`).
+ * A `Transition` carries obligations: the checks of its input, supplied
+ * values and state, and what each write must find. One module makes and
+ * seals them (`transitionRecorded.ts`), and one changes a transition that
+ * exists (`transitionPreserve.ts`). This reads the package's source through
+ * TypeScript's checker, so an object is judged by its type and not by how it
+ * is spelled, and lists every place that
  *
- * No other module in `packages/metakit/src/` may:
- * 1. construct a `Transition` record literal (`_tag: 'Transition'` with Transition fields);
- * 2. call `assemble` from outside the blessed constructors / algebra, or pass an object
- *    spread (`assemble({ ...t, ... })`) in ANY module;
- * 3. call `recorded` from outside the blessed modules, or spread into `recorded({ ...t })`;
- * 4. import or call `sealRecorded` / `unsealRecorded` outside the sealed algebra boundary;
- * 5. construct an ad-hoc spread over `keeps` (`keeps: { ...t.keeps, ... }`).
+ * 1. writes, spreads or `Object.assign`s an object that is a transition's
+ *    parts, its `keeps`, or its recorded admission;
+ * 2. names a function that builds a transition or seals an obligation, under
+ *    any alias: an import, a member of a namespace, a re-export.
+ *
+ * Each place is in a table below by its declaration, with what it is for. The
+ * tables are compared exactly, so a new place fails, also a second one in the
+ * same declaration, and so does an entry whose place is gone or moved.
  */
-import { readFileSync, readdirSync } from 'node:fs'
-import { posix } from 'node:path'
+import { readdirSync } from 'node:fs'
 import ts from 'typescript-6'
-import { expect, test } from 'vitest'
+import { beforeAll, describe, expect, test } from 'vitest'
+import { publishedProgram, srcDirectory } from './support/typeCensusProgram.js'
 
-const packageDir = new URL('../', import.meta.url)
-const srcDir = new URL('src/', packageDir)
-const read = (path: string, dir = packageDir) => readFileSync(new URL(path, dir), 'utf8')
+const VIEW = 'a view handed to a reader of its terms (transitionParts), never assembled or stepped'
+const FRESH = 'a new transition from live Schemas'
+const LOADED = 'the producer of a definition the page trusts'
 
-/** Modules allowed to construct a `Transition` record literal directly. */
-const literalConstructors: ReadonlySet<string> = new Set(['transitionRecorded.ts'])
+/** The entries of one file that are there for one reason. */
+const of = (
+  file: string,
+  why: string,
+  places: ReadonlyArray<string>,
+): Readonly<Record<string, string>> =>
+  Object.fromEntries(places.map(place => [`${file}#${place}`, why]))
 
-/** Modules allowed to call `Transition.assemble` / `assemble(...)` (always without spreads, except pending tracked follow-ups). */
-const assembleCallers: Readonly<Record<string, string>> = {
-  'transitionPreserve.ts': 'closed transform algebra re-assembling existing transitions',
-  'transitionMake.ts': 'Transition.make constructs a fresh transition from live Schemas',
-  'transitionOpaque.ts': 'Transition.opaque constructs a fresh opaque transition from live Schemas',
-  'transitionContract.ts':
-    'Transition.contract.implement constructs a fresh transition from contract Schemas',
-  'hostJs.ts': 'JS host builds a fresh transition from a bundle and live Schemas',
-  'graph/resume.ts':
-    'pending coordinator follow-up: switch holding() to transitionPreserve.rebindStateSchema',
+/** Where an object that carries obligations is built or copied: `file#declaration how what`, and why it may be. */
+const BUILT: Readonly<Record<string, string>> = {
+  'graph/resume.ts#holding spreads transition':
+    'to move to rebindStateSchema: gives a projected state Schema to assemble, which keeps the sealed admission',
+  'historyRecord.ts#computePins spreads transition': VIEW,
+  'historyRecord.ts#resolveRequiredForeign spreads transition': VIEW,
+  'historyRunner.ts#runner spreads transition': VIEW,
+  'historyWitness.ts#checkIdentity spreads transition': VIEW,
+  'transitionHash.ts#transitionExecutable spreads transition': VIEW,
+  'hostJs.ts#buildTransition writes transition': FRESH,
+  'transitionContract.ts#makeContract writes transition': FRESH,
+  'transitionMake.ts#make writes transition': FRESH,
+  'transitionOpaque.ts#opaque writes transition': FRESH,
+  'interpreterLoad.ts#keepsOf writes admission': LOADED,
+  'interpreterLoad.ts#keepsOf writes keeps': LOADED,
+  'interpreterLoad.ts#load writes transition': LOADED,
+  'machineEach.ts#liftEachTransition writes transition': 'the parts assemblePlacedEach places',
+  'machinePhases.ts#phasesWith assigns transition': 'adds phaseEdges to an arm, over no obligation',
+  'machineTypes.ts#withStateSchema assigns transition':
+    'adds phaseEdges to an arm, over no obligation',
+  'mutantTransition.ts#mutantsOfTransition writes transition':
+    'a mutant of the terms, built from a source checked first',
+  'transitionLift.ts#lift writes transition': 'the parts liftTransitionParts lifts',
+  'transitionAssemble.ts#assemble writes transition': 'the producer from live Schemas',
+  'transitionAssemble.ts#keepsOf writes keeps': 'the producer from live Schemas',
+  ...of('transitionPreserve.ts', 'the transform algebra', [
+    'assemblePlacedEach writes admission',
+    'assemblePlacedEach writes transition',
+    'changed writes transition',
+    'keepsWith writes keeps',
+    'liftTransitionParts writes keeps',
+    'liftTransitionParts writes transition (2)',
+    'rebindStateSchema writes transition',
+    'recordedUnder writes admission',
+  ]),
+  ...of('transitionRecorded.ts', 'where an obligation is sealed', [
+    'keepsNone writes keeps',
+    'produced assigns transition (2)',
+    'produced writes transition',
+    'sealKeeps writes keeps',
+    'sealRecorded writes admission',
+  ]),
 }
 
-/** Pending spread-into-`assemble` exceptions outside our file ownership; must only shrink to 0. */
-const pendingAssembleSpreads: Readonly<Record<string, number>> = {
-  'graph/resume.ts': 1,
+/** Where a function that builds a transition or seals an obligation is named: `file#declaration function`, and why. */
+const NAMED: Readonly<Record<string, string>> = {
+  'graph/resume.ts#holding assemble': 'to move to rebindStateSchema',
+  ...of('hostJs.ts', FRESH, ['import assemble', 'buildTransition assemble']),
+  ...of('transitionContract.ts', FRESH, ['import assemble', 'makeContract assemble']),
+  ...of('transitionMake.ts', FRESH, ['import assemble', 'make assemble']),
+  ...of('transitionOpaque.ts', FRESH, ['import assemble', 'opaque assemble']),
+  ...of('interpreterLoad.ts', LOADED, ['import produced', 'load produced']),
+  ...of('mutantTransition.ts', 'a mutant keeps the sealed obligations of its original', [
+    'import produced',
+    'mutantsOfTransition produced',
+  ]),
+  'transition.ts#export assemble': 'the published constructor, which refuses an unsealed admission',
+  ...of('transitionAssemble.ts', 'the producer from live Schemas', [
+    'import produced',
+    'assemble produced',
+  ]),
+  ...of('transitionPreserve.ts', 'the transform algebra', [
+    'import assemble',
+    'import produced',
+    'import sealRecorded',
+    'import sealWrite',
+    'assemblePlacedEach assemble',
+    'assemblePlacedEach sealRecorded',
+    'changed produced',
+    'liftTransitionParts assemble',
+    'liftTransitionParts produced',
+    'liftTransitionParts sealRecorded',
+    'liftTransitionParts sealWrite',
+    'rebindStateSchema assemble',
+  ]),
 }
 
-/** Modules allowed to call low-level `recorded(...)` from `transitionRecorded.ts`. */
-const recordedCallers: Readonly<Record<string, string>> = {
-  'transitionAssemble.ts': 'assembles live Schemas with sealed recorded admission',
-  'transitionPreserve.ts': 'closed transform algebra preserving obligations by construction',
-  'interpreterLoad.ts': 'trusted bundle loader building recorded transitions from Loadable',
-  'mutantTransition.ts': 'structural transition mutator cloning terms without recompiling Schemas',
-  'prove/implements.ts':
-    'pending coordinator follow-up: switch to transitionPreserve.withProofView',
-  'prove/witness.ts':
-    'pending coordinator follow-up: switch to transitionPreserve.withoutStateChecks',
+/** The functions that make a transition or an obligation, by the module that declares them. */
+const MAKERS: Readonly<Record<string, ReadonlyArray<string>>> = {
+  'transitionRecorded.ts': ['produced', 'sealRecorded', 'sealWrite'],
+  'transitionAssemble.ts': ['assemble'],
+}
+const makerNames = new Set(Object.values(MAKERS).flat())
+
+const relative = (file: ts.SourceFile): string | undefined =>
+  file.fileName.startsWith(srcDirectory) ? file.fileName.slice(srcDirectory.length) : undefined
+
+/** The outermost declaration `node` is in, or `import` or `export` for one of those statements. */
+const declarationOf = (node: ts.Node): string => {
+  let name = 'module'
+  for (let at = node; !ts.isSourceFile(at); at = at.parent) {
+    if (ts.isImportDeclaration(at)) return 'import'
+    if (ts.isExportDeclaration(at)) return 'export'
+    if ((ts.isVariableDeclaration(at) || ts.isFunctionDeclaration(at)) && at.name !== undefined)
+      name = at.name.getText()
+  }
+  return name
 }
 
-/** Pending spread-into-`recorded` exceptions outside our file ownership; must only shrink to 0. */
-const pendingRecordedSpreads: Readonly<Record<string, number>> = {
-  'prove/implements.ts': 3,
-  'prove/witness.ts': 1,
-}
-
-/** Pending `keeps: { ... }` spread exceptions outside our file ownership; must only shrink to 0. */
-const pendingKeepsSpreads: Readonly<Record<string, number>> = {
-  'abstract/replay.ts': 1,
-  'prove/witness.ts': 1,
-}
-
-/** Modules allowed to import/use `sealRecorded`. */
-const sealCallers: ReadonlySet<string> = new Set(['transitionRecorded.ts', 'transitionPreserve.ts'])
-
-/** Modules allowed to import/use `unsealRecorded`. */
-const unsealCallers: ReadonlySet<string> = new Set([
-  'transitionRecorded.ts',
-  'transitionAssemble.ts',
-])
-
-const TRANSITION_RECORD_PROPS: ReadonlySet<string> = new Set([
-  'stateSchema',
-  'keeps',
-  'accepts',
-  'carried',
-])
-
-const sourceFiles = (): ReadonlyArray<string> =>
-  readdirSync(srcDir, { recursive: true, encoding: 'utf8' })
-    .map(path => path.replaceAll('\\', '/'))
+const scan = (): {
+  readonly built: ReadonlyArray<string>
+  readonly named: ReadonlyArray<string>
+} => {
+  const files = readdirSync(srcDirectory, { recursive: true, encoding: 'utf8' })
+    .map(file => srcDirectory + file.replaceAll('\\', '/'))
     .filter(file => file.endsWith('.ts') && !file.endsWith('.d.ts'))
+  const program = publishedProgram(files)
+  const checker = program.getTypeChecker()
 
-const resolveLocal = (importer: string, specifier: string): string | undefined => {
-  if (!specifier.startsWith('.')) return undefined
-  return posix.join(posix.dirname(importer), specifier).replace(/\.js$/, '.ts')
-}
-
-const propertyName = (name: ts.PropertyName): string | undefined =>
-  ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNumericLiteral(name)
-    ? name.text
-    : undefined
-
-const isStringLit = (expr: ts.Expression, expected: string): boolean => {
-  let current = expr
-  while (
-    ts.isAsExpression(current) ||
-    ts.isSatisfiesExpression(current) ||
-    ts.isParenthesizedExpression(current)
-  ) {
-    current = current.expression
+  /** Whether `type` has a property `name`, whose type (shown) says `part` where one is given. */
+  const has = (type: ts.Type, name: string, part = ''): boolean => {
+    const property = checker.getPropertyOfType(type, name)
+    if (property === undefined) return false
+    return (
+      part === '' ||
+      checker
+        .typeToString(checker.getTypeOfSymbol(property), undefined, ts.TypeFormatFlags.NoTruncation)
+        .includes(part)
+    )
   }
-  return ts.isStringLiteralLike(current) && current.text === expected
-}
-
-const hasSpread = (expr: ts.Expression | undefined): boolean => {
-  if (expr === undefined) return false
-  let current = expr
-  while (
-    ts.isAsExpression(current) ||
-    ts.isSatisfiesExpression(current) ||
-    ts.isParenthesizedExpression(current)
-  ) {
-    current = current.expression
-  }
-  return (
-    ts.isObjectLiteralExpression(current) &&
-    current.properties.some(prop => ts.isSpreadAssignment(prop))
-  )
-}
-
-interface ScanResult {
-  readonly literalFiles: Set<string>
-  readonly assembleFiles: Set<string>
-  readonly assembleSpreadCounts: Map<string, number>
-  readonly recordedFiles: Set<string>
-  readonly recordedSpreadCounts: Map<string, number>
-  readonly keepsSpreadCounts: Map<string, number>
-  readonly sealFiles: Set<string>
-  readonly unsealFiles: Set<string>
-  readonly unauthorizedAssemble: Array<string>
-  readonly unauthorizedRecorded: Array<string>
-  readonly unauthorizedLiterals: Array<string>
-  readonly unauthorizedSeal: Array<string>
-  readonly unauthorizedUnseal: Array<string>
-}
-
-const scan = (): ScanResult => {
-  const result: ScanResult = {
-    literalFiles: new Set(),
-    assembleFiles: new Set(),
-    assembleSpreadCounts: new Map(),
-    recordedFiles: new Set(),
-    recordedSpreadCounts: new Map(),
-    keepsSpreadCounts: new Map(),
-    sealFiles: new Set(),
-    unsealFiles: new Set(),
-    unauthorizedAssemble: [],
-    unauthorizedRecorded: [],
-    unauthorizedLiterals: [],
-    unauthorizedSeal: [],
-    unauthorizedUnseal: [],
-  }
-
-  for (const file of sourceFiles()) {
-    const text = read(file, srcDir)
+  const carried = (node: ts.Expression): string | undefined => {
+    const type = checker.getApparentType(checker.getTypeAtLocation(node))
+    if (has(type, 'when') && has(type, 'writes') && has(type, 'carried')) return 'transition'
+    if (has(type, 'owners') && has(type, 'recorded') && has(type, 'written')) return 'keeps'
     if (
-      !text.includes('Transition') &&
-      !text.includes('assemble') &&
-      !text.includes('recorded') &&
-      !text.includes('sealRecorded') &&
-      !text.includes('unsealRecorded') &&
-      !text.includes('keeps')
-    ) {
-      continue
+      has(type, 'input') &&
+      has(type, 'supplied') &&
+      (has(type, 'input', 'accepts') || has(type, 'state', 'owners'))
+    )
+      return 'admission'
+    return undefined
+  }
+
+  const built = new Map<string, number>()
+  const named = new Set<string>()
+  for (const source of program.getSourceFiles()) {
+    const file = relative(source)
+    // A file that names none of these holds no such object: its types are not asked for.
+    if (file === undefined || !/Transition|keeps|recorded/i.test(source.text)) continue
+    const note = (how: string, node: ts.Expression): void => {
+      const what = carried(node)
+      if (what === undefined) return
+      const place = `${file}#${declarationOf(node)} ${how} ${what}`
+      built.set(place, (built.get(place) ?? 0) + 1)
     }
-    const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
-
-    const assembleIds = new Set<string>()
-    const assembleNamespaces = new Set<string>()
-    const recordedIds = new Set<string>()
-    const recordedNamespaces = new Set<string>()
-
-    for (const stmt of source.statements) {
-      if (!ts.isImportDeclaration(stmt) || !ts.isStringLiteral(stmt.moduleSpecifier)) continue
-      const clause = stmt.importClause
-      if (clause === undefined || clause.isTypeOnly) continue
-      const target = resolveLocal(file, stmt.moduleSpecifier.text)
-      if (target === undefined) continue
-      const bindings = clause.namedBindings
-      if (bindings === undefined) continue
-      if (ts.isNamespaceImport(bindings)) {
-        if (
-          target === 'transitionAssemble.ts' ||
-          target === 'transition.ts' ||
-          target === 'index.ts'
-        ) {
-          assembleNamespaces.add(bindings.name.text)
-        }
-        if (target === 'transitionRecorded.ts') {
-          recordedNamespaces.add(bindings.name.text)
-        }
-      } else if (ts.isNamedImports(bindings)) {
-        for (const el of bindings.elements) {
-          if (el.isTypeOnly) continue
-          const imported = (el.propertyName ?? el.name).text
-          const local = el.name.text
-          if (target === 'transitionAssemble.ts' && imported === 'assemble') {
-            assembleIds.add(local)
-          }
-          if (target === 'transition.ts' && imported === 'assemble') {
-            assembleIds.add(local)
-          }
-          if (target === 'index.ts' && imported === 'Transition') {
-            assembleNamespaces.add(local)
-          }
-          if (target === 'transitionRecorded.ts') {
-            if (imported === 'recorded') recordedIds.add(local)
-            if (imported === 'sealRecorded') {
-              result.sealFiles.add(file)
-              if (!sealCallers.has(file))
-                result.unauthorizedSeal.push(`${file}: imports sealRecorded`)
-            }
-            if (imported === 'unsealRecorded') {
-              result.unsealFiles.add(file)
-              if (!unsealCallers.has(file)) {
-                result.unauthorizedUnseal.push(`${file}: imports unsealRecorded`)
-              }
-            }
-          }
-        }
-      }
-    }
-
-    if (file === 'transitionRecorded.ts') {
-      result.sealFiles.add(file)
-      result.unsealFiles.add(file)
-    }
-
-    const isCallee = (
-      expr: ts.Expression,
-      ids: ReadonlySet<string>,
-      namespaces: ReadonlySet<string>,
-      member: string,
-    ): boolean =>
-      (ts.isIdentifier(expr) && ids.has(expr.text)) ||
-      (ts.isPropertyAccessExpression(expr) &&
-        ts.isIdentifier(expr.expression) &&
-        namespaces.has(expr.expression.text) &&
-        expr.name.text === member)
-
     const visit = (node: ts.Node): void => {
-      if (ts.isObjectLiteralExpression(node)) {
-        let hasTransitionTag = false
-        let hasTransitionField = false
-        for (const prop of node.properties) {
-          if (ts.isPropertyAssignment(prop)) {
-            const name = propertyName(prop.name)
-            if (name === '_tag' && isStringLit(prop.initializer, 'Transition')) {
-              hasTransitionTag = true
-            }
-            if (name !== undefined && TRANSITION_RECORD_PROPS.has(name)) {
-              hasTransitionField = true
-            }
-            if (name === 'keeps' && hasSpread(prop.initializer)) {
-              result.keepsSpreadCounts.set(file, (result.keepsSpreadCounts.get(file) ?? 0) + 1)
-            }
-          } else if (ts.isShorthandPropertyAssignment(prop)) {
-            if (TRANSITION_RECORD_PROPS.has(prop.name.text)) {
-              hasTransitionField = true
-            }
-          }
-        }
-        if (hasTransitionTag && hasTransitionField) {
-          result.literalFiles.add(file)
-          if (!literalConstructors.has(file)) {
-            result.unauthorizedLiterals.push(`${file}: constructs Transition record literal`)
-          }
-        }
-      }
-
-      if (ts.isCallExpression(node)) {
-        if (isCallee(node.expression, assembleIds, assembleNamespaces, 'assemble')) {
-          result.assembleFiles.add(file)
-          if (!(file in assembleCallers)) {
-            result.unauthorizedAssemble.push(`${file}: calls assemble outside closed algebra`)
-          }
-          if (hasSpread(node.arguments[0])) {
-            result.assembleSpreadCounts.set(file, (result.assembleSpreadCounts.get(file) ?? 0) + 1)
-          }
-        }
-        if (isCallee(node.expression, recordedIds, recordedNamespaces, 'recorded')) {
-          result.recordedFiles.add(file)
-          if (!(file in recordedCallers)) {
-            result.unauthorizedRecorded.push(`${file}: calls recorded outside closed algebra`)
-          }
-          if (hasSpread(node.arguments[0])) {
-            result.recordedSpreadCounts.set(file, (result.recordedSpreadCounts.get(file) ?? 0) + 1)
-          }
-        }
+      if (ts.isSpreadAssignment(node)) note('spreads', node.expression)
+      if (ts.isObjectLiteralExpression(node) && !node.properties.some(ts.isSpreadAssignment))
+        note('writes', node)
+      if (
+        ts.isCallExpression(node) &&
+        ts.isPropertyAccessExpression(node.expression) &&
+        node.expression.name.text === 'assign'
+      )
+        node.arguments.forEach(argument => note('assigns', argument))
+      if ((ts.isIdentifier(node) || ts.isStringLiteral(node)) && makerNames.has(node.text)) {
+        let symbol = checker.getSymbolAtLocation(node)
+        if (symbol !== undefined && (symbol.flags & ts.SymbolFlags.Alias) !== 0)
+          symbol = checker.getAliasedSymbol(symbol)
+        const home = symbol?.valueDeclaration?.getSourceFile()
+        const module = home === undefined ? undefined : relative(home)
         if (
-          ts.isPropertyAccessExpression(node.expression) &&
-          ts.isIdentifier(node.expression.expression) &&
-          recordedNamespaces.has(node.expression.expression.text)
-        ) {
-          if (node.expression.name.text === 'sealRecorded') {
-            result.sealFiles.add(file)
-            if (!sealCallers.has(file)) result.unauthorizedSeal.push(`${file}: calls sealRecorded`)
-          }
-          if (node.expression.name.text === 'unsealRecorded') {
-            result.unsealFiles.add(file)
-            if (!unsealCallers.has(file)) {
-              result.unauthorizedUnseal.push(`${file}: calls unsealRecorded`)
-            }
-          }
-        }
+          symbol !== undefined &&
+          module !== undefined &&
+          module !== file &&
+          MAKERS[module]?.includes(symbol.name) === true
+        )
+          named.add(`${file}#${declarationOf(node)} ${symbol.name}`)
       }
-
       ts.forEachChild(node, visit)
     }
-
     visit(source)
   }
-
-  return result
+  return {
+    built: [...built].map(([place, count]) => (count === 1 ? place : `${place} (${count})`)).sort(),
+    named: [...named].sort(),
+  }
 }
 
-let cachedScan: ScanResult | undefined
-const scannedOnce = (): ScanResult => (cachedScan ??= scan())
+describe('the closed transition algebra', () => {
+  let found: ReturnType<typeof scan>
+  beforeAll(() => {
+    found = scan()
+  }, 180_000)
 
-test('no module outside the closed transition algebra constructs, spreads, or unseals a Transition', () => {
-  const scanned = scannedOnce()
-  expect(scanned.unauthorizedLiterals).toEqual([])
-  expect(scanned.unauthorizedAssemble).toEqual([])
-  expect(Object.fromEntries([...scanned.assembleSpreadCounts].sort())).toEqual(
-    pendingAssembleSpreads,
-  )
-  expect(scanned.unauthorizedRecorded).toEqual([])
-  expect(scanned.unauthorizedSeal).toEqual([])
-  expect(scanned.unauthorizedUnseal).toEqual([])
-  expect(Object.fromEntries([...scanned.recordedSpreadCounts].sort())).toEqual(
-    pendingRecordedSpreads,
-  )
-  expect(Object.fromEntries([...scanned.keepsSpreadCounts].sort())).toEqual(pendingKeepsSpreads)
-})
+  test('an object that carries obligations is built only where the table says, and why', () => {
+    expect(found.built).toEqual(Object.keys(BUILT).sort())
+  })
 
-test('every blessed module in the transition algebra allowlist exists and is still needed', () => {
-  const files = new Set(sourceFiles())
-  const scanned = scannedOnce()
-
-  for (const file of [
-    ...literalConstructors,
-    ...Object.keys(assembleCallers),
-    ...Object.keys(recordedCallers),
-    ...sealCallers,
-    ...unsealCallers,
-  ]) {
-    expect(files.has(file), `Allowlisted module ${file} exists`).toBe(true)
-  }
-
-  expect([...scanned.literalFiles].sort()).toEqual([...literalConstructors].sort())
-  expect([...scanned.assembleFiles].sort()).toEqual(Object.keys(assembleCallers).sort())
-  expect([...scanned.recordedFiles].sort()).toEqual(Object.keys(recordedCallers).sort())
-  expect([...scanned.sealFiles].sort()).toEqual([...sealCallers].sort())
-  expect([...scanned.unsealFiles].sort()).toEqual([...unsealCallers].sort())
+  test('a function that builds a transition or seals an obligation is named only where the table says, and why', () => {
+    expect(found.named).toEqual(Object.keys(NAMED).sort())
+  })
 })

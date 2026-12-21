@@ -5,7 +5,7 @@
  * Schemas owe (`checkerOf`), what the state must hold for each write to go
  * (`variantOf`), and each write's plan (`writePlanOf`: its held forms, and
  * what a null stores). `make`, `lift`, `opaque` and `Machine.each` all build
- * through it, so no transition lacks the records; it builds through `recorded`,
+ * through it, so no transition lacks the records; it builds through `produced`,
  * as a trusted loader (`Interpreter.load`) does from the recorded checks and
  * stages it carries.
  */
@@ -19,13 +19,18 @@ import type {
   NoSupplied,
   Owner,
   Transition,
+  VariantCheck,
+  VariantWrite,
   WrittenStage,
 } from './transitionShape.js'
 import { frozen } from './schemaFreeze.js'
 import { rebuilt } from './schemaRebuild.js'
 import {
-  recorded,
-  unsealRecorded,
+  authenticRecorded,
+  dutiesOf,
+  frozenOption,
+  produced,
+  snapshotStrings,
   type RecordedAdmission,
   type RecordedValueAdmission,
   type TransitionParts,
@@ -63,12 +68,6 @@ export const writeTargetsProblem = (
   return Option.none()
 }
 
-const snapshotStrings = (items: ReadonlyArray<string>): ReadonlyArray<string> =>
-  Object.freeze(Array.from(items, segment => segment))
-
-const snapshotOption = <A>(opt: Option.Option<A>): Option.Option<A> =>
-  Option.isSome(opt) ? Option.some(opt.value) : Option.none()
-
 /** Compose two written stages in order: `first` runs, then `second` checks the copy `first` made. */
 const composeWritten = (first: WrittenStage, second: WrittenStage): WrittenStage => ({
   copy: given => Result.flatMap(first.copy(given), copied => second.copy(copied)),
@@ -78,6 +77,28 @@ const composeWritten = (first: WrittenStage, second: WrittenStage): WrittenStage
     ),
   under: path => composeWritten(first.under(path), second.under(path)),
 })
+
+/** One requirement's identity: its texts and scalar tags in one order, whichever producer wrote it. */
+const requirementKey = ({ at, tag, field, allowed }: VariantCheck): string =>
+  JSON.stringify([at, tag, field, allowed])
+
+/** What a write must find by both `live` and `loaded`, each requirement once. */
+const bothVariants = (
+  live: Result.Result<VariantWrite, string>,
+  loaded: Result.Result<VariantWrite, string>,
+): Result.Result<VariantWrite, string> =>
+  Result.flatMap(live, first =>
+    Result.map(loaded, second => {
+      const known = new Set(first.checks.map(requirementKey))
+      return {
+        checks: [
+          ...first.checks,
+          ...second.checks.filter(check => !known.has(requirementKey(check))),
+        ],
+        tagWrite: Option.orElse(first.tagWrite, () => second.tagWrite),
+      }
+    }),
+  )
 
 /** Compose a live Schema whole check with a recorded input/supplied admission over the live copy. */
 const composeValueCheck = (
@@ -198,9 +219,9 @@ export const assemble = <
 >(
   parts: TransitionParts<State, Input, Supplied, InputServices>,
 ): Transition<State, Input, Emit, Supplied, InputServices> => {
-  const stateSchema = snapshotOption(parts.stateSchema)
-  const inputSchema = snapshotOption(parts.inputSchema)
-  const suppliedSchema = snapshotOption(parts.suppliedSchema)
+  const stateSchema = frozenOption(parts.stateSchema)
+  const inputSchema = frozenOption(parts.inputSchema)
+  const suppliedSchema = frozenOption(parts.suppliedSchema)
   const carried = Object.freeze(
     Array.from(parts.carried, owner => {
       const schema = owner.schema
@@ -213,7 +234,12 @@ export const assemble = <
     Array.from(parts.writes, write => {
       const target = snapshotStrings(write.target)
       const value = write.value
-      return Object.freeze({ _tag: 'WriteEquation' as const, target, value })
+      return Object.freeze({
+        _tag: 'WriteEquation' as const,
+        target,
+        value,
+        duties: dutiesOf(write),
+      })
     }),
   )
   const emits: ReadonlyArray<EmitSpec> = Object.freeze(
@@ -222,12 +248,12 @@ export const assemble = <
       const fields = Object.freeze(
         Array.from(entry.fields, pair => Object.freeze([pair[0], pair[1]] as const)),
       )
-      const emitWhen = snapshotOption(entry.when)
+      const emitWhen = frozenOption(entry.when)
       return Object.freeze({ tag, fields, when: emitWhen })
     }),
   )
-  const ensures = snapshotOption(parts.ensures)
-  const rec = unsealRecorded(parts.keeps)
+  const ensures = frozenOption(parts.ensures)
+  const rec = authenticRecorded(parts.keeps)
 
   if (Option.isNone(stateSchema) && carried.length === 0 && Option.isNone(rec.state)) {
     throw new Error(
@@ -253,7 +279,7 @@ export const assemble = <
   // Walk the root state Schema once to validate against raw ReadonlySet/HashSet even for 0-write transitions,
   // and reuse the compiled root plan for any whole-state write (`target.length === 0`).
   const rootPlan = Option.flatMap(state, ast => writePlanOf(ast, []))
-  return recorded<State, Input, Emit, Supplied, InputServices>({
+  return produced<State, Input, Emit, Supplied, InputServices>({
     stateSchema,
     inputSchema,
     suppliedSchema,
@@ -267,6 +293,8 @@ export const assemble = <
     },
     keeps: keepsOf({ stateSchema, inputSchema, suppliedSchema, carried, recorded: rec }),
     writes: writes.map(write => {
+      // What a loaded write must find is recorded on it alone, so it is kept beside the live Schema's.
+      const loaded = Option.filter(write.duties, () => Option.isSome(rec.state))
       const compiled =
         write.target.length === 0
           ? rootPlan
@@ -275,12 +303,18 @@ export const assemble = <
         _tag: write._tag,
         target: write.target,
         value: write.value,
-        variant: variantOf(state, write.target),
+        variant: Option.match(loaded, {
+          onNone: () => variantOf(state, write.target),
+          onSome: ({ variant }) => bothVariants(variantOf(state, write.target), variant),
+        }),
         ...(Option.isSome(compiled)
           ? compiled.value.hasKeyedOrSet
             ? { holds: compiled.value.writeHolds }
             : { optionHold: compiled.value.writeHolds }
-          : {}),
+          : Option.match(loaded, {
+              onNone: () => ({}),
+              onSome: ({ holds, optionHold }) => ({ holds, optionHold }),
+            })),
       }
     }),
   })
