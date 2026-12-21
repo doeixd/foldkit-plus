@@ -300,6 +300,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '+prove@8 1',
         hash: 'a79a50deae217a19fbcc10ed64f8f3ccf04dc3d731ae40e9701e4f329e35f3cf',
       },
+      {
+        version: '+prove@8 1',
+        hash: '1608633c7059223eb81a878524db3b71d4cc08b948ad41958ab15ce845050d5f',
+        unchanged:
+          '#922 follow-up: `prove/transition.ts` uses `writtenFits` (`mayBeNull`) for `earlyHoldGoals` and replaces `underPremises` with sequential `refute` stages; `#111` moves from `Unknown(unreplayed)` back to `True` and no previously stored `True` is withdrawn',
+      },
     ],
   },
   {

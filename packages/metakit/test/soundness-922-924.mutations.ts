@@ -20,29 +20,23 @@ export default [
     "  if (!reachedAll) {\n    return done(Verdict.isTrue(overall) ? provedVacuously('zone') : unlessDropped(state, overall))\n  }",
     "  if (!reachedAll) {\n    return done(provedVacuously('zone'))\n  }",
   ),
-  {
-    name: '#922 Prove: hoist all per-write preconditions globally into refute given',
-    edits: [
-      {
-        file: '../src/prove/transition.ts',
-        find: '  let goals: ReadonlyArray<Node.Node>\n  try {\n    const perWritePre = writes.map(writePreconditions)\n    const reachAll = perWritePre.flat()',
-        replace:
-          '  let goals: ReadonlyArray<Node.Node>\n  let globalPre: ReadonlyArray<Node.Node> = []\n  try {\n    const perWritePre = writes.map(writePreconditions)\n    const reachAll = perWritePre.flat()\n    globalPre = reachAll',
-      },
-      {
-        file: '../src/prove/transition.ts',
-        find: '      [tr.when.node, ...keysDistinct(), ...rowsMeetTheirRules(writes, shape)],',
-        replace:
-          '      [tr.when.node, ...globalPre, ...keysDistinct(), ...rowsMeetTheirRules(writes, shape)],',
-      },
-    ],
-    tests,
-  },
   edit(
-    '#922 Prove: skip earlyHoldGoals so write 0 Hold is guarded by later write preconditions',
+    '#922 Prove: hoist all per-write preconditions globally into earlyStages given',
     '../src/prove/transition.ts',
-    '    goals = [...earlyHoldGoals, ...underPremises(reachAll, writtenGoals)]',
-    '    goals = [...underPremises(reachAll, writtenGoals)]',
+    'ask(stage.pre, stage.goals, spentMs + (Date.now() - startedAt))',
+    'ask(reachAll, stage.goals, spentMs + (Date.now() - startedAt))',
+  ),
+  edit(
+    '#922 Prove: skip earlyStages so write 0 Hold is checked only after later write preconditions',
+    '../src/prove/transition.ts',
+    '  if (earlyStages.length === 0) {',
+    '  if (earlyStages.length >= 0) {',
+  ),
+  edit(
+    '#922 Prove: nonNullGoal ignores mayBeNull and emits not(isNull(value)) on non-null overflowable terms (#111)',
+    '../src/prove/transition.ts',
+    'const nonNullGoal = (value: Node.Node, shape: Shape): ReadonlyArray<Node.Node> =>\n  writtenFits(nullRefusedProbe, value, shape)',
+    'const nonNullGoal = (value: Node.Node, _shape: Shape): ReadonlyArray<Node.Node> => [\n  call(notOp, call(isNullOp, value)),\n]',
   ),
   edit(
     '#924 Replay: re-evaluate disabled emit fields unconditionally',

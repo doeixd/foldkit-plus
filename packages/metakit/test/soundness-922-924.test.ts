@@ -305,6 +305,35 @@ describe('#922 (H3): record-then-narrow across writes in Abstract and Prove', ()
       Verdict.isTrue(await Effect.runPromise(Prove.transition(NullableState, MissingKeyFirst))),
     ).toBe(false)
   }, 30_000)
+
+  it('non-null arithmetic write before a variant write proves True without spurious overflow unreplayed (#111 shape)', async () => {
+    const Letters = Schema.Literals(['a', 'b', 'z'])
+    const Phase = Schema.Union([
+      Schema.TaggedStruct('Closed', {}),
+      Schema.TaggedStruct('Editing', { draft: Letters }),
+      Schema.TaggedStruct('Confirming', { draft: Letters }),
+    ])
+    const State111 = Schema.Struct({
+      n: Schema.Int,
+      t: Letters,
+      ph: Phase,
+    })
+    type Env111 = Transition.TransitionEnv<typeof State111.Type, Record<string, never>, NoSupplied>
+    const draftOf = (ph: unknown): Path.StatePath<Env111, string | null> =>
+      (ph as { readonly draft: Path.StatePath<Env111, string | null> }).draft
+
+    const IncAndDraft = Transition.make({
+      state: State111,
+      input: Schema.Struct({}),
+      when: ({ state }) => Eq.isNot(state.ph._tag, 'Closed'),
+      apply: ({ state }) => [
+        Transition.set(state.n, Num.add(state.n, 1)),
+        Transition.set(draftOf(state.ph), state.t),
+      ],
+    })
+    const verdict = await Effect.runPromise(Prove.transition(State111, IncAndDraft))
+    expect(verdict._tag).toBe('True')
+  }, 30_000)
 })
 
 describe('#924 (M5): Abstract replay does not evaluate disabled emits', () => {

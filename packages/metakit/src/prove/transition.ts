@@ -421,20 +421,35 @@ export const neverTaken = (refused: Node.Node): Node.Node =>
 const conjoin = (nodes: ReadonlyArray<Node.Node>): Node.Node =>
   nodes.length === 0 ? lit(true) : nodes.reduce((all, each) => call(andOp, all, each))
 
-/** Guard `goals` so they are required only on executions where every premise holds. */
-const underPremises = (
-  premises: ReadonlyArray<Node.Node>,
-  goals: ReadonlyArray<Node.Node>,
-): ReadonlyArray<Node.Node> => {
-  if (goals.length === 0 || premises.length === 0) return goals
-  if (premises.some(p => Node.$is('Lit')(p) && p.value !== true)) return []
-  const active = premises.filter(p => !(Node.$is('Lit')(p) && p.value === true))
-  if (active.length === 0) return goals
-  const cond = active
-    .map(p => call(coalesceOp, p, lit(false)))
-    .reduce((all, each) => call(andOp, all, each))
-  return goals.map(goal => Node.If({ cond, then: goal, otherwise: lit(true) }))
+const isTrueLit = (node: Node.Node): boolean => Node.$is('Lit')(node) && node.value === true
+const isFalseLit = (node: Node.Node): boolean => Node.$is('Lit')(node) && node.value !== true
+
+/** Minimal `PathInfo` used to reuse `writtenFits`'s `mayBeNull` + `guardNull` check without duplicating it. */
+const nullRefusedProbe: PathInfo = {
+  segments: [],
+  sort: 'other',
+  ast: Schema.Number.ast,
+  flags: [],
+  nullWrite: 'refused',
+  absent: { null: false, undefined: false, omitted: false, none: false },
+  literals: [],
+  min: Option.none(),
+  max: Option.none(),
+  exclusiveMin: Option.none(),
+  exclusiveMax: Option.none(),
+  nan: false,
+  finite: false,
+  text: { minLength: 0, maxLength: Infinity, nulFree: false, modelled: true },
 }
+
+/** `[not(isNull(value))]` only when `value` may actually evaluate to null under `shape`. */
+const nonNullGoal = (value: Node.Node, shape: Shape): ReadonlyArray<Node.Node> =>
+  writtenFits(nullRefusedProbe, value, shape)
+
+const concatGiven = (
+  base: ReadonlyArray<Node.Node>,
+  extra: ReadonlyArray<Node.Node>,
+): ReadonlyArray<Node.Node> => (extra.length === 0 ? base : [...base, ...extra])
 
 const holdRecordGoals = (
   held: SchemaAST.AST,
@@ -473,10 +488,24 @@ const holdRecordGoals = (
       ),
     stray: () => lit(true),
     branch: ({ cond }, then, otherwise) => {
+      if (
+        isTrueLit(then) &&
+        isTrueLit(otherwise) &&
+        (acceptsNull || nonNullGoal(cond, shape).length === 0)
+      ) {
+        return lit(true)
+      }
       const body = Node.If({ cond, then, otherwise })
       return acceptsNull ? call(orOp, call(isNullOp, cond), body) : body
     },
     match: ({ on, cases }, arms, otherwise) => {
+      if (
+        arms.every(isTrueLit) &&
+        Option.match(otherwise, { onNone: () => true, onSome: isTrueLit }) &&
+        (acceptsNull || Option.isSome(otherwise) || nonNullGoal(on, shape).length === 0)
+      ) {
+        return lit(true)
+      }
       const body = Node.Match({
         on,
         cases: cases.map(([label], index) => [label, arms[index]!] as const),
@@ -490,14 +519,19 @@ const holdRecordGoals = (
 const holdElementGoals = (
   elementAst: SchemaAST.AST,
   element: Node.Node,
+  shape: Shape,
 ): ReadonlyArray<Node.Node> => {
   const abs = absenceOf(elementAst)
   return abs.nullWrite === 'refused' || abs.absentWrite === 'omit'
-    ? [call(notOp, call(isNullOp, element))]
+    ? nonNullGoal(element, shape)
     : []
 }
 
-const holdListGoals = (ast: SchemaAST.AST, value: Node.Node): ReadonlyArray<Node.Node> => {
+const holdListGoals = (
+  ast: SchemaAST.AST,
+  value: Node.Node,
+  shape: Shape,
+): ReadonlyArray<Node.Node> => {
   const [list] = presentMembers(ast)
   if (list === undefined || !SchemaAST.isArrays(list)) return []
   return Node.$match(value, {
@@ -543,9 +577,11 @@ const holdListGoals = (ast: SchemaAST.AST, value: Node.Node): ReadonlyArray<Node
           ),
         ]
         return [
-          ...holdListGoals(ast, base),
+          ...holdListGoals(ast, base, shape),
           ...named.flatMap(([position, names]) =>
-            holdElementGoals(position, element).map(goal => call(orOp, call(notOp, names), goal)),
+            holdElementGoals(position, element, shape).map(goal =>
+              call(orOp, call(notOp, names), goal),
+            ),
           ),
         ]
       }
@@ -556,9 +592,9 @@ const holdListGoals = (ast: SchemaAST.AST, value: Node.Node): ReadonlyArray<Node
       ) {
         const rest = list.rest[0]
         return [
-          ...holdListGoals(ast, args[0]),
+          ...holdListGoals(ast, args[0], shape),
           ...(rest !== undefined && (op.id === 'arr.append' || list.elements.length === 0)
-            ? holdElementGoals(rest, args[1])
+            ? holdElementGoals(rest, args[1], shape)
             : []),
         ]
       }
@@ -581,11 +617,12 @@ const holdWriteGoals = (
   shape: Shape,
 ): ReadonlyArray<Node.Node> => {
   if (isRecordWrite(value, target)) {
-    return [holdRecordGoals(info.ast, target, value, shape)]
+    const goal = holdRecordGoals(info.ast, target, value, shape)
+    return isTrueLit(goal) ? [] : [goal]
   }
   const goals: Array<Node.Node> = []
   if (info.nullWrite === 'refused') {
-    goals.push(call(notOp, call(isNullOp, value)))
+    goals.push(...nonNullGoal(value, shape))
   }
   if (info.sort === 'struct' && Node.$is('Path')(value)) {
     for (const sub of targetShape.paths.values()) {
@@ -614,7 +651,7 @@ const holdWriteGoals = (
       )
     }
   } else if (presentMembers(info.ast).some(SchemaAST.isArrays)) {
-    goals.push(...holdListGoals(info.ast, value))
+    goals.push(...holdListGoals(info.ast, value, shape))
   }
   return goals
 }
@@ -839,17 +876,23 @@ const solveTransition = <State, Input, Emit, Supplied>(
         : path,
     )
 
-  let goals: ReadonlyArray<Node.Node>
+  let writtenGoals: ReadonlyArray<Node.Node>
+  let reachAll: ReadonlyArray<Node.Node>
+  const earlyStages: Array<{
+    readonly pre: ReadonlyArray<Node.Node>
+    readonly goals: Array<Node.Node>
+  }> = []
   try {
     const perWritePre = writes.map(writePreconditions)
-    const reachAll = perWritePre.flat()
+    reachAll = perWritePre.flat()
     // Record-then-narrow: a write `i` followed by a write with structural checks has its own
-    // `Hold` null-refusal checked under writes `0..i`'s preconditions alone, while `Written`
+    // `Hold` null-refusal checked under writes `0..i`'s preconditions alone (using separate
+    // clean `refute` calls instead of wrapping every goal in `If`/`coalesce`), while `Written`
     // (`fits`, `refused`, state rules, `ensures`) runs only when every write passes its checks.
-    const earlyHoldGoals: Array<Node.Node> = []
     const reachSoFar: Array<Node.Node> = []
     for (let i = 0; i < writes.length; i++) {
       reachSoFar.push(...perWritePre[i]!)
+      if (reachSoFar.some(isFalseLit)) break
       if (reachSoFar.length === reachAll.length) continue
       const write = writes[i]!
       const named = Path.format(['state', ...write.target])
@@ -857,14 +900,16 @@ const solveTransition = <State, Input, Emit, Supplied>(
       if (info === undefined) {
         throw unsupported(`a write to "${named}", whose Schema the solver does not read`)
       }
-      earlyHoldGoals.push(
-        ...underPremises(
-          [...reachSoFar],
-          holdWriteGoals(shape, info, write.target, write.value, shape),
-        ),
-      )
+      const holdGoals = holdWriteGoals(shape, info, write.target, write.value, shape)
+      if (holdGoals.length === 0) continue
+      const prev = earlyStages.at(-1)
+      if (prev !== undefined && prev.pre.length === reachSoFar.length) {
+        prev.goals.push(...holdGoals)
+      } else {
+        earlyStages.push({ pre: [...reachSoFar], goals: [...holdGoals] })
+      }
     }
-    const writtenGoals: ReadonlyArray<Node.Node> = [
+    writtenGoals = [
       ...rules.map(rule => countWrittenPatches(afterWrites(rule, writes, refuseUnfollowable))),
       ...fits(),
       ...refused.map(neverTaken),
@@ -872,7 +917,6 @@ const solveTransition = <State, Input, Emit, Supplied>(
         ? [countWrittenPatches(substituteNext(ensuresOpt.value.node))]
         : []),
     ]
-    goals = [...earlyHoldGoals, ...underPremises(reachAll, writtenGoals)]
   } catch (error) {
     if (!(error instanceof LowerUnsupportedError)) throw error
     const detail = explain(error)
@@ -884,11 +928,20 @@ const solveTransition = <State, Input, Emit, Supplied>(
 
   let replayed = Option.none<Replay>()
   const leavesDomain = outside(stateSchema)
-  return Effect.map(
+  const withGiven = (additionalGiven: ReadonlyArray<Node.Node>): ReadonlyArray<Node.Node> =>
+    concatGiven(
+      [tr.when.node, ...keysDistinct(), ...rowsMeetTheirRules(writes, shape)],
+      additionalGiven,
+    )
+  const ask = (
+    additionalGiven: ReadonlyArray<Node.Node>,
+    stageGoals: ReadonlyArray<Node.Node>,
+    elapsed: number,
+  ) =>
     refute(
       slices,
-      [tr.when.node, ...keysDistinct(), ...rowsMeetTheirRules(writes, shape)],
-      goals,
+      withGiven(additionalGiven),
+      stageGoals,
       options,
       env => {
         const before = at(env, ['state']) as State
@@ -915,9 +968,50 @@ const solveTransition = <State, Input, Emit, Supplied>(
         replayed = Option.some({ before, input, after: stepped.success })
         return true
       },
-      spentMs,
+      elapsed,
       [...perRow],
-    ),
-    ({ verdict }) => ({ verdict, replay: replayed }),
-  )
+    )
+  const reachAllImpossible = reachAll.some(isFalseLit)
+  const vacuousTrue = (elapsed: number) =>
+    Effect.map(
+      underFacts(
+        Verdict.True(Option.some({ ...Verdict.Proved('z3'), vacuous: true })),
+        slices,
+        withGiven(reachAll),
+        options,
+        elapsed,
+        [...perRow],
+      ),
+      verdict => ({ verdict, replay: Option.none<Replay>() }),
+    )
+  if (earlyStages.length === 0) {
+    if (reachAllImpossible) return vacuousTrue(spentMs)
+    return Effect.map(ask(reachAll, writtenGoals, spentMs), ({ verdict }) => ({
+      verdict,
+      replay: replayed,
+    }))
+  }
+  return Effect.gen(function* () {
+    const startedAt = Date.now()
+    let firstUnknown: Option.Option<Proof> = Option.none()
+    let lastTrue: Option.Option<Proof> = Option.none()
+    for (const stage of earlyStages) {
+      const { verdict } = yield* ask(stage.pre, stage.goals, spentMs + (Date.now() - startedAt))
+      if (Verdict.isFalse(verdict)) return { verdict, replay: replayed }
+      if (Verdict.isTrue(verdict)) lastTrue = Option.some(verdict)
+      else if (Option.isNone(firstUnknown)) firstUnknown = Option.some(verdict)
+    }
+    if (!reachAllImpossible) {
+      const { verdict } = yield* ask(reachAll, writtenGoals, spentMs + (Date.now() - startedAt))
+      if (Verdict.isFalse(verdict)) return { verdict, replay: replayed }
+      if (Verdict.isTrue(verdict)) lastTrue = Option.some(verdict)
+      else if (Option.isNone(firstUnknown)) firstUnknown = Option.some(verdict)
+    }
+    if (Option.isSome(firstUnknown)) return { verdict: firstUnknown.value, replay: Option.none() }
+    if (reachAllImpossible) return yield* vacuousTrue(spentMs + (Date.now() - startedAt))
+    return {
+      verdict: Option.getOrElse(lastTrue, () => Verdict.True(Option.some(Verdict.Proved('z3')))),
+      replay: Option.none(),
+    }
+  })
 }
