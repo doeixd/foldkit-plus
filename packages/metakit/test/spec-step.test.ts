@@ -8,7 +8,7 @@
  * It is one more reader of item 74's rows for absence, read forms, refusal
  * order and a step's stages, over the same enumerators and scopes
  * (`METAKIT_SCOPE=nightly` runs the larger), and of the steps those rows have
- * none of (`spec/stageSteps.ts`). A step's refusal is compared whole: its
+ * none of (`support/stageSteps.ts`). A step's refusal is compared whole: its
  * stage, its place, the write that owes it, and the reason and operator of the
  * term it carries; only `detail`, prose for a person, is left out. A step that
  * changes nothing must give back the very state it was given.
@@ -46,7 +46,7 @@ import {
   type Family,
 } from './support/smallTerms.js'
 import { evaluate, type Refused } from './spec/evaluate.js'
-import { stageSteps, type Stepped } from './spec/stageSteps.js'
+import { stageSteps, type Stepped } from './support/stageSteps.js'
 import { isRecord } from './spec/held.js'
 import { specStep, type SpecWhy } from './spec/step.js'
 

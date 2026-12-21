@@ -7,6 +7,7 @@
  */
 const tests = ['packages/metakit/test/seams-map.test.ts']
 const sourcesAnchor = 'const texts = readSources()'
+const specAnchor = 'const specTexts = readSources(specDir)'
 const docAnchor = "const doc = readFileSync(new URL('docs/seams.md', packageDir), 'utf8')"
 
 /** Replace `find` in the test's copy of `file`, failing the run if it is not there. */
@@ -16,7 +17,44 @@ const edit = (file: string, find: string, replace: string): string =>
 const plant = (file: string, text: string): string =>
   `${sourcesAnchor}\ntexts.set(${JSON.stringify(file)}, texts.get(${JSON.stringify(file)})! + ${JSON.stringify(`\n${text}\n`)})`
 
+/** The specification module `file` with `text` added, as the test reads it. */
+const plantInSpec = (file: string, text: string): string =>
+  `${specAnchor}\nspecTexts.set(${JSON.stringify(file)}, specTexts.get(${JSON.stringify(file)})! + ${JSON.stringify(`\n${text}\n`)})`
+
 export default [
+  {
+    name: "the specification step importing the kernel's table of absence is caught",
+    edits: [
+      {
+        file: './seams-map.test.ts',
+        find: specAnchor,
+        replace: plantInSpec('held.ts', "import { absenceOf } from '../../src/absence.js'"),
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the specification step calling the reference through the package is caught',
+    edits: [
+      {
+        file: './seams-map.test.ts',
+        find: specAnchor,
+        replace: plantInSpec('step.ts', "import { Transition } from '@doeixd/metakit'"),
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a copy by design in another column is caught',
+    edits: [
+      {
+        file: './seams-map.test.ts',
+        find: docAnchor,
+        replace: `${docAnchor}.replace('*own copy* in \`loweredHold.ts\`, #887', '*own copy* in \`test/spec/\`, by design')`,
+      },
+    ],
+    tests,
+  },
   {
     name: 'a reader that drops its import of the kernel export is caught (named import)',
     edits: [

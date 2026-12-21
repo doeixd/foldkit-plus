@@ -1,5 +1,5 @@
 /**
- * The steps `support/smallMachines.ts` has none of, for the stages of
+ * The steps `smallMachines.ts` has none of, for the stages of
  * `docs/semantics.md` §6 those cannot reach: supplied values, emitted records
  * that refuse beside a refused write, a write under a union of structs and of
  * its tag alone, a Schema carried at a place, and two writes that each fail a
@@ -18,7 +18,7 @@ import {
   type TransitionDef,
 } from '@doeixd/metakit'
 import { Schema, type Result } from 'effect'
-import { isRecord } from './held.js'
+import { isRecord } from '../spec/held.js'
 
 /** What is asked of a step, with its own types and the Schemas its values are drawn from. */
 export type StageUse<R> = <State, Input, Emit, Supplied>(

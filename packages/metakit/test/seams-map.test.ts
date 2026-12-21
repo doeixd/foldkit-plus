@@ -10,6 +10,8 @@
  * - a *refuses* cell's reader names the refusal (an identifier or a string);
  * - an *own copy* cell names an issue, and its modules still hold a copy the
  *   row's detectors find, unless the cell is in flight or checked by review;
+ * - the specification step (`test/spec/`), whose copies are by design, imports
+ *   only Effect, itself and the types of `@doeixd/metakit`;
  * - each row's detectors find no answer in `src` outside the row's kernel,
  *   its own copies and its listed other answers.
  *
@@ -26,17 +28,19 @@ import { beforeAll, describe, expect, it } from 'vitest'
 
 const packageDir = new URL('../', import.meta.url)
 const srcDir = new URL('src/', packageDir)
+const specDir = new URL('test/spec/', packageDir)
 
-const readSources = (): Map<string, string> =>
+const readSources = (dir = srcDir): Map<string, string> =>
   new Map(
-    readdirSync(srcDir, { recursive: true, encoding: 'utf8' }).flatMap(path => {
+    readdirSync(dir, { recursive: true, encoding: 'utf8' }).flatMap(path => {
       const file = path.replaceAll('\\', '/')
       if (!file.endsWith('.ts') || file.endsWith('.d.ts')) return []
-      return [[file, readFileSync(new URL(file, srcDir), 'utf8')] as const]
+      return [[file, readFileSync(new URL(file, dir), 'utf8')] as const]
     }),
   )
 
 const texts = readSources()
+const specTexts = readSources(specDir)
 const doc = readFileSync(new URL('docs/seams.md', packageDir), 'utf8')
 
 const sources = new Map(
@@ -177,6 +181,47 @@ const names = (module: string, name: string): boolean => {
   if (source) visit(source)
   return found
 }
+
+// --- The specification step: the one reader that must not consume a kernel. ---
+
+/** Every module `source` loads or names, and whether only for its types. */
+const importsOf = (
+  source: ts.SourceFile,
+): ReadonlyArray<{ readonly specifier: string; readonly isType: boolean }> => {
+  const out: Array<{ readonly specifier: string; readonly isType: boolean }> = []
+  const visit = (node: ts.Node): void => {
+    const specifier =
+      ts.isImportDeclaration(node) || ts.isExportDeclaration(node) ? specifierOf(node) : undefined
+    if (specifier !== undefined)
+      out.push({
+        specifier,
+        isType: ts.isImportDeclaration(node)
+          ? node.importClause?.isTypeOnly === true
+          : ts.isExportDeclaration(node) && node.isTypeOnly,
+      })
+    if (
+      ts.isCallExpression(node) &&
+      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isIdentifier(node.expression) && node.expression.text === 'require'))
+    )
+      out.push({ specifier: node.arguments[0]?.getText(source) ?? '', isType: false })
+    if (ts.isImportEqualsDeclaration(node))
+      out.push({ specifier: node.moduleReference.getText(source), isType: false })
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return out
+}
+
+/** The imports of a specification module that could bring it an answer of the kernel's. */
+const kernelImports = (source: ts.SourceFile): ReadonlyArray<string> =>
+  importsOf(source).flatMap(({ specifier, isType }) =>
+    specifier === 'effect' ||
+    /^\.\/[\w-]+\.js$/.test(specifier) ||
+    (isType && specifier === '@doeixd/metakit')
+      ? []
+      : [specifier],
+  )
 
 // --- The detectors: per row, the shapes of an answer to the row's question. ---
 
@@ -813,7 +858,9 @@ const columns = [
   'Artifact decoder',
   'History codec',
   'Printers',
+  'Specification step (`test/spec/`)',
 ] as const
+const specColumn = columns[13]
 
 type Clause =
   | {
@@ -829,6 +876,8 @@ type Clause =
       readonly issue: number | undefined
       readonly exempt: boolean
     }
+  /** The specification step's: a second answer kept to check the first (row 294 C). */
+  | { readonly kind: 'copy by design' }
   | { readonly kind: 'does not meet' }
   | { readonly kind: 'unread'; readonly text: string }
 
@@ -843,6 +892,7 @@ const clauseOf = (text: string): Clause => {
     return { kind: 'consumes', name: consumes[1]!, from: consumes[2]!, reader: consumes[3]! }
   const refuses = /^\*refuses\* `(\w+)` in `([\w/.]+\.ts)`/.exec(text)
   if (refuses) return { kind: 'refuses', name: refuses[1]!, reader: refuses[2]! }
+  if (text === '*own copy* in `test/spec/`, by design') return { kind: 'copy by design' }
   const copy = /^\*own copy\* in (.+?)(?:, #(\d+))?(?: \(.*\))?$/.exec(text)
   if (copy) {
     return {
@@ -1009,6 +1059,44 @@ describe('the seam map', () => {
       )
     })
     expect(problems).toEqual([])
+  })
+
+  it('keeps a copy by design only in the specification step, which imports no kernel module', () => {
+    const elsewhere = rows.flatMap(row =>
+      row.cells.flatMap(cell => {
+        const isCopy = cell.clauses.some(each => each.kind === 'copy by design')
+        const isAllowed =
+          cell.column === specColumn
+            ? isCopy || cell.clauses.every(each => each.kind === 'does not meet')
+            : !isCopy
+        return isAllowed ? [] : [`${row.concept} / ${cell.column}`]
+      }),
+    )
+    expect(elsewhere).toEqual([])
+    expect([...specTexts.keys()].sort()).toEqual(['evaluate.ts', 'held.ts', 'step.ts'])
+    const imported = [...specTexts].flatMap(([file, text]) =>
+      kernelImports(ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)).map(
+        specifier => `${file} imports ${specifier}`,
+      ),
+    )
+    expect(imported).toEqual([])
+  })
+
+  it.each<readonly [text: string, refused: ReadonlyArray<string>]>([
+    ["import { Option } from 'effect'", []],
+    ["import { readAt } from './held.js'", []],
+    ["import type { Node } from '@doeixd/metakit'", []],
+    ["import { Node } from '@doeixd/metakit'", ['@doeixd/metakit']],
+    ["import { type Node, Expr } from '@doeixd/metakit'", ['@doeixd/metakit']],
+    ["import { same } from '../../src/nodeText.js'", ['../../src/nodeText.js']],
+    ["import type { Why } from '../../src/transitionStep.js'", ['../../src/transitionStep.js']],
+    ["export { same } from '../../src/nodeText.js'", ['../../src/nodeText.js']],
+    ["import { compare } from '../support/smallAgreement.js'", ['../support/smallAgreement.js']],
+    ["const kernel = await import('../../src/absence.js')", ["'../../src/absence.js'"]],
+  ])('can fail: of the specification, %s gives %j', (text, refused) => {
+    expect(
+      kernelImports(ts.createSourceFile('spec.ts', text, ts.ScriptTarget.Latest, true)),
+    ).toEqual(refused)
   })
 
   it.each(Object.keys(detectors))(

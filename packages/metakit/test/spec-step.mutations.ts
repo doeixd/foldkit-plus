@@ -1,0 +1,163 @@
+/**
+ * Mutations of the reference that the specification's comparison kills (W12
+ * item 78 (b)): at least one per stage of a step, and the two rules of
+ * evaluation it states apart (a refusal before null, and which refusal is
+ * first). Each runs `spec-step.test.ts` alone, so a kill is the
+ * specification's own and not another reader's.
+ *
+ * Run: `pnpm mutate packages/metakit/test/spec-step.mutations.ts`
+ */
+const tests = ['packages/metakit/test/spec-step.test.ts']
+const step = '../src/transitionStep.ts'
+const order = '../src/writeStepOrder.ts'
+const writeOrder =
+  "export const WriteOrder = ['Variant', 'InsideOption', 'MissingParent', 'Hold', 'Mutate'] as const"
+
+export default [
+  {
+    name: 'the input is checked by nothing',
+    edits: [
+      {
+        file: step,
+        find: `          Why.Input(),
+        )
+        if (Result.isFailure(admitted)) return Result.fail(admitted.failure)`,
+        replace: `          Why.Input(),
+        )
+        if (Result.isFailure(admitted)) break`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the supplied values are checked by nothing',
+    edits: [
+      {
+        file: step,
+        find: `          Why.Supplied(),
+        )
+        if (Result.isFailure(admitted)) return Result.fail(admitted.failure)`,
+        replace: `          Why.Supplied(),
+        )
+        if (Result.isFailure(admitted)) break`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the start is checked by nothing',
+    edits: [
+      {
+        file: step,
+        find: 'if (Result.isFailure(copied)) return Result.fail(copied.failure)',
+        replace: 'if (Result.isFailure(copied)) break',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the start is checked before the input',
+    edits: [
+      {
+        file: order,
+        find: `export const StepOrder = [
+  'Input',
+  'Supplied',
+  'State',`,
+        replace: `export const StepOrder = [
+  'State',
+  'Input',
+  'Supplied',`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a guard that refuses lets the step go on',
+    edits: [
+      {
+        file: step,
+        find: 'if (refused !== undefined) return Result.fail(refused)',
+        replace:
+          "if (refused !== undefined && refused.why._tag === 'Guard') return Result.fail(refused)",
+      },
+    ],
+    tests,
+  },
+  {
+    name: "the emits are evaluated before the writes' values",
+    edits: [
+      {
+        file: order,
+        find: `  'WriteValues',
+  'EmitValues',
+  'Writes',
+  'Written',
+] as const`,
+        replace: `  'EmitValues',
+  'WriteValues',
+  'Writes',
+  'Written',
+] as const`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the last refusal decides, not the first',
+    edits: [
+      {
+        file: step,
+        find: 'const refusal = refusals[0]',
+        replace: 'const refusal = refusals[refusals.length - 1]',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "a write's value is held before its parent is looked for",
+    edits: [
+      {
+        file: order,
+        find: writeOrder,
+        replace:
+          "export const WriteOrder = ['Variant', 'InsideOption', 'Hold', 'MissingParent', 'Mutate'] as const",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a write under a variant that is not held is not refused',
+    edits: [
+      {
+        file: step,
+        find: 'if (Option.isSome(variant)) return Result.fail(variant.value)',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'what the writes left is checked by nothing',
+    edits: [
+      {
+        file: step,
+        find: 'if (Result.isFailure(checked)) return Result.fail(checked.failure)',
+        replace: 'if (Result.isFailure(checked)) break',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a null decides before a refusal',
+    edits: [
+      {
+        file: '../src/nodeOps.ts',
+        find: "  if (op.nulls === 'strict') {\n    for (let index = 0; index < values.length; index++)\n      if (isRefusal(values[index])) return values[index]",
+        replace:
+          "  if (op.nulls === 'strict') {\n    for (let index = 0; index < values.length; index++) if (values[index] === null) return null\n    for (let index = 0; index < values.length; index++)\n      if (isRefusal(values[index])) return values[index]",
+      },
+    ],
+    tests,
+  },
+]
