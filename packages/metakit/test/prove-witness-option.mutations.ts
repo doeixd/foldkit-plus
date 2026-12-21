@@ -35,7 +35,7 @@ export default [
         replace: '\n',
       },
     ],
-    tests: [...tests, 'packages/metakit/test/small-agreement-read-forms.test.ts'],
+    tests: [...tests, 'packages/metakit/test/small-agreement-read-forms-provers.test.ts'],
   },
   edit(
     'a present record inside a present record names neither (#914)',

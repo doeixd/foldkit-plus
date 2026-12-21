@@ -3,7 +3,10 @@
  * broken in one place where it agrees with the reference step:
  * `pnpm mutate packages/metakit/test/step-readers-conformance.mutations.ts`.
  */
-const tests = ['packages/metakit/test/step-readers-conformance.test.ts']
+const tests = [
+  'packages/metakit/test/step-readers-conformance.test.ts',
+  'packages/metakit/test/step-readers-loaded.test.ts',
+]
 const writtenCheck = '../src/loweredWrittenCheck.ts'
 const loadable = '../src/bundleLoadable.ts'
 const load = '../src/interpreterLoad.ts'

@@ -43,6 +43,7 @@ import { fileURLToPath } from 'node:url'
 import { changedFiles, projectOf, root, stagedFiles } from './changed-projects.mjs'
 import { problemsOf as messageProblems } from './commit-message-check.mjs'
 import { whose } from './rules-attribute.mjs'
+import { agreementFor, WORKERS } from './agreement.mjs'
 import { argumentsFor } from './lint-cached.mjs'
 import { rules } from './rules-table.mjs'
 import { mirror, pathsIndex, stagedIndex, treeOf } from './rules-tree.mjs'
@@ -81,7 +82,8 @@ const metakitSrcOr =
  * paths of the change, which run in batches), or `undefined` when
  * nothing it reads was touched; `whole` is its form over the tree (`--all`), or a
  * `cached` name of `lint:cached`. `plan` reads file content under `base`, the
- * folder holding the tree being judged.
+ * folder holding the tree being judged. A check with `off` is not run yet, and
+ * every run says why.
  */
 export const checks = {
   typecheck: {
@@ -89,6 +91,26 @@ export const checks = {
     plan: ({ projects }) =>
       projects.length === 0 ? undefined : ['node', 'scripts/typecheck-fast.mjs', ...projects],
     whole: { skip: "CI's typecheck job runs tsc -b on every project; it is the verdict" },
+  },
+  agreement: {
+    also: 'row 302 B: a shared meaning changes in every reader at once',
+    off: 'not turned on yet: its tests are red on HEAD (shape-fact, small-agreement-read-forms), W12 item 77 (e)',
+    plan: ({ touched, base }) => {
+      const tests = agreementFor({ touched, base })
+      return tests.length === 0
+        ? undefined
+        : [
+            'node',
+            bin.vitest,
+            'run',
+            '--project',
+            'unit',
+            ...tests,
+            `--maxWorkers=${WORKERS}`,
+            '--testTimeout=60000',
+          ]
+    },
+    whole: { skip: "CI's unit job runs every one of its tests" },
   },
   format: {
     also: 'AGENTS.md: format with pnpm format',
@@ -339,6 +361,10 @@ export const plan = ({ files, all = false, message, messages, base = root }) => 
   const steps = []
   const skipped = []
   for (const [name, check] of Object.entries(checks)) {
+    if (check.off !== undefined) {
+      skipped.push({ name, why: check.off })
+      continue
+    }
     if (check.kind === 'census') {
       if (check.optional && !existsSync(join(base, check.file))) {
         skipped.push({ name, why: `${check.file} does not exist yet` })

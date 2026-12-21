@@ -7,9 +7,48 @@ const docs = '../design-docs-check.mjs'
 const attribute = '../rules-attribute.mjs'
 const message = '../commit-message-check.mjs'
 const tree = '../rules-tree.mjs'
+const agreement = '../agreement.mjs'
 const tests = ['scripts/test/rules.test.ts']
 
 export default [
+  {
+    name: 'the agreement check runs a hand-kept part of its tests',
+    edits: [{ file: agreement, find: '|step-readers|', replace: '|step-readers-conformance|' }],
+    tests,
+  },
+  {
+    name: 'the agreement check runs only when a test of it is touched',
+    edits: [
+      {
+        file: agreement,
+        find: '  const files = new Set(entries)\n  for (const file of files) {',
+        replace: '  const files = new Set(entries)\n  for (const file of []) {',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the agreement check counts what a type import names as loaded',
+    edits: [{ file: agreement, find: '(?!type\\b)', replace: '' }],
+    tests,
+  },
+  {
+    name: 'the agreement check loses what the package exports',
+    edits: [
+      { file: agreement, find: 'return exported.get(specifier)', replace: 'return undefined' },
+    ],
+    tests,
+  },
+  {
+    name: 'the agreement check takes every core',
+    edits: [{ file: gate, find: '            `--maxWorkers=${WORKERS}`,\n', replace: '' }],
+    tests,
+  },
+  {
+    name: 'a check that is off runs',
+    edits: [{ file: gate, find: 'if (check.off !== undefined) {', replace: 'if (false) {' }],
+    tests,
+  },
   {
     name: 'a rule of the plan missing from the table',
     edits: [

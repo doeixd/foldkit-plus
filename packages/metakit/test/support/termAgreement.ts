@@ -30,7 +30,7 @@
  */
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
-import { Effect, Option, Result, Schema, SchemaAST } from 'effect'
+import { Effect, Option, Result, Schema, SchemaAST, Struct } from 'effect'
 import { Expr, Node, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import * as Artifact from '@doeixd/metakit/artifact'
@@ -61,18 +61,21 @@ import { scalarColumn, type Family, type SmallTerm } from './smallTerms.js'
 
 type Env = Readonly<Record<string, unknown>>
 
-/** The readers of a term this asks, each by the name its findings carry. */
-export const termReaders = [
-  'loaded, prepared',
-  'loaded, received',
-  'Compile.expr',
-  'residualize',
-  'judge',
-  'Abstract.checkInvariant',
-  'Prove.invariant',
-  'SQLite',
-  'Postgres',
-] as const
+/**
+ * The readers of a term this asks, each by the name its findings carry, in the
+ * parts a long sweep is split into: one test file asks one part, so they run at
+ * once, and each part still finds its readers' known cases and an answer of each.
+ */
+export const termReaders = {
+  evaluators: ['loaded, prepared', 'loaded, received', 'Compile.expr', 'residualize', 'judge'],
+  provers: ['Abstract.checkInvariant', 'Prove.invariant'],
+  databases: ['SQLite', 'Postgres'],
+} as const
+
+export type TermReaders = keyof typeof termReaders
+
+/** Every part, for a sweep one file runs whole. */
+export const everyReader = Struct.keys(termReaders)
 
 /** How long the solver may spend on one goal: short on every push, the slice's two seconds nightly. */
 export interface TermScope extends Scope {
@@ -428,25 +431,165 @@ const replay = (
   bump(result.declines, reader)
 }
 
-/** Asks every reader of every term of `family` at every environment of its size, against the reference. */
+/** Asks the loaded, compiled, residual and judged forms of one term at every environment, against the reference. */
+const askEvaluators = async (
+  result: Tally,
+  family: Family,
+  each: SmallTerm,
+  label: string,
+  envs: ReadonlyArray<Env>,
+  inDomain: (each: unknown) => boolean,
+): Promise<void> => {
+  const isAdmitted = Schema.is(family.env)
+  const first = Object.keys(family.env.fields)[0]
+  const expr = Expr.fromNode<unknown, unknown>(each.node)
+  const found = (reader: string, env: Env, want: unknown, got: Answer) =>
+    compare(result, { reader, label, at: env, admitted: isAdmitted(env), want: value(want), got })
+
+  // The loaded term, as built and as received as JSON.
+  const prepare = (made: Expr.Expr<unknown, unknown>) =>
+    Effect.runPromise(Effect.result(Interpreter.prepare(made)))
+  const receive = async () => {
+    const encoded = await Effect.runPromise(Effect.result(Artifact.encodeExpr(expr)))
+    if (Result.isFailure(encoded)) return Result.fail(encoded.failure)
+    const decoded = await Effect.runPromise(
+      Effect.result(
+        Artifact.decodeExpr(JSON.parse(JSON.stringify(encoded.success)), {
+          env: family.env.fields,
+          result: Schema.Unknown,
+        }),
+      ),
+    )
+    if (Result.isFailure(decoded)) return Result.fail(decoded.failure)
+    return prepare(Expr.fromNode(decoded.success.node))
+  }
+  const loaded = [
+    ['loaded, prepared', await prepare(expr)],
+    ['loaded, received', await receive()],
+  ] as const
+  for (const [reader, made] of loaded) if (Result.isFailure(made)) bump(result.declines, reader)
+
+  // The compiled term, and what nothing known leaves.
+  const compiled = attempt(() => Compile.expr(expr))
+  if (Result.isFailure(compiled)) bump(result.declines, 'Compile.expr')
+  const nothingKnown = Expr.residualize(expr, {})
+
+  for (const env of envs) {
+    result.runs++
+    const want = reference(each.node, env)
+    const inside = inDomain(env)
+    if (!inside && !(Node.isRefusal(want) && want.at === 'path')) {
+      result.excluded++
+      continue
+    }
+    for (const [reader, made] of loaded)
+      if (Result.isSuccess(made))
+        found(
+          reader,
+          env,
+          want,
+          answered(() => value(made.success.evaluateSync(env))),
+        )
+
+    // A page holds an `Option` only where its Schema declares one.
+    if (Result.isSuccess(compiled) && (toHeldOptions(env) === env || inside))
+      found(
+        'Compile.expr',
+        env,
+        Node.isRefusal(want) ? want : toHeldOptions(want),
+        answered(() => value(fromCompiled(compiled.success(toHeldOptions(env))))),
+      )
+    else if (Result.isSuccess(compiled)) bump(result.declines, 'Compile.expr')
+
+    const partials: ReadonlyArray<readonly [string, Env]> = [
+      ['nothing', {}],
+      // A key the environment leaves out is not known to be anything.
+      ...(first === undefined || !Object.hasOwn(env, first)
+        ? []
+        : [[first, { [first]: env[first] }] as const]),
+      ['everything', env],
+    ]
+    for (const [known, partial] of partials) {
+      const residual = known === 'nothing' ? nothingKnown : Expr.residualize(expr, partial)
+      found(
+        'residualize',
+        env,
+        want,
+        answered(() => value(reference(residual.node, env))),
+      )
+      if (!each.predicate) continue
+      const verdict = Expr.judge(Expr.fromNode<unknown, boolean | null>(each.node), partial)
+      if (Verdict.isUnknown(verdict)) {
+        bump(result.declines, 'judge')
+        continue
+      }
+      const holds = Verdict.isTrue(verdict)
+        ? want === true
+        : Option.match(verdict.witness, {
+            onNone: () => want === false || want === null,
+            onSome: refusal => sameAnswer(refusal, want),
+          })
+      found(
+        'judge',
+        env,
+        want,
+        holds ? value(want) : claimed(`${verdict._tag} with ${known} known`),
+      )
+    }
+  }
+}
+
+/** Replays each verdict of the provers on one term: a True at every environment in the domain, a False at its witness. */
+const askProvers = async (
+  result: Tally,
+  family: Family,
+  each: SmallTerm,
+  label: string,
+  scope: TermScope,
+  covered: ReadonlyArray<Env>,
+  inDomain: (each: unknown) => boolean,
+): Promise<void> => {
+  for (const goal of goalsOf(each)) {
+    const goalExpr = Expr.fromNode<unknown, boolean | null>(goal)
+    replay(
+      result,
+      'Abstract.checkInvariant',
+      label,
+      goal,
+      Abstract.checkInvariant(family.env, goalExpr),
+      covered,
+      inDomain,
+    )
+    replay(
+      result,
+      'Prove.invariant',
+      label,
+      goal,
+      await Effect.runPromise(Prove.invariant(family.env, goalExpr, { timeoutMs: scope.proveMs })),
+      covered,
+      inDomain,
+    )
+  }
+}
+
+/** Asks the readers in `parts` of every term of `family` at every environment of its size, against the reference. */
 const askFamily = async (
   result: Tally,
   family: Family,
   scope: TermScope,
   databases: ReadonlyArray<Database>,
+  parts: ReadonlyArray<TermReaders>,
 ): Promise<void> => {
   const all = smallValues(family.env, family.valueSize)
   const envs = all.filter(isRecord)
   result.untyped += all.length - envs.length
   const inDomain = covers(family.env)
-  const isAdmitted = Schema.is(family.env)
   const covered = envs.filter(env => inDomain(env))
-  const first = Object.keys(family.env.fields)[0]
 
   // SQL's tables, once per family.
   const columns = columnsOf(family.env.ast, [])
   const tables = new Map<Database, ReadonlyArray<Row>>()
-  if (Option.isSome(columns))
+  if (parts.includes('databases') && Option.isSome(columns))
     for (const db of databases) {
       const rows = await table(db, columns.value, covered)
       result.untyped += covered.length - rows.length
@@ -456,146 +599,42 @@ const askFamily = async (
   for (const each of family.terms) {
     result.steps++
     const label = `${family.label} ${each.label}`
-    const expr = Expr.fromNode<unknown, unknown>(each.node)
-    const found = (reader: string, env: Env, want: unknown, got: Answer) =>
-      compare(result, { reader, label, at: env, admitted: isAdmitted(env), want: value(want), got })
+    if (parts.includes('evaluators'))
+      await askEvaluators(result, family, each, label, envs, inDomain)
 
-    // The loaded term, as built and as received as JSON.
-    const prepare = (made: Expr.Expr<unknown, unknown>) =>
-      Effect.runPromise(Effect.result(Interpreter.prepare(made)))
-    const receive = async () => {
-      const encoded = await Effect.runPromise(Effect.result(Artifact.encodeExpr(expr)))
-      if (Result.isFailure(encoded)) return Result.fail(encoded.failure)
-      const decoded = await Effect.runPromise(
-        Effect.result(
-          Artifact.decodeExpr(JSON.parse(JSON.stringify(encoded.success)), {
-            env: family.env.fields,
-            result: Schema.Unknown,
-          }),
-        ),
-      )
-      if (Result.isFailure(decoded)) return Result.fail(decoded.failure)
-      return prepare(Expr.fromNode(decoded.success.node))
-    }
-    const loaded = [
-      ['loaded, prepared', await prepare(expr)],
-      ['loaded, received', await receive()],
-    ] as const
-    for (const [reader, made] of loaded) if (Result.isFailure(made)) bump(result.declines, reader)
-
-    // The compiled term, and what nothing known leaves.
-    const compiled = attempt(() => Compile.expr(expr))
-    if (Result.isFailure(compiled)) bump(result.declines, 'Compile.expr')
-    const nothingKnown = Expr.residualize(expr, {})
-
-    for (const env of envs) {
-      result.runs++
-      const want = reference(each.node, env)
-      const inside = inDomain(env)
-      if (!inside && !(Node.isRefusal(want) && want.at === 'path')) {
-        result.excluded++
-        continue
-      }
-      for (const [reader, made] of loaded)
-        if (Result.isSuccess(made))
-          found(
-            reader,
-            env,
-            want,
-            answered(() => value(made.success.evaluateSync(env))),
-          )
-
-      // A page holds an `Option` only where its Schema declares one.
-      if (Result.isSuccess(compiled) && (toHeldOptions(env) === env || inside))
-        found(
-          'Compile.expr',
-          env,
-          Node.isRefusal(want) ? want : toHeldOptions(want),
-          answered(() => value(fromCompiled(compiled.success(toHeldOptions(env))))),
-        )
-      else if (Result.isSuccess(compiled)) bump(result.declines, 'Compile.expr')
-
-      const partials: ReadonlyArray<readonly [string, Env]> = [
-        ['nothing', {}],
-        // A key the environment leaves out is not known to be anything.
-        ...(first === undefined || !Object.hasOwn(env, first)
-          ? []
-          : [[first, { [first]: env[first] }] as const]),
-        ['everything', env],
-      ]
-      for (const [known, partial] of partials) {
-        const residual = known === 'nothing' ? nothingKnown : Expr.residualize(expr, partial)
-        found(
-          'residualize',
-          env,
-          want,
-          answered(() => value(reference(residual.node, env))),
-        )
-        if (!each.predicate) continue
-        const verdict = Expr.judge(Expr.fromNode<unknown, boolean | null>(each.node), partial)
-        if (Verdict.isUnknown(verdict)) {
-          bump(result.declines, 'judge')
-          continue
-        }
-        const holds = Verdict.isTrue(verdict)
-          ? want === true
-          : Option.match(verdict.witness, {
-              onNone: () => want === false || want === null,
-              onSome: refusal => sameAnswer(refusal, want),
-            })
-        found(
-          'judge',
-          env,
-          want,
-          holds ? value(want) : claimed(`${verdict._tag} with ${known} known`),
-        )
-      }
-    }
-
-    // The provers: each True replayed at every environment in the domain, each False at its witness.
-    for (const goal of goalsOf(each)) {
-      const goalExpr = Expr.fromNode<unknown, boolean | null>(goal)
-      replay(
-        result,
-        'Abstract.checkInvariant',
-        label,
-        goal,
-        Abstract.checkInvariant(family.env, goalExpr),
-        covered,
-        inDomain,
-      )
-      replay(
-        result,
-        'Prove.invariant',
-        label,
-        goal,
-        await Effect.runPromise(
-          Prove.invariant(family.env, goalExpr, { timeoutMs: scope.proveMs }),
-        ),
-        covered,
-        inDomain,
-      )
-    }
+    if (parts.includes('provers'))
+      await askProvers(result, family, each, label, scope, covered, inDomain)
 
     for (const [db, rows] of tables)
       if (rows.length > 0) await askSql(result, db, label, each, rows)
   }
 }
 
-/** Sweeps every family of a row within `scope`, and gives the verdict: complete within scope, or the first unknown disagreements. */
+/** Sweeps every family of a row within `scope` with the readers in `parts`, and gives the verdict: complete within scope, or the first unknown disagreements. */
 export const sweepTerms = async (
   row: string,
   scope: TermScope,
   families: ReadonlyArray<Family>,
   known: ReadonlyArray<Known>,
+  parts: ReadonlyArray<TermReaders> = everyReader,
 ): Promise<void> => {
+  const readers: ReadonlyArray<string> = parts.flatMap(part => termReaders[part])
   const started = performance.now()
   const result = tally()
-  const { databases, close } = await openDatabases()
+  const { databases, close } = parts.includes('databases')
+    ? await openDatabases()
+    : { databases: [], close: async () => {} }
   try {
-    for (const family of families) await askFamily(result, family, scope, databases)
+    for (const family of families) await askFamily(result, family, scope, databases, parts)
   } finally {
     await close()
   }
-  expectAgreement(row, scope, result, performance.now() - started, known, termReaders)
+  expectAgreement(
+    row,
+    scope,
+    result,
+    performance.now() - started,
+    known.filter(each => each.readers.some(reader => readers.includes(reader))),
+    readers,
+  )
 }

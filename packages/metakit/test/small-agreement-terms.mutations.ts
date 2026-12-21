@@ -5,7 +5,10 @@
  * its own copy, where its cell names one), each killed by the agreement on
  * every small input for that row (W12 item 74's done-when).
  */
-const readForms = ['packages/metakit/test/small-agreement-read-forms.test.ts']
+/** The read-forms test of the readers in `part`. */
+const readForms = (part: 'evaluators' | 'provers' | 'databases') => [
+  `packages/metakit/test/small-agreement-read-forms-${part}.test.ts`,
+]
 const refusal = ['packages/metakit/test/small-agreement-refusal.test.ts']
 const portability = ['packages/metakit/test/small-agreement-portability.test.ts']
 // The step readers whose own copy of refusal and its order is a step's (the
@@ -23,7 +26,7 @@ export default [
         replace: "  const leaf = safeHeldAt(current, 'storage')",
       },
     ],
-    tests: readForms,
+    tests: readForms('evaluators'),
   },
   {
     // A page holds plain data, so the compiled read's form matters where it opens an `Option`.
@@ -35,7 +38,7 @@ export default [
         replace: "const form: Node.HeldRead = 'exact'",
       },
     ],
-    tests: readForms,
+    tests: readForms('evaluators'),
   },
   {
     name: 'read forms: the loaded term reads a path without its forms',
@@ -46,7 +49,7 @@ export default [
         replace: 'if (forms !== undefined) return env => readSegments(env, segments)',
       },
     ],
-    tests: readForms,
+    tests: readForms('evaluators'),
   },
   {
     name: 'read forms: residualize looks a path up without its forms',
@@ -57,7 +60,7 @@ export default [
         replace: 'Option.match(lookupRead(env, { ...path, forms: undefined }, reads), {',
       },
     ],
-    tests: readForms,
+    tests: readForms('evaluators'),
   },
   {
     name: 'read forms: the judge looks a path up without its forms',
@@ -68,7 +71,7 @@ export default [
         replace: 'Option.getOrElse(lookupRead(env, { ...path, forms: undefined }, walk), () =>',
       },
     ],
-    tests: readForms,
+    tests: readForms('evaluators'),
   },
   {
     name: 'read forms: the abstract checker reads a field that may hold no value as always holding one',
@@ -79,7 +82,7 @@ export default [
         replace: '  const nullable = under || optional || admitsNullish',
       },
     ],
-    tests: readForms,
+    tests: readForms('provers'),
   },
   {
     name: 'read forms: the prover reads every field as holding a value, whatever its form',
@@ -91,7 +94,7 @@ export default [
           '  const absent = absentForms(Schema.Never.ast)\n  const kernel = absenceOf(ast)\n  const admitsNull = false',
       },
     ],
-    tests: readForms,
+    tests: readForms('provers'),
     survives:
       "the CI scope gives the solver 100 ms a goal, and Z3 answers none of these within it (a probe: 'Struct({ a: NullOr(Int) })', \"a has a value\" is Unknown at 100 ms, False with the witness a = null at 2 s); every True the prover gives here is Tier 3's, which reads absence through absenceOf. Owed: a kill at the nightly scope's 2 s",
   },
@@ -105,7 +108,7 @@ export default [
           "export const defaultColumn: ColumnName = segments => quoteIdent(segments.slice(-1).join('_'))",
       },
     ],
-    tests: readForms,
+    tests: readForms('databases'),
   },
 
   // Refusal and its order.

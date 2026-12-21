@@ -81,7 +81,7 @@ export default [
     ],
     tests: [
       'packages/metakit/test/prover-domain.test.ts',
-      'packages/metakit/test/small-agreement-read-forms.test.ts',
+      'packages/metakit/test/small-agreement-read-forms-provers.test.ts',
     ],
   },
   {

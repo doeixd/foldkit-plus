@@ -35,6 +35,7 @@ import {
   verdict,
 } from '../rules.mjs'
 import { outsideTree, whose as attributed } from '../rules-attribute.mjs'
+import { agreementFor, agreementTests, loadedBy } from '../agreement.mjs'
 import { CI_ONLY, REVIEW_ONLY, rules } from '../rules-table.mjs'
 import { mirror, pathsIndex, stagedIndex, treeOf, withoutGit } from '../rules-tree.mjs'
 
@@ -557,6 +558,101 @@ describe('a commit with nothing staged, and a change of thousands of files', () 
     const format = plan({ files }).steps.find(step => step.name === 'format')!
     expect(format.command).toEqual(['node', 'node_modules/oxfmt/bin/oxfmt', '--check'])
     expect(format.paths).toHaveLength(2500)
+  })
+})
+
+describe('the agreement check (row 302 B, rule 48)', () => {
+  test('runs every test comparing readers when a commit touches a file they load, and none otherwise', () => {
+    const tests = agreementTests(root)
+    expect(tests).toEqual(expect.arrayContaining(rules[48].ci?.tests ?? []))
+    expect(tests).toContain('packages/metakit/test/reader-agreement.test.ts')
+    const loads = (path: string) => agreementFor({ touched: ['docs/a.md', path], base: root })
+    for (const path of [
+      'packages/metakit/src/ops/eval.ts',
+      'packages/metakit/src/loweredStep.ts',
+      'packages/metakit/src/prove/transition.ts',
+      'packages/metakit/src/sqlLowering.ts',
+      'packages/metakit/test/support/smallTerms.ts',
+      'packages/metakit/test/spec-step.test.ts',
+      'packages/metakit/package.json',
+    ])
+      expect(loads(path), path).toEqual(tests)
+    for (const path of [
+      'packages/metakit/src/vite.ts',
+      'packages/metakit/test/file-size.test.ts',
+      'packages/entity/src/index.ts',
+    ])
+      expect(loads(path), path).toEqual([])
+  })
+
+  test('follows what a file loads: relative, exported and dynamic imports, not a type’s', () => {
+    const base = mkdtempSync(join(tmpdir(), 'agreement-'))
+    const write = (path: string, text: string) => {
+      mkdirSync(join(base, 'packages/metakit', path, '..'), { recursive: true })
+      writeFileSync(join(base, 'packages/metakit', path), text)
+    }
+    try {
+      write(
+        'package.json',
+        JSON.stringify({
+          name: '@x/kit',
+          exports: { './step': { 'foldkit-plus:source': './src/step.ts' } },
+        }),
+      )
+      write(
+        'test/spec-step.test.ts',
+        [
+          "import { it } from 'vitest'",
+          "import {\n  a,\n  type B,\n} from './support/a.js'",
+          "import * as Step from '@x/kit/step'",
+          "import type { T } from './support/types.js'",
+        ].join('\n'),
+      )
+      write('test/support/a.ts', "export * from './b.js'\nconst c = await import('./c.js')")
+      write('test/support/b.ts', "import './a.js'")
+      write('test/support/c.ts', '')
+      write('test/support/types.ts', '')
+      write('src/step.ts', "export { x } from './run.js'")
+      write('src/run.ts', '')
+      write('src/unread.ts', '')
+      expect(agreementTests(base)).toEqual(['packages/metakit/test/spec-step.test.ts'])
+      expect(
+        [...loadedBy(base, agreementTests(base))]
+          .map(path => path.slice('packages/metakit/'.length))
+          .sort(),
+      ).toEqual([
+        'package.json',
+        'src/run.ts',
+        'src/step.ts',
+        'test/spec-step.test.ts',
+        'test/support/a.ts',
+        'test/support/b.ts',
+        'test/support/c.ts',
+      ])
+    } finally {
+      rmSync(base, { recursive: true, force: true })
+    }
+  })
+
+  test('runs its tests on a fixed number of workers', () => {
+    const tests = agreementTests(root)
+    const command = checks.agreement.plan({
+      touched: ['packages/metakit/src/ops/eval.ts'],
+      base: root,
+    })
+    expect(command).toEqual(expect.arrayContaining([...tests, '--maxWorkers=5']))
+    expect(checks.agreement.plan({ touched: ['docs/a.md'], base: root })).toBeUndefined()
+  })
+
+  test('a check that is off is skipped, and says why', () => {
+    const { steps, skipped } = plan({
+      files: [{ path: 'packages/metakit/src/ops/eval.ts', exists: true }],
+    })
+    const off = Object.entries(checks).filter(([, check]) => 'off' in check)
+    for (const [name] of off) {
+      expect(steps.map(step => step.name)).not.toContain(name)
+      expect(skipped.find(skip => skip.name === name)?.why).toMatch(/item \d+/)
+    }
   })
 })
 
