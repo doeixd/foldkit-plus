@@ -1,0 +1,271 @@
+/**
+ * What a Schema says of a place, as `docs/semantics.md` ("No value" and
+ * "Reading what was written") states it: which of the four ways to hold no
+ * value the place has, how a held value reads, and what a write stores there.
+ *
+ * Part of the specification step (`./step.ts`). It is written from that page
+ * alone and imports nothing of MetaKit: Effect's Schema answers every question
+ * about a Schema.
+ */
+import { Option, Result, Schema, SchemaAST } from 'effect'
+
+/** The Schemas a place may have: one, or one for each union member that declares it. */
+export type Place = ReadonlyArray<SchemaAST.AST>
+
+/** A question `semantics.md` does not answer, met by a run: thrown, so the document is fixed and not guessed at. */
+export class DocumentSilent extends Error {
+  override readonly name = 'DocumentSilent'
+}
+
+/** Whether Effect's parser takes `value` as one of `ast`'s, on the type side. */
+export const admits = (ast: SchemaAST.AST, value: unknown): boolean =>
+  Schema.is(Schema.make<Schema.Codec<unknown>>(SchemaAST.toType(ast)))(value)
+
+/** Every member of the unions `place` is made of, on the type side. */
+const membersOf = (place: Place): Place =>
+  place.flatMap(ast => {
+    const type = SchemaAST.toType(ast)
+    return SchemaAST.isUnion(type) ? membersOf(type.types) : [type]
+  })
+
+/** The Schema inside an `Option`'s, where `ast` declares one. */
+const insideOption = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> => {
+  if (!SchemaAST.isDeclaration(ast)) return Option.none()
+  const { representation } = { ...ast.annotations }
+  const isOption =
+    typeof representation === 'object' &&
+    representation !== null &&
+    Reflect.get(representation, 'id') === 'effect/schema/Option'
+  return isOption ? Option.fromUndefinedOr(ast.typeParameters[0]) : Option.none()
+}
+
+const insidesOf = (place: Place): Place =>
+  membersOf(place).flatMap(ast => Option.toArray(insideOption(ast)))
+
+const besideOptions = (place: Place): Place =>
+  membersOf(place).filter(ast => Option.isNone(insideOption(ast)))
+
+/** The structs and records a value at `place` may be. */
+export const structsOf = (place: Place): ReadonlyArray<SchemaAST.Objects> =>
+  membersOf(place).filter(SchemaAST.isObjects)
+
+export const fieldOf = (struct: SchemaAST.Objects, name: string): Option.Option<SchemaAST.AST> =>
+  Option.fromUndefinedOr(struct.propertySignatures.find(each => each.name === name)?.type)
+
+/** The place `name` is under `place`: a declared field, else a record's entry. */
+export const placeUnder = (place: Place, name: string): Place =>
+  [...structsOf(place), ...structsOf(insidesOf(place))].flatMap(struct =>
+    Option.match(fieldOf(struct, name), {
+      onNone: () => struct.indexSignatures.map(each => each.type),
+      onSome: type => [type],
+    }),
+  )
+
+/** One step into a stored value: a declared field, a position, or a record's key. */
+export type Segment =
+  | { readonly _tag: 'Field'; readonly name: string }
+  | { readonly _tag: 'Index'; readonly index: number }
+  | { readonly _tag: 'Key'; readonly key: string }
+
+export const segmentIn = (container: SchemaAST.AST, key: PropertyKey): Segment => {
+  if (SchemaAST.isArrays(container)) return { _tag: 'Index', index: Number(key) }
+  const name = String(key)
+  return SchemaAST.isObjects(container) && Option.isSome(fieldOf(container, name))
+    ? { _tag: 'Field', name }
+    : { _tag: 'Key', key: name }
+}
+
+// --- Reading ---
+
+/** What a read of a held value gives, or that it met an `Option` its Schema does not declare. */
+export type Read = Result.Result<unknown, 'undeclared Option'>
+
+/**
+ * A held value as a term reads it: each of the four absences as null, a
+ * declared `Option` by what it holds, `-0` as `0`. `Option.none()` stands for
+ * a path that carries no Schema.
+ */
+export const readHeld = (place: Option.Option<Place>, held: unknown): Read => {
+  if (held === undefined || held === null) return Result.succeed(null)
+  if (Option.isOption(held)) {
+    if (Option.exists(place, each => insidesOf(each).length === 0))
+      return Result.fail('undeclared Option')
+    return Result.succeed(
+      Option.match(held, {
+        onNone: () => null,
+        onSome: value => (value === 0 ? 0 : (value ?? null)),
+      }),
+    )
+  }
+  return Result.succeed(held === 0 ? 0 : held)
+}
+
+export const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) && !Option.isOption(value)
+
+/**
+ * Where `held`, which `ast` admits, is not in its declared form: an `Option`
+ * stands where a plain object, list or field of one is declared. Effect's
+ * parser takes any object for a struct whose keys may all be left out.
+ */
+export const outOfForm = (
+  ast: SchemaAST.AST,
+  held: unknown,
+): Option.Option<ReadonlyArray<Segment>> => {
+  const members = membersOf([ast])
+  if (Option.isOption(held)) {
+    const isDeclared = members.some(
+      each =>
+        Option.isSome(insideOption(each)) || (!SchemaAST.isObjects(each) && admits(each, held)),
+    )
+    return isDeclared ? Option.none() : Option.some([])
+  }
+  const member = members.find(each => admits(each, held))
+  if (member === undefined) return Option.none()
+  const parts: ReadonlyArray<readonly [string | number, unknown, Place]> = Array.isArray(held)
+    ? SchemaAST.isArrays(member)
+      ? held.map(
+          (each: unknown, at) =>
+            [at, each, member.elements.slice(at, at + 1).concat(member.rest.slice(0, 1))] as const,
+        )
+      : []
+    : isRecord(held)
+      ? Object.entries(held).map(
+          ([name, each]) => [name, each, placeUnder([member], name)] as const,
+        )
+      : []
+  return Option.firstSomeOf(
+    parts.map(([key, each, place]) =>
+      place[0] === undefined
+        ? Option.none()
+        : Option.map(outOfForm(place[0], each), at => [segmentIn(member, key), ...at]),
+    ),
+  )
+}
+
+/** What `name` holds in `held`: nothing where the key is left out, or where `held` has no keys. */
+export const ownOf = (held: unknown, name: string): Option.Option<unknown> =>
+  isRecord(held) && Object.hasOwn(held, name) ? Option.some(held[name]) : Option.none()
+
+/** The value at `segments` of `held`, opened at every position; a step into nothing is null. */
+export const readAt = (
+  place: Option.Option<Place>,
+  held: unknown,
+  segments: ReadonlyArray<string>,
+): Read => {
+  const [name, ...rest] = segments
+  return Result.flatMap(readHeld(place, held), value =>
+    name === undefined
+      ? Result.succeed(value)
+      : readAt(
+          Option.map(place, each => placeUnder(each, name)),
+          Option.getOrNull(ownOf(value, name)),
+          rest,
+        ),
+  )
+}
+
+// --- Writing ---
+
+/** What a write leaves at a place: a value, or the key left out (`Option.none()`). */
+export type Stored = Option.Option<unknown>
+
+/**
+ * What a write of `null` stores: the form the place holds, where its Schema
+ * admits that form, else the first it admits of a none, a `null`, the key left
+ * out and a held `undefined`. Fails where the place holds no absence.
+ */
+const holdNull = (place: Place, held: Stored): Result.Result<Stored, 'no absence'> => {
+  const isNone = (value: unknown) => Option.isOption(value) && Option.isNone(value)
+  const forms: ReadonlyArray<{
+    readonly stored: Stored
+    readonly admitted: boolean
+    readonly isHeld: boolean
+  }> = [
+    {
+      stored: Option.some(Option.none()),
+      admitted: insidesOf(place).length > 0,
+      isHeld: Option.exists(held, isNone),
+    },
+    {
+      stored: Option.some(null),
+      admitted: place.some(ast => admits(ast, null)),
+      isHeld: Option.exists(held, value => value === null),
+    },
+    {
+      stored: Option.none(),
+      admitted: place.some(SchemaAST.isOptional),
+      isHeld: Option.isNone(held),
+    },
+    {
+      stored: Option.some(undefined),
+      admitted: place.some(ast => admits(ast, undefined)),
+      isHeld: Option.exists(held, value => value === undefined),
+    },
+  ]
+  const admitted = forms.filter(form => form.admitted)
+  const chosen = admitted.find(form => form.isHeld) ?? admitted[0]
+  return chosen === undefined ? Result.fail('no absence') : Result.succeed(chosen.stored)
+}
+
+/** `value` with only the fields `ast` declares, at every depth: an undeclared key is never stored. */
+const declaredOnly = (ast: SchemaAST.AST, value: unknown): unknown => {
+  if (SchemaAST.isArrays(ast) && Array.isArray(value))
+    return value.map((each: unknown, at) => {
+      const element = ast.elements[at] ?? ast.rest[0]
+      return element === undefined ? each : holdValue([element], each, Option.none())
+    })
+  if (!SchemaAST.isObjects(ast) || !isRecord(value)) return value
+  const entries = Object.entries(value).flatMap(([name, each]) => {
+    const type = Option.orElse(fieldOf(ast, name), () =>
+      Option.fromUndefinedOr(ast.indexSignatures[0]?.type),
+    )
+    return Option.toArray(
+      Option.map(type, found => [name, holdValue([found], each, Option.none())] as const),
+    )
+  })
+  return Object.fromEntries(entries)
+}
+
+/** The value, held by the first of `place`'s members that admits it so. */
+const heldBy = (place: Place, value: unknown): Option.Option<unknown> =>
+  Option.fromUndefinedOr(
+    place
+      .map(ast => ({ ast, stored: declaredOnly(ast, value) }))
+      .find(({ ast, stored }) => admits(ast, stored)),
+  ).pipe(Option.map(({ stored }) => stored))
+
+/**
+ * What a write of a value stores: inside an `Option` where only that admits
+ * it, as it is where only another member does, and where both do in the form
+ * the place holds. A value no member admits is stored for the check of the
+ * whole state to refuse.
+ */
+const holdValue = (place: Place, value: unknown, held: Stored): unknown => {
+  if (value === null || value === undefined) return value
+  const inside = insidesOf(place)
+  // A part of a value already held in its place's form.
+  if (inside.length > 0 && Option.isOption(value))
+    return Option.map(value, each => holdValue(inside, each, Option.none()))
+  const beside = besideOptions(place)
+  const some = heldBy(inside, value)
+  const bare = heldBy(beside, value)
+  if (Option.isSome(some) && Option.isSome(bare)) {
+    if (Option.isNone(held))
+      throw new DocumentSilent('a value two members admit, written where the place holds nothing')
+    return Option.isOption(held.value) ? Option.some(some.value) : bare.value
+  }
+  if (Option.isSome(some)) return Option.some(some.value)
+  if (Option.isSome(bare)) return bare.value
+  return beside.length === 0 ? Option.some(value) : value
+}
+
+/** What writing `value` stores at `place`, which holds `held` now; fails for a null no absence of the place takes. */
+export const holdWritten = (
+  place: Place,
+  value: unknown,
+  held: Stored,
+): Result.Result<Stored, 'no absence'> =>
+  value === null
+    ? holdNull(place, held)
+    : Result.succeed(Option.some(holdValue(place, value, held)))

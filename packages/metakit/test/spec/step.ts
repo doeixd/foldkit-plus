@@ -1,0 +1,312 @@
+/**
+ * The specification step (W12 item 78 (b), row 294 C): a second
+ * implementation of what `docs/semantics.md` §6 says a step does, compared
+ * with `Transition.step` on every small input by `../spec-step.test.ts`.
+ *
+ * Every reader of MetaKit reads one kernel, so a wrong answer there is wrong
+ * in all of them and they agree. This is what does not agree with it. It is
+ * worth that only while it is independent: it was written from the document,
+ * not from the reference, it imports MetaKit's types and none of its values,
+ * and `seams-map.test.ts` fails where it imports a kernel module. Where the
+ * two differ, one of them or the document is wrong; the reference is never
+ * the reason to change this.
+ *
+ * It covers plain data. How a value is read once, and what a copy refuses to
+ * rebuild (a getter, a proxy, a class instance), is another row of the seam
+ * map. There is no cache and nothing is worked out ahead.
+ */
+import type { Node, TransitionDef } from '@doeixd/metakit'
+import { Equal, Option, Result, Schema, SchemaAST, SchemaIssue } from 'effect'
+import { evaluate, NotSpecified, Refused, type Evaluated } from './evaluate.js'
+import {
+  fieldOf,
+  holdWritten,
+  isRecord,
+  outOfForm,
+  ownOf,
+  placeUnder,
+  segmentIn,
+  structsOf,
+  type Place,
+  type Segment,
+  type Stored,
+} from './held.js'
+
+type Target = ReadonlyArray<string>
+
+/** What owes the check that failed: a write, or the selection of the Schema's place. */
+export type Origin =
+  | { readonly _tag: 'Write'; readonly target: Target }
+  | { readonly _tag: 'Selection'; readonly place: ReadonlyArray<Segment> }
+
+/** Why a step refuses, by the name of the stage that refused. */
+export type SpecWhy =
+  | { readonly _tag: 'Input' }
+  | { readonly _tag: 'Supplied' }
+  | { readonly _tag: 'State'; readonly at: ReadonlyArray<Segment> }
+  | { readonly _tag: 'Guard'; readonly answer: false | null }
+  | { readonly _tag: 'GuardRefused'; readonly refusal: Refused }
+  | { readonly _tag: 'Evaluation'; readonly refusal: Refused }
+  | { readonly _tag: 'Unwritable'; readonly target: Target }
+  | { readonly _tag: 'Invalid'; readonly at: ReadonlyArray<Segment>; readonly origin: Origin }
+
+export interface SpecStepped {
+  readonly state: unknown
+  readonly emitted: ReadonlyArray<unknown>
+  /** Whether the writes changed nothing, so the step gives back the state it was given. */
+  readonly isUnchanged: boolean
+}
+
+type Stage<A> = Result.Result<A, SpecWhy>
+
+const fieldsOf = (target: Target): ReadonlyArray<Segment> =>
+  target.map(name => ({ _tag: 'Field', name }))
+
+// --- Where a value fails its Schema ---
+
+/** Two segments under one node: names by their text in code-unit order, positions by number. */
+const comesBefore = (left: Segment, right: Segment): boolean => {
+  if (left._tag === 'Index' && right._tag === 'Index') return left.index < right.index
+  const text = (each: Segment) =>
+    each._tag === 'Index' ? '' : each._tag === 'Field' ? each.name : each.key
+  return text(left) < text(right)
+}
+
+const least = (places: ReadonlyArray<ReadonlyArray<Segment>>): ReadonlyArray<Segment> =>
+  places.reduce((left, right) => {
+    const at = left.findIndex((each, index) => !Equal.equals(each, right[index]))
+    const [mine, other] = [left[at], right[at]]
+    return mine !== undefined && other !== undefined && comesBefore(other, mine) ? right : left
+  })
+
+/** The place a parse failed: an `Option`, and a union no member of which matched, at its own place. */
+const failingPlace = (issue: SchemaIssue.Issue): ReadonlyArray<Segment> => {
+  if (issue._tag !== 'Composite' || SchemaAST.isDeclaration(issue.ast)) return []
+  return least(
+    issue.issues.map(part =>
+      part._tag === 'Pointer'
+        ? [...part.path.map(key => segmentIn(issue.ast, key)), ...failingPlace(part.issue)]
+        : [],
+    ),
+  )
+}
+
+/** The place `value` fails `schema` at, where it does: by Effect's parse, else by the declared form of what it took. */
+const failsAt = (schema: Schema.Top, value: unknown): Option.Option<ReadonlyArray<Segment>> =>
+  Result.match(
+    Schema.decodeUnknownResult(Schema.make<Schema.Codec<unknown>>(SchemaAST.toType(schema.ast)), {
+      errors: 'all',
+    })(value),
+    {
+      onSuccess: () => outOfForm(schema.ast, value),
+      onFailure: ({ issue }) => Option.some(failingPlace(issue)),
+    },
+  )
+
+// --- The Schemas a step keeps ---
+
+interface Owner {
+  readonly schema: Schema.Top
+  readonly at: Target
+}
+
+/** The first Schema `state` fails, in the order kept, and where; one at a place that holds no value is owed nothing. */
+const firstFailure = (
+  owners: ReadonlyArray<Owner>,
+  state: unknown,
+): Option.Option<{ readonly owner: Owner; readonly at: ReadonlyArray<Segment> }> =>
+  Option.firstSomeOf(
+    owners.map(owner => {
+      const held = owner.at.reduce<Stored>(
+        (value, name) => Option.flatMap(value, each => ownOf(each, name)),
+        Option.some(state),
+      )
+      if (owner.at.length > 0 && !Option.exists(held, each => each !== null && each !== undefined))
+        return Option.none()
+      return Option.map(failsAt(owner.schema, Option.getOrUndefined(held)), at => ({
+        owner,
+        at: [...fieldsOf(owner.at), ...at],
+      }))
+    }),
+  )
+
+// --- Writes ---
+
+interface Write {
+  readonly target: Target
+  readonly value: unknown
+}
+
+const literalOf = (struct: SchemaAST.Objects, name: string): Option.Option<unknown> =>
+  Option.flatMap(fieldOf(struct, name), type =>
+    SchemaAST.isLiteral(type) ? Option.some(type.literal) : Option.none(),
+  )
+
+/** The field that tells `structs` apart: one each declares as a literal of its own, `_tag` where several would do. */
+const tagOf = (structs: ReadonlyArray<SchemaAST.Objects>): Option.Option<string> => {
+  const names = (structs[0]?.propertySignatures ?? [])
+    .map(each => String(each.name))
+    .filter(name => {
+      const literals = structs.flatMap(each => Option.toArray(literalOf(each, name)))
+      return literals.length === structs.length && new Set(literals).size === structs.length
+    })
+  return Option.fromUndefinedOr(names.find(name => name === '_tag') ?? names[0])
+}
+
+/**
+ * Whether the variant the state holds before the step takes a write to
+ * `target`: at each union of structs on the way, the member held declares the
+ * field, and a write of the tag alone writes the tag held.
+ */
+const variantTakes = (place: Place, before: unknown, { target, value }: Write): boolean => {
+  const [name, ...rest] = target
+  if (name === undefined || !isRecord(before)) return true
+  const structs = structsOf(place)
+  const tag = structs.length > 1 ? tagOf(structs) : Option.none()
+  const held = Option.flatMap(tag, each => ownOf(before, each))
+  if (rest.length === 0 && Option.contains(tag, name)) return Option.contains(held, value)
+  const lacksField = structs.some(
+    each => Option.isNone(fieldOf(each, name)) && each.indexSignatures.length === 0,
+  )
+  if (structs.length > 1 && lacksField) {
+    const member = structs.find(each =>
+      Option.exists(tag, field => Equal.equals(literalOf(each, field), held)),
+    )
+    if (member === undefined || Option.isNone(fieldOf(member, name))) return false
+  }
+  return variantTakes(placeUnder(place, name), Option.getOrUndefined(ownOf(before, name)), {
+    target: rest,
+    value,
+  })
+}
+
+/** `held` with `target` holding `stored`, or a refusal by the check it fails. */
+const put = (
+  place: Place,
+  held: unknown,
+  write: Write,
+  target: Target,
+): Stage<Readonly<Record<string, unknown>>> => {
+  const [name, ...rest] = target
+  // Nothing is written inside an `Option` or under a field that holds no value.
+  if (name === undefined || !isRecord(held))
+    return Result.fail({ _tag: 'Unwritable', target: write.target })
+  const under = placeUnder(place, name)
+  const now = ownOf(held, name)
+  const left: Stage<Stored> =
+    rest.length > 0
+      ? Result.map(put(under, Option.getOrUndefined(now), write, rest), Option.some)
+      : Result.mapError(holdWritten(under, write.value, now), () => ({
+          _tag: 'Invalid',
+          at: fieldsOf(write.target),
+          origin: { _tag: 'Write', target: write.target },
+        }))
+  return Result.map(left, stored => {
+    const others = Object.entries(held).filter(([key]) => key !== name)
+    return Object.fromEntries([
+      ...others,
+      ...Option.toArray(Option.map(stored, value => [name, value] as const)),
+    ])
+  })
+}
+
+/** The first listed write that reaches `at`, else the first inside the Schema's place, else that place's selection. */
+const originOf = (
+  writes: ReadonlyArray<Write>,
+  at: ReadonlyArray<Segment>,
+  owner: Owner,
+): Origin => {
+  const meets = (target: Target, place: ReadonlyArray<Segment>) =>
+    fieldsOf(target).every((each, index) => {
+      const other = place[index]
+      return other === undefined || Equal.equals(each, other)
+    })
+  const inside = ({ target }: Write) => owner.at.every((name, index) => target[index] === name)
+  const write = writes.find(each => meets(each.target, at)) ?? writes.find(inside)
+  return write === undefined
+    ? { _tag: 'Selection', place: fieldsOf(owner.at) }
+    : { _tag: 'Write', target: write.target }
+}
+
+// --- The step ---
+
+const refuse = (why: SpecWhy): Result.Result<never, SpecWhy> => Result.fail(why)
+
+/** What `transition` does from `state`, in the order of `semantics.md` §6. */
+export const specStep = <State, Input, Emit, Supplied>(
+  transition: TransitionDef<State, Input, Emit, Supplied>,
+  state: unknown,
+  input: unknown,
+  supplied: unknown,
+): Stage<SpecStepped> => {
+  const bound = Option.getOrThrowWith(
+    transition.stateSchema,
+    () => new NotSpecified('a step no Schema binds at the root'),
+  )
+  const schemaOr = (schema: Option.Option<Schema.Top>): Schema.Top =>
+    Option.getOrElse(schema, () => Schema.Unknown)
+  const inputSchema = schemaOr(transition.inputSchema)
+  const suppliedSchema = schemaOr(transition.suppliedSchema)
+  const owners: ReadonlyArray<Owner> = [{ schema: bound, at: [] }, ...transition.carried]
+
+  // 1. The input, the supplied values and the state are values of their Schemas.
+  if (Option.isSome(failsAt(inputSchema, input))) return refuse({ _tag: 'Input' })
+  if (Option.isSome(failsAt(suppliedSchema, supplied))) return refuse({ _tag: 'Supplied' })
+  const start = firstFailure(owners, state)
+  if (Option.isSome(start)) return refuse({ _tag: 'State', at: start.value.at })
+
+  // Every expression reads the state before the step.
+  const schema = Schema.Struct({ state: bound, input: inputSchema, supplied: suppliedSchema })
+  const ask = (node: Node.Node): Evaluated => evaluate(node, schema, { state, input, supplied })
+
+  // 2. The guard: only `true` lets the step go on.
+  const guard = ask(transition.when.node)
+  if (Result.isFailure(guard)) return refuse({ _tag: 'GuardRefused', refusal: guard.failure })
+  const answer = guard.success
+  if (answer === false || answer === null) return refuse({ _tag: 'Guard', answer })
+  if (answer !== true)
+    return refuse({ _tag: 'GuardRefused', refusal: Refused.unstated('a guard that is no boolean') })
+
+  // 3. Every write's value, then each emit's `when` and, where it fires, its fields.
+  const refusals: Array<Refused> = []
+  const collect = (evaluated: Evaluated): unknown => {
+    if (Result.isSuccess(evaluated)) return evaluated.success
+    refusals.push(evaluated.failure)
+    return undefined
+  }
+  const writes = transition.writes.map(({ target, value }): Write => ({
+    target,
+    value: collect(ask(value.node)),
+  }))
+  const emitted = transition.emits.flatMap(({ tag, fields, when }) => {
+    const fires = Option.match(when, { onNone: () => true, onSome: node => collect(ask(node)) })
+    if (fires !== true) return []
+    const values = fields.map(([name, node]) => [name, collect(ask(node))] as const)
+    return [{ _tag: tag, ...Object.fromEntries(values) }]
+  })
+
+  // 4. The first refusal decides, and no write is applied.
+  const [first] = refusals
+  if (first !== undefined) return refuse({ _tag: 'Evaluation', refusal: first })
+
+  // 5. Each write in turn is checked, then applied to what the earlier ones left.
+  let after: unknown = state
+  for (const write of writes) {
+    if (!variantTakes([bound.ast], state, write))
+      return refuse({ _tag: 'Unwritable', target: write.target })
+    const left = put([bound.ast], after, write, write.target)
+    if (Result.isFailure(left)) return refuse(left.failure)
+    after = left.success
+  }
+
+  // 7. A step whose writes change nothing gives back the state it was given.
+  if (Equal.equals(state, after)) return Result.succeed({ state, emitted, isUnchanged: true })
+
+  // 6. What the writes left is a value of every Schema the step keeps.
+  const failure = firstFailure(owners, after)
+  if (Option.isSome(failure)) {
+    const { at, owner } = failure.value
+    return refuse({ _tag: 'Invalid', at, origin: originOf(writes, at, owner) })
+  }
+  return Result.succeed({ state: after, emitted, isUnchanged: false })
+}
