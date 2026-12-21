@@ -1,5 +1,6 @@
 import { Option, Result, type Schema, SchemaAST } from 'effect'
 import { absenceOf } from '../absence.js'
+import { sameAst } from '../migrationAst.js'
 import * as Node from '../node.js'
 import { evalNode } from '../ops/eval.js'
 import { textChecksOf } from '../ops/textChecks.js'
@@ -391,18 +392,12 @@ const stepCounterexample = <S, I, Emit, Sup>(
   return Option.none()
 }
 
-/**
- * The reference step from `env`, and the state that reached the step's own
- * output check where that check refused it as `Invalid`. Only this step's
- * output check is watched: a step run inside one of its values refuses
- * before the output is checked.
- */
 const replayStep = <S, I, Emit, Sup>(
-  state: AbstractState,
+  state: Pick<AbstractState, 'foreign'>,
   transition: Transition<S, I, Emit, Sup>,
-  candidate: { readonly state: unknown; readonly input: unknown; readonly supplied: unknown },
+  candidate: TransitionEnv<unknown, unknown, unknown>,
 ) => {
-  // cast: the candidate was admitted by the transition's own state, input and supplied checks (`stepCounterexample`)
+  // cast: admitted by the transition's own checks
   const env = candidate as TransitionEnv<S, I, Sup>
   let invalidOutput = Option.none<unknown>()
   const watched = Option.match(transition.keeps.written, {
@@ -439,22 +434,61 @@ const replayStep = <S, I, Emit, Sup>(
   return { result, invalidOutput, valueRefused }
 }
 
+type InvalidWhy = Extract<Why, { readonly _tag: 'Invalid' }>
+
+/** Discriminated concrete replay outcome of a transition step against `schema`. */
+export type ObservedStep =
+  | { readonly kind: 'ok' | 'outside-schema'; readonly next: unknown }
+  | {
+      readonly kind: 'written-schema' | 'carried-owner'
+      readonly candidate: unknown
+      readonly why: InvalidWhy
+    }
+  | { readonly kind: 'write-hold' | 'bound-write-hold' | 'eval-refusal'; readonly why: InvalidWhy }
+  | { readonly kind: 'other-refusal'; readonly why: Why }
+
+/** Shared concrete transition replay observer for `Abstract` and `Prove`. */
+export const observeTransitionStep = <S, I, Emit, Sup>(
+  schema: Schema.Top,
+  transition: Transition<S, I, Emit, Sup>,
+  env: TransitionEnv<unknown, unknown, unknown>,
+  state: Pick<AbstractState, 'foreign'> = { foreign: {} },
+  check: WholeCheck = domainCheck(schema),
+): ObservedStep => {
+  const { result, invalidOutput, valueRefused } = replayStep(state, transition, env)
+  if (Result.isSuccess(result)) {
+    const next = result.success.state
+    return invalid(check, next) ? { kind: 'outside-schema', next } : { kind: 'ok', next }
+  }
+  const { why } = result.failure
+  if (!Why.$is('Invalid')(why)) return { kind: 'other-refusal', why }
+  if (Option.isSome(invalidOutput)) {
+    return invalid(check, invalidOutput.value)
+      ? { kind: 'written-schema', candidate: invalidOutput.value, why }
+      : { kind: 'carried-owner', candidate: invalidOutput.value, why }
+  }
+  const isOwnHold = (): boolean => {
+    return Option.isSome(invalidOutput)
+      ? false
+      : Why.$is('Invalid')(result.failure.why) &&
+          Option.exists(transition.stateSchema, bound => bound === schema) &&
+          !valueRefused
+  }
+  if (isOwnHold()) return { kind: 'write-hold', why }
+  if (valueRefused) return { kind: 'eval-refusal', why }
+  return Option.exists(transition.stateSchema, b => b !== schema && sameAst(b.ast, schema.ast))
+    ? { kind: 'write-hold', why }
+    : { kind: 'bound-write-hold', why }
+}
+
 export const transitionCounterexample = <S, I, Emit, Sup>(
   state: AbstractState,
   schema: Schema.Top,
   transition: Transition<S, I, Emit, Sup>,
 ): Option.Option<unknown> =>
   stepCounterexample(state, schema, transition, (env, check) => {
-    const { result, invalidOutput, valueRefused } = replayStep(state, transition, env)
-    if (Result.isSuccess(result)) return invalid(check, result.success.state)
-    // A write's own `Invalid` (a null its place holds no absence for) leaves no
-    // candidate: it counts where the Schema checked is the one the step keeps, and no value the
-    // step actually evaluated refused (an `Invalid` a step run inside one passes on is no write's).
-    return Option.isSome(invalidOutput)
-      ? invalid(check, invalidOutput.value)
-      : Why.$is('Invalid')(result.failure.why) &&
-          Option.exists(transition.stateSchema, bound => bound === schema) &&
-          !valueRefused
+    const { kind } = observeTransitionStep(schema, transition, env, state, check)
+    return kind === 'outside-schema' || kind === 'written-schema' || kind === 'write-hold'
   })
 
 export const goalCounterexample = <S, I, Emit, Sup>(

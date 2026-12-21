@@ -6,6 +6,7 @@ import {
   hasWrapperChecks,
   isDistinctSetExpr,
   isRecordWrite,
+  observeTransitionStep,
   outside,
   parentNotNull,
   parentValueAt,
@@ -32,7 +33,9 @@ import * as Path from '../path.js'
 import type { ProveOptions } from '../prove.js'
 import { isInteger, present as presentMembers } from '../schemaAdmits.js'
 import { rebuilt } from '../schemaRebuild.js'
+import { formatPlace } from '../storedPath.js'
 import * as Transition from '../transition.js'
+import { Origin } from '../transitionStep.js'
 import { variantChecks } from '../variantWrite.js'
 import { storesExactly } from '../writeHoldsOf.js'
 import * as Verdict from '../verdict.js'
@@ -44,10 +47,11 @@ import { frontPipelines, fronted } from './frontPipelines.js'
 import { readName, unsupported } from './lower.js'
 import { nextAsState, rowByRow, rowsMeetTheirRules } from './patchRows.js'
 import { positionSegments, shapeOf, type PathInfo, type Shape } from './shape.js'
+import { snapshotProofRequest } from './evidence.js'
 import { partitionFacts } from './facts.js'
 import { refute, underFacts } from './refute.js'
 import { beforeSolver, type Proof, type SolverUnavailableError } from './solve.js'
-import { at, candidateOf, holdsOf, type Replay } from './witness.js'
+import { at, candidateOf, holdsOf, RefutationCause, type Replay } from './witness.js'
 
 export { writtenFits } from './fits.js'
 
@@ -366,16 +370,73 @@ export const recordFits = (
   })
 }
 
+/**
+ * Per-write structural preconditions (`Variant`, `InsideOption`, `MissingParent`)
+ * for `write` given the preceding writes `prior`: `Variant` reads the pre-step
+ * state (`before`), while `InsideOption` and `MissingParent` read the state left
+ * by `prior` (`parentValueAt`). Shared by `Prove.transition`, `Prove.implements`,
+ * and `mutantEquivalenceGoals`.
+ */
+export const writePreconditionGoals = (
+  stateAst: SchemaAST.AST,
+  write: Write,
+  prior: ReadonlyArray<Write>,
+  shape: Shape,
+): ReadonlyArray<Node.Node> => {
+  const walked = variantChecks(stateAst, write.target)
+  if (Result.isFailure(walked)) {
+    throw unsupported(`"${Path.format(write.target)}" ${walked.failure}`)
+  }
+  const tagOf = (atSegs: ReadonlyArray<string>, tag: string) =>
+    Node.Path({ segments: ['state', ...atSegs, tag], ast: Option.none() })
+  const guardNullable = (atSegs: ReadonlyArray<string>, check: Node.Node): Node.Node =>
+    atSegs.length > 0 && (shape.paths.get(Path.format(['state', ...atSegs]))?.flags.length ?? 0) > 0
+      ? call(
+          orOp,
+          call(isNullOp, Node.Path({ segments: ['state', ...atSegs], ast: Option.none() })),
+          check,
+        )
+      : check
+  const variant = [
+    ...walked.success.checks.map(({ at: atSegs, tag, allowed }) =>
+      guardNullable(atSegs, call(inOp, tagOf(atSegs, tag), lit(allowed))),
+    ),
+    ...Option.toArray(walked.success.tagWrite).map(({ at: atSegs, tag }) =>
+      guardNullable(atSegs, call(isOp, tagOf(atSegs, tag), write.value)),
+    ),
+  ]
+  const parents = write.target.slice(0, -1).flatMap((_, atIdx): ReadonlyArray<Node.Node> => {
+    const parentSegs = write.target.slice(0, atIdx + 1)
+    const info = shape.paths.get(Path.format(['state', ...parentSegs]))
+    if (info === undefined) return []
+    if (absenceOf(info.ast).isOption) return [lit(false)]
+    if (info.flags.length === 0) return []
+    const value = parentValueAt(parentSegs, prior, refuseUnfollowable)
+    return Option.toArray(parentNotNull(value))
+  })
+  return [...variant, ...parents]
+}
+
+const hasSuppliedFields = (schema: Schema.Top): boolean => {
+  const ast = schema.ast
+  return !(
+    SchemaAST.isObjects(ast) &&
+    ast.propertySignatures.length === 0 &&
+    ast.indexSignatures.length === 0
+  )
+}
+
 export const proveTransition = <State, Input, Emit, Supplied>(
   stateSchema: Schema.Codec<State, unknown, unknown, unknown>,
   given: Transition.Transition<State, Input, Emit, Supplied>,
-  options: ProveOptions | undefined,
+  rawOptions: ProveOptions | undefined,
 ): Effect.Effect<
   { readonly verdict: Proof; readonly replay: Option.Option<Replay> },
   SolverUnavailableError
-> =>
+> => {
+  const options = snapshotProofRequest(rawOptions)
   // Tier 3 runs when the proof does, within its `timeoutMs`, and the solver has what is left.
-  Effect.suspend(() => {
+  return Effect.suspend(() => {
     // cast: the front's transition keeps the types of the one it was given (`Front.transition`)
     const tr = fronted(
       frontPipelines(options?.front ?? Front.standard).transition,
@@ -409,6 +470,7 @@ export const proveTransition = <State, Input, Emit, Supplied>(
       Verdict.isTrue(found.verdict) ? { verdict: gap, replay: Option.none() } : found,
     )
   })
+}
 
 /**
  * The goal that `refused`, a term true where a value takes a case Tier 3
@@ -782,46 +844,8 @@ const solveTransition = <State, Input, Emit, Supplied>(
         ...copyFits(shape, info, write.value, shape),
       ]
     })
-  // Structural preconditions (`Variant`, `InsideOption`, `MissingParent`) for write `index`.
-  // `Variant` reads the pre-step state (`before`); `InsideOption` and `MissingParent` read the
-  // state left by writes `0..index-1`. Checked per write (record-then-narrow), never hoisted
-  // globally across earlier writes.
-  const writePreconditions = (write: Write, index: number): ReadonlyArray<Node.Node> => {
-    const walked = variantChecks(stateSchema.ast, write.target)
-    if (Result.isFailure(walked)) {
-      throw unsupported(`"${Path.format(write.target)}" ${walked.failure}`)
-    }
-    const tagOf = (atSegs: ReadonlyArray<string>, tag: string) =>
-      Node.Path({ segments: ['state', ...atSegs, tag], ast: Option.none() })
-    const guardNullable = (atSegs: ReadonlyArray<string>, check: Node.Node): Node.Node =>
-      atSegs.length > 0 &&
-      (shape.paths.get(Path.format(['state', ...atSegs]))?.flags.length ?? 0) > 0
-        ? call(
-            orOp,
-            call(isNullOp, Node.Path({ segments: ['state', ...atSegs], ast: Option.none() })),
-            check,
-          )
-        : check
-    const variant = [
-      ...walked.success.checks.map(({ at: atSegs, tag, allowed }) =>
-        guardNullable(atSegs, call(inOp, tagOf(atSegs, tag), lit(allowed))),
-      ),
-      ...Option.toArray(walked.success.tagWrite).map(({ at: atSegs, tag }) =>
-        guardNullable(atSegs, call(isOp, tagOf(atSegs, tag), write.value)),
-      ),
-    ]
-    const prior = writes.slice(0, index)
-    const parents = write.target.slice(0, -1).flatMap((_, atIdx): ReadonlyArray<Node.Node> => {
-      const parentSegs = write.target.slice(0, atIdx + 1)
-      const info = shape.paths.get(Path.format(['state', ...parentSegs]))
-      if (info === undefined) return []
-      if (absenceOf(info.ast).isOption) return [lit(false)]
-      if (info.flags.length === 0) return []
-      const value = parentValueAt(parentSegs, prior, refuseUnfollowable)
-      return Option.toArray(parentNotNull(value))
-    })
-    return [...variant, ...parents]
-  }
+  const writePreconditions = (write: Write, index: number): ReadonlyArray<Node.Node> =>
+    writePreconditionGoals(stateSchema.ast, write, writes.slice(0, index), shape)
 
   // An append of a row whose key a held row has is refused by the step (`duplicate-key`), which is
   // no counterexample: the row's key is none a held row's is.
@@ -953,11 +977,45 @@ const solveTransition = <State, Input, Emit, Supplied>(
           input,
           supplied,
         )
+        const suppliedOpt = Option.exists(tr.suppliedSchema, hasSuppliedFields)
+          ? Option.some(supplied)
+          : Option.none()
         if (Result.isFailure(stepped)) {
-          // The step refuses the state its writes would leave: that state is the counterexample.
+          // Classify `Invalid` via the shared concrete replay observer so evaluation refusals
+          // and carried-owner rejections are never mistaken for requested state-Schema counterexamples.
           if (stepped.failure.why._tag !== 'Invalid') return false
-          replayed = Option.some({ before, input, after: candidateOf(tr, before, input, supplied) })
-          return true
+          const observed = observeTransitionStep(stateSchema, tr, {
+            state: before,
+            input,
+            supplied,
+          })
+          if (observed.kind === 'written-schema') {
+            replayed = Option.some({
+              before,
+              input,
+              supplied: suppliedOpt,
+              after: Option.some(observed.candidate),
+              cause: RefutationCause.WrittenSchema({ place: formatPlace(observed.why.at) }),
+            })
+            return true
+          }
+          if (observed.kind === 'write-hold') {
+            const target = Origin.$is('Write')(observed.why.origin)
+              ? Option.some(observed.why.origin.target)
+              : Option.none()
+            replayed = Option.some({
+              before,
+              input,
+              supplied: suppliedOpt,
+              after: candidateOf(tr, before, input, supplied),
+              cause: RefutationCause.WriteHold({
+                place: formatPlace(observed.why.at),
+                target,
+              }),
+            })
+            return true
+          }
+          return false
         }
         const schemaOk = !leavesDomain(stepped.success)
         const ensuresOk = Option.match(ensuresOpt, {
@@ -965,7 +1023,20 @@ const solveTransition = <State, Input, Emit, Supplied>(
           onSome: e => holdsOf(e.node, { state: before, input, supplied, next: stepped.success }),
         })
         if (schemaOk && ensuresOk) return false
-        replayed = Option.some({ before, input, after: stepped.success })
+        replayed = Option.some({
+          before,
+          input,
+          supplied: suppliedOpt,
+          after: Option.some(stepped.success),
+          cause: !schemaOk
+            ? RefutationCause.OutsideSchema()
+            : RefutationCause.Ensures({
+                expression: Option.match(ensuresOpt, {
+                  onNone: () => '',
+                  onSome: Expr.show,
+                }),
+              }),
+        })
         return true
       },
       elapsed,

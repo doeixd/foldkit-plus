@@ -73,6 +73,36 @@ const matchFact = <Env, A>(
   },
 ): A => Match.valueTags(fact, cases) as A
 
+/** Snapshot a `ProveFact` once into a frozen immutable value so later caller mutations cannot alter it. */
+export const snapshotFact = <Env>(fact: ProveFact<Env>): ProveFact<Env> =>
+  matchFact<Env, ProveFact<Env>>(fact, {
+    WholeSlot: f => {
+      const of = f.of
+      const relation = f.relation
+      return Object.freeze({
+        _tag: 'WholeSlot' as const,
+        of: wrap<Env, object | null>(of.node),
+        relation,
+      })
+    },
+    Assumed: f => {
+      const expr = f.expr
+      const evidence = f.evidence
+      const reason = f.reason
+      if (evidence !== 'declared' && evidence !== 'trusted') {
+        throw new Error(
+          `[metakit] Prove.assume: evidence must be "declared" or "trusted", got ${JSON.stringify(evidence)}.`,
+        )
+      }
+      return Object.freeze({
+        _tag: 'Assumed' as const,
+        expr: wrap<Env, boolean | null>(expr.node),
+        evidence,
+        ...(reason === undefined ? {} : { reason }),
+      })
+    },
+  })
+
 // state: process-local identity numbering for live Relation objects, matching `nodeKey.ts` so two relations with the same name never collide in Z3.
 const relationIdentities = new WeakMap<object, number>()
 let nextRelationId = 0 // state: monotonic counter for `relationIdentities`, read only within this process

@@ -11,5 +11,11 @@ export { readName, unsupported } from './lower.js'
 export { positionSegments, shapeOf, type Shape } from './shape.js'
 export { refute } from './refute.js'
 export type { Proof } from './solve.js'
-export { copyFits, proveTransition, recordFits, refuseUnfollowable } from './transition.js'
+export {
+  copyFits,
+  proveTransition,
+  recordFits,
+  refuseUnfollowable,
+  writePreconditionGoals,
+} from './transition.js'
 export { at, holdsOf, witnessReport } from './witness.js'

@@ -14,7 +14,7 @@ import { isOp } from '../ops/eq.js'
 import { evalNode } from '../ops/eval.js'
 import type { ProveOptions } from '../prove.js'
 import * as Verdict from '../verdict.js'
-import { throughStore, type ProofSubject } from './evidence.js'
+import { snapshotProofRequest, throughStore, type ProofSubject } from './evidence.js'
 import { factAssumptionsKey, prefixFact, type ProveFact } from './facts.js'
 import { refute } from './refute.js'
 import type { Proof } from './solve.js'
@@ -78,12 +78,12 @@ const subjectOf = (
  * evaluator's, and any explicit `facts`) and served without asking again;
  * nothing else is kept.
  */
-export const changeDecider =
-  (options?: ProveOptions): Decider =>
-  question => {
+export const changeDecider = (rawOptions?: ProveOptions): Decider => {
+  const options = snapshotProofRequest(rawOptions)
+  return question => {
     const prefixedFacts = options?.facts?.map(fact => prefixFact(fact, ['state']))
     const prefixedOptions =
-      prefixedFacts === undefined ? options : { ...options, facts: prefixedFacts }
+      prefixedFacts === undefined ? options : Object.freeze({ ...options, facts: prefixedFacts })
     const asked: Effect.Effect<Proof> = refute(
       slicesOf(question),
       [question.given],
@@ -106,3 +106,4 @@ export const changeDecider =
       ({ value }): Verdict.Verdict => value,
     )
   }
+}

@@ -400,6 +400,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'EVALUATION_VERSION 8 (row 296 Step 2, #904) is part of every kept proof`s key (`proofKey`), so every proof kept before is retired by it; the prover`s own solver encodings did not change',
       },
+      {
+        version: '+prove@9 1',
+        hash: 'd8735c97e6eed16839b7e58096224d4923bb08cc1db643ca4f01c2736abbb185',
+      },
     ],
   },
   {
@@ -830,6 +834,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'c89b3491dc75d0d833f9cf5af1fb8d8ec458fa2309727eee2245f69ea3ba03fd',
         unchanged:
           'EVALUATION_VERSION 8 (row 296 Step 2, #904) is part of every target identity (`Target.identity`), so every SQL lowering kept before is retired by it; the SQL pass modules themselves did not change',
+      },
+      {
+        version: '2,2,2 2',
+        hash: '4da58bc0a713d6facc3dd2d7c2b7b75885532e85bd62a825a47d5d1b13643dff',
+        unchanged:
+          'Prove/Abstract/Mutant audit fixes (H1-H2, M1-M3): `abstract/readers.ts` re-exports `observeTransitionStep` for `Prove` witness replay; SQL passes import `abstract/readers` for `structsOf` alone and lower identically',
       },
     ],
   },

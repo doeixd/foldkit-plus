@@ -13,9 +13,50 @@ import { PACKAGE_VERSION } from '../packageVersion.js'
 import * as Front from '../passes/front.js'
 import * as Pipeline from '../passes/pipeline.js'
 import { proofKey } from '../proofKey.js'
+import type { ProveOptions } from '../prove.js'
 import { schemaFingerprint } from '../schemaInterface.js'
 import * as Verdict from '../verdict.js'
+import { snapshotFact, type ProveFact } from './facts.js'
 import { Solver, type Proof } from './solve.js'
+
+/**
+ * Immutable snapshot of `ProveOptions` captured once at call time so evidence
+ * key construction and deferred solver execution always observe the exact same
+ * `front`, `timeoutMs`, and `facts`.
+ */
+export interface ProofRequest extends ProveOptions {
+  readonly timeoutMs?: number
+  readonly front?: Front.Front
+  readonly facts?: ReadonlyArray<ProveFact<any>>
+}
+
+const readPropOnce = <T, K extends keyof T>(obj: T, key: K): T[K] => {
+  const desc = Object.getOwnPropertyDescriptor(obj, key)
+  if (desc !== undefined && 'value' in desc) return desc.value as T[K]
+  return obj[key]
+}
+
+/** Snapshot `options` once (read-once, freezing `facts` and each fact) into an immutable `ProofRequest`. */
+export const snapshotProofRequest = (options?: ProveOptions): ProofRequest => {
+  if (options === undefined) return Object.freeze({})
+  const timeoutMs = readPropOnce(options, 'timeoutMs')
+  const front = readPropOnce(options, 'front')
+  const rawFacts = readPropOnce(options, 'facts')
+  let facts: ReadonlyArray<ProveFact<any>> | undefined
+  if (rawFacts !== undefined) {
+    const copied: Array<ProveFact<any>> = []
+    const len = rawFacts.length
+    for (let i = 0; i < len; i++) {
+      copied.push(snapshotFact(rawFacts[i]!))
+    }
+    facts = Object.freeze(copied)
+  }
+  return Object.freeze({
+    ...(timeoutMs === undefined ? {} : { timeoutMs }),
+    ...(front === undefined ? {} : { front }),
+    ...(facts === undefined ? {} : { facts }),
+  })
+}
 
 /**
  * The prover's reader version, in every kept proof's key. Bump the `prove@`
@@ -28,11 +69,13 @@ import { Solver, type Proof } from './solve.js'
  * withdrew `True`s that proofs kept under 2 may hold. 5: a goal's read of the
  * state after a step keeps how each place is read, and the checker's replay
  * admits only values of the domain (`covers`) and counts every refusal of
- * one against a goal.
+ * one against a goal. 9: proof options and facts are snapshotted once into an
+ * immutable `ProofRequest` shared by cache keys and deferred execution, and
+ * transition replay classifies `Invalid` provenance through the shared observer.
  */
 export const PROVER = {
   id: '@doeixd/metakit/prove',
-  version: `${PACKAGE_VERSION}+prove@8`,
+  version: `${PACKAGE_VERSION}+prove@9`,
 } as const
 
 const StoredAssumption = Schema.Struct({

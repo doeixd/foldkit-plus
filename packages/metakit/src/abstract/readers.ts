@@ -20,7 +20,7 @@ export { abstractOps } from './ops.js'
 export type { AbstractOp, PredicateOp, TermOp } from './ops.js'
 export { checkImplies } from './implies.js'
 export { invariantUnder } from './invariant.js'
-export { covers, outside } from './replay.js'
+export { covers, observeTransitionStep, outside, type ObservedStep } from './replay.js'
 export { AbstractState } from './state.js'
 export { checkTransitionGaps, ResultFit, resultFit, rulesUnder } from './stepCheck.js'
 export {

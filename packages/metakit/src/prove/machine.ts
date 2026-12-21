@@ -8,7 +8,7 @@ import * as Verdict from '../verdict.js'
 import { DEFAULT_TIMEOUT_MS, type Proof, type SolverUnavailableError } from './solve.js'
 import { proveTransition } from './transition.js'
 import { witnessReport, type WitnessReport } from './witness.js'
-import { throughStore } from './evidence.js'
+import { snapshotProofRequest, throughStore } from './evidence.js'
 import { factAssumptionsKey } from './facts.js'
 import { formatReport } from '../provePretty.js'
 import { transitionHashes } from '../transitionHash.js'
@@ -60,19 +60,20 @@ export interface MachineProofReport<Tag extends string = string> {
  */
 export const machine = <State, Transitions extends Readonly<Record<string, unknown>>>(
   m: Machine<State, Transitions>,
-  options?: ProveOptions & {
+  rawOptions?: ProveOptions & {
     readonly pin?: ReadonlyArray<NoInfer<ArmOf<Transitions>>>
     readonly allowUnknown?: ReadonlyArray<readonly [NoInfer<ArmOf<Transitions>>, string]>
     readonly strict?: boolean
   },
 ): Effect.Effect<MachineProofReport<keyof Transitions & string>, SolverUnavailableError> => {
   type Tag = keyof Transitions & string
+  const options = snapshotProofRequest(rawOptions)
   const pinnedSet = new Set<string>()
-  for (const arm of options?.pin ?? []) {
+  for (const arm of rawOptions?.pin ?? []) {
     pinnedSet.add(memberName(m.transitions, arm, 'Prove.machine pin', 'transition'))
   }
   const allowedMap = new Map<string, string>()
-  for (const [arm, reason] of options?.allowUnknown ?? []) {
+  for (const [arm, reason] of rawOptions?.allowUnknown ?? []) {
     const tag = memberName(m.transitions, arm, 'Prove.machine allowUnknown', 'transition')
     // A record could not name a key twice; a pair list can, and the second reason would hide the first.
     if (allowedMap.has(tag)) {
@@ -90,7 +91,7 @@ export const machine = <State, Transitions extends Readonly<Record<string, unkno
     }
     allowedMap.set(tag, reason.trim())
   }
-  const strict = options?.strict ?? true
+  const strict = rawOptions?.strict ?? true
 
   return Effect.gen(function* () {
     const entries: Array<MachineProofEntry<Tag>> = []

@@ -34,6 +34,7 @@ import { rebuilt } from '../schemaRebuild.js'
 import * as Verdict from '../verdict.js'
 import { classFields, mapOf, representationOf } from '../wholeCheckForms.js'
 import { unionFits, writtenFits } from './fits.js'
+import { snapshotProofRequest } from './evidence.js'
 import { unsupported } from './lower.js'
 import { shapeOf, type Shape } from './shape.js'
 import { refute } from './refute.js'
@@ -176,9 +177,10 @@ const runWithOptionalSupplied = <From, To, Supplied>(
  */
 export const migration = <From, To, Supplied>(
   m: Migration<From, To, Supplied>,
-  options?: ProveOptions,
-): Effect.Effect<Proof, SolverUnavailableError> =>
-  Effect.suspend(() => {
+  rawOptions?: ProveOptions,
+): Effect.Effect<Proof, SolverUnavailableError> => {
+  const options = snapshotProofRequest(rawOptions)
+  return Effect.suspend(() => {
     const fromRebuilt = rebuilt(m.fromSchema)
     const toRebuilt = rebuilt(m.toSchema)
     const suppliedRebuilt = Option.map(m.suppliedSchema, rebuilt)
@@ -258,6 +260,7 @@ export const migration = <From, To, Supplied>(
       ({ verdict }) => (gap !== undefined && Verdict.isTrue(verdict) ? gap : verdict),
     )
   })
+}
 
 /** Result of `Prove.roundTrip`. */
 export interface RoundTripReport {

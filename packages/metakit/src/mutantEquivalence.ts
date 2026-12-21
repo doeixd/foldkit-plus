@@ -37,6 +37,7 @@ import * as Transition from './transition.js'
 import type { EmitSpec } from './transitionShape.js'
 import * as Verdict from './verdict.js'
 import {
+  differingWritesStateProblem,
   hasUnclearText,
   sameLitsStrict,
   sameTransitionSchemas,
@@ -308,6 +309,8 @@ export const proveTransitionEquivalent = <State, Input, Emit, Supplied>(
         if (t1.carried.length > 0 || t2.carried.length > 0) {
           return unknown('carried owners cannot be proved equivalent across differing write lists')
         }
+        const stateProblem = differingWritesStateProblem(stateSchema, t1)
+        if (Option.isSome(stateProblem)) return unknown(stateProblem.value)
         const t1Targets = new Set(t1.writes.map(w => Path.format(w.target)))
         const t2Targets = new Set(t2.writes.map(w => Path.format(w.target)))
         for (const [key, target] of allTargets) {

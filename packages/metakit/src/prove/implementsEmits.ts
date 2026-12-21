@@ -10,19 +10,12 @@
 import { Effect, Option, Result, Schema, SchemaAST } from 'effect'
 import { absenceOf } from '../absence.js'
 import type { Slice } from '../abstract/check.js'
-import {
-  isDistinctSetExpr,
-  outside,
-  parentNotNull,
-  parentValueAt,
-  type Write,
-} from '../abstract/readers.js'
+import { isDistinctSetExpr, outside, type Write } from '../abstract/readers.js'
 import * as Node from '../node.js'
 import { keyDeclarationOfAst } from '../ops/arrKeyed.js'
 import { countOp } from '../ops/arrOps.js'
 import { andOp, notOp, orOp } from '../ops/bool.js'
-import { inOp, isOp } from '../ops/eq.js'
-import { isNullOp } from '../ops/optOps.js'
+import { isOp } from '../ops/eq.js'
 import { lteOp } from '../ops/ord.js'
 import { makeOp } from '../ops/rec.js'
 import { explain, LowerUnsupportedError } from '../passes/error.js'
@@ -33,7 +26,6 @@ import { rebuilt } from '../schemaRebuild.js'
 import * as Transition from '../transition.js'
 import type { EmitSchemaEntry } from '../transitionContract.js'
 import type { EmitSpec } from '../transitionShape.js'
-import { variantChecks } from '../variantWrite.js'
 import * as Verdict from '../verdict.js'
 import { frontPipelines, fronted } from './frontPipelines.js'
 import { readName, unsupported } from './lower.js'
@@ -41,7 +33,7 @@ import { rowByRow, rowsMeetTheirRules } from './patchRows.js'
 import { positionSegments, shapeOf, type Shape } from './shape.js'
 import { refute } from './refute.js'
 import type { Proof, SolverUnavailableError } from './solve.js'
-import { recordFits, refuseUnfollowable } from './transition.js'
+import { recordFits, writePreconditionGoals } from './transition.js'
 import { at } from './witness.js'
 
 const call = (op: Node.Op, ...args: ReadonlyArray<Node.Node>): Node.Node => Node.Call({ op, args })
@@ -138,48 +130,13 @@ const buildStepGiven = (
   reqNode: Node.Node,
   whenNode: Node.Node,
 ): ReadonlyArray<Node.Node> => {
-  const variants = writes.flatMap(({ target, value }) => {
-    const walked = variantChecks(stateAst, target)
-    if (Result.isFailure(walked)) {
-      throw unsupported(`"${Path.format(target)}" ${walked.failure}`)
-    }
-    const tagOf = (atSegs: ReadonlyArray<string>, tag: string) =>
-      Node.Path({ segments: ['state', ...atSegs, tag], ast: Option.none() })
-    const guardNullable = (atSegs: ReadonlyArray<string>, check: Node.Node): Node.Node =>
-      atSegs.length > 0 &&
-      (shape.paths.get(Path.format(['state', ...atSegs]))?.flags.length ?? 0) > 0
-        ? call(
-            orOp,
-            call(isNullOp, Node.Path({ segments: ['state', ...atSegs], ast: Option.none() })),
-            check,
-          )
-        : check
-    return [
-      ...walked.success.checks.map(({ at: atSegs, tag, allowed }) =>
-        guardNullable(atSegs, call(inOp, tagOf(atSegs, tag), lit(allowed))),
-      ),
-      ...Option.toArray(walked.success.tagWrite).map(({ at: atSegs, tag }) =>
-        guardNullable(atSegs, call(isOp, tagOf(atSegs, tag), value)),
-      ),
-    ]
-  })
-  const parentsPresent = writes.flatMap(({ target }, writeIdx) => {
-    const prior = writes.slice(0, writeIdx)
-    return target.slice(0, -1).flatMap((_, idx): ReadonlyArray<Node.Node> => {
-      const parentSegs = target.slice(0, idx + 1)
-      const info = shape.paths.get(Path.format(['state', ...parentSegs]))
-      if (info === undefined) return []
-      if (absenceOf(info.ast).isOption) return [lit(false)]
-      if (info.flags.length === 0) return []
-      const value = parentValueAt(parentSegs, prior, refuseUnfollowable)
-      return Option.toArray(parentNotNull(value))
-    })
-  })
+  const preconditions = writes.flatMap((write, writeIdx) =>
+    writePreconditionGoals(stateAst, write, writes.slice(0, writeIdx), shape),
+  )
   return [
     reqNode,
     whenNode,
-    ...parentsPresent,
-    ...variants,
+    ...preconditions,
     ...buildKeysDistinct(writes, shape),
     ...rowsMeetTheirRules(writes, shape),
   ]

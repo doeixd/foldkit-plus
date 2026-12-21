@@ -64,8 +64,8 @@ export default [
     edits: [
       {
         file,
-        find: '    if (Result.isSuccess(result)) return invalid(check, result.success.state)',
-        replace: '    if (Result.isSuccess(result)) return false',
+        find: "    return invalid(check, next) ? { kind: 'outside-schema', next } : { kind: 'ok', next }",
+        replace: "    return { kind: 'ok', next }",
       },
     ],
     tests,

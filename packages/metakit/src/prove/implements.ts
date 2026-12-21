@@ -27,6 +27,7 @@ import { recorded } from '../transitionRecorded.js'
 import type { TransitionEnv, TransitionPostEnv } from '../transitionShape.js'
 import * as Verdict from '../verdict.js'
 import { ChangeDirection } from './direction.js'
+import { snapshotProofRequest } from './evidence.js'
 import { frontFact } from './facts.js'
 import { frontPipelines, fronted } from './frontPipelines.js'
 import { verifyEmits } from './implementsEmits.js'
@@ -123,9 +124,10 @@ export const proveImplements = <State, Input, Emit, Supplied, EmitDeclared exten
     Supplied,
     any
   >,
-  options?: ProveOptions,
-): Effect.Effect<Proof, SolverUnavailableError> =>
-  Effect.gen(function* () {
+  rawOptions?: ProveOptions,
+): Effect.Effect<Proof, SolverUnavailableError> => {
+  const options = snapshotProofRequest(rawOptions)
+  return Effect.gen(function* () {
     const startedAt = Date.now()
     const totalMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS
     const leftMs = (): number => remainingBudget(totalMs, startedAt, Date.now())
@@ -368,3 +370,4 @@ export const proveImplements = <State, Input, Emit, Supplied, EmitDeclared exten
     if (Option.isSome(firstUnknown)) return firstUnknown.value
     return Verdict.True(evidence)
   })
+}

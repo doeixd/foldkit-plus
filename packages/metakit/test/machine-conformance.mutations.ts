@@ -45,8 +45,8 @@ export default [
     edits: [
       {
         file: '../src/prove/witness.ts',
-        find: '    input,\n    after,\n',
-        replace: '    input,\n    after: before,\n',
+        find: '    after: Option.getOrUndefined(after),\n',
+        replace: '    after: before,\n',
       },
     ],
     tests,

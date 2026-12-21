@@ -97,8 +97,8 @@ export default [
     edits: [
       {
         file: '../src/prove/transition.ts',
-        find: '    return [...variant, ...parents]',
-        replace: '    return [...parents]',
+        find: '  return [...variant, ...parents]',
+        replace: '  return [...parents]',
       },
     ],
     tests: [test, sweep],

@@ -16,6 +16,7 @@ import type * as Path from '../path.js'
 import type { ProveOptions } from '../prove.js'
 import { rebuilt } from '../schemaRebuild.js'
 import * as Verdict from '../verdict.js'
+import { snapshotProofRequest } from './evidence.js'
 import { frontFact } from './facts.js'
 import { frontPipelines, fronted } from './frontPipelines.js'
 import { refute } from './refute.js'
@@ -71,9 +72,10 @@ const impliesSlices = (
   slices: ReadonlyArray<Slice>,
   antecedent: Expr.Expr<any, boolean | null>,
   consequent: Expr.Expr<any, boolean | null>,
-  options: ProveOptions<any> | undefined,
-): Effect.Effect<Proof, SolverUnavailableError> =>
-  Effect.suspend(() => {
+  rawOptions: ProveOptions<any> | undefined,
+): Effect.Effect<Proof, SolverUnavailableError> => {
+  const options = snapshotProofRequest(rawOptions)
+  return Effect.suspend(() => {
     const pipeline = frontPipelines(options?.front ?? Front.standard).invariant
     const ant = fronted(pipeline, antecedent)
     const cons = fronted(pipeline, consequent)
@@ -100,6 +102,7 @@ const impliesSlices = (
       ({ verdict }) => verdict,
     )
   })
+}
 
 /**
  * Prove that for every environment admitted by `rebuilt(schema)` (or slice map),

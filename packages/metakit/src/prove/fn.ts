@@ -20,7 +20,7 @@ import { explain, LowerUnsupportedError } from '../passes/error.js'
 import { unionFits } from './fits.js'
 import { unsupported } from './lower.js'
 import { shapeOf } from './shape.js'
-import { throughStore } from './evidence.js'
+import { snapshotProofRequest, throughStore, type ProofRequest } from './evidence.js'
 import { factAssumptionsKey, prefixFact } from './facts.js'
 import { refute } from './refute.js'
 import { DEFAULT_TIMEOUT_MS, type Proof, type SolverUnavailableError } from './solve.js'
@@ -55,9 +55,10 @@ const substituteRoot = (node: Node.Node, rootNode: Node.Node): Node.Node =>
  */
 export const proveFn = <P extends ParamSchemas, R>(
   fn: Fn<P, R>,
-  options?: ProveOptions,
-): Effect.Effect<Proof, SolverUnavailableError> =>
-  Effect.map(
+  rawOptions?: ProveOptions,
+): Effect.Effect<Proof, SolverUnavailableError> => {
+  const options = snapshotProofRequest(rawOptions)
+  return Effect.map(
     throughStore(
       {
         contract: Effect.map(fnHashes(fn), ({ contract }) => contract),
@@ -74,10 +75,11 @@ export const proveFn = <P extends ParamSchemas, R>(
     ),
     ({ value }) => value,
   )
+}
 
 const proveFnNow = <P extends ParamSchemas, R>(
   fn: Fn<P, R>,
-  options?: ProveOptions,
+  options: ProofRequest,
 ): Effect.Effect<Proof, SolverUnavailableError> => {
   const slices: ReadonlyArray<Slice> = [[['params'], fn.paramsSchema]]
   const shape = shapeOf(slices)

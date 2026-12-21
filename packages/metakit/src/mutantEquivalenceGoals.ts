@@ -10,8 +10,7 @@ import * as Node from './node.js'
 import { keyDeclarationOfAst } from './ops/arrKeyed.js'
 import { countOp } from './ops/arrOps.js'
 import { andOp, notOp, orOp } from './ops/bool.js'
-import { inOp, isOp } from './ops/eq.js'
-import { isNullOp } from './ops/optOps.js'
+import { isOp } from './ops/eq.js'
 import { lteOp } from './ops/ord.js'
 import * as Path from './path.js'
 import {
@@ -22,11 +21,13 @@ import {
   refuseUnfollowable,
   unionFits,
   unsupported,
+  writePreconditionGoals,
   writtenFits,
   type Shape,
 } from './prove/readers.js'
-import type { Keeps, Owner } from './transitionShape.js'
-import { variantChecks } from './variantWrite.js'
+import type { Accepts, Keeps, Owner, VariantWrite } from './transitionShape.js'
+import { Check, Rule } from './valueCheck.js'
+import { agreedHoldPlan, type WriteHolds } from './writeHolds.js'
 
 const call = (op: Node.Op, ...args: ReadonlyArray<Node.Node>): Node.Node => Node.Call({ op, args })
 const lit = (value: unknown): Node.Node => Node.Lit({ value })
@@ -122,32 +123,246 @@ const sameSchemaOpt = (a: Option.Option<Schema.Top>, b: Option.Option<Schema.Top
     onSome: sa => Option.isSome(b) && sameAst(sa.ast, b.value.ast),
   })
 
-/** Whether two transitions enforce identical `inputSchema`, `suppliedSchema`, `keeps` presence, and `carried` owners. */
-export const sameTransitionSchemas = (
-  t1: {
-    readonly inputSchema: Option.Option<Schema.Top>
-    readonly suppliedSchema: Option.Option<Schema.Top>
-    readonly carried: ReadonlyArray<Owner>
-    readonly keeps: Keeps
-  },
-  t2: {
-    readonly inputSchema: Option.Option<Schema.Top>
-    readonly suppliedSchema: Option.Option<Schema.Top>
-    readonly carried: ReadonlyArray<Owner>
-    readonly keeps: Keeps
-  },
+const sameRule = (a: Rule, b: Rule): boolean =>
+  Rule.$match(a, {
+    Finite: () => Rule.$is('Finite')(b),
+    Int: () => Rule.$is('Int')(b),
+    NoNul: () => Rule.$is('NoNul')(b),
+    Min: ({ bound, exclusive }) =>
+      Rule.$is('Min')(b) && Object.is(bound, b.bound) && exclusive === b.exclusive,
+    Max: ({ bound, exclusive }) =>
+      Rule.$is('Max')(b) && Object.is(bound, b.bound) && exclusive === b.exclusive,
+    MinLength: ({ length }) => Rule.$is('MinLength')(b) && length === b.length,
+    MaxLength: ({ length }) => Rule.$is('MaxLength')(b) && length === b.length,
+    Pattern: ({ source, flags }) =>
+      Rule.$is('Pattern')(b) && source === b.source && flags === b.flags,
+  })
+
+const sameRules = (a: ReadonlyArray<Rule>, b: ReadonlyArray<Rule>): boolean =>
+  a.length === b.length && a.every((r, i) => sameRule(r, b[i]!))
+
+const sameCheck = (a: Check, b: Check): boolean => {
+  if (a === b) return true
+  return Check.$match(a, {
+    Anything: () => Check.$is('Anything')(b),
+    Literals: ({ values }) =>
+      Check.$is('Literals')(b) &&
+      values.length === b.values.length &&
+      values.every((v, i) => Object.is(v, b.values[i])),
+    Number: ({ rules }) => Check.$is('Number')(b) && sameRules(rules, b.rules),
+    Text: ({ rules }) => Check.$is('Text')(b) && sameRules(rules, b.rules),
+    Struct: ({ fields }) =>
+      Check.$is('Struct')(b) &&
+      fields.length === b.fields.length &&
+      fields.every(
+        (f, i) =>
+          f.name === b.fields[i]!.name &&
+          f.optional === b.fields[i]!.optional &&
+          sameCheck(f.check, b.fields[i]!.check),
+      ),
+    List: ({ keyed, selected, elements, rest, rules }) =>
+      Check.$is('List')(b) &&
+      keyed === b.keyed &&
+      selected === b.selected &&
+      sameRules(rules, b.rules) &&
+      elements.length === b.elements.length &&
+      elements.every(
+        (e, i) =>
+          e.optional === b.elements[i]!.optional && sameCheck(e.check, b.elements[i]!.check),
+      ) &&
+      rest.length === b.rest.length &&
+      rest.every((r, i) => sameCheck(r, b.rest[i]!)),
+    Union: ({ members }) =>
+      Check.$is('Union')(b) &&
+      members.length === b.members.length &&
+      members.every((m, i) => sameCheck(m, b.members[i]!)),
+    Option: ({ value }) => Check.$is('Option')(b) && sameCheck(value, b.value),
+    Set: ({ element }) => Check.$is('Set')(b) && sameCheck(element, b.element),
+    Tested: ({ test }) => Check.$is('Tested')(b) && test === b.test,
+  })
+}
+
+const sameOwnerChecks = (
+  a: ReadonlyArray<{ readonly at: ReadonlyArray<string>; readonly check: Check }>,
+  b: ReadonlyArray<{ readonly at: ReadonlyArray<string>; readonly check: Check }>,
 ): boolean =>
-  sameSchemaOpt(t1.inputSchema, t2.inputSchema) &&
-  sameSchemaOpt(t1.suppliedSchema, t2.suppliedSchema) &&
-  Option.isSome(t1.keeps.input) === Option.isSome(t2.keeps.input) &&
-  Option.isSome(t1.keeps.supplied) === Option.isSome(t2.keeps.supplied) &&
-  Option.isSome(t1.keeps.written) === Option.isSome(t2.keeps.written) &&
-  t1.carried.length === t2.carried.length &&
-  t1.carried.every(
-    (oa, i) =>
-      Path.format(oa.at) === Path.format(t2.carried[i]!.at) &&
-      sameAst(oa.schema.ast, t2.carried[i]!.schema.ast),
+  a.length === b.length &&
+  a.every(
+    (oa, i) => Path.format(oa.at) === Path.format(b[i]!.at) && sameCheck(oa.check, b[i]!.check),
   )
+
+const sameOptRef = <A>(a: Option.Option<A>, b: Option.Option<A>): boolean =>
+  Option.match(a, {
+    onNone: () => Option.isNone(b),
+    onSome: va => Option.isSome(b) && va === b.value,
+  })
+
+const sameRecordedAdmission = (a: Keeps['recorded'], b: Keeps['recorded']): boolean => {
+  if (a === b) return true
+  const sameVal = (va: Keeps['recorded']['input'], vb: Keeps['recorded']['input']): boolean =>
+    Option.match(va, {
+      onNone: () => Option.isNone(vb),
+      onSome: ea =>
+        Option.isSome(vb) &&
+        sameCheck(ea.accepts, vb.value.accepts) &&
+        sameOptRef(ea.keeps, vb.value.keeps),
+    })
+  const sameState = Option.match(a.state, {
+    onNone: () => Option.isNone(b.state),
+    onSome: sa =>
+      Option.isSome(b.state) &&
+      sa.written === b.state.value.written &&
+      sameOwnerChecks(sa.owners, b.state.value.owners),
+  })
+  return sameVal(a.input, b.input) && sameVal(a.supplied, b.supplied) && sameState
+}
+
+const sameVariantResult = (
+  a: Result.Result<VariantWrite, string>,
+  b: Result.Result<VariantWrite, string>,
+): boolean => {
+  if (Result.isFailure(a) || Result.isFailure(b)) {
+    return Result.isFailure(a) && Result.isFailure(b) && a.failure === b.failure
+  }
+  const va = a.success
+  const vb = b.success
+  if (va.checks.length !== vb.checks.length) return false
+  for (let i = 0; i < va.checks.length; i++) {
+    const ca = va.checks[i]!
+    const cb = vb.checks[i]!
+    if (
+      Path.format(ca.at) !== Path.format(cb.at) ||
+      ca.tag !== cb.tag ||
+      ca.field !== cb.field ||
+      ca.allowed.length !== cb.allowed.length ||
+      ca.allowed.some((tag, idx) => !Object.is(tag, cb.allowed[idx]))
+    ) {
+      return false
+    }
+  }
+  return Option.match(va.tagWrite, {
+    onNone: () => Option.isNone(vb.tagWrite),
+    onSome: ta =>
+      Option.isSome(vb.tagWrite) &&
+      Path.format(ta.at) === Path.format(vb.tagWrite.value.at) &&
+      ta.tag === vb.tagWrite.value.tag,
+  })
+}
+
+const sameWriteHoldsOpt = (a: WriteHolds | undefined, b: WriteHolds | undefined): boolean => {
+  if (a === b) return true
+  if (a === undefined || b === undefined) return false
+  return (
+    a.holdsOption === b.holdsOption &&
+    Option.isSome(agreedHoldPlan([Option.some(a.held), Option.some(b.held)]))
+  )
+}
+
+interface TransitionObligations {
+  readonly stateSchema: Option.Option<Schema.Top>
+  readonly inputSchema: Option.Option<Schema.Top>
+  readonly suppliedSchema: Option.Option<Schema.Top>
+  readonly carried: ReadonlyArray<Owner>
+  readonly accepts: Accepts
+  readonly keeps: Keeps
+  readonly writes: ReadonlyArray<{
+    readonly target: ReadonlyArray<string>
+    readonly variant: Result.Result<VariantWrite, string>
+    readonly holds?: WriteHolds | undefined
+    readonly optionHold?: WriteHolds | undefined
+  }>
+}
+
+/**
+ * Whether two transitions enforce identical executable admission, state, owner,
+ * recorded-check, variant, and write-hold obligations. Returns `false` whenever
+ * equality cannot be established (so equivalence declines to `Unknown`).
+ */
+export const sameTransitionSchemas = (
+  t1: TransitionObligations,
+  t2: TransitionObligations,
+): boolean => {
+  if (
+    !sameSchemaOpt(t1.stateSchema, t2.stateSchema) ||
+    !sameSchemaOpt(t1.inputSchema, t2.inputSchema) ||
+    !sameSchemaOpt(t1.suppliedSchema, t2.suppliedSchema) ||
+    !sameCheck(t1.accepts.input, t2.accepts.input) ||
+    !sameCheck(t1.accepts.supplied, t2.accepts.supplied) ||
+    Option.isSome(t1.keeps.input) !== Option.isSome(t2.keeps.input) ||
+    Option.isSome(t1.keeps.supplied) !== Option.isSome(t2.keeps.supplied) ||
+    Option.isSome(t1.keeps.written) !== Option.isSome(t2.keeps.written) ||
+    !sameOwnerChecks(t1.keeps.owners, t2.keeps.owners) ||
+    !sameRecordedAdmission(t1.keeps.recorded, t2.keeps.recorded) ||
+    t1.carried.length !== t2.carried.length ||
+    !t1.carried.every(
+      (oa, i) =>
+        Path.format(oa.at) === Path.format(t2.carried[i]!.at) &&
+        sameAst(oa.schema.ast, t2.carried[i]!.schema.ast),
+    )
+  ) {
+    return false
+  }
+  // Schema-less live `keeps` closures cannot be compared structurally: require identical reference.
+  if (
+    Option.isNone(t1.inputSchema) &&
+    Option.isNone(t1.keeps.recorded.input) &&
+    !sameOptRef(t1.keeps.input, t2.keeps.input)
+  ) {
+    return false
+  }
+  if (
+    Option.isNone(t1.suppliedSchema) &&
+    Option.isNone(t1.keeps.recorded.supplied) &&
+    !sameOptRef(t1.keeps.supplied, t2.keeps.supplied)
+  ) {
+    return false
+  }
+  if (
+    Option.isNone(t1.stateSchema) &&
+    t1.carried.length === 0 &&
+    Option.isNone(t1.keeps.recorded.state) &&
+    !sameOptRef(t1.keeps.written, t2.keeps.written)
+  ) {
+    return false
+  }
+  const t2Writes = new Map(t2.writes.map(w => [Path.format(w.target), w] as const))
+  for (const w1 of t1.writes) {
+    const w2 = t2Writes.get(Path.format(w1.target))
+    if (w2 === undefined) continue
+    if (
+      !sameVariantResult(w1.variant, w2.variant) ||
+      !sameWriteHoldsOpt(w1.holds, w2.holds) ||
+      !sameWriteHoldsOpt(w1.optionHold, w2.optionHold)
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
+/**
+ * Why differing write lists cannot be proved safe using `stateSchema` alone, or
+ * none when `t1`'s state obligations match `stateSchema` with no extra recorded checks.
+ */
+export const differingWritesStateProblem = (
+  stateSchema: Schema.Top,
+  t1: Pick<TransitionObligations, 'stateSchema' | 'keeps'>,
+): Option.Option<string> => {
+  if (Option.isSome(t1.stateSchema) && !sameAst(t1.stateSchema.value.ast, stateSchema.ast)) {
+    return Option.some(
+      'transition state Schema differs from the external state Schema across differing write lists',
+    )
+  }
+  if (
+    Option.isSome(t1.keeps.recorded.state) ||
+    (Option.isNone(t1.stateSchema) && Option.isSome(t1.keeps.written))
+  ) {
+    return Option.some(
+      'recorded state checks cannot be proved equivalent across differing write lists',
+    )
+  }
+  return Option.none()
+}
 
 /** Build `Write` descriptors with `deduplicates: true` on non-distinct writes to `Sets.of` targets. */
 export const toDeduplicatingWrites = (
@@ -183,26 +398,8 @@ export const writeSafetyGoals = (
     throw unsupported('carried owners cannot be proved equivalent across differing write lists')
   }
   const goals: Array<Node.Node> = []
-  for (const { target, value } of writes) {
-    const walked = variantChecks(stateSchema.ast, target)
-    if (Result.isFailure(walked)) throw unsupported(`"${Path.format(target)}" ${walked.failure}`)
-    const tagOf = (prefix: ReadonlyArray<string>, tag: string) =>
-      Node.Path({ segments: ['state', ...prefix, tag], ast: Option.none() })
-    for (const { at: prefix, tag, allowed } of walked.success.checks) {
-      goals.push(call(inOp, tagOf(prefix, tag), lit(allowed)))
-    }
-    if (Option.isSome(walked.success.tagWrite)) {
-      const { at: prefix, tag } = walked.success.tagWrite.value
-      goals.push(call(isOp, tagOf(prefix, tag), value))
-    }
-  }
-  for (const { target } of writes) {
-    for (let i = 0; i < target.length - 1; i++) {
-      const segments = ['state', ...target.slice(0, i + 1)]
-      if ((shape.paths.get(Path.format(segments))?.flags.length ?? 0) > 0) {
-        goals.push(call(notOp, call(isNullOp, Node.Path({ segments, ast: Option.none() }))))
-      }
-    }
+  for (let i = 0; i < writes.length; i++) {
+    goals.push(...writePreconditionGoals(stateSchema.ast, writes[i]!, writes.slice(0, i), shape))
   }
   for (const { target, value } of writes) {
     const list = shape.paths.get(Path.format(['state', ...target]))

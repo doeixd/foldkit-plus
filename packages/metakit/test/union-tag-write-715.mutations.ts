@@ -56,8 +56,8 @@ export default [
     edits: [
       {
         file: '../src/prove/transition.ts',
-        find: '        guardNullable(atSegs, call(isOp, tagOf(atSegs, tag), write.value)),',
-        replace: '        lit(true),',
+        find: '      guardNullable(atSegs, call(isOp, tagOf(atSegs, tag), write.value)),',
+        replace: '      lit(true),',
       },
     ],
     tests: [test],
@@ -67,8 +67,8 @@ export default [
     edits: [
       {
         file: '../src/prove/transition.ts',
-        find: '        guardNullable(atSegs, call(isOp, tagOf(atSegs, tag), write.value)),',
-        replace: '        lit(false),',
+        find: '      guardNullable(atSegs, call(isOp, tagOf(atSegs, tag), write.value)),',
+        replace: '      lit(false),',
       },
     ],
     tests: [test],

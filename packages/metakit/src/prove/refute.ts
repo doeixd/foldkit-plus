@@ -9,6 +9,7 @@ import * as Node from '../node.js'
 import type { Slice } from '../abstract/check.js'
 import type { ProveOptions } from '../prove.js'
 import * as Verdict from '../verdict.js'
+import { snapshotProofRequest } from './evidence.js'
 import { partitionFacts } from './facts.js'
 import {
   DEFAULT_TIMEOUT_MS,
@@ -106,7 +107,7 @@ export const refute = (
   slices: ReadonlyArray<Slice>,
   given: ReadonlyArray<Node.Node>,
   goals: ReadonlyArray<Node.Node>,
-  options: ProveOptions | undefined,
+  rawOptions: ProveOptions | undefined,
   reproduces: (env: unknown) => boolean,
   /** What of `timeoutMs` the checks before this one spent (`beforeSolver`). */
   spentMs = 0,
@@ -115,8 +116,9 @@ export const refute = (
 ): Effect.Effect<
   { readonly verdict: Proof; readonly env: Option.Option<unknown> },
   SolverUnavailableError
-> =>
-  Effect.gen(function* () {
+> => {
+  const options = snapshotProofRequest(rawOptions)
+  return Effect.gen(function* () {
     const backend = yield* Solver
     const { wholeSlots, assumedNodes } = partitionFacts(options?.facts)
     const startedAt = Date.now()
@@ -171,3 +173,4 @@ export const refute = (
     })
     return yield* answered
   }).pipe(Effect.withSpan('metakit.prove.z3', { attributes: { goals: goals.length } }))
+}

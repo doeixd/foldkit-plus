@@ -99,8 +99,8 @@ export default [
     edits: [
       {
         file: '../src/prove/transition.ts',
-        find: '      const value = parentValueAt(parentSegs, prior, refuseUnfollowable)\n      return Option.toArray(parentNotNull(value))',
-        replace: '      return []',
+        find: '    const value = parentValueAt(parentSegs, prior, refuseUnfollowable)\n    return Option.toArray(parentNotNull(value))',
+        replace: '    return []',
       },
     ],
     tests,

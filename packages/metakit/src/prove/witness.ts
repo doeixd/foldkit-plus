@@ -1,4 +1,4 @@
-import { Option, Result, Schema, SchemaAST } from 'effect'
+import { Data, Option, Result, Schema, SchemaAST } from 'effect'
 import type { Model } from 'z3-solver'
 import type { Slice } from '../abstract/check.js'
 import { covers } from '../abstract/readers.js'
@@ -297,14 +297,15 @@ export const valid = (slices: ReadonlyArray<Slice>, env: unknown): boolean =>
 /**
  * The state `tr`'s writes leave from `before`, which its `Written` stage
  * refused: a counterexample reports it as the state after. It is the same
- * step with no Schema to keep.
+ * step with no Schema to keep; returns `Option.none()` when candidate
+ * reconstruction itself refuses (never silently falling back to `before`).
  */
 export const candidateOf = <State, Input, Emit, Supplied>(
   tr: Transition.Transition<State, Input, Emit, Supplied>,
   before: State,
   input: Input,
   supplied: Supplied,
-): unknown => {
+): Option.Option<unknown> => {
   const unchecked = recorded<State, Input, Emit, Supplied>({
     ...tr,
     stateSchema: Option.none(),
@@ -312,21 +313,38 @@ export const candidateOf = <State, Input, Emit, Supplied>(
     keeps: { ...tr.keeps, written: Option.none() },
   })
   const stepped = evaluateStep(unchecked, before, input, [supplied])
-  return Result.isSuccess(stepped) ? stepped.success.state : before
+  return Result.isSuccess(stepped) ? Option.some(stepped.success.state) : Option.none()
 }
+
+/** Discriminated provenance of a replayed transition refutation. */
+export type RefutationCause = Data.TaggedEnum<{
+  WriteHold: {
+    readonly place: string
+    readonly target: Option.Option<ReadonlyArray<string>>
+  }
+  WrittenSchema: { readonly place: string }
+  OutsideSchema: {}
+  Ensures: { readonly expression: string }
+}>
+export const RefutationCause = /* @__PURE__ */ Data.taggedEnum<RefutationCause>()
 
 export interface Replay {
   readonly before: unknown
   readonly input: unknown
-  readonly after: unknown
+  readonly supplied: Option.Option<unknown>
+  readonly after: Option.Option<unknown>
+  readonly cause: RefutationCause
 }
 
 /** Structured counterexample report for a refuted transition. */
 export interface WitnessReport {
   readonly before: unknown
   readonly input: unknown
+  readonly supplied?: unknown
   readonly after: unknown
-  /** The rules the state after breaks; never empty. */
+  readonly afterUnavailable?: true
+  readonly cause?: RefutationCause['_tag']
+  /** The rules or obligations the step breaks; never empty. */
   readonly violated: ReadonlyArray<string>
   readonly reproducer: string
 }
@@ -334,17 +352,50 @@ export interface WitnessReport {
 export const witnessReport = <State>(
   tag: string,
   stateSchema: Schema.Codec<State, unknown, unknown, unknown>,
-  { before, input, after }: Replay,
+  { before, input, supplied, after, cause }: Replay,
 ): WitnessReport => {
-  const broken = Expr.refinementsOf(stateSchema)
-    .filter(rule => !holdsOf(rule.node, after))
-    .map(rule => Expr.show(rule))
-  return {
+  const reproducer = Option.match(supplied, {
+    onNone: () => `Transition.run(${tag}, ${JSON.stringify(before)}, ${JSON.stringify(input)})`,
+    onSome: sup =>
+      `Transition.run(${tag}, ${JSON.stringify(before)}, ${JSON.stringify(input)}, ${JSON.stringify(sup)})`,
+  })
+  const base = {
     before,
     input,
-    after,
-    // A replayed state the Schema refuses breaks a rule, or a check no rule reads.
-    violated: broken.length > 0 ? broken : ['a check of the state Schema that is no rule'],
-    reproducer: `Transition.run(${tag}, ${JSON.stringify(before)}, ${JSON.stringify(input)})`,
+    ...(Option.isSome(supplied) ? { supplied: supplied.value } : {}),
+    after: Option.getOrUndefined(after),
+    ...(Option.isNone(after) ? { afterUnavailable: true as const } : {}),
+    cause: cause._tag,
+    reproducer,
   }
+  const schemaReport = (): WitnessReport => {
+    if (Option.isNone(after)) {
+      return { ...base, violated: ['candidate state unavailable'] }
+    }
+    const broken = Expr.refinementsOf(stateSchema)
+      .filter(rule => !holdsOf(rule.node, after.value))
+      .map(rule => Expr.show(rule))
+    return {
+      ...base,
+      // A replayed state the Schema refuses breaks a rule, or a check no rule reads.
+      violated: broken.length > 0 ? broken : ['a check of the state Schema that is no rule'],
+    }
+  }
+  return RefutationCause.$match(cause, {
+    Ensures: ({ expression }) => ({
+      ...base,
+      violated: [`ensures: ${expression}`],
+    }),
+    WriteHold: ({ place, target }) => ({
+      ...base,
+      violated: [
+        Option.match(target, {
+          onNone: () => `write hold refused null at ${place}`,
+          onSome: segs => `write hold on "${Path.format(segs)}" refused null at ${place}`,
+        }),
+      ],
+    }),
+    WrittenSchema: schemaReport,
+    OutsideSchema: schemaReport,
+  })
 }
