@@ -288,11 +288,14 @@ const buildTransition = (
     input: Check.Anything(),
     supplied: Check.Anything(),
   }
-  // With no Schemas the host has no state check; each write's `absence` comes in the bundle.
-  return Result.mapError(load({ bundle, accepts, keeps: [] }, supportedOps), m => ({
-    code: 'unsupported-program' as const,
-    detail: m.message,
-  }))
+  // With no Schemas the host admits any plain state; each write's `absence` comes in the bundle.
+  return Result.mapError(
+    load({ bundle, accepts, keeps: [{ at: [], check: Check.Anything() }] }, supportedOps),
+    m => ({
+      code: 'unsupported-program' as const,
+      detail: m.message,
+    }),
+  )
 }
 
 type PreparedProgram =

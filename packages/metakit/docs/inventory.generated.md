@@ -1032,6 +1032,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `InterpreterObserver` | type |
 | `Loadable` | interface |
 | `MemoryBackendOptions` | interface |
+| `MissingAdmission` | class |
 | `MissingOperator` | class |
 | `PrepareOptions` | interface |
 | `PreparedPlan` | interface |

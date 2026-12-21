@@ -118,7 +118,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-14: W12 item 57 (`Dynamic.Region`/`Order`, `keyedRegion`, `footprintWrites`/`footprintApart`, row 258) and W12 item 54 (`metakit/machine@4`, `targetIdentity`, row 257); measured 119,489, plus 3%.
   // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 123,450, plus 0.5%.
   // 2026-12-19: a path carries how it reads each position (`1e0399f07`, `72faaf23c`, `510e7cac1`: `heldRead`, `pathSchema`); the read-once walk reads a list by its positions (`3f691e825`, `e481298b8`, `9e34871bc`); one equality kernel for evaluation and the compiled reader (`b2fa35c1c`; `nodeOrder` split out of `nodeText` by `c1dadd868`); the lean judge keeps a list operand's Schema (`669f95d0a`, `9e34871bc`, `10f430979`); the splits of `nodeTree`, `ops/judge` and `ops/kind` under the size limit and `nodeListAst`'s leaf (`9133fb055`, `10f430979`); the compiled reader's equality kernel and path forms (`b2fa35c1c`, `e481298b8`, `9e34871bc`); measured 125,496 (123,547 at ee2e1b334), plus 0.5%.
-  '.': 126_130,
+  // 2026-12-21 (#920/#921/#923): `transitionAssemble` strips stale holds and requires an admission check, `machineEach` carries `rawAstOf`, `machineTypes`/`transitionLift` preserve recorded `accepts`/`keeps` for loaded arms; measured 126,510, plus 0.5%.
+  '.': 127_150,
   // 46,571 bytes measured on 2026-11-30 (was 44,030: checkTransition's Schema-fit gaps, #692).
   // 47,108 later that day: 1072b688c says how a field holds no value (`FieldInfo.absent`) and
   // checks a struct copy's fields hold none only as the target's take.
@@ -284,13 +285,15 @@ const ceilings: Record<string, number> = {
   // 2026-12-14: W12 item 57 (`Dynamic.Region`/`Order`, `keyedRegion`, `footprintWrites`/`footprintApart`, row 258); measured 114,086, plus 3%.
   // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 117,938, plus 0.5%.
   // 2026-12-19: a path carries how it reads each position (`1e0399f07`, `72faaf23c`, `510e7cac1`: `heldRead`, `pathSchema`); the read-once walk reads a list by its positions (`3f691e825`, `e481298b8`, `9e34871bc`); one equality kernel for evaluation and the compiled reader (`b2fa35c1c`; `nodeOrder` split out of `nodeText` by `c1dadd868`); the lean judge keeps a list operand's Schema (`669f95d0a`, `9e34871bc`, `10f430979`); the splits of `nodeTree`, `ops/judge` and `ops/kind` under the size limit and `nodeListAst`'s leaf (`9133fb055`, `10f430979`); the compiled reader's equality kernel and path forms (`b2fa35c1c`, `e481298b8`, `9e34871bc`); measured 120,231 (118,190 at ee2e1b334), plus 0.5%.
-  './machine': 120_840,
+  // 2026-12-21 (#920/#921/#923): `transitionAssemble` admission check, `machineEach` `rawAstOf`, and `machineTypes`/`transitionLift` preserving loaded `accepts`/`keeps`; measured 120,858, plus 0.5%.
+  './machine': 121_470,
   // 2026-12-14: initial ceiling for `@doeixd/metakit/history` (W12 item 63, row 253); measured 113,171, plus 2%.
   // 2026-12-14: W12 item 16 (`History.generated` and `witnessTrace`, row 256); measured 126,890, plus 3%.
   // 2026-12-15: W12 item 64 (`historySignature`/`verifyContract`, row 261) and W12 item 46 (`verifySegment`, row 262); measured 138,266, plus 3%.
   // 2026-12-19: a path carries how it reads each position (`1e0399f07`, `72faaf23c`, `510e7cac1`: `heldRead`, `pathSchema`); the read-once walk reads a list by its positions (`3f691e825`, `e481298b8`, `9e34871bc`); one equality kernel for evaluation and the compiled reader (`b2fa35c1c`; `nodeOrder` split out of `nodeText` by `c1dadd868`); the splits of `nodeTree`, `ops/judge` and `ops/kind` under the size limit and `nodeListAst`'s leaf (`9133fb055`, `10f430979`); the compiled reader's equality kernel and path forms (`b2fa35c1c`, `e481298b8`, `9e34871bc`); measured 143,443 (141,671 at ee2e1b334), plus 0.5%.
   // 2026-12-20: modules gained since 6de3abab6, by rendered bytes: new `historyPretty` 5,274 (`861be1901`), `keyRow` 2,950 (``), `historyRedactedMarkers` 2,645 (`e08e532fa`), `absenceWrite` 1,613 (`e65b66f06`), `wholeCheckWalkable` 1,493 (`29496b1b5`), `plainOption` 1,088 (`4c8a7684e`), `pathRemove` 1,051 (`e65b66f06`), `portable` 1,021 (`94e2a29a8`); grown `writeHolds` +3,316 (`c35090273`, `148caff12`, `e65b66f06`), `writeHoldsOf` +1,201 (`1fa6827b3`, `c35090273`, `148caff12`), `redactedFlow` +593 (`e65b66f06`); measured 144,221 (143,178 at 6de3abab6) on a clean export of `29496b1b5`, plus 0.5%.
-  './history': 144_950,
+  // 2026-12-21 (#920/#921/#923): `transitionAssemble` admission check and `machineTypes`/`transitionLift` preserving loaded `accepts`/`keeps`; measured 145,159, plus 0.5%.
+  './history': 145_890,
   // 2026-12-15: initial ceiling for `@doeixd/metakit/journal` (W12 item 46, row 262).
   './journal': 160_000,
   // 2026-12-15: initial ceiling for `@doeixd/metakit/journal/visible` (W12 item 46, row 262).
@@ -883,7 +886,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-19: a path carries how it reads each position (`1e0399f07`, `72faaf23c`, `510e7cac1`: `heldRead`, `pathSchema`); one equality kernel for evaluation and the compiled reader (`b2fa35c1c`; `nodeOrder` split out of `nodeText` by `c1dadd868`); the splits of `nodeTree`, `ops/judge` and `ops/kind` under the size limit and `nodeListAst`'s leaf (`9133fb055`, `10f430979`); measured 79,680 (78,581 at ee2e1b334), plus 0.5%.
   // 2026-12-20: modules gained since 6de3abab6, by rendered bytes: new `absenceWrite` 1,337 (`e65b66f06`), `plainOption` 1,031 (`4c8a7684e`), `portable` 1,019 (`94e2a29a8`), `absence` 584 (``), `readFormsJoin` 376 (`4ddb1ec3f`), `loweredTable` 376 (``), `redactedMarker` 163 (`861be1901`); grown `writeHolds` +3,189 (`c35090273`, `148caff12`, `e65b66f06`), `writeHoldsOf` +1,193 (`1fa6827b3`, `c35090273`, `148caff12`), `pathSchema` +665 (`1fa6827b3`, `4ddb1ec3f`), `passes/held` +335 (`c35090273`, `148caff12`, `e65b66f06`); measured 80,135 (79,630 at 6de3abab6) on a clean export of `29496b1b5`, plus 0.5%.
   // 2026-12-20: `typeAdmits` (4,330 rendered) in place of `Schema.is` (see `./path`); measured 80,726 on a clean export, plus 0.5%.
-  './compile/stored': 81_130,
+  // 2026-12-21 (#920/#921/#923): `transitionAssemble` admission check and `bundleLoadable` refusing empty `keeps`; measured 81,221, plus 0.5%.
+  './compile/stored': 81_630,
   // 5,619 on 2026-12-05, plus 2%: every runtime function a lowered step may call, with the keyed
   // table a page holds a keyed list in (W12 item 13; 4,052 when a page held it as an array).
   // 5,763 later that day, plus 2%: `hold`, which holds a written value's keyed lists by the
@@ -2222,7 +2226,8 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
     // 2026-12-19: a path carries how it reads each position (`1e0399f07`, `72faaf23c`, `510e7cac1`: `heldRead`, `pathSchema`); `partialRows` reads a fold through the fold kernel, which keeps `ops/kind` and `passes/shapeSchema` (`0c0c4cb49`); the read-once walk reads a list by its positions (`3f691e825`, `e481298b8`, `9e34871bc`); the splits of `nodeTree`, `ops/judge` and `ops/kind` under the size limit and `nodeListAst`'s leaf (`9133fb055`, `10f430979`); the compiled reader's equality kernel and path forms (`b2fa35c1c`, `e481298b8`, `9e34871bc`); measured 228,897 in Rolldown / 512,310 in esbuild (226,267 / 509,488 at ee2e1b334), plus 0.5%.
     // 2026-12-20: a step keeps a write's absence form and hold (`absenceWrite`, `pathRemove`, `absence`; `e65b66f06`), the plain-Option rule (`plainOption`, `4c8a7684e`), the portable-text leaf (`portable`, `94e2a29a8`) and the whole check's walkable-place test (`wholeCheckWalkable`, `29496b1b5`); measured 232,819 in Rolldown / 516,291 in esbuild on a clean export of `29496b1b5`, plus 0.5%.
     // 2026-12-20: as `step` (`typeAdmits`); measured 235,017 in Rolldown on a clean export, plus 0.5%.
-    ceilings: { rolldown: 236_200, esbuild: 518_880 },
+    // 2026-12-21 (#920/#921/#923): `transitionAssemble` admission check and `machineTypes`/`transitionLift` preserving loaded `accepts`/`keeps`; measured 519,393 in esbuild (zero new modules), plus 0.5%.
+    ceilings: { rolldown: 236_200, esbuild: 522_000 },
   },
   // A keyed write: the list held as a table (W12 item 42) with its own index (W12 item 13).
   keyedStep: {

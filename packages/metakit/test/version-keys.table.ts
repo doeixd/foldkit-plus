@@ -101,6 +101,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '`makeSetHold` moved from `writeHolds.ts` to `setHeld.ts` and rides on `SetListInfo.hold` so non-Set pages drop `storedSame.ts` (Rule 27): the same hold function runs on every declared set, so no stored answer changes',
       },
+      {
+        version: '7',
+        hash: '84cea11004f885f4520685b63ad8eb2c2b4e676e91db88890e1839a3e9e87928',
+        unchanged:
+          '`RawAstKey` and `rawAstOf` moved from `path.ts` to `pathRoot.ts` so `machineEach.ts` can read the unstripped keyed AST (#921): pure module move, no stored answer changes',
+      },
     ],
   },
   {
@@ -284,6 +290,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '#919: `writtenStage.ts` refuses structural copy/spine stops at `State` as `Why.State` instead of `Why.Invalid(Selection)`; `covers` already excludes non-plain starts, so no kept proof changes',
       },
+      {
+        version: '+prove@7 1',
+        hash: '80065217368e9eb55bbbed233f99a7d26018a194ab02c101bc145a9de0afbe74',
+        unchanged:
+          '#920/#921/#923: `transitionAssemble` strips stale `holds`/`optionHold` on reassembly and requires an admission check, `bundleLoadable` refuses empty `keeps`, and `machineTypes`/`transitionLift` preserve recorded `accepts`/`keeps` for loaded arms; Schema-bound transitions proved before assemble identically',
+      },
     ],
   },
   {
@@ -457,6 +469,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '#919: `loweredWritten.copied` refuses structural copy/spine stops at `State` as `State` instead of `Invalid(Selection)`; every printed module is byte-identical and runs the updated runtime helper: no stored lowering text changes',
       },
+      {
+        version: '2,3,2,3,2 metakit/lowered@2 metakit/lowered-structured@1 3',
+        hash: 'c97275142e15926ef3d6b3a5b95561647734c0554b251ebbb209eca5d27a0cc9',
+        unchanged:
+          '#920/#921/#923: `transitionAssemble` strips stale `holds`/`optionHold` on reassembly and requires an admission check, and `machineTypes` preserves recorded `accepts`/`keeps` for loaded arms; Schema-bound lowerings print identically',
+      },
     ],
   },
   {
@@ -586,6 +604,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '9c791bba3f8687dddbf1c8eb0ee483c8fdda6c4b2ce2f06e7656e8d7c297d291',
         unchanged:
           '#919: `writtenStage.ts` only affects the runtime `State` stage; no SQL pass has a `State` stage or lowers differently',
+      },
+      {
+        version: '2,2,2 2',
+        hash: '6f14b460964d07633237b3986498f5d311c83612c0eaad857c2a4f966db16ce9',
+        unchanged:
+          '#920/#921/#923: assembly admission check and loaded-arm `accepts`/`keeps` preservation do not change SQL lowering',
       },
     ],
   },
@@ -771,6 +795,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '9279710eb570d934096985ccaada7b940e9548c1f0f1f1eb076c899a1264a7c8',
         unchanged:
           '#919: `writtenStage.ts` only affects the runtime `State` stage; the write-check pass lowers as before',
+      },
+      {
+        version: '2',
+        hash: '81e1e5f005be7ee55215087492e04823afcf1eff3e91168c432b89d28e2209c9',
+        unchanged:
+          '#920/#921/#923: assembly admission check and loaded-arm `accepts`/`keeps` preservation do not change the write-check pass',
       },
     ],
   },

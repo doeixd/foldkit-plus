@@ -29,7 +29,7 @@ import { isOp } from './ops/eq.js'
 import { findFold, patchFold } from './ops/folds.js'
 import { readsOfNode } from './ops/reads.js'
 import * as Path from './path.js'
-import { rootOf } from './pathRoot.js'
+import { rawAstOf, rootOf } from './pathRoot.js'
 import {
   eachGuardFold,
   eachPatchFold,
@@ -290,8 +290,17 @@ const liftEachTransition = <Outer, Child, K extends string>(
     ),
     inputSchema,
     suppliedSchema: transition.suppliedSchema,
-    // The child's Schemas are kept at the row it writes by the patch (`keepingRows`), not at a place of its own.
-    carried: [],
+    // The child's Schemas are kept at the row it writes by the patch (`keepingRows`), not at a
+    // place of its own; where no outer state Schema binds the root, carry the list's own Schema.
+    carried: Option.isSome(rootOf(list))
+      ? []
+      : Option.match(
+          Option.orElse(rawAstOf(list), () => list.ast),
+          {
+            onNone: () => [],
+            onSome: ast => [{ schema: Schema.make(ast), at: list.segments }],
+          },
+        ),
     when,
     writes,
     emits,

@@ -99,7 +99,13 @@ export default [
   },
   {
     name: 'a loaded step keeps no check of its state',
-    edits: [{ file: load, find: '  kept.length === 0\n', replace: '  true\n' }],
+    edits: [
+      {
+        file: load,
+        find: '  written: Option.some(keptStage(kept.map(({ at, check }) => [check, at] as const))),\n',
+        replace: '  written: Option.none(),\n',
+      },
+    ],
     tests,
   },
   {

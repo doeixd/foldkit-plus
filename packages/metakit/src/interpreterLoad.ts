@@ -14,7 +14,7 @@ import type { PortableAbsence, PortableTransitionBundle, WriteRequirement } from
 import { effectOptions } from './effectOptions.js'
 import type * as Lowered from './loweredBase.js'
 import type { Owners } from './loweredPlaces.js'
-import { hostStages } from './loweredWritten.js'
+import { decoded, hostStages } from './loweredWritten.js'
 import * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import { Segment } from './storedPath.js'
@@ -26,9 +26,10 @@ import type {
   VariantWrite,
   WrittenStage,
 } from './transitionShape.js'
-import { keepsNone, recorded } from './transitionRecorded.js'
+import { recorded } from './transitionRecorded.js'
 import { Origin, Refused, Why } from './transitionStep.js'
-import type { PortableCheck } from './valueCheck.js'
+import type { Check, PortableCheck } from './valueCheck.js'
+import type { WholeCheck, WholeFailure } from './wholeCheck.js'
 import type { HoldPlan, WriteHolds } from './writeHolds.js'
 
 /**
@@ -137,37 +138,118 @@ const refusedOf = (why: Lowered.Why): Refused => {
   }
 }
 
-/** The `State` and `Written` stages of the Schemas a loaded step keeps (`owners`), as the lowered step runs them. */
-const keptStage = (owners: Owners): WrittenStage => {
-  const host = hostStages(effectOptions)
-  return {
-    copy: given => {
-      const copied = host.copied(owners, given)
-      return copied.ok ? Result.succeed(copied.state) : Result.fail(refusedOf(copied.why))
-    },
-    check: (before, candidate, writes, given = before) => {
-      const checked = host.written(
-        owners,
-        before,
-        candidate,
-        writes.map(write => write.target),
-        given,
-      )
-      return checked.ok ? Result.succeed(checked.state) : Result.fail(refusedOf(checked.why))
-    },
-    under: path => keptStage(owners.map(([check, at]) => [check, [...path, ...at]] as const)),
+const Failure = /* @__PURE__ */ Data.taggedEnum<WholeFailure>()
+const host = /* @__PURE__ */ hostStages(effectOptions)
+
+/** `check` with any `Tested` replaced by `Anything`, so `taken` and `decoded` can walk its structure without Schema. */
+const copyGuideOf = (check: Check): PortableCheck => {
+  switch (check._tag) {
+    case 'Anything':
+    case 'Literals':
+    case 'Number':
+    case 'Text':
+      return check
+    case 'Struct':
+      return {
+        _tag: 'Struct',
+        fields: check.fields.map(field => ({
+          name: field.name,
+          check: copyGuideOf(field.check),
+          optional: field.optional,
+        })),
+      }
+    case 'List':
+      return {
+        _tag: 'List',
+        ...(check.keyed === undefined ? {} : { keyed: check.keyed }),
+        ...(check.selected === undefined ? {} : { selected: check.selected }),
+        elements: check.elements.map(element => ({
+          check: copyGuideOf(element.check),
+          optional: element.optional,
+        })),
+        rest: check.rest.map(copyGuideOf),
+        rules: check.rules,
+      }
+    case 'Union':
+      return { _tag: 'Union', members: check.members.map(copyGuideOf) }
+    case 'Option':
+      return { _tag: 'Option', value: copyGuideOf(check.value) }
+    case 'Set':
+      return { _tag: 'Set', element: copyGuideOf(check.element) }
+    case 'Tested':
+      return { _tag: 'Anything' }
+    default:
+      return check satisfies never
   }
 }
 
-/** The whole checks a loaded step keeps: none where the definition keeps no Schema. */
-const keepsOf = (kept: Loadable['keeps']): Keeps =>
-  kept.length === 0
-    ? keepsNone
-    : {
-        ...keepsNone,
-        written: Option.some(keptStage(kept.map(({ at, check }) => [check, at] as const))),
-        owners: kept,
+/**
+ * The `Input` or `Supplied` stage of a loaded step: reads `value` once into a
+ * copy under `check` (refusing accessors unrun and unreadable values with their
+ * stage and place), then verifies decoded form so `admission` checks the copy alone.
+ */
+const admittedStage = (check: Check, stage: 'Input' | 'Supplied'): WholeCheck => {
+  const guide = copyGuideOf(check)
+  return value => {
+    const read = host.taken(guide, value, stage)
+    if (!read.ok) {
+      switch (read.why._tag) {
+        case 'Unreadable':
+          return Result.fail(Failure.Unreadable({ at: placeOf(read.why.at), kind: read.why.kind }))
+        case 'Input':
+        case 'Supplied':
+        case 'State':
+        case 'Invalid':
+        case 'Unavailable':
+        case 'UnknownMessage':
+        case 'Guard':
+        case 'GuardRefused':
+        case 'Evaluation':
+        case 'Unwritable':
+          return Result.fail(Failure.Invalid({ at: [] }))
+        default:
+          return read.why satisfies never
       }
+    }
+    return decoded(guide, read.value)
+      ? Result.succeed(read.value)
+      : Result.fail(Failure.Invalid({ at: [] }))
+  }
+}
+
+/** The `State` and `Written` stages of the Schemas a loaded step keeps (`owners`), as the lowered step runs them. */
+const keptStage = (owners: Owners): WrittenStage => ({
+  copy: given => {
+    const copied = host.copied(owners, given)
+    return copied.ok ? Result.succeed(copied.state) : Result.fail(refusedOf(copied.why))
+  },
+  check: (before, candidate, writes, given = before) => {
+    const checked = host.written(
+      owners,
+      before,
+      candidate,
+      writes.map(write => write.target),
+      given,
+    )
+    return checked.ok ? Result.succeed(checked.state) : Result.fail(refusedOf(checked.why))
+  },
+  under: path => keptStage(owners.map(([check, at]) => [check, [...path, ...at]] as const)),
+})
+
+/** The whole checks a loaded step keeps: read-once input and supplied stages, and its state owners. */
+const keepsOf = (accepts: Accepts, kept: Loadable['keeps']): Keeps => ({
+  input: Option.some(admittedStage(accepts.input, 'Input')),
+  supplied: Option.some(admittedStage(accepts.supplied, 'Supplied')),
+  written: Option.some(keptStage(kept.map(({ at, check }) => [check, at] as const))),
+  owners: kept,
+})
+
+/** The definition carries no state check (`keeps` is empty), so its step cannot admit a state. */
+export class MissingAdmission extends Data.TaggedError('MissingAdmission')<{}> {
+  override get message(): string {
+    return 'the definition carries no state check (keeps is empty), so its step cannot admit a state'
+  }
+}
 
 /** The definition calls `op` (an operator id, or `id@version`), which `load` was not given. */
 export class MissingOperator extends Data.TaggedError('MissingOperator')<{
@@ -248,7 +330,8 @@ const builders: Builders = {
 export const load = <State, Input, Emit, Supplied>(
   definition: Loadable<State, Input, Emit, Supplied>,
   operators: ReadonlyArray<Node.AnyOp>,
-): Result.Result<Transition<State, Input, Emit, Supplied>, MissingOperator> => {
+): Result.Result<Transition<State, Input, Emit, Supplied>, MissingOperator | MissingAdmission> => {
+  if (definition.keeps.length === 0) return Result.fail(new MissingAdmission())
   const given = new Map(operators.map(op => [nameOf(op), op] as const))
   const operator = (name: string) =>
     Option.match(Option.fromUndefinedOr(given.get(name)), {
@@ -282,7 +365,7 @@ export const load = <State, Input, Emit, Supplied>(
     recorded<State, Input, Emit, Supplied>({
       stateSchema: Option.none(),
       carried: [],
-      keeps: keepsOf(definition.keeps),
+      keeps: keepsOf(definition.accepts, definition.keeps),
       inputSchema: Option.none(),
       suppliedSchema: Option.none(),
       accepts: definition.accepts,

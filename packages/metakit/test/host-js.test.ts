@@ -718,7 +718,7 @@ describe('hostJs: portable safe-int-k3 corpus replay via hostBatch and hostedLaw
             {
               bundle: t,
               accepts: { input: Check.Anything(), supplied: Check.Anything() },
-              keeps: [],
+              keeps: [{ at: [], check: Check.Anything() }],
             },
             allOps,
           )

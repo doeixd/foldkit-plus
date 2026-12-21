@@ -71,6 +71,21 @@ export const encodeLoadable = <State, Input, Emit, Supplied, InputServices>(
         made => ({ at, check: made }),
       ),
     )
+    if (keeps.length === 0) {
+      return yield* Effect.fail(
+        new BundleRefusedError({
+          profile: options.profile.id,
+          refusals: [
+            {
+              at: 'state',
+              reason: 'accepts',
+              detail:
+                'the transition carries no state check, so no loadable definition can admit a state',
+            },
+          ],
+        }),
+      )
+    }
     return {
       bundle,
       accepts: {

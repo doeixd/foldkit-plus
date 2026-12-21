@@ -80,6 +80,11 @@ export const assemble = <
 >(
   parts: TransitionParts<State, Input, Supplied, InputServices>,
 ): Transition<State, Input, Emit, Supplied, InputServices> => {
+  if (Option.isNone(parts.stateSchema) && parts.carried.length === 0) {
+    throw new Error(
+      '[metakit] Transition.assemble: a transition must carry a state Schema or a carried owner so its step checks its state',
+    )
+  }
   // Each Schema the step reads is frozen as it is taken, so the checks it passed stay its checks.
   for (const schema of [
     ...Option.toArray(parts.stateSchema),
@@ -108,7 +113,9 @@ export const assemble = <
           ? rootPlan
           : Option.flatMap(state, ast => writePlanOf(ast, write.target))
       return {
-        ...write,
+        _tag: write._tag,
+        target: write.target,
+        value: write.value,
         variant: variantOf(state, write.target),
         ...(Option.isSome(compiled)
           ? compiled.value.hasKeyedOrSet

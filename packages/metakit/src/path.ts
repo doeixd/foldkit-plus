@@ -9,7 +9,7 @@ import { Equal, Hash, Inspectable, Option, Pipeable } from 'effect'
 import type { Schema, SchemaAST } from 'effect'
 import type { Keyed, KeyedArray } from './keyedList.js'
 import * as Node from './node.js'
-import { rootOf, withRoot } from './pathRoot.js'
+import { RawAstKey, rawAstOf, rootOf, withRoot } from './pathRoot.js'
 import { leftOut } from './absenceShape.js'
 import { readOf, schemaOf, type PathRead, type PathSchema } from './pathSchema.js'
 import {
@@ -142,12 +142,6 @@ const UnderOption: unique symbol = Symbol.for('metakit/Path.underOption') // glo
 /** Whether the path descends through an `Option`: a write under it has no place to go (`Path.set`), and `Transition.lift` refuses it. */
 export const underOption = (path: object): boolean =>
   (path as { readonly [UnderOption]?: boolean })[UnderOption] === true
-
-/** Unstripped Schema AST before `readerAst`, carried so `Path.set` rebuilds all held forms. */
-const RawAstKey: unique symbol = Symbol.for('metakit/Path.rawAst') // global: same reason as HoldsOption
-
-const rawAstOf = (path: object): Option.Option<SchemaAST.AST> =>
-  Option.fromUndefinedOr((path as { readonly [RawAstKey]?: SchemaAST.AST })[RawAstKey])
 
 /** Every position of a read of `segments` taken as storage: no Schema is carried above its end. */
 const stored = (segments: ReadonlyArray<string>): ReadonlyArray<Node.HeldRead> =>
