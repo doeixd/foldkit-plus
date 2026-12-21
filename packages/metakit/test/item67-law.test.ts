@@ -72,13 +72,6 @@ const known: ReadonlyArray<Known> = [
     holds: /^!null\.isNull\(x\)/,
     why: 'a nullable Schema.declare is taken as present',
   },
-  {
-    issue: 798,
-    family: 'refusalOrder',
-    readers: ['kept, initialised', 'kept, stepped'],
-    holds: /=> \{"kind":"refused","reason":"unsafe-integer"\}$/,
-    why: 'the kept countDistinct gives the projection refusal before the predicate one',
-  },
 ]
 
 describe('W12 item 67: the differential law', () => {

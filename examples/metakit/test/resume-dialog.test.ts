@@ -5,7 +5,7 @@ import * as Machine from '@doeixd/metakit/machine'
 import * as Policy from '@doeixd/metakit/policy'
 import { resume } from '../../../packages/metakit/src/graph/resume.js'
 import { project } from '../../../packages/metakit/src/graph/slice.js'
-import { keepsNone, recorded } from '../../../packages/metakit/src/transitionRecorded.js'
+import { keepsNone, produced } from '../../../packages/metakit/src/transitionRecorded.js'
 import { Dialog, DialogMachine, Phase } from '../src/dialogVariants/index.js'
 
 const { Open, Edit, RequestClose, KeepEditing, Discard, Save } = DialogMachine.transitions
@@ -76,7 +76,7 @@ const step = (arm: unknown, state: unknown, input: unknown) => {
  */
 const stepCounted = (arm: unknown, state: unknown, input: unknown) => {
   if (!Transition.isTransition(arm)) throw new Error('expected a dialog transition')
-  return Machine.stepObserved(recorded({ ...arm, keeps: keepsNone }), state, input)
+  return Machine.stepObserved(produced({ ...arm, keeps: keepsNone }), state, input)
 }
 
 it('covers the dialog walks from every cut, including failed guards and both close choices', () => {

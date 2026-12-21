@@ -372,10 +372,11 @@ describe('what the language shares with MetaKit, and what it could not', () => {
     expect(Expr.evaluate(userPath, { id: 'a/b' }, { foreign: js })).toBe('/users/a%2Fb')
   })
 
-  it('a lone surrogate is a refusal of the expression, not a string', () => {
+  it('a lone surrogate, which no URL can hold, is read as U+FFFD', () => {
     const lone = String.fromCharCode(0xd800)
-    const refused = Expr.evalResult(userPath, { id: lone }, { foreign: js })
-    expect(Result.isFailure(refused)).toBe(true)
+    // Text in an expression is well formed, so the escape never meets a string it throws on.
+    expect(Expr.evaluate(userPath, { id: lone }, { foreign: js })).toBe('/users/%EF%BF%BD')
+    expect(() => encodeURIComponent(lone)).toThrow()
   })
 
   it('an Operation rejects a route schema whose nested fields carry encodings', () => {

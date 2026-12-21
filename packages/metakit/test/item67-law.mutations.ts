@@ -229,4 +229,16 @@ export default [
     ],
     tests: ['packages/metakit/test/item67-read.test.ts'],
   },
+  {
+    name: 'a kept countDistinct refuses for a value before the predicate that decides the row (#798)',
+    edits: [
+      {
+        file: '../src/keptTheDistinct.ts',
+        find: '  if (state.whereRefusals.size > 0) {\n    return keptRefused(entryAt(state.whereRefusals, 0)[2] as Node.Refusal)\n  }\n  if (state.valueRefusals.size > 0) {\n    return keptRefused(entryAt(state.valueRefusals, 0)[2] as Node.Refusal)\n  }',
+        replace:
+          '  if (state.valueRefusals.size > 0) {\n    return keptRefused(entryAt(state.valueRefusals, 0)[2] as Node.Refusal)\n  }\n  if (state.whereRefusals.size > 0) {\n    return keptRefused(entryAt(state.whereRefusals, 0)[2] as Node.Refusal)\n  }',
+      },
+    ],
+    tests,
+  },
 ]

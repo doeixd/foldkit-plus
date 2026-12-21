@@ -119,20 +119,26 @@ describe("H-2: Text.schema's filter reads code units", () => {
     ])
   })
 
-  it('with isWellFormed swapped for the whole step, a lone surrogate is refused, as the oracle refuses it', () => {
+  it('with isWellFormed swapped for the whole step, a lone surrogate is stored as U+FFFD, and a state holding one refused', () => {
     const Wf = Schema.Struct({ w: Text.wellFormed, n: Int })
     const SetW = Transition.make({
       state: Wf,
       input: Schema.Struct({ w: Schema.String }),
       apply: ({ state, input }) => [Transition.set(state.w, input.w)],
     })
-    const step = swapped(
-      String.prototype,
-      'isWellFormed',
-      () => () => true,
-      () => outcome(Transition.step(SetW, { w: 'ok', n: 0 }, { w: 'a\ud800' })),
+    const always = () => () => true
+    // Text in a term is well formed (row 296 A), so the write never holds the surrogate.
+    const step = swapped(String.prototype, 'isWellFormed', always, () =>
+      Transition.step(SetW, { w: 'ok', n: 0 }, { w: 'a\ud800' }),
     )
-    expect([step, checked(checkerOf(Wf)({ w: 'a\ud800', n: 0 }))]).toEqual(['Invalid', 'Invalid'])
+    expect(Result.getOrThrow(step).state).toEqual({ w: 'a\ufffd', n: 0 })
+    const stepCheck = swapped(String.prototype, 'isWellFormed', always, () =>
+      checked(stepCheckOf(Wf)(undefined, { w: 'a\ud800', n: 0 })),
+    )
+    expect([stepCheck, checked(checkerOf(Wf)({ w: 'a\ud800', n: 0 }))]).toEqual([
+      'Invalid',
+      'Invalid',
+    ])
   })
 })
 

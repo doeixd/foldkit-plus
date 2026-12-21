@@ -109,4 +109,15 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'the lowering of an expression keeps the version it had before its module changed',
+    edits: [
+      {
+        file: js,
+        find: 'const meta: PassMeta = { id, version: 4 }',
+        replace: 'const meta: PassMeta = { id, version: 3 }',
+      },
+    ],
+    tests,
+  },
 ]

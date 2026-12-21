@@ -677,11 +677,17 @@ describe('prover and Abstract soundness pass (H1-H16)', () => {
       )
       const goal = Bool.or(Opt.isNone(rawX), Ord.gte(rawX, -Number.MAX_SAFE_INTEGER))
       expect(Schema.is(S)({ x: Option.some(Option.none()) })).toBe(true)
-      expect(Result.isFailure(Expr.evalResult(goal, { x: Option.some(Option.none()) }))).toBe(true)
+      // A path with no Schema opens an `Option` at every depth (row 296 C), so both goals hold; the
+      // prover, which models no nested `Option`, still claims neither.
+      expect(Expr.evalResult(rawX, { x: Option.some(Option.none()) })).toEqual(Result.succeed(null))
+      expect(Expr.evalResult(goal, { x: Option.some(Option.none()) })).toEqual(Result.succeed(true))
       expect(Verdict.isTrue(await run(Prove.invariant(S, goal, opts)))).toBe(false)
 
       const refl = Bool.or(Opt.isNone(rawX), Ord.lte(rawX, rawX))
-      expect(Result.isFailure(Expr.evalResult(refl, { x: Option.some(Option.some(5)) }))).toBe(true)
+      expect(Expr.evalResult(rawX, { x: Option.some(Option.some(5)) })).toEqual(Result.succeed(5))
+      expect(Expr.evalResult(refl, { x: Option.some(Option.some(5)) })).toEqual(
+        Result.succeed(true),
+      )
       expect(Verdict.isTrue(await run(Prove.invariant(S, refl, opts)))).toBe(false)
     }, 30_000)
   })

@@ -166,6 +166,17 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'a read keeps the lone surrogate a state holds',
+    edits: [
+      {
+        file: '../../../packages/metakit/src/ops/eval.ts',
+        find: "  return typeof raw === 'string' ? wellFormed(raw) : raw",
+        replace: '  return raw',
+      },
+    ],
+    tests,
+  },
 ] satisfies ReadonlyArray<{
   readonly name: string
   readonly edits: ReadonlyArray<{
