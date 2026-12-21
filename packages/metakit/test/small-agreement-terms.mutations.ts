@@ -19,8 +19,8 @@ export default [
     edits: [
       {
         file: '../src/ops/eval.ts',
-        find: '  const leaf = heldAt(current, formAt(forms, segments.length))',
-        replace: "  const leaf = heldAt(current, 'storage')",
+        find: '  const leaf = safeHeldAt(current, formAt(forms, segments.length))',
+        replace: "  const leaf = safeHeldAt(current, 'storage')",
       },
     ],
     tests: readForms,

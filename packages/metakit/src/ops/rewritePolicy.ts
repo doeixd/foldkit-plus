@@ -8,7 +8,7 @@
 import { Data, type Option } from 'effect'
 import * as Node from '../node.js'
 import type { ObservedRewritePolicy } from './factSource.js'
-import { foreignEntry } from '../copyWalk.js'
+import { foreignEntry } from '../readerOptions.js'
 import {
   ASSURANCE_RANK,
   ForeignRewriteEvidence,

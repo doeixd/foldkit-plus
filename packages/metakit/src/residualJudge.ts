@@ -10,7 +10,7 @@ import * as Node from './node.js'
 import * as Path from './path.js'
 import * as Verdict from './verdict.js'
 import type { ForeignImplementations } from './ops/eval.js'
-import { foreignEntry } from './copyWalk.js'
+import { EMPTY_FOREIGN, foreignEntry, snapshotForeign, snapshotPolicy } from './readerOptions.js'
 import { foreignCallsIn, holdsOpaque } from './nodeReads.js'
 import { knownVerdict, Settled } from './ops/judge.js'
 import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
@@ -52,23 +52,27 @@ const openVerdict = (
 export const residualSettled = (
   node: Node.Node,
   partialEnv: unknown,
-  foreign: ForeignImplementations = {},
+  foreign: ForeignImplementations = EMPTY_FOREIGN,
   rewritePolicy?: ForeignRewritePolicy,
 ): Settled => {
-  const residual = residualizeNode(node, partialEnv, foreign, rewritePolicy)
+  const snapForeign = snapshotForeign(foreign)
+  const snapPolicy = snapshotPolicy(rewritePolicy)
+  const residual = residualizeNode(node, partialEnv, snapForeign, snapPolicy)
   return Node.$is('Lit')(residual)
     ? Settled.Known({ value: residual.value })
-    : Settled.Open({ reads: readsOfNode(residual), verdict: openVerdict(residual, foreign) })
+    : Settled.Open({ reads: readsOfNode(residual), verdict: openVerdict(residual, snapForeign) })
 }
 
 /** `judgeNode`'s answer, read off the residual. */
 export const residualVerdict = (
   node: Node.Node,
   partialEnv: unknown,
-  foreign: ForeignImplementations = {},
+  foreign: ForeignImplementations = EMPTY_FOREIGN,
   rewritePolicy?: ForeignRewritePolicy,
 ): Verdict.Verdict<Node.Refusal> => {
-  const residual = residualizeNode(node, partialEnv, foreign, rewritePolicy)
-  if (!Node.$is('Lit')(residual)) return openVerdict(residual, foreign)
+  const snapForeign = snapshotForeign(foreign)
+  const snapPolicy = snapshotPolicy(rewritePolicy)
+  const residual = residualizeNode(node, partialEnv, snapForeign, snapPolicy)
+  if (!Node.$is('Lit')(residual)) return openVerdict(residual, snapForeign)
   return knownVerdict(residual.value)
 }

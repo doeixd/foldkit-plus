@@ -338,7 +338,7 @@ export default [
     foreign,
     'a throw is refused as unsupported',
     '../src/ops/foreignCall.ts',
-    'return Node.failed(op, error)',
-    'return Node.unsupported(op)',
+    '      result = apply(resolved.run, resolved.identity, [values, implementations])\n    } catch (error) {\n      return Node.failed(op, error)',
+    '      result = apply(resolved.run, resolved.identity, [values, implementations])\n    } catch (error) {\n      return Node.unsupported(op)',
   ),
 ]

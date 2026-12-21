@@ -19,7 +19,7 @@ import {
   type ReversibleMigration,
 } from './migrationTypes.js'
 import * as Node from './node.js'
-import { readForeignOption } from './copyWalk.js'
+import { readForeignOption } from './readerOptions.js'
 import { evalNode, type ForeignImplementations } from './ops/eval.js'
 import { hasOwn } from './platform.js'
 import { stopSegmentsAtRedacted } from './redactedFlow.js'

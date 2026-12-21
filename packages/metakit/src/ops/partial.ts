@@ -6,20 +6,59 @@
 import { Option, Redacted, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { readValue } from '../nodeText.js'
-import { formAt, heldAt } from '../heldRead.js'
+import { formAt } from '../heldRead.js'
 import * as Path from '../path.js'
 import { readerAst } from '../pathSchema.js'
-import { isHeldList, rowAtSegment } from '../pathStore.js'
-import { isPlainObject } from '../plain.js'
-import { copyRead, onTheWay } from '../readOnce.js'
+import { isHeldList, rowAtSegment, type HeldList } from '../pathStore.js'
+import { descriptorOf, hasOwn, isArray, objectProto, ownKeys, protoOf } from '../platform.js'
+import { copyRead } from '../readOnce.js'
 import { type Copying, fieldOnce, isStop } from '../copyWalk.js'
-import { normalizeRead, unreadable } from './eval.js'
+import {
+  checkLeafReadable,
+  normalizeRead,
+  safeHeldAt,
+  safeIsHeldList,
+  safeOnTheWay,
+  safeRootOf,
+  unreadable,
+} from './eval.js'
 import { present } from '../schemaAdmits.js'
 
-const ownField = (value: unknown, key: string): unknown =>
-  typeof value === 'object' && value !== null && Object.hasOwn(value, key)
-    ? (value as Readonly<Record<string, unknown>>)[key]
-    : undefined
+const isPlainSafe = (value: unknown): value is Readonly<Record<string, unknown>> => {
+  if (value === null || typeof value !== 'object') return false
+  try {
+    const proto: object | null = protoOf(value)
+    return proto === objectProto || proto === null
+  } catch {
+    return false
+  }
+}
+
+const ownData = (
+  value: object,
+  key: PropertyKey,
+  reads?: Copying,
+): { readonly present: true; readonly value: unknown } | { readonly present: false } | 'bad' => {
+  if (reads !== undefined) {
+    const read = fieldOnce<unknown>(value, key, reads)
+    if (read === undefined) return { present: false }
+    return isStop<unknown>(read) ? 'bad' : { present: true, value: read.value }
+  }
+  try {
+    const d = descriptorOf(value, key)
+    if (d === undefined) return { present: false }
+    if (!hasOwn(d, 'value')) return 'bad'
+    return { present: true, value: d.value }
+  } catch {
+    return 'bad'
+  }
+}
+
+const ownField = (value: unknown, key: string): unknown => {
+  if (typeof value !== 'object' || value === null) return undefined
+  const read = ownData(value, key)
+  return read !== 'bad' && read.present ? read.value : undefined
+}
 
 const representationId = (ast: SchemaAST.Declaration): unknown =>
   ownField(ownField(ast.annotations, 'representation'), 'id')
@@ -48,39 +87,46 @@ const mapOf = (
     : Option.none()
 
 const structWhole = (
-  value: Readonly<Record<string, unknown>>,
+  value: object,
   struct: SchemaAST.Objects,
   open: Set<object>,
+  reads?: Copying,
 ): boolean =>
   // A Record declares no keys, so no partial value can be known to hold them all.
   struct.indexSignatures.length === 0 &&
   struct.propertySignatures.every(property => {
     if (typeof property.name !== 'string') return false
-    const held = Object.hasOwn(value, property.name) ? value[property.name] : undefined
-    return held !== undefined && isWhole(held, Option.some(property.type), open)
+    const read = ownData(value, property.name, reads)
+    return (
+      read !== 'bad' &&
+      read.present &&
+      read.value !== undefined &&
+      isWhole(read.value, Option.some(property.type), open, reads)
+    )
   })
 
 const narrowsToVariant = (
-  value: Readonly<Record<string, unknown>>,
+  value: object,
   structs: ReadonlyArray<SchemaAST.Objects>,
+  reads?: Copying,
 ): Option.Option<SchemaAST.Objects> => {
   const compatible = structs.filter(struct =>
     struct.propertySignatures.every(property => {
       if (typeof property.name !== 'string') return true
       if (!SchemaAST.isLiteral(property.type)) return true
-      if (!Object.hasOwn(value, property.name)) return true
-      return value[property.name] === property.type.literal
+      const read = ownData(value, property.name, reads)
+      if (read === 'bad') return false
+      if (!read.present) return true
+      return read.value === property.type.literal
     }),
   )
   if (compatible.length !== 1) return Option.none()
   const only = compatible[0]!
-  const pinnedByLiteral = only.propertySignatures.some(
-    property =>
-      typeof property.name === 'string' &&
-      SchemaAST.isLiteral(property.type) &&
-      Object.hasOwn(value, property.name) &&
-      value[property.name] === property.type.literal,
-  )
+  const pinnedByLiteral = only.propertySignatures.some(property => {
+    if (typeof property.name !== 'string' || !SchemaAST.isLiteral(property.type)) return false
+    const read = ownData(value, property.name, reads)
+    return read !== 'bad' && read.present && read.value === property.type.literal
+  })
   return pinnedByLiteral ? Option.some(only) : Option.none()
 }
 
@@ -136,26 +182,49 @@ const relatedPrefix = Node.relatedSegment('')
  * so one that is a plain object is never known whole; a fold over them reads
  * the slot itself (`partialRows`), judging each row by its body's reads.
  */
-const relatedWhole = (row: Readonly<Record<string, unknown>>, open: Set<object>): boolean =>
-  Object.keys(row).every(key => {
-    if (!key.startsWith(relatedPrefix) || row[key] === undefined) return true
-    const slot = row[key]
-    return (
-      isPlainObject(slot) &&
-      Array.isArray(slot['rows']) &&
-      slot['whole'] === true &&
-      isWhole(slot['rows'], Option.none(), open)
-    )
-  })
+const relatedWhole = (row: object, open: Set<object>, reads?: Copying): boolean => {
+  let keys: ReadonlyArray<PropertyKey>
+  try {
+    keys = ownKeys(row)
+  } catch {
+    return false
+  }
+  for (let at = 0; at < keys.length; at++) {
+    const key = keys[at]!
+    if (typeof key !== 'string' || !key.startsWith(relatedPrefix)) continue
+    const read = ownData(row, key, reads)
+    if (read === 'bad') return false
+    if (!read.present || read.value === undefined) continue
+    const slot = read.value
+    if (!isPlainSafe(slot)) return false
+    const rowsRead = ownData(slot, 'rows', reads)
+    const wholeRead = ownData(slot, 'whole', reads)
+    if (
+      rowsRead === 'bad' ||
+      !rowsRead.present ||
+      !isArray(rowsRead.value) ||
+      wholeRead === 'bad' ||
+      !wholeRead.present ||
+      wholeRead.value !== true ||
+      !isWhole(rowsRead.value, Option.none(), open, reads)
+    ) {
+      return false
+    }
+  }
+  return true
+}
 
 const listWhole = (
   rows: ReadonlyArray<unknown>,
   ast: Option.Option<SchemaAST.AST>,
   open: Set<object>,
+  reads?: Copying,
 ): boolean => {
   const elementAt = elementAsts(ast)
   for (let index = 0; index < rows.length; index++) {
-    if (!Object.hasOwn(rows, index) || !isWhole(rows[index], elementAt(index), open)) return false
+    const read = ownData(rows, `${index}`, reads)
+    if (read === 'bad' || !read.present || !isWhole(read.value, elementAt(index), open, reads))
+      return false
   }
   return true
 }
@@ -202,6 +271,7 @@ const classInstanceWhole = (
   value: object,
   ast: Option.Option<SchemaAST.AST>,
   open: Set<object>,
+  reads?: Copying,
 ): boolean => {
   const members = membersOf(ast)
   const structs = members.flatMap(m => {
@@ -210,16 +280,28 @@ const classInstanceWhole = (
   })
   if (structs.length > 0) {
     if (members.some(m => Option.isNone(classFields(m)) && isOpaqueMember(m))) return false
-    const record = value as Readonly<Record<string, unknown>>
-    if (!relatedWhole(record, open)) return false
-    if (structs.length === 1) return structWhole(record, structs[0]!, open)
-    return Option.exists(narrowsToVariant(record, structs), struct =>
-      structWhole(record, struct, open),
+    if (!relatedWhole(value, open, reads)) return false
+    if (structs.length === 1) return structWhole(value, structs[0]!, open, reads)
+    return Option.exists(narrowsToVariant(value, structs, reads), struct =>
+      structWhole(value, struct, open, reads),
     )
   }
   if (ArrayBuffer.isView(value)) return true
-  const record = value as Readonly<Record<string, unknown>>
-  return Object.keys(record).every(key => isWhole(record[key], Option.none(), open))
+  if (Option.isSome(ast) && members.length > 0 && !members.some(isOpaqueMember)) return false
+  let keys: ReadonlyArray<PropertyKey>
+  try {
+    keys = ownKeys(value)
+  } catch {
+    return false
+  }
+  for (let at = 0; at < keys.length; at++) {
+    const key = keys[at]!
+    if (typeof key !== 'string') continue
+    const d = descriptorOf(value, key)
+    if (d === undefined || d.enumerable !== true) continue
+    if (!hasOwn(d, 'value') || !isWhole(d.value, Option.none(), open, reads)) return false
+  }
+  return true
 }
 
 /**
@@ -229,11 +311,16 @@ const classInstanceWhole = (
  * class instance in place, so the walk here stops at one it is already in,
  * and evaluation reads it and answers.
  */
-const isWhole = (value: unknown, ast: Option.Option<SchemaAST.AST>, open: Set<object>): boolean => {
+const isWhole = (
+  value: unknown,
+  ast: Option.Option<SchemaAST.AST>,
+  open: Set<object>,
+  reads?: Copying,
+): boolean => {
   if (value === null || typeof value !== 'object') return true
   if (open.has(value)) return false
   open.add(value)
-  const whole = objectWhole(value, ast, open)
+  const whole = objectWhole(value, ast, open, reads)
   open.delete(value)
   return whole
 }
@@ -242,36 +329,38 @@ const objectWhole = (
   value: object,
   ast: Option.Option<SchemaAST.AST>,
   open: Set<object>,
+  reads?: Copying,
 ): boolean => {
   const unwrapped = Path.readable(value)
-  if (!Object.is(unwrapped, value)) return isWhole(unwrapped, ast, open)
-  if (Redacted.isRedacted(value)) return isWhole(Redacted.value(value), redactedInnerAst(ast), open)
-  if (Array.isArray(value)) return listWhole(value, ast, open)
-  if (isHeldList(value)) return value.whole && listWhole(value.toArray(), ast, open)
+  if (!Object.is(unwrapped, value)) return isWhole(unwrapped, ast, open, reads)
+  if (Redacted.isRedacted(value))
+    return isWhole(Redacted.value(value), redactedInnerAst(ast), open, reads)
+  if (Array.isArray(value)) return listWhole(value, ast, open, reads)
+  if (isHeldList(value)) return value.whole && listWhole(value.toArray(), ast, open, reads)
   if (value instanceof Set) {
     const elementAt = elementAsts(ast)
     for (const element of value) {
-      if (!isWhole(element, elementAt(0), open)) return false
+      if (!isWhole(element, elementAt(0), open, reads)) return false
     }
     return true
   }
   if (value instanceof Map) {
     const { key: keyAst, value: valueAst } = mapAsts(ast)
     for (const [k, v] of value) {
-      if (!isWhole(k, keyAst, open) || !isWhole(v, valueAst, open)) return false
+      if (!isWhole(k, keyAst, open, reads) || !isWhole(v, valueAst, open, reads)) return false
     }
     return true
   }
-  if (!isPlainObject(value)) return classInstanceWhole(value, ast, open)
-  if (!relatedWhole(value, open)) return false
+  if (!isPlainSafe(value)) return classInstanceWhole(value, ast, open, reads)
+  if (!relatedWhole(value, open, reads)) return false
   if (Option.isNone(ast)) return false
   const members = present(ast.value).map(readerAst)
   if (members.some(isOpaqueMember)) return false
   const structs = members.map(unwrapSuspend).filter(SchemaAST.isObjects)
-  if (structs.length === 1) return structWhole(value, structs[0]!, open)
+  if (structs.length === 1) return structWhole(value, structs[0]!, open, reads)
   if (structs.length > 1) {
-    return Option.exists(narrowsToVariant(value, structs), struct =>
-      structWhole(value, struct, open),
+    return Option.exists(narrowsToVariant(value, structs, reads), struct =>
+      structWhole(value, struct, open, reads),
     )
   }
   return false
@@ -300,19 +389,22 @@ export const lookupPartial = (
     const segment = segments[at]!
     // Reading once (`reads`): a part no copy reads (an accessor, cycle, throw) refuses as evaluation does.
     if (reads !== undefined) {
-      const held = onTheWay(current, reads)
+      const held = safeOnTheWay(current, reads)
       if (isStop<unknown>(held)) return Option.some(unreadable(held))
       current = held
     }
     // A form the Schema contradicts refuses as evaluation does.
-    current = heldAt(current, formAt(forms, at))
+    current = safeHeldAt(current, formAt(forms, at))
     if (Node.isRefusal(current)) return Option.some(current)
     // A none is a value: what is read through it is null.
     if (current === null) return Option.some(null)
-    if (isHeldList(current)) {
+    const listFlag = safeIsHeldList(current)
+    if (Node.isRefusal(listFlag)) return Option.some(listFlag)
+    if (listFlag) {
+      const list = current as HeldList
       // The index of a row among the known rows of a longer list is not its index.
-      if (!current.whole) return Option.none()
-      const row = rowAtSegment(current, segment)
+      if (!list.whole) return Option.none()
+      const row = rowAtSegment(list, segment)
       if (Option.isNone(row)) return Option.some(null)
       current = row.value
       continue
@@ -326,12 +418,14 @@ export const lookupPartial = (
   if (reads !== undefined) {
     const copy = copyRead(current, reads)
     if (isStop<unknown>(copy)) return Option.some(unreadable(copy))
+    const leafBad = checkLeafReadable(copy)
+    if (leafBad !== undefined) return Option.some(leafBad)
     current = copy
   }
-  current = heldAt(current, formAt(forms, segments.length))
+  current = safeHeldAt(current, formAt(forms, segments.length))
   if (Node.isRefusal(current)) return Option.some(current)
   if (current === undefined) return Option.none()
-  return raw || isWhole(current, ast, new Set())
+  return raw || isWhole(current, ast, new Set(), reads)
     ? Option.some(raw ? normalizeRead(current) : readValue(current))
     : Option.none()
 }
@@ -350,12 +444,16 @@ const readPartial = (
   path: Node.PathNode,
   reads: Copying | undefined,
   raw = false,
-): Option.Option<unknown> =>
-  path.bound === undefined
-    ? lookupPartial(Node.rootOf(partial), path.segments, path.ast, raw, reads, path.forms)
-    : Option.flatMap(Node.held(partial, path.bound), element =>
-        lookupPartial(element, path.segments, path.ast, raw, reads, path.forms, true),
-      )
+): Option.Option<unknown> => {
+  if (path.bound === undefined) {
+    const root = safeRootOf(partial)
+    if (Node.isRefusal(root)) return Option.some(root)
+    return lookupPartial(root, path.segments, path.ast, raw, reads, path.forms)
+  }
+  return Option.flatMap(Node.held(partial, path.bound), element =>
+    lookupPartial(element, path.segments, path.ast, raw, reads, path.forms, true),
+  )
+}
 
 /**
  * What `partial` holds where `path` reads, whole or not, read through the

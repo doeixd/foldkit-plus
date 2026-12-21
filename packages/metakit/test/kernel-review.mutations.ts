@@ -61,14 +61,14 @@ export default [
   edit(
     'isWhole skips unwrapping Option.some',
     'ops/partial.ts',
-    '  const unwrapped = Path.readable(value)\n  if (!Object.is(unwrapped, value)) return isWhole(unwrapped, ast, open)',
+    '  const unwrapped = Path.readable(value)\n  if (!Object.is(unwrapped, value)) return isWhole(unwrapped, ast, open, reads)',
     '',
     bothTests,
   ),
   edit(
     'isWhole treats HeldList (Keyed) as always whole',
     'ops/partial.ts',
-    '  if (isHeldList(value)) return value.whole && listWhole(value.toArray(), ast, open)',
+    '  if (isHeldList(value)) return value.whole && listWhole(value.toArray(), ast, open, reads)',
     '  if (isHeldList(value)) return true',
     bothTests,
   ),
@@ -78,7 +78,7 @@ export default [
     `  if (value instanceof Set) {
     const elementAt = elementAsts(ast)
     for (const element of value) {
-      if (!isWhole(element, elementAt(0), open)) return false
+      if (!isWhole(element, elementAt(0), open, reads)) return false
     }
     return true
   }`,
@@ -88,24 +88,27 @@ export default [
   edit(
     'listWhole skips sparse array holes',
     'ops/partial.ts',
-    '    if (!Object.hasOwn(rows, index) || !isWhole(rows[index], elementAt(index), open)) return false',
-    '    if (Object.hasOwn(rows, index) && !isWhole(rows[index], elementAt(index), open)) return false',
+    `    if (read === 'bad' || !read.present || !isWhole(read.value, elementAt(index), open, reads))
+      return false`,
+    `    if (read !== 'bad' && read.present && !isWhole(read.value, elementAt(index), open, reads))
+      return false`,
     bothTests,
   ),
   edit(
     'relatedWhole accepts whole: false',
     'ops/partial.ts',
-    "      slot['whole'] === true &&",
-    "      typeof slot['whole'] === 'boolean' &&",
+    '      wholeRead.value !== true ||',
+    "      typeof wholeRead.value !== 'boolean' ||",
     bothTests,
   ),
   edit(
     'lookupPartial omits HeldList segment handling',
     'ops/partial.ts',
-    `    if (isHeldList(current)) {
+    `    if (listFlag) {
+      const list = current as HeldList
       // The index of a row among the known rows of a longer list is not its index.
-      if (!current.whole) return Option.none()
-      const row = rowAtSegment(current, segment)
+      if (!list.whole) return Option.none()
+      const row = rowAtSegment(list, segment)
       if (Option.isNone(row)) return Option.some(null)
       current = row.value
       continue

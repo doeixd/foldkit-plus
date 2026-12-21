@@ -11,9 +11,22 @@ import { Option } from 'effect'
 import * as Node from '../node.js'
 import { readHeld, readValue } from '../nodeText.js'
 import { formAt, heldAt } from '../heldRead.js'
+import { effectOption } from '../loweredOption.js'
 import { isHeldList, rowAtSegment } from '../pathStore.js'
 import { copyRead, listRead, onTheWay } from '../readOnce.js'
-import { type Copying, fieldOnce, isStop, reading, type Stop } from '../copyWalk.js'
+import { type Copying, fieldOnce, isStop, reading, Stop } from '../copyWalk.js'
+import {
+  arrayProto,
+  create,
+  descriptorOf,
+  freeze,
+  hasOwn,
+  isArray,
+  objectProto,
+  ownKeys,
+  protoOf,
+} from '../platform.js'
+import { EMPTY_FOREIGN, snapshotForeign } from '../readerOptions.js'
 import { nodeListAst } from '../nodeListAst.js'
 import { applyForeign } from './foreignCall.js'
 import { formatValue } from './format.js'
@@ -36,19 +49,88 @@ export const unreadable = (stop: Stop<unknown>): Node.Refusal =>
     detail: stop.kind ?? 'an accessor or a property no decoded value holds, which no reader runs',
   })
 
+const throwingStop = (): Stop<unknown> => new Stop([], 'a value whose reading throws')
+
+/** `onTheWay` guarded against throwing `getPrototypeOf` traps and revoked proxies. */
+export const safeOnTheWay = (value: unknown, reads: Copying): unknown => {
+  try {
+    return onTheWay(value, reads)
+  } catch {
+    return throwingStop()
+  }
+}
+
+const safeListRead = (value: unknown, reads: Copying): unknown => {
+  try {
+    return listRead(value, reads)
+  } catch {
+    return throwingStop()
+  }
+}
+
+/** `heldAt` guarded against throwing descriptor/prototype traps and revoked proxies. */
+export const safeHeldAt = (value: unknown, form: Node.HeldRead): unknown => {
+  try {
+    return heldAt(value, form)
+  } catch {
+    return unreadable(throwingStop())
+  }
+}
+
+/** `Node.rootOf` guarded against revoked proxies and throwing descriptor traps. */
+export const safeRootOf = (env: unknown): unknown => {
+  try {
+    return Node.rootOf(env)
+  } catch {
+    return unreadable(throwingStop())
+  }
+}
+
+/** `isHeldList` guarded against throwing descriptor traps and revoked proxies. */
+export const safeIsHeldList = (value: unknown): boolean | Node.Refusal => {
+  try {
+    return isHeldList(value)
+  } catch {
+    return unreadable(throwingStop())
+  }
+}
+
+/** Refuse own accessors or throwing traps on non-plain leaf objects (class instances, hostile proxies). */
+export const checkLeafReadable = (value: unknown): Node.Refusal | undefined => {
+  if (value === null || typeof value !== 'object') return undefined
+  try {
+    const proto: object | null = protoOf(value)
+    if (proto === objectProto || proto === null || (isArray(value) && proto === arrayProto)) {
+      return undefined
+    }
+    if (isHeldList(value)) return undefined
+    const keys = ownKeys(value)
+    for (let at = 0; at < keys.length; at++) {
+      const descriptor = descriptorOf(value, keys[at]!)
+      if (descriptor !== undefined && !hasOwn(descriptor, 'value')) {
+        return unreadable(new Stop([], undefined))
+      }
+    }
+    return undefined
+  } catch {
+    return unreadable(throwingStop())
+  }
+}
+
 /**
  * `value` walked once in `reads` (`readOnce.ts`), or the refusal of one no
  * walk reads: whole, or, for the list a fold takes its rows from (`rows`), by
  * its positions, its rows left to the fold.
  */
 const whole = (value: unknown, reads: Copying, rows = false): unknown => {
-  const copy = rows ? listRead(value, reads) : copyRead(value, reads)
-  return isStop<unknown>(copy) ? unreadable(copy) : copy
+  const copy = rows ? safeListRead(value, reads) : copyRead(value, reads)
+  if (isStop<unknown>(copy)) return unreadable(copy)
+  return checkLeafReadable(copy) ?? copy
 }
 
 /** A value on a path as `reads` walks it (`onTheWay`), or the refusal of one no copy reads. */
 const settled = (value: unknown, reads: Copying): unknown => {
-  const held = onTheWay(value, reads)
+  const held = safeOnTheWay(value, reads)
   return isStop<unknown>(held) ? unreadable(held) : held
 }
 
@@ -66,10 +148,13 @@ export const readSegment = (
 ): unknown => {
   const held = reads === undefined ? current : settled(current, reads)
   if (Node.isRefusal(held)) return held
-  const value = heldAt(held, form)
+  const value = safeHeldAt(held, form)
   if (Node.isRefusal(value)) return value
-  if (isHeldList(value)) {
-    return value.whole ? Option.getOrNull(rowAtSegment(value, segment)) : partialList()
+  const listFlag = safeIsHeldList(value)
+  if (Node.isRefusal(listFlag)) return listFlag
+  if (listFlag) {
+    const list = value as import('../pathStore.js').HeldList
+    return list.whole ? Option.getOrNull(rowAtSegment(list, segment)) : partialList()
   }
   if (value === null || value === undefined || typeof value !== 'object') return null
   if (reads === undefined)
@@ -102,9 +187,13 @@ export const readSegments = (
   }
   if (reads !== undefined) current = whole(current, reads, rows)
   if (Node.isRefusal(current)) return current
-  const leaf = heldAt(current, formAt(forms, segments.length))
+  const leaf = safeHeldAt(current, formAt(forms, segments.length))
   if (Node.isRefusal(leaf)) return leaf
-  return isHeldList(leaf) && !leaf.whole ? partialList() : readValue(leaf)
+  const listFlag = safeIsHeldList(leaf)
+  if (Node.isRefusal(listFlag)) return listFlag
+  return listFlag && !(leaf as import('../pathStore.js').HeldList).whole
+    ? partialList()
+    : readValue(leaf)
 }
 
 /** Keep the NUL screen for arrays whose elements refer back to them. */
@@ -226,44 +315,46 @@ export { EVALUATION_VERSION } from '../evaluationVersion.js'
 export const evalNode = (
   node: Node.Node,
   env: unknown,
-  foreign: Node.ForeignImplementations = none,
-): unknown => {
-  return evalRead(node, env, foreign, reading())
-}
+  foreign: Node.ForeignImplementations = EMPTY_FOREIGN,
+  reads: Copying = reading(),
+  opaqueEnv?: (env: unknown, reads: Copying) => unknown,
+): unknown => evalRead(node, env, snapshotForeign(foreign), reads, opaqueEnv)
 
 /** What `path` reads in `env`; `rows` where it is the list a fold takes its rows from. */
-const readPath = (path: Node.PathNode, env: unknown, reads: Copying, rows = false): unknown =>
-  readSegments(
-    path.bound === undefined ? Node.rootOf(env) : Node.element(env, path.bound),
-    path.segments,
-    reads,
-    path.forms,
-    rows,
-  )
+const readPath = (path: Node.PathNode, env: unknown, reads: Copying, rows = false): unknown => {
+  const base = path.bound === undefined ? safeRootOf(env) : Node.element(env, path.bound)
+  if (Node.isRefusal(base)) return base
+  return readSegments(base, path.segments, reads, path.forms, rows)
+}
 
 const evalRead = (
   node: Node.Node,
   env: unknown,
   foreign: Node.ForeignImplementations,
   reads: Copying,
+  opaqueEnv?: (env: unknown, reads: Copying) => unknown,
 ): unknown =>
   Node.$match(node, {
     Lit: ({ value }) => valueOf(value),
     Path: path => readPath(path, env, reads),
     Call: ({ op, args }) => {
-      const values = args.map(arg => evalRead(arg, env, foreign, reads))
+      const values = args.map(arg => evalRead(arg, env, foreign, reads, opaqueEnv))
       return Node.isForeign(op) ? applyForeign(op, values, foreign) : applyCallOp(op, values, args)
     },
     If: node => {
-      const taken = ifArm(node, evalRead(node.cond, env, foreign, reads))
-      return 'arm' in taken ? evalRead(taken.arm, env, foreign, reads) : taken.value
+      const taken = ifArm(node, evalRead(node.cond, env, foreign, reads, opaqueEnv))
+      return 'arm' in taken ? evalRead(taken.arm, env, foreign, reads, opaqueEnv) : taken.value
     },
     Match: node => {
-      const taken = matchArm(node, evalRead(node.on, env, foreign, reads))
-      return 'arm' in taken ? evalRead(taken.arm, env, foreign, reads) : taken.value
+      const taken = matchArm(node, evalRead(node.on, env, foreign, reads, opaqueEnv))
+      return 'arm' in taken ? evalRead(taken.arm, env, foreign, reads, opaqueEnv) : taken.value
     },
     Opaque: ({ run }) =>
-      valueOf(run(env, foreign, (body, at) => evalRead(body, at, foreign, reads))),
+      valueOf(
+        run(opaqueEnv !== undefined ? opaqueEnv(env, reads) : env, foreign, (body, at) =>
+          evalRead(body, at, foreign, reads, opaqueEnv),
+        ),
+      ),
     Rows: rows => {
       const unknown = Node.unknownFold(rows)
       if (Option.isSome(unknown)) return unknown.value
@@ -273,9 +364,9 @@ const evalRead = (
         // A list the fold takes its rows from is read by its positions; the fold reads each row.
         Node.RowsOver.$is('List')(rows.over) && Node.$is('Path')(source)
           ? readPath(source, env, reads, true)
-          : evalRead(source, env, foreign, reads),
+          : evalRead(source, env, foreign, reads, opaqueEnv),
         env,
-        (node, each) => evalRead(node, each, foreign, reads),
+        (node, each) => evalRead(node, each, foreign, reads, opaqueEnv),
         foreign,
       )
       return rows.fold.id === 'find' && Option.isNone(rows.value) && !Node.isRefusal(result)
@@ -283,3 +374,108 @@ const evalRead = (
         : result
     },
   })
+
+const viewCache = /* @__PURE__ */ new WeakMap<Copying, WeakMap<object, object>>() // state: per-traversal read-once views for Opaque callbacks; dies with each traversal.
+const blockedGetter = (): never => {
+  throw new Error('[metakit] unreadable property')
+}
+
+/**
+ * Read-once view of `value` backed by `walk`: plain records and arrays read
+ * every own property through `fieldOnce(..., walk)` so an Opaque callback
+ * observes the same snapshot as the enclosing traversal and never triggers a
+ * live caller `get` trap or a second descriptor read.
+ */
+export const stableView = (value: unknown, walk: Copying): unknown => {
+  if (value === null || typeof value !== 'object') return value
+  if (walk.fresh.has(value)) return value
+  let proto: object | null
+  try {
+    proto = protoOf(value)
+  } catch {
+    return freeze(create(null))
+  }
+  const whole = walk.reads?.wholes.get(value)
+  if (whole !== undefined && isStop(whole)) return freeze(create(null))
+  const source = whole !== undefined && typeof whole === 'object' && whole !== null ? whole : value
+  try {
+    const opt = effectOption(source)
+    if (opt !== undefined) {
+      if (opt.read === 'accessor') return freeze(create(null))
+      return opt.read === 'none' ? Option.none() : Option.some(stableView(opt.held, walk))
+    }
+  } catch {
+    return freeze(create(null))
+  }
+  const array = isArray(source) && proto === arrayProto
+  if (!array && proto !== objectProto && proto !== null) return source
+  let perWalk = viewCache.get(walk)
+  if (perWalk === undefined) {
+    perWalk = new WeakMap()
+    viewCache.set(walk, perWalk)
+  }
+  const cached = perWalk.get(source)
+  if (cached !== undefined) return cached
+  let shell: object
+  if (array) {
+    const lenRead = fieldOnce<unknown>(source, 'length', walk)
+    const rawLen = lenRead !== undefined && !isStop(lenRead) ? lenRead.value : 0
+    const len =
+      typeof rawLen === 'number' && Number.isInteger(rawLen) && rawLen >= 0 && rawLen < 2 ** 32
+        ? rawLen
+        : 0
+    shell = new Array(len)
+  } else {
+    shell = proto === null ? create(null) : {}
+  }
+  let cachedKeys: ReadonlyArray<string | symbol> | undefined
+  const keysOf = (): ReadonlyArray<string | symbol> => {
+    if (cachedKeys !== undefined) return cachedKeys
+    try {
+      const raw = ownKeys(source)
+      cachedKeys = array && !raw.includes('length') ? [...raw, 'length'] : raw
+    } catch {
+      cachedKeys = array ? ['length'] : []
+    }
+    return cachedKeys
+  }
+  const view = new Proxy(shell, {
+    get(_target, key, receiver) {
+      if (array && key === 'length') return (shell as ReadonlyArray<unknown>).length
+      const read = fieldOnce<unknown>(source, key, walk)
+      if (read === undefined) {
+        return proto === null ? undefined : Reflect.get(proto, key, receiver)
+      }
+      if (isStop(read)) return undefined
+      return stableView(read.value, walk)
+    },
+    has(_target, key) {
+      if (array && key === 'length') return true
+      const read = fieldOnce<unknown>(source, key, walk)
+      if (read !== undefined) return !isStop(read)
+      return proto !== null && key in proto
+    },
+    getOwnPropertyDescriptor(_target, key) {
+      if (array && key === 'length') return descriptorOf(shell, 'length')
+      const read = fieldOnce<unknown>(source, key, walk)
+      if (read === undefined) return undefined
+      if (isStop(read)) {
+        return { get: blockedGetter, enumerable: false, configurable: true }
+      }
+      return {
+        value: stableView(read.value, walk),
+        writable: false,
+        enumerable: true,
+        configurable: true,
+      }
+    },
+    ownKeys: () => [...keysOf()],
+    getPrototypeOf: () => proto,
+    set: () => false,
+    defineProperty: () => false,
+    deleteProperty: () => false,
+    setPrototypeOf: () => false,
+  })
+  perWalk.set(source, view)
+  return view
+}

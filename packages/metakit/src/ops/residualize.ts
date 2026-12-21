@@ -24,6 +24,7 @@ import {
   keepsGivenOperand,
   matchArm,
   normalizeRead,
+  stableView,
   type ForeignImplementations,
 } from './eval.js'
 import {
@@ -63,7 +64,8 @@ import {
 } from './kind.js'
 import { nullBesideUnrefused, rewrite } from './laws.js'
 import { lookupHeld, lookupPartial, lookupRead } from './partial.js'
-import { foreignEntry, reading } from '../copyWalk.js'
+import { reading } from '../copyWalk.js'
+import { EMPTY_FOREIGN, foreignEntry, snapshotForeign, snapshotPolicy } from '../readerOptions.js'
 import type { ForeignRewritePolicy } from './rewritePolicy.js'
 
 const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> =>
@@ -159,9 +161,11 @@ const runSpecialize = (
 ): Node.Node => {
   // The caller's environment is read once (`readOnce.ts`); a property no walk reads is not known.
   const reads = reading()
+  const snapForeign = snapshotForeign(foreign)
+  const snapPolicy = snapshotPolicy(rewritePolicy)
   const bounds = new WeakMap<Node.Node, BoundHint>()
-  const residual = viewFor(foreign, rewritePolicy, trace, bounds)
-  const observed: ObservedRewritePolicy | undefined = rewritePolicy
+  const residual = viewFor(snapForeign, snapPolicy, trace, bounds)
+  const observed: ObservedRewritePolicy | undefined = snapPolicy
   const initialFacts = normalizeFacts(facts)
   const sink = traceSink(trace)
 
@@ -233,7 +237,7 @@ const runSpecialize = (
 
         if (Node.isForeign(op)) {
           const key = Node.foreignName(op)
-          if (foreignEntry(foreign, key) === undefined) {
+          if (foreignEntry(snapForeign, key) === undefined) {
             const built = Node.Call({ op, args: nextArgs })
             recordLeftAlone(
               trace,
@@ -249,7 +253,7 @@ const runSpecialize = (
               value: applyForeign(
                 op,
                 nextArgs.map(arg => arg.value),
-                foreign,
+                snapForeign,
               ),
             })
           }
@@ -262,7 +266,7 @@ const runSpecialize = (
             observed === undefined
               ? Option.none<Node.Rewrite<Node.Node>>()
               : trace !== undefined && observed.rewriteObserved !== undefined
-                ? observed.rewriteObserved(residual, op, nextArgs, foreign, {
+                ? observed.rewriteObserved(residual, op, nextArgs, snapForeign, {
                     onClaimApplied: (appliedOp, claim, assurance, evidence) => {
                       claimApplied.push({
                         term: current,
@@ -276,7 +280,7 @@ const runSpecialize = (
                       claimNotes.push({ reason, detail })
                     },
                   })
-                : observed.rewrite(residual, op, nextArgs, foreign)
+                : observed.rewrite(residual, op, nextArgs, snapForeign)
           if (Option.isSome(rewritten)) {
             flushPendingTotals(trace)
             if (trace !== undefined) {
@@ -442,7 +446,9 @@ const runSpecialize = (
             ),
           )
         ) {
-          const value = opaque.run(env, foreign, (body, at) => evalNode(body, at, foreign))
+          const value = opaque.run(stableView(env, reads), snapForeign, (body, at) =>
+            evalNode(body, at, snapForeign, reads, stableView),
+          )
           return Node.Lit({ value: value === undefined ? null : normalizeRead(value) })
         }
         recordLeftAlone(
@@ -478,7 +484,7 @@ const runSpecialize = (
             },
           },
           path => lookupHeld(env, path, reads),
-          foreign,
+          snapForeign,
         )
       },
     })
@@ -494,7 +500,7 @@ const runSpecialize = (
 export const residualizeNode = (
   node: Node.Node,
   partialEnv: unknown,
-  foreign: ForeignImplementations = {},
+  foreign: ForeignImplementations = EMPTY_FOREIGN,
   rewritePolicy?: ForeignRewritePolicy,
   facts?: FactSources,
 ): Node.Node => runSpecialize(node, partialEnv, foreign, rewritePolicy, facts, undefined)
@@ -507,7 +513,7 @@ export const residualizeNode = (
 export const specializeNode = (
   node: Node.Node,
   partialEnv: unknown,
-  foreign: ForeignImplementations = {},
+  foreign: ForeignImplementations = EMPTY_FOREIGN,
   rewritePolicy?: ForeignRewritePolicy,
   facts?: FactSources,
 ): { readonly node: Node.Node; readonly receipt: Receipt } => {

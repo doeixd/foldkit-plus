@@ -729,3 +729,678 @@ describe('M3: null or non-object partial root returns Unknown, while nullable st
     })
   })
 })
+
+describe('Confirming review H1: foreign table & entry snapshotted once per decision', () => {
+  const flagOp = Operation.define({
+    id: 'test.canConfirm.h1.flag',
+    version: 1,
+    args: [Schema.Int],
+    returns: Schema.Boolean,
+    nulls: 'strict',
+  })
+  const State = Schema.Struct({ n: Schema.Int })
+  const T = Transition.make({
+    state: State,
+    input: Schema.Struct({}),
+    when: ({ state }) => flagOp(state.n),
+    apply: () => [],
+  })
+  const M = Machine.make({
+    state: State,
+    transitions: {
+      T1: T,
+      T2: Transition.make({
+        state: State,
+        input: Schema.Struct({}),
+        when: ({ state }) => Bool.not(flagOp(state.n)),
+        apply: () => [],
+      }),
+    },
+  })
+
+  const makeFlippingForeign = () => {
+    let reads = 0
+    const first = { run: () => false }
+    const second = { run: () => true }
+    const proxy = new Proxy({ 'test.canConfirm.h1.flag@1': first } as Record<string, unknown>, {
+      getOwnPropertyDescriptor(target, prop) {
+        if (prop === 'test.canConfirm.h1.flag@1') {
+          reads++
+          return {
+            value: reads === 1 ? first : second,
+            writable: true,
+            enumerable: true,
+            configurable: true,
+          }
+        }
+        return Reflect.getOwnPropertyDescriptor(target, prop)
+      },
+    })
+    return {
+      foreign: proxy as unknown as NonNullable<Expr.ReaderOptions['foreign']>,
+      reads: () => reads,
+    }
+  }
+
+  it('Transition.can agrees with Expr.evalResult on a flipping Proxy foreign table (reads once)', () => {
+    const fCan = makeFlippingForeign()
+    const fEval = makeFlippingForeign()
+    const fRes = makeFlippingForeign()
+    const fAff = makeFlippingForeign()
+
+    const vCan = Transition.can(T, { state: { n: 1 } }, { foreign: fCan.foreign })
+    const rEval = Expr.evalResult(
+      T.when,
+      { state: { n: 1 }, input: {}, supplied: {} },
+      { foreign: fEval.foreign },
+    )
+    const rRes = Expr.residualize(T.when, { state: { n: 1 } }, { foreign: fRes.foreign })
+    const aff = Machine.affordances(M, { n: 1 }, { foreign: fAff.foreign })
+
+    expect(fCan.reads()).toBe(1)
+    expect(fEval.reads()).toBe(1)
+    expect(fRes.reads()).toBe(1)
+    expect(fAff.reads()).toBe(1)
+    expect(Verdict.isFalse(vCan)).toBe(true)
+    expect(rEval).toEqual(Result.succeed(false))
+    expect(rRes.node).toEqual({ _tag: 'Lit', value: false })
+    expect(aff).toEqual({ available: ['T2'], disabled: ['T1'], pending: [] })
+  })
+
+  it('Machine.intent snapshots foreign entries once across repeated .can() calls', () => {
+    const f = makeFlippingForeign()
+    const itnt = Machine.intent(M.transitions.T1, { foreign: f.foreign })
+    expect(f.reads()).toBe(1)
+    expect(Verdict.isFalse(itnt.can({ state: { n: 1 } }))).toBe(true)
+    expect(Verdict.isFalse(itnt.can({ state: { n: 1 } }))).toBe(true)
+    expect(f.reads()).toBe(1)
+  })
+
+  it('snapshots entry.run once by descriptor, never triggers Proxy get trap, and preserves receiver', () => {
+    let getTraps = 0
+    let receiver: unknown
+    const rawEntry = {
+      run(this: unknown) {
+        receiver = this
+        return true
+      },
+    }
+    const proxyEntry = new Proxy(rawEntry, {
+      get() {
+        getTraps++
+        throw new Error('entry get trap must not run')
+      },
+    })
+    const foreign = {
+      'test.canConfirm.h1.flag@1': proxyEntry,
+    } as unknown as NonNullable<Expr.ReaderOptions['foreign']>
+
+    expect(Verdict.isTrue(Transition.can(T, { state: { n: 1 } }, { foreign }))).toBe(true)
+    expect(receiver).toBe(proxyEntry)
+    expect(getTraps).toBe(0)
+  })
+})
+
+describe('Confirming review H2: Opaque execution consumes shared read-once traversal', () => {
+  const State = Schema.Struct({ n: Schema.Int })
+
+  const makeSplitProxy = () => {
+    let descReads = 0
+    let getTraps = 0
+    const proxy = new Proxy(
+      { n: 1 },
+      {
+        getOwnPropertyDescriptor(target, prop) {
+          if (prop === 'n') {
+            descReads++
+            return {
+              value: descReads === 1 ? 1 : 2,
+              writable: true,
+              enumerable: true,
+              configurable: true,
+            }
+          }
+          return Reflect.getOwnPropertyDescriptor(target, prop)
+        },
+        get(_target, prop) {
+          if (prop === 'n') {
+            getTraps++
+            return 2
+          }
+          return undefined
+        },
+      },
+    )
+    return { proxy, descReads: () => descReads, getTraps: () => getTraps }
+  }
+
+  it('mutually exclusive normal and Opaque arms never both report available on a split Proxy', () => {
+    const NormalArm = Transition.make({
+      state: State,
+      input: Schema.Struct({}),
+      when: ({ state }) => Eq.is(state.n, 1),
+      apply: () => [],
+    })
+    const OpaqueArm = Transition.make({
+      state: State,
+      input: Schema.Struct({}),
+      when: ({ state }) =>
+        Expr.opaque({ name: 'isTwo', reads: [state.n] }, ({ state: s }) => s.n === 2),
+      apply: () => [],
+    })
+
+    const M1 = Machine.make({ state: State, transitions: { NormalArm, OpaqueArm } })
+    const M2 = Machine.make({ state: State, transitions: { OpaqueArm, NormalArm } })
+
+    const p1 = makeSplitProxy()
+    expect(Machine.affordances(M1, p1.proxy)).toEqual({
+      available: ['NormalArm'],
+      disabled: ['OpaqueArm'],
+      pending: [],
+    })
+    expect(p1.descReads()).toBe(1)
+    expect(p1.getTraps()).toBe(0)
+
+    const p2 = makeSplitProxy()
+    expect(Machine.affordances(M2, p2.proxy)).toEqual({
+      available: ['NormalArm'],
+      disabled: ['OpaqueArm'],
+      pending: [],
+    })
+    expect(p2.descReads()).toBe(1)
+    expect(p2.getTraps()).toBe(0)
+
+    // Transition.can, Expr.residualize, and Expr.evalResult all agree and never trigger `get`.
+    const p3 = makeSplitProxy()
+    expect(Verdict.isFalse(Transition.can(OpaqueArm, { state: p3.proxy }))).toBe(true)
+    expect(p3.getTraps()).toBe(0)
+
+    const p4 = makeSplitProxy()
+    expect(Expr.residualize(OpaqueArm.when, { state: p4.proxy }).node).toEqual({
+      _tag: 'Lit',
+      value: false,
+    })
+    expect(p4.getTraps()).toBe(0)
+
+    const p5 = makeSplitProxy()
+    expect(Expr.evalResult(OpaqueArm.when, { state: p5.proxy, input: {}, supplied: {} })).toEqual(
+      Result.succeed(false),
+    )
+    expect(p5.getTraps()).toBe(0)
+  })
+
+  it('nested evaluate(body, at) inside Opaque shares the enclosing read-once traversal', () => {
+    const Child = Schema.Struct({ n: Schema.Int })
+    const Outer = Schema.Struct({ child: Child })
+    const ChildArm = Transition.make({
+      state: Child,
+      input: Schema.Struct({}),
+      when: ({ state }) =>
+        Expr.opaque({ name: 'childCheck', reads: [state.n] }, ({ state: s }) => s.n === 2),
+      apply: () => [],
+    })
+    const Lifted = Transition.lift(Path.from(Outer).child, ChildArm)
+    const Direct = Transition.make({
+      state: Outer,
+      input: Schema.Struct({}),
+      when: ({ state }) => Eq.is(state.child.n, 1),
+      apply: () => [],
+    })
+    const M = Machine.make({ state: Outer, transitions: { Direct, Lifted } })
+
+    const split = makeSplitProxy()
+    expect(Machine.affordances(M, { child: split.proxy })).toEqual({
+      available: ['Direct'],
+      disabled: ['Lifted'],
+      pending: [],
+    })
+    expect(split.descReads()).toBe(1)
+    expect(split.getTraps()).toBe(0)
+  })
+})
+
+describe('Confirming review M1: rewritePolicy snapshot, class rejection, mismatch safety & receiver', () => {
+  const add0 = Operation.define({
+    id: 'test.canConfirm.m1.add0',
+    version: 1,
+    args: [Schema.Int, Schema.Int],
+    returns: Schema.Int,
+    nulls: 'strict',
+    claims: { identity: { value: 0, side: 'both' } },
+  })
+  const impl = Operation.implementations(
+    'can-confirm-m1',
+    Operation.implement(add0, (a, b) => a + b),
+  )
+  const State = Schema.Struct({ n: Schema.Int })
+  const T = Transition.make({
+    state: State,
+    input: Schema.Struct({}),
+    when: ({ state }) => Eq.is(add0(state.n, 0), state.n),
+    apply: () => [],
+  })
+
+  it('snapshots rewritePolicy members once and never hits a Proxy get trap', () => {
+    let getTraps = 0
+    const proxyPolicy = new Proxy(Expr.RewritePolicy.trusted, {
+      get() {
+        getTraps++
+        throw new Error('policy get trap must not run')
+      },
+    })
+    expect(
+      Verdict.isTrue(Transition.can(T, {}, { foreign: impl, rewritePolicy: proxyPolicy })),
+    ).toBe(true)
+    expect(getTraps).toBe(0)
+  })
+
+  it('rejects class instances as rewritePolicy, foreign table, and foreign entry', () => {
+    class ClassPolicy {
+      applies = Expr.RewritePolicy.trusted.applies
+      rewrite = Expr.RewritePolicy.trusted.rewrite
+      callCannotRefuse = Expr.RewritePolicy.trusted.callCannotRefuse
+    }
+    const vPolicy = Transition.can(
+      T,
+      {},
+      {
+        foreign: impl,
+        rewritePolicy: new ClassPolicy() as unknown as Expr.RewritePolicy.ForeignRewritePolicy,
+      },
+    )
+    expect(Verdict.isUnknown(vPolicy)).toBe(true)
+    expect(Verdict.isUnknown(vPolicy) && vPolicy.obligation).toEqual(
+      Option.some({ kind: 'unsupported', detail: 'options.rewritePolicy' }),
+    )
+
+    class ClassForeign {
+      'test.canConfirm.m1.add0@1' = { run: ([a, b]: ReadonlyArray<number>) => a! + b! }
+    }
+    const vForeign = Transition.can(
+      T,
+      { state: { n: 1 } },
+      { foreign: new ClassForeign() as unknown as NonNullable<Expr.ReaderOptions['foreign']> },
+    )
+    expect(Verdict.isUnknown(vForeign)).toBe(true)
+    expect(Verdict.isUnknown(vForeign) && vForeign.obligation).toEqual(
+      Option.some({ kind: 'unsupported', detail: 'options.foreign' }),
+    )
+
+    class ClassEntry {
+      run = ([a, b]: ReadonlyArray<number>) => a! + b!
+    }
+    const classEntryTable = {
+      'test.canConfirm.m1.add0@1': new ClassEntry(),
+    } as unknown as NonNullable<Expr.ReaderOptions['foreign']>
+    expect(
+      Verdict.isUnknown(Transition.can(T, { state: { n: 1 } }, { foreign: classEntryTable })),
+    ).toBe(true)
+  })
+
+  it('catches throwing mismatch as failed, preserves mismatch receiver, and refuses non-Option mismatch', () => {
+    let mismatchReceiverOk = false
+    const sum = ([a, b]: ReadonlyArray<unknown>) => (a as number) + (b as number)
+    const okEntry = {
+      marker: 'mm-receiver',
+      run: sum,
+      mismatch(this: { readonly marker?: string }) {
+        mismatchReceiverOk = this?.marker === 'mm-receiver'
+        return Option.none<string>()
+      },
+    }
+    expect(
+      Verdict.isTrue(
+        Transition.can(
+          T,
+          { state: { n: 3 } },
+          { foreign: { 'test.canConfirm.m1.add0@1': okEntry } },
+        ),
+      ),
+    ).toBe(true)
+    expect(mismatchReceiverOk).toBe(true)
+
+    const throwingMismatch = {
+      run: sum,
+      mismatch: () => {
+        throw new Error('mismatch exploded')
+      },
+    }
+    const vThrow = Transition.can(
+      T,
+      { state: { n: 3 } },
+      { foreign: { 'test.canConfirm.m1.add0@1': throwingMismatch } },
+    )
+    expect(Verdict.isFalse(vThrow)).toBe(true)
+    expect(refusalOf(vThrow)).toMatchObject({ reason: 'failed' })
+
+    const badReturnMismatch = {
+      run: sum,
+      mismatch: () => 'not-an-option' as unknown as Option.Option<string>,
+    }
+    const vBad = Transition.can(
+      T,
+      { state: { n: 3 } },
+      { foreign: { 'test.canConfirm.m1.add0@1': badReturnMismatch } },
+    )
+    expect(Verdict.isFalse(vBad)).toBe(true)
+    expect(refusalOf(vBad)).toMatchObject({ reason: 'unsupported' })
+  })
+})
+
+describe('Confirming review M2: throwing prototype traps, revoked proxies, and hostile class instances', () => {
+  const S = Schema.Struct({
+    a: Schema.Int,
+    box: Schema.Struct({ x: Schema.Int }),
+    xs: Schema.Array(Schema.Int),
+  })
+  const TBox = Transition.make({
+    state: S,
+    input: Schema.Struct({}),
+    when: ({ state }) => Bool.or(Eq.is(state.a, 1), Eq.is(state.box.x, 2)),
+    apply: () => [],
+  })
+  const TAmongBox = Transition.make({
+    state: S,
+    input: Schema.Struct({}),
+    when: ({ state }) => Bool.not(Eq.among(state.box, [])),
+    apply: () => [],
+  })
+  const TAnyXs = Transition.make({
+    state: S,
+    input: Schema.Struct({}),
+    when: ({ state }) => Arr.any(state.xs, x => Eq.is(x, 1)),
+    apply: () => [],
+  })
+
+  it('refuses throwing getPrototypeOf traps and revoked proxies without throwing across readers', () => {
+    const throwProto = new Proxy(
+      {},
+      {
+        getPrototypeOf() {
+          throw new Error('prototype boom')
+        },
+      },
+    )
+    const rev = Proxy.revocable({ a: 1, box: { x: 2 }, xs: [1] }, {})
+    rev.revoke()
+
+    for (const hostile of [throwProto, rev.proxy]) {
+      // As root partial
+      const vRoot = Transition.can(TBox, hostile as never)
+      expect(Verdict.isFalse(vRoot)).toBe(true)
+      expect(refusalOf(vRoot)).toMatchObject({
+        reason: 'unsupported',
+        at: 'path',
+        detail: 'a value whose reading throws',
+      })
+      expect(Transition.refusal(TBox, hostile as never)).toEqual({
+        outcome: 'refused',
+        fields: [],
+        labels: [],
+      })
+
+      // As state
+      const vState = Transition.can(TBox, { state: hostile as never })
+      expect(Verdict.isFalse(vState)).toBe(true)
+      expect(refusalOf(vState)).toMatchObject({ reason: 'unsupported', at: 'path' })
+      expect(
+        Result.isFailure(
+          Expr.evalResult(TBox.when, { state: hostile as never, input: {}, supplied: {} }),
+        ),
+      ).toBe(true)
+
+      // As intermediate box
+      const vMid = Transition.can(TBox, { state: { a: 1, box: hostile as never } })
+      expect(Verdict.isFalse(vMid)).toBe(true)
+      expect(refusalOf(vMid)).toMatchObject({ reason: 'unsupported', at: 'path' })
+
+      // As list read in Rows
+      const vList = Transition.can(TAnyXs, { state: { a: 1, box: { x: 2 }, xs: hostile as never } })
+      expect(Verdict.isFalse(vList)).toBe(true)
+      expect(
+        Result.isFailure(
+          Expr.evalResult(TAnyXs.when, {
+            state: { a: 1, box: { x: 2 }, xs: hostile as never },
+            input: {},
+            supplied: {},
+          }),
+        ),
+      ).toBe(true)
+
+      // As options / options.foreign / options.rewritePolicy
+      expect(Verdict.isUnknown(Transition.can(TBox, {}, { foreign: hostile as never }))).toBe(true)
+      expect(Verdict.isUnknown(Transition.can(TBox, {}, { rewritePolicy: hostile as never }))).toBe(
+        true,
+      )
+    }
+  })
+
+  it('refuses class instance with own getter without invoking getter and rejects empty class as whole Struct', () => {
+    let gets = 0
+    class HostileBox {}
+    const evil = new HostileBox()
+    Object.defineProperty(evil, 'x', {
+      enumerable: true,
+      get() {
+        gets++
+        throw new Error('class getter boom')
+      },
+    })
+    const vEvil = Transition.can(TAmongBox, { state: { a: 1, box: evil as never, xs: [] } })
+    expect(Verdict.isFalse(vEvil)).toBe(true)
+    expect(refusalOf(vEvil)).toMatchObject({ reason: 'unsupported', at: 'path' })
+    expect(gets).toBe(0)
+
+    class EmptyClass {}
+    const vEmpty = Transition.can(
+      Transition.make({
+        state: S,
+        input: Schema.Struct({}),
+        when: ({ state }) => Eq.is(state.box, { x: 1 }),
+        apply: () => [],
+      }),
+      { state: { a: 1, box: new EmptyClass() as never, xs: [] } },
+    )
+    expect(Verdict.isUnknown(vEmpty)).toBe(true)
+  })
+})
+
+describe('Confirming review M3: Transition.explain and Transition.refusal read caller inputs once', () => {
+  const State = Schema.Struct({ n: Schema.Int })
+  const Input = Schema.Struct({ amount: Schema.Int.check(Schema.isGreaterThan(0)) })
+  const T = Transition.make({
+    state: State,
+    input: Input,
+    when: ({ state, input }) => Bool.and(Eq.is(state.n, 1), Eq.is(input.amount, 5)),
+    apply: () => [],
+  })
+
+  it('Transition.explain and Expr.explain share one walk across verdict and parts', () => {
+    let reads = 0
+    const flippingState = new Proxy(
+      { n: 2 },
+      {
+        getOwnPropertyDescriptor(target, prop) {
+          if (prop === 'n') {
+            reads++
+            return {
+              value: reads === 1 ? 2 : 1,
+              writable: true,
+              enumerable: true,
+              configurable: true,
+            }
+          }
+          return Reflect.getOwnPropertyDescriptor(target, prop)
+        },
+      },
+    )
+    const exp = Transition.explain(T, { state: flippingState, input: { amount: 5 } })
+    expect(reads).toBe(1)
+    expect(Verdict.isFalse(exp.verdict)).toBe(true)
+    expect(exp.parts.length).toBe(1)
+    expect(exp.parts[0]!.reads[0]!.value).toEqual(Option.some(2))
+  })
+
+  it('Transition.refusal reads partial.input once, avoids has/inherited traps, and refuses getters', () => {
+    // Flipping input Proxy: read 1 gives valid 5 (guard passes), read 2 would give invalid -1.
+    let inputReads = 0
+    const flippingInput = new Proxy(
+      { amount: 5 },
+      {
+        getOwnPropertyDescriptor(target, prop) {
+          if (prop === 'amount') {
+            inputReads++
+            return {
+              value: inputReads === 1 ? 5 : -1,
+              writable: true,
+              enumerable: true,
+              configurable: true,
+            }
+          }
+          return Reflect.getOwnPropertyDescriptor(target, prop)
+        },
+      },
+    )
+    expect(Transition.refusal(T, { state: { n: 1 }, input: flippingInput })).toEqual({
+      outcome: 'allowed',
+      fields: [],
+      labels: [],
+    })
+    expect(inputReads).toBe(1)
+
+    // Throwing `has` trap on partial must never be triggered.
+    let hasTraps = 0
+    const noHasPartial = new Proxy(
+      { state: { n: 1 }, input: { amount: 5 } },
+      {
+        has() {
+          hasTraps++
+          throw new Error('has trap must not run')
+        },
+      },
+    )
+    expect(Transition.refusal(T, noHasPartial)).toEqual({
+      outcome: 'allowed',
+      fields: [],
+      labels: [],
+    })
+    expect(hasTraps).toBe(0)
+
+    // Inherited `input` on prototype chain must not influence admission.
+    const inheritedPartial = Object.assign(Object.create({ input: { amount: -99 } }), {
+      state: { n: 1 },
+    })
+    expect(Transition.refusal(T, inheritedPartial)).toEqual({
+      outcome: 'unknown',
+      fields: [],
+      labels: [],
+    })
+
+    // Getter on `partial.input` or `input.amount` refuses cleanly without running the getter.
+    let getterCalls = 0
+    const getterPartial = { state: { n: 1 } } as {
+      state: { n: number }
+      input?: { amount: number }
+    }
+    Object.defineProperty(getterPartial, 'input', {
+      enumerable: true,
+      get() {
+        getterCalls++
+        throw new Error('input getter boom')
+      },
+    })
+    expect(Transition.refusal(T, getterPartial)).toEqual({
+      outcome: 'refused',
+      fields: [{ field: [], reason: 'invalid', label: Option.none() }],
+      labels: [],
+    })
+    expect(getterCalls).toBe(0)
+
+    const getterAmount = {} as { amount: number }
+    Object.defineProperty(getterAmount, 'amount', {
+      enumerable: true,
+      get() {
+        getterCalls++
+        throw new Error('amount getter boom')
+      },
+    })
+    expect(Transition.refusal(T, { state: { n: 1 }, input: getterAmount })).toEqual({
+      outcome: 'refused',
+      fields: [{ field: [], reason: 'invalid', label: Option.none() }],
+      labels: [],
+    })
+    expect(getterCalls).toBe(0)
+  })
+})
+
+describe('Confirming review M4: reentrant public Transition.can never inherits enclosing affordances walk', () => {
+  const State = Schema.Struct({ status: Schema.Literals(['open', 'closed']) })
+
+  it('reentrant Transition.can inside Opaque callback uses its own traversal, not affordances walk', () => {
+    const Inner = Transition.make({
+      state: State,
+      input: Schema.Struct({}),
+      when: ({ state }) => Eq.is(state.status, 'closed'),
+      apply: () => [],
+    })
+
+    let statusReads = 0
+    const flipping = new Proxy(
+      { status: 'open' as const },
+      {
+        getOwnPropertyDescriptor(target, prop) {
+          if (prop === 'status') {
+            statusReads++
+            return {
+              value: statusReads === 1 ? 'open' : 'closed',
+              writable: true,
+              enumerable: true,
+              configurable: true,
+            }
+          }
+          return Reflect.getOwnPropertyDescriptor(target, prop)
+        },
+      },
+    )
+
+    let reentrantVerdict: Verdict.Verdict<unknown> | undefined
+    const Outer = Machine.make({
+      state: State,
+      transitions: {
+        First: Transition.make({
+          state: State,
+          input: Schema.Struct({}),
+          when: ({ state }) => Eq.is(state.status, 'open'),
+          apply: () => [],
+        }),
+        Trigger: Transition.make({
+          state: State,
+          input: Schema.Struct({}),
+          when: ({ state }) =>
+            Expr.opaque({ name: 'reenter', reads: [state.status] }, () => {
+              reentrantVerdict = Transition.can(Inner, { state: flipping })
+              return true
+            }),
+          apply: () => [],
+        }),
+        Second: Transition.make({
+          state: State,
+          input: Schema.Struct({}),
+          when: ({ state }) => Eq.is(state.status, 'closed'),
+          apply: () => [],
+        }),
+      },
+    })
+
+    const aff = Machine.affordances(Outer, flipping)
+    // Outer affordances saw 'open' consistently across First and Second (1 read of flipping for affordances),
+    // while the independent reentrant Transition.can got its own fresh read (seeing 'closed' -> True).
+    expect(aff).toEqual({
+      available: ['First', 'Trigger'],
+      disabled: ['Second'],
+      pending: [],
+    })
+    expect(reentrantVerdict !== undefined && Verdict.isTrue(reentrantVerdict)).toBe(true)
+    expect(statusReads).toBe(2)
+  })
+})

@@ -1,22 +1,10 @@
 /**
- * Why a boolean term has the verdict it has on what is known: the smallest
- * parts of it that decide it, each with the value it has and the places it
- * read. A tool asks for it to say why a control is disabled or why a Message
- * was refused (`qty < stock`, read `qty = 2` and `stock = 2`). Nothing a step
- * runs imports this module, so a step computes none of it and a page that
- * never asks keeps none of it.
- *
- * It reads a term through its connectives as evaluation does: a conjunction
- * is decided by its false parts, a disjunction by its true ones, a refusal by
- * the refused parts, null by the null ones, and a term left open by the open
- * ones; a choice by the arm it takes, or by its condition where that arm is a
- * literal or the condition is not known. An `any` over a keyed list whose
- * test pins the key (as `Machine.each` asks a row's guard) is read in the one
- * row the key finds, the other rows failing on their key. Anything else is a
- * part as a whole.
+ * Why a boolean term has its verdict on what is known: the smallest parts that
+ * decide it, each with its value and read places (`Transition.explain`,
+ * `Expr.explain`, `Transition.refusal`). Nothing a step runs imports this.
  */
 import { Option } from 'effect'
-import { checkReaderOptions, type CheckedReaderOptions } from './copyWalk.js'
+import { type Copying, fieldOnce, isStop, reading } from './copyWalk.js'
 import type * as Expr from './expr.js'
 import {
   scrubOption,
@@ -35,11 +23,14 @@ import {
   type Scope,
   type Settle,
 } from './guardExplainReadings.js'
+import { effectOption } from './loweredOption.js'
 import * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import { matchArm } from './ops/eval.js'
 import { Settled, judgeNode, settleNode } from './ops/judge.js'
 import type { Expr as Expression } from './path.js'
+import { checkReaderOptions, snapshotForAdmit, type CheckedReaderOptions } from './readerOptions.js'
+import { onTheWay } from './readOnce.js'
 import type { Transition, TransitionEnv } from './transitionShape.js'
 import { admits, type Check } from './valueCheck.js'
 import * as Verdict from './verdict.js'
@@ -311,8 +302,9 @@ const verdictShown = (
   partialEnv: unknown,
   opts: Resolved,
   roots: EnvAstRoots,
+  walk: Copying,
 ): Verdict.Verdict<Node.Refusal> => {
-  const verdict = judgeNode(node, partialEnv, opts.foreign, opts.rewritePolicy)
+  const verdict = judgeNode(node, partialEnv, opts.foreign, opts.rewritePolicy, undefined, walk)
   return Verdict.match(verdict, {
     True: () => verdict,
     Unknown: () => verdict,
@@ -324,9 +316,9 @@ const verdictShown = (
 }
 
 const settlerOf =
-  (opts: Resolved): Settle =>
+  (opts: Resolved, walk: Copying): Settle =>
   (node, env) =>
-    Settled.$match(settleNode(node, env, opts.foreign, opts.rewritePolicy), {
+    Settled.$match(settleNode(node, env, opts.foreign, opts.rewritePolicy, undefined, walk), {
       Known: ({ value }) => Option.some(value),
       Open: () => Option.none(),
     })
@@ -345,13 +337,14 @@ const explainWith = <Env>(
       parts: [],
     }
   }
+  const walk = reading()
   return {
-    verdict: verdictShown(node, partialEnv, opts, roots),
+    verdict: verdictShown(node, partialEnv, opts, roots, walk),
     parts: explainLabeledNode<Env>(
       node,
       partialEnv,
       new Map(),
-      settlerOf(opts),
+      settlerOf(opts, walk),
       Option.none(),
       Option.some(roots),
       false,
@@ -379,18 +372,11 @@ const transitionRoots = <S, I, E, Sup>(t: Transition<S, I, E, Sup>): EnvAstRoots
 })
 
 /**
- * Developer explanation of why `transition`'s guard has the verdict
- * `Transition.can` gives it on `partial`: give it the state and input of a
- * refused step for devtools or local diagnostics, or a partial state to ask
- * why a control is disabled or pending. Values at `Schema.Redacted` paths and
- * Effect `Redacted` values are replaced with `{ _tag: 'Redacted' }`, raw text
- * at such a path included. A part whose term reads a place holding a
- * `Schema.Redacted` and is not a bare path shows only a boolean or null as it
- * is, anything else as `{ _tag: 'Redacted' }`; a refusal from such a term,
- * the verdict's among them, keeps its reason and place and drops its detail.
- *
- * The returned `Explanation` carries raw terms, places, and other values
- * read from `state` and `supplied`. Send `Transition.refusal` to clients.
+ * Developer explanation of why `transition`'s guard has `Transition.can`'s
+ * verdict on `partial`. Redacted paths and Effect `Redacted` values are
+ * replaced with `{ _tag: 'Redacted' }`; terms derived from secrets withhold
+ * non-boolean values and refusal details. Carries state/supplied places and
+ * terms — send `Transition.refusal` to clients.
  */
 export const explainGuard = <State, Input, Emit, Supplied>(
   transition: Transition<State, Input, Emit, Supplied>,
@@ -417,34 +403,35 @@ const failedInputFields = (
       if (!field.optional) failed.push(next)
       continue
     }
-    if (!admits(field.check, record[field.name])) {
-      failed.push(...failedInputFields(field.check, record[field.name], next))
+    const held = record[field.name]
+    if (!admits(field.check, held)) {
+      failed.push(...failedInputFields(field.check, held, next))
     }
   }
   return failed.length > 0 ? failed : [prefix]
 }
 
-/**
- * Wire-safe public refusal for a client (**for the wire**; use `Transition.explain`
- * only for devtools and local diagnostics).
- *
- * Reports only:
- * - `outcome`: `'refused'`, `'allowed'`, or `'unknown'`
- * - `fields`: failing input field paths (without the leading `'input'` segment),
- *   a fixed reason tag (`'invalid'`, `'guard'`, `'refused'`), and any
- *   author-declared public label (`Transition.label`). A guard clause that
- *   depends on state or supplied values needs a label to report an input field.
- * - `labels`: unique author-declared public labels from failing guard clauses
- *
- * Never carries any value read from `state` or `supplied`, any place in `state`
- * or `supplied`, any raw expression term, or any runtime evaluation detail.
- */
 const emptyRefusal = (outcome: PublicOutcome): PublicRefusal => ({
   outcome,
   fields: [],
   labels: [],
 })
 
+const invalidRootRefusal = (): PublicRefusal => ({
+  outcome: 'refused',
+  fields: [{ field: [], reason: 'invalid', label: Option.none() }],
+  labels: [],
+})
+
+const rootReadable = (partial: object, walk: Copying): boolean => {
+  try {
+    return !isStop(onTheWay(partial, walk))
+  } catch {
+    return false
+  }
+}
+
+/** Wire-safe public refusal for a client (`Transition.refusal`); carries only input field paths, fixed reason tags, and public labels. */
 export const refusalGuard = <State, Input, Emit, Supplied>(
   transition: Transition<State, Input, Emit, Supplied>,
   partial: NoInfer<Expr.PartialEnv<TransitionEnv<State, Input, Supplied>>>,
@@ -452,26 +439,43 @@ export const refusalGuard = <State, Input, Emit, Supplied>(
 ): PublicRefusal => {
   const opts = checkReaderOptions(options)
   if (!opts.ok) return emptyRefusal('unknown')
-  const isObj = partial !== null && typeof partial === 'object'
-  if (isObj && 'input' in partial && partial.input !== undefined) {
-    if (!admits(transition.accepts.input, partial.input)) {
-      return {
-        outcome: 'refused',
-        fields: failedInputFields(transition.accepts.input, partial.input, []).map(field => ({
-          field,
-          reason: 'invalid' as const,
-          label: Option.none(),
-        })),
-        labels: [],
+  const walk = reading()
+  if (partial !== null && typeof partial === 'object') {
+    if (!rootReadable(partial, walk)) return emptyRefusal('refused')
+    const inputRead = fieldOnce<unknown>(partial, 'input', walk)
+    if (isStop(inputRead)) return invalidRootRefusal()
+    if (inputRead !== undefined && inputRead.value !== undefined) {
+      const inputSnap = snapshotForAdmit(inputRead.value, walk, effectOption)
+      if (isStop(inputSnap)) return invalidRootRefusal()
+      if (!admits(transition.accepts.input, inputSnap)) {
+        return {
+          outcome: 'refused',
+          fields: failedInputFields(transition.accepts.input, inputSnap, []).map(field => ({
+            field,
+            reason: 'invalid' as const,
+            label: Option.none(),
+          })),
+          labels: [],
+        }
+      }
+    }
+    const suppliedRead = fieldOnce<unknown>(partial, 'supplied', walk)
+    if (isStop(suppliedRead)) return emptyRefusal('refused')
+    if (suppliedRead !== undefined && suppliedRead.value !== undefined) {
+      const suppliedSnap = snapshotForAdmit(suppliedRead.value, walk, effectOption)
+      if (isStop(suppliedSnap) || !admits(transition.accepts.supplied, suppliedSnap)) {
+        return emptyRefusal('refused')
       }
     }
   }
-  if (isObj && 'supplied' in partial && partial.supplied !== undefined) {
-    if (!admits(transition.accepts.supplied, partial.supplied)) {
-      return emptyRefusal('refused')
-    }
-  }
-  const verdict = judgeNode(transition.when.node, partial, opts.foreign, opts.rewritePolicy)
+  const verdict = judgeNode(
+    transition.when.node,
+    partial,
+    opts.foreign,
+    opts.rewritePolicy,
+    undefined,
+    walk,
+  )
   return Verdict.match(verdict, {
     True: () => emptyRefusal('allowed'),
     Unknown: () => emptyRefusal('unknown'),
@@ -480,7 +484,7 @@ export const refusalGuard = <State, Input, Emit, Supplied>(
         transition.when.node,
         partial,
         new Map(),
-        settlerOf(opts),
+        settlerOf(opts, walk),
         Option.none(),
         Option.none(),
         false,

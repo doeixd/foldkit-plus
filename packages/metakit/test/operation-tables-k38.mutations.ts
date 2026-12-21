@@ -18,13 +18,13 @@ export default [
   edit(
     'evaluation runs an implementation bound to another operation of the name',
     foreignCall,
-    '? mismatchFn(op)',
+    '? apply(resolved.mismatch, resolved.identity, [op])',
     '? Option.none<string>()',
   ),
   edit(
     'evaluation lets a plain-record entry serve a second operation of the same name',
     foreignCall,
-    ': plainMismatch(implementation, op)',
+    ': plainMismatch(resolved.identity, op)',
     ': Option.none<string>()',
   ),
   edit(

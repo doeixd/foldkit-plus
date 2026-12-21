@@ -23,11 +23,11 @@ export default [
     edits: [
       {
         file: '../src/ops/partial.ts',
-        find: `  return raw || isWhole(current, ast, new Set())
+        find: `  return raw || isWhole(current, ast, new Set(), reads)
     ? Option.some(raw ? normalizeRead(current) : readValue(current))
     : Option.none()`,
         replace:
-          '  return raw || isWhole(current, ast, new Set()) ? Option.some(normalizeRead(current)) : Option.none()',
+          '  return raw || isWhole(current, ast, new Set(), reads) ? Option.some(normalizeRead(current)) : Option.none()',
       },
     ],
     tests,

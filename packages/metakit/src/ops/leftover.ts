@@ -3,7 +3,7 @@ import { Option, Schema, type SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { admitted, isPortableValue, isSafeNumber } from './admitted.js'
 import type { ForeignImplementations } from './eval.js'
-import { foreignEntry } from '../copyWalk.js'
+import { foreignEntry } from '../readerOptions.js'
 import {
   callCannotRefuse,
   callKind,

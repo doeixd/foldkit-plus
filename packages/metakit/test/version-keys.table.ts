@@ -113,6 +113,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'can.ts review fixes (H1-H2, M1-M4): `lookupPartial` propagates `readOnce`/`heldAt` refusals on unreadable/undeclared inputs outside `covers` instead of treating them as unknown, `copyWalk` validates own-data option/table entries and scopes read-once walks, and `evalNode` exports `unreadable`; on `covers`-admitted environments and well-formed reader options, no stored answer changes',
       },
+      {
+        version: '7',
+        hash: 'b6e53ca6c5d910017a0d2ab41caa92d9c73f91f17fe5b5ce4af2d5c280b964f4',
+        unchanged:
+          'can.ts confirm fixes: reader-option snapshotting moved from `copyWalk.ts` into `readerOptions.ts` (zero casts over live caller objects), `Copying` traversal threaded explicitly instead of ambient `activeRead`, and `Opaque`/hostile-proxy guards hardened; on `covers`-admitted environments and well-formed options, no stored answer changes',
+      },
     ],
   },
   {
@@ -354,6 +360,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Wave 1 confirm fixes: read-once `Transition.assemble` snapshot, required `Keeps.recorded` admission carrier, and `Machine.each` starting-row check before guard do not change solver encodings or kept proofs over Schema-backed transitions',
       },
+      {
+        version: '+prove@8 1',
+        hash: 'c35f925e2b0e4756754cd5c827f3603b88582ccd857daa7494b89b8d9de12066',
+        unchanged:
+          'can.ts confirm fixes: extracting `readerOptions.ts`, explicit traversal threading, and hostile-JS guards only change behavior on hostile/non-plain caller options outside `covers`; kept proofs are unchanged',
+      },
     ],
   },
   {
@@ -561,6 +573,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Wave 1 confirm fixes: `Transition.assemble` read-once snapshot and required `Keeps.recorded` carrier do not change emitted JavaScript over Schema-backed transitions',
       },
+      {
+        version: '2,4,2,3,2 metakit/lowered@3 metakit/lowered-structured@1 3',
+        hash: '822b44e8778fc2dd9a06456919ebbd43c0b1f8d52ae2d48510699d328ccc4f76',
+        unchanged:
+          'can.ts confirm fixes: moving reader-option snapshotting into `readerOptions.ts` leaves lowered JavaScript output unchanged',
+      },
     ],
   },
   {
@@ -733,6 +751,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Wave 1 confirm fixes: `Transition.assemble` snapshot, `Keeps.recorded`, and `Machine.each` starting-row guard fold do not change SQL lowering',
       },
+      {
+        version: '2,2,2 2',
+        hash: 'b1f584c560401a9b1836376435bc65ec15417525c4d835321c1b0d7277241f2b',
+        unchanged:
+          'can.ts confirm fixes: extracting `readerOptions.ts` and explicit traversal threading do not change SQL lowering',
+      },
     ],
   },
   {
@@ -816,6 +840,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '48c3b5eaf00bcbe15f2f063b692909ef8f62c4cd1437adc532a8c6ba93da5dcb',
         unchanged:
           'Wave 1 confirm fixes: `Keeps.recorded` type-only field in `transitionShape.ts` does not change rewrite-pass output',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: '5bc9b1e1e0967e635bf04efc590d3ce8fbb25b229851f7d700451062aa6c9fc1',
+        unchanged:
+          'can.ts confirm fixes: extracting `readerOptions.ts` and explicit traversal threading leave rewrite-pass output over well-formed options unchanged',
       },
     ],
   },
@@ -959,6 +989,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '73b7398c7d6dc7b146ad5cfc07b3c9ffde71484e2eb2ea4e5adaafc5908c98ef',
         unchanged:
           'Wave 1 confirm fixes: `Transition.assemble` snapshot, `Keeps.recorded`, and `Machine.each` starting-row guard fold do not change the write-check pass',
+      },
+      {
+        version: '2',
+        hash: '8274b387d401ea1c45a81ed7e69d7fccb1400e29d7866508d4b9653f2a2c8584',
+        unchanged:
+          'can.ts confirm fixes: extracting `readerOptions.ts` and explicit traversal threading do not change the write-check pass',
       },
     ],
   },

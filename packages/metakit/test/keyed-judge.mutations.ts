@@ -70,8 +70,8 @@ export default [
     edits: [
       {
         file: partial,
-        find: 'return value.whole && listWhole(value.toArray(), ast, open)',
-        replace: 'return listWhole(value.toArray(), ast, open)',
+        find: 'return value.whole && listWhole(value.toArray(), ast, open, reads)',
+        replace: 'return listWhole(value.toArray(), ast, open, reads)',
       },
     ],
     tests: [test],
@@ -81,7 +81,7 @@ export default [
     edits: [
       {
         file: partial,
-        find: 'if (!current.whole) return Option.none()',
+        find: 'if (!list.whole) return Option.none()',
         replace: '',
       },
     ],
@@ -92,8 +92,8 @@ export default [
     edits: [
       {
         file: evaluate,
-        find: 'return isHeldList(leaf) && !leaf.whole ? partialList() : readValue(leaf)',
-        replace: 'return readValue(leaf)',
+        find: "  return listFlag && !(leaf as import('../pathStore.js').HeldList).whole\n    ? partialList()\n    : readValue(leaf)",
+        replace: '  return readValue(leaf)',
       },
     ],
     tests: [test],
@@ -103,8 +103,8 @@ export default [
     edits: [
       {
         file: evaluate,
-        find: 'return value.whole ? Option.getOrNull(rowAtSegment(value, segment)) : partialList()',
-        replace: 'return Option.getOrNull(rowAtSegment(value, segment))',
+        find: 'return list.whole ? Option.getOrNull(rowAtSegment(list, segment)) : partialList()',
+        replace: 'return Option.getOrNull(rowAtSegment(list, segment))',
       },
     ],
     tests: [test],

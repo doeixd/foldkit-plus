@@ -313,11 +313,11 @@ export default [
   const refused = args.find(Node.isRefusal)
   if (refused !== undefined) return refused
   const name = Node.foreignName(op)
-  const implementation = foreignEntry(implementations, name)
-  if (implementation === undefined) return Node.unsupported(op)`,
+  const resolved = resolveForeignEntry(implementations, name)
+  if (resolved === undefined) return Node.unsupported(op)`,
     `  const name = Node.foreignName(op)
-  const implementation = foreignEntry(implementations, name)
-  if (implementation === undefined) return Node.unsupported(op)
+  const resolved = resolveForeignEntry(implementations, name)
+  if (resolved === undefined) return Node.unsupported(op)
   const refused = args.find(Node.isRefusal)
   if (refused !== undefined) return refused`,
   ),

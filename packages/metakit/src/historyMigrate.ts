@@ -29,7 +29,7 @@ import {
 import { stopStringPathAtRedacted, type SegmentWire, type WhyWire } from './historyWire.js'
 import { run as runMigration } from './migrationRun.js'
 import type { MachineMigration, MigrationRefused } from './migrationTypes.js'
-import { readForeignOption } from './copyWalk.js'
+import { readForeignOption } from './readerOptions.js'
 import * as Node from './node.js'
 import { hasOwn } from './platform.js'
 import { stopSegmentsAtRedacted } from './redactedFlow.js'

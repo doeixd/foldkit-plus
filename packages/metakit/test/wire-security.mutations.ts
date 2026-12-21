@@ -138,14 +138,14 @@ export default [
   edit(
     'Transition.refusal skips input admission check',
     '../src/guardExplain.ts',
-    'if (!admits(transition.accepts.input, partial.input)) {',
-    'if (false && !admits(transition.accepts.input, partial.input)) {',
+    'if (!admits(transition.accepts.input, inputSnap)) {',
+    'if (false && !admits(transition.accepts.input, inputSnap)) {',
   ),
   edit(
     'Transition.refusal skips supplied admission check',
     '../src/guardExplain.ts',
-    'if (!admits(transition.accepts.supplied, partial.supplied)) {',
-    'if (false && !admits(transition.accepts.supplied, partial.supplied)) {',
+    'if (isStop(suppliedSnap) || !admits(transition.accepts.supplied, suppliedSnap)) {',
+    'if (false && (isStop(suppliedSnap) || !admits(transition.accepts.supplied, suppliedSnap))) {',
   ),
   edit(
     'Transition.refusal drops author-declared public labels',

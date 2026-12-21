@@ -322,8 +322,8 @@ export default [
     nullStrict,
     'a rule that is null holds',
     expr,
-    'evalNode(expr.node, env, safeForeign(options)) === true',
-    'evalNode(expr.node, env, safeForeign(options)) !== false',
+    'evalNode(expr.node, env, safeForeign(options), reading(), stableView) === true',
+    'evalNode(expr.node, env, safeForeign(options), reading(), stableView) !== false',
   ),
   mutation(
     nullStrict,
@@ -371,7 +371,7 @@ export default [
     nullStrict,
     'a part of a struct is read as the whole',
     partial,
-    `  return raw || isWhole(current, ast, new Set())
+    `  return raw || isWhole(current, ast, new Set(), reads)
     ? Option.some(raw ? normalizeRead(current) : readValue(current))
     : Option.none()`,
     '  return Option.some(raw ? normalizeRead(current) : readValue(current))',

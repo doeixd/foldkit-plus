@@ -21,8 +21,8 @@ export default [
     edits: [
       {
         file: '../src/ops/partial.ts',
-        find: '  if (!relatedWhole(value, open)) return false\n',
-        replace: '',
+        find: '  if (!isPlainSafe(value)) return classInstanceWhole(value, ast, open, reads)\n  if (!relatedWhole(value, open, reads)) return false\n',
+        replace: '  if (!isPlainSafe(value)) return classInstanceWhole(value, ast, open, reads)\n',
       },
     ],
     tests,
@@ -32,7 +32,7 @@ export default [
     edits: [
       {
         file: '../src/ops/partial.ts',
-        find: "      slot['whole'] === true &&\n",
+        find: '      wholeRead.value !== true ||\n',
         replace: '',
       },
     ],
@@ -43,8 +43,8 @@ export default [
     edits: [
       {
         file: '../src/ops/partial.ts',
-        find: "      isWhole(slot['rows'], Option.none(), open)",
-        replace: '      true',
+        find: '      !isWhole(rowsRead.value, Option.none(), open, reads)',
+        replace: '      false',
       },
     ],
     tests,

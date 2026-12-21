@@ -6,7 +6,7 @@
 import { Option, type Schema } from 'effect'
 import * as Node from '../node.js'
 import type { ForeignImplementation, ForeignImplementations } from './eval.js'
-import { foreignEntry } from '../copyWalk.js'
+import { foreignEntry } from '../readerOptions.js'
 import type { ClaimObserver, ObservedRewritePolicy } from './factSource.js'
 import { admitted, admitsNoRefusable } from './admitted.js'
 import { astWithin } from './lawsSchema.js'
@@ -158,7 +158,7 @@ interface PermittedClaim {
  */
 type Permits = (
   op: Node.ForeignOp,
-  boundImpl: ForeignImplementation | undefined,
+  boundImpl: object | undefined,
   claim: ForeignClaimKind,
   foreign: ForeignImplementations | undefined,
 ) => Option.Option<PermittedClaim>
@@ -191,7 +191,7 @@ const permitsByEvidence =
 const boundTo = (
   op: Node.ForeignOp,
   foreign: ForeignImplementations | undefined,
-): ForeignImplementation | undefined => foreignEntry(foreign, Node.foreignName(op))
+): object | undefined => foreignEntry(foreign, Node.foreignName(op))
 
 const valueWithinSchema = <T>(
   view: Node.View<T>,

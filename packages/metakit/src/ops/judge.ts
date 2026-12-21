@@ -14,6 +14,7 @@ import {
   keepsGivenOperand,
   matchArm,
   normalizeRead,
+  stableView,
   type ForeignImplementations,
 } from './eval.js'
 import { foreignCallsIn, holdsOpaque } from '../nodeReads.js'
@@ -42,7 +43,8 @@ import {
   partialFoldCannotRefuse,
 } from './kind.js'
 import { nullBesideUnrefused, rewrite } from './laws.js'
-import { activeReading, foreignEntry } from '../copyWalk.js'
+import { type Copying, reading } from '../copyWalk.js'
+import { EMPTY_FOREIGN, foreignEntry, snapshotForeign, snapshotPolicy } from '../readerOptions.js'
 import { lookupHeld, lookupPartial, lookupRead } from './partial.js'
 import { readsOfRows, readsOfTerm } from './reads.js'
 import type { ForeignRewritePolicy } from './rewritePolicy.js'
@@ -135,10 +137,12 @@ const settleWithTracker = (
   rewritePolicy: ForeignRewritePolicy | undefined,
   facts: FactSources | undefined,
   tracker: FactEvidenceTracker,
+  walk: Copying,
 ): Settled => {
+  const snapForeign = snapshotForeign(foreign)
+  const snapPolicy = snapshotPolicy(rewritePolicy)
   const sink = trackerSink(tracker)
   const initialFacts = normalizeFacts(facts)
-  const walk = activeReading()
 
   const visit = (
     node: Node.Node,
@@ -162,9 +166,9 @@ const settleWithTracker = (
             sink,
           )
           if (Option.isSome(settled)) return settled.value
-          return openCall(made.call, callArgs, foreign, rewritePolicy, built)
+          return openCall(made.call, callArgs, snapForeign, snapPolicy, built)
         }
-        return openCall(made.call, callArgs, foreign, rewritePolicy)
+        return openCall(made.call, callArgs, snapForeign, snapPolicy)
       }
       return made.operand
     }
@@ -192,7 +196,7 @@ const settleWithTracker = (
       Call: ({ op, args }) => {
         const parts = args.map(arg => visit(arg, env, activeFacts, inBranch))
         const judged = keepsGivenOperand(view, op, args, parts)
-          ? [leftoverOfNode(args[0]!, foreign), ...parts.slice(1)]
+          ? [leftoverOfNode(args[0]!, snapForeign), ...parts.slice(1)]
           : parts
         if (nullBesideUnrefused(view, op, judged)) return null
         const known = !judged.some(isLeftover)
@@ -209,14 +213,14 @@ const settleWithTracker = (
             )
             if (Option.isSome(settled)) return settled.value
           }
-          return openCall(op, judged, foreign, rewritePolicy, built)
+          return openCall(op, judged, snapForeign, snapPolicy, built)
         }
         if (Node.isForeign(op)) {
-          if (foreignEntry(foreign, Node.foreignName(op)) === undefined) {
-            return openCall(op, judged, foreign, rewritePolicy, builtNode())
+          if (foreignEntry(snapForeign, Node.foreignName(op)) === undefined) {
+            return openCall(op, judged, snapForeign, snapPolicy, builtNode())
           }
-          if (known) return applyForeign(op, judged, foreign)
-          return Option.match(rewritePolicy?.rewrite(view, op, judged, foreign) ?? Option.none(), {
+          if (known) return applyForeign(op, judged, snapForeign)
+          return Option.match(snapPolicy?.rewrite(view, op, judged, snapForeign) ?? Option.none(), {
             onNone: openOrFacts,
             onSome: settleRewrite,
           })
@@ -305,7 +309,9 @@ const settleWithTracker = (
             ),
           )
         ) {
-          const value = opaque.run(env, foreign, (body, at) => evalNode(body, at, foreign))
+          const value = opaque.run(stableView(env, walk), snapForeign, (body, at) =>
+            evalNode(body, at, snapForeign, walk, stableView),
+          )
           return value === undefined ? null : normalizeRead(value)
         }
         return new Leftover(
@@ -361,7 +367,7 @@ const settleWithTracker = (
                 ),
                 opaqueIn([source, ...body]),
                 kept.op !== undefined &&
-                  foreignEntry(foreign, Node.foreignName(kept.op)) === undefined
+                  foreignEntry(snapForeign, Node.foreignName(kept.op)) === undefined
                   ? kept.op
                   : unsupportedIn([source, ...body]),
                 Option.none(),
@@ -371,7 +377,7 @@ const settleWithTracker = (
             },
           },
           path => lookupHeld(env, path, walk),
-          foreign,
+          snapForeign,
         )
       },
     })
@@ -399,11 +405,12 @@ const settleWithTracker = (
 export const settleNode = (
   node: Node.Node,
   partialEnv: unknown,
-  foreign: ForeignImplementations = {},
+  foreign: ForeignImplementations = EMPTY_FOREIGN,
   rewritePolicy?: ForeignRewritePolicy,
   facts?: FactSources,
+  walk: Copying = reading(),
 ): Settled =>
-  settleWithTracker(node, partialEnv, foreign, rewritePolicy, facts, createEvidenceTracker())
+  settleWithTracker(node, partialEnv, foreign, rewritePolicy, facts, createEvidenceTracker(), walk)
 
 const missing = (reads: Reads): Verdict.Verdict<never> => {
   const detail = Option.match(reads, {
@@ -433,18 +440,21 @@ export const knownVerdict = (value: unknown): Verdict.Verdict<Node.Refusal> => {
 export const judgeNode = (
   node: Node.Node,
   partialEnv: unknown,
-  foreign: ForeignImplementations = {},
+  foreign: ForeignImplementations = EMPTY_FOREIGN,
   rewritePolicy?: ForeignRewritePolicy,
   facts?: FactSources,
+  walk: Copying = reading(),
 ): Verdict.Verdict<Node.Refusal> => {
+  const snapForeign = snapshotForeign(foreign)
+  const snapPolicy = snapshotPolicy(rewritePolicy)
   const tracker = createEvidenceTracker()
   return Settled.$match(
-    settleWithTracker(node, partialEnv, foreign, rewritePolicy, facts, tracker),
+    settleWithTracker(node, partialEnv, snapForeign, snapPolicy, facts, tracker, walk),
     {
       Known: ({ value }) => {
         if (!tracker.used) return knownVerdict(value)
         if (value === true) return Verdict.True<Node.Refusal>(tracker.evidence)
-        const concrete = settleNode(node, partialEnv, foreign, rewritePolicy)
+        const concrete = settleNode(node, partialEnv, snapForeign, snapPolicy, undefined, walk)
         if (Settled.$is('Known')(concrete)) return knownVerdict(concrete.value)
         const detail = 'facts refute it over an approximation'
         return Verdict.Unknown(detail, Option.some({ kind: 'unreplayed', detail }))

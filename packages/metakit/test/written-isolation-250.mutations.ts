@@ -86,9 +86,9 @@ export default [
   ),
   one(
     "M-2: a throw while the host's foreign implementations are read escapes",
-    'copyWalk.ts',
-    "  try {\n    descriptor = descriptorOf(options, key)\n  } catch {\n    return { ok: false, reason: 'threw' }\n  }\n",
-    '  descriptor = descriptorOf(options, key)\n',
+    'readerOptions.ts',
+    "  try {\n    descriptor = descriptorOf(owner, key)\n  } catch {\n    return { state: 'threw' }\n  }\n",
+    '  descriptor = descriptorOf(owner, key)\n',
   ),
   one(
     'M-2: a throw while a loaded transition checks its input escapes',

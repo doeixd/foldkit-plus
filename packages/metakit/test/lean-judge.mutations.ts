@@ -96,7 +96,7 @@ export default [
   ),
   mutation(
     'a call a fold rewrites to is taken as the operand',
-    '        return openCall(made.call, callArgs, foreign, rewritePolicy)',
+    '        return openCall(made.call, callArgs, snapForeign, snapPolicy)',
     '        return made.operand',
   ),
   mutation(
@@ -116,7 +116,7 @@ export default [
   ),
   mutation(
     'a list operand written through its Schema is taken by its value, as residualize does not (5b3de98f6)',
-    '          ? [leftoverOfNode(args[0]!, foreign), ...parts.slice(1)]',
+    '          ? [leftoverOfNode(args[0]!, snapForeign), ...parts.slice(1)]',
     '          ? parts',
   ),
   mutation('a kept operand reads nothing', '    readsOfTerm(node),\n', '    Option.some([]),\n'),

@@ -6,13 +6,14 @@
  * transitions and reads their footprints carries none.
  */
 import { Option } from 'effect'
-import { checkReaderOptions, withReading, type CheckedReaderOptions } from './copyWalk.js'
+import { type Copying, reading } from './copyWalk.js'
 import type * as Expr from './expr.js'
 import type { InputOf, Machine, SuppliedOf } from './machine.js'
 import { inputMessageOf } from './machineMessages.js'
 import { type ClientTransitions, isClientArm, isInternalArm } from './machineTypes.js'
 import type { Node, Refusal } from './node.js'
 import { judgeNode } from './ops/judge.js'
+import { checkReaderOptions, type CheckedReaderOptions } from './readerOptions.js'
 import type { Transition, TransitionEnv } from './transition.js'
 import * as Verdict from './verdict.js'
 
@@ -20,9 +21,17 @@ const canWith = <State, Input, Emit, Supplied>(
   transition: Transition<State, Input, Emit, Supplied>,
   partial: unknown,
   checked: CheckedReaderOptions,
+  walk?: Copying,
 ): Verdict.Verdict<Refusal> =>
   checked.ok
-    ? judgeNode(transition.when.node, partial, checked.foreign, checked.rewritePolicy)
+    ? judgeNode(
+        transition.when.node,
+        partial,
+        checked.foreign,
+        checked.rewritePolicy,
+        undefined,
+        walk,
+      )
     : Verdict.Unknown(
         checked.problem.message,
         Option.some({ kind: 'unsupported', detail: checked.problem.option }),
@@ -134,18 +143,17 @@ export const affordances = <State, Transitions extends Readonly<Record<string, u
   const disabled: Array<ClientTag> = []
   const pending: Array<ClientTag> = []
   const checked = checkReaderOptions(options)
-  // Read `state` and `options` once across every client arm.
+  // Read `state` and `options` once across every client arm with an explicitly threaded walk.
   const partial = { state }
-  withReading(() => {
-    for (const tag of Object.keys(machine.transitions) as Array<ClientTag>) {
-      const transition = machine.transitions[tag] as Transition<State, unknown, unknown, unknown>
-      if (!isClientArm(transition)) continue
-      Verdict.match(canWith(transition, partial, checked), {
-        True: () => available.push(tag),
-        False: () => disabled.push(tag),
-        Unknown: () => pending.push(tag),
-      })
-    }
-  })
+  const walk = reading()
+  for (const tag of Object.keys(machine.transitions) as Array<ClientTag>) {
+    const transition = machine.transitions[tag] as Transition<State, unknown, unknown, unknown>
+    if (!isClientArm(transition)) continue
+    Verdict.match(canWith(transition, partial, checked, walk), {
+      True: () => available.push(tag),
+      False: () => disabled.push(tag),
+      Unknown: () => pending.push(tag),
+    })
+  }
   return { available, disabled, pending }
 }

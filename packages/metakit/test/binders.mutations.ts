@@ -7,8 +7,8 @@ export default [
     edits: [
       {
         file: '../src/ops/eval.ts',
-        find: 'path.bound === undefined ? Node.rootOf(env) : Node.element(env, path.bound),',
-        replace: 'env,',
+        find: 'const base = path.bound === undefined ? safeRootOf(env) : Node.element(env, path.bound)',
+        replace: 'const base = env',
       },
     ],
     tests,
@@ -18,10 +18,10 @@ export default [
     edits: [
       {
         file: '../src/ops/partial.ts',
-        find: `    : Option.flatMap(Node.held(partial, path.bound), element =>
-        lookupPartial(element, path.segments, path.ast, raw, reads, path.forms, true),
-      )`,
-        replace: '    : lookupPartial(partial, path.segments, path.ast, raw, reads, path.forms)',
+        find: `  return Option.flatMap(Node.held(partial, path.bound), element =>
+    lookupPartial(element, path.segments, path.ast, raw, reads, path.forms, true),
+  )`,
+        replace: '  return lookupPartial(partial, path.segments, path.ast, raw, reads, path.forms)',
       },
     ],
     tests,

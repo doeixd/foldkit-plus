@@ -6,11 +6,11 @@
  * implementation is passed in, never imported.
  */
 import { Option } from 'effect'
-import { foreignEntry } from '../copyWalk.js'
+import { readOptionResult, resolveForeignEntry } from '../readerOptions.js'
 import * as Node from '../node.js'
 import { isHeldList } from '../pathStore.js'
 import { isPlainObject } from '../plain.js'
-import { descriptorOf, hasOwn } from '../platform.js'
+import { apply } from '../platform.js'
 
 const kindOfValue = (value: unknown): Node.ForeignOp['returns'] | 'other' =>
   typeof value === 'number'
@@ -47,7 +47,7 @@ const firstNonFinite = (value: unknown, seen: Set<object>): number | undefined =
   return undefined
 }
 
-const plainBindings = new WeakMap<Node.ForeignImplementation, Node.ForeignOp>() // state: each unbound plain-record entry's first operation, so a second operation of the same id@version is refused; dies with the entry.
+const plainBindings = new WeakMap<object, Node.ForeignOp>() // state: each unbound plain-record entry's first operation, so a second operation of the same id@version is refused; dies with the entry.
 
 const descriptorDifference = (bound: Node.ForeignOp, op: Node.ForeignOp): Option.Option<string> => {
   if (op === bound) return Option.none()
@@ -79,10 +79,7 @@ const descriptorDifference = (bound: Node.ForeignOp, op: Node.ForeignOp): Option
   return Option.none()
 }
 
-const plainMismatch = (
-  implementation: Node.ForeignImplementation,
-  op: Node.ForeignOp,
-): Option.Option<string> => {
+const plainMismatch = (implementation: object, op: Node.ForeignOp): Option.Option<string> => {
   const bound = plainBindings.get(implementation)
   if (bound === undefined) {
     plainBindings.set(implementation, op)
@@ -106,27 +103,24 @@ export const applyForeign = (
   const refused = args.find(Node.isRefusal)
   if (refused !== undefined) return refused
   const name = Node.foreignName(op)
-  const implementation = foreignEntry(implementations, name)
-  if (implementation === undefined) return Node.unsupported(op)
-  let mismatchDescriptor: PropertyDescriptor | undefined
+  const resolved = resolveForeignEntry(implementations, name)
+  if (resolved === undefined) return Node.unsupported(op)
+  let rawMismatch: unknown
   try {
-    mismatchDescriptor = descriptorOf(implementation, 'mismatch')
-  } catch {
-    return Node.unsupported(op)
+    rawMismatch =
+      resolved.mismatch !== undefined
+        ? apply(resolved.mismatch, resolved.identity, [op])
+        : plainMismatch(resolved.identity, op)
+  } catch (error) {
+    return Node.failed(op, error)
   }
-  let mismatchFn: ((op: Node.ForeignOp) => Option.Option<string>) | undefined
-  if (mismatchDescriptor !== undefined) {
-    if (!hasOwn(mismatchDescriptor, 'value')) return Node.unsupported(op)
-    if (mismatchDescriptor.value !== undefined) {
-      if (typeof mismatchDescriptor.value !== 'function') return Node.unsupported(op)
-      mismatchFn = mismatchDescriptor.value as (op: Node.ForeignOp) => Option.Option<string>
-    }
-  }
-  const mismatch = mismatchFn !== undefined ? mismatchFn(op) : plainMismatch(implementation, op)
-  if (Option.isSome(mismatch)) {
+  const mismatch = readOptionResult(rawMismatch)
+  if (!mismatch.ok) return Node.unsupported(op)
+  if (mismatch.some) {
+    const reason = typeof mismatch.value === 'string' ? mismatch.value : 'mismatched operation'
     return Node.unsupported(
       op,
-      `the implementation given under this name was bound to another operation of it (${mismatch.value})`,
+      `the implementation given under this name was bound to another operation of it (${reason})`,
     )
   }
   return Node.applying(op, args, values => {
@@ -147,7 +141,7 @@ export const applyForeign = (
     let result: unknown
     try {
       // The table it is evaluated with, which a derived operation runs its own body against.
-      result = implementation.run(values, implementations)
+      result = apply(resolved.run, resolved.identity, [values, implementations])
     } catch (error) {
       return Node.failed(op, error)
     }

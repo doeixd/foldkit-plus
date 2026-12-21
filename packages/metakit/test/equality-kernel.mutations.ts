@@ -59,8 +59,8 @@ export default [
     edits: [
       {
         file: '../src/ops/eval.ts',
-        find: 'path.bound === undefined ? Node.rootOf(env) : Node.element(env, path.bound),',
-        replace: 'bound === undefined ? env : Node.element(env, bound),',
+        find: 'const base = path.bound === undefined ? safeRootOf(env) : Node.element(env, path.bound)',
+        replace: 'const base = path.bound === undefined ? env : Node.element(env, path.bound)',
       },
     ],
     tests: read,
@@ -81,8 +81,8 @@ export default [
     edits: [
       {
         file: '../src/ops/eval.ts',
-        find: 'return isHeldList(leaf) && !leaf.whole ? partialList() : readValue(leaf)',
-        replace: 'return readValue(leaf)',
+        find: "  return listFlag && !(leaf as import('../pathStore.js').HeldList).whole\n    ? partialList()\n    : readValue(leaf)",
+        replace: '  return readValue(leaf)',
       },
     ],
     tests: read,

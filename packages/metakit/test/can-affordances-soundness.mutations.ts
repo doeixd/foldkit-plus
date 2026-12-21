@@ -39,14 +39,14 @@ export default [
   edit(
     'H2a: isWhole skips Redacted values',
     'ops/partial.ts',
-    'if (Redacted.isRedacted(value)) return isWhole(Redacted.value(value), redactedInnerAst(ast), open)',
-    'if (Redacted.isRedacted(value)) return true',
+    '  if (Redacted.isRedacted(value))\n    return isWhole(Redacted.value(value), redactedInnerAst(ast), open, reads)',
+    '  if (Redacted.isRedacted(value)) return true',
   ),
   edit(
     'H2b: isWhole skips Schema.Class / non-plain object checks',
     'ops/partial.ts',
-    'if (!isPlainObject(value)) return classInstanceWhole(value, ast, open)',
-    'if (!isPlainObject(value)) return true',
+    'if (!isPlainSafe(value)) return classInstanceWhole(value, ast, open, reads)',
+    'if (!isPlainSafe(value)) return true',
   ),
   edit(
     'H2c: isWhole skips Map entries',
@@ -68,14 +68,14 @@ export default [
   ),
   edit(
     'M1-can: Transition.can reads options.foreign directly instead of via readForeignOption',
-    'copyWalk.ts',
+    'readerOptions.ts',
     '  const foreign = readForeignOption(options)\n  if (!foreign.ok) {',
-    '  const foreign = { ok: true as const, value: (options as { readonly foreign?: ForeignImplementations } | undefined)?.foreign }\n  if (!foreign.ok) {',
+    '  const foreign = { ok: true as const, value: (options as { readonly foreign?: Node.ForeignImplementations } | undefined)?.foreign }\n  if (!foreign.ok) {',
   ),
   edit(
     'M1-applyForeign: applyForeign skips null guard before Object.hasOwn',
     'ops/foreignCall.ts',
-    'const implementation = foreignEntry(implementations, name)',
-    'const implementation = Object.hasOwn(implementations, name) ? implementations[name] : undefined',
+    'const resolved = resolveForeignEntry(implementations, name)',
+    'const resolved = Object.hasOwn(implementations, name) ? resolveForeignEntry(implementations, name) : undefined',
   ),
 ]

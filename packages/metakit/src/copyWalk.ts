@@ -30,8 +30,6 @@ import {
 } from './platform.js'
 import { isObject, made, ours, positionOf, priorAt, settled } from './stateCopyMarks.js'
 import { isStop, Stop } from './stateCopyStop.js'
-import type { ForeignImplementation, ForeignImplementations } from './ops/eval.js'
-import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
 
 // Re-exported so a reader built on the walk alone imports this module.
 export { isObject, isPlainArray, isPlainRecord, settled } from './stateCopyMarks.js'
@@ -74,149 +72,6 @@ export const reading = (): Copying => ({
   reads: { fields: facts(), wholes: facts(), lists: facts() },
 })
 
-let activeRead: Copying | undefined // state: active read-once traversal scoped synchronously to `withReading`; restored in `finally`.
-
-/** The active read-once traversal when inside `withReading`, or a fresh one otherwise. */
-export const activeReading = (): Copying => activeRead ?? reading()
-
-/** Run `run` with one shared read-once traversal so multiple reads in one call see one snapshot. */
-export const withReading = <A>(run: () => A): A => {
-  const previous = activeRead
-  activeRead = reading()
-  try {
-    return run()
-  } finally {
-    activeRead = previous
-  }
-}
-
-/** Outcome of reading a caller-supplied reader option once by its own data property. */
-export type OptionRead<A> =
-  | { readonly ok: true; readonly value: A | undefined }
-  | { readonly ok: false; readonly reason: 'threw' | 'invalid' }
-
-const ownDataOption = (options: unknown, key: string): OptionRead<unknown> => {
-  if (options === null || options === undefined || typeof options !== 'object') {
-    return { ok: true, value: undefined }
-  }
-  let descriptor: PropertyDescriptor | undefined
-  try {
-    descriptor = descriptorOf(options, key)
-  } catch {
-    return { ok: false, reason: 'threw' }
-  }
-  if (descriptor === undefined) return { ok: true, value: undefined }
-  if (!hasOwn(descriptor, 'value')) return { ok: false, reason: 'invalid' }
-  return { ok: true, value: descriptor.value }
-}
-
-/** Read `options.foreign` once by its own data property (no getter, no `null`/non-object). */
-export const readForeignOption = (options: unknown): OptionRead<ForeignImplementations> => {
-  const read = ownDataOption(options, 'foreign')
-  if (!read.ok) return read
-  if (read.value === undefined) return { ok: true, value: undefined }
-  return read.value !== null && typeof read.value === 'object'
-    ? { ok: true, value: read.value as ForeignImplementations }
-    : { ok: false, reason: 'invalid' }
-}
-
-const ownFn = (obj: object, key: string, optional: boolean): boolean => {
-  const read = ownDataOption(obj, key)
-  if (!read.ok) return false
-  return read.value === undefined ? optional : typeof read.value === 'function'
-}
-
-const isValidRewritePolicy = (value: unknown): boolean =>
-  value !== null &&
-  typeof value === 'object' &&
-  ownFn(value, 'applies', false) &&
-  ownFn(value, 'rewrite', false) &&
-  ownFn(value, 'callCannotRefuse', false) &&
-  ownFn(value, 'rewriteObserved', true) &&
-  ownFn(value, 'callCannotRefuseObserved', true)
-
-/** Read `options.rewritePolicy` once by its own data property and validate its members without invoking getters. */
-export const readRewritePolicyOption = (options: unknown): OptionRead<ForeignRewritePolicy> => {
-  const read = ownDataOption(options, 'rewritePolicy')
-  if (!read.ok) return read
-  if (read.value === undefined) return { ok: true, value: undefined }
-  return isValidRewritePolicy(read.value)
-    ? { ok: true, value: read.value as ForeignRewritePolicy }
-    : { ok: false, reason: 'invalid' }
-}
-
-type ReaderOptionProblem =
-  | { readonly option: 'options.foreign'; readonly message: 'unreadable foreign implementations' }
-  | { readonly option: 'options.rewritePolicy'; readonly message: 'unreadable rewrite policy' }
-
-/** Validated reader options, or the unreadable option problem. */
-export type CheckedReaderOptions =
-  | {
-      readonly ok: true
-      readonly foreign: ForeignImplementations | undefined
-      readonly rewritePolicy: ForeignRewritePolicy | undefined
-    }
-  | { readonly ok: false; readonly problem: ReaderOptionProblem }
-
-/** Read and validate `options.foreign` and `options.rewritePolicy` once by their own data properties. */
-export const checkReaderOptions = (options: unknown): CheckedReaderOptions => {
-  const foreign = readForeignOption(options)
-  if (!foreign.ok) {
-    return {
-      ok: false,
-      problem: { option: 'options.foreign', message: 'unreadable foreign implementations' },
-    }
-  }
-  const rewritePolicy = readRewritePolicyOption(options)
-  if (!rewritePolicy.ok) {
-    return {
-      ok: false,
-      problem: { option: 'options.rewritePolicy', message: 'unreadable rewrite policy' },
-    }
-  }
-  return { ok: true, foreign: foreign.value, rewritePolicy: rewritePolicy.value }
-}
-
-/** Read `options.foreign` and `options.rewritePolicy` once, falling back to `undefined` where unreadable. */
-export const safeReaderOptions = (
-  options: unknown,
-): {
-  readonly foreign: ForeignImplementations | undefined
-  readonly rewritePolicy: ForeignRewritePolicy | undefined
-} => {
-  const foreign = readForeignOption(options)
-  const rewritePolicy = readRewritePolicyOption(options)
-  return {
-    foreign: foreign.ok ? foreign.value : undefined,
-    rewritePolicy: rewritePolicy.ok ? rewritePolicy.value : undefined,
-  }
-}
-
-/** Read `implementations[name]` once by its own data property; undefined where absent, unreadable, or lacking an own `run` function. */
-export const foreignEntry = (
-  implementations: ForeignImplementations | undefined,
-  name: string,
-): ForeignImplementation | undefined => {
-  if (
-    implementations === null ||
-    implementations === undefined ||
-    typeof implementations !== 'object'
-  ) {
-    return undefined
-  }
-  let descriptor: PropertyDescriptor | undefined
-  try {
-    descriptor = descriptorOf(implementations, name)
-  } catch {
-    return undefined
-  }
-  if (descriptor === undefined || !hasOwn(descriptor, 'value')) return undefined
-  const value: unknown = descriptor.value
-  return value !== null && typeof value === 'object' && ownFn(value, 'run', false)
-    ? (value as ForeignImplementation)
-    : undefined
-}
-
 /**
  * The own property `key` of `owner`, as a reader in lazy mode (`reading`)
  * reads it: once, by its descriptor, so a getter never runs and a proxy is
@@ -257,10 +112,12 @@ export const fieldOnce = <S>(
 const ownData = <S>(
   owner: object,
   key: PropertyKey,
-): { readonly value: unknown } | undefined | Stop<S> => {
+): { readonly value: unknown; readonly enumerable?: boolean } | undefined | Stop<S> => {
   const descriptor = descriptorOf(owner, key)
   if (descriptor === undefined) return undefined
-  return hasOwn(descriptor, 'value') ? { value: descriptor.value } : new Stop<S>([], undefined)
+  return hasOwn(descriptor, 'value')
+    ? { value: descriptor.value, enumerable: descriptor.enumerable === true }
+    : new Stop<S>([], undefined)
 }
 
 /** How a copy is made of the value at a place: the guide below it, and the copy itself or a `Stop`. */
@@ -412,7 +269,19 @@ const sharedAsRead = (value: object, state: Copying): boolean =>
   state.reads !== undefined || ours.has(value)
 
 /** A data property's value, or the `Stop` of an accessor or a property no decoded value holds (not enumerable). */
-const dataOf = <S>(value: object, key: PropertyKey): { readonly value: unknown } | Stop<S> => {
+const dataOf = <S>(
+  value: object,
+  key: PropertyKey,
+  state?: Copying,
+): { readonly value: unknown } | Stop<S> => {
+  const reads = state?.reads
+  if (reads !== undefined && !ours.has(value) && !state!.fresh.has(value)) {
+    const read = fieldOnce<S>(value, key, state!)
+    if (read === undefined) return new Stop<S>([], undefined)
+    if (isStop(read)) return read
+    const enumerable = (read as { readonly enumerable?: boolean }).enumerable
+    return enumerable === false ? new Stop<S>([], undefined) : read
+  }
   const descriptor = descriptorOf(value, key)
   return descriptor === undefined || !hasOwn(descriptor, 'value') || descriptor.enumerable !== true
     ? new Stop<S>([], undefined)
@@ -464,7 +333,7 @@ const recordCopy = <G, S>(
   for (let at = 0; at < keys.length; at++) {
     const key = keys[at]!
     const { guide: below, segment } = fieldOf(key)
-    const read = dataOf<S>(value, key)
+    const read = dataOf<S>(value, key, state)
     if (isStop(read)) return read.under(segment)
     const part = copy(below, read.value, priorAt(earlier, key))
     if (isStop(part)) return part.under(segment)
@@ -503,7 +372,7 @@ const arrayCopy = <G, S>(
   let same = sharedAsRead(value, state)
   for (let at = 0; at < length; at++) {
     const segment = side.indexSegment(at)
-    const read = dataOf<S>(value, `${at}`)
+    const read = dataOf<S>(value, `${at}`, state)
     if (isStop(read)) return read.under(segment)
     const part = copy(side.index(guide, at, length), read.value, priorAt(earlier, `${at}`))
     if (isStop(part)) return part.under(segment)

@@ -6,8 +6,8 @@ export default [
     edits: [
       {
         file: '../src/ops/foreignCall.ts',
-        find: 'result = implementation.run(values, implementations)',
-        replace: 'result = implementation.run(values)',
+        find: 'result = apply(resolved.run, resolved.identity, [values, implementations])',
+        replace: 'result = apply(resolved.run, resolved.identity, [values])',
       },
     ],
     tests,

@@ -16,7 +16,7 @@ export default [
     edits: [
       {
         file: '../src/ops/eval.ts',
-        find: '  const copy = rows ? listRead(value, reads) : copyRead(value, reads)',
+        find: '  const copy = rows ? safeListRead(value, reads) : copyRead(value, reads)',
         replace: '  const copy = copyRead(value, reads)',
       },
     ],
@@ -38,9 +38,9 @@ export default [
     edits: [
       {
         file: '../src/copyWalk.ts',
-        find: "  return hasOwn(descriptor, 'value') ? { value: descriptor.value } : new Stop<S>([], undefined)",
+        find: "  return hasOwn(descriptor, 'value')\n    ? { value: descriptor.value, enumerable: descriptor.enumerable === true }\n    : new Stop<S>([], undefined)",
         replace:
-          "  return hasOwn(descriptor, 'value') ? { value: descriptor.value } : { value: Reflect.get(owner, key) }",
+          "  return hasOwn(descriptor, 'value')\n    ? { value: descriptor.value, enumerable: descriptor.enumerable === true }\n    : { value: Reflect.get(owner, key), enumerable: descriptor.enumerable === true }",
       },
     ],
     tests,
@@ -50,8 +50,8 @@ export default [
     edits: [
       {
         file: '../src/ops/eval.ts',
-        find: '    path.segments,\n    reads,\n    path.forms,',
-        replace: '    path.segments,\n    undefined,\n    path.forms,',
+        find: '  return readSegments(base, path.segments, reads, path.forms, rows)',
+        replace: '  return readSegments(base, path.segments, undefined, path.forms, rows)',
       },
     ],
     tests,
@@ -205,8 +205,8 @@ export default [
     edits: [
       {
         file: '../src/ops/eval.ts',
-        find: '  const copy = rows ? listRead(value, reads) : copyRead(value, reads)',
-        replace: '  const copy = listRead(value, reads)',
+        find: '  const copy = rows ? safeListRead(value, reads) : copyRead(value, reads)',
+        replace: '  const copy = safeListRead(value, reads)',
       },
     ],
     tests: ['packages/metakit/test/k13-eval-outcomes.test.ts'],

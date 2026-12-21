@@ -12,7 +12,7 @@ import { readHeld } from '../nodeText.js'
 import { type HeldList, isHeldList, readable } from '../pathStore.js'
 import { isPlainObject } from '../plain.js'
 import { foldLaws } from './foldLaws.js'
-import { foreignEntry } from '../copyWalk.js'
+import { foreignEntry } from '../readerOptions.js'
 import { cannotRefuse } from './kind.js'
 import {
   ambiguous,

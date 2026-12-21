@@ -16,7 +16,14 @@ export default [
     edits: [
       {
         file: '../src/can.ts',
-        find: '    ? judgeNode(transition.when.node, partial, checked.foreign, checked.rewritePolicy)',
+        find: `    ? judgeNode(
+        transition.when.node,
+        partial,
+        checked.foreign,
+        checked.rewritePolicy,
+        undefined,
+        walk,
+      )`,
         replace: "    ? Verdict.Unknown('x', Option.none())",
       },
     ],
