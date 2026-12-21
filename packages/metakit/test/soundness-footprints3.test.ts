@@ -430,7 +430,13 @@ describe('H2: Compile.source preserves KeyedHoldKey on Rec.make fields', () => {
     }
     const rNullIn = compiled(sUnique, { useNull: true })
     const rNullOut = lowered(sUnique, { useNull: true })
-    expect(rNullOut).toEqual(rNullIn)
+    // Run in this process it builds the Effect `Option` `Transition.step` builds; a page builds the plain one.
+    expect(rNullIn.ok && rNullIn.emitted).toStrictEqual([
+      { _tag: 'OptBuilt', box: { items: Option.none(), label: 'ok' } },
+    ])
+    expect(rNullOut.ok && rNullOut.emitted).toStrictEqual([
+      { _tag: 'OptBuilt', box: { items: { _tag: 'None' }, label: 'ok' } },
+    ])
 
     const rHoldIn = compiled(sUnique, { useNull: false })
     const rHoldOut = lowered(sUnique, { useNull: false })
