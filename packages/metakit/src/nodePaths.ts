@@ -1,5 +1,6 @@
 /** Rewriting the reads of a node's environment: `prefix`, `mapPaths`, `substitutePaths`. */
 import { Option } from 'effect'
+import { isRefusal } from './nodeOps.js'
 import { readHeldPath } from './nodeText.js'
 import { isPlainObject } from './plain.js'
 import {
@@ -161,7 +162,9 @@ export const prefix = (
             reads: Option.map(reads, list => list.map(s => [...segments, ...s])),
             run: (env, foreign, evaluate) => {
               const sub = readHeldPath(env, segments)
-              return sub === null ? null : run(keepSlots(env, sub), foreign, evaluate)
+              return sub === null || isRefusal(sub)
+                ? sub
+                : run(keepSlots(env, sub), foreign, evaluate)
             },
           }),
       )(node)

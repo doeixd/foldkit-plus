@@ -1,7 +1,16 @@
 /** How every reader sees text, held values (`Option`, `Set`, `HeldList`) and the values built from them: lone surrogates, NUL characters, canonical set form, and NaN. */
 import { Option } from 'effect'
-import { HeldListId, readable, Refusal, unordered, unportable, wellFormed } from './nodeOps.js'
+import {
+  HeldListId,
+  isRefusal,
+  readable,
+  Refusal,
+  unordered,
+  unportable,
+  wellFormed,
+} from './nodeOps.js'
 import { canonicalizeSet } from './nodeOrder.js'
+import { opened } from './openedOption.js'
 import { isPlainObject } from './plain.js'
 import { type OptionRead, plainOption } from './plainOption.js'
 import { hasNul } from './portable.js'
@@ -99,17 +108,17 @@ export const readValue = (value: unknown): unknown => {
 }
 
 /**
- * Walk `segments` on `env` through the single held-value boundary: unwraps
- * intermediate `Option`s, indexes `HeldList`s by integer segment, reads own
- * properties, and reads the leaf via `readHeld`.
+ * Walk `segments` on `env` through the single held-value boundary: opens
+ * each `Option` as a read with no Schema does (`opened`), indexes
+ * `HeldList`s by integer segment, reads own properties, and reads the leaf by
+ * `readValue`. The refusal of a value no read opens is given as it is.
  */
 export const readHeldPath = (env: unknown, segments: ReadonlyArray<string>): unknown => {
   let current: unknown = env
   for (const segment of segments) {
-    current = readable(current)
-    if (current === null || current === undefined || typeof current !== 'object') {
-      return null
-    }
+    current = opened(current)
+    if (current === null || typeof current !== 'object') return null
+    if (isRefusal(current)) return current
     if (isReadableHeldList(current)) {
       if (!ARRAY_INDEX.test(segment)) return null
       const row = current.at(Number(segment))
@@ -120,7 +129,7 @@ export const readHeldPath = (env: unknown, segments: ReadonlyArray<string>): unk
     if (!Object.hasOwn(current, segment)) return null
     current = (current as Record<string, unknown>)[segment]
   }
-  return readHeld(current)
+  return readValue(opened(current))
 }
 
 const defineOwn = (target: Record<string, unknown>, key: string, value: unknown): void => {

@@ -91,8 +91,8 @@ export default [
     edits: [
       {
         file: '../src/heldRead.ts',
-        find: "  return form === 'value'",
-        replace: "  return form === 'nothing'",
+        find: "  if (form === 'storage') return opened(value)",
+        replace: "  if (form !== 'option') return opened(value)",
       },
     ],
     tests: [

@@ -74,6 +74,8 @@ A place's value is stored in the form its Schema declares and read in the form a
 
 A value an expression reads is read once: an accessor is refused without running it, and a value that holds itself or a sparse list is refused by name where it is read (`test/k13-eval-outcomes.test.ts`, `test/compiled-transition-option-and-read-once.test.ts`).
 
+A path that carries no Schema (one built from its segments, or loaded from an artifact whose entry has no `forms`) opens every `Option` it meets, at each step and at its end, however many are held one inside another. A `NaN` or an infinity it reads is given to the operator above it, which refuses it as `non-finite` where it needs a finite number (`test/schema-free-read.test.ts`).
+
 ### What an answer tells you, and what it rests on
 
 An answer is only as good as the way it was reached. MetaKit reaches answers in five ways, and they do not carry the same weight.

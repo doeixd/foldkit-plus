@@ -6,14 +6,12 @@ import type * as Expr from './expr.js'
 import { Interpreter } from './interpreterBackend.js'
 import { readiness } from './languageReadiness.js'
 import * as Node from './node.js'
-import { readHeld } from './nodeText.js'
 import { hasNul } from './portable.js'
 import {
   applyCallOp,
   evalNode,
   EVALUATION_VERSION,
   matchArm,
-  readSegment,
   readSegments,
   valueOf,
 } from './ops/eval.js'
@@ -43,31 +41,6 @@ export interface PreparedPlan<Env, A> {
 
 type CompiledFn = (env: unknown) => unknown
 
-// Each step and the leaf are evaluation's own (`readSegment`, `readHeld`), so a
-// held list, a `Set` or a `-0` reads here as `Expr.evaluate` reads it. A path whose
-// Schema says how a position is read (`forms`) reads through evaluation's whole read.
-const compilePath = (
-  segments: ReadonlyArray<string>,
-  forms: ReadonlyArray<Node.HeldRead> | undefined,
-): CompiledFn => {
-  if (forms !== undefined) return env => readSegments(env, segments, undefined, forms)
-  switch (segments.length) {
-    case 0:
-      return env => readHeld(env)
-    case 1: {
-      const s0 = segments[0]!
-      return env => readHeld(readSegment(env, s0))
-    }
-    case 2: {
-      const s0 = segments[0]!
-      const s1 = segments[1]!
-      return env => readHeld(readSegment(readSegment(env, s0), s1))
-    }
-    default:
-      return env => readSegments(env, segments)
-  }
-}
-
 const compileNode = (
   root: Node.Node,
   foreign: Expr.ForeignImplementations,
@@ -81,7 +54,8 @@ const compileNode = (
         return () => resolved
       },
       Path: ({ segments, bound, forms }): CompiledFn => {
-        const read = compilePath(segments, forms)
+        // Evaluation's own whole read, so a path of any length reads here as `Expr.evaluate` reads it.
+        const read = (env: unknown) => readSegments(env, segments, undefined, forms)
         return bound === undefined ? read : env => read(Node.element(env, bound))
       },
       Call: ({ op, args }): CompiledFn => {

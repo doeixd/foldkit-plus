@@ -7,12 +7,13 @@ const tests = ['packages/metakit/test/prepare-differential.test.ts']
 
 export default [
   {
-    name: 'H1: a prepared one-segment path skips the held-value boundary',
+    name: 'H1: a prepared path skips the held-value boundary',
     edits: [
       {
         file: '../src/interpreterPrepare.ts',
-        find: 'return env => readHeld(readSegment(env, s0))',
-        replace: 'return env => valueOf(readSegment(env, s0))',
+        find: 'const read = (env: unknown) => readSegments(env, segments, undefined, forms)',
+        replace:
+          'const read = (env: unknown) => valueOf(segments.reduce<unknown>((at, s) => (typeof at === "object" && at !== null && Object.hasOwn(at, s) ? Reflect.get(at, s) : null), env))',
       },
     ],
     tests,
@@ -22,9 +23,9 @@ export default [
     edits: [
       {
         file: '../src/interpreterPrepare.ts',
-        find: 'return env => readSegments(env, segments)',
+        find: 'const read = (env: unknown) => readSegments(env, segments, undefined, forms)',
         replace:
-          'return env => readHeld(segments.reduce<unknown>((at, s) => (typeof at === "object" && at !== null && Object.hasOwn(at, s) ? Reflect.get(at, s) : null), env))',
+          'const read = (env: unknown) => (segments.reduce<unknown>((at, s) => (typeof at === "object" && at !== null && Object.hasOwn(at, s) ? Reflect.get(at, s) : null), env))',
       },
     ],
     tests,

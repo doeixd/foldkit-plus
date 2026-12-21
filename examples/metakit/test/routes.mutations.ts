@@ -171,8 +171,8 @@ export default [
     edits: [
       {
         file: '../../../packages/metakit/src/ops/eval.ts',
-        find: "  return typeof raw === 'string' ? wellFormed(raw) : raw",
-        replace: '  return raw',
+        find: "typeof value === 'string'\n      ? wellFormed(value)\n      : value",
+        replace: 'value',
       },
     ],
     tests,

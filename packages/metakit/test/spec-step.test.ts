@@ -262,18 +262,6 @@ const nestedSurrogate: Open = {
       JSON.stringify(got.value),
 }
 
-/** Its smallest input is of size 2, so only the nightly scope holds one. */
-const throughNested: Open = {
-  name: 'a path with no Schema that goes on through an Option inside an Option reads null',
-  tracked: '#927',
-  rule: '§5: at a "storage" position an Option is opened, "and so is one held directly inside it, at every level"',
-  is: ({ label, at }) =>
-    /storage p\.a/.test(label) &&
-    isRecord(at) &&
-    Option.isOption(at['p']) &&
-    Option.exists(at['p'], Option.isOption),
-}
-
 const sweep = (row: string, open: ReadonlyArray<Open>, ask: (result: Reached) => void): Reached => {
   const started = performance.now()
   const result = reached()
@@ -335,7 +323,7 @@ describe('the reference agrees with the specification step on every small input'
   it.each([
     [
       'read forms',
-      [nestedSurrogate, optionAtExact, ...(scope === scopes.nightly ? [throughNested] : [])],
+      [nestedSurrogate, optionAtExact],
       () => readFormFamilies(scope.schemaSize, scope.valueSize),
     ],
     [

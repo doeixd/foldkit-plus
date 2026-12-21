@@ -138,8 +138,8 @@ export default [
   edit(
     'ops/eval: Schema-free Path skips logical ingress',
     evalFile,
-    "  if (forms === undefined && !rows) return toLogicalValue(raw, 'path')",
-    "  if (false && forms === undefined && !rows) return toLogicalValue(raw, 'path')",
+    '  forms === undefined\n    ? toLogicalValue(',
+    '  false\n    ? toLogicalValue(',
   ),
   edit(
     'ops/opaqueView: Opaque skips logical ingress',

@@ -16,6 +16,7 @@ import { type Copying, fieldOnce, isStop, Stop } from '../copyWalk.js'
 import {
   checkLeafReadable,
   normalizeRead,
+  enterRead,
   safeHeldAt,
   safeHeldList,
   safeOnTheWay,
@@ -461,6 +462,17 @@ const readPartial = (
   path: Node.PathNode,
   reads: Copying | undefined,
   raw = false,
+): Option.Option<unknown> => {
+  const found = heldAtPath(partial, path, reads, raw)
+  return raw ? found : Option.map(found, value => enterRead(value, path.forms))
+}
+
+/** The value `partial` holds whole at `path`, not yet a term's (`enterRead`). */
+const heldAtPath = (
+  partial: unknown,
+  path: Node.PathNode,
+  reads: Copying | undefined,
+  raw: boolean,
 ): Option.Option<unknown> => {
   if (path.bound === undefined) {
     const root = safeRootOf(partial)

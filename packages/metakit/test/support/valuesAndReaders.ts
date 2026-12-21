@@ -377,6 +377,7 @@ export const roles = {
   'nodeReads.ts': 'value',
   'nodeText.ts': 'shared',
   'nodeTree.ts': 'value',
+  'openedOption.ts': 'shared',
   'opProperties.ts': 'reader',
   'operation.ts': 'entry',
   'operationChecks.ts': 'reader',

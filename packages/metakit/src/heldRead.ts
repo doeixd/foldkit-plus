@@ -7,26 +7,10 @@
  */
 import { Refusal } from './nodeOps.js'
 import { effectOption, optionOf } from './loweredOption.js'
-import type { OptionRead } from './plainOption.js'
+import { heldIn, opened } from './openedOption.js'
 import type { HeldRead } from './nodeTree.js'
 
 export type { HeldRead } from './nodeTree.js'
-
-/** What `option` holds as a read gives it: null for a none; refused where reading it would run an accessor. */
-const heldIn = (option: OptionRead): unknown => {
-  switch (option.read) {
-    case 'none':
-      return null
-    case 'some':
-      return option.held
-    case 'accessor':
-      return new Refusal({
-        reason: 'unsupported',
-        at: 'path',
-        detail: 'an Option whose tag or value is an accessor, which no reader runs',
-      })
-  }
-}
 
 /**
  * `value` at one position of a read, as `form` takes it: where the Schema
@@ -35,7 +19,7 @@ const heldIn = (option: OptionRead): unknown => {
  * could be, the value itself, refused where it is one (the declared form
  * decides); where it admits no Option, the value itself; where no
  * Schema is carried (`storage`), by its runtime shape, an Effect `Option`
- * opened.
+ * opened at every level.
  */
 export const heldAt = (value: unknown, form: HeldRead): unknown => {
   if (typeof value !== 'object' || value === null || form === 'exact') return value
@@ -43,15 +27,14 @@ export const heldAt = (value: unknown, form: HeldRead): unknown => {
     const option = optionOf(value)
     return option === undefined ? value : heldIn(option)
   }
-  const option = effectOption(value)
-  if (option === undefined) return value
-  return form === 'value'
-    ? new Refusal({
+  if (form === 'storage') return opened(value)
+  return effectOption(value) === undefined
+    ? value
+    : new Refusal({
         reason: 'unsupported',
         at: 'path',
         detail: 'an Effect Option where its Schema declares none',
       })
-    : heldIn(option)
 }
 
 /** The form of position `at` of a read whose path carries `forms`: storage where it carries none. */

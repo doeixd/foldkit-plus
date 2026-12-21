@@ -45,8 +45,8 @@ export default [
     edits: [
       {
         file: '../src/interpreterPrepare.ts',
-        find: 'if (forms !== undefined) return env => readSegments(env, segments, undefined, forms)',
-        replace: 'if (forms !== undefined) return env => readSegments(env, segments)',
+        find: 'readSegments(env, segments, undefined, forms)',
+        replace: 'readSegments(env, segments)',
       },
     ],
     tests: readForms('evaluators'),

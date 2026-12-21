@@ -199,6 +199,20 @@ const readSegmentsRaw = (
   return list !== undefined && !list.whole ? partialList() : readValue(leaf)
 }
 
+/**
+ * `value`, which a path's read ended at, as a value of the logical domain:
+ * the one way a read with no Schema (`forms` left out) enters a term, asked by
+ * evaluation, the prepared interpreter and partial evaluation. A non-finite
+ * number is let through for the operators to refuse. A read whose Schema says
+ * how it is held needs its text made well formed and no walk.
+ */
+export const enterRead = (value: unknown, forms?: ReadonlyArray<Node.HeldRead>): unknown =>
+  forms === undefined
+    ? toLogicalValue(value, 'path', { allowNonFinite: true })
+    : typeof value === 'string'
+      ? wellFormed(value)
+      : value
+
 export const readSegments = (
   env: unknown,
   segments: ReadonlyArray<string>,
@@ -208,8 +222,7 @@ export const readSegments = (
 ): unknown => {
   const raw = readSegmentsRaw(env, segments, reads, forms, rows)
   if (Node.isRefusal(raw)) return raw
-  if (forms === undefined && !rows) return toLogicalValue(raw, 'path')
-  return typeof raw === 'string' ? wellFormed(raw) : raw
+  return forms === undefined && rows ? raw : enterRead(raw, forms)
 }
 
 /** Keep the NUL screen for arrays whose elements refer back to them. */
