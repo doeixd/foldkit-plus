@@ -281,10 +281,7 @@ const couldMatchPlainRecord = (
 }
 
 /** Whether `ast` unambiguously admits an unescaped `REDACTED_MARKER` leaf. */
-export const allowsRedactedMarkerAst = (
-  ast: SchemaAST.AST,
-  seen = new Set<SchemaAST.AST>(),
-): boolean => {
+const allowsRedactedMarkerAst = (ast: SchemaAST.AST, seen = new Set<SchemaAST.AST>()): boolean => {
   if (seen.has(ast)) return false
   seen.add(ast)
   const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast

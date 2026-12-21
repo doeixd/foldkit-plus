@@ -6,7 +6,6 @@
  * journal can read one (`journalReplay.ts`).
  */
 import { Effect, Result, Schema, SchemaAST, SchemaGetter, SchemaIssue } from 'effect'
-import { allowsRedactedMarkerAst } from './historyEscape.js'
 import { matchingKeyedBranches, rowKeyMatchesBranch, writeValueAst } from './historyFlow.js'
 import {
   buildHistoryValueCodec,
@@ -16,6 +15,7 @@ import {
 } from './historyRedact.js'
 import { wholeCheckAstFor } from './historyRedactedMarkers.js'
 import { HistoryDecodeError, HistorySchemaError } from './historyTypes.js'
+import { isRedactedAst } from './redactedFlow.js'
 import { isRedactedMarker, REDACTED_MARKER } from './redactedMarker.js'
 import { prepareObserved } from './transitionObservePrepare.js'
 import { hasNonFinite, hasUndefined, type ObservedWrite } from './transitionObserveSchema.js'
@@ -94,6 +94,10 @@ const decodeWritePair = (
     )
   }
   const typeAst = SchemaAST.toType(targetAst)
+  // The whole value is a secret whose key may be left out: absence there is no value a codec can give.
+  if (isRedactedMarker(raw) && isRedactedAst(typeAst)) {
+    return Result.succeed({ decoded: undefined, observed: REDACTED_MARKER })
+  }
   const codec = getWriteValueCodec(typeAst)
   let decoded: unknown
   try {
@@ -102,9 +106,6 @@ const decodeWritePair = (
     return Result.fail(
       new HistoryDecodeError({ phase: 'schema', detail: 'write value does not match schema' }),
     )
-  }
-  if (allowsRedactedMarkerAst(typeAst) && decoded === undefined && isRedactedMarker(raw)) {
-    return Result.succeed({ decoded, observed: REDACTED_MARKER })
   }
   const observed = prepareObserved(decoded)
   if (hasUndefined(observed) || hasNonFinite(observed)) {

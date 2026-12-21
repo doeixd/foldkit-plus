@@ -740,6 +740,8 @@ published files, and every other package that depends on one of them follows.
 
 ### Fixed
 
+- `@doeixd/metakit/history`, `/journal`: a history that recorded a write of a secret whose key may be left out (`Schema.optionalKey(Schema.Redacted(X))`) can be decoded. `History.encode` wrote the secret's marker as that write's value and `History.decode` refused it.
+- `@doeixd/metakit/journal`: `Journal.open`, `append`, `install` and `checkpoint` take a secret out of every member of a union that holds one. A member whose literal field was optional and left out was passed over, so the secret stayed in the stored state.
 - `foldkit-entity`: `Laws.check` kept by disjointness, and issued an `Enumerated` record for, a write relinking the relation a rule reads another row through (`Expr.path(Claim.relations.customer, Customer.fields.name)`), since a pair's `reads` held its own row's fields alone. A pair now reads the relation each path or exists leaves its row by, so such a write is judged, and `Laws.facts` draws that read. A report that was green may now show that pair `refused` or `undecided`: it names a real gap, so declare the rule's guard on the write or accept the finding, and drop an `Enumerated` record you kept for it.
 
 ## 0.42.0

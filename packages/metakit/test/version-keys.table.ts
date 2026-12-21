@@ -522,6 +522,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the codecs of a stored value are a module of their own, `historyValueCodec.ts`, and `absenceOf` and `readHeld` are imported from the leaves that define them (row 301): the same code, and test/history-pinned-encoding.test.ts pins the bytes',
       },
+      {
+        version: '+prove@9 1',
+        hash: '95abba45b645b7e5213bf2203db76139dee35868835b94902469b33c29904231',
+        unchanged:
+          'a marker that is the whole value of a written secret is decoded where it was refused: a history that decoded before decodes alike',
+      },
     ],
   },
   {
@@ -1513,6 +1519,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'c220b1b178b9598bc32f5fb12bb46668ea54175d081b12aeb55473e8f05663f3',
         unchanged:
           'the codecs of a stored value are a module of their own, `historyValueCodec.ts`, and `absenceOf` and `readHeld` are imported from the leaves that define them (row 301): the same code, and test/history-pinned-encoding.test.ts pins the bytes',
+      },
+      {
+        version: 'metakit-history@1 metakit/history@1 1',
+        hash: 'c77ed74372d2290350a64d6308c0ad0ac7b78cf8d557d6bf79db6fa2d31bca41',
+        unchanged:
+          'a marker that is the whole value of a written secret is decoded where it was refused: a history that decoded before decodes alike',
       },
     ],
   },
