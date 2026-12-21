@@ -16,7 +16,7 @@ import type { Machine } from './machineTypes.js'
 import type { Node } from './node.js'
 import { LowerUnsupportedError, refusal, type PassMeta } from './passes/error.js'
 import * as Front from './passes/front.js'
-import { over } from './passes/frontOver.js'
+import { normalized, over } from './passes/frontOver.js'
 import { heldOfExpr, heldOfMachine, heldOfTransition } from './passes/held.js'
 import * as Pass from './passes/pass.js'
 import * as Pipeline from './passes/pipeline.js'
@@ -136,9 +136,8 @@ export const printModulePass = Pass.sync<Module, string, LowerUnsupportedError>(
 })
 
 /**
- * Each pipeline `Compile` runs, for the front it is given: the front's
- * passes over the definition's terms, annotate, then lower. Kept per front,
- * so a front used for many definitions builds its pipelines once.
+ * Each pipeline `Compile` runs, for a front that ends normalized: the
+ * front's passes over the definition's terms, annotate, then lower.
  */
 const pipelinesFor = (front: Front.Front) => ({
   transition: over(front, Front.transition<AnyTransition>, Front.transitionTerms).pipe(
@@ -166,10 +165,11 @@ const pipelinesFor = (front: Front.Front) => ({
 
 const built = new WeakMap<Front.Front, ReturnType<typeof pipelinesFor>>() // state: each front's pipelines, built on its first use
 
+/** The pipelines of `front`, which end its passes `normalized` so the lowering canonicalizes no literal; kept per front. */
 export const jsPipelines = (front: Front.Front): ReturnType<typeof pipelinesFor> => {
   const found = built.get(front)
   if (found !== undefined) return found
-  const pipelines = pipelinesFor(front)
+  const pipelines = pipelinesFor(normalized(front))
   built.set(front, pipelines)
   return pipelines
 }

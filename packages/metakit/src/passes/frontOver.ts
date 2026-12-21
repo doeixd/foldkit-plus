@@ -8,8 +8,19 @@
  */
 import type * as Node from '../node.js'
 import type { Front } from './front.js'
+import { pass as normalizePass } from './normalize.js'
 import * as Pass from './pass.js'
 import * as Pipeline from './pipeline.js'
+
+/**
+ * `front`, ended by `Normalize.pass` where it does not end so already: a
+ * front a language wrote may leave the pass out, or fold to a `-0` after it,
+ * and a target that reads literals as given needs them canonical.
+ */
+export const normalized = (front: Front): Front => {
+  const last: unknown = front.passes[front.passes.length - 1]
+  return last === normalizePass ? front : front.pipe(Pipeline.andThen(normalizePass))
+}
 
 const lifted = <Def>(
   front: Front,

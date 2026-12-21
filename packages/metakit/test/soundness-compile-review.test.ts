@@ -28,9 +28,12 @@ import { ownedAt, putOwned } from '../src/loweredPlaces.js'
 import { keepsTag, variant } from '../src/loweredStep.js'
 import { readerOf } from '../src/loweredTable.js'
 import * as Machine from '../src/machine.js'
+import * as Migration from '../src/migration.js'
 import * as Node from '../src/node.js'
 import { evalNode } from '../src/ops/eval.js'
 import { LowerUnsupportedError } from '../src/passes/error.js'
+import * as Front from '../src/passes/front.js'
+import * as Normalize from '../src/passes/normalize.js'
 import * as Pass from '../src/passes/pass.js'
 import * as Pipeline from '../src/passes/pipeline.js'
 import { copying } from '../src/stateCopy.js'
@@ -737,6 +740,37 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
         run: node => Result.succeed(node),
       }),
     )
+
+    it('ends a front of its own with Normalize for a migration, and after a rewrite that folds to -0', () => {
+      const N = Schema.Struct({ n: Schema.Number })
+      const toZero = Migration.make({
+        from: N,
+        to: N,
+        transform: () =>
+          Rec.make(N, { n: Expr.fromNode<unknown, number>(Node.Lit({ value: -0 })) }),
+      })
+      expect(Compile.migration(toZero, { front: identityFront })({ n: 1 })).toStrictEqual({
+        ok: true,
+        value: { n: 0 },
+      })
+
+      const folding = Front.standard.pipe(
+        Pipeline.after(
+          Normalize.pass,
+          Pass.rewrite({
+            id: 'test.foldToNegativeZero',
+            version: 1,
+            rewrite: Front.bottomUp(node =>
+              Node.$is('Call')(node) ? Node.Lit({ value: -0 }) : node,
+            ),
+          }),
+        ),
+      )
+      const product = Expr.fromNode<unknown, number>(
+        Node.Call({ op: Num.mulOp, args: [Node.Lit({ value: 0 }), Node.Lit({ value: -1 })] }),
+      )
+      expect(Compile.expr(product, { front: folding })({})).toStrictEqual({ ok: true, value: 0 })
+    })
 
     it('normalizes Node.Lit(-0) and Node.Lit(undefined) even with custom identity front', async () => {
       const State = Schema.Struct({ n: Schema.Number, opt: Schema.Option(Schema.Int) })

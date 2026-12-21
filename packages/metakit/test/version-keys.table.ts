@@ -482,6 +482,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a compiled read makes text well formed (`read`, `loweredBase.ts`), as evaluation does (#904): the prover reaches this module through a keyed list, and never calls `read`',
       },
+      {
+        version: '+prove@9 1',
+        hash: '431cf2d86fa1e40ec9bde64cc76054a0a4249ea7f11581788be14dd2ec94187e',
+        unchanged:
+          "`Compile` ends each front with `Normalize.pass` (`frontOver.ts`), and its lowering no longer writes a literal `-0` or `undefined` canonically itself; the standard front holds that pass already, so it prints and answers as it did, and a front of a language's own is keyed by its passes",
+      },
     ],
   },
   {
@@ -759,6 +765,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a compiled read makes text well formed (`read`, `loweredBase.ts`), as evaluation does (#904): the function is in the runtime a printed module imports, and every module prints as it did',
       },
+      {
+        version: '2,4,2,3,2 metakit/lowered@5 metakit/lowered-structured@2 3',
+        hash: 'd1b0460e8156d3f62a886828e6b382345c0f26b7f2fc80b1abc88a613cf258d7',
+        unchanged:
+          "`Compile` ends each front with `Normalize.pass` (`frontOver.ts`), and its lowering no longer writes a literal `-0` or `undefined` canonically itself; the standard front holds that pass already, so it prints and answers as it did, and a front of a language's own is keyed by its passes",
+      },
     ],
   },
   {
@@ -994,6 +1006,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '5d63b1f0ca1fe3dde13b141c17ebc8f944afa78ac12ac9526342eda83bf94efc',
         unchanged:
           'the callers of evaluation run an Opaque through `ops/opaqueView.ts` and read a policy through `readerPolicy.ts`, split from `readerOptions.ts`; SQL refuses an Opaque by name, and the policies MetaKit makes answer as they did: no stored lowering changes',
+      },
+      {
+        version: '2,2,2 3',
+        hash: '601af5ab3509fc9808c5f269fb2fd12004205597d6ce5242931f8d5756677582',
+        unchanged:
+          "`Compile` ends each front with `Normalize.pass` (`frontOver.ts`), and its lowering no longer writes a literal `-0` or `undefined` canonically itself; the standard front holds that pass already, so it prints and answers as it did, and a front of a language's own is keyed by its passes",
       },
     ],
   },

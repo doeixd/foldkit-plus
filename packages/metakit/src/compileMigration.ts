@@ -31,6 +31,7 @@ import type { Migration } from './migrationTypes.js'
 import * as Node from './node.js'
 import type { PassMeta } from './passes/error.js'
 import * as Front from './passes/front.js'
+import { normalized } from './passes/frontOver.js'
 import { printableHoldPlan } from './passes/held.js'
 import { astMayBeKeyed, walkAstOptions, type Walked } from './passes/heldAsts.js'
 import * as Path from './path.js'
@@ -339,7 +340,7 @@ export const migration = <From, To, Supplied>(
   definition: Migration<From, To, Supplied>,
   options?: CompileOptions,
 ): CompiledMigration<From, To, Supplied> => {
-  const program = lowerMigrationModule(definition, options?.front ?? Front.standard)
+  const program = lowerMigrationModule(definition, normalized(options?.front ?? Front.standard))
   // cast: executing `program` produces the migration's typed function over `Held` values
   const fn = J.executeModule(program, hostLowered, LoweredStructured) as CompiledMigration<
     From,

@@ -732,8 +732,7 @@ export const lower = (scope: Scope, node: Node.Node): J.Js =>
   Node.$match(node, {
     Lit: lit => {
       if (lit.value === Absent) return use(scope.unit, 'ABSENT')
-      const normalized = lit.value === undefined ? null : Object.is(lit.value, -0) ? 0 : lit.value
-      const plain = plainLiteral(normalized, reason => refuse(scope, reason, lit))
+      const plain = plainLiteral(lit.value, reason => refuse(scope, reason, lit))
       return plain !== null && typeof plain === 'object'
         ? hoist(scope.unit, 'k', J.value(plain))
         : J.value(plain)

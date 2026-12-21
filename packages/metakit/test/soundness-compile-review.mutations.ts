@@ -161,12 +161,23 @@ export default [
     tests,
   },
   {
-    name: 'H10: compileNode Lit omits -0 and undefined normalization',
+    name: 'H10: a front that does not end with Normalize is lowered as it is given',
     edits: [
       {
-        file: compileNode,
-        find: '      const normalized = lit.value === undefined ? null : Object.is(lit.value, -0) ? 0 : lit.value',
-        replace: '      const normalized = lit.value',
+        file: '../src/passes/frontOver.ts',
+        find: 'last === normalizePass ? front :',
+        replace: 'true ? front :',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'H10: a compiled migration runs its front without Normalize',
+    edits: [
+      {
+        file: '../src/compileMigration.ts',
+        find: 'normalized(options?.front ?? Front.standard)',
+        replace: '(options?.front ?? Front.standard)',
       },
     ],
     tests,
