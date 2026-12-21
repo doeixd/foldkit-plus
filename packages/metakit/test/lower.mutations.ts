@@ -67,8 +67,8 @@ export default [
     edits: [
       {
         file: base,
-        find: 'value === undefined ? null : value === 0 ? 0 : isSet(value) ? canonicalSet(value) : value',
-        replace: 'value === undefined ? null : isSet(value) ? canonicalSet(value) : value',
+        find: '  if (value === 0) return 0\n  if (typeof value',
+        replace: '  if (typeof value',
       },
     ],
     tests,

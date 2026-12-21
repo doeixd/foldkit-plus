@@ -21,7 +21,6 @@ import {
   asText,
   codePointAt,
   dateTime,
-  freeze,
   hasOwn,
   isArray,
   map,
@@ -390,9 +389,13 @@ export const isOption = (value: unknown): boolean => optionOf(value) !== undefin
 export const toOption = (value: unknown): PlainOption =>
   value === null || value === undefined ? { _tag: 'None' } : { _tag: 'Some', value }
 
-/** A read's value as evaluation gives it: absent is null, -0 is 0, and a Set is its canonical sorted array. */
-export const read = (value: unknown): unknown =>
-  value === undefined ? null : value === 0 ? 0 : isSet(value) ? canonicalSet(value) : value
+/** A read's value as evaluation gives it: absent is null, -0 is 0, text is well formed, and a Set is its canonical sorted array. */
+export const read = (value: unknown): unknown => {
+  if (value === undefined) return null
+  if (value === 0) return 0
+  if (typeof value === 'string') return wellFormed(value)
+  return isSet(value) ? canonicalSet(value) : value
+}
 
 // Choosing --------------------------------------------------------------
 

@@ -476,6 +476,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the callers of evaluation run an Opaque through `ops/opaqueView.ts` and read a policy through `readerPolicy.ts`, split from `readerOptions.ts`; no goal, proof or checked term holds an Opaque, and the policies MetaKit makes answer as they did',
       },
+      {
+        version: '+prove@9 1',
+        hash: 'e6506999e31ff261f9e430cbfca611988f6355a479610b30c302911ba1109ff0',
+        unchanged:
+          'a compiled read makes text well formed (`read`, `loweredBase.ts`), as evaluation does (#904): the prover reaches this module through a keyed list, and never calls `read`',
+      },
     ],
   },
   {
@@ -746,6 +752,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '122de19b21cb8eb9793bdae05d7e7b047b9c23b0bb494592374bb720dabaaadd',
         unchanged:
           'the callers of evaluation run an Opaque through `ops/opaqueView.ts` and read a policy through `readerPolicy.ts`, split from `readerOptions.ts`; no lowering holds an Opaque or asks a hand-written policy: no stored lowering changes',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@5 metakit/lowered-structured@2 3',
+        hash: '27470504602c0316f4c50486ad63570808a6fddfb41c0c5eab34f45aff97722d',
+        unchanged:
+          'a compiled read makes text well formed (`read`, `loweredBase.ts`), as evaluation does (#904): the function is in the runtime a printed module imports, and every module prints as it did',
       },
     ],
   },

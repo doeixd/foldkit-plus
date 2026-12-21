@@ -1303,7 +1303,7 @@ describe('the printed module', () => {
 })
 
 describe('a Match with no fallback, lowered', () => {
-  it('names the subject as it was given in its refusal, a lone surrogate too, as it is evaluated', () => {
+  it('names the subject as it was read in its refusal, a lone surrogate made well formed, as it is evaluated', () => {
     const compiled = Compile.transition(Label)
     const state = { total: 0, label: null }
     for (const word of ['c', '\ud800', 'a\ud800b', '']) {
@@ -1315,7 +1315,7 @@ describe('a Match with no fallback, lowered', () => {
         throw new Error(`"${word}" should fail in evaluation`)
       }
       expect(loweredWhy.refusal.detail).toBe(directWhy.refusal.detail)
-      expect(loweredWhy.refusal.detail).toContain(JSON.stringify(word))
+      expect(loweredWhy.refusal.detail).toContain(JSON.stringify(Node.wellFormed(word)))
     }
   })
 })

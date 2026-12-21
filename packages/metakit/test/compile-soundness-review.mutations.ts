@@ -68,8 +68,8 @@ export default [
     edits: [
       {
         file: loweredBase,
-        find: `  value === undefined ? null : value === 0 ? 0 : isSet(value) ? canonicalSet(value) : value`,
-        replace: `  value === undefined ? null : value === 0 ? 0 : value`,
+        find: `  return isSet(value) ? canonicalSet(value) : value`,
+        replace: `  return value`,
       },
     ],
     tests,
