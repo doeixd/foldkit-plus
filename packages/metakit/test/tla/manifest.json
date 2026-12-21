@@ -27,6 +27,55 @@
           "maxWallMs": 15000
         }
       ]
+    },
+    {
+      "id": "JournalLifecycle",
+      "module": "JournalLifecycle.tla",
+      "config": "JournalLifecycle.cfg",
+      "checkDeadlock": false,
+      "minDistinctStates": 10,
+      "maxDistinctStates": 2000,
+      "maxWallMs": 15000,
+      "requiredActions": [
+        "AppendAdmitted",
+        "AppendRefused",
+        "Compact",
+        "DropCache",
+        "TamperMalformed",
+        "TamperValidWrong",
+        "Recover",
+        "Verify"
+      ],
+      "mutants": [
+        {
+          "id": "JournalVerifySkipsReplay",
+          "module": "mutants/JournalVerifySkipsReplay.tla",
+          "config": "JournalLifecycle.cfg",
+          "expectedStatus": "invariant-violation",
+          "expectedViolation": "VerifyRejectsWrongOrMalformedHead",
+          "maxWallMs": 15000
+        }
+      ]
+    },
+    {
+      "id": "StepStages",
+      "module": "StepStages.tla",
+      "config": "StepStages.cfg",
+      "checkDeadlock": false,
+      "minDistinctStates": 128,
+      "maxDistinctStates": 1000,
+      "maxWallMs": 15000,
+      "requiredActions": ["Step"],
+      "mutants": [
+        {
+          "id": "StepStagesOriginalParentBug",
+          "module": "mutants/StepStagesOriginalParentBug.tla",
+          "config": "StepStages.cfg",
+          "expectedStatus": "invariant-violation",
+          "expectedViolation": "PrefixModelMatchesConcrete",
+          "maxWallMs": 15000
+        }
+      ]
     }
   ],
   "proofs": [
@@ -40,6 +89,21 @@
         {
           "id": "EvidenceCacheProofBroken",
           "module": "proofs/mutants/EvidenceCacheProofBroken.tla",
+          "minUnproved": 1,
+          "maxWallMs": 15000
+        }
+      ]
+    },
+    {
+      "id": "JournalInductiveProof",
+      "module": "proofs/JournalInductiveProof.tla",
+      "minObligations": 10,
+      "allowTrivial": true,
+      "maxWallMs": 15000,
+      "mutants": [
+        {
+          "id": "JournalInductiveProofBroken",
+          "module": "proofs/mutants/JournalInductiveProofBroken.tla",
           "minUnproved": 1,
           "maxWallMs": 15000
         }
