@@ -293,7 +293,9 @@ const classInstanceWhole = (
     )
   }
   if (ArrayBuffer.isView(value)) return true
-  if (Option.isSome(ast) && members.length > 0 && !members.some(isOpaqueMember)) return false
+  // A member that names parts may describe an instance held in part; a text or number member
+  // describes no object, so an instance there is the whole of what is held.
+  if (members.some(m => SchemaAST.isObjects(m) || SchemaAST.isArrays(m))) return false
   let keys: ReadonlyArray<PropertyKey>
   try {
     keys = ownKeys(value)
@@ -428,7 +430,8 @@ export const lookupPartial = (
   }
   if (reads !== undefined) {
     const copy = copyRead(current, reads)
-    if (isStop<unknown>(copy)) return Option.some(unreadable(copy))
+    // A hole is a position not known yet, as a missing key is; evaluation, given the whole, refuses one.
+    if (isStop<unknown>(copy)) return copy.missing ? Option.none() : Option.some(unreadable(copy))
     const leafBad = checkLeafReadable(copy)
     if (leafBad !== undefined) return Option.some(leafBad)
     current = copy

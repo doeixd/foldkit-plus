@@ -76,6 +76,8 @@ A value an expression reads is read once: an accessor is refused without running
 
 A path that carries no Schema (one built from its segments, or loaded from an artifact whose entry has no `forms`) opens every `Option` it meets, at each step and at its end, however many are held one inside another. A `NaN` or an infinity it reads is given to the operator above it, which refuses it as `non-finite` where it needs a finite number (`test/schema-free-read.test.ts`).
 
+A reader given part of a value (`Expr.judge`, `Expr.residualize`, `can`) takes a hole in a list as a position not known yet, as it takes a key left out, and leaves what reads it open. Every reader that has the whole value refuses the hole (`test/partial-open-places.test.ts`).
+
 ### What an answer tells you, and what it rests on
 
 An answer is only as good as the way it was reached. MetaKit reaches answers in five ways, and they do not carry the same weight.

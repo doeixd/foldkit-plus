@@ -155,6 +155,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a lazy copying holds the function that reads each part once (`Reads.once`), so a page whose copies are not lazy keeps no lazy reader: `fieldOnce` runs on every read it ran on, so no stored answer changes',
       },
+      {
+        version: '11',
+        hash: '6622c4b5e2e9dedbd0fed99782dc1973391eb867b44254591dfdf3c87d041e9e',
+      },
     ],
   },
   {

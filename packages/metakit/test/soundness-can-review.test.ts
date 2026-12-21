@@ -183,7 +183,7 @@ describe('H1: present unreadable or form-contradicting values refuse instead of 
     })
   })
 
-  it('refuses plain getter field, sparse array, cyclic object, and non-enumerable key without running getters', () => {
+  it('refuses plain getter field, cyclic object, and non-enumerable key without running getters, and leaves a sparse array open', () => {
     let getterCalls = 0
     const plainGetterState = { ...base }
     Object.defineProperty(plainGetterState, 'b', {
@@ -207,10 +207,13 @@ describe('H1: present unreadable or form-contradicting values refuse instead of 
     sparse[1] = 1
     const sparseState = { ...base, xs: sparse }
     expect(Schema.is(S)(sparseState)).toBe(true)
-    expect(refusalOf(Transition.can(AmongSparse, { state: sparseState }))).toMatchObject({
-      reason: 'unsupported',
-      at: 'path',
-    })
+    // A hole in what `can` is given is a part not known yet, so it answers as for no list at all;
+    // the step, which has the whole, refuses it.
+    const { xs: _, ...noList } = base
+    expect(Transition.can(AmongSparse, { state: sparseState })).toEqual(
+      Transition.can(AmongSparse, { state: noList }),
+    )
+    expect(Result.isFailure(Transition.step(AmongSparse, sparseState, {}))).toBe(true)
 
     const cyc: Record<string, unknown> = {}
     cyc['self'] = cyc

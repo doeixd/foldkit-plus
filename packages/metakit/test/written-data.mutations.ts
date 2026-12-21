@@ -19,9 +19,8 @@ export default [
     edits: [
       {
         file: copy,
-        find: "  return descriptor === undefined || !hasOwn(descriptor, 'value') || descriptor.enumerable !== true\n    ? new Stop<S>([], undefined)\n    : { value: descriptor.value }\n",
-        replace:
-          '  return descriptor === undefined\n    ? new Stop<S>([], undefined)\n    : { value: Reflect.get(value, key) }\n',
+        find: "  return !hasOwn(descriptor, 'value') || descriptor.enumerable !== true\n    ? new Stop<S>([], undefined)\n    : { value: descriptor.value }\n",
+        replace: '  return { value: Reflect.get(value, key) }\n',
       },
     ],
     tests,

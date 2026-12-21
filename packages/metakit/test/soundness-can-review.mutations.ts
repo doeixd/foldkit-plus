@@ -35,8 +35,8 @@ export default [
   edit(
     'H1-copyRead: lookupPartial swallows leaf copyRead Stop into Option.none()',
     'ops/partial.ts',
-    'if (isStop<unknown>(copy)) return Option.some(unreadable(copy))',
-    'if (isStop<unknown>(copy)) return Option.none()',
+    'return copy.missing ? Option.none() : Option.some(unreadable(copy))',
+    'return Option.none()',
   ),
   edit(
     'H1-heldAt-leaf: lookupPartial swallows leaf heldAt Refusal into Option.none()',
@@ -212,7 +212,7 @@ export default [
   edit(
     'Confirm-M2-class-struct: classInstanceWhole treats empty class instance as whole plain Struct',
     'ops/partial.ts',
-    '  if (Option.isSome(ast) && members.length > 0 && !members.some(isOpaqueMember)) return false',
+    '  if (members.some(m => SchemaAST.isObjects(m) || SchemaAST.isArrays(m))) return false',
     '',
   ),
 

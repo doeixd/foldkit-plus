@@ -282,12 +282,13 @@ const dataOf = <S>(
   const reads = state?.reads
   if (reads !== undefined && !ours.has(value) && !state!.fresh.has(value)) {
     const read = reads.once<S>(value, key, state!)
-    if (read === undefined) return new Stop<S>([], undefined)
+    if (read === undefined) return new Stop<S>([], undefined, isArray(value))
     if (isStop(read)) return read
     return read.enumerable === false ? new Stop<S>([], undefined) : read
   }
   const descriptor = descriptorOf(value, key)
-  return descriptor === undefined || !hasOwn(descriptor, 'value') || descriptor.enumerable !== true
+  if (descriptor === undefined) return new Stop<S>([], undefined, isArray(value))
+  return !hasOwn(descriptor, 'value') || descriptor.enumerable !== true
     ? new Stop<S>([], undefined)
     : { value: descriptor.value }
 }
