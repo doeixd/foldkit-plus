@@ -10,30 +10,22 @@
  * into a folder kept between runs, so each run rewrites only what changed since
  * the last (about 0.7 s, where a fresh copy of the 10,000 files takes 7 s).
  *
- * The folder sits inside a home: the folder whose `node_modules` the checks
- * run in it need (`packages/metakit` for MetaKit's censuses, the root for
- * most others, and for a typecheck the one `typecheckHome` picks, since a
- * project compiles other packages' source). Node, Vite and TypeScript find a package by walking up
- * from the importing file, so after the mirror's own folders the walk reaches
- * the home's `node_modules`, then the root's, as it does in the working tree.
- * Nothing is linked: a copy of the tree linked into this one's `node_modules`
- * emptied it once, when the copy was deleted (docs/agents/traps-tooling-git.md).
+ * The folder is a workspace of its own, with its own `pnpm install`: a project
+ * compiles the source of the packages it depends on, and each of those files
+ * finds its dependencies by walking up to its own package's `node_modules`, so
+ * no one borrowed `node_modules` serves them all. The install follows the
+ * commit's lockfile, and runs again only when that or a manifest changed (about
+ * 45 s the first time, from pnpm's store; nothing when unchanged). Nothing is
+ * linked into this tree: a copy linked into this one's `node_modules` emptied
+ * it once, when the copy was deleted (docs/agents/traps-tooling-git.md).
  *
- * A mirror is `<home>/.rules-tree-<slot>/` (git-ignored), with a private index
+ * A mirror is `.rules-tree-<slot>/` (git-ignored), with a private index
  * under the git directory (`rules-tree/`) that records what it holds; a slot is
  * locked while a run uses it, so two sessions committing at once take two slots.
  */
 import { spawnSync } from 'node:child_process'
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs'
-import { join, posix, relative, resolve, sep } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { join, relative, resolve, sep } from 'node:path'
 
 const SLOTS = 16
 const MIRROR = /^\.rules-tree-\d+$/
@@ -87,71 +79,37 @@ export const pathsIndex = ({ root, env, paths }) => {
 export const treeOf = ({ root, env, index }) =>
   git(['write-tree'], { cwd: root, env: { ...withoutGit(env), GIT_INDEX_FILE: index } })
 
-/**
- * The home of `path` (repository-relative, posix): the package holding it (the
- * nearest folder with a `package.json`, whose `node_modules` pnpm fills), or
- * the root (`.`). A `node_modules` elsewhere is a tool's cache (Vite's under `test/`).
- */
-export const homeOf = (root, path) => {
-  for (let dir = posix.dirname(path); dir !== '.'; dir = posix.dirname(dir)) {
-    if (existsSync(join(root, dir, 'package.json'))) return dir
-  }
-  return '.'
-}
+/** What an install is made from, as git pathspecs; the lockfile says whether there is one to make. */
+const INSTALLED_FROM = [
+  'pnpm-lock.yaml',
+  'pnpm-workspace.yaml',
+  ':(glob)**/package.json',
+  ':(glob)**/.npmrc',
+  ':(glob)**/patches/**',
+]
 
-const RUNTIME = ['dependencies', 'peerDependencies', 'optionalDependencies']
-
-/**
- * The home to typecheck `project` from. Its program compiles the source of the
- * workspace packages it depends on, and a mirror holds no `node_modules`: each
- * of those files finds its dependencies from the home, not from its own
- * package. So the home is chosen among the project and those packages as the
- * one that finds the most of what each of them finds in the working tree (the
- * same installed copy), and never loses one the project's own home finds.
- *
- * `missing` is what no such home finds; a run that imports one fails there.
- * Manifests are read under `base`, the tree being judged; installs under `root`.
- */
-export const typecheckHome = ({ root, base = root, project }) => {
-  const installed = (from, name) => {
-    for (let dir = from; ; dir = posix.dirname(dir)) {
-      const at = join(root, dir, 'node_modules', name)
-      if (existsSync(at)) return realpathSync(at)
-      if (dir === '.') return undefined
-    }
+/** Installs the packages the tree in `dir` names, unless what is there was installed from the same files. */
+const install = ({ dir, at, clean }) => {
+  if (!existsSync(join(dir, 'pnpm-lock.yaml'))) return
+  const from = git(['ls-files', '-s', '--', ...INSTALLED_FROM], { cwd: dir, env: at })
+  const stamp = join(dir, 'node_modules', '.rules-installed')
+  if (existsSync(stamp) && readFileSync(stamp, 'utf8') === from) return
+  // Gone while the install runs: one cut short is made again.
+  rmSync(stamp, { force: true })
+  // No script runs: the root's `prepare` would set this repository's hooks.
+  const done = spawnSync('pnpm install --frozen-lockfile --prefer-offline --ignore-scripts', {
+    cwd: dir,
+    env: { ...clean, CI: 'true' },
+    shell: true,
+    encoding: 'utf8',
+    maxBuffer: 1 << 28,
+  })
+  if (done.status !== 0) {
+    throw new Error(
+      `rules: pnpm install of the commit's tree failed:\n${done.stdout}${done.stderr}`,
+    )
   }
-  const real = realpathSync(root)
-  // A set yields what is added while it is walked: the closure, each package once.
-  const packages = new Set([project])
-  const needs = []
-  for (const dir of packages) {
-    const file = join(base, dir, 'package.json')
-    if (!existsSync(file)) continue
-    const manifest = JSON.parse(readFileSync(file, 'utf8'))
-    const fields = dir === project ? [...RUNTIME, 'devDependencies'] : RUNTIME
-    for (const name of fields.flatMap(field => Object.keys(manifest[field] ?? {}))) {
-      const found = installed(dir, name)
-      if (found === undefined) continue
-      // A workspace package is linked to its folder; its source is compiled, found by `paths`.
-      const inside = relative(real, found).split(sep)
-      if (inside[0] !== '..' && !inside.includes('node_modules')) {
-        packages.add(inside.join('/'))
-      } else needs.push({ name, from: dir, found })
-    }
-  }
-  const lost = home => needs.filter(need => installed(home, need.name) !== need.found)
-  const own = new Set(lost(project))
-  let best = { home: project, missing: [...own] }
-  for (const home of [...packages, '.']) {
-    const missing = lost(home)
-    if (missing.length < best.missing.length && missing.every(need => own.has(need))) {
-      best = { home, missing }
-    }
-  }
-  return {
-    home: best.home,
-    missing: [...new Set(best.missing.map(need => `${need.name} (of ${need.from})`))],
-  }
+  writeFileSync(stamp, from)
 }
 
 const alive = pid => {
@@ -185,26 +143,25 @@ const take = lock => {
 }
 
 /**
- * Checks `tree` out into a mirror under `home` and locks it: `{ dir, env,
+ * Checks `tree` out into a mirror, installs its packages and locks it: `{ dir, env,
  * release }`, where `env` is what a check run in `dir` gets, so its own git
  * reads (`ls-files`, `cat-file`, `diff --cached HEAD`) see the commit's tree
  * too: the repository's git directory, `dir` as the work tree, and the
  * mirror's index, which holds `tree`. `GIT_OPTIONAL_LOCKS=0` keeps a
  * `git status` from writing to it.
  */
-export const mirror = ({ root, env, home, tree }) => {
+export const mirror = ({ root, env, tree }) => {
   const clean = withoutGit(env)
   const gitDir = resolve(root, git(['rev-parse', '--absolute-git-dir'], { cwd: root, env: clean }))
   const store = gitPath(root, clean, 'rules-tree')
   mkdirSync(store, { recursive: true })
-  const name = home === '.' ? 'root' : home.replaceAll('/', '-')
   for (let slot = 0; slot < SLOTS; slot++) {
-    const lock = join(store, `${name}-${slot}.lock`)
+    const lock = join(store, `root-${slot}.lock`)
     if (!take(lock)) continue
     const release = () => rmSync(lock, { recursive: true, force: true })
     try {
-      const dir = join(root, home, `.rules-tree-${slot}`)
-      const index = join(store, `${name}-${slot}.index`)
+      const dir = join(root, `.rules-tree-${slot}`)
+      const index = join(store, `root-${slot}.index`)
       // `read-tree -u` and `clean` write where these point: never the shared tree or its index.
       const inside = relative(root, dir)
       if (!MIRROR.test(dir.split(sep).at(-1)) || inside.startsWith('..') || inside === '') {
@@ -220,15 +177,16 @@ export const mirror = ({ root, env, home, tree }) => {
         GIT_INDEX_FILE: index,
         GIT_OPTIONAL_LOCKS: '0',
       }
-      // What the last run's checks left (a cache, a probe folder) goes; `node_modules` holds Vite's cache.
+      // What the last run's checks left (a cache, a probe folder) goes; the install stays.
       git(['clean', '-ffdxq', '-e', 'node_modules'], { cwd: dir, env: at })
       // As `reset --hard` to `tree`, on this folder and index only: a file that changed is written again.
       git(['read-tree', '--reset', '-u', tree], { cwd: dir, env: at })
+      install({ dir, at, clean })
       return { dir, env: at, release }
     } catch (error) {
       release()
       throw error
     }
   }
-  throw new Error(`rules: all ${SLOTS} mirror slots under ${home} are in use`)
+  throw new Error(`rules: all ${SLOTS} mirror slots are in use`)
 }

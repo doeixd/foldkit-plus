@@ -11,7 +11,9 @@
  * references' source: a temporary `tsconfig.fast.<pid>.json` beside the project's
  * (git-ignored, removed after) extends it with `references: []`, so tsrs
  * follows the `paths` maps to source and never reads a `.tsbuild` (through
- * a reference it did, and checked dependents against stale types, #877).
+ * a reference it did, and checked dependents against stale types, #877). A
+ * project maps what it references itself; compiled from source, those import
+ * what they reference in turn, so the config maps the whole closure.
  * Nothing is emitted.
  *
  * tsrs is run from a pinned version through npx, not installed: it should
@@ -19,8 +21,8 @@
  * with it. Exit status: 0 clean, 1 errors, 2 could not run.
  */
 import { spawnSync } from 'node:child_process'
-import { existsSync, rmSync, writeFileSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { changedProjects, root } from './changed-projects.mjs'
 
@@ -36,6 +38,30 @@ const SEVEN_ONE = [
   'packages/mixins-ui/test/comboboxOptions.test-d.ts',
   'packages/mixins-ui/test/onInput.test-d.ts',
 ]
+
+/** The `paths` of `project` and of every project it references, however far, relative to `project`; the nearest wins. */
+export const closurePaths = (project, base = root) => {
+  const start = join(base, project)
+  const paths = {}
+  // A set yields what is added while it is walked: each project once, nearest first.
+  const dirs = new Set([start])
+  for (const dir of dirs) {
+    const file = join(dir, 'tsconfig.json')
+    if (!existsSync(file)) continue
+    const { compilerOptions, references = [] } = JSON.parse(readFileSync(file, 'utf8'))
+    for (const [name, targets] of Object.entries(compilerOptions?.paths ?? {})) {
+      paths[name] ??= targets.map(target => {
+        const at = relative(start, join(dir, target)).replaceAll('\\', '/')
+        return at.startsWith('.') ? at : `./${at}`
+      })
+    }
+    for (const { path } of references) {
+      const at = resolve(dir, path)
+      dirs.add(path.endsWith('.json') ? dirname(at) : at)
+    }
+  }
+  return paths
+}
 
 /** Checks one project; its errors, and its exit status. */
 export const check = project => {
@@ -55,6 +81,7 @@ export const check = project => {
         declaration: false,
         declarationMap: false,
         rootDir: relative(join(root, project), root).replaceAll('\\', '/') || '.',
+        paths: closurePaths(project),
       },
       references: [],
     }),
@@ -83,9 +110,7 @@ export const check = project => {
 
 /** Runs every project in turn and prints each; the worst status. */
 export const checkAll = projects => {
-  console.log(
-    `typecheck:fast: a look with tsrs ${VERSION}, not the verdict; \`tsc -b\` decides.`,
-  )
+  console.log(`typecheck:fast: a look with tsrs ${VERSION}, not the verdict; \`tsc -b\` decides.`)
   let worst = 0
   for (const project of projects) {
     if (!existsSync(join(root, project, 'tsconfig.json'))) {

@@ -11,39 +11,6 @@ const tests = ['scripts/test/rules.test.ts']
 
 export default [
   {
-    name: 'a typecheck runs from its own package whatever its sources need',
-    edits: [
-      {
-        file: tree,
-        find: "for (const home of [...packages, '.']) {",
-        replace: 'for (const home of [project]) {',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'a typecheck home trades away what the own home finds',
-    edits: [
-      {
-        file: tree,
-        find: ' && missing.every(need => own.has(need))',
-        replace: ' || home !== project',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'a referenced package’s development dependencies choose the home',
-    edits: [
-      {
-        file: tree,
-        find: "dir === project ? [...RUNTIME, 'devDependencies'] : RUNTIME",
-        replace: "[...RUNTIME, 'devDependencies']",
-      },
-    ],
-    tests,
-  },
-  {
     name: 'a rule of the plan missing from the table',
     edits: [
       {
@@ -372,12 +339,58 @@ export default [
     tests,
   },
   {
-    name: 'every project is typechecked in the root',
+    name: 'a mirror has no packages of its own',
+    edits: [{ file: tree, find: '      install({ dir, at, clean })\n', replace: '' }],
+    tests,
+  },
+  {
+    name: 'a mirror keeps the packages of an earlier commit',
+    edits: [
+      {
+        file: tree,
+        find: "readFileSync(stamp, 'utf8') === from",
+        replace: 'true',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a mirror installs again for every commit',
+    edits: [{ file: tree, find: '  writeFileSync(stamp, from)\n', replace: '' }],
+    tests,
+  },
+  {
+    name: 'an install runs the tree’s scripts',
+    edits: [
+      { file: tree, find: ' --prefer-offline --ignore-scripts', replace: ' --prefer-offline' },
+    ],
+    tests,
+  },
+  {
+    name: 'an install rewrites a lockfile the commit left behind',
+    edits: [
+      { file: tree, find: 'install --frozen-lockfile', replace: 'install --no-frozen-lockfile' },
+    ],
+    tests,
+  },
+  {
+    name: 'a failed install is judged as one that worked',
+    edits: [
+      {
+        file: tree,
+        find: '  if (done.status !== 0) {\n    throw new Error(\n      `rules: pnpm',
+        replace: '  if (false) {\n    throw new Error(\n      `rules: pnpm',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'only the first project is typechecked',
     edits: [
       {
         file: gate,
-        find: '        return home\n      })',
-        replace: "        return '.'\n      })",
+        find: "'scripts/typecheck-fast.mjs', ...projects]",
+        replace: "'scripts/typecheck-fast.mjs', projects[0]]",
       },
     ],
     tests,

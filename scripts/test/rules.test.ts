@@ -12,12 +12,14 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
-  symlinkSync,
+  statSync,
   writeFileSync,
 } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { messagesIn, problemsOf as messageProblems } from '../commit-message-check.mjs'
 import { CUTOFF, kindOf, problemsOf as docProblems } from '../design-docs-check.mjs'
@@ -34,15 +36,10 @@ import {
 } from '../rules.mjs'
 import { outsideTree, whose as attributed } from '../rules-attribute.mjs'
 import { CI_ONLY, REVIEW_ONLY, rules } from '../rules-table.mjs'
-import {
-  homeOf,
-  mirror,
-  pathsIndex,
-  stagedIndex,
-  treeOf,
-  typecheckHome,
-  withoutGit,
-} from '../rules-tree.mjs'
+import { mirror, pathsIndex, stagedIndex, treeOf, withoutGit } from '../rules-tree.mjs'
+
+/** Room for a test that builds a repository: tens of git processes, on a machine other sessions use. */
+const BUILDS_A_REPOSITORY = { timeout: 120_000 }
 
 const read = (path: string) => readFileSync(join(root, path), 'utf8').replaceAll('\r\n', '\n')
 
@@ -467,52 +464,56 @@ describe('the commit message (AGENTS.md "Fixing a finding", rule 42)', () => {
     expect(messageProblems(message)).toHaveLength(problems)
   })
 
-  test('a range is read from after the rule: a fix written before it is not judged', () => {
-    const repo = mkdtempSync(join(tmpdir(), 'rules-range-'))
-    // Under a hook Git exports GIT_DIR and GIT_INDEX_FILE: inherited, they
-    // aimed these commits at the repository being committed to.
-    const env = Object.fromEntries(
-      Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')),
-    )
-    // Another session may commit meanwhile, so the check is that no fixture commit reached it.
-    const realSubjects = () =>
-      execFileSync('git', ['log', '-8', '--format=%s'], { cwd: root, encoding: 'utf8', env })
-    try {
-      const git = (...args: ReadonlyArray<string>) =>
-        execFileSync(
-          'git',
-          [
-            '-c',
-            'user.name=t',
-            '-c',
-            'user.email=t@t',
-            '-c',
-            'commit.gpgsign=false',
-            '-c',
-            'core.hooksPath=',
-            ...args,
-          ],
-          { cwd: repo, encoding: 'utf8', env },
-        ).trim()
-      const commit = (message: string) => {
-        git('commit', '--allow-empty', '-q', '-m', message)
-        return git('rev-parse', 'HEAD')
-      }
-      git('init', '-q')
-      const base = commit('feat: the base')
-      commit('fix: before the rule')
-      const rule = commit('feat: the rule')
-      commit('fix: after the rule')
-      expect(messagesIn(`${base}..HEAD`, rule, repo).map(({ text }) => text.trim())).toEqual([
-        'fix: after the rule',
-      ])
-      expect(realSubjects()).not.toMatch(
-        /^(feat: the base|fix: before the rule|feat: the rule|fix: after the rule)$/m,
+  test(
+    'a range is read from after the rule: a fix written before it is not judged',
+    BUILDS_A_REPOSITORY,
+    () => {
+      const repo = mkdtempSync(join(tmpdir(), 'rules-range-'))
+      // Under a hook Git exports GIT_DIR and GIT_INDEX_FILE: inherited, they
+      // aimed these commits at the repository being committed to.
+      const env = Object.fromEntries(
+        Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')),
       )
-    } finally {
-      rmSync(repo, { recursive: true, force: true })
-    }
-  })
+      // Another session may commit meanwhile, so the check is that no fixture commit reached it.
+      const realSubjects = () =>
+        execFileSync('git', ['log', '-8', '--format=%s'], { cwd: root, encoding: 'utf8', env })
+      try {
+        const git = (...args: ReadonlyArray<string>) =>
+          execFileSync(
+            'git',
+            [
+              '-c',
+              'user.name=t',
+              '-c',
+              'user.email=t@t',
+              '-c',
+              'commit.gpgsign=false',
+              '-c',
+              'core.hooksPath=',
+              ...args,
+            ],
+            { cwd: repo, encoding: 'utf8', env },
+          ).trim()
+        const commit = (message: string) => {
+          git('commit', '--allow-empty', '-q', '-m', message)
+          return git('rev-parse', 'HEAD')
+        }
+        git('init', '-q')
+        const base = commit('feat: the base')
+        commit('fix: before the rule')
+        const rule = commit('feat: the rule')
+        commit('fix: after the rule')
+        expect(messagesIn(`${base}..HEAD`, rule, repo).map(({ text }) => text.trim())).toEqual([
+          'fix: after the rule',
+        ])
+        expect(realSubjects()).not.toMatch(
+          /^(feat: the base|fix: before the rule|feat: the rule|fix: after the rule)$/m,
+        )
+      } finally {
+        rmSync(repo, { recursive: true, force: true })
+      }
+    },
+  )
 })
 
 describe('a commit with nothing staged, and a change of thousands of files', () => {
@@ -554,12 +555,12 @@ describe('a commit with nothing staged, and a change of thousands of files', () 
   test('the format check takes its paths apart from its command', () => {
     const files = Array.from({ length: 2500 }, (_, at) => file(`docs/zz/m${at}.json`))
     const format = plan({ files }).steps.find(step => step.name === 'format')!
-    expect(format.command).toEqual(['node', join(root, 'node_modules/oxfmt/bin/oxfmt'), '--check'])
+    expect(format.command).toEqual(['node', 'node_modules/oxfmt/bin/oxfmt', '--check'])
     expect(format.paths).toHaveLength(2500)
   })
 })
 
-describe('a commit is judged on its own tree (#918)', () => {
+describe('a commit is judged on its own tree (#918)', BUILDS_A_REPOSITORY, () => {
   // The test's own git, and what the gate's functions are given: under the
   // pre-commit hook Git exports GIT_DIR and GIT_INDEX_FILE, so they get
   // variables pointing at nothing, which they must not follow.
@@ -601,7 +602,7 @@ describe('a commit is judged on its own tree (#918)', () => {
   /** The check's status and a.txt, run in a mirror of what `index` holds. */
   const judged = (repo: string, index: string) => {
     const tree = treeOf({ root: repo, env: hostile, index })
-    const held = mirror({ root: repo, env: hostile, home: '.', tree })
+    const held = mirror({ root: repo, env: hostile, tree })
     try {
       return [red(held.dir), readFileSync(join(held.dir, 'a.txt'), 'utf8')]
     } finally {
@@ -645,14 +646,14 @@ describe('a commit is judged on its own tree (#918)', () => {
         env: hostile,
         index: pathsIndex({ root: repo, env: hostile, paths: ['a.txt'] }),
       })
-      const first = mirror({ root: repo, env: hostile, home: '.', tree })
+      const first = mirror({ root: repo, env: hostile, tree })
       writeFileSync(join(first.dir, 'left-behind.txt'), 'x')
       writeFileSync(join(first.dir, 'a.txt'), 'changed by a check')
-      const second = mirror({ root: repo, env: hostile, home: '.', tree })
+      const second = mirror({ root: repo, env: hostile, tree })
       expect(second.dir).not.toBe(first.dir)
       second.release()
       first.release()
-      const again = mirror({ root: repo, env: hostile, home: '.', tree })
+      const again = mirror({ root: repo, env: hostile, tree })
       try {
         expect(again.dir).toBe(first.dir)
         expect(existsSync(join(again.dir, 'left-behind.txt'))).toBe(false)
@@ -678,7 +679,7 @@ describe('a commit is judged on its own tree (#918)', () => {
       // A pid no process has: Windows and Linux hand out far smaller ones.
       writeFileSync(join(store, 'root-0.lock', 'pid'), '2147483646')
       const tree = git(repo, 'rev-parse', 'HEAD^{tree}')
-      const held = mirror({ root: repo, env: hostile, home: '.', tree })
+      const held = mirror({ root: repo, env: hostile, tree })
       held.release()
       expect(held.dir).toBe(join(repo, '.rules-tree-0'))
     } finally {
@@ -705,85 +706,99 @@ describe('a commit is judged on its own tree (#918)', () => {
     }
   })
 
-  test('a check runs where its node_modules are: a package’s, or the root', () => {
-    expect(homeOf(root, 'packages/metakit/src/absence.ts')).toBe('packages/metakit')
-    expect(homeOf(root, 'scripts/rules.mjs')).toBe('.')
+  test('a mirror installs the commit’s own packages: each finds what it depends on, and only that', () => {
+    const repo = repository()
+    const write = (path: string, value: object) => {
+      mkdirSync(join(repo, path, '..'), { recursive: true })
+      writeFileSync(join(repo, path), JSON.stringify(value))
+    }
+    const lib = (dependencies: object) =>
+      write('packages/lib/package.json', { name: 'lib', version: '1.0.0', dependencies })
+    const pnpm = (args: string) => {
+      const done = spawnSync(`pnpm ${args}`, { cwd: repo, env, shell: true, encoding: 'utf8' })
+      expect(done.status, `${done.stdout}${done.stderr}`).toBe(0)
+    }
+    /** What `name` is to a file of `packages/<from>` in the mirror `dir`. */
+    const found = (dir: string, from: string, name: string) => {
+      const { resolve } = createRequire(join(dir, 'packages', from, 'index.js'))
+      try {
+        return relative(realpathSync(dir), resolve(`${name}/package.json`)).replaceAll('\\', '/')
+      } catch {
+        return 'not found'
+      }
+    }
+    const installed = (dir: string) => statSync(join(dir, 'node_modules/.modules.yaml')).mtimeMs
+    const commit = () => {
+      git(repo, 'add', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', 'packages')
+      const held = mirror({
+        root: repo,
+        env: hostile,
+        tree: treeOf({ root: repo, env: hostile, index: join(repo, '.git/index') }),
+      })
+      held.release()
+      return held.dir
+    }
+    try {
+      // The root's script would write into the tree being judged, as `prepare` sets hooks here.
+      write('package.json', {
+        name: 'top',
+        private: true,
+        scripts: { prepare: 'echo ran > ran.txt' },
+      })
+      writeFileSync(join(repo, 'pnpm-workspace.yaml'), 'packages:\n  - packages/*\n')
+      write('packages/app/package.json', {
+        name: 'app',
+        version: '1.0.0',
+        dependencies: { lib: 'workspace:*' },
+      })
+      for (const name of ['solver', 'other'])
+        write(`packages/${name}/package.json`, { name, version: '1.0.0' })
+      lib({ solver: 'workspace:*' })
+      pnpm('install --lockfile-only --offline --ignore-scripts')
+      const dir = commit()
+      expect(found(dir, 'app', 'lib')).toBe('packages/lib/package.json')
+      expect(found(dir, 'lib', 'solver')).toBe('packages/solver/package.json')
+      // `app` does not depend on `solver`, so no source of its own may import it.
+      expect(found(dir, 'app', 'solver')).toBe('not found')
+      expect(existsSync(join(dir, 'ran.txt'))).toBe(false)
+      expect(existsSync(join(repo, 'node_modules'))).toBe(false)
+      // Another commit of the same packages installs nothing.
+      const before = installed(dir)
+      writeFileSync(join(repo, 'packages/app/index.js'), '')
+      expect(commit()).toBe(dir)
+      expect(installed(dir)).toBe(before)
+      // One that changes them is judged with its own.
+      lib({ solver: 'workspace:*', other: 'workspace:*' })
+      pnpm('install --lockfile-only --offline --ignore-scripts')
+      expect(found(commit(), 'lib', 'other')).toBe('packages/other/package.json')
+      // A manifest its lockfile does not know is a commit that would not install.
+      lib({ solver: 'workspace:*' })
+      expect(commit).toThrow('pnpm install of the commit')
+    } finally {
+      rmSync(repo, { recursive: true, force: true })
+    }
+  })
+
+  test('every project a commit touches is typechecked in one run', () => {
     const { steps } = plan({
-      files: [{ path: 'packages/metakit/src/absence.ts', exists: true }],
+      files: ['packages/metakit/src/absence.ts', 'packages/entity/src/index.ts'].map(path => ({
+        path,
+        exists: true,
+      })),
     })
-    expect(steps.find(step => step.name === 'census:file-size')?.home).toBe('packages/metakit')
     expect(steps.filter(step => step.name === 'typecheck')).toEqual([
       {
         name: 'typecheck',
-        command: ['node', 'scripts/typecheck-fast.mjs', 'packages/metakit'],
-        home: 'packages/metakit',
+        command: ['node', 'scripts/typecheck-fast.mjs', 'packages/entity', 'packages/metakit'],
       },
     ])
   })
 
-  describe('the home a project is typechecked from', () => {
-    /** `packages/app` depends on the workspace package `lib`, as pnpm links it. */
-    const workspace = (manifests: Record<string, object>, installs: ReadonlyArray<string>) => {
-      const dir = mkdtempSync(join(tmpdir(), 'rules-home-'))
-      for (const install of installs) mkdirSync(join(dir, install), { recursive: true })
-      for (const [name, manifest] of Object.entries(manifests)) {
-        mkdirSync(join(dir, 'packages', name), { recursive: true })
-        writeFileSync(join(dir, 'packages', name, 'package.json'), JSON.stringify(manifest))
-      }
-      mkdirSync(join(dir, 'packages/app/node_modules'), { recursive: true })
-      symlinkSync(join(dir, 'packages/lib'), join(dir, 'packages/app/node_modules/lib'), 'junction')
-      return dir
-    }
-    const homeFor = (dir: string) => {
-      try {
-        return typecheckHome({ root: dir, project: 'packages/app' })
-      } finally {
-        rmSync(dir, { recursive: true, force: true })
-      }
-    }
-    const app = { dependencies: { lib: 'workspace:*' } }
-
-    test('is the package whose installs its sources need', () => {
-      const dir = workspace({ app, lib: { dependencies: { solver: '1' } } }, [
-        'packages/lib/node_modules/solver',
-      ])
-      expect(homeFor(dir)).toEqual({ home: 'packages/lib', missing: [] })
-    })
-
-    test('is its own where that finds everything', () => {
-      const dir = workspace({ app, lib: { peerDependencies: { solver: '1' } } }, [
-        'node_modules/solver',
-      ])
-      expect(homeFor(dir)).toEqual({ home: 'packages/app', missing: [] })
-    })
-
-    test('names what no home finds, and never trades away what its own finds', () => {
-      const dir = workspace(
-        {
-          app: { ...app, devDependencies: { runner: '1' } },
-          lib: { dependencies: { solver: '1' } },
-        },
-        ['packages/app/node_modules/runner', 'packages/lib/node_modules/solver'],
-      )
-      expect(homeFor(dir)).toEqual({
-        home: 'packages/app',
-        missing: ['solver (of packages/lib)'],
-      })
-    })
-
-    test('reads another package’s runtime dependencies, not its development ones', () => {
-      const dir = workspace({ app, lib: { devDependencies: { solver: '1' } } }, [
-        'packages/lib/node_modules/solver',
-      ])
-      expect(homeFor(dir)).toEqual({ home: 'packages/app', missing: [] })
-    })
-  })
-
   test('only a file read from outside the mirror can be another session’s', () => {
-    const tree = join(root, 'packages', 'metakit', '.rules-tree-0')
+    const tree = join(root, '.rules-tree-0')
     const output = [
       'packages/metakit/src/a.ts(1,1): error TS1: x',
-      '../../../packages/remote/src/b.ts(2,2): error TS1: y',
+      '../packages/remote/src/b.ts(2,2): error TS1: y',
     ].join('\n')
     const read = outsideTree({ output, tree, root })
     expect([...read.paths]).toEqual(['packages/remote/src/b.ts'])

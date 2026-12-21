@@ -45,16 +45,16 @@ import { problemsOf as messageProblems } from './commit-message-check.mjs'
 import { whose } from './rules-attribute.mjs'
 import { argumentsFor } from './lint-cached.mjs'
 import { rules } from './rules-table.mjs'
-import { homeOf, mirror, pathsIndex, stagedIndex, treeOf, typecheckHome } from './rules-tree.mjs'
+import { mirror, pathsIndex, stagedIndex, treeOf } from './rules-tree.mjs'
 
 /**
- * The tools a check runs, by path in this tree's `node_modules`: run in a
- * mirror of the commit's tree, `npx` would look for them in the mirror first.
+ * The tools a check runs, by path from the root of the tree it runs in: the
+ * commit's mirror has its own install, and a test must load the Vitest that runs it.
  */
 const bin = {
-  oxfmt: join(root, 'node_modules', 'oxfmt', 'bin', 'oxfmt'),
-  tsx: join(root, 'node_modules', 'tsx', 'dist', 'cli.mjs'),
-  vitest: join(root, 'node_modules', 'vitest', 'vitest.mjs'),
+  oxfmt: 'node_modules/oxfmt/bin/oxfmt',
+  tsx: 'node_modules/tsx/dist/cli.mjs',
+  vitest: 'node_modules/vitest/vitest.mjs',
 }
 
 const metakit = 'packages/metakit/'
@@ -78,8 +78,7 @@ const metakitSrcOr =
  * Every check of the gate. `also` names what it enforces beyond the plan's §4
  * (the table says which §4 rules it holds). A process check's `plan` returns the
  * command for a change set (an array, or `{ command, paths }` where it takes the
- * paths of the change, which run in batches; a list of `{ command, home }` where
- * each part must run in its own home, see `rules-tree.mjs`), or `undefined` when
+ * paths of the change, which run in batches), or `undefined` when
  * nothing it reads was touched; `whole` is its form over the tree (`--all`), or a
  * `cached` name of `lint:cached`. `plan` reads file content under `base`, the
  * folder holding the tree being judged.
@@ -87,23 +86,8 @@ const metakitSrcOr =
 export const checks = {
   typecheck: {
     also: 'AGENTS.md: a commit is gated on typecheck:fast',
-    plan: ({ projects, base }) => {
-      const byHome = Map.groupBy(projects, project => {
-        const { home, missing } = typecheckHome({ root, base, project })
-        if (missing.length > 0) {
-          console.log(
-            `rules: no one home finds every dependency ${project} compiles against; ${home} cannot find ${missing.join(', ')}. A "Cannot find module" for one of these is the gate's, not the commit's.`,
-          )
-        }
-        return home
-      })
-      return byHome.size === 0
-        ? undefined
-        : [...byHome].map(([at, held]) => ({
-            command: ['node', 'scripts/typecheck-fast.mjs', ...held],
-            home: at,
-          }))
-    },
+    plan: ({ projects }) =>
+      projects.length === 0 ? undefined : ['node', 'scripts/typecheck-fast.mjs', ...projects],
     whole: { skip: "CI's typecheck job runs tsc -b on every project; it is the verdict" },
   },
   format: {
@@ -340,9 +324,7 @@ const enforces = name => {
 
 /**
  * What to run for a change set: `{ name, command }` for each process check,
- * `{ name, files }` for each census, and `{ name, why }` for each left out. A
- * step whose run needs one home's `node_modules` (a project's typecheck, a
- * census) says which in `home`; the rest run in any.
+ * `{ name, files }` for each census, and `{ name, why }` for each left out.
  */
 export const plan = ({ files, all = false, message, messages, base = root }) => {
   // A deleted file changes what a census, a typecheck or a mutation spec reads; it has no text to lint.
@@ -353,8 +335,7 @@ export const plan = ({ files, all = false, message, messages, base = root }) => 
   const projects = [
     ...new Set(touched.filter(compiled).flatMap(path => projectOf(path) ?? [])),
   ].sort()
-  const home = path => homeOf(root, path)
-  const context = { present, touched, projects, message, messages, base, home }
+  const context = { present, touched, projects, message, messages, base }
   const steps = []
   const skipped = []
   for (const [name, check] of Object.entries(checks)) {
@@ -362,7 +343,7 @@ export const plan = ({ files, all = false, message, messages, base = root }) => 
       if (check.optional && !existsSync(join(base, check.file))) {
         skipped.push({ name, why: `${check.file} does not exist yet` })
       } else if (all || touched.some(path => check.reads(path) || filesOf(check).includes(path))) {
-        steps.push({ name, files: filesOf(check), home: home(check.file) })
+        steps.push({ name, files: filesOf(check) })
       } else {
         skipped.push({ name, why: 'the change touches nothing it reads' })
       }
@@ -385,7 +366,7 @@ export const plan = ({ files, all = false, message, messages, base = root }) => 
         })
       } else if (typeof command === 'function' || typeof command[0] === 'string') {
         steps.push({ name, command })
-      } else for (const part of [command].flat()) steps.push({ name, ...part })
+      } else steps.push({ name, ...command })
     }
   }
   return { steps, skipped }
@@ -649,37 +630,30 @@ const main = async () => {
     if (staged.length > 0) index = stagedIndex({ root, env: process.env })
   }
 
-  const mirrors = new Map()
+  let held
   try {
     let { steps, skipped } = plan({ files, all, message, messages })
     const started = Date.now()
     const runs = steps.some(step => typeof step.command !== 'function')
     if (index !== undefined && runs && !args.includes('--dry')) {
       const tree = treeOf({ root, env: process.env, index })
-      // One place per mirror, shared by its steps: the censuses that share one run in one Vitest start.
-      const mirrorOf = home => {
-        if (!mirrors.has(home)) {
-          const held = mirror({ root, env: process.env, home, tree })
-          mirrors.set(home, { ...held, at: { cwd: held.dir, env: held.env } })
-        }
-        return mirrors.get(home)
-      }
-      const first = mirrorOf(steps.find(step => step.home !== undefined)?.home ?? '.')
+      held = mirror({ root, env: process.env, tree })
       // Planned again over the commit's tree: which specs and files it holds decide some checks.
       ;({ steps, skipped } = plan({
         files: files.map(file => ({
           path: file.path,
-          exists: existsSync(join(first.dir, file.path)),
+          exists: existsSync(join(held.dir, file.path)),
         })),
         all,
         message,
         messages,
-        base: first.dir,
+        base: held.dir,
       }))
-      for (const step of steps) step.at = (step.home === undefined ? first : mirrorOf(step.home)).at
-      const homes = [...mirrors.values()].map(each => relative(root, each.dir).replaceAll(sep, '/'))
+      // One place, shared by every step: the censuses run in one Vitest start.
+      const at = { cwd: held.dir, env: held.env }
+      for (const step of steps) step.at = at
       console.log(
-        `rules: judging the commit's tree, checked out in ${homes.join(', ')} (${((Date.now() - started) / 1000).toFixed(1)}s)`,
+        `rules: judging the commit's tree, checked out in ${relative(root, held.dir)} (${((Date.now() - started) / 1000).toFixed(1)}s)`,
       )
     }
     console.log(`rules: ${source}`)
@@ -688,7 +662,7 @@ const main = async () => {
     if (args.includes('--dry')) return 0
     return await judge({ steps, files, all, started })
   } finally {
-    for (const each of mirrors.values()) each.release()
+    held?.release()
     if (own) rmSync(index, { force: true })
   }
 }
