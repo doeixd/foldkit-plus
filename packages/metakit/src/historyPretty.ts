@@ -7,7 +7,7 @@
  */
 import { Effect, Exit, Match, Option, Result, Schema } from 'effect'
 import { buildHistoryValueCodec } from './historyRedact.js'
-import { astAtWritePath } from './historyEncode.js'
+import { astAtWritePath } from './historyFlow.js'
 import { childElementAst, childFieldAst } from './historyEscape.js'
 import { getMachineCodecs } from './historySchema.js'
 import type {

@@ -3,7 +3,8 @@
  * `checkpoint`, `compact`, and `routeOf`.
  */
 import { Effect, Match, Option, Result, type SchemaAST } from 'effect'
-import { hashAny, sanitizeObservedWrites } from './historyEncode.js'
+import { hashAny } from './historyEncode.js'
+import { sanitizeObservedWrites } from './historyEntryEncode.js'
 import { isValidWritePlace } from './historyFlow.js'
 import { replaySegment } from './historyMigrate.js'
 import { finish, record, recording, type Recording } from './historyRecord.js'

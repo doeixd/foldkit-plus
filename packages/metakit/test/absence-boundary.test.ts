@@ -145,7 +145,7 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
       'unwraps an optional Option<Schema.Top> supplied schema when authoring contract histories',
     ),
   },
-  'historyEncode.ts': {
+  'historyEntryEncode.ts': {
     'Option.isOption': heldValue(
       1,
       'normalizes held Option values carrying Redacted markers when sanitizing observed writes',

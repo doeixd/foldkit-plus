@@ -10,9 +10,9 @@ export default [
     name: "the start is written without its state Schema's encoding",
     edits: [
       {
-        file: '../src/historyEncode.ts',
-        find: '      startWire = encodeState(startVal) as Hashable',
-        replace: '      startWire = startVal as Hashable',
+        file: '../src/historyEntryEncode.ts',
+        find: 'return Effect.succeed(Schema.encodeSync(codec)(state) as Hashable)',
+        replace: 'return Effect.succeed(state as Hashable)',
       },
     ],
     tests,
@@ -21,7 +21,7 @@ export default [
     name: 'a written value is decoded as its wire form, unescaped by no Schema',
     edits: [
       {
-        file: '../src/historyCodec.ts',
+        file: '../src/historyEntryDecode.ts',
         find: `    return Result.map(decodeWriteTargetValue(writeValueAst(stateAst, w), w.value), value => ({
       ...w,
       value,
@@ -35,7 +35,7 @@ export default [
     name: 'a start its state Schema refuses kills History.encode instead of being refused (#905)',
     edits: [
       {
-        file: '../src/historyEncode.ts',
+        file: '../src/historyEntryEncode.ts',
         find: "detail: 'start does not match the state schema',",
         replace: "detail: (() => { throw new Error('died') })(),",
       },

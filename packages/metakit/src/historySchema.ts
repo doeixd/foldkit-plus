@@ -293,6 +293,39 @@ const PinsSchema = Schema.Struct({
 
 const ModeSchema = Schema.Literals(['host', 'client'])
 
+const SentCommandSchema = Schema.Struct({
+  _tag: Schema.Literal('Sent'),
+  arm: Schema.String,
+  input: Schema.Unknown,
+  supplied: Schema.Record(Schema.String, Schema.Unknown),
+})
+
+const RejectedCommandSchema = Schema.Struct({
+  _tag: Schema.Literal('Rejected'),
+  arm: Schema.Option(Schema.String),
+})
+
+const ExactOutcomeSchema = Schema.Union([
+  Schema.TaggedStruct('Admitted', {
+    writes: Schema.Array(ObservedWrite),
+    emitted: Schema.Array(Schema.Unknown),
+  }),
+  Schema.TaggedStruct('Refused', { why: WhyWire }),
+]).pipe(Schema.toTaggedUnion('_tag'))
+
+const RejectedOutcomeSchema = Schema.TaggedStruct('Refused', { why: RejectedWhyWire })
+
+const RecordedEntrySchema = Schema.Union([
+  Schema.Struct({ command: SentCommandSchema, outcome: ExactOutcomeSchema }),
+  Schema.Struct({ command: RejectedCommandSchema, outcome: RejectedOutcomeSchema }),
+])
+
+/** A `Recorded` entry whose shape is checked and whose values are still encoded. */
+export type RecordedEntryWire = typeof RecordedEntrySchema.Type
+
+/** One entry of a `Recorded` history as its JSON holds it: its shape is checked, and its values are still encoded. */
+export const recordedEntryCodec = /* @__PURE__ */ Schema.toCodecJson(RecordedEntrySchema)
+
 /** A refusal pattern is a wire refusal with each field but the tag optional, so it is derived from `WhyWire`, never listed. */
 const WhyPatternSchema = Schema.Union(
   WhyWire.members.map(member =>
@@ -307,19 +340,34 @@ const WhyPatternSchema = Schema.Union(
   ),
 )
 
+const stateCodecCache = new WeakMap<SchemaAST.AST, Schema.Codec<unknown, unknown>>() // state: each state Schema's codec, built once; it dies with the Schema
+
+/** The codec a history and a journal write a state of `schema` with. */
+export const stateCodecOf = (
+  schema: Schema.Top,
+): Result.Result<Schema.Codec<unknown, unknown>, HistorySchemaError> => {
+  const cached = stateCodecCache.get(schema.ast)
+  if (cached !== undefined) return Result.succeed(cached)
+  return Result.map(buildHistoryValueCodec(schema, 'state'), base => {
+    const codec = withEscapes(base, SchemaAST.toType(schema.ast))
+    stateCodecCache.set(schema.ast, codec)
+    return codec
+  })
+}
+
 export const getMachineCodecs = (
   machine: AnyMachine,
 ): Result.Result<MachineCodecs, HistorySchemaError> => {
   const cached = machineCodecsCache.get(machine)
   if (cached !== undefined) return Result.succeed(cached)
 
-  const stateBase = buildHistoryValueCodec(machine.stateSchema, 'state')
-  if (Result.isFailure(stateBase)) return Result.fail(stateBase.failure)
+  const state = stateCodecOf(machine.stateSchema)
+  if (Result.isFailure(state)) return Result.fail(state.failure)
+  const stateCodec = state.success
 
   const flow = checkMachineSecretFlow(machine)
   if (Result.isFailure(flow)) return Result.fail(flow.failure)
 
-  const stateCodec = withEscapes(stateBase.success, SchemaAST.toType(machine.stateSchema.ast))
   const armCache = new Map<string, ArmCodecs>()
 
   const emptyStruct = Schema.Struct({})
@@ -387,33 +435,11 @@ export const getMachineCodecs = (
     return Result.succeed(built)
   }
 
-  const SentCommandSchema = Schema.Struct({
-    _tag: Schema.Literal('Sent'),
-    arm: Schema.String,
-    input: Schema.Unknown,
-    supplied: Schema.Record(Schema.String, Schema.Unknown),
-  })
-
   const RawCommandSchema = Schema.Struct({
     _tag: Schema.Literal('Raw'),
     message: Schema.Unknown,
     supplied: Schema.optionalKey(Schema.Unknown),
   })
-
-  const RejectedCommandSchema = Schema.Struct({
-    _tag: Schema.Literal('Rejected'),
-    arm: Schema.Option(Schema.String),
-  })
-
-  const ExactOutcomeSchema = Schema.Union([
-    Schema.TaggedStruct('Admitted', {
-      writes: Schema.Array(ObservedWrite),
-      emitted: Schema.Array(Schema.Unknown),
-    }),
-    Schema.TaggedStruct('Refused', { why: WhyWire }),
-  ]).pipe(Schema.toTaggedUnion('_tag'))
-
-  const RejectedOutcomeSchema = Schema.TaggedStruct('Refused', { why: RejectedWhyWire })
 
   const ExpectationSchema = Schema.Union([
     Schema.TaggedStruct('Exact', { outcome: ExactOutcomeSchema }),
@@ -439,12 +465,7 @@ export const getMachineCodecs = (
     pins: PinsSchema,
     previous: Schema.Option(Schema.String),
     start: stateCodec,
-    entries: Schema.Array(
-      Schema.Union([
-        Schema.Struct({ command: SentCommandSchema, outcome: ExactOutcomeSchema }),
-        Schema.Struct({ command: RejectedCommandSchema, outcome: RejectedOutcomeSchema }),
-      ]),
-    ),
+    entries: Schema.Array(RecordedEntrySchema),
   })
 
   const AuthoredSchema = Schema.TaggedStruct('Authored', {

@@ -51,7 +51,7 @@ export default [
     name: 'H4: skip Map sanitization in sanitizeWriteValue',
     edits: [
       {
-        file: '../src/historyEncode.ts',
+        file: '../src/historyEntryEncode.ts',
         find: `    if (value instanceof Map)`,
         replace: `    if (false && value instanceof Map)`,
       },

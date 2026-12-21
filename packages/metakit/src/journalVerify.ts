@@ -5,7 +5,8 @@
  */
 import { Effect, Match, Option, Redacted, Result, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
-import { astAtWritePath, hashAny } from './historyEncode.js'
+import { astAtWritePath } from './historyFlow.js'
+import { hashAny } from './historyEncode.js'
 import { childElementAst, childFieldAst, isNullOrRedacted, isRedactedAst } from './historyEscape.js'
 import { isValidWritePlace } from './historyFlow.js'
 import { buildHistoryValueCodec } from './historyRedact.js'

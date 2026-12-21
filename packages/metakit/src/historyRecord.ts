@@ -31,7 +31,7 @@ import { step as runTransitionStep } from './transitionRun.js'
 import type { Transition } from './transitionShape.js'
 import { Refused, Why, type StepResult } from './transitionStep.js'
 import { classFields } from './wholeCheckForms.js'
-import { sanitizeValue } from './historyEncode.js'
+import { sanitizeValue } from './historyEntryEncode.js'
 import { mergeUnionMatches, setOwnSafe } from './historyEscape.js'
 import { getMachineCodecs } from './historySchema.js'
 import {

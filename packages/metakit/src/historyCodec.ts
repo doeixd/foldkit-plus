@@ -5,21 +5,14 @@
 import { Effect, Match, Option, Result, Schema, SchemaAST, SchemaGetter, SchemaIssue } from 'effect'
 import { decodeExpr, decodeForSchema } from './artifactDecode.js'
 import { emptyRegistry } from './artifactRegistry.js'
-import { isClientArm } from './machineTypes.js'
 import type { Expr } from './path.js'
 import { collectRedactedPaths, nodeReadsRedacted } from './redactedFlow.js'
-import { isPlainRecord, type ObservedWrite } from './transitionObserveSchema.js'
+import { isPlainRecord } from './transitionObserveSchema.js'
 import type { Transition } from './transitionShape.js'
-import { encodeValue, writeValueAst } from './historyEncode.js'
+import { encodeValue } from './historyEncode.js'
+import { entryDecoders } from './historyEntryDecode.js'
 import { unescapeWireValue } from './historyEscape.js'
-import { isValidWritePlace } from './historyFlow.js'
-import {
-  decodeKeyedInsertWrite,
-  decodeWriteTargetValue,
-  getMachineCodecs,
-  postRedactedPaths,
-  validateJsonLimits,
-} from './historySchema.js'
+import { getMachineCodecs, postRedactedPaths, validateJsonLimits } from './historySchema.js'
 import {
   FORMAT,
   HistoryDecodeError,
@@ -33,11 +26,8 @@ import {
   type WitnessClaim,
 } from './historyTypes.js'
 import {
-  equalWhyWire,
   isPatternStopped,
-  isStepOneWhyWire,
   sameSegments,
-  stopWhyWire,
   stopWirePlaceAtRedacted,
   type WhyPattern,
 } from './historyWire.js'
@@ -112,20 +102,6 @@ const decodeCorePostExpr = (
   )
 }
 
-export const decodeWriteWire = (
-  stateAst: SchemaAST.AST,
-  w: ObservedWrite,
-): Result.Result<ObservedWrite, HistoryDecodeError> => {
-  if (w.kind === 'keyed-insert') return decodeKeyedInsertWrite(stateAst, w)
-  if (w.kind === 'path' || w.kind === 'membership' || w.kind === 'keyed-field') {
-    return Result.map(decodeWriteTargetValue(writeValueAst(stateAst, w), w.value), value => ({
-      ...w,
-      value,
-    }))
-  }
-  return Result.succeed(w)
-}
-
 /**
  * Decode an untrusted parsed/in-memory wire value into a validated `Decoded<M>`.
  * Shared single pipeline used by both `History.decode` and `History.schema(M)`.
@@ -160,178 +136,13 @@ const decodeParsed = <M extends AnyMachine>(
     )
 
     const stateAst = machine.stateSchema.ast
-    const validateWrites = (writes: ReadonlyArray<ObservedWrite>, entryIndex: number) =>
-      Effect.forEach(writes, w =>
-        isValidWritePlace(stateAst, w)
-          ? Effect.void
-          : Effect.fail(
-              new HistoryDecodeError({
-                phase: 'write-place',
-                detail: `entry ${entryIndex}: write place "${w.path.join('.')}" is not a valid place of the state Schema`,
-              }),
-            ),
-      )
-
-    const checkArmAllowed = (armTag: string, mode: 'host' | 'client', detailPrefix: string) =>
-      Effect.gen(function* () {
-        if (!Object.hasOwn(machine.transitions, armTag)) {
-          return yield* new HistoryDecodeError({
-            phase: 'schema',
-            detail: `${detailPrefix}: unknown arm "${armTag}"`,
-          })
-        }
-        if (mode === 'client' && !isClientArm(machine.transitions[armTag])) {
-          return yield* new HistoryDecodeError({
-            phase: 'schema',
-            detail: `${detailPrefix}: client-mode history cannot use non-client arm "${armTag}"`,
-          })
-        }
-      })
-
-    const decodeSent = (
-      cmd: {
-        readonly _tag: 'Sent'
-        readonly arm: string
-        readonly input: unknown
-        readonly supplied: unknown
-      },
-      mode: 'host' | 'client',
-      entryIndex: number,
-    ) =>
-      Effect.gen(function* () {
-        yield* checkArmAllowed(cmd.arm, mode, `entry ${entryIndex}`)
-        const ac = yield* Effect.fromResult(codecs.armCodec(cmd.arm))
-        const input = yield* Schema.decodeUnknownEffect(ac.input)(cmd.input, {
-          onExcessProperty: 'error',
-        }).pipe(
-          Effect.mapError(
-            () =>
-              new HistoryDecodeError({
-                phase: 'schema',
-                detail: `entry ${entryIndex} input does not match schema`,
-              }),
-          ),
-        )
-        const supplied = yield* Schema.decodeUnknownEffect(ac.supplied)(cmd.supplied, {
-          onExcessProperty: 'error',
-        }).pipe(
-          Effect.mapError(
-            () =>
-              new HistoryDecodeError({
-                phase: 'schema',
-                detail: `entry ${entryIndex} supplied does not match schema`,
-              }),
-          ),
-        )
-        return { _tag: 'Sent' as const, arm: cmd.arm, input, supplied }
-      })
-
-    const decodeEmittedList = (
-      armTag: Option.Option<string>,
-      rawEmitted: ReadonlyArray<unknown>,
-      entryIndex: number,
-      label: string,
-    ): Effect.Effect<ReadonlyArray<unknown>, HistoryDecodeError | HistorySchemaError> =>
-      Effect.gen(function* () {
-        if (Option.isSome(armTag)) {
-          const arm = Object.hasOwn(machine.transitions, armTag.value)
-            ? (machine.transitions[armTag.value] as Transition<unknown, unknown, unknown, unknown>)
-            : undefined
-          if (arm !== undefined && arm.emits.length === 0 && rawEmitted.length > 0) {
-            return yield* new HistoryDecodeError({
-              phase: 'schema',
-              detail: `entry ${entryIndex}: arm "${armTag.value}" declares no emits`,
-            })
-          }
-          const ac = yield* Effect.fromResult(codecs.armCodec(armTag.value))
-          if (Option.isSome(ac.emitted)) {
-            const emittedSchema = ac.emitted.value
-            return yield* Effect.forEach(rawEmitted, item =>
-              Schema.decodeUnknownEffect(emittedSchema)(item, {
-                onExcessProperty: 'error',
-              }).pipe(
-                Effect.mapError(
-                  () =>
-                    new HistoryDecodeError({
-                      phase: 'schema',
-                      detail: `entry ${entryIndex} ${label} does not match schema`,
-                    }),
-                ),
-              ),
-            )
-          }
-        }
-        const items: Array<unknown> = []
-        for (const item of rawEmitted) {
-          items.push(yield* Effect.fromResult(unescapeWireValue(item)))
-        }
-        return items
-      })
-
-    const decodeOutcome = (
-      outcome: Outcome<AnyMachine>,
-      armTag: Option.Option<string>,
-      entryIndex: number,
-      allowStepOneRefusal: boolean,
-    ): Effect.Effect<Outcome<AnyMachine>, HistoryDecodeError | HistorySchemaError> =>
-      Effect.gen(function* () {
-        if (outcome._tag === 'Refused') {
-          if (!allowStepOneRefusal && isStepOneWhyWire(outcome.why)) {
-            return yield* new HistoryDecodeError({
-              phase: 'schema',
-              detail: `entry ${entryIndex}: Sent entry cannot carry step-1 refusal "${outcome.why._tag}"`,
-            })
-          }
-          if (!equalWhyWire(outcome.why, stopWhyWire(outcome.why, stateAst))) {
-            return yield* new HistoryDecodeError({
-              phase: 'schema',
-              detail: `entry ${entryIndex}: refusal place is not stopped at redacted boundary`,
-            })
-          }
-          return outcome
-        }
-        yield* validateWrites(outcome.writes, entryIndex)
-        const decodedWrites: Array<ObservedWrite> = []
-        for (const w of outcome.writes) {
-          decodedWrites.push(yield* Effect.fromResult(decodeWriteWire(stateAst, w)))
-        }
-        const decodedEmitted = yield* decodeEmittedList(
-          armTag,
-          outcome.emitted,
-          entryIndex,
-          'emitted record',
-        )
-        return { _tag: 'Admitted' as const, writes: decodedWrites, emitted: decodedEmitted }
-      })
+    const { checkArmAllowed, decodeSent, decodeEmittedList, decodeOutcome, decodeRecorded } =
+      yield* entryDecoders(machine)
 
     const result = yield* Match.valueTags(wire, {
       Recorded: h =>
         Effect.gen(function* () {
-          const entries = []
-          for (let i = 0; i < h.entries.length; i++) {
-            const e = h.entries[i]!
-            switch (e.command._tag) {
-              case 'Rejected':
-                if (Option.isSome(e.command.arm)) {
-                  yield* checkArmAllowed(e.command.arm.value, h.mode, `entry ${i}`)
-                }
-                entries.push({ command: e.command, outcome: e.outcome })
-                break
-              case 'Sent': {
-                const command = yield* decodeSent(e.command, h.mode, i)
-                const outcome = yield* decodeOutcome(
-                  e.outcome as Outcome<AnyMachine>,
-                  Option.some(e.command.arm),
-                  i,
-                  false,
-                )
-                entries.push({ command, outcome })
-                break
-              }
-              default:
-                return e.command satisfies never
-            }
-          }
+          const entries = yield* Effect.forEach(h.entries, (e, i) => decodeRecorded(e, h.mode, i))
           return { ...h, entries }
         }),
       Authored: h =>

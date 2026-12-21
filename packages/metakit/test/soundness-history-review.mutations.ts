@@ -58,7 +58,7 @@ export default [
     name: 'H3: sanitizeValue recurses into atomic BigDecimal instead of returning it',
     edits: [
       {
-        file: '../src/historyEncode.ts',
+        file: '../src/historyEntryEncode.ts',
         find: `  if (value === null || typeof value !== 'object' || isAtomicBuiltin(value)) return value`,
         replace: `  if (value === null || typeof value !== 'object') return value`,
       },
@@ -233,7 +233,7 @@ export default [
     name: 'M2: sanitizeValue skips converting live Redacted to REDACTED_MARKER',
     edits: [
       {
-        file: '../src/historyEncode.ts',
+        file: '../src/historyEntryEncode.ts',
         find: `  if (Redacted.isRedacted(value)) return REDACTED_MARKER`,
         replace: `  if (false && Redacted.isRedacted(value)) return REDACTED_MARKER`,
       },
@@ -244,15 +244,15 @@ export default [
     name: 'M3: decode skips checkArmAllowed on Rejected entries',
     edits: [
       {
-        file: '../src/historyCodec.ts',
-        find: `              case 'Rejected':
-                if (Option.isSome(e.command.arm)) {
-                  yield* checkArmAllowed(e.command.arm.value, h.mode, \`entry \${i}\`)
-                }`,
-        replace: `              case 'Rejected':
-                if (false && Option.isSome(e.command.arm)) {
-                  yield* checkArmAllowed(e.command.arm.value, h.mode, \`entry \${i}\`)
-                }`,
+        file: '../src/historyEntryDecode.ts',
+        find: `          case 'Rejected':
+            if (Option.isSome(e.command.arm)) {
+              yield* checkArmAllowed(e.command.arm.value, mode, \`entry \${entryIndex}\`)
+            }`,
+        replace: `          case 'Rejected':
+            if (false && Option.isSome(e.command.arm)) {
+              yield* checkArmAllowed(e.command.arm.value, mode, \`entry \${entryIndex}\`)
+            }`,
       },
     ],
     tests,
@@ -261,7 +261,7 @@ export default [
     name: 'M3: decodeOutcome skips step-1 refusal check on Sent entries',
     edits: [
       {
-        file: '../src/historyCodec.ts',
+        file: '../src/historyEntryDecode.ts',
         find: `          if (!allowStepOneRefusal && isStepOneWhyWire(outcome.why)) {`,
         replace: `          if (false && !allowStepOneRefusal && isStepOneWhyWire(outcome.why)) {`,
       },
@@ -476,7 +476,7 @@ export default [
     name: 'Confirm-M2: sanitizeValue allows non-plain objects in Raw payloads',
     edits: [
       {
-        file: '../src/historyEncode.ts',
+        file: '../src/historyEntryEncode.ts',
         find: `    if (options.rejectNonPlain) {
       throw new Error('non-plain object cannot be wire-encoded')
     }`,
@@ -588,7 +588,7 @@ export default [
     name: 'Round2-M1a: sanitizeValue skips non-plain array subclass check',
     edits: [
       {
-        file: '../src/historyEncode.ts',
+        file: '../src/historyEntryEncode.ts',
         find: `      if (options.rejectNonPlain && Object.getPrototypeOf(value) !== Array.prototype) {`,
         replace: `      if (false && options.rejectNonPlain && Object.getPrototypeOf(value) !== Array.prototype) {`,
       },

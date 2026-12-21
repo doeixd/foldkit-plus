@@ -4,8 +4,10 @@
  */
 import { Effect, Match, Option, Result, Schema } from 'effect'
 import type { Digest, Hashable } from './hash.js'
-import { decode as decodeHistory, decodeWriteWire } from './historyCodec.js'
-import { encodeValue, encodeWriteWire } from './historyEncode.js'
+import { decode as decodeHistory } from './historyCodec.js'
+import { decodeWriteWire } from './historyEntryDecode.js'
+import { encodeValue } from './historyEncode.js'
+import { encodeWriteWire } from './historyEntryEncode.js'
 import { isValidWritePlace } from './historyFlow.js'
 import { getMachineCodecs, validateJsonLimits } from './historySchema.js'
 import {

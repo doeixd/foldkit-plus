@@ -500,6 +500,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'whether a check is only a length is asked through `isLengthCheck` (`passes/shapeSchema.ts`), the expression `ops/textChecks.ts` held itself, moved: every check answers as it did',
       },
+      {
+        version: '+prove@9 1',
+        hash: '996f0ddc4e81f82ec84740ea990e5859c256dc095b36766e90291473f6e2a2c4',
+        unchanged:
+          'the encoders and decoders of a state and of one entry are functions of their own, in `historyEntryEncode.ts` and `historyEntryDecode.ts`, which a history calls (row 301): the same text moved, and test/history-pinned-encoding.test.ts pins the bytes, taken before the move',
+      },
     ],
   },
   {
@@ -1399,7 +1405,13 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
   {
     id: 'codec-history',
     keys: 'a stored history: its wire format and content-hash domain',
-    files: ['historyTypes.ts', 'historyCodec.ts', 'historySchema.ts'],
+    files: [
+      'historyTypes.ts',
+      'historyCodec.ts',
+      'historyEntryDecode.ts',
+      'historyEntryEncode.ts',
+      'historySchema.ts',
+    ],
     sites: [
       'historyTypes.ts#metakit-history@',
       'historyTypes.ts#metakit/history@',
@@ -1445,6 +1457,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'History codec Round 2 confirm fixes (H1-H4, M1-M2, L1-L2): read-once expression/payload snapshots, mutable-builtin cloning on verified certificates, branch-correlated keyed write validation, array-subclass/non-array rejection, and keyField-matched union snapshot restoration leave the canonical finite wire format and 2-segment chain digests unchanged (pinned by Round2-L1)',
       },
+      {
+        version: 'metakit-history@1 metakit/history@1 1',
+        hash: '697a5c15cc01173daa4fa7cf540b24960ef956984e7b4f36c48caf7a03246f5a',
+        unchanged:
+          'the encoders and decoders of a state and of one entry are functions of their own, in `historyEntryEncode.ts` and `historyEntryDecode.ts`, which a history calls (row 301): the same text moved, and test/history-pinned-encoding.test.ts pins the bytes, taken before the move',
+      },
     ],
   },
   {
@@ -1456,6 +1474,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: "'metakit-journal@1' metakit-journal@1",
         hash: 'f0bb4a9d49dbd37806dc7b8bad0cf73073b5f7639f1b3f2c3fa9cad406f4fdd8',
+      },
+      {
+        version: "'metakit-journal@1' metakit-journal@1",
+        hash: '5ee2e2a3d51e1302d981347951a1c6088c498f3d3ba4a42e3a6ae5925ca40bad',
+        unchanged:
+          'the encoders and decoders of a state and of one entry are functions of their own, in `historyEntryEncode.ts` and `historyEntryDecode.ts`, which a history calls (row 301): the same text moved, and test/history-pinned-encoding.test.ts pins the bytes, taken before the move',
       },
     ],
   },

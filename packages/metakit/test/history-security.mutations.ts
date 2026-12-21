@@ -379,7 +379,7 @@ export default [
     name: 'Pass2-M2: decodeOutcome allows non-empty emitted on zero-emit arm',
     edits: [
       {
-        file: '../src/historyCodec.ts',
+        file: '../src/historyEntryDecode.ts',
         find: `          if (arm !== undefined && arm.emits.length === 0 && rawEmitted.length > 0) {`,
         replace: `          if (false && arm !== undefined && arm.emits.length === 0 && rawEmitted.length > 0) {`,
       },
