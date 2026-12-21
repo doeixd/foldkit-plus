@@ -54,7 +54,7 @@ export default [
     name: "a declared set's hold keeps the held set by identity",
     edits: [
       {
-        file: '../src/writeHolds.ts',
+        file: '../src/setHeld.ts',
         find: 'prev instanceof Set && sameStored(prev, next) ? prev : next',
         replace: 'prev instanceof Set && Object.is(prev, next) ? prev : next',
       },
@@ -65,7 +65,7 @@ export default [
     name: "a declared set's hold asks the language's equality, not the stored one",
     edits: [
       {
-        file: '../src/writeHolds.ts',
+        file: '../src/setHeld.ts',
         find: "import { sameStored } from './storedSame.js'",
         replace: "import { same as sameStored } from './nodeText.js'",
       },

@@ -901,6 +901,8 @@ describe('agreement between Machine.applyObserved and lowered/observed', () => {
     expect(externals).toEqual([])
     expect(inputs.sort()).toEqual([
       '<stdin>',
+      // The one marker of a key left out, shared with evaluation and `nodeKey` (#887, ce46bd8a2).
+      'src/absent.ts',
       // The key kernel's Effect-free half: a key's text and the refusal of two rows of one key (#900).
       'src/keyRow.ts',
       'src/keyedIndex.ts',

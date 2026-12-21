@@ -9,7 +9,8 @@ import * as Node from './node.js'
 import type { VariantTag } from './transitionShape.js'
 import { isPlainRecord } from './writeHoldRun.js'
 import { absenceKinds, isAbsentWrite } from './absenceWrite.js'
-import { HoldPlan, makeSetHold, type HoldPlanDescriptor } from './writeHolds.js'
+import { makeSetHold } from './setHeld.js'
+import { HoldPlan, type HoldPlanDescriptor } from './writeHolds.js'
 
 export interface KeyedConstructor {
   readonly keyed: (rows: ReadonlyArray<unknown>) => unknown

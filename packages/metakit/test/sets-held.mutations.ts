@@ -77,7 +77,7 @@ export default [
     name: "a declared set's hold does not rebuild a Set when Transition.step writes an array onto a declared or absent set",
     edits: [
       {
-        file: '../src/writeHolds.ts',
+        file: '../src/setHeld.ts',
         find: '    const next = Array.isArray(value) ? new Set(value) : value',
         replace: '    const next = value',
       },

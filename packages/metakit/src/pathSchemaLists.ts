@@ -92,6 +92,7 @@ export interface SetListInfo extends HeldSetAccess {
   readonly element: SchemaAST.AST
   readonly list: SchemaAST.Arrays
   readonly fromArray: (items: ReadonlyArray<unknown>) => unknown
+  readonly hold: (value: unknown, previous?: unknown) => unknown
 }
 
 export const setInfoOf = (ast: SchemaAST.AST): SetListInfo | undefined => {

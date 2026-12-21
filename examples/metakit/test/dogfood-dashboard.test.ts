@@ -1213,7 +1213,8 @@ describe('W11 Cold Build 7 — Derived Totals Dashboard', () => {
 
       sqlite.close()
       await pglite.close()
-    })
+      // PGlite startup and dual-dialect parity: ~2.7 s locally, past the 5 s default on CI's unit shard.
+    }, 30_000)
 
     it('matches reference across Compile.expr, Compile.transition, Compile.machine, Compile.source & LoweredObserved', () => {
       const compiledTotal = Compile.expr(ledgerTotalCentsBase)

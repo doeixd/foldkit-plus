@@ -33,6 +33,20 @@ const writeSet = (
   return empty ? stored : storeAt(segments, env, stored)
 }
 
+/**
+ * A declared set's hold (shared by `Sets.of`'s annotation for `writeHoldsOf`
+ * and by `writeHoldsCodec`'s wire hydration): a list is stored as a `Set`, and
+ * the held set is kept only when it is the set the write stores (`sameStored`),
+ * so a write that changes nothing returns what it was given.
+ */
+export const makeSetHold =
+  (): ((value: unknown, previous?: unknown) => unknown) =>
+  (value: unknown, previous?: unknown): unknown => {
+    const prev = readable(previous)
+    const next = Array.isArray(value) ? new Set(value) : value
+    return next instanceof Set && prev instanceof Set && sameStored(prev, next) ? prev : next
+  }
+
 /** The descriptor attached to a `Sets.of(Element)` declaration's `metakit/set` annotation. */
 export const setDeclaration = (element: SchemaAST.AST, list: SchemaAST.Arrays): SetListInfo => ({
   element,
@@ -40,4 +54,5 @@ export const setDeclaration = (element: SchemaAST.AST, list: SchemaAST.Arrays): 
   read: readSet,
   fromArray,
   write: writeSet,
+  hold: makeSetHold(),
 })

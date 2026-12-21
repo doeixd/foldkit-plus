@@ -95,6 +95,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a `Refusal`s reason is typed by the one list `RefusalReasons` (`refusalReasons.ts`), the same nine reasons it spelled as a union (#898): a type, no answer changes',
       },
+      {
+        version: '7',
+        hash: '138330da5fe0390b47c73fb327dac8ccd7463f61a590221fe576556c466b82e2',
+        unchanged:
+          '`makeSetHold` moved from `writeHolds.ts` to `setHeld.ts` and rides on `SetListInfo.hold` so non-Set pages drop `storedSame.ts` (Rule 27): the same hold function runs on every declared set, so no stored answer changes',
+      },
     ],
   },
   {
@@ -265,6 +271,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '10916c3fd2f2fd1f78d7337ea7c9068d34d9a1521b4b916695ba65c7255699fc',
         unchanged:
           'a `Refusal``s reason is typed by the one list `RefusalReasons`, the same nine reasons (#898); the provers` counterexample rule is unchanged: no stored answer changes',
+      },
+      {
+        version: '+prove@7 1',
+        hash: '79856bbcfcd5129353a0d04a74b203150e811f4a1f91e9febc4fd3699a5c3e43',
+        unchanged:
+          '`makeSetHold` moved from `writeHolds.ts` to `setHeld.ts` and rides on `SetListInfo.hold` so non-Set pages drop `storedSame.ts`: the same hold function runs, so no stored answer changes',
       },
     ],
   },
@@ -551,6 +563,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '`CheckingStages` moved to `writeStepOrder.ts`, which SQL already walks, and a node`s key reads the one `Absent`, the same stages and the same symbol (#889, #887): no SQL pass lowers differently',
       },
+      {
+        version: '2,2,2 2',
+        hash: '8688b5250127b9506720139f26b5d25213d3b52486ebb4e42a121e61d05ef15f',
+        unchanged:
+          '`makeSetHold` moved from `writeHolds.ts` to `setHeld.ts` and rides on `SetListInfo.hold`: no SQL pass calls it or lowers differently',
+      },
     ],
   },
   {
@@ -723,6 +741,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'b29b77b24dbe13dc8fe4b22f0b94766b19de9b63c1381b27c0ad59a2efb6a787',
         unchanged:
           '`CheckingStages` moved to `writeStepOrder.ts` and a node`s key reads the one `Absent`, the same stages and the same symbol (#889, #887): the write-check pass lowers as before',
+      },
+      {
+        version: '2',
+        hash: 'bae2e7f983413bba7f47f8535946db3604b143310598354d5c72defb106aa434',
+        unchanged:
+          '`makeSetHold` moved from `writeHolds.ts` to `setHeld.ts` and rides on `SetListInfo.hold`: the write-check pass lowers as before',
       },
     ],
   },

@@ -19,7 +19,6 @@ import {
   containsKeyedOrSet,
   HoldPlan,
   keyedPlacesPlan,
-  makeSetHold,
   makeWriteHolds,
   type Holds,
   type WriteHolds,
@@ -266,7 +265,7 @@ const valuePlanAt = (
       arrayMemberCount++
       listLikeMembers.push(
         HoldPlan.Set({
-          hold: makeSetHold(),
+          hold: set.value.hold,
           element: planAt(set.value.element, nextAncestors),
         }),
       )

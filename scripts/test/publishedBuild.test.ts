@@ -273,9 +273,11 @@ const ON_A_PAGE: ReadonlyArray<RegExp> = [
   /^(heldRead|nodeOrder)$/,
   // `portable` (whether text holds a NUL or a lone surrogate) was `nodeText` and `nodeOps` code
   // until 94e2a29a8 (#899) made it the one leaf every reader asks; `plainOption` (the one
-  // recogniser of a plain Option) was `loweredOption` and `heldRead` code until 4c8a7684e (#903).
-  // Both import nothing of Effect, and the evaluator a page keeps calls them.
-  /^(portable|plainOption)$/,
+  // recogniser of a plain Option) was `loweredOption` and `heldRead` code until 4c8a7684e (#903);
+  // `absent` (the `Absent` symbol for a key left out) was tested inline in `nodeKey` and
+  // `loweredBase` until ce46bd8a2 (#887) read the one leaf. None imports Effect, and the evaluator
+  // a page keeps calls them.
+  /^(absent|portable|plainOption)$/,
   // A list operand's Schema, read by the judge, the folds and `Arr.with` (fb87ef9b1), joined over a
   // conditional's branches (`schemaJoin`); the hold-plan compiler stays off the page.
   /^(nodeListAst|schemaJoin)$/,

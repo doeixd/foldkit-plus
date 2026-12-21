@@ -24,7 +24,6 @@ import { FieldHoldKey } from './nodeKey.js'
 import { isTable, readerOf } from './loweredTable.js'
 import { isHeldList, readable, readAt } from './pathStore.js'
 import { ownKeys } from './platform.js'
-import { sameStored } from './storedSame.js'
 import type { VariantTag } from './transitionShape.js'
 import { isPlainRecord, type FieldHoldMeta, type Holds, type WriteHolds } from './writeHoldRun.js'
 
@@ -697,19 +696,6 @@ export const makeWriteHolds = (plan: HoldPlan): WriteHolds => ({
     applyHoldPlan(value, plan, previous, state, false, absent ?? false),
   shift: prefix => makeWriteHolds(shiftHoldPlan(plan, prefix)),
 })
-
-/**
- * A declared set's hold (imports neither `ops/set` nor `setHeld`): a list is
- * stored as a `Set`, and the held set is kept when it is the set the write
- * stores (`sameStored`), so a write that changes nothing returns what it was given.
- */
-export const makeSetHold =
-  (): ((value: unknown, previous?: unknown) => unknown) =>
-  (value: unknown, previous?: unknown): unknown => {
-    const prev = readable(previous)
-    const next = Array.isArray(value) ? new Set(value) : value
-    return next instanceof Set && prev instanceof Set && sameStored(prev, next) ? prev : next
-  }
 
 /** Canonical JSON-portable description of a `HoldPlan`, for `Node.key`, `Artifact.fingerprint`, and wire round-trip. */
 export type HoldPlanDescriptor =
