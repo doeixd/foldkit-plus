@@ -195,3 +195,44 @@ test.each(['ops/judge.ts', 'ops/residualize.ts', 'ops/laws.ts'])(
     expect(reached.filter(file => readers.has(file))).toEqual([])
   },
 )
+
+// Row 299 / W12 item 81: `tla` and `test/support/machineToTla` are strictly
+// dev/test-only formal verification tools and must never enter `packages/metakit/src/`.
+const bannedTlaSpecifier = /^(?:tla(?:\/|$)|.*machineToTla(?:\.[jt]s)?$)/
+
+const collectSpecifiers = (source: ts.SourceFile): ReadonlyArray<string> => {
+  const found: Array<string> = []
+  const visit = (node: ts.Node) => {
+    if (
+      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+      node.moduleSpecifier !== undefined &&
+      ts.isStringLiteralLike(node.moduleSpecifier)
+    ) {
+      found.push(node.moduleSpecifier.text)
+    } else if (
+      ts.isCallExpression(node) &&
+      node.arguments.length >= 1 &&
+      ts.isStringLiteralLike(node.arguments[0]!) &&
+      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isIdentifier(node.expression) && node.expression.text === 'require'))
+    ) {
+      found.push(node.arguments[0]!.text)
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return found
+}
+
+test('no MetaKit source module imports tla, tla/*, or machineToTla (static or dynamic)', () => {
+  const offenders: Array<string> = []
+  for (const [file, source] of loadSources()) {
+    const text = source.text
+    const parsed =
+      text === source.text ? source : ts.createSourceFile(file, text, ts.ScriptTarget.ESNext, true)
+    for (const spec of collectSpecifiers(parsed)) {
+      if (bannedTlaSpecifier.test(spec)) offenders.push(`${file} -> ${spec}`)
+    }
+  }
+  expect(offenders).toEqual([])
+})

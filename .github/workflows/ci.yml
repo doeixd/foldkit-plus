@@ -112,6 +112,9 @@ jobs:
       # themselves are too slow for CI, and a spec that rots runs nothing.
       - run: pnpm mutate:check
 
+      # TLA+ models, TLAPS unbounded proofs, and designated mutants (row 299, W12 item 81).
+      - run: pnpm tla:check
+
   # The rules gate over the whole tree (`pnpm rules --all`, W12 item 77): every
   # check that enforces a plan rule, the messages of the pushed commits, and the
   # quarantine (`scripts/rules-quarantine.json`), whose closed issues fail it.

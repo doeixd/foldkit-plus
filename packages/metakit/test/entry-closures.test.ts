@@ -5,8 +5,15 @@ import { build } from 'esbuild'
 import { expect, it } from 'vitest'
 
 const packageDir = new URL('../', import.meta.url)
-const manifest: { readonly exports: Readonly<Record<string, { 'foldkit-plus:source': string }>> } =
-  JSON.parse(readFileSync(new URL('package.json', packageDir), 'utf8'))
+const manifest: {
+  readonly exports: Readonly<Record<string, { 'foldkit-plus:source': string }>>
+  readonly dependencies?: Readonly<Record<string, string>>
+  readonly peerDependencies?: Readonly<Record<string, string>>
+  readonly optionalDependencies?: Readonly<Record<string, string>>
+  readonly devDependencies?: Readonly<Record<string, string>>
+} = JSON.parse(readFileSync(new URL('package.json', packageDir), 'utf8'))
+
+const bannedTla = /^(?:tla(?:\/|$)|.*machineToTla(?:\.ts)?$)/
 
 const sql =
   /^(?:sql|sqlLowering|sqlPieces|sqlShapes|sqlBuilders|sqlRefusal|sqlOperandKinds|sqlRelatedRows|sqlOperators|sqlHas|sqlIntegerDivision|sqlKeyed|sqlRender|operationSql|aggregatesSql|drizzle|language\/sql)\.ts$/
@@ -202,6 +209,21 @@ it('covers every MetaKit export', () => {
   expect(entries.map(({ entry }) => entry).sort()).toEqual(Object.keys(manifest.exports).sort())
 })
 
+it('never lists tla in MetaKit package manifests', () => {
+  for (const field of [
+    'dependencies',
+    'peerDependencies',
+    'optionalDependencies',
+    'devDependencies',
+  ] as const) {
+    const deps = Object.keys(manifest[field] ?? {})
+    expect(
+      deps.filter(name => bannedTla.test(name)),
+      `packages/metakit/package.json ${field}`,
+    ).toEqual([])
+  }
+})
+
 it.each(entries)(
   '$entry stays within its documented import boundary',
   async ({ entry, excludes }) => {
@@ -216,7 +238,8 @@ it.each(entries)(
       platform: 'browser',
       conditions: ['foldkit-plus:source'],
       // `vite` and Node's modules: only the build step (`./vite`) imports them; `vitest` only `./vitest`.
-      external: ['effect', 'drizzle-orm', 'z3-solver', 'vite', 'vitest', 'node:*'],
+      // `tla` / `tla/*` stay external so any leaked import surfaces explicitly in `closure` and fails.
+      external: ['effect', 'drizzle-orm', 'z3-solver', 'vite', 'vitest', 'node:*', 'tla', 'tla/*'],
       // Check the entry's whole runtime closure, including code a caller could shake out.
       treeShaking: false,
     })
@@ -229,6 +252,10 @@ it.each(entries)(
       ...externals.map(({ path }) => path),
     ])
     expect([...closure].filter(path => excludes.some(pattern => pattern.test(path)))).toEqual([])
+    expect(
+      [...closure].filter(path => bannedTla.test(path)),
+      `${entry} must never import tla or test/support/machineToTla`,
+    ).toEqual([])
     if (entry !== './vitest') expect([...closure].filter(path => /^vitest/.test(path))).toEqual([])
 
     if (entry === './prove' || entry === './conformance' || entry === './tooling/verify') {

@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "tlaVersion": "0.0.24",
+  "models": [
+    {
+      "id": "EvidenceCache",
+      "module": "EvidenceCache.tla",
+      "config": "EvidenceCache.cfg",
+      "checkDeadlock": false,
+      "minDistinctStates": 10,
+      "maxDistinctStates": 1000,
+      "maxWallMs": 15000,
+      "requiredActions": [
+        "BuildRequest",
+        "CallerMutatesOptions",
+        "VersionBump",
+        "RunPending",
+        "LiveRefutation"
+      ],
+      "mutants": [
+        {
+          "id": "EvidenceCacheStaleKey",
+          "module": "mutants/EvidenceCacheStaleKey.tla",
+          "config": "EvidenceCache.cfg",
+          "expectedStatus": "invariant-violation",
+          "expectedViolation": "NoPoisonedCache",
+          "maxWallMs": 15000
+        }
+      ]
+    }
+  ],
+  "proofs": [
+    {
+      "id": "EvidenceCacheProof",
+      "module": "proofs/EvidenceCacheProof.tla",
+      "minObligations": 8,
+      "allowTrivial": true,
+      "maxWallMs": 15000,
+      "mutants": [
+        {
+          "id": "EvidenceCacheProofBroken",
+          "module": "proofs/mutants/EvidenceCacheProofBroken.tla",
+          "minUnproved": 1,
+          "maxWallMs": 15000
+        }
+      ]
+    }
+  ]
+}
