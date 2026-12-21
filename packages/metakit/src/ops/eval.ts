@@ -8,6 +8,7 @@
  * evaluating an expression never pulls unused operators into a bundle.
  */
 import { Option } from 'effect'
+import { toLogicalValue, wellFormed } from '../logicalDomain.js'
 import * as Node from '../node.js'
 import { readHeld, readValue } from '../nodeText.js'
 import { formAt, heldAt } from '../heldRead.js'
@@ -33,7 +34,7 @@ import { formatValue } from './format.js'
 
 export const normalizeRead = (value: unknown): unknown => (Object.is(value, -0) ? 0 : value)
 
-/** What a literal or an `Opaque` node's result reads as: `undefined` is null, `-0` is 0. */
+/** What a literal node's value reads as: `undefined` is null, `-0` is 0. */
 export const valueOf = (value: unknown): unknown =>
   value === undefined ? null : normalizeRead(value)
 
@@ -157,8 +158,12 @@ export const readSegment = (
     return list.whole ? Option.getOrNull(rowAtSegment(list, segment)) : partialList()
   }
   if (value === null || value === undefined || typeof value !== 'object') return null
-  if (reads === undefined)
-    return Object.hasOwn(value, segment) ? (value as Record<string, unknown>)[segment] : null
+  if (reads === undefined) {
+    const desc = descriptorOf(value, segment)
+    if (desc === undefined || !desc.enumerable) return null
+    if (!hasOwn(desc, 'value')) return unreadable(new Stop([], undefined))
+    return desc.value
+  }
   const read = fieldOnce<unknown>(value, segment, reads)
   if (read === undefined) return null
   return isStop<unknown>(read) ? unreadable(read) : read.value
@@ -173,7 +178,7 @@ export const readSegment = (
  * value read is walked whole, but the list a fold takes its rows from
  * (`rows`), whose positions alone are read.
  */
-export const readSegments = (
+const readSegmentsRaw = (
   env: unknown,
   segments: ReadonlyArray<string>,
   reads?: Copying,
@@ -194,6 +199,19 @@ export const readSegments = (
   return listFlag && !(leaf as import('../pathStore.js').HeldList).whole
     ? partialList()
     : readValue(leaf)
+}
+
+export const readSegments = (
+  env: unknown,
+  segments: ReadonlyArray<string>,
+  reads?: Copying,
+  forms?: ReadonlyArray<Node.HeldRead>,
+  rows = false,
+): unknown => {
+  const raw = readSegmentsRaw(env, segments, reads, forms, rows)
+  if (Node.isRefusal(raw)) return raw
+  if (forms === undefined && !rows) return toLogicalValue(raw, 'path')
+  return typeof raw === 'string' ? wellFormed(raw) : raw
 }
 
 /** Keep the NUL screen for arrays whose elements refer back to them. */
@@ -350,10 +368,12 @@ const evalRead = (
       return 'arm' in taken ? evalRead(taken.arm, env, foreign, reads, opaqueEnv) : taken.value
     },
     Opaque: ({ run }) =>
-      valueOf(
+      toLogicalValue(
         run(opaqueEnv !== undefined ? opaqueEnv(env, reads) : env, foreign, (body, at) =>
           evalRead(body, at, foreign, reads, opaqueEnv),
         ),
+        'opaque',
+        { allowAbsent: true },
       ),
     Rows: rows => {
       const unknown = Node.unknownFold(rows)

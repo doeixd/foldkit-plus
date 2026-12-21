@@ -3,6 +3,7 @@
  * accepting either an `Expr<Env, A>` or a plain literal `A` at call sites.
  */
 import { Equal, Hash, Inspectable, Pipeable, type Schema } from 'effect'
+import { isCanonicalArrayIndex, wellFormed } from '../logicalDomain.js'
 import * as Node from '../node.js'
 import { ExprTypeId, type Expr, type Path } from '../path.js'
 
@@ -172,13 +173,29 @@ const outsideDomain = (value: unknown, ancestors: ReadonlySet<object> = new Set(
   let worst: 0 | 1 | 2 = 0
   if (isArray) for (let i = 0; i < value.length; i++) if (!Object.hasOwn(value, i)) worst = 1
   const inside = new Set(ancestors).add(value)
-  // Descriptors, not reads: an accessor is outside the domain and is never run; a symbol key holds no value a reader reaches.
+  const normalizedKeys = isArray ? undefined : new Set<string>()
+  // Descriptors, not reads: an accessor is outside the domain and is never run; a symbol key or non-enumerable property holds no value a reader reaches.
   for (const key of Reflect.ownKeys(value)) {
     if (isArray && key === 'length') continue
     const descriptor =
       typeof key === 'symbol' ? undefined : Object.getOwnPropertyDescriptor(value, key)!
+    if (typeof key === 'string') {
+      if (isArray && !isCanonicalArrayIndex(key, value.length)) {
+        if (worst < 1) worst = 1
+        continue
+      }
+      if (normalizedKeys !== undefined && descriptor !== undefined && descriptor.enumerable) {
+        const cleanKey = wellFormed(key)
+        if (normalizedKeys.has(cleanKey)) {
+          throw new Error(
+            '[metakit] a literal record must not hold distinct keys that normalize to the same well-formed text',
+          )
+        }
+        normalizedKeys.add(cleanKey)
+      }
+    }
     const here =
-      descriptor !== undefined && 'value' in descriptor
+      descriptor !== undefined && 'value' in descriptor && descriptor.enumerable
         ? outsideDomain(descriptor.value, inside)
         : 1
     if (here === 2) return 2

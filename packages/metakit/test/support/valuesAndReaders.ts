@@ -299,6 +299,7 @@ export const roles = {
   'loadableStore.ts': 'reader',
   'loadableWrite.ts': 'reader',
   'loadables.ts': 'reader',
+  'logicalDomain.ts': 'shared',
   // What a lowered step calls on a page: each operator's answer as a plain function, importing nothing.
   'lowered.ts': 'reader',
   'loweredBase.ts': 'reader',
@@ -318,7 +319,8 @@ export const roles = {
   'loweredWritten.ts': 'reader',
   'loweredWrittenCheck.ts': 'reader',
   'loweredCopy.ts': 'reader',
-  'loweredOption.ts': 'reader',
+  // Pure leaf recognising genuine Effect `Option`s (`effectOption`), shared by readers and `logicalDomain.ts`.
+  'loweredOption.ts': 'shared',
   'loweredWrittenTable.ts': 'reader',
   'machine.ts': 'entry',
   'machineEach.ts': 'value',

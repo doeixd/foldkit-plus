@@ -6,6 +6,7 @@
  * implementation is passed in, never imported.
  */
 import { Option } from 'effect'
+import { toLogicalValue, wellFormed } from '../logicalDomain.js'
 import { readOptionResult, resolveForeignEntry } from '../readerOptions.js'
 import * as Node from '../node.js'
 import { isHeldList } from '../pathStore.js'
@@ -147,6 +148,10 @@ export const applyForeign = (
     }
     if (result === null || result === undefined) return null
     if (Node.isRefusal(result)) return result
+    if (op.result === undefined) {
+      result = toLogicalValue(result, op.id)
+      if (result === null || Node.isRefusal(result)) return result
+    }
     if (kindOfValue(result) !== op.returns) return Node.illTyped(op.id, `a ${op.returns}`, result)
     if (typeof result === 'number' && !Number.isFinite(result)) {
       return new Node.Refusal({ reason: 'non-finite', at: op.id, detail: `gave ${result}` })
@@ -164,6 +169,7 @@ export const applyForeign = (
         detail: `${name}: the implementation gave ${String(result)}, outside its result Schema (${op.checkResult.issue(result)})`,
       })
     }
+    if (typeof result === 'string') result = wellFormed(result)
     return Node.holdsNul([result]) ? Node.unportable(op.id) : Object.is(result, -0) ? 0 : result
   })
 }

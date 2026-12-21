@@ -200,10 +200,12 @@ export default [
   mutation(
     'H10: evalNode Opaque skips normalizeRead',
     'ops/eval.ts',
-    `      valueOf(
+    `      toLogicalValue(
         run(opaqueEnv !== undefined ? opaqueEnv(env, reads) : env, foreign, (body, at) =>
           evalRead(body, at, foreign, reads, opaqueEnv),
         ),
+        'opaque',
+        { allowAbsent: true },
       ),`,
     `      run(opaqueEnv !== undefined ? opaqueEnv(env, reads) : env, foreign, (body, at) =>
         evalRead(body, at, foreign, reads, opaqueEnv),

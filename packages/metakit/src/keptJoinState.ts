@@ -39,6 +39,7 @@ const readJoinPart = (row: unknown, field: string, at: string): JoinKey => {
   // an `Option`'s value, null for a none or a missing field.
   const raw = readSegments(row, [field])
   if (raw === null) return Result.succeed(null)
+  if (Node.isRefusal(raw)) return Result.fail(raw)
   const refused = Node.refusedForEquality(at, raw)
   if (refused !== undefined) return Result.fail(refused)
   if (typeof raw === 'string') return Result.succeed(Node.wellFormed(raw))

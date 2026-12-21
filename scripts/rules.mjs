@@ -283,6 +283,10 @@ export const checks = {
     also: 'row 298 / W12 item 80 (a): closed transition obligation algebra with no ad-hoc Transition spreads outside transitionPreserve.ts',
     ...census(`${metakit}test/transition-algebra-census.test.ts`, metakitSrcOr()),
   },
+  'census:str-surrogate': {
+    also: 'row 296 (#904, Decision 4): dynamic str.* surrogate well-formedness & congruence census',
+    ...census(`${metakit}test/str-surrogate-census.test.ts`, metakitSrcOr()),
+  },
 }
 
 /** The test files a census check runs (most run their one file). */

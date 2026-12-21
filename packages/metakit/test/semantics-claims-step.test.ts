@@ -773,11 +773,10 @@ describe('§7 the profile metakit/safe-int-k3@1', () => {
       expect(problem(literals, 'c')).toBe(true)
     })
 
-    it('MetaKit itself is wider: a path read gives back a NUL or a lone surrogate unchanged', () => {
+    it('MetaKit itself is wider on NUL, while normalizing lone surrogates to U+FFFD at ingress', () => {
       const { s } = Path.forEnv({ s: Schema.String })
-      for (const text of ['a\u0000', '\uD800']) {
-        expect(Expr.evaluate(s, { s: text })).toBe(text)
-      }
+      expect(Expr.evaluate(s, { s: 'a\u0000' })).toBe('a\u0000')
+      expect(Expr.evaluate(s, { s: '\uD800' })).toBe('\uFFFD')
     })
 
     it('a text literal holding a NUL or a lone surrogate is refused when the bundle is written', async () => {

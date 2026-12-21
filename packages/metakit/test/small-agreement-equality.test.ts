@@ -94,18 +94,6 @@ const known: ReadonlyArray<Known> = [
           found.reader === 'congruence' &&
           found.label === 'rec.make | field hold metadata ~ plain field list',
       },
-      {
-        name: 'rec.get tells a lone surrogate key apart from U+FFFD, which the kernel equates (H3)',
-        is: found =>
-          found.reader === 'congruence' &&
-          /^rec\.get \| (lone|trailing) surrogate ~ U\+FFFD$/.test(found.label),
-      },
-      {
-        name: 'rec.get reads a non-enumerable own property that the kernel ignores (H3)',
-        is: found =>
-          found.reader === 'congruence' &&
-          found.label === 'rec.get | record with non-enumerable prop ~ empty record',
-      },
 
       // Law 2: Answers are logical (independent oracle across all readers, operators and ingress)
       {
@@ -164,12 +152,6 @@ const known: ReadonlyArray<Known> = [
         is: found =>
           found.reader === 'answers are logical: operators' &&
           /^(rec\.make|arr\.append): .* is an Effect Option$/.test(found.label),
-      },
-      {
-        name: 'Expr.lit accepts a record with a non-enumerable own property (H3)',
-        is: found =>
-          found.reader === 'answers are logical: ingress' &&
-          found.label === 'Expr.lit accepts a record with a non-enumerable own property',
       },
 
       // Law 3: A whole value reads as its parts (records, list positions, keyed rows)

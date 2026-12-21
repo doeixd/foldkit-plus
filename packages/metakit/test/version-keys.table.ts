@@ -119,6 +119,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'can.ts confirm fixes: reader-option snapshotting moved from `copyWalk.ts` into `readerOptions.ts` (zero casts over live caller objects), `Copying` traversal threaded explicitly instead of ambient `activeRead`, and `Opaque`/hostile-proxy guards hardened; on `covers`-admitted environments and well-formed options, no stored answer changes',
       },
+      {
+        version: '8',
+        hash: '773bbf9f8e9b9b4f6521f559b93cc0a22297e1a59d76f25928df398c99d75b3d',
+      },
     ],
   },
   {
@@ -390,6 +394,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'W12 item 80 (a) closed transition algebra & Wave 1 Round 2 closure: sealing `RecordedAdmission` in `transitionRecorded.ts`, routing transforms through `transitionPreserve.ts`, and removing duplicate `written.copy` / `parentKeeps` shortcuts in `Machine.each` leave solver encodings and kept proofs over `covers`-admitted inputs unchanged',
       },
+      {
+        version: '+prove@8 1',
+        hash: 'e4687a1382501593caff274f2d8c01b3005584e482aa8e097824b7cdbe01ef25',
+        unchanged:
+          'EVALUATION_VERSION 8 (row 296 Step 2, #904) is part of every kept proof`s key (`proofKey`), so every proof kept before is retired by it; the prover`s own solver encodings did not change',
+      },
     ],
   },
   {
@@ -619,6 +629,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'W12 item 80 (a) closed transition algebra & Wave 1 Round 2 closure: sealing `RecordedAdmission` and routing transition transforms through `transitionPreserve.ts` leave lowered JavaScript output unchanged',
       },
+      {
+        version: '2,4,2,3,2 metakit/lowered@3 metakit/lowered-structured@2 3',
+        hash: 'd31e17a2c5e29e1d89a8170f30cbde1f785e3f6905bcb5f9e8f61bf96ee646c3',
+        unchanged:
+          'EVALUATION_VERSION 8 (row 296 Step 2, #904) is part of every target identity (`Target.identity`), so every JS lowering kept before is retired by it; the JS pass modules themselves did not change',
+      },
     ],
   },
   {
@@ -809,6 +825,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'W12 item 80 (a) closed transition algebra & Wave 1 Round 2 closure: sealed `RecordedAdmission` and `transitionPreserve.ts` transforms do not change SQL lowering',
       },
+      {
+        version: '2,2,2 2',
+        hash: 'c89b3491dc75d0d833f9cf5af1fb8d8ec458fa2309727eee2245f69ea3ba03fd',
+        unchanged:
+          'EVALUATION_VERSION 8 (row 296 Step 2, #904) is part of every target identity (`Target.identity`), so every SQL lowering kept before is retired by it; the SQL pass modules themselves did not change',
+      },
     ],
   },
   {
@@ -904,6 +926,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '57c85197b3820c27e63ae629b76dc505e76a0129018ac39fb1d67761b5f45394',
         unchanged:
           'W12 item 80 (a) closed transition algebra & Wave 1 Round 2 closure: sealing `RecordedAdmission` and consolidating `transitionPreserve.ts` transforms do not change rewrite-pass output',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: '7179234e8c26e5d34ceb9fe1d8b00fffe0b5d398018898af474b78249dc31c72',
+        unchanged:
+          'EVALUATION_VERSION 8 (row 296 Step 2, #904) is part of every target identity (`Target.identity`), so every rewrite output kept before is retired by it; the rewrite passes themselves did not change',
       },
     ],
   },
@@ -1065,6 +1093,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'e0a62a451edb70727c6da96eb4af35bdea085ff87de579e40ef3ef4313f05c50',
         unchanged:
           'W12 item 80 (a) closed transition algebra & Wave 1 Round 2 closure: sealing `RecordedAdmission` and routing transition transforms through `transitionPreserve.ts` do not change the write-check pass',
+      },
+      {
+        version: '2',
+        hash: '9d51aa7b272ac44472f9cf3d19aa5815ccd967e4069bebdf6132f15c27e16905',
+        unchanged:
+          'EVALUATION_VERSION 8 (row 296 Step 2, #904) is part of every target identity (`Target.identity`), so every write-check lowering kept before is retired by it; the write-check pass itself did not change',
       },
     ],
   },

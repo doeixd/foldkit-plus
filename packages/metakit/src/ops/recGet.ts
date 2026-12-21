@@ -5,6 +5,7 @@
  */
 import { Function, Option } from 'effect'
 import { declaredFieldOf } from '../fieldSelector.js'
+import { readOwnEnumerableField } from '../logicalDomain.js'
 import * as Node from '../node.js'
 import { readHeld } from '../nodeText.js'
 import type * as Path from '../path.js'
@@ -36,7 +37,9 @@ export const getOp: Node.Op<'rec.get'> = {
   evaluate: ([record, fieldName]) => {
     if (!isPlainObject(record)) return Node.illTyped('rec.get', 'a record', record)
     if (typeof fieldName !== 'string') return Node.illTyped('rec.get', 'a field name', fieldName)
-    const raw: unknown = Object.hasOwn(record, fieldName) ? record[fieldName] : null
+    const lookedUp = readOwnEnumerableField(record, fieldName, 'rec.get')
+    if (!lookedUp.ok) return lookedUp.refusal
+    const raw: unknown = lookedUp.value
     return readHeld(raw)
   },
   properties: {},

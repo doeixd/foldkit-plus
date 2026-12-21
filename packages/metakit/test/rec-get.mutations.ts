@@ -28,12 +28,12 @@ export default [
     tests,
   },
   {
-    name: 'Rec.getOpreads inherited prototype properties instead of Object.hasOwn',
+    name: 'Rec.getOpreads inherited prototype properties instead of own enumerable lookup',
     edits: [
       {
         file: '../src/ops/recGet.ts',
-        find: `const raw: unknown = Object.hasOwn(record, fieldName) ? record[fieldName] : null`,
-        replace: `const raw: unknown = (record as Record<string, unknown>)[fieldName] ?? null`,
+        find: `    const lookedUp = readOwnEnumerableField(record, fieldName, 'rec.get')\n    if (!lookedUp.ok) return lookedUp.refusal\n    const raw: unknown = lookedUp.value`,
+        replace: `    const raw: unknown = (record as Record<string, unknown>)[fieldName] ?? null`,
       },
     ],
     tests,
