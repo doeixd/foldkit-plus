@@ -238,6 +238,15 @@ export default [
     edits: [{ file: './seams-map.test.ts', find: sourcesAnchor, replace: plant(file, copy) }],
     tests,
   })),
+  // #904: a new operator that reads storage by the runtime shape of its operand.
+  ...[
+    ['ops/str.ts', 'export const unwrapped = (v: unknown) => readHeld(v)'],
+    ['ops/optOps.ts', 'export const opened = (v: unknown) => readable(v)'],
+  ].map(([file, copy]) => ({
+    name: `read forms: a storage read by runtime shape planted in the operator module ${file} is caught`,
+    edits: [{ file: './seams-map.test.ts', find: sourcesAnchor, replace: plant(file!, copy!) }],
+    tests,
+  })),
   {
     name: 'key identity: the compiled step dropping the kernel scalar key is caught',
     edits: [

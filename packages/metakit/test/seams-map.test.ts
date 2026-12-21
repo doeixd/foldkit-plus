@@ -654,6 +654,13 @@ const detectors: Readonly<Record<string, ReadonlyArray<Detector>>> = {
             callsWithin(node, 'nodeListAst'),
         ),
     },
+    {
+      what: 'an operator module that reads storage by its runtime shape (a `readHeld` or `readable` call in a module that defines a `Node.Op`)',
+      finds: source =>
+        mentions(source, /\bNode\.Op</) &&
+        mentions(source, /\b(readHeld|readable)\(/) &&
+        some(source, node => calls(node, 'readHeld') || calls(node, 'readable')),
+    },
   ],
   'Refusal and its order': [
     {
@@ -1099,6 +1106,10 @@ describe('the seam map', () => {
     [forms, 1, false, 'const p = Node.Path({ segments: [], ast: Option.none() })'],
     [forms, 2, true, 'const keep = (op, args) => readsArgNodes(op) && nodeListAst(args[0])'],
     [forms, 2, false, 'const keep = (op, args) => readsArgNodes(op)'],
+    [forms, 3, true, "export const op: Node.Op<'x.y'> = { evaluate: ([v]) => readHeld(v) }"],
+    [forms, 3, true, "export const op: Node.Op<'x.y'> = { evaluate: ([v]) => readable(v) }"],
+    [forms, 3, false, 'export const read = (v: unknown) => readHeld(v)'],
+    [forms, 3, false, "export const op: Node.Op<'x.y'> = { evaluate: ([v]) => v }"],
     [refusal, 0, true, "type W = {_tag: 'Invalid'} | {_tag: 'Evaluation'} | {_tag: 'Unavailable'}"],
     [refusal, 0, true, 'type W = { Invalid: {}; Evaluation: {}; GuardRefused: {} }'],
     [refusal, 0, true, "const W = [T('Invalid', {}), T('Evaluation', {}), T('Unavailable', {})]"],
