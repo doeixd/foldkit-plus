@@ -4,11 +4,23 @@
  * Slots.
  */
 import { Input } from 'foldkit-form'
+import type { SlotView } from 'foldkit-mixins'
 import type { Html, HtmlBuilder } from 'foldkit/html'
-import type { FieldAttrs, Option, RenderContext, Renderer } from './index.js'
+import type { FieldAttrs, Option, RenderContext } from './index.js'
+
+/**
+ * What a shipped renderer reads of its context: a builder for each Slot, whichever component's
+ * Slots it was built over, so `/ui` can hand it another's. A builder's `lazy` draws with its own
+ * component's Slots, so one of another's is no `FieldSlots` builder.
+ */
+type PlainContext<Message> = Omit<RenderContext<Message>, 'slots'> & {
+  readonly slots: {
+    readonly [Slot in keyof RenderContext<Message>['slots']]: SlotView.SlotBuilder<Message>
+  }
+}
 
 /** A renderer for every kind of control `foldkit-form` ships and shows. */
-export type Shipped<Message> = {
+export type Shipped<Message, Context = RenderContext<Message>> = {
   readonly [
     Kind in
       | 'Text'
@@ -19,7 +31,7 @@ export type Shipped<Message> = {
       | 'RelationOne'
       | 'Choices'
       | 'RelationMany'
-  ]: Renderer<Message>
+  ]: (context: Context) => Html
 }
 
 /** What a `Select` or a `Choices` control offers: the options its schema spells out. */
@@ -54,8 +66,8 @@ export const withChosen = (
  * application adds `Date`, or replaces `RelationOne` with a combobox, by passing
  * its own beside them.
  */
-export const plainRenderers = <Message>(): Shipped<Message> => {
-  const typed = ({ state, draft, change, blurred, h }: RenderContext<Message>) => [
+export const plainRenderers = <Message>(): Shipped<Message, PlainContext<Message>> => {
+  const typed = ({ state, draft, change, blurred, h }: PlainContext<Message>) => [
     ...state,
     h.Value(String(draft)),
     h.OnInput(change),
@@ -64,7 +76,7 @@ export const plainRenderers = <Message>(): Shipped<Message> => {
   // A blank option whenever nothing is chosen, required or not: without one the
   // browser shows its first option as chosen while the draft is still empty.
   const pick = (
-    { state, draft, change, blurred, input, slots, h }: RenderContext<Message>,
+    { state, draft, change, blurred, input, slots, h }: PlainContext<Message>,
     options: ReadonlyArray<Option>,
     blank: boolean,
   ): Html =>
@@ -192,7 +204,7 @@ export const chosenOf = (draft: RenderContext<unknown>['draft']): ReadonlyArray<
 
 /** A key of any number of choices: each one a checkbox in its own label. */
 export const choiceGroup = <Message>(
-  { input, draft, toggled, state, slots, h }: RenderContext<Message>,
+  { input, draft, toggled, state, slots, h }: PlainContext<Message>,
   options: ReadonlyArray<Option>,
 ): Html => {
   const chosen = chosenOf(draft)
