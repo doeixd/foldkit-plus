@@ -2,24 +2,29 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 81".
 
-**Status (2026-12-21).** Decided in [row 299](../../decisions/299.md) (amending [row 272](../../decisions/272.md) J's TLA+ deferral for verification). Full authoritative design, manifest/proof acceptance contract, and seam table live in [`metakit-tla-verification-DESIGN.md`](../../../metakit-tla-verification-DESIGN.md) (revised after Codex pre-code design review [`design-review-tla-codex-2026-12-21.md`](../../probes/design-review-tla-codex-2026-12-21.md), *Adopt with changes*: all 4H/5M/3L addressed). Not yet built.
+**Status (2026-12-21).** Decided in [row 299](../../decisions/299.md) (amending [row 272](../../decisions/272.md) J's TLA+ deferral for verification). Full authoritative design, manifest/proof acceptance contract, and seam table live in [`metakit-tla-verification-DESIGN.md`](../../../metakit-tla-verification-DESIGN.md) (revised after Codex pre-code design review [`design-review-tla-codex-2026-12-21.md`](../../probes/design-review-tla-codex-2026-12-21.md), *Adopt with changes*: all 4H/5M/3L addressed).
+- **Phase 0:** Landed on Windows (`584b7890e`, `c22b04963`, `.agents/traits/tla-spec-and-bridge-integrity.md` in `c70abe566`): `tla@0.0.24` pinned, `scripts/tla-check.mjs` + `pnpm tla:check` wired into CI `lint`, `entry-closures.test.ts` + `import-graph.test.ts` isolation guards (4/4 killed), and `EvidenceCache` Bridge A conformance bound to `Prove.fn` + `EvidenceStore.layerMemory`. *Remaining to close Phase 0:* green Linux CI cold-cache run.
+- **Phase 1:** Core specs, proofs, and 2 of 3 Bridge A bindings landed (`2a2d03924`, `c22b04963`): `EvidenceCache.tla` + 23-obligation `EvidenceCacheProof.tla`, `JournalLifecycle.tla` + 29-obligation `JournalInductiveProof.tla`, `StepStages.tla` (128 states, 8/8 outcomes), Bridge A conformance for `StepStages` + `EvidenceCache` (4/4 TS mutants killed), `pnpm tla:check` green (3 models, 3 TLC mutants, 52/52 unbounded `tlapm` obligations, 2 proof mutants). *Remaining:* `JournalLifecycle` Bridge A conformance (aligned with Item 75 §1.6), `Prove.machine` Bridge A coverage, and fresh Codex confirming review.
+- **Phase 2:** Landed (`0fd6e5810`): test-only `packages/metakit/test/support/machineToTla.ts` (registered in `packages/metakit/docs/inventory.md`) + `tla-temporal-oracle.test.ts` (host + client modes, self-loops vs dead ends, shortest paths; 4/4 mutants killed). *Remaining:* expand oracle corpus to `tictactoe2x2`, `account`, and generated W12 item 74 machines.
+- **Phases 3–5:** Planned (see below).
 
-**The claim.** Every stateful protocol, persistence lifecycle, cache boundary, and multi-stage driver in MetaKit is backed by an executable TLA+ specification checked by `tla-ts`'s zero-JVM TLC engine, proved over unbounded domains by `tla tlapm` where inductive invariants matter, and bound to the real TypeScript implementation by a bounded bidirectional conformance law, an independent structural TLC oracle for `Temporal`, and fail-closed planted-fault mutants — with enforced zero production dependency or bundle cost.
+**The claim.** Every stateful protocol, persistence lifecycle, cache boundary, and multi-stage driver in MetaKit is backed by an executable TLA+ specification checked by `tla-ts`'s zero-JVM TLC engine, proved over unbounded domains by `tla tlapm` where inductive invariants matter, and bound to the real TypeScript implementation by a bounded bidirectional conformance law, an independent structural TLC oracle for `Temporal`, and fail-closed planted-fault mutants — with enforced zero production dependency or bundle cost — and, once Item 76's canonical `planStep` IR lands, end users can verify temporal liveness, fairness, and multi-actor workflows on their own MetaKit `Machine`s with zero spec↔code drift.
 
 ## Parts (ordered with Row 296 → Item 78 (b) → Item 75 → Item 76)
 
-### Phase 0 — Toolchain qualification, manifest runner, and isolation guard
+### Phase 0 — Toolchain qualification, manifest runner, and isolation guard (Landed on Windows: `584b7890e`, `c22b04963`, `c70abe566`; Linux CI qualification pending push)
 - Pin exact `tla@0.0.24` in root `package.json` `devDependencies` (frozen lockfile; workspace binary invoked directly, never `npx`); smoke-test CLI and programmatic `check`/`prove` APIs and exit statuses.
 - Land `scripts/tla-check.mjs` + `pnpm tla:check` implementing the authoritative checked `packages/metakit/test/tla/manifest.json` contract from `metakit-tla-verification-DESIGN.md` (per-model deadlock config, state/memory/wall-clock budgets, fresh temp/cache dirs, fail-closed `tlapm` obligation statuses, and designated-property mutant verification).
 - Add explicit prohibition of `tla`, `tla/*`, dynamic `import('tla')`, and `test/support/machineToTla` in `packages/metakit/test/entry-closures.test.ts` and `import-graph.test.ts`, held by a killed import-leak mutant.
+- Codify semantic non-vacuity and bridge-independence rules in `.agents/traits/tla-spec-and-bridge-integrity.md`.
 - Qualify cold-cache determinism and timings on both Windows and Linux CI with one complete bidirectional conformance example (`EvidenceCache`) before promoting `pnpm tla:check` into W10's soundness gate.
 
-### Phase 1 — Core Stage 1 protocol models, unbounded proofs, and bidirectional conformance
+### Phase 1 — Core Stage 1 protocol models, unbounded proofs, and bidirectional conformance (Specs/proofs + `StepStages`/`EvidenceCache` Bridge A landed: `2a2d03924`, `c22b04963`; `JournalLifecycle` Bridge A + Codex confirm pending)
 - `EvidenceCache.tla` + `proofs/EvidenceCacheProof.tla`: exercises both `Prove.fn` and `Prove.machine`, deferred execution, mutable assumptions, version changes, and live refutation precedence, with bidirectional conformance (`tla-conformance.test.ts`) + both TLA and TS planted-fault mutants.
 - `StepStages.tla`: shares W12 item 78 (b)'s (`test/spec/`) declared scope and fixtures without importing production execution; bidirectional outcome-set conformance against `Transition.step` + mutants.
 - `JournalLifecycle.tla` + `proofs/JournalInductiveProof.tla` (aligned with Item 75 §1.6 `Checked<S>`/`SEAL`): explicitly separates recovery admission from `Journal.verify` replay equality across cold, malformed, schema-valid-but-wrong, and matching cached heads via public `Journal.*` operations (never exposing private `readHead`), across installed boundaries, checkpoints, compaction, `crossSegment`, redacted markers, and refusal before commit.
 
-### Phase 2 — Independent structural TLC oracle for `Temporal.explore` and `Temporal.reach`
+### Phase 2 — Independent structural TLC oracle for `Temporal.explore` and `Temporal.reach` (Core oracle landed: `0fd6e5810`; corpus expansion pending)
 - Build test-only `packages/metakit/test/support/machineToTla.ts` (registered *test-only* in `packages/metakit/docs/inventory.md`), translating declarative `Machine` ASTs structurally with zero imports from `ops/eval.ts`, `transitionStep.ts`, or `temporalBfs.ts` and refusing unsupported constructs by name.
 - Compare canonical reachable-state sets, labelled edges, dead-end sets, and witnesses (distinguishing refusal, admitted self-loop, TLA+ stuttering, and deadlock) on `tictactoe2x2`, `account`, and bounded generated W12 item 74 machines under exhaustive inputs and completed exploration.
 
@@ -27,8 +32,13 @@ An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PL
 - Land `KeptDeltas.tla` + bidirectional intermediate-delta conformance (duplicates, ties, refusal order, rescans) over Row 296 logical equality.
 - Following Item 76's step 0 vertical probe, prove via `tla tlapm` (`proofs/StepPipelineRefinement.tla`) that Item 76's staged, compiled, and loaded drivers refine the abstract step specification (`semantics.md` §6).
 
-### Phase 4 — Stage 2 / W7 protocol models (behind Stage 2 gate)
-- Model `Live` streams and `Sync` optimistic merge separating safety under permanent disconnection from liveness under explicit eventual-delivery / fairness assumptions, with reachable antecedent witnesses and fairness/delay/reorder mutants before Stage 2 runtime code starts.
+### Phase 4 — End-user opt-in TLA+ liveness/fairness export & 3-tier verification guide (post-Item 76 `planStep` & §4.3 Admission)
+- Publish an optional-peer, dev/CI-only subpath (`@doeixd/metakit/tla`, strictly banned from production entries by `entry-closures.test.ts`) that consumes Item 76's single canonical `planStep` IR (zero seam duplication) to translate finite-bounded MetaKit `Machine`s and multi-actor compositions directly to `.tla` + `.cfg` with zero spec↔code drift.
+- Expose temporal liveness (`eventually`, `leadsTo`, `alwaysEventually`), weak/strong fairness (`WF`/`SF`), deadlock-freedom checks, and `.tla`/`.cfg` artifact export runnable directly inside `vitest` / CI with zero JVM install.
+- Publish the end-user **3-tier verification guide** ("One `Machine`, three complementary verifiers"): (1) `Abstract` (instant structural/interval safety), (2) `Prove.*` (Z3 symbolic proofs over unbounded integers, decimals, strings, and Schema refinements), and (3) `Temporal` / `@doeixd/metakit/tla` (multi-step temporal reachability, liveness, fairness, and multi-actor concurrency).
+
+### Phase 5 — Stage 2 / W7 protocol models (behind Stage 2 gate)
+- Model `Live` streams and `Sync` optimistic rollback, offline mutation queues, and server reconciliation separating safety under permanent disconnection from liveness under explicit eventual-delivery / fairness assumptions, with `tlapm` inductive proofs, reachable antecedent witnesses, fairness/delay/reorder mutants, and Bridge A conformance before Stage 2 runtime code starts.
 
 ## Done when
 
