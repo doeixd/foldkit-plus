@@ -1,6 +1,7 @@
 import { OpenAiClient, OpenAiLanguageModel } from '@effect/ai-openai'
 import { TypeSafeClient, TypeSafeDecisionModel } from '@effect/ai-typesafe'
 import { Config, Effect, Layer, Option, Redacted, Schema } from 'effect'
+import { HttpClient, HttpClientRequest } from 'effect/http'
 import type { TraitsConfig } from 'traits'
 import { layerCliCyclingLanguageModel } from './.agents/traits/cli-language-model.ts'
 
@@ -12,6 +13,9 @@ const OpenAiEnvSchema = Schema.Struct({
 
 const layerTypeSafeClient = TypeSafeClient.layerConfig({
   apiKey: Config.Redacted('TYPESAFE_API_KEY'),
+  transformClient: HttpClient.mapRequest(
+    HttpClientRequest.setHeader('TypeSafe-Danger-Zone-Long-Context', 'true'),
+  ),
 })
 
 const layerLanguageModel = Layer.unwrap(
