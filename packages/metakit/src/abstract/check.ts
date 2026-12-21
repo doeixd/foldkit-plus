@@ -11,14 +11,15 @@
  * its path as the solver names a model's. A universal refutation over the approximation alone
  * leaves the public verdict `Unknown`.
  */
-import { Schema } from 'effect'
+import { Option, Schema } from 'effect'
 import type * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import type { Transition, TransitionEnv } from '../transition.js'
-import type * as Verdict from '../verdict.js'
+import * as Verdict from '../verdict.js'
 import { invariantUnder } from './invariant.js'
 import {
   goalCounterexample,
+  replayCandidate,
   replayFalse,
   transitionCounterexample,
   type Witness,
@@ -104,6 +105,15 @@ export const checkTransition = <S extends Schema.Top, I, Emit, Sup>(
   transition: Transition<S['Type'], I, Emit, Sup>,
   options?: Expr.ReaderOptions,
 ): Verdict.Verdict<Witness> => {
-  const { verdict, state } = checkTransitionGaps(stateSchema, transition, options)
+  const { verdict, state, breakingBranches } = checkTransitionGaps(stateSchema, transition, options)
+  if (Verdict.isUnknown(verdict) && breakingBranches.length > 0) {
+    return replayCandidate(verdict, () => {
+      for (const branch of breakingBranches) {
+        const found = transitionCounterexample(branch, stateSchema, transition)
+        if (Option.isSome(found)) return found
+      }
+      return Option.none()
+    })
+  }
   return replayFalse(verdict, () => transitionCounterexample(state, stateSchema, transition))
 }

@@ -55,6 +55,7 @@ export const roles = {
   'abstract/opsTypes.ts': 'reader',
   'abstract/readers.ts': 'reader',
   'abstract/recordFits.ts': 'reader',
+  'abstract/refusedBranches.ts': 'reader',
   'abstract/invariant.ts': 'reader',
   'abstract/replay.ts': 'reader',
   'abstract/rowOf.ts': 'reader',

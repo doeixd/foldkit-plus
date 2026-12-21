@@ -306,6 +306,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '#922 follow-up: `prove/transition.ts` uses `writtenFits` (`mayBeNull`) for `earlyHoldGoals` and replaces `underPremises` with sequential `refute` stages; `#111` moves from `Unknown(unreplayed)` back to `True` and no previously stored `True` is withdrawn',
       },
+      {
+        version: '+prove@8 1',
+        hash: '826e79f5d15df7b654bd316c09d3423a526e7d5d350efd2f8576fc1db65d9b29',
+        unchanged:
+          '#912: `abstract/check.ts`, `stepCheck.ts`, `refusedBranches.ts` and `replay.ts` replay reachable breaking branches of `Unknown(refused)` conditional writes into concrete replayed `False` witnesses; no `True` verdict or solver encoding changes, and only `True`s are stored',
+      },
     ],
   },
   {
@@ -626,6 +632,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'eb9641f99f74cb3c982f9af17e3bb4e634e3877c57d35370103b5b57ad455996',
         unchanged:
           '#922/#924: `abstract/afterWrites`, `readers`, `replay` and `stepCheck` changed for prover write-precondition ordering and replay emits; SQL passes import `abstract/readers` for `structsOf` alone and lower identically',
+      },
+      {
+        version: '2,2,2 2',
+        hash: '8cfad95384990262ae53a38bcd01304686a3979a4676f83a465e231fc91bf374',
+        unchanged:
+          '#912: `abstract/refusedBranches.ts`, `replay.ts` and `stepCheck.ts` only change `Abstract.checkTransition` witness replay for `Unknown(refused)` conditional writes; SQL passes import `abstract/readers` for `structsOf` alone and lower identically',
       },
     ],
   },

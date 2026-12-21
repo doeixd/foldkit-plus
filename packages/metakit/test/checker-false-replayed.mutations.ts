@@ -153,8 +153,8 @@ export default [
     edits: [
       {
         file,
-        find: 'choices.push(...(forms.none ? values.map(Option.some) : values))',
-        replace: 'if (!forms.none) choices.push(...values)',
+        find: 'const wrap = (values: ReadonlyArray<unknown>) => (forms.none ? values.map(Option.some) : values)',
+        replace: 'const wrap = (values: ReadonlyArray<unknown>) => (forms.none ? [] : values)',
       },
     ],
     tests,
@@ -169,9 +169,9 @@ export default [
     edits: [
       {
         file,
-        find: '    const values = samples(state, field, fields, key, present).slice(0, limit - choices.length)',
+        find: '    const raw = samples(state, field, fields, key, present)',
         replace:
-          '    const values = samples(state, field, fields, key, present).slice(0, limit - choices.length)\n    if (values.length === 0) return []',
+          '    const raw = samples(state, field, fields, key, present)\n    if (raw.length === 0) return []',
       },
     ],
     tests,
@@ -188,8 +188,8 @@ export default [
     edits: [
       {
         file,
-        find: "return state.eqFacts.has(key) ? [state.eqFacts.get(key), '', 'a'] : ['', 'a']",
-        replace: "return ['', 'a']",
+        find: 'const raw = state.eqFacts.has(key) ? [state.eqFacts.get(key), ...base] : base',
+        replace: 'const raw = base',
       },
     ],
     tests,

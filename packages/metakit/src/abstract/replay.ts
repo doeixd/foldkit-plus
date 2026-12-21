@@ -2,6 +2,7 @@ import { Option, Result, type Schema, SchemaAST } from 'effect'
 import { absenceOf } from '../absence.js'
 import * as Node from '../node.js'
 import { evalNode } from '../ops/eval.js'
+import { textChecksOf } from '../ops/textChecks.js'
 import * as Path from '../path.js'
 import { setListOf } from '../pathSchema.js'
 import { isPlainObject } from '../plain.js'
@@ -40,6 +41,35 @@ const numbers = (state: AbstractState, key: string, field: FieldInfo): ReadonlyA
     for (let offset = 1; offset < hi - lo; offset++) points.push(lo + offset)
   }
   return [...new Set(points.filter(Number.isFinite))]
+}
+
+const fallbackNumbers = (
+  state: AbstractState,
+  key: string,
+  field: FieldInfo,
+): ReadonlyArray<number> => {
+  const id = state.varIndex.get(key)
+  const interval = id === undefined ? field.interval : state.zone.intervalOf(id)
+  const lo = field.isInt ? Math.ceil(interval.lo) : interval.lo
+  const hi = field.isInt ? Math.floor(interval.hi) : interval.hi
+  return [1, -1, 2, -2, 3, -3].filter(n => n >= lo && n <= hi)
+}
+
+const textSamples = (
+  state: AbstractState,
+  key: string,
+  member: SchemaAST.AST | undefined,
+): ReadonlyArray<unknown> => {
+  const minLength =
+    member !== undefined && SchemaAST.isString(member) ? textChecksOf(member).minLength : 0
+  const base =
+    minLength > 0 && minLength <= 64 ? ['a'.repeat(minLength), 'b'.repeat(minLength)] : ['', 'a']
+  const raw = state.eqFacts.has(key) ? [state.eqFacts.get(key), ...base] : base
+  const excluded = state.neqFacts.get(key)
+  const deduped = [...new Set(raw)]
+  return excluded === undefined
+    ? deduped
+    : deduped.filter(value => !excluded.has(Node.textIdentity(value)))
 }
 
 function* combinations(choices: ReadonlyArray<ReadonlyArray<unknown>>) {
@@ -84,9 +114,7 @@ const samples = (
   key: string,
   present: ReadonlyArray<SchemaAST.AST>,
 ): ReadonlyArray<unknown> => {
-  if (field.kind === 'text') {
-    return state.eqFacts.has(key) ? [state.eqFacts.get(key), '', 'a'] : ['', 'a']
-  }
+  if (field.kind === 'text') return textSamples(state, key, present[0])
   if (state.eqFacts.has(key)) return [state.eqFacts.get(key)]
   const literals = Option.orElse(literalsLeft(state, key), () => field.literals)
   if (Option.isSome(literals)) return literals.value
@@ -98,6 +126,15 @@ const samples = (
       collectFields(member, field.segments, branch)
       return records(state, field.segments, member, branch)
     }
+    if (SchemaAST.isString(member)) return textSamples(state, key, member)
+    if (SchemaAST.isNumber(member)) {
+      const branch = new Map<string, FieldInfo>()
+      collectFields(member, field.segments, branch)
+      const info = branch.get(key)
+      return info === undefined ? [] : numbers(state, key, info)
+    }
+    if (SchemaAST.isBoolean(member)) return [true, false]
+    if (SchemaAST.isLiteral(member)) return [member.literal]
     if (SchemaAST.isArrays(member) && member.elements.length === 0) return [[]]
     if (Option.isSome(setListOf(member))) return [new Set()]
     return []
@@ -136,8 +173,18 @@ const candidates = (
     if (forms.none) choices.push(Option.none())
   }
   if (isNull !== true) {
-    const values = samples(state, field, fields, key, present).slice(0, limit - choices.length)
-    choices.push(...(forms.none ? values.map(Option.some) : values))
+    const raw = samples(state, field, fields, key, present)
+    const wrap = (values: ReadonlyArray<unknown>) => (forms.none ? values.map(Option.some) : values)
+    const fieldType = segments.length > 0 ? rebuiltType(field.ast) : undefined
+    const accept = (values: ReadonlyArray<unknown>) =>
+      fieldType === undefined
+        ? values
+        : values.filter(value => Result.isSuccess(checkOfType(fieldType, value)))
+    let filtered = accept(wrap(raw))
+    if (filtered.length === 0 && field.kind === 'number') {
+      filtered = accept(wrap(fallbackNumbers(state, key, field)))
+    }
+    choices.push(...filtered.slice(0, limit - choices.length))
   }
   return choices
 }
@@ -177,6 +224,20 @@ export const replayFalse = (
       return Verdict.Unknown(detail, Option.some({ kind: 'unreplayed', detail }))
     },
   })
+}
+
+/**
+ * `False` carrying the counterexample `replay` finds, or `verdict` unchanged
+ * where none replays: unlike `replayFalse`, a candidate refutation (such as a
+ * conditional write with a reachable breaking branch under a refusable
+ * condition) stays its original `Unknown` when no witness is found.
+ */
+export const replayCandidate = (
+  verdict: Verdict.Verdict<never>,
+  replay: () => Option.Option<unknown>,
+): Verdict.Verdict<Witness> => {
+  const found = replay()
+  return Option.isSome(found) ? Verdict.False(Option.some(witnessOf(found.value))) : verdict
 }
 
 /**

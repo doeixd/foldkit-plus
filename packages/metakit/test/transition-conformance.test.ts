@@ -185,10 +185,12 @@ const proverDeclines: Ceilings = {
   opaque: [1, opaque],
 }
 const proverBehindChecker: Ceilings = {}
+// 2026-12-21 (#912): replaying reachable breaking branches of `Unknown(refused)` conditional writes
+// lowers `constantCheckerDeclines.refused` 11 -> 2 (#65, #69, #105, #112, #145, #171, #214, #243, #382).
 const constantCheckerDeclines: Ceilings = {
   unsupported: [70, checkerUnsupported],
   imprecise: [17, checkerImprecise],
-  refused: [11, refused],
+  refused: [2, refused],
   opaque: [23, opaque],
 }
 const constantProverDeclines: Ceilings = {

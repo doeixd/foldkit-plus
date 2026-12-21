@@ -25,6 +25,7 @@ import {
 import { collectFields, nanUpperBoundsOf, pathKey, takesAbsence, type FieldInfo } from './fields.js'
 import { normalize, normalizeWritten } from './normalize.js'
 import { hasWrapperChecks, holdCompatible, isRecordWrite, readRecordWrite } from './recordFits.js'
+import { refusedBranches } from './refusedBranches.js'
 import { abstractOf } from './rowOf.js'
 import { storesExactly } from '../writeHoldsOf.js'
 import { AbstractState } from './state.js'
@@ -637,6 +638,7 @@ export const checkTransitionGaps = <S extends Schema.Top, I, Emit, Sup>(
   readonly state: AbstractState
   readonly gaps: ReadonlyArray<Verdict.Verdict<never>>
   readonly refused: ReadonlyArray<Node.Node>
+  readonly breakingBranches: ReadonlyArray<AbstractState>
 } => {
   const { state, fields, writes, perWriteParents, postGoals, reachable } = stepState(
     stateSchema,
@@ -649,6 +651,7 @@ export const checkTransitionGaps = <S extends Schema.Top, I, Emit, Sup>(
     options,
   )
   const refused: Array<Node.Node> = []
+  const breakingBranches: Array<AbstractState> = []
   const done = (verdict: Verdict.Verdict<never>) => {
     const [gap] = state.gaps
     return {
@@ -659,6 +662,7 @@ export const checkTransitionGaps = <S extends Schema.Top, I, Emit, Sup>(
       state,
       gaps: state.gaps,
       refused,
+      breakingBranches: gap === undefined ? breakingBranches : [],
     }
   }
   if (!reachable) return done(provedVacuously('zone'))
@@ -696,6 +700,14 @@ export const checkTransitionGaps = <S extends Schema.Top, I, Emit, Sup>(
     // A refutation too: one `unlessDropped` turns into `Unknown` leaves the solver to decide.
     if (!Verdict.isTrue(fit.success)) {
       refused.push(...Option.toArray(refusedAt(state, fields, written, value)))
+      if (
+        Verdict.isUnknown(fit.success) &&
+        Option.exists(fit.success.obligation, ob => ob.kind === 'refused') &&
+        (Node.$is('If')(value) || Node.$is('Match')(value)) &&
+        whole !== undefined
+      ) {
+        breakingBranches.push(...refusedBranches(state, value, whole))
+      }
     }
     overall = kleeneAnd(overall, fit.success)
     if (Verdict.isFalse(overall)) return done(unlessDropped(state, overall))
