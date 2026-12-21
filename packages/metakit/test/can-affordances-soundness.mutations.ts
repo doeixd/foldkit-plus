@@ -67,15 +67,15 @@ export default [
     'if (false) {',
   ),
   edit(
-    'M1-can: Transition.can reads options.foreign directly instead of via foreignOf',
-    'can.ts',
-    'const foreign = foreignOf(options)',
-    'const foreign = Option.some(options?.foreign)',
+    'M1-can: Transition.can reads options.foreign directly instead of via readForeignOption',
+    'copyWalk.ts',
+    '  const foreign = readForeignOption(options)\n  if (!foreign.ok) {',
+    '  const foreign = { ok: true as const, value: (options as { readonly foreign?: ForeignImplementations } | undefined)?.foreign }\n  if (!foreign.ok) {',
   ),
   edit(
     'M1-applyForeign: applyForeign skips null guard before Object.hasOwn',
     'ops/foreignCall.ts',
-    "implementations != null &&\n    typeof implementations === 'object' &&\n    Object.hasOwn(implementations, name)",
-    'Object.hasOwn(implementations, name)',
+    'const implementation = foreignEntry(implementations, name)',
+    'const implementation = Object.hasOwn(implementations, name) ? implementations[name] : undefined',
   ),
 ]

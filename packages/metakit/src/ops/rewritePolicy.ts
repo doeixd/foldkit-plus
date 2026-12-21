@@ -8,6 +8,7 @@
 import { Data, type Option } from 'effect'
 import * as Node from '../node.js'
 import type { ObservedRewritePolicy } from './factSource.js'
+import { foreignEntry } from '../copyWalk.js'
 import {
   ASSURANCE_RANK,
   ForeignRewriteEvidence,
@@ -156,7 +157,7 @@ const diagnoseEvidence = (
   const entries = evidence.filter(entry => entry instanceof ForeignRewriteEvidence)
   if (entries.length === 0) return ClaimRejection.NoEvidence()
   const name = Node.foreignName(op)
-  const boundImpl = foreign[name]
+  const boundImpl = foreignEntry(foreign, name)
   const forOp = entries.filter(entry => entry.descriptor === op)
   if (forOp.length > 0) {
     const forImpl = forOp.filter(entry => entry.implementation === boundImpl)

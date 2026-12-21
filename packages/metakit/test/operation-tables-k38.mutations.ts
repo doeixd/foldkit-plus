@@ -18,7 +18,7 @@ export default [
   edit(
     'evaluation runs an implementation bound to another operation of the name',
     foreignCall,
-    '? implementation.mismatch(op)',
+    '? mismatchFn(op)',
     '? Option.none<string>()',
   ),
   edit(

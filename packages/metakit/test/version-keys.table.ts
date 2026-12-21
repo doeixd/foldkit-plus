@@ -107,6 +107,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '`RawAstKey` and `rawAstOf` moved from `path.ts` to `pathRoot.ts` so `machineEach.ts` can read the unstripped keyed AST (#921): pure module move, no stored answer changes',
       },
+      {
+        version: '7',
+        hash: '26bc71f4253e542d06af40d0116b09a70b0f76ee200c80e5031378eb065eb33b',
+        unchanged:
+          'can.ts review fixes (H1-H2, M1-M4): `lookupPartial` propagates `readOnce`/`heldAt` refusals on unreadable/undeclared inputs outside `covers` instead of treating them as unknown, `copyWalk` validates own-data option/table entries and scopes read-once walks, and `evalNode` exports `unreadable`; on `covers`-admitted environments and well-formed reader options, no stored answer changes',
+      },
     ],
   },
   {
@@ -312,6 +318,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '#912: `abstract/check.ts`, `stepCheck.ts`, `refusedBranches.ts` and `replay.ts` replay reachable breaking branches of `Unknown(refused)` conditional writes into concrete replayed `False` witnesses; no `True` verdict or solver encoding changes, and only `True`s are stored',
       },
+      {
+        version: '+prove@8 1',
+        hash: '2d9a0f3e90608ba72b63b2896b2b5b6cf72215c2b6b61b5998fb842572538716',
+        unchanged:
+          'can.ts review fixes (H1-H2, M1-M4): shared read-once `affordances` walk (`copyWalk.withReading`), own-data `options.foreign`/`rewritePolicy` helpers, and `lookupPartial` refusal propagation only change behavior on hostile/unreadable inputs outside `covers`; kept proofs are over `covers` and well-formed options: no stored answer changes',
+      },
     ],
   },
   {
@@ -491,6 +503,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '#920/#921/#923: `transitionAssemble` strips stale `holds`/`optionHold` on reassembly and requires an admission check, and `machineTypes` preserves recorded `accepts`/`keeps` for loaded arms; Schema-bound lowerings print identically',
       },
+      {
+        version: '2,3,2,3,2 metakit/lowered@2 metakit/lowered-structured@1 3',
+        hash: '79b914ea4ad613634687e01dbc29e9fd873c2e1d5e1afbe36c1bf7dbe5501409',
+        unchanged:
+          'can.ts review fixes (M1-M2): `ops/lawsForeign.ts` and `ops/rewritePolicy.ts` read foreign entries via `copyWalk.foreignEntry`; well-formed foreign tables behave identically and lowered JS output is unchanged',
+      },
     ],
   },
   {
@@ -639,6 +657,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '#912: `abstract/refusedBranches.ts`, `replay.ts` and `stepCheck.ts` only change `Abstract.checkTransition` witness replay for `Unknown(refused)` conditional writes; SQL passes import `abstract/readers` for `structsOf` alone and lower identically',
       },
+      {
+        version: '2,2,2 2',
+        hash: 'f986c60a701f8f100bf64fd8de8f1c3ca73a3fe872f1d57aeb4e729fd3df33b0',
+        unchanged:
+          'can.ts review fixes (H1-H2, M1-M4): reader-option hardening in `copyWalk.ts` and `lookupPartial` refusal propagation on hostile/unreadable inputs outside `covers` do not change SQL lowering',
+      },
     ],
   },
   {
@@ -710,6 +734,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '1331d3a281578bd2929dfd2e375367ee63feebb88cd0aa87784a12cbf76dc157',
         unchanged:
           'a `Fields` plan`s declared keys may hold a symbol, which the held pass prints through `namesOf`, the same names it printed before: no stored answer changes',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: 'cd42b436c68eb2600d6fd1e1c15d157d74b9b68ea13ed471e7a37941deb0fd5e',
+        unchanged:
+          'can.ts review fixes (H1-H2, M1-M4): own-data `foreignEntry` / `checkReaderOptions` and `activeReading` leave rewrite-pass output over well-formed options and `covers`-admitted environments unchanged',
       },
     ],
   },
@@ -829,6 +859,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '81e1e5f005be7ee55215087492e04823afcf1eff3e91168c432b89d28e2209c9',
         unchanged:
           '#920/#921/#923: assembly admission check and loaded-arm `accepts`/`keeps` preservation do not change the write-check pass',
+      },
+      {
+        version: '2',
+        hash: 'afb04f07b5306d0ffad9802582131f2edf19c31224edda8775b00a63390bd382',
+        unchanged:
+          'can.ts review fixes (H1-H2, M1-M4): reader-option hardening in `copyWalk.ts` and `lookupPartial` refusal propagation on hostile/unreadable inputs outside `covers` do not change the write-check pass',
       },
     ],
   },

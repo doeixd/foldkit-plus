@@ -42,7 +42,7 @@ import {
   partialFoldCannotRefuse,
 } from './kind.js'
 import { nullBesideUnrefused, rewrite } from './laws.js'
-import { reading } from '../copyWalk.js'
+import { activeReading, foreignEntry } from '../copyWalk.js'
 import { lookupHeld, lookupPartial, lookupRead } from './partial.js'
 import { readsOfRows, readsOfTerm } from './reads.js'
 import type { ForeignRewritePolicy } from './rewritePolicy.js'
@@ -81,7 +81,7 @@ const leftoverOfNode = (node: Node.Node, foreign: ForeignImplementations): Lefto
     unaryArg,
     readsOfTerm(node),
     holdsOpaque(node),
-    foreignCallsIn(node).find(op => !Object.hasOwn(foreign, Node.foreignName(op))),
+    foreignCallsIn(node).find(op => foreignEntry(foreign, Node.foreignName(op)) === undefined),
     Node.$is('Path')(node)
       ? node.ast
       : Node.$is('Call')(node) && Node.isForeign(node.op) && node.op.result !== undefined
@@ -138,8 +138,7 @@ const settleWithTracker = (
 ): Settled => {
   const sink = trackerSink(tracker)
   const initialFacts = normalizeFacts(facts)
-  // The caller's environment is read once (`readOnce.ts`); a property no walk reads is not known.
-  const walk = reading()
+  const walk = activeReading()
 
   const visit = (
     node: Node.Node,
@@ -213,7 +212,7 @@ const settleWithTracker = (
           return openCall(op, judged, foreign, rewritePolicy, built)
         }
         if (Node.isForeign(op)) {
-          if (!Object.hasOwn(foreign, Node.foreignName(op))) {
+          if (foreignEntry(foreign, Node.foreignName(op)) === undefined) {
             return openCall(op, judged, foreign, rewritePolicy, builtNode())
           }
           if (known) return applyForeign(op, judged, foreign)
@@ -300,7 +299,10 @@ const settleWithTracker = (
           !inBranch &&
           Option.isSome(opaque.reads) &&
           opaque.reads.value.every(segments =>
-            Option.isSome(lookupPartial(env, segments, Option.none(), false, walk)),
+            Option.exists(
+              lookupPartial(env, segments, Option.none(), false, walk),
+              value => !Node.isRefusal(value),
+            ),
           )
         ) {
           const value = opaque.run(env, foreign, (body, at) => evalNode(body, at, foreign))
@@ -358,7 +360,8 @@ const settleWithTracker = (
                   readsOfRows(kept, from, read),
                 ),
                 opaqueIn([source, ...body]),
-                kept.op !== undefined && !Object.hasOwn(foreign, Node.foreignName(kept.op))
+                kept.op !== undefined &&
+                  foreignEntry(foreign, Node.foreignName(kept.op)) === undefined
                   ? kept.op
                   : unsupportedIn([source, ...body]),
                 Option.none(),

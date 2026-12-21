@@ -3,6 +3,7 @@ import { Option, Schema, type SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { admitted, isPortableValue, isSafeNumber } from './admitted.js'
 import type { ForeignImplementations } from './eval.js'
+import { foreignEntry } from '../copyWalk.js'
 import {
   callCannotRefuse,
   callKind,
@@ -138,7 +139,9 @@ export const openCall = (
       : undefined,
     readsTogether(args),
     opaqueIn(args),
-    Node.isForeign(op) && !Object.hasOwn(foreign, Node.foreignName(op)) ? op : unsupportedIn(args),
+    Node.isForeign(op) && foreignEntry(foreign, Node.foreignName(op)) === undefined
+      ? op
+      : unsupportedIn(args),
     Node.isForeign(op) && op.result !== undefined
       ? Option.some(Schema.NullOr(op.result).ast)
       : Option.none(),

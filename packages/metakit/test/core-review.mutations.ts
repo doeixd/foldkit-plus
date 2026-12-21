@@ -322,8 +322,8 @@ export default [
     nullStrict,
     'a rule that is null holds',
     expr,
-    'evalNode(expr.node, env, options?.foreign) === true',
-    'evalNode(expr.node, env, options?.foreign) !== false',
+    'evalNode(expr.node, env, safeForeign(options)) === true',
+    'evalNode(expr.node, env, safeForeign(options)) !== false',
   ),
   mutation(
     nullStrict,

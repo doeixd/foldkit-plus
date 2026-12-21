@@ -12,6 +12,7 @@ import { readHeld } from '../nodeText.js'
 import { type HeldList, isHeldList, readable } from '../pathStore.js'
 import { isPlainObject } from '../plain.js'
 import { foldLaws } from './foldLaws.js'
+import { foreignEntry } from '../copyWalk.js'
 import { cannotRefuse } from './kind.js'
 import {
   ambiguous,
@@ -194,8 +195,7 @@ export const partialRows = <T>(
     rows.set.map(([field, value]) => [field, answer(value, index)] as const),
   )
   const missingOp =
-    rows.op !== undefined &&
-    (foreign === undefined || !Object.hasOwn(foreign, Node.foreignName(rows.op)))
+    rows.op !== undefined && foreignEntry(foreign, Node.foreignName(rows.op)) === undefined
   // The fold's own kernel reads the rows in evaluation's order; where it asks for an answer the
   // environment does not hold, a row read before it could refuse or decide first, so it is open.
   let open = false

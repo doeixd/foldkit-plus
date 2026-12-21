@@ -10,17 +10,17 @@ const edit = (name: string, find: string, replace: string) => ({
 export default [
   edit(
     'Transition.can drops the rewrite policy',
-    'judgeNode(transition.when.node, partial, foreign.value, options?.rewritePolicy)',
-    'judgeNode(transition.when.node, partial, foreign.value)',
+    'judgeNode(transition.when.node, partial, checked.foreign, checked.rewritePolicy)',
+    'judgeNode(transition.when.node, partial, checked.foreign)',
   ),
   edit(
     'Machine.intent drops reader options',
-    'can: partial => can(transition, partial, options)',
-    'can: partial => can(transition, partial)',
+    'can: partial => canWith(transition, partial, checked),',
+    'can: partial => canWith(transition, partial, checkReaderOptions(undefined)),',
   ),
   edit(
     'Machine.affordances drops reader options',
-    'can(transition, { state }, options)',
-    'can(transition, { state })',
+    'Verdict.match(canWith(transition, partial, checked), {',
+    'Verdict.match(canWith(transition, partial, checkReaderOptions(undefined)), {',
   ),
 ]

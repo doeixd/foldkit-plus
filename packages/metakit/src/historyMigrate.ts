@@ -29,8 +29,9 @@ import {
 import { stopStringPathAtRedacted, type SegmentWire, type WhyWire } from './historyWire.js'
 import { run as runMigration } from './migrationRun.js'
 import type { MachineMigration, MigrationRefused } from './migrationTypes.js'
+import { readForeignOption } from './copyWalk.js'
 import * as Node from './node.js'
-import { descriptorOf, hasOwn } from './platform.js'
+import { hasOwn } from './platform.js'
 import { stopSegmentsAtRedacted } from './redactedFlow.js'
 import { rebuilt } from './schemaRebuild.js'
 import { Segment } from './storedPath.js'
@@ -250,17 +251,13 @@ const toWireSegments = (
 const readForeignOnce = (
   options: { readonly foreign?: ForeignImplementations } | undefined,
 ): Result.Result<ForeignImplementations | undefined, string> => {
-  if (options === null || typeof options !== 'object') return Result.succeed(undefined)
-  let descriptor: PropertyDescriptor | undefined
-  try {
-    descriptor = descriptorOf(options, 'foreign')
-  } catch {
-    return Result.fail('options.foreign getter threw')
-  }
-  if (descriptor === undefined) return Result.succeed(undefined)
-  return hasOwn(descriptor, 'value')
-    ? Result.succeed(descriptor.value as ForeignImplementations | undefined)
-    : Result.fail('options.foreign must be an own data property')
+  const read = readForeignOption(options)
+  if (read.ok) return Result.succeed(read.value)
+  return Result.fail(
+    read.reason === 'threw'
+      ? 'options.foreign getter threw'
+      : 'options.foreign must be an own data property',
+  )
 }
 
 const checkPart = (

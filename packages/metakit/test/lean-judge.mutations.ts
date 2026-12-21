@@ -72,7 +72,7 @@ export default [
   ),
   inLeftover(
     'a foreign call left over with no implementation is not named',
-    'Node.isForeign(op) && !Object.hasOwn(foreign, Node.foreignName(op)) ? op : unsupportedIn(args),',
+    'Node.isForeign(op) && foreignEntry(foreign, Node.foreignName(op)) === undefined\n      ? op\n      : unsupportedIn(args),',
     'unsupportedIn(args),',
   ),
   mutation(

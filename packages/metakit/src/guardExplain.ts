@@ -16,6 +16,7 @@
  * part as a whole.
  */
 import { Option } from 'effect'
+import { checkReaderOptions, type CheckedReaderOptions } from './copyWalk.js'
 import type * as Expr from './expr.js'
 import {
   scrubOption,
@@ -298,16 +299,7 @@ const explainLabeledNode = <Env>(
   })
 }
 
-const explainNode = <Env>(
-  node: Node.Node,
-  env: unknown,
-  scope: Scope,
-  settle: Settle,
-  roots: EnvAstRoots,
-): ReadonlyArray<Part<Env>> =>
-  explainLabeledNode<Env>(node, env, scope, settle, Option.none(), Option.some(roots), false).map(
-    entry => entry.part,
-  )
+type Resolved = Extract<CheckedReaderOptions, { readonly ok: true }>
 
 /**
  * `node`'s verdict, its refusal without a detail where `node` reads a secret:
@@ -317,10 +309,10 @@ const explainNode = <Env>(
 const verdictShown = (
   node: Node.Node,
   partialEnv: unknown,
-  options: Expr.ReaderOptions | undefined,
+  opts: Resolved,
   roots: EnvAstRoots,
 ): Verdict.Verdict<Node.Refusal> => {
-  const verdict = judgeNode(node, partialEnv, options?.foreign, options?.rewritePolicy)
+  const verdict = judgeNode(node, partialEnv, opts.foreign, opts.rewritePolicy)
   return Verdict.match(verdict, {
     True: () => verdict,
     Unknown: () => verdict,
@@ -332,12 +324,40 @@ const verdictShown = (
 }
 
 const settlerOf =
-  (options: Expr.ReaderOptions | undefined): Settle =>
+  (opts: Resolved): Settle =>
   (node, env) =>
-    Settled.$match(settleNode(node, env, options?.foreign, options?.rewritePolicy), {
+    Settled.$match(settleNode(node, env, opts.foreign, opts.rewritePolicy), {
       Known: ({ value }) => Option.some(value),
       Open: () => Option.none(),
     })
+
+const explainWith = <Env>(
+  node: Node.Node,
+  partialEnv: unknown,
+  options: Expr.ReaderOptions | undefined,
+  roots: EnvAstRoots,
+): Explanation<Env> => {
+  const opts = checkReaderOptions(options)
+  if (!opts.ok) {
+    const { message, option } = opts.problem
+    return {
+      verdict: Verdict.Unknown(message, Option.some({ kind: 'unsupported', detail: option })),
+      parts: [],
+    }
+  }
+  return {
+    verdict: verdictShown(node, partialEnv, opts, roots),
+    parts: explainLabeledNode<Env>(
+      node,
+      partialEnv,
+      new Map(),
+      settlerOf(opts),
+      Option.none(),
+      Option.some(roots),
+      false,
+    ).map(e => e.part),
+  }
+}
 
 /**
  * Why `expr` has the verdict `Expr.judge` gives it on `partialEnv`: that
@@ -350,17 +370,12 @@ export const explain = <Env>(
   expr: Expression<Env, boolean | null>,
   partialEnv: NoInfer<Expr.PartialEnv<Env>>,
   options?: Expr.ReaderOptions,
-): Explanation<Env> => ({
-  verdict: verdictShown(expr.node, partialEnv, options, {}),
-  parts: explainNode<Env>(expr.node, partialEnv, new Map(), settlerOf(options), {}),
-})
+): Explanation<Env> => explainWith<Env>(expr.node, partialEnv, options, {})
 
-const transitionRoots = <State, Input, Emit, Supplied>(
-  transition: Transition<State, Input, Emit, Supplied>,
-): EnvAstRoots => ({
-  state: Option.map(transition.stateSchema, s => s.ast),
-  input: Option.map(transition.inputSchema, s => s.ast),
-  supplied: Option.map(transition.suppliedSchema, s => s.ast),
+const transitionRoots = <S, I, E, Sup>(t: Transition<S, I, E, Sup>): EnvAstRoots => ({
+  state: Option.map(t.stateSchema, s => s.ast),
+  input: Option.map(t.inputSchema, s => s.ast),
+  supplied: Option.map(t.suppliedSchema, s => s.ast),
 })
 
 /**
@@ -381,19 +396,8 @@ export const explainGuard = <State, Input, Emit, Supplied>(
   transition: Transition<State, Input, Emit, Supplied>,
   partial: NoInfer<Expr.PartialEnv<TransitionEnv<State, Input, Supplied>>>,
   options?: Expr.ReaderOptions,
-): Explanation<TransitionEnv<State, Input, Supplied>> => {
-  const roots = transitionRoots(transition)
-  return {
-    verdict: verdictShown(transition.when.node, partial, options, roots),
-    parts: explainNode<TransitionEnv<State, Input, Supplied>>(
-      transition.when.node,
-      partial,
-      new Map(),
-      settlerOf(options),
-      roots,
-    ),
-  }
-}
+): Explanation<TransitionEnv<State, Input, Supplied>> =>
+  explainWith(transition.when.node, partial, options, transitionRoots(transition))
 
 /** Collect every failing field path of `value` against `check`, without quoting any runtime value. */
 const failedInputFields = (
@@ -435,36 +439,48 @@ const failedInputFields = (
  * Never carries any value read from `state` or `supplied`, any place in `state`
  * or `supplied`, any raw expression term, or any runtime evaluation detail.
  */
+const emptyRefusal = (outcome: PublicOutcome): PublicRefusal => ({
+  outcome,
+  fields: [],
+  labels: [],
+})
+
 export const refusalGuard = <State, Input, Emit, Supplied>(
   transition: Transition<State, Input, Emit, Supplied>,
   partial: NoInfer<Expr.PartialEnv<TransitionEnv<State, Input, Supplied>>>,
   options?: Expr.ReaderOptions,
 ): PublicRefusal => {
-  if ('input' in partial && partial.input !== undefined) {
+  const opts = checkReaderOptions(options)
+  if (!opts.ok) return emptyRefusal('unknown')
+  const isObj = partial !== null && typeof partial === 'object'
+  if (isObj && 'input' in partial && partial.input !== undefined) {
     if (!admits(transition.accepts.input, partial.input)) {
-      const fields: ReadonlyArray<InputIssue> = failedInputFields(
-        transition.accepts.input,
-        partial.input,
-        [],
-      ).map(field => ({ field, reason: 'invalid', label: Option.none() }))
-      return { outcome: 'refused', fields, labels: [] }
+      return {
+        outcome: 'refused',
+        fields: failedInputFields(transition.accepts.input, partial.input, []).map(field => ({
+          field,
+          reason: 'invalid' as const,
+          label: Option.none(),
+        })),
+        labels: [],
+      }
     }
   }
-  if ('supplied' in partial && partial.supplied !== undefined) {
+  if (isObj && 'supplied' in partial && partial.supplied !== undefined) {
     if (!admits(transition.accepts.supplied, partial.supplied)) {
-      return { outcome: 'refused', fields: [], labels: [] }
+      return emptyRefusal('refused')
     }
   }
-  const verdict = judgeNode(transition.when.node, partial, options?.foreign, options?.rewritePolicy)
+  const verdict = judgeNode(transition.when.node, partial, opts.foreign, opts.rewritePolicy)
   return Verdict.match(verdict, {
-    True: (): PublicRefusal => ({ outcome: 'allowed', fields: [], labels: [] }),
-    Unknown: (): PublicRefusal => ({ outcome: 'unknown', fields: [], labels: [] }),
+    True: () => emptyRefusal('allowed'),
+    Unknown: () => emptyRefusal('unknown'),
     False: (): PublicRefusal => {
       const decided = explainLabeledNode<TransitionEnv<State, Input, Supplied>>(
         transition.when.node,
         partial,
         new Map(),
-        settlerOf(options),
+        settlerOf(opts),
         Option.none(),
         Option.none(),
         false,

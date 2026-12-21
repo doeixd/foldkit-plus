@@ -4,9 +4,9 @@ export default [
     edits: [
       {
         file: '../src/can.ts',
-        find: 'can: partial => can(transition, partial, options),',
+        find: 'can: partial => canWith(transition, partial, checked),',
         replace:
-          'can: partial => can(transition, { state: partial.state, input: partial.input }, options),',
+          'can: partial => canWith(transition, { state: partial.state, input: partial.input }, checked),',
       },
     ],
     tests: ['packages/metakit/test/integrations.test.ts'],

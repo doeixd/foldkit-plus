@@ -6,9 +6,11 @@
  * implementation is passed in, never imported.
  */
 import { Option } from 'effect'
+import { foreignEntry } from '../copyWalk.js'
 import * as Node from '../node.js'
 import { isHeldList } from '../pathStore.js'
 import { isPlainObject } from '../plain.js'
+import { descriptorOf, hasOwn } from '../platform.js'
 
 const kindOfValue = (value: unknown): Node.ForeignOp['returns'] | 'other' =>
   typeof value === 'number'
@@ -104,17 +106,23 @@ export const applyForeign = (
   const refused = args.find(Node.isRefusal)
   if (refused !== undefined) return refused
   const name = Node.foreignName(op)
-  const implementation =
-    implementations != null &&
-    typeof implementations === 'object' &&
-    Object.hasOwn(implementations, name)
-      ? implementations[name]
-      : undefined
+  const implementation = foreignEntry(implementations, name)
   if (implementation === undefined) return Node.unsupported(op)
-  const mismatch =
-    implementation.mismatch !== undefined
-      ? implementation.mismatch(op)
-      : plainMismatch(implementation, op)
+  let mismatchDescriptor: PropertyDescriptor | undefined
+  try {
+    mismatchDescriptor = descriptorOf(implementation, 'mismatch')
+  } catch {
+    return Node.unsupported(op)
+  }
+  let mismatchFn: ((op: Node.ForeignOp) => Option.Option<string>) | undefined
+  if (mismatchDescriptor !== undefined) {
+    if (!hasOwn(mismatchDescriptor, 'value')) return Node.unsupported(op)
+    if (mismatchDescriptor.value !== undefined) {
+      if (typeof mismatchDescriptor.value !== 'function') return Node.unsupported(op)
+      mismatchFn = mismatchDescriptor.value as (op: Node.ForeignOp) => Option.Option<string>
+    }
+  }
+  const mismatch = mismatchFn !== undefined ? mismatchFn(op) : plainMismatch(implementation, op)
   if (Option.isSome(mismatch)) {
     return Node.unsupported(
       op,

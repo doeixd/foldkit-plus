@@ -63,7 +63,7 @@ import {
 } from './kind.js'
 import { nullBesideUnrefused, rewrite } from './laws.js'
 import { lookupHeld, lookupPartial, lookupRead } from './partial.js'
-import { reading } from '../copyWalk.js'
+import { foreignEntry, reading } from '../copyWalk.js'
 import type { ForeignRewritePolicy } from './rewritePolicy.js'
 
 const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> =>
@@ -233,7 +233,7 @@ const runSpecialize = (
 
         if (Node.isForeign(op)) {
           const key = Node.foreignName(op)
-          if (!Object.hasOwn(foreign, key)) {
+          if (foreignEntry(foreign, key) === undefined) {
             const built = Node.Call({ op, args: nextArgs })
             recordLeftAlone(
               trace,
@@ -436,7 +436,10 @@ const runSpecialize = (
           !inBranch &&
           Option.isSome(opaque.reads) &&
           opaque.reads.value.every(segments =>
-            Option.isSome(lookupPartial(env, segments, Option.none(), false, reads)),
+            Option.exists(
+              lookupPartial(env, segments, Option.none(), false, reads),
+              value => !Node.isRefusal(value),
+            ),
           )
         ) {
           const value = opaque.run(env, foreign, (body, at) => evalNode(body, at, foreign))

@@ -131,8 +131,8 @@ export default [
     edits: [
       {
         file: '../src/migrationRun.ts',
-        find: `  return hasOwn(descriptor, 'value')\n    ? Result.succeed(descriptor.value as ForeignImplementations | undefined)\n    : fail(MigrationWhy.Supplied({ at: [] }))`,
-        replace: `  return Result.succeed(descriptor.value as ForeignImplementations | undefined)`,
+        find: `  const read = readForeignOption(options)\n  if (read.ok) return Result.succeed(read.value)`,
+        replace: `  return Result.succeed(options?.foreign)\n  const read = readForeignOption(options)\n  if (read.ok) return Result.succeed(read.value)`,
       },
     ],
     tests,

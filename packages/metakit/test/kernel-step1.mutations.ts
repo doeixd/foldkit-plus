@@ -312,7 +312,7 @@ const foreign = [
     foreignTests,
     'judge answers of a foreign call it holds no implementation of as missing environment',
     '../src/ops/leftover.ts',
-    'Node.isForeign(op) && !Object.hasOwn(foreign, Node.foreignName(op)) ? op : unsupportedIn(args),',
+    'Node.isForeign(op) && foreignEntry(foreign, Node.foreignName(op)) === undefined\n      ? op\n      : unsupportedIn(args),',
     'unsupportedIn(args),',
   ),
   mutation(

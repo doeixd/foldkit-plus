@@ -19,7 +19,7 @@ export default [
       {
         file: '../src/ops/partial.ts',
         find: `    : Option.flatMap(Node.held(partial, path.bound), element =>
-        lookupPartial(element, path.segments, path.ast, raw, reads, path.forms),
+        lookupPartial(element, path.segments, path.ast, raw, reads, path.forms, true),
       )`,
         replace: '    : lookupPartial(partial, path.segments, path.ast, raw, reads, path.forms)',
       },

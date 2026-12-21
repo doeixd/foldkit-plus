@@ -5,6 +5,7 @@
  * `Expr` namespace.
  */
 import { Option, Result } from 'effect'
+import { checkReaderOptions, readForeignOption, safeReaderOptions } from './copyWalk.js'
 import * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import { evalNode, type ForeignImplementations } from './ops/eval.js'
@@ -13,7 +14,7 @@ import { judgeNode } from './ops/judge.js'
 import { residualizeNode, specializeNode } from './ops/residualize.js'
 import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
 import type { Expr as ExprType } from './path.js'
-import type { Verdict } from './verdict.js'
+import * as Verdict from './verdict.js'
 
 /**
  * What evaluation, `residualize`, `judge` and every reader that answers from
@@ -37,12 +38,17 @@ export interface ReaderOptions {
  * ±(2^53−1), a non-finite number, an ill-typed operand or an unmatched case.
  * A path that reads a number turns `-0` into `0`.
  */
+const safeForeign = (options: ReaderOptions | undefined): ForeignImplementations | undefined => {
+  const read = readForeignOption(options)
+  return read.ok ? read.value : undefined
+}
+
 export const evalResult = <Env, A>(
   expr: ExprType<Env, A>,
   env: Env,
   options?: ReaderOptions,
 ): Result.Result<A | null, Node.Refusal> => {
-  const value = evalNode(expr.node, env, options?.foreign)
+  const value = evalNode(expr.node, env, safeForeign(options))
   return Node.isRefusal(value) ? Result.fail(value) : Result.succeed(value as A | null)
 }
 
@@ -53,7 +59,7 @@ export const evalResult = <Env, A>(
  * the result is null whatever `A` says.
  */
 export const evaluate = <Env, A>(expr: ExprType<Env, A>, env: Env, options?: ReaderOptions): A => {
-  const value = evalNode(expr.node, env, options?.foreign)
+  const value = evalNode(expr.node, env, safeForeign(options))
   if (Node.isRefusal(value)) throw value
   return value as A
 }
@@ -63,7 +69,7 @@ export const holds = <Env>(
   expr: ExprType<Env, boolean | null>,
   env: Env,
   options?: ReaderOptions,
-): boolean => evalNode(expr.node, env, options?.foreign) === true
+): boolean => evalNode(expr.node, env, safeForeign(options)) === true
 
 /** Partially known environment where any top-level slice or nested field may be omitted. */
 export type PartialEnv<Env> =
@@ -162,12 +168,8 @@ export function residualize<Env, A>(
   if (options?.facts !== undefined) {
     return specialize(expr, partialEnv, options)
   }
-  return wrap(
-    record(
-      expr.node,
-      residualizeNode(expr.node, partialEnv, options?.foreign, options?.rewritePolicy),
-    ),
-  )
+  const { foreign, rewritePolicy } = safeReaderOptions(options)
+  return wrap(record(expr.node, residualizeNode(expr.node, partialEnv, foreign, rewritePolicy)))
 }
 
 /**
@@ -185,11 +187,12 @@ export const specialize = <Env, A>(
   partialEnv: NoInfer<PartialEnv<Env>>,
   options?: PartialOptions<NoInfer<Env>>,
 ): Specialized<Env, A> => {
+  const { foreign, rewritePolicy } = safeReaderOptions(options)
   const { node, receipt } = specializeNode(
     expr.node,
     partialEnv,
-    options?.foreign,
-    options?.rewritePolicy,
+    foreign,
+    rewritePolicy,
     options?.facts,
   )
   return { expr: wrap(record(expr.node, node)), receipt }
@@ -211,5 +214,13 @@ export const judge = <Env>(
   expr: ExprType<Env, boolean | null>,
   partialEnv: NoInfer<PartialEnv<Env>>,
   options?: PartialOptions<NoInfer<Env>>,
-): Verdict<Node.Refusal> =>
-  judgeNode(expr.node, partialEnv, options?.foreign, options?.rewritePolicy, options?.facts)
+): Verdict.Verdict<Node.Refusal> => {
+  const checked = checkReaderOptions(options)
+  if (!checked.ok) {
+    return Verdict.Unknown(
+      checked.problem.message,
+      Option.some({ kind: 'unsupported', detail: checked.problem.option }),
+    )
+  }
+  return judgeNode(expr.node, partialEnv, checked.foreign, checked.rewritePolicy, options?.facts)
+}

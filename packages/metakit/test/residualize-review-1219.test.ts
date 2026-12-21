@@ -258,7 +258,10 @@ describe('L1: related rows under a fold element are read through the read-once w
     const env = { parents: [parent] }
     const verdict = judgeNode(expr.node, env)
     expect(calls).toBe(0)
-    expect(Verdict.isUnknown(verdict)).toBe(true)
+    expect(Verdict.isFalse(verdict)).toBe(true)
+    expect(Verdict.isFalse(verdict) && verdict.witness).toEqual(
+      Option.some(evalNode(expr.node, env)),
+    )
   })
 })
 

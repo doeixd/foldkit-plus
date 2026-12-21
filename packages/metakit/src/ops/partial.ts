@@ -13,7 +13,7 @@ import { isHeldList, rowAtSegment } from '../pathStore.js'
 import { isPlainObject } from '../plain.js'
 import { copyRead, onTheWay } from '../readOnce.js'
 import { type Copying, fieldOnce, isStop } from '../copyWalk.js'
-import { normalizeRead } from './eval.js'
+import { normalizeRead, unreadable } from './eval.js'
 import { present } from '../schemaAdmits.js'
 
 const ownField = (value: unknown, key: string): unknown =>
@@ -289,19 +289,24 @@ export const lookupPartial = (
   raw = false,
   reads?: Copying,
   forms?: ReadonlyArray<Node.HeldRead>,
+  bound = false,
 ): Option.Option<unknown> => {
+  // A missing or non-object partial environment root is unknown, never a fabricated null.
+  if (!bound && segments.length > 0 && (partial === null || typeof partial !== 'object')) {
+    return Option.none()
+  }
   let current: unknown = partial
   for (let at = 0; at < segments.length; at++) {
     const segment = segments[at]!
-    // Reading once (`reads`): a part no copy reads (an accessor) is not known.
+    // Reading once (`reads`): a part no copy reads (an accessor, cycle, throw) refuses as evaluation does.
     if (reads !== undefined) {
       const held = onTheWay(current, reads)
-      if (isStop<unknown>(held)) return Option.none()
+      if (isStop<unknown>(held)) return Option.some(unreadable(held))
       current = held
     }
-    // A form the Schema contradicts is left to evaluation, which refuses it.
+    // A form the Schema contradicts refuses as evaluation does.
     current = heldAt(current, formAt(forms, at))
-    if (Node.isRefusal(current)) return Option.none()
+    if (Node.isRefusal(current)) return Option.some(current)
     // A none is a value: what is read through it is null.
     if (current === null) return Option.some(null)
     if (isHeldList(current)) {
@@ -314,27 +319,30 @@ export const lookupPartial = (
     }
     if (current === undefined || typeof current !== 'object') return Option.none()
     const next = ownAt(current, segment, reads)
+    if (Node.isRefusal(next)) return Option.some(next)
     if (next === undefined) return Option.none()
     current = next
   }
   if (reads !== undefined) {
     const copy = copyRead(current, reads)
-    if (isStop<unknown>(copy)) return Option.none()
+    if (isStop<unknown>(copy)) return Option.some(unreadable(copy))
     current = copy
   }
   current = heldAt(current, formAt(forms, segments.length))
-  if (current === undefined || Node.isRefusal(current)) return Option.none()
+  if (Node.isRefusal(current)) return Option.some(current)
+  if (current === undefined) return Option.none()
   return raw || isWhole(current, ast, new Set())
     ? Option.some(raw ? normalizeRead(current) : readValue(current))
     : Option.none()
 }
 
-/** `owner`'s own property `segment`, read once by its descriptor where `reads` is given; undefined where it holds none, or none a copy reads. */
+/** `owner`'s own property `segment`, read once by its descriptor where `reads` is given; undefined where it holds none, or the path refusal where no copy reads it. */
 const ownAt = (owner: object, segment: string, reads: Copying | undefined): unknown => {
   if (reads === undefined)
     return Object.hasOwn(owner, segment) ? (owner as Record<string, unknown>)[segment] : undefined
   const read = fieldOnce<unknown>(owner, segment, reads)
-  return read === undefined || isStop<unknown>(read) ? undefined : read.value
+  if (read === undefined) return undefined
+  return isStop<unknown>(read) ? unreadable(read) : read.value
 }
 
 const readPartial = (
@@ -346,7 +354,7 @@ const readPartial = (
   path.bound === undefined
     ? lookupPartial(Node.rootOf(partial), path.segments, path.ast, raw, reads, path.forms)
     : Option.flatMap(Node.held(partial, path.bound), element =>
-        lookupPartial(element, path.segments, path.ast, raw, reads, path.forms),
+        lookupPartial(element, path.segments, path.ast, raw, reads, path.forms, true),
       )
 
 /**

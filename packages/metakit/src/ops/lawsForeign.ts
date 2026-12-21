@@ -6,6 +6,7 @@
 import { Option, type Schema } from 'effect'
 import * as Node from '../node.js'
 import type { ForeignImplementation, ForeignImplementations } from './eval.js'
+import { foreignEntry } from '../copyWalk.js'
 import type { ClaimObserver, ObservedRewritePolicy } from './factSource.js'
 import { admitted, admitsNoRefusable } from './admitted.js'
 import { astWithin } from './lawsSchema.js'
@@ -139,7 +140,7 @@ const dependenciesMatch = (
   if (dependencies.size === 0) return true
   if (foreign === undefined) return false
   for (const [depKey, expected] of dependencies) {
-    const actual = Object.hasOwn(foreign, depKey) ? foreign[depKey] : undefined
+    const actual = foreignEntry(foreign, depKey)
     if (actual !== expected) return false
   }
   return true
@@ -190,10 +191,7 @@ const permitsByEvidence =
 const boundTo = (
   op: Node.ForeignOp,
   foreign: ForeignImplementations | undefined,
-): ForeignImplementation | undefined => {
-  const key = Node.foreignName(op)
-  return foreign !== undefined && Object.hasOwn(foreign, key) ? foreign[key] : undefined
-}
+): ForeignImplementation | undefined => foreignEntry(foreign, Node.foreignName(op))
 
 const valueWithinSchema = <T>(
   view: Node.View<T>,
@@ -458,8 +456,9 @@ const policyOf = (permits: Permits): ObservedRewritePolicy => {
     foreign: ForeignImplementations,
     observer?: ClaimObserver,
   ): boolean => {
-    if (!Object.hasOwn(foreign, Node.foreignName(op)) || op.claims?.total !== true) return false
-    const permitted = permits(op, boundTo(op, foreign), 'total', foreign)
+    const boundImpl = boundTo(op, foreign)
+    if (boundImpl === undefined || op.claims?.total !== true) return false
+    const permitted = permits(op, boundImpl, 'total', foreign)
     if (Option.isNone(permitted)) return false
     if (!argsWithinSchemas(view, op, args) || !args.every(arg => view.cannotRefuse(arg))) {
       return false

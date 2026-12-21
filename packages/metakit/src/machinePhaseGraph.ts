@@ -17,6 +17,7 @@ import { startsOf } from './machineStart.js'
 import { placementOf, type Machine } from './machineTypes.js'
 import type { Phase, PhaseEdge, PhaseEdges } from './machinePhases.js'
 import type * as Node from './node.js'
+import { safeReaderOptions } from './copyWalk.js'
 import { judgeNode } from './ops/judge.js'
 import * as Path from './path.js'
 import type { Transition } from './transitionShape.js'
@@ -390,7 +391,7 @@ const tableOf = (
   machine: AnyMachine,
   graph: Option.Option<Graph>,
   rename: (tag: string) => string,
-  options: Expr.ReaderOptions | undefined,
+  options: ReturnType<typeof safeReaderOptions>,
 ): PhaseTable<unknown, string, string> => {
   const children = childrenOf(machine).map(child => ({
     at: child.at,
@@ -411,9 +412,7 @@ const tableOf = (
           (inner, segment) => ({ [segment]: inner }),
           ref.name,
         )
-        return !Verdict.isFalse(
-          judgeNode(when, { state }, options?.foreign, options?.rewritePolicy),
-        )
+        return !Verdict.isFalse(judgeNode(when, { state }, options.foreign, options.rewritePolicy))
       }
       return own.phases.map(ref => {
         const moves: Array<{ readonly message: string; readonly to: ReadonlyArray<AnyPhase> }> = []
@@ -486,6 +485,6 @@ export const phaseTable = <State, Transitions extends Readonly<Record<string, un
     any,
     graphOf(any, 'Machine.phaseTable'),
     tag => tag,
-    options,
+    safeReaderOptions(options),
   ) as unknown as PhaseTable<State, PhaseNameFor<State, Transitions>, keyof Transitions & string>
 }

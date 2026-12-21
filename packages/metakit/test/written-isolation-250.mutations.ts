@@ -86,9 +86,9 @@ export default [
   ),
   one(
     "M-2: a throw while the host's foreign implementations are read escapes",
-    'transitionRun.ts',
-    "  try {\n    descriptor = descriptorOf(options, 'foreign')\n  } catch {\n    return Result.fail(new Refused({ why: unreadable('Supplied') }))\n  }\n",
-    "  descriptor = descriptorOf(options, 'foreign')\n",
+    'copyWalk.ts',
+    "  try {\n    descriptor = descriptorOf(options, key)\n  } catch {\n    return { ok: false, reason: 'threw' }\n  }\n",
+    '  descriptor = descriptorOf(options, key)\n',
   ),
   one(
     'M-2: a throw while a loaded transition checks its input escapes',

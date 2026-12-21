@@ -29,7 +29,7 @@ const partialList = (): Node.Refusal =>
   new Node.Refusal({ reason: 'unsupported', at: 'path', detail: 'a list held in part' })
 
 /** The refusal of a part of the environment no copy reads: an accessor, a property no decoded value holds, a read that throws. */
-const unreadable = (stop: Stop<unknown>): Node.Refusal =>
+export const unreadable = (stop: Stop<unknown>): Node.Refusal =>
   new Node.Refusal({
     reason: 'unsupported',
     at: 'path',

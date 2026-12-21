@@ -61,7 +61,7 @@ export default [
   mutation(
     'a foreign call of another version than the implementation counts as implemented',
     '../src/ops/leftover.ts',
-    'Node.isForeign(op) && !Object.hasOwn(foreign, Node.foreignName(op))',
+    'Node.isForeign(op) && foreignEntry(foreign, Node.foreignName(op)) === undefined',
     'Node.isForeign(op) && !Object.keys(foreign).some(name => name.startsWith(`${op.id}@`))',
   ),
 ]

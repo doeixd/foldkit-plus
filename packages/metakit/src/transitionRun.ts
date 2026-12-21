@@ -6,8 +6,8 @@
 import { Result } from 'effect'
 import type { ReaderOptions } from './expr.js'
 import type * as Node from './node.js'
+import { readForeignOption } from './copyWalk.js'
 import { evalNode } from './ops/eval.js'
-import { descriptorOf, hasOwn } from './platform.js'
 import type { Transition, WriteEquation } from './transitionShape.js'
 import { Refused, stepWith, unreadable, Why, type StepResult } from './transitionStep.js'
 
@@ -76,20 +76,11 @@ export const evaluateStep = <State, Input, Emit, Supplied>(
 const foreignOf = (
   options: ReaderOptions | undefined,
 ): Result.Result<Node.ForeignImplementations | undefined, Refused> => {
-  if (options === null || typeof options !== 'object') return Result.succeed(undefined)
-  let descriptor: PropertyDescriptor | undefined
-  try {
-    descriptor = descriptorOf(options, 'foreign')
-  } catch {
-    return Result.fail(new Refused({ why: unreadable('Supplied') }))
-  }
-  if (descriptor === undefined) return Result.succeed(undefined)
-  if (!hasOwn(descriptor, 'value')) return Result.fail(new Refused({ why: Why.Supplied() }))
-  const value = descriptor.value
-  if (value === undefined) return Result.succeed(undefined)
-  return value !== null && typeof value === 'object'
-    ? Result.succeed(value)
-    : Result.fail(new Refused({ why: Why.Supplied() }))
+  const read = readForeignOption(options)
+  if (read.ok) return Result.succeed(read.value)
+  return Result.fail(
+    new Refused({ why: read.reason === 'threw' ? unreadable('Supplied') : Why.Supplied() }),
+  )
 }
 
 /**

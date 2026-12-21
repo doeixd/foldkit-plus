@@ -19,8 +19,9 @@ import {
   type ReversibleMigration,
 } from './migrationTypes.js'
 import * as Node from './node.js'
+import { readForeignOption } from './copyWalk.js'
 import { evalNode, type ForeignImplementations } from './ops/eval.js'
-import { descriptorOf, hasOwn } from './platform.js'
+import { hasOwn } from './platform.js'
 import { stopSegmentsAtRedacted } from './redactedFlow.js'
 import { Segment } from './storedPath.js'
 import { WholeFailure, type WholeCheck } from './wholeCheck.js'
@@ -46,16 +47,10 @@ const fail = (why: MigrationWhy): Result.Result<never, MigrationRefused> =>
 const foreignOf = (
   options: MigrationRunOptions | undefined,
 ): Result.Result<ForeignImplementations | undefined, MigrationRefused> => {
-  if (options === null || typeof options !== 'object') return Result.succeed(undefined)
-  let descriptor: PropertyDescriptor | undefined
-  try {
-    descriptor = descriptorOf(options, 'foreign')
-  } catch {
-    return fail(MigrationWhy.Unreadable({ stage: 'Supplied', at: [] }))
-  }
-  if (descriptor === undefined) return Result.succeed(undefined)
-  return hasOwn(descriptor, 'value')
-    ? Result.succeed(descriptor.value as ForeignImplementations | undefined)
+  const read = readForeignOption(options)
+  if (read.ok) return Result.succeed(read.value)
+  return read.reason === 'threw'
+    ? fail(MigrationWhy.Unreadable({ stage: 'Supplied', at: [] }))
     : fail(MigrationWhy.Supplied({ at: [] }))
 }
 

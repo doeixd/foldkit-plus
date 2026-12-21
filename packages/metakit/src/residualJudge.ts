@@ -10,6 +10,7 @@ import * as Node from './node.js'
 import * as Path from './path.js'
 import * as Verdict from './verdict.js'
 import type { ForeignImplementations } from './ops/eval.js'
+import { foreignEntry } from './copyWalk.js'
 import { foreignCallsIn, holdsOpaque } from './nodeReads.js'
 import { knownVerdict, Settled } from './ops/judge.js'
 import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
@@ -28,7 +29,7 @@ const openVerdict = (
     )
   }
   const unimplemented = foreignCallsIn(residual).find(
-    op => !Object.hasOwn(foreign, Node.foreignName(op)),
+    op => foreignEntry(foreign, Node.foreignName(op)) === undefined,
   )
   if (unimplemented !== undefined) {
     const named = Node.foreignName(unimplemented)
