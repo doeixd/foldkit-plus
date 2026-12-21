@@ -26,3 +26,6 @@ packages/*/.r*/
 .rules-tree-*/
 # scripts/typecheck-fast.mjs: its temporary per-run config.
 tsconfig.fast*.json
+# Local secrets (never committed).
+.env
+.env.local
