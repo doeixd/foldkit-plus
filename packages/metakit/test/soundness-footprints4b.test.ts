@@ -39,6 +39,7 @@ import { evalNode } from '../src/ops/eval.js'
 import { isHeldList } from '../src/pathStore.js'
 import { observedPlanOf } from '../src/transitionObserve.js'
 import { readsAt } from './footprintRoots.js'
+import { toHeldOptions } from './support/smallAgreement.js'
 
 const folder = join(import.meta.dirname, `.lowered-soundness-fp4b-${process.pid}`)
 mkdirSync(folder, { recursive: true })
@@ -636,7 +637,10 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
     if (rIn.ok && rOut.ok) {
       expect(Lowered.isTable(rIn.emitted[0]!.box.items)).toBe(true)
       expect(Lowered.isTable(rOut.emitted[0]!.box.items)).toBe(true)
-      expect(rOut.emitted[0]!.box.items.toArray()).toEqual(rIn.emitted[0]!.box.items.toArray())
+      // The printed step builds the plain `Option` of a page, the one run here Effect's.
+      expect(rOut.emitted[0]!.box.items.toArray()).toEqual(
+        toHeldOptions(rIn.emitted[0]!.box.items.toArray()),
+      )
       expect(rOut.writes).toEqual(rIn.writes)
       expect(rOut.state).toEqual(rIn.state)
     }
@@ -1268,7 +1272,9 @@ describe('widened seeded searches: Arr.with folds, Pairs over records/Option, Co
         if (rIn.ok && rOut.ok) {
           expect(rOut.writes).toEqual(rIn.writes)
           expect(rOut.state).toEqual(rIn.state)
-          expect(rOut.emitted[0]!.box.items.toArray()).toEqual(rIn.emitted[0]!.box.items.toArray())
+          expect(rOut.emitted[0]!.box.items.toArray()).toEqual(
+            toHeldOptions(rIn.emitted[0]!.box.items.toArray()),
+          )
         } else if (!rIn.ok && !rOut.ok) {
           expect(rOut.why._tag).toBe(rIn.why._tag)
         }

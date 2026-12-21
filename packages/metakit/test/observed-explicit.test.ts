@@ -6,7 +6,7 @@
  *
  * `pnpm mutate packages/metakit/test/observed-explicit.mutations.ts`.
  */
-import { Option, Redacted, Result, Schema } from 'effect'
+import { Match, Option, Redacted, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Eq, Expr, Num, Path, Sets, Transition } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
@@ -843,6 +843,23 @@ describe('seeded property: stepObserved -> JSON -> ObservedWrite decode -> apply
     phase: s.phase,
   })
 
+  /** A compiled step's state as a page holds it: run in this process, a step builds Effect `Option`s. */
+  const asOnPage = (s: Compile.Held<CompiledStateType>): Compile.Held<CompiledStateType> => {
+    const plain = (note: Compile.PlainOption<string>): Compile.PlainOption<string> =>
+      Match.valueTags(note, {
+        None: () => ({ _tag: 'None' as const }),
+        Some: ({ value }) => ({ _tag: 'Some' as const, value }),
+      })
+    return {
+      ...s,
+      note: plain(s.note),
+      rows: Lowered.keyed(
+        'id',
+        s.rows.toArray().map(row => ({ ...row, note: plain(row.note) })),
+      ),
+    }
+  }
+
   const makeCompiledMachine = (minBudget: number, stepDelta: number) =>
     Machine.make({
       state: CompiledState,
@@ -1092,6 +1109,7 @@ describe('seeded property: stepObserved -> JSON -> ObservedWrite decode -> apply
         expect(Schema.is(CompiledState)(jsonReplayed)).toBe(true)
 
         // 4. Lowered fold on compiled page state equals compiled step strictly (both in-memory and JSON-decoded writes)
+        const compiledPage = asOnPage(stepped.page.state)
         const pageFromDecoded = LoweredObserved.applyObserved(pageState, decoded, {
           plan: pagePlan,
         })
@@ -1099,17 +1117,17 @@ describe('seeded property: stepObserved -> JSON -> ObservedWrite decode -> apply
           plan: pagePlan,
         })
         expect(
-          strictDiff(stepped.page.state, pageFromDecoded, '$', false),
+          strictDiff(compiledPage, pageFromDecoded, '$', false),
           `page decoded seed ${cfg.seed} step ${step} (${stepped.label})`,
         ).toBeUndefined()
         expect(
-          strictDiff(stepped.page.state, pageFromDirect, '$', false),
+          strictDiff(compiledPage, pageFromDirect, '$', false),
           `page direct seed ${cfg.seed} step ${step} (${stepped.label})`,
         ).toBeUndefined()
         if (writes.length === 0) expect(pageFromDecoded).toBe(pageState)
 
         state = nextState
-        pageState = stepped.page.state
+        pageState = compiledPage
       }
     }
 

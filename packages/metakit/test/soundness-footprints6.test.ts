@@ -128,42 +128,41 @@ const toCompilePage = (value: unknown): unknown => {
   return value
 }
 
-/** Normalize a value for structural comparison across interpreter, in-process Compile, and lowered JS. */
-const normVal = (v: unknown): unknown => {
+/**
+ * Normalize a value for structural comparison across interpreter, in-process Compile, and lowered JS.
+ * An Effect `Option` is written under `optionTag`: apart from a plain `{ _tag: 'Some' }` record by
+ * default, or as the plain `Option` a page holds.
+ */
+const normVal = (v: unknown, optionTag: '__opt' | '_tag' = '__opt'): unknown => {
+  const norm = (inner: unknown) => normVal(inner, optionTag)
   if (Option.isOption(v)) {
     return Option.match(v, {
-      onNone: () => ({ __opt: 'None' }),
-      onSome: inner => ({ __opt: 'Some', value: normVal(inner) }),
+      onNone: () => ({ [optionTag]: 'None' }),
+      onSome: inner => ({ [optionTag]: 'Some', value: norm(inner) }),
     })
   }
-  if (isHeldList(v)) {
+  if (isHeldList(v) || Lowered.isTable(v)) {
     return {
       __keyed: v.keyField,
       structured: v.structured !== undefined,
-      rows: v.toArray().map(normVal),
-    }
-  }
-  if (Lowered.isTable(v)) {
-    return {
-      __keyed: v.keyField,
-      structured: v.structured !== undefined,
-      rows: v.toArray().map(normVal),
+      rows: v.toArray().map(norm),
     }
   }
   if (v instanceof Set) {
-    return { __set: [...v].map(normVal) }
+    return { __set: [...v].map(norm) }
   }
-  if (Array.isArray(v)) return v.map(normVal)
+  if (Array.isArray(v)) return v.map(norm)
   if (isRecord(v)) {
     return Object.fromEntries(
       Object.keys(v)
         .sort()
-        .map(k => [k, normVal(v[k])]),
+        .map(k => [k, norm(v[k])]),
     )
   }
   return Object.is(v, -0) ? '-0' : Number.isNaN(v) ? 'NaN' : v
 }
 
+/** An outcome to compare: a step run in this process builds Effect `Option`s where a page's builds plain ones. */
 const normOutcome = (out: Lowered.Outcome<unknown, unknown>): unknown => {
   if (!out.ok) {
     const why = out.why
@@ -178,8 +177,8 @@ const normOutcome = (out: Lowered.Outcome<unknown, unknown>): unknown => {
   }
   return {
     ok: true,
-    state: normVal(out.state),
-    emitted: normVal(out.emitted),
+    state: normVal(out.state, '_tag'),
+    emitted: normVal(out.emitted, '_tag'),
     writes: out.writes,
   }
 }

@@ -147,4 +147,27 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'compileMigration: a migration run in this process builds a plain Some',
+    edits: [
+      {
+        file: '../src/loweredHold.ts',
+        find: '  if (effect !== undefined) {\n    const out: object = create(effect.someProto)',
+        replace:
+          '  if (effect !== undefined && false) {\n    const out: object = create(effect.someProto)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'compileMigration: a migration run in this process builds a plain None',
+    edits: [
+      {
+        file: '../src/loweredHold.ts',
+        find: "  effect !== undefined ? create(effect.noneProto) : { _tag: 'None' }",
+        replace: "  effect === null ? create(effect) : { _tag: 'None' }",
+      },
+    ],
+    tests,
+  },
 ]

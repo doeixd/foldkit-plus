@@ -329,17 +329,18 @@ describe('Compile.migration agrees with Migration.run', () => {
     const refOk = Result.getOrThrow(
       Migration.run(withSupplied, { id: 'a1', amount: 25, note: 'hi' }, { defaultCurrency: 'USD' }),
     )
-    expect(ok).toEqual({
+    // Run in this process it builds the Effect `Option` `Migration.run` builds.
+    expect(ok).toStrictEqual({
       ok: true,
-      value: { id: 'a1', cents: 2500, note: { _tag: 'Some', value: 'hi' }, currency: 'USD' },
+      value: { id: 'a1', cents: 2500, note: Option.some('hi'), currency: 'USD' },
     })
     expect(refOk.cents).toBe(2500)
     expect(Option.getOrNull(refOk.note)).toBe('hi')
 
     const okNull = compiled({ id: 'a2', amount: 0, note: null }, { defaultCurrency: 'EUR' })
-    expect(okNull).toEqual({
+    expect(okNull).toStrictEqual({
       ok: true,
-      value: { id: 'a2', cents: 0, note: { _tag: 'None' }, currency: 'EUR' },
+      value: { id: 'a2', cents: 0, note: Option.none(), currency: 'EUR' },
     })
 
     // Guard failure

@@ -461,9 +461,10 @@ describe('Compile & lowered runtime soundness review (H1–H8, M1–M2)', () => 
         { opt: { _tag: 'None' }, n: 0 },
         { opt: { _tag: 'Some', value: 7 }, n: 1 },
       )
-      expect(ok).toEqual({
+      // Run in this process it builds the Effect `Option` `Transition.step` builds.
+      expect(ok).toStrictEqual({
         ok: true,
-        state: { opt: { _tag: 'Some', value: 7 }, n: 0 },
+        state: { opt: Option.some(7), n: 0 },
         emitted: [],
         writes: [['opt']],
       })

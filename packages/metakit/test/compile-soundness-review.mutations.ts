@@ -181,4 +181,16 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'M1c: a step run in this process builds a plain Some',
+    edits: [
+      {
+        file: '../src/loweredHold.ts',
+        find: '  if (effect !== undefined) {\n    const out: object = create(effect.someProto)',
+        replace:
+          '  if (effect !== undefined && false) {\n    const out: object = create(effect.someProto)',
+      },
+    ],
+    tests,
+  },
 ]

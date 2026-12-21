@@ -177,9 +177,18 @@ const toCompilePage = (value: unknown): unknown => {
   return value
 }
 
-/** Normalize a compiled outcome (`Lowered.Outcome`) for comparison across all three runners. */
+/**
+ * Normalize a compiled outcome (`Lowered.Outcome`) for comparison across all three runners. An
+ * Effect `Option`, which a step run in this process builds, is written as the plain one a page holds.
+ */
 const normOutcome = (out: Lowered.Outcome<unknown, unknown>): unknown => {
   const normVal = (v: unknown): unknown => {
+    if (Option.isOption(v)) {
+      return Option.match(v, {
+        onNone: () => ({ _tag: 'None' }),
+        onSome: inner => ({ _tag: 'Some', value: normVal(inner) }),
+      })
+    }
     if (Lowered.isTable(v)) {
       return {
         __table: v.keyField,
