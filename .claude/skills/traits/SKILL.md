@@ -79,7 +79,8 @@ before retrying because writes/removals may have partially completed.
 
 1. Read applicable trait definitions and independently inspect the
    implementation.
-2. After TypeScript edits, or after authoring/revising design docs
+2. After TypeScript edits, or after authoring/revising TLA+ specs/configs
+   (`packages/*/test/tla/**/*.tla`, `packages/*/test/tla/**/*.cfg`), design docs
    (`docs/design/*-DESIGN.md`), decision records, review/probe reports,
    workstream plans, or public README/skill docs, call `check_traits` on the
    final changed files. Before commit/PR, omit `traitNames` to review all
