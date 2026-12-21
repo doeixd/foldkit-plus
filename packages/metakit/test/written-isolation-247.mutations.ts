@@ -84,7 +84,7 @@ export default [
   one(
     "H-3: a suspended node's body is not reached",
     'schemaFreeze.ts',
-    '  if (SchemaAST.isAST(value) && SchemaAST.isSuspend(value)) walk(value.thunk())',
+    '    if (SchemaAST.isSuspend(value)) walk(value.thunk())\n',
     '',
   ),
 ]

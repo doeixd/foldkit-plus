@@ -53,12 +53,8 @@ const partialParts = (
   if (option?.read === 'accessor') return Option.none()
   if (option?.read === 'none') return Option.some(value)
   if (option !== undefined) return Option.map(read(option.held), Option.some)
-  if (Path.isHeldList(value)) {
-    return Option.flatMap(Option.all(value.toArray().map(read)), rows => {
-      const rebuilt = value.rebuild(rows)
-      return Node.isRefusal(rebuilt) ? Option.none() : Option.some(rebuilt)
-    })
-  }
+  // The list itself, not one rebuilt of its rows: a list known in part says so, and a rebuilt one is whole.
+  if (Path.isHeldList(value)) return Option.map(Option.all(value.toArray().map(read)), () => value)
   if (value instanceof Set)
     return Option.map(Option.all([...value].map(read)), parts => new Set(parts))
   if (value instanceof Map)

@@ -3,6 +3,7 @@ import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Eq, Expr, Num, Opt, Ord, Path, Sets, Transition } from '@doeixd/metakit'
 import * as Graph from '@doeixd/metakit/graph'
+import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Policy from '@doeixd/metakit/policy'
 import { queryReadiness } from '@doeixd/metakit/graph/readiness'
@@ -371,6 +372,23 @@ describe('B6: guarded single observation in graph/readiness', () => {
     const readiness = queryReadiness(expr, { params })
     expect(readiness.ready).toBe(false)
     expect(readiness.residual.node).toEqual(expr.node)
+  })
+
+  it('leaves a term over a keyed list known in part open, held bare or under an Option', () => {
+    const Rows = Arr.keyed(Id, row => row.id)
+    const { params } = Path.forEnv({
+      params: Schema.Struct({ bare: Rows, under: Schema.Option(Rows) }),
+    })
+    const known = Keyed.partial(Rows, [{ id: 'a' }])
+    const bare = queryReadiness(
+      Arr.any(params.bare, row => Eq.is(row.id, 'b')),
+      { params: { bare: known } },
+    )
+    const under = queryReadiness(
+      Arr.any(params.under, row => Eq.is(row.id, 'b')),
+      { params: { under: Option.some(known) } },
+    )
+    expect([bare.ready, under.ready]).toEqual([false, false])
   })
 
   it('reads options.prepare once even when backed by a flipping getter', () => {
