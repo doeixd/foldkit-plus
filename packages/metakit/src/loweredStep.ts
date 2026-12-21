@@ -204,11 +204,11 @@ export const eachGuard = (
   return count === 0 ? false : check(matched)
 }
 
-/** What a guard that threw gives. */
-export const guardRefused = (error: unknown): Outcome<never, never> => ({
-  ok: false,
-  why: { _tag: 'GuardRefused', refusal: refusalOf(error) },
-})
+/** What a guard that threw gives: the refusal of a row machine's step where it carries one. */
+export const guardRefused = (error: unknown): Outcome<never, never> => {
+  const refusal = refusalOf(error)
+  return { ok: false, why: refusal.cause ?? { _tag: 'GuardRefused', refusal } }
+}
 
 /** What a write, an emitted value or a row machine's step that threw gives. */
 export const refused = (error: unknown): Outcome<never, never> => {

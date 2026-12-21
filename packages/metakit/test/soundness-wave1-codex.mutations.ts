@@ -112,12 +112,12 @@ export default [
     tests,
   },
   {
-    name: 'Round 2 M1: Machine.each drops child rowWritten (reintroduces broken parentKeeps omission)',
+    name: 'Round 2 M1: Machine.each drops the child row admission (reintroduces broken parentKeeps omission)',
     edits: [
       {
-        file: each,
-        find: '  const rowWritten = Option.getOrUndefined(transition.keeps.written)',
-        replace: '  const rowWritten = undefined',
+        file: '../src/machineEach.ts',
+        find: 'Option.map(transition.keeps.written, (written): RowAdmission',
+        replace: 'Option.map(Option.none(), (written): RowAdmission',
       },
     ],
     tests,
@@ -128,53 +128,53 @@ export default [
     name: 'Confirm H3: Machine.each omits rowWritten from eachGuardFold (skips starting-row check on 0-write / unchanged / guard)',
     edits: [
       {
-        file: each,
-        find: '    rowsOver(eachGuardFold(key, rowWritten, rowOwners), listNode, { where: elementCond, binder }),',
-        replace: '    rowsOver(eachGuardFold(key), listNode, { where: elementCond, binder }),',
+        file: '../src/machineEach.ts',
+        find: 'eachGuardFold(key, admission)',
+        replace: 'eachGuardFold(key)',
       },
     ],
     tests,
   },
   {
-    name: 'Confirm H3: eachGuardFold skips checkStartingRow on held Keyed lists',
+    name: 'Confirm H3: eachGuardFold skips admission on held Keyed lists',
     edits: [
       {
-        file: eachFold,
-        find: '                if (rowWritten !== undefined) {\n                  const checked = checkStartingRow(rows, env, found.value, keyField, rowWritten)\n                  if (!checked.ok) return checked.refusal\n                  return run(where.then, withEach(env, checked.row, rows.binder))\n                }',
-        replace: '',
+        file: '../src/machineEachFold.ts',
+        find: 'return evalAddressedRow(rows, env, found.value, where.then, run, admission)',
+        replace: 'return evalAddressedRow(rows, env, found.value, where.then, run, undefined)',
       },
     ],
     tests,
   },
   {
-    name: 'Confirm H3: eachGuardFold skips checkStartingRow on plain arrays',
+    name: 'Confirm H3: eachGuardFold skips admission on plain arrays',
     edits: [
       {
-        file: eachFold,
-        find: '          if (rowWritten !== undefined) {\n            const checked = checkStartingRow(rows, env, matched, keyField, rowWritten)\n            if (!checked.ok) return checked.refusal\n            return run(where.then, withEach(env, checked.row, rows.binder))\n          }',
-        replace: '',
+        file: '../src/machineEachFold.ts',
+        find: 'return evalAddressedRow(rows, env, matched, where.then, run, admission)',
+        replace: 'return evalAddressedRow(rows, env, matched, where.then, run, undefined)',
       },
     ],
     tests,
   },
   {
-    name: 'Round 2 H2: eachGuardFold.judge skips checkStartingRow on held Keyed lists',
+    name: 'Round 2 H2: eachGuardFold.judge skips admission on held Keyed lists',
     edits: [
       {
-        file: eachFold,
-        find: '                  if (rowWritten !== undefined) {\n                    const checked = checkStartingRow(rows, outer, targetRow, keyField, rowWritten)\n                    if (!checked.ok) return reader.value(checked.refusal)\n                    targetRow = checked.row\n                  }',
-        replace: '',
+        file: '../src/machineEachFold.ts',
+        find: '                    kept,\n                    admission,\n',
+        replace: '                    kept,\n                    undefined,\n',
       },
     ],
     tests,
   },
   {
-    name: 'Round 2 H2: eachGuardFold.judge skips checkStartingRow on plain arrays',
+    name: 'Round 2 H2: eachGuardFold.judge skips admission on plain arrays',
     edits: [
       {
-        file: eachFold,
-        find: '          if (rowWritten !== undefined) {\n            const checked = checkStartingRow(rows, outer, targetRow, keyField, rowWritten)\n            if (!checked.ok) return reader.value(checked.refusal)\n            targetRow = checked.row\n          }',
-        replace: '',
+        file: '../src/machineEachFold.ts',
+        find: 'matched, where.then, reader, kept, admission)',
+        replace: 'matched, where.then, reader, kept, undefined)',
       },
     ],
     tests,
@@ -183,9 +183,9 @@ export default [
     name: 'Round 2 H2: eachGuardFold omits EACH_ROW_KEY metadata when rowWritten is set',
     edits: [
       {
-        file: eachFold,
-        find: '      rowWritten !== undefined && rowOwners !== undefined\n        ? { [EACH_ROW_KEY]: { keyField, owners: rowOwners } satisfies RowKept }\n        : {},',
-        replace: '      {},',
+        file: '../src/machineEachFold.ts',
+        find: 'admission === undefined ? {} : { [EACH_ROW_KEY]: admission },',
+        replace: '{},',
       },
     ],
     tests,
@@ -194,10 +194,10 @@ export default [
     name: 'Round 2 M2: keepingRows reintroduces duplicate written.copy(before) on changed rows',
     edits: [
       {
-        file: eachFold,
-        find: '          for (const [row] of changedRows(source, next, rows, env, run)) {\n            // Starting-row admission ran once in `eachGuardFold` before the guard; check only the post-write row here.\n            const checked = written.check(undefined, row, [])',
+        file: '../src/machineEachFold.ts',
+        find: '          for (const [row] of changedRows(source, next, rows, env, run)) {\n            // Starting-row admission ran once in `eachGuardFold` before the guard; check only the post-write row here.\n            const checked = admission.written.check(undefined, row, [])',
         replace:
-          '          for (const [row, before] of changedRows(source, next, rows, env, run)) {\n            const started = before === undefined ? undefined : written.copy(before)\n            const checked = started !== undefined && Result.isFailure(started) ? started : written.check(undefined, row, [])',
+          '          for (const [row, before] of changedRows(source, next, rows, env, run)) {\n            const started = before === undefined ? undefined : admission.written.copy(before)\n            const checked = started !== undefined && Result.isFailure(started) ? started : admission.written.check(undefined, row, [])',
       },
     ],
     tests,

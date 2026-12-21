@@ -171,7 +171,7 @@ export const patch = (
   where: (row: unknown) => unknown,
   fields: ReadonlyArray<string>,
   set: (row: unknown) => ReadonlyArray<unknown>,
-  kept?: (row: unknown, before: unknown) => void,
+  kept?: (row: unknown) => void,
 ): ReadonlyArray<unknown> | null => {
   if (elements === null) return null
   let changed = false
@@ -187,7 +187,7 @@ export const patch = (
       pushItem(out, row)
       continue
     }
-    if (kept !== undefined) kept(next, row)
+    if (kept !== undefined) kept(next)
     changed = true
     pushItem(out, next)
   }

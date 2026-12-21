@@ -135,10 +135,9 @@ export default [
     name: 'H9: child guard return value is collapsed to boolean instead of returned raw',
     edits: [
       {
-        file: fold,
-        find: '          return run(where.then, withEach(env, found.value, rows.binder))',
-        replace:
-          '          return run(where.then, withEach(env, found.value, rows.binder)) === true',
+        file: '../src/machineEachFold.ts',
+        find: '  return run(whereThen, withEach(env, checked.row, rows.binder))',
+        replace: '  return run(whereThen, withEach(env, checked.row, rows.binder)) === true',
       },
     ],
     tests,

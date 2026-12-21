@@ -19,7 +19,12 @@ import {
 } from './compileScope.js'
 import { pinOf } from './keyedPin.js'
 import type * as LoweredStructured from './loweredStructured.js'
-import type { RowKept } from './machineEachFold.js'
+import {
+  EACH_GUARD_KEY,
+  EACH_PATCH_KEY,
+  EACH_ROW_KEY,
+  type RowAdmission,
+} from './machineEachRow.js'
 import * as Node from './node.js'
 import { planAt, printableHoldPlan } from './passes/held.js'
 import {
@@ -191,21 +196,24 @@ const overElement = (
   return J.arrow([element], [J.lets(inner.temps), J.returns(result)])
 }
 
-const EACH_GUARD_KEY = /*#__PURE__*/ Symbol.for('metakit/eachGuard')
-const EACH_PATCH_KEY = /*#__PURE__*/ Symbol.for('metakit/eachPatch')
-const EACH_ROW_KEY = /*#__PURE__*/ Symbol.for('metakit/eachRow')
-
 /**
- * The check a `Machine.each` patch makes of each row it writes (`keepingRows`):
- * `keptRow` with the child's own checks, the list's place and its key field.
+ * A check of `admission` on one row: `startedRow`, which gives the row a guard
+ * reads, or `keptRow`, which a patch makes of each row it writes. Refused where
+ * a Schema of the child's has no plain check to print.
  */
-const keptRowOf = (scope: Scope, rows: Node.Rows, source: Node.PathNode, kept: RowKept): J.Js => {
+const rowCheckOf = (
+  scope: Scope,
+  rows: Node.Rows,
+  source: Node.PathNode,
+  admission: RowAdmission,
+  check: 'startedRow' | 'keptRow',
+): J.Js => {
   const unit = scope.unit
   const owners = hoist(
     unit,
     'k',
     J.value(
-      kept.owners.map(({ check, at }) =>
+      admission.owners.map(({ check, at }) =>
         Option.match(portableCheck(check), {
           onNone: () => refuse(scope, 'a row Schema whose whole check has no plain form', rows),
           onSome: portable => [portable, at] as const,
@@ -218,18 +226,16 @@ const keptRowOf = (scope: Scope, rows: Node.Rows, source: Node.PathNode, kept: R
       ? scope.root(source.segments, source)
       : [J.name(scope.elements.get(source.bound)!), source.segments]
   const row = fresh(unit, 'r')
-  const before = fresh(unit, 'b')
   return J.arrow(
-    [row, before],
+    [row],
     [
-      J.run(
-        J.invoke(use(unit, 'keptRow'), [
+      J.returns(
+        J.invoke(use(unit, check), [
           owners,
           base,
           hoist(unit, 'w', J.value(list)),
-          J.value(kept.keyField),
+          J.value(admission.keyField),
           J.name(row),
-          J.name(before),
         ]),
       ),
     ],
@@ -252,7 +258,7 @@ export const lowerRows = (
   const unit = scope.unit
   const eachPatchReason: unknown = Reflect.get(rows.fold, EACH_PATCH_KEY)
   if (typeof eachPatchReason === 'string') return refuse(scope, eachPatchReason, rows)
-  const eachRow: RowKept | undefined = Reflect.get(rows.fold, EACH_ROW_KEY)
+  const admission: RowAdmission | undefined = Reflect.get(rows.fold, EACH_ROW_KEY)
   const id = rows.fold.id
   if (!isLoweredFold(id)) return refuse(scope, `the fold ${id} has no lowering`, rows)
   const source = Node.RowsOver.$match(rows.over, {
@@ -294,10 +300,23 @@ export const lowerRows = (
     eachWhere === undefined
       ? undefined
       : held(overElement(scope, rows.binder, rowAsts, inner => lower(inner, eachWhere.cond)))
+  // Both ways to the addressed row, the scan (`eachGuard`) and the pinned lookup, ask `eachCheck` of
+  // it, so the child's guard reads only a row its own step would start from.
+  const eachStarted =
+    eachWhere === undefined || admission === undefined
+      ? undefined
+      : held(rowCheckOf(scope, rows, source, admission, 'startedRow'))
   const eachCheck =
     eachWhere === undefined
       ? undefined
-      : held(overElement(scope, rows.binder, rowAsts, inner => lower(inner, eachWhere.then)))
+      : held(
+          overElement(scope, rows.binder, rowAsts, inner => {
+            const guard = lower(inner, eachWhere.then)
+            if (eachStarted === undefined) return guard
+            const element = inner.elements.get(rows.binder)!
+            return J.sequence([J.assign(element, J.invoke(eachStarted, [J.name(element)])), guard])
+          }),
+        )
   const where =
     eachWhere !== undefined
       ? eachMatches!
@@ -373,7 +392,9 @@ export const lowerRows = (
               return J.sequence([...evals, J.list(heldValues)])
             }),
           ),
-          ...(eachRow === undefined ? [] : [held(keptRowOf(scope, rows, source, eachRow))]),
+          ...(admission === undefined
+            ? []
+            : [held(rowCheckOf(scope, rows, source, admission, 'keptRow'))]),
         ]
       : id === 'find'
         ? [

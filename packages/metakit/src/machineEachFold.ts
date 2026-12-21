@@ -32,24 +32,17 @@ import type * as Transition from './transitionShape.js'
 import { Origin, Refused, Why } from './transitionStep.js'
 import { holdWrite } from './writeHoldRun.js'
 import { containsKeyedOrSet } from './writeHolds.js'
+import {
+  EACH_GUARD_KEY,
+  EACH_PATCH_KEY,
+  EACH_ROW_KEY,
+  type RowAdmission,
+} from './machineEachRow.js'
 import { insideOptionProblem, missingParentProblem, variantProblem } from './writeStepChecks.js'
 import { runsBefore, StepOrder, WriteOrder } from './writeStepOrder.js'
 import { compileHoldPlan, type CompiledHold } from './writeHoldsOf.js'
 
-/** Symbol carrying the key field on `eachGuardFold` so `Compile` recognizes and lowers it faithfully. */
-export const EACH_GUARD_KEY = /*#__PURE__*/ Symbol.for('metakit/eachGuard')
-
-/** Symbol carrying the unlowerable reason on `eachPatchFold` so `Compile` refuses it cleanly. */
-export const EACH_PATCH_KEY = /*#__PURE__*/ Symbol.for('metakit/eachPatch')
-
-/** Symbol carrying, on a fold `keepingRows` made, its `RowKept`, so `Compile` checks each row it writes. */
-export const EACH_ROW_KEY = /*#__PURE__*/ Symbol.for('metakit/eachRow')
-
-/** What a `Machine.each` patch keeps at each row it writes: the child's owners (`Keeps.owners`), and the key field that names the row. */
-export interface RowKept {
-  readonly keyField: string
-  readonly owners: Transition.Keeps['owners']
-}
+export { EACH_PATCH_KEY } // `transitionWrites.ts` reads it here
 
 /** Sentinel preserving an explicit own `undefined` from a child's `stepRow` across `evalNode`'s `Opaque` boundary. */
 export const EXPLICIT_UNDEFINED: unique symbol = Symbol('metakit/eachUndefined')
@@ -123,21 +116,22 @@ export const duplicateKeyRefusal = (element: unknown, keyField: string): Node.Re
   new Node.Refusal(duplicateKey(keyField, rowKey(element, keyField)))
 
 /**
- * Check the child's starting-row state admission on `row` before its guard
- * evaluates, matching direct child step precedence (`State` before `Guard` / `EmitValues`).
+ * Admit the addressed `row` through the child's starting-row stage (where present)
+ * before its guard is evaluated or judged, in the order of the child's own step
+ * (`State` before `Guard` / `EmitValues`).
  */
-const checkStartingRow = (
+const admitRow = (
   rows: Node.Rows,
   env: unknown,
   row: unknown,
-  keyField: string,
-  rowWritten: Transition.WrittenStage,
+  admission: RowAdmission | undefined,
 ):
   | { readonly ok: true; readonly row: unknown }
   | { readonly ok: false; readonly refusal: Node.Refusal } => {
-  const started = rowWritten.copy(row)
+  if (admission === undefined) return { ok: true, row }
+  const started = admission.written.copy(row)
   if (Result.isSuccess(started)) return { ok: true, row: started.success }
-  const key = Segment.Key({ key: isRecord(row) ? row[keyField] : undefined })
+  const key = Segment.Key({ key: isRecord(row) ? row[admission.keyField] : undefined })
   const list = listOf(rows, env)
   return {
     ok: false,
@@ -149,12 +143,39 @@ const checkStartingRow = (
   }
 }
 
+/** Admit `row` and evaluate `whereThen` over it in one shared path for held and plain collections. */
+const evalAddressedRow = (
+  rows: Node.Rows,
+  env: unknown,
+  row: unknown,
+  whereThen: Node.Node,
+  run: (node: Node.Node, env: unknown) => unknown,
+  admission: RowAdmission | undefined,
+): unknown => {
+  const checked = admitRow(rows, env, row, admission)
+  if (!checked.ok) return checked.refusal
+  return run(whereThen, withEach(env, checked.row, rows.binder))
+}
+
+/** Admit `row` and partially judge `whereThen` over it in one shared path for held and plain collections. */
+const judgeAddressedRow = <T>(
+  rows: Node.Rows,
+  outer: unknown,
+  row: unknown,
+  whereThen: Node.Node,
+  reader: Node.RowsReader<T>,
+  kept: () => T,
+  admission: RowAdmission | undefined,
+): T => {
+  const checked = admitRow(rows, outer, row, admission)
+  if (!checked.ok) return reader.value(checked.refusal)
+  const judged = reader.judge(whereThen, withEach(outer, checked.row, rows.binder))
+  const known = reader.known(judged)
+  return Option.isSome(known) ? reader.value(known.value) : kept()
+}
+
 /** Guard fold for `Machine.each`: see module documentation. */
-export const eachGuardFold = (
-  keyField: string,
-  rowWritten?: Transition.WrittenStage,
-  rowOwners?: Transition.Keeps['owners'],
-): Node.Fold =>
+export const eachGuardFold = (keyField: string, admission?: RowAdmission): Node.Fold =>
   ownFold(
     'Machine.each',
     Object.assign(
@@ -177,12 +198,7 @@ export const eachGuardFold = (
               if (Option.isSome(key)) {
                 const found = source.get(key.value)
                 if (Option.isNone(found)) return false
-                if (rowWritten !== undefined) {
-                  const checked = checkStartingRow(rows, env, found.value, keyField, rowWritten)
-                  if (!checked.ok) return checked.refusal
-                  return run(where.then, withEach(env, checked.row, rows.binder))
-                }
-                return run(where.then, withEach(env, found.value, rows.binder))
+                return evalAddressedRow(rows, env, found.value, where.then, run, admission)
               }
             }
           }
@@ -210,12 +226,7 @@ export const eachGuardFold = (
           }
           if (matchRefusal !== undefined) return matchRefusal
           if (matchCount === 0) return false
-          if (rowWritten !== undefined) {
-            const checked = checkStartingRow(rows, env, matched, keyField, rowWritten)
-            if (!checked.ok) return checked.refusal
-            return run(where.then, withEach(env, checked.row, rows.binder))
-          }
-          return run(where.then, withEach(env, matched, rows.binder))
+          return evalAddressedRow(rows, env, matched, where.then, run, admission)
         },
         judge: <T>(
           rows: Node.Rows,
@@ -256,15 +267,15 @@ export const eachGuardFold = (
                 if (Option.isSome(key)) {
                   const found = heldList.get(key.value)
                   if (Option.isNone(found)) return heldList.whole ? reader.value(false) : kept()
-                  let targetRow = found.value
-                  if (rowWritten !== undefined) {
-                    const checked = checkStartingRow(rows, outer, targetRow, keyField, rowWritten)
-                    if (!checked.ok) return reader.value(checked.refusal)
-                    targetRow = checked.row
-                  }
-                  const judged = reader.judge(where.then, withEach(outer, targetRow, rows.binder))
-                  const known = reader.known(judged)
-                  return Option.isSome(known) ? reader.value(known.value) : kept()
+                  return judgeAddressedRow(
+                    rows,
+                    outer,
+                    found.value,
+                    where.then,
+                    reader,
+                    kept,
+                    admission,
+                  )
                 }
               }
             }
@@ -309,21 +320,11 @@ export const eachGuardFold = (
           if (hasUnknownCond) return kept()
           if (matchRefusal !== undefined) return reader.value(matchRefusal)
           if (matchCount === 0) return reader.value(false)
-          let targetRow = matched
-          if (rowWritten !== undefined) {
-            const checked = checkStartingRow(rows, outer, targetRow, keyField, rowWritten)
-            if (!checked.ok) return reader.value(checked.refusal)
-            targetRow = checked.row
-          }
-          const judged = reader.judge(where.then, withEach(outer, targetRow, rows.binder))
-          const known = reader.known(judged)
-          return Option.isSome(known) ? reader.value(known.value) : kept()
+          return judgeAddressedRow(rows, outer, matched, where.then, reader, kept, admission)
         },
       },
       { [EACH_GUARD_KEY]: keyField },
-      rowWritten !== undefined && rowOwners !== undefined
-        ? { [EACH_ROW_KEY]: { keyField, owners: rowOwners } satisfies RowKept }
-        : {},
+      admission === undefined ? {} : { [EACH_ROW_KEY]: admission },
     ),
   )
 
@@ -727,12 +728,7 @@ const underRow = (why: Why, place: ReadonlyArray<Segment>, target: ReadonlyArray
  * changed. Interim: an owner whose place is the row a key selects is to
  * keep the child's Schema in its place.
  */
-export const keepingRows = (
-  fold: Node.Fold,
-  keyField: string,
-  written: Transition.WrittenStage,
-  owners: Transition.Keeps['owners'],
-): Node.Fold =>
+export const keepingRows = (fold: Node.Fold, admission: RowAdmission): Node.Fold =>
   ownFold(
     'Machine.each',
     Object.assign(
@@ -749,10 +745,10 @@ export const keepingRows = (
           if (next === source || Node.isRefusal(next)) return next
           for (const [row] of changedRows(source, next, rows, env, run)) {
             // Starting-row admission ran once in `eachGuardFold` before the guard; check only the post-write row here.
-            const checked = written.check(undefined, row, [])
+            const checked = admission.written.check(undefined, row, [])
             if (Result.isFailure(checked)) {
               // The row is named by its key, as the parent's check of a keyed list names it.
-              const key = Segment.Key({ key: isRecord(row) ? row[keyField] : undefined })
+              const key = Segment.Key({ key: isRecord(row) ? row[admission.keyField] : undefined })
               const list = listOf(rows, env)
               return wrapRefused(
                 new Refused({
@@ -767,6 +763,6 @@ export const keepingRows = (
       },
       // The reason `Compile` refuses an `eachPatchFold` stays with it.
       EACH_PATCH_KEY in fold ? { [EACH_PATCH_KEY]: Reflect.get(fold, EACH_PATCH_KEY) } : {},
-      { [EACH_ROW_KEY]: { keyField, owners } satisfies RowKept },
+      { [EACH_ROW_KEY]: admission },
     ),
   )

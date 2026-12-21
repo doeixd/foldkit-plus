@@ -458,6 +458,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           "Compile Round 2 confirm fixes (R2-1..R2-4): a keyed table rebuilt from rows reads their keys (`loweredKey.ts`), and the compiled step calls captured built-ins; the prover reaches these only through a keyed list's copy, and no solver encoding or checker rule changed",
       },
+      {
+        version: '+prove@9 1',
+        hash: '714d714f5bcfe7e42142b53fc17ac133c723fb612256fd28f28c0715638823ab',
+        unchanged:
+          'a compiled `Machine.each` checks the row it starts from (`machineEachRow.ts` holds the one description the reference folds and `Compile` read): the folds evaluate and judge as they did, so no encoding or kept proof changed',
+      },
     ],
   },
   {
@@ -512,6 +518,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '+pairs@4',
         hash: '8614680c2c821ac19a115d58566d0ccfed5fbe115a8597473e189b2262af2c30',
+      },
+      {
+        version: '+pairs@4',
+        hash: 'd490da22b0aaec0560ce6aee9e2eccc64ddcc103ae25d42a7f98b6877383db83',
+        unchanged:
+          'a compiled `Machine.each` checks the row it starts from (`machineEachRow.ts` holds the one description the reference folds and `Compile` read): the pair judge gets the answers it got',
       },
     ],
   },
@@ -712,6 +724,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,4,2,3,2 metakit/lowered@4 metakit/lowered-structured@2 3',
         hash: '7f1ba7af39f56812e15546998161c1f0b23883392bad53dcefa120fc066101ee',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@5 metakit/lowered-structured@2 3',
+        hash: '1f751cd85893c3db5fe43f3ba65bb1f7d8df7779044eed2f5cd0b739b41c7c20',
       },
     ],
   },

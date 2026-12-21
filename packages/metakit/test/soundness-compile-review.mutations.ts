@@ -47,8 +47,8 @@ export default [
     name: 'H2: hostStages omits keptRow override',
     edits: [
       {
-        file: loweredWritten,
-        find: '    keptRow: (\n      owners: Owners,\n      base: unknown,\n      list: ReadonlyArray<string>,\n      keyField: string,\n      row: unknown,\n      before: unknown,\n    ): void => keptRow(owners, base, list, keyField, row, before, guide),',
+        file: '../src/loweredWritten.ts',
+        find: '    keptRow: (\n      owners: Owners,\n      base: unknown,\n      list: ReadonlyArray<string>,\n      keyField: string,\n      row: unknown,\n    ): void => keptRow(owners, base, list, keyField, row, guide),',
         replace: '',
       },
     ],

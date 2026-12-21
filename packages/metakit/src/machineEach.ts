@@ -39,6 +39,7 @@ import {
   wrapRefused,
 } from './machineEachFold.js'
 import { stateToEach } from './machineEachRewrite.js'
+import type { RowAdmission } from './machineEachRow.js'
 import { substitute } from './machineEachSubstitute.js'
 import {
   childInputOf,
@@ -227,11 +228,16 @@ const liftEachTransition = <Outer, Child, K extends string>(
 
   // Always carry the child's row-admission stage independently of the initial parent Schema,
   // so later reassembly with a broader state Schema can never silently lose child row checks.
-  const rowWritten = Option.getOrUndefined(transition.keeps.written)
-  const rowOwners = rowWritten === undefined ? undefined : transition.keeps.owners
+  const admission = Option.getOrUndefined(
+    Option.map(transition.keeps.written, (written): RowAdmission => ({
+      keyField: key,
+      written,
+      owners: transition.keeps.owners,
+    })),
+  )
 
   const when: Expr.Expr<Transition.TransitionEnv<Outer, unknown, unknown>, boolean | null> = wrap(
-    rowsOver(eachGuardFold(key, rowWritten, rowOwners), listNode, { where: elementCond, binder }),
+    rowsOver(eachGuardFold(key, admission), listNode, { where: elementCond, binder }),
   )
 
   // A patch at the input's key, as `Transition.patch` writes one: a held list
@@ -254,10 +260,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
       )
     : { plan: undefined, packedValue: undefined }
   const patched = plan !== undefined ? eachPatchFold(plan, fieldHolds) : patchFold
-  const fold =
-    rowWritten === undefined
-      ? patched
-      : keepingRows(patched, key, rowWritten, transition.keeps.owners)
+  const fold = admission === undefined ? patched : keepingRows(patched, admission)
   const writes: ReadonlyArray<Transition.WriteEquation<Outer, unknown, unknown, unknown>> =
     fields.length === 0
       ? []

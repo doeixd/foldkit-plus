@@ -329,6 +329,7 @@ export const roles = {
   'machineEach.ts': 'value',
   'machineEachFold.ts': 'value',
   'machineEachInput.ts': 'value',
+  'machineEachRow.ts': 'shared',
   'machineEachRewrite.ts': 'value',
   'machineEachSubstitute.ts': 'value',
   'machineMake.ts': 'value',

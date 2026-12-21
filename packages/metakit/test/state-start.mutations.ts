@@ -67,7 +67,7 @@ export default [
     edits: [
       {
         file: '../src/machineEachFold.ts',
-        find: '  const started = rowWritten.copy(row)\n  if (Result.isSuccess(started)) return { ok: true, row: started.success }',
+        find: '  const started = admission.written.copy(row)\n  if (Result.isSuccess(started)) return { ok: true, row: started.success }',
         replace: '  return { ok: true, row }',
       },
     ],
@@ -78,8 +78,8 @@ export default [
     edits: [
       {
         file: '../src/loweredWritten.ts',
-        find: '  const checked = started.ok ? written(owners, undefined, row, [], row, copying(), guide) : started',
-        replace: '  const checked = written(owners, undefined, row, [], row, copying(), guide)',
+        find: '  if (!started.ok) throw rowRefusal(started.why, base, list, keyField, row)\n  return started.state',
+        replace: '  return started.ok ? started.state : row',
       },
     ],
     tests,

@@ -29,7 +29,7 @@ import * as Language from '@doeixd/metakit/language'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
 import { Segment } from '../src/storedPath.js'
-import { EACH_ROW_KEY } from '../src/machineEachFold.js'
+import { EACH_ROW_KEY } from '../src/machineEachRow.js'
 import { Origin, Why } from '../src/transitionStep.js'
 
 const profile = Language.safeIntK3

@@ -93,7 +93,15 @@ export {
 } from './platform.js'
 export { hasNul } from './portable.js'
 export { reads, type EnvReads } from './loweredCopy.js'
-export { admitsOption, copied, decoded, keptRow, taken, written } from './loweredWritten.js'
+export {
+  admitsOption,
+  copied,
+  decoded,
+  keptRow,
+  startedRow,
+  taken,
+  written,
+} from './loweredWritten.js'
 export {
   answerRefused,
   blocked,

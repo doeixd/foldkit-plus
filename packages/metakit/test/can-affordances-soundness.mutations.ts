@@ -15,12 +15,8 @@ export default [
   edit(
     'H1a: eachGuardFold.judge coerces non-boolean pinned row guard through boolean comparison',
     'machineEachFold.ts',
-    `                  const judged = reader.judge(where.then, withEach(outer, targetRow, rows.binder))
-                  const known = reader.known(judged)
-                  return Option.isSome(known) ? reader.value(known.value) : kept()`,
-    `                  const judged = reader.judge(where.then, withEach(outer, targetRow, rows.binder))
-                  const known = reader.known(judged)
-                  return Option.isSome(known) ? reader.value(known.value === true) : kept()`,
+    'return Option.isSome(known) ? reader.value(known.value) : kept()',
+    'return Option.isSome(known) ? reader.value(known.value === true) : kept()',
   ),
   edit(
     'H1b-dup: eachGuardFold.judge drops duplicate-key refusal on plain arrays',

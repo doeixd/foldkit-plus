@@ -117,12 +117,48 @@ export const written = (
   return { ok: true, state: next }
 }
 
+/** The refusal of `row`, the row by its `keyField` in the list at `list` under `base`, for `why`. */
+const rowRefusal = (
+  why: Why,
+  base: unknown,
+  list: ReadonlyArray<string>,
+  keyField: string,
+  row: unknown,
+): Refusal =>
+  new Refusal(
+    'failed',
+    'Machine.each',
+    'the row is not a value of its Schema',
+    underRow(
+      why,
+      concat(storedPlace(base, list), [{ _tag: 'Key', key: fieldAt(row, keyField) }]),
+      list,
+    ),
+  )
+
+/**
+ * The row a `Machine.each` guard reads: `row`, the one its message addresses,
+ * as the child's own checks (`owners`) copied it. Throws the step's refusal,
+ * `State` at the row's place, where one refuses it.
+ */
+export const startedRow = (
+  owners: Owners,
+  base: unknown,
+  list: ReadonlyArray<string>,
+  keyField: string,
+  row: unknown,
+  guide: CopyGuide = copyGuide(undefined),
+): unknown => {
+  const started = written(owners, undefined, row, [], row, copying(), guide, 'State')
+  if (!started.ok) throw rowRefusal(started.why, base, list, keyField, row)
+  return started.state
+}
+
 /**
  * Throws, as the step's refusal, where `row`, a row a `Machine.each` patch
  * wrote, is not a value of each of the child's own checks (`owners`), as the
- * each patch fold refuses it: at the row's place (the list at `list` under
- * `base`, the row by its `keyField`), named after the write to the list;
- * and first where the row it replaced, `before`, is not, refused as `State`.
+ * reference patch fold refuses it: at the row's place, named after the write to
+ * the list. The guard has checked the row it replaced (`startedRow`).
  */
 export const keptRow = (
   owners: Owners,
@@ -130,20 +166,10 @@ export const keptRow = (
   list: ReadonlyArray<string>,
   keyField: string,
   row: unknown,
-  before: unknown,
   guide: CopyGuide = copyGuide(undefined),
 ): void => {
-  // A row the child's Schema refuses before the step is the start's fault.
-  const started = written(owners, undefined, before, [], before, copying(), guide, 'State')
-  const checked = started.ok ? written(owners, undefined, row, [], row, copying(), guide) : started
-  if (checked.ok) return
-  const place = concat(storedPlace(base, list), [{ _tag: 'Key', key: fieldAt(row, keyField) }])
-  throw new Refusal(
-    'failed',
-    'Machine.each',
-    'the row is not a value of its Schema',
-    underRow(checked.why, place, list),
-  )
+  const checked = written(owners, undefined, row, [], row, copying(), guide)
+  if (!checked.ok) throw rowRefusal(checked.why, base, list, keyField, row)
 }
 
 /** `why`, a refusal of a row's own checks, named at `place` and after the write to `list`. */
@@ -335,13 +361,19 @@ export const hostStages = (effect: EffectOptions) => {
       given: unknown = before,
       copies: Copying = copying(),
     ): Written => written(owners, before, state, targets, given, copies, guide),
+    startedRow: (
+      owners: Owners,
+      base: unknown,
+      list: ReadonlyArray<string>,
+      keyField: string,
+      row: unknown,
+    ): unknown => startedRow(owners, base, list, keyField, row, guide),
     keptRow: (
       owners: Owners,
       base: unknown,
       list: ReadonlyArray<string>,
       keyField: string,
       row: unknown,
-      before: unknown,
-    ): void => keptRow(owners, base, list, keyField, row, before, guide),
+    ): void => keptRow(owners, base, list, keyField, row, guide),
   }
 }

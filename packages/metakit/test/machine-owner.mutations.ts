@@ -34,8 +34,8 @@ export default [
     edits: [
       {
         file: '../src/machineEach.ts',
-        find: '  const fold =\n    rowWritten === undefined\n',
-        replace: '  const fold =\n    true\n',
+        find: 'const fold = admission === undefined ?',
+        replace: 'const fold = true ?',
       },
     ],
     tests,
@@ -45,9 +45,9 @@ export default [
     edits: [
       {
         file: '../src/machineEach.ts',
-        find: '  const rowWritten = Option.getOrUndefined(transition.keeps.written)',
+        find: 'Option.map(transition.keeps.written, (written): RowAdmission',
         replace:
-          '  const rowWritten = Option.isSome(list.ast) ? undefined : Option.getOrUndefined(transition.keeps.written)',
+          'Option.map(Option.isSome(list.ast) ? Option.none() : transition.keeps.written, (written): RowAdmission',
       },
     ],
     tests,
@@ -81,8 +81,8 @@ export default [
     edits: [
       {
         file: '../src/compileRows.ts',
-        find: '...(eachRow === undefined ? [] : [',
-        replace: '...(true ? [] : [',
+        find: '...(admission === undefined\n',
+        replace: '...(true\n',
       },
     ],
     tests,

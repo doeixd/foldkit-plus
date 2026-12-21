@@ -1574,6 +1574,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `replace` | const |
 | `rowOf` | const |
 | `rows` | const |
+| `startedRow` | const |
 | `startsWith` | const |
 | `stepMachine` | const |
 | `sub` | const |
