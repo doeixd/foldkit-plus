@@ -45,7 +45,7 @@ import { problemsOf as messageProblems } from './commit-message-check.mjs'
 import { whose } from './rules-attribute.mjs'
 import { argumentsFor } from './lint-cached.mjs'
 import { rules } from './rules-table.mjs'
-import { homeOf, mirror, pathsIndex, stagedIndex, treeOf } from './rules-tree.mjs'
+import { homeOf, mirror, pathsIndex, stagedIndex, treeOf, typecheckHome } from './rules-tree.mjs'
 
 /**
  * The tools a check runs, by path in this tree's `node_modules`: run in a
@@ -87,8 +87,16 @@ const metakitSrcOr =
 export const checks = {
   typecheck: {
     also: 'AGENTS.md: a commit is gated on typecheck:fast',
-    plan: ({ projects, home }) => {
-      const byHome = Map.groupBy(projects, project => home(`${project}/tsconfig.json`))
+    plan: ({ projects, base }) => {
+      const byHome = Map.groupBy(projects, project => {
+        const { home, missing } = typecheckHome({ root, base, project })
+        if (missing.length > 0) {
+          console.log(
+            `rules: no one home finds every dependency ${project} compiles against; ${home} cannot find ${missing.join(', ')}. A "Cannot find module" for one of these is the gate's, not the commit's.`,
+          )
+        }
+        return home
+      })
       return byHome.size === 0
         ? undefined
         : [...byHome].map(([at, held]) => ({

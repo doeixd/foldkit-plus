@@ -11,8 +11,9 @@
  * the last (about 0.7 s, where a fresh copy of the 10,000 files takes 7 s).
  *
  * The folder sits inside a home: the folder whose `node_modules` the checks
- * run in it need (`packages/metakit` for MetaKit's censuses and typecheck, the
- * root for the rest). Node, Vite and TypeScript find a package by walking up
+ * run in it need (`packages/metakit` for MetaKit's censuses, the root for
+ * most others, and for a typecheck the one `typecheckHome` picks, since a
+ * project compiles other packages' source). Node, Vite and TypeScript find a package by walking up
  * from the importing file, so after the mirror's own folders the walk reaches
  * the home's `node_modules`, then the root's, as it does in the working tree.
  * Nothing is linked: a copy of the tree linked into this one's `node_modules`
@@ -23,7 +24,15 @@
  * locked while a run uses it, so two sessions committing at once take two slots.
  */
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { join, posix, relative, resolve, sep } from 'node:path'
 
 const SLOTS = 16
@@ -88,6 +97,61 @@ export const homeOf = (root, path) => {
     if (existsSync(join(root, dir, 'package.json'))) return dir
   }
   return '.'
+}
+
+const RUNTIME = ['dependencies', 'peerDependencies', 'optionalDependencies']
+
+/**
+ * The home to typecheck `project` from. Its program compiles the source of the
+ * workspace packages it depends on, and a mirror holds no `node_modules`: each
+ * of those files finds its dependencies from the home, not from its own
+ * package. So the home is chosen among the project and those packages as the
+ * one that finds the most of what each of them finds in the working tree (the
+ * same installed copy), and never loses one the project's own home finds.
+ *
+ * `missing` is what no such home finds; a run that imports one fails there.
+ * Manifests are read under `base`, the tree being judged; installs under `root`.
+ */
+export const typecheckHome = ({ root, base = root, project }) => {
+  const installed = (from, name) => {
+    for (let dir = from; ; dir = posix.dirname(dir)) {
+      const at = join(root, dir, 'node_modules', name)
+      if (existsSync(at)) return realpathSync(at)
+      if (dir === '.') return undefined
+    }
+  }
+  const real = realpathSync(root)
+  // A set yields what is added while it is walked: the closure, each package once.
+  const packages = new Set([project])
+  const needs = []
+  for (const dir of packages) {
+    const file = join(base, dir, 'package.json')
+    if (!existsSync(file)) continue
+    const manifest = JSON.parse(readFileSync(file, 'utf8'))
+    const fields = dir === project ? [...RUNTIME, 'devDependencies'] : RUNTIME
+    for (const name of fields.flatMap(field => Object.keys(manifest[field] ?? {}))) {
+      const found = installed(dir, name)
+      if (found === undefined) continue
+      // A workspace package is linked to its folder; its source is compiled, found by `paths`.
+      const inside = relative(real, found).split(sep)
+      if (inside[0] !== '..' && !inside.includes('node_modules')) {
+        packages.add(inside.join('/'))
+      } else needs.push({ name, from: dir, found })
+    }
+  }
+  const lost = home => needs.filter(need => installed(home, need.name) !== need.found)
+  const own = new Set(lost(project))
+  let best = { home: project, missing: [...own] }
+  for (const home of [...packages, '.']) {
+    const missing = lost(home)
+    if (missing.length < best.missing.length && missing.every(need => own.has(need))) {
+      best = { home, missing }
+    }
+  }
+  return {
+    home: best.home,
+    missing: [...new Set(best.missing.map(need => `${need.name} (of ${need.from})`))],
+  }
 }
 
 const alive = pid => {

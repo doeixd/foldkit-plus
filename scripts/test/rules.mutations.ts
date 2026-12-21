@@ -11,6 +11,39 @@ const tests = ['scripts/test/rules.test.ts']
 
 export default [
   {
+    name: 'a typecheck runs from its own package whatever its sources need',
+    edits: [
+      {
+        file: tree,
+        find: "for (const home of [...packages, '.']) {",
+        replace: 'for (const home of [project]) {',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a typecheck home trades away what the own home finds',
+    edits: [
+      {
+        file: tree,
+        find: ' && missing.every(need => own.has(need))',
+        replace: ' || home !== project',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a referenced package’s development dependencies choose the home',
+    edits: [
+      {
+        file: tree,
+        find: "dir === project ? [...RUNTIME, 'devDependencies'] : RUNTIME",
+        replace: "[...RUNTIME, 'devDependencies']",
+      },
+    ],
+    tests,
+  },
+  {
     name: 'a rule of the plan missing from the table',
     edits: [
       {
@@ -343,8 +376,8 @@ export default [
     edits: [
       {
         file: gate,
-        find: 'home(`${project}/tsconfig.json`)',
-        replace: "home('scripts/x.mjs')",
+        find: '        return home\n      })',
+        replace: "        return '.'\n      })",
       },
     ],
     tests,

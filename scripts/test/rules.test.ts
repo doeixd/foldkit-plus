@@ -13,6 +13,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -33,7 +34,15 @@ import {
 } from '../rules.mjs'
 import { outsideTree, whose as attributed } from '../rules-attribute.mjs'
 import { CI_ONLY, REVIEW_ONLY, rules } from '../rules-table.mjs'
-import { homeOf, mirror, pathsIndex, stagedIndex, treeOf, withoutGit } from '../rules-tree.mjs'
+import {
+  homeOf,
+  mirror,
+  pathsIndex,
+  stagedIndex,
+  treeOf,
+  typecheckHome,
+  withoutGit,
+} from '../rules-tree.mjs'
 
 const read = (path: string) => readFileSync(join(root, path), 'utf8').replaceAll('\r\n', '\n')
 
@@ -710,6 +719,64 @@ describe('a commit is judged on its own tree (#918)', () => {
         home: 'packages/metakit',
       },
     ])
+  })
+
+  describe('the home a project is typechecked from', () => {
+    /** `packages/app` depends on the workspace package `lib`, as pnpm links it. */
+    const workspace = (manifests: Record<string, object>, installs: ReadonlyArray<string>) => {
+      const dir = mkdtempSync(join(tmpdir(), 'rules-home-'))
+      for (const install of installs) mkdirSync(join(dir, install), { recursive: true })
+      for (const [name, manifest] of Object.entries(manifests)) {
+        mkdirSync(join(dir, 'packages', name), { recursive: true })
+        writeFileSync(join(dir, 'packages', name, 'package.json'), JSON.stringify(manifest))
+      }
+      mkdirSync(join(dir, 'packages/app/node_modules'), { recursive: true })
+      symlinkSync(join(dir, 'packages/lib'), join(dir, 'packages/app/node_modules/lib'), 'junction')
+      return dir
+    }
+    const homeFor = (dir: string) => {
+      try {
+        return typecheckHome({ root: dir, project: 'packages/app' })
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }
+    const app = { dependencies: { lib: 'workspace:*' } }
+
+    test('is the package whose installs its sources need', () => {
+      const dir = workspace({ app, lib: { dependencies: { solver: '1' } } }, [
+        'packages/lib/node_modules/solver',
+      ])
+      expect(homeFor(dir)).toEqual({ home: 'packages/lib', missing: [] })
+    })
+
+    test('is its own where that finds everything', () => {
+      const dir = workspace({ app, lib: { peerDependencies: { solver: '1' } } }, [
+        'node_modules/solver',
+      ])
+      expect(homeFor(dir)).toEqual({ home: 'packages/app', missing: [] })
+    })
+
+    test('names what no home finds, and never trades away what its own finds', () => {
+      const dir = workspace(
+        {
+          app: { ...app, devDependencies: { runner: '1' } },
+          lib: { dependencies: { solver: '1' } },
+        },
+        ['packages/app/node_modules/runner', 'packages/lib/node_modules/solver'],
+      )
+      expect(homeFor(dir)).toEqual({
+        home: 'packages/app',
+        missing: ['solver (of packages/lib)'],
+      })
+    })
+
+    test('reads another package’s runtime dependencies, not its development ones', () => {
+      const dir = workspace({ app, lib: { devDependencies: { solver: '1' } } }, [
+        'packages/lib/node_modules/solver',
+      ])
+      expect(homeFor(dir)).toEqual({ home: 'packages/app', missing: [] })
+    })
   })
 
   test('only a file read from outside the mirror can be another session’s', () => {
