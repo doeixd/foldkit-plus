@@ -7,7 +7,7 @@ import { atPiece } from './sqlSource.js'
 import { Option, Result } from 'effect'
 import type { LowerUnsupportedError } from './passes/error.js'
 import { lowerings, type ForeignLowerings } from './operationSql.js'
-import { literal, type Sql, type SqlDialect, type SqlPiece } from './sqlLowering.js'
+import type { Sql, SqlDialect, SqlPiece } from './sqlLowering.js'
 import { nestingRefusal } from './sqlDepth.js'
 import { joinCollation } from './sqlExact.js'
 import { astOperandKind } from './passes/shapeKind.js'
@@ -23,12 +23,16 @@ import {
   PARAMETER_LIMIT,
   bound,
   columnNames,
+  identKey,
   inlineLiteral,
   listParameter,
   parameterCast,
+  quoteIdentFor,
+  reduceAggregate,
   relatedSubquery,
   relationSql,
   relationTables,
+  sameIdent,
   selfAliases,
   type RelationName,
 } from './sqlRender.js'
@@ -83,7 +87,7 @@ export const asParam = (value: unknown): SqlParam => {
 /** How a path under the row becomes SQL for its column; the default quotes its segments joined by `_`. */
 export type ColumnName = (segments: ReadonlyArray<string>) => string
 
-export const quoteIdent = (name: string): string => `"${name.replaceAll('"', '""')}"`
+const quoteIdent = (name: string): string => `"${name.replaceAll('"', '""')}"`
 
 export const defaultColumn: ColumnName = segments => quoteIdent(segments.join('_'))
 
@@ -104,17 +108,32 @@ export const renderer = <D extends SqlDialect>(options: {
     | undefined
 }) => {
   const params: Array<SqlParam<D>> = []
-  const column = columnNames(options.column)
+  const makeColumn = (): ReturnType<typeof columnNames> => {
+    const track = columnNames(options.column, options.dialect)
+    if (options.column !== defaultColumn) return track
+    return segments =>
+      Result.flatMap(quoteIdentFor(segments.join('_'), options.dialect, 'column name'), () =>
+        track(segments),
+      )
+  }
+  const tableIdent =
+    options.table === undefined
+      ? Result.succeed<string | undefined>(undefined)
+      : quoteIdentFor(options.table, options.dialect, 'table name')
+  const column = makeColumn()
   const relatedColumnNames = new Map<string, ReturnType<typeof columnNames>>()
   const foreign = options.foreign ?? lowerings()
   const relations = relationTables(options.relations ?? [])
   const relationRows = new Map(
     (options.relations ?? []).map(([relation]) => [relation.name, relation.from.ast] as const),
   )
-  const freshAlias = selfAliases([
-    ...(options.table === undefined ? [] : [options.table]),
-    ...Array.from(relations.values(), related => related.table),
-  ])
+  const freshAlias = selfAliases(
+    [
+      ...(options.table === undefined ? [] : [options.table]),
+      ...Array.from(relations.values(), related => related.table),
+    ],
+    options.dialect,
+  )
   type AliasEntry = {
     readonly alias: string
     readonly column: ReturnType<typeof columnNames>
@@ -123,6 +142,7 @@ export const renderer = <D extends SqlDialect>(options: {
     sql: Sql,
     aliasStack: ReadonlyArray<AliasEntry> = [],
   ): Result.Result<string, LowerUnsupportedError> => {
+    if (Result.isFailure(tableIdent)) return Result.fail(tableIdent.failure)
     if (aliasStack.length === 0) {
       const nested = nestingRefusal(options.dialect, sql)
       if (Option.isSome(nested)) return Result.fail(nested.value)
@@ -142,7 +162,7 @@ export const renderer = <D extends SqlDialect>(options: {
             const custom = options.onValue(value, cast, options.dialect)
             if (Option.isSome(custom)) return custom.value
           }
-          if (options.inline) return inlineLiteral(value)
+          if (options.inline) return inlineLiteral(value, options.dialect)
           // cast: `bound` gives SQLite a number or text for every value `asParam` takes.
           params.push(asParam(bound(value, options.dialect)) as SqlParam<D>)
           const limit = PARAMETER_LIMIT[options.dialect]
@@ -206,7 +226,13 @@ export const renderer = <D extends SqlDialect>(options: {
       targetAlias = parent.alias
     }
     return Result.flatMap(relationSql(relations, piece.relation), related => {
+      const quotedRelTable = quoteIdentFor(related.table, options.dialect, 'relation table name')
+      if (Result.isFailure(quotedRelTable)) return Result.fail(quotedRelTable.failure)
       const alias = freshAlias()
+      const quotedAlias = quoteIdentFor(alias, options.dialect, 'relation alias')
+      if (Result.isFailure(quotedAlias)) return Result.fail(quotedAlias.failure)
+      const quotedTarget = quoteIdentFor(targetAlias, options.dialect, 'target table name')
+      if (Result.isFailure(quotedTarget)) return Result.fail(quotedTarget.failure)
       const fkCols = Array.isArray(related.foreignKey) ? related.foreignKey : [related.foreignKey]
       if (fkCols.length === 0) {
         return Result.fail(
@@ -226,11 +252,22 @@ export const renderer = <D extends SqlDialect>(options: {
           ),
         )
       }
-      const selfRef = related.table === outer
-      let relColumn = selfRef ? column : relatedColumnNames.get(related.table)
+      const quotedFks = Result.all(
+        fkCols.map(fk =>
+          quoteIdentFor(fk, options.dialect, `relation ${piece.relation} foreignKey`),
+        ),
+      )
+      if (Result.isFailure(quotedFks)) return Result.fail(quotedFks.failure)
+      const quotedPks = Result.all(
+        pkCols.map(pk => quoteIdentFor(pk, options.dialect, `relation ${piece.relation} key`)),
+      )
+      if (Result.isFailure(quotedPks)) return Result.fail(quotedPks.failure)
+      const selfRef = sameIdent(related.table, outer, options.dialect)
+      const relTableKey = identKey(related.table, options.dialect)
+      let relColumn = selfRef ? column : relatedColumnNames.get(relTableKey)
       if (relColumn === undefined) {
-        relColumn = columnNames(options.column)
-        relatedColumnNames.set(related.table, relColumn)
+        relColumn = makeColumn()
+        relatedColumnNames.set(relTableKey, relColumn)
       }
       const rowFields = Option.getOrElse(
         Option.flatMap(Option.fromUndefinedOr(relationRows.get(piece.relation)), fieldsOf),
@@ -238,17 +275,20 @@ export const renderer = <D extends SqlDialect>(options: {
       )
       const named = relColumn
       // A key holds text where the field of the related rows its column is declares text.
-      const holdsText = (fk: string) =>
-        rowFields.some(
-          field =>
-            typeof field.name === 'string' &&
-            Result.getOrUndefined(named([field.name])) === quoteIdent(fk) &&
-            astOperandKind(field.type) === 'text',
-        )
-      const matches = fkCols
+      const holdsText = (quotedFk: string) =>
+        rowFields.some(field => {
+          if (typeof field.name !== 'string') return false
+          const col = Result.getOrUndefined(named([field.name]))
+          return (
+            col !== undefined &&
+            sameIdent(col, quotedFk, options.dialect) &&
+            astOperandKind(field.type) === 'text'
+          )
+        })
+      const matches = quotedFks.success
         .map(
-          (fk, i) =>
-            `${quoteIdent(alias)}.${quoteIdent(fk)}${joinCollation(options.dialect, holdsText(fk))} = ${quoteIdent(targetAlias)}.${quoteIdent(pkCols[i]!)}`,
+          (quotedFk, i) =>
+            `${quotedAlias.success}.${quotedFk}${joinCollation(options.dialect, holdsText(quotedFk))} = ${quotedTarget.success}.${quotedPks.success[i]!}`,
         )
         .join(' AND ')
       const nextStack: ReadonlyArray<AliasEntry> = [...aliasStack, { alias, column: relColumn }]
@@ -260,51 +300,34 @@ export const renderer = <D extends SqlDialect>(options: {
       // The aggregate (with its identity), then the value, then the filter: SQLite's `?` takes
       // parameters in left-to-right text order, matching `(SELECT CASE WHEN COUNT("v") = 0 THEN
       // id ELSE agg("v") END FROM (SELECT value AS "v" FROM ... WHERE filter) AS "__reduce")`.
-      const reduced = piece.fold === 'reduce'
-      const aggregate = (): Result.Result<Option.Option<string>, LowerUnsupportedError> => {
-        const op = piece.op
-        if (!reduced || op === undefined) return Result.succeed(Option.none())
-        if (Option.isNone(piece.value)) {
-          return unsupported('rows.reduce over related rows has no value to fold')
-        }
-        const identity = op.claims?.identity
-        if (identity === undefined) {
-          return unsupported('rows.reduce over related rows has no identity')
-        }
-        return Result.flatMap(literal(identity.value), idPieces =>
-          Result.flatMap(render(idPieces, nextStack), idSql =>
-            Result.map(
-              foreign.renderAggregate(
-                options.dialect,
-                op,
-                '"v"',
-                each => Result.succeed(each),
-                parts => parts.join(''),
-              ),
-              agg => Option.some(`CASE WHEN COUNT("v") = 0 THEN ${idSql} ELSE ${agg} END`),
-            ),
-          ),
-        )
-      }
-      return Result.flatMap(aggregate(), agg =>
-        Result.flatMap(body(piece.value), value =>
-          Result.flatMap(body(piece.where), where =>
-            relatedSubquery(
-              piece.fold,
-              {
-                dialect: options.dialect,
-                from: `${quoteIdent(related.table)} AS ${quoteIdent(alias)}`,
-                matches,
-                where,
-                value,
-                aggregate: Option.getOrUndefined(agg),
-                textDistinct: piece.textDistinct,
-              },
-              text => text,
-              chunks => chunks.join(''),
-            ),
-          ),
+      return Result.flatMap(
+        reduceAggregate(
+          piece,
+          options.dialect,
+          foreign,
+          s => render(s, nextStack),
+          t => t,
+          parts => parts.join(''),
         ),
+        agg =>
+          Result.flatMap(body(piece.value), value =>
+            Result.flatMap(body(piece.where), where =>
+              relatedSubquery(
+                piece.fold,
+                {
+                  dialect: options.dialect,
+                  from: `${quotedRelTable.success} AS ${quotedAlias.success}`,
+                  matches,
+                  where,
+                  value,
+                  aggregate: Option.getOrUndefined(agg),
+                  textDistinct: piece.textDistinct,
+                },
+                text => text,
+                chunks => chunks.join(''),
+              ),
+            ),
+          ),
       )
     })
   }

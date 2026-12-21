@@ -7,7 +7,7 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: '  return Result.succeed({ sql: q`(${all}) IS TRUE`, omitted: unread })',
+        find: '  return Result.succeed({ sql: sqlIsTrue(dialect, all), omitted: unread })',
         replace: '  return Result.succeed({ sql: q`(${all})`, omitted: unread })',
       },
     ],

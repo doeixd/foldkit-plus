@@ -71,7 +71,9 @@ export default [
         file: '../src/sqlStatements.ts',
         find: `    if (variant.success.length > 0 && kept.success.refused.length > 0) {
       refusals.push(
-        fromWrite(q\`(CASE WHEN \${kept.success.refused} THEN TRUE ELSE \${variant.success} END)\`),
+        fromWrite(
+          q\`(CASE WHEN \${kept.success.refused} THEN \${sqlBool(options.dialect, true)} ELSE \${variant.success} END)\`,
+        ),
       )
     } else {
       refusals.push(fromWrite(variant.success), fromWrite(kept.success.refused))

@@ -11,9 +11,9 @@ export default [
     edits: [
       {
         file: '../src/sqlRender.ts',
-        find: "              text('('),\n              text('NOT EXISTS (SELECT 1 FROM '),\n              from,\n              text(' WHERE '),\n              matches,\n              text(' AND NOT (('),\n              test,\n              text(') IS TRUE))'),\n              text(')'),",
+        find: "              text('('),\n              text('NOT EXISTS (SELECT 1 FROM '),\n              from,\n              text(' WHERE '),\n              matches,\n              text(' AND NOT (('),\n              test,\n              text(`)${isTrueSuffix}))`),\n              text(')'),",
         replace:
-          "              text('NOT EXISTS (SELECT 1 FROM '),\n              from,\n              text(' WHERE '),\n              matches,\n              text(' AND NOT (('),\n              test,\n              text(') IS TRUE))'),",
+          "              text('NOT EXISTS (SELECT 1 FROM '),\n              from,\n              text(' WHERE '),\n              matches,\n              text(' AND NOT (('),\n              test,\n              text(`)${isTrueSuffix}))`),",
       },
     ],
     tests,
@@ -23,9 +23,8 @@ export default [
     edits: [
       {
         file: '../src/sqlRefusal.ts',
-        find: "ctx.dialect === 'postgres' && operator === '*' && !integerArithmetic(args)",
-        replace:
-          "false && ctx.dialect === 'postgres' && operator === '*' && !integerArithmetic(args)",
+        find: "d === 'postgres' && operator === '*' && !integerArithmetic(args)",
+        replace: "false && d === 'postgres' && operator === '*' && !integerArithmetic(args)",
       },
     ],
     tests,
@@ -115,7 +114,7 @@ export default [
     edits: [
       {
         file: '../src/drizzle.ts',
-        find: 'Result.flatMap(entry.key(segments), name =>',
+        find: 'Result.flatMap(entry.column(segments), name =>',
         replace: "Result.flatMap(Result.succeed(segments.join('_')), name =>",
       },
     ],
@@ -206,8 +205,8 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: '${sqliteCollation(dialect, isText)} = (${exactValue(dialect, value)}), FALSE)`',
-        replace: ' = (${exactValue(dialect, value)}), FALSE)`',
+        find: '${sqliteCollation(dialect, isText)} = (${exactValue(dialect, value)}), ${sqlBool(dialect, false)})`',
+        replace: ' = (${exactValue(dialect, value)}), ${sqlBool(dialect, false)})`',
       },
     ],
     tests,

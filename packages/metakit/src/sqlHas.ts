@@ -1,7 +1,7 @@
 /** The SQL lowering of `arr.has`: whether a list held in a column has an element equal to a needle, as evaluation compares them. */
 import * as Node from './node.js'
 import { exactValue } from './sqlExact.js'
-import { q, joined, unsupported, Sql } from './sqlPieces.js'
+import { q, joined, sqlBool, unsupported, Sql, type SqlDialect } from './sqlPieces.js'
 import type { SameKindLowerer } from './sqlOperandKinds.js'
 import { elementHazards, needleKind } from './sqlShapes.js'
 import {
@@ -41,6 +41,7 @@ const nonCharactersApart = (text: Sql): Sql =>
  * or `b` apart from them. A needle only ever null is answered NULL before this.
  */
 const hasMatch = (
+  dialect: SqlDialect,
   kind: ReturnType<typeof needleKind>,
   element: Sql,
   type: Sql,
@@ -54,7 +55,7 @@ const hasMatch = (
     case 'text':
       return q`${type} = 'text' AND (${element} = ${needle} OR (length(${element}) = length(${needle}) AND ${element} GLOB ${globLiteral(needle)} AND ${nonCharactersApart(element)} GLOB ${globLiteral(nonCharactersApart(needle))}))`
     case 'unknown':
-      return q`FALSE`
+      return sqlBool(dialect, false)
   }
 }
 
@@ -90,7 +91,7 @@ export const lowerHas: SameKindLowerer<'arr.has'> = ({ args }, _proof, ctx) => {
         ],
         refusing(
           elementRefuses,
-          q`COALESCE(${exactValue(ctx.dialect, value)} = ANY(${exactValue(ctx.dialect, list)}), FALSE)`,
+          q`COALESCE(${exactValue(ctx.dialect, value)} = ANY(${exactValue(ctx.dialect, list)}), ${sqlBool(ctx.dialect, false)})`,
         ),
       )
     }
@@ -109,7 +110,7 @@ export const lowerHas: SameKindLowerer<'arr.has'> = ({ args }, _proof, ctx) => {
     ]
     return q`(CASE WHEN (${list}) IS NULL OR (${value}) IS NULL THEN NULL ELSE ${refusing(
       elementRefuses.length === 0 ? Sql.empty : each(joined(elementRefuses, ' OR ')),
-      each(hasMatch(needleKind(args[1]!), element, type, needle)),
+      each(hasMatch(ctx.dialect, needleKind(args[1]!), element, type, needle)),
     )} END)`
   })
 }

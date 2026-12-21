@@ -23,20 +23,20 @@ import {
 } from './redactedFlow.js'
 import { rebuilt } from './schemaRebuild.js'
 import { normalizeNegativeZero } from './sqlBuilders.js'
-import { literalRules, withSchemaAst } from './sqlCheckExact.js'
+import { literalRules, nullableKindCheck, withSchemaAst } from './sqlCheckExact.js'
 import { lowerKept, lowerPredicate, type SqlDialect } from './sqlLowering.js'
 import {
   checkNoExtraRecordFields,
   collectStructColumns,
   extractColumnNode,
   fromNonNullChecks,
-  kindCheckSql,
   substituteToRule,
   type LoweredColumn,
   type TargetColumn,
 } from './sqlMigrationPrep.js'
-import { holdsSymbol, joined, q, Sql, textPiece, unsupportedError } from './sqlPieces.js'
+import { holdsSymbol, joined, q, Sql, sqlBool, sqlIsTrue, unsupportedError } from './sqlPieces.js'
 import { foldRefusalIn } from './sqlRelatedRows.js'
+import { quoteIdentFor } from './sqlRender.js'
 import {
   claimUnder,
   exactCheck,
@@ -47,13 +47,7 @@ import {
   type PartialCheck,
   type SuppliedOptionsArgs,
 } from './sqlStatements.js'
-import {
-  defaultColumn,
-  quoteIdent,
-  renderer,
-  type ColumnName,
-  type SqlFragment,
-} from './sqlText.js'
+import { defaultColumn, renderer, type ColumnName, type SqlFragment } from './sqlText.js'
 
 const fromRow = Path.of<{ readonly from: object }>().from
 
@@ -73,6 +67,7 @@ export interface SqlMigrationOptions<D extends SqlDialect = 'postgres'> extends 
 }
 
 interface PreparedMigration {
+  readonly dialect: SqlDialect
   readonly fromRebuilt: Schema.Top
   readonly toRebuilt: Schema.Top
   readonly isTotal: boolean
@@ -83,12 +78,37 @@ interface PreparedMigration {
   readonly toOmitted: ReadonlyArray<Expr.UnreadCheck>
 }
 
+interface SnapshottedMigrationOptions<D extends SqlDialect> {
+  readonly dialect: D
+  readonly column: ColumnName
+  readonly foreign: ForeignLowerings | undefined
+  readonly front: Front
+  readonly includeFromChecks: boolean
+  readonly rewritePolicy: SqlMigrationOptions<D>['rewritePolicy']
+  readonly implementations: SqlMigrationOptions<D>['implementations']
+  readonly supplied: unknown
+}
+
+const snapshotMigrationOptions = <D extends SqlDialect>(
+  options: SqlMigrationOptions<D> | undefined,
+): SnapshottedMigrationOptions<D> => ({
+  // cast: default dialect is `'postgres'` when absent, matching the public type parameter default.
+  dialect: (options?.dialect ?? 'postgres') as D,
+  column: options?.column ?? defaultColumn,
+  foreign: options?.foreign,
+  front: options?.front ?? defaultFront,
+  includeFromChecks: options?.includeFromChecks !== false,
+  rewritePolicy: options?.rewritePolicy,
+  implementations: options?.implementations,
+  supplied: suppliedOf(options),
+})
+
 const prepareMigration = <From, To, Supplied, D extends SqlDialect>(
   migration: Migration<From, To, Supplied>,
-  options: SqlMigrationOptions<D> | undefined,
+  options: SnapshottedMigrationOptions<D>,
   context: string,
 ): Result.Result<PreparedMigration, LowerUnsupportedError> => {
-  const dialect: SqlDialect = options?.dialect ?? 'postgres'
+  const dialect: SqlDialect = options.dialect
   const fromRebuilt = rebuilt(migration.fromSchema)
   const toRebuilt = rebuilt(migration.toSchema)
   const suppliedRebuilt = Option.map(migration.suppliedSchema, rebuilt)
@@ -131,7 +151,7 @@ const prepareMigration = <From, To, Supplied, D extends SqlDialect>(
 
   let suppliedValue: unknown = {}
   if (Option.isSome(migration.keeps.supplied)) {
-    const checked = migration.keeps.supplied.value(suppliedOf(options))
+    const checked = migration.keeps.supplied.value(options.supplied)
     if (Result.isFailure(checked)) {
       return Result.fail(
         unsupportedError(`${context}: supplied values are missing or invalid for suppliedSchema`),
@@ -145,12 +165,12 @@ const prepareMigration = <From, To, Supplied, D extends SqlDialect>(
     suppliedValue = checked.success
   }
 
-  const baseFront = options?.front ?? defaultFront
+  const baseFront = options.front
   const front = specializingFront(
     {
       partial: { supplied: suppliedValue },
-      foreign: options?.implementations,
-      rewritePolicy: options?.rewritePolicy,
+      foreign: options.implementations,
+      rewritePolicy: options.rewritePolicy,
     },
     baseFront,
   )
@@ -175,8 +195,8 @@ const prepareMigration = <From, To, Supplied, D extends SqlDialect>(
     return Result.fail(unsupportedError(`${context}: ${extraCheck.failure}`))
   }
 
-  const total = totalUnder(options?.rewritePolicy, options?.implementations)
-  const claim = claimUnder(options?.rewritePolicy, options?.implementations)
+  const total = totalUnder(options.rewritePolicy, options.implementations)
+  const claim = claimUnder(options.rewritePolicy, options.implementations)
   const lowerOpts = { dialect, rowPrefix: fromRow, total, claim }
 
   const whenSqlRes = lowerPredicate(preparedWhen, lowerOpts, `${context} guard`)
@@ -217,7 +237,7 @@ const prepareMigration = <From, To, Supplied, D extends SqlDialect>(
     const col = colByKey.get(JSON.stringify(check.at))
     const kindSql =
       col !== undefined
-        ? Option.flatMap(check.id, id => kindCheckSql(id, col.sql, dialect))
+        ? Option.flatMap(check.id, id => nullableKindCheck(id, q`(${col.sql})`, dialect))
         : Option.none()
     if (Option.isSome(kindSql)) toFitParts.push(...kindSql.value)
     else toOmitted.push(check)
@@ -250,10 +270,13 @@ const prepareMigration = <From, To, Supplied, D extends SqlDialect>(
   }
 
   const toFitSql =
-    toFitParts.length === 0 ? textPiece('TRUE') : q`((${joined(toFitParts, ' AND ')}) IS TRUE)`
+    toFitParts.length === 0
+      ? sqlBool(dialect, true)
+      : q`(${sqlIsTrue(dialect, joined(toFitParts, ' AND '))})`
   const anyRefused = refusals.length === 0 ? Sql.empty : joined(refusals, ' OR ')
 
   return Result.succeed({
+    dialect,
     fromRebuilt,
     toRebuilt,
     isTotal: migration.isTotal,
@@ -266,9 +289,10 @@ const prepareMigration = <From, To, Supplied, D extends SqlDialect>(
 }
 
 const succeedingWhere = (prep: PreparedMigration): Sql => {
+  const f = sqlBool(prep.dialect, false)
   const branches: Array<Sql> = []
-  if (!prep.isTotal) branches.push(q`WHEN NOT ((${prep.whenSql}) IS TRUE) THEN FALSE`)
-  if (prep.anyRefused.length > 0) branches.push(q`WHEN (${prep.anyRefused}) THEN FALSE`)
+  if (!prep.isTotal) branches.push(q`WHEN NOT (${sqlIsTrue(prep.dialect, prep.whenSql)}) THEN ${f}`)
+  if (prep.anyRefused.length > 0) branches.push(q`WHEN (${prep.anyRefused}) THEN ${f}`)
   if (branches.length === 0) return prep.toFitSql
   return q`(CASE ${joined(branches, ' ')} ELSE ${prep.toFitSql} END)`
 }
@@ -282,24 +306,28 @@ export const migrationPreflightPartial = <From, To, Supplied, D extends SqlDiale
   migration: Migration<From, To, Supplied>,
   ...[options]: SuppliedOptionsArgs<Supplied, SqlMigrationOptions<D>>
 ): Result.Result<PartialCheck<SqlFragment<D>>, LowerUnsupportedError> => {
-  const dialect = (options?.dialect ?? 'postgres') as D
-  const prepRes = prepareMigration(migration, options, 'Sql.migrationPreflight')
+  const snap = snapshotMigrationOptions(options)
+  const dialect = snap.dialect
+  const quotedTable = quoteIdentFor(table, dialect, 'table name')
+  if (Result.isFailure(quotedTable)) return Result.fail(quotedTable.failure)
+  const prepRes = prepareMigration(migration, snap, 'Sql.migrationPreflight')
   if (Result.isFailure(prepRes)) return Result.fail(prepRes.failure)
   const prep = prepRes.success
   const omitted: Array<Expr.UnreadCheck> = []
   const branches: Array<Sql> = []
+  const t = sqlBool(dialect, true)
 
-  if (options?.includeFromChecks !== false) {
+  if (snap.includeFromChecks) {
     const fromNonNull = fromNonNullChecks(prep.fromRebuilt, 'Sql.migrationPreflight')
     if (Result.isFailure(fromNonNull)) return Result.fail(fromNonNull.failure)
     const fromCheck = lowerCheckPartial(prep.fromRebuilt, dialect)
     if (Result.isFailure(fromCheck)) return Result.fail(fromCheck.failure)
     omitted.push(...fromCheck.success.omitted)
     const fromParts = [...fromNonNull.success, fromCheck.success.sql]
-    branches.push(q`WHEN NOT ((${joined(fromParts, ' AND ')}) IS TRUE) THEN TRUE`)
+    branches.push(q`WHEN NOT (${sqlIsTrue(dialect, joined(fromParts, ' AND '))}) THEN ${t}`)
   }
-  if (!prep.isTotal) branches.push(q`WHEN NOT ((${prep.whenSql}) IS TRUE) THEN TRUE`)
-  if (prep.anyRefused.length > 0) branches.push(q`WHEN (${prep.anyRefused}) THEN TRUE`)
+  if (!prep.isTotal) branches.push(q`WHEN NOT (${sqlIsTrue(dialect, prep.whenSql)}) THEN ${t}`)
+  if (prep.anyRefused.length > 0) branches.push(q`WHEN (${prep.anyRefused}) THEN ${t}`)
   omitted.push(...prep.toOmitted)
 
   const whereSql =
@@ -309,13 +337,13 @@ export const migrationPreflightPartial = <From, To, Supplied, D extends SqlDiale
 
   const { params, render } = renderer<D>({
     dialect,
-    column: options?.column ?? defaultColumn,
+    column: snap.column,
     inline: false,
-    foreign: options?.foreign,
+    foreign: snap.foreign,
     table,
   })
   return Result.map(render(whereSql), predicate => ({
-    sql: { text: `SELECT * FROM ${quoteIdent(table)} WHERE ${predicate}`, params },
+    sql: { text: `SELECT * FROM ${quotedTable.success} WHERE ${predicate}`, params },
     omitted,
   }))
 }
@@ -355,8 +383,11 @@ export const migrationUpdate = <From, To, Supplied, D extends SqlDialect = 'post
   migration: Migration<From, To, Supplied>,
   ...[options]: SuppliedOptionsArgs<Supplied, SqlMigrationOptions<D>>
 ): Result.Result<SqlFragment<D>, LowerUnsupportedError> => {
-  const dialect = (options?.dialect ?? 'postgres') as D
-  const prepRes = prepareMigration(migration, options, 'Sql.migrationUpdate')
+  const snap = snapshotMigrationOptions(options)
+  const dialect = snap.dialect
+  const quotedTable = quoteIdentFor(table, dialect, 'table name')
+  if (Result.isFailure(quotedTable)) return Result.fail(quotedTable.failure)
+  const prepRes = prepareMigration(migration, snap, 'Sql.migrationUpdate')
   if (Result.isFailure(prepRes)) return Result.fail(prepRes.failure)
   const prep = prepRes.success
   const exact = exactCheck({ sql: prep, omitted: prep.toOmitted })
@@ -369,9 +400,9 @@ export const migrationUpdate = <From, To, Supplied, D extends SqlDialect = 'post
 
   const { params, column, render } = renderer<D>({
     dialect,
-    column: options?.column ?? defaultColumn,
+    column: snap.column,
     inline: false,
-    foreign: options?.foreign,
+    foreign: snap.foreign,
     table,
   })
   const assignments: Array<string> = []
@@ -385,7 +416,7 @@ export const migrationUpdate = <From, To, Supplied, D extends SqlDialect = 'post
   const whereRes = render(succeedingWhere(prep))
   if (Result.isFailure(whereRes)) return Result.fail(whereRes.failure)
   return Result.succeed({
-    text: `UPDATE ${quoteIdent(table)} SET ${assignments.join(', ')} WHERE ${whereRes.success}`,
+    text: `UPDATE ${quotedTable.success} SET ${assignments.join(', ')} WHERE ${whereRes.success}`,
     params,
   })
 }
@@ -400,8 +431,11 @@ export const migrationSelect = <From, To, Supplied, D extends SqlDialect = 'post
   migration: Migration<From, To, Supplied>,
   ...[options]: SuppliedOptionsArgs<Supplied, SqlMigrationOptions<D>>
 ): Result.Result<SqlFragment<D>, LowerUnsupportedError> => {
-  const dialect = (options?.dialect ?? 'postgres') as D
-  const prepRes = prepareMigration(migration, options, 'Sql.migrationSelect')
+  const snap = snapshotMigrationOptions(options)
+  const dialect = snap.dialect
+  const quotedTable = quoteIdentFor(fromTable, dialect, 'table name')
+  if (Result.isFailure(quotedTable)) return Result.fail(quotedTable.failure)
+  const prepRes = prepareMigration(migration, snap, 'Sql.migrationSelect')
   if (Result.isFailure(prepRes)) return Result.fail(prepRes.failure)
   const prep = prepRes.success
   const exact = exactCheck({ sql: prep, omitted: prep.toOmitted })
@@ -409,9 +443,9 @@ export const migrationSelect = <From, To, Supplied, D extends SqlDialect = 'post
 
   const { params, column, render } = renderer<D>({
     dialect,
-    column: options?.column ?? defaultColumn,
+    column: snap.column,
     inline: false,
-    foreign: options?.foreign,
+    foreign: snap.foreign,
     table: fromTable,
   })
   const projections: Array<string> = []
@@ -425,7 +459,7 @@ export const migrationSelect = <From, To, Supplied, D extends SqlDialect = 'post
   const whereRes = render(succeedingWhere(prep))
   if (Result.isFailure(whereRes)) return Result.fail(whereRes.failure)
   return Result.succeed({
-    text: `SELECT ${projections.join(', ')} FROM ${quoteIdent(fromTable)} WHERE ${whereRes.success}`,
+    text: `SELECT ${projections.join(', ')} FROM ${quotedTable.success} WHERE ${whereRes.success}`,
     params,
   })
 }

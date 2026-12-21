@@ -12,8 +12,8 @@ export default [
     edits: [
       {
         file,
-        find: '        const admitted = yield* Effect.fromResult(\n          namingTransition(transition, stepAdmits(transition, input, suppliedOf(options))),\n        )',
-        replace: '        const admitted = { input, supplied: suppliedOf(options) }',
+        find: '        const admitted = yield* Effect.fromResult(\n          namingTransition(transition, stepAdmits(transition, input, supplied)),\n        )',
+        replace: '        const admitted = { input, supplied }',
       },
     ],
     tests,
@@ -57,7 +57,7 @@ export default [
     edits: [
       {
         file,
-        find: "              statement: 'update-template',\n              table,\n              whereIdField,",
+        find: "              statement: 'update-template',\n              table,\n              hasWhereId: Option.isSome(whereIdField),\n              whereIdField: Option.getOrElse(whereIdField, () => ''),",
         replace: "              statement: 'update-template',",
       },
     ],

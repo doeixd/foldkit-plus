@@ -29,6 +29,7 @@ import {
   type PartialCheck,
   type SuppliedOptionsArgs,
 } from './sqlStatements.js'
+import { snapshotRelations } from './sqlRender.js'
 import { defaultColumn, type ColumnName, type SqlFragment } from './sqlText.js'
 import type { Refused, Transition } from './transition.js'
 
@@ -150,12 +151,33 @@ const fragment = <Env, D extends SqlDialect>(
   expr: Expr.Expr<Env, unknown>,
   options: SqlOptions<D> | undefined,
   observe: 'truth' | 'value',
-): Result.Result<SqlFragment<D>, LowerUnsupportedError> =>
-  Pipeline.runSync(sqlPipelines(options?.front ?? Front.standard).expr, {
+): Result.Result<SqlFragment<D>, LowerUnsupportedError> => {
+  const front = options?.front ?? Front.standard
+  const snapped: SqlOptions<D> | undefined =
+    options === undefined
+      ? undefined
+      : {
+          ...(options.dialect === undefined ? {} : { dialect: options.dialect }),
+          ...(options.rowPrefix === undefined ? {} : { rowPrefix: options.rowPrefix }),
+          ...(options.column === undefined ? {} : { column: options.column }),
+          ...(options.env === undefined ? {} : { env: options.env }),
+          ...(options.foreign === undefined ? {} : { foreign: options.foreign }),
+          ...(options.table === undefined ? {} : { table: options.table }),
+          ...(options.relations === undefined
+            ? {}
+            : { relations: snapshotRelations(options.relations)! }),
+          front,
+          ...(options.rewritePolicy === undefined ? {} : { rewritePolicy: options.rewritePolicy }),
+          ...(options.implementations === undefined
+            ? {}
+            : { implementations: options.implementations }),
+        }
+  return Pipeline.runSync(sqlPipelines(front).expr, {
     node: expr.node,
-    options,
+    options: snapped,
     observe,
   }) as Result.Result<SqlFragment<D>, LowerUnsupportedError>
+}
 
 /**
  * A `Transition` and one `input` as a guarded, parameterized SQL `UPDATE` of
@@ -207,7 +229,15 @@ export const toUpdate = <
     } & ClaimOptions
   >
 ): Result.Result<SqlFragment<D>, LowerUnsupportedError | Refused> => {
-  const key = Option.map(Option.fromUndefinedOr(options?.whereId), ({ field, value }) => ({
+  const dialect = options?.dialect
+  const column = options?.column
+  const foreign = options?.foreign
+  const front = options?.front ?? Front.standard
+  const rewritePolicy = options?.rewritePolicy
+  const implementations = options?.implementations
+  const rawWhereId = options?.whereId
+  const supplied = suppliedOf(options)
+  const key = Option.map(Option.fromUndefinedOr(rawWhereId), ({ field, value }) => ({
     field: fieldOf(
       Option.map(transition.stateSchema, schema => schema.ast),
       field,
@@ -215,13 +245,21 @@ export const toUpdate = <
     ),
     value,
   }))
+  const snapped = {
+    ...(dialect === undefined ? {} : { dialect }),
+    ...(column === undefined ? {} : { column }),
+    ...(foreign === undefined ? {} : { foreign }),
+    front,
+    ...(rewritePolicy === undefined ? {} : { rewritePolicy }),
+    ...(implementations === undefined ? {} : { implementations }),
+  }
   // cast: the pipeline binds the parameters of `options.dialect`, which is `D` (`postgres` where absent).
-  return Pipeline.runSync(sqlPipelines(options?.front ?? Front.standard).step, {
+  return Pipeline.runSync(sqlPipelines(front).step, {
     table,
     transition,
     input,
-    supplied: suppliedOf(options),
+    supplied,
     key,
-    options,
+    options: snapped,
   }) as Result.Result<SqlFragment<D>, LowerUnsupportedError | Refused>
 }

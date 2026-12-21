@@ -5,15 +5,23 @@
  * is asked of.
  */
 import { Option, Result } from 'effect'
+import type { ForeignLowerings } from './operationSql.js'
 import * as Path from './path.js'
+import { hasNul, holdsLoneSurrogate } from './portable.js'
 import type { Relation } from './relation.js'
 import type { LowerUnsupportedError } from './passes/error.js'
-import type { RelatedFold, SqlDialect } from './sqlLowering.js'
 import {
+  literal,
   postgresArrayType,
   postgresScalarType,
+  sqlBoolText,
+  sqlIsBoolText,
   unsupported,
   type ParameterCast,
+  type RelatedFold,
+  type Sql,
+  type SqlDialect,
+  type SqlPiece,
 } from './sqlPieces.js'
 import { sqliteCollation } from './sqlExact.js'
 
@@ -48,16 +56,98 @@ export const relationTables = <R>(
   return entries
 }
 
+/** Snapshot `[relation, def]` pairs once at entrypoint so option getters cannot diverge across reads. */
+export const snapshotRelations = <R extends RelationName, T, K>(
+  relations:
+    | ReadonlyArray<
+        readonly [
+          R,
+          {
+            readonly table: T
+            readonly foreignKey: K | ReadonlyArray<K>
+            readonly key?: K | ReadonlyArray<K>
+          },
+        ]
+      >
+    | undefined,
+):
+  | ReadonlyArray<
+      readonly [
+        R,
+        {
+          readonly table: T
+          readonly foreignKey: K | ReadonlyArray<K>
+          readonly key?: K | ReadonlyArray<K>
+        },
+      ]
+    >
+  | undefined =>
+  relations === undefined
+    ? undefined
+    : Array.from(relations, ([rel, def]) => {
+        const { table, foreignKey, key } = def
+        return [
+          rel,
+          {
+            table,
+            foreignKey: Array.isArray(foreignKey) ? [...foreignKey] : foreignKey,
+            ...(key === undefined ? {} : { key: Array.isArray(key) ? [...key] : key }),
+          },
+        ] as const
+      })
+
+/** ASCII-fold A–Z to a–z, matching SQLite's identifier comparison (`sqlite3StrICmp`). */
+const foldAscii = (name: string): string => name.replace(/[A-Z]/g, ch => ch.toLowerCase())
+
+/** Dialect-aware identifier identity key: ASCII case-insensitive on SQLite, exact on Postgres. */
+export const identKey = (name: string, dialect: SqlDialect): string =>
+  dialect === 'sqlite' ? foldAscii(name) : name
+
+/** Whether two SQL identifiers name the same identifier under `dialect`. */
+export const sameIdent = (a: string, b: string, dialect: SqlDialect): boolean =>
+  identKey(a, dialect) === identKey(b, dialect)
+
+/**
+ * Validate and quote a SQL identifier for `dialect`: refuses embedded NUL
+ * characters and lone UTF-16 surrogates (which driver encoding rewrites to
+ * U+FFFD), and empty identifiers on Postgres (zero-length delimited identifier).
+ */
+export const quoteIdentFor = (
+  name: string,
+  dialect: SqlDialect,
+  role = 'identifier',
+): Result.Result<string, LowerUnsupportedError> => {
+  if (hasNul(name)) {
+    return unsupported(
+      `${role} ${JSON.stringify(name)} holds a NUL character, which ${dialect} cannot represent as an identifier`,
+    )
+  }
+  if (holdsLoneSurrogate(name)) {
+    return unsupported(
+      `${role} ${JSON.stringify(name)} holds a lone surrogate, which ${dialect} drivers rewrite to U+FFFD`,
+    )
+  }
+  if (dialect === 'postgres' && name.length === 0) {
+    return unsupported(`${role} is empty, which Postgres rejects as a zero-length identifier`)
+  }
+  return Result.succeed(`"${name.replaceAll('"', '""')}"`)
+}
+
 /**
  * The aliases of a statement's self-relations, `__rel_0` on, skipping any
- * name in `tables`: an alias naming a table of the statement hides it.
+ * name colliding with `tables` under `dialect`'s identifier equivalence
+ * (ASCII case-insensitive on SQLite, exact on Postgres).
  */
-export const selfAliases = (tables: Iterable<string>): (() => string) => {
-  const taken = new Set(tables)
+export const selfAliases = (
+  tables: Iterable<string>,
+  dialect: SqlDialect = 'postgres',
+): (() => string) => {
+  const taken = new Set(Array.from(tables, table => identKey(table, dialect)))
   let count = 0
   return () => {
     let alias = `__rel_${count++}`
-    while (taken.has(alias)) alias = `__rel_${count++}`
+    while (taken.has(identKey(alias, dialect))) alias = `__rel_${count++}`
+    taken.add(identKey(alias, dialect))
     return alias
   }
 }
@@ -74,8 +164,11 @@ export const relationSql = <R>(
 }
 
 /** A literal written into SQL text, for DDL, which takes no parameters. */
-export const inlineLiteral = (value: unknown): Result.Result<string, LowerUnsupportedError> => {
-  if (typeof value === 'boolean') return Result.succeed(value ? 'TRUE' : 'FALSE')
+export const inlineLiteral = (
+  value: unknown,
+  dialect: SqlDialect = 'postgres',
+): Result.Result<string, LowerUnsupportedError> => {
+  if (typeof value === 'boolean') return Result.succeed(sqlBoolText(dialect, value))
   if (typeof value === 'number') return Result.succeed(String(value))
   if (typeof value === 'string') return Result.succeed(`'${value.replaceAll("'", "''")}'`)
   return unsupported(`cannot inline a literal of type ${typeof value}`)
@@ -124,20 +217,23 @@ export const listParameter = (value: unknown, dialect: SqlDialect): boolean =>
 
 /**
  * Names each path's column once. Two paths that come to one name (`a_b` and
- * `a.b` under the default naming) would read one column for two fields.
+ * `a.b` under the default naming, or `"a"` and `"A"` on SQLite) would read
+ * one column for two fields.
  */
 export const columnNames = (
   name: (segments: ReadonlyArray<string>) => string,
+  dialect: SqlDialect = 'postgres',
 ): ((segments: ReadonlyArray<string>) => Result.Result<string, LowerUnsupportedError>) => {
   const paths = new Map<string, string>()
   return segments => {
     const column = name(segments)
+    const key = identKey(column, dialect)
     const path = Path.format(segments)
-    const prior = paths.get(column)
+    const prior = paths.get(key)
     if (prior !== undefined && prior !== path) {
       return unsupported(`paths "${prior}" and "${path}" both name the column ${column}`)
     }
-    paths.set(column, path)
+    paths.set(key, path)
     return Result.succeed(column)
   }
 }
@@ -195,6 +291,47 @@ const finite = (() => {
   return { postgres: none('postgres'), sqlite: none('sqlite') } as const
 })()
 
+/** Render a `rows.reduce` aggregate expression (`CASE WHEN COUNT("v") = 0 THEN id ELSE agg END`). */
+export const reduceAggregate = <S>(
+  piece: Extract<SqlPiece, { readonly _tag: 'Rows' }>,
+  dialect: SqlDialect,
+  foreign: ForeignLowerings,
+  renderSql: (sql: Sql) => Result.Result<S, LowerUnsupportedError>,
+  text: (sql: string) => S,
+  join: (chunks: ReadonlyArray<S>) => S,
+): Result.Result<Option.Option<S>, LowerUnsupportedError> => {
+  const op = piece.op
+  if (piece.fold !== 'reduce' || op === undefined) return Result.succeed(Option.none())
+  if (Option.isNone(piece.value)) {
+    return unsupported('rows.reduce over related rows has no value to fold')
+  }
+  const identity = op.claims?.identity
+  if (identity === undefined) return unsupported('rows.reduce over related rows has no identity')
+  return Result.flatMap(literal(identity.value), idPieces =>
+    Result.flatMap(renderSql(idPieces), idSql =>
+      Result.map(
+        foreign.renderAggregate(
+          dialect,
+          op,
+          text('"v"'),
+          each => Result.succeed(each),
+          parts => join(parts.map(part => (typeof part === 'string' ? text(part) : part))),
+        ),
+        agg =>
+          Option.some(
+            join([
+              text('CASE WHEN COUNT("v") = 0 THEN '),
+              idSql,
+              text(' ELSE '),
+              agg,
+              text(' END'),
+            ]),
+          ),
+      ),
+    ),
+  )
+}
+
 /**
  * A correlated subquery over the related rows, in a renderer's form of SQL:
  * `from` is their table, `matches` says a row points at the row asked of,
@@ -219,9 +356,10 @@ export const relatedSubquery = <S>(
   join: (chunks: ReadonlyArray<S>) => S,
 ): Result.Result<S, LowerUnsupportedError> => {
   const { from, matches, where } = parts
+  const isTrueSuffix = sqlIsBoolText(parts.dialect, true)
   const passes = Option.match(where, {
     onNone: () => [],
-    onSome: test => [text(' AND ('), test, text(') IS TRUE')],
+    onSome: test => [text(' AND ('), test, text(`)${isTrueSuffix}`)],
   })
   const select = (what: string, value: ReadonlyArray<S>, close: string): S =>
     join([
@@ -246,7 +384,7 @@ export const relatedSubquery = <S>(
       // No row whose test is not true: one that is null fails, as it does not pass.
       return Result.succeed(
         Option.match(where, {
-          onNone: () => text('TRUE'),
+          onNone: () => text(sqlBoolText(parts.dialect, true)),
           onSome: test =>
             join([
               text('('),
@@ -256,7 +394,7 @@ export const relatedSubquery = <S>(
               matches,
               text(' AND NOT (('),
               test,
-              text(') IS TRUE))'),
+              text(`)${isTrueSuffix}))`),
               text(')'),
             ]),
         }),

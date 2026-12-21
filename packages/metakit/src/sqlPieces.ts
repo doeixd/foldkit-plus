@@ -21,7 +21,7 @@ export const sqlTargetId = 'sql'
  * could change a statement's text: a stored statement is keyed by it
  * (`sqlStoredCompile.ts`).
  */
-export const sqlLowerPass: PassMeta = { id: 'metakit.sql.lower', version: 2 }
+export const sqlLowerPass: PassMeta = { id: 'metakit.sql.lower', version: 3 }
 
 /** The refusal of a part SQL cannot lower, naming `node` where one term is refused. */
 export const unsupportedError = (detail: string, node?: Node.Node): LowerUnsupportedError =>
@@ -122,6 +122,34 @@ export const rawValuePiece = (value: unknown, cast?: ParameterCast): Sql =>
 /** Static SQL text piece (keywords and punctuation only; never runtime values). */
 export const textPiece = (text: string): Sql =>
   text === '' ? Sql.empty : Sql.of([Piece.Text({ text })])
+
+/**
+ * Dialect boolean constant text: `1`/`0` on SQLite (avoiding column-name
+ * resolution of unquoted `TRUE`/`FALSE` when a table has a column of that
+ * name), `TRUE`/`FALSE` on Postgres.
+ */
+export const sqlBoolText = (dialect: SqlDialect, value: boolean): string =>
+  dialect === 'sqlite' ? (value ? '1' : '0') : value ? 'TRUE' : 'FALSE'
+
+/** Dialect boolean constant piece (`sqlBoolText`). */
+export const sqlBool = (dialect: SqlDialect, value: boolean): Sql =>
+  textPiece(sqlBoolText(dialect, value))
+
+/** Dialect truth-observation suffix (` IS 1` / ` IS 0` on SQLite; ` IS TRUE` / ` IS FALSE` on Postgres). */
+export const sqlIsBoolText = (dialect: SqlDialect, value: boolean, negated = false): string =>
+  ` IS ${negated ? 'NOT ' : ''}${sqlBoolText(dialect, value)}`
+
+/** Observe whether `expr` is strictly true (`IS TRUE` on Postgres, `IS 1` on SQLite). */
+export const sqlIsTrue = (dialect: SqlDialect, expr: Sql): Sql =>
+  q`(${expr})${sqlIsBoolText(dialect, true)}`
+
+/** Observe whether `expr` is strictly false (`IS FALSE` on Postgres, `IS 0` on SQLite). */
+export const sqlIsFalse = (dialect: SqlDialect, expr: Sql): Sql =>
+  q`(${expr})${sqlIsBoolText(dialect, false)}`
+
+/** Observe whether `expr` is not strictly true (`IS NOT TRUE` on Postgres, `IS NOT 1` on SQLite). */
+export const sqlIsNotTrue = (dialect: SqlDialect, expr: Sql): Sql =>
+  q`(${expr})${sqlIsBoolText(dialect, true, true)}`
 
 /** A column read under the current row. */
 export const columnPiece = (segments: ReadonlyArray<string>): Sql =>

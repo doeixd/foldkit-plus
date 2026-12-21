@@ -22,7 +22,7 @@ export default [
     edits: [
       {
         file: '../src/sqlMigration.ts',
-        find: '  if (options?.includeFromChecks !== false) {',
+        find: '  if (snap.includeFromChecks) {',
         replace: '  if (false) {',
       },
     ],

@@ -289,7 +289,7 @@ export default [
   mutation(
     'a CHECK passes a rule that is unknown of a null',
     statements,
-    'q`(${all}) IS TRUE`',
+    'sqlIsTrue(dialect, all)',
     'q`(${all})`',
     loweringTests,
   ),

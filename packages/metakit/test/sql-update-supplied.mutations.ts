@@ -43,7 +43,13 @@ export default [
   },
   {
     name: 'Sql.toUpdate drops the supplied values',
-    edits: [{ file: '../src/sql.ts', find: '    supplied: suppliedOf(options),', replace: '' }],
+    edits: [
+      {
+        file: '../src/sql.ts',
+        find: '  const supplied = suppliedOf(options)',
+        replace: '  const supplied = undefined',
+      },
+    ],
     tests,
   },
   {
@@ -51,8 +57,8 @@ export default [
     edits: [
       {
         file: '../src/drizzle.ts',
-        find: 'lowerUpdate(transition, input, suppliedOf(options), dialect,',
-        replace: 'lowerUpdate(transition, input, undefined, dialect,',
+        find: '      suppliedOf(options),\n      dialect,',
+        replace: '      undefined,\n      dialect,',
       },
     ],
     tests,
@@ -84,7 +90,7 @@ export default [
     edits: [
       {
         file: '../src/sqlMigration.ts',
-        find: 'migration.keeps.supplied.value(suppliedOf(options))',
+        find: 'migration.keeps.supplied.value(options.supplied)',
         replace: 'migration.keeps.supplied.value(undefined)',
       },
     ],

@@ -8,9 +8,13 @@ import {
   isRelatedFold,
   unsupportedError,
   rowsPiece,
+  sqlBool,
+  sqlIsNotTrue,
+  sqlIsTrue,
   unsupported,
   q,
   Sql,
+  type SqlDialect,
   type SqlPiece,
 } from './sqlPieces.js'
 import { falseIfNull } from './sqlBuilders.js'
@@ -131,23 +135,36 @@ export const numericFold = (fold: Node.RowsFold): boolean =>
   fold === 'sum' || fold === 'min' || fold === 'max'
 
 /** A decisive test wins over refusal, and refusal wins over every other test. */
-export const quantifiedStatus = (related: RelatedRows, check: Sql, test: Sql): Sql =>
-  rowsPiece({
+export const quantifiedStatus = (
+  dialect: SqlDialect,
+  related: RelatedRows,
+  check: Sql,
+  test: Sql,
+): Sql => {
+  const obs = related.fold === 'any' ? sqlIsTrue(dialect, test) : sqlIsNotTrue(dialect, test)
+  return rowsPiece({
     ...related,
     fold: 'max',
     where: Option.none(),
-    value: Option.some(
-      q`(CASE WHEN ${check} THEN 1 WHEN (${test}) IS ${related.fold === 'any' ? 'TRUE' : 'NOT TRUE'} THEN 2 ELSE 0 END)`,
-    ),
+    value: Option.some(q`(CASE WHEN ${check} THEN 1 WHEN ${obs} THEN 2 ELSE 0 END)`),
   })
+}
 
-export const anyBodyRefusal = (related: RelatedRows, where: Sql, value: Sql, test: Sql): Sql => {
+export const anyBodyRefusal = (
+  dialect: SqlDialect,
+  related: RelatedRows,
+  where: Sql,
+  value: Sql,
+  test: Sql,
+): Sql => {
+  const t = sqlBool(dialect, true)
+  const f = sqlBool(dialect, false)
   const check =
     value.length === 0
       ? where
       : test.length === 0
         ? value
-        : q`(CASE${where.length === 0 ? Sql.empty : q` WHEN ${where} THEN TRUE`} WHEN (${test}) IS TRUE THEN ${falseIfNull(value)} ELSE FALSE END)`
+        : q`(CASE${where.length === 0 ? Sql.empty : q` WHEN ${where} THEN ${t}`} WHEN ${sqlIsTrue(dialect, test)} THEN ${falseIfNull(dialect, value)} ELSE ${f} END)`
   return check.length === 0
     ? Sql.empty
     : rowsPiece({ ...related, fold: 'any', where: Option.some(check), value: Option.none() })

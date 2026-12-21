@@ -480,7 +480,7 @@ describe('columns whose Schema already rules out the refusal get no guard', () =
           },
         ),
       ).text,
-    ).toBe('FALSE')
+    ).toBe('0')
     expect(
       Result.getOrThrow(
         Sql.toWhere(

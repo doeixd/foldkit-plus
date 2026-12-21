@@ -56,8 +56,8 @@ export default [
   edit(
     "H1: Drizzle joins on a relation's char(n) key",
     '../src/drizzle.ts',
-    '          Result.all(cols.map(col => exactColumn(options.dialect, col))),',
-    '          Result.all(cols.map(col => Result.succeed(col))),',
+    "Result.flatMap(validCol(col, 'relation key'), c => exactColumn(options.dialect, c)),",
+    "Result.flatMap(validCol(col, 'relation key'), c => Result.succeed(c)),",
   ),
   edit(
     'M1: SQLite normalizes -0 only where Postgres would',

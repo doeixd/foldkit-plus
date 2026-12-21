@@ -3,17 +3,14 @@
  * substitution helpers for `sqlMigration.ts`.
  */
 import { Option, Result, Schema, SchemaAST } from 'effect'
-import { absenceOf, checkKindOfId } from './build.js'
+import { absenceOf } from './build.js'
 import * as Node from './node.js'
 import { recordFields } from './ops/rec.js'
 import type { LowerUnsupportedError } from './passes/error.js'
 import * as Path from './path.js'
 import { isRedactedBranch } from './redactedFlow.js'
-import { safeInteger } from './sqlCheckExact.js'
-import type { Sql, SqlDialect } from './sqlLowering.js'
+import type { Sql } from './sqlLowering.js'
 import { columnPiece, q, unsupportedError } from './sqlPieces.js'
-
-const LARGEST = String(Number.MAX_VALUE)
 
 /** One target column of a struct `toSchema`. */
 export interface TargetColumn {
@@ -214,28 +211,6 @@ export const substituteToRule = (
   return missing === undefined
     ? Result.succeed(replaced)
     : Result.fail(`rule reads "${missing}" which has no lowered target column`)
-}
-
-/** Lower a Schema kind check (`isInt`, `isFinite`, `noNul`) directly against `valueSql`. */
-export const kindCheckSql = (
-  checkId: string,
-  valueSql: Sql,
-  dialect: SqlDialect,
-): Option.Option<ReadonlyArray<Sql>> => {
-  const kind = checkKindOfId(checkId)
-  if (Option.isNone(kind)) return Option.none()
-  switch (kind.value) {
-    case 'int':
-      return Option.some([q`((${valueSql}) IS NULL OR ${safeInteger(q`(${valueSql})`)})`])
-    case 'finite':
-      return Option.some([
-        q`((${valueSql}) IS NULL OR ((${valueSql}) BETWEEN -${LARGEST} AND ${LARGEST}))`,
-      ])
-    case 'noNul':
-      return Option.some(
-        dialect === 'sqlite' ? [q`((${valueSql}) IS NULL OR instr(${valueSql}, char(0)) = 0)`] : [],
-      )
-  }
 }
 
 /** Non-null checks for every required non-redacted column of `fromRebuilt`. */

@@ -1,6 +1,6 @@
 const arr = '../src/ops/arr.ts'
 const folds = '../src/ops/folds.ts'
-const sql = '../src/sqlText.ts'
+const render = '../src/sqlRender.ts'
 const tests = ['packages/metakit/test/reduce.test.ts']
 
 const edit = (name: string, file: string, find: string, replace: string) => ({
@@ -30,9 +30,9 @@ export default [
   ),
   edit(
     'sql reduce omits empty-count identity branch',
-    sql,
-    'Option.some(`CASE WHEN COUNT("v") = 0 THEN ${idSql} ELSE ${agg} END`)',
-    'Option.some(agg + idSql.slice(0, 0))',
+    render,
+    "          Option.some(\n            join([\n              text('CASE WHEN COUNT(\"v\") = 0 THEN '),\n              idSql,\n              text(' ELSE '),\n              agg,\n              text(' END'),\n            ]),\n          ),",
+    '          Option.some(agg),',
   ),
   edit(
     'invertible evidence outlives a rebound inverse',

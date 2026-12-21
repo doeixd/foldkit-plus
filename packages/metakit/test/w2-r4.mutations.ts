@@ -19,8 +19,8 @@ export default [
     edits: [
       {
         file: '../src/sqlOperators.ts',
-        find: "      return absorb('eq.among', [args[0]!], ctx, inner =>\n        Result.map(inner.lower(args[0]!), () => q`FALSE`),\n      )",
-        replace: '      return Result.map(ctx.lower(args[0]!), () => q`FALSE`)',
+        find: "      return absorb('eq.among', [args[0]!], ctx, inner =>\n        Result.map(inner.lower(args[0]!), () => sqlBool(ctx.dialect, false)),\n      )",
+        replace: '      return Result.map(ctx.lower(args[0]!), () => sqlBool(ctx.dialect, false))',
       },
     ],
     tests: sqlTests,

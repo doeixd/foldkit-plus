@@ -68,7 +68,7 @@ export default [
   edit(
     'an UPDATE writes a row whose step refuses',
     '../src/sqlStatements.ts',
-    '  refused.length === 0 ? when : q`(${when}) AND NOT COALESCE((${refused}), FALSE)`',
+    '  refused.length === 0\n    ? when\n    : q`(${when}) AND NOT COALESCE((${refused}), ${sqlBool(dialect, false)})`',
     '  when',
     [update],
   ),

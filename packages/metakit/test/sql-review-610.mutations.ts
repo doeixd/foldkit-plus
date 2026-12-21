@@ -24,10 +24,10 @@ export default [
     edits: [
       {
         file: '../src/sqlText.ts',
-        find: `        Result.flatMap(body(piece.value), value =>
-          Result.flatMap(body(piece.where), where =>`,
-        replace: `        Result.flatMap(body(piece.where), where =>
-          Result.flatMap(body(piece.value), value =>`,
+        find: `          Result.flatMap(body(piece.value), value =>
+            Result.flatMap(body(piece.where), where =>`,
+        replace: `          Result.flatMap(body(piece.where), where =>
+            Result.flatMap(body(piece.value), value =>`,
       },
     ],
     tests,
@@ -37,12 +37,30 @@ export default [
     edits: [
       {
         file: '../src/sqlText.ts',
-        find: `      return Result.flatMap(aggregate(), agg =>
-        Result.flatMap(body(piece.value), value =>
-          Result.flatMap(body(piece.where), where =>`,
+        find: `      return Result.flatMap(
+        reduceAggregate(
+          piece,
+          options.dialect,
+          foreign,
+          s => render(s, nextStack),
+          t => t,
+          parts => parts.join(''),
+        ),
+        agg =>
+          Result.flatMap(body(piece.value), value =>
+            Result.flatMap(body(piece.where), where =>`,
         replace: `      return Result.flatMap(body(piece.where), where =>
         Result.flatMap(body(piece.value), value =>
-          Result.flatMap(aggregate(), agg =>`,
+          Result.flatMap(
+            reduceAggregate(
+              piece,
+              options.dialect,
+              foreign,
+              s => render(s, nextStack),
+              t => t,
+              parts => parts.join(''),
+            ),
+            agg =>`,
       },
     ],
     tests: ['packages/metakit/test/foreign.test.ts'],

@@ -94,8 +94,8 @@ export default [
     edits: [
       {
         file: '../src/sqlCheckExact.ts',
-        find: "dialect === 'sqlite' ? Option.some(q`instr(${value}, char(0)) = 0`) : Option.none(),",
-        replace: 'Option.none(),',
+        find: "return dialect === 'sqlite' ? Option.some(q`instr(${value}, char(0)) = 0`) : Option.none()",
+        replace: 'return Option.none()',
       },
     ],
     tests,
@@ -105,8 +105,9 @@ export default [
     edits: [
       {
         file: '../src/sqlCheckExact.ts',
-        find: 'onSome: rule => [q`(${value} IS NULL OR ${rule})`],',
-        replace: 'onSome: rule => [rule],',
+        find: '        onSome: rule => [q`(${value} IS NULL OR ${rule})`],',
+        replace: '        onSome: rule => [rule],',
+        all: true,
       },
     ],
     tests,

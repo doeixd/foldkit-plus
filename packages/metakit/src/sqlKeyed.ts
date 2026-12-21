@@ -18,8 +18,9 @@ import { isInteger, present } from './schemaAdmits.js'
 import { defaultRowPrefix, lowerKept, lowerNode, lowerPredicate } from './sqlLowering.js'
 import { holdsSymbol, joined, q, unsupported, type Sql, type SqlDialect } from './sqlPieces.js'
 import { foldRefusal } from './sqlRelatedRows.js'
+import { identKey, quoteIdentFor } from './sqlRender.js'
 import { suppliedOf, updateGuard, type SuppliedOptionsArgs } from './sqlStatements.js'
-import { defaultColumn, quoteIdent, renderer, type SqlFragment } from './sqlText.js'
+import { defaultColumn, renderer, type SqlFragment } from './sqlText.js'
 import { Why, type NoSupplied, type Refused, type Transition } from './transition.js'
 
 type Outcome<A> = Result.Result<A, LowerUnsupportedError>
@@ -94,6 +95,7 @@ export interface KeyedSqlTable<Q extends Selection, D extends SqlDialect> {
   readonly [keyType]?: Q
   readonly [plan]: {
     readonly table: string
+    readonly quotedTable: string
     readonly dialect: D
     readonly key: StructuredKey
     readonly columns: ReadonlyMap<string, Column>
@@ -121,6 +123,8 @@ export const toKeyedTable = <Row, Q extends Selection, D extends SqlDialect>(
   const all = columnsOf(row, [])
   if (Result.isFailure(all)) return Result.fail(all.failure)
   const { dialect, collation, references = [] } = options
+  const quotedTable = quoteIdentFor(table, dialect, 'table name')
+  if (Result.isFailure(quotedTable)) return Result.fail(quotedTable.failure)
   const exact = dialect === 'postgres' ? 'C' : 'BINARY'
   const { shape } = key
   const selected: ReadonlyArray<readonly [segments: ReadonlyArray<string>, field: string]> =
@@ -146,10 +150,16 @@ export const toKeyedTable = <Row, Q extends Selection, D extends SqlDialect>(
     return unsupported('the structured key must declare distinct primary key columns')
   }
   const columns = new Map<string, Column>()
+  const seenColumnKeys = new Set<string>()
   const declarations: string[] = []
   for (const column of all.success) {
-    const name = defaultColumn(column.path)
-    if (columns.has(name)) return unsupported(`more than one row field maps to the column ${name}`)
+    const quotedCol = quoteIdentFor(column.path.join('_'), dialect, 'column name')
+    if (Result.isFailure(quotedCol)) return Result.fail(quotedCol.failure)
+    const name = quotedCol.success
+    const colKey = identKey(name, dialect)
+    if (seenColumnKeys.has(colKey))
+      return unsupported(`more than one row field maps to the column ${name}`)
+    seenColumnKeys.add(colKey)
     columns.set(name, column)
     const keyPart = primary.has(name)
     const field = column.path[0]!
@@ -163,7 +173,7 @@ export const toKeyedTable = <Row, Q extends Selection, D extends SqlDialect>(
       )
     }
     const type = column.kind === 'text' ? 'TEXT' : column.kind === 'boolean' ? 'BOOLEAN' : 'BIGINT'
-    const order = keyPart && column.kind === 'text' ? ` COLLATE ${quoteIdent(exact)}` : ''
+    const order = keyPart && column.kind === 'text' ? ` COLLATE "${exact}"` : ''
     declarations.push(`${name} ${type}${order} NOT NULL`)
   }
   const foreign: string[] = []
@@ -185,19 +195,32 @@ export const toKeyedTable = <Row, Q extends Selection, D extends SqlDialect>(
     const composite = parts[0]!.path.length > id.path.length
     if (composite && target.column !== undefined)
       return unsupported(`the ${id.entity} Id references more than one column`)
-    const referenced = composite
-      ? parts.map(part => defaultColumn(part.path.slice(id.path.length)))
-      : [quoteIdent(target.column ?? 'id')]
+    const quotedRefTable = quoteIdentFor(target.table, dialect, 'referenced table name')
+    if (Result.isFailure(quotedRefTable)) return Result.fail(quotedRefTable.failure)
+    const referencedRes: Result.Result<ReadonlyArray<string>, LowerUnsupportedError> = composite
+      ? Result.all(
+          parts.map(part =>
+            quoteIdentFor(
+              part.path.slice(id.path.length).join('_'),
+              dialect,
+              'referenced column name',
+            ),
+          ),
+        )
+      : Result.map(quoteIdentFor(target.column ?? 'id', dialect, 'referenced column name'), col => [
+          col,
+        ])
+    if (Result.isFailure(referencedRes)) return Result.fail(referencedRes.failure)
     foreign.push(
-      `FOREIGN KEY (${columns.join(', ')}) REFERENCES ${quoteIdent(target.table)} (${referenced.join(', ')})`,
+      `FOREIGN KEY (${columns.join(', ')}) REFERENCES ${quotedRefTable.success} (${referencedRes.success.join(', ')})`,
     )
   }
   const names = [...primary].join(', ')
   const definition = [...declarations, `PRIMARY KEY (${names})`, ...foreign]
   return Result.succeed({
-    create: `CREATE TABLE ${quoteIdent(table)} (${definition.join(', ')})`,
+    create: `CREATE TABLE ${quotedTable.success} (${definition.join(', ')})`,
     orderBy: `ORDER BY ${names}`,
-    [plan]: { table, dialect, key, columns, keyColumns },
+    [plan]: { table, quotedTable: quotedTable.success, dialect, key, columns, keyColumns },
   })
 }
 
@@ -424,15 +447,18 @@ export const toKeyedUpdate = <
     assignments.push(`${column} = ${value.success}`)
     if (kept.success.refused.length > 0) refusal.push(kept.success.refused)
   }
-  const where = updateGuard({
-    when: q`${match.success} AND (${guard.success})`,
-    refused: joined(refusal, ' OR '),
-    sets: [],
-  })
+  const where = updateGuard(
+    {
+      when: q`${match.success} AND (${guard.success})`,
+      refused: joined(refusal, ' OR '),
+      sets: [],
+    },
+    declared.dialect,
+  )
   return Result.map(
     Result.mapError(render(where), error => atNode(error, transition.when.node, when)),
     text => ({
-      text: `UPDATE ${quoteIdent(declared.table)} SET ${assignments.join(', ')} WHERE ${text}`,
+      text: `UPDATE ${declared.quotedTable} SET ${assignments.join(', ')} WHERE ${text}`,
       params,
     }),
   )

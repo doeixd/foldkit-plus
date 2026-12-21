@@ -18,6 +18,7 @@ import {
   noFractionBesideInteger,
   flipObserve,
   isBareNull,
+  sqlBool,
   type LoweringContext,
   type SqlDialect,
 } from './sqlPieces.js'
@@ -184,7 +185,7 @@ export const internalOps: { readonly [Id in Node.CoreOpId]: CheckedLowerer<Id> }
               ? body
               : guardOperands(ctx.dialect, [[args[0]!, needle]], body, { nul: true, nan: true }),
           )
-        if (candidates.length === 0) return guarded(q`FALSE`)
+        if (candidates.length === 0) return guarded(sqlBool(ctx.dialect, false))
         if (items.length === 0) return guarded(q`(${target} IS NULL)`)
         const among = exactIn(ctx.dialect, target, items)
         // `IN` is unknown of a null needle; membership answers false, so `NOT` of it holds.
@@ -211,7 +212,7 @@ export const internalOps: { readonly [Id in Node.CoreOpId]: CheckedLowerer<Id> }
       // (matching SQL `IN ()`), while a needle computation that refuses must still
       // yield NULL rather than FALSE.
       return absorb('eq.among', [args[0]!], ctx, inner =>
-        Result.map(inner.lower(args[0]!), () => q`FALSE`),
+        Result.map(inner.lower(args[0]!), () => sqlBool(ctx.dialect, false)),
       )
     }
     return Result.flatMap(ctx.lower(args[0]!), needle => {

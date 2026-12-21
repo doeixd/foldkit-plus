@@ -23,6 +23,9 @@ import {
   joined,
   literal,
   rowsPiece,
+  sqlBool,
+  sqlIsFalse,
+  sqlIsTrue,
   type SqlObserve,
   type SqlContext,
   type LoweringContext,
@@ -144,6 +147,12 @@ export const absorb = (
   return Result.map(write(inner), body => nullOnRefusal(combineChecks(checks), body))
 }
 
+const whenTrue = (cond: Sql, t: Sql): ReadonlyArray<Sql> =>
+  cond.length === 0 ? [] : [q`WHEN ${cond} THEN ${t}`]
+
+const whenClause = (cond: Sql, t: Sql): Sql =>
+  cond.length === 0 ? Sql.empty : q` WHEN ${cond} THEN ${t}`
+
 const refusedSql = (node: Node.Node, ctx: LoweringContext): Option.Option<Sql> =>
   Option.map(refusalChecks(node, ctx), combineChecks)
 
@@ -175,25 +184,28 @@ const arithmeticRefusal = (
           .filter(([arg]) => !Node.$is('Lit')(arg) || isNullLit(arg))
           .map(([, sql]) => q`(${sql} IS NULL)`)
       : []
-  let resultOutside = q`FALSE`
+  const d = ctx.dialect
+  const t = sqlBool(d, true)
+  const f = sqlBool(d, false)
+  let resultOutside = f
   if (operator !== undefined) {
-    resultOutside = outsideSafe(wideArithmetic(ctx.dialect, args, left!, right!, operator))
-    if (ctx.dialect === 'postgres' && operator === '*' && !integerArithmetic(args)) {
-      resultOutside = q`(CASE WHEN abs(CAST(${left!} AS double precision)) < 1 AND abs(CAST(${right!} AS double precision)) < 1 THEN FALSE ELSE ${resultOutside} END)`
+    resultOutside = outsideSafe(wideArithmetic(d, args, left!, right!, operator))
+    if (d === 'postgres' && operator === '*' && !integerArithmetic(args)) {
+      resultOutside = q`(CASE WHEN abs(CAST(${left!} AS double precision)) < 1 AND abs(CAST(${right!} AS double precision)) < 1 THEN ${f} ELSE ${resultOutside} END)`
     }
   } else if (scaled) {
     const shift = node.args[2]
     if (!Node.$is('Lit')(shift) || !isShift(shift.value)) return Option.none()
-    resultOutside = writeMulScaled(mulScaledRefusalChunks(ctx.dialect, shift.value), left!, right!)
+    resultOutside = writeMulScaled(mulScaledRefusalChunks(d, shift.value), left!, right!)
   }
   const gates = [
-    ...(inheritedSql.length === 0 ? [] : [q`WHEN ${inheritedSql} THEN TRUE`]),
-    ...(nonFiniteSql.length === 0 ? [] : [q`WHEN ${nonFiniteSql} THEN TRUE`]),
-    ...(absent.length === 0 ? [] : [q`WHEN ${joined(absent, ' OR ')} THEN FALSE`]),
-    ...(wide.length === 0 ? [] : [q`WHEN ${joined(wide, ' OR ')} THEN TRUE`]),
+    ...whenTrue(inheritedSql, t),
+    ...whenTrue(nonFiniteSql, t),
+    ...(absent.length === 0 ? [] : [q`WHEN ${joined(absent, ' OR ')} THEN ${f}`]),
+    ...(wide.length === 0 ? [] : [q`WHEN ${joined(wide, ' OR ')} THEN ${t}`]),
   ]
   if (gates.length === 0 && node.op.id === 'num.neg') return known()
-  const condition = falseIfNull(resultOutside)
+  const condition = falseIfNull(d, resultOutside)
   return refusalOf(
     node,
     gates.length === 0 ? condition : q`(CASE ${joined(gates, ' ')} ELSE ${condition} END)`,
@@ -220,9 +232,10 @@ const calendarRefusal = (node: Node.Call, ctx: LoweringContext): Option.Option<R
     .map((arg, i) => [arg, lowered.success[i]!] as const)
     .filter(([arg]) => !Node.$is('Lit')(arg) || isNullLit(arg))
     .map(([, sql]) => q`(${sql} IS NULL)`)
+  const d = ctx.dialect
   const gates = [
-    ...(prior.length === 0 ? [] : [q`WHEN ${prior} THEN TRUE`]),
-    ...(absent.length === 0 ? [] : [q`WHEN ${joined(absent, ' OR ')} THEN FALSE`]),
+    ...whenTrue(prior, sqlBool(d, true)),
+    ...(absent.length === 0 ? [] : [q`WHEN ${joined(absent, ' OR ')} THEN ${sqlBool(d, false)}`]),
   ]
   const outside = q`(${result} IS NULL)`
   return refusalOf(
@@ -238,6 +251,9 @@ const calendarRefusal = (node: Node.Call, ctx: LoweringContext): Option.Option<R
  */
 const refusalChecks = (node: Node.Node, ctx: LoweringContext): Option.Option<RefusalChecks> => {
   if (!mayRefuse(node)) return known()
+  const d = ctx.dialect
+  const t = sqlBool(d, true)
+  const f = sqlBool(d, false)
   const guard = guardOf(node)
   if (Option.isSome(guard)) {
     const { cond, body } = guard.value
@@ -249,13 +265,11 @@ const refusalChecks = (node: Node.Node, ctx: LoweringContext): Option.Option<Ref
       return Option.none()
     return refusalOf(
       node,
-      q`(CASE${
-        check.value.length === 0 ? Sql.empty : q` WHEN ${check.value} THEN TRUE`
-      } WHEN ${typedArm(ctx.dialect, cond, test.success)} IS TRUE THEN ${falseIfNull(guarded.value)} ELSE TRUE END)`,
+      q`(CASE${whenClause(check.value, t)} WHEN ${sqlIsTrue(d, typedArm(d, cond, test.success))} THEN ${falseIfNull(d, guarded.value)} ELSE ${t} END)`,
     )
   }
   return Node.$match(node, {
-    Lit: () => refusalOf(node, q`TRUE`),
+    Lit: () => refusalOf(node, t),
     Path: () => known(),
     Opaque: () => Option.none(),
     Rows: rows =>
@@ -271,12 +285,10 @@ const refusalChecks = (node: Node.Node, ctx: LoweringContext): Option.Option<Ref
       if (yes.value.length === 0 && no.value.length === 0) return refusalChecks(cond, ctx)
       const test = bare(ctx, cond)
       if (Result.isFailure(test)) return Option.none()
-      const c = typedArm(ctx.dialect, cond, test.success)
+      const c = typedArm(d, cond, test.success)
       return refusalOf(
         node,
-        q`(CASE${
-          condition.value.length === 0 ? Sql.empty : q` WHEN ${condition.value} THEN TRUE`
-        } WHEN ${c} IS TRUE THEN ${falseIfNull(yes.value)} WHEN ${c} IS FALSE THEN ${falseIfNull(no.value)} ELSE FALSE END)`,
+        q`(CASE${whenClause(condition.value, t)} WHEN ${sqlIsTrue(d, c)} THEN ${falseIfNull(d, yes.value)} WHEN ${sqlIsFalse(d, c)} THEN ${falseIfNull(d, no.value)} ELSE ${f} END)`,
       )
     },
     Match: match => matchRefusal(match, ctx),
@@ -314,8 +326,7 @@ const refusalChecks = (node: Node.Node, ctx: LoweringContext): Option.Option<Ref
         const check = combineChecks(first.value)
         return refusalOf(
           node,
-          q`(CASE${check.length === 0 ? Sql.empty : q` WHEN ${check} THEN TRUE`}
-          WHEN ${typedArm(ctx.dialect, args[0]!, value.success)} IS NULL THEN ${falseIfNull(fallback.value)} ELSE FALSE END)`,
+          q`(CASE${whenClause(check, t)} WHEN ${typedArm(d, args[0]!, value.success)} IS NULL THEN ${falseIfNull(d, fallback.value)} ELSE ${f} END)`,
         )
       }
       if (op.id === 'time.startOfMonth' || op.id === 'time.addMonths') {
@@ -387,8 +398,10 @@ const matchRefusal = (node: Node.Match, ctx: LoweringContext): Option.Option<Ref
     return Option.none()
   const lowered = bare(ctx, on)
   if (Result.isFailure(lowered)) return Option.none()
-  const raw = typedArm(ctx.dialect, on, lowered.success)
-  const screens = operandScreens(ctx.dialect, [[on, raw]], { nul: true, nan: false })
+  const d = ctx.dialect
+  const t = sqlBool(d, true)
+  const raw = typedArm(d, on, lowered.success)
+  const screens = operandScreens(d, [[on, raw]], { nul: true, nan: false })
   const subjectSql = combineChecks(subject.value)
   const screensSql = combineChecks(screens)
   const checks = [...subject.value, ...screens]
@@ -400,7 +413,7 @@ const matchRefusal = (node: Node.Match, ctx: LoweringContext): Option.Option<Ref
     if (subjectSql.length > 0 && screensSql.length > 0) {
       return refusalOf(
         node,
-        q`(CASE WHEN ${subjectSql} THEN TRUE ELSE ${falseIfNull(screensSql)} END)`,
+        q`(CASE WHEN ${subjectSql} THEN ${t} ELSE ${falseIfNull(d, screensSql)} END)`,
       )
     }
     return known(checks)
@@ -409,18 +422,13 @@ const matchRefusal = (node: Node.Match, ctx: LoweringContext): Option.Option<Ref
   for (const [i, [label]] of cases.entries()) {
     const when = literal(label)
     if (Result.isFailure(when)) return Option.none()
-    arms.push(
-      q`WHEN ${exactValue(ctx.dialect, when.success)} THEN ${falseIfNull(branchChecks.value[i]!)}`,
-    )
+    arms.push(q`WHEN ${exactValue(d, when.success)} THEN ${falseIfNull(d, branchChecks.value[i]!)}`)
   }
   const target = matchTarget(ctx, on, raw)
-  const rest = Option.isSome(otherwise) ? falseIfNull(fallback.value) : q`(${raw} IS NOT NULL)`
+  const rest = Option.isSome(otherwise) ? falseIfNull(d, fallback.value) : q`(${raw} IS NOT NULL)`
   const branch =
     arms.length === 0 ? rest : q`(CASE ${target} ${joined(arms, ' ')} ELSE ${rest} END)`
-  const gates = [
-    ...(subjectSql.length === 0 ? [] : [q`WHEN ${subjectSql} THEN TRUE`]),
-    ...(screensSql.length === 0 ? [] : [q`WHEN ${screensSql} THEN TRUE`]),
-  ]
+  const gates = [...whenTrue(subjectSql, t), ...whenTrue(screensSql, t)]
   return refusalOf(
     node,
     gates.length === 0 ? branch : q`(CASE ${joined(gates, ' ')} ELSE ${branch} END)`,
@@ -451,7 +459,7 @@ export const eachRefusal = (
   return Option.some(
     check.value.length === 0
       ? extra
-      : q`(CASE WHEN ${check.value} THEN TRUE ELSE ${falseIfNull(extra)} END)`,
+      : q`(CASE WHEN ${check.value} THEN ${sqlBool(ctx.dialect, true)} ELSE ${falseIfNull(ctx.dialect, extra)} END)`,
   )
 }
 
@@ -485,10 +493,10 @@ const rowsRefusal = (rows: Node.Rows, ctx: LoweringContext): Option.Option<Sql> 
     return Option.some(
       where.value.length === 0
         ? Sql.empty
-        : q`(${quantifiedStatus(related.success, where.value, test.success)} = 1)`,
+        : q`(${quantifiedStatus(ctx.dialect, related.success, where.value, test.success)} = 1)`,
     )
   }
-  const body = anyBodyRefusal(related.success, where.value, value.value, test.success)
+  const body = anyBodyRefusal(ctx.dialect, related.success, where.value, value.value, test.success)
   if (rows.fold.id === 'the') {
     const tooMany = q`(${rowsPiece({
       ...related.success,

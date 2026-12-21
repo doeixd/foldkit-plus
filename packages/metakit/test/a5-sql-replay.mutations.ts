@@ -21,7 +21,7 @@ export default [
     edits: [
       {
         file: '../src/sqlRefusal.ts',
-        find: '    resultOutside = outsideSafe(wideArithmetic(ctx.dialect, args, left!, right!, operator))\n',
+        find: '    resultOutside = outsideSafe(wideArithmetic(d, args, left!, right!, operator))\n',
         replace: '',
       },
     ],

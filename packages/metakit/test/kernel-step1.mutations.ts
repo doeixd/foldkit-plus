@@ -251,7 +251,7 @@ const operations = [
     parityTests,
     'SQL answers null of a null value among nothing',
     '../src/sqlOperators.ts',
-    'Result.map(inner.lower(args[0]!), () => q`FALSE`),',
+    'Result.map(inner.lower(args[0]!), () => sqlBool(ctx.dialect, false)),',
     'Result.map(inner.lower(args[0]!), needle => q`((${needle} IS NULL) AND NULL)`),',
   ),
   mutation(

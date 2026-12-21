@@ -45,7 +45,8 @@ import {
   SqlTemplateSchema,
   type SqlTemplate,
 } from './sqlTemplate.js'
-import type { SqlFragment } from './sqlText.js'
+import { snapshotRelations } from './sqlRender.js'
+import type { RelationTables, SqlFragment } from './sqlText.js'
 import type { Refused, Transition } from './transition.js'
 import { transitionHashes } from './transitionHash.js'
 
@@ -173,21 +174,34 @@ const lowerings = (
   return { foreignIdentities: pairs }
 }
 
-const dialectOf = <D extends SqlDialect>(options?: { readonly dialect?: D }): D =>
+const dialectOf = <D extends SqlDialect>(dialect: D | undefined): D =>
   // cast: as `Sql`'s own: `D` is inferred from `options.dialect`, and is `postgres` where it is absent.
-  (options?.dialect ?? 'postgres') as D
+  (dialect ?? 'postgres') as D
+
+/** Single read-once snapshot of static expression compilation options. */
+interface ExprCompileRequest<D extends SqlDialect> {
+  readonly dialect: D
+  readonly rowPrefix: Path.AnyPath | undefined
+  readonly table: string | undefined
+  readonly relations: RelationTables | undefined
+  readonly front: Front.Front | undefined
+  readonly foreign: ForeignLowerings | undefined
+  readonly loweringIdentities: StoredOptions['loweringIdentities']
+  readonly trust: StoreTrust | undefined
+  readonly hasEnv: boolean
+}
 
 const exprTemplateKey = <D extends SqlDialect>(
   compiler: SqlCompiler,
   statement: 'where' | 'value',
   expr: Expr.Expr<never, unknown>,
-  options: StoredSqlOptions<D> | undefined,
+  request: ExprCompileRequest<D>,
 ): Effect.Effect<EvidenceKey, KeyFailure> =>
   Effect.gen(function* () {
-    const { rowPrefix, env, table, relations } = options ?? {}
+    const { dialect, rowPrefix, table, relations, front, foreign, loweringIdentities, hasEnv } =
+      request
     const effectiveRowPrefix = rowPrefix ?? defaultRowPrefix
-    const envSlots =
-      env !== undefined ? collectEnvSlotPaths(expr.node, effectiveRowPrefix.segments) : null
+    const envSlots = hasEnv ? collectEnvSlotPaths(expr.node, effectiveRowPrefix.segments) : null
     const relationKeys = yield* Option.match(Option.fromUndefinedOr(relations), {
       onNone: () => Effect.succeed(null),
       onSome: list =>
@@ -199,9 +213,9 @@ const exprTemplateKey = <D extends SqlDialect>(
     })
     const key = yield* evidenceKey({
       fingerprint: yield* fingerprint(expr),
-      reader: readerOf(compiler, statement, options?.front),
-      profile: dialectOf(options),
-      ...lowerings(options?.foreign, options?.loweringIdentities),
+      reader: readerOf(compiler, statement, front),
+      profile: dialect,
+      ...lowerings(foreign, loweringIdentities),
       assumptions: {
         statement,
         options: yield* canonicalOf(
@@ -231,32 +245,43 @@ export const storedWith = (compiler: SqlCompiler) => {
     EvidenceStore
   > =>
     Effect.gen(function* () {
-      const dialect = dialectOf(options)
+      const env = options?.env
+      const request: ExprCompileRequest<D> = {
+        dialect: dialectOf(options?.dialect),
+        rowPrefix: options?.rowPrefix,
+        table: options?.table,
+        relations: snapshotRelations(options?.relations),
+        front: options?.front,
+        foreign: options?.foreign,
+        loweringIdentities: options?.loweringIdentities,
+        trust: options?.trust,
+        hasEnv: env !== undefined,
+      }
       // cast: `fingerprint` and `collectEnvSlotPaths` inspect `expr.node` independent of `Env`.
       const key = yield* exprTemplateKey(
         compiler,
         statement,
         expr as unknown as Expr.Expr<never, unknown>,
-        options,
+        request,
       )
       const kept = yield* resolveKept({
         key,
         schema: templateSchemaOf<D>(),
-        ...(options?.trust !== undefined ? { trust: options.trust } : {}),
+        ...(request.trust !== undefined ? { trust: request.trust } : {}),
         compute: Effect.fromResult(
           lowerExprTemplate(expr.node, {
-            dialect,
+            dialect: request.dialect,
             observe,
-            rowPrefix: options?.rowPrefix,
-            foreign: options?.foreign,
-            table: options?.table,
-            relations: options?.relations,
-            front: options?.front,
-            hasEnv: options?.env !== undefined,
+            rowPrefix: request.rowPrefix,
+            foreign: request.foreign,
+            table: request.table,
+            relations: request.relations,
+            front: request.front,
+            hasEnv: request.hasEnv,
           }),
         ),
       })
-      const sql = yield* Effect.fromResult(bindSlots(kept.value, { env: options?.env }))
+      const sql = yield* Effect.fromResult(bindSlots(kept.value, { env }))
       return {
         sql,
         key: kept.key,
@@ -282,6 +307,7 @@ export const storedWith = (compiler: SqlCompiler) => {
     > =>
       Effect.gen(function* () {
         const dialect = options?.dialect ?? 'postgres'
+        const trust = options?.trust
         const key = Option.getOrThrow(
           yield* evidenceKey({
             fingerprint: yield* schemaFingerprint(schema),
@@ -293,7 +319,7 @@ export const storedWith = (compiler: SqlCompiler) => {
         const kept = yield* resolveKept({
           key,
           schema: Check,
-          ...(options?.trust !== undefined ? { trust: options.trust } : {}),
+          ...(trust !== undefined ? { trust } : {}),
           compute: Effect.fromResult(Result.map(toCheck(schema, { dialect }), text => ({ text }))),
         })
         return {
@@ -362,37 +388,37 @@ export const storedWith = (compiler: SqlCompiler) => {
       EvidenceStore
     > =>
       Effect.gen(function* () {
-        const admitted = yield* Effect.fromResult(
-          namingTransition(transition, stepAdmits(transition, input, suppliedOf(options))),
-        )
-        const dialect = dialectOf(options)
+        const dialect = dialectOf(options?.dialect)
         const front = options?.front ?? Front.standard
-        const whereId = Option.map(
-          Option.fromUndefinedOr(options?.whereId),
-          ({ field, value }) => ({
-            field: fieldOf(
-              Option.map(transition.stateSchema, schema => schema.ast),
-              field,
-              'SqlStored.toUpdate',
-            ),
-            value,
-          }),
+        const foreign = options?.foreign
+        const loweringIdentities = options?.loweringIdentities
+        const trust = options?.trust
+        const rawWhereId = options?.whereId
+        const supplied = suppliedOf(options)
+        const admitted = yield* Effect.fromResult(
+          namingTransition(transition, stepAdmits(transition, input, supplied)),
         )
-        const whereIdField = Option.match(whereId, {
-          onNone: () => '',
-          onSome: ({ field }) => field,
-        })
+        const whereId = Option.map(Option.fromUndefinedOr(rawWhereId), ({ field, value }) => ({
+          field: fieldOf(
+            Option.map(transition.stateSchema, schema => schema.ast),
+            field,
+            'SqlStored.toUpdate',
+          ),
+          value,
+        }))
+        const whereIdField = Option.map(whereId, ({ field }) => field)
         const { executable } = yield* transitionHashes(transition)
         const key = Option.getOrThrow(
           yield* evidenceKey({
             fingerprint: executable as Digest,
             reader: readerOf(compiler, 'update', front),
             profile: dialect,
-            ...lowerings(options?.foreign, options?.loweringIdentities),
+            ...lowerings(foreign, loweringIdentities),
             assumptions: {
               statement: 'update-template',
               table,
-              whereIdField,
+              hasWhereId: Option.isSome(whereIdField),
+              whereIdField: Option.getOrElse(whereIdField, () => ''),
             },
           }),
         )
@@ -400,16 +426,16 @@ export const storedWith = (compiler: SqlCompiler) => {
         const kept = yield* resolveKept({
           key,
           schema: templateSchemaOf<D>(),
-          ...(options?.trust !== undefined ? { trust: options.trust } : {}),
+          ...(trust !== undefined ? { trust } : {}),
           compute: Effect.fromResult(
             // cast: `pipeline` lowers `StepTemplateRequest` to `SqlTemplate<D>` for `dialect`.
             Pipeline.runSync(pipeline, {
               table,
               transition,
-              whereIdField: Option.map(whereId, ({ field }) => field),
+              whereIdField,
               options: {
                 dialect,
-                foreign: options?.foreign,
+                foreign,
                 front,
               },
             }) as Result.Result<SqlTemplate<D>, LowerUnsupportedError>,

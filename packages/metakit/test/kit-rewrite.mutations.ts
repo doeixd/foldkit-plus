@@ -103,8 +103,8 @@ export default [
     edits: [
       {
         file: sql,
-        find: 'sqlPipelines(options?.front ?? Front.standard).expr',
-        replace: 'sqlPipelines(Front.standard).expr',
+        find: '  return Pipeline.runSync(sqlPipelines(front).expr, {',
+        replace: '  return Pipeline.runSync(sqlPipelines(Front.standard).expr, {',
       },
     ],
     tests,
@@ -136,7 +136,7 @@ export default [
     edits: [
       {
         file: drizzle,
-        find: 'runFront(options?.front ?? defaultFront, specialized.success)',
+        find: 'runFront(front, specialized.success)',
         replace: 'runFront(defaultFront, specialized.success)',
       },
     ],
@@ -147,9 +147,9 @@ export default [
     edits: [
       {
         file: drizzle,
-        find: 'lowerUpdate(transition, input, suppliedOf(options), dialect, total, options?.front, options)',
+        find: '      totalUnder(rewritePolicy, implementations),\n      front,\n      claimOpts,',
         replace:
-          'lowerUpdate(transition, input, suppliedOf(options), dialect, total, undefined, options)',
+          '      totalUnder(rewritePolicy, implementations),\n      undefined,\n      claimOpts,',
       },
     ],
     tests,

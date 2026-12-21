@@ -177,15 +177,15 @@ export default [
     parityTests,
     'every lets a row whose test is null pass',
     render,
-    "text(') IS TRUE))'),",
-    "text(') IS NOT FALSE))'),",
+    'text(`)${isTrueSuffix}))`),',
+    'text(`)${sqlIsBoolText(parts.dialect, false, true)}))`),',
   ),
   mutation(
     parityTests,
     'a related row passes on a test that is null',
     render,
-    "onSome: test => [text(' AND ('), test, text(') IS TRUE')],",
-    "onSome: test => [text(' AND ('), test, text(') IS NOT FALSE')],",
+    "onSome: test => [text(' AND ('), test, text(`)${isTrueSuffix}`)],",
+    "onSome: test => [text(' AND ('), test, text(`)${sqlIsBoolText(parts.dialect, false, true)}`)],",
   ),
 
   // Building a body.

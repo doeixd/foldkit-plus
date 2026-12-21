@@ -89,8 +89,9 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: '${sqliteCollation(dialect, isText)} = (${exactValue(dialect, value)}), FALSE)`',
-        replace: '${sqliteCollation(dialect, isText)} <> (${exactValue(dialect, value)}), FALSE)`',
+        find: '${sqliteCollation(dialect, isText)} = (${exactValue(dialect, value)}), ${sqlBool(dialect, false)})`',
+        replace:
+          '${sqliteCollation(dialect, isText)} <> (${exactValue(dialect, value)}), ${sqlBool(dialect, false)})`',
       },
     ],
     tests: [test],

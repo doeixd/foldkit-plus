@@ -549,7 +549,7 @@ describe('SQL toWhere / toValue / toCheck soundness (H1-H4)', () => {
           s: Sets.of(Schema.String),
         })
         const ok = Result.getOrThrow(Sql.toCheck(Unchecked, { dialect }))
-        expect(ok).toBe('CHECK (TRUE)')
+        expect(ok).toBe(dialect === 'sqlite' ? 'CHECK (1)' : 'CHECK (TRUE)')
         const okPartial = Result.getOrThrow(Sql.toCheckPartial(Unchecked, { dialect }))
         expect(okPartial.omitted).toEqual([])
       },

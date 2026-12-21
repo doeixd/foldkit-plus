@@ -4,7 +4,7 @@
  * `kindRule`, and `literalRules`.
  */
 import { Data, Match, Option, Result, Schema, SchemaAST } from 'effect'
-import { absenceOf, CheckMeaning, readCheck, type CheckKind } from './build.js'
+import { absenceOf, checkKindOfId, type CheckKind } from './build.js'
 import { structsOf } from './abstract/readers.js'
 import type * as Expr from './expr.js'
 import * as Node from './node.js'
@@ -330,44 +330,44 @@ const LARGEST = String(Number.MAX_VALUE)
 export const safeInteger = (value: Sql): Sql =>
   q`(${value} = ROUND(${value}) AND ${value} BETWEEN -${SAFE} AND ${SAFE})`
 
-/** Kind checks `Expr.rulesOfExact` leaves unread, mapped to column AST and dialect SQL predicate. */
-const kindChecks: Readonly<
-  Record<
-    CheckKind,
-    {
-      readonly kind: SchemaAST.AST
-      readonly holds: (value: Sql, dialect: SqlDialect) => Option.Option<Sql>
-    }
-  >
-> = {
-  int: {
-    kind: Schema.Number.ast,
-    holds: value => Option.some(safeInteger(value)),
-  },
-  finite: {
-    kind: Schema.Number.ast,
-    holds: value => Option.some(q`(${value} BETWEEN -${LARGEST} AND ${LARGEST})`),
-  },
-  // Postgres text cannot hold a NUL.
-  noNul: {
-    kind: Schema.String.ast,
-    holds: (value, dialect) =>
-      dialect === 'sqlite' ? Option.some(q`instr(${value}, char(0)) = 0`) : Option.none(),
-  },
+const kindAst: Readonly<Record<CheckKind, SchemaAST.AST>> = {
+  int: Schema.Number.ast,
+  finite: Schema.Number.ast,
+  noNul: Schema.String.ast,
 }
 
-const kindOfCheckId = (id: string): Option.Option<CheckKind> =>
-  CheckMeaning.$match(
-    readCheck(
-      { annotations: { representation: { id, payload: {} } } } as SchemaAST.Check<unknown>,
-      Node.Lit({ value: null }),
-      Schema.Unknown.ast,
-    ),
-    {
-      Kind: ({ kind }) => Option.some(kind),
-      Term: () => Option.none(),
-      Refused: () => Option.none(),
-    },
+/**
+ * The single SQL predicate for a Schema value-kind check (`int`, `finite`,
+ * `noNul`) on `value`, or `None` where `dialect` enforces it by storage
+ * (Postgres text cannot hold a NUL). Nullability is applied by the caller.
+ */
+export const kindCheckPredicate = (
+  kind: CheckKind,
+  value: Sql,
+  dialect: SqlDialect,
+): Option.Option<Sql> => {
+  switch (kind) {
+    case 'int':
+      return Option.some(safeInteger(value))
+    case 'finite':
+      return Option.some(q`(${value} BETWEEN -${LARGEST} AND ${LARGEST})`)
+    case 'noNul':
+      // Postgres text cannot hold a NUL.
+      return dialect === 'sqlite' ? Option.some(q`instr(${value}, char(0)) = 0`) : Option.none()
+  }
+}
+
+/** Lower a Schema kind check by `checkId` against `value`, allowing SQL `NULL`. */
+export const nullableKindCheck = (
+  checkId: string,
+  value: Sql,
+  dialect: SqlDialect,
+): Option.Option<ReadonlyArray<Sql>> =>
+  Option.map(checkKindOfId(checkId), kind =>
+    Option.match(kindCheckPredicate(kind, value, dialect), {
+      onNone: () => [],
+      onSome: rule => [q`(${value} IS NULL OR ${rule})`],
+    }),
   )
 
 /** Lower a value-kind `check` on a column as SQL, or `None` if unrecognized. */
@@ -375,20 +375,20 @@ export const kindRule = (
   check: Expr.UnreadCheck,
   dialect: SqlDialect,
 ): Option.Option<Result.Result<ReadonlyArray<Sql>, LowerUnsupportedError>> => {
-  const known = Option.map(Option.flatMap(check.id, kindOfCheckId), kind => kindChecks[kind])
-  if (Option.isNone(known) || check.at.length === 0) return Option.none()
-  const { kind, holds } = known.value
+  const kind = Option.flatMap(check.id, checkKindOfId)
+  if (Option.isNone(kind) || check.at.length === 0) return Option.none()
+  const ast = kindAst[kind.value]
   const column = lowerValueCheck(
     Node.Path({
       segments: check.at,
-      ast: Option.some(kind),
-      ...readForms(check.at, Option.some(kind)),
+      ast: Option.some(ast),
+      ...readForms(check.at, Option.some(ast)),
     }),
     dialect,
   )
   return Option.some(
     Result.map(column, value =>
-      Option.match(holds(value, dialect), {
+      Option.match(kindCheckPredicate(kind.value, value, dialect), {
         onNone: () => [],
         onSome: rule => [q`(${value} IS NULL OR ${rule})`],
       }),

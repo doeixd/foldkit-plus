@@ -34,6 +34,7 @@ import {
   unsupportedError,
   type SqlDialect,
 } from './sqlPieces.js'
+import { quoteIdentFor } from './sqlRender.js'
 import {
   claimUnder,
   lowerCheckPartial,
@@ -46,7 +47,6 @@ import {
 } from './sqlStatements.js'
 import {
   defaultColumn,
-  quoteIdent,
   renderer,
   type ColumnName,
   type RelationTables,
@@ -190,6 +190,9 @@ const lowerStepPass = Pass.sync<StepRequest, SqlFragment, LowerUnsupportedError 
   kind: 'lower',
   run: ({ table, transition, input, supplied, key, options }) => {
     const dialect = options?.dialect ?? 'postgres'
+    const quotedTable = quoteIdentFor(table, dialect, 'table name')
+    if (Result.isFailure(quotedTable))
+      return namingTransition(transition, Result.fail(quotedTable.failure))
     const { params, column, render } = renderer({
       dialect,
       column: options?.column ?? defaultColumn,
@@ -200,7 +203,7 @@ const lowerStepPass = Pass.sync<StepRequest, SqlFragment, LowerUnsupportedError 
     const front = options?.front ?? Front.standard
     const updated = lowerUpdate(transition, input, supplied, dialect, total, front, options)
     const lowered = Result.flatMap(updated, update => {
-      const when = updateGuard(update)
+      const when = updateGuard(update, dialect)
       const assignments: Array<string> = []
       for (const [target, value, source] of update.sets) {
         const name = column(target)
@@ -254,7 +257,7 @@ const lowerStepPass = Pass.sync<StepRequest, SqlFragment, LowerUnsupportedError 
       })
       if (Result.isFailure(where)) return Result.fail(where.failure)
       return Result.map(render(where.success), predicate => ({
-        text: `UPDATE ${quoteIdent(table)} SET ${assignments.join(', ')} WHERE ${predicate}`,
+        text: `UPDATE ${quotedTable.success} SET ${assignments.join(', ')} WHERE ${predicate}`,
         params,
       }))
     })

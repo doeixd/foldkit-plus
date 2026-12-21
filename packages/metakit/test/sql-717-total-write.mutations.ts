@@ -56,9 +56,8 @@ export default [
     edits: [
       {
         file: '../src/drizzle.ts',
-        find: 'lowerUpdate(transition, input, suppliedOf(options), dialect, total, options?.front, options)',
-        replace:
-          'lowerUpdate(transition, input, suppliedOf(options), dialect, undefined, options?.front, options)',
+        find: '      totalUnder(rewritePolicy, implementations),\n      front,\n      claimOpts,',
+        replace: '      undefined,\n      front,\n      claimOpts,',
       },
     ],
     tests: [test],

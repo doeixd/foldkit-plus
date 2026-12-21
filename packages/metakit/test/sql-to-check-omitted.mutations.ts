@@ -58,9 +58,9 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: "if (rules.length === 0) return Result.succeed({ sql: textPiece('TRUE'), omitted: unread })",
+        find: 'if (rules.length === 0) return Result.succeed({ sql: sqlBool(dialect, true), omitted: unread })',
         replace:
-          "if (rules.length === 0) return Result.succeed({ sql: textPiece('TRUE'), omitted: [] })",
+          'if (rules.length === 0) return Result.succeed({ sql: sqlBool(dialect, true), omitted: [] })',
       },
     ],
     tests,
@@ -70,8 +70,8 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: 'return Result.succeed({ sql: q`(${all}) IS TRUE`, omitted: unread })',
-        replace: 'return Result.succeed({ sql: q`(${all}) IS TRUE`, omitted: [] })',
+        find: 'return Result.succeed({ sql: sqlIsTrue(dialect, all), omitted: unread })',
+        replace: 'return Result.succeed({ sql: sqlIsTrue(dialect, all), omitted: [] })',
       },
     ],
     tests,

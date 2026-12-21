@@ -39,7 +39,9 @@ export default [
         file: '../src/sqlStatements.ts',
         find: `    if (variant.success.length > 0 && kept.success.refused.length > 0) {
       refusals.push(
-        fromWrite(q\`(CASE WHEN \${kept.success.refused} THEN TRUE ELSE \${variant.success} END)\`),
+        fromWrite(
+          q\`(CASE WHEN \${kept.success.refused} THEN \${sqlBool(options.dialect, true)} ELSE \${variant.success} END)\`,
+        ),
       )
     } else {
       refusals.push(fromWrite(variant.success), fromWrite(kept.success.refused))
@@ -120,9 +122,9 @@ export default [
     edits: [
       {
         file: '../src/sqlText.ts',
-        find: '${joinCollation(options.dialect, holdsText(fk))} =',
+        find: '${joinCollation(options.dialect, holdsText(quotedFk))} =',
         replace:
-          "${options.dialect === 'sqlite' ? '' : joinCollation(options.dialect, holdsText(fk))} =",
+          "${options.dialect === 'sqlite' ? '' : joinCollation(options.dialect, holdsText(quotedFk))} =",
       },
     ],
     tests,

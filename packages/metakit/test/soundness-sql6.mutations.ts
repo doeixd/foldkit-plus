@@ -54,7 +54,7 @@ export default [
   edit(
     'H4: a self-relation is aliased __rel_0 whatever the tables are named',
     '../src/sqlRender.ts',
-    'while (taken.has(alias)) alias',
+    'while (taken.has(identKey(alias, dialect))) alias',
     'while (false) alias',
   ),
   edit(

@@ -19,6 +19,7 @@ import {
   markUntyped,
   noFractionBesideInteger,
   postgresArrayType,
+  sqlBool,
   type SqlContext,
   type LoweringContext,
 } from './sqlPieces.js'
@@ -228,8 +229,8 @@ export const known = (checks: RefusalChecks = []): Option.Option<RefusalChecks> 
 export const refusalOf = (node: Node.Node, test: Sql): Option.Option<RefusalChecks> =>
   known([[`refusal:${Node.key(node)}`, test]])
 
-export const falseIfNull = (check: Sql): Sql =>
-  check.length === 0 ? q`FALSE` : q`COALESCE((${check}), FALSE)`
+export const falseIfNull = (dialect: SqlDialect, check: Sql): Sql =>
+  check.length === 0 ? sqlBool(dialect, false) : q`COALESCE((${check}), ${sqlBool(dialect, false)})`
 
 export const bare = (ctx: LoweringContext, node: Node.Node): Lowered =>
   (ctx.lowerCovered ?? ctx.lower)(node, 'value')

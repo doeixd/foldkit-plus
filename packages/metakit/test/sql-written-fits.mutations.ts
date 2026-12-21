@@ -13,8 +13,8 @@ export default [
     edits: [
       {
         file,
-        find: "...(fit.value.noNul && options.dialect === 'sqlite'",
-        replace: "...(false && options.dialect === 'sqlite'",
+        find: "          fit.value.noNul\n            ? Option.map(\n                kindCheckPredicate('noNul', value, options.dialect),\n                rule => q`((${value}) IS NULL OR ${rule})`,\n              )\n            : Option.none(),",
+        replace: '          Option.none(),',
       },
     ],
     tests: [test],
@@ -47,8 +47,8 @@ export default [
     edits: [
       {
         file,
-        find: 'THEN (${kept}) WHEN (${cond}) IS FALSE THEN (${other})',
-        replace: 'THEN (${kept}) WHEN (${cond}) IS FALSE THEN (${kept})',
+        find: 'THEN (${kept}) WHEN ${sqlIsFalse(options.dialect, cond)} THEN (${other})',
+        replace: 'THEN (${kept}) WHEN ${sqlIsFalse(options.dialect, cond)} THEN (${kept})',
       },
     ],
     tests: [test],
@@ -58,8 +58,8 @@ export default [
     edits: [
       {
         file,
-        find: 'THEN (${kept}) WHEN (${cond}) IS FALSE THEN (${other})',
-        replace: 'THEN (${other}) WHEN (${cond}) IS FALSE THEN (${other})',
+        find: 'THEN (${kept}) WHEN ${sqlIsFalse(options.dialect, cond)} THEN (${other})',
+        replace: 'THEN (${other}) WHEN ${sqlIsFalse(options.dialect, cond)} THEN (${other})',
       },
     ],
     tests: [test],

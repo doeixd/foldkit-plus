@@ -32,7 +32,7 @@ import {
   type Lowered,
 } from './sqlPieces.js'
 import { exactMatch, exactText, sqliteCollation } from './sqlExact.js'
-import { bound, listParameter, PARAMETER_LIMIT, parameterCast } from './sqlRender.js'
+import { bound, listParameter, PARAMETER_LIMIT, parameterCast, quoteIdentFor } from './sqlRender.js'
 import { atNode } from './sqlSource.js'
 import { lowerStep, namingTransition, updateGuard } from './sqlStatements.js'
 import {
@@ -49,7 +49,6 @@ import {
 import {
   asParam,
   defaultColumn,
-  quoteIdent,
   renderer,
   type ColumnName,
   type RelationTables,
@@ -147,6 +146,10 @@ export const lowerUpdateTemplate = <D extends SqlDialect = SqlDialect>(
   const { table, transition, whereIdField, options } = request
   // cast: default dialect is `'postgres'` when absent, matching `Sql.toUpdate`.
   const dialect = (options?.dialect ?? 'postgres') as D
+  const quotedTable = quoteIdentFor(table, dialect, 'table name')
+  if (Result.isFailure(quotedTable)) {
+    return namingTransition(transition, Result.fail(quotedTable.failure))
+  }
   const front = options?.front ?? Front.standard
   // The input and the supplied values are bound per call; the state is the row.
   const parameterSchema = (read: Node.PathNode): Option.Option<ParameterRoot> => {
@@ -206,7 +209,7 @@ export const lowerUpdateTemplate = <D extends SqlDialect = SqlDialect>(
     resolveParam,
   })
   const lowered = Result.flatMap(updated, update => {
-    const when = updateGuard(update)
+    const when = updateGuard(update, dialect)
     const assignments: Array<string> = []
     for (const [target, value, source] of update.sets) {
       const name = column(target)
@@ -242,7 +245,7 @@ export const lowerUpdateTemplate = <D extends SqlDialect = SqlDialect>(
     if (Result.isFailure(where)) return Result.fail(where.failure)
     return Result.map(render(where.success), predicate => ({
       dialect,
-      text: `UPDATE ${quoteIdent(table)} SET ${assignments.join(', ')} WHERE ${predicate}`,
+      text: `UPDATE ${quotedTable.success} SET ${assignments.join(', ')} WHERE ${predicate}`,
       slots,
     }))
   })

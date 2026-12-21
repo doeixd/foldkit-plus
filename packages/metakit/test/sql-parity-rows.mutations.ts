@@ -152,7 +152,7 @@ export default [
     edits: [
       {
         file: '../src/drizzle.ts',
-        find: 'return Result.map(render(updateGuard(update)), where => ({ set, where }))',
+        find: 'return Result.map(render(updateGuard(update, dialect)), where => ({ set, where }))',
         replace: 'return Result.map(render(update.when), where => ({ set, where }))',
       },
     ],
@@ -202,9 +202,9 @@ export default [
     edits: [
       {
         file: '../src/sqlRefusal.ts',
-        find: "...(prior.length === 0 ? [] : [q`WHEN ${prior} THEN TRUE`]),\n    ...(absent.length === 0 ? [] : [q`WHEN ${joined(absent, ' OR ')} THEN FALSE`]),\n  ]\n  const outside",
+        find: "    ...whenTrue(prior, sqlBool(d, true)),\n    ...(absent.length === 0 ? [] : [q`WHEN ${joined(absent, ' OR ')} THEN ${sqlBool(d, false)}`]),\n  ]\n  const outside",
         replace:
-          "...(absent.length === 0 ? [] : [q`WHEN ${joined(absent, ' OR ')} THEN FALSE`]),\n  ]\n  const outside",
+          "    ...(absent.length === 0 ? [] : [q`WHEN ${joined(absent, ' OR ')} THEN ${sqlBool(d, false)}`]),\n  ]\n  const outside",
       },
     ],
     tests,

@@ -116,7 +116,7 @@ export default [
     edits: [
       {
         file: '../src/sqlRefusal.ts',
-        find: "...(absent.length === 0 ? [] : [q`WHEN ${joined(absent, ' OR ')} THEN FALSE`]),\n  ]\n  const outside",
+        find: "...(absent.length === 0 ? [] : [q`WHEN ${joined(absent, ' OR ')} THEN ${sqlBool(d, false)}`]),\n  ]\n  const outside",
         replace: ']\n  const outside',
       },
     ],

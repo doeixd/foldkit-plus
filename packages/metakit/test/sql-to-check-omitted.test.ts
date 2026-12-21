@@ -171,7 +171,7 @@ describe('Sql.toCheck / Sql.toCheckPartial with schemaChecks lowering and omitte
       // SQLite types a column by nothing, so its CHECK still holds each column to text.
       expect(check.sql).toBe(
         dialect === 'sqlite'
-          ? `CHECK ((typeof("slug") IN ('null', 'text') AND typeof("label") IN ('null', 'text')) IS TRUE)`
+          ? `CHECK ((typeof("slug") IN ('null', 'text') AND typeof("label") IN ('null', 'text')) IS 1)`
           : 'CHECK (TRUE)',
       )
       expect(

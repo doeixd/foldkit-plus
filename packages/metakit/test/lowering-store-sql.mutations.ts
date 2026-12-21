@@ -26,9 +26,9 @@ export default [
     edits: [
       {
         file: compileFile,
-        find: "              statement: 'update-template',\n              table,\n              whereIdField,",
+        find: "              statement: 'update-template',\n              table,\n              hasWhereId: Option.isSome(whereIdField),\n              whereIdField: Option.getOrElse(whereIdField, () => ''),",
         replace:
-          "              statement: 'update-template',\n              table,\n              whereIdField,\n              inputJson: JSON.stringify(admittedInput),",
+          "              statement: 'update-template',\n              table,\n              hasWhereId: Option.isSome(whereIdField),\n              whereIdField: Option.getOrElse(whereIdField, () => ''),\n              inputJson: JSON.stringify(admitted.input),",
       },
     ],
     tests,
@@ -38,9 +38,9 @@ export default [
     edits: [
       {
         file: compileFile,
-        find: "        const whereIdField = Option.match(whereId, {\n          onNone: () => '',\n          onSome: ({ field }) => field,\n        })",
+        find: '        const whereIdField = Option.map(whereId, ({ field }) => field)',
         replace:
-          "        const whereIdField = Option.match(whereId, {\n          onNone: () => '',\n          onSome: ({ field, value }) => `${field}=${String(value)}`,\n        })",
+          '        const whereIdField = Option.map(whereId, ({ field, value }) => `${field}=${String(value)}`)',
       },
     ],
     tests,
@@ -72,7 +72,7 @@ export default [
     edits: [
       {
         file: compileFile,
-        find: '          schema: templateSchemaOf<D>(),\n          ...(options?.trust !== undefined ? { trust: options.trust } : {}),\n          compute: Effect.fromResult(\n            // cast: `pipeline` lowers `StepTemplateRequest`',
+        find: '          schema: templateSchemaOf<D>(),\n          ...(trust !== undefined ? { trust } : {}),\n          compute: Effect.fromResult(\n            // cast: `pipeline` lowers `StepTemplateRequest`',
         replace:
           '          schema: templateSchemaOf<D>(),\n          compute: Effect.fromResult(\n            // cast: `pipeline` lowers `StepTemplateRequest`',
       },

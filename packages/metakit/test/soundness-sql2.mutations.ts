@@ -107,23 +107,13 @@ export default [
     tests,
   },
   {
-    name: 'H5: sqlText Rows.reduce wraps aggregate in COALESCE(agg, idSql)',
+    name: 'H5: reduceAggregate wraps aggregate in COALESCE(agg, idSql)',
     edits: [
       {
-        file: '../src/sqlText.ts',
-        find: 'agg => Option.some(`CASE WHEN COUNT("v") = 0 THEN ${idSql} ELSE ${agg} END`),',
-        replace: 'agg => Option.some(`COALESCE(${agg}, ${idSql})`),',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'H5: drizzle Rows.reduce wraps aggregate in COALESCE(agg, idSql)',
-    edits: [
-      {
-        file: '../src/drizzle.ts',
-        find: 'agg => Option.some(sql`CASE WHEN COUNT("v") = 0 THEN ${idSql} ELSE ${agg} END`),',
-        replace: 'agg => Option.some(sql`COALESCE(${agg}, ${idSql})`),',
+        file: '../src/sqlRender.ts',
+        find: "          Option.some(\n            join([\n              text('CASE WHEN COUNT(\"v\") = 0 THEN '),\n              idSql,\n              text(' ELSE '),\n              agg,\n              text(' END'),\n            ]),\n          ),",
+        replace:
+          "          Option.some(join([text('COALESCE('), agg, text(', '), idSql, text(')')])),",
       },
     ],
     tests,

@@ -55,9 +55,9 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: '...(fit.value.integer ? [q`((${value}) IS NULL OR ${safeInteger(q`(${value})`)})`] : []),',
+        find: "          fit.value.integer\n            ? Option.map(\n                kindCheckPredicate('int', q`(${value})`, options.dialect),\n                rule => q`((${value}) IS NULL OR ${rule})`,\n              )\n            : Option.none(),",
         replace:
-          '...(fit.value.integer ? [q`((${value}) IS NULL OR ((${value}) = ROUND(${value}) AND ABS(${value}) <= ${textPiece(String(Number.MAX_SAFE_INTEGER))}))`] : []),',
+          '          fit.value.integer\n            ? Option.some(\n                q`((${value}) IS NULL OR ((${value}) = ROUND(${value}) AND ABS(${value}) <= ${String(Number.MAX_SAFE_INTEGER)}))`,\n              )\n            : Option.none(),',
       },
     ],
     tests: [test],
@@ -111,7 +111,7 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: "  if (screen.success.length > 0 && keptRefusals.length > 0) {\n    refusals.push(\n      q`(CASE WHEN (${joined(keptRefusals, ' OR ')}) THEN TRUE ELSE ${screen.success} END)`,\n    )\n  } else {\n    refusals.push(screen.success)\n  }",
+        find: "  if (screen.success.length > 0 && keptRefusals.length > 0) {\n    refusals.push(\n      q`(CASE WHEN (${joined(keptRefusals, ' OR ')}) THEN ${sqlBool(options.dialect, true)} ELSE ${screen.success} END)`,\n    )\n  } else {\n    refusals.push(screen.success)\n  }",
         replace: '  refusals.push(screen.success)',
       },
     ],
@@ -133,8 +133,9 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: 'refused.length === 0 ? when : q`(${when}) AND NOT COALESCE((${refused}), FALSE)`',
-        replace: 'refused.length === 0 ? when : q`${when} AND NOT COALESCE((${refused}), FALSE)`',
+        find: '  refused.length === 0\n    ? when\n    : q`(${when}) AND NOT COALESCE((${refused}), ${sqlBool(dialect, false)})`',
+        replace:
+          '  refused.length === 0\n    ? when\n    : q`${when} AND NOT COALESCE((${refused}), ${sqlBool(dialect, false)})`',
       },
     ],
     tests: [test],

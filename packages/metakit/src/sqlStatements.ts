@@ -33,13 +33,13 @@ import { present } from './schemaAdmits.js'
 import {
   astsAt,
   collectBuiltinChecks,
+  kindCheckPredicate,
   kindRule,
   literalRules,
   lowerPgNanUpperBound,
   matchPgNanUpperBound,
   matchSqliteNulTextCheck,
   peelNullGuards,
-  safeInteger,
   singleAstAt,
   withSchemaAst,
 } from './sqlCheckExact.js'
@@ -60,9 +60,11 @@ import {
   literal,
   q,
   Sql,
+  sqlBool,
+  sqlIsFalse,
+  sqlIsTrue,
   sqlLowerPass,
   sqlTargetId,
-  textPiece,
   unsupportedError,
 } from './sqlPieces.js'
 import { exactValue, sqliteCollation } from './sqlExact.js'
@@ -159,9 +161,9 @@ export const lowerCheckPartial = (
   const stored = storedFormRules(schema.ast, dialect)
   rules.push(...stored.rules)
   unread.push(...stored.omitted)
-  if (rules.length === 0) return Result.succeed({ sql: textPiece('TRUE'), omitted: unread })
+  if (rules.length === 0) return Result.succeed({ sql: sqlBool(dialect, true), omitted: unread })
   const all = joined(rules, ' AND ')
-  return Result.succeed({ sql: q`(${all}) IS TRUE`, omitted: unread })
+  return Result.succeed({ sql: sqlIsTrue(dialect, all), omitted: unread })
 }
 
 /**
@@ -302,7 +304,7 @@ const emitTagWrite = (
   dialect: SqlDialect,
   isText: boolean,
 ): Sql =>
-  q`NOT COALESCE(${columnPiece([...at, tag])}${sqliteCollation(dialect, isText)} = (${exactValue(dialect, value)}), FALSE)`
+  q`NOT COALESCE(${columnPiece([...at, tag])}${sqliteCollation(dialect, isText)} = (${exactValue(dialect, value)}), ${sqlBool(dialect, false)})`
 
 /** Single emitter for a variant `allowed` tag check: validates every tag through `literal()` and `SameKindProof`. */
 const emitAllowedTags = (
@@ -312,7 +314,7 @@ const emitAllowedTags = (
   _proof: SameKindProof,
   dialect: SqlDialect,
 ): Lowered => {
-  if (allowed.length === 0) return Result.succeed(textPiece('TRUE'))
+  if (allowed.length === 0) return Result.succeed(sqlBool(dialect, true))
   const items: Array<Sql> = []
   for (const value of allowed) {
     const bound = literal(value)
@@ -624,8 +626,13 @@ export const claimUnder =
     RewritePolicy.applies(policy, op, kind, implementations)
 
 /** The rows an update writes: those its guard holds of and whose step does not refuse. */
-export const updateGuard = ({ when, refused }: LoweredUpdate): Sql =>
-  refused.length === 0 ? when : q`(${when}) AND NOT COALESCE((${refused}), FALSE)`
+export const updateGuard = (
+  { when, refused }: LoweredUpdate,
+  dialect: SqlDialect = 'postgres',
+): Sql =>
+  refused.length === 0
+    ? when
+    : q`(${when}) AND NOT COALESCE((${refused}), ${sqlBool(dialect, false)})`
 
 /**
  * The options a SQL door for a transition or a migration takes last:
@@ -1385,12 +1392,23 @@ const writtenScreenOver = (
       conditions: fit.value.conditions,
       pieces: [
         ...nanPieces,
-        // `Schema.Int` is a safe integer: a whole number within ±(2^53−1), as `Number.isSafeInteger`.
-        ...(fit.value.integer ? [q`((${value}) IS NULL OR ${safeInteger(q`(${value})`)})`] : []),
-        // Postgres text cannot hold a NUL (a parameter holding one is an error), so only SQLite states it.
-        ...(fit.value.noNul && options.dialect === 'sqlite'
-          ? [q`((${value}) IS NULL OR instr(${value}, char(0)) = 0)`]
-          : []),
+        // `Schema.Int` and `Text.schema` kind checks via the shared check-kind lowerer.
+        ...Option.toArray(
+          fit.value.integer
+            ? Option.map(
+                kindCheckPredicate('int', q`(${value})`, options.dialect),
+                rule => q`((${value}) IS NULL OR ${rule})`,
+              )
+            : Option.none(),
+        ),
+        ...Option.toArray(
+          fit.value.noNul
+            ? Option.map(
+                kindCheckPredicate('noNul', value, options.dialect),
+                rule => q`((${value}) IS NULL OR ${rule})`,
+              )
+            : Option.none(),
+        ),
       ],
     })
   }
@@ -1405,7 +1423,9 @@ const writtenScreenOver = (
     return Result.succeed([...lowered, ...owed.pieces])
   }
   const allStated = (owed: Owed): Result.Result<Sql, LowerUnsupportedError> =>
-    Result.map(stated(owed), each => (each.length === 0 ? q`TRUE` : joined(each, ' AND ')))
+    Result.map(stated(owed), each =>
+      each.length === 0 ? sqlBool(options.dialect, true) : joined(each, ' AND '),
+    )
   /**
    * What the columns under a record written whole at `at` owe, the record
    * being `record`: a literal or `Rec.make` owes its variant's check of each
@@ -1439,11 +1459,11 @@ const writtenScreenOver = (
       ])
       if (Result.isFailure(sql)) return Result.fail(sql.failure)
       const [cond, kept, other] = sql.success
-      const none = refusesNull ? q`FALSE` : q`TRUE`
+      const none = sqlBool(options.dialect, !refusesNull)
       return Result.succeed({
         conditions: [],
         pieces: [
-          q`(CASE WHEN (${cond}) IS TRUE THEN (${kept}) WHEN (${cond}) IS FALSE THEN (${other}) ELSE ${none} END)`,
+          q`(CASE WHEN ${sqlIsTrue(options.dialect, cond)} THEN (${kept}) WHEN ${sqlIsFalse(options.dialect, cond)} THEN (${other}) ELSE ${none} END)`,
         ],
       })
     }
@@ -1532,7 +1552,9 @@ const writtenScreenOver = (
     if (reads) conditions.push(withSchemaAst(substituted, schema.ast, prefix))
   }
   return Result.map(stated({ conditions, pieces }), lowered =>
-    lowered.length === 0 ? Sql.empty : q`NOT ((${joined(lowered, ' AND ')}) IS TRUE)`,
+    lowered.length === 0
+      ? Sql.empty
+      : q`NOT (${sqlIsTrue(options.dialect, joined(lowered, ' AND '))})`,
   )
 }
 
@@ -1707,7 +1729,9 @@ export const lowerStep = <State, Input, Emit, Supplied, InputServices>(
     if (kept.success.refused.length > 0) keptRefusals.push(fromWrite(kept.success.refused))
     if (variant.success.length > 0 && kept.success.refused.length > 0) {
       refusals.push(
-        fromWrite(q`(CASE WHEN ${kept.success.refused} THEN TRUE ELSE ${variant.success} END)`),
+        fromWrite(
+          q`(CASE WHEN ${kept.success.refused} THEN ${sqlBool(options.dialect, true)} ELSE ${variant.success} END)`,
+        ),
       )
     } else {
       refusals.push(fromWrite(variant.success), fromWrite(kept.success.refused))
@@ -1724,7 +1748,7 @@ export const lowerStep = <State, Input, Emit, Supplied, InputServices>(
   if (Result.isFailure(screen)) return Result.fail(screen.failure)
   if (screen.success.length > 0 && keptRefusals.length > 0) {
     refusals.push(
-      q`(CASE WHEN (${joined(keptRefusals, ' OR ')}) THEN TRUE ELSE ${screen.success} END)`,
+      q`(CASE WHEN (${joined(keptRefusals, ' OR ')}) THEN ${sqlBool(options.dialect, true)} ELSE ${screen.success} END)`,
     )
   } else {
     refusals.push(screen.success)
@@ -1758,7 +1782,7 @@ export const lowerStep = <State, Input, Emit, Supplied, InputServices>(
     const fires = lowerNode(when, { ...options, observe: 'value' })
     if (Result.isFailure(fires)) return Result.fail(atNode(fires.failure, entry.when.value, when))
     refusals.push(
-      q`((${sourced(fires.success, entry.when.value, when)}) IS TRUE AND COALESCE((${fieldsRefused}), FALSE))`,
+      q`(${sqlIsTrue(options.dialect, sourced(fires.success, entry.when.value, when))} AND COALESCE((${fieldsRefused}), ${sqlBool(options.dialect, false)}))`,
     )
   }
   const guard = prepare(transition.when.node)

@@ -15,8 +15,8 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: 'refused.length === 0 ? when :',
-        replace: 'true ? when :',
+        find: '  refused.length === 0\n    ? when',
+        replace: '  true\n    ? when',
       },
       {
         file: '../src/sqlLowering.ts',
@@ -42,8 +42,8 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: 'q`((${sourced(fires.success, entry.when.value, when)}) IS TRUE AND COALESCE((${fieldsRefused}), FALSE))`',
-        replace: 'q`(COALESCE((${fieldsRefused}), FALSE))`',
+        find: 'q`(${sqlIsTrue(options.dialect, sourced(fires.success, entry.when.value, when))} AND COALESCE((${fieldsRefused}), ${sqlBool(options.dialect, false)}))`',
+        replace: 'q`(COALESCE((${fieldsRefused}), ${sqlBool(options.dialect, false)}))`',
       },
     ],
     tests: [kept, sweep],

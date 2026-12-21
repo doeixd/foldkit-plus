@@ -857,6 +857,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Pairs/Change/Footprint/Kept audit fixes (H1-H6, M1-M5, L1): `build.ts` exports `canonicalDistinctKey` and footprint reads/writes are frozen; SQL passes lower identically',
       },
+      {
+        version: '2,2,2 3',
+        hash: 'a92ae8a3577b32fc7a642e6b1c15352a4ef4babb54d591782b964f82431fc021',
+      },
     ],
   },
   {

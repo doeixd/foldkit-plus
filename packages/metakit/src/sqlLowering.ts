@@ -32,6 +32,7 @@ import {
   markArgument,
   markUntyped,
   postgresArrayType,
+  sqlBool,
   Sql,
   type SqlObserve,
   type SqlLowerer,
@@ -733,10 +734,12 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
   if (Result.isFailure(where)) return Result.fail(where.failure)
   const test = Option.getOrElse(where.success, () => Sql.empty)
   if (quantified && whereCheck.success.length > 0) {
-    const status = quantifiedStatus(related, whereCheck.success, test)
+    const status = quantifiedStatus(ctx.dialect, related, whereCheck.success, test)
     const decisive = related.fold === 'any'
+    const t = sqlBool(ctx.dialect, true)
+    const f = sqlBool(ctx.dialect, false)
     return Result.succeed(
-      q`(CASE ${status} WHEN 1 THEN NULL WHEN 2 THEN ${decisive ? 'TRUE' : 'FALSE'} ELSE ${decisive ? 'FALSE' : 'TRUE'} END)`,
+      q`(CASE ${status} WHEN 1 THEN NULL WHEN 2 THEN ${decisive ? t : f} ELSE ${decisive ? f : t} END)`,
     )
   }
   return Result.flatMap(lowerPart(rows.value, 'value', valueCheck.success), rawValue => {
@@ -766,7 +769,13 @@ const lowerRows = (rows: Node.Rows, ctx: LoweringContext): Lowered => {
         related.fold === 'reduce' && related.op !== undefined
           ? screenForeignResult(ctx, related.op, piece)
           : piece
-      const bodyRefusal = anyBodyRefusal(related, whereCheck.success, valueCheck.success, test)
+      const bodyRefusal = anyBodyRefusal(
+        ctx.dialect,
+        related,
+        whereCheck.success,
+        valueCheck.success,
+        test,
+      )
       const tooMany =
         related.fold === 'the' && !ctx.covered
           ? q`(${rowsPiece({ ...related, fold: 'count', where: where.success, value: Option.none() })} > 1)`

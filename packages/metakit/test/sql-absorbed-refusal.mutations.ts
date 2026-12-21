@@ -28,8 +28,8 @@ export default [
   ),
   lowerMut(
     'skip the contract guard refusal when its condition fails',
-    ' THEN ${falseIfNull(guarded.value)} ELSE TRUE END)`',
-    ' THEN ${falseIfNull(guarded.value)} ELSE FALSE END)`',
+    ' THEN ${falseIfNull(d, guarded.value)} ELSE ${t} END)`',
+    ' THEN ${falseIfNull(d, guarded.value)} ELSE ${f} END)`',
   ),
   lowerMut(
     'refuse by name again for a strict operator with a refusable operand',
