@@ -9,7 +9,6 @@ import { hasOnlyCoreOps } from './historySchema.js'
 import * as Path from './path.js'
 import {
   prepareExploration,
-  refuseInvariants,
   reconstructTrace,
   runBfs,
   type BfsOutcome,
@@ -87,7 +86,7 @@ export const explore = <M extends History.AnyMachine>(
   ExploreResult<M>,
   History.HistorySchemaError | History.UnrecordableError | History.HistoryEncodeError
 > => {
-  const prepEffect = prepareExploration(machine, options, 'Temporal.explore')
+  const prepEffect = prepareExploration(machine, options, 'Temporal.explore', 'checked')
   return Effect.gen(function* () {
     const prep = yield* prepEffect
     const bfs = runBfs(machine, prep, { stopOnDefect: true })
@@ -135,13 +134,12 @@ export const reach = <M extends History.AnyMachine>(
   ReachResult<M>,
   History.HistorySchemaError | History.UnrecordableError | History.HistoryEncodeError
 > => {
-  refuseInvariants(options, 'Temporal.reach')
   const statePaths = Path.from(machine.stateSchema as Schema.Codec<History.StateOf<M>>)
   const targetExpr = target(statePaths)
   if (!hasOnlyCoreOps(targetExpr.node)) {
     throw new Error('[metakit] Temporal.reach: target predicate must use core operators only')
   }
-  const prepEffect = prepareExploration(machine, options, 'Temporal.reach')
+  const prepEffect = prepareExploration(machine, options, 'Temporal.reach', 'refused')
   return Effect.gen(function* () {
     const prep = yield* prepEffect
     const bfs = runBfs(machine, prep, { target: targetExpr, stopOnDefect: false })

@@ -7,7 +7,7 @@ import { Effect, Match, Option, Result } from 'effect'
 import * as History from './history.js'
 import type { PhaseNameOf } from './machinePhaseGraph.js'
 import { step as runStep } from './transitionRun.js'
-import { prepareExploration, refuseInvariants, runBfs } from './temporalBfs.js'
+import { prepareExploration, runBfs } from './temporalBfs.js'
 import { boundsRecord, type ExploreOptions, type PhaseCoverage } from './temporalExploreTypes.js'
 import { generator } from './temporalWalk.js'
 
@@ -64,7 +64,6 @@ export const generate = <M extends History.AnyMachine>(
   GeneratedSuite<M>,
   History.HistorySchemaError | History.UnrecordableError | History.HistoryEncodeError
 > => {
-  refuseInvariants(options, 'Temporal.generate')
   const scenarios = options?.scenarios ?? 12
   if (!Number.isInteger(scenarios) || scenarios < 0) {
     throw new Error(
@@ -84,7 +83,7 @@ export const generate = <M extends History.AnyMachine>(
     )
   }
 
-  const prepEffect = prepareExploration(machine, options, 'Temporal.generate')
+  const prepEffect = prepareExploration(machine, options, 'Temporal.generate', 'refused')
   return Effect.gen(function* () {
     const prep = yield* prepEffect
     const bfs = runBfs(machine, prep, { collectEdgeTraces: true, stopOnDefect: false })

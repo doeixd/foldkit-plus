@@ -440,6 +440,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'policy audit fixes (W12 item 80 (d): A1, A3, C1): a policy and the terms and Schemas it holds are frozen when it is made (`schemaFreeze.ts` also freezes the type side of every node it reaches), and its tables hold own names only; freezing changes no node, key or answer, and a policy that lost a restriction named `__proto__` now conjoins it, which gives its rules other keys',
       },
+      {
+        version: '+prove@9 1',
+        hash: 'e6ba39fc5db575546e80b21a8198bcdc31b6635ebd3e7db919d755f1fbca9ec3',
+        unchanged:
+          'temporal audit fix (W12 item 80 (d): B4): an exploration reads each option once; nothing stored under this version is decided by it',
+      },
     ],
   },
   {

@@ -245,7 +245,7 @@ export const diagnose = <M extends History.AnyMachine>(
   const maxPathDepth = checkIntBound('maxPathDepth', options?.maxPathDepth ?? 8, 1)
   const maxFields = checkIntBound('maxFields', options?.maxFields ?? 64, 1)
 
-  const prepEffect = prepareExploration(machine, options, 'Temporal.diagnose')
+  const prepEffect = prepareExploration(machine, options, 'Temporal.diagnose', 'checked')
   return Effect.gen(function* () {
     const prep = yield* prepEffect
     const codecs = yield* Effect.fromResult(getMachineCodecs(machine))

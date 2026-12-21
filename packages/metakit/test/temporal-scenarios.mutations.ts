@@ -177,8 +177,8 @@ export default [
     edits: [
       {
         file: '../src/temporalGenerate.ts',
-        find: `  refuseInvariants(options, 'Temporal.generate')`,
-        replace: ``,
+        find: `options, 'Temporal.generate', 'refused')`,
+        replace: `options, 'Temporal.generate', 'checked')`,
       },
     ],
     tests,
@@ -188,8 +188,8 @@ export default [
     edits: [
       {
         file: '../src/temporalExplore.ts',
-        find: `  refuseInvariants(options, 'Temporal.reach')`,
-        replace: ``,
+        find: `options, 'Temporal.reach', 'refused')`,
+        replace: `options, 'Temporal.reach', 'checked')`,
       },
     ],
     tests,

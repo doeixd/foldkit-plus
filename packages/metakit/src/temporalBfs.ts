@@ -57,15 +57,20 @@ export const reconstructTrace = <M extends History.AnyMachine>(
   return { start: nodes[cur]!.state, commands: reversed }
 }
 
+type StateArm<M extends History.AnyMachine> = Transition<
+  History.StateOf<M>,
+  unknown,
+  unknown,
+  unknown
+>
+
 export interface PreparedExploration<M extends History.AnyMachine> {
   readonly seed: number
   readonly mode: History.HistoryMode
   readonly bounds: ResolvedBounds
   readonly starts: ReadonlyArray<History.StateOf<M>>
   readonly startsExhaustive: boolean
-  readonly activeArms: ReadonlyArray<
-    readonly [History.TagOf<M>, Transition<History.StateOf<M>, unknown, unknown, unknown>]
-  >
+  readonly activeArms: ReadonlyArray<readonly [History.TagOf<M>, StateArm<M>]>
   readonly drawnArms: ReadonlyArray<DrawnArm<History.TagOf<M>>>
   readonly invariants: ReadonlyArray<History.StatePredicate<M>>
   readonly assumptions: Readonly<Record<string, string | number | boolean>>
@@ -73,31 +78,46 @@ export interface PreparedExploration<M extends History.AnyMachine> {
   readonly foreignImpls: ForeignImplementations | undefined
 }
 
-/**
- * `generate` and `reach` have no defect channel, so an `invariants` option a JS
- * caller passes them would be silently ignored; refuse it (their types omit it).
- */
-export const refuseInvariants = (options: object | undefined, readerName: string): void => {
-  if (options !== undefined && 'invariants' in options && options.invariants !== undefined) {
-    throw new Error(
-      `[metakit] ${readerName}: invariants are checked by Temporal.explore; this reader reports no defect`,
-    )
-  }
+/** A caller's list read once, by index, so what is chosen from it and what is said of it agree. */
+const copySeq = <T>(raw: ReadonlyArray<T> | undefined): ReadonlyArray<T> | undefined => {
+  if (raw === undefined) return undefined
+  const out: Array<T> = []
+  for (let i = 0, n = raw.length; i < n; i++) out.push(raw[i]!)
+  return out
 }
 
+/**
+ * Reads `options` once, each part the exploration decides from included.
+ * `generate` and `reach` have no defect channel, so an `invariants` option a
+ * JS caller passes them would be silently ignored: they pass `'refused'`, and
+ * it throws (their types omit it).
+ */
 export const prepareExploration = <M extends History.AnyMachine>(
   machine: M,
   options: ExploreOptions<M> | undefined,
   readerName: string,
+  invariantsAre: 'checked' | 'refused',
 ): Effect.Effect<PreparedExploration<M>, History.HistorySchemaError> => {
+  const givenInvariants = options?.invariants
+  if (invariantsAre === 'refused' && givenInvariants !== undefined) {
+    throw new Error(
+      `[metakit] ${readerName}: invariants are checked by Temporal.explore; this reader reports no defect`,
+    )
+  }
   const seed = options?.seed ?? 1
   if (!Number.isFinite(seed)) {
     throw new Error(`[metakit] ${readerName}: seed must be a finite number, got ${String(seed)}`)
   }
   const mode: History.HistoryMode = options?.mode ?? 'host'
   const bounds = resolveBounds(options?.bounds, readerName)
+  const from = copySeq(options?.from)
+  const assumptions = options?.assumptions
+  const startSchema = assumptions?.start
+  const optArms = copySeq(options?.arms)
+  const armAssumpList = copySeq(assumptions?.arms) ?? []
+  const invList = copySeq(givenInvariants) ?? []
 
-  if (options?.from !== undefined && options?.assumptions?.start !== undefined) {
+  if (from !== undefined && startSchema !== undefined) {
     throw new Error(`[metakit] ${readerName}: cannot pass both from and assumptions.start`)
   }
 
@@ -109,17 +129,15 @@ export const prepareExploration = <M extends History.AnyMachine>(
     readonly exhaustive: boolean
   }> = Option.none()
 
-  if (options?.from !== undefined) {
-    if (options.from.length === 0) {
+  if (from !== undefined) {
+    if (from.length === 0) {
       throw new Error(`[metakit] ${readerName}: from is empty; it needs at least one state`)
     }
-    const capped = options.from.slice(0, bounds.maxStarts)
-    starts = capped.map((s, idx) =>
-      checkedState(machine.stateSchema, s, `${readerName} from[${idx}]`),
-    )
-    startsExhaustive = options.from.length <= bounds.maxStarts
-  } else if (options?.assumptions?.start !== undefined) {
-    const startSchema = options.assumptions.start
+    starts = from
+      .slice(0, bounds.maxStarts)
+      .map((s, idx) => checkedState(machine.stateSchema, s, `${readerName} from[${idx}]`))
+    startsExhaustive = from.length <= bounds.maxStarts
+  } else if (startSchema !== undefined) {
     const drawn = drawValuesForSchema(startSchema, {
       seed,
       finiteCap: bounds.finiteCap,
@@ -150,12 +168,10 @@ export const prepareExploration = <M extends History.AnyMachine>(
     tagByArm.set(arm as object, tag as History.TagOf<M>)
   }
 
-  const activeArms: Array<
-    readonly [History.TagOf<M>, Transition<History.StateOf<M>, unknown, unknown, unknown>]
-  > = []
-  if (options?.arms !== undefined) {
+  const activeArms: Array<readonly [History.TagOf<M>, StateArm<M>]> = []
+  if (optArms !== undefined) {
     const seenTags = new Set<string>()
-    for (const arm of options.arms) {
+    for (const arm of optArms) {
       const tag = tagByArm.get(arm as object)
       if (tag === undefined) {
         throw new Error(
@@ -169,21 +185,18 @@ export const prepareExploration = <M extends History.AnyMachine>(
       }
       if (!seenTags.has(tag)) {
         seenTags.add(tag)
-        activeArms.push([tag, arm as Transition<History.StateOf<M>, unknown, unknown, unknown>])
+        activeArms.push([tag, arm as StateArm<M>])
       }
     }
   } else {
     for (const [tag, arm] of Object.entries(machine.transitions)) {
       if (mode === 'client' && !isClientArm(arm)) continue
-      activeArms.push([
-        tag as History.TagOf<M>,
-        arm as Transition<History.StateOf<M>, unknown, unknown, unknown>,
-      ])
+      activeArms.push([tag as History.TagOf<M>, arm as StateArm<M>])
     }
   }
 
   const armAssumptions = new Map<History.TagOf<M>, ArmAssumption<unknown>>()
-  for (const a of options?.assumptions?.arms ?? []) {
+  for (const a of armAssumpList) {
     const tag = tagByArm.get(a.arm as object)
     if (tag === undefined) {
       throw new Error(
@@ -198,7 +211,7 @@ export const prepareExploration = <M extends History.AnyMachine>(
 
   const statePaths = Path.from(machine.stateSchema as Schema.Codec<History.StateOf<M>>)
   const invariants: Array<History.StatePredicate<M>> = []
-  for (const [idx, buildInv] of (options?.invariants ?? []).entries()) {
+  for (const [idx, buildInv] of invList.entries()) {
     const expr = buildInv(statePaths)
     if (!hasOnlyCoreOps(expr.node)) {
       throw new Error(`[metakit] ${readerName}: invariant[${idx}] must use core operators only`)
