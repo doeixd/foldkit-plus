@@ -317,21 +317,37 @@ const builders: Builders = {
 
 /**
  * The `Transition` of `definition`, its calls bound to `operators` (core
- * operators' descriptors such as `Num.addOp`, or foreign operations'), and
- * `MissingOperator` naming the first operator its table calls that
- * `operators` lacks. Nothing is decoded and no Schema is read: the
- * definition's records (each write's `absence`, the kept checks) are believed,
- * which is right for one this build wrote and wrong for anything received;
- * decode those with `Artifact.decodeLoadable` first. Step the result with
- * `Transition.step`, which checks the start and the next state by the kept
- * checks and refuses a `null` each write's place holds no absence for, as it
- * does for the transition the definition came from.
+ * operators' descriptors such as `Num.addOp`, or foreign operations'),
+ * `MissingAdmission` where `definition.keeps` is empty, and `MissingOperator`
+ * naming the first operator its table calls that `operators` lacks. Nothing is
+ * decoded and no Schema is read: the definition's records (each write's
+ * `absence`, `accepts`, and `keeps`) are believed, which is right for one this
+ * build wrote and wrong for anything received; decode those with
+ * `Artifact.decodeLoadable` first. Step the result with `Transition.step`,
+ * which reads `input` and `supplied` once under `accepts`, checks the start
+ * and the next state by the kept checks, and refuses a `null` each write's
+ * place holds no absence for, as it does for the transition the definition
+ * came from.
  */
 export const load = <State, Input, Emit, Supplied>(
   definition: Loadable<State, Input, Emit, Supplied>,
   operators: ReadonlyArray<Node.AnyOp>,
 ): Result.Result<Transition<State, Input, Emit, Supplied>, MissingOperator | MissingAdmission> => {
-  if (definition.keeps.length === 0) return Result.fail(new MissingAdmission())
+  const rawKeeps = definition.keeps
+  const kept: ReadonlyArray<{ readonly at: ReadonlyArray<string>; readonly check: PortableCheck }> =
+    Array.isArray(rawKeeps)
+      ? Object.freeze(
+          Array.from(rawKeeps, entry =>
+            Object.freeze({ at: Object.freeze([...entry.at]), check: entry.check }),
+          ),
+        )
+      : []
+  if (kept.length === 0) return Result.fail(new MissingAdmission())
+  const rawAccepts = definition.accepts
+  const accepts: Accepts = Object.freeze({
+    input: rawAccepts.input,
+    supplied: rawAccepts.supplied,
+  })
   const given = new Map(operators.map(op => [nameOf(op), op] as const))
   const operator = (name: string) =>
     Option.match(Option.fromUndefinedOr(given.get(name)), {
@@ -365,10 +381,10 @@ export const load = <State, Input, Emit, Supplied>(
     recorded<State, Input, Emit, Supplied>({
       stateSchema: Option.none(),
       carried: [],
-      keeps: keepsOf(definition.accepts, definition.keeps),
+      keeps: keepsOf(accepts, kept),
       inputSchema: Option.none(),
       suppliedSchema: Option.none(),
-      accepts: definition.accepts,
+      accepts,
       when: wrap(at(bundle.when)),
       writes,
       emits: bundle.emits.map(emit => ({

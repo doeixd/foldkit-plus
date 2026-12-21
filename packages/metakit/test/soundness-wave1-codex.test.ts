@@ -1,0 +1,996 @@
+/**
+ * Soundness regressions for the Wave 1 Codex review findings (H1–H4, M1):
+ * - H1: `Transition.assemble` rejects overlapping/duplicate write targets before
+ *   write metadata is compiled, preventing concrete-vs-checker/prover disagreement.
+ * - H2: `Machine.each` preserves loaded child input (flat & nested key collision),
+ *   supplied, read-once, and stricter child row state admission.
+ * - H3: Declared-state placement (`Machine.states` / `insideState`) updates only
+ *   the guard via `withGuard` and preserves loaded admission intact.
+ * - H4: Schema-bound lifting (`Transition.lift`) and binding (`Machine.make` /
+ *   `withStateSchema`) compose and shift recorded state ownership (`State` and
+ *   `Written` stages) at single and multi-level depth.
+ * - M1: `Interpreter.load` normalizes `definition.keeps` and `definition.accepts`
+ *   once so getter-based definitions cannot bypass admission between check and use.
+ *
+ * `pnpm mutate packages/metakit/test/soundness-wave1-codex.mutations.ts`.
+ */
+import { Effect, Option, Result, Schema } from 'effect'
+import { describe, expect, it } from 'vitest'
+import { Arr, Eq, Num, Path, Transition, Verdict } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
+import * as Artifact from '@doeixd/metakit/artifact'
+import * as Interpreter from '@doeixd/metakit/interpreter'
+import * as Keyed from '@doeixd/metakit/keyed'
+import * as Language from '@doeixd/metakit/language'
+import * as Machine from '@doeixd/metakit/machine'
+import * as Prove from '@doeixd/metakit/prove'
+import { Segment } from '../src/storedPath.js'
+import { Origin, Why } from '../src/transitionStep.js'
+
+const profile = Language.safeIntK3
+const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect)
+
+const loadTransition = async <State, Input, Emit, Supplied>(
+  transition: Transition.Transition<State, Input, Emit, Supplied>,
+  operators: ReadonlyArray<Parameters<typeof Interpreter.load>[1][number]> = [],
+): Promise<Transition.Transition<State, Input, Emit, Supplied>> => {
+  const encoded = structuredClone(await run(Artifact.encodeLoadable(transition, { profile })))
+  return Result.getOrThrow(Interpreter.load(encoded, operators))
+}
+
+/** Encode a transition with `Int` state and `Int` input, then widen input `v` to `Finite` in the `Loadable` so `v = 1.5` can reach `Written` against a loaded `Int` state check. */
+const loadWithFiniteV = async <State, Input, Emit, Supplied>(
+  transition: Transition.Transition<State, Input, Emit, Supplied>,
+): Promise<Transition.Transition<State, Input, Emit, Supplied>> => {
+  const encoded = structuredClone(await run(Artifact.encodeLoadable(transition, { profile })))
+  return Result.getOrThrow(
+    Interpreter.load(
+      {
+        ...encoded,
+        accepts: {
+          input: {
+            _tag: 'Struct',
+            fields: [
+              {
+                name: 'v',
+                check: { _tag: 'Number', rules: [{ _tag: 'Finite' }] },
+                optional: false,
+              },
+            ],
+          },
+          supplied: encoded.accepts.supplied,
+        },
+      },
+      [],
+    ),
+  )
+}
+
+const incrementingProxy = (key: string) => {
+  let getCalls = 0
+  let descCalls = 0
+  let value = 0
+  const proxy = new Proxy(
+    { [key]: 1 },
+    {
+      get(target, prop, receiver) {
+        if (prop === key) {
+          getCalls++
+          value++
+          return value
+        }
+        return Reflect.get(target, prop, receiver)
+      },
+      getOwnPropertyDescriptor(target, prop) {
+        if (prop === key) {
+          descCalls++
+          value++
+          return { value, writable: true, enumerable: true, configurable: true }
+        }
+        return Reflect.getOwnPropertyDescriptor(target, prop)
+      },
+    },
+  )
+  return {
+    proxy,
+    getCalls: () => getCalls,
+    descCalls: () => descCalls,
+  }
+}
+
+const getterObject = (key: string, extra: Record<string, unknown> = {}) => {
+  let calls = 0
+  const obj = Object.defineProperty({ ...extra }, key, {
+    enumerable: true,
+    get() {
+      calls++
+      return 1
+    },
+  })
+  return { obj, calls: () => calls }
+}
+
+const whyOf = (result: Result.Result<{ readonly state: unknown }, Transition.Refused>) =>
+  Result.match(result, {
+    onSuccess: ({ state }) => ({ ok: true as const, state }),
+    onFailure: ({ why }) => ({ ok: false as const, why }),
+  })
+
+describe('H1: Transition.assemble rejects duplicate and overlapping write targets', () => {
+  const FlatState = Schema.Struct({ x: Schema.Int, y: Schema.Int })
+  const NestedState = Schema.Struct({ r: Schema.Struct({ x: Schema.Int, y: Schema.Int }) })
+  const EmptyInput = Schema.Struct({})
+
+  const writeX1 = Transition.make({
+    state: FlatState,
+    input: EmptyInput,
+    apply: ({ state }) => [Transition.set(state.x, 1)],
+  })
+  const writeX2 = Transition.make({
+    state: FlatState,
+    input: EmptyInput,
+    apply: ({ state }) => [Transition.set(state.x, 2)],
+  })
+  const writeY2 = Transition.make({
+    state: FlatState,
+    input: EmptyInput,
+    apply: ({ state }) => [Transition.set(state.y, 2)],
+  })
+  const writeRoot = Transition.make({
+    state: FlatState,
+    input: EmptyInput,
+    apply: ({ state }) => [Transition.set(state, { x: 1, y: 1 })],
+  })
+  const writeParent = Transition.make({
+    state: NestedState,
+    input: EmptyInput,
+    apply: ({ state }) => [Transition.set(state.r, { x: 1, y: 1 })],
+  })
+  const writeChild = Transition.make({
+    state: NestedState,
+    input: EmptyInput,
+    apply: ({ state }) => [Transition.set(state.r.x, 2)],
+  })
+
+  it('refuses repeated targets, parent-child, child-parent, root-descendant, and descendant-root', () => {
+    const cases: ReadonlyArray<readonly [string, () => unknown, RegExp]> = [
+      [
+        'repeated target',
+        () => Transition.assemble({ ...writeX1, writes: [...writeX1.writes, ...writeX2.writes] }),
+        /duplicate write target "x"/,
+      ],
+      [
+        'parent followed by child',
+        () =>
+          Transition.assemble({
+            ...writeParent,
+            writes: [...writeParent.writes, ...writeChild.writes],
+          }),
+        /overlapping write targets "r" and "r\.x"/,
+      ],
+      [
+        'child followed by parent',
+        () =>
+          Transition.assemble({
+            ...writeChild,
+            writes: [...writeChild.writes, ...writeParent.writes],
+          }),
+        /overlapping write targets "r" and "r\.x"/,
+      ],
+      [
+        'root followed by descendant',
+        () =>
+          Transition.assemble({
+            ...writeRoot,
+            writes: [...writeRoot.writes, ...writeX2.writes],
+          }),
+        /overlapping write targets "\$" and "x"/,
+      ],
+      [
+        'descendant followed by root',
+        () =>
+          Transition.assemble({
+            ...writeX2,
+            writes: [...writeX2.writes, ...writeRoot.writes],
+          }),
+        /overlapping write targets "\$" and "x"/,
+      ],
+      [
+        'repeated root',
+        () =>
+          Transition.assemble({
+            ...writeRoot,
+            writes: [...writeRoot.writes, ...writeRoot.writes],
+          }),
+        /duplicate write target "\$"/,
+      ],
+    ]
+
+    for (const [label, build, pattern] of cases) {
+      expect(build, label).toThrow(pattern)
+    }
+  })
+
+  const goalEnv = Path.from(
+    Schema.Struct({
+      state: FlatState,
+      input: EmptyInput,
+      supplied: Schema.Struct({}),
+      next: FlatState,
+    }),
+  )
+
+  it('allows disjoint reassembled writes and agrees across step, Abstract.checkGoal, and Prove.transition', async () => {
+    const withPost = Transition.make({
+      state: FlatState,
+      input: EmptyInput,
+      apply: ({ state }) => [Transition.set(state.x, 1)],
+      ensures: ({ next }) => Eq.is(next.x, 1),
+    })
+    const disjoint = Transition.assemble({
+      ...withPost,
+      writes: [...writeX1.writes, ...writeY2.writes],
+    })
+    const stepped = Result.getOrThrow(Transition.step(disjoint, { x: 0, y: 0 }, {}))
+    expect(stepped.state).toEqual({ x: 1, y: 2 })
+
+    const goal = Abstract.checkGoal(FlatState, disjoint, { goal: Eq.is(goalEnv.next.x, 1) })
+    expect(Verdict.isTrue(goal)).toBe(true)
+
+    const proved = await run(Prove.transition(FlatState, disjoint))
+    expect(Verdict.isTrue(proved)).toBe(true)
+  })
+
+  it('prevents the Codex false-True counterexample (checkGoal and Prove.transition) at construction', async () => {
+    const claimNextX1 = Transition.make({
+      state: FlatState,
+      input: EmptyInput,
+      apply: ({ state }) => [Transition.set(state.x, 1)],
+      ensures: ({ next }) => Eq.is(next.x, 1),
+    })
+
+    let combined: typeof claimNextX1 | undefined
+    expect(() => {
+      combined = Transition.assemble({
+        ...claimNextX1,
+        writes: [...writeX1.writes, ...writeX2.writes],
+      })
+    }).toThrow(/duplicate write target "x"/)
+
+    // Concrete disagreement invariant: if construction ever admitted overlapping writes,
+    // neither Abstract.checkGoal nor Prove.transition may claim True against concrete { x: 2 }.
+    if (combined !== undefined) {
+      const concrete = Result.getOrThrow(Transition.step(combined, { x: 0, y: 0 }, {}))
+      expect(concrete.state.x).toBe(2)
+      const abstractVerdict = Abstract.checkGoal(FlatState, combined, {
+        goal: Eq.is(goalEnv.next.x, 1),
+      })
+      const proved = await run(Prove.transition(FlatState, combined))
+      expect(Verdict.isTrue(abstractVerdict)).toBe(false)
+      expect(Verdict.isTrue(proved)).toBe(false)
+    }
+  })
+})
+
+describe('H2: Machine.each preserves loaded child input, supplied, read-once, and state admission', () => {
+  const Row = Schema.Struct({ id: Schema.String, x: Schema.Int })
+  const Rows = Arr.keyed(Row, each => each.id)
+  const Outer = Schema.Struct({ rows: Rows })
+
+  it('enforces unused flat input, missing input, invalid supplied, getters, and unreadable values on a loaded child', async () => {
+    const UnusedInput = Schema.Struct({ amount: Schema.Int })
+    const ChildStep = Transition.make({
+      state: Row,
+      input: UnusedInput,
+      supplied: { limit: Schema.Int },
+      apply: ({ state }) => [Transition.set(state.x, 1)],
+    })
+    const loadedChild = await loadTransition(ChildStep)
+    const childMachine = Machine.make({ state: Row, transitions: { SetOne: loadedChild } })
+    const outerMachine = Machine.make({
+      state: Outer,
+      transitions: Machine.each(Path.from(Outer).rows, childMachine).transitions,
+    })
+    const start = { rows: Keyed.make(Rows, [{ id: 'a', x: 0 }]) }
+
+    // Valid control
+    const ok = Machine.dispatch(
+      outerMachine,
+      start,
+      { _tag: 'SetOne', input: { id: 'a', amount: 2 } as never },
+      { supplied: { limit: 5 } as never },
+    )
+    expect(Result.isSuccess(ok)).toBe(true)
+    if (Result.isSuccess(ok)) {
+      expect(Keyed.toArray(ok.success.state.rows)).toEqual([{ id: 'a', x: 1 }])
+    }
+
+    // Invalid unused input field -> Input
+    const badInput = Machine.dispatch(
+      outerMachine,
+      start,
+      { _tag: 'SetOne', input: { id: 'a', amount: 1.5 } as never },
+      { supplied: { limit: 5 } as never },
+    )
+    expect(whyOf(badInput)).toEqual({ ok: false, why: Why.Input() })
+
+    // Missing required unused input field -> Input
+    const missingInput = Machine.dispatch(
+      outerMachine,
+      start,
+      { _tag: 'SetOne', input: { id: 'a' } as never },
+      { supplied: { limit: 5 } as never },
+    )
+    expect(whyOf(missingInput)).toEqual({ ok: false, why: Why.Input() })
+
+    // Invalid row key -> Input
+    const badKey = Machine.dispatch(
+      outerMachine,
+      start,
+      { _tag: 'SetOne', input: { id: 123, amount: 2 } as never },
+      { supplied: { limit: 5 } as never },
+    )
+    expect(whyOf(badKey)).toEqual({ ok: false, why: Why.Input() })
+
+    // Invalid unused supplied -> Supplied
+    const badSupplied = Machine.dispatch(
+      outerMachine,
+      start,
+      { _tag: 'SetOne', input: { id: 'a', amount: 2 } as never },
+      { supplied: { limit: 1.5 } as never },
+    )
+    expect(whyOf(badSupplied)).toEqual({ ok: false, why: Why.Supplied() })
+
+    // Getter on input -> refused unrun
+    const gIn = getterObject('amount', { id: 'a' })
+    const getterInOut = Machine.dispatch(
+      outerMachine,
+      start,
+      { _tag: 'SetOne', input: gIn.obj as never },
+      { supplied: { limit: 5 } as never },
+    )
+    expect(whyOf(getterInOut)).toEqual({ ok: false, why: Why.Input() })
+    expect(gIn.calls()).toBe(0)
+
+    // Getter on supplied -> refused unrun
+    const gSup = getterObject('limit')
+    const getterSupOut = Machine.dispatch(
+      outerMachine,
+      start,
+      { _tag: 'SetOne', input: { id: 'a', amount: 2 } as never },
+      { supplied: gSup.obj as never },
+    )
+    expect(whyOf(getterSupOut)).toEqual({ ok: false, why: Why.Supplied() })
+    expect(gSup.calls()).toBe(0)
+
+    // Unreadable function on input and supplied
+    const fnIn = Machine.dispatch(
+      outerMachine,
+      start,
+      { _tag: 'SetOne', input: { id: 'a', amount: () => 1 } as never },
+      { supplied: { limit: 5 } as never },
+    )
+    expect(whyOf(fnIn)).toEqual({
+      ok: false,
+      why: Why.Unreadable({
+        stage: 'Input',
+        at: [Segment.Field({ name: 'amount' })],
+        kind: 'a function',
+      }),
+    })
+
+    const fnSup = Machine.dispatch(
+      outerMachine,
+      start,
+      { _tag: 'SetOne', input: { id: 'a', amount: 2 } as never },
+      { supplied: { limit: () => 1 } as never },
+    )
+    expect(whyOf(fnSup)).toEqual({
+      ok: false,
+      why: Why.Unreadable({
+        stage: 'Supplied',
+        at: [Segment.Field({ name: 'limit' })],
+        kind: 'a function',
+      }),
+    })
+  })
+
+  it('enforces nested keyed input on key collision for a loaded child', async () => {
+    const CollidingInput = Schema.Struct({ id: Schema.String, amount: Schema.Int })
+    const ChildStep = Transition.make({
+      state: Row,
+      input: CollidingInput,
+      supplied: { limit: Schema.Int },
+      apply: ({ state }) => [Transition.set(state.x, 1)],
+    })
+    const loadedChild = await loadTransition(ChildStep)
+    const childMachine = Machine.make({ state: Row, transitions: { SetOne: loadedChild } })
+    const outerMachine = Machine.make({
+      state: Outer,
+      transitions: Machine.each(Path.from(Outer).rows, childMachine).transitions,
+    })
+    const start = { rows: Keyed.make(Rows, [{ id: 'a', x: 0 }]) }
+
+    // Valid nested input
+    const ok = Machine.dispatch(
+      outerMachine,
+      start,
+      { _tag: 'SetOne', input: { id: 'a', input: { id: 'inner', amount: 2 } } as never },
+      { supplied: { limit: 5 } as never },
+    )
+    expect(Result.isSuccess(ok)).toBe(true)
+
+    // Invalid unused nested field -> Input
+    const badNested = Machine.dispatch(
+      outerMachine,
+      start,
+      { _tag: 'SetOne', input: { id: 'a', input: { id: 'inner', amount: 1.5 } } as never },
+      { supplied: { limit: 5 } as never },
+    )
+    expect(whyOf(badNested)).toEqual({ ok: false, why: Why.Input() })
+
+    // Missing nested field -> Input
+    const missingNested = Machine.dispatch(
+      outerMachine,
+      start,
+      { _tag: 'SetOne', input: { id: 'a', input: { id: 'inner' } } as never },
+      { supplied: { limit: 5 } as never },
+    )
+    expect(whyOf(missingNested)).toEqual({ ok: false, why: Why.Input() })
+
+    // Missing `input` wrapper -> Input
+    const flatInsteadOfNested = Machine.dispatch(
+      outerMachine,
+      start,
+      { _tag: 'SetOne', input: { id: 'a', amount: 2 } as never },
+      { supplied: { limit: 5 } as never },
+    )
+    expect(whyOf(flatInsteadOfNested)).toEqual({ ok: false, why: Why.Input() })
+
+    // Invalid supplied -> Supplied
+    const badSup = Machine.dispatch(
+      outerMachine,
+      start,
+      { _tag: 'SetOne', input: { id: 'a', input: { id: 'inner', amount: 2 } } as never },
+      { supplied: { limit: 1.5 } as never },
+    )
+    expect(whyOf(badSup)).toEqual({ ok: false, why: Why.Supplied() })
+
+    // Getter inside nested input -> refused unrun
+    const gInner = getterObject('amount', { id: 'inner' })
+    const getterOut = Machine.dispatch(
+      outerMachine,
+      start,
+      { _tag: 'SetOne', input: { id: 'a', input: gInner.obj } as never },
+      { supplied: { limit: 5 } as never },
+    )
+    expect(whyOf(getterOut)).toEqual({ ok: false, why: Why.Input() })
+    expect(gInner.calls()).toBe(0)
+  })
+
+  it('reads flipping nested input and supplied proxies once across flat, nested, and nested-row writes', async () => {
+    const PairRow = Schema.Struct({
+      id: Schema.String,
+      a: Schema.Int,
+      b: Schema.Int,
+      sub: Schema.Struct({ a: Schema.Int, b: Schema.Int }),
+    })
+    const PairRows = Arr.keyed(PairRow, each => each.id)
+    const PairOuter = Schema.Struct({ rows: PairRows })
+
+    const FlatBoth = Transition.make({
+      state: PairRow,
+      input: Schema.Struct({ payload: Schema.Struct({ v: Schema.Int }) }),
+      supplied: { meta: Schema.Struct({ s: Schema.Int }) },
+      apply: ({ state, input, supplied }) => [
+        Transition.set(state.a, input.payload.v),
+        Transition.set(state.b, input.payload.v),
+        Transition.set(state.sub.a, supplied.meta.s),
+        Transition.set(state.sub.b, supplied.meta.s),
+      ],
+    })
+    const NestedBoth = Transition.make({
+      state: PairRow,
+      input: Schema.Struct({ id: Schema.String, payload: Schema.Struct({ v: Schema.Int }) }),
+      supplied: { meta: Schema.Struct({ s: Schema.Int }) },
+      apply: ({ state, input, supplied }) => [
+        Transition.set(state.a, input.payload.v),
+        Transition.set(state.b, input.payload.v),
+        Transition.set(state.sub.a, supplied.meta.s),
+        Transition.set(state.sub.b, supplied.meta.s),
+      ],
+    })
+
+    const loadedFlat = await loadTransition(FlatBoth)
+    const loadedNested = await loadTransition(NestedBoth)
+    const child = Machine.make({
+      state: PairRow,
+      transitions: { Flat: loadedFlat, Nested: loadedNested },
+    })
+    const parent = Machine.make({
+      state: PairOuter,
+      transitions: Machine.each(Path.from(PairOuter).rows, child).transitions,
+    })
+    const start = { rows: Keyed.make(PairRows, [{ id: 'a', a: 0, b: 0, sub: { a: 0, b: 0 } }]) }
+
+    // Flat keyed input + flipping nested input & supplied proxies
+    const pIn1 = incrementingProxy('v')
+    const pSup1 = incrementingProxy('s')
+    const out1 = Result.getOrThrow(
+      Machine.dispatch(
+        parent,
+        start,
+        { _tag: 'Flat', input: { id: 'a', payload: pIn1.proxy } as never },
+        { supplied: { meta: pSup1.proxy } as never },
+      ),
+    )
+    expect(Keyed.toArray(out1.state.rows)).toEqual([{ id: 'a', a: 1, b: 1, sub: { a: 1, b: 1 } }])
+    expect(pIn1.descCalls()).toBe(1)
+    expect(pIn1.getCalls()).toBe(0)
+    expect(pSup1.descCalls()).toBe(1)
+    expect(pSup1.getCalls()).toBe(0)
+
+    // Colliding nested keyed input + flipping nested input & supplied proxies
+    const pIn2 = incrementingProxy('v')
+    const pSup2 = incrementingProxy('s')
+    const out2 = Result.getOrThrow(
+      Machine.dispatch(
+        parent,
+        start,
+        {
+          _tag: 'Nested',
+          input: { id: 'a', input: { id: 'inner', payload: pIn2.proxy } } as never,
+        },
+        { supplied: { meta: pSup2.proxy } as never },
+      ),
+    )
+    expect(Keyed.toArray(out2.state.rows)).toEqual([{ id: 'a', a: 1, b: 1, sub: { a: 1, b: 1 } }])
+    expect(pIn2.descCalls()).toBe(1)
+    expect(pIn2.getCalls()).toBe(0)
+    expect(pSup2.descCalls()).toBe(1)
+    expect(pSup2.getCalls()).toBe(0)
+  })
+
+  it('refuses a non-struct loaded child input at placement time', async () => {
+    const ScalarInput = Transition.make({
+      state: Row,
+      input: Schema.Int,
+      apply: ({ state, input }) => [Transition.set(state.x, input)],
+    })
+    const loaded = await loadTransition(ScalarInput)
+    const child = Machine.make({ state: Row, transitions: { Set: loaded } })
+    expect(() => Machine.each(Path.from(Outer).rows, child)).toThrow(/not a plain struct/)
+  })
+
+  it('enforces stricter loaded child row state (State and Written) inside a looser outer list', async () => {
+    const StrictRow = Schema.Struct({ id: Schema.String, x: Schema.Int })
+    const LooseRow = Schema.Struct({ id: Schema.String, x: Schema.Number })
+    const LooseRows = Arr.keyed(LooseRow, each => each.id)
+    const LooseOuter = Schema.Struct({ rows: LooseRows })
+
+    const SetVal = Transition.make({
+      state: StrictRow,
+      input: Schema.Struct({ v: Schema.Int }),
+      apply: ({ state, input }) => [Transition.set(state.x, input.v)],
+    })
+    const loaded = await loadWithFiniteV(SetVal)
+    const child = Machine.make({ state: LooseRow, transitions: { Set: loaded } })
+    const parent = Machine.make({
+      state: LooseOuter,
+      transitions: Machine.each(Path.from(LooseOuter).rows, child).transitions,
+    })
+
+    // Valid control: Int start, Int write
+    const ok = Machine.dispatch(
+      parent,
+      { rows: Keyed.make(LooseRows, [{ id: 'a', x: 2 }]) },
+      { _tag: 'Set', input: { id: 'a', v: 3 } as never },
+    )
+    expect(Result.isSuccess(ok)).toBe(true)
+
+    // Invalid start row (1.5 violates loaded child's Int, passes outer Number) -> State
+    const badStart = Machine.dispatch(
+      parent,
+      { rows: Keyed.make(LooseRows, [{ id: 'a', x: 1.5 }]) },
+      { _tag: 'Set', input: { id: 'a', v: 3 } as never },
+    )
+    expect(whyOf(badStart)).toEqual({
+      ok: false,
+      why: Why.State({
+        at: [
+          Segment.Field({ name: 'rows' }),
+          Segment.Key({ key: 'a' }),
+          Segment.Field({ name: 'x' }),
+        ],
+      }),
+    })
+
+    // Invalid written row (1.5 violates loaded child's Int, passes outer Number) -> Invalid
+    const badWrite = Machine.dispatch(
+      parent,
+      { rows: Keyed.make(LooseRows, [{ id: 'a', x: 2 }]) },
+      { _tag: 'Set', input: { id: 'a', v: 1.5 } as never },
+    )
+    expect(whyOf(badWrite)).toEqual({
+      ok: false,
+      why: Why.Invalid({
+        origin: Origin.Write({ target: ['rows'] }),
+        at: [
+          Segment.Field({ name: 'rows' }),
+          Segment.Key({ key: 'a' }),
+          Segment.Field({ name: 'x' }),
+        ],
+      }),
+    })
+  })
+})
+
+describe('H3: Declared-state placement (Machine.states / insideState) preserves loaded admission', () => {
+  const StrictChild = Schema.Struct({ x: Schema.Int, y: Schema.Int })
+  const LooseChild = Schema.Struct({ x: Schema.Number, y: Schema.Number })
+  const ChildInput = Schema.Struct({
+    amount: Schema.Int,
+    payload: Schema.Struct({ v: Schema.Int }),
+  })
+
+  it('preserves unused input, supplied, read-once proxies, and stricter child state inside Machine.states', async () => {
+    const ChildAct = Transition.make({
+      state: StrictChild,
+      input: ChildInput,
+      supplied: { limit: Schema.Int, meta: Schema.Struct({ s: Schema.Int }) },
+      apply: ({ state, input, supplied }) => [
+        Transition.set(state.x, input.payload.v),
+        Transition.set(state.y, supplied.meta.s),
+      ],
+    })
+    const ChildWriteVal = Transition.make({
+      state: StrictChild,
+      input: Schema.Struct({ v: Schema.Int }),
+      apply: ({ state, input }) => [Transition.set(state.x, input.v)],
+    })
+    const loadedAct = await loadTransition(ChildAct)
+    const loadedWrite = await loadWithFiniteV(ChildWriteVal)
+
+    const childMachine = Machine.make({
+      state: LooseChild,
+      start: { x: 0, y: 0 },
+      transitions: { Act: loadedAct, WriteNum: loadedWrite },
+    })
+    const parent = Machine.make({
+      states: Machine.states({
+        Idle: {},
+        Active: { child: childMachine },
+      }),
+      transitions: () => ({}),
+    })
+
+    const activeStart = parent.states.Active({ child: { x: 0, y: 0 } })
+    const validInput = { amount: 2, payload: { v: 7 } }
+    const validSupplied = { limit: 3, meta: { s: 9 } }
+
+    // Valid control
+    const ok = Machine.dispatch(
+      parent,
+      activeStart,
+      { _tag: 'Act', input: validInput as never },
+      { supplied: validSupplied as never },
+    )
+    expect(Result.isSuccess(ok)).toBe(true)
+    if (Result.isSuccess(ok)) {
+      expect(ok.success.state).toEqual({ _tag: 'Active', child: { x: 7, y: 9 } })
+    }
+
+    // Wrong declared state -> Guard
+    const idleOut = Machine.dispatch(
+      parent,
+      parent.states.Idle(),
+      { _tag: 'Act', input: validInput as never },
+      { supplied: validSupplied as never },
+    )
+    expect(whyOf(idleOut)).toEqual({ ok: false, why: Why.Guard({ answer: false }) })
+
+    // Invalid unused input field -> Input (previously lost by insideState!)
+    const badInput = Machine.dispatch(
+      parent,
+      activeStart,
+      { _tag: 'Act', input: { amount: 1.5, payload: { v: 7 } } as never },
+      { supplied: validSupplied as never },
+    )
+    expect(whyOf(badInput)).toEqual({ ok: false, why: Why.Input() })
+
+    // Invalid unused supplied field -> Supplied (previously lost by insideState!)
+    const badSup = Machine.dispatch(
+      parent,
+      activeStart,
+      { _tag: 'Act', input: validInput as never },
+      { supplied: { limit: 1.5, meta: { s: 9 } } as never },
+    )
+    expect(whyOf(badSup)).toEqual({ ok: false, why: Why.Supplied() })
+
+    // Flipping nested proxies -> read once
+    const pIn = incrementingProxy('v')
+    const pSup = incrementingProxy('s')
+    const proxyOut = Result.getOrThrow(
+      Machine.dispatch(
+        parent,
+        activeStart,
+        { _tag: 'Act', input: { amount: 2, payload: pIn.proxy } as never },
+        { supplied: { limit: 3, meta: pSup.proxy } as never },
+      ),
+    )
+    expect(proxyOut.state).toEqual({ _tag: 'Active', child: { x: 1, y: 1 } })
+    expect(pIn.descCalls()).toBe(1)
+    expect(pIn.getCalls()).toBe(0)
+    expect(pSup.descCalls()).toBe(1)
+    expect(pSup.getCalls()).toBe(0)
+
+    // Stricter loaded child state inside declared state (State and Written)
+    const badState = Machine.dispatch(parent, parent.states.Active({ child: { x: 1.5, y: 0 } }), {
+      _tag: 'WriteNum',
+      input: { v: 4 } as never,
+    })
+    expect(whyOf(badState)).toEqual({
+      ok: false,
+      why: Why.State({ at: [Segment.Field({ name: 'child' }), Segment.Field({ name: 'x' })] }),
+    })
+
+    const badWritten = Machine.dispatch(parent, activeStart, {
+      _tag: 'WriteNum',
+      input: { v: 1.5 } as never,
+    })
+    expect(whyOf(badWritten)).toEqual({
+      ok: false,
+      why: Why.Invalid({
+        origin: Origin.Write({ target: ['child', 'x'] }),
+        at: [Segment.Field({ name: 'child' }), Segment.Field({ name: 'x' })],
+      }),
+    })
+  })
+
+  it('preserves loaded admission for Machine.each placed inside Machine.states', async () => {
+    const Row = Schema.Struct({ id: Schema.String, x: Schema.Int })
+    const LooseRow = Schema.Struct({ id: Schema.String, x: Schema.Number })
+    const LooseRows = Arr.keyed(LooseRow, each => each.id)
+
+    const RowStep = Transition.make({
+      state: Row,
+      input: Schema.Struct({ amount: Schema.Int }),
+      supplied: { limit: Schema.Int },
+      apply: ({ state }) => [Transition.set(state.x, 1)],
+    })
+    const loadedRow = await loadTransition(RowStep)
+    const childMachine = Machine.make({ state: LooseRow, transitions: { Tick: loadedRow } })
+    const parent = Machine.make({
+      states: Machine.states({
+        Idle: {},
+        Open: { rows: Machine.each(LooseRows, childMachine) },
+      }),
+      transitions: () => ({}),
+    })
+    const open = parent.states.Open({ rows: Keyed.make(LooseRows, [{ id: 'a', x: 0 }]) })
+
+    expect(
+      whyOf(
+        Machine.dispatch(
+          parent,
+          open,
+          { _tag: 'Tick', input: { id: 'a', amount: 1.5 } as never },
+          { supplied: { limit: 1 } as never },
+        ),
+      ),
+    ).toEqual({ ok: false, why: Why.Input() })
+
+    expect(
+      whyOf(
+        Machine.dispatch(
+          parent,
+          open,
+          { _tag: 'Tick', input: { id: 'a', amount: 1 } as never },
+          { supplied: { limit: 1.5 } as never },
+        ),
+      ),
+    ).toEqual({ ok: false, why: Why.Supplied() })
+
+    const ok = Machine.dispatch(
+      parent,
+      open,
+      { _tag: 'Tick', input: { id: 'a', amount: 1 } as never },
+      { supplied: { limit: 1 } as never },
+    )
+    expect(Result.isSuccess(ok)).toBe(true)
+  })
+})
+
+describe('H4: Schema-bound binding (withStateSchema) and lifting (Transition.lift) preserve loaded state ownership', () => {
+  const StrictState = Schema.Struct({ x: Schema.Int })
+  const LooseState = Schema.Struct({ x: Schema.Number })
+  const OuterState = Schema.Struct({ child: LooseState })
+  const NullableOuter = Schema.Struct({ child: Schema.NullOr(LooseState) })
+  const TopState = Schema.Struct({ mid: OuterState })
+
+  it('withStateSchema (Machine.make) keeps stricter loaded Int state under broader Number machine Schema', async () => {
+    const SetVal = Transition.make({
+      state: StrictState,
+      input: Schema.Struct({ v: Schema.Int }),
+      apply: ({ state, input }) => [Transition.set(state.x, input.v)],
+    })
+    const BroadSetX = Transition.make({
+      state: LooseState,
+      input: Schema.Struct({ v: Schema.Number }),
+      apply: ({ state, input }) => [Transition.set(state.x, input.v)],
+    })
+    const loadedStrict = await loadWithFiniteV(SetVal)
+    const machine = Machine.make({
+      state: LooseState,
+      transitions: { StrictSet: loadedStrict, BroadSet: BroadSetX },
+    })
+
+    // Valid control
+    expect(
+      whyOf(Machine.dispatch(machine, { x: 2 }, { _tag: 'StrictSet', input: { v: 3 } })),
+    ).toEqual({ ok: true, state: { x: 3 } })
+
+    // Invalid start state (1.5 rejected by loaded Int, accepted by outer Number) -> State
+    expect(
+      whyOf(Machine.dispatch(machine, { x: 1.5 }, { _tag: 'StrictSet', input: { v: 3 } })),
+    ).toEqual({ ok: false, why: Why.State({ at: [Segment.Field({ name: 'x' })] }) })
+
+    // Invalid written state (1.5 rejected by loaded Int, accepted by outer Number) -> Invalid
+    expect(
+      whyOf(Machine.dispatch(machine, { x: 2 }, { _tag: 'StrictSet', input: { v: 1.5 } })),
+    ).toEqual({
+      ok: false,
+      why: Why.Invalid({
+        origin: Origin.Write({ target: ['x'] }),
+        at: [Segment.Field({ name: 'x' })],
+      }),
+    })
+
+    // A frozen `made` state left by a broader arm in the same machine must still be refused by the strict loaded arm
+    const broadState = Result.getOrThrow(
+      Machine.dispatch(machine, { x: 2 }, { _tag: 'BroadSet', input: { v: 1.5 } }),
+    ).state
+    expect(
+      whyOf(Machine.dispatch(machine, broadState, { _tag: 'StrictSet', input: { v: 3 } })),
+    ).toEqual({ ok: false, why: Why.State({ at: [Segment.Field({ name: 'x' })] }) })
+  })
+
+  it('Transition.lift keeps and shifts stricter loaded Int state under broader outer Number Schema (single and two-level)', async () => {
+    const SetVal = Transition.make({
+      state: StrictState,
+      input: Schema.Struct({ v: Schema.Int }),
+      apply: ({ state, input }) => [Transition.set(state.x, input.v)],
+    })
+    const loadedStrict = await loadWithFiniteV(SetVal)
+
+    // Single-level lift with outer Schema from Path.from
+    const lifted = Transition.lift(Path.from(OuterState).child, loadedStrict)
+    expect(whyOf(Transition.step(lifted, { child: { x: 2 } }, { v: 3 }))).toEqual({
+      ok: true,
+      state: { child: { x: 3 } },
+    })
+    expect(whyOf(Transition.step(lifted, { child: { x: 1.5 } }, { v: 3 }))).toEqual({
+      ok: false,
+      why: Why.State({ at: [Segment.Field({ name: 'child' }), Segment.Field({ name: 'x' })] }),
+    })
+    expect(whyOf(Transition.step(lifted, { child: { x: 2 } }, { v: 1.5 }))).toEqual({
+      ok: false,
+      why: Why.Invalid({
+        origin: Origin.Write({ target: ['child', 'x'] }),
+        at: [Segment.Field({ name: 'child' }), Segment.Field({ name: 'x' })],
+      }),
+    })
+
+    // Nullable outer: null child passes State and refuses at Guard; non-Int child refuses at State
+    const liftedNullable = Transition.lift(Path.from(NullableOuter).child, loadedStrict)
+    expect(whyOf(Transition.step(liftedNullable, { child: null }, { v: 3 }))).toEqual({
+      ok: false,
+      why: Why.Guard({ answer: false }),
+    })
+    expect(whyOf(Transition.step(liftedNullable, { child: { x: 1.5 } }, { v: 3 }))).toEqual({
+      ok: false,
+      why: Why.State({ at: [Segment.Field({ name: 'child' }), Segment.Field({ name: 'x' })] }),
+    })
+
+    // Two-level lift: loaded -> OuterState -> TopState
+    const doubleLifted = Transition.lift(Path.from(TopState).mid, lifted)
+    expect(whyOf(Transition.step(doubleLifted, { mid: { child: { x: 2 } } }, { v: 4 }))).toEqual({
+      ok: true,
+      state: { mid: { child: { x: 4 } } },
+    })
+    expect(whyOf(Transition.step(doubleLifted, { mid: { child: { x: 1.5 } } }, { v: 4 }))).toEqual({
+      ok: false,
+      why: Why.State({
+        at: [
+          Segment.Field({ name: 'mid' }),
+          Segment.Field({ name: 'child' }),
+          Segment.Field({ name: 'x' }),
+        ],
+      }),
+    })
+    expect(whyOf(Transition.step(doubleLifted, { mid: { child: { x: 2 } } }, { v: 1.5 }))).toEqual({
+      ok: false,
+      why: Why.Invalid({
+        origin: Origin.Write({ target: ['mid', 'child', 'x'] }),
+        at: [
+          Segment.Field({ name: 'mid' }),
+          Segment.Field({ name: 'child' }),
+          Segment.Field({ name: 'x' }),
+        ],
+      }),
+    })
+  })
+})
+
+describe('M1: Interpreter.load reads definition.keeps and definition.accepts once into normalized values', () => {
+  const IntState = Schema.Struct({ x: Schema.Int })
+  const IntInput = Schema.Struct({ v: Schema.Int })
+  const Inc = Transition.make({
+    state: IntState,
+    input: IntInput,
+    apply: ({ state, input }) => [Transition.set(state.x, Num.add(state.x, input.v))],
+  })
+
+  it('cannot be bypassed by a flipping keeps getter (valid on read 1, empty on read 2)', async () => {
+    const base = structuredClone(await run(Artifact.encodeLoadable(Inc, { profile })))
+    let keepsReads = 0
+    const flipping: Interpreter.Loadable<typeof IntState.Type, typeof IntInput.Type, never, {}> = {
+      bundle: base.bundle,
+      accepts: base.accepts,
+      get keeps() {
+        return keepsReads++ === 0 ? base.keeps : []
+      },
+    }
+
+    const loaded = Result.getOrThrow(Interpreter.load(flipping, [Num.addOp]))
+    expect(keepsReads).toBe(1)
+    expect(loaded.keeps.owners.length).toBeGreaterThan(0)
+
+    // Admission must still enforce Int on State
+    expect(whyOf(Transition.step(loaded, { x: 1.5 }, { v: 1 }))).toEqual({
+      ok: false,
+      why: Why.State({ at: [Segment.Field({ name: 'x' })] }),
+    })
+    expect(whyOf(Transition.step(loaded, { x: 2 }, { v: 3 }))).toEqual({
+      ok: true,
+      state: { x: 5 },
+    })
+  })
+
+  it('refuses a flipping keeps getter that starts empty on read 1 with MissingAdmission', async () => {
+    const base = structuredClone(await run(Artifact.encodeLoadable(Inc, { profile })))
+    let keepsReads = 0
+    const flipping: Interpreter.Loadable<typeof IntState.Type, typeof IntInput.Type, never, {}> = {
+      bundle: base.bundle,
+      accepts: base.accepts,
+      get keeps() {
+        return keepsReads++ === 0 ? [] : base.keeps
+      },
+    }
+
+    const loaded = Interpreter.load(flipping, [Num.addOp])
+    expect(keepsReads).toBe(1)
+    expect(Result.isFailure(loaded) && loaded.failure._tag).toBe('MissingAdmission')
+  })
+
+  it('cannot be bypassed by a flipping accepts getter (strict on read 1, permissive on read 2)', async () => {
+    const base = structuredClone(await run(Artifact.encodeLoadable(Inc, { profile })))
+    let acceptsReads = 0
+    const flipping: Interpreter.Loadable<typeof IntState.Type, typeof IntInput.Type, never, {}> = {
+      bundle: base.bundle,
+      keeps: base.keeps,
+      get accepts() {
+        return acceptsReads++ === 0
+          ? base.accepts
+          : { input: { _tag: 'Anything' as const }, supplied: { _tag: 'Anything' as const } }
+      },
+    }
+
+    const loaded = Result.getOrThrow(Interpreter.load(flipping, [Num.addOp]))
+    expect(acceptsReads).toBe(1)
+    expect(whyOf(Transition.step(loaded, { x: 2 }, { v: 1.5 }))).toEqual({
+      ok: false,
+      why: Why.Input(),
+    })
+  })
+})

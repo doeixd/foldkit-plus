@@ -170,7 +170,7 @@ export default [
     name: 'Transition.make allows duplicate write targets',
     edits: [
       {
-        file: transition,
+        file: '../src/transitionAssemble.ts',
         find: 'if (seenTargets.has(targetKey)) {',
         replace: 'if (false && seenTargets.has(targetKey)) {',
       },

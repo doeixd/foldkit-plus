@@ -19,7 +19,8 @@ import {
 import { addOp } from './ops/num.js'
 import * as Path from './path.js'
 import type { Expr as ExprType, StatePath } from './path.js'
-import { assemble } from './transitionAssemble.js'
+import { assemble, writeTargetsProblem } from './transitionAssemble.js'
+export { writeTargetsProblem }
 import { patchedFields } from './transitionPatch.js'
 import {
   pathsOf,
@@ -172,33 +173,6 @@ const closed = (node: Node.Node, what: string, env = roots): Node.Node => {
       `[metakit] Transition.make: ${what} reads "${Path.format(outside.value.segments)}", outside ${env.map(root => `"${root}"`).join(', ')}; build it from the paths the callback is given`,
     )
   return node
-}
-
-/**
- * Why one step cannot make writes to `targets`, or none: a target written
- * twice, or one under another, would give an answer that depends on the order
- * the writes are applied in.
- */
-export const writeTargetsProblem = (
-  targets: ReadonlyArray<ReadonlyArray<string>>,
-): Option.Option<string> => {
-  const seenTargets = new Set<string>()
-  for (const target of targets) {
-    const targetKey = JSON.stringify(target)
-    if (seenTargets.has(targetKey)) {
-      return Option.some(`duplicate write target "${Path.format(target)}"`)
-    }
-    seenTargets.add(targetKey)
-  }
-  for (const [i, outer] of targets.entries()) {
-    const inner = targets.find((target, j) => j !== i && Path.isPrefix(outer, target))
-    if (inner !== undefined) {
-      return Option.some(
-        `overlapping write targets "${Path.format(outer)}" and "${Path.format(inner)}"`,
-      )
-    }
-  }
-  return Option.none()
 }
 
 /** The writes of one transition, checked: no target twice, and none under another. */

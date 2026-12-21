@@ -34,8 +34,9 @@ export default [
     edits: [
       {
         file: load,
-        find: '      accepts: definition.accepts,',
-        replace: "      accepts: { input: { _tag: 'Anything' }, supplied: { _tag: 'Anything' } },",
+        find: '      accepts,\n',
+        replace:
+          "      accepts: { input: { _tag: 'Anything' }, supplied: { _tag: 'Anything' } },\n",
       },
     ],
     tests,

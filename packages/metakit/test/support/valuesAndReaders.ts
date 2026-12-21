@@ -673,6 +673,7 @@ export const roles = {
   'transitionObserveSchema.ts': 'reader',
   'transitionOpaque.ts': 'value',
   'transitionPatch.ts': 'value',
+  'transitionPreserve.ts': 'value',
   'transitionRecorded.ts': 'value',
   'transitionReplace.ts': 'value',
   'transitionRun.ts': 'reader',

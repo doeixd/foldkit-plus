@@ -37,7 +37,7 @@ import { toNode, wrap, type ExprInput } from './ops/core.js'
 import { isOp } from './ops/eq.js'
 import * as Path from './path.js'
 import { present } from './schemaAdmits.js'
-import { assemble } from './transitionAssemble.js'
+import { withGuard } from './transitionPreserve.js'
 import { set } from './transitionMake.js'
 import { lift } from './transitionLift.js'
 import type { Transition } from './transitionShape.js'
@@ -48,9 +48,9 @@ const insideState = (
   state: string,
 ): Transition<unknown, unknown, unknown, unknown> => {
   const guarded = placed(
-    assemble({
-      ...transition,
-      when: wrap(
+    withGuard(
+      transition,
+      wrap(
         Node.If({
           cond: Node.Call({
             op: isOp,
@@ -63,7 +63,7 @@ const insideState = (
           otherwise: Node.Lit({ value: false }),
         }),
       ),
-    }),
+    ),
     Option.getOrThrow(placementOf(transition)),
   )
   return preserveOrigin(transition, guarded)

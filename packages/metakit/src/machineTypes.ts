@@ -8,7 +8,8 @@ import type { Pipeable, Schema } from 'effect'
 import type * as Expr from './expr.js'
 import type * as Transition from './transition.js'
 import { assemble } from './transitionAssemble.js'
-import { isTransition, recorded } from './transitionRecorded.js'
+import { preserveAdmission } from './transitionPreserve.js'
+import { isTransition } from './transitionRecorded.js'
 import type { Owner } from './transitionShape.js'
 
 export type AnyTransition<State> = {
@@ -289,24 +290,8 @@ export const withStateSchema = <State>(
     emits: arm.emits,
     ensures: arm.ensures,
   })
-  // Preserve recorded input/supplied checks where the arm carries no Schema for them (e.g. a loaded transition).
-  const assembled =
-    Option.isSome(arm.inputSchema) && Option.isSome(arm.suppliedSchema)
-      ? base
-      : recorded({
-          ...base,
-          accepts: {
-            input: Option.isSome(arm.inputSchema) ? base.accepts.input : arm.accepts.input,
-            supplied: Option.isSome(arm.suppliedSchema)
-              ? base.accepts.supplied
-              : arm.accepts.supplied,
-          },
-          keeps: {
-            ...base.keeps,
-            input: Option.isSome(arm.inputSchema) ? base.keeps.input : arm.keeps.input,
-            supplied: Option.isSome(arm.suppliedSchema) ? base.keeps.supplied : arm.keeps.supplied,
-          },
-        })
+  // Preserve recorded admission (input, supplied, and state ownership) where live Schemas are absent.
+  const assembled = preserveAdmission(arm, base)
   const withPlace = Option.match(placementOf(arm), {
     onNone: () => assembled,
     onSome: place => placed(assembled, place),

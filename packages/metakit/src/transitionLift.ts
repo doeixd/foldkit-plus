@@ -13,6 +13,7 @@ import * as Path from './path.js'
 import type { Path as PathType } from './path.js'
 import { rootOf } from './pathRoot.js'
 import { assemble } from './transitionAssemble.js'
+import { preserveAdmission } from './transitionPreserve.js'
 import { recorded } from './transitionRecorded.js'
 import {
   type EmitSpec,
@@ -272,21 +273,5 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServ
     })
   }
   const base = assemble<Outer, Input, Emit, Supplied, InputServices>(parts)
-  if (Option.isSome(transition.inputSchema) && Option.isSome(transition.suppliedSchema)) return base
-  return recorded<Outer, Input, Emit, Supplied, InputServices>({
-    ...base,
-    accepts: {
-      input: Option.isSome(transition.inputSchema) ? base.accepts.input : transition.accepts.input,
-      supplied: Option.isSome(transition.suppliedSchema)
-        ? base.accepts.supplied
-        : transition.accepts.supplied,
-    },
-    keeps: {
-      ...base.keeps,
-      input: Option.isSome(transition.inputSchema) ? base.keeps.input : transition.keeps.input,
-      supplied: Option.isSome(transition.suppliedSchema)
-        ? base.keeps.supplied
-        : transition.keeps.supplied,
-    },
-  })
+  return preserveAdmission(transition, base, { at: path.segments })
 }

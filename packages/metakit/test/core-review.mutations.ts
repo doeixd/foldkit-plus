@@ -216,7 +216,7 @@ const transitions = [
   mutation(
     edges,
     'a write under the target of another is taken',
-    transition,
+    '../src/transitionAssemble.ts',
     'if (inner !== undefined) {',
     'if (false) {',
   ),

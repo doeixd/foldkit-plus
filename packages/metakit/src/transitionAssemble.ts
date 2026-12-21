@@ -1,15 +1,18 @@
 /**
- * The one function that builds a `Transition` from Schemas. It reads, once,
- * what the step needs of them (a step holds no Schema): the check of the
- * input and of the supplied values (`checkOf`), the whole checks its Schemas
- * owe (`checkerOf`), what the state must hold
- * for each write to go (`variantOf`), and each write's plan (`writePlanOf`:
- * its held forms, and what a null stores). `make`, `lift`, `opaque` and `Machine.each` all build
+ * The one function that builds a `Transition` from Schemas. `assemble` reads,
+ * once, what the step needs of its Schemas (a step holds no Schema): the check
+ * of the input and of the supplied values (`checkOf`), the whole checks its
+ * Schemas owe (`checkerOf`), what the state must hold for each write to go
+ * (`variantOf`), and each write's plan (`writePlanOf`: its held forms, and
+ * what a null stores). `make`, `lift`, `opaque` and `Machine.each` all build
  * through it, so no transition lacks the records; it builds through `recorded`,
- * as a trusted loader does from records it already holds.
+ * as a trusted loader (`Interpreter.load`) does from the recorded checks and
+ * stages it carries.
  */
 import { Option, type Schema } from 'effect'
 import { checkOf } from './checkOf.js'
+import { isPrefix } from './pathSegments.js'
+import { format } from './pathStore.js'
 import type { Keeps, NoSupplied, Transition } from './transitionShape.js'
 import { frozen } from './schemaFreeze.js'
 import { rebuilt } from './schemaRebuild.js'
@@ -21,6 +24,31 @@ import { checkerOf } from './wholeCheck.js'
 import { unwalkable } from './wholeCheckWalkable.js'
 import { writePlanOf } from './writeHoldsOf.js'
 import { writtenStage } from './writtenStage.js'
+
+/**
+ * Why one step cannot make writes to `targets`, or none: a target written
+ * twice, or one under another, would give an answer that depends on the order
+ * the writes are applied in.
+ */
+export const writeTargetsProblem = (
+  targets: ReadonlyArray<ReadonlyArray<string>>,
+): Option.Option<string> => {
+  const seenTargets = new Set<string>()
+  for (const target of targets) {
+    const targetKey = JSON.stringify(target)
+    if (seenTargets.has(targetKey)) {
+      return Option.some(`duplicate write target "${format(target)}"`)
+    }
+    seenTargets.add(targetKey)
+  }
+  for (const [i, outer] of targets.entries()) {
+    const inner = targets.find((target, j) => j !== i && isPrefix(outer, target))
+    if (inner !== undefined) {
+      return Option.some(`overlapping write targets "${format(outer)}" and "${format(inner)}"`)
+    }
+  }
+  return Option.none()
+}
 
 /** Throws, naming `schema`'s role, where the step's whole check could not walk it: binding declines it by name. */
 const declineUnwalkable = (role: string, schema: Option.Option<Schema.Top>): void => {
@@ -84,6 +112,10 @@ export const assemble = <
     throw new Error(
       '[metakit] Transition.assemble: a transition must carry a state Schema or a carried owner so its step checks its state',
     )
+  }
+  const targetProblem = writeTargetsProblem(parts.writes.map(write => write.target))
+  if (Option.isSome(targetProblem)) {
+    throw new Error(`[metakit] Transition.assemble: ${targetProblem.value}`)
   }
   // Each Schema the step reads is frozen as it is taken, so the checks it passed stay its checks.
   for (const schema of [

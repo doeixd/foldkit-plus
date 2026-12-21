@@ -6,13 +6,18 @@
  * independently addressable and every field check is kept. `machineEach.ts`
  * lifts the rest.
  */
-import { Option, Schema, SchemaAST } from 'effect'
+import { Option, Result, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
+import { checkOf } from './checkOf.js'
 import type { Keyed, KeyedBy } from './keyedList.js'
 import * as Node from './node.js'
 import { makeOp } from './ops/rec.js'
 import * as Path from './path.js'
 import { readForms } from './pathSchema.js'
+import { Segment } from './storedPath.js'
+import type { Accepts, Keeps } from './transitionShape.js'
+import { Check } from './valueCheck.js'
+import { checkerOf, type WholeCheck, WholeFailure } from './wholeCheck.js'
 
 /** What `Machine.each` accepts as its list: a path to a keyed list in a parent state, or a keyed list Schema for a state member. */
 export type EachTarget = Path.Path<never, ReadonlyArray<unknown>> | Schema.Top
@@ -100,6 +105,46 @@ export const keyPropertyOf = (
   return found === undefined ? Option.none() : Option.some(found)
 }
 
+const sortFields = <F extends { readonly name: string }>(
+  fields: ReadonlyArray<F>,
+): ReadonlyArray<F> => [...fields].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+
+const guideSchemaOf = (check: Check): Schema.Top => {
+  switch (check._tag) {
+    case 'Struct':
+      return Schema.Struct(
+        Object.fromEntries(
+          check.fields.map(field => [
+            field.name,
+            field.optional
+              ? Schema.optionalKey(guideSchemaOf(field.check))
+              : guideSchemaOf(field.check),
+          ]),
+        ),
+      )
+    case 'Anything':
+    case 'Literals':
+    case 'Number':
+    case 'Text':
+    case 'List':
+    case 'Union':
+    case 'Option':
+    case 'Set':
+    case 'Tested':
+      return Schema.Unknown
+    default:
+      return check satisfies never
+  }
+}
+
+const underField = (name: string, failure: WholeFailure): WholeFailure =>
+  WholeFailure.$match(failure, {
+    Invalid: ({ at }) => WholeFailure.Invalid({ at: [Segment.Field({ name }), ...at] }),
+    Unreadable: ({ at, kind }) =>
+      WholeFailure.Unreadable({ at: [Segment.Field({ name }), ...at], kind }),
+    Unavailable: () => failure,
+  })
+
 /**
  * The child's input with the key field added: every field and every check of
  * the child's input struct kept, and the key checked by the element's Schema.
@@ -107,11 +152,16 @@ export const keyPropertyOf = (
  * no fields to add the key beside, and is refused where `each` is called.
  * Where the child's input already declares a field named `key`, the key goes
  * beside the child's whole input, under `input` (`nested`), so neither field
- * overwrites the other (`KeyedInput`).
+ * overwrites the other (`KeyedInput`). Where the child carries recorded input
+ * admission without a live Schema (a loaded transition), the placed admission
+ * is projected onto the keyed input and read once, keeping `schema: None` so
+ * later binding or lifting preserves the recorded checks.
  */
 export const placedInputSchema = (
   transition: {
     readonly inputSchema: Option.Option<Schema.Codec<unknown, unknown, unknown, unknown>>
+    readonly accepts: Accepts
+    readonly keeps: Keeps
   },
   key: string,
   keyAst: SchemaAST.AST,
@@ -119,15 +169,81 @@ export const placedInputSchema = (
 ): {
   readonly schema: Option.Option<Schema.Codec<unknown, unknown, unknown, unknown>>
   readonly nested: boolean
+  readonly recorded?: {
+    readonly accepts: Check
+    readonly keeps: Option.Option<WholeCheck>
+  }
 } => {
-  const keyField = Schema.make(keyAst)
+  const keyField = Schema.make<Schema.Top>(keyAst)
   const { inputSchema } = transition
   if (Option.isNone(inputSchema)) {
+    const childInput = transition.accepts.input
+    if (childInput._tag === 'Anything' && Option.isNone(transition.keeps.input)) {
+      return {
+        schema: Option.some(
+          Schema.Struct({ [key]: keyField }) as Schema.Codec<unknown, unknown, unknown, unknown>,
+        ),
+        nested: false,
+      }
+    }
+    if (childInput._tag !== 'Struct') {
+      throw new Error(
+        `[metakit] Machine.each: the input of transition "${tag}" is not a plain struct, so the key "${key}" cannot be added beside its fields; give it a Schema.Struct input, with any checks on the struct.`,
+      )
+    }
+    const keyCheck = checkOf(keyField)
+    const nested = childInput.fields.some(field => field.name === key)
+    const childGuideFields: Record<string, Schema.Top> = Object.fromEntries(
+      childInput.fields.map(field => [
+        field.name,
+        field.optional
+          ? Schema.optionalKey(guideSchemaOf(field.check))
+          : guideSchemaOf(field.check),
+      ]),
+    )
+    if (nested) {
+      const outerChecker = checkerOf(
+        Schema.Struct({ [key]: keyField, input: Schema.Struct(childGuideFields) }),
+      )
+      const placedAccepts = Check.Struct({
+        fields: sortFields([
+          { name: key, check: keyCheck, optional: false },
+          { name: 'input', check: childInput, optional: false },
+        ]),
+      })
+      const placedKeeps: Option.Option<WholeCheck> = Option.some(value => {
+        const outer = outerChecker(value)
+        if (Result.isFailure(outer)) return outer
+        if (Option.isNone(transition.keeps.input)) return outer
+        const copied = outer.success as Readonly<Record<string, unknown>>
+        const inner = transition.keeps.input.value(copied.input)
+        if (Result.isFailure(inner)) return Result.fail(underField('input', inner.failure))
+        return inner.success === copied.input
+          ? outer
+          : Result.succeed({ ...copied, input: inner.success })
+      })
+      return {
+        schema: Option.none(),
+        nested: true,
+        recorded: { accepts: placedAccepts, keeps: placedKeeps },
+      }
+    }
+    const outerChecker = checkerOf(Schema.Struct({ ...childGuideFields, [key]: keyField }))
+    const placedAccepts = Check.Struct({
+      fields: sortFields([...childInput.fields, { name: key, check: keyCheck, optional: false }]),
+    })
+    const placedKeeps: Option.Option<WholeCheck> = Option.some(value => {
+      const outer = outerChecker(value)
+      if (Result.isFailure(outer)) return outer
+      if (Option.isNone(transition.keeps.input)) return outer
+      const inner = transition.keeps.input.value(stripKey(outer.success, key))
+      if (Result.isFailure(inner)) return inner
+      return outer
+    })
     return {
-      schema: Option.some(
-        Schema.Struct({ [key]: keyField }) as Schema.Codec<unknown, unknown, unknown, unknown>,
-      ),
+      schema: Option.none(),
       nested: false,
+      recorded: { accepts: placedAccepts, keeps: placedKeeps },
     }
   }
   const childSchema = inputSchema.value

@@ -324,6 +324,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'can.ts review fixes (H1-H2, M1-M4): shared read-once `affordances` walk (`copyWalk.withReading`), own-data `options.foreign`/`rewritePolicy` helpers, and `lookupPartial` refusal propagation only change behavior on hostile/unreadable inputs outside `covers`; kept proofs are over `covers` and well-formed options: no stored answer changes',
       },
+      {
+        version: '+prove@8 1',
+        hash: 'e2a6183d56c65091d6267487de2b8df2daa02392f6d65b73eb722a8b9d91ec22',
+        unchanged:
+          'Wave 1 Codex fixes (H1-H4, M1): `transitionAssemble` enforces `writeTargetsProblem` and `transitionPreserve` keeps recorded admission on schema-less loaded transitions across `lift`/`each`/`insideState`/`withStateSchema`; Schema-backed well-formed transitions prove identically',
+      },
     ],
   },
   {
@@ -509,6 +515,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'can.ts review fixes (M1-M2): `ops/lawsForeign.ts` and `ops/rewritePolicy.ts` read foreign entries via `copyWalk.foreignEntry`; well-formed foreign tables behave identically and lowered JS output is unchanged',
       },
+      {
+        version: '2,3,2,3,2 metakit/lowered@2 metakit/lowered-structured@1 3',
+        hash: '62bbdaffcdf793194c30c911cb02307a3746591f8c86592ac2c5375bb0ccc4bb',
+        unchanged:
+          'Wave 1 Codex fixes (H1-H4): `transitionAssemble` write-target enforcement and `transitionPreserve` recorded-admission preservation leave lowered JS output over Schema-backed transitions unchanged',
+      },
     ],
   },
   {
@@ -662,6 +674,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'f986c60a701f8f100bf64fd8de8f1c3ca73a3fe872f1d57aeb4e729fd3df33b0',
         unchanged:
           'can.ts review fixes (H1-H2, M1-M4): reader-option hardening in `copyWalk.ts` and `lookupPartial` refusal propagation on hostile/unreadable inputs outside `covers` do not change SQL lowering',
+      },
+      {
+        version: '2,2,2 2',
+        hash: '4d2cd2e8d79f6b9422d9987aa9999f0641d2d9bfdab1b48b60f78058874a39d2',
+        unchanged:
+          'Wave 1 Codex fixes (H1-H4): `transitionAssemble` write-target enforcement and `transitionPreserve` recorded-admission preservation do not change SQL lowering',
       },
     ],
   },
@@ -865,6 +883,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'afb04f07b5306d0ffad9802582131f2edf19c31224edda8775b00a63390bd382',
         unchanged:
           'can.ts review fixes (H1-H2, M1-M4): reader-option hardening in `copyWalk.ts` and `lookupPartial` refusal propagation on hostile/unreadable inputs outside `covers` do not change the write-check pass',
+      },
+      {
+        version: '2',
+        hash: 'd7ce810183438cff5ff7ae2566546c6f1540bceddc7c912d0e8c4683f63d3112',
+        unchanged:
+          'Wave 1 Codex fixes (H1-H4): `transitionAssemble` write-target enforcement and `transitionPreserve` recorded-admission preservation do not change the write-check pass',
       },
     ],
   },

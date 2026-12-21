@@ -55,6 +55,7 @@ import {
   type RowOfTarget,
 } from './machineEachInput.js'
 import { assemble } from './transitionAssemble.js'
+import { hasRecordedOwners, preserveAdmission } from './transitionPreserve.js'
 import { of as footprint, readPaths } from './footprint.js'
 import type * as Transition from './transitionShape.js'
 import { stepWith } from './transitionStep.js'
@@ -129,7 +130,8 @@ const liftEachTransition = <Outer, Child, K extends string>(
   transition: Transition.Transition<Child, unknown, unknown, unknown>,
   tag: string,
 ): Transition.Transition<Outer, unknown, unknown, unknown> => {
-  const { schema: inputSchema, nested } = placedInputSchema(transition, key, keyAst, tag)
+  const placedInput = placedInputSchema(transition, key, keyAst, tag)
+  const { schema: inputSchema, nested } = placedInput
   const listNode = Node.Path({
     segments: ['state', ...list.segments],
     ast: list.ast,
@@ -250,14 +252,17 @@ const liftEachTransition = <Outer, Child, K extends string>(
     : { plan: undefined, packedValue: undefined }
   const patched = plan !== undefined ? eachPatchFold(plan, fieldHolds) : patchFold
   // The child's Schemas are kept at the row it writes, unless each is the list's own row
-  // Schema, which the parent's check already keeps there.
+  // Schema, which the parent's check already keeps there (and the child carries no recorded-only owners).
   const rowAstOfList = Option.flatMap(list.ast, elementAstOfList)
+  const liveOwners = [
+    ...Option.toArray(transition.stateSchema),
+    ...transition.carried.map(owner => (owner.at.length === 0 ? owner.schema : undefined)),
+  ]
   const parentKeeps =
     Option.isSome(rootOf(list)) &&
-    [
-      ...Option.toArray(transition.stateSchema),
-      ...transition.carried.map(owner => (owner.at.length === 0 ? owner.schema : undefined)),
-    ].every(schema => schema !== undefined && Option.contains(rowAstOfList, schema.ast))
+    !hasRecordedOwners(transition) &&
+    liveOwners.length > 0 &&
+    liveOwners.every(schema => schema !== undefined && Option.contains(rowAstOfList, schema.ast))
   const fold = parentKeeps
     ? patched
     : Option.match(transition.keeps.written, {
@@ -282,7 +287,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
           },
         ]
 
-  return assemble<Outer, unknown, unknown, unknown>({
+  const base = assemble<Outer, unknown, unknown, unknown>({
     stateSchema: Option.map(
       rootOf(list),
       // cast: the list path's root Schema describes its outer state
@@ -305,6 +310,10 @@ const liftEachTransition = <Outer, Child, K extends string>(
     writes,
     emits,
     ensures: Option.none(),
+  })
+  return preserveAdmission(transition, base, {
+    keepState: false,
+    ...(placedInput.recorded === undefined ? {} : { input: placedInput.recorded }),
   })
 }
 

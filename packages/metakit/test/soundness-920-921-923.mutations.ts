@@ -41,7 +41,7 @@ export default [
     edits: [
       {
         file: load,
-        find: '  if (definition.keeps.length === 0) return Result.fail(new MissingAdmission())\n',
+        find: '  if (kept.length === 0) return Result.fail(new MissingAdmission())\n',
         replace: '',
       },
     ],
@@ -109,8 +109,8 @@ export default [
     edits: [
       {
         file: machineTypes,
-        find: '    Option.isSome(arm.inputSchema) && Option.isSome(arm.suppliedSchema)',
-        replace: '    true',
+        find: '  const assembled = preserveAdmission(arm, base)',
+        replace: '  const assembled = base',
       },
     ],
     tests,
