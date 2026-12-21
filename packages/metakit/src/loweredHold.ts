@@ -154,7 +154,9 @@ export const positioned = (kept: unknown): unknown => {
  * What a write of `null` stores where `plan` says the place holds absence: the
  * absence the place holds already where admitted, else what `write` says
  * (`ABSENT` for a key left out). The Effect-free mirror of
- * `absenceShape.heldAbsence`, held to it by `test/hold-absence.test.ts`.
+ * `absenceShape.heldAbsence`: a second copy of that rule, kept in step with it
+ * only by the tests that compare the compiled step with the reference on every
+ * small input, not by a direct test of the two functions.
  */
 const absenceHeld = (
   plan: Extract<Plan, { readonly _tag: 'Absence' }>,
