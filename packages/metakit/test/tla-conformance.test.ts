@@ -10,13 +10,13 @@
  *
  * Run TS implementation mutants: `pnpm mutate packages/metakit/test/tla-conformance.mutations.ts`
  */
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { Effect, Result, Schema } from 'effect'
+import { Effect, Option, Result, Schema } from 'effect'
+import { KeyValueStore } from 'effect/persistence'
 import { check, parseConfig, type Value } from 'tla'
 import { describe, expect, it } from 'vitest'
 import * as Artifact from '../src/artifact.js'
 import * as Fn from '../src/fn.js'
+import * as Machine from '../src/machine.js'
 import * as Eq from '../src/ops/eq.js'
 import * as Num from '../src/ops/num.js'
 import * as Ord from '../src/ops/ord.js'
@@ -24,10 +24,7 @@ import * as Path from '../src/path.js'
 import * as Prove from '../src/prove.js'
 import * as Transition from '../src/transition.js'
 import * as Verdict from '../src/verdict.js'
-
-const tlaDir = join(import.meta.dirname, 'tla')
-
-const readTla = (name: string): string => readFileSync(join(tlaDir, name), 'utf8')
+import { readTla, stateGraph, type TlaState } from './tla/stateGraph.js'
 
 type StepOutcomeClass =
   | 'Input'
@@ -161,109 +158,263 @@ describe('W12 item 81 Bridge A: bidirectional TLA+ model conformance against liv
     // Bridge A non-vacuity requirement: every declared outcome class must occur >= 1 time.
     expect([...coveredOutcomes].sort()).toEqual([...ALL_STEP_OUTCOMES].sort())
   })
+})
 
-  it('EvidenceCache.tla matches live Prove.fn + EvidenceStore across caller-mutation traces', async () => {
-    const fn = Fn.params({ x: Schema.Int })
-      .returns(Schema.Int)
-      .ensures(({ result }) => Ord.gte(result, 0))
-      .body(({ x }) => x)
-    const p = Path.from(fn.paramsSchema)
-    const xGe0Fact = Prove.assume(Ord.gte(p.x, 0), 'declared', 'x >= 0')
+// ---------------------------------------------------------------------------
+// EvidenceCache.tla. Each proof entry point that keeps evidence is a subject;
+// the model's states and actions are the same for all of them.
 
-    // Extract TLC's reachable EvidenceCache.tla graph and verify every RunPending
-    // transition preserves NoPoisonedCache and NoUnsoundProof.
-    const runTransitions: Array<{
-      readonly subjectKey: string
-      readonly execFacts: string
-      readonly configFacts: string
-      readonly cacheNoneAfter: string
-      readonly cacheXGe0After: string
-      readonly servedUnsound: boolean
-    }> = []
+/** The model actions a caller can take through the public API. */
+const boundActions = [
+  'BuildRequest',
+  'CallerMutatesOptions',
+  'RunPending',
+  'QueryUnrestricted',
+] as const
+type BoundAction = (typeof boundActions)[number]
 
-    const result = await check({
-      source: readTla('EvidenceCache.tla'),
-      config: parseConfig(readTla('EvidenceCache.cfg')),
-      seed: 1n,
-      workers: 1,
-      stateGraph: {
-        addInitialState: () => {},
-        addStep: (from, to, action) => {
-          if (action?.name !== 'RunPending') return
-          const before = from.getRecord()
-          const after = to.getRecord()
-          runTransitions.push({
-            subjectKey: String(before['pendingSubjectKey']),
-            execFacts: String(before['pendingExecFacts']),
-            configFacts: String(before['configFacts']),
-            cacheNoneAfter: String(after['cacheNone']),
-            cacheXGe0After: String(after['cacheXGe0']),
-            servedUnsound: after['servedUnsound'] === true,
-          })
-        },
-      },
-      readFile: () => undefined,
-      writeFile: () => {},
-      makeDirectory: () => {},
+/**
+ * The model's actions no public call makes: nothing bumps a prover's or an
+ * evaluator's version, and a kept `True` is served without proving again, so
+ * no live refutation of its key can arrive.
+ */
+const unboundActions = ['VersionBump', 'LiveRefutation']
+
+type Fact = NonNullable<Prove.ProveOptions['facts']>[number]
+type FactsName = 'none' | 'xGe0'
+
+interface CacheState {
+  readonly config: FactsName
+  /** The facts a built request holds: what its key says and what it proves with. */
+  readonly pending: { readonly subject: FactsName; readonly exec: FactsName } | null
+  readonly kept: Readonly<Record<FactsName, boolean>>
+}
+
+interface Answer {
+  readonly proved: boolean
+  /** Whether a kept proof was read, not made. */
+  readonly reused: boolean
+}
+
+interface Request {
+  facts: Array<Fact>
+  readonly timeoutMs: number
+}
+
+type Run = Effect.Effect<boolean, Prove.SolverUnavailableError>
+
+interface Subject {
+  readonly name: string
+  readonly fact: Fact
+  /** Builds the deferred proof of `request`; it answers whether it was proved. */
+  readonly build: (request: Request) => Run
+}
+
+const fnSubject = (): Subject => {
+  const fn = Fn.params({ x: Schema.Int })
+    .returns(Schema.Int)
+    .ensures(({ result }) => Ord.gte(result, 0))
+    .body(({ x }) => x)
+  return {
+    name: 'Prove.fn',
+    fact: Prove.assume(Ord.gte(Path.from(fn.paramsSchema).x, 0), 'declared', 'x >= 0'),
+    build: request => Effect.map(Prove.fn(fn, request), Verdict.isTrue),
+  }
+}
+
+const machineSubject = (): Subject => {
+  const State = Schema.Struct({ x: Schema.Int })
+  const machine = Machine.make({
+    state: State,
+    transitions: {
+      Keep: Transition.make({
+        state: State,
+        input: Schema.Struct({}),
+        apply: ({ state }) => [Transition.set(state.x, state.x)],
+        ensures: ({ next }) => Ord.gte(next.x, 0),
+      }),
+    },
+  })
+  return {
+    name: 'Prove.machine',
+    fact: Prove.assume(
+      Ord.gte(Path.from(Schema.Struct({ state: State })).state.x, 0),
+      'declared',
+      'x >= 0',
+    ),
+    build: request =>
+      Effect.map(Prove.machine(machine, request), report => report.entries[0]!.status === 'proved'),
+  }
+}
+
+/** An evidence store a test can see the reads of. */
+const watchedStore = () => {
+  const kept = new Map<string, string>()
+  let reused = false
+  const store = KeyValueStore.makeStringOnly({
+    get: key =>
+      Effect.sync(() => {
+        const value = kept.get(key)
+        if (value !== undefined) reused = true
+        return value
+      }),
+    set: (key, value) => Effect.sync(() => void kept.set(key, value)),
+    remove: key => Effect.sync(() => void kept.delete(key)),
+    clear: Effect.sync(() => kept.clear()),
+    size: Effect.sync(() => kept.size),
+    keys: Effect.sync(() => [...kept.keys()]),
+  })
+  const run = (proof: Run): Effect.Effect<Answer, Prove.SolverUnavailableError> =>
+    Effect.suspend(() => {
+      reused = false
+      return Effect.map(proof, proved => ({ proved, reused })).pipe(
+        Effect.provideService(Artifact.EvidenceStore, store),
+      )
     })
+  return run
+}
 
-    expect(result.status).toBe('success')
-    expect(runTransitions.length).toBeGreaterThan(0)
+/** One run of a subject against a store of its own. */
+const cacheWorld = (subject: Subject) => {
+  const run = watchedStore()
+  const factsOf = (name: FactsName) => (name === 'xGe0' ? [subject.fact] : [])
+  const request: Request = { facts: factsOf('none'), timeoutMs: 5_000 }
+  let config: FactsName = 'none'
+  let pending = Option.none<Run>()
 
-    // Deduplicate TLC's reachable (initialFacts, postBuildMutatedFacts) pairs —
-    // covering all 4 combinations: None->None, None->XGe0, XGe0->None, XGe0->XGe0.
-    const scenarios = new Map<
-      string,
-      { readonly initial: 'None' | 'XGe0'; readonly mutatedTo: 'None' | 'XGe0' }
-    >()
-    for (const step of runTransitions) {
-      expect(step.servedUnsound).toBe(false)
-      expect(step.cacheNoneAfter).not.toBe('true')
-      expect(step.subjectKey).toBe(step.execFacts)
-      const initial = step.subjectKey === 'xGe0' ? 'XGe0' : 'None'
-      const mutatedTo = step.configFacts === 'xGe0' ? 'XGe0' : 'None'
-      scenarios.set(`${initial}->${mutatedTo}`, { initial, mutatedTo })
-    }
-    expect(scenarios.size).toBe(4)
+  const perform: Readonly<Record<BoundAction, Effect.Effect<Option.Option<Answer>, unknown>>> = {
+    BuildRequest: Effect.sync(() => {
+      pending = Option.some(subject.build(request))
+      return Option.none()
+    }),
+    CallerMutatesOptions: Effect.sync(() => {
+      config = config === 'none' ? 'xGe0' : 'none'
+      // Both ways a caller can reach a request it has handed over: the array, then the property.
+      request.facts.length = 0
+      request.facts.push(...factsOf(config))
+      request.facts = factsOf(config)
+      return Option.none()
+    }),
+    RunPending: Effect.suspend(() => {
+      const built = Option.getOrThrow(pending)
+      pending = Option.none()
+      return Effect.map(run(built), Option.some)
+    }),
+    QueryUnrestricted: Effect.map(run(subject.build({ facts: [], timeoutMs: 5_000 })), Option.some),
+  }
 
-    const coveredOutcomes = new Set<string>()
-    for (const { initial, mutatedTo } of scenarios.values()) {
-      const factsArray: Array<Prove.ProveFact<{ readonly x: number }>> =
-        initial === 'XGe0' ? [xGe0Fact] : []
-      const options = { facts: factsArray, timeoutMs: 5_000 }
+  /** What is kept under each key, read by asking for it. The unproved key is asked first: its miss keeps nothing. */
+  const kept = Effect.gen(function* () {
+    const none = yield* run(subject.build({ facts: [], timeoutMs: 5_000 }))
+    const xGe0 = yield* run(subject.build({ facts: factsOf('xGe0'), timeoutMs: 5_000 }))
+    return { none: none.reused, xGe0: xGe0.reused }
+  })
 
-      // BuildRequest: construct deferred Prove.fn effect.
-      const deferred = Prove.fn(fn, options)
+  return { perform, kept }
+}
 
-      // CallerMutatesOptions: mutate caller array & property before execution.
-      if (mutatedTo === 'XGe0') {
-        factsArray.length = 0
-        factsArray.push(xGe0Fact)
-      } else {
-        factsArray.length = 0
-      }
-      options.facts = mutatedTo === 'XGe0' ? [xGe0Fact] : []
+const factsNamed = (value: unknown): FactsName => {
+  if (value === 'none' || value === 'xGe0') return value
+  throw new Error(`unmapped facts ${String(value)}`)
+}
 
-      // RunPending + QueryUnrestricted against one shared EvidenceStore.
-      const [first, unrestricted, withFactAgain] = await Effect.runPromise(
-        Effect.all([
-          deferred,
-          Prove.fn(fn, { timeoutMs: 5_000 }),
-          Prove.fn(fn, { facts: [xGe0Fact], timeoutMs: 5_000 }),
-        ]).pipe(Effect.provide(Artifact.EvidenceStore.layerMemory)),
+const cacheStateOf = (state: TlaState): CacheState => ({
+  config: factsNamed(state['configFacts']),
+  pending:
+    state['pendingBuilt'] === true
+      ? {
+          subject: factsNamed(state['pendingSubjectKey']),
+          exec: factsNamed(state['pendingExecFacts']),
+        }
+      : null,
+  kept: { none: state['cacheNone'] === 'true', xGe0: state['cacheXGe0'] === 'true' },
+})
+
+const isBound = (action: string): action is BoundAction =>
+  boundActions.some(bound => bound === action)
+
+describe('W12 item 81 Bridge A: EvidenceCache.tla against the provers that keep evidence', () => {
+  it.each([fnSubject(), machineSubject()])(
+    '$name answers and keeps as the model does from every reachable state',
+    async subject => {
+      expect(readTla('EvidenceCache.cfg')).toContain('NoUnsoundProof')
+      const graph = await stateGraph('EvidenceCache')
+      expect([...new Set(graph.steps.map(step => step.action))].sort()).toEqual(
+        // `QueryUnrestricted` is never enabled in a model that keeps its invariants.
+        ['BuildRequest', 'CallerMutatesOptions', 'RunPending', ...unboundActions].sort(),
       )
 
-      // Exact bidirectional match with EvidenceCache.tla:
-      // 1. Deferred run observes `initial` (NOT `mutatedTo`): True iff initial === 'XGe0'.
-      expect(Verdict.isTrue(first), `${initial}->${mutatedTo} deferred`).toBe(initial === 'XGe0')
-      // 2. NoPoisonedCache / NoUnsoundProof: unrestricted query is NEVER True.
-      expect(Verdict.isTrue(unrestricted), `${initial}->${mutatedTo} unrestricted`).toBe(false)
-      // 3. Genuine XGe0 query proves True.
-      expect(Verdict.isTrue(withFactAgain), `${initial}->${mutatedTo} xGe0`).toBe(true)
+      const successors = new Map<string, Map<BoundAction, CacheState>>()
+      for (const { from, action, to } of graph.steps) {
+        expect([to['servedUnsound'], to['servedStale']]).toEqual([false, false])
+        if (!isBound(action)) continue
+        const at = JSON.stringify(cacheStateOf(from))
+        const found = successors.get(at) ?? new Map<BoundAction, CacheState>()
+        const next = cacheStateOf(to)
+        const earlier = found.get(action)
+        if (earlier !== undefined) expect(next, `${action} from ${at} is one step`).toEqual(earlier)
+        successors.set(at, found.set(action, next))
+      }
 
-      coveredOutcomes.add(`${initial}->${mutatedTo}:${Verdict.isTrue(first)}`)
-    }
+      const initial = JSON.stringify(cacheStateOf(graph.initial[0]!))
+      const paths = new Map<string, ReadonlyArray<BoundAction>>([[initial, []]])
+      const states = new Map<string, CacheState>([[initial, cacheStateOf(graph.initial[0]!)]])
+      for (const [key] of states) {
+        for (const [action, next] of successors.get(key) ?? []) {
+          const to = JSON.stringify(next)
+          if (states.has(to)) continue
+          states.set(to, next)
+          paths.set(to, [...paths.get(key)!, action])
+        }
+      }
+      // Two facts in the options, no request or one of two, and the XGe0 proof kept or not.
+      expect(states.size).toBe(12)
 
-    expect(coveredOutcomes.size).toBe(4)
-  })
+      const covered = new Set<string>()
+      for (const [key, pre] of states) {
+        const enabled = successors.get(key) ?? new Map<BoundAction, CacheState>()
+        for (const action of boundActions) {
+          const next = enabled.get(action)
+          // The harness can take no step the model disables, except to ask a query.
+          if (next === undefined && action !== 'QueryUnrestricted') continue
+          const [answer, kept] = await Effect.runPromise(
+            Effect.gen(function* () {
+              const world = cacheWorld(subject)
+              for (const step of paths.get(key)!) yield* world.perform[step]
+              const answer = yield* world.perform[action]
+              return [answer, yield* world.kept] as const
+            }),
+          )
+          const expected: Option.Option<Answer> =
+            action === 'QueryUnrestricted'
+              ? Option.some({ proved: false, reused: false })
+              : action === 'RunPending'
+                ? Option.some({
+                    proved: next!.kept[pre.pending!.subject],
+                    reused: pre.kept[pre.pending!.subject],
+                  })
+                : Option.none()
+          expect(answer, `${action} from ${key}`).toEqual(expected)
+          expect(kept, `kept after ${action} from ${key}`).toEqual((next ?? pre).kept)
+          covered.add(
+            `${action}:${Option.match(answer, {
+              onNone: () => 'no answer',
+              onSome: a => `${a.proved ? 'proved' : 'unproved'} ${a.reused ? 'reused' : 'fresh'}`,
+            })}`,
+          )
+        }
+      }
+      expect([...covered].sort()).toEqual(
+        [
+          'BuildRequest:no answer',
+          'CallerMutatesOptions:no answer',
+          'QueryUnrestricted:unproved fresh',
+          'RunPending:proved fresh',
+          'RunPending:proved reused',
+          'RunPending:unproved fresh',
+        ].sort(),
+      )
+    },
+    120_000,
+  )
 })
