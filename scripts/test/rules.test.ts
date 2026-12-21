@@ -5,8 +5,16 @@
  * lint, the commit message, the scoping and the quarantine) fails on a planted
  * violation.
  */
-import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
@@ -23,8 +31,9 @@ import {
   rulesOf,
   verdict,
 } from '../rules.mjs'
-import { findingsOf, otherChange } from '../rules-attribute.mjs'
+import { outsideTree, whose as attributed } from '../rules-attribute.mjs'
 import { CI_ONLY, REVIEW_ONLY, rules } from '../rules-table.mjs'
+import { homeOf, mirror, pathsIndex, stagedIndex, treeOf, withoutGit } from '../rules-tree.mjs'
 
 const read = (path: string) => readFileSync(join(root, path), 'utf8').replaceAll('\r\n', '\n')
 
@@ -211,14 +220,15 @@ describe('whose failure it is: this commit, or another session’s uncommitted c
     foreign: ReadonlyArray<string>,
     files?: ReadonlyArray<string>,
     exported: Readonly<Record<string, ReadonlyArray<string>>> = {},
-  ) => {
-    const sets = { committed: new Set([ours]), foreign: new Set(foreign) }
-    const exporters = (_: string, name: string) => exported[name] ?? []
-    return otherChange({
-      findings: findingsOf({ name, output, files, exporters, ...sets }),
-      ...sets,
+  ) =>
+    attributed({
+      name,
+      output,
+      files,
+      committed: new Set([ours]),
+      foreign: new Set(foreign),
+      exporters: (_: string, name: string) => exported[name] ?? [],
     })
-  }
 
   test.each([
     ['an export only their file declares is theirs', { sameLawAnswer: [theirs] }, [theirs]],
@@ -535,7 +545,197 @@ describe('a commit with nothing staged, and a change of thousands of files', () 
   test('the format check takes its paths apart from its command', () => {
     const files = Array.from({ length: 2500 }, (_, at) => file(`docs/zz/m${at}.json`))
     const format = plan({ files }).steps.find(step => step.name === 'format')!
-    expect(format.command).toEqual(['npx', 'oxfmt', '--check'])
+    expect(format.command).toEqual(['node', join(root, 'node_modules/oxfmt/bin/oxfmt'), '--check'])
     expect(format.paths).toHaveLength(2500)
+  })
+})
+
+describe('a commit is judged on its own tree (#918)', () => {
+  // The test's own git, and what the gate's functions are given: under the
+  // pre-commit hook Git exports GIT_DIR and GIT_INDEX_FILE, so they get
+  // variables pointing at nothing, which they must not follow.
+  const env = withoutGit(process.env)
+  const hostile = { ...env, GIT_DIR: join(tmpdir(), 'no-such-git'), GIT_INDEX_FILE: 'no-index' }
+  const git = (repo: string, ...args: ReadonlyArray<string>) =>
+    execFileSync(
+      'git',
+      [
+        '-c',
+        'user.name=t',
+        '-c',
+        'user.email=t@t',
+        '-c',
+        'commit.gpgsign=false',
+        '-c',
+        'core.hooksPath=',
+        ...args,
+      ],
+      { cwd: repo, encoding: 'utf8', env },
+    ).trim()
+  /** A repository whose HEAD holds a.txt and b.txt, both "ok". */
+  const repository = () => {
+    const repo = mkdtempSync(join(tmpdir(), 'rules-tree-'))
+    git(repo, 'init', '-q')
+    writeFileSync(join(repo, 'a.txt'), 'ok')
+    writeFileSync(join(repo, 'b.txt'), 'ok')
+    git(repo, 'add', 'a.txt', 'b.txt')
+    git(repo, 'commit', '-q', '-m', 'base')
+    return repo
+  }
+  // A check that fails on a red b.txt in the folder it runs in.
+  const red = (dir: string) =>
+    spawnSync(
+      process.execPath,
+      ['-e', "process.exit(require('fs').readFileSync('b.txt', 'utf8').includes('RED') ? 1 : 0)"],
+      { cwd: dir, env },
+    ).status
+  /** The check's status and a.txt, run in a mirror of what `index` holds. */
+  const judged = (repo: string, index: string) => {
+    const tree = treeOf({ root: repo, env: hostile, index })
+    const held = mirror({ root: repo, env: hostile, home: '.', tree })
+    try {
+      return [red(held.dir), readFileSync(join(held.dir, 'a.txt'), 'utf8')]
+    } finally {
+      held.release()
+    }
+  }
+
+  test('a red uncommitted file elsewhere does not fail the commit; the same file staged does', () => {
+    const repo = repository()
+    try {
+      writeFileSync(join(repo, 'a.txt'), 'ours')
+      writeFileSync(join(repo, 'b.txt'), 'RED')
+      // The working tree is red: a check run in place fails.
+      expect(red(repo)).toBe(1)
+      // `--files a.txt`: HEAD with a.txt as the working tree holds it.
+      const mine = pathsIndex({ root: repo, env: hostile, paths: ['a.txt'] })
+      expect(judged(repo, mine)).toEqual([0, 'ours'])
+      // The recipe's form: GIT_INDEX_FILE names the commit's index.
+      expect(stagedIndex({ root: repo, env: { ...env, GIT_INDEX_FILE: mine } })).toBe(mine)
+      const both = pathsIndex({ root: repo, env: hostile, paths: ['a.txt', 'b.txt'] })
+      expect(judged(repo, both)).toEqual([1, 'ours'])
+      // A hook's commit: what is staged, nothing else.
+      git(repo, 'add', 'b.txt')
+      expect(judged(repo, stagedIndex({ root: repo, env }))).toEqual([1, 'ok'])
+      expect(judged(repo, mine)).toEqual([0, 'ours'])
+      // Nothing the gate did reached the working tree or the shared index.
+      expect(readFileSync(join(repo, 'b.txt'), 'utf8')).toBe('RED')
+      expect(git(repo, 'diff', '--cached', '--name-only')).toBe('b.txt')
+      expect(git(repo, 'diff', '--name-only')).toBe('a.txt')
+    } finally {
+      rmSync(repo, { recursive: true, force: true })
+    }
+  })
+
+  test('a mirror is the commit’s tree each run, its git reads it, and two runs at once take two', () => {
+    const repo = repository()
+    try {
+      writeFileSync(join(repo, 'a.txt'), 'ours')
+      const tree = treeOf({
+        root: repo,
+        env: hostile,
+        index: pathsIndex({ root: repo, env: hostile, paths: ['a.txt'] }),
+      })
+      const first = mirror({ root: repo, env: hostile, home: '.', tree })
+      writeFileSync(join(first.dir, 'left-behind.txt'), 'x')
+      writeFileSync(join(first.dir, 'a.txt'), 'changed by a check')
+      const second = mirror({ root: repo, env: hostile, home: '.', tree })
+      expect(second.dir).not.toBe(first.dir)
+      second.release()
+      first.release()
+      const again = mirror({ root: repo, env: hostile, home: '.', tree })
+      try {
+        expect(again.dir).toBe(first.dir)
+        expect(existsSync(join(again.dir, 'left-behind.txt'))).toBe(false)
+        expect(readFileSync(join(again.dir, 'a.txt'), 'utf8')).toBe('ours')
+        const inMirror = (...args: ReadonlyArray<string>) =>
+          execFileSync('git', args, { cwd: again.dir, env: again.env, encoding: 'utf8' }).trim()
+        expect(inMirror('ls-files')).toBe('a.txt\nb.txt')
+        // The commit changes a.txt from HEAD; the folder is exactly the commit, nothing beside it.
+        expect(inMirror('status', '--porcelain', '--untracked-files=all')).toBe('M  a.txt')
+      } finally {
+        again.release()
+      }
+    } finally {
+      rmSync(repo, { recursive: true, force: true })
+    }
+  })
+
+  test('a slot whose run is gone is taken again', () => {
+    const repo = repository()
+    try {
+      const store = join(repo, git(repo, 'rev-parse', '--git-path', 'rules-tree'))
+      mkdirSync(join(store, 'root-0.lock'), { recursive: true })
+      // A pid no process has: Windows and Linux hand out far smaller ones.
+      writeFileSync(join(store, 'root-0.lock', 'pid'), '2147483646')
+      const tree = git(repo, 'rev-parse', 'HEAD^{tree}')
+      const held = mirror({ root: repo, env: hostile, home: '.', tree })
+      held.release()
+      expect(held.dir).toBe(join(repo, '.rules-tree-0'))
+    } finally {
+      rmSync(repo, { recursive: true, force: true })
+    }
+  })
+
+  test('which checks run is read from the commit’s tree, not the working tree', () => {
+    const base = mkdtempSync(join(tmpdir(), 'rules-base-'))
+    try {
+      const path = 'packages/zz-gone/src/a.ts'
+      const spec = 'packages/zz-gone/test/a.mutations.ts'
+      mkdirSync(join(base, 'packages/zz-gone/src'), { recursive: true })
+      mkdirSync(join(base, 'packages/zz-gone/test'), { recursive: true })
+      writeFileSync(join(base, spec), "export default [{ file: '../src/a.ts' }]")
+      const steps = () => plan({ files: [{ path, exists: true }], base }).steps
+      writeFileSync(join(base, path), `Evidence.${'issuer'}('x')`)
+      expect(steps().map(step => step.name)).toContain('evidence')
+      expect(steps().find(step => step.name === 'mutate')?.paths).toEqual([spec])
+      writeFileSync(join(base, path), 'export const a = 1')
+      expect(steps().map(step => step.name)).not.toContain('evidence')
+    } finally {
+      rmSync(base, { recursive: true, force: true })
+    }
+  })
+
+  test('a check runs where its node_modules are: a package’s, or the root', () => {
+    expect(homeOf(root, 'packages/metakit/src/absence.ts')).toBe('packages/metakit')
+    expect(homeOf(root, 'scripts/rules.mjs')).toBe('.')
+    const { steps } = plan({
+      files: [{ path: 'packages/metakit/src/absence.ts', exists: true }],
+    })
+    expect(steps.find(step => step.name === 'census:file-size')?.home).toBe('packages/metakit')
+    expect(steps.filter(step => step.name === 'typecheck')).toEqual([
+      {
+        name: 'typecheck',
+        command: ['node', 'scripts/typecheck-fast.mjs', 'packages/metakit'],
+        home: 'packages/metakit',
+      },
+    ])
+  })
+
+  test('only a file read from outside the mirror can be another session’s', () => {
+    const tree = join(root, 'packages', 'metakit', '.rules-tree-0')
+    const output = [
+      'packages/metakit/src/a.ts(1,1): error TS1: x',
+      '../../../packages/remote/src/b.ts(2,2): error TS1: y',
+    ].join('\n')
+    const read = outsideTree({ output, tree, root })
+    expect([...read.paths]).toEqual(['packages/remote/src/b.ts'])
+    expect(read.output).toBe(
+      'packages/metakit/src/a.ts(1,1): error TS1: x\npackages/remote/src/b.ts(2,2): error TS1: y',
+    )
+    const judge = (line: string, foreign: ReadonlyArray<string>) =>
+      attributed({
+        name: 'typecheck',
+        output: line,
+        committed: new Set(['packages/metakit/src/mine.ts']),
+        foreign: new Set(foreign),
+        tree,
+        root,
+      })
+    // In the mirror the file is HEAD's, so its error is the commit's, though another session changed it.
+    expect(judge(output.split('\n')[0]!, ['packages/metakit/src/a.ts'])).toBeUndefined()
+    expect(judge(output.split('\n')[1]!, ['packages/remote/src/b.ts'])).toEqual([
+      'packages/remote/src/b.ts',
+    ])
   })
 })

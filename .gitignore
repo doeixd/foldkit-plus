@@ -22,5 +22,7 @@ packages/plus/guides/
 # Agents' probe and review scratch folders (`.r705`, `.rsound-sql`); `.rtypes` is kept.
 packages/*/.r*/
 !packages/metakit/.rtypes/
+# scripts/rules-tree.mjs: the commit's tree, checked out for the rules gate.
+.rules-tree-*/
 # scripts/typecheck-fast.mjs: its temporary per-run config.
 tsconfig.fast*.json

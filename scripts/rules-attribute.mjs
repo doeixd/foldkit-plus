@@ -1,8 +1,10 @@
 /**
- * Whose failure is it? `pnpm rules` judges a commit in a working tree other
- * sessions share, so a check can fail on a file another session has changed
- * and not committed. This reads a failed check's output into findings, each the
- * repository paths it names, and attributes the failure:
+ * Whose failure is it? `pnpm rules` runs a commit's checks in the commit's own
+ * tree (`rules-tree.mjs`), so a failure there is the commit's. What a check
+ * still reads from the working tree other sessions share (a workspace package
+ * reached through `node_modules`, `outsideTree`) can hold a file another session
+ * has changed and not committed. This reads a failed check's output into
+ * findings, each the repository paths it names, and attributes the failure:
  *
  * - a finding is the other change's when it names a file that change holds
  *   (modified or new in the working tree, not in this commit) and no file of
@@ -29,7 +31,7 @@
  */
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { join, posix } from 'node:path'
+import { isAbsolute, join, posix, relative, resolve, sep } from 'node:path'
 import { root } from './changed-projects.mjs'
 
 const pathToken = /[\w@.\\/-]*[\w-]\.(?:ts|tsx|mts|cts|mjs|cjs|js|json|yaml|md)\b/g
@@ -165,6 +167,52 @@ export const findingsOf = ({
   if (name === 'mutate') return mutateFindings(output, known)
   if (name === 'inventory') return inventoryFindings(output, exporters)
   return lineFindings(output, known)
+}
+
+const anyPath = /(?:[A-Za-z]:)?[\w@.\\/-]*[\w-]\.(?:ts|tsx|mts|cts|mjs|cjs|js|json|yaml|md)\b/g
+
+const within = (base, full) => {
+  const path = relative(base, full)
+  return path !== '' && !path.startsWith('..') && !isAbsolute(path)
+}
+
+/**
+ * A check run in a mirror of the commit's tree (`rules-tree.mjs`) names its
+ * files relative to the mirror, and those are the commit's. A file it names
+ * outside the mirror and inside the repository (`../../../packages/x/src/a.ts`,
+ * or an absolute path) it read from the working tree. This returns the output
+ * with each such file written as its repository path, and those paths: the
+ * only files another session's change can hold.
+ */
+export const outsideTree = ({ output, tree, root }) => {
+  const paths = new Set()
+  const rewritten = output.replace(anyPath, token => {
+    const full = resolve(tree, token)
+    if (!within(root, full) || within(tree, full)) return token
+    const path = relative(root, full).split(sep).join('/')
+    paths.add(path)
+    return path
+  })
+  return { output: rewritten, paths }
+}
+
+/**
+ * Whose a failed check's output is: the other change's files, or `undefined`
+ * for this commit's. With `tree` (the check ran in a mirror of the commit's
+ * tree), only a file it read from outside the mirror can be the other change's.
+ */
+export const whose = ({ name, output, files, committed, foreign, tree, root, exporters }) => {
+  const read = tree === undefined ? { output, paths: foreign } : outsideTree({ output, tree, root })
+  const theirs = new Set([...foreign].filter(path => read.paths.has(path)))
+  const findings = findingsOf({
+    name,
+    output: read.output,
+    files,
+    committed,
+    foreign: theirs,
+    exporters,
+  })
+  return otherChange({ findings, committed, foreign: theirs })
 }
 
 /**

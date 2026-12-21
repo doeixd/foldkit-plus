@@ -24,11 +24,13 @@ export const producers = {
 
 const call = /\bEvidence\s*\.\s*issuer\s*\(/
 const code = /\.(?:ts|tsx|mts|cts|js|mjs|cjs)$/
-const skipped = new Set(['node_modules', 'dist', '.tsbuild', '.git'])
+const skipped = new Set(['node_modules', 'dist'])
 
+// A hidden folder holds no source: a build's output, a probe's scratch, or the
+// rules gate's copy of the whole tree (`.rules-tree-0`), whose files would count twice.
 const filesUnder = dir =>
   readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
-    if (skipped.has(entry.name)) return []
+    if (skipped.has(entry.name) || (entry.isDirectory() && entry.name.startsWith('.'))) return []
     const path = join(dir, entry.name)
     if (entry.isDirectory()) return filesUnder(path)
     return code.test(entry.name) && !entry.name.endsWith('.d.ts') ? [path] : []

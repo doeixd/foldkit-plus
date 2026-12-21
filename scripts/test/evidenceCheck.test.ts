@@ -46,12 +46,13 @@ describe('evidence-check', () => {
     ])
   })
 
-  test('reads no declaration, build or dependency', () => {
+  test('reads no declaration, build, dependency or hidden folder', () => {
     const root = tree({
       'packages/app/src/types.d.ts': issuer('a'),
       'packages/app/dist/index.js': issuer('b'),
       'packages/app/node_modules/x/index.js': issuer('c'),
       'packages/app/README.md': issuer('d'),
+      'packages/app/.rules-tree-0/packages/app/src/forge.ts': issuer('e'),
     })
     expect(issuerFindings(root)).toEqual([])
   })

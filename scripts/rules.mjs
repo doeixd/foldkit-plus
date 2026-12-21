@@ -8,8 +8,11 @@
  *                                what the working tree changed (as `check:changed`)
  *   pnpm rules --staged          the commit being made, as a hook runs it: the paths the
  *                                index differs from HEAD in, and nothing when none is
- *                                staged (an empty commit), never the working tree
- *   pnpm rules --files <path...> these paths (the temporary-index recipe's form)
+ *                                staged (an empty commit), never the working tree;
+ *                                with `GIT_INDEX_FILE`, that index (the temporary-index
+ *                                recipe's form)
+ *   pnpm rules --files <path...> HEAD with these paths as the working tree holds
+ *                                them: the commit `git commit -- <path...>` makes
  *   pnpm rules --all             every check over the whole tree (CI's `rules` job)
  *   --message <text> | --message-file <path>   also check a commit message
  *   --messages <a..b>            also check every commit message in a range
@@ -18,11 +21,14 @@
  *   --table                      print the rules table
  *
  * The change set comes from `changed-projects.mjs`, which `check:changed` and
- * `typecheck:fast` read too. A scoped run reads the working tree as it is: a
- * census reads every file of its package, so another session's uncommitted file
- * can fail it, and the failure names that file. `--all` runs the repo-wide
- * checks through `lint:cached`'s cache (`scripts/cached.mjs`), so one that passed
- * on these inputs is skipped. Checks run in parallel (`RULES_JOBS`, default 4).
+ * `typecheck:fast` read too. A run that judges a commit (`--staged`, `--files`,
+ * or `--changed` with something staged) runs every check in the commit's own
+ * tree, checked out by `rules-tree.mjs`: the commit's files, and every other
+ * file as HEAD holds it, so another session's uncommitted work cannot fail it.
+ * With nothing staged, `--changed` looks at the working tree in place. `--all`
+ * runs the repo-wide checks through `lint:cached`'s cache (`scripts/cached.mjs`),
+ * so one that passed on these inputs is skipped. Checks run in parallel
+ * (`RULES_JOBS`, default 4).
  *
  * A check known to fail is quarantined in `scripts/rules-quarantine.json` with
  * its issue: reported, not failed. `--all` fails an entry whose check now
@@ -32,13 +38,24 @@
 import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve, sep } from 'node:path'
+import { join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { changedFiles, projectOf, root, stagedFiles } from './changed-projects.mjs'
 import { problemsOf as messageProblems } from './commit-message-check.mjs'
-import { findingsOf, otherChange } from './rules-attribute.mjs'
+import { whose } from './rules-attribute.mjs'
 import { argumentsFor } from './lint-cached.mjs'
 import { rules } from './rules-table.mjs'
+import { homeOf, mirror, pathsIndex, stagedIndex, treeOf } from './rules-tree.mjs'
+
+/**
+ * The tools a check runs, by path in this tree's `node_modules`: run in a
+ * mirror of the commit's tree, `npx` would look for them in the mirror first.
+ */
+const bin = {
+  oxfmt: join(root, 'node_modules', 'oxfmt', 'bin', 'oxfmt'),
+  tsx: join(root, 'node_modules', 'tsx', 'dist', 'cli.mjs'),
+  vitest: join(root, 'node_modules', 'vitest', 'vitest.mjs'),
+}
 
 const metakit = 'packages/metakit/'
 const inMetakitSrc = path => path.startsWith(`${metakit}src/`)
@@ -60,21 +77,34 @@ const metakitSrcOr =
 /**
  * Every check of the gate. `also` names what it enforces beyond the plan's §4
  * (the table says which §4 rules it holds). A process check's `plan` returns the
- * command for a change set (an array, or `{ command, paths }` where it takes the paths of the change, which run in batches), or `undefined` when nothing it reads was touched;
- * `whole` is its form over the tree (`--all`), or a `cached` name of `lint:cached`.
+ * command for a change set (an array, or `{ command, paths }` where it takes the
+ * paths of the change, which run in batches; a list of `{ command, home }` where
+ * each part must run in its own home, see `rules-tree.mjs`), or `undefined` when
+ * nothing it reads was touched; `whole` is its form over the tree (`--all`), or a
+ * `cached` name of `lint:cached`. `plan` reads file content under `base`, the
+ * folder holding the tree being judged.
  */
 export const checks = {
   typecheck: {
     also: 'AGENTS.md: a commit is gated on typecheck:fast',
-    plan: ({ projects }) =>
-      projects.length === 0 ? undefined : ['node', 'scripts/typecheck-fast.mjs', ...projects],
+    plan: ({ projects, home }) => {
+      const byHome = Map.groupBy(projects, project => home(`${project}/tsconfig.json`))
+      return byHome.size === 0
+        ? undefined
+        : [...byHome].map(([at, held]) => ({
+            command: ['node', 'scripts/typecheck-fast.mjs', ...held],
+            home: at,
+          }))
+    },
     whole: { skip: "CI's typecheck job runs tsc -b on every project; it is the verdict" },
   },
   format: {
     also: 'AGENTS.md: format with pnpm format',
     plan: ({ present }) => {
       const files = present.filter(formatted)
-      return files.length === 0 ? undefined : { command: ['npx', 'oxfmt', '--check'], paths: files }
+      return files.length === 0
+        ? undefined
+        : { command: ['node', bin.oxfmt, '--check'], paths: files }
     },
     whole: { cached: 'format' },
   },
@@ -113,11 +143,11 @@ export const checks = {
   },
   evidence: {
     // A new finding is a call of `issuer`, so only a file that mentions it can add one.
-    plan: ({ present }) =>
+    plan: ({ present, base }) =>
       present.some(
         path =>
           path === 'scripts/evidence-check.mjs' ||
-          (isCode(path) && readFileSync(join(root, path), 'utf8').includes('issuer')),
+          (isCode(path) && readFileSync(join(base, path), 'utf8').includes('issuer')),
       )
         ? ['node', 'scripts/evidence-check.mjs']
         : undefined,
@@ -125,11 +155,11 @@ export const checks = {
   },
   mutate: {
     also: 'AGENTS.md: every test can fail',
-    plan: ({ present, touched }) => {
-      const specs = specsTouching(present, touched)
+    plan: ({ present, touched, base }) => {
+      const specs = specsTouching(present, touched, base)
       return specs.length === 0
         ? undefined
-        : { command: ['npx', 'tsx', 'scripts/mutate.mjs', '--check'], paths: specs }
+        : { command: ['node', bin.tsx, 'scripts/mutate.mjs', '--check'], paths: specs }
     },
     whole: { cached: 'mutate' },
   },
@@ -255,17 +285,17 @@ export const checks = {
 export const filesOf = check => check.files ?? [check.file]
 
 /** The mutation specs a change can break: those it touches, and those that name a touched file. */
-const specsTouching = (present, touched) => {
+const specsTouching = (present, touched, base) => {
   const specs = []
   const walk = dir => {
-    for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
+    for (const entry of readdirSync(join(base, dir), { withFileTypes: true })) {
       if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue
       const path = `${dir}/${entry.name}`
       if (entry.isDirectory()) walk(path)
       else if (entry.name.endsWith('.mutations.ts')) specs.push(path)
     }
   }
-  for (const top of ['packages', 'examples', 'scripts']) if (existsSync(join(root, top))) walk(top)
+  for (const top of ['packages', 'examples', 'scripts']) if (existsSync(join(base, top))) walk(top)
   const names = touched
     .filter(path => isCode(path) && !path.endsWith('.mutations.ts'))
     .map(path => path.slice(path.lastIndexOf('/') + 1).replace(/\.[^.]+$/, ''))
@@ -273,7 +303,7 @@ const specsTouching = (present, touched) => {
   return specs.filter(spec => {
     if (edited.has(spec)) return true
     if (names.length === 0) return false
-    const text = readFileSync(join(root, spec), 'utf8')
+    const text = readFileSync(join(base, spec), 'utf8')
     return names.some(name => text.includes(`/${name}.`))
   })
 }
@@ -294,9 +324,11 @@ const enforces = name => {
 
 /**
  * What to run for a change set: `{ name, command }` for each process check,
- * `{ name, files }` for each census, and `{ name, why }` for each left out.
+ * `{ name, files }` for each census, and `{ name, why }` for each left out. A
+ * step whose run needs one home's `node_modules` (a project's typecheck, a
+ * census) says which in `home`; the rest run in any.
  */
-export const plan = ({ files, all = false, message, messages }) => {
+export const plan = ({ files, all = false, message, messages, base = root }) => {
   // A deleted file changes what a census, a typecheck or a mutation spec reads; it has no text to lint.
   const touched = files.map(file => file.path)
   const present = files.filter(file => file.exists).map(file => file.path)
@@ -305,15 +337,16 @@ export const plan = ({ files, all = false, message, messages }) => {
   const projects = [
     ...new Set(touched.filter(compiled).flatMap(path => projectOf(path) ?? [])),
   ].sort()
-  const context = { present, touched, projects, message, messages }
+  const home = path => homeOf(root, path)
+  const context = { present, touched, projects, message, messages, base, home }
   const steps = []
   const skipped = []
   for (const [name, check] of Object.entries(checks)) {
     if (check.kind === 'census') {
-      if (check.optional && !existsSync(join(root, check.file))) {
+      if (check.optional && !existsSync(join(base, check.file))) {
         skipped.push({ name, why: `${check.file} does not exist yet` })
       } else if (all || touched.some(path => check.reads(path) || filesOf(check).includes(path))) {
-        steps.push({ name, files: filesOf(check) })
+        steps.push({ name, files: filesOf(check), home: home(check.file) })
       } else {
         skipped.push({ name, why: 'the change touches nothing it reads' })
       }
@@ -334,9 +367,9 @@ export const plan = ({ files, all = false, message, messages }) => {
               ? 'no message given (--message, --messages)'
               : 'the change touches nothing it reads',
         })
-      } else if (Array.isArray(command) || typeof command === 'function') {
+      } else if (typeof command === 'function' || typeof command[0] === 'string') {
         steps.push({ name, command })
-      } else steps.push({ name, ...command })
+      } else for (const part of [command].flat()) steps.push({ name, ...part })
     }
   }
   return { steps, skipped }
@@ -423,13 +456,16 @@ export const batches = (command, paths, limit = LINE_LIMIT) => {
 export const changeSet = ({ staged, commit, working }) =>
   commit || staged.length > 0 ? staged : working()
 
+/** Where a step runs: the working tree in place, unless it judges a commit (a mirror of its tree). */
+const inPlace = { cwd: root, env: process.env }
+
 /** Runs `command` over `paths` in batches, the output kept; the first failing status is the result. */
-const exec = async (command, paths = []) => {
+const exec = async (command, paths = [], at = inPlace) => {
   let status = 0
   let output = ''
   let seconds = 0
   for (const line of batches(command, paths)) {
-    const done = await run(line)
+    const done = await run(line, at)
     if (status === 0) status = done.status
     output += done.output
     seconds += done.seconds
@@ -438,17 +474,13 @@ const exec = async (command, paths = []) => {
 }
 
 /** Runs one command, its output kept; resolves to its status and output. */
-const run = command =>
+const run = (command, { cwd, env }) =>
   new Promise(done => {
     const started = Date.now()
     const child = spawn(
       windows ? command.map(quote).join(' ') : command[0],
       windows ? [] : command.slice(1),
-      {
-        cwd: root,
-        shell: windows,
-        env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1' },
-      },
+      { cwd, shell: windows, env: { ...env, FORCE_COLOR: '0', NO_COLOR: '1' } },
     )
     let output = ''
     child.stdout.on('data', chunk => (output += chunk))
@@ -459,24 +491,28 @@ const run = command =>
     child.on('error', error => done({ status: 2, output: String(error), seconds: 0 }))
   })
 
-/** Runs every census file in one Vitest start, and reads which files failed from its JSON report. */
-const runCensuses = async steps => {
+/** Runs census files that share a place in one Vitest start, and reads which files failed from its JSON report. */
+const runCensuses = async (steps, at) => {
   const dir = mkdtempSync(join(tmpdir(), 'rules-'))
   const report = join(dir, 'vitest.json')
   const files = [...new Set(steps.flatMap(step => step.files))]
-  const run = await exec([
-    'npx',
-    'vitest',
-    'run',
-    '--project',
-    'unit',
-    ...files,
-    '--reporter=default',
-    '--reporter=json',
-    `--outputFile.json=${report}`,
-    // The gate runs beside other checks on a shared machine: a slow census is not a failed one.
-    '--testTimeout=60000',
-  ])
+  const run = await exec(
+    [
+      'node',
+      bin.vitest,
+      'run',
+      '--project',
+      'unit',
+      ...files,
+      '--reporter=default',
+      '--reporter=json',
+      `--outputFile.json=${report}`,
+      // The gate runs beside other checks on a shared machine: a slow census is not a failed one.
+      '--testTimeout=60000',
+    ],
+    [],
+    at,
+  )
   const json = existsSync(report) ? JSON.parse(readFileSync(report, 'utf8')) : { testResults: [] }
   rmSync(dir, { recursive: true, force: true })
   const statusOf = new Map(
@@ -484,7 +520,7 @@ const runCensuses = async steps => {
       result.name
         .split(sep)
         .join('/')
-        .replace(`${root.split(sep).join('/')}/`, ''),
+        .replace(`${at.cwd.split(sep).join('/')}/`, ''),
       result.status,
     ]),
   )
@@ -497,6 +533,7 @@ const runCensuses = async steps => {
       output: bad.length === 0 ? '' : run.output,
       seconds: run.seconds,
       bad,
+      at,
     }
   })
 }
@@ -562,6 +599,11 @@ const main = async () => {
   const messages = at('--messages')
   let files
   let source
+  // The commit's tree, as an index: HEAD with the named paths (removed after), or
+  // the one a commit made now would write (a hook's, or the temporary-index
+  // recipe's `GIT_INDEX_FILE`). With none, the working tree is looked at in place.
+  let index
+  let own = false
   if (all) {
     files = []
     source = 'the whole tree'
@@ -577,6 +619,8 @@ const main = async () => {
       return 2
     }
     source = `${files.length} named files`
+    index = pathsIndex({ root, env: process.env, paths: files.map(file => file.path) })
+    own = true
   } else {
     const staged = stagedFiles()
     files = changeSet({ staged, commit, working: () => changedFiles({ since: at('--since') }) })
@@ -586,34 +630,85 @@ const main = async () => {
         : commit
           ? 'nothing staged'
           : `${files.length} changed files in the working tree`
+    if (staged.length > 0) index = stagedIndex({ root, env: process.env })
   }
 
-  const { steps, skipped } = plan({ files, all, message, messages })
-  console.log(`rules: ${source}`)
-  for (const step of steps) console.log(`  run   ${step.name}`)
-  for (const skip of skipped) console.log(`  skip  ${skip.name}: ${skip.why}`)
-  if (args.includes('--dry')) return 0
+  const mirrors = new Map()
+  try {
+    let { steps, skipped } = plan({ files, all, message, messages })
+    const started = Date.now()
+    const runs = steps.some(step => typeof step.command !== 'function')
+    if (index !== undefined && runs && !args.includes('--dry')) {
+      const tree = treeOf({ root, env: process.env, index })
+      // One place per mirror, shared by its steps: the censuses that share one run in one Vitest start.
+      const mirrorOf = home => {
+        if (!mirrors.has(home)) {
+          const held = mirror({ root, env: process.env, home, tree })
+          mirrors.set(home, { ...held, at: { cwd: held.dir, env: held.env } })
+        }
+        return mirrors.get(home)
+      }
+      const first = mirrorOf(steps.find(step => step.home !== undefined)?.home ?? '.')
+      // Planned again over the commit's tree: which specs and files it holds decide some checks.
+      ;({ steps, skipped } = plan({
+        files: files.map(file => ({
+          path: file.path,
+          exists: existsSync(join(first.dir, file.path)),
+        })),
+        all,
+        message,
+        messages,
+        base: first.dir,
+      }))
+      for (const step of steps) step.at = (step.home === undefined ? first : mirrorOf(step.home)).at
+      const homes = [...mirrors.values()].map(each => relative(root, each.dir).replaceAll(sep, '/'))
+      console.log(
+        `rules: judging the commit's tree, checked out in ${homes.join(', ')} (${((Date.now() - started) / 1000).toFixed(1)}s)`,
+      )
+    }
+    console.log(`rules: ${source}`)
+    for (const step of steps) console.log(`  run   ${step.name}`)
+    for (const skip of skipped) console.log(`  skip  ${skip.name}: ${skip.why}`)
+    if (args.includes('--dry')) return 0
+    return await judge({ steps, files, all, started })
+  } finally {
+    for (const each of mirrors.values()) each.release()
+    if (own) rmSync(index, { force: true })
+  }
+}
 
-  const started = Date.now()
-  const censuses = steps.filter(step => step.files !== undefined)
+/** Runs the steps and prints the verdict; the exit status. */
+const judge = async ({ steps, files, all, started }) => {
+  const groups = Map.groupBy(
+    steps.filter(step => step.files !== undefined),
+    step => step.at ?? inPlace,
+  )
   const processes = steps.filter(step => step.command !== undefined)
   const jobs = Number(process.env['RULES_JOBS'] ?? 4)
   const tasks = [
-    ...(censuses.length === 0 ? [] : [() => runCensuses(censuses)]),
+    ...[...groups].map(
+      ([at, censuses]) =>
+        () =>
+          runCensuses(censuses, at),
+    ),
     ...processes.map(step => async () => [
       {
         name: step.name,
+        at: step.at,
         ...(typeof step.command === 'function'
           ? step.command()
-          : await exec(step.command, step.paths)),
+          : await exec(step.command, step.paths, step.at)),
       },
     ]),
   ]
   const results = (await pool(tasks, jobs)).flat()
   const quarantine = readQuarantine()
 
-  // A scoped run judges the commit: a failure every finding of which is another
-  // session's uncommitted file is reported as theirs. `--all` judges the tree.
+  // A failure in the commit's tree is the commit's. Only a file a check read
+  // from the working tree, outside it (a workspace package reached through
+  // `node_modules`), can be another session's: a failure every finding of which
+  // is such a file of another session's uncommitted change is reported as
+  // theirs. `--all` judges the tree.
   if (!all && results.some(result => result.status !== 0)) {
     const committed = new Set(files.map(file => file.path))
     const foreign = new Set(
@@ -623,24 +718,28 @@ const main = async () => {
     )
     for (const result of results) {
       if (result.status === 0) continue
-      const findings = findingsOf({
+      result.other = whose({
         name: result.name,
         output: result.output,
         files: result.bad,
         committed,
         foreign,
+        tree: result.at === undefined || result.at === inPlace ? undefined : result.at.cwd,
+        root,
       })
-      result.other = otherChange({ findings, committed, foreign })
     }
   }
 
   for (const result of results.filter(result => result.status !== 0)) {
     const label = result.bad === undefined ? '' : ` (${result.bad.join(', ')})`
     console.log(`\n== ${result.name}${label}: enforces ${enforces(result.name)}`)
-    // The census run's output is shared: print it once.
+    // A census run's output is shared by its files: print it once.
     if (
       result.bad === undefined ||
-      result === results.find(other => other.bad !== undefined && other.status !== 0)
+      result ===
+        results.find(
+          other => other.bad !== undefined && other.status !== 0 && other.at === result.at,
+        )
     ) {
       console.log(result.output.trimEnd().split('\n').slice(-80).join('\n'))
     }

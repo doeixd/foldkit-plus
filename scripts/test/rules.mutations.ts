@@ -6,6 +6,7 @@ const table = '../rules-table.mjs'
 const docs = '../design-docs-check.mjs'
 const attribute = '../rules-attribute.mjs'
 const message = '../commit-message-check.mjs'
+const tree = '../rules-tree.mjs'
 const tests = ['scripts/test/rules.test.ts']
 
 export default [
@@ -309,10 +310,109 @@ export default [
     edits: [
       {
         file: gate,
-        find: "{ command: ['npx', 'oxfmt', '--check'], paths: files }",
-        replace: "{ command: ['npx', 'oxfmt', '--check', ...files], paths: [] }",
+        find: "{ command: ['node', bin.oxfmt, '--check'], paths: files }",
+        replace: "{ command: ['node', bin.oxfmt, '--check', ...files], paths: [] }",
       },
     ],
+    tests,
+  },
+  {
+    name: 'a check is chosen by the working tree’s files',
+    edits: [
+      {
+        file: gate,
+        find: "readFileSync(join(base, path), 'utf8').includes('issuer')",
+        replace: "readFileSync(join(root, path), 'utf8').includes('issuer')",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'mutation specs are found in the working tree',
+    edits: [
+      {
+        file: gate,
+        find: 'readdirSync(join(base, dir), { withFileTypes: true })',
+        replace: 'readdirSync(join(root, dir), { withFileTypes: true })',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'every project is typechecked in the root',
+    edits: [
+      {
+        file: gate,
+        find: 'home(`${project}/tsconfig.json`)',
+        replace: "home('scripts/x.mjs')",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a mirror is judged as the working tree',
+    edits: [
+      {
+        file: attribute,
+        find: 'const read = tree === undefined ? { output, paths: foreign } :',
+        replace: 'const read = true ? { output, paths: foreign } :',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a file in the mirror is read as the working tree’s',
+    edits: [
+      {
+        file: attribute,
+        find: 'if (!within(root, full) || within(tree, full)) return token',
+        replace: 'if (!within(root, full)) return token',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the named paths are taken from HEAD',
+    edits: [
+      {
+        file: tree,
+        find: "  git(['update-index', '--add', '--remove', '-z', '--stdin'], {",
+        replace: "  false && git(['update-index', '--add', '--remove', '-z', '--stdin'], {",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the recipe’s index is not read',
+    edits: [
+      {
+        file: tree,
+        find: "export const stagedIndex = ({ root, env }) => gitPath(root, env, 'index')",
+        replace:
+          "export const stagedIndex = ({ root, env }) => gitPath(root, withoutGit(env), 'index')",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'what a check left in a mirror stays',
+    edits: [
+      {
+        file: tree,
+        find: "      git(['clean', '-ffdxq', '-e', 'node_modules'], { cwd: dir, env: at })\n",
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'two runs share a mirror',
+    edits: [{ file: tree, find: '    if (!take(lock)) continue', replace: '    take(lock)' }],
+    tests,
+  },
+  {
+    name: 'a slot whose run is gone stays taken',
+    edits: [{ file: tree, find: ': !alive(pid)', replace: ': false' }],
     tests,
   },
 ]

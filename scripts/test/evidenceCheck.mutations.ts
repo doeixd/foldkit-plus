@@ -23,11 +23,16 @@ export default [
   },
   {
     name: 'dependencies are read',
+    edits: [{ file, find: "new Set(['node_modules', 'dist'])", replace: 'new Set()' }],
+    tests,
+  },
+  {
+    name: 'a hidden folder is read',
     edits: [
       {
         file,
-        find: "new Set(['node_modules', 'dist', '.tsbuild', '.git'])",
-        replace: "new Set(['.git'])",
+        find: " || (entry.isDirectory() && entry.name.startsWith('.'))",
+        replace: '',
       },
     ],
     tests,
