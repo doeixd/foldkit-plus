@@ -264,9 +264,11 @@ describe('calling a tool', () => {
 
 it('refuses at definition a transition with no input Schema', () => {
   const Freeze = AccountMachine.transitions.Freeze
+  const noInput: typeof Freeze.inputSchema = Option.none()
   const Bare = Machine.make({
     state: Account,
-    transitions: { Freeze: { ...Freeze, inputSchema: Option.none() } },
+    // A transition assembled from its parts may declare no input Schema; `Transition.make` always does.
+    transitions: { Freeze: Transition.assemble({ ...Freeze, inputSchema: noInput }) },
   })
   expect(() =>
     machineTools({ agent: BankAgent, machine: Bare, state: model => model.account }),

@@ -338,40 +338,24 @@ describe('the Held fact of a transition', () => {
   })
 
   it('holds a row field Machine.each writes by the plan the child write carries, not one of its own', () => {
-    const Row = Schema.Struct({ id: Schema.String, tags: Sets.of(Schema.String) })
+    // The arm's own state admits a null beside the undefined its machine's admits alone, so a null
+    // written over a value is stored as a null by the arm's plan and as undefined by the row's.
+    const Wide = Schema.Struct({ id: Schema.String, f: Schema.NullishOr(Sets.of(Schema.String)) })
+    const Row = Schema.Struct({ id: Schema.String, f: Schema.UndefinedOr(Sets.of(Schema.String)) })
     const Rows = Schema.Struct({ rows: Arr.keyed(Row, each => each.id) })
-    const Tag = Transition.make({
-      state: Row,
-      input: Schema.Struct({ tags: Schema.Array(Schema.String) }),
-      apply: ({ state, input }) => [Transition.set(state.tags, input.tags)],
+    const Clear = Transition.make({
+      state: Wide,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.f, null)],
     })
-    const [write] = Tag.writes
-    if (write?.holds === undefined) throw new Error('the write to a declared set carries no plan')
-    const carried = write.holds
-    let held = 0
-    const counted: typeof Tag = {
-      ...Tag,
-      writes: [
-        {
-          ...write,
-          holds: {
-            ...carried,
-            hold: (value, previous, state, absent) => {
-              held++
-              return carried.hold(value, previous, state, absent)
-            },
-          },
-        },
-      ],
-    }
-    const lifted = Machine.each(
-      Path.from(Rows).rows,
-      Machine.make({ state: Row, transitions: { Tag: counted } }),
-    ).transitions.Tag
-    const state = Schema.decodeUnknownSync(Rows)({ rows: [{ id: 'a', tags: new Set() }] })
-    const next = Transition.step(lifted, state, { id: 'a', tags: ['x'] })
-    expect(Result.isSuccess(next)).toBe(true)
-    expect(held).toBeGreaterThan(0)
+    const child = Machine.make({ state: Row, transitions: { Clear } })
+    const lifted = Machine.each(Path.from(Rows).rows, child).transitions.Clear
+    const invalid = { failure: { why: { _tag: 'Invalid' } } }
+    expect(
+      Transition.step(child.transitions.Clear, { id: 'a', f: new Set(['x']) }, {}),
+    ).toMatchObject(invalid)
+    const state = Schema.decodeUnknownSync(Rows)({ rows: [{ id: 'a', f: new Set(['x']) }] })
+    expect(Transition.step(lifted, state, { id: 'a' })).toMatchObject(invalid)
   })
 })
 

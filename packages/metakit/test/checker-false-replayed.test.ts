@@ -1,7 +1,10 @@
-import { Option, Result, Schema } from 'effect'
+import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Bool, Eq, Expr, Num, Opt, Ord, Path, Sets, Transition, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
+import * as Artifact from '@doeixd/metakit/artifact'
+import * as Interpreter from '@doeixd/metakit/interpreter'
+import * as Language from '@doeixd/metakit/language'
 import * as Operation from '@doeixd/metakit/operation'
 import { fieldsOf } from '../src/abstract/fields.js'
 import { goalCounterexample, invariantCounterexample } from '../src/abstract/replay.js'
@@ -76,7 +79,9 @@ describe('public checker refutations require reference replay', () => {
     expect(Verdict.isFalse(Abstract.checkTransition(Queried, write))).toBe(true)
   })
 
-  it.each(['wide bound Schema', 'no written check', 'no bound Schema', 'records alone'])(
+  // No constructor gives a transition with no check of what it wrote, so that is no case; one
+  // loaded from a definition holds its records alone and no Schema.
+  it.each(['wide bound Schema', 'no bound Schema', 'records alone'])(
     'refutes preservation after a commit with %s',
     kind => {
       const Wide = Schema.Struct({ n: Schema.Int })
@@ -85,31 +90,16 @@ describe('public checker refutations require reference replay', () => {
         input: Input,
         apply: ({ state }) => [Transition.set(state.n, 99)],
       })
-      let transition = write
-      if (kind === 'no written check') {
-        transition = { ...write, keeps: { ...write.keeps, written: Option.none() } }
-      }
+      let transition: Transition.Transition<typeof Wide.Type, typeof Input.Type, never> = write
       if (kind === 'no bound Schema') {
         transition = Transition.lift(Path.make<typeof Wide.Type, typeof Wide.Type>([]), write)
       }
       if (kind === 'records alone') {
-        transition = {
-          ...write,
-          stateSchema: Option.none(),
-          inputSchema: Option.none(),
-          suppliedSchema: Option.none(),
-          keeps: {
-            input: Option.none(),
-            supplied: Option.none(),
-            written: Option.none(),
-            owners: [],
-            recorded: {
-              input: Option.none(),
-              supplied: Option.none(),
-              state: Option.none(),
-            },
-          },
-        }
+        const written = Effect.runSync(
+          Artifact.encodeLoadable(write, { profile: Language.safeIntK3 }),
+        )
+        transition = Result.getOrThrow(Interpreter.load(written, []))
+        expect(Option.isNone(transition.stateSchema)).toBe(true)
       }
       expect(Transition.step(transition, { n: 0 }, {})).toMatchObject({
         success: { state: { n: 99 } },
