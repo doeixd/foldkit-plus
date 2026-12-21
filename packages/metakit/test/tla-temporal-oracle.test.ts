@@ -35,7 +35,7 @@ import {
   type TlaOracleGraph,
 } from './support/machineToTla.js'
 import { Account, AccountMachine } from './support/accountMachine.js'
-import { smallSteps, smallValues, type SmallStep } from './support/smallMachines.js'
+import { smallSteps, smallValues } from './support/smallMachines.js'
 
 const Empty = Schema.Struct({})
 
