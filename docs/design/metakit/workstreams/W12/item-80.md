@@ -1,0 +1,71 @@
+# W12 item 80 — Retroactive design-vulnerability audit, closed obligation algebra, and boundary censuses
+
+**Status (2026-12-21).** Decided in [row 298](../../decisions/298.md), following the Wave 1 Codex soundness review (`3d481703d`), the Artifact Decoder outside review (`ef1e2eccd`), the `can.ts` outside review (`b4cc134e0`), and the Codex Round 2 design review of item 75 (`50e7b9664`). Not started as a separate batch; parts (a)–(e) run beside the soundness lane and before W10.
+
+## Why this item exists
+
+Four independent reviews on 2026-12-21 showed that ~80–85% of High findings arose from structural patterns written before pre-code cross-family design reviews and seam-map ratchets existed: dual live-Schema / recorded-check representations lost under `{ ...transition, ... }` spreads, executable hold metadata (`HoldPlanDescriptor`) crossing wire boundaries, copied validation between sibling decoders, multi-read hostile-JS boundaries, and structural TS brands trusted as runtime security. Fixing only reported instances leaves older code vulnerable to the same classes.
+
+## Parts
+
+### (a) Closed Transition & Machine obligation algebra + `pnpm rules` census
+
+- Audit every transition and machine constructor/transform in `packages/metakit/src/`: `Transition.make`, `Transition.assemble`, `Transition.lift`, `Transition.opaque`, `Transition.contract`, `withStateSchema`, `insideState` (`machineMakeStates.ts`), `Machine.each`, `Machine.states`, `Machine.compose`/`merge`, `History.upcastCommand`, and `Migration`.
+- Unify live-Schema checks and recorded checks (`accepts`, `keeps.input`, `keeps.supplied`, `keeps.owners`, `keeps.written`) behind one closed internal transform module so guard updates, lifting, binding, and placement preserve obligations by construction and enforce `writeTargetsProblem` on every public construction path.
+- Add `census:transition-algebra` to `pnpm rules`: fails if any module outside the blessed transition-construction module constructs a `Transition` record or calls `assemble` with a spread over an existing transition.
+- Regression matrix (from Wave 1 Codex review §8): loaded × bound × lifted × `Machine.each` (flat + nested + substituted + fallback) × `Machine.states` × stricter child state (`Int` inside outer `Number`) × overlapping writes × flipping nested input/supplied.
+
+### (b) Wire codecs & zero-executable-metadata audit
+
+- Audit every wire/untrusted-input codec in `packages/metakit/src/`: `Artifact.decodeExpr`, `Artifact.decodeForSchema`, `Artifact.decodeBundle`, `Artifact.encodeLoadable`/`decodeLoadable`, `Interpreter.load`, `History.encode`/`decode`/`schema`, `Journal`, `HostBatch`, `Tooling` manifests/evidence, and `Machine.messages`.
+- Verify every codec against one shared checklist:
+  1. Single-read snapshot at ingress (Rule 35: throwing getters return typed errors, never Defects; changing getters cannot bypass size/depth/fingerprint limits via TOCTOU).
+  2. Non-plain class instances (`Date`, `Set`, `Map`, `Option`, custom classes, `__proto__`/`constructor`) rejected *before* Effect `Schema.Record` can coerce them.
+  3. Sibling decoders (`decodeExpr` vs `decodeBundle`, `History.decode` vs `History.schema`) share one canonical validation pipeline (calls, case labels, `Match` narrowing, `requires`, limits).
+  4. Zero executable metadata on the wire (`HoldPlanDescriptor` deleted in Row 296 Step 4; no future codec serializes executable hold/transform plans).
+
+### (c) Public hostile-JS & read-once boundary audit + `pnpm rules` census (Rule 35)
+
+- Audit every public reader entrypoint (`Expr.*`, `Transition.*`, `Machine.*`, `Fn.*`, `Policy.*`, `Migration.*`, `History.*`, `Kept.*`, `Change.*`, `Pairs.*`, `Compile.*`, `Interpreter.*`, `Artifact.*`) for:
+  - Raw `options?.foreign` / `options?.rewritePolicy` / `options?.facts` property reads (replace with shared read-once `ops/foreignCall.ts` helpers).
+  - Multi-read walks over caller-supplied `state`, `input`, `supplied`, `partial`, or `rows` (share one `copyWalk` / snapshot per call across arms/stages).
+  - `null` / primitive / getter / Proxy / non-enumerable / symbol-keyed arguments at public doors.
+  - Consumers trusting `Schema.is` instead of `covers` / runtime admission.
+- Add `census:read-once-boundary` to `pnpm rules` (with a planted-offence mutation) and lower `REVIEW_ONLY` in `scripts/rules-table.mjs` from `18` → `17` by giving Rule 35 its automated check.
+
+### (d) Retroactive fresh cross-family (Codex + outside reader) audit of older high-risk readers
+
+- Complete the 4 "Not reviewed alone yet" rows of `packages/metakit/docs/inventory.md` (`Compile`, `Artifact decoders`, `History`, `Loadable/Interpreter.load`) with every High/Medium fixed and fresh confirming passes.
+- Run targeted retroactive Codex / cross-family adversarial reviews on older readers and subsystems built before Rule 42–47 / pre-code Codex reviews, specifically hunting the 5 structural vulnerability classes (hostile JS, feature crossings, dual representations, copied validation, wire/cache keying):
+  - `Abstract.*` and `Prove.*` (especially `#906` prover stage interactions and `mutantEquivalenceGoals.ts`)
+  - `Sql.*` and `Drizzle.*`
+  - `Pairs.*`, `Change.plan`, and `Kept.*`
+  - `Policy.*`, `Migration.*`, `Temporal.*`, `Graph.*`, `Fn.*`, and `Mutants`
+  - `Machine.each` and `Machine.states` composition
+
+### (e) Round 3 revision of W12 item 75 (and post-Round-2 update of item 76)
+
+- Revise `docs/design/metakit-construction-DESIGN.md` (Round 3) to close all 9 prerequisites from Codex Round 2 ([`design-review-construction-2-codex-2026-12-21.md`](../../probes/design-review-construction-2-codex-2026-12-21.md)):
+  1. Fix the absence proof contract (`SomeOnly` regression: declared form does not unconditionally imply fit).
+  2. Provide concrete TypeScript declarations blocking `new PathRead()`, `new Absence()`, and outer-product forgery of `Path` and `Write`, with negative type tests.
+  3. Complete the whole-state runtime admission inventory (Graph, History, Journal, Temporal, projected definitions, loaded definitions) and fold in Part (a)'s closed `Transition` obligation algebra.
+  4. Resolve root capability and machine-vs-arm admission while keeping total `Machine.update`.
+  5. Rewrite the path and writer inventory against Row 296 (deep read-plan fingerprint, zero expression-level storage holds).
+  6. Remove the item 75 ↔ item 76 provenance dependency cycle.
+  7. Finalize Effect / emitted-runtime contracts (immutable absence, Effect-free decision leaf, refusal payloads, `Path.get` refusal channel).
+  8. Update the seam table and Decision 293 to state the honest narrower `Checked<S>` guarantee.
+  9. Obtain a fresh Codex Round 3 `Adopt` verdict before any item 75 code starts.
+- Apply the same disposition discipline to `docs/design/metakit-step-pipeline-DESIGN.md` once Codex Round 2 completes.
+
+## Seams (rule 47)
+
+- **Transition & machine obligations:** moves from scattered `{ ...t }` reconstructions across `transitionAssemble.ts`, `transitionLift.ts`, `machineTypes.ts`, `machineMakeStates.ts`, `machineEach.ts`, `historyMigrate.ts` onto one closed algebra module, held by `census:transition-algebra` and the cross-transform regression matrix.
+- **Wire decoding & public ingress:** consolidates single-read snapshotting and non-plain rejection across all codec and public-reader doors (`ops/foreignCall.ts`, `copyWalk.ts`, `artifactWire.ts`, `historySchema.ts`), held by `census:read-once-boundary` (Rule 35).
+- **Existing seam-map rows:** no new *own copy* cells added; retroactive audits feed findings directly into the shared conformance tables (Rule 24 / Rule 44) and `packages/metakit/docs/seams.md`.
+
+## Done when
+
+- All five parts (a)–(e) have landed with tests, killed mutations, and zero unaddressed High/Medium findings.
+- `census:transition-algebra` and `census:read-once-boundary` pass in `pnpm rules` (with planted-offence mutations) and `REVIEW_ONLY` drops accordingly.
+- Every older high-risk reader in Part (d) has a recorded post-2026-12-21 cross-family / Codex review with 0 open Highs.
+- **Reviewed:** Codex fix & soundness reviews of parts (a)–(c), fresh Codex design review (`Adopt`) of item 75 Round 3 and item 76, and cross-family reader reviews of part (d).
