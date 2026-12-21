@@ -446,6 +446,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'temporal audit fix (W12 item 80 (d): B4): an exploration reads each option once; nothing stored under this version is decided by it',
       },
+      {
+        version: '+prove@9 1',
+        hash: '1ec7b6d03b78b23dfe0d13ef8ae62ad6b8875e9f5cdc2d5d6cefd5dad2b14e3e',
+        unchanged:
+          'history audit fixes (W12 item 80 (d): A2, B2, B5): a recording takes its arm from the dispatch that ran, `crossSegment` requires every pin the segment needs, and tables define own keys, so a name `__proto__` is kept where it was dropped; a history or carried value without that name is written as before',
+      },
     ],
   },
   {

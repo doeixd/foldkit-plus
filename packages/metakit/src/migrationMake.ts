@@ -31,6 +31,7 @@ import * as Bool from './ops/bool.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
 import * as Rec from './ops/rec.js'
 import * as Path from './path.js'
+import { put } from './platform.js'
 import type { Expr, PathAccessor } from './path.js'
 import { assertNoRedactedLeak, assertNoRedactedRead, collectRedactedPaths } from './redactedFlow.js'
 import type { NoSupplied } from './transitionShape.js'
@@ -274,7 +275,7 @@ export const carry = <
     const name = prop.name
     toDeclared.add(name)
     if (Object.hasOwn(given, name)) {
-      fields[name] = given[name]
+      put(fields, name, given[name])
       continue
     }
     const fromProp = fromProps.get(name)
@@ -285,10 +286,10 @@ export const carry = <
           `[metakit] Migration.carry: field "${name}" is both optionalKey and NullOr; pass an explicit override or use Rec.make`,
         )
       }
-      fields[name] = Path.make(
-        [...from.segments, name],
-        Option.some(fromProp.type),
-        from.node.bound,
+      put(
+        fields,
+        name,
+        Path.make([...from.segments, name], Option.some(fromProp.type), from.node.bound),
       )
       continue
     }

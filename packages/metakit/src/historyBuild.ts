@@ -12,6 +12,7 @@ import { evalNode, type ForeignImplementations } from './ops/eval.js'
 import { stepObserved } from './transitionObserve.js'
 import { step as runTransitionStep } from './transitionRun.js'
 import type { Transition } from './transitionShape.js'
+import { setOwnSafe } from './historyEscape.js'
 import { isPortableFinite } from './historyFlow.js'
 import { computePins, fallbackObservedWrites } from './historyRecord.js'
 import { getMachineCodecs, hasOnlyCoreOps } from './historySchema.js'
@@ -180,7 +181,7 @@ const cloneFiniteBounds = (
         }),
       )
     }
-    out[key] = val
+    setOwnSafe(out, key, val)
   }
   return Effect.succeed(Object.freeze(out))
 }
@@ -199,7 +200,7 @@ const cloneFiniteAssumptions = (
         }),
       )
     }
-    out[key] = val
+    setOwnSafe(out, key, val)
   }
   return Effect.succeed(Object.freeze(out))
 }

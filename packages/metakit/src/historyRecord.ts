@@ -15,6 +15,7 @@ import type { Digest } from './hash.js'
 import { dispatched, type MessageWhy } from './loweredStep.js'
 import { records as recordsSchemaOf } from './machineRecords.js'
 import { isClientArm } from './machineTypes.js'
+import { memberName } from './member.js'
 import * as Node from './node.js'
 import type { ForeignImplementations } from './ops/eval.js'
 import * as Path from './path.js'
@@ -22,6 +23,8 @@ import { keyedListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
 import { schemaFingerprint } from './schemaInterface.js'
 import { transitionFingerprint, transitionParts } from './transitionHash.js'
+import { copying, isStop } from './stateCopy.js'
+import { copyUnder } from './stateCopyForms.js'
 import { stepObserved } from './transitionObserve.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
 import { step as runTransitionStep } from './transitionRun.js'
@@ -29,7 +32,7 @@ import type { Transition } from './transitionShape.js'
 import { Refused, Why, type StepResult } from './transitionStep.js'
 import { classFields } from './wholeCheckForms.js'
 import { sanitizeValue } from './historyEncode.js'
-import { mergeUnionMatches } from './historyEscape.js'
+import { mergeUnionMatches, setOwnSafe } from './historyEscape.js'
 import { getMachineCodecs } from './historySchema.js'
 import {
   brandHistory,
@@ -81,12 +84,15 @@ export const recording = <M extends AnyMachine>(
 ): Result.Result<Recording<M>, HistorySchemaError> => {
   const built = getMachineCodecs(machine)
   if (Result.isFailure(built)) return Result.fail(built.failure)
+  // What a later step runs on is what the history starts from, whatever the caller does to its own value;
+  // a start that cannot be read is refused by the first step.
+  const held = Option.getOrElse(copied(machine.stateSchema, start), () => start)
   return Result.succeed({
     machine,
     mode: options?.mode ?? 'host',
     previous: options?.previous ?? Option.none(),
-    start,
-    state: start,
+    start: held,
+    state: held,
     entries: [],
   })
 }
@@ -106,23 +112,21 @@ const messageRefusal = (why: MessageWhy): Why => {
   }
 }
 
-const readMessageTag = (message: unknown): Option.Option<string> => {
-  if (typeof message !== 'object' || message === null) return Option.none()
-  const tag: unknown = Reflect.get(message, '_tag')
-  return typeof tag === 'string' ? Option.some(tag) : Option.none()
+/** `value` read once under `schema` into a frozen copy, or none where it cannot be read. */
+const copied = <A>(
+  schema: Schema.Codec<A, unknown, unknown, unknown>,
+  value: A,
+): Option.Option<A> => {
+  const copy = copyUnder(SchemaAST.toType(schema.ast), value, undefined, copying())
+  // cast: a copy that is no `Stop` is what was read of an `A`
+  return isStop(copy) ? Option.none() : Option.some(copy as A)
 }
 
-const knownArmTag = <M extends AnyMachine>(
-  machine: M,
-  message: unknown,
-  clientOnly: boolean,
-): Option.Option<TagOf<M>> =>
-  Option.filter(
-    readMessageTag(message),
-    tag =>
-      Object.hasOwn(machine.transitions, tag) &&
-      (!clientOnly || isClientArm(machine.transitions[tag])),
-  ) as Option.Option<TagOf<M>>
+const copiedUnder = <A>(
+  schema: Option.Option<Schema.Codec<A, unknown, unknown, unknown>>,
+  value: A,
+): Option.Option<A> =>
+  Option.match(schema, { onNone: () => Option.some(value), onSome: each => copied(each, value) })
 
 export const fallbackObservedWrites = <State>(
   transition: Transition<State, unknown, unknown, unknown>,
@@ -163,11 +167,20 @@ export const record = <M extends AnyMachine>(
   },
 ): Result.Result<RecordStep<M>, UnrecordableError> => {
   const clientOnly = rec.mode === 'client'
+  // cast: `memberName` gives the key the arm has among the machine's own transitions
+  const nameOf = (arm: { readonly name: string }) =>
+    memberName(rec.machine.transitions, arm, 'History.record', 'arm') as TagOf<M>
+  // The arm dispatch looked up, named by the arm itself: the message's tag is never read again.
+  let named: Option.Option<TagOf<M>> = Option.none()
   const read = dispatched(
     rec.machine.transitions,
     message as { readonly _tag: string; readonly input: unknown },
     options,
-    arm => !clientOnly || isClientArm(arm),
+    arm => {
+      if (clientOnly && !isClientArm(arm)) return false
+      named = Option.some(nameOf(arm))
+      return true
+    },
   )
 
   if (!read.ok) {
@@ -175,7 +188,7 @@ export const record = <M extends AnyMachine>(
     const refused = new Refused({ why })
     const rejWhy = Option.getOrElse(toRejectedWhy(why), () => ({ _tag: 'Input' as const }))
     const entry: RecordedEntry<M> = {
-      command: { _tag: 'Rejected', arm: knownArmTag(rec.machine, message, clientOnly) },
+      command: { _tag: 'Rejected', arm: named },
       outcome: { _tag: 'Refused', why: rejWhy },
     }
     return Result.succeed({
@@ -184,32 +197,43 @@ export const record = <M extends AnyMachine>(
     })
   }
 
-  const tag = Option.getOrElse(readMessageTag(message), () => '') as TagOf<M>
+  const tag = nameOf(read.arm)
   const transition = read.arm as Transition<StateOf<M>, unknown, EmitOfMachine<M>, unknown>
-  const supplied = (read.supplied ?? {}) as Readonly<Record<string, unknown>>
-  const readerOpts = options?.foreign === undefined ? undefined : { foreign: options.foreign }
+  const given = (read.supplied ?? {}) as Readonly<Record<string, unknown>>
+  // The step runs on the copies the entry keeps, so the history holds what ran.
+  const inputCopy = copiedUnder(transition.inputSchema, read.input)
+  const suppliedCopy = copiedUnder(transition.suppliedSchema, given)
+  const input = Option.getOrElse(inputCopy, () => read.input)
+  const supplied = Option.getOrElse(suppliedCopy, () => given)
 
   const stepped = stepObserved(
     transition,
     rec.state,
-    read.input,
-    ...([supplied, readerOpts] as unknown as Parameters<
+    input,
+    ...([supplied, options] as unknown as Parameters<
       typeof stepObserved<StateOf<M>, unknown, EmitOfMachine<M>, unknown>
     > extends [any, any, any, ...infer Rest]
       ? Rest
       : never),
   )
 
+  // A value the copy could not read and the step then could answered two ways: no entry says what ran.
+  if (Option.isNone(inputCopy) || Option.isNone(suppliedCopy)) {
+    const refusedAlike = Result.isFailure(stepped) && isStepOneRefusal(stepped.failure.why)
+    if (!refusedAlike)
+      return Result.fail(new UnrecordableError({ reason: 'unencodable', at: [tag] }))
+  }
+
   if (Result.isFailure(stepped)) {
     const { why } = stepped.failure
     if (why._tag === 'Unobservable') {
       // Values such as `Schema.Redacted` are rejected by `stepObserved`'s plain-JSON wire;
       // step via the reference and record redacted writes using the history marker.
-      const fallback = runTransitionStep(transition, rec.state, read.input, supplied, readerOpts)
+      const fallback = runTransitionStep(transition, rec.state, input, supplied, options)
       if (Result.isSuccess(fallback)) {
         const { state: nextState, emitted } = fallback.success
         const writes = fallbackObservedWrites(transition, rec.state, nextState)
-        const command = { _tag: 'Sent', arm: tag, input: read.input, supplied } as SentCommand<M>
+        const command = { _tag: 'Sent', arm: tag, input, supplied } as SentCommand<M>
         const outcome: Outcome<M> = { _tag: 'Admitted', writes, emitted }
         const entry: RecordedEntry<M> = { command, outcome }
         return Result.succeed({
@@ -236,7 +260,7 @@ export const record = <M extends AnyMachine>(
     const command = {
       _tag: 'Sent',
       arm: tag,
-      input: read.input,
+      input,
       supplied,
     } as SentCommand<M>
     const outcome: Outcome<M> = { _tag: 'Refused', why: wireWhy.success }
@@ -251,7 +275,7 @@ export const record = <M extends AnyMachine>(
   const command = {
     _tag: 'Sent',
     arm: tag,
-    input: read.input,
+    input,
     supplied,
   } as SentCommand<M>
   const outcome: Outcome<M> = { _tag: 'Admitted', writes, emitted }
@@ -303,19 +327,17 @@ export const resolveRequiredForeign = (
 ): Option.Option<Readonly<Record<string, string>>> => {
   const required = new Set<string>()
   for (const tag of arms) {
-    const arm = machine.transitions[tag] as
-      | Transition<unknown, unknown, unknown, unknown>
-      | undefined
-    if (arm === undefined) continue
+    if (!Object.hasOwn(machine.transitions, tag)) continue
+    const arm = machine.transitions[tag] as Transition<unknown, unknown, unknown, unknown>
     for (const part of transitionParts({ ...arm, ensures: Option.none() })) {
       collectForeignOps(part.node, required)
     }
   }
   const resolved: Record<string, string> = {}
   for (const opName of [...required].sort()) {
-    const idOpt = foreignIdentities[opName]
+    const idOpt = Object.hasOwn(foreignIdentities, opName) ? foreignIdentities[opName] : undefined
     if (idOpt === undefined || Option.isNone(idOpt)) return Option.none()
-    resolved[opName] = idOpt.value
+    setOwnSafe(resolved, opName, idOpt.value)
   }
   return Option.some(resolved)
 }
@@ -335,15 +357,13 @@ export const computePins = <M extends AnyMachine>(
     const uniqueArms = [...new Set(usedArms)].sort()
 
     for (const tag of uniqueArms) {
-      const arm = machine.transitions[tag] as
-        | Transition<unknown, unknown, unknown, unknown>
-        | undefined
-      if (arm === undefined) continue
+      if (!Object.hasOwn(machine.transitions, tag)) continue
+      const arm = machine.transitions[tag] as Transition<unknown, unknown, unknown, unknown>
       const hashed = yield* transitionFingerprint(arm).pipe(
         Effect.map(Option.some),
         Effect.catch(() => Effect.succeed(Option.none<Digest<'transition'>>())),
       )
-      arms[tag] = hashed
+      setOwnSafe(arms, tag, hashed)
       for (const part of transitionParts({ ...arm, ensures: Option.none() })) {
         collectForeignOps(part.node, foreignSet)
       }
@@ -351,7 +371,11 @@ export const computePins = <M extends AnyMachine>(
 
     const foreign: Record<string, Option.Option<string>> = {}
     for (const id of [...foreignSet].sort()) {
-      foreign[id] = foreignIdentities?.[id] ?? Option.none()
+      const idOpt =
+        foreignIdentities !== undefined && Object.hasOwn(foreignIdentities, id)
+          ? foreignIdentities[id]!
+          : Option.none<string>()
+      setOwnSafe(foreign, id, idOpt)
     }
 
     return { stateSchema: stateHash, arms, foreign }

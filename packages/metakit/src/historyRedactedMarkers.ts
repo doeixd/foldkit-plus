@@ -84,9 +84,9 @@ export const normalizeRedactedMarkers = (
         }
         const nextVal = normalizeRedactedMarkers(val, propAst, [...path, key], markerPaths)
         if (nextVal !== val) changed = true
-        out[key] = nextVal
+        setOwnSafe(out, key, nextVal)
       } else {
-        out[key] = val
+        setOwnSafe(out, key, val)
       }
     }
     return changed ? out : value

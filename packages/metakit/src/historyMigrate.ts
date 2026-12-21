@@ -28,7 +28,7 @@ import {
 } from './historyTypes.js'
 import { stopStringPathAtRedacted, type SegmentWire, type WhyWire } from './historyWire.js'
 import { run as runMigration } from './migrationRun.js'
-import type { MachineMigration, MigrationRefused } from './migrationTypes.js'
+import { MigrationRefused, MigrationWhy, type MachineMigration } from './migrationTypes.js'
 import { readForeignOption } from './readerOptions.js'
 import * as Node from './node.js'
 import { hasOwn } from './platform.js'
@@ -104,6 +104,11 @@ const pinsMatch = (recorded: Pins, expected: Pins): Option.Option<string> => {
   if (recorded.stateSchema !== expected.stateSchema) {
     return Option.some('segment stateSchema pin does not match mm.from.stateSchema')
   }
+  for (const tag of Object.keys(expected.arms)) {
+    if (!hasOwn(recorded.arms, tag)) {
+      return Option.some(`segment is missing arm pin "${tag}"`)
+    }
+  }
   for (const tag of Object.keys(recorded.arms)) {
     if (!hasOwn(expected.arms, tag)) {
       return Option.some(`segment arm pin "${tag}" is not declared on mm.from`)
@@ -117,6 +122,11 @@ const pinsMatch = (recorded: Pins, expected: Pins): Option.Option<string> => {
       return Option.some(`segment arm pin "${tag}" hash does not match mm.from`)
     }
   }
+  for (const opId of Object.keys(expected.foreign)) {
+    if (!hasOwn(recorded.foreign, opId)) {
+      return Option.some(`segment is missing foreign pin "${opId}"`)
+    }
+  }
   for (const opId of Object.keys(recorded.foreign)) {
     const recId = recorded.foreign[opId]!
     const expId = hasOwn(expected.foreign, opId) ? expected.foreign[opId]! : Option.none<string>()
@@ -125,6 +135,13 @@ const pinsMatch = (recorded: Pins, expected: Pins): Option.Option<string> => {
     }
   }
   return Option.none()
+}
+
+const readForeignOnce = (
+  options: { readonly foreign?: ForeignImplementations } | undefined,
+): Result.Result<ForeignImplementations | undefined, 'threw' | 'invalid'> => {
+  const read = readForeignOption(options)
+  return read.ok ? Result.succeed(read.value) : Result.fail(read.reason)
 }
 
 /**
@@ -160,11 +177,34 @@ export const crossSegment = <M1 extends AnyMachine, M2 extends AnyMachine, Suppl
 
     yield* Effect.fromResult(getMachineCodecs(mm.to))
 
-    const expectedPins = yield* computePins(
-      mm.from,
-      Object.keys(segment.pins.arms),
-      options?.foreignIdentities,
-    )
+    const foreignResult = readForeignOnce(options)
+    if (Result.isFailure(foreignResult)) {
+      return yield* new MigrationRefused({
+        why:
+          foreignResult.failure === 'threw'
+            ? MigrationWhy.Unreadable({ stage: 'Supplied', at: [] })
+            : MigrationWhy.Supplied({ at: [] }),
+      })
+    }
+    const foreign = foreignResult.success
+    const foreignIdentities = options?.foreignIdentities
+
+    const executedArms: Array<string> = []
+    for (let i = 0; i < segment.entries.length; i++) {
+      const cmd = segment.entries[i]!.command
+      if (cmd._tag === 'Sent') {
+        if (!hasOwn(segment.pins.arms, cmd.arm)) {
+          return yield* new CrossSegmentError({
+            reason: 'drifted-pins',
+            detail: `segment is missing arm pin "${cmd.arm}" for executed entry ${i}`,
+          })
+        }
+        executedArms.push(cmd.arm)
+      }
+    }
+    const allArms = [...new Set([...executedArms, ...Object.keys(segment.pins.arms)])]
+
+    const expectedPins = yield* computePins(mm.from, allArms, foreignIdentities)
     const drift = pinsMatch(segment.pins, expectedPins)
     if (Option.isSome(drift)) {
       return yield* new CrossSegmentError({ reason: 'drifted-pins', detail: drift.value })
@@ -189,7 +229,17 @@ export const crossSegment = <M1 extends AnyMachine, M2 extends AnyMachine, Suppl
       })
     }
 
-    const runOpts = options?.foreign === undefined ? undefined : { foreign: options.foreign }
+    const runOpts = foreign === undefined ? undefined : { foreign }
+    let suppliedVal: unknown
+    if (Option.isSome(mm.state.suppliedSchema)) {
+      try {
+        suppliedVal = options?.supplied
+      } catch {
+        return yield* new MigrationRefused({
+          why: MigrationWhy.Unreadable({ stage: 'Supplied', at: [] }),
+        })
+      }
+    }
     const migrated = Option.isSome(mm.state.suppliedSchema)
       ? (
           runMigration as (
@@ -198,7 +248,7 @@ export const crossSegment = <M1 extends AnyMachine, M2 extends AnyMachine, Suppl
             supplied: unknown,
             opts: unknown,
           ) => Result.Result<StateOf<M2>, MigrationRefused>
-        )(mm.state, normalizedFinalStateV1, options?.supplied, runOpts)
+        )(mm.state, normalizedFinalStateV1, suppliedVal, runOpts)
       : (
           runMigration as (
             m: unknown,
@@ -213,7 +263,7 @@ export const crossSegment = <M1 extends AnyMachine, M2 extends AnyMachine, Suppl
         Effect.fail(new HistoryEncodeError({ phase: 'hash', detail: err.detail })),
       ),
     )
-    const pinsV2 = yield* computePins(mm.to, [], options?.foreignIdentities)
+    const pinsV2 = yield* computePins(mm.to, [], foreignIdentities)
 
     const nextSegment: Recorded<M2> = brandHistory({
       _tag: 'Recorded' as const,
@@ -242,18 +292,6 @@ const toWireSegments = (
       Key: ({ key }) => ({ _tag: 'Key' as const, key }),
     }),
   )
-
-const readForeignOnce = (
-  options: { readonly foreign?: ForeignImplementations } | undefined,
-): Result.Result<ForeignImplementations | undefined, string> => {
-  const read = readForeignOption(options)
-  if (read.ok) return Result.succeed(read.value)
-  return Result.fail(
-    read.reason === 'threw'
-      ? 'options.foreign getter threw'
-      : 'options.foreign must be an own data property',
-  )
-}
 
 const checkPart = (
   check: WholeCheck,
@@ -312,11 +350,33 @@ export const upcastCommand = <M1 extends AnyMachine, M2 extends AnyMachine, Supp
   },
 ): Result.Result<SentCommand<M2>, UpcastRefused> => {
   const migration = Option.fromUndefinedOr(options?.migrationDigest)
-  const arm = command.arm
+  let arm: string
+  try {
+    arm = command.arm
+  } catch {
+    return Result.fail(
+      new UpcastRefused({
+        migration,
+        arm: '',
+        why: 'Invalid',
+        at: [],
+        reason: 'command.arm getter threw',
+      }),
+    )
+  }
   const foreignResult = readForeignOnce(options)
   if (Result.isFailure(foreignResult)) {
     return Result.fail(
-      new UpcastRefused({ migration, arm, why: 'Supplied', at: [], reason: foreignResult.failure }),
+      new UpcastRefused({
+        migration,
+        arm,
+        why: 'Supplied',
+        at: [],
+        reason:
+          foreignResult.failure === 'threw'
+            ? 'options.foreign getter threw'
+            : 'options.foreign must be an own data property',
+      }),
     )
   }
   const foreign = foreignResult.success
@@ -345,13 +405,38 @@ export const upcastCommand = <M1 extends AnyMachine, M2 extends AnyMachine, Supp
   if (Result.isFailure(stateChecked)) return Result.fail(stateChecked.failure)
   const stateCopy = stateChecked.success
 
+  if (!hasOwn(mm.from.transitions, disp.fromTag)) {
+    return Result.fail(
+      new UpcastRefused({
+        migration,
+        arm,
+        why: 'UnknownArm',
+        at: [],
+        reason: `unknown arm "${disp.fromTag}"`,
+      }),
+    )
+  }
   const fromArm = mm.from.transitions[disp.fromTag] as RuntimeArm
-  let inputCopy: unknown = command.input
+  let rawInput: unknown
+  try {
+    rawInput = command.input
+  } catch {
+    return Result.fail(
+      new UpcastRefused({
+        migration,
+        arm,
+        why: 'Input',
+        at: [],
+        reason: 'command.input getter threw',
+      }),
+    )
+  }
+  let inputCopy: unknown = rawInput
   if (Option.isSome(fromArm.inputSchema)) {
     const inSchema = fromArm.inputSchema.value
     const checked = checkPart(
       checkerOf(rebuilt(inSchema)),
-      command.input,
+      rawInput,
       inSchema.ast,
       migration,
       arm,
@@ -361,12 +446,26 @@ export const upcastCommand = <M1 extends AnyMachine, M2 extends AnyMachine, Supp
     inputCopy = checked.success
   }
 
-  let suppliedCopy: unknown = command.supplied ?? {}
+  let rawSupplied: unknown
+  try {
+    rawSupplied = command.supplied
+  } catch {
+    return Result.fail(
+      new UpcastRefused({
+        migration,
+        arm,
+        why: 'Supplied',
+        at: [],
+        reason: 'command.supplied getter threw',
+      }),
+    )
+  }
+  let suppliedCopy: unknown = rawSupplied ?? {}
   if (Option.isSome(fromArm.suppliedSchema)) {
     const supSchema = fromArm.suppliedSchema.value
     const checked = checkPart(
       checkerOf(rebuilt(supSchema)),
-      command.supplied,
+      rawSupplied,
       supSchema.ast,
       migration,
       arm,

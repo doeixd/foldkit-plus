@@ -21,7 +21,7 @@ import {
 import * as Node from './node.js'
 import { readForeignOption } from './readerOptions.js'
 import { evalNode, type ForeignImplementations } from './ops/eval.js'
-import { hasOwn } from './platform.js'
+import { hasOwn, put } from './platform.js'
 import { stopSegmentsAtRedacted } from './redactedFlow.js'
 import { Segment } from './storedPath.js'
 import { WholeFailure, type WholeCheck } from './wholeCheck.js'
@@ -201,7 +201,7 @@ const sliceSuppliedForStep = (
   const src = suppliedCopy as Readonly<Record<string, unknown>>
   for (const prop of ast.propertySignatures) {
     if (typeof prop.name === 'string' && hasOwn(src, prop.name)) {
-      out[prop.name] = src[prop.name]
+      put(out, prop.name, src[prop.name])
     }
   }
   return out
