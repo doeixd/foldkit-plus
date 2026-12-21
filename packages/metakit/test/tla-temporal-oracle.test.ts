@@ -5,12 +5,19 @@
  * Compares canonical reachable-state sets, labelled edges (via phase coverage
  * and exhaustive `Temporal.explore`), dead-end sets (distinguishing admitted
  * self-loops from dead ends and TLA+ stuttering), shortest reachability depth,
- * internal-arm exclusion, and named refusal of unsupported constructs.
+ * internal-arm exclusion, and named refusal of unsupported constructs. The
+ * corpus is the account machine, a tuple board and item 74's small machines;
+ * `examples/metakit`'s tic-tac-toe is not in it: this project cannot import an
+ * example's source, and the translator refuses its arm, which has carried
+ * owners.
  *
  * Run mutations: `pnpm mutate packages/metakit/test/tla-temporal-oracle.mutations.ts`
  */
 import { Effect, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
+import * as Expr from '../src/expr.js'
+import type * as History from '../src/history.js'
+import * as Arr from '../src/ops/arr.js'
 import * as Bool from '../src/ops/bool.js'
 import * as Eq from '../src/ops/eq.js'
 import * as Num from '../src/ops/num.js'
@@ -20,10 +27,15 @@ import * as Temporal from '../src/temporal.js'
 import * as Transition from '../src/transition.js'
 import {
   canonicalJsonKey,
+  defectKey,
   exploreMachineWithTla,
+  isTlcText,
   MachineToTlaUnsupportedError,
   translateMachineToTla,
+  type TlaOracleGraph,
 } from './support/machineToTla.js'
+import { Account, AccountMachine } from './support/accountMachine.js'
+import { smallSteps, smallValues, type SmallStep } from './support/smallMachines.js'
 
 const Empty = Schema.Struct({})
 
@@ -59,9 +71,7 @@ describe('W12 item 81 Bridge B: independent structural TLC oracle vs Temporal.ex
 
     // Canonical reachable state count and every dead-end state agree exactly.
     expect(explored.stats.statesVisited).toBe(tlaGraph.reachableStates.size)
-    const temporalDeadEnds = new Set(
-      explored.stats.deadEnds.map(d => canonicalJsonKey(d.state as Record<string, unknown>)),
-    )
+    const temporalDeadEnds = new Set(explored.stats.deadEnds.map(d => canonicalJsonKey(d.state)))
     expect(temporalDeadEnds).toEqual(tlaGraph.deadEnds)
     expect(tlaGraph.deadEnds).toEqual(
       new Set([canonicalJsonKey({ phase: 'BUG' }), canonicalJsonKey({ phase: 'DEAD' })]),
@@ -131,9 +141,7 @@ describe('W12 item 81 Bridge B: independent structural TLC oracle vs Temporal.ex
     expect(tlaGraph.edges.has(`${loopKey} --[Stay]--> ${loopKey}`)).toBe(true)
     expect(tlaGraph.deadEnds).toEqual(new Set([stuckKey]))
 
-    const temporalDeadEnds = new Set(
-      explored.stats.deadEnds.map(d => canonicalJsonKey(d.state as Record<string, unknown>)),
-    )
+    const temporalDeadEnds = new Set(explored.stats.deadEnds.map(d => canonicalJsonKey(d.state)))
     expect(temporalDeadEnds).toEqual(tlaGraph.deadEnds)
   })
 
@@ -183,7 +191,7 @@ describe('W12 item 81 Bridge B: independent structural TLC oracle vs Temporal.ex
       expect(edge).not.toContain('InternalReset')
     }
     const clientDeadEnds = new Set(
-      exploredClient.stats.deadEnds.map(d => canonicalJsonKey(d.state as Record<string, unknown>)),
+      exploredClient.stats.deadEnds.map(d => canonicalJsonKey(d.state)),
     )
     expect(clientDeadEnds).toEqual(tlaClient.deadEnds)
     expect(tlaClient.deadEnds).toEqual(new Set([canonicalJsonKey({ n: 3 })]))
@@ -221,7 +229,7 @@ describe('W12 item 81 Bridge B: independent structural TLC oracle vs Temporal.ex
   })
 
   it('refuses unsupported constructs by name (never silently drops or approximates)', () => {
-    const UnboundedState = Schema.Struct({ name: Schema.String })
+    const UnboundedState = Schema.Struct({ names: Schema.Array(Schema.String) })
     const Noop = Transition.make({
       state: UnboundedState,
       input: Empty,
@@ -230,7 +238,7 @@ describe('W12 item 81 Bridge B: independent structural TLC oracle vs Temporal.ex
     })
     const M = Machine.make({
       state: UnboundedState,
-      start: { name: 'a' },
+      start: { names: ['a'] },
       transitions: { Noop },
     })
 
@@ -253,4 +261,244 @@ describe('W12 item 81 Bridge B: independent structural TLC oracle vs Temporal.ex
     })
     expect(() => translateMachineToTla(M2)).toThrow(MachineToTlaUnsupportedError)
   })
+})
+
+// ---------------------------------------------------------------------------
+// The corpus: exact states, labelled edges and witnesses, from given starts.
+
+const bounds = { maxDepth: 32, maxStates: 500, maxSteps: 20_000, finiteCap: 64 }
+
+interface Compared<M extends History.AnyMachine> {
+  readonly machine: M
+  readonly graph: TlaOracleGraph
+  readonly from: ReadonlyArray<History.StateOf<M>>
+  /** A state TLC found, typed and admitted by the machine's Schema. */
+  readonly decode: (state: unknown) => History.StateOf<M>
+  readonly arms: ReadonlyArray<readonly [tag: string, arm: History.ArmOf<M>]>
+  readonly assumptions?: Temporal.ExploreAssumptions<History.StateOf<M>>
+}
+
+/**
+ * `Temporal.explore` and `Temporal.reach` answer as TLC's graph does: the same
+ * states (as many, and each one reached at TLC's depth), the same dead ends,
+ * and from every state the same successors under every arm.
+ */
+const compare = <M extends History.AnyMachine>(c: Compared<M>): void => {
+  const { machine, graph } = c
+  const assumptions = c.assumptions === undefined ? {} : { assumptions: c.assumptions }
+  const explore = (from: ReadonlyArray<History.StateOf<M>>, more: Temporal.ExploreOptions<M>) =>
+    Effect.runSync(Temporal.explore(machine, { from, bounds, ...assumptions, ...more }))
+  const keysOf = (states: ReadonlyArray<{ readonly state: unknown }>) =>
+    new Set(states.map(d => canonicalJsonKey(d.state)))
+  const reach = (
+    from: ReadonlyArray<History.StateOf<M>>,
+    to: History.StateOf<M>,
+    more: Temporal.ExploreOptions<M> = {},
+  ) =>
+    Effect.runSync(
+      Temporal.reach(machine, $ => Eq.is($, to), { from, bounds, ...assumptions, ...more }),
+    )
+
+  const defective = (key: string, tag: string) => graph.defects.has(defectKey(key, tag))
+  const whole = explore(c.from, {})
+  // A walk stops at its first defect, so only a walk with none counts every state.
+  expect(whole._tag).toBe(graph.defects.size === 0 ? 'Unknown' : 'Defect')
+  expect(whole.stats.exhaustiveInputs).toBe(true)
+  if (graph.defects.size === 0) {
+    expect(whole.stats.exhausted).toBe(true)
+    expect(whole.stats.statesVisited).toBe(graph.reachableStates.size)
+    expect(keysOf(whole.stats.deadEnds).size).toBe(Math.min(graph.deadEnds.size, 16))
+    for (const key of keysOf(whole.stats.deadEnds)) expect(graph.deadEnds).toContain(key)
+  }
+
+  for (const [key, decoded] of graph.statesByKey) {
+    const state = c.decode(decoded)
+    const witness = reach(c.from, state)
+    expect(witness._tag === 'Reached' ? witness.depth : witness._tag, key).toBe(
+      graph.depthByState.get(key),
+    )
+    for (const [tag, arm] of c.arms) {
+      const successors = (graph.outgoingByState.get(key) ?? []).filter(e => e.arm === tag)
+      const others = new Set(successors.map(e => e.to).filter(to => to !== key))
+      const one = explore([state], { arms: [arm], bounds: { ...bounds, maxDepth: 1 } })
+      expect(one._tag, `${key} under ${tag}`).toBe(defective(key, tag) ? 'Defect' : 'Unknown')
+      if (!defective(key, tag)) {
+        expect(one.stats.statesVisited, `${key} under ${tag}`).toBe(1 + others.size)
+        expect(one.stats.deadEnds.length, `${key} under ${tag} is a dead end`).toBe(
+          successors.length === 0 ? 1 : 0,
+        )
+      }
+      for (const to of others) {
+        const next = reach([state], c.decode(graph.statesByKey.get(to)), { arms: [arm] })
+        expect(next._tag === 'Reached' ? next.depth : next._tag, `${key} -${tag}-> ${to}`).toBe(1)
+      }
+    }
+  }
+}
+
+/** The enumeration reaches past TLC: safe-integer bounds and any text. */
+const fitsTlc = (value: unknown): boolean => {
+  if (typeof value === 'number') return Math.abs(value) < 2 ** 31
+  if (typeof value === 'string') return isTlcText(value)
+  return typeof value !== 'object' || value === null || Object.values(value).every(fitsTlc)
+}
+
+describe('W12 item 81 Bridge B: the corpus', () => {
+  it('agrees on the account machine, its withdrawal narrowed to a finite input', async () => {
+    const Amount = Schema.Struct({
+      amount: Schema.Int.check(Schema.isBetween({ minimum: -1, maximum: 6 })),
+    })
+    const { Withdraw, Freeze, AuditPing } = AccountMachine.transitions
+    const from: ReadonlyArray<typeof Account.Type> = [
+      {
+        id: 'a',
+        balance: 5,
+        reserved: 1,
+        status: 'open',
+        featureFlag: false,
+        discount: null,
+      },
+      { id: 'b', balance: 2, reserved: 0, status: 'frozen', featureFlag: true, discount: 3 },
+    ]
+    const graph = await exploreMachineWithTla(AccountMachine, {
+      from,
+      inputSchemas: { Withdraw: Amount },
+    })
+    expect(graph.reachableStates.size).toBe(11)
+    compare({
+      machine: AccountMachine,
+      graph,
+      from,
+      decode: Schema.decodeUnknownSync(Account),
+      arms: [
+        ['Withdraw', Withdraw],
+        ['Freeze', Freeze],
+        ['AuditPing', AuditPing],
+      ],
+      assumptions: { arms: [Temporal.narrow(Withdraw, { input: Amount })] },
+    })
+  })
+
+  it('agrees on a tuple board: reads and writes by index, folds and whole-state rules', async () => {
+    const Cell = Schema.Literals(['-', 'x'])
+    const Board = Schema.Struct({
+      cells: Schema.Tuple([Cell, Cell, Cell]),
+      marks: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 3 })),
+      full: Schema.Boolean,
+    }).pipe(
+      Expr.refine($ =>
+        Eq.is(
+          $.marks,
+          Arr.count($.cells, cell => Eq.is(cell, 'x')),
+        ),
+      ),
+      // The last mark is refused unless the move says the board is full.
+      Expr.refine($ =>
+        Expr.implies(
+          Arr.every($.cells, cell => Eq.is(cell, 'x')),
+          Eq.is($.full, true),
+        ),
+      ),
+    )
+    const Move = Schema.Struct({ at: Schema.Literals([0, 1, 2]), full: Schema.Boolean })
+    const Mark = Transition.make({
+      state: Board,
+      input: Move,
+      when: ({ state, input }) => Eq.is(Arr.at(state.cells, input.at), '-'),
+      apply: ({ state, input }) => [
+        Transition.set(state.cells, Arr.with(state.cells, input.at, 'x')),
+        Transition.set(state.marks, Num.add(state.marks, 1)),
+        Transition.set(state.full, input.full),
+      ],
+    })
+    const start: typeof Board.Type = { cells: ['-', '-', '-'], marks: 0, full: false }
+    const machine = Machine.make({ state: Board, start, transitions: { Mark } })
+    const graph = await exploreMachineWithTla(machine)
+    // 1 + 3 boards of one mark and 3 of two, each with either `full`, and one full board.
+    expect(graph.reachableStates.size).toBe(14)
+    compare({
+      machine,
+      graph,
+      from: [start],
+      decode: Schema.decodeUnknownSync(Board),
+      arms: [['Mark', machine.transitions.Mark]],
+    })
+  })
+
+  // Item 74's steps, one machine each, from every admitted start up to the size.
+  it('agrees on every small machine the translator takes, and counts the rest', async () => {
+    const SIZE = 3
+    const narrowed: Readonly<Record<string, Schema.Top>> = {
+      Int: Schema.Struct({ v: Schema.NullOr(Schema.Literals([0, 1])) }),
+      String: Schema.Struct({ v: Schema.NullOr(Schema.Literals(['', 'x'])) }),
+      Boolean: Schema.Struct({ v: Schema.NullOr(Schema.Boolean) }),
+    }
+    const refused = new Map<string, number>()
+    let compared = 0
+    let defective = 0
+
+    for (const step of smallSteps(SIZE)) {
+      await step.use(async (transition, typed) => {
+        const machine = Machine.make({ state: typed.state, transitions: { Step: transition } })
+        const decode = Schema.decodeUnknownSync(typed.state)
+        // Decoding drops the excess keys the enumeration adds, and one key keeps one
+        // of the values TLA+ cannot tell apart (`0` and `-0`).
+        const from = [
+          ...new Map(
+            smallValues(typed.state, SIZE)
+              .filter(value => typed.isState(value) && Schema.is(typed.state)(value))
+              .filter(fitsTlc)
+              .map(value => decode(value))
+              .map(value => [canonicalJsonKey(value), value]),
+          ).values(),
+        ]
+        const takesValue = step.label.endsWith(':= input.v')
+        const input = takesValue ? Option.fromUndefinedOr(narrowed[step.field.kind]) : Option.none()
+        const options = {
+          from,
+          ...Option.match(input, {
+            onNone: () => ({}),
+            onSome: schema => ({ inputSchemas: { Step: schema } }),
+          }),
+        }
+        try {
+          translateMachineToTla(machine, options)
+        } catch (error) {
+          if (!(error instanceof MachineToTlaUnsupportedError)) throw error
+          refused.set(error.kind, (refused.get(error.kind) ?? 0) + 1)
+          return
+        }
+        const graph = await exploreMachineWithTla(machine, options)
+        if (graph.defects.size > 0) defective++
+        compare({
+          machine,
+          graph,
+          from,
+          decode,
+          arms: [['Step', machine.transitions.Step]],
+          assumptions: {
+            arms: Option.match(input, {
+              onNone: () => [],
+              onSome: schema => [
+                {
+                  arm: machine.transitions.Step,
+                  input: Option.some(schema),
+                  supplied: Option.none(),
+                  label: Option.none(),
+                },
+              ],
+            }),
+          },
+        })
+        compared++
+      })
+    }
+
+    // Pinned, so that a shape the translator stops taking cannot pass unnoticed.
+    expect({ compared, defective, refused: Object.fromEntries(refused) }).toEqual({
+      compared: 26,
+      defective: 4,
+      refused: { schema: 453 },
+    })
+  }, 300_000)
 })

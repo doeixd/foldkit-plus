@@ -24,8 +24,8 @@ export default [
     edits: [
       {
         file: translator,
-        find: '    const bodyCore = [`((${guardExpr}) = TRUE)`, ...stateAdmitClauses, ...updateClauses].join(',
-        replace: "    const bodyCore = ['TRUE', ...stateAdmitClauses, ...updateClauses].join(",
+        find: '`((${guardExpr}) = TRUE)\\n',
+        replace: '`TRUE\\n',
       },
     ],
     tests,
@@ -50,6 +50,40 @@ export default [
         replace: '    if (false && Option.isSome(arm.ensures)) {',
       },
     ],
+    tests,
+  },
+  {
+    name: 'Bridge B: machineToTla counts a refused write as no more than a refused guard',
+    edits: [
+      { file: translator, find: '          defects.add(defectKey(fromKey, arm))\n', replace: '' },
+    ],
+    tests,
+  },
+  {
+    name: 'Bridge B: machineToTla reads a tuple one element late',
+    edits: [
+      {
+        file: translator,
+        find: '? `(${args[0]!})[(${args[1]!}) + 1]`',
+        replace: '? `(${args[0]!})[(((${args[1]!}) + 1) % 3) + 1]`',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Bridge B: machineToTla drops the rules on the whole state',
+    edits: [
+      {
+        file: translator,
+        find: 'exact.rules.filter(rule => rule.at.length === 0)',
+        replace: 'exact.rules.filter(() => false)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Bridge B: machineToTla counts every element in a fold, held or not',
+    edits: [{ file: translator, find: ': ${holds}})`', replace: ': TRUE})`' }],
     tests,
   },
 ]
