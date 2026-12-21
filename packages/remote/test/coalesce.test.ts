@@ -500,19 +500,23 @@ describe('a call nobody waits on is interrupted (#355)', () => {
   })
 
   it('interrupts a query whose every waiter left', async () => {
-    const interrupted: unknown[] = []
+    const asked: unknown[] = []
+    const interrupted = Deferred.makeUnsafe<unknown>()
     const run: QueryRun = request =>
-      Effect.never.pipe(
-        Effect.onInterrupt(() => Effect.sync(() => interrupted.push(request.input))),
+      Effect.sync(() => asked.push(request.input)).pipe(
+        Effect.andThen(Effect.never),
+        Effect.onInterrupt(() => Deferred.succeed(interrupted, request.input)),
       )
     await Effect.runPromise(
       Effect.gen(function* () {
         const query = yield* coalesceQueries(run)
         const fiber = yield* Effect.forkChild(query(q('u1')))
-        yield* Effect.sleep('5 millis')
+        // Interrupted before the query is asked there is no call to interrupt, and
+        // the forked caller takes more than one scheduler turn to ask it.
+        yield* until(() => asked.length === 1)
         yield* Fiber.interrupt(fiber)
-        yield* Effect.sleep('40 millis')
-        expect(interrupted).toEqual(['u1'])
+        // The cancel is a frame later; a call never cancelled times the test out.
+        expect(yield* Deferred.await(interrupted)).toBe('u1')
       }),
     )
   })
