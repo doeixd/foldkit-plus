@@ -123,6 +123,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '8',
         hash: '773bbf9f8e9b9b4f6521f559b93cc0a22297e1a59d76f25928df398c99d75b3d',
       },
+      {
+        version: '8',
+        hash: '8236f83c76d085ce27140e966231025acd3291b4837730943250037d07e13f0b',
+        unchanged:
+          'replace runtime `effect` HashSet/DateTime/Duration/BigDecimal imports in `logicalDomain.ts` with zero-import Effect 4.2 TypeId descriptor checks to eliminate the ~35 KB HashMap bundle leak; logical-domain admission and normalization answers are identical',
+      },
     ],
   },
   {

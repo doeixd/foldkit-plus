@@ -23,7 +23,6 @@
  * Every reflection call goes through `platform.ts`'s load-captured built-ins
  * so a hostile caller or proxy cannot hijack or trigger getters.
  */
-import { BigDecimal, DateTime, Duration, HashSet } from 'effect'
 import { Absent } from './absent.js'
 import { effectOption } from './loweredOption.js'
 import { isTable } from './loweredTable.js'
@@ -57,6 +56,31 @@ import { holdsLoneSurrogate, wellFormed } from './portable.js'
 export { holdsLoneSurrogate, wellFormed, wellFormed as wellFormedText }
 
 const HELD_LIST_ID: unique symbol = Symbol.for('@doeixd/metakit/HeldList') // global: matches nodeOps.HeldListId across module copies without crossing the kernel boundary
+
+// Zero-import Effect 4.2 TypeId checks: importing HashSet/DateTime/Duration/BigDecimal from 'effect'
+// pulls ~35 KB (including HashMap) into every MetaKit bundle through ops/eval.ts.
+const isEffectBrand = (value: object, proto: object | null, typeId: string): boolean => {
+  if (proto === null || proto === objectProto || proto === arrayProto) return false
+  return descriptorOnChain(value, typeId) !== undefined
+}
+
+const isEffectHashSet = (value: object, proto: object | null): value is Iterable<unknown> => {
+  if (!isEffectBrand(value, proto, '~effect/HashSet')) return false
+  const iter = descriptorOnChain(value, Symbol.iterator)
+  return iter !== undefined && hasOwn(iter, 'value') && typeof iter.value === 'function'
+}
+
+const isEffectDateTime = (value: object, proto: object | null): boolean =>
+  isEffectBrand(value, proto, '~effect/DateTime')
+
+const isEffectDateTimeUtc = (value: object): boolean => {
+  const desc = descriptorOnChain(value, '_tag')
+  return desc !== undefined && hasOwn(desc, 'value') && desc.value === 'Utc'
+}
+
+const isEffectDurationOrBigDecimal = (value: object, proto: object | null): boolean =>
+  isEffectBrand(value, proto, '~effect/Duration') ||
+  isEffectBrand(value, proto, '~effect/BigDecimal')
 
 const dateProto: object = Date.prototype // at load
 const regExpProto: object = RegExp.prototype // at load
@@ -188,7 +212,7 @@ const normalizeInner = (
   }
 
   // Effect HashSet -> canonical sorted deduplicated list of logical members.
-  if (HashSet.isHashSet(value)) {
+  if (isEffectHashSet(value, proto)) {
     if (hasOwnAccessor(value)) {
       return unsupported(at, 'an accessor property, which no reader runs')
     }
@@ -256,14 +280,14 @@ const normalizeInner = (
     if (hasOwnAccessor(value)) return unsupported(at, 'an accessor property, which no reader runs')
     return value
   }
-  if (DateTime.isDateTime(value)) {
-    if (!DateTime.isUtc(value)) {
+  if (isEffectDateTime(value, proto)) {
+    if (!isEffectDateTimeUtc(value)) {
       return unsupported(at, 'DateTime.Zoned is outside the logical domain; use DateTime.Utc')
     }
     if (hasOwnAccessor(value)) return unsupported(at, 'an accessor property, which no reader runs')
     return value
   }
-  if (Duration.isDuration(value) || BigDecimal.isBigDecimal(value)) {
+  if (isEffectDurationOrBigDecimal(value, proto)) {
     if (hasOwnAccessor(value)) return unsupported(at, 'an accessor property, which no reader runs')
     return value
   }

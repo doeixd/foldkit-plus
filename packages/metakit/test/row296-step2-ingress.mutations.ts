@@ -72,8 +72,8 @@ export default [
   edit(
     'logicalDomain: accepts DateTime.Zoned',
     logical,
-    '    if (!DateTime.isUtc(value)) {',
-    '    if (false && !DateTime.isUtc(value)) {',
+    '    if (!isEffectDateTimeUtc(value)) {',
+    '    if (false && !isEffectDateTimeUtc(value)) {',
   ),
   edit(
     'logicalDomain: accepts arbitrary class instances',
