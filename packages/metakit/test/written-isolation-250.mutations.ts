@@ -87,8 +87,8 @@ export default [
   one(
     "M-2: a throw while the host's foreign implementations are read escapes",
     'readerOptions.ts',
-    "  try {\n    descriptor = descriptorOf(owner, key)\n  } catch {\n    return { state: 'threw' }\n  }\n",
-    '  descriptor = descriptorOf(owner, key)\n',
+    "    return d === undefined ? { s: 0 } : hasOwn(d, 'value') ? { s: 1, v: d.value } : { s: 2 }\n  } catch {\n    return { s: 3 }\n  }",
+    "    return d === undefined ? { s: 0 } : hasOwn(d, 'value') ? { s: 1, v: d.value } : { s: 2 }\n  } catch (error) {\n    throw error\n  }",
   ),
   one(
     'M-2: a throw while a loaded transition checks its input escapes',

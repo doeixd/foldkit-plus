@@ -12,15 +12,12 @@ import { toLogicalValue, wellFormed } from '../logicalDomain.js'
 import * as Node from '../node.js'
 import { readHeld, readValue } from '../nodeText.js'
 import { formAt, heldAt } from '../heldRead.js'
-import { effectOption } from '../loweredOption.js'
-import { isHeldList, rowAtSegment } from '../pathStore.js'
+import { type HeldList, isHeldList, rowAtSegment } from '../pathStore.js'
 import { copyRead, listRead, onTheWay } from '../readOnce.js'
 import { type Copying, fieldOnce, isStop, reading, Stop } from '../copyWalk.js'
 import {
   arrayProto,
-  create,
   descriptorOf,
-  freeze,
   hasOwn,
   isArray,
   objectProto,
@@ -87,10 +84,10 @@ export const safeRootOf = (env: unknown): unknown => {
   }
 }
 
-/** `isHeldList` guarded against throwing descriptor traps and revoked proxies. */
-export const safeIsHeldList = (value: unknown): boolean | Node.Refusal => {
+/** `value` where it is a held list, undefined where it is not; guarded against throwing descriptor traps and revoked proxies. */
+export const safeHeldList = (value: unknown): HeldList | undefined | Node.Refusal => {
   try {
-    return isHeldList(value)
+    return isHeldList(value) ? value : undefined
   } catch {
     return unreadable(throwingStop())
   }
@@ -151,18 +148,21 @@ export const readSegment = (
   if (Node.isRefusal(held)) return held
   const value = safeHeldAt(held, form)
   if (Node.isRefusal(value)) return value
-  const listFlag = safeIsHeldList(value)
-  if (Node.isRefusal(listFlag)) return listFlag
-  if (listFlag) {
-    const list = value as import('../pathStore.js').HeldList
+  const list = safeHeldList(value)
+  if (Node.isRefusal(list)) return list
+  if (list !== undefined) {
     return list.whole ? Option.getOrNull(rowAtSegment(list, segment)) : partialList()
   }
   if (value === null || value === undefined || typeof value !== 'object') return null
   if (reads === undefined) {
-    const desc = descriptorOf(value, segment)
-    if (desc === undefined || !desc.enumerable) return null
-    if (!hasOwn(desc, 'value')) return unreadable(new Stop([], undefined))
-    return desc.value
+    try {
+      const desc = descriptorOf(value, segment)
+      if (desc === undefined || !desc.enumerable) return null
+      if (!hasOwn(desc, 'value')) return unreadable(new Stop([], undefined))
+      return desc.value
+    } catch {
+      return unreadable(throwingStop())
+    }
   }
   const read = fieldOnce<unknown>(value, segment, reads)
   if (read === undefined) return null
@@ -194,11 +194,9 @@ const readSegmentsRaw = (
   if (Node.isRefusal(current)) return current
   const leaf = safeHeldAt(current, formAt(forms, segments.length))
   if (Node.isRefusal(leaf)) return leaf
-  const listFlag = safeIsHeldList(leaf)
-  if (Node.isRefusal(listFlag)) return listFlag
-  return listFlag && !(leaf as import('../pathStore.js').HeldList).whole
-    ? partialList()
-    : readValue(leaf)
+  const list = safeHeldList(leaf)
+  if (Node.isRefusal(list)) return list
+  return list !== undefined && !list.whole ? partialList() : readValue(leaf)
 }
 
 export const readSegments = (
@@ -271,8 +269,6 @@ export const ifArm = (
 
 export type { ForeignImplementation, ForeignImplementations } from '../node.js'
 
-const none: Node.ForeignImplementations = {}
-
 type CallAwareOp = Node.Op & {
   readonly evaluateCall?: (
     values: ReadonlyArray<unknown>,
@@ -324,19 +320,32 @@ export const applyCallOp = (
 export { EVALUATION_VERSION } from '../evaluationVersion.js'
 
 /**
+ * How a reader runs an `Opaque` term's function where it does not hand it the
+ * environment as it is (`opaqueView.ts`): its answer in the logical domain, or
+ * a refusal. Handed in, so a page that only steps holds no such runner.
+ */
+export type OpaqueRunner = (
+  run: Node.Opaque['run'],
+  env: unknown,
+  foreign: Node.ForeignImplementations,
+  reads: Copying,
+) => unknown
+
+/**
  * Evaluate `node` against a concrete `env`: a value, null, or a
  * `Node.Refusal`. A foreign call runs the implementation `foreign` gives.
  * The caller's `env` is read once (rule of the deciding readers): each own
  * property on a path by its descriptor, so an accessor is refused unrun, and
- * each value a path ends at off a copy made once (`reading`).
+ * each value a path ends at off a copy made once (`reading`). An `Opaque`
+ * term's function reads `env` itself, or what `opaque` gives it.
  */
 export const evalNode = (
   node: Node.Node,
   env: unknown,
   foreign: Node.ForeignImplementations = EMPTY_FOREIGN,
   reads: Copying = reading(),
-  opaqueEnv?: (env: unknown, reads: Copying) => unknown,
-): unknown => evalRead(node, env, snapshotForeign(foreign), reads, opaqueEnv)
+  opaque?: OpaqueRunner,
+): unknown => evalRead(node, env, snapshotForeign(foreign), reads, opaque)
 
 /** What `path` reads in `env`; `rows` where it is the list a fold takes its rows from. */
 const readPath = (path: Node.PathNode, env: unknown, reads: Copying, rows = false): unknown => {
@@ -350,31 +359,31 @@ const evalRead = (
   env: unknown,
   foreign: Node.ForeignImplementations,
   reads: Copying,
-  opaqueEnv?: (env: unknown, reads: Copying) => unknown,
+  opaque?: OpaqueRunner,
 ): unknown =>
   Node.$match(node, {
     Lit: ({ value }) => valueOf(value),
     Path: path => readPath(path, env, reads),
     Call: ({ op, args }) => {
-      const values = args.map(arg => evalRead(arg, env, foreign, reads, opaqueEnv))
+      const values = args.map(arg => evalRead(arg, env, foreign, reads, opaque))
       return Node.isForeign(op) ? applyForeign(op, values, foreign) : applyCallOp(op, values, args)
     },
     If: node => {
-      const taken = ifArm(node, evalRead(node.cond, env, foreign, reads, opaqueEnv))
-      return 'arm' in taken ? evalRead(taken.arm, env, foreign, reads, opaqueEnv) : taken.value
+      const taken = ifArm(node, evalRead(node.cond, env, foreign, reads, opaque))
+      return 'arm' in taken ? evalRead(taken.arm, env, foreign, reads, opaque) : taken.value
     },
     Match: node => {
-      const taken = matchArm(node, evalRead(node.on, env, foreign, reads, opaqueEnv))
-      return 'arm' in taken ? evalRead(taken.arm, env, foreign, reads, opaqueEnv) : taken.value
+      const taken = matchArm(node, evalRead(node.on, env, foreign, reads, opaque))
+      return 'arm' in taken ? evalRead(taken.arm, env, foreign, reads, opaque) : taken.value
     },
     Opaque: ({ run }) =>
-      toLogicalValue(
-        run(opaqueEnv !== undefined ? opaqueEnv(env, reads) : env, foreign, (body, at) =>
-          evalRead(body, at, foreign, reads, opaqueEnv),
-        ),
-        'opaque',
-        { allowAbsent: true },
-      ),
+      opaque !== undefined
+        ? opaque(run, env, foreign, reads)
+        : toLogicalValue(
+            run(env, foreign, (body, at) => evalRead(body, at, foreign, reads)),
+            'opaque',
+            { allowAbsent: true },
+          ),
     Rows: rows => {
       const unknown = Node.unknownFold(rows)
       if (Option.isSome(unknown)) return unknown.value
@@ -384,9 +393,9 @@ const evalRead = (
         // A list the fold takes its rows from is read by its positions; the fold reads each row.
         Node.RowsOver.$is('List')(rows.over) && Node.$is('Path')(source)
           ? readPath(source, env, reads, true)
-          : evalRead(source, env, foreign, reads, opaqueEnv),
+          : evalRead(source, env, foreign, reads, opaque),
         env,
-        (node, each) => evalRead(node, each, foreign, reads, opaqueEnv),
+        (node, each) => evalRead(node, each, foreign, reads, opaque),
         foreign,
       )
       return rows.fold.id === 'find' && Option.isNone(rows.value) && !Node.isRefusal(result)
@@ -394,108 +403,3 @@ const evalRead = (
         : result
     },
   })
-
-const viewCache = /* @__PURE__ */ new WeakMap<Copying, WeakMap<object, object>>() // state: per-traversal read-once views for Opaque callbacks; dies with each traversal.
-const blockedGetter = (): never => {
-  throw new Error('[metakit] unreadable property')
-}
-
-/**
- * Read-once view of `value` backed by `walk`: plain records and arrays read
- * every own property through `fieldOnce(..., walk)` so an Opaque callback
- * observes the same snapshot as the enclosing traversal and never triggers a
- * live caller `get` trap or a second descriptor read.
- */
-export const stableView = (value: unknown, walk: Copying): unknown => {
-  if (value === null || typeof value !== 'object') return value
-  if (walk.fresh.has(value)) return value
-  let proto: object | null
-  try {
-    proto = protoOf(value)
-  } catch {
-    return freeze(create(null))
-  }
-  const whole = walk.reads?.wholes.get(value)
-  if (whole !== undefined && isStop(whole)) return freeze(create(null))
-  const source = whole !== undefined && typeof whole === 'object' && whole !== null ? whole : value
-  try {
-    const opt = effectOption(source)
-    if (opt !== undefined) {
-      if (opt.read === 'accessor') return freeze(create(null))
-      return opt.read === 'none' ? Option.none() : Option.some(stableView(opt.held, walk))
-    }
-  } catch {
-    return freeze(create(null))
-  }
-  const array = isArray(source) && proto === arrayProto
-  if (!array && proto !== objectProto && proto !== null) return source
-  let perWalk = viewCache.get(walk)
-  if (perWalk === undefined) {
-    perWalk = new WeakMap()
-    viewCache.set(walk, perWalk)
-  }
-  const cached = perWalk.get(source)
-  if (cached !== undefined) return cached
-  let shell: object
-  if (array) {
-    const lenRead = fieldOnce<unknown>(source, 'length', walk)
-    const rawLen = lenRead !== undefined && !isStop(lenRead) ? lenRead.value : 0
-    const len =
-      typeof rawLen === 'number' && Number.isInteger(rawLen) && rawLen >= 0 && rawLen < 2 ** 32
-        ? rawLen
-        : 0
-    shell = new Array(len)
-  } else {
-    shell = proto === null ? create(null) : {}
-  }
-  let cachedKeys: ReadonlyArray<string | symbol> | undefined
-  const keysOf = (): ReadonlyArray<string | symbol> => {
-    if (cachedKeys !== undefined) return cachedKeys
-    try {
-      const raw = ownKeys(source)
-      cachedKeys = array && !raw.includes('length') ? [...raw, 'length'] : raw
-    } catch {
-      cachedKeys = array ? ['length'] : []
-    }
-    return cachedKeys
-  }
-  const view = new Proxy(shell, {
-    get(_target, key, receiver) {
-      if (array && key === 'length') return (shell as ReadonlyArray<unknown>).length
-      const read = fieldOnce<unknown>(source, key, walk)
-      if (read === undefined) {
-        return proto === null ? undefined : Reflect.get(proto, key, receiver)
-      }
-      if (isStop(read)) return undefined
-      return stableView(read.value, walk)
-    },
-    has(_target, key) {
-      if (array && key === 'length') return true
-      const read = fieldOnce<unknown>(source, key, walk)
-      if (read !== undefined) return !isStop(read)
-      return proto !== null && key in proto
-    },
-    getOwnPropertyDescriptor(_target, key) {
-      if (array && key === 'length') return descriptorOf(shell, 'length')
-      const read = fieldOnce<unknown>(source, key, walk)
-      if (read === undefined) return undefined
-      if (isStop(read)) {
-        return { get: blockedGetter, enumerable: false, configurable: true }
-      }
-      return {
-        value: stableView(read.value, walk),
-        writable: false,
-        enumerable: true,
-        configurable: true,
-      }
-    },
-    ownKeys: () => [...keysOf()],
-    getPrototypeOf: () => proto,
-    set: () => false,
-    defineProperty: () => false,
-    deleteProperty: () => false,
-    setPrototypeOf: () => false,
-  })
-  perWalk.set(source, view)
-  return view
-}

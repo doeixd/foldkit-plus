@@ -61,7 +61,7 @@ export default [
   edit(
     'isWhole skips unwrapping Option.some',
     'ops/partial.ts',
-    '  const unwrapped = Path.readable(value)\n  if (!Object.is(unwrapped, value)) return isWhole(unwrapped, ast, open, reads)',
+    '    const unwrapped = Path.readable(value)\n    if (!Object.is(unwrapped, value)) return isWhole(unwrapped, ast, open, reads)',
     '',
     bothTests,
   ),
@@ -75,14 +75,8 @@ export default [
   edit(
     'isWhole treats Set as always whole',
     'ops/partial.ts',
-    `  if (value instanceof Set) {
-    const elementAt = elementAsts(ast)
-    for (const element of value) {
-      if (!isWhole(element, elementAt(0), open, reads)) return false
-    }
-    return true
-  }`,
-    '  if (value instanceof Set) return true',
+    '    if (value instanceof Set) {\n      const elementAt = elementAsts(ast)\n      for (const element of value) {\n        if (!isWhole(element, elementAt(0), open, reads)) return false\n      }\n      return true\n    }',
+    '    if (value instanceof Set) return true',
     bothTests,
   ),
   edit(
@@ -104,15 +98,7 @@ export default [
   edit(
     'lookupPartial omits HeldList segment handling',
     'ops/partial.ts',
-    `    if (listFlag) {
-      const list = current as HeldList
-      // The index of a row among the known rows of a longer list is not its index.
-      if (!list.whole) return Option.none()
-      const row = rowAtSegment(list, segment)
-      if (Option.isNone(row)) return Option.some(null)
-      current = row.value
-      continue
-    }`,
+    '    if (list !== undefined) {\n      // The index of a row among the known rows of a longer list is not its index.\n      if (!list.whole) return Option.none()\n      const row = rowAtSegment(list, segment)\n      if (Option.isNone(row)) return Option.some(null)\n      current = row.value\n      continue\n    }',
     '',
     bothTests,
   ),
@@ -135,8 +121,8 @@ export default [
   edit(
     'residualize Opaque leaves undefined unnormalized',
     'ops/residualize.ts',
-    '          return Node.Lit({ value: value === undefined ? null : normalizeRead(value) })',
-    '          return Node.Lit({ value })',
+    '          return Node.Lit({ value: runOpaque(opaque.run, env, snapForeign, reads) })',
+    '          return Node.Lit({ value: undefined })',
     residualizeTests,
   ),
   edit(

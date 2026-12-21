@@ -33,8 +33,8 @@ export default [
   edit(
     'H2a: isWhole skips Redacted values',
     'ops/partial.ts',
-    '  if (Redacted.isRedacted(value))\n    return isWhole(Redacted.value(value), redactedInnerAst(ast), open, reads)',
-    '  if (Redacted.isRedacted(value)) return true',
+    '    if (Redacted.isRedacted(value))\n      return isWhole(Redacted.value(value), redactedInnerAst(ast), open, reads)',
+    '    if (Redacted.isRedacted(value)) return true',
   ),
   edit(
     'H2b: isWhole skips Schema.Class / non-plain object checks',
@@ -62,9 +62,9 @@ export default [
   ),
   edit(
     'M1-can: Transition.can reads options.foreign directly instead of via readForeignOption',
-    'readerOptions.ts',
-    '  const foreign = readForeignOption(options)\n  if (!foreign.ok) {',
-    '  const foreign = { ok: true as const, value: (options as { readonly foreign?: Node.ForeignImplementations } | undefined)?.foreign }\n  if (!foreign.ok) {',
+    'readerPolicy.ts',
+    '  const f = readForeignOption(options)\n  if (!f.ok) return BAD_FOREIGN',
+    "  const f = { ok: true, value: Reflect.get(Object(options), 'foreign') } as const",
   ),
   edit(
     'M1-applyForeign: applyForeign skips null guard before Object.hasOwn',

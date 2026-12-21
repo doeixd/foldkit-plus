@@ -92,7 +92,7 @@ export default [
     edits: [
       {
         file: evaluate,
-        find: "  return listFlag && !(leaf as import('../pathStore.js').HeldList).whole\n    ? partialList()\n    : readValue(leaf)",
+        find: '  return list !== undefined && !list.whole ? partialList() : readValue(leaf)',
         replace: '  return readValue(leaf)',
       },
     ],

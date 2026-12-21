@@ -9,15 +9,15 @@ import { readValue } from '../nodeText.js'
 import { formAt } from '../heldRead.js'
 import * as Path from '../path.js'
 import { readerAst } from '../pathSchema.js'
-import { isHeldList, rowAtSegment, type HeldList } from '../pathStore.js'
+import { isHeldList, rowAtSegment } from '../pathStore.js'
 import { descriptorOf, hasOwn, isArray, objectProto, ownKeys, protoOf } from '../platform.js'
 import { copyRead } from '../readOnce.js'
-import { type Copying, fieldOnce, isStop } from '../copyWalk.js'
+import { type Copying, fieldOnce, isStop, Stop } from '../copyWalk.js'
 import {
   checkLeafReadable,
   normalizeRead,
   safeHeldAt,
-  safeIsHeldList,
+  safeHeldList,
   safeOnTheWay,
   safeRootOf,
   unreadable,
@@ -38,17 +38,22 @@ const ownData = (
   value: object,
   key: PropertyKey,
   reads?: Copying,
-): { readonly present: true; readonly value: unknown } | { readonly present: false } | 'bad' => {
+):
+  | { readonly present: true; readonly value: unknown; readonly enumerable?: boolean | undefined }
+  | { readonly present: false }
+  | 'bad' => {
   if (reads !== undefined) {
     const read = fieldOnce<unknown>(value, key, reads)
     if (read === undefined) return { present: false }
-    return isStop<unknown>(read) ? 'bad' : { present: true, value: read.value }
+    return isStop<unknown>(read)
+      ? 'bad'
+      : { present: true, value: read.value, enumerable: read.enumerable }
   }
   try {
     const d = descriptorOf(value, key)
     if (d === undefined) return { present: false }
     if (!hasOwn(d, 'value')) return 'bad'
-    return { present: true, value: d.value }
+    return { present: true, value: d.value, enumerable: d.enumerable === true }
   } catch {
     return 'bad'
   }
@@ -297,9 +302,10 @@ const classInstanceWhole = (
   for (let at = 0; at < keys.length; at++) {
     const key = keys[at]!
     if (typeof key !== 'string') continue
-    const d = descriptorOf(value, key)
-    if (d === undefined || d.enumerable !== true) continue
-    if (!hasOwn(d, 'value') || !isWhole(d.value, Option.none(), open, reads)) return false
+    const read = ownData(value, key, reads)
+    if (read === 'bad') return false
+    if (!read.present || read.enumerable === false) continue
+    if (!isWhole(read.value, Option.none(), open, reads)) return false
   }
   return true
 }
@@ -331,39 +337,44 @@ const objectWhole = (
   open: Set<object>,
   reads?: Copying,
 ): boolean => {
-  const unwrapped = Path.readable(value)
-  if (!Object.is(unwrapped, value)) return isWhole(unwrapped, ast, open, reads)
-  if (Redacted.isRedacted(value))
-    return isWhole(Redacted.value(value), redactedInnerAst(ast), open, reads)
-  if (Array.isArray(value)) return listWhole(value, ast, open, reads)
-  if (isHeldList(value)) return value.whole && listWhole(value.toArray(), ast, open, reads)
-  if (value instanceof Set) {
-    const elementAt = elementAsts(ast)
-    for (const element of value) {
-      if (!isWhole(element, elementAt(0), open, reads)) return false
+  try {
+    const unwrapped = Path.readable(value)
+    if (!Object.is(unwrapped, value)) return isWhole(unwrapped, ast, open, reads)
+    if (Redacted.isRedacted(value))
+      return isWhole(Redacted.value(value), redactedInnerAst(ast), open, reads)
+    if (Array.isArray(value)) return listWhole(value, ast, open, reads)
+    if (isHeldList(value)) return value.whole && listWhole(value.toArray(), ast, open, reads)
+    if (value instanceof Set) {
+      const elementAt = elementAsts(ast)
+      for (const element of value) {
+        if (!isWhole(element, elementAt(0), open, reads)) return false
+      }
+      return true
     }
-    return true
-  }
-  if (value instanceof Map) {
-    const { key: keyAst, value: valueAst } = mapAsts(ast)
-    for (const [k, v] of value) {
-      if (!isWhole(k, keyAst, open, reads) || !isWhole(v, valueAst, open, reads)) return false
+    if (value instanceof Map) {
+      const { key: keyAst, value: valueAst } = mapAsts(ast)
+      for (const [k, v] of value) {
+        if (!isWhole(k, keyAst, open, reads) || !isWhole(v, valueAst, open, reads)) return false
+      }
+      return true
     }
-    return true
+    if (!isPlainSafe(value)) return classInstanceWhole(value, ast, open, reads)
+    if (!relatedWhole(value, open, reads)) return false
+    if (Option.isNone(ast)) return false
+    const members = present(ast.value).map(readerAst)
+    if (members.some(isOpaqueMember)) return false
+    const structs = members.map(unwrapSuspend).filter(SchemaAST.isObjects)
+    if (structs.length === 1) return structWhole(value, structs[0]!, open, reads)
+    if (structs.length > 1) {
+      return Option.exists(narrowsToVariant(value, structs, reads), struct =>
+        structWhole(value, struct, open, reads),
+      )
+    }
+    return false
+  } catch {
+    // A value whose own reading throws is not known whole, so what is asked of it stays unknown.
+    return false
   }
-  if (!isPlainSafe(value)) return classInstanceWhole(value, ast, open, reads)
-  if (!relatedWhole(value, open, reads)) return false
-  if (Option.isNone(ast)) return false
-  const members = present(ast.value).map(readerAst)
-  if (members.some(isOpaqueMember)) return false
-  const structs = members.map(unwrapSuspend).filter(SchemaAST.isObjects)
-  if (structs.length === 1) return structWhole(value, structs[0]!, open, reads)
-  if (structs.length > 1) {
-    return Option.exists(narrowsToVariant(value, structs, reads), struct =>
-      structWhole(value, struct, open, reads),
-    )
-  }
-  return false
 }
 
 /**
@@ -398,10 +409,9 @@ export const lookupPartial = (
     if (Node.isRefusal(current)) return Option.some(current)
     // A none is a value: what is read through it is null.
     if (current === null) return Option.some(null)
-    const listFlag = safeIsHeldList(current)
-    if (Node.isRefusal(listFlag)) return Option.some(listFlag)
-    if (listFlag) {
-      const list = current as HeldList
+    const list = safeHeldList(current)
+    if (Node.isRefusal(list)) return Option.some(list)
+    if (list !== undefined) {
       // The index of a row among the known rows of a longer list is not its index.
       if (!list.whole) return Option.none()
       const row = rowAtSegment(list, segment)
@@ -432,8 +442,15 @@ export const lookupPartial = (
 
 /** `owner`'s own property `segment`, read once by its descriptor where `reads` is given; undefined where it holds none, or the path refusal where no copy reads it. */
 const ownAt = (owner: object, segment: string, reads: Copying | undefined): unknown => {
-  if (reads === undefined)
-    return Object.hasOwn(owner, segment) ? (owner as Record<string, unknown>)[segment] : undefined
+  if (reads === undefined) {
+    try {
+      const d = descriptorOf(owner, segment)
+      if (d === undefined) return undefined
+      return hasOwn(d, 'value') ? d.value : unreadable(new Stop([], undefined))
+    } catch {
+      return unreadable(new Stop([], 'a value whose reading throws'))
+    }
+  }
   const read = fieldOnce<unknown>(owner, segment, reads)
   if (read === undefined) return undefined
   return isStop<unknown>(read) ? unreadable(read) : read.value

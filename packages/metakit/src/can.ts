@@ -13,7 +13,7 @@ import { inputMessageOf } from './machineMessages.js'
 import { type ClientTransitions, isClientArm, isInternalArm } from './machineTypes.js'
 import type { Node, Refusal } from './node.js'
 import { judgeNode } from './ops/judge.js'
-import { checkReaderOptions, type CheckedReaderOptions } from './readerOptions.js'
+import { checkReaderOptions, type CheckedReaderOptions } from './readerPolicy.js'
 import type { Transition, TransitionEnv } from './transition.js'
 import * as Verdict from './verdict.js'
 

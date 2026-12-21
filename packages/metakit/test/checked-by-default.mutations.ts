@@ -16,8 +16,8 @@ export default [
     edits: [
       {
         file: '../src/ops/rewritePolicy.ts',
-        find: 'policy !== undefined && policy.applies(op, claim, foreign)',
-        replace: 'policy === undefined || policy.applies(op, claim, foreign)',
+        find: 'snapshotPolicy(policy)?.applies(op, claim, foreign) === true',
+        replace: 'snapshotPolicy(policy)?.applies(op, claim, foreign) !== false',
       },
     ],
     // The judge and partial evaluation call an absent policy's members as no rewrite, not through `applies`;

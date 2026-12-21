@@ -46,6 +46,12 @@ export interface Copying {
   readonly reads?: Reads
 }
 
+/** One own data property read by its descriptor (`fieldOnce`). */
+interface FieldRead {
+  readonly value: unknown
+  readonly enumerable?: boolean
+}
+
 /**
  * What a deciding reader's lazy copying has read of a caller's value, so it
  * reads each part once: each own property it read, by its owner (`fieldOnce`),
@@ -83,7 +89,7 @@ export const fieldOnce = <S>(
   owner: object,
   key: PropertyKey,
   state: Copying,
-): { readonly value: unknown } | undefined | Stop<S> => {
+): FieldRead | undefined | Stop<S> => {
   const whole = state.reads?.wholes.get(owner)
   const from = isObject(whole) && !isStop(whole) ? whole : owner
   if (from !== owner || ours.has(owner) || state.fresh.has(owner)) return ownData<S>(from, key)
@@ -98,7 +104,7 @@ export const fieldOnce = <S>(
   // A property read before: what it read then (`any` off a descriptor of a record of its own).
   const before = descriptorOf(seen, key)
   if (before !== undefined) return before.value
-  let read: { readonly value: unknown } | undefined | Stop<S>
+  let read: FieldRead | undefined | Stop<S>
   try {
     read = ownData<S>(owner, key)
   } catch {
@@ -109,10 +115,7 @@ export const fieldOnce = <S>(
 }
 
 /** `owner`'s own property `key` read by its descriptor: its value, undefined where it holds none, the `Stop` of an accessor. */
-const ownData = <S>(
-  owner: object,
-  key: PropertyKey,
-): { readonly value: unknown; readonly enumerable?: boolean } | undefined | Stop<S> => {
+const ownData = <S>(owner: object, key: PropertyKey): FieldRead | undefined | Stop<S> => {
   const descriptor = descriptorOf(owner, key)
   if (descriptor === undefined) return undefined
   return hasOwn(descriptor, 'value')
@@ -279,8 +282,7 @@ const dataOf = <S>(
     const read = fieldOnce<S>(value, key, state!)
     if (read === undefined) return new Stop<S>([], undefined)
     if (isStop(read)) return read
-    const enumerable = (read as { readonly enumerable?: boolean }).enumerable
-    return enumerable === false ? new Stop<S>([], undefined) : read
+    return read.enumerable === false ? new Stop<S>([], undefined) : read
   }
   const descriptor = descriptorOf(value, key)
   return descriptor === undefined || !hasOwn(descriptor, 'value') || descriptor.enumerable !== true

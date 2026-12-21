@@ -24,9 +24,9 @@ import {
   keepsGivenOperand,
   matchArm,
   normalizeRead,
-  stableView,
   type ForeignImplementations,
 } from './eval.js'
+import { runOpaque } from './opaqueView.js'
 import {
   createTrace,
   decideIfCondWithFacts,
@@ -65,7 +65,8 @@ import {
 import { nullBesideUnrefused, rewrite } from './laws.js'
 import { lookupHeld, lookupPartial, lookupRead } from './partial.js'
 import { reading } from '../copyWalk.js'
-import { EMPTY_FOREIGN, foreignEntry, snapshotForeign, snapshotPolicy } from '../readerOptions.js'
+import { EMPTY_FOREIGN, foreignEntry, snapshotForeign } from '../readerOptions.js'
+import { snapshotPolicy } from '../readerPolicy.js'
 import type { ForeignRewritePolicy } from './rewritePolicy.js'
 
 const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> =>
@@ -446,10 +447,7 @@ const runSpecialize = (
             ),
           )
         ) {
-          const value = opaque.run(stableView(env, reads), snapForeign, (body, at) =>
-            evalNode(body, at, snapForeign, reads, stableView),
-          )
-          return Node.Lit({ value: value === undefined ? null : normalizeRead(value) })
+          return Node.Lit({ value: runOpaque(opaque.run, env, snapForeign, reads) })
         }
         recordLeftAlone(
           trace,

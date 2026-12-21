@@ -338,8 +338,8 @@ export default [
     foreign,
     'a throw is refused as unsupported',
     '../src/ops/foreignCall.ts',
-    '      result = apply(resolved.run, resolved.identity, [values, implementations])\n    } catch (error) {\n      return Node.failed(op, error)',
-    '      result = apply(resolved.run, resolved.identity, [values, implementations])\n    } catch (error) {\n      return Node.unsupported(op)',
+    '    } catch (error) {\n      return Node.failed(op, error)\n    }\n  })',
+    '    } catch {\n      return Node.unsupported(op)\n    }\n  })',
   ),
   // A boolean SQLite cannot take for a column.
   mutation(

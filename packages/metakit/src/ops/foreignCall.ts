@@ -11,7 +11,7 @@ import { readOptionResult, resolveForeignEntry } from '../readerOptions.js'
 import * as Node from '../node.js'
 import { isHeldList } from '../pathStore.js'
 import { isPlainObject } from '../plain.js'
-import { apply } from '../platform.js'
+import { apply, descriptorOf, hasOwn, isArray, ownKeys } from '../platform.js'
 
 const kindOfValue = (value: unknown): Node.ForeignOp['returns'] | 'other' =>
   typeof value === 'number'
@@ -24,15 +24,33 @@ const kindOfValue = (value: unknown): Node.ForeignOp['returns'] | 'other' =>
           ? 'object'
           : 'other'
 
+const readOwnData = (owner: object, key: PropertyKey): { readonly value: unknown } | undefined => {
+  const desc = descriptorOf(owner, key)
+  if (desc === undefined) return undefined
+  if (!hasOwn(desc, 'value')) throw new TypeError('accessor property in foreign result')
+  return { value: desc.value }
+}
+
 const firstNonFinite = (value: unknown, seen: Set<object>): number | undefined => {
   if (typeof value === 'number') return Number.isFinite(value) ? undefined : value
   if (value === null || typeof value !== 'object') return undefined
   if (seen.has(value)) return undefined
   seen.add(value)
-  if (Option.isOption(value))
-    return Option.isSome(value) ? firstNonFinite(value.value, seen) : undefined
+  if (Option.isOption(value)) {
+    const held = readOwnData(value, 'value')
+    return Option.isSome(value) && held !== undefined ? firstNonFinite(held.value, seen) : undefined
+  }
   const items = isHeldList(value) ? value.toArray() : value
-  if (items instanceof Set || Array.isArray(items)) {
+  if (isArray(items)) {
+    for (let at = 0; at < items.length; at++) {
+      const read = readOwnData(items, `${at}`)
+      if (read === undefined) continue
+      const bad = firstNonFinite(read.value, seen)
+      if (bad !== undefined) return bad
+    }
+    return undefined
+  }
+  if (items instanceof Set) {
     for (const item of items) {
       const bad = firstNonFinite(item, seen)
       if (bad !== undefined) return bad
@@ -40,8 +58,11 @@ const firstNonFinite = (value: unknown, seen: Set<object>): number | undefined =
     return undefined
   }
   if (isPlainObject(value)) {
-    for (const key of Object.keys(value)) {
-      const bad = firstNonFinite(value[key], seen)
+    const keys = ownKeys(value)
+    for (let at = 0; at < keys.length; at++) {
+      const read = readOwnData(value, keys[at]!)
+      if (read === undefined) continue
+      const bad = firstNonFinite(read.value, seen)
       if (bad !== undefined) return bad
     }
   }
@@ -139,37 +160,36 @@ export const applyForeign = (
         }
       }
     }
-    let result: unknown
     try {
       // The table it is evaluated with, which a derived operation runs its own body against.
-      result = apply(resolved.run, resolved.identity, [values, implementations])
+      let result: unknown = apply(resolved.run, resolved.identity, [values, implementations])
+      if (result === null || result === undefined) return null
+      if (Node.isRefusal(result)) return result
+      if (op.result === undefined) {
+        result = toLogicalValue(result, op.id)
+        if (result === null || Node.isRefusal(result)) return result
+      }
+      if (kindOfValue(result) !== op.returns) return Node.illTyped(op.id, `a ${op.returns}`, result)
+      if (typeof result === 'number' && !Number.isFinite(result)) {
+        return new Node.Refusal({ reason: 'non-finite', at: op.id, detail: `gave ${result}` })
+      }
+      if (op.returns === 'object') {
+        const bad = firstNonFinite(result, new Set())
+        if (bad !== undefined) {
+          return new Node.Refusal({ reason: 'non-finite', at: op.id, detail: `gave ${bad}` })
+        }
+      }
+      if (op.checkResult !== undefined && !op.checkResult.is(result)) {
+        return new Node.Refusal({
+          reason: 'ill-typed',
+          at: op.id,
+          detail: `${name}: the implementation gave ${String(result)}, outside its result Schema (${op.checkResult.issue(result)})`,
+        })
+      }
+      if (typeof result === 'string') result = wellFormed(result)
+      return Node.holdsNul([result]) ? Node.unportable(op.id) : Object.is(result, -0) ? 0 : result
     } catch (error) {
       return Node.failed(op, error)
     }
-    if (result === null || result === undefined) return null
-    if (Node.isRefusal(result)) return result
-    if (op.result === undefined) {
-      result = toLogicalValue(result, op.id)
-      if (result === null || Node.isRefusal(result)) return result
-    }
-    if (kindOfValue(result) !== op.returns) return Node.illTyped(op.id, `a ${op.returns}`, result)
-    if (typeof result === 'number' && !Number.isFinite(result)) {
-      return new Node.Refusal({ reason: 'non-finite', at: op.id, detail: `gave ${result}` })
-    }
-    if (op.returns === 'object') {
-      const bad = firstNonFinite(result, new Set())
-      if (bad !== undefined) {
-        return new Node.Refusal({ reason: 'non-finite', at: op.id, detail: `gave ${bad}` })
-      }
-    }
-    if (op.checkResult !== undefined && !op.checkResult.is(result)) {
-      return new Node.Refusal({
-        reason: 'ill-typed',
-        at: op.id,
-        detail: `${name}: the implementation gave ${String(result)}, outside its result Schema (${op.checkResult.issue(result)})`,
-      })
-    }
-    if (typeof result === 'string') result = wellFormed(result)
-    return Node.holdsNul([result]) ? Node.unportable(op.id) : Object.is(result, -0) ? 0 : result
   })
 }

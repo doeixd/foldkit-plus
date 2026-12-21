@@ -63,4 +63,15 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'can: a list known in part under an Option is the whole list',
+    edits: [
+      {
+        file: '../src/ops/partial.ts',
+        find: 'if (isHeldList(value)) return value.whole && listWhole(value.toArray(), ast, open, reads)',
+        replace: 'if (isHeldList(value)) return listWhole(value.toArray(), ast, open, reads)',
+      },
+    ],
+    tests,
+  },
 ]

@@ -542,8 +542,9 @@ export default [
     edits: [
       {
         file: '../src/ops/partial.ts',
-        find: '  if (!isPlainSafe(value)) return classInstanceWhole(value, ast, open, reads)\n  if (!relatedWhole(value, open, reads)) return false\n',
-        replace: '  if (!isPlainSafe(value)) return classInstanceWhole(value, ast, open, reads)\n',
+        find: '    if (!isPlainSafe(value)) return classInstanceWhole(value, ast, open, reads)\n    if (!relatedWhole(value, open, reads)) return false\n',
+        replace:
+          '    if (!isPlainSafe(value)) return classInstanceWhole(value, ast, open, reads)\n',
       },
     ],
     tests: [test('reader-agreement')],

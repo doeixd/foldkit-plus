@@ -8,19 +8,15 @@ import { Option, Result } from 'effect'
 import { reading } from './copyWalk.js'
 import * as Node from './node.js'
 import { wrap } from './ops/core.js'
-import { evalNode, stableView, type ForeignImplementations } from './ops/eval.js'
+import { evalNode, type ForeignImplementations } from './ops/eval.js'
 import type { FactSources, Receipt } from './ops/factSource.js'
 import { judgeNode } from './ops/judge.js'
+import { runOpaque } from './ops/opaqueView.js'
 import { residualizeNode, specializeNode } from './ops/residualize.js'
 import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
 import type { Expr as ExprType } from './path.js'
-import {
-  checkReaderOptions,
-  EMPTY_FOREIGN,
-  ownDataOption,
-  readForeignOption,
-  safeReaderOptions,
-} from './readerOptions.js'
+import { EMPTY_FOREIGN, ownDataOption, readForeignOption } from './readerOptions.js'
+import { checkReaderOptions, safeReaderOptions } from './readerPolicy.js'
 import * as Verdict from './verdict.js'
 
 /**
@@ -60,7 +56,7 @@ export const evalResult = <Env, A>(
   env: Env,
   options?: ReaderOptions,
 ): Result.Result<A | null, Node.Refusal> => {
-  const value = evalNode(expr.node, env, safeForeign(options), reading(), stableView)
+  const value = evalNode(expr.node, env, safeForeign(options), reading(), runOpaque)
   return Node.isRefusal(value) ? Result.fail(value) : Result.succeed(value as A | null)
 }
 
@@ -71,7 +67,7 @@ export const evalResult = <Env, A>(
  * the result is null whatever `A` says.
  */
 export const evaluate = <Env, A>(expr: ExprType<Env, A>, env: Env, options?: ReaderOptions): A => {
-  const value = evalNode(expr.node, env, safeForeign(options), reading(), stableView)
+  const value = evalNode(expr.node, env, safeForeign(options), reading(), runOpaque)
   if (Node.isRefusal(value)) throw value
   return value as A
 }
@@ -81,7 +77,7 @@ export const holds = <Env>(
   expr: ExprType<Env, boolean | null>,
   env: Env,
   options?: ReaderOptions,
-): boolean => evalNode(expr.node, env, safeForeign(options), reading(), stableView) === true
+): boolean => evalNode(expr.node, env, safeForeign(options), reading(), runOpaque) === true
 
 /** Partially known environment where any top-level slice or nested field may be omitted. */
 export type PartialEnv<Env> =

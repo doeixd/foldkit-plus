@@ -129,6 +129,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'replace runtime `effect` HashSet/DateTime/Duration/BigDecimal imports in `logicalDomain.ts` with zero-import Effect 4.2 TypeId descriptor checks to eliminate the ~35 KB HashMap bundle leak; logical-domain admission and normalization answers are identical',
       },
+      {
+        version: '8',
+        hash: '136a43b94717f0174395a6ed1c5de0b3f11cf2ddb29ef085cc5164eec4f24c9c',
+        unchanged:
+          'an Opaque`s function reads the environment through one view of the reader`s traversal (`callerView.ts`) and `judge` and `residualize` take its answer into the logical domain as evaluation did; a term holding an Opaque has no hash, so nothing stored is about one. A foreign result is inspected inside its call`s boundary, and a callback`s answer is rebuilt whole: no policy MetaKit makes answers with the variant that was cut down, and on `covers`-admitted environments and well-formed options every answer is what it was',
+      },
     ],
   },
   {
@@ -464,6 +470,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a compiled `Machine.each` checks the row it starts from (`machineEachRow.ts` holds the one description the reference folds and `Compile` read): the folds evaluate and judge as they did, so no encoding or kept proof changed',
       },
+      {
+        version: '+prove@9 1',
+        hash: '2cfccc29b2b9378f48e21270c3343c052cd8ad0e9a376c2445577b113921346c',
+        unchanged:
+          'the callers of evaluation run an Opaque through `ops/opaqueView.ts` and read a policy through `readerPolicy.ts`, split from `readerOptions.ts`; no goal, proof or checked term holds an Opaque, and the policies MetaKit makes answer as they did',
+      },
     ],
   },
   {
@@ -729,6 +741,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '2,4,2,3,2 metakit/lowered@5 metakit/lowered-structured@2 3',
         hash: '1f751cd85893c3db5fe43f3ba65bb1f7d8df7779044eed2f5cd0b739b41c7c20',
       },
+      {
+        version: '2,4,2,3,2 metakit/lowered@5 metakit/lowered-structured@2 3',
+        hash: '122de19b21cb8eb9793bdae05d7e7b047b9c23b0bb494592374bb720dabaaadd',
+        unchanged:
+          'the callers of evaluation run an Opaque through `ops/opaqueView.ts` and read a policy through `readerPolicy.ts`, split from `readerOptions.ts`; no lowering holds an Opaque or asks a hand-written policy: no stored lowering changes',
+      },
     ],
   },
   {
@@ -959,6 +977,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           "Compile Round 2 confirm fixes: the SQL passes reach only the keyed table, whose rebuild now reads its rows' keys; no pass builds one",
       },
+      {
+        version: '2,2,2 3',
+        hash: '5d63b1f0ca1fe3dde13b141c17ebc8f944afa78ac12ac9526342eda83bf94efc',
+        unchanged:
+          'the callers of evaluation run an Opaque through `ops/opaqueView.ts` and read a policy through `readerPolicy.ts`, split from `readerOptions.ts`; SQL refuses an Opaque by name, and the policies MetaKit makes answer as they did: no stored lowering changes',
+      },
     ],
   },
   {
@@ -1072,6 +1096,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '2e984de12a9d6f9cd6f9e36c3287d69cd33d1c9f1f47704a2795866049c4c21a',
         unchanged:
           "Compile Round 2 confirm fixes: the rewrite passes reach only the keyed table, whose rebuild now reads its rows' keys; no pass builds one",
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: '589c55614c65dcd36041c2ea671ad047df95c151e9bdb4eee246b1f3405f0afb',
+        unchanged:
+          'the callers of evaluation run an Opaque through `ops/opaqueView.ts` and read a policy through `readerPolicy.ts`, split from `readerOptions.ts`; a term holding an Opaque has no hash a rewrite is kept under, and the policies MetaKit makes answer as they did',
       },
     ],
   },
@@ -1263,6 +1293,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '882c28b767cb380827ee51ea05e9f833418ff2ab318a7d18fa5aa579f3cd8ff6',
         unchanged:
           "Compile Round 2 confirm fixes: the write-check pass reaches only the keyed table, whose rebuild now reads its rows' keys; the pass builds none",
+      },
+      {
+        version: '2',
+        hash: '3edfb171229df00fc03eb25a7ae991365dc33286b20ac0c61254158d76711e2a',
+        unchanged:
+          'the callers of evaluation run an Opaque through `ops/opaqueView.ts` and read a policy through `readerPolicy.ts`, split from `readerOptions.ts`; the write-check pass runs neither: no stored check changes',
       },
     ],
   },

@@ -64,8 +64,8 @@ export default [
   edit(
     'a rule holds when evaluation gives null',
     'exprRead.ts',
-    '): boolean => evalNode(expr.node, env, safeForeign(options), reading(), stableView) === true',
-    '): boolean => {\n  const value = evalNode(expr.node, env, safeForeign(options), reading(), stableView)\n  return value === true || value === null\n}',
+    '): boolean => evalNode(expr.node, env, safeForeign(options), reading(), runOpaque) === true',
+    '): boolean => {\n  const value = evalNode(expr.node, env, safeForeign(options), reading(), runOpaque)\n  return value === true || value === null\n}',
   ),
   edit(
     'any and every stop at the first refused element',
@@ -83,14 +83,14 @@ export default [
   edit(
     'a call stops evaluating its arguments at the first null, false or refused one',
     'ops/eval.ts',
-    'const values = args.map(arg => evalRead(arg, env, foreign, reads, opaqueEnv))',
-    'const values: Array<unknown> = []\n      for (const arg of args) {\n        const value = evalRead(arg, env, foreign, reads, opaqueEnv)\n        values.push(value)\n        if (value === null || value === false || Node.isRefusal(value)) break\n      }',
+    'const values = args.map(arg => evalRead(arg, env, foreign, reads, opaque))',
+    'const values: Array<unknown> = []\n      for (const arg of args) {\n        const value = evalRead(arg, env, foreign, reads, opaque)\n        values.push(value)\n        if (value === null || value === false || Node.isRefusal(value)) break\n      }',
   ),
   edit(
     'a call evaluates its arguments right to left',
     'ops/eval.ts',
-    'const values = args.map(arg => evalRead(arg, env, foreign, reads, opaqueEnv))',
-    'const values = [...args].reverse().map(arg => evalRead(arg, env, foreign, reads, opaqueEnv)).reverse()',
+    'const values = args.map(arg => evalRead(arg, env, foreign, reads, opaque))',
+    'const values = [...args].reverse().map(arg => evalRead(arg, env, foreign, reads, opaque)).reverse()',
   ),
   edit(
     'the last refused argument decides',
@@ -101,8 +101,8 @@ export default [
   edit(
     'If evaluates both branches',
     'ops/eval.ts',
-    'const taken = ifArm(node, evalRead(node.cond, env, foreign, reads, opaqueEnv))',
-    'evalRead(node.then, env, foreign, reads, opaqueEnv)\n      evalRead(node.otherwise, env, foreign, reads, opaqueEnv)\n      const taken = ifArm(node, evalRead(node.cond, env, foreign, reads, opaqueEnv))',
+    'const taken = ifArm(node, evalRead(node.cond, env, foreign, reads, opaque))',
+    'evalRead(node.then, env, foreign, reads, opaque)\n      evalRead(node.otherwise, env, foreign, reads, opaque)\n      const taken = ifArm(node, evalRead(node.cond, env, foreign, reads, opaque))',
   ),
   edit(
     'If takes the else branch on a condition that is not a boolean',
@@ -113,8 +113,8 @@ export default [
   edit(
     'Match evaluates its subject twice',
     'ops/eval.ts',
-    'const taken = matchArm(node, evalRead(node.on, env, foreign, reads, opaqueEnv))',
-    'evalRead(node.on, env, foreign, reads, opaqueEnv)\n      const taken = matchArm(node, evalRead(node.on, env, foreign, reads, opaqueEnv))',
+    'const taken = matchArm(node, evalRead(node.on, env, foreign, reads, opaque))',
+    'evalRead(node.on, env, foreign, reads, opaque)\n      const taken = matchArm(node, evalRead(node.on, env, foreign, reads, opaque))',
   ),
   edit(
     'Match takes its fallback for a refused subject',

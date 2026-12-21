@@ -17,9 +17,10 @@ import { Arr, Bool, Eq, Expr, Opt, Num, Ord, Path, Sets, Time } from '@doeixd/me
 import { queryReadiness } from '@doeixd/metakit/graph/readiness'
 import * as Sql from '@doeixd/metakit/sql'
 import { awkwardNumbers, randomOf, texts } from './support/generateTransitions.js'
+import { Held, partlyKnown, readsList } from './support/partialKeyedCases.js'
 import {
   boundary,
-  notYetDrawn,
+  doesNotApply,
   shapeCounts,
   shapes,
   sqlBoundary,
@@ -200,8 +201,8 @@ describe('queryReadiness conformance', () => {
       // The parameters are given in part, so a list known in part applies to readiness.
       ...boundary({
         ...sqlBoundary,
-        partialKeyedUnderOption: notYetDrawn(
-          'the parameters given in part are scalars; none is a keyed list under an Option',
+        partialKeyedUnderOption: doesNotApply(
+          'the parameters of this sweep are scalars; the sweep over lists known in part draws it',
         ),
       }),
       shapes.delimiterKey,
@@ -304,5 +305,44 @@ describe('queryReadiness conformance', () => {
     expect(counts.unsupported, show(counts)).toBeGreaterThan(0)
     expect(counts.missing, show(counts)).toBeGreaterThan(count / 10)
     expect(counts.undeclared, show(counts)).toBeGreaterThan(0)
+  })
+})
+
+describe('queryReadiness over a list known in part', () => {
+  const partSeed = 20261222
+  const draws = 1_500
+
+  it(`is ready only where every whole list gives the residual's answer (seed ${partSeed}, ${draws} draws)`, () => {
+    const random = randomOf(partSeed)
+    const drawn = shapeCounts([shapes.partialKeyedUnderOption])
+    const failures: Array<string> = []
+    const counts = { ready: 0, open: 0 }
+    const Row = Schema.Struct({ a: Schema.Int })
+    for (let draw = 0; draw < draws; draw++) {
+      const { part, wholes } = partlyKnown(random)
+      const query = Expr.in({ row: Row, params: Held }, ({ row, params }) =>
+        readsList(random, params, row.a),
+      )
+      const answer = queryReadiness(query, { params: part })
+      drawn.drew(shapes.partialKeyedUnderOption)
+      counts[answer.ready ? 'ready' : 'open']++
+      if (!answer.ready) continue
+      for (const params of wholes) {
+        for (const a of [0, 1, 2]) {
+          const env = { row: { a }, params }
+          const expected = show(Expr.evalResult(query, env))
+          const got = show(Expr.evalResult(answer.residual, env))
+          if (expected !== got) {
+            failures.push(
+              `${Expr.show(query)}\nready over ${show(part)}, yet with ${show(env)} the residual gives ${got}, the query ${expected}`,
+            )
+          }
+        }
+      }
+    }
+    expect(failures, `seed ${partSeed}\n${failures.slice(0, 5).join('\n\n')}`).toEqual([])
+    expect(drawn.missing(), show(drawn.report())).toEqual([])
+    expect(counts.ready, show(counts)).toBeGreaterThan(draws / 20)
+    expect(counts.open, show(counts)).toBeGreaterThan(draws / 20)
   })
 })

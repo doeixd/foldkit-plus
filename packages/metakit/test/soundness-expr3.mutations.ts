@@ -198,24 +198,14 @@ export default [
     `    return best`,
   ),
   mutation(
-    'H10: evalNode Opaque skips normalizeRead',
-    'ops/eval.ts',
-    `      toLogicalValue(
-        run(opaqueEnv !== undefined ? opaqueEnv(env, reads) : env, foreign, (body, at) =>
-          evalRead(body, at, foreign, reads, opaqueEnv),
-        ),
-        'opaque',
-        { allowAbsent: true },
-      ),`,
-    `      run(opaqueEnv !== undefined ? opaqueEnv(env, reads) : env, foreign, (body, at) =>
-        evalRead(body, at, foreign, reads, opaqueEnv),
-      ) ?? null,`,
-  ),
-  mutation(
-    'H10: residualizeNode Opaque skips normalizeRead',
-    'ops/residualize.ts',
-    `          return Node.Lit({ value: value === undefined ? null : normalizeRead(value) })`,
-    `          return Node.Lit({ value: value === undefined ? null : value })`,
+    'H10: a reader takes the answer of an Opaque as it is given',
+    'ops/opaqueView.ts',
+    `    toLogicalValue(
+      run(view, foreign, (body, at) => evalNode(body, at, foreign, walk, runOpaque)),
+      'opaque',
+      { allowAbsent: true },
+    ),`,
+    `    run(view, foreign, (body, at) => evalNode(body, at, foreign, walk, runOpaque)) ?? null,`,
   ),
 
   // H11: elementsOf unwraps Option.none() before null check
@@ -249,10 +239,8 @@ export default [
   mutation(
     'H13: firstNonFinite skips Set and HeldList',
     'ops/foreignCall.ts',
-    `  const items = isHeldList(value) ? value.toArray() : value
-  if (items instanceof Set || Array.isArray(items)) {`,
-    `  const items = value
-  if (Array.isArray(items)) {`,
+    '  const items = isHeldList(value) ? value.toArray() : value\n',
+    '  const items = value instanceof Set || isHeldList(value) ? undefined : value\n',
   ),
 
   // H14: eq.in screens needle before checking Array.isArray(haystack)

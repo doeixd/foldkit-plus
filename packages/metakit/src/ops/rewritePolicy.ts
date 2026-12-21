@@ -9,6 +9,7 @@ import { Data, type Option } from 'effect'
 import * as Node from '../node.js'
 import type { ObservedRewritePolicy } from './factSource.js'
 import { foreignEntry } from '../readerOptions.js'
+import { snapshotPolicy } from '../readerPolicy.js'
 import {
   ASSURANCE_RANK,
   ForeignRewriteEvidence,
@@ -88,14 +89,15 @@ export interface ForeignRewritePolicy {
 /**
  * Whether `op` declares `claim` and `policy` lets a reader answer from it,
  * for the implementation `foreign` binds to `op`: the gate every reader of a
- * claim passes. With no policy, never.
+ * claim passes. With no policy, never; the caller's policy is read and its
+ * answer checked as every reader's is (`snapshotPolicy`).
  */
 export const applies = (
   policy: ForeignRewritePolicy | undefined,
   op: Node.ForeignOp,
   claim: ForeignClaimKind,
   foreign?: Node.ForeignImplementations,
-): boolean => policy !== undefined && policy.applies(op, claim, foreign)
+): boolean => snapshotPolicy(policy)?.applies(op, claim, foreign) === true
 
 /**
  * Permit a claim rewrite only when bound evidence at or above `minAssurance`
@@ -141,10 +143,8 @@ export const diagnose = (
   op: Node.ForeignOp,
   claim: ForeignClaimKind,
   foreign: Node.ForeignImplementations,
-): ClaimRejection => {
-  const observed: ObservedRewritePolicy = policy
-  return observed.diagnose?.(op, claim, foreign) ?? ClaimRejection.PolicyRejected()
-}
+): ClaimRejection =>
+  snapshotPolicy(policy)?.diagnose?.(op, claim, foreign) ?? ClaimRejection.PolicyRejected()
 
 /** `diagnose` for a `verified` policy made with `evidence` and `minAssurance`. */
 const diagnoseEvidence = (

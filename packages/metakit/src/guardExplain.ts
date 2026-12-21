@@ -23,13 +23,13 @@ import {
   type Scope,
   type Settle,
 } from './guardExplainReadings.js'
-import { effectOption } from './loweredOption.js'
+import { throughView } from './callerView.js'
 import * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import { matchArm } from './ops/eval.js'
 import { Settled, judgeNode, settleNode } from './ops/judge.js'
 import type { Expr as Expression } from './path.js'
-import { checkReaderOptions, snapshotForAdmit, type CheckedReaderOptions } from './readerOptions.js'
+import { checkReaderOptions, type CheckedReaderOptions } from './readerPolicy.js'
 import { onTheWay } from './readOnce.js'
 import type { Transition, TransitionEnv } from './transitionShape.js'
 import { admits, type Check } from './valueCheck.js'
@@ -445,12 +445,15 @@ export const refusalGuard = <State, Input, Emit, Supplied>(
     const inputRead = fieldOnce<unknown>(partial, 'input', walk)
     if (isStop(inputRead)) return invalidRootRefusal()
     if (inputRead !== undefined && inputRead.value !== undefined) {
-      const inputSnap = snapshotForAdmit(inputRead.value, walk, effectOption)
-      if (isStop(inputSnap)) return invalidRootRefusal()
-      if (!admits(transition.accepts.input, inputSnap)) {
+      const accepts = transition.accepts.input
+      const failed = throughView(inputRead.value, walk, view =>
+        admits(accepts, view) ? Option.none() : Option.some(failedInputFields(accepts, view, [])),
+      )
+      if (isStop(failed)) return invalidRootRefusal()
+      if (Option.isSome(failed)) {
         return {
           outcome: 'refused',
-          fields: failedInputFields(transition.accepts.input, inputSnap, []).map(field => ({
+          fields: failed.value.map(field => ({
             field,
             reason: 'invalid' as const,
             label: Option.none(),
@@ -462,8 +465,8 @@ export const refusalGuard = <State, Input, Emit, Supplied>(
     const suppliedRead = fieldOnce<unknown>(partial, 'supplied', walk)
     if (isStop(suppliedRead)) return emptyRefusal('refused')
     if (suppliedRead !== undefined && suppliedRead.value !== undefined) {
-      const suppliedSnap = snapshotForAdmit(suppliedRead.value, walk, effectOption)
-      if (isStop(suppliedSnap) || !admits(transition.accepts.supplied, suppliedSnap)) {
+      const accepts = transition.accepts.supplied
+      if (throughView(suppliedRead.value, walk, view => admits(accepts, view)) !== true) {
         return emptyRefusal('refused')
       }
     }

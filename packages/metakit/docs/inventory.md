@@ -68,6 +68,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `ops/nonFinite.ts` | kernel |
 | `ops/num.ts` | kernel |
 | `ops/opt.ts` | kernel |
+| `ops/opaqueView.ts` | kernel |
 | `ops/optOps.ts` | kernel |
 | `ops/ord.ts` | kernel |
 | `ops/partial.ts` | kernel |

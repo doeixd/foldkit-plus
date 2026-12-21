@@ -10,14 +10,19 @@
  * every failure names.
  */
 import { inspect } from 'node:util'
-import { Option, Result } from 'effect'
+import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Expr, Path, Transition, Verdict } from '@doeixd/metakit'
 import * as Machine from '@doeixd/metakit/machine'
 import { generateDayTransitions } from './support/generateDayTransitions.js'
-import { generateTransitions, type GeneratedTransition } from './support/generateTransitions.js'
+import {
+  generateTransitions,
+  randomOf,
+  type GeneratedTransition,
+} from './support/generateTransitions.js'
+import { Held, partlyKnown, readsList } from './support/partialKeyedCases.js'
 import { declined, type Ceilings } from './support/declined.js'
-import { notYetDrawn, shapeCounts, shapes, type BoundaryAnswers } from './support/shapes.js'
+import { doesNotApply, shapeCounts, shapes, type BoundaryAnswers } from './support/shapes.js'
 import {
   boundaryCases,
   evaluated,
@@ -113,11 +118,11 @@ const guardShapes = [
   shapes.untakenBranch,
 ]
 
-/** `can` reads a partial environment, so a list known in part applies to it. */
+/** `can` reads a partial environment, so a list known in part applies to it, in a sweep of its own. */
 const guardBoundary: BoundaryAnswers = {
   ...proverBoundaryDrawn,
-  partialKeyedUnderOption: notYetDrawn(
-    'the partial environments leave out a scalar field; none holds a keyed list under an Option',
+  partialKeyedUnderOption: doesNotApply(
+    'the states of this sweep are ones the Schema admits whole; the sweep over lists known in part draws it',
   ),
 }
 
@@ -269,6 +274,55 @@ describe('guard conformance', { timeout: 60_000 }, () => {
     expect(failures, report(seed, 'Machine.affordances', failures)).toEqual([])
     expect(counts.available, show(counts)).toBeGreaterThan(count)
     expect(counts.disabled, show(counts)).toBeGreaterThan(count)
+  })
+})
+
+describe('guard conformance over a list known in part', () => {
+  const partSeed = 20261221
+  const draws = 1_500
+
+  it(`holds each answer of Transition.can and Machine.affordances to the step on every whole list (seed ${partSeed}, ${draws} draws)`, () => {
+    const random = randomOf(partSeed)
+    const drawn = shapeCounts([shapes.partialKeyedUnderOption])
+    const failures: Array<string> = []
+    const counts = { holds: 0, false: 0, refused: 0 }
+    for (let draw = 0; draw < draws; draw++) {
+      const { part, wholes } = partlyKnown(random)
+      const Step = Transition.make({
+        state: Held,
+        input: Schema.Struct({}),
+        when: ({ state }) => readsList(random, state, state.k),
+        apply: () => [],
+      })
+      const { available, disabled } = Machine.affordances(
+        Machine.make({ state: Held, transitions: { Step } }),
+        part,
+      )
+      const claims = [
+        ['can', claimed(Transition.can(Step, { state: part, input: {} }))],
+        ['available', Option.filter(Option.some<Guarded>('holds'), () => available.length > 0)],
+      ] as const
+      drawn.drew(shapes.partialKeyedUnderOption)
+      for (const [reader, claim] of claims) {
+        if (Option.isNone(claim)) continue
+        counts[claim.value]++
+        const wrong = wholes.find(state => atGuard(Step, state, {}) !== claim.value)
+        if (wrong !== undefined) {
+          failures.push(
+            `${Expr.show(Step.when)}\n${reader} over ${show(part)} answers ${claim.value}, yet on ${show(wrong)} the guard ${atGuard(Step, wrong, {})}`,
+          )
+        }
+      }
+      if (disabled.length > 0 && wholes.some(state => atGuard(Step, state, {}) === 'holds')) {
+        failures.push(
+          `${Expr.show(Step.when)}\ndisabled over ${show(part)}, yet a whole list holds it`,
+        )
+      }
+    }
+    expect(failures, report(partSeed, 'a list known in part', failures)).toEqual([])
+    expect(drawn.missing(), show(drawn.report())).toEqual([])
+    expect(counts.holds, show(counts)).toBeGreaterThan(draws / 20)
+    expect(counts.false, show(counts)).toBeGreaterThan(draws / 20)
   })
 })
 

@@ -430,6 +430,7 @@ export const roles = {
   'ops/nonFinite.ts': 'value',
   'ops/num.ts': 'value',
   'ops/opt.ts': 'value',
+  'ops/opaqueView.ts': 'reader',
   'ops/optOps.ts': 'value',
   'ops/ord.ts': 'value',
   'ops/partial.ts': 'reader',
@@ -545,6 +546,7 @@ export const roles = {
   'provePretty.ts': 'reader',
   'readFormsJoin.ts': 'value',
   'readerOptions.ts': 'shared',
+  'readerPolicy.ts': 'shared',
   'recordFields.ts': 'value',
   'redactedFlow.ts': 'value',
   'redactedJson.ts': 'reader',
@@ -604,6 +606,7 @@ export const roles = {
   // Effect's `Option` prototypes, handed to `readOnce` by evaluation and a compiled step.
   'effectOptions.ts': 'reader',
   // The walk over plain records and arrays every copy makes (`stateCopy`, `readOnce`); it imports no copier.
+  'callerView.ts': 'reader',
   'copyWalk.ts': 'shared',
   'stateCopyStop.ts': 'shared',
   // What a copy records of the values it makes (`made`, `ours`), and the built-ins it rebuilds.

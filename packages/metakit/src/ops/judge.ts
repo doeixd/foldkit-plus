@@ -9,14 +9,13 @@ import * as Path from '../path.js'
 import * as Verdict from '../verdict.js'
 import {
   applyCallOp,
-  evalNode,
   ifArm,
   keepsGivenOperand,
   matchArm,
   normalizeRead,
-  stableView,
   type ForeignImplementations,
 } from './eval.js'
+import { runOpaque } from './opaqueView.js'
 import { foreignCallsIn, holdsOpaque } from '../nodeReads.js'
 import {
   createEvidenceTracker,
@@ -44,7 +43,8 @@ import {
 } from './kind.js'
 import { nullBesideUnrefused, rewrite } from './laws.js'
 import { type Copying, reading } from '../copyWalk.js'
-import { EMPTY_FOREIGN, foreignEntry, snapshotForeign, snapshotPolicy } from '../readerOptions.js'
+import { EMPTY_FOREIGN, foreignEntry, snapshotForeign } from '../readerOptions.js'
+import { snapshotPolicy } from '../readerPolicy.js'
 import { lookupHeld, lookupPartial, lookupRead } from './partial.js'
 import { readsOfRows, readsOfTerm } from './reads.js'
 import type { ForeignRewritePolicy } from './rewritePolicy.js'
@@ -309,10 +309,7 @@ const settleWithTracker = (
             ),
           )
         ) {
-          const value = opaque.run(stableView(env, walk), snapForeign, (body, at) =>
-            evalNode(body, at, snapForeign, walk, stableView),
-          )
-          return value === undefined ? null : normalizeRead(value)
+          return runOpaque(opaque.run, env, snapForeign, walk)
         }
         return new Leftover(
           Option.none(),
