@@ -1,41 +1,42 @@
-# W12 item 81 — Formal verification with `tla-ts` (TLC model checking, `tlapm` unbounded proofs, and trace conformance)
+# W12 item 81 — Formal verification with `tla-ts` (TLC model checking, `tlapm` unbounded proofs, and bidirectional conformance)
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 81".
 
-**Status (2026-12-21).** Decided in [row 299](../../decisions/299.md) (amending [row 272](../../decisions/272.md) J's TLA+ deferral for verification). Full design in [`metakit-tla-verification-DESIGN.md`](../../../metakit-tla-verification-DESIGN.md). Pilot probed 2026-12-21 on `tla@0.0.24`; not yet wired into `packages/metakit/test/tla/` or CI.
+**Status (2026-12-21).** Decided in [row 299](../../decisions/299.md) (amending [row 272](../../decisions/272.md) J's TLA+ deferral for verification). Full authoritative design, manifest/proof acceptance contract, and seam table live in [`metakit-tla-verification-DESIGN.md`](../../../metakit-tla-verification-DESIGN.md) (revised after Codex pre-code design review [`design-review-tla-codex-2026-12-21.md`](../../probes/design-review-tla-codex-2026-12-21.md), *Adopt with changes*: all 4H/5M/3L addressed). Not yet built.
 
-**The claim.** Every stateful protocol, persistence lifecycle, cache boundary, and multi-stage driver in MetaKit is backed by an executable TLA+ specification checked exhaustively by `tla-ts`'s zero-JVM TLC engine, proved over unbounded domains by `tla tlapm` where inductive invariants matter, and bound to the real TypeScript implementation by automated trace replay and planted-fault mutants — with zero runtime dependency or bundle cost.
+**The claim.** Every stateful protocol, persistence lifecycle, cache boundary, and multi-stage driver in MetaKit is backed by an executable TLA+ specification checked by `tla-ts`'s zero-JVM TLC engine, proved over unbounded domains by `tla tlapm` where inductive invariants matter, and bound to the real TypeScript implementation by a bounded bidirectional conformance law, an independent structural TLC oracle for `Temporal`, and fail-closed planted-fault mutants — with enforced zero production dependency or bundle cost.
 
-## Parts
+## Parts (ordered with Row 296 → Item 78 (b) → Item 75 → Item 76)
 
-### Phase 0 — Toolchain, runner, and CI gate
-- Add `tla` as a workspace `devDependency` (never imported by `packages/metakit/src/`).
-- Add `scripts/tla-check.mjs` + root script `pnpm tla:check`: runs `tla` TLC (`-noTE -deadlock` or deadlock-checked per `.cfg`) on `packages/metakit/test/tla/*.tla`, runs `tla tlapm --threads 1 --cache-dir <tmp>` on `packages/metakit/test/tla/proofs/*.tla`, and verifies every paired planted-fault mutant under `packages/metakit/test/tla/mutants/` FAILS as expected (Rule 18).
-- Wire `pnpm tla:check` as a fast CI check in `.github/workflows/ci.yml`.
+### Phase 0 — Toolchain qualification, manifest runner, and isolation guard
+- Pin exact `tla@0.0.24` in root `package.json` `devDependencies` (frozen lockfile; workspace binary invoked directly, never `npx`); smoke-test CLI and programmatic `check`/`prove` APIs and exit statuses.
+- Land `scripts/tla-check.mjs` + `pnpm tla:check` implementing the authoritative checked `packages/metakit/test/tla/manifest.json` contract from `metakit-tla-verification-DESIGN.md` (per-model deadlock config, state/memory/wall-clock budgets, fresh temp/cache dirs, fail-closed `tlapm` obligation statuses, and designated-property mutant verification).
+- Add explicit prohibition of `tla`, `tla/*`, dynamic `import('tla')`, and `test/support/machineToTla` in `packages/metakit/test/entry-closures.test.ts` and `import-graph.test.ts`, held by a killed import-leak mutant.
+- Qualify cold-cache determinism and timings on both Windows and Linux CI with one complete bidirectional conformance example (`EvidenceCache`) before promoting `pnpm tla:check` into W10's soundness gate.
 
-### Phase 1 — Core Stage 1 protocol models, unbounded proofs, and trace replay
-- `EvidenceCache.tla` + `proofs/EvidenceCacheProof.tla` + mutant (`Prove.fn` H2 eager/deferred split) + trace replay against `Prove.fn` / `EvidenceStore`.
-- `JournalLifecycle.tla` + `proofs/JournalInductiveProof.tla` + mutant (cold-store / tampered-head defect) + trace replay against `Journal.verify` / `Journal.readHead` / `History.crossSegment`.
-- `StepStages.tla` + mutant (`mutantEquivalenceGoals` M3 original-state parent check) + trace replay against `Transition.step` (joining W12 item 78 (b)'s `test/spec/` oracle).
+### Phase 1 — Core Stage 1 protocol models, unbounded proofs, and bidirectional conformance
+- `EvidenceCache.tla` + `proofs/EvidenceCacheProof.tla`: exercises both `Prove.fn` and `Prove.machine`, deferred execution, mutable assumptions, version changes, and live refutation precedence, with bidirectional conformance (`tla-conformance.test.ts`) + both TLA and TS planted-fault mutants.
+- `StepStages.tla`: shares W12 item 78 (b)'s (`test/spec/`) declared scope and fixtures without importing production execution; bidirectional outcome-set conformance against `Transition.step` + mutants.
+- `JournalLifecycle.tla` + `proofs/JournalInductiveProof.tla` (aligned with Item 75 §1.6 `Checked<S>`/`SEAL`): explicitly separates recovery admission from `Journal.verify` replay equality across cold, malformed, schema-valid-but-wrong, and matching cached heads via public `Journal.*` operations (never exposing private `readHead`), across installed boundaries, checkpoints, compaction, `crossSegment`, redacted markers, and refusal before commit.
 
-### Phase 2 — Independent TLC oracle for `Temporal.explore` and `Temporal.reach`
-- Build test-only `packages/metakit/test/support/machineToTla.ts` translating finite MetaKit `Machine` definitions into `.tla` + `.cfg`.
-- Run `tictactoe2x2`, `account`, and bounded W12 item 74 generated machines through both `Temporal.explore`/`Temporal.reach` and `tla`'s TLC, asserting exact equality of distinct reachable states, deadlock detection, and invariant/reachability verdicts.
+### Phase 2 — Independent structural TLC oracle for `Temporal.explore` and `Temporal.reach`
+- Build test-only `packages/metakit/test/support/machineToTla.ts` (registered *test-only* in `packages/metakit/docs/inventory.md`), translating declarative `Machine` ASTs structurally with zero imports from `ops/eval.ts`, `transitionStep.ts`, or `temporalBfs.ts` and refusing unsupported constructs by name.
+- Compare canonical reachable-state sets, labelled edges, dead-end sets, and witnesses (distinguishing refusal, admitted self-loop, TLA+ stuttering, and deadlock) on `tictactoe2x2`, `account`, and bounded generated W12 item 74 machines under exhaustive inputs and completed exploration.
 
-### Phase 3 — `KeptDeltas.tla` and W12 item 76 `StepPipelineRefinement.tla`
-- Model `Kept.*` incremental delta maintenance (`insert`, `update`, `delete`, `composeDeltas`, `rescan`, `join`, `distinct`, `sort`) with safety (`kept === fresh`) + trace replay against real `Kept.*`.
-- Alongside W12 item 76, prove via `tla tlapm` (`proofs/StepPipelineRefinement.tla`) that the `planStep` staged/compiled/loaded driver refines the abstract step specification (`semantics.md` §6).
+### Phase 3 — `KeptDeltas` (post-Row 296) and `StepPipelineRefinement` (post-Item 76 step 0)
+- Land `KeptDeltas.tla` + bidirectional intermediate-delta conformance (duplicates, ties, refusal order, rescans) over Row 296 logical equality.
+- Following Item 76's step 0 vertical probe, prove via `tla tlapm` (`proofs/StepPipelineRefinement.tla`) that Item 76's staged, compiled, and loaded drivers refine the abstract step specification (`semantics.md` §6).
 
-### Phase 4 — Stage 2 / W7 protocol models (before MetaKit UI runtime code)
-- Model `Live` streams (cursors, epochs, slow-subscriber recovery liveness `[]<>` / `~>` with `WF`, principal-slice LRU isolation) and `Sync` optimistic merge protocols before Stage 2 implementation starts.
+### Phase 4 — Stage 2 / W7 protocol models (behind Stage 2 gate)
+- Model `Live` streams and `Sync` optimistic merge separating safety under permanent disconnection from liveness under explicit eventual-delivery / fairness assumptions, with reachable antecedent witnesses and fairness/delay/reorder mutants before Stage 2 runtime code starts.
 
 ## Done when
 
-- `pnpm tla:check` passes locally (Windows and Linux) and in CI on all Phase 0–3 specs, unbounded `tlapm` proofs, and planted-fault mutants (100% mutants fail).
-- `packages/metakit/test/tla-conformance.test.ts` replays extracted TLC traces against real `Transition.step`, `Journal`, `Prove`/`EvidenceStore`, and `Kept` implementations with zero mismatches, and cross-checks `Temporal.explore`/`Temporal.reach` against independent TLC on `tictactoe2x2`, `account`, and bounded generated machines.
-- `entry-closures.test.ts` and `import-graph.test.ts` confirm `tla` never enters any published `@doeixd/metakit` entry closure.
-- **Reviewed** ([kinds](../../reviews.md)): pre-code Codex design review of `metakit-tla-verification-DESIGN.md` before Phase 1 lands in CI; bout and planted-fault mutations on every model; W10 soundness check includes `pnpm tla:check`.
+- All acceptance criteria in [`metakit-tla-verification-DESIGN.md`](../../../metakit-tla-verification-DESIGN.md#pillar-3--authoritative-acceptance-contract--anti-drift-bridges) hold on Windows and Linux CI (`pnpm tla:check` green on cold cache, 100% manifest obligations proved, 100% designated TLA & TS mutants killed with zero invalid mutants).
+- `packages/metakit/test/tla-conformance.test.ts` passes bidirectional conformance with nonzero coverage of every declared action and observation class, and `machineToTla` matches `Temporal.explore`/`Temporal.reach` on canonical state sets, labelled edges, dead ends, and witnesses.
+- `entry-closures.test.ts` and `import-graph.test.ts` enforce the `tla` exclusion with its import-leak mutant killed.
+- **Reviewed** ([kinds](../../reviews.md)): Codex pre-code design review (`design-review-tla-codex-2026-12-21.md`, *Adopt with changes*, addressed); fresh Codex confirming review before Phase 1 enters W10's soundness criteria; bout and mutations.
 
 ## Seams (rule 47)
 
-Zero runtime modules in `packages/metakit/src/` and zero new *own copy* cells in `packages/metakit/docs/seams.md`. Specs under `packages/metakit/test/tla/` act as independent test-only formal oracles (alongside W12 item 78 (b)'s `packages/metakit/test/spec/`) covering step stages, evidence/cache identity, journal persistence/verification, finite reachability (`Temporal`), and incremental maintenance (`Kept`), held to real implementations by automated trace replay and planted-fault mutants.
+See the complete before/after seam table in [`metakit-tla-verification-DESIGN.md`](../../../metakit-tla-verification-DESIGN.md#seams-rule-47). Zero runtime modules in `packages/metakit/src/`; `test/support/machineToTla.ts` is registered *test-only* in `packages/metakit/docs/inventory.md` and shares independent semantics with W12 item 78 (b)'s `test/spec/`.
