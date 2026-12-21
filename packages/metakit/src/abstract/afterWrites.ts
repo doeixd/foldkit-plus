@@ -9,6 +9,7 @@ import * as Node from '../node.js'
 import { joinedReadForms } from '../pathSchema.js'
 import { compareCanonical } from '../build.js'
 import { atOp } from '../ops/arrAt.js'
+import { notOp } from '../ops/bool.js'
 import { isNullOp } from '../ops/optOps.js'
 import { recordFields } from '../ops/rec.js'
 import * as Path from '../path.js'
@@ -209,6 +210,75 @@ const resolve = (
   }
   return Option.none()
 }
+
+/**
+ * The value `parentSegs` (under `state`) holds after `priorWrites`. Walks
+ * `priorWrites` newest-first so a later write to the parent supersedes an
+ * earlier one, and ignores writes strictly under `parentSegs`.
+ */
+export const parentValueAt = (
+  parentSegs: ReadonlyArray<string>,
+  priorWrites: ReadonlyArray<Write>,
+  unfollowable: Unfollowable,
+): Node.Node => {
+  for (let i = priorWrites.length - 1; i >= 0; i--) {
+    const { target, value } = priorWrites[i]!
+    if (!Path.isPrefix(target, parentSegs)) continue
+    return target.length === parentSegs.length
+      ? value
+      : project(value, parentSegs.slice(target.length), (_, reason) =>
+          unfollowable(['state', ...parentSegs], reason),
+        )
+  }
+  return Node.Path({ segments: ['state', ...parentSegs], ast: Option.none() })
+}
+
+/**
+ * Boolean presence condition for a parent value `node` at `MissingParent`,
+ * simplifying literals and `rec.make` directly so callers never wrap
+ * `rec.make` in `null.isNull`. Returns `Option.none()` when `node` is
+ * statically non-null or unfollowable (`Opaque`).
+ */
+export const parentNotNull = (node: Node.Node): Option.Option<Node.Node> =>
+  Node.$match(node, {
+    Lit: ({ value }) =>
+      value !== null && value !== undefined
+        ? Option.none()
+        : Option.some(Node.Lit({ value: false })),
+    Path: () =>
+      Option.some(Node.Call({ op: notOp, args: [Node.Call({ op: isNullOp, args: [node] })] })),
+    Call: call =>
+      Option.isSome(recordFields(call))
+        ? Option.none()
+        : Option.some(Node.Call({ op: notOp, args: [Node.Call({ op: isNullOp, args: [call] })] })),
+    If: ({ cond, then, otherwise }) =>
+      Option.some(
+        Node.If({
+          cond,
+          then: Option.getOrElse(parentNotNull(then), () => Node.Lit({ value: true })),
+          otherwise: Option.getOrElse(parentNotNull(otherwise), () => Node.Lit({ value: true })),
+        }),
+      ),
+    Match: ({ on, cases, otherwise }) =>
+      Option.some(
+        Node.Match({
+          on,
+          cases: cases.map(
+            ([label, arm]) =>
+              [
+                label,
+                Option.getOrElse(parentNotNull(arm), () => Node.Lit({ value: true })),
+              ] as const,
+          ),
+          otherwise: Option.map(otherwise, arm =>
+            Option.getOrElse(parentNotNull(arm), () => Node.Lit({ value: true })),
+          ),
+        }),
+      ),
+    Opaque: () => Option.none(),
+    Rows: () =>
+      Option.some(Node.Call({ op: notOp, args: [Node.Call({ op: isNullOp, args: [node] })] })),
+  })
 
 /**
  * `node` over the state the writes leave: a read of a written path is its

@@ -363,29 +363,19 @@ const replayStep = <S, I, Emit, Sup>(
       },
     }),
   })
+  let valueRefused = false
   const result = stepWith(
-    (node, at) => evalNode(node, at, state.foreign),
+    (node, at) => {
+      const value = evalNode(node, at, state.foreign)
+      if (Node.isRefusal(value)) valueRefused = true
+      return value
+    },
     watched,
     env.state,
     env.input,
     env.supplied,
   )
-  return { result, invalidOutput }
-}
-
-/** Whether a value the step evaluates before it writes (a write's, an emit's) refuses at `env`. */
-const valuesRefuse = <S, I, Emit, Sup>(
-  state: AbstractState,
-  transition: Transition<S, I, Emit, Sup>,
-  env: TransitionEnv<unknown, unknown, unknown>,
-): boolean => {
-  const refuses = (node: Node.Node) => Node.isRefusal(evalNode(node, env, state.foreign))
-  return (
-    transition.writes.some(write => refuses(write.value.node)) ||
-    transition.emits.some(
-      emit => Option.exists(emit.when, refuses) || emit.fields.some(([, node]) => refuses(node)),
-    )
-  )
+  return { result, invalidOutput, valueRefused }
 }
 
 export const transitionCounterexample = <S, I, Emit, Sup>(
@@ -394,16 +384,16 @@ export const transitionCounterexample = <S, I, Emit, Sup>(
   transition: Transition<S, I, Emit, Sup>,
 ): Option.Option<unknown> =>
   stepCounterexample(state, schema, transition, (env, check) => {
-    const { result, invalidOutput } = replayStep(state, transition, env)
+    const { result, invalidOutput, valueRefused } = replayStep(state, transition, env)
     if (Result.isSuccess(result)) return invalid(check, result.success.state)
     // A write's own `Invalid` (a null its place holds no absence for) leaves no
     // candidate: it counts where the Schema checked is the one the step keeps, and no value the
-    // step evaluated refused (an `Invalid` a step run inside one passes on is no write's).
+    // step actually evaluated refused (an `Invalid` a step run inside one passes on is no write's).
     return Option.isSome(invalidOutput)
       ? invalid(check, invalidOutput.value)
       : Why.$is('Invalid')(result.failure.why) &&
           Option.exists(transition.stateSchema, bound => bound === schema) &&
-          !valuesRefuse(state, transition, env)
+          !valueRefused
   })
 
 export const goalCounterexample = <S, I, Emit, Sup>(

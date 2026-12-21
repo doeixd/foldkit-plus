@@ -9,6 +9,8 @@ export {
   afterWrites,
   isDistinctSetExpr,
   isSetSchema,
+  parentNotNull,
+  parentValueAt,
   project,
   type Unfollowable,
   type Write,

@@ -88,7 +88,7 @@ export default [
     edits: [
       {
         file: '../src/abstract/stepCheck.ts',
-        find: '      if (parent?.absent.none === true) return [Node.Lit({ value: false })]\n',
+        find: '        if (parent !== undefined && absenceOf(parent.ast).isOption) {\n          return [Node.Lit({ value: false })]\n        }\n',
         replace: '',
       },
     ],
@@ -99,8 +99,8 @@ export default [
     edits: [
       {
         file: '../src/prove/transition.ts',
-        find: '        ...parentsPresent,\n',
-        replace: '',
+        find: '      const value = parentValueAt(parentSegs, prior, refuseUnfollowable)\n      return Option.toArray(parentNotNull(value))',
+        replace: '      return []',
       },
     ],
     tests,

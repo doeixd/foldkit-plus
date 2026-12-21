@@ -16,6 +16,8 @@ import {
   afterWrites,
   isDistinctSetExpr,
   isSetSchema,
+  parentNotNull,
+  parentValueAt,
   project,
   type Unfollowable,
   type Write,
@@ -169,37 +171,35 @@ export const stepState = <S extends Schema.Top, I, Emit, Sup>(
   })
   const writtenValues = new Set(writes.map(write => Node.key(write.value)))
   const postGoals = goals(writes, preInvariants).map(goal => normalizeWritten(goal, writtenValues))
-  // A write under a field that holds no value refuses the step, so a step
-  // taken has a value at every proper prefix of every target; one inside an
-  // `Option` refuses it whatever the Option holds, so no step is taken.
-  const parentsPresent = writes.flatMap(({ target }) =>
-    target.slice(0, -1).flatMap((_, at): ReadonlyArray<Node.Node> => {
-      const segments = ['state', ...target.slice(0, at + 1)]
-      const parent = fields.get(pathKey(segments))
-      if (parent?.absent.none === true) return [Node.Lit({ value: false })]
-      return parent?.nullable === true
-        ? [
-            Node.Call({
-              op: notOp,
-              args: [
-                Node.Call({ op: isNullOp, args: [Node.Path({ segments, ast: Option.none() })] }),
-              ],
-            }),
-          ]
-        : []
-    }),
+  // Structural preconditions (`InsideOption`, `MissingParent`) for each write `i`,
+  // read against the state left by writes `0..i-1`. Never hoisted globally across
+  // earlier writes: record-then-narrow checks write `i` before narrowing by `i+1..`.
+  const perWriteParents: ReadonlyArray<ReadonlyArray<Node.Node>> = writes.map(({ target }, index) =>
+    target
+      .slice(0, -1)
+      .flatMap((_, at): ReadonlyArray<Node.Node> => {
+        const parentSegs = target.slice(0, at + 1)
+        const segments = ['state', ...parentSegs]
+        const parent = fields.get(pathKey(segments))
+        if (parent !== undefined && absenceOf(parent.ast).isOption) {
+          return [Node.Lit({ value: false })]
+        }
+        if (parent?.nullable !== true) return []
+        const value = parentValueAt(parentSegs, writes.slice(0, index), unreadable)
+        return Option.toArray(parentNotNull(value))
+      })
+      .map(normalize),
   )
   const hypotheses = [
     ...preInvariants.filter(inv => !Node.$is('Opaque')(inv)),
     ...otherInvariants.filter(inv => !Node.$is('Opaque')(inv)),
     transition.when.node,
-    ...parentsPresent,
     ...extra,
     ...preInvariants.filter(Node.$is('Opaque')),
     ...otherInvariants.filter(Node.$is('Opaque')),
   ].map(normalize)
   const state = new AbstractState(
-    [...hypotheses, ...postGoals, ...writes.map(write => write.value)],
+    [...hypotheses, ...perWriteParents.flat(), ...postGoals, ...writes.map(write => write.value)],
     fields,
     undefined,
     reader,
@@ -208,7 +208,7 @@ export const stepState = <S extends Schema.Top, I, Emit, Sup>(
   for (const hypothesis of hypotheses) state.assume(hypothesis)
   // A write whose value is refused refuses the transition, so no state follows it.
   for (const write of writes) state.assumeEvaluated(write.value)
-  return { state, fields, writes, postGoals, reachable: state.propagate() }
+  return { state, fields, writes, perWriteParents, postGoals, reachable: state.propagate() }
 }
 
 /** `Unknown` for a check no reader reads, on a whole the value is written within or over. */
@@ -638,7 +638,7 @@ export const checkTransitionGaps = <S extends Schema.Top, I, Emit, Sup>(
   readonly gaps: ReadonlyArray<Verdict.Verdict<never>>
   readonly refused: ReadonlyArray<Node.Node>
 } => {
-  const { state, fields, writes, postGoals, reachable } = stepState(
+  const { state, fields, writes, perWriteParents, postGoals, reachable } = stepState(
     stateSchema,
     transition,
     options?.assume ?? [],
@@ -665,7 +665,19 @@ export const checkTransitionGaps = <S extends Schema.Top, I, Emit, Sup>(
 
   const { unread } = Expr.rulesOfExact(stateSchema)
   let overall: Verdict.Verdict<never> = proved('zone')
-  for (const { target, value } of writes) {
+  let reachedAll = true
+  for (let index = 0; index < writes.length; index++) {
+    // Record-then-narrow: write `index`'s own `InsideOption`/`MissingParent` runs
+    // before its `Hold`, and never constrains earlier writes `0..index-1`.
+    const parents = perWriteParents[index]!
+    if (parents.length > 0) {
+      for (const parent of parents) state.assume(parent)
+      if (!state.propagate()) {
+        reachedAll = false
+        break
+      }
+    }
+    const { target, value } = writes[index]!
     // A check on a whole above the write sees the written value among its parts.
     for (const check of unread) {
       if (check.at.length < target.length && Path.isPrefix(check.at, target)) {
@@ -687,6 +699,9 @@ export const checkTransitionGaps = <S extends Schema.Top, I, Emit, Sup>(
     }
     overall = kleeneAnd(overall, fit.success)
     if (Verdict.isFalse(overall)) return done(unlessDropped(state, overall))
+  }
+  if (!reachedAll) {
+    return done(Verdict.isTrue(overall) ? provedVacuously('zone') : unlessDropped(state, overall))
   }
   for (const goal of postGoals) {
     overall = kleeneAnd(overall, state.entails(goal))

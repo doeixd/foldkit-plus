@@ -74,13 +74,18 @@ export default [
     ': kleeneAnd(then, otherwise)',
     [replace],
   ),
-  edit(
-    'the prover: a conditional is held to its first branch alone',
-    '../src/prove/transition.ts',
-    'const body = Node.If({ cond, then, otherwise })',
-    'const body = then',
-    [sweep],
-  ),
+  {
+    name: 'the prover: a conditional is held to its first branch alone',
+    edits: [
+      {
+        file: '../src/prove/transition.ts',
+        find: 'const body = Node.If({ cond, then, otherwise })',
+        replace: 'const body = then',
+        all: true,
+      },
+    ],
+    tests: [sweep],
+  },
   edit(
     'the prover: a check no goal says is passed over',
     '../src/prove/transition.ts',

@@ -63,7 +63,7 @@ export const checkGoal = <S extends Schema.Top, I, Emit, Sup>(
   },
 ): Verdict.Verdict<Witness> => {
   const assume = (options.assume ?? []).map(each => each.node)
-  const { state, postGoals, reachable } = stepState(
+  const { state, perWriteParents, postGoals, reachable } = stepState(
     stateSchema,
     transition,
     assume,
@@ -74,7 +74,15 @@ export const checkGoal = <S extends Schema.Top, I, Emit, Sup>(
     ],
     options,
   )
-  const verdict = reachable
+  // `checkGoal` reads `next`, which is reached only when every write passes its structural checks.
+  let reached = reachable
+  for (const parents of perWriteParents) {
+    if (!reached) break
+    if (parents.length === 0) continue
+    for (const parent of parents) state.assume(parent)
+    reached = state.propagate()
+  }
+  const verdict = reached
     ? unlessDropped(state, state.entails(postGoals[0]!))
     : provedVacuously('zone')
   return replayFalse(verdict, () =>

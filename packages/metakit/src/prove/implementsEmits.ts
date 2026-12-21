@@ -10,7 +10,13 @@
 import { Effect, Option, Result, Schema, SchemaAST } from 'effect'
 import { absenceOf } from '../absence.js'
 import type { Slice } from '../abstract/check.js'
-import { isDistinctSetExpr, outside, type Write } from '../abstract/readers.js'
+import {
+  isDistinctSetExpr,
+  outside,
+  parentNotNull,
+  parentValueAt,
+  type Write,
+} from '../abstract/readers.js'
 import * as Node from '../node.js'
 import { keyDeclarationOfAst } from '../ops/arrKeyed.js'
 import { countOp } from '../ops/arrOps.js'
@@ -35,7 +41,7 @@ import { rowByRow, rowsMeetTheirRules } from './patchRows.js'
 import { positionSegments, shapeOf, type Shape } from './shape.js'
 import { refute } from './refute.js'
 import type { Proof, SolverUnavailableError } from './solve.js'
-import { recordFits } from './transition.js'
+import { recordFits, refuseUnfollowable } from './transition.js'
 import { at } from './witness.js'
 
 const call = (op: Node.Op, ...args: ReadonlyArray<Node.Node>): Node.Node => Node.Call({ op, args })
@@ -139,23 +145,36 @@ const buildStepGiven = (
     }
     const tagOf = (atSegs: ReadonlyArray<string>, tag: string) =>
       Node.Path({ segments: ['state', ...atSegs, tag], ast: Option.none() })
+    const guardNullable = (atSegs: ReadonlyArray<string>, check: Node.Node): Node.Node =>
+      atSegs.length > 0 &&
+      (shape.paths.get(Path.format(['state', ...atSegs]))?.flags.length ?? 0) > 0
+        ? call(
+            orOp,
+            call(isNullOp, Node.Path({ segments: ['state', ...atSegs], ast: Option.none() })),
+            check,
+          )
+        : check
     return [
       ...walked.success.checks.map(({ at: atSegs, tag, allowed }) =>
-        call(inOp, tagOf(atSegs, tag), lit(allowed)),
+        guardNullable(atSegs, call(inOp, tagOf(atSegs, tag), lit(allowed))),
       ),
       ...Option.toArray(walked.success.tagWrite).map(({ at: atSegs, tag }) =>
-        call(isOp, tagOf(atSegs, tag), value),
+        guardNullable(atSegs, call(isOp, tagOf(atSegs, tag), value)),
       ),
     ]
   })
-  const parentsPresent = writes.flatMap(({ target }) =>
-    target.slice(0, -1).flatMap((_, idx) => {
-      const segments = ['state', ...target.slice(0, idx + 1)]
-      return (shape.paths.get(Path.format(segments))?.flags.length ?? 0) > 0
-        ? [call(notOp, call(isNullOp, Node.Path({ segments, ast: Option.none() })))]
-        : []
-    }),
-  )
+  const parentsPresent = writes.flatMap(({ target }, writeIdx) => {
+    const prior = writes.slice(0, writeIdx)
+    return target.slice(0, -1).flatMap((_, idx): ReadonlyArray<Node.Node> => {
+      const parentSegs = target.slice(0, idx + 1)
+      const info = shape.paths.get(Path.format(['state', ...parentSegs]))
+      if (info === undefined) return []
+      if (absenceOf(info.ast).isOption) return [lit(false)]
+      if (info.flags.length === 0) return []
+      const value = parentValueAt(parentSegs, prior, refuseUnfollowable)
+      return Option.toArray(parentNotNull(value))
+    })
+  })
   return [
     reqNode,
     whenNode,

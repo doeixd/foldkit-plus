@@ -39,8 +39,8 @@ export default [
     edits: [
       {
         file: '../src/abstract/stepCheck.ts',
-        find: '    ...parentsPresent,\n',
-        replace: '',
+        find: '        const value = parentValueAt(parentSegs, writes.slice(0, index), unreadable)\n        return Option.toArray(parentNotNull(value))',
+        replace: '        return []',
       },
     ],
     tests,

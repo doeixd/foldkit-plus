@@ -97,8 +97,8 @@ export default [
     edits: [
       {
         file: '../src/prove/transition.ts',
-        find: '        ...variants,\n',
-        replace: '',
+        find: '    return [...variant, ...parents]',
+        replace: '    return [...parents]',
       },
     ],
     tests: [test, sweep],
@@ -108,9 +108,9 @@ export default [
     edits: [
       {
         file: '../src/prove/transition.ts',
-        find: '      if (info === undefined) {\n        throw unsupported(`a write to "${named}"',
+        find: '      // No goal would say what the Schema asks of a field the solver does not read.\n      if (info === undefined) {\n        throw unsupported(`a write to "${named}"',
         replace:
-          '      if (info === undefined) return []\n      if (info === undefined) {\n        throw unsupported(`a write to "${named}"',
+          '      // No goal would say what the Schema asks of a field the solver does not read.\n      if (info === undefined) return []\n      if (info === undefined) {\n        throw unsupported(`a write to "${named}"',
       },
     ],
     tests: [test, sweep],

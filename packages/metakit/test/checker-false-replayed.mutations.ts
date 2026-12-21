@@ -30,7 +30,7 @@ export default [
     edits: [
       {
         file,
-        find: '          !valuesRefuse(state, transition, env)',
+        find: '          !valueRefused',
         replace: '          true',
       },
     ],

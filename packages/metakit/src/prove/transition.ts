@@ -7,6 +7,8 @@ import {
   isDistinctSetExpr,
   isRecordWrite,
   outside,
+  parentNotNull,
+  parentValueAt,
   project,
   readRecordWrite,
   rerooted,
@@ -24,7 +26,7 @@ import { inOp, isOp } from '../ops/eq.js'
 import { isAlwaysInteger } from '../ops/integerTerm.js'
 import { addOp } from '../ops/num.js'
 import { coalesceOp, isNullOp } from '../ops/optOps.js'
-import { lteOp } from '../ops/ord.js'
+import { gteOp, ltOp, lteOp } from '../ops/ord.js'
 import { textChecksOf } from '../ops/textChecks.js'
 import * as Path from '../path.js'
 import type { ProveOptions } from '../prove.js'
@@ -416,6 +418,207 @@ export const proveTransition = <State, Input, Emit, Supplied>(
 export const neverTaken = (refused: Node.Node): Node.Node =>
   call(notOp, call(coalesceOp, refused, lit(false)))
 
+const conjoin = (nodes: ReadonlyArray<Node.Node>): Node.Node =>
+  nodes.length === 0 ? lit(true) : nodes.reduce((all, each) => call(andOp, all, each))
+
+/** Guard `goals` so they are required only on executions where every premise holds. */
+const underPremises = (
+  premises: ReadonlyArray<Node.Node>,
+  goals: ReadonlyArray<Node.Node>,
+): ReadonlyArray<Node.Node> => {
+  if (goals.length === 0 || premises.length === 0) return goals
+  if (premises.some(p => Node.$is('Lit')(p) && p.value !== true)) return []
+  const active = premises.filter(p => !(Node.$is('Lit')(p) && p.value === true))
+  if (active.length === 0) return goals
+  const cond = active
+    .map(p => call(coalesceOp, p, lit(false)))
+    .reduce((all, each) => call(andOp, all, each))
+  return goals.map(goal => Node.If({ cond, then: goal, otherwise: lit(true) }))
+}
+
+const holdRecordGoals = (
+  held: SchemaAST.AST,
+  target: ReadonlyArray<string>,
+  value: Node.Node,
+  shape: Shape,
+): Node.Node => {
+  const acceptsNull = absenceOf(held).nullWrite === 'fits'
+  return readRecordWrite(held, target, value, {
+    record: (member, given, specs) => {
+      const memberSchema = rebuilt(Schema.make<Schema.Top>(member))
+      const own = shapeOf([[['state', ...target], memberSchema]])
+      const specByName = new Map(specs.map(s => [s.name, s] as const))
+      const goals = given.flatMap(([name, field]) => {
+        // `omitNull` omits the key on null; a field carrying its own `FieldHoldMeta` refuses
+        // during `WriteValues` (`Evaluation`), not during `Writes`'s `Hold` (`Invalid`).
+        const spec = specByName.get(name)
+        if (spec?.omitNull === true || spec?.hold !== undefined) return []
+        const atSegs = [...target, name]
+        const info = own.paths.get(Path.format(['state', ...atSegs]))
+        if (info === undefined) {
+          throw unsupported(
+            `a write to "${Path.format(atSegs)}", whose Schema the solver does not read`,
+          )
+        }
+        return holdWriteGoals(own, info, atSegs, field, shape)
+      })
+      return conjoin(goals)
+    },
+    whole: literal =>
+      lit(
+        Option.match(literal, {
+          onNone: () => true,
+          onSome: each => (each ?? null) !== null || acceptsNull,
+        }),
+      ),
+    stray: () => lit(true),
+    branch: ({ cond }, then, otherwise) => {
+      const body = Node.If({ cond, then, otherwise })
+      return acceptsNull ? call(orOp, call(isNullOp, cond), body) : body
+    },
+    match: ({ on, cases }, arms, otherwise) => {
+      const body = Node.Match({
+        on,
+        cases: cases.map(([label], index) => [label, arms[index]!] as const),
+        otherwise,
+      })
+      return acceptsNull && Option.isNone(otherwise) ? call(orOp, call(isNullOp, on), body) : body
+    },
+  })
+}
+
+const holdElementGoals = (
+  elementAst: SchemaAST.AST,
+  element: Node.Node,
+): ReadonlyArray<Node.Node> => {
+  const abs = absenceOf(elementAst)
+  return abs.nullWrite === 'refused' || abs.absentWrite === 'omit'
+    ? [call(notOp, call(isNullOp, element))]
+    : []
+}
+
+const holdListGoals = (ast: SchemaAST.AST, value: Node.Node): ReadonlyArray<Node.Node> => {
+  const [list] = presentMembers(ast)
+  if (list === undefined || !SchemaAST.isArrays(list)) return []
+  return Node.$match(value, {
+    Lit: ({ value: written }) => {
+      if (!Array.isArray(written)) return []
+      for (let i = 0; i < written.length; i++) {
+        if ((written[i] ?? null) !== null) continue
+        const elAst = list.elements[i] ?? list.rest[0]
+        if (elAst === undefined) continue
+        const abs = absenceOf(elAst)
+        if (abs.nullWrite === 'refused' || abs.absentWrite === 'omit') return [lit(false)]
+      }
+      return []
+    },
+    Call: ({ op, args }) => {
+      if (Node.isForeign(op)) return []
+      if (op.id === 'arr.with') {
+        const [base, index, element] = args
+        if (
+          base === undefined ||
+          index === undefined ||
+          element === undefined ||
+          list.rest.length > 1
+        ) {
+          return []
+        }
+        const named: ReadonlyArray<readonly [SchemaAST.AST, Node.Node]> = [
+          ...list.elements.map((position, idx) => [position, call(isOp, index, lit(idx))] as const),
+          ...list.rest.map(
+            rest =>
+              [
+                rest,
+                call(
+                  coalesceOp,
+                  call(
+                    andOp,
+                    call(gteOp, index, lit(list.elements.length)),
+                    call(ltOp, index, call(countOp, base)),
+                  ),
+                  lit(false),
+                ),
+              ] as const,
+          ),
+        ]
+        return [
+          ...holdListGoals(ast, base),
+          ...named.flatMap(([position, names]) =>
+            holdElementGoals(position, element).map(goal => call(orOp, call(notOp, names), goal)),
+          ),
+        ]
+      }
+      if (
+        (op.id === 'arr.append' || op.id === 'arr.include') &&
+        args[0] !== undefined &&
+        args[1] !== undefined
+      ) {
+        const rest = list.rest[0]
+        return [
+          ...holdListGoals(ast, args[0]),
+          ...(rest !== undefined && (op.id === 'arr.append' || list.elements.length === 0)
+            ? holdElementGoals(rest, args[1])
+            : []),
+        ]
+      }
+      return []
+    },
+    Path: () => [],
+    If: () => [],
+    Match: () => [],
+    Opaque: () => [],
+    Rows: () => [],
+  })
+}
+
+/** Goals asserting that a write's `Hold` cannot refuse with `nullRefused` (`Why.Invalid`). */
+const holdWriteGoals = (
+  targetShape: Shape,
+  info: PathInfo,
+  target: ReadonlyArray<string>,
+  value: Node.Node,
+  shape: Shape,
+): ReadonlyArray<Node.Node> => {
+  if (isRecordWrite(value, target)) {
+    return [holdRecordGoals(info.ast, target, value, shape)]
+  }
+  const goals: Array<Node.Node> = []
+  if (info.nullWrite === 'refused') {
+    goals.push(call(notOp, call(isNullOp, value)))
+  }
+  if (info.sort === 'struct' && Node.$is('Path')(value)) {
+    for (const sub of targetShape.paths.values()) {
+      if (
+        sub.segments.length <= info.segments.length ||
+        !Path.isPrefix(info.segments, sub.segments) ||
+        sub.element !== undefined ||
+        sub.nullWrite !== 'refused'
+      ) {
+        continue
+      }
+      const srcSegs = [...value.segments, ...sub.segments.slice(info.segments.length)]
+      const source = shape.paths.get(Path.format(srcSegs))
+      if (source === undefined || source.flags.length === 0) continue
+      const read = Node.Path({ segments: srcSegs, ast: Option.none() })
+      const parent = srcSegs.slice(0, -1)
+      const parentMayBeAbsent = (shape.paths.get(Path.format(parent))?.flags.length ?? 0) > 0
+      goals.push(
+        parentMayBeAbsent
+          ? call(
+              orOp,
+              call(isNullOp, Node.Path({ segments: parent, ast: Option.none() })),
+              call(notOp, call(isNullOp, read)),
+            )
+          : call(notOp, call(isNullOp, read)),
+      )
+    }
+  } else if (presentMembers(info.ast).some(SchemaAST.isArrays)) {
+    goals.push(...holdListGoals(info.ast, value))
+  }
+  return goals
+}
+
 /**
  * The solver's verdict on `tr`, Tier 3 aside: every rule and written field,
  * and `ensures`, after the writes, and that no write takes a case of
@@ -542,25 +745,46 @@ const solveTransition = <State, Input, Emit, Supplied>(
         ...copyFits(shape, info, write.value, shape),
       ]
     })
-  // A write a union's variant does not declare, or a tag written alone to another variant,
-  // refuses the step, which is no counterexample.
-  const variantsHeld = (): ReadonlyArray<Node.Node> =>
-    writes.flatMap(({ target, value }) => {
-      const walked = variantChecks(stateSchema.ast, target)
-      if (Result.isFailure(walked)) {
-        throw unsupported(`"${Path.format(target)}" ${walked.failure}`)
-      }
-      const tagOf = (at: ReadonlyArray<string>, tag: string) =>
-        Node.Path({ segments: ['state', ...at, tag], ast: Option.none() })
-      return [
-        ...walked.success.checks.map(({ at, tag, allowed }) =>
-          call(inOp, tagOf(at, tag), lit(allowed)),
-        ),
-        ...Option.toArray(walked.success.tagWrite).map(({ at, tag }) =>
-          call(isOp, tagOf(at, tag), value),
-        ),
-      ]
+  // Structural preconditions (`Variant`, `InsideOption`, `MissingParent`) for write `index`.
+  // `Variant` reads the pre-step state (`before`); `InsideOption` and `MissingParent` read the
+  // state left by writes `0..index-1`. Checked per write (record-then-narrow), never hoisted
+  // globally across earlier writes.
+  const writePreconditions = (write: Write, index: number): ReadonlyArray<Node.Node> => {
+    const walked = variantChecks(stateSchema.ast, write.target)
+    if (Result.isFailure(walked)) {
+      throw unsupported(`"${Path.format(write.target)}" ${walked.failure}`)
+    }
+    const tagOf = (atSegs: ReadonlyArray<string>, tag: string) =>
+      Node.Path({ segments: ['state', ...atSegs, tag], ast: Option.none() })
+    const guardNullable = (atSegs: ReadonlyArray<string>, check: Node.Node): Node.Node =>
+      atSegs.length > 0 &&
+      (shape.paths.get(Path.format(['state', ...atSegs]))?.flags.length ?? 0) > 0
+        ? call(
+            orOp,
+            call(isNullOp, Node.Path({ segments: ['state', ...atSegs], ast: Option.none() })),
+            check,
+          )
+        : check
+    const variant = [
+      ...walked.success.checks.map(({ at: atSegs, tag, allowed }) =>
+        guardNullable(atSegs, call(inOp, tagOf(atSegs, tag), lit(allowed))),
+      ),
+      ...Option.toArray(walked.success.tagWrite).map(({ at: atSegs, tag }) =>
+        guardNullable(atSegs, call(isOp, tagOf(atSegs, tag), write.value)),
+      ),
+    ]
+    const prior = writes.slice(0, index)
+    const parents = write.target.slice(0, -1).flatMap((_, atIdx): ReadonlyArray<Node.Node> => {
+      const parentSegs = write.target.slice(0, atIdx + 1)
+      const info = shape.paths.get(Path.format(['state', ...parentSegs]))
+      if (info === undefined) return []
+      if (absenceOf(info.ast).isOption) return [lit(false)]
+      if (info.flags.length === 0) return []
+      const value = parentValueAt(parentSegs, prior, refuseUnfollowable)
+      return Option.toArray(parentNotNull(value))
     })
+    return [...variant, ...parents]
+  }
 
   // An append of a row whose key a held row has is refused by the step (`duplicate-key`), which is
   // no counterexample: the row's key is none a held row's is.
@@ -616,10 +840,31 @@ const solveTransition = <State, Input, Emit, Supplied>(
     )
 
   let goals: ReadonlyArray<Node.Node>
-  let variants: ReadonlyArray<Node.Node>
   try {
-    variants = variantsHeld()
-    goals = [
+    const perWritePre = writes.map(writePreconditions)
+    const reachAll = perWritePre.flat()
+    // Record-then-narrow: a write `i` followed by a write with structural checks has its own
+    // `Hold` null-refusal checked under writes `0..i`'s preconditions alone, while `Written`
+    // (`fits`, `refused`, state rules, `ensures`) runs only when every write passes its checks.
+    const earlyHoldGoals: Array<Node.Node> = []
+    const reachSoFar: Array<Node.Node> = []
+    for (let i = 0; i < writes.length; i++) {
+      reachSoFar.push(...perWritePre[i]!)
+      if (reachSoFar.length === reachAll.length) continue
+      const write = writes[i]!
+      const named = Path.format(['state', ...write.target])
+      const info = shape.paths.get(named)
+      if (info === undefined) {
+        throw unsupported(`a write to "${named}", whose Schema the solver does not read`)
+      }
+      earlyHoldGoals.push(
+        ...underPremises(
+          [...reachSoFar],
+          holdWriteGoals(shape, info, write.target, write.value, shape),
+        ),
+      )
+    }
+    const writtenGoals: ReadonlyArray<Node.Node> = [
       ...rules.map(rule => countWrittenPatches(afterWrites(rule, writes, refuseUnfollowable))),
       ...fits(),
       ...refused.map(neverTaken),
@@ -627,6 +872,7 @@ const solveTransition = <State, Input, Emit, Supplied>(
         ? [countWrittenPatches(substituteNext(ensuresOpt.value.node))]
         : []),
     ]
+    goals = [...earlyHoldGoals, ...underPremises(reachAll, writtenGoals)]
   } catch (error) {
     if (!(error instanceof LowerUnsupportedError)) throw error
     const detail = explain(error)
@@ -636,28 +882,12 @@ const solveTransition = <State, Input, Emit, Supplied>(
     })
   }
 
-  // A write under a parent that holds no value refuses the step, which is no counterexample.
-  const parentsPresent = writes.flatMap(({ target }) =>
-    target.slice(0, -1).flatMap((_, at) => {
-      const segments = ['state', ...target.slice(0, at + 1)]
-      return (shape.paths.get(Path.format(segments))?.flags.length ?? 0) > 0
-        ? [call(notOp, call(isNullOp, Node.Path({ segments, ast: Option.none() })))]
-        : []
-    }),
-  )
-
   let replayed = Option.none<Replay>()
   const leavesDomain = outside(stateSchema)
   return Effect.map(
     refute(
       slices,
-      [
-        tr.when.node,
-        ...parentsPresent,
-        ...variants,
-        ...keysDistinct(),
-        ...rowsMeetTheirRules(writes, shape),
-      ],
+      [tr.when.node, ...keysDistinct(), ...rowsMeetTheirRules(writes, shape)],
       goals,
       options,
       env => {

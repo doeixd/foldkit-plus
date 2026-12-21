@@ -296,6 +296,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '#920/#921/#923: `transitionAssemble` strips stale `holds`/`optionHold` on reassembly and requires an admission check, `bundleLoadable` refuses empty `keeps`, and `machineTypes`/`transitionLift` preserve recorded `accepts`/`keeps` for loaded arms; Schema-bound transitions proved before assemble identically',
       },
+      {
+        version: '+prove@8 1',
+        hash: 'a79a50deae217a19fbcc10ed64f8f3ccf04dc3d731ae40e9701e4f329e35f3cf',
+      },
     ],
   },
   {
@@ -610,6 +614,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '6f14b460964d07633237b3986498f5d311c83612c0eaad857c2a4f966db16ce9',
         unchanged:
           '#920/#921/#923: assembly admission check and loaded-arm `accepts`/`keeps` preservation do not change SQL lowering',
+      },
+      {
+        version: '2,2,2 2',
+        hash: 'eb9641f99f74cb3c982f9af17e3bb4e634e3877c57d35370103b5b57ad455996',
+        unchanged:
+          '#922/#924: `abstract/afterWrites`, `readers`, `replay` and `stepCheck` changed for prover write-precondition ordering and replay emits; SQL passes import `abstract/readers` for `structsOf` alone and lower identically',
       },
     ],
   },
