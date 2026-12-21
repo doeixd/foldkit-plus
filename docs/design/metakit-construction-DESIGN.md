@@ -2,7 +2,7 @@
 
 A design note for [W12 item 75](./metakit/workstreams/W12/item-75.md), decided in [row 293](./metakit/decisions/293.md) A and B (amended 2026-12-21) and aligned with [row 296](./metakit/decisions/296.md) (equality as a congruence), [row 297](./metakit/decisions/297.md) (step plan) and [row 298](./metakit/decisions/298.md) / [W12 item 80 (a)](./metakit/workstreams/W12/item-80.md) (closed `Transition` obligation algebra). It specifies controlled construction and runtime authenticity for checked states, closed executable and intermediate transition obligations, bound writes with immutable absence descriptors, and complete paths with deep read plans, together with Effect-free tables and pipeline-independent refusal provenance.
 
-**Status (2026-12-21).** Round 4 revision closing all 6 amendments and every finding (R3-H1–R3-H3, R3-M1–R3-M5, R3-L1–R3-L3) from Codex's Round 3 confirming review ([design-review-construction-3-codex-2026-12-21.md](./metakit/probes/design-review-construction-3-codex-2026-12-21.md), commit `e653971e0`, verdict *Adopt with changes*), following Round 1 ([design-review-construction-codex-2026-12-21.md](./metakit/probes/design-review-construction-codex-2026-12-21.md), verdict *Rework*) and Round 2 ([design-review-construction-2-codex-2026-12-21.md](./metakit/probes/design-review-construction-2-codex-2026-12-21.md), commit `50e7b9664`, verdict *Rework*), and incorporating [row 293](./metakit/decisions/293.md) (amended 2026-12-21) and [row 298](./metakit/decisions/298.md). Docs only: no source files were changed. Every concrete TypeScript declaration in §§1–4 was verified against `tsrs 7.1.0-rc.1` (`strict: true`, `exactOptionalPropertyTypes: true`, `noUncheckedIndexedAccess: true`; Round 3 + Round 4 scratch probes outside the workspace, 0 diagnostics, all 44 negative `@ts-expect-error` assertions firing). Claims marked *by reading* distinguish committed source (`e653971e0` / named commits) from uncommitted shared working-tree observations.
+**Status (2026-12-21).** Round 5 revision closing all 6 findings (R4-H1–R4-H3, R4-M1–R4-M2, R4-L1) from Codex's Round 4 confirming review ([design-review-construction-4-codex-2026-12-21.md](./metakit/probes/design-review-construction-4-codex-2026-12-21.md), HEAD `b2f8f82e3`, verdict *Adopt with changes*) in one unified lockstep pass with Item 76 Round 5 ([metakit-step-pipeline-DESIGN.md](./metakit-step-pipeline-DESIGN.md), [design-review-step-4-codex-2026-12-21.md](./metakit/probes/design-review-step-4-codex-2026-12-21.md)) and Decisions [293](./metakit/decisions/293.md) and [297](./metakit/decisions/297.md), following Round 1 ([design-review-construction-codex-2026-12-21.md](./metakit/probes/design-review-construction-codex-2026-12-21.md)), Round 2 ([design-review-construction-2-codex-2026-12-21.md](./metakit/probes/design-review-construction-2-codex-2026-12-21.md)), Round 3 ([design-review-construction-3-codex-2026-12-21.md](./metakit/probes/design-review-construction-3-codex-2026-12-21.md)), and [row 298](./metakit/decisions/298.md). Docs only: no source files were changed. Every TypeScript declaration in §§1–4 was verified against `tsrs 7.1.0-rc.1` (`strict: true`, `exactOptionalPropertyTypes: true`, `noUncheckedIndexedAccess: true`; 0 diagnostics) and runtime `SEAL`-token + `#planId` constructor-recovery / cross-plan substitution blocking was verified by a standalone Node JS probe (13/13 assertions). Claims marked *by reading* were verified against committed source at HEAD `260c00785` (incorporating `87f2a7372` and `87a6ee2af`).
 
 Measures are the project's ("What a delegated judgement aims for", root `AGENTS.md`): the best design, not the smallest; correct by construction before checked; state the seams.
 
@@ -19,24 +19,25 @@ The design has two halves, each stating both its static boundary and its runtime
 
 1. **Controlled products with closed construction and runtime authenticity.**
    - *Checked state (`Checked<S>`):* **Ordinary construction of an unchecked object is rejected at a checked-state argument. Every reader that depends on admission validates the state against its own contract or consumes runtime evidence of that admission. Generic TypeScript operations can preserve the static indication of admission without preserving its runtime validity** (Decision 293, amended 2026-12-21).
-   - *Closed `Transition` obligation algebra (executable AND intermediate; row 298 / item 80 (a)):* Live-Schema checks and recorded checks unify behind sealed `OwnedObligation`, `RootAdmission` (`at: []`), `TransitionObligations`, and `PartialObligations` carriers. Every executable and intermediate product (`ExecutableTransition`, `TransitionPart`, `ProjectedTransition`, `BoundWrite`, `WritePlan`, `Absence`, `PathRead`, `PathNode`, `Binder`, `Recording`) is a sealed class (`private constructor()` + ECMAScript `#brand`) that defensively snapshots nested inputs at construction and enforces runtime `#brand in` authenticity at trusting boundaries.
+   - *Closed `Transition` obligation algebra (executable AND intermediate; row 298 / item 80 (a)):* Live-Schema checks and recorded checks unify behind sealed `OwnedObligation`, `RootAdmission` (`at: []`), `TransitionObligations`, and `PartialObligations` carriers. Every executable and intermediate product (`ExecutableTransition`, `TransitionPart`, `ProjectedTransition`, `BoundWrite`, `WritePlan`, `Absence`, `PathRead`, `PathNode`, `Binder`, `Recording`) is a sealed class guarded at compile time by `private constructor()` + ECMAScript `#brand` and **at runtime by a module-private, non-exported `SEAL: unique symbol` construction token** (throwing `InvalidDefinitionError` on unauthorized `new (instance.constructor)(...)` constructor recovery), invariant verification inside each constructor, defensive snapshotting of nested inputs, and `#brand in` checks at trusting boundaries.
 2. **One Effect-free definition per finite concept, and honest boundaries for non-finite ones.**
    - Finite maps (absence storage decision `Absence × Held → Stored`, stage order and exact derived `BeforeState` membership, parameterized refusal payload schemas `WhyFieldsFor<R>` with exact field-policy verification `IsValidVariantPolicy`) live in Effect-free leaves.
    - Non-finite questions — whether a stored absence satisfies residual field and enclosing Schema refinements (`SomeOnly`, struct filters), and how discriminated refusal provenance (`RefusalOccurrence` / `OccurrenceSite`) maps to claim-specific counterexamples — are owned by explicit Schema-derived analysis and Item 75's pipeline-independent occurrence contract (consumed verbatim by Item 76).
 
 ## 1. (a) Checked states, runtime admission, and closed `Transition` obligations
 
-### 1.1 Current source state (committed vs uncommitted; R3-L1)
+### 1.1 Current source state (committed baseline at HEAD `260c00785`; R4-L1)
 
-Committed source progress verified against git history (at `e653971e0`):
+Committed source progress verified in git history against HEAD `260c00785`:
 
-| Recorded probe | Committed fix (exact commit & lines) | Remaining structural gap closed by Item 75 + Item 80 (a) |
+| Recorded probe / Wave 1 fix | Committed fix (exact commit & lines) | Remaining structural gap closed by Item 75 + Item 80 (a) |
 | --- | --- | --- |
-| P5 — empty assembly / load | `59fc18e7d`: `transitionAssemble.ts:83–87` rejects empty `stateSchema` + `carried`; `interpreterLoad.ts:334` returns `MissingAdmission`; `bundleLoadable.ts:74–83` rejects empty `keeps`. | Still accepts child-only carried owners (`at: ['child']`) with no root admission (`at: []`) (R2-M1). |
-| P7 — stale plan on spread | `59fc18e7d`: `transitionAssemble.ts:110–125` reconstructs writes explicitly without spreading old `holds`/`optionHold`. | `TransitionWrite` and `WritePlan` remain structural and replaceable (R2-H3). |
+| P5 — empty assembly / load | `59fc18e7d`: `transitionAssemble.ts` rejects empty `stateSchema` + `carried`; `interpreterLoad.ts:334` returns `MissingAdmission`; `bundleLoadable.ts:74–83` rejects empty `keeps`. | Still accepts child-only carried owners (`at: ['child']`) with no root admission (`at: []`) (R2-M1). |
+| P7 — stale plan on spread | `59fc18e7d`: `transitionAssemble.ts` reconstructs writes explicitly without spreading old `holds`/`optionHold`. | `TransitionWrite` and `WritePlan` remain structural and replaceable (R2-H3). |
 | P9 — getter start as `Invalid(Selection)` | `803b76be5`: `writtenStage.ts:65–101,157–159` reports start failures as `Why.State` / `Why.Unreadable(State)`. | Retained as regression evidence; no new filing needed. |
+| Wave 1 Codex H1–H4 — `assemble` & `transitionPreserve.ts` | `87f2a7372`: `transitionAssemble.ts:36–55,116–119` enforces `writeTargetsProblem` in `assemble`, and `transitionPreserve.ts:1–134` adds `withGuard`, `hasRecordedOwners`, and `preserveAdmission`. `87a6ee2af` recorded the Wave 1 confirming review (`fix-soundness-review-wave1-confirm-codex-2026-12-21.md`), leaving 3 remaining High follow-ups in flight (unsnapshotted `parts.writes` getter TOCTOU, public assembly without admission, and `Machine.each` row ownership depending on a changed write). | Dual live/recorded representation still relies on `liveOwnerCount` slicing in `transitionPreserve.ts`; `graph/resume.ts:239–246` still spreads `...transition` and casts `plan.schema` to `State`; intermediate parts and runtime construction authority (`SEAL`) are not yet sealed. |
 
-**Observed uncommitted shared working-tree work (not assumed as a committed prerequisite):** an in-flight working-tree edit to `packages/metakit/src/transitionAssemble.ts` adds `writeTargetsProblem` enforcement and interim `withGuard` / `preserveAdmission` helpers (`liveOwnerCount` slicing). Item 75 / Item 80 (a) replaces those interim patches altogether with the closed `transitionAlgebra.ts` obligation carrier (§1.4) and does not depend on uncommitted working-tree changes landing first. P5, P7, and P9 stay in the regression suite as already-repaired instances.
+Item 75 / Item 80 (a) replaces the interim `preserveAdmission` slicing in `transitionPreserve.ts` and `transitionAssemble.ts` with the closed `transitionAlgebra.ts` obligation carrier (§1.4). P5, P7, P9, and Wave 1 H1–H4 (plus the follow-up for `87a6ee2af`) remain in the regression suite as tracked instances.
 
 ### 1.2 Why the raw-state `#private` phantom stays (and its exact limits)
 
@@ -101,6 +102,8 @@ To eliminate dual live-Schema / recorded-check representations, `{ ...t }` reass
 
 ```ts
 // transitionAlgebra.ts (closed construction & transform module)
+const SEAL: unique symbol = Symbol('metakit/transitionAlgebra/seal') // module-private, never exported, never stored on `this`
+
 export interface LiveStateCodec<State, Encoded, DecodeR, EncodeR> {
   readonly _tag: 'LiveStateCodec'
   readonly schema: Schema.Codec<State, Encoded, DecodeR, EncodeR>
@@ -117,14 +120,22 @@ export class OwnedObligation {
   readonly portable: Option.Option<PortableCheck>
   readonly stage: WrittenStage                // derived atomically with `check` by the one internal factory
   readonly liveSchema: Option.Option<Schema.Top>
-  private constructor(/* ... */) { /* deep-copy & freeze `at` */ Object.freeze(this) }
+  private constructor(seal: symbol, /* ... */) {
+    if (seal !== SEAL) throw new InvalidDefinitionError('OwnedObligation: unauthorized direct construction')
+    /* deep-copy & freeze `at` */
+    Object.freeze(this)
+  }
 }
 
 export class RootAdmission<State> {
   readonly #rootAdmissionBrand = true
-  readonly obligation: OwnedObligation        // invariant: obligation.at.length === 0
+  readonly obligation: OwnedObligation        // invariant enforced in constructor: isOwnedObligation(obligation) && obligation.at.length === 0
   readonly _state?: () => State
-  private constructor(obligation: OwnedObligation) {
+  private constructor(seal: symbol, obligation: OwnedObligation) {
+    if (seal !== SEAL) throw new InvalidDefinitionError('RootAdmission: unauthorized direct construction')
+    if (!isOwnedObligation(obligation) || obligation.at.length !== 0) {
+      throw new InvalidDefinitionError('RootAdmission: obligation must be an authentic root owner at []')
+    }
     this.obligation = obligation
     Object.freeze(this)
   }
@@ -142,16 +153,24 @@ export class TransitionObligations<State, Input, Supplied> {
   readonly additionalOwners: ReadonlyArray<OwnedObligation> // defensively copied & frozen
   readonly input: SliceObligation<Input>
   readonly supplied: SliceObligation<Supplied>
-  private constructor(/* ... */) { /* snapshot & freeze */ Object.freeze(this) }
+  private constructor(seal: symbol, /* ... */) {
+    if (seal !== SEAL) throw new InvalidDefinitionError('TransitionObligations: unauthorized direct construction')
+    /* validate root & owners, snapshot & freeze */
+    Object.freeze(this)
+  }
 }
 
-/** Sealed intermediate obligations for derived `TransitionPart` (blocks `{ ...part, shiftedOwners: [] }`). */
+/** Sealed intermediate obligations for derived `TransitionPart` (blocks `{ ...part, shiftedOwners: [] }` and constructor recovery). */
 export class PartialObligations<Input, Supplied> {
   readonly #partialObligationsBrand = true
   readonly shiftedOwners: ReadonlyArray<OwnedObligation> // defensively copied & frozen
   readonly input: SliceObligation<Input>
   readonly supplied: SliceObligation<Supplied>
-  private constructor(/* ... */) { /* snapshot & freeze */ Object.freeze(this) }
+  private constructor(seal: symbol, /* ... */) {
+    if (seal !== SEAL) throw new InvalidDefinitionError('PartialObligations: unauthorized direct construction')
+    /* validate owners, snapshot & freeze */
+    Object.freeze(this)
+  }
 }
 
 export class ExecutableTransition<
@@ -170,7 +189,11 @@ export class ExecutableTransition<
   readonly writes: ReadonlyArray<BoundWrite<State, Input, unknown, Supplied>>
   readonly emits: ReadonlyArray<EmitSpec>
   readonly ensures: Option.Option<ExprType<TransitionPostEnv<State, Input, Supplied>, boolean | null>>
-  private constructor(/* ... */) { /* snapshot & freeze all arrays/specs */ Object.freeze(this) }
+  private constructor(seal: symbol, /* ... */) {
+    if (seal !== SEAL) throw new InvalidDefinitionError('ExecutableTransition: unauthorized direct construction')
+    /* validate obligations & writes, snapshot & freeze all arrays/specs */
+    Object.freeze(this)
+  }
 }
 
 /** Sealed non-executable derived part (distinguished from raw caller-authored `WriteEquation`s). */
@@ -188,7 +211,11 @@ export class TransitionPart<
   readonly writes: ReadonlyArray<WriteEquation<State, Input, unknown, Supplied>>
   readonly emits: ReadonlyArray<EmitSpec>
   readonly ensures: Option.Option<ExprType<TransitionPostEnv<State, Input, Supplied>, boolean | null>>
-  private constructor(/* ... */) { /* snapshot & freeze */ Object.freeze(this) }
+  private constructor(seal: symbol, /* ... */) {
+    if (seal !== SEAL) throw new InvalidDefinitionError('TransitionPart: unauthorized direct construction')
+    /* validate obligations, snapshot & freeze */
+    Object.freeze(this)
+  }
 }
 
 /** Sealed projected transition (`Graph.holding`), distinct from full `State`; `stateCodec` is `ErasedStateCodec`. */
@@ -198,7 +225,11 @@ export class ProjectedTransition<Full, Proj, Input, Emit = never, Supplied = NoS
   readonly inner: ExecutableTransition<Proj, Input, Emit, Supplied, unknown, ErasedStateCodec>
   readonly paths: ReadonlyArray<ReadonlyArray<string>>
   readonly _full?: () => Full
-  private constructor(/* ... */) { /* snapshot & freeze */ Object.freeze(this) }
+  private constructor(seal: symbol, /* ... */) {
+    if (seal !== SEAL) throw new InvalidDefinitionError('ProjectedTransition: unauthorized direct construction')
+    /* validate inner, snapshot & freeze */
+    Object.freeze(this)
+  }
 }
 ```
 
@@ -258,10 +289,17 @@ export const checkedSchema: <X extends (ExecutableTransition.Top | Machine.Top) 
 
 Every consumer is classified by its exact **state representation** (*Live state*, *Projected state*, *Stored observation*, or *Redacted persistence form*), **authority**, **admission point**, **result**, **failure channel**, and **reuse**.
 
-**Redacted persistence contract (closing R3-H2 on `Journal.install` and `Journal.open`):** A persisted journal head holds normalized redacted markers at declared `Schema.Redacted` places, which intentionally differs from a live runtime `Redacted.Redacted<T>` value. Therefore:
-- Live admission (`Machine.check(machine, live)`) validates live runtime states against `machine.stateSchema` and produces `Checked<StateOf<M>>`.
-- Conversion to persisted redacted form runs through **one proven transformation** `toPersistedRedacted(admittedLive, ast)` (which replaces only `Redacted` values at declared `Schema.Redacted` places with `REDACTED_MARKER` / normalized absence while preserving all other fields identically), validated at its own boundary by `checkPersistedState(machine, persisted)` (the history value codec / persisted-state whole check, which admits normalized markers at redacted places while enforcing all non-redacted Schema invariants).
-- `Journal.install` **never** checks one `applyObserved` output and persists a second, unvalidated `applyObserved(state, sanitizedWrites)` reconstruction! It either computes `sanitizedWrites` once and derives the persisted head from the single admitted live state via `toPersistedRedacted` + `checkPersistedState`, guaranteeing that the persisted head is validated under its exact persistence contract before commit.
+**Journal redaction, persisted-to-live recovery, and installed-boundary agreement contract (closing R3-H2 & R4-H3):**
+`History.schema(machine)` requires every `Schema.Redacted` place in `machine.stateSchema` to sit inside a declared absence form (`Option(Redacted(T))`, `NullOr(Redacted(T))`, or `optionalKey(Redacted(T))`), so `normalizeRedactedMarkers(value, ast)` (`journalRedactNormalize.ts:1–8,397–412`) replaces every live `Redacted.Redacted<T>` or wire `{ _id: 'metakit/Redacted' }` marker with that place's **Schema-valid absent form** (`Option.none()`, `null`, or key omitted). This gives one exact relationship between persisted and recovered states:
+1. **What is persisted (`persist(live)`):** `toPersistedRedacted(admittedLive, ast)` applies `normalizeRedactedMarkers(admittedLive, ast)` to an already-admitted live state, scrubbing live secrets to their Schema-valid absent forms (never storing raw `{ _id: 'metakit/Redacted' }` wire markers in `headState`) and re-checking with `Machine.check(machine, persistedHead)` (catching any refinement such as `SomeOnly` that rejects the absent form at a redacted place).
+2. **Persisted-to-live recovery (`recover(persisted)` in `Journal.readHead`):** applies `normalizeRedactedMarkers(persisted, ast)` (normalizing any legacy or wire `{ _id: 'metakit/Redacted' }` markers from decoded segment entries into Schema-valid absent forms) and then runs **`Machine.check(machine, normalized)`**. Recovery succeeds with an admitted live `Checked<StateOf<M>>` (with redacted places holding their absent form; live secrets are intentionally one-way and never reconstructed) iff `Machine.check` admits the normalized state; otherwise `readHead` refuses with `JournalStoreError({ operation: 'read', stream, detail, cause: refused })` (catching corrupt snapshots, unnormalized markers at non-redacted places, or violated refinements).
+3. **Installed-boundary agreement law (`Journal.install` & `Journal.verify`; R4-H3):** `Journal.install` snapshots caller `writes` **once at ingress** (Rule 35), applies those snapshotted writes to admitted `liveBefore`, admits `liveChecked = Machine.check(machine, liveNext)`, derives `persistedHead = toPersistedRedacted(liveChecked, ast)` (checked via `Machine.check`), and commits `sanitizedWrites = sanitizeObservedWrites(ast, snapshottedWrites)` in the `Installed` segment boundary. `Journal.install` and `Journal.verify` MUST satisfy the installed-boundary agreement law under the journal's persistence equivalence `≡_journal` (`encodeForCompare` wire equality AND `sameInMemoryRedacted` / `sameStored` on all non-redacted fields):
+   ```text
+   toPersistedRedacted(admit(applyObserved(liveBefore, writes)))
+     ≡_journal
+   normalizeRedactedMarkers(applyObserved(persistedBefore, sanitizeObservedWrites(ast, writes)), ast)
+   ```
+   A planted mutation where `sanitizeObservedWrites` alters or drops a non-redacted field such that **both** reconstructed states independently pass `machine.stateSchema` yet disagree on that field MUST be caught by `Journal.verify` (`InstallMismatch({ reason: 'state-mismatch' })`) and the installed-boundary agreement test.
 
 | Consumer | State representation | Authority | Exact admission point (final value) | Result type | Failure channel | Reuse / mark survival |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -284,12 +322,12 @@ Every consumer is classified by its exact **state representation** (*Live state*
 | `History.cut` (`historyReplay.ts`) | **Stored observation** suffix | Branded history (`isBrandedHistory`) + `replayPrefix` | Verifies `isBrandedHistory`; folds prefix writes | Branded suffix `H` (start is stored observation, not `Checked<S>`) | `ReplayError` | N/A |
 | `History.snapshotHistory` (`historyReplay.ts:372`) & `History.verify` | Untrusted / decoded snapshot → live verification | Rule 35 single-read deep snapshot (`snapshotHistory`), THEN `Machine.check` inside `History.verify` | `snapshotHistory` freezes once; `verify` admits `start` via `Machine.check(machine, snap.start)` before stepping | `Decoded<M>` (unverified snapshot) → `VerifyReport` | `VerifyError` / `Refused` | Never on untrusted snapshot |
 | `History.crossSegment` & `History.upcastCommand` (`historyMigrate.ts`) | Stored observation → Live state across migration | `mm.from.stateSchema` → `mm.to.stateSchema` | `crossSegment` replays branded segment, admits `finalStateV1` via `Machine.check(mm.from, …)`, runs migration, admits `startV2` via `Machine.check(mm.to, …)`. `upcastCommand` takes `Checked<StateOf<M1>>` and validates via `Machine.check(mm.from, state)` | Admitted `Checked<StateOf<M2>>` / upcast command | `CrossSegmentError` / `MigrationRefused` / `UpcastRefused` | Root mark hit on `upcastCommand`; fresh check on migration output |
-| `Journal.open` | Live state → Redacted persistence form | Live: `machine.stateSchema`; Persisted: persisted-redacted contract | (1) `Machine.check(machine, start)` on live `start`; (2) `toPersistedRedacted(admittedLive, ast)` + `checkPersistedState(machine, persistedStart)` before persisting | Persisted stream initialized with validated redacted head | `Refused` (replaces `JournalInvalidStartError`, §6.1) / `JournalStoreError` | O(1) root mark hit on step 1; step 2 checks persisted boundary |
-| `Journal` recovery (`readHead` for `append`, `appendRaw`, `checkpoint`) | Persisted head / replayed segment → Live/persisted state | `machine.stateSchema` / persisted-redacted contract | Removes raw `as StateOf<M>` cast on `snap.headState`; validates BOTH `snap.headState` AND replayed segment via `checkPersistedState` / `Machine.check` before stepping | Admitted head state | `JournalStoreError({ operation: 'read', stream, detail, cause })` | Weak mark hit for frozen in-memory snapshot; full check on deserialized/corrupt store data |
-| `Journal.install` (`journalOps.ts:399–425`) | External writes → Live state → Redacted persistence form | Live: `machine.stateSchema`; Persisted: persisted-redacted contract | (1) Apply writes once → `liveChecked = Machine.check(machine, nextState)`; (2) derive persisted head FROM `liveChecked` via `toPersistedRedacted(liveChecked, ast)` (no second divergent `applyObserved`!) and validate via `checkPersistedState(machine, nextHead)` before commit | `{ revision, state: Checked<StateOf<M>> }` (live) + validated persisted head | `JournalInstallError({ stream, reason, at, refusal })` | Never (freshly mutated external writes) |
+| `Journal.open` | Live state → Normalized persisted head | `machine.stateSchema` (live & scrubbed absent form) | (1) `Machine.check(machine, start)` on live `start`; (2) `toPersistedRedacted(admittedLive, ast)` (`normalizeRedactedMarkers`) + `Machine.check(machine, persistedStart)` before persisting | Persisted stream initialized with validated scrubbed head | `Refused` (replaces `JournalInvalidStartError`, §6.1) / `JournalStoreError` | O(1) root mark hit on step 1; step 2 checks scrubbed head (no-op if no redacted values present) |
+| `Journal` recovery (`readHead` for `append`, `appendRaw`, `checkpoint`) | Persisted head / replayed segment → Admitted live state | `machine.stateSchema` after `normalizeRedactedMarkers` | Removes raw `as StateOf<M>` cast on `snap.headState`; runs `normalizeRedactedMarkers(recovered, ast)` THEN `Machine.check(machine, normalized)` on BOTH `snap.headState` AND replayed segment | Admitted `Checked<StateOf<M>>` (redacted places hold absent form) | `JournalStoreError({ operation: 'read', stream, detail, cause: refused })` | Weak mark hit for frozen in-memory normalized snapshot; full check on deserialized/corrupt store data |
+| `Journal.install` (`journalOps.ts:399–425`) | External writes → Live state → Normalized persisted head + boundary writes | `machine.stateSchema` + installed-boundary agreement law (`≡_journal`) | Snapshots `writes` once at ingress (Rule 35); (1) applies once → `liveChecked = Machine.check(machine, nextState)`; (2) derives `persistedHead = toPersistedRedacted(liveChecked, ast)` + `Machine.check(machine, persistedHead)` (no divergent second `applyObserved`!); commits `sanitizedWrites` verified against `≡_journal` | `{ revision, state: Checked<StateOf<M>> }` (live) + validated persisted head | `JournalInstallError({ stream, reason, at, refusal })` | Never (freshly mutated external writes) |
 | `Journal.replay` (`journalReplay.ts`) | **Redacted persistence form / stored observation** (evaluator-free cold replay) | Branded `Recorded` segment + `applyObserved` + `normalizeRedactedByPlan`; **no live admission claimed** | Verifies `isBrandedHistory` and segment bounds; folds writes without loading transition evaluators | `ReplayResult<S>` with plain `S` (NOT `Checked<S>`) | `ReplayError` / `JournalNotFoundError` / `RevisionCompactedError` / `RevisionOutOfRangeError` / `JournalStoreError` | N/A (intentionally unverified cold replay) |
-| `Journal.verify` (`journalVerify.ts`) | Persisted segments & boundaries | `checkPersistedState` / `Machine.check` + wire hash/codec comparison | Replaces ad-hoc `checkerOf(rebuilt(machine.stateSchema))` (`journalVerify.ts:198,214,352`) with shared persisted/live admission kernel across `foldRecordedState` and `Installed`/`Checkpoint` boundaries | `JournalVerifyReport<M>` (no `Checked<S>` returned) | `BoundaryFailure` (`InstallMismatch`, `CheckpointStateMismatch`, …) | Per-owner mark on unchanged frozen segments |
-| `Journal.migrate` (`journalMigrate.ts`) | Live migration → Redacted persistence form | `mm.from` → `mm.to` live + persisted-redacted contract | `crossSegment` admits `startV2: Checked<StateOf<M2>>`; derives `nextHead = toPersistedRedacted(startV2, ast)` + `checkPersistedState(mm.to, nextHead)` before commit | `{ segment, finalStateV1, startV2: Checked<StateOf<M2>>, upcast }` | `JournalStoreError` / `CrossSegmentError` / `MigrationRefused` | Fresh check on migrated state |
+| `Journal.verify` (`journalVerify.ts`) | Persisted segments & boundaries | `Machine.check` after `normalizeRedactedMarkers` + installed-boundary agreement law (`≡_journal`) | Replaces ad-hoc `checkerOf(rebuilt(machine.stateSchema))` (`journalVerify.ts:198,214,352`) with `Machine.check` on normalized states and verifies `≡_journal` between committed head and reconstructed `Installed` writes | `JournalVerifyReport<M>` (no `Checked<S>` returned) | `BoundaryFailure` (`InstallMismatch`, `CheckpointStateMismatch`, …) | Per-owner mark on unchanged frozen segments |
+| `Journal.migrate` (`journalMigrate.ts`) | Live migration → Normalized persisted head | `mm.from` → `mm.to` (`machine.stateSchema`) | `crossSegment` admits `startV2: Checked<StateOf<M2>>`; derives `nextHead = toPersistedRedacted(startV2, ast)` + `Machine.check(mm.to, nextHead)` before commit | `{ segment, finalStateV1, startV2: Checked<StateOf<M2>>, upcast }` | `JournalStoreError` / `CrossSegmentError` / `MigrationRefused` | Fresh check on migrated state |
 | `Journal.replayAcross` (`journalMigrate.ts`) | **Stored observation** across migrations | Branded segments + `runMigration` at boundaries + `applyObserved` + `normalizeRedactedMarkers`; **no live admission claimed** | Verifies `isBrandedHistory`; runs migration at `Migration` boundaries; folds observed writes | Plain `unknown` (NOT `Checked<S>`) | `ReplayError \| MigrationRefused` | N/A (unverified multi-version observation) |
 | `Temporal.explore`, `generate`, `reach`, `Machine.reachability` | Live state | `machine.stateSchema` (root-only) | Explicit `Machine.check(machine, s)` on every `from` element and every drawn `assumptions.start` (`machine.start` checked at `Machine.make`) | Admitted starts | `TemporalInvalidStartError({ refusal })` / `Refused` | Root mark hit for `from` / `machine.start`; fresh check for drawn starts |
 | `Transition.can`, `Machine.affordances`, `intent.can` | Partial / untrusted state | None (expressly partial) | Reads `PartialEnv`; claims answers over admitted states only (`seams.md`) | Boolean / affordances | Guard/eval refusal | N/A |
@@ -320,6 +358,8 @@ Every consumer is classified by its exact **state representation** (*Live state*
 
 ```ts
 // absenceTable.ts (Effect-free leaf: zero imports from `effect` or `src`)
+const SEAL: unique symbol = Symbol('metakit/absenceTable/seal') // module-private, never exported, never stored on `this`
+
 export const AbsenceForms = ['none', 'null', 'omitted', 'undefined'] as const
 export type AbsenceForm = (typeof AbsenceForms)[number]
 export type Undeclared = 'refuse' | 'defer'
@@ -333,7 +373,8 @@ export class Absence {
   readonly mask: number
   readonly undeclared: Undeclared
 
-  private constructor(mask: number, undeclared: Undeclared) {
+  private constructor(seal: symbol, mask: number, undeclared: Undeclared) {
+    if (seal !== SEAL) throw new InvalidDefinitionError('Absence: unauthorized direct construction')
     this.mask = mask
     this.undeclared = undeclared
     Object.freeze(this)
@@ -348,7 +389,7 @@ export class Absence {
   }
 
   static {
-    makeAbsenceInternal = (mask, undeclared) => new Absence(mask, undeclared)
+    makeAbsenceInternal = (mask, undeclared) => new Absence(SEAL, mask, undeclared)
     isAbsenceInternal = (u): u is Absence =>
       typeof u === 'object' && u !== null && #absenceBrand in u
   }
@@ -360,7 +401,7 @@ export class Absence {
 
 ### 2.3 Controlled bound writes: `WriteEquation`, sealed `WritePlan`, sealed `BoundWrite` (R2-H3, R3-H3, R3-M1)
 
-To match Item 76's naming (§4.4), the sealed executable write product is named **`BoundWrite`** (replacing Round 3's `CompiledWrite`).
+The sealed executable write product is named **`BoundWrite`** (shared verbatim with Item 76 in §4.4, replacing Round 3's `CompiledWrite`).
 
 ```ts
 // transitionShape.ts / transitionWrite.ts
@@ -384,7 +425,8 @@ export type WritePlanKind =
 export class WritePlan {
   readonly #writePlanBrand = true
   readonly kind: WritePlanKind
-  private constructor(kind: WritePlanKind) {
+  private constructor(seal: symbol, kind: WritePlanKind) {
+    if (seal !== SEAL) throw new InvalidDefinitionError('WritePlan: unauthorized direct construction')
     this.kind = kind
     Object.freeze(this)
   }
@@ -401,10 +443,13 @@ export class BoundWrite<State, Input, V = unknown, Supplied = NoSupplied> {
   readonly variant: Result.Result<VariantWrite, string>
   readonly plan: WritePlan
   private constructor(
+    seal: symbol,
     equation: WriteEquation<State, Input, V, Supplied>,
     variant: Result.Result<VariantWrite, string>,
     plan: WritePlan,
   ) {
+    if (seal !== SEAL) throw new InvalidDefinitionError('BoundWrite: unauthorized direct construction')
+    if (!isWritePlan(plan)) throw new InvalidDefinitionError('BoundWrite: invalid WritePlan')
     // Defensive snapshot (R3-M1): caller-owned equation/target array aliases cannot mutate this write
     this.equation = Object.freeze({
       _tag: 'WriteEquation' as const,
@@ -424,7 +469,7 @@ export class BoundWrite<State, Input, V = unknown, Supplied = NoSupplied> {
   1. *Statically invalid write definitions* (`writeTargetsProblem` duplicate/overlapping targets, raw `ReadonlySet`/`HashSet` destination, lifting through an `Option`): **thrown at definition time** (`Transition.make` / `assemble` / `lift`), never producing a `BoundWrite`.
   2. *Build/profile-unsupported writes* (e.g., a set or nested keyed write in a lowering profile that cannot emit it): **refused at build / `Compile` / `encodeLoadable` time** (`LowerUnsupportedError` / `BundleRefusedError`), NEVER converted into an executable `WritePlan.Impossible`.
   3. *Unavailable in the currently held runtime variant* (`variant: Result.succeed(VariantWrite)` with `WritePlan` = `Store` | `Hold`): refuses at runtime at `WriteOrder[0] = 'Variant'` with `Why.Unwritable`.
-  4. *Impossible across every variant due to untagged/conflicting union structure* (`variant: Result.fail(detail)` and `WritePlan` = `Impossible({ _tag: 'UnwritableVariant', detail })`): **scheduled and refuses at `WriteOrder[0] = 'Variant'`** with `Why.Unwritable({ target, detail })` — matching `writeStepChecks.ts:34–37` and Item 76 (`PIPELINE:119,347`). **Zero `Impossible` refusals occur at `Hold`.**
+  4. *Impossible across every variant due to untagged/conflicting union structure* (`variant: Result.fail(detail)` and `WritePlan` = `Impossible({ _tag: 'UnwritableVariant', detail })`): **scheduled and refuses at `WriteOrder[0] = 'Variant'`** with `Why.Unwritable({ target, detail })` — matching `writeStepChecks.ts:31` and Item 76 (§§2.1 & 2.5). **Zero `Impossible` refusals occur at `Hold`.**
 - **Rebinding always discards old derived metadata:** every transform in `transitionAlgebra.ts` extracts `write.equation` and calls `bindWrite(equation, destinationAst)` freshly.
 
 ### 2.4 Writer inventory after Row 296 (R2-H5)
@@ -452,11 +497,14 @@ Row 296 decision D removes destination storage construction from all expression 
 
 ```ts
 // nodeTree.ts / pathRead.ts (Effect AST layer; deep ReadPlan imported from Row 296's heldRead.ts)
+const SEAL: unique symbol = Symbol('metakit/pathRead/seal') // module-private, never exported, never stored on `this`
+
 export class Binder {
   readonly #binderBrand = true
   readonly slot: symbol
   readonly elementAst: Option.Option<SchemaAST.AST>
-  private constructor(slot: symbol, elementAst: Option.Option<SchemaAST.AST>) {
+  private constructor(seal: symbol, slot: symbol, elementAst: Option.Option<SchemaAST.AST>) {
+    if (seal !== SEAL) throw new InvalidDefinitionError('Binder: unauthorized direct construction')
     this.slot = slot
     this.elementAst = elementAst
     Object.freeze(this)
@@ -493,7 +541,11 @@ export class PathRead {
   readonly bound: Option.Option<Binder>
   readonly root: Option.Option<PathRoot>         // defensively copied & frozen (`at` frozen)
   readonly storage: Option.Option<StorageOrigin>
-  private constructor(/* ... */) { /* snapshot & freeze */ Object.freeze(this) }
+  private constructor(seal: symbol, /* ... */) {
+    if (seal !== SEAL) throw new InvalidDefinitionError('PathRead: unauthorized direct construction')
+    /* snapshot & freeze */
+    Object.freeze(this)
+  }
 }
 
 export class PathNode {
@@ -501,7 +553,9 @@ export class PathNode {
   readonly _tag = 'Path' as const
   readonly read: PathRead
   readonly label: string | undefined
-  private constructor(read: PathRead, label: string | undefined) {
+  private constructor(seal: symbol, read: PathRead, label: string | undefined) {
+    if (seal !== SEAL) throw new InvalidDefinitionError('PathNode: unauthorized direct construction')
+    if (!isPathRead(read)) throw new InvalidDefinitionError('PathNode: invalid PathRead')
     this.read = read
     this.label = label
     Object.freeze(this)
@@ -582,21 +636,27 @@ export const get: <Env, A, M extends PathMode>(
 - `Path.of(segments)` and Schema-free `Path.make(segments)` return `Path<Env, A, 'storage'>`.
 - Verified with `tsrs`: `getResult(storageOptPath, env)` is a compile error; `get(logicalOptPath, env)` infers `Option<number | null>`; `get(storageOptPath, env)` infers `Option<Option<number>>`; `get(erasedOptPath, env)` infers `Option<number | null | Option<number>>`.
 
-### 3.4 Runtime product ownership and hostile-JS authenticity boundaries (R3-M1)
+### 3.4 Runtime construction authority, product ownership, and hostile-JS boundaries (R3-M1, R4-H2)
 
-Generic TypeScript spreads (`<W extends { plan: WritePlan }>(w: W, plan: WritePlan) => ({ ...w, plan })`), `Object.assign`, `structuredClone`, JS callers, and mutable nested aliases can bypass static private constructors and shallow freezes on **every** branded product, not only `Checked<S>`. Every executable product therefore enforces a complete runtime ownership contract:
+TypeScript erases `private constructor()`, and any JavaScript caller holding a class instance `x` can recover its constructor via `Object.getPrototypeOf(x).constructor` and invoke `new (x.constructor)(...)` — which initializes genuine `#brand` private slots and defeats `#brand in u` alone (R4-H2). Likewise, generic spreads (`<W extends { plan: WritePlan }>(w: W, plan: WritePlan) => ({ ...w, plan })`), `Object.assign`, `structuredClone`, `Object.create(proto)`, and mutable nested aliases can bypass static brands and shallow freezes.
 
-| Product | Authorized maker(s) | Nested data defensively snapshotted & frozen | Runtime authenticity predicate (`#brand in`) | Trusting boundary refusal on invalid/forged product |
+**Unforgeable runtime construction authority (`SEAL` token pattern, verified in Node JS):**
+1. Every sealed class module defines a **module-private, non-exported `const SEAL: unique symbol = Symbol('metakit/<module>/seal')`** (never stored on `this`, never registered via `Symbol.for`, never exported).
+2. Every sealed constructor takes `seal: symbol` as its first parameter and checks `if (seal !== SEAL) throw new InvalidDefinitionError(...)` **synchronously before writing any field**, followed by checking structural invariants directly inside the constructor (e.g., `RootAdmission` enforces `isOwnedObligation(obligation) && obligation.at.length === 0`; `BoundWrite` enforces `isWritePlan(plan)`).
+3. Consequently, `#brand in u` at runtime **genuinely proves authorized construction**: no caller outside the owning module can obtain `SEAL`, so `new (x.constructor)(...)` throws `InvalidDefinitionError`, while `Object.create(proto)` / spread / `Object.assign` / `structuredClone` lack `#brand` and fail `#brand in u`.
+4. All nested inputs are defensively copied and frozen inside the constructor; public barrels export `export type { … }` only (never runtime class constructors).
+
+| Product | Authorized maker(s) (`SEAL` owner) | Invariants & nested data enforced/frozen in constructor | Runtime authenticity predicate | Trusting boundary refusal on forged/invalid product |
 | --- | --- | --- | --- | --- |
-| `Absence` | `absenceShape.ts`, verified decoders, private `believedAbsence` (`interpreterLoad.ts`) | Primitive `mask` + `undeclared` only (frozen) | `isAbsence` (`#absenceBrand in`) | Throws `InvalidDefinitionError` in `nullStores` / `bindWrite` |
-| `Binder` | `Node.binder` (`nodeTree.ts`) | Primitive `slot` + `elementAst` (frozen) | `Binder.is` (`#binderBrand in`) | Throws `InvalidDefinitionError` in `PathRead.forBoundElement` & `Rows` |
-| `PathRead` / `PathNode` | `pathRead.ts` makers (`walk`, `ending`, `forBoundElement`, token makers, rewriters) | `segments` array, `root.at` array, `root` object, `DeepReadPlan` | `isPathRead` / `isPathNode` (`#pathNodeBrand in`) | Throws `InvalidDefinitionError` in `evalNode`, `Path.getResult`, `Transition.make`/`lift`, `Graph.resume` |
-| `WritePlan` / `BoundWrite` | `bindWrite`, `bindLoadedWrite` (`transitionAlgebra.ts`) | `equation` object, `equation.target` array, `equation.value` (`snapshotExpr`), `variant` checks | `isWritePlan` / `isBoundWrite` (`#boundWriteBrand in`) | Throws `InvalidDefinitionError` in `step`, `Compile`, `encodeLoadable`, `planStep` |
-| `OwnedObligation`, `RootAdmission`, `TransitionObligations`, `PartialObligations` | `transitionAlgebra.ts` internal factories only | `at` array, `additionalOwners`, `shiftedOwners` arrays, frozen Schemas | `isOwnedObligation`, `isRootAdmission`, `isObligations`, `isPartialObligations` | Throws `InvalidDefinitionError` at placement (`withStateSchema`, `lift`, `placeEach`, `Machine.make`) |
-| `ExecutableTransition`, `TransitionPart`, `ProjectedTransition` | `transitionAlgebra.ts` & `Interpreter.load` (via `transitionAlgebra.ts`) | `writes`, `emits`, `emit.fields`, `paths`, `obligations` | `isExecutableTransition`, `isTransitionPart`, `isProjectedTransition` | Throws `InvalidDefinitionError` at every door (`step`, `dispatch`, `Compile`, `Machine.make`, `History`, `Graph`, `planStep`) |
-| `Recording<M>` | `History.recording`, `History.record` | `entries` array, admitted `start` & `state` | `isRecording` (`#recordingBrand in`) | Throws `InvalidDefinitionError` in `History.record` / `History.finish` |
+| `Absence` | `absenceTable.ts` (`makeAbsenceInternal` used by `absenceShape.ts`, decoders, `interpreterLoad.ts`) | `seal === SEAL`; primitive `mask` + `undeclared` frozen | `isAbsence` (`#absenceBrand in`) | Throws `InvalidDefinitionError` in `nullStores` / `bindWrite` |
+| `Binder` | `nodeTree.ts` (`Node.binder`) | `seal === SEAL`; `slot` + `elementAst` frozen | `Binder.is` (`#binderBrand in`) | Throws `InvalidDefinitionError` in `PathRead.forBoundElement` & `Rows` |
+| `PathRead` / `PathNode` | `pathRead.ts` makers (`walk`, `ending`, `forBoundElement`, token makers, rewriters) | `seal === SEAL`; `isPathRead(read)`; `segments`, `root.at`, `root`, `DeepReadPlan` frozen | `isPathRead` / `isPathNode` (`#pathNodeBrand in`) | Throws `InvalidDefinitionError` in `evalNode`, `Path.getResult`, `Transition.make`/`lift`, `Graph.resume` |
+| `WritePlan` / `BoundWrite` | `transitionAlgebra.ts` (`bindWrite`, `bindLoadedWrite`) | `seal === SEAL`; `isWritePlan(plan)`; `equation`, `equation.target`, `equation.value` (`snapshotExpr`), `variant` frozen | `isWritePlan` / `isBoundWrite` (`#boundWriteBrand in`) | Throws `InvalidDefinitionError` in `step`, `Compile`, `encodeLoadable`, `planStep` |
+| `OwnedObligation`, `RootAdmission`, `TransitionObligations`, `PartialObligations` | `transitionAlgebra.ts` internal factories only | `seal === SEAL`; `RootAdmission` enforces `isOwnedObligation(o) && o.at.length === 0`; `at`, `additionalOwners`, `shiftedOwners`, Schemas frozen | `isOwnedObligation`, `isRootAdmission`, `isObligations`, `isPartialObligations` | Throws `InvalidDefinitionError` at placement (`withStateSchema`, `lift`, `placeEach`, `Machine.make`) |
+| `ExecutableTransition`, `TransitionPart`, `ProjectedTransition` | `transitionAlgebra.ts` & `Interpreter.load` (via `transitionAlgebra.ts`) | `seal === SEAL`; validates obligations & writes; `writes`, `emits`, `emit.fields`, `paths` frozen | `isExecutableTransition`, `isTransitionPart`, `isProjectedTransition` | Throws `InvalidDefinitionError` at every door (`step`, `dispatch`, `Compile`, `Machine.make`, `History`, `Graph`, `planStep`) |
+| `Recording<M>` | `historyRecord.ts` (`History.recording`, `History.record`) | `seal === SEAL`; `entries`, admitted `start` & `state` frozen | `isRecording` (`#recordingBrand in`) | Throws `InvalidDefinitionError` in `History.record` / `History.finish` |
 
-**Public barrels export `export type { … }` only — never runtime class constructors.** Negative type tests for spreads supply **all** required public properties (including prototype getters and valid typed `Expr` guards, never boolean `false`) so each test isolates `#brand` and cannot stay falsely green if a brand is removed (Codex §4.2).
+Negative type tests for spreads supply **all** required public properties (including prototype getters and valid typed `Expr` guards, never boolean `false`) so each test isolates `#brand` (Codex §4.2). Hostile-JS runtime tests explicitly exercise `new (instance.constructor)(...)` constructor recovery, `Object.create(Object.getPrototypeOf(instance))`, generic spread, `Object.assign`, `structuredClone`, and post-binding alias mutation on every sealed product.
 
 ## 4. (d) Effect-free tables, discriminated provenance, payload policies, and Item 76 reconciliation
 
@@ -683,39 +743,49 @@ export interface RefusalOccurrence {
 }
 ```
 
-Impossible combinations (a `Guard` site with `writeStep`, a `Written` site lacking `ownerIndex`, an `EmitValues` field site lacking `fieldIndex`) are compile errors (`tsrs`-verified).
+**Required-field discrimination vs exact-object enforcement (R4-M2):** In TypeScript, the discriminated `OccurrenceSite` union enforces **required-field discrimination** (direct object literals omitting `ownerIndex` on `Written` or `fieldIndex` on `EmitValues { part: 'field' }`, or adding excess properties directly on a literal like `{ stage: 'Guard', writeStep: 'Variant' }`, fail to compile). It does **not** enforce exact objects across aliased variables (an aliased variable carrying extra fields can structurally assign into a union member). Therefore, runtime construction of `OccurrenceSite` flows through closed factory helpers in `refusalOccurrence.ts` (`Site.Input()`, `Site.Supplied()`, `Site.State(ownerIndex)`, `Site.Guard()`, `Site.WriteValues(writeIndex)`, `Site.EmitWhen(emitIndex)`, `Site.EmitField(emitIndex, fieldIndex)`, `Site.Writes(writeIndex, writeStep)`, `Site.Written(ownerIndex)`) that freeze exact object shapes, and unit tests assert exact `Object.keys(occurrence.site)`.
 
-**2. Parameterized payload shapes + compile-time exact `IsValidVariantPolicy` (R3-M2):**
+**2. Parameterized payload shapes + normalized `PayloadKeysOf` + mapped `VerifyAllPolicies` (R3-M2, R4-M2):**
 
-`ProjectWhy` alone enforces reason coverage and return types, not that a newly added source payload field is acknowledged by every target projection; and `{}` does not reject excess properties. Round 4 adds **exact per-variant field policies** and `ExactEmpty = Readonly<Record<PropertyKey, never>>`:
+Because `keyof Readonly<Record<PropertyKey, never>>` is `PropertyKey` rather than `never`, `PayloadKeysOf<T>` normalizes `ExactEmpty` to `never` keys; and `VerifyAllPolicies` enforces a complete `{ kept, transformed, discarded, redacted }` partition across **every variant** of **every** target projection (`historyWire.ts`, `loweredBase.ts`, `hostBatch.ts`) via one mapped check per projection module (plus a census requiring every projection module to export its `VerifyAllPolicies` assertion):
 
 ```ts
 // refusalShape.ts (Effect-free)
 export type ExactEmpty = Readonly<Record<PropertyKey, never>>
-type Disjoint<A, B> = [A & B] extends [never] ? true : false
+/** Normalized payload keys: `never` for `ExactEmpty`, else `keyof T & string`. */
+export type PayloadKeysOf<T> = [T] extends [ExactEmpty] ? never : keyof T & string
 
-/**
- * Every source key of `Src` must belong to EXACTLY ONE of `Kept`, `Transformed`,
- * `Discarded`, or `Redacted` (using tuple conjunction so `false` never collapses to `never`).
- */
-export type IsValidVariantPolicy<
-  Src extends object,
-  Kept extends keyof Src,
-  Transformed extends keyof Src,
-  Discarded extends keyof Src,
-  Redacted extends keyof Src,
-> = [
-  Same<keyof Src, Kept | Transformed | Discarded | Redacted>,
-  Disjoint<Kept, Transformed | Discarded | Redacted>,
-  Disjoint<Transformed, Discarded | Redacted>,
-  Disjoint<Discarded, Redacted>,
+type Disjoint<A, B> = [A & B] extends [never] ? true : false
+type AllTrue<T extends Record<string, boolean>> = [T[keyof T]] extends [true] ? true : false
+
+export interface VariantPolicy<Keys extends string> {
+  readonly kept: Keys
+  readonly transformed: Keys
+  readonly discarded: Keys
+  readonly redacted: Keys
+}
+
+export type IsValidVariantPolicy<Src, P extends VariantPolicy<string>> = [
+  Same<PayloadKeysOf<Src>, P['kept'] | P['transformed'] | P['discarded'] | P['redacted']>,
+  Disjoint<P['kept'], P['transformed'] | P['discarded'] | P['redacted']>,
+  Disjoint<P['transformed'], P['discarded'] | P['redacted']>,
+  Disjoint<P['discarded'], P['redacted']>,
 ] extends [true, true, true, true]
   ? true
   : false
+
+/** Enforces exhaustive per-variant field policies across ALL non-excluded variants of a projection. */
+export type VerifyAllPolicies<
+  FromMap extends object,
+  ExcludeTags extends keyof FromMap,
+  PolicyMap extends { readonly [K in Exclude<keyof FromMap, ExcludeTags>]: VariantPolicy<string> },
+> = AllTrue<{
+  readonly [K in Exclude<keyof FromMap, ExcludeTags>]: IsValidVariantPolicy<FromMap[K], PolicyMap[K]>
+}>
 ```
 
-- Adding any field (e.g., `diagnosticCode: string`) to reference `Unwritable` immediately fails `Assert<IsValidVariantPolicy<RefRep['Unwritable'], 'target', never, 'detail', never>>` at compile time (`tsrs`-verified), forcing an explicit kept/transformed/discarded/redacted classification for both `Lowered` and `Wire`!
-- Empty variants (`Input`, `Supplied`, `Wire.UnknownMessage`) type their payload as `ExactEmpty` (rejecting `{ leaked: 'prose' }`, `tsrs`-verified), paired with runtime `onExcessProperty: 'error'` and serialized-output tests verifying zero discarded/prose keys survive on the wire.
+- Adding any field (e.g., `diagnosticCode: string`) to ANY variant in `RefWhyRep` immediately fails `Assert<VerifyAllPolicies<RefWhyRep, UnrecordableTag, WirePolicyMap>>`, `LoweredPolicyMap`, and `HostBatchPolicyMap` at compile time (`tsrs`-verified), while empty variants (`Input`, `Supplied`, `Wire.UnknownMessage`) cleanly normalize `PayloadKeysOf<ExactEmpty>` to `never`. Every projection module (`historyWire.ts`, `loweredBase.ts`, `hostBatch.ts`) exports its mapped `VerifyAllPolicies` assertion, enforced by a `pnpm rules` projection-policy census (§6.3) so no projection can omit policy coverage.
+- Paired with runtime `onExcessProperty: 'error'` and serialized-output tests verifying zero discarded/prose keys survive on the wire.
 
 **3. Per-representation projection and field-policy table:**
 
@@ -729,18 +799,44 @@ export type IsValidVariantPolicy<
 | Z3 provers (`prove/transition.ts`, `prove/migration.ts`) | `TransitionKeepsSchema`, `MigrationNeverRefuses` | `TransitionKeepsSchema`: `Invalid` at `Writes` or `Written` from admitted start; `MigrationNeverRefuses`: any refusal from admitted value |
 | Temporal (`temporalBfs.ts`, `temporalDiagnose.ts`) | `TransitionKeepsSchema` | Classifies defect iff `TransitionKeepsSchema(occurrence, domainMet)` holds |
 
-### 4.4 Authoritative shared contract between Item 75 and Item 76 (R3-H3)
+### 4.4 Authoritative shared executable contract between Item 75 and Item 76 (R3-H3, R4-H1, R4-M1)
 
-Item 75 owns the six contracts below; Item 76 (`docs/design/metakit-step-pipeline-DESIGN.md`) consumes them verbatim without re-deriving or renaming them:
+This section is the **sole authoritative definition** of all shared executable contracts consumed verbatim by Item 76 ([metakit-step-pipeline-DESIGN.md](./metakit-step-pipeline-DESIGN.md), Round 5) and [Decision 297](./metakit/decisions/297.md) — zero parallel field inventories or renames exist in Item 76:
 
-| Shared concept | Authoritative contract (Item 75) | Item 76 coordination (`metakit-step-pipeline-DESIGN.md`) |
-| --- | --- | --- |
-| **1. Loaded root admission** | Actual root owner at `at: []` required (`keeps.some(o => o.at.length === 0)`), failing `MissingAdmission` on empty OR child-only `keeps`. | Update `PIPELINE:117,138` (`planLoadable`) from `keeps.length === 0` to `at: []` root requirement. |
-| **2. Absence storage vs proof** | `nullVerdict` / `'fits'` deleted everywhere; `absenceTable.ts` exports `nullStores(absence, held)` and `nullStorageDisposition(absence): 'declared' \| 'deferred' \| 'refused'`. Symbolic readers discharge residual field + enclosing obligations (never inferring `True` from `'declared'`). | Update `PIPELINE:128,350` to replace `nullVerdict` / `'fits'` with `nullStorageDisposition` + residual Schema obligations. |
-| **3. Impossibility timing** | Build/profile-unsupported writes fail at build/`Compile`/`encodeLoadable` (`LowerUnsupportedError` / `BundleRefusedError`). **ALL** executable `WritePlan.Impossible` (`UnwritableVariant`) are scheduled and refuse at `WriteOrder[0] = 'Variant'` (`Why.Unwritable`); zero `Impossible` refusals occur at `Hold`. | Matches `PIPELINE:119,347` 100%; no timing conflict remains. |
-| **4. Bound write naming** | Item 75 exports sealed `BoundWrite<State, Input, V, Supplied>` on `ExecutableTransition.writes`. | Item 76's `BoundWriteStep` wraps `BoundWrite` with plan-scheduling metadata (`writeIndex`, `slot`, `options`, `parents`, `canDelete`, `keyedFamily`). |
-| **5. Nested provenance field** | `RefusalOccurrence.nestedProvenance: RefusalOccurrence \| undefined`. | Matches `PIPELINE:396` verbatim. |
-| **6. Occurrence site & indices** | Discriminated `OccurrenceSite` union carrying `ownerIndex` (`State`/`Written`), `writeIndex` (`WriteValues`), `emitIndex` + `'when' \| { part: 'field', fieldIndex }` (`EmitValues`), and `writeIndex` + `writeStep` (`Writes`). | Update `PIPELINE:396` to reference `RefusalOccurrence.site` directly. |
+```ts
+// Authoritative shared completion contract (owned by Item 75, refusalOccurrence.ts / transitionStep.ts)
+export interface WriteNotice<S> {
+  readonly writeIndex: number
+  readonly target: ReadonlyArray<string>
+  readonly before: S
+  readonly after: S
+}
+
+export type StepCompletion<S, E> =
+  | {
+      readonly _tag: 'Done'
+      readonly state: Checked<S>
+      readonly emitted: ReadonlyArray<E>
+      readonly changed: ReadonlyArray<ReadonlyArray<string>>
+      readonly notices: ReadonlyArray<WriteNotice<S>>
+      /** True iff Object.is(state, given) under row 291 B no-op identity. */
+      readonly noop: boolean
+    }
+  | {
+      readonly _tag: 'Refused'
+      readonly why: Why
+      readonly occurrence: RefusalOccurrence
+    }
+```
+
+| Shared concept | Authoritative contract (Item 75 — consumed verbatim by Item 76 Round 5) |
+| --- | --- |
+| **1. Loaded & executable root admission** | Actual root owner at `at: []` required (`RootAdmission` on `TransitionObligations`, distinct from intermediate `PartialObligations` on `TransitionPart`). `Interpreter.load`, `Artifact.encodeLoadable`, and Item 76's `planLoadable` all require `keeps.some(o => o.at.length === 0)`, failing `MissingAdmission` on empty OR child-only `keeps`. |
+| **2. Absence storage vs proof** | `nullVerdict` / `'fits'` deleted everywhere; `absenceTable.ts` exports `nullStores(absence, held)` and `nullStorageDisposition(absence): 'declared' \| 'deferred' \| 'refused'`. Symbolic/proof algebras in Item 76 discharge residual field + enclosing Schema obligations on every reachable candidate or answer `Unknown` (never inferring `True` from `'declared'`). |
+| **3. Impossibility timing (settled once)** | Build/profile-unsupported writes fail at build/`Compile`/`encodeLoadable` (`LowerUnsupportedError` / `BundleRefusedError`) — **never** emitted as an executable `WritePlan.Impossible`. The **only** executable `WritePlan.Impossible` is `UnwritableVariant`, and **every** executable `Impossible` is scheduled and refuses at **`WriteOrder[0] = 'Variant'`** (`Why.Unwritable`, matching `writeStepChecks.ts:31`); **zero `Impossible` refusals occur at `Hold`**. |
+| **4. Bound write & scheduling wrapper** | Item 75 exports sealed `BoundWrite<State, Input, V, Supplied>` (`equation`, `variant`, `plan`, getters `target`/`value`). Item 76's sealed scheduling wrapper is named **`BoundWriteStep`**, wrapping `readonly write: BoundWrite<unknown, unknown, unknown, unknown>` with plan-scheduling metadata (`writeIndex`, `slot: WriteSlotRef`, `options`, `parents`, `canDelete`, `keyedFamily`). |
+| **5. Completion & nested provenance** | Item 75 owns `StepCompletion<S, E>` (above), `WriteNotice<S>`, `RefusalOccurrence`, `OccurrenceSite`, and `nestedProvenance: RefusalOccurrence \| undefined`. Item 76 produces and consumes these exact types with zero renaming (`no exprSite`, `no nested`, `no optional fieldIndex`). |
+| **6. Runtime construction authority** | Both Item 75's sealed products and Item 76's sealed plan/slot classes (`StepPlan`, `BoundWriteStep`, `EmitScopePlan`, `EmitFieldBinding`, `WriteSlotRef`, `EmitFieldSlotRef`) enforce a module-private `SEAL` token inside their constructors (blocking `new (instance.constructor)(...)` forgery), plus a private per-plan `#planId: symbol` verified inside `StepPlan` slot assertions against cross-plan substitution. |
 
 ### 4.5 Effect integration and tree-shaking import boundaries (R2-M3)
 
@@ -760,7 +856,7 @@ Cells follow the exact 13 columns and four-state vocabulary (`*consumes*`, `*ref
 
 ### 5.1 New seam row: Admission of a start & transition obligations (Row 293 A + Row 298)
 
-**Kernel:** `stateChecked.ts` (mark machinery), `transitionAlgebra.ts` (`OwnedObligation`, `RootAdmission`, `TransitionObligations`, `PartialObligations`, sealed `ExecutableTransition`/`TransitionPart`/`ProjectedTransition`), `transitionCheck.ts` (`check`, `checkPersistedState`, `toPersistedRedacted`), `writtenStage.ts`.
+- **Kernel:** `stateChecked.ts` (mark machinery), `transitionAlgebra.ts` (`OwnedObligation`, `RootAdmission`, `TransitionObligations`, `PartialObligations`, sealed `ExecutableTransition`/`TransitionPart`/`ProjectedTransition`), `transitionCheck.ts` (`check`, `toPersistedRedacted`), `writtenStage.ts`.
 
 **Agreement held by:** item 74's small-start admission slice across every definition kind (transition, machine with stricter arm, loaded, compiled, projected, intermediate part) and every whole-state consumer (including forged `Checked<S>` passed to `Graph`, 0-command `History`, `Journal.open`/`readHead`/`install`, and `Temporal`); full-field negative type tests (§6.2); `census:transition-algebra` and signature censuses (§6.3). Note on `covers ⇒ check`: `covers(schema)` implies `check` for `schema` at its root only, never for unrelated arm-local or extra carried owners unless those owners also cover the state.
 
@@ -783,7 +879,7 @@ Cells follow the exact 13 columns and four-state vocabulary (`*consumes*`, `*ref
 **Non-column consumers tracked in the admission row's *Other answers* / detector:**
 - `Graph.reachable`, `Graph.resume`: *consume* `check` (`transitionCheck.ts`) at entry.
 - `Graph.holding`: *consumes* `TransitionAlgebra.project` (`transitionAlgebra.ts`), returning `ProjectedTransition<Full, Proj, …>` (refusing unprojectable loaded-only owners by name).
-- `Journal.open`, `Journal` recovery (`readHead`), `Journal.install`, `Journal.verify`, `Journal.migrate`: *consume* `check` and `toPersistedRedacted` + `checkPersistedState` (`transitionCheck.ts`); eliminates `Journal.install`'s unvalidated second reconstruction and `readHead`'s raw cast.
+- `Journal.open`, `Journal` recovery (`readHead`), `Journal.install`, `Journal.verify`, `Journal.migrate`: *consume* `check` (`transitionCheck.ts`) after `normalizeRedactedMarkers` (`toPersistedRedacted`) and enforce the installed-boundary agreement law (`≡_journal`); eliminates `Journal.install`'s unvalidated second reconstruction and `readHead`'s raw cast.
 - `Journal.replay`, `Journal.replayAcross`, `History.replay`, `History.cut`, `History.snapshotHistory`: explicitly classified as stored-observation / cold-replay / snapshot boundaries returning unverified plain types (never `Checked<S>`).
 - `Temporal.explore`, `generate`, `reach`, `Machine.reachability`: *consume* `check` (`transitionCheck.ts`).
 - `Machine.make`, `Machine.compose`, `Machine.merge`, `Machine.states`, `Machine.each`, `Migration`: *consume* `check` (root-only for machines) and `transitionAlgebra.ts` (verifying authenticity of executable and intermediate parts).
@@ -873,38 +969,38 @@ All type tests run under `strict: true`, `exactOptionalPropertyTypes: true`, `no
   - Positive: `check → step → step`, `machine.start`, nullable/nullish roots, colliding property names, readonly arrays/tuples/optional fields/discriminated unions, `checkedSchema` in Effect Schema Model, unions of compatible definitions (negative for incompatible), distinct decode/encode services.
   - Documented-limit rows (positive, pinned explicitly): generic spread, `Object.assign`, `structuredClone`, `Checked<unknown>` accepting `{ n: 0.5 }`, scalar `0.5` into `Schema.Int` and `5` into `Schema.Int.check(isGreaterThan(10))`, two Schemas with one TS type.
 - **Runtime regression & hostile-JS feature-crossing matrix:**
-  - *Forged checked states & forged sealed products:* generic spread / `Object.assign` / `structuredClone` / unbranded JS objects / mutable `equation.target` and `owners` array aliases mutated after binding passed into `Transition.step`, `Machine.dispatch`, `Machine.make`, `withStateSchema`, `Graph.reachable`/`resume`, `History.generated` (0 commands), `History.recording`/`record`, `Journal.open`/`readHead`/`install`/`verify`/`migrate`, and `Temporal` (`from`) → every one refuses via its documented channel!
-  - *Closed transition algebra (Row 298 / Item 80 (a) matrix):* loaded × bound × lifted × sealed `TransitionPart` (removing/swapping `shiftedOwners`, substituting `input`/`supplied`, permissive authentic owner swap, nested loaded-only child placement) × `Machine.each` (flat + nested + substituted + fallback) × `Machine.states` (`insideState`) × `Machine.compose`/`merge` × stricter child state (`Int` inside `Number`) × `Graph.holding` (including unprojectable loaded owner refusal) × `History.upcastCommand` × `Migration` × overlapping writes × flipping nested input/supplied.
+  - *Forged checked states & forged sealed products:* constructor recovery `new (instance.constructor)(...)` (throwing `InvalidDefinitionError` under `SEAL`), `Object.create(Object.getPrototypeOf(instance))`, generic spread / `Object.assign` / `structuredClone` / unbranded JS objects / mutable `equation.target` and `owners` array aliases mutated after binding passed into `Transition.step`, `Machine.dispatch`, `Machine.make`, `withStateSchema`, `Graph.reachable`/`resume`, `History.generated` (0 commands), `History.recording`/`record`, `Journal.open`/`readHead`/`install`/`verify`/`migrate`, and `Temporal` (`from`) → every one refuses via its documented channel!
+  - *Closed transition algebra (Row 298 / Item 80 (a) matrix):* loaded × bound × lifted × sealed `TransitionPart` (removing/swapping `shiftedOwners`, substituting `input`/`supplied`, permissive authentic owner swap, nested loaded-only child placement, constructor-recovery `RootAdmission` with child `at: ['child']`) × `Machine.each` (flat + nested + substituted + fallback) × `Machine.states` (`insideState`) × `Machine.compose`/`merge` × stricter child state (`Int` inside `Number`) × `Graph.holding` (including unprojectable loaded owner refusal) × `History.upcastCommand` × `Migration` × overlapping writes × flipping nested input/supplied.
   - *Absence oracle & `SomeOnly` regressions:* `test/abstract-policy-review-fixes.test.ts:225–252`, nullable field rejecting `null`, optional field with enclosing struct filter, multi-absence union, `Unknown` vs `Date`, fresh vs preserved absence (incl. `Some(null)`, missing keys, direct `Option` branch in `loweredHold.ts`).
-  - *Persistence & replay boundaries (R3-H2):* `Journal.install` with `Schema.Redacted` fields and divergent-sanitization mutation, `Journal.open` with redacted fields, zero-entry `History.replay`/`cut`, `Journal.replay`/`verify`/`migrate`/`replayAcross`.
+  - *Persistence, recovery & installed-boundary agreement (R3-H2, R4-H3):* `Journal.install` with `Schema.Redacted` fields, read-once `writes` snapshotting, installed-boundary agreement law (`≡_journal`) + mutation where both reconstructed states satisfy `machine.stateSchema` yet disagree in a non-redacted field, `Journal.open` with redacted fields, `Journal.readHead` recovery (legacy wire markers normalized & checked; unnormalized marker / refinement violation refused), zero-entry `History.replay`/`cut`, `Journal.replay`/`verify`/`migrate`/`replayAcross`.
   - *Codec, `Path.getResult`, refusal payloads & historical regressions:* distinct decode/encode services, `NumberFromString`, service-dependent decode, synchronous `Unavailable` → structured `SchemaIssue`, `onExcessProperty: 'error'`, `Path.getResult`/`get`/`getStorage` across nested `Option`/sets/plain `{ _tag: 'Some' }`/ambiguous unions/`Schema.Unknown` + `Option.some(1)`, `hostBatch` true stage, `historyWire` serialized-output zero-leak test, P3, P4, P5, P7, P9.
 
 ### 6.3 Censuses and mutations (`pnpm rules`; R2-M7, R3-H1)
 
 - **`census:transition-algebra` (Row 298 / Item 80 (a), expanded per Codex §8.3):** fails if any module outside `transitionAlgebra.ts` constructs or spread-reconstructs `ExecutableTransition`, `TransitionPart`, `ProjectedTransition`, `OwnedObligation`, `RootAdmission`, `TransitionObligations`, or `PartialObligations`, calls `recorded`, or spreads an existing transition/part into `assemble`, `withStateSchema`, `lift`, `Machine.each`, `Machine.states`, `Machine.compose`/`merge`, `Graph.holding`, `History.upcastCommand`, or `Migration`.
 - **Public signature & transformer census:** checks public parameters, callbacks, and returned callables for state accessors (including erased `unknown` state accessors) not typed `Checked`, `PartialEnv`, or explicitly allowlisted plain-state results (`applyObserved`, `History.replay`, `Journal.replay`, `Journal.replayAcross`); rejects identity-preserving generic state transformers (including inside objects/intersections).
-- **Internal escape-point & scope census:** `markChecked`, `makeAbsenceInternal`, `believedAbsence`, and private capability tokens (`OpaqueEnvToken`, `LoadedPathToken`, `EnvSliceToken`) restricted to owning modules; bans casts to sealed types outside blessed funnels; checks wrong-scope and mismatched-source binders. Every census carries negative fixtures proving it catches each prohibited shape.
+- **Internal escape-point, projection-policy & scope census:** `markChecked`, `makeAbsenceInternal`, `believedAbsence`, and private capability tokens (`OpaqueEnvToken`, `LoadedPathToken`, `EnvSliceToken`) restricted to owning modules; bans casts to sealed types outside blessed funnels; checks wrong-scope and mismatched-source binders; and verifies every refusal-projection module (`historyWire.ts`, `loweredBase.ts`, `hostBatch.ts`) exports its mapped `VerifyAllPolicies` assertion covering every non-excluded variant. Every census carries negative fixtures proving it catches each prohibited shape.
 - **Mutations (all run in one spec):**
   1. `nullStorageDisposition === 'declared'` treated as `fits` without discharging residual field/enclosing checks → killed by `SomeOnly` and enclosing-struct-filter tests.
   2. `none` and `null` swapped in `absenceTable.ts` rank → killed by item 78 (a)'s hold law.
   3. `Graph.reachable` or 0-command `History.generated` skips `Machine.check` → killed by forged-`Checked` runtime tests.
-  4. `Journal.install` persists a separately reconstructed unvalidated state → killed by divergent-sanitization mutation test.
+  4. `Journal.install` persists a head that diverges from `normalizeRedactedMarkers(applyObserved(persistedBefore, sanitizeObservedWrites(ast, writes)), ast)` in a non-redacted field (while both states independently satisfy `machine.stateSchema`) → killed by the installed-boundary agreement test and `Journal.verify` (`InstallMismatch`).
   5. `Interpreter.load` / `planLoadable` accepts child-only `keeps: [{ at: ['child'], check }]` → killed by root-admission load test.
   6. `Node.key` omits `ReadPlanFingerprint` → killed by deep-read reflexivity test.
   7. `hostBatch` maps `Invalid` at `Writes`/`Hold` to `Written` → killed by provenance projection test.
   8. `Path.get` unwraps `Option.some(1)` at `Schema.Unknown` → killed by `Path.getResult`/`Path.get` test.
-  9. Adding `diagnosticCode: string` to reference `Unwritable` without updating wire/lowered policy → killed at compile time by `IsValidVariantPolicy`.
+  9. Adding `diagnosticCode: string` to reference `Unwritable` without updating wire/lowered policy → killed at compile time by `VerifyAllPolicies`.
   10. Shared mark table between reference and lowered runtime → killed by P3 test.
   11. `MigrationNeverRefuses` ignores `Evaluation` → killed by `refusal-blame.test.ts`.
   12. `state: NoInfer<State>` planted back in `Transition.step` → killed by signature census.
-  13. Weakening `TransitionPart` (`{ ...part, shiftedOwners: [] }`) or mutating `equation.target` after binding → killed by `#transitionPartBrand` / `#brand in` check / defensive snapshot test / `census:transition-algebra`.
+  13. Weakening `TransitionPart` (`{ ...part, shiftedOwners: [] }`), recovering a sealed class constructor (`new (instance.constructor)(...)`), or mutating `equation.target` after binding → killed by `#transitionPartBrand` / `SEAL` constructor guard / `#brand in` check / defensive snapshot test / `census:transition-algebra`.
 
 ### 6.4 Row 298 pre-code adversarial checks
 
-1. **Forgery / JS hostility:** Static brands (`Checked<S>` and all sealed classes) are explicitly documented as ergonomics for ordinary typed code, never runtime security. Every trusting boundary validates runtime admission (`Machine.check` / `Transition.check` / `checkPersistedState`) or `#brand in` authenticity (§3.4), defensively snapshots nested mutable inputs (`equation`, `target`, `segments`, `root`, owner arrays) on construction (Rule 35), and rejects non-plain objects at ingress.
+1. **Forgery / JS hostility:** Static brands (`Checked<S>` and all sealed classes) are explicitly documented as ergonomics for ordinary typed code, never runtime security. Every sealed constructor enforces a module-private `SEAL` token (blocking `new (instance.constructor)(...)` constructor recovery) plus internal invariants (`RootAdmission` enforcing `at.length === 0`); every trusting boundary validates runtime admission (`Machine.check` / `Transition.check`) or `#brand in` authenticity (§3.4), defensively snapshots nested mutable inputs (`equation`, `target`, `segments`, `root`, owner arrays, `Journal.install` `writes`) on construction/ingress (Rule 35), and rejects non-plain objects.
 2. **Transform composition:** One closed `transitionAlgebra.ts` module handles every constructor and transform (`make`, `assemble`, `opaque`, `contract`, `load`, `withGuard`, `insideState`, `lift`, `withStateSchema`, `Machine.each`, `Machine.states`, `Machine.compose`/`merge`, `Graph.holding`, `History.upcastCommand`, `Migration`) across both `ExecutableTransition` and sealed intermediate `TransitionPart`, with zero `{ ...t }` reassembly and full feature-crossing regression tests (§6.2).
-3. **Seam duplication:** Zero new *own copy* cells added anywhere in §5; all 13 `seams.md` columns plus non-column consumers are mapped with kernels and agreement laws; pre-existing copies (`#906`, `#898` SQL, `#893`) stay honestly tracked for their scheduled owners; no copy is removed before Item 78's independent oracle covers it.
-4. **Wire surface:** Zero executable metadata crosses wire boundaries (`FieldHoldKey`/`HoldPlanDescriptor` deleted by Row 296 D; `PortableAbsence` is pure data re-derived and verified against the receiver Schema); `HistoryWire` strips all prose/runtime causes under compile-time `IsValidVariantPolicy` + `ExactEmpty` + runtime `onExcessProperty: 'error'`; persisted redacted state is cleanly separated from live state via `toPersistedRedacted` + `checkPersistedState`.
+3. **Seam duplication:** Zero new *own copy* cells added anywhere in §5; Item 75 §4.4 and Item 76 Round 5 share ONE verbatim executable contract (`BoundWrite`, `BoundWriteStep`, `UnwritableVariant` at `Variant` only, `StepCompletion`, `OccurrenceSite`, `nestedProvenance`); all 13 `seams.md` columns plus non-column consumers are mapped with kernels and agreement laws; pre-existing copies (`#906`, `#898` SQL, `#893`) stay honestly tracked for their scheduled owners; no copy is removed before Item 78's independent oracle covers it.
+4. **Wire surface:** Zero executable metadata crosses wire boundaries (`FieldHoldKey`/`HoldPlanDescriptor` deleted by Row 296 D; `PortableAbsence` is pure data re-derived and verified against the receiver Schema); `HistoryWire` strips all prose/runtime causes under compile-time `VerifyAllPolicies` + `PayloadKeysOf<ExactEmpty>` + runtime `onExcessProperty: 'error'`; persisted journal heads scrub live secrets to Schema-valid absent forms (`normalizeRedactedMarkers`), recover through `normalizeRedactedMarkers` + `Machine.check`, and satisfy the installed-boundary agreement law (`≡_journal`).
 
 ### 6.5 Performance, tree-shaking, and independent verification order
 
@@ -912,7 +1008,7 @@ All type tests run under `strict: true`, `exactOptionalPropertyTypes: true`, `no
 - **Strict verification order (retained):**
   1. **Row 296** (`metakit-equality-congruence-DESIGN.md`) and its independent logical-domain oracle (`DeepReadPlan`, `ReadPlanFingerprint`, logical expression constructors, wire versions `CODEC_VERSION` 4 / `EVALUATION_VERSION` 8 / `metakit/lowered@3`).
   2. **Item 78 (a) & (b)** — independent laws and specification step from `semantics.md` alone (covering absence incl. `SomeOnly`/enclosing filters/direct Options, step stage order, and whole refusals). No copy is removed before the independent oracle covers it.
-  3. **Item 75 (Round 4)** in four slices: (1) closed obligation algebra + sealed `ExecutableTransition`/`TransitionPart`/`ProjectedTransition`/`BoundWrite` + `census:transition-algebra` (Item 80 (a)); (2) sealed `Absence`, Effect-free `absenceTable.ts`, proof-reader residual obligations, `BeforeState`, discriminated `RefusalOccurrence` + `IsValidVariantPolicy` projections; (3) sealed `Binder`/`PathRead`/`PathNode`, `Path<Env, A, Mode>` + `getResult`/`getStorage`/`fromSchema`/`prefix`, `Node.key` fingerprint; (4) `Checked<S>`, `check`, `checkedSchema`, full whole-state/persistence admission inventory, codemod, tests, absolute timings, and Jev per published file.
+  3. **Item 75 (Round 5)** in four slices: (1) closed obligation algebra + `SEAL`-guarded sealed `ExecutableTransition`/`TransitionPart`/`ProjectedTransition`/`BoundWrite` + `census:transition-algebra` (Item 80 (a)); (2) sealed `Absence`, Effect-free `absenceTable.ts`, proof-reader residual obligations, `BeforeState`, authoritative `StepCompletion`/`WriteNotice`/discriminated `RefusalOccurrence` (`Site.*`) + `PayloadKeysOf`/`VerifyAllPolicies` projections; (3) sealed `Binder`/`PathRead`/`PathNode`, `Path<Env, A, Mode>` + `getResult`/`getStorage`/`fromSchema`/`prefix`, `Node.key` fingerprint; (4) `Checked<S>`, `check`, `checkedSchema`, full whole-state/persistence admission inventory (incl. `Journal` recovery and `≡_journal` agreement), codemod, tests, absolute timings, and Jev per published file.
   4. **Item 76** — step-0 representative probe and conditional generic driver consuming Item 75's shared contract (§4.4).
 
 **Estimate:** 28–36 days across Item 75 + Item 80 (a)'s closed algebra work (excluding Row 296, Item 78, and Item 76).
@@ -924,12 +1020,12 @@ All type tests run under `strict: true`, `exactOptionalPropertyTypes: true`, `no
 1. `Checked<S> = S extends object ? S & StateMark : S` (`#checked` + `private constructor()`). Honest narrower guarantee recorded in Decision 293: ordinary unchecked objects are rejected statically; runtime admission at every trusting consumer is authoritative.
 2. Every executable definition requires sealed `RootAdmission` at `at: []`; derived definitions without a root Schema are sealed `TransitionPart` (never executable). `Machine.check` is **root-only**; arm-local obligations run at dispatch; `Machine.update` stays total.
 3. Live-Schema checks and recorded checks unify in sealed `OwnedObligation` / `TransitionObligations` / `PartialObligations` managed exclusively by `transitionAlgebra.ts` (Row 298 / Item 80 (a)), with `Check` vs `PortableCheck` accurately separated and concrete `LiveStateCodec` / `ErasedStateCodec` retained for `checkedSchema`. `Graph.holding` returns sealed `ProjectedTransition`.
-4. Every whole-state consumer (§1.6) is explicitly classified across live, projected, stored-observation, and redacted-persistence representations; `Journal.install` and `Journal.open` validate persisted redacted state from one admitted live derivation (`toPersistedRedacted` + `checkPersistedState`); cold-replay/observation APIs (`History.replay`, `Journal.replay`, `Journal.replayAcross`) explicitly return unverified plain state types.
-5. Every sealed product (`Absence`, `Binder`, `PathRead`, `PathNode`, `WritePlan`, `BoundWrite`, `OwnedObligation`, `TransitionObligations`, `PartialObligations`, `ExecutableTransition`, `TransitionPart`, `ProjectedTransition`, `Recording`) defensively snapshots nested inputs at construction and enforces runtime `#brand in` authenticity at trusting boundaries.
+4. Every whole-state consumer (§1.6) is explicitly classified across live, projected, stored-observation, and redacted-persistence representations; `Journal.open` and `Journal.install` derive persisted redacted heads from one admitted live state (`toPersistedRedacted` / `normalizeRedactedMarkers` + `Machine.check`), `Journal.readHead` recovers persisted heads through `normalizeRedactedMarkers` + `Machine.check`, `Journal.install` and `Journal.verify` enforce the read-once installed-boundary agreement law (`≡_journal`), and cold-replay/observation APIs (`History.replay`, `Journal.replay`, `Journal.replayAcross`) explicitly return unverified plain state types.
+5. Every sealed product (`Absence`, `Binder`, `PathRead`, `PathNode`, `WritePlan`, `BoundWrite`, `OwnedObligation`, `RootAdmission`, `TransitionObligations`, `PartialObligations`, `ExecutableTransition`, `TransitionPart`, `ProjectedTransition`, `Recording`) enforces a module-private `SEAL: unique symbol` construction token (blocking `new (instance.constructor)(...)` constructor recovery) and in-constructor invariants (`RootAdmission` enforcing `at.length === 0`), defensively snapshots nested inputs at construction, and enforces runtime `#brand in` authenticity at trusting boundaries.
 6. `Absence` is a frozen sealed bitmask class (zero Effect imports). `absenceTable.ts` decides storage only (`nullStores`, `nullStorageDisposition`, plain `shownAsForm`); proof readers discharge residual field and enclosing obligations (caching field proofs without bypassing cross-field constraints).
 7. Executable writes are sealed `BoundWrite` instances wrapping a snapshotted `WriteEquation`, `variant`, and sealed `WritePlan`. Build/profile-unsupported writes fail at build/`Compile`/`encodeLoadable`; all executable `Impossible` writes (`UnwritableVariant`) fail at `WriteOrder[0] = 'Variant'`.
 8. `Path<Env, A, Mode>` statically distinguishes `'logical'` vs `'storage'` paths; `Path.getResult` accepts `'logical'` only; `Path.getStorage` reads raw storage; `Node.key`, `readsAlike`, optimization, provers, and `artifactClaims.ts` share `ReadPlanFingerprint` under Row 296's one-way compatibility law.
-9. `BeforeState` is checked by exact tuple equality against `StepOrder` before `'State'`. Discriminated `RefusalOccurrence` (`OccurrenceSite`, `nestedProvenance`) and `WhyFieldsFor<R>` + `IsValidVariantPolicy` + `ExactEmpty` live in Effect-free leaves owned by Item 75 and consumed verbatim by Item 76 (§4.4).
+9. `BeforeState` is checked by exact tuple equality against `StepOrder` before `'State'`. Authoritative `StepCompletion<S, E>`, `WriteNotice<S>`, discriminated `RefusalOccurrence` (`OccurrenceSite` via closed `Site.*` constructors, `nestedProvenance`), and `WhyFieldsFor<R>` + `PayloadKeysOf<ExactEmpty>` + `IsValidVariantPolicy` + mapped `VerifyAllPolicies` live in Effect-free leaves owned by Item 75 and consumed verbatim by Item 76 (§4.4).
 10. Strict verification order: Row 296 → Item 78 (a)–(b) → Item 75 → Item 76.
 
 **Open for the maintainer:**
@@ -938,6 +1034,19 @@ All type tests run under `strict: true`, `exactOptionalPropertyTypes: true`, `no
 2. **Explicit machine invariants:** `Machine.check` is root-only (`machine.stateSchema`); any future machine-level invariants beyond `stateSchema` must be explicitly declared on `Machine.make`.
 
 ## 8. Disposition of reviews
+
+### Round 4 review (`design-review-construction-4-codex-2026-12-21.md`, HEAD `b2f8f82e3`, verdict *Adopt with changes*)
+
+All 6 findings (R4-H1–R4-H3, R4-M1–R4-M2, R4-L1) are **accepted** and resolved in one unified Round 5 lockstep revision across Item 75, Item 76, Decision 293, and Decision 297:
+
+| Finding | Verdict | Resolution in Round 5 | Section(s) |
+| --- | --- | --- | --- |
+| **R4-H1** Item 75 and Item 76 disagreed on executable impossibility timing | Accepted | Settled one shared rule in both Item 75 §4.4 and Item 76 Round 5 (plus Decision 297): build/profile-unsupported writes fail at build/`Compile`/`encodeLoadable` before execution; the sole executable `Impossible` is `UnwritableVariant` at `WriteOrder[0] = 'Variant'` (matching `writeStepChecks.ts:31`); zero `Impossible` refusals occur at `Hold`; Item 76 cases 26–27 updated accordingly. | §2.3, §4.4; Item 76 §§2.1–2.5, §7.5; Decision 297 |
+| **R4-H2** Runtime `#brand` did not block `new (instance.constructor)(...)` | Accepted | Added module-private, non-exported `SEAL: unique symbol` token checked synchronously inside every sealed constructor (throwing `InvalidDefinitionError` on unauthorized invocation) plus in-constructor invariant enforcement (`RootAdmission` enforcing `isOwnedObligation(o) && o.at.length === 0`); verified with Node JS probe; added constructor-recovery tests to hostile-JS matrix. | §0, §1.4, §2.2–2.3, §3.1, §3.4, §6.2–6.4; Decision 293 |
+| **R4-H3** Journal recovery & installed-boundary agreement underspecified | Accepted | Specified exact `normalizeRedactedMarkers` persistence/recovery conversion (`persist` scrubs live `Redacted` to Schema-valid absent form; `readHead` normalizes wire markers then runs `Machine.check`, refusing corrupt/refinement-violating heads with `JournalStoreError`); required read-once `writes` snapshot + installed-boundary agreement law (`≡_journal`) and divergent non-redacted-field mutation. | §1.6, §5.1, §6.2–6.4 |
+| **R4-M1** Shared write & refusal representations drifted between Item 75 & Item 76 | Accepted | Published authoritative `StepCompletion<S, E>` and `WriteNotice<S>` declarations in Item 75 §4.4; reconciled Item 76 Round 5 verbatim onto `BoundWrite`, `BoundWriteStep`, `OccurrenceSite`, `nestedProvenance`, and `TransitionObligations`/`PartialObligations` (deleting `CompiledWrite`, `ScheduledWrite`, `exprSite`, `nested`, optional `fieldIndex`). | §4.4; Item 76 §§2.1–2.7, §7.5, §10; Decision 297 |
+| **R4-M2** `ExactEmpty` `keyof` & occurrence exactness precision | Accepted | Added `PayloadKeysOf<T>` normalizing `ExactEmpty` to `never` keys and mapped `VerifyAllPolicies` covering every variant of every projection (`tsrs`-verified); distinguished required-field discrimination on `OccurrenceSite` from exact-object enforcement via closed `Site.*` constructors and `Object.keys` assertions. | §4.3, §6.3 |
+| **R4-L1** `transitionAssemble.ts` working-tree status aged | Accepted | Refreshed §1.1 against committed HEAD `260c00785` (noting `writeTargetsProblem` committed in `transitionAssemble.ts:36–55,116–119` and `withGuard`/`hasRecordedOwners`/`preserveAdmission` in `transitionPreserve.ts:1–134` at `87f2a7372`, plus `87a6ee2af` Wave 1 confirming review with 3 remaining High follow-ups in flight). | §1.1 |
 
 ### Round 3 review (`design-review-construction-3-codex-2026-12-21.md`, commit `e653971e0`, verdict *Adopt with changes*)
 
@@ -961,6 +1070,11 @@ All 11 findings (R3-H1–R3-H3, R3-M1–R3-M5, R3-L1–R3-L3) and all 6 required
 *Earlier reviews:* Round 2 (`design-review-construction-2-codex-2026-12-21.md`): 11 Closed in Round 3, remaining 5 Partial (R2-H3, R2-H4, R2-M1, R2-M5, R2-M7) closed by R3-H1–H3 and R3-M1–M5 above. Round 1 (`design-review-construction-codex-2026-12-21.md`): all 18 findings resolved across Rounds 2–4.
 
 ## Appendix: probe output
+
+### Round 5 probes (2026-12-21, Node JS runtime + `tsrs 7.1.0-rc.1`)
+
+- **Node JS `SEAL` + `#planId` runtime authority probe (13/13 assertions passed):** authorized factory `makeOwned([])` + `makeRoot(rootO)` passes `isRoot`; `makeRoot(childO)` throws `InvalidDefinitionError` inside `RootAdmission`'s constructor (`at.length !== 0`); `new (Object.getPrototypeOf(validRoot).constructor)(Symbol('fake'), rootO)` and `new (Object.getPrototypeOf(rootO).constructor)(undefined, [])` throw `InvalidDefinitionError`; `Object.create(proto)` and generic `{ ...validRoot }` fail `isRoot`; `makeSlot(planA, 0)` passes `assertSlotForPlan(slotA, planA)` while `assertSlotForPlan(slotB, planA)` and `new (Object.getPrototypeOf(slotA).constructor)(Symbol('fake'), planA, 0)` throw `InvalidDefinitionError`; `Object.getOwnPropertySymbols` leaks zero symbols (`SEAL` and `#planId` are never stored as own symbols); `!Object.is(-0, 0) === true` vs `(0 !== -0) === false` and `!Object.is(NaN, NaN) === false` vs `(NaN !== NaN) === true`.
+- **`tsrs 7.1.0-rc.1` declaration probe (0 diagnostics, all negative assertions fired):** `PayloadKeysOf<ExactEmpty>` resolves to `never`; `VerifyAllPolicies<SampleFromMap, 'Unobservable', GoodWirePolicy>` passes; adding `diagnosticCode: string` to `Unwritable` fails `VerifyAllPolicies` (`TS2344`); `StepCompletion<S, E>` / `WriteNotice<S>` / `OccurrenceSite` / `SEAL`-guarded `WriteSlotRef` with `private constructor` compile cleanly and reject direct `new WriteSlotRef(...)`.
 
 ### Round 4 declaration probe (2026-12-21, `tsrs 7.1.0-rc.1`)
 
