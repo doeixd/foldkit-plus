@@ -209,14 +209,14 @@ const refusedAs =
 
 /** `#850`: a start holding a Some whose value is a getter. */
 const getterStart: KnownCase = {
-  name: 'a start holding a Some whose value is a getter: Invalid against Unreadable',
-  is: ({ want, got }) => refusedAs('Invalid')(want) && refusedAs('Unreadable')(got),
+  name: 'a start holding a Some whose value is a getter: State against Unreadable',
+  is: ({ want, got }) => refusedAs('State')(want) && refusedAs('Unreadable')(got),
 }
 
 const known: ReadonlyArray<Known> = [
   {
     // Class: recognising an Effect Option is answered several ways (rule 32): the
-    // reference refuses a Some whose value is a getter as Invalid (a selection),
+    // reference refuses a Some whose value is a getter as State (#919),
     // the compiled step's State stage as Unreadable.
     issue: 850,
     readers: ['Compile.transition'],

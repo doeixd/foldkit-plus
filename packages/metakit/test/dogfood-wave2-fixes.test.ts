@@ -66,7 +66,7 @@ describe('W11 Builds 8–13 fixes (DateTimeUtc, PieceArgs, Sql.toUpdate NoInfer)
     const res = Transition.step(Bump, { createdAt: forged, count: 0 }, {})
     expect(Result.isFailure(res)).toBe(true)
     if (Result.isFailure(res)) {
-      expect(res.failure.why._tag).toBe('Invalid')
+      expect(res.failure.why._tag).toBe('State')
     }
 
     const PlainState = Schema.Struct({ payload: Schema.Unknown, count: Schema.Int })
