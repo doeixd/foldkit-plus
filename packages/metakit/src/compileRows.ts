@@ -312,60 +312,68 @@ export const lowerRows = (
       ? [
           hoist(unit, 'f', J.list(rows.set.map(([field]) => J.value(field)))),
           held(
-            overElement(scope, rows.binder, rowAsts, inner =>
-              J.list(
-                rows.set.map(([field, value]) => {
-                  const walked =
-                    rowAsts.length > 0
-                      ? walkAstOptions(refuser(inner, value), rowAsts, [field])
-                      : undefined
-                  if (walked !== undefined && astHoldsSet(walked.leaf)) {
-                    return refuse(inner, 'a write to a declared set', value)
-                  }
-                  const lowered = lower(inner, value)
-                  const fieldHold = planAt(rowAsts, [field])
-                  if (Option.isSome(fieldHold)) {
-                    const printed = printableHoldPlan(
-                      fieldHold.value,
-                      refuser(inner, value),
-                      walked?.leaf ?? [],
-                    )
-                    const v = temp(inner)
-                    const elem = J.name(inner.elements.get(rows.binder)!)
-                    return J.choose(
+            overElement(scope, rows.binder, rowAsts, inner => {
+              const specs = rows.set.map(([field, value]) => {
+                const walked =
+                  rowAsts.length > 0
+                    ? walkAstOptions(refuser(inner, value), rowAsts, [field])
+                    : undefined
+                if (walked !== undefined && astHoldsSet(walked.leaf)) {
+                  return refuse(inner, 'a write to a declared set', value)
+                }
+                const fieldHold = planAt(rowAsts, [field])
+                const printed = Option.isSome(fieldHold)
+                  ? printableHoldPlan(fieldHold.value, refuser(inner, value), walked?.leaf ?? [])
+                  : undefined
+                return {
+                  field,
+                  value,
+                  printed,
+                  isOptField: printed === undefined && walked?.options[1] === true,
+                }
+              })
+              // Evaluate every patch expression before applying any field hold, matching `ops/folds.ts:patchFold`.
+              if (!specs.some(spec => spec.printed !== undefined || spec.isOptField)) {
+                return J.list(specs.map(spec => lower(inner, spec.value)))
+              }
+              const elem = J.name(inner.elements.get(rows.binder)!)
+              const rawVars = specs.map(() => temp(inner))
+              const evals = specs.map((spec, index) =>
+                J.assign(rawVars[index]!, lower(inner, spec.value)),
+              )
+              const heldValues = specs.map((spec, index) => {
+                const raw = J.name(rawVars[index]!)
+                if (spec.printed !== undefined) {
+                  return J.choose(
+                    J.binary(
+                      '&&',
                       J.binary(
-                        '&&',
-                        J.binary(
-                          '||',
-                          J.binary('===', J.assign(v, lowered), J.value(null)),
-                          J.binary('===', J.name(v), J.value(undefined)),
-                        ),
-                        J.not(
-                          J.invoke(J.member(J.name('Object'), 'hasOwn'), [elem, J.value(field)]),
-                        ),
+                        '||',
+                        J.binary('===', raw, J.value(null)),
+                        J.binary('===', raw, J.value(undefined)),
                       ),
-                      J.value(null),
-                      J.invoke(useHold(unit, printed), [
-                        J.name(v),
-                        hoist(unit, 'h', J.value(printed)),
-                        elem,
-                        hoist(unit, 'w', J.value([field])),
-                      ]),
-                    )
-                  }
-                  const isOptField = walked?.options[1] === true
-                  return isOptField
-                    ? J.invoke(use(unit, 'optionSet'), [
-                        J.invoke(use(unit, 'at'), [
-                          J.name(inner.elements.get(rows.binder)!),
-                          J.value(field),
-                        ]),
-                        lowered,
-                      ])
-                    : lowered
-                }),
-              ),
-            ),
+                      J.not(
+                        J.invoke(J.member(J.name('Object'), 'hasOwn'), [elem, J.value(spec.field)]),
+                      ),
+                    ),
+                    J.value(null),
+                    J.invoke(useHold(unit, spec.printed), [
+                      raw,
+                      hoist(unit, 'h', J.value(spec.printed)),
+                      elem,
+                      hoist(unit, 'w', J.value([spec.field])),
+                    ]),
+                  )
+                }
+                return spec.isOptField
+                  ? J.invoke(use(unit, 'optionSet'), [
+                      J.invoke(use(unit, 'at'), [elem, J.value(spec.field)]),
+                      raw,
+                    ])
+                  : raw
+              })
+              return J.sequence([...evals, J.list(heldValues)])
+            }),
           ),
           ...(eachRow === undefined ? [] : [held(keptRowOf(scope, rows, source, eachRow))]),
         ]

@@ -33,7 +33,6 @@ import * as Compile from '@doeixd/metakit/compile'
 import * as Interpreter from '@doeixd/metakit/interpreter'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Language from '@doeixd/metakit/language'
-import { plainLiteral } from '../../src/compileHeld.js'
 import { enumerateForSchema } from '../../src/conformanceEnumerate.js'
 import { sameAnswer } from '../../src/ops/sameAnswer.js'
 import { isHeldList, rowsOf } from '../../src/pathStore.js'
@@ -53,6 +52,7 @@ import {
   compare,
   expectAgreement,
   tally,
+  toHeldOptions,
   type Answer,
   type Found,
   type Known,
@@ -223,7 +223,7 @@ const prepareReaders = async <S extends Schema.Top>(
   const compiledExpr = attempt(() => {
     const fn = Compile.expr(topExpr)
     return (env: unknown): unknown => {
-      const outcome = fn(plainLiteral(env))
+      const outcome = fn(toHeldOptions(env))
       return outcome.ok ? outcome.value : toRefusal(outcome.refusal)
     }
   })
@@ -254,7 +254,7 @@ const prepareReaders = async <S extends Schema.Top>(
     attempt(() => {
       const fn = Compile.transition(t)
       return (env: unknown): unknown => {
-        const outcome = fn(plainLiteral(env) as never, {})
+        const outcome = fn(toHeldOptions(env) as never, {})
         if (outcome.ok) {
           const emitted = outcome.emitted[0] as { readonly out?: unknown } | undefined
           return emitted?.out

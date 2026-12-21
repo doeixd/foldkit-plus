@@ -78,7 +78,7 @@ export default [
     edits: [
       {
         file: ops,
-        find: 'if (Number.isInteger(result) && !Number.isSafeInteger(result))',
+        find: 'if (isInteger(result) && !isSafeInteger(result))',
         replace: 'if (false)',
       },
     ],
@@ -86,7 +86,7 @@ export default [
   },
   {
     name: 'and/or do not let a decided operand win over null',
-    edits: [{ file: ops, find: 'if (args.includes(decided)) return decided', replace: '' }],
+    edits: [{ file: ops, find: 'if (includes(args, decided)) return decided', replace: '' }],
     tests,
   },
   {

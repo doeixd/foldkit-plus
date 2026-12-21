@@ -60,7 +60,6 @@ import * as Language from '@doeixd/metakit/language'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Sql from '@doeixd/metakit/sql'
 import { covers } from '../src/abstract/replay.js'
-import { plainLiteral } from '../src/compileHeld.js'
 import { sameAnswer } from '../src/ops/sameAnswer.js'
 import { show } from './support/holdLaw.js'
 import {
@@ -70,6 +69,7 @@ import {
   compare,
   expectAgreement,
   tally,
+  toHeldOptions,
   type Answer,
   type Known,
   type Scope,
@@ -214,10 +214,10 @@ const printed = async (compiled: Parameters<typeof Compile.source>[0]): Promise<
 /**
  * The reference's answer as a page holds it. A page holds plain data
  * (`Compile.Held`, an `Option` as its plain tagged record), so it is handed
- * each start and input in that form (`plainLiteral`) and answers in it.
+ * each start and input in that form (`toHeldOptions`) and answers in it.
  */
 const heldAnswer = (answer: Answer): Answer =>
-  answer.kind === 'value' ? { kind: 'value', value: plainLiteral(answer.value) } : answer
+  answer.kind === 'value' ? { kind: 'value', value: toHeldOptions(answer.value) } : answer
 
 /** Asks every reader of `small` from every start and input of the scope, against the reference. */
 const ask = async (result: Tally, small: SmallStep): Promise<void> =>
@@ -318,8 +318,8 @@ const ask = async (result: Tally, small: SmallStep): Promise<void> =>
         // A page holds an `Option` only where its Schema declares one: elsewhere the
         // plain form of an Effect `Option` is another value (a record with `_tag`).
         const pageHolds =
-          (plainLiteral(state) === state || inDomain(state)) &&
-          (plainLiteral(input) === input || inputInDomain(input))
+          (toHeldOptions(state) === state || inDomain(state)) &&
+          (toHeldOptions(input) === input || inputInDomain(input))
         if (Result.isSuccess(compiled) && !pageHolds) bump(result.declines, 'Compile.transition')
         if (Result.isSuccess(compiled) && pageHolds)
           compare(result, {
@@ -329,7 +329,7 @@ const ask = async (result: Tally, small: SmallStep): Promise<void> =>
             admitted,
             want: heldAnswer(want),
             got: answered(() =>
-              fromCompiled(compiled.success(plainLiteral(state), plainLiteral(input))),
+              fromCompiled(compiled.success(toHeldOptions(state), toHeldOptions(input))),
             ),
           })
         for (const [reader, made] of loaded)

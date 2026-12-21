@@ -12,7 +12,7 @@ import type { Held } from './compileHeld.js'
 import { executeModule, type Module } from './compileJs.js'
 import { jsPipelines, printModulePass } from './compileJsPipeline.js'
 import * as Lowered from './lowered.js'
-import { hostHold } from './loweredHold.js'
+import { hostHold, hostToOption } from './loweredHold.js'
 import { hostHoldKeyed } from './loweredRows.js'
 import { hostOptionSet } from './loweredScreen.js'
 import * as LoweredStructured from './loweredStructured.js'
@@ -105,10 +105,11 @@ export interface CompileOptions {
 
 /**
  * The lowered runtime a function `Compile` made runs against in this
- * process: a page's, but for its stages' copies, which are handed Effect's
- * `Option` prototypes (read off public values) and so rebuild an Effect
- * `Option` as `Transition.step` does. A printed module imports the page's,
- * which refuses one.
+ * process: a page's, but with host-mode stages and Option constructors handed
+ * Effect's `Option` prototypes (read off public values), so host steps read
+ * both Effect and plain `Option`s and construct Effect `Option`s as
+ * `Transition.step` does. A printed module imports the page's runtime, which
+ * reads and constructs plain `Option`s only and refuses Effect `Option`s.
  */
 export const hostLowered: Readonly<Record<string, unknown>> = {
   ...Lowered,
@@ -116,6 +117,7 @@ export const hostLowered: Readonly<Record<string, unknown>> = {
   hold: hostHold(effectOptions),
   holdKeyed: hostHoldKeyed(effectOptions),
   optionSet: hostOptionSet(effectOptions),
+  toOption: hostToOption(effectOptions),
 }
 
 const pipelinesOf = (options: CompileOptions | undefined) =>

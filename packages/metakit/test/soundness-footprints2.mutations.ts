@@ -73,13 +73,13 @@ export default [
   edit(
     'H3: loweredStructured.move allows unsafe integer index',
     '../src/loweredStructured.ts',
-    "    if (Number.isInteger(at) && !Number.isSafeInteger(at)) {\n      throw new Refusal('unsafe-integer', 'arr.move', `index ${at} is outside ±(2^53−1)`)\n    }",
+    "    if (isInteger(at) && !isSafeInteger(at)) {\n      throw new Refusal('unsafe-integer', 'arr.move', `index ${at} is outside ±(2^53−1)`)\n    }",
     '',
   ),
   edit(
     'H3: loweredStructured.move reports ill-typed instead of non-finite on NaN index',
     '../src/loweredStructured.ts',
-    "    if (!Number.isFinite(at)) {\n      throw new Refusal('non-finite', 'arr.move', `index is ${at}`)\n    }",
+    "    if (!isFiniteNumber(at)) {\n      throw new Refusal('non-finite', 'arr.move', `index is ${at}`)\n    }",
     '',
   ),
   edit(

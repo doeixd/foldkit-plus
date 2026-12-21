@@ -5,6 +5,7 @@ import { entryAt, isTable } from './keyedTable.js'
 import { ABSENT, ill, Refusal, refusalOf } from './loweredBase.js'
 import { elementOf, is } from './loweredOps.js'
 import { screened, setRefusal } from './loweredScreen.js'
+import { isArray, isFiniteNumber, isInteger, isSafeInteger } from './platform.js'
 
 type StructuredTable = Keyed<unknown> & { readonly structured: StructuredKey }
 
@@ -43,7 +44,7 @@ export const append = (source: unknown, id: string, ...rest: ReadonlyArray<unkno
   source === null ? null : written(tableOf(source, id).append(elementOf(rest)))
 
 export const rekeyed = (source: unknown, id: string, rows: unknown) =>
-  Array.isArray(rows) ? written(tableOf(source, id).rebuild(rows)) : rows
+  isArray(rows) ? written(tableOf(source, id).rebuild(rows)) : rows
 
 export const move = (source: unknown, id: string, raw: unknown, index: unknown): unknown => {
   if (raw !== null) {
@@ -55,13 +56,13 @@ export const move = (source: unknown, id: string, raw: unknown, index: unknown):
     if (typeof at !== 'number') {
       throw ill('arr.move', 'an integer index', at)
     }
-    if (!Number.isFinite(at)) {
+    if (!isFiniteNumber(at)) {
       throw new Refusal('non-finite', 'arr.move', `index is ${at}`)
     }
-    if (Number.isInteger(at) && !Number.isSafeInteger(at)) {
+    if (isInteger(at) && !isSafeInteger(at)) {
       throw new Refusal('unsafe-integer', 'arr.move', `index ${at} is outside ±(2^53−1)`)
     }
-    if (!Number.isInteger(at)) {
+    if (!isInteger(at)) {
       throw ill('arr.move', 'an integer index', at)
     }
   }
@@ -74,8 +75,9 @@ export const move = (source: unknown, id: string, raw: unknown, index: unknown):
   const { structured } = list
   let key = structured.encode(raw)
   if (key === undefined) {
-    for (const row of list) {
-      const candidate = structured.read(row)
+    const items = list.toArray()
+    for (let i = 0; i < items.length; i++) {
+      const candidate = structured.read(items[i])
       if (is(candidate, raw)) {
         key = structured.encode(candidate)
         break
@@ -93,12 +95,12 @@ export const setAt = (
   holdRow?: (value: unknown, previous: unknown) => unknown,
 ): unknown => {
   const finite = screened('arr.with', index)
-  if (typeof finite === 'number' && !Number.isFinite(finite)) {
+  if (typeof finite === 'number' && !isFiniteNumber(finite)) {
     throw new Refusal('non-finite', 'arr.with', `index is ${finite}`)
   }
-  if (typeof index === 'number' && !Number.isInteger(index))
+  if (typeof index === 'number' && !isInteger(index))
     throw ill('arr.with', 'an integer index', index)
-  if (typeof index === 'number' && !Number.isSafeInteger(index)) {
+  if (typeof index === 'number' && !isSafeInteger(index)) {
     throw new Refusal('unsafe-integer', 'arr.with', `index ${index} is outside ±(2^53−1)`)
   }
   if (source === null || index === null) return null

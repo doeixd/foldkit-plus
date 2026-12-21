@@ -198,9 +198,11 @@ describe('H3 (regression, closed by 7c28d1e2b): Compile agrees with Transition.s
     expect(srcB.ok).toBe(true)
     if (inProcB.ok && srcB.ok) {
       expect(inProcB.state).toEqual({
+        u: { ver: 1, kind: 'b', note: Option.some('bye') },
+      })
+      expect(srcB.state).toEqual({
         u: { ver: 1, kind: 'b', note: { _tag: 'Some', value: 'bye' } },
       })
-      expect(srcB.state).toEqual(inProcB.state)
     }
 
     const s0A = { u: { ver: 1 as const, kind: 'a' as const, note: 'hi' } }
@@ -387,7 +389,7 @@ describe('H5 (regression, closed by 7c28d1e2b): Compile setAt holds row-level Op
     if (inProc.ok && srcRes.ok) {
       const inRow = inProc.state.rows.toArray()[0]!
       const srcRow = srcRes.state.rows.toArray()[0]!
-      expect(inRow.note).toEqual({ _tag: 'Some', value: 'new' })
+      expect(inRow.note).toEqual(Option.some('new'))
       expect(srcRow.note).toEqual({ _tag: 'Some', value: 'new' })
       expect(Lowered.isTable(inRow.tags)).toBe(true)
       expect(Lowered.isTable(srcRow.tags)).toBe(true)

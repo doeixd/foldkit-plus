@@ -936,7 +936,16 @@ describe('Compile lowers Schema.Option to Effect 4 JSON-encoded plain shape', ()
       for (const count of [{ _tag: 'None' as const }, { _tag: 'Some' as const, value: 4 }]) {
         const env = { state: { note, count } }
         expect(loweredLabel(env)).toEqual(compiledLabel(env))
-        expect(loweredBox(env)).toEqual(compiledBox(env))
+        const expectedPlain = {
+          note: note._tag === 'Some' ? { _tag: 'Some', value: note.value } : { _tag: 'None' },
+          count: count._tag === 'Some' ? { _tag: 'Some', value: count.value } : { _tag: 'None' },
+        }
+        const expectedHost = {
+          note: note._tag === 'Some' ? Option.some(note.value) : Option.none(),
+          count: count._tag === 'Some' ? Option.some(count.value) : Option.none(),
+        }
+        expect(loweredBox(env)).toEqual({ ok: true, value: expectedPlain })
+        expect(compiledBox(env)).toEqual({ ok: true, value: expectedHost })
       }
     }
 
@@ -1048,7 +1057,7 @@ describe('Compile lowers Schema.Option to Effect 4 JSON-encoded plain shape', ()
     expect(() =>
       Compile.machine(Machine.make({ state: State, transitions: { Good: GoodArm, Div: DivArm } })),
     ).toThrow(
-      /^\[js\/metakit\.js\.lowerMachine@3\] Div, the write to n: the operator num\.div has no lowering$/,
+      /^\[js\/metakit\.js\.lowerMachine@4\] Div, the write to n: the operator num\.div has no lowering$/,
     )
 
     // Ambiguous union mixing Option with a struct tagged Some or None is refused cleanly.
@@ -1300,7 +1309,10 @@ describe('Compile lowers Schema.Option to Effect 4 JSON-encoded plain shape', ()
     const s0 = Option.getOrThrow(ParentStates.start)
     const lowEnter = loweredStates(s0, { _tag: 'Enter', input: {} })
     const refEnter = compiledStates(s0, { _tag: 'Enter', input: {} })
-    expect(lowEnter).toEqual(refEnter)
+    expect(refEnter.ok && refEnter.state).toEqual({
+      _tag: 'Active',
+      child: { label: Option.some('init') },
+    })
     expect(lowEnter.ok && lowEnter.state).toEqual({
       _tag: 'Active',
       child: { label: { _tag: 'Some', value: 'init' } },

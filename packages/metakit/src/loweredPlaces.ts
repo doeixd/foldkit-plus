@@ -9,7 +9,7 @@ import type { Segment } from './loweredBase.js'
 import { flat } from './loweredCopy.js'
 import { copiedOption } from './loweredWrittenCheck.js'
 import { listPlaces } from './loweredRules.js'
-import { isTable } from './loweredTable.js'
+import { buildTable, isTable } from './loweredTable.js'
 import { tableRead, tableRow } from './loweredWrittenTable.js'
 import {
   append,
@@ -69,6 +69,39 @@ const checksAt = (
   return flat(out)
 }
 
+/** One representation-aware step down from `state` at `segment`: keyed table row or own data property. */
+const childAt = (state: unknown, segment: string): unknown =>
+  isTable(state) ? tableRow(state, segment) : priorAt(state, segment)
+
+/** Replaces the row at index `key` in a keyed table while keeping its keyed-table representation. */
+const withTable = (state: unknown, key: string, value: unknown): unknown => {
+  const table = tableRead(state)
+  if (table === undefined || !matches(ARRAY_INDEX, key)) return state
+  const rows = table.rows()
+  const pos = +key
+  if (pos >= rows.length) return state
+  const prior = rows[pos]
+  if (same(prior, value)) return state
+  const nextRows: Array<unknown> = []
+  for (let at = 0; at < rows.length; at++) append(nextRows, at === pos ? value : rows[at])
+  const vouched = table.vouched
+  if (vouched !== undefined) {
+    if (
+      vouched.table.structured === undefined &&
+      typeof table.keyField === 'string' &&
+      !same(priorAt(prior, table.keyField), priorAt(value, table.keyField))
+    ) {
+      const rebuilt = buildTable(table.keyField, nextRows)
+      if (rebuilt !== 'none' && rebuilt !== undefined) return rebuilt
+    }
+    return vouched.reader.rebuild(vouched.table, nextRows)
+  }
+  if (typeof table.keyField === 'string') {
+    const rebuilt = buildTable(table.keyField, nextRows)
+    if (rebuilt !== 'none' && rebuilt !== undefined) return rebuilt
+  }
+  return state
+}
 /** The checks of the value an `Option` among `checks` holds; undefined where none of them is an `Option`. */
 const optionHeld = (
   checks: ReadonlyArray<PortableCheck>,
@@ -120,7 +153,7 @@ export const ownedAt = (
     if (current === null || typeof current !== 'object') return undefined
     const segment = at[each]!
     checks = checksAt(checks, segment, current)
-    current = isTable(current) ? tableRow(current, segment) : priorAt(current, segment)
+    current = childAt(current, segment)
   }
   return current === null || current === undefined ? undefined : { value: current }
 }
@@ -180,8 +213,8 @@ export const putOwned = (
   if (from >= at.length) return value
   const head = at[from]!
   const childChecks = owners === undefined ? [] : checksAt(nextChecks, head, state)
-  const child = isTable(state) ? tableRow(state, head) : priorAt(state, head)
-  return withOwn(state, head, putOwned(at, child, value, from + 1, owners, index, childChecks))
+  const nextChild = putOwned(at, childAt(state, head), value, from + 1, owners, index, childChecks)
+  return isTable(state) ? withTable(state, head, nextChild) : withOwn(state, head, nextChild)
 }
 
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/

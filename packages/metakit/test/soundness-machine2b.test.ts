@@ -151,11 +151,16 @@ describe('H1: Compile wraps Option on absent optionalKey(Option), patch rows, an
     expect(refSome.state).toEqual({ note: Option.some('hello') })
     expect(inSome).toEqual({
       ok: true,
+      state: { note: Option.some('hello') },
+      emitted: [],
+      writes: [['note']],
+    })
+    expect(lowSome).toEqual({
+      ok: true,
       state: { note: { _tag: 'Some', value: 'hello' } },
       emitted: [],
       writes: [['note']],
     })
-    expect(lowSome).toEqual(inSome)
 
     // Absent key + null write -> stays absent (no-op identity)
     const empty: Compile.Held<typeof State.Type> = {}
@@ -175,7 +180,8 @@ describe('H1: Compile wraps Option on absent optionalKey(Option), patch rows, an
     // Present Some -> null write -> None; present None -> null write -> no-op identity
     const heldSome: Compile.Held<typeof State.Type> = { note: { _tag: 'Some', value: 'hello' } }
     const lowClear = lowered(heldSome, { val: null })
-    expect(lowClear).toEqual(compiled(heldSome, { val: null }))
+    const inClear = compiled(heldSome, { val: null })
+    expect(inClear.ok && inClear.state).toEqual({ note: Option.none() })
     expect(lowClear.ok && lowClear.state).toEqual({ note: { _tag: 'None' } })
 
     const heldNone: Compile.Held<typeof State.Type> = { note: { _tag: 'None' } }
@@ -217,7 +223,7 @@ describe('H1: Compile wraps Option on absent optionalKey(Option), patch rows, an
     const lowSome = lowered(s0Page, { id: '1', note: 'hello' })
     expect(refSome.state.items.toArray()).toEqual([{ id: '1', note: Option.some('hello') }])
     expect(inSome.ok && inSome.state.items.toArray()).toEqual([
-      { id: '1', note: { _tag: 'Some', value: 'hello' } },
+      { id: '1', note: Option.some('hello') },
     ])
     expect(lowSome.ok && lowSome.state.items.toArray()).toEqual([
       { id: '1', note: { _tag: 'Some', value: 'hello' } },
@@ -259,8 +265,8 @@ describe('H1: Compile wraps Option on absent optionalKey(Option), patch rows, an
     const inA = compiled(sA, { v: 'hello' })
     const lowA = lowered(sA, { v: 'hello' })
     expect(refA.state).toEqual({ _tag: 'A', shared: Option.some('hello') })
-    expect(inA.ok && inA.state).toEqual({ _tag: 'A', shared: { _tag: 'Some', value: 'hello' } })
-    expect(lowA).toEqual(inA)
+    expect(inA.ok && inA.state).toEqual({ _tag: 'A', shared: Option.some('hello') })
+    expect(lowA.ok && lowA.state).toEqual({ _tag: 'A', shared: { _tag: 'Some', value: 'hello' } })
 
     // Variant A with absent shared + null -> stays absent (no-op)
     const lowANull = lowered(sA, { v: null })
@@ -299,8 +305,8 @@ describe('H2: Compile preserves nested Option holds in structs, keyed rows, and 
     const inProc = compiled(s0Page, { box: { note: 'hi' } })
     const low = lowered(s0Page, { box: { note: 'hi' } })
     expect(ref.state).toEqual({ box: { note: Option.some('hi') } })
-    expect(inProc.ok && inProc.state).toEqual({ box: { note: { _tag: 'Some', value: 'hi' } } })
-    expect(low).toEqual(inProc)
+    expect(inProc.ok && inProc.state).toEqual({ box: { note: Option.some('hi') } })
+    expect(low.ok && low.state).toEqual({ box: { note: { _tag: 'Some', value: 'hi' } } })
   })
 
   it('H2 #2: Struct holding both Keyed list and Option written whole', async () => {
@@ -367,7 +373,10 @@ describe('H2: Compile preserves nested Option holds in structs, keyed rows, and 
         { id: '1', note: { _tag: 'Some', value: 'hello' } },
         { id: '2', note: { _tag: 'None' } },
       ])
-      expect(low.state.items.toArray()).toEqual(inProc.state.items.toArray())
+      expect(inProc.state.items.toArray()).toEqual([
+        { id: '1', note: Option.some('hello') },
+        { id: '2', note: Option.none() },
+      ])
     }
   })
 

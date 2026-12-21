@@ -68,27 +68,61 @@ export class UnprintableLiteralError extends Error {
  * `value` as a JavaScript expression that evaluates to an equal value: JSON
  * where JSON can say it, and `undefined`, a bigint, NaN, the infinities and
  * -0, which a check may hold and JSON cannot. Throws `UnprintableLiteralError`,
- * naming the place, on anything else (a function, a class instance, a symbol).
+ * naming the place, on anything else (a function, a class instance, a symbol,
+ * a cycle, or an accessor property).
  */
-export const literal = (value: unknown, at = '$'): string => {
+export const literal = (value: unknown, at = '$', active: Set<object> = new Set()): string => {
   if (value === undefined) return 'undefined'
   if (typeof value === 'bigint') return `${value}n`
   if (typeof value === 'number')
     return Object.is(value, -0) ? '-0' : Number.isNaN(value) ? 'NaN' : String(value)
   if (value === null || typeof value === 'boolean' || typeof value === 'string')
     return JSON.stringify(value)
-  if (Array.isArray(value)) {
-    const items: Array<string> = []
-    for (let index = 0; index < value.length; index++) {
-      items.push(Object.hasOwn(value, index) ? literal(value[index], `${at}[${index}]`) : '')
+  if (typeof value === 'object') {
+    if (active.has(value)) {
+      throw new UnprintableLiteralError(`cyclic literal at ${at}`)
     }
-    const trailing = value.length > 0 && !Object.hasOwn(value, value.length - 1) ? ',' : ''
-    return `[${items.join(',')}${trailing}]`
+    if (Array.isArray(value)) {
+      active.add(value)
+      try {
+        const items: Array<string> = []
+        let lastHole = false
+        for (let index = 0; index < value.length; index++) {
+          const desc = Object.getOwnPropertyDescriptor(value, index)
+          if (desc === undefined) {
+            items.push('')
+            lastHole = index === value.length - 1
+            continue
+          }
+          if (!Object.hasOwn(desc, 'value')) {
+            throw new UnprintableLiteralError(`accessor literal at ${at}[${index}]`)
+          }
+          items.push(literal(desc.value, `${at}[${index}]`, active))
+          lastHole = false
+        }
+        return `[${items.join(',')}${lastHole ? ',' : ''}]`
+      } finally {
+        active.delete(value)
+      }
+    }
+    if (isRecord(value)) {
+      active.add(value)
+      try {
+        const entries: Array<string> = []
+        for (const name of Object.getOwnPropertyNames(value)) {
+          const desc = Object.getOwnPropertyDescriptor(value, name)
+          if (desc === undefined || desc.enumerable !== true) continue
+          if (!Object.hasOwn(desc, 'value')) {
+            throw new UnprintableLiteralError(`accessor literal at ${at}.${name}`)
+          }
+          entries.push(`${keyOf(name)}:${literal(desc.value, `${at}.${name}`, active)}`)
+        }
+        return `{${entries.join(',')}}`
+      } finally {
+        active.delete(value)
+      }
+    }
   }
-  if (typeof value === 'object' && isRecord(value))
-    return `{${Object.entries(value)
-      .map(([name, each]) => `${keyOf(name)}:${literal(each, `${at}.${name}`)}`)
-      .join(',')}}`
   throw new UnprintableLiteralError(`no literal writes the value at ${at} (${typeof value})`)
 }
 

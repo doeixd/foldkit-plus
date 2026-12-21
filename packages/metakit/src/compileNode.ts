@@ -330,29 +330,63 @@ const applyRecordField = (
   return entry?.[1] === true ? J.invoke(use(scope.unit, 'toOption'), [out]) : out
 }
 
-/** Lowered values for a record's fields, applying each field's `HoldPlan` or wrapping plain `Option` fields into their tagged shape. */
-const lowerRecordValues = (
+/** Applies a single record field's hold or `toOption` wrapper to an already-evaluated expression `expr`, preserving `omitNull` skips. */
+const holdRecordField = (
+  scope: Scope,
+  entry: StaticFieldSpec | undefined,
+  arg: Node.Node,
+  expr: J.Js,
+): J.Js => {
+  if (entry?.[2] === true && (fieldHoldOfSpec(entry) !== undefined || entry[1])) {
+    return J.choose(
+      J.binary(
+        '||',
+        J.binary('===', expr, J.value(null)),
+        J.binary('===', expr, J.value(undefined)),
+      ),
+      J.value(null),
+      applyRecordField(scope, entry, arg, expr),
+    )
+  }
+  return applyRecordField(scope, entry, arg, expr)
+}
+
+/** Lowered values for a record's fields, evaluating all expressions before running any field hold. */
+const lowerRecordCall = (
   scope: Scope,
   spec: ReadonlyArray<StaticFieldSpec>,
   values: ReadonlyArray<Node.Node>,
-): ReadonlyArray<J.Js> =>
-  values.map((arg, index) => {
-    const entry = spec[index]
-    const lowered = lower(scope, arg)
-    if (entry?.[2] === true && (fieldHoldOfSpec(entry) !== undefined || entry[1])) {
-      const v = temp(scope)
-      return J.choose(
-        J.binary(
-          '||',
-          J.binary('===', J.assign(v, lowered), J.value(null)),
-          J.binary('===', J.name(v), J.value(undefined)),
-        ),
-        J.value(null),
-        applyRecordField(scope, entry, arg, J.name(v)),
-      )
-    }
-    return applyRecordField(scope, entry, arg, lowered)
-  })
+  call: (heldValues: ReadonlyArray<J.Js>) => J.Js,
+): J.Js => {
+  const anyHold = spec.some(entry => fieldHoldOfSpec(entry) !== undefined)
+  if (!anyHold) {
+    return call(
+      values.map((arg, index) => {
+        const entry = spec[index]
+        const lowered = lower(scope, arg)
+        if (entry?.[2] === true && entry[1]) {
+          const v = temp(scope)
+          return J.choose(
+            J.binary(
+              '||',
+              J.binary('===', J.assign(v, lowered), J.value(null)),
+              J.binary('===', J.name(v), J.value(undefined)),
+            ),
+            J.value(null),
+            applyRecordField(scope, entry, arg, J.name(v)),
+          )
+        }
+        return applyRecordField(scope, entry, arg, lowered)
+      }),
+    )
+  }
+  const valVars = values.map(() => temp(scope))
+  const evals = values.map((arg, index) => J.assign(valVars[index]!, lower(scope, arg)))
+  const heldValues = values.map((arg, index) =>
+    holdRecordField(scope, spec[index], arg, J.name(valVars[index]!)),
+  )
+  return J.sequence([...evals, call(heldValues)])
+}
 
 const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
   const { op, args } = call
@@ -383,10 +417,9 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
             ),
           ),
         )
-    return J.invoke(use(unit, 'record'), [
-      plainSpec,
-      ...lowerRecordValues(scope, spec, args.slice(1)),
-    ])
+    return lowerRecordCall(scope, spec, args.slice(1), heldValues =>
+      J.invoke(use(unit, 'record'), [plainSpec, ...heldValues]),
+    )
   }
   if (op.id === 'arr.append') {
     if (args.length < 2) return refuse(scope, 'arr.append without an element', call)
@@ -449,32 +482,47 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
           walkAstOptions(refuser(scope, call), rowAsts, [entry[0]]).leaf,
         )
       })
-      const needsGuard = fieldPlans.some(p => p !== undefined)
+      const needsGuard =
+        fieldPlans.some(p => p !== undefined) ||
+        spec.some(entry => fieldHoldOfSpec(entry) !== undefined)
       if (!needsGuard) {
-        return J.invoke(appendFn, [
-          lower(scope, args[0]!),
-          ...structuredArgs,
-          lower(scope, args[1]!),
-          ...lowerRecordValues(scope, spec, valueNodes),
-        ])
+        return lowerRecordCall(scope, spec, valueNodes, heldValues =>
+          J.invoke(appendFn, [
+            lower(scope, args[0]!),
+            ...structuredArgs,
+            lower(scope, args[1]!),
+            ...heldValues,
+          ]),
+        )
       }
       const listVar = temp(scope)
       const specVar = temp(scope)
       const valVars = valueNodes.map(() => temp(scope))
-      const rawValues = lowerRecordValues(scope, spec, valueNodes)
+      const rawEvals = valueNodes.map((arg, index) => J.assign(valVars[index]!, lower(scope, arg)))
       const heldValues = valVars.map((name, index) => {
+        const entry = spec[index]
+        const raw = J.name(name)
+        if (entry !== undefined && fieldHoldOfSpec(entry) !== undefined) {
+          return J.choose(
+            isList(J.name(listVar)),
+            holdRecordField(scope, entry, valueNodes[index]!, raw),
+            raw,
+          )
+        }
         const printed = fieldPlans[index]
-        if (printed === undefined) return J.name(name)
-        return J.choose(
-          isList(J.name(listVar)),
-          J.invoke(useHold(unit, printed), [J.name(name), hoist(unit, 'h', J.value(printed))]),
-          J.name(name),
-        )
+        if (printed !== undefined) {
+          return J.choose(
+            isList(J.name(listVar)),
+            J.invoke(useHold(unit, printed), [raw, hoist(unit, 'h', J.value(printed))]),
+            raw,
+          )
+        }
+        return entry?.[1] === true ? J.invoke(use(unit, 'toOption'), [raw]) : raw
       })
       return J.sequence([
         J.assign(listVar, lower(scope, args[0]!)),
         J.assign(specVar, lower(scope, args[1]!)),
-        ...valVars.map((name, index) => J.assign(name, rawValues[index]!)),
+        ...rawEvals,
         J.invoke(appendFn, [J.name(listVar), ...structuredArgs, J.name(specVar), ...heldValues]),
       ])
     }
@@ -633,10 +681,10 @@ const lowerPath = (scope: Scope, path: Node.PathNode, rows = false): J.Js => {
 /** `node` as an expression of the function `scope` writes. */
 export const lower = (scope: Scope, node: Node.Node): J.Js =>
   Node.$match(node, {
-    Lit: ({ value }) => {
-      if (value === Absent) return use(scope.unit, 'ABSENT')
-      const normalized = value === undefined ? null : Object.is(value, -0) ? 0 : value
-      const plain = plainLiteral(normalized)
+    Lit: lit => {
+      if (lit.value === Absent) return use(scope.unit, 'ABSENT')
+      const normalized = lit.value === undefined ? null : Object.is(lit.value, -0) ? 0 : lit.value
+      const plain = plainLiteral(normalized, reason => refuse(scope, reason, lit))
       return plain !== null && typeof plain === 'object'
         ? hoist(scope.unit, 'k', J.value(plain))
         : J.value(plain)

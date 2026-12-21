@@ -126,8 +126,8 @@ export default [
     edits: [
       {
         file: '../src/loweredOps.ts',
-        find: '  finite(id, args)\n  if (args.includes(null)) return null',
-        replace: '  if (args.includes(null)) return null\n  finite(id, args)',
+        find: '  finite(id, args)\n  if (includes(args, null)) return null',
+        replace: '  if (includes(args, null)) return null\n  finite(id, args)',
       },
     ],
     tests: refusal,

@@ -2,15 +2,31 @@
  * Each core operator a lowering writes as a call, as a plain function giving
  * evaluation's answer for it, with the operator's own refusals thrown.
  */
-import { ill, MAX, Refusal, same, unordered, unportable } from './loweredBase.js'
+import { ill, MAX, Refusal, same, unordered } from './loweredBase.js'
 import { equalityRefusal, nulRefusal, screened, screenEquality } from './loweredScreen.js'
+import {
+  codePointAt,
+  concat as concatLists,
+  every,
+  filter,
+  includes,
+  indexWhere,
+  isArray,
+  isFiniteNumber,
+  isInteger,
+  isSafeInteger,
+  map,
+  put,
+  same as objectIs,
+  some,
+} from './platform.js'
 import { wellFormed } from './portable.js'
 
 const kleene = (id: string, decided: boolean, args: ReadonlyArray<unknown>): boolean | null => {
-  const other = args.findIndex(arg => arg !== null && typeof arg !== 'boolean')
+  const other = indexWhere(args, arg => arg !== null && typeof arg !== 'boolean')
   if (other >= 0) throw ill(id, 'a boolean', args[other])
-  if (args.includes(decided)) return decided
-  return args.includes(null) ? null : !decided
+  if (includes(args, decided)) return decided
+  return includes(args, null) ? null : !decided
 }
 
 /** `bool.and`. */
@@ -34,8 +50,12 @@ export const is = (left: unknown, right: unknown): boolean => {
 
 /** `eq.equals`, SQL's `=`. */
 export const equals = (left: unknown, right: unknown): boolean | null => {
-  for (const value of [left, right]) {
-    const refused = value === null ? undefined : equalityRefusal('eq.equals', value)
+  if (left !== null) {
+    const refused = equalityRefusal('eq.equals', left)
+    if (refused !== undefined) throw refused
+  }
+  if (right !== null) {
+    const refused = equalityRefusal('eq.equals', right)
     if (refused !== undefined) throw refused
   }
   if (left === null || right === null) return null
@@ -45,7 +65,7 @@ export const equals = (left: unknown, right: unknown): boolean | null => {
 /** `eq.in`. */
 export const isIn = (needle: unknown, haystack: unknown): boolean => {
   screenEquality('eq.in', [needle])
-  if (!Array.isArray(haystack)) throw ill('eq.in', 'an array of candidates', haystack)
+  if (!isArray(haystack)) throw ill('eq.in', 'an array of candidates', haystack)
   screenEquality('eq.in', [haystack])
   for (let i = 0; i < haystack.length; i++) {
     const item = haystack[i]
@@ -57,12 +77,12 @@ export const isIn = (needle: unknown, haystack: unknown): boolean => {
 /** `eq.among`, SQL's `in`. */
 export const among = (needle: unknown, candidates: unknown): boolean | null => {
   if (candidates === null) return null
-  if (!Array.isArray(candidates)) throw ill('eq.among', 'an array of candidates', candidates)
+  if (!isArray(candidates)) throw ill('eq.among', 'an array of candidates', candidates)
   if (candidates.length === 0) return false
   screenEquality('eq.among', [needle, candidates])
   if (needle === null) return null
-  const present = candidates.filter(item => item !== null && item !== undefined)
-  if (present.some(item => same(needle, item))) return true
+  const present = filter(candidates, item => item !== null && item !== undefined)
+  if (some(present, item => same(needle, item))) return true
   return present.length < candidates.length ? null : false
 }
 
@@ -71,9 +91,9 @@ export const isNull = (value: unknown): boolean => value === null
 
 /** NaN or an infinity, refused before null by the numeric operators. */
 const finite = (id: string, values: ReadonlyArray<unknown>): void => {
-  for (const operand of values) {
-    const value = screened(id, operand)
-    if (typeof value === 'number' && !Number.isFinite(value))
+  for (let i = 0; i < values.length; i++) {
+    const value = screened(id, values[i])
+    if (typeof value === 'number' && !isFiniteNumber(value))
       throw new Refusal('non-finite', id, `an operand is ${value}`)
   }
 }
@@ -84,15 +104,19 @@ const arithmetic = (
   compute: (a: number, b: number) => number,
 ): number | null => {
   finite(id, args)
-  if (args.includes(null)) return null
-  const other = args.findIndex(arg => typeof arg !== 'number')
+  if (includes(args, null)) return null
+  const other = indexWhere(args, arg => typeof arg !== 'number')
   if (other >= 0) throw ill(id, 'a number', args[other])
-  const unsafe = (args as ReadonlyArray<number>).find(arg => Math.abs(arg) > MAX)
-  if (unsafe !== undefined)
-    throw new Refusal('unsafe-integer', id, `the operand ${unsafe} is past ±(2^53−1)`)
+  for (let i = 0; i < args.length; i++) {
+    const n = args[i] as number
+    if (n > MAX || n < -MAX)
+      throw new Refusal('unsafe-integer', id, `the operand ${n} is past ±(2^53−1)`)
+  }
   const result = compute(args[0] as number, args[1] as number)
-  if (Number.isInteger(result) && !Number.isSafeInteger(result))
-    throw new Refusal('unsafe-integer', id, `the result of ${args.join(', ')} is past ±(2^53−1)`)
+  if (isInteger(result) && !isSafeInteger(result)) {
+    const shownArgs = args.length > 1 ? `${args[0]}, ${args[1]}` : `${args[0]}`
+    throw new Refusal('unsafe-integer', id, `the result of ${shownArgs} is past ±(2^53−1)`)
+  }
   return result === 0 ? 0 : result
 }
 
@@ -114,7 +138,7 @@ const comparison = (
   b: unknown,
   decide: (x: number, y: number) => boolean,
 ): boolean | null => {
-  for (const value of [a, b]) if (Number.isNaN(screened(id, value))) throw unordered(id)
+  if (objectIs(screened(id, a), NaN) || objectIs(screened(id, b), NaN)) throw unordered(id)
   if (a === null || b === null) return null
   if (typeof a !== 'number') throw ill(id, 'a number', a)
   if (typeof b !== 'number') throw ill(id, 'a number', b)
@@ -140,31 +164,37 @@ const textual = <A>(
   args: ReadonlyArray<unknown>,
   decide: (texts: ReadonlyArray<string>) => A,
 ): A | null => {
-  for (const value of args) {
+  for (let i = 0; i < args.length; i++) {
+    const value = args[i]
     const refused = value === null ? undefined : nulRefusal(id, value)
     if (refused !== undefined) throw refused
   }
-  if (args.includes(null)) return null
-  const other = args.findIndex(arg => typeof arg !== 'string')
+  if (includes(args, null)) return null
+  const other = indexWhere(args, arg => typeof arg !== 'string')
   if (other >= 0) throw ill(id, 'a string', args[other])
-  return decide((args as ReadonlyArray<string>).map(wellFormed))
+  return decide(map(args as ReadonlyArray<string>, wellFormed))
 }
 
 /** -1, 0 or 1 as `a` is before, at or after `b` by code point. */
 const byCodePoint = (a: string, b: string): number => {
-  const [left, right] = [Array.from(a), Array.from(b)]
-  for (let index = 0; index < Math.min(left.length, right.length); index++) {
-    const [x, y] = [left[index]!.codePointAt(0)!, right[index]!.codePointAt(0)!]
-    if (x !== y) return x < y ? -1 : 1
+  if (a === b) return 0
+  for (let i = 0, j = 0; ;) {
+    const x = codePointAt(a, i)
+    const y = codePointAt(b, j)
+    if (x !== y) return x === undefined ? -1 : y === undefined ? 1 : x < y ? -1 : 1
+    if (x === undefined) return 0
+    i += x > 0xffff ? 2 : 1
+    j += y! > 0xffff ? 2 : 1
   }
-  return Math.sign(left.length - right.length)
 }
 
 /** `str.len`, in code points. */
 export const len = (a: unknown): number | null =>
   textual('str.len', [a], ([text]) => {
     let count = 0
-    for (const _ of text!) count++
+    for (let i = 0; i < text!.length; count++) {
+      i += codePointAt(text!, i)! > 0xffff ? 2 : 1
+    }
     return count
   })
 /** `str.startsWith`. */
@@ -205,43 +235,48 @@ export const textGt = (a: unknown, b: unknown): boolean | null =>
 export const textGte = (a: unknown, b: unknown): boolean | null =>
   textual('str.gte', [a, b], ([x, y]) => byCodePoint(x!, y!) >= 0)
 
+type RecordFieldSpec = readonly [string, boolean, boolean?]
+
+const isRecordFieldSpec = (each: unknown): each is RecordFieldSpec =>
+  isArray(each) &&
+  (each.length === 2 || (each.length === 3 && typeof each[2] === 'boolean')) &&
+  typeof each[0] === 'string' &&
+  typeof each[1] === 'boolean'
+
+const isRecordFieldList = (value: unknown): value is ReadonlyArray<RecordFieldSpec> =>
+  isArray(value) && every(value, isRecordFieldSpec)
+
 /** The element `arr.append` adds: the value, or a record of `fields` to `values`. */
 export const elementOf = (rest: ReadonlyArray<unknown>): unknown => {
   if (rest.length === 1) return rest[0]
-  const [fields, ...values] = rest
-  if (!Array.isArray(fields) || fields.length !== values.length)
+  const fields = rest[0]
+  const count = rest.length - 1
+  if (!isRecordFieldList(fields) || fields.length !== count)
     throw ill('arr.append', 'a field per value', fields)
-  return Object.fromEntries(
-    fields.map(([name]: readonly [string, boolean], index) => [name, values[index] ?? null]),
-  )
+  const out: Record<string, unknown> = {}
+  for (let index = 0; index < count; index++) {
+    put(out, fields[index]![0], rest[index + 1] ?? null)
+  }
+  return out
 }
 
 /** `rec.make`: the record of `fields` to `values`. */
 export const record = (fields: unknown, ...values: ReadonlyArray<unknown>): unknown => {
-  const isFieldList =
-    Array.isArray(fields) &&
-    fields.every(
-      each =>
-        Array.isArray(each) &&
-        (each.length === 2 || (each.length === 3 && typeof each[2] === 'boolean')) &&
-        typeof each[0] === 'string' &&
-        typeof each[1] === 'boolean',
-    )
-  if (!isFieldList || fields.length !== values.length)
+  if (!isRecordFieldList(fields) || fields.length !== values.length)
     throw ill('rec.make', 'a field per value', fields)
-  const entries: Array<readonly [string, unknown]> = []
+  const out: Record<string, unknown> = {}
   for (let index = 0; index < fields.length; index++) {
-    const [name, , omitNull] = fields[index] as readonly [string, boolean, boolean?]
+    const spec = fields[index]!
     const value = values[index] ?? null
-    if (omitNull === true && value === null) continue
-    entries.push([name, value])
+    if (spec[2] === true && value === null) continue
+    put(out, spec[0], value)
   }
-  return Object.fromEntries(entries)
+  return out
 }
 
 /** `arr.append` on a list held as an array. */
 export const append = (list: unknown, ...rest: ReadonlyArray<unknown>): unknown => {
   if (list === null) return null
-  if (!Array.isArray(list)) throw ill('arr.append', 'an array', list)
-  return [...list, elementOf(rest)]
+  if (!isArray(list)) throw ill('arr.append', 'an array', list)
+  return concatLists(list, [elementOf(rest)])
 }

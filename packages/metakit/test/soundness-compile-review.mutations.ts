@@ -64,8 +64,8 @@ export default [
       },
       {
         file: compileRows,
-        find: '                  const fieldHold = planAt(rowAsts, [field])',
-        replace: '                  const fieldHold = writtenPlanAt(rowAsts, [field])',
+        find: '                const fieldHold = planAt(rowAsts, [field])',
+        replace: '                const fieldHold = writtenPlanAt(rowAsts, [field])',
       },
     ],
     tests,
@@ -75,8 +75,8 @@ export default [
     edits: [
       {
         file: compileRows,
-        find: "                        J.not(\n                          J.invoke(J.member(J.name('Object'), 'hasOwn'), [elem, J.value(field)]),\n                        ),",
-        replace: '                        J.value(false),',
+        find: "                      J.not(\n                        J.invoke(J.member(J.name('Object'), 'hasOwn'), [elem, J.value(spec.field)]),\n                      ),",
+        replace: '                      J.value(false),',
       },
     ],
     tests,
@@ -165,18 +165,18 @@ export default [
     edits: [
       {
         file: compileNode,
-        find: '      const normalized = value === undefined ? null : Object.is(value, -0) ? 0 : value',
-        replace: '      const normalized = value',
+        find: '      const normalized = lit.value === undefined ? null : Object.is(lit.value, -0) ? 0 : lit.value',
+        replace: '      const normalized = lit.value',
       },
     ],
     tests,
   },
   {
-    name: 'H10: loweredOps arithmetic uses find instead of findIndex (misses undefined)',
+    name: 'H10: loweredOps arithmetic uses find instead of indexWhere (misses undefined)',
     edits: [
       {
         file: loweredOps,
-        find: "  const other = args.findIndex(arg => typeof arg !== 'number')\n  if (other >= 0) throw ill(id, 'a number', args[other])",
+        find: "  const other = indexWhere(args, arg => typeof arg !== 'number')\n  if (other >= 0) throw ill(id, 'a number', args[other])",
         replace:
           "  const other = args.find(arg => typeof arg !== 'number')\n  if (other !== undefined) throw ill(id, 'a number', other)",
       },
@@ -184,11 +184,11 @@ export default [
     tests,
   },
   {
-    name: 'H10: loweredOps textual uses find instead of findIndex (misses undefined)',
+    name: 'H10: loweredOps textual uses find instead of indexWhere (misses undefined)',
     edits: [
       {
         file: loweredOps,
-        find: "  const other = args.findIndex(arg => typeof arg !== 'string')\n  if (other >= 0) throw ill(id, 'a string', args[other])",
+        find: "  const other = indexWhere(args, arg => typeof arg !== 'string')\n  if (other >= 0) throw ill(id, 'a string', args[other])",
         replace:
           "  const other = args.find(arg => typeof arg !== 'string')\n  if (other !== undefined) throw ill(id, 'a string', other)",
       },
@@ -233,8 +233,8 @@ export default [
     edits: [
       {
         file: loadableWrite,
-        find: "    const trailing = value.length > 0 && !Object.hasOwn(value, value.length - 1) ? ',' : ''",
-        replace: "    const trailing = ''",
+        find: "        return `[${items.join(',')}${lastHole ? ',' : ''}]`",
+        replace: "        return `[${items.join(',')}]`",
       },
     ],
     tests,
@@ -279,6 +279,135 @@ export default [
         file: loweredStep,
         find: '    const rows = tableRows(current)\n    if (rows !== undefined) {',
         replace: '    const rows = tableRows(current)\n    if (false && rows !== undefined) {',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'F1: compileRows interleaves field evaluation and holding in rows.patch',
+    edits: [
+      {
+        file: compileRows,
+        find: '              const evals = specs.map((spec, index) =>\n                J.assign(rawVars[index]!, lower(inner, spec.value)),\n              )',
+        replace: '              const evals: Array<J.Js> = []',
+      },
+      {
+        file: compileRows,
+        find: '              const heldValues = specs.map((spec, index) => {\n                const raw = J.name(rawVars[index]!)',
+        replace:
+          '              const heldValues = specs.map((spec, index) => {\n                const raw = J.assign(rawVars[index]!, lower(inner, spec.value))',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'F1: compileNode lowerRecordCall interleaves rec.make evaluation and holding',
+    edits: [
+      {
+        file: compileNode,
+        find: '  const anyHold = spec.some(entry => fieldHoldOfSpec(entry) !== undefined)',
+        replace: '  const anyHold = false',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'F2: loweredHold makeSome infers Effect Option from previous instead of explicit host boundary',
+    edits: [
+      {
+        file: loweredHold,
+        find: 'const makeSome = (kept: unknown, effect: EffectOptions | undefined): unknown => {\n  if (effect !== undefined) {',
+        replace:
+          'const makeSome = (kept: unknown, _effect: EffectOptions | undefined): unknown => {\n  if (false) {',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'F2: compileStep hostLowered omits hostToOption override',
+    edits: [
+      {
+        file: compileStep,
+        find: '  toOption: hostToOption(effectOptions),\n',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'F3: loweredPlaces putOwned delegates KeyedTable to withOwn instead of withTable',
+    edits: [
+      {
+        file: loweredPlaces,
+        find: '  return isTable(state) ? withTable(state, head, nextChild) : withOwn(state, head, nextChild)',
+        replace: '  return withOwn(state, head, nextChild)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'F4: loweredOps arithmetic dispatches through mutable Array.prototype.findIndex',
+    edits: [
+      {
+        file: loweredOps,
+        find: "  const other = indexWhere(args, arg => typeof arg !== 'number')",
+        replace: "  const other = args.findIndex(arg => typeof arg !== 'number')",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'F4: loweredStructured move checks mutable Number.isFinite instead of captured isFiniteNumber',
+    edits: [
+      {
+        file: loweredStructured,
+        find: '    if (!isFiniteNumber(at)) {',
+        replace: '    if (!Number.isFinite(at)) {',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'F5: compileHeld plainLiteral skips cycle check',
+    edits: [
+      {
+        file: '../src/compileHeld.ts',
+        find: "  if (active.has(value)) return fail('a cyclic literal')",
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'F5: compileHeld plainLiteral skips accessor check on plain objects',
+    edits: [
+      {
+        file: '../src/compileHeld.ts',
+        find: "        if (desc === undefined || desc.enumerable !== true) continue\n        if (!Object.hasOwn(desc, 'value')) return fail('an accessor-backed literal')\n        const next = plainLiteral(desc.value, onRefuse, active)",
+        replace:
+          '        if (desc === undefined || desc.enumerable !== true) continue\n        const next = plainLiteral((value as Record<string, unknown>)[key], onRefuse, active)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'F5: loadableWrite literal skips cycle detection',
+    edits: [
+      {
+        file: loadableWrite,
+        find: '    if (active.has(value)) {\n      throw new UnprintableLiteralError(`cyclic literal at ${at}`)\n    }',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'F6: compileJsPipeline retains lowered-structured@1 instead of @2',
+    edits: [
+      {
+        file: compileJsPipeline,
+        find: "    { entry: structuredRuntime, contract: 'metakit/lowered-structured@2' },",
+        replace: "    { entry: structuredRuntime, contract: 'metakit/lowered-structured@1' },",
       },
     ],
     tests,

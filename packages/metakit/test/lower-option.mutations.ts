@@ -112,13 +112,13 @@ export default [
     edits: [
       {
         file: rows,
-        find: '                  const fieldHold = planAt(rowAsts, [field])',
-        replace: '                  const fieldHold = Option.none()',
+        find: '                const fieldHold = planAt(rowAsts, [field])',
+        replace: '                const fieldHold = Option.none()',
       },
       {
         file: rows,
-        find: '                  const isOptField = walked?.options[1] === true',
-        replace: '                  const isOptField = false',
+        find: '                  isOptField: printed === undefined && walked?.options[1] === true,',
+        replace: '                  isOptField: false,',
       },
     ],
     tests,
@@ -139,9 +139,8 @@ export default [
     edits: [
       {
         file: held,
-        find: 'export const plainLiteral = (value: unknown, seen: Set<object> = new Set()): unknown => {\n  if (Option.isOption(value)) {',
-        replace:
-          'export const plainLiteral = (value: unknown, seen: Set<object> = new Set()): unknown => {\n  if (false && Option.isOption(value)) {',
+        find: '    isOpt = Option.isOption(value)',
+        replace: '    isOpt = false',
       },
     ],
     tests,

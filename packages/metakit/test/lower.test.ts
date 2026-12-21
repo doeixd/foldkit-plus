@@ -178,11 +178,16 @@ const walked = (table: Lowered.KeyedTable): ReadonlyArray<unknown> => {
 const plain = (value: unknown): unknown =>
   Lowered.isTable(value)
     ? walked(value)
-    : Array.isArray(value)
-      ? value.map(plain)
-      : typeof value === 'object' && value !== null
-        ? Object.fromEntries(Object.entries(value).map(([key, each]) => [key, plain(each)]))
-        : value
+    : Option.isOption(value)
+      ? Option.match(value, {
+          onNone: () => ({ _tag: 'None' }),
+          onSome: held => ({ _tag: 'Some', value: plain(held) }),
+        })
+      : Array.isArray(value)
+        ? value.map(plain)
+        : typeof value === 'object' && value !== null
+          ? Object.fromEntries(Object.entries(value).map(([key, each]) => [key, plain(each)]))
+          : value
 
 /** The two outcomes as one: the same answer, and the state given back where nothing changed. */
 const agree = (lowered: Outcome, reference: Outcome, given: unknown, at: string) => {
@@ -1255,7 +1260,7 @@ describe('what lowering cannot write as plain code is refused, naming the part',
       ],
     })
     expect(() => Compile.machine(Machine.make({ state: State, transitions: { Halve } }))).toThrow(
-      /^\[js\/metakit\.js\.lowerMachine@3\] Halve, the write to count: the operator num\.div has no lowering$/,
+      /^\[js\/metakit\.js\.lowerMachine@4\] Halve, the write to count: the operator num\.div has no lowering$/,
     )
   })
 })

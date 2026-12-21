@@ -30,7 +30,6 @@ import {
   marks,
   type Marks,
   ownNames,
-  protoOf,
   put,
   regExpText,
   same as objectIs,
@@ -294,24 +293,17 @@ export const optionSet = (held: unknown, value: unknown): unknown => {
   return objectIs(heldOf('path', option), value) ? held : toOption(value)
 }
 
-/** Host-mode `optionSet` that preserves Effect `Option` prototypes when `held` is an Effect `Option`. */
+/** Host-mode `optionSet` that constructs Effect `Option`s when updating an `Option` slot. */
 export const hostOptionSet =
   (effect: EffectOptions) =>
   (held: unknown, value: unknown): unknown => {
     const option = optionOf(held)
     if (option === undefined) return value
     if (objectIs(heldOf('path', option), value)) return held
-    if (
-      typeof held === 'object' &&
-      held !== null &&
-      (protoOf(held) === effect.someProto || protoOf(held) === effect.noneProto)
-    ) {
-      if (value === null || value === undefined) return create(effect.noneProto)
-      const out: object = create(effect.someProto)
-      put(out, 'value', value)
-      return out
-    }
-    return toOption(value)
+    if (value === null || value === undefined) return create(effect.noneProto)
+    const out: object = create(effect.someProto)
+    put(out, 'value', value)
+    return out
   }
 
 /** A `Match`'s subject as its cases name values: text made well formed; refused where it holds a NUL. */

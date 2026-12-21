@@ -372,6 +372,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'History codec confirm + temporal bundle leak fixes: changes are confined to `history*.ts`, `redactedFlow.ts`, and `temporalBfs.ts`/`temporalShrink.ts` switching to `getMachineCodecs`; solver encodings and kept proofs are unchanged',
       },
+      {
+        version: '+prove@8 1',
+        hash: '608ffbdb2406903175f58f714039f5c6b7103feaeb410187afa4353554872f69',
+        unchanged:
+          'Compile confirm fixes (F1-F6): prover reaches only shared `lowered*.ts` helpers (`machineRun`, `abstract/replay`, `transitionObserve*`, `interpreterLoad`); solver encodings and `covers`-admitted witness replays do not run lowered JS steps, so all kept proofs over `covers`-admitted inputs are unchanged',
+      },
     ],
   },
   {
@@ -584,6 +590,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '822b44e8778fc2dd9a06456919ebbd43c0b1f8d52ae2d48510699d328ccc4f76',
         unchanged:
           'can.ts confirm fixes: moving reader-option snapshotting into `readerOptions.ts` leaves lowered JavaScript output unchanged',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@3 metakit/lowered-structured@2 3',
+        hash: '03450084cbbc5c8381b5d7c78b41625ae4fb85e2d5d299f9cc293d9818e2d95d',
       },
     ],
   },

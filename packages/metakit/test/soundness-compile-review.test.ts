@@ -11,14 +11,16 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { Absent } from '../src/absent.js'
 import { checkOf } from '../src/checkOf.js'
 import * as Compile from '../src/compile.js'
+import * as J from '../src/compileJs.js'
+import { jsTarget, printModulePass } from '../src/compileJsPipeline.js'
 import { effectOptions } from '../src/effectOptions.js'
-import { Arr, Eq, Expr, Num, Path, Rec, Transition } from '../src/index.js'
+import { Arr, Eq, Expr, Num, Path, Rec, Str, Transition } from '../src/index.js'
 import * as Key from '../src/key.js'
 import * as Keyed from '../src/keyed.js'
-import { literal } from '../src/loadableWrite.js'
+import { literal, UnprintableLiteralError } from '../src/loadableWrite.js'
 import * as Lowered from '../src/lowered.js'
 import { copyChecked, copyGuide } from '../src/loweredCopy.js'
-import { putOwned } from '../src/loweredPlaces.js'
+import { ownedAt, putOwned } from '../src/loweredPlaces.js'
 import { keepsTag, variant } from '../src/loweredStep.js'
 import * as Machine from '../src/machine.js'
 import * as Node from '../src/node.js'
@@ -782,8 +784,13 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
       const sWithSome = { n: 0, opt: { _tag: 'Some' as const, value: 3 } }
       const uIn = cUndef(sWithSome, {})
       const uPr = pUndef(sWithSome, {})
-      expect(uIn.ok && uIn.state.opt).toEqual({ _tag: 'None' })
+      expect(uIn.ok).toBe(true)
+      if (uIn.ok) {
+        expect(Option.isOption(uIn.state.opt)).toBe(true)
+        expect(Option.isNone(uIn.state.opt as never)).toBe(true)
+      }
       expect(uPr.ok && uPr.state.opt).toEqual({ _tag: 'None' })
+      if (uPr.ok) expect(Option.isOption(uPr.state.opt)).toBe(false)
     })
 
     it('refuses direct undefined operands in Lowered.add and Lowered.len as ill-typed', () => {
@@ -933,11 +940,21 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
       expect(prRes.ok && Object.hasOwn(prRes.value!, 1)).toBe(false)
     })
 
-    it('throws LowerUnsupportedError from Compile.source on non-JSON literal objects', () => {
+    it('throws LowerUnsupportedError at lowering ingress and printModulePass on non-JSON literals', () => {
       for (const bad of [new Date(0), new Map(), Symbol('x')]) {
         const expr = Expr.fromNode<unknown, unknown>(Node.Lit({ value: bad }))
-        const compiled = Compile.expr(expr)
-        expect(() => Compile.source(compiled)).toThrow(LowerUnsupportedError)
+        expect(() => Compile.expr(expr)).toThrow(LowerUnsupportedError)
+        const mod: J.Module = {
+          runtime: '@doeixd/metakit/lowered',
+          imports: [],
+          constants: [['k0', J.value(bad)]],
+          exported: J.arrow([], [J.returns(J.name('k0'))]),
+        }
+        const printedRes = printModulePass.run(mod)
+        expect(Result.isFailure(printedRes)).toBe(true)
+        if (Result.isFailure(printedRes)) {
+          expect(printedRes.failure).toBeInstanceOf(LowerUnsupportedError)
+        }
       }
     })
   })
@@ -1057,6 +1074,647 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
       expect(() =>
         variant(state, ['items', '0', 'v'], ['items', '0'], '_tag', ['Open']),
       ).not.toThrow()
+    })
+  })
+
+  describe('F1: evaluation precedes holding in rows.patch, rec.make, and arr.append', () => {
+    const Sub = Schema.Struct({ k: Schema.String })
+    const SubKeyed = Arr.keyed(Sub, s => s.k)
+    const Row = Schema.Struct({ id: Schema.String, keyed: SubKeyed, n: Schema.Number })
+    const dupSub = [{ k: 'dup' }, { k: 'dup' }]
+
+    it('rows.patch reports later expression refusal (non-finite) before earlier field hold (duplicate-key)', async () => {
+      const State = Schema.Struct({ lines: Schema.Array(Row) })
+      const PatchBoth = Transition.make({
+        state: State,
+        input: Schema.Struct({ sub: Schema.Unknown, delta: Schema.Number }),
+        apply: ({ state, input }) => [
+          Transition.patchWhere(
+            state.lines,
+            row => Eq.is(row.id, 'a'),
+            row => ({
+              keyed: input.sub as never,
+              n: Num.add(row.n, input.delta),
+            }),
+          ),
+        ],
+      })
+      const compiled = Compile.transition(PatchBoth)
+      const { fn: lowered } = await printed(compiled)
+      const sHost = { lines: [{ id: 'a', keyed: Keyed.make(SubKeyed, []), n: 1 }] }
+      const sPage = { lines: [{ id: 'a', keyed: Lowered.keyed('k', []), n: 1 }] }
+
+      // Expression refusal on field 2 (`non-finite`) MUST beat hold refusal on field 1 (`duplicate-key`).
+      const inpInf = { sub: dupSub, delta: Infinity }
+      const refInf = Transition.step(PatchBoth, sHost, inpInf)
+      const inInf = compiled(sHost as never, inpInf)
+      const prInf = lowered(sPage as never, inpInf)
+      expect(Result.isFailure(refInf)).toBe(true)
+      expect(inInf.ok).toBe(false)
+      expect(prInf.ok).toBe(false)
+      if (Result.isFailure(refInf) && !inInf.ok && !prInf.ok) {
+        expect(normalizeWhy(refInf.failure.why)).toEqual({
+          _tag: 'Evaluation',
+          reason: 'non-finite',
+          at: 'num.add',
+          detail: 'an operand is Infinity',
+        })
+        expect(normalizeWhy(inInf.why)).toEqual(normalizeWhy(refInf.failure.why))
+        expect(normalizeWhy(prInf.why)).toEqual(normalizeWhy(refInf.failure.why))
+      }
+
+      // When field 2 succeeds, field 1's hold refusal (`duplicate-key`) is reported by all three.
+      const inpOk = { sub: dupSub, delta: 1 }
+      const refDup = Transition.step(PatchBoth, sHost, inpOk)
+      const inDup = compiled(sHost as never, inpOk)
+      const prDup = lowered(sPage as never, inpOk)
+      expect(Result.isFailure(refDup)).toBe(true)
+      expect(inDup.ok).toBe(false)
+      expect(prDup.ok).toBe(false)
+      if (Result.isFailure(refDup) && !inDup.ok && !prDup.ok) {
+        expect(normalizeWhy(inDup.why)).toEqual(normalizeWhy(refDup.failure.why))
+        expect(normalizeWhy(prDup.why)).toEqual(normalizeWhy(refDup.failure.why))
+      }
+    })
+
+    it('rec.make and multi-arg arr.append evaluate all field expressions before running field holds', async () => {
+      const Box = Schema.Struct({ keyed: SubKeyed, n: Schema.Number })
+      const State = Schema.Struct({
+        box: Box,
+        lines: Schema.NullOr(Schema.Array(Row)),
+      })
+      const MakeBox = Transition.make({
+        state: State,
+        input: Schema.Struct({ sub: Schema.Unknown, delta: Schema.Number }),
+        apply: ({ state, input }) => [
+          Transition.set(
+            state.box,
+            Rec.make(Box, { keyed: input.sub as never, n: Num.add(1, input.delta) }),
+          ),
+        ],
+      })
+      const AppendRow = Transition.make({
+        state: State,
+        input: Schema.Struct({ sub: Schema.Unknown, delta: Schema.Number }),
+        apply: ({ state, input }) => [
+          Transition.append(state.lines as never, {
+            id: 'b',
+            keyed: input.sub as never,
+            n: Num.add(1, input.delta),
+          }),
+        ],
+      })
+
+      const cBox = Compile.transition(MakeBox)
+      const { fn: pBox } = await printed(cBox)
+      const cApp = Compile.transition(AppendRow)
+      const { fn: pApp } = await printed(cApp)
+
+      const sHost = { box: { keyed: Keyed.make(SubKeyed, []), n: 0 }, lines: [] }
+      const sPage = { box: { keyed: Lowered.keyed('k', []), n: 0 }, lines: [] }
+      const inpInf = { sub: dupSub, delta: Infinity }
+
+      for (const [label, def, comp, pr] of [
+        ['rec.make', MakeBox, cBox, pBox],
+        ['arr.append', AppendRow, cApp, pApp],
+      ] as const) {
+        const ref = Transition.step(def, sHost, inpInf)
+        const inProc = comp(sHost as never, inpInf)
+        const prRes = pr(sPage as never, inpInf)
+        expect(Result.isFailure(ref), label).toBe(true)
+        expect(inProc.ok, label).toBe(false)
+        expect(prRes.ok, label).toBe(false)
+        if (Result.isFailure(ref) && !inProc.ok && !prRes.ok) {
+          expect(normalizeWhy(inProc.why), label).toEqual(normalizeWhy(ref.failure.why))
+          expect(normalizeWhy(prRes.why), label).toEqual(normalizeWhy(ref.failure.why))
+          expect((normalizeWhy(inProc.why) as { reason: string }).reason, label).toBe('non-finite')
+        }
+      }
+    })
+  })
+
+  describe('F2: explicit host Effect Option vs printed plain Option policy on fresh writes', () => {
+    const Nested = Schema.Struct({ label: Schema.Option(Schema.String) })
+    const KeyRow = Schema.Struct({
+      a: Schema.Int,
+      b: Schema.Int,
+      note: Schema.Option(Schema.String),
+    })
+    const KeyAB = Arr.keyed(
+      KeyRow,
+      Key.by(r => [r.a, r.b]),
+    )
+    const PatchRow = Schema.Struct({
+      id: Schema.String,
+      tag: Schema.optionalKey(Schema.Option(Schema.String)),
+    })
+    const State = Schema.Struct({
+      optKey: Schema.optionalKey(Schema.Option(Schema.Int)),
+      nested: Schema.optionalKey(Nested),
+      rows: Schema.Array(Schema.Struct({ id: Schema.String, note: Schema.Option(Schema.String) })),
+      keyed: KeyAB,
+      patchRows: Arr.keyed(PatchRow, r => r.id),
+    })
+
+    it('constructs authentic Effect Options in host mode and plain Options in printed mode across absent fields, nested records, inserts, replacements, and patches', async () => {
+      const WriteAbsent = Transition.make({
+        state: State,
+        input: Schema.Struct({ v: Schema.NullOr(Schema.Int) }),
+        apply: ({ state, input }) => [Transition.set(state.optKey, input.v)],
+      })
+      const WriteNested = Transition.make({
+        state: State,
+        input: Schema.Struct({ label: Schema.NullOr(Schema.String) }),
+        apply: ({ state, input }) => [
+          Transition.set(state.nested, Rec.make(Nested, { label: input.label })),
+        ],
+      })
+      const InsertRow = Transition.make({
+        state: State,
+        input: Schema.Struct({ note: Schema.NullOr(Schema.String) }),
+        apply: ({ state, input }) => [
+          Transition.append(state.rows, { id: 'r1', note: input.note }),
+        ],
+      })
+      const ReplaceKeyed = Transition.make({
+        state: State,
+        input: Schema.Struct({ row: Schema.Unknown }),
+        apply: ({ state, input }) => [Transition.setAt(state.keyed, 0, input.row as never)],
+      })
+      const PatchAbsent = Transition.make({
+        state: State,
+        input: Schema.Struct({ tag: Schema.NullOr(Schema.String) }),
+        apply: ({ state, input }) => [
+          Transition.patch(state.patchRows, 'p1', () => ({ tag: input.tag })),
+        ],
+      })
+
+      const M = Machine.make({
+        state: State,
+        transitions: {
+          WriteAbsent,
+          WriteNested,
+          InsertRow,
+          ReplaceKeyed,
+          PatchAbsent,
+        },
+      })
+
+      const cMachine = Compile.machine(M)
+      const { fn: pMachine } = await printed(cMachine)
+
+      const sHost: typeof State.Type = {
+        rows: [],
+        keyed: Keyed.make(KeyAB, [{ a: 1, b: 2, note: Option.none() }]),
+        patchRows: Keyed.make(
+          Arr.keyed(PatchRow, r => r.id),
+          [{ id: 'p1' }],
+        ),
+      }
+      const sPage = {
+        rows: [],
+        keyed: Keyed.make(KeyAB, [{ a: 1, b: 2, note: { _tag: 'None' } as never }]),
+        patchRows: Lowered.keyed('id', [{ id: 'p1' }]),
+      }
+
+      // 1. Fresh write of scalar 5 to absent optionalKey(Option(Int))
+      const msg1 = { _tag: 'WriteAbsent' as const, input: { v: 5 } }
+      const ref1 = Result.getOrThrow(Machine.dispatch(M, sHost, msg1))
+      const in1 = cMachine(sHost as never, msg1)
+      const pr1 = pMachine(sPage as never, msg1)
+      expect(in1.ok && pr1.ok).toBe(true)
+      if (in1.ok && pr1.ok) {
+        expect(Option.isOption(in1.state.optKey)).toBe(true)
+        expect(Option.getOrNull(in1.state.optKey as never)).toBe(5)
+        expect(Option.isOption(pr1.state.optKey)).toBe(false)
+        expect(pr1.state.optKey).toEqual({ _tag: 'Some', value: 5 })
+        expect(plain(in1.state)).toEqual(plain(ref1.state))
+        expect(plain(pr1.state)).toEqual(plain(ref1.state))
+      }
+
+      // 2. Fresh nested record via Rec.make (both Some and None)
+      for (const label of ['fresh', null] as const) {
+        const msg2 = { _tag: 'WriteNested' as const, input: { label } }
+        const ref2 = Result.getOrThrow(Machine.dispatch(M, sHost, msg2))
+        const in2 = cMachine(sHost as never, msg2)
+        const pr2 = pMachine(sPage as never, msg2)
+        expect(in2.ok && pr2.ok).toBe(true)
+        if (in2.ok && pr2.ok) {
+          expect(Option.isOption(in2.state.nested?.label)).toBe(true)
+          expect(Option.getOrNull(in2.state.nested?.label as never)).toBe(label)
+          expect(Option.isOption(pr2.state.nested?.label)).toBe(false)
+          expect(pr2.state.nested?.label).toEqual(
+            label === null ? { _tag: 'None' } : { _tag: 'Some', value: label },
+          )
+          expect(plain(in2.state)).toEqual(plain(ref2.state))
+          expect(plain(pr2.state)).toEqual(plain(ref2.state))
+        }
+      }
+
+      // 3. Fresh inserted row via Transition.append
+      const msg3 = { _tag: 'InsertRow' as const, input: { note: 'inserted' } }
+      const ref3 = Result.getOrThrow(Machine.dispatch(M, sHost, msg3))
+      const in3 = cMachine(sHost as never, msg3)
+      const pr3 = pMachine(sPage as never, msg3)
+      expect(in3.ok && pr3.ok).toBe(true)
+      if (in3.ok && pr3.ok) {
+        expect(Option.isOption(in3.state.rows[0]!.note)).toBe(true)
+        expect(Option.getOrNull(in3.state.rows[0]!.note as never)).toBe('inserted')
+        expect(Option.isOption(pr3.state.rows[0]!.note)).toBe(false)
+        expect(pr3.state.rows[0]!.note).toEqual({ _tag: 'Some', value: 'inserted' })
+        expect(plain(in3.state)).toEqual(plain(ref3.state))
+        expect(plain(pr3.state)).toEqual(plain(ref3.state))
+      }
+
+      // 4. Fresh replacement row via Transition.setAt on Key.by
+      const msg4 = {
+        _tag: 'ReplaceKeyed' as const,
+        input: { row: { a: 1, b: 2, note: 'replaced' } },
+      }
+      const ref4 = Result.getOrThrow(Machine.dispatch(M, sHost, msg4))
+      const in4 = cMachine(sHost as never, msg4)
+      const pr4 = pMachine(sPage as never, msg4)
+      expect(in4.ok && pr4.ok).toBe(true)
+      if (in4.ok && pr4.ok) {
+        expect(Option.isOption(in4.state.keyed.toArray()[0]!.note)).toBe(true)
+        expect(Option.getOrNull(in4.state.keyed.toArray()[0]!.note as never)).toBe('replaced')
+        expect(Option.isOption(pr4.state.keyed.toArray()[0]!.note)).toBe(false)
+        expect(pr4.state.keyed.toArray()[0]!.note).toEqual({ _tag: 'Some', value: 'replaced' })
+        expect(plain(in4.state)).toEqual(plain(ref4.state))
+        expect(plain(pr4.state)).toEqual(plain(ref4.state))
+      }
+
+      // 5. Fresh patch on absent optionalKey(Option) inside keyed row
+      const msg5 = { _tag: 'PatchAbsent' as const, input: { tag: 'patched' } }
+      const ref5 = Result.getOrThrow(Machine.dispatch(M, sHost, msg5))
+      const in5 = cMachine(sHost as never, msg5)
+      const pr5 = pMachine(sPage as never, msg5)
+      expect(in5.ok && pr5.ok).toBe(true)
+      if (in5.ok && pr5.ok) {
+        expect(Option.isOption(in5.state.patchRows.toArray()[0]!.tag)).toBe(true)
+        expect(Option.getOrNull(in5.state.patchRows.toArray()[0]!.tag as never)).toBe('patched')
+        expect(Option.isOption(pr5.state.patchRows.toArray()[0]!.tag)).toBe(false)
+        expect(pr5.state.patchRows.toArray()[0]!.tag).toEqual({ _tag: 'Some', value: 'patched' })
+        expect(plain(in5.state)).toEqual(plain(ref5.state))
+        expect(plain(pr5.state)).toEqual(plain(ref5.state))
+      }
+
+      // 6. Fresh Compile.expr Rec.make and Arr.append (direct `toOption` without outer write hold)
+      const makeNestedExpr = Expr.in(
+        { input: Schema.Struct({ label: Schema.NullOr(Schema.String) }) },
+        ({ input }) => Rec.make(Nested, { label: input.label }),
+      )
+      const cExpr = Compile.expr(makeNestedExpr)
+      const { fn: pExpr } = await printed(cExpr)
+      for (const label of ['direct', null] as const) {
+        const env = { input: { label } }
+        const refVal = evalNode(makeNestedExpr.node, env) as { readonly label: unknown }
+        const inVal = cExpr(env)
+        const prVal = pExpr(env)
+        expect(inVal.ok && prVal.ok).toBe(true)
+        if (inVal.ok && prVal.ok) {
+          expect(Option.isOption(refVal.label)).toBe(true)
+          expect(Option.isOption(inVal.value?.label)).toBe(true)
+          expect(Option.getOrNull(inVal.value?.label as never)).toBe(label)
+          expect(Option.isOption(prVal.value?.label)).toBe(false)
+          expect(prVal.value?.label).toEqual(
+            label === null ? { _tag: 'None' } : { _tag: 'Some', value: label },
+          )
+        }
+      }
+
+      const appendRowExpr = Expr.fromNode<
+        { readonly state: typeof State.Type; readonly input: { readonly note: string | null } },
+        ReadonlyArray<{ readonly id: string; readonly note: unknown }>
+      >(InsertRow.writes[0]!.value.node)
+      const cAppExpr = Compile.expr(appendRowExpr)
+      const { fn: pAppExpr } = await printed(cAppExpr)
+      for (const note of ['via-toOption', null] as const) {
+        const env = { state: sHost, input: { note } }
+        const refRows = evalNode(appendRowExpr.node, env) as ReadonlyArray<{
+          readonly note: unknown
+        }>
+        const inRows = cAppExpr(env as never)
+        const prRows = pAppExpr({ state: sPage, input: { note } } as never)
+        expect(inRows.ok && prRows.ok).toBe(true)
+        if (inRows.ok && prRows.ok) {
+          expect(Option.isOption(refRows[0]!.note)).toBe(true)
+          expect(Option.isOption(inRows.value![0]!.note)).toBe(true)
+          expect(Option.getOrNull(inRows.value![0]!.note as never)).toBe(note)
+          expect(Option.isOption(prRows.value![0]!.note)).toBe(false)
+          expect(prRows.value![0]!.note).toEqual(
+            note === null ? { _tag: 'None' } : { _tag: 'Some', value: note },
+          )
+        }
+      }
+    })
+  })
+
+  describe('F3: putOwned preserves KeyedTable semantics and read-after-write agreement', () => {
+    it('reconstructs KeyedTable on row and nested field writes and agrees with ownedAt and toArray', () => {
+      const RowSchema = Schema.Struct({ id: Schema.String, n: Schema.Int })
+      const ListSchema = Arr.keyed(RowSchema, r => r.id)
+      const RootSchema = Schema.Struct({ items: ListSchema })
+      const rootCheck = Option.getOrThrow(portableCheck(checkOf(RootSchema)))
+      const rowCheck = Option.getOrThrow(portableCheck(checkOf(RowSchema)))
+      const owners = [
+        [rootCheck, [] as const],
+        [rowCheck, ['items', '0'] as const],
+      ] as const
+
+      // 1. Direct row replacement on lowered KeyedTable
+      const table = Lowered.keyed('id', [{ id: 'x', n: 1 }])
+      const replaced = putOwned(['0'], table, { id: 'x', n: 2 }) as Lowered.KeyedTable<
+        { readonly id: string; readonly n: number },
+        'id'
+      >
+      expect(Lowered.isTable(replaced)).toBe(true)
+      expect(typeof replaced.toArray).toBe('function')
+      expect(replaced.toArray()).toEqual([{ id: 'x', n: 2 }])
+      expect(Lowered.rowOf(replaced, 'x')).toEqual({ id: 'x', n: 2 })
+      expect(ownedAt([[rowCheck, ['0']]], 0, replaced)).toEqual({ value: { id: 'x', n: 2 } })
+
+      // 2. Nested field write through carried owner pipeline
+      const state = { items: table }
+      const updated = putOwned(['items', '0', 'n'], state, 7, 0, owners, 1) as {
+        readonly items: Lowered.KeyedTable<{ readonly id: string; readonly n: number }, 'id'>
+      }
+      expect(Lowered.isTable(updated.items)).toBe(true)
+      expect(updated.items.toArray()).toEqual([{ id: 'x', n: 7 }])
+      expect(ownedAt(owners, 1, updated)).toEqual({ value: { id: 'x', n: 7 } })
+
+      // 3. KeyedTable inside Option ancestor and Option inside KeyedTable row
+      const wrapped = { items: { _tag: 'Some' as const, value: table } }
+      const wrappedNext = putOwned(['items', '0', 'n'], wrapped, 9) as {
+        readonly items: { readonly _tag: 'Some'; readonly value: Lowered.KeyedTable }
+      }
+      expect(Lowered.isTable(wrappedNext.items.value)).toBe(true)
+      expect(wrappedNext.items.value.toArray()).toEqual([{ id: 'x', n: 9 }])
+
+      const optTable = Lowered.keyed('id', [
+        { id: 'x', box: { _tag: 'Some' as const, value: { n: 1 } } },
+      ])
+      const optNext = putOwned(['0', 'box', 'n'], optTable, 4) as Lowered.KeyedTable
+      expect(Lowered.isTable(optNext)).toBe(true)
+      expect(optNext.toArray()).toEqual([{ id: 'x', box: { _tag: 'Some', value: { n: 4 } } }])
+
+      // 4. Key-changing replacement updates table index
+      const rekeyed = putOwned(['0', 'id'], table, 'y') as Lowered.KeyedTable<
+        { readonly id: string; readonly n: number },
+        'id'
+      >
+      expect(Lowered.isTable(rekeyed)).toBe(true)
+      expect(Lowered.rowOf(rekeyed, 'y')).toEqual({ id: 'y', n: 1 })
+      expect(Lowered.rowOf(rekeyed, 'x')).toBeNull()
+
+      // 5. Through Lowered.written with a carried owner inside a KeyedTable
+      const writtenRes = Lowered.written(owners, undefined, state, [['items']])
+      expect(writtenRes.ok).toBe(true)
+      if (writtenRes.ok) {
+        const nextState = writtenRes.state as { readonly items: Lowered.KeyedTable }
+        expect(Lowered.isTable(nextState.items)).toBe(true)
+        expect(nextState.items.toArray()).toEqual([{ id: 'x', n: 1 }])
+        expect(ownedAt(owners, 1, nextState)).toEqual({ value: { id: 'x', n: 1 } })
+      }
+    })
+  })
+
+  describe('F4: prototype tampering after initialization does not alter operand or index validation', () => {
+    it('resists Array.prototype and Number static tampering across arithmetic, text, move, and setAt', async () => {
+      const Row = Schema.Struct({ a: Schema.Int, b: Schema.Int })
+      const KeyAB = Arr.keyed(
+        Row,
+        Key.by(r => [r.a, r.b]),
+      )
+      const State = Schema.Struct({
+        n: Schema.Number,
+        len: Schema.Int,
+        lines: KeyAB,
+      })
+      const Add = Transition.make({
+        state: State,
+        input: Schema.Struct({ x: Schema.Unknown, y: Schema.Unknown }),
+        apply: ({ state, input }) => [
+          Transition.set(state.n, Num.add(input.x as never, input.y as never)),
+        ],
+      })
+      const TextLen = Transition.make({
+        state: State,
+        input: Schema.Struct({ s: Schema.Unknown }),
+        apply: ({ state, input }) => [Transition.set(state.len, Str.len(input.s as never))],
+      })
+      const Move = Transition.make({
+        state: State,
+        input: Schema.Struct({ idx: Schema.Unknown }),
+        apply: ({ state, input }) => [
+          Transition.move(state.lines, [1, 2] as never, input.idx as never),
+        ],
+      })
+      const SetAt = Transition.make({
+        state: State,
+        input: Schema.Struct({ idx: Schema.Unknown }),
+        apply: ({ state, input }) => [
+          Transition.setAt(state.lines, input.idx as never, { a: 1, b: 2 }),
+        ],
+      })
+
+      const cAdd = Compile.transition(Add)
+      const { fn: pAdd } = await printed(cAdd)
+      const cLen = Compile.transition(TextLen)
+      const { fn: pLen } = await printed(cLen)
+      const cMove = Compile.transition(Move)
+      const { fn: pMove } = await printed(cMove)
+      const cSet = Compile.transition(SetAt)
+      const { fn: pSet } = await printed(cSet)
+
+      const s0 = { n: 0, len: 0, lines: Keyed.make(KeyAB, [{ a: 1, b: 2 }]) }
+
+      const origFindIndex = Array.prototype.findIndex
+      const origIncludes = Array.prototype.includes
+      const origIsFinite = Number.isFinite
+      const origIsInteger = Number.isInteger
+      const origIsSafeInteger = Number.isSafeInteger
+
+      try {
+        Array.prototype.findIndex = () => -1
+        Array.prototype.includes = () => false
+        Number.isFinite = () => true
+        Number.isInteger = () => true
+        Number.isSafeInteger = () => true
+
+        // 1. Num.add('x', 2) must refuse ill-typed (not return 'x2')
+        const inAddBad = cAdd(s0, { x: 'x', y: 2 })
+        const prAddBad = pAdd(s0, { x: 'x', y: 2 })
+        expect(inAddBad.ok).toBe(false)
+        expect(prAddBad.ok).toBe(false)
+        if (!inAddBad.ok && !prAddBad.ok) {
+          expect(normalizeWhy(inAddBad.why)).toEqual({
+            _tag: 'Evaluation',
+            reason: 'ill-typed',
+            at: 'num.add',
+            detail: 'expected a number, got string',
+          })
+          expect(normalizeWhy(prAddBad.why)).toEqual(normalizeWhy(inAddBad.why))
+        }
+
+        // 2. Num.add(Infinity, 1) -> non-finite; MAX_SAFE_INTEGER + 1 -> unsafe-integer
+        const inInf = cAdd(s0, { x: Infinity, y: 1 })
+        const prInf = pAdd(s0, { x: Infinity, y: 1 })
+        expect(!inInf.ok && (normalizeWhy(inInf.why) as { reason: string }).reason).toBe(
+          'non-finite',
+        )
+        expect(!prInf.ok && normalizeWhy(prInf.why)).toEqual(!inInf.ok && normalizeWhy(inInf.why))
+
+        const inUnsafe = cAdd(s0, { x: Number.MAX_SAFE_INTEGER, y: 1 })
+        const prUnsafe = pAdd(s0, { x: Number.MAX_SAFE_INTEGER, y: 1 })
+        expect(!inUnsafe.ok && (normalizeWhy(inUnsafe.why) as { reason: string }).reason).toBe(
+          'unsafe-integer',
+        )
+        expect(!prUnsafe.ok && normalizeWhy(prUnsafe.why)).toEqual(
+          !inUnsafe.ok && normalizeWhy(inUnsafe.why),
+        )
+
+        // 3. Str.len(123) -> ill-typed
+        const inLen = cLen(s0, { s: 123 })
+        const prLen = pLen(s0, { s: 123 })
+        expect(!inLen.ok && (normalizeWhy(inLen.why) as { reason: string }).reason).toBe(
+          'ill-typed',
+        )
+        expect(!prLen.ok && normalizeWhy(prLen.why)).toEqual(!inLen.ok && normalizeWhy(inLen.why))
+
+        // 4. Structured move & setAt index validation resists Number static tampering
+        for (const [idx, expectedReason] of [
+          [Infinity, 'non-finite'],
+          [1.5, 'ill-typed'],
+          [Number.MAX_SAFE_INTEGER + 1, 'unsafe-integer'],
+        ] as const) {
+          const inM = cMove(s0, { idx })
+          const prM = pMove(s0, { idx })
+          expect(!inM.ok && (normalizeWhy(inM.why) as { reason: string }).reason).toBe(
+            expectedReason,
+          )
+          expect(!prM.ok && normalizeWhy(prM.why)).toEqual(!inM.ok && normalizeWhy(inM.why))
+
+          const inS = cSet(s0, { idx })
+          const prS = pSet(s0, { idx })
+          expect(!inS.ok && (normalizeWhy(inS.why) as { reason: string }).reason).toBe(
+            expectedReason,
+          )
+          expect(!prS.ok && normalizeWhy(prS.why)).toEqual(!inS.ok && normalizeWhy(inS.why))
+        }
+      } finally {
+        Array.prototype.findIndex = origFindIndex
+        Array.prototype.includes = origIncludes
+        Number.isFinite = origIsFinite
+        Number.isInteger = origIsInteger
+        Number.isSafeInteger = origIsSafeInteger
+      }
+    })
+  })
+
+  describe('F5: read-once validated literal snapshot at ingress and cycle/accessor refusal', () => {
+    it('snapshots proxy literals once at ingress and insulates both host and printed execution from later mutations', async () => {
+      let getCalls = 0
+      const descCalls = new Map<PropertyKey, number>()
+      const backing = { a: 1, b: [10, 20] }
+      const proxy = new Proxy(backing, {
+        get(target, prop, receiver) {
+          getCalls++
+          return Reflect.get(target, prop, receiver)
+        },
+        getOwnPropertyDescriptor(target, prop) {
+          descCalls.set(prop, (descCalls.get(prop) ?? 0) + 1)
+          return Reflect.getOwnPropertyDescriptor(target, prop)
+        },
+      })
+
+      const litExpr = Expr.fromNode<
+        unknown,
+        { readonly a: number; readonly b: ReadonlyArray<number> }
+      >(Node.Lit({ value: proxy }))
+      const compiled = Compile.expr(litExpr)
+      const { fn: lowered } = await printed(compiled)
+
+      // Mutate caller backing after lowering: neither host nor printed execution may observe it.
+      backing.a = 999
+      backing.b[0] = 999
+
+      expect(getCalls).toBe(0)
+      expect(descCalls.get('a')).toBe(1)
+      expect(descCalls.get('b')).toBe(1)
+      expect(compiled({})).toEqual({ ok: true, value: { a: 1, b: [10, 20] } })
+      expect(lowered({})).toEqual({ ok: true, value: { a: 1, b: [10, 20] } })
+    })
+
+    it('refuses cyclic and accessor-backed literals at lowering ingress and in loadableWrite.literal without invoking getters', () => {
+      const cyclicObj: Record<string, unknown> = {}
+      cyclicObj['self'] = cyclicObj
+      const cyclicArr: Array<unknown> = []
+      cyclicArr.push(cyclicArr)
+
+      for (const bad of [cyclicObj, cyclicArr]) {
+        const expr = Expr.fromNode<unknown, unknown>(Node.Lit({ value: bad }))
+        expect(() => Compile.expr(expr)).toThrow(LowerUnsupportedError)
+        expect(() => literal(bad)).toThrow(UnprintableLiteralError)
+      }
+
+      let getterCalls = 0
+      const accObj = Object.defineProperty({}, 'x', {
+        enumerable: true,
+        get() {
+          getterCalls++
+          return 1
+        },
+      })
+      const accArr = Object.defineProperty([], '0', {
+        enumerable: true,
+        get() {
+          getterCalls++
+          return 1
+        },
+      })
+      const accOpt = Object.create(Object.getPrototypeOf(Option.some(0))) as object
+      Object.defineProperty(accOpt, 'value', {
+        enumerable: true,
+        get() {
+          getterCalls++
+          return 1
+        },
+      })
+
+      for (const bad of [accObj, accArr, accOpt]) {
+        const expr = Expr.fromNode<unknown, unknown>(Node.Lit({ value: bad }))
+        expect(() => Compile.expr(expr)).toThrow(LowerUnsupportedError)
+      }
+      expect(() => literal(accObj)).toThrow(UnprintableLiteralError)
+      expect(() => literal(accArr)).toThrow(UnprintableLiteralError)
+      expect(getterCalls).toBe(0)
+    })
+  })
+
+  describe('F6: loweredOps.record narrowing predicate and lowered-structured@2 contract', () => {
+    it('declares metakit/lowered-structured@2 on jsTarget and validates record field specs safely', () => {
+      expect(jsTarget.runtime).toContainEqual({
+        entry: '@doeixd/metakit/lowered/structured',
+        contract: 'metakit/lowered-structured@2',
+      })
+
+      const built = Lowered.record(
+        [
+          ['__proto__', false],
+          ['opt', false, true],
+          ['keep', false, false],
+        ],
+        { a: 1 },
+        null,
+        null,
+      ) as Record<string, unknown>
+      expect(Object.getPrototypeOf(built)).toBe(Object.prototype)
+      expect(Object.hasOwn(built, '__proto__')).toBe(true)
+      expect(Object.hasOwn(built, 'opt')).toBe(false)
+      expect(built['keep']).toBeNull()
+
+      expect(() => Lowered.record([['a', false, 'bad']], 1)).toThrow(Lowered.Refusal)
     })
   })
 })

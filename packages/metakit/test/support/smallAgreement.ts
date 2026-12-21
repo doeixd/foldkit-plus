@@ -207,3 +207,39 @@ export const expectAgreement = (
   for (const reader of readers)
     expect(result.answers.get(reader) ?? 0, `${reader} answered nothing`).toBeGreaterThan(0)
 }
+
+/**
+ * Replaces Effect `Option`s inside a runtime test value with their plain JSON
+ * tagged form (`{ _tag: 'None' } | { _tag: 'Some', value }`) while leaving
+ * non-plain held values (`Set`, `KeyedTable`, `Date`, etc.) untouched and
+ * preserving object identity when no `Option` is converted.
+ */
+export const toHeldOptions = (value: unknown, seen: Set<object> = new Set()): unknown => {
+  if (Option.isOption(value)) {
+    return Option.match(value, {
+      onNone: () => ({ _tag: 'None' }),
+      onSome: inner => ({ _tag: 'Some', value: toHeldOptions(inner, seen) }),
+    })
+  }
+  if (value === null || typeof value !== 'object' || seen.has(value)) return value
+  seen.add(value)
+  if (Array.isArray(value)) {
+    let out: Array<unknown> | undefined
+    for (let i = 0; i < value.length; i++) {
+      if (!Object.hasOwn(value, i)) continue
+      const next = toHeldOptions(value[i], seen)
+      if (next !== value[i] && out === undefined) out = value.slice()
+      if (out !== undefined) out[i] = next
+    }
+    return out ?? value
+  }
+  const proto: unknown = Object.getPrototypeOf(value)
+  if (proto !== Object.prototype && proto !== null) return value
+  let out: Record<string, unknown> | undefined
+  for (const [k, v] of Object.entries(value)) {
+    const next = toHeldOptions(v, seen)
+    if (next !== v && out === undefined) out = { ...value }
+    if (out !== undefined) out[k] = next
+  }
+  return out ?? value
+}

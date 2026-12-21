@@ -107,7 +107,7 @@ export default [
   edit(
     'H6: compileNode fails to lower Lit(Absent) to runtime ABSENT',
     '../src/compileNode.ts',
-    "      if (value === Absent) return use(scope.unit, 'ABSENT')",
+    "      if (lit.value === Absent) return use(scope.unit, 'ABSENT')",
     '',
   ),
   edit(

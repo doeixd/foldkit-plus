@@ -40,7 +40,6 @@ import * as Interpreter from '@doeixd/metakit/interpreter'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Sql from '@doeixd/metakit/sql'
 import { covers } from '../../src/abstract/replay.js'
-import { plainLiteral } from '../../src/compileHeld.js'
 import { sameAnswer } from '../../src/ops/sameAnswer.js'
 import { optionInner, root } from '../../src/path.js'
 import { unflatten } from './crossReaders.js'
@@ -51,6 +50,7 @@ import {
   compare,
   expectAgreement,
   tally,
+  toHeldOptions,
   type Answer,
   type Known,
   type Scope,
@@ -506,12 +506,12 @@ const askFamily = async (
           )
 
       // A page holds an `Option` only where its Schema declares one.
-      if (Result.isSuccess(compiled) && (plainLiteral(env) === env || inside))
+      if (Result.isSuccess(compiled) && (toHeldOptions(env) === env || inside))
         found(
           'Compile.expr',
           env,
-          Node.isRefusal(want) ? want : plainLiteral(want),
-          answered(() => value(fromCompiled(compiled.success(plainLiteral(env))))),
+          Node.isRefusal(want) ? want : toHeldOptions(want),
+          answered(() => value(fromCompiled(compiled.success(toHeldOptions(env))))),
         )
       else if (Result.isSuccess(compiled)) bump(result.declines, 'Compile.expr')
 

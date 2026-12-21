@@ -183,8 +183,8 @@ export default [
     edits: [
       {
         file: ops,
-        find: '    const value = screened(id, operand)\n',
-        replace: '    const value = operand\n',
+        find: '    const value = screened(id, values[i])\n',
+        replace: '    const value = values[i]\n',
       },
     ],
     tests,
@@ -194,8 +194,8 @@ export default [
     edits: [
       {
         file: ops,
-        find: 'if (Number.isNaN(screened(id, value))) throw unordered(id)',
-        replace: 'if (Number.isNaN(value)) throw unordered(id)',
+        find: 'if (objectIs(screened(id, a), NaN) || objectIs(screened(id, b), NaN)) throw unordered(id)',
+        replace: 'if (objectIs(a, NaN) || objectIs(b, NaN)) throw unordered(id)',
       },
     ],
     tests,

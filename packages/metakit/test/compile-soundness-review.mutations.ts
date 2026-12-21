@@ -14,11 +14,11 @@ export default [
     edits: [
       {
         file: loweredOps,
-        find: `  const other = args.findIndex(arg => arg !== null && typeof arg !== 'boolean')
+        find: `  const other = indexWhere(args, arg => arg !== null && typeof arg !== 'boolean')
   if (other >= 0) throw ill(id, 'a boolean', args[other])
-  if (args.includes(decided)) return decided`,
-        replace: `  if (args.includes(decided)) return decided
-  const other = args.findIndex(arg => arg !== null && typeof arg !== 'boolean')
+  if (includes(args, decided)) return decided`,
+        replace: `  if (includes(args, decided)) return decided
+  const other = indexWhere(args, arg => arg !== null && typeof arg !== 'boolean')
   if (other >= 0) throw ill(id, 'a boolean', args[other])`,
       },
     ],
@@ -30,8 +30,8 @@ export default [
       {
         file: loweredOps,
         find: `  screenEquality('eq.in', [needle])
-  if (!Array.isArray(haystack)) throw ill('eq.in', 'an array of candidates', haystack)`,
-        replace: `  if (!Array.isArray(haystack)) throw ill('eq.in', 'an array of candidates', haystack)
+  if (!isArray(haystack)) throw ill('eq.in', 'an array of candidates', haystack)`,
+        replace: `  if (!isArray(haystack)) throw ill('eq.in', 'an array of candidates', haystack)
   screenEquality('eq.in', [needle])`,
       },
     ],
