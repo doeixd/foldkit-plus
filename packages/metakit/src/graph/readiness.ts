@@ -7,10 +7,12 @@
 import { Option, Redacted, Result, type SchemaAST } from 'effect'
 import { ARRAY_INDEX, residualizeNode } from '../build.js'
 import * as Expr from '../expr.js'
+import { effectOption } from '../loweredOption.js'
 import * as Node from '../node.js'
 import type { LowerUnsupportedError } from '../passes/error.js'
 import * as Path from '../path.js'
 import { readForms } from '../pathSchema.js'
+import { put } from '../platform.js'
 import { defaultRowPrefix, literal, lowerPredicate, type Sql } from '../sqlLowering.js'
 import { matchSqlPiece, pieces, unsupportedError } from '../sqlPieces.js'
 import { columnNames, PARAMETER_LIMIT } from '../sqlRender.js'
@@ -20,25 +22,98 @@ import { minimizePaths } from './match.js'
 
 const pathKey = (segments: ReadonlyArray<string>): string => JSON.stringify(segments)
 
+/**
+ * A copy of what a partial environment holds, each part read once and no
+ * accessor run, or none where the value cannot be read. A record's field that
+ * cannot be read is left out, as one not yet known; any other value (a list, a
+ * `Set`, a `Map`, an `Option`, a keyed list) is unknown where a part of it is.
+ */
+const readPartial = (
+  value: unknown,
+  seen = new Map<object, Option.Option<unknown>>(),
+): Option.Option<unknown> => {
+  if (value === null || typeof value !== 'object') return Option.some(value)
+  const known = seen.get(value)
+  if (known !== undefined) return known
+  // Until it is read, a value that holds itself holds an unknown.
+  seen.set(value, Option.none())
+  const read = Option.flatten(
+    Result.getSuccess(Result.try(() => partialParts(value, part => readPartial(part, seen)))),
+  )
+  seen.set(value, read)
+  return read
+}
+
+const partialParts = (
+  value: object,
+  read: (part: unknown) => Option.Option<unknown>,
+): Option.Option<unknown> => {
+  if (Redacted.isRedacted(value)) return Option.map(read(Redacted.value(value)), Redacted.make)
+  const option = effectOption(value)
+  if (option?.read === 'accessor') return Option.none()
+  if (option?.read === 'none') return Option.some(value)
+  if (option !== undefined) return Option.map(read(option.held), Option.some)
+  if (Path.isHeldList(value)) {
+    return Option.flatMap(Option.all(value.toArray().map(read)), rows => {
+      const rebuilt = value.rebuild(rows)
+      return Node.isRefusal(rebuilt) ? Option.none() : Option.some(rebuilt)
+    })
+  }
+  if (value instanceof Set)
+    return Option.map(Option.all([...value].map(read)), parts => new Set(parts))
+  if (value instanceof Map)
+    return Option.map(
+      Option.all([...value].map(([key, held]) => Option.all([read(key), read(held)]))),
+      entries => new Map(entries),
+    )
+  const list = Array.isArray(value)
+  const proto: unknown = Object.getPrototypeOf(value)
+  // Any other instance is read by its own methods, as evaluation reads it.
+  if (proto !== (list ? Array.prototype : Object.prototype) && (list || proto !== null))
+    return Option.some(value)
+  const out: Record<string, unknown> = list
+    ? Object.assign([], { length: value.length })
+    : Object.create(null)
+  for (const key of Object.keys(value)) {
+    const field = Object.getOwnPropertyDescriptor(value, key)
+    const part: Option.Option<unknown> =
+      field !== undefined && Object.hasOwn(field, 'value') ? read(field.value) : Option.none()
+    if (Option.isSome(part)) put(out, key, part.value)
+    // A list says where each element is, so one it cannot read leaves the list unknown.
+    else if (list) return Option.none()
+  }
+  return Option.some(out)
+}
+
 const containsSymbol = (value: unknown, seen = new Set<unknown>()): boolean => {
   if (typeof value === 'symbol') return true
   if (typeof value !== 'object' || value === null || seen.has(value)) return false
   seen.add(value)
-  const unwrapped = Path.readable(value)
-  if (!Object.is(unwrapped, value)) return containsSymbol(unwrapped, seen)
-  if (Redacted.isRedacted(value)) return containsSymbol(Redacted.value(value), seen)
-  if (Path.isHeldList(value)) return value.toArray().some(each => containsSymbol(each, seen))
-  if (value instanceof Set) {
-    for (const each of value) if (containsSymbol(each, seen)) return true
-    return false
-  }
-  if (value instanceof Map) {
-    for (const [k, v] of value) {
-      if (containsSymbol(k, seen) || containsSymbol(v, seen)) return true
+  try {
+    const unwrapped = Path.readable(value)
+    if (!Object.is(unwrapped, value)) return containsSymbol(unwrapped, seen)
+    if (Redacted.isRedacted(value)) return containsSymbol(Redacted.value(value), seen)
+    if (Path.isHeldList(value)) return value.toArray().some(each => containsSymbol(each, seen))
+    if (value instanceof Set) {
+      for (const each of value) if (containsSymbol(each, seen)) return true
+      return false
+    }
+    if (value instanceof Map) {
+      for (const [k, v] of value) {
+        if (containsSymbol(k, seen) || containsSymbol(v, seen)) return true
+      }
+      return false
+    }
+    for (const key of Object.keys(value)) {
+      const desc = Object.getOwnPropertyDescriptor(value, key)
+      if (desc !== undefined && Object.hasOwn(desc, 'value') && containsSymbol(desc.value, seen)) {
+        return true
+      }
     }
     return false
+  } catch {
+    return false
   }
-  return Object.values(value).some(each => containsSymbol(each, seen))
 }
 
 const collectPathAsts = (root: Node.Node): ReadonlyMap<string, SchemaAST.AST> => {
@@ -263,7 +338,7 @@ export type QueryReadiness<Env, A> =
  */
 export const queryReadiness = <Env, A>(
   expr: Expr.Expr<Env, A>,
-  partialEnv: NoInfer<Expr.PartialEnv<Env>>,
+  givenEnv: NoInfer<Expr.PartialEnv<Env>>,
   options?: {
     readonly rowPrefix?: Path.AnyPath
     /** The selected backend's preparation, called after all parameters are bound. */
@@ -272,7 +347,11 @@ export const queryReadiness = <Env, A>(
     ) => Result.Result<unknown, LowerUnsupportedError>
   },
 ): QueryReadiness<Env, A> => {
-  const rowPrefix = options?.rowPrefix ?? defaultRowPrefix
+  const { rowPrefix = defaultRowPrefix, prepare } = options ?? {}
+  // cast: the copy holds the readable parts of the partial environment, itself one
+  const partialEnv = Option.getOrElse(readPartial(givenEnv), () => ({})) as NoInfer<
+    Expr.PartialEnv<Env>
+  >
   if (typeof partialEnv === 'object' && partialEnv !== null) {
     const symbolEntry = Object.entries(partialEnv).find(([, value]) => containsSymbol(value))
     if (symbolEntry !== undefined) {
@@ -306,12 +385,12 @@ export const queryReadiness = <Env, A>(
     return { ready: false, missing: Option.some(missing), unsupported: Option.none(), residual }
   }
   const prepared =
-    options?.prepare === undefined
+    prepare === undefined
       ? Result.flatMap(
           lowerPredicate(residual.node, { dialect: 'postgres', rowPrefix }, 'toWhere'),
           checkStructural,
         )
-      : options.prepare(residual)
+      : prepare(residual)
   return Result.match(prepared, {
     onSuccess: (): QueryReadiness<Env, A> => ({ ready: true, residual }),
     onFailure: error => ({

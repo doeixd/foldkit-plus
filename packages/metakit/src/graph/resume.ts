@@ -1,5 +1,5 @@
 /** Server-only planning over trusted definitions and a decoded state at one cut. */
-import { Data, Option, Result, type Schema } from 'effect'
+import { Data, Option, Result, SchemaAST, type Schema } from 'effect'
 import * as Expr from '../expr.js'
 import { ofState, readPaths, readsAt, Root, writePaths } from '../footprint.js'
 import { analyze } from '../graph.js'
@@ -9,10 +9,12 @@ import { wrap } from '../ops/core.js'
 import type { Path } from '../path.js'
 import type { Policy, PolicyEnv, RuleOf } from '../policy.js'
 import { allow } from '../policyRun.js'
+import { copying, isStop } from '../stateCopy.js'
+import { copyUnder } from '../stateCopyForms.js'
 import * as Transition from '../transition.js'
 import { minimizePaths, pathsOverlap } from './match.js'
 import { checkUnits, projectSchema } from './projection.js'
-import { reachable, type Arms, type Sources } from './reachable.js'
+import { listOnce, reachable, type Arms, type Sources } from './reachable.js'
 import { contains, project, storagePaths, type Paths, type Segments } from './slice.js'
 
 export class PrivateOperand extends Data.TaggedError('PrivateOperand')<{
@@ -112,6 +114,21 @@ const needs = (arm: unknown) => {
   }
 }
 
+/** A frozen copy of `value`, read once under `schema` with no accessor run; throws where it cannot be read. */
+const readOnce = <A>(
+  schema: Schema.Codec<A, unknown, unknown, unknown>,
+  value: A,
+  who: string,
+): A => {
+  const copy = copyUnder(SchemaAST.toType(schema.ast), value, undefined, copying())
+  if (isStop<PropertyKey>(copy))
+    throw new Error(
+      `resume: the ${who} is not readable: ${copy.kind ?? 'it holds an accessor or a property its Schema does not read'}`,
+    )
+  // cast: `copyUnder` gives what it read of an `A`, or the `Stop` refused above
+  return copy as A
+}
+
 type Rules<S, P> = Readonly<Record<string, Expr.Expr<PolicyEnv<S, P>, boolean>>>
 
 /**
@@ -122,7 +139,7 @@ type Rules<S, P> = Readonly<Record<string, Expr.Expr<PolicyEnv<S, P>, boolean>>>
  */
 export const resume = <S, T extends Arms, P, R extends Rules<S, P>>(
   machine: Machine<S, T>,
-  state: NoInfer<S>,
+  givenState: NoInfer<S>,
   options: Sources<NoInfer<T>> & {
     readonly policy: Policy<NoInfer<S>, P, R>
     readonly principal: NoInfer<P>
@@ -133,18 +150,39 @@ export const resume = <S, T extends Arms, P, R extends Rules<S, P>>(
     readonly bindings: Readonly<Record<string, Expr.Expr<NoInfer<S>, unknown>>>
   },
 ): Result.Result<ResumePlan<S>, PrivateOperand> => {
-  const { policy, principal, grants, bindings } = options
+  const {
+    policy,
+    principal: givenPrincipal,
+    grants: givenGrants,
+    bindings: givenBindings,
+  } = options
+  const { messages, replies } = options
+  // An absent source means unknown, so it is left out, not given as undefined.
+  const sources: Sources<NoInfer<T>> = {
+    ...(messages === undefined ? {} : { messages }),
+    ...(replies === undefined ? {} : { replies }),
+  }
   if (policy.rowSchema !== machine.stateSchema)
     throw new Error('resume: build the policy over the machine state Schema')
   // A residual's literals may be private values; only its builder knows which.
-  for (const [id, binding] of Object.entries(bindings))
+  const bindings: Record<string, Expr.Expr<NoInfer<S>, unknown>> = Object.create(null)
+  for (const id of Object.keys(givenBindings)) {
+    const read = Object.getOwnPropertyDescriptor(givenBindings, id)
+    if (read === undefined || !Object.hasOwn(read, 'value'))
+      throw new Error(`resume: binding "${id}" must be an own data property`)
+    const binding: Expr.Expr<NoInfer<S>, unknown> = read.value
     if (Expr.isSpecialized(binding))
       throw new Error(
         `resume: binding "${id}" holds a specialized term; give its original definition`,
       )
+    bindings[id] = binding
+  }
+  // What the grants are decided on is what the plan returns: one copy of each, read once.
+  const state = readOnce(machine.stateSchema, givenState, 'state')
+  const principal = readOnce(policy.principalSchema, givenPrincipal, 'principal')
   const permitted: Array<Segments> = []
   const declared: Array<Segments> = []
-  for (const { path, rule } of grants) {
+  for (const { path, rule } of listOnce(givenGrants, 'resume: grants')) {
     if (path.node.root?.ast !== machine.stateSchema.ast || path.node.root.at.length !== 0)
       throw new Error('resume: grant paths from the machine state Schema')
     const at = path.segments
@@ -156,7 +194,7 @@ export const resume = <S, T extends Arms, P, R extends Rules<S, P>>(
   const denied = (paths: Paths) =>
     paths.find(path => !permitted.some(grant => contains(grant, path)))
   const storage = storagePaths(machine.stateSchema, state)
-  const reach = reachable(machine, state, options)
+  const reach = reachable(machine, state, sources)
   const paths: Array<Segments> = []
   for (const gate of Option.toArray(reach.gate)) {
     const phase = storage([gate.path])

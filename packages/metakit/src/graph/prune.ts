@@ -10,6 +10,7 @@ import { Option } from 'effect'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import type { EnvOfEach } from '../ops/core.js'
+import { put } from '../platform.js'
 import { minimizePaths } from './match.js'
 
 type ExprValue<E> = E extends Expr.Expr<never, infer A> ? A : unknown
@@ -53,9 +54,9 @@ export const pruneStatic = <Bindings extends Readonly<Record<string, Expr.Expr<n
       staticSlice,
     )
     if (Node.$is('Lit')(residual.node)) {
-      staticValues[id] = residual.node.value
+      put(staticValues, id, residual.node.value)
     } else {
-      liveBindings[id] = residual as Expr.Expr<never, unknown>
+      put(liveBindings, id, residual)
       const r = Expr.reads(residual)
       if (Option.isNone(r)) {
         unbounded = true

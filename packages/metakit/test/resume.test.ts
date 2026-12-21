@@ -259,7 +259,7 @@ it('uses declared opaque reads and requires whole-state permission for unknown r
       grants: [{ path: fields, rule: policy.rules.public }],
     }),
   )
-  expect(full.state).toBe(start)
+  expect(full.state).toStrictEqual(start)
 })
 
 const step = (arm: unknown, state: unknown, input: unknown) => {

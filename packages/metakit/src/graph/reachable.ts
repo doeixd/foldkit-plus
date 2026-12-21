@@ -36,6 +36,23 @@ interface Reach<A> {
   readonly gate: Option.Option<{ readonly arm: A; readonly path: Segments }>
 }
 
+/**
+ * The elements of a caller's list, each read once by position, so the list
+ * that is checked is the list that is used whatever its iterator gives.
+ */
+export const listOnce = <A>(list: ReadonlyArray<A>, who: string): ReadonlyArray<A> => {
+  if (!Array.isArray(list)) throw new Error(`${who} must be an array`)
+  const length = list.length
+  const out: Array<A> = []
+  for (let i = 0; i < length; i++) {
+    const element = Object.getOwnPropertyDescriptor(list, i)
+    if (element === undefined || !Object.hasOwn(element, 'value'))
+      throw new Error(`${who}[${i}] must be a data element`)
+    out.push(element.value)
+  }
+  return out
+}
+
 export const reachable = <S, T extends Arms>(
   machine: Machine<S, T>,
   state: NoInfer<S>,
@@ -48,15 +65,19 @@ export const reachable = <S, T extends Arms>(
   const check = (arm: A) => memberName(machine.transitions, arm, 'reachable', 'arm')
   const entries = new Set(all.flatMap(arm => arm.emits))
   const replies = new Map<EmitSpec, ReadonlyArray<A>>()
-  for (const { emit, answers } of sources.replies ?? []) {
+  const { messages: givenMessages, replies: givenReplies } = sources
+  for (const [i, reply] of listOnce(givenReplies ?? [], 'reachable: replies').entries()) {
+    const { emit, answers: givenAnswers } = reply
+    const answers = listOnce(givenAnswers, `reachable: replies[${i}].answers`)
     if (!entries.has(emit)) throw new Error('reachable: take the emit from a machine arm')
     if (replies.has(emit)) throw new Error('reachable: declare answers for an emit once')
     answers.forEach(check)
     replies.set(emit, answers)
   }
-  if (sources.messages === undefined) return unknown()
-  sources.messages.forEach(check)
-  const candidates = new Set([...sources.messages, ...all.filter(arm => !isClientArm(arm))])
+  if (givenMessages === undefined) return unknown()
+  const messages = listOnce(givenMessages, 'reachable: messages')
+  messages.forEach(check)
+  const candidates = new Set([...messages, ...all.filter(arm => !isClientArm(arm))])
   if (candidates.size === 0) return { arms: candidates, gate: Option.none() }
 
   const phases = new Set<string>()
