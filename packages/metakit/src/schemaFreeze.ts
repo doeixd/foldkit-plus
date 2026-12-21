@@ -11,7 +11,7 @@
  * (`test/written-isolation-247.test.ts`). A function is neither frozen nor
  * walked: a class a declaration names stays the program's.
  */
-import { Pipeable, SchemaAST, SchemaTransformation } from 'effect'
+import { Option, Pipeable, SchemaAST, SchemaTransformation } from 'effect'
 import {
   freeze,
   hasOwn,
@@ -22,8 +22,9 @@ import {
   protoOf,
   descriptorOf,
 } from './platform.js'
+import type { Node } from './node.js'
 
-/** The prototypes of the parts of a Schema that are no AST node, each read at load. */
+/** The prototypes of the parts of a Schema or a term that are no AST node, each read at load. */
 const parts: ReadonlyArray<unknown> = [
   objectProto,
   null,
@@ -37,11 +38,14 @@ const parts: ReadonlyArray<unknown> = [
   SchemaTransformation.Transformation.prototype,
   // A getter is a plain record over this prototype.
   Pipeable.Prototype,
+  // A term's node holds its Schema, and what it may leave out, in an `Option`.
+  protoOf(Option.none()),
+  protoOf(Option.some(null)),
 ]
 
 const done = marks() // state: the objects frozen and walked, each once; each dies with its object
 
-/** Whether `value` is a part of a Schema this freezes. */
+/** Whether `value` is a part of a Schema or a term this freezes. */
 const isPart = (value: object): boolean => {
   if (isArray(value) || SchemaAST.isAST(value)) return true
   const proto: unknown = protoOf(value)
@@ -59,7 +63,10 @@ const walk = (value: unknown): void => {
     if (descriptor !== undefined && hasOwn(descriptor, 'value')) walk(descriptor.value)
   }
   // A suspended node's body is reached through its thunk, which Effect memoizes in a closure.
-  if (SchemaAST.isAST(value) && SchemaAST.isSuspend(value)) walk(value.thunk())
+  if (SchemaAST.isAST(value)) {
+    if (SchemaAST.isSuspend(value)) walk(value.thunk())
+    walk(SchemaAST.toType(value))
+  }
 }
 
 /**
@@ -69,6 +76,15 @@ const walk = (value: unknown): void => {
  */
 export const frozen = <S extends { readonly ast: SchemaAST.AST }>(schema: S): S => {
   walk(schema.ast)
-  walk(SchemaAST.toType(schema.ast))
   return schema
+}
+
+/**
+ * `node`, frozen with all it reaches: the nodes, literals and operator
+ * descriptors of its term, and the Schemas its paths carry. What was checked
+ * of a term by its identity then stays what is evaluated.
+ */
+export const frozenTerm = <N extends Node>(node: N): N => {
+  walk(node)
+  return node
 }

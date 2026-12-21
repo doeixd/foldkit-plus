@@ -434,6 +434,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           "a transition's obligations are sealed, frozen to their leaves and checked before a transform reads one (transitionRecorded.ts), which changes which carriers are refused and no answer over a transition MetaKit built; a write taken from a loaded transition keeps what it must find when it is assembled again, and the executable hash covers that where a state is recorded, so such a definition is keyed anew: no answer stored under an unchanged key changes",
       },
+      {
+        version: '+prove@9 1',
+        hash: '5d09878f14ea232478d6bba888d28d4facaa9ba3c80450612387ecc048b33212',
+        unchanged:
+          'policy audit fixes (W12 item 80 (d): A1, A3, C1): a policy and the terms and Schemas it holds are frozen when it is made (`schemaFreeze.ts` also freezes the type side of every node it reaches), and its tables hold own names only; freezing changes no node, key or answer, and a policy that lost a restriction named `__proto__` now conjoins it, which gives its rules other keys',
+      },
     ],
   },
   {
@@ -679,6 +685,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           "a transition's obligations are sealed, frozen to their leaves and checked before a transform reads one (transitionRecorded.ts), which changes which carriers are refused and no answer over a transition MetaKit built; a write taken from a loaded transition keeps what it must find when it is assembled again, and the executable hash covers that where a state is recorded, so such a definition is keyed anew: no answer stored under an unchanged key changes",
       },
+      {
+        version: '2,4,2,3,2 metakit/lowered@3 metakit/lowered-structured@2 3',
+        hash: '0d88ba6cdd0bee5ef642d65102687ac4db7fc816400b509b45acb8a6a2243142',
+        unchanged:
+          'policy audit fixes (W12 item 80 (d): A1, A3, C1): a policy and the terms and Schemas it holds are frozen when it is made (`schemaFreeze.ts` also freezes the type side of every node it reaches), and its tables hold own names only; freezing changes no node, key or answer, and a policy that lost a restriction named `__proto__` now conjoins it, which gives its rules other keys',
+      },
     ],
   },
   {
@@ -896,6 +908,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '81e026af66b8e16ce9148dfedbea5d498c94e7bc1b8b32464963e2e7bb2f0826',
         unchanged:
           "a transition's obligations are sealed, frozen to their leaves and checked before a transform reads one (transitionRecorded.ts), which changes which carriers are refused and no answer over a transition MetaKit built; a write taken from a loaded transition keeps what it must find when it is assembled again, and the executable hash covers that where a state is recorded, so such a definition is keyed anew: no answer stored under an unchanged key changes",
+      },
+      {
+        version: '2,2,2 3',
+        hash: 'f20b3a388c4a174d26df0608e9c6f1c7ee1b030a9ee5bb2b7d76b56bbad74b4e',
+        unchanged:
+          'policy audit fixes (W12 item 80 (d): A1, A3, C1): a policy and the terms and Schemas it holds are frozen when it is made (`schemaFreeze.ts` also freezes the type side of every node it reaches), and its tables hold own names only; freezing changes no node, key or answer, and a policy that lost a restriction named `__proto__` now conjoins it, which gives its rules other keys',
       },
     ],
   },
@@ -1183,6 +1201,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '0c612e1b4fd1a3e9902d5de12363a0ea85526f130a72af57cdf082b45f0690f3',
         unchanged:
           "a transition's obligations are sealed, frozen to their leaves and checked before a transform reads one (transitionRecorded.ts), which changes which carriers are refused and no answer over a transition MetaKit built; a write taken from a loaded transition keeps what it must find when it is assembled again, and the executable hash covers that where a state is recorded, so such a definition is keyed anew: no answer stored under an unchanged key changes",
+      },
+      {
+        version: '2',
+        hash: 'ba98f7621fca401d2e321d793738a9f0c45570ca70690d2d4070495425ed766e',
+        unchanged:
+          'policy audit fixes (W12 item 80 (d): A1, A3, C1): a policy and the terms and Schemas it holds are frozen when it is made (`schemaFreeze.ts` also freezes the type side of every node it reaches), and its tables hold own names only; freezing changes no node, key or answer, and a policy that lost a restriction named `__proto__` now conjoins it, which gives its rules other keys',
       },
     ],
   },

@@ -241,7 +241,7 @@ export const compose = <
   ) {
     throw new Error('[metakit/policy] Policy.compose: incompatible input schemas')
   }
-  const rawAlways: Record<string, Node.Node> = {}
+  const rawAlways: Record<string, Node.Node> = Object.create(null)
   for (const [k, expr] of Object.entries(a.always)) rawAlways[k] = expr.node
   for (const [k, expr] of Object.entries(b.always)) {
     if (Object.hasOwn(rawAlways, k)) {
@@ -261,6 +261,9 @@ export const compose = <
       throw new Error(`[metakit/policy] Policy.compose: colliding rule "${k}"`)
     }
   }
+  const rawRules: Record<string, Node.Node> = Object.create(null)
+  for (const [k, node] of Object.entries(rawA)) rawRules[k] = node
+  for (const [k, node] of Object.entries(rawB)) rawRules[k] = node
   type OutInput = [InputA] extends [never] ? InputB : InputA
   return buildPolicy({
     rowSchema: a.rowSchema,
@@ -269,7 +272,7 @@ export const compose = <
       | Schema.Codec<OutInput, unknown, unknown, unknown>
       | undefined,
     rawAlways,
-    rawRules: { ...rawA, ...rawB },
+    rawRules,
   })
 }
 
@@ -342,10 +345,13 @@ export const restrict = <
         },
   ) as unknown as RuleEnv<Row, Principal, Input>
 
-  const rawAlways: Record<string, Node.Node> = {}
+  // Read once: a getter in `config` must not show a restriction to one read and hide it from the next.
+  const { always, keep, rules } = config
+
+  const rawAlways: Record<string, Node.Node> = Object.create(null)
   for (const [k, expr] of Object.entries(policy.always)) rawAlways[k] = expr.node
-  if (config.always !== undefined) {
-    for (const [k, expr] of Object.entries(config.always(alwaysEnv))) {
+  if (always !== undefined) {
+    for (const [k, expr] of Object.entries(always(alwaysEnv))) {
       rawAlways[k] = Object.hasOwn(rawAlways, k)
         ? Node.Call({ op: andOp, args: [rawAlways[k]!, expr.node] })
         : expr.node
@@ -354,8 +360,8 @@ export const restrict = <
 
   const alwaysLookup: Readonly<Record<string, unknown>> = policy.always
   const keptNames = new Set<string>()
-  if (config.keep !== undefined) {
-    for (const ref of config.keep) {
+  if (keep !== undefined) {
+    for (const ref of keep) {
       if (Object.hasOwn(alwaysLookup, ref.name) && alwaysLookup[ref.name] === ref) {
         throw new Error(
           `[metakit/policy] Policy.restrict: cannot drop always-applying rule "${ref.name}"`,
@@ -369,7 +375,8 @@ export const restrict = <
   }
 
   const extraRules: Readonly<Record<string, Expr.Expr<never, boolean> | undefined>> =
-    config.rules === undefined ? {} : config.rules(ruleEnv, policy.rules)
+    rules === undefined ? {} : rules(ruleEnv, policy.rules)
+  const extraNodes = new Map<string, Node.Node>()
   for (const [k, expr] of Object.entries(extraRules)) {
     if (expr === undefined) continue
     if (!Object.hasOwn(policy.rules, k)) {
@@ -381,14 +388,15 @@ export const restrict = <
     if (!keptNames.has(k)) {
       throw new Error(`[metakit/policy] Policy.restrict: rule "${k}" is not in keep`)
     }
+    extraNodes.set(k, expr.node)
   }
 
   const baseRaw = rawRuleNodes(policy)
-  const rawRules: Record<string, Node.Node> = {}
+  const rawRules: Record<string, Node.Node> = Object.create(null)
   for (const k of keptNames) {
     const base = baseRaw[k]!
-    const extra = extraRules[k]
-    rawRules[k] = extra === undefined ? base : Node.Call({ op: andOp, args: [base, extra.node] })
+    const extra = extraNodes.get(k)
+    rawRules[k] = extra === undefined ? base : Node.Call({ op: andOp, args: [base, extra] })
   }
 
   return buildPolicy({

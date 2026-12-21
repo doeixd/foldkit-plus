@@ -14,6 +14,7 @@ import * as Rec from './ops/rec.js'
 import { getOp } from './ops/recGet.js'
 import * as Path from './path.js'
 import type { FoldScope } from './relationScope.js'
+import { frozenTerm } from './schemaFreeze.js'
 
 export interface PolicyEnv<Row, Principal> {
   readonly row: Row
@@ -57,15 +58,18 @@ export interface PolicyDisclosure {
   readonly disclosure: string
 }
 
+type RuleMap = Readonly<Record<string, Expr.Expr<never, boolean>>>
+type EnvMap<E> = Readonly<Record<string, Expr.Expr<E, boolean>>>
+type NamedExpr = Expr.Expr<never, boolean> & { readonly name: string }
+type NamedRuleMap = Readonly<Record<string, NamedExpr>>
+
 /** The facts a checker consumes. Only the policy evaluator needs concrete principal decisions. */
 export interface Definition<
   Row,
   Principal,
-  Rules extends Readonly<Record<string, Expr.Expr<never, boolean>>>,
+  Rules extends RuleMap,
   Input = never,
-  Always extends Readonly<Record<string, Expr.Expr<never, boolean>>> = Readonly<
-    Record<string, Expr.Expr<never, boolean>>
-  >,
+  Always extends RuleMap = RuleMap,
 > {
   readonly rowSchema: Schema.Codec<Row, unknown, unknown, unknown>
   readonly principalSchema: Schema.Codec<Principal, unknown, unknown, unknown>
@@ -109,11 +113,9 @@ export type RuleOf<R> = {
 export interface Policy<
   Row,
   Principal,
-  Rules extends Readonly<Record<string, Expr.Expr<never, boolean>>>,
+  Rules extends RuleMap,
   Input = never,
-  Always extends Readonly<Record<string, Expr.Expr<never, boolean>>> = Readonly<
-    Record<string, Expr.Expr<never, boolean>>
-  >,
+  Always extends RuleMap = RuleMap,
 >
   extends Definition<Row, Principal, Rules, Input, Always>, Pipeable.Pipeable {}
 
@@ -127,14 +129,16 @@ const policyProto = /*#__PURE__*/ (() => ({
   [Symbol.for('nodejs.util.inspect.custom')](this: {
     readonly rules: Readonly<Record<string, unknown>>
   }) {
-    return `Policy(${Object.keys(this.rules).join(', ')})`
+    return this.toString()
   },
 }))()
 
 /** Pre-`always` rule nodes of a built `Policy`, so `compose`/`restrict` never duplicate `always`. */
-const rawRulesOf = new WeakMap<object, Readonly<Record<string, Node.Node>>>() // state: pre-always rule nodes per Policy instance
+const rawRulesOf = new WeakMap<object, Readonly<Record<string, Node.Node>>>() // state: frozen pre-always rule nodes per Policy instance
 /** `Opaque` nodes produced by `onNext`, so `readsNext`/`substituteNext` recognize them even when `reads` is `none`. */
 const onNextOpaques = new WeakSet<Node.Node>() // state: Opaque nodes rebound onto `next` by onNext
+
+const nullMap = <V>(): Record<string, V> => Object.create(null)
 
 /** The rule `rule` of `policy`, checked by identity: a rule of another policy throws. */
 export const ruleOf = <R extends Expr.Expr<never, boolean>>(
@@ -183,25 +187,25 @@ const rebindRow = (env: unknown, hasNext: boolean, nextRow: unknown): unknown =>
   return out
 }
 
+const rebindPath = (path: Node.PathNode, from: string, to: string): Node.PathNode =>
+  Node.Path({
+    segments: [to, ...path.segments.slice(1)],
+    ast: path.ast,
+    ...(path.set === undefined ? {} : { set: path.set }),
+    ...(path.forms === undefined ? {} : { forms: path.forms }),
+    ...(path.root === undefined
+      ? {}
+      : {
+          root: {
+            at: path.root.at[0] === from ? [to, ...path.root.at.slice(1)] : path.root.at,
+            ast: path.root.ast,
+          },
+        }),
+  })
+
 const onNextNode = (node: Node.Node): Node.Node =>
   Node.rewriteReads(
-    path => {
-      if (path.segments[0] !== 'row') return path
-      return Node.Path({
-        segments: ['next', ...path.segments.slice(1)],
-        ast: path.ast,
-        ...(path.set === undefined ? {} : { set: path.set }),
-        ...(path.forms === undefined ? {} : { forms: path.forms }),
-        ...(path.root === undefined
-          ? {}
-          : {
-              root: {
-                at: path.root.at[0] === 'row' ? ['next', ...path.root.at.slice(1)] : path.root.at,
-                ast: path.root.ast,
-              },
-            }),
-      })
-    },
+    path => (path.segments[0] !== 'row' ? path : rebindPath(path, 'row', 'next')),
     ({ name, reads, run }) => {
       const rebound = Node.Opaque({
         name,
@@ -259,33 +263,16 @@ export const substituteNext = <Row, Rest, A>(
           )
         }
       } else if (Object.hasOwn(writes, field)) {
-        const replacement = (
-          writes as Readonly<Record<string, Expr.Expr<never, unknown> | undefined>>
-        )[field]
-        if (replacement !== undefined) {
-          const rest = path.segments.slice(2)
-          if (rest.length === 0) return replacement.node
-          let acc = replacement.node
-          for (const seg of rest) {
+        const rep = (writes as Record<string, Expr.Expr<never, unknown> | undefined>)[field]
+        if (rep !== undefined) {
+          let acc = rep.node
+          for (const seg of path.segments.slice(2)) {
             acc = Node.Call({ op: getOp, args: [acc, Node.Lit({ value: seg })] })
           }
           return acc
         }
       }
-      return Node.Path({
-        segments: ['row', ...path.segments.slice(1)],
-        ast: path.ast,
-        ...(path.set === undefined ? {} : { set: path.set }),
-        ...(path.forms === undefined ? {} : { forms: path.forms }),
-        ...(path.root === undefined
-          ? {}
-          : {
-              root: {
-                at: path.root.at[0] === 'next' ? ['row', ...path.root.at.slice(1)] : path.root.at,
-                ast: path.root.ast,
-              },
-            }),
-      })
+      return rebindPath(path, 'next', 'row')
     },
     o => {
       if (
@@ -311,22 +298,21 @@ const collectScopes = (
 ): void => {
   if (seen.has(node)) return
   seen.add(node)
+  const walk = (n: Node.Node) => collectScopes(ruleName, n, out, seen)
   Node.$match(node, {
     Lit: () => {},
     Path: () => {},
     Opaque: () => {},
-    Call: ({ args }) => {
-      for (const arg of args) collectScopes(ruleName, arg, out, seen)
-    },
+    Call: ({ args }) => args.forEach(walk),
     If: ({ cond, then, otherwise }) => {
-      collectScopes(ruleName, cond, out, seen)
-      collectScopes(ruleName, then, out, seen)
-      collectScopes(ruleName, otherwise, out, seen)
+      walk(cond)
+      walk(then)
+      walk(otherwise)
     },
     Match: ({ on, cases, otherwise }) => {
-      collectScopes(ruleName, on, out, seen)
-      for (const [, arm] of cases) collectScopes(ruleName, arm, out, seen)
-      if (Option.isSome(otherwise)) collectScopes(ruleName, otherwise.value, out, seen)
+      walk(on)
+      cases.forEach(([, arm]) => walk(arm))
+      if (Option.isSome(otherwise)) walk(otherwise.value)
     },
     Rows: rows => {
       const scope = Node.foldScopes.get(rows) as FoldScope | undefined
@@ -350,8 +336,8 @@ const collectScopes = (
           recordDisclosure(scope)
         },
       })
-      collectScopes(ruleName, Node.rowsSource(rows.over), out, seen)
-      for (const part of Node.rowsBody(rows)) collectScopes(ruleName, part, out, seen)
+      walk(Node.rowsSource(rows.over))
+      Node.rowsBody(rows).forEach(walk)
     },
   })
 }
@@ -376,9 +362,9 @@ const conjoin = (nodes: ReadonlyArray<Node.Node>): Node.Node =>
 export const buildPolicy = <
   Row,
   Principal,
-  RulesOut extends Readonly<Record<string, Expr.Expr<never, boolean>>>,
+  RulesOut extends RuleMap,
   Input,
-  AlwaysOut extends Readonly<Record<string, Expr.Expr<never, boolean>>>,
+  AlwaysOut extends RuleMap,
 >(spec: {
   readonly rowSchema: Schema.Codec<Row, unknown, unknown, unknown>
   readonly principalSchema: Schema.Codec<Principal, unknown, unknown, unknown>
@@ -388,55 +374,61 @@ export const buildPolicy = <
 }): Policy<Row, Principal, RulesOut, Input, AlwaysOut> => {
   const disclosures: Array<PolicyDisclosure> = []
   const alwaysNodes: Array<Node.Node> = []
-  const alwaysEntries: Array<
-    readonly [string, Expr.Expr<never, boolean> & { readonly name: string }]
-  > = []
-  for (const [name, node] of Object.entries(spec.rawAlways)) {
+  const always = nullMap<NamedExpr>()
+  for (const [name, rawNode] of Object.entries(spec.rawAlways)) {
+    const node = frozenTerm(rawNode)
     collectScopes(`always.${name}`, node, disclosures)
     alwaysNodes.push(node)
-    alwaysEntries.push([name, Object.freeze(Object.assign(wrap<never, boolean>(node), { name }))])
+    always[name] = Object.freeze(Object.assign(wrap<never, boolean>(node), { name }))
   }
-  // cast: mapped record of named always rules built from rawAlways
-  const always = Object.freeze(Object.fromEntries(alwaysEntries)) as unknown as AlwaysOut
+  Object.freeze(always)
   const onNextAlwaysNodes = alwaysNodes.map(onNextNode)
 
-  const rulesEntries: Array<
-    readonly [string, Expr.Expr<never, boolean> & { readonly name: string }]
-  > = []
-  for (const [name, rawNode] of Object.entries(spec.rawRules)) {
+  const rawRules = nullMap<Node.Node>()
+  const rules = nullMap<NamedExpr>()
+  for (const [name, givenNode] of Object.entries(spec.rawRules)) {
+    const rawNode = frozenTerm(givenNode)
     collectScopes(name, rawNode, disclosures)
+    rawRules[name] = rawNode
     const parts =
       alwaysNodes.length === 0
         ? [rawNode]
         : readsNext(rawNode)
           ? [...alwaysNodes, ...onNextAlwaysNodes, rawNode]
           : [...alwaysNodes, rawNode]
-    const effective = conjoin(parts)
-    rulesEntries.push([name, Object.assign(wrap<never, boolean>(effective), { name })])
+    const effective = frozenTerm(conjoin(parts))
+    rules[name] = Object.freeze(Object.assign(wrap<never, boolean>(effective), { name }))
   }
-  // cast: mapped record of named rules built from rawRules
-  const rules = Object.freeze(Object.fromEntries(rulesEntries)) as unknown as RulesOut
+  Object.freeze(rawRules)
+  Object.freeze(rules)
 
-  const pol = Object.assign(
-    Object.create(policyProto) as Policy<Row, Principal, RulesOut, Input, AlwaysOut>,
-    {
-      rowSchema: spec.rowSchema,
-      principalSchema: spec.principalSchema,
-      ...(spec.inputSchema === undefined ? {} : { inputSchema: spec.inputSchema }),
-      always,
-      rules,
-      disclosures: dedupeDisclosures(disclosures),
-    },
+  const pol = Object.freeze(
+    Object.assign(
+      Object.create(policyProto) as Policy<Row, Principal, RulesOut, Input, AlwaysOut>,
+      {
+        rowSchema: spec.rowSchema,
+        principalSchema: spec.principalSchema,
+        ...(spec.inputSchema === undefined ? {} : { inputSchema: spec.inputSchema }),
+        // cast: mapped record of named rules built from rawAlways / rawRules
+        always: always as unknown as AlwaysOut,
+        rules: rules as unknown as RulesOut,
+        disclosures: dedupeDisclosures(disclosures),
+      },
+    ),
   )
-  rawRulesOf.set(pol, { ...spec.rawRules })
+  rawRulesOf.set(pol, rawRules)
   return pol
 }
 
 export const rawRuleNodes = (policy: {
-  readonly rules: Readonly<Record<string, Expr.Expr<never, boolean>>>
-}): Readonly<Record<string, Node.Node>> =>
-  rawRulesOf.get(policy) ??
-  Object.fromEntries(Object.entries(policy.rules).map(([k, r]) => [k, r.node]))
+  readonly rules: RuleMap
+}): Readonly<Record<string, Node.Node>> => {
+  const raw = rawRulesOf.get(policy)
+  if (raw !== undefined) return raw
+  const out = nullMap<Node.Node>()
+  for (const [k, r] of Object.entries(policy.rules)) out[k] = r.node
+  return out
+}
 
 /**
  * Construct a typed authorization `Policy` over `{ row, principal, next, input? }`.
@@ -448,15 +440,8 @@ export function make<
   SRow extends Schema.Top,
   SPrincipal extends Schema.Top,
   SInput extends Schema.Top,
-  Given extends Readonly<
-    Record<
-      string,
-      Expr.Expr<PolicyInputEnv<SRow['Type'], SPrincipal['Type'], SInput['Type']>, boolean>
-    >
-  >,
-  AlwaysGiven extends Readonly<
-    Record<string, Expr.Expr<PolicyEnv<SRow['Type'], SPrincipal['Type']>, boolean>>
-  > = {},
+  Given extends EnvMap<PolicyInputEnv<SRow['Type'], SPrincipal['Type'], SInput['Type']>>,
+  AlwaysGiven extends EnvMap<PolicyEnv<SRow['Type'], SPrincipal['Type']>> = {},
 >(config: {
   readonly row: SRow
   readonly principal: SPrincipal
@@ -473,12 +458,8 @@ export function make<
 export function make<
   SRow extends Schema.Top,
   SPrincipal extends Schema.Top,
-  Given extends Readonly<
-    Record<string, Expr.Expr<PolicyUpdateEnv<SRow['Type'], SPrincipal['Type']>, boolean>>
-  >,
-  AlwaysGiven extends Readonly<
-    Record<string, Expr.Expr<PolicyEnv<SRow['Type'], SPrincipal['Type']>, boolean>>
-  > = {},
+  Given extends EnvMap<PolicyUpdateEnv<SRow['Type'], SPrincipal['Type']>>,
+  AlwaysGiven extends EnvMap<PolicyEnv<SRow['Type'], SPrincipal['Type']>> = {},
 >(config: {
   readonly row: SRow
   readonly principal: SPrincipal
@@ -495,12 +476,8 @@ export function make(config: {
   readonly row: Schema.Top
   readonly principal: Schema.Top
   readonly input?: Schema.Top | undefined
-  readonly always?: (
-    env: AlwaysEnv<any, any>,
-  ) => Readonly<Record<string, Expr.Expr<never, boolean>>>
-  readonly rules: (
-    env: RuleEnv<any, any, any>,
-  ) => Readonly<Record<string, Expr.Expr<never, boolean>>>
+  readonly always?: (env: AlwaysEnv<any, any>) => RuleMap
+  readonly rules: (env: RuleEnv<any, any, any>) => RuleMap
 }): Policy<any, any, any, any, any> {
   const alwaysEnv = Path.forEnv({ row: config.row, principal: config.principal }) as AlwaysEnv<
     any,
@@ -511,15 +488,13 @@ export function make(config: {
       ? { row: config.row, principal: config.principal, next: config.row }
       : { row: config.row, principal: config.principal, next: config.row, input: config.input },
   ) as RuleEnv<any, any, any>
-  const rawAlways = Object.fromEntries(
-    Object.entries(config.always === undefined ? {} : config.always(alwaysEnv)).map(([k, v]) => [
-      k,
-      v.node,
-    ]),
-  )
-  const rawRules = Object.fromEntries(
-    Object.entries(config.rules(ruleEnv)).map(([k, v]) => [k, v.node]),
-  )
+  const rawAlways = nullMap<Node.Node>()
+  const { always } = config
+  if (always !== undefined) {
+    for (const [k, v] of Object.entries(always(alwaysEnv))) rawAlways[k] = v.node
+  }
+  const rawRules = nullMap<Node.Node>()
+  for (const [k, v] of Object.entries(config.rules(ruleEnv))) rawRules[k] = v.node
   return buildPolicy({
     rowSchema: config.row,
     principalSchema: config.principal,
