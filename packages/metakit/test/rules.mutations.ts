@@ -37,4 +37,10 @@ export default [
     "exclusiveMin: payload['exclusiveMinimum'] === true,",
     'exclusiveMin: false,',
   ),
+  rule(
+    'SQLite reads a truth by the word TRUE, which a column may be named',
+    '../src/sqlPieces.ts',
+    "  dialect === 'sqlite' ? (value ? '1' : '0') : value ? 'TRUE' : 'FALSE'",
+    "  value ? 'TRUE' : 'FALSE'",
+  ),
 ]

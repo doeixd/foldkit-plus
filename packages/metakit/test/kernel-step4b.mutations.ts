@@ -341,4 +341,12 @@ export default [
     '      result = apply(resolved.run, resolved.identity, [values, implementations])\n    } catch (error) {\n      return Node.failed(op, error)',
     '      result = apply(resolved.run, resolved.identity, [values, implementations])\n    } catch (error) {\n      return Node.unsupported(op)',
   ),
+  // A boolean SQLite cannot take for a column.
+  mutation(
+    step,
+    'SQLite is given the word FALSE, which a column may be named',
+    '../src/sqlPieces.ts',
+    "  dialect === 'sqlite' ? (value ? '1' : '0') : value ? 'TRUE' : 'FALSE'",
+    "  value ? 'TRUE' : 'FALSE'",
+  ),
 ]

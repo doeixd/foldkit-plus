@@ -103,11 +103,15 @@ describe('eq.among of no candidate is false, whatever the value', () => {
     )
   })
 
-  it.each(['postgres', 'sqlite'] as const)('as the false literal in %s', dialect => {
+  // SQLite reads the word FALSE as a column of that name where the table has one.
+  it.each([
+    ['postgres', 'FALSE'],
+    ['sqlite', '0'],
+  ] as const)('as the false literal in %s', (dialect, literal) => {
     const where = Result.getOrThrow(
       Sql.toWhere(Eq.among($.n, []), { dialect, rowPrefix: Path.root() }),
     )
-    expect(where.text).toBe('FALSE')
+    expect(where.text).toBe(literal)
   })
 })
 
