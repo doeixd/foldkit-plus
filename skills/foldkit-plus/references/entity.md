@@ -550,6 +550,10 @@ value on the right, typed from it (a comparison takes a field second as
 `Expr.field(Post.fields.x)`; in an invariant `before.x` and `after.x` are
 expressions already and go second as they are, `Expr.eq(after.authorId,
 before.authorId)`); a field compared to the wrong type is an error where it is written.
+Write a literal and give an input **encoded, as rows store it** (ISO text beside a
+`Schema.DateFromString` field, not a `Date`): a decoded literal is a type error, and
+`evaluate`, `evaluateEach`, `Judge` and the SQL compiler refuse a decoded input by name
+(`Schema.encodeSync(Input)(input)` encodes one; `foldkit-remote` does it for you).
 `Query.where` refuses, at compile time, a predicate over another Entity than the
 query's (its type names the Entities its fields belong to). It also refuses predicates that expand past `maxQueryNodes` (1,000) nodes,
 counting a shared node (`Expr.eq(n, n)`) on every path, since interpreters read

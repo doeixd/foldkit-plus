@@ -4,6 +4,7 @@
  * it), then compared term by term, text by code point under its collation.
  */
 import { Option } from 'effect'
+import { checkTermsGiven } from './given.js'
 import { Collation } from './collation.js'
 import type { ExprContext } from './context.js'
 import { fieldRead, originTagged } from './expr/operand.js'
@@ -231,6 +232,7 @@ export const compareRows = (
   }
   checkCollated(terms, query)
   checkTerms(terms, query)
+  checkTermsGiven(terms, scope.input)
   const keys = [keysOf(left, terms, scope), keysOf(right, terms, scope)] as const
   checkKeys(keys, terms, query)
   return byTerms(terms, keys[0], keys[1])

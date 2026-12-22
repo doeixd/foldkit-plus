@@ -25,8 +25,8 @@ export default [
     edits: [
       {
         file: rowOrder,
-        find: '  checkCollated(terms, query)\n  checkTerms(terms, query)\n  const keys',
-        replace: '  checkTerms(terms, query)\n  const keys',
+        find: '  checkCollated(terms, query)\n  checkTerms(terms, query)\n  checkTermsGiven',
+        replace: '  checkTerms(terms, query)\n  checkTermsGiven',
       },
     ],
     tests,

@@ -14,6 +14,8 @@ import {
   Entity as DomainEntity,
   Expr,
   Order,
+  Query as DomainQuery,
+  evaluate,
   type OrderTerm,
   type Predicate,
 } from 'foldkit-entity'
@@ -499,6 +501,30 @@ describe('A defined operator', () => {
       'Decided',
     )
     expect(rendered(decided)).toEqual({ sql: 'false', params: [] })
+  })
+})
+
+describe('An input its encoded Schema does not admit', () => {
+  const wrong = { slug: 7 }
+  const slugIs = Expr.eq(Post.fields.slug, Expr.input('slug', Schema.String))
+  const bySlug = DomainQuery.from(Post).pipe(DomainQuery.where(slugIs))
+
+  it('is refused in the words `evaluate` refuses it in', () => {
+    const said = (ask: () => unknown): string => {
+      try {
+        ask()
+      } catch (error) {
+        return (error as Error).message
+      }
+      throw new Error('it was not refused')
+    }
+    const reason = said(() => evaluate(bySlug, wrong, [])).replace('[foldkit-entity] ', '')
+    expect(reason).toMatch(/^input "slug" was given decoded, .* it is a number/)
+    const compile = () => compilePredicates([slugIs], PostBinding, wrong, 'BySlug')
+    expect(compile).toThrow(QueryCompileError)
+    expect(said(compile)).toContain(reason)
+    // An input given nothing is null, as in memory.
+    expect(() => compilePredicates([slugIs], PostBinding, {}, 'BySlug')).not.toThrow()
   })
 })
 

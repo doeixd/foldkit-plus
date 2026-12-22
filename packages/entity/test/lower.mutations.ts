@@ -61,14 +61,14 @@ export default [
   edit(
     "eq is built as the equality where null equals null, not SQL's",
     logic,
-    'exprOf(call(Eq.equalsOp, [toNode(left), toNode(right)]))',
-    'exprOf(call(Eq.isOp, [toNode(left), toNode(right)]))',
+    'exprOf(call(Eq.equalsOp, sides))',
+    'exprOf(call(Eq.isOp, sides))',
   ),
   edit(
     "in is built as the membership that never gives null, not SQL's",
     logic,
-    'call(Eq.amongOp, [',
-    'call(Eq.inOp, [',
+    'call(Eq.amongOp, sides)',
+    'call(Eq.inOp, sides)',
   ),
   edit(
     'isNotNull is built as isNull',

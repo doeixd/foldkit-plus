@@ -432,6 +432,35 @@ the field on the left; `Expr.eq('Hello', Blog.Post.fields.title)` is refused wit
 that sentence. The comparisons (`lt`, `gte`, …) also take a field second,
 wrapped in `Expr.field(…)`.
 
+#### Write values as rows store them
+
+A query runs over stored rows, and a stored row holds each value in its encoded
+form: a date kept as text is its ISO text, not a `Date`. So a value you compare
+with a field, and each input you give a run, is written in that form too:
+
+```ts
+const Meeting = Entity.define(
+  'Meeting',
+  Schema.Struct({ id: Schema.String, at: Schema.DateFromString }),
+)
+const At = Query.from(Meeting).pipe(
+  Query.where(Expr.eq(Meeting.fields.at, Expr.input('at', Schema.DateFromString))),
+)
+const meetings = [{ id: 'm1', at: '2026-01-02T00:00:00.000Z' }]
+
+evaluate(At, { at: '2026-01-02T00:00:00.000Z' }, meetings) // [{ id: 'm1', … }]
+evaluate(At, { at: new Date('2026-01-02') }, meetings)
+// throws: input "at" was given decoded, … it is a Date, … (here text); encode it first, with Schema.encodeSync
+```
+
+A `Date` would equal no row, and the empty list would look like an answer, so
+`evaluate`, `evaluateEach`, `Judge` and the SQL compiler all refuse an input its
+Schema's encoded side does not admit, before they read a row. The error names the
+input and never its value. An input you leave out is null. A literal of the wrong
+form (`Expr.eq(Meeting.fields.at, new Date())`) is a type error, and throws where
+it is written if its type hides it. `foldkit-remote`'s queries encode their input
+for you.
+
 `dependenciesOf(...)` says which fields and inputs an expression reads and which
 operations it uses, so a planner knows what it needs and an interpreter can
 refuse a query it cannot run. Each field names its `owner`, the Entity's

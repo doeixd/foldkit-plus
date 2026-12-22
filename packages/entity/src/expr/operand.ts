@@ -117,6 +117,15 @@ export type ValueOf<E> =
         : never
 
 /**
+ * What a plain value beside an operand is written as: a field's encoded form,
+ * as rows store it (ISO text beside a date, not a `Date`). An expression's type
+ * does not say how it is encoded, so beside one a value of the other kind is
+ * refused where the comparison is built.
+ */
+export type StoredOf<E> =
+  E extends EntityField<string, string, infer S> ? Schema.Codec.Encoded<S> : ValueOf<E>
+
+/**
  * A field or expression whose value is text, or absent text. A constraint on
  * the type parameter rather than a check intersected onto it: inference falls
  * back to a constraint, never past it, so a number cannot pass as text.

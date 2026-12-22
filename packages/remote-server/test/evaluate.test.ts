@@ -381,7 +381,10 @@ describe('One body, two interpreters, the same rows', () => {
     const body = Query.from(Post).pipe(
       Query.where(
         Expr.eq(
-          Expr.in(Post.fields.slug, Expr.input('slugs', Schema.Array(Schema.String))),
+          Expr.in(
+            Post.fields.slug,
+            Expr.input('slugs', Schema.Array(Schema.NullOr(Schema.String))),
+          ),
           Expr.input('present', Schema.Boolean),
         ),
       ),

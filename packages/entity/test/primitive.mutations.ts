@@ -43,11 +43,13 @@ export default [
     `const operators = options.operators ?? kernelOperators
   const { context } = options
   assertSupported(body, operators)
-  return ordered(`,
+  const terms = orderFor(body, input)
+  checkQuery`,
     `const operators = kernelOperators
   const { context } = options
   assertSupported(body, operators)
-  return ordered(`,
+  const terms = orderFor(body, input)
+  checkQuery`,
   ),
   edit(
     'deciding over the input ignores the table',

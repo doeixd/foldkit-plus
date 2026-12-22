@@ -11,11 +11,13 @@ export default [
         find: `const operators = options.operators ?? kernelOperators
   const { context } = options
   assertSupported(body, operators)
-  const terms`,
+  const terms = orderFor(body, input)
+  checkTerms`,
         replace: `const operators = kernelOperators
   const { context } = options
   assertSupported(body, operators)
-  const terms`,
+  const terms = orderFor(body, input)
+  checkTerms`,
       },
     ],
     tests: ['packages/entity/test/evaluateEach.test.ts'],

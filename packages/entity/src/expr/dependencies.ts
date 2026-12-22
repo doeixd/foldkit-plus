@@ -4,7 +4,7 @@
  * leaves, the inputs, the operations a reader must run, the operators it
  * calls, and each place it reaches another row.
  */
-import { Match, Option } from 'effect'
+import { Match, Option, type SchemaAST } from 'effect'
 import { Node } from '@doeixd/metakit'
 import * as Bool from '@doeixd/metakit/bool'
 import { isExpr } from '@doeixd/metakit/build'
@@ -201,7 +201,8 @@ interface Found {
   /** By owner identity, then key: two Entities sharing a name are two entries. */
   readonly fields: Map<symbol, Map<string, FieldDependency>>
   readonly order: Array<FieldDependency>
-  readonly inputs: Set<string>
+  /** By key, each encoded form it is read as: two inputs of one key may declare two. */
+  readonly inputs: Map<string, Set<SchemaAST.AST>>
   readonly next: Map<symbol, Map<string, FieldDependency>>
   readonly nextOrder: Array<FieldDependency>
   readonly operations: Set<Operation>
@@ -221,6 +222,12 @@ const addField = (
     byKey.set(field.key, read)
     order.push(read)
   }
+}
+
+const addInput = (found: Found, key: string, asts: Iterable<SchemaAST.AST>) => {
+  const forms = found.inputs.get(key) ?? new Set<SchemaAST.AST>()
+  found.inputs.set(key, forms)
+  for (const ast of asts) forms.add(ast)
 }
 
 /**
@@ -257,8 +264,8 @@ const walk = (node: Node.Node, found: Found): void => {
         // The filter's fields are the pointing row's, so they stay out of `fields`;
         // what else it needs is this expression's need too.
         Option.map(origin.where, where => {
-          const inner = dependenciesOf(exprOf(where))
-          inner.inputs.forEach(key => found.inputs.add(key))
+          const inner = foundIn([exprOf(where)])
+          inner.inputs.forEach((asts, key) => addInput(found, key, asts))
           inner.operations.forEach(operation => found.operations.add(operation))
           inner.operators.forEach(operator => found.operators.add(operator))
         })
@@ -290,7 +297,7 @@ const walk = (node: Node.Node, found: Found): void => {
   }
   if (Node.$is('Path')(node)) {
     const [slice, key] = node.segments
-    if (slice === 'input' && key !== undefined) found.inputs.add(key)
+    if (slice === 'input' && key !== undefined) addInput(found, key, Option.toArray(node.ast))
     if (slice === 'now') found.operations.add('now')
     return
   }
@@ -301,17 +308,12 @@ const walk = (node: Node.Node, found: Found): void => {
   for (const child of childrenOf(node)) walk(child, found)
 }
 
-/**
- * What expressions (and ordering entries) read and use, for the planner and
- * for a reader deciding whether it can run them at all. Distinct entries only,
- * in the order first seen, so the answer is stable enough to assert on.
- */
-export const dependenciesOf = (...walked: ReadonlyArray<Walked>): Dependencies => {
+const foundIn = (walked: ReadonlyArray<Walked>): Found => {
   const found: Found = {
     seen: new Set(),
     fields: new Map(),
     order: [],
-    inputs: new Set(),
+    inputs: new Map(),
     next: new Map(),
     nextOrder: [],
     operations: new Set(),
@@ -319,10 +321,26 @@ export const dependenciesOf = (...walked: ReadonlyArray<Walked>): Dependencies =
     reaches: [],
   }
   for (const each of walked) for (const node of nodesOf(each)) walk(node, found)
+  return found
+}
+
+/** Each input these read, by key, with the encoded forms it is read as. */
+export const inputForms = (
+  ...walked: ReadonlyArray<Walked>
+): ReadonlyMap<string, ReadonlyArray<SchemaAST.AST>> =>
+  new Map([...foundIn(walked).inputs].map(([key, asts]) => [key, [...asts]]))
+
+/**
+ * What expressions (and ordering entries) read and use, for the planner and
+ * for a reader deciding whether it can run them at all. Distinct entries only,
+ * in the order first seen, so the answer is stable enough to assert on.
+ */
+export const dependenciesOf = (...walked: ReadonlyArray<Walked>): Dependencies => {
+  const found = foundIn(walked)
   return {
     fields: found.order,
     next: found.nextOrder,
-    inputs: [...found.inputs],
+    inputs: [...found.inputs.keys()],
     operations: [...found.operations],
     operators: [...found.operators],
     reaches: found.reaches,

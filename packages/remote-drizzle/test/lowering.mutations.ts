@@ -30,8 +30,8 @@ export default [
     edits: [
       {
         file: lowering,
-        find: 'given[key] = Object.hasOwn(input, key) ? input[key] : null',
-        replace: 'given[key] = input[key]',
+        find: 'const value = Object.hasOwn(input, key) ? input[key] : null',
+        replace: 'const value = input[key]',
       },
     ],
     tests,

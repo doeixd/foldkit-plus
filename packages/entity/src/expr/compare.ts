@@ -25,6 +25,7 @@ import {
   type Predicate,
   type Reads,
   type ReadsOf,
+  type StoredOf,
   type ValueOf,
 } from './operand.js'
 import { kindOf } from './kind.js'
@@ -109,7 +110,7 @@ const collationFor = (
 
 /** What a comparison's other side may be, typed from the side it is applied to: a field too. */
 type CompareRight<L> =
-  | ValueOf<L>
+  | StoredOf<L>
   | Expr<ValueOf<L> | null>
   | EntityField<string, string, Schema.Constraint & Schema.Codec<ValueOf<L> | null, any, any, any>>
 

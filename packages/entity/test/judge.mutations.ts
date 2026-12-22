@@ -188,7 +188,7 @@ export default [
     edits: [
       {
         file: dependencies,
-        find: '          inner.inputs.forEach(key => found.inputs.add(key))',
+        find: '          inner.inputs.forEach((asts, key) => addInput(found, key, asts))',
         replace: '',
       },
     ],
