@@ -44,6 +44,13 @@ The first two are the `it.fails` tests of "the form a value is held in, under on
 - *An arm drops a carried reader.* `Machine.make` names its arms on a copy that leaves out hidden properties, so `Kit.hasReader` is false of an arm whose transition carried one.
 - *An answer that cannot be copied.* An implementation's answer is copied before it is checked, and what the copy cannot rebuild goes through as it is: an instance of a class no Schema declares, a proxy over one, an inherited getter. `{ v: Schema.Finite }` was answered with a value that read `1` when it was checked and `NaN` afterwards.
 
+*Known entries, repairs written and waiting for their turn (row 305, build 1), from the outside review of the same day; each was run at HEAD, `c056bd426`:*
+
+- *A copied operator is believed by its name.* A law reads which operator a call names, and evaluation runs the function the call holds. With `op = { ...coreOps['eq.is'], evaluate: () => false }` and `term = Expr.fromNode(Node.Call({ op, args: [n.node, n.node] }))`, `Expr.judge(term, {})` answers `True` and `Expr.evalResult(term, { n: 1 })` gives `false`. The repair makes no term of an operator, a fold or a definition this copy of MetaKit did not make.
+- *A policy written by hand decides.* `judgeNode(Inc(n).node, {}, table, policy)` of `@doeixd/metakit/build` answers `True` where `policy` is `{ applies: () => true, rewrite: () => Option.some({ value: true }), callCannotRefuse: () => true }`, and `Unknown` with no policy. A cast is needed to pass one.
+- *A copied table passes a check.* With `copy = { ...table }`, `Language.readiness(Expr.lit(1), { _tag: 'js', foreign: copy })` says `supported`, `Language.complete(Language.make({}), copy)` returns the copy, and `Interpreter.makeMemoryBackend({ foreign: copy })` takes it.
+- *A made thing can be changed.* `Operation.implementationsMeta(table).entries` is the map the table was made from: after `.clear()` it is empty and the table still answers a call of `Inc`. A derived operation's `definition` is not frozen: with its `body` set to `Expr.lit(9).node`, a call of `next` has another fingerprint and evaluates as before.
+
 *Open:* `census:read-once-boundary` holds part (c) and lists the offences that stand, each to be removed (a row whose offence is gone fails); part (b)'s way in is not yet asked by `History.decode` and `Journal`, which bound their own text; an application asks it by `Artifact.decodeValue`; no confirming review has read `371069f7b`, `29d60cc95` or the commits after them; row 303's review is owed at the plan's step 4 gate.
 
 ## Part (b): one way in
