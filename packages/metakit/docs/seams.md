@@ -184,7 +184,6 @@ A reader that knows no key (a path with `*` in it) reads every signature, which 
 
 **Other answers:**
 
-- `conformanceEnumerate.ts`: gives entries under the first signature only, so its values hold none that a second one takes (#939).
 - `footprint.ts`: takes a key no field names under every signature; the ancestors it calls uncertain are never fewer (#939).
 - `footprintRoot.ts`: asks whether a Schema sits at a key under any signature, so an anchor may be taken that is another key's (#939).
 - `guardExplainRedact.ts`: takes the types of every signature, which can only withhold more (#939).

@@ -5,6 +5,7 @@
  */
 import { Option, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
+import { declaredAt, indexKeys } from './indexSignatures.js'
 import {
   MAX_DEPTH,
   heldOf,
@@ -49,6 +50,20 @@ const productWithin = <A>(
           .map(each => ({ values: [...prefix.values, each.value], size: prefix.size + each.size })),
       ),
     [{ values: [], size: 0 }],
+  )
+
+/** For each index signature of `ast` a key it takes, `k` where it does, so an entry stands under each. */
+const entryKeys = (ast: SchemaAST.Objects): ReadonlySet<string> =>
+  new Set(
+    ast.indexSignatures.flatMap(({ parameter }) => {
+      const keySchema = Schema.make<Schema.Codec<unknown>>(parameter)
+      const takes = (key: unknown): key is string =>
+        typeof key === 'string' &&
+        Schema.is(keySchema)(key) &&
+        indexKeys({ [key]: true }, parameter).includes(key)
+      const key = takes('k') ? 'k' : valuesForSchema(keySchema, { count: 8 }).values.find(takes)
+      return key === undefined ? [] : [key]
+    }),
   )
 
 /** The values a position whose Schema is `ast` may refuse, with `plain` its plainest value. */
@@ -174,16 +189,16 @@ const enumerateAt = (
       })
       return { value: record, size }
     })
-    // A record's entries are under the key `k`; a key Schema that refuses it leaves the entry outside.
-    const index = ast.indexSignatures[0]
-    if (index !== undefined && budget >= 1) {
-      const entries = enumerateAt(index.type, budget - 1, outside, depth + 1)
+    for (const key of budget >= 1 ? entryKeys(ast) : []) {
+      const entries = declaredAt(ast, key).flatMap(({ type }) =>
+        enumerateAt(type, budget - 1, outside, depth + 1),
+      )
       for (const base of [...records]) {
-        if ('k' in base.value) continue
+        if (Object.hasOwn(base.value, key)) continue
         for (const entry of entries) {
           if (base.size + entry.size + 1 > budget) continue
           records.push({
-            value: { ...base.value, k: entry.value },
+            value: { ...base.value, [key]: entry.value },
             size: base.size + entry.size + 1,
           })
         }

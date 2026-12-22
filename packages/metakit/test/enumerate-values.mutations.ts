@@ -46,4 +46,15 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'a record has entries under its first index signature alone',
+    edits: [
+      {
+        file: '../src/conformanceEnumerate.ts',
+        find: 'ast.indexSignatures.flatMap(({ parameter }) => {',
+        replace: 'ast.indexSignatures.slice(0, 1).flatMap(({ parameter }) => {',
+      },
+    ],
+    tests,
+  },
 ]

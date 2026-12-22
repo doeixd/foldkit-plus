@@ -70,4 +70,24 @@ describe('enumerateForSchema', () => {
     expect(two({ o: Option.none(), l: [0, 0], r: {} })).toBe(true)
     expect(two({ o: Option.none(), l: [], r: { k: 0 } })).toBe(true)
   })
+
+  it('gives a record an entry under each of its index signatures', () => {
+    const notes = Schema.Record(Schema.TemplateLiteral(['note_', Schema.String]), Schema.String)
+    const counts = Schema.Record(Schema.TemplateLiteral(['n_', Schema.String]), Schema.Int)
+    const record = Schema.StructWithRest(Schema.Struct({}), [notes, counts])
+    const texts = Schema.Record(Schema.String, Schema.NullOr(Schema.Int))
+    const shared = Schema.StructWithRest(Schema.Struct({}), [texts, counts])
+    const entries = (schema: Schema.Codec<Readonly<Record<string, unknown>>>) =>
+      enumerateForSchema(schema, { size: 2 })
+        .filter(({ value }) => Schema.is(schema)(value))
+        .flatMap(({ value }) =>
+          typeof value === 'object' && value !== null ? Object.entries(value) : [],
+        )
+    const under = (prefix: string, found: ReadonlyArray<readonly [string, unknown]>) =>
+      found.filter(([key]) => key.startsWith(prefix)).map(([, value]) => value)
+    expect(under('note_', entries(record)).length).toBeGreaterThan(0)
+    expect(under('n_', entries(record))).toContain(0)
+    expect(under('k', entries(shared))).toContain(null)
+    expect(under('n_', entries(shared))).toContain(0)
+  })
 })
