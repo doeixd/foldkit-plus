@@ -7,6 +7,7 @@ import * as Node from '@doeixd/metakit/node'
 import * as Policy from '@doeixd/metakit/policy'
 import * as Prove from '@doeixd/metakit/prove'
 import { shapeOf } from '../src/prove/shape.js'
+import { expectUnknown } from './support/unknownVerdict.js'
 
 const TIMEOUT = { timeoutMs: 10_000 }
 
@@ -35,13 +36,13 @@ describe('shared Z3 lowering and prover soundness review fixes', () => {
       1,
     )
     const v1 = await Effect.runPromise(Prove.invariant(S1, goal1, TIMEOUT))
-    expect(v1._tag).toBe('Unknown')
+    expectUnknown(v1, 'mixed branch kinds num and text')
 
     const S2 = Schema.Struct({ optNum: Schema.NullOr(Schema.Literal(1)) })
     const s2 = Path.from(S2)
     const goal2 = Eq.is(Opt.getOrElse(s2.optNum as any, Expr.lit('hello') as any), 1)
     const v2 = await Effect.runPromise(Prove.invariant(S2, goal2, TIMEOUT))
-    expect(v2._tag).toBe('Unknown')
+    expectUnknown(v2, 'mixed branch kinds num and text')
   })
 
   it('2b. rejects Match on kind === "other" (untagged union) instead of colliding with int', async () => {
@@ -75,7 +76,7 @@ describe('shared Z3 lowering and prover soundness review fixes', () => {
     const imp = await Effect.runPromise(
       Prove.policyImplies(pol, pol.rules.MatchA, pol.rules.EqOne, TIMEOUT),
     )
-    expect(imp._tag).toBe('Unknown')
+    expectUnknown(imp, 'a match on a other')
 
     const cons = await Effect.runPromise(
       Prove.policyConsistent(pol, pol.rules.MatchAAndNotOne, TIMEOUT),
@@ -96,7 +97,7 @@ describe('shared Z3 lowering and prover soundness review fixes', () => {
     const s = Path.from(S)
     const goal = Eq.is(Arr.with(s.t, 0, 1), Arr.with(s.t, 0, 1))
     const verdict = await Effect.runPromise(Prove.invariant(S, goal, TIMEOUT))
-    expect(verdict._tag).toBe('Unknown')
+    expectUnknown(verdict, '"t" may hold NaN')
   })
 
   it('5. checks per-element safe-integer bounds in rows.sum even when elements cancel', async () => {
@@ -134,7 +135,7 @@ describe('shared Z3 lowering and prover soundness review fixes', () => {
     const verdict = await Effect.runPromise(
       Prove.policyImplies(pol, pol.rules.Always, pol.rules.AppendCountPos, TIMEOUT),
     )
-    expect(verdict._tag).toBe('Unknown')
+    expectUnknown(verdict, 'arr.append')
   })
 
   it('7. checks arr.append base matches target list before assuming keysDistinct', async () => {
@@ -304,7 +305,7 @@ describe('shared Z3 lowering and prover soundness review fixes', () => {
       apply: ({ state, input }) => [Transition.set(state.s, input.a as never)],
     })
     const verdict = await Effect.runPromise(Prove.transition(State, tr, TIMEOUT))
-    expect(verdict._tag).toBe('Unknown')
+    expectUnknown(verdict, 'U+FFFD cannot distinguish lone surrogates')
   })
 
   it('10. Prove.fn fixes Option/Sets.of returns, mixed literal unions, and transforming param replay', async () => {

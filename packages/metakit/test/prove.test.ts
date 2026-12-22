@@ -4,6 +4,7 @@ import { Eq, Expr, Opt, Num, Ord, Path, Transition, Verdict } from '@doeixd/meta
 import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
 import { refusedInvalid } from './support/refusedInvalid.js'
+import { expectUnknown } from './support/unknownVerdict.js'
 
 const Account = Schema.Struct({
   id: Schema.String,
@@ -130,7 +131,7 @@ describe('metakit/prove (Tier 3 Zone -> Tier 4 Z3 escalation)', () => {
       Expr.opaque({ name: 'alwaysTrue' }, () => true),
     )
     const verdict = await Effect.runPromise(Prove.policy({ row: Account }, AlwaysTrueOpaque))
-    expect(Verdict.isUnknown(verdict)).toBe(true)
+    expectUnknown(verdict, 'opaque term', { kind: 'opaque', detail: 'alwaysTrue' })
   }, 30_000)
 
   it('catches violations of built-in Schema numeric checks on post-states', async () => {

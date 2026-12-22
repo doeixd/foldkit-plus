@@ -5,6 +5,7 @@ import { Bool, Expr, Num, Verdict } from '@doeixd/metakit'
 import * as Prove from '@doeixd/metakit/prove'
 import { expect, it, vi } from 'vitest'
 import type { Z3 } from '../src/prove/lower.js'
+import { expectUnknown } from './support/unknownVerdict.js'
 
 const fixture = vi.hoisted(() => {
   const latch = () => {
@@ -171,7 +172,7 @@ it('answers within about the bound on the real clock', async () => {
   )
   const elapsed = performance.now() - startedAt
   fixture.release.resolve()
-  expect(Verdict.isUnknown(verdict)).toBe(true)
+  expectUnknown(verdict, '300ms timeout', { kind: 'budget', detail: 'timeout' })
   expect(elapsed).toBeGreaterThanOrEqual(290)
   expect(elapsed).toBeLessThan(1_500)
 }, 30_000)

@@ -4,6 +4,7 @@ import { Arr, Bool, Eq, Ord, Path, Transition } from '@doeixd/metakit'
 import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Prove from '@doeixd/metakit/prove'
+import { expectUnknown } from './support/unknownVerdict.js'
 
 const Site = Schema.Literal('site')
 const Product = Schema.Literals([1, 2])
@@ -52,9 +53,13 @@ const verdict = <I>(tr: Transition.Transition<typeof State.Type, I>) =>
 
 it('proves the writes the scalar verdict table proves and leaves duplicates undecided', async () => {
   expect((await verdict(literal([first, second])))._tag).toBe('True')
-  expect((await verdict(literal([first, first])))._tag).toBe('Unknown')
+  expectUnknown(
+    await verdict(literal([first, first])),
+    'could not be reproduced on a valid environment',
+    { kind: 'unreplayed' },
+  )
   expect((await verdict(Append))._tag).toBe('True')
-  expect((await verdict(Insert))._tag).toBe('Unknown')
+  expectUnknown(await verdict(Insert), 'arr.append')
   expect((await verdict(Rename))._tag).toBe('True')
   for (const [tr, input] of [
     [Append, first],

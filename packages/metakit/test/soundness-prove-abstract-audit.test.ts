@@ -27,6 +27,7 @@ import { candidateOf } from '../src/prove/witness.js'
 import * as Transition from '../src/transition.js'
 import { Refused, Why } from '../src/transitionStep.js'
 import { Check, Rule } from '../src/valueCheck.js'
+import { expectUnknown } from './support/unknownVerdict.js'
 
 const NoInput = Schema.Struct({})
 const NonNegInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
@@ -59,7 +60,7 @@ describe('H1 — transition equivalence checks complete admission and written ob
       proveTransitionEquivalent(NumState, orig, mut, { timeoutMs: 5_000 }),
     )
     expect(Verdict.isTrue(verdict)).toBe(false)
-    expect(Verdict.isUnknown(verdict)).toBe(true)
+    expectUnknown(verdict, 'Schemas differ')
   })
 
   it('never proves looser and stricter refinements with the same TS type equivalent', async () => {
@@ -84,7 +85,7 @@ describe('H1 — transition equivalence checks complete admission and written ob
       proveTransitionEquivalent(Loose, orig, mut, { timeoutMs: 5_000 }),
     )
     expect(Verdict.isTrue(verdict)).toBe(false)
-    expect(Verdict.isUnknown(verdict)).toBe(true)
+    expectUnknown(verdict, 'Schemas differ')
   })
 
   it('declines schema-less loaded transitions with differing recorded input/state checks', async () => {
@@ -137,7 +138,7 @@ describe('H1 — transition equivalence checks complete admission and written ob
       }),
     )
     expect(Verdict.isTrue(vIn)).toBe(false)
-    expect(Verdict.isUnknown(vIn)).toBe(true)
+    expectUnknown(vIn, 'Schemas differ')
 
     const loadedLooseState = await loadTr(tLooseState)
     const loadedStrictState = await loadTr(tStrictState)
@@ -148,7 +149,7 @@ describe('H1 — transition equivalence checks complete admission and written ob
       }),
     )
     expect(Verdict.isTrue(vState)).toBe(false)
-    expect(Verdict.isUnknown(vState)).toBe(true)
+    expectUnknown(vState, 'Schemas differ')
 
     // Direct structural check on `accepts.input` with identical `keeps` / schemas.
     const checkOnlyDiff = {
@@ -219,7 +220,7 @@ describe('H1 — transition equivalence checks complete admission and written ob
       proveTransitionEquivalent(OuterNull, orig, mut, { timeoutMs: 5_000 }),
     )
     expect(Verdict.isTrue(verdict)).toBe(false)
-    expect(Verdict.isUnknown(verdict)).toBe(true)
+    expectUnknown(verdict, 'state Schema differs from the external state Schema')
   })
 
   it('still proves equivalent transitions with identical schemas and obligations', async () => {

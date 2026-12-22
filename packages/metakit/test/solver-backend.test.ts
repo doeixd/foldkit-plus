@@ -2,6 +2,7 @@ import { Deferred, Effect, Exit, Fiber, Layer, Option, Schema } from 'effect'
 import { Expr, Num, Verdict } from '@doeixd/metakit'
 import * as Prove from '@doeixd/metakit/prove'
 import { expect, it } from 'vitest'
+import { expectUnknown } from './support/unknownVerdict.js'
 
 const Row = Schema.Struct({ count: Schema.Int })
 const goal = Expr.in({ row: Row }, ({ row }) => Num.gte(row.count, 0))
@@ -55,7 +56,8 @@ it.each([
     ),
   )
   if (refutes) expect(solved).toEqual(Verdict.False(Option.some({ 'row.count': count })))
-  else expect(Verdict.isUnknown(solved)).toBe(true)
+  else
+    expectUnknown(solved, 'could not be reproduced on a valid environment', { kind: 'unreplayed' })
 })
 
 it('keeps logical unknown, a spent budget and backend unavailability separate', async () => {

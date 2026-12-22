@@ -5,6 +5,7 @@ import * as Artifact from '@doeixd/metakit/artifact'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Relation from '@doeixd/metakit/relation'
 import type { Question } from '../src/change.js'
+import { expectUnknown } from './support/unknownVerdict.js'
 
 const Order = Schema.Struct({ id: Schema.String, note: Schema.String })
 const Company = Schema.Struct({ id: Schema.String })
@@ -50,7 +51,7 @@ describe('Prove.whole and Prove.assume explicit slot facts', () => {
     const goal = Ord.gte(Relation.count($, Profiles), 0)
 
     const withoutFact = await Effect.runPromise(Prove.invariant(Order, goal, options()))
-    expect(Verdict.isUnknown(withoutFact)).toBe(true)
+    expectUnknown(withoutFact, 'opaque term', { kind: 'opaque', detail: 'relCount:' })
 
     const withWhole = await Effect.runPromise(
       Prove.invariant(Order, goal, options([Prove.whole($, Profiles)])),
@@ -73,7 +74,7 @@ describe('Prove.whole and Prove.assume explicit slot facts', () => {
     const withoutBound = await Effect.runPromise(
       Prove.invariant(Order, bound, options([Prove.whole($, Profiles)])),
     )
-    expect(Verdict.isUnknown(withoutBound)).toBe(true)
+    expectUnknown(withoutBound, 'opaque term', { kind: 'opaque', detail: 'relCount:' })
 
     const withDeclared = await Effect.runPromise(
       Prove.invariant(
@@ -129,17 +130,17 @@ describe('Prove.whole and Prove.assume explicit slot facts', () => {
     const divVerdict = await Effect.runPromise(
       Prove.invariant(Order, divByZeroWhere, options([Prove.whole($, Profiles)])),
     )
-    expect(Verdict.isUnknown(divVerdict)).toBe(true)
+    expectUnknown(divVerdict, 'opaque term', { kind: 'opaque', detail: 'relMatch:' })
 
     const nulVerdict = await Effect.runPromise(
       Prove.invariant(Order, nulTextWhere, options([Prove.whole($, Profiles)])),
     )
-    expect(Verdict.isUnknown(nulVerdict)).toBe(true)
+    expectUnknown(nulVerdict, 'opaque term', { kind: 'opaque', detail: 'relMatch:' })
 
     const anySafe = Relation.any($, Profiles, p => Ord.gt(p.score, 0))
     const anyTautology = Bool.or(anySafe, Bool.not(anySafe))
     const anyWithoutWhole = await Effect.runPromise(Prove.invariant(Order, anyTautology, options()))
-    expect(Verdict.isUnknown(anyWithoutWhole)).toBe(true)
+    expectUnknown(anyWithoutWhole, 'opaque term', { kind: 'opaque', detail: 'relMatch:' })
     const anyWithWhole = await Effect.runPromise(
       Prove.invariant(Order, anyTautology, options([Prove.whole($, Profiles)])),
     )
@@ -152,7 +153,7 @@ describe('Prove.whole and Prove.assume explicit slot facts', () => {
     const wrongRel = await Effect.runPromise(
       Prove.invariant(Order, goal, options([Prove.whole($, Profiles)])),
     )
-    expect(Verdict.isUnknown(wrongRel)).toBe(true)
+    expectUnknown(wrongRel, 'opaque term', { kind: 'opaque', detail: 'relCount:' })
 
     const rightRel = await Effect.runPromise(
       Prove.invariant(Order, goal, options([Prove.whole($, SameNameOtherProfiles)])),
@@ -212,7 +213,7 @@ describe('Prove.whole and Prove.assume explicit slot facts', () => {
     )
 
     expect(Verdict.isTrue(runInStore.first)).toBe(true)
-    expect(Verdict.isUnknown(runInStore.withoutFacts)).toBe(true)
+    expectUnknown(runInStore.withoutFacts, 'opaque term', { kind: 'opaque', detail: 'relCount:' })
     expect(Verdict.isTrue(runInStore.withDifferent)).toBe(true)
 
     // Verify cache hit on identical facts restores assumptions without re-invoking the solver.
