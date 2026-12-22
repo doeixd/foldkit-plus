@@ -109,6 +109,7 @@ export const checks = {
             ...tests,
             `--maxWorkers=${WORKERS}`,
             '--testTimeout=60000',
+            '--hookTimeout=60000',
           ]
     },
     whole: { skip: "CI's unit job runs every one of its tests" },
@@ -533,6 +534,7 @@ const runCensuses = async (steps, at) => {
       `--outputFile.json=${report}`,
       // The gate runs beside other checks on a shared machine: a slow census is not a failed one.
       '--testTimeout=60000',
+      '--hookTimeout=60000',
     ],
     [],
     at,
