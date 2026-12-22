@@ -4,6 +4,7 @@
  * through a policy, so only a page that makes one imports this module.
  */
 import { Option, type Schema } from 'effect'
+import type { Counted } from '../comparedCases.js'
 import * as Node from '../node.js'
 import type { ForeignImplementation, ForeignImplementations } from './eval.js'
 import { foreignEntry } from '../readerOptions.js'
@@ -103,6 +104,12 @@ export class ForeignRewriteEvidence {
   }
 }
 
+/** A claim that held, with the count that shows each part of it was compared. */
+export interface HeldClaim {
+  readonly claim: ForeignClaimKind
+  readonly counted: Counted<string>
+}
+
 /**
  * Seal the claim values an equation was checked against and every binding it
  * ran through. Only `attestClaims` (`ops/lawEquations.ts`) calls it.
@@ -111,12 +118,12 @@ export const issueForeignEvidence = (
   descriptor: Node.ForeignOp,
   implementation: ForeignImplementation,
   checked: Readonly<Record<ForeignClaimKind, unknown>>,
-  held: ReadonlyArray<ForeignClaimKind>,
+  held: ReadonlyArray<HeldClaim>,
   foreign: ForeignImplementations,
   mayCall: ReadonlyArray<string>,
 ): ForeignRewriteEvidence => {
   const snapshots = new Map<ForeignClaimKind, unknown>()
-  for (const claim of held) snapshots.set(claim, freezeClaimSnapshot(checked[claim]))
+  for (const { claim } of held) snapshots.set(claim, freezeClaimSnapshot(checked[claim]))
   const dependencies = new Map<string, ForeignImplementation | undefined>()
   for (const key of mayCall) dependencies.set(key, undefined)
   for (const [key, impl] of Object.entries(foreign)) dependencies.set(key, impl)

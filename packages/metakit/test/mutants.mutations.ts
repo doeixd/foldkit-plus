@@ -131,8 +131,9 @@ export default [
     edits: [
       {
         file: '../src/mutantCalibrate.ts',
-        find: '(k.notReaching > 0 && k.declined === 0 && k.invalid === 0 && k.missed === 0),',
-        replace: 'k.declined > 0 || k.notReaching > 0,',
+        find: 'if (Option.isSome(k.notReachingReason) && k.declined + k.invalid + k.missed === 0) {',
+        replace:
+          'if (k.declined > 0) claim.compared(at)\n    if (Option.isSome(k.notReachingReason)) {',
       },
     ],
     tests: ['packages/metakit/test/mutants.test.ts'],

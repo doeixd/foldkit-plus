@@ -55,7 +55,7 @@ export default [
     edits: [
       {
         file: '../src/hostLaw.ts',
-        find: `    if (spec.calls.length === 0) {\n      return yield* Effect.fail(\n        new HostTransportError({ detail: 'hostedLaw requires at least one call' }),\n      )\n    }`,
+        find: `    if (calls.length === 0) {\n      return yield* Effect.fail(\n        new HostTransportError({ detail: 'hostedLaw requires at least one call' }),\n      )\n    }`,
         replace: ``,
       },
     ],

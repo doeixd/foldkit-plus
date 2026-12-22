@@ -26,8 +26,8 @@ export default [
     edits: [
       {
         file: '../src/conformance.ts',
-        find: 'of cases(op)) {',
-        replace: 'of cases(coreOps[id])) {',
+        find: 'const all = cases(op)',
+        replace: 'const all = cases(coreOps[id])',
       },
     ],
     tests: ['packages/metakit/test/conformance.test.ts'],

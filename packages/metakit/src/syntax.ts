@@ -13,7 +13,7 @@
  */
 import { Effect, Result, Schema } from 'effect'
 import * as Artifact from './artifact.js'
-import { comparedAny } from './comparedCases.js'
+import { claimOf, passes } from './comparedCases.js'
 import * as Expr from './expr.js'
 import type { Language } from './language.js'
 import { readiness } from './languageReadiness.js'
@@ -98,8 +98,10 @@ export const testLanguage = <F extends FamilyMap>(options: {
     const reg = yield* Artifact.registry(options.language)
     const reports: Array<LanguageCaseReport> = []
     const failures: Array<string> = []
+    // The language is tested where each of its cases is: one with no samples evaluates nothing.
+    const claim = claimOf(options.cases)
 
-    for (const tc of options.cases) {
+    for (const [at, tc] of claim.parts.entries()) {
       const encoded = yield* Artifact.encodeExpr(tc.expr)
       const wire: unknown = JSON.parse(JSON.stringify(encoded))
       const decoded = yield* Artifact.decodeExpr(wire, {
@@ -114,10 +116,8 @@ export const testLanguage = <F extends FamilyMap>(options: {
         failures.push(`${tc.name}: fingerprint changed after codec round-trip`)
       }
 
-      if (!comparedAny(tc.samples.length)) {
-        failures.push(`${tc.name}: it has no samples, so evaluation was compared on nothing`)
-      }
       for (let i = 0; i < tc.samples.length; i++) {
+        claim.compared(at)
         // cast: AnyLanguageTestCase erases each case's env type, so a sample is typed never here.
         const sample = tc.samples[i] as never
         const expected = Expr.evalResult(tc.expr, sample, { foreign: options.foreign })
@@ -135,6 +135,10 @@ export const testLanguage = <F extends FamilyMap>(options: {
             `${tc.name} sample[${i}]: decoded evaluation (${JSON.stringify(actual)}) !== reference (${JSON.stringify(expected)})`,
           )
         }
+      }
+
+      if (claim.casesOf(at) === 0) {
+        failures.push(`${tc.name}: it has no samples, so evaluation was compared on nothing`)
       }
 
       const jsReadiness = readiness(tc.expr, {
@@ -167,12 +171,12 @@ export const testLanguage = <F extends FamilyMap>(options: {
       })
     }
 
-    if (!comparedAny(reports.length)) {
+    if (reports.length === 0) {
       failures.push('no cases were given, so nothing of the language was tested')
     }
     return {
       cases: reports,
-      passed: failures.length === 0,
+      passed: passes(failures, [claim]),
       failures,
     }
   })

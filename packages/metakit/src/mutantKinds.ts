@@ -279,7 +279,7 @@ export interface CalibrationReport {
   readonly entries: ReadonlyArray<CalibrationEntry>
   readonly byKind: ReadonlyArray<CalibrationKindSummary>
   /**
-   * True iff `mutants` has any, and every mutant kind present in it was either `Caught` at least once
+   * True iff some mutant was `Caught`, and every mutant kind present was either `Caught` at least once
    * or had every entry explicitly recorded as `NotReaching` (a kind with all `Invalid`,
    * `Declined`, or `Missed` fails `ok`).
    */

@@ -5,19 +5,14 @@
  * false, null or refused. A property whose check fails must not be declared.
  */
 import { Option } from 'effect'
-import { comparedCases } from './comparedCases.js'
+import { passes } from './comparedCases.js'
 import * as Node from './node.js'
 import { andOp, orOp } from './ops/bool.js'
 import { evalNode } from './ops/eval.js'
 import { addOp, subOp } from './ops/num.js'
 import type { Domain, FoldProperties } from './properties.js'
 import { sameLawAnswer } from './ops/sameAnswer.js'
-import {
-  claimedOf,
-  untestedClaims,
-  type PropertyFailure,
-  type PropertyReport,
-} from './propertyChecks.js'
+import { countProperties, type PropertyFailure, type PropertyReport } from './propertyChecks.js'
 
 /** The descriptors of the operations a fold takes its properties from, and their inverses. */
 const operations: Partial<Record<Node.CoreOpId, Node.Op>> = {
@@ -112,19 +107,19 @@ export const checkFoldProperties = (
   properties: FoldProperties,
 ): PropertyReport => {
   const { from: _from, ...claimed } = properties
-  const claims = comparedCases<PropertyFailure['property']>(claimedOf(claimed))
+  const counts = countProperties(claimed)
   const node = asked(fold)
   const run = (list: ReadonlyArray<Element>): unknown => evalNode(node, { list })
   const failures: Array<PropertyFailure> = []
   let checked = 0
   const expect = (
-    property: PropertyFailure['property'],
+    property: keyof typeof claimed,
     list: ReadonlyArray<Element>,
     holds: boolean,
     claim: string,
   ): void => {
     checked++
-    claims.compared(property)
+    counts.compared(property, 0)
     if (!holds) failures.push({ property, operands: label(list), claim })
   }
   // The operation a total combines its parts by, and the one that undoes it.
@@ -195,6 +190,6 @@ export const checkFoldProperties = (
       }
     }
   }
-  failures.push(...untestedClaims(claims))
-  return { op: `rows.${fold.id}`, ok: failures.length === 0, checked, failures }
+  const ok = passes(failures, counts.claims)
+  return { op: `rows.${fold.id}`, ok, checked, failures: [...failures, ...counts.untested()] }
 }

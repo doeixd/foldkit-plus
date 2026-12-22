@@ -20,15 +20,17 @@ export default [
     edits: [
       {
         file: laws,
-        find: 'if (Result.isSuccess(run.result)) {',
-        replace: 'if (Result.isSuccess(run.result) && false) {',
+        find: 'if (idle === undefined) return',
+        replace: 'if (idle === undefined || Result.isSuccess(run.result)) return',
       },
     ],
     tests,
   },
   {
-    name: 'Law.trace refuses a witness for a pass an early failure kept the run from reaching',
-    edits: [{ file: laws, find: 'if (Result.isSuccess(run.result)) {', replace: 'if (true) {' }],
+    name: 'Law.trace calls a pass a failed run did not reach one the pipeline does not hold',
+    edits: [
+      { file: laws, find: 'Result.isSuccess(run.result)\n      ?', replace: 'true\n      ?' },
+    ],
     tests,
   },
   {

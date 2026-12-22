@@ -13,8 +13,8 @@ export default [
     edits: [
       {
         file,
-        find: 'if (broken !== undefined) continue',
-        replace: 'if (broken !== undefined) break',
+        find: 'if (counterexample !== undefined) continue',
+        replace: 'if (counterexample !== undefined) break',
       },
     ],
     tests,
@@ -25,7 +25,8 @@ export default [
       {
         file,
         find: '  const evidence =',
-        replace: '  for (const result of results) held.push(result.claim)\n  const evidence =',
+        replace:
+          '  for (const result of results) held.push({ claim: result.claim } as never)\n  const evidence =',
       },
     ],
     tests,
@@ -41,16 +42,8 @@ export default [
     ],
     tests,
   },
-  equation(
-    'left identity puts the unit on the right',
-    'const args = [value, b]',
-    'const args = [b, value]',
-  ),
-  equation(
-    'right identity puts the unit on the left',
-    'const args = [a, value]',
-    'const args = [value, a]',
-  ),
+  equation('left identity puts the unit on the right', '[[value, b], b]', '[[b, value], b]'),
+  equation('right identity puts the unit on the left', '[[a, value], a]', '[[value, a], a]'),
   equation(
     'absorbing expects the operand back',
     "binaryUnit('absorbing', absorbing, () => absorbing.result)",
@@ -91,5 +84,5 @@ export default [
     'const [lo, hi] = value < other ? [base, args] : [args, base]',
     'const [lo, hi] = value < other ? [args, base] : [base, args]',
   ),
-  equation('totality accepts a null answer', 'actual !== null ||', 'true ||'),
+  equation('totality accepts a null answer', 'return actual !== null\n', 'return true\n'),
 ]

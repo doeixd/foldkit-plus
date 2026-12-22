@@ -6,7 +6,7 @@
  * that each reaching `MutantKind` is caught at least once.
  */
 import { Match, Option, Result } from 'effect'
-import { comparedAny } from './comparedCases.js'
+import { claimOf } from './comparedCases.js'
 import type { PassMeta } from './passes/error.js'
 import * as Law from './passes/laws.js'
 import * as Pass from './passes/pass.js'
@@ -162,13 +162,15 @@ export const calibrateLawRuns = <Def, In, Tree, E, Env, Answer>(spec: {
     if (b !== undefined) byKind.push({ kind, ...b })
   }
 
-  const ok =
-    comparedAny(byKind.length) &&
-    byKind.every(
-      k =>
-        k.caught > 0 ||
-        (k.notReaching > 0 && k.declined === 0 && k.invalid === 0 && k.missed === 0),
-    )
+  // Each kind is a part: caught at least once, or excused where no mutant of it reaches the pass.
+  const claim = claimOf(byKind)
+  for (const [at, k] of byKind.entries()) {
+    for (let caught = 0; caught < k.caught; caught++) claim.compared(at)
+    if (Option.isSome(k.notReachingReason) && k.declined + k.invalid + k.missed === 0) {
+      claim.excuse(at, k.notReachingReason.value)
+    }
+  }
+  const ok = Result.isSuccess(claim.settle())
 
   const format = (): string => {
     const lines: Array<string> = [
@@ -182,6 +184,9 @@ export const calibrateLawRuns = <Def, In, Tree, E, Env, Answer>(spec: {
       lines.push(
         `  ${k.kind}: caught=${k.caught} declined=${k.declined} notReaching=${k.notReaching} invalid=${k.invalid} missed=${k.missed}${nr}`,
       )
+    }
+    if (byKind.every(k => k.caught === 0)) {
+      lines.push('  no mutant was caught, so nothing of the law was calibrated')
     }
     return lines.join('\n')
   }

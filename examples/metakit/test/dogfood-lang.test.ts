@@ -289,7 +289,11 @@ describe('W11 Cold Build 8 — Custom Language (Shipping DSL)', () => {
         associative: [[[100, 200], 300]],
         identity: [[0, 100]],
         absorbing: [[500_000, 100]],
-        monotone: [[[100, 200], 0, 300]],
+        // Each argument it rises in is moved once.
+        monotone: [
+          [[100, 200], 0, 300],
+          [[100, 200], 1, 300],
+        ],
         total: [
           [0, 0],
           [100, 200],

@@ -54,8 +54,8 @@ const checks = [
     propertyTests,
     'the identity check compares nothing',
     propertyChecks,
-    "expect('identity', args, sameLawAnswer(run(args), x), `gives ${label(x)}`)",
-    "expect('identity', args, true, `gives ${label(x)}`)",
+    "expect('identity', args, sameLawAnswer(run(args), x), `gives ${label(x)}`, side)",
+    "expect('identity', args, true, `gives ${label(x)}`, side)",
   ),
   mutation(
     propertyTests,

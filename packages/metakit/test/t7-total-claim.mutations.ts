@@ -18,8 +18,8 @@ export default [
     edits: [
       {
         file: equations,
-        find: 'actual !== null ||',
-        replace: 'true ||',
+        find: 'return actual !== null\n',
+        replace: 'return true\n',
       },
     ],
     tests,
@@ -29,8 +29,8 @@ export default [
     edits: [
       {
         file: equations,
-        find: '      held.push(claim)',
-        replace: "      if (claim !== 'total') held.push(claim)",
+        find: '          held.push({ claim, counted })',
+        replace: "          if (claim !== 'total') held.push({ claim, counted })",
       },
     ],
     tests,

@@ -6,7 +6,7 @@
 import { Duration, Effect, Match, Option, Result, Schema } from 'effect'
 import { outside } from './abstract/readers.js'
 import type * as Artifact from './artifact.js'
-import { comparedCases } from './comparedCases.js'
+import { claimOf } from './comparedCases.js'
 import * as History from './history.js'
 import * as Temporal from './temporal.js'
 import type { IndexedHistory } from './toolingDefinitions.js'
@@ -91,8 +91,9 @@ const coversObligation = (
  * Discharged walks become `ClaimStatus.Tested`; broken walks fail `Tested`;
  * remaining undischarged walks become `ClaimStatus.Unknown` with
  * `allowedReason: Option.some('walk-obligation')` unless `strictWalks: true`.
- * A walk in which a transition the obligation is over never ran (each send of
- * it was refused) shows nothing of it and discharges nothing.
+ * A walk shows an obligation where each step it is over ran: two sends of one
+ * transition where it is over that transition twice, and the two whose orders
+ * were tried where it is about their order. A send refused each time shows nothing.
  */
 export const dischargeWalkObligations = (
   machine: Artifact.MachineDefinition,
@@ -115,7 +116,7 @@ export const dischargeWalkObligations = (
 
     for (const candidate of prepared) {
       if (!coversObligation(candidate.commands, walkObl.over)) continue
-      const ran = comparedCases(walkObl.over)
+      const ran = new Map<string, string>()
       const scenario: Temporal.Scenario<unknown, string, string> = {
         initial: () => candidate.start,
         steps: candidate.commands.map((cmd, idx) => ({
@@ -132,7 +133,7 @@ export const dischargeWalkObligations = (
               cmd.supplied,
             )
             if (Result.isFailure(stepped)) return state
-            ran.compared(cmd.arm)
+            ran.set(`${cmd.arm}#${idx}`, cmd.arm)
             return stepped.success.state
           },
         })),
@@ -151,7 +152,13 @@ export const dischargeWalkObligations = (
         })
         break
       }
-      if (ran.untested().length > 0) continue
+      const claim = claimOf(walkObl.over)
+      for (const [step, arm] of ran) {
+        if (d.coverage !== undefined && !d.coverage.steps.includes(step)) continue
+        const at = walkObl.over.findIndex((of, place) => of === arm && claim.casesOf(place) === 0)
+        if (at >= 0) claim.compared(at)
+      }
+      if (Result.isFailure(claim.settle())) continue
       if (Temporal.undischarged([walkObl], [d]).length === 0) {
         decided = ClaimStatus.Tested({
           histories: [candidate.label],

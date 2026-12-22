@@ -3,9 +3,9 @@
  * to: each operator's operand kinds, the awkward values of each kind under
  * Schemas that pin, bound or only type them, and the calls they make.
  */
-import { Option, Schema } from 'effect'
+import { Option, Result, Schema } from 'effect'
 import { fieldsOf, type FieldInfo } from './abstract/check.js'
-import { comparedAny } from './comparedCases.js'
+import { claimOf, passes, type ClaimCount } from './comparedCases.js'
 import { MAX, shapes } from './conformanceShapes.js'
 import * as Node from './node.js'
 import { readForms } from './pathSchema.js'
@@ -326,33 +326,82 @@ export interface OpFailure {
   readonly claim: string
 }
 
+/** One answer a reader is held to, and why no case may have compared it. */
+export interface Read {
+  readonly reader: Reader
+  /** What of its answers is read: the call's value, whether a `WHERE` holds, a claim it must not prove. */
+  readonly reads: string
+}
+
+/** A read no case compared, and why. */
+export interface UncomparedRead extends Read {
+  readonly reason: string
+}
+
 export interface OpReport {
   readonly op: Node.CoreOpId
+  /** No check failed, and each read the check was asked for was compared (`uncompared` is empty). */
   readonly ok: boolean
   readonly checked: number
   /** How many of the checks each reader was held to; a reader that answered none is left out. */
   readonly checkedBy: Readonly<Partial<Record<Reader, number>>>
+  /** The reads that compared nothing: nothing is known of the reader's answers there. */
+  readonly uncompared: ReadonlyArray<UncomparedRead>
   readonly failures: ReadonlyArray<OpFailure>
 }
 
-/** Counts checks by reader and keeps the failures, for one operator's report. */
+/** Holds one read to evaluation: one more case compared, and a failure where it does not hold. */
+export type Expect = (chosen: ReadonlyArray<Sample>, holds: boolean, claim: string) => void
+
+/** Counts checks by read and keeps the failures, for one operator's report. */
 export const tally = (op: Node.CoreOpId) => {
   const failures: Array<OpFailure> = []
-  const checkedBy: Partial<Record<Reader, number>> = {}
-  let checked = 0
+  const reads: Array<{
+    readonly count: ClaimCount<Read>
+    readonly read: Read
+    readonly idle: () => string
+  }> = []
   return {
-    expect: (reader: Reader, chosen: ReadonlyArray<Sample>, holds: boolean, claim: string) => {
-      checked++
-      checkedBy[reader] = (checkedBy[reader] ?? 0) + 1
-      if (!holds) failures.push({ op, reader, operands: chosen.map(each => each.label), claim })
+    /** Ask for one read. `idle` says why it compared nothing, where it did not. */
+    ask: (read: Read, idle: () => string): Expect => {
+      const count = claimOf([read])
+      reads.push({ count, read, idle })
+      return (chosen, holds, claim) => {
+        count.compared(0)
+        if (!holds) {
+          failures.push({
+            op,
+            reader: read.reader,
+            operands: chosen.map(each => each.label),
+            claim,
+          })
+        }
+      }
     },
-    report: (): OpReport => ({
-      op,
-      ok: failures.length === 0 && comparedAny(checked),
-      checked,
-      checkedBy,
-      failures,
-    }),
+    report: (): OpReport => {
+      const checkedBy: Partial<Record<Reader, number>> = {}
+      let checked = 0
+      for (const { count, read } of reads) {
+        const cases = count.casesOf(0)
+        checked += cases
+        if (cases > 0) checkedBy[read.reader] = (checkedBy[read.reader] ?? 0) + cases
+      }
+      return {
+        op,
+        ok:
+          reads.length > 0 &&
+          passes(
+            failures,
+            reads.map(({ count }) => count),
+          ),
+        checked,
+        checkedBy,
+        uncompared: reads.flatMap(({ count, read, idle }) =>
+          Result.isSuccess(count.settle()) ? [] : [{ ...read, reason: idle() }],
+        ),
+        failures,
+      }
+    },
   }
 }
 

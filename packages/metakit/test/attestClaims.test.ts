@@ -185,7 +185,7 @@ test.each([
 ] as const)('an equation with %s gives no evidence', (_name, table, commutative) => {
   const report = attestClaims(Combine.descriptor, table, { commutative })
   expect(report).toEqual({
-    results: [{ _tag: 'Unwitnessed', claim: 'commutative' }],
+    results: [{ _tag: 'Unwitnessed', claim: 'commutative', parts: ['the equation'] }],
     evidence: Option.none(),
   })
 })

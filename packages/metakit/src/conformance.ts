@@ -18,7 +18,7 @@
 import { Arbitrary, Effect, Match, Option, Result, Schema, Struct } from 'effect'
 import { AbstractState, abstractOps } from './abstract/readers.js'
 import * as Interval from './abstract/interval.js'
-import { comparedAny } from './comparedCases.js'
+import { claimOf, type Excused } from './comparedCases.js'
 import * as Expr from './expr.js'
 import * as Node from './node.js'
 import { coreOps, evalNode, residualizeNode } from './build.js'
@@ -35,8 +35,8 @@ import {
   fieldKey,
   operands,
   tally,
+  type Expect,
   type OpReport,
-  type Reader,
 } from './conformanceSamples.js'
 import * as Verdict from './verdict.js'
 
@@ -44,7 +44,7 @@ export { checkProperties, type PropertyFailure, type PropertyReport } from './pr
 export { checkFoldProperties } from './foldChecks.js'
 export { checkWriteProperties, type WriteReport } from './writeChecks.js'
 export { residualSettled, residualVerdict } from './residualJudge.js'
-export type { OpFailure, OpReport, Reader } from './conformanceSamples.js'
+export type { OpFailure, OpReport, Read, Reader, UncomparedRead } from './conformanceSamples.js'
 export {
   checkAllLowerings,
   checkOpLowerings,
@@ -72,10 +72,29 @@ export const checkAllWriteProperties = (): ReadonlyArray<WriteReport> =>
 export const checkOpSoundness = (op: Node.Op): OpReport => {
   const id = op.id
   const checks = tally(id)
-  for (const { chosen, fields, env, args, call } of cases(op)) {
+  const all = cases(op)
+  const none = () => 'no choice of operands asked it'
+  const unasked: Expect = () => {
+    throw new Error(`[metakit] checkOpSoundness: ${id} is held to a read it was not asked for`)
+  }
+  const reads = {
+    residual: checks.ask({ reader: 'residual', reads: 'the value of a residual' }, none),
+    tier3: checks.ask({ reader: 'tier3', reads: 'what a state says' }, none),
+    evaluation: all.some(({ chosen }) => chosen.some(sample => sample.absent))
+      ? checks.ask({ reader: 'evaluation', reads: 'an absent key as null' }, none)
+      : unasked,
+    judge:
+      op.returns === 'boolean'
+        ? checks.ask(
+            { reader: 'judge', reads: 'a verdict' },
+            () => 'it decided no choice of operands',
+          )
+        : unasked,
+  }
+  for (const { chosen, fields, env, args, call } of all) {
     const concrete = evalNode(call, env)
-    const expect = (reader: Reader, holds: boolean, claim: string): void =>
-      checks.expect(reader, chosen, holds, claim)
+    const expect = (reader: keyof typeof reads, holds: boolean, claim: string): void =>
+      reads[reader](chosen, holds, claim)
 
     // What partial evaluation and the judge are given: nothing, everything, each operand
     // alone, and an absent key given as null rather than left out.
@@ -108,6 +127,8 @@ export const checkOpSoundness = (op: Node.Op): OpReport => {
       )
       if (op.returns !== 'boolean') continue
       const verdict = judgeNode(call, partial)
+      // It claims nothing where it does not decide.
+      if (Verdict.isUnknown(verdict)) continue
       expect(
         'judge',
         !Verdict.isTrue(verdict) || concrete === true,
@@ -235,7 +256,8 @@ export const checkAllProperties = (): ReadonlyArray<PropertyReport> =>
  * and, for a boolean `expr`, where `judge` returns True or False, that is
  * what `eval` gives. The environments are drawn by `seed` (default 1), which
  * the report gives back to reproduce a mismatch. With none drawn, `checked` is
- * 0 and it is not `ok`.
+ * 0 and it is not `ok`. A judge that decided none of them, as it may, is
+ * named in `uncompared` with the reason: `ok` then says nothing of its answers.
  */
 export const checkResidualizeSoundness = <S extends Schema.Top, A>(
   expr: Expr.Expr<S['Type'], A>,
@@ -246,6 +268,7 @@ export const checkResidualizeSoundness = <S extends Schema.Top, A>(
   readonly ok: boolean
   readonly checked: number
   readonly seed: number
+  readonly uncompared: ReadonlyArray<Excused<'residual' | 'judge'>>
   readonly mismatch?: {
     readonly env: S['Type']
     readonly full: Outcome<A>
@@ -256,17 +279,23 @@ export const checkResidualizeSoundness = <S extends Schema.Top, A>(
   const arb = Arbitrary.schema(schema)
   const envs = Effect.runSync(Arbitrary.sampleEffect(arb, { count: options?.samples ?? 60, seed }))
   const judged = Option.exists(kindOf(expr.node), kind => kind === 'boolean')
-  let checked = 0
+  const claim = claimOf<'residual' | 'judge'>(judged ? ['residual', 'judge'] : ['residual'])
+  if (judged) claim.excuse(1, 'the judge decided none of the environments')
+  const differs = (mismatch: {
+    readonly env: S['Type']
+    readonly full: Outcome<A>
+    readonly residual: Outcome<A>
+  }) => ({ ok: false, checked: claim.casesOf(0), seed, uncompared: [], mismatch })
   for (const env of envs) {
     const partial = mask(env)
     const full = Expr.evalResult(expr, env)
     const residual = Expr.evalResult(Expr.residualize(expr, partial), env)
-    checked++
-    if (!sameOutcome(full, residual)) {
-      return { ok: false, checked, seed, mismatch: { env, full, residual } }
-    }
+    claim.compared(0)
+    if (!sameOutcome(full, residual)) return differs({ env, full, residual })
     if (!judged) continue
     const v = judgeNode(expr.node, partial)
+    if (Verdict.isUnknown(v)) continue
+    claim.compared(1)
     const holds = Result.isSuccess(full) && full.success === true
     // `True` says it holds; `False` that it does not: false or null with no
     // witness, refused for the witness's reason with one.
@@ -276,10 +305,23 @@ export const checkResidualizeSoundness = <S extends Schema.Top, A>(
         onSome: refusal => Result.isFailure(full) && sameAnswer(refusal, full.failure),
       })
     if ((Verdict.isTrue(v) && !holds) || (Verdict.isFalse(v) && !falseAgrees(v.witness))) {
-      return { ok: false, checked, seed, mismatch: { env, full, residual } }
+      return differs({ env, full, residual })
     }
   }
-  return { ok: comparedAny(checked), checked, seed }
+  return Result.match(claim.settle(), {
+    onSuccess: ({ excused }) => ({
+      ok: true,
+      checked: claim.casesOf(0),
+      seed,
+      uncompared: excused,
+    }),
+    onFailure: untested => ({
+      ok: false,
+      checked: claim.casesOf(0),
+      seed,
+      uncompared: untested.map(({ part }) => ({ part, reason: 'no environment was drawn' })),
+    }),
+  })
 }
 
 /** What evaluation gave: a value, null, or the refusal. */

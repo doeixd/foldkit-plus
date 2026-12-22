@@ -5,8 +5,8 @@
  * fraction, the empty text, an astral character, a lone surrogate and a NUL.
  * A property whose check fails must not be declared.
  */
-import { Struct } from 'effect'
-import { comparedCases, type ComparedCases } from './comparedCases.js'
+import { Result, Struct } from 'effect'
+import { claimOf, passes, type ClaimCount } from './comparedCases.js'
 import { sameLawAnswer } from './ops/sameAnswer.js'
 import * as Node from './node.js'
 import { isPortableValue, isSafeNumber } from './ops/admitted.js'
@@ -82,17 +82,58 @@ export interface PropertyFailure {
   readonly claim: string
 }
 
-/** The properties `properties` claims: each needs a case of its own. */
-export const claimedOf = <Properties extends object>(
-  properties: Properties,
-): ReadonlyArray<keyof Properties> =>
-  Struct.keys(properties).filter(property => properties[property] !== undefined)
+/** The one part of a property that has no more. */
+const EVERY_CASE = ['every case']
 
-/** A failure for each claimed property no case compared: it was not shown to hold. */
-export const untestedClaims = (
-  claims: ComparedCases<keyof OpProperties>,
-): ReadonlyArray<PropertyFailure> =>
-  claims.untested().map(property => ({ property, operands: [], claim: 'was compared on no case' }))
+/** What the cases of each claimed property are counted by, and the failures of the ones compared on none. */
+interface PropertyCounts<Property> {
+  /** Count a case that compared the part of `property` at `at`. */
+  readonly compared: (property: Property, at: number) => void
+  /** A failure for each part of a claimed property that no case compared: it was not shown to hold. */
+  readonly untested: () => ReadonlyArray<{
+    readonly property: Property
+    readonly operands: ReadonlyArray<string>
+    readonly claim: string
+  }>
+  readonly claims: ReadonlyArray<ClaimCount<string>>
+}
+
+/**
+ * A count for each property `properties` claims, over the parts `partsOf`
+ * breaks it into (one part where it names none).
+ */
+export const countProperties = <Property extends string>(
+  properties: { readonly [Claimed in Property]?: unknown },
+  partsOf?: { readonly [Claimed in Property]?: ReadonlyArray<string> },
+): PropertyCounts<Property> => {
+  const counts = new Map(
+    Struct.keys(properties)
+      .filter(property => properties[property] !== undefined)
+      .map(property => [property, claimOf(partsOf?.[property] ?? EVERY_CASE)] as const),
+  )
+  return {
+    compared: (property, at) => {
+      const count = counts.get(property)
+      if (count === undefined) {
+        throw new Error(`[metakit] countProperties: ${property} is not claimed`)
+      }
+      count.compared(at)
+    },
+    untested: () =>
+      [...counts].flatMap(([property, count]) =>
+        Result.match(count.settle(), {
+          onSuccess: () => [],
+          onFailure: untested =>
+            untested.map(({ part }) => ({
+              property,
+              operands: [],
+              claim: `was compared on no case (${part})`,
+            })),
+        }),
+      ),
+    claims: [...counts.values()],
+  }
+}
 
 /** `ok` when each property claimed held on every case and was compared on at least one. */
 export interface PropertyReport {
@@ -104,6 +145,10 @@ export interface PropertyReport {
 
 const pairs = <A>(values: ReadonlyArray<A>): ReadonlyArray<readonly [A, A]> =>
   values.flatMap(a => values.map(b => [a, b] as const))
+
+/** The sides a law of `side` is claimed on, in the order `placed` gives their arguments. */
+const sidesOf = (side: Side): ReadonlyArray<string> =>
+  side === 'both' ? ['the left side', 'the right side'] : [`the ${side} side`]
 
 /** The arguments with `value` on `side` and `x` on the other. */
 const placed = (side: Side, x: unknown, value: unknown): ReadonlyArray<ReadonlyArray<unknown>> => {
@@ -128,7 +173,15 @@ export const checkProperties = (
   },
 ): PropertyReport => {
   const { arity, resolve } = context
-  const claims = comparedCases(claimedOf(properties))
+  const counts = countProperties(properties, {
+    ...(properties.identity === undefined ? {} : { identity: sidesOf(properties.identity.side) }),
+    ...(properties.absorbing === undefined
+      ? {}
+      : { absorbing: sidesOf(properties.absorbing.side) }),
+    ...(properties.monotone === undefined
+      ? {}
+      : { monotone: properties.monotone.map((_, index) => `argument ${index}`) }),
+  })
   const failures: Array<PropertyFailure> = []
   let checked = 0
   const run = (args: ReadonlyArray<unknown>): unknown => Node.apply(op, args)
@@ -137,9 +190,10 @@ export const checkProperties = (
     operands: ReadonlyArray<unknown>,
     holds: boolean,
     claim: string,
+    part = 0,
   ): void => {
     checked++
-    claims.compared(property)
+    counts.compared(property, part)
     if (!holds) failures.push({ property, operands: operands.map(label), claim })
   }
 
@@ -150,8 +204,8 @@ export const checkProperties = (
   )
   if (identity !== undefined) {
     for (const x of within(identity.over ?? 'all', returned)) {
-      for (const args of placed(identity.side, x, identity.value)) {
-        expect('identity', args, sameLawAnswer(run(args), x), `gives ${label(x)}`)
+      for (const [side, args] of placed(identity.side, x, identity.value).entries()) {
+        expect('identity', args, sameLawAnswer(run(args), x), `gives ${label(x)}`, side)
       }
     }
   }
@@ -159,8 +213,9 @@ export const checkProperties = (
     const base = ofKind(op)
     const over = absorbing.unlessRefused === true ? base.filter(x => !Node.isRefusal(x)) : base
     for (const x of over) {
-      for (const args of placed(absorbing.side, x, absorbing.value)) {
-        expect('absorbing', args, sameLawAnswer(run(args), absorbing.result), 'gives its result')
+      for (const [side, args] of placed(absorbing.side, x, absorbing.value).entries()) {
+        const holds = sameLawAnswer(run(args), absorbing.result)
+        expect('absorbing', args, holds, 'gives its result', side)
       }
     }
   }
@@ -231,11 +286,12 @@ export const checkProperties = (
             at(low),
             direction === 'up' ? Number(a) <= Number(b) : Number(a) >= Number(b),
             `${direction} in argument ${index}, against ${label(high)}`,
+            index,
           )
         }
       }
     })
   }
-  failures.push(...untestedClaims(claims))
-  return { op: op.id, ok: failures.length === 0, checked, failures }
+  const ok = passes(failures, counts.claims)
+  return { op: op.id, ok, checked, failures: [...failures, ...counts.untested()] }
 }

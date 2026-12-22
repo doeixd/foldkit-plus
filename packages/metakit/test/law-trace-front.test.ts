@@ -147,7 +147,7 @@ describe('Law.trace finds an author’s front pass inside a target’s pipeline 
     })
   }
 
-  it('does not refuse a witness whose pass the run did not reach because an earlier pass failed', () => {
+  it('refuses a witness whose pass the run did not reach, naming the pass it stopped at', () => {
     const failing = Pass.sync({
       id: 'test.failing',
       version: 1,
@@ -158,7 +158,19 @@ describe('Law.trace finds an author’s front pass inside a target’s pipeline 
       Pipeline.start(failing).pipe(Pipeline.andThen(foldTwice)),
       twice(3).node,
     )
-    expect(Law.trace(run, [recording().witness])).toEqual(Result.succeed(Option.none()))
+    const { witness } = recording()
+    expect(Law.trace(run, [witness])).toEqual(
+      Result.fail(
+        new Law.UnreachedWitness({
+          pass: foldTwice.meta,
+          law: 'same',
+          stoppedAt: Option.some(failing.meta),
+        }),
+      ),
+    )
+    // The pass that failed was given a term, so its own law was asked.
+    const asked = Law.witness({ pass: failing, law: 'same', check: () => Option.none() })
+    expect(Law.trace(run, [asked])).toEqual(Result.succeed(Option.none()))
   })
 
   it('runs the prover’s front as its passes, answering as a proof of the definition already fronted', async () => {

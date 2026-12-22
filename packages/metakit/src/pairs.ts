@@ -18,7 +18,7 @@
  */
 import { Arbitrary, Effect, Option, Result, Schema } from 'effect'
 import { covers } from './abstract/readers.js'
-import { comparedCases } from './comparedCases.js'
+import { claimOf } from './comparedCases.js'
 import type { ReaderOptions } from './expr.js'
 import type { ArmOf, Machine } from './machine.js'
 import { dispatch as dispatchMessage } from './machineRun.js'
@@ -354,7 +354,8 @@ export const walkPair = <State, Transitions extends Readonly<Record<string, unkn
   }
   let sampled = 0
   let ran = 0
-  const arms = comparedCases([first, second])
+  // Two steps, by place: a pair of one transition is two steps of it, and each must run.
+  const arms = claimOf([first, second])
   for (let run = 0; run < runs; run++) {
     const seed = firstSeed + run
     const [drawn] = Effect.runSync(Arbitrary.sampleEffect(arbitrary, { count: 1, seed, size: 8 }))
@@ -383,8 +384,8 @@ export const walkPair = <State, Transitions extends Readonly<Record<string, unkn
       step => !forward.refused.includes(step) || !backward.refused.includes(step),
     )
     if (stepped.length > 0) ran += 1
-    if (stepped.includes(stepA)) arms.compared(first)
-    if (stepped.includes(stepB)) arms.compared(second)
+    if (stepped.includes(stepA)) arms.compared(0)
+    if (stepped.includes(stepB)) arms.compared(1)
     const difference = differences(forward, backward)
     if (difference.length > 0) {
       return Temporal.WalkResult.Broken({
@@ -395,14 +396,15 @@ export const walkPair = <State, Transitions extends Readonly<Record<string, unkn
       })
     }
   }
-  const idle = arms.untested()
-  return heldOver(
-    firstSeed,
-    idle.length === 0 ? ran : 0,
-    sampled === 0
-      ? 'no state was sampled for this pair'
-      : `${idle.join(' and ')} refused every one of the ${sampled} cases drawn`,
-  )
+  return heldOver(firstSeed, ran, arms, idle => {
+    if (sampled === 0) return 'no state was sampled for this pair'
+    const [only] = idle
+    const names =
+      idle.length === 1 && only !== undefined && first === second
+        ? `the ${only.at === 0 ? 'first' : 'second'} ${only.part}`
+        : [...new Set(idle.map(({ part }) => part))].join(' and ')
+    return `${names} refused every one of the ${sampled} cases drawn`
+  })
 }
 
 /** Whose pairs they are, and what `Pairs.commutes` reads claims under (`ReaderOptions`). */

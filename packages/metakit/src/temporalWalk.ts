@@ -1,6 +1,6 @@
 /** Walks: run a scenario's steps in seeded orders and check a property after each (`@doeixd/metakit/temporal`). */
-import { Cause, Data, Effect, Exit, Option, type Scope } from 'effect'
-import { comparedAny } from './comparedCases.js'
+import { Cause, Data, Effect, Exit, Option, Result, type Scope } from 'effect'
+import { claimOf, comparedAny, type ClaimCount, type Untested } from './comparedCases.js'
 
 /** One step of a scenario: a send, an answer, a reconnect. */
 export interface Step<State, Name extends string, Of extends string = never> {
@@ -61,16 +61,24 @@ export const WalkResult: Data.TaggedEnum.GenericConstructor<WalkResultDefinition
   $match: made.$match,
 }
 
-/** `Held` over the `runs` a walk compared, or `Unwitnessed` for `reason` when it compared none. */
-export const heldOver = (
+/**
+ * `Held` over the `runs` of a walk whose `claim` was compared in every part,
+ * or `Unwitnessed`, for what `reason` says of the parts that were not.
+ */
+export const heldOver = <Part>(
   seed: number,
   runs: number,
-  reason: string,
+  claim: ClaimCount<Part>,
+  reason: (untested: ReadonlyArray<Untested<Part>>) => string,
 ): Exclude<WalkResult<never>, { readonly _tag: 'Broken' }> =>
-  comparedAny(runs) ? WalkResult.Held({ seed, runs }) : WalkResult.Unwitnessed({ seed, reason })
+  Result.match(claim.settle(), {
+    onSuccess: () => WalkResult.Held({ seed, runs }),
+    onFailure: untested => WalkResult.Unwitnessed({ seed, reason: reason(untested) }),
+  })
 
-/** Why a walk of a scenario with no steps shows nothing: `holds` is asked after a step. */
-const noSteps = 'the scenario has no steps, so its property was never asked'
+/** A walk's property, asked after each step of an order: an order of no steps never asks it. */
+const property = () => claimOf(['the property'])
+const noSteps = () => 'the scenario has no steps, so its property was never asked'
 
 export interface WalkOptions {
   /** The first order's seed; each further run adds one. `1` unless given. */
@@ -149,6 +157,8 @@ export const walk = <State, Name extends string, Of extends string = never>(
     return order
   }
 
+  const asked = property()
+
   /** The steps of `order` up to the first after which the property is broken, and why. */
   const broken = (
     order: ReadonlyArray<S>,
@@ -158,6 +168,7 @@ export const walk = <State, Name extends string, Of extends string = never>(
     for (const [at, step] of order.entries()) {
       state = step.run(state)
       ran.push(step.name)
+      asked.compared(0)
       const reason = scenario.holds(state, ran)
       if (Option.isSome(reason)) {
         return Option.some({ ran: order.slice(0, at + 1), reason: reason.value })
@@ -198,7 +209,7 @@ export const walk = <State, Name extends string, Of extends string = never>(
       })
     }
   }
-  return heldOver(first, steps.length === 0 ? 0 : runs, noSteps)
+  return heldOver(first, runs, asked, noSteps)
 }
 
 /** One step of an `EffectScenario`: an effectful send, exchange, or transaction. */
@@ -284,6 +295,8 @@ export const walkEffect = <World, Name extends string, E, R>(
       return order
     }
 
+    const asked = property()
+
     const formatCause = (cause: Cause.Cause<unknown>): string => {
       const squashed = Cause.squash(cause)
       return squashed instanceof Error ? squashed.message : String(squashed)
@@ -310,6 +323,7 @@ export const walkEffect = <World, Name extends string, E, R>(
           for (const [at, step] of order.entries()) {
             const stepExit = yield* Effect.exit(step.run(world))
             const nextRan = [...ran, step.name]
+            asked.compared(0)
             const reason = Exit.isFailure(stepExit)
               ? Option.some(`${step.name} threw: ${formatCause(stepExit.cause)}`)
               : yield* Effect.exit(scenario.holds(world, nextRan)).pipe(
@@ -356,7 +370,7 @@ export const walkEffect = <World, Name extends string, E, R>(
           })
         }
       }
-      return heldOver(first, steps.length === 0 ? 0 : runs, noSteps)
+      return heldOver(first, runs, asked, noSteps)
     })
   })
 

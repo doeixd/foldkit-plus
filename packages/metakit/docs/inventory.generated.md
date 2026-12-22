@@ -558,6 +558,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `ParityRunner` | interface |
 | `PropertyFailure` | interface |
 | `PropertyReport` | interface |
+| `Read` | interface |
 | `Reader` | type |
 | `Scalar` | type |
 | `SqlRunner` | interface |
@@ -565,6 +566,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `TRANSITION_MUTANT_KINDS` | const |
 | `TransitionCase` | type |
 | `TransitionMutantKind` | type |
+| `UncomparedRead` | interface |
 | `ValuesOptions` | interface |
 | `ValuesReport` | interface |
 | `WriteReport` | interface |

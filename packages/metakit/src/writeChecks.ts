@@ -6,7 +6,7 @@
  * write that meets its condition, run twice, leaves what once leaves.
  */
 import { Option, Result, Schema } from 'effect'
-import { comparedAny } from './comparedCases.js'
+import { claimOf, passes, type ClaimCount } from './comparedCases.js'
 import type { Each } from './ops/arr.js'
 import * as Bool from './ops/bool.js'
 import * as Num from './ops/num.js'
@@ -223,6 +223,7 @@ export const checkWriteProperties = (
   properties: WriteProperties,
 ): WriteReport => {
   const failures: Array<WriteReport['failures'][number]> = []
+  const claims: Array<ClaimCount<WayOfWriting>> = []
   let checked = 0
   /** Hold one claim to its cases: two outcomes that must be one, unless neither side ran. */
   const hold = (
@@ -233,14 +234,17 @@ export const checkWriteProperties = (
       readonly right: State | 'refused'
     }>,
   ): void => {
+    const claim = claimOf([other])
+    claims.push(claim)
     for (const { state, left, right } of cases) {
+      // Two refusals are alike and compare no write.
+      if (left !== 'refused' || right !== 'refused') claim.compared(0)
       if (!same(left, right)) {
         failures.push({ with: other, state: Option.some(JSON.stringify(state)) })
       }
     }
-    const ran = cases.filter(({ left, right }) => left !== 'refused' || right !== 'refused').length
-    if (!comparedAny(ran)) failures.push({ with: other, state: Option.none() })
-    checked += ran
+    if (Result.isFailure(claim.settle())) failures.push({ with: other, state: Option.none() })
+    checked += claim.casesOf(0)
   }
   for (const [other, condition] of Object.entries(properties.commutes) as ReadonlyArray<
     readonly [WayOfWriting, CommuteCondition]
@@ -271,5 +275,5 @@ export const checkWriteProperties = (
       ),
     )
   }
-  return { way, ok: failures.length === 0, checked, failures }
+  return { way, ok: passes(failures, claims), checked, failures }
 }

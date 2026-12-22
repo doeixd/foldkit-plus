@@ -7,6 +7,7 @@
  */
 import { Context, Effect, Match } from 'effect'
 import type { ArtifactLimits } from './artifactLimits.js'
+import { claimOf, passes } from './comparedCases.js'
 import {
   answersAgree,
   BATCH_PROTOCOL_VERSION,
@@ -49,7 +50,7 @@ interface LoadedReport {
   readonly _tag: 'Loaded'
   readonly hostId: string
   readonly identity: string
-  /** True when every call agreed, no ID protocol issues occurred, and non-empty batches checked at least one call. */
+  /** True when every call was compared and agreed, and no ID protocol issues occurred. */
   readonly ok: boolean
   readonly checked: number
   readonly agreed: ReadonlyArray<string>
@@ -108,13 +109,15 @@ const executeHostedLaw = <P>(
   spec: Omit<HostedLawSpec<P>, 'host' | 'referenceHost'>,
 ): Effect.Effect<HostedLawReport, HostTransportError> =>
   Effect.gen(function* () {
-    if (spec.calls.length === 0) {
+    const claim = claimOf(spec.calls)
+    const calls = claim.parts
+    if (calls.length === 0) {
       return yield* Effect.fail(
         new HostTransportError({ detail: 'hostedLaw requires at least one call' }),
       )
     }
     const requestIds = new Set<string>()
-    for (const entry of spec.calls) {
+    for (const entry of calls) {
       if (requestIds.has(entry.id)) {
         return yield* Effect.fail(
           new HostTransportError({ detail: `duplicate call id "${entry.id}" in hostedLaw spec` }),
@@ -127,13 +130,13 @@ const executeHostedLaw = <P>(
       version: BATCH_PROTOCOL_VERSION,
       identity: spec.identity,
       program: spec.referenceProgram,
-      calls: spec.calls,
+      calls,
     }
     const targetRequest: BatchRequest<P> = {
       version: BATCH_PROTOCOL_VERSION,
       identity: spec.identity,
       program: spec.program,
-      calls: spec.calls,
+      calls,
     }
 
     const refResponse = yield* referenceHost.runBatch(refRequest)
@@ -162,6 +165,16 @@ const executeHostedLaw = <P>(
       },
     })
 
+    // A call the reference left out would be compared with nothing, and its absence from both unseen.
+    const unanswered = calls.find(({ id }) => !expectedById.has(id))
+    if (unanswered !== undefined) {
+      return yield* Effect.fail(
+        new HostTransportError({
+          detail: `reference host "${referenceHost.id}" gave no answer to call "${unanswered.id}"`,
+        }),
+      )
+    }
+
     const rawTargetResponse = yield* host.runBatch(targetRequest)
     const encodedTarget = yield* encodeBatchResponse(rawTargetResponse, spec.limits)
     const targetResponse = yield* decodeBatchResponse(encodedTarget, spec.limits)
@@ -169,7 +182,7 @@ const executeHostedLaw = <P>(
     return Match.valueTags(targetResponse, {
       Unloadable: ({ reasons }): UnloadableReport => {
         const allowed = spec.allowUnloadable === true
-        const expectedDeclined = allowed ? spec.calls.length : 0
+        const expectedDeclined = allowed ? calls.length : 0
         const withinCeiling = spec.maxDeclined === undefined || expectedDeclined <= spec.maxDeclined
         return Object.freeze({
           _tag: 'Unloadable',
@@ -186,7 +199,7 @@ const executeHostedLaw = <P>(
         const diverged: Array<HostedDivergence> = []
         const protocolIssues: Array<ProtocolIdIssue> = []
         const seen = new Set<string>()
-        let checked = 0
+        const placeOf = new Map(calls.map(({ id }, at) => [id, at] as const))
 
         for (const entry of answers) {
           if (seen.has(entry.id)) {
@@ -195,13 +208,14 @@ const executeHostedLaw = <P>(
           }
           seen.add(entry.id)
 
+          const at = placeOf.get(entry.id)
           const expected = expectedById.get(entry.id)
-          if (expected === undefined) {
+          if (at === undefined || expected === undefined) {
             protocolIssues.push(Object.freeze({ _tag: 'UnknownId', id: entry.id }))
             continue
           }
 
-          checked++
+          claim.compared(at)
           if (answersAgree(expected, entry.answer)) {
             agreed.push(entry.id)
           } else {
@@ -215,13 +229,12 @@ const executeHostedLaw = <P>(
           }
         }
 
-        const nonZeroChecked = checked > 0
         return Object.freeze({
           _tag: 'Loaded',
           hostId: host.id,
           identity: spec.identity,
-          ok: diverged.length === 0 && protocolIssues.length === 0 && nonZeroChecked,
-          checked,
+          ok: passes([...diverged, ...protocolIssues], [claim]),
+          checked: agreed.length + diverged.length,
           agreed: Object.freeze(agreed),
           diverged: Object.freeze(diverged),
           protocolIssues: Object.freeze(protocolIssues),

@@ -8,7 +8,7 @@
  * `Temporal.Discharge`s for the obligations registry.
  */
 import { Option, Result } from 'effect'
-import { comparedAny } from './comparedCases.js'
+import { claimOf } from './comparedCases.js'
 import * as Node from './node.js'
 import {
   implementationsMeta,
@@ -92,11 +92,9 @@ const checkRetraction = (
   const [schema] = of.args ?? []
   if (schema === undefined) return Result.fail(`${claim}, which declares no argument Schema.`)
   const sample = sampleArg(schema, seed, of.nulls)
-  const xs = [...sample.hand, ...sample.seeded].filter(x => x !== null)
-  if (xs.length === 0) {
-    return Result.fail(`${claim}, but no valid in-Schema samples could be generated.`)
-  }
-  for (const x of xs) {
+  const undone = claimOf(['the equation'])
+  for (const x of [...sample.hand, ...sample.seeded]) {
+    if (x === null) continue
     const call = () => `${of.id}(${formatVal(x)})`
     const there = run(of, [x], false)
     if (Node.isRefusal(there)) {
@@ -113,8 +111,12 @@ const checkRetraction = (
         `${fails} ${op.id}(${call()}) is ${formatVal(back)}, not ${formatVal(x)}. Remove the claim, or narrow the argument Schemas.`,
       )
     }
+    undone.compared(0)
   }
-  return Result.succeed(xs.length)
+  return Result.mapBoth(undone.settle(), {
+    onSuccess: ({ cases }) => cases,
+    onFailure: () => `${claim}, but no valid in-Schema samples could be generated.`,
+  })
 }
 
 /**
@@ -357,12 +359,12 @@ export const checkOperation = (
           claim === 'invertible' && inverse !== undefined && inverse !== 'self' ? inverse : desc
         brokenClaim(claim, failMsg(target, claim, args, actual, expected))
       },
-      Unwitnessed: ({ claim }) => {
+      Unwitnessed: ({ claim, parts }) => {
         const prefix = `[metakit] ${name} claims ${claim}, but`
         if (claim === 'monotone') {
           untestedClaim(
             claim,
-            `${prefix} no numeric pairs could be sampled from its argument Schemas.`,
+            `${prefix} no numeric pairs could be sampled from its argument Schemas for ${parts.join(' and ')}. Declare the direction of an argument that cannot vary as 'none'.`,
           )
         } else if (!tried.has(claim)) {
           untestedClaim(claim, `${prefix} no valid in-Schema samples could be generated.`)
@@ -371,7 +373,7 @@ export const checkOperation = (
         } else {
           untestedClaim(
             claim,
-            `${prefix} no sampled equation returned values. Check that the table registers the operation and that it returns values for the declared inputs.`,
+            `${prefix} no sampled equation returned values for ${parts.join(' and ')}. Check that the table registers the operation and that it returns values for the declared inputs.`,
           )
         }
       },
@@ -408,12 +410,11 @@ export const checkOperation = (
   for (const runner of options?.sql ?? []) {
     const obligation = `law:${owedAs}/parity/${runner.dialect}`
     let bad: string | undefined
-    const none = `[metakit] ${name} ${runner.dialect} parity failed: 0 valid calls were recorded to compare against SQL.`
-    if (!comparedAny(recordedCalls.length)) {
-      failures.push(none)
-    } else {
+    const parity = claimOf([runner.dialect])
+    if (recordedCalls.length > 0) {
       const sqlAnswers = runner.evaluate(desc, recordedCalls)
       for (let i = 0; i < recordedCalls.length; i++) {
+        parity.compared(0)
         if (!sameAnswer(sqlAnswers[i], recordedAnswers[i])) {
           bad = `[metakit] ${name} ${runner.dialect} parity failed: ${desc.id}(${recordedCalls[i]!.map(formatVal).join(', ')}) gave ${formatVal(sqlAnswers[i])}, memory gave ${formatVal(recordedAnswers[i])}.`
           break
@@ -427,10 +428,15 @@ export const checkOperation = (
         result: Temporal.WalkResult.Broken({ seed, interleaving: [], minimal: [], reason: bad }),
       })
     } else {
-      discharges.push({
-        obligation,
-        result: heldOver(seed, recordedCalls.length, none),
-      })
+      const result = heldOver(
+        seed,
+        recordedCalls.length,
+        parity,
+        () =>
+          `[metakit] ${name} ${runner.dialect} parity failed: 0 valid calls were recorded to compare against SQL.`,
+      )
+      if (Temporal.WalkResult.$is('Unwitnessed')(result)) failures.push(result.reason)
+      discharges.push({ obligation, result })
     }
   }
 

@@ -404,6 +404,28 @@ describe('hostBatch & hostLaw correctness and boundary validation', () => {
       ),
     )
     expect(mixedErr._tag).toBe('HostTransportError')
+
+    // The reference's answers are what the target's are compared with.
+    const forgetful = <P>(): Host<P> => ({
+      id: 'reference/forgetful',
+      runBatch: () =>
+        Effect.succeed({ _tag: 'Loaded', version: BATCH_PROTOCOL_VERSION, answers: [] }),
+    })
+    const forgotten = await Effect.runPromise(
+      Effect.flip(
+        hostedLaw({
+          host: forgetful<string>(),
+          referenceHost: forgetful(),
+          program: 'src',
+          referenceProgram: exprProgram,
+          identity: 'id-1',
+          calls: [{ id: 'c1', call: { _tag: 'Expr', env: { a: 1, b: 2 } } }],
+        }),
+      ),
+    )
+    expect(forgotten).toMatchObject({
+      detail: 'reference host "reference/forgetful" gave no answer to call "c1"',
+    })
   })
 })
 

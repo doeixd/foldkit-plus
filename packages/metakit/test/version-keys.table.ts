@@ -669,6 +669,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'historyMigrate.ts refuses a migrated command whose arm is no text without its value in the reason; the module is in the closure of prove.ts and no encoding, verdict or proof key reads it',
       },
+      {
+        version: '+prove@9 1',
+        hash: 'f62b6692fd4388c34fe1a7aa8c93777c80b5ef05cae2f413420d1d702bc43d6f',
+        unchanged:
+          'a claim`s cases are counted for each of its parts (`comparedCases.ts`), and evidence is issued only for a claim so counted: what a check of an operation or a write reports, which no kept answer reads; the pairs reader`s version moved with it',
+      },
     ],
   },
   {
@@ -739,6 +745,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '+pairs@5',
         hash: '11d1546a96f121f90b96e404513c502de5a26399add726dea83122304c7d7be8',
+      },
+      {
+        version: '+pairs@6',
+        hash: 'd97a43d3a1daef179a25cd5778e371d5776faa96a9510b8d826011bb345acc31',
       },
     ],
   },
@@ -1328,6 +1338,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '88e23390b139f2a089f4efc5f37a21e1eb8c1764bc159a0b3c3f56e4342c8345',
         unchanged: 'The text of one refusal; every answer is the same.',
       },
+      {
+        version: '2,2,2 4',
+        hash: '239259585ef7e9f2c7e80985cc448df48d11943e3392e9de06aff833adfeae00',
+        unchanged:
+          'a claim`s cases are counted for each of its parts (`comparedCases.ts`), and evidence is issued only for a claim so counted: what a check of an operation or a write reports, which no kept answer reads; the pairs reader`s version moved with it',
+      },
     ],
   },
   {
@@ -1751,6 +1767,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '3f5abbc16ab6d899bd81b9dc3970f5a28ce636f49203f675eda5de8f635c5277',
         unchanged: 'The text of one refusal; every answer is the same.',
       },
+      {
+        version: '2',
+        hash: '33509b5a792b28b12acc1a7f050065528ab4ff65e7219196f6f5b6a531b5040a',
+        unchanged:
+          'a claim`s cases are counted for each of its parts (`comparedCases.ts`), and evidence is issued only for a claim so counted: what a check of an operation or a write reports, which no kept answer reads; the pairs reader`s version moved with it',
+      },
     ],
   },
   {
@@ -1774,6 +1796,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '550cbe87816b4ab88f08f18d3491d27575a968caad3692915022d2eb7ed6c465',
         unchanged:
           'the implementations a step needs come from the one walk in `nodeReads.ts`, which also finds the operation a reduction combines by; a run lacking that one is refused before its first step, and a run that has them all answers as it did',
+      },
+      {
+        version: "1,1,'1' 1",
+        hash: 'b178f148434e8522ccf5b4349f33a7ed05aa6d3d835abd17a0199e9a23532d66',
+        unchanged:
+          'a claim`s cases are counted for each of its parts (`comparedCases.ts`), and evidence is issued only for a claim so counted: what a check of an operation or a write reports, which no kept answer reads; the pairs reader`s version moved with it',
       },
     ],
   },

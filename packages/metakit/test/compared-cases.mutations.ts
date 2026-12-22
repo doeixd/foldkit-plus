@@ -21,8 +21,8 @@ export default [
   mutation(
     'a pair one step of which never ran is held',
     'pairs.ts',
-    'idle.length === 0 ? ran : 0,',
-    'ran,',
+    'const arms = claimOf([first, second])',
+    'const arms = claimOf([first, second])\n  arms.compared(1)',
   ),
   mutation(
     'a pair counts the cases drawn, not those that ran',
@@ -39,31 +39,25 @@ export default [
   mutation(
     'a law that checked nothing succeeds',
     'passes/laws.ts',
-    'return comparedAny(checked)',
-    'return checked >= 0',
+    'const claim = claimOf(cases)',
+    'const claim = claimOf([...cases, cases[0]!])\n  claim.compared(cases.length)',
   ),
   mutation(
     'a residual compared on no environment is ok',
     'conformance.ts',
-    'return { ok: comparedAny(checked), checked, seed }',
-    'return { ok: true, checked, seed }',
+    "if (judged) claim.excuse(1, 'the judge decided none of the environments')",
+    'claim.compared(0)',
   ),
   mutation(
     'an untested property is not named',
     'propertyChecks.ts',
-    'claims.untested().map(',
-    '[...claims.untested()].slice(1).map(',
-  ),
-  mutation(
-    'a language with no cases passes',
-    'syntax.ts',
-    'if (!comparedAny(reports.length)) {',
-    'if (false) {',
+    '[...counts].flatMap(',
+    '[...counts].slice(2).flatMap(',
   ),
   mutation(
     'a language case with no samples passes',
     'syntax.ts',
-    'if (!comparedAny(tc.samples.length)) {',
+    'if (claim.casesOf(at) === 0) {',
     'if (false) {',
   ),
   mutation(
@@ -81,8 +75,8 @@ export default [
   mutation(
     'a parent race no writer committed counts as raced',
     'storeCheck.ts',
-    "if (ok1 || ok2) probes.compared('parent-row-lock')",
-    "probes.compared('parent-row-lock')",
+    'if (ok1 || ok2) locks.compared(0)',
+    'locks.compared(0)',
   ),
   mutation(
     'a history with no steps passes whatever its start',
@@ -93,7 +87,7 @@ export default [
   mutation(
     'an indexed walk discharges an obligation over a transition that never ran',
     'toolingVerifyWitness.ts',
-    'if (ran.untested().length > 0) continue',
+    'if (Result.isFailure(claim.settle())) continue',
     '',
   ),
 ]

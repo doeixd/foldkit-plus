@@ -6,7 +6,7 @@
  * so a language author checks a rewrite on their own terms and environments.
  */
 import { Data, Option, Result } from 'effect'
-import { comparedAny } from '../comparedCases.js'
+import { claimOf } from '../comparedCases.js'
 import type { PassMeta } from './error.js'
 import type { Annotated, Pass, SyncPass } from './pass.js'
 import type { Stage, Trace } from './pipeline.js'
@@ -28,7 +28,8 @@ export class LawFailure extends Data.TaggedError('LawFailure')<{
 
 /**
  * How many environments a law checked, always one or more, and how many cases
- * the pass declined (failed on) and so did not check.
+ * the pass declined (failed on) and so did not check. Every other case was
+ * checked under at least one environment.
  */
 export interface Checked {
   readonly checked: number
@@ -36,16 +37,21 @@ export interface Checked {
 }
 
 /**
- * A law compared nothing: it was given no case, no environment, or only cases
- * the pass declined. It says nothing of the pass, so it is not a success.
+ * A law compared nothing, for some case or for them all: it was given no case,
+ * only cases the pass declined, or a case with no environment (`idle` gives
+ * the places of those). It says nothing of the pass there, so it is not a success.
  */
 export class UncheckedLaw extends Data.TaggedError('UncheckedLaw')<{
   readonly pass: PassMeta
   readonly law: LawKind
   readonly cases: number
   readonly declined: number
+  readonly idle: ReadonlyArray<number>
 }> {
   override get message(): string {
+    if (this.idle.length > 0 && this.idle.length + this.declined < this.cases) {
+      return `[${this.pass.id}@${this.pass.version}] ${this.law} compared nothing in case ${this.idle.join(', ')} of ${this.cases}, which was given no environment`
+    }
     return `[${this.pass.id}@${this.pass.version}] ${this.law} compared nothing: ${this.cases} cases were given and the pass declined ${this.declined}`
   }
 }
@@ -91,16 +97,17 @@ const holds = <In, Out, E, Env>(
   run: (input: In, index: number) => Result.Result<Out, E>,
   violation: (input: In, output: Out, env: Env) => Option.Option<unknown>,
 ): Result.Result<Checked, LawProblem> => {
-  let checked = 0
+  const claim = claimOf(cases)
   let declined = 0
-  for (const [index, { input, envs }] of cases.entries()) {
+  for (const [index, { input, envs }] of claim.parts.entries()) {
     const output = run(input, index)
     if (Result.isFailure(output)) {
       declined++
+      claim.excuse(index, 'the pass declined it')
       continue
     }
     for (const env of envs) {
-      checked++
+      claim.compared(index)
       const found = violation(input, output.success, env)
       if (Option.isSome(found)) {
         return Result.fail(
@@ -114,9 +121,17 @@ const holds = <In, Out, E, Env>(
       }
     }
   }
-  return comparedAny(checked)
-    ? Result.succeed({ checked, declined })
-    : Result.fail(new UncheckedLaw({ pass, law, cases: cases.length, declined }))
+  return Result.mapBoth(claim.settle(), {
+    onSuccess: ({ cases: checked }) => ({ checked, declined }),
+    onFailure: untested =>
+      new UncheckedLaw({
+        pass,
+        law,
+        cases: claim.parts.length,
+        declined,
+        idle: untested.flatMap(({ at, part }) => (part.envs.length === 0 ? [at] : [])),
+      }),
+  })
 }
 
 const disagreement = <Answer>(
@@ -195,7 +210,8 @@ export const prints = async <Tree, Emitted, E, Env, Answer>(spec: {
   readonly equal?: (expected: Answer, actual: Answer) => boolean
 }): Promise<Result.Result<Checked, LawProblem>> => {
   const loaded: Array<Result.Result<(env: Env) => Answer, E>> = []
-  for (const { input } of spec.cases) {
+  const cases = [...spec.cases]
+  for (const { input } of cases) {
     const emitted = spec.pass.run(input)
     loaded.push(
       Result.isSuccess(emitted)
@@ -206,7 +222,7 @@ export const prints = async <Tree, Emitted, E, Env, Answer>(spec: {
   return holds(
     spec.pass.meta,
     'prints',
-    spec.cases,
+    cases,
     (_, index) => loaded[index]!,
     (tree, run, env) =>
       disagreement(spec.equal ?? agree, tree, env, spec.execute(tree, env), run(env)),
@@ -236,6 +252,22 @@ export const witness = <In, Out, E, R, Id extends string>(spec: {
 export interface StageFailure {
   readonly stage: number
   readonly failure: LawFailure
+}
+
+/** A witness's pass was given nothing, as the run failed before it: the law was asked of no stage. */
+export class UnreachedWitness extends Data.TaggedError('UnreachedWitness')<{
+  readonly pass: PassMeta
+  readonly law: LawKind
+  /** The pass the run stopped at; none where it ran no stage. */
+  readonly stoppedAt: Option.Option<PassMeta>
+}> {
+  override get message(): string {
+    const where = Option.match(this.stoppedAt, {
+      onNone: () => 'before its first pass',
+      onSome: ({ id, version }) => `at [${id}@${version}]`,
+    })
+    return `[${this.pass.id}@${this.pass.version}] has a ${this.law} witness, but the run stopped ${where} and gave that pass nothing`
+  }
 }
 
 /** A witness names a pass the run never ran: the pipeline does not hold it, by value. */
@@ -268,24 +300,20 @@ const readings = (stage: Stage, pass: Witness['pass']): ReadonlyArray<Stage> | u
 /**
  * Check each stage of `run` against the witnesses for its pass; the first failure
  * names the pass at fault. A pass of a front placed in a target's pipeline is
- * found by the pass value, and checked on each term the target gave it. A witness
- * for a pass a finished run never ran, or gave no term to, is refused, not passed over.
+ * found by the pass value, and checked on each term the target gave it. Where no
+ * stage broke its law, a witness that was asked of no stage is refused, not
+ * passed over: `UnplacedWitness` for a finished run, which never ran the pass or
+ * gave it no term, and `UnreachedWitness` for a run that failed first.
  */
 export const trace = (
   run: Trace<unknown, unknown>,
   witnesses: ReadonlyArray<Witness>,
-): Result.Result<Option.Option<StageFailure>, UnplacedWitness> => {
-  if (Result.isSuccess(run.result)) {
-    for (const witness of witnesses) {
-      const read = run.stages.flatMap(stage => readings(stage, witness.pass) ?? []).length
-      if (!comparedAny(read)) {
-        return Result.fail(new UnplacedWitness({ pass: witness.pass.meta, law: witness.law }))
-      }
-    }
-  }
+): Result.Result<Option.Option<StageFailure>, UnplacedWitness | UnreachedWitness> => {
+  const asked = witnesses.map(witness => ({ witness, claim: claimOf([witness.law]) }))
   for (const [index, stage] of run.stages.entries()) {
-    for (const witness of witnesses) {
+    for (const { witness, claim } of asked) {
       for (const reading of readings(stage, witness.pass) ?? []) {
+        claim.compared(0)
         const violation = witness.check(reading)
         if (Option.isSome(violation)) {
           return Result.succeed(
@@ -303,5 +331,19 @@ export const trace = (
       }
     }
   }
-  return Result.succeed(Option.none())
+  const idle = asked.find(({ claim }) => Result.isFailure(claim.settle()))
+  if (idle === undefined) return Result.succeed(Option.none())
+  const { pass, law } = idle.witness
+  return Result.fail(
+    Result.isSuccess(run.result)
+      ? new UnplacedWitness({ pass: pass.meta, law })
+      : new UnreachedWitness({
+          pass: pass.meta,
+          law,
+          stoppedAt: Option.map(
+            Option.fromUndefinedOr(run.stages.at(-1)),
+            stage => stage.pass.meta,
+          ),
+        }),
+  )
 }

@@ -12,6 +12,7 @@ import {
   tally,
   type Case,
   type Column,
+  type Expect,
   type OpReport,
   type Sample,
 } from './conformanceSamples.js'
@@ -68,7 +69,9 @@ export interface LoweringOptions {
 
 /**
  * `checkedBy` counts, for a SQL reader, the statements of the choices it
- * lowered and whose fields a column holds; for the solver, the choices it decided.
+ * lowered and whose fields a column holds; for the solver, the choices it
+ * decided. A reader asked for that compared none is in `uncompared` with the
+ * reason, and the report is not `ok`: the readers beside it say nothing of it.
  */
 export interface LoweringReport extends OpReport {
   /** The seed the choices were drawn by, to reproduce a failure. */
@@ -143,6 +146,8 @@ interface SqlCheck {
   /** Whether the database's answer is evaluation's. */
   readonly agrees: (answer: Result.Result<unknown, unknown>) => boolean
   readonly claim: (answer: Result.Result<unknown, unknown>) => string
+  /** The read its answer is counted for. */
+  readonly expect: Expect
 }
 
 const shown = (answer: Result.Result<unknown, unknown>): string =>
@@ -160,7 +165,7 @@ const sqlChecks = (
   c: Case,
   dialect: SqlDialect,
   concrete: unknown,
-  predicate: boolean,
+  reads: { readonly value: Expect; readonly where: Option.Option<Expect> },
 ): ReadonlyArray<SqlCheck> => {
   const expr = wrap<unknown, unknown>(c.call)
   const options = { dialect, rowPrefix: Path.root() }
@@ -171,6 +176,7 @@ const sqlChecks = (
   }).pipe(
     Option.map((each): SqlCheck => ({
       statement: each,
+      expect: reads.value,
       agrees: answer =>
         refused
           ? Result.isFailure(answer) || decoded(answer.success, concrete) === null
@@ -180,7 +186,8 @@ const sqlChecks = (
     })),
   )
   if (Option.isNone(value)) return []
-  if (!predicate) return [value.value]
+  if (Option.isNone(reads.where)) return [value.value]
+  const where = reads.where.value
   const truth = Result.match(toWhere(wrap<unknown, boolean | null>(c.call), options), {
     onFailure: () => Option.none<SqlStatement>(),
     onSuccess: fragment =>
@@ -188,6 +195,7 @@ const sqlChecks = (
   }).pipe(
     Option.map((each): SqlCheck => ({
       statement: each,
+      expect: where,
       agrees: answer =>
         Result.isFailure(answer) ? refused : (Number(answer.success) === 1) === (concrete === true),
       claim: answer =>
@@ -289,7 +297,8 @@ const shuffled = <A>(items: ReadonlyArray<A>, seed: number): ReadonlyArray<A> =>
  * evaluation refutes; proving it fails the check. It is also given, beside the
  * pins, the claim that the call is what evaluation gave, and must not prove
  * that nothing keeps them. A lowering may refuse a call and the solver may
- * leave one undecided: neither counts as an answer.
+ * leave one undecided: neither counts as an answer, and a reader that gave
+ * none at all leaves the report not `ok`.
  */
 export const checkOpLowerings = async (
   op: Node.Op,
@@ -301,18 +310,24 @@ export const checkOpLowerings = async (
   const checks = tally(op.id)
 
   for (const runner of options.sql ?? []) {
+    const idle = () => 'it refuses every choice of operands, or no column holds them'
+    const ask = (reads: string): Expect => checks.ask({ reader: runner.dialect, reads }, idle)
+    const reads = {
+      value: ask('the value'),
+      where: op.returns === 'boolean' ? Option.some(ask('whether a WHERE holds')) : Option.none(),
+    }
     const planned = drawn
       .map(({ c, concrete }) => ({
         c,
-        reads: sqlChecks(c, runner.dialect, concrete, op.returns === 'boolean'),
+        checked: sqlChecks(c, runner.dialect, concrete, reads),
       }))
-      .filter(({ reads }) => reads.length > 0)
+      .filter(({ checked }) => checked.length > 0)
       .slice(0, cap)
-    const flat = planned.flatMap(({ c, reads }) => reads.map(check => ({ c, check })))
+    const flat = planned.flatMap(({ c, checked }) => checked.map(check => ({ c, check })))
     const answers = await runner.evaluate(flat.map(({ check }) => check.statement))
     flat.forEach(({ c, check }, index) => {
       const answer = answers[index] ?? Result.fail('no answer')
-      checks.expect(runner.dialect, c.chosen, check.agrees(answer), check.claim(answer))
+      check.expect(c.chosen, check.agrees(answer), check.claim(answer))
     })
   }
 
@@ -323,13 +338,21 @@ export const checkOpLowerings = async (
       concrete,
       ...solverProblems(c, concrete),
     }))
+    const ask = (reads: string): Expect =>
+      checks.ask(
+        { reader: 'solver', reads },
+        () => 'no such claim could be put to it, or it left each undecided',
+      )
+    const refuting = ask('a claim evaluation refutes')
+    const keeping = ask('a claim evaluation keeps')
     const planned = [
       ...problems
-        .flatMap(({ c, concrete, refuting }) =>
+        .flatMap(({ c, concrete, refuting: asked }) =>
           Option.toArray(
-            Option.map(refuting, problem => ({
+            Option.map(asked, problem => ({
               c,
               problem,
+              expect: refuting,
               claim: Node.isRefusal(concrete)
                 ? `it proves the call answers, where evaluation gave ${formatVal(concrete)}`
                 : `it proves the call is not ${formatVal(concrete)}, which evaluation gave`,
@@ -338,18 +361,19 @@ export const checkOpLowerings = async (
         )
         .slice(0, cap),
       ...problems
-        .flatMap(({ c, concrete, keeping }) =>
+        .flatMap(({ c, concrete, keeping: asked }) =>
           Option.toArray(
-            Option.map(keeping, problem => ({
+            Option.map(asked, problem => ({
               c,
               problem,
+              expect: keeping,
               claim: `it proves no environment gives ${formatVal(concrete)}, which evaluation gave`,
             })),
           ),
         )
         .slice(0, cap),
     ]
-    for (const { c, problem, claim } of planned) {
+    for (const { c, problem, expect, claim } of planned) {
       const { verdict } = await Effect.runPromise(
         refute(
           [[[], c.schema]],
@@ -360,7 +384,7 @@ export const checkOpLowerings = async (
         ).pipe(Effect.provideService(Solver, solver)),
       )
       if (Verdict.isUnknown(verdict)) continue
-      checks.expect('solver', c.chosen, !Verdict.isTrue(verdict), claim)
+      expect(c.chosen, !Verdict.isTrue(verdict), claim)
     }
   }
 

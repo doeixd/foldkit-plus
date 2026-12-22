@@ -5,8 +5,8 @@
  * races concurrent writers to verify that what the adapter declares in
  * `StoreCapabilities` actually holds at runtime. No server main imports this.
  */
-import { Deferred, Effect, Ref, type Scope } from 'effect'
-import { comparedCases } from './comparedCases.js'
+import { Deferred, Effect, Ref, Result, type Scope } from 'effect'
+import { claimOf, passes } from './comparedCases.js'
 import type { StoreCapabilities } from './store.js'
 
 export interface StoreRow {
@@ -110,10 +110,12 @@ export const checkStoreEffect = <E, R>(
     const failures: Array<StoreProbeFailure> = []
     const checkSerializableTx =
       declared.isolation === 'serializable' && declared.isolates === 'transaction'
-    const probes = comparedCases<StoreProbeFailure['probe']>([
-      ...(checkSerializableTx ? (['serializable-transaction'] as const) : []),
-      ...(declared.parentRowLock ? (['parent-row-lock'] as const) : []),
-    ])
+    const isolates = claimOf<StoreProbeFailure['probe']>(['serializable-transaction'])
+    const locks = claimOf<StoreProbeFailure['probe']>(['parent-row-lock'])
+    const probes = [
+      ...(checkSerializableTx ? [isolates] : []),
+      ...(declared.parentRowLock ? [locks] : []),
+    ]
 
     for (let run = 0; run < runs; run++) {
       const broke = yield* Effect.scoped(
@@ -147,7 +149,7 @@ export const checkStoreEffect = <E, R>(
             })
             const after = yield* c1.read('p1')
             if (readSeeded && (ok1 || ok2) && after !== undefined) {
-              probes.compared('serializable-transaction')
+              isolates.compared(0)
             }
             if (ok1 && ok2 && after !== undefined && after.balance === 5) {
               failures.push({
@@ -185,7 +187,7 @@ export const checkStoreEffect = <E, R>(
             const [ok1, ok2] = yield* Effect.all([writer(c1, 'c1'), writer(c2, 'c2')], {
               concurrency: 'unbounded',
             })
-            if (ok1 || ok2) probes.compared('parent-row-lock')
+            if (ok1 || ok2) locks.compared(0)
             if (ok1 && ok2) {
               failures.push({
                 probe: 'parent-row-lock',
@@ -201,17 +203,19 @@ export const checkStoreEffect = <E, R>(
     }
     // A broken run stops the probe, so what it had not raced yet is only missing where none broke.
     if (failures.length === 0) {
-      for (const probe of probes.untested()) {
-        failures.push({
-          probe,
-          message: `[metakit/store] "${declared.name}" declares what the ${probe} probe checks, and no writer committed in ${runs} runs, so nothing was raced. Check that the adapter seeds the row it reads, gives listChildren and addChild for parentRowLock, and commits.`,
-        })
+      for (const unraced of probes.map(probe => probe.settle()).filter(Result.isFailure)) {
+        for (const { part: probe } of unraced.failure) {
+          failures.push({
+            probe,
+            message: `[metakit/store] "${declared.name}" declares what the ${probe} probe checks, and no writer committed in ${runs} runs, so nothing was raced. Check that the adapter seeds the row it reads, gives listChildren and addChild for parentRowLock, and commits.`,
+          })
+        }
       }
     }
 
     return {
       store: declared.name,
-      passed: failures.length === 0,
+      passed: passes(failures, probes),
       runs,
       failures,
     }

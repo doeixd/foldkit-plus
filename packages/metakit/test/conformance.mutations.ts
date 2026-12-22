@@ -21,8 +21,8 @@ export default [
   ),
   residual(
     'residualize soundness ignores a different concrete answer',
-    'if (!sameOutcome(full, residual)) {',
-    'if (false && !sameOutcome(full, residual)) {',
+    'if (!sameOutcome(full, residual)) return',
+    'if (false && !sameOutcome(full, residual)) return',
   ),
   operation(
     'commutativity checks boundary pairs but skips seeded pairs',
@@ -31,13 +31,13 @@ export default [
   ),
   equation(
     'a matching equation without a value witness discharges the claim',
-    'else if (comparedAny(runs)) {',
-    'else if (true) {',
+    'if (checked.success.length > 0) runs += 1',
+    'if (checked.success.length > 0) runs += 1\n        else count.compared(0)',
   ),
   equation(
     'right identity checks the left identity equation',
-    'const args = [a, value]',
-    'const args = [value, a]',
+    '[[a, value], a]',
+    '[[value, a], a]',
   ),
   equation(
     'commutativity compares the original argument order twice',
@@ -51,12 +51,12 @@ export default [
   ),
   equation(
     'conditional associativity counts a skipped refusal as evidence',
-    'if (unlessRefused && (Node.isRefusal(lhs) || Node.isRefusal(rhs))) return false',
-    'if (unlessRefused && (Node.isRefusal(lhs) || Node.isRefusal(rhs))) return true',
+    'if (unlessRefused && (Node.isRefusal(lhs) || Node.isRefusal(rhs))) return nothing',
+    'if (unlessRefused && (Node.isRefusal(lhs) || Node.isRefusal(rhs))) return whole',
   ),
   equation(
     'conditional associativity demands agreement even when a grouping refuses',
-    'if (unlessRefused && (Node.isRefusal(lhs) || Node.isRefusal(rhs))) return false',
+    'if (unlessRefused && (Node.isRefusal(lhs) || Node.isRefusal(rhs))) return nothing',
     '',
   ),
   equation(
@@ -66,7 +66,7 @@ export default [
   ),
   operation(
     'SQL parity passes when no valid calls were available',
-    'if (!comparedAny(recordedCalls.length)) {',
-    'if (false) {',
+    'const parity = claimOf([runner.dialect])',
+    'const parity = claimOf([runner.dialect])\n    parity.compared(0)',
   ),
 ]

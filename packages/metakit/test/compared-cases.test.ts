@@ -18,8 +18,7 @@ import { Law } from '@doeixd/metakit/pass/laws'
 import { checkStore, type StoreAdapter } from '@doeixd/metakit/store/check'
 import * as Syntax from '@doeixd/metakit/syntax'
 import * as Temporal from '@doeixd/metakit/temporal'
-import { claimedOf, untestedClaims } from '../src/propertyChecks.js'
-import { comparedCases } from '../src/comparedCases.js'
+import { countProperties } from '../src/propertyChecks.js'
 import { writeProperties, type OpProperties } from '../src/properties.js'
 import { dischargeWalkObligations } from '../src/toolingVerifyWitness.js'
 
@@ -177,17 +176,34 @@ describe('a conformance report', () => {
       ok: false,
       checked: 0,
       seed: 1,
+      uncompared: [
+        { part: 'residual', reason: 'no environment was drawn' },
+        { part: 'judge', reason: 'no environment was drawn' },
+      ],
     })
-    expect(Conformance.checkResidualizeSoundness(expr, Counter, mask, { samples: 5 }).ok).toBe(true)
+    // With nothing known the judge decides nothing, and the report says so beside its `ok`.
+    expect(Conformance.checkResidualizeSoundness(expr, Counter, mask, { samples: 5 })).toEqual({
+      ok: true,
+      checked: 5,
+      seed: 1,
+      uncompared: [{ part: 'judge', reason: 'the judge decided none of the environments' }],
+    })
+    const known = Conformance.checkResidualizeSoundness(expr, Counter, env => env, { samples: 5 })
+    expect(known.uncompared).toEqual([])
   })
 
   it('names each property claimed that no case compared, and none that was not claimed', () => {
-    const claims = comparedCases<keyof OpProperties>(
-      claimedOf<OpProperties>({ commutative: true, idempotent: true }),
-    )
-    claims.compared('commutative')
-    expect(untestedClaims(claims)).toEqual([
-      { property: 'idempotent', operands: [], claim: 'was compared on no case' },
+    const claimed: OpProperties = {
+      commutative: true,
+      idempotent: true,
+      monotone: ['up', 'down'],
+    }
+    const counts = countProperties(claimed, { monotone: ['argument 0', 'argument 1'] })
+    counts.compared('commutative', 0)
+    counts.compared('monotone', 0)
+    expect(counts.untested()).toEqual([
+      { property: 'idempotent', operands: [], claim: 'was compared on no case (every case)' },
+      { property: 'monotone', operands: [], claim: 'was compared on no case (argument 1)' },
     ])
   })
 

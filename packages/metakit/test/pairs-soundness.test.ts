@@ -240,7 +240,7 @@ it('binds the evidence to both ordered contracts, the machine Schema, operation 
     Effect.gen(function* () {
       return yield* Artifact.evidenceKey({
         fingerprint: (yield* Artifact.transitionHashes(A)).contract,
-        reader: { id: '@doeixd/metakit/pairs', version: `${PACKAGE_VERSION}+pairs@5` },
+        reader: { id: '@doeixd/metakit/pairs', version: `${PACKAGE_VERSION}+pairs@6` },
         schemaFingerprint: yield* Artifact.schemaFingerprint(state),
         assumptions: {
           first: 'A',
