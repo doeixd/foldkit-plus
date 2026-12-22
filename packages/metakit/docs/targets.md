@@ -199,7 +199,7 @@ Count each hidden field, private import source and installed callback once. The 
 
 **Imports from other value modules**
 
-4. `absent.ts:7` supplies the deletion marker `Absent` to `compileNode.ts:11,534`. The runtime shares the same registered symbol (`Symbol.for('metakit/Absent')`) in `loweredBase.ts:112`.
+4. `absent.ts:7` supplies the deletion marker `Absent` to `compileNode.ts:11,534`. The runtime exports the same symbol as `ABSENT` from `loweredBase.ts`.
 5. `compileLower.ts:33,472-474` selects client-callable transitions with `machineTypes.ts:209-214` (`isClientArm`).
 6. `compileNode.ts:40,250,393` uses `HoldPlan` and `isPlainOptionPlan` from `writeHolds.ts:26-66,639` to recognise stored representations. `passes/held.ts:20,57-58` also uses `HoldPlan`.
 7. `passes/held.ts:21,40-43` derives those representations from a Schema with `compileHoldPlan` from `writeHoldsOf.ts:382`.

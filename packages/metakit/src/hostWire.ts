@@ -11,7 +11,6 @@ import {
   SchemaIssue,
   SchemaTransformation,
 } from 'effect'
-import { Absent } from './absent.js'
 import { type ArtifactLimits, DEFAULT_LIMITS } from './artifactLimits.js'
 import { isPlainRecord } from './transitionObserveSchema.js'
 
@@ -23,7 +22,6 @@ const decodeOptionTag = Schema.decodeUnknownOption(WIRE_OPTION_TAG)
 const WIRE_SENTINEL_PREFIX = 'metakit/'
 export const WIRE_UNDEFINED_ID = 'metakit/Undefined'
 export const WIRE_NON_FINITE_ID = 'metakit/NonFinite'
-export const WIRE_ABSENT_ID = 'metakit/Absent'
 export const WIRE_OPTION_ID = 'metakit/Option'
 export const WIRE_SET_ID = 'metakit/Set'
 export const WIRE_BIG_INT_ID = 'metakit/BigInt'
@@ -173,7 +171,6 @@ const encodeNode = (
   if (limitErr !== undefined) return fail(limitErr)
 
   if (value === undefined) return ok({ _id: WIRE_UNDEFINED_ID })
-  if (value === Absent) return ok({ _id: WIRE_ABSENT_ID })
   if (value === null || typeof value === 'boolean') return ok(value)
 
   if (typeof value === 'string') {
@@ -301,9 +298,6 @@ const decodeSentinel = (
   switch (id) {
     case WIRE_UNDEFINED_ID:
       return hasExactKeys(record, ['_id']) ? ok(undefined) : malformed('Undefined')
-
-    case WIRE_ABSENT_ID:
-      return hasExactKeys(record, ['_id']) ? ok(Absent) : malformed('Absent')
 
     case WIRE_NON_FINITE_ID:
       if (!hasExactKeys(record, ['_id', 'value'])) return malformed('NonFinite')

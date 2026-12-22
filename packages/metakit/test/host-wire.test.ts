@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import { Expr, Num, Ord, Path } from '@doeixd/metakit'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Transition from '@doeixd/metakit/transition'
-import { Absent } from '../src/absent.js'
 import {
   answersAgree,
   BATCH_PROTOCOL_VERSION,
@@ -20,7 +19,6 @@ import {
 import {
   decodeWireValue,
   encodeWireValue,
-  WIRE_ABSENT_ID,
   WIRE_BIG_DECIMAL_ID,
   WIRE_DATE_ID,
   WIRE_DATE_TIME_ID,
@@ -60,9 +58,8 @@ describe('hostWire: bounded bidirectional WireValue codec', () => {
     }
   })
 
-  it('round-trips undefined, Absent, -0, NaN, and ±Infinity losslessly', () => {
+  it('round-trips undefined, -0, NaN, and ±Infinity losslessly', () => {
     expect(roundTripWire(undefined)).toBe(undefined)
-    expect(roundTripWire(Absent)).toBe(Absent)
 
     const negZero = roundTripWire(-0)
     expect(Object.is(negZero, -0)).toBe(true)
@@ -85,7 +82,7 @@ describe('hostWire: bounded bidirectional WireValue codec', () => {
     const optNestedOut = roundTripWire(optNested)
     expect(wireIdentical(optNested, optNestedOut)).toBe(true)
 
-    const setIn = new Set<unknown>([1, 'two', Option.some(true), Number.NaN, Absent])
+    const setIn = new Set<unknown>([1, 'two', Option.some(true), Number.NaN])
     const setOut = roundTripWire(setIn)
     expect(setOut instanceof Set).toBe(true)
     expect(Array.isArray(setOut)).toBe(false)
@@ -129,7 +126,6 @@ describe('hostWire: bounded bidirectional WireValue codec', () => {
   it('escapes user records colliding with metakit/ sentinel _ids without corrupting them', () => {
     const colliding: ReadonlyArray<Record<string, unknown>> = [
       { _id: WIRE_UNDEFINED_ID },
-      { _id: WIRE_ABSENT_ID },
       { _id: WIRE_NON_FINITE_ID, value: 'NaN' },
       { _id: WIRE_OPTION_ID, _tag: 'Some', value: 1 },
       { _id: WIRE_SET_ID, values: [1, 2] },
@@ -180,7 +176,6 @@ describe('hostWire: bounded bidirectional WireValue codec', () => {
   it('rejects malformed sentinels, excess properties, raw non-JSON values, and __proto__', () => {
     const malformedWire: ReadonlyArray<unknown> = [
       { _id: WIRE_UNDEFINED_ID, extra: 1 },
-      { _id: WIRE_ABSENT_ID, extra: 1 },
       { _id: WIRE_NON_FINITE_ID, value: 'bogus' },
       { _id: WIRE_NON_FINITE_ID, value: 'NaN', extra: 1 },
       { _id: WIRE_OPTION_ID, _tag: 'None', extra: 1 },

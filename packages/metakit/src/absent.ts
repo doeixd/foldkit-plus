@@ -4,4 +4,4 @@
  * only a write equation's value (`Transition.opaque`) gives this, and only a
  * write (`putAt` of a step, a `patch` fold) takes it.
  */
-export const Absent: unique symbol = Symbol.for('metakit/Absent') // global: a step of one copy of the package writes what an opaque transition of another gives
+export const Absent: unique symbol = /*#__PURE__*/ Symbol('metakit/Absent') // local: a registered symbol can come out of decoded data, which would then delete the key it is written to

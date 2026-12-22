@@ -197,6 +197,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a reader asks one private record whether this copy made the term it is given (`term.ts`, `made.ts`) and refuses any other: a term made here is read, lowered, hashed and answered as it was, and an answer kept under a node`s key is the answer for that node',
       },
+      {
+        version: '13',
+        hash: '36ce1534202532e7e8a6e64a320957ac30b94e07dfa98cadd751b918fe647def',
+        unchanged:
+          'The mark that leaves a key out is a local symbol: no stored form can hold it, and every step answers as before.',
+      },
     ],
   },
   {
