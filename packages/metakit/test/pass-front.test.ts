@@ -34,11 +34,36 @@ type Plain =
   | { readonly ok: true; readonly value: unknown }
   | { readonly ok: false; readonly reason: string }
 
-const evaluate = (node: Node.Node, env: unknown): Plain =>
-  Result.match(Expr.evalResult(Expr.fromNode<unknown, unknown>(node), env), {
-    onSuccess: value => ({ ok: true, value }),
-    onFailure: refusal => ({ ok: false, reason: refusal.reason }),
-  })
+/** Half of the answers here are refusals, and taking a stack for each, which nothing reads, costs more than the rest. */
+const withoutStacks = <A>(run: () => A): A => {
+  const limit = Error.stackTraceLimit
+  Error.stackTraceLimit = 0
+  try {
+    return run()
+  } finally {
+    Error.stackTraceLimit = limit
+  }
+}
+
+/** Answers by term and environment: a law asks one of a term again where a pass left the term as it is. */
+const answers = new WeakMap<Node.Node, Map<unknown, Plain>>()
+
+const evaluate = (node: Node.Node, env: unknown): Plain => {
+  let known = answers.get(node)
+  if (known === undefined) answers.set(node, (known = new Map()))
+  let answer = known.get(env)
+  if (answer === undefined) {
+    answer = Result.match(
+      withoutStacks(() => Expr.evalResult(Expr.fromNode<unknown, unknown>(node), env)),
+      {
+        onSuccess: (value): Plain => ({ ok: true, value }),
+        onFailure: (refusal): Plain => ({ ok: false, reason: refusal.reason }),
+      },
+    )
+    known.set(env, answer)
+  }
+  return answer
+}
 
 /** The outcome class an answer reached: a value, null, or a refusal by its reason. */
 const outcome = (answer: Plain): string => {
@@ -166,12 +191,10 @@ describe('Specialize', () => {
     let checked = 0
     for (const x of [-0, 0, 1.5, Number.NaN]) {
       const pass = under<Env>({ partial: { x } })
+      const envs = drawn.values.map(env => ({ ...env, x }))
       const result = Law.same({
         pass,
-        cases: terms.map(input => ({
-          input,
-          envs: drawn.values.map(env => ({ ...env, x })),
-        })),
+        cases: terms.map(input => ({ input, envs })),
         evaluateInput: evaluate,
         evaluateOutput: evaluate,
       })
