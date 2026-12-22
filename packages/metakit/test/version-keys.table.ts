@@ -169,6 +169,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '12',
         hash: 'b08127665601eb940064b6946047470a50ecd412eb79a20a2e235ceab0f33101',
       },
+      {
+        version: '12',
+        hash: 'd05b1bd137c27d5e94b06f2af8d4ceedbc3573449eb0605d68b47197d48d119a',
+        unchanged:
+          '`logicalDomain.ts` says each rule once: 150,000 random values read by it and by the version it replaces agree, value, identity and refusal words, so no stored answer changes',
+      },
     ],
   },
   {

@@ -175,6 +175,41 @@ describe('logicalDomain.toLogicalValue (Decision 3 & 4)', () => {
     }
   })
 
+  it('says which rule a refused value breaks', () => {
+    const cyclic: Array<unknown> = []
+    cyclic.push(cyclic)
+    const define = (target: object, key: PropertyKey, descriptor: PropertyDescriptor) =>
+      Object.defineProperty(target, key, { enumerable: true, ...descriptor })
+    const extra = Object.assign([1], { more: 1 })
+    const cases: ReadonlyArray<readonly [value: unknown, detail: string]> = [
+      [cyclic, 'a value that holds itself'],
+      [{ '\uD800': 1, '\uFFFD': 2 }, 'distinct keys that normalize to the same well-formed text'],
+      [define({}, 'a', { value: 1, enumerable: false }), 'a record with a non-enumerable own prop'],
+      [
+        define([1], 0, { value: 1, enumerable: false }),
+        'an array with a non-enumerable own element',
+      ],
+      [define({}, Symbol('s'), { value: 1 }), 'a record with a symbol-keyed own property'],
+      [define([1], Symbol('s'), { value: 1 }), 'an array with a symbol-keyed own property'],
+      [define({}, 'a', { get: () => 1 }), 'an accessor property, which no reader runs'],
+      [define(new Date(0), 'a', { get: () => 1 }), 'an accessor property, which no reader runs'],
+      [extra, 'an array with an extra own property'],
+      [[1, , 2], 'a sparse array is outside the logical domain'],
+      [Object.assign(new Set(), { a: 1 }), 'a Set with own properties'],
+      [new Map(), 'class instance: Map'],
+      [Object.setPrototypeOf([1], null), 'class instance: null-prototype object'],
+      [Symbol('s'), 'a symbol is outside the logical domain'],
+      [1n, 'a bigint is outside the logical domain'],
+      [Number.NaN, 'gave NaN'],
+      [new Proxy({}, { ownKeys: () => [][0]! }), 'a value whose reading throws'],
+    ]
+    for (const [value, detail] of cases) {
+      const refused = toLogicalValue(value, 'here')
+      expect(refused).toMatchObject({ _tag: 'Refusal', at: 'here' })
+      expect(Node.isRefusal(refused) ? refused.detail : refused).toContain(detail)
+    }
+  })
+
   it('refuses colliding well-formed record keys, non-enumerable/symbol/accessor props, sparse/extended arrays, cycles, non-finite numbers, and throwing proxies', () => {
     // Colliding well-formed keys must refuse rather than silently overwrite.
     expect(toLogicalValue({ '\uD800': 1, '\uFFFD': 2 }, 'test')).toMatchObject({
