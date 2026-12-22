@@ -1021,10 +1021,10 @@ describe('Compile lowers Schema.Option to Effect 4 JSON-encoded plain shape', ()
       const metakitModules = inputs
         .map(([path]) => path.replace(/^src\//, ''))
         .filter(path => path.endsWith('.ts'))
-      // `stateCopy` is the copy the `Written` check reads (row 240), on the walk `copyWalk`, with `stateCopyStop` its refusal, `stateCopyMarks` and `stateCopyBuiltins` its marks and built-in copiers; `readOnce` an expression's read of its environment, `platform` the functions it captures at load (row 241); `absent`, `keyRow`, `plainOption` and `portable` the key-left-out marker (#887, ce46bd8a2), the key kernel, the plain-Option rule and the text leaf the runtime asks; none imports Effect.
+      // `stateCopy` is the copy the `Written` check reads (row 240), on the walk `copyWalk`, with `stateCopyStop` its refusal, `stateCopyMarks` and `stateCopyBuiltins` its marks and built-in copiers; `readOnce` an expression's read of its environment, `platform` the functions it captures at load (row 241); `absent`, `keyRow`, `placeBefore`, `plainOption` and `portable` the key-left-out marker (#887, ce46bd8a2), the key kernel, what stood where a write goes, the plain-Option rule and the text leaf the runtime asks; none imports Effect.
       expect(
         metakitModules.every(path =>
-          /^(?:absent|lowered\w*|keyedTable|keyedTree|keyedIndex|keyRow|plainOption|portable|stateCopy|stateCopyStop|stateCopyMarks|stateCopyBuiltins|copyWalk|readOnce|platform)\.ts$/.test(
+          /^(?:absent|lowered\w*|keyedTable|keyedTree|keyedIndex|keyRow|placeBefore|plainOption|portable|stateCopy|stateCopyStop|stateCopyMarks|stateCopyBuiltins|copyWalk|readOnce|platform)\.ts$/.test(
             path,
           ),
         ),

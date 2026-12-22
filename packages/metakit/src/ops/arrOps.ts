@@ -11,6 +11,7 @@ import { canonicalizeSet, compareCanonical } from '../nodeOrder.js'
 import { readHeld, refusedForSet } from '../nodeText.js'
 import { readable } from '../path.js'
 import { isHeldList, rowsOf } from '../pathStore.js'
+import { NothingStood } from '../placeBefore.js'
 import { compileNodeElementHold } from '../writeHoldsJoin.js'
 import { isOp } from './eq.js'
 import { wellFormed } from './str.js'
@@ -127,7 +128,7 @@ const evaluateAppend = (
   if (nodes !== undefined && nodes.length > 0) {
     const elementHold = compileNodeElementHold(nodes[0]!)
     if (Option.isSome(elementHold)) {
-      const held = elementHold.value.writeHolds.hold(element)
+      const held = elementHold.value.writeHolds.hold(element, NothingStood)
       if (Node.isRefusal(held)) return held
       element = held
     }

@@ -192,6 +192,46 @@ const ways: Readonly<Record<string, (each: Case) => unknown>> = {
       state => state.r,
     )
   },
+  'a position of a tuple': ({ from, to, held }) => {
+    const To = Schema.Struct({ pair: Schema.Tuple([Schema.Boolean, rowSchema(to)]) })
+    const Row = rowSchema(to)
+    const migration = Migration.make({
+      from: inRecord(from),
+      to: To,
+      transform: ({ from: state }) =>
+        Rec.make(To, {
+          pair: Arr.make(Schema.Tuple([Schema.Boolean, Row]), [
+            state.on,
+            Rec.make(Row, { id: state.r.id, a: state.r.a }),
+          ]),
+        }),
+    })
+    const state = { on: true, r: rowIn[held] }
+    return agreed(
+      to,
+      Migration.run(migration, state),
+      () => Compile.migration(migration)(state),
+      ({ pair }) => pair[1],
+    )
+  },
+  'a row of a keyed list built': ({ from, to, held }) => {
+    const Row = rowSchema(to)
+    const To = Schema.Struct({ rows: Arr.keyed(Row, row => row.id) })
+    const migration = Migration.make({
+      from: rowSchema(from),
+      to: To,
+      transform: ({ from: row }) =>
+        Rec.make(To, {
+          rows: Arr.make(Schema.Array(Row), [Rec.make(Row, { id: row.id, a: row.a })]),
+        }),
+    })
+    return agreed(
+      to,
+      Migration.run(migration, rowIn[held]),
+      () => Compile.migration(migration)(rowIn[held]),
+      ({ rows }) => rows.toArray()[0],
+    )
+  },
   'a supplied value': ({ from, to, held }) => {
     const To = rowSchema(to)
     const migration = Migration.make({

@@ -6,7 +6,6 @@
 const tests = ['packages/metakit/test/written-null-forms.test.ts']
 
 const planFile = '../src/writeHoldsOf.ts'
-const writeFile = '../src/absenceWrite.ts'
 
 export default [
   {
@@ -22,17 +21,35 @@ export default [
   },
   {
     name: 'a null held is not kept',
-    edits: [{ file: writeFile, find: '    if (forms.null) return previous\n', replace: '' }],
+    edits: [
+      {
+        file: '../src/placeBefore.ts',
+        find: "if (held === null) return admits('null') ? 'null' : write",
+        replace: 'if (held === null) return write',
+      },
+    ],
     tests,
   },
   {
     name: 'an undefined held is not kept',
-    edits: [{ file: writeFile, find: '    if (forms.undefined) return previous\n', replace: '' }],
+    edits: [
+      {
+        file: '../src/placeBefore.ts',
+        find: "if (held === undefined) return admits('undefined') ? 'undefined' : write",
+        replace: 'if (held === undefined) return write',
+      },
+    ],
     tests,
   },
   {
     name: 'a key left out is written',
-    edits: [{ file: writeFile, find: '    if (forms.omitted) return leftOut\n', replace: '' }],
+    edits: [
+      {
+        file: '../src/placeBefore.ts',
+        find: "admits('omitted') ? 'omit' : write",
+        replace: 'write',
+      },
+    ],
     tests,
   },
   {
@@ -40,8 +57,8 @@ export default [
     edits: [
       {
         file: '../src/loweredHold.ts',
-        find: "    if (admits('null')) return previous\n",
-        replace: '',
+        find: '    form => includes(forms, form),',
+        replace: "    form => form !== 'null' && includes(forms, form),",
       },
     ],
     tests,
@@ -101,8 +118,8 @@ export default [
     edits: [
       {
         file: '../src/interpreterLoad.ts',
-        find: 'heldAbsence(forms, write, previous, absent !== true)',
-        replace: 'heldAbsence(forms, write, 1, true)',
+        find: 'heldAbsence(forms, write, before)',
+        replace: 'heldAbsence(forms, write, heldBefore(1))',
       },
     ],
     tests,

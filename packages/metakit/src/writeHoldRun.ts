@@ -20,6 +20,9 @@ import {
   setItems,
   setProto,
 } from './platform.js'
+import { type Before, heldBefore, KeyLeftOut, valueBefore } from './placeBefore.js'
+import { Absent } from './absent.js'
+import type { Node } from './nodeTree.js'
 import type { VariantTag } from './transitionShape.js'
 import type { HoldPlan, HoldPlanDescriptor } from './writeHolds.js'
 
@@ -52,7 +55,9 @@ export interface WriteHolds {
    * form is not asked.
    */
   readonly holdsOption: boolean
-  readonly hold: (value: unknown, previous?: unknown, state?: unknown, absent?: boolean) => unknown
+  /** Whether the plan's place, or one inside it, holds an absence a `null` could be stored as. */
+  readonly choosesForm: boolean
+  readonly hold: (value: unknown, before: Before, state?: unknown) => unknown
   readonly shift?: ((prefix: ReadonlyArray<string>) => WriteHolds) | undefined
 }
 
@@ -81,16 +86,49 @@ const rebuildList = (value: unknown, previous: unknown): unknown =>
   // held list's method: a `Keyed`'s, frozen, or a caller's, whose answer a step's copy refuses
   isHeldList(previous) && isArray(value) ? previous.rebuild(value) : value
 
-/** Preserve the storage form known by the Schema, or by the previous value on a schema-less write. */
+/** Whether what a write's `node` gives is stored as it is: what a body left in a state (`gives: 'state'`). */
+export const givesStored = (node: Node): boolean => node._tag === 'Opaque' && node.gives === 'state'
+
+/** Whether `node` patches a list, holding each field it writes over the row's own. */
+export const patchesInPlace = (node: Node): boolean =>
+  node._tag === 'Rows' && node.fold.id === 'patch'
+
+/**
+ * What stood where `value`, which a write's `node` gave, is written, for its
+ * hold. A stored state holds its own forms, and so does a patched list, each
+ * field of which was held where it stands: each is held against itself. Any
+ * other value is held against `before`, what the place holds.
+ */
+export const beforeWrite = (
+  node: Node,
+  value: unknown,
+  before: Before,
+  plan: WriteHolds | undefined,
+): Before => {
+  if (plan !== undefined && !plan.choosesForm) return before
+  if (givesStored(node)) return heldBefore(value)
+  return plan !== undefined && patchesInPlace(node) ? heldBefore(value) : before
+}
+
+/** Preserve the storage form known by the Schema, or by the previous value on a schema-less write; a null no key stands for leaves none. */
 export const holdWrite = (
   value: unknown,
-  previous: Option.Option<unknown>,
+  before: Before,
   state: unknown,
   plan: WriteHolds | undefined,
 ): unknown => {
-  const held = Option.getOrUndefined(previous)
-  const planned =
-    plan === undefined ? value : plan.hold(value, held, state, Option.isNone(previous))
+  const kept = heldOver(value, before, state, plan)
+  return kept === null && before === KeyLeftOut ? Absent : kept
+}
+
+const heldOver = (
+  value: unknown,
+  before: Before,
+  state: unknown,
+  plan: WriteHolds | undefined,
+): unknown => {
+  const held = valueBefore(before)
+  const planned = plan === undefined ? value : plan.hold(value, before, state)
   if (isRefusal(planned)) return planned
   if (!Option.isOption(held) || plan?.holdsOption === true)
     return plan === undefined ? rebuildList(planned, held) : planned

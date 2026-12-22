@@ -52,6 +52,8 @@ import * as Path from './path.js'
 import { isTransition } from './transitionRecorded.js'
 import type { Transition } from './transitionShape.js'
 import { portableCheck, type PortableCheck } from './valueCheck.js'
+import { patchesInPlace } from './writeHoldRun.js'
+import { rowLocal } from './writeHolds.js'
 import { StepOrder, WriteOrder } from './writeStepOrder.js'
 
 const failure = (unit: Unit, why: Readonly<Record<string, unknown>>): J.Js =>
@@ -246,6 +248,7 @@ const lowerStep = (
           hoist(unit, 'h', J.value(printed)),
           J.name('s'),
           target,
+          ...(patchesInPlace(write.value.node) && !rowLocal(holdPlan) ? [J.value(true)] : []),
         ])
       },
     })

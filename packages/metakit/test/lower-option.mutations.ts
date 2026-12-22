@@ -67,9 +67,8 @@ export default [
     edits: [
       {
         file: '../src/loweredHold.ts',
-        find: '      if (prevIsOpt && prevInner !== null && objectIs(prevInner, kept)) return previous',
-        replace:
-          '      if (false && prevIsOpt && prevInner !== null && objectIs(prevInner, kept)) return previous',
+        find: '      if (inner !== NothingStood && objectIs(inner, kept)) return before\n',
+        replace: '',
       },
     ],
     tests,

@@ -69,8 +69,8 @@ const strayWrite = (
   const keys = new Set([...Object.keys(before), ...Object.keys(after)])
   for (const key of keys) {
     const stray = strayWrite(
-      Object.hasOwn(before, key) ? before[key] : undefined,
-      Object.hasOwn(after, key) ? after[key] : undefined,
+      Object.hasOwn(before, key) ? before[key] : Absent,
+      Object.hasOwn(after, key) ? after[key] : Absent,
       declared,
       [...at, key],
     )

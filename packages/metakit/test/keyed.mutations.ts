@@ -143,8 +143,8 @@ export default [
     edits: [
       {
         file: holds,
-        find: '  const built = keyed(held.rows)',
-        replace: '  const built = held.rows',
+        find: '  const built = keyed(held)',
+        replace: '  const built: unknown = held',
       },
     ],
     tests: [writes],

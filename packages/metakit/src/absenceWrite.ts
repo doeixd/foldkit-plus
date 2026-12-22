@@ -9,7 +9,8 @@
  */
 import { Option, type SchemaAST } from 'effect'
 import { Absent } from './absent.js'
-import { readable, Refusal } from './nodeOps.js'
+import { Refusal } from './nodeOps.js'
+import { absenceOver, type Before, heldBefore, KeyLeftOut } from './placeBefore.js'
 import { map, some } from './platform.js'
 import { typeAdmits } from './typeAdmits.js'
 
@@ -68,31 +69,21 @@ export const nullRefused = (detail: string): Refusal =>
 /** Whether `refusal` is a write's refusal of a `null` its place cannot hold (`nullRefused`). */
 export const refusesNull = (refusal: Refusal): boolean => refusal.at === nullSite
 
+/** What stood at a place, as a read of it (`readAt`) gives it. */
+export const beforeOf = (read: Option.Option<unknown>): Before =>
+  Option.isSome(read) ? heldBefore(read.value) : KeyLeftOut
+
 /**
  * What a write of logical `null` stores at a place whose absence `forms`
- * admits and whose null write is `write` (`absentWriteOf`): the absence the
- * place holds already where its Schema admits that form, so writing back
- * what was read keeps it; else `storedAbsence`. `hasPrevious` is false where
- * the key is left out now. A field of a record value written whole that the
- * place's record did not hold is no place a read came from: it takes
- * `storedAbsence` alone, as `Rec.make` builds it.
+ * admits and whose null write is `write` (`absentWriteOf`), over what stood
+ * there (`absenceOver`): a none that stood there is kept as it is.
  */
-export const heldAbsence = (
-  forms: AbsenceForms,
-  write: AbsentWrite,
-  previous: unknown,
-  hasPrevious: boolean,
-): unknown => {
-  if (!hasPrevious) {
-    if (forms.omitted) return leftOut
-  } else if (previous === undefined) {
-    if (forms.undefined) return previous
-  } else if (previous === null) {
-    if (forms.null) return previous
-    // What reads as null and is neither null nor undefined is an `Option` holding none (or a `null`).
-  } else if (readable(previous) === null && forms.none) return previous
-  return storedAbsence(write)
+export const heldAbsence = (forms: AbsenceForms, write: AbsentWrite, before: Before): unknown => {
+  const stores = absenceOver(before, write, form => forms[form], isNone)
+  return stores === 'none' && isNone(before) ? before : storedAbsence(stores)
 }
+
+const isNone = (value: unknown): boolean => Option.isOption(value) && Option.isNone(value)
 
 /**
  * How a union that holds an `Option` beside members that hold none (or

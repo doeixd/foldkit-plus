@@ -9,6 +9,7 @@
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Expr, Path, Rec, Transition } from '@doeixd/metakit'
+import { heldBefore } from '../src/placeBefore.js'
 import { writePlanOf } from '../src/writeHoldsOf.js'
 
 const Beside = Schema.Union([Schema.Option(Schema.Int), Schema.String])
@@ -34,7 +35,7 @@ describe('#916: a union holding an Option beside other members stores a value in
     const plan = Option.getOrThrow(writePlanOf(union.ast, []))
     const a = Path.forSchema(Schema.Struct({ a: union })).a
     expect(Path.set(a, { a: start }, value)).toStrictEqual({ a: stored })
-    expect(plan.writeHolds.hold(value, start, undefined, false)).toStrictEqual(stored)
+    expect(plan.writeHolds.hold(value, heldBefore(start))).toStrictEqual(stored)
     expect(Schema.is(union)(stored)).toBe(true)
   })
 

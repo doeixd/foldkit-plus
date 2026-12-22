@@ -31,7 +31,9 @@ import { Segment } from './storedPath.js'
 import { storedPlace } from './storedPlace.js'
 import type * as Transition from './transitionShape.js'
 import { Origin, Refused, Why } from './transitionStep.js'
-import { holdWrite } from './writeHoldRun.js'
+import { beforeOf } from './absenceWrite.js'
+import { fieldBefore } from './placeBefore.js'
+import { beforeWrite, holdWrite } from './writeHoldRun.js'
 import { containsKeyedOrSet } from './writeHolds.js'
 import {
   EACH_GUARD_KEY,
@@ -318,16 +320,18 @@ export const eachGuardFold = (keyField: string, admission?: RowAdmission): Node.
     ),
   )
 
+/** What a write gives, with the node that gave it. */
+type Written = readonly [value: unknown, node: Node.Node]
+
 const writeRowFields = (
   element: Readonly<Record<string, unknown>>,
-  entries: ReadonlyArray<readonly [string, unknown]>,
+  entries: ReadonlyMap<string, Written>,
   fieldHolds: ReadonlyMap<string, CompiledHold>,
   preHeld: ReadonlyMap<string, unknown>,
 ): Readonly<Record<string, unknown>> | Node.Refusal => {
   let next: Record<string, unknown> | undefined
-  for (const [field, value] of entries) {
-    const owned = Object.hasOwn(element, field)
-    if (!owned && value === null) continue
+  for (const [field, [value, node]] of entries) {
+    const hold = fieldHolds.get(field)?.writeHolds
     const kept =
       value === Absent
         ? Absent
@@ -335,9 +339,9 @@ const writeRowFields = (
           ? preHeld.get(field)
           : holdWrite(
               value,
-              owned ? Option.some(element[field]) : Option.none(),
+              beforeWrite(node, value, fieldBefore(element, field), hold),
               element,
-              fieldHolds.get(field)?.writeHolds,
+              hold,
             )
     if (Node.isRefusal(kept)) return kept
     next = putField(element, next, field, kept)
@@ -465,7 +469,8 @@ const writeStepRefusal = (
   step: WriteStep,
   element: Readonly<Record<string, unknown>>,
   rhsValues: ReadonlyArray<unknown>,
-  entryValues: ReadonlyMap<string, unknown>,
+  packed: ReadonlyArray<Node.Node>,
+  entries: ReadonlyMap<string, Written>,
   preHeld: Map<string, unknown>,
 ): Node.Refusal | undefined => {
   const { check, hold, target } = step
@@ -482,18 +487,20 @@ const writeStepRefusal = (
         if (hold === undefined) break
         if (target.length === 1) {
           const field = target[0]!
-          const value = entryValues.get(field)
-          const owned = Object.hasOwn(element, field)
-          if ((owned || value !== null) && value !== Absent) {
-            const held = owned ? Option.some(element[field]) : Option.none()
-            const kept = holdWrite(value, held, element, hold)
+          const written = entries.get(field)
+          if (written !== undefined && written[0] !== Absent) {
+            const [value, node] = written
+            const before = beforeWrite(node, value, fieldBefore(element, field), hold)
+            const kept = holdWrite(value, before, element, hold)
             if (Node.isRefusal(kept)) return kept
             preHeld.set(field, kept)
           }
         } else {
           const raw = rhsValues[step.index]
           if (raw !== Absent) {
-            const kept = holdWrite(raw, readAt(target, element), element, hold)
+            const stood = beforeOf(readAt(target, element))
+            const before = beforeWrite(packed[step.index]!, raw, stood, hold)
+            const kept = holdWrite(raw, before, element, hold)
             if (Node.isRefusal(kept)) return kept
           }
         }
@@ -549,19 +556,18 @@ export const eachPatchFold = (
       if (Node.isRefusal(value)) return value
       rhsValues.push(value)
     }
-    const entries: Array<readonly [string, unknown]> = []
+    const entries = new Map<string, Written>()
     for (const [field, valueNode] of rows.set) {
       const value = run(valueNode, rowEnv, 'state')
       if (Node.isRefusal(value)) return value
-      entries.push([field, value])
+      entries.set(field, [value, valueNode])
     }
-    const entryValues = new Map(entries)
     const preHeld = new Map<string, unknown>()
     // An emit refusal comes before a write's, as the step evaluates every emit before it writes.
     const refuse = (refusal: Node.Refusal): Node.Refusal =>
       (emitsBeforeWrites ? firstEmitRefusal(packed, plan, rowEnv, run) : undefined) ?? refusal
     for (const step of plan.writeSteps) {
-      const refused = writeStepRefusal(step, element, rhsValues, entryValues, preHeld)
+      const refused = writeStepRefusal(step, element, rhsValues, packed, entries, preHeld)
       if (refused !== undefined) return refuse(refused)
     }
     const written = writeRowFields(element, entries, fieldHolds, preHeld)

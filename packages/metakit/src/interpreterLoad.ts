@@ -79,8 +79,8 @@ const absenceHold = ({ write, forms: listed }: PortableAbsence): WriteHolds => {
   return {
     held: Plan.Absence({ write, forms, inner: Option.none() }),
     holdsOption: false,
-    hold: (value, previous, _state, absent) =>
-      value === null ? heldAbsence(forms, write, previous, absent !== true) : value,
+    choosesForm: write !== 'refused',
+    hold: (value, before) => (value === null ? heldAbsence(forms, write, before) : value),
   }
 }
 

@@ -517,6 +517,7 @@ export const roles = {
   'pathStore.ts': 'shared',
   'place.ts': 'value',
   'plain.ts': 'shared',
+  'placeBefore.ts': 'shared',
   'platform.ts': 'shared',
   'plainOption.ts': 'shared',
   'portable.ts': 'shared',

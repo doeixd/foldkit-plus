@@ -288,7 +288,8 @@ export const record = (fields: unknown, ...values: ReadonlyArray<unknown>): unkn
   const out: Record<string, unknown> = {}
   for (let index = 0; index < fields.length; index++) {
     const spec = fields[index]!
-    const value = values[index] ?? null
+    // Taken as its field holds it: a held `undefined` is not a null, whose hold has run.
+    const value = values[index]
     if (spec[2] === true && value === null) continue
     put(out, spec[0], value)
   }

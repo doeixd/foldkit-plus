@@ -232,7 +232,9 @@ const build = (write: AnyWrite): WriteTransition => {
         const { input, state } = env as { input: WriteInput; state: WriteState }
         const value =
           Object.hasOwn(input, key) && input[key] !== undefined ? decodeKey(input[key]) : undefined
-        return Option.getOrElse(setValue(field, value), () => state.row[field.key])
+        return Option.getOrElse(setValue(field, value), () =>
+          Object.hasOwn(state.row, field.key) ? state.row[field.key] : Node.Absent,
+        )
       },
     })
   }

@@ -33,6 +33,7 @@ import { storeTerm } from './migrationStore.js'
 import { MigrationRefused, MigrationWhy, type MachineMigration } from './migrationTypes.js'
 import { readForeignOption } from './readerOptions.js'
 import * as Node from './node.js'
+import { heldBefore } from './placeBefore.js'
 import { hasOwn } from './platform.js'
 import { stopSegmentsAtRedacted } from './redactedFlow.js'
 import { rebuilt } from './schemaRebuild.js'
@@ -319,7 +320,7 @@ type Part = (plan: Option.Option<WriteHolds>) => unknown
 const recorded =
   (value: unknown): Part =>
   plan =>
-    holdWrite(value, Option.some(value), undefined, Option.getOrUndefined(plan))
+    holdWrite(value, heldBefore(value), undefined, Option.getOrUndefined(plan))
 
 const applyHoldAndCheck = (
   part: Part,

@@ -98,8 +98,9 @@ export const canonicalSetFrom = (
  */
 export const readHeld = (value: unknown): unknown => readValue(readable(value))
 
-/** A value no `Option` holds as a read gives it: `undefined` as null, `-0` as `0`, a `Set` as its canonical list. */
+/** A value no `Option` holds as a read gives it: `undefined` as null, text well formed, `-0` as `0`, a `Set` as its canonical list. */
 export const readValue = (value: unknown): unknown => {
+  if (typeof value === 'string') return wellFormed(value)
   if (value === undefined) return null
   if (Object.is(value, -0)) return 0
   if (value instanceof Set) return canonicalSetFrom(value)

@@ -80,6 +80,12 @@ const undefinedNode = (count: number, because: string): Exception => ({
 
 /** Each file, each question it asks outside the kernel, how many times, and why. */
 const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
+  'absenceWrite.ts': {
+    'Option.isOption': heldValue(
+      1,
+      'asks whether what stood at a place is a none, for the null written over it',
+    ),
+  },
   'abstract/unordered.ts': {
     'SchemaAST.isOptional': keyOmitted(
       1,
@@ -700,15 +706,15 @@ test('every exception says why, and names the question it answers', () => {
 })
 
 /**
- * Row 288: what a write of `null` stores is decided in one place, `absenceWrite.ts`
- * (from `absenceShape.absentWriteOf`), and `loweredHold.ts` mirrors it for a page that
- * holds no Effect (held to the same answers by the compiled steps' agreement tests).
+ * Row 288: what a write of `null` stores is decided in one place, `placeBefore.absenceOver`
+ * (from `absenceShape.absentWriteOf`). `absenceWrite.ts` and `loweredHold.ts` ask it and make the
+ * stored form it names, with an Effect `Option` and with a page's.
  * A module that turns an `AbsentWrite` into a stored form itself (`case 'omit'`) is a
  * second meaning, and so is the old state-dependent `whereAbsent`, and so is a summary of
  * whether a null leaves the key out worked out from the forms (`omitsNull`, removed for #892:
  * it read `forms.omitted && !forms.null` and missed an `Option` inside a union).
  */
-test('no module but the home and its lowered mirror decides what a null stores', () => {
+test('no module but the reference writer and a page makes the stored form a null takes', () => {
   const deciders = readdirSync(srcDir, { recursive: true, encoding: 'utf8' })
     .map(path => path.replaceAll('\\', '/'))
     .filter(file => file.endsWith('.ts') && !file.endsWith('.d.ts'))

@@ -1794,6 +1794,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | --- | --- |
 | `$is` | const |
 | `$match` | const |
+| `Absent` | const |
 | `AnyOp` | type |
 | `Binder` | interface |
 | `Call` | const, interface |

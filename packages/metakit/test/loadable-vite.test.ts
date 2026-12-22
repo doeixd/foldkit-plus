@@ -175,10 +175,11 @@ describe('a page built with loadables() that runs a lowered step', { timeout: 18
     expect(
       // The copy a lowered step's whole check reads its state through (row 240): `stateCopy`, its leaves
       // (`stateCopyBuiltins`, `stateCopyMarks`, `stateCopyStop`), the plain walk (`copyWalk`) and the captured
-      // built-ins (`platform`). `readOnce` (evaluation) builds on the walk alone, never on `stateCopy`.
+      // built-ins (`platform`), and the leaves the lowered table and hold ask: the left-out mark (`absent`), what
+      // stood where a write goes (`placeBefore`), a key (`keyRow`), a plain Option (`plainOption`) and text (`portable`). `readOnce` (evaluation) builds on the walk alone, never on `stateCopy`.
       kept.filter(
         id =>
-          !/\/src\/(?:lowered\w*|stateCopy(?:Builtins|Marks|Stop)?|copyWalk|platform)\.ts$/.test(
+          !/\/src\/(?:lowered\w*|stateCopy(?:Builtins|Marks|Stop)?|copyWalk|platform|absent|keyRow|placeBefore|plainOption|portable)\.ts$/.test(
             id,
           ) && /\/metakit\/src\//.test(id),
       ),

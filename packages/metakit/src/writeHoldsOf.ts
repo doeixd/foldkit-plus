@@ -11,6 +11,7 @@ import { absenceOf } from './absence.js'
 import { absenceKinds, optionBeside } from './absenceWrite.js'
 import * as Node from './node.js'
 import { KEYED_ANNOTATION_KEY, keyedListOf, setListOf } from './pathSchema.js'
+import { NothingStood } from './placeBefore.js'
 import { propertyOf, unwrapSuspend } from './schemaAdmits.js'
 import type { VariantTag } from './transitionShape.js'
 import {
@@ -183,31 +184,19 @@ const valuePlanAt = (
   const hasOpenMember = members.some(
     m => SchemaAST.isUnknown(m) || SchemaAST.isAny(m) || SchemaAST.isObjectKeyword(m),
   )
-  const optionMembers: Array<HoldPlan> = []
   const listLikeMembers: Array<HoldPlan> = []
   let arrayMemberCount = 0
   const structs: Array<SchemaAST.Objects> = []
 
   const insides = members.flatMap(member => Option.toArray(optionTargetInner(member)))
-  const beside = Option.getOrUndefined(
-    optionBeside(
-      current,
-      insides,
-      members.filter(member => Option.isNone(optionTargetInner(member))),
-    ),
-  )
-  for (const member of members) {
-    const innerOpt = optionTargetInner(member)
-    if (Option.isSome(innerOpt)) {
-      optionMembers.push(
-        HoldPlan.Option({
-          inner: planAt(innerOpt.value, nextAncestors),
-          onlyIfOption: true,
-          beside,
-        }),
-      )
-      continue
-    }
+  const bares = members.filter(member => Option.isNone(optionTargetInner(member)))
+  // Several `Option`s hold what one of a union of their insides holds.
+  const inOption =
+    insides.length === 0
+      ? Option.none()
+      : planAt(insides.length === 1 ? insides[0]! : new SchemaAST.Union(insides), nextAncestors)
+  if (bares.length === 0) return Option.some(HoldPlan.Option({ inner: inOption }))
+  for (const member of bares) {
     const keyed = keyedHoldOf(member, nextAncestors, planAt, hasOpenMember)
     if (Option.isSome(keyed)) {
       arrayMemberCount++
@@ -237,8 +226,10 @@ const valuePlanAt = (
   }
 
   const parts: Array<HoldPlan> = []
-  const agreedOpt = agreedHoldPlan(optionMembers.map(Option.some))
-  if (Option.isSome(agreedOpt)) parts.push(agreedOpt.value)
+  if (insides.length > 0) {
+    const beside = Option.getOrUndefined(optionBeside(current, insides, bares))
+    parts.push(HoldPlan.Option({ inner: inOption, onlyIfOption: true, beside }))
+  }
   if (arrayMemberCount === listLikeMembers.length) {
     const agreedList = agreedHoldPlan(listLikeMembers.map(Option.some))
     if (Option.isSome(agreedList)) parts.push(agreedList.value)
@@ -440,7 +431,7 @@ export const takesExactly = (ast: SchemaAST.AST, written: unknown): boolean =>
 export const storesExactly = (ast: SchemaAST.AST, written: unknown): boolean => {
   const stored = Option.match(writePlanOf(ast, []), {
     onNone: () => written,
-    onSome: ({ writeHolds }) => writeHolds.hold(written),
+    onSome: ({ writeHolds }) => writeHolds.hold(written, NothingStood),
   })
   return !Node.isRefusal(stored) && takesExactly(ast, stored)
 }
@@ -469,6 +460,7 @@ export const holdsOf = (
           plan,
           held: compiled.plan,
           holdsOption: compiled.writeHolds.holdsOption,
+          choosesForm: compiled.writeHolds.choosesForm,
           hold: compiled.writeHolds.hold,
         })
   })

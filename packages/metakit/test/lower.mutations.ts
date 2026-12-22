@@ -284,8 +284,8 @@ export default [
     name: 'the hold leaves the fields of a record written whole',
     edits: [
       {
-        file: hold,
-        find: '        const kept = holdAt(\n          keyed,\n          effect,\n          record[field],\n          entry[1],\n          hasField ? prevRec[field] : undefined,\n          state,\n          prevRec === undefined,\n          !hasField,\n        )',
+        file: '../src/loweredHold.ts',
+        find: '        const kept = holdAt(\n          keyed,\n          effect,\n          record[field],\n          entry[1],\n          fieldBefore(prevRec, field),\n          state,\n        )',
         replace: '        const kept = record[field]',
       },
     ],
@@ -295,9 +295,9 @@ export default [
     name: 'the hold leaves the fields of a variant',
     edits: [
       {
-        file: hold,
-        find: '      return holdAt(keyed, effect, value, member[1], samePrev, state, false, false)',
-        replace: '      return value',
+        file: '../src/loweredHold.ts',
+        find: 'return holdAt(keyed, effect, value, member[1], samePrev, state)',
+        replace: 'return value',
       },
     ],
     tests,

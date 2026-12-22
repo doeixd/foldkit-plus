@@ -55,9 +55,9 @@ export default [
     name: 'a step writes null onto an absent key',
     edits: [
       {
-        file: '../src/transitionStep.ts',
-        find: 'if ((value === null || value === Absent) && Option.isNone(readAt(target, state))) {',
-        replace: 'if (value === Absent && Option.isNone(readAt(target, state))) {',
+        file: '../src/writeHoldRun.ts',
+        find: 'return kept === null && before === KeyLeftOut ? Absent : kept',
+        replace: 'return kept',
       },
     ],
     tests,
@@ -78,8 +78,8 @@ export default [
     edits: [
       {
         file: '../src/ops/folds.ts',
-        find: 'if (!owned && (value === null || value === Absent)) continue',
-        replace: 'if (!owned && value === Absent) continue',
+        find: '      if (!owned && value === null) continue\n',
+        replace: '',
       },
     ],
     tests,

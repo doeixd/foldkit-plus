@@ -6,12 +6,14 @@ import type { CarriedPlaces } from './migrationCarried.js'
 import * as Node from './node.js'
 import { evalNode, type ForeignImplementations } from './ops/eval.js'
 import { isHeldList, readable } from './pathStore.js'
-import { hasOwn } from './platform.js'
+import { fieldBefore, heldBefore, NothingStood } from './placeBefore.js'
 import type { WriteHolds } from './writeHoldRun.js'
 
 /** `built` as `plan` stores it, its own forms of absence kept; a whole `null` is written anew. */
 const storeBuilt = (built: unknown, plan: Option.Option<WriteHolds>): unknown =>
-  Option.isNone(plan) ? built : plan.value.hold(built, built, undefined, built === null)
+  Option.isNone(plan)
+    ? built
+    : plan.value.hold(built, built === null ? NothingStood : heldBefore(built))
 
 const open = (value: unknown): unknown => {
   const held = readable(value)
@@ -40,9 +42,9 @@ export const storeTerm = (
     leftOut,
     whole: value => storeBuilt(value, plan),
     hold: (value, place, holder, key) => {
-      const has = hasOwn(holder, key)
-      const previous = has ? (holder as Readonly<Record<string, unknown>>)[key] : undefined
-      const kept = place.hold(value, previous, holder, !has)
+      // cast: an opened value is a record of a source, read by its own keys
+      const source = holder as Readonly<Record<string, unknown>>
+      const kept = place.hold(value, fieldBefore(source, key), holder)
       if (Node.isRefusal(kept)) refused ??= kept
       return kept
     },

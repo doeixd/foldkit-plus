@@ -32,6 +32,7 @@ import {
 import { duplicate, keyFrom, tableRowKey } from './loweredKey.js'
 import { append, elementOf } from './loweredOps.js'
 import { readerOf, setTableBuilder } from './loweredTable.js'
+import { type Before, heldBefore, NothingStood, valueBefore } from './placeBefore.js'
 import {
   append as pushItem,
   every as everyItem,
@@ -289,11 +290,27 @@ const rowAtSegment = (table: KeyedTable, segment: string): unknown => {
   return entryAt(table, at)[2]
 }
 
+/** The row `table` holds under the key of `row`: what stood where that row is written, wherever either stands. */
+const rowBefore = (table: KeyedTable | undefined, row: unknown): Before => {
+  if (
+    table === undefined ||
+    table.structured !== undefined ||
+    row === null ||
+    typeof row !== 'object' ||
+    !hasOwn(row, table.keyField)
+  ) {
+    return NothingStood
+  }
+  const key = keyOf((row as Readonly<Record<string, unknown>>)[table.keyField])
+  const ord = key === undefined ? undefined : ordOf(table, key)
+  return ord === undefined ? NothingStood : heldBefore(rowAt(table, ord))
+}
+
 /** `value` held as the keyed list `plan` says: its rows by `plan.row`, the list as a table by its key field. */
 const holdKeyedList = (
   value: unknown,
   plan: KeyedPlan,
-  previous: unknown,
+  before: Before,
   state: unknown,
   holdAt: HoldAt,
   effect: EffectOptions | undefined,
@@ -305,7 +322,7 @@ const holdKeyedList = (
   // is given back unless one of them comes back other than it went in.
   if (alreadyKeyed && rowLocal(plan.row)) {
     const reader = readerOf(value)
-    const earlier = unwrapOpt(previous, effect)
+    const earlier = unwrapOpt(valueBefore(before), effect)
     const changed =
       reader === undefined || !isTable(earlier) || readerOf(earlier) === undefined
         ? undefined
@@ -314,7 +331,7 @@ const holdKeyedList = (
       let rowsKept = true
       for (let at = 0; at < changed.length && rowsKept; at++) {
         const row = changed[at]![1]
-        rowsKept = objectIs(positioned(holdAt(row, plan.row, undefined, state, false, false)), row)
+        rowsKept = objectIs(positioned(holdAt(row, plan.row, NothingStood, state)), row)
       }
       if (rowsKept) return value
     }
@@ -323,26 +340,16 @@ const holdKeyedList = (
     rows: ReadonlyArray<unknown>,
   ): { readonly rows: ReadonlyArray<unknown>; readonly changed: boolean } => {
     if (plan.row === undefined) return { rows, changed: false }
-    const prevRaw = unwrapOpt(previous, effect)
-    const prevTable = isTable(prevRaw) ? prevRaw : undefined
-    const prevRows =
-      prevTable !== undefined ? prevTable.toArray() : isArray(prevRaw) ? prevRaw : undefined
+    const earlier = unwrapOpt(valueBefore(before), effect)
+    const table = isTable(earlier)
+      ? earlier
+      : isArray(earlier)
+        ? tableByField(plan.field, earlier)
+        : undefined
     let next: Array<unknown> | undefined
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i]
-      let prevRow: unknown = prevRows?.[i]
-      if (
-        prevTable !== undefined &&
-        prevTable.structured === undefined &&
-        row !== null &&
-        typeof row === 'object' &&
-        hasOwn(row, plan.field)
-      ) {
-        const k = keyOf((row as Readonly<Record<string, unknown>>)[plan.field])
-        const ord = k === undefined ? undefined : ordOf(prevTable, k)
-        if (ord !== undefined) prevRow = rowAt(prevTable, ord)
-      }
-      const kept = positioned(holdAt(row, plan.row, prevRow, state, false, false))
+      const kept = positioned(holdAt(row, plan.row, rowBefore(table, row), state))
       if (objectIs(kept, row)) continue
       next ??= listOf(rows)
       put(next, i, kept)
@@ -369,13 +376,20 @@ export const holdKeyed = (
   plan: Plan,
   state?: unknown,
   target?: ReadonlyArray<string>,
-): unknown => holdWith(keyedHolding, value, plan, state, target)
+  own?: boolean,
+): unknown => holdWith(keyedHolding, value, plan, state, target, own)
 
 /** Host-mode `holdKeyed` that recognizes and preserves Effect `Option` values alongside plain options. */
 export const hostHoldKeyed =
   (effect: EffectOptions) =>
-  (value: unknown, plan: Plan, state?: unknown, target?: ReadonlyArray<string>): unknown =>
-    holdWith(keyedHolding, value, plan, state, target, effect)
+  (
+    value: unknown,
+    plan: Plan,
+    state?: unknown,
+    target?: ReadonlyArray<string>,
+    own?: boolean,
+  ): unknown =>
+    holdWith(keyedHolding, value, plan, state, target, own, effect)
 
 /** The fields of `Row` a keyed table may be keyed by: text, a number, a boolean, or null (including optional fields). */
 type ScalarKeyField<Row> = {

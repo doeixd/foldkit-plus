@@ -11,6 +11,7 @@ import type { Keyed, KeyedArray } from './keyedList.js'
 import * as Node from './node.js'
 import { RawAstKey, rawAstOf, rootOf, withRoot } from './pathRoot.js'
 import { leftOut } from './absenceShape.js'
+import { beforeOf } from './absenceWrite.js'
 import { readOf, schemaOf, type PathRead, type PathSchema } from './pathSchema.js'
 import {
   format,
@@ -391,12 +392,7 @@ export const set = <Env, A>(path: Path<Env, A>, env: Env, value: NoInfer<A>): En
       () => Option.flatMap(rawAst, ast => writePlanOf(ast, [])),
     )
     const held = Option.isSome(plan)
-      ? plan.value.writeHolds.hold(
-          value,
-          Option.getOrUndefined(prevOpt),
-          env,
-          Option.isNone(prevOpt),
-        )
+      ? plan.value.writeHolds.hold(value, beforeOf(prevOpt), env)
       : value
     return storeHeld(path.segments, env, prevOpt, held)
   }

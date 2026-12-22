@@ -24,9 +24,9 @@ export default [
     name: 'H1: the lowered hold writes null where a key left out may stay left out, instead of leaving it absent',
     edits: [
       {
-        file: loweredHold,
-        find: "    if (!fresh && admits('omitted')) return ABSENT",
-        replace: "    if (false && admits('omitted')) return ABSENT",
+        file: '../src/loweredHold.ts',
+        find: '    form => includes(forms, form),',
+        replace: "    form => form !== 'omitted' && includes(forms, form),",
       },
     ],
     tests,
@@ -35,9 +35,9 @@ export default [
     name: 'H1: lowered hold Option skips wrapping non-null when previous is absent',
     edits: [
       {
-        file: loweredHold,
-        find: '      return makeSome(kept, effect)',
-        replace: '      return absent ? kept : makeSome(kept, effect)',
+        file: '../src/loweredHold.ts',
+        find: ': makeSome(kept, effect)\n    }',
+        replace: ': inner === NothingStood ? kept : makeSome(kept, effect)\n    }',
       },
     ],
     tests,

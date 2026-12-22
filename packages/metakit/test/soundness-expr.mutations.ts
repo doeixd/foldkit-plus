@@ -34,14 +34,14 @@ export default [
   mutation(
     'H6: rec.make drops Set rebuilding for Sets.of fields',
     'writeHolds.ts',
-    `    Set: ({ hold: setHold, element }) => applySetPlan(value, setHold, element, previous, state),`,
-    `    Set: () => value,`,
+    'applySetPlan(value, setHold, element, before, state)',
+    'value',
   ),
   mutation(
     'H6: rec.make drops Keyed rebuilding for Arr.keyed fields',
     'writeHolds.ts',
-    `  const built = keyed(held.rows)`,
-    `  const built = held.rows`,
+    '  const built = keyed(held)',
+    '  const built: unknown = held',
   ),
   mutation(
     'H6: rec.make swallows duplicate-key refusal from keyed builder',
@@ -54,54 +54,14 @@ export default [
   mutation(
     'H7: writeFields skips readable unwrap and HoldPlan before isHeldList check',
     'ops/folds.ts',
-    `    const fieldPlan = Option.flatMap(rowAst, ast => patchPlanOf(ast, [field]))
-    let stored: unknown
-    if (Option.isSome(fieldPlan)) {
-      const kept = fieldPlan.value.writeHolds.hold(value, held, element, !owned)
-      if (Node.isRefusal(kept)) return kept
-      if (!owned && kept === null) continue
-      stored = kept
-    } else {
-      const inner = readable(held)
-      if (Object.is(inner, value)) continue
-      const kept =
-        isHeldList(inner) && Array.isArray(value)
-          ? inner.rebuild(value)`,
-    `    let stored: unknown
-    {
-      const inner = readable(held)
-      if (Object.is(inner, value)) continue
-      const kept =
-        isHeldList(held) && Array.isArray(value)
-          ? held.rebuild(value)`,
+    '    if (Option.isSome(fieldPlan)) {',
+    '    if (Option.isSome(fieldPlan) && !Option.isOption(element[field])) {',
   ),
   mutation(
     'H7: writeFields drops Set rebuilding',
     'ops/folds.ts',
-    `    const fieldPlan = Option.flatMap(rowAst, ast => patchPlanOf(ast, [field]))
-    let stored: unknown
-    if (Option.isSome(fieldPlan)) {
-      const kept = fieldPlan.value.writeHolds.hold(value, held, element, !owned)
-      if (Node.isRefusal(kept)) return kept
-      if (!owned && kept === null) continue
-      stored = kept
-    } else {
-      const inner = readable(held)
-      if (Object.is(inner, value)) continue
-      const kept =
-        isHeldList(inner) && Array.isArray(value)
-          ? inner.rebuild(value)
-          : inner instanceof Set && Array.isArray(value)
-            ? new Set(value)
-            : value`,
-    `    let stored: unknown
-    {
-      const inner = readable(held)
-      if (Object.is(inner, value)) continue
-      const kept =
-        isHeldList(inner) && Array.isArray(value)
-          ? inner.rebuild(value)
-          : value`,
+    '    if (Option.isSome(fieldPlan)) {',
+    '    if (Option.isSome(fieldPlan) && !(element[field] instanceof Set)) {',
   ),
   mutation(
     'H7: putField assigns next[field] instead of Object.defineProperty',

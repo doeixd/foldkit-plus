@@ -426,6 +426,15 @@ version changed; `pnpm` skips versions already in the registry.
 - `@doeixd/metakit`: guarded `Fn` calls and `Fn` guard plans read whether a key may be left out, and whether a union admits `null` or `undefined`, from the shared absence check; a union nested inside a checked union, or a suspended `NullOr`, is now read as admitting `null`.
 
 ### Fixed
+- `@doeixd/metakit`: a write stores the form of absence of what stood at its own place. What stood there was found by an index or guessed, so data was lost or changed. The evaluation version is 14: a kept proof or lowering is made again.
+  - A record written over another stored `Option.none()` where it held `Option.some(null)`, and the other way round, in a step and in `Compile.transition`.
+  - `Transition.remove` and `Transition.move` on a plain list gave a row the form of the row that stood at its new index: a `null` became a held `undefined`. A row the list held now keeps its own form, and a new one takes the form a written `null` takes. A new row of a keyed list did the same, and a list keyed by `Key.by` stored `undefined` in the step and `null` in the compiled step.
+  - What a `Transition.opaque` body leaves is stored as it was left: a `null` left over a none, a held `undefined` or a missing key was changed or dropped, in a field, a list row, a set and `Machine.each`. A body that adds or drops an own `undefined` its `writes` do not name is refused.
+  - A value written to a union of several `Option`s is stored in a `Some`. It was stored bare, a value its Schema refuses.
+  - A migration keeps the form of absence of what `Arr.make` puts in a tuple or a list, and `Rec.make` in a record of any keys.
+  - `Arr.find`, `Arr.the` and `Arr.at` give text with a lone surrogate well formed, as every other read does.
+  - A compiled `Rec.make` holds a field given as `undefined` as `undefined`; it gave `null`, so a compiled guard could answer otherwise than the step.
+- `foldkit-entity`: a write whose input leaves a column out leaves it out of the row. An update or insert of a nullable column the row did not hold was refused as `Invalid`.
 - `@doeixd/metakit`: outside data has one way in. Every decoder now reads a copy made once, of plain data alone and within limits it states, and answers a hostile value with its own typed error.
   - `Key.decode` and `Address.decode` (`/key`, `/address`) threw a `RangeError` on 10 KB of nested brackets; `Key.decodeJson`, `Key.decodeSegments` and `Address.decodeSegments` threw what a getter threw, and could check one reading and decode another. Each gives `InvalidKey` or `InvalidAddress`.
   - `Tooling.decodeManifest` (`/tooling`) refuses a definition whose `hash` or `contract` is not the SHA-256 of the canonical text beside it, and a node text no hash in it names. It believed the hashes, so `semanticDiff` of two edited manifests called a changed definition only affected.

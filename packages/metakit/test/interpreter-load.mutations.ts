@@ -80,9 +80,9 @@ export default [
     name: "the loaded hold ignores the write's absence and stores the null as given",
     edits: [
       {
-        file: load,
-        find: 'value === null ? heldAbsence(forms, write, previous, absent !== true) : value,',
-        replace: 'value,',
+        file: '../src/interpreterLoad.ts',
+        find: 'hold: (value, before) => (value === null ? heldAbsence(forms, write, before) : value)',
+        replace: 'hold: value => value',
       },
     ],
     tests,
@@ -91,9 +91,9 @@ export default [
     name: 'the loaded hold takes the place as holding a value where its key is left out',
     edits: [
       {
-        file: load,
-        find: 'heldAbsence(forms, write, previous, absent !== true)',
-        replace: 'heldAbsence(forms, write, previous, true)',
+        file: '../src/interpreterLoad.ts',
+        find: 'heldAbsence(forms, write, before)',
+        replace: 'heldAbsence(forms, write, heldBefore(1))',
       },
     ],
     tests,

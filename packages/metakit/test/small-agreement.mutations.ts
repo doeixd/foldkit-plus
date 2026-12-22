@@ -12,8 +12,8 @@ export default [
     edits: [
       {
         file: '../src/interpreterLoad.ts',
-        find: 'value === null ? heldAbsence(forms, write, previous, absent !== true) : value,',
-        replace: 'value,',
+        find: 'hold: (value, before) => (value === null ? heldAbsence(forms, write, before) : value)',
+        replace: 'hold: value => value',
       },
     ],
     tests,
@@ -78,8 +78,8 @@ export default [
     edits: [
       {
         file: '../src/writeHolds.ts',
-        find: '          : heldAbsence(forms, write, previous, !absent)',
-        replace: '          : null',
+        find: '        ? heldAbsence(forms, write, before)\n',
+        replace: '        ? null\n',
       },
     ],
     tests,

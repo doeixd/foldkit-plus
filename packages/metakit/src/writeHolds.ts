@@ -13,7 +13,6 @@ import {
   heldAbsence,
   leftOut,
   nullRefused,
-  storedAbsence,
   storedInside,
   type AbsenceForms,
   type AbsentWrite,
@@ -22,8 +21,16 @@ import {
 import * as Node from './node.js'
 import { FieldHoldKey } from './nodeKey.js'
 import { isTable, readerOf } from './loweredTable.js'
-import { isHeldList, readable, readAt } from './pathStore.js'
-import { ownKeys } from './platform.js'
+import { type HeldList, isHeldList, readable, readAt } from './pathStore.js'
+import {
+  type Before,
+  elementsBefore,
+  fieldBefore,
+  heldBefore,
+  NothingStood,
+  valueBefore,
+} from './placeBefore.js'
+import { hasOwn, isArray, ownKeys, setItems } from './platform.js'
 import type { VariantTag } from './transitionShape.js'
 import { isPlainRecord, type FieldHoldMeta, type Holds, type WriteHolds } from './writeHoldRun.js'
 
@@ -274,83 +281,81 @@ const applyOptionPlan = (
   inner: Option.Option<HoldPlan>,
   onlyIfOption: boolean | undefined,
   beside: OptionBeside | undefined,
-  previous: unknown,
+  before: Before,
   state: unknown,
 ): unknown => {
-  const valueIsOpt = Option.isOption(value)
-  const prevIsOpt = Option.isOption(previous)
-  const prevInner = prevIsOpt ? readable(previous) : undefined
+  const previous = valueBefore(before)
+  const held = Option.isOption(previous) ? previous : undefined
   const keptOf = (raw: unknown): unknown =>
     Option.isSome(inner)
       ? applyHoldPlan(
           raw,
           inner.value,
-          prevInner === null ? undefined : prevInner,
+          held !== undefined && Option.isSome(held) ? heldBefore(held.value) : NothingStood,
           state,
-          false,
-          false,
         )
       : raw
-  if (onlyIfOption === true && !valueIsOpt) {
-    // A member of a union beside others: stored in the `Option` where `beside` chooses it.
-    if (beside === undefined || value === null || value === undefined) return value
-    const kept = keptOf(value)
-    if (Node.isRefusal(kept) || !storedInside(beside, value, kept, prevIsOpt)) return value
-    return prevIsOpt && prevInner !== null && Object.is(prevInner, kept)
-      ? previous
+  const some = (kept: unknown): unknown =>
+    held !== undefined && Option.isSome(held) && Object.is(held.value, kept)
+      ? held
       : Option.some(kept)
+  if (Option.isOption(value)) {
+    // A none and a Some that holds null read alike, and are two values.
+    if (Option.isNone(value)) return held !== undefined && Option.isNone(held) ? held : value
+    const kept = value.value === null ? null : keptOf(value.value)
+    if (Node.isRefusal(kept)) return kept
+    const stored = some(kept)
+    return stored !== held && Object.is(value.value, kept) ? value : stored
   }
   if (value === undefined) return undefined
-  if (value === null) {
-    return prevIsOpt && prevInner === null ? previous : Option.none()
+  if (onlyIfOption === true) {
+    // A member of a union beside others: stored in the `Option` where `beside` chooses it.
+    if (beside === undefined || value === null) return value
+    const kept = keptOf(value)
+    return Node.isRefusal(kept) || !storedInside(beside, value, kept, held !== undefined)
+      ? value
+      : some(kept)
   }
-  const raw = valueIsOpt ? readable(value) : value
-  if (raw === null) {
-    return prevIsOpt && prevInner === null ? previous : valueIsOpt ? value : Option.none()
-  }
-  const kept = keptOf(raw)
-  if (Node.isRefusal(kept)) return kept
-  if (prevIsOpt && prevInner !== null && Object.is(prevInner, kept)) return previous
-  if (valueIsOpt && Object.is(raw, kept)) return value
-  return Option.some(kept)
+  if (value === null) return held !== undefined && Option.isNone(held) ? held : Option.none()
+  const kept = keptOf(value)
+  return Node.isRefusal(kept) ? kept : some(kept)
 }
 
 const applySetPlan = (
   value: unknown,
   setHold: (value: unknown, previous?: unknown) => unknown,
   elementPlan: Option.Option<HoldPlan>,
-  previous: unknown,
+  before: Before,
   state: unknown,
 ): unknown => {
-  if (Array.isArray(value)) {
-    if (Option.isNone(elementPlan)) return setHold(value, previous)
-    let next: Array<unknown> | undefined
-    for (let i = 0; i < value.length; i++) {
-      const kept = positioned(
-        applyHoldPlan(value[i], elementPlan.value, undefined, state, false, false),
-      )
-      if (Node.isRefusal(kept)) return kept
-      if (Object.is(kept, value[i])) continue
-      next ??= value.slice()
-      next[i] = kept
-    }
-    return setHold(next ?? value, previous)
+  const items = isArray(value) ? value : value instanceof Set ? setItems(value) : undefined
+  if (items === undefined) return value
+  const previous = valueBefore(before)
+  if (Option.isNone(elementPlan)) return setHold(value, previous)
+  const earlier = readable(previous)
+  const stood = elementsBefore(
+    earlier instanceof Set ? setItems(earlier) : isArray(earlier) ? earlier : undefined,
+  )
+  const next = eachHeld(items, (item, at) =>
+    applyHoldPlan(item, elementPlan.value, stood(item, at), state),
+  )
+  return Node.isRefusal(next) ? next : setHold(next === items ? value : next, previous)
+}
+
+/** `items` with each held by `hold`, or the first refusal; `items` itself where none is held as another. */
+const eachHeld = (
+  items: ReadonlyArray<unknown>,
+  hold: (item: unknown, at: number) => unknown,
+): ReadonlyArray<unknown> | Node.Refusal => {
+  let next: Array<unknown> | undefined
+  for (let at = 0; at < items.length; at++) {
+    const kept = positioned(hold(items[at], at))
+    if (Node.isRefusal(kept)) return kept
+    if (Object.is(kept, items[at])) continue
+    next ??= items.slice()
+    next[at] = kept
   }
-  if (value instanceof Set) {
-    if (Option.isNone(elementPlan)) return setHold(value, previous)
-    const items: Array<unknown> = []
-    let changed = false
-    for (const item of value) {
-      const kept = positioned(
-        applyHoldPlan(item, elementPlan.value, undefined, state, false, false),
-      )
-      if (Node.isRefusal(kept)) return kept
-      if (!Object.is(kept, item)) changed = true
-      items.push(kept)
-    }
-    return setHold(changed ? items : value, previous)
-  }
-  return value
+  return next ?? items
 }
 
 const noneOrRowLocal = (plan: Option.Option<HoldPlan>): boolean =>
@@ -396,6 +401,21 @@ const changedRows = (
     : reader.since(value, earlier)
 }
 
+/** The row `list` holds under the key of a row: what stood where that row is written. */
+const rowIn =
+  (list: HeldList) =>
+  (row: unknown): Before => {
+    if (row === null || typeof row !== 'object') return NothingStood
+    const key =
+      list.structured !== undefined
+        ? Option.some(list.structured.rowKey(row))
+        : hasOwn(row, list.keyField)
+          ? list.keyOf((row as Readonly<Record<string, unknown>>)[list.keyField])
+          : Option.none()
+    const held = Option.flatMap(key, each => list.get(each))
+    return Option.isSome(held) ? heldBefore(held.value) : NothingStood
+  }
+
 const applyKeyedPlan = (
   value: unknown,
   field: string,
@@ -403,9 +423,10 @@ const applyKeyedPlan = (
   keyed: (rows: ReadonlyArray<unknown>) => unknown,
   rowPlan: Option.Option<HoldPlan>,
   fallbackOnIllTyped: boolean | undefined,
-  previous: unknown,
+  before: Before,
   state: unknown,
 ): unknown => {
+  const previous = valueBefore(before)
   const alreadyKeyed =
     isHeldList(value) && value.keyField === field && value.structured === structuredRef
   // Fast O(1) path: a matching HeldList whose rows carry no nested held forms needs no scan.
@@ -418,7 +439,7 @@ const applyKeyedPlan = (
       let rowsKept = true
       for (let at = 0; at < fresh.length && rowsKept; at++) {
         const row = fresh[at]![1]
-        const kept = positioned(applyHoldPlan(row, rowPlan.value, undefined, state, false, false))
+        const kept = positioned(applyHoldPlan(row, rowPlan.value, NothingStood, state))
         if (Node.isRefusal(kept)) return kept
         rowsKept = Object.is(kept, row)
       }
@@ -426,44 +447,20 @@ const applyKeyedPlan = (
     }
   }
 
-  const holdRows = (
-    rows: ReadonlyArray<unknown>,
-  ): { readonly rows: ReadonlyArray<unknown>; readonly changed: boolean } | Node.Refusal => {
-    if (Option.isNone(rowPlan)) return { rows, changed: false }
-    const prevRaw = readable(previous)
-    const prevHeld = isHeldList(prevRaw) ? prevRaw : undefined
-    const prevRows =
-      prevHeld !== undefined ? prevHeld.toArray() : Array.isArray(prevRaw) ? prevRaw : undefined
-    let next: Array<unknown> | undefined
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i]
-      let prevRow: unknown = prevRows?.[i]
-      if (
-        prevHeld !== undefined &&
-        structuredRef === undefined &&
-        row !== null &&
-        typeof row === 'object' &&
-        Object.hasOwn(row, field)
-      ) {
-        const looked = Option.flatMap(
-          prevHeld.keyOf((row as Readonly<Record<string, unknown>>)[field]),
-          k => prevHeld.get(k),
-        )
-        if (Option.isSome(looked)) prevRow = looked.value
-      }
-      const kept = positioned(applyHoldPlan(row, rowPlan.value, prevRow, state, false, false))
-      if (Node.isRefusal(kept)) return kept
-      if (Object.is(kept, row)) continue
-      next ??= rows.slice()
-      next[i] = kept
-    }
-    return next === undefined ? { rows, changed: false } : { rows: next, changed: true }
+  // A row stood where the list held one of its key, wherever either stands.
+  const holdRows = (rows: ReadonlyArray<unknown>): ReadonlyArray<unknown> | Node.Refusal => {
+    if (Option.isNone(rowPlan)) return rows
+    const earlier = readable(previous)
+    const held = isArray(earlier) ? keyed(earlier) : earlier
+    const rowBefore = isHeldList(held) ? rowIn(held) : () => NothingStood
+    return eachHeld(rows, row => applyHoldPlan(row, rowPlan.value, rowBefore(row), state))
   }
 
   if (alreadyKeyed) {
-    const held = holdRows(value.toArray())
+    const rows = value.toArray()
+    const held = holdRows(rows)
     if (Node.isRefusal(held)) return held
-    return held.changed ? value.rebuild(held.rows) : value
+    return held === rows ? value : value.rebuild(held)
   }
   if (isHeldList(value) && !value.whole) {
     // Built again under the declared key it would read as every row there is.
@@ -477,7 +474,7 @@ const applyKeyedPlan = (
   if (source === undefined) return value
   const held = holdRows(source)
   if (Node.isRefusal(held)) return held
-  const built = keyed(held.rows)
+  const built = keyed(held)
   if (fallbackOnIllTyped === true && Node.isRefusal(built) && built.reason === 'ill-typed') {
     return value
   }
@@ -488,32 +485,25 @@ const applyArrayPlan = (
   value: unknown,
   elements: ReadonlyArray<Option.Option<HoldPlan>>,
   rest: Option.Option<HoldPlan>,
-  previous: unknown,
+  before: Before,
   state: unknown,
 ): unknown => {
-  if (!Array.isArray(value)) return value
-  const prevRaw = readable(previous)
-  const prevArr = Array.isArray(prevRaw) ? prevRaw : undefined
-  let next: Array<unknown> | undefined
-  for (let i = 0; i < value.length; i++) {
-    const slot = i < elements.length ? elements[i]! : rest
-    if (Option.isNone(slot)) continue
-    const kept = positioned(
-      applyHoldPlan(
-        value[i],
-        slot.value,
-        prevArr?.[i],
-        state,
-        prevArr === undefined,
-        prevArr === undefined || i >= prevArr.length,
-      ),
-    )
-    if (Node.isRefusal(kept)) return kept
-    if (Object.is(kept, value[i])) continue
-    next ??= value.slice()
-    next[i] = kept
-  }
-  return next ?? value
+  if (!isArray(value)) return value
+  const previous = readable(valueBefore(before))
+  const earlier = isArray(previous) ? previous : undefined
+  const stood = elementsBefore(earlier)
+  return eachHeld(value, (item, at) => {
+    // A tuple's position is a place of its own; an element past them stood where the list held it.
+    const positional = at < elements.length
+    const slot = positional ? elements[at]! : rest
+    if (Option.isNone(slot)) return item
+    const itemBefore = !positional
+      ? stood(item, at)
+      : earlier !== undefined && at < earlier.length
+        ? heldBefore(earlier[at])
+        : NothingStood
+    return applyHoldPlan(item, slot.value, itemBefore, state)
+  })
 }
 
 const setOwn = (target: Record<string, unknown>, key: string, value: unknown): void => {
@@ -543,7 +533,7 @@ const applyFieldsPlan = (
   rest: Option.Option<HoldPlan>,
   known: ReadonlySet<PropertyKey>,
   closed: boolean,
-  previous: unknown,
+  before: Before,
   state: unknown,
 ): unknown => {
   if (
@@ -557,7 +547,7 @@ const applyFieldsPlan = (
     return value
   }
   const record = value as Readonly<Record<string, unknown>>
-  const prevRaw = readable(previous)
+  const prevRaw = readable(valueBefore(before))
   const prevRec =
     prevRaw !== null && typeof prevRaw === 'object'
       ? (prevRaw as Readonly<Record<string, unknown>>)
@@ -565,15 +555,7 @@ const applyFieldsPlan = (
   let next: Record<string, unknown> | undefined
   for (const [field, inner] of fields) {
     if (!Object.hasOwn(record, field)) continue
-    const hasField = prevRec !== undefined && Object.hasOwn(prevRec, field)
-    const kept = applyHoldPlan(
-      record[field],
-      inner,
-      hasField ? prevRec[field] : undefined,
-      state,
-      prevRec === undefined,
-      !hasField,
-    )
+    const kept = applyHoldPlan(record[field], inner, fieldBefore(prevRec, field), state)
     if (Node.isRefusal(kept)) return kept
     if (Object.is(kept, record[field])) continue
     next ??= { ...record }
@@ -583,15 +565,7 @@ const applyFieldsPlan = (
   if (Option.isSome(rest)) {
     for (const key of Object.keys(record)) {
       if (known.has(key)) continue
-      const hasField = prevRec !== undefined && Object.hasOwn(prevRec, key)
-      const kept = applyHoldPlan(
-        record[key],
-        rest.value,
-        hasField ? prevRec[key] : undefined,
-        state,
-        prevRec === undefined,
-        !hasField,
-      )
+      const kept = applyHoldPlan(record[key], rest.value, fieldBefore(prevRec, key), state)
       if (Node.isRefusal(kept)) return kept
       if (Object.is(kept, record[key])) continue
       next ??= { ...record }
@@ -616,50 +590,44 @@ const positioned = (kept: unknown): unknown =>
     : kept
 
 /**
- * Execute `plan` on a written `value`, preserving no-op reference identity
- * against `previous`; `absent` where the place's key is left out now, and
- * `fresh` where it lies in a record or list no earlier one stood for (a
- * `Rec.make` field, a variant entered), whose null takes `storedAbsence`.
- * Gives `leftOut` where the place's key is to be left out (`Absence`).
+ * Execute `plan` on a written `value` over what stood at its place
+ * (`before`), preserving no-op reference identity against it. Gives
+ * `leftOut` where the place's key is to be left out (`Absence`).
  */
 export const applyHoldPlan = (
   value: unknown,
   plan: HoldPlan,
-  previous?: unknown,
+  before: Before,
   state?: unknown,
-  fresh = false,
-  absent = false,
 ): unknown =>
   HoldPlan.$match(plan, {
     Absence: ({ write, forms, inner }) =>
       value === null
-        ? absent && fresh
-          ? storedAbsence(write)
-          : heldAbsence(forms, write, previous, !absent)
+        ? heldAbsence(forms, write, before)
         : Option.isSome(inner)
-          ? applyHoldPlan(value, inner.value, previous, state, fresh, absent)
+          ? applyHoldPlan(value, inner.value, before, state)
           : value,
     Option: ({ inner, onlyIfOption, beside }) =>
-      applyOptionPlan(value, inner, onlyIfOption, beside, previous, state),
+      applyOptionPlan(value, inner, onlyIfOption, beside, before, state),
     Keyed: ({ field, structuredRef, keyed, row, fallbackOnIllTyped }) =>
-      applyKeyedPlan(value, field, structuredRef, keyed, row, fallbackOnIllTyped, previous, state),
-    Set: ({ hold: setHold, element }) => applySetPlan(value, setHold, element, previous, state),
-    Array: ({ elements, rest }) => applyArrayPlan(value, elements, rest, previous, state),
+      applyKeyedPlan(value, field, structuredRef, keyed, row, fallbackOnIllTyped, before, state),
+    Set: ({ hold: setHold, element }) => applySetPlan(value, setHold, element, before, state),
+    Array: ({ elements, rest }) => applyArrayPlan(value, elements, rest, before, state),
     Fields: ({ fields, rest, known, closed }) =>
-      applyFieldsPlan(value, fields, rest, known, closed, previous, state),
+      applyFieldsPlan(value, fields, rest, known, closed, before, state),
     Variants: ({ tag, members }) => {
       if (value === null || typeof value !== 'object' || Array.isArray(value)) return value
       const currentTag = (value as Readonly<Record<string, unknown>>)[tag]
       const matched = members.find(([each]) => Object.is(each, currentTag))
       if (matched === undefined) return value
-      const prevRaw = readable(previous)
+      const prevRaw = readable(valueBefore(before))
       const samePrev =
         prevRaw !== null &&
         typeof prevRaw === 'object' &&
         Object.is((prevRaw as Readonly<Record<string, unknown>>)[tag], currentTag)
-          ? prevRaw
-          : undefined
-      return applyHoldPlan(value, matched[1], samePrev, state, false, false)
+          ? heldBefore(prevRaw)
+          : NothingStood
+      return applyHoldPlan(value, matched[1], samePrev, state)
     },
     ByVariant: ({ at, tag, members }) => {
       const holder = readAt(at, state)
@@ -668,13 +636,11 @@ export const applyHoldPlan = (
       if (union === null || typeof union !== 'object' || !Object.hasOwn(union, tag)) return value
       const currentTag = (union as Readonly<Record<string, unknown>>)[tag]
       const matched = members.find(([each]) => Object.is(each, currentTag))
-      return matched === undefined
-        ? value
-        : applyHoldPlan(value, matched[1], previous, state, fresh, absent)
+      return matched === undefined ? value : applyHoldPlan(value, matched[1], before, state)
     },
     Union: ({ members }) => {
       for (const member of members) {
-        const next = applyHoldPlan(value, member, previous, state, fresh, absent)
+        const next = applyHoldPlan(value, member, before, state)
         if (Node.isRefusal(next) || !Object.is(next, value)) return next
       }
       return value
@@ -700,8 +666,8 @@ export const makeWriteHolds = (plan: HoldPlan): WriteHolds => ({
   plan: lowerablePlan(plan),
   held: plan,
   holdsOption: planHoldsOption(plan),
-  hold: (value, previous, state, absent) =>
-    applyHoldPlan(value, plan, previous, state, false, absent ?? false),
+  choosesForm: !rowLocal(plan),
+  hold: (value, before, state) => applyHoldPlan(value, plan, before, state),
   shift: prefix => makeWriteHolds(shiftHoldPlan(plan, prefix)),
 })
 
@@ -842,7 +808,7 @@ export const isPlainOptionPlan = (plan: HoldPlan): boolean =>
 const makeFieldHoldMeta = (plan: HoldPlan): FieldHoldMeta => {
   const keyed = directKeyedMeta(plan)
   return {
-    hold: value => applyHoldPlan(value, plan, undefined, undefined, true, true),
+    hold: value => applyHoldPlan(value, plan, NothingStood),
     plan,
     descriptor: describeHoldPlan(plan),
     ...(keyed === undefined ? {} : keyed),

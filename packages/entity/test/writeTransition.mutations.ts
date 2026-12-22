@@ -25,6 +25,11 @@ const inTransition = (name: string, find: string, replace: string) =>
 
 export default [
   inTransition(
+    'a column the row does not hold is written as a held undefined',
+    'Object.hasOwn(state.row, field.key) ? state.row[field.key] : Node.Absent',
+    'state.row[field.key]',
+  ),
+  inTransition(
     'every column is required of a stored row',
     'state[key] = Schema.optionalKey(storedSchema(field))',
     'state[key] = storedSchema(field)',

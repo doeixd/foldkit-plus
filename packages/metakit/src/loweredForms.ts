@@ -7,7 +7,8 @@
  * (`migrationStore.ts`) and a lowered page (`loweredCarry.ts`) both run it,
  * so it imports no Effect.
  */
-import { hasOwn, ownNames, put, same } from './platform.js'
+import { isTable } from './loweredTable.js'
+import { hasOwn, isArray, listOf, ownNames, put, same } from './platform.js'
 
 const deleteOwn = Reflect.deleteProperty // at load
 
@@ -17,7 +18,7 @@ interface PlaceMark {
   readonly value: unknown
 }
 
-/** What the marked term gave: a carried place and the value read there, a record with carried places in it, or null for a part built anew. */
+/** What the marked term gave: a carried place and the value read there, a record with carried places in it (a list as one, by position), or null for a part built anew. */
 export type CarriedMark =
   | PlaceMark
   | { readonly record: Readonly<Record<string, CarriedMark>> }
@@ -85,7 +86,7 @@ const withCarried = <Plan>(
   if (isPlace(mark)) return atPlace(built, mark, places, env, holding)
   const record = holding.open(built)
   if (record === null || typeof record !== 'object') return built
-  let next: Record<string, unknown> | undefined
+  let next: object | undefined
   const names = ownNames(mark.record)
   for (let at = 0; at < names.length; at++) {
     const name = names[at]!
@@ -94,11 +95,13 @@ const withCarried = <Plan>(
       : holding.leftOut
     const kept = withCarried(before, mark.record[name]!, places, env, holding)
     if (same(kept, before)) continue
-    next ??= { ...record }
+    next ??= isArray(record) ? listOf(record) : { ...record }
     if (kept === holding.leftOut) deleteOwn(next, name)
     else put(next, name, kept)
   }
-  return next === undefined ? built : record === built ? next : holding.inOption(next)
+  if (next === undefined) return built
+  // A keyed list's rows are held by key again where the whole value is.
+  return record === built || isTable(built) ? next : holding.inOption(next)
 }
 
 /** What the target stores of `built`, whose carried places `mark` names. */

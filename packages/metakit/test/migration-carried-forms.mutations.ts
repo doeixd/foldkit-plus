@@ -93,7 +93,11 @@ export default [
   {
     name: 'a record an Option holds is given back out of it',
     edits: [
-      { file: walk, find: 'record === built ? next : holding.inOption(next)', replace: 'next' },
+      {
+        file: '../src/loweredForms.ts',
+        find: 'record === built || isTable(built) ? next : holding.inOption(next)',
+        replace: 'next',
+      },
     ],
     tests,
   },
@@ -112,9 +116,9 @@ export default [
     name: 'a whole null a term wrote keeps its form',
     edits: [
       {
-        file: store,
-        find: 'plan.value.hold(built, built, undefined, built === null)',
-        replace: 'plan.value.hold(built, built)',
+        file: '../src/migrationStore.ts',
+        find: 'built === null ? NothingStood : heldBefore(built)',
+        replace: 'heldBefore(built)',
       },
     ],
     tests,
@@ -123,9 +127,9 @@ export default [
     name: "a value's own forms are not kept when it is moved whole",
     edits: [
       {
-        file: store,
-        find: 'plan.value.hold(built, built, undefined, built === null)',
-        replace: 'plan.value.hold(built)',
+        file: '../src/migrationStore.ts',
+        find: 'built === null ? NothingStood : heldBefore(built)',
+        replace: 'NothingStood',
       },
     ],
     tests,
@@ -134,9 +138,9 @@ export default [
     name: 'a source key left out is read as a held undefined',
     edits: [
       {
-        file: store,
-        find: 'place.hold(value, previous, holder, !has)',
-        replace: 'place.hold(value, previous, holder, false)',
+        file: '../src/migrationStore.ts',
+        find: 'fieldBefore(source, key)',
+        replace: 'heldBefore(source[key])',
       },
     ],
     tests,

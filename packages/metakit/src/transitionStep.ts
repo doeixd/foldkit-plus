@@ -6,7 +6,7 @@
  * term hands it the evaluator of whichever reader runs the term.
  */
 import { Data, Option, Result } from 'effect'
-import { refusesNull } from './absenceWrite.js'
+import { beforeOf, refusesNull } from './absenceWrite.js'
 import { Absent } from './absent.js'
 import { illTyped, isRefusal, type Refusal } from './nodeOps.js'
 import type { Evaluate, Node, OpaqueGives } from './nodeTree.js'
@@ -24,7 +24,7 @@ import type {
 } from './transitionShape.js'
 import { admits, type Check } from './valueCheck.js'
 import type { WholeCheck, WholeFailure } from './wholeCheck.js'
-import { holdWrite } from './writeHoldRun.js'
+import { beforeWrite, holdWrite } from './writeHoldRun.js'
 import { insideOptionProblem, missingParentProblem, variantProblem } from './writeStepChecks.js'
 import { type CheckingStage, StepOrder, WriteOrder } from './writeStepOrder.js'
 
@@ -263,7 +263,7 @@ const stages = <State, Input, Emit, Supplied>(
         }
         for (let index = 0; index < computed.length; index++) {
           const write = transition.writes[index]!
-          const written = writeOne(read, nextState, write, computed[index])
+          const written = writeOne(read, nextState, write, computed[index], write.value.node)
           if (Result.isFailure(written)) return Result.fail(written.failure)
           if (notices !== undefined && !same(nextState, written.success))
             add(notices, { write, before: nextState, after: written.success })
@@ -382,6 +382,7 @@ const writeOne = <State>(
     'target' | 'variant' | 'holds' | 'optionHold'
   >,
   computedValue: unknown,
+  node: Node,
 ): Result.Result<State, Refused> => {
   const { target } = write
   let value = computedValue
@@ -406,12 +407,9 @@ const writeOne = <State>(
       }
       case 'Hold':
         if (value !== Absent) {
-          value = holdWrite(
-            value,
-            readAt(target, current),
-            current,
-            write.holds ?? write.optionHold,
-          )
+          const plan = write.holds ?? write.optionHold
+          const before = beforeWrite(node, value, beforeOf(readAt(target, current)), plan)
+          value = holdWrite(value, before, current, plan)
           if (isRefusal(value)) {
             return Result.fail(new Refused({ why: holdRefusal(value, current, target) }))
           }
@@ -449,16 +447,15 @@ const unwritable = (
 
 /**
  * Store the value prepared by `holdWrite`, once `target`'s parents are
- * checked. Null written onto an absent key leaves it absent, and an opaque
- * write's `Absent` deletes the key.
+ * checked. `Absent` deletes the key: an opaque write's, or a null's that is
+ * stored as a key left out.
  */
 const putAt = <State>(
   state: State,
   target: ReadonlyArray<string>,
   value: unknown,
 ): Result.Result<State, Refused> => {
-  // An absent key reads as null, so null written onto one, or a deletion, leaves it absent.
-  if ((value === null || value === Absent) && Option.isNone(readAt(target, state))) {
+  if (value === Absent && Option.isNone(readAt(target, state))) {
     return Result.succeed(state)
   }
   if (value === Absent && target.length === 0) {

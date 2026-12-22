@@ -18,9 +18,9 @@ export default [
     name: 'a held undefined is not kept (writing back what was read changes the state)',
     edits: [
       {
-        file: '../src/absenceWrite.ts',
-        find: '    if (forms.undefined) return previous\n',
-        replace: '    if (forms.undefined && false) return previous\n',
+        file: '../src/placeBefore.ts',
+        find: "if (held === undefined) return admits('undefined') ? 'undefined' : write",
+        replace: 'if (held === undefined) return write',
       },
     ],
     tests,
@@ -75,9 +75,9 @@ export default [
     name: 'a field of a record built afresh keeps the key left out over a null its Schema stores',
     edits: [
       {
-        file: '../src/writeHolds.ts',
-        find: '        ? absent && fresh\n',
-        replace: '        ? absent && fresh && false\n',
+        file: '../src/placeBefore.ts',
+        find: 'if (before === NothingStood) return write',
+        replace: "if (before === NothingStood) return admits('omitted') ? 'omit' : write",
       },
     ],
     tests,

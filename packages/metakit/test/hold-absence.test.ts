@@ -10,6 +10,7 @@
 import { Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Path } from '@doeixd/metakit'
+import { heldBefore, KeyLeftOut } from '../src/placeBefore.js'
 import { leftOut } from '../src/absenceShape.js'
 import { isRefusal } from '../src/nodeOps.js'
 import { writePlanOf } from '../src/writeHoldsOf.js'
@@ -86,7 +87,9 @@ const both = (schema: Schema.Top, value: unknown, prior: unknown, hasPrior: bool
           Path.set(Path.from(Schema.Struct({ v: Schema.optionalKey(schema) })).v, {}, value),
         ),
     planned: outcome(
-      Option.isSome(plan) ? plan.value.writeHolds.hold(value, prior, undefined, !hasPrior) : value,
+      Option.isSome(plan)
+        ? plan.value.writeHolds.hold(value, hasPrior ? heldBefore(prior) : KeyLeftOut)
+        : value,
     ),
   }
 }
@@ -107,7 +110,7 @@ describe('#792: one decision for what a write of null stores', () => {
     const plan = writePlanOf(Row.ast, [])
     const hold = (value: unknown) =>
       Option.getOrThrow(
-        Option.map(plan, each => each.writeHolds.hold(value, undefined, undefined, false)),
+        Option.map(plan, each => each.writeHolds.hold(value, heldBefore(undefined))),
       )
     expect(hold({ k: null, u: null, n: null, i: 1 })).toStrictEqual({ u: undefined, n: null, i: 1 })
     expect(outcome(hold({ u: 1, n: 2, i: null }))).toEqual('refused')

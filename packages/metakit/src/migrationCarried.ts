@@ -8,12 +8,15 @@
 import { Option, SchemaAST } from 'effect'
 import type { CarriedPlace } from './loweredForms.js'
 import * as Node from './node.js'
+import { appendOp } from './ops/arrOps.js'
 import { getOp, makeOp, memberOfRecord } from './ops/rec.js'
+import { keyedListOf } from './pathSchema.js'
 import { recordFields } from './recordFields.js'
 import { present } from './schemaAdmits.js'
 import { describeHoldPlan } from './writeHolds.js'
 import type { WriteHolds } from './writeHoldRun.js'
 import { writePlanOf } from './writeHoldsOf.js'
+import { indexRestType } from './writeHoldsShape.js'
 
 /** A carried place, with the Schema of where it goes, which a lowering prints its plan from. */
 export interface Carried extends CarriedPlace<WriteHolds> {
@@ -55,6 +58,21 @@ const sourceOf = (node: Node.Node): Option.Option<ReadonlyArray<string>> => {
     : Option.none()
 }
 
+/** The items of a list built one position at a time (`Arr.make`'s chain of appends to the empty list). */
+const itemsOf = (node: Node.Node): Option.Option<ReadonlyArray<Node.Node>> => {
+  const items: Array<Node.Node> = []
+  let at = node
+  while (Node.$is('Call')(at) && !Node.isForeign(at.op) && at.op.id === appendOp.id) {
+    const [list, item, ...fields] = at.args
+    if (list === undefined || item === undefined || fields.length > 0) return Option.none()
+    items.unshift(item)
+    at = list
+  }
+  return Node.$is('Lit')(at) && Array.isArray(at.value) && at.value.length === 0
+    ? Option.some(items)
+    : Option.none()
+}
+
 /** Whether a place of `described` admits two forms of absence: with one, a write has no form to choose. */
 const choosesForm = (described: unknown): boolean => {
   if (Array.isArray(described)) return described.some(choosesForm)
@@ -69,6 +87,17 @@ export const carriedPlaces = (
   target: SchemaAST.AST,
 ): Option.Option<CarriedPlaces> => {
   const places: Array<Carried> = []
+
+  /** The marks of the parts of a record or list, each with the Schema of its place where one is declared. */
+  const inRecord = (
+    parts: ReadonlyArray<readonly [string, Node.Node, SchemaAST.AST | undefined]>,
+  ): Option.Option<Node.Node> => {
+    const inside = parts.flatMap(([name, value, type]) => {
+      const mark = type === undefined ? Option.none() : marked(value, type)
+      return Option.isNone(mark) ? [] : [[name, mark.value] as const]
+    })
+    return inside.length === 0 ? Option.none() : Option.some(record([['record', record(inside)]]))
+  }
 
   const marked = (node: Node.Node, ast: SchemaAST.AST): Option.Option<Node.Node> => {
     const segments = sourceOf(node)
@@ -85,6 +114,19 @@ export const carriedPlaces = (
         ]),
       )
     }
+    const items = itemsOf(node)
+    if (Option.isSome(items) && items.value.length > 0) {
+      const lists = present(ast).flatMap(member =>
+        SchemaAST.isArrays(member)
+          ? [member]
+          : Option.toArray(keyedListOf(member)).map(({ list }) => list),
+      )
+      if (lists.length !== 1) return Option.none()
+      const { elements, rest } = lists[0]!
+      return inRecord(
+        items.value.map((item, at) => [`${at}`, item, elements[at] ?? rest[0]] as const),
+      )
+    }
     const fields = recordFields(node)
     if (Option.isSome(fields)) {
       const structs = present(ast).filter(SchemaAST.isObjects)
@@ -92,12 +134,10 @@ export const carriedPlaces = (
         structs.length === 1 ? Option.some(structs[0]!) : memberOfRecord(structs, fields.value)
       if (Option.isNone(struct)) return Option.none()
       const types = new Map(struct.value.propertySignatures.map(prop => [prop.name, prop.type]))
-      const inside = fields.value.flatMap(([name, value]) => {
-        const type = types.get(name)
-        const mark = type === undefined ? Option.none() : marked(value, type)
-        return Option.isNone(mark) ? [] : [[name, mark.value] as const]
-      })
-      return inside.length === 0 ? Option.none() : Option.some(record([['record', record(inside)]]))
+      const rest = Option.getOrUndefined(indexRestType(struct.value))
+      return inRecord(
+        fields.value.map(([name, value]) => [name, value, types.get(name) ?? rest] as const),
+      )
     }
     if (Node.$is('If')(node)) {
       const then = marked(node.then, ast)

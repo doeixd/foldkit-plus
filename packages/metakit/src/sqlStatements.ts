@@ -6,6 +6,7 @@
 import { atNode, sourced } from './sqlSource.js'
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import { leftOut } from './absenceWrite.js'
+import { KeyLeftOut } from './placeBefore.js'
 import { holdPlanOf } from './writeHoldsOf.js'
 import { absenceOf, admission, readSegments } from './build.js'
 import * as Expr from './expr.js'
@@ -992,7 +993,7 @@ const storedAt =
   (value: unknown): unknown =>
     Option.match(holdPlanOf(owner, at), {
       onNone: () => value,
-      onSome: ({ hold }) => hold(value, undefined, undefined, true),
+      onSome: ({ hold }) => hold(value, KeyLeftOut),
     })
 
 /**

@@ -234,6 +234,39 @@ describe('transitionOf: when each kind lands', () => {
     )
   })
 
+  it('leaves a column its input leaves out as the row holds it, held or not', () => {
+    const { note: _, ...bare } = row
+    const input = { id: 'i1', revision: 1, ownerId: 'o1', approverId: null }
+    const after = Option.map(stepped(rename, { present: true, row: bare }, input), each => each.row)
+    expect(Option.map(after, each => Object.keys(each).includes('note'))).toEqual(
+      Option.some(false),
+    )
+    const noted = Write.insert(
+      Entity.input(
+        Item,
+        Schema.Struct({
+          id: Schema.String,
+          name: Schema.String,
+          note: Schema.optional(Schema.NullOr(Schema.String)),
+        }),
+      ),
+      { id: 'id' },
+    )
+    const inserted = (note: { readonly note?: string | null }) =>
+      Option.map(
+        stepped(
+          noted,
+          { present: false, row: {} },
+          { id: 'i2', name: 'Nut', ...note },
+          { viewer: 'o1', now: 1 },
+        ),
+        each => ('note' in each.row ? each.row.note : 'left out'),
+      )
+    expect(inserted({})).toEqual(Option.some('left out'))
+    expect(inserted({ note: null })).toEqual(Option.some(null))
+    expect(inserted({ note: 'x' })).toEqual(Option.some('x'))
+  })
+
   it('sets a nullable field to null when null is given, and keeps it when the key is left out', () => {
     const noted = { present: true, row: { ...row, note: 'kept' } }
     const base = { id: 'i1', revision: 1, ownerId: 'o1', approverId: null }

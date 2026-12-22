@@ -9,6 +9,7 @@ import { Function, Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { unheld } from '../nodeText.js'
 import { isHeldList } from '../pathStore.js'
+import { heldBefore } from '../placeBefore.js'
 import { isPath, optionInner, reroot, type AnyPath, type Expr, type Read } from '../path.js'
 import { schemaOf } from '../pathSchema.js'
 import {
@@ -63,7 +64,7 @@ const evaluateWith = (args: ReadonlyArray<unknown>, nodes?: ReadonlyArray<Node.N
     // Every value through the element's plan, a null as the element holds absence (`Absence`); an
     // element with no plan holds neither an absence but null nor a held form, so it is stored as it is.
     const plan = writePlanOf(element.value, [])
-    const held = Option.isSome(plan) ? plan.value.writeHolds.hold(value, prev) : value
+    const held = Option.isSome(plan) ? plan.value.writeHolds.hold(value, heldBefore(prev)) : value
     if (Node.isRefusal(held)) return held
     if (held === leftOut) {
       return new Node.Refusal({

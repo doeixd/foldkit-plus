@@ -50,9 +50,9 @@ export default [
     name: 'a no-op null write does not keep the absence the place holds (round trip)',
     edits: [
       {
-        file: '../src/absenceWrite.ts',
-        find: '    if (forms.undefined) return previous\n',
-        replace: '',
+        file: '../src/placeBefore.ts',
+        find: "if (held === undefined) return admits('undefined') ? 'undefined' : write",
+        replace: 'if (held === undefined) return write',
       },
     ],
     tests,
@@ -106,9 +106,8 @@ export default [
     edits: [
       {
         file: '../src/ops/arrIndex.ts',
-        find: '    const held = Option.isSome(plan) ? plan.value.writeHolds.hold(value, prev) : value',
-        replace:
-          '    const held = value === null ? value : Option.isSome(plan) ? plan.value.writeHolds.hold(value, prev) : value',
+        find: 'Option.isSome(plan) ? plan',
+        replace: 'Option.isSome(plan) && value !== null ? plan',
       },
     ],
     tests,
@@ -155,8 +154,8 @@ export default [
     edits: [
       {
         file: '../src/writeHolds.ts',
-        find: '          : heldAbsence(forms, write, previous, !absent)',
-        replace: '          : null',
+        find: '        ? heldAbsence(forms, write, before)\n',
+        replace: '        ? null\n',
       },
     ],
     tests: [

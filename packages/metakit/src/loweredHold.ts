@@ -15,6 +15,15 @@ import { heldOf } from './loweredScreen.js'
 import { isTable } from './loweredTable.js'
 import { type OptionRead, plainOption } from './plainOption.js'
 import {
+  absenceOver,
+  type Before,
+  elementsBefore,
+  fieldBefore,
+  heldBefore,
+  NothingStood,
+  valueBefore,
+} from './placeBefore.js'
+import {
   create,
   find,
   hasOwn,
@@ -86,14 +95,7 @@ export type Plan = PlanOf<KeyedPlan>
 export type UnkeyedPlan = PlanOf<never>
 
 /** The walk's step into a part of the written value, which a keyed list's rows take too. */
-export type HoldAt = (
-  value: unknown,
-  plan: Plan,
-  previous: unknown,
-  state: unknown,
-  fresh: boolean,
-  absent: boolean,
-) => unknown
+export type HoldAt = (value: unknown, plan: Plan, before: Before, state: unknown) => unknown
 
 /** What a hold does at a keyed list, which only `holdKeyed` knows. */
 export interface KeyedHolding {
@@ -103,7 +105,7 @@ export interface KeyedHolding {
   readonly keyed: (
     value: unknown,
     plan: KeyedPlan,
-    previous: unknown,
+    before: Before,
     state: unknown,
     holdAt: HoldAt,
     effect: EffectOptions | undefined,
@@ -181,33 +183,25 @@ export const positioned = (kept: unknown): unknown => {
   return kept
 }
 
-/**
- * What a write of `null` stores where `plan` says the place holds absence: the
- * absence the place holds already where admitted, else what `write` says
- * (`ABSENT` for a key left out). The Effect-free mirror of
- * `absenceShape.heldAbsence`: a second copy of that rule, kept in step with it
- * only by the tests that compare the compiled step with the reference on every
- * small input, not by a direct test of the two functions.
- */
+const isNone = (value: unknown, effect: EffectOptions | undefined): boolean =>
+  readOpt(value, effect)?.read === 'none'
+
+/** What a write of `null` stores over what stood at a place of `plan` (`absenceOver`), in the page's shapes. */
 const absenceHeld = (
   plan: Extract<Plan, { readonly _tag: 'Absence' }>,
-  previous: unknown,
-  hasPrevious: boolean,
-  fresh: boolean,
+  before: Before,
   effect: EffectOptions | undefined,
 ): unknown => {
-  const admits = (form: 'none' | 'null' | 'omitted' | 'undefined') => includes(plan.forms, form)
-  // A place of a record or list no earlier one stood for takes the stored form alone (`storedAbsence`).
-  if (!hasPrevious) {
-    if (!fresh && admits('omitted')) return ABSENT
-  } else if (previous === undefined) {
-    if (admits('undefined')) return previous
-  } else if (previous === null) {
-    if (admits('null')) return previous
-  } else if (readOpt(previous, effect)?.read === 'none' && admits('none')) return previous
-  switch (plan.write) {
+  const { write, forms } = plan
+  const stores = absenceOver(
+    before,
+    write,
+    form => includes(forms, form),
+    value => isNone(value, effect),
+  )
+  switch (stores) {
     case 'none':
-      return makeNone(effect)
+      return isNone(before, effect) ? before : makeNone(effect)
     case 'null':
       return null
     case 'omit':
@@ -224,84 +218,62 @@ const holdAt = (
   effect: EffectOptions | undefined,
   value: unknown,
   plan: Plan,
-  previous: unknown,
+  before: Before,
   state: unknown,
-  fresh: boolean,
-  absent: boolean,
 ): unknown => {
   switch (plan._tag) {
     case 'Absence':
       return value === null
-        ? absenceHeld(plan, previous, !absent, fresh, effect)
+        ? absenceHeld(plan, before, effect)
         : plan.inner === undefined
           ? value
-          : holdAt(keyed, effect, value, plan.inner, previous, state, fresh, absent)
+          : holdAt(keyed, effect, value, plan.inner, before, state)
     case 'Option': {
       if (value === undefined) return undefined
-      const prevOption = readOpt(previous, effect)
-      const prevIsOpt = prevOption !== undefined
-      const prevInner = prevIsOpt ? heldOf('keyed', prevOption) : undefined
-      if (value === null) {
-        return prevIsOpt && prevInner === null ? previous : makeNone(effect)
-      }
-      const valueIsEffect = isEffectOption(value, effect)
-      const valueOption = readOpt(value, effect)
-      const valueIsOpt = valueOption !== undefined
-      const raw = valueIsOpt ? heldOf('keyed', valueOption) : value
-      if (raw === null) {
-        return prevIsOpt && prevInner === null
-          ? previous
-          : valueIsOpt && (effect === undefined || valueIsEffect)
-            ? value
-            : makeNone(effect)
-      }
+      const stood = readOpt(before, effect)
+      const none = (): unknown => (stood?.read === 'none' ? before : makeNone(effect))
+      if (value === null) return none()
+      const given = readOpt(value, effect)
+      // A value in the other shape than the state's is built again.
+      const asGiven = given !== undefined && (effect === undefined || isEffectOption(value, effect))
+      // A none and a Some that holds null read alike, and are two values.
+      if (given?.read === 'none') return stood?.read !== 'none' && asGiven ? value : none()
+      const raw = given === undefined ? value : heldOf('keyed', given)
+      const inner = stood?.read === 'some' ? heldBefore(stood.held) : NothingStood
       const kept =
-        plan.inner === undefined
+        plan.inner === undefined || raw === null
           ? raw
-          : holdAt(
-              keyed,
-              effect,
-              raw,
-              plan.inner,
-              prevInner === null ? undefined : prevInner,
-              state,
-              false,
-              false,
-            )
-      if (prevIsOpt && prevInner !== null && objectIs(prevInner, kept)) return previous
-      if (valueIsOpt && objectIs(raw, kept) && (effect === undefined || valueIsEffect)) return value
-      return makeSome(kept, effect)
+          : holdAt(keyed, effect, raw, plan.inner, inner, state)
+      if (inner !== NothingStood && objectIs(inner, kept)) return before
+      return asGiven && objectIs(raw, kept) ? value : makeSome(kept, effect)
     }
     case 'Keyed':
       return (keyed ?? unkeyed()).keyed(
         value,
         plan,
-        previous,
+        before,
         state,
-        (v, p, prev, st, f, a) => holdAt(keyed, effect, v, p, prev, st, f, a),
+        (v, p, stood, st) => holdAt(keyed, effect, v, p, stood, st),
         effect,
       )
     case 'Array': {
       if (!isArray(value)) return value
-      const prevRaw = unwrapOpt(previous, effect)
+      const prevRaw = unwrapOpt(valueBefore(before), effect)
       const prevArr = isArray(prevRaw) ? prevRaw : undefined
+      const stood = elementsBefore(prevArr)
+      const positions = plan.elements?.length ?? 0
       let next: Array<unknown> | undefined
       for (let i = 0; i < value.length; i++) {
-        const slot =
-          plan.elements !== undefined && i < plan.elements.length ? plan.elements[i] : plan.rest
+        // A tuple's position is a place of its own; an element past them stood where the list held it.
+        const slot = i < positions ? plan.elements?.[i] : plan.rest
         if (slot === undefined || slot === null) continue
-        const kept = positioned(
-          holdAt(
-            keyed,
-            effect,
-            value[i],
-            slot,
-            prevArr?.[i],
-            state,
-            prevArr === undefined,
-            prevArr === undefined || i >= prevArr.length,
-          ),
-        )
+        const elementBefore =
+          i >= positions
+            ? stood(value[i], i)
+            : prevArr !== undefined && i < prevArr.length
+              ? heldBefore(prevArr[i])
+              : NothingStood
+        const kept = positioned(holdAt(keyed, effect, value[i], slot, elementBefore, state))
         if (objectIs(kept, value[i])) continue
         next ??= listOf(value)
         put(next, i, kept)
@@ -319,7 +291,7 @@ const holdAt = (
         return value
       }
       const record = value as Readonly<Record<string, unknown>>
-      const prevRaw = unwrapOpt(previous, effect)
+      const prevRaw = unwrapOpt(valueBefore(before), effect)
       const prevRec =
         prevRaw !== null && typeof prevRaw === 'object'
           ? (prevRaw as Readonly<Record<string, unknown>>)
@@ -329,16 +301,13 @@ const holdAt = (
         const entry = plan.fields[i]!
         const field = entry[0]
         if (!hasOwn(record, field)) continue
-        const hasField = prevRec !== undefined && hasOwn(prevRec, field)
         const kept = holdAt(
           keyed,
           effect,
           record[field],
           entry[1],
-          hasField ? prevRec[field] : undefined,
+          fieldBefore(prevRec, field),
           state,
-          prevRec === undefined,
-          !hasField,
         )
         if (objectIs(kept, record[field])) continue
         next ??= { ...record }
@@ -350,16 +319,13 @@ const holdAt = (
         for (let i = 0; i < keys.length; i++) {
           const key = keys[i]!
           if (plan.known !== undefined && includes(plan.known, key)) continue
-          const hasField = prevRec !== undefined && hasOwn(prevRec, key)
           const kept = holdAt(
             keyed,
             effect,
             record[key],
             plan.rest,
-            hasField ? prevRec[key] : undefined,
+            fieldBefore(prevRec, key),
             state,
-            prevRec === undefined,
-            !hasField,
           )
           if (objectIs(kept, record[key])) continue
           next ??= { ...record }
@@ -385,14 +351,14 @@ const holdAt = (
       const tag = (value as Readonly<Record<string, unknown>>)[plan.tag]
       const member = find(plan.members, each => objectIs(each[0], tag))
       if (member === undefined) return value
-      const prevRaw = unwrapOpt(previous, effect)
+      const prevRaw = unwrapOpt(valueBefore(before), effect)
       const samePrev =
         prevRaw !== null &&
         typeof prevRaw === 'object' &&
         objectIs((prevRaw as Readonly<Record<string, unknown>>)[plan.tag], tag)
-          ? prevRaw
-          : undefined
-      return holdAt(keyed, effect, value, member[1], samePrev, state, false, false)
+          ? heldBefore(prevRaw)
+          : NothingStood
+      return holdAt(keyed, effect, value, member[1], samePrev, state)
     }
     case 'ByVariant': {
       const union = readSlot(keyed, state, plan.at)
@@ -406,13 +372,11 @@ const holdAt = (
       }
       const currentTag = (union as Readonly<Record<string, unknown>>)[plan.tag]
       const member = find(plan.members, each => objectIs(each[0], currentTag))
-      return member === undefined
-        ? value
-        : holdAt(keyed, effect, value, member[1], previous, state, fresh, absent)
+      return member === undefined ? value : holdAt(keyed, effect, value, member[1], before, state)
     }
     case 'Union': {
       for (let i = 0; i < plan.members.length; i++) {
-        const next = holdAt(keyed, effect, value, plan.members[i]!, previous, state, fresh, absent)
+        const next = holdAt(keyed, effect, value, plan.members[i]!, before, state)
         if (!objectIs(next, value)) return next
       }
       return value
@@ -420,30 +384,27 @@ const holdAt = (
   }
 }
 
-/** `value` held by `plan`, at `target` of `state` where given, with `keyed` for its keyed lists. */
+/** `value` held by `plan`, at `target` of `state` where given, with `keyed` for its keyed lists; `own` where it holds its own forms (a patched list, as `writeHoldRun.beforeWrite` says). */
 export const holdWith = (
   keyed: KeyedHolding | undefined,
   value: unknown,
   plan: Plan,
   state?: unknown,
   target?: ReadonlyArray<string>,
+  own?: boolean,
   effect?: EffectOptions,
 ): unknown => {
   if (value === ABSENT) return ABSENT
-  const hasPrevious = target !== undefined || state !== undefined
-  const slot =
-    target === undefined ? (state === undefined ? ABSENT : state) : readSlot(keyed, state, target)
+  const before =
+    own === true
+      ? heldBefore(value)
+      : target !== undefined
+        ? heldBefore(readSlot(keyed, state, target))
+        : state === undefined
+          ? NothingStood
+          : heldBefore(state)
   try {
-    return holdAt(
-      keyed,
-      effect,
-      value,
-      plan,
-      slot === ABSENT ? undefined : slot,
-      state,
-      !hasPrevious,
-      slot === ABSENT,
-    )
+    return holdAt(keyed, effect, value, plan, before, state)
   } catch (error) {
     // A null its place holds no absence for refuses the step as `Invalid` at the write's place.
     if (target === undefined || !isRefusal(error) || error.at !== nullSite) throw error
@@ -461,13 +422,20 @@ export const hold = (
   plan: UnkeyedPlan,
   state?: unknown,
   target?: ReadonlyArray<string>,
-): unknown => holdWith(undefined, value, plan, state, target)
+  own?: boolean,
+): unknown => holdWith(undefined, value, plan, state, target, own)
 
 /** Host-mode `hold` that recognizes plain and Effect `Option`s and constructs Effect `Option`s. */
 export const hostHold =
   (effect: EffectOptions) =>
-  (value: unknown, plan: UnkeyedPlan, state?: unknown, target?: ReadonlyArray<string>): unknown =>
-    holdWith(undefined, value, plan, state, target, effect)
+  (
+    value: unknown,
+    plan: UnkeyedPlan,
+    state?: unknown,
+    target?: ReadonlyArray<string>,
+    own?: boolean,
+  ): unknown =>
+    holdWith(undefined, value, plan, state, target, own, effect)
 
 /** Host-mode `toOption` that constructs Effect `Option`s for fresh record and row fields. */
 export const hostToOption =

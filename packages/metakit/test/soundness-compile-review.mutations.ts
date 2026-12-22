@@ -451,10 +451,9 @@ export default [
     name: 'R2-2: loweredHold Option comparison uses mutable Object.is instead of captured objectIs',
     edits: [
       {
-        file: loweredHold,
-        find: '      if (prevIsOpt && prevInner !== null && objectIs(prevInner, kept)) return previous',
-        replace:
-          '      if (prevIsOpt && prevInner !== null && Object.is(prevInner, kept)) return previous',
+        file: '../src/loweredHold.ts',
+        find: 'inner !== NothingStood && objectIs(inner, kept)',
+        replace: 'inner !== NothingStood && Object.is(inner, kept)',
       },
     ],
     tests,

@@ -93,8 +93,8 @@ export default [
     edits: [
       {
         file: step,
-        find: '            write.holds ?? write.optionHold,',
-        replace: '            write.holds,',
+        find: 'const plan = write.holds ?? write.optionHold',
+        replace: 'const plan = write.holds',
       },
     ],
     tests,
@@ -160,9 +160,9 @@ export default [
     name: 'H10: applyHoldPlan ByVariant returns value unchanged',
     edits: [
       {
-        file: holds,
-        find: '      return matched === undefined\n        ? value\n        : applyHoldPlan(value, matched[1], previous, state, fresh, absent)',
-        replace: '      return value',
+        file: '../src/writeHolds.ts',
+        find: 'applyHoldPlan(value, matched[1], before, state)\n    },\n',
+        replace: 'value\n    },\n',
       },
     ],
     tests,

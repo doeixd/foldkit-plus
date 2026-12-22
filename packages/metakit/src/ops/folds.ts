@@ -20,6 +20,8 @@ import { readable } from '../path.js'
 import { putField } from '../putField.js'
 import { isHeldList, type HeldList } from '../pathStore.js'
 import { elementAstOfList, nodeListAst } from '../nodeListAst.js'
+import { fieldBefore } from '../placeBefore.js'
+import { beforeWrite, givesStored, holdWrite } from '../writeHoldRun.js'
 import { patchPlanOf } from '../writeHoldsOf.js'
 import type { ForeignImplementations } from './eval.js'
 import { applyForeign } from './foreignCall.js'
@@ -254,26 +256,28 @@ const extreme =
  */
 const writeFields = (
   element: Readonly<Record<string, unknown>>,
-  entries: ReadonlyArray<readonly [string, unknown]>,
+  entries: ReadonlyArray<readonly [string, unknown, Node.Node]>,
   rowAst: Option.Option<SchemaAST.AST>,
 ): Readonly<Record<string, unknown>> | Node.Refusal => {
   let next: Record<string, unknown> | undefined
-  for (const [field, value] of entries) {
-    const owned = Object.hasOwn(element, field)
-    if (!owned && (value === null || value === Absent)) continue
+  for (const [field, value, node] of entries) {
     if (value === Absent) {
       next = putField(element, next, field, Absent)
       continue
     }
-    const held = owned ? element[field] : undefined
     const fieldPlan = Option.flatMap(rowAst, ast => patchPlanOf(ast, [field]))
     let stored: unknown
     if (Option.isSome(fieldPlan)) {
-      const kept = fieldPlan.value.writeHolds.hold(value, held, element, !owned)
+      const { writeHolds } = fieldPlan.value
+      const before = beforeWrite(node, value, fieldBefore(element, field), writeHolds)
+      const kept = holdWrite(value, before, element, writeHolds)
       if (Node.isRefusal(kept)) return kept
-      if (!owned && kept === null) continue
       stored = kept
-    } else {
+    } else if (givesStored(node)) stored = value
+    else {
+      const owned = Object.hasOwn(element, field)
+      if (!owned && value === null) continue
+      const held = owned ? element[field] : undefined
       const inner = readable(held)
       if (Object.is(inner, value)) continue
       const kept =
@@ -441,11 +445,11 @@ export const patchFold: Node.Fold = /* @__PURE__ */ fold(
         continue
       }
       if (!isRecord(element)) return Node.illTyped(at(rows), 'a record', element)
-      const entries: Array<readonly [string, unknown]> = []
-      for (const [field] of rows.set) {
+      const entries: Array<readonly [string, unknown, Node.Node]> = []
+      for (const [field, node] of rows.set) {
         const value = answers.set(index, field)
         if (Node.isRefusal(value)) return value
-        entries.push([field, value])
+        entries.push([field, value, node])
       }
       const next = writeFields(element, entries, rowAst)
       if (Node.isRefusal(next)) return next

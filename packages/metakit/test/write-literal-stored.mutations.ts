@@ -20,8 +20,8 @@ export default [
     edits: [
       {
         file: '../src/writeHoldsOf.ts',
-        find: '    onSome: ({ writeHolds }) => writeHolds.hold(written),',
-        replace: '    onSome: () => written,',
+        find: 'writeHolds.hold(written, NothingStood)',
+        replace: 'written',
       },
     ],
     tests,

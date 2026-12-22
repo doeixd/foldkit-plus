@@ -24,6 +24,7 @@ import {
   Time,
   Transition,
 } from '../src/index.js'
+import { NothingStood } from '../src/placeBefore.js'
 import * as Address from '../src/address.js'
 import * as Build from '../src/build.js'
 import { Text } from '../src/domain.js'
@@ -320,7 +321,7 @@ describe("H9: Set canonicalization (surrogates, structs) and the writer's plan o
     const optHold = holdPlanOf(Env.ast, ['optInner'])
     expect(Option.isSome(optHold)).toBe(true)
     if (Option.isSome(optHold)) {
-      const held = optHold.value.hold({ tags: ['b', 'a', 'b'] })
+      const held = optHold.value.hold({ tags: ['b', 'a', 'b'] }, NothingStood)
       expect(
         Option.isOption(held) &&
           Option.isSome(held) &&
@@ -334,7 +335,7 @@ describe("H9: Set canonicalization (surrogates, structs) and the writer's plan o
     const nestedHold = holdPlanOf(Env.ast, ['box'])
     expect(Option.isSome(nestedHold)).toBe(true)
     if (Option.isSome(nestedHold)) {
-      const held = nestedHold.value.hold({ opt: Option.some({ tags: ['b', 'a'] }) })
+      const held = nestedHold.value.hold({ opt: Option.some({ tags: ['b', 'a'] }) }, NothingStood)
       expect(
         typeof held === 'object' &&
           held !== null &&
@@ -351,7 +352,7 @@ describe("H9: Set canonicalization (surrogates, structs) and the writer's plan o
     const arrHold = holdPlanOf(Env.ast, ['rows'])
     expect(Option.isSome(arrHold)).toBe(true)
     if (Option.isSome(arrHold)) {
-      const held = arrHold.value.hold([{ tags: ['b', 'a'] }])
+      const held = arrHold.value.hold([{ tags: ['b', 'a'] }], NothingStood)
       expect(
         Array.isArray(held) &&
           typeof held[0] === 'object' &&

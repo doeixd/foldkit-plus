@@ -9,6 +9,7 @@
  * `clamp`, `between`, `isNotNull`, `implies`) are plain TypeScript functions
  * over `If` and the primitives and need no table entry.
  */
+export { Absent } from './absent.js'
 export {
   RESERVED_PREFIXES,
   Refusal,

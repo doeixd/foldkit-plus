@@ -44,8 +44,8 @@ export default [
     edits: [
       {
         file: '../src/writeHolds.ts',
-        find: '    if (beside === undefined || value === null || value === undefined) return value',
-        replace: '    return value',
+        find: 'if (beside === undefined || value === null) return value',
+        replace: 'return value',
       },
     ],
     tests,
@@ -55,8 +55,8 @@ export default [
     edits: [
       {
         file: '../src/writeHoldsOf.ts',
-        find: '          beside,\n',
-        replace: '          beside: undefined,\n',
+        find: 'onlyIfOption: true, beside }',
+        replace: 'onlyIfOption: true, beside: undefined }',
       },
     ],
     tests,

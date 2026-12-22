@@ -209,6 +209,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a value is a keyed list only where this copy of the package made it (`loweredTable.ts`): a list made here is read, stored, hashed and answered as it was, and a value that only carries the mark is refused, where it was read by what it said of itself',
       },
+      {
+        version: '14',
+        hash: '150ab1c67885f2d51e2fa1047137cb217f47c1276ade5f45ee579bfd5bfe6132',
+      },
     ],
   },
   {
@@ -699,6 +703,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a value is a keyed list only where this copy of the package made it (`loweredTable.ts`): a list made here is read, stored, hashed and answered as it was, and a value that only carries the mark is refused, where it was read by what it said of itself',
       },
+      {
+        version: '+prove@9 1',
+        hash: '953b1638b8dc97b3e7dedf8578d2372383b73ce514421bf657475f248135748f',
+        unchanged:
+          'What a step stores for a null follows evaluation, whose version (14) every kept proof is keyed on; the solver encodings are as they were.',
+      },
     ],
   },
   {
@@ -1045,6 +1055,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a value is a keyed list only where this copy of the package made it (`loweredTable.ts`): a list made here is read, stored, hashed and answered as it was, and a value that only carries the mark is refused, where it was read by what it said of itself',
       },
+      {
+        version: '2,4,2,3,2 metakit/lowered@6 metakit/lowered-structured@2 4',
+        hash: 'c4180c48506daca5876989d2ec3d47d762a5872cb4456142f5b6fc0730120126',
+        unchanged:
+          'A page holds a written null as the step now does, in the runtime a lowering names; the evaluation version (14) is in the identity of every target, so no lowering kept before is served.',
+      },
     ],
   },
   {
@@ -1386,6 +1402,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a value is a keyed list only where this copy of the package made it (`loweredTable.ts`): a list made here is read, stored, hashed and answered as it was, and a value that only carries the mark is refused, where it was read by what it said of itself',
       },
+      {
+        version: '2,2,2 4',
+        hash: 'ceb9e91a079489d5805d3b561e9b5036aae0a2452ebbd2f494c16bad5fbbed02',
+        unchanged:
+          'SQL stores a literal null as it did; a union of several Options is held as evaluation now holds it, whose version (14) is in the identity of every target.',
+      },
     ],
   },
   {
@@ -1546,6 +1568,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '6482957d3c2715c43d848cf0a206955eb09369a2ce1d3596b42017680e88e9ac',
         unchanged:
           'a value is a keyed list only where this copy of the package made it (`loweredTable.ts`): a list made here is read, stored, hashed and answered as it was, and a value that only carries the mark is refused, where it was read by what it said of itself',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: '3669a1780f793516dac770f38ca024aac7796c01b9d7c31f423a0d11a4fd7379',
+        unchanged:
+          'The passes rewrite as they did; only the write holds beside the terms changed, which follow evaluation, whose version (14) is in the identity of every target.',
       },
     ],
   },
@@ -1826,6 +1854,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '917577d11e5e4f1988fe41686b7737bf460732510b8dfea52796feeb978f524b',
         unchanged:
           'a value is a keyed list only where this copy of the package made it (`loweredTable.ts`): a list made here is read, stored, hashed and answered as it was, and a value that only carries the mark is refused, where it was read by what it said of itself',
+      },
+      {
+        version: '2',
+        hash: 'a91ab8c69e35abaaf05bdc66d7a432c579a1f4e89bd3e76d5f12c92c5f57f671',
+        unchanged:
+          'The write checks are as they were; only the write holds beside them changed, which follow evaluation, whose version (14) is in the identity of every target.',
       },
     ],
   },
