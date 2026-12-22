@@ -4,10 +4,13 @@
  * table. This test fails when another module reads a check's bound itself:
  * imports a reader of the checks table, or reads a bound out of a check's
  * payload. The modules listed below read a check for another reason, each
- * named.
+ * named, and a maker hands a payload's bounds on to a check's constructor and
+ * compares none.
  */
-import { readdirSync, readFileSync } from 'node:fs'
+import { readdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
+import { mutatedText } from '../../../scripts/mutation-plugin.mjs'
 
 const srcDir = new URL('../src/', import.meta.url)
 
@@ -34,10 +37,15 @@ const allowed: Readonly<Record<string, string>> = {
   'operationSchema.ts': 'describes each check in words',
 }
 
+/** Modules that build a check from its stored payload: they may name a bound to pass it on, and decide nothing by it. */
+const makers: Readonly<Record<string, string>> = {
+  'schemaRebuild.ts': 'gives each payload whole to the constructor of the check it names',
+}
+
 const sources = readdirSync(srcDir, { recursive: true, encoding: 'utf8' })
   .map(path => path.replaceAll('\\', '/'))
   .filter(path => path.endsWith('.ts'))
-  .map(path => [path, readFileSync(new URL(path, srcDir), 'utf8')] as const)
+  .map(path => [path, mutatedText(fileURLToPath(new URL(path, srcDir)))] as const)
 
 const importsFromTable = (text: string): ReadonlyArray<string> =>
   [...text.matchAll(/import\s*\{([^}]*)\}\s*from\s*'[./]*schemaNumericChecks\.js'/g)].flatMap(
@@ -62,7 +70,16 @@ it('no module but the Schema half reads a bound from a check', () => {
   const payloadReads = sources.flatMap(([path, text]) =>
     /representation/.test(text) && payloadBound.test(text) && !(path in allowed) ? [path] : [],
   )
-  expect(payloadReads).toEqual([])
+  expect(payloadReads).toEqual(Object.keys(makers))
+})
+
+/** A bound of a payload on either side of a comparison. */
+const comparedBound = new RegExp(
+  String.raw`payload\.(?:${bound})\s*(?:[<>]|[=!]=)|(?:[<>]=?|[=!]==?)\s*payload\.(?:${bound})\b`,
+)
+
+it.each(Object.keys(makers))('%s passes a bound on and compares none', path => {
+  expect(sources.find(([each]) => each === path)?.[1]).not.toMatch(comparedBound)
 })
 
 it('lists only modules that still read the checks table', () => {
