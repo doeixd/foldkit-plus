@@ -639,6 +639,17 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
     const makeOrder = (id: string, qty: number): typeof Order.Type =>
       Object.assign({ id }, { '<lines': { rows: [{ qty }], whole: true } })
 
+    /** `run`'s answer, asked for at its first use and kept. */
+    const once = <A>(run: () => A): (() => A) => {
+      let made: Option.Option<A> = Option.none()
+      return () =>
+        Option.getOrElse(made, () => {
+          const answer = run()
+          made = Option.some(answer)
+          return answer
+        })
+    }
+
     const keys = ['a', 'b', 'c'] as const
     const makeState = (): StateValue => {
       const base: StateValue = {
@@ -1580,6 +1591,12 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
       }
       compiledMoveChecks++
 
+      // What stands before the step is the same for every transition: worked out once for a state.
+      const placedBefore = once(() => Transition.step(PlacedSetSubX, state, { id: 'a', v: 7 }))
+      const liftedBefore = once(() =>
+        Transition.step(LiftedPlacedSetSubX, state, { id: 'a', v: 7 }),
+      )
+      const termsBefore = derivedTerms.map(term => once(() => term.evalTerm(state)))
       for (const tx of transitions) {
         const { writes, stepped, observed } = tx.run(state)
         if (Result.isFailure(stepped)) continue
@@ -1588,7 +1605,7 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
         // Placed-transition disjointness: stepping tx cannot change PlacedSetSubX's outcome.
         if (Graph.disjoint(writes, placedSetSubXReads)) {
           placedStepDisjointChecks++
-          const beforePlaced = Transition.step(PlacedSetSubX, state, { id: 'a', v: 7 })
+          const beforePlaced = placedBefore()
           const afterPlaced = Transition.step(PlacedSetSubX, next, { id: 'a', v: 7 })
           expect(
             Result.isSuccess(afterPlaced),
@@ -1603,7 +1620,7 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
 
         if (Graph.disjoint(writes, liftedPlacedSetSubXReads)) {
           liftedPlacedDisjointChecks++
-          const beforeLifted = Transition.step(LiftedPlacedSetSubX, state, { id: 'a', v: 7 })
+          const beforeLifted = liftedBefore()
           const afterLifted = Transition.step(LiftedPlacedSetSubX, next, { id: 'a', v: 7 })
           expect(
             Result.isSuccess(afterLifted),
@@ -1633,22 +1650,22 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
           observedChecks++
         }
 
-        for (const term of derivedTerms) {
+        for (const [at, term] of derivedTerms.entries()) {
           pairChecks++
+          const before = termsBefore[at]!
+          const after = once(() => term.evalTerm(next))
           if (Graph.disjoint(writes, term.readsOfTerm)) {
             disjointChecks++
-            const before = term.evalTerm(state)
-            const after = term.evalTerm(next)
-            expect(after, `Graph.disjoint miss: ${tx.name} vs ${term.name}`).toStrictEqual(before)
+            expect(after(), `Graph.disjoint miss: ${tx.name} vs ${term.name}`).toStrictEqual(
+              before(),
+            )
           }
           if (
             Option.isSome(term.flatReads) &&
             !Graph.writesOverlapReads(writes, readsAt(Graph.Root.Env, term.flatReads))
           ) {
             flatDisjointChecks++
-            const before = term.evalTerm(state)
-            const after = term.evalTerm(next)
-            expect(after, `Expr.reads miss: ${tx.name} vs ${term.name}`).toStrictEqual(before)
+            expect(after(), `Expr.reads miss: ${tx.name} vs ${term.name}`).toStrictEqual(before())
           }
         }
       }
