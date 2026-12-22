@@ -1,5 +1,5 @@
 import { Schema } from 'effect'
-import { covers } from '../../src/abstract/replay.js'
+import { covers } from '../../src/abstract/domain.js'
 
 /**
  * Start states for a generated test (row 291: a step refuses a start its

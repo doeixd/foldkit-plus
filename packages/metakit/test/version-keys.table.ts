@@ -797,6 +797,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'every reader asks a list of checks for a value where it asked one (`transition.accepts`): a transition made from Schemas alone holds the one check it held, lowered and asked as before, and one made from a loaded definition is keyed anew by its hash (`transition@7`)',
       },
+      {
+        version: '+prove@10 1',
+        hash: '31a54e8bbbce6019460d29e0b21a1e5aa433f6e7e501a8f8aa781691a8ec2c4f',
+        unchanged:
+          'the domain leaves out a value its Schema refuses once a step has read it (covers); no checker decides otherwise, so a True kept under this version is claimed of fewer values and a False still names a step that is refused',
+      },
     ],
   },
   {
@@ -1595,6 +1601,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '44ffa60ad01dd5b3c677482dfd4e9dee5e6b82c1ff4dc5127577998dc4c0de9c',
         unchanged:
           'every reader asks a list of checks for a value where it asked one (`transition.accepts`): a transition made from Schemas alone holds the one check it held, lowered and asked as before, and one made from a loaded definition is keyed anew by its hash (`transition@7`)',
+      },
+      {
+        version: '2,2,2 5',
+        hash: '577e5899805ffca886acaca4452983d2c475bcea16b2b20f83f9771ce109c915',
+        unchanged:
+          'the domain leaves out a value its Schema refuses once a step has read it (covers); no checker decides otherwise, so a True kept under this version is claimed of fewer values and a False still names a step that is refused',
       },
     ],
   },

@@ -10,6 +10,6 @@
  * `covers` says whether a value is one a reader's answer covers.
  */
 export * as Abstract from './abstract/check.js'
-export { covers } from './abstract/replay.js'
+export { covers } from './abstract/domain.js'
 export * as Interval from './abstract/interval.js'
 export { Zone, ZERO } from './abstract/zone.js'

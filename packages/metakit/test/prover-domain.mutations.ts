@@ -52,9 +52,9 @@ export default [
     name: 'the domain of an answer is every value the Schema admits',
     edits: [
       {
-        file: '../src/abstract/replay.ts',
-        find: '    const checked = checkOfType(type, value)',
-        replace: '    const checked: ReturnType<WholeCheck> = Result.succeed(value)',
+        file: '../src/abstract/domain.ts',
+        find: '  const checked = checkOfType(type, value)',
+        replace: '  const checked: ReturnType<WholeCheck> = Result.succeed(value)',
       },
     ],
     tests: ['packages/metakit/test/prover-domain.test.ts'],
@@ -63,7 +63,7 @@ export default [
     name: 'the domain of an answer takes in a key the Schema does not declare',
     edits: [
       {
-        file: '../src/abstract/replay.ts',
+        file: '../src/abstract/domain.ts',
         find: '  holdsOnlyDeclared(type, copy) && ',
         replace: '  ',
       },
@@ -74,7 +74,7 @@ export default [
     name: 'the domain of an answer takes in an Effect Option at a place that declares none (#913)',
     edits: [
       {
-        file: '../src/abstract/replay.ts',
+        file: '../src/abstract/domain.ts',
         find: ' && Result.isSuccess(walk(type, copy, noUndeclaredOption))',
         replace: '',
       },
@@ -88,7 +88,7 @@ export default [
     name: 'the domain of an answer takes in an Effect Option held inside an Unknown value (#913)',
     edits: [
       {
-        file: '../src/abstract/replay.ts',
+        file: '../src/abstract/domain.ts',
         find: '  return isPlainObject(value) && Object.values(value).some(holdsAnOption)',
         replace: '  return false',
       },
@@ -99,7 +99,7 @@ export default [
     name: 'the domain of an answer takes in an Effect Option held in a list at an Unknown place (#913)',
     edits: [
       {
-        file: '../src/abstract/replay.ts',
+        file: '../src/abstract/domain.ts',
         find: '  if (Array.isArray(value)) return value.some(holdsAnOption)',
         replace: '  if (Array.isArray(value)) return false',
       },

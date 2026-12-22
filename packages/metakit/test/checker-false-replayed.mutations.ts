@@ -55,7 +55,11 @@ export default [
   {
     name: 'trust the supplied filter instead of rebuilding the queried Schema',
     edits: [
-      { file, find: 'const type = rebuiltType(schema.ast)', replace: 'const type = schema.ast' },
+      {
+        file: '../src/abstract/domain.ts',
+        find: 'const type = rebuiltType(schema.ast)',
+        replace: 'const type = schema.ast',
+      },
     ],
     tests,
   },

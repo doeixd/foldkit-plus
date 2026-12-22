@@ -38,6 +38,7 @@ export const roles = {
   'abstract.ts': 'reader',
   'abstract/afterWrites.ts': 'reader',
   'abstract/check.ts': 'reader',
+  'abstract/domain.ts': 'reader',
   'abstract/entail.ts': 'reader',
   'abstract/factSource.ts': 'reader',
   'abstract/facts.ts': 'reader',

@@ -14,15 +14,8 @@ import type { Transition, TransitionEnv } from '../transition.js'
 import { watchingWritten } from '../transitionPreserve.js'
 import { stepWith, Why } from '../transitionStep.js'
 import * as Verdict from '../verdict.js'
-import { effectOption } from '../loweredOption.js'
-import {
-  checkOfType,
-  holdsOnlyDeclared,
-  type Leaf,
-  walk,
-  WholeFailure,
-  type WholeCheck,
-} from '../wholeCheck.js'
+import type { WholeCheck } from '../wholeCheck.js'
+import { checkDeclaredForm, declaredCheck, domainCheck } from './domain.js'
 import { collectFields, pathKey, type FieldInfo } from './fields.js'
 import { literalsLeft } from './matches.js'
 import type { AbstractState } from './state.js'
@@ -182,7 +175,7 @@ const candidates = (
     const accept = (values: ReadonlyArray<unknown>) =>
       fieldType === undefined
         ? values
-        : values.filter(value => Result.isSuccess(checkOfType(fieldType, value)))
+        : values.filter(value => Result.isSuccess(checkDeclaredForm(fieldType, value)))
     let filtered = accept(wrap(raw))
     if (filtered.length === 0 && field.kind === 'number') {
       filtered = accept(wrap(fallbackNumbers(state, key, field)))
@@ -243,57 +236,6 @@ export const replayCandidate = (
   return Option.isSome(found) ? Verdict.False(Option.some(witnessOf(found.value))) : verdict
 }
 
-/**
- * The domain of every answer the checker and the provers give, as `schema`'s
- * whole check: a value `Schema.is` admits that is plain data in its declared
- * form, with no accessor, no cycle, no hole in a list, no Effect `Option`
- * where the Schema declares none, and no key the Schema does not declare.
- * Evaluation refuses the first four by name; an undeclared key is not part
- * of the declared form, though evaluation reads it (equality compares it).
- * A `True` is claimed of no value outside it, and a witness is one inside it.
- */
-const domainCheck = (schema: Schema.Top): WholeCheck => {
-  const type = rebuiltType(schema.ast)
-  return value => {
-    const checked = checkOfType(type, value)
-    return Result.isSuccess(checked) && !declaredForm(type, checked.success)
-      ? Result.fail(WholeFailure.Invalid({ at: [] }))
-      : checked
-  }
-}
-
-/** Whether `copy`, which the whole check of `type` passed, holds no undeclared key and no undeclared Effect `Option`. */
-const declaredForm = (type: SchemaAST.AST, copy: unknown): boolean =>
-  holdsOnlyDeclared(type, copy) && Result.isSuccess(walk(type, copy, noUndeclaredOption))
-
-/**
- * Whether `value`, a copy the whole check made (plain data), is or holds an
- * Effect `Option` at any depth, known by the recogniser the `'value'` read
- * refuses one by (`heldAt`).
- */
-const holdsAnOption = (value: unknown): boolean => {
-  if (typeof value !== 'object' || value === null) return false
-  if (effectOption(value) !== undefined) return true
-  if (Array.isArray(value)) return value.some(holdsAnOption)
-  return isPlainObject(value) && Object.values(value).some(holdsAnOption)
-}
-
-/** A place the walk does not go into (`Unknown`, `Any`, `object`) declares no Option, so holds none. */
-const noUndeclaredOption: Leaf = value =>
-  holdsAnOption(value) ? Result.fail(WholeFailure.Invalid({ at: [] })) : Result.void
-
-/**
- * Whether `value` is one a reader's answer covers: admitted by `Schema.is`
- * and plain data in its declared form, with no accessor, no cycle, no hole
- * in a list, no Effect `Option` where `schema` declares none, and no key it
- * does not declare. A checker's `True` holds of every such value, and the
- * counterexample its `False` carries is one.
- */
-export const covers = <S extends Schema.Top>(schema: S) => {
-  const check = domainCheck(schema)
-  return (value: unknown): value is S['Type'] => Result.isSuccess(check(value))
-}
-
 const invalid = (check: WholeCheck, value: unknown): boolean => {
   const checked = check(value)
   return Result.isFailure(checked) && checked.failure._tag === 'Invalid'
@@ -303,10 +245,14 @@ const invalid = (check: WholeCheck, value: unknown): boolean => {
  * Whether a value a replay gave (a step's state after, an emitted record, a
  * migrated value) is outside `schema`'s domain for certain: refused as
  * `Invalid`, not by a check that could not finish. Such a value is a
- * counterexample to a claim that the result is one of `schema`'s.
+ * counterexample to a claim that the result is one of `schema`'s. It asks the
+ * Schema alone and not how the value is read, as the claim is of the Schema:
+ * a step may store a literal it never read, and `Expr.lit('\uD800')` written
+ * at `Schema.Literals(['a', '\uD800'])` is a value of it, which refutes
+ * nothing, though `covers` does not admit the state that holds it.
  */
 export const outside = (schema: Schema.Top) => {
-  const check = domainCheck(schema)
+  const check = declaredCheck(schema)
   return (value: unknown): boolean => invalid(check, value)
 }
 
@@ -360,6 +306,9 @@ const stepCounterexample = <S, I, Emit, Sup>(
   refutes: (env: TransitionEnv<unknown, unknown, unknown>, check: WholeCheck) => boolean,
 ): Option.Option<TransitionEnv<unknown, unknown, unknown>> => {
   const check = domainCheck(schema)
+  const after = declaredCheck(schema)
+  const inputCheck = Option.map(transition.inputSchema, domainCheck)
+  const suppliedCheck = Option.map(transition.suppliedSchema, domainCheck)
   const bound = Option.filter(transition.stateSchema, bound => bound !== schema)
   const boundCheck = Option.map(bound, domainCheck)
   const keeps = transition.keeps
@@ -373,8 +322,10 @@ const stepCounterexample = <S, I, Emit, Sup>(
       Result.isSuccess(check(value)) &&
       admits(boundCheck, value) &&
       admits(keeps.input, input) &&
+      admits(inputCheck, input) &&
       admits(keeps.supplied, supplied) &&
-      refutes(env, check)
+      admits(suppliedCheck, supplied) &&
+      refutes(env, after)
     )
       return Option.some(env)
   }
@@ -429,7 +380,7 @@ export const observeTransitionStep = <S, I, Emit, Sup>(
   transition: Transition<S, I, Emit, Sup>,
   env: TransitionEnv<unknown, unknown, unknown>,
   state: Pick<AbstractState, 'foreign'> = { foreign: EMPTY_FOREIGN },
-  check: WholeCheck = domainCheck(schema),
+  check: WholeCheck = declaredCheck(schema),
 ): ObservedStep => {
   const { result, invalidOutput, valueRefused } = replayStep(state, transition, env)
   if (Result.isSuccess(result)) {

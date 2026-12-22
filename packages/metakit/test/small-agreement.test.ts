@@ -59,7 +59,7 @@ import * as Interpreter from '@doeixd/metakit/interpreter'
 import * as Language from '@doeixd/metakit/language'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Sql from '@doeixd/metakit/sql'
-import { covers } from '../src/abstract/replay.js'
+import { covers } from '../src/abstract/domain.js'
 import { sameAnswer } from '../src/ops/sameAnswer.js'
 import { show } from './support/holdLaw.js'
 import {

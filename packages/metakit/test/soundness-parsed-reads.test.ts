@@ -16,7 +16,7 @@ import { Abstract } from '@doeixd/metakit/abstract'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Temporal from '@doeixd/metakit/temporal'
-import { covers } from '../src/abstract/replay.js'
+import { covers } from '../src/abstract/domain.js'
 import { refusedInvalid } from './support/refusedInvalid.js'
 
 const options = { timeoutMs: 20_000 }
