@@ -4,7 +4,7 @@ export default [
     edits: [
       {
         file: '../src/transitionLists.ts',
-        find: '  Array.isArray(element) ||\n  HeldListId in element\n',
+        find: '  Array.isArray(element) ||\n  claimsTable(element) // a list this copy did not make is refused by name\n',
         replace: '  Array.isArray(element)\n',
       },
     ],

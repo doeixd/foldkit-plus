@@ -14,7 +14,7 @@ import { Refusal } from './loweredRefusal.js'
 import { rowKey } from './loweredKey.js'
 import { carries, effectOption } from './loweredOption.js'
 import { holds, listPlaces } from './loweredRules.js'
-import { buildTable, isTable, readerOf, type TableReader } from './loweredTable.js'
+import { buildTable, claimsTable, isTable, readerOf, type TableReader } from './loweredTable.js'
 import { type ListCheck, tableRead } from './loweredWrittenTable.js'
 import type { KeyedTable } from './keyedTable.js'
 import {
@@ -235,7 +235,7 @@ const pageGuide: Guide<Checks, Segment> = {
   kind: (checks, value, proto, earlier, copy, state) => {
     // Plain objects and arrays are never keyed tables, Effect Redacted, or Effect Option instances; avoid descriptor probes on them.
     if (proto === objectProto || proto === null || proto === arrayProto) return NOT_MINE
-    if (isTable(value)) return tableCopy(checks, value, earlier, copy, state)
+    if (claimsTable(value)) return tableCopy(checks, value, earlier, copy, state)
     if (isRedacted(value))
       return new Stop<Segment>([], 'a Redacted, whose value a page cannot read')
     // An Effect `Option` no host's prototypes name (a page holds a plain one) is refused; but
@@ -261,14 +261,14 @@ const pageGuide: Guide<Checks, Segment> = {
  */
 const tableCopy = (
   checks: Checks,
-  value: KeyedTable,
+  value: object,
   earlier: unknown,
   copy: Copy<Checks>,
   state: Copying,
 ): unknown => {
   const rowGuide = flat(map(lists(checks, true), list => list.rest[0]))
   const reader = readerOf(value)
-  if (reader !== undefined) {
+  if (reader !== undefined && isTable(value)) {
     if (isObject(earlier) && isTable(earlier) && readerOf(earlier) !== undefined) {
       const fresh = reader.since(value, earlier)
       const since =

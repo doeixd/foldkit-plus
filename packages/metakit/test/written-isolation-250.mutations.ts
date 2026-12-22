@@ -35,7 +35,7 @@ export default [
   one(
     'M-1: the lowered way passes a keyed table no Schema declares',
     'loweredWritten.ts',
-    "  if (isTable(value)) return new Stop<Segment>([], 'a keyed list no Schema above it declares')\n",
+    "  if (claimsTable(value)) return new Stop<Segment>([], 'a keyed list no Schema above it declares')\n",
     '',
   ),
   one(

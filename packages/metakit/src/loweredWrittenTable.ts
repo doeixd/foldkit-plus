@@ -14,7 +14,14 @@
  */
 import { isRefusal } from './loweredRefusal.js'
 import { rowKey } from './loweredKey.js'
-import { isTable, madeByKeyBy, readerOf, readMadeNode, type TableReader } from './loweredTable.js'
+import {
+  claimsTable,
+  isTable,
+  madeByKeyBy,
+  readerOf,
+  readMadeNode,
+  type TableReader,
+} from './loweredTable.js'
 import {
   append,
   descriptorOf,
@@ -81,10 +88,10 @@ const plainRows = (node: unknown, out: Array<unknown>, open: Marks): boolean => 
 
 /** `value` as a table the check reads; undefined where it carries no table's mark, or its parts are not plain data. */
 export const tableRead = (value: unknown): TableRead | undefined => {
-  if (!isTable(value)) return undefined
+  if (!claimsTable(value)) return undefined
   const reader = readerOf(value)
   // A vouched table is frozen whole and of the exact class, so its fields are data.
-  if (reader !== undefined) {
+  if (reader !== undefined && isTable(value)) {
     return {
       keyField: value.keyField,
       rows: () => reader.rows(value),

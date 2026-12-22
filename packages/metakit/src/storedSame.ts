@@ -33,6 +33,7 @@ export const sameStored = (x: unknown, y: unknown): boolean => {
       isHeldList(x) &&
       isHeldList(y) &&
       x.keyField === y.keyField &&
+      x.whole === y.whole && // rows known of a longer list are not that list
       Equal.equals(x.structured?.shape, y.structured?.shape) &&
       sameStored(x.toArray(), y.toArray())
     )

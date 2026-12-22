@@ -115,9 +115,14 @@ const keptLine = (id: string, qty = 1) => entryAt(kept([line(id, qty)]), 0)[2]
 const refuses = (before: unknown, after: unknown): boolean =>
   !written(cartOwners, settled(cartOwners, before), after, []).ok
 
-/** The oracle's answer for a state holding a table, read as a `Keyed` list. */
-const oracleRefuses = (lines: KeyedTable, total = 0): boolean =>
-  Result.isFailure(checkerOf(Cart)({ lines: Keyed.fromTable(lines), total }))
+/** The oracle's answer for a state holding a table: the list of its rows, which holds no key twice. */
+const oracleRefuses = (lines: KeyedTable, total = 0): boolean => {
+  // cast: the tables of these tests hold rows of `Line`, the malformed ones the Schema then refuses
+  const read = Result.try(() =>
+    Keyed.make(Lines, lines.toArray() as ReadonlyArray<ReturnType<typeof line>>),
+  )
+  return Result.isFailure(read) || Result.isFailure(checkerOf(Cart)({ lines: read.success, total }))
+}
 
 /** Rows of 70, so the tree has inner nodes. */
 const many = Array.from({ length: 70 }, (_, i) => line(`id${i}`))

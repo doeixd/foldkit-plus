@@ -24,7 +24,7 @@
  * so a hostile caller or proxy cannot hijack or trigger getters.
  */
 import { effectOption } from './loweredOption.js'
-import { isTable } from './loweredTable.js'
+import { claimsList, isTable, LIST_NOT_MADE_HERE } from './loweredTable.js'
 import { isRefusal, Refusal } from './nodeOps.js'
 import { canonicalizeSet } from './nodeOrder.js'
 import {
@@ -54,8 +54,6 @@ import { holdsLoneSurrogate, wellFormed } from './portable.js'
 
 // Re-export the single canonical well-formed text normalization (never duplicate).
 export { holdsLoneSurrogate, wellFormed, wellFormed as wellFormedText }
-
-const HELD_LIST_ID: unique symbol = Symbol.for('@doeixd/metakit/HeldList') // global: matches nodeOps.HeldListId across module copies without crossing the kernel boundary
 
 /** What a data property holds; undefined where there is no property, or an accessor, which no reader runs. */
 const heldBy = (descriptor: PropertyDescriptor | undefined): unknown =>
@@ -103,8 +101,6 @@ const hasOwnAccessor = (value: object): boolean => {
   }
   return false
 }
-
-const isHeldListValue = (value: object): boolean => isTable(value) || hasOwn(value, HELD_LIST_ID)
 
 const ctorLabel = (value: object): string => {
   const proto: object | null = protoOf(value)
@@ -246,7 +242,8 @@ const objectOf = (value: object, at: string, read: Read): unknown => {
     for (const item of value) append(items, item)
     return setOf(items, read)
   }
-  if (isHeldListValue(value)) return heldListOf(value, at, read)
+  if (isTable(value)) return heldListOf(value, at, read)
+  if (claimsList(value)) return unsupported(at, LIST_NOT_MADE_HERE)
 
   // Allowed atomic Effect / host data types (L2 table in design doc):
   // Date, RegExp, DateTime.Utc (not Zoned), Duration, BigDecimal.

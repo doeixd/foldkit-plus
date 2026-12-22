@@ -1,11 +1,13 @@
 /** The closed set of primitive operators, refusals, operator descriptors and the foreign table. */
 import { Data, Option, type Schema, type SchemaAST } from 'effect'
+import { claimsList, LIST_NOT_MADE_HERE } from './loweredTable.js'
 import type { Node } from './nodeTree.js'
 import { NAN_REFUSED, NUL_REFUSED } from './portable.js'
 import type { OpProperties } from './properties.js'
 import type { RefusalReason } from './refusalReasons.js'
 
 // Where a step reads it: one answer, which the lowered runtime holds too.
+export { HeldListId } from './loweredTable.js'
 export { wellFormed } from './portable.js'
 
 /** The closed set of 51 primitive operators. */
@@ -87,8 +89,6 @@ export const readable = (value: unknown): unknown =>
 /** Shared symbol carrying `rec.make` field hold metadata (`HoldPlan`, canonical descriptor, and keyed info). */
 export const FieldHoldKey: unique symbol = Symbol.for('metakit/Rec.keyedHold') // global: compile, nodeKey, artifact, and rec.make all read the same hold metadata
 
-export const HeldListId: unique symbol = Symbol.for('@doeixd/metakit/HeldList') // global: a list held by one copy of the package is read by another only through this shared key
-
 let refused!: (value: unknown) => value is Refusal // state: the brand check, set once by the class's static block
 
 export class Refusal extends Data.TaggedError('Refusal')<{
@@ -125,11 +125,13 @@ export const isRefusal = (value: unknown): value is Refusal => refused(value)
 
 /** The refusal of an operand that is not of the operator's type. */
 export const illTyped = (at: string, expected: string, value: unknown): Refusal =>
-  new Refusal({
-    reason: 'ill-typed',
-    at,
-    detail: `expected ${expected}, got ${isArray(value) ? 'an array' : typeof value}`,
-  })
+  claimsList(value)
+    ? new Refusal({ reason: 'unsupported', at, detail: LIST_NOT_MADE_HERE })
+    : new Refusal({
+        reason: 'ill-typed',
+        at,
+        detail: `expected ${expected}, got ${isArray(value) ? 'an array' : typeof value}`,
+      })
 
 // Captured here, not from `platform.ts`, which a page reading terms keeps off. A member read may run
 // a getter, so a bundler keeps a bare one on a page that uses none: each is the answer of a pure call.

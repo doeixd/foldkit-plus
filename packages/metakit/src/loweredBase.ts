@@ -163,16 +163,8 @@ const isSet = (value: unknown): value is object =>
 
 export const isSetObject = (value: object): boolean => protoOf(value) === setProto
 
-export const tableRows = (value: unknown): ReadonlyArray<unknown> | undefined => {
-  if (!isTable(value)) return undefined
-  const reader = readerOf(value)
-  if (reader !== undefined) return reader.rows(value)
-  const toArray = (value as { readonly toArray?: unknown }).toArray
-  return typeof toArray === 'function'
-    ? // cast: a keyed table's `toArray` returns its rows
-      (apply(toArray, value, []) as ReadonlyArray<unknown>)
-    : undefined
-}
+export const tableRows = (value: unknown): ReadonlyArray<unknown> | undefined =>
+  isTable(value) ? readerOf(value)?.rows(value) : undefined
 
 /**
  * An Effect data type's own equality (`BigDecimal`, `DateTime`), which the

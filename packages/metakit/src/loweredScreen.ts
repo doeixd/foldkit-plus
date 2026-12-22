@@ -4,7 +4,14 @@
  * apply those screens. A row's key is `loweredKey.ts`'s.
  */
 import { equalMethod, isPlain, isSetObject, tableRows, toOption } from './loweredBase.js'
-import { accessorRefusal, Refusal, unordered, unportable } from './loweredRefusal.js'
+import {
+  accessorRefusal,
+  listNotMadeHere,
+  Refusal,
+  unordered,
+  unportable,
+} from './loweredRefusal.js'
+import { claimsList } from './loweredTable.js'
 import type { EffectOptions } from './loweredCopy.js'
 import { effectOption, optionOf } from './loweredOption.js'
 import type { OptionRead } from './plainOption.js'
@@ -131,6 +138,7 @@ const refusedParts = (
   finite: boolean,
 ): Refusal | undefined => {
   seen.add(value)
+  if (claimsList(value)) return listNotMadeHere(at)
   const option = effectOption(value)
   if (option !== undefined) {
     switch (option.read) {

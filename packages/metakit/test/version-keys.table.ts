@@ -203,6 +203,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The mark that leaves a key out is a local symbol: no stored form can hold it, and every step answers as before.',
       },
+      {
+        version: '13',
+        hash: '608f8b69fee5c4bdec41d50cdfbfc4b72c7e79ed08737773ed94d9bffd165cd7',
+        unchanged:
+          'a value is a keyed list only where this copy of the package made it (`loweredTable.ts`): a list made here is read, stored, hashed and answered as it was, and a value that only carries the mark is refused, where it was read by what it said of itself',
+      },
     ],
   },
   {
@@ -687,6 +693,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Outside data is copied once by takeWire before a decoder reads it, so what a decoder, the evidence store and a history runner refuse changed; no obligation, solver encoding or verdict did. A proof kept before is read as absent, since it carries no key and no hash, and is worked out again',
       },
+      {
+        version: '+prove@9 1',
+        hash: 'c7d313ec48419bfa035a78e9337612bbe448dbe02eab47f570d54a3222476cf6',
+        unchanged:
+          'a value is a keyed list only where this copy of the package made it (`loweredTable.ts`): a list made here is read, stored, hashed and answered as it was, and a value that only carries the mark is refused, where it was read by what it said of itself',
+      },
     ],
   },
   {
@@ -1027,6 +1039,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '21f9ec13fafd1396543e666fc3532f7fcb4a86c4ca743ce8bd9364d60fbfa0e8',
         unchanged: 'The text of one refusal; every answer is the same.',
       },
+      {
+        version: '2,4,2,3,2 metakit/lowered@6 metakit/lowered-structured@2 4',
+        hash: '2b213183d1538bf42fe98a76b60c2a45139ef42911ecc7e5d766bb8433bb94e7',
+        unchanged:
+          'a value is a keyed list only where this copy of the package made it (`loweredTable.ts`): a list made here is read, stored, hashed and answered as it was, and a value that only carries the mark is refused, where it was read by what it said of itself',
+      },
     ],
   },
   {
@@ -1362,6 +1380,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a literal written into DDL (`inlineLiteral`) is read as a bound one is, a lone surrogate as U+FFFD: no kept statement holds one, since a `CHECK` is written from a Schema whose text SQL already reads so',
       },
+      {
+        version: '2,2,2 4',
+        hash: '1e9799fb7ea807f6ead5b25dff9aa7f7f223a5e40aa3fcd3753a19c15fa44f56',
+        unchanged:
+          'a value is a keyed list only where this copy of the package made it (`loweredTable.ts`): a list made here is read, stored, hashed and answered as it was, and a value that only carries the mark is refused, where it was read by what it said of itself',
+      },
     ],
   },
   {
@@ -1516,6 +1540,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '1,1,1 1 1,1 1',
         hash: '6f0ad9aa1d9d2ee33b768cd7d74660ae75c3fb06b83785c309d1e08eb4fb1f5d',
         unchanged: 'The text of one refusal; every answer is the same.',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: '6482957d3c2715c43d848cf0a206955eb09369a2ce1d3596b42017680e88e9ac',
+        unchanged:
+          'a value is a keyed list only where this copy of the package made it (`loweredTable.ts`): a list made here is read, stored, hashed and answered as it was, and a value that only carries the mark is refused, where it was read by what it said of itself',
       },
     ],
   },
@@ -1790,6 +1820,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '33509b5a792b28b12acc1a7f050065528ab4ff65e7219196f6f5b6a531b5040a',
         unchanged:
           'a claim`s cases are counted for each of its parts (`comparedCases.ts`), and evidence is issued only for a claim so counted: what a check of an operation or a write reports, which no kept answer reads; the pairs reader`s version moved with it',
+      },
+      {
+        version: '2',
+        hash: '917577d11e5e4f1988fe41686b7737bf460732510b8dfea52796feeb978f524b',
+        unchanged:
+          'a value is a keyed list only where this copy of the package made it (`loweredTable.ts`): a list made here is read, stored, hashed and answered as it was, and a value that only carries the mark is refused, where it was read by what it said of itself',
       },
     ],
   },

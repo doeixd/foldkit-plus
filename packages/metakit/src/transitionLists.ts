@@ -1,7 +1,8 @@
 /** Ways of writing a list held in the state. */
 import { Option, SchemaAST } from 'effect'
 import type { Keyed } from './keyedList.js'
-import { HeldListId, unheld } from './nodeText.js'
+import { claimsTable } from './loweredTable.js'
+import { unheld } from './nodeText.js'
 import { declaredFieldOf } from './fieldSelector.js'
 import * as Node from './node.js'
 import {
@@ -73,7 +74,7 @@ const elementNodes = (
   element === null ||
   typeof element !== 'object' ||
   Array.isArray(element) ||
-  HeldListId in element
+  claimsTable(element) // a list this copy did not make is refused by name
     ? { whole: toNode(unheld(element)) }
     : {
         fields: Object.entries(element as Record<string, unknown>).map(

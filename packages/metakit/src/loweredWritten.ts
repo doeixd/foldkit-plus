@@ -28,7 +28,7 @@ import {
 } from './loweredPlaces.js'
 import { at as fieldAt, type Origin, type Segment, type Why } from './loweredBase.js'
 import { Refusal } from './loweredRefusal.js'
-import { isTable } from './loweredTable.js'
+import { claimsTable } from './loweredTable.js'
 import { copiedOption, dataAt, field, formAt, index, passes } from './loweredWrittenCheck.js'
 import { copying, type Copying, isObject, ours, standsAsGiven, isStop, Stop } from './stateCopy.js'
 import {
@@ -256,7 +256,7 @@ export type Copied =
  */
 const spineOf = (at: ReadonlyArray<string>, value: unknown, from = 0): unknown => {
   if (from >= at.length || !isObject(value) || ours.has(value)) return value
-  if (isTable(value)) return new Stop<Segment>([], 'a keyed list no Schema above it declares')
+  if (claimsTable(value)) return new Stop<Segment>([], 'a keyed list no Schema above it declares')
   const list = isArray(value)
   const out: object = list ? [] : {}
   const keys = ownKeys(value)

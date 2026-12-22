@@ -18,6 +18,8 @@ import { positionAst } from './wholeCheckPath.js'
 
 /** What the copy reads of the list module, handed over where the module registers it (it imports this one). */
 interface ListModule {
+  /** Whether the list's class built `value`, from whatever parts: its private brand, which no data carries. */
+  readonly isBuilt: (value: unknown) => value is Keyed<unknown>
   readonly isKeyed: (value: unknown) => value is Keyed<unknown>
   readonly keyedFromRows: (
     keyField: string,
@@ -32,7 +34,7 @@ interface ListModule {
 }
 
 /** The copy of a keyed list, by the list module's own functions. */
-export const keyedCopyBy = ({ isKeyed, keyedFromRows, rowKey }: ListModule): KindCopy => {
+export const keyedCopyBy = ({ isBuilt, isKeyed, keyedFromRows, rowKey }: ListModule): KindCopy => {
   // The table's own reading of its rows, captured when the list module registers this copy.
   const tableRows = KeyedTable.prototype.toArray
   /**
@@ -50,7 +52,7 @@ export const keyedCopyBy = ({ isKeyed, keyedFromRows, rowKey }: ListModule): Kin
     copy: Copy<Nodes>,
     state: Copying,
   ): unknown => {
-    if (!isKeyed(value)) return new Stop<Segment>([], 'a keyed list this package did not make')
+    if (!isBuilt(value)) return new Stop<Segment>([], 'a keyed list this package did not make')
     const reader = readerOf(value)
     // A list the table module vouches for is read by its reader; any other by the table's private state, which a proxy lacks.
     let rows: () => ReadonlyArray<unknown>

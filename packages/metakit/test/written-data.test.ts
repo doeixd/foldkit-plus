@@ -84,9 +84,7 @@ describe('a row read by a getter cannot change a row the check read (row 233, H2
     })
     expect(probe.runs).toBe(0)
     expect(b.qty).toBe(1)
-    expect(Result.isFailure(checkerOf(Cart)({ lines: Keyed.fromTable(forged), total: 0 }))).toBe(
-      true,
-    )
+    expect(() => Keyed.fromTable(forged)).toThrow('did not make')
     expect(probe.runs).toBe(0)
   })
 

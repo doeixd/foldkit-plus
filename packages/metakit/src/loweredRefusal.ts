@@ -5,6 +5,7 @@
  * of them.
  */
 import type { Why } from './loweredBase.js'
+import { claimsList, LIST_NOT_MADE_HERE } from './loweredTable.js'
 import { freeze, isArray } from './platform.js'
 import { NAN_REFUSED, NUL_REFUSED } from './portable.js'
 import type { RefusalReason } from './refusalReasons.js'
@@ -42,7 +43,13 @@ const kind = (value: unknown): string => (isArray(value) ? 'an array' : typeof v
 
 /** The refusal of an operand that is not of the operator's type. */
 export const ill = (at: string, expected: string, value: unknown): Refusal =>
-  new Refusal('ill-typed', at, `expected ${expected}, got ${kind(value)}`)
+  claimsList(value)
+    ? listNotMadeHere(at)
+    : new Refusal('ill-typed', at, `expected ${expected}, got ${kind(value)}`)
+
+/** The refusal of a value that claims to be a keyed list, none of which is read. */
+export const listNotMadeHere = (at: string): Refusal =>
+  new Refusal('unsupported', at, LIST_NOT_MADE_HERE)
 
 export const unportable = (at: string): Refusal => new Refusal('unportable', at, NUL_REFUSED)
 

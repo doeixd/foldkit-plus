@@ -35,7 +35,7 @@ import {
   tableReader,
   vouchIfMade,
 } from './keyedTable.js'
-import { setTableBuilder, type TableReader } from './loweredTable.js'
+import { isTable, LIST_NOT_MADE_HERE, setTableBuilder, type TableReader } from './loweredTable.js'
 import { keyedCopyBy } from './keyedCopy.js'
 import { kindCopiers } from './stateCopyNodes.js'
 import { pinOf, type Pin } from './keyedPin.js'
@@ -329,8 +329,9 @@ export class Keyed<out Row, out K extends string = string, out Q = unknown>
   }
 }
 
-/** Whether `value` is a `Keyed` list this module made: by its private brand, never `instanceof`. */
-export const isKeyed = (value: unknown): value is Keyed<unknown> => keyedBrand(value)
+/** Whether `value` is a `Keyed` list this module made from parts it made: by its private brand and the record of made tables, never `instanceof`. */
+export const isKeyed = (value: unknown): value is Keyed<unknown> =>
+  keyedBrand(value) && isTable(value)
 
 /**
  * The rows `list` holds that `earlier` did not (the same object under the
@@ -385,12 +386,15 @@ export const keyedFromRows = <Row, K extends string, Q = unknown>(
 /**
  * The `Keyed` list of a page's table (`@doeixd/metakit/lowered`), sharing
  * its index and rows: O(1), and the table itself where it is one already.
+ * Throws where this copy of the package did not make `table`.
  */
-export const fromTable = <Row, K extends string>(table: KeyedTable<Row, K>): Keyed<Row, K> =>
-  isKeyed(table)
+export const fromTable = <Row, K extends string>(table: KeyedTable<Row, K>): Keyed<Row, K> => {
+  if (!isTable(table)) throw new Error(`[metakit] refused ${LIST_NOT_MADE_HERE}`)
+  return isKeyed(table)
     ? // cast: a `Keyed` is the list of its own rows by its own field
       (table as Keyed<Row, K>)
     : new Keyed(table.keyField, table.index, table.tree, table.structured)
+}
 
 /** The key field the Schema `Arr.keyed` declared names. */
 const keyOfSchema = <K extends string>(
@@ -508,4 +512,7 @@ export const toArray = <Row>(list: Keyed<Row>): ReadonlyArray<Row> => list.toArr
 // A check copies a keyed list by its module's own reading of it, and calls its methods, which no
 // holder may replace; nor may a holder change the class it reaches as `constructor`.
 freeze(Keyed) // at load
-kindCopiers.set(freeze(Keyed.prototype), keyedCopyBy({ isKeyed, keyedFromRows, rowKey })) // at load
+kindCopiers.set(
+  freeze(Keyed.prototype),
+  keyedCopyBy({ isBuilt: keyedBrand, isKeyed, keyedFromRows, rowKey }),
+) // at load

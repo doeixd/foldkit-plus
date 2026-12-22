@@ -1,18 +1,36 @@
 /**
- * The mark every keyed table (`keyedTable.ts`) carries, so a reader that
- * keeps none of the table's code still knows one, and the tables this copy of
- * the package vouches for, with the functions that read them: the lowered
- * whole check (`loweredWritten.ts`) asks both of a page that holds no keyed
- * list. It imports only the platform's functions captured at load.
+ * What makes a value a keyed list: the record of the tables this copy of the
+ * package made (`readerOf`), with the functions that read them, so a reader
+ * that keeps none of the table's code still knows one. The two marks a table
+ * may carry only claim it: decoded data can spell them, so a value that
+ * carries one and is not on the record (`claimsList`) is refused, and nothing
+ * it holds is taken for a list's. It imports only the platform's functions
+ * captured at load.
  */
 import type { KeyedTable } from './keyedTable.js'
 import { facts, hasOwn, marks } from './platform.js'
 
 export const TableId: unique symbol = /* @__PURE__ */ Symbol.for('@doeixd/metakit/KeyedTable') // global, at load: a table made by one copy of the package is read by another only through this shared key
 
-/** Whether `value` is a keyed table, of this copy of the package or another. */
-export const isTable = (value: unknown): value is KeyedTable =>
-  typeof value === 'object' && value !== null && hasOwn(value, TableId)
+export const HeldListId: unique symbol = /* @__PURE__ */ Symbol.for('@doeixd/metakit/HeldList') // global, at load: the mark of the interpreter's own list (`Keyed`); it proves nothing (`isTable`)
+
+/** Whether `value` is a keyed table this copy of the package made. */
+export const isTable = (value: unknown): value is KeyedTable => readerOf(value) !== undefined
+
+/** Whether `value` carries a keyed list's mark: a table this copy made, or a value that only claims to be one. */
+export const claimsTable = (value: unknown): value is object =>
+  typeof value === 'object' &&
+  value !== null &&
+  (hasOwn(value, TableId) || hasOwn(value, HeldListId))
+
+/** Whether `value` carries a keyed list's mark though this copy did not make it: decoded data, a copy of a list, or another copy's list. */
+export const claimsList = (value: unknown): boolean => claimsTable(value) && !isTable(value)
+
+/**
+ * Why a value that claims to be a keyed list is refused: data that carries the mark, a copy of a
+ * list, or one from a second installed copy of the package. It never shows the value, which may be a sender's.
+ */
+export const LIST_NOT_MADE_HERE = 'a keyed list this copy of MetaKit did not make'
 
 /**
  * How a check reads a table this copy of the package made: by the table

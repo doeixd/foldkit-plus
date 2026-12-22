@@ -62,8 +62,8 @@ export default [
     edits: [
       {
         file: '../src/keyedList.ts',
-        find: 'kindCopiers.set(freeze(Keyed.prototype),',
-        replace: 'kindCopiers.set(Keyed.prototype,',
+        find: 'freeze(Keyed.prototype),\n  keyedCopyBy(',
+        replace: 'Keyed.prototype,\n  keyedCopyBy(',
       },
     ],
     tests: cases,

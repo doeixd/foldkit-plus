@@ -9,9 +9,11 @@ import {
   unportable,
   wellFormed,
 } from './nodeOps.js'
+import { claimsList, isTable, LIST_NOT_MADE_HERE } from './loweredTable.js'
 import { canonicalizeSet } from './nodeOrder.js'
 import { opened } from './openedOption.js'
 import { isPlainObject } from './plain.js'
+import { hasOwn } from './platform.js'
 import { type OptionRead, plainOption } from './plainOption.js'
 import { hasNul } from './portable.js'
 
@@ -24,8 +26,9 @@ interface ReadableHeldList {
   readonly at: (index: number) => Option.Option<unknown>
 }
 
+// cast: a table with this mark is a `Keyed`, which has the members `ReadableHeldList` names
 const isReadableHeldList = (value: unknown): value is ReadableHeldList =>
-  typeof value === 'object' && value !== null && HeldListId in value
+  isTable(value) && hasOwn(value, HeldListId)
 
 /**
  * `value` with every held list (a `Keyed`) in it as the array of its rows, which is how a reader
@@ -35,11 +38,7 @@ const isReadableHeldList = (value: unknown): value is ReadableHeldList =>
 export const unheld = (value: unknown, ancestors: ReadonlySet<object> = new Set()): unknown => {
   if (typeof value !== 'object' || value === null || ancestors.has(value)) return value
   const inside = new Set(ancestors).add(value)
-  if (HeldListId in value) {
-    // cast: a held list has the `toArray` that `HeldListId` promises (`ReadableHeldList`)
-    const rows = (value as unknown as { readonly toArray: () => ReadonlyArray<unknown> }).toArray()
-    return rows.map(row => unheld(row, inside))
-  }
+  if (isReadableHeldList(value)) return value.toArray().map(row => unheld(row, inside))
   const isArray = Array.isArray(value)
   const prototype: unknown = Object.getPrototypeOf(value)
   if (
@@ -381,6 +380,9 @@ const refusedParts = (
           detail: 'an Option whose tag or value is an accessor, which no reader runs',
         })
     }
+  }
+  if (claimsList(value)) {
+    return new Refusal({ reason: 'unsupported', at, detail: LIST_NOT_MADE_HERE })
   }
   const rows = isReadableHeldList(value) ? value.toArray() : value
   if (rows instanceof Set || Array.isArray(rows)) {
