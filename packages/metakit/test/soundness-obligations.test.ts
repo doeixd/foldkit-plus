@@ -268,7 +268,7 @@ describe('High 2: a transform refuses obligations it did not get from a sealed t
   it('Machine.make refuses an arm whose obligations are not sealed, and one spread by hand', () => {
     for (const forge of [...Object.values(forgeries), (source: Source): Source => ({ ...source })])
       expect(() => Machine.make({ state: Loose, transitions: { Set: forge(loaded) } })).toThrow(
-        /not one MetaKit built/,
+        /not one this copy of MetaKit built/,
       )
   })
 })

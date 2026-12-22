@@ -652,6 +652,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the plan a stored state is held by is frozen where it is made (row 301): every write is held as it was',
       },
+      {
+        version: '+prove@9 1',
+        hash: '67e2e8cbfe3c7bb2a257970bf0a6dff6ede4913f421dd01cd206b9d017e8620d',
+        unchanged: 'The text of one refusal; every answer is the same.',
+      },
     ],
   },
   {
@@ -983,6 +988,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a reader asks one private record whether this copy made the term it is given (`term.ts`, `made.ts`) and refuses any other: a term made here is read, lowered, hashed and answered as it was, and an answer kept under a node`s key is the answer for that node',
       },
+      {
+        version: '2,4,2,3,2 metakit/lowered@6 metakit/lowered-structured@2 4',
+        hash: '21f9ec13fafd1396543e666fc3532f7fcb4a86c4ca743ce8bd9364d60fbfa0e8',
+        unchanged: 'The text of one refusal; every answer is the same.',
+      },
     ],
   },
   {
@@ -1301,6 +1311,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a reader asks one private record whether this copy made the term it is given (`term.ts`, `made.ts`) and refuses any other: a term made here is read, lowered, hashed and answered as it was, and an answer kept under a node`s key is the answer for that node',
       },
+      {
+        version: '2,2,2 4',
+        hash: '88e23390b139f2a089f4efc5f37a21e1eb8c1764bc159a0b3c3f56e4342c8345',
+        unchanged: 'The text of one refusal; every answer is the same.',
+      },
     ],
   },
   {
@@ -1450,6 +1465,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'e9348007db01018bae9754437676f124ff44d9e64fb2789ce602998cd34a3cbf',
         unchanged:
           'a reader asks one private record whether this copy made the term it is given (`term.ts`, `made.ts`) and refuses any other: a term made here is read, lowered, hashed and answered as it was, and an answer kept under a node`s key is the answer for that node',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: '6f0ad9aa1d9d2ee33b768cd7d74660ae75c3fb06b83785c309d1e08eb4fb1f5d',
+        unchanged: 'The text of one refusal; every answer is the same.',
       },
     ],
   },
@@ -1713,6 +1733,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '66538cdbe414255c0de6a55f3d189d63673f246e2e4e60fadb1e175c34c6525a',
         unchanged:
           'a reader asks one private record whether this copy made the term it is given (`term.ts`, `made.ts`) and refuses any other: a term made here is read, lowered, hashed and answered as it was, and an answer kept under a node`s key is the answer for that node',
+      },
+      {
+        version: '2',
+        hash: '3f5abbc16ab6d899bd81b9dc3970f5a28ce636f49203f675eda5de8f635c5277',
+        unchanged: 'The text of one refusal; every answer is the same.',
       },
     ],
   },

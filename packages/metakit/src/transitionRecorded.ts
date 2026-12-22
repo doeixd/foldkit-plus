@@ -228,7 +228,7 @@ export const dutiesOf = (write: object): Option.Option<WriteDuties> => {
 }
 
 const FORGED =
-  'must come from a MetaKit Transition or transform, and these were built or changed outside one'
+  'must come from a Transition or transform of this copy of MetaKit, and these were built or changed outside one; if you changed nothing, install one version of @doeixd/metakit and load every entry from one build'
 
 /** The recorded admission of `keeps`, refused unless this module sealed it; the empty one where a caller gives no `keeps`. */
 export const authenticRecorded = (

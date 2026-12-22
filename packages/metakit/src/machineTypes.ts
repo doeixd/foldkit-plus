@@ -266,10 +266,10 @@ export const withStateSchema = <State>(
   stateSchema: Schema.Codec<State, unknown, unknown, unknown>,
 ): AnyTransition<State> => {
   if (!isTransition(arm)) {
-    // A copy or a carrier a caller wrote: left as it is, its step would keep no machine Schema.
+    // A copy or a carrier a caller wrote, or another copy of MetaKit's: left as it is, its step would keep no machine Schema.
     if ('keeps' in arm) {
       throw new Error(
-        '[metakit] Machine: an arm holds the checks of a transition and is not one MetaKit built; pass a changed copy through Transition.assemble',
+        '[metakit] Machine: an arm holds the checks of a transition and is not one this copy of MetaKit built. Pass a changed copy through Transition.assemble; if you changed nothing, install one version of @doeixd/metakit and load every entry from one build',
       )
     }
     return arm
