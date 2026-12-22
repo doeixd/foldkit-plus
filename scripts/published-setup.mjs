@@ -47,6 +47,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { notOneCopy } from './pnpm-copies.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 
@@ -407,13 +408,8 @@ const pnpmSteps = (name, project, top, adapters) => {
     // own install resolved after the pins moved past it.
     const lock = readFileSync(join(top, 'pnpm-lock.yaml'), 'utf8')
     for (const each of single) {
-      const versions = new Set(
-        [...lock.matchAll(new RegExp(`^  '?${each}@([^('\\s]+?)(?=[('\\s]|:$)`, 'gm'))].map(
-          found => found[1],
-        ),
-      )
-      if (versions.size !== 1)
-        fail(`${name}: after ${command} pnpm holds ${each} ${[...versions].join(', ')}`)
+      const problem = notOneCopy(lock, each)
+      if (problem !== undefined) fail(`${name}: after ${command} pnpm holds ${problem}`)
     }
     console.log(`published-setup: ${name}: ${command}`)
   }
