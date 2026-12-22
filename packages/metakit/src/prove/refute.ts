@@ -12,12 +12,12 @@ import * as Verdict from '../verdict.js'
 import { snapshotProofRequest } from './evidence.js'
 import { partitionFacts } from './facts.js'
 import {
-  DEFAULT_TIMEOUT_MS,
   Solver,
   SolverAnswer,
   z3Backend,
   type Proof,
   type SolverUnavailableError,
+  timeoutOf,
 } from './solve.js'
 import { holdsOf, valid } from './witness.js'
 
@@ -52,7 +52,7 @@ const admitsNothing = (
         slices,
         given: [...rulesOfSlices(slices), ...given, ...assumedNodes],
         goals: [Node.Lit({ value: false })],
-        timeoutMs: options?.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+        timeoutMs: timeoutOf(options),
         spentMs,
         perRow,
         ...(wholeSlots.length === 0 ? {} : { wholeSlots }),
@@ -127,7 +127,7 @@ export const refute = (
         slices,
         given: [...rulesOfSlices(slices), ...given, ...assumedNodes],
         goals,
-        timeoutMs: options?.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+        timeoutMs: timeoutOf(options),
         spentMs,
         perRow,
         ...(wholeSlots.length === 0 ? {} : { wholeSlots }),

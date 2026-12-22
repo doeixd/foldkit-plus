@@ -5,6 +5,7 @@
  */
 import { Effect, Match, Option } from 'effect'
 import { entryHash, entryKey, literalSize } from './artifactEntry.js'
+import { resolveLimits } from './artifactLimits.js'
 import {
   ArtifactLimitError,
   UnsupportedNodeError,
@@ -14,7 +15,7 @@ import {
   type PortableLiteral,
   type PortableOpRef,
 } from './artifactSchema.js'
-import { checkArity, checkCaseLabels, copyLiteral, resolveLimits } from './artifactWire.js'
+import { checkArity, checkCaseLabels, copyLiteral } from './artifactWire.js'
 import { canonical, type Digest, type Hashable, Unhashable } from './hash.js'
 import * as Node from './node.js'
 import { ownerOf } from './nodeTree.js'

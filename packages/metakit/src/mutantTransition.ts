@@ -7,6 +7,7 @@
  * validation failures as `InvalidMutant`.
  */
 import { Option } from 'effect'
+import { givenBound } from './givenBound.js'
 import * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import { kindOf } from './ops/kind.js'
@@ -116,10 +117,10 @@ export const mutantsOfTransition = <State, Input, Emit, Supplied, InputServices>
   options?: MutantGenerateOptions,
 ): MutantSet<Transition<State, Input, Emit, Supplied, InputServices>> => {
   const transition = authentic(original)
-  const maxMutants = Math.max(0, options?.maxMutants ?? DEFAULT_EXPR_MAX_MUTANTS)
+  const maxMutants = givenBound('maxMutants', options?.maxMutants ?? DEFAULT_EXPR_MAX_MUTANTS)
   const generationLimit = Math.max(maxMutants, GENERATION_CEILING)
   const seed = options?.seed ?? DEFAULT_SAMPLE_SEED
-  const maxDepth = Math.max(0, options?.maxDepth ?? DEFAULT_MAX_DEPTH)
+  const maxDepth = options?.maxDepth ?? DEFAULT_MAX_DEPTH
   const includeEnsures = options?.includeEnsures ?? true
   const kindSet = options?.kinds === undefined ? undefined : new Set<MutantKind>(options.kinds)
   const allowed = (kind: MutantKind): boolean => kindSet === undefined || kindSet.has(kind)

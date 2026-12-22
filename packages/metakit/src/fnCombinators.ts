@@ -4,6 +4,7 @@
  * scoped obligations of the functions it combines.
  */
 import { Option, Schema } from 'effect'
+import { givenBound } from './givenBound.js'
 import { buildFn, compose } from './fnBuild.js'
 import { make } from './fnSpec.js'
 import {
@@ -305,7 +306,10 @@ export const iterate = <K extends string, S extends SchemaOf>(
   if (!Number.isInteger(n) || n < 0) {
     throw new Error(`[metakit/fn] Fn.iterate requires a non-negative integer count, got ${n}`)
   }
-  const maxNodes = options?.maxNodes ?? DEFAULT_MAX_EXPANSION_NODES
+  const maxNodes = givenBound(
+    'Fn.iterate maxNodes',
+    options?.maxNodes ?? DEFAULT_MAX_EXPANSION_NODES,
+  )
   const keys = Object.keys(f.params)
   if (keys.length !== 1) {
     throw new Error(

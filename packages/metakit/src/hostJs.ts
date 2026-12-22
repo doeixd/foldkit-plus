@@ -4,7 +4,7 @@
  * backed by a sealed `targetTable` support matrix and wired to `hostedLaw`.
  */
 import { Context, Effect, Layer, Match, Option, Result, type Schema } from 'effect'
-import { DEFAULT_LIMITS, type ArtifactLimits } from './artifactLimits.js'
+import { resolveLimits, type ArtifactLimits } from './artifactLimits.js'
 import type { ArtifactDecodeError, ArtifactEntry, ArtifactLimitError } from './artifactSchema.js'
 import { checkArity, checkCaseLabels, copyLiteral } from './artifactWire.js'
 import { coreOps, isCoreOpId, wrap } from './build.js'
@@ -109,12 +109,6 @@ interface JsHost extends Host<PortableBundle> {
   readonly checkExpr: (expr: Expr<never, unknown>) => ReadinessReport
 }
 
-const resolveLimits = (p: ReadinessProfile, o?: Partial<ArtifactLimits>): ArtifactLimits => ({
-  maxDepth: o?.maxDepth ?? p.limits.maxDepth ?? DEFAULT_LIMITS.maxDepth,
-  maxNodes: o?.maxNodes ?? p.limits.maxNodes ?? DEFAULT_LIMITS.maxNodes,
-  maxStringLength: o?.maxStringLength ?? p.limits.maxStringLength ?? DEFAULT_LIMITS.maxStringLength,
-})
-
 /** Build the sealed core-operator table for `profile` (`Row.lower` for admitted ops, `Row.refuse` for others). */
 export const buildJsHostTable = (
   profile: ReadinessProfile = safeIntK3,
@@ -144,7 +138,7 @@ export const jsHostSupportReport = (
     tableIdentity: tableIdentity(table),
     nodes: Object.freeze([...profile.nodes]),
     writes: SUPPORTED_WRITES,
-    limits: Object.freeze(resolveLimits(profile, options?.limits)),
+    limits: Object.freeze(resolveLimits(options?.limits, profile.limits)),
   })
 }
 
@@ -446,7 +440,7 @@ const admitAndRun = (
 export const jsHost = (options?: JsHostOptions): JsHost => {
   const hostId = options?.id ?? DEFAULT_HOST_ID
   const profile = options?.profile ?? safeIntK3
-  const limits = resolveLimits(profile, options?.limits)
+  const limits = resolveLimits(options?.limits, profile.limits)
   const table = buildJsHostTable(profile)
   const matrix = supportMatrix(table)
   const supportedOps = matrix.supported.map(opId => coreOps[opId])

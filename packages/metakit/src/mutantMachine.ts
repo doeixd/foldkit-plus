@@ -6,6 +6,7 @@
  * non-enumerable `PLACED_CHILDREN` descriptors without mutating frozen objects,
  * and checks `oneWriter` invariants on machines with placed children.
  */
+import { givenBound } from './givenBound.js'
 import type * as History from './history.js'
 import { oneWriter, placementsOf } from './machineMake.js'
 import { memberName } from './member.js'
@@ -54,7 +55,7 @@ export const mutantsOfMachine = <M extends History.AnyMachine>(
     readonly arms?: ReadonlyArray<NoInfer<History.ArmOf<M>>>
   },
 ): MutantSet<M> => {
-  const maxMutants = Math.max(0, options?.maxMutants ?? DEFAULT_MACHINE_MAX_MUTANTS)
+  const maxMutants = givenBound('maxMutants', options?.maxMutants ?? DEFAULT_MACHINE_MAX_MUTANTS)
   const seed = options?.seed ?? DEFAULT_SAMPLE_SEED
   const selectedTags: ReadonlyArray<string> =
     options?.arms === undefined

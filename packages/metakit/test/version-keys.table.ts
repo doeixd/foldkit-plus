@@ -845,6 +845,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a throw while a state is read is refused, and a carried place is found by one walk; both only where no Schema binds the root, which no stored or printed step has',
       },
+      {
+        version: '+prove@10 1',
+        hash: 'f26ab7b6dc59b93af3929f6990cbb2e39503f077ce3ac45f982f7b9aa75b7b7d',
+        unchanged:
+          'a timeout and the limits a caller gives are asked whether they bound anything; a proof under a finite timeout is keyed and found as before, and only a finished proof is kept',
+      },
     ],
   },
   {
@@ -1678,6 +1684,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a throw while a state is read is refused, and a carried place is found by one walk; both only where no Schema binds the root, which no stored or printed step has',
       },
+      {
+        version: '2,2,2 5',
+        hash: '5d76097a4f30eb66981fa4a72c1460f1f37624f8dec9311db55c53fccd3fe713',
+        unchanged:
+          'the limits a caller gives are asked whether they bound anything; no pass reads one, and the SQL is as before',
+      },
     ],
   },
   {
@@ -2245,6 +2257,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a throw while a state is read is refused, and a carried place is found by one walk; both only where no Schema binds the root, which no stored or printed step has',
       },
+      {
+        version: '2',
+        hash: '0a5b384a1a677af870834ad613f6bdcaa59068335d2a3df6cb7e7cf66d0ff897',
+        unchanged:
+          'the limits a caller gives are asked whether they bound anything; the checks written are as before',
+      },
     ],
   },
   {
@@ -2474,6 +2492,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'A batch is copied once, in hostBatchTake.ts, and its version is read first; an id that holds half a character and an index of -0 are refused. Every batch the encoder wrote reads as before',
       },
+      {
+        version: '1',
+        hash: '191f49052f1c0889f54729371f19d041705feb6570bbc59debd71629e646f02a',
+        unchanged:
+          'the limits a caller gives are asked whether they bound anything, and Infinity is no check of a length; the text of a batch is as before',
+      },
     ],
   },
   {
@@ -2537,6 +2561,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a table is walked by a loop and not a recursion; the order, the keys and the hashes it gives are the same',
       },
+      {
+        version: '4',
+        hash: 'c3638d3c087931b4fe7ee93aef5e9c9ab473f8d64a8621bb28bbb163adb13c8b',
+        unchanged:
+          'the limits a caller gives are asked whether they bound anything; the hashed text is as before',
+      },
     ],
   },
   {
@@ -2571,6 +2601,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
           'fingerprintOf moved here from bundleDecode.ts, and the encoder asks checkBundle; transitionBundleHash and every hash are the same',
       },
       { version: '7 2', hash: '8d02c3129ec7d267717875f9afde0f0744de93c21024cd24057fa64eb805b52d' },
+      {
+        version: '7 2',
+        hash: '54c52aaf3d72cb414a431e67bd5608c1a87055a5d275bde0fc622423dd2e58ca',
+        unchanged:
+          'the limits a caller gives are asked whether they bound anything; the hashed text is as before',
+      },
     ],
   },
   {

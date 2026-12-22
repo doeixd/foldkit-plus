@@ -35,10 +35,10 @@ import { schemaDirection } from './schemaDirection.js'
 import { refute } from './refute.js'
 import {
   beforeSolver,
-  DEFAULT_TIMEOUT_MS,
   remainingBudget,
   type Proof,
   type SolverUnavailableError,
+  timeoutOf,
 } from './solve.js'
 import { proveTransition } from './transition.js'
 import { at, holdsOf } from './witness.js'
@@ -129,7 +129,7 @@ export const proveImplements = <State, Input, Emit, Supplied, EmitDeclared exten
   const options = snapshotProofRequest(rawOptions)
   return Effect.gen(function* () {
     const startedAt = Date.now()
-    const totalMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS
+    const totalMs = timeoutOf(options)
     const leftMs = (): number => remainingBudget(totalMs, startedAt, Date.now())
     const budgetExhausted = (): Proof =>
       Verdict.Unknown(

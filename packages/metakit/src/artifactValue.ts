@@ -1,8 +1,8 @@
 /** `Artifact.decodeValue`: a value of the caller's own Schema, from outside. */
 import { Effect, Schema } from 'effect'
-import type { ArtifactLimits } from './artifactLimits.js'
+import { resolveLimits, type ArtifactLimits } from './artifactLimits.js'
 import { ArtifactDecodeError, type ArtifactLimitError } from './artifactSchema.js'
-import { resolveLimits, wireRefused } from './artifactWire.js'
+import { wireRefused } from './artifactWire.js'
 import { openTaken, takeWire } from './wireTake.js'
 
 /** Options for `decodeValue`. */

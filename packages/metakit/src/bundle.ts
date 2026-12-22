@@ -9,6 +9,7 @@
 import { Effect, Match, Option, Result, Schema, type SchemaAST } from 'effect'
 import { hashTable } from './artifactCalls.js'
 import { tableHashes } from './artifactEntry.js'
+import { resolveLimits } from './artifactLimits.js'
 import { jsonOf, type NodeTable } from './artifactTable.js'
 import {
   ArtifactDecodeError,
@@ -159,15 +160,18 @@ export const snapshotBundleOptions = <Shape extends Readonly<Record<string, Sche
       maxNodes: rawLimits.maxNodes,
       maxStringLength: rawLimits.maxStringLength,
     })
-    const profile: ReadinessProfile = Object.freeze({
+    const named = Object.freeze({
       _tag: rawProfile._tag,
       id: rawProfile.id,
       operators: Object.freeze([...rawProfile.operators]),
       nodes: Object.freeze([...rawProfile.nodes]),
-      limits,
     })
-    // cast: `env` holds the exact own enumerable keys and Schema values read from `rawEnv`.
-    return Effect.succeed({ env: env as Shape, profile })
+    // Checked as the Effect runs: a limit that bounds nothing is a defect, not an unreadable option.
+    return Effect.sync(() => ({
+      // cast: `env` holds the exact own enumerable keys and Schema values read from `rawEnv`.
+      env: env as Shape,
+      profile: Object.freeze({ ...named, limits: Object.freeze(resolveLimits(limits)) }),
+    }))
   } catch {
     return Effect.fail(
       new ArtifactDecodeError({ phase: 'schema', path: '$', detail: 'unreadable decode options' }),

@@ -9,6 +9,7 @@
  * construction time and rebuilds `reproducer` from the scrubbed JSON values.
  */
 import { Duration, Effect, Match, Option, Schema } from 'effect'
+import { givenMillis } from './givenBound.js'
 import type * as Fn from './fn.js'
 import * as History from './history.js'
 import type { AnyRef } from './kitRef.js'
@@ -85,10 +86,13 @@ export interface VerifyReport extends BaseVerifyReport {
 }
 
 const makeBudgetState = (options: VerifyOptions | undefined): VerifyBudgetState => {
-  const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS
-  const totalTimeoutMs = options?.totalTimeoutMs ?? DEFAULT_TOTAL_TIMEOUT_MS
+  const timeoutMs = givenMillis('timeoutMs', options?.timeoutMs ?? DEFAULT_TIMEOUT_MS)
+  const totalTimeoutMs = givenMillis(
+    'totalTimeoutMs',
+    options?.totalTimeoutMs ?? DEFAULT_TOTAL_TIMEOUT_MS,
+  )
   const effectivePerCheck = Math.max(1, Math.min(timeoutMs, totalTimeoutMs))
-  const deadline = Date.now() + Math.max(0, totalTimeoutMs)
+  const deadline = Date.now() + totalTimeoutMs
   const state: VerifyBudgetState = {
     timedOut: false,
     nextTimeout: () => {

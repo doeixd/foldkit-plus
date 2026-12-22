@@ -222,6 +222,33 @@ describe('Prove.fn with an EvidenceStore', () => {
     expect(asked.count).toBe(2)
   })
 
+  // Under a fractional time and none at all too: JSON, which the key is written as, has no Infinity.
+  it.each([
+    ['Prove.fn', (timeoutMs: number) => Prove.fn(clampOf(10), { timeoutMs }), 1],
+    ['Prove.machine', (timeoutMs: number) => Prove.machine(counterOf(), { timeoutMs }), 3],
+  ])('%s gives a kept proof back under its own timeout alone', async (_name, prove, goals) => {
+    const { asked, layer } = solverOf(unsat)
+    const counts = await Effect.runPromise(
+      Effect.gen(function* () {
+        const store = yield* Artifact.EvidenceStore
+        const seen: Array<readonly [asked: number, kept: number]> = []
+        for (const timeoutMs of [Infinity, 9_000.5, 10_000, Infinity, 9_000.5, 10_000]) {
+          yield* prove(timeoutMs)
+          seen.push([asked.count / goals, (yield* store.size) / goals])
+        }
+        return seen
+      }).pipe(Effect.provide(Layer.merge(layer, Artifact.EvidenceStore.layerMemory))),
+    )
+    expect(counts).toEqual([
+      [1, 1],
+      [2, 2],
+      [3, 3],
+      [3, 3],
+      [3, 3],
+      [3, 3],
+    ])
+  })
+
   it('never reuses an Unknown', async () => {
     const { asked, layer } = solverOf(undecided('timeout'))
     const [cold, warm] = await Effect.runPromise(

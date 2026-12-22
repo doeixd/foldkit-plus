@@ -5,6 +5,7 @@
  * evaluation refutes, nor that no environment keeps one evaluation keeps.
  */
 import { Effect, Option, Result, Schema } from 'effect'
+import { givenBound } from './givenBound.js'
 import { coreOps, evalNode } from './build.js'
 import {
   cases,
@@ -305,7 +306,7 @@ export const checkOpLowerings = async (
   options: LoweringOptions,
 ): Promise<LoweringReport> => {
   const seed = options.seed ?? 1
-  const cap = options.samples ?? 24
+  const cap = givenBound('samples', options.samples ?? 24)
   const drawn = shuffled(cases(op), seed).map(c => ({ c, concrete: evalNode(c.call, c.env) }))
   const checks = tally(op.id)
 

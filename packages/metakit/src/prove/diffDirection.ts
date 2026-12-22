@@ -8,6 +8,7 @@
  * Lives in `@doeixd/metakit/prove` so `@doeixd/metakit/tooling` stays Z3-free.
  */
 import { Effect, Match, Option, Schema } from 'effect'
+import { givenMillis } from '../givenBound.js'
 import type { EncodeError } from '../artifactSchema.js'
 import { wrap } from '../build.js'
 import type { Unhashable } from '../hash.js'
@@ -35,7 +36,7 @@ import {
 } from './diffDirectionKinds.js'
 import { type ChangeDirection, direction } from './direction.js'
 import { schemaDirection } from './schemaDirection.js'
-import { DEFAULT_TIMEOUT_MS, type SolverUnavailableError } from './solve.js'
+import { timeoutOf, type SolverUnavailableError } from './solve.js'
 
 const DEFAULT_TOTAL_TIMEOUT_MS = 60_000
 
@@ -67,9 +68,12 @@ export interface DiffDirectionReport {
 }
 
 const makeBudget = (options: DiffDirectionOptions | undefined): DirectionBudget => {
-  const totalTimeoutMs = options?.totalTimeoutMs ?? DEFAULT_TOTAL_TIMEOUT_MS
-  const perCheck = Math.max(1, Math.min(options?.timeoutMs ?? DEFAULT_TIMEOUT_MS, totalTimeoutMs))
-  const deadline = Date.now() + Math.max(0, totalTimeoutMs)
+  const totalTimeoutMs = givenMillis(
+    'totalTimeoutMs',
+    options?.totalTimeoutMs ?? DEFAULT_TOTAL_TIMEOUT_MS,
+  )
+  const perCheck = Math.max(1, Math.min(timeoutOf(options), totalTimeoutMs))
+  const deadline = Date.now() + totalTimeoutMs
   const nextOpts = (): Option.Option<DiffDirectionOptions> => {
     const remaining = deadline - Date.now()
     if (remaining <= 0) return Option.none()

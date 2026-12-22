@@ -180,6 +180,7 @@ export const roles = {
   'footprintWrites.ts': 'value',
   // Where a term `For` expanded came from: documentation the builder writes beside the term.
   'forOrigin.ts': 'value',
+  'givenBound.ts': 'shared',
   'graph.ts': 'reader',
   'graph/match.ts': 'reader',
   'graph/projection.ts': 'reader',

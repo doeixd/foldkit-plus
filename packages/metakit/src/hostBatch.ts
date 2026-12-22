@@ -1,7 +1,6 @@
 /** Versioned host batch protocol and in-process reference `Host`. */
 import { Data, Effect, Match, Option, Result, Schema } from 'effect'
-import type { ArtifactLimits } from './artifactLimits.js'
-import { resolveLimits } from './artifactWire.js'
+import { resolveLimits, type ArtifactLimits } from './artifactLimits.js'
 import { boundBatchJson, MIN_META_STRING, withBatchBounds } from './hostBatchTake.js'
 import { wireValueSchema } from './hostWire.js'
 import { dispatched, type MessageWhy } from './loweredStep.js'
@@ -23,7 +22,9 @@ const S = Schema
 const obj = S.Struct
 const lit = S.Literal
 const arr = S.Array
-const maxLen = S.isMaxLength
+/** At most `max` long; no check where there is no limit, which `isMaxLength` cannot say. */
+const maxLen = (max: number) =>
+  max === Infinity ? S.makeFilter<{ readonly length: number }>(() => true) : S.isMaxLength(max)
 const STRICT_DECODE = { onExcessProperty: 'error' as const }
 const NonNegativeIndex = S.Int.check(
   S.isGreaterThanOrEqualTo(0),
@@ -231,33 +232,39 @@ export const decodeBatchRequest = <P, E = P>(
   raw: unknown,
   limits?: Partial<ArtifactLimits>,
 ): Effect.Effect<BatchRequest<P>, HostTransportError> =>
-  mapTransport(S.decodeUnknownEffect(BatchRequestSchema(program, limits))(raw, STRICT_DECODE))
+  Effect.suspend(() =>
+    mapTransport(S.decodeUnknownEffect(BatchRequestSchema(program, limits))(raw, STRICT_DECODE)),
+  )
 
 /** Encode a `BatchRequest` strictly into bounded JSON wire data. */
 export const encodeBatchRequest = <P, E = P>(
   program: Schema.Codec<P, E>,
   request: BatchRequest<P>,
   limits?: Partial<ArtifactLimits>,
-): Effect.Effect<unknown, HostTransportError> => {
-  const l = resolveLimits(limits)
-  return encodeBounded(BatchRequestSchema(program, l), request, l)
-}
+): Effect.Effect<unknown, HostTransportError> =>
+  Effect.suspend(() => {
+    const l = resolveLimits(limits)
+    return encodeBounded(BatchRequestSchema(program, l), request, l)
+  })
 
 /** Decode a `BatchResponse` strictly. Answer ids may repeat here: `hostedLaw` reports each that does. */
 export const decodeBatchResponse = (
   raw: unknown,
   limits?: Partial<ArtifactLimits>,
 ): Effect.Effect<BatchResponse, HostTransportError> =>
-  mapTransport(S.decodeUnknownEffect(batchResponseSchema(limits))(raw, STRICT_DECODE))
+  Effect.suspend(() =>
+    mapTransport(S.decodeUnknownEffect(batchResponseSchema(limits))(raw, STRICT_DECODE)),
+  )
 
 /** Encode a `BatchResponse` strictly into bounded JSON wire data. */
 export const encodeBatchResponse = (
   response: BatchResponse,
   limits?: Partial<ArtifactLimits>,
-): Effect.Effect<unknown, HostTransportError> => {
-  const l = resolveLimits(limits)
-  return encodeBounded(batchResponseSchema(l), response, l)
-}
+): Effect.Effect<unknown, HostTransportError> =>
+  Effect.suspend(() => {
+    const l = resolveLimits(limits)
+    return encodeBounded(batchResponseSchema(l), response, l)
+  })
 
 /** A host that executes a batch of calls against one program. */
 export interface Host<P> {

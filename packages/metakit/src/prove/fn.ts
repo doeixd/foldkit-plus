@@ -23,7 +23,7 @@ import { shapeOf } from './shape.js'
 import { snapshotProofRequest, throughStore, type ProofRequest } from './evidence.js'
 import { factAssumptionsKey, prefixFact } from './facts.js'
 import { refute } from './refute.js'
-import { DEFAULT_TIMEOUT_MS, type Proof, type SolverUnavailableError } from './solve.js'
+import { timeoutKeyOf, type Proof, type SolverUnavailableError } from './solve.js'
 import { copyFits, neverTaken, refuseUnfollowable, writtenFits } from './transition.js'
 import { at, holdsOf } from './witness.js'
 
@@ -58,13 +58,13 @@ export const proveFn = <P extends ParamSchemas, R>(
   rawOptions?: ProveOptions,
 ): Effect.Effect<Proof, SolverUnavailableError> => {
   const options = snapshotProofRequest(rawOptions)
-  return Effect.map(
-    throughStore(
+  return Effect.gen(function* () {
+    const { value } = yield* throughStore(
       {
         contract: Effect.map(fnHashes(fn), ({ contract }) => contract),
         schema: Option.none(),
         ...(options?.front === undefined ? {} : { front: options.front }),
-        assumptions: { timeoutMs: options?.timeoutMs ?? DEFAULT_TIMEOUT_MS },
+        assumptions: { timeoutMs: timeoutKeyOf(options) },
         ...(options?.facts === undefined || options.facts.length === 0
           ? {}
           : { factAssumptions: factAssumptionsKey(options.facts) }),
@@ -72,9 +72,9 @@ export const proveFn = <P extends ParamSchemas, R>(
       Effect.suspend(() => proveFnNow(fn, options)),
       identity,
       identity,
-    ),
-    ({ value }) => value,
-  )
+    )
+    return value
+  })
 }
 
 const proveFnNow = <P extends ParamSchemas, R>(

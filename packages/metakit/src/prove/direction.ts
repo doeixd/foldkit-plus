@@ -20,12 +20,7 @@ import { snapshotProofRequest } from './evidence.js'
 import { frontFact } from './facts.js'
 import { frontPipelines, fronted } from './frontPipelines.js'
 import { refute } from './refute.js'
-import {
-  beforeSolver,
-  DEFAULT_TIMEOUT_MS,
-  type Proof,
-  type SolverUnavailableError,
-} from './solve.js'
+import { beforeSolver, type Proof, type SolverUnavailableError, timeoutOf } from './solve.js'
 import { holdsOf } from './witness.js'
 
 /** Five-way direction of change between a `before` and `after` predicate or Schema. */
@@ -206,7 +201,7 @@ export function direction(
 ): Effect.Effect<ChangeDirection, SolverUnavailableError> {
   return Effect.gen(function* () {
     const slices = toSlices(schemaOrShape)
-    const totalMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS
+    const totalMs = timeoutOf(options)
     const startedAt = Date.now()
     const forwardBudget = Math.max(1, Math.floor(totalMs / 2))
     const forward = yield* impliesSlices(slices, before, after, {

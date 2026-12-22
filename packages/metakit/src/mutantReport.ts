@@ -7,6 +7,7 @@
  * supports opt-in prover refutation and equivalence proving.
  */
 import { Effect, Match, Option, Result, type Schema } from 'effect'
+import { givenBound, givenMillis } from './givenBound.js'
 import type * as Expr from './expr.js'
 import * as History from './history.js'
 import { evalNode } from './ops/eval.js'
@@ -38,6 +39,19 @@ import { mutantsOfTransition } from './mutantTransition.js'
 
 const DEFAULT_TIMEOUT_MS = 2_000
 const DEFAULT_MAX_PROOFS = 64
+
+/** The proofs a report may still ask for, and how long each may take. */
+interface ProofBudget {
+  used: number
+  readonly max: number
+  readonly timeoutMs: number
+}
+
+const proofBudgetOf = (prove: MutantProveOptions | undefined): ProofBudget => ({
+  used: 0,
+  max: givenBound('prove.maxProofs', prove?.maxProofs ?? DEFAULT_MAX_PROOFS),
+  timeoutMs: givenMillis('prove.timeoutMs', prove?.timeoutMs ?? DEFAULT_TIMEOUT_MS),
+})
 
 /** A history paired with an optional human-readable label. */
 export interface NamedHistory<M extends History.AnyMachine> {
@@ -119,11 +133,11 @@ const proveSurvivingTransition = <State, Input, Emit, Supplied, M extends Histor
   arm: Option.Option<string>,
   label: string,
   prove: MutantProveOptions,
-  budget: { used: number; readonly max: number },
+  budget: ProofBudget,
 ): Effect.Effect<Option.Option<MutantStatus<M>>, never> =>
   Effect.gen(function* () {
     const proveOpts = {
-      timeoutMs: prove.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      timeoutMs: budget.timeoutMs,
       ...(prove.front === undefined ? {} : { front: prove.front }),
     }
     if ((prove.refuteInvalidTransitions ?? true) && budget.used < budget.max) {
@@ -179,9 +193,7 @@ export const checkExprMutants = <S extends Schema.Top, A>(
     const baseline: MutantBaseline = { ok: true, failedIndices: [], warnings }
     const origAnswers = options.envs.map(env => evalNode(expr.node, env))
 
-    const maxProofs = options.prove?.maxProofs ?? DEFAULT_MAX_PROOFS
-    const timeoutMs = options.prove?.timeoutMs ?? DEFAULT_TIMEOUT_MS
-    let proofsUsed = 0
+    const proofBudget = proofBudgetOf(options.prove)
     const entries: Array<MutantEntry<Expr.Expr<S['Type'], A>>> = []
 
     for (const m of generated.mutants) {
@@ -219,12 +231,12 @@ export const checkExprMutants = <S extends Schema.Top, A>(
         options.prove !== undefined &&
         (options.prove.checkEquivalence ?? true)
       ) {
-        if (proofsUsed >= maxProofs) {
+        if (proofBudget.used >= proofBudget.max) {
           status = Option.some(survivedUnknown('proof budget reached'))
         } else {
-          proofsUsed++
+          proofBudget.used++
           const res = yield* proveExprEquivalent(schema, expr, m.definition, {
-            timeoutMs,
+            timeoutMs: proofBudget.timeoutMs,
             ...(options.prove.front === undefined ? {} : { front: options.prove.front }),
           }).pipe(Effect.result)
           status = Option.some(
@@ -278,7 +290,7 @@ export const checkTransitionMutants = <State, Input, Emit, Supplied>(
     }
 
     const origOutcomes = cases.map(c => runStep(transition, c))
-    const proofBudget = { used: 0, max: options?.prove?.maxProofs ?? DEFAULT_MAX_PROOFS }
+    const proofBudget = proofBudgetOf(options?.prove)
     const entries: Array<MutantEntry<Transition.Transition<State, Input, Emit, Supplied>>> = []
 
     for (const m of generated.mutants) {
@@ -385,7 +397,7 @@ export const checkMachineMutants = <M extends History.AnyMachine, R = never>(
       })
     }
     const baseline: MutantBaseline = { ok: failedIndices.length === 0, failedIndices, warnings }
-    const proofBudget = { used: 0, max: options.prove?.maxProofs ?? DEFAULT_MAX_PROOFS }
+    const proofBudget = proofBudgetOf(options.prove)
     const entries: Array<MutantEntry<M, M>> = []
 
     for (const m of generated.mutants) {

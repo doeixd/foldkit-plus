@@ -64,6 +64,28 @@ export default [
     tests,
   },
   {
+    name: 'a proof under no timeout has no key, and is never kept',
+    edits: [
+      {
+        file: '../src/prove/solve.ts',
+        find: "return timeoutMs === Infinity ? 'none' : timeoutMs",
+        replace: 'return timeoutMs',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a proof under no timeout is kept as one under the default',
+    edits: [
+      {
+        file: '../src/prove/solve.ts',
+        find: "return timeoutMs === Infinity ? 'none' : timeoutMs",
+        replace: 'return timeoutMs === Infinity ? DEFAULT_TIMEOUT_MS : timeoutMs',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'a solver that names no version keeps proofs',
     edits: [
       {

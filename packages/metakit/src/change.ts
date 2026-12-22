@@ -18,6 +18,7 @@
  * a step that was refused.
  */
 import { Effect, Option } from 'effect'
+import { givenBound, givenMillis } from './givenBound.js'
 import { planPair } from './changePlan.js'
 import { stepOf, type Batch, type Budget, type Planning } from './changeStep.js'
 import { partKeys } from './changeRules.js'
@@ -107,6 +108,11 @@ const snapshotBudget = (raw?: Budget): Budget => {
   })
 }
 
+const boundedBudget = ({ questions, millis }: Budget): Budget => ({
+  ...(questions === undefined ? {} : { questions: givenBound('budget.questions', questions) }),
+  ...(millis === undefined ? {} : { millis: givenMillis('budget.millis', millis) }),
+})
+
 /**
  * The plan for every transition in `transitions` against every value in
  * `values` (a record or a tuple of expressions over the state,
@@ -140,7 +146,7 @@ export const plans = <const V extends Values, T extends Planning<NoInfer<StateOf
       for (const key of partKeys(node)) counted.set(key, (counted.get(key) ?? 0) + 1)
     const batch: Batch<R> = {
       decide,
-      budget,
+      budget: boundedBudget(budget),
       shared: new Set(Array.from(counted).flatMap(([key, n]) => (n > 1 ? [key] : []))),
       questions: 0,
       millis: 0,

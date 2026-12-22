@@ -7,6 +7,7 @@
  * and `maxDepth` bounds.
  */
 import { Option } from 'effect'
+import { givenBound } from './givenBound.js'
 import type * as Expr from './expr.js'
 import * as Node from './node.js'
 import { addOp, mulOp, subOp } from './ops/arith.js'
@@ -304,10 +305,10 @@ export const mutantsOfNode = (
   root: Node.Node,
   options?: NodeMutateOptions,
 ): MutantSet<Node.Node> => {
-  const maxMutants = Math.max(0, options?.maxMutants ?? DEFAULT_EXPR_MAX_MUTANTS)
+  const maxMutants = givenBound('maxMutants', options?.maxMutants ?? DEFAULT_EXPR_MAX_MUTANTS)
   const generationLimit = Math.max(maxMutants, GENERATION_CEILING)
   const seed = options?.seed ?? DEFAULT_SAMPLE_SEED
-  const maxDepth = Math.max(0, options?.maxDepth ?? DEFAULT_MAX_DEPTH)
+  const maxDepth = givenBound('maxDepth', options?.maxDepth ?? DEFAULT_MAX_DEPTH)
   const kindSet = options?.kinds === undefined ? undefined : new Set<MutantKind>(options.kinds)
   const allowed = (kind: MutantKind): boolean => kindSet === undefined || kindSet.has(kind)
   const wrapLocation = options?.wrapLocation ?? (nodePath => MutantLocation.Expr({ nodePath }))

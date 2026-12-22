@@ -7,19 +7,12 @@ import {
   ArtifactDecodeError,
   ArtifactLimitError,
   CODEC_VERSION,
-  DEFAULT_LIMITS,
   UnsupportedNodeError,
   type ArtifactLimits,
   type PortableLiteral,
 } from './artifactSchema.js'
 import { isPlainObject } from './plain.js'
 import { describeRefusal, takeWire, type Taken, type WireRefusal } from './wireTake.js'
-
-export const resolveLimits = (limits?: Partial<ArtifactLimits>): ArtifactLimits => ({
-  maxDepth: limits?.maxDepth ?? DEFAULT_LIMITS.maxDepth,
-  maxNodes: limits?.maxNodes ?? DEFAULT_LIMITS.maxNodes,
-  maxStringLength: limits?.maxStringLength ?? DEFAULT_LIMITS.maxStringLength,
-})
 
 const LIMIT_KINDS = { maxDepth: 'depth', maxValues: 'nodes', maxString: 'string' } as const
 

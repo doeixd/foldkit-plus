@@ -1,5 +1,6 @@
 import { Option, Record, Result, SchemaAST } from 'effect'
 import type { Schema } from 'effect'
+import { givenBound } from './givenBound.js'
 import type { Fn, ParamSchemas, UnstatedGuard } from './fn.js'
 import { runChecked } from './fnRun.js'
 import * as Node from './node.js'
@@ -366,8 +367,11 @@ export const expandDerived = <Env, A>(
       },
     ]),
   )
+  const maxNodes = givenBound(
+    'Operation.expandDerived maxNodes',
+    options?.maxNodes ?? DEFAULT_MAX_DERIVED_NODES,
+  )
   if (byKey.size === 0) return expr
-  const maxNodes = options?.maxNodes ?? DEFAULT_MAX_DERIVED_NODES
   let budget = 0
 
   const expandNode = (node: Node.Node, active: ReadonlySet<string>): Node.Node => {

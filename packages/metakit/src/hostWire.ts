@@ -11,7 +11,7 @@ import {
   SchemaIssue,
   SchemaTransformation,
 } from 'effect'
-import { type ArtifactLimits, DEFAULT_LIMITS } from './artifactLimits.js'
+import { type ArtifactLimits, resolveLimits } from './artifactLimits.js'
 import { isPlainRecord } from './transitionObserveSchema.js'
 import { describeRefusal, openTaken, takeWire } from './wireTake.js'
 
@@ -43,12 +43,6 @@ const CANONICAL_BIGINT = /^-?(0|[1-9]\d*)$/
 const ok = Result.succeed
 const fail = Result.fail
 const malformed = (name: string) => fail(`malformed metakit/${name} sentinel`)
-
-const resolveLimits = (limits?: Partial<ArtifactLimits>): ArtifactLimits => ({
-  maxDepth: limits?.maxDepth ?? DEFAULT_LIMITS.maxDepth,
-  maxNodes: limits?.maxNodes ?? DEFAULT_LIMITS.maxNodes,
-  maxStringLength: limits?.maxStringLength ?? DEFAULT_LIMITS.maxStringLength,
-})
 
 interface Budget {
   readonly limits: ArtifactLimits

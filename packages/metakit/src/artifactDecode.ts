@@ -41,14 +41,9 @@ import {
   type ArtifactEntry,
   type ArtifactError,
 } from './artifactSchema.js'
+import { resolveLimits } from './artifactLimits.js'
 import { emptyRegistry } from './artifactRegistry.js'
-import {
-  takeArtifact,
-  checkArity,
-  checkCaseLabels,
-  copyLiteral,
-  resolveLimits,
-} from './artifactWire.js'
+import { takeArtifact, checkArity, checkCaseLabels, copyLiteral } from './artifactWire.js'
 import { openTaken } from './wireTake.js'
 import {
   arrayElementAst,

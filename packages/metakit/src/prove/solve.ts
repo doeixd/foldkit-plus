@@ -11,6 +11,7 @@ import {
   type Scope,
 } from 'effect'
 import type { Solver as Z3Solver } from 'z3-solver'
+import { givenMillis } from '../givenBound.js'
 import type * as Node from '../node.js'
 import type { Slice } from '../abstract/check.js'
 import { withinTime } from '../abstract/readers.js'
@@ -33,7 +34,22 @@ export class SolverUnavailableError extends Data.TaggedError('SolverUnavailableE
   }
 }
 
-export const DEFAULT_TIMEOUT_MS = 10_000
+const DEFAULT_TIMEOUT_MS = 10_000
+
+/** The milliseconds a proof under `options` may take. */
+export const timeoutOf = (options: { readonly timeoutMs?: number } | undefined): number =>
+  givenMillis('timeoutMs', options?.timeoutMs ?? DEFAULT_TIMEOUT_MS)
+
+/**
+ * `timeoutOf` as a kept proof's key names it, so one kept under one time is not given back under
+ * another. A key holds no `Infinity`, which has no form in JSON: no timeout is the word `none`.
+ */
+export const timeoutKeyOf = (
+  options: { readonly timeoutMs?: number } | undefined,
+): number | 'none' => {
+  const timeoutMs = timeoutOf(options)
+  return timeoutMs === Infinity ? 'none' : timeoutMs
+}
 // Z3's floating-point theory can run far past what a proof is worth, so a goal over a finite real field is cut to this whatever `timeoutMs` asks; the verdict's reason says so.
 const FP_TIMEOUT_MS = 2_000
 
@@ -45,8 +61,10 @@ export const remainingBudget = (budgetMs: number, startedAt: number, now: number
 // by itself and reports why; the bound is for when it does not. Z3 overran a 10% margin of half
 // a second under a loaded test run.
 const Z3_MARGIN_MS = 1_000
+// Z3 reads its timeout as an unsigned 32-bit integer, whose largest value is no timeout.
+const Z3_NO_TIMEOUT = 0xffff_ffff
 const z3Timeout = (leftMs: number): number =>
-  Math.max(1, Math.round(leftMs - Math.min(Z3_MARGIN_MS, leftMs / 5)))
+  Math.min(Z3_NO_TIMEOUT, Math.max(1, Math.ceil(leftMs - Math.min(Z3_MARGIN_MS, leftMs / 5))))
 
 const budgetReason = (ms: number, capped: boolean): string =>
   `z3 gave up after ${ms}ms${capped ? ' (the most it spends on a floating-point field)' : ''}`
@@ -270,7 +288,7 @@ export const beforeSolver = <A>(
   options: ProveOptions | undefined,
   run: () => A,
 ): Result.Result<{ readonly value: A; readonly spentMs: number }, Proof> => {
-  const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  const timeoutMs = timeoutOf(options)
   const startedAt = Date.now()
   return Option.match(withinTime(timeoutMs, run), {
     onNone: () =>

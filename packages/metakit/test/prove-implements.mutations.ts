@@ -131,7 +131,7 @@ export default [
       {
         file: implementsFile,
         find: 'const leftMs = (): number => remainingBudget(totalMs, startedAt, Date.now())',
-        replace: 'const leftMs = (): number => DEFAULT_TIMEOUT_MS',
+        replace: 'const leftMs = (): number => 10_000',
       },
     ],
     tests,
