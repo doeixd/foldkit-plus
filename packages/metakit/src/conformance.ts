@@ -39,6 +39,7 @@ import {
   type OpReport,
 } from './conformanceSamples.js'
 import * as Verdict from './verdict.js'
+import { nodeOf } from './term.js'
 
 export { checkProperties, type PropertyFailure, type PropertyReport } from './propertyChecks.js'
 export { checkFoldProperties } from './foldChecks.js'
@@ -275,10 +276,11 @@ export const checkResidualizeSoundness = <S extends Schema.Top, A>(
     readonly residual: Outcome<A>
   }
 } => {
+  const node = nodeOf(expr)
   const seed = options?.seed ?? 1
   const arb = Arbitrary.schema(schema)
   const envs = Effect.runSync(Arbitrary.sampleEffect(arb, { count: options?.samples ?? 60, seed }))
-  const judged = Option.exists(kindOf(expr.node), kind => kind === 'boolean')
+  const judged = Option.exists(kindOf(node), kind => kind === 'boolean')
   const claim = claimOf<'residual' | 'judge'>(judged ? ['residual', 'judge'] : ['residual'])
   if (judged) claim.excuse(1, 'the judge decided none of the environments')
   const differs = (mismatch: {
@@ -293,7 +295,7 @@ export const checkResidualizeSoundness = <S extends Schema.Top, A>(
     claim.compared(0)
     if (!sameOutcome(full, residual)) return differs({ env, full, residual })
     if (!judged) continue
-    const v = judgeNode(expr.node, partial)
+    const v = judgeNode(node, partial)
     if (Verdict.isUnknown(v)) continue
     claim.compared(1)
     const holds = Result.isSuccess(full) && full.success === true

@@ -900,6 +900,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The rules and facts of one slice are put under it by `Node.inSlice`, with the forms `Node.prefix` gave them by default; a sum over patched rows reads its list as the patch does; `checkForms` takes the receiver`s form alone; a place a Suspend gives is read as what it gives. No encoding changed, and a lifted term, or one over a suspended Schema, has another hash',
       },
+      {
+        version: '+prove@10 1',
+        hash: 'de5b0656eb3ec920c2d15cf7c479636d49931a8debd22b23180b724dbf594d54',
+        unchanged:
+          'a reader that was given a term reads its node only where this copy made the term (`nodeOf`), and throws for any other value: a term made here is read, prepared and answered as it was',
+      },
     ],
   },
   {
@@ -2696,6 +2702,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '2df1888b7bfaec4fcb7ee36289374e7f94a784ccbacf7113091d94edb4db5774',
         unchanged:
           'the text predicates moved onto one leaf (`portable.ts`, #899): each reader refuses a NUL and reads a lone surrogate as U+FFFD where it did, in the same words, so no stored answer changes',
+      },
+      {
+        version: 'metakit/safe-int-k3@1',
+        hash: '26f61657ef4320c855f898741720bacad11144b53ca3b30344161c9d8f282bf3',
+        unchanged:
+          'a reader that was given a term reads its node only where this copy made the term (`nodeOf`), and throws for any other value: a term made here is read, prepared and answered as it was',
       },
     ],
   },

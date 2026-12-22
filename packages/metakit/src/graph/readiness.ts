@@ -20,6 +20,7 @@ import { columnNames, PARAMETER_LIMIT } from '../sqlRender.js'
 import { atPiece } from '../sqlSource.js'
 import { defaultColumn } from '../sqlText.js'
 import { minimizePaths } from './match.js'
+import { nodeOf } from '../term.js'
 
 const pathKey = (segments: ReadonlyArray<string>): string => JSON.stringify(segments)
 
@@ -344,6 +345,7 @@ export const queryReadiness = <Env, A>(
     ) => Result.Result<unknown, LowerUnsupportedError>
   },
 ): QueryReadiness<Env, A> => {
+  const node = nodeOf(expr)
   const { rowPrefix = defaultRowPrefix, prepare } = options ?? {}
   // cast: the copy holds the readable parts of the partial environment, itself one
   const partialEnv = Option.getOrElse(readPartial(givenEnv), () => ({})) as NoInfer<
@@ -358,7 +360,7 @@ export const queryReadiness = <Env, A>(
         unsupported: Option.some(
           unsupportedError(
             `the parameter "${symbolEntry[0]}" holds a symbol, which is not a value a column holds`,
-            expr.node,
+            node,
           ),
         ),
         residual: expr,
@@ -370,7 +372,7 @@ export const queryReadiness = <Env, A>(
   if (Option.isNone(reads)) {
     return { ready: false, missing: Option.none(), unsupported: Option.none(), residual }
   }
-  const pathAsts = collectPathAsts(expr.node)
+  const pathAsts = collectPathAsts(node)
   const missing = minimizePaths(
     reads.value.filter(
       segs =>

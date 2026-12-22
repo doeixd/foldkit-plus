@@ -68,4 +68,26 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'term: readiness reads the node of any value',
+    edits: [
+      {
+        file: '../src/languageReadiness.ts',
+        find: 'let root = nodeOf(expr)',
+        replace: 'let root = expr.node',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'term: the check of partial evaluation reads the node of any value',
+    edits: [
+      {
+        file: '../src/conformance.ts',
+        find: 'const node = nodeOf(expr)',
+        replace: 'const node = expr.node',
+      },
+    ],
+    tests,
+  },
 ]

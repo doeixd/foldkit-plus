@@ -17,6 +17,7 @@ import { minimizePaths, pathsOverlap } from './match.js'
 import { checkUnits, projectSchema } from './projection.js'
 import { listOnce, reachable, type Arms, type Sources } from './reachable.js'
 import { contains, project, storagePaths, type Paths, type Segments } from './slice.js'
+import { nodeOf } from '../term.js'
 
 export class PrivateOperand extends Data.TaggedError('PrivateOperand')<{
   readonly arm: string
@@ -192,7 +193,8 @@ export const resume = <S, T extends Arms, P, R extends Rules<S, P>>(
   const permitted: Array<Segments> = []
   const declared: Array<Segments> = []
   for (const { path, rule } of listOnce(givenGrants, 'resume: grants')) {
-    if (path.node.root?.ast !== machine.stateSchema.ast || path.node.root.at.length !== 0)
+    const { root } = nodeOf(path)
+    if (root?.ast !== machine.stateSchema.ast || root.at.length !== 0)
       throw new Error('resume: grant paths from the machine state Schema')
     const at = path.segments
     if (declared.some(other => contains(other, at) || contains(at, other)))
@@ -232,14 +234,14 @@ export const resume = <S, T extends Arms, P, R extends Rules<S, P>>(
       let binding = live.get(id)
       if (binding === undefined) {
         const original = bindings[id]!
-        const before = storage(bindingPaths(original.node))
+        const before = storage(bindingPaths(nodeOf(original)))
         const path = denied(before)
         if (path) return Result.fail(new PrivateOperand({ arm: name, path }))
         // Only complete, authorized units unchanged by every reachable step may become literals.
         const known = project(state, before.filter(fixed))
         // Traces retain paths. Drop their roots and any parent Schema used only
         // to locate a relation slot. A retained list still needs its key Schema.
-        const term = Node.mapPaths(original.node, ({ root: _root, ...path }) =>
+        const term = Node.mapPaths(nodeOf(original), ({ root: _root, ...path }) =>
           Node.Path({
             ...path,
             ast: before.some(unit => contains(unit, path.segments)) ? path.ast : Option.none(),

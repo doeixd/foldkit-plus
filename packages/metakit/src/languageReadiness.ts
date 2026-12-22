@@ -8,6 +8,7 @@ import type { Transition } from './transitionShape.js'
 import type { ForeignLowerings, SqlDialect } from './operationSql.js'
 import type { Expr } from './path.js'
 import { hasNul, holdsLoneSurrogate } from './portable.js'
+import { nodeOf } from './term.js'
 
 /** The node kinds a profile can admit. `Rows` and `Opaque` are outside every profile. */
 export type ProfileNode = 'Lit' | 'Path' | 'Call' | 'If' | 'Match'
@@ -510,7 +511,7 @@ export const readiness = (expr: Expr<never, unknown>, target: ReadinessTarget): 
     })
   }
 
-  let root = expr.node
+  let root = nodeOf(expr)
   if (target._tag === 'sql' && target.front !== undefined) root = Front.run(target.front, root)
   visit(root, '$', 0)
 

@@ -67,7 +67,7 @@ export default [
   edit(
     'reuse a grant from a narrower schema',
     resume,
-    'path.node.root?.ast !== machine.stateSchema.ast',
+    'root?.ast !== machine.stateSchema.ast',
     'false',
     list,
   ),

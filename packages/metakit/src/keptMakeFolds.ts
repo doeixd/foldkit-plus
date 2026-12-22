@@ -15,6 +15,7 @@ import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
 import { KeptTypeId, keptRecord, type KeptVariance } from './keptVariance.js'
 import * as Path from './path.js'
 import type { PathAccessor } from './path.js'
+import { nodeOf } from './term.js'
 
 /** A kept value or collection's outcome: value, refusal, or incomplete. */
 export type KeptOutcome<A> =
@@ -45,7 +46,7 @@ export interface RowTerm<in Row, out Out> {
 }
 
 const termFromExpr = <Row, Out>(expr: Expr.Expr<Row, Out>): RowTerm<Row, Out> => ({
-  node: expr.node,
+  node: nodeOf(expr),
 })
 
 export const termFromBuilder = <S extends Schema.Top, Out>(

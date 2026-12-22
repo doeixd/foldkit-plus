@@ -5,13 +5,18 @@
  * takes a term or a value refuses it by name; a genuine term and an honest value work there.
  */
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
-import { Result, Schema } from 'effect'
+import { Effect, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as MetaKit from '@doeixd/metakit'
 import { Arr, Eq, Expr, Node, Num, Path, Rec, Transition } from '@doeixd/metakit'
 import { call, coreArity, coreOps } from '@doeixd/metakit/build'
 import * as Compile from '@doeixd/metakit/compile'
+import { checkResidualizeSoundness } from '@doeixd/metakit/conformance'
 import * as Drizzle from '@doeixd/metakit/drizzle'
+import { queryReadiness } from '@doeixd/metakit/graph/readiness'
+import * as Interpreter from '@doeixd/metakit/interpreter'
+import * as Kept from '@doeixd/metakit/kept'
+import * as Language from '@doeixd/metakit/language'
 import * as Operation from '@doeixd/metakit/operation'
 import * as Policy from '@doeixd/metakit/policy'
 import * as Sql from '@doeixd/metakit/sql'
@@ -136,6 +141,12 @@ it('refuses a value given where only a term belongs, before any of it is read', 
     () => Expr.lift(Path.root<{ readonly row: typeof Row.Type }>(), claim),
     () => Expr.lift(claim as unknown as Path.Path<unknown, { readonly s: typeof Every.Type }>, s.n),
     () => Compile.expr(claim),
+    () => Effect.runSync(Interpreter.prepare(claim)),
+    () => Language.readiness(claim, { _tag: 'portable' }),
+    () => queryReadiness(claim, {}),
+    // With no environment drawn, so no evaluation refuses it first.
+    () => checkResidualizeSoundness(claim, Schema.Struct({ row: Row }), () => ({}), { samples: 0 }),
+    () => Kept.sum(Row, () => claim as unknown as Expr.Expr<typeof Row.Type, number>),
     () => Path.compose(claim as unknown as Path.Path<unknown, unknown>, Path.root()),
     () => Path.compose(Path.root(), claim as unknown as Path.Path<unknown, unknown>),
     () =>

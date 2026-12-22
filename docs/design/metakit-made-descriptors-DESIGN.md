@@ -104,6 +104,8 @@ A mark is a symbol key on a value. `Symbol.for(name)` gives every copy of the pa
 2. A registered mark that stays may only name a value in a refusal or a tool's output. It never decides how a value is read, which checks run or which function runs.
 3. Where a function on the value is run, or a check is skipped because of it, `made.ts` must hold the value.
 
+In short: **a mark is a claim, and what this copy made is proof.** It holds of every label a value can carry, not of registered symbols alone: Effect's own text keys (`~effect/Option`), which `effectValue.ts` answers for, and a `_tag`. `test/global-marks.test.ts` keeps the table of the registered marks. A new one fails it until it has a row that says why it decides nothing. A decoded value that carries each mark is given to every reader, and must read as it does with a symbol nobody knows, or be refused.
+
 **Who can bring a wrong value.** *Data*: decoded from outside, it can carry a registered symbol but no function and no unregistered symbol. *Code in the page*: it can build any object. Rule 2 stops data. Rule 3 stops code, by accident or on purpose, at the cost of a lookup.
 
 Five places run a function off a value that only a registered mark or nothing vouches for. Each needs a function on the value, so data reaches none of them.
