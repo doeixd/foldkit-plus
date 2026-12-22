@@ -137,7 +137,7 @@ export default [
   mutation(
     'H5: time.addDays omits notFinite refusal screen',
     'ops/time.ts',
-    `  refuses: notFinite('time.addDays'),`,
+    `  refuses: /* @__PURE__ */ notFinite('time.addDays'),`,
     ``,
   ),
   mutation(
@@ -353,10 +353,10 @@ export default [
   mutation(
     'M10: str.endsWithOp omits total: { over: "text" }',
     'ops/str.ts',
-    `  evaluate: textual('str.endsWith', ([text, part]) => text!.endsWith(part!)),
+    `  evaluate: /* @__PURE__ */ textual('str.endsWith', ([text, part]) => text!.endsWith(part!)),
   properties: {},
   total: { over: 'text' },`,
-    `  evaluate: textual('str.endsWith', ([text, part]) => text!.endsWith(part!)),
+    `  evaluate: /* @__PURE__ */ textual('str.endsWith', ([text, part]) => text!.endsWith(part!)),
   properties: {},`,
   ),
   // L2: Address.make normalizes -0

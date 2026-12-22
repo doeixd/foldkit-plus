@@ -90,7 +90,7 @@ export const unionOp: Node.Op<'set.union'> = {
   id: 'set.union',
   returns: 'operand',
   nulls: 'strict',
-  refuses: setRefusal('set.union'),
+  refuses: /* @__PURE__ */ setRefusal('set.union'),
   evaluate: ([rawA, rawB]) => {
     const pair = readPair('set.union', rawA, rawB)
     if (Node.isRefusal(pair)) return pair
@@ -104,7 +104,7 @@ export const intersectOp: Node.Op<'set.intersect'> = {
   id: 'set.intersect',
   returns: 'operand',
   nulls: 'strict',
-  refuses: setRefusal('set.intersect'),
+  refuses: /* @__PURE__ */ setRefusal('set.intersect'),
   evaluate: ([rawA, rawB]) => {
     const pair = readPair('set.intersect', rawA, rawB)
     if (Node.isRefusal(pair)) return pair
@@ -119,7 +119,7 @@ export const differenceOp: Node.Op<'set.difference'> = {
   id: 'set.difference',
   returns: 'operand',
   nulls: 'strict',
-  refuses: setRefusal('set.difference'),
+  refuses: /* @__PURE__ */ setRefusal('set.difference'),
   evaluate: ([rawA, rawB]) => {
     const pair = readPair('set.difference', rawA, rawB)
     if (Node.isRefusal(pair)) return pair

@@ -11,13 +11,13 @@ export default [
   one(
     "an identified filter keeps the author's function",
     'schemaRebuild.ts',
-    '      return identity === undefined ? filter : revive(identity, filter.annotations)\n',
-    '      return filter\n',
+    '      return identity === undefined ? check : revive(identity, check.annotations)\n',
+    '      return check\n',
   ),
   one(
     "a group's checks keep the author's functions",
     'schemaRebuild.ts',
-    'checks.every((each, at) => each === group.checks[at])',
+    'checks.every((each, at) => each === check.checks[at])',
     'true',
   ),
   one(

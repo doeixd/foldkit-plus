@@ -69,7 +69,7 @@ export type Assumption = Data.TaggedEnum<{
   }
 }>
 
-export const Assumption = Data.taggedEnum<Assumption>()
+export const Assumption = /* @__PURE__ */ Data.taggedEnum<Assumption>()
 
 /**
  * What a `FactSource` proves about a `Match` scrutinee `on` against `cases`:
@@ -90,7 +90,7 @@ export type FactMatch = Data.TaggedEnum<{
   }
 }>
 
-export const FactMatch = Data.taggedEnum<FactMatch>()
+export const FactMatch = /* @__PURE__ */ Data.taggedEnum<FactMatch>()
 
 /** A literal value a `FactSource` proves a term always evaluates to (never null or refused). */
 export interface FactConstant {
@@ -157,7 +157,7 @@ export type Applied = Data.TaggedEnum<{
   }
 }>
 
-export const Applied = Data.taggedEnum<Applied>()
+export const Applied = /* @__PURE__ */ Data.taggedEnum<Applied>()
 
 /** Why a subterm left in the residual stayed open. */
 export type LeftAloneReason =

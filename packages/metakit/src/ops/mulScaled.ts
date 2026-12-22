@@ -72,7 +72,7 @@ export const mulScaledOp: Node.Op<'num.mulScaled'> = {
   id: 'num.mulScaled',
   returns: 'number',
   nulls: 'strict',
-  refuses: notFinite('num.mulScaled'),
+  refuses: /* @__PURE__ */ notFinite('num.mulScaled'),
   evaluate,
   // No identity: the unit that leaves a product alone is `10^shift`, which one descriptor cannot name per call.
   properties: {},

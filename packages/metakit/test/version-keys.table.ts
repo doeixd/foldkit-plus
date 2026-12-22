@@ -709,6 +709,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'What a step stores for a null follows evaluation, whose version (14) every kept proof is keyed on; the solver encodings are as they were.',
       },
+      {
+        version: '+prove@9 1',
+        hash: 'b26da7fe6084edafbaa6dbadb100a0c60979ae3429e06613f7d6e61be1f02a68',
+        unchanged:
+          "no answer changes: the standard checks are rebuilt over Effect's own constructors and compared with its revivers, `Match` is a `switch`, and the rest are pure annotations, which are comments",
+      },
     ],
   },
   {
@@ -1061,6 +1067,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'A page holds a written null as the step now does, in the runtime a lowering names; the evaluation version (14) is in the identity of every target, so no lowering kept before is served.',
       },
+      {
+        version: '2,4,2,3,2 metakit/lowered@6 metakit/lowered-structured@2 4',
+        hash: '64d0761a2edeba0baad9ef012fcd8fd5a3d675a414ec5bd266ed8dabb3520e94',
+        unchanged:
+          "no answer changes: the standard checks are rebuilt over Effect's own constructors and compared with its revivers, `Match` is a `switch`, and the rest are pure annotations, which are comments",
+      },
     ],
   },
   {
@@ -1408,6 +1420,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'SQL stores a literal null as it did; a union of several Options is held as evaluation now holds it, whose version (14) is in the identity of every target.',
       },
+      {
+        version: '2,2,2 4',
+        hash: '6760bc0898ec1f0e05927fc75615ec59706a008ac514a4128df6bbedd62d0432',
+        unchanged:
+          "no answer changes: the standard checks are rebuilt over Effect's own constructors and compared with its revivers, `Match` is a `switch`, and the rest are pure annotations, which are comments",
+      },
     ],
   },
   {
@@ -1574,6 +1592,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '3669a1780f793516dac770f38ca024aac7796c01b9d7c31f423a0d11a4fd7379',
         unchanged:
           'The passes rewrite as they did; only the write holds beside the terms changed, which follow evaluation, whose version (14) is in the identity of every target.',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: '1f03dc988556abe5679cbc72db281a136f9dc198d6251bd477a78da6a4f4c62c',
+        unchanged:
+          "no answer changes: the standard checks are rebuilt over Effect's own constructors and compared with its revivers, `Match` is a `switch`, and the rest are pure annotations, which are comments",
       },
     ],
   },
@@ -1860,6 +1884,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'a91ab8c69e35abaaf05bdc66d7a432c579a1f4e89bd3e76d5f12c92c5f57f671',
         unchanged:
           'The write checks are as they were; only the write holds beside them changed, which follow evaluation, whose version (14) is in the identity of every target.',
+      },
+      {
+        version: '2',
+        hash: '73e4292eac787fc14af440d98adbc1bf3cc18fa19fba6cea3cce148cee5f999c',
+        unchanged:
+          "no answer changes: the standard checks are rebuilt over Effect's own constructors and compared with its revivers, `Match` is a `switch`, and the rest are pure annotations, which are comments",
       },
     ],
   },

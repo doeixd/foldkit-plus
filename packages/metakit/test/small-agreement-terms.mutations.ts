@@ -223,7 +223,7 @@ export default [
     edits: [
       {
         file: '../src/ops/arith.ts',
-        find: "  refuses: notFinite('num.add'),",
+        find: "  refuses: /* @__PURE__ */ notFinite('num.add'),",
         replace: '',
       },
     ],

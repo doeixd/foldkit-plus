@@ -39,8 +39,8 @@ export const addOp: Node.Op<'num.add'> = {
   id: 'num.add',
   returns: 'number',
   nulls: 'strict',
-  refuses: notFinite('num.add'),
-  evaluate: arithmetic('num.add', (a, b) => a + b),
+  refuses: /* @__PURE__ */ notFinite('num.add'),
+  evaluate: /* @__PURE__ */ arithmetic('num.add', (a, b) => a + b),
   // The ways of writing (`ops/ways.ts`) and the folds `sum` and `count` derive from this row.
   properties: {
     identity: { value: 0, side: 'both' },
@@ -55,8 +55,8 @@ export const subOp: Node.Op<'num.sub'> = {
   id: 'num.sub',
   returns: 'number',
   nulls: 'strict',
-  refuses: notFinite('num.sub'),
-  evaluate: arithmetic('num.sub', (a, b) => a - b),
+  refuses: /* @__PURE__ */ notFinite('num.sub'),
+  evaluate: /* @__PURE__ */ arithmetic('num.sub', (a, b) => a - b),
   // No `x - x -> 0`: over a null `x` it is null.
   properties: { identity: { value: 0, side: 'right' }, monotone: ['up', 'down'] },
 }
@@ -65,8 +65,8 @@ export const mulOp: Node.Op<'num.mul'> = {
   id: 'num.mul',
   returns: 'number',
   nulls: 'strict',
-  refuses: notFinite('num.mul'),
-  evaluate: arithmetic('num.mul', (a, b) => a * b),
+  refuses: /* @__PURE__ */ notFinite('num.mul'),
+  evaluate: /* @__PURE__ */ arithmetic('num.mul', (a, b) => a * b),
   // No `x * 0 -> 0`: over a null `x` it is null.
   properties: { identity: { value: 1, side: 'both' } },
 }
@@ -75,7 +75,7 @@ export const negOp: Node.Op<'num.neg'> = {
   id: 'num.neg',
   returns: 'number',
   nulls: 'strict',
-  refuses: notFinite('num.neg'),
-  evaluate: arithmetic('num.neg', a => -a),
+  refuses: /* @__PURE__ */ notFinite('num.neg'),
+  evaluate: /* @__PURE__ */ arithmetic('num.neg', a => -a),
   properties: { involution: true, monotone: ['down'] },
 }

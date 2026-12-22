@@ -3,7 +3,7 @@
  * first issue walked down its path to a stored place, and the positions,
  * record keys and keyed rows the oracle's walk reads by Effect's own choice.
  */
-import { Match, Option, SchemaAST, type SchemaIssue } from 'effect'
+import { Option, SchemaAST, type SchemaIssue } from 'effect'
 import { keyedListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
 import { append, find, includes, isArray, max } from './platform.js'
@@ -138,11 +138,25 @@ export const precedes = (a: PropertyKey, b: PropertyKey): boolean => {
 }
 
 /** The part of its node an issue is at: its path's first key; none for an issue at the node itself. */
-const partOf = (issue: SchemaIssue.Issue): PropertyKey | undefined =>
-  Match.value(issue).pipe(
-    Match.tag('Pointer', ({ path }) => path[0]),
-    Match.orElse(() => undefined),
-  )
+const partOf = (issue: SchemaIssue.Issue): PropertyKey | undefined => {
+  switch (issue._tag) {
+    case 'Pointer':
+      return issue.path[0]
+    case 'Composite':
+    case 'Filter':
+    case 'Encoding':
+    case 'AnyOf':
+    case 'OneOf':
+    case 'InvalidType':
+    case 'InvalidValue':
+    case 'MissingKey':
+    case 'UnexpectedKey':
+    case 'Forbidden':
+      return undefined
+    default:
+      return issue satisfies never
+  }
+}
 
 /**
  * Of a node's issues, the one at its least part (`precedes`); the first where

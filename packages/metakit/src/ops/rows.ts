@@ -18,7 +18,7 @@ export type Elements = Data.TaggedEnum<{
   Absent: {}
 }>
 
-export const Elements = Data.taggedEnum<Elements>()
+export const Elements = /* @__PURE__ */ Data.taggedEnum<Elements>()
 
 /** Where a refusal of `rows` is said to arise. */
 export const at = (rows: Node.Rows): string => `rows.${rows.fold.id}`

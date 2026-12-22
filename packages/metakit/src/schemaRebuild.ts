@@ -4,12 +4,12 @@
  * (`schemaInterface.ts`), so every reader keyed by the hash runs the check
  * the identity names, rebuilt here, never the function the author attached:
  * a filter labelled as a check it does not make answers as its label says,
- * as its hash does. Effect's own reviver rebuilds a standard check,
- * MetaKit's constructor its own. A filter with no identity keeps its
- * function. A check whose `id` no reviver here rebuilds is refused, naming
- * it, where its Schema is taken.
+ * as its hash does. Effect's own `Schema.is*` constructors rebuild standard
+ * checks directly, and MetaKit's constructors rebuild its own. A filter with no
+ * identity keeps its function. A check whose `id` no reviver here rebuilds is
+ * refused, naming it, where its Schema is taken.
  */
-import { Match, Result, Schema, SchemaAST, SchemaParser, SchemaRepresentation as R } from 'effect'
+import { Result, Schema, SchemaAST, SchemaParser } from 'effect'
 import { make as idOf } from './domain/id.js'
 import { schema as ordinal } from './domain/ordinal.js'
 import { schema as noNul } from './domain/text.js'
@@ -18,8 +18,22 @@ import { create, facts, protoOf } from './platform.js'
 import { frozen } from './schemaFreeze.js'
 import { priorAt } from './stateCopy.js'
 
-/** A check reviver, its payload erased at this collection's boundary as Effect's `AnyReviver` is. */
-type Reviver = R.CheckReviver<any>
+/** A check reviver, its payload erased at this collection's boundary. */
+interface Reviver<P = any> {
+  readonly id: string
+  readonly payloadSchema: Schema.Decoder<P>
+  readonly revive: (args: {
+    readonly payload: P
+    readonly schemas: ReadonlyArray<Schema.Top>
+    readonly annotations: Schema.Annotations.Filter | undefined
+  }) => SchemaAST.Check<any>
+}
+
+const makeReviver = <P>(
+  id: string,
+  payloadSchema: Schema.Decoder<P>,
+  revive: Reviver<P>['revive'],
+): Reviver => ({ id, payloadSchema, revive })
 
 /**
  * The check a MetaKit constructor adds last to the Schema it builds, which
@@ -40,16 +54,112 @@ const idOfCheck = (check: SchemaAST.Check<any>): string =>
 
 /** A reviver of a check MetaKit makes once, with no payload: that check, under the annotations given. */
 const fixed = (made: SchemaAST.Filter<any>): Reviver =>
-  R.makeReviverFilter(idOfCheck(made), Schema.Null, ({ annotations }) =>
+  makeReviver(idOfCheck(made), Schema.Null, ({ annotations }) =>
     annotations === undefined ? made : made.annotate(annotations),
   )
+
+/** A reviver for an Effect standard check taking no payload (`Schema.Null`). */
+const nullR = (make: (annotations?: Schema.Annotations.Filter) => SchemaAST.Filter<any>): Reviver =>
+  makeReviver(idOfCheck(make()), Schema.Null, ({ annotations }) => make(annotations))
+
+/** Revivers for Effect standard checks taking one named field of a shared value Schema. */
+const fieldGroup = <T>(
+  valueSchema: Schema.Decoder<T>,
+  sample: T,
+  entries: ReadonlyArray<
+    readonly [string, (value: T, annotations?: Schema.Annotations.Filter) => SchemaAST.Filter<any>]
+  >,
+): ReadonlyArray<Reviver> =>
+  entries.map(([field, make]) =>
+    makeReviver(
+      idOfCheck(make(sample)),
+      Schema.Struct({ [field]: valueSchema }),
+      ({ payload, annotations }) => make(payload[field]!, annotations),
+    ),
+  )
+
+const naturalRange = Schema.Struct({ minimum: Schema.Natural, maximum: Schema.Natural })
+
+/** A reviver for an Effect standard check taking `{ minimum, maximum }` natural bounds. */
+const rangeR = (
+  make: (
+    minimum: number,
+    maximum: number,
+    annotations?: Schema.Annotations.Filter,
+  ) => SchemaAST.Filter<any>,
+): Reviver =>
+  makeReviver(idOfCheck(make(0, 0)), naturalRange, ({ payload, annotations }) =>
+    make(payload.minimum, payload.maximum, annotations),
+  )
+
+const optionalTrue = Schema.optional(Schema.Literal(true))
+
+/** A reviver for an Effect `isBetween*` check with optional exclusive flags. */
+const betweenR = <T>(
+  bound: Schema.Decoder<T>,
+  sample: T,
+  make: (
+    options: {
+      readonly minimum: T
+      readonly maximum: T
+      readonly exclusiveMinimum?: boolean | undefined
+      readonly exclusiveMaximum?: boolean | undefined
+    },
+    annotations?: Schema.Annotations.Filter,
+  ) => SchemaAST.Filter<any>,
+): Reviver =>
+  makeReviver(
+    idOfCheck(make({ minimum: sample, maximum: sample })),
+    Schema.Struct({
+      minimum: bound,
+      maximum: bound,
+      exclusiveMinimum: optionalTrue,
+      exclusiveMaximum: optionalTrue,
+    }),
+    ({ payload, annotations }) => make(payload, annotations),
+  )
+
+const patternPayload = Schema.Struct({
+  source: Schema.String,
+  flags: Schema.String,
+}).check(
+  Schema.makeFilter(payload => {
+    try {
+      const regExp = new globalThis.RegExp(payload.source, payload.flags)
+      return regExp.source === payload.source && regExp.flags === payload.flags
+    } catch {
+      return false
+    }
+  }),
+)
+
+const patternReviver: Reviver = makeReviver(
+  idOfCheck(Schema.isPattern(/(?:)/)),
+  patternPayload,
+  ({ payload, annotations }) =>
+    Schema.isPattern(new globalThis.RegExp(payload.source, payload.flags), annotations),
+)
+
+const uuidReviver: Reviver = makeReviver(
+  idOfCheck(Schema.isUUID()),
+  Schema.Struct({
+    version: Schema.Union([Schema.Literals([1, 2, 3, 4, 5, 6, 7, 8]), Schema.Null]),
+  }),
+  ({ payload, annotations }) => Schema.isUUID(payload.version ?? undefined, annotations),
+)
+
+const propertyNamesReviver: Reviver = makeReviver(
+  idOfCheck(Schema.isPropertyNames(Schema.String)),
+  Schema.Null,
+  ({ schemas, annotations }) => Schema.isPropertyNames(schemas[0]!, annotations),
+)
 
 /**
  * `Id.make`'s check: a text identifier's (its payload holds `minLength`) as
  * `Id.make` makes it from the payload, or a structured key's, which refuses
  * nothing.
  */
-const idReviver: Reviver = R.makeReviverFilter(
+const idReviver: Reviver = makeReviver(
   idOfCheck(madeBy(idOf('_'))),
   Schema.Struct({
     entity: Schema.String,
@@ -70,60 +180,76 @@ const idReviver: Reviver = R.makeReviverFilter(
   },
 )
 
+const epoch = new Date(0)
+
 /** Every check reviver this module holds, by the `id` it rebuilds. */
 const revivers: ReadonlyMap<string, Reviver> = new Map( // state: filled at load, never changed
   [
-    R.isTrimmedReviver,
-    R.isPatternReviver,
-    R.isStringFiniteReviver,
-    R.isStringBigIntReviver,
-    R.isStringSymbolReviver,
-    R.isUUIDReviver,
-    R.isGUIDReviver,
-    R.isULIDReviver,
-    R.isAsciiReviver,
-    R.isBase64Reviver,
-    R.isBase64UrlReviver,
-    R.isStartingWithReviver,
-    R.isEndingWithReviver,
-    R.isIncludingReviver,
-    R.isUppercasedReviver,
-    R.isLowercasedReviver,
-    R.isCapitalizedReviver,
-    R.isUncapitalizedReviver,
-    R.isFiniteReviver,
-    R.isGreaterThanReviver,
-    R.isGreaterThanOrEqualToReviver,
-    R.isLessThanReviver,
-    R.isLessThanOrEqualToReviver,
-    R.isBetweenReviver,
-    R.isMultipleOfReviver,
-    R.isIntReviver,
-    R.isMinLengthReviver,
-    R.isMaxLengthReviver,
-    R.isBetweenLengthReviver,
-    R.isMinCodePointsReviver,
-    R.isMaxCodePointsReviver,
-    R.isBetweenCodePointsReviver,
-    R.isMinSizeReviver,
-    R.isMaxSizeReviver,
-    R.isBetweenSizeReviver,
-    R.isMinPropertiesReviver,
-    R.isMaxPropertiesReviver,
-    R.isBetweenPropertiesReviver,
-    R.isPropertyNamesReviver,
-    R.isUniqueReviver,
-    R.isUniqueKeyReviver,
-    R.isGreaterThanDateReviver,
-    R.isGreaterThanOrEqualToDateReviver,
-    R.isLessThanDateReviver,
-    R.isLessThanOrEqualToDateReviver,
-    R.isBetweenDateReviver,
-    R.isGreaterThanBigIntReviver,
-    R.isGreaterThanOrEqualToBigIntReviver,
-    R.isLessThanBigIntReviver,
-    R.isLessThanOrEqualToBigIntReviver,
-    R.isBetweenBigIntReviver,
+    ...[
+      Schema.isTrimmed,
+      Schema.isStringFinite,
+      Schema.isStringBigInt,
+      Schema.isStringSymbol,
+      Schema.isGUID,
+      Schema.isULID,
+      Schema.isAscii,
+      Schema.isBase64,
+      Schema.isBase64Url,
+      Schema.isUppercased,
+      Schema.isLowercased,
+      Schema.isCapitalized,
+      Schema.isUncapitalized,
+      Schema.isFinite,
+      Schema.isInt,
+      Schema.isUnique,
+      Schema.isUniqueKey,
+    ].map(nullR),
+    ...[
+      Schema.isBetweenLength,
+      Schema.isBetweenCodePoints,
+      Schema.isBetweenSize,
+      Schema.isBetweenProperties,
+    ].map(rangeR),
+    ...fieldGroup(Schema.String, '', [
+      ['startsWith', Schema.isStartingWith],
+      ['endsWith', Schema.isEndingWith],
+      ['includes', Schema.isIncluding],
+    ]),
+    ...fieldGroup(Schema.Finite, 1, [
+      ['exclusiveMinimum', Schema.isGreaterThan],
+      ['minimum', Schema.isGreaterThanOrEqualTo],
+      ['exclusiveMaximum', Schema.isLessThan],
+      ['maximum', Schema.isLessThanOrEqualTo],
+      ['divisor', Schema.isMultipleOf],
+    ]),
+    ...fieldGroup(Schema.Natural, 0, [
+      ['minLength', Schema.isMinLength],
+      ['maxLength', Schema.isMaxLength],
+      ['minCodePoints', Schema.isMinCodePoints],
+      ['maxCodePoints', Schema.isMaxCodePoints],
+      ['minSize', Schema.isMinSize],
+      ['maxSize', Schema.isMaxSize],
+      ['minProperties', Schema.isMinProperties],
+      ['maxProperties', Schema.isMaxProperties],
+    ]),
+    ...fieldGroup(Schema.Date, epoch, [
+      ['exclusiveMinimum', Schema.isGreaterThanDate],
+      ['minimum', Schema.isGreaterThanOrEqualToDate],
+      ['exclusiveMaximum', Schema.isLessThanDate],
+      ['maximum', Schema.isLessThanOrEqualToDate],
+    ]),
+    ...fieldGroup(Schema.BigInt, 0n, [
+      ['exclusiveMinimum', Schema.isGreaterThanBigInt],
+      ['minimum', Schema.isGreaterThanOrEqualToBigInt],
+      ['exclusiveMaximum', Schema.isLessThanBigInt],
+      ['maximum', Schema.isLessThanOrEqualToBigInt],
+    ]),
+    betweenR(Schema.Finite, 0, Schema.isBetween),
+    betweenR(Schema.Date, epoch, Schema.isBetweenDate),
+    betweenR(Schema.BigInt, 0n, Schema.isBetweenBigInt),
+    patternReviver,
+    uuidReviver,
+    propertyNamesReviver,
     fixed(madeBy(noNul)),
     fixed(refusesLoneSurrogate),
     fixed(madeBy(ordinal)),
@@ -179,26 +305,29 @@ const revive = (
   return reviver.revive({ payload: payload.success, schemas, annotations: ordinary(annotations) })
 }
 
-const rebuildCheck = (check: SchemaAST.Check<any>): SchemaAST.Check<any> =>
-  Match.valueTags(check, {
-    Filter: filter => {
-      const identity = priorAt(filter.annotations, 'representation')
+const rebuildCheck = (check: SchemaAST.Check<any>): SchemaAST.Check<any> => {
+  switch (check._tag) {
+    case 'Filter': {
+      const identity = priorAt(check.annotations, 'representation')
       // An aborted filter is rebuilt unaborted: a check's verdict and its place do not read it.
-      return identity === undefined ? filter : revive(identity, filter.annotations)
-    },
-    FilterGroup: group => {
-      const identity = priorAt(group.annotations, 'representation')
-      if (identity !== undefined) return revive(identity, group.annotations)
+      return identity === undefined ? check : revive(identity, check.annotations)
+    }
+    case 'FilterGroup': {
+      const identity = priorAt(check.annotations, 'representation')
+      if (identity !== undefined) return revive(identity, check.annotations)
       // cast: a map of the group's non-empty list of checks is non-empty
-      const checks = group.checks.map(rebuildCheck) as [
+      const checks = check.checks.map(rebuildCheck) as [
         SchemaAST.Check<any>,
         ...Array<SchemaAST.Check<any>>,
       ]
-      return checks.every((each, at) => each === group.checks[at])
-        ? group
-        : Schema.makeFilterGroup(checks, group.annotations)
-    },
-  })
+      return checks.every((each, at) => each === check.checks[at])
+        ? check
+        : Schema.makeFilterGroup(checks, check.annotations)
+    }
+    default:
+      return check satisfies never
+  }
+}
 
 /** Effect's own map of a node's children (`SchemaAST.ts`), on every node that has them at run time, absent from the published declarations. */
 interface Recurs {
@@ -237,3 +366,6 @@ export const rebuiltType = (ast: SchemaAST.AST): SchemaAST.AST =>
 /** `schema`'s type side as `rebuiltType` gives it: the Schema a definition hands each check it builds. */
 export const rebuilt = (schema: Schema.Top): Schema.Top =>
   Schema.make<Schema.Top>(rebuiltType(schema.ast))
+
+/** The check identities this module rebuilds, for parity tests against Effect's reviver table. */
+export const reviverIds = (): ReadonlyArray<string> => [...revivers.keys()]

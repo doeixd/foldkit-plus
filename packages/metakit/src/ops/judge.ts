@@ -118,7 +118,7 @@ export type Settled = Data.TaggedEnum<{
   }
 }>
 
-export const Settled = Data.taggedEnum<Settled>()
+export const Settled = /* @__PURE__ */ Data.taggedEnum<Settled>()
 
 /** Each read of the environment once; a read of an element no fold around holds is a malformed term. */
 const once = (reads: Found): Reads =>

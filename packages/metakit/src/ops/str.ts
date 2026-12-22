@@ -53,8 +53,8 @@ export const lenOp: Node.Op<'str.len'> = {
   id: 'str.len',
   returns: 'number',
   nulls: 'strict',
-  refuses: nul('str.len'),
-  evaluate: textual('str.len', ([text]) => codePointLength(text!)),
+  refuses: /* @__PURE__ */ nul('str.len'),
+  evaluate: /* @__PURE__ */ textual('str.len', ([text]) => codePointLength(text!)),
   properties: {},
   total: { over: 'text' },
 }
@@ -64,8 +64,8 @@ export const startsWithOp: Node.Op<'str.startsWith'> = {
   id: 'str.startsWith',
   returns: 'boolean',
   nulls: 'strict',
-  refuses: nul('str.startsWith'),
-  evaluate: textual('str.startsWith', ([text, part]) => text!.startsWith(part!)),
+  refuses: /* @__PURE__ */ nul('str.startsWith'),
+  evaluate: /* @__PURE__ */ textual('str.startsWith', ([text, part]) => text!.startsWith(part!)),
   properties: {},
   total: { over: 'text' },
 }
@@ -74,8 +74,8 @@ export const endsWithOp: Node.Op<'str.endsWith'> = {
   id: 'str.endsWith',
   returns: 'boolean',
   nulls: 'strict',
-  refuses: nul('str.endsWith'),
-  evaluate: textual('str.endsWith', ([text, part]) => text!.endsWith(part!)),
+  refuses: /* @__PURE__ */ nul('str.endsWith'),
+  evaluate: /* @__PURE__ */ textual('str.endsWith', ([text, part]) => text!.endsWith(part!)),
   properties: {},
   total: { over: 'text' },
 }
@@ -84,8 +84,8 @@ export const containsOp: Node.Op<'str.contains'> = {
   id: 'str.contains',
   returns: 'boolean',
   nulls: 'strict',
-  refuses: nul('str.contains'),
-  evaluate: textual('str.contains', ([text, part]) => text!.includes(part!)),
+  refuses: /* @__PURE__ */ nul('str.contains'),
+  evaluate: /* @__PURE__ */ textual('str.contains', ([text, part]) => text!.includes(part!)),
   properties: {},
   total: { over: 'text' },
 }
@@ -94,8 +94,8 @@ export const lowerAsciiOp: Node.Op<'str.lowerAscii'> = {
   id: 'str.lowerAscii',
   returns: 'text',
   nulls: 'strict',
-  refuses: nul('str.lowerAscii'),
-  evaluate: textual('str.lowerAscii', ([text]) =>
+  refuses: /* @__PURE__ */ nul('str.lowerAscii'),
+  evaluate: /* @__PURE__ */ textual('str.lowerAscii', ([text]) =>
     text!.replace(/[A-Z]/g, letter => letter.toLowerCase()),
   ),
   properties: { idempotent: true },
@@ -106,8 +106,8 @@ export const upperAsciiOp: Node.Op<'str.upperAscii'> = {
   id: 'str.upperAscii',
   returns: 'text',
   nulls: 'strict',
-  refuses: nul('str.upperAscii'),
-  evaluate: textual('str.upperAscii', ([text]) =>
+  refuses: /* @__PURE__ */ nul('str.upperAscii'),
+  evaluate: /* @__PURE__ */ textual('str.upperAscii', ([text]) =>
     text!.replace(/[a-z]/g, letter => letter.toUpperCase()),
   ),
   properties: { idempotent: true },
@@ -118,8 +118,8 @@ export const concatOp: Node.Op<'str.concat'> = {
   id: 'str.concat',
   returns: 'text',
   nulls: 'strict',
-  refuses: nul('str.concat'),
-  evaluate: textual('str.concat', ([left, right]) => left! + right!),
+  refuses: /* @__PURE__ */ nul('str.concat'),
+  evaluate: /* @__PURE__ */ textual('str.concat', ([left, right]) => left! + right!),
   properties: { identity: { value: '', side: 'both', over: 'portableText' } },
   total: { over: 'text' },
 }
@@ -131,8 +131,8 @@ export const trimOp: Node.Op<'str.trim'> = {
   id: 'str.trim',
   returns: 'text',
   nulls: 'strict',
-  refuses: nul('str.trim'),
-  evaluate: textual('str.trim', ([text]) => text!.replace(EDGE_SPACE, '')),
+  refuses: /* @__PURE__ */ nul('str.trim'),
+  evaluate: /* @__PURE__ */ textual('str.trim', ([text]) => text!.replace(EDGE_SPACE, '')),
   properties: { idempotent: true },
   total: { over: 'text' },
 }

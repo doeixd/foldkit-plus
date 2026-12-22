@@ -107,7 +107,7 @@ export const divOp: Node.Op<'num.div'> = {
   id: 'num.div',
   returns: 'number',
   nulls: 'strict',
-  refuses: notFinite('num.div'),
+  refuses: /* @__PURE__ */ notFinite('num.div'),
   evaluate: args => {
     const [rawA, rawB, mode, onZero] = args
     const a = checkSafeInt('num.div', rawA)
@@ -125,7 +125,7 @@ export const remOp: Node.Op<'num.rem'> = {
   id: 'num.rem',
   returns: 'number',
   nulls: 'strict',
-  refuses: notFinite('num.rem'),
+  refuses: /* @__PURE__ */ notFinite('num.rem'),
   evaluate: args => {
     const [rawA, rawB, onZero = 'refuse'] = args
     const a = checkSafeInt('num.rem', rawA)

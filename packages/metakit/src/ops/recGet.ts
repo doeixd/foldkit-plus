@@ -62,26 +62,29 @@ export const get: {
     Env,
     Path.Read<NonNullable<R>[FieldKeyOf<NonNullable<R>, F>]> | (null extends R ? null : never)
   >
-} = Function.dual(2, (record: Expr<never, object | null>, select: (record: never) => unknown) => {
-  const schema = schemaOf(record)
-  const fieldName = declaredFieldOf(
-    Option.map(schema, struct => struct.ast),
-    select,
-    'Rec.get',
-  )
-  const expr = wrapOver(
-    Node.Call({
-      op: getOp,
-      args: [record.node, Node.Lit({ value: fieldName })],
-    }),
-    [record],
-  )
-  if (Option.isSome(schema) && Object.hasOwn(schema.value.fields, fieldName)) {
-    const fieldSchema = schema.value.fields[fieldName]!
-    const nested = unwrapSchema(fieldSchema)
-    if (nested !== undefined) return withRecordSchema(expr, nested)
-    const nestedAst = structAstOf(fieldSchema.ast)
-    if (Option.isSome(nestedAst)) return withRecordSchema(expr, structFromAst(nestedAst.value))
-  }
-  return expr
-})
+} = /* @__PURE__ */ Function.dual(
+  2,
+  (record: Expr<never, object | null>, select: (record: never) => unknown) => {
+    const schema = schemaOf(record)
+    const fieldName = declaredFieldOf(
+      Option.map(schema, struct => struct.ast),
+      select,
+      'Rec.get',
+    )
+    const expr = wrapOver(
+      Node.Call({
+        op: getOp,
+        args: [record.node, Node.Lit({ value: fieldName })],
+      }),
+      [record],
+    )
+    if (Option.isSome(schema) && Object.hasOwn(schema.value.fields, fieldName)) {
+      const fieldSchema = schema.value.fields[fieldName]!
+      const nested = unwrapSchema(fieldSchema)
+      if (nested !== undefined) return withRecordSchema(expr, nested)
+      const nestedAst = structAstOf(fieldSchema.ast)
+      if (Option.isSome(nestedAst)) return withRecordSchema(expr, structFromAst(nestedAst.value))
+    }
+    return expr
+  },
+)

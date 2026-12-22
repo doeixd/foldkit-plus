@@ -24,7 +24,7 @@ export const andOp: Node.Op<'bool.and'> = {
   id: 'bool.and',
   returns: 'boolean',
   nulls: 'own',
-  evaluate: kleene('bool.and', false),
+  evaluate: /* @__PURE__ */ kleene('bool.and', false),
   properties: {
     identity: { value: true, side: 'both' },
     absorbing: { value: false, result: false, side: 'both', unlessRefused: true },
@@ -37,7 +37,7 @@ export const orOp: Node.Op<'bool.or'> = {
   id: 'bool.or',
   returns: 'boolean',
   nulls: 'own',
-  evaluate: kleene('bool.or', true),
+  evaluate: /* @__PURE__ */ kleene('bool.or', true),
   properties: {
     identity: { value: false, side: 'both' },
     absorbing: { value: true, result: true, side: 'both', unlessRefused: true },

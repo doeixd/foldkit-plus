@@ -30,7 +30,7 @@ export const getOrElse: {
     value: ExprInput<E1, A>,
     fallback: ExprInput<E2, B>,
   ): Expr<E1 & E2, NonNullable<A> | B>
-} = Function.dual(
+} = /* @__PURE__ */ Function.dual(
   2,
   <E1, E2, A, B extends NoInferEach<NonNullable<A>> | null>(
     value: ExprInput<E1, A>,
@@ -47,7 +47,7 @@ export const map: {
     value: ExprInput<E, A>,
     f: (value: Expr<E, NonNullable<A>>) => ExprInput<ER, B>,
   ): Expr<E & ER, B | null>
-} = Function.dual(
+} = /* @__PURE__ */ Function.dual(
   2,
   <E, A, ER, B>(
     value: ExprInput<E, A>,
@@ -79,7 +79,7 @@ export const match: {
       readonly onSome: (value: Expr<E, NonNullable<A>>) => ExprInput<ES, S>
     },
   ): Expr<E & EN & ES, N | S>
-} = Function.dual(
+} = /* @__PURE__ */ Function.dual(
   2,
   <E, A, EN, N, ES, S>(
     value: ExprInput<E, A>,
@@ -111,7 +111,7 @@ export const filter: {
     value: ExprInput<E, A>,
     predicate: (value: Expr<E, NonNullable<A>>) => ExprInput<EP, boolean | null>,
   ): Expr<E & EP, NonNullable<A> | null>
-} = Function.dual(
+} = /* @__PURE__ */ Function.dual(
   2,
   <E, A, EP>(
     value: ExprInput<E, A>,

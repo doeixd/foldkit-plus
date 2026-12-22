@@ -120,7 +120,7 @@ export const addDaysOp: Node.Op<'time.addDays'> = {
   id: 'time.addDays',
   returns: 'number',
   nulls: 'strict',
-  refuses: notFinite('time.addDays'),
+  refuses: /* @__PURE__ */ notFinite('time.addDays'),
   evaluate: ([day, days]) => {
     const d = checkSafeInt('time.addDays', day)
     if (Node.isRefusal(d)) return d
@@ -146,7 +146,7 @@ export const addMonthsOp: Node.Op<'time.addMonths'> = {
   id: 'time.addMonths',
   returns: 'number',
   nulls: 'strict',
-  refuses: notFinite('time.addMonths'),
+  refuses: /* @__PURE__ */ notFinite('time.addMonths'),
   evaluate: ([day, months]) => {
     const d = checkCalendarDay('time.addMonths', day)
     if (Node.isRefusal(d)) return d
@@ -164,7 +164,7 @@ export const daysBetweenOp: Node.Op<'time.daysBetween'> = {
   id: 'time.daysBetween',
   returns: 'number',
   nulls: 'strict',
-  refuses: notFinite('time.daysBetween'),
+  refuses: /* @__PURE__ */ notFinite('time.daysBetween'),
   evaluate: ([a, b]) => {
     const da = checkSafeInt('time.daysBetween', a)
     if (Node.isRefusal(da)) return da
@@ -187,7 +187,7 @@ export const startOfMonthOp: Node.Op<'time.startOfMonth'> = {
   id: 'time.startOfMonth',
   returns: 'number',
   nulls: 'strict',
-  refuses: notFinite('time.startOfMonth'),
+  refuses: /* @__PURE__ */ notFinite('time.startOfMonth'),
   evaluate: ([day]) => {
     const d = checkCalendarDay('time.startOfMonth', day)
     if (Node.isRefusal(d)) return d
@@ -200,7 +200,7 @@ export const overlapsOp: Node.Op<'time.overlaps'> = {
   id: 'time.overlaps',
   returns: 'boolean',
   nulls: 'strict',
-  refuses: notFinite('time.overlaps'),
+  refuses: /* @__PURE__ */ notFinite('time.overlaps'),
   evaluate: ([s1, e1, s2, e2]) => {
     const a = checkSafeInt('time.overlaps', s1)
     if (Node.isRefusal(a)) return a
