@@ -4,7 +4,8 @@
  * redaction exclusion (Schema `collectRedactedPaths` + runtime `Redacted.isRedacted`).
  */
 import { Data, Option, Redacted, Schema, SchemaAST } from 'effect'
-import { absenceOf, heldOption } from './build.js'
+import { heldOption } from './heldOption.js'
+import { absenceOf } from './build.js'
 import { collectRedactedPaths } from './historyFlow.js'
 import * as Eq from './ops/eq.js'
 import { sameAnswer } from './ops/sameAnswer.js'

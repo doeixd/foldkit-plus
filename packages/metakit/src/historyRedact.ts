@@ -17,7 +17,7 @@ import {
 } from 'effect'
 import { optionInner } from './absenceShape.js'
 import { absenceOf } from './absence.js'
-import { heldOption } from './nodeText.js'
+import { heldOption } from './heldOption.js'
 import { decodeWireLeaf, encodeNonFinite } from './loweredObservedTable.js'
 import { isRefusal } from './nodeOps.js'
 import { KEYED_ANNOTATION_KEY, keyedListOf, setListOf } from './pathSchema.js'

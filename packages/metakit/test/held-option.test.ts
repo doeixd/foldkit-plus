@@ -1,6 +1,6 @@
 /**
  * Whether a value is an `Option` a state holds is asked in one place
- * (`heldOption`). A reader that took "its read is another value" for "it is an
+ * (`heldOption.ts`). A reader that took "its read is another value" for "it is an
  * `Option`" lost data: text with a lone surrogate, `-0`, `undefined` and a set
  * read as another value too, alone and inside an `Option`. Each row is one of
  * those, as each reader that copies, compares or names a value takes it.
@@ -13,10 +13,11 @@ import { Effect, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Node, Transition } from '@doeixd/metakit'
 import * as Machine from '@doeixd/metakit/machine'
+import { heldOption } from '../src/heldOption.js'
 import * as History from '../src/history.js'
 import { snapshotCoreExpr, snapshotPayloadOnce } from '../src/historyBudget.js'
 import { sameInMemoryRedacted } from '../src/historyWitness.js'
-import { heldOption, readHeld } from '../src/nodeText.js'
+import { readHeld } from '../src/nodeText.js'
 import { canonicalStateKey } from '../src/temporalExploreTypes.js'
 import { CandidateFact, synthesizeCandidates } from '../src/temporalDiagnoseFacts.js'
 import { simpleKey } from '../src/temporalInputDraw.js'

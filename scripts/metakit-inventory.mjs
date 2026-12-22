@@ -256,7 +256,6 @@ const kernelClasses = {
     foreignArgsWithin: laws,
     formatValue: reader,
     heldFormOf: reader,
-    heldOption: reader,
     isCoreOpId: apply,
     isExpr: `${formation}: the judgement`,
     isPlainObject: reader,

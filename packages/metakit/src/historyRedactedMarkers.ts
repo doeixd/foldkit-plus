@@ -4,7 +4,7 @@
 import { Option, Redacted, Result, Schema, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
 import { absenceOf } from './absence.js'
-import { heldOption } from './nodeText.js'
+import { heldOption } from './heldOption.js'
 import {
   copyArrayOnce,
   type RecursAst,

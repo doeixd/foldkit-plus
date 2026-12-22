@@ -4,7 +4,8 @@
  */
 import { Effect, Match, Option, Redacted, Result, Schema, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
-import { absenceOf, heldOption } from './build.js'
+import { heldOption } from './heldOption.js'
+import { absenceOf } from './build.js'
 import { readable } from './nodeText.js'
 import * as Footprint from './footprint.js'
 import { canonical, type Digest, type Hashable } from './hash.js'

@@ -7,7 +7,7 @@
  * `LowerUnsupportedError`.
  */
 import { Effect, Layer, Match, Option, Redacted, Result, Schema, SchemaAST } from 'effect'
-import { heldOption } from './build.js'
+import { heldOption } from './heldOption.js'
 import type { Digest } from './hash.js'
 import { dispatched, type MessageWhy } from './loweredStep.js'
 import { records as recordsSchemaOf } from './machineRecords.js'

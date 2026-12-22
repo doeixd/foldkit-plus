@@ -1,5 +1,6 @@
 /** The closed set of primitive operators, refusals, operator descriptors and the foreign table. */
 import { Data, Option, type Schema, type SchemaAST } from 'effect'
+import { heldOption } from './heldOption.js'
 import { claimsList, LIST_NOT_MADE_HERE } from './loweredTable.js'
 import type { Node } from './nodeTree.js'
 import { NAN_REFUSED, NUL_REFUSED } from './portable.js'
@@ -82,15 +83,6 @@ export type OpId = CoreOpId
  * branch taken, and an `any` (`every`) fold is true (false) once one element
  * settles it, as SQL's `EXISTS` is. A predicate that is refused does not hold.
  */
-/**
- * The `Option` a state holds as `value`, what is inside it as it is stored; none
- * where `value` is no `Option`. Whether a read gives another value than the
- * one it was given is a different question: text with a lone surrogate, `-0`,
- * `undefined` and a set are read as something else too.
- */
-export const heldOption = (value: unknown): Option.Option<Option.Option<unknown>> =>
-  Option.isOption(value) ? Option.some(value) : Option.none()
-
 /** What evaluation reads of a held value: an `Option`'s value, or null for a none. */
 export const readable = (value: unknown): unknown => {
   const option = heldOption(value)

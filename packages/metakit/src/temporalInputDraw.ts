@@ -5,7 +5,8 @@
  */
 import { Option, Redacted, Schema, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
-import { absenceOf, heldOption, isPlainObject } from './build.js'
+import { heldOption } from './heldOption.js'
+import { absenceOf, isPlainObject } from './build.js'
 import { valuesForSchema } from './conformanceValues.js'
 import * as Node from './node.js'
 import { Values, valuesOf } from './passes/shapeSchema.js'

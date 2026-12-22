@@ -9,7 +9,7 @@
  */
 import { Data, Effect, Match, Option, Result, Schema } from 'effect'
 import { covers } from './abstract/readers.js'
-import { heldOption } from './build.js'
+import { heldOption } from './heldOption.js'
 import * as History from './history.js'
 import { getMachineCodecs } from './historySchema.js'
 import { isRefusal } from './nodeOps.js'

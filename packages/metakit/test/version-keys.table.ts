@@ -231,6 +231,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Whether a value is an Option has a function of its own; what evaluation reads of one is as it was.',
       },
+      {
+        version: '14',
+        hash: 'b9b67b43a01060a3df0f468e467904dfad3360fe30fdd513eafe7f31aac0c9ed',
+        unchanged:
+          '`heldOption` stands in a module of its own, and is no export of `./build`: the function is as it was.',
+      },
     ],
   },
   {
@@ -768,6 +774,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '81315400a0929033cd1b569869a70e0c68d2cb0670757612737a16f4fb226277',
         unchanged:
           'Whether a value is an Option has a function of its own; what evaluation reads of one is as it was.',
+      },
+      {
+        version: '+prove@9 1',
+        hash: '10f4bf4830417cd76f91aa80dab21bf6eaf8f50e082aa38208e48cb92a89df61',
+        unchanged:
+          '`heldOption` stands in a module of its own, and is no export of `./build`: the function is as it was.',
       },
     ],
   },
@@ -1534,6 +1546,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Whether a value is an Option has a function of its own; what evaluation reads of one is as it was.',
       },
+      {
+        version: '2,2,2 4',
+        hash: '0a049045c18f54ef2113971e4b977718d1d6a54a42cb59a8206e2f36ce3ea605',
+        unchanged:
+          '`heldOption` stands in a module of its own, and is no export of `./build`: the function is as it was.',
+      },
     ],
   },
   {
@@ -2053,6 +2071,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Whether a value is an Option has a function of its own; what evaluation reads of one is as it was.',
       },
+      {
+        version: '2',
+        hash: '641da123c654ea61e9e33cd51b0aa0dfa4a0c35d429c4b5f05557a67ff2c1293',
+        unchanged:
+          '`heldOption` stands in a module of its own, and is no export of `./build`: the function is as it was.',
+      },
     ],
   },
   {
@@ -2094,6 +2118,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '4dd1b6c1cad4826ec8463c92f19fdf61f9f9dc915464bc884d0a90ba5445e477',
         unchanged:
           'Whether a value is an Option has a function of its own; what evaluation reads of one is as it was.',
+      },
+      {
+        version: "1,1,'1' 1",
+        hash: '0cef334009184ebf6edc33aafa07cd25ebc47b2eb2a8c548f87aeb13dda7d820',
+        unchanged:
+          '`heldOption` stands in a module of its own, and is no export of `./build`: the function is as it was.',
       },
     ],
   },

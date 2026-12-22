@@ -191,8 +191,11 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   'journalSame.ts': {
     'Option.isOption': heldValue(2, 'compares two held Option values by tag and contents'),
   },
-  'nodeOps.ts': {
-    'Option.isOption': heldValue(1, 'defines `readable`, the one held-value Option boundary'),
+  'heldOption.ts': {
+    'Option.isOption': heldValue(
+      1,
+      'says whether a held value is an `Option`, for every reader of one',
+    ),
   },
   'nodeOrder.ts': {
     'Option.isOption': heldValue(5, 'orders and compares held Option values canonically'),

@@ -413,7 +413,6 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `foreignArgsWithin` | const | boundary: laws a reader may rewrite by |
 | `formatValue` | const | boundary: reader |
 | `heldFormOf` | const | boundary: reader |
-| `heldOption` | const | boundary: reader |
 | `isCoreOpId` | const | formation rule: apply |
 | `isExpr` | const | formation rule: the judgement |
 | `isPlainObject` | const | boundary: reader |

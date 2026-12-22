@@ -10,7 +10,7 @@ import {
   SchemaTransformation,
 } from 'effect'
 import { optionInner } from './absenceShape.js'
-import { heldOption } from './build.js'
+import { heldOption } from './heldOption.js'
 import type { Digest } from './hash.js'
 import { dispatched, type MessageWhy } from './loweredStep.js'
 import { records as recordsSchemaOf } from './machineRecords.js'

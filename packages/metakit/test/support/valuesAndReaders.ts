@@ -192,6 +192,7 @@ export const roles = {
   'hash.ts': 'reader',
   'hashSha256.ts': 'reader',
   'heldForms.ts': 'shared',
+  'heldOption.ts': 'value',
   'heldRead.ts': 'reader',
   'history.ts': 'reader',
   'historyAuthor.ts': 'reader',

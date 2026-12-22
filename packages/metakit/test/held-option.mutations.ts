@@ -70,7 +70,7 @@ export default [
     name: 'a set is an Option',
     edits: [
       {
-        file: src('nodeOps'),
+        file: src('heldOption'),
         find: '(value) ? Option.some(value) : Option.none()',
         replace: '(value) || value instanceof Set ? Option.some(value as never) : Option.none()',
       },

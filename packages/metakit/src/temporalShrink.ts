@@ -9,7 +9,7 @@
 import { Effect, Match, Option, Redacted, Result, Schema, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
 import { covers } from './abstract/readers.js'
-import { heldOption } from './build.js'
+import { heldOption } from './heldOption.js'
 import * as History from './history.js'
 import { childElementAst, childFieldAst } from './historyRedact.js'
 import { getMachineCodecs } from './historySchema.js'

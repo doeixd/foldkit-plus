@@ -3,7 +3,7 @@
  * resolution, and phase coverage tracking for bounded BFS exploration.
  */
 import { Data, Option, Redacted, Schema } from 'effect'
-import { heldOption } from './build.js'
+import { heldOption } from './heldOption.js'
 import type * as History from './history.js'
 import { phaseTable, type PhaseNameOf, type PhaseTable, type Placed } from './machinePhaseGraph.js'
 import type { Phase } from './machinePhases.js'

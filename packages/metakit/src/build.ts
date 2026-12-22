@@ -76,7 +76,7 @@ export {
   type ForeignImplementations,
 } from './ops/eval.js'
 export { compareCanonical } from './nodeOrder.js'
-export { heldOption, readHeld, same } from './nodeText.js'
+export { readHeld, same } from './nodeText.js'
 export { canonicalDistinctKey } from './ops/rows.js'
 export { isPlainObject } from './plain.js'
 export { ARRAY_INDEX } from './pathStore.js'
