@@ -175,6 +175,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '`logicalDomain.ts` says each rule once: 150,000 random values read by it and by the version it replaces agree, value, identity and refusal words, so no stored answer changes',
       },
+      {
+        version: '12',
+        hash: '958c1d7c4600297bdf959b5aaab7bb96c27f7af54626cfa7ac6e2f941e252e6c',
+        unchanged:
+          'only how a built-in is captured at load changed: it is read then, in a call a bundler may drop',
+      },
     ],
   },
   {
@@ -582,6 +588,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'assembly is split in two modules: `liveParts` reads what the Schemas owe, `assemble` (`transitionReassemble.ts`) composes a carried admission beside it; every record holds what it held, so no stored answer changes',
       },
+      {
+        version: '+prove@9 1',
+        hash: '16436eb91441dcae30eba8ab43be8879bb0ae86d57128cf278be86ada2bee658',
+        unchanged:
+          'only how a built-in is captured at load changed: it is read then, in a call a bundler may drop',
+      },
     ],
   },
   {
@@ -895,6 +907,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'assembly is split in two modules: `liveParts` reads what the Schemas owe, `assemble` (`transitionReassemble.ts`) composes a carried admission beside it; every record holds what it held, so no stored answer changes',
       },
+      {
+        version: '2,4,2,3,2 metakit/lowered@6 metakit/lowered-structured@2 4',
+        hash: '3a37f82df4c5257e8c97d153674c619cc1e16a0c4fe1ccc32cb9e2ac98808675',
+        unchanged:
+          'only how a built-in is captured at load changed: it is read then, in a call a bundler may drop',
+      },
     ],
   },
   {
@@ -1171,6 +1189,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '2,2,2 4',
         hash: '624402152aeca817a6d8cc8d926328a557bb8b92fa26504ffc53984b2a9980ff',
       },
+      {
+        version: '2,2,2 4',
+        hash: 'a89caa3e61fe0247e2c5487dd3ea30a045721f7dc05b5f0b56017e760a070be2',
+        unchanged:
+          'only how a built-in is captured at load changed: it is read then, in a call a bundler may drop',
+      },
     ],
   },
   {
@@ -1302,6 +1326,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'ca85811ab71f10c4fc21c38305bb67e16e4da18b5e9674118afba6aca690a180',
         unchanged:
           'an Opaque node says whether it gives a term or a stored state (row 303), and the logical domain has no arm for the deletion mark; a term holding an Opaque has no hash a rewrite is kept under',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: '89e9280d8909a3fbc0125f923d6b233088a1a52b5e242dab9d36858dcaebdbb5',
+        unchanged:
+          'only how a built-in is captured at load changed: it is read then, in a call a bundler may drop',
       },
     ],
   },
@@ -1529,6 +1559,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'ae020a82e93397a82c13d038b7dc3abae166f364414e794177a29354e92d95f0',
         unchanged:
           'assembly is split in two modules: `liveParts` reads what the Schemas owe, `assemble` (`transitionReassemble.ts`) composes a carried admission beside it; every record holds what it held, so no stored answer changes',
+      },
+      {
+        version: '2',
+        hash: '4ea2049718dc76c30547b3cddd4bc11c2d7aa6aeab2d1840b0e4f71c40483d64',
+        unchanged:
+          'only how a built-in is captured at load changed: it is read then, in a call a bundler may drop',
       },
     ],
   },

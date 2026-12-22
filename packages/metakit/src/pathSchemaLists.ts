@@ -23,8 +23,8 @@ export const ownValue = (from: unknown, key: PropertyKey): unknown => {
   const descriptor = descriptorOf(from, key)
   return descriptor !== undefined && hasOwn(descriptor, 'value') ? descriptor.value : undefined
 }
-const weakGet = WeakMap.prototype.get // at load
-const weakSet = WeakMap.prototype.set // at load
+const weakGet = /* @__PURE__ */ (() => WeakMap.prototype.get)() // at load
+const weakSet = /* @__PURE__ */ (() => WeakMap.prototype.set)() // at load
 
 /** The annotation and representation identity of a list declared with `Arr.keyed`. */
 export const KEYED_ANNOTATION_KEY = 'metakit/keyed' as const

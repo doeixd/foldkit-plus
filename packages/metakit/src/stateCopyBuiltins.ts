@@ -36,16 +36,16 @@ const ownProperty = <S>(
 
 // The built-ins a copy rebuilds, each captured at load: a host lacking `URL` or `URLSearchParams` loses only their copiers.
 const SetOf = Set
-const setAdd = Set.prototype.add
+const setAdd = /* @__PURE__ */ (() => Set.prototype.add)() // at load
 const MapOf = Map
-const mapPut = Map.prototype.set
+const mapPut = /* @__PURE__ */ (() => Map.prototype.set)() // at load
 const DateOf = Date
-const dateProto: object = Date.prototype
-const dateTime = Date.prototype.getTime
+const dateProto: object = /* @__PURE__ */ (() => Date.prototype)() // at load
+const dateTime = /* @__PURE__ */ (() => Date.prototype.getTime)() // at load
 const RegExpOf = RegExp
-const regexpProto: object = RegExp.prototype
-const regexpSource = getter(RegExp.prototype, 'source')
-const regexpFlags = getter(RegExp.prototype, 'flags')
+const regexpProto: object = /* @__PURE__ */ (() => RegExp.prototype)() // at load
+const regexpSource = /* @__PURE__ */ (() => getter(RegExp.prototype, 'source'))() // at load
+const regexpFlags = /* @__PURE__ */ (() => getter(RegExp.prototype, 'flags'))() // at load
 // `%TypedArray%.prototype`, whose `length` and name read a typed array's internal slots and throw on any other value.
 const typedProto: object = protoOf(Uint8Array.prototype)
 const typedLength = getter(typedProto, 'length')

@@ -72,8 +72,8 @@ const isEffectHashSet = (value: object, proto: object | null): value is Iterable
   isEffectBrand(value, proto, '~effect/HashSet') &&
   typeof heldBy(descriptorOnChain(value, Symbol.iterator)) === 'function'
 
-const dateProto: object = Date.prototype // at load
-const regExpProto: object = RegExp.prototype // at load
+const dateProto: object = /* @__PURE__ */ (() => Date.prototype)() // at load
+const regExpProto: object = /* @__PURE__ */ (() => RegExp.prototype)() // at load
 
 const SAME_TEXT = 'a record with distinct keys that normalize to the same well-formed text'
 

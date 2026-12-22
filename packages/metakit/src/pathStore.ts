@@ -16,11 +16,11 @@ import type { Rows } from './nodeTree.js'
 // Captured here when MetaKit loads, not from `platform.ts`, which a page that reads paths keeps
 // off: a step's writes and `Written` stage call them too, after a trap may have swapped a global.
 const hasOwn = Object.hasOwn // at load
-const isArray = Array.isArray // at load
+const isArray = /* @__PURE__ */ (() => Array.isArray)() // at load
 const same = Object.is // at load
 const apply = Reflect.apply // at load
 const ArrayOf = Array // at load
-const arrayFrom = Array.from // at load
+const arrayFrom = /* @__PURE__ */ (() => Array.from)() // at load
 
 /** Whether `segment` names a list's element: digits, with no leading zero (`ARRAY_INDEX`), read by unit. */
 const isIndex = (segment: string): boolean => {

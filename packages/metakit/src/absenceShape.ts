@@ -13,7 +13,7 @@ export { leftOut, type AbsenceForms, type AbsentWrite }
 // a step reads these after a trap may have swapped a global.
 const define = Reflect.defineProperty // at load
 const apply = Reflect.apply // at load
-const arraySome = Array.prototype.some // at load
+const arraySome = /* @__PURE__ */ (() => Array.prototype.some)() // at load
 
 /** Whether any member passes `test`, through the `some` captured at load. */
 const anyOf = <A>(list: ReadonlyArray<A>, test: (item: A) => boolean): boolean =>

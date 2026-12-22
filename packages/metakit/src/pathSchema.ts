@@ -30,13 +30,13 @@ const assign = Object.assign // at load
 const freeze = Object.freeze // at load
 const asText = String // at load
 const MapOf = Map // at load
-const mapGet = Map.prototype.get // at load
-const mapSet = Map.prototype.set // at load
+const mapGet = /* @__PURE__ */ (() => Map.prototype.get)() // at load
+const mapSet = /* @__PURE__ */ (() => Map.prototype.set)() // at load
 const SetOf = Set // at load
 const WeakMapOf = WeakMap // at load
-const weakGet = WeakMap.prototype.get // at load
-const weakSet = WeakMap.prototype.set // at load
-const setAdd = Set.prototype.add // at load
+const weakGet = /* @__PURE__ */ (() => WeakMap.prototype.get)() // at load
+const weakSet = /* @__PURE__ */ (() => WeakMap.prototype.set)() // at load
+const setAdd = /* @__PURE__ */ (() => Set.prototype.add)() // at load
 
 /** What a path's own reads and writes need of its Schema. */
 export interface PathRead {

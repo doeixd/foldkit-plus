@@ -11,9 +11,11 @@
  * entry imports for its values, transitively. A module that a step never
  * calls into is an exception, with why.
  */
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { build } from 'esbuild'
 import { describe, expect, it } from 'vitest'
+import type * as Platform from '../src/platform.js'
 import { type Allowed, allowance, closureOf, importsOf, offences } from './support/builtinGuard.js'
 
 /** Where a step starts: each module a step calls first, with how it gets there. */
@@ -53,6 +55,22 @@ const source = (file: string): string =>
 /** Every module reached from the entries, but past an exception. */
 const guarded = closureOf(Object.keys(entries), Object.keys(exceptions), source)
 
+/** A built-in captured bare when a module loads, which a bundler keeps on a page that never uses it. */
+const BARE =
+  /^(?:export )?const \w+(?:: \w+)? = (?:Number\.is\w+|Array\.(?:isArray|from|of)|[A-Z]\w+\.prototype(?:\.\w+)?)\b.*$/gm
+
+/** `platform.ts` as a page's bundler builds it. */
+const builtPlatform = async (contents: string): Promise<string> => {
+  const page = await build({
+    stdin: { contents, loader: 'ts' },
+    bundle: true,
+    minify: true,
+    format: 'esm',
+    write: false,
+  })
+  return page.outputFiles[0]!.text
+}
+
 const allowedIn = allowance(guarded, source)
 
 describe('the modules a step runs call only built-ins captured at load', () => {
@@ -72,6 +90,91 @@ describe('the modules a step runs call only built-ins captured at load', () => {
       ]),
     )
     for (const file of Object.keys(exceptions)) expect(guarded).not.toContain(file)
+  })
+
+  it('a page that uses no built-in captured at load keeps none', async () => {
+    const files = readdirSync(new URL('../src', import.meta.url), {
+      recursive: true,
+      encoding: 'utf8',
+    }).filter(file => file.endsWith('.ts'))
+    expect(files.flatMap(file => source(file).match(BARE) ?? [])).toEqual([])
+    // Unexported, nothing of the module is used.
+    const unused = source('platform.ts').replace(/^export /gm, '')
+    expect((await builtPlatform(unused)).trim()).toBe('')
+  })
+
+  it('a page that uses them holds the originals, whatever a caller puts in their place', async () => {
+    const text = await builtPlatform(source('platform.ts'))
+    const page = (await import(
+      `data:text/javascript;base64,${Buffer.from(text).toString('base64')}`
+    )) as typeof Platform
+    // Made before the swap: their constructors call the methods it replaces.
+    const [set, map] = [new Set([1, 2]), new Map([[1, 2]])]
+    const probe = () => {
+      const [seen, table, marks, facts] = [page.seen(), page.table(), page.marks(), page.facts()]
+      const key = {}
+      seen.add(1)
+      table.set(1, 'a')
+      marks.add(key)
+      facts.set(key, 'b')
+      const kept = [seen.has(1), table.get(1), marks.has(key), facts.get(key)]
+      marks.delete(key)
+      return [
+        ...kept,
+        marks.has(key),
+        page.isArray([]),
+        page.isInteger(1.5),
+        page.isSafeInteger(1),
+        page.isFiniteNumber(1),
+        page.hasOwn({ a: 1 }, 'a'),
+        page.codeAt('a', 0),
+        page.codePointAt('a', 0),
+        page.matches(/a/, 'a'),
+        page.setItems(set).length,
+        page.mapItems(map)[0]?.[1],
+        page.dateTime(new Date(5)),
+        page.regExpText(/a/g),
+        page.sort([2, 1], (a, b) => a - b)[0],
+        page.filled(2, at => at)[1],
+        page.listOf([7])[0],
+      ]
+    }
+    const swapped: ReadonlyArray<readonly [owner: object, names: ReadonlyArray<string>]> = [
+      [Set.prototype, ['has', 'add', 'values']],
+      [Map.prototype, ['get', 'set', 'entries']],
+      [WeakSet.prototype, ['has', 'add', 'delete']],
+      [WeakMap.prototype, ['get', 'set']],
+      [Array.prototype, ['sort', 'toSpliced']],
+      [Array, ['isArray', 'from', 'of']],
+      [Number, ['isInteger', 'isSafeInteger', 'isFinite']],
+      [Object, ['hasOwn']],
+      [String.prototype, ['charCodeAt', 'codePointAt']],
+      [RegExp.prototype, ['exec', 'source', 'flags']],
+      [Date.prototype, ['getTime']],
+      [Function.prototype, ['call', 'bind']],
+    ]
+    const before = probe()
+    const originals = swapped.flatMap(([owner, names]) =>
+      names.map(name => [owner, name, Object.getOwnPropertyDescriptor(owner, name)!] as const),
+    )
+    const hostile = {
+      configurable: true,
+      get: () => () => {
+        throw new Error('a replaced built-in ran')
+      },
+    }
+    const define = Object.defineProperty
+    let after: ReadonlyArray<unknown> = []
+    try {
+      for (let at = 0; at < originals.length; at++)
+        define(originals[at]![0], originals[at]![1], hostile)
+      after = probe()
+    } finally {
+      for (let at = 0; at < originals.length; at++)
+        define(originals[at]![0], originals[at]![1], originals[at]![2])
+    }
+    expect(before.slice(0, 5)).toEqual([true, 'a', true, 'b', false])
+    expect(after).toEqual(before)
   })
 
   it('the guard finds each forbidden form, and passes what runs at load', () => {

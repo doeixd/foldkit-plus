@@ -24,12 +24,12 @@ import {
 } from './platform.js'
 import { wellFormed } from './portable.js'
 
-const strStartsWith = String.prototype.startsWith // at load
-const strEndsWith = String.prototype.endsWith // at load
-const strIncludes = String.prototype.includes // at load
-const strReplace = String.prototype.replace // at load
-const strToLower = String.prototype.toLowerCase // at load
-const strToUpper = String.prototype.toUpperCase // at load
+const strStartsWith = /* @__PURE__ */ (() => String.prototype.startsWith)() // at load
+const strEndsWith = /* @__PURE__ */ (() => String.prototype.endsWith)() // at load
+const strIncludes = /* @__PURE__ */ (() => String.prototype.includes)() // at load
+const strReplace = /* @__PURE__ */ (() => String.prototype.replace)() // at load
+const strToLower = /* @__PURE__ */ (() => String.prototype.toLowerCase)() // at load
+const strToUpper = /* @__PURE__ */ (() => String.prototype.toUpperCase)() // at load
 
 const kleene = (id: string, decided: boolean, args: ReadonlyArray<unknown>): boolean | null => {
   const other = indexWhere(args, arg => arg !== null && typeof arg !== 'boolean')

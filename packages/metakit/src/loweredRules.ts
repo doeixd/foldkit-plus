@@ -26,7 +26,7 @@ import type { Rule } from './valueCheck.js'
 const patterns = facts<Rule, RegExp>() // state: one compiled RegExp per Pattern rule, weakly held; a second copy only compiles its own
 
 const RegExpOf = RegExp
-const regexpExec = RegExp.prototype.exec
+const regexpExec = /* @__PURE__ */ (() => RegExp.prototype.exec)() // at load
 
 const patternOf = (rule: Extract<Rule, { readonly _tag: 'Pattern' }>): RegExp => {
   let compiled = patterns.get(rule)

@@ -9,18 +9,20 @@
  * nothing.
  */
 
+// A member of a member, or of `Number` or `Array`, is read in a call marked pure: read bare, a
+// bundler keeps it on every page, used or not, since it cannot know that no getter runs.
 export const apply = Reflect.apply
 export const freeze = Object.freeze
 export const create = Object.create
 export const ownKeys = Reflect.ownKeys
 export const descriptorOf = Object.getOwnPropertyDescriptor
 export const protoOf = Object.getPrototypeOf
-export const hasOwn = Object.hasOwn
-export const isArray = Array.isArray
+export const hasOwn = /* @__PURE__ */ (() => Object.hasOwn)() // at load
+export const isArray = /* @__PURE__ */ (() => Array.isArray)() // at load
 export const same = Object.is
-export const isSafeInteger = Number.isSafeInteger
-export const isFiniteNumber = Number.isFinite
-export const isInteger = Number.isInteger
+export const isSafeInteger = /* @__PURE__ */ (() => Number.isSafeInteger)() // at load
+export const isFiniteNumber = /* @__PURE__ */ (() => Number.isFinite)() // at load
+export const isInteger = /* @__PURE__ */ (() => Number.isInteger)() // at load
 export const max = Math.max
 export const min = Math.min
 export const trunc = Math.trunc
@@ -41,29 +43,29 @@ export const thrownText = (thrown: unknown): string => {
 
 // A built-in method as a function of its receiver and arguments, bound at load to the method and to
 // `Function.prototype.call` as they were then: no later swap of either reaches a call of it.
-const call = Function.prototype.call
+const call = /* @__PURE__ */ (() => Function.prototype.call)() // at load
 
-const charCodeAt = String.prototype.charCodeAt
+const charCodeAt = /* @__PURE__ */ (() => String.prototype.charCodeAt)() // at load
 
 /** The UTF-16 code unit of `text` at `at` (`String.prototype.charCodeAt`). */
 // at load: bound once, to the method and `call` as they were then
 export const codeAt: (text: string, at: number) => number = /* @__PURE__ */ call.bind(charCodeAt)
 
-const stringCodePointAt = String.prototype.codePointAt
+const stringCodePointAt = /* @__PURE__ */ (() => String.prototype.codePointAt)() // at load
 
 /** The Unicode code point of `text` at `at` (`String.prototype.codePointAt`). */
 export const codePointAt: (text: string, at: number) => number | undefined =
   /* @__PURE__ */ call.bind(stringCodePointAt) // at load: bound once, to the method and `call` as they were then
 
-const exec = RegExp.prototype.exec
+const exec = /* @__PURE__ */ (() => RegExp.prototype.exec)() // at load
 
 /** Whether `pattern` (not global, nor sticky) matches `text`, by `RegExp.prototype.exec` as it was at load. */
 export const matches = (pattern: RegExp, text: string): boolean =>
   apply(exec, pattern, [text]) !== null
-export const arrayProto: object = Array.prototype
-export const objectProto: object = Object.prototype
-export const errorProto: object = Error.prototype
-export const promiseProto: object = Promise.prototype
+export const arrayProto: object = /* @__PURE__ */ (() => Array.prototype)() // at load
+export const objectProto: object = /* @__PURE__ */ (() => Object.prototype)() // at load
+export const errorProto: object = /* @__PURE__ */ (() => Error.prototype)() // at load
+export const promiseProto: object = /* @__PURE__ */ (() => Promise.prototype)() // at load
 const define = Reflect.defineProperty
 
 // The one descriptor `put` hands the platform: no prototype, so a `get` or `set` a caller adds to `Object.prototype` never joins it.
@@ -95,9 +97,10 @@ const protoSet = Object.setPrototypeOf
  * iterator as it was then, so no setter is on the list's chain and a reader
  * outside MetaKit that iterates it (`for…of`, a spread) still can.
  */
-const listProto: object = /* @__PURE__ */ Object.freeze(
-  Object.setPrototypeOf({ [Symbol.iterator]: Array.prototype[Symbol.iterator] }, null), // at load
-)
+const listProto: object = /* @__PURE__ */ (() => {
+  const own = { [Symbol.iterator]: Array.prototype[Symbol.iterator] } // at load
+  return Object.freeze(Object.setPrototypeOf(own, null)) // at load
+})()
 
 /**
  * A list MetaKit fills for its own reading, never a copy: its prototype
@@ -108,7 +111,7 @@ const listProto: object = /* @__PURE__ */ Object.freeze(
 export const scratch = <A>(): Array<A> => protoSet([], listProto)
 
 const ArrayOf = Array
-const arrayFrom = Array.from
+const arrayFrom = /* @__PURE__ */ (() => Array.from)() // at load
 
 /**
  * A new array of `length` elements, the i-th `f(i)`, an ordinary array a
@@ -119,13 +122,13 @@ const arrayFrom = Array.from
 export const filled = <A>(length: number, f: (at: number) => A): Array<A> =>
   apply(arrayFrom, ArrayOf, [protoSet({ length }, null), (_: unknown, at: number) => f(at)])
 
-const arrayOf = Array.of
+const arrayOf = /* @__PURE__ */ (() => Array.of)() // at load
 
 // `Array.prototype.toSpliced` as it was at load: it makes its result by `ArrayCreate` (never a
 // species a caller set), reads its receiver by index and defines each element, so no setter a
 // caller puts on a prototype runs; it is native, and the cheapest way to make a list safely. A
 // host older than it (2023) gets `Array.of`, as safe and slower.
-const splicing: unknown = /* @__PURE__ */ descriptorOf(arrayProto, 'toSpliced')?.value
+const splicing: unknown = /* @__PURE__ */ (() => descriptorOf(arrayProto, 'toSpliced')?.value)() // at load
 const toSpliced = typeof splicing === 'function' ? splicing : undefined
 const NO_ARGS: ReadonlyArray<never> = /* @__PURE__ */ freeze([])
 
@@ -161,12 +164,12 @@ export const add = <A>(out: Array<A>, value: A): void => {
   out[out.length] = value
 }
 const WeakSetOf = WeakSet
-const weakHas: Function = /* @__PURE__ */ call.bind(WeakSet.prototype.has) // at load
-const weakAdd: Function = /* @__PURE__ */ call.bind(WeakSet.prototype.add) // at load
-const weakDelete: Function = /* @__PURE__ */ call.bind(WeakSet.prototype.delete) // at load
+const weakHas: Function = /* @__PURE__ */ (() => call.bind(WeakSet.prototype.has))() // at load
+const weakAdd: Function = /* @__PURE__ */ (() => call.bind(WeakSet.prototype.add))() // at load
+const weakDelete: Function = /* @__PURE__ */ (() => call.bind(WeakSet.prototype.delete))() // at load
 const WeakMapOf = WeakMap
-const weakGet: Function = /* @__PURE__ */ call.bind(WeakMap.prototype.get) // at load
-const weakPut: Function = /* @__PURE__ */ call.bind(WeakMap.prototype.set) // at load
+const weakGet: Function = /* @__PURE__ */ (() => call.bind(WeakMap.prototype.get))() // at load
+const weakPut: Function = /* @__PURE__ */ (() => call.bind(WeakMap.prototype.set))() // at load
 
 /** Values of any kind recorded as a check meets them, scalars included. */
 export interface Seen {
@@ -175,8 +178,8 @@ export interface Seen {
 }
 
 const SetOf = Set
-const setHas: Function = /* @__PURE__ */ call.bind(Set.prototype.has) // at load
-const setAdd: Function = /* @__PURE__ */ call.bind(Set.prototype.add) // at load
+const setHas: Function = /* @__PURE__ */ (() => call.bind(Set.prototype.has))() // at load
+const setAdd: Function = /* @__PURE__ */ (() => call.bind(Set.prototype.add))() // at load
 
 export const seen = (): Seen => {
   const held = new SetOf<unknown>()
@@ -193,8 +196,8 @@ export interface Table<K, V> {
 }
 
 const MapOf = Map
-const mapGet: Function = /* @__PURE__ */ call.bind(Map.prototype.get) // at load
-const mapSet: Function = /* @__PURE__ */ call.bind(Map.prototype.set) // at load
+const mapGet: Function = /* @__PURE__ */ (() => call.bind(Map.prototype.get))() // at load
+const mapSet: Function = /* @__PURE__ */ (() => call.bind(Map.prototype.set))() // at load
 
 export const table = <K, V>(): Table<K, V> => {
   const held = new MapOf<K, V>()
@@ -348,21 +351,21 @@ export const sliced = <A>(list: ArrayLike<A>, from: number, to: number = list.le
 export const concat = <A>(a: ArrayLike<A>, b: ArrayLike<A>): Array<A> =>
   splicedOf(a, a.length, 0, b)
 
-const arraySort = Array.prototype.sort
+const arraySort = /* @__PURE__ */ (() => Array.prototype.sort)() // at load
 
 /** Sorts `items` in place by `compare`, using `Array.prototype.sort` as it was at load. */
 export const sort = <A>(items: Array<A>, compare: (a: A, b: A) => number): Array<A> =>
   // cast: `Array.prototype.sort` returns its receiver
   apply(arraySort, items, [compare]) as Array<A>
 
-export const setProto: object = Set.prototype
-const setValues = Set.prototype.values
+export const setProto: object = /* @__PURE__ */ (() => Set.prototype)() // at load
+const setValues = /* @__PURE__ */ (() => Set.prototype.values)() // at load
 // Read at load, each in a call a bundler may drop where nothing on the page reads it.
-const setNext: Function = /* @__PURE__ */ (() => Object.getPrototypeOf(new Set().values()).next)()
-export const mapProto: object = Map.prototype
-const mapEntries = Map.prototype.entries
+const setNext: Function = /* @__PURE__ */ (() => Object.getPrototypeOf(new Set().values()).next)() // at load
+export const mapProto: object = /* @__PURE__ */ (() => Map.prototype)() // at load
+const mapEntries = /* @__PURE__ */ (() => Map.prototype.entries)() // at load
 // Read at load too.
-const mapNext: Function = /* @__PURE__ */ (() => Object.getPrototypeOf(new Map().entries()).next)()
+const mapNext: Function = /* @__PURE__ */ (() => Object.getPrototypeOf(new Map().entries()).next)() // at load
 
 /** A `Set`'s elements in insertion order, read by functions captured at load. */
 export const setItems = (set: object): Array<unknown> => drained(apply(setValues, set, []), setNext)
@@ -380,7 +383,7 @@ export const mapItems = (held: object): ReadonlyArray<readonly [unknown, unknown
 export const isOf = (value: unknown, proto: object): value is object =>
   typeof value === 'object' && value !== null && protoOf(value) === proto
 
-const dateGetTime = Date.prototype.getTime
+const dateGetTime = /* @__PURE__ */ (() => Date.prototype.getTime)() // at load
 
 /** The timestamp of `value` where it is a `Date` (by `Date.prototype.getTime` at load); undefined otherwise. */
 export const dateTime = (value: unknown): number | undefined => {
@@ -395,9 +398,9 @@ export const dateTime = (value: unknown): number | undefined => {
   }
 }
 
-const regexpProto: object = RegExp.prototype
-const regexpSource = /* @__PURE__ */ getter(RegExp.prototype, 'source')
-const regexpFlags = /* @__PURE__ */ getter(RegExp.prototype, 'flags')
+const regexpProto: object = /* @__PURE__ */ (() => RegExp.prototype)() // at load
+const regexpSource = /* @__PURE__ */ (() => getter(RegExp.prototype, 'source'))() // at load
+const regexpFlags = /* @__PURE__ */ (() => getter(RegExp.prototype, 'flags'))() // at load
 
 /** `/${source}/${flags}` where `value` is a `RegExp` (by captured getters at load); undefined otherwise. */
 export const regExpText = (value: unknown): string | undefined => {
