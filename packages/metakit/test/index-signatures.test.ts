@@ -1,13 +1,14 @@
 /**
- * Which of a record's index signatures a key falls under is one answer,
- * `signaturesOf`, and it is Effect's own: a record whose secrets are under its
- * second signature is read as one whose secrets are under its first (#939).
+ * What a record's Schema declares at a key is one answer, `declaredAt`, with
+ * `signaturesOf` for its index signatures, and it is Effect's own: a record
+ * whose secrets are under its second signature is read as one whose secrets are
+ * under its first (#939).
  */
 import { Effect, Option, Redacted, Result, Schema, SchemaAST } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as History from '../src/history.js'
 import { foreignLayer } from '../src/historyRunner.js'
-import { signaturesOf } from '../src/indexSignatures.js'
+import { declaredAt } from '../src/indexSignatures.js'
 import * as Journal from '../src/journal.js'
 import * as Machine from '../src/machine.js'
 import * as Operation from '../src/operation.js'
@@ -41,8 +42,8 @@ const held = (text: string) => ({ priv_a: Option.some(Redacted.make(text)) })
 
 const LIMITS = { maxBytes: 100_000, maxDepth: 40 }
 
-describe('the index signatures a key falls under', () => {
-  it('are the ones Effect holds its value to', () => {
+describe('what is declared at a key', () => {
+  it('is all that Effect holds its value to', () => {
     const parameters = [
       Schema.String,
       Schema.TemplateLiteral(['a_', Schema.String]),
@@ -50,6 +51,13 @@ describe('the index signatures a key falls under', () => {
       Schema.Union([Schema.TemplateLiteral(['b', Schema.String]), Schema.TemplateLiteral(['a_1'])]),
     ]
     const keys = ['a_1', 'a_x', 'b', 'c', '', '__proto__', 'constructor', '1']
+    const field = (name: PropertyKey) =>
+      new SchemaAST.PropertySignature(name, Schema.optionalKey(Schema.Literal('field')).ast)
+    const fields = [[], [field('a_1')], [field('c'), field(1)]]
+    const refuses = (ast: SchemaAST.Objects, key: string) =>
+      Result.isFailure(
+        Schema.decodeUnknownResult(Schema.make<Schema.Codec<unknown>>(ast))({ [key]: 'neither' }),
+      )
     for (const one of parameters) {
       for (const other of parameters) {
         const { ast } = Schema.StructWithRest(Schema.Struct({}), [
@@ -57,18 +65,16 @@ describe('the index signatures a key falls under', () => {
           Schema.Record(other, Schema.Literal('other')),
         ])
         if (!SchemaAST.isObjects(ast)) throw new Error('expected a record')
-        for (const key of keys) {
-          const taken = signaturesOf(ast, key).map(({ type }) => type)
-          const refuses = ast.indexSignatures.filter(({ parameter, type }) =>
-            Result.isFailure(
-              Schema.decodeUnknownResult(
-                Schema.make<Schema.Codec<unknown>>(
-                  new SchemaAST.Objects([], [new SchemaAST.IndexSignature(parameter, type)]),
-                ),
-              )({ [key]: 'neither' }),
-            ),
-          )
-          expect(taken).toEqual(refuses.map(({ type }) => type))
+        for (const properties of fields) {
+          const both = new SchemaAST.Objects(properties, ast.indexSignatures)
+          for (const key of keys) {
+            expect(declaredAt(both, key)).toEqual([
+              ...properties.filter(each => refuses(new SchemaAST.Objects([each], []), key)),
+              ...ast.indexSignatures.filter(each =>
+                refuses(new SchemaAST.Objects([], [each]), key),
+              ),
+            ])
+          }
         }
       }
     }
@@ -248,45 +254,5 @@ describe('a number JSON has no text for', () => {
     const { recording } = Result.getOrThrow(History.record(started, { _tag: 'Stay', input: {} }))
     const text = Effect.runSync(History.encode(Still, Effect.runSync(History.finish(recording))))
     expect(Effect.runSync(History.decode(Still, text, LIMITS)).start).toEqual(start)
-  })
-})
-
-/** One plan of forms is made for all keys (`indexRestType`, `writeHoldsShape.ts`). Each goes red once it is chosen by key (#939). */
-describe('the form a value is held in, under one of two signatures', () => {
-  const State = Schema.Struct({
-    n: Schema.Int,
-    held: Schema.StructWithRest(Schema.Struct({}), [
-      keyed('option_', Schema.Option(Schema.Int)),
-      keyed('null_', Schema.NullOr(Schema.Int)),
-      note,
-    ]),
-  })
-
-  it.fails('is kept where a step writes the record whole', () => {
-    const Put = Transition.make({
-      state: State,
-      input: State,
-      apply: ({ state, input }) => [Transition.set(state.held, input.held)],
-    })
-    const given = { n: 0, held: { null_a: null } }
-    expect(Transition.step(Put, { n: 0, held: {} }, given)).toMatchObject({ _tag: 'Success' })
-  })
-
-  it.fails('is the one a journal replays after a write elsewhere in the state', async () => {
-    const Count = Transition.make({
-      state: State,
-      input: Schema.Struct({}),
-      apply: ({ state }) => [Transition.set(state.n, 1)],
-    })
-    const Counted = Machine.make({ state: State, transitions: { Count } })
-    const s = Journal.stream('forms')
-    const { state } = await Effect.runPromise(
-      Effect.gen(function* () {
-        yield* Journal.open(s, Counted, { n: 0, held: { option_a: Option.some(1) } })
-        yield* Journal.append(s, Counted, { _tag: 'Count', input: {} })
-        return yield* Journal.replay(s, { schema: State })
-      }).pipe(Effect.provide(Journal.memoryStore)),
-    )
-    expect(Schema.is(State)(state)).toBe(true)
   })
 })

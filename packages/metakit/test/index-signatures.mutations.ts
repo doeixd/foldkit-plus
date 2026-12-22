@@ -21,6 +21,24 @@ export default [
     '    includes(indexKeys({ [key]: true }, parameter), key),\n  ).slice(0, 1)',
   ),
   each(
+    'a field is not declared at its key',
+    'indexSignatures',
+    'filter(ast.propertySignatures, ({ name }) => named(name) === key)',
+    'filter(ast.propertySignatures, ({ name }) => (void named, name, false))',
+  ),
+  each(
+    'a field is held to no signature',
+    'indexSignatures',
+    '    signaturesOf(ast, key),\n  )',
+    '    ast.propertySignatures.some(({ name }) => name === key) ? [] : signaturesOf(ast, key),\n  )',
+  ),
+  each(
+    'a field named by a number is not found',
+    'indexSignatures',
+    'named(name) === key',
+    '(void named, name) === key',
+  ),
+  each(
     'a verified step is searched for a secret under one signature',
     'historyWitness',
     'signaturesOf(cur, k).some(',

@@ -781,6 +781,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '`heldOption` stands in a module of its own, and is no export of `./build`: the function is as it was.',
       },
+      {
+        version: '+prove@9 1',
+        hash: '92dae4d68f36815f955f5e7886b60706a3f8009d08bc49690b3ab46b1f1b6818',
+        unchanged:
+          'the leaf that names the signatures of a key (indexSignatures.ts) gives the declared field beside them as well, and no module asks it for that yet; signaturesOf answers as it did',
+      },
     ],
   },
   {
@@ -1162,6 +1168,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '403224cb5bc81c7fac090c0079d997566f67f1518580e5df2f644dadbb05c6e2',
         unchanged:
           'a reader given no implementations reads the one empty table; what it answers is unchanged',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@6 metakit/lowered-structured@2 4',
+        hash: '9d2daf446fc231571583ceef6db1afa4ed052d0080c44eea98bbbf975e0e1fc6',
+        unchanged:
+          'the leaf that names the signatures of a key (indexSignatures.ts) gives the declared field beside them as well, and no module asks it for that yet; signaturesOf answers as it did',
       },
     ],
   },
@@ -1552,6 +1564,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '`heldOption` stands in a module of its own, and is no export of `./build`: the function is as it was.',
       },
+      {
+        version: '2,2,2 4',
+        hash: 'fb3a5ade1911393f791927709e894be94c49056a4eff4ca82d90dfc167f245c6',
+        unchanged:
+          'the leaf that names the signatures of a key (indexSignatures.ts) gives the declared field beside them as well, and no module asks it for that yet; signaturesOf answers as it did',
+      },
     ],
   },
   {
@@ -1748,6 +1766,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '5f55e62f88047a38e872225398dd969404f2cf0ed3a0421d604b1635ae43cffe',
         unchanged:
           'a reader given no implementations reads the one empty table; what it answers is unchanged',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: '0c71f5a839e7e54775a7aef17d83a79b098f7005b12204d679f0a880b2a2f047',
+        unchanged:
+          'the leaf that names the signatures of a key (indexSignatures.ts) gives the declared field beside them as well, and no module asks it for that yet; signaturesOf answers as it did',
       },
     ],
   },
@@ -2076,6 +2100,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '641da123c654ea61e9e33cd51b0aa0dfa4a0c35d429c4b5f05557a67ff2c1293',
         unchanged:
           '`heldOption` stands in a module of its own, and is no export of `./build`: the function is as it was.',
+      },
+      {
+        version: '2',
+        hash: 'ad77c35a608fb2144a744dda81cc2b29a11621f2a50690a3c9e37774ac992080',
+        unchanged:
+          'the leaf that names the signatures of a key (indexSignatures.ts) gives the declared field beside them as well, and no module asks it for that yet; signaturesOf answers as it did',
       },
     ],
   },
