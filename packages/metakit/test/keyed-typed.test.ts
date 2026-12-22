@@ -2,8 +2,12 @@ import { Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
+import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Lowered from '@doeixd/metakit/lowered'
+import { keyedStructured } from '@doeixd/metakit/lowered/observed'
+import type { KeyedTable } from '../src/keyedTable.js'
+import { readerOf } from '../src/loweredTable.js'
 import { CartMachine } from './support/messagesCart.js'
 
 const Item = Schema.Struct({ sku: Schema.String, qty: Schema.Int })
@@ -204,6 +208,31 @@ describe('lowered rowOf', () => {
     expect(Lowered.rowOf(out.state.lines, 'missing')).toBeNull()
     expect(Keyed.get(Keyed.fromTable(out.state.lines), 'a')).toEqual(
       Option.some({ id: 'a', qty: 2, stock: 3 }),
+    )
+  })
+
+  it('takes a table keyed by a field that has the name a selector prints', () => {
+    const name = '{"tuple":["x","y"]}'
+    const list = Keyed.fromTable(Lowered.keyed(name, [{ [name]: 'a', x: 1, y: 1 }]))
+    expect(Keyed.get(list, 'a')).toEqual(Option.some({ [name]: 'a', x: 1, y: 1 }))
+  })
+
+  it('takes no table a page keyed by a selector, before a write or after one', () => {
+    const Cells = Arr.keyed(
+      Schema.Struct({ x: Schema.Int, y: Schema.Int }),
+      Key.by(cell => [cell.x, cell.y]),
+    )
+    const table = keyedStructured({ tuple: ['x', 'y'] }, [
+      { x: 1, y: 1 },
+      { x: 2, y: 2 },
+    ])
+    const written: KeyedTable = readerOf(table)!.replace(table, '[2,2]', { x: 2, y: 2 })!
+    const untyped: KeyedTable = table
+    for (const each of [untyped, written]) {
+      expect(() => Keyed.fromTable(each)).toThrow('keyed this table by a selector')
+    }
+    expect(Keyed.get(Keyed.make(Cells, table.toArray()), [2, 2])).toEqual(
+      Option.some({ x: 2, y: 2 }),
     )
   })
 

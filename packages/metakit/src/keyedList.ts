@@ -35,7 +35,14 @@ import {
   tableReader,
   vouchIfMade,
 } from './keyedTable.js'
-import { isTable, LIST_NOT_MADE_HERE, setTableBuilder, type TableReader } from './loweredTable.js'
+import {
+  isTable,
+  LIST_NOT_MADE_HERE,
+  type KeyedByField,
+  readerOf,
+  setTableBuilder,
+  type TableReader,
+} from './loweredTable.js'
 import { keyedCopyBy } from './keyedCopy.js'
 import { kindCopiers } from './stateCopyNodes.js'
 import { pinOf, type Pin } from './keyedPin.js'
@@ -386,10 +393,19 @@ export const keyedFromRows = <Row, K extends string, Q = unknown>(
 /**
  * The `Keyed` list of a page's table (`@doeixd/metakit/lowered`), sharing
  * its index and rows: O(1), and the table itself where it is one already.
- * Throws where this copy of the package did not make `table`.
+ * Throws where this copy of the package did not make `table`, and where a page
+ * keyed it by a selector (`Key.by`): such a table holds no declaration to read
+ * a key by, so the list would find none of its rows.
  */
-export const fromTable = <Row, K extends string>(table: KeyedTable<Row, K>): Keyed<Row, K> => {
+export const fromTable = <Row, K extends string>(
+  table: KeyedTable<Row, K> & KeyedByField<NoInfer<K>>,
+): Keyed<Row, K> => {
   if (!isTable(table)) throw new Error(`[metakit] refused ${LIST_NOT_MADE_HERE}`)
+  if (readerOf(table)?.bySelector) {
+    throw new Error(
+      '[metakit] Keyed.fromTable: a page keyed this table by a selector and holds no declaration of it; make the list from its rows with `Keyed.make(Rows, table.toArray())`',
+    )
+  }
   return isKeyed(table)
     ? // cast: a `Keyed` is the list of its own rows by its own field
       (table as Keyed<Row, K>)

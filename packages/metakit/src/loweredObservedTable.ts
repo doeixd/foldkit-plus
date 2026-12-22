@@ -24,7 +24,7 @@ import { heldOf } from './loweredScreen.js'
 import { keyFrom, keysOf, refusalFrom } from './loweredKey.js'
 import { isEffectOption } from './effectValue.js'
 import { effectOption, optionOf } from './loweredOption.js'
-import type { TableReader } from './loweredTable.js'
+import type { SelectorText, TableReader } from './loweredTable.js'
 import { jsonOption, plainOption, type OptionRead, type PlainOption } from './plainOption.js'
 import { freeze } from './platform.js'
 import { hasNul, holdsLoneSurrogate } from './portable.js'
@@ -214,10 +214,10 @@ export const isKeyData = (value: unknown): boolean => {
 export const canonicalKey = (value: unknown): string | undefined =>
   isKeyData(value) ? keyText(value) : undefined
 
-export const selectorId = (selector: KeySelectorShape): string => {
-  if ('field' in selector) return JSON.stringify({ field: selector.field })
-  if ('tuple' in selector) return JSON.stringify({ tuple: selector.tuple })
-  return JSON.stringify({ struct: selector.struct })
+export const selectorId = (selector: KeySelectorShape): SelectorText => {
+  if ('field' in selector) return `{"field":${JSON.stringify(selector.field)}}`
+  if ('tuple' in selector) return `{"tuple":${JSON.stringify(selector.tuple)}}`
+  return `{"struct":${JSON.stringify(selector.struct)}}`
 }
 
 const readSelector = (selector: KeySelectorShape, row: object): unknown => {
@@ -292,17 +292,17 @@ const selectedKey = (selector: KeySelectorShape, row: unknown): string => {
 export const keyedStructured = <Row>(
   selector: KeySelectorShape,
   rows: ReadonlyArray<Row>,
-): KeyedTable<Row> => {
+): KeyedTable<Row, SelectorText> => {
   const field = selectorId(selector)
   const keys = keysOf(field, rows, row => selectedKey(selector, row))
-  return selected(new KeyedTable<Row>(field, ...partsOf(keys, rows)), selector)
+  return selected(new KeyedTable<Row, SelectorText>(field, ...partsOf(keys, rows)), selector)
 }
 
 /**
  * `table`, whose keys `selector` reads: a check rebuilds it by the same
  * selector, since its rows hold no field its key text names.
  */
-const selected = <Row>(table: KeyedTable<Row>, selector: KeySelectorShape): KeyedTable<Row> => {
+const selected = <Table extends KeyedTable>(table: Table, selector: KeySelectorShape): Table => {
   selectors.set(table, selector)
   vouchIfMade(table, selectorReader)
   return table
@@ -310,6 +310,7 @@ const selected = <Row>(table: KeyedTable<Row>, selector: KeySelectorShape): Keye
 
 /** How a check reads a table `keyedStructured` keyed: a row replaced or the rows rebuilt keep its selector. */
 const selectorReader: TableReader = /* @__PURE__ */ freeze({
+  bySelector: true,
   rows: tableReader.rows,
   held: tableReader.held,
   since: tableReader.since,

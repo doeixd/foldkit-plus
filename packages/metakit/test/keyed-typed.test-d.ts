@@ -4,6 +4,7 @@ import { Arr, Transition } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
 import * as Keyed from '@doeixd/metakit/keyed'
 import { keyed, rowOf, type KeyedTable } from '@doeixd/metakit/lowered'
+import { applyObserved, keyedStructured } from '@doeixd/metakit/lowered/observed'
 import { CartMachine } from './support/messagesCart.js'
 
 const Item = Schema.Struct({
@@ -223,6 +224,25 @@ describe('lowered rowOf and keyed', () => {
     })
     const close = Compile.transition(Close)
     close({ tasks: keyed('id', [{ id: 't', status: 'open' }]) }, { id: 't' })
+  })
+
+  it('refuses to make a Keyed of a table a page keyed by a selector', () => {
+    const cells = keyedStructured({ tuple: ['x', 'y'] }, [{ x: 1, y: 1 }])
+    // @ts-expect-error the table holds no declaration of its key
+    Keyed.fromTable(cells)
+    const stepped = applyObserved({ cells }, [])
+    // @ts-expect-error a step of the page keeps what the table is keyed by
+    Keyed.fromTable(stepped.cells)
+    // A field may have the name a selector prints.
+    const named = keyed('{"field":"id"}', [{ '{"field":"id"}': 'a' }])
+    expectTypeOf(Keyed.get(Keyed.fromTable(named), 'a')).toEqualTypeOf<
+      Option.Option<{ '{"field":"id"}': string }>
+    >()
+    // A table whose type names no field may be keyed by one, so the call tells.
+    const some: KeyedTable<{ x: number; y: number }> = cells
+    expectTypeOf(Keyed.fromTable(some).toArray()).toEqualTypeOf<
+      ReadonlyArray<{ x: number; y: number }>
+    >()
   })
 
   it('refuses non-scalar and missing key fields in Arr.keyed and lowered keyed', () => {

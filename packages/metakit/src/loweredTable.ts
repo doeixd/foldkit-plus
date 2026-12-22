@@ -33,10 +33,28 @@ export const claimsList = (value: unknown): boolean => claimsTable(value) && !is
 export const LIST_NOT_MADE_HERE = 'a keyed list this copy of MetaKit did not make'
 
 /**
+ * What a table a page keyed by a selector holds for its `keyField`: the
+ * selector's text, no field of a row. Its type says so, and `Keyed.fromTable` refuses it.
+ */
+export type SelectorText = `{"${'field' | 'tuple' | 'struct'}":${string}}`
+
+/**
+ * Refuses, at `Keyed.fromTable`, a table whose type says a page keyed it by a selector:
+ * the type of every such text, and not one name, which a field may have.
+ */
+export type KeyedByField<K extends string> = [K, SelectorText] extends [SelectorText, K]
+  ? {
+      readonly 'Keyed.fromTable: a page keyed this table by a selector; use Keyed.make(Rows, table.toArray())': never
+    }
+  : unknown
+
+/**
  * How a check reads a table this copy of the package made: by the table
  * module's own functions, never by a method or a field the table carries.
  */
 export interface TableReader {
+  /** Set for a table a page keyed by a selector it holds no declaration of: its `keyField` is the selector's text, no field of a row. */
+  readonly bySelector?: true
   /** Its rows in order. */
   readonly rows: (table: KeyedTable) => ReadonlyArray<unknown>
   /**

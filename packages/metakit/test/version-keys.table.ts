@@ -256,6 +256,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '`./build` exports three functions more, and `effectValue.ts` says what a `Cause` is: nothing this version stands for reads either',
       },
+      {
+        version: '15',
+        hash: 'fd01b22821577e064035d6e6b7fb8b5b6c406b60a08a925e12958abfafd983a1',
+        unchanged:
+          '`Keyed.fromTable` throws for a table a page keyed by a selector, and a reader of such a table says so (`bySelector`); the text of a selector is the same, with a narrower type: no other list or table is built, read, stored or answered otherwise',
+      },
     ],
   },
   {
@@ -876,6 +882,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '`./build` exports three functions more, and `effectValue.ts` says what a `Cause` is: nothing this version stands for reads either',
       },
+      {
+        version: '+prove@10 1',
+        hash: 'd767c6f74d48e0ffabab32c6c95f6ea2afd77bd111f7ab78e4fdf41e67affc87',
+        unchanged:
+          '`Keyed.fromTable` throws for a table a page keyed by a selector, and a reader of such a table says so (`bySelector`); the text of a selector is the same, with a narrower type: no other list or table is built, read, stored or answered otherwise',
+      },
     ],
   },
   {
@@ -1297,6 +1309,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '1e8a377df9661cdac5e46357f34c8a801eef0b54bbf60df4449db0d6179ce3bd',
         unchanged:
           'what is one of Effect`s own values is asked of `effectValue.ts`, which answers as Effect does for every value Effect made. Only the answer for a record that spells Effect`s key moves, and every key that holds this version holds the evaluation version too (`proofKey`, `Target.identity`), which this commit raises',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@7 metakit/lowered-structured@2 4',
+        hash: 'ee0d1e6f923b778b941cc823011591184d79914a3a8ca612bca46b6f00e1bd21',
+        unchanged:
+          '`Keyed.fromTable` throws for a table a page keyed by a selector, and a reader of such a table says so (`bySelector`); the text of a selector is the same, with a narrower type: no other list or table is built, read, stored or answered otherwise',
       },
     ],
   },
@@ -1739,6 +1757,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '`./build` exports three functions more, and `effectValue.ts` says what a `Cause` is: nothing this version stands for reads either',
       },
+      {
+        version: '2,2,2 5',
+        hash: '31d6d6d32040fcc9bfb2130ee7560c8a06a2a015913cf2258c88b859147b1941',
+        unchanged:
+          '`Keyed.fromTable` throws for a table a page keyed by a selector, and a reader of such a table says so (`bySelector`); the text of a selector is the same, with a narrower type: no other list or table is built, read, stored or answered otherwise',
+      },
     ],
   },
   {
@@ -1959,6 +1983,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'b7a83692ae740f8becbde8eab2e4833906b3a6b80ec78824ac209c5fda2caff4',
         unchanged:
           'what is one of Effect`s own values is asked of `effectValue.ts`, which answers as Effect does for every value Effect made. Only the answer for a record that spells Effect`s key moves, and every key that holds this version holds the evaluation version too (`proofKey`, `Target.identity`), which this commit raises',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: '57aa137f8801455748f324def1bfcdd6de33231ead54c4468fa88af81357079f',
+        unchanged:
+          '`Keyed.fromTable` throws for a table a page keyed by a selector, and a reader of such a table says so (`bySelector`); the text of a selector is the same, with a narrower type: no other list or table is built, read, stored or answered otherwise',
       },
     ],
   },
@@ -2329,6 +2359,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'b01f727531630a31dad1370c14be3ea4f23498a3c5689b6b66c40ea816263d33',
         unchanged:
           '`./build` exports three functions more, and `effectValue.ts` says what a `Cause` is: nothing this version stands for reads either',
+      },
+      {
+        version: '2',
+        hash: '8bf558d0e657b95894cd5559ba992235aaf3ac640a2116e170baf103edbc7aa3',
+        unchanged:
+          '`Keyed.fromTable` throws for a table a page keyed by a selector, and a reader of such a table says so (`bySelector`); the text of a selector is the same, with a narrower type: no other list or table is built, read, stored or answered otherwise',
       },
     ],
   },

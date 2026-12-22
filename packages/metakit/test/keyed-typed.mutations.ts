@@ -10,6 +10,22 @@ const edit = (name: string, find: string, replace: string, file = keyedListFile)
 
 export default [
   edit(
+    'Keyed.fromTable: takes a table keyed by a selector as one keyed by a field',
+    'if (readerOf(table)?.bySelector) {',
+    'if (false) {',
+  ),
+  edit(
+    'Keyed.fromTable: tells a selector by its text',
+    'if (readerOf(table)?.bySelector) {',
+    'if (table.keyField.startsWith(`{`)) {',
+  ),
+  edit(
+    'a table keyed by a selector does not say so',
+    '  bySelector: true,\n',
+    '',
+    '../src/loweredObservedTable.ts',
+  ),
+  edit(
     'lookupOrd: skips keyFrom normalization before index lookup',
     'const held = keyFrom(key, list.structured)\n  return held === undefined || isRefusal(held) ? undefined : ordOf(list, held)',
     'return ordOf(list, key)',
