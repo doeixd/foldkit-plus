@@ -11,6 +11,7 @@ import * as Node from './node.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
 import * as Path from './path.js'
 import { isPlainObject } from './plain.js'
+import { readAt } from './pathStore.js'
 import type { Path as PathType, StatePath } from './path.js'
 import { assemble } from './transitionAssemble.js'
 import {
@@ -94,11 +95,7 @@ export const opaque = <
 > => {
   type Env = TransitionEnv<S['Type'], I['Type'], Path.EnvOf<Sup>>
   const env = pathsOf(config.state, config.input, config.supplied ?? ({} as Sup))
-  const writePaths = config.writes(env).map(path => ({
-    target: targetOf(path, 'opaque'),
-    ast: path.ast,
-  }))
-  const targets = writePaths.map(entry => entry.target)
+  const targets = config.writes(env).map(path => targetOf(path, 'opaque'))
   if (targets.length === 0) {
     throw new Error(
       `[metakit] Transition.opaque "${config.name}" must declare at least one written path`,
@@ -113,8 +110,7 @@ export const opaque = <
       }
     }
   }
-  // A written path's value before is read too: partial evaluation runs the
-  // body only once the state it rewrites is known.
+  // A written path's value before is read too: `run` is given it, and what it leaves there may rest on it.
   const reads = [
     ...config.reads(env).map(path => path.segments),
     ...targets.map(target => ['state', ...target]),
@@ -165,19 +161,16 @@ export const opaque = <
     when: wrap<Env, boolean>(
       config.when === undefined ? Node.Lit({ value: true }) : toNode(config.when(env)),
     ),
-    writes: writePaths.map(({ target, ast }) => ({
+    writes: targets.map(target => ({
       _tag: 'WriteEquation' as const,
       target,
       value: wrap<Env, unknown>(
         Node.Opaque({
           name: `${config.name}:${Path.format(target)}`,
+          gives: 'state',
           reads: Option.some(reads),
           // A key the body left out is deleted, not written as null.
-          run: step =>
-            Option.getOrElse(
-              Path.get(Path.make<S['Type'], unknown>(target, ast), next(step as Env)),
-              (): unknown => Absent,
-            ),
+          run: step => Option.getOrElse(readAt(target, next(step as Env)), (): unknown => Absent),
         }),
       ),
     })),

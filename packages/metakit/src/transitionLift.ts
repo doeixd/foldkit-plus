@@ -77,12 +77,13 @@ const stateRewriter = (
           })
         : path
     },
-    ({ name, reads, run: fn }) => {
+    ({ name, gives, reads, run: fn }) => {
       const projectState = roots.has('state')
       const projectNext = roots.has('next')
-      if (!projectState && !projectNext) return Node.Opaque({ name, reads, run: fn })
+      if (!projectState && !projectNext) return Node.Opaque({ name, gives, reads, run: fn })
       return Node.Opaque({
         name,
+        gives,
         reads: Option.map(reads, list =>
           list.map(segs =>
             segs[0] !== undefined && roots.has(segs[0])

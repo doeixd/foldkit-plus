@@ -180,6 +180,7 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `discriminantOfSchema` | base | Convenience wrapper calling `discriminantOf(schema.ast)`. |
 | `emitFieldsProblem` | base | Says why an emitted record cannot hold the field names given (`_tag`, a name twice), as `Transition.emit` checks them; a decoder applies the builder's check through it. |
 | `evalNode` | base | Runs the reference expression evaluator. |
+| `evaluateWith` | base | The evaluation a step runs by: `evalNode`, and at a write's value, what a node that gives a stored state leaves there. |
 | `foreignArgsWithin` | base | Says whether each argument of a custom operation's call is known to be within its argument Schema; SQL reads a `total` claim only where it is. |
 | `formatValue` | base | Writes a value into a refusal's detail even when it has no JSON form. |
 | `heldFormOf` | base | Looks up the kernel `HeldForm` for a Schema AST (`Option.none()` for ordinary scalars, structs, arrays, and unions). |
@@ -405,7 +406,8 @@ Entity and Remote Drizzle import individual core descriptors to build calls and 
 | `coreOps` | Kernel | indexes descriptors for every primitive operator | 0 | No | Yes, from the built-in operator descriptors |
 | `declaresNoNul` | Kernel | says whether a Schema check refuses text holding a NUL | 0 | No | Yes, from the `metakit/domain` annotation |
 | `emitFieldsProblem` | Kernel | says why an emitted record cannot hold the field names given | 0 | No | No, the builder's emit rule |
-| `evalNode` | Kernel | runs any raw node against a concrete environment | 3 · [packages/entity/src/evaluate.ts](../../../packages/entity/src/evaluate.ts), [packages/entity/src/pairCheck.ts](../../../packages/entity/src/pairCheck.ts), [packages/entity/src/write.ts](../../../packages/entity/src/write.ts) | No | No, reference expression evaluator |
+| `evalNode` | Kernel | runs any raw node against a concrete environment | 2 · [packages/entity/src/evaluate.ts](../../../packages/entity/src/evaluate.ts), [packages/entity/src/write.ts](../../../packages/entity/src/write.ts) | No | No, reference expression evaluator |
+| `evaluateWith` | Kernel | evaluates a raw node for a step, a write's value as it is stored | 1 · [packages/entity/src/pairCheck.ts](../../../packages/entity/src/pairCheck.ts) | No | No, reference expression evaluator |
 | `foreignArgsWithin` | Kernel | says whether each argument of a custom call is known to be within its argument Schema | 0 | No | Yes, from the operation's argument Schemas and each argument's value or Schema |
 | `formatValue` | Kernel | writes any value into a refusal's detail | 0 | No | No, reference formatting rule |
 | `Facts` | Kernel | exposes static facts about terms, Schemas and values | 1 · [packages/guard/src/condition.ts](../../../packages/guard/src/condition.ts) | No | Yes, from node and Schema traversal |

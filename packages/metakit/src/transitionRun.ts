@@ -7,7 +7,7 @@ import { Result } from 'effect'
 import type { ReaderOptions } from './expr.js'
 import type * as Node from './node.js'
 import { readForeignOption } from './readerOptions.js'
-import { evalNode } from './ops/eval.js'
+import { evaluateWith } from './ops/eval.js'
 import type { Transition, WriteEquation } from './transitionShape.js'
 import { Refused, stepWith, unreadable, Why, type StepResult } from './transitionStep.js'
 
@@ -57,14 +57,7 @@ export const evaluateStep = <State, Input, Emit, Supplied>(
 ): Result.Result<StepResult<State, Emit>, Refused> => {
   const foreign = foreignOf(options)
   if (Result.isFailure(foreign)) return Result.fail(foreign.failure)
-  return stepWith(
-    (node, env) => evalNode(node, env, foreign.success),
-    transition,
-    state,
-    input,
-    supplied,
-    onWrite,
-  )
+  return stepWith(evaluateWith(foreign.success), transition, state, input, supplied, onWrite)
 }
 
 /**

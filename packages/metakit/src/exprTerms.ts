@@ -176,6 +176,7 @@ export const opaque = <Env, A>(
   wrap(
     Node.Opaque({
       name: options.name ?? (run.name || 'opaque'),
+      gives: 'term',
       reads:
         options.reads === undefined
           ? Option.none()

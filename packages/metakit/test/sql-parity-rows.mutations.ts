@@ -28,9 +28,9 @@ export default [
     edits: [
       {
         file: '../src/transitionStep.ts',
-        find: '        for (let at = 0; at < writes.length; at++) add(computed, valueOf(writes[at]!.value.node))',
+        find: "        for (let at = 0; at < writes.length; at++)\n          add(computed, valueOf(writes[at]!.value.node, 'state'))",
         replace:
-          '        let seen = state\n        for (let at = 0; at < writes.length; at++) { const eq = writes[at]!; const value = evaluate(eq.value.node, { ...env, state: seen }); if (isRefusal(value)) add(refusals, value); else { const written = putAt(seen, eq.target, value); if (Result.isSuccess(written)) seen = written.success } add(computed, value) }',
+          "        let seen = state\n        for (let at = 0; at < writes.length; at++) { const eq = writes[at]!; const value = evaluate(eq.value.node, { ...env, state: seen }, 'state'); if (isRefusal(value)) add(refusals, value); else { const written = putAt(seen, eq.target, value); if (Result.isSuccess(written)) seen = written.success } add(computed, value) }",
       },
     ],
     tests,

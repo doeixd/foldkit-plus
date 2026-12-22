@@ -45,8 +45,8 @@ export default [
     edits: [
       {
         file: '../src/transitionOpaque.ts',
-        find: '(): unknown => Absent,',
-        replace: '(): unknown => null,',
+        find: '(): unknown => Absent)',
+        replace: '(): unknown => null)',
       },
     ],
     tests,
@@ -56,8 +56,8 @@ export default [
     edits: [
       {
         file: '../src/transitionOpaque.ts',
-        find: '(): unknown => Absent,',
-        replace: '(): unknown => null,',
+        find: '(): unknown => Absent)',
+        replace: '(): unknown => null)',
       },
     ],
     tests: ['packages/metakit/test/transition-conformance.test.ts'],

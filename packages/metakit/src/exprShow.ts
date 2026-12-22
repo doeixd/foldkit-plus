@@ -88,7 +88,7 @@ const printerOf = (): Node.NodePrinter => {
         if (Option.isSome(otherwise)) arms.push(`_ => ${part(cases.length + 1)}`)
         return `match ${part(0)} { ${arms.join(', ')} }`
       },
-      Opaque: ({ name }) => `<opaque:${name}>`,
+      Opaque: ({ name, gives }) => `<${gives === 'state' ? 'stored state' : 'opaque'}:${name}>`,
       Rows: rows => {
         const source = Node.RowsOver.$match(rows.over, {
           List: () => part(0),

@@ -84,6 +84,12 @@ const readLabel = (raw: Readonly<Record<string, unknown>>): { readonly label?: s
   return { label }
 }
 
+/** What an opaque node's function gives, read once; anything but the two its constructors write is refused. */
+const readGives = (raw: unknown): Node.OpaqueGives => {
+  if (raw === 'term' || raw === 'state') return raw
+  throw new Error('Opaque.gives must be "term" or "state"')
+}
+
 const readStringArray = (raw: unknown, label: string): ReadonlyArray<string> => {
   const items = copyArrayOnce(raw, label)
   for (let i = 0; i < items.length; i++) {
@@ -243,6 +249,7 @@ export const makeSnapshotExpr = (
           })
           return Node.Opaque({
             name: raw.name as string,
+            gives: readGives(raw.gives),
             reads,
             run: raw.run as (env: unknown) => unknown,
             ...readLabel(raw),

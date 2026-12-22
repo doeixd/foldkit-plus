@@ -32,7 +32,6 @@ import { rawAstOf, rootOf } from './pathRoot.js'
 import {
   eachGuardFold,
   eachPatchFold,
-  EXPLICIT_UNDEFINED,
   fieldHoldsOf,
   keepingRows,
   packEachPatch,
@@ -203,13 +202,12 @@ const liftEachTransition = <Outer, Child, K extends string>(
   const steppedField = (field: string): Node.Node =>
     Node.Opaque({
       name: `Machine.each(${Path.format(list.segments)}).${field}`,
+      gives: 'state',
       reads: liftedReads,
       run: (env, _foreign, evaluate) => {
         const row = stepRow(env as object, evaluate)
         if (Node.isRefusal(row)) return row
-        if (!Object.hasOwn(row, field)) return Absent
-        const value = row[field]
-        return value === undefined ? EXPLICIT_UNDEFINED : value
+        return Object.hasOwn(row, field) ? row[field] : Absent
       },
     })
 

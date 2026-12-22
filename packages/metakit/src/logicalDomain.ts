@@ -23,7 +23,6 @@
  * Every reflection call goes through `platform.ts`'s load-captured built-ins
  * so a hostile caller or proxy cannot hijack or trigger getters.
  */
-import { Absent } from './absent.js'
 import { effectOption } from './loweredOption.js'
 import { isTable } from './loweredTable.js'
 import { isRefusal, Refusal } from './nodeOps.js'
@@ -142,8 +141,6 @@ const ctorLabel = (value: object): string => {
 }
 
 interface LogicalIngressOptions {
-  /** Allow the `Transition.opaque` `Absent` deletion sentinel at top level (default false). */
-  readonly allowAbsent?: boolean
   /** Allow `NaN` / `±Infinity` to pass through for operator-level screening (default false). */
   readonly allowNonFinite?: boolean
 }
@@ -153,7 +150,6 @@ const normalizeInner = (
   at: string,
   options: LogicalIngressOptions,
   ancestors: ReturnType<typeof marks>,
-  topLevel: boolean,
 ): unknown => {
   if (value === undefined || value === null) return null
   if (typeof value === 'boolean') return value
@@ -165,7 +161,6 @@ const normalizeInner = (
     return same(value, -0) ? 0 : value
   }
   if (typeof value === 'symbol') {
-    if (topLevel && options.allowAbsent && value === Absent) return value
     return unsupported(at, 'a symbol is outside the logical domain')
   }
   if (typeof value !== 'object') {
@@ -184,7 +179,7 @@ const normalizeInner = (
     if (option.read === 'none') return null
     ancestors.add(value)
     try {
-      return normalizeInner(option.held, at, options, ancestors, false)
+      return normalizeInner(option.held, at, options, ancestors)
     } finally {
       ancestors.delete(value)
     }
@@ -201,7 +196,7 @@ const normalizeInner = (
       const rawItems = setItems(value)
       const converted: Array<unknown> = []
       for (let i = 0; i < rawItems.length; i++) {
-        const next = normalizeInner(rawItems[i], at, options, ancestors, false)
+        const next = normalizeInner(rawItems[i], at, options, ancestors)
         if (isRefusal(next)) return next
         put(converted, i, next)
       }
@@ -221,7 +216,7 @@ const normalizeInner = (
       const converted: Array<unknown> = []
       let idx = 0
       for (const item of value) {
-        const next = normalizeInner(item, at, options, ancestors, false)
+        const next = normalizeInner(item, at, options, ancestors)
         if (isRefusal(next)) return next
         put(converted, idx++, next)
       }
@@ -249,7 +244,7 @@ const normalizeInner = (
       let changed = false
       for (let i = 0; i < rows.length; i++) {
         const row = rows[i]
-        const next = normalizeInner(row, at, options, ancestors, false)
+        const next = normalizeInner(row, at, options, ancestors)
         if (isRefusal(next)) return next
         if (!same(next, row)) changed = true
         put(converted, i, next)
@@ -325,7 +320,7 @@ const normalizeInner = (
         if (!hasOwn(desc, 'value')) {
           return unsupported(at, 'an accessor property, which no reader runs')
         }
-        const next = normalizeInner(desc.value, at, options, ancestors, false)
+        const next = normalizeInner(desc.value, at, options, ancestors)
         if (isRefusal(next)) return next
         if (!same(next, desc.value)) changed = true
         put(out, Number(key), next)
@@ -364,7 +359,7 @@ const normalizeInner = (
           )
         }
         normalizedKeys.add(cleanKey)
-        const next = normalizeInner(desc.value, at, options, ancestors, false)
+        const next = normalizeInner(desc.value, at, options, ancestors)
         if (isRefusal(next)) return next
         if (cleanKey !== key || !same(next, desc.value)) changed = true
         put(entries, entries.length, [cleanKey, next])
@@ -404,14 +399,13 @@ export const toLogicalValue = (
     return same(value, -0) ? 0 : value
   }
   if (typeof value === 'symbol') {
-    if (options.allowAbsent && value === Absent) return value
     return unsupported(at, 'a symbol is outside the logical domain')
   }
   if (typeof value !== 'object') {
     return unsupported(at, `a ${typeof value} is outside the logical domain`)
   }
   try {
-    return normalizeInner(value, at, options, marks(), true)
+    return normalizeInner(value, at, options, marks())
   } catch {
     return unsupported(at, 'a value whose reading throws')
   }

@@ -88,9 +88,10 @@ const rebindReadRule = (readRule: Node.Node, binder: Node.Binder): Node.Node =>
             ...(path.forms === undefined ? {} : { forms: path.forms.slice(1) }),
           })
         : path,
-    ({ name, reads, run }) =>
+    ({ name, gives, reads, run }) =>
       Node.Opaque({
         name,
+        gives,
         reads: Option.map(reads, list => list.filter(s => s[0] !== 'row')),
         run: (env, foreign, evaluate) =>
           run(rebindRow(env, Node.element(env, binder)), foreign, evaluate),

@@ -360,6 +360,42 @@ export const evalNode = (
   opaque?: OpaqueRunner,
 ): unknown => evalRead(node, env, snapshotForeign(foreign), reads, opaque)
 
+/**
+ * The evaluation a step runs by (`stepWith`), with `foreign`: `evalNode` at
+ * a place that takes a term, and at one that takes a stored state, what a
+ * node that gives one leaves there, as it is stored.
+ */
+export const evaluateWith = (
+  foreign: Node.ForeignImplementations = EMPTY_FOREIGN,
+): Node.Evaluate => {
+  const own = snapshotForeign(foreign)
+  return (node, env, takes) => evalAs(takes, node, env, own, reading())
+}
+
+const evalAs = (
+  takes: Node.OpaqueGives | undefined,
+  node: Node.Node,
+  env: unknown,
+  foreign: Node.ForeignImplementations,
+  reads: Copying,
+): unknown => {
+  if (takes === 'state') {
+    const each: Node.Evaluate = (body, at, taken) => evalAs(taken, body, at, foreign, reads)
+    if (Node.$is('Opaque')(node) && node.gives === 'state') return node.run(env, foreign, each)
+    // A patch that is the whole of a write writes its rows, so the fields it sets take one too.
+    if (Node.$is('Rows')(node)) return evalRows(node, env, foreign, reads, undefined, each)
+  }
+  return evalRead(node, env, foreign, reads)
+}
+
+/** The refusal of a node that gives a stored state (`Node.OpaqueGives`) where a term is read, whichever operator, fold or reader reads it. */
+const storedState = (node: Node.Opaque): Node.Refusal =>
+  new Node.Refusal({
+    reason: 'unsupported',
+    at: 'opaque',
+    detail: `"${node.name}" gives a stored state, which only a step's write takes whole`,
+  })
+
 /** What `path` reads in `env`; `rows` where it is the list a fold takes its rows from. */
 const readPath = (path: Node.PathNode, env: unknown, reads: Copying, rows = false): unknown => {
   const base = path.bound === undefined ? safeRootOf(env) : Node.element(env, path.bound)
@@ -389,30 +425,44 @@ const evalRead = (
       const taken = matchArm(node, evalRead(node.on, env, foreign, reads, opaque))
       return 'arm' in taken ? evalRead(taken.arm, env, foreign, reads, opaque) : taken.value
     },
-    Opaque: ({ run }) =>
-      opaque !== undefined
-        ? opaque(run, env, foreign, reads)
+    Opaque: node => {
+      if (node.gives === 'state') return storedState(node)
+      return opaque !== undefined
+        ? opaque(node.run, env, foreign, reads)
         : toLogicalValue(
-            run(env, foreign, (body, at) => evalRead(body, at, foreign, reads)),
+            node.run(env, foreign, (body, at, taken) => evalAs(taken, body, at, foreign, reads)),
             'opaque',
-            { allowAbsent: true },
-          ),
-    Rows: rows => {
-      const unknown = Node.unknownFold(rows)
-      if (Option.isSome(unknown)) return unknown.value
-      const source = Node.rowsSource(rows.over)
-      const result = rows.fold.evaluate(
-        rows,
-        // A list the fold takes its rows from is read by its positions; the fold reads each row.
-        Node.RowsOver.$is('List')(rows.over) && Node.$is('Path')(source)
-          ? readPath(source, env, reads, true)
-          : evalRead(source, env, foreign, reads, opaque),
-        env,
-        (node, each) => evalRead(node, each, foreign, reads, opaque),
-        foreign,
-      )
-      return rows.fold.id === 'find' && Option.isNone(rows.value) && !Node.isRefusal(result)
-        ? readHeld(result)
-        : result
+          )
     },
+    Rows: rows =>
+      evalRows(rows, env, foreign, reads, opaque, (body, each) =>
+        evalRead(body, each, foreign, reads, opaque),
+      ),
   })
+
+/** `rows` folded, its bodies evaluated by `each`. */
+const evalRows = (
+  rows: Node.Rows,
+  env: unknown,
+  foreign: Node.ForeignImplementations,
+  reads: Copying,
+  opaque: OpaqueRunner | undefined,
+  each: Node.Evaluate,
+): unknown => {
+  const unknown = Node.unknownFold(rows)
+  if (Option.isSome(unknown)) return unknown.value
+  const source = Node.rowsSource(rows.over)
+  const result = rows.fold.evaluate(
+    rows,
+    // A list the fold takes its rows from is read by its positions; the fold reads each row.
+    Node.RowsOver.$is('List')(rows.over) && Node.$is('Path')(source)
+      ? readPath(source, env, reads, true)
+      : evalRead(source, env, foreign, reads, opaque),
+    env,
+    each,
+    foreign,
+  )
+  return rows.fold.id === 'find' && Option.isNone(rows.value) && !Node.isRefusal(result)
+    ? readHeld(result)
+    : result
+}

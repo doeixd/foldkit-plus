@@ -203,7 +203,6 @@ export default [
     `    toLogicalValue(
       run(view, foreign, (body, at) => evalNode(body, at, foreign, walk, runOpaque)),
       'opaque',
-      { allowAbsent: true },
     ),`,
     `    run(view, foreign, (body, at) => evalNode(body, at, foreign, walk, runOpaque)) ?? null,`,
   ),

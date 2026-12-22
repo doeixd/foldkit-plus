@@ -409,6 +409,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `discriminantOfSchema` | const | derived abstraction: tagged variants read off a Schema |
 | `emitFieldsProblem` | const | formation rule: the judgement |
 | `evalNode` | const | boundary: reader |
+| `evaluateWith` | const | boundary: reader |
 | `foreignArgsWithin` | const | boundary: laws a reader may rewrite by |
 | `formatValue` | const | boundary: reader |
 | `heldFormOf` | const | boundary: reader |
@@ -1799,6 +1800,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Op` | interface |
 | `OpId` | type |
 | `Opaque` | const, interface |
+| `OpaqueGives` | type |
 | `Path` | const |
 | `PathNode` | interface |
 | `PathRoot` | interface |

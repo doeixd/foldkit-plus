@@ -122,6 +122,25 @@ describe('an Opaque reads what the paths beside it read', () => {
     expect(Expr.evalResult(Expr.residualize(secret, { state }), { state })).toEqual(evaluated)
   })
 
+  it('and gives a step a value of the logical domain or a refusal, as it gives every reader', () => {
+    const State = Schema.Struct({ n: Schema.Unknown })
+    const writing = (answer: unknown) =>
+      Transition.make({
+        state: State,
+        input: none,
+        apply: ({ state }) => [
+          Transition.set(
+            state.n,
+            Expr.opaque({ name: 'given' }, () => answer),
+          ),
+        ],
+      })
+    const nested = Transition.step(writing([Option.some(1)]), { n: 0 }, {})
+    expect(Result.getOrThrow(nested).state).toEqual({ n: [1] })
+    const refused = Result.getFailure(Transition.step(writing(new Map()), { n: 0 }, {}))
+    expect(Option.getOrThrow(refused).why).toMatchObject({ refusal: { reason: 'unsupported' } })
+  })
+
   it('and rethrows what the function itself throws', () => {
     const broken = Expr.opaque<{ readonly state: { readonly n: number } }, boolean>(
       { name: 'broken' },

@@ -87,6 +87,7 @@ export const maskCases = (
     const term = found.site(found.condition)
     const placeholder = Node.Opaque({
       name: `case ${found.index}`,
+      gives: 'term',
       reads: Option.none(),
       run: () => null,
     })

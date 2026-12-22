@@ -252,6 +252,7 @@ const kernelClasses = {
     discriminantOfSchema: schemaVariants,
     emitFieldsProblem: `${formation}: the judgement`,
     evalNode: reader,
+    evaluateWith: reader,
     foreignArgsWithin: laws,
     formatValue: reader,
     heldFormOf: reader,

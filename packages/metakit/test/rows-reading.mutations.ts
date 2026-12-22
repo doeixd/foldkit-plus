@@ -11,9 +11,9 @@ export default [
     edits: [
       {
         file: '../src/ops/eval.ts',
-        find: '      const result = rows.fold.evaluate(',
+        find: '  const result = rows.fold.evaluate(',
         replace:
-          '      const result = ((_a: unknown, _b: unknown, _c: unknown, _d: unknown, _e: unknown) => null)(',
+          '  const result = ((_a: unknown, _b: unknown, _c: unknown, _d: unknown, _e: unknown) => null)(',
       },
     ],
     tests,

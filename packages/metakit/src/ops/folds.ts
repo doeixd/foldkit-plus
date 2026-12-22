@@ -53,7 +53,7 @@ const probe = (
   rows: Node.Rows,
   list: HeldList,
   env: unknown,
-  run: (node: Node.Node, env: unknown) => unknown,
+  run: Node.Evaluate,
   foreign: ForeignImplementations,
   combine: Combine,
   fromPinned: FromPinned,
@@ -445,7 +445,7 @@ export const patchFold: Node.Fold = /* @__PURE__ */ fold(
       for (const [field] of rows.set) {
         const value = answers.set(index, field)
         if (Node.isRefusal(value)) return value
-        entries.push([field, value === undefined ? null : value])
+        entries.push([field, value])
       }
       const next = writeFields(element, entries, rowAst)
       if (Node.isRefusal(next)) return next

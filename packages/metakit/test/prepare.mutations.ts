@@ -40,9 +40,9 @@ export default [
     edits: [
       {
         file: '../src/interpreterPrepare.ts',
-        find: `      Opaque: ({ run }): CompiledFn => {
+        find: `      Opaque: (opaque): CompiledFn => {
         hybrid = true`,
-        replace: `      Opaque: ({ run }): CompiledFn => {
+        replace: `      Opaque: (opaque): CompiledFn => {
         hybrid = false`,
       },
     ],

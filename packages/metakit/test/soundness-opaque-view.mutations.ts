@@ -85,7 +85,6 @@ export default [
     `    toLogicalValue(
       run(view, foreign, (body, at) => evalNode(body, at, foreign, walk, runOpaque)),
       'opaque',
-      { allowAbsent: true },
     ),`,
     '    run(view, foreign, (body, at) => evalNode(body, at, foreign, walk, runOpaque)),',
   ),
@@ -93,11 +92,10 @@ export default [
     'a step takes the answer of an Opaque as it is given',
     'ops/eval.ts',
     `        : toLogicalValue(
-            run(env, foreign, (body, at) => evalRead(body, at, foreign, reads)),
+            node.run(env, foreign, (body, at, taken) => evalAs(taken, body, at, foreign, reads)),
             'opaque',
-            { allowAbsent: true },
-          ),`,
-    '        : valueOf(run(env, foreign, (body, at) => evalRead(body, at, foreign, reads))),',
+          )`,
+    '        : valueOf(node.run(env, foreign, (body, at, taken) => evalAs(taken, body, at, foreign, reads)))',
   ),
   one(
     'rewrite: a call is cut down to its operand',

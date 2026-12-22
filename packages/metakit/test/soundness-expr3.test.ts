@@ -461,7 +461,12 @@ describe('H9: Arr.sum refuses intermediate mixed float+integer overflow past ±(
 // ---------------------------------------------------------------------------
 describe('H10: -0 from Arr.min, Arr.max, and Opaque normalizes to 0', () => {
   it('normalizes -0 to 0 across Opaque, minFold, maxFold, residualize, and judge', () => {
-    const opq = Node.Opaque({ name: 'negZero', reads: Option.some([]), run: () => -0 })
+    const opq = Node.Opaque({
+      gives: 'term',
+      name: 'negZero',
+      reads: Option.some([]),
+      run: () => -0,
+    })
     expect(Object.is(Build.evalNode(opq, {}), 0)).toBe(true)
 
     const resid = Build.residualizeNode(opq, {})
@@ -507,6 +512,7 @@ describe('H10: -0 from Arr.min, Arr.max, and Opaque normalizes to 0', () => {
 describe('H11: RowsOver.Related returns null when its source evaluates to Option.none()', () => {
   it('returns null instead of ill-typed for Option.none() related source', () => {
     const noneSource = Node.Opaque({
+      gives: 'term',
       name: 'noneRow',
       reads: Option.none(),
       run: () => Option.none(),
@@ -522,6 +528,7 @@ describe('H11: RowsOver.Related returns null when its source evaluates to Option
     expect(Build.evalNode(countRel, {})).toBeNull()
 
     const someSource = Node.Opaque({
+      gives: 'term',
       name: 'someRow',
       reads: Option.none(),
       run: () =>

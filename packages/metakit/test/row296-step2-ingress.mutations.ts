@@ -30,8 +30,8 @@ export default [
   edit(
     'logicalDomain: skips lone-surrogate replacement on strings',
     logical,
-    "  if (typeof value === 'string') return wellFormed(value)\n  if (typeof value === 'number') {\n    if (!isFiniteNumber(value)) {\n      return options.allowNonFinite ? value : nonFinite(at, value)\n    }\n    return same(value, -0) ? 0 : value\n  }\n  if (typeof value === 'symbol') {\n    if (topLevel",
-    "  if (typeof value === 'string') return value\n  if (typeof value === 'number') {\n    if (!isFiniteNumber(value)) {\n      return options.allowNonFinite ? value : nonFinite(at, value)\n    }\n    return same(value, -0) ? 0 : value\n  }\n  if (typeof value === 'symbol') {\n    if (topLevel",
+    "  if (typeof value === 'string') return wellFormed(value)\n  if (typeof value === 'number') {\n    if (!isFiniteNumber(value)) {\n      return options.allowNonFinite ? value : nonFinite(at, value)\n    }\n    return same(value, -0) ? 0 : value\n  }\n  if (typeof value === 'symbol') {\n    return unsupported(at, 'a symbol is outside the logical domain')\n  }\n  if (typeof value !== 'object') {\n    return unsupported(at, `a ${typeof value} is outside the logical domain`)\n  }\n  if (isRefusal",
+    "  if (typeof value === 'string') return value\n  if (typeof value === 'number') {\n    if (!isFiniteNumber(value)) {\n      return options.allowNonFinite ? value : nonFinite(at, value)\n    }\n    return same(value, -0) ? 0 : value\n  }\n  if (typeof value === 'symbol') {\n    return unsupported(at, 'a symbol is outside the logical domain')\n  }\n  if (typeof value !== 'object') {\n    return unsupported(at, `a ${typeof value} is outside the logical domain`)\n  }\n  if (isRefusal",
   ),
   edit(
     'logicalDomain: silently overwrites colliding well-formed record keys',
@@ -96,8 +96,8 @@ export default [
   edit(
     'logicalDomain: accepts non-finite numbers',
     logical,
-    "  if (typeof value === 'number') {\n    if (!isFiniteNumber(value)) {\n      return options.allowNonFinite ? value : nonFinite(at, value)\n    }\n    return same(value, -0) ? 0 : value\n  }\n  if (typeof value === 'symbol') {\n    if (options.allowAbsent",
-    "  if (typeof value === 'number') {\n    return same(value, -0) ? 0 : value\n  }\n  if (typeof value === 'symbol') {\n    if (options.allowAbsent",
+    "  if (typeof value === 'number') {\n    if (!isFiniteNumber(value)) {\n      return options.allowNonFinite ? value : nonFinite(at, value)\n    }\n    return same(value, -0) ? 0 : value\n  }\n  if (typeof value === 'symbol') {\n    return unsupported(at, 'a symbol is outside the logical domain')\n  }\n  if (typeof value !== 'object') {\n    return unsupported(at, `a ${typeof value} is outside the logical domain`)\n  }\n  try {",
+    "  if (typeof value === 'number') {\n    return same(value, -0) ? 0 : value\n  }\n  if (typeof value === 'symbol') {\n    return unsupported(at, 'a symbol is outside the logical domain')\n  }\n  if (typeof value !== 'object') {\n    return unsupported(at, `a ${typeof value} is outside the logical domain`)\n  }\n  try {",
   ),
   edit(
     'logicalDomain: readOwnEnumerableField reads non-enumerable own property',
@@ -147,7 +147,6 @@ export default [
     `    toLogicalValue(
       run(view, foreign, (body, at) => evalNode(body, at, foreign, walk, runOpaque)),
       'opaque',
-      { allowAbsent: true },
     ),`,
     '    run(view, foreign, (body, at) => evalNode(body, at, foreign, walk, runOpaque)),',
   ),

@@ -301,6 +301,7 @@ const settleWithTracker = (
       Opaque: opaque => {
         if (
           !inBranch &&
+          opaque.gives === 'term' &&
           Option.isSome(opaque.reads) &&
           opaque.reads.value.every(segments =>
             Option.exists(

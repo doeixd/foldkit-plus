@@ -2,7 +2,7 @@ import { Option, Result, type Schema, SchemaAST } from 'effect'
 import { absenceOf } from '../absence.js'
 import { sameAst } from '../migrationAst.js'
 import * as Node from '../node.js'
-import { evalNode } from '../ops/eval.js'
+import { evalNode, evaluateWith } from '../ops/eval.js'
 import { textChecksOf } from '../ops/textChecks.js'
 import * as Path from '../path.js'
 import { setListOf } from '../pathSchema.js'
@@ -406,9 +406,10 @@ const replayStep = <S, I, Emit, Sup>(
     }
   })
   let valueRefused = false
+  const evaluate = evaluateWith(state.foreign)
   const result = stepWith(
-    (node, at) => {
-      const value = evalNode(node, at, state.foreign)
+    (node, at, takes) => {
+      const value = evaluate(node, at, takes)
       if (Node.isRefusal(value)) valueRefused = true
       return value
     },

@@ -128,9 +128,9 @@ export default [
     'H4: eachPatchFold skips packed write-RHS nodes in rows.value',
     'machineEachFold.ts',
     `    for (let i = 0; i < plan.writeCount; i++) {
-      const value = run(packed[i]!, rowEnv)
+      const value = run(packed[i]!, rowEnv, 'state')
       if (Node.isRefusal(value)) return value
-      rhsValues.push(value === undefined ? null : value)
+      rhsValues.push(value)
     }`,
     `    for (let i = 0; i < plan.writeCount; i++) {
       rhsValues.push(null)

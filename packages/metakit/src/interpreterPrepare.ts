@@ -110,10 +110,9 @@ const compileNode = (
           })
         }
       },
-      Opaque: ({ run }): CompiledFn => {
+      Opaque: (opaque): CompiledFn => {
         hybrid = true
-        return (env: unknown) =>
-          valueOf(run(env, foreign, (body, at) => evalNode(body, at, foreign)))
+        return (env: unknown) => evalNode(opaque, env, foreign)
       },
       Rows: (rows): CompiledFn => {
         hybrid = true

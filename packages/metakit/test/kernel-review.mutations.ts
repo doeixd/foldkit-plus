@@ -135,15 +135,15 @@ export default [
   edit(
     'residualize executes Opaque inside unresolved If/Match branches',
     'ops/residualize.ts',
-    '          !inBranch &&\n          Option.isSome(opaque.reads) &&',
-    '          Option.isSome(opaque.reads) &&',
+    '          !inBranch &&\n          opaque.gives',
+    '          opaque.gives',
     residualizeTests,
   ),
   edit(
     'judge executes Opaque inside unresolved If/Match branches',
     'ops/judge.ts',
-    '          !inBranch &&\n          Option.isSome(opaque.reads) &&',
-    '          Option.isSome(opaque.reads) &&',
+    '          !inBranch &&\n          opaque.gives',
+    '          opaque.gives',
     judgeTests,
   ),
   edit(

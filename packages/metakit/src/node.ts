@@ -78,6 +78,7 @@ export {
 export type {
   Binder,
   Evaluate,
+  OpaqueGives,
   Fold,
   ForeignImplementation,
   ForeignImplementations,

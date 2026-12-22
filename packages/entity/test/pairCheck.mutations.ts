@@ -92,7 +92,7 @@ export default [
     edits: [
       {
         file: '../src/pairCheck.ts',
-        find: '    if (evalNode(transition.when.node, env, foreign) !== true) continue\n',
+        find: '    if (evaluate(transition.when.node, env) !== true) continue\n',
         replace: '',
       },
     ],

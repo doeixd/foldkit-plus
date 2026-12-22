@@ -169,12 +169,12 @@ export default [
 
   // H5: Machine.each opaque Option.none() on absent optionalKey(Option) and undefined on optional(S)
   {
-    name: 'H5: steppedField converts undefined to null instead of EXPLICIT_UNDEFINED',
+    name: 'H5: a stepped field reads an undefined the child left as null',
     edits: [
       {
         file: machineEach,
-        find: '        return value === undefined ? EXPLICIT_UNDEFINED : value',
-        replace: '        return Path.readable(value)',
+        find: 'Object.hasOwn(row, field) ? row[field] : Absent',
+        replace: 'Object.hasOwn(row, field) ? Path.readable(row[field]) : Absent',
       },
     ],
     tests,

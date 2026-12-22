@@ -66,8 +66,8 @@ it('refuses a symbol in a literal where the literal is built, and has no key for
 it('numbers an object by identity in each copy of the module on its own', async () => {
   const run = () => 1
   const make = (node: typeof import('../src/node.js')) => {
-    const one = node.Opaque({ name: 'f', reads: Option.none(), run })
-    const other = node.Opaque({ name: 'f', reads: Option.none(), run: () => 1 })
+    const one = node.Opaque({ gives: 'term', name: 'f', reads: Option.none(), run })
+    const other = node.Opaque({ gives: 'term', name: 'f', reads: Option.none(), run: () => 1 })
     return { one, other }
   }
   const first = await import('../src/node.js')

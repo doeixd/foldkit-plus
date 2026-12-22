@@ -156,9 +156,10 @@ export const prefix = (
               : { root: { at: [...segments, ...path.root.at], ast: path.root.ast } }),
           })
         },
-        ({ name, reads, run }) =>
+        ({ name, gives, reads, run }) =>
           Opaque({
             name,
+            gives,
             reads: Option.map(reads, list => list.map(s => [...segments, ...s])),
             run: (env, foreign, evaluate) => {
               const sub = readHeldPath(env, segments)

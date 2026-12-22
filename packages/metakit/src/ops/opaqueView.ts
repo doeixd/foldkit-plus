@@ -14,7 +14,6 @@ export const runOpaque: OpaqueRunner = (run, env, foreign, walk) => {
     toLogicalValue(
       run(view, foreign, (body, at) => evalNode(body, at, foreign, walk, runOpaque)),
       'opaque',
-      { allowAbsent: true },
     ),
   )
   return isStop<unknown>(answer) ? unreadable(answer) : answer

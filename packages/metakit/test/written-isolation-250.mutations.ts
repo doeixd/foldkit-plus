@@ -81,8 +81,8 @@ export default [
   one(
     "M-2: the host's foreign implementations are read by get at each evaluation",
     'transitionRun.ts',
-    '    (node, env) => evalNode(node, env, foreign.success),',
-    '    (node, env) => evalNode(node, env, options?.foreign),',
+    'stepWith(evaluateWith(foreign.success),',
+    'stepWith((node, env, takes) => evaluateWith(options?.foreign)(node, env, takes),',
   ),
   one(
     "M-2: a throw while the host's foreign implementations are read escapes",

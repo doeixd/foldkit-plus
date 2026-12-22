@@ -206,9 +206,10 @@ const rebindPath = (path: Node.PathNode, from: string, to: string): Node.PathNod
 const onNextNode = (node: Node.Node): Node.Node =>
   Node.rewriteReads(
     path => (path.segments[0] !== 'row' ? path : rebindPath(path, 'row', 'next')),
-    ({ name, reads, run }) => {
+    ({ name, gives, reads, run }) => {
       const rebound = Node.Opaque({
         name,
+        gives,
         reads: Option.map(reads, list =>
           list.map(segs => (segs[0] === 'row' ? ['next', ...segs.slice(1)] : segs)),
         ),

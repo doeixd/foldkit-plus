@@ -82,9 +82,10 @@ export const stateToEach = (
           otherwise: Option.map(otherwise, visit),
         }),
       Rows: rows => Node.mapRows(rows, visit, visit),
-      Opaque: ({ name, reads, run }) =>
+      Opaque: ({ name, gives, reads, run }) =>
         Node.Opaque({
           name,
+          gives,
           reads: Option.map(reads, list => list.map(moveRead)),
           run: (env, foreign, evaluate) => {
             const e = env as {

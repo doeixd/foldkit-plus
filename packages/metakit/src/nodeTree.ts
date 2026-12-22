@@ -155,12 +155,29 @@ export type ForeignImplementations = Readonly<Record<string, ForeignImplementati
 export interface Opaque extends LabeledNode {
   readonly _tag: 'Opaque'
   readonly name: string
+  readonly gives: OpaqueGives
   readonly reads: Option.Option<ReadonlyArray<ReadonlyArray<string>>>
   readonly run: (env: unknown, foreign: ForeignImplementations, evaluate: Evaluate) => unknown
 }
 
-/** A reader's evaluation of `node` against a concrete `env`: a value, null, or a `Refusal`. */
-export type Evaluate = (node: Node, env: unknown) => unknown
+/**
+ * What an `Opaque` node's function gives. `'term'`: a value for the term it
+ * stands in (`Expr.opaque`), read into the logical domain. `'state'`: a part
+ * of a state as it is stored (what a `Transition.opaque` body leaves at a
+ * written path, a field a child's step leaves under `Machine.each`), which
+ * goes to its write as it is: an Effect `Option`, an own `undefined`, a key
+ * left out (`Absent`) and a `Map` keep their form. Every constructor of the
+ * node says which, and a rewrite of the node keeps it.
+ */
+export type OpaqueGives = 'term' | 'state'
+
+/**
+ * A reader's evaluation of `node` against a concrete `env`: a value, null,
+ * or a `Refusal`. `takes` is what the place `node` is the whole of takes, a
+ * term unless given: only a write's value and a field a patch sets take a
+ * stored state, and everywhere else a node that gives one is refused.
+ */
+export type Evaluate = (node: Node, env: unknown, takes?: OpaqueGives) => unknown
 
 /** The folds there are: the set a `Rows` node's fold is named from is closed. */
 export const rowsFolds = [
@@ -229,7 +246,7 @@ export interface Fold {
     rows: Rows,
     source: unknown,
     env: unknown,
-    at: (node: Node, env: unknown) => unknown,
+    at: Evaluate,
     foreign?: ForeignImplementations,
   ) => unknown
   readonly judge: <T>(

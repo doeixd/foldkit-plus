@@ -11,7 +11,7 @@
 import { Data, Match, Option, Schema } from 'effect'
 import { Expr, Node, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
-import { evalNode } from '@doeixd/metakit/build'
+import { evaluateWith } from '@doeixd/metakit/build'
 import { finiteValues } from './enumerate.js'
 import { judgeAgainst, readsBefore, type Invariant } from './invariant.js'
 import type { Row } from './evaluate.js'
@@ -398,6 +398,7 @@ const search = (
     ]),
     operators,
   )
+  const evaluate = evaluateWith(foreign)
   for (const combo of ordered) {
     const before: Record<string, unknown> = {}
     const input: Record<string, unknown> = {}
@@ -405,9 +406,9 @@ const search = (
     const state = { present: !insert, row: before }
     const env = { state, input, supplied: {} }
     // The transition's guard holds only where true, as `Transition.step` reads it.
-    if (evalNode(transition.when.node, env, foreign) !== true) continue
+    if (evaluate(transition.when.node, env) !== true) continue
     const values = transition.writes.map(
-      each => [each.target, evalNode(each.value.node, env, foreign)] as const,
+      each => [each.target, evaluate(each.value.node, env, 'state')] as const,
     )
     // A member the table cannot compute (an operator it lacks) need not be, where the rule does not read it.
     const unworked = (target: ReadonlyArray<string>, value: unknown): boolean =>

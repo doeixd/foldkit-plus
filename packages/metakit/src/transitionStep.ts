@@ -9,7 +9,7 @@ import { Data, Option, Result } from 'effect'
 import { refusesNull } from './absenceWrite.js'
 import { Absent } from './absent.js'
 import { illTyped, isRefusal, type Refusal } from './nodeOps.js'
-import type { Evaluate, Node } from './nodeTree.js'
+import type { Evaluate, Node, OpaqueGives } from './nodeTree.js'
 import { removeAt } from './pathRemove.js'
 import { format, readAt, setAt } from './pathStore.js'
 import { add, append, concat, put, same, scratch } from './platform.js'
@@ -172,8 +172,8 @@ const stages = <State, Input, Emit, Supplied>(
   // The input and supplied values are read from the copies their checks make, once they are checked.
   let env: TransitionEnv<State, Input, Supplied> = { state, input, supplied: given }
   const refusals = scratch<Refusal>()
-  const valueOf = (node: Node): unknown => {
-    const value = evaluate(node, env)
+  const valueOf = (node: Node, takes?: OpaqueGives): unknown => {
+    const value = evaluate(node, env, takes)
     if (isRefusal(value)) add(refusals, value)
     return value
   }
@@ -229,7 +229,8 @@ const stages = <State, Input, Emit, Supplied>(
       }
       case 'WriteValues': {
         const { writes } = transition
-        for (let at = 0; at < writes.length; at++) add(computed, valueOf(writes[at]!.value.node))
+        for (let at = 0; at < writes.length; at++)
+          add(computed, valueOf(writes[at]!.value.node, 'state'))
         break
       }
       case 'EmitValues': {

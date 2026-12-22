@@ -78,9 +78,9 @@ export default [
     edits: [
       {
         file: fold,
-        find: '      const value = run(packed[i]!, rowEnv)\n      if (Node.isRefusal(value)) return value',
+        find: "      const value = run(packed[i]!, rowEnv, 'state')\n      if (Node.isRefusal(value)) return value",
         replace:
-          '      const value = run(packed[i]!, rowEnv)\n      if (false && Node.isRefusal(value)) return value',
+          "      const value = run(packed[i]!, rowEnv, 'state')\n      if (false && Node.isRefusal(value)) return value",
       },
     ],
     tests,

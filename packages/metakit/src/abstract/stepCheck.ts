@@ -35,6 +35,7 @@ import { kleeneAnd, proved, provedVacuously, refuted, undecided } from './suppor
 const unreadable = (segments: ReadonlyArray<string>): Node.Node =>
   Node.Opaque({
     name: `written:${Path.format(segments)}`,
+    gives: 'term',
     reads: Option.none(),
     run: () => null,
   })
@@ -101,6 +102,7 @@ export const rulesUnder = (
       .map(check =>
         Node.Opaque({
           name: `the rule at "${Path.format([...under, ...check.at])}" ${check.describe}`,
+          gives: 'term',
           reads: Option.none(),
           run: () => null,
         }),

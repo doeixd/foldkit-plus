@@ -207,6 +207,7 @@ const expression = (r: Random, depth: number, scope: 'row' | 'each' = 'row'): No
   }
   if (choice < 0.9 && scope === 'row') {
     return Node.Opaque({
+      gives: 'term',
       name: 'probe',
       reads: r.chance(0.7) ? Option.some([['row', r.pick(fields)[0]]]) : Option.none(),
       run: opaqueRun,

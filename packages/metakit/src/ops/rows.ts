@@ -174,7 +174,7 @@ export const answersBy = (
   rows: Node.Rows,
   elements: ReadonlyArray<unknown>,
   env: unknown,
-  run: (node: Node.Node, env: unknown) => unknown,
+  run: Node.Evaluate,
   pinned?: boolean,
 ): Answers => {
   const envs = new Map<number, unknown>()
@@ -192,6 +192,6 @@ export const answersBy = (
       pinned ?? Option.match(rows.where, { onNone: () => true, onSome: n => run(n, envOf(index)) }),
     value: index =>
       Option.match(rows.value, { onNone: () => null, onSome: n => run(n, envOf(index)) }),
-    set: (index, field) => run(sets.get(field)!, envOf(index)),
+    set: (index, field) => run(sets.get(field)!, envOf(index), 'state'),
   }
 }

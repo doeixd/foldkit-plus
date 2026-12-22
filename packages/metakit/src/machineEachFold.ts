@@ -43,9 +43,6 @@ import { insideOptionProblem, missingParentProblem, variantProblem } from './wri
 import { runsBefore, StepOrder, WriteOrder } from './writeStepOrder.js'
 import { type CompiledHold, patchPlanOf } from './writeHoldsOf.js'
 
-/** Sentinel preserving an explicit own `undefined` from a child's `stepRow` across `evalNode`'s `Opaque` boundary. */
-export const EXPLICIT_UNDEFINED: unique symbol = Symbol('metakit/eachUndefined')
-
 /** Emit shape metadata so emit evaluation refusals are reported before `Unwritable`. */
 interface EachEmitSpec {
   readonly hasWhen: boolean
@@ -148,7 +145,7 @@ const evalAddressedRow = (
   env: unknown,
   row: unknown,
   whereThen: Node.Node,
-  run: (node: Node.Node, env: unknown) => unknown,
+  run: Node.Evaluate,
   admission: RowAdmission | undefined,
 ): unknown => {
   const checked = admitRow(rows, env, row, admission)
@@ -180,12 +177,7 @@ export const eachGuardFold = (keyField: string, admission?: RowAdmission): Node.
     Object.assign(
       {
         id: 'any' as const,
-        evaluate: (
-          rows: Node.Rows,
-          source: unknown,
-          env: unknown,
-          run: (node: Node.Node, env: unknown) => unknown,
-        ) => {
+        evaluate: (rows: Node.Rows, source: unknown, env: unknown, run: Node.Evaluate) => {
           const where = Option.getOrUndefined(rows.where)
           if (where === undefined || !Node.$is('If')(where)) {
             return anyFold.evaluate(rows, source, env, run)
@@ -337,7 +329,7 @@ const writeRowFields = (
   let next: Record<string, unknown> | undefined
   for (const [field, value] of entries) {
     if (steppedFields.has(field)) {
-      next = putField(element, next, field, value === EXPLICIT_UNDEFINED ? undefined : value)
+      next = putField(element, next, field, value)
       continue
     }
     const owned = Object.hasOwn(element, field)
@@ -363,7 +355,7 @@ const firstEmitRefusal = (
   packed: ReadonlyArray<Node.Node>,
   plan: EachPatchPlan,
   rowEnv: unknown,
-  run: (node: Node.Node, env: unknown) => unknown,
+  run: Node.Evaluate,
 ): Node.Refusal | undefined => {
   let cursor = plan.writeCount
   for (const emit of plan.emits) {
@@ -551,7 +543,7 @@ export const eachPatchFold = (
     element: unknown,
     env: unknown,
     rows: Node.Rows,
-    run: (node: Node.Node, env: unknown) => unknown,
+    run: Node.Evaluate,
   ): unknown => {
     if (!isRecord(element)) return Node.illTyped('rows.patch', 'a record', element)
     const rowEnv = withEach(env, element, rows.binder)
@@ -561,15 +553,15 @@ export const eachPatchFold = (
         : []
     const rhsValues: Array<unknown> = []
     for (let i = 0; i < plan.writeCount; i++) {
-      const value = run(packed[i]!, rowEnv)
+      const value = run(packed[i]!, rowEnv, 'state')
       if (Node.isRefusal(value)) return value
-      rhsValues.push(value === undefined ? null : value)
+      rhsValues.push(value)
     }
     const entries: Array<readonly [string, unknown]> = []
     for (const [field, valueNode] of rows.set) {
-      const value = run(valueNode, rowEnv)
+      const value = run(valueNode, rowEnv, 'state')
       if (Node.isRefusal(value)) return value
-      entries.push([field, value === undefined ? null : value])
+      entries.push([field, value])
     }
     const entryValues = new Map(entries)
     const preHeld = new Map<string, unknown>()
@@ -589,12 +581,7 @@ export const eachPatchFold = (
     Object.assign(
       {
         id: 'patch' as const,
-        evaluate: (
-          rows: Node.Rows,
-          source: unknown,
-          env: unknown,
-          run: (node: Node.Node, env: unknown) => unknown,
-        ) => {
+        evaluate: (rows: Node.Rows, source: unknown, env: unknown, run: Node.Evaluate) => {
           if (isHeldList(source)) {
             const pin = source.pinOf(rows)
             if (Option.isSome(pin) && pin.value.field === source.keyField && !pin.value.negated) {
@@ -665,7 +652,7 @@ const changedRows = (
   next: unknown,
   rows: Node.Rows,
   env: unknown,
-  run: (node: Node.Node, env: unknown) => unknown,
+  run: Node.Evaluate,
 ): ReadonlyArray<readonly [row: unknown, before: unknown]> => {
   if (isHeldList(source) && isHeldList(next)) {
     const pin = source.pinOf(rows)
@@ -718,7 +705,7 @@ export const keepingRows = (fold: Node.Fold, admission: RowAdmission): Node.Fold
           rows: Node.Rows,
           source: unknown,
           env: unknown,
-          run: (node: Node.Node, env: unknown) => unknown,
+          run: Node.Evaluate,
           foreign?: Node.ForeignImplementations,
         ) => {
           const next = fold.evaluate(rows, source, env, run, foreign)

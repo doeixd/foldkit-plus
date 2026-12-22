@@ -19,8 +19,8 @@ export default [
   mutation(
     'step: a guard and the written values are evaluated with no foreign implementations',
     '../src/transitionRun.ts',
-    '(node, env) => evalNode(node, env, foreign.success),',
-    '(node, env) => evalNode(node, env),',
+    'evaluateWith(foreign.success),',
+    'evaluateWith(),',
   ),
   mutation(
     'run: the options are dropped before the step',

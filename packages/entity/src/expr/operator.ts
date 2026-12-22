@@ -254,7 +254,7 @@ const fresh = (node: Node.Node): Node.Node =>
     Call: ({ op, args }) => Node.Call({ op, args }),
     If: ({ cond, then, otherwise }) => Node.If({ cond, then, otherwise }),
     Match: ({ on, cases, otherwise }) => Node.Match({ on, cases, otherwise }),
-    Opaque: ({ name, reads, run }) => Node.Opaque({ name, reads, run }),
+    Opaque: ({ name, gives, reads, run }) => Node.Opaque({ name, gives, reads, run }),
     Rows: ({ fold, over, where, value, set, op, binder }) =>
       Node.Rows({
         fold,

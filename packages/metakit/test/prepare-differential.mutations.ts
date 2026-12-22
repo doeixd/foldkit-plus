@@ -57,8 +57,9 @@ export default [
     edits: [
       {
         file: '../src/interpreterPrepare.ts',
-        find: 'valueOf(run(env, foreign, (body, at) => evalNode(body, at, foreign)))',
-        replace: '(run(env, foreign, (body, at) => evalNode(body, at, foreign)) ?? null)',
+        find: '(env: unknown) => evalNode(opaque, env, foreign)',
+        replace:
+          '(env: unknown) => opaque.run(env, foreign, (body, at) => evalNode(body, at, foreign)) ?? null',
       },
     ],
     tests,

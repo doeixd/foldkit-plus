@@ -152,7 +152,9 @@ describe('Phase 1 & 5 adversarial review regressions', () => {
 
     const opaqueIsNull = Node.Call({
       op: Opt.isNullOp,
-      args: [Node.Opaque({ name: 'undef', reads: Option.some([]), run: () => undefined })],
+      args: [
+        Node.Opaque({ gives: 'term', name: 'undef', reads: Option.some([]), run: () => undefined }),
+      ],
     })
     expect(Judge.judgeNode(opaqueIsNull, {}, {})._tag).toBe('True')
   })

@@ -64,6 +64,7 @@ export { applyForeign } from './ops/foreignCall.js'
 export {
   applyCallOp,
   evalNode,
+  evaluateWith,
   matchArm,
   normalizeRead,
   readSegment,

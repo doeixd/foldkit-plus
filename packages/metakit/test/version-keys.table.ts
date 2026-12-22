@@ -165,6 +165,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the literal check, the rule of well-formed text, the fold refusal and the node key are written shorter, with the same answers and words, and the built-ins `nodeOps.ts` captures are the answers of pure calls: no stored answer changes',
       },
+      {
+        version: '12',
+        hash: 'b08127665601eb940064b6946047470a50ecd412eb79a20a2e235ceab0f33101',
+      },
     ],
   },
   {
@@ -554,6 +558,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '#932: the code that moved is what a migration run stores (`storeTerm`), which a proof reaches only to replay a counterexample. A replay now stores a carried absence in the form its source held, one the target admits, and a proof reads every form as null, so its verdict and the counterexample it names are the ones kept',
       },
+      {
+        version: '+prove@9 1',
+        hash: 'fab50a9a96e5d1219da328ffe2a7fc815c92f4405dfd609b640f08aec73b0011',
+        unchanged:
+          'an Opaque node says whether it gives a term or a stored state (row 303), and the logical domain has no arm for the deletion mark; the prover asks nothing of what an Opaque gives and refuses or widens each as before, and no kept goal or proof holds one',
+      },
     ],
   },
   {
@@ -851,6 +861,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '2,4,2,3,2 metakit/lowered@6 metakit/lowered-structured@2 4',
         hash: '5faa183bf599e3a4d096253c01ce0304e7804285380b7c85ff0dea7758cc3f75',
       },
+      {
+        version: '2,4,2,3,2 metakit/lowered@6 metakit/lowered-structured@2 4',
+        hash: 'c5d851f1b8cf50524451f054ebbec466584d678a25832aa4ac432e89a2a4954c',
+        unchanged:
+          'an Opaque node says whether it gives a term or a stored state (row 303), and the logical domain has no arm for the deletion mark; Compile refuses an Opaque by name as before, so no stored lowering changes',
+      },
     ],
   },
   {
@@ -1105,6 +1121,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'EVALUATION_VERSION 9 (#926) is part of every target identity (`Target.identity`), so each lowering kept before is retired by it; this row`s code moved with the writers` plans, which keep the form of absence held, their Schema readings split onto a leaf (`writeHoldsShape.ts`), and the leaf a row`s field is put through (`putField.ts`)',
       },
+      {
+        version: '2,2,2 3',
+        hash: 'ff7b65335547b44ca6f8c4d88bcc7e220a6af1f9c80af4cbbbb9cf1c0a3fe57b',
+        unchanged:
+          'an Opaque node says whether it gives a term or a stored state (row 303), and the logical domain has no arm for the deletion mark; SQL refuses an Opaque by name as before, so no stored lowering changes',
+      },
     ],
   },
   {
@@ -1230,6 +1252,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '5376f0f82d513ae95fe40f50c08b6f57f8010deab4ac1c9e22934b7b9c8926a2',
         unchanged:
           'EVALUATION_VERSION 9 (#926) is part of every target identity (`Target.identity`), so each lowering kept before is retired by it; this row`s code moved with the writers` plans, which keep the form of absence held, their Schema readings split onto a leaf (`writeHoldsShape.ts`), and the leaf a row`s field is put through (`putField.ts`)',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: 'ca85811ab71f10c4fc21c38305bb67e16e4da18b5e9674118afba6aca690a180',
+        unchanged:
+          'an Opaque node says whether it gives a term or a stored state (row 303), and the logical domain has no arm for the deletion mark; a term holding an Opaque has no hash a rewrite is kept under',
       },
     ],
   },
@@ -1439,6 +1467,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '8ee078904ae1fcf45da0c2b2dcf3a5e4a1b7b6ba47614a7c9a6326c2a832a399',
         unchanged:
           'EVALUATION_VERSION 9 (#926) is part of every target identity (`Target.identity`), so each lowering kept before is retired by it; this row`s code moved with the writers` plans, which keep the form of absence held, their Schema readings split onto a leaf (`writeHoldsShape.ts`), and the leaf a row`s field is put through (`putField.ts`)',
+      },
+      {
+        version: '2',
+        hash: '1ef2551ff59b4d6c9043b2ec8431ce50053b94b28a1bd33a93cf68a6fee369e3',
+        unchanged:
+          'an Opaque node says whether it gives a term or a stored state (row 303), and the logical domain has no arm for the deletion mark; the write-check pass reads no Opaque`s answer: no stored check changes',
       },
     ],
   },

@@ -125,7 +125,8 @@ export const keyWithin = (
         otherwise,
         { onNone: () => '', onSome: rest => `,_:${at(rest)}` },
       )})`,
-    Opaque: ({ name, run }) => `opaque#${identityOf(run)}:${name}`,
+    Opaque: ({ name, gives, run }) =>
+      `opaque#${identityOf(run)}${gives === 'state' ? ':state' : ''}:${name}`,
     Rows: rows => {
       const unknown = unknownFold(rows)
       if (Option.isSome(unknown)) throw new Error(`[metakit] Node.key: ${unknown.value.detail}`)
