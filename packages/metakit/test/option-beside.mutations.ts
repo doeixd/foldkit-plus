@@ -33,8 +33,8 @@ export default [
     edits: [
       {
         file: '../src/writeHoldRun.ts',
-        find: '  if (!Option.isOption(held) || plan?.holdsOption === true)',
-        replace: '  if (!Option.isOption(held))',
+        find: '  if (!isEffectOption(held) || plan?.holdsOption === true)',
+        replace: '  if (!isEffectOption(held))',
       },
     ],
     tests,

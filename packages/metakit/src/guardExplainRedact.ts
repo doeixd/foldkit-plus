@@ -1,5 +1,6 @@
 /** Schema-guided redaction for developer explanations. */
-import { Option, Redacted, SchemaAST } from 'effect'
+import { Option, SchemaAST } from 'effect'
+import { isEffectOption, isEffectRedacted } from './effectValue.js'
 import { optionInner } from './absenceShape.js'
 import * as Node from './node.js'
 import { readerAst } from './pathSchema.js'
@@ -68,7 +69,7 @@ const isValueRedactedByAst = (
   if (isRedactedDecl(current)) return true
   const inner = optionInner(current)
   if (Option.isSome(inner)) {
-    if (value === null || value === undefined || Option.isOption(value)) return false
+    if (value === null || value === undefined || isEffectOption(value)) return false
     return isValueRedactedByAst(value, inner.value, seen)
   }
   if (SchemaAST.isUnion(current)) {
@@ -189,7 +190,7 @@ export const scrubValue = (
   ast: Option.Option<SchemaAST.AST>,
   seen = new WeakSet<object>(),
 ): unknown => {
-  if (Redacted.isRedacted(value)) return marker()
+  if (isEffectRedacted(value)) return marker()
   if (Option.isSome(ast) && isValueRedactedByAst(value, ast.value)) return marker()
   if (Node.isRefusal(value)) return value
   if (value === null || typeof value !== 'object') return value
@@ -197,7 +198,7 @@ export const scrubValue = (
   if (seen.has(value)) return marker()
   seen.add(value)
   try {
-    if (Option.isOption(value)) {
+    if (isEffectOption(value)) {
       if (Option.isNone(value)) return value
       const inner = Option.flatMap(ast, schema => memberAst(schema, optionInner))
       const next = scrubValue(value.value, inner, seen)

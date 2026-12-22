@@ -6,7 +6,8 @@
  * Only a live `Redacted` is one. A record shaped as the marker a stored secret
  * leaves is data here: decoding a stored value already gives its absent form.
  */
-import { Match, Option, Redacted, Result, SchemaAST } from 'effect'
+import { Match, Option, Result, SchemaAST } from 'effect'
+import { isEffectOption, isEffectRedacted } from './effectValue.js'
 import { absenceOf } from './absence.js'
 import { optionInner } from './absenceShape.js'
 import { signaturesOf } from './indexSignatures.js'
@@ -354,7 +355,7 @@ const normalizeRecordFields = (
   for (const key of Object.keys(value)) {
     const val = value[key]
     const fieldPlan = Object.hasOwn(fields, key) ? fields[key] : undefined
-    if (fieldPlan !== undefined && fieldPlan._tag === 'OmitRedacted' && Redacted.isRedacted(val)) {
+    if (fieldPlan !== undefined && fieldPlan._tag === 'OmitRedacted' && isEffectRedacted(val)) {
       changed = true
       continue
     }
@@ -382,11 +383,11 @@ const normalizeArray = (
 const normalizeValue = (value: unknown, plan: RedactedPlan): unknown =>
   Match.valueTags(plan, {
     OptionRedacted: () =>
-      Option.isOption(value) && Option.exists(value, Redacted.isRedacted) ? Option.none() : value,
-    NullOrRedacted: () => (Redacted.isRedacted(value) ? null : value),
-    OmitRedacted: () => (Redacted.isRedacted(value) ? undefined : value),
+      isEffectOption(value) && Option.exists(value, isEffectRedacted) ? Option.none() : value,
+    NullOrRedacted: () => (isEffectRedacted(value) ? null : value),
+    OmitRedacted: () => (isEffectRedacted(value) ? undefined : value),
     Option: ({ inner }) => {
-      if (!Option.isOption(value) || Option.isNone(value)) return value
+      if (!isEffectOption(value) || Option.isNone(value)) return value
       const next = normalizeValue(value.value, inner)
       return Object.is(next, value.value) ? value : Option.some(next)
     },

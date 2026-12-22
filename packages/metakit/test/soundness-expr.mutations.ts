@@ -55,7 +55,7 @@ export default [
     'H7: writeFields skips readable unwrap and HoldPlan before isHeldList check',
     'ops/folds.ts',
     '    if (Option.isSome(fieldPlan)) {',
-    '    if (Option.isSome(fieldPlan) && !Option.isOption(element[field])) {',
+    '    if (Option.isSome(fieldPlan) && !isEffectOption(element[field])) {',
   ),
   mutation(
     'H7: writeFields drops Set rebuilding',
@@ -114,7 +114,7 @@ export default [
     'H12: readAt skips readHeld on logical reads',
     'path.ts',
     `  return Option.some(readHeld(current))`,
-    `  return Option.some(Option.isOption(current) ? Option.getOrNull(current) : current)`,
+    `  return Option.some(isEffectOption(current) ? Option.getOrNull(current) : current)`,
   ),
   // H13: eq.in treats sparse array holes as null
   mutation(

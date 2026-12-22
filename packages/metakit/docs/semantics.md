@@ -163,6 +163,8 @@ A value is a term only if this copy of MetaKit made it. One that carries the mar
 
 A keyed list is one only if this copy of MetaKit made it, too. A value that carries a list's mark (`Symbol.for('@doeixd/metakit/HeldList')` or `Symbol.for('@doeixd/metakit/KeyedTable')`) and was made elsewhere is no list to any reader: an operator over a list and an equality refuse it as `unsupported`, by name, and what it says of its own size or rows is not read. A lowered step's check alone reads such a value, as plain data: it builds a list of its own from the rows, or refuses. A list known in part (`Keyed.partial`) and the whole list of the same rows are two stored values.
 
+A value is an Effect `Option`, `Redacted`, `BigDecimal`, `Duration`, `DateTime` or `HashSet` only if Effect made it. Effect itself recognises one by a text key such as `~effect/Option`, which a JSON object can spell. A record that spells the key is a record to every reader: two that differ are not equal, and none is opened, shown as redacted or read as a number. A function a value holds itself under `~effect/Equal` is never run. A value of a second installed copy of Effect is recognised, since the key and the equality stand on its prototype.
+
 **`Path`.** A path to a field whose Schema type is `T` is an `Expr<Env, T>`. Evaluation reads the field. A step that is missing, `undefined` or `Option.none()` reads as null.
 
 **`Call`.** The operator's signature types the arguments, and the result type gains null where an argument may be null.

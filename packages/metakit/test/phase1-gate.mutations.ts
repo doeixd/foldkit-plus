@@ -190,7 +190,7 @@ const writes = [
     'Write.bind writes an Option holding nothing',
     '../../entity/src/write.ts',
     'Option.map(given(value), held => encoded(field, held))',
-    'Option.some(encoded(field, Option.isOption(value) ? Option.getOrNull(value) : value))',
+    'Option.some(encoded(field, isEffectOption(value) ? Option.getOrNull(value) : value))',
   ),
 ]
 

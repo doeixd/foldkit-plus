@@ -84,7 +84,7 @@ export default [
     edits: [
       {
         file: interp,
-        find: 'const applyAtOption = (prior: unknown, update: (inner: unknown) => unknown): unknown => {\n  if (!Option.isOption(prior) || Option.isNone(prior)) return update(prior)\n  const next = update(prior.value)\n  return Object.is(next, prior.value) ? prior : Option.some(next)\n}',
+        find: 'const applyAtOption = (prior: unknown, update: (inner: unknown) => unknown): unknown => {\n  if (!isEffectOption(prior) || Option.isNone(prior)) return update(prior)\n  const next = update(prior.value)\n  return Object.is(next, prior.value) ? prior : Option.some(next)\n}',
         replace:
           'const applyAtOption = (prior: unknown, update: (inner: unknown) => unknown): unknown => update(prior)',
       },

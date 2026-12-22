@@ -1,14 +1,6 @@
 /** Recording a live machine run into a `Recorded<M>` history (`recording`, `record`, `finish`). */
-import {
-  BigDecimal,
-  Effect,
-  Option,
-  Redacted,
-  Result,
-  Schema,
-  SchemaAST,
-  SchemaTransformation,
-} from 'effect'
+import { Effect, Option, Result, Schema, SchemaAST, SchemaTransformation } from 'effect'
+import { isEffectDecimal, isEffectRedacted } from './effectValue.js'
 import { optionInner } from './absenceShape.js'
 import { heldOption } from './heldOption.js'
 import type { Digest } from './hash.js'
@@ -491,7 +483,7 @@ export const containsMutableBuiltin = (value: unknown, seen = new Set<object>())
   ) {
     return true
   }
-  if (Redacted.isRedacted(value) || BigDecimal.isBigDecimal(value)) return false
+  if (isEffectRedacted(value) || isEffectDecimal(value)) return false
   if (seen.has(value)) return false
   seen.add(value)
   if (isHeldList(value)) {

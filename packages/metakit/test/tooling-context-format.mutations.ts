@@ -76,7 +76,7 @@ export default [
     edits: [
       {
         file: jsonFile,
-        find: 'if (Redacted.isRedacted(value)) return REDACTED_MARKER',
+        find: 'if (isEffectRedacted(value)) return REDACTED_MARKER',
         replace: 'if (false) return REDACTED_MARKER',
       },
     ],

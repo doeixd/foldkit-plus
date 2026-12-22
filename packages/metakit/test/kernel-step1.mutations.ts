@@ -413,7 +413,7 @@ const options = [
     optionTests,
     'a write to an Option field stores the bare value',
     '../src/writeHoldRun.ts',
-    'return Option.isOption(planned) && same(raw, kept) ? planned : Option.fromNullOr(kept)',
+    'return isEffectOption(planned) && same(raw, kept) ? planned : Option.fromNullOr(kept)',
     'return kept',
   ),
   mutation(

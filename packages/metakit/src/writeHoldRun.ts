@@ -5,6 +5,7 @@
  * in `HoldPlan` compilation or reconstruction.
  */
 import { Option } from 'effect'
+import { isEffectOption } from './effectValue.js'
 import { FieldHoldKey, isRefusal } from './nodeOps.js'
 import { isHeldList, readable } from './pathStore.js'
 import {
@@ -109,7 +110,7 @@ const heldOver = (
   const held = valueBefore(before)
   const planned = plan === undefined ? value : plan.hold(value, before, state)
   if (isRefusal(planned)) return planned
-  if (!Option.isOption(held) || plan?.holdsOption === true)
+  if (!isEffectOption(held) || plan?.holdsOption === true)
     return plan === undefined ? rebuildList(planned, held) : planned
 
   // A plan that knows of no Option at its place (a lifted child's, a bundle's) is held to the one there.
@@ -118,7 +119,7 @@ const heldOver = (
   const kept = rebuildList(raw, inner)
   if (isRefusal(kept)) return kept
   if (same(inner, kept)) return held
-  return Option.isOption(planned) && same(raw, kept) ? planned : Option.fromNullOr(kept)
+  return isEffectOption(planned) && same(raw, kept) ? planned : Option.fromNullOr(kept)
 }
 
 /** Each of `items` through `plainHeld`, in a new array. */
@@ -134,7 +135,7 @@ const plainEach = (items: ArrayLike<unknown>): Array<unknown> => {
  * hold plan rebuilds every held form from the Schema when stepped.
  */
 export const plainHeld = (value: unknown): unknown => {
-  if (Option.isOption(value)) {
+  if (isEffectOption(value)) {
     const inner = readable(value)
     return inner === null ? null : plainHeld(inner)
   }

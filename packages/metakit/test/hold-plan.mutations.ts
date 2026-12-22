@@ -22,9 +22,9 @@ export default [
     edits: [
       {
         file: holdRun,
-        find: '  if (Option.isOption(value)) {\n    const inner = readable(value)\n    return inner === null ? null : plainHeld(inner)\n  }',
+        find: '  if (isEffectOption(value)) {\n    const inner = readable(value)\n    return inner === null ? null : plainHeld(inner)\n  }',
         replace:
-          '  if (false && Option.isOption(value)) {\n    const inner = readable(value)\n    return inner === null ? null : plainHeld(inner)\n  }',
+          '  if (false && isEffectOption(value)) {\n    const inner = readable(value)\n    return inner === null ? null : plainHeld(inner)\n  }',
       },
     ],
     tests,

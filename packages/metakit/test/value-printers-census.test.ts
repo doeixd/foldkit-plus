@@ -44,7 +44,7 @@ const writesOtherMarker = (text: string): boolean =>
   /['"`][<[(]\s*redacted\s*[>\])]['"`]/i.test(text)
 // The branch may open a block before it returns.
 const replacesSecret = (text: string): boolean =>
-  /Redacted\.isRedacted\(\w+\)\)\s*\{?\s*return\s+(?:REDACTED_MARKER|marker\(\)|['"`])/.test(text)
+  /isEffectRedacted\(\w+\)\)\s*\{?\s*return\s+(?:REDACTED_MARKER|marker\(\)|['"`])/.test(text)
 
 it('finds a second printer in code, and not in a comment (the census can fail)', () => {
   expect(writesMarker("const M = { _id: 'metakit/Redacted' }")).toBe(true)
@@ -52,10 +52,10 @@ it('finds a second printer in code, and not in a comment (the census can fail)',
   expect(writesOtherMarker("return { message: '[Redacted]' }")).toBe(true)
   expect(writesOtherMarker('const m = `(REDACTED)`')).toBe(true)
   expect(writesOtherMarker("const m = 'redacted fields are kept'")).toBe(false)
-  expect(replacesSecret("if (Redacted.isRedacted(v)) return '***'")).toBe(true)
-  expect(replacesSecret('if (Redacted.isRedacted(v)) return REDACTED_MARKER')).toBe(true)
-  expect(replacesSecret("if (Redacted.isRedacted(err)) {\n    return '***'")).toBe(true)
-  expect(replacesSecret('if (Redacted.isRedacted(err)) {\n    return { message: show(err) }')).toBe(
+  expect(replacesSecret("if (isEffectRedacted(v)) return '***'")).toBe(true)
+  expect(replacesSecret('if (isEffectRedacted(v)) return REDACTED_MARKER')).toBe(true)
+  expect(replacesSecret("if (isEffectRedacted(err)) {\n    return '***'")).toBe(true)
+  expect(replacesSecret('if (isEffectRedacted(err)) {\n    return { message: show(err) }')).toBe(
     false,
   )
   expect(

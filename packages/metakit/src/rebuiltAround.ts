@@ -6,6 +6,7 @@
  * node included, can ask it.
  */
 import { Option, Redacted } from 'effect'
+import { isEffectRedacted } from './effectValue.js'
 import { type Copying, copying, type Guide, NOT_MINE } from './copyWalk.js'
 import type { KeyedTable } from './keyedTable.js'
 import { effectOption } from './loweredOption.js'
@@ -43,7 +44,7 @@ export const rebuiltAround = (
   const option = effectOption(value)
   if (option?.read === 'some') return freeze(Option.some(part(option.held)))
   if (option?.read === 'none') return Option.none()
-  if (Redacted.isRedacted(value)) {
+  if (isEffectRedacted(value)) {
     const { label } = value
     return Redacted.make(part(Redacted.value(value)), label === undefined ? undefined : { label })
   }

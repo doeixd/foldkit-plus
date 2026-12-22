@@ -8,6 +8,7 @@
  * (`storedInside`), whose tests read the members' ASTs (`typeAdmits`).
  */
 import { Option, type SchemaAST } from 'effect'
+import { isEffectOption } from './effectValue.js'
 import { Absent } from './absent.js'
 import { Refusal } from './nodeOps.js'
 import { absenceOver, type Before, heldBefore, KeyLeftOut } from './placeBefore.js'
@@ -83,7 +84,7 @@ export const heldAbsence = (forms: AbsenceForms, write: AbsentWrite, before: Bef
   return stores === 'none' && isNone(before) ? before : storedAbsence(stores)
 }
 
-const isNone = (value: unknown): boolean => Option.isOption(value) && Option.isNone(value)
+const isNone = (value: unknown): boolean => isEffectOption(value) && Option.isNone(value)
 
 /**
  * How a union that holds an `Option` beside members that hold none (or

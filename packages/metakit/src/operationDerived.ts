@@ -1,5 +1,6 @@
 import { Option, Record, Result, SchemaAST } from 'effect'
 import type { Schema } from 'effect'
+import { isEffectOption } from './effectValue.js'
 import { givenBound } from './givenBound.js'
 import type { Fn, ParamSchemas, UnstatedGuard } from './fn.js'
 import { runChecked } from './fnRun.js'
@@ -265,7 +266,7 @@ const isAdmittedValue = (value: unknown, seen: Set<object> = new Set()): boolean
   if (Node.isRefusal(value)) return false
   if (seen.has(value)) return true
   seen.add(value)
-  if (Option.isOption(value)) {
+  if (isEffectOption(value)) {
     return Option.isSome(value) ? isAdmittedValue(value.value, seen) : true
   }
   if (Array.isArray(value)) return value.every(item => isAdmittedValue(item, seen))

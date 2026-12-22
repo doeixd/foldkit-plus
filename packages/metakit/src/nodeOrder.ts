@@ -1,5 +1,6 @@
 /** The one canonical order over expression values, which every set and sorted reader uses, and the sameness it implies. */
 import { Option } from 'effect'
+import { isEffectOption } from './effectValue.js'
 import { isPlainObject } from './plain.js'
 
 /** -1, 0 or 1 as `a` is before, at or after `b` by Unicode code point (not UTF-16 code unit). */
@@ -24,7 +25,7 @@ const canonicalRank = (value: unknown): number => {
   if (Array.isArray(value)) return 4
   if (isPlainObject(value)) return 5
   if (value instanceof Date) return 6
-  if (Option.isOption(value)) return 7
+  if (isEffectOption(value)) return 7
   return 8
 }
 
@@ -60,7 +61,7 @@ const compareValues = (a: unknown, b: unknown, parent?: Comparison): number => {
   for (let each = parent; each !== undefined; each = each.parent) {
     if (each.left === a && each.right === b) return 0
   }
-  if (Option.isOption(a) && Option.isOption(b)) {
+  if (isEffectOption(a) && isEffectOption(b)) {
     if (Option.isNone(a)) return Option.isNone(b) ? 0 : -1
     if (Option.isNone(b)) return 1
     return compareValues(a.value, b.value, { left: a, right: b, parent })
@@ -106,7 +107,7 @@ const sameCanonical = (a: unknown, b: unknown, parent?: Comparison): boolean => 
   for (let each = parent; each !== undefined; each = each.parent) {
     if (each.left === a && each.right === b) return true
   }
-  if (Option.isOption(a) && Option.isOption(b)) {
+  if (isEffectOption(a) && isEffectOption(b)) {
     if (Option.isNone(a)) return Option.isNone(b)
     if (Option.isNone(b)) return false
     return sameCanonical(a.value, b.value, { left: a, right: b, parent })

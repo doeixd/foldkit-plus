@@ -1,5 +1,6 @@
 /** How every reader sees text, held values (`Option`, `Set`, `HeldList`) and the values built from them: lone surrogates, NUL characters, canonical set form, and NaN. */
 import { Option } from 'effect'
+import { equalMethod, isEffectOption } from './effectValue.js'
 import {
   HeldListId,
   isRefusal,
@@ -151,7 +152,7 @@ const textIdentityInner = (
   if (value === null || typeof value !== 'object') return value
   if (memo.has(value)) return memo.get(value)
   if (seen.has(value)) return value
-  if (Option.isOption(value)) {
+  if (isEffectOption(value)) {
     if (Option.isNone(value)) return value
     seen.add(value)
     const next = textIdentityInner(value.value, seen, memo)
@@ -221,20 +222,13 @@ export const textIdentity = (value: unknown): unknown => {
   return textIdentityInner(value, new Set(), new Map())
 }
 
-/** An Effect data type's own equality (`BigDecimal`, `DateTime`), the kernel's meaning for such values (`loweredBase.equalMethod`). */
-const equalMethod = (value: object): ((other: unknown) => boolean) | undefined => {
-  const fn = (value as Readonly<Record<string, unknown>>)['~effect/Equal']
-  // cast: Effect's `Equal` symbol holds `(that: unknown) => boolean`
-  return typeof fn === 'function' ? (fn as (other: unknown) => boolean) : undefined
-}
-
 /**
  * An Option in either form a page holds one in, as the mirror reads it
  * (`loweredOption.optionOf`): an Effect `Option`, or a plain Option as
  * `plainOption` reads it; undefined for any other value. No getter runs.
  */
 const optionHeld = (value: object): OptionRead | undefined => {
-  if (Option.isOption(value)) {
+  if (isEffectOption(value)) {
     if (Option.isNone(value)) return { read: 'none' }
     const held = Object.getOwnPropertyDescriptor(value, 'value')
     return held !== undefined && !('value' in held)
@@ -305,7 +299,7 @@ const valueHoldsNul = (value: unknown, seen: Set<object>): boolean => {
   if (value === null || typeof value !== 'object') return false
   if (seen.has(value)) return false
   seen.add(value)
-  if (Option.isOption(value)) return Option.isSome(value) && valueHoldsNul(value.value, seen)
+  if (isEffectOption(value)) return Option.isSome(value) && valueHoldsNul(value.value, seen)
   const items = isReadableHeldList(value) ? value.toArray() : value
   if (items instanceof Set || Array.isArray(items)) {
     for (const item of items) if (valueHoldsNul(item, seen)) return true

@@ -180,7 +180,7 @@ export default [
     edits: [
       {
         file: '../src/absence.ts',
-        find: '  const unwrapped = Option.isOption(value) ? Option.getOrNull(value) : value',
+        find: '  const unwrapped = isEffectOption(value) ? Option.getOrNull(value) : value',
         replace: '  const unwrapped = value',
       },
     ],

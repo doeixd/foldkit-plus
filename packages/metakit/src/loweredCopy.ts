@@ -12,7 +12,8 @@
 import { at, type Segment } from './loweredBase.js'
 import { Refusal } from './loweredRefusal.js'
 import { rowKey } from './loweredKey.js'
-import { carries, effectOption } from './loweredOption.js'
+import { isEffectRedacted } from './effectValue.js'
+import { effectOption } from './loweredOption.js'
 import { holds, listPlaces } from './loweredRules.js'
 import { buildTable, claimsTable, isTable, readerOf, type TableReader } from './loweredTable.js'
 import { type ListCheck, tableRead } from './loweredWrittenTable.js'
@@ -124,10 +125,6 @@ const lists = (checks: Checks, keyed: boolean): ReadonlyArray<ListCheck> => {
 const field = (name: string | symbol): Segment => ({ _tag: 'Field', name })
 const key = (at: unknown): Segment => ({ _tag: 'Key', key: at })
 
-/** Whether `value` carries the type id Effect's `Redacted.isRedacted` tests. */
-// reads the chain: Effect's type id sits on its prototype, as `Redacted.isRedacted` reads it
-const isRedacted = (value: object): boolean => carries(value, '~effect/Redacted')
-
 /**
  * Effect's `Option`, as a host that imports Effect hands it to a step's
  * copy: the prototypes of its `Some` and its `None`, read off `Option.some(0)`
@@ -236,7 +233,7 @@ const pageGuide: Guide<Checks, Segment> = {
     // Plain objects and arrays are never keyed tables, Effect Redacted, or Effect Option instances; avoid descriptor probes on them.
     if (proto === objectProto || proto === null || proto === arrayProto) return NOT_MINE
     if (claimsTable(value)) return tableCopy(checks, value, earlier, copy, state)
-    if (isRedacted(value))
+    if (isEffectRedacted(value))
       return new Stop<Segment>([], 'a Redacted, whose value a page cannot read')
     // An Effect `Option` no host's prototypes name (a page holds a plain one) is refused; but
     // first where what it holds is, at that place, as the Effect side names an `Option` through it.

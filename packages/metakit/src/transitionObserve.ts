@@ -8,6 +8,7 @@
  */
 import { Option, Result } from 'effect'
 import type { Schema } from 'effect'
+import { isEffectOption } from './effectValue.js'
 import { removedRows, type ObservedPlan } from './loweredObservedTable.js'
 import { isRefusal } from './nodeOps.js'
 import * as Node from './node.js'
@@ -53,7 +54,7 @@ interface ApplyObservedOptions {
 
 const sameField = (left: unknown, right: unknown): boolean => {
   if (Object.is(left, right)) return true
-  if (Option.isOption(left) && Option.isOption(right)) {
+  if (isEffectOption(left) && isEffectOption(right)) {
     return (
       (Option.isNone(left) && Option.isNone(right)) ||
       (Option.isSome(left) && Option.isSome(right) && Object.is(left.value, right.value))
@@ -267,7 +268,7 @@ const withoutField = (row: unknown, field: string): unknown => {
 }
 
 const applyAtOption = (prior: unknown, update: (inner: unknown) => unknown): unknown => {
-  if (!Option.isOption(prior) || Option.isNone(prior)) return update(prior)
+  if (!isEffectOption(prior) || Option.isNone(prior)) return update(prior)
   const next = update(prior.value)
   return Object.is(next, prior.value) ? prior : Option.some(next)
 }

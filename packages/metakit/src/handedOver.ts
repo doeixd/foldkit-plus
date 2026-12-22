@@ -17,6 +17,7 @@
  * at its place, a function) is handed as it is.
  */
 import { Redacted } from 'effect'
+import { isEffectRedacted } from './effectValue.js'
 import type { KeyedTable } from './keyedTable.js'
 import { effectOption } from './loweredOption.js'
 import { readerOf } from './loweredTable.js'
@@ -52,7 +53,7 @@ const isPlain = (value: object, proto: object | null): boolean =>
 const partsOf = (value: object, proto: object | null): ReadonlyArray<unknown> => {
   const option = effectOption(value)
   if (option?.read === 'some') return [option.held]
-  if (Redacted.isRedacted(value)) return [Redacted.value(value)]
+  if (isEffectRedacted(value)) return [Redacted.value(value)]
   // cast: only a table is vouched for
   const parts = readerOf(value)?.rows(value as KeyedTable) ?? builtinParts(value, proto)
   if (parts !== undefined) return parts

@@ -3,7 +3,7 @@
  * and every reader asks it. Two questions are not about a field's Schema and stay
  * where they are asked, each listed here with the reason:
  *
- * - `Option.isOption(value)` asks of a held value, not of a Schema, whether it is
+ * - `isEffectOption(value)` (`effectValue.ts`) asks of a held value, not of a Schema, whether it is
  *   an `Option` (a step reads a state, a hash reads a value).
  * - `SchemaAST.isNull(node)` and `SchemaAST.isUndefined(node)` ask what kind of Schema
  *   node a reader has reached (a leaf kind it dispatches on, or a union member it
@@ -41,7 +41,7 @@ const kernel: ReadonlySet<string> = new Set(['absence.ts', 'absenceShape.ts'])
  */
 const tagAsk = "_tag === 'Some'"
 const asks = [
-  'Option.isOption',
+  'isEffectOption',
   'SchemaAST.isOptional',
   'SchemaAST.isNull',
   'SchemaAST.isUndefined',
@@ -87,7 +87,7 @@ const undefinedNode = (count: number, because: string): Exception => ({
 /** Each file, each question it asks outside the kernel, how many times, and why. */
 const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
   'absenceWrite.ts': {
-    'Option.isOption': heldValue(
+    isEffectOption: heldValue(
       1,
       'asks whether what stood at a place is a none, for the null written over it',
     ),
@@ -105,7 +105,7 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
     ),
   },
   'conformanceValues.ts': {
-    'Option.isOption': heldValue(
+    isEffectOption: heldValue(
       2,
       'keys a generated value and reads the value inside a generated base: both are data a draw holds, not a Schema',
     ),
@@ -136,7 +136,7 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
     ),
   },
   'guardExplainRedact.ts': {
-    'Option.isOption': heldValue(
+    isEffectOption: heldValue(
       2,
       'checks whether a held value is an Option before skipping or descending into it while redacting',
     ),
@@ -146,19 +146,19 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
     ),
   },
   'heldForms.ts': {
-    'Option.isOption': heldValue(
+    isEffectOption: heldValue(
       1,
       'checks that a host value held for an Option form is an Option before it converts the value to its stored form',
     ),
   },
   'historyAuthor.ts': {
-    'Option.isOption': heldValue(
+    isEffectOption: heldValue(
       1,
       'unwraps an optional Option<Schema.Top> supplied schema when authoring contract histories',
     ),
   },
   'historyEntryEncode.ts': {
-    'Option.isOption': heldValue(
+    isEffectOption: heldValue(
       1,
       'normalizes held Option values carrying Redacted markers when sanitizing observed writes',
     ),
@@ -180,34 +180,43 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
     },
     // No Schema reaches the wire codec, so there is no plan to ask; the held-forms table of
     // W12 item 69 phase 3 takes these over.
-    'Option.isOption': heldValue(1, 'a held Option is a wire sentinel (encodeNode)'),
+    isEffectOption: heldValue(1, 'a held Option is a wire sentinel (encodeNode)'),
   },
   'inspect.ts': {
     'SchemaAST.isOptional': keyOmitted(1, 'reports each field of a Schema as optional or required'),
   },
   'journalRedactNormalize.ts': {
-    'Option.isOption': heldValue(2, 'gives a held Option of a secret its absent form'),
+    isEffectOption: heldValue(2, 'gives a held Option of a secret its absent form'),
   },
   'journalRetention.ts': {
-    'Option.isOption': heldValue(
+    isEffectOption: heldValue(
       1,
       'checks whether a retention floor option is present when computing retention windows',
     ),
   },
   'journalSame.ts': {
-    'Option.isOption': heldValue(2, 'compares two held Option values by tag and contents'),
+    isEffectOption: heldValue(2, 'compares two held Option values by tag and contents'),
   },
   'heldOption.ts': {
-    'Option.isOption': heldValue(
+    isEffectOption: heldValue(
       1,
       'says whether a held value is an `Option`, for every reader of one',
     ),
   },
+  'loweredObserved.ts': {
+    isEffectOption: heldValue(2, 'keeps the form of the Option a recorded write is replayed over'),
+  },
+  'loweredObservedTable.ts': {
+    isEffectOption: heldValue(3, 'tells the form of the Option a recorded write is replayed over'),
+  },
+  'loweredOption.ts': {
+    isEffectOption: heldValue(1, 'reads what an Option holds, on a page that has no Effect'),
+  },
   'nodeOrder.ts': {
-    'Option.isOption': heldValue(5, 'orders and compares held Option values canonically'),
+    isEffectOption: heldValue(5, 'orders and compares held Option values canonically'),
   },
   'nodeText.ts': {
-    'Option.isOption': heldValue(
+    isEffectOption: heldValue(
       3,
       'Option equality, and walks held values for text, NUL and unordered numbers',
     ),
@@ -215,7 +224,7 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   'operationDerived.ts': {
     // A copy of nodeText's held-value screen (`refusedForSet`), which no door here reaches: it
     // leaves when that screen is reachable from here.
-    'Option.isOption': heldValue(
+    isEffectOption: heldValue(
       1,
       "looks inside a held Option for a non-finite number or a NUL text, asking whether a literal can be refused by a foreign call's own screen",
     ),
@@ -231,13 +240,13 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
     ),
   },
   'ops/folds.ts': {
-    'Option.isOption': heldValue(
+    isEffectOption: heldValue(
       1,
       'a fold that patches a row writes the value back as the row held it, an Option where the row held one',
     ),
   },
   'ops/foreignCall.ts': {
-    'Option.isOption': heldValue(1, 'walks a held argument for a number that is not finite'),
+    isEffectOption: heldValue(1, 'walks a held argument for a number that is not finite'),
   },
   'ops/rec.ts': {
     'SchemaAST.isOptional': keyOmitted(
@@ -246,13 +255,13 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
     ),
   },
   'ops/sameAnswer.ts': {
-    'Option.isOption': heldValue(
+    isEffectOption: heldValue(
       4,
       'two answers are one only when both hold an Option or neither does, compared inside it',
     ),
   },
   'pairs.ts': {
-    'Option.isOption': heldValue(1, 'reads the leaves of a held value, going inside an Option'),
+    isEffectOption: heldValue(1, 'reads the leaves of a held value, going inside an Option'),
   },
   'passes/heldAsts.ts': {
     [tagAsk]: {
@@ -271,7 +280,7 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
     'SchemaAST.isUndefined': undefinedNode(1, 'lists the one value an undefined member admits'),
   },
   'path.ts': {
-    'Option.isOption': heldValue(
+    isEffectOption: heldValue(
       2,
       'refuses to read a field inside a held Option, which the path accessor was built to avoid, and walks logical segments through a held Option',
     ),
@@ -289,7 +298,7 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
     ),
   },
   'prove/fn.ts': {
-    'Option.isOption': heldValue(
+    isEffectOption: heldValue(
       1,
       'detects held Option values in Z3 witness params so OptionFromNullOr witnesses encode cleanly for runChecked replay',
     ),
@@ -307,40 +316,40 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
     ),
   },
   'storedSame.ts': {
-    'Option.isOption': heldValue(
+    isEffectOption: heldValue(
       2,
       'two stored values are the same only when both hold an Option or neither does, compared inside it',
     ),
   },
   'transitionObserve.ts': {
-    'Option.isOption': heldValue(
+    isEffectOption: heldValue(
       3,
       'compares held Option values, descends through a held Option on replay, and refuses deleting an Option as a record',
     ),
   },
   'transitionObserveDomain.ts': {
-    'Option.isOption': heldValue(
+    isEffectOption: heldValue(
       1,
       'walks a held value for what the wire cannot carry, going inside an Option where its plan holds one',
     ),
   },
   'transitionObservePlan.ts': {
-    'Option.isOption': heldValue(
+    isEffectOption: heldValue(
       1,
       'checks held Option values when hydrating observed writes over Option-wrapped fields',
     ),
   },
   'transitionObservePrepare.ts': {
-    'Option.isOption': heldValue(
+    isEffectOption: heldValue(
       1,
       'checks held Option values when preparing observed replay entries',
     ),
   },
   'transitionObserveReplay.ts': {
-    'Option.isOption': heldValue(1, 'checks held Option values while replaying observed writes'),
+    isEffectOption: heldValue(1, 'checks held Option values while replaying observed writes'),
   },
   'transitionObserveSchema.ts': {
-    'Option.isOption': heldValue(
+    isEffectOption: heldValue(
       11,
       'checks held Option values when scanning for undefined, wiring Sets, reviving JSON Options, and rebuilding held values',
     ),
@@ -352,7 +361,7 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
     ),
   },
   'writeStepChecks.ts': {
-    'Option.isOption': heldValue(
+    isEffectOption: heldValue(
       1,
       'refuses a write through a parent that holds an Option, which only the held value tells',
     ),
@@ -364,7 +373,7 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
     ),
   },
   'valueCheck.ts': {
-    'Option.isOption': heldValue(
+    isEffectOption: heldValue(
       1,
       'tests that a held value is an Option, as `Schema.is` does of an Option Schema',
     ),
@@ -376,7 +385,7 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
     ),
   },
   'valueJson.ts': {
-    'Option.isOption': heldValue(
+    isEffectOption: heldValue(
       1,
       'converts held Effect Options inside dynamic JSON/witness payloads to T | null during defense-in-depth sanitization',
     ),
@@ -388,19 +397,19 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
     ),
   },
   'wholeCheck.ts': {
-    'Option.isOption': heldValue(
+    isEffectOption: heldValue(
       1,
       'goes inside a held value when its Schema declares an Option and the value is one',
     ),
   },
   'writeHoldRun.ts': {
-    'Option.isOption': heldValue(
+    isEffectOption: heldValue(
       3,
       'reads and unwraps held Option values in `holdWrite` and `plainHeld`',
     ),
   },
   'writeHolds.ts': {
-    'Option.isOption': heldValue(
+    isEffectOption: heldValue(
       3,
       'reads the storage forms of previous and written values to rebuild them and preserve no-op identity',
     ),
@@ -635,9 +644,14 @@ const exceptions: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = Ob
   ]),
 )
 
-/** The questions `text` asks of `Option.isOption` and `SchemaAST.isOptional`, by name and count. */
+/** The questions `text` asks of `isEffectOption` and `SchemaAST.isOptional`, by name and count. */
+/** What a file that asks any of these holds in its text. Parsing the others too took most of the test's five seconds. */
+const mayAsk = /\bis(?:EffectOption|Optional|Null|Undefined)\b|['"`](?:Some|None)['"`]/
+
 const asked = (file: string, text: string): Partial<Record<Ask, number>> => {
+  if (!mayAsk.test(text)) return {}
   const counts: Partial<Record<Ask, number>> = {}
+  const asksLeaf = /from '\.{1,2}\/effectValue\.js'/.test(text)
   const optionTag = (node: ts.Node): boolean =>
     ts.isStringLiteralLike(node) && (node.text === 'Some' || node.text === 'None')
   const comparing = new Set([
@@ -647,6 +661,14 @@ const asked = (file: string, text: string): Partial<Record<Ask, number>> => {
     ts.SyntaxKind.ExclamationEqualsToken,
   ])
   const visit = (node: ts.Node): void => {
+    // A call or a predicate handed on, not the import that brings it.
+    if (
+      asksLeaf &&
+      ts.isIdentifier(node) &&
+      node.text === 'isEffectOption' &&
+      !ts.isImportSpecifier(node.parent)
+    )
+      counts.isEffectOption = (counts.isEffectOption ?? 0) + 1
     if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression)) {
       const name = `${node.expression.text}.${node.name.text}`
       const ask = asks.find(each => each === name)
@@ -692,7 +714,7 @@ test('no module outside the kernel asks how a field holds no value, beyond the l
 
 test('every exception says why, and names the question it answers', () => {
   const kinds: Readonly<Record<Ask, Exception['kind']>> = {
-    'Option.isOption': 'held value',
+    isEffectOption: 'held value',
     'SchemaAST.isOptional': 'key omitted',
     'SchemaAST.isNull': 'null node',
     'SchemaAST.isUndefined': 'undefined node',

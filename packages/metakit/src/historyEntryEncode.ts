@@ -2,7 +2,8 @@
  * How a history writes a state, a write and one entry as JSON. Every kind of
  * history (`historyEncode.ts`) and a journal write them with these.
  */
-import { BigDecimal, Effect, Option, Redacted, Schema, SchemaAST } from 'effect'
+import { Effect, Option, Schema, SchemaAST } from 'effect'
+import { isEffectDecimal, isEffectOption, isEffectRedacted } from './effectValue.js'
 import { type Hashable } from './hash.js'
 import { encodeNonFinite, WIRE_ESCAPE_ID, WIRE_UNDEFINED } from './loweredObservedTable.js'
 import { readerOf } from './loweredTable.js'
@@ -27,7 +28,7 @@ import {
 import { getWriteValueCodec, stateCodecOf } from './historyValueCodec.js'
 
 const isAtomicBuiltin = (value: object): boolean =>
-  value instanceof Date || value instanceof URL || BigDecimal.isBigDecimal(value)
+  value instanceof Date || value instanceof URL || isEffectDecimal(value)
 
 /** Cycle-safe, depth-bounded sanitization replacing live `Redacted` with `REDACTED_MARKER`. */
 export const sanitizeValue = (
@@ -36,7 +37,7 @@ export const sanitizeValue = (
   depth = 0,
   ancestors = new Set<object>(),
 ): unknown => {
-  if (Redacted.isRedacted(value)) return REDACTED_MARKER
+  if (isEffectRedacted(value)) return REDACTED_MARKER
   if (typeof value === 'bigint' || typeof value === 'function' || typeof value === 'symbol') {
     throw new Error(`non-JSON value (${typeof value}) cannot be wire-encoded`)
   }
@@ -53,7 +54,7 @@ export const sanitizeValue = (
   ancestors.add(value)
   const recur = (v: unknown) => sanitizeValue(v, options, depth + 1, ancestors)
   try {
-    if (Option.isOption(value)) {
+    if (isEffectOption(value)) {
       if (options.preserveOption)
         return Option.isNone(value) ? value : Option.some(recur(value.value))
       return Option.match(value, {

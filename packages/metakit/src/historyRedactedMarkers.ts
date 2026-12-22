@@ -2,6 +2,7 @@
  * Redacted marker normalization and read-once encode ingress snapshotting.
  */
 import { Option, Redacted, Result, Schema, SchemaAST } from 'effect'
+import { isEffectRedacted } from './effectValue.js'
 import { optionInner } from './absenceShape.js'
 import { absenceOf } from './absence.js'
 import { heldOption } from './heldOption.js'
@@ -128,7 +129,7 @@ export const findNonIdentityRedactedRead = (
 }
 
 const matchesInnerRedacted = (ast: SchemaAST.AST, value: unknown): boolean => {
-  if (!Redacted.isRedacted(value)) return false
+  if (!isEffectRedacted(value)) return false
   const inner = redactedInner(ast)
   return Option.isNone(inner) || Schema.is(Schema.make(inner.value))(Redacted.value(value))
 }

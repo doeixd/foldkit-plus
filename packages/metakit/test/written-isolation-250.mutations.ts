@@ -98,9 +98,9 @@ export default [
   ),
   one(
     "M-2: the lowered copy asks a value's prototype chain by `in`",
-    'loweredCopy.ts',
-    "const isRedacted = (value: object): boolean => carries(value, '~effect/Redacted')",
-    "const isRedacted = (value: object): boolean => '~effect/Redacted' in value",
+    'effectValue.ts',
+    'byEffect(value) && found(protoOf(value), mark) !== undefined',
+    "typeof value === 'object' && value !== null && mark in value",
   ),
   one(
     'M-3: the compiled stages read the input as given, not its copy',

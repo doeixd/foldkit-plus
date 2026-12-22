@@ -234,8 +234,8 @@ export default [
     edits: [
       {
         file: '../src/historyEntryEncode.ts',
-        find: `  if (Redacted.isRedacted(value)) return REDACTED_MARKER`,
-        replace: `  if (false && Redacted.isRedacted(value)) return REDACTED_MARKER`,
+        find: `  if (isEffectRedacted(value)) return REDACTED_MARKER`,
+        replace: `  if (false && isEffectRedacted(value)) return REDACTED_MARKER`,
       },
     ],
     tests,

@@ -59,8 +59,8 @@ export default [
     edits: [
       {
         file: '../src/valueJson.ts',
-        find: 'if (Redacted.isRedacted(value)) return REDACTED_MARKER',
-        replace: 'if (Redacted.isRedacted(value)) return Redacted.value(value)',
+        find: 'if (isEffectRedacted(value)) return REDACTED_MARKER',
+        replace: 'if (isEffectRedacted(value)) return Redacted.value(value)',
       },
     ],
     tests: ['packages/metakit/test/mutants.test.ts'],

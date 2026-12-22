@@ -4,6 +4,7 @@
  * `Machine.stepObserved` and `Machine.applyObserved`.
  */
 import { Option } from 'effect'
+import { isEffectOption } from './effectValue.js'
 import type { ObservedPlan } from './loweredObservedTable.js'
 import { isRefusal } from './nodeOps.js'
 import { isHeldList } from './pathStore.js'
@@ -36,7 +37,7 @@ export const deleteAt = (
     throw new Error('[metakit] applyObserved: cannot delete the root state')
   }
   const remove = (current: unknown, index: number, nodePlan: ObservedPlan | undefined): unknown => {
-    const isOpt = Option.isOption(current)
+    const isOpt = isEffectOption(current)
     const curPlan = resolveVariantPlan(nodePlan, current)
     if (
       curPlan !== undefined &&

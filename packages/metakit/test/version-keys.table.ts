@@ -249,6 +249,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a throw while a state is read is refused, and a carried place is found by one walk; both only where no Schema binds the root, which no stored or printed step has',
       },
+      { version: '15', hash: 'e52a3cf88e8f443e220eb763ba733a0b920d4a12e9c4a21dc63e756b2aa4c410' },
     ],
   },
   {
@@ -851,6 +852,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a timeout and the limits a caller gives are asked whether they bound anything; a proof under a finite timeout is keyed and found as before, and only a finished proof is kept',
       },
+      {
+        version: '+prove@10 1',
+        hash: 'cbdf12fcbf61b3ee0495e890990517e2e7ec5cc65357b880454e485bdb8c8b21',
+        unchanged:
+          'what is one of Effect`s own values is asked of `effectValue.ts`, which answers as Effect does for every value Effect made. Only the answer for a record that spells Effect`s key moves, and every key that holds this version holds the evaluation version too (`proofKey`, `Target.identity`), which this commit raises',
+      },
     ],
   },
   {
@@ -925,6 +932,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '+pairs@6',
         hash: 'd97a43d3a1daef179a25cd5778e371d5776faa96a9510b8d826011bb345acc31',
+      },
+      {
+        version: '+pairs@6',
+        hash: '91e7ff275990ddf9f2b008c54875711b8ef6fce19336c29a8f5a25ea0c56ab89',
+        unchanged:
+          'what is one of Effect`s own values is asked of `effectValue.ts`, which answers as Effect does for every value Effect made. Only the answer for a record that spells Effect`s key moves, and every key that holds this version holds the evaluation version too (`proofKey`, `Target.identity`), which this commit raises',
       },
     ],
   },
@@ -1260,6 +1273,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '3b443ce62329ddd218bb3f90faa80947a5a2ddcdfb4830903a04477f153fb43a',
         unchanged:
           'a throw while a state is read is refused, and a carried place is found by one walk; both only where no Schema binds the root, which no stored or printed step has',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@7 metakit/lowered-structured@2 4',
+        hash: '1e8a377df9661cdac5e46357f34c8a801eef0b54bbf60df4449db0d6179ce3bd',
+        unchanged:
+          'what is one of Effect`s own values is asked of `effectValue.ts`, which answers as Effect does for every value Effect made. Only the answer for a record that spells Effect`s key moves, and every key that holds this version holds the evaluation version too (`proofKey`, `Target.identity`), which this commit raises',
       },
     ],
   },
@@ -1690,6 +1709,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the limits a caller gives are asked whether they bound anything; no pass reads one, and the SQL is as before',
       },
+      {
+        version: '2,2,2 5',
+        hash: '8874c165592c4d37c4e7ea847e443f023b6f26b1a01dfe9a90fc1c3c5d46fa1a',
+        unchanged:
+          'what is one of Effect`s own values is asked of `effectValue.ts`, which answers as Effect does for every value Effect made. Only the answer for a record that spells Effect`s key moves, and every key that holds this version holds the evaluation version too (`proofKey`, `Target.identity`), which this commit raises',
+      },
     ],
   },
   {
@@ -1904,6 +1929,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'e64969536c78d0c41a027c537e4f8036be4f38a3a3cb6a70f67aca71a3cf09f5',
         unchanged:
           'a throw while a state is read is refused, and a carried place is found by one walk; both only where no Schema binds the root, which no stored or printed step has',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: 'b7a83692ae740f8becbde8eab2e4833906b3a6b80ec78824ac209c5fda2caff4',
+        unchanged:
+          'what is one of Effect`s own values is asked of `effectValue.ts`, which answers as Effect does for every value Effect made. Only the answer for a record that spells Effect`s key moves, and every key that holds this version holds the evaluation version too (`proofKey`, `Target.identity`), which this commit raises',
       },
     ],
   },
@@ -2263,6 +2294,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the limits a caller gives are asked whether they bound anything; the checks written are as before',
       },
+      {
+        version: '2',
+        hash: '9c50fef76ad8f39724cac0782e3ec5c63dcb7a375e47fa5f27bcc0d25d4521d6',
+        unchanged:
+          'what is one of Effect`s own values is asked of `effectValue.ts`, which answers as Effect does for every value Effect made. Only the answer for a record that spells Effect`s key moves, and every key that holds this version holds the evaluation version too (`proofKey`, `Target.identity`), which this commit raises',
+      },
     ],
   },
   {
@@ -2316,6 +2353,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '9ef7a48e53d6063a7e6bdf636c709085aaa4d768d1b7f66d2dbabb7f77a127af',
         unchanged:
           'a tag of a definition or of a listed check is looked up among the names this version knows and refused otherwise: what MetaKit writes loads and answers as before',
+      },
+      {
+        version: "1,1,'1' 1",
+        hash: '3a2d711744f0a947bb4504b5f017b1c508f506b0781a7c28a05b932f83d7e668',
+        unchanged:
+          'what is one of Effect`s own values is asked of `effectValue.ts`, which answers as Effect does for every value Effect made. A state holding a record that spells Effect`s key could not be encoded before, so no stored history and no kept run holds one',
       },
     ],
   },
@@ -2432,6 +2475,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'bb0925e110890d49f6e1077173b7f4014963ee3474a8490fd2c55cd567c59534',
         unchanged:
           'the limits of a text are read once, and `UnrecordableError` has a reason only a journal gives (row 301). The format is the same',
+      },
+      {
+        version: 'metakit-history@1 metakit/history@1 1',
+        hash: '09d5f532b94326b1c2a91b068937c3073d803fbef32ee83574d924f43dc21e2a',
+        unchanged:
+          'what is one of Effect`s own values is asked of `effectValue.ts`, which answers as Effect does for every value Effect made. A state holding a record that spells Effect`s key could not be encoded before, so no stored history and no kept run holds one',
       },
     ],
   },

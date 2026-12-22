@@ -3,6 +3,7 @@
  * resolution, and phase coverage tracking for bounded BFS exploration.
  */
 import { Data, Option, Redacted, Schema } from 'effect'
+import { isEffectRedacted } from './effectValue.js'
 import { heldOption } from './heldOption.js'
 import type * as History from './history.js'
 import { phaseTable, type PhaseNameOf, type PhaseTable, type Placed } from './machinePhaseGraph.js'
@@ -158,7 +159,7 @@ export const canonicalStateKey = (value: unknown, redactedIds: Map<string, numbe
     if (visiting.has(v)) return '#cycle'
     visiting.add(v)
     try {
-      if (Redacted.isRedacted(v)) {
+      if (isEffectRedacted(v)) {
         const inner = encode(Redacted.value(v), visiting)
         let id = redactedIds.get(inner)
         if (id === undefined) {

@@ -21,13 +21,13 @@ export default [
   each('any two dates are one', 'return same(time, dateTime(b)) ? undefined : HERE', 'return'),
   each(
     'any two decimals are one',
-    'if (BigDecimal.isBigDecimal(a)) return Equal.equals(a, b) ? undefined : HERE',
-    'if (BigDecimal.isBigDecimal(a)) return',
+    'if (isEffectDecimal(a)) return Equal.equals(a, b) ? undefined : HERE',
+    'if (isEffectDecimal(a)) return',
   ),
   each('any two URLs are one', 'b instanceof URL && a.href === b.href', 'b instanceof URL'),
   each(
     'a secret is the same as itself',
-    'if (Redacted.isRedacted(a) || ArrayBuffer.isView(a) || regExpText(a) !== undefined) return HERE',
+    'if (isEffectRedacted(a) || ArrayBuffer.isView(a) || regExpText(a) !== undefined) return HERE',
     'void regExpText',
   ),
   each(

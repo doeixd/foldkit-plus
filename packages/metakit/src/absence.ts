@@ -4,6 +4,7 @@
  * `Schema.optionalKey`, `Schema.optional`, and their combinations).
  */
 import { Option, SchemaAST } from 'effect'
+import { isEffectOption } from './effectValue.js'
 import {
   absentWriteOf,
   flatUnion,
@@ -67,6 +68,6 @@ export const absenceOf = (ast: SchemaAST.AST): AbsenceInfo => {
 
 /** Normalize a held value for expression reads: `Option.none()` and `undefined` become `null`, `Option.some(v)` unwraps to `v`. */
 export const readAbsent = (value: unknown): unknown => {
-  const unwrapped = Option.isOption(value) ? Option.getOrNull(value) : value
+  const unwrapped = isEffectOption(value) ? Option.getOrNull(value) : value
   return unwrapped === undefined ? null : unwrapped
 }

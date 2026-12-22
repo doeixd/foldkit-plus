@@ -13,6 +13,7 @@
  * it leaves the safe range.
  */
 import { Option, type SchemaAST } from 'effect'
+import { isEffectOption } from '../effectValue.js'
 import { Absent } from '../absent.js'
 import * as Node from '../node.js'
 import { kernelFold } from '../nodeTree.js'
@@ -293,7 +294,7 @@ const writeFields = (
             ? new Set(value)
             : value
       if (Node.isRefusal(kept)) return kept
-      stored = Option.isOption(held) ? Option.fromNullOr(kept) : kept
+      stored = isEffectOption(held) ? Option.fromNullOr(kept) : kept
     }
     next = putField(element, next, field, stored)
   }

@@ -7,6 +7,7 @@
  */
 import { Equal, Hash, Inspectable, Option, Pipeable } from 'effect'
 import type { Schema, SchemaAST } from 'effect'
+import { isEffectOption } from './effectValue.js'
 import type { Keyed, KeyedArray } from './keyedList.js'
 import * as Node from './node.js'
 import { RawAstKey, rawAstOf, rootOf, withRoot } from './pathRoot.js'
@@ -276,7 +277,7 @@ export const readAt = (
   if (!logical) return readStored(segments, from)
   let current = from
   for (const segment of segments) {
-    if (Option.isOption(current)) {
+    if (isEffectOption(current)) {
       if (Option.isNone(current)) return Option.some(null)
       current = current.value
     }
@@ -363,7 +364,7 @@ export const set = <Env, A>(path: Path<Env, A>, env: Env, value: NoInfer<A>): En
   if (logical) {
     let current: unknown = env
     for (let index = 0; index < path.segments.length; index++) {
-      if (Option.isOption(current)) {
+      if (isEffectOption(current)) {
         throw new Error(
           `[metakit] Path: "${format(path.segments)}" is inside the Option at "${format(path.segments.slice(0, index))}": write the whole value`,
         )

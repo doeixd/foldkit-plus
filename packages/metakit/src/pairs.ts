@@ -17,6 +17,7 @@
  * graph adds only the bridges between rows and Model paths that none has.
  */
 import { Arbitrary, Effect, Option, Result, Schema } from 'effect'
+import { isEffectOption } from './effectValue.js'
 import { covers } from './abstract/readers.js'
 import { claimOf } from './comparedCases.js'
 import type { ReaderOptions } from './expr.js'
@@ -176,7 +177,7 @@ const walkLeaves = (
   options: { readonly includeHeld: boolean; readonly rebuild: boolean },
 ): unknown => {
   if (typeof value === 'string' || typeof value === 'number') return onLeaf(value)
-  if (Option.isOption(value)) {
+  if (isEffectOption(value)) {
     if (!Option.isSome(value)) return value
     const next = walkLeaves(value.value, onLeaf, options)
     return options.rebuild ? Option.some(next) : value

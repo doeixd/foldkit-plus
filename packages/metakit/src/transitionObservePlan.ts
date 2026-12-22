@@ -6,6 +6,7 @@
  */
 import { Option } from 'effect'
 import type { Schema, SchemaAST } from 'effect'
+import { isEffectOption } from './effectValue.js'
 import { isTable } from './keyedTable.js'
 import { keyedFromRows } from './keyedList.js'
 import { sealedKey, type StructuredKey } from './keySelection.js'
@@ -305,7 +306,7 @@ export const holdInterp = (value: unknown, plan: ObservedPlan): unknown => {
       )
     }
     case 'Option': {
-      if (Option.isOption(value)) {
+      if (isEffectOption(value)) {
         if (Option.isNone(value) || plan.inner === undefined) return value
         const kept = holdInterp(value.value, plan.inner)
         return Object.is(kept, value.value) ? value : Option.some(kept)

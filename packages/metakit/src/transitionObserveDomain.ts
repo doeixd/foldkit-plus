@@ -8,6 +8,7 @@
  * JSON turns each into something else, or throws, after the step succeeded.
  */
 import { Option } from 'effect'
+import { isEffectOption } from './effectValue.js'
 import { optionInnerPlan, planMayBeOption, type ObservedPlan } from './loweredObservedTable.js'
 import { isHeldList } from './pathStore.js'
 import { Segment } from './storedPath.js'
@@ -67,7 +68,7 @@ export const outsideWire = (
     default:
       return outside
   }
-  if (Option.isOption(value)) {
+  if (isEffectOption(value)) {
     if (!planMayBeOption(plan)) return outside
     return Option.isNone(value) ? Option.none() : outsideWire(value.value, optionInnerPlan(plan))
   }

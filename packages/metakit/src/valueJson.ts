@@ -5,7 +5,8 @@
  * It cannot see a secret held as a plain string; a printer that has the
  * value's Schema scrubs through `valueScrub.ts` instead.
  */
-import { Option, Redacted } from 'effect'
+import { Option } from 'effect'
+import { isEffectOption, isEffectRedacted } from './effectValue.js'
 import { isRef } from './kitRef.js'
 import { REDACTED_MARKER } from './redactedMarker.js'
 
@@ -26,8 +27,8 @@ const sanitizeInner = (value: unknown, active: WeakSet<object>): unknown => {
       break
   }
 
-  if (Redacted.isRedacted(value)) return REDACTED_MARKER
-  if (Option.isOption(value)) {
+  if (isEffectRedacted(value)) return REDACTED_MARKER
+  if (isEffectOption(value)) {
     return Option.isSome(value) ? sanitizeInner(value.value, active) : null
   }
   if (isRef(value)) return value.name

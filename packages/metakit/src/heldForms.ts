@@ -4,17 +4,14 @@
  * scalar/list representations readers already evaluate, plus explicit refusals
  * for unsupported host types (`DateTime.Zoned`, `TimeZone`, `BigInt`, `Rational`).
  */
+import { BigDecimal, Data, DateTime, Duration, Option, Predicate, Result, SchemaAST } from 'effect'
 import {
-  BigDecimal,
-  Data,
-  DateTime,
-  Duration,
-  HashSet,
-  Option,
-  Predicate,
-  Result,
-  SchemaAST,
-} from 'effect'
+  isEffectDateTime,
+  isEffectDecimal,
+  isEffectDuration,
+  isEffectHashSet,
+  isEffectOption,
+} from './effectValue.js'
 import { absenceOf, readAbsent, type AbsenceInfo } from './absence.js'
 import { optionInner } from './absenceShape.js'
 import * as Node from './node.js'
@@ -258,7 +255,7 @@ const readEpochMillis = (label: string, ms: number): Result.Result<number, Node.
 }
 
 const readDuration = (value: unknown): Result.Result<number, Node.Refusal> => {
-  if (!Duration.isDuration(value)) {
+  if (!isEffectDuration(value)) {
     return Result.fail(Node.illTyped('held.duration', 'Duration', value))
   }
   return Duration.match(value, {
@@ -337,7 +334,7 @@ const readBigDecimal = (
   scale: Option.Option<number>,
   value: unknown,
 ): Result.Result<number, Node.Refusal> => {
-  if (!BigDecimal.isBigDecimal(value)) {
+  if (!isEffectDecimal(value)) {
     return Result.fail(Node.illTyped('held.bigDecimal', 'BigDecimal', value))
   }
   if (Option.isNone(scale)) {
@@ -402,7 +399,7 @@ const readSet = (
     if (!(value instanceof Set)) {
       return Result.fail(Node.illTyped('held.set', 'ReadonlySet', value))
     }
-  } else if (!HashSet.isHashSet(value)) {
+  } else if (!isEffectHashSet(value)) {
     return Result.fail(Node.illTyped('held.set', 'HashSet', value))
   }
   const elementForm = heldFormOf(element)
@@ -431,7 +428,7 @@ export const readHeldValue = (
   HeldForm.$match(form, {
     Option: ({ inner }) => {
       if (value === null || value === undefined) return Result.succeed(null)
-      if (!Option.isOption(value)) {
+      if (!isEffectOption(value)) {
         return Result.fail(Node.illTyped('held.option', 'Option', value))
       }
       const read = readAbsent(value)
@@ -441,7 +438,7 @@ export const readHeldValue = (
     },
     Timestamp: ({ kind }) => {
       if (kind === 'DateTimeUtc') {
-        if (!DateTime.isDateTime(value) || !DateTime.isUtc(value)) {
+        if (!isEffectDateTime(value) || !DateTime.isUtc(value)) {
           return Result.fail(Node.illTyped('held.timestamp', 'DateTime.Utc', value))
         }
         return readEpochMillis('DateTime.Utc', DateTime.toEpochMillis(value))

@@ -9,6 +9,7 @@
  * which evaluation reads too.
  */
 import { Absent } from './absent.js'
+import { equalMethod } from './effectValue.js'
 import { optionOf } from './loweredOption.js'
 import type { PlainOption } from './plainOption.js'
 import { wellFormed } from './portable.js'
@@ -165,19 +166,6 @@ export const isSetObject = (value: object): boolean => protoOf(value) === setPro
 
 export const tableRows = (value: unknown): ReadonlyArray<unknown> | undefined =>
   isTable(value) ? readerOf(value)?.rows(value) : undefined
-
-/**
- * An Effect data type's own equality (`BigDecimal`, `DateTime`), which the
- * kernel takes as the meaning of equality of such values; undefined for a
- * value that has none.
- */
-export const equalMethod = (value: object): ((other: unknown) => boolean) | undefined => {
-  const fn = (value as Readonly<Record<string, unknown>>)[EFFECT_EQUAL]
-  // cast: Effect's `Equal` symbol holds `(that: unknown) => boolean`
-  return typeof fn === 'function' ? (fn as (other: unknown) => boolean) : undefined
-}
-
-const EFFECT_EQUAL = '~effect/Equal'
 
 const cmpLen = (a: number, b: number): number => (a < b ? -1 : a > b ? 1 : 0)
 

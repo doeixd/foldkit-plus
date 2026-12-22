@@ -175,8 +175,8 @@ export default [
     edits: [
       {
         file: '../src/heldForms.ts',
-        find: '        if (!DateTime.isDateTime(value) || !DateTime.isUtc(value)) {',
-        replace: '        if (!DateTime.isDateTime(value)) {',
+        find: '        if (!isEffectDateTime(value) || !DateTime.isUtc(value)) {',
+        replace: '        if (!isEffectDateTime(value)) {',
       },
     ],
     tests,

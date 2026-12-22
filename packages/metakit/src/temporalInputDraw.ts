@@ -4,6 +4,7 @@
  * Tier 2 guard-constant boundary harvesting, and Tier 3 redacted wrapper fallback.
  */
 import { Option, Redacted, Schema, SchemaAST } from 'effect'
+import { isEffectRedacted } from './effectValue.js'
 import { optionInner } from './absenceShape.js'
 import { heldOption } from './heldOption.js'
 import { absenceOf, isPlainObject } from './build.js'
@@ -215,7 +216,7 @@ export const simpleKey = (value: unknown, redactedIds: Map<string, number>): str
   }
   if (typeof value === 'string') return `s:${JSON.stringify(value)}`
   if (typeof value !== 'object') return `${typeof value}:${String(value)}`
-  if (Redacted.isRedacted(value)) {
+  if (isEffectRedacted(value)) {
     const inner = simpleKey(Redacted.value(value), redactedIds)
     let id = redactedIds.get(inner)
     if (id === undefined) {

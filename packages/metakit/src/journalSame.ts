@@ -4,7 +4,8 @@
  * equality and a stored form join: `-0` and `0`, a field left out and one
  * holding `undefined`, an `Option` and a record of its shape.
  */
-import { BigDecimal, Equal, Option, Redacted } from 'effect'
+import { Equal, Option } from 'effect'
+import { isEffectDecimal, isEffectOption, isEffectRedacted } from './effectValue.js'
 import { readerOf } from './loweredTable.js'
 import { isHeldList } from './pathStore.js'
 import {
@@ -112,16 +113,16 @@ const objects = (a: object, b: object, depth: number): Place | undefined => {
   if (proto === arrayProto) return isArray(a) && isArray(b) ? properties(a, b, depth) : HERE
   if (proto === setProto) return lists(setItems(a), setItems(b), depth)
   if (proto === mapProto) return entries(a, b, depth)
-  if (Option.isOption(a) && Option.isOption(b)) {
+  if (isEffectOption(a) && isEffectOption(b)) {
     if (Option.isNone(a) || Option.isNone(b)) return a._tag === b._tag ? undefined : HERE
     return differs(a.value, b.value, depth)
   }
   const time = dateTime(a)
   if (time !== undefined) return same(time, dateTime(b)) ? undefined : HERE
-  if (BigDecimal.isBigDecimal(a)) return Equal.equals(a, b) ? undefined : HERE
+  if (isEffectDecimal(a)) return Equal.equals(a, b) ? undefined : HERE
   if (a instanceof URL) return b instanceof URL && a.href === b.href ? undefined : HERE
   // What these hold is in no property a reader could be shown.
-  if (Redacted.isRedacted(a) || ArrayBuffer.isView(a) || regExpText(a) !== undefined) return HERE
+  if (isEffectRedacted(a) || ArrayBuffer.isView(a) || regExpText(a) !== undefined) return HERE
   return properties(a, b, depth)
 }
 

@@ -3,6 +3,7 @@
  * MetaKit history journals.
  */
 import { Option, Schema } from 'effect'
+import { isEffectOption } from './effectValue.js'
 import type { JournalSegment } from './journalTypes.js'
 
 /** Serializable Schema for a journal stream's retention policy. */
@@ -44,7 +45,7 @@ const countOption = (
   min: number,
 ): Option.Option<number> => {
   if (value === undefined) return Option.none()
-  if (!Option.isOption(value)) {
+  if (!isEffectOption(value)) {
     throw new Error(`[metakit/journal] retention.${field} must be an Option`)
   }
   if (Option.isNone(value)) return Option.none()

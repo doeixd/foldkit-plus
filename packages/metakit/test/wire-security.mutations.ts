@@ -88,10 +88,10 @@ export default [
     "Opaque: opaque => Option.exists(opaque.reads, reads => reads.some(place => place[0] !== 'input')),",
   ),
   edit(
-    'Transition.explain skips Redacted.isRedacted scrubbing',
+    'Transition.explain skips isEffectRedacted scrubbing',
     '../src/guardExplainRedact.ts',
-    'if (Redacted.isRedacted(value)) return marker()',
-    'if (false && Redacted.isRedacted(value)) return marker()',
+    'if (isEffectRedacted(value)) return marker()',
+    'if (false && isEffectRedacted(value)) return marker()',
   ),
   edit(
     'Transition.explain skips Schema.Redacted AST scrubbing for raw values',

@@ -33,8 +33,8 @@ export default [
   edit(
     'H2a: isWhole skips Redacted values',
     'ops/partial.ts',
-    '    if (Redacted.isRedacted(value))\n      return isWhole(Redacted.value(value), redactedInnerAst(ast), open, reads)',
-    '    if (Redacted.isRedacted(value)) return true',
+    '    if (isEffectRedacted(value))\n      return isWhole(Redacted.value(value), redactedInnerAst(ast), open, reads)',
+    '    if (isEffectRedacted(value)) return true',
   ),
   edit(
     'H2b: isWhole skips Schema.Class / non-plain object checks',

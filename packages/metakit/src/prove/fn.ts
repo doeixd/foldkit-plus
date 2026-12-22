@@ -4,6 +4,7 @@
  * `fn.body` never refuses, satisfies `fn.returns` (if declared), and satisfies every `fn.ensures`.
  */
 import { Effect, identity, Option, Result, Schema } from 'effect'
+import { isEffectOption } from '../effectValue.js'
 import type { Slice } from '../abstract/check.js'
 import { fnHashes } from '../definitionHash.js'
 import { project, ResultFit, resultFit } from '../abstract/readers.js'
@@ -220,7 +221,7 @@ const proveFnNow = <P extends ParamSchemas, R>(
       ? options
       : { ...options, facts: options.facts.map(fact => prefixFact(fact, ['params'])) }
   const hasOptionValue = (value: unknown): boolean => {
-    if (Option.isOption(value)) return true
+    if (isEffectOption(value)) return true
     if (Array.isArray(value)) return value.some(hasOptionValue)
     if (value !== null && typeof value === 'object') {
       return Object.values(value).some(hasOptionValue)

@@ -353,6 +353,8 @@ export const roles = {
   'loweredCopy.ts': 'reader',
   // Pure leaf recognising genuine Effect `Option`s (`effectOption`), shared by readers and `logicalDomain.ts`.
   'loweredOption.ts': 'shared',
+  // Pure leaf telling a value Effect made from data that spells its key, asked by every reader.
+  'effectValue.ts': 'shared',
   'loweredWrittenTable.ts': 'reader',
   'machine.ts': 'entry',
   'machineEach.ts': 'value',

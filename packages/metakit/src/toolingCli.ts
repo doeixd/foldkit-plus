@@ -8,7 +8,8 @@
  */
 import { realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { Cause, Effect, Exit, Fiber, Option, Redacted } from 'effect'
+import { Cause, Effect, Exit, Fiber, Option } from 'effect'
+import { isEffectRedacted } from './effectValue.js'
 import type { ReadinessTarget } from './languageReadiness.js'
 import { PACKAGE_VERSION } from './packageVersion.js'
 import * as Tooling from './tooling.js'
@@ -55,7 +56,7 @@ const wantsJsonFlag = (argv: ReadonlyArray<string>): boolean => {
 
 // A secret, as the error or its detail, is printed through the one printer, which writes the marker.
 const extractErrorInfo = (err: unknown): { readonly tag: string; readonly message: string } => {
-  if (Redacted.isRedacted(err)) {
+  if (isEffectRedacted(err)) {
     return { tag: 'RedactedError', message: Tooling.safeJsonStringify(err, 0) }
   }
   if (typeof err === 'object' && err !== null) {
@@ -68,7 +69,7 @@ const extractErrorInfo = (err: unknown): { readonly tag: string; readonly messag
     }
     return {
       tag,
-      message: Tooling.safeJsonStringify(Redacted.isRedacted(rawDetail) ? rawDetail : err, 0),
+      message: Tooling.safeJsonStringify(isEffectRedacted(rawDetail) ? rawDetail : err, 0),
     }
   }
   return { tag: 'CliError', message: String(err) }

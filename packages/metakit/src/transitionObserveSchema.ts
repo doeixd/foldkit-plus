@@ -7,6 +7,7 @@
  * without loss and `applyObserved` rebuilds the stepped state exactly.
  */
 import { Option, Schema } from 'effect'
+import { isEffectOption } from './effectValue.js'
 import type { Json } from './keyCodec.js'
 import { decodeWireLeaf, isWireEscape, WIRE_NOT_SENTINEL } from './loweredObservedTable.js'
 import { isRefusal } from './nodeOps.js'
@@ -33,7 +34,7 @@ export const hasUndefined = (value: unknown, seen: Set<object> = new Set()): boo
     }
     return false
   }
-  if (Option.isOption(value)) return Option.isSome(value) && hasUndefined(value.value, seen)
+  if (isEffectOption(value)) return Option.isSome(value) && hasUndefined(value.value, seen)
   if (isHeldList(value)) return value.toArray().some(row => hasUndefined(row, seen))
   if (isPlainRecord(value)) {
     return Object.keys(value).some(key => hasUndefined(value[key], seen))
@@ -54,7 +55,7 @@ export const hasNonFinite = (value: unknown, seen: Set<object> = new Set()): boo
     }
     return false
   }
-  if (Option.isOption(value)) return Option.isSome(value) && hasNonFinite(value.value, seen)
+  if (isEffectOption(value)) return Option.isSome(value) && hasNonFinite(value.value, seen)
   if (isHeldList(value)) return value.toArray().some(row => hasNonFinite(row, seen))
   if (isPlainRecord(value)) {
     return Object.keys(value).some(key => hasNonFinite(value[key], seen))
@@ -227,7 +228,7 @@ const decodeWireValue = (
   guardTraversal(depth, value, ancestors)
   ancestors.add(value)
   try {
-    if (Option.isOption(value)) {
+    if (isEffectOption(value)) {
       if (Option.isNone(value)) return value
       const revived = decodeWireValue(value.value, convertJsonOptions, depth + 1, ancestors)
       return Object.is(revived, value.value) ? value : Option.some(revived)
@@ -292,7 +293,7 @@ export const decodeWire = (value: unknown): unknown => decodeWireValue(value, fa
 
 const optionShapeKey = (value: unknown, depth = 0): string | undefined => {
   if (depth > 8 || value === null || typeof value !== 'object') return undefined
-  if (Option.isOption(value)) {
+  if (isEffectOption(value)) {
     if (Option.isNone(value)) return 'O'
     const inner = optionShapeKey(value.value, depth + 1)
     return inner === undefined ? 'O' : `O(${inner})`
@@ -353,8 +354,8 @@ const revivePlainOptionsAgainst = (
   guardTraversal(depth, value, ancestors)
   ancestors.add(value)
   try {
-    if (Option.isOption(prior)) {
-      if (Option.isOption(value)) {
+    if (isEffectOption(prior)) {
+      if (isEffectOption(value)) {
         if (Option.isNone(value)) return value
         const inner = Option.isSome(prior)
           ? revivePlainOptionsAgainst(prior.value, value.value, depth + 1, ancestors)
@@ -413,8 +414,8 @@ export const reviveAgainst = (
   guardTraversal(depth, value, ancestors)
   ancestors.add(value)
   try {
-    if (Option.isOption(prior)) {
-      if (Option.isOption(value)) {
+    if (isEffectOption(prior)) {
+      if (isEffectOption(value)) {
         if (Option.isNone(value)) return value
         const inner = Option.isSome(prior)
           ? reviveAgainst(prior.value, value.value, depth + 1, ancestors)
@@ -519,7 +520,7 @@ const heldShapeKey = (value: unknown, depth = 0): string | undefined => {
       value.size > 0 ? heldShapeKey(Option.getOrUndefined(value.at(0)), depth + 1) : undefined
     return inner === undefined ? `K:${value.keyField}` : `K:${value.keyField}(${inner})`
   }
-  if (Option.isOption(value)) {
+  if (isEffectOption(value)) {
     if (Option.isNone(value)) return undefined
     const inner = heldShapeKey(value.value, depth + 1)
     return inner === undefined ? undefined : `O(${inner})`
@@ -616,9 +617,9 @@ export const rebuildHeld = (
   ancestors.add(next)
   try {
     if (
-      Option.isOption(prior) &&
+      isEffectOption(prior) &&
       Option.isSome(prior) &&
-      Option.isOption(next) &&
+      isEffectOption(next) &&
       Option.isSome(next)
     ) {
       const rebuilt = rebuildHeld(prior.value, next.value, depth + 1, ancestors)

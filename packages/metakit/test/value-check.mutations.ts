@@ -57,8 +57,8 @@ export default [
   edit(
     'an Option that holds none is read as some',
     check,
-    'Option.isOption(value) && (Option.isNone(value) || admits(check.value, value.value))',
-    'Option.isOption(value) && admits(check.value, (value as { readonly value?: unknown }).value)',
+    'isEffectOption(value) && (Option.isNone(value) || admits(check.value, value.value))',
+    'isEffectOption(value) && admits(check.value, (value as { readonly value?: unknown }).value)',
   ),
   edit('a pattern keeps its last index between tests', rules, '    pattern.lastIndex = 0\n', ''),
   edit('text holding a NUL is taken', rules, '!hasNul(value as string),', 'true,'),

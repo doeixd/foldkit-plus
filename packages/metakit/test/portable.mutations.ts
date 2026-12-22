@@ -130,9 +130,8 @@ export default [
     edits: [
       {
         file: '../src/toolingCli.ts',
-        find: 'Tooling.safeJsonStringify(Redacted.isRedacted(rawDetail) ? rawDetail : err, 0)',
-        replace:
-          "Redacted.isRedacted(rawDetail) ? '(redacted)' : Tooling.safeJsonStringify(err, 0)",
+        find: 'Tooling.safeJsonStringify(isEffectRedacted(rawDetail) ? rawDetail : err, 0)',
+        replace: "isEffectRedacted(rawDetail) ? '(redacted)' : Tooling.safeJsonStringify(err, 0)",
       },
     ],
     tests: [

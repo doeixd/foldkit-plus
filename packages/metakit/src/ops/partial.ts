@@ -4,6 +4,7 @@
  * environment holds it whole.
  */
 import { Option, Redacted, SchemaAST } from 'effect'
+import { isEffectRedacted } from '../effectValue.js'
 import * as Node from '../node.js'
 import { readValue } from '../nodeText.js'
 import { formAt } from '../heldRead.js'
@@ -343,7 +344,7 @@ const objectWhole = (
   try {
     const unwrapped = Path.readable(value)
     if (!Object.is(unwrapped, value)) return isWhole(unwrapped, ast, open, reads)
-    if (Redacted.isRedacted(value))
+    if (isEffectRedacted(value))
       return isWhole(Redacted.value(value), redactedInnerAst(ast), open, reads)
     if (Array.isArray(value)) return listWhole(value, ast, open, reads)
     if (isHeldList(value)) return value.whole && listWhole(value.toArray(), ast, open, reads)

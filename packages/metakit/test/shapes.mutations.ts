@@ -301,7 +301,7 @@ export default [
         file: '../src/prove/witness.ts',
         find: 'flat[name] = read(info.segments)',
         replace:
-          'flat[name] = ((v: unknown) => (Option.isOption(v) ? Option.getOrNull(v) : v))(read(info.segments))',
+          'flat[name] = ((v: unknown) => (isEffectOption(v) ? Option.getOrNull(v) : v))(read(info.segments))',
       },
     ],
     tests: [test('policy-conformance')],

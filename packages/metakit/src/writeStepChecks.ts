@@ -5,6 +5,7 @@
  * (`writeStepOrder.ts`), so a row and a state refuse a write alike.
  */
 import { Option, Result } from 'effect'
+import { isEffectOption } from './effectValue.js'
 import { formatValue } from './ops/format.js'
 import { format, readAt } from './pathStore.js'
 import { asJson, hasOwn, indexWhere, same, sliced, some } from './platform.js'
@@ -70,7 +71,7 @@ export const insideOptionProblem = (
   target: ReadonlyArray<string>,
 ): Option.Option<string> => {
   const inside = indexWhere(sliced(target, 0, target.length - 1), (_, index) =>
-    Option.exists(readAt(sliced(target, 0, index + 1), state), held => Option.isOption(held)),
+    Option.exists(readAt(sliced(target, 0, index + 1), state), held => isEffectOption(held)),
   )
   return inside === -1
     ? Option.none()

@@ -8,6 +8,7 @@
  * `Transition.step`.
  */
 import { Option } from 'effect'
+import { isEffectOption } from './effectValue.js'
 import {
   encodeNonFinite,
   isJsonEffectOption,
@@ -50,7 +51,7 @@ export const prepareObserved = (value: unknown): unknown => {
     return items
   }
 
-  if (Option.isOption(value)) {
+  if (isEffectOption(value)) {
     if (Option.isNone(value)) return value
     const inner = prepareObserved(value.value)
     return Object.is(inner, value.value) ? value : Option.some(inner)

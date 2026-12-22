@@ -17,21 +17,21 @@ const mutation = (name: string, file: string, find: string, replace: string) => 
 export default [
   // H1: Option total canonical order & recursive equality in nodeOrder.ts
   mutation(
-    'H1: canonicalRank omits Option.isOption branch',
+    'H1: canonicalRank omits isEffectOption branch',
     'nodeOrder.ts',
-    `  if (Option.isOption(value)) return 7
+    `  if (isEffectOption(value)) return 7
   return 8`,
     `  return 8`,
   ),
   mutation(
     'H1: compareValues skips Option payload comparison',
     'nodeOrder.ts',
-    `  if (Option.isOption(a) && Option.isOption(b)) {
+    `  if (isEffectOption(a) && isEffectOption(b)) {
     if (Option.isNone(a)) return Option.isNone(b) ? 0 : -1
     if (Option.isNone(b)) return 1
     return compareValues(a.value, b.value, { left: a, right: b, parent })
   }`,
-    `  if (Option.isOption(a) && Option.isOption(b)) return 0`,
+    `  if (isEffectOption(a) && isEffectOption(b)) return 0`,
   ),
   mutation(
     'H1: sameCanonical collapses distinct rank-8 leaves inside plain objects',

@@ -14,7 +14,7 @@ export default [
   edit(
     'the witness holds what evaluation reads, null or the bare value, not the Option',
     'flat[name] = read(info.segments)',
-    'flat[name] = ((v: unknown) => (Option.isOption(v) ? Option.getOrNull(v) : v))(read(info.segments))',
+    'flat[name] = ((v: unknown) => (isEffectOption(v) ? Option.getOrNull(v) : v))(read(info.segments))',
   ),
   edit(
     'a field inside an Option is named on its own too',

@@ -6,6 +6,7 @@
  * implementation is passed in, never imported.
  */
 import { Option } from 'effect'
+import { isEffectOption } from '../effectValue.js'
 import { toLogicalValue, wellFormed } from '../logicalDomain.js'
 import { readOptionResult, resolveForeignEntry } from '../readerOptions.js'
 import * as Node from '../node.js'
@@ -36,7 +37,7 @@ const firstNonFinite = (value: unknown, seen: Set<object>): number | undefined =
   if (value === null || typeof value !== 'object') return undefined
   if (seen.has(value)) return undefined
   seen.add(value)
-  if (Option.isOption(value)) {
+  if (isEffectOption(value)) {
     const held = readOwnData(value, 'value')
     return Option.isSome(value) && held !== undefined ? firstNonFinite(held.value, seen) : undefined
   }

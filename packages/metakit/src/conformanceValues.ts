@@ -4,6 +4,7 @@
  */
 import { Effect, Option, Result, Schema, SchemaAST } from 'effect'
 import * as Arbitrary from 'effect/Arbitrary'
+import { isEffectOption } from './effectValue.js'
 import { shapes } from './conformanceShapes.js'
 import { isHeldList, keyedListOf, optionInner } from './path.js'
 import { lengthsOf, numberShape } from './passes/shapeSchema.js'
@@ -43,7 +44,7 @@ export const valueKey = (value: unknown): string => {
   }
   if (typeof value === 'string') return `str:${JSON.stringify(value)}`
   if (typeof value !== 'object') return `${typeof value}:${String(value)}`
-  if (Option.isOption(value)) {
+  if (isEffectOption(value)) {
     return Option.match(value, {
       onNone: () => 'opt:none',
       onSome: inner => `opt:some(${valueKey(inner)})`,
@@ -279,7 +280,7 @@ const generateInjections = (
   const inner = optionInner(ast)
   if (Option.isSome(inner)) {
     const innerBase =
-      Option.isOption(baseValue) && Option.isSome(baseValue) ? baseValue.value : undefined
+      isEffectOption(baseValue) && Option.isSome(baseValue) ? baseValue.value : undefined
     const innerCandidates = generateInjections(inner.value, innerBase, depth + 1)
     return [
       { value: Option.none(), shapes: ['optionNone'] },

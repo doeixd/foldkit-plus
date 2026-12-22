@@ -125,7 +125,7 @@ export default [
   m(
     'L1: skip Option values in pairs.withLeaf',
     pairsFile,
-    '  if (Option.isOption(value)) {\n    if (!Option.isSome(value)) return value\n    const next = walkLeaves(value.value, onLeaf, options)\n    return options.rebuild ? Option.some(next) : value\n  }',
-    '  if (false && Option.isOption(value)) return value',
+    '  if (isEffectOption(value)) {\n    if (!Option.isSome(value)) return value\n    const next = walkLeaves(value.value, onLeaf, options)\n    return options.rebuild ? Option.some(next) : value\n  }',
+    '  if (false && isEffectOption(value)) return value',
   ),
 ]

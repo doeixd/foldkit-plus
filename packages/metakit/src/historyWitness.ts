@@ -3,6 +3,7 @@
  * routines (comparison, taint tracking, identity checks, witness claim checks).
  */
 import { Effect, Match, Option, Redacted, Result, Schema, SchemaAST } from 'effect'
+import { isEffectRedacted } from './effectValue.js'
 import { optionInner } from './absenceShape.js'
 import { heldOption } from './heldOption.js'
 import { absenceOf } from './build.js'
@@ -82,11 +83,9 @@ export const compareEmitted = (
 }
 
 export const sameInMemoryRedacted = (a: unknown, b: unknown): boolean => {
-  if (Redacted.isRedacted(a) || Redacted.isRedacted(b)) {
+  if (isEffectRedacted(a) || isEffectRedacted(b)) {
     return (
-      Redacted.isRedacted(a) &&
-      Redacted.isRedacted(b) &&
-      Object.is(Redacted.value(a), Redacted.value(b))
+      isEffectRedacted(a) && isEffectRedacted(b) && Object.is(Redacted.value(a), Redacted.value(b))
     )
   }
   const [optionA, optionB] = [heldOption(a), heldOption(b)]
@@ -175,7 +174,7 @@ const valueHasRedactedForAst = (
     if (isRedactedAst(cur) || isOptionOfRedacted(cur) || Option.isSome(isNullOrRedacted(cur))) {
       // Any value (live Redacted, marker, or decoded absence) at a redacted schema position counts as redacted.
       const held = readable(value)
-      return held === null || Redacted.isRedacted(held) || isRedactedMarker(held)
+      return held === null || isEffectRedacted(held) || isRedactedMarker(held)
     }
     const opt = optionInner(cur)
     if (Option.isSome(opt)) {

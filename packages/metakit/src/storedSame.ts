@@ -19,14 +19,15 @@
  * its own Effect `Equal`.
  */
 import { Equal, Option } from 'effect'
+import { isEffectOption } from './effectValue.js'
 import { isHeldList } from './pathStore.js'
 import { isPlainObject } from './plain.js'
 
 export const sameStored = (x: unknown, y: unknown): boolean => {
   if (Object.is(x, y)) return true
   if (typeof x !== 'object' || typeof y !== 'object' || x === null || y === null) return false
-  const leftOption = Option.isOption(x)
-  const rightOption = Option.isOption(y)
+  const leftOption = isEffectOption(x)
+  const rightOption = isEffectOption(y)
   if (leftOption || rightOption) return leftOption && rightOption && sameOption(x, y)
   if (isHeldList(x) || isHeldList(y)) {
     return (
@@ -53,7 +54,8 @@ export const sameStored = (x: unknown, y: unknown): boolean => {
     )
   }
   if (!Array.isArray(x) && (!isPlainObject(x) || !isPlainObject(y))) {
-    return Equal.equals(x, y)
+    // A record is never an instance: Effect would call the functions the record holds under its `Equal` and `Hash` keys.
+    return isPlainObject(x) === isPlainObject(y) && Equal.equals(x, y)
   }
   const keys = Reflect.ownKeys(x)
   return (

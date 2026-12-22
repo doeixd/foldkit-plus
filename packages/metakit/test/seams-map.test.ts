@@ -543,7 +543,7 @@ const isMarkerText = (text: string): boolean =>
   text === 'metakit/Redacted' || /^[<[]redacted[>\]]$/i.test(text)
 
 /**
- * A `Redacted.isRedacted(…)` test whose branch returns a replacement: the marker, a marker made
+ * A `isEffectRedacted(…)` test whose branch returns a replacement: the marker, a marker made
  * on the spot, or a placeholder text. A branch that returns what the secret holds, or a
  * boolean, reads the secret and replaces nothing.
  */
@@ -551,7 +551,7 @@ const replacesSecret = (node: ts.Node): boolean => {
   if (
     !ts.isIfStatement(node) ||
     !ts.isCallExpression(node.expression) ||
-    node.expression.expression.getText() !== 'Redacted.isRedacted'
+    node.expression.expression.getText() !== 'isEffectRedacted'
   )
     return false
   const branch = node.thenStatement
@@ -843,8 +843,8 @@ const detectors: Readonly<Record<string, ReadonlyArray<Detector>>> = {
         some(source, node => ts.isStringLiteralLike(node) && isMarkerText(node.text)),
     },
     {
-      what: 'a runtime secret replaced on the spot (`if (Redacted.isRedacted(v)) return …`)',
-      finds: source => mentions(source, /Redacted\.isRedacted/) && some(source, replacesSecret),
+      what: 'a runtime secret replaced on the spot (`if (isEffectRedacted(v)) return …`)',
+      finds: source => mentions(source, /isEffectRedacted/) && some(source, replacesSecret),
     },
     {
       what: 'the marker recognised by its `_id` (`value._id === REDACTED_ID`)',
@@ -1305,9 +1305,9 @@ describe('the seam map', () => {
     [redaction, 0, true, "const message = '[Redacted]'"],
     [redaction, 0, true, "const M = { _id: 'metakit/Redacted' }"],
     [redaction, 0, false, "const message = 'redacted fields are kept'"],
-    [redaction, 1, true, 'function f(v) { if (Redacted.isRedacted(v)) return REDACTED_MARKER }'],
-    [redaction, 1, true, "function f(v) { if (Redacted.isRedacted(v)) { return '<redacted>' } }"],
-    [redaction, 1, false, 'function f(v) { if (Redacted.isRedacted(v)) return true }'],
+    [redaction, 1, true, 'function f(v) { if (isEffectRedacted(v)) return REDACTED_MARKER }'],
+    [redaction, 1, true, "function f(v) { if (isEffectRedacted(v)) { return '<redacted>' } }"],
+    [redaction, 1, false, 'function f(v) { if (isEffectRedacted(v)) return true }'],
     [redaction, 2, true, 'const is = v => v._id === WIRE_REDACTED_ID'],
     [redaction, 2, false, "const is = v => v._id === 'Option'"],
   ])('can fail: %s, detector %i, finds %s in %s', (concept, detector, finds, text) => {

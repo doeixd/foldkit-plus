@@ -6,7 +6,8 @@
  * service; without it, an arm calling a foreign operation fails `prepare` with
  * `LowerUnsupportedError`.
  */
-import { Effect, Layer, Match, Option, Redacted, Result, Schema, SchemaAST } from 'effect'
+import { Effect, Layer, Match, Option, Result, Schema, SchemaAST } from 'effect'
+import { isEffectRedacted } from './effectValue.js'
 import { heldOption } from './heldOption.js'
 import type { Digest } from './hash.js'
 import { dispatched, type MessageWhy } from './loweredStep.js'
@@ -227,7 +228,7 @@ const HostAnswerSchema = Schema.Union([
  * maps `Crashed` or transport errors to `RunFailed` without copying text.
  */
 const containsLiveRedacted = (value: unknown, seen = new Set<object>()): boolean => {
-  if (Redacted.isRedacted(value)) return true
+  if (isEffectRedacted(value)) return true
   if (value === null || typeof value !== 'object') return false
   if (seen.has(value)) return false
   seen.add(value)

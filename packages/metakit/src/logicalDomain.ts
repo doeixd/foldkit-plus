@@ -23,6 +23,13 @@
  * Every reflection call goes through `platform.ts`'s load-captured built-ins
  * so a hostile caller or proxy cannot hijack or trigger getters.
  */
+import {
+  found,
+  isEffectDateTime,
+  isEffectDecimal,
+  isEffectDuration,
+  isEffectHashSet,
+} from './effectValue.js'
 import { effectOption } from './loweredOption.js'
 import { claimsList, isTable, LIST_NOT_MADE_HERE } from './loweredTable.js'
 import { isRefusal, Refusal } from './nodeOps.js'
@@ -59,17 +66,6 @@ export { holdsLoneSurrogate, wellFormed, wellFormed as wellFormedText }
 const heldBy = (descriptor: PropertyDescriptor | undefined): unknown =>
   descriptor !== undefined && hasOwn(descriptor, 'value') ? descriptor.value : undefined
 
-// Zero-import Effect 4.2 TypeId checks: importing HashSet/DateTime/Duration/BigDecimal from 'effect'
-// pulls ~35 KB (including HashMap) into every MetaKit bundle through ops/eval.ts.
-const isEffectBrand = (value: object, proto: object | null, typeId: string): boolean => {
-  if (proto === null || proto === objectProto || proto === arrayProto) return false
-  return descriptorOnChain(value, typeId) !== undefined
-}
-
-const isEffectHashSet = (value: object, proto: object | null): value is Iterable<unknown> =>
-  isEffectBrand(value, proto, '~effect/HashSet') &&
-  typeof heldBy(descriptorOnChain(value, Symbol.iterator)) === 'function'
-
 const dateProto: object = /* @__PURE__ */ (() => Date.prototype)() // at load
 const regExpProto: object = /* @__PURE__ */ (() => RegExp.prototype)() // at load
 
@@ -82,15 +78,6 @@ const unsupported = (at: string, detail: string): Refusal =>
 
 const accessor = (at: string): Refusal =>
   unsupported(at, 'an accessor property, which no reader runs')
-
-/** Look up a property descriptor along the prototype chain without invoking getters or traps beyond descriptors. */
-const descriptorOnChain = (value: object, key: PropertyKey): PropertyDescriptor | undefined => {
-  for (let at: object | null = value; at !== null; at = protoOf(at)) {
-    const desc = descriptorOf(at, key)
-    if (desc !== undefined) return desc
-  }
-  return undefined
-}
 
 /** True iff `value` has any own accessor property (getter/setter). */
 const hasOwnAccessor = (value: object): boolean => {
@@ -204,7 +191,7 @@ const plainOf = (value: object, proto: object | null, at: string, read: Read): u
 
 /** A held list with its rows read: itself where none changed, else rebuilt from them, or their plain list where it does not rebuild. */
 const heldListOf = (value: object, at: string, read: Read): unknown => {
-  const toArray = heldBy(descriptorOnChain(value, 'toArray'))
+  const toArray = heldBy(found(value, 'toArray'))
   if (typeof toArray !== 'function') {
     return unsupported(at, 'a held list with no readable toArray')
   }
@@ -213,7 +200,7 @@ const heldListOf = (value: object, at: string, read: Read): unknown => {
   const next = membersOf(rows, read)
   if (isRefusal(next)) return next
   if (next === rows) return value
-  const rebuild = heldBy(descriptorOnChain(value, 'rebuild'))
+  const rebuild = heldBy(found(value, 'rebuild'))
   const rebuilt: unknown = typeof rebuild === 'function' ? apply(rebuild, value, [next]) : undefined
   return !isRefusal(rebuilt) && rebuilt !== null && typeof rebuilt === 'object' ? rebuilt : next
 }
@@ -236,7 +223,7 @@ const objectOf = (value: object, at: string, read: Read): unknown => {
       ? unsupported(at, 'a Set with own properties is outside the logical domain')
       : setOf(setItems(value), read)
   }
-  if (isEffectHashSet(value, proto)) {
+  if (isEffectHashSet(value)) {
     if (hasOwnAccessor(value)) return accessor(at)
     const items: Array<unknown> = []
     for (const item of value) append(items, item)
@@ -250,16 +237,11 @@ const objectOf = (value: object, at: string, read: Read): unknown => {
   const host =
     (proto === dateProto && dateTime(value) !== undefined) ||
     (proto === regExpProto && regExpText(value) !== undefined)
-  const time = !host && isEffectBrand(value, proto, '~effect/DateTime')
-  if (time && heldBy(descriptorOnChain(value, '_tag')) !== 'Utc') {
+  const time = !host && isEffectDateTime(value)
+  if (time && heldBy(found(value, '_tag')) !== 'Utc') {
     return unsupported(at, 'DateTime.Zoned is outside the logical domain; use DateTime.Utc')
   }
-  if (
-    host ||
-    time ||
-    isEffectBrand(value, proto, '~effect/Duration') ||
-    isEffectBrand(value, proto, '~effect/BigDecimal')
-  ) {
+  if (host || time || isEffectDuration(value) || isEffectDecimal(value)) {
     return hasOwnAccessor(value) ? accessor(at) : value
   }
   // Plain arrays (exact Array.prototype) and records (`Object.prototype` or none).

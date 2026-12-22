@@ -23,6 +23,7 @@
  * are `test/same-answer-laws.test.ts`.
  */
 import { Option } from 'effect'
+import { isEffectOption } from '../effectValue.js'
 import { isRefusal } from '../node.js'
 import { same } from '../nodeText.js'
 import { isHeldList } from '../pathStore.js'
@@ -37,8 +38,8 @@ const oneForm = (left: unknown, right: unknown): boolean => {
   if (left instanceof Set || right instanceof Set)
     return left instanceof Set && right instanceof Set
   if (isHeldList(left) || isHeldList(right)) return isHeldList(left) && isHeldList(right)
-  if (Option.isOption(left) || Option.isOption(right)) {
-    if (!Option.isOption(left) || !Option.isOption(right)) return false
+  if (isEffectOption(left) || isEffectOption(right)) {
+    if (!isEffectOption(left) || !isEffectOption(right)) return false
     return Option.isSome(left) && Option.isSome(right) ? oneForm(left.value, right.value) : true
   }
   if (Array.isArray(left) || Array.isArray(right))

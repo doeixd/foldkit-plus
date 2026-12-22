@@ -5,6 +5,7 @@
  * load `sqlLowering` or `ops/residualize`.
  */
 import { Option, Redacted, Result, type SchemaAST } from 'effect'
+import { isEffectRedacted } from '../effectValue.js'
 import { ARRAY_INDEX, residualizeNode } from '../build.js'
 import * as Expr from '../expr.js'
 import { effectOption } from '../loweredOption.js'
@@ -48,7 +49,7 @@ const partialParts = (
   value: object,
   read: (part: unknown) => Option.Option<unknown>,
 ): Option.Option<unknown> => {
-  if (Redacted.isRedacted(value)) return Option.map(read(Redacted.value(value)), Redacted.make)
+  if (isEffectRedacted(value)) return Option.map(read(Redacted.value(value)), Redacted.make)
   const option = effectOption(value)
   if (option?.read === 'accessor') return Option.none()
   if (option?.read === 'none') return Option.some(value)
@@ -88,7 +89,7 @@ const containsSymbol = (value: unknown, seen = new Set<unknown>()): boolean => {
   try {
     const unwrapped = Path.readable(value)
     if (!Object.is(unwrapped, value)) return containsSymbol(unwrapped, seen)
-    if (Redacted.isRedacted(value)) return containsSymbol(Redacted.value(value), seen)
+    if (isEffectRedacted(value)) return containsSymbol(Redacted.value(value), seen)
     if (Path.isHeldList(value)) return value.toArray().some(each => containsSymbol(each, seen))
     if (value instanceof Set) {
       for (const each of value) if (containsSymbol(each, seen)) return true

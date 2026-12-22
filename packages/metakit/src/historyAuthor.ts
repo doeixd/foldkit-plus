@@ -6,6 +6,7 @@
  * from the arm with no casts.
  */
 import { Match, Option, Result, Schema, type SchemaAST } from 'effect'
+import { isEffectOption } from './effectValue.js'
 import type { ClientTransitions, InputOf, SuppliedOf } from './machineTypes.js'
 import * as Path from './path.js'
 import type { TransitionContract } from './transitionContract.js'
@@ -104,7 +105,7 @@ const schemaAstOf = (
   schema: Schema.Top | Option.Option<Schema.Top> | undefined,
 ): Option.Option<SchemaAST.AST> => {
   if (schema === undefined) return Option.none()
-  return Option.isOption(schema) ? Option.map(schema, s => s.ast) : Option.some(schema.ast)
+  return isEffectOption(schema) ? Option.map(schema, s => s.ast) : Option.some(schema.ast)
 }
 
 const makePostPaths = <State, Input, Supplied>(

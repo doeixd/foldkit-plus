@@ -264,10 +264,10 @@ const ON_A_PAGE: ReadonlyArray<RegExp> = [
   /^(node(Key|Ops|Paths|Reads|Text|Tree)?|plain|verdict|path|pathSchema|pathSchemaLists|pathStore|flatChecks|absenceShape|schemaAdmits|schemaNumericChecks|intCheck|passes\/shapeSchema)$/,
   // The evaluator reads the caller's environment once (rule 35, 137228bd3 and 545566abb): `readOnce`
   // over the one descriptor walk `copyWalk` and its marks, `loweredOption` to know an Option without
-  // Effect, `effectOptions` for Effect's Option prototypes, and the built-ins `platform` captured at
+  // Effect, `effectValue` to tell any value Effect made from data that spells its key, `effectOptions` for Effect's Option prototypes, and the built-ins `platform` captured at
   // load. They are evaluator code a page that evaluates already runs; their bytes were accepted with
   // the read-once ceilings (f2140830d).
-  /^(readOnce|copyWalk|stateCopyMarks|stateCopyStop|loweredOption|effectOptions|platform)$/,
+  /^(readOnce|copyWalk|stateCopyMarks|stateCopyStop|loweredOption|effectValue|effectOptions|platform)$/,
   // `heldRead` is how the evaluator reads a path's declared forms (1e0399f07); `nodeOrder` is the
   // canonical order of values `nodeText` used to hold (c1dadd868). Both are evaluator code.
   /^(heldRead|nodeOrder)$/,

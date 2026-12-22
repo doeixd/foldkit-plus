@@ -11,6 +11,12 @@ import {
   SchemaIssue,
   SchemaTransformation,
 } from 'effect'
+import {
+  isEffectDateTime,
+  isEffectDecimal,
+  isEffectDuration,
+  isEffectOption,
+} from './effectValue.js'
 import { type ArtifactLimits, resolveLimits } from './artifactLimits.js'
 import { isPlainRecord } from './transitionObserveSchema.js'
 import { describeRefusal, openTaken, takeWire } from './wireTake.js'
@@ -193,14 +199,14 @@ const encodeNode = (
 
   if (typeof value !== 'object') return fail(`unsupported wire value of type ${typeof value}`)
 
-  if (Option.isOption(value)) {
+  if (isEffectOption(value)) {
     if (Option.isNone(value)) return ok({ _id: WIRE_OPTION_ID, _tag: 'None' })
     const inner = encodeNode(value.value, depth + 1, budget, ancestors)
     if (Result.isFailure(inner)) return inner
     return ok({ _id: WIRE_OPTION_ID, _tag: 'Some', value: inner.success })
   }
 
-  if (BigDecimal.isBigDecimal(value)) {
+  if (isEffectDecimal(value)) {
     const digits = value.value.toString()
     const err = checkDigits(budget, digits, 'BigDecimal digits')
     if (err !== undefined) return fail(err)
@@ -212,7 +218,7 @@ const encodeNode = (
     })
   }
 
-  if (DateTime.isDateTime(value)) {
+  if (isEffectDateTime(value)) {
     if (!DateTime.isUtc(value)) return fail('zoned DateTime is not supported on wire')
     const ms = DateTime.toEpochMillis(value)
     const normalized = ms === 0 ? 0 : ms
@@ -229,7 +235,7 @@ const encodeNode = (
       : fail(`Date epochMillis ${ms} is not a valid timestamp`)
   }
 
-  if (Duration.isDuration(value)) {
+  if (isEffectDuration(value)) {
     return Duration.match(value, {
       onInfinity: () => ok({ _id: WIRE_DURATION_ID, kind: 'infinity' }),
       onNegativeInfinity: () => ok({ _id: WIRE_DURATION_ID, kind: 'negative-infinity' }),

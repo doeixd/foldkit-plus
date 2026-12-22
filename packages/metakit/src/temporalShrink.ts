@@ -6,7 +6,8 @@
  * histories never carry stale `ObservedWrite`s or broken pins, and always
  * verify via `History.verify` and `History.adopt`.
  */
-import { Effect, Match, Option, Redacted, Result, Schema, SchemaAST } from 'effect'
+import { Effect, Match, Option, Result, Schema, SchemaAST } from 'effect'
+import { isEffectRedacted } from './effectValue.js'
 import { optionInner } from './absenceShape.js'
 import { covers } from './abstract/readers.js'
 import { heldOption } from './heldOption.js'
@@ -56,7 +57,7 @@ const isPlainStruct = (v: unknown): v is Readonly<Record<string, unknown>> =>
   !(v instanceof Set) &&
   !(v instanceof Map) &&
   !isHeldList(v) &&
-  !Redacted.isRedacted(v)
+  !isEffectRedacted(v)
 
 /**
  * Lazy, depth-bounded generator yielding strictly simpler candidate values
@@ -64,7 +65,7 @@ const isPlainStruct = (v: unknown): v is Readonly<Record<string, unknown>> =>
  */
 function* shrinkValue(value: unknown, ast: SchemaAST.AST, depth: number): Generator<unknown> {
   if (depth >= MAX_SHRINK_DEPTH) return
-  if (Redacted.isRedacted(value)) return
+  if (isEffectRedacted(value)) return
 
   const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
   const option = heldOption(value)

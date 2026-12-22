@@ -1,4 +1,5 @@
 import { Option } from 'effect'
+import { isEffectOption } from './effectValue.js'
 
 /**
  * The `Option` a state holds as `value`, what is inside it as it is stored; none
@@ -7,4 +8,4 @@ import { Option } from 'effect'
  * `undefined` and a set are read as something else too.
  */
 export const heldOption = (value: unknown): Option.Option<Option.Option<unknown>> =>
-  Option.isOption(value) ? Option.some(value) : Option.none()
+  isEffectOption(value) ? Option.some(value) : Option.none()

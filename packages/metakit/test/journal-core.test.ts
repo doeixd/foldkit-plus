@@ -446,9 +446,13 @@ describe('architecture: zero-evaluator import closure & value-side purity', () =
     return seen
   }
 
-  it('journalTypes.ts and journalRetention.ts have no runtime imports but the platform', () => {
+  it('journalTypes.ts imports no module at run time, and journalRetention.ts reaches only what tells an Effect Option', () => {
     expect(localValueImports('journalTypes.ts')).toEqual([])
-    expect(localValueImports('journalRetention.ts')).toEqual([])
+    expect([...closureOf('journalRetention.ts')].sort()).toEqual([
+      'effectValue.ts',
+      'journalRetention.ts',
+      'platform.ts',
+    ])
   })
 
   it('journalReplay.ts and journalRedactNormalize.ts reach zero evaluator or transition-step modules', () => {

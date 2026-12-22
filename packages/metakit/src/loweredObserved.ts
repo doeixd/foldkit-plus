@@ -10,13 +10,13 @@
  * module, `loweredObservedTable`, `loweredBase` and `keyedTable`.
  */
 import { entryAt, insertedAt, isTable, ordOf, removedAt, replacedAt, rowAt } from './keyedTable.js'
+import { isEffectOption } from './effectValue.js'
 import { isPlain } from './loweredBase.js'
 import { duplicate } from './loweredKey.js'
 import {
   codecOf,
   decodeWire,
   hold,
-  isEffectOption,
   isExplicitOption,
   isJsonEffectOption,
   isOptionShape,

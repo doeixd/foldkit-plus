@@ -112,8 +112,8 @@ export default [
     edits: [
       {
         file: '../src/journalRedactNormalize.ts',
-        find: "fieldPlan._tag === 'OmitRedacted' && Redacted.isRedacted(val)",
-        replace: 'false && Redacted.isRedacted(val)',
+        find: "fieldPlan._tag === 'OmitRedacted' && isEffectRedacted(val)",
+        replace: 'false && isEffectRedacted(val)',
       },
     ],
     tests,

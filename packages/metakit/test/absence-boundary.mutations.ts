@@ -50,7 +50,7 @@ export default [
         file: './absence-boundary.test.ts',
         find,
         replace: reading(
-          "\nimport { Option } from 'effect'\nexport const held = (v: unknown) => Option.isOption(v)\n",
+          "\nimport { isEffectOption } from './effectValue.js'\nexport const held = (v: unknown) => isEffectOption(v)\n",
           'can.ts',
         ),
       },
@@ -78,7 +78,7 @@ export default [
         file: './absence-boundary.test.ts',
         find,
         replace: reading(
-          "\nimport { Option } from 'effect'\nexport const again = (v: unknown) => Option.isOption(v)\n",
+          "\nimport { isEffectOption as asks } from './effectValue.js'\nexport const again = (v: unknown) => isEffectOption(v)\n",
           'pairs.ts',
         ),
       },
@@ -90,9 +90,9 @@ export default [
     edits: [
       {
         file: './absence-boundary.test.ts',
-        find: "    'Option.isOption': heldValue(1, 'reads the leaves of a held value, going inside an Option'),",
+        find: "    isEffectOption: heldValue(1, 'reads the leaves of a held value, going inside an Option'),",
         replace:
-          "    'Option.isOption': heldValue(2, 'reads the leaves of a held value, going inside an Option'),",
+          "    isEffectOption: heldValue(2, 'reads the leaves of a held value, going inside an Option'),",
       },
     ],
     tests,

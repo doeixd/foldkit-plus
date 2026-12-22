@@ -15,6 +15,7 @@ import {
   SchemaGetter,
   SchemaIssue,
 } from 'effect'
+import { isEffectRedacted } from './effectValue.js'
 import { optionInner } from './absenceShape.js'
 import { absenceOf } from './absence.js'
 import { heldOption } from './heldOption.js'
@@ -425,7 +426,7 @@ const rewriteAst = (
               return (
                 Option.isSome(option) &&
                 (Option.isNone(option.value) ||
-                  Redacted.isRedacted(option.value.value) ||
+                  isEffectRedacted(option.value.value) ||
                   isRedactedMarker(option.value.value))
               )
             },
@@ -444,7 +445,7 @@ const rewriteAst = (
     const made = withContextAndChecks(
       Schema.declare(
         (u): u is Redacted.Redacted<unknown> | null =>
-          u === null || Redacted.isRedacted(u) || (allowMarkers && isRedactedMarker(u)),
+          u === null || isEffectRedacted(u) || (allowMarkers && isRedactedMarker(u)),
         { toCodecJson: () => nullRedactedLink },
       ).ast,
       ast,
@@ -457,7 +458,7 @@ const rewriteAst = (
     const made: SchemaAST.AST = allowMarkers
       ? withContextAndChecks(
           Schema.declare(
-            (u): u is Redacted.Redacted<unknown> => Redacted.isRedacted(u) || isRedactedMarker(u),
+            (u): u is Redacted.Redacted<unknown> => isEffectRedacted(u) || isRedactedMarker(u),
             { toCodecJson: () => optionalRedactedLink },
           ).ast,
           ast,

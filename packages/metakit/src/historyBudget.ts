@@ -3,7 +3,8 @@
  * read-once, bounded, cycle-safe expression snapshotter shared by `verify`
  * (`historyReplay.ts`) and `encode` (`historySchema.ts`).
  */
-import { BigDecimal, Option, Redacted, type SchemaAST } from 'effect'
+import { BigDecimal, Option, type SchemaAST } from 'effect'
+import { isEffectDecimal, isEffectRedacted } from './effectValue.js'
 import { heldOption } from './heldOption.js'
 import * as Node from './node.js'
 import { wrap } from './ops/core.js'
@@ -302,7 +303,7 @@ const cloneCoreLit = (
   if (active.has(value)) throw new Error('cyclic literal is not supported')
   const existing = seen.get(value)
   if (existing !== undefined) return existing
-  if (BigDecimal.isBigDecimal(value)) {
+  if (isEffectDecimal(value)) {
     const out = Object.freeze(BigDecimal.normalize(BigDecimal.make(value.value, value.scale)))
     seen.set(value, out)
     return out
@@ -364,8 +365,8 @@ export const snapshotPayloadOnce = (
 ): unknown => {
   if (depth > MAX_WIRE_DEPTH) throw new Error('value exceeds maximum nesting depth')
   if (value === null || typeof value !== 'object') return value
-  if (Redacted.isRedacted(value) || isHeldList(value)) return value
-  if (BigDecimal.isBigDecimal(value)) {
+  if (isEffectRedacted(value) || isHeldList(value)) return value
+  if (isEffectDecimal(value)) {
     return Object.freeze(BigDecimal.normalize(BigDecimal.make(value.value, value.scale)))
   }
   if (value instanceof Date) return new Date(value.getTime())

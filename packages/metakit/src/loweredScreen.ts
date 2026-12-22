@@ -3,7 +3,8 @@
  * text holding a NUL, a NaN and an Option held as an accessor, with the reads of an Option's payload and a `Match`'s subject that
  * apply those screens. A row's key is `loweredKey.ts`'s.
  */
-import { equalMethod, isPlain, isSetObject, tableRows, toOption } from './loweredBase.js'
+import { equalMethod } from './effectValue.js'
+import { isPlain, isSetObject, tableRows, toOption } from './loweredBase.js'
 import {
   accessorRefusal,
   listNotMadeHere,

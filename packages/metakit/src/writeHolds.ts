@@ -7,6 +7,7 @@
  * and without importing keyed-list, key-codec, or set modules.
  */
 import { Data, Option } from 'effect'
+import { isEffectOption } from './effectValue.js'
 import {
   absenceKinds,
   heldAbsence,
@@ -200,7 +201,7 @@ const applyOptionPlan = (
   state: unknown,
 ): unknown => {
   const previous = valueBefore(before)
-  const held = Option.isOption(previous) ? previous : undefined
+  const held = isEffectOption(previous) ? previous : undefined
   const keptOf = (raw: unknown): unknown =>
     Option.isSome(inner)
       ? applyHoldPlan(
@@ -214,7 +215,7 @@ const applyOptionPlan = (
     held !== undefined && Option.isSome(held) && Object.is(held.value, kept)
       ? held
       : Option.some(kept)
-  if (Option.isOption(value)) {
+  if (isEffectOption(value)) {
     // A none and a Some that holds null read alike, and are two values.
     if (Option.isNone(value)) return held !== undefined && Option.isNone(held) ? held : value
     const kept = value.value === null ? null : keptOf(value.value)
@@ -457,7 +458,7 @@ const applyFieldsPlan = (
     Array.isArray(value) ||
     isHeldList(value) ||
     value instanceof Set ||
-    Option.isOption(value)
+    isEffectOption(value)
   ) {
     return value
   }

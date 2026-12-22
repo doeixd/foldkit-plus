@@ -3,7 +3,8 @@
  * `Temporal.diagnose`, with cycle-safe bounded leaf extraction and two-layer
  * redaction exclusion (Schema `collectRedactedPaths` + runtime `Redacted.isRedacted`).
  */
-import { Data, Option, Redacted, Schema, SchemaAST } from 'effect'
+import { Data, Option, Schema, SchemaAST } from 'effect'
+import { isEffectRedacted } from './effectValue.js'
 import { heldOption } from './heldOption.js'
 import { absenceOf } from './build.js'
 import { collectRedactedPaths } from './historyFlow.js'
@@ -68,7 +69,7 @@ const isRedactedPath = (
 ): boolean => path.length > 0 && redactedPaths.some(p => pathOverlapsPrefix(path, p))
 
 const containsRedacted = (value: unknown, visiting = new Set<object>()): boolean => {
-  if (Redacted.isRedacted(value)) return true
+  if (isEffectRedacted(value)) return true
   if (typeof value !== 'object' || value === null) return false
   if (visiting.has(value)) return false
   visiting.add(value)

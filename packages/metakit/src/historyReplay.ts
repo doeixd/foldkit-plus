@@ -6,7 +6,8 @@
  * `Decoded<M>`, `Authored<M>`, `Witness<M>`, `Verified<M>`, and plain object
  * literals are compile errors.
  */
-import { BigDecimal, Match, Option, Redacted, Result, SchemaAST } from 'effect'
+import { BigDecimal, Match, Option, Result, SchemaAST } from 'effect'
+import { isEffectDecimal, isEffectRedacted } from './effectValue.js'
 import { optionInner } from './absenceShape.js'
 import { rebuilt } from './schemaRebuild.js'
 import { checkerOf } from './wholeCheck.js'
@@ -150,7 +151,7 @@ const deepFreezeClone = (
   ast?: SchemaAST.AST,
 ): unknown => {
   if (value === null || typeof value !== 'object') return value
-  if (Redacted.isRedacted(value)) return value
+  if (isEffectRedacted(value)) return value
   const cur = ast !== undefined && SchemaAST.isSuspend(ast) ? ast.thunk() : ast
   if (isHeldList(value)) {
     const rowAst = cur !== undefined ? findKeyedRowAstForList(cur, value.keyField) : undefined
@@ -168,7 +169,7 @@ const deepFreezeClone = (
   }
   const existing = seen.get(value)
   if (existing !== undefined) return existing
-  if (BigDecimal.isBigDecimal(value)) {
+  if (isEffectDecimal(value)) {
     const out = Object.freeze(BigDecimal.normalize(BigDecimal.make(value.value, value.scale)))
     seen.set(value, out)
     return out

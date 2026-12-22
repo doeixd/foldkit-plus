@@ -22,6 +22,7 @@ import { ill, isRefusal } from './loweredRefusal.js'
 import { isPlain } from './loweredBase.js'
 import { heldOf } from './loweredScreen.js'
 import { keyFrom, keysOf, refusalFrom } from './loweredKey.js'
+import { isEffectOption } from './effectValue.js'
 import { effectOption, optionOf } from './loweredOption.js'
 import type { TableReader } from './loweredTable.js'
 import { jsonOption, plainOption, type OptionRead, type PlainOption } from './plainOption.js'
@@ -172,9 +173,6 @@ const selectors = new WeakMap<KeyedTable, KeySelectorShape>()
 
 export const readOwn = (value: object, field: string): unknown =>
   Object.hasOwn(value, field) ? (value as Readonly<Record<string, unknown>>)[field] : undefined
-
-export const isEffectOption = (value: unknown): boolean =>
-  typeof value === 'object' && value !== null && effectOption(value) !== undefined
 
 export const isJsonEffectOption = (value: unknown): value is Readonly<Record<string, unknown>> =>
   jsonOption(value) !== undefined

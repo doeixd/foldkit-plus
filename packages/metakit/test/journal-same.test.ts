@@ -27,6 +27,11 @@ const keyed = (...rows: ReadonlyArray<typeof Row.Type>) => {
 const a = { id: 'a', n: 1 }
 const b = { id: 'b', n: 2 }
 
+/** A record parsed from JSON that spells the key Effect knows its values of `kind` by. */
+const spells = (kind: string, value: string) => (): unknown =>
+  JSON.parse(`{"~effect/${kind}":"~effect/${kind}","_tag":"Some","value":"${value}"}`)
+const effectKinds = ['Option', 'Redacted', 'BigDecimal', 'Duration', 'DateTime']
+
 /** Each value, built afresh at every call. */
 const values: Readonly<Record<string, () => unknown>> = {
   zero: () => 0,
@@ -69,6 +74,12 @@ const values: Readonly<Record<string, () => unknown>> = {
   'a URL': () => new URL('https://a.test/'),
   'another URL': () => new URL('https://b.test/'),
   'a marker, as data': () => ({ _id: 'metakit/Redacted' }),
+  ...Object.fromEntries(
+    effectKinds.flatMap(kind => [
+      [`a record that spells the key of ${kind}`, spells(kind, 'one')],
+      [`another record that spells the key of ${kind}`, spells(kind, 'other')],
+    ]),
+  ),
 }
 
 /** What holds one value and says nothing of whether it is another's. */

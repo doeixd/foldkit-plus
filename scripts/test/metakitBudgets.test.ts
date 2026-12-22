@@ -1312,6 +1312,8 @@ const wholeChecking = [
   'domain/wellFormed',
   'keySelection',
   // 2026-12-18, 137228bd3: an evaluation reads its environment once, through `readOnce`, which tests an Option by `loweredOption`.
+  // 2026-12-22: tells a value Effect made from data that spells its key, for every reader; no page has a predicate of Effect's for it.
+  'effectValue',
   'loweredOption',
   'loweredTable',
   'readOnce',
@@ -1353,6 +1355,8 @@ const loweredChecking = [
   // 2026-12-22, c9866bc0b: what stood at a place before a write, as `wholeChecking`.
   'placeBefore',
   // 2026-12-18: how the lowered readers know an Effect Option, once (it had three copies).
+  // 2026-12-22: tells a value Effect made from data that spells its key, for every reader; no page has a predicate of Effect's for it.
+  'effectValue',
   'loweredOption',
   // 2026-12-22: how a place is named, cut out of `loweredPlaces`, whose walk of several owners a flat step does not keep.
   'loweredStoredPlace',
@@ -1484,6 +1488,8 @@ console.log(Expr.eval(Ord.gte(Expr.lit(3), 2), {}))`,
       'exprRead',
       'exprTerms',
       'heldRead',
+      // 2026-12-22: tells a value Effect made from data that spells its key, for every reader; no page has a predicate of Effect's for it.
+      'effectValue',
       'loweredOption',
       'nodeKey',
       // 2026-12-22: `heldOption` is cut out of `nodeOps`, as in every list below that evaluates.
@@ -1835,6 +1841,8 @@ console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
       'placeBefore',
       'absent',
       'heldRead',
+      // 2026-12-22: tells a value Effect made from data that spells its key, for every reader; no page has a predicate of Effect's for it.
+      'effectValue',
       'loweredOption',
       'heldOption',
       'nodeOps',
@@ -1902,6 +1910,8 @@ console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
       'heldRead',
       'interpreterLoad',
       'nodeKey',
+      // 2026-12-22: tells a value Effect made from data that spells its key, for every reader; no page has a predicate of Effect's for it.
+      'effectValue',
       'loweredOption',
       'heldOption',
       'nodeOps',
@@ -1979,6 +1989,8 @@ console.log(step(Increment, { count: 0 }, {}))`,
       'heldRead',
       'interpreterLoad',
       'nodeKey',
+      // 2026-12-22: tells a value Effect made from data that spells its key, for every reader; no page has a predicate of Effect's for it.
+      'effectValue',
       'loweredOption',
       'heldOption',
       'nodeOps',
@@ -2488,6 +2500,8 @@ console.log(Expr.judge(rule, { person: { role: 'guest' } }))`,
       'flatChecks',
       'heldRead',
       'intCheck',
+      // 2026-12-22: tells a value Effect made from data that spells its key, for every reader; no page has a predicate of Effect's for it.
+      'effectValue',
       'loweredOption',
       'nodeKey',
       'nodeListAst',
@@ -2750,10 +2764,12 @@ test.each(lowered.flatMap(name => bundlers.map(bundler => ({ name, bundler }))))
     // 2026-12-20: and the leaves the screens ask: `keyRow` (the key kernel), `plainOption`, `portable`.
     // 2026-12-21: and the one marker of a key left out, `absent` (#887).
     // 2026-12-22: and what stood at a place before a write, `placeBefore` (c9866bc0b).
+    // 2026-12-22: and `effectValue`, which tells an Option Effect made from data that spells its key. The
+    // runtime asked that before, in `loweredOption`; the leaf imports only types of Effect.
     expect(
       kept.modules.filter(
         module =>
-          !/^(absent|lowered\w*|copyWalk|keyRow|keyedIndex|keyedTable|keyedTree|placeBefore|plainOption|portable|stateCopy|stateCopyBuiltins|stateCopyMarks|stateCopyStop|platform)$/.test(
+          !/^(absent|lowered\w*|copyWalk|effectValue|keyRow|keyedIndex|keyedTable|keyedTree|placeBefore|plainOption|portable|stateCopy|stateCopyBuiltins|stateCopyMarks|stateCopyStop|platform)$/.test(
             module,
           ),
       ),

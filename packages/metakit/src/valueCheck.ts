@@ -6,6 +6,7 @@
  * imports nothing of Effect's Schema.
  */
 import { Data, Option } from 'effect'
+import { isEffectOption } from './effectValue.js'
 import { holds, listPlaces, obeys } from './loweredRules.js'
 import { isHeldList } from './pathStore.js'
 import { every, isArray, protoOf, setItems, setProto, some } from './platform.js'
@@ -208,7 +209,7 @@ const admitters: Admitters = {
       : isHeldList(value) && value.keyField === check.keyed && admitsList(check, value.toArray()),
   Union: (check, value) => some(check.members, member => admits(member, value)),
   Option: (check, value) =>
-    Option.isOption(value) && (Option.isNone(value) || admits(check.value, value.value)),
+    isEffectOption(value) && (Option.isNone(value) || admits(check.value, value.value)),
   Set: (check, value) => {
     if (!isSet(value)) return false
     const elements = setItems(value)

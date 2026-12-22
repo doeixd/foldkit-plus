@@ -26,6 +26,7 @@ import {
   type SchemaIssue,
   SchemaParser,
 } from 'effect'
+import { isEffectOption, isEffectRedacted } from './effectValue.js'
 import { optionInner } from './absenceShape.js'
 import { indexKeys } from './indexSignatures.js'
 import { isDataField } from './loweredRules.js'
@@ -365,16 +366,14 @@ const walkDeclaration = (ast: SchemaAST.Declaration, value: unknown, atLeaf: Lea
   }
   const inner = optionInner(ast)
   if (Option.isSome(inner)) {
-    return Option.isOption(value) && Option.isSome(value)
+    return isEffectOption(value) && Option.isSome(value)
       ? walk(inner.value, value.value, atLeaf)
       : passed
   }
   const hidden = redactedInner(ast)
   if (Option.isSome(hidden)) {
     // The parse accepted a Redacted; its place stands for the value it hides.
-    return Redacted.isRedacted(value)
-      ? walk(hidden.value, Redacted.value(value), atLeaf)
-      : invalid([])
+    return isEffectRedacted(value) ? walk(hidden.value, Redacted.value(value), atLeaf) : invalid([])
   }
   const fields = classFields(ast)
   if (Option.isSome(fields)) {
