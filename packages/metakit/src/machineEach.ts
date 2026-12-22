@@ -214,8 +214,14 @@ const liftEachTransition = <Outer, Child, K extends string>(
       },
     })
 
-  const { fields, writeChecks, writeSteps, steppedFields, orderedWrites, needsWriteOrder } =
-    substitute(transition, rowAst, binder, toElement, steppedField, tag)
+  const { fields, writeChecks, writeSteps, orderedWrites, needsWriteOrder } = substitute(
+    transition,
+    rowAst,
+    binder,
+    toElement,
+    steppedField,
+    tag,
+  )
   const fieldHolds = fieldHoldsOf(rowAst, fields, transition.writes)
 
   // The child's guard is asked only of the addressed row: `and` would pass on
@@ -245,14 +251,12 @@ const liftEachTransition = <Outer, Child, K extends string>(
   // replaces the row at that key, and `Machine.stepObserved` reports the
   // fields of that row the step changed. `when` has checked the starting row and child guard.
   const hasKeyedOrSetHold = [...fieldHolds.values()].some(compiled => compiled.hasKeyedOrSet)
-  const needsEachPatch =
-    writeChecks.length > 0 || hasKeyedOrSetHold || needsWriteOrder || steppedFields.size > 0
+  const needsEachPatch = writeChecks.length > 0 || hasKeyedOrSetHold || needsWriteOrder
   const { plan, packedValue } = needsEachPatch
     ? packEachPatch(
         orderedWrites,
         writeChecks,
         writeSteps,
-        steppedFields,
         fieldHolds,
         transition.emits,
         toElement,

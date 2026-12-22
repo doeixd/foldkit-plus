@@ -115,7 +115,6 @@ export const substitute = <State>(
   readonly fields: ReadonlyArray<readonly [string, Node.Node]>
   readonly writeChecks: ReadonlyArray<WriteCheck>
   readonly writeSteps: ReadonlyArray<WriteStep>
-  readonly steppedFields: ReadonlySet<string>
   readonly orderedWrites: ReadonlyArray<Node.Node>
   readonly needsWriteOrder: boolean
 } => {
@@ -145,7 +144,6 @@ export const substitute = <State>(
         fields: props.map(property => [property.name, stepped(property.name)] as const),
         writeChecks: [],
         writeSteps: [],
-        steppedFields: new Set(props.map(property => property.name)),
         orderedWrites: [],
         needsWriteOrder: false,
       }
@@ -174,7 +172,6 @@ export const substitute = <State>(
         }),
         writeChecks: [],
         writeSteps: [],
-        steppedFields: new Set(),
         orderedWrites: [],
         needsWriteOrder: false,
       }
@@ -195,7 +192,6 @@ export const substitute = <State>(
       ),
       writeChecks: [],
       writeSteps: [],
-      steppedFields: new Set(),
       orderedWrites: [],
       needsWriteOrder: false,
     }
@@ -369,5 +365,5 @@ export const substitute = <State>(
     writeSteps.some(step => step.hold !== undefined && step.target.length > 1)
       ? transition.writes.map(write => onRow(write.value.node))
       : []
-  return { fields, writeChecks, writeSteps, steppedFields, orderedWrites, needsWriteOrder }
+  return { fields, writeChecks, writeSteps, orderedWrites, needsWriteOrder }
 }

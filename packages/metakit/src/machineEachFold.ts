@@ -54,7 +54,6 @@ interface EachPatchPlan {
   readonly writeCount: number
   readonly writeChecks: ReadonlyArray<WriteCheck>
   readonly writeSteps: ReadonlyArray<WriteStep>
-  readonly steppedFields: ReadonlySet<string>
   readonly emits: ReadonlyArray<EachEmitSpec>
 }
 
@@ -323,15 +322,10 @@ const writeRowFields = (
   element: Readonly<Record<string, unknown>>,
   entries: ReadonlyArray<readonly [string, unknown]>,
   fieldHolds: ReadonlyMap<string, CompiledHold>,
-  steppedFields: ReadonlySet<string>,
   preHeld: ReadonlyMap<string, unknown>,
 ): Readonly<Record<string, unknown>> | Node.Refusal => {
   let next: Record<string, unknown> | undefined
   for (const [field, value] of entries) {
-    if (steppedFields.has(field)) {
-      next = putField(element, next, field, value)
-      continue
-    }
     const owned = Object.hasOwn(element, field)
     if (!owned && value === null) continue
     const kept =
@@ -416,7 +410,6 @@ export const packEachPatch = (
   orderedWrites: ReadonlyArray<Node.Node>,
   writeChecks: ReadonlyArray<WriteCheck>,
   writeSteps: ReadonlyArray<WriteStep>,
-  steppedFields: ReadonlySet<string>,
   fieldHolds: ReadonlyMap<string, CompiledHold>,
   emits: ReadonlyArray<Transition.EmitSpec>,
   toElement: (node: Node.Node) => Node.Node,
@@ -451,7 +444,6 @@ export const packEachPatch = (
       writeCount: orderedWrites.length,
       writeChecks,
       writeSteps,
-      steppedFields,
       emits: emitSpecs,
     },
     packedValue,
@@ -572,7 +564,7 @@ export const eachPatchFold = (
       const refused = writeStepRefusal(step, element, rhsValues, entryValues, preHeld)
       if (refused !== undefined) return refuse(refused)
     }
-    const written = writeRowFields(element, entries, fieldHolds, plan.steppedFields, preHeld)
+    const written = writeRowFields(element, entries, fieldHolds, preHeld)
     return Node.isRefusal(written) ? refuse(written) : written
   }
 

@@ -753,6 +753,45 @@ describe('H5: Machine.each preserves opaque Option.none() on absent optionalKey(
   })
 })
 
+describe('H5 #3: an opaque write below a field of the row is stored as the child stores it', () => {
+  const Sub = Schema.Struct({
+    n: Schema.Int,
+    opt: Schema.optional(Schema.String),
+    note: Schema.optionalKey(Schema.Option(Schema.String)),
+    both: Schema.optionalKey(Schema.NullOr(Schema.Option(Schema.Int))),
+  })
+  const Row = Schema.Struct({ id: Schema.String, sub: Sub })
+  const Rows = Arr.keyed(Row, row => row.id)
+  const State = Schema.Struct({ rows: Rows })
+
+  it.each<readonly [string, Partial<typeof Sub.Type>, Partial<typeof Sub.Type>]>([
+    ['an undefined on an absent key', {}, { opt: undefined }],
+    ['a none on an absent key', {}, { note: Option.none() }],
+    ['a null on an absent key', {}, { both: null }],
+    ['a null where a none is held', { both: Option.none() }, { both: null }],
+    ['a none where a null is held', { both: null }, { both: Option.none() }],
+  ])('%s', (_, held, change) => {
+    const Change = Transition.opaque({
+      name: 'Change',
+      state: Row,
+      input: Schema.Struct({}),
+      reads: () => [],
+      writes: ({ state }) => [state.sub.opt, state.sub.note, state.sub.both],
+      run: state => ({ ...state, sub: { ...state.sub, ...change } }),
+    })
+    const row: typeof Row.Type = { id: 'a', sub: { n: 1, ...held } }
+    const each = Machine.each(
+      Path.from(State).rows,
+      Machine.make({ state: Row, transitions: { Change } }),
+    )
+    const direct = Result.getOrThrow(Transition.step(Change, row, {}))
+    const placed = Result.getOrThrow(
+      Transition.step(each.transitions.Change, { rows: Keyed.make(Rows, [row]) }, { id: 'a' }),
+    )
+    expect(Keyed.toArray(placed.state.rows)).toStrictEqual([direct.state])
+  })
+})
+
 describe('H6 (replay half): Schema.Record index signatures rebuild held values on applyObserved and lowered/observed', () => {
   it('rebuilds Keyed, Set, and Option inside Schema.Record for both single-key and whole-record writes across JSON', () => {
     const Row = Schema.Struct({ id: Text.wellFormed, n: Schema.Int })

@@ -179,28 +179,6 @@ export default [
     ],
     tests,
   },
-  {
-    name: 'H5: machineEachFold skips steppedFields fast path in writeRowFields',
-    edits: [
-      {
-        file: machineEachFold,
-        find: '    if (steppedFields.has(field)) {',
-        replace: '    if (false && steppedFields.has(field)) {',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'H5: machineEach does not enable eachPatchFold when steppedFields is non-empty',
-    edits: [
-      {
-        file: machineEach,
-        find: '    writeChecks.length > 0 || hasKeyedOrSetHold || needsWriteOrder || steppedFields.size > 0',
-        replace: '    writeChecks.length > 0 || hasKeyedOrSetHold || needsWriteOrder',
-      },
-    ],
-    tests,
-  },
 
   // H6 (replay half): Schema.Record indexSignatures in ObservedPlan
   {
