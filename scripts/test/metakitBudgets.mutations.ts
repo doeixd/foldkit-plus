@@ -296,9 +296,8 @@ export default [
     tests,
   },
   {
-    // e65b66f06's runtime: the hold every printed write calls carried the keyed table. (The
-    // printer's own choice is not mutated here: the plugin serves a lowering it stored under the
-    // same pass versions; `lower.mutations.ts` breaks `unkeyedPlan` instead.)
+    // e65b66f06's runtime: the hold every printed write calls carried the keyed table. The
+    // printer's own choice (`unkeyedPlan`) is broken in `lower.mutations.ts`.
     name: 'the plain hold is the keyed one',
     edits: [
       {

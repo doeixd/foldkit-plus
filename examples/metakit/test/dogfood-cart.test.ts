@@ -773,7 +773,7 @@ describe('W11 Cold Build 1 — Shopping Cart', () => {
       expect(replayedByLowered).toEqual(observedStep.state)
 
       // Vite.loadables plugin & Loadables.trusted
-      const plugin = Vite.loadables()
+      const plugin = Vite.loadables({ store: false })
       expect(plugin.name).toBeTruthy()
       const addHash = Effect.runSync(Artifact.transitionHashes(ClientAddItem)).executable
       expect(Loadables.trusted(addHash)._tag).toBe('None')

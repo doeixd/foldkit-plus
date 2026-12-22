@@ -1219,7 +1219,8 @@ const writeFromPlugin = async (name: string, source: string, exports: ReadonlyAr
     configFile: false,
     logLevel: 'silent',
     appType: 'custom',
-    plugins: [plugin.loadables()],
+    // Of its own: the default store would hand this build what another tree printed under the same versions.
+    plugins: [plugin.loadables({ store: false })],
     resolve: { alias: subpathAliases() },
     server: { middlewareMode: true, hmr: false, ws: false, watch: null },
   })
@@ -1258,7 +1259,8 @@ const writeLoaded = async () => {
     configFile: false,
     logLevel: 'silent',
     appType: 'custom',
-    plugins: [plugin.loadables()],
+    // Of its own: the default store would hand this build what another tree printed under the same versions.
+    plugins: [plugin.loadables({ store: false })],
     resolve: { alias: subpathAliases() },
     server: { middlewareMode: true, hmr: false, ws: false, watch: null },
   })

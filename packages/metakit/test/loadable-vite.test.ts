@@ -51,7 +51,8 @@ const config = (root: string): InlineConfig => ({
   root,
   configFile: false,
   logLevel: 'silent',
-  plugins: [loadables()],
+  // Of its own: the default store outlives the run, and would hand it what another tree wrote.
+  plugins: [loadables({ store: false })],
   resolve: { conditions: ['foldkit-plus:source', ...defaultClientConditions] },
   ssr: {
     resolve: {

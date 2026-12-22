@@ -26,7 +26,7 @@ import * as Node from '@doeixd/metakit/node'
 import { Pass, Pipeline, Target } from '@doeixd/metakit/pass'
 import { storedWith } from '../src/compileStoredLower.js'
 import { compileWrapperSource } from '../src/loadableStore.js'
-import { loadables, type LoadableEvent } from '../src/vite.js'
+import { loadables, type LoadableEvent, type LoadablesOptions } from '../src/vite.js'
 
 const run = <A, E>(effect: Effect.Effect<A, E>): Promise<A> => Effect.runPromise(effect)
 
@@ -315,7 +315,7 @@ describe('loadableStore and loadables() store integration', { timeout: 180_000 }
 
   const viteConfig = (
     root: string,
-    pluginOptions: Parameters<typeof loadables>[0],
+    pluginOptions: LoadablesOptions & Required<Pick<LoadablesOptions, 'store'>>,
     hmr = false,
   ): InlineConfig => ({
     root,
