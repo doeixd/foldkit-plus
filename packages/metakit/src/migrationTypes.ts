@@ -6,6 +6,7 @@
  */
 import { Data, type Option, type Pipeable, type Schema } from 'effect'
 import type { InputOf, Machine, SuppliedOf } from './machineTypes.js'
+import type { CarriedPlaces } from './migrationCarried.js'
 import type * as Node from './node.js'
 import type { Expr, PathAccessor } from './path.js'
 import type { NoSupplied } from './transitionShape.js'
@@ -131,6 +132,8 @@ export interface MigrationKeeps {
   readonly supplied: Option.Option<WholeCheck>
   readonly to: WholeCheck
   readonly toHoldPlan: Option.Option<WriteHolds>
+  /** The places `transform` carries from its source, whose form of absence `to` keeps where it admits it. */
+  readonly carried: Option.Option<CarriedPlaces>
 }
 
 /**
@@ -247,8 +250,10 @@ export type CompiledArmMigration =
       readonly commutes: boolean
       readonly toInputCheck: Option.Option<WholeCheck>
       readonly toInputHoldPlan: Option.Option<WriteHolds>
+      readonly inputCarried: Option.Option<CarriedPlaces>
       readonly toSuppliedCheck: Option.Option<WholeCheck>
       readonly toSuppliedHoldPlan: Option.Option<WriteHolds>
+      readonly suppliedCarried: Option.Option<CarriedPlaces>
     }
   | {
       readonly _tag: 'Retire'

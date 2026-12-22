@@ -81,6 +81,7 @@ export {
   rows,
 } from './loweredRows.js'
 export { hold, type Plan, type UnkeyedPlan } from './loweredHold.js'
+export { carry } from './loweredCarry.js'
 export { isTable, type KeyedTable } from './keyedTable.js'
 // The built-ins a step's own code calls, captured at load: written code names no global.
 export {

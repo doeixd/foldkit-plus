@@ -120,8 +120,8 @@ export default [
     edits: [
       {
         file: '../src/migrationRun.ts',
-        find: `  if (Option.isSome(migration.keeps.toHoldPlan)) {\n    held = migration.keeps.toHoldPlan.value.hold(rawOut)\n    if (Node.isRefusal(held)) return fail(MigrationWhy.Invalid({ at: [] }))\n  }`,
-        replace: `  void migration.keeps.toHoldPlan`,
+        find: `storeTerm(rawOut, carried, toHoldPlan, envResult.success, foreign)`,
+        replace: `storeTerm(rawOut, Option.none(), Option.none(), [toHoldPlan, carried], foreign)`,
       },
     ],
     tests,

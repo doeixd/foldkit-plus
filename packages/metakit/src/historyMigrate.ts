@@ -27,7 +27,9 @@ import {
   type StateOf,
 } from './historyTypes.js'
 import { stopStringPathAtRedacted, type SegmentWire, type WhyWire } from './historyWire.js'
+import type { CarriedPlaces } from './migrationCarried.js'
 import { run as runMigration } from './migrationRun.js'
+import { storeTerm } from './migrationStore.js'
 import { MigrationRefused, MigrationWhy, type MachineMigration } from './migrationTypes.js'
 import { readForeignOption } from './readerOptions.js'
 import * as Node from './node.js'
@@ -311,32 +313,27 @@ const checkPart = (
   return Result.fail(new UpcastRefused({ migration, arm, why, at }))
 }
 
-/** A part of a command, and the value it is held against, whose forms of absence it keeps. */
-interface Part {
-  readonly value: unknown
-  readonly previous: Option.Option<unknown>
-}
-/** A part sent on as it was recorded: it holds its own forms already. */
-const carried = (value: unknown): Part => ({ value, previous: Option.some(value) })
-/** A part a term gave, which nothing held before. */
-const built = (value: unknown): Part => ({ value, previous: Option.none() })
+/** A part of a command, as its target's write plan stores it. */
+type Part = (plan: Option.Option<WriteHolds>) => unknown
+/** A part sent on as it was recorded: it keeps its own forms of absence. */
+const recorded =
+  (value: unknown): Part =>
+  plan =>
+    holdWrite(value, Option.some(value), undefined, Option.getOrUndefined(plan))
 
 const applyHoldAndCheck = (
-  { value, previous }: Part,
+  part: Part,
   holdPlan: Option.Option<WriteHolds>,
   check: Option.Option<WholeCheck>,
   ast: SchemaAST.AST | undefined,
   migration: Option.Option<Digest<'machine-migration'>>,
   arm: string,
 ): Result.Result<unknown, UpcastRefused> => {
-  let held = value
-  if (Option.isSome(holdPlan)) {
-    held = holdWrite(value, previous, undefined, holdPlan.value)
-    if (Node.isRefusal(held)) {
-      return Result.fail(
-        new UpcastRefused({ migration, arm, why: 'Invalid', at: [], reason: held.message }),
-      )
-    }
+  const held = part(holdPlan)
+  if (Node.isRefusal(held)) {
+    return Result.fail(
+      new UpcastRefused({ migration, arm, why: 'Invalid', at: [], reason: held.message }),
+    )
   }
   return Option.isNone(check)
     ? Result.succeed(held)
@@ -528,7 +525,7 @@ export const upcastCommand = <M1 extends AnyMachine, M2 extends AnyMachine, Supp
   return Match.valueTags(disp, {
     Retire: ({ reason }) =>
       Result.fail(new UpcastRefused({ migration, arm, why: 'Retired', at: [], reason })),
-    Keep: keep => finishSent(keep.toTag, carried(inputCopy), carried(suppliedCopy), keep),
+    Keep: keep => finishSent(keep.toTag, recorded(inputCopy), recorded(suppliedCopy), keep),
     Upcast: up => {
       const env = { state: stateCopy, input: inputCopy, supplied: suppliedCopy }
       const whenVal = evalNode(up.when.node, env, foreign)
@@ -554,6 +551,10 @@ export const upcastCommand = <M1 extends AnyMachine, M2 extends AnyMachine, Supp
           }),
         )
       }
+      const term =
+        (value: unknown, carried: Option.Option<CarriedPlaces>): Part =>
+        plan =>
+          storeTerm(value, carried, plan, env, foreign)
       const rawInput = evalNode(up.input.node, env, foreign)
       if (Node.isRefusal(rawInput)) {
         return Result.fail(
@@ -566,7 +567,7 @@ export const upcastCommand = <M1 extends AnyMachine, M2 extends AnyMachine, Supp
           }),
         )
       }
-      let sentSupplied = carried(suppliedCopy)
+      let sentSupplied = recorded(suppliedCopy)
       if (Option.isSome(up.supplied)) {
         const evalSup = evalNode(up.supplied.value.node, env, foreign)
         if (Node.isRefusal(evalSup)) {
@@ -580,9 +581,9 @@ export const upcastCommand = <M1 extends AnyMachine, M2 extends AnyMachine, Supp
             }),
           )
         }
-        sentSupplied = built(evalSup)
+        sentSupplied = term(evalSup, up.suppliedCarried)
       }
-      return finishSent(up.toTag, built(rawInput), sentSupplied, up)
+      return finishSent(up.toTag, term(rawInput, up.inputCarried), sentSupplied, up)
     },
   })
 }

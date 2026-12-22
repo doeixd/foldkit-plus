@@ -6,7 +6,7 @@
  * form it holds and each door. The oracle is `docs/semantics.md`, "No value",
  * and no reader: a written null keeps the form held, and gives back the very
  * state; over a held value it stores the first form the Schema admits. A new
- * form is a row of `wraps` or `bodies`, a new door a row of `doors`.
+ * form is a row of `support/absenceFields.ts`, a new door a row of `doors`.
  *
  * `small-agreement.test.ts` holds the other readers (SQL, the Abstract
  * checker, the prover) to the step this holds to the document.
@@ -17,7 +17,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Effect, Option, Result, Schema } from 'effect'
 import { afterAll, describe, expect, it } from 'vitest'
-import { Arr, Path, Transition } from '@doeixd/metakit'
+import { Arr, Path, Rec, Transition } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
 import { coreOps } from '@doeixd/metakit/build'
 import * as Compile from '@doeixd/metakit/compile'
@@ -28,102 +28,17 @@ import * as Language from '@doeixd/metakit/language'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Migration from '@doeixd/metakit/migration'
 import { LowerUnsupportedError } from '@doeixd/metakit/pass'
+import {
+  fields,
+  formOf,
+  order,
+  rowIn,
+  rowSchema,
+  type Field,
+  type Form,
+  type Row,
+} from './support/absenceFields.js'
 import { toHeldOptions } from './support/smallAgreement.js'
-
-type Value = Schema.Codec<unknown>
-
-/** The forms of absence, in the order `semantics.md` stores them over a value. */
-const order = ['none', 'null', 'left out', 'undefined'] as const
-type Form = (typeof order)[number]
-
-interface Field {
-  readonly label: string
-  readonly schema: Value
-  readonly admits: ReadonlyArray<Form>
-  /** A value the field holds. */
-  readonly value: unknown
-}
-
-/** A field's Schema inside its outer forms: with no `Option`, one alone, one beside another member. */
-const bodies = [
-  { label: 'Int', schema: Schema.Int, value: 1, holdsNone: false },
-  {
-    label: 'Option(Int)',
-    schema: Schema.Option(Schema.Int),
-    value: Option.some(1),
-    holdsNone: true,
-  },
-  {
-    label: 'Union(Option(Int), String)',
-    schema: Schema.Union([Schema.Option(Schema.Int), Schema.String]),
-    value: Option.some(1),
-    holdsNone: true,
-  },
-] as const
-
-interface Wrap {
-  readonly form: Form
-  readonly label: string
-  readonly wrap: (inner: Value) => Value
-}
-
-/** The outer forms, innermost first: a key's own is outermost. */
-const wraps: ReadonlyArray<Wrap> = [
-  { form: 'undefined', label: 'UndefinedOr', wrap: inner => Schema.UndefinedOr(inner) },
-  { form: 'null', label: 'NullOr', wrap: inner => Schema.NullOr(inner) },
-  { form: 'left out', label: 'optionalKey', wrap: inner => Schema.optionalKey(inner) },
-]
-
-const subsets = wraps.reduce<ReadonlyArray<ReadonlyArray<Wrap>>>(
-  (all, wrap) => [...all, ...all.map(each => [...each, wrap])],
-  [[]],
-)
-
-/** Every field that admits an absence: each body inside each set of outer forms. */
-const fields: ReadonlyArray<Field> = bodies.flatMap(({ label, schema, value, holdsNone }) =>
-  subsets
-    .filter(subset => holdsNone || subset.length > 0)
-    .map(subset => ({
-      label: subset.reduce<string>((inner, each) => `${each.label}(${inner})`, label),
-      schema: subset.reduce<Value>((inner, each) => each.wrap(inner), schema),
-      value,
-      admits: order.filter(form =>
-        form === 'none' ? holdsNone : subset.some(each => each.form === form),
-      ),
-    })),
-)
-
-interface Row {
-  readonly id: string
-  readonly a?: unknown
-}
-/** The row, typed with a key that may be left out: which forms `field` admits is a value here, not a type. */
-const rowSchema = (field: Field): Schema.Codec<Row> =>
-  Schema.Struct({ id: Schema.String, a: field.schema })
-const isRow = (value: unknown): value is Row =>
-  typeof value === 'object' && value !== null && 'id' in value && value.id === 'k'
-
-const rowIn: Readonly<Record<Form, Row>> = {
-  none: { id: 'k', a: Option.none() },
-  null: { id: 'k', a: null },
-  'left out': { id: 'k' },
-  undefined: { id: 'k', a: undefined },
-}
-
-/** Whether `value` is a none as a state holds it, or as a page does (`Compile.Held`). */
-const isNone = (value: unknown): boolean =>
-  Option.isOption(value)
-    ? Option.isNone(value)
-    : typeof value === 'object' && value !== null && '_tag' in value && value._tag === 'None'
-
-/** The form a row holds no value in, or `a value`. */
-const formOf = (row: unknown): Form | 'a value' | 'no row' => {
-  if (!isRow(row)) return 'no row'
-  if (!Object.hasOwn(row, 'a')) return 'left out'
-  if (row.a === null) return 'null'
-  if (row.a === undefined) return 'undefined'
-  return isNone(row.a) ? 'none' : 'a value'
-}
 
 /** What a door left: the row, and whether the state is the very one given; or its refusal by name. */
 type Left =
@@ -471,29 +386,30 @@ describe('a written null keeps the form of absence held (#926)', () => {
     })
   })
 
-  it.each(fields)('an upcast command stores a null its term gives into $label', field => {
-    const from = countWith(
-      Schema.Struct({ v: Schema.Struct({ id: Schema.String, a: Schema.Null }) }),
-    )
-    const to = countWith(rowSchema(field))
+  it.each(fields)('an upcast command stores a null its term writes into $label', field => {
+    const from = countWith(NoInput)
+    const Row = rowSchema(field)
+    const to = countWith(Row)
     const migrated = Migration.machine({
       from,
       to,
       state: sameCounter,
       commands: arms => [
-        Migration.upcast(arms.from.Send, arms.to.Send, { input: ({ input }) => input.v }),
+        Migration.upcast(arms.from.Send, arms.to.Send, {
+          input: () => Rec.make(Row, { id: 'k', a: null }),
+        }),
       ],
     })
     const sent = {
       _tag: 'Sent',
       arm: 'Send',
-      input: { v: { id: 'k', a: null } },
+      input: {},
       supplied: {},
     } as const
     const upcast = Result.map(History.upcastCommand(migrated, { n: 0 }, sent), ({ input }) =>
       formOf(input),
     )
-    // Nothing is held where it goes, so it is the first form the Schema admits.
+    // Written, not carried (`migration-carried-forms.test.ts`), so it is the first form the Schema admits.
     expect(upcast).toEqual(Result.succeed(field.admits[0]))
   })
 })

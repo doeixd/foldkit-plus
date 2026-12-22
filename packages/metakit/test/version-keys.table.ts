@@ -548,6 +548,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a marker that is the whole value of a written secret is decoded where it was refused: a history that decoded before decodes alike',
       },
+      {
+        version: '+prove@9 1',
+        hash: '1e7e0c84b5147020dd89232c605022fce7b61d92670f62913fc5fbf9225d10c5',
+        unchanged:
+          '#932: the code that moved is what a migration run stores (`storeTerm`), which a proof reaches only to replay a counterexample. A replay now stores a carried absence in the form its source held, one the target admits, and a proof reads every form as null, so its verdict and the counterexample it names are the ones kept',
+      },
     ],
   },
   {
@@ -840,6 +846,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,4,2,3,2 metakit/lowered@6 metakit/lowered-structured@2 3',
         hash: 'a836068f0e15f3809d810f96253c78f2ca61fe17ee7c115c91c126dfcabeab39',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@6 metakit/lowered-structured@2 4',
+        hash: '5faa183bf599e3a4d096253c01ce0304e7804285380b7c85ff0dea7758cc3f75',
       },
     ],
   },

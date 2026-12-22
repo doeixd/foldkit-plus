@@ -18,6 +18,7 @@ import {
   type MigrationStage,
   type ReversibleMigration,
 } from './migrationTypes.js'
+import { storeTerm } from './migrationStore.js'
 import * as Node from './node.js'
 import { readForeignOption } from './readerOptions.js'
 import { evalNode, type ForeignImplementations } from './ops/eval.js'
@@ -150,11 +151,9 @@ const runWithForeign = <From, To, Supplied>(
   const rawOut = evalNode(migration.transform.node, envResult.success, foreign)
   if (Node.isRefusal(rawOut)) return fail(MigrationWhy.Evaluation({ refusal: rawOut }))
 
-  let held: unknown = rawOut
-  if (Option.isSome(migration.keeps.toHoldPlan)) {
-    held = migration.keeps.toHoldPlan.value.hold(rawOut)
-    if (Node.isRefusal(held)) return fail(MigrationWhy.Invalid({ at: [] }))
-  }
+  const { carried, toHoldPlan } = migration.keeps
+  const held = storeTerm(rawOut, carried, toHoldPlan, envResult.success, foreign)
+  if (Node.isRefusal(held)) return fail(MigrationWhy.Invalid({ at: [] }))
 
   const toChecked = checkWhole(migration.keeps.to, held, 'To', migration.toSchema.ast)
   if (Result.isFailure(toChecked)) return Result.fail(toChecked.failure)

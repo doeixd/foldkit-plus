@@ -11,6 +11,7 @@ import { Match, Option, Pipeable, Schema, SchemaAST } from 'effect'
 import { isAnswerArm, isInternalArm, type InputOf, type SuppliedOf } from './machineTypes.js'
 import { memberName } from './member.js'
 import { assertClosed, hardenSchema, sameAst } from './migrationAst.js'
+import { carriedPlaces } from './migrationCarried.js'
 import type {
   AnyMachine,
   ArmMigration,
@@ -410,6 +411,13 @@ export const machine = <
           }
         }
 
+        const goesTo = (
+          term: Option.Option<Expr<never, unknown>>,
+          schema: RuntimeArm['inputSchema'],
+        ) =>
+          Option.flatMap(Option.all({ term, schema }), each =>
+            carriedPlaces(each.term.node, each.schema.ast),
+          )
         return Object.freeze({
           _tag: 'Upcast' as const,
           fromTag,
@@ -420,6 +428,8 @@ export const machine = <
           supplied: supplied as Option.Option<Expr<UpcastEnv<unknown, unknown>, unknown>>,
           commutes,
           ...compileTargetChecks(toArm),
+          inputCarried: goesTo(Option.some(input), toArm.inputSchema),
+          suppliedCarried: goesTo(supplied, toArm.suppliedSchema),
         })
       },
     })

@@ -78,8 +78,9 @@ export default [
     edits: [
       {
         file: '../src/historyMigrate.ts',
-        find: 'finishSent(keep.toTag, carried(inputCopy)',
-        replace: 'finishSent(keep.toTag, built(inputCopy)',
+        find: 'finishSent(keep.toTag, recorded(inputCopy)',
+        replace:
+          'finishSent(keep.toTag, plan => Option.match(plan, { onNone: () => inputCopy, onSome: each => each.hold(inputCopy) })',
       },
     ],
     tests,

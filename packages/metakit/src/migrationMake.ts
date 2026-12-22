@@ -16,6 +16,7 @@ import {
   substituteRoot,
   unwrapStructAst,
 } from './migrationAst.js'
+import { carriedPlaces } from './migrationCarried.js'
 import type {
   Migration,
   MigrationChain,
@@ -98,7 +99,7 @@ const buildMigration = <From, To, Supplied>(parts: {
   readonly when: Node.Node
   readonly transform: Node.Node
   readonly ensures: Option.Option<Node.Node>
-  readonly keeps: MigrationKeeps
+  readonly keeps: Omit<MigrationKeeps, 'carried'>
 }): Migration<From, To, Supplied> => {
   assertClosed(parts.when, ['from', 'supplied'], 'Migration.make', 'when')
   assertClosed(parts.transform, ['from', 'supplied'], 'Migration.make', 'transform')
@@ -143,7 +144,7 @@ const buildMigration = <From, To, Supplied>(parts: {
       ensures: Option.map(parts.ensures, n =>
         wrap<MigrationPostEnv<From, To, Supplied>, boolean | null>(n),
       ),
-      keeps: parts.keeps,
+      keeps: { ...parts.keeps, carried: carriedPlaces(parts.transform, parts.toSchema.ast) },
     }),
   )
 }
@@ -216,7 +217,7 @@ export const make = <
           ),
         )
 
-  const keeps: MigrationKeeps = {
+  const keeps = {
     from: checkerOf(fromRebuilt),
     supplied: Option.map(suppliedRebuilt, checkerOf),
     to: checkerOf(toRebuilt),
@@ -353,7 +354,7 @@ export const compose = <V1, V2, V3, S1, S2>(
         )
       : Option.orElse(e1, () => e2)
 
-  const keeps: MigrationKeeps = {
+  const keeps = {
     from: m1.keeps.from,
     supplied: Option.map(mergedSupplied, checkerOf),
     to: m2.keeps.to,

@@ -33,6 +33,8 @@ A term has one absence, `null`. A field holds no value in one of four ways, and 
 
 A write of `null` stores absence wherever the field holds one: the form the field holds already, where its Schema admits that form, so writing back what was read changes nothing; else the first the Schema admits of a none, a `null`, the key left out and a held `undefined` (the last column, for a field that holds a value). It is refused only where the field holds no absence, and the step refuses it there as `Invalid`, owed by that write, at that write's turn (§6, step 5).
 
+A migration carries what it does not write. Where its term gives a place of the target a read of the source, unchanged (a field `Migration.carry` or `Rec.make` takes from a path, at any depth or under a condition, or the whole value), the form held at that source place is kept where the target admits it, and is otherwise the form a write of `null` stores there. A value the term computes keeps the forms it holds, and a `null` the term writes is a written `null`. `Migration.run`, `History.upcastCommand` and `Compile.migration` agree (`test/migration-carried-forms.test.ts`). `Migration.chain` stores each hop's value in that hop's Schema; `Migration.compose` is one migration from the first Schema to the last, and the middle Schema decides no form.
+
 | Field Schema                        | none | null | key left out | held `undefined` | A write of `null` stores              |
 | ----------------------------------- | ---- | ---- | ------------ | ---------------- | ------------------------------------- |
 | `S`                                 | no   | no   | no           | no               | refused                               |

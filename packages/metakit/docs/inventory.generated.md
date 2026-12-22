@@ -1516,6 +1516,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `at` | const |
 | `blocked` | const |
 | `branch` | const |
+| `carry` | const |
 | `concat` | const |
 | `contains` | const |
 | `copied` | const |

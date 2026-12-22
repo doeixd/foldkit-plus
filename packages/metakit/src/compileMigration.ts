@@ -37,9 +37,10 @@ import { astMayBeKeyed, walkAstOptions, type Walked } from './passes/heldAsts.js
 import * as Path from './path.js'
 import { rebuilt } from './schemaRebuild.js'
 import { portableCheck, type PortableCheck } from './valueCheck.js'
+import { HoldPlan } from './writeHolds.js'
 import { writePlanOf } from './writeHoldsOf.js'
 
-const MIGRATION_PASS: PassMeta = { id: 'metakit.js.lowerMigration', version: 3 }
+const MIGRATION_PASS: PassMeta = { id: 'metakit.js.lowerMigration', version: 4 }
 
 /** Trailing argument for a compiled migration: omitted when `Supplied` declares no keys. */
 export type MigrationSuppliedArg<Supplied> = [keyof Supplied] extends [never]
@@ -245,6 +246,19 @@ const lowerMigrationModule = <From, To, Supplied>(
         ]
 
   const loweredTransform = lower(scope('transform'), transformNode)
+  const carried = Option.map(m.keeps.carried, ({ marks, places }) => ({
+    marks: lower(scope('transform'), Front.run(front, marks)),
+    places: hoist(
+      unit,
+      'p',
+      J.value(
+        places.map(({ segments, plan, ast }) => ({
+          segments,
+          plan: printableHoldPlan(plan.held, refuser(scope('to hold plan')), [ast]),
+        })),
+      ),
+    ),
+  }))
 
   const invalidOutcome = failure(unit, {
     _tag: 'Invalid',
@@ -260,6 +274,14 @@ const lowerMigrationModule = <From, To, Supplied>(
         toRebuilt.ast,
       ])
       const hoistedPlan = hoist(unit, 'h', J.value(printed))
+      // A whole `null` is written anew; any other value keeps the forms it holds.
+      const anew = J.invoke(useHold(unit, printed), [J.name('raw'), hoistedPlan])
+      const kept = J.invoke(useHold(unit, printed), [
+        J.name('raw'),
+        hoistedPlan,
+        J.name('raw'),
+        hoist(unit, 'w', J.value([])),
+      ])
       return [
         J.lets(['held']),
         J.attempt(
@@ -267,12 +289,25 @@ const lowerMigrationModule = <From, To, Supplied>(
             J.run(
               J.assign(
                 'held',
-                J.invoke(useHold(unit, printed), [
-                  J.name('raw'),
-                  hoistedPlan,
-                  J.name('raw'),
-                  hoist(unit, 'w', J.value([])),
-                ]),
+                Option.match(carried, {
+                  onNone: () =>
+                    HoldPlan.$is('Absence')(compiled.plan)
+                      ? J.choose(J.binary('===', J.name('raw'), J.value(null)), anew, kept)
+                      : kept,
+                  onSome: ({ places }) =>
+                    J.invoke(use(unit, 'carry'), [
+                      useHold(unit, printed),
+                      use(unit, 'toOption'),
+                      J.name('raw'),
+                      hoistedPlan,
+                      J.name('marks'),
+                      places,
+                      J.record([
+                        ['from', J.name('from')],
+                        ['supplied', J.name('sp')],
+                      ]),
+                    ]),
+                }),
               ),
             ),
           ],
@@ -313,10 +348,15 @@ const lowerMigrationModule = <From, To, Supplied>(
     ...suppliedStage,
     ...(temps.length > 0 ? [J.lets(temps)] : []),
     ...guardStage,
-    J.lets(['raw']),
-    J.attempt([J.run(J.assign('raw', loweredTransform))], 'error', [
-      J.returns(J.invoke(use(unit, 'refused'), [J.name('error')])),
-    ]),
+    J.lets(['raw', ...(Option.isSome(carried) ? ['marks'] : [])]),
+    J.attempt(
+      [
+        J.run(J.assign('raw', loweredTransform)),
+        ...Option.toArray(carried).map(({ marks }) => J.run(J.assign('marks', marks))),
+      ],
+      'error',
+      [J.returns(J.invoke(use(unit, 'refused'), [J.name('error')]))],
+    ),
     ...holdStage,
     ...toStage,
   ]
