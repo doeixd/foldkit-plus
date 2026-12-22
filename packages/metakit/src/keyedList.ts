@@ -149,7 +149,7 @@ const keyedReplace = (table: KeyedTable, key: unknown, row: unknown): KeyedTable
 const keyedRebuild = (table: KeyedTable, rows: ReadonlyArray<unknown>): KeyedTable => {
   // cast: only a `Keyed` is vouched for with this reader
   const list = table as Keyed<unknown>
-  const built = keyedFromRows(list.keyField, rows, list.structured)
+  const built = keyedFromRows(list.keyField, rows, list.structured, list.whole)
   if (isRefusal(built)) throw built
   return built
 }
@@ -286,7 +286,7 @@ export class Keyed<out Row, out K extends string = string, out Q = unknown>
 
   rebuild(rows: ReadonlyArray<unknown>): Keyed<Row, K, Q> | Refusal {
     // cast: a fold over this list's rows gives rows of its type
-    return keyedFromRows(this.keyField, rows as ReadonlyArray<Row>, this.structured)
+    return keyedFromRows(this.keyField, rows as ReadonlyArray<Row>, this.structured, this.whole)
   }
 
   /** The row at `ord`, whose key is `key`, replaced by `row`. */
@@ -357,6 +357,7 @@ export const keyedFromRows = <Row, K extends string, Q = unknown>(
   keyField: K,
   rows: ReadonlyArray<Row>,
   structured?: StructuredKey,
+  whole = true,
 ): Keyed<Row, K, Q> | Refusal => {
   // Read by index, each row once, into lists of this module's own: a caller's array may read otherwise.
   const held = scratch<Row>()
@@ -376,7 +377,7 @@ export const keyedFromRows = <Row, K extends string, Q = unknown>(
   if (isRefusal(keys)) return keys
   if (!isArray(keys)) return new Refusal(keys)
   const parts = partsOf(keys, held)
-  const made = new Keyed<Row, K, Q>(keyField, parts[0], parts[1], structured)
+  const made = new Keyed<Row, K, Q>(keyField, parts[0], parts[1], structured, whole)
   if (agrees) keyedByRows.add(made)
   return made
 }
@@ -443,8 +444,10 @@ export const partial = <Row, K extends string, Q>(
   schema: Schema.Schema<Keyed<Row, K, Q>>,
   rows: ReadonlyArray<NoInfer<Row>>,
 ): Keyed<Row, K, Q> => {
-  const known = make(schema, rows)
-  return new Keyed(known.keyField, known.index, known.tree, known.structured, false)
+  const { field, structured } = keyOfSchema(schema)
+  const known = keyedFromRows<Row, K, Q>(field, rows, structured, false)
+  if (isRefusal(known)) throw known
+  return known
 }
 
 const lookupOrd = (list: KeyedTable, key: unknown): number | undefined => {

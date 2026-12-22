@@ -12,6 +12,7 @@ import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Bool, Eq, Node, Num, Ord, Path, Transition } from '@doeixd/metakit'
 import { evalNode, Settled, settleNode } from '@doeixd/metakit/build'
+import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
 
 // `qty` is an integer, so a conjunct over it cannot refuse and pins the key beside it.
@@ -268,5 +269,40 @@ describe('the judge over a partly known keyed list', () => {
       input: { id: 'a', qty: 1 },
     })
     expect(seen(value)).toEqual({ refused: 'unsupported' })
+  })
+})
+
+describe('a partial list a write stores', () => {
+  const Order = Schema.Struct({ order: Schema.Struct({ lines: Lines }) })
+  const order = Path.from(Order).order
+  const count = Arr.count(Path.from(Order).order.lines)
+  const storing = (lines: Keyed.Keyed<Line, 'id'>) =>
+    Path.set(order, { order: { lines: Keyed.empty(Lines) } }, { lines })
+
+  it('stays partial where the write drops a field its row does not declare', () => {
+    const wide = { id: 'a', qty: 1, on: true, extra: 'dropped' }
+    const { order: stored } = storing(Keyed.partial(Lines, [wide]))
+    expect(Keyed.toArray(stored.lines)).toEqual([{ id: 'a', qty: 1, on: true }])
+    expect(stored.lines.whole).toBe(false)
+    expect(Settled.$is('Open')(settleNode(count.node, { order: stored }))).toBe(true)
+    expect(evalNode(count.node, { order: stored })).toMatchObject({ reason: 'unsupported' })
+    expect(storing(Keyed.make(Lines, [wide])).order.lines.whole).toBe(true)
+  })
+
+  // Its rows built again under the place's key would be a whole list, and a count over it an answer
+  // from the rows known; a whole list of another declaration loses nothing, so it is taken.
+  it('is refused where another declaration keyed it', () => {
+    const declare = () =>
+      Arr.keyed(
+        Schema.Struct({ id: Schema.Int }),
+        Key.by((row: { id: Key.SelectedField<'id', number> }) => [row.id] as const),
+      )
+    const mine = declare()
+    const Held = Schema.Struct({ held: Schema.Struct({ rows: mine }) })
+    const stored = (rows: typeof mine.Type) =>
+      Path.set(Path.from(Held).held, { held: { rows: Keyed.empty(mine) } }, { rows })
+    expect(stored(Keyed.partial(mine, [{ id: 1 }])).held.rows.whole).toBe(false)
+    expect(stored(Keyed.make(declare(), [{ id: 1 }])).held.rows.whole).toBe(true)
+    expect(() => stored(Keyed.partial(declare(), [{ id: 1 }]))).toThrow('held in part')
   })
 })

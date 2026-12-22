@@ -181,6 +181,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'only how a built-in is captured at load changed: it is read then, in a call a bundler may drop',
       },
+      {
+        version: '13',
+        hash: '7c74acf523f1f1ec78e9066697da1fb5536f51fa37fbe54ca9380bb544db7989',
+      },
     ],
   },
   {
@@ -594,6 +598,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'only how a built-in is captured at load changed: it is read then, in a call a bundler may drop',
       },
+      {
+        version: '+prove@9 1',
+        hash: 'b0edc75cb4067fbfaf3666e22d79bafd6abf80861524bc90709395b8a3f99155',
+        unchanged:
+          'a keyed list built again from its rows keeps whether it is known whole, and a part-known one of another declaration is refused where it is written; the solver and the checker sample and replay whole lists only, and EVALUATION_VERSION 13 retires every proof kept before (`proofKey`)',
+      },
     ],
   },
   {
@@ -913,6 +923,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'only how a built-in is captured at load changed: it is read then, in a call a bundler may drop',
       },
+      {
+        version: '2,4,2,3,2 metakit/lowered@6 metakit/lowered-structured@2 4',
+        hash: 'd5c018a63da31f2a5276901ef7446bf07b1d00c9d0ff4c93ecb19d3acc4e9200',
+        unchanged:
+          'a keyed list built again from its rows keeps whether it is known whole, and a part-known one of another declaration is refused where it is written: both happen when the lowered code runs, in the runtime it calls, so the code kept is the same',
+      },
     ],
   },
   {
@@ -1195,6 +1211,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'only how a built-in is captured at load changed: it is read then, in a call a bundler may drop',
       },
+      {
+        version: '2,2,2 4',
+        hash: '3a6647b29be4cb1561cc40f85c2a3866470699de007bc5815a1274c8d2345b99',
+        unchanged:
+          'a keyed list built again from its rows keeps whether it is known whole, and a part-known one of another declaration is refused where it is written: both happen when a write runs in memory, and the statement kept is the same',
+      },
     ],
   },
   {
@@ -1332,6 +1354,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '89e9280d8909a3fbc0125f923d6b233088a1a52b5e242dab9d36858dcaebdbb5',
         unchanged:
           'only how a built-in is captured at load changed: it is read then, in a call a bundler may drop',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: '5313afdf46a876f4e34ded4b5ad31c9ecb31dd7cc02ee7104c201099f9c4d4d0',
+        unchanged:
+          'a keyed list built again from its rows keeps whether it is known whole; a term`s literal and a state hold only whole lists, built again as whole as before, so no rewrite gives another term',
       },
     ],
   },
@@ -1565,6 +1593,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '4ea2049718dc76c30547b3cddd4bc11c2d7aa6aeab2d1840b0e4f71c40483d64',
         unchanged:
           'only how a built-in is captured at load changed: it is read then, in a call a bundler may drop',
+      },
+      {
+        version: '2',
+        hash: 'd1994aa501a2b6395c6b101993e4dcc3e3e90b954650544ddf4250cc66ebaacd',
+        unchanged:
+          'a keyed list built again from its rows keeps whether it is known whole; the write-check pass reads terms and Schemas, which hold no list known in part',
       },
     ],
   },

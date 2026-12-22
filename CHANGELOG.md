@@ -748,6 +748,7 @@ published files, and every other package that depends on one of them follows.
 
 ### Fixed
 
+- `@doeixd/metakit`, `/keyed`: a list known only in part (`Keyed.partial`) stays so when a write changes its rows. `Path.set` drops a field a row does not declare, and stored the result as the whole list, so `Expr.evaluate(Arr.count(…))` counted the rows known as if they were all of them; it is now refused and a verdict over it is `Unknown`, as over the list given. A part-known list keyed by another `Key.by` declaration than its place's is refused (`unsupported`).
 - `@doeixd/metakit/history`: `History.verify` holds the start of a history with no steps to the machine's state Schema and answers `Failed` for one it refuses. Before, such a history passed whatever its start was.
 - `@doeixd/metakit/history`, `/journal`: a history that recorded a write of a secret whose key may be left out (`Schema.optionalKey(Schema.Redacted(X))`) can be decoded. `History.encode` wrote the secret's marker as that write's value and `History.decode` refused it.
 - `@doeixd/metakit/journal`: `Journal.open`, `append`, `install` and `checkpoint` take a secret out of every member of a union that holds one. A member whose literal field was optional and left out was passed over, so the secret stayed in the stored state.

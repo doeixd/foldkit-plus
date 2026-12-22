@@ -70,7 +70,7 @@ export interface HeldList {
   readonly setAt: (index: number, row: unknown) => HeldList | Refusal
   /** The list with the row whose key is `key` moved to `index` of the list without it (clamped to its ends). */
   readonly move: (key: unknown, index: number) => HeldList
-  /** A list of the same key holding `rows` in order; refused where two hold one key. */
+  /** A list of the same key, known whole or in part as this one is, holding `rows` in order; refused where two hold one key. */
   readonly rebuild: (rows: ReadonlyArray<unknown>) => HeldList | Refusal
   /** The key a fold's test pins, which only the row holding it can pass: read by the list, so the evaluator keeps no reader of it. */
   readonly pinOf: (rows: Rows) => Option.Option<Pin>

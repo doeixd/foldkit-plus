@@ -465,6 +465,14 @@ const applyKeyedPlan = (
     if (Node.isRefusal(held)) return held
     return held.changed ? value.rebuild(held.rows) : value
   }
+  if (isHeldList(value) && !value.whole) {
+    // Built again under the declared key it would read as every row there is.
+    return new Node.Refusal({
+      reason: 'unsupported',
+      at: 'path',
+      detail: 'a list held in part, keyed by another declaration than its place',
+    })
+  }
   const source = isHeldList(value) ? value.toArray() : Array.isArray(value) ? value : undefined
   if (source === undefined) return value
   const held = holdRows(source)

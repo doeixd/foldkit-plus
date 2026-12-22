@@ -9,6 +9,28 @@ const test = 'packages/metakit/test/keyed-judge.test.ts'
 
 export default [
   {
+    name: 'a partial list whose rows a write changed is stored as the whole list',
+    edits: [
+      {
+        file: '../src/keyedList.ts',
+        find: 'rows as ReadonlyArray<Row>, this.structured, this.whole)',
+        replace: 'rows as ReadonlyArray<Row>, this.structured)',
+      },
+    ],
+    tests: [test],
+  },
+  {
+    name: 'a partial list of another declaration is built again as the whole list',
+    edits: [
+      {
+        file: '../src/writeHolds.ts',
+        find: 'if (isHeldList(value) && !value.whole) {',
+        replace: 'if (false) {',
+      },
+    ],
+    tests: [test],
+  },
+  {
     name: 'a partial list is judged as the whole list',
     edits: [
       {
