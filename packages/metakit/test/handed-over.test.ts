@@ -431,18 +431,20 @@ describe('every place that runs a function a caller wrote is one the ways above 
     ])
   })
 
-  it('a function handed its environment as held is one of these, each of MetaKit itself', () => {
-    expect(filesOf(lines(/\bhandedAsHeld\(/))).toEqual([
+  it('a function handed its environment as held is one of these calls, each over a function of MetaKit itself', () => {
+    // By call and not by file, so a second one beside a listed one is read too.
+    expect(lines(/\bhandedAsHeld\b/).filter(line => !/ import /.test(line))).toEqual([
+      'handedOver.ts export const handedAsHeld = (run: Run): Run => {',
       // These run a child's terms, each an Opaque of its own.
-      'machineEach.ts',
+      'machineEach.ts run: handedAsHeld((env, _foreign, evaluate) => {',
       // Takes a key off the input.
-      'machineEachInput.ts',
-      'machineEachRewrite.ts',
-      'policyMake.ts',
-      'relationScope.ts',
-      'transitionLift.ts',
+      'machineEachInput.ts run: handedAsHeld(env => stripKey((env as { readonly input: unknown }).input, key)),',
+      'machineEachRewrite.ts run: handedAsHeld((env, foreign, evaluate) => {',
+      'policyMake.ts run: handedAsHeld((env, foreign, evaluate) => {',
+      'relationScope.ts run: handedAsHeld((env, foreign, evaluate) =>',
+      'transitionLift.ts run: handedAsHeld((env, foreign, evaluate) => {',
       // Runs its body through handOver itself, once for all the places it writes.
-      'transitionOpaque.ts',
+      'transitionOpaque.ts run: handedAsHeld(step =>',
     ])
   })
 

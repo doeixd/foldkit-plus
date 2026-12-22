@@ -10,6 +10,7 @@
 | (c) | [Second confirming review of `can`](../../probes/reader-review-can-confirm2-codex-2026-12-21.md): High 1, High 2, Mediums 1 to 3, the Low, and M3 of its closure table | `29d60cc95` (`callerView.ts`, one rebuild for each callback's answer) |
 | (c) | Found on the way: a read with no Schema opened Options and text differently in each reader (#927); a hole in a list known in part; an instance at a text place | `12201f0b7`, `5a1ba34a9` |
 | (c) | Found on the way: what a step's code leaves in the state was converted as a term | `1cdec759c` ([row 303](../../decisions/303.md)) |
+| (c) | Found on the way: a function a caller wrote could change a `Date`, a `Set` or a class instance in the state it was handed | `9ebe60477` (`handedOver.ts`; `test/handed-over.test.ts` crosses each kind of value with each way to run such a function, and lists each function of MetaKit itself that is handed what is held). Open until build 1 of [row 305](../../decisions/305.md), which runs only what `Operation.implement` made: an implementation written by hand as `{ run }` is handed its arguments as they are held |
 | (d) | [Policy, Migration, Temporal, Graph](../../probes/audit-policy-migration-temporal-graph-codex-2026-12-21.md): A1, A3, C1; A2, B2, B5; B1, B3, B6; B4 | `1c881a7e3`; `aa7b98572`; `bdaa562fa` and `dcf3ad5a8`; `e7d4008a2` |
 | (d) | Pairs, Change and Kept; Prove and Abstract; Sql and Drizzle | `7701d6ceb`; `157da8440`; `3bd3b6c4a` |
 
