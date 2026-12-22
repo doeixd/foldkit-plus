@@ -416,6 +416,9 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `formatValue` | const | boundary: reader |
 | `heldFormOf` | const | boundary: reader |
 | `isCoreOpId` | const | formation rule: apply |
+| `isEffectCause` | const | boundary: reader |
+| `isEffectOption` | const | boundary: reader |
+| `isEffectRedacted` | const | boundary: reader |
 | `isExpr` | const | formation rule: the judgement |
 | `isPlainObject` | const | boundary: reader |
 | `joinedReadForms` | const | boundary: reader |

@@ -38,6 +38,12 @@ export default [
     '',
   ),
   one(
+    'an instance of a class with an equality and a field of that name is a Cause',
+    'effectValue.ts',
+    " &&\n  typeof found(protoOf(value), 'toJSON')?.value === 'function'",
+    '',
+  ),
+  one(
     'any iterable value with an equality is a HashSet',
     'effectValue.ts',
     "  descriptorOf(value, '~effect/HashSet') !== undefined &&\n",

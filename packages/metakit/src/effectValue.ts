@@ -1,6 +1,6 @@
 /**
  * Whether a value is one of Effect's own: an `Option`, a `Redacted`, a
- * `BigDecimal`, a `Duration`, a `DateTime` or a `HashSet`. Effect's own
+ * `BigDecimal`, a `Duration`, a `DateTime`, a `HashSet` or a `Cause`. Effect's own
  * predicates (`Option.isOption`) ask only whether a value has a text key such
  * as `~effect/Option`, and plain JSON can spell that key. A record its sender
  * wrote would then be opened as an `Option`, printed as redacted or read as a
@@ -18,7 +18,7 @@
  * `effect-values.test.ts` finds one that asks Effect. Everything is read by
  * descriptors: no getter runs and no trap but a proxy's own shape is asked.
  */
-import type { BigDecimal, DateTime, Duration, HashSet, Option, Redacted } from 'effect'
+import type { BigDecimal, Cause, DateTime, Duration, HashSet, Option, Redacted } from 'effect'
 import { descriptorOf, objectProto, protoOf } from './platform.js'
 
 /** The descriptor a read of `key` finds: `value`'s own, or the nearest prototype's before `Object.prototype`. */
@@ -63,3 +63,9 @@ export const isEffectHashSet = (value: unknown): value is HashSet.HashSet<unknow
   byEffect(value) &&
   descriptorOf(value, '~effect/HashSet') !== undefined &&
   typeof found(protoOf(value), iterator)?.value === 'function'
+
+/** A `Cause` holds its key itself too, and is told by the `toJSON` of its prototype. */
+export const isEffectCause = (value: unknown): value is Cause.Cause<unknown> =>
+  byEffect(value) &&
+  descriptorOf(value, '~effect/Cause') !== undefined &&
+  typeof found(protoOf(value), 'toJSON')?.value === 'function'

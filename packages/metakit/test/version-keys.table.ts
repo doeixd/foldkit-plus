@@ -250,6 +250,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
           'a throw while a state is read is refused, and a carried place is found by one walk; both only where no Schema binds the root, which no stored or printed step has',
       },
       { version: '15', hash: 'e52a3cf88e8f443e220eb763ba733a0b920d4a12e9c4a21dc63e756b2aa4c410' },
+      {
+        version: '15',
+        hash: '6d17b5a93bcbc1ec65dc8e4fbfacba4ba6fb628870c33f672f9a931405a15158',
+        unchanged:
+          '`./build` exports three functions more, and `effectValue.ts` says what a `Cause` is: nothing this version stands for reads either',
+      },
     ],
   },
   {
@@ -863,6 +869,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '817282e4e539a09ff7e7fc0e523130d11a9a8e0bc1eef64dba4ebf7b9101a9b0',
         unchanged:
           "a keyed list's row is written by its type side at every depth, so inside a keyed list in a keyed list a secret is written as its marker where it was in the clear, a value decoded from another form by its own value, and a number that is not finite as its token; an older text of the first two is refused; every other text is as it was",
+      },
+      {
+        version: '+prove@10 1',
+        hash: 'ab715f67428bd5cadc2845abdd08a051073455dd40ceae6acf358f749ecd4c16',
+        unchanged:
+          '`./build` exports three functions more, and `effectValue.ts` says what a `Cause` is: nothing this version stands for reads either',
       },
     ],
   },
@@ -1721,6 +1733,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'what is one of Effect`s own values is asked of `effectValue.ts`, which answers as Effect does for every value Effect made. Only the answer for a record that spells Effect`s key moves, and every key that holds this version holds the evaluation version too (`proofKey`, `Target.identity`), which this commit raises',
       },
+      {
+        version: '2,2,2 5',
+        hash: '191013d38aaecb3a3a517b8d7966a365e051a731e4e50a0fdd2858be6d587283',
+        unchanged:
+          '`./build` exports three functions more, and `effectValue.ts` says what a `Cause` is: nothing this version stands for reads either',
+      },
     ],
   },
   {
@@ -2305,6 +2323,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '9c50fef76ad8f39724cac0782e3ec5c63dcb7a375e47fa5f27bcc0d25d4521d6',
         unchanged:
           'what is one of Effect`s own values is asked of `effectValue.ts`, which answers as Effect does for every value Effect made. Only the answer for a record that spells Effect`s key moves, and every key that holds this version holds the evaluation version too (`proofKey`, `Target.identity`), which this commit raises',
+      },
+      {
+        version: '2',
+        hash: 'b01f727531630a31dad1370c14be3ea4f23498a3c5689b6b66c40ea816263d33',
+        unchanged:
+          '`./build` exports three functions more, and `effectValue.ts` says what a `Cause` is: nothing this version stands for reads either',
       },
     ],
   },

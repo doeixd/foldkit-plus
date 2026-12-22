@@ -661,12 +661,13 @@ const asked = (file: string, text: string): Partial<Record<Ask, number>> => {
     ts.SyntaxKind.ExclamationEqualsToken,
   ])
   const visit = (node: ts.Node): void => {
-    // A call or a predicate handed on, not the import that brings it.
+    // A call or a predicate handed on, not the import that brings it or an export that passes it on.
     if (
       asksLeaf &&
       ts.isIdentifier(node) &&
       node.text === 'isEffectOption' &&
-      !ts.isImportSpecifier(node.parent)
+      !ts.isImportSpecifier(node.parent) &&
+      !ts.isExportSpecifier(node.parent)
     )
       counts.isEffectOption = (counts.isEffectOption ?? 0) + 1
     if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression)) {

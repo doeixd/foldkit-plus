@@ -188,6 +188,9 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `formatValue` | base | Writes a value into a refusal's detail even when it has no JSON form. |
 | `heldFormOf` | base | Looks up the kernel `HeldForm` for a Schema AST (`Option.none()` for ordinary scalars, structs, arrays, and unions). |
 | `isCoreOpId` | base | Says whether a string names a core operator. |
+| `isEffectCause` | base | Says whether Effect made a value as a `Cause`, where data can spell its key. |
+| `isEffectOption` | base | Says whether Effect made a value as an `Option`; a reader of decoded input asks it, since `Option.isOption` is also true of data that spells the key `~effect/Option`. |
+| `isEffectRedacted` | base | Says whether Effect made a value as a `Redacted`, where data can spell that key too. |
 | `isExpr` | base | Recognizes a typed expression this copy made when a constructor accepts expressions and literals. |
 | `isPlainObject` | base | Says whether a value is a plain record (made by `{}` or `Object.create(null)`), not an array or class instance; a reader walks only such a value as fields. |
 | `joinedReadForms` | base | The read forms of a path read on along more segments to a new end, joined as `Path.compose` joins them; a rewriter that lengthens a path takes its forms here. |
@@ -419,6 +422,9 @@ Entity and Remote Drizzle import individual core descriptors to build calls and 
 | `formatValue` | Kernel | writes any value into a refusal's detail | 0 | No | No, reference formatting rule |
 | `Facts` | Kernel | exposes static facts about terms, Schemas and values | 1 · [packages/guard/src/condition.ts](../../../packages/guard/src/condition.ts) | No | Yes, from node and Schema traversal |
 | `isCoreOpId` | Kernel | says whether a string names a core operator | 0 | No | Yes, from the core operator table |
+| `isEffectCause` | Kernel | says whether Effect made a value as a `Cause` | 0 | No | Yes, from the prototype Effect gives its values |
+| `isEffectOption` | Kernel | says whether Effect made a value as an `Option` | 0 | No | Yes, from the prototype Effect gives its values |
+| `isEffectRedacted` | Kernel | says whether Effect made a value as a `Redacted` | 0 | No | Yes, from the prototype Effect gives its values |
 | `isExpr` | Kernel | recognizes an expression this copy made | 5 · [packages/entity/src/expr/dependencies.ts](../../../packages/entity/src/expr/dependencies.ts), [packages/entity/src/expr/operand.ts](../../../packages/entity/src/expr/operand.ts), [packages/entity/src/expr/relation.ts](../../../packages/entity/src/expr/relation.ts), [packages/entity/src/expr/show.ts](../../../packages/entity/src/expr/show.ts), [packages/entity/src/sets.ts](../../../packages/entity/src/sets.ts) | No | Yes, from Path.ExprTypeId |
 | `isPlainObject` | Kernel | says whether a value is a plain record | 0 | No | Yes, from the value's prototype |
 | `joinedReadForms` | Kernel | gives the read forms of a path read on to a new end | 0 | No | Yes, from formsJoined and readForms |

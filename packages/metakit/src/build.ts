@@ -21,7 +21,9 @@
  * what a builder refuses through `emitFieldsProblem` and `writeTargetsProblem`
  * (an emitted record's field names, one step's write targets), and names a
  * list's element by `ARRAY_INDEX`; `isPlainObject` says whether a value is a
- * record a reader may walk as fields. A decoder also applies the
+ * record a reader may walk as fields, and `isEffectOption`, `isEffectRedacted`
+ * and `isEffectCause` whether Effect made it, where `Option.isOption` takes data that spells its key
+ * for one. A decoder also applies the
  * builder's checks through `caseProblem` (a `Match`'s case labels) and
  * `declaresNoNul` (a check that refuses text holding a NUL). `coreOps` holds the
  * descriptor of every core operator by id, `coreArity` its argument count and
@@ -78,6 +80,7 @@ export {
 export { compareCanonical } from './nodeOrder.js'
 export { readHeld, same } from './nodeText.js'
 export { canonicalDistinctKey } from './ops/rows.js'
+export { isEffectCause, isEffectOption, isEffectRedacted } from './effectValue.js'
 export { isPlainObject } from './plain.js'
 export { ARRAY_INDEX } from './pathStore.js'
 export { readOf as pathReadOf, joinedReadForms, readForms } from './pathSchema.js'

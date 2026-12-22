@@ -8,6 +8,7 @@ import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   BigDecimal,
+  Cause,
   DateTime,
   Duration,
   Equal,
@@ -24,6 +25,7 @@ import { Eq, Expr, Path, Transition } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
 import {
   equalMethod,
+  isEffectCause,
   isEffectDateTime,
   isEffectDecimal,
   isEffectDuration,
@@ -50,6 +52,10 @@ const kinds = {
     values: [DateTime.makeUnsafe(0), DateTime.makeZonedUnsafe(0, { timeZone: 'Europe/Paris' })],
   },
   HashSet: { is: isEffectHashSet, values: [HashSet.empty(), HashSet.make(1, 2)] },
+  Cause: {
+    is: isEffectCause,
+    values: [Cause.empty, Cause.fail('x'), Cause.combine(Cause.die(1), Cause.interrupt(1))],
+  },
 }
 const names = Object.keys(kinds)
 
