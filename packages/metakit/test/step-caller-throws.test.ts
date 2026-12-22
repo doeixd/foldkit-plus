@@ -2,7 +2,8 @@
  * A throw while a step reads what its caller handed it refuses the step, and
  * never leaves it, at whichever read the throw comes. Every trap of a proxy
  * throws at its nth use, for each n until the step ends without reaching it,
- * at the parts of the state, the input and the supplied values listed below;
+ * at the parts of the state, the input and the supplied values listed below
+ * and at the message;
  * and a proxy may be revoked.
  *
  * The rule, which no case here may loosen: a step is `Unreadable` exactly
@@ -374,6 +375,45 @@ describe('a state a Schema binds at the root, on every side', () => {
       expectRefused(x => run(parts(make(x))), stage, at)
     },
   )
+
+  const kind = 'a value whose reading throws'
+  const suppliedUnread = { _tag: 'Unreadable', stage: 'Supplied', at: [], kind }
+  /** Why each fault of the message is refused, by what is read of it: `supplied`, then its tag, then its input. */
+  const ofMessage: Readonly<Record<Fault, ReadonlyArray<unknown>>> = {
+    get: [],
+    has: [suppliedUnread],
+    getPrototypeOf: [],
+    getOwnPropertyDescriptor: [
+      { _tag: 'UnknownMessage', tag: '' },
+      { _tag: 'Unreadable', stage: 'Input', at: [], kind },
+    ],
+    ownKeys: [],
+    revoked: [suppliedUnread],
+  }
+  it.each<readonly [string, Side]>([
+    [
+      'Machine.dispatch',
+      x =>
+        Machine.dispatch(machine, start(), x({ _tag: 'SetM', input: input() } as const), {
+          supplied: { s: 3 },
+        }),
+    ],
+    [
+      'the compiled machine',
+      x =>
+        compiledMachine(start(), x({ _tag: 'SetM', input: input() } as const), {
+          supplied: { s: 3 },
+        }),
+    ],
+  ])('%s: a throw at any read of the message is refused by what was read', (_side, side) => {
+    for (const fault of faults) {
+      expect({ fault, ...answers(side, fault) }).toEqual({
+        fault,
+        threw: ofMessage[fault],
+        quiet: fault === 'revoked' ? [] : ['admitted'],
+      })
+    }
+  })
 })
 
 describe("a fault that is not the caller's value's is thrown on", () => {

@@ -14,6 +14,12 @@ const one = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   one(
+    "a throw at the message's input leaves the step",
+    'loweredStep.ts',
+    "  } catch {\n    return no(unreadable('Input'))\n  }",
+    '  } catch (error) {\n    throw error\n  }',
+  ),
+  one(
     'an Option at the place is left as the caller gave it where what it holds reads the same',
     'writtenStage.ts',
     'return kept && same(inner, option.held) ? value : someOf(inner)',
