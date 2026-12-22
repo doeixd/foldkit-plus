@@ -212,6 +212,15 @@ Soundness work: probe 2 gives a wrong `Eq.is` to a user on a value in its declar
 10. **Types** (decision 11), with Jev.
 11. **`semantics.md` and the seam map.**
 
+### What item 80's work found for step 3 (2026-12-21)
+
+- **A class instance has two answers, and step 3 picks one.** A path that keeps its forms gives the instance to the operator unread, so `Opt.isSome` answers and `Eq.is` refuses. A path with no forms walks it and refuses it as `unsupported`. It holds for every instance, a `Schema.Class` value with only its declared keys included, and for a `Map` or a function under a key the Schema does not declare. `Schema.is` admits them and `covers` does not. A deep read has to look at the instance, so it either refuses in both or keeps it opaque in both. *Known entry:* `artifact-decoder-conformance.test.ts`.
+- **A caller's code reads through a view.** `callerView.ts` shows an `Expr.opaque` function the reader's one traversal, with an `Option` still an `Option`. The deep read must be made over that traversal and leave the view's forms alone, or the function and the paths beside it part again.
+- **A stored state is not read at all.** An `Opaque` of `gives: 'state'` (row 303) and a list patch's fields skip the read, by `Node.Evaluate`'s third argument. A read plan applied to every node's answer would convert them.
+- **The deep write half has two plans to join.** `Machine.each` holds a written null by the list row's Schema, and the child's own step by the Schema its transition declares. Where they declare absence in different forms one refuses what the other stores. *Known entry:* `each-written-null.test.ts`; ten ordered pairs differ, among `NullishOr`, `UndefinedOr`, `optional`, `optional(NullOr)` and `optionalKey`.
+- **A rebuilt keyed list forgets how much of it is known.** `Keyed.rebuild` and `keyedRebuild` drop `whole`, which a partial reader needs. The lazy keyed view should carry it.
+- **A step written as code cannot name one row.** `Transition.opaque` with `writes` at a place inside a keyed list throws that its body wrote the list, since the check for stray writes does not look inside one. Declare the list.
+
 Relative to the other items:
 
 - **Item 78 (c).** Landed; step 9 amends it. Its laws are kept.

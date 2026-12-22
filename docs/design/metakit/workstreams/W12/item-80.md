@@ -1,6 +1,20 @@
 # W12 item 80 — Retroactive design-vulnerability audit, closed obligation algebra, and boundary censuses
 
-**Status (2026-12-21).** Decided in [row 298](../../decisions/298.md), following the Wave 1 Codex soundness review (`3d481703d`), the Artifact Decoder outside review (`ef1e2eccd`), the `can.ts` outside review (`b4cc134e0`), and the Codex Round 2 design review of item 75 (`50e7b9664`). Not started as a separate batch; parts (a)–(e) run beside the soundness lane and before W10.
+**Status (2026-12-21).** Decided in [row 298](../../decisions/298.md), following the Wave 1 Codex soundness review (`3d481703d`), the Artifact Decoder outside review (`ef1e2eccd`), the `can.ts` outside review (`b4cc134e0`), and the Codex Round 2 design review of item 75 (`50e7b9664`). Parts (a), (c) and (d) have closed every finding recorded so far, by the commits below; one census and the confirming reviews are owed.
+
+| Part | Finding | Closed by |
+| --- | --- | --- |
+| (a) | [Confirming review of wave 1](../../probes/confirm-item80a-wave1-codex-2026-12-21.md): High 1, High 2, Medium 1 | `371069f7b` (one sealed representation, one authenticated read, the census through the checker). `Machine.each` still read a child's obligations unchecked, from a machine spread by hand; it asks `authentic` now (`test/soundness-obligations-each.test.ts`) |
+| (a) | The same review: High 3, Low 1 | `afa1835ae` (`Compile`'s starting row) |
+| (c) | [Second confirming review of `can`](../../probes/reader-review-can-confirm2-codex-2026-12-21.md): High 1, High 2, Mediums 1 to 3, the Low, and M3 of its closure table | `29d60cc95` (`callerView.ts`, one rebuild for each callback's answer) |
+| (c) | Found on the way: a read with no Schema opened Options and text differently in each reader (#927); a hole in a list known in part; an instance at a text place | `12201f0b7`, `5a1ba34a9` |
+| (c) | Found on the way: what a step's code leaves in the state was converted as a term | `1cdec759c` ([row 303](../../decisions/303.md)) |
+| (d) | [Policy, Migration, Temporal, Graph](../../probes/audit-policy-migration-temporal-graph-codex-2026-12-21.md): A1, A3, C1; A2, B2, B5; B1, B3, B6; B4 | `1c881a7e3`; `aa7b98572`; `bdaa562fa` and `dcf3ad5a8`; `e7d4008a2` |
+| (d) | Pairs, Change and Kept; Prove and Abstract; Sql and Drizzle | `7701d6ceb`; `157da8440`; `3bd3b6c4a` |
+
+*Known entries, each a test that fails once the case stops reproducing, for row 296 step 3:* a class instance at a record's place is read by a path that keeps its forms and refused by one stripped of them (`artifact-decoder-conformance.test.ts`); a transition declared over one form of absence and placed over a row that declares another refuses a null in one of the two (`each-written-null.test.ts`).
+
+*Open:* `census:read-once-boundary` is not built and `REVIEW_ONLY` is still 18 (part (c)); part (b)'s checklist has not been run codec by codec beyond the Artifact, History and Loadable reviews; no confirming review has read `371069f7b`, `29d60cc95` or the commits after them; row 303's review is owed at the plan's step 4 gate.
 
 ## Why this item exists
 

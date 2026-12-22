@@ -49,15 +49,17 @@ const forms: Readonly<Record<string, Form>> = {
   },
 }
 
-const placedOver = (field: Field) => {
+/** A machine over rows whose field is `field`, its transition declared over `armField`. */
+const placedOver = (field: Field, armField: Field = field) => {
   const Row: Schema.Codec<Row> = Schema.Struct({ id: Schema.String, f: field })
+  const Arm: Schema.Codec<Row> = Schema.Struct({ id: Schema.String, f: armField })
   const Rows = Arr.keyed(Row, row => row.id)
   const Table = Schema.Struct({ rows: Rows })
   const child = Machine.make({
     state: Row,
     transitions: {
       set: Transition.make({
-        state: Row,
+        state: Arm,
         input: Schema.Struct({ v: NullOr(Int) }),
         apply: ({ state, input }) => [Transition.set(state.f, input.v)],
       }),
@@ -104,5 +106,39 @@ it('a null a row field holds no absence for is refused at the field, as Invalid'
   expect(Result.isFailure(refused) ? refused.failure.why : undefined).toMatchObject({
     _tag: 'Invalid',
     at: [{ name: 'rows' }, { key: 'k' }, { name: 'f' }],
+  })
+})
+
+/**
+ * Known entries for row 296 step 3: a placed write is held by the plan of the
+ * list's row, and the child's own step by the plan of the Schema its
+ * transition declares, so where the two hold an absence in different forms
+ * one of them refuses the null. Each must still differ; a step that closes
+ * one moves its row to `forms`.
+ */
+describe('a transition declared over another form of absence than its row', () => {
+  const { NullishOr } = Schema
+  it.each([
+    {
+      arm: 'NullishOr(Int)',
+      armField: NullishOr(Int),
+      row: 'UndefinedOr(Int)',
+      rowField: UndefinedOr(Int),
+      aloneTakes: false,
+      placedTakes: true,
+    },
+    {
+      arm: 'UndefinedOr(Int)',
+      armField: UndefinedOr(Int),
+      row: 'NullishOr(Int)',
+      rowField: NullishOr(Int),
+      aloneTakes: true,
+      placedTakes: false,
+    },
+  ])('known entry: $arm over a row of $row', ({ armField, rowField, aloneTakes, placedTakes }) => {
+    const { child, placed, table } = placedOver(rowField, armField)
+    const alone = Transition.step(child.set, one, { v: null })
+    const there = Transition.step(placed.set, table(one), { id: 'k', v: null })
+    expect([Result.isSuccess(alone), Result.isSuccess(there)]).toEqual([aloneTakes, placedTakes])
   })
 })

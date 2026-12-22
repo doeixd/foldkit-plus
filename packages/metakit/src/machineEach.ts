@@ -54,6 +54,7 @@ import {
   type RowOfTarget,
 } from './machineEachInput.js'
 import { assemblePlacedEach } from './transitionPreserve.js'
+import { authentic } from './transitionRecorded.js'
 import { of as footprint, readPaths } from './footprint.js'
 import type * as Transition from './transitionShape.js'
 import { stepWith } from './transitionStep.js'
@@ -125,9 +126,11 @@ const liftEachTransition = <Outer, Child, K extends string>(
   key: K,
   keyAst: SchemaAST.AST,
   rowAst: SchemaAST.AST,
-  transition: Transition.Transition<Child, unknown, unknown, unknown>,
+  given: Transition.Transition<Child, unknown, unknown, unknown>,
   tag: string,
 ): Transition.Transition<Outer, unknown, unknown, unknown> => {
+  // The obligations are checked first: what follows reads them, and seals what it places anew.
+  const transition = authentic(given)
   const placedInput = placedInputSchema(transition, key, keyAst, tag)
   const { schema: inputSchema, nested } = placedInput
   const listNode = Node.Path({
