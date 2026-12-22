@@ -218,6 +218,25 @@ describe('M-1: a lifted step with no root Schema reads the way to its place once
       expect(log.filter(entry => entry.startsWith('get '))).toEqual([])
     })
 
+    it('tells an instance of a class from a value of Effect without asking it by `in`', () => {
+      class Row {
+        readonly id = 1
+      }
+      const anything = Option.getOrThrow(portableCheck(checkOf(Schema.Unknown)))
+      const log: Array<string> = []
+      const read = copied([[anything, ['row']] as const], {
+        row: wrapped(new Row(), { _tag: 'Throws', trap: 'has' }, log),
+      })
+      expect(!read.ok && read.why).toMatchObject({
+        _tag: 'Unreadable',
+        stage: 'State',
+        at: [{ name: 'row' }],
+      })
+      expect(!read.ok && JSON.stringify(read.why)).not.toContain('a value whose reading throws')
+      expect(log).toContain('getPrototypeOf')
+      expect(log.filter(entry => entry.startsWith('has '))).toEqual([])
+    })
+
     it('refuses a getter on the way, and a keyed table no Schema declares', () => {
       const getter = Object.defineProperty({}, 'count', { get: () => 1, enumerable: true })
       expect(copied(kept, getter)).toEqual({
