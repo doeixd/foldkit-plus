@@ -348,6 +348,23 @@ const kindOf = (plan: Change.Plan<unknown>): string =>
     Evaluate: ({ reason }) => `Evaluate ${reason._tag}`,
   })
 
+const Flip = Transition.make({
+  state: State,
+  input: Schema.Struct({}),
+  apply: ({ state }) => [Transition.set(state.flag, Bool.not(state.flag))],
+})
+
+/**
+ * `state` as a step gives it, equal to what was drawn. A step copies and
+ * checks a state it did not make itself, whole, which for a state every
+ * term steps from is most of this test's time: here that is done once each.
+ */
+const steppedTo = (state: State): State => {
+  const made = Result.getOrThrow(Machine.stepObserved(Flip, { ...state, flag: !state.flag }, {}))
+  expect(made.state).toEqual(state)
+  return made.state
+}
+
 /** The generated transitions: every write group under every guard, then pairs of groups apart. */
 const transitionsOf = (draw: (below: number) => number) => [
   ...Array.from({ length: WRITES * GUARDS }, (_, at) =>
@@ -370,7 +387,9 @@ describe('W12 items 3 and 21: every plan holds on the steps it answers', () => {
       ...Array.from({ length: 70 }, () => (draw(2) === 0 ? num(2) : truth(2))),
     ]
     const transitions = transitionsOf(draw)
-    const states = Array.from({ length: 32 }, () => stateOf(draw))
+    const states = Array.from({ length: 32 }, () => steppedTo(stateOf(draw)))
+    // What a term gives before a step rests on the two alone, not on the transition.
+    const held = terms.map(term => states.map(before => Expr.evalResult(term, before)))
     const steps: { checked: number } & Record<string, number> = { checked: 0 }
     const plans: Record<string, number> = {}
     for (const transition of transitions) {
@@ -390,7 +409,7 @@ describe('W12 items 3 and 21: every plan holds on the steps it answers', () => {
             ? p.change._tag === 'Rows'
             : p._tag === 'KeepWhile' && rowsFallback(p.otherwise)
         const kept = rowsFallback(plan) ? Kept.fromExpr(term) : undefined
-        for (const before of states) {
+        for (const [from, before] of states.entries()) {
           const input = inputOf(draw)
           const stepped = Machine.stepObserved(transition, before, input)
           if (Result.isFailure(stepped)) continue
@@ -399,7 +418,7 @@ describe('W12 items 3 and 21: every plan holds on the steps it answers', () => {
           const after = stepped.success.state
           const is = outcome(() => Expr.eval(term, after))
           // Follow the plan as a runtime does, holding a refusal where the value was refused before.
-          const was = Expr.evalResult(term, before)
+          const was = held[at]![from]!
           const followed = outcome(() => {
             const next = Change.next(plan, {
               held: Result.isSuccess(was) ? was.success : was.failure,
