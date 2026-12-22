@@ -2,9 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 22". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-14, built end-to-end; [row 255](../../decisions/255.md)).** Implemented end-to-end: wider `Policy` env, `onNext` and `substituteNext`, `always`, `compose`, `restrict`, `decide`, `ReaderOptions` parity across readers, and `ScopedRelation` `readable`/`allRows`; 14 tests + 3 conformance tests passing, 12 mutations killed.
-
-**Status (2026-12-04).** Not started. No note and no `Policy` rows in the composition table. Audited by reading at HEAD, nothing run.
+**Status (2026-12-14, built end-to-end; [row 255](../../decisions/255.md)).** Built. Implemented end-to-end: wider `Policy` env, `onNext` and `substituteNext`, `always`, `compose`, `restrict`, `decide`, `ReaderOptions` parity across readers, and `ScopedRelation` `readable`/`allRows`; 14 tests + 3 conformance tests passing, 12 mutations killed.
 
 Item 22 is what `#699` adds. Its thesis: a rule is one typed term, and where it is used says what it obliges. Guard's rules already run on MetaKit's evaluator; what `/policy` cannot yet say for Guard is below, and what stays Guard's is row 83.
 

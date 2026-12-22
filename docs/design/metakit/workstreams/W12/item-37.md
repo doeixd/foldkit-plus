@@ -2,7 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 37". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-04).** Inventory taken (472 casts in `src`, in nine families); nothing built.
+**Status (2026-12-21).** Not started as an item. No lint holds the casts. `node scripts/metakit-casts.mjs packages/metakit/src` now counts 1,586 (935 by its non-null pattern, which reads high; 112 `as unknown as`, 44 `as never`), against 472 on 2026-12-04; why it grew was not looked into.
 
 The final audit (W10) lists every cast with its justification. That is too late and asks the wrong question: a cast on a public boundary is a type promise nothing enforces, and the time to remove it is while the API can still change shape. This item moves the work forward and changes its aim from justifying casts to designing them out. Added 2026-12-04 from an inventory of `packages/metakit/src` taken that day by reading, with a script that strips comments and strings; about thirty sites were read in full and the group sizes are approximate.
 

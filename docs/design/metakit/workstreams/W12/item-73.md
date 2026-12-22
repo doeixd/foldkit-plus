@@ -2,7 +2,9 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 73". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-19).** Not started. Decided in [row 292](../../decisions/292.md) A and D.
+**Status (2026-12-21).** Built, verification owed. `packages/metakit/docs/seams.md` holds nine rows with a column for each reader, `test/seams-map.test.ts` checks it (mutations in `seams-map.mutations.ts`) and the four missing readers are held (`bb2852284`, `d843bfc7b`, `8b748ad6a`, `ec9ded6c6`). Left: a finished green CI run; 13 *own copy* cells remain, which is item 79.
+
+**Background (2026-12-19).** Decided in [row 292](../../decisions/292.md) A and D.
 
 **The claim.** For every settled concept, anyone can look up which readers give it meaning and how each one stays the same as the kernel: it imports the kernel's answer, refuses by name, or holds a listed copy that is debt with an issue. No reader gives a concept meaning without appearing in the table.
 

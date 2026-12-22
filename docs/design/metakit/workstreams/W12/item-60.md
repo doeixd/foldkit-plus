@@ -2,7 +2,9 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 60". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-05).** Not started. Added from [the streams page](../../../metakit-ui-streams-DESIGN.md), at the maintainer's question the same day ("Is Async streaming somewhere in the plan? It should be."), which also compares the design with Solid 2.0's `live` and `broadcast` at his request and adopts four things from them (parts (a), (b) and (f)). Read for it: Remote's live events already keep a cursor per stream and answer `'applied' | 'duplicate' | 'gap'` (`packages/remote/src/liveEvents.ts`, `liveState.ts`, headers and types only); item 46(g)'s `Machine.stepObserved` records a change of membership as the whole list after it (that item's status). Nothing was probed.
+**Status (2026-12-21).** Not started. No `Live.make` or stream description in `src`.
+
+**Background (2026-12-05).** Added from [the streams page](../../../metakit-ui-streams-DESIGN.md), at the maintainer's question the same day ("Is Async streaming somewhere in the plan? It should be."), which also compares the design with Solid 2.0's `live` and `broadcast` at his request and adopts four things from them (parts (a), (b) and (f)). Read for it: Remote's live events already keep a cursor per stream and answer `'applied' | 'duplicate' | 'gap'` (`packages/remote/src/liveEvents.ts`, `liveState.ts`, headers and types only); item 46(g)'s `Machine.stepObserved` records a change of membership as the whole list after it (that item's status). Nothing was probed.
 
 **Updated (2026-12-06; MetaKit UI design revisions, decision rows 158, 159, 160, 165, 169, 173, 178, 180, 183, 184; supersedes earlier `Live.states`/`Live.runs`, `Loading`, 8-law, parameter-only sharing, Declarative Shadow DOM, and row 154 wording).**
 

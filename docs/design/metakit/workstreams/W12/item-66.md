@@ -4,7 +4,7 @@ An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PL
 
 **The claim ([row 246](../../decisions/246.md)).** A step never produces a state its Schema rejects, for any state value (plain data, proxies, getters, accessors, class instances, values that change between reads, values shared with the caller), provided the JavaScript platform's intrinsics (the built-in prototypes and constructors, `Object.prototype`, `globalThis`'s built-ins, and Effect's own modules) are not modified while a check runs. Code a caller supplies that runs during a check (a proxy's trap, a getter, a Schema filter or transformation) must not modify them, as a filter must not be impure. To hold the claim against code that may, run under SES's `lockdown()`, which MetaKit and Effect run under unchanged (`test/lockdown.test.ts`). The Schemas a caller gives MetaKit are frozen when it takes them ([row 247](../../decisions/247.md)); Effect's module objects, which lockdown leaves writable, stay the program's to leave alone.
 
-**Status (2026-12-12).** Not started. Added by [row 215](../../decisions/215.md), which decides the question the provers' round-2 soundness pass left. Split by [row 225](../../decisions/225.md) into two parts:
+**Status (2026-12-21).** In progress. Part (a) built, with fourteen soundness reviews; the last found no High and its Mediums are fixed (row 250). The confirming review after it is owed (none found). Part (b)'s first optimization is admitted (row 229); its 1.1 times gate is not met. The latest notes are below. Added by [row 215](../../decisions/215.md), which decides the question the provers' round-2 soundness pass left. Split by [row 225](../../decisions/225.md) into two parts:
 - a reference, built first;
 - optimizations, admitted one at a time.
 
@@ -14,12 +14,12 @@ An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PL
 
 No finding is left open for the maintainer.
 
-**Status of part (a) (2026-12-12).**
+**Part (a) (2026-12-12).**
 - *The oracle, built* (`762adfbd0`, fixed in `e97eb2295`): `src/wholeCheck.ts`. One type-side parse read through its `Cause` (`Invalid` at a translated stored path, `Unavailable` for a suspension, any other defect rethrown); decoded form under the member Effect accepted, with `Schema.Class` fields, `Struct({})`, records by every role, held lists (a partial one refused), sets and `Option`; `unwalkable` for binding. Tests: `test/whole-check.test.ts`; mutations in `test/written-stage.mutations.ts`.
 - *The stage, built and parked, not committed.* `Written` in `StepOrder`, `Why.Invalid({ origin, at })`, `Why.Unavailable({ stage, at })`, `Transition.Origin`, `Path.Segment`, `Transition.carried` (lift), whole checks at `Input` and `Supplied`, buffered `onWrite`, binding's decline, `Pairs.commutes` walking under a checked node, and the prover's replay counting an `Invalid` refusal. It turned 104 tests in 29 files red, of the 143 files run; a third were fixed with it. Left: `Compile` and SQL do not run the stage (`lower.test.ts`, `sql-shapes.test.ts`, `soundness-sql3.test.ts`), so they must match or decline first; `Schema.Redacted` is declined at binding (`explain-redaction.test.ts`), which wants a decision (walk its value as a known form); the pairs and prover-witness tests; `shape-guard.test.ts` (the commutes rule must read checks from the Schema half); the three time gates (`each-step-time`, `keyed-step-time`, `lowered-step-time`), which row 225 C moves to part (b), never finish at 100,000 rows. The patch and its new test files are in `packages/metakit/.w66/` (untracked).
 - *Cost of the oracle alone* (`.w66/cost66.ts`, Node 26.5.0, tsx, median of seven warmed batches): counter 1.0 µs, four-field row 2.1 µs, keyed cart at 1,000 rows 2.6 ms and at 100,000 rows 300 ms, against today's keyed write of 40 µs. The walk at 100,000 rows is about 2.3 times row 225 C's 133 ms, mostly a stored path built per node; it should build the path only on failure. The stage's 1.1× gate is not measured: the stage is not landed.
 
-**Status of part (a) (2026-12-12, later): the stage landed.** Decisions are recorded in [row 226](../../decisions/226.md).
+**Part (a) (2026-12-12, later): the stage landed.** Decisions are recorded in [row 226](../../decisions/226.md).
 - *Built:* the parked stage, re-applied, with:
   - the whole checks held as `Transition.keeps`, made at assembly, so the step imports no Schema and a loaded transition keeps none (226 C);
   - `Schema.Redacted` walked as a known form (226 A), and `Why.Unavailable({ stage, at })` (226 B);
@@ -32,7 +32,7 @@ No finding is left open for the maintainer.
 - *`observed-explicit`:* 174 admitted steps with the stage, against a floor of 150. Its six refusals are `RenameGridSku` duplicate-key `Evaluation` refusals, which the stage does not cause (none is `Invalid`). The 144 the previous builder saw does not reproduce on this tree.
 - *Not started:* arm binding in `Machine.make`; `Machine.each` selections; class rebuild on a field write; tuple writes past the end; entry and checkpoint-replay checks; the observed batch with `Unobservable`; the bundle host; witness types; corpus and golden files; executable identity.
 
-**Status of part (a) (2026-12-13): the stage's follow-ups.** Decisions in [row 227](../../decisions/227.md).
+**Part (a) (2026-12-13): the stage's follow-ups.** Decisions in [row 227](../../decisions/227.md).
 - *Checks run:* `written-stage.mutations.ts`, never run before, runs 25 of 25 killed (its anchors followed the walk into `wholeCheckPath.ts`; one new test, a keyed row decoded form refuses named by its key); thirteen anchors in eight other specs the stage moved were re-anchored and run. Jev on the stage's published signatures approved after one fix (the skill's `Transition.assemble` takes `carried`).
 - *Built:* the observed batch with `Unobservable` (`transitionObserveDomain.ts`); a resumed page stepping bound to the Schema of what it holds (`graph/projection.ts`, `holding`), the resume test checked again; `Compile` reading `Transition.keeps.owners`, so `./compile` loads no Schema reader (41,071 bytes, against 53,710).
 - *Deleted:* the `in-range` rule that two adds commute, dead under the stage; `foldkit-remote` reads `WriteProperties.replays` instead.

@@ -27,9 +27,7 @@ An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PL
 
 **Rejected.** Equality by `===` (misses `null`, a refusal's reason and `-0`; a bare read of a written field is evaluated, since arithmetic stores `-0` as `0`). A decider asked over finite reals. A delta over a list with no key (its row changes have no key to follow) or a total of reals (order-dependent rounding). Membership as one of `Key | At` with a sentinel value (a key a row might hold). A batch planner with a count of undecided pairs: per-member planning over a machine is MetaKit UI's (row 74) and item 21's bound.
 
-**Status (2026-12-06).** The footprint regression test exercises the first check over whole-row lookups, filtered lists, selected lists, indexed replacements and key renames. The fresh footprint soundness review is still owed.
-
-**Status (2026-12-04).** Not started. No preserved, delta or conditional answer; no zero-evaluation test. Audited by reading at HEAD, nothing run.
+**Note (2026-12-06).** The footprint regression test exercises the first check over whole-row lookups, filtered lists, selected lists, indexed replacements and key renames. The fresh footprint soundness review is still owed.
 
 (`#612`, 2026-11-28 19:29): classify a write against a derivation as disjoint, preserved, constant, delta, residual, conditional, recompute or unknown, with `preserves`, `delta`, `specialize` and `simplify` as the questions. Also net-zero writes and sequence fusion, which must keep observable commit semantics. It builds on item 1 and on `residualize`. A query over rows is a derived value too, so the same answer is `reaches(write, query)` decided from declarations (`docs/direction.md:241`; today `reaches` has one caller, a diagnostic: `#581`); Remote is the second consumer.
 

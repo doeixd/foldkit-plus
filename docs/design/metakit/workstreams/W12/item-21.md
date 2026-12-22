@@ -17,9 +17,7 @@ An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PL
 
 **Benchmark** (`packages/metakit/bench/change-plans-21.ts`, `npx tsx bench/change-plans-21.ts` from the package; Node 26.5, Windows; median of 15 rounds after a warm-up, 5 runs for Z3). Deciding: a keyed transfer against a total 1.2 ms; the three-operator `Shift` 13 ms (a facts query per part, three sides). Per step: the total over 1,000 and 100,000 accounts evaluated 3.4 ms and 389 ms, followed 2.1 µs and 2.2 µs. The shift costs what evaluating does (20.7 µs each): on a scalar it does not pay, as row 77 cautions. Eight values over one total, over Z3: planned together 24 ms and 1 question, one by one 167 ms and 8 questions. Parity under +2 over Z3: 16.9 ms asked, 1.9 ms served warm from an `EvidenceStore`.
 
-**Status (2026-12-06).** A seeded regression test checks that the expressions it derives from whole rows and filtered lists keep the same evaluation result whenever `Footprint.disjoint` says a write misses them.
-
-**Status (2026-12-04).** Not started. No change plan, decider, receipt or generated test. K32 is settled first. Audited by reading at HEAD, nothing run.
+**Note (2026-12-06).** A seeded regression test checks that the expressions it derives from whole rows and filtered lists keep the same evaluation result whenever `Footprint.disjoint` says a write misses them.
 
 Item 21 is what `#697` adds. Its thesis: the paths a derived value reads say a write *may* matter; what the write does can show that it does not, or give a cheaper update, before the derived value is evaluated. `#697` is `#612`'s comment of 2026-11-28 19:29 written out as an RFC, so most of it was held (items 1 to 3, 13 and 20). What was not: how an answer is proved, what test holds it, and what stops the analysis growing. What is not taken is row 77 and `#697`'s row in §10.
 

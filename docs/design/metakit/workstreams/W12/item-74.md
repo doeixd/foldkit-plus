@@ -2,7 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 74". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-20).** First slice (d) built, with (a) to (c) and (f) for its two rows; (e) built for three more rows (a value's read forms, refusal and its order, numeric and text portability), with (f) for them (below). Equality waits on `#904`; key identity and redaction remain. Decided in [row 292](../../decisions/292.md) C; amends rule 24.
+**Status (2026-12-20).** In progress. First slice (d) built, with (a) to (c) and (f) for its two rows; (e) built for three more rows (a value's read forms, refusal and its order, numeric and text portability), with (f) for them (below). Equality waits on `#904`; key identity and redaction remain. Decided in [row 292](../../decisions/292.md) C; amends rule 24.
 
 **The claim.** Within a stated small scope, every reader in a row of the seam map (item 73) gives the reference's answer, or a refusal its cell names, on every input: not on a sample. A defect inside the scope cannot survive CI.
 

@@ -2,7 +2,9 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 72". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-19).** Not started. Added by the Fable review of `#868` and `#872` ([report](../../probes/fable-rfc-868-872-2026-12-19.md)); decided in [row 283](../../decisions/283.md), which owes a design review before any code. Nothing was built. Its probe may run now.
+**Status (2026-12-21).** Not started. Decided in row 283, which owes a design review before any code. The probe may run now.
+
+**Background (2026-12-19).** Added by the Fable review of `#868` and `#872` ([report](../../probes/fable-rfc-868-872-2026-12-19.md)); decided in [row 283](../../decisions/283.md), which owes a design review before any code. Nothing was built. Its probe may run now.
 
 **The claim.** A page shows a total, the ten most recent orders, and for each of a hundred customers a paid total and three recent orders. Its client half exists: a kept pipeline (item 24) holds each of those and steps it from changes. Its server half does not. MetaKit's SQL reader lowers a predicate, a value, an `UPDATE`, a `CHECK` and a fold over related rows as a correlated subquery (`sqlRender.ts`); it writes no statement that returns rows, and no order with a limit beyond `LIMIT 1`. So the first value of a kept pipeline cannot come from a database by a reader MetaKit holds to the reference, and a read a row declares has no form in which a hundred rows are one statement.
 

@@ -4,7 +4,9 @@ An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PL
 
 Latest status: see the note of 2026-12-14 below.
 
-**Status (2026-12-04).** Decided (row 139) and probed, with a prototype over public imports (its record is [`probes/r139-results.md`](../../probes/r139-results.md); the prototype's files are in the untracked folder `packages/metakit/.r139/`). Nothing built.
+**Status (2026-12-21).** Built, a clause owed. The generic operation (`33895605f`), its registry and identity tables (`78393314`) and the binding check (`615ca1db0`) are in. Left: the example at two Schemas, shared with item 61 (c). Unverified: the other clauses of "Done when", one by one.
+
+**Note (2026-12-04).** Decided (row 139) and probed, with a prototype over public imports (its record is [`probes/r139-results.md`](../../probes/r139-results.md); the prototype's files are in the untracked folder `packages/metakit/.r139/`). Nothing built.
 
 The kernel's operators are generic (`eq.is` over any comparable type) and a custom operation has one fixed tuple of argument Schemas, so an author who wants one operation over several types mints an id per type by building a string, and nothing says those are one operation under one law. Row 139 admits `over`, with the measurements.
 

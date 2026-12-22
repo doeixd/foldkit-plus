@@ -2,7 +2,9 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 71". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-18).** Not started. Added by the Fable review of `#844` ([report](../../probes/fable-rfc-844-2026-12-18.md)); decided in [row 275](../../decisions/275.md), which owes a design review before any code. Nothing was built. Its probe may run now.
+**Status (2026-12-21).** Not started. Decided in row 275, which owes a design review before any code. The probe may run now; `examples/metakit/src/account/` does not exist.
+
+**Background (2026-12-18).** Added by the Fable review of `#844` ([report](../../probes/fable-rfc-844-2026-12-18.md)); decided in [row 275](../../decisions/275.md), which owes a design review before any code. Nothing was built. Its probe may run now.
 
 **The claim.** A step refuses a state its Schema rejects (item 66, row 215), so a withdrawal of 50 from a balance of 100 with 80 reserved is refused when it runs. Nothing says so before it runs: `Transition.can` reads only the guard the author wrote, and the button is offered. The condition is computable: the Schema's rules with each written place replaced by its write, plus that each write evaluates and is admitted, specialised under what the state before already satisfies. For the account that is `amount <= balance - reserved`.
 

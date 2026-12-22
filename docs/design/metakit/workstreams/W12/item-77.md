@@ -2,7 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 77". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-19).** Built. Decided in [row 293](../../decisions/293.md) E and F. `pnpm rules` (`scripts/rules.mjs`), the rules table (`scripts/rules-table.mjs`: 47 rules, 18 review only), the design-document lint (`scripts/design-docs-check.mjs`, cutoff at rule 47's commit), the fix-message check (`scripts/commit-message-check.mjs`, rule 42), the hooks in `.githooks` (installed by `pnpm install`), CI's `rules` job, and the quarantine (`scripts/rules-quarantine.json`: `#894`, `#895`). Open: the scoped run on a one-file MetaKit source change takes 35 to 60 s on the shared machine; `import-graph.test.ts` re-parses `src` for each of its ten tests (21 s of it), and parsing once per run measured 3.4 s.
+**Status (2026-12-21).** Built, the `agreement` check included (`646ec866e`, `47e985147`). Decided in [row 293](../../decisions/293.md) E and F. Open: the scoped run on a one-file MetaKit source change took 35 to 60 s on the shared machine; unverified since the check joined it.
 
 **The claim.** Every change passes the checks that enforce the plan's rules before it lands, in seconds, and no commit path skips them.
 

@@ -2,7 +2,9 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 47". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-05).** Not started. Added from [the MetaKit UI design](../../../metakit-ui-DESIGN.md), section 4. It replaces item 39(e) (what may answer an emitted record). Probed for the design (`packages/metakit/.rdesign/`): a checkout whose `Paying` state holds the order's id compiles today with `Machine.phases`, and an answer for another order is refused by the guard; nothing declares what a state runs or what may answer it. Row 146 decided the model (2026-12-05).
+**Status (2026-12-21).** Not started. Nothing in `src` declares what a state runs (no `.runs`, no `Machine.demand`). Row 146 decided the model.
+
+**Background (2026-12-05).** Added from [the MetaKit UI design](../../../metakit-ui-DESIGN.md), section 4. It replaces item 39(e) (what may answer an emitted record). Probed for the design (`packages/metakit/.rdesign/`): a checkout whose `Paying` state holds the order's id compiles today with `Machine.phases`, and an answer for another order is refused by the guard; nothing declares what a state runs or what may answer it. Row 146 decided the model (2026-12-05).
 
 **Sharpened (2026-12-05, the design's second pass;** [the effects page](../../../metakit-ui-effects-DESIGN.md)**).** Part (d)'s identity is made definite: a member of the demand is its root, its machine's place (with a row's key), its state, the description's content hash and its evaluated parameters. So a transition that stays in a state and changes a parameter makes the old member leave and a new one join, which is how a search restarts and how a debounce is a state that runs a timer. The demand is a kept derived collection (item 24), so each commit yields who joined and who left. The helper for a chain of waits has a proposed shape there (`Flow.make(…).wait(…).done(…)`, giving an ordinary machine); it stays out of this item until a build shows the need.
 

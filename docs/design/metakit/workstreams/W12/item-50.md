@@ -2,9 +2,9 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 50". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-05, later).** (a) and (b) built; (c), (d) and (e) not started. Built notes below.
+**Status (2026-12-21).** In progress. (a) and (b) built; (e) built as a printed diagram through nested machines, with its exported graph (row 277) not built (`machinePhaseGraph.ts` keeps it private). (c) and (d) not started. A reader review of (a) and (b) is owed.
 
-**Status (2026-12-05).** Not started as an item. Added from [the MetaKit UI design](../../../metakit-ui-DESIGN.md), section 10. Built, each alone: `Refused.why` (a refusal's kind); `Machine.affordances` and `Machine.intent` (a guard's verdict on partial values); `Machine.diagram`, `reachability` and `phaseTable` for one machine; `Transition.footprint`; `Graph.analyze`; `Tooling.manifest` and `semanticDiff`; `Interpreter.withObserver` and `withTracing`. Probed for the design (`packages/metakit/.rdesign/`): a guard's refusal reads "transition guard evaluated to false" and names no part of the guard; `Machine.affordances` answers *pending* for a transition whose phase is known to be another. Item 10 (traces and read traces) is not started and is this item's base.
+**Background (2026-12-05).** Added from [the MetaKit UI design](../../../metakit-ui-DESIGN.md), section 10. Built, each alone: `Refused.why` (a refusal's kind); `Machine.affordances` and `Machine.intent` (a guard's verdict on partial values); `Machine.diagram`, `reachability` and `phaseTable` for one machine; `Transition.footprint`; `Graph.analyze`; `Tooling.manifest` and `semanticDiff`; `Interpreter.withObserver` and `withTracing`. Probed for the design (`packages/metakit/.rdesign/`): a guard's refusal reads "transition guard evaluated to false" and names no part of the guard; `Machine.affordances` answers *pending* for a transition whose phase is known to be another. Item 10 (traces and read traces) is not started and is this item's base.
 
 The design's tenth statement is that the tools read the same data as the runtime, with nothing written per application. Most of what a tool shows already exists as a reader. Five things do not. Each has an admission under §4.3.
 
