@@ -243,6 +243,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the record of what was made gives a type to what it finds; it answers as before',
       },
+      {
+        version: '14',
+        hash: 'deb0ed1ed72cd4cea353e58dac26ae374c8bcfa0ae8b83cf7ba8d19e0335977c',
+        unchanged:
+          'a throw while a state is read is refused, and a carried place is found by one walk; both only where no Schema binds the root, which no stored or printed step has',
+      },
     ],
   },
   {
@@ -833,6 +839,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a tag of a definition or of a listed check is looked up among the names this version knows and refused otherwise: what MetaKit writes loads and answers as before',
       },
+      {
+        version: '+prove@10 1',
+        hash: '6b4cf598c09aafe625e46a44d8841664af5b234600ea978693947273348dc839',
+        unchanged:
+          'a throw while a state is read is refused, and a carried place is found by one walk; both only where no Schema binds the root, which no stored or printed step has',
+      },
     ],
   },
   {
@@ -1236,6 +1248,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'd33b00fc4d1eefb1b27dad13d55792856989f819879b171c1f0c92d36b728352',
         unchanged:
           'a tag of a definition or of a listed check is looked up among the names this version knows and refused otherwise: what MetaKit writes loads and answers as before',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@7 metakit/lowered-structured@2 4',
+        hash: '3b443ce62329ddd218bb3f90faa80947a5a2ddcdfb4830903a04477f153fb43a',
+        unchanged:
+          'a throw while a state is read is refused, and a carried place is found by one walk; both only where no Schema binds the root, which no stored or printed step has',
       },
     ],
   },
@@ -1654,6 +1672,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a tag of a definition or of a listed check is looked up among the names this version knows and refused otherwise: what MetaKit writes loads and answers as before',
       },
+      {
+        version: '2,2,2 5',
+        hash: 'e63780ff20863e374bdf58123357586c59867b9ca01fd944b2d2a9a5c5f00496',
+        unchanged:
+          'a throw while a state is read is refused, and a carried place is found by one walk; both only where no Schema binds the root, which no stored or printed step has',
+      },
     ],
   },
   {
@@ -1862,6 +1886,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'a67c8d767a6a2a71a6685390d50f90291c202caaf402bcb43b768ee5dc396e40',
         unchanged:
           'every reader asks a list of checks for a value where it asked one (`transition.accepts`): a transition made from Schemas alone holds the one check it held, lowered and asked as before, and one made from a loaded definition is keyed anew by its hash (`transition@7`)',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: 'e64969536c78d0c41a027c537e4f8036be4f38a3a3cb6a70f67aca71a3cf09f5',
+        unchanged:
+          'a throw while a state is read is refused, and a carried place is found by one walk; both only where no Schema binds the root, which no stored or printed step has',
       },
     ],
   },
@@ -2208,6 +2238,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '18a6a4f5e5d485f83fd3d33c6ef1acbe46a1f00efc7e2a8f2ad8ddc6e37ac7e4',
         unchanged:
           'a tag of a definition or of a listed check is looked up among the names this version knows and refused otherwise: what MetaKit writes loads and answers as before',
+      },
+      {
+        version: '2',
+        hash: '41836ad5fe42000e39ee50d3feacd6438854ac871bed4df04dc14dcb943c84e5',
+        unchanged:
+          'a throw while a state is read is refused, and a carried place is found by one walk; both only where no Schema binds the root, which no stored or printed step has',
       },
     ],
   },

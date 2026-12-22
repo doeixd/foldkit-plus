@@ -11,8 +11,8 @@ export default [
   one(
     'M-1: the way to a carried place under an unbound root is read as given',
     'writtenStage.ts',
-    '        if (unbound) {\n',
-    '        if (false) {\n',
+    'kept: !unbound,',
+    'kept: true,',
   ),
   one(
     'M-1: a getter on the way is read as data',

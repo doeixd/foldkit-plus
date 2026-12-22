@@ -14,9 +14,9 @@ export default [
     edits: [
       {
         file: '../src/writtenStage.ts',
-        find: '                why: Why.State({ at: spine.at }),',
+        find: 'new Refused({ why: Why.State({ at: walked.at }) })',
         replace:
-          '                why: Why.Invalid({ origin: Origin.Selection({ place: place() }), at: spine.at }),',
+          'new Refused({ why: Why.Invalid({ origin: Origin.Selection({ place: storedPlace(next, owner.at) }), at: walked.at }) })',
       },
     ],
     tests,
@@ -28,7 +28,7 @@ export default [
         file: '../src/writtenStage.ts',
         find: '                ? Why.State({ at })',
         replace:
-          '                ? Why.Invalid({ origin: Origin.Selection({ place: place() }), at })',
+          '                ? Why.Invalid({ origin: Origin.Selection({ place: storedPlace(next, owner.at) }), at })',
       },
     ],
     tests,

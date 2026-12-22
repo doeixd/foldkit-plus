@@ -13,7 +13,7 @@ export default [
     edits: [
       {
         file: '../src/stateCopyForms.ts',
-        find: '    return ours.has(value) ? value : keep(create(noneProto), true, state)',
+        find: '    return ours.has(value) ? value : keep(noneOf(), true, state)',
         replace: '    return Option.none()',
       },
     ],

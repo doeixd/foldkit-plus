@@ -357,12 +357,6 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
       'refuses a write through a parent that holds an Option, which only the held value tells',
     ),
   },
-  'writtenStage.ts': {
-    'Option.isOption': heldValue(
-      1,
-      "puts an owner's checked copy back at its place through an Option on the way, which only the held value tells",
-    ),
-  },
   'unionDiscriminant.ts': {
     'SchemaAST.isOptional': keyOmitted(
       1,

@@ -77,6 +77,19 @@ export const standsAsGiven = (state: unknown): boolean =>
 export const isObject = (value: unknown): value is object =>
   typeof value === 'object' && value !== null
 
+/**
+ * What `read` says of a value a place is named by, or `otherwise` where
+ * reading it throws: a refusal is named even where the value it refuses is
+ * the one that throws, so naming it never throws in its turn.
+ */
+export const readOr = <A>(read: () => A, otherwise: A): A => {
+  try {
+    return read()
+  } catch {
+    return otherwise
+  }
+}
+
 /** What `earlier` holds at its own data property `key`, read without running a getter; undefined otherwise, or where the read throws (a revoked proxy). */
 export const priorAt = (earlier: unknown, key: PropertyKey): unknown => {
   if (earlier === null || (typeof earlier !== 'object' && typeof earlier !== 'function'))

@@ -5,6 +5,7 @@
  * what made it owe its check.
  */
 import { Option, Result } from 'effect'
+import { effectOption } from './loweredOption.js'
 import { isRefusal } from './nodeOps.js'
 import { isHeldList, readable, readAt, rowAtSegment, storeAt } from './pathStore.js'
 import {
@@ -17,17 +18,17 @@ import {
   isArray,
   map,
   ownKeys,
-  protoOf,
   put,
   same,
 } from './platform.js'
 import { copying, isObject, isStop, ours, standsAsGiven, Stop } from './stateCopy.js'
-import { noneProto, someOf, someProto } from './stateCopyForms.js'
+import { noneOf, someOf } from './stateCopyForms.js'
 import { Segment } from './storedPath.js'
 import { storedPlace } from './storedPlace.js'
 import { Origin, Refused, Why, whyOf } from './transitionStep.js'
 import type { WrittenStage } from './transitionShape.js'
 import type { StepCheck, StepCopy } from './stepCheck.js'
+import type { WholeFailure } from './wholeCheck.js'
 
 /** A whole check the step keeps, the copy it reads the given state by, and the place of the state it checks. */
 export interface Owed {
@@ -48,53 +49,54 @@ export interface Owed {
 export const writtenStage = (owed: ReadonlyArray<Owed>): WrittenStage => ({
   copy: given => {
     const copies = copying()
-    // Where no Schema binds the root, the way to each carried place is copied first (`spineOf`).
+    // Where no Schema binds the root, the way to each carried place is copied first (`along`).
     const unbound = owed[0] !== undefined && owed[0].at.length > 0
     let next = given
     for (let each = 0; each < owed.length; each++) {
       const owner = owed[each]!
-      const place = (): ReadonlyArray<Segment> => storedPlace(next, owner.at)
-      let copy: unknown
-      let held: Option.Option<unknown>
+      const refused: { stop?: Stop<Segment> } = {}
+      let walked: unknown
       try {
-        if (unbound) {
-          const spine = spineOf(owner.at, next)
-          if (isStop<Segment>(spine)) {
-            return Result.fail(
-              new Refused({
-                why: Why.State({ at: spine.at }),
-              }),
-            )
-          }
-          next = spine
-        }
-        held = ownedAt(owner.at, next)
-        if (Option.isNone(held)) continue
-        copy = owner.copy(held.value, copies)
+        // The only reads of the caller's value: what runs after this reads the copy alone.
+        walked = along(
+          {
+            at: owner.at,
+            kept: !unbound,
+            put: held => {
+              const copy = owner.copy(held, copies)
+              if (!isStop<Segment>(copy)) return copy
+              refused.stop = copy
+              return held
+            },
+          },
+          next,
+        )
       } catch {
         return Result.fail(
           new Refused({
             why: Why.Unreadable({
               stage: 'State',
-              at: place(),
+              at: storedPlace(next, owner.at),
               kind: 'a value whose reading throws',
             }),
           }),
         )
       }
-      if (isStop<Segment>(copy)) {
-        const at = concat(place(), copy.at)
+      const { stop } = refused
+      if (stop !== undefined) {
+        const at = concat(storedPlace(next, owner.at), stop.at)
         return Result.fail(
           new Refused({
             why:
-              copy.kind === undefined
+              stop.kind === undefined
                 ? Why.State({ at })
-                : Why.Unreadable({ stage: 'State', at, kind: copy.kind }),
+                : Why.Unreadable({ stage: 'State', at, kind: stop.kind }),
           }),
         )
       }
-      if (copy === held.value) continue
-      next = owner.at.length === 0 ? copy : putOwned(owner.at, next, copy)
+      if (isStop<Segment>(walked))
+        return Result.fail(new Refused({ why: Why.State({ at: walked.at }) }))
+      next = walked
     }
     // A start the Schemas refuse is the caller's fault, named as such; a copy that
     // passed is known to pass, so a step from a state a step gave checks nothing more here.
@@ -130,27 +132,27 @@ const checkOwners = (
   let next = candidate
   for (let each = 0; each < owed.length; each++) {
     const owner = owed[each]!
-    const held = ownedAt(owner.at, next)
-    if (Option.isNone(held)) continue
-    const checked = owner.check(earlierAt(owner.at, before), held.value, state)
-    const place = (): ReadonlyArray<Segment> => storedPlace(next, owner.at)
-    if (Result.isFailure(checked)) {
-      return Result.fail(
-        new Refused({
-          why: whyOf(checked.failure, stage, place(), at => invalid(place(), at, next)),
-        }),
-      )
-    }
-    if (checked.success === held.value) continue
-    if (owner.at.length === 0) {
-      next = checked.success
-      continue
-    }
-    // A place no earlier owner copied (no Schema binds the root): its copy is put there.
+    const refused: { failure?: WholeFailure } = {}
+    let walked: unknown
     try {
-      next = putOwned(owner.at, next, checked.success)
-    } catch {
-      const at = place()
+      walked = along(
+        {
+          at: owner.at,
+          kept: true,
+          put: held => {
+            const checked = owner.check(earlierAt(owner.at, before), held, state)
+            if (Result.isSuccess(checked)) return checked.success
+            refused.failure = checked.failure
+            return held
+          },
+        },
+        next,
+      )
+    } catch (thrown) {
+      // A held list refuses a row that takes a key another row holds. Nothing here reads the
+      // caller's value, so any other throw is a fault of the code that ran, and is thrown on.
+      if (!isRefusal(thrown)) throw thrown
+      const at = storedPlace(next, owner.at)
       return Result.fail(
         new Refused({
           why:
@@ -160,40 +162,76 @@ const checkOwners = (
         }),
       )
     }
+    const { failure } = refused
+    if (failure !== undefined) {
+      const place = storedPlace(next, owner.at)
+      return Result.fail(
+        new Refused({ why: whyOf(failure, stage, place, at => invalid(place, at, next)) }),
+      )
+    }
+    next = walked
   }
   return Result.succeed(next)
 }
 
+/** A walk to the value a carried Schema owns. */
+interface Way {
+  readonly at: ReadonlyArray<string>
+  /** Whether a copy made every value on the way, so one is copied again only where the value below it changed. */
+  readonly kept: boolean
+  /** What to put in place of the value the way leads to. */
+  readonly put: (held: unknown) => unknown
+}
+
 /**
- * `value` with each part on the way to `at` read once, by its own data
- * properties, into a plain copy (a `Some` into a `Some` of Effect's, a held
- * list's row through the list's own `setAt`), where no Schema binds the
- * root, so no stage after `State` reads the caller's value on the way to a
- * carried place; what lies beside the way is kept as it is, unread, and a
- * value a copy made is taken as it is. A part
- * on the way that is not data (a getter) is the `Stop` that refuses it,
- * named from the root; a read that throws is thrown, for the stage to refuse.
+ * `value` with `way.put` of the value at `way.at` put there: the one walk
+ * that finds a carried place, reads it and writes it, so each part on the way
+ * is read once and no answer is asked for twice. An `Option` on the way, the
+ * root and the place included, is opened at every level, as evaluation reads
+ * one where no Schema says otherwise (`heldAt`), and stays as it is held. A
+ * place that holds no value (absent, null, or an empty `Option`) owes
+ * nothing: `put` is not asked.
+ *
+ * Where no Schema binds the root (`way.kept` false) each part on the way is
+ * the caller's: it is read by its own data properties into a plain copy, so
+ * no stage after `State` reads the caller's; what lies beside the way is kept
+ * as it is, unread. A part that is not data (a getter) is the `Stop` that
+ * refuses it, named from the root; a read that throws is thrown.
  */
-const spineOf = (at: ReadonlyArray<string>, value: unknown, from = 0): unknown => {
-  if (from >= at.length || !isObject(value) || ours.has(value)) return value
-  const proto: unknown = protoOf(value)
-  if (proto === noneProto) return value
-  if (proto === someProto) {
-    const held = descriptorOf(value, 'value')
-    if (held === undefined || !hasOwn(held, 'value')) return new Stop<Segment>([], undefined)
-    const inner = spineOf(at, held.value, from)
-    return isStop(inner) ? inner : someOf(inner)
+const along = (way: Way, value: unknown, from = 0): unknown => {
+  // A whole state is no place on a way: its own Schema reads it, an `Option` included.
+  if (way.at.length === 0) return way.put(value)
+  const last = from >= way.at.length
+  if (!isObject(value)) {
+    return last && value !== null && value !== undefined ? way.put(value) : value
   }
-  const segment = at[from]!
+  const kept = way.kept || ours.has(value)
+  const option = effectOption(value)
+  if (option !== undefined) {
+    if (option.read === 'accessor') return new Stop<Segment>([], undefined)
+    if (option.read === 'none') return kept ? value : noneOf()
+    const inner = along(way, option.held, from)
+    if (isStop<Segment>(inner)) return inner
+    return kept && same(inner, option.held) ? value : someOf(inner)
+  }
+  if (last) return way.put(value)
+  const segment = way.at[from]!
   if (isHeldList(value)) {
     const row = rowAtSegment(value, segment)
     if (Option.isNone(row)) return value
-    const inner = spineOf(at, row.value, from + 1)
+    const inner = along(way, row.value, from + 1)
     if (isStop<Segment>(inner)) return inner.under(Segment.Index({ index: +segment }))
+    if (same(inner, row.value)) return value
     // held list's method: a `Keyed`'s, frozen, or a caller's, as a write through the list calls it
     const next = value.setAt(+segment, inner)
     if (isRefusal(next)) throw next
     return next
+  }
+  if (kept) {
+    const held = readAt([segment], value)
+    if (Option.isNone(held)) return value
+    const inner = along(way, held.value, from + 1)
+    return same(inner, held.value) ? value : storeAt([segment], value, inner)
   }
   const list = isArray(value)
   const out: object = list ? [] : {}
@@ -206,7 +244,7 @@ const spineOf = (at: ReadonlyArray<string>, value: unknown, from = 0): unknown =
       ? Segment.Index({ index: +asText(key) })
       : Segment.Field({ name: asText(key) })
     if (!hasOwn(descriptor, 'value')) return new Stop<Segment>([name], undefined)
-    const part = key === segment ? spineOf(at, descriptor.value, from + 1) : descriptor.value
+    const part = key === segment ? along(way, descriptor.value, from + 1) : descriptor.value
     if (isStop<Segment>(part)) return part.under(name)
     put(out, key, part)
   }
@@ -218,50 +256,20 @@ const into = (segment: string, value: unknown): Option.Option<unknown> =>
   Option.flatMap(readAt([segment], value), held => Option.fromNullishOr(readable(held)))
 
 /**
- * The value a carried Schema owns at `at`, read as a lifted child reads its
- * state: an `Option` on the way holds its value. None where no value is
- * there (absent, null, or an empty `Option`): such a place owes nothing.
- */
-const ownedAt = (at: ReadonlyArray<string>, candidate: unknown): Option.Option<unknown> => {
-  let current: Option.Option<unknown> = Option.some(candidate)
-  for (let each = 0; each < at.length; each++) {
-    const segment = at[each]!
-    current = Option.flatMap(current, value => into(segment, value))
-  }
-  return current
-}
-
-/** `state` with `value` at the place `ownedAt` reads at `at`, from position `from`: through an `Option` on the way, kept one. */
-const putOwned = (at: ReadonlyArray<string>, state: unknown, value: unknown, from = 0): unknown => {
-  if (Option.isOption(state)) {
-    return Option.isSome(state) ? someOf(putOwned(at, state.value, value, from)) : state
-  }
-  if (from >= at.length) return value
-  const head = [at[from]!]
-  const child = Option.getOrUndefined(readAt(head, state))
-  return storeAt(head, state, putOwned(at, child, value, from + 1))
-}
-
-/**
  * What `at` held before the step, which a check reads only to take a
- * shortcut: read only through values a copy made, so no trap of a state the
- * caller built runs once the step's copies are made; undefined where
- * nothing is there, a value on the way is not one a copy made, or reading
- * it throws, so the check answers as part (a)'s does of the candidate alone.
+ * shortcut: read only through values a copy made, so no trap of a value the
+ * caller built can run or throw; undefined where nothing is there or a value
+ * on the way is not one a copy made.
  */
 const earlierAt = (at: ReadonlyArray<string>, before: unknown): unknown => {
   let current = before
-  try {
-    for (let each = 0; each < at.length; each++) {
-      if (!isObject(current) || !ours.has(current)) return undefined
-      const next = into(at[each]!, current)
-      if (Option.isNone(next)) return undefined
-      current = next.value
-    }
-    return current
-  } catch {
-    return undefined
+  for (let each = 0; each < at.length; each++) {
+    if (!isObject(current) || !ours.has(current)) return undefined
+    const next = into(at[each]!, current)
+    if (Option.isNone(next)) return undefined
+    current = next.value
   }
+  return current
 }
 
 /** A segment as a stored path compares it: a declared field and a runtime key of one name are one place. */

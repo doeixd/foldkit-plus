@@ -46,6 +46,7 @@ export {
   oursAt,
   positionOf,
   priorAt,
+  readOr,
   rebuiltBy,
   settled,
   standsAsGiven,

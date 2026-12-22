@@ -238,17 +238,6 @@ export default [
     tests: law,
   },
   {
-    name: 'let reading the place before the step throw out of the stage',
-    edits: [
-      {
-        file: '../src/writtenStage.ts',
-        find: '  } catch {\n    return undefined\n  }',
-        replace: '  } finally {\n  }',
-      },
-    ],
-    tests: law,
-  },
-  {
     name: 'take a key field of any parse as read as stored',
     survives:
       'not reachable since row 230: `Arr.keyed` takes a declaration as a key field only where it holds an `Option`, and a row holding an `Option` never seals, so its list is never known before a step and is checked whole (the case kept in "a key field whose parse is a declaration is not read as stored")',

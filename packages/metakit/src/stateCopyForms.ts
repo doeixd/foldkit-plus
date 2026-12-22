@@ -199,7 +199,7 @@ const optionCopy = (
     // A `None` of the copy's own, frozen and `made`, as the lowered copy keeps one: Effect's
     // shared `Option.none()` can be given an own key by anyone, so a state holding it would never
     // be `made` and every step would check it again whole.
-    return ours.has(value) ? value : keep(create(noneProto), true, state)
+    return ours.has(value) ? value : keep(noneOf(), true, state)
   }
   const held = ownExactly(value, ['value']) ? dataAt(value, 'value') : undefined
   // An `Option` is named through the value it holds.
@@ -209,6 +209,9 @@ const optionCopy = (
   if (isStop(part)) return part
   return ours.has(value) && part === held.value ? value : keep(someOf(part), settled(part), state)
 }
+
+/** A `None` of Effect's prototype, of the copy's own. */
+export const noneOf = (): object => create(noneProto)
 
 /**
  * `Option.some(value)` as Effect builds one, its `value` defined rather than

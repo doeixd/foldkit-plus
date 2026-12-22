@@ -139,8 +139,8 @@ export default [
     edits: [
       {
         file: stage,
-        find: '    const checked = owner.check(earlierAt(owner.at, before), held.value, state)\n',
-        replace: '    const checked = owner.check(earlierAt(owner.at, before), held.value)\n',
+        find: 'const checked = owner.check(earlierAt(owner.at, before), held, state)',
+        replace: 'const checked = owner.check(earlierAt(owner.at, before), held)',
       },
     ],
     tests,

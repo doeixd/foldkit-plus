@@ -7,7 +7,7 @@
 import type { Segment } from './loweredBase.js'
 import { tableRead } from './loweredWrittenTable.js'
 import { append, asText, every, isArray } from './platform.js'
-import { priorAt } from './stateCopy.js'
+import { priorAt, readOr } from './stateCopy.js'
 
 /** `target` as a stored path of `state`: a keyed row by its key, an array's element by its position. */
 export const storedPlace = (
@@ -18,12 +18,12 @@ export const storedPlace = (
   let current = state
   for (let each = 0; each < target.length; each++) {
     const name = target[each]!
-    const table = tableRead(current)
+    const table = readOr(() => tableRead(current), undefined)
     if (table !== undefined) {
       const row = table.rows()[+name]
       append(at, { _tag: 'Key', key: priorAt(row, asText(table.keyField)) })
       current = row
-    } else if (isArray(current)) {
+    } else if (readOr(() => isArray(current), false)) {
       append(at, { _tag: 'Index', index: +name })
       current = priorAt(current, name)
     } else {

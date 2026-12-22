@@ -5,7 +5,7 @@
 import { Option } from 'effect'
 import { isHeldList } from './pathStore.js'
 import { append, isArray, matches } from './platform.js'
-import { priorAt } from './stateCopy.js'
+import { priorAt, readOr } from './stateCopy.js'
 import { Segment } from './storedPath.js'
 
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/
@@ -33,13 +33,11 @@ export const storedPlace = (
         at,
         Segment.Key({
           key:
-            typeof value === 'object' && value !== null
-              ? (value as Record<string, unknown>)[current.keyField]
-              : name,
+            typeof value === 'object' && value !== null ? priorAt(value, current.keyField) : name,
         }),
       )
       current = value
-    } else if (isArray(current)) {
+    } else if (readOr(() => isArray(current), false)) {
       append(at, Segment.Index({ index: toNumber(name) }))
       current = priorAt(current, name)
     } else {
