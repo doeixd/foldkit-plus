@@ -12,6 +12,22 @@ const tests = ['scripts/test/rules.test.ts']
 
 export default [
   {
+    name: 'a commit is judged by the working tree’s list of checks',
+    edits: [
+      {
+        file: gate,
+        find: '      const gate = await gateOf(held.dir)',
+        replace: '      const gate = await gateOf(root)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a tree whose list drops the check of the list is let through',
+    edits: [{ file: gate, find: " || gate.checks?.['rules-table'] === undefined", replace: '' }],
+    tests,
+  },
+  {
     name: 'the agreement check runs a hand-kept part of its tests',
     edits: [{ file: agreement, find: '|step-readers|', replace: '|step-readers-conformance|' }],
     tests,

@@ -7,6 +7,7 @@
  */
 import { execFileSync, spawnSync } from 'node:child_process'
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -29,6 +30,7 @@ import {
   changeSet,
   checks,
   filesOf,
+  gateOf,
   plan,
   readQuarantine,
   rulesOf,
@@ -790,6 +792,74 @@ describe('a commit is judged on its own tree (#918)', BUILDS_A_REPOSITORY, () =>
       rmSync(base, { recursive: true, force: true })
     }
   })
+
+  test('the list of checks is the commit’s: one not committed holds no other commit, and one the commit brings holds it', () => {
+    const repo = repository()
+    const gate = join(repo, 'scripts', 'rules.mjs')
+    const run = () => {
+      const done = spawnSync(process.execPath, [gate, '--staged'], {
+        cwd: repo,
+        encoding: 'utf8',
+        env,
+      })
+      return { status: done.status, output: done.stdout + done.stderr }
+    }
+    try {
+      mkdirSync(join(repo, 'scripts'))
+      for (const name of readdirSync(join(root, 'scripts')))
+        if (/\.mjs$|^rules-quarantine\.json$/.test(name))
+          copyFileSync(join(root, 'scripts', name), join(repo, 'scripts', name))
+      git(repo, 'add', 'scripts')
+      git(repo, 'commit', '-q', '-m', 'the gate')
+      const committed = readFileSync(gate, 'utf8')
+      const withProbe = committed.replace(
+        /^export const checks = \{$/m,
+        "$&\n  probe: { also: 'a planted check', plan: () => ['node', '-e', 'process.exit(1)'] },",
+      )
+      expect(withProbe).not.toBe(committed)
+
+      // Another session's check, not committed: this commit does not hold it.
+      writeFileSync(gate, withProbe)
+      writeFileSync(join(repo, 'a.txt'), 'changed')
+      git(repo, 'add', 'a.txt')
+      const other = run()
+      expect(other.output).toContain('by its own checks')
+      expect(other.output).not.toContain('probe')
+      expect(other.status).toBe(0)
+
+      // The same check, in the commit: it is run, and fails it.
+      git(repo, 'add', 'scripts/rules.mjs')
+      writeFileSync(gate, committed)
+      const brought = run()
+      expect(brought.output).toMatch(/FAIL {2}probe .*a planted check/)
+      expect(brought.status).toBe(1)
+    } finally {
+      rmSync(repo, { recursive: true, force: true })
+    }
+  })
+
+  test('a commit whose gate does not check its own list is refused', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rules-gate-'))
+    try {
+      await expect(gateOf(dir)).rejects.toThrow('no rules-table check')
+      mkdirSync(join(dir, 'scripts'))
+      writeFileSync(
+        join(dir, 'scripts', 'rules.mjs'),
+        'export const checks = {}; export const judgeCommit = () => 0',
+      )
+      await expect(gateOf(dir)).rejects.toThrow('no rules-table check')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test.each(['scripts/rules.mjs', 'scripts/rules-table.mjs'])(
+    'a commit that touches %s runs the test of the list, which holds what leaves it',
+    path => {
+      const { steps } = plan({ files: [{ path, exists: true }] })
+      expect(steps.map(step => step.name)).toContain('rules-table')
+    },
+  )
 
   test('a mirror installs the commit’s own packages: each finds what it depends on, and only that', () => {
     const repo = repository()

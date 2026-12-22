@@ -25,6 +25,9 @@
  * or `--changed` with something staged) runs every check in the commit's own
  * tree, checked out by `rules-tree.mjs`: the commit's files, and every other
  * file as HEAD holds it, so another session's uncommitted work cannot fail it.
+ * That tree's own `rules.mjs` judges it (`gateOf`), so the list of checks is the
+ * commit's too: a check another session is adding holds no other commit, and a
+ * commit that changes the list is judged by the list it brings.
  * With nothing staged, `--changed` looks at the working tree in place. `--all`
  * runs the repo-wide checks through `lint:cached`'s cache (`scripts/cached.mjs`),
  * so one that passed on these inputs is skipped. Checks run in parallel
@@ -39,7 +42,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative, resolve, sep } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { changedFiles, projectOf, root, stagedFiles } from './changed-projects.mjs'
 import { problemsOf as messageProblems } from './commit-message-check.mjs'
 import { whose } from './rules-attribute.mjs'
@@ -656,33 +659,27 @@ const main = async () => {
 
   let held
   try {
-    let { steps, skipped } = plan({ files, all, message, messages })
+    const { steps, skipped } = plan({ files, all, message, messages })
     const started = Date.now()
     const runs = steps.some(step => typeof step.command !== 'function')
     if (index !== undefined && runs && !args.includes('--dry')) {
       const tree = treeOf({ root, env: process.env, index })
       held = mirror({ root, env: process.env, tree })
-      // Planned again over the commit's tree: which specs and files it holds decide some checks.
-      ;({ steps, skipped } = plan({
-        files: files.map(file => ({
-          path: file.path,
-          exists: existsSync(join(held.dir, file.path)),
-        })),
-        all,
+      const gate = await gateOf(held.dir)
+      console.log(
+        `rules: judging the commit's tree by its own checks, checked out in ${relative(root, held.dir)} (${((Date.now() - started) / 1000).toFixed(1)}s)`,
+      )
+      return await gate.judgeCommit({
+        files: files.map(file => file.path),
+        source,
         message,
         messages,
-        base: held.dir,
-      }))
-      // One place, shared by every step: the censuses run in one Vitest start.
-      const at = { cwd: held.dir, env: held.env }
-      for (const step of steps) step.at = at
-      console.log(
-        `rules: judging the commit's tree, checked out in ${relative(root, held.dir)} (${((Date.now() - started) / 1000).toFixed(1)}s)`,
-      )
+        at: { cwd: held.dir, env: held.env },
+        started,
+        shared: { root, changed: changedFiles },
+      })
     }
-    console.log(`rules: ${source}`)
-    for (const step of steps) console.log(`  run   ${step.name}`)
-    for (const skip of skipped) console.log(`  skip  ${skip.name}: ${skip.why}`)
+    report({ steps, skipped, source })
     if (args.includes('--dry')) return 0
     return await judge({ steps, files, all, started })
   } finally {
@@ -691,8 +688,42 @@ const main = async () => {
   }
 }
 
+const report = ({ steps, skipped, source }) => {
+  console.log(`rules: ${source}`)
+  for (const step of steps) console.log(`  run   ${step.name}`)
+  for (const skip of skipped) console.log(`  skip  ${skip.name}: ${skip.why}`)
+}
+
+/** The gate the tree in `dir` holds; a throw where it holds none, or none that checks its own list. */
+export const gateOf = async dir => {
+  const file = join(dir, 'scripts', 'rules.mjs')
+  const gate = existsSync(file) ? await import(pathToFileURL(file).href) : {}
+  if (gate.judgeCommit === undefined || gate.checks?.['rules-table'] === undefined) {
+    throw new Error(
+      "rules: the commit's own scripts/rules.mjs is what judges it, and it has no judgeCommit or no rules-table check",
+    )
+  }
+  return gate
+}
+
+/**
+ * Judges a commit whose tree is checked out in `at.cwd`, by the checks of this
+ * module: the caller runs the one that tree holds. `shared` is the tree the
+ * sessions share, whose uncommitted changes a failure may belong to. Every
+ * version of this module calls every other's, so a change to what it takes is
+ * read by commits on both sides of it.
+ */
+export const judgeCommit = async ({ files, source, message, messages, at, started, shared }) => {
+  const held = files.map(path => ({ path, exists: existsSync(join(at.cwd, path)) }))
+  const { steps, skipped } = plan({ files: held, message, messages, base: at.cwd })
+  // One place, shared by every step: the censuses run in one Vitest start.
+  for (const step of steps) step.at = at
+  report({ steps, skipped, source })
+  return await judge({ steps, files: held, all: false, started, shared })
+}
+
 /** Runs the steps and prints the verdict; the exit status. */
-const judge = async ({ steps, files, all, started }) => {
+const judge = async ({ steps, files, all, started, shared = { root, changed: changedFiles } }) => {
   const groups = Map.groupBy(
     steps.filter(step => step.files !== undefined),
     step => step.at ?? inPlace,
@@ -726,7 +757,8 @@ const judge = async ({ steps, files, all, started }) => {
   if (!all && results.some(result => result.status !== 0)) {
     const committed = new Set(files.map(file => file.path))
     const foreign = new Set(
-      changedFiles()
+      shared
+        .changed()
         .map(file => file.path)
         .filter(path => !committed.has(path)),
     )
@@ -739,7 +771,7 @@ const judge = async ({ steps, files, all, started }) => {
         committed,
         foreign,
         tree: result.at === undefined || result.at === inPlace ? undefined : result.at.cwd,
-        root,
+        root: shared.root,
       })
     }
   }
