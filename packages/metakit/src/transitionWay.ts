@@ -79,7 +79,7 @@ const appendedKey = (
       ...(first.bound === undefined ? {} : { bound: first.bound }),
       ...(first.root === undefined ? {} : { root: first.root }),
       ...(first.label === undefined ? {} : { label: first.label }),
-      ...joinedReadForms(first, [key], Option.none()),
+      ...joinedReadForms(Node.formsAlong(first), [key], Option.none()),
     })
   }
   if (!Node.$is('Lit')(first) || !Array.isArray(first.value)) return undefined

@@ -465,7 +465,7 @@ export const writeSafetyGoals = (
       )
     }
   }
-  const stateRules = Expr.refinementsOf(stateSchema).map(rule => Node.prefix(rule.node, ['state']))
+  const stateRules = Expr.refinementsOf(stateSchema).map(rule => Node.inSlice(rule.node, ['state']))
   for (const rule of stateRules) {
     goals.push(afterWrites(rule, writes, refuseUnfollowable))
   }

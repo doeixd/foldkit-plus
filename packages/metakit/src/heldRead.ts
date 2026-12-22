@@ -12,6 +12,14 @@ import type { HeldRead } from './nodeTree.js'
 
 export type { HeldRead } from './nodeTree.js'
 
+/** Every `HeldRead`: what an artifact's Schema admits as a form, and a loaded definition may name. */
+export const HELD_READS = [
+  'option',
+  'value',
+  'exact',
+  'storage',
+] as const satisfies ReadonlyArray<HeldRead>
+
 /**
  * `value` at one position of a read, as `form` takes it: where the Schema
  * declares an `Option`, what it holds (null for a none) in either form a page

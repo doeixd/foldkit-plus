@@ -103,7 +103,7 @@ describe('a rewrite of reads keeps sharing (#703)', () => {
   })
 
   it('a prefix gives as many node objects as it was given, and the same outcomes', () => {
-    const moved = Node.prefix(body, ['outer'])
+    const moved = Node.inSlice(body, ['outer'])
     expect(distinct(moved)).toBe(bodyCount)
     for (const x of values) expect(outcome(moved, { outer: { x } })).toEqual(outcome(body, { x }))
   })
@@ -199,7 +199,7 @@ describe('a memo never carries an answer across scopes (#703)', () => {
       ),
     )
     const both = Bool.and(overXs, overYs).node
-    const moved = Node.prefix(both, ['outer'])
+    const moved = Node.inSlice(both, ['outer'])
     expect(distinct(moved)).toBe(distinct(both))
     const cases = [
       [{ xs: [{ v: 5 }], ys: [{ v: 5 }], limit: 1 }, true],
@@ -215,8 +215,8 @@ describe('a memo never carries an answer across scopes (#703)', () => {
     const $ = Path.forSchema(Schema.Struct({ a: Schema.Int, b: Schema.Int }))
     const read = Ord.gt($.a, $.b).node
     const env = { left: { a: 2, b: 1 }, right: { a: 1, b: 2 } }
-    expect(outcome(Node.prefix(read, ['left']), env)).toEqual(Result.succeed(true))
-    expect(outcome(Node.prefix(read, ['right']), env)).toEqual(Result.succeed(false))
+    expect(outcome(Node.inSlice(read, ['left']), env)).toEqual(Result.succeed(true))
+    expect(outcome(Node.inSlice(read, ['right']), env)).toEqual(Result.succeed(false))
   })
 
   it('one child lifted by Machine.each over two lists reads each its own element', () => {

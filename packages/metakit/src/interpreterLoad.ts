@@ -23,7 +23,7 @@ import {
   type DefinitionPlace,
   type MalformedDefinition,
 } from './malformed.js'
-import { listedChecks, listedOwners } from './listedChecks.js'
+import { listedChecks, listedForms, listedOwners } from './listedChecks.js'
 import * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import { Segment } from './storedPath.js'
@@ -371,12 +371,12 @@ type Builders = {
 const builders: Builders = {
   Lit: ({ value }) => Result.succeed(Node.Lit({ value: cloneLiteral(value) })),
   // A trusted step reads a path by its segments and the forms the bundle carries; no Schema is needed.
-  Path: ({ segments, forms }) =>
+  Path: ({ segments, forms }, _at, _operator, index) =>
     Result.succeed(
       Node.Path({
         segments: Object.freeze([...segments]),
         ast: Option.none(),
-        ...(forms === undefined ? {} : { forms: Object.freeze([...forms]) }),
+        forms: listedForms(forms, segments.length + 1, ['bundle', 'nodes', index, 'forms']),
       }),
     ),
   Call: ({ op, args }, at, operator, index) =>
@@ -403,7 +403,7 @@ const builders: Builders = {
  * `MissingAdmission` where `definition.keeps` is empty or no list, or `accepts` holds no
  * list of checks of the input or the supplied values, `MissingOperator`
  * naming the first operator its table calls that `operators` lacks, and
- * `MalformedDefinition`, naming the place, for a node, a check, a rule or a record of a write tagged as none
+ * `MalformedDefinition`, naming the place, for a path that leaves out how a position is read and for a node, a check, a rule or a record of a write tagged as none
  * this version knows, such as one a newer version wrote. Nothing else is
  * decoded and no Schema is read: the definition's records (each write's
  * `absence`, `accepts`, and `keeps`) are believed, which is right for one this

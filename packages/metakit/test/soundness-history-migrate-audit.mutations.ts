@@ -42,16 +42,8 @@ const cloneFiniteAssumptions`,
     edits: [
       {
         file: '../src/migrationMake.ts',
-        find: `      put(
-        fields,
-        name,
-        Path.make([...from.segments, name], Option.some(fromProp.type), from.node.bound),
-      )`,
-        replace: `      fields[name] = Path.make(
-        [...from.segments, name],
-        Option.some(fromProp.type),
-        from.node.bound,
-      )`,
+        find: `      put(fields, name, Path.child(from, name, fromProp.type))`,
+        replace: `      fields[name] = Path.child(from, name, fromProp.type)`,
       },
     ],
     tests,

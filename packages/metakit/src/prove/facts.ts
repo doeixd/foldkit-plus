@@ -142,10 +142,10 @@ const wholeSlotKeyOf = (fact: WholeSlotFact<any>): string => {
 }
 
 /** Prefix every environment read inside `fact` with `under`. */
-export const prefixFact = (fact: ProveFact<any>, under: ReadonlyArray<string>): ProveFact<any> =>
+export const prefixFact = (fact: ProveFact<any>, under: Node.SliceAt): ProveFact<any> =>
   matchFact<any, ProveFact<any>>(fact, {
-    WholeSlot: f => ({ ...f, of: wrap(Node.prefix(f.of.node, under)) }),
-    Assumed: f => ({ ...f, expr: wrap(Node.prefix(f.expr.node, under)) }),
+    WholeSlot: f => ({ ...f, of: wrap(Node.inSlice(f.of.node, under)) }),
+    Assumed: f => ({ ...f, expr: wrap(Node.inSlice(f.expr.node, under)) }),
   })
 
 /** Rewrite the expression inside `fact` through `frontExpr`. */

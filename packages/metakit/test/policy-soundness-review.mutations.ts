@@ -25,7 +25,7 @@ export default [
         file: '../src/policyChecks.ts',
         find: '  slices.flatMap(([prefix, schema]) => rulesUnder(schema, prefix))',
         replace:
-          '  slices.flatMap(([prefix, schema]) => refinementsOf(schema).map(rule => Node.prefix(rule.expr.node, prefix)))',
+          '  slices.flatMap(([prefix, schema]) => refinementsOf(schema).map(rule => Node.inSlice(rule.expr.node, prefix)))',
       },
       {
         file: '../src/abstract/unordered.ts',

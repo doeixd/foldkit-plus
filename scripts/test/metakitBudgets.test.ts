@@ -2263,6 +2263,8 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
       'pathSegments',
       'pathStore',
       'plain',
+      // 2026-12-22: `lift`, which every machine keeps, joins the forms of the outer path to the child's; the joining was in `nodeTree`.
+      'readFormsJoin',
       'schemaAdmits',
       'schemaNumericChecks',
       'transitionAssemble',

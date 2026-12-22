@@ -40,24 +40,15 @@ export default [
       },
     ],
     tests,
-  },
-  {
-    name: 'High 2.2: chooseRead accepts carried null even when receiver resolves a Schema',
-    edits: [
-      {
-        file: claims,
-        find: '    if (carried === null) {\n      if (candidates.some(Option.isSome)) {\n        return yield* refusedRead(\n          at,\n          `path "${at}" carries a null read interface where the receiver resolves a Schema`,\n        )\n      }\n      return Option.none()\n    }',
-        replace: '    if (carried === null) return candidates[0] ?? Option.none()',
-      },
-    ],
-    tests,
+    survives:
+      '`checkMatchLabels` has walked the same table from the same roots under the same limit before',
   },
   {
     name: 'High 2.2: decodeExpr accepts read === null without allowUntypedReads',
     edits: [
       {
         file: decode,
-        find: '              if (\n                (Option.isSome(wide) || distance !== undefined) &&\n                options.allowUntypedReads !== true\n              ) {',
+        find: '              if (\n                (Option.isSome(raw) || distance !== undefined) &&\n                options.allowUntypedReads !== true\n              ) {',
         replace: '              if (false) {',
       },
     ],

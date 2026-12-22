@@ -78,7 +78,7 @@ describe('W12 item 67: the read half and one equality', () => {
   it('a prefixed or lifted read keeps how each position of the child reads (#852)', () => {
     const Child = Schema.Struct({ x: Schema.Struct({}), k: Schema.Int })
     const x = Path.from(Child).x
-    const prefixed = Node.prefix(x.node, ['outer'])
+    const prefixed = Node.inSlice(x.node, ['outer'])
     expect(Node.$is('Path')(prefixed) ? prefixed.forms : undefined).toEqual([
       'storage',
       ...(x.node.forms ?? []),

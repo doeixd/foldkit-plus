@@ -735,7 +735,7 @@ const solveTransition = <State, Input, Emit, Supplied>(
   SolverUnavailableError
 > => {
   const ensuresOpt = tr.ensures
-  const rules = Expr.refinementsOf(stateSchema).map(rule => Node.prefix(rule.node, ['state']))
+  const rules = Expr.refinementsOf(stateSchema).map(rule => Node.inSlice(rule.node, ['state']))
   const plain = shapeOf(slices)
   const isSetPath = (segments: ReadonlyArray<string>): boolean =>
     plain.paths.get(Path.format(segments))?.distinct === true

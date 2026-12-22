@@ -13,7 +13,13 @@ const make = '../src/transitionMake.ts'
 export default [
   {
     name: 'H7: a path resolves to the declaration it stores, not the list it reads',
-    edits: [{ file: decode, find: 'wide: Option.map(raw, readerAst),', replace: 'wide: raw,' }],
+    edits: [
+      {
+        file: '../src/artifactClaims.ts',
+        find: 'read: Option.map(wideRaw, readerAst),',
+        replace: 'read: wideRaw,',
+      },
+    ],
     tests,
   },
   {
@@ -98,9 +104,9 @@ export default [
     name: 'H13: a contract of null passes as a path read of null does',
     edits: [
       {
-        file: bundleDecode,
-        find: '  carried === null\n    ? Effect.fail(',
-        replace: '  false\n    ? Effect.fail(',
+        file: '../src/artifactClaims.ts',
+        find: 'if (candidates.some(Option.isSome)) {',
+        replace: 'if (false) {',
       },
     ],
     tests,

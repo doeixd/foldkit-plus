@@ -102,7 +102,7 @@ export const project = (
         segments: [...path.segments, ...rest],
         ast: Option.none(),
         ...(path.bound === undefined ? {} : { bound: path.bound }),
-        ...joinedReadForms(path, rest, Option.none()),
+        ...joinedReadForms(Node.formsAlong(path), rest, Option.none()),
       }),
     Lit: ({ value }) =>
       Node.Lit({ value: Option.getOrNull(Path.get(Path.make<unknown, unknown>(rest), value)) }),

@@ -79,7 +79,7 @@ export const projectArg = (
         segments: [...path.segments, ...rest],
         ast,
         ...(path.bound === undefined ? {} : { bound: path.bound }),
-        ...joinedReadForms(path, rest, ast),
+        ...joinedReadForms(Node.formsAlong(path), rest, ast),
       })
     },
     Lit: ({ value }) =>
@@ -267,7 +267,7 @@ export const substituteEnsuresParams = (
     if (segments[0] !== 'params') return Option.none()
     const head = segments[1]
     if (head === undefined || !argNodes.has(head)) return Option.none()
-    const replacement = Node.prefix(argNodes.get(head)!, ['params'])
+    const replacement = Node.inSlice(argNodes.get(head)!, ['params'])
     return Option.some(
       segments.length === 2
         ? replacement

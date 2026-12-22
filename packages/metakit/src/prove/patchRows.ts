@@ -34,7 +34,7 @@ const asRow = (node: Node.Node, binder: Node.Binder): Node.Node =>
       segments: [ROW, ...path.segments],
       ast: path.ast,
       // `ROW` carries no Schema; the element's positions keep their forms.
-      ...(path.forms === undefined ? {} : { forms: Node.formsInserted(path, 0, 1) }),
+      ...Node.placedForms(Node.SLICE_FORMS, Node.formsAlong(path)),
     }),
   )
 
@@ -136,7 +136,7 @@ export const patchFits = (
             throw undecided()
           })
     })
-  const goals = [...fields, ...rules.map(rule => patched(Node.prefix(rule.expr.node, [ROW])))]
+  const goals = [...fields, ...rules.map(rule => patched(Node.inSlice(rule.expr.node, [ROW])))]
   if (goals.length === 0) return []
   const where = asRow(
     Option.getOrElse(rows.where, () => lit(true)),

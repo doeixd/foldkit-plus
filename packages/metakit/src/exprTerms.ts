@@ -221,7 +221,8 @@ export const inEnv = <Shape extends Readonly<Record<string, Schema.Top>>, A>(
 export const lift = <Outer, Inner, A>(
   path: PathType<Outer, Inner>,
   expr: ExprType<Inner, A>,
-): ExprType<Outer, A> => wrap(Node.prefix(nodeOf(expr), path.segments, nodeOf(path).forms))
+): ExprType<Outer, A> =>
+  wrap(Node.prefix(nodeOf(expr), path.segments, Node.formsAlong(nodeOf(path))))
 
 /**
  * Static read footprint of `expr`. Returns `Option.some(paths)` when every

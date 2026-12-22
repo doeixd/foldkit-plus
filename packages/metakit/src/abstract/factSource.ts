@@ -250,7 +250,6 @@ const buildFactSource = <Env>(
       ])
     },
     withSlice: (at, schema) => {
-      if (at.length === 0) return undefined
       for (const info of fields.values()) {
         const len = Math.min(info.segments.length, at.length)
         if (len > 0 && at.slice(0, len).every((seg, i) => info.segments[i] === seg)) {

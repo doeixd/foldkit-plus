@@ -73,6 +73,31 @@ describe('a definition the build wrote', () => {
     )
   })
 
+  it.each([
+    ['left out', () => undefined],
+    ['one short', (forms: ReadonlyArray<string>) => forms.slice(1)],
+    ['one too many', (forms: ReadonlyArray<string>) => [...forms, 'exact']],
+    ['of an unknown word', (forms: ReadonlyArray<string>) => [...forms.slice(1), 'raw']],
+    ['with a gap', (forms: ReadonlyArray<string>) => Array<string>(forms.length)],
+  ])('refuses, by its path, a read whose forms are %s', async (_name, change) => {
+    const written = await run(Artifact.encodeLoadable(Add, { profile }))
+    const nodes = written.bundle.nodes.map(entry =>
+      entry._tag === 'Path' && entry.segments.join('.') === 'state.count'
+        ? { ...entry, forms: change(entry.forms ?? []) }
+        : entry,
+    )
+    expect(nodes).not.toEqual(written.bundle.nodes)
+    // cast: what a hand-edited module holds, where no compiler has read the words.
+    const edited = { ...written, bundle: { ...written.bundle, nodes } } as typeof written
+    const index = nodes.findIndex((entry, at) => entry !== written.bundle.nodes[at])
+    const loaded = Interpreter.load(edited, operators)
+    expect(Result.isFailure(loaded) && loaded.failure).toMatchObject({
+      _tag: 'MalformedDefinition',
+      at: ['bundle', 'nodes', index, 'forms'],
+      detail: expect.stringMatching(/^a path needs a form for each of its 3 positions, one of /),
+    })
+  })
+
   it('lists exactly the operators its table calls, each once', async () => {
     const written = await run(Artifact.encodeLoadable(Add, { profile }))
     expect(Artifact.requiredOperators(written.bundle)).toEqual(['eq.is', 'num.add'])

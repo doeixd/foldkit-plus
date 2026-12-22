@@ -120,8 +120,8 @@ export default [
     edits: [
       {
         file: decode,
-        find: '                (Option.isSome(wide) || distance !== undefined) &&',
-        replace: '                Option.isSome(wide) &&',
+        find: '                (Option.isSome(raw) || distance !== undefined) &&',
+        replace: '                Option.isSome(raw) &&',
       },
     ],
     tests,
@@ -233,8 +233,8 @@ export default [
     edits: [
       {
         file: kinds,
-        find: '  const ast = readerAst(unwrapSuspend(declared))',
-        replace: '  const ast = readerAst(declared)',
+        find: 'const opened = unwrapSuspend(declared)',
+        replace: 'const opened = declared',
       },
     ],
     tests,
@@ -403,17 +403,6 @@ export default [
         file: result,
         find: '    if (!hasChecks) return true\n    return Schema.is(Schema.make(declared))(value) ? true : undefined',
         replace: '    return true',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'F4: openSuspend drops checks when reconstructing Union',
-    edits: [
-      {
-        file: kinds,
-        find: '  return changed\n    ? new SchemaAST.Union(\n        types,\n        at.options,\n        at.annotations,\n        at.checks,\n        at.encoding,\n        at.context,\n        at.encodingChecks,\n      )\n    : at',
-        replace: '  return changed ? new SchemaAST.Union(types) : at',
       },
     ],
     tests,

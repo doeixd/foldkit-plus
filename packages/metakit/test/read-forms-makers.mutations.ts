@@ -24,10 +24,33 @@ export default [
     edits: [
       {
         file: '../src/pathSchema.ts',
-        find: '    readForms(segments, ast).forms ?? storedForms(segments),',
-        replace: '    storedForms(segments),',
+        find: "Option.isNone(ast) ? 'storage' : formOf(ast.value)",
+        replace: "(void ast, 'storage')",
       },
     ],
     tests: makers,
+  },
+  {
+    name: 'a path that carries no forms drops those of the place it is read from',
+    edits: [
+      {
+        file: '../src/readFormsJoin.ts',
+        find: '  const forms = formsJoined(outer, inner, replaced)\n',
+        replace:
+          "  if (inner.every(form => form === 'storage')) return {}\n  const forms = formsJoined(outer, inner, replaced)\n",
+      },
+    ],
+    tests: makers,
+  },
+  {
+    name: 'the segments a place takes the stead of keep their forms',
+    edits: [
+      {
+        file: '../src/readFormsJoin.ts',
+        find: 'inner, replaced)',
+        replace: 'inner, 0 * replaced)',
+      },
+    ],
+    tests: ['packages/metakit/test/artifact-claims.test.ts'],
   },
 ]

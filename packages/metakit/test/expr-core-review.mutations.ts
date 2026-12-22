@@ -72,14 +72,14 @@ export default [
   mutation(
     'H2: Node.prefix drops PathNode.set',
     'nodePaths.ts',
-    `            ...(path.set === undefined ? {} : { set: path.set }),`,
+    `        ...(path.set === undefined ? {} : { set: path.set }),`,
     ``,
   ),
   mutation(
     'H2: Node.prefix Opaque fails to unwrap Option via readHeldPath',
     'nodePaths.ts',
-    '              const sub = readHeldPath(env, segments)',
-    '              const sub = segments.reduce<unknown>((cur, seg) => (cur && typeof cur === "object" ? (cur as Record<string, unknown>)[seg] : null), env)',
+    '          const sub = readHeldPath(env, segments)',
+    '          const sub = segments.reduce<unknown>((cur, seg) => (cur && typeof cur === "object" ? (cur as Record<string, unknown>)[seg] : null), env)',
   ),
   // H3: Held-value hooks survive Rec.get, Arr.at, Arr.find, Option(Array), Arr.keep
   mutation(
@@ -105,9 +105,8 @@ export default [
   mutation(
     'H3: elementAst drops Option unwrap on list Path',
     'ops/arr.ts',
-    `    const inner = Path.optionInner(ast)
-    if (Option.isSome(inner)) return arrays(inner.value)`,
-    ``,
+    `presentMembers(list.ast.value).map`,
+    `[list.ast.value].map`,
   ),
   mutation(
     'H3: keyDeclarationOfNode drops unwrapKeyedSource for Arr.keep',

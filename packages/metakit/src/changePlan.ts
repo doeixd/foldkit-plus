@@ -146,7 +146,7 @@ export const planPair = <R>(
       const values = new Map(
         touching.map(write => [text(['state', ...write.target]), write.value.node] as const),
       )
-      const before = Node.prefix(node, ['state'])
+      const before = Node.inSlice(node, ['state'])
       const after = Node.substitutePaths(before, segments =>
         Option.fromUndefinedOr(values.get(text(segments))),
       )

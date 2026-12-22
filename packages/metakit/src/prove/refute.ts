@@ -28,7 +28,7 @@ const unreproduced: Proof = Verdict.Unknown(
 
 const rulesOfSlices = (slices: ReadonlyArray<Slice>): ReadonlyArray<Node.Node> =>
   slices.flatMap(([under, schema]) =>
-    Expr.rulesOf(schema).map(rule => Node.prefix(rule.expr.node, under)),
+    Expr.rulesOf(schema).map(rule => Node.inSlice(rule.expr.node, under)),
   )
 
 /**

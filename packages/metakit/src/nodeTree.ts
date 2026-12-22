@@ -72,26 +72,9 @@ export interface PathNode extends LabeledNode {
   readonly forms?: ReadonlyArray<HeldRead> | undefined
 }
 
-/**
- * The `forms` of `path` with `inserted` segments put before its segment `at`
- * (a prefix at 0, a lift's outer place after its root): the positions they
- * add carry no Schema, so they are storage, and every position `path` read
- * keeps its form. Undefined where `path` carries none.
- */
-export const formsInserted = (
-  path: PathNode,
-  at: number,
-  inserted: number,
-): ReadonlyArray<HeldRead> | undefined =>
-  path.forms === undefined
-    ? undefined
-    : [
-        ...path.forms.slice(0, at),
-        ...Array.from({ length: inserted }, (): HeldRead => 'storage'),
-        ...path.forms.slice(at),
-      ]
-
-export { formsJoined } from './readFormsJoin.js'
+/** How `path` reads each of its positions: storage throughout where it carries no forms. */
+export const formsAlong = (path: Pick<PathNode, 'segments' | 'forms'>): ReadonlyArray<HeldRead> =>
+  path.forms ?? ['storage', ...path.segments.map((): HeldRead => 'storage')]
 
 /** An operator applied to arguments. */
 export interface Call extends LabeledNode {

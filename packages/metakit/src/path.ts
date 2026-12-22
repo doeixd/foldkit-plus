@@ -149,10 +149,6 @@ const stored = (segments: ReadonlyArray<string>): ReadonlyArray<Node.HeldRead> =
 const formAtEnd = (read: Option.Option<PathRead>): Node.HeldRead =>
   Option.isSome(read) ? read.value.form : 'storage'
 
-/** How a read of `path` takes each of its positions (`Node.PathNode.forms`). */
-const formsAlong = (path: Node.PathNode): ReadonlyArray<Node.HeldRead> =>
-  path.forms ?? [...stored(path.segments), 'storage']
-
 /**
  * A `Path` over `read`, what was read of its Schema; none for a path of raw
  * segments. `forms` is how each position is read, the environment first and
@@ -216,6 +212,27 @@ export const field = <Env extends object, K extends keyof Env & string>(
   ast: Option.Option<SchemaAST.AST> = Option.none(),
 ): Path<Env, Env[K]> => make<Env, Env[K]>([key], ast)
 
+/**
+ * The path of the field `name`, declared as `ast`, of the record `path` reads:
+ * read on the way as `path` is, as `compose` gives it.
+ */
+export const child = <Env, A>(
+  path: Path<Env, A>,
+  name: string,
+  ast: SchemaAST.AST,
+): Path<Env, unknown> => {
+  const read = readOf(ast)
+  return finished(
+    carrier(
+      [...path.segments, name],
+      Option.some(read),
+      path.node.bound,
+      [...Node.formsAlong(path.node), read.form],
+      underOption(path) || holdsOption(path),
+    ),
+  )
+}
+
 /** Compose `Outer -> Mid` with `Mid -> Inner`. */
 export function compose<Outer, Mid, Inner>(
   outer: StatePath<Outer, Mid>,
@@ -242,7 +259,7 @@ export function compose<Outer, Mid, Inner>(
               ast: Option.getOrElse(rawAstOf(outer), () => outerAst.value),
             }
           : undefined))
-  const forms = Node.formsJoined(formsAlong(from), formsAlong(along))
+  const forms = Node.formsJoined(Node.formsAlong(from), Node.formsAlong(along))
   return finished(
     withRoot(
       carrier<Outer, Inner>(
@@ -501,10 +518,10 @@ export const reroot = <Env, A>(
     Option.map(ast, schemaOf),
     bound === undefined ? undefined : (held ?? { binder: bound, open: () => true, name: 'Path' }),
     rootOf(path),
-    formsAlong(path.node).slice(0, -1),
+    Node.formsAlong(path.node).slice(0, -1),
     anchor,
     // `ast` narrows what is read there (a variant), not how it is stored: an Option stays one.
-    formsAlong(path.node).at(-1),
+    Node.formsAlong(path.node).at(-1),
   )
 }
 
@@ -626,7 +643,7 @@ const rootedAccessor = <Env, A>(
           fieldOf(prop),
           element,
           root,
-          formsAlong(base.node),
+          Node.formsAlong(base.node),
           anchor,
         )
         children.set(prop, child)

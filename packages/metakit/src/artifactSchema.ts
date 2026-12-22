@@ -1,6 +1,7 @@
 /** Wire schemas, limits and errors of portable artifacts (`@doeixd/metakit/artifact`). */
 import { Schema } from 'effect'
 import type { Unhashable } from './hash.js'
+import { HELD_READS } from './heldRead.js'
 import { rowsFolds } from './nodeTree.js'
 import { isPlainObject } from './plain.js'
 
@@ -223,9 +224,7 @@ export const ArtifactEntry = Schema.Union([
     bound: Schema.optionalKey(Distance),
     read: PortableLiteral,
     /** How each position is read (`Node.PathNode.forms`), one more than the segments; absent, every position is storage. */
-    forms: Schema.optionalKey(
-      Schema.Array(Schema.Literals(['option', 'value', 'exact', 'storage'])),
-    ),
+    forms: Schema.optionalKey(Schema.Array(Schema.Literals(HELD_READS))),
   }),
   Schema.TaggedStruct('Call', {
     op: PortableOpRef,

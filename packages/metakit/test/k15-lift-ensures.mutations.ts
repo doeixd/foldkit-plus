@@ -7,7 +7,7 @@ export default [
       {
         file: '../src/transitionLift.ts',
         find: `    ensures: Option.map(transition.ensures, post => {
-      const movePost = stateRewriter(path.segments, projected, POST_ROOTS)
+      const movePost = stateRewriter(path.node, projected, POST_ROOTS)
       return wrap<TransitionPostEnv<Outer, Input, Supplied>, boolean | null>(movePost(post.node))
     }),`,
         replace: '    ensures: Option.none(),',

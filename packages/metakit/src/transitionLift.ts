@@ -55,12 +55,18 @@ export const assertLiftablePath = (
 const STATE_ROOTS: ReadonlySet<string> = new Set(['state']) // state: a fixed set read once, never written; a second copy builds the same one
 const POST_ROOTS: ReadonlySet<string> = new Set(['state', 'next']) // state: a fixed set read once, never written; a second copy builds the same one
 
+/**
+ * Moves each read under `roots` along `outer`, whose own forms say how the
+ * place is read: a path made with no Schema on the way says storage there.
+ */
 const stateRewriter = (
-  outerSegments: ReadonlyArray<string>,
+  outer: Pick<Node.PathNode, 'segments' | 'forms'>,
   projected: WeakMap<object, unknown>,
   roots: ReadonlySet<string> = STATE_ROOTS,
 ): ((node: Node.Node) => Node.Node) => {
+  const outerSegments = outer.segments
   if (outerSegments.length === 0) return node => node
+  const rootForms = Node.formsJoined(Node.SLICE_FORMS, Node.formsAlong(outer))
   // One rewriter for the whole lift: a guard, a written value and an emit may share
   // subterms, such as the key an insert reads in its guard and appends.
   return rewriteReads(
@@ -71,10 +77,7 @@ const stateRewriter = (
             segments: [head, ...outerSegments, ...path.segments.slice(1)],
             ast: path.ast,
             ...(path.set === undefined ? {} : { set: path.set }),
-            // The outer place's positions carry no Schema; the child's keep their forms.
-            ...(path.forms === undefined
-              ? {}
-              : { forms: Node.formsInserted(path, 1, outerSegments.length) }),
+            ...Node.placedForms(rootForms, Node.formsAlong(path), 1),
           })
         : path
     },
@@ -183,7 +186,7 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServ
   assertLiftablePath(path)
   const transition = authentic(child)
   const projected = new WeakMap<object, unknown>()
-  const move = stateRewriter(path.segments, projected)
+  const move = stateRewriter(path.node, projected)
   const parts = {
     stateSchema: Option.orElse(Option.fromUndefinedOr(options?.state), () =>
       // cast: a path from `Path.from(schema)` reads `Outer` from that Schema's root, so its Type is `Outer`
@@ -214,10 +217,7 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServ
                 Node.Path({
                   segments: ['state', ...path.segments],
                   ast: path.ast,
-                  // `state` carries no Schema; the place's positions keep their forms.
-                  ...(path.node.forms === undefined
-                    ? {}
-                    : { forms: Node.formsInserted(path.node, 0, 1) }),
+                  ...Node.placedForms(Node.SLICE_FORMS, Node.formsAlong(path.node)),
                 }),
               ],
             }),
@@ -238,7 +238,7 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServ
       when: Option.map(entry.when, move),
     })),
     ensures: Option.map(transition.ensures, post => {
-      const movePost = stateRewriter(path.segments, projected, POST_ROOTS)
+      const movePost = stateRewriter(path.node, projected, POST_ROOTS)
       return wrap<TransitionPostEnv<Outer, Input, Supplied>, boolean | null>(movePost(post.node))
     }),
   }

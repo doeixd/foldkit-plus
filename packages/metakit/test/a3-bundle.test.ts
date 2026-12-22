@@ -670,7 +670,12 @@ describe('the artifact codec applies the build label checks (K27)', () => {
     const match = (label: string) => ({
       codecVersion: Artifact.CODEC_VERSION,
       nodes: [
-        { _tag: 'Path', segments: ['s'], read: { _tag: 'String', checks: [] } },
+        {
+          _tag: 'Path',
+          segments: ['s'],
+          read: { _tag: 'String', checks: [] },
+          forms: ['storage', 'exact'],
+        },
         { _tag: 'Lit', value: 1 },
         { _tag: 'Lit', value: 0 },
         { _tag: 'Match', on: 0, cases: [[label, 1]], otherwise: 2 },

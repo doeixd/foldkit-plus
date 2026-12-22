@@ -199,8 +199,8 @@ export const migration = <From, To, Supplied>(
       const paramsSchema = Schema.Struct(paramsFields)
       const fit = resultFit(
         paramsSchema,
-        [Node.prefix(m.when.node, ['params'])],
-        Node.prefix(m.transform.node, ['params']),
+        [Node.inSlice(m.when.node, ['params'])],
+        Node.inSlice(m.transform.node, ['params']),
         toRebuilt,
       )
       ResultFit.$match(fit, {

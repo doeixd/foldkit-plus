@@ -1840,6 +1840,8 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `RowsFold` | type |
 | `RowsOver` | const, type |
 | `RowsReader` | interface |
+| `SLICE_FORMS` | const |
+| `SliceAt` | type |
 | `ValueKind` | type |
 | `View` | interface |
 | `apply` | const |
@@ -1852,11 +1854,12 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `foreignAllowlist` | const |
 | `foreignName` | const |
 | `foreignTable` | const |
-| `formsInserted` | const |
+| `formsAlong` | const |
 | `formsJoined` | const |
 | `held` | const |
 | `holdsNul` | const |
 | `illTyped` | const |
+| `inSlice` | const |
 | `isForeign` | const |
 | `isForeignAllowed` | const |
 | `isRefusal` | const |
@@ -1867,6 +1870,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `notes` | const |
 | `outsideRoots` | const |
 | `ownerOf` | const |
+| `placedForms` | const |
 | `prefix` | const |
 | `refusedForEquality` | const |
 | `relatedSegment` | const |
@@ -2075,6 +2079,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `SetListInfo` | interface |
 | `StatePath` | type |
 | `accessor` | const |
+| `child` | const |
 | `compose` | function |
 | `declaredFields` | const |
 | `field` | const |

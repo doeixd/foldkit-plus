@@ -135,7 +135,7 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: '    formsAlong(path.node).at(-1),',
+        find: '    Node.formsAlong(path.node).at(-1),',
         replace: '    undefined,',
       },
     ],
@@ -168,7 +168,7 @@ export default [
     edits: [
       {
         file: '../src/nodePaths.ts',
-        find: '            ...forms,\n',
+        find: '        ...forms,\n',
         replace: '',
       },
     ],
@@ -179,8 +179,8 @@ export default [
     edits: [
       {
         file: '../src/readFormsJoin.ts',
-        find: "place === 'storage' ? inner[0]! : place",
-        replace: 'inner[0]!',
+        find: "place === 'storage' ? inner[from]! : place",
+        replace: 'inner[from]!',
       },
     ],
     tests: ['packages/metakit/test/item67-read.test.ts'],
@@ -191,7 +191,8 @@ export default [
       {
         file: '../src/exprRules.ts',
         find: 'Node.prefix(ann[REFINEMENT_ANNOTATION_KEY] as Node.Node, at, place)',
-        replace: 'Node.prefix(ann[REFINEMENT_ANNOTATION_KEY] as Node.Node, at)',
+        replace:
+          'Node.prefix(ann[REFINEMENT_ANNOTATION_KEY] as Node.Node, at, Node.formsAlong({ segments: at }))',
       },
     ],
     tests: ['packages/metakit/test/item67-read.test.ts'],
@@ -212,8 +213,8 @@ export default [
     edits: [
       {
         file: '../src/exprTerms.ts',
-        find: 'Node.prefix(nodeOf(expr), path.segments, nodeOf(path).forms)',
-        replace: 'Node.prefix(nodeOf(expr), path.segments)',
+        find: 'Node.formsAlong(nodeOf(path))',
+        replace: 'Node.formsAlong({ segments: path.segments })',
       },
     ],
     tests: ['packages/metakit/test/item67-read.test.ts'],
@@ -223,11 +224,33 @@ export default [
     edits: [
       {
         file: '../src/transitionLift.ts',
-        find: '              : { forms: Node.formsInserted(path, 1, outerSegments.length) }),',
-        replace: '              : {}),',
+        find: '            ...Node.placedForms(rootForms, Node.formsAlong(path), 1),\n',
+        replace: '',
       },
     ],
     tests: ['packages/metakit/test/item67-read.test.ts'],
+  },
+  {
+    name: 'a lift says storage for the place its caller has a Schema for',
+    edits: [
+      {
+        file: '../src/transitionLift.ts',
+        find: 'Node.formsJoined(Node.SLICE_FORMS, Node.formsAlong(outer))',
+        replace: "Node.formsAlong({ segments: ['state', ...outerSegments] })",
+      },
+    ],
+    tests: ['packages/metakit/test/artifact-claims.test.ts'],
+  },
+  {
+    name: "a child's input placed under `input` says storage for the struct that holds it",
+    edits: [
+      {
+        file: '../src/machineEachRewrite.ts',
+        find: "['storage', 'exact', 'storage']",
+        replace: "['storage', 'storage', 'storage']",
+      },
+    ],
+    tests: ['packages/metakit/test/each-nested-keys.test.ts'],
   },
   {
     name: 'a kept countDistinct refuses for a value before the predicate that decides the row (#798)',

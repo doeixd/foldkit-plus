@@ -5,17 +5,18 @@ import { readHeldPath } from './nodeText.js'
 import { isPlainObject } from './plain.js'
 import {
   Call,
-  formsJoined,
   If,
   Match,
   Opaque,
   Path,
   $match,
+  formsAlong,
   mapRows,
   type HeldRead,
   type Node,
   type PathNode,
 } from './nodeTree.js'
+import { placedForms, SLICE_FORMS } from './readFormsJoin.js'
 
 /**
  * The printer's view of a node, handed to a `Note` by `Expr.show`: the
@@ -103,22 +104,6 @@ export const rewriteReads = (
   return visit
 }
 
-const allStorage = (count: number): ReadonlyArray<HeldRead> =>
-  Array.from({ length: count }, (): HeldRead => 'storage')
-
-/** The forms of `path` read from the place `outer` (`inserted + 1` long) reaches; none where every position is storage. */
-const formsPrefixed = (
-  path: PathNode,
-  inserted: number,
-  outer: ReadonlyArray<HeldRead> | undefined,
-): { readonly forms?: ReadonlyArray<HeldRead> } => {
-  const forms = formsJoined(
-    outer ?? allStorage(inserted + 1),
-    path.forms ?? allStorage(path.segments.length + 1),
-  )
-  return forms.every(form => form === 'storage') ? {} : { forms }
-}
-
 const sameForms = (
   a: ReadonlyArray<HeldRead> | undefined,
   b: ReadonlyArray<HeldRead> | undefined,
@@ -129,46 +114,53 @@ const sameForms = (
 /**
  * Prefix every read of the environment (and `Opaque` read/env) inside `node` with `segments`.
  * `outer` is how a read takes each position `segments` reach, the environment first and the
- * place `node`'s environment is read at last (a path to it carries them); where it is not
- * given they carry no Schema, so the place is read as `node`'s own paths read their
- * environment (`formsJoined`). A subterm `node` shares is shared in the result, and a
- * term the prefix changes nothing in is the term itself, so a refusal still names the node
- * its author holds.
+ * place `node`'s environment is read at last (`formsAlong` of a path to it); where it says
+ * storage no Schema describes the place, which is then read as `node`'s own paths read their
+ * environment (`placedForms`). A term over one slice goes through `inSlice`. A subterm
+ * `node` shares is shared in the result, and a term the prefix changes nothing in is the
+ * term itself, so a refusal still names the node its author holds.
  */
 export const prefix = (
   node: Node,
   segments: ReadonlyArray<string>,
-  outer?: ReadonlyArray<HeldRead>,
+  outer: ReadonlyArray<HeldRead>,
 ): Node =>
-  segments.length === 0 && outer === undefined
-    ? node
-    : rewriteReads(
-        path => {
-          const forms = formsPrefixed(path, segments.length, outer)
-          if (segments.length === 0 && sameForms(forms.forms, path.forms)) return path
-          return Path({
-            segments: [...segments, ...path.segments],
-            ast: path.ast,
-            ...(path.set === undefined ? {} : { set: path.set }),
-            ...forms,
-            ...(path.root === undefined
-              ? {}
-              : { root: { at: [...segments, ...path.root.at], ast: path.root.ast } }),
-          })
+  rewriteReads(
+    path => {
+      const forms = placedForms(outer, formsAlong(path))
+      if (segments.length === 0 && sameForms(forms.forms, path.forms)) return path
+      return Path({
+        segments: [...segments, ...path.segments],
+        ast: path.ast,
+        ...(path.set === undefined ? {} : { set: path.set }),
+        ...forms,
+        ...(path.root === undefined
+          ? {}
+          : { root: { at: [...segments, ...path.root.at], ast: path.root.ast } }),
+      })
+    },
+    ({ name, gives, reads, run }) =>
+      Opaque({
+        name,
+        gives,
+        reads: Option.map(reads, list => list.map(s => [...segments, ...s])),
+        run: (env, foreign, evaluate) => {
+          const sub = readHeldPath(env, segments)
+          return sub === null || isRefusal(sub) ? sub : run(keepSlots(env, sub), foreign, evaluate)
         },
-        ({ name, gives, reads, run }) =>
-          Opaque({
-            name,
-            gives,
-            reads: Option.map(reads, list => list.map(s => [...segments, ...s])),
-            run: (env, foreign, evaluate) => {
-              const sub = readHeldPath(env, segments)
-              return sub === null || isRefusal(sub)
-                ? sub
-                : run(keepSlots(env, sub), foreign, evaluate)
-            },
-          }),
-      )(node)
+      }),
+  )(node)
+
+/**
+ * Where a Schema's value stands in an environment: it is the environment, or one named
+ * slice of it (`state`, `input`). Nothing deeper: what lies on the way to a deeper place
+ * has a Schema, whose forms `prefix` asks for.
+ */
+export type SliceAt = readonly [] | readonly [slice: string]
+
+/** `node`, a term over the value at `at`, as a term over the environment that holds it there. */
+export const inSlice = (node: Node, at: SliceAt): Node =>
+  at.length === 0 ? node : prefix(node, at, SLICE_FORMS)
 
 /** `sub` holding the elements `env` holds under binders' slots, which a prefix must not drop. */
 const keepSlots = (env: unknown, sub: unknown): unknown => {

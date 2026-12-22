@@ -252,9 +252,9 @@ export default [
     edits: [
       {
         file: '../../packages/metakit/src/pathSchema.ts',
-        find: "import { append, optionShape, presentMembers } from './absenceShape.js'",
+        find: "import { formsOf } from './absenceShape.js'",
         replace:
-          "import { append, optionShape, presentMembers } from './absenceShape.js'\nimport { setDeclaration as eagerSet } from './setHeld.js'\nconsole.log(eagerSet)",
+          "import { formsOf } from './absenceShape.js'\nimport { setDeclaration as eagerSet } from './setHeld.js'\nconsole.log(eagerSet)",
       },
     ],
     tests,

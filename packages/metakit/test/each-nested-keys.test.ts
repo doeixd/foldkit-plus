@@ -6,12 +6,14 @@
  * inner `Machine.each` or the child's own input), the child's input moves
  * under `input` beside the key, so neither key overwrites the other.
  */
-import { Result, Schema } from 'effect'
+import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as Keyed from '../src/keyed.js'
 import * as Machine from '../src/machine.js'
+import * as Node from '../src/node.js'
 import * as Arr from '../src/ops/arr.js'
 import * as Num from '../src/ops/num.js'
+import * as Opt from '../src/ops/opt.js'
 import * as Path from '../src/path.js'
 import * as Transition from '../src/transition.js'
 
@@ -135,5 +137,44 @@ describe('nested placements whose keys share a name', () => {
     const mid = { id: 'o', items: Keyed.make(Items, [{ id: 'p', qty: 1, label: '' }]) }
     const stepped = Result.getOrThrow(Transition.step(once, mid, { id: 'p', by: 4 }))
     expect(Keyed.toArray(stepped.state.items)).toEqual([{ id: 'p', qty: 5, label: '' }])
+  })
+})
+
+describe("a child's input placed under `input` holds an Option", () => {
+  const Row = Schema.Struct({ id: Schema.String, by: Schema.Int })
+  const Rows = Arr.keyed(Row, each => each.id)
+  const Input = Schema.Struct({ id: Schema.String, by: Schema.Option(Schema.Int) })
+  const Put = Transition.make({
+    state: Row,
+    input: Input,
+    when: ({ input }) => Opt.isSome(input.by),
+    apply: ({ state, input }) => [Transition.set(state.by, Opt.getOrElse(input.by, 0))],
+  })
+  const List = Schema.Struct({ rows: Rows })
+  const row = Machine.make({ state: Row, transitions: { Put } })
+  const placedPut = Machine.each(Path.from(List).rows, row).transitions.Put
+
+  it('is read as the placed input Schema declares each position', () => {
+    const Placed = Schema.Struct({ id: Schema.String, input: Input })
+    const own = Node.inSlice(Path.from(Placed).input.by.node, ['input'])
+    const reads: Array<Node.PathNode> = []
+    Node.mapPaths(placedPut.when.node, path => {
+      if (path.segments.join('.') === 'input.input.by') reads.push(path)
+      return path
+    })
+    expect(reads).not.toEqual([])
+    for (const { forms } of reads) {
+      expect(forms).toEqual(['storage', 'exact', 'exact', 'option'])
+      expect(Node.$is('Path')(own) ? own.forms : undefined).toEqual(forms)
+    }
+  })
+
+  it('writes what the Option holds, and is refused where it holds nothing', () => {
+    const state = () => ({ rows: Keyed.make(Rows, [{ id: 'a', by: 0 }]) })
+    const run = (by: Option.Option<number>) =>
+      Transition.run(placedPut, state(), { id: 'a', input: { id: 'other', by } })
+    const stepped = Result.getOrThrow(run(Option.some(4)))
+    expect(Keyed.toArray(stepped.rows)).toEqual([{ id: 'a', by: 4 }])
+    expect(Result.isFailure(run(Option.none()))).toBe(true)
   })
 })

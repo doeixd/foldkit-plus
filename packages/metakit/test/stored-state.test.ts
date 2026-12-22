@@ -180,7 +180,7 @@ describe('a node that gives a stored state', () => {
   })
 
   it.each([
-    ['put under a place', () => Node.prefix(stored, ['at'])],
+    ['put under a place', () => Node.inSlice(stored, ['at'])],
     ['mapped', () => Node.mapPaths(stored, path => path)],
   ])('gives one still when %s', (_, rewritten) => {
     expect(rewritten()).toMatchObject({ gives: 'state' })

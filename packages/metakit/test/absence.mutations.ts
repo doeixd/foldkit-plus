@@ -136,7 +136,7 @@ export default [
     edits: [
       {
         file: '../src/absenceShape.ts',
-        find: '      if (admitsNullOrUndefined(opt.value)) isNullableOption = true',
+        find: '    if (admitsNullOrUndefined(opt.value)) isNullableOption = true',
         replace: '      // dropped',
       },
     ],
@@ -147,7 +147,7 @@ export default [
     edits: [
       {
         file: '../src/absenceShape.ts',
-        find: '      if (containsOption(opt.value)) isNestedOption = true',
+        find: '    if (containsOption(opt.value)) isNestedOption = true',
         replace: '      // dropped',
       },
     ],

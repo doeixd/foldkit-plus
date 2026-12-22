@@ -6,12 +6,16 @@ import {
   caseNarrowings,
   checkCalls,
   checkForms,
+  FROM_SLICES,
+  FROM_VALUE,
   choosePathClaim,
   codecVersionError,
   narrowedRead,
   narrowingProjector,
   pathCandidates,
+  UNDESCRIBED,
   type Narrowing,
+  type Start,
 } from './artifactClaims.js'
 import {
   boundStrings,
@@ -25,7 +29,7 @@ import * as Node from './node.js'
 import type { Top as OperationTop } from './operation.js'
 import { wrap } from './ops/core.js'
 import { folds } from './ops/folds.js'
-import { format as formatPath, readerAst, type EnvOf, type Expr } from './path.js'
+import { format as formatPath, type EnvOf, type Expr } from './path.js'
 import type {
   DecodeBaseOptions,
   DecodeEnvOptions,
@@ -94,6 +98,7 @@ const decodeAgainstRoot = <Env, A>(
   raw: unknown,
   rootAst: SchemaAST.AST,
   resolveRootSegment: (segments: ReadonlyArray<string>) => Option.Option<SchemaAST.AST>,
+  start: Start,
   options: DecodeBaseOptions<Schema.Top>,
 ): Effect.Effect<Expr<Env, A>, ArtifactError> =>
   Effect.gen(function* () {
@@ -441,7 +446,7 @@ const decodeAgainstRoot = <Env, A>(
         // The read the case around it narrows the path to, or the whole one: whichever the artifact carries.
         Path: ({ segments, bound: distance, read, forms: carried }) =>
           Effect.gen(function* () {
-            const { binder, wide, raw } = yield* resolvePath(segments, distance, scope.bound)
+            const { binder, raw } = yield* resolvePath(segments, distance, scope.bound)
             const formed = yield* formsOf(segments, carried)
             const parts = {
               ...(binder === undefined ? {} : { bound: binder }),
@@ -452,18 +457,18 @@ const decodeAgainstRoot = <Env, A>(
             // Schema (or inside a fold whose element has no Schema) unless `allowUntypedReads` is set;
             // when permitted, it reads every position as storage and carries no Schema here either.
             if (read === null) {
-              yield* checkForms(formed, segments.length + 1, () => [], at).pipe(
+              yield* checkForms(formed, segments.length + 1, () => UNDESCRIBED, at).pipe(
                 Effect.catchTag('ArtifactClaimError', error => claimLater(error, undefined)),
               )
               if (
-                (Option.isSome(wide) || distance !== undefined) &&
+                (Option.isSome(raw) || distance !== undefined) &&
                 options.allowUntypedReads !== true
               ) {
                 return yield* claimLater(
                   new ArtifactClaimError({
                     fact: 'read',
                     at,
-                    detail: Option.isSome(wide)
+                    detail: Option.isSome(raw)
                       ? `path "${at}" carries a null read interface where the receiver resolves a Schema`
                       : `path "${at}" reads a fold element with no Schema; pass allowUntypedReads: true or supply the fold's Schema`,
                   }),
@@ -471,11 +476,16 @@ const decodeAgainstRoot = <Env, A>(
                 )
               }
               const path = Node.Path({ segments: [...segments], ast: Option.none(), ...parts })
-              receiverReads.set(path, wide)
+              receiverReads.set(path, raw)
               return path
             }
-            const candidates = pathCandidates(scope.narrowed, binder, segments, raw, prefix =>
-              declaredAt(prefix, distance, scope.bound),
+            const candidates = pathCandidates(
+              scope.narrowed,
+              binder,
+              segments,
+              raw,
+              prefix => declaredAt(prefix, distance, scope.bound),
+              start,
             )
             const wideCandidate = candidates[candidates.length - 1]!
             const matched = yield* choosePathClaim(
@@ -559,9 +569,9 @@ const decodeAgainstRoot = <Env, A>(
     ): Effect.Effect<ReadonlyMap<string, Narrowing>, ArtifactDecodeError> => {
       if (on._tag !== 'Path' || on.segments.length === 0) return Effect.succeed(new Map())
       const prefix = on.segments.slice(0, -1)
-      return Effect.map(resolvePath(prefix, on.bound, scope.bound), ({ binder, wide }) => {
+      return Effect.map(resolvePath(prefix, on.bound, scope.bound), ({ binder, raw }) => {
         const narrowed = narrowedRead(scope.narrowed, binder, prefix)
-        return caseNarrowings(binder, on.segments, Option.isSome(narrowed) ? narrowed : wide)
+        return caseNarrowings(binder, on.segments, Option.isSome(narrowed) ? narrowed : raw)
       })
     }
 
@@ -598,7 +608,7 @@ const decodeAgainstRoot = <Env, A>(
 
     /**
      * The fold `segments` reads from (none: the root) and its Schema there, before any case
-     * narrows it: as a path built from it reads it (`wide`), and as declared (`raw`).
+     * narrows it: as declared (`raw`).
      */
     const resolvePath = (
       segments: ReadonlyArray<string>,
@@ -607,7 +617,6 @@ const decodeAgainstRoot = <Env, A>(
     ): Effect.Effect<
       {
         readonly binder: Node.Binder | undefined
-        readonly wide: Option.Option<SchemaAST.AST>
         readonly raw: Option.Option<SchemaAST.AST>
       },
       ArtifactDecodeError
@@ -615,7 +624,6 @@ const decodeAgainstRoot = <Env, A>(
       Effect.gen(function* () {
         const found = (binder: Node.Binder | undefined, raw: Option.Option<SchemaAST.AST>) => ({
           binder,
-          wide: Option.map(raw, readerAst),
           raw,
         })
         if (distance !== undefined) {
@@ -867,6 +875,7 @@ export const decodeExpr = <
       const sliceSchema = options.env[slice]!
       return resolveRawSegments(sliceSchema.ast, segments.slice(1))
     },
+    FROM_SLICES,
     options,
   )
 }
@@ -874,6 +883,8 @@ export const decodeExpr = <
 /**
  * Decode and validate a wire artifact into a typed `Expr<S['Type'], R['Type']>`
  * over a single `Schema`, with the checks `decodeExpr` makes.
+ * A term of a transition starts in a record of slices (`state`, `input`): decode
+ * that with `decodeExpr`.
  */
 export const decodeForSchema = <S extends Schema.Top, R extends Schema.Top>(
   raw: unknown,
@@ -883,5 +894,6 @@ export const decodeForSchema = <S extends Schema.Top, R extends Schema.Top>(
     raw,
     options.schema.ast,
     segments => resolveRawSegments(options.schema.ast, segments),
+    FROM_VALUE,
     options,
   )

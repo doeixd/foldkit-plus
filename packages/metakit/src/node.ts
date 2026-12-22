@@ -69,8 +69,7 @@ export {
   binder,
   element,
   escaped,
-  formsInserted,
-  formsJoined,
+  formsAlong,
   held,
   mapRows,
   relatedSegment,
@@ -82,6 +81,7 @@ export {
   unknownFold,
   withEach,
 } from './nodeTree.js'
+export { formsJoined, placedForms, SLICE_FORMS } from './readFormsJoin.js'
 export type {
   Binder,
   Evaluate,
@@ -100,6 +100,7 @@ export { outsideRoots, unbound } from './nodeReads.js'
 export { key, keyWithin } from './nodeKey.js'
 export {
   foldScopes,
+  inSlice,
   mapPaths,
   notes,
   prefix,
@@ -107,4 +108,5 @@ export {
   substitutePaths,
   type NodePrinter,
   type Note,
+  type SliceAt,
 } from './nodePaths.js'

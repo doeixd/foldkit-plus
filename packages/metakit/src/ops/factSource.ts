@@ -129,7 +129,7 @@ export interface FactSource<in Env = never> {
   readonly narrow?: (node: Node.Node, truth: boolean) => FactSource<Env>
   /** Optional: extend this fact source with an additional Schema slice; returns `undefined` on slice prefix collision. */
   readonly withSlice?: (
-    at: ReadonlyArray<string>,
+    at: readonly [slice: string],
     schema: Schema.Top,
   ) => FactSource<Env> | undefined
 }

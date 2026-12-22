@@ -53,8 +53,8 @@ export default [
     edits: [
       {
         file: src('artifactKinds.ts'),
-        find: 'const ast = readerAst(unwrapSuspend(declared))',
-        replace: 'const ast = unwrapSuspend(declared)',
+        find: 'const ast = readerAst(opened)',
+        replace: 'const ast = opened',
       },
     ],
     tests: [test],

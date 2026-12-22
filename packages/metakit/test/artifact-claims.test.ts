@@ -3,13 +3,16 @@
  * Schema interface, a transition's input and supplied interfaces, a foreign
  * call's meaning) are checked against the receiver's Schemas and registry.
  */
-import { Effect, Result, Schema } from 'effect'
+import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Bool, Eq, Expr, Num, Transition } from '../src/index.js'
+import { Arr, Bool, Eq, Expr, Node, Num, Opt, Path, Transition } from '../src/index.js'
 import * as Artifact from '../src/artifact.js'
 import { tableHashes } from '../src/artifactEntry.js'
+import { fingerprintOf } from '../src/bundle.js'
+import { formAt } from '../src/heldRead.js'
 import * as Language from '../src/language.js'
 import * as Operation from '../src/operation.js'
+import { referenceOutcome } from './support/holdLaw.js'
 
 const failure = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(Effect.flip(effect))
 
@@ -164,6 +167,38 @@ describe('a read a Match case narrows', () => {
     )
   })
 
+  it('reads the place it narrows as that place is stored, which is not the variant’s to say', async () => {
+    const plain = await Effect.runPromise(
+      Artifact.encodeExpr(
+        Expr.in({ msg: Message }, ({ msg }) =>
+          Expr.matchTags(msg, { Set: set => Opt.isSome(set) }, false),
+        ),
+      ),
+    )
+    const heldEnv = { msg: Schema.Option(Message) }
+    const wire = await Effect.runPromise(
+      Artifact.encodeExpr(
+        Expr.in(heldEnv, ({ msg }) => Expr.matchTags(msg, { Set: set => Opt.isSome(set) }, false)),
+      ),
+    )
+    // Known (item 80): the tag's own path is written as nullable here, which the decoder refuses.
+    const tag = plain.nodes.find(
+      entry => entry._tag === 'Path' && entry.segments.join('.') === 'msg._tag',
+    )
+    const nodes = withRead(wire.nodes, ['msg', '_tag'], tag?._tag === 'Path' && tag.read)
+    const read = (form: Node.HeldRead) =>
+      Artifact.decodeExpr(
+        { ...wire, nodes: withEndForm(nodes, ['msg'], form) },
+        { env: heldEnv, result: Schema.Boolean },
+      )
+    await Effect.runPromise(read('option'))
+    expect(await failure(read('exact'))).toMatchObject({
+      fact: 'read',
+      at: 'msg',
+      detail: expect.stringContaining('where the receiver reads option'),
+    })
+  })
+
   it('refuses a narrowed interface claimed for a path no case narrows', async () => {
     // `n` reads `Schema.Int`, the interface of `Set`'s `count`; moved to `msg.count` outside any
     // case, it claims the variant's field where the receiver reads `count` of every message. Its
@@ -267,6 +302,283 @@ describe('a decoded bundle is refused where a carried interface is not the recei
       _tag: 'ArtifactClaimError',
       fact: 'read',
       at: '$.input',
+    })
+  })
+})
+
+// `mark` is a plain struct that is spelled as an empty Option, and its Schema declares none.
+const Marked = Schema.Struct({ count: Schema.Int, mark: Schema.TaggedStruct('None', {}) })
+const Empty = Schema.Struct({})
+const markedOptions = {
+  env: { state: Marked, input: Empty, supplied: Empty },
+  profile: Language.safeIntK3,
+}
+const markedReads = Expr.in({ state: Marked }, ({ state }) =>
+  Bool.and(Eq.is(state.mark._tag, 'None'), Eq.is(state.count, 0)),
+)
+// The same reads from a value that holds `state` as a field, not from a record of slices.
+const Holder = Schema.Struct({ state: Marked })
+const heldReads = Bool.and(
+  Eq.is(Path.from(Holder).state.mark._tag, 'None'),
+  Eq.is(Path.from(Holder).state.count, 0),
+)
+const markedStep = Transition.make({
+  state: Marked,
+  input: Empty,
+  when: ({ state }) => Eq.is(state.mark._tag, 'None'),
+  apply: ({ state }) => [Transition.set(state.count, Num.add(state.count, 1))],
+})
+
+type Entries = Artifact.PortableArtifact['nodes']
+/** Each reader of a carried form, given `entries` changed by `edit` and hashed again. */
+interface FormReader {
+  readonly reader: string
+  readonly decode: (edit: (entries: Entries) => Entries) => Promise<Effect.Effect<unknown, unknown>>
+}
+const formReaders: ReadonlyArray<FormReader> = [
+  {
+    reader: 'decodeExpr',
+    decode: async (edit: (entries: Entries) => Entries) => {
+      const wire = await Effect.runPromise(Artifact.encodeExpr(markedReads))
+      return Artifact.decodeExpr(
+        { ...wire, nodes: edit(wire.nodes) },
+        { env: { state: Marked }, result: Schema.Boolean },
+      )
+    },
+  },
+  {
+    reader: 'decodeForSchema',
+    decode: async (edit: (entries: Entries) => Entries) => {
+      const wire = await Effect.runPromise(Artifact.encodeExpr(heldReads))
+      return Artifact.decodeForSchema(
+        { ...wire, nodes: edit(wire.nodes) },
+        { schema: Holder, result: Schema.Boolean },
+      )
+    },
+  },
+  ...[
+    {
+      reader: 'decodeBundle',
+      ask: (raw: unknown) => Effect.asVoid(Artifact.decodeBundle(raw, markedOptions)),
+    },
+    {
+      reader: 'decodeLoadable',
+      ask: (raw: unknown) => Effect.asVoid(Artifact.decodeLoadable(raw, markedOptions)),
+    },
+  ].map(({ reader, ask }) => ({
+    reader,
+    decode: async (edit: (entries: Entries) => Entries) => {
+      const bundle = await Effect.runPromise(
+        Artifact.encodeTransitionBundle(markedStep, markedOptions),
+      )
+      const changed = { ...bundle, nodes: edit(bundle.nodes) }
+      const fingerprint = await Effect.runPromise(fingerprintOf(changed))
+      return ask({ ...changed, fingerprint })
+    },
+  })),
+]
+
+/** `entries` with every path through `segments` read as `form` at the end of it. */
+const readAs =
+  (segments: ReadonlyArray<string>, form: Node.HeldRead) =>
+  (entries: Entries): Entries =>
+    entries.map(entry =>
+      entry._tag === 'Path' && segments.every((name, at) => entry.segments[at] === name)
+        ? {
+            ...entry,
+            forms: Array.from({ length: entry.segments.length + 1 }, (_, at) =>
+              at === segments.length ? form : formAt(entry.forms, at),
+            ),
+          }
+        : entry,
+    )
+
+describe("a place whose Schema declares no Option is read as the receiver's Schema says", () => {
+  for (const { reader, decode } of formReaders) {
+    it(`${reader} takes the forms as they were written`, async () => {
+      await Effect.runPromise(await decode(entries => entries))
+    })
+
+    it.each(['storage', 'option', 'value'] as const)(
+      `${reader} refuses the end of a read claimed as %s`,
+      async form => {
+        expect(await failure(await decode(readAs(['state', 'count'], form)))).toMatchObject({
+          _tag: 'ArtifactClaimError',
+          fact: 'read',
+          at: 'state.count',
+        })
+      },
+    )
+
+    it.each(['storage', 'option', 'value'] as const)(
+      `${reader} refuses a step on the way claimed as %s`,
+      async form => {
+        expect(await failure(await decode(readAs(['state'], form)))).toMatchObject({
+          _tag: 'ArtifactClaimError',
+          fact: 'read',
+        })
+      },
+    )
+
+    // What an artifact older than the forms holds, and one of a path foldkit-entity builds
+    // (writeTransition.ts, expr/operand.ts): a Schema at its end, and no forms.
+    it(`${reader} names the missing forms of a path that carries none`, async () => {
+      const bare = (entries: Entries): Entries =>
+        entries.map(entry => {
+          if (entry._tag !== 'Path') return entry
+          const { forms: _, ...rest } = entry
+          return rest
+        })
+      expect(await failure(await decode(bare))).toMatchObject({
+        _tag: 'ArtifactClaimError',
+        fact: 'read',
+        detail: expect.stringMatching(/^path "state\..*" carries no forms/),
+      })
+    })
+  }
+})
+
+const Items = Schema.Struct({ items: Schema.Array(Schema.Struct({ n: Schema.Int })) })
+
+describe('what a term starts in, by the decoder that is asked', () => {
+  const at = (forms: ReadonlyArray<Node.HeldRead>) => (entries: Entries) =>
+    entries.map(entry => (entry._tag === 'Path' ? { ...entry, forms } : entry))
+
+  const counted = () => Effect.runPromise(Artifact.encodeExpr(Eq.is(Path.from(Marked).count, 0)))
+
+  it('is a record of slices to decodeExpr, read as the struct of them or as storage', async () => {
+    const wire = await counted()
+    const read = (form: Node.HeldRead) =>
+      Artifact.decodeExpr(
+        { ...wire, nodes: at([form, 'exact'])(wire.nodes) },
+        { env: Marked.fields, result: Schema.Boolean },
+      )
+    for (const form of ['exact', 'storage'] as const) {
+      const decoded = await Effect.runPromise(read(form))
+      expect(referenceOutcome(decoded, marked)).toEqual({ kind: 'value', value: true })
+    }
+    for (const form of ['option', 'value'] as const) {
+      expect(await failure(read(form))).toMatchObject({ fact: 'read', at: 'count' })
+    }
+  })
+
+  // Only a step out of the record may read it as storage: not the record itself, nor an element.
+  it.each([
+    ['the whole environment', Opt.isSome(Path.make([], Option.some(Items.ast))), []],
+    [
+      'an element',
+      Expr.in(Items.fields, ({ items }) => Arr.any(items, item => Eq.is(item.n, 1))),
+      ['n'],
+    ],
+  ] as const)('is not what a read of %s starts in', async (_name, term, segments) => {
+    const wire = await Effect.runPromise(Artifact.encodeExpr(term))
+    const read = (form: Node.HeldRead) =>
+      Artifact.decodeExpr(
+        {
+          ...wire,
+          nodes: wire.nodes.map(entry =>
+            entry._tag === 'Path' && entry.segments.join() === segments.join()
+              ? { ...entry, forms: [form, ...(entry.forms ?? []).slice(1)] }
+              : entry,
+          ),
+        },
+        { env: Items.fields, result: Schema.NullOr(Schema.Boolean) },
+      )
+    await Effect.runPromise(read('exact'))
+    expect(await failure(read('storage'))).toMatchObject({
+      fact: 'read',
+      detail: expect.stringContaining('carries the form storage at position 0'),
+    })
+  })
+
+  it('is a value of its Schema to decodeForSchema, read as that says and no other way', async () => {
+    const wire = await counted()
+    const read = (form: Node.HeldRead) =>
+      Artifact.decodeForSchema(
+        { ...wire, nodes: at([form, 'exact'])(wire.nodes) },
+        { schema: Marked, result: Schema.Boolean },
+      )
+    const decoded = await Effect.runPromise(read('exact'))
+    expect(referenceOutcome(decoded, marked)).toEqual({ kind: 'value', value: true })
+    for (const form of ['option', 'value', 'storage'] as const) {
+      expect(await failure(read(form))).toMatchObject({ fact: 'read', at: 'count' })
+    }
+  })
+
+  it('is an Option where its Schema declares one', async () => {
+    const schema = Schema.Option(Marked)
+    const wire = await Effect.runPromise(Artifact.encodeExpr(Eq.is(Path.from(schema).count, 0)))
+    const read = (edit: (entries: Entries) => Entries) =>
+      Artifact.decodeForSchema(
+        { ...wire, nodes: edit(wire.nodes) },
+        { schema, result: Schema.NullOr(Schema.Boolean) },
+      )
+    await Effect.runPromise(read(entries => entries))
+    expect(await failure(read(at(['storage', 'exact'])))).toMatchObject({ fact: 'read' })
+  })
+})
+
+const One = Schema.Struct({ child: Marked })
+const Two = Schema.Struct({ outer: One })
+const Nullable = Schema.Struct({ child: Schema.NullOr(Marked) })
+const intoOne = Transition.lift(Path.from(One).child, markedStep)
+const marked = { count: 0, mark: { _tag: 'None' } } as const
+
+/** A lifted step's guard and written value, sent and read by the Schema of the larger state. */
+const heldAsSent = async <S extends Schema.Top, Env extends { readonly state: S['Type'] }>(
+  state: S,
+  step: {
+    readonly when: Expr.Expr<Env, unknown>
+    readonly writes: ReadonlyArray<{ readonly value: Expr.Expr<Env, unknown> }>
+  },
+  env: NoInfer<Env>,
+) => {
+  const parts = [
+    { term: step.when, result: Schema.Boolean, answer: true },
+    { term: step.writes[0]!.value, result: Schema.Int, answer: 1 },
+  ]
+  for (const { term, result, answer } of parts) {
+    const wire = await Effect.runPromise(Artifact.encodeExpr(term))
+    const decoded = await Effect.runPromise(Artifact.decodeExpr(wire, { env: { state }, result }))
+    expect(Node.key(decoded.node)).toBe(Node.key(term.node))
+    expect(referenceOutcome(term, env)).toEqual({ kind: 'value', value: answer })
+    expect(Expr.evaluate(decoded, { state: env.state })).toBe(answer)
+  }
+}
+const none = { input: {}, supplied: {} }
+
+describe('an expression of a lifted step says how the larger state is read', () => {
+  it('one level down', () => heldAsSent(One, intoOne, { state: { child: marked }, ...none }))
+
+  it('two levels down', () =>
+    heldAsSent(Two, Transition.lift(Path.from(Two).outer.child, markedStep), {
+      state: { outer: { child: marked } },
+      ...none,
+    }))
+
+  it('a lift of a lift', () =>
+    heldAsSent(Two, Transition.lift(Path.from(Two).outer, intoOne), {
+      state: { outer: { child: marked } },
+      ...none,
+    }))
+
+  it('a nullable place', () =>
+    heldAsSent(Nullable, Transition.lift(Path.from(Nullable).child, markedStep), {
+      state: { child: marked },
+      ...none,
+    }))
+
+  // Known (item 80): a path made with no Schema cannot say how the larger state is read.
+  it('refuses by name one lifted along a path with no Schema', async () => {
+    const step = Transition.lift(Path.of<Schema.Schema.Type<typeof One>>().child, markedStep)
+    const wire = await Effect.runPromise(Artifact.encodeExpr(step.writes[0]!.value))
+    expect(
+      await failure(Artifact.decodeExpr(wire, { env: { state: One }, result: Schema.Int })),
+    ).toMatchObject({
+      _tag: 'ArtifactClaimError',
+      fact: 'read',
+      at: 'state.child.count',
+      detail: expect.stringContaining('carries the form storage at position 1'),
     })
   })
 })

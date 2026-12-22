@@ -65,8 +65,8 @@ export default [
   mutation(
     'a node put under a place gives a term',
     'nodePaths.ts',
-    '            gives,\n',
-    "            gives: 'term',\n",
+    '        gives,\n        reads: Option.map(reads, list => list.map(s =>',
+    "        gives: 'term',\n        reads: Option.map(reads, list => list.map(s =>",
   ),
   mutation(
     'Transition.opaque reads what its body left as a term',

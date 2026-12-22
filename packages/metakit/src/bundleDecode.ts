@@ -5,6 +5,7 @@ import {
   checkMatchLabels,
   checkRead,
   choosePathClaim,
+  FROM_SLICES,
   narrowedRead,
   narrowingProjector,
   pathCandidates,
@@ -14,11 +15,10 @@ import { childrenOf } from './artifactEntry.js'
 import { resolveAstSegments, resolveRawSegments } from './artifactKinds.js'
 import {
   ArtifactDecodeError,
-  ArtifactClaimError,
+  type ArtifactClaimError,
   ArtifactLimitError,
   UnknownOperationError,
   type ArtifactEntry,
-  type PortableLiteral,
 } from './artifactSchema.js'
 import { checkArity, copyLiteral } from './artifactWire.js'
 import { coreOps, isCoreOpId } from './build.js'
@@ -175,6 +175,7 @@ const checkReads = (
           entry.segments,
           resolveRawSegments(root, entry.segments),
           prefix => resolveRawSegments(root, prefix),
+          FROM_SLICES,
         )
         return Effect.asVoid(
           choosePathClaim(entry.read, entry.forms, entry.segments.length + 1, candidates, at),
@@ -211,26 +212,6 @@ const checkReads = (
     })
   return Effect.forEach(roots, index => visit(index, []), { discard: true })
 }
-
-/**
- * Refuses unless `carried` is the interface of `ast`. The encoder always writes
- * a transition's state, input and supplied interfaces and the fingerprint covers them,
- * so `null` claims no contract here (unlike a path's `read`): it is refused.
- */
-const checkInterface = (
-  carried: PortableLiteral,
-  ast: SchemaAST.AST,
-  at: string,
-): Effect.Effect<void, ArtifactClaimError> =>
-  carried === null
-    ? Effect.fail(
-        new ArtifactClaimError({
-          fact: 'read',
-          at,
-          detail: `a transition bundle carries the interface of its ${at.slice(2)} Schema; it carries null`,
-        }),
-      )
-    : checkRead(carried, Option.some(ast), at)
 
 type Env = Readonly<Record<string, Schema.Top>>
 
@@ -336,9 +317,9 @@ const checkTransitionBundle = (
     const checked = checkParts(partsOfTransition(terms, root), profile, requiredSlots(stated, root))
     const refusals = [...checked.refusals, ...writeRefusals, ...predicateRefusals(root, terms)]
     if (refusals.length === 0) {
-      yield* checkInterface(bundle.state, state.ast, '$.state')
-      yield* checkInterface(bundle.input, input.ast, '$.input')
-      yield* checkInterface(bundle.supplied, supplied.ast, '$.supplied')
+      yield* checkRead(bundle.state, Option.some(state.ast), '$.state')
+      yield* checkRead(bundle.input, Option.some(input.ast), '$.input')
+      yield* checkRead(bundle.supplied, Option.some(supplied.ast), '$.supplied')
       yield* checkReads(bundle.nodes, rootsOf(bundle), root)
     }
     return { slots: checked.slots, refusals }

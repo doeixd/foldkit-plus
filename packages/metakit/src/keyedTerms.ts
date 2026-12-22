@@ -43,7 +43,7 @@ export const partsOf = (
         ...(value.bound === undefined ? {} : { bound: value.bound }),
         ...(value.root === undefined ? {} : { root: value.root }),
         ...(value.label === undefined ? {} : { label: value.label }),
-        ...joinedReadForms(value, [segment], Option.none()),
+        ...joinedReadForms(Node.formsAlong(value), [segment], Option.none()),
       }),
     ])
   }

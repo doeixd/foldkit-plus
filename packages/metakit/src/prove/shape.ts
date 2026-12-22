@@ -1,5 +1,4 @@
 import { Option, Schema, SchemaAST } from 'effect'
-import type { Slice } from '../abstract/check.js'
 import { absentForms, type Absent } from '../abstract/readers.js'
 import { absenceOf, type AbsenceInfo, type NullWritePolicy } from '../absence.js'
 import * as Node from '../node.js'
@@ -560,8 +559,9 @@ const readVariants = (
 const propertyOf = (member: SchemaAST.Objects, name: string): SchemaAST.AST =>
   member.propertySignatures.find(prop => prop.name === name)!.type
 
+/** What a proof knows of the places of `slices`; a struct written whole is shaped where it stands, below its slice (`transition.ts`). */
 export const shapeOf = (
-  slices: ReadonlyArray<Slice>,
+  slices: ReadonlyArray<readonly [under: ReadonlyArray<string>, schema: Schema.Top]>,
   perRow: ReadonlySet<string> = new Set(),
 ): Shape => {
   const shape: Shape = { paths: new Map(), absences: new Map(), variants: [], perRow }

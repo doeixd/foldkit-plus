@@ -184,6 +184,7 @@ export const keptByKeys = (
   )
     return Option.none()
   const binder = patch.binder
+  const rowForms: ReadonlyArray<Node.HeldRead> = [...Node.formsAlong(patch.over.list), 'storage']
   const named = Option.getOrUndefined(keysOf(patch.where.value, binder, keyField))
   if (named === undefined) return Option.none()
   const keys = named.filter(
@@ -221,10 +222,8 @@ export const keptByKeys = (
             ? Node.Path({
                 segments: [...segments, `#${at}`, read],
                 ast: path.ast,
-                // The list's place carries no Schema; the row's read keeps its forms.
-                ...(path.forms === undefined
-                  ? {}
-                  : { forms: Node.formsInserted(path, 0, segments.length + 1) }),
+                // The list is read as the patch reads it, and the row and its field as this read does.
+                ...Node.placedForms(rowForms, Node.formsAlong(path)),
               })
             : undefined
         },

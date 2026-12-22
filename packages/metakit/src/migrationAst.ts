@@ -277,7 +277,7 @@ const projectNode = (expr: Node.Node, rest: ReadonlyArray<string>): Node.Node =>
         segments: [...path.segments, ...rest],
         ast,
         ...(path.bound === undefined ? {} : { bound: path.bound }),
-        ...joinedReadForms(path, rest, ast),
+        ...joinedReadForms(Node.formsAlong(path), rest, ast),
       })
     },
     Lit: ({ value }) =>

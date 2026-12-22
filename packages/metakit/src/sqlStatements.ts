@@ -560,7 +560,7 @@ const columnOf = (
             Node.Path({
               segments: [...path.segments, ...rest],
               ast: Option.none(),
-              ...joinedReadForms(path, rest, Option.none()),
+              ...joinedReadForms(Node.formsAlong(path), rest, Option.none()),
             }),
           )
         : Result.fail(
@@ -1516,6 +1516,7 @@ const writtenScreenOver = (
     conditions.push(...each.success.conditions)
     pieces.push(...each.success.pieces)
   }
+  const prefixForms = Node.formsAlong(options.rowPrefix.node)
   for (const rule of rules) {
     if (written.some(column => same(column.at, rule.at))) continue
     let reads = false
@@ -1533,8 +1534,7 @@ const writtenScreenOver = (
         segments: [...prefix, ...path.segments],
         ast: path.ast,
         ...(path.set === undefined ? {} : { set: path.set }),
-        // The prefix carries no Schema; the rule's positions keep their forms.
-        ...(path.forms === undefined ? {} : { forms: Node.formsInserted(path, 0, prefix.length) }),
+        ...Node.placedForms(prefixForms, Node.formsAlong(path)),
       })
     })
     if (Option.isSome(through)) return declined(through.value, 'a rule that reads past it')

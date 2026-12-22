@@ -5,14 +5,21 @@ import { optionInner, readerAst } from './path.js'
 import { ARRAY_INDEX } from './pathStore.js'
 import { unwrapSuspend } from './schemaAdmits.js'
 
-const unwrapNullable = (declared: SchemaAST.AST): SchemaAST.AST => {
+const unwrapNullable = (
+  declared: SchemaAST.AST,
+  passed: ReadonlySet<SchemaAST.AST> = new Set(),
+): SchemaAST.AST => {
+  const opened = unwrapSuspend(declared)
+  // A Schema that holds itself is what it is where it is met again.
+  if (passed.has(opened)) return opened
+  const seen = new Set([...passed, opened])
   // A keyed list is read as the list of its rows, as a path to it reads it.
-  const ast = readerAst(unwrapSuspend(declared))
+  const ast = readerAst(opened)
   const opt = optionInner(ast)
-  if (Option.isSome(opt)) return unwrapNullable(opt.value)
+  if (Option.isSome(opt)) return unwrapNullable(opt.value, seen)
   if (!SchemaAST.isUnion(ast)) return ast
   const nonNull = ast.types.filter(t => !SchemaAST.isNull(t) && !SchemaAST.isUndefined(t))
-  return nonNull.length === 1 ? unwrapNullable(nonNull[0]!) : ast
+  return nonNull.length === 1 ? unwrapNullable(nonNull[0]!, seen) : ast
 }
 
 /**
@@ -23,36 +30,12 @@ const unwrapNullable = (declared: SchemaAST.AST): SchemaAST.AST => {
  * one, as a path built from the union reads it, and nullable where a member
  * lacks the field).
  */
-const openSuspend = (ast: SchemaAST.AST): SchemaAST.AST => {
-  // Keep a checked Suspend intact so wrapper refinements attached to it are not dropped.
-  if (SchemaAST.isSuspend(ast) && (ast.checks ?? []).length > 0) return ast
-  const at = unwrapSuspend(ast)
-  if (!SchemaAST.isUnion(at)) return at
-  let changed = false
-  const types = at.types.map(member => {
-    const next = openSuspend(member)
-    if (next !== member) changed = true
-    return next
-  })
-  return changed
-    ? new SchemaAST.Union(
-        types,
-        at.options,
-        at.annotations,
-        at.checks,
-        at.encoding,
-        at.context,
-        at.encodingChecks,
-      )
-    : at
-}
-
 export const resolveRawSegments = (
   root: SchemaAST.AST,
   segments: ReadonlyArray<string>,
 ): Option.Option<SchemaAST.AST> => {
   const [segment, ...rest] = segments
-  if (segment === undefined) return Option.some(openSuspend(root))
+  if (segment === undefined) return Option.some(root)
   const unwrapped = unwrapNullable(root)
   if (SchemaAST.isObjects(unwrapped)) {
     const prop = unwrapped.propertySignatures.find(p => p.name === segment)

@@ -6,7 +6,7 @@ import * as Path from '../path.js'
 import * as Verdict from '../verdict.js'
 
 /** A schema of the environment, and the path it sits under: `[]` for the whole of it. */
-export type Slice = readonly [under: ReadonlyArray<string>, schema: Schema.Top]
+export type Slice = readonly [under: Node.SliceAt, schema: Schema.Top]
 
 /** Whether the number at `segments` may be NaN or absent, or null where `compared`. */
 const unordered = (
@@ -85,7 +85,7 @@ const unorderedRead = (
   }
   for (const [under, schema] of slices)
     for (const refinement of Expr.refinementsOf(schema))
-      visit(Node.prefix(refinement.node, under), false)
+      visit(Node.inSlice(refinement.node, under), false)
   for (const node of nodes) visit(node, false)
   return Option.map(found, path =>
     Verdict.Unknown(

@@ -8,6 +8,9 @@ import { handedAsHeld } from './handedOver.js'
 import { childInputNodeOf, childInputOf, placedRead, stripKey } from './machineEachInput.js'
 import * as Node from './node.js'
 
+/** How `input.input` is read: a slice, the struct placed there, and the child's input as its own reads say. */
+const NESTED_INPUT_FORMS: ReadonlyArray<Node.HeldRead> = ['storage', 'exact', 'storage']
+
 /**
  * Rewrites a child's node to read one element bound to `binder` instead of
  * `state`, preserves shared subterms, and adjusts `input` reads (nesting under
@@ -63,8 +66,8 @@ export const stateToEach = (
                     segments: ['input', ...path.segments],
                     ast: path.ast,
                     ...(path.set === undefined ? {} : { set: path.set }),
-                    // The outer `input` carries no Schema; the child's input keeps its forms.
-                    ...(path.forms === undefined ? {} : { forms: Node.formsInserted(path, 0, 1) }),
+                    // The outer input is the struct that holds the key beside the child's input.
+                    ...Node.placedForms(NESTED_INPUT_FORMS, Node.formsAlong(path), 1),
                     ...(path.root === undefined
                       ? {}
                       : { root: { at: ['input', ...path.root.at], ast: path.root.ast } }),

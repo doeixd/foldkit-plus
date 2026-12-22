@@ -187,10 +187,7 @@ const inspectRecord = (record: Expr<never, unknown>, caller: string): RecordInfo
     const fields = new Map<string, Node.Node>()
     for (const prop of ast.propertySignatures) {
       if (typeof prop.name !== 'string') continue
-      fields.set(
-        prop.name,
-        Path.make([...record.segments, prop.name], Option.some(prop.type), record.node.bound).node,
-      )
+      fields.set(prop.name, Path.child(record, prop.name, prop.type).node)
     }
     const presentCond = absentAlong(record, held)
       ? Option.some(Opt.isSome(record).node)

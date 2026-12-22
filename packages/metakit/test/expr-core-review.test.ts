@@ -126,7 +126,7 @@ describe('H2: Node.prefix preserves PathNode.set and unwraps Option for Opaque',
     expect(Expr.evaluate(lifted, env)).toBe(true)
 
     // PathNode.set itself is preserved on the prefixed Path node
-    const prefixedPath = Node.prefix($inner.tags.node, ['inner'])
+    const prefixedPath = Node.inSlice($inner.tags.node, ['inner'])
     expect(Node.$is('Path')(prefixedPath) && prefixedPath.set !== undefined).toBe(true)
 
     const RefinedInner = InnerWithSet.pipe(Expr.refine(r => Sets.has(r.tags, 'a')))

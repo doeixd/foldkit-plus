@@ -62,17 +62,20 @@ export interface Narrowing {
  * The raw (unstripped) Schema the innermost case around a path narrows it to,
  * or none where no case narrows it. Kept raw so `formOf` and `PathNode.set`
  * see `Sets.of` and `Arr.keyed` declarations before `readerAst` strips them.
+ * With `above`, only a case on a place above `segments` counts: a case says
+ * which member a place holds, and not how the place is stored (`Path.reroot`).
  */
 const narrowedRaw = (
   narrowed: ReadonlyArray<Narrowing>,
   binder: Node.Binder | undefined,
   segments: ReadonlyArray<string>,
+  above = false,
 ): Option.Option<SchemaAST.AST> => {
   for (let i = narrowed.length - 1; i >= 0; i--) {
     const { binder: of, prefix, member } = narrowed[i]!
     if (
       of === binder &&
-      prefix.length <= segments.length &&
+      prefix.length + (above ? 1 : 0) <= segments.length &&
       prefix.every((segment, j) => segments[j] === segment)
     ) {
       return resolveRawSegments(member, segments.slice(prefix.length))
@@ -273,35 +276,44 @@ export const chooseRead = (
     )
   })
 
+/** What a position is read as where the receiver has no Schema for it. */
+export const UNDESCRIBED: ReadonlyArray<HeldRead> = ['storage']
+
+/**
+ * What a term's reads start in, which only the decoder called knows: a value of
+ * the receiver's Schema, or a record of named slices (`state`, `input`). It is
+ * the forms a read may take that start in, besides its Schema's own. A step's
+ * terms are written over slices no Schema describes, so they read the record as
+ * storage; a value of a Schema is read as the Schema says.
+ */
+export type Start = ReadonlyArray<HeldRead>
+export const FROM_VALUE: Start = []
+export const FROM_SLICES: Start = UNDESCRIBED
+
 /**
  * Refuses a path whose carried `forms` (`Node.PathNode.forms`, absent: all
- * storage) read some position otherwise than the receiver's Schema there
- * does. `schemasAt(i)` gives the Schemas the receiver may read at position
- * `i` (the environment or element first); a form is the receiver's where it
- * is that of one of them (`formOf`), or any form where that Schema admits no
- * Option ('exact'), since every form reads such a value alike. Where the
- * receiver has no Schema the form is storage.
+ * storage) read some position otherwise than the receiver does. `takenAt(i)`
+ * gives the forms the receiver reads position `i` in (the start or
+ * element first). No other is taken, even where the Schema there admits no
+ * Option ('exact'): 'option' and 'storage' open what reads as an Option, and
+ * plain data can spell the key `~effect/Option` where its Schema names it.
  */
 export const checkForms = (
   carried: ReadonlyArray<HeldRead> | undefined,
   positions: number,
-  schemasAt: (position: number) => ReadonlyArray<Option.Option<SchemaAST.AST>>,
+  takenAt: (position: number) => ReadonlyArray<HeldRead>,
   at: string,
 ): Effect.Effect<void, ArtifactClaimError> => {
   for (let position = 0; position < positions; position++) {
     const claimed = formAt(carried, position)
-    const own = schemasAt(position)
-      .filter(Option.isSome)
-      .map(ast => formOf(ast.value))
-    const agrees =
-      own.length === 0
-        ? claimed === 'storage'
-        : own.some(form => form === claimed || form === 'exact')
-    if (!agrees) {
+    const taken = takenAt(position)
+    if (!taken.includes(claimed)) {
       return Effect.fail(
         refusedRead(
           at,
-          `path "${at}" carries the form ${claimed} at position ${position}, ${own.length === 0 ? 'where a read with no Schema reads storage' : `where the receiver's Schema reads ${own.join(' or ')}`}`,
+          carried === undefined
+            ? `path "${at}" carries no forms, which say how each of its positions is read: encode the artifact again from a path built from a Schema`
+            : `path "${at}" carries the form ${claimed} at position ${position}, where the receiver reads ${taken.join(' or ')}`,
         ),
       )
     }
@@ -313,7 +325,8 @@ export const checkForms = (
 interface PathCandidate {
   readonly raw: Option.Option<SchemaAST.AST>
   readonly read: Option.Option<SchemaAST.AST>
-  readonly rawAt: (position: number) => Option.Option<SchemaAST.AST>
+  /** The forms the receiver reads a position in: its own, and at the start those of `Start` too. */
+  readonly formsAt: (position: number) => ReadonlyArray<HeldRead>
 }
 
 /** Build the ordered `[narrowed, wide]` (or `[wide]`) coupled candidate views for a path. */
@@ -323,11 +336,22 @@ export const pathCandidates = (
   segments: ReadonlyArray<string>,
   wideRaw: Option.Option<SchemaAST.AST>,
   declaredAt: (prefix: ReadonlyArray<string>) => Option.Option<SchemaAST.AST>,
+  start: Start,
 ): ReadonlyArray<PathCandidate> => {
+  const formsBy =
+    (schemaAt: (prefix: ReadonlyArray<string>) => Option.Option<SchemaAST.AST>) =>
+    (position: number): ReadonlyArray<HeldRead> => {
+      const schema = schemaAt(segments.slice(0, position))
+      if (Option.isNone(schema)) return UNDESCRIBED
+      const own = [formOf(schema.value)]
+      return position === 0 && segments.length > 0 && binder === undefined
+        ? [...own, ...start]
+        : own
+    }
   const wideCandidate: PathCandidate = {
     raw: wideRaw,
     read: Option.map(wideRaw, readerAst),
-    rawAt: position => declaredAt(segments.slice(0, position)),
+    formsAt: formsBy(declaredAt),
   }
   const narrowedEndRaw = narrowedRaw(narrowed, binder, segments)
   if (Option.isNone(narrowedEndRaw)) return [wideCandidate]
@@ -335,10 +359,9 @@ export const pathCandidates = (
     {
       raw: narrowedEndRaw,
       read: Option.map(narrowedEndRaw, readerAst),
-      rawAt: position => {
-        const prefix = segments.slice(0, position)
-        return Option.orElse(narrowedRaw(narrowed, binder, prefix), () => declaredAt(prefix))
-      },
+      formsAt: formsBy(prefix =>
+        Option.orElse(narrowedRaw(narrowed, binder, prefix, true), () => declaredAt(prefix)),
+      ),
     },
     wideCandidate,
   ]
@@ -364,8 +387,8 @@ export const choosePathClaim = (
           `path "${at}" carries a null read interface where the receiver resolves a Schema`,
         )
       }
-      yield* checkForms(carriedForms, positions, () => [], at)
-      return { raw: Option.none(), read: Option.none(), rawAt: () => Option.none() }
+      yield* checkForms(carriedForms, positions, () => UNDESCRIBED, at)
+      return { raw: Option.none(), read: Option.none(), formsAt: () => UNDESCRIBED }
     }
     const claimed = yield* canonicalText(carriedRead, at, 'the carried interface')
     let first: string | undefined
@@ -392,7 +415,7 @@ export const choosePathClaim = (
     let firstFormError: ArtifactClaimError | undefined
     for (const candidate of matchedRead) {
       const result = yield* Effect.result(
-        checkForms(carriedForms, positions, position => [candidate.rawAt(position)], at),
+        checkForms(carriedForms, positions, candidate.formsAt, at),
       )
       if (result._tag === 'Success') return candidate
       firstFormError ??= result.failure

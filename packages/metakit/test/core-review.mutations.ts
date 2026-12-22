@@ -235,10 +235,7 @@ const transitions = [
                 Node.Path({
                   segments: ['state', ...path.segments],
                   ast: path.ast,
-                  // \`state\` carries no Schema; the place's positions keep their forms.
-                  ...(path.node.forms === undefined
-                    ? {}
-                    : { forms: Node.formsInserted(path.node, 0, 1) }),
+                  ...Node.placedForms(Node.SLICE_FORMS, Node.formsAlong(path.node)),
                 }),
               ],`,
     'args: [Node.Lit({ value: 1 })],',

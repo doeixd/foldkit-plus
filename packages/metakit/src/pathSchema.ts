@@ -8,8 +8,8 @@
 import { Option, SchemaAST } from 'effect'
 import { append, optionShape, presentMembers } from './absenceShape.js'
 import { formsOf } from './absenceShape.js'
-import type { HeldRead, HeldSetAccess, PathNode } from './nodeTree.js'
-import { formsJoined } from './readFormsJoin.js'
+import type { HeldRead, HeldSetAccess } from './nodeTree.js'
+import { placedForms } from './readFormsJoin.js'
 import { keyedListOf, setInfoOf, type SetListInfo } from './pathSchemaLists.js'
 
 export {
@@ -132,31 +132,18 @@ const formsEnding = (segments: ReadonlyArray<string>, end: HeldRead): Array<Held
   return forms
 }
 
-/** Every position of a read over `segments` as storage, the end included: what a node with no `forms` reads. */
-const storedForms = (segments: ReadonlyArray<string>): ReadonlyArray<HeldRead> =>
-  formsEnding(segments, 'storage')
-
-const allStorage = (forms: ReadonlyArray<HeldRead>): boolean => {
-  for (let at = 0; at < forms.length; at++) if (forms[at] !== 'storage') return false
-  return true
-}
-
 /**
- * The read forms of a read that goes along `path` and on along `segments` to
- * an end of `ast`, joined as `Path.compose` joins two paths (`formsJoined`);
- * none where every position is storage.
+ * The read forms of a read that goes along a path read as `outer` says
+ * (`Node.formsAlong`) and on along `segments` to an end of `ast`,
+ * joined as `Path.compose` joins two paths (`placedForms`); none where every
+ * position is storage.
  */
 export const joinedReadForms = (
-  path: PathNode,
+  outer: ReadonlyArray<HeldRead>,
   segments: ReadonlyArray<string>,
   ast: Option.Option<SchemaAST.AST>,
-): { readonly forms?: ReadonlyArray<HeldRead> } => {
-  const forms = formsJoined(
-    path.forms ?? storedForms(path.segments),
-    readForms(segments, ast).forms ?? storedForms(segments),
-  )
-  return allStorage(forms) ? {} : { forms: freeze(forms) }
-}
+): { readonly forms?: ReadonlyArray<HeldRead> } =>
+  placedForms(outer, formsEnding(segments, Option.isNone(ast) ? 'storage' : formOf(ast.value)))
 
 /** What a path's own reads and writes need of `ast`: all `Path.make` reads, so a step that makes paths keeps no field reader. */
 export const readOf = (ast: SchemaAST.AST): PathRead => ({

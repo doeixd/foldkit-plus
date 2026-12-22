@@ -1076,8 +1076,9 @@ describe('M3 + M6: Schema.suspend resolution, Rows.set validation, and Lit exces
     const sample = { tree: { next: { v: 7 } } }
     expect(Expr.evalResult(decoded, sample)).toEqual(Expr.evalResult(expr, sample))
 
+    const fromValue = Path.from(Schema.Struct({ tree: PlainOuter })).tree.next.v
     const decodedForSchema = await run(
-      Artifact.decodeForSchema(wire, {
+      Artifact.decodeForSchema(await run(Artifact.encodeExpr(fromValue)), {
         schema: Schema.Struct({ tree: SuspendedOuter }),
         result: Schema.NullOr(Schema.Int),
       }),
@@ -1373,6 +1374,7 @@ describe('F3: element-preservation proof across composed list ops, folds, patche
     const xsEntry = (await run(Artifact.encodeExpr(Expr.in(Env, ({ row }) => row.xs)))).nodes[0]!
     const ysEntry = (await run(Artifact.encodeExpr(Expr.in(Env, ({ row }) => row.ys)))).nodes[0]!
 
+    // `arr.at` and `find` may give null: a result that admits it leaves only the element to refuse.
     // arr.at(arr.append(xs, "wrong"), 0)
     const atAppendWrong: Artifact.PortableArtifact = {
       codecVersion: Artifact.CODEC_VERSION,
@@ -1385,7 +1387,9 @@ describe('F3: element-preservation proof across composed list ops, folds, patche
       ],
     }
     expect(
-      await failOf(Artifact.decodeExpr(atAppendWrong, { env: Env, result: Schema.Int })),
+      await failOf(
+        Artifact.decodeExpr(atAppendWrong, { env: Env, result: Schema.NullOr(Schema.Int) }),
+      ),
     ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
 
     // arr.at(arr.with(xs, 0, "wrong"), 0)
@@ -1400,7 +1404,9 @@ describe('F3: element-preservation proof across composed list ops, folds, patche
       ],
     }
     expect(
-      await failOf(Artifact.decodeExpr(atWithWrong, { env: Env, result: Schema.Int })),
+      await failOf(
+        Artifact.decodeExpr(atWithWrong, { env: Env, result: Schema.NullOr(Schema.Int) }),
+      ),
     ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
 
     // arr.at(arr.include(xs, "wrong"), 0)
@@ -1415,7 +1421,9 @@ describe('F3: element-preservation proof across composed list ops, folds, patche
       ],
     }
     expect(
-      await failOf(Artifact.decodeExpr(atIncludeWrong, { env: Env, result: Schema.Int })),
+      await failOf(
+        Artifact.decodeExpr(atIncludeWrong, { env: Env, result: Schema.NullOr(Schema.Int) }),
+      ),
     ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
 
     // arr.at(set.union(xs, ys), 0) where ys: Array(String)
@@ -1430,7 +1438,9 @@ describe('F3: element-preservation proof across composed list ops, folds, patche
       ],
     }
     expect(
-      await failOf(Artifact.decodeExpr(atUnionMixed, { env: Env, result: Schema.Int })),
+      await failOf(
+        Artifact.decodeExpr(atUnionMixed, { env: Env, result: Schema.NullOr(Schema.Int) }),
+      ),
     ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
 
     // arr.at(set.union(xs, ["wrong"]), 0)
@@ -1445,7 +1455,9 @@ describe('F3: element-preservation proof across composed list ops, folds, patche
       ],
     }
     expect(
-      await failOf(Artifact.decodeExpr(atUnionLitWrong, { env: Env, result: Schema.Int })),
+      await failOf(
+        Artifact.decodeExpr(atUnionLitWrong, { env: Env, result: Schema.NullOr(Schema.Int) }),
+      ),
     ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
 
     // Nested: arr.at(arr.exclude(arr.append(xs, "wrong"), 0), 0)
@@ -1461,7 +1473,9 @@ describe('F3: element-preservation proof across composed list ops, folds, patche
       ],
     }
     expect(
-      await failOf(Artifact.decodeExpr(nestedExcludeAppend, { env: Env, result: Schema.Int })),
+      await failOf(
+        Artifact.decodeExpr(nestedExcludeAppend, { env: Env, result: Schema.NullOr(Schema.Int) }),
+      ),
     ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
 
     // Rows.find(arr.append(xs, "wrong"), () => true) against Schema.Int
@@ -1476,7 +1490,9 @@ describe('F3: element-preservation proof across composed list ops, folds, patche
       ],
     }
     expect(
-      await failOf(Artifact.decodeExpr(findAppendWrong, { env: Env, result: Schema.Int })),
+      await failOf(
+        Artifact.decodeExpr(findAppendWrong, { env: Env, result: Schema.NullOr(Schema.Int) }),
+      ),
     ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
 
     // Rows.any(arr.append(xs, "wrong"), x => Ord.gt(x, 0)) refuses bound read claiming Int
@@ -1487,7 +1503,7 @@ describe('F3: element-preservation proof across composed list ops, folds, patche
         xsEntry,
         { _tag: 'Lit', value: 'wrong' },
         { _tag: 'Call', op: { _tag: 'Core', id: 'arr.append' }, args: [0, 1] },
-        { _tag: 'Path', segments: [], bound: 0, read: intIface },
+        { _tag: 'Path', segments: [], bound: 0, read: intIface, forms: ['exact'] },
         { _tag: 'Lit', value: 0 },
         { _tag: 'Call', op: { _tag: 'Core', id: 'ord.gt' }, args: [3, 4] },
         { _tag: 'Rows', fold: 'any', over: { _tag: 'List', list: 2 }, where: 5, set: [] },
@@ -1548,7 +1564,7 @@ describe('F3: element-preservation proof across composed list ops, folds, patche
       ],
     }
     expect(
-      await failOf(Artifact.decodeExpr(atPatchWrong, { env: Env, result: Row })),
+      await failOf(Artifact.decodeExpr(atPatchWrong, { env: Env, result: Schema.NullOr(Row) })),
     ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
 
     // arr.at(Rows.patch(checkedRows, set: [['a', 999]]), 0) against CheckedRow (breaks a <= b)
@@ -1568,7 +1584,9 @@ describe('F3: element-preservation proof across composed list ops, folds, patche
       ],
     }
     expect(
-      await failOf(Artifact.decodeExpr(atPatchChecked, { env: Env, result: CheckedRow })),
+      await failOf(
+        Artifact.decodeExpr(atPatchChecked, { env: Env, result: Schema.NullOr(CheckedRow) }),
+      ),
     ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
 
     // Positive (R2.2): arr.at(Rows.patch(rows, [['a', 7]]), 0) is refused for non-nullable Row
@@ -1610,12 +1628,14 @@ describe('F3: element-preservation proof across composed list ops, folds, patche
       ],
     }
     expect(
-      await failOf(Artifact.decodeExpr(atMixedTuple, { env: Env, result: Schema.Int })),
+      await failOf(
+        Artifact.decodeExpr(atMixedTuple, { env: Env, result: Schema.NullOr(Schema.Int) }),
+      ),
     ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
   })
 })
 
-describe('F4: wrapper refinements preserved on Unknown, Union, and openSuspend', () => {
+describe('F4: wrapper refinements preserved on Unknown, Union, and a Union with a suspended member', () => {
   const NonZeroUnion = Schema.Union([Schema.Int, Schema.String]).check(
     Schema.makeFilter(v => v !== 0, { title: 'nonZeroUnion' }),
   )
@@ -1667,7 +1687,7 @@ describe('F4: wrapper refinements preserved on Unknown, Union, and openSuspend',
     ).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
   })
 
-  it('openSuspend preserves checks attached to a Union whose member is a Schema.suspend', async () => {
+  it('keeps the checks of a Union whose member is a Schema.suspend', async () => {
     const SuspendedInt = Schema.suspend(() => Schema.Int)
     const CheckedSuspendedUnion = Schema.Union([SuspendedInt, Schema.String]).check(
       Schema.makeFilter(v => v !== 0, { title: 'checkedSuspendedUnion' }),
@@ -1677,7 +1697,7 @@ describe('F4: wrapper refinements preserved on Unknown, Union, and openSuspend',
     const CheckedEnv = { row: Schema.Struct({ u: CheckedSuspendedUnion }) }
 
     // Reading row.u from an unchecked union and decoding against CheckedEnv must refuse the
-    // read interface (openSuspend must not strip CheckedSuspendedUnion's checks!).
+    // read interface (CheckedSuspendedUnion's checks are part of it).
     const wire = await run(Artifact.encodeExpr(Expr.in(UncheckedEnv, ({ row }) => row.u)))
     const err = await failOf(Artifact.decodeExpr(wire, { env: CheckedEnv, result: Schema.Unknown }))
     expect(err).toMatchObject({ _tag: 'ArtifactClaimError', fact: 'read', at: 'row.u' })
@@ -1866,6 +1886,7 @@ describe('R2.1–R2.4: mixed nullability, operation-produced absence, suspended 
           segments: [],
           bound: 0,
           read: JSON.parse(JSON.stringify(await run(Artifact.schemaInterface(Schema.Int)))),
+          forms: ['exact'],
         },
         { _tag: 'Rows', fold: 'min', over: { _tag: 'List', list: 0 }, value: 1, set: [] },
       ],

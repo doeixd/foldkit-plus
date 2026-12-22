@@ -138,7 +138,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
     segments: ['state', ...list.segments],
     ast: list.ast,
     // `state` carries no Schema; the list's positions keep their forms.
-    ...(list.node.forms === undefined ? {} : { forms: Node.formsInserted(list.node, 0, 1) }),
+    ...Node.placedForms(Node.SLICE_FORMS, Node.formsAlong(list.node)),
   })
   const binder = Node.binder()
   const keyFieldNode = Node.Path({ segments: [key], ast: Option.none(), bound: binder })

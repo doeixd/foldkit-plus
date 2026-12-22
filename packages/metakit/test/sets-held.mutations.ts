@@ -10,8 +10,8 @@ export default [
     edits: [
       {
         file: '../src/pathSchema.ts',
-        find: '    const set = setInfoOf(ast)\n    return set === undefined ? ast : set.list',
-        replace: '    const set = setInfoOf(ast)\n    return set === undefined ? ast : ast',
+        find: 'return set === undefined ? ast : set.list',
+        replace: 'return set === undefined ? ast : ast',
       },
     ],
     tests,

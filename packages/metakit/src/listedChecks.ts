@@ -1,11 +1,13 @@
 /**
- * The checks a definition carries as plain data, copied as they are read, so
- * nothing the caller does to it later reaches what a loaded step asks. What it
+ * The checks and a path's read forms a definition carries as plain data, copied
+ * as they are read, so nothing the caller does to it later reaches what a loaded step asks. What it
  * does not list is not read as a list of none (`listed`).
  */
 import type { Option } from 'effect'
 import { listed } from './acceptedBy.js'
-import { entryOf, unknownTag, type DefinitionPlace } from './malformed.js'
+import { HELD_READS } from './heldRead.js'
+import { entryOf, MalformedDefinition, unknownTag, type DefinitionPlace } from './malformed.js'
+import type { HeldRead } from './nodeTree.js'
 import type { Check, PortableCheck, Rule } from './valueCheck.js'
 
 const ruleKinds: Readonly<Record<Rule['_tag'], true>> = {
@@ -119,3 +121,19 @@ export const listedOwners = (keeps: unknown): Option.Option<ReadonlyArray<Owner>
       check: cloneCheck(check, ['keeps', index, 'check']),
     })
   })
+
+/** The forms a path of a definition lists, copied; throws `MalformedDefinition` where they do not say how each of its `positions` is read. */
+export const listedForms = (
+  forms: ReadonlyArray<HeldRead> | undefined,
+  positions: number,
+  at: DefinitionPlace,
+): ReadonlyArray<HeldRead> => {
+  // Copied first: `every` passes over a gap.
+  const taken = [...(forms ?? [])]
+  if (taken.length === positions && taken.every(form => HELD_READS.includes(form)))
+    return Object.freeze(taken)
+  throw new MalformedDefinition({
+    at,
+    detail: `a path needs a form for each of its ${positions} positions, one of ${HELD_READS.join(', ')}`,
+  })
+}

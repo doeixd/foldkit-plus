@@ -47,7 +47,7 @@ const shouldPrefixState = (l: Root, r: Root, facts?: FactSources): boolean =>
   factList(facts).some(s => s.assumptions.some(a => a._tag === 'Schema' && a.at[0] === 'state'))
 
 const normTerm = (n: Node.Node, root: Root, pfx: boolean): Node.Node =>
-  pfx && root === Root.State ? Node.prefix(n, ['state']) : n
+  pfx && root === Root.State ? Node.inSlice(n, ['state']) : n
 
 const OBLIGATION_KIND: Readonly<Record<LeftAlone['reason'], Verdict.Obligation['kind']>> = {
   'missing-env': 'missing-env',
@@ -155,7 +155,7 @@ const apartKeys = (wKey: KeyPlace, rKey: KeyPlace, facts?: FactSources): ApartRe
 
 const normRegion = (region: RegionPlace, prefixState: boolean): RegionPlace =>
   prefixState && region.termRoot === Root.State
-    ? Dynamic.Region({ ...region, test: Node.prefix(region.test, ['state']) })
+    ? Dynamic.Region({ ...region, test: Node.inSlice(region.test, ['state']) })
     : region
 
 const apartKeyRegion = (key: KeyPlace, region: RegionPlace, facts?: FactSources): ApartResult => {
@@ -454,7 +454,7 @@ const guardTermForPair = (
 ): Option.Option<{ readonly term: Node.Node; readonly writeKey: Node.Node }> => {
   if (typeof w === 'string' || typeof r === 'string') return Option.none()
   const norm = (n: Node.Node, root: Root): Node.Node =>
-    root === Root.State ? Node.prefix(n, ['state']) : n
+    root === Root.State ? Node.inSlice(n, ['state']) : n
   const keyVsReg = (wKey: KeyPlace, rReg: RegionPlace) => {
     if (wKey.field !== rReg.field) return Option.none()
     const wRoot = wKey.termRoot ?? Root.Env

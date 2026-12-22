@@ -84,8 +84,8 @@ const proveFnNow = <P extends ParamSchemas, R>(
 ): Effect.Effect<Proof, SolverUnavailableError> => {
   const slices: ReadonlyArray<Slice> = [[['params'], fn.paramsSchema]]
   const shape = shapeOf(slices)
-  const bodyNode = Node.prefix(fn.body.node, ['params'])
-  const given = fn.whereClauses.map(w => Node.prefix(w.node, ['params']))
+  const bodyNode = Node.inSlice(fn.body.node, ['params'])
+  const given = fn.whereClauses.map(w => Node.inSlice(w.node, ['params']))
 
   // Always require well-definedness: `isNull(body) || !isNull(body)` holds iff `body` never refuses.
   const isNullBody = Node.Call({ op: isNullOp, args: [bodyNode] })
@@ -143,12 +143,12 @@ const proveFnNow = <P extends ParamSchemas, R>(
       Option.match(ob.schema, {
         onNone: () => [],
         onSome: schema => {
-          const when = Option.map(ob.when, w => Node.prefix(w.node, ['params']))
+          const when = Option.map(ob.when, w => Node.inSlice(w.node, ['params']))
           return [
             {
               given: [...given, ...Option.toArray(when)],
               when,
-              value: Node.prefix(ob.expr.node, ['params']),
+              value: Node.inSlice(ob.expr.node, ['params']),
               schema,
             },
           ]
@@ -184,7 +184,7 @@ const proveFnNow = <P extends ParamSchemas, R>(
   const goals: Array<Node.Node> = [definedGoal, ...neverRefused]
   try {
     for (const ob of fn.obligations) {
-      const obExpr = Node.prefix(ob.expr.node, ['params'])
+      const obExpr = Node.inSlice(ob.expr.node, ['params'])
       const obGoals: Array<Node.Node> = []
       const isNullOb = Node.Call({ op: isNullOp, args: [obExpr] })
       obGoals.push(
@@ -199,7 +199,7 @@ const proveFnNow = <P extends ParamSchemas, R>(
       for (const e of ob.ensures) {
         obGoals.push(substituteResult(e.node, obExpr))
       }
-      const when = Option.map(ob.when, w => Node.prefix(w.node, ['params']))
+      const when = Option.map(ob.when, w => Node.inSlice(w.node, ['params']))
       goals.push(...obGoals.map(g => guarded(when, g)))
     }
     if (Option.isSome(fn.returnSchema)) {

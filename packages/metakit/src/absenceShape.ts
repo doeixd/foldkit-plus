@@ -97,36 +97,20 @@ export const flatUnion = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
   return out
 }
 
-const admitsNullOrUndefined = (ast: SchemaAST.AST, seen?: Passed): boolean => {
-  const unwrapped = unwrapSuspend(ast, seen)
-  const current = unwrapped.ast
-  if (SchemaAST.isNull(current) || SchemaAST.isUndefined(current)) return true
-  if (!SchemaAST.isUnion(current)) return false
-  const types = current.types
-  for (let at = 0, length = types.length; at < length; at++)
-    if (admitsNullOrUndefined(types[at]!, unwrapped.seen)) return true
-  return false
-}
+const isNullish = (member: SchemaAST.AST): boolean =>
+  SchemaAST.isNull(member) || SchemaAST.isUndefined(member)
 
-export const containsOption = (ast: SchemaAST.AST): boolean => containsOptionPast(ast, undefined)
+const admitsNullOrUndefined = (ast: SchemaAST.AST): boolean => anyOf(flatUnion(ast), isNullish)
 
-const containsOptionPast = (ast: SchemaAST.AST, seen: Passed | undefined): boolean => {
-  const unwrapped = unwrapSuspend(ast, seen)
-  const current = unwrapped.ast
-  if (Option.isSome(optionInner(current))) return true
-  if (!SchemaAST.isUnion(current)) return false
-  const types = current.types
-  for (let at = 0, length = types.length; at < length; at++)
-    if (containsOptionPast(types[at]!, unwrapped.seen)) return true
-  return false
-}
+export const containsOption = (ast: SchemaAST.AST): boolean =>
+  anyOf(flatUnion(ast), member => Option.isSome(optionInner(member)))
 
 const stripNullish = (ast: SchemaAST.AST): SchemaAST.AST => {
   const members = flatUnion(ast)
   const present: Array<SchemaAST.AST> = []
   for (let at = 0, length = members.length; at < length; at++) {
     const member = members[at]!
-    if (!SchemaAST.isNull(member) && !SchemaAST.isUndefined(member)) append(present, member)
+    if (!isNullish(member)) append(present, member)
   }
   if (present.length === 1) return present[0]!
   if (present.length > 1 && present.length < members.length) return new SchemaAST.Union(present)
@@ -189,34 +173,41 @@ export const optionShape = (ast: SchemaAST.AST): OptionShape => {
   let isNestedOption = false
   let isNullableOption = false
   let current = stripNullish(ast)
+  let passed: Passed | undefined
 
-  while (true) {
+  // An `Option` that holds itself is stripped once, and is then the value it holds.
+  while (!hasPassed(passed, current)) {
     const opt = optionInner(current)
-    if (Option.isSome(opt)) {
-      isOption = true
-      if (admitsNullOrUndefined(opt.value)) isNullableOption = true
-      if (containsOption(opt.value)) isNestedOption = true
-      current = stripNullish(opt.value)
-      continue
-    }
-    break
+    if (Option.isNone(opt)) break
+    passed = { node: current, before: passed }
+    isOption = true
+    if (admitsNullOrUndefined(opt.value)) isNullableOption = true
+    if (containsOption(opt.value)) isNestedOption = true
+    current = stripNullish(opt.value)
   }
 
   return { inner: current, isOption, isNestedOption, isNullableOption }
 }
 
-/** The members of `ast` a path reads a value of: through an `Option`, without null and undefined. */
+/** The members of `ast` a path reads a value of: through an `Option` and a Suspend, without null and undefined. */
 export const presentMembers = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
   const out: Array<SchemaAST.AST> = []
-  presentMembersInto(out, ast)
+  presentMembersInto(out, ast, undefined)
   return out
 }
 
-const presentMembersInto = (out: Array<SchemaAST.AST>, ast: SchemaAST.AST): void => {
-  const inner = optionInner(ast)
-  if (Option.isSome(inner)) presentMembersInto(out, inner.value)
-  else if (SchemaAST.isUnion(ast)) {
-    const types = ast.types
-    for (let at = 0, length = types.length; at < length; at++) presentMembersInto(out, types[at]!)
-  } else if (!SchemaAST.isNull(ast) && !SchemaAST.isUndefined(ast)) append(out, ast)
+const presentMembersInto = (
+  out: Array<SchemaAST.AST>,
+  ast: SchemaAST.AST,
+  passed: Passed | undefined,
+): void => {
+  const members = flatUnion(ast)
+  for (let at = 0, length = members.length; at < length; at++) {
+    const node = members[at]!
+    const inner = optionInner(node)
+    // An `Option` that holds itself is a member where it is met again.
+    if (Option.isSome(inner) && !hasPassed(passed, node))
+      presentMembersInto(out, inner.value, { node, before: passed })
+    else if (!isNullish(node)) append(out, node)
+  }
 }

@@ -352,7 +352,7 @@ const fieldOfNode = (
     ast,
     ...(target.bound === undefined ? {} : { bound: target.bound }),
     ...(target.root === undefined ? {} : { root: target.root }),
-    ...joinedReadForms(target, [field], ast),
+    ...joinedReadForms(Node.formsAlong(target), [field], ast),
   })
 }
 

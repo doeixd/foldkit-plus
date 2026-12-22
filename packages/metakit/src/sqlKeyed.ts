@@ -410,7 +410,7 @@ export const toKeyedUpdate = <
             segments: ['row', ...path.segments],
             ast: path.ast,
             // `row` carries no Schema; the element's positions keep their forms.
-            ...(path.forms === undefined ? {} : { forms: Node.formsInserted(path, 0, 1) }),
+            ...Node.placedForms(Node.SLICE_FORMS, Node.formsAlong(path)),
           })
         : path,
     )

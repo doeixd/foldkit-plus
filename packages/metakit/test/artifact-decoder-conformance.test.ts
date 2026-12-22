@@ -8,16 +8,15 @@
  *   fingerprint that evaluates as the original (`Expr.evalResult`) on every
  *   generated environment;
  * - every claim the artifact carries, changed, is refused by name: a path's
- *   read interface (`read`), a path's forms (`forms`, `#875`) where the
- *   receiver's Schema reads that position another way, and a bundle's
- *   fingerprint. A form changed at a position the receiver reads `exact`
- *   (where every form reads alike) means nothing new: it must decode and
- *   evaluate as the original, but for the one known entry
- *   (`instanceRefusedWithoutForms`).
+ *   read interface (`read`), a path's forms (`forms`, `#875`) at every
+ *   position, and a bundle's fingerprint. Only `decodeExpr`, whose terms
+ *   start in a record of slices, may take a change, of how that record itself
+ *   is read, and what it takes must evaluate as the original.
  *
  * The terms are the guards and writes of generated transitions
  * (`support/generateTransitions.ts`) over the environment a step evaluates
- * them in, and the boundary shapes' predicates (`support/proverBoundaryCases.ts`)
+ * them in, which `decodeExpr` reads, and the boundary shapes' predicates
+ * (`support/proverBoundaryCases.ts`), which `decodeForSchema` reads,
  * over every state a case holds, which reach the positions where a Schema
  * admits an Option it does not declare. Each shape is counted, and one drawn
  * zero times fails.
@@ -26,7 +25,6 @@
 import { Effect, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Expr, Path } from '@doeixd/metakit'
-import { covers } from '@doeixd/metakit/abstract'
 import * as Artifact from '@doeixd/metakit/artifact'
 import * as Language from '@doeixd/metakit/language'
 import { generateLoadable, LoadableInputSchema } from './support/generateLoadable.js'
@@ -64,21 +62,14 @@ const withEntry = (
   nodes: wire.nodes.map((each, index) => (index === at ? entry : each)),
 })
 
-/** A changed claim, and whether it says something the receiver's Schema does not. */
+/** A changed claim. */
 interface Tamper {
   readonly claim: 'read' | 'forms'
   readonly path: string
   readonly wire: Artifact.PortableArtifact
-  /** False where only a position read `exact` changed: every form reads it alike. */
-  readonly lies: boolean
+  /** Whether it changes only how what the term starts in is read. */
+  readonly atStart: boolean
 }
-
-/**
- * Whether forms read the position `position` apart, where the sender wrote
- * `own`: not at the environment's root (position 0), a record, and not where
- * the Schema admits no Option (`exact`): every form reads those alike.
- */
-const readsApart = (position: number, own: Form): boolean => position > 0 && own !== 'exact'
 
 /**
  * Each claim a path entry of `wire` carries, changed: its forms (each other
@@ -106,15 +97,14 @@ const tampersOf = (wire: Artifact.PortableArtifact): ReadonlyArray<Tamper> => {
                     ...entry,
                     forms: honest.map((each, p) => (p === position ? form : each)),
                   }),
-                  lies: readsApart(position, own),
+                  atStart: position === 0 && entry.bound === undefined,
                 })),
             ),
             {
               claim: 'forms' as const,
               path,
               wire: withEntry(wire, at, stripped(entry)),
-              // Stripped, every position reads storage.
-              lies: honest.some((own, position) => own !== 'storage' && readsApart(position, own)),
+              atStart: false,
             },
           ]
     // One encoder wrote every interface here, so its JSON tells two apart.
@@ -129,7 +119,7 @@ const tampersOf = (wire: Artifact.PortableArtifact): ReadonlyArray<Tamper> => {
         claim: 'read' as const,
         path,
         wire: withEntry(wire, at, { ...entry, read }),
-        lies: true,
+        atStart: false,
       }))
     return [...formTampers, ...readTampers]
   })
@@ -147,25 +137,6 @@ const evaluations = <Env>(
   envs: ReadonlyArray<Env>,
 ): ReadonlyArray<Outcome> => envs.map(env => referenceOutcome(expr, env))
 
-/**
- * A known entry, which row 296 step 3 closes (one read for a path with a
- * Schema and one without): a path that keeps its forms reads a class instance
- * at a record's place without looking into it, and one stripped of them walks
- * the value and refuses the instance by name. `Schema.is` admits the instance,
- * and it is outside the domain of an answer (`covers`: plain data).
- */
-const instanceRefusedWithoutForms = <S extends Schema.Top>(
-  schema: S,
-  state: S['Type'],
-  want: Outcome,
-  got: Outcome,
-): boolean =>
-  !covers(schema)(state) &&
-  show(state).includes('"class":') &&
-  want.kind === 'value' &&
-  got.kind === 'refused' &&
-  got.reason === 'unsupported'
-
 /** One way the decoder disagreed, as a line that replays. */
 interface Wrong {
   readonly what: string
@@ -174,27 +145,31 @@ interface Wrong {
 }
 
 /**
- * Holds the decoder on `expr` over `schema`: the honest artifact decodes to
- * the original's fingerprint and evaluations on `envs`; each tamper that lies
- * is refused as an `ArtifactClaimError` of its claim's fact; each that does not
- * decodes and evaluates as the original. Gives what it found wrong, and
- * whether it decoded the honest artifact at all.
+ * Holds `reader.decode` on `expr`: the honest artifact decodes to the
+ * original's fingerprint and evaluations on `envs`; each tamper is refused as
+ * an `ArtifactClaimError` of its claim's fact, save that one of the start may
+ * be taken where a term starts in slices, and then evaluates as the original.
+ * Gives what it found wrong, and whether it decoded the honest artifact at all.
  */
-const holdDecoder = async <S extends Schema.Top>(
-  expr: Expr.Expr<S['Type'], unknown>,
-  schema: S,
-  envs: ReadonlyArray<S['Type']>,
+const holdDecoder = async <Env>(
+  expr: Expr.Expr<Env, unknown>,
+  reader: {
+    readonly slices: boolean
+    readonly decode: (
+      raw: unknown,
+    ) => Effect.Effect<Expr.Expr<Env, unknown>, { readonly _tag: string; readonly fact?: string }>
+  },
+  envs: ReadonlyArray<Env>,
   where: string,
-  counts: { refused: number; alike: number; known: number },
+  counts: { refused: number; alike: number },
 ): Promise<{ readonly decoded: boolean; readonly wrong: ReadonlyArray<Wrong> }> => {
   const encoded = await attempt(Artifact.encodeExpr(expr))
   // An Unhashable Schema check or a term no artifact holds: the encoder declines by name.
   if (Result.isFailure(encoded)) return { decoded: false, wrong: [] }
   const wire = encoded.success
-  const options = { schema, result: Schema.Unknown }
   const want = evaluations(expr, envs)
   const wrong: Array<Wrong> = []
-  const honest = await attempt(Artifact.decodeForSchema(viaJson(wire), options))
+  const honest = await attempt(reader.decode(viaJson(wire)))
   if (Result.isFailure(honest)) {
     wrong.push({ what: 'an honest artifact refused', where, detail: show(honest.failure) })
     return { decoded: false, wrong }
@@ -204,7 +179,7 @@ const holdDecoder = async <S extends Schema.Top>(
     run(Artifact.fingerprint(honest.success)),
   ])
   if (sent !== got) wrong.push({ what: 'a fingerprint changed', where, detail: `${sent} ${got}` })
-  const same = (decoded: Expr.Expr<S['Type'], unknown>) =>
+  const same = (decoded: Expr.Expr<Env, unknown>) =>
     evaluations(decoded, envs).every((each, at) => agrees(want[at]!, each))
   if (!same(honest.success))
     wrong.push({
@@ -213,36 +188,16 @@ const holdDecoder = async <S extends Schema.Top>(
       detail: show({ want, got: evaluations(honest.success, envs) }),
     })
   for (const tamper of tampersOf(wire)) {
-    const decoded = await attempt(Artifact.decodeForSchema(viaJson(tamper.wire), options))
+    const decoded = await attempt(reader.decode(viaJson(tamper.wire)))
     const label = `${tamper.claim} of ${tamper.path} in ${where}`
-    if (tamper.lies) {
-      const refused =
-        Result.isFailure(decoded) &&
-        decoded.failure._tag === 'ArtifactClaimError' &&
-        decoded.failure.fact === 'read'
-      if (refused) counts.refused++
-      else
-        wrong.push({
-          what: `a changed ${tamper.claim} not refused by name`,
-          where: label,
-          detail: Result.isFailure(decoded) ? show(decoded.failure) : 'decoded',
-        })
-    } else if (Result.isSuccess(decoded) && same(decoded.success)) counts.alike++
-    else if (
-      Result.isSuccess(decoded) &&
-      evaluations(decoded.success, envs).every(
-        (each, at) =>
-          agrees(want[at]!, each) ||
-          instanceRefusedWithoutForms(schema, envs[at]!, want[at]!, each),
-      )
-    )
-      counts.known++
-    else
-      wrong.push({
-        what: 'a form changed at a position read exact means something new',
-        where: label,
-        detail: Result.isFailure(decoded) ? show(decoded.failure) : 'evaluates otherwise',
-      })
+    const wrongly = (what: string, detail: string) => wrong.push({ what, where: label, detail })
+    if (Result.isFailure(decoded)) {
+      const { _tag, fact } = decoded.failure
+      if (_tag === 'ArtifactClaimError' && fact === 'read') counts.refused++
+      else wrongly(`a changed ${tamper.claim} not refused by name`, show(decoded.failure))
+    } else if (!same(decoded.success)) wrongly('a taken change evaluates otherwise', '')
+    else if (reader.slices && tamper.atStart) counts.alike++
+    else wrongly(`a changed ${tamper.claim} taken`, '')
   }
   return { decoded: true, wrong }
 }
@@ -259,20 +214,20 @@ const transitionShapes: ReadonlyArray<Shape> = [
 describe('the artifact decoder means what was sent, and refuses each changed claim by name', () => {
   it(`on the guards and writes of generated transitions (seed ${seed}, ${transitions})`, async () => {
     const drawn = shapeCounts(transitionShapes)
-    const counts = { refused: 0, alike: 0, known: 0 }
+    const counts = { refused: 0, alike: 0 }
     const wrong: Array<Wrong> = []
     let decoded = 0
     for (const g of generateTransitions(seed, transitions)) {
-      const schema = Schema.Struct({
-        state: g.stateSchema,
-        input: g.inputSchema,
-        supplied: NoSupplied,
-      })
+      const env = { state: g.stateSchema, input: g.inputSchema, supplied: NoSupplied }
+      const reader = {
+        slices: true,
+        decode: (raw: unknown) => Artifact.decodeExpr(raw, { env, result: Schema.Unknown }),
+      }
       const envs = g.runs.map(([state, input]) => ({ state, input, supplied: {} }))
       const terms = [g.transition.when, ...g.transition.writes.map(write => write.value)]
       let all = true
       for (const [at, term] of terms.entries()) {
-        const held = await holdDecoder(term, schema, envs, `${g.label}\nterm ${at}`, counts)
+        const held = await holdDecoder(term, reader, envs, `${g.label}\nterm ${at}`, counts)
         wrong.push(...held.wrong)
         all = held.decoded && all
         if (held.decoded) decoded++
@@ -284,12 +239,13 @@ describe('the artifact decoder means what was sent, and refuses each changed cla
     expect(wrong.slice(0, 3), `${wrong.length} wrong`).toEqual([])
     expect(decoded).toBeGreaterThan(0)
     expect(counts.refused).toBeGreaterThan(0)
+    expect(counts.alike).toBeGreaterThan(0)
     expect(drawn.missing(), show(drawn.report())).toEqual([])
   }, 300_000)
 
   it(`on the boundary shapes' predicates, over every state a case holds (seed ${seed}, ${boundaryDraws} draws)`, async () => {
     const drawn = shapeCounts(boundary(proverBoundaryDrawn))
-    const counts = { refused: 0, alike: 0, known: 0 }
+    const counts = { refused: 0, alike: 0 }
     const wrong: Array<Wrong> = []
     let decoded = 0
     const ask = async <T extends { readonly k: number }>(c: BoundaryCase<T>) => {
@@ -297,7 +253,11 @@ describe('the artifact decoder means what was sent, and refuses each changed cla
       const goal = c.goal(Path.from(c.schema))
       const found = await holdDecoder(
         goal,
-        c.schema,
+        {
+          slices: false,
+          decode: raw =>
+            Artifact.decodeForSchema(raw, { schema: c.schema, result: Schema.Unknown }),
+        },
         held.map(({ state }) => state),
         `${c.family}: ${Expr.show(goal)}`,
         counts,
@@ -313,8 +273,7 @@ describe('the artifact decoder means what was sent, and refuses each changed cla
       console.log('DECODER', JSON.stringify({ decoded, ...counts }), drawn.report())
     expect(wrong.slice(0, 3), `${wrong.length} wrong`).toEqual([])
     expect(counts.refused).toBeGreaterThan(0)
-    expect(counts.alike).toBeGreaterThan(0)
-    expect(counts.known, 'the known entry no longer reproduces: delete it').toBeGreaterThan(0)
+    expect(counts.alike).toBe(0)
     expect(drawn.missing(), show(drawn.report())).toEqual([])
   }, 300_000)
 

@@ -2,7 +2,11 @@
  * W12 item 38 (g), a decoded artifact's carried facts are checked, broken in
  * turn: `pnpm mutate packages/metakit/test/artifact-claims.mutations.ts`.
  */
-const tests = ['packages/metakit/test/artifact-claims.test.ts']
+const tests = [
+  'packages/metakit/test/artifact-claims.test.ts',
+  'packages/metakit/test/artifact-forms.test.ts',
+]
+const loadTests = ['packages/metakit/test/interpreter-load.test.ts']
 const claims = '../src/artifactClaims.ts'
 const bundleDecode = '../src/bundleDecode.ts'
 
@@ -52,7 +56,7 @@ export default [
     edits: [
       {
         file: bundleDecode,
-        find: "      yield* checkInterface(bundle.input, input.ast, '$.input')\n",
+        find: "      yield* checkRead(bundle.input, Option.some(input.ast), '$.input')\n",
         replace: '',
       },
     ],
@@ -74,7 +78,7 @@ export default [
     edits: [
       {
         file: claims,
-        find: "      const result = yield* Effect.result(\n        checkForms(carriedForms, positions, position => [candidate.rawAt(position)], at),\n      )\n      if (result._tag === 'Success') return candidate",
+        find: "      const result = yield* Effect.result(\n        checkForms(carriedForms, positions, candidate.formsAt, at),\n      )\n      if (result._tag === 'Success') return candidate",
         replace: '      return candidate',
       },
     ],
@@ -94,24 +98,93 @@ export default [
   },
   {
     name: "a form is the receiver's wherever the receiver's Schema reads it otherwise",
+    edits: [{ file: claims, find: '!taken.includes(claimed)', replace: 'taken.length === 0' }],
+    tests,
+  },
+  {
+    name: 'any form is taken where the Schema admits no Option, as before',
     edits: [
       {
         file: claims,
-        find: "own.some(form => form === claimed || form === 'exact')",
-        replace: 'own.length > 0',
+        find: '!taken.includes(claimed)',
+        replace: "!taken.some(form => form === claimed || form === 'exact')",
       },
     ],
     tests,
   },
   {
-    name: 'storage is refused where the Schema admits no Option, though both read it alike',
+    name: 'storage is taken on the way through a place whose Schema admits no Option',
     edits: [
       {
         file: claims,
-        find: "own.some(form => form === claimed || form === 'exact')",
-        replace: 'own.some(form => form === claimed)',
+        find: '!taken.includes(claimed)',
+        replace:
+          "!taken.some(form => form === claimed || (position < positions - 1 && form === 'exact' && claimed === 'storage'))",
       },
     ],
+    tests,
+  },
+  {
+    name: 'a term over slices is held to a Schema of the environment',
+    edits: [
+      {
+        file: claims,
+        find: 'FROM_SLICES: Start = UNDESCRIBED',
+        replace: 'FROM_SLICES: Start = []',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a term over one Schema is read as one over slices',
+    edits: [
+      { file: claims, find: '[...own, ...start]', replace: '(start.length > 0 ? start : own)' },
+    ],
+    tests,
+  },
+  {
+    name: 'a value of one Schema may be read as a record of slices',
+    edits: [
+      { file: claims, find: 'FROM_VALUE: Start = []', replace: 'FROM_VALUE: Start = UNDESCRIBED' },
+    ],
+    tests,
+  },
+  {
+    name: 'a case says how the place it narrows is stored',
+    edits: [
+      {
+        file: claims,
+        find: 'narrowedRaw(narrowed, binder, prefix, true)',
+        replace: 'narrowedRaw(narrowed, binder, prefix)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the whole environment may be read as a record of slices',
+    edits: [
+      {
+        file: claims,
+        find: 'segments.length > 0 && binder === undefined',
+        replace: 'binder === undefined',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'an element may be read as a record of slices',
+    edits: [
+      {
+        file: claims,
+        find: 'segments.length > 0 && binder === undefined',
+        replace: 'segments.length > 0',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a path with no forms is refused as one with the wrong ones',
+    edits: [{ file: claims, find: 'carried === undefined\n', replace: 'false\n' }],
     tests,
   },
   {
@@ -119,9 +192,8 @@ export default [
     edits: [
       {
         file: '../src/artifactDecode.ts',
-        find: '              yield* checkForms(formed, segments.length + 1, () => [], at).pipe(',
-        replace:
-          '              yield* checkForms(formed, segments.length + 1, position => [declaredAt(segments.slice(0, position), distance, scope.bound)], at).pipe(',
+        find: 'checkForms(formed, segments.length + 1, () => UNDESCRIBED, at)',
+        replace: "checkForms(formed, segments.length + 1, () => (void UNDESCRIBED, ['exact']), at)",
       },
     ],
     tests: ['packages/metakit/test/security-artifact-decode.test.ts'],
@@ -139,7 +211,13 @@ export default [
   },
   {
     name: 'a read the receiver has no Schema for may claim any form',
-    edits: [{ file: claims, find: "? claimed === 'storage'", replace: '? true' }],
+    edits: [
+      {
+        file: claims,
+        find: "UNDESCRIBED: ReadonlyArray<HeldRead> = ['storage']",
+        replace: "UNDESCRIBED: ReadonlyArray<HeldRead> = ['storage', 'exact', 'value', 'option']",
+      },
+    ],
     tests: [...tests, 'packages/metakit/test/security-artifact-decode.test.ts'],
   },
   {
@@ -152,5 +230,27 @@ export default [
       },
     ],
     tests,
+  },
+  {
+    name: 'a loaded path may have any number of forms',
+    edits: [
+      {
+        file: '../src/listedChecks.ts',
+        find: 'taken.length === positions && ',
+        replace: '',
+      },
+    ],
+    tests: loadTests,
+  },
+  {
+    name: "a loaded path's form may be any word",
+    edits: [
+      {
+        file: '../src/listedChecks.ts',
+        find: ' && taken.every(form => HELD_READS.includes(form))',
+        replace: '',
+      },
+    ],
+    tests: loadTests,
   },
 ]

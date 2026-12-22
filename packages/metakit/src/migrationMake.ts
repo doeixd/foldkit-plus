@@ -287,11 +287,7 @@ export const carry = <
           `[metakit] Migration.carry: field "${name}" is both optionalKey and NullOr; pass an explicit override or use Rec.make`,
         )
       }
-      put(
-        fields,
-        name,
-        Path.make([...from.segments, name], Option.some(fromProp.type), from.node.bound),
-      )
+      put(fields, name, Path.child(from, name, fromProp.type))
       continue
     }
     if (name === '_tag' && SchemaAST.isLiteral(prop.type) && !toAbsence.forms.omitted) {

@@ -210,7 +210,7 @@ export default [
     edits: [
       {
         file: '../src/bundleDecode.ts',
-        find: "      yield* checkInterface(bundle.state, state.ast, '$.state')\n",
+        find: "      yield* checkRead(bundle.state, Option.some(state.ast), '$.state')\n",
         replace: '',
       },
     ],

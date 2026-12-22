@@ -236,6 +236,23 @@ describe('a decoded artifact evaluates as the expression it came from (Highs 7-1
       ),
     ).toBe(true)
   })
+
+  it('refuses a fold over a place that is no list, through a path with no Schema (High 9)', async () => {
+    const Env = Schema.Struct({ n: Schema.Int })
+    const expr = Arr.any(Path.of<{ readonly n: ReadonlyArray<number> }>().n, n => Ord.gt(n, 0))
+    const decoded = await attempt(
+      Artifact.decodeForSchema(viaJson(await run(Artifact.encodeExpr(expr))), {
+        schema: Env,
+        result: Schema.Boolean,
+        allowUntypedReads: true,
+      }),
+    )
+    expect(Result.isFailure(decoded) && decoded.failure).toMatchObject({
+      _tag: 'ArtifactDecodeError',
+      phase: 'type',
+      path: 'n',
+    })
+  })
 })
 
 const profile = Language.safeIntK3

@@ -98,7 +98,7 @@ describe('a read with no Schema', () => {
   })
 
   it('hands an opaque term put under a place what the place reads', () => {
-    const under = Node.prefix(
+    const under = Node.inSlice(
       Expr.opaque<{ readonly a: number }, number>({}, held => held.a).node,
       ['p'],
     )

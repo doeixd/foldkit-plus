@@ -87,15 +87,12 @@ const takeNanUpperRule = (node: Node.Node, nanUppers: Map<string, number>): bool
  * Non-`Kind` unread checks come as opaque terms the state drops, so a refutation
  * without them is `Unknown`.
  */
-export const rulesUnder = (
-  schema: Schema.Top,
-  under: ReadonlyArray<string>,
-): ReadonlyArray<Node.Node> => {
+export const rulesUnder = (schema: Schema.Top, under: Node.SliceAt): ReadonlyArray<Node.Node> => {
   const { rules, unread } = Expr.rulesOfExact(schema)
   const nanUppers = nanUpperBoundsOf(schema.ast, under)
   return [
     ...rules.flatMap(rule => {
-      const prefixed = Node.prefix(rule.expr.node, under)
+      const prefixed = Node.inSlice(rule.expr.node, under)
       return takeNanUpperRule(prefixed, nanUppers) ? [] : [prefixed]
     }),
     ...unread

@@ -8,7 +8,7 @@ import { showNode } from '../src/exprShow.js'
 import * as Expr from '../src/expr.js'
 import * as Fn from '../src/fn.js'
 import * as Node from '../src/node.js'
-import { prefix } from '../src/nodePaths.js'
+import { inSlice } from '../src/nodePaths.js'
 import * as Operation from '../src/operation.js'
 import * as Arr from '../src/ops/arr.js'
 import * as Bool from '../src/ops/bool.js'
@@ -149,7 +149,7 @@ describe('Expr.show of nested folds', () => {
 
 describe('rewriteReads carries the origin', () => {
   it('prints a moved term as the iteration over the moved reads', () => {
-    const moved = prefix(won.node, ['game'])
+    const moved = inSlice(won.node, ['game'])
     expect(moved).not.toBe(won.node)
     expect(showNode(moved)).toBe(
       'For.any(lines, ({ each }) => For.every(each, ({ each: each2 }) => (game.board[each2] == game.mover)))',

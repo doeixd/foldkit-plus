@@ -26,6 +26,7 @@ import * as Machine from '../src/machine.js'
 import * as Num from '../src/ops/num.js'
 import * as Text from '../src/domain/text.js'
 import * as Tooling from '../src/tooling.js'
+import * as Path from '../src/path.js'
 import * as Transition from '../src/transition.js'
 import { HOST_ANSWER_LIMITS, KEPT_ENTRY_LIMITS, MANIFEST_LIMITS } from '../src/wireLimits.js'
 import { openTaken, takeWire } from '../src/wireTake.js'
@@ -79,6 +80,8 @@ const bundle = Effect.runSync(Artifact.encodeTransitionBundle(Step, { profile })
 const Slice = { state: State }
 const expr = Expr.in(Slice, ({ state }) => Num.add(state.a, state.b))
 const artifact = Effect.runSync(Artifact.encodeExpr(expr))
+const ofValue = Path.from(Schema.Struct(Slice)).state
+const valueArtifact = Effect.runSync(Artifact.encodeExpr(Num.add(ofValue.a, ofValue.b)))
 const batch = (program: unknown, d = 5) => ({
   version: 1,
   identity: 'i',
@@ -178,7 +181,7 @@ const DECODERS: Readonly<Record<string, Decoder>> = {
   },
   'Artifact.decodeForSchema': {
     module: 'artifactDecode.ts',
-    honest: json(artifact),
+    honest: json(valueArtifact),
     decode: raw =>
       ran(
         Artifact.decodeForSchema(raw, { schema: Schema.Struct(Slice), result: Schema.Int }).pipe(

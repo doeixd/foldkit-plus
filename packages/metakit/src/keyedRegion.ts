@@ -432,7 +432,7 @@ const projectPart = (
         ...(part.bound === undefined ? {} : { bound: part.bound }),
         ...(part.root === undefined ? {} : { root: part.root }),
         ...(part.label === undefined ? {} : { label: part.label }),
-        ...joinedReadForms(part, rest, ast),
+        ...joinedReadForms(Node.formsAlong(part), rest, ast),
       }),
     )
   }
@@ -510,7 +510,7 @@ export const bindToSlice = (node: Node.Node, binder: Node.Binder, slice: string)
             segments: [slice, ...path.segments],
             ast: path.ast,
             // The slice carries no Schema; the element's positions keep their forms.
-            ...(path.forms === undefined ? {} : { forms: Node.formsInserted(path, 0, 1) }),
+            ...Node.placedForms(Node.SLICE_FORMS, Node.formsAlong(path)),
           })
         : node,
     Call: ({ op, args }) => Node.Call({ op, args: args.map(a => bindToSlice(a, binder, slice)) }),

@@ -33,6 +33,9 @@ const intInterface = JSON.parse(
   JSON.stringify(Effect.runSync(Artifact.schemaInterface(Schema.Int))),
 )
 
+/** A field of a slice: the environment is no Schema's, and neither the slice nor the field may be an Option. */
+const fieldOfSlice = ['storage', 'exact', 'exact'] as const
+
 const buildMatchEnv = (depth: number): Record<string, Schema.Top> => {
   const env: Record<string, Schema.Top> = {}
   for (let i = 0; i < depth; i++) env[`u${i}`] = UnionAB
@@ -47,7 +50,12 @@ const buildMatchEnv = (depth: number): Record<string, Schema.Top> => {
 const buildIrrelevantMatchDag = (depth: number): Array<Artifact.ArtifactEntry> => {
   const nodes: Array<Artifact.ArtifactEntry> = []
   for (let i = depth - 1; i >= 0; i--) {
-    nodes.push({ _tag: 'Path', segments: [`u${i}`, '_tag'], read: tagInterface })
+    nodes.push({
+      _tag: 'Path',
+      segments: [`u${i}`, '_tag'],
+      read: tagInterface,
+      forms: fieldOfSlice,
+    })
   }
   let prev = nodes.length
   nodes.push({ _tag: 'Lit', value: 1 })
@@ -75,12 +83,17 @@ const buildIrrelevantMatchDag = (depth: number): Array<Artifact.ArtifactEntry> =
 const buildRelevantMatchDag = (depth: number): Array<Artifact.ArtifactEntry> => {
   const nodes: Array<Artifact.ArtifactEntry> = []
   for (let i = depth - 1; i >= 0; i--) {
-    nodes.push({ _tag: 'Path', segments: [`u${i}`, '_tag'], read: tagInterface })
+    nodes.push({
+      _tag: 'Path',
+      segments: [`u${i}`, '_tag'],
+      read: tagInterface,
+      forms: fieldOfSlice,
+    })
   }
   let leaf = -1
   for (let i = 0; i < depth; i++) {
     const readIdx = nodes.length
-    nodes.push({ _tag: 'Path', segments: [`u${i}`, 'v'], read: intInterface })
+    nodes.push({ _tag: 'Path', segments: [`u${i}`, 'v'], read: intInterface, forms: fieldOfSlice })
     if (leaf === -1) {
       leaf = readIdx
     } else {
@@ -299,6 +312,15 @@ describe('High 2.2: Path.read = null cannot bypass carried interface checks', ()
         return { ...rest, read: null }
       }),
     }
+    // Without the opt-in it is refused as well, where nothing but the missing Schema is wrong.
+    expect(
+      await failureOf(
+        Artifact.decodeExpr(untyped, {
+          env: { row: Schema.Struct({ x: PositiveInt }) },
+          result: Schema.Int,
+        }),
+      ),
+    ).toMatchObject({ _tag: 'ArtifactClaimError', fact: 'read', at: 'row.x' })
     const allowed = await Effect.runPromise(
       Artifact.decodeExpr(untyped, {
         env: { row: Schema.Struct({ x: PositiveInt }) },

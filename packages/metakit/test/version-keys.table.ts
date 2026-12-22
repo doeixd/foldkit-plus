@@ -262,6 +262,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '`Keyed.fromTable` throws for a table a page keyed by a selector, and a reader of such a table says so (`bySelector`); the text of a selector is the same, with a narrower type: no other list or table is built, read, stored or answered otherwise',
       },
+      {
+        version: '15',
+        hash: 'b303fb488c4f0fab46273f873ead8870ea080efbcfb50f64f1f8e443b19ae6e9',
+        unchanged:
+          '`formsInserted`, which said storage for whatever it put before a path, is gone: `formsJoined` and `Node.prefix` require the outer forms, and `Node.inSlice` names a slice of the environment. A path over a suspended Schema, and a field `Rec.with`, `Rec.pick` or `Migration.carry` reads of one, says the form its Schema gives. No value a term gives changed; such a term, and a lifted one, now carries other forms, so its hash is another and an old key matches nothing',
+      },
     ],
   },
   {
@@ -887,6 +893,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'd767c6f74d48e0ffabab32c6c95f6ea2afd77bd111f7ab78e4fdf41e67affc87',
         unchanged:
           '`Keyed.fromTable` throws for a table a page keyed by a selector, and a reader of such a table says so (`bySelector`); the text of a selector is the same, with a narrower type: no other list or table is built, read, stored or answered otherwise',
+      },
+      {
+        version: '+prove@10 1',
+        hash: '4c775732f836812d4d33c7241aaa31670af236f0da9b3fc75e4a98bc1b4f1ea7',
+        unchanged:
+          'The rules and facts of one slice are put under it by `Node.inSlice`, with the forms `Node.prefix` gave them by default; a sum over patched rows reads its list as the patch does; `checkForms` takes the receiver`s form alone; a place a Suspend gives is read as what it gives. No encoding changed, and a lifted term, or one over a suspended Schema, has another hash',
       },
     ],
   },
@@ -1763,6 +1775,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '`Keyed.fromTable` throws for a table a page keyed by a selector, and a reader of such a table says so (`bySelector`); the text of a selector is the same, with a narrower type: no other list or table is built, read, stored or answered otherwise',
       },
+      {
+        version: '2,2,2 5',
+        hash: '1598aba81325af98fc4bb88ea1abd08ff1729c0a812d2ec976baf488f6cb3a69',
+        unchanged:
+          'A rule is put under the row prefix with that prefix`s own forms, storage for the default `row`, so the statement is the same; a lifted step has another hash',
+      },
     ],
   },
   {
@@ -2366,6 +2384,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '`Keyed.fromTable` throws for a table a page keyed by a selector, and a reader of such a table says so (`bySelector`); the text of a selector is the same, with a narrower type: no other list or table is built, read, stored or answered otherwise',
       },
+      {
+        version: '2',
+        hash: 'bbe0c5f0d872ff7d281bfe74b29f77b020601b5ef58498ee64684ca98a61c818',
+        unchanged:
+          'A slice`s forms are the constant `SLICE_FORMS` where `formsInserted` wrote the same words; a lifted step has another hash',
+      },
     ],
   },
   {
@@ -2453,6 +2477,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'f263faaa3e2bc7bf0687583e6aaf8a1edd457ea2354e8e2f7ff39fb107af39de',
         unchanged:
           'Artifact decoder Round 2 confirm fixes: `isPortableLiteralValue` / `isPlainPortableRecord` inspect descriptors to reject getters and sparse array holes without invoking accessors; valid JSON wire artifacts are unchanged',
+      },
+      {
+        version: '3',
+        hash: '4cf243a8c0a0300e8f50db7b085cf2da80e47aa7b7a374bdfe9cf6b1847e6efc',
+        unchanged:
+          'The four words of a read form are one list, `HELD_READS`, which this Schema and `Interpreter.load` read; the wire admits what it did',
       },
     ],
   },
