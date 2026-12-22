@@ -163,11 +163,16 @@ export const relationSql = <R>(
     : Result.succeed(entry)
 }
 
+/** Text with each lone surrogate as U+FFFD, as evaluation reads it: what SQL is given of a value, bound or written. */
+const textAsRead = (value: unknown): unknown =>
+  typeof value === 'string' ? wellFormed(value) : value
+
 /** A literal written into SQL text, for DDL, which takes no parameters. */
 export const inlineLiteral = (
-  value: unknown,
+  given: unknown,
   dialect: SqlDialect = 'postgres',
 ): Result.Result<string, LowerUnsupportedError> => {
+  const value = textAsRead(given)
   if (typeof value === 'boolean') return Result.succeed(sqlBoolText(dialect, value))
   if (typeof value === 'number') return Result.succeed(String(value))
   if (typeof value === 'string') return Result.succeed(`'${value.replaceAll("'", "''")}'`)
@@ -199,9 +204,6 @@ export const parameterCast = (
     onSome: type => ['', `::${type}`] as const,
   })
 }
-
-const textAsRead = (value: unknown): unknown =>
-  typeof value === 'string' ? wellFormed(value) : value
 
 /**
  * The value a driver binds: SQLite has no boolean, and its drivers refuse one,

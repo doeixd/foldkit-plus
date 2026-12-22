@@ -1,7 +1,19 @@
 const tests = ['packages/metakit/test/check-conformance.test.ts']
 
-// Each CHECK made to accept what the rules refuse; the generated sweep must find each.
+// Each CHECK made to accept what the rules refuse, which the generated sweep must find,
+// or to hold text no database can.
 export default [
+  {
+    name: 'a literal in SQL text keeps a lone surrogate',
+    edits: [
+      {
+        file: '../src/sqlRender.ts',
+        find: '  const value = textAsRead(given)\n',
+        replace: '  const value = given\n',
+      },
+    ],
+    tests,
+  },
   {
     name: 'a CHECK passes where a rule is unknown, as SQL lets a NULL CHECK pass',
     edits: [

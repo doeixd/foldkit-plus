@@ -19,6 +19,7 @@ import {
   pgTable,
   text as pgText,
 } from 'drizzle-orm/pg-core'
+import type { SQL } from 'drizzle-orm'
 import { integer as sqInt, real, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
@@ -236,17 +237,18 @@ const table = sqliteTable('t', {
 })
 
 /** The `CHECK (...)` clause Drizzle's `SQL` renders to, with the table's name left off its columns. */
-const drizzleCheck = (schema: Schema.Codec<Row>) =>
-  Result.map(Drizzle.toCheck(schema, table, { dialect: 'sqlite' }), built => {
-    const rendered = built.toQuery({
-      escapeName: name => `"${name}"`,
-      escapeParam: () => {
-        throw new Error('a CHECK takes no parameter')
-      },
-      escapeString: value => `'${value.replaceAll("'", "''")}'`,
-    })
-    return `CHECK (${rendered.sql.replaceAll('"t".', '')})`
+const rendered = (built: SQL): string => {
+  const { sql } = built.toQuery({
+    escapeName: name => `"${name}"`,
+    escapeParam: () => {
+      throw new Error('a CHECK takes no parameter')
+    },
+    escapeString: value => `'${value.replaceAll("'", "''")}'`,
   })
+  return `CHECK (${sql.replaceAll('"t".', '')})`
+}
+const drizzleCheck = (schema: Schema.Codec<Row>) =>
+  Result.map(Drizzle.toCheck(schema, table, { dialect: 'sqlite' }), rendered)
 
 /** Whether SQLite stores `row` in a table holding `check`. */
 const storesOf = (check: string) => {
@@ -347,6 +349,67 @@ describe('CHECK conformance on SQLite', () => {
       // 400 tables made and filled: 2 to 3 s in CI, past the default 5 s on a slow runner.
     }, 30_000)
   }
+
+  // Evaluation reads a lone surrogate as U+FFFD, and SQL text, which is UTF-8, can hold no other.
+  interface Tag {
+    readonly tag: string
+  }
+  type TagRule = ($: Path.PathAccessor<Tag, Tag>) => Expr.Expr<Tag, boolean | null>
+  const loneText: ReadonlyArray<readonly [string, TagRule]> = [
+    ['equal to', $ => Eq.is($.tag, 'a\ud800')],
+    ['starting with', $ => Str.startsWith($.tag, 'a\ud800')],
+  ]
+  it.each(loneText)(
+    'writes the literal of text %s a lone surrogate as evaluation reads it',
+    async (_, rule) => {
+      const Tagged = Schema.Struct({ tag: Schema.String }).pipe(Expr.refine($ => rule($)))
+      const agrees = (tag: string) =>
+        Expr.rulesOf(Tagged).every(({ expr }) => Result.getOrThrow(Expr.evalResult(expr, { tag })))
+      const sq = sqliteTable('t', { tag: text('tag') })
+      const pgTagged = pgTable('t', { tag: pgText('tag') })
+      const checks = {
+        sqlite: [
+          Result.getOrThrow(Sql.toCheck(Tagged, { dialect: 'sqlite' })),
+          rendered(Result.getOrThrow(Drizzle.toCheck(Tagged, sq, { dialect: 'sqlite' }))),
+        ],
+        postgres: [
+          Result.getOrThrow(Sql.toCheck(Tagged, { dialect: 'postgres' })),
+          rendered(Result.getOrThrow(Drizzle.toCheck(Tagged, pgTagged, { dialect: 'postgres' }))),
+        ],
+      }
+      const tags = ['a\ufffd', 'a', 'a?', 'b\ufffd']
+      expect(tags.map(agrees)).toEqual([true, false, false, false])
+      for (const check of [...checks.sqlite, ...checks.postgres]) {
+        expect(check).toContain('a\ufffd')
+        expect(check).not.toMatch(/\p{Surrogate}/u)
+      }
+      for (const check of checks.sqlite) {
+        const db = new DatabaseSync(':memory:')
+        db.exec(`CREATE TABLE "t" ("tag" TEXT, ${check})`)
+        for (const tag of tags) {
+          const stored = Result.try(() => db.prepare('INSERT INTO "t" VALUES (?)').run(tag))
+          expect(Result.isSuccess(stored), `${check} ${show(tag)}`).toBe(agrees(tag))
+        }
+        db.close()
+      }
+      const pg = new PGlite()
+      try {
+        for (const check of checks.postgres) {
+          await pg.exec(`DROP TABLE IF EXISTS "t"; CREATE TABLE "t" ("tag" TEXT, ${check})`)
+          for (const tag of tags) {
+            const stored = await pg.query('INSERT INTO "t" VALUES ($1)', [tag]).then(
+              () => true,
+              () => false,
+            )
+            expect(stored, `${check} ${show(tag)}`).toBe(agrees(tag))
+          }
+        }
+      } finally {
+        await pg.close()
+      }
+    },
+    30_000,
+  )
 
   it('widens CHECK conformance over nullable/Option/optionalKey nested structs (H5) and Arr.has (H6) on SQLite and Postgres (seed 20261203)', async () => {
     const pg = await PGlite.create()

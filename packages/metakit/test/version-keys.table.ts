@@ -1344,6 +1344,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a claim`s cases are counted for each of its parts (`comparedCases.ts`), and evidence is issued only for a claim so counted: what a check of an operation or a write reports, which no kept answer reads; the pairs reader`s version moved with it',
       },
+      {
+        version: '2,2,2 4',
+        hash: '95dc0ddd2465d3f64eaea9a5c402afdf5021110dfb06acbe86c75fe5861cf039',
+        unchanged:
+          'a literal written into DDL (`inlineLiteral`) is read as a bound one is, a lone surrogate as U+FFFD: no kept statement holds one, since a `CHECK` is written from a Schema whose text SQL already reads so',
+      },
     ],
   },
   {
