@@ -7,6 +7,7 @@
  */
 import { Option, Schema } from 'effect'
 import { Absent } from './absent.js'
+import { handedAsHeld, handOver } from './handedOver.js'
 import * as Node from './node.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
 import * as Path from './path.js'
@@ -85,12 +86,11 @@ const strayWrite = (
  * the supplied values. A step is refused where `when` is not true; `run`
  * throws where it changes a path `writes` does not name.
  *
- * `run` must not change its arguments: it returns the next state as a new
- * value. Where it changes a part in place anyway (adds to a `Set`, sets a
- * `Date`'s time, calls a class instance's method) and returns the state it
- * was handed, MetaKit does not take the state as unchanged: a part it could
- * not freeze is read and checked again, so a state that is no longer a
- * value of its Schema is refused.
+ * `run` is handed a state it cannot reach the step's own through: plain data
+ * is frozen, and a part that changes in place all the same (a `Set`, a
+ * `Date`, a class instance) is a copy of its own. Changing one changes that
+ * copy: left in the state it returns, the change is a write there, checked as
+ * any other is and refused by name where `writes` does not declare it.
  */
 export const opaque = <
   S extends Schema.Top,
@@ -149,7 +149,7 @@ export const opaque = <
   const next = (step: Env): S['Type'] => {
     const known = ran.get(step)
     if (known !== undefined) return known
-    const after = config.run(step.state, step.input, step.supplied)
+    const after = handOver(step, ({ state, input, supplied }) => config.run(state, input, supplied))
     Option.match(strayWrite(step.state, after, targets), {
       onNone: () => {},
       onSome: stray => {
@@ -199,7 +199,9 @@ export const opaque = <
           gives: 'state',
           reads: Option.some(reads),
           // A key the body left out is deleted, not written as null.
-          run: step => Option.getOrElse(readAt(target, next(step as Env)), (): unknown => Absent),
+          run: handedAsHeld(step =>
+            Option.getOrElse(readAt(target, next(step as Env)), (): unknown => Absent),
+          ),
         }),
       ),
     })),

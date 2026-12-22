@@ -1819,7 +1819,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Note` | interface |
 | `Op` | interface |
 | `OpId` | type |
-| `Opaque` | const, interface |
+| `Opaque` | const, type |
 | `OpaqueGives` | type |
 | `Path` | const |
 | `PathNode` | interface |

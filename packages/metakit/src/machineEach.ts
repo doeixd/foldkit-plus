@@ -19,6 +19,7 @@ import {
   type SuppliedOf,
   type TransitionEmit,
 } from './machineTypes.js'
+import { handedAsHeld } from './handedOver.js'
 import * as Node from './node.js'
 import { rowsOver } from './ops/arr.js'
 import { declaredKeyOfNode, keyDeclarationOfAst, keyDeclarationOfNode } from './ops/arrKeyed.js'
@@ -207,11 +208,11 @@ const liftEachTransition = <Outer, Child, K extends string>(
       name: `Machine.each(${Path.format(list.segments)}).${field}`,
       gives: 'state',
       reads: liftedReads,
-      run: (env, _foreign, evaluate) => {
+      run: handedAsHeld((env, _foreign, evaluate) => {
         const row = stepRow(env as object, evaluate)
         if (Node.isRefusal(row)) return row
         return Object.hasOwn(row, field) ? row[field] : Absent
-      },
+      }),
     })
 
   const { fields, writeChecks, writeSteps, orderedWrites, needsWriteOrder } = substitute(

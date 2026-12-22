@@ -115,8 +115,8 @@ export default [
     edits: [
       {
         file: builtins,
-        find: "ours.has(value) && priorAt(value, 'lastIndex') === 0",
-        replace: 'ours.has(value)',
+        find: "stays(value, state) && priorAt(value, 'lastIndex') === 0",
+        replace: 'stays(value, state)',
       },
     ],
     tests: cases,

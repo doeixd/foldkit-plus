@@ -1,4 +1,5 @@
 import { Option, type Schema, type Types } from 'effect'
+import { handArguments } from './handedOver.js'
 import * as Node from './node.js'
 import type { ForeignImplementation, ForeignImplementations } from './ops/eval.js'
 import { genericHead, genericOf, type AnyGenericOperation } from './operationDefine.js'
@@ -207,7 +208,8 @@ export const implement = <O extends Implementable & { readonly implementation?: 
     key,
     entry: {
       // cast: an instantiation checks each argument against its Schema before it runs (`applyForeign`).
-      run: values => run(...(values as RunArgs<ArgsOf<O>, NullsOf<O>>)),
+      run: values =>
+        handArguments(values, handed => run(...(handed as RunArgs<ArgsOf<O>, NullsOf<O>>))),
       mismatch: call => differenceFrom(op, call),
     },
   }

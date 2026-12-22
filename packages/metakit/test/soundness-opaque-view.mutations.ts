@@ -20,8 +20,8 @@ export default [
   one(
     'view: a class instance is handed over as it is',
     view,
-    '  const instance = !list && proto !== objectProto && proto !== null\n',
-    '  const instance = !list && proto !== objectProto && proto !== null\n  if (instance) return value\n',
+    '  if (!list && proto !== objectProto && proto !== null) session.instance = true\n',
+    '  if (!list && proto !== objectProto && proto !== null) return value\n',
   ),
   one(
     'view: a method that needs private state throws out of the reader',
@@ -44,8 +44,8 @@ export default [
   one(
     'view: keys that cannot be listed are none',
     view,
-    'keys ??= attempt(() => ownKeys(value))',
-    'keys ??= Option.getOrElse(Option.liftThrowable(ownKeys)(value), () => [])',
+    'attempt(session, () => ownKeys(value))',
+    'Option.getOrElse(Option.liftThrowable(ownKeys)(value), () => [])',
   ),
   one(
     'view: every property is enumerable',
@@ -58,8 +58,8 @@ export default [
   one(
     'view: an Option is handed over as it is',
     view,
-    '    return rebuilt(() => made(Option.some(part(option.held))))',
-    '    return value',
+    '  if (Option.isSome(whole)) {\n',
+    '  if (effectOption(value) !== undefined) return value\n  if (Option.isSome(whole)) {\n',
   ),
   one(
     'view: a value that holds itself is followed',
@@ -70,14 +70,14 @@ export default [
   one(
     'view: a record is viewed anew at each read',
     view,
-    '  if (known !== undefined) return known\n  const attempt',
-    '  const attempt',
+    '  if (known !== undefined) return known\n  const part',
+    '  const part',
   ),
   one(
     'view: a built-in is a proxy of itself',
     view,
-    '    if (!isStop(copy)) return made(copy as object)\n',
-    '',
+    'whole: isStop(copy) ? Option.none() : Option.some(copy as object)',
+    'whole: Option.none()',
   ),
   one(
     'an answer of an Opaque is taken as it is given',

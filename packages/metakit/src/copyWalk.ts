@@ -44,6 +44,8 @@ export interface Copying {
   readonly fresh: Marks
   readonly open: Marks
   readonly reads?: Reads
+  /** Every built-in is copied, one a copy made included, and none is recorded as a copy's: it is handed to code that may change it (`handedOver.ts`). */
+  readonly apart?: true
 }
 
 /** One own data property read by its descriptor (`fieldOnce`). */

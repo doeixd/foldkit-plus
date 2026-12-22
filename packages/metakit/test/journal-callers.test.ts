@@ -84,6 +84,16 @@ const clocks = (touch: (when: Date) => void) =>
   )
 const pure = clocks(() => {})
 const meddling = clocks(when => when.setTime(9))
+/** Written by hand, so it is handed the `Date` its caller holds, where `Operation.implement` hands over a copy. */
+const meddlingByHand = {
+  ...pure,
+  'test.journal.hour@1': {
+    run: ([when]: ReadonlyArray<unknown>) => {
+      if (when instanceof Date) when.setTime(9)
+      return 1
+    },
+  },
+}
 const identities = {
   'test.journal.hour@1': Option.some('h1'),
   'test.journal.day@1': Option.some('d1'),
@@ -123,12 +133,33 @@ describe('code of the caller’s that is given a state', () => {
   })
 
   it('cannot change the state a step is committed or verified against', async () => {
+    const s = Journal.stream('meddling')
+    await inMemory(
+      Effect.gen(function* () {
+        yield* Journal.open(s, Clock, start())
+        yield* Journal.append(s, Clock, tick, { foreign: meddling, foreignIdentities: identities })
+        expect((yield* Journal.replay(s, { schema: Timed })).state).toEqual({
+          when: new Date(5),
+          n: 2,
+        })
+        const report = yield* Journal.verify(s, Clock, { budget }).pipe(
+          Effect.provide(foreignLayer(meddling, identities)),
+        )
+        expect(Journal.passed(report)).toBe(true)
+      }),
+    )
+  })
+
+  it('is refused where an implementation written by hand changes what it is handed', async () => {
     const s = Journal.stream('foreign')
     await inMemory(
       Effect.gen(function* () {
         yield* Journal.open(s, Clock, start())
         const refused = yield* Effect.flip(
-          Journal.append(s, Clock, tick, { foreign: meddling, foreignIdentities: identities }),
+          Journal.append(s, Clock, tick, {
+            foreign: meddlingByHand,
+            foreignIdentities: identities,
+          }),
         )
         expect(refused).toMatchObject({
           _tag: 'UnrecordableError',
@@ -142,7 +173,7 @@ describe('code of the caller’s that is given a state', () => {
             Effect.provide(foreignLayer(implementations, identities)),
           )
         expect(Journal.passed(yield* verified(pure))).toBe(true)
-        expect((yield* verified(meddling)).segments[0]!.verification.run).toMatchObject({
+        expect((yield* verified(meddlingByHand)).segments[0]!.verification.run).toMatchObject({
           _tag: 'Differs',
           fields: [{ _tag: 'State', place: ['when'] }],
         })

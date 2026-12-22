@@ -57,9 +57,8 @@ export default [
     edits: [
       {
         file: '../src/interpreterPrepare.ts',
-        find: '(env: unknown) => evalNode(opaque, env, foreign)',
-        replace:
-          '(env: unknown) => opaque.run(env, foreign, (body, at) => evalNode(body, at, foreign)) ?? null',
+        find: 'return delegated(opaque)',
+        replace: 'return (env: unknown) => opaque.run(env, foreign, () => null) ?? null',
       },
     ],
     tests,

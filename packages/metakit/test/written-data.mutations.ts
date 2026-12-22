@@ -75,7 +75,7 @@ export default [
     edits: [
       {
         file: builtins,
-        find: 'fresh(ours.has(value) ? value : new DateOf(time), state)',
+        find: 'fresh(stays(value, state) ? value : new DateOf(time), state)',
         replace: '(time, fresh(value, state))',
       },
     ],
@@ -86,7 +86,7 @@ export default [
     edits: [
       {
         file: builtins,
-        find: 'fresh(ours.has(value) ? value : new typed.Typed(value), state)',
+        find: 'fresh(stays(value, state) ? value : new typed.Typed(value), state)',
         replace: 'fresh(value, state)',
       },
     ],
@@ -97,8 +97,8 @@ export default [
     edits: [
       {
         file: builtins,
-        find: '    return ownProperty(plain, value) ?? fresh(ours.has(value) ? value : new DateOf(time), state)\n',
-        replace: '    return fresh(ours.has(value) ? value : new DateOf(time), state)\n',
+        find: '    return ownProperty(plain, value) ?? fresh(stays(value, state) ? value : new DateOf(time), state)\n',
+        replace: '    return fresh(stays(value, state) ? value : new DateOf(time), state)\n',
       },
     ],
     tests,

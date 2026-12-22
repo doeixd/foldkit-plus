@@ -21,8 +21,9 @@ export default [
     edits: [
       {
         file: '../src/policyMake.ts',
-        find: "        run: (env, foreign, evaluate) => {\n          const hasNext = env !== null && typeof env === 'object' && Object.hasOwn(env, 'next')\n          const nextRow = hasNext ? (env as Record<string, unknown>).next : undefined\n          return run(rebindRow(env, hasNext, nextRow), foreign, evaluate)\n        },",
-        replace: '        run: (env, foreign, evaluate) => run(env, foreign, evaluate),',
+        find: "        run: handedAsHeld((env, foreign, evaluate) => {\n          const hasNext = env !== null && typeof env === 'object' && Object.hasOwn(env, 'next')\n          const nextRow = hasNext ? (env as Record<string, unknown>).next : undefined\n          return run(rebindRow(env, hasNext, nextRow), foreign, evaluate)\n        }),",
+        replace:
+          '        run: handedAsHeld((env, foreign, evaluate) => run(env, foreign, evaluate)),',
       },
     ],
     tests,

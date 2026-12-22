@@ -1,21 +1,14 @@
 /** Evidence-gated prepared execution: an expression compiled once into a closure tree, no `eval()` (`@doeixd/metakit/interpreter`). */
-import { Effect, Option } from 'effect'
+import { Effect, Option, Result } from 'effect'
 import * as Artifact from './artifact.js'
 import { applyForeign, formatValue } from './build.js'
-import type * as Expr from './expr.js'
+import * as Expr from './expr.js'
 import { Interpreter } from './interpreterBackend.js'
 import { readiness } from './languageReadiness.js'
 import * as Node from './node.js'
 import { foreignRunBy } from './nodeReads.js'
 import { hasNul } from './portable.js'
-import {
-  applyCallOp,
-  evalNode,
-  EVALUATION_VERSION,
-  matchArm,
-  readSegments,
-  valueOf,
-} from './ops/eval.js'
+import { applyCallOp, EVALUATION_VERSION, matchArm, readSegments, valueOf } from './ops/eval.js'
 
 export interface PrepareOptions {
   /** Stable identities for foreign implementations, as `Artifact.EvidenceKeyInput.foreignIdentities`. */
@@ -47,6 +40,12 @@ const compileNode = (
   foreign: Expr.ForeignImplementations,
 ): { readonly fn: CompiledFn; readonly hybrid: boolean } => {
   let hybrid = false
+
+  /** A node evaluated by `Expr.evalResult` itself, which hands a function a view of what is held. */
+  const delegated = (node: Node.Node): CompiledFn => {
+    const term = Expr.fromNode<unknown, unknown>(node)
+    return env => Result.merge(Expr.evalResult(term, env, { foreign }))
+  }
 
   const visit = (node: Node.Node): CompiledFn =>
     Node.$match(node, {
@@ -113,11 +112,11 @@ const compileNode = (
       },
       Opaque: (opaque): CompiledFn => {
         hybrid = true
-        return (env: unknown) => evalNode(opaque, env, foreign)
+        return delegated(opaque)
       },
       Rows: (rows): CompiledFn => {
         hybrid = true
-        return (env: unknown) => evalNode(rows, env, foreign)
+        return delegated(rows)
       },
     })
 

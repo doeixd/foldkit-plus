@@ -9,6 +9,13 @@
  * `clamp`, `between`, `isNotNull`, `implies`) are plain TypeScript functions
  * over `If` and the primitives and need no table entry.
  */
+import { handed } from './handedOver.js'
+import { Opaque as opaqueNode, type Opaque as OpaqueNode } from './nodeTree.js'
+
+/** A term over a function a caller wrote, which is handed copies of what can change in its environment. */
+export type Opaque = OpaqueNode
+export const Opaque: typeof opaqueNode = args => opaqueNode({ ...args, run: handed(args.run) })
+
 export { Absent } from './absent.js'
 export {
   RESERVED_PREFIXES,
@@ -56,7 +63,6 @@ export {
   If,
   Lit,
   Match,
-  Opaque,
   Path,
   Rows,
   RowsOver,

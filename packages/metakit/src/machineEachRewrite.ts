@@ -4,6 +4,7 @@
  * of `input` follow where the placed input keeps the child's own.
  */
 import { Option, type Schema } from 'effect'
+import { handedAsHeld } from './handedOver.js'
 import { childInputNodeOf, childInputOf, placedRead, stripKey } from './machineEachInput.js'
 import * as Node from './node.js'
 
@@ -87,7 +88,7 @@ export const stateToEach = (
           name,
           gives,
           reads: Option.map(reads, list => list.map(moveRead)),
-          run: (env, foreign, evaluate) => {
+          run: handedAsHeld((env, foreign, evaluate) => {
             const e = env as {
               readonly input: unknown
               readonly supplied: unknown
@@ -121,7 +122,7 @@ export const stateToEach = (
               foreign,
               evaluate,
             )
-          },
+          }),
         }),
     })
   return visit

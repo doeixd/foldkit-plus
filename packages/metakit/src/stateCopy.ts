@@ -46,6 +46,7 @@ export {
   oursAt,
   positionOf,
   priorAt,
+  rebuiltBy,
   settled,
   standsAsGiven,
 } from './stateCopyMarks.js'

@@ -5,6 +5,7 @@
  */
 import { Option, Result, SchemaAST } from 'effect'
 import type { Schema } from 'effect'
+import { handedAsHeld } from './handedOver.js'
 import * as Node from './node.js'
 import { rewriteReads } from './nodePaths.js'
 import { wrap } from './ops/core.js'
@@ -94,7 +95,7 @@ const stateRewriter = (
         // One projected environment per outer step, so a child's body runs once
         // however many of its written values read it. Scoped to this lift, so
         // separate mounts stay independent.
-        run: (env, foreign, evaluate) => {
+        run: handedAsHeld((env, foreign, evaluate) => {
           const outer = env as TransitionEnv<unknown, unknown, unknown> & {
             readonly next?: unknown
           }
@@ -126,7 +127,7 @@ const stateRewriter = (
               return fn(projectedEnv, foreign, evaluate)
             },
           })
-        },
+        }),
       })
     },
   )

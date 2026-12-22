@@ -5,6 +5,7 @@
  */
 import { Match, Option } from 'effect'
 import type { Types } from 'effect'
+import { handedAsHeld } from './handedOver.js'
 import * as Node from './node.js'
 import { coalesceOp } from './ops/optOps.js'
 import type { ListRelation, Relation } from './relation.js'
@@ -93,8 +94,9 @@ const rebindReadRule = (readRule: Node.Node, binder: Node.Binder): Node.Node =>
         name,
         gives,
         reads: Option.map(reads, list => list.filter(s => s[0] !== 'row')),
-        run: (env, foreign, evaluate) =>
+        run: handedAsHeld((env, foreign, evaluate) =>
           run(rebindRow(env, Node.element(env, binder)), foreign, evaluate),
+        ),
       }),
   )(readRule)
 

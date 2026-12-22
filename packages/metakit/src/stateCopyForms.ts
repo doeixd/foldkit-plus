@@ -49,6 +49,7 @@ import {
   NOT_MINE,
   ours,
   priorAt,
+  rebuiltBy,
   settled,
   isStop,
   Stop,
@@ -247,17 +248,27 @@ const redactedCopy = (nodes: Nodes, value: object, copy: Copy<Nodes>, state: Cop
 /**
  * What a `Schema.Class` declaration teaches its places: its fields, Effect's
  * own build of an instance from them (the declaration's class, run as
- * Effect's decode runs it, never a class read off a value), and the
+ * Effect's decode runs it, never a class read off a value; undefined where it
+ * builds none), and the
  * prototype that build gives, once one has run.
  */
 interface ClassForm {
   readonly name: string
   readonly fields: Nodes
-  readonly build: (input: object) => Exit.Exit<unknown, unknown>
+  readonly build: (input: object) => unknown
   proto: object | undefined // state: learned from the first build that gives an object; a declaration's class never changes
 }
 
 const classForms = facts<SchemaAST.Declaration, ClassForm | false>() // state: each declaration's class form, read once off its node; each dies with its node
+
+/** What decoding by `schema` gives of an input; undefined where it refuses it. */
+const builtBy = (schema: Schema.ConstraintDecoder<unknown, never>) => {
+  const decode = SchemaParser.decodeUnknownExit(schema)
+  return (input: object): unknown => {
+    const exit = decode(input)
+    return Exit.isSuccess(exit) ? exit.value : undefined
+  }
+}
 
 /** The class form of a declaration, read off its own annotations (Effect's constructor descriptor); false for any other node. */
 const classFormOf = (node: SchemaAST.Declaration): ClassForm | false => {
@@ -279,7 +290,7 @@ const classFormOf = (node: SchemaAST.Declaration): ClassForm | false => {
           name: typeof identifier === 'string' ? identifier : 'a class',
           fields: flat([own.value]),
           // cast: the class's own decode, run on an object, asks no service
-          build: SchemaParser.decodeUnknownExit(
+          build: builtBy(
             Schema.make(
               SchemaAST.decodeTo(SchemaAST.unknown, SchemaAST.unknown, link.transformation),
             ) as Schema.ConstraintDecoder<unknown, never>,
@@ -293,9 +304,9 @@ const classFormOf = (node: SchemaAST.Declaration): ClassForm | false => {
   return form
 }
 
-const protoOfBuild = (exit: Exit.Exit<unknown, unknown>): object | undefined => {
-  if (Exit.isFailure(exit) || !isObject(exit.value)) return undefined
-  const proto: unknown = protoOf(exit.value)
+const protoOfBuild = (built: unknown): object | undefined => {
+  if (!isObject(built)) return undefined
+  const proto: unknown = protoOf(built)
   return isObject(proto) ? proto : undefined
 }
 
@@ -374,8 +385,7 @@ const classCopy = (
     unchanged &&= part === descriptor.value
   }
   if (unchanged && form.proto === proto) return value
-  const built = form.build(input)
-  const rebuilt: unknown = Exit.isSuccess(built) ? built.value : undefined
+  const rebuilt = form.build(input)
   if (!isObject(rebuilt))
     return new Stop<Segment>([], `an instance of ${form.name} its class does not rebuild`)
   form.proto ??= protoOf(rebuilt)
@@ -393,6 +403,7 @@ const classCopy = (
   const unowned = effectGuide.inherited(form.fields, rebuilt)
   if (unowned !== undefined) return new Stop<Segment>([unowned], undefined)
   // Never `made`: its methods can change what no freeze reaches (`#private`), so its checks run at every step.
+  rebuiltBy(rebuilt, keys, form.build)
   return keep(rebuilt, false, state)
 }
 

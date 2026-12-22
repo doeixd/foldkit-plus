@@ -49,7 +49,7 @@ const given = <T extends { readonly n: number }>(
   return first.success.state
 }
 
-describe('H-1: an opaque step that changes a part in place and hands its state back is checked', () => {
+describe('H-1: an opaque step that changes a part in place and hands its state back changes only its own copy', () => {
   const inPlace = <T extends { readonly n: number }>(
     State: Schema.Codec<T, unknown, unknown, unknown>,
     change: (state: T) => void,
@@ -79,6 +79,7 @@ describe('H-1: an opaque step that changes a part in place and hands its state b
   const cases = [
     {
       name: 'a Set given a value its Schema refuses',
+      seen: true,
       State: Schema.Struct({ v: Sets.of(Int), n: Int }),
       start: () => ({ v: new Set([1]), n: 0 }),
       change: (state: { readonly v: unknown }) =>
@@ -86,6 +87,7 @@ describe('H-1: an opaque step that changes a part in place and hands its state b
     },
     {
       name: 'a Date whose time is set to NaN',
+      seen: true,
       State: Schema.Struct({ v: Schema.Date, n: Int }),
       start: () => ({ v: new Date(0), n: 0 }),
       change: (state: { readonly v: unknown }) =>
@@ -93,6 +95,7 @@ describe('H-1: an opaque step that changes a part in place and hands its state b
     },
     {
       name: 'a class instance whose method changes the #private state its filter reads',
+      seen: false,
       State: Schema.Struct({
         v: Counter.check(Schema.makeFilter((c: Counter) => c.fresh)),
         n: Int,
@@ -104,7 +107,7 @@ describe('H-1: an opaque step that changes a part in place and hands its state b
   ]
 
   it.each(cases)(
-    '$name: Transition.step and Machine.dispatch refuse it, as the oracle does',
+    '$name: Transition.step and Machine.dispatch name a change no write declares, and the state held keeps its value',
     each => {
       const State: Schema.Codec<
         { readonly v: unknown; readonly n: number },
@@ -114,13 +117,17 @@ describe('H-1: an opaque step that changes a part in place and hands its state b
       > = each.State
       const step = inPlace(State, each.change)
       const machine = Machine.make({ state: State, transitions: { step } })
-      const viaStep = given(State, each.start())
-      expect(Result.isFailure(Transition.step(step, viaStep, {}))).toBe(true)
-      expect(Result.isFailure(checkerOf(State)(viaStep))).toBe(true)
-      const viaMachine = given(State, each.start())
-      expect(
-        Result.isFailure(Machine.dispatch(machine, viaMachine, { _tag: 'step', input: {} })),
-      ).toBe(true)
+      const ways = [
+        (state: typeof State.Type) => Transition.step(step, state, {}),
+        (state: typeof State.Type) => Machine.dispatch(machine, state, { _tag: 'step', input: {} }),
+      ]
+      for (const run of ways) {
+        const state = given(State, each.start())
+        if (each.seen) expect(() => run(state)).toThrow('wrote "v", which its writes do not name')
+        // Private state no property shows: the body's own instance changed, and the step changed nothing.
+        else expect(Result.getOrThrow(run(state)).state).toBe(state)
+        expect(Result.isSuccess(checkerOf(State)(state))).toBe(true)
+      }
     },
   )
 

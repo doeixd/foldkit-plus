@@ -220,6 +220,7 @@ A binder gives a value a name inside part of a term. The calculus has one: a fol
 ### Where the calculus stops
 
 - `Expr.opaque(options, run)` holds a JavaScript function. Evaluation runs it with the environment. `Expr.judge` runs it only where every path it declares in `reads` is known, and is unknown otherwise. The portable codec (`encodeExpr`, which writes a term as data) refuses to encode it.
+- **What a function is handed is its own.** The function of an `Expr.opaque` or a `Node.Opaque`, the `run` of a `Transition.opaque` and one given to `Operation.implement` cannot change a value you or a step hold. Plain data is frozen. What changes in place all the same (a `Date`, `RegExp`, `Set`, `Map`, typed array, `URL` or `URLSearchParams`, and an instance a step built of a class its Schema declares) is a copy made for that call, so the next term reads the value as it was. A part returned as it was handed is the part held, so a step that changes nothing gives back its state. Two things are handed as they are held: an instance no step built of a class (one you pass to an implementation through `Expr.evaluate`, or one at a place whose Schema declares no class), and the arguments of an implementation written by hand as `{ run }` (`test/handed-over.test.ts`).
 - A custom operation with no implementation passed is refused as `unsupported` by evaluation, and is unknown to `Expr.judge`.
 
 ## 5. Content hashes

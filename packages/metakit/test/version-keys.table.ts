@@ -219,6 +219,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'A transition no longer carries a second, keyed-only copy of its hold plan, which nothing read; what a write stores is as it was.',
       },
+      {
+        version: '14',
+        hash: '66955d8a0d4d27c8f28e4749c1ec02bbba76be0f3d0b45e73815f33c76f8b997',
+        unchanged:
+          'a function a caller wrote is handed copies of what it could change (`handedOver.ts`): one that changes nothing it is given answers as it did, and one that changes its argument is one no identity names, since its answers then hung on the calls before',
+      },
     ],
   },
   {
@@ -739,6 +745,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'A transition no longer carries a second, keyed-only copy of its hold plan, which nothing read; what a write stores is as it was.',
       },
+      {
+        version: '+prove@9 1',
+        hash: '11e6c622a942fe1901ef374abd67d2920619b25fbe9620592d076fccc73a4c22',
+        unchanged:
+          'a function a caller wrote is handed copies of what it could change (`handedOver.ts`): one that changes nothing it is given answers as it did, and one that changes its argument is one no identity names, since its answers then hung on the calls before',
+      },
     ],
   },
   {
@@ -1109,6 +1121,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'A transition no longer carries a second, keyed-only copy of its hold plan, which nothing read; what a write stores is as it was.',
       },
+      {
+        version: '2,4,2,3,2 metakit/lowered@6 metakit/lowered-structured@2 4',
+        hash: '70a6caed0b799373c93807720e14cad6338139a371865e3329f6adf1e188b464',
+        unchanged:
+          'a function a caller wrote is handed copies of what it could change (`handedOver.ts`): one that changes nothing it is given answers as it did, and one that changes its argument is one no identity names, since its answers then hung on the calls before',
+      },
     ],
   },
   {
@@ -1474,6 +1492,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'A transition no longer carries a second, keyed-only copy of its hold plan, which nothing read; what a write stores is as it was.',
       },
+      {
+        version: '2,2,2 4',
+        hash: 'aa2b4187fd2b93fbd3c53149eb0669ba8b1ff4dbc0170c64a229bc425c3ca31d',
+        unchanged:
+          'a function a caller wrote is handed copies of what it could change (`handedOver.ts`): one that changes nothing it is given answers as it did, and one that changes its argument is one no identity names, since its answers then hung on the calls before',
+      },
     ],
   },
   {
@@ -1658,6 +1682,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'c3389b8be64f6306b2d5ff5c05167d8efbf72c0ff27817308868bde66d6a7c03',
         unchanged:
           'A transition no longer carries a second, keyed-only copy of its hold plan, which nothing read; what a write stores is as it was.',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: '29eb41f50c059119840f93dc8c7d85f477eb81baba024f6cb79a872208110338',
+        unchanged:
+          'a function a caller wrote is handed copies of what it could change (`handedOver.ts`): one that changes nothing it is given answers as it did, and one that changes its argument is one no identity names, since its answers then hung on the calls before',
       },
     ],
   },
@@ -1962,6 +1992,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '65324ed75e76c66a7f3fec6760c83c6d8fb23f5473bf95c3c81dbed65663c54d',
         unchanged:
           'A transition no longer carries a second, keyed-only copy of its hold plan, which nothing read; what a write stores is as it was.',
+      },
+      {
+        version: '2',
+        hash: 'a8d70cfde16db58cc66ca4196c5450c9c40d9a50ffa6a539919e205c0e03080f',
+        unchanged:
+          'a function a caller wrote is handed copies of what it could change (`handedOver.ts`): one that changes nothing it is given answers as it did, and one that changes its argument is one no identity names, since its answers then hung on the calls before',
       },
     ],
   },

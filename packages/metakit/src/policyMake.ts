@@ -6,6 +6,7 @@
  */
 import { Match, Option, Pipeable, SchemaAST, type Schema } from 'effect'
 import type * as Expr from './expr.js'
+import { handedAsHeld } from './handedOver.js'
 import { memberName } from './member.js'
 import * as Node from './node.js'
 import { andOp } from './ops/bool.js'
@@ -213,11 +214,11 @@ const onNextNode = (node: Node.Node): Node.Node =>
         reads: Option.map(reads, list =>
           list.map(segs => (segs[0] === 'row' ? ['next', ...segs.slice(1)] : segs)),
         ),
-        run: (env, foreign, evaluate) => {
+        run: handedAsHeld((env, foreign, evaluate) => {
           const hasNext = env !== null && typeof env === 'object' && Object.hasOwn(env, 'next')
           const nextRow = hasNext ? (env as Record<string, unknown>).next : undefined
           return run(rebindRow(env, hasNext, nextRow), foreign, evaluate)
-        },
+        }),
       })
       onNextOpaques.add(rebound)
       return rebound

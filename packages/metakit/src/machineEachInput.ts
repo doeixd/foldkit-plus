@@ -9,6 +9,7 @@
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
 import { checkOf } from './checkOf.js'
+import { handedAsHeld } from './handedOver.js'
 import type { Keyed, KeyedBy } from './keyedList.js'
 import * as Node from './node.js'
 import { makeOp } from './ops/rec.js'
@@ -360,7 +361,7 @@ export const childInputNodeOf = (
       name: 'Machine.each.input',
       gives: 'term',
       reads: Option.some([['input']]),
-      run: env => stripKey((env as { readonly input: unknown }).input, key),
+      run: handedAsHeld(env => stripKey((env as { readonly input: unknown }).input, key)),
     })
   if (Option.isNone(inputSchema)) return fallback()
   const ast = inputSchema.value.ast

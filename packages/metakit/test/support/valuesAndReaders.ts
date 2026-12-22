@@ -635,6 +635,9 @@ export const roles = {
   // The walk over plain records and arrays every copy makes (`stateCopy`, `readOnce`); it imports no copier.
   'callerView.ts': 'reader',
   'copyWalk.ts': 'shared',
+  // What a caller's function is handed of a value held, and how one no Schema describes is built again.
+  'handedOver.ts': 'value',
+  'rebuiltAround.ts': 'shared',
   'stateCopyStop.ts': 'shared',
   // What a copy records of the values it makes (`made`, `ours`), and the built-ins it rebuilds.
   'stateCopyMarks.ts': 'shared',

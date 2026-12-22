@@ -126,6 +126,9 @@ export interface ForeignImplementation {
   /**
    * The operation on argument values, after its null rule. It returns a
    * value, null, or a `Node.Refusal`; a throw is refused as `failed`.
+   * One built by `Operation.implement` is handed copies of what it could
+   * change; one written by hand is handed the arguments as they are held,
+   * and must not change them.
    */
   readonly run: (args: ReadonlyArray<unknown>, foreign?: ForeignImplementations) => unknown
   /**
