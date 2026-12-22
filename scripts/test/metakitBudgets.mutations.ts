@@ -107,9 +107,9 @@ export default [
     edits: [
       {
         file: './metakitBudgets.test.ts',
-        find: "      'heldOption',\n      'nodeKey',\n      'nodeOps',\n      'nodeTree',\n      'path',",
+        find: "      'nodeKey',\n      'nodeOps',\n      'nodeTree',\n      'path',",
         replace:
-          "      'heldOption',\n      'nodeKey',\n      'ops/judge',\n      'nodeOps',\n      'nodeTree',\n      'path',",
+          "      'nodeKey',\n      'ops/judge',\n      'nodeOps',\n      'nodeTree',\n      'path',",
       },
     ],
     tests,

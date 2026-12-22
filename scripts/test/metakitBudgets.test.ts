@@ -1369,6 +1369,8 @@ const wholeChecking = [
   'wholeCheck',
   'wholeCheckForms',
   'wholeCheckPath',
+  // 2026-12-22, e4b15cb6c: which index signatures a key falls under, `indexKeys` cut out of `wholeCheckPath`.
+  'indexSignatures',
   'writtenStage',
 ]
 // Row 240: both checks read a copy they make of the state (`stateCopy`, which imports nothing; the
@@ -1426,7 +1428,6 @@ const loadedChecking = [
   'loweredBase',
   'loweredCopy',
   'loweredPlaces',
-  'loweredScreen',
   'loweredTable',
   'loweredWritten',
   'loweredWrittenCheck',
@@ -1439,16 +1440,32 @@ const loadedChecking = [
   'storedPlace',
 ]
 
+/**
+ * 2026-12-21, ffac1de89: a value is run as a term only if this copy made it. `made` is the private
+ * record that proves it, and `term` the tests that ask it: `isExpr` was cut out of `ops/core` and
+ * the marks of a term out of `path`; a step asks it before it runs a guard or a write.
+ */
+const madeTerms = ['made', 'term']
+
+/** What evaluation asks of a value that enters a term, beside the walk each use lists. */
+const entering = [
+  // 2026-12-21, 12201f0b7: how an Option is opened, `heldIn` cut out of `heldRead`; `nodeText` asks it too.
+  'openedOption',
+  // 2026-12-21, 7a438e390: what a path with no Schema, an opaque body or an implementation gives is checked, and written in one form.
+  'logicalDomain',
+]
+
 const uses: Record<string, Use> = {
   path: {
     source: `import * as Path from '@doeixd/metakit/path'
 console.log(Path.of().segments)`,
     // 2026-12-13, row 244: `Path.format` lives in `pathStore`.
     // 2026-12-21, #887: a node's key tests the one `Absent` (`absent`), which it spelled inline.
-    // 2026-12-22: `heldOption` is cut out of `nodeOps`, as in every list below.
     modules: [
+      ...madeTerms,
+      // 2026-12-21, ffac1de89: `made` keeps its record by the functions captured at load.
+      'platform',
       'absent',
-      'heldOption',
       'nodeKey',
       'nodeOps',
       'nodeTree',
@@ -1471,14 +1488,15 @@ console.log(Expr.lit(1))`,
     // 2026-12-21, row 296 step 2: `portable`, the one rule of well-formed text (#899), by which a
     // literal refuses two keys that are one key in a store (`ops/core`). Work the page must do.
     modules: [
+      ...madeTerms,
+      // 2026-12-21, ffac1de89: `made` keeps its record by the functions captured at load.
+      'platform',
       'absent',
       'exprTerms',
       'nodeKey',
-      'heldOption',
       'nodeOps',
       'nodeTree',
       'ops/core',
-      'path',
       'plain',
       'portable',
     ],
@@ -1493,6 +1511,10 @@ console.log(Expr.lit(1))`,
 import * as Ord from '@doeixd/metakit/ord'
 console.log(Expr.eval(Ord.gte(Expr.lit(3), 2), {}))`,
     modules: [
+      ...madeTerms,
+      ...entering,
+      // 2026-12-21, 7a438e390, and 2026-12-22, 07943631f: a value is a keyed list only if this copy made it, and `HeldListId` was cut out of `nodeOps`.
+      'loweredTable',
       // 2026-12-21, #887: as `path` (`absent`).
       'absent',
       'exprRead',
@@ -1500,6 +1522,7 @@ console.log(Expr.eval(Ord.gte(Expr.lit(3), 2), {}))`,
       'heldRead',
       'loweredOption',
       'nodeKey',
+      // 2026-12-22: `heldOption` is cut out of `nodeOps`, as in every list below that evaluates.
       'heldOption',
       'nodeOps',
       'nodeOrder',
@@ -1510,7 +1533,6 @@ console.log(Expr.eval(Ord.gte(Expr.lit(3), 2), {}))`,
       'ops/foreignCall',
       'ops/format',
       'ops/ord',
-      'path',
       'pathStore',
       'plain',
       // 2026-12-20: the equality kernel's plain-Option rule (`plainOption`, `4c8a7684e`) and the text-portability leaf it asks (`portable`, `94e2a29a8`).
@@ -1550,6 +1572,8 @@ const Add = Transition.make({
 })
 console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     modules: [
+      ...madeTerms,
+      ...entering,
       ...wholeChecking,
       // 2026-12-20: `absence` reads a write's absence form (`e65b66f06`).
       'absence',
@@ -1638,6 +1662,8 @@ const Increment = Transition.make({
 })
 console.log(Transition.step(Increment, { count: 0 }, {}))`,
     modules: [
+      ...madeTerms,
+      ...entering,
       ...wholeChecking,
       // 2026-12-20: `absence` reads a write's absence form (`e65b66f06`).
       'absence',
@@ -1731,6 +1757,8 @@ const AddItem = Transition.make({
 })
 console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, { id: 'a', sku: 'x', qty: 1 }))`,
     modules: [
+      ...madeTerms,
+      ...entering,
       ...wholeChecking,
       // 2026-12-20: `absence` reads a write's absence form (`e65b66f06`).
       'absence',
@@ -1822,6 +1850,10 @@ console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, 
     source: `import * as Transition from '@doeixd/metakit/transition'
 console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
     modules: [
+      ...madeTerms,
+      ...entering,
+      // 2026-12-21, 7a438e390, and 2026-12-22, 07943631f: a value is a keyed list only if this copy made it, and `HeldListId` was cut out of `nodeOps`.
+      'loweredTable',
       ...stepping,
       // 2026-12-20: a write's absence form and hold (`absenceWrite`, `pathRemove`; `e65b66f06`), the plain-Option rule (`plainOption`, `4c8a7684e`), the portable-text leaf (`portable`, `94e2a29a8`) and the stage's stored place (`storedPlace`).
       'absenceWrite',
@@ -1888,6 +1920,8 @@ console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
 import { step } from '@doeixd/metakit/transition'
 console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     modules: [
+      ...madeTerms,
+      ...entering,
       ...stepping,
       'absent',
       'artifactOpRef',
@@ -1907,7 +1941,6 @@ console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
       'ops/foreignCall',
       'ops/format',
       'ops/nonFinite',
-      'path',
       'pathStore',
       'plain',
       // 2026-12-18, 545566abb: the one copy walk both the copy and `readOnce` build on.
@@ -1958,6 +1991,8 @@ console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
 import { step } from '@doeixd/metakit/transition'
 console.log(step(Increment, { count: 0 }, {}))`,
     modules: [
+      ...madeTerms,
+      ...entering,
       ...stepping,
       'absent',
       'artifactOpRef',
@@ -1976,7 +2011,6 @@ console.log(step(Increment, { count: 0 }, {}))`,
       'ops/foreignCall',
       'ops/format',
       'ops/nonFinite',
-      'path',
       'pathStore',
       'plain',
       // 2026-12-18, 545566abb: the one copy walk both the copy and `readOnce` build on.
@@ -2191,6 +2225,12 @@ const Reset = Transition.make({
 const counter = Machine.make({ state: State, transitions: { Add, Sub, Reset } })
 console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
     modules: [
+      ...madeTerms,
+      ...entering,
+      // 2026-12-22, 9ebe60477: a lifted opaque body is handed a copy (`handedOver`), a value with a class of its own built again (`rebuiltAround`); `node` holds the `Opaque` that sees to it.
+      'handedOver',
+      'node',
+      'rebuiltAround',
       ...wholeChecking,
       // `c5d2eeae5` (machine3 H14): `machineMake` `oneWriter` asks `absenceOf` whether a child slot admits absence or omission.
       'absence',
@@ -2296,6 +2336,10 @@ const SetQty = Transition.make({
 })
 console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 1 }]) }, { id: 'a', qty: 2 }))`,
     modules: [
+      ...madeTerms,
+      ...entering,
+      // 2026-12-21, 149b2425e: how a fold puts a field on a row, cut out of `ops/folds`.
+      'putField',
       ...wholeChecking,
       // 2026-12-20: `absence` reads a write's absence form (`e65b66f06`).
       'absence',
@@ -2436,6 +2480,10 @@ const rule = Expr.in({ person: Person }, ({ person }) =>
 )
 console.log(Expr.judge(rule, { person: { role: 'guest' } }))`,
     modules: [
+      ...madeTerms,
+      ...entering,
+      // 2026-12-21, 7a438e390, and 2026-12-22, 07943631f: a value is a keyed list only if this copy made it, and `HeldListId` was cut out of `nodeOps`.
+      'loweredTable',
       // 2026-12-20: the equality kernel's plain-Option rule (`plainOption`, `4c8a7684e`) and the portable-text leaf (`portable`, `94e2a29a8`).
       'plainOption',
       'portable',
@@ -2518,17 +2566,18 @@ import * as Operation from '@doeixd/metakit/operation'
 const double = Operation.define({ id: 'app.double', args: [Schema.Int], returns: Schema.Int })
 console.log(double(Expr.lit(2)))`,
     modules: [
+      ...madeTerms,
+      // 2026-12-21, ffac1de89: `made` keeps its record by the functions captured at load.
+      'platform',
       // 2026-12-21, #887: as `path` (`absent`).
       'absent',
       'exprTerms',
       'nodeKey',
-      'heldOption',
       'nodeOps',
       'nodeTree',
       'operationDefine',
       'operationTop',
       'ops/core',
-      'path',
       'plain',
       // 2026-12-21, row 296 step 2: as `literal`.
       'portable',

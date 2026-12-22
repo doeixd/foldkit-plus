@@ -396,6 +396,20 @@ Build 2:
 
 Each build is large and mostly mechanical, and is one commit for every reader (row 302).
 
+### What build 1 takes off the pages
+
+The budget test finds these modules on uses that have no custom operation and no opaque body. No list names them; build 1 removes them:
+
+- `readerOptions`: from every use that evaluates (`compare`, `step`, `counter`, `cart`, `stepAlone`, `load`, `counterLoaded`, `machine`, `keyedStep`, `judge`).
+- `callerView`: from `compare` and `judge`.
+- `ops/opaqueView`: from `compare` and `judge`.
+- `stateCopyBuiltins`: from `compare` and `judge`.
+- `rebuiltAround`: from `compare` and `judge`, where only `callerView` imports it.
+- `ops/arity`: from `judge`.
+- `readerPolicy`: from `judge`.
+
+`logicalDomain` stays until build 2.
+
 ## Done when
 
 - A wrong part of each kind, a right part in the wrong place, a part from a second copy and a part changed after it was made are each refused in one form by every reader, or cannot be made.
