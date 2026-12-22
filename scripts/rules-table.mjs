@@ -75,7 +75,7 @@ export const rules = {
   32: { checks: ['census:value-printers', 'census:equality-kernel'] },
   33: { ci: { job: 'unit', tests: ['packages/metakit/test/step-readers-conformance.test.ts'] } },
   34: { checks: ['census:exports', 'census:file-size'] },
-  35: { review: 'no census yet of walks over a caller’s value' },
+  35: { checks: ['census:read-once-boundary'] },
   36: { review: 'a rule about how a review is done' },
   37: { review: 'held by type until W12 item 69 phase 6 carries a node’s type' },
   38: { review: 'no census yet of each check identity’s reader cells' },
@@ -112,7 +112,7 @@ export const rules = {
 }
 
 /** How many rules are "review only" today. It may only fall: lower it when one gains a check. */
-export const REVIEW_ONLY = 18
+export const REVIEW_ONLY = 17
 
 /**
  * A test file named like a census (see `censusNamed` in `scripts/test/rules.test.ts`)

@@ -14,7 +14,7 @@
 
 *Known entries, each a test that fails once the case stops reproducing, for row 296 step 3:* a class instance at a record's place is read by a path that keeps its forms and refused by one stripped of them (`artifact-decoder-conformance.test.ts`); a transition declared over one form of absence and placed over a row that declares another refuses a null in one of the two (`each-written-null.test.ts`).
 
-*Open:* `census:read-once-boundary` is not built and `REVIEW_ONLY` is still 18 (part (c)); part (b)'s checklist has not been run codec by codec beyond the Artifact, History and Loadable reviews; no confirming review has read `371069f7b`, `29d60cc95` or the commits after them; row 303's review is owed at the plan's step 4 gate.
+*Open:* `census:read-once-boundary` holds part (c) and lists the offences that stand, each to be removed (a row whose offence is gone fails); part (b)'s checklist has not been run codec by codec beyond the Artifact, History and Loadable reviews; no confirming review has read `371069f7b`, `29d60cc95` or the commits after them; row 303's review is owed at the plan's step 4 gate.
 
 ## Why this item exists
 
@@ -45,7 +45,7 @@ Four independent reviews on 2026-12-21 showed that ~80–85% of High findings ar
   - Multi-read walks over caller-supplied `state`, `input`, `supplied`, `partial`, or `rows` (share one `copyWalk` / snapshot per call across arms/stages).
   - `null` / primitive / getter / Proxy / non-enumerable / symbol-keyed arguments at public doors.
   - Consumers trusting `Schema.is` instead of `covers` / runtime admission.
-- Add `census:read-once-boundary` to `pnpm rules` (with a planted-offence mutation) and lower `REVIEW_ONLY` in `scripts/rules-table.mjs` from `18` → `17` by giving Rule 35 its automated check.
+- `census:read-once-boundary` is built (`packages/metakit/test/read-once-boundary.test.ts`, mutations beside it): it reads syntax, so it misses aliases, dynamic reads and spreads. Its three tables are the work left.
 
 ### (d) Retroactive fresh cross-family (Codex + outside reader) audit of older high-risk readers
 

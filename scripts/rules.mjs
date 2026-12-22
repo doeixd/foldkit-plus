@@ -295,6 +295,10 @@ export const checks = {
     also: 'row 298 / W12 item 80 (a): closed transition obligation algebra with no ad-hoc Transition spreads outside transitionPreserve.ts',
     ...census(`${metakit}test/transition-algebra-census.test.ts`, metakitSrcOr()),
   },
+  'census:read-once-boundary': {
+    also: 'row 298 / W12 item 80 (c): a caller’s value and options are read once',
+    ...census(`${metakit}test/read-once-boundary.test.ts`, metakitSrcOr(`${metakit}package.json`)),
+  },
   'census:str-surrogate': {
     also: 'row 296 (#904, Decision 4): dynamic str.* surrogate well-formedness & congruence census',
     ...census(`${metakit}test/str-surrogate-census.test.ts`, metakitSrcOr()),
