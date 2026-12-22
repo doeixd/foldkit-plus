@@ -28,6 +28,15 @@ The first two are the `it.fails` tests of "the form a value is held in, under on
 
 *Known entry, repair written, waits for Jev:* a `null` written at an optional field whose Schema takes a `null` itself deletes the key. `formsOf` (`absenceShape.ts`) counts a `null` only where the Schema spells `Schema.Null`, so `Schema.Unknown`, `Schema.Any`, `Schema.Json` and a declaration that takes one leave "the key left out" as the one absence. The smallest program: `{ v: Schema.optionalKey(Schema.Json) }` holding `{ v: 1 }` and a `Transition.opaque` whose `run` answers `{ v: null }` steps to `{}`. A `Transition.set` of `null` and a migration do the same, on every reader, since all follow one plan. The repair asks the Schema's own check whether it takes a `null` and an `undefined` (`takes`, `typeAdmits.ts`). It changes what a step stores, so it waits for the review of the published interface; it goes in before the entry above.
 
+*Known entry, repair in work:* readers that ask `absenceOf` whether a place may be absent take "no" for an answer about the data, and it is one about the Schema's text only. A Schema that takes a `null` itself (`Schema.Json`, a declaration, a `Schema.suspend` or a union of one) declares no absence. Run at `52c6e1264`, with the state `{ v: Schema.Json, n: Schema.Int }`, whose value `{ v: null, n: 1 }` is valid:
+
+- *A false proof.* `Abstract.checkGoal` and `Prove.invariant` answer `True` for the goal `Opt.isSome(state.v)`, and evaluation gives `false` at that value.
+- *Rows lost in SQL.* `Sql.migrationSelect` of a migration that copies `v` asks for `"v" IS NOT NULL`, so it leaves out rows `Migration.run` takes. `Schema.Unknown` and `Schema.Any` do the same.
+- *A result believed that is not of its type.* An artifact's decoder (`fitsResult`) says that `Bool.not(state.v)` gives a `Schema.Boolean`, and it gives `null`.
+- *A child given a none for a `Some`.* `Machine.each` rebuilds a child's input `{ v: Schema.Option(Schema.Json) }`, and a `Some` that holds a `null` reaches the child as a none.
+
+A kept proof of such a goal is not to be believed until this closes.
+
 *Open, the journal's five Highs of [round 5](../../probes/code-review-journal-head-5-codex-2026-12-21.md) (#928, #930), each reproduced at `e4b15cb6c`. Every repair is built and waits for its turn to land, since each refuses or reports differently:*
 
 | What goes wrong | The smallest program | Repair |
