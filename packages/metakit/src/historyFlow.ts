@@ -5,6 +5,7 @@
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
 import { absenceOf } from './absence.js'
+import { signaturesOf } from './indexSignatures.js'
 import { readHeld } from './nodeText.js'
 import { rowKey } from './keyedList.js'
 import type { StructuredKey } from './keySelection.js'
@@ -172,7 +173,7 @@ const isDeletableFieldAst = (parentAst: SchemaAST.AST, field: string): boolean =
     if (!SchemaAST.isObjects(branch)) return false
     const prop = branch.propertySignatures.find(p => p.name === field)
     if (prop !== undefined) return absenceOf(prop.type).forms.omitted
-    return branch.indexSignatures.length > 0
+    return signaturesOf(branch, field).length > 0
   })
 
 /** Typed descriptor for a keyed collection branch resolved once from a state AST. */
@@ -430,10 +431,8 @@ export const findRedactedPlacesInStart = (
       return out
     }
     if (SchemaAST.isObjects(cur) && isPlainRecord(value)) {
-      const known = new Set<string>()
       for (const prop of cur.propertySignatures) {
         if (typeof prop.name === 'string') {
-          known.add(prop.name)
           findRedactedPlacesInStart(
             prop.type,
             value[prop.name],
@@ -443,11 +442,10 @@ export const findRedactedPlacesInStart = (
           )
         }
       }
-      if (cur.indexSignatures.length > 0) {
-        const valAst = cur.indexSignatures[0]!.type
-        for (const k of Object.keys(value)) {
-          if (known.has(k)) continue
-          findRedactedPlacesInStart(valAst, value[k], [...prefix, '*'], out, visiting)
+      // A declared key falls under a signature that takes it as well.
+      for (const k of Object.keys(value)) {
+        for (const { type } of signaturesOf(cur, k)) {
+          findRedactedPlacesInStart(type, value[k], [...prefix, '*'], out, visiting)
         }
       }
       return out

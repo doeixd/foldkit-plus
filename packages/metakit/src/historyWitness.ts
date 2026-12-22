@@ -7,6 +7,7 @@ import { optionInner } from './absenceShape.js'
 import { absenceOf, readHeld } from './build.js'
 import * as Footprint from './footprint.js'
 import { canonical, type Digest, type Hashable } from './hash.js'
+import { signaturesOf } from './indexSignatures.js'
 import { keyedListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
 import { schemaFingerprint } from './schemaInterface.js'
@@ -218,13 +219,9 @@ const valueHasRedactedForAst = (
           return true
         }
       }
-      if (cur.indexSignatures.length > 0) {
-        const valAst = cur.indexSignatures[0]!.type
-        for (const k of Object.keys(value)) {
-          if (valueHasRedactedForAst(valAst, value[k], visiting)) return true
-        }
-      }
-      return false
+      return Object.keys(value).some(k =>
+        signaturesOf(cur, k).some(({ type }) => valueHasRedactedForAst(type, value[k], visiting)),
+      )
     }
     if (SchemaAST.isArrays(cur) && Array.isArray(value)) {
       for (let i = 0; i < value.length; i++) {

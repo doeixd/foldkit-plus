@@ -230,6 +230,7 @@ export const roles = {
   'interpreter.ts': 'reader',
   'interpreterBackend.ts': 'reader',
   'interpreterLayers.ts': 'reader',
+  'indexSignatures.ts': 'value',
   'interpreterLoad.ts': 'reader',
   'interpreterPrepare.ts': 'reader',
   'interpreterRun.ts': 'reader',

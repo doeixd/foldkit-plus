@@ -4,6 +4,7 @@
  * record keys and keyed rows the oracle's walk reads by Effect's own choice.
  */
 import { Option, SchemaAST, type SchemaIssue } from 'effect'
+import { signaturesOf } from './indexSignatures.js'
 import { keyedListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
 import { append, find, includes, isArray, max } from './platform.js'
@@ -38,37 +39,15 @@ export const positionAst = (
   return Option.some(index >= tailStart ? rest[1 + index - tailStart]! : rest[0]!)
 }
 
-/**
- * The keys of `input` Effect's parser reads under an index signature with
- * `parameter`: enumerable ones only. Effect 4.2 exports this at run time and
- * marks it internal; it is the parser's own choice (`SchemaAST.ts:2640`), so
- * the walk reads it rather than a copy.
- */
-export const indexKeys = (input: object, parameter: SchemaAST.AST): ReadonlyArray<PropertyKey> =>
-  // cast: the run-time export the parser itself calls, absent from the published declarations
-  (
-    SchemaAST as unknown as {
-      readonly getIndexSignatureKeys: (
-        input: object,
-        parameter: SchemaAST.AST,
-      ) => ReadonlyArray<PropertyKey>
-    }
-  ).getIndexSignatureKeys(input, parameter)
-
 /** `key` as a position of a list, where it names one. */
 const indexOf = (key: PropertyKey): number | undefined =>
   typeof key === 'number' ? key : positionOf(key)
 
-/** The index signature of `ast` a key falls under, where one does. */
+/** The first index signature of `ast` a key falls under, where one does. */
 const indexSignatureOf = (
   ast: SchemaAST.Objects,
   key: PropertyKey,
-): Option.Option<SchemaAST.IndexSignature> =>
-  Option.fromNullishOr(
-    find(ast.indexSignatures, signature =>
-      includes(indexKeys({ [key]: true }, signature.parameter), key),
-    ),
-  )
+): Option.Option<SchemaAST.IndexSignature> => Option.fromUndefinedOr(signaturesOf(ast, key)[0])
 
 interface Step {
   readonly segment: Segment

@@ -398,6 +398,32 @@ const inPathArm = (node: ts.Node): boolean => {
 const isFunction = (node: ts.Node): node is ts.SignatureDeclaration =>
   ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isFunctionDeclaration(node)
 
+/** Whether `fn`, less the functions it names, compares a field's name with a key and reads `indexSignatures` but for its length. */
+const stepsToKey = (fn: ts.Node): boolean => {
+  let byName = false
+  let signatures = false
+  const visit = (node: ts.Node): void => {
+    if (ts.isBinaryExpression(node)) {
+      byName ||=
+        node.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken &&
+        ts.isPropertyAccessExpression(node.left) &&
+        node.left.name.text === 'name' &&
+        ts.isIdentifier(node.right)
+    } else if (ts.isCallExpression(node)) {
+      byName ||= node.expression.getText() === 'propertyOf'
+    } else if (ts.isPropertyAccessExpression(node) && node.name.text === 'indexSignatures') {
+      signatures ||= !(
+        ts.isPropertyAccessExpression(node.parent) && node.parent.name.text === 'length'
+      )
+    }
+    ts.forEachChild(node, child => {
+      if (!isFunction(child) || ts.isCallExpression(node)) visit(child)
+    })
+  }
+  ts.forEachChild(fn, visit)
+  return byName && signatures
+}
+
 /** Whether `node` holds a call of `callee`, as written (`name` or `Namespace.name`). */
 const callsWithin = (node: ts.Node, callee: string): boolean => {
   let found = false
@@ -840,6 +866,37 @@ const detectors: Readonly<Record<string, ReadonlyArray<Detector>>> = {
         ),
     },
   ],
+  'Which index signature a key falls under': [
+    {
+      what: 'one signature taken whatever the key (`ast.indexSignatures[0]`, `.at(…)`, `.find(…)`, `const [first] = …`)',
+      finds: source =>
+        mentions(source, /indexSignatures/) &&
+        some(source, node => {
+          if (!ts.isPropertyAccessExpression(node) || node.name.text !== 'indexSignatures') {
+            return false
+          }
+          const { parent } = node
+          return (
+            (ts.isElementAccessExpression(parent) &&
+              ts.isNumericLiteral(parent.argumentExpression)) ||
+            (ts.isPropertyAccessExpression(parent) && /^(at|find)$/.test(parent.name.text)) ||
+            (ts.isVariableDeclaration(parent) && ts.isArrayBindingPattern(parent.name))
+          )
+        }),
+    },
+    {
+      what: "Effect's own choice of a signature's keys, asked again",
+      finds: source =>
+        mentions(source, /getIndexSignatureKeys/) &&
+        some(source, node => ts.isIdentifier(node) && node.text === 'getIndexSignatureKeys'),
+    },
+    {
+      what: 'a function that looks a key up among the declared fields and reads the signatures itself',
+      finds: source =>
+        mentions(source, /indexSignatures/) &&
+        some(source, node => isFunction(node) && stepsToKey(node)),
+    },
+  ],
 }
 
 // --- The page: the table, and a section per row. ---
@@ -1186,7 +1243,27 @@ describe('the seam map', () => {
   const portable = 'Numeric and text portability'
   const keys = 'Key identity'
   const redaction = 'Redaction and printing'
+  const signature = 'Which index signature a key falls under'
   it.each<readonly [concept: string, detector: number, finds: boolean, text: string]>([
+    [signature, 0, true, 'const type = ast.indexSignatures[0]!.type'],
+    [signature, 0, true, 'const [index] = ast.indexSignatures'],
+    [signature, 0, true, 'const type = ast.indexSignatures.find(takes)?.type'],
+    [signature, 0, false, 'const types = ast.indexSignatures.map(({ type }) => type)'],
+    [signature, 1, true, 'const keys = SchemaAST.getIndexSignatureKeys(record, parameter)'],
+    [signature, 1, false, 'const keys = indexKeys(record, parameter)'],
+    [
+      signature,
+      2,
+      true,
+      'const at = (ast, key) => ast.propertySignatures.find(p => p.name === key) ?? ast.indexSignatures.map(f)',
+    ],
+    [
+      signature,
+      2,
+      false,
+      'const at = (ast, key) => ast.propertySignatures.find(p => p.name === key) ?? signaturesOf(ast, key)',
+    ],
+    [signature, 2, false, 'const all = ast => ast.indexSignatures.map(s => s.type)'],
     [forms, 0, true, 'const f = { Path: p => Node.Path({ segments: p.segments, ast: p.ast }) }'],
     [forms, 0, true, 'const f = { Path: p => Node.Path({ ...p, segments: [] }) }'],
     [forms, 0, false, 'const f = { Path: p => Node.Path({ segments: [], forms: p.forms }) }'],

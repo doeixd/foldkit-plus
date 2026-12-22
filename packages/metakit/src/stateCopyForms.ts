@@ -17,6 +17,7 @@ import {
   SchemaTransformation,
 } from 'effect'
 import { optionInner } from './absenceShape.js'
+import { signaturesOf } from './indexSignatures.js'
 import { inherited } from './loweredRules.js'
 import { setListOf } from './pathSchema.js'
 import {
@@ -56,7 +57,7 @@ import { dateTimeAt, dateTimeId, decimalAt, decimalId } from './stateCopyDecimal
 import { declarationsOf, flat, kindCopiers, NONE, type Nodes, structsOf } from './stateCopyNodes.js'
 import { Segment } from './storedPath.js'
 import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
-import { indexKeys, positionAst } from './wholeCheckPath.js'
+import { positionAst } from './wholeCheckPath.js'
 
 const named = (name: PropertyKey): PropertyKey => (typeof name === 'number' ? `${name}` : name)
 
@@ -65,18 +66,15 @@ const fieldsOf = (structs: ReadonlyArray<SchemaAST.Objects>) => (key: PropertyKe
   const types = scratch<SchemaAST.AST>()
   let declared = false
   for (let each = 0; each < structs.length; each++) {
-    const { propertySignatures, indexSignatures } = structs[each]!
+    const { propertySignatures } = structs[each]!
     for (let at = 0; at < propertySignatures.length; at++) {
       const property = propertySignatures[at]!
       if (named(property.name) !== key) continue
       add(types, property.type)
       declared = true
     }
-    for (let at = 0; at < indexSignatures.length; at++) {
-      const signature = indexSignatures[at]!
-      // Asked of a record holding only `key`, so the caller's value is not read again.
-      if (indexKeys({ [key]: 0 }, signature.parameter).length > 0) add(types, signature.type)
-    }
+    const signatures = signaturesOf(structs[each]!, key)
+    for (let at = 0; at < signatures.length; at++) add(types, signatures[at]!.type)
   }
   return {
     guide: types.length === 0 ? NONE : flat(types),

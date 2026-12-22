@@ -9,6 +9,7 @@
 import { Match, Option, Redacted, Result, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
 import { optionInner } from './absenceShape.js'
+import { signaturesOf } from './indexSignatures.js'
 import { readerOf } from './loweredTable.js'
 import { sameLive } from './journalSame.js'
 import { keyedListOf } from './pathSchemaLists.js'
@@ -57,6 +58,12 @@ interface UnionMember {
   readonly plan: Option.Option<RedactedPlan>
 }
 
+/** The plans for a key no field has one for: of each index signature it falls under, where that one holds a secret. */
+interface RestPlans {
+  readonly ast: SchemaAST.Objects
+  readonly plans: ReadonlyMap<SchemaAST.IndexSignature, RedactedPlan>
+}
+
 /** Where a Schema's secrets are. */
 type RedactedPlan =
   | { readonly _tag: 'OptionRedacted' }
@@ -66,7 +73,7 @@ type RedactedPlan =
   | {
       readonly _tag: 'Object'
       readonly fields: Readonly<Record<string, RedactedPlan>>
-      readonly rest?: RedactedPlan | undefined
+      readonly rest: RestPlans
       readonly preserveProto?: boolean | undefined
     }
   | { readonly _tag: 'Array'; readonly element: RedactedPlan }
@@ -141,8 +148,9 @@ const hasConcreteRedaction = (plan: RedactedPlan, visited: Set<RedactedPlan>): b
     OmitRedacted: () => true,
     Option: ({ inner }) => hasConcreteRedaction(inner, visited),
     Object: ({ fields, rest }) =>
-      Object.values(fields).some(f => hasConcreteRedaction(f, visited)) ||
-      (rest !== undefined && hasConcreteRedaction(rest, visited)),
+      [...Object.values(fields), ...rest.plans.values()].some(f =>
+        hasConcreteRedaction(f, visited),
+      ),
     Array: ({ element }) => hasConcreteRedaction(element, visited),
     Tuple: ({ elements, rest }) =>
       elements.some(([, el]) => hasConcreteRedaction(el, visited)) ||
@@ -187,16 +195,16 @@ const compileObjects = (
       hasField = true
     }
   }
-  let rest: RedactedPlan | undefined
-  if (ast.indexSignatures.length > 0) {
-    const restPlan = compileAst(ast.indexSignatures[0]!.type, seen, active)
-    if (Option.isSome(restPlan)) rest = restPlan.value
+  const plans = new Map<SchemaAST.IndexSignature, RedactedPlan>()
+  for (const signature of ast.indexSignatures) {
+    const plan = compileAst(signature.type, seen, active)
+    if (Option.isSome(plan)) plans.set(signature, plan.value)
   }
-  if (!hasField && rest === undefined) return Option.none()
+  if (!hasField && plans.size === 0) return Option.none()
   return Option.some({
     _tag: 'Object',
     fields,
-    ...(rest === undefined ? {} : { rest }),
+    rest: { ast, plans },
     ...(preserveProto ? { preserveProto: true } : {}),
   })
 }
@@ -315,6 +323,13 @@ const cachedPlanOfAst = (ast: SchemaAST.AST): Option.Option<RedactedPlan> => {
   return built
 }
 
+const restPlansAt = ({ ast, plans }: RestPlans, key: string): ReadonlyArray<RedactedPlan> =>
+  plans.size === 0
+    ? []
+    : signaturesOf(ast, key).flatMap(signature =>
+        Option.toArray(Option.fromUndefinedOr(plans.get(signature))),
+      )
+
 /** Two members of a union take one value and leave different things of it. */
 class Ambiguous {
   readonly _tag = 'Ambiguous'
@@ -329,7 +344,7 @@ const admits = (ast: SchemaAST.AST, value: unknown): boolean => {
 const normalizeRecordFields = (
   value: Readonly<Record<string, unknown>>,
   fields: Readonly<Record<string, RedactedPlan>>,
-  rest: RedactedPlan | undefined,
+  rest: RestPlans,
   preserveProto: boolean,
 ): unknown => {
   let changed = false
@@ -338,18 +353,15 @@ const normalizeRecordFields = (
     : {}
   for (const key of Object.keys(value)) {
     const val = value[key]
-    const fieldPlan = Object.hasOwn(fields, key) ? fields[key] : rest
-    if (fieldPlan !== undefined) {
-      if (fieldPlan._tag === 'OmitRedacted' && Redacted.isRedacted(val)) {
-        changed = true
-        continue
-      }
-      const nextVal = normalizeValue(val, fieldPlan)
-      if (!Object.is(nextVal, val)) changed = true
-      put(out, key, nextVal)
-    } else {
-      put(out, key, val)
+    const fieldPlan = Object.hasOwn(fields, key) ? fields[key] : undefined
+    if (fieldPlan !== undefined && fieldPlan._tag === 'OmitRedacted' && Redacted.isRedacted(val)) {
+      changed = true
+      continue
     }
+    const plans = fieldPlan === undefined ? restPlansAt(rest, key) : [fieldPlan]
+    const nextVal = plans.reduce<unknown>(normalizeValue, val)
+    if (!Object.is(nextVal, val)) changed = true
+    put(out, key, nextVal)
   }
   return changed ? out : value
 }

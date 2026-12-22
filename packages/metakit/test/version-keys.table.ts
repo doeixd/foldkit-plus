@@ -715,6 +715,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           "no answer changes: the standard checks are rebuilt over Effect's own constructors and compared with its revivers, `Match` is a `switch`, and the rest are pure annotations, which are comments",
       },
+      {
+        version: '+prove@9 1',
+        hash: '374d24ff4c70b102cac41e52d8d39083fe5539e5c1372aebb4b558243d5e5e55',
+        unchanged:
+          'which index signatures a key falls under is asked of one leaf (indexSignatures.ts, #939), by the same call of Effect the walk and the copy made before; no encoding, verdict or proof key reads it',
+      },
     ],
   },
   {
@@ -1073,6 +1079,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           "no answer changes: the standard checks are rebuilt over Effect's own constructors and compared with its revivers, `Match` is a `switch`, and the rest are pure annotations, which are comments",
       },
+      {
+        version: '2,4,2,3,2 metakit/lowered@6 metakit/lowered-structured@2 4',
+        hash: '2bb462b21368fe213d14ec7a5d28afbb1581d152522795b7626e15fa73c152e7',
+        unchanged:
+          'which index signatures a key falls under is asked of one leaf (indexSignatures.ts, #939), by the same call of Effect the walk and the copy made before; no code a lowering writes changes',
+      },
     ],
   },
   {
@@ -1426,6 +1438,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           "no answer changes: the standard checks are rebuilt over Effect's own constructors and compared with its revivers, `Match` is a `switch`, and the rest are pure annotations, which are comments",
       },
+      {
+        version: '2,2,2 4',
+        hash: 'db97444392faa2a1147b7aa34504dd460b5bceb9eae546112f5e74e9c9ca00b3',
+        unchanged:
+          'which index signatures a key falls under is asked of one leaf (indexSignatures.ts, #939), by the same call of Effect the walk and the copy made before; no statement a pass writes changes',
+      },
     ],
   },
   {
@@ -1598,6 +1616,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '1f03dc988556abe5679cbc72db281a136f9dc198d6251bd477a78da6a4f4c62c',
         unchanged:
           "no answer changes: the standard checks are rebuilt over Effect's own constructors and compared with its revivers, `Match` is a `switch`, and the rest are pure annotations, which are comments",
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: '9fa7c6989a5e73ee89056e38adca730bf543c261c2ead5b1eda22e56114e7525',
+        unchanged:
+          'which index signatures a key falls under is asked of one leaf (indexSignatures.ts, #939), by the same call of Effect the walk and the copy made before; no term a pass writes changes',
       },
     ],
   },
@@ -1890,6 +1914,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '73e4292eac787fc14af440d98adbc1bf3cc18fa19fba6cea3cce148cee5f999c',
         unchanged:
           "no answer changes: the standard checks are rebuilt over Effect's own constructors and compared with its revivers, `Match` is a `switch`, and the rest are pure annotations, which are comments",
+      },
+      {
+        version: '2',
+        hash: '6381d8e39217f0b212d090433175c8aa627366c25b536eed260023f365bf36d6',
+        unchanged:
+          'which index signatures a key falls under is asked of one leaf (indexSignatures.ts, #939), by the same call of Effect the walk and the copy made before; no check the pass writes changes',
       },
     ],
   },

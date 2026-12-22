@@ -9,6 +9,7 @@
 import { Option, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
 import { optionInner } from './absenceShape.js'
+import { signaturesOf } from './indexSignatures.js'
 import * as Node from './node.js'
 import { recordFields } from './ops/rec.js'
 import { keyedListOf, SET_ANNOTATION_KEY, setListOf } from './pathSchema.js'
@@ -95,7 +96,7 @@ export const stepAstField = (
         const prop = ast.propertySignatures.find(p => p.name === name)
         if (prop !== undefined) next.push(prop.type)
         else if (typeof name === 'string') {
-          for (const sig of ast.indexSignatures) next.push(sig.type)
+          for (const sig of signaturesOf(ast, name)) next.push(sig.type)
         }
       }
     }
@@ -299,7 +300,7 @@ export const isRedactedTarget = (
           next.push(...expandNonNullBranches(prop.type))
           continue
         }
-        for (const sig of branch.indexSignatures) {
+        for (const sig of signaturesOf(branch, seg)) {
           next.push(...expandNonNullBranches(sig.type))
         }
       } else if (/^\d+$/.test(seg)) {

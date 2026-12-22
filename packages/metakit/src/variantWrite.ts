@@ -6,6 +6,7 @@
  * asks the same question of the state Schema: `variantChecks` says, for a
  * target, which tags the union at each place may hold for the write to go.
  */
+import { signaturesOf } from './indexSignatures.js'
 import { Option, Result, SchemaAST } from 'effect'
 import * as Node from './node.js'
 import { present } from './schemaAdmits.js'
@@ -280,11 +281,10 @@ const walkBranch = (
       if (!SchemaAST.isObjects(only)) return absent()
       const prop = propertyOf(only, field)
       if (Option.isNone(prop)) {
-        if (only.indexSignatures.length > 0) {
-          ast = only.indexSignatures[0]!.type
-          continue
-        }
-        return absent()
+        const [signature] = signaturesOf(only, field)
+        if (signature === undefined) return absent()
+        ast = signature.type
+        continue
       }
       ast = prop.value.type
       continue

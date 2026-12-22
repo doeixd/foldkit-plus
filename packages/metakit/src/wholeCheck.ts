@@ -27,6 +27,7 @@ import {
   SchemaParser,
 } from 'effect'
 import { optionInner } from './absenceShape.js'
+import { indexKeys } from './indexSignatures.js'
 import { isDataField } from './loweredRules.js'
 import { keyedListOf, setListOf } from './pathSchema.js'
 import { isTable, readerOf } from './loweredTable.js'
@@ -54,14 +55,7 @@ import { copying, isPlainArray, isStop, Stop } from './stateCopy.js'
 import { copyUnder } from './stateCopyForms.js'
 import { Segment } from './storedPath.js'
 import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
-import {
-  indexKeys,
-  keyOfRow,
-  positionAst,
-  precedes,
-  storedPathOf,
-  unwrap,
-} from './wholeCheckPath.js'
+import { keyOfRow, positionAst, precedes, storedPathOf, unwrap } from './wholeCheckPath.js'
 
 /** Why a value failed an owner's whole check, `at` from the place the check ran. */
 export type WholeFailure = Data.TaggedEnum<{

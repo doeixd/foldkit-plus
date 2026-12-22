@@ -11,6 +11,7 @@
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
 import { absenceOf } from './absence.js'
+import { signaturesOf } from './indexSignatures.js'
 import {
   decodeWireLeaf,
   encodeNonFinite,
@@ -90,7 +91,7 @@ export const childFieldAst = (
   if (SchemaAST.isObjects(cur)) {
     const prop = cur.propertySignatures.find(p => p.name === field)
     if (prop !== undefined) return prop.type
-    if (cur.indexSignatures.length > 0) return cur.indexSignatures[0]!.type
+    return mergeUnionMatches(signaturesOf(cur, field).map(({ type }) => type))
   }
   if (SchemaAST.isUnion(cur)) {
     const matches: Array<SchemaAST.AST> = []
@@ -120,7 +121,7 @@ const wireChildFieldAst = (
   if (SchemaAST.isObjects(cur)) {
     const prop = cur.propertySignatures.find(p => p.name === field)
     if (prop !== undefined) return prop.type
-    if (cur.indexSignatures.length > 0) return cur.indexSignatures[0]!.type
+    return mergeUnionMatches(signaturesOf(cur, field).map(({ type }) => type))
   }
   if (SchemaAST.isUnion(cur)) {
     const narrowed =

@@ -448,6 +448,13 @@ describe('what is read back before it is committed', () => {
     when: Schema.Date,
     tags: Sets.of(Schema.String),
     secret: Schema.NullOr(Schema.Redacted(Schema.String)),
+    vault: Schema.StructWithRest(Schema.Struct({}), [
+      Schema.Record(Schema.TemplateLiteral(['note_', Schema.String]), Schema.String),
+      Schema.Record(
+        Schema.TemplateLiteral(['priv_', Schema.String]),
+        Schema.NullOr(Schema.Redacted(Schema.String)),
+      ),
+    ]),
     maybe: Schema.optionalKey(Schema.Number),
     rows: Arr.keyed(Row, row => row.id),
     shape: Schema.Union([
@@ -484,6 +491,7 @@ describe('what is read back before it is committed', () => {
       when: new Date(5),
       tags: new Set(['b', 'a']),
       secret: null,
+      vault: { note_a: 'kept', priv_a: Redacted.make('SENTINEL') },
       rows: table([]),
       shape: { _tag: 'Dot' },
     }
@@ -491,6 +499,7 @@ describe('what is read back before it is committed', () => {
       when: new Date(9),
       tags: new Set(['z', 'a', 'm']),
       secret: Redacted.make('SENTINEL'),
+      vault: { note_a: 'kept', priv_a: Redacted.make('SENTINEL') },
       maybe: 0.5,
       rows: table([
         { id: '2', at: new Date(1) },
@@ -510,7 +519,13 @@ describe('what is read back before it is committed', () => {
         expect(
           sameLive(
             { ...state, rows: 0, tags: 0 },
-            { ...ran.state, secret: null, rows: 0, tags: 0 },
+            {
+              ...ran.state,
+              secret: null,
+              vault: { note_a: 'kept', priv_a: null },
+              rows: 0,
+              tags: 0,
+            },
           ),
         ).toBe(true)
         expect(state.rows.toArray()).toEqual(next.rows.toArray())
@@ -531,6 +546,7 @@ describe('what is read back before it is committed', () => {
         when: new Date(pick(9)),
         tags: new Set(['a', 'b', 'c', 'd'].filter(() => pick(2) === 0)),
         secret: pick(2) === 0 ? null : Redacted.make('SENTINEL'),
+        vault: { note_a: `n${pick(9)}`, priv_a: Redacted.make('SENTINEL') },
         ...(pick(2) === 0 ? {} : { maybe: pick(9) / 2 }),
         rows: table(
           ['3', '1', '2'].filter(() => pick(2) === 0).map(id => ({ id, at: new Date(pick(9)) })),
