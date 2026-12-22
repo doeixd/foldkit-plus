@@ -2048,7 +2048,7 @@ function memory<P = undefined>(config: MemoryConfig<P>): MemoryBackend<P> {
                       throw tell(`Cursor "${cursor}" names a row that no longer exists`)
                     }
                     const placed = evaluate(
-                      { ...body, where: [] } as typeof body,
+                      Query.from(body.entity).pipe(Query.orderBy(...body.orderBy)),
                       encoded,
                       [...matched, row],
                       { operators, context },

@@ -9,7 +9,7 @@ import { Match, Option, Schema } from 'effect'
 import { Metadata } from 'foldkit-metadata'
 import { extend, make, mapValues, partsOf, remake, variantBases } from './descriptor.js'
 import type { OneRelation } from './expr/operand.js'
-import { EntityTypeId, SelectionPageTypeId, SelectionTypeId } from './ids.js'
+import { SelectionPageTypeId, SelectionTypeId } from './ids.js'
 import {
   Derivation,
   type AnyEntity,
@@ -40,6 +40,7 @@ import {
   type Unmapped,
   type VariantEntity,
 } from './index.js'
+import { amended, asMade, enroll, isMade, refuseUnmade } from './made.js'
 import { own, put } from './record.js'
 import { linkId } from './rows.js'
 import { SchemaShape } from './shape.js'
@@ -392,12 +393,6 @@ const variantSelection = (
   return Schema.TaggedUnion(cases)
 }
 
-const isSelectionPage = (value: unknown): value is SelectionPage<string, Schema.Constraint> =>
-  typeof value === 'object' && value !== null && SelectionPageTypeId in value
-
-const isSelection = (value: unknown): value is AnySelection =>
-  typeof value === 'object' && value !== null && SelectionTypeId in value
-
 /** For an input key that is about the operation rather than the Entity. */
 export const unmapped: Unmapped = Object.freeze({ _tag: 'Unmapped' })
 
@@ -409,8 +404,8 @@ const fail = (entity: AnyEntity, message: string): never => {
   throw new Error(`Entity "${entity.name}": ${message}`)
 }
 
-const isEntity = (value: unknown): value is AnyEntity =>
-  typeof value === 'object' && value !== null && EntityTypeId in value
+/** Whether `value` is an Entity this copy of the package made. */
+const isEntity = (value: unknown): value is AnyEntity => isMade('entity', value)
 
 const kindName = { Field: 'field', Relation: 'relation', Derived: 'derived member' } as const
 
@@ -439,8 +434,8 @@ export const define = <const Name extends string, Fields extends Schema.Struct.F
     identity,
     schema,
     fields: mapValues(schema.fields, (fieldSchema, key) =>
-      Object.freeze({
-        _tag: 'Field',
+      enroll('field', {
+        _tag: 'Field' as const,
         owner: identity,
         key,
         schema: fieldSchema,
@@ -505,6 +500,7 @@ export const relate = <const Es extends Entities, const Rs extends RelationMap<E
 ): { readonly [K in keyof Es]: Related<Es, Rs, K> } => {
   const keyByToken = new Map<symbol, string>()
   for (const [key, entity] of Object.entries(entities)) {
+    refuseUnmade(`Entity.relate: "${key}"`, entity)
     if (!isEntity(entity)) throw new Error(`Entity.relate: "${key}" is not an Entity`)
     const earlier = keyByToken.get(entity.identity.token)
     if (earlier !== undefined)
@@ -525,6 +521,7 @@ export const relate = <const Es extends Entities, const Rs extends RelationMap<E
     const added = mapValues<RelationSpec<AnyEntity, Cardinality, boolean>, EntityMember>(
       specs,
       (spec, key) => {
+        refuseUnmade(`Entity "${entity.name}": relation "${key}"`, spec.target)
         const targetKey = isEntity(spec.target)
           ? keyByToken.get(spec.target.identity.token)
           : undefined
@@ -532,8 +529,8 @@ export const relate = <const Es extends Entities, const Rs extends RelationMap<E
           throw new Error(
             `Entity "${entity.name}": relation "${key}" targets an Entity that is not being related`,
           )
-        return Object.freeze({
-          _tag: 'Relation',
+        return enroll('relation', {
+          _tag: 'Relation' as const,
           owner: entity.identity,
           key,
           // Read on call: the target may come later in `entities` than its owner.
@@ -626,7 +623,8 @@ export const select = <E extends AnyEntity, const Spec>(
       return member.schema
     }
     const target = member.target()
-    if (isSelectionPage(selected)) {
+    refuseUnmade(`Entity "${entity.name}": "${key}"`, selected)
+    if (isMade('page', selected)) {
       if (member.cardinality !== 'many')
         throw new Error(
           `Entity "${entity.name}": "${key}" is one ${target.name}, so it has no pages`,
@@ -642,7 +640,8 @@ export const select = <E extends AnyEntity, const Spec>(
     let item: Schema.Top
     if (selected === true)
       item = Schema.Struct({ entity: Schema.Literal(target.name), id: idSchemaOf(target) })
-    else if (isSelection(selected) && isSameEntity(selected.entity, target)) item = selected.schema
+    else if (isMade('selection', selected) && isSameEntity(selected.entity, target))
+      item = selected.schema
     else
       throw new Error(
         `Entity "${entity.name}": "${key}" takes true or a Selection of ${target.name}`,
@@ -653,7 +652,7 @@ export const select = <E extends AnyEntity, const Spec>(
         ? Schema.NullOr(item)
         : item
   })
-  return Object.freeze({
+  return enroll('selection', {
     [SelectionTypeId]: SelectionTypeId,
     entity,
     members: spec,
@@ -670,6 +669,7 @@ export const page = <Name extends string, S extends Schema.Constraint>(
   selection: Selection<Name, any, S>,
   window: PageWindow,
 ): SelectionPage<Name, S> => {
+  asMade('selection', 'Entity.page', selection)
   const sides = [window.first, window.last].filter(size => size !== undefined)
   if (sides.length !== 1 || !sides.every(size => Number.isInteger(size) && size >= 0))
     throw new Error(
@@ -687,7 +687,7 @@ export const page = <Name extends string, S extends Schema.Constraint>(
     selection,
     window,
   }
-  return Object.freeze(page)
+  return enroll('page', page)
 }
 
 /**
@@ -714,6 +714,7 @@ export const derived =
     assertFree(entity, Object.keys(fresh), 'derived member')
     const added = mapValues<DerivedSpec<Schema.Constraint>, EntityMember>(fresh, (spec, key) => {
       const pointingHere = (relation: OneRelation, verb: string): void => {
+        asMade('relation', `Entity "${entity.name}": "${key}"`, relation)
         if (relation.cardinality !== 'one')
           fail(
             entity,
@@ -730,6 +731,7 @@ export const derived =
         Count: ({ relation }) => pointingHere(relation, 'counts'),
         Exists: ({ relation, viewer }) => {
           pointingHere(relation, 'reads')
+          asMade('relation', `Entity "${entity.name}": "${key}"'s viewer`, viewer)
           if (viewer.owner.token !== relation.owner.token || viewer.key === relation.key)
             fail(
               entity,
@@ -737,8 +739,8 @@ export const derived =
             )
         },
       })
-      return Object.freeze({
-        _tag: 'Derived',
+      return enroll('derived', {
+        _tag: 'Derived' as const,
         owner: entity.identity,
         key,
         schema: spec.schema,
@@ -769,7 +771,7 @@ export const annotateMembers =
       const extra = own(given, key)
       return extra === undefined
         ? member
-        : Object.freeze({ ...member, metadata: Metadata.combine([member.metadata, extra]) })
+        : amended(member, { metadata: Metadata.combine([member.metadata, extra]) })
     })
     // A relation or derived member is the Entity's own, so its metadata here is this descriptor's.
     const annotated: Record<string, Metadata> = { ...parts.annotated }
@@ -843,6 +845,7 @@ export const input = <
         ),
       ),
     )
+    refuseUnmade(`Entity "${entity.name}": input key "${key}"`, owned)
     if (owned !== undefined && owned.owner.token !== entity.identity.token)
       fail(entity, `input key "${key}" is mapped to a member of "${owned.owner.name}"`)
     if (

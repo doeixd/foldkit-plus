@@ -7,12 +7,13 @@
 import { Match, Option, type SchemaAST } from 'effect'
 import { Node } from '@doeixd/metakit'
 import * as Bool from '@doeixd/metakit/bool'
-import { isExpr } from '@doeixd/metakit/build'
+import { isExpr, nodeOf } from '@doeixd/metakit/build'
 import * as Eq from '@doeixd/metakit/eq'
 import * as Opt from '@doeixd/metakit/opt'
 import * as Ord from '@doeixd/metakit/ord'
 import * as Str from '@doeixd/metakit/str'
 import type { AnyEntity } from '../index.js'
+import { isMade, notMadeHere } from '../made.js'
 import type { OperatorDescriptor } from './operator.js'
 import type { OperatorTable } from './table.js'
 import {
@@ -165,16 +166,14 @@ export const childrenOf = (node: Node.Node): ReadonlyArray<Node.Node> =>
   })
 
 /** The nodes an entry of an ordering, or an expression, is read through. */
-export const nodesOf = (walked: Walked): ReadonlyArray<Node.Node> =>
-  isExpr(walked)
-    ? [walked.node]
-    : Match.valueTags(walked as Ordering, {
-        Term: ({ expr }) => [expr.node],
-        Chosen: ({ sort, choices }) => [
-          sort.node,
-          ...Object.values(choices).map(choice => choice.node),
-        ],
-      })
+export const nodesOf = (walked: Walked): ReadonlyArray<Node.Node> => {
+  if (isExpr(walked)) return [walked.node]
+  if (isMade('term', walked)) return [walked.expr.node]
+  if (isMade('chosen', walked)) {
+    return [walked.sort.node, ...Object.values(walked.choices).map(choice => choice.node)]
+  }
+  throw notMadeHere('a reader', 'an expression or an order term')
+}
 
 /** A reach as `dependenciesOf` reports it, from its node's origin. */
 const reachOf = (node: Node.Node, origin: Origin): Option.Option<Reach> =>

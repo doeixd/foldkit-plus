@@ -11,6 +11,7 @@ import { anyFold, Node } from '@doeixd/metakit'
 import { isExpr, wrap } from '@doeixd/metakit/build'
 import type { ViewerExpr, ViewerPathExpr } from '../context.js'
 import type { AnyEntity, AnyVariantEntity, EntityField, EntityRelation } from '../index.js'
+import { amended, isMade, refuseUnmade } from '../made.js'
 import { put } from '../record.js'
 import { variantsOf } from '../variants.js'
 import { dependenciesOf } from './dependencies.js'
@@ -66,8 +67,8 @@ interface PathOf {
 
 /** A value checked to be a `one` relation, or refused with what to write instead. */
 const oneRelation = (step: 'path' | 'exists', value: unknown): OneRelation => {
-  // tag-check: open, an operand is any value a caller passed
-  if ((value as { readonly _tag?: unknown } | null)?._tag !== 'Relation') {
+  refuseUnmade(`Expr.${step}`, value)
+  if (!isMade('relation', value)) {
     throw new Error(
       `[foldkit-entity] Expr.${step}: the first argument is a relation (Post.relations.author)`,
     )
@@ -405,16 +406,13 @@ const isOf = (
   tag: string,
   build?: (fields: Readonly<Record<string, unknown>>) => unknown,
 ): Predicate => {
-  // tag-check: open, an operand is any value a caller passed
-  const relation =
-    (subject as { readonly _tag?: unknown } | null)?._tag === 'Relation'
-      ? asOne('Expr.is', subject, ', which reaches no one row')
-      : undefined
+  refuseUnmade('Expr.is', subject)
+  const relation = isMade('relation', subject)
+    ? asOne('Expr.is', subject, ', which reaches no one row')
+    : undefined
   const entity = relation === undefined ? (subject as AnyEntity) : relation.target()
   const variants = Option.getOrThrowWith(
-    typeof entity === 'object' && entity !== null && 'identity' in entity
-      ? variantsOf(entity.identity)
-      : Option.none(),
+    isMade('entity', entity) ? variantsOf(entity.identity) : Option.none(),
     () =>
       new Error(
         '[foldkit-entity] Expr.is: the first argument is an Entity declared with Entity.defineVariants, or a one relation to one',
@@ -436,7 +434,7 @@ const isOf = (
   const caseFields: Record<string, unknown> = {}
   for (const [key, schema] of Object.entries(variants.cases[tag]!)) {
     // The stored field, whatever a descriptor annotated on it, typed as the case holds it.
-    put(caseFields, key, read(Object.freeze({ ...stored[key]!, schema })))
+    put(caseFields, key, read(amended(stored[key]!, { schema })))
   }
   const asked = build(Object.freeze(caseFields))
   if (!isExpr(asked) || kindOf(asked.node) !== 'boolean') {

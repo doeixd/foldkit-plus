@@ -22,6 +22,7 @@ import { nameNode } from './expr/show.js'
 import { next } from './expr/value.js'
 import type { AnyEntity, EntityField, EntityIdentity } from './index.js'
 import type { BeforeRow } from './invariant.js'
+import { enroll } from './made.js'
 import { kernelOperators } from './memoryTable.js'
 import { heldRow, oneRelations } from './rows.js'
 import type { MemoryOperators } from './operators.js'
@@ -182,7 +183,7 @@ export function refine(
   nameNode(predicate.node, `${entity.name}.${name}`)
   Option.map(after, node => nameNode(node.node, `next ${entity.name}.${name}`))
   const reads = Object.freeze(read.predicate.map(field => field.key))
-  const refinement: AnyRefinement = Object.freeze({
+  const refinement: AnyRefinement = enroll('refinement', {
     _tag: 'Refinement' as const,
     entity,
     name,

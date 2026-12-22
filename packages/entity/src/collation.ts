@@ -10,7 +10,7 @@
  * Collation.binary) })`), so most queries declare nothing; an order term may
  * override it (`Order.asc(field, { collation })`).
  */
-import { Option } from 'effect'
+import { Match, Option } from 'effect'
 import { Metadata } from 'foldkit-metadata'
 import * as CollationMembers from './collationMembers.js'
 
@@ -48,8 +48,27 @@ export const locale = (locale: string): Collation => {
   return Object.freeze({ _tag: 'Locale', locale })
 }
 
+/**
+ * A collation a caller gave, as this module makes it. A collation is plain
+ * data, so one written out or decoded is taken by what it says, its name
+ * checked as `Collation.locale` checks it.
+ */
+export const checked = (given: Collation): Collation =>
+  Match.value(given).pipe(
+    Match.tags({
+      Binary: () => binary,
+      AsciiFold: () => asciiFold,
+      Locale: named => locale(named.locale),
+    }),
+    Match.orElse(() => {
+      throw new Error(
+        '[foldkit-entity] not a Collation: it is Collation.binary, Collation.asciiFold or Collation.locale(name)',
+      )
+    }),
+  )
+
 /** Member metadata: how a text field orders, wherever a query orders by it. */
-export const of = (collation: Collation): Metadata => key.of(collation)
+export const of = (collation: Collation): Metadata => key.of(checked(collation))
 
 /** The collation a member's metadata declares, if any. */
 export const declared = (metadata: Metadata): Option.Option<Collation> =>

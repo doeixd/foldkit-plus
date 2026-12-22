@@ -5,6 +5,7 @@
  */
 import { Node } from '@doeixd/metakit'
 import * as Bool from '@doeixd/metakit/bool'
+import { isExpr } from '@doeixd/metakit/build'
 import * as Eq from '@doeixd/metakit/eq'
 import * as Opt from '@doeixd/metakit/opt'
 import { checkForms, kindOf } from './kind.js'
@@ -185,7 +186,7 @@ const connective =
   (step: 'and' | 'or', op: Node.Op): Connective =>
   (...given: ReadonlyArray<Predicate>): never => {
     const [only, ...rest] = given
-    if (only !== undefined && rest.length === 0 && kindOf(only.node) === 'boolean') {
+    if (rest.length === 0 && isExpr(only) && kindOf(only.node) === 'boolean') {
       return only as never
     }
     const operands = connected(step, op, given)

@@ -17,7 +17,8 @@ import * as Str from '@doeixd/metakit/str'
 import { isExpr, refuseClaim, wrap } from '@doeixd/metakit/build'
 import { Text } from '@doeixd/metakit/domain'
 import { Collation } from '../collation.js'
-import type { AnyEntity, Cardinality, EntityField, EntityRelation, IdOf } from '../index.js'
+import type { AnyEntity, EntityField, EntityRelation, IdOf } from '../index.js'
+import { asMade, isMade, refuseUnmade } from '../made.js'
 import { SchemaShape } from '../shape.js'
 import type { OperatorDescriptor } from './operator.js'
 
@@ -309,20 +310,18 @@ export const read = (
 ): Node.Node =>
   Node.Path({ segments, ast: Option.some(nullable ? nullableEncoded(schema) : encoded(schema)) })
 
-const tagOf = (value: unknown): unknown =>
-  typeof value === 'object' && value !== null && '_tag' in value ? value._tag : undefined
-
 /** A field's origin: its declared collation, or `binary` for an id that declares none. */
-export const fieldOrigin = (
-  field: EntityField<string, string, Schema.Constraint>,
-): FieldOrigin => ({
-  owner: field.owner,
-  key: field.key,
-  schema: field.schema as unknown as Schema.Top,
-  collation: Option.orElse(Collation.declared(field.metadata), () =>
-    field.key === 'id' ? Option.some(Collation.binary) : Option.none(),
-  ),
-})
+export const fieldOrigin = (step: string, value: unknown): FieldOrigin => {
+  const field = asMade('field', step, value)
+  return {
+    owner: field.owner,
+    key: field.key,
+    schema: field.schema as unknown as Schema.Top,
+    collation: Option.orElse(Collation.declared(field.metadata), () =>
+      field.key === 'id' ? Option.some(Collation.binary) : Option.none(),
+    ),
+  }
+}
 
 /** A field read on `slice`. */
 export const fieldNode = (field: FieldOrigin, slice: Exclude<Slice, 'each'>): Node.Node =>
@@ -355,9 +354,9 @@ export const linkOrigin = (relation: OneRelation): FieldOrigin => ({
 export const relationName = (relation: OneRelation): string =>
   `${relation.owner.name}.${relation.key}`
 
-/** A value checked to be a `one` relation, or refused with what to write instead. */
+/** A value checked to be a `one` relation this copy made, or refused with what to write instead. */
 export const asOne = (step: string, value: unknown, instead: string): OneRelation => {
-  const relation = value as EntityRelation<string, string, AnyEntity, Cardinality, boolean>
+  const relation = asMade('relation', step, value)
   if (relation.cardinality !== 'one') {
     throw new Error(
       `[foldkit-entity] ${step}: ${relation.owner.name}.${relation.key} is a many relation${instead}`,
@@ -369,17 +368,13 @@ export const asOne = (step: string, value: unknown, instead: string): OneRelatio
 /**
  * The node of an operand: an expression's own, a field read on the row, a
  * `one` relation as the id it points at, and anything else the constant it is.
+ * A value that only spells a member is refused: a sender may have written it.
  */
 export const toNode = (value: unknown): Node.Node => {
   if (isExpr(value)) return value.node
   refuseClaim(value)
-  const tag = tagOf(value)
-  // tag-check: open, an operand is any value a caller passed
-  if (tag === 'Field') {
-    return fieldNode(fieldOrigin(value as EntityField<string, string, Schema.Constraint>), 'row')
-  }
-  // tag-check: open, an operand is any value a caller passed
-  if (tag === 'Relation') {
+  if (isMade('field', value)) return fieldNode(fieldOrigin('an operand', value), 'row')
+  if (isMade('relation', value)) {
     const relation = asOne(
       'an operand',
       value,
@@ -387,6 +382,11 @@ export const toNode = (value: unknown): Node.Node => {
     )
     return fieldNode(linkOrigin(relation), 'row')
   }
+  refuseUnmade(
+    'an operand',
+    value,
+    '; to compare with a value that looks like one, pass Expr.literal(value) or an Expr.input',
+  )
   return Node.Lit({ value })
 }
 

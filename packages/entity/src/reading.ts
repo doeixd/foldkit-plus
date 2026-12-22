@@ -9,7 +9,7 @@
  */
 import { Match, Option, Schema } from 'effect'
 import { Node } from '@doeixd/metakit'
-import type { ForeignImplementations } from '@doeixd/metakit/build'
+import { nodeOf, type ForeignImplementations } from '@doeixd/metakit/build'
 import type { Collation } from './collation.js'
 import { childrenOf } from './expr/dependencies.js'
 import { originOf, relationName, type AnyExpr, type OneRelation } from './expr/operand.js'
@@ -94,7 +94,7 @@ export const readingOf = (
     }
     childrenOf(node).forEach(visit)
   }
-  const nodes = exprs.map(expr => expr.node)
+  const nodes = exprs.map(nodeOf)
   const keys = terms.map(keyOf)
   ;[...nodes, ...keys].forEach(visit)
   return { nodes, keys, related, viewers, foreign }

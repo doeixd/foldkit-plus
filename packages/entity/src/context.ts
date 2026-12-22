@@ -5,9 +5,10 @@
  * `Remote.make`'s `viewer` and its stand-in for the time.
  */
 import { Option, Schema } from 'effect'
-import { wrap } from '@doeixd/metakit/build'
+import { nodeOf, wrap } from '@doeixd/metakit/build'
 import type { AnyEntity, EntityIdentity, EntityRef, IdOf } from './index.js'
-import { ASKER, made, read, type EntityEnv, type Expr } from './expr/operand.js'
+import { ASKER, made, read, type Expr } from './expr/operand.js'
+import { asMade } from './made.js'
 
 /**
  * Whoever asks, as the row they are of `target` (`viewer.<Entity>`): a path
@@ -51,7 +52,13 @@ const Millis = Schema.Int
 export const viewer = <E extends AnyEntity>(entity: E): ViewerExpr<IdOf<E>, E['name']> =>
   wrap(
     // A ref's id travels as text, whatever the Entity's id field stores.
-    made(read(['viewer', entity.name, ASKER], Schema.String, true), { _tag: 'Viewer', entity }),
+    made(
+      read(['viewer', asMade('entity', 'Expr.viewer', entity).name, ASKER], Schema.String, true),
+      {
+        _tag: 'Viewer',
+        entity,
+      },
+    ),
     {
       term: 'viewer' as const,
       entity: entity.identity as EntityIdentity<E['name']>,
@@ -71,10 +78,12 @@ export const now: NowExpr<number> = wrap(read(['now'], Millis), { term: 'now' as
 export const contextValue = (
   term: ViewerExpr<unknown> | NowExpr<unknown>,
   context: ExprContext,
-): Option.Option<string | number | null> =>
-  term.term === 'viewer'
+): Option.Option<string | number | null> => {
+  nodeOf(term) // throws for a term not made here
+  return term.term === 'viewer'
     ? Option.some(Option.getOrNull(viewerIdOf(term.entity, context)))
     : context.now
+}
 
 /** A value the write's context gives: who asks, what their row holds, or when. */
 export type ContextValue = ViewerExpr<unknown> | ViewerPathExpr<unknown> | NowExpr<unknown>
@@ -88,6 +97,7 @@ export const matchContext = <A>(
     readonly now: (value: NowExpr<unknown>) => A
   },
 ): A => {
+  nodeOf(value) // throws for a term not made here
   switch (value.term) {
     case 'viewer':
       return cases.viewer(value)

@@ -149,8 +149,8 @@ export default [
   edit(
     'the viewer is read as their row’s id, not as who asks',
     context,
-    "made(read(['viewer', entity.name, ASKER], Schema.String, true), {",
-    "made(read(['viewer', entity.name, 'id'], Schema.String, true), {",
+    'entity).name, ASKER], Schema.String, true)',
+    "entity).name, 'id'], Schema.String, true)",
   ),
   // ---- foreign operations ------------------------------------------------------------
   edit(

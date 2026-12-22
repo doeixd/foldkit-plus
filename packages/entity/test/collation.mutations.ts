@@ -34,8 +34,8 @@ export default [
     edits: [
       {
         file: order,
-        find: ': Option.orElse(Option.fromUndefinedOr(options.collation), () => carried)',
-        replace: ': Option.orElse(Option.none<Collation>(), () => carried)',
+        find: 'Option.orElse(Option.map(Option.fromUndefinedOr(options.collation), checked), () => carried)',
+        replace: 'Option.orElse(Option.none<Collation>(), () => carried)',
       },
     ],
     tests,

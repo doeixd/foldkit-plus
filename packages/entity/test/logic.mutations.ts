@@ -45,7 +45,7 @@ export default [
     edits: [
       {
         file: logic,
-        find: "if (only !== undefined && rest.length === 0 && kindOf(only.node) === 'boolean') {",
+        find: "if (rest.length === 0 && isExpr(only) && kindOf(only.node) === 'boolean') {",
         replace: 'if (false) {',
       },
     ],

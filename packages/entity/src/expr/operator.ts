@@ -6,7 +6,7 @@
  */
 import { Option, Schema, SchemaAST } from 'effect'
 import { Node } from '@doeixd/metakit'
-import type { Collation } from '../collation.js'
+import { checked, type Collation } from '../collation.js'
 import { readKeys } from './dependencies.js'
 import {
   collationOf,
@@ -150,7 +150,7 @@ const callOptionsOf = (id: string, value: unknown): Collation => {
       `[foldkit-entity] ${id}: a value past its arguments is \`{ collation }\`, a Collation`,
     )
   }
-  return collation as Collation
+  return checked(collation as Collation)
 }
 
 /** A collation a call was given: one its operator compares by, and portable where required. */

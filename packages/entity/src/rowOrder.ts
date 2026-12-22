@@ -13,6 +13,7 @@ import { show } from './expr/show.js'
 import { Held } from './held.js'
 import { flatRow, preparedOf, noRow, run, type Row } from './judgeRun.js'
 import { kernelOperators } from './memoryTable.js'
+import { asMade } from './made.js'
 import type { MemoryOperators } from './operators.js'
 import { QueryEvaluateError, RowsMissingError } from './queryErrors.js'
 import { uncollatedText } from './uncollated.js'
@@ -230,6 +231,7 @@ export const compareRows = (
     operators: options.operators ?? kernelOperators,
     context: options.context,
   }
+  for (const each of terms) asMade('term', 'compareRows', each)
   checkCollated(terms, query)
   checkTerms(terms, query)
   checkTermsGiven(terms, scope.input)

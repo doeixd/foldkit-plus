@@ -9,7 +9,7 @@ import { Option, type Schema } from 'effect'
 import { Node } from '@doeixd/metakit'
 import * as Ord from '@doeixd/metakit/ord'
 import * as Str from '@doeixd/metakit/str'
-import type { Collation } from '../collation.js'
+import { checked, type Collation } from '../collation.js'
 import type { EntityField } from '../index.js'
 import type { Fits } from './logic.js'
 import {
@@ -135,7 +135,7 @@ const comparison = (operator: CompareOperator) => {
       operator,
       leftSide,
       rightSide,
-      Option.fromUndefinedOr(options.collation),
+      Option.map(Option.fromUndefinedOr(options.collation), checked),
     )
     const node = Option.match(collation, {
       onNone: () => Node.Call({ op: numberOrder[operator], args: [leftSide, rightSide] }),

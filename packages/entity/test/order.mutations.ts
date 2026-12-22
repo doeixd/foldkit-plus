@@ -41,7 +41,7 @@ export default [
     edits: [
       {
         file: dependencies,
-        find: '          ...Object.values(choices).map(choice => choice.node),\n',
+        find: ', ...Object.values(walked.choices).map(choice => choice.node)',
         replace: '',
       },
     ],
