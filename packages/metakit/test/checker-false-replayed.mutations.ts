@@ -30,8 +30,8 @@ export default [
     edits: [
       {
         file,
-        find: '          !valueRefused',
-        replace: '          true',
+        find: "  if (valueRefused) return { kind: 'eval-refusal', why }\n",
+        replace: '',
       },
     ],
     tests,

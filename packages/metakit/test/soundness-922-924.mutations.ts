@@ -41,13 +41,13 @@ export default [
   edit(
     '#924 Replay: re-evaluate disabled emit fields unconditionally',
     '../src/abstract/replay.ts',
-    "      : Why.$is('Invalid')(result.failure.why) &&\n          Option.exists(transition.stateSchema, bound => bound === schema) &&\n          !valueRefused",
-    "      : Why.$is('Invalid')(result.failure.why) &&\n          Option.exists(transition.stateSchema, bound => bound === schema) &&\n          !valueRefused &&\n          !transition.emits.some(\n            emit =>\n              Option.exists(emit.when, n => Node.isRefusal(evalNode(n, env, state.foreign))) ||\n              emit.fields.some(([, n]) => Node.isRefusal(evalNode(n, env, state.foreign))),\n          )",
+    '  if (valueRefused) return',
+    '  if (\n    valueRefused ||\n    transition.emits.some(\n      emit =>\n        Option.exists(emit.when, n => Node.isRefusal(evalNode(n, env, state.foreign))) ||\n        emit.fields.some(([, n]) => Node.isRefusal(evalNode(n, env, state.foreign))),\n    )\n  )\n    return',
   ),
   edit(
-    '#924 Replay: drop !valueRefused check so child Invalid in enabled emit is blamed on outer transition',
+    '#924 Replay: drop the valueRefused check so child Invalid in enabled emit is blamed on outer transition',
     '../src/abstract/replay.ts',
-    '          Option.exists(transition.stateSchema, bound => bound === schema) &&\n          !valueRefused',
-    '          Option.exists(transition.stateSchema, bound => bound === schema)',
+    "  if (valueRefused) return { kind: 'eval-refusal', why }\n",
+    '',
   ),
 ]

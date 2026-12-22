@@ -50,8 +50,8 @@ export default [
     edits: [
       {
         file: '../src/abstract/replay.ts',
-        find: "      : Why.$is('Invalid')(result.failure.why) &&",
-        replace: "      : Why.$is('Invalid')(result.failure.why) && false &&",
+        find: " || kind === 'write-hold'\n",
+        replace: '\n',
       },
     ],
     tests,

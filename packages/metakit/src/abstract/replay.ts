@@ -442,16 +442,8 @@ export const observeTransitionStep = <S, I, Emit, Sup>(
       ? { kind: 'written-schema', candidate: invalidOutput.value, why }
       : { kind: 'carried-owner', candidate: invalidOutput.value, why }
   }
-  const isOwnHold = (): boolean => {
-    return Option.isSome(invalidOutput)
-      ? false
-      : Why.$is('Invalid')(result.failure.why) &&
-          Option.exists(transition.stateSchema, bound => bound === schema) &&
-          !valueRefused
-  }
-  if (isOwnHold()) return { kind: 'write-hold', why }
   if (valueRefused) return { kind: 'eval-refusal', why }
-  return Option.exists(transition.stateSchema, b => b !== schema && sameAst(b.ast, schema.ast))
+  return Option.exists(transition.stateSchema, bound => sameAst(bound.ast, schema.ast))
     ? { kind: 'write-hold', why }
     : { kind: 'bound-write-hold', why }
 }

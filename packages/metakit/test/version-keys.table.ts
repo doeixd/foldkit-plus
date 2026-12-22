@@ -622,6 +622,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the check that an opaque body wrote only the places it declares reads a list row by row: it runs in the body`s own step, whose answers are not kept; the prover reads no body',
       },
+      {
+        version: '+prove@9 1',
+        hash: '4c05774612750c709429759c5701f816bb6d9b4bd58c65a6f1b8277d96786b25',
+        unchanged:
+          '`isOwnHold` asked what the lines around it settle and answered as they do (`replay.ts`), so every replay names the kind it named',
+      },
     ],
   },
   {
@@ -1246,6 +1252,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '149c523218dcc1ecbd81bef7af4d41b1dcaaae89bf11220d8eef361cad375f2c',
         unchanged:
           'the check that an opaque body wrote only the places it declares reads a list row by row: it runs in the body`s own step, whose answers are not kept; SQL refuses an Opaque by name, so no stored lowering changes',
+      },
+      {
+        version: '2,2,2 4',
+        hash: '7405adc8342f689d32ff6c3df4950dad9ee442357522374485329002ebaeb41b',
+        unchanged:
+          '`isOwnHold` asked what the lines around it settle and answered as they do (`replay.ts`), so every replay names the kind it named; no lowering reads one',
       },
     ],
   },
