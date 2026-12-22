@@ -398,15 +398,14 @@ Each build is large and mostly mechanical, and is one commit for every reader (r
 
 ### What build 1 takes off the pages
 
-The budget test finds these modules on uses that have no custom operation and no opaque body. No list names them; build 1 removes them:
+The budget test finds these modules on uses that have no custom operation and no opaque body, and no list names them. Build 1 deletes two of them:
 
 - `readerOptions`: from every use that evaluates (`compare`, `step`, `counter`, `cart`, `stepAlone`, `load`, `counterLoaded`, `machine`, `keyedStep`, `judge`).
-- `callerView`: from `compare` and `judge`.
-- `ops/opaqueView`: from `compare` and `judge`.
-- `stateCopyBuiltins`: from `compare` and `judge`.
-- `rebuiltAround`: from `compare` and `judge`, where only `callerView` imports it.
-- `ops/arity`: from `judge`.
 - `readerPolicy`: from `judge`.
+
+`optionReads.ts` and `implementationTable.ts` take their place; which uses keep those is not measured.
+
+The other five are not shown to go. In build 1's prototype of 21 December, bundled with Rolldown, `callerView`, `ops/opaqueView` and `stateCopyBuiltins` stay on `compare` and `judge`, and `ops/arity` on `judge`. `rebuiltAround` came to these pages after the prototype: only `callerView` imports it there, so it stays while `callerView` does. "Done when" below asks that no such page holds these readers, so build 1 needs another cut for them.
 
 `logicalDomain` stays until build 2.
 
