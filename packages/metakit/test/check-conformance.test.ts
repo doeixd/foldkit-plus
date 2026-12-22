@@ -344,7 +344,8 @@ describe('CHECK conformance on SQLite', () => {
       expect(accepted).toBeGreaterThan(lowered * 2)
       expect(refused).toBeGreaterThan(lowered * 2)
       expect(drawn.missing(), show(drawn.report())).toEqual([])
-    })
+      // 400 tables made and filled: 2 to 3 s in CI, past the default 5 s on a slow runner.
+    }, 30_000)
   }
 
   it('widens CHECK conformance over nullable/Option/optionalKey nested structs (H5) and Arr.has (H6) on SQLite and Postgres (seed 20261203)', async () => {
