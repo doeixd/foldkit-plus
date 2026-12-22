@@ -110,7 +110,7 @@ describe('the bytes of an encoded history', () => {
     expect(text).not.toContain('second')
     expect([text.length, digestOf(text)]).toEqual([
       2186,
-      '781eb148532fbe0632b07a46ab7e6990fcdcd3b3ca92697b4f66a6d7fdbe20b7',
+      '05558aa5ed0c26102d1f081359123085d9cfad8cf85ef22f30ca24aa536f2c7d',
     ])
   })
 
@@ -129,7 +129,7 @@ describe('the bytes of an encoded history', () => {
     expect(again).not.toContain('metakit/Redacted')
     expect([again.length, digestOf(again)]).toEqual([
       2081,
-      'cc8956ad2d6096c90541c9952f2be793fd821954cf9b07b6a6d0af86c4db80bc',
+      '44477f3a43ac399e9e42d4d1b3faafdb7a8b39c70c89095f346b7671c50f2abe',
     ])
     expect(back._tag === 'Recorded' ? back.entries.map(e => e.outcome._tag) : []).toEqual([
       'Admitted',

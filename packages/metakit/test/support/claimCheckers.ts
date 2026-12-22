@@ -39,6 +39,7 @@ export const answersOfNoChecker: Readonly<Record<string, string>> = {
   'checkOf.ts': 'the `Tested` of a Schema check, not of a claim',
   'interpreterBackend.ts': 'whether a run succeeded',
   'keyedRegion.ts': 'whether a rule reads only the key: read whole, from its nodes',
+  'machineEachInput.ts': 'the `Tested` of a placed input check, not of a claim',
   'mutantKinds.ts': "the report type of `calibrateLawRuns`, and a tree's shape",
   'ops/partialRows.ts': 'the elements held of a partly known list',
   'ops/rows.ts': 'the elements held of a list',
