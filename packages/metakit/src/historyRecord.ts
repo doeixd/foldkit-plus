@@ -1,19 +1,14 @@
 /** Recording a live machine run into a `Recorded<M>` history (`recording`, `record`, `finish`). */
-import { Effect, Option, Result, Schema, SchemaAST, SchemaTransformation } from 'effect'
-import { isEffectDecimal, isEffectRedacted } from './effectValue.js'
-import { optionInner } from './absenceShape.js'
-import { heldOption } from './heldOption.js'
+import { Effect, Option, Result, SchemaAST, type Schema } from 'effect'
 import type { Digest } from './hash.js'
 import { dispatched, type MessageWhy } from './loweredStep.js'
-import { records as recordsSchemaOf } from './machineRecords.js'
 import { isClientArm } from './machineTypes.js'
 import { memberName } from './member.js'
 import * as Node from './node.js'
 import { foreignRunBy } from './nodeReads.js'
 import type { ForeignImplementations } from './ops/eval.js'
 import * as Path from './path.js'
-import { keyedListOf } from './pathSchema.js'
-import { isHeldList } from './pathStore.js'
+import { apart } from './rebuiltAround.js'
 import { schemaFingerprint } from './schemaInterface.js'
 import { transitionFingerprint, transitionParts } from './transitionHash.js'
 import { copying, isStop } from './stateCopy.js'
@@ -22,10 +17,9 @@ import { stepObserved } from './transitionObserve.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
 import { step as runTransitionStep } from './transitionRun.js'
 import type { Transition } from './transitionShape.js'
-import { Refused, Why, type StepResult } from './transitionStep.js'
-import { classFields } from './wholeCheckForms.js'
+import { admission, Refused, Why, type StepResult } from './transitionStep.js'
 import { sanitizeValue } from './historyEntryEncode.js'
-import { mergeUnionMatches, setOwnSafe } from './historyEscape.js'
+import { setOwnSafe } from './historyEscape.js'
 import { getMachineCodecs } from './historySchema.js'
 import {
   brandHistory,
@@ -109,17 +103,28 @@ const messageRefusal = (why: MessageWhy): Why => {
 const copied = <A>(
   schema: Schema.Codec<A, unknown, unknown, unknown>,
   value: A,
+  state = copying(),
 ): Option.Option<A> => {
-  const copy = copyUnder(SchemaAST.toType(schema.ast), value, undefined, copying())
+  const copy = copyUnder(SchemaAST.toType(schema.ast), value, undefined, state)
   // cast: a copy that is no `Stop` is what was read of an `A`
   return isStop(copy) ? Option.none() : Option.some(copy as A)
 }
+
+/**
+ * `value` read once under `schema` into a copy that shares with it nothing
+ * that can change, a `Date` an earlier answer of ours held included; none
+ * where it cannot be read.
+ */
+const ownCopy = <A>(
+  schema: Schema.Codec<A, unknown, unknown, unknown>,
+  value: A,
+): Option.Option<A> => copied(schema, value, apart())
 
 const copiedUnder = <A>(
   schema: Option.Option<Schema.Codec<A, unknown, unknown, unknown>>,
   value: A,
 ): Option.Option<A> =>
-  Option.match(schema, { onNone: () => Option.some(value), onSome: each => copied(each, value) })
+  Option.match(schema, { onNone: () => Option.some(value), onSome: each => ownCopy(each, value) })
 
 export const fallbackObservedWrites = <State>(
   transition: Transition<State, unknown, unknown, unknown>,
@@ -193,11 +198,43 @@ export const record = <M extends AnyMachine>(
   const tag = nameOf(read.arm)
   const transition = read.arm as Transition<StateOf<M>, unknown, EmitOfMachine<M>, unknown>
   const given = (read.supplied ?? {}) as Readonly<Record<string, unknown>>
-  // The step runs on the copies the entry keeps, so the history holds what ran.
+  const unreadable = (refused: Refused): RecordStep<M> => {
+    const why = Option.getOrElse(toRejectedWhy(refused.why), () => ({ _tag: 'Input' as const }))
+    const entry: RecordedEntry<M> = {
+      command: { _tag: 'Rejected', arm: Option.some(tag) },
+      outcome: { _tag: 'Refused', why },
+    }
+    return {
+      recording: { ...rec, entries: [...rec.entries, entry] },
+      result: Result.fail(refused),
+    }
+  }
+
+  // The entry keeps copies no code of the caller's is handed, and each run gets copies of those, so
+  // the history holds what ran whatever that code does to its own.
   const inputCopy = copiedUnder(transition.inputSchema, read.input)
   const suppliedCopy = copiedUnder(transition.suppliedSchema, given)
-  const input = Option.getOrElse(inputCopy, () => read.input)
-  const supplied = Option.getOrElse(suppliedCopy, () => given)
+  if (Option.isNone(inputCopy) || Option.isNone(suppliedCopy)) {
+    // The step never runs on a second reading of what could not be read once. The checks that come
+    // first say how such a value is refused; one they let through answered two ways, and no entry says what it is.
+    const first = admission(
+      transition,
+      'Input',
+      Option.getOrElse(inputCopy, () => read.input),
+    )
+    const checked = Result.isFailure(first)
+      ? first
+      : admission(
+          transition,
+          'Supplied',
+          Option.getOrElse(suppliedCopy, () => given),
+        )
+    return Result.isFailure(checked)
+      ? Result.succeed(unreadable(checked.failure))
+      : Result.fail(new UnrecordableError({ reason: 'unencodable', at: [tag] }))
+  }
+  const input = inputCopy.value
+  const supplied = suppliedCopy.value
 
   const stepped = stepObserved(
     transition,
@@ -209,13 +246,6 @@ export const record = <M extends AnyMachine>(
       ? Rest
       : never),
   )
-
-  // A value the copy could not read and the step then could answered two ways: no entry says what ran.
-  if (Option.isNone(inputCopy) || Option.isNone(suppliedCopy)) {
-    const refusedAlike = Result.isFailure(stepped) && isStepOneRefusal(stepped.failure.why)
-    if (!refusedAlike)
-      return Result.fail(new UnrecordableError({ reason: 'unencodable', at: [tag] }))
-  }
 
   if (Result.isFailure(stepped)) {
     const { why } = stepped.failure
@@ -235,17 +265,7 @@ export const record = <M extends AnyMachine>(
         })
       }
     }
-    if (isStepOneRefusal(why)) {
-      const rejWhy = Option.getOrElse(toRejectedWhy(why), () => ({ _tag: 'Input' as const }))
-      const entry: RecordedEntry<M> = {
-        command: { _tag: 'Rejected', arm: Option.some(tag) },
-        outcome: { _tag: 'Refused', why: rejWhy },
-      }
-      return Result.succeed({
-        recording: { ...rec, entries: [...rec.entries, entry] },
-        result: Result.fail(stepped.failure),
-      })
-    }
+    if (isStepOneRefusal(why)) return Result.succeed(unreadable(stepped.failure))
 
     const wireWhy = whyToWire(why, rec.machine.stateSchema.ast)
     if (Result.isFailure(wireWhy)) return Result.fail(wireWhy.failure)
@@ -369,142 +389,3 @@ export const finish = <M extends AnyMachine>(
       entries: rec.entries,
     })
   })
-
-export interface ArmSnapshotAsts {
-  readonly input: SchemaAST.AST | undefined
-  readonly supplied: SchemaAST.AST | undefined
-  readonly emitted: SchemaAST.AST | undefined
-}
-
-/** Reconstruct and freeze a `Schema.Class` instance strictly, failing loudly on error (L2). */
-export const restoreClassStrict = (cur: SchemaAST.Declaration, inner: unknown): unknown => {
-  const describe = cur.annotations?.['~constructor']
-  const link =
-    typeof describe === 'function'
-      ? (describe(cur.typeParameters) as { readonly link?: unknown } | undefined)?.link
-      : undefined
-  if (
-    !(link instanceof SchemaAST.Link) ||
-    !(link.transformation instanceof SchemaTransformation.Transformation)
-  ) {
-    throw new Error('[metakit/history] Schema.Class cannot be restored without a constructor link')
-  }
-  const schema = Schema.make(
-    SchemaAST.decodeTo(SchemaAST.unknown, SchemaAST.unknown, link.transformation),
-  ) as Schema.Codec<unknown, unknown>
-  return Object.freeze(Schema.decodeUnknownSync(schema)(inner))
-}
-
-/**
- * Resolve every keyed-list row AST matching `keyField` across unions (preserving all
- * matching branches via `mergeUnionMatches`, never picking only the first branch — M2).
- */
-export const findKeyedRowAstForList = (
-  ast: SchemaAST.AST | undefined,
-  keyField: string,
-  seen = new Set<SchemaAST.AST>(),
-): SchemaAST.AST | undefined => {
-  if (ast === undefined || seen.has(ast)) return undefined
-  seen.add(ast)
-  const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
-  const opt = optionInner(cur)
-  if (Option.isSome(opt)) return findKeyedRowAstForList(opt.value, keyField, seen)
-  const keyed = keyedListOf(cur)
-  if (Option.isSome(keyed) && keyed.value.field === keyField) return keyed.value.list.rest[0]
-  if (SchemaAST.isUnion(cur)) {
-    const matches: Array<SchemaAST.AST> = []
-    for (const m of cur.types) {
-      const row = findKeyedRowAstForList(m, keyField, new Set(seen))
-      if (row !== undefined) matches.push(row)
-    }
-    return mergeUnionMatches(matches)
-  }
-  return undefined
-}
-
-export const findClassMatchInUnion = (
-  union: SchemaAST.Union,
-  value: object,
-): { readonly decl: SchemaAST.Declaration; readonly fields: SchemaAST.AST } | undefined => {
-  const proto: unknown = Object.getPrototypeOf(value)
-  if (proto === Object.prototype || proto === null) return undefined
-  for (const m of union.types) {
-    const cur = SchemaAST.isSuspend(m) ? m.thunk() : m
-    if (!SchemaAST.isDeclaration(cur)) continue
-    const cls = classFields(cur)
-    if (Option.isNone(cls)) continue
-    if (Schema.is(Schema.make(cur))(value)) return { decl: cur, fields: cls.value }
-  }
-  return undefined
-}
-
-export const armAstsOf = (
-  machine: AnyMachine | undefined,
-  armTag: string | undefined,
-  cache: Map<string, ArmSnapshotAsts>,
-): ArmSnapshotAsts | undefined => {
-  if (
-    machine === undefined ||
-    armTag === undefined ||
-    !Object.hasOwn(machine.transitions, armTag)
-  ) {
-    return undefined
-  }
-  const existing = cache.get(armTag)
-  if (existing !== undefined) return existing
-  const arm = machine.transitions[armTag] as Transition<unknown, unknown, unknown, unknown>
-  let emitted: SchemaAST.AST | undefined
-  if (arm.emits.length > 0) {
-    try {
-      emitted = SchemaAST.toType(recordsSchemaOf(arm).ast)
-    } catch {
-      emitted = undefined
-    }
-  }
-  const built: ArmSnapshotAsts = {
-    input: Option.isSome(arm.inputSchema) ? SchemaAST.toType(arm.inputSchema.value.ast) : undefined,
-    supplied: Option.isSome(arm.suppliedSchema)
-      ? SchemaAST.toType(arm.suppliedSchema.value.ast)
-      : undefined,
-    emitted,
-  }
-  cache.set(armTag, built)
-  return built
-}
-
-/** Whether `value` contains any mutable native built-in (`Date`, `URL`, `Map`, `Set`) anywhere inside it (H2). */
-export const containsMutableBuiltin = (value: unknown, seen = new Set<object>()): boolean => {
-  if (value === null || typeof value !== 'object') return false
-  if (
-    value instanceof Date ||
-    value instanceof URL ||
-    value instanceof Map ||
-    value instanceof Set
-  ) {
-    return true
-  }
-  if (isEffectRedacted(value) || isEffectDecimal(value)) return false
-  if (seen.has(value)) return false
-  seen.add(value)
-  if (isHeldList(value)) {
-    const rows = value.toArray()
-    for (let i = 0; i < rows.length; i++) {
-      if (containsMutableBuiltin(rows[i], seen)) return true
-    }
-    return false
-  }
-  const option = heldOption(value)
-  if (Option.isSome(option)) {
-    return Option.exists(option.value, held => containsMutableBuiltin(held, seen))
-  }
-  if (Array.isArray(value)) {
-    for (let i = 0; i < value.length; i++) {
-      if (containsMutableBuiltin(value[i], seen)) return true
-    }
-    return false
-  }
-  for (const k of Object.keys(value)) {
-    if (containsMutableBuiltin((value as Readonly<Record<string, unknown>>)[k], seen)) return true
-  }
-  return false
-}

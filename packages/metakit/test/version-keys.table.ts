@@ -912,6 +912,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'what a journal gives out is read back first, and a step whose recorded command says otherwise than the decoded one is skipped: every text that was written is written and read as it was, and one that is refused now was refused when it was read',
       },
+      {
+        version: '+prove@10 1',
+        hash: 'e4e1b6832237553d05d6aaf1b1bf18cea1db931fa1cfb5f22a1547c4f832beea',
+        unchanged:
+          'the state folded from the entry goes forward where the one the step gave can change, and a step runs on copies the record does not hold: a function that keeps nothing it was handed gives the answer it gave',
+      },
     ],
   },
   {

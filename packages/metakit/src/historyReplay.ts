@@ -27,7 +27,7 @@ import {
   findKeyedRowAstForList,
   restoreClassStrict,
   type ArmSnapshotAsts,
-} from './historyRecord.js'
+} from './historySnapshot.js'
 import {
   brandHistory,
   isBrandedHistory,

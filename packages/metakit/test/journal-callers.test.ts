@@ -183,6 +183,152 @@ describe('code of the caller’s that is given a state', () => {
   })
 })
 
+describe('a part of the state or the input that a foreign operation keeps', () => {
+  const At = Schema.Struct({ at: Schema.Date })
+  const Setting = Machine.make({
+    state: Timed,
+    transitions: {
+      Tick: Clock.transitions.Tick,
+      Set: Transition.make({
+        state: Timed,
+        input: At,
+        apply: ({ state, input }) => [Transition.set(state.n, hour(input.at))],
+      }),
+    },
+  })
+  /** Written by hand, it is handed what the step holds, and keeps it. */
+  const keeping = (then: (when: Date) => void) => {
+    const kept: Array<Date> = []
+    const implementations = {
+      ...pure,
+      'test.journal.hour@1': {
+        run: ([when]: ReadonlyArray<unknown>) => {
+          if (when instanceof Date) {
+            kept.push(when)
+            then(when)
+          }
+          return 1
+        },
+      },
+    }
+    return { kept, implementations }
+  }
+
+  it('does not reach the state that goes forward once it was compared', async () => {
+    const s = Journal.stream('kept')
+    const { kept, implementations } = keeping(() => {})
+    await inMemory(
+      Effect.gen(function* () {
+        yield* Journal.open(s, Setting, start(), {
+          policy: Journal.makeRetention({ collapseStreamsOnExit: true }),
+        })
+        yield* Journal.append(s, Setting, tick, {
+          foreign: implementations,
+          foreignIdentities: identities,
+          collapseOnExit: () => {
+            for (const when of kept) when.setTime(9)
+            return true
+          },
+        })
+        expect(kept).not.toEqual([])
+        const { segments } = yield* readLog(s)
+        expect(segments.map(({ start: from }) => from)).toEqual([
+          { when: new Date(5).toJSON(), n: 0 },
+          { when: new Date(5).toJSON(), n: 2 },
+        ])
+        const report = yield* Journal.verify(s, Setting, { budget }).pipe(
+          Effect.provide(foreignLayer(pure, identities)),
+        )
+        expect(Journal.passed(report)).toBe(true)
+      }),
+    )
+  })
+
+  it('leaves the input recorded as it was given', async () => {
+    const s = Journal.stream('input')
+    const { implementations } = keeping(when => when.setTime(9))
+    await inMemory(
+      Effect.gen(function* () {
+        yield* Journal.open(s, Setting, start())
+        yield* Journal.append(
+          s,
+          Setting,
+          { _tag: 'Set', input: { at: new Date(7) } },
+          { foreign: implementations, foreignIdentities: identities },
+        )
+        const [entry] = (yield* readLog(s)).segments[0]!.entries
+        expect(entry!.command).toMatchObject({ input: { at: new Date(7).toJSON() } })
+      }),
+    )
+  })
+})
+
+describe('a command that is recorded', () => {
+  const At = Schema.Struct({ at: Schema.Date })
+  const Setting = Machine.make({
+    state: Timed,
+    transitions: {
+      Set: Transition.make({
+        state: Timed,
+        input: At,
+        apply: ({ state, input }) => [Transition.set(state.n, hour(input.at))],
+      }),
+    },
+  })
+
+  it('holds a date of its own, though the journal gave the caller’s', async () => {
+    const s = Journal.stream('given-back')
+    await inMemory(
+      Effect.gen(function* () {
+        yield* Journal.open(s, Setting, start())
+        const { state } = yield* Journal.install(s, Setting, Journal.authority('ops'), [])
+        const { when } = state
+        yield* Journal.append(
+          s,
+          Setting,
+          { _tag: 'Set', input: { at: when } },
+          { foreign: clocks(() => when.setTime(9)), foreignIdentities: identities },
+        )
+        expect(when).toEqual(new Date(9))
+        const entry = (yield* readLog(s)).segments.at(-1)!.entries[0]
+        expect(entry!.command).toMatchObject({ input: { at: new Date(5).toJSON() } })
+      }),
+    )
+  })
+
+  it('is not run on a second reading, where the first was refused', async () => {
+    const s = Journal.stream('second-reading')
+    let ran = 0
+    let read = 0
+    const changing = new Proxy(
+      { at: new Date(5) },
+      {
+        getOwnPropertyDescriptor: (target, key) =>
+          read++ === 0
+            ? { get: () => new Date(5), enumerable: true, configurable: true }
+            : Reflect.getOwnPropertyDescriptor(target, key),
+      },
+    )
+    await inMemory(
+      Effect.gen(function* () {
+        yield* Journal.open(s, Setting, start())
+        const refused = yield* Effect.flip(
+          Journal.appendRaw(
+            s,
+            Setting,
+            { _tag: 'Set', input: changing },
+            { foreign: clocks(() => ran++), foreignIdentities: identities },
+          ),
+        )
+        expect(refused).toMatchObject({ _tag: 'UnrecordableError', reason: 'unencodable' })
+        expect(ran).toBe(0)
+        const { result } = yield* Journal.appendRaw(s, Setting, { _tag: 'Set', input: { at: 5 } })
+        expect(result).toMatchObject({ failure: { why: { _tag: 'Input' } } })
+      }),
+    )
+  })
+})
+
 describe('a text that pins less than its arms need', () => {
   it('does not pass, whichever foreign operation it leaves out', async () => {
     const s = Journal.stream('unpinned')

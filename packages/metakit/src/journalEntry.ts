@@ -14,9 +14,10 @@ import {
   type RecordedEntry,
 } from './historyTypes.js'
 import { applyStored, type StateSchema } from './journalFold.js'
-import { readsBack, secretsAbsent, settledState, toLog } from './journalHead.js'
+import { admit, placeText, readsBack, secretsAbsent, settledState, toLog } from './journalHead.js'
 import type { SegmentEntry } from './journalTypes.js'
 import { records as recordsSchemaOf } from './machineRecords.js'
+import { settled } from './stateCopyMarks.js'
 import { applyObserved } from './transitionObserve.js'
 import type { Transition } from './transitionShape.js'
 
@@ -82,7 +83,17 @@ export const writtenEntry = <M extends AnyMachine, S>(
     }
     const absent = yield* settledState(schema, after)
     yield* readsBack(absent, folded.success, [])
-    return { entry, next: absent }
+    // Nothing can change it, so it is what the log gives from here on.
+    if (settled(absent)) return { entry, next: absent }
+    // Code the step ran may still hold a part of what the step gave, so what the log gives goes
+    // forward in its place.
+    const next = yield* Effect.fromResult(
+      Result.mapError(
+        admit(schema, folded.success),
+        at => new UnrecordableError({ reason: 'reads-back-differently', at: placeText(at) }),
+      ),
+    )
+    return { entry, next }
   })
 
 type AnyArm = Transition<unknown, unknown, unknown, unknown>

@@ -432,6 +432,7 @@ version changed; `pnpm` skips versions already in the registry.
 - `@doeixd/metakit`: guarded `Fn` calls and `Fn` guard plans read whether a key may be left out, and whether a union admits `null` or `undefined`, from the shared absence check; a union nested inside a checked union, or a suspended `NullOr`, is now read as admitting `null`.
 
 ### Fixed
+- `@doeixd/metakit/journal`, `/history`: a function that a step called, and that kept a `Date`, `Set` or class instance it was handed, could change it later: a checkpoint then began at a state the log does not give, and a recorded input differed from the one that was sent. An input that could not be read is no longer read a second time to run the step.
 - `@doeixd/metakit/journal`: a text the journal gives out is one it reads back (breaking).
   - `Journal.verify` skips a step whose recorded command does not say what the decoded one does, as where a text's secret marker was replaced by an escaped one. It ran the step as given no secret, and the log could pass.
   - `Journal.encodePending` fails where `decodePending` would refuse its text. `Journal.encode` throws a `JournalLogError` for a log that is empty, was not read from a store or `restore`, or is out of place.

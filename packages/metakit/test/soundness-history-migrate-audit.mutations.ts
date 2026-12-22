@@ -75,7 +75,7 @@ const cloneFiniteAssumptions`,
     edits: [
       {
         file: '../src/historyRecord.ts',
-        find: `  const input = Option.getOrElse(inputCopy, () => read.input)`,
+        find: `  const input = inputCopy.value`,
         replace: `  const input = read.input`,
       },
     ],
@@ -97,8 +97,8 @@ const cloneFiniteAssumptions`,
     edits: [
       {
         file: '../src/historyRecord.ts',
-        find: `    if (!refusedAlike)`,
-        replace: `    if (false && !refusedAlike)`,
+        find: `= copiedUnder(transition.inputSchema, read.input)`,
+        replace: `= Option.orElse(copiedUnder(transition.inputSchema, read.input), () => copiedUnder(transition.inputSchema, read.input))`,
       },
     ],
     tests,

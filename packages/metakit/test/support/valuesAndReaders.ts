@@ -219,6 +219,7 @@ export const roles = {
   'historySchema.ts': 'reader',
   'historySecretsWritten.ts': 'reader',
   'historySignature.ts': 'reader',
+  'historySnapshot.ts': 'reader',
   'historyValueCodec.ts': 'reader',
   'historyTypes.ts': 'reader',
   'historyVerify.ts': 'reader',

@@ -9,7 +9,8 @@ import { resolveBudget } from './historyBudget.js'
 import { hashAny } from './historyEncode.js'
 import { findRedactedPlacesInStart } from './historyFlow.js'
 import { buildHistoryValueCodec } from './historyRedact.js'
-import { containsMutableBuiltin, resolveRequiredForeign } from './historyRecord.js'
+import { resolveRequiredForeign } from './historyRecord.js'
+import { containsMutableBuiltin } from './historySnapshot.js'
 import type { AuthoredFor } from './historySignature.js'
 import {
   brandVerified,

@@ -12,6 +12,18 @@ const each = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   each(
+    'the recorded command holds the caller’s date',
+    'historyRecord',
+    '): Option.Option<A> => copied(schema, value, apart())',
+    '): Option.Option<A> => copied(schema, value, (void apart, copying()))',
+  ),
+  each(
+    'a step runs on a second reading',
+    'historyRecord',
+    '= copiedUnder(transition.inputSchema, read.input)',
+    '= Option.orElse(copiedUnder(transition.inputSchema, read.input), () => copiedUnder(transition.inputSchema, read.input))',
+  ),
+  each(
     'a log is indented by any text',
     'journalCodec',
     "numberOf('space', options?.space)",
@@ -40,6 +52,18 @@ export default [
     'redactedFlow',
     'const segments = held === -1 ? given : given.slice(0, held)',
     'const segments = held === -2 ? [] : given',
+  ),
+  each(
+    'what the step gave goes forward',
+    'journalEntry',
+    'if (settled(absent)) return',
+    'if ((void settled, true)) return',
+  ),
+  each(
+    'a step runs on the input that is recorded',
+    'transitionStep',
+    'env = { ...env, input: admitted.success as Input }',
+    '',
   ),
   each(
     'the caller’s code runs on the state the log is written from',

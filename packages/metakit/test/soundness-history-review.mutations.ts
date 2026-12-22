@@ -351,7 +351,7 @@ export default [
     name: 'Confirm-H2: restoreClassStrict returns unfrozen Schema.Class instance',
     edits: [
       {
-        file: '../src/historyRecord.ts',
+        file: '../src/historySnapshot.ts',
         find: `  return Object.freeze(Schema.decodeUnknownSync(schema)(inner))`,
         replace: `  return Schema.decodeUnknownSync(schema)(inner)`,
       },
@@ -373,7 +373,7 @@ export default [
     name: 'Confirm-L2: restoreClassStrict silently falls back to plain inner on error',
     edits: [
       {
-        file: '../src/historyRecord.ts',
+        file: '../src/historySnapshot.ts',
         find: `  return Object.freeze(Schema.decodeUnknownSync(schema)(inner))`,
         replace: `  try { return Object.freeze(Schema.decodeUnknownSync(schema)(inner)) } catch { return inner }`,
       },
