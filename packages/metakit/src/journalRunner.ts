@@ -5,7 +5,7 @@
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import type { Digest } from './hash.js'
-import { resolveBudget, snapshotPayloadOnce } from './historyBudget.js'
+import { resolveBudget, snapshotPayloadOnce, type ResolvedBudget } from './historyBudget.js'
 import { ownCopy } from './historyRecord.js'
 import {
   RunFailed,
@@ -156,7 +156,7 @@ export const ownRunner = <R>(runner: Runner<R>): OwnRunner<R> => {
 }
 
 /** The limits a verification runs under, each a number. */
-export const ownBudget = ({ steps, evaluations }: VerifyBudget) =>
+export const ownBudget = ({ steps, evaluations }: VerifyBudget): ResolvedBudget =>
   resolveBudget({
     steps: numberOf('budget.steps', steps),
     evaluations: numberOf('budget.evaluations', evaluations),

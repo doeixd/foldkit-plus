@@ -22,7 +22,7 @@ type Limit = 'steps' | 'evaluations'
 type ExceededRun = Extract<VerificationRun, { readonly _tag: 'Exceeded' }>
 
 /** A budget ready to charge. */
-interface ResolvedBudget {
+export interface ResolvedBudget {
   readonly budget: VerifyBudget
   /** The first limit that is not a finite count, which ends the run before its first step. */
   readonly invalid: Option.Option<Limit>

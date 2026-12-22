@@ -924,6 +924,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'what a caller gives a journal is copied once (journalTake.ts): a value that answers the same at every reading is written, run and compared as it was',
       },
+      {
+        version: '+prove@10 1',
+        hash: '3f719134c0bce5aaee494abcd7814d231cc85f66fd916698cda21c5d700e2455',
+        unchanged: 'the type `ResolvedBudget` is exported: a word of the types, and no code',
+      },
     ],
   },
   {
