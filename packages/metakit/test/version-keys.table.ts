@@ -751,6 +751,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a function a caller wrote is handed copies of what it could change (`handedOver.ts`): one that changes nothing it is given answers as it did, and one that changes its argument is one no identity names, since its answers then hung on the calls before',
       },
+      {
+        version: '+prove@9 1',
+        hash: 'ad97218c3301195b77c3c35973986bedd6ae1c03b69ade43a22f3c9d2af7e63e',
+        unchanged:
+          'a reader given no implementations reads the one empty table; what it answers is unchanged',
+      },
     ],
   },
   {
@@ -1127,6 +1133,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a function a caller wrote is handed copies of what it could change (`handedOver.ts`): one that changes nothing it is given answers as it did, and one that changes its argument is one no identity names, since its answers then hung on the calls before',
       },
+      {
+        version: '2,4,2,3,2 metakit/lowered@6 metakit/lowered-structured@2 4',
+        hash: '403224cb5bc81c7fac090c0079d997566f67f1518580e5df2f644dadbb05c6e2',
+        unchanged:
+          'a reader given no implementations reads the one empty table; what it answers is unchanged',
+      },
     ],
   },
   {
@@ -1498,6 +1510,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a function a caller wrote is handed copies of what it could change (`handedOver.ts`): one that changes nothing it is given answers as it did, and one that changes its argument is one no identity names, since its answers then hung on the calls before',
       },
+      {
+        version: '2,2,2 4',
+        hash: '0a049045c18f54ef2113971e4b977718d1d6a54a42cb59a8206e2f36ce3ea605',
+        unchanged:
+          'a reader given no implementations reads the one empty table; what it answers is unchanged',
+      },
     ],
   },
   {
@@ -1688,6 +1706,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '29eb41f50c059119840f93dc8c7d85f477eb81baba024f6cb79a872208110338',
         unchanged:
           'a function a caller wrote is handed copies of what it could change (`handedOver.ts`): one that changes nothing it is given answers as it did, and one that changes its argument is one no identity names, since its answers then hung on the calls before',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: '5f55e62f88047a38e872225398dd969404f2cf0ed3a0421d604b1635ae43cffe',
+        unchanged:
+          'a reader given no implementations reads the one empty table; what it answers is unchanged',
       },
     ],
   },
@@ -1998,6 +2022,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'a8d70cfde16db58cc66ca4196c5450c9c40d9a50ffa6a539919e205c0e03080f',
         unchanged:
           'a function a caller wrote is handed copies of what it could change (`handedOver.ts`): one that changes nothing it is given answers as it did, and one that changes its argument is one no identity names, since its answers then hung on the calls before',
+      },
+      {
+        version: '2',
+        hash: '641da123c654ea61e9e33cd51b0aa0dfa4a0c35d429c4b5f05557a67ff2c1293',
+        unchanged:
+          'a reader given no implementations reads the one empty table; what it answers is unchanged',
       },
     ],
   },

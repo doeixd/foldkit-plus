@@ -24,6 +24,7 @@ import {
 } from './keptVariance.js'
 import type { Keyed } from './keyedList.js'
 import * as Node from './node.js'
+import { EMPTY_FOREIGN } from './readerOptions.js'
 import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
 
 /**
@@ -344,7 +345,7 @@ export const fromExpr = <Env, Out>(
         op: current.op,
         value: valueTerm as RowTerm<unknown, unknown>,
         ...(whereTerm === undefined ? {} : { where: whereTerm }),
-        implementations: options?.implementations ?? {},
+        implementations: options?.implementations ?? EMPTY_FOREIGN,
         rewritePolicy: options?.rewritePolicy,
       }
       break

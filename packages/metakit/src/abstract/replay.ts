@@ -6,6 +6,7 @@ import { foreignRunBy } from '../nodeReads.js'
 import { evalNode, evaluateWith } from '../ops/eval.js'
 import { textChecksOf } from '../ops/textChecks.js'
 import * as Path from '../path.js'
+import { EMPTY_FOREIGN } from '../readerOptions.js'
 import { setListOf } from '../pathSchema.js'
 import { isPlainObject } from '../plain.js'
 import { rebuiltType } from '../schemaRebuild.js'
@@ -427,7 +428,7 @@ export const observeTransitionStep = <S, I, Emit, Sup>(
   schema: Schema.Top,
   transition: Transition<S, I, Emit, Sup>,
   env: TransitionEnv<unknown, unknown, unknown>,
-  state: Pick<AbstractState, 'foreign'> = { foreign: {} },
+  state: Pick<AbstractState, 'foreign'> = { foreign: EMPTY_FOREIGN },
   check: WholeCheck = domainCheck(schema),
 ): ObservedStep => {
   const { result, invalidOutput, valueRefused } = replayStep(state, transition, env)

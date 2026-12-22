@@ -12,7 +12,7 @@ import { readHeld } from '../nodeText.js'
 import { type HeldList, isHeldList, readable } from '../pathStore.js'
 import { isPlainObject } from '../plain.js'
 import { foldLaws } from './foldLaws.js'
-import { foreignEntry } from '../readerOptions.js'
+import { EMPTY_FOREIGN, foreignEntry } from '../readerOptions.js'
 import { cannotRefuse } from './kind.js'
 import {
   ambiguous,
@@ -215,7 +215,7 @@ export const partialRows = <T>(
         value: index => valueOf(values[index]),
         set: (index, field) => valueOf(sets[index]!.find(([name]) => name === field)?.[1]),
       },
-      foreign ?? {},
+      foreign ?? EMPTY_FOREIGN,
     )
     if (!open) {
       const fromRelatedLookup = Option.isNone(sourceValue) && Option.isNone(knownRows)

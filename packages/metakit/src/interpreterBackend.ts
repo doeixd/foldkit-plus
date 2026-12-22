@@ -6,6 +6,7 @@ import { runChecked } from './fnRun.js'
 import { memberName } from './member.js'
 import * as Node from './node.js'
 import type * as Policy from './policy.js'
+import { EMPTY_FOREIGN } from './readerOptions.js'
 import * as Transition from './transition.js'
 import type * as Verdict from './verdict.js'
 
@@ -167,7 +168,7 @@ const memoryBackendOf = (
   allowlist: ReadonlySet<string> | undefined,
   rewritePolicy?: Expr.ForeignRewritePolicy | undefined,
 ): InterpreterBackend => {
-  const foreign: Expr.ForeignImplementations = filterForeign(ambient ?? {}, allowlist)
+  const foreign: Expr.ForeignImplementations = filterForeign(ambient ?? EMPTY_FOREIGN, allowlist)
   const readerOptions: Expr.ReaderOptions = { foreign, rewritePolicy }
 
   return {

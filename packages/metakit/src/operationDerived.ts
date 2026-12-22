@@ -17,6 +17,7 @@ import { declare, type NotCore, type Operation } from './operationDefine.js'
 import type { Top as OperationTop } from './operationTop.js'
 import { differenceFrom, type Implementation } from './operationImplementations.js'
 import type { Expr } from './path.js'
+import { EMPTY_FOREIGN } from './readerOptions.js'
 
 // ---------------------------------------------------------------------------
 // Derived operations: named Operations backed by a canonical Fn
@@ -196,7 +197,7 @@ export const derived = <
     op,
     key: Node.foreignName(op.descriptor),
     entry: {
-      run: (values, foreign = {}) => {
+      run: (values, foreign = EMPTY_FOREIGN) => {
         const env = Object.fromEntries(order.map((name, index) => [name, values[index]]))
         const result = runChecked(definition, env, { foreign })
         if (Result.isSuccess(result)) return result.success

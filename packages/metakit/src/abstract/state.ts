@@ -3,6 +3,7 @@ import * as Node from '../node.js'
 import type { ReaderOptions } from '../expr.js'
 import type { ForeignImplementations } from '../ops/eval.js'
 import type { ForeignRewritePolicy } from '../ops/rewritePolicy.js'
+import { EMPTY_FOREIGN } from '../readerOptions.js'
 import * as Verdict from '../verdict.js'
 import { assumeLeq, decide, entails, entailsLeq, propagate } from './entail.js'
 import type { FieldInfo } from './fields.js'
@@ -110,7 +111,7 @@ export class AbstractState {
       return
     }
     this.writtenWrites = writtenWrites
-    this.foreign = reader.foreign ?? {}
+    this.foreign = reader.foreign ?? EMPTY_FOREIGN
     this.rewritePolicy = reader.rewritePolicy
     this.varIndex = new Map()
     this.intVars = new Set()

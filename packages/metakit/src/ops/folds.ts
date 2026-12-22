@@ -18,6 +18,7 @@ import * as Node from '../node.js'
 import { kernelFold } from '../nodeTree.js'
 import { readable } from '../path.js'
 import { putField } from '../putField.js'
+import { EMPTY_FOREIGN } from '../readerOptions.js'
 import { isHeldList, type HeldList } from '../pathStore.js'
 import { elementAstOfList, nodeListAst } from '../nodeListAst.js'
 import { fieldBefore } from '../placeBefore.js'
@@ -97,7 +98,7 @@ const fold = (
     id,
     evaluate: (rows, source, env, run, foreign) => {
       if (isHeldList(source)) {
-        const probed = probe(rows, source, env, run, foreign ?? {}, combine, fromPinned)
+        const probed = probe(rows, source, env, run, foreign ?? EMPTY_FOREIGN, combine, fromPinned)
         if (Option.isSome(probed)) return probed.value
       }
       return Elements.$match(elementsOf(rows, source), {
@@ -111,7 +112,12 @@ const fold = (
               at: at(rows),
               detail: 'the environment holds some of the related rows, and evaluation needs all',
             })
-          const result = combine(rows, elements, answersBy(rows, elements, env, run), foreign ?? {})
+          const result = combine(
+            rows,
+            elements,
+            answersBy(rows, elements, env, run),
+            foreign ?? EMPTY_FOREIGN,
+          )
           // A list held other than as an array stays so: unchanged it is the list given, changed it is rebuilt.
           if (!writes || !isHeldList(source) || !Array.isArray(result)) return result
           return result === elements ? source : source.rebuild(result)
