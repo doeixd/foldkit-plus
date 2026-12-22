@@ -7,8 +7,14 @@ const test = 'packages/metakit/test/sql-where-review.test.ts'
 
 export default [
   {
-    name: 'an integer term asks an operand twice, so a nested sum doubles per level',
+    // Either guard alone keeps the walk linear: a remembered answer, or one question for each operand.
+    name: 'an integer term asks an operand twice and remembers no answer, so a nested sum doubles per level',
     edits: [
+      {
+        file: '../src/ops/integerTerm.ts',
+        find: '  const known = integerTerms.get(node)',
+        replace: '  const known = undefined as boolean | undefined',
+      },
       {
         file: '../src/ops/integerTerm.ts',
         find: '(integerOps.has(op.id) && termsAndLiterals(args)),',
