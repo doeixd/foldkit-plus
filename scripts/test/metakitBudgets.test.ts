@@ -14,6 +14,7 @@ import { brotliCompressSync } from 'node:zlib'
 import * as esbuild from 'esbuild'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { build as buildPage, createServer } from 'vite'
+import { outsideLowered } from '../../packages/metakit/test/support/loweredRuntime.js'
 import { buildPublished, measure, packages, scratchIn } from './pageBuild.js'
 
 type Manifest = { readonly exports: Record<string, { readonly import: string }> }
@@ -2760,19 +2761,9 @@ test.each(lowered.flatMap(name => bundlers.map(bundler => ({ name, bundler }))))
   async ({ name, bundler }) => {
     const kept = await reading(name, bundler)
     expect(kept.effect, `${name} in ${bundler} keeps a module of Effect`).toBe(false)
-    // The runtime is the `lowered*` modules, the keyed table they hold a keyed list in, `stateCopy` and `platform`.
-    // 2026-12-20: and the leaves the screens ask: `keyRow` (the key kernel), `plainOption`, `portable`.
-    // 2026-12-21: and the one marker of a key left out, `absent` (#887).
-    // 2026-12-22: and what stood at a place before a write, `placeBefore` (c9866bc0b).
-    // 2026-12-22: and `effectValue`, which tells an Option Effect made from data that spells its key. The
-    // runtime asked that before, in `loweredOption`; the leaf imports only types of Effect.
+    // Evaluation's `readOnce` is in the runtime's closure, and a page keeps none of its code.
     expect(
-      kept.modules.filter(
-        module =>
-          !/^(absent|lowered\w*|copyWalk|effectValue|keyRow|keyedIndex|keyedTable|keyedTree|placeBefore|plainOption|portable|stateCopy|stateCopyBuiltins|stateCopyMarks|stateCopyStop|platform)$/.test(
-            module,
-          ),
-      ),
+      kept.modules.filter(module => outsideLowered.test(module) || module === 'readOnce'),
     ).toEqual([])
   },
   120_000,

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { build, type Metafile } from 'esbuild'
 import { expect, it } from 'vitest'
+import { loweredCopying, loweredLeaves, outside, outsideLowered } from './support/loweredRuntime.js'
 
 const packageDir = new URL('../', import.meta.url)
 const manifest: {
@@ -74,43 +75,31 @@ const entries = [
     entry: './pass/laws',
     excludes: [/^(?!(?:passLaws|passes\/laws|comparedCases)\.ts$|effect$)/],
   },
-  // What a lowered step calls on a page: its own modules, the keyed table with its index and tree
-  // (`keyedIndex`, `keyedTree`), and the copy its whole check shares with the interpreter's
-  // (`stateCopy` on the walk `copyWalk`, row 240) with the platform functions it captures at load
-  // (`platform`, row 241), and the read-once of an expression's environment it shares with
-  // evaluation (`readOnce`), and the answer to whether text is portable it shares with evaluation
-  // (`portable`, #899), and a row's key as evaluation reads and compares it (`keyRow`, #900),
-  // and the one marker of a key left out (`absent`, a leaf of one symbol, #887), and what stood where a write goes with the absence a null
-  // stores there (`placeBefore`, which imports `absent` and `platform` alone); not even Effect.
+  // What a lowered step calls on a page (`support/loweredRuntime.ts` says what each is for); not even Effect.
   {
     entry: './lowered',
-    excludes: [
-      /^(?!(?:lowered\w*|keyedTable|keyedTree|keyedIndex|keyRow|effectValue|stateCopy|stateCopyStop|stateCopyMarks|stateCopyBuiltins|copyWalk|readOnce|platform|portable|plainOption|absent|placeBefore)\.ts$)/,
-    ],
+    excludes: [outsideLowered],
   },
-  // What a lowered step calls for a structured keyed list: its own runtime entry and the keyed
-  // table with its index and tree, whose records of the tables it vouches for are asked through
-  // the platform functions captured at load (`platform`, row 243), the answer to whether
-  // text is portable (`portable`, #899), a row's key as evaluation reads it (`keyRow`, #900) and
-  // the one marker of a key left out (`absent`, #887); not even Effect.
+  // What a lowered step calls for a structured keyed list: it copies and checks no state.
   {
     entry: './lowered/structured',
-    excludes: [
-      /^(?!(?:lowered\w*|keyedTable|keyedTree|keyedIndex|keyRow|effectValue|platform|portable|plainOption|absent)\.ts$)/,
-    ],
+    excludes: [outside(['lowered\\w*', ...loweredLeaves])],
   },
   // Zero-Effect observed-write fold for a cold page: its own runtime entry, not even Effect.
   {
     entry: './lowered/observed',
-    // The keyed table brings its index and tree (`keyedIndex.ts`, `keyedTree.ts`) and the mark every table carries (`loweredTable.ts`),
-    // whose records are asked through the platform functions captured at load (`platform.ts`, row 243),
-    // and knows an Effect Option by its type id without importing Effect (`loweredOption.ts`, over `effectValue.ts`, the one leaf that tells Effect's own values), and the plain Option forms both it and the shared equality kernel read (`plainOption.ts`, #903).
-    // The NUL, NaN and accessor-Option screens a read applies are one more lowered module (`loweredScreen.ts`),
-    // over the one answer to whether text is portable (`portable.ts`, #899), and a key's text and
-    // the refusal of two rows of one key are evaluation's (`keyRow.ts`, #900), and `loweredBase.ts`
-    // names the one marker of a key left out (`absent.ts`, a leaf of one symbol, #887).
+    // Of the `lowered*` modules only these: no step, no check and no write but the fold's own.
     excludes: [
-      /^(?!(?:loweredObserved\w*|loweredBase|loweredKey|loweredRefusal|loweredScreen|loweredOption|effectValue|loweredTable|keyedTable|keyedTree|keyedIndex|keyRow|platform|portable|plainOption|absent)\.ts$)/,
+      outside([
+        'loweredObserved\\w*',
+        'loweredBase',
+        'loweredKey',
+        'loweredRefusal',
+        'loweredScreen',
+        'loweredOption',
+        'loweredTable',
+        ...loweredLeaves,
+      ]),
     ],
   },
   { entry: './graph', excludes: [...inMemory, /^graph\/readiness\.ts$/] },
@@ -285,6 +274,11 @@ it.each(entries)(
       [...closure].filter(path => bannedTla.test(path)),
       `${entry} must never import tla or test/support/machineToTla`,
     ).toEqual([])
+    if (entry === './lowered') {
+      // A name the runtime does not load would hold nothing back.
+      const listed = [...loweredLeaves, ...loweredCopying].map(name => `${name}.ts`)
+      expect(listed.filter(name => !closure.has(name))).toEqual([])
+    }
     if (entry !== './vitest') expect([...closure].filter(path => /^vitest/.test(path))).toEqual([])
 
     if (entry === './prove' || entry === './conformance' || entry === './tooling/verify') {

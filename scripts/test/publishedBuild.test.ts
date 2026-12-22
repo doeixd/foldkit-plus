@@ -244,6 +244,7 @@ test('a page reading only Metadata keeps no Evidence module, built or source', a
  * `@doeixd/metakit/prove` in guard's `src/index.ts`, and a new module imported and
  * read at the top of metakit's `src/verdict.ts`, each turned the guard row red.
  */
+// Not the lowered runtime's list (`support/loweredRuntime.ts`): these pages hold the evaluator, no lowered step.
 const ON_A_PAGE: ReadonlyArray<RegExp> = [
   // `absenceShape` is what `path` asks of a Schema (is it an `Option`, of what); `absence` adds the write policy and stays off.
   // `pathStore` is how `path` reads and writes a stored value by its segments; `flatChecks` opens a

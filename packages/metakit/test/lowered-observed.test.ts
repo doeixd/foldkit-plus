@@ -19,6 +19,7 @@ import * as LoweredObserved from '@doeixd/metakit/lowered/observed'
 import * as Machine from '@doeixd/metakit/machine'
 import { cart, LineMachine, Lines } from './support/eachRows.js'
 import { CartMachine, idle } from './support/messagesCart.js'
+import { loweredLeaves } from './support/loweredRuntime.js'
 
 const seeded = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0
@@ -899,32 +900,20 @@ describe('agreement between Machine.applyObserved and lowered/observed', () => {
       input.imports.filter(link => link.external).map(link => link.path),
     )
     expect(externals).toEqual([])
-    expect(inputs.sort()).toEqual([
-      '<stdin>',
-      // The one marker of a key left out, shared with evaluation and `nodeKey` (#887, ce46bd8a2).
-      'src/absent.ts',
-      // What tells a value Effect made from data that spells its key; it imports no Effect.
-      'src/effectValue.ts',
-      // The key kernel's Effect-free half: a key's text and the refusal of two rows of one key (#900).
-      'src/keyRow.ts',
-      'src/keyedIndex.ts',
-      'src/keyedTable.ts',
-      'src/keyedTree.ts',
-      'src/loadables.ts',
-      'src/loweredBase.ts',
-      'src/loweredKey.ts',
-      'src/loweredObserved.ts',
-      'src/loweredObservedTable.ts',
-      'src/loweredOption.ts',
-      'src/loweredRefusal.ts',
-      'src/loweredScreen.ts',
-      'src/loweredTable.ts',
-      // The plain Option forms, the one recogniser the shared equality kernel reads too (#903).
-      'src/plainOption.ts',
-      // The functions the table's records are asked through, captured at load (row 243).
-      'src/platform.ts',
-      // Whether text is portable, the one answer every reader asks (#899).
-      'src/portable.ts',
-    ])
+    expect(inputs.sort()).toEqual(
+      [
+        '<stdin>',
+        ...loweredLeaves.map(name => `src/${name}.ts`),
+        'src/loadables.ts',
+        'src/loweredBase.ts',
+        'src/loweredKey.ts',
+        'src/loweredObserved.ts',
+        'src/loweredObservedTable.ts',
+        'src/loweredOption.ts',
+        'src/loweredRefusal.ts',
+        'src/loweredScreen.ts',
+        'src/loweredTable.ts',
+      ].sort(),
+    )
   })
 })

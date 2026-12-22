@@ -29,6 +29,7 @@ import { coreOps } from '../src/build.js'
 import { operatorEntry, operatorImport, literal } from '../src/loadableWrite.js'
 import { loadables } from '../src/vite.js'
 import { Add, Reset } from './fixtures/loadable/counter.loadable.js'
+import { outsideLowered } from './support/loweredRuntime.js'
 
 const fixtures = fileURLToPath(new URL('./fixtures/', import.meta.url))
 const scratchRoot = fileURLToPath(new URL('../.tsbuild/', import.meta.url))
@@ -173,16 +174,13 @@ describe('a page built with loadables() that runs a lowered step', { timeout: 18
     expect(await page.viaIndex('sha256:00')).toEqual({ _tag: 'None' })
     expect(kept.filter(id => /\/effect\//.test(id))).toEqual([])
     expect(
-      // The copy a lowered step's whole check reads its state through (row 240): `stateCopy`, its leaves
-      // (`stateCopyBuiltins`, `stateCopyMarks`, `stateCopyStop`), the plain walk (`copyWalk`) and the captured
-      // built-ins (`platform`), and the leaves the lowered table and hold ask: the left-out mark (`absent`), what
-      // stood where a write goes (`placeBefore`), a key (`keyRow`), a plain Option (`plainOption`) and text (`portable`). `readOnce` (evaluation) builds on the walk alone, never on `stateCopy`.
-      kept.filter(
-        id =>
-          !/\/src\/(?:lowered\w*|stateCopy(?:Builtins|Marks|Stop)?|copyWalk|platform|absent|keyRow|placeBefore|plainOption|portable)\.ts$/.test(
-            id,
-          ) && /\/metakit\/src\//.test(id),
-      ),
+      // Evaluation's `readOnce` is in the runtime's closure, and a page keeps none of its code.
+      kept.flatMap(id => {
+        const module = /\/metakit\/src\/(.+)\.ts$/.exec(id)?.[1]
+        return module !== undefined && (outsideLowered.test(module) || module === 'readOnce')
+          ? [module]
+          : []
+      }),
     ).toEqual([])
   })
 })
