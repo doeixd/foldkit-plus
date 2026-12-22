@@ -9,7 +9,7 @@
  */
 import { Data, Effect, Match, Option, Result, Schema } from 'effect'
 import { covers } from './abstract/readers.js'
-import { readHeld } from './build.js'
+import { heldOption } from './build.js'
 import * as History from './history.js'
 import { getMachineCodecs } from './historySchema.js'
 import { isRefusal } from './nodeOps.js'
@@ -169,14 +169,10 @@ const unwrapClaim = <M extends History.AnyMachine>(
     | undefined,
 ): Option.Option<History.WitnessClaim<M>> => {
   if (raw === undefined) return Option.none()
-  const held = readHeld(raw)
-  if (held !== raw) {
-    return Option.map(
-      raw as Option.Option<History.WitnessClaim<History.AnyMachine>>,
-      c => c as History.WitnessClaim<M>,
-    )
-  }
-  return Option.some(raw as History.WitnessClaim<M>)
+  // cast: a claim, or an Option of one, is a claim of this machine by the caller's own type
+  return Option.getOrElse(heldOption(raw), () => Option.some(raw)) as Option.Option<
+    History.WitnessClaim<M>
+  >
 }
 
 const findReachableDefectForArm = <M extends History.AnyMachine>(

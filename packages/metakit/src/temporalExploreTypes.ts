@@ -3,7 +3,7 @@
  * resolution, and phase coverage tracking for bounded BFS exploration.
  */
 import { Data, Option, Redacted, Schema } from 'effect'
-import { readHeld } from './build.js'
+import { heldOption } from './build.js'
 import type * as History from './history.js'
 import { phaseTable, type PhaseNameOf, type PhaseTable, type Placed } from './machinePhaseGraph.js'
 import type { Phase } from './machinePhases.js'
@@ -192,9 +192,9 @@ export const canonicalStateKey = (value: unknown, redactedIds: Map<string, numbe
       if (Array.isArray(v)) {
         return `[${v.map(item => encode(item, visiting)).join(',')}]`
       }
-      const held = readHeld(v)
-      if (held !== v) {
-        return Option.match(v as Option.Option<unknown>, {
+      const option = heldOption(v)
+      if (Option.isSome(option)) {
+        return Option.match(option.value, {
           onNone: () => 'opt:none',
           onSome: inner => `opt:some(${encode(inner, visiting)})`,
         })

@@ -4,7 +4,7 @@
  * (`historyReplay.ts`) and `encode` (`historySchema.ts`).
  */
 import { BigDecimal, Option, Redacted, type SchemaAST } from 'effect'
-import { readHeld } from './nodeText.js'
+import { heldOption } from './nodeText.js'
 import * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import { isHeldList } from './pathStore.js'
@@ -74,9 +74,9 @@ export const copyArrayOnce = (raw: unknown, label: string): Array<unknown> => {
 }
 
 const readOption = <A>(value: unknown): Option.Option<A> => {
-  if (value === null || typeof value !== 'object' || value instanceof Set) return Option.none()
-  const held = readHeld(value)
-  return held !== value && held !== null ? Option.some(held as A) : Option.none()
+  const held: Option.Option<unknown> = Option.flatten(heldOption(value))
+  // cast: a caller's node says what its Option holds; each reader below checks it
+  return Option.filter(held, inside => inside !== null && inside !== undefined) as Option.Option<A>
 }
 
 const readLabel = (raw: Readonly<Record<string, unknown>>): { readonly label?: string } => {
@@ -319,14 +319,11 @@ const cloneCoreLit = (
   }
   active.add(value)
   try {
-    if (!(value instanceof Set)) {
-      const held = readHeld(value)
-      if (held !== value) {
-        const out =
-          held === null ? Option.none() : Option.some(cloneCoreLit(held, seen, depth + 1, active))
-        seen.set(value, out)
-        return out
-      }
+    const option = heldOption(value)
+    if (Option.isSome(option)) {
+      const out = Option.map(option.value, held => cloneCoreLit(held, seen, depth + 1, active))
+      seen.set(value, out)
+      return out
     }
     if (Array.isArray(value)) {
       if (Object.getPrototypeOf(value) !== Array.prototype) {
@@ -376,13 +373,9 @@ export const snapshotPayloadOnce = (
   if (ancestors.has(value)) throw new Error('cyclic object is not allowed')
   ancestors.add(value)
   try {
-    if (!(value instanceof Set)) {
-      const held = readHeld(value)
-      if (held !== value) {
-        return held === null
-          ? Option.none()
-          : Option.some(snapshotPayloadOnce(held, depth + 1, ancestors))
-      }
+    const option = heldOption(value)
+    if (Option.isSome(option)) {
+      return Option.map(option.value, held => snapshotPayloadOnce(held, depth + 1, ancestors))
     }
     if (Array.isArray(value)) {
       if (Object.getPrototypeOf(value) !== Array.prototype) {

@@ -6,7 +6,7 @@ import { Option, Result, Schema, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
 import { absenceOf } from './absence.js'
 import { signaturesOf } from './indexSignatures.js'
-import { readHeld } from './nodeText.js'
+import { readable } from './nodeText.js'
 import { rowKey } from './keyedList.js'
 import type { StructuredKey } from './keySelection.js'
 import * as Node from './node.js'
@@ -387,7 +387,7 @@ export const findRedactedPlacesInStart = (
   try {
     const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
     if (isRedactedAst(cur) || isOptionOfRedacted(cur) || Option.isSome(isNullOrRedacted(cur))) {
-      const held = readHeld(value)
+      const held = readable(value)
       if (held === null || isRedactedMarker(held)) {
         out.push(prefix)
       }
@@ -395,7 +395,7 @@ export const findRedactedPlacesInStart = (
     }
     const opt = optionInner(cur)
     if (Option.isSome(opt)) {
-      const held = readHeld(value)
+      const held = readable(value)
       if (held !== null) return findRedactedPlacesInStart(opt.value, held, prefix, out, visiting)
       return out
     }

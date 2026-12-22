@@ -3,6 +3,7 @@ import { Option } from 'effect'
 import {
   HeldListId,
   isRefusal,
+  heldOption,
   readable,
   Refusal,
   unordered,
@@ -18,7 +19,7 @@ import { type OptionRead, plainOption } from './plainOption.js'
 import { hasNul } from './portable.js'
 
 // Each lives where a step reads it (`nodeOps.ts`), which the step's guard holds to the built-ins captured at load.
-export { HeldListId, readable, unordered, unportable, wellFormed }
+export { HeldListId, heldOption, readable, unordered, unportable, wellFormed }
 
 interface ReadableHeldList {
   readonly [HeldListId]: true

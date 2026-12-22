@@ -9,7 +9,7 @@
 import { Effect, Match, Option, Redacted, Result, Schema, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
 import { covers } from './abstract/readers.js'
-import { readHeld } from './build.js'
+import { heldOption } from './build.js'
 import * as History from './history.js'
 import { childElementAst, childFieldAst } from './historyRedact.js'
 import { getMachineCodecs } from './historySchema.js'
@@ -67,13 +67,13 @@ function* shrinkValue(value: unknown, ast: SchemaAST.AST, depth: number): Genera
   if (Redacted.isRedacted(value)) return
 
   const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
-  const held = readHeld(value)
-  if (held !== value) {
-    if (Option.isNone(value as Option.Option<unknown>)) return
+  const option = heldOption(value)
+  if (Option.isSome(option)) {
+    if (Option.isNone(option.value)) return
     yield Option.none()
     const innerAst = optionInner(cur)
     if (Option.isSome(innerAst)) {
-      for (const s of shrinkValue(held, innerAst.value, depth + 1)) {
+      for (const s of shrinkValue(option.value.value, innerAst.value, depth + 1)) {
         yield Option.some(s)
       }
     }

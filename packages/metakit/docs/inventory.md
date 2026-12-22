@@ -187,6 +187,7 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `foreignArgsWithin` | base | Says whether each argument of a custom operation's call is known to be within its argument Schema; SQL reads a `total` claim only where it is. |
 | `formatValue` | base | Writes a value into a refusal's detail even when it has no JSON form. |
 | `heldFormOf` | base | Looks up the kernel `HeldForm` for a Schema AST (`Option.none()` for ordinary scalars, structs, arrays, and unions). |
+| `heldOption` | base | The `Option` a state holds as a value, what is inside it as it is stored; none for a value that is no `Option`. |
 | `isCoreOpId` | base | Says whether a string names a core operator. |
 | `isExpr` | base | Recognizes a typed expression this copy made when a constructor accepts expressions and literals. |
 | `isPlainObject` | base | Says whether a value is a plain record (made by `{}` or `Object.create(null)`), not an array or class instance; a reader walks only such a value as fields. |
@@ -427,6 +428,7 @@ Entity and Remote Drizzle import individual core descriptors to build calls and 
 | `ownFold` | Kernel | records a fold under a kernel name with a reading of its own, keyed by identity and carried by no artifact | 0 | Yes, a property set once on the fold | No, the kernel's record of the folds it accepts |
 | `pathReadOf` | Kernel | gives what a path's reads and writes need of a Schema | 0 | No | No, the path's record of its Schema |
 | `readForms` | Kernel | gives the read forms of a path node built by hand from its end Schema | 0 | No | Yes, from formOf |
+| `heldOption` | Kernel | says whether a held value is an `Option`, and gives it as it is | 0 | No | No, reference read rule |
 | `readHeld` | Kernel | gives a held value as a read gives it | 0 | No | No, reference read rule |
 | `readSegments` | Kernel | reads the value at a path's segments as the reference reader does | 0 | No | No, reference read rule |
 | `readsOfNode` | Kernel | gathers static read paths or reports unbounded reads | 1 · [packages/guard/src/check.ts](../../../packages/guard/src/check.ts) | No | Yes, from traversal of Nodes and opaque read declarations |

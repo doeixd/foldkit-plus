@@ -10,7 +10,7 @@ import {
   SchemaTransformation,
 } from 'effect'
 import { optionInner } from './absenceShape.js'
-import { readHeld } from './build.js'
+import { heldOption } from './build.js'
 import type { Digest } from './hash.js'
 import { dispatched, type MessageWhy } from './loweredStep.js'
 import { records as recordsSchemaOf } from './machineRecords.js'
@@ -501,8 +501,10 @@ export const containsMutableBuiltin = (value: unknown, seen = new Set<object>())
     }
     return false
   }
-  const held = readHeld(value)
-  if (held !== value) return held !== null && containsMutableBuiltin(held, seen)
+  const option = heldOption(value)
+  if (Option.isSome(option)) {
+    return Option.exists(option.value, held => containsMutableBuiltin(held, seen))
+  }
   if (Array.isArray(value)) {
     for (let i = 0; i < value.length; i++) {
       if (containsMutableBuiltin(value[i], seen)) return true

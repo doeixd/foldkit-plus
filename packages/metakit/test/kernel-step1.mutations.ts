@@ -399,7 +399,7 @@ const options = [
     optionTests,
     'evaluation reads an Option as the Option',
     '../src/nodeOps.ts',
-    'Option.isOption(value) ? Option.getOrNull(value) : value',
+    'Option.isNone(option) ? value : Option.getOrNull(option.value)',
     'value',
   ),
   mutation(

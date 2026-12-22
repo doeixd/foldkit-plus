@@ -1330,6 +1330,10 @@ const stepping = ['loweredRules', 'platform', 'storedPath']
 // (`domain/id`, `domain/ordinal`, `domain/text`, `domain/wellFormed`, `domain/annotation`).
 const wholeChecking = [
   ...stepping,
+  // 2026-12-22, c9866bc0b: what stood at a place before a write, which decides the form of absence a null takes.
+  'placeBefore',
+  // 2026-12-21, 149b2425e: how a Schema place reads for a hold plan, cut out of `writeHoldsOf` (the size limit).
+  'writeHoldsShape',
   // 2026-12-20: a write's absence form and the hold it stores (`absenceWrite`, `pathRemove`; `e65b66f06`), the plain-Option rule (`plainOption`, `4c8a7684e`), the portable-text leaf (`portable`, `94e2a29a8`) and the whole check's walkable-place test (`wholeCheckWalkable`, `29496b1b5`).
   'absenceWrite',
   'pathRemove',
@@ -1380,6 +1384,11 @@ const loweredChecking = [
   // 2026-12-18, 545566abb: the one copy walk `stateCopy` builds on.
   'copyWalk',
   'loweredCopy',
+  // 2026-12-21, 1d5ab4d8f: cut out of `loweredScreen` and `loweredBase`, which every use here kept.
+  'loweredKey',
+  'loweredRefusal',
+  // 2026-12-22, c9866bc0b: what stood at a place before a write, as `wholeChecking`.
+  'placeBefore',
   // 2026-12-18: how the lowered readers know an Effect Option, once (it had three copies).
   'loweredOption',
   'loweredPlaces',
@@ -1406,6 +1415,10 @@ const loweredChecking = [
  * null by `absenceWrite`'s hold. W12 item 76 replaces the interim loader and must add nothing here.
  */
 const loadedChecking = [
+  // 2026-12-21, 1d5ab4d8f, and 2026-12-22, c9866bc0b: as `loweredChecking`.
+  'loweredKey',
+  'loweredRefusal',
+  'placeBefore',
   'absenceWrite',
   'effectOptions',
   // 2026-12-20: as `loweredChecking` (`5929e23a7`, `4c8a7684e`, `94e2a29a8`).
@@ -1800,6 +1813,8 @@ console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
       'plainOption',
       'portable',
       'storedPlace',
+      // 2026-12-22, c9866bc0b: as `wholeChecking`.
+      'placeBefore',
       'absent',
       'heldRead',
       'loweredOption',
@@ -2266,6 +2281,9 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
       'absence',
       // 2026-12-20: the key kernel's Effect-free half (`keyRow`, `5929e23a7`).
       'keyRow',
+      // 2026-12-21, 1d5ab4d8f: as `loweredChecking`.
+      'loweredKey',
+      'loweredRefusal',
       'heldRead',
       'loweredTable',
       'absenceShape',
@@ -2671,10 +2689,11 @@ test.each(lowered.flatMap(name => bundlers.map(bundler => ({ name, bundler }))))
     // The runtime is the `lowered*` modules, the keyed table they hold a keyed list in, `stateCopy` and `platform`.
     // 2026-12-20: and the leaves the screens ask: `keyRow` (the key kernel), `plainOption`, `portable`.
     // 2026-12-21: and the one marker of a key left out, `absent` (#887).
+    // 2026-12-22: and what stood at a place before a write, `placeBefore` (c9866bc0b).
     expect(
       kept.modules.filter(
         module =>
-          !/^(absent|lowered\w*|copyWalk|keyRow|keyedIndex|keyedTable|keyedTree|plainOption|portable|stateCopy|stateCopyBuiltins|stateCopyMarks|stateCopyStop|platform)$/.test(
+          !/^(absent|lowered\w*|copyWalk|keyRow|keyedIndex|keyedTable|keyedTree|placeBefore|plainOption|portable|stateCopy|stateCopyBuiltins|stateCopyMarks|stateCopyStop|platform)$/.test(
             module,
           ),
       ),

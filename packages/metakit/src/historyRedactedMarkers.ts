@@ -4,7 +4,7 @@
 import { Option, Redacted, Result, Schema, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
 import { absenceOf } from './absence.js'
-import { readHeld } from './nodeText.js'
+import { heldOption } from './nodeText.js'
 import {
   copyArrayOnce,
   type RecursAst,
@@ -49,12 +49,9 @@ export const normalizeRedactedMarkers = (
       markerPaths.push(path)
       return Option.none()
     }
-    if (typeof value === 'object' && value !== null && !(value instanceof Set)) {
-      const held = readHeld(value)
-      if (held !== value && isRedactedMarker(held)) {
-        markerPaths.push(path)
-        return Option.none()
-      }
+    if (Option.exists(Option.flatten(heldOption(value)), isRedactedMarker)) {
+      markerPaths.push(path)
+      return Option.none()
     }
     return value
   }
@@ -155,11 +152,12 @@ export const wholeCheckAstFor = (
       const redAst = Option.isSome(inner) ? inner.value : ast
       const made = withContextAndChecks(
         Schema.declare((u): u is unknown => {
-          if (typeof u !== 'object' || u === null || u instanceof Set) return false
-          const held = readHeld(u)
+          const option = heldOption(u)
           return (
-            held !== u &&
-            (held === null || isRedactedMarker(held) || matchesInnerRedacted(redAst, held))
+            Option.isSome(option) &&
+            (Option.isNone(option.value) ||
+              isRedactedMarker(option.value.value) ||
+              matchesInnerRedacted(redAst, option.value.value))
           )
         }).ast,
         ast,
@@ -262,14 +260,12 @@ const snapshotPlainData = (
 }
 
 const snapshotOptString = (raw: unknown): Option.Option<string> => {
-  if (typeof raw !== 'object' || raw === null || raw instanceof Set) {
-    throw new Error('expected Option<string>')
-  }
-  const held = readHeld(raw)
-  if (held === raw) throw new Error('expected Option<string>')
-  if (held === null) return Option.none()
-  if (typeof held !== 'string') throw new Error('expected Option<string>')
-  return Option.some(held)
+  const option = heldOption(raw)
+  if (Option.isNone(option)) throw new Error('expected Option<string>')
+  return Option.map(option.value, held => {
+    if (typeof held !== 'string') throw new Error('expected Option<string>')
+    return held
+  })
 }
 
 const snapshotPinsOnce = (raw: unknown): Pins => {
@@ -438,14 +434,9 @@ const expectReadersFor = (
     const predicates = copyArrayOnce(raw.predicates, 'expect.predicates').map(p =>
       snapshotExprStrict(p, entry),
     )
-    const rawEm = raw.emitted
-    if (typeof rawEm !== 'object' || rawEm === null || rawEm instanceof Set) {
-      throw new Error('expect.emitted must be an Option')
-    }
-    const held = readHeld(rawEm)
-    if (held === rawEm) throw new Error('expect.emitted must be an Option')
-    const emitted =
-      held === null ? Option.none() : Option.some(snapshotPayloadArray(held, 'emitted'))
+    const option = heldOption(raw.emitted)
+    if (Option.isNone(option)) throw new Error('expect.emitted must be an Option')
+    const emitted = Option.map(option.value, held => snapshotPayloadArray(held, 'emitted'))
     return { _tag: 'Admitted' as const, predicates, emitted }
   },
 })

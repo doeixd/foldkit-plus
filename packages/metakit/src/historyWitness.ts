@@ -4,7 +4,8 @@
  */
 import { Effect, Match, Option, Redacted, Result, Schema, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
-import { absenceOf, readHeld } from './build.js'
+import { absenceOf, heldOption } from './build.js'
+import { readable } from './nodeText.js'
 import * as Footprint from './footprint.js'
 import { canonical, type Digest, type Hashable } from './hash.js'
 import { signaturesOf } from './indexSignatures.js'
@@ -87,16 +88,9 @@ export const sameInMemoryRedacted = (a: unknown, b: unknown): boolean => {
       Object.is(Redacted.value(a), Redacted.value(b))
     )
   }
-  const isObj = (v: unknown): v is object =>
-    typeof v === 'object' && v !== null && !(v instanceof Set)
-  if (isObj(a) && isObj(b)) {
-    const ha = readHeld(a)
-    const hb = readHeld(b)
-    if (ha !== a && hb !== b) {
-      return ha === null && hb === null
-        ? true
-        : ha !== null && hb !== null && sameInMemoryRedacted(ha, hb)
-    }
+  const [optionA, optionB] = [heldOption(a), heldOption(b)]
+  if (Option.isSome(optionA) && Option.isSome(optionB)) {
+    return Option.makeEquivalence(sameInMemoryRedacted)(optionA.value, optionB.value)
   }
   if (isHeldList(a) || isHeldList(b)) {
     const la = isHeldList(a) ? a.toArray() : Array.isArray(a) ? a : undefined
@@ -179,12 +173,12 @@ const valueHasRedactedForAst = (
     const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
     if (isRedactedAst(cur) || isOptionOfRedacted(cur) || Option.isSome(isNullOrRedacted(cur))) {
       // Any value (live Redacted, marker, or decoded absence) at a redacted schema position counts as redacted.
-      const held = readHeld(value)
+      const held = readable(value)
       return held === null || Redacted.isRedacted(held) || isRedactedMarker(held)
     }
     const opt = optionInner(cur)
     if (Option.isSome(opt)) {
-      const held = readHeld(value)
+      const held = readable(value)
       return held !== null && valueHasRedactedForAst(opt.value, held, visiting)
     }
     const map = mapOf(cur)

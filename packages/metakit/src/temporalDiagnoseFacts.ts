@@ -4,7 +4,7 @@
  * redaction exclusion (Schema `collectRedactedPaths` + runtime `Redacted.isRedacted`).
  */
 import { Data, Option, Redacted, Schema, SchemaAST } from 'effect'
-import { absenceOf, readHeld } from './build.js'
+import { absenceOf, heldOption } from './build.js'
 import { collectRedactedPaths } from './historyFlow.js'
 import * as Eq from './ops/eq.js'
 import { sameAnswer } from './ops/sameAnswer.js'
@@ -72,8 +72,10 @@ const containsRedacted = (value: unknown, visiting = new Set<object>()): boolean
   if (visiting.has(value)) return false
   visiting.add(value)
   try {
-    const held = readHeld(value)
-    if (held !== value) return containsRedacted(held, visiting)
+    const option = heldOption(value)
+    if (Option.isSome(option)) {
+      return Option.exists(option.value, held => containsRedacted(held, visiting))
+    }
     if (Array.isArray(value)) return value.some(item => containsRedacted(item, visiting))
     if (isHeldList(value)) return value.toArray().some(item => containsRedacted(item, visiting))
     if (value instanceof Set) {
@@ -96,6 +98,10 @@ const containsRedacted = (value: unknown, visiting = new Set<object>()): boolean
     visiting.delete(value)
   }
 }
+
+/** Whether a fact can name `value` as it is held: an `Option`, a set and an `undefined` have no literal a comparison reads back. */
+const nameable = (value: unknown): boolean =>
+  value !== undefined && !(value instanceof Set) && Option.isNone(heldOption(value))
 
 const isPortablePrimitive = (v: unknown): boolean => {
   if (v === null || typeof v === 'boolean') return true
@@ -198,18 +204,14 @@ export const synthesizeCandidates = <State>(
     const beforeOpt = Path.get(path, before)
     if (Option.isNone(beforeOpt)) continue
     if (containsRedacted(beforeOpt.value)) continue
-    if (readHeld(beforeOpt.value) !== beforeOpt.value) continue
+    if (!nameable(beforeOpt.value)) continue
 
     const vals: Array<unknown> = []
     let skip = false
     let allFiniteNumbers = true
     for (const st of reachedStates) {
       const vOpt = Path.get(path, st)
-      if (
-        Option.isNone(vOpt) ||
-        containsRedacted(vOpt.value) ||
-        readHeld(vOpt.value) !== vOpt.value
-      ) {
+      if (Option.isNone(vOpt) || containsRedacted(vOpt.value) || !nameable(vOpt.value)) {
         skip = true
         break
       }

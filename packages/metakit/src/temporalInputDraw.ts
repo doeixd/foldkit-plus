@@ -5,7 +5,7 @@
  */
 import { Option, Redacted, Schema, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
-import { absenceOf, isPlainObject, readHeld } from './build.js'
+import { absenceOf, heldOption, isPlainObject } from './build.js'
 import { valuesForSchema } from './conformanceValues.js'
 import * as Node from './node.js'
 import { Values, valuesOf } from './passes/shapeSchema.js'
@@ -224,14 +224,12 @@ export const simpleKey = (value: unknown, redactedIds: Map<string, number>): str
     return `#r${id}`
   }
   if (Array.isArray(value)) return `[${value.map(v => simpleKey(v, redactedIds)).join(',')}]`
-  if (!(value instanceof Set) && !(value instanceof Map) && !(value instanceof Date)) {
-    const held = readHeld(value)
-    if (held !== value) {
-      return Option.match(value as Option.Option<unknown>, {
-        onNone: () => 'opt:none',
-        onSome: v => `opt:some(${simpleKey(v, redactedIds)})`,
-      })
-    }
+  const option = heldOption(value)
+  if (Option.isSome(option)) {
+    return Option.match(option.value, {
+      onNone: () => 'opt:none',
+      onSome: v => `opt:some(${simpleKey(v, redactedIds)})`,
+    })
   }
   if (isPlainObject(value)) {
     const ks = Object.keys(value).sort()

@@ -82,9 +82,20 @@ export type OpId = CoreOpId
  * branch taken, and an `any` (`every`) fold is true (false) once one element
  * settles it, as SQL's `EXISTS` is. A predicate that is refused does not hold.
  */
+/**
+ * The `Option` a state holds as `value`, what is inside it as it is stored; none
+ * where `value` is no `Option`. Whether a read gives another value than the
+ * one it was given is a different question: text with a lone surrogate, `-0`,
+ * `undefined` and a set are read as something else too.
+ */
+export const heldOption = (value: unknown): Option.Option<Option.Option<unknown>> =>
+  Option.isOption(value) ? Option.some(value) : Option.none()
+
 /** What evaluation reads of a held value: an `Option`'s value, or null for a none. */
-export const readable = (value: unknown): unknown =>
-  Option.isOption(value) ? Option.getOrNull(value) : value
+export const readable = (value: unknown): unknown => {
+  const option = heldOption(value)
+  return Option.isNone(option) ? value : Option.getOrNull(option.value)
+}
 
 /** Shared symbol carrying `rec.make` field hold metadata (`HoldPlan`, canonical descriptor, and keyed info). */
 export const FieldHoldKey: unique symbol = Symbol.for('metakit/Rec.keyedHold') // global: compile, nodeKey, artifact, and rec.make all read the same hold metadata

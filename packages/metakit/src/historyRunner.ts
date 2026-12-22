@@ -7,7 +7,7 @@
  * `LowerUnsupportedError`.
  */
 import { Effect, Layer, Match, Option, Redacted, Result, Schema, SchemaAST } from 'effect'
-import { readHeld } from './build.js'
+import { heldOption } from './build.js'
 import type { Digest } from './hash.js'
 import { dispatched, type MessageWhy } from './loweredStep.js'
 import { records as recordsSchemaOf } from './machineRecords.js'
@@ -231,9 +231,9 @@ const containsLiveRedacted = (value: unknown, seen = new Set<object>()): boolean
   if (value === null || typeof value !== 'object') return false
   if (seen.has(value)) return false
   seen.add(value)
-  if (!(value instanceof Set)) {
-    const held = readHeld(value)
-    if (held !== value) return containsLiveRedacted(held, seen)
+  const option = heldOption(value)
+  if (Option.isSome(option)) {
+    return Option.exists(option.value, held => containsLiveRedacted(held, seen))
   }
   if (Array.isArray(value)) return value.some(item => containsLiveRedacted(item, seen))
   if (value instanceof Map) {

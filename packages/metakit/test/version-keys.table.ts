@@ -225,6 +225,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a function a caller wrote is handed copies of what it could change (`handedOver.ts`): one that changes nothing it is given answers as it did, and one that changes its argument is one no identity names, since its answers then hung on the calls before',
       },
+      {
+        version: '14',
+        hash: '373d59f8606bd71d9b5ce000353b4cc7a5b6fd2a505abeaf98f11d8a8cc1616d',
+        unchanged:
+          'Whether a value is an Option has a function of its own; what evaluation reads of one is as it was.',
+      },
     ],
   },
   {
@@ -756,6 +762,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'ad97218c3301195b77c3c35973986bedd6ae1c03b69ade43a22f3c9d2af7e63e',
         unchanged:
           'a reader given no implementations reads the one empty table; what it answers is unchanged',
+      },
+      {
+        version: '+prove@9 1',
+        hash: '81315400a0929033cd1b569869a70e0c68d2cb0670757612737a16f4fb226277',
+        unchanged:
+          'Whether a value is an Option has a function of its own; what evaluation reads of one is as it was.',
       },
     ],
   },
@@ -1516,6 +1528,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a reader given no implementations reads the one empty table; what it answers is unchanged',
       },
+      {
+        version: '2,2,2 4',
+        hash: '9edc07ffa3f4101799a010f78b7763163ad15484b0cd31c3353ec016b0c9f783',
+        unchanged:
+          'Whether a value is an Option has a function of its own; what evaluation reads of one is as it was.',
+      },
     ],
   },
   {
@@ -2029,6 +2047,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a reader given no implementations reads the one empty table; what it answers is unchanged',
       },
+      {
+        version: '2',
+        hash: '7da22d8cf6ccd62d397ecb8c8c479e84700c35a64436bfbecc42ef02023db5ce',
+        unchanged:
+          'Whether a value is an Option has a function of its own; what evaluation reads of one is as it was.',
+      },
     ],
   },
   {
@@ -2064,6 +2088,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '5fe94262fec90ce18ce49ea2bad0f8c2885fd7fc3c6c7c6644757226e7c01a9f',
         unchanged:
           'History.fromHost copies a runner`s answer once before it decodes it; the reference run and every honest answer are the same',
+      },
+      {
+        version: "1,1,'1' 1",
+        hash: '4dd1b6c1cad4826ec8463c92f19fdf61f9f9dc915464bc884d0a90ba5445e477',
+        unchanged:
+          'Whether a value is an Option has a function of its own; what evaluation reads of one is as it was.',
       },
     ],
   },

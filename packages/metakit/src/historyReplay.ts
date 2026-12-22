@@ -10,7 +10,7 @@ import { BigDecimal, Match, Option, Redacted, Result, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
 import { rebuilt } from './schemaRebuild.js'
 import { checkerOf } from './wholeCheck.js'
-import { readHeld } from './build.js'
+import { heldOption } from './build.js'
 import { isRefusal } from './nodeOps.js'
 import { setListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
@@ -183,15 +183,12 @@ const deepFreezeClone = (
     seen.set(value, out)
     return out
   }
-  if (!(value instanceof Set)) {
-    const held = readHeld(value)
-    if (held !== value) {
-      const optAst = cur !== undefined ? Option.getOrUndefined(optionInner(cur)) : undefined
-      const cloned =
-        held === null ? Option.none() : Option.some(deepFreezeClone(held, seen, optAst))
-      seen.set(value, cloned)
-      return cloned
-    }
+  const option = heldOption(value)
+  if (Option.isSome(option)) {
+    const optAst = cur !== undefined ? Option.getOrUndefined(optionInner(cur)) : undefined
+    const cloned = Option.map(option.value, held => deepFreezeClone(held, seen, optAst))
+    seen.set(value, cloned)
+    return cloned
   }
   if (Array.isArray(value)) {
     const out: Array<unknown> = []
@@ -368,27 +365,15 @@ export const snapshotHistory = <M extends AnyMachine>(
       if (expRec._tag === 'Admitted') {
         const predsRaw = copyArrayOnce(expRec.predicates, 'expect.predicates')
         const predicates = Object.freeze(predsRaw.map(snapshotExpr))
-        const emRaw = expRec.emitted
-        let emitted: unknown
-        if (emRaw !== null && typeof emRaw === 'object' && !(emRaw instanceof Set)) {
-          const held = readHeld(emRaw)
-          if (held !== emRaw) {
-            emitted =
-              held === null
-                ? Option.none()
-                : Option.some(
-                    Object.freeze(
-                      copyArrayOnce(held, 'expect.emitted').map(item =>
-                        deepFreezeClone(item, new Map(), emittedAst),
-                      ),
-                    ),
-                  )
-          } else {
-            throw new Error('expect.emitted must be an Option')
-          }
-        } else {
-          throw new Error('expect.emitted must be an Option')
-        }
+        const option = heldOption(expRec.emitted)
+        if (Option.isNone(option)) throw new Error('expect.emitted must be an Option')
+        const emitted = Option.map(option.value, held =>
+          Object.freeze(
+            copyArrayOnce(held, 'expect.emitted').map(item =>
+              deepFreezeClone(item, new Map(), emittedAst),
+            ),
+          ),
+        )
         return Object.freeze({
           command,
           expect: Object.freeze({ _tag: 'Admitted' as const, predicates, emitted }),

@@ -432,12 +432,12 @@ export default [
         file: '../src/historyWitness.ts',
         find: `    const opt = optionInner(cur)
     if (Option.isSome(opt)) {
-      const held = readHeld(value)
+      const held = readable(value)
       return held !== null && valueHasRedactedForAst(opt.value, held, visiting)
     }`,
         replace: `    const opt = optionInner(cur)
     if (false && Option.isSome(opt)) {
-      const held = readHeld(value)
+      const held = readable(value)
       return held !== null && valueHasRedactedForAst(opt.value, held, visiting)
     }`,
       },

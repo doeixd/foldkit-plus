@@ -17,7 +17,7 @@ import {
 } from 'effect'
 import { optionInner } from './absenceShape.js'
 import { absenceOf } from './absence.js'
-import { readHeld } from './nodeText.js'
+import { heldOption } from './nodeText.js'
 import { decodeWireLeaf, encodeNonFinite } from './loweredObservedTable.js'
 import { isRefusal } from './nodeOps.js'
 import { KEYED_ANNOTATION_KEY, keyedListOf, setListOf } from './pathSchema.js'
@@ -421,10 +421,12 @@ const rewriteAst = (
       ? withContextAndChecks(
           Schema.declare(
             (u): u is Option.Option<Redacted.Redacted<unknown>> => {
-              if (typeof u !== 'object' || u === null || u instanceof Set) return false
-              const held = readHeld(u)
+              const option = heldOption(u)
               return (
-                held !== u && (held === null || Redacted.isRedacted(held) || isRedactedMarker(held))
+                Option.isSome(option) &&
+                (Option.isNone(option.value) ||
+                  Redacted.isRedacted(option.value.value) ||
+                  isRedactedMarker(option.value.value))
               )
             },
             { toCodecJson: () => optionRedactedLink },
