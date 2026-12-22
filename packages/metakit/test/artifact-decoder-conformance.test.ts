@@ -12,7 +12,8 @@
  *   receiver's Schema reads that position another way, and a bundle's
  *   fingerprint. A form changed at a position the receiver reads `exact`
  *   (where every form reads alike) means nothing new: it must decode and
- *   evaluate as the original.
+ *   evaluate as the original, but for the one known entry
+ *   (`instanceRefusedWithoutForms`).
  *
  * The terms are the guards and writes of generated transitions
  * (`support/generateTransitions.ts`) over the environment a step evaluates
@@ -25,6 +26,7 @@
 import { Effect, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Expr, Path } from '@doeixd/metakit'
+import { covers } from '@doeixd/metakit/abstract'
 import * as Artifact from '@doeixd/metakit/artifact'
 import * as Language from '@doeixd/metakit/language'
 import { generateLoadable, LoadableInputSchema } from './support/generateLoadable.js'
@@ -145,6 +147,25 @@ const evaluations = <Env>(
   envs: ReadonlyArray<Env>,
 ): ReadonlyArray<Outcome> => envs.map(env => referenceOutcome(expr, env))
 
+/**
+ * A known entry, which row 296 step 3 closes (one read for a path with a
+ * Schema and one without): a path that keeps its forms reads a class instance
+ * at a record's place without looking into it, and one stripped of them walks
+ * the value and refuses the instance by name. `Schema.is` admits the instance,
+ * and it is outside the domain of an answer (`covers`: plain data).
+ */
+const instanceRefusedWithoutForms = <S extends Schema.Top>(
+  schema: S,
+  state: S['Type'],
+  want: Outcome,
+  got: Outcome,
+): boolean =>
+  !covers(schema)(state) &&
+  show(state).includes('"class":') &&
+  want.kind === 'value' &&
+  got.kind === 'refused' &&
+  got.reason === 'unsupported'
+
 /** One way the decoder disagreed, as a line that replays. */
 interface Wrong {
   readonly what: string
@@ -164,7 +185,7 @@ const holdDecoder = async <S extends Schema.Top>(
   schema: S,
   envs: ReadonlyArray<S['Type']>,
   where: string,
-  counts: { refused: number; alike: number },
+  counts: { refused: number; alike: number; known: number },
 ): Promise<{ readonly decoded: boolean; readonly wrong: ReadonlyArray<Wrong> }> => {
   const encoded = await attempt(Artifact.encodeExpr(expr))
   // An Unhashable Schema check or a term no artifact holds: the encoder declines by name.
@@ -207,6 +228,15 @@ const holdDecoder = async <S extends Schema.Top>(
           detail: Result.isFailure(decoded) ? show(decoded.failure) : 'decoded',
         })
     } else if (Result.isSuccess(decoded) && same(decoded.success)) counts.alike++
+    else if (
+      Result.isSuccess(decoded) &&
+      evaluations(decoded.success, envs).every(
+        (each, at) =>
+          agrees(want[at]!, each) ||
+          instanceRefusedWithoutForms(schema, envs[at]!, want[at]!, each),
+      )
+    )
+      counts.known++
     else
       wrong.push({
         what: 'a form changed at a position read exact means something new',
@@ -229,7 +259,7 @@ const transitionShapes: ReadonlyArray<Shape> = [
 describe('the artifact decoder means what was sent, and refuses each changed claim by name', () => {
   it(`on the guards and writes of generated transitions (seed ${seed}, ${transitions})`, async () => {
     const drawn = shapeCounts(transitionShapes)
-    const counts = { refused: 0, alike: 0 }
+    const counts = { refused: 0, alike: 0, known: 0 }
     const wrong: Array<Wrong> = []
     let decoded = 0
     for (const g of generateTransitions(seed, transitions)) {
@@ -259,7 +289,7 @@ describe('the artifact decoder means what was sent, and refuses each changed cla
 
   it(`on the boundary shapes' predicates, over every state a case holds (seed ${seed}, ${boundaryDraws} draws)`, async () => {
     const drawn = shapeCounts(boundary(proverBoundaryDrawn))
-    const counts = { refused: 0, alike: 0 }
+    const counts = { refused: 0, alike: 0, known: 0 }
     const wrong: Array<Wrong> = []
     let decoded = 0
     const ask = async <T extends { readonly k: number }>(c: BoundaryCase<T>) => {
@@ -284,6 +314,7 @@ describe('the artifact decoder means what was sent, and refuses each changed cla
     expect(wrong.slice(0, 3), `${wrong.length} wrong`).toEqual([])
     expect(counts.refused).toBeGreaterThan(0)
     expect(counts.alike).toBeGreaterThan(0)
+    expect(counts.known, 'the known entry no longer reproduces: delete it').toBeGreaterThan(0)
     expect(drawn.missing(), show(drawn.report())).toEqual([])
   }, 300_000)
 

@@ -7,7 +7,7 @@
 import { Option, Result } from 'effect'
 import type { ForeignLowerings } from './operationSql.js'
 import * as Path from './path.js'
-import { hasNul, holdsLoneSurrogate } from './portable.js'
+import { hasNul, holdsLoneSurrogate, wellFormed } from './portable.js'
 import type { Relation } from './relation.js'
 import type { LowerUnsupportedError } from './passes/error.js'
 import {
@@ -200,12 +200,18 @@ export const parameterCast = (
   })
 }
 
+const textAsRead = (value: unknown): unknown =>
+  typeof value === 'string' ? wellFormed(value) : value
+
 /**
  * The value a driver binds: SQLite has no boolean, and its drivers refuse one,
  * and it reads a list as JSON text, which `listParameter` writes through
- * `json(…)`. Postgres's drivers bind a list as an array.
+ * `json(…)`. Postgres's drivers bind a list as an array. Text is bound with
+ * each lone surrogate as U+FFFD, a list's texts too, as evaluation reads it,
+ * so no answer rests on what a driver makes of one.
  */
-export const bound = (value: unknown, dialect: SqlDialect): unknown => {
+export const bound = (given: unknown, dialect: SqlDialect): unknown => {
+  const value = Array.isArray(given) ? given.map(textAsRead) : textAsRead(given)
   if (dialect !== 'sqlite') return value
   if (typeof value === 'boolean') return value ? 1 : 0
   return Array.isArray(value) ? JSON.stringify(value) : value

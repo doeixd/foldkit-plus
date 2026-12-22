@@ -58,7 +58,8 @@ export default [
         replace: '  if (false && value === Absent && target.length === 0) {',
       },
     ],
-    tests,
+    // Only the library's own deletion mark reaches this: no public code gives it at the root.
+    tests: ['packages/metakit/test/soundness-compile-review.test.ts'],
   },
 
   // H2: Machine.each eachPatchFold retains Option-only hold plans
@@ -78,8 +79,6 @@ export default [
   // H6: Transition.replace, Machine.states, Machine.phases omit null on optionalKey
   {
     name: 'H6: transitionReplace drops omitNull for optionalKey fields',
-    survives:
-      "redundant since one decision stores a null: the field's write plan leaves the key out of the record itself, and the step's hold of the whole variant does again",
     edits: [
       {
         file: transitionReplace,

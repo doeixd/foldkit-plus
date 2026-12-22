@@ -35,4 +35,15 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'a class instance read with no Schema is taken as it is, which closes the known entry unseen',
+    edits: [
+      {
+        file: '../src/logicalDomain.ts',
+        find: '\n  return unsupported(at, `a value outside the logical domain (class instance: ${ctorLabel(value)})`)',
+        replace: '\n  return value',
+      },
+    ],
+    tests,
+  },
 ]

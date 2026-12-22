@@ -59,6 +59,28 @@ export default [
     tests: ['packages/metakit/test/sql-where-review-parameters.test.ts'],
   },
   {
+    name: 'a statement binds text with its lone surrogates',
+    edits: [
+      {
+        file: '../src/sqlRender.ts',
+        find: ': textAsRead(given)',
+        replace: ': given',
+      },
+    ],
+    tests: ['packages/metakit/test/sql-where-review-text.test.ts'],
+  },
+  {
+    name: 'a statement binds a list with the lone surrogates of its texts',
+    edits: [
+      {
+        file: '../src/sqlRender.ts',
+        find: 'given.map(textAsRead)',
+        replace: 'given',
+      },
+    ],
+    tests: ['packages/metakit/test/sql-where-review-text.test.ts'],
+  },
+  {
     name: "a rope's long list of parts is spread into push, which overflows the stack at 65,535 candidates",
     edits: [
       {

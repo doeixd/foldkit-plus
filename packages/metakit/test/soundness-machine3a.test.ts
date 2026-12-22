@@ -5,7 +5,6 @@
  */
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Absent } from '../src/absent.js'
 import {
   Arr,
   Bool,
@@ -27,10 +26,10 @@ import * as Keyed from '../src/keyedList.js'
 import * as Machine from '../src/machine.js'
 
 // ---------------------------------------------------------------------------
-// H1: Transition.step never throws on Keyed duplicate keys or Absent deletion
+// H1: Transition.step never throws on Keyed duplicate keys or a key deleted
 //     inside a Keyed list, nor across generated states and transitions.
 // ---------------------------------------------------------------------------
-describe('H1: Transition.step refuses cleanly instead of throwing on Keyed writes and Absent deletions', () => {
+describe('H1: Transition.step refuses cleanly instead of throwing on Keyed writes and deleted keys', () => {
   const Row = Schema.Struct({
     id: Schema.String,
     n: Schema.Number,
@@ -64,82 +63,99 @@ describe('H1: Transition.step refuses cleanly instead of throwing on Keyed write
     }
   })
 
-  it('preserves a Keyed list when an Absent deletion removes an optionalKey inside a row', () => {
-    const t = Transition.make({
-      state: State,
-      input: Schema.Struct({}),
-      apply: () => [
-        Transition.set(
-          // cast: indexed path into a Keyed row's optionalKey field
-          Path.make(['state', 'items', '0', 'note']) as never,
-          Expr.opaque({ name: 'delete-note', reads: [] }, () => Absent) as never,
-        ),
-      ],
-    })
+  /** A write of null at a field of the first row, which leaves an optional key out. */
+  const nullAt = (field: string) =>
+    // cast: indexed path into a Keyed row's field
+    Transition.set(Path.make(['state', 'items', '0', field]) as never, null as never)
+
+  it.each([
+    [
+      'a step written as code leaves out',
+      Transition.opaque({
+        name: 'drop-note',
+        state: State,
+        input: Schema.Struct({}),
+        reads: () => [],
+        writes: ({ state }) => [state.items],
+        run: ({ items }) => ({
+          items: Keyed.make(
+            Rows,
+            Keyed.toArray(items).map(row => (row.id === 'a' ? { id: row.id, n: row.n } : row)),
+          ),
+        }),
+      }),
+    ],
+    [
+      'a write of null deletes',
+      Transition.make({
+        state: State,
+        input: Schema.Struct({}),
+        apply: () => [nullAt('note')],
+      }),
+    ],
+  ])('keeps a Keyed list, without the optional key of a row that %s', (_, t) => {
     const s0 = {
       items: Keyed.make(Rows, [
         { id: 'a', n: 1, note: 'hi' },
         { id: 'b', n: 2, note: 'yo' },
       ]),
     }
-    const result = Transition.step(t, s0, {})
-    expect(Result.isSuccess(result)).toBe(true)
-    if (Result.isSuccess(result)) {
-      expect(Keyed.isKeyed(result.success.state.items)).toBe(true)
-      const rows = Keyed.toArray(result.success.state.items)
-      expect(rows).toEqual([
-        { id: 'a', n: 1 },
-        { id: 'b', n: 2, note: 'yo' },
-      ])
-      expect(Object.hasOwn(rows[0]!, 'note')).toBe(false)
-    }
+    const { items } = Result.getOrThrow(Transition.step(t, s0, {})).state
+    expect(Keyed.isKeyed(items)).toBe(true)
+    // toStrictEqual: a key held as undefined is not one left out.
+    expect(Keyed.toArray(items)).toStrictEqual([
+      { id: 'a', n: 1 },
+      { id: 'b', n: 2, note: 'yo' },
+    ])
   })
 
-  it('returns Refused(Evaluation) instead of throwing when Absent deletes a Keyed row key colliding with another null key', () => {
-    const OptIdRow = Schema.Struct({ id: Schema.optionalKey(Schema.String), n: Schema.Number })
-    const OptRows = Arr.keyed(OptIdRow, r => r.id)
-    const OptState = Schema.Struct({ items: OptRows })
-    const t = Transition.make({
-      state: OptState,
-      input: Schema.Struct({}),
-      apply: () => [
-        Transition.set(
-          // cast: indexed path into a Keyed row's optional key field
-          Path.make(['state', 'items', '0', 'id']) as never,
-          Expr.opaque({ name: 'delete-id', reads: [] }, () => Absent) as never,
-        ),
-      ],
+  const OptIdRow = Schema.Struct({ id: Schema.optionalKey(Schema.String), n: Schema.Number })
+  const OptRows = Arr.keyed(OptIdRow, r => r.id)
+  const OptState = Schema.Struct({ items: OptRows })
+  it.each([
+    [
+      'a step written as code leaves both without it',
+      Transition.opaque({
+        name: 'drop-ids',
+        state: OptState,
+        input: Schema.Struct({}),
+        reads: () => [],
+        writes: ({ state }) => [state.items],
+        run: () => JSON.parse('{ "items": [{ "n": 1 }, { "n": 2 }] }'),
+      }),
+    ],
+    [
+      'a write of null deletes one beside a row with none',
+      Transition.make({ state: OptState, input: Schema.Struct({}), apply: () => [nullAt('id')] }),
+    ],
+  ])('refuses two rows of one key by name, and does not throw, where %s', (_, t) => {
+    const s0 = { items: Keyed.make(OptRows, [{ id: 'a', n: 1 }, { n: 2 }]) }
+    const refused = Result.getFailure(Transition.step(t, s0, {}))
+    expect(Option.getOrThrow(refused).why).toMatchObject({
+      _tag: 'Evaluation',
+      refusal: { reason: 'duplicate-key' },
     })
-    const s0 = {
-      items: Keyed.make(OptRows, [{ id: 'a', n: 1 }, { n: 2 }]),
-    }
-    const result = Transition.step(t, s0, {})
-    expect(Result.isFailure(result)).toBe(true)
-    if (Result.isFailure(result)) {
-      expect(result.failure.why._tag).toBe('Evaluation')
-      if (result.failure.why._tag === 'Evaluation') {
-        expect(result.failure.why.refusal.reason).toBe('duplicate-key')
-      }
-    }
   })
 
-  it('returns Refused(Unwritable) instead of throwing when Absent targets the root state', () => {
-    const Simple = Schema.Struct({ n: Schema.Number })
-    const t = Transition.make({
-      state: Simple,
+  // `Invalid`, as for any state its Schema refuses: a body gives a value, and has no way to delete the root.
+  it.each([
+    ['null', () => JSON.parse('null')],
+    ['a value of another kind', () => JSON.parse('[1]')],
+    ['a record without a key its Schema requires', () => JSON.parse('{}')],
+  ])('refuses the write of the root by name where the code gives %s', (_, run) => {
+    const t = Transition.opaque({
+      name: 'no-root',
+      state: Schema.Struct({ n: Schema.Number }),
       input: Schema.Struct({}),
-      apply: ({ state }) => [
-        Transition.set(
-          state,
-          Expr.opaque({ name: 'delete-root', reads: [] }, () => Absent) as never,
-        ),
-      ],
+      reads: () => [],
+      writes: ({ state }) => [state],
+      run,
     })
-    const result = Transition.step(t, { n: 1 }, {})
-    expect(Result.isFailure(result)).toBe(true)
-    if (Result.isFailure(result)) {
-      expect(result.failure.why._tag).toBe('Unwritable')
-    }
+    const refused = Result.getFailure(Transition.step(t, { n: 1 }, {}))
+    expect(Option.getOrThrow(refused).why).toMatchObject({
+      _tag: 'Invalid',
+      origin: { _tag: 'Write', target: [] },
+    })
   })
 
   it('seeded no-throw property: stepping generated transitions on generated states never throws', () => {
@@ -277,10 +293,7 @@ describe('H1: Transition.step refuses cleanly instead of throwing on Keyed write
         case 6:
           return Transition.set(
             Path.make(['state', 'items', '0', 'note']) as never,
-            pick([
-              Expr.opaque({ name: 'del', reads: [] }, () => Absent) as never,
-              genStrExpr(env, 1) as never,
-            ]),
+            pick([Expr.lit(null) as never, genStrExpr(env, 1) as never]),
           )
         case 7:
           return Transition.patch(env.state.items, env.input.id, r => ({

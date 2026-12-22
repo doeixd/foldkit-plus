@@ -1161,6 +1161,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'assembly is split in two modules: `liveParts` reads what the Schemas owe, `assemble` (`transitionReassemble.ts`) composes a carried admission beside it; every record holds what it held, so no stored answer changes',
       },
+      {
+        version: '2,2,2 4',
+        hash: '624402152aeca817a6d8cc8d926328a557bb8b92fa26504ffc53984b2a9980ff',
+      },
     ],
   },
   {
