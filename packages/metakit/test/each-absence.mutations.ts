@@ -52,17 +52,6 @@ export default [
     tests,
   },
   {
-    name: 'an opaque write gives null for a key its body deleted, outside Machine.each',
-    edits: [
-      {
-        file: '../src/transitionOpaque.ts',
-        find: '(): unknown => Absent)',
-        replace: '(): unknown => null)',
-      },
-    ],
-    tests: ['packages/metakit/test/transition-conformance.test.ts'],
-  },
-  {
     name: 'a step writes null onto an absent key',
     edits: [
       {

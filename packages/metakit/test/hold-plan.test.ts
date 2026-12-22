@@ -762,6 +762,50 @@ describe('Core H4 (row 175.3): lift, compose and attach keep variant checks and 
     },
   )
 
+  it('a write of the whole state holds each part of a plain record as the state Schema does', () => {
+    const State = Schema.Struct({ rows: Items, tags: Sets.of(Schema.String) })
+    const Load = Transition.make({
+      state: State,
+      input: Schema.Struct({
+        next: Schema.Struct({ rows: Schema.Array(Item), tags: Schema.Array(Schema.String) }),
+      }),
+      // An equation as a loaded definition holds it: `set` types each part as the state holds it.
+      apply: ({ input }) => [{ _tag: 'WriteEquation' as const, target: [], value: input.next }],
+    })
+    const { state } = Result.getOrThrow(
+      Transition.step(
+        Load,
+        { rows: Keyed.empty(Items), tags: new Set<string>() },
+        { next: { rows: [{ id: 'a', qty: 1 }], tags: ['x'] } },
+      ),
+    )
+    expect(Keyed.isKeyed(state.rows)).toBe(true)
+    expect(state.tags).toEqual(new Set(['x']))
+  })
+
+  it('a lifted write of a field each variant holds its own way is held by the variant at the lifted place', () => {
+    const Stored = Schema.TaggedStruct('Stored', {
+      v: Schema.NullOr(Schema.Option(Schema.Int)),
+    })
+    const Plain = Schema.TaggedStruct('Plain', { v: Schema.Int })
+    const Either = Schema.Union([Stored, Plain])
+    const SetV = Transition.make({
+      state: Either,
+      input: Schema.Struct({ v: Schema.Int }),
+      apply: ({ state, input }) => [Transition.set(state.v, input.v)],
+    })
+    type Holder = { readonly sub: typeof Either.Type }
+    // A path with no Schema: the lifted write has the child's plan alone, moved under `sub`.
+    const lifted = Transition.lift(Path.make<Holder, typeof Either.Type>(['sub']), SetV)
+    // A held `null` says nothing of the Option a value goes into: only the variant's plan does.
+    const stored: Holder = { sub: { _tag: 'Stored', v: null } }
+    const plain: Holder = { sub: { _tag: 'Plain', v: 1 } }
+    expect(Result.getOrThrow(Transition.step(lifted, stored, { v: 5 })).state.sub.v).toEqual(
+      Option.some(5),
+    )
+    expect(Result.getOrThrow(Transition.step(lifted, plain, { v: 5 })).state.sub.v).toBe(5)
+  })
+
   it.each(pathBuilders)(
     'Machine.compose with Machine.lift over %s preserves holds, variant checks, and stateSchema',
     (_name, makePath) => {

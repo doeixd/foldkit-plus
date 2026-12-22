@@ -62,6 +62,20 @@ describe('public checker refutations require reference replay', () => {
     expectUnreplayed(Abstract.checkGoal(State, write, { goal: neverHolds }))
   })
 
+  it('names no state holding a field the bound Schema does not declare', () => {
+    const Wide = Schema.Struct({ n: Schema.Int, extra: Schema.optionalKey(Schema.Literal('x')) })
+    const keep = Transition.make({
+      state: Schema.Struct({ n: Schema.Int }),
+      input: Input,
+      apply: () => [],
+    })
+    const env = Path.from(Schema.Struct({ state: Wide }))
+    const goal = Opt.isNone(env.state.extra)
+    const step = stepState(Wide, keep, [], () => []).state
+    expect(goalCounterexample(step, Wide, keep, [], goal.node)).toEqual(Option.none())
+    expect(goalCounterexample(step, Wide, keep, [], neverHolds.node)).not.toEqual(Option.none())
+  })
+
   it('checks an invalid output against the rebuilt queried Schema', () => {
     const filter = Schema.isBetween({ minimum: 0, maximum: 10 })
     const Queried = Schema.Struct({
@@ -187,6 +201,15 @@ describe('public checker refutations require reference replay', () => {
     expect(
       Option.isSome(invariantCounterexample(state, Fixtures, [], Eq.is(tag, 'first').node)),
     ).toBe(true)
+  })
+
+  it('samples a text that is not empty where the Schema asks for no length', () => {
+    const Label = Schema.Struct({ label: Schema.String })
+    const goal = Eq.is(Path.from(Label).label, '')
+    const state = new AbstractState([], fieldsOf([[[], Label]]))
+    expect(invariantCounterexample(state, Label, [], goal.node)).toEqual(
+      Option.some({ label: 'a' }),
+    )
   })
 
   it.each([false, true])(

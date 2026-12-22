@@ -19,8 +19,8 @@ export default [
     edits: [
       {
         file,
-        find: '    return Option.isSome(invalidOutput)',
-        replace: "    return result.failure.why._tag === 'Guard' || Option.isSome(invalidOutput)",
+        find: "    return kind === 'outside-schema' ||",
+        replace: "    return kind === 'other-refusal' || kind === 'outside-schema' ||",
       },
     ],
     tests,

@@ -1,6 +1,6 @@
-import { Result, Schema } from 'effect'
+import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Path, Transition } from '../src/index.js'
+import { Arr, Eq, Expr, Node, Ord, Path, Transition } from '../src/index.js'
 import * as Keyed from '../src/keyed.js'
 import * as Machine from '../src/machine.js'
 import { Cart, cart, HandCart, LineMachine, Lines } from './support/eachRows.js'
@@ -108,6 +108,22 @@ describe('Machine.each reads one row, as the hand-written patch does', () => {
       expect(Result.isSuccess(step(state))).toBe(true)
       expect([...reads.keys()]).toEqual([pinned])
     }
+  })
+})
+
+describe("a fold's test that asks the rest of the pinned row alone", () => {
+  // Reads cannot be counted on a row evaluation accepts, so the pin the list finds the row by is asked.
+  it('pins that row, and one that asks more of another row pins none', () => {
+    const { lines } = start(seeded(1))
+    const pinOf = (whenOther: boolean) => {
+      const asked = Arr.any(cart.lines, each =>
+        Expr.when(Eq.is(each.id, 'id1'), { then: Ord.gt(each.qty, 0), else: whenOther }),
+      )
+      if (!Node.$is('Rows')(asked.node)) throw new Error('Arr.any must build a fold')
+      return Option.map(lines.pinOf(asked.node), ({ field, negated }) => ({ field, negated }))
+    }
+    expect(pinOf(false)).toEqual(Option.some({ field: 'id', negated: false }))
+    expect(pinOf(true)).toEqual(Option.none())
   })
 })
 

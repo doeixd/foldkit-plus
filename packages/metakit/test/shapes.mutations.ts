@@ -351,22 +351,6 @@ export default [
     ],
     tests: [test('transition-conformance')],
   },
-  // The review of Pairs found it (cc0bd1e92 fixed it); the pair sweep now draws its shape.
-  {
-    name: 'steady trusts a literal set evaluation refuses to read back (the pair sweep)',
-    edits: [
-      {
-        file: '../src/transitionWrites.ts',
-        find: "(!touches(read, [field]) && Node.$is('Path')(body)) || Facts.cannotRefuse(body)",
-        replace:
-          "(!touches(read, [field]) && Node.$is('Path')(body)) || Node.$is('Lit')(body) || Facts.cannotRefuse(body)",
-      },
-    ],
-    tests: [
-      test('pairs-conformance'),
-      ...[1, 2, 3, 4].map(part => test(`pairs-conformance-lists-${part}`)),
-    ],
-  },
   // Found by the machine sweep once these shapes moved its draws: a number written into
   // Union(Int, String) was proved to fit.
   {

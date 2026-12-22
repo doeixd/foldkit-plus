@@ -509,6 +509,29 @@ describe('Expr.judge reader review (2026-12-06)', () => {
     })
   })
 
+  describe('what a list or a Map holds decides whether it is known whole', () => {
+    const Inner = Schema.Struct({ a: Schema.Int, b: Schema.Int })
+
+    it('answers over a list whose Option holds the whole of its struct', () => {
+      const Env = Schema.Struct({ list: Schema.Array(Schema.Option(Inner)) })
+      const env: typeof Env.Type = { list: [Option.some({ a: 1, b: 2 })] }
+      const one = Eq.is(Arr.count(Path.forSchema(Env).list), 1)
+      expect(Verdict.isTrue(expectJudgeAgrees(one, env, env))).toBe(true)
+    })
+
+    it('leaves open a Map whose list has a hole, which the copy of the environment does not enter', () => {
+      const Env = Schema.Struct({
+        byName: Schema.NullOr(Schema.ReadonlyMap(Schema.String, Schema.Array(Schema.Int))),
+      })
+      const absent = Opt.isNone(Path.forSchema(Env).byName)
+      const env = (list: ReadonlyArray<number>): typeof Env.Type => ({
+        byName: new Map([['x', list]]),
+      })
+      expect(Verdict.isFalse(expectJudgeAgrees(absent, env([1, 2]), env([1, 2])))).toBe(true)
+      expect(Verdict.isUnknown(Expr.judge(absent, env(new Array<number>(2))))).toBe(true)
+    })
+  })
+
   describe('Sets.of vs raw Path.of in judge', () => {
     const Env = Schema.Struct({ tags: Sets.of(Text.schema) })
     const $ = Path.forSchema(Env)
@@ -522,6 +545,13 @@ describe('Expr.judge reader review (2026-12-06)', () => {
         args: [$.tags.node, rawTags.node],
       })
       expect(Verdict.isUnknown(expectJudgeNodeAgrees(eq, {}, env))).toBe(true)
+    })
+
+    it('nor beside a read of the same place that declares it unknown, whose forms are the same', () => {
+      const unknown = Path.forSchema(Schema.Struct({ tags: Schema.Unknown }))
+      expect(unknown.tags.node.forms).toEqual($.tags.node.forms)
+      const eq = Node.Call({ op: coreOps['eq.is'], args: [$.tags.node, unknown.tags.node] })
+      expect(Verdict.isUnknown(expectJudgeNodeAgrees(eq, {}, { tags: new Set(['a']) }))).toBe(true)
     })
   })
 })

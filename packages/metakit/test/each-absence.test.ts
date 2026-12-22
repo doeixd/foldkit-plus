@@ -8,7 +8,7 @@
  */
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Num, Ord, Path, Transition } from '@doeixd/metakit'
+import { Arr, Eq, Expr, Num, Ord, Path, Transition } from '@doeixd/metakit'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
 import { started } from './support/started.js'
@@ -168,6 +168,44 @@ describe('a step writes absence as absence', () => {
     })
     const state = started(List, { rows: [{ id: 'a' }] })
     expect(Result.getOrThrow(Transition.run(Clear, state, { id: 'a' }))).toBe(state)
+  })
+
+  it.each([5, null])('an opaque step deletes a key that may hold null, and held %s', o => {
+    const Both = Schema.Struct({
+      o: Schema.optionalKey(Schema.NullOr(Schema.Number)),
+      k: Schema.Number,
+    })
+    const DropBoth = Transition.opaque({
+      name: 'DropBoth',
+      state: Both,
+      input: Schema.Struct({}),
+      reads: () => [],
+      writes: $ => [$.state.o],
+      run: ({ k }) => ({ k }),
+    })
+    const stepped = Result.getOrThrow(Transition.run(DropBoth, started(Both, { o, k: 1 }), {}))
+    expect(Object.keys(stepped)).toEqual(['k'])
+  })
+
+  // A record's key has no Schema place of its own, so no hold plan says how its absence is held.
+  it('null written onto a key a record does not hold leaves it out', () => {
+    const Record = Schema.Record(Schema.String, Schema.NullOr(Schema.String))
+    const Records = Schema.Struct({ one: Record, rows: Schema.Array(Record) })
+    const none = Expr.lit<string | null>(null)
+    const Clear = Transition.make({
+      state: Records,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [
+        Transition.set(state.one['x']!, none),
+        Transition.patchWhere(
+          state.rows,
+          row => Eq.is(row['id']!, 'a'),
+          () => ({ x: none }),
+        ),
+      ],
+    })
+    const state = started(Records, { one: {}, rows: [{ id: 'a' }] })
+    expect(Result.getOrThrow(Transition.run(Clear, state, {}))).toBe(state)
   })
 
   it('an opaque child of Machine.each deletes the key of the addressed element', () => {

@@ -30,7 +30,8 @@ export default [
         replace: '          return [[field, null]]',
       },
     ],
-    tests: states,
+    // `Machine.make` refuses it, and `states` builds its machine as it loads: that file builds them in its tests.
+    tests: ['packages/metakit/test/hold-plan.test.ts'],
   },
   {
     name: "a child's transition is not asked which state its parent is in",
@@ -64,7 +65,8 @@ export default [
         replace: '  const rootPlan = Option.none<import("./writeHoldsOf.js").CompiledHold>()',
       },
     ],
-    tests: states,
+    // Only a write of the whole state reads this plan, and that file makes one.
+    tests: ['packages/metakit/test/hold-plan.test.ts'],
   },
   {
     name: 'a transition finds no keyed list inside a union of its state',
@@ -75,7 +77,8 @@ export default [
         replace: '  if (SchemaAST.isUnion(current)) return []',
       },
     ],
-    tests: states,
+    // A state's own writes give a member's record, held by `Rec.make`: a union written whole is that file's.
+    tests: ['packages/metakit/test/hold-plan.test.ts'],
   },
   {
     name: 'two transitions that share a tag: the later wins',
