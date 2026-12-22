@@ -410,8 +410,35 @@ describe('the solver', () => {
     const undecided = await run(
       Prove.invariant(Floats, Ord.gte(Num.mulScaled(x.x, 2, { shift: 1 }), -1)),
     )
-    expect(Verdict.isUnknown(undecided)).toBe(true)
+    expect(undecided).toMatchObject({
+      _tag: 'Unknown',
+      reason: expect.stringContaining('num.mulScaled of a number that may hold a fraction'),
+    })
   }, 60_000)
+
+  interface Held {
+    readonly x: number
+  }
+  const overWhole: ReadonlyArray<
+    readonly [string, (x: Expr.Expr<Held, number>) => Expr.Expr<Held, number>]
+  > = [
+    ['num.div', x => Num.div(x, 2, { rounding: 'floor' })],
+    ['num.rem', x => Num.rem(x, 2)],
+  ]
+  it.each(overWhole)(
+    'refuses %s of a number that may hold a fraction, by name',
+    async (op, reads) => {
+      const Floats = Schema.Struct({ x: Schema.Finite })
+      const verdict = await run(
+        Prove.invariant(Floats, Ord.gte(reads(Path.forSchema(Floats).x), -1)),
+      )
+      expect(verdict).toMatchObject({
+        _tag: 'Unknown',
+        reason: expect.stringContaining(`${op} of a number that may hold a fraction`),
+      })
+    },
+    60_000,
+  )
 })
 
 describe('SQL lowering refuses by name what it cannot state exactly', () => {

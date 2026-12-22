@@ -11,10 +11,7 @@ export const numberRows = (ctx: LowerCtx) => {
   return rows({
     // Exact over integers. A product past the safe range is refused before it is rounded, as evaluation does.
     'num.mulScaled': ([a, b], [, , places]) => {
-      const [left, right] = [number(a!), number(b!)]
-      if (!z3.isInt(left) || !z3.isInt(right)) {
-        throw unsupported('num.mulScaled of an operand the solver does not read as an integer')
-      }
+      const [left, right] = [number(a!, 'num.mulScaled'), number(b!, 'num.mulScaled')]
       if (!Node.$is('Lit')(places!) || !isShift(places.value)) {
         throw unsupported('num.mulScaled of a shift that is not a literal number of places')
       }
@@ -34,11 +31,8 @@ export const numberRows = (ctx: LowerCtx) => {
       )
     },
     'num.div': ([a, b], [, divisorNode, modeNode, onZeroNode]) => {
-      const left = number(a!)
-      const right = number(b!)
-      if (!z3.isInt(left) || !z3.isInt(right)) {
-        throw unsupported('num.div of an operand the solver does not read as an integer')
-      }
+      const left = number(a!, 'num.div')
+      const right = number(b!, 'num.div')
       if (!Node.$is('Lit')(modeNode!) || !isRoundingMode(modeNode.value)) {
         throw unsupported('num.div requires a literal rounding mode')
       }
@@ -114,11 +108,8 @@ export const numberRows = (ctx: LowerCtx) => {
         : term
     },
     'num.rem': ([a, b], [, divisorNode, onZeroNode]) => {
-      const left = number(a!)
-      const right = number(b!)
-      if (!z3.isInt(left) || !z3.isInt(right)) {
-        throw unsupported('num.rem of an operand the solver does not read as an integer')
-      }
+      const left = number(a!, 'num.rem')
+      const right = number(b!, 'num.rem')
       const onZero =
         onZeroNode === undefined
           ? 'refuse'
@@ -166,18 +157,12 @@ export const numberRows = (ctx: LowerCtx) => {
         : term
     },
     'time.addDays': ([a, b]) => {
-      const [da, nb] = [number(a!), number(b!)]
-      if (!z3.isInt(da) || !z3.isInt(nb)) {
-        throw unsupported('time.addDays of an operand the solver does not read as an integer')
-      }
+      const [da, nb] = [number(a!, 'time.addDays'), number(b!, 'time.addDays')]
       const sum = da.add(nb)
       return strict('num', [a!, b!], sum, z3.Or(unsafe(da), unsafe(nb), unsafe(sum)))
     },
     'time.daysBetween': ([a, b]) => {
-      const [da, db] = [number(a!), number(b!)]
-      if (!z3.isInt(da) || !z3.isInt(db)) {
-        throw unsupported('time.daysBetween of an operand the solver does not read as an integer')
-      }
+      const [da, db] = [number(a!, 'time.daysBetween'), number(b!, 'time.daysBetween')]
       const diff = da.sub(db)
       return strict('num', [a!, b!], diff, z3.Or(unsafe(da), unsafe(db), unsafe(diff)))
     },
@@ -188,10 +173,12 @@ export const numberRows = (ctx: LowerCtx) => {
       throw unsupported('time.startOfMonth')
     },
     'time.overlaps': ([s1, e1, s2, e2]) => {
-      const [a, b, c, d] = [number(s1!), number(e1!), number(s2!), number(e2!)]
-      if (!z3.isInt(a) || !z3.isInt(b) || !z3.isInt(c) || !z3.isInt(d)) {
-        throw unsupported('time.overlaps of an operand the solver does not read as an integer')
-      }
+      const [a, b, c, d] = [
+        number(s1!, 'time.overlaps'),
+        number(e1!, 'time.overlaps'),
+        number(s2!, 'time.overlaps'),
+        number(e2!, 'time.overlaps'),
+      ]
       const bad = z3.Or(unsafe(a), unsafe(b), unsafe(c), unsafe(d))
       return strict('bool', [s1!, e1!, s2!, e2!], z3.And(a.lt(d), c.lt(b)), bad)
     },

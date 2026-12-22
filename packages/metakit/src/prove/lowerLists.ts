@@ -346,7 +346,7 @@ export const lowerListFold = (
   rows: Extract<Node.Node, { readonly _tag: 'Rows' }>,
   list: Node.Node,
 ): Term => {
-  const { z3, holds, never, number, aligned, unsafe } = ctx
+  const { z3, holds, never, number, unsafe } = ctx
   const fold = rows.fold.id
   if (!unrolled.has(fold)) throw unsupported(`the fold rows.${fold}`)
   const source = lower(list)
@@ -405,8 +405,7 @@ export const lowerListFold = (
         let total: ZArith = z3.Int.val(0)
         const elementUnsafe: Array<ZBool> = []
         for (const { passes, term } of read) {
-          const value = number(term)
-          if (!z3.isInt(value)) throw unsupported('rows.sum of values that may be fractions')
+          const value = number(term, 'rows.sum')
           const active = z3.And(passes, z3.Not(term.isNull))
           elementUnsafe.push(z3.And(active, unsafe(value)))
           total = total.add(z3.If(active, value, z3.Int.val(0)))
@@ -426,9 +425,9 @@ export const lowerListFold = (
         let found: ZBool = never
         for (const { passes, term } of read) {
           const counted = z3.And(passes, z3.Not(term.isNull), z3.Not(term.refused))
-          const [value, prior] = aligned(number(term), best)
-          const better = fold === 'min' ? value.lt(prior) : value.gt(prior)
-          best = z3.If(z3.And(counted, z3.Or(z3.Not(found), better)), value, prior) as ZArith
+          const value = number(term, `rows.${fold}`)
+          const better = fold === 'min' ? value.lt(best) : value.gt(best)
+          best = z3.If(z3.And(counted, z3.Or(z3.Not(found), better)), value, best) as ZArith
           found = z3.Or(found, counted)
         }
         const refused = z3.Or(

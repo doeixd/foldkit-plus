@@ -675,6 +675,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a claim`s cases are counted for each of its parts (`comparedCases.ts`), and evidence is issued only for a claim so counted: what a check of an operation or a write reports, which no kept answer reads; the pairs reader`s version moved with it',
       },
+      {
+        version: '+prove@9 1',
+        hash: '1f883c3a27b05438fc67ef102906f00e9e8c379533f7057991385baff3859b18',
+        unchanged:
+          'the solver refuses a number that may hold a fraction in one place and names the operator: only the reason of an `Unknown`, which is never kept, changed',
+      },
     ],
   },
   {

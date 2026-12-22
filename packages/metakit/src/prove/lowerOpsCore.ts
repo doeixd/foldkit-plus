@@ -87,7 +87,7 @@ export const coreRows = (ctx: LowerCtx) => {
         const result = a!.value.neg()
         return strict('num', [a!], result, z3.Or(unsafeFp(result), result.isNaN(), result.isInf()))
       }
-      const result = number(a!).neg()
+      const result = number(a!, 'num.neg').neg()
       return strict('num', [a!], result, unsafe(result))
     },
   })

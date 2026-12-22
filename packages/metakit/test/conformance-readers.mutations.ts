@@ -17,8 +17,8 @@ export default [
   edit(
     'the solver reads a negation as its operand',
     'prove/lowerOpsCore',
-    'const result = number(a!).neg()',
-    'const result = number(a!)',
+    "const result = number(a!, 'num.neg').neg()",
+    "const result = number(a!, 'num.neg')",
   ),
   edit(
     'a known null first operand decides null.coalesce',

@@ -44,9 +44,17 @@ export const baseContext = (z3: Z3, solver: Solver<'metakit'>, shape: Shape) => 
     if (z3.isBool(term.value) && term.kind !== 'num' && term.kind !== 'text') return term.value
     throw unsupported(`expected a boolean, got ${term.kind}`)
   }
-  const number = (term: Term): ZArith => {
-    if (z3.isArith(term.value) && (term.kind === 'num' || term.kind === 'null')) return term.value
-    throw unsupported(`expected a number, got ${term.kind}`)
+  /**
+   * The integer `term` is, for `reader`, which is read over integers alone. A
+   * number whose Schema admits a fraction is a Float64 and is refused here, so
+   * no reader asks again.
+   */
+  const number = (term: Term, reader: string): ZArith => {
+    if (term.kind !== 'num' && term.kind !== 'null') {
+      throw unsupported(`${reader} expected a number, got ${term.kind}`)
+    }
+    if (z3.isArith(term.value) && z3.isInt(term.value)) return term.value
+    throw unsupported(`${reader} of a number that may hold a fraction`)
   }
   const expr = (value: unknown): ZExpr => {
     if (z3.isBool(value) || z3.isArith(value) || z3.isFP(value) || z3.isArray(value)) {
@@ -54,7 +62,7 @@ export const baseContext = (z3: Z3, solver: Solver<'metakit'>, shape: Shape) => 
     }
     throw unsupported('a term of no solver sort')
   }
-  /** Two numbers in one sort: an integer beside a fraction is read as a real, which loses nothing. */
+  /** Two values in one sort: a term of no known sort is a Real, and an integer beside it is read as one. */
   const aligned = (a: ZArith, b: ZArith): readonly [ZArith, ZArith] => {
     if (z3.isInt(a) && z3.isReal(b)) return [z3.ToReal(a), b]
     if (z3.isReal(a) && z3.isInt(b)) return [a, z3.ToReal(b)]

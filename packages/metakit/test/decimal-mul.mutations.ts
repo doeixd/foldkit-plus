@@ -195,10 +195,11 @@ export default [
     unit,
   ),
   mutation(
+    // The one place that hands an operator an integer (`number`): no operator asks again.
     'the solver reads a fraction as an integer',
-    '../src/prove/lowerOpsNum.ts',
-    "if (!z3.isInt(left) || !z3.isInt(right)) {\n        throw unsupported('num.mulScaled of an operand the solver does not read as an integer')",
-    "if (false) {\n        throw unsupported('num.mulScaled of an operand the solver does not read as an integer')",
+    '../src/prove/lowerContext.ts',
+    'if (z3.isArith(term.value) && z3.isInt(term.value)) return term.value',
+    'return term.value',
     unit,
   ),
   // Aggregates

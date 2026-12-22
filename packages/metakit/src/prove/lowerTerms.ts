@@ -197,7 +197,7 @@ export const termContext = (base: BaseContext) => {
         const [x, y] = fpPair(a!.value, b!.value)
         return strict('bool', [a!, b!], applyFp(x, y))
       }
-      return strict('bool', [a!, b!], apply(...aligned(number(a!), number(b!))))
+      return strict('bool', [a!, b!], apply(number(a!, 'a comparison'), number(b!, 'a comparison')))
     }
   // IEEE-754 arithmetic shares JavaScript's operand limit. An out-of-range
   // result is refused when it is an integer, whatever the operands were
@@ -232,7 +232,7 @@ export const termContext = (base: BaseContext) => {
           kind: 'num',
         }
       }
-      const [x, y] = aligned(number(a!), number(b!))
+      const [x, y] = [number(a!, 'arithmetic'), number(b!, 'arithmetic')]
       const result = apply(x, y)
       return strict('num', [a!, b!], result, z3.Or(unsafe(x), unsafe(y), unsafe(result)))
     }
