@@ -14,7 +14,8 @@ const graphTests = ['packages/metakit/test/import-graph.test.ts']
 const closureTests = ['packages/metakit/test/entry-closures.test.ts']
 
 const injectingSrc = (target: string, extra: string) =>
-  `const text = source.text + (file === '${target}' ? ${JSON.stringify(extra)} : '')`
+  `for (const [file, source] of loadSources()) {
+    const text = source + (file === '${target}' ? ${JSON.stringify(extra)} : '')`
 
 export default [
   {
@@ -22,8 +23,8 @@ export default [
     edits: [
       {
         file: './import-graph.test.ts',
-        find: '    const text = source.text',
-        replace: `    ${injectingSrc('temporalBfs.ts', "\nconst _leaked = () => import('tla')\n")}`,
+        find: '  for (const [file, text] of loadSources()) {',
+        replace: `  ${injectingSrc('temporalBfs.ts', "\nconst _leaked = () => import('tla')\n")}`,
       },
     ],
     tests: graphTests,
@@ -33,8 +34,8 @@ export default [
     edits: [
       {
         file: './import-graph.test.ts',
-        find: '    const text = source.text',
-        replace: `    ${injectingSrc('temporalBfs.ts', "\nimport * as _t from 'tla/subpath'\n")}`,
+        find: '  for (const [file, text] of loadSources()) {',
+        replace: `  ${injectingSrc('temporalBfs.ts', "\nimport * as _t from 'tla/subpath'\n")}`,
       },
     ],
     tests: graphTests,
@@ -44,8 +45,8 @@ export default [
     edits: [
       {
         file: './import-graph.test.ts',
-        find: '    const text = source.text',
-        replace: `    ${injectingSrc('temporalBfs.ts', "\nimport { machineToTla } from '../test/support/machineToTla.js'\n")}`,
+        find: '  for (const [file, text] of loadSources()) {',
+        replace: `  ${injectingSrc('temporalBfs.ts', "\nimport { machineToTla } from '../test/support/machineToTla.js'\n")}`,
       },
     ],
     tests: graphTests,

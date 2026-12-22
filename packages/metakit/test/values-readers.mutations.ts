@@ -8,15 +8,34 @@
  * plugin never sees, so each mutation edits the test's own read of one source
  * file (as `operator-facts.mutations.ts` does), or the list of roles.
  */
+import { readFileSync } from 'node:fs'
+
 const tests = ['packages/metakit/test/import-graph.test.ts']
-const find =
-  '[file, ts.createSourceFile(file, read(file, srcDir), ts.ScriptTarget.Latest)] as const,'
+const find = 'isModule(file) ? [[file, read(file, srcDir)] as const] : []'
 const reading = (edit: string, target: string) =>
-  `[file, ts.createSourceFile(file, file === '${target}' ? ${edit} : read(file, srcDir), ts.ScriptTarget.Latest)] as const,`
+  `isModule(file) ? [[file, file === '${target}' ? ${edit} : read(file, srcDir)] as const] : []`
 const appending = (appended: string, target: string) =>
   reading(`read(file, srcDir) + ${JSON.stringify(appended)}`, target)
 
+// Read off the debt list itself, so the mutation takes out an edge that is listed today.
+const listed = /const debt\b[^]*?'([^']+) → ([^']+)':/.exec(
+  readFileSync(new URL('./support/valuesAndReaders.ts', import.meta.url), 'utf8'),
+)
+if (listed === null) throw new Error('the debt list is empty: remove the mutation of a listed edge')
+const [, from = '', to = ''] = listed
+
 export default [
+  {
+    name: 'a module is read up to its first import, not its last',
+    edits: [
+      {
+        file: './support/importGraph.ts',
+        find: 'end = found.index + found[0].length',
+        replace: 'end ||= found.index + found[0].length',
+      },
+    ],
+    tests,
+  },
   {
     name: 'a transition’s shape hashes',
     edits: [
@@ -68,8 +87,8 @@ export default [
         file: './support/importGraph.ts',
         find,
         replace: reading(
-          `read(file, srcDir).replace("from './ops/eval.js'", "from './ops/core.js'")`,
-          'aggregates.ts',
+          `read(file, srcDir).replace("from './${to.replace('.ts', '.js')}'", "from './plain.js'")`,
+          from,
         ),
       },
     ],

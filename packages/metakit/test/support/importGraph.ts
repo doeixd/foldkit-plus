@@ -44,40 +44,48 @@ const isTypeOnlyExport = (node: ts.ExportDeclaration): boolean => {
   )
 }
 
-// Parsed once per test file: every caller reads the same tree, and parsing it is most of the time.
-let parsed: ReadonlyMap<string, ts.SourceFile> | undefined
+// Read once per test file: every caller reads the same tree.
+let texts: ReadonlyMap<string, string> | undefined
 
-/** Every `.ts` file under `src` (by its path under `src`), parsed once per run. */
-export const loadSources = (): ReadonlyMap<string, ts.SourceFile> =>
-  (parsed ??= new Map(
+/** The text of every module under `src`, by its path there, read once per run. */
+export const loadSources = (): ReadonlyMap<string, string> =>
+  (texts ??= new Map(
     readdirSync(srcDir, { recursive: true, encoding: 'utf8' }).flatMap(path => {
       const file = path.replaceAll('\\', '/')
-      if (!file.endsWith('.ts') || file.endsWith('.d.ts')) return []
-      return [
-        [file, ts.createSourceFile(file, read(file, srcDir), ts.ScriptTarget.Latest)] as const,
-      ]
+      return isModule(file) ? [[file, read(file, srcDir)] as const] : []
     }),
   ))
 
-/** The `.ts` modules among `texts` (path under `src` to text), parsed. */
-export const parseSources = (
-  texts: ReadonlyMap<string, string>,
-): ReadonlyMap<string, ts.SourceFile> =>
-  new Map(
-    [...texts].flatMap(([file, text]) =>
-      file.endsWith('.ts') && !file.endsWith('.d.ts')
-        ? [[file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest)] as const]
-        : [],
-    ),
-  )
+const isModule = (file: string): boolean => file.endsWith('.ts') && !file.endsWith('.d.ts')
 
-const graphs = new WeakMap<ReadonlyMap<string, ts.SourceFile>, Map<string, string[]>>()
+export const parse = (file: string, text: string): ts.SourceFile =>
+  ts.createSourceFile(file, text, ts.ScriptTarget.Latest)
+
+/** Whitespace and comments, which may stand between any two words of an import. */
+const gap = String.raw`(?:\s|/\*[^]*?\*/|//.*)*`
+const dynamicImport = new RegExp(String.raw`\bimport${gap}\(`)
+const specifier = new RegExp(String.raw`\b(?:from|import)${gap}(?:'[^'\n]*'|"[^"\n]*")`, 'g')
 
 /**
- * The value-import graph of `sources`: each module and the modules it imports at run time.
- * Built once per `sources` and shared by every caller, so no caller changes it.
+ * `text` up to its last import: no edge is written after it, and parsing the
+ * code there is most of what a graph costs. A match in a comment or a string
+ * only keeps more of the text. A dynamic import may stand anywhere and take
+ * any expression, so a text that has one is kept whole.
  */
-export const buildGraph = (sources: ReadonlyMap<string, ts.SourceFile>): Map<string, string[]> => {
+const importing = (text: string): string => {
+  if (dynamicImport.test(text)) return text
+  let end = 0
+  for (const found of text.matchAll(specifier)) end = found.index + found[0].length
+  return text.slice(0, end)
+}
+
+const graphs = new WeakMap<ReadonlyMap<string, string>, Map<string, string[]>>()
+
+/**
+ * The value-import graph of `sources` (each file's text): each module and the modules it imports
+ * at run time. Built once per `sources` and shared by every caller, so no caller changes it.
+ */
+export const buildGraph = (sources: ReadonlyMap<string, string>): Map<string, string[]> => {
   const known = graphs.get(sources)
   if (known !== undefined) return known
   const built = graphOf(sources)
@@ -85,7 +93,7 @@ export const buildGraph = (sources: ReadonlyMap<string, ts.SourceFile>): Map<str
   return built
 }
 
-const graphOf = (sources: ReadonlyMap<string, ts.SourceFile>): Map<string, string[]> => {
+const graphOf = (sources: ReadonlyMap<string, string>): Map<string, string[]> => {
   const resolve = (importer: string, specifier: string): string | undefined => {
     if (!specifier.startsWith('.')) return entries.get(specifier)
     const target = posix.join(posix.dirname(importer), specifier).replace(/\.js$/, '.ts')
@@ -95,7 +103,8 @@ const graphOf = (sources: ReadonlyMap<string, ts.SourceFile>): Map<string, strin
   }
 
   const graph = new Map<string, string[]>()
-  for (const [file, source] of sources) {
+  for (const [file, text] of sources) {
+    if (!isModule(file)) continue
     const targets = new Set<string>()
     const addEdge = (specifier: string) => {
       const target = resolve(file, specifier)
@@ -125,7 +134,7 @@ const graphOf = (sources: ReadonlyMap<string, ts.SourceFile>): Map<string, strin
       }
       ts.forEachChild(node, visit)
     }
-    visit(source)
+    visit(parse(file, importing(text)))
     graph.set(file, [...targets].sort())
   }
   return graph

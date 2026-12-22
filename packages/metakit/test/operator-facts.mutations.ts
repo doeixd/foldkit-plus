@@ -10,10 +10,9 @@
  * import to one source file: it proves the test reports the edge.
  */
 const tests = ['packages/metakit/test/import-graph.test.ts']
-const find =
-  '[file, ts.createSourceFile(file, read(file, srcDir), ts.ScriptTarget.Latest)] as const,'
+const find = 'isModule(file) ? [[file, read(file, srcDir)] as const] : []'
 const reading = (appended: string, target: string) =>
-  `[file, ts.createSourceFile(file, read(file, srcDir) + (file === '${target}' ? ${JSON.stringify(appended)} : ''), ts.ScriptTarget.Latest)] as const,`
+  `isModule(file) ? [[file, read(file, srcDir) + (file === '${target}' ? ${JSON.stringify(appended)} : '')] as const] : []`
 
 export default [
   {

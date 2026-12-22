@@ -1,5 +1,18 @@
 /** `pnpm mutate packages/metakit/test/version-keys.mutations.ts` */
+import { readFileSync } from 'node:fs'
+
 const tests = ['packages/metakit/test/version-keys.test.ts']
+
+// Read off the table itself: only a row's last record is compared, and records are appended.
+const [, row = ''] = readFileSync(
+  new URL('./version-keys.table.ts', import.meta.url),
+  'utf8',
+).split("id: 'evaluation',")
+const recorded = row
+  .split("id: '")[0]!
+  .match(/[0-9a-f]{64}/g)
+  ?.at(-1)
+if (recorded === undefined) throw new Error('the evaluation row holds no record')
 
 export default [
   {
@@ -7,9 +20,8 @@ export default [
     edits: [
       {
         file: './version-keys.table.ts',
-        find: "{ version: '3', hash: '05e2eeff3ac66fc3dc04045c02488272ed5b5f2bc42f13138e171920b3a049a7' }",
-        replace:
-          "{ version: '3', hash: 'f5e2eeff3ac66fc3dc04045c02488272ed5b5f2bc42f13138e171920b3a049a7' }",
+        find: recorded,
+        replace: `${recorded.startsWith('0') ? '1' : '0'}${recorded.slice(1)}`,
       },
     ],
     tests,
@@ -96,8 +108,8 @@ export default [
     edits: [
       {
         file: './support/versionKeys.ts',
-        find: "if (char === '/' && next === '/') {",
-        replace: 'if (false) {',
+        find: "if (part.startsWith('//')) return ''",
+        replace: "if (false) return ''",
       },
     ],
     tests,

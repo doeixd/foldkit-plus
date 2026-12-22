@@ -8,7 +8,7 @@
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
-import { buildGraph, parseSources, reachableFrom } from './importGraph.js'
+import { buildGraph, reachableFrom } from './importGraph.js'
 
 /** One recorded state of a version: the version, and the hash of its code when it was recorded. */
 export interface VersionRecord {
@@ -97,6 +97,10 @@ export const readSource = (file: string): string => {
   return text
 }
 
+/** A comment to its end, or a quoted or template text to its closing quote. */
+const commentsAndQuoted =
+  /\/\/[^\n]*|\/\*[^]*?(?:\*\/|$)|'(?:[^'\\]|\\[^])*'?|"(?:[^"\\]|\\[^])*"?|`(?:[^`\\]|\\[^])*`?/g
+
 /**
  * `text` without its comments, with each run of whitespace as one space.
  * Quoted and template text is kept as it is, so a `//` inside one is not a
@@ -104,33 +108,15 @@ export const readSource = (file: string): string => {
  * inside one past a quote may be missed, never that code is dropped.
  */
 export const codeOf = (text: string): string => {
-  let out = ''
-  let at = 0
-  while (at < text.length) {
-    const char = text[at]!
-    const next = text[at + 1]
-    if (char === '/' && next === '/') {
-      const end = text.indexOf('\n', at)
-      at = end === -1 ? text.length : end
-    } else if (char === '/' && next === '*') {
-      const end = text.indexOf('*/', at + 2)
-      at = end === -1 ? text.length : end + 2
-      out += ' '
-    } else if (char === "'" || char === '"' || char === '`') {
-      let end = at + 1
-      while (end < text.length && text[end] !== char) end += text[end] === '\\' ? 2 : 1
-      out += text.slice(at, end + 1)
-      at = end + 1
-    } else {
-      out += char
-      at += 1
-    }
-  }
-  return out.replace(/\s+/g, ' ').trim()
+  const code = text.replace(commentsAndQuoted, part => {
+    if (part.startsWith('//')) return ''
+    return part.startsWith('/*') ? ' ' : part
+  })
+  return code.replace(/\s+/g, ' ').trim()
 }
 
 let graph: Map<string, string[]> | undefined
-const importGraph = () => (graph ??= buildGraph(parseSources(indexTree())))
+const importGraph = () => (graph ??= buildGraph(indexTree()))
 
 /** The modules a version's code is: its files, every module of its folders, and the import closure of its roots minus what the versions it rests on stand for. */
 export const modulesOf = (

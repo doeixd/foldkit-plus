@@ -1,6 +1,6 @@
 import ts from 'typescript-6'
 import { expect, test } from 'vitest'
-import { buildGraph, entries, loadSources, reachableFrom } from './support/importGraph.js'
+import { buildGraph, entries, loadSources, parse, reachableFrom } from './support/importGraph.js'
 import { debt, roles, type Role } from './support/valuesAndReaders.js'
 
 const sccContaining = (
@@ -173,7 +173,9 @@ test('every module has a role, and no value imports a reader outside the debt li
   )
   const declaring = [...sources]
     .filter(([file]) => declared.get(file) === 'entry')
-    .filter(([, source]) => source.statements.some(statement => !declaresNothing(statement)))
+    .filter(([file, text]) =>
+      parse(file, text).statements.some(statement => !declaresNothing(statement)),
+    )
     .map(([file]) => file)
   expect(declaring, 'An entry declares nothing of its own').toEqual([])
 
@@ -226,11 +228,10 @@ const collectSpecifiers = (source: ts.SourceFile): ReadonlyArray<string> => {
 
 test('no MetaKit source module imports tla, tla/*, or machineToTla (static or dynamic)', () => {
   const offenders: Array<string> = []
-  for (const [file, source] of loadSources()) {
-    const text = source.text
-    const parsed =
-      text === source.text ? source : ts.createSourceFile(file, text, ts.ScriptTarget.ESNext, true)
-    for (const spec of collectSpecifiers(parsed)) {
+  for (const [file, text] of loadSources()) {
+    // A file that does not write the name imports nothing of it.
+    if (!/tla/i.test(text)) continue
+    for (const spec of collectSpecifiers(parse(file, text))) {
       if (bannedTlaSpecifier.test(spec)) offenders.push(`${file} -> ${spec}`)
     }
   }
