@@ -721,6 +721,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'which index signatures a key falls under is asked of one leaf (indexSignatures.ts, #939), by the same call of Effect the walk and the copy made before; no encoding, verdict or proof key reads it',
       },
+      {
+        version: '+prove@9 1',
+        hash: '15a78396ca41f6e793fb808f8bc5db9bb8f95cf81e2a5e28c90ed048ec8fadf1',
+        unchanged:
+          'the way in refuses what JSON cannot write (undefined, NaN, a hidden field, a hole); the JSON text a kept answer is read from has none of them',
+      },
     ],
   },
   {

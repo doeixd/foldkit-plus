@@ -23,7 +23,7 @@
 
 ## Part (b): one way in
 
-`takeWire` (`packages/metakit/src/wireTake.ts`) copies outside data once: plain data alone, within limits, a format's version read first. A decoder opens the copy with `openTaken`, and only `takeWire` can make one: the copy sits in a private field. `bundleCheck.ts` holds what makes a bundle one with no Schema of the receiver's; `decodeBundle`, the encoder and the JavaScript host ask it. `test/wire-ingress.test.ts` runs one list of decoders against one list of hostile inputs, and fails for a module that decodes and is in neither of its lists.
+`takeWire` (`packages/metakit/src/wireTake.ts`) copies outside data once: plain data alone, within limits, a format's version read first. A decoder opens the copy with `openTaken`, and only `takeWire` can make one: the copy sits in a private field. It leaves nothing out: `undefined`, a number that is not finite, a field under a symbol, a hidden one, a hole, or a field of a list's own refuses the value. `bundleCheck.ts` holds what makes a bundle one with no Schema of the receiver's; `decodeBundle`, the encoder and the JavaScript host ask it. `test/wire-ingress.test.ts` runs one list of decoders against one list of hostile inputs, and fails for a module that decodes and is in neither of its lists.
 
 A key written twice in JSON text is the last one, as `JSON.parse` reads it. A lone surrogate in a value passes, and its Schema decides; in a name that is compared or hashed as it is written (a call's id, a batch's identity, a bundle's paths, labels, targets and emitted names, a manifest's names) it is refused.
 

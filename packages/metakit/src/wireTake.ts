@@ -1,13 +1,16 @@
 /**
  * The one way outside data enters the package: `takeWire` copies it once, and
  * a decoder reads the copy, never what the caller holds. The copy is plain
- * data alone (null, booleans, numbers, text, lists and records of their own
- * enumerable text keys; a record's field may hold `undefined`, which its
- * Schema judges), within the limits the caller states, so a getter that
- * answers differently twice, a proxy or a value that holds itself cannot pass
- * a check with one value and be decoded as another. A `Taken` is made here
- * alone and holds its copy in a private field, which `openTaken` alone reads
- * and no other object has, so a decoder cannot be handed live data as one.
+ * data alone, what JSON can write (null, booleans, finite numbers, text, lists
+ * and records of their own enumerable text keys), within the limits the caller
+ * states. What a value holds besides (`undefined`, a field under a symbol, a
+ * hidden one, one of a list's own) refuses it and is never left out: a program
+ * that gives one to a decoder has given a value where its encoded form
+ * belongs. So a getter that answers differently
+ * twice, a proxy or a value that holds itself cannot pass a check with one
+ * value and be decoded as another. A `Taken` is made here alone and holds its
+ * copy in a private field, which `openTaken` alone reads and no other object
+ * has, so a decoder cannot be handed live data as one.
  *
  * Text is copied as it is, a lone surrogate included: whether one is a value is
  * its Schema's question. A key written twice in JSON text is the last one, as
@@ -90,10 +93,11 @@ export const takeWire = (
   const copy = (value: unknown, depth: number): readonly [unknown, number] => {
     count(1)
     if (typeof value === 'string') bound('maxString', value.length)
-    if (typeof value === 'function' || typeof value === 'symbol' || typeof value === 'bigint') {
-      refuse({ kind: 'non-plain' })
+    if (value === null || typeof value === 'string' || typeof value === 'boolean') {
+      return [value, -1]
     }
-    if (value === null || typeof value !== 'object') return [value, -1]
+    if (typeof value === 'number' && Number.isFinite(value)) return [value, -1]
+    if (typeof value !== 'object') return refuse({ kind: 'non-plain' })
     if (active.has(value)) refuse({ kind: 'cyclic' })
     const before = known.get(value)
     bound('maxDepth', depth + (before?.height ?? 0))
@@ -123,10 +127,14 @@ export const takeWire = (
         return refuse({ kind: 'unreadable' })
       }
       bound('maxValues', values + size)
+      // Its elements and its length; one more or less is a field of its own or a hole.
+      if (Reflect.ownKeys(value).length !== size + 1) refuse({ kind: 'non-plain' })
       out = []
       for (let i = 0; i < size; i++) put(i, value[i])
     } else {
       if (!isPlainObject(value)) refuse({ kind: 'non-plain' })
+      const keys = Object.keys(value)
+      if (Reflect.ownKeys(value).length !== keys.length) refuse({ kind: 'non-plain' })
       out = {}
       const read = depth === from ? first : undefined
       const field = (key: string): void => {
@@ -135,7 +143,7 @@ export const takeWire = (
       }
       // A field read already counts and stands, whatever the object now says of it.
       if (read !== undefined) field(read.key)
-      for (const key of Object.keys(value)) if (key !== read?.key) field(key)
+      for (const key of keys) if (key !== read?.key) field(key)
     }
     active.delete(value)
     known.set(value, { value: out, values: values - start, height })

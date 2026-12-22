@@ -36,11 +36,40 @@ export default [
     "bound('maxValues', (values += more))",
     "bound('maxValues', (values += more) - 1)",
   ),
-  broken('a function is a value', 'wireTake', "typeof value === 'function' || ", ''),
+  broken(
+    'a function is a value',
+    'wireTake',
+    "    if (typeof value !== 'object') return refuse(",
+    "    if (typeof value === 'function') return [value, -1]\n    if (typeof value !== 'object') return refuse(",
+  ),
   broken(
     'a list of a subclass is a list',
     'wireTake',
     "      if (Object.getPrototypeOf(value) !== Array.prototype) refuse({ kind: 'non-plain' })\n",
+    '',
+  ),
+  broken(
+    'a number JSON cannot write is taken',
+    'wireTake',
+    "typeof value === 'number' && Number.isFinite(value)",
+    "typeof value === 'number'",
+  ),
+  broken(
+    'undefined is taken',
+    'wireTake',
+    "    if (value === null || typeof value === 'string'",
+    "    if (value === null || value === undefined || typeof value === 'string'",
+  ),
+  broken(
+    'a field a list has besides its elements is dropped',
+    'wireTake',
+    "      if (Reflect.ownKeys(value).length !== size + 1) refuse({ kind: 'non-plain' })\n",
+    '',
+  ),
+  broken(
+    'a field under a symbol, or a hidden one, is dropped',
+    'wireTake',
+    "      if (Reflect.ownKeys(value).length !== keys.length) refuse({ kind: 'non-plain' })\n",
     '',
   ),
   broken(

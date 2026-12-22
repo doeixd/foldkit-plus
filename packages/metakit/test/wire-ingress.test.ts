@@ -431,6 +431,12 @@ const LIVE: Readonly<Record<string, () => unknown>> = {
     })(),
   'a list of a subclass': () => new (class Held extends Array<unknown> {})(),
   'a date': () => new Date(0),
+  'nothing, as undefined': () => undefined,
+  'a number JSON cannot write': () => Number.NaN,
+  'a record with a field under a symbol': () => ({ [Symbol('s')]: 1 }),
+  'a record with a hidden field': () => Object.defineProperty({}, 'hidden', { value: 1 }),
+  'a list with a field of its own': () => Object.assign([], { extra: 1 }),
+  'a list with a hole': () => new Array<unknown>(1),
 }
 
 const values = Object.entries(DECODERS).filter(([, { takes }]) => takes === 'value')
@@ -534,8 +540,8 @@ describe('takeWire', () => {
     expect(take([deep, [deep]])).toEqual({ kind: 'maxDepth', limit: 2, actual: 3 })
   })
 
-  it('takes no function, symbol or bigint, at the root or below it', () => {
-    for (const value of [() => 0, Symbol('a'), 1n]) {
+  it('takes nothing JSON cannot write, at the root or below it', () => {
+    for (const value of [() => 0, Symbol('a'), 1n, undefined, Number.NaN, Infinity]) {
       expect(take(value)).toEqual({ kind: 'non-plain' })
       expect(take([value])).toEqual({ kind: 'non-plain' })
     }
