@@ -9,7 +9,7 @@ export {
 export { isPortableValue, isSafeNumber } from './ops/admitted.js'
 export { cannotRefuse, isPortableRead, isSafeRead, kindOf } from './ops/kind.js'
 export { maxMagnitude as maxAbsOfAst } from './passes/shapeSchema.js'
-export { foreignCallsIn, holdsOpaque } from './nodeReads.js'
+export { foreignCallsIn, foreignRunBy, holdsOpaque } from './nodeReads.js'
 export { formOf } from './pathSchema.js'
 export {
   isFiniteNumber,

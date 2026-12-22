@@ -2,6 +2,7 @@
 import { Option } from 'effect'
 import type { ForeignImplementation } from './build.js'
 import * as Node from './node.js'
+import { foreignCallsIn } from './nodeReads.js'
 import {
   implementationsMeta,
   type Top as OperationTop,
@@ -95,28 +96,5 @@ export const collectNodeOps = (node: Node.Node, out: Set<Node.ForeignOp>): void 
     }
     if (op.claims.retraction !== undefined) visitOp(op.claims.retraction.of)
   }
-  Node.$match(node, {
-    Lit: () => {},
-    Path: () => {},
-    Call: ({ op, args }) => {
-      if (Node.isForeign(op)) visitOp(op)
-      for (const arg of args) collectNodeOps(arg, out)
-    },
-    If: ({ cond, then, otherwise }) => {
-      collectNodeOps(cond, out)
-      collectNodeOps(then, out)
-      collectNodeOps(otherwise, out)
-    },
-    Match: ({ on, cases, otherwise }) => {
-      collectNodeOps(on, out)
-      for (const [, arm] of cases) collectNodeOps(arm, out)
-      if (Option.isSome(otherwise)) collectNodeOps(otherwise.value, out)
-    },
-    Opaque: () => {},
-    Rows: rows => {
-      if (rows.op !== undefined) visitOp(rows.op)
-      collectNodeOps(Node.rowsSource(rows.over), out)
-      for (const body of Node.rowsBody(rows)) collectNodeOps(body, out)
-    },
-  })
+  foreignCallsIn(node).forEach(visitOp)
 }

@@ -69,8 +69,8 @@ export default [
     edits: [
       {
         file: '../src/interpreterPrepare.ts',
-        find: '    if (op.definition === undefined) return\n',
-        replace: '    return\n',
+        find: 'foreignRunBy(root)',
+        replace: 'foreignRunBy(root).filter(op => op.definition !== undefined)',
       },
     ],
     tests,

@@ -39,10 +39,7 @@ const of = (
 const BUILT: Readonly<Record<string, string>> = {
   'graph/resume.ts#holding spreads transition':
     'to move to rebindStateSchema: gives a projected state Schema to assemble, which keeps the sealed admission',
-  'historyRecord.ts#computePins spreads transition': VIEW,
-  'historyRecord.ts#resolveRequiredForeign spreads transition': VIEW,
-  'historyRunner.ts#runner spreads transition': VIEW,
-  'historyWitness.ts#checkIdentity spreads transition': VIEW,
+  'historyRecord.ts#foreignNamesOf spreads transition': VIEW,
   'transitionHash.ts#transitionExecutable spreads transition': VIEW,
   'hostJs.ts#buildTransition writes transition': FRESH,
   'transitionContract.ts#makeContract writes transition': FRESH,

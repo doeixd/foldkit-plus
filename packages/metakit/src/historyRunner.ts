@@ -14,14 +14,15 @@ import { records as recordsSchemaOf } from './machineRecords.js'
 import { isClientArm } from './machineTypes.js'
 import type { ForeignImplementations } from './ops/eval.js'
 import { LowerUnsupportedError, refusal } from './passes/error.js'
-import { transitionFingerprint, transitionParts } from './transitionHash.js'
+import { foreignCallsIn } from './nodeReads.js'
+import { transitionFingerprint } from './transitionHash.js'
 import { isPlainRecord } from './transitionObserveSchema.js'
 import { step as runTransitionStep } from './transitionRun.js'
 import type { Transition } from './transitionShape.js'
 import { Why } from './transitionStep.js'
 import { collectRedactedPaths } from './historyFlow.js'
 import { buildHistoryValueCodec, escapeWireValue, unescapeWireValue } from './historyRedact.js'
-import { collectForeignOps } from './historyRecord.js'
+import { foreignNamesOf } from './historyRecord.js'
 import {
   Foreign,
   RunFailed,
@@ -91,11 +92,7 @@ export const runner: Runner<never> = {
           | Transition<unknown, unknown, unknown, unknown>
           | undefined
         if (arm === undefined) continue
-        const requiredForeign = new Set<string>()
-        for (const part of transitionParts({ ...arm, ensures: Option.none() })) {
-          collectForeignOps(part.node, requiredForeign)
-        }
-        for (const opName of requiredForeign) {
+        for (const opName of foreignNamesOf(arm, foreignCallsIn)) {
           if (foreignImpls === undefined || !Object.hasOwn(foreignImpls, opName)) {
             return yield* refusal(
               'reference',

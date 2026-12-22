@@ -13,6 +13,7 @@ import { PortableArtifact } from './artifactSchema.js'
 import type { Hashable } from './hash.js'
 import { records as recordsSchemaOf } from './machineRecords.js'
 import * as Node from './node.js'
+import { foreignCallsIn, holdsOpaque } from './nodeReads.js'
 import type { Expr } from './path.js'
 import { collectRedactedPaths, nodeReadsRedacted } from './redactedFlow.js'
 import type { Transition } from './transitionShape.js'
@@ -104,23 +105,7 @@ export const validateJsonLimits = (
 
 /** Check whether an expression uses core operators only (no foreign ops, no Opaque nodes). */
 export const hasOnlyCoreOps = (node: Node.Node): boolean =>
-  Node.$match(node, {
-    Lit: () => true,
-    Path: () => true,
-    Call: ({ op, args }) => !Node.isForeign(op) && args.every(hasOnlyCoreOps),
-    If: ({ cond, then, otherwise }) =>
-      hasOnlyCoreOps(cond) && hasOnlyCoreOps(then) && hasOnlyCoreOps(otherwise),
-    Match: ({ on, cases, otherwise }) =>
-      hasOnlyCoreOps(on) &&
-      cases.every(([, b]) => hasOnlyCoreOps(b)) &&
-      Option.match(otherwise, { onNone: () => true, onSome: hasOnlyCoreOps }),
-    Opaque: () => false,
-    Rows: ({ over, where, value, set }) =>
-      hasOnlyCoreOps(Node.rowsSource(over)) &&
-      Option.match(where, { onNone: () => true, onSome: hasOnlyCoreOps }) &&
-      Option.match(value, { onNone: () => true, onSome: hasOnlyCoreOps }) &&
-      set.every(([, e]) => hasOnlyCoreOps(e)),
-  })
+  !holdsOpaque(node) && foreignCallsIn(node).length === 0
 
 interface ArmCodecs {
   readonly input: Schema.Codec<unknown, unknown>

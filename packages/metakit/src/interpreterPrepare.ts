@@ -6,6 +6,7 @@ import type * as Expr from './expr.js'
 import { Interpreter } from './interpreterBackend.js'
 import { readiness } from './languageReadiness.js'
 import * as Node from './node.js'
+import { foreignRunBy } from './nodeReads.js'
 import { hasNul } from './portable.js'
 import {
   applyCallOp,
@@ -123,50 +124,9 @@ const compileNode = (
   return { fn: visit(root), hybrid }
 }
 
-/**
- * The foreign operations evaluating `root` can run: those it calls and, through
- * a derived operation's definition, those that definition calls. An answer
- * depends on each one's implementation, so an evidence key names them all.
- */
-const foreignRun = (root: Node.Node): ReadonlyArray<string> => {
-  const found = new Set<string>()
-  const operation = (op: Node.ForeignOp): void => {
-    const key = Node.foreignName(op)
-    if (found.has(key)) return
-    found.add(key)
-    if (op.definition === undefined) return
-    const { body, where, obligations, ensures } = op.definition
-    for (const node of [body, ...where, ...ensures]) visit(node)
-    for (const obligation of obligations) {
-      visit(obligation.expr)
-      if (Option.isSome(obligation.when)) visit(obligation.when.value)
-      obligation.ensures.forEach(visit)
-    }
-  }
-  const visit = (node: Node.Node): void =>
-    Node.$match(node, {
-      Lit: () => {},
-      Path: () => {},
-      Opaque: () => {},
-      Call: ({ op, args }) => {
-        if (Node.isForeign(op)) operation(op)
-        args.forEach(visit)
-      },
-      If: ({ cond, then: t, otherwise }) => [cond, t, otherwise].forEach(visit),
-      Match: ({ on, cases, otherwise }) => {
-        visit(on)
-        for (const [, arm] of cases) visit(arm)
-        if (Option.isSome(otherwise)) visit(otherwise.value)
-      },
-      Rows: rows => {
-        if (rows.op !== undefined) operation(rows.op)
-        visit(Node.rowsSource(rows.over))
-        Node.rowsBody(rows).forEach(visit)
-      },
-    })
-  visit(root)
-  return [...found].sort()
-}
+/** The names of the operations an answer of `root` depends on the implementation of, for an evidence key. */
+const foreignRun = (root: Node.Node): ReadonlyArray<string> =>
+  [...new Set(foreignRunBy(root).map(Node.foreignName))].sort()
 
 /**
  * Prepare `expr` into a preplanned, CSP-safe closure tree bound to the current

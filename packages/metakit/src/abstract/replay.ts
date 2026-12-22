@@ -2,6 +2,7 @@ import { Option, Result, type Schema, SchemaAST } from 'effect'
 import { absenceOf } from '../absence.js'
 import { sameAst } from '../migrationAst.js'
 import * as Node from '../node.js'
+import { foreignRunBy } from '../nodeReads.js'
 import { evalNode, evaluateWith } from '../ops/eval.js'
 import { textChecksOf } from '../ops/textChecks.js'
 import * as Path from '../path.js'
@@ -311,26 +312,13 @@ export const outside = (schema: Schema.Top) => {
 const admits = (check: Option.Option<WholeCheck>, value: unknown): boolean =>
   !Option.exists(check, test => Result.isFailure(test(value)))
 
-/** The ids of the custom operations `node` calls that `foreign` holds no implementation of. */
-const unheld = (node: Node.Node, foreign: AbstractState['foreign']): ReadonlySet<string> => {
-  const ids = new Set<string>()
-  const visit = (each: Node.Node): void =>
-    Node.$match(each, {
-      Lit: () => {},
-      Path: () => {},
-      Opaque: () => {},
-      Rows: rows => Node.rowsBody(rows).forEach(visit),
-      If: ({ cond, then, otherwise }) => [cond, then, otherwise].forEach(visit),
-      Match: ({ on, cases, otherwise }) =>
-        [on, ...cases.map(([, arm]) => arm), ...Option.toArray(otherwise)].forEach(visit),
-      Call: ({ op, args }) => {
-        if (Node.isForeign(op) && !Object.hasOwn(foreign, Node.foreignName(op))) ids.add(op.id)
-        args.forEach(visit)
-      },
-    })
-  visit(node)
-  return ids
-}
+/** The ids of the custom operations a run of `node` may call that `foreign` holds no implementation of. */
+const unheld = (node: Node.Node, foreign: AbstractState['foreign']): ReadonlySet<string> =>
+  new Set(
+    foreignRunBy(node)
+      .filter(op => !Object.hasOwn(foreign, Node.foreignName(op)))
+      .map(op => op.id),
+  )
 
 /**
  * Whether `goal` is not true at a value of the domain: false, null or

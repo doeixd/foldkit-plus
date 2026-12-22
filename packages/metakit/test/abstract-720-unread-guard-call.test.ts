@@ -8,7 +8,7 @@
  */
 import { Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Expr, Num, Ord, Transition, Verdict } from '@doeixd/metakit'
+import { Arr, Expr, Num, Ord, Transition, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import * as Operation from '@doeixd/metakit/operation'
 
@@ -50,6 +50,28 @@ describe('the checker names a custom operation its guard calls (#720)', () => {
     expect(reason).toBe(
       'intervals overlap; the guard calls the custom operation "check720.round@1", which the checker reads as a term it knows nothing of',
     )
+  })
+
+  it('names one a reduction combines by, as it names one the guard calls', () => {
+    const joined = Operation.define({
+      id: 'check720.join',
+      version: 1,
+      args: [Schema.Int, Schema.Int],
+      returns: Schema.Int,
+      claims: { commutative: true, associative: true, identity: { value: 0, side: 'both' } },
+    })
+    const Order = Schema.Struct({ qty: Units, lines: Schema.Array(Schema.Int) })
+    const reserve = Transition.make({
+      state: Item,
+      input: Order,
+      when: ({ input }) =>
+        Ord.lte(
+          Arr.reduce(input.lines, joined, line => line),
+          5,
+        ),
+      apply: ({ state, input }) => [Transition.add(state.reserved, input.qty)],
+    })
+    expect(reasonOf(Abstract.checkTransition(Item, reserve))).toContain('"check720.join@1"')
   })
 
   it('names none where the guard calls none', () => {

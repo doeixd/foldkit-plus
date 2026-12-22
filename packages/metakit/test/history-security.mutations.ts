@@ -333,9 +333,7 @@ export default [
         file: '../src/historyWitness.ts',
         find: `    for (const tag of allArmTags) {
       const arm = machine.transitions[tag] as Transition<unknown, unknown, unknown, unknown>
-      for (const part of transitionParts({ ...arm, ensures: Option.none() })) {
-        collectForeignOps(part.node, requiredForeign)
-      }
+      for (const name of foreignNamesOf(arm)) requiredForeign.add(name)
     }`,
         replace: `    for (const _tag of allArmTags) {
       // dropped required foreign ops collection

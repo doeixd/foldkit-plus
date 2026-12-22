@@ -13,6 +13,8 @@ import { isPlainRecord } from './transitionObserveSchema.js'
 import { MAX_WIRE_DEPTH, setOwnSafe } from './historyEscape.js'
 import { DEFAULT_BUDGET, type VerificationRun, type VerifyBudget } from './historyTypes.js'
 
+const CORE_ONLY = 'history expressions may use core operators only (no foreign or opaque terms)'
+
 type Limit = 'steps' | 'evaluations'
 
 /** The `Exceeded` variant of a run. */
@@ -206,9 +208,7 @@ export const makeSnapshotExpr = (
           const op = raw.op as Node.AnyOp
           if (typeof op !== 'object' || op === null) throw new Error('Call.op must be an object')
           if (coreOnly && Node.isForeign(op)) {
-            throw new Error(
-              'history expressions may use core operators only (no foreign or opaque terms)',
-            )
+            throw new Error(CORE_ONLY)
           }
           const rawArgs = copyArrayOnce(raw.args, 'Call.args')
           const args: Array<Node.Node> = []
@@ -235,9 +235,7 @@ export const makeSnapshotExpr = (
           }),
         Opaque: () => {
           if (coreOnly) {
-            throw new Error(
-              'history expressions may use core operators only (no foreign or opaque terms)',
-            )
+            throw new Error(CORE_ONLY)
           }
           const reads = Option.map(readOption<unknown>(raw.reads), r => {
             const list = copyArrayOnce(r, 'Opaque.reads')
@@ -256,7 +254,8 @@ export const makeSnapshotExpr = (
           })
         },
         Rows: () => {
-          const op = raw.op
+          const op = raw.op as Node.ForeignOp | undefined
+          if (coreOnly && op !== undefined) throw new Error(CORE_ONLY)
           return Node.Rows({
             fold: raw.fold as Node.Rows['fold'],
             over: snapshotRowsOver(raw.over, depth + 1, seen, active),
@@ -267,7 +266,7 @@ export const makeSnapshotExpr = (
               snapshotNode(v, depth + 1, seen, active),
             ),
             set: snapshotPairs(raw.set, 'Rows.set', depth, seen, active),
-            ...(op !== undefined ? { op: op as Node.Rows['op'] } : {}),
+            ...(op !== undefined ? { op } : {}),
             binder: raw.binder as Node.Binder,
             ...readLabel(raw),
           })

@@ -17,6 +17,7 @@ import { records as recordsSchemaOf } from './machineRecords.js'
 import { isClientArm } from './machineTypes.js'
 import { memberName } from './member.js'
 import * as Node from './node.js'
+import { foreignRunBy } from './nodeReads.js'
 import type { ForeignImplementations } from './ops/eval.js'
 import * as Path from './path.js'
 import { keyedListOf } from './pathSchema.js'
@@ -286,38 +287,16 @@ export const record = <M extends AnyMachine>(
   })
 }
 
-/** Collect all foreign op `id@version` names referenced in `node`. */
-export const collectForeignOps = (
-  node: Node.Node,
-  out = new Set<string>(),
-): ReadonlySet<string> => {
-  Node.$match(node, {
-    Lit: () => {},
-    Path: () => {},
-    Call: ({ op, args }) => {
-      if (Node.isForeign(op)) out.add(Node.foreignName(op))
-      for (const arg of args) collectForeignOps(arg, out)
-    },
-    If: ({ cond, then, otherwise }) => {
-      collectForeignOps(cond, out)
-      collectForeignOps(then, out)
-      collectForeignOps(otherwise, out)
-    },
-    Match: ({ on, cases, otherwise }) => {
-      collectForeignOps(on, out)
-      for (const [, branch] of cases) collectForeignOps(branch, out)
-      if (Option.isSome(otherwise)) collectForeignOps(otherwise.value, out)
-    },
-    Opaque: () => {},
-    Rows: ({ over, where, value, set }) => {
-      collectForeignOps(Node.rowsSource(over), out)
-      if (Option.isSome(where)) collectForeignOps(where.value, out)
-      if (Option.isSome(value)) collectForeignOps(value.value, out)
-      for (const [, expr] of set) collectForeignOps(expr, out)
-    },
-  })
-  return out
-}
+/** The `id@version` of each foreign operation a step of `arm` may call, by `walk`. Its `ensures` does not run. */
+export const foreignNamesOf = (
+  arm: Transition<unknown, unknown, unknown, unknown>,
+  walk: (node: Node.Node) => ReadonlyArray<Node.ForeignOp> = foreignRunBy,
+): ReadonlySet<string> =>
+  new Set(
+    transitionParts({ ...arm, ensures: Option.none() }).flatMap(({ node }) =>
+      walk(node).map(Node.foreignName),
+    ),
+  )
 
 /** Resolve all required foreign operation identities for `arms`, returning `None` if any is missing. */
 export const resolveRequiredForeign = (
@@ -329,9 +308,7 @@ export const resolveRequiredForeign = (
   for (const tag of arms) {
     if (!Object.hasOwn(machine.transitions, tag)) continue
     const arm = machine.transitions[tag] as Transition<unknown, unknown, unknown, unknown>
-    for (const part of transitionParts({ ...arm, ensures: Option.none() })) {
-      collectForeignOps(part.node, required)
-    }
+    for (const name of foreignNamesOf(arm)) required.add(name)
   }
   const resolved: Record<string, string> = {}
   for (const opName of [...required].sort()) {
@@ -364,9 +341,7 @@ export const computePins = <M extends AnyMachine>(
         Effect.catch(() => Effect.succeed(Option.none<Digest<'transition'>>())),
       )
       setOwnSafe(arms, tag, hashed)
-      for (const part of transitionParts({ ...arm, ensures: Option.none() })) {
-        collectForeignOps(part.node, foreignSet)
-      }
+      for (const name of foreignNamesOf(arm)) foreignSet.add(name)
     }
 
     const foreign: Record<string, Option.Option<string>> = {}

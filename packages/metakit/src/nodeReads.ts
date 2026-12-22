@@ -85,17 +85,47 @@ export const holdsOpaque = (node: Node): boolean =>
     Rows: rows => [rowsSource(rows.over), ...rowsBody(rows)].some(holdsOpaque),
   })
 
-/** Each foreign operation `node` calls, in the order a walk meets them. */
-export const foreignCallsIn = (node: Node): ReadonlyArray<ForeignOp> =>
-  $match(node, {
-    Lit: () => [],
-    Path: () => [],
-    Call: ({ op, args }) => [...(isForeign(op) ? [op] : []), ...args.flatMap(foreignCallsIn)],
-    If: ({ cond, then, otherwise }) => [cond, then, otherwise].flatMap(foreignCallsIn),
-    Match: ({ on, cases, otherwise }) =>
-      [on, ...cases.map(([, branch]) => branch), ...Option.toArray(otherwise)].flatMap(
-        foreignCallsIn,
-      ),
-    Opaque: () => [],
-    Rows: rows => [rowsSource(rows.over), ...rowsBody(rows)].flatMap(foreignCallsIn),
-  })
+/** The foreign operations `root` calls, each once: with `defined`, those a derived one is defined by too. */
+const foreignOps = (root: Node, defined: boolean): ReadonlyArray<ForeignOp> => {
+  const found = new Set<ForeignOp>()
+  const seen = new Set<Node>()
+  const operation = (op: ForeignOp): void => {
+    if (found.has(op)) return
+    found.add(op)
+    if (!defined || op.definition === undefined) return
+    const { body, where, obligations, ensures } = op.definition
+    for (const node of [body, ...where, ...ensures]) visit(node)
+    for (const { expr, when, ensures: ensured } of obligations) {
+      for (const node of [expr, ...Option.toArray(when), ...ensured]) visit(node)
+    }
+  }
+  const visit = (node: Node): void => {
+    if (seen.has(node)) return
+    seen.add(node)
+    $match(node, {
+      Lit: () => {},
+      Path: () => {},
+      Opaque: () => {},
+      Call: ({ op, args }) => {
+        if (isForeign(op)) operation(op)
+        args.forEach(visit)
+      },
+      If: ({ cond, then, otherwise }) => [cond, then, otherwise].forEach(visit),
+      Match: ({ on, cases, otherwise }) =>
+        [on, ...cases.map(([, branch]) => branch), ...Option.toArray(otherwise)].forEach(visit),
+      Rows: rows => {
+        if (rows.op !== undefined) operation(rows.op)
+        visit(rowsSource(rows.over))
+        rowsBody(rows).forEach(visit)
+      },
+    })
+  }
+  visit(root)
+  return [...found]
+}
+
+/** Each foreign operation `node` itself calls, a reduction's included, in the order a walk meets them. */
+export const foreignCallsIn = (node: Node): ReadonlyArray<ForeignOp> => foreignOps(node, false)
+
+/** Each foreign operation a run of `node` may call: its own, and those that define a derived one, which run as they are implemented now. */
+export const foreignRunBy = (node: Node): ReadonlyArray<ForeignOp> => foreignOps(node, true)

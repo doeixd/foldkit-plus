@@ -7,6 +7,7 @@ import { Data, Option, Result, Schema, type SchemaAST } from 'effect'
 import { absenceOf, checkKindOfId } from '../build.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
+import { foreignCallsIn } from '../nodeReads.js'
 import { notOp } from '../ops/bool.js'
 import { isNullOp } from '../ops/optOps.js'
 import * as Path from '../path.js'
@@ -569,34 +570,15 @@ export const resultFit = (
  * reads): to the checker such a call is a term it knows nothing of, so a
  * bound the guard puts through it does not reach the goal.
  */
-const unreadCalls = (guard: Node.Node, options: Expr.ReaderOptions | undefined) => {
-  const names = new Set<string>()
-  const seen = new Set<Node.Node>()
-  const visit = (node: Node.Node): void => {
-    if (seen.has(node)) return
-    seen.add(node)
-    Node.$match(node, {
-      Lit: () => {},
-      Path: () => {},
-      Opaque: () => {},
-      Rows: rows => Node.rowsBody(rows).forEach(visit),
-      If: ({ cond, then, otherwise }) => [cond, then, otherwise].forEach(visit),
-      Match: ({ on, cases, otherwise }) =>
-        [on, ...cases.map(([, arm]) => arm), ...Option.toArray(otherwise)].forEach(visit),
-      Call: ({ op, args }) => {
-        if (
-          Node.isForeign(op) &&
-          !Expr.RewritePolicy.applies(options?.rewritePolicy, op, 'monotone', options?.foreign)
-        ) {
-          names.add(Node.foreignName(op))
-        }
-        args.forEach(visit)
-      },
-    })
-  }
-  visit(guard)
-  return [...names]
-}
+const unreadCalls = (guard: Node.Node, options: Expr.ReaderOptions | undefined) => [
+  ...new Set(
+    foreignCallsIn(guard)
+      .filter(
+        op => !Expr.RewritePolicy.applies(options?.rewritePolicy, op, 'monotone', options?.foreign),
+      )
+      .map(Node.foreignName),
+  ),
+]
 
 /**
  * An `Unknown` that names each custom operation the guard calls and the

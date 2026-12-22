@@ -10,7 +10,7 @@ import { canonical, type Digest, type Hashable } from './hash.js'
 import { keyedListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
 import { schemaFingerprint } from './schemaInterface.js'
-import { transitionFingerprint, transitionParts } from './transitionHash.js'
+import { transitionFingerprint } from './transitionHash.js'
 import { isPlainRecord, type ObservedWrite } from './transitionObserveSchema.js'
 import type { Transition } from './transitionShape.js'
 import { mapOf } from './wholeCheckForms.js'
@@ -26,7 +26,7 @@ import {
   setOwnSafe,
 } from './historyEscape.js'
 import { isRedactedMarker } from './redactedMarker.js'
-import { collectForeignOps } from './historyRecord.js'
+import { foreignNamesOf } from './historyRecord.js'
 import {
   HistoryDecodeError,
   type AnyMachine,
@@ -382,9 +382,7 @@ export const checkIdentity = (
     const requiredForeign = new Set<string>(Object.keys(pins.foreign))
     for (const tag of allArmTags) {
       const arm = machine.transitions[tag] as Transition<unknown, unknown, unknown, unknown>
-      for (const part of transitionParts({ ...arm, ensures: Option.none() })) {
-        collectForeignOps(part.node, requiredForeign)
-      }
+      for (const name of foreignNamesOf(arm)) requiredForeign.add(name)
     }
 
     const foreignDrifts: Array<{

@@ -185,6 +185,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '13',
         hash: '7c74acf523f1f1ec78e9066697da1fb5536f51fa37fbe54ca9380bb544db7989',
       },
+      {
+        version: '13',
+        hash: 'eca95cf9e95cd7e9680ce9ce2d108f949aabb7f24af73011f5d035d752f1e299',
+        unchanged:
+          'the foreign operations a term runs are found by one walk in `nodeReads.ts`: what a term evaluates or reduces to is the same, and only an Unknown, which no kept answer holds, names an operation it did not',
+      },
     ],
   },
   {
@@ -603,6 +609,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'b0edc75cb4067fbfaf3666e22d79bafd6abf80861524bc90709395b8a3f99155',
         unchanged:
           'a keyed list built again from its rows keeps whether it is known whole, and a part-known one of another declaration is refused where it is written; the solver and the checker sample and replay whole lists only, and EVALUATION_VERSION 13 retires every proof kept before (`proofKey`)',
+      },
+      {
+        version: '+prove@9 1',
+        hash: 'f479c31e490dcb0070b9e2cc6dbaeeb00866ba99ecf664dae5179e0d61df520a',
+        unchanged:
+          'the foreign operations a term runs are found by one walk in `nodeReads.ts`: the solver does not ask it, and the replay asks it only to answer Unknown where an operation has no implementation, so no True, the one answer kept, is given or lost',
       },
     ],
   },
@@ -1217,6 +1229,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a keyed list built again from its rows keeps whether it is known whole, and a part-known one of another declaration is refused where it is written: both happen when a write runs in memory, and the statement kept is the same',
       },
+      {
+        version: '2,2,2 4',
+        hash: '7663c66d9f1de930e91f3779576d32eab8da2e1ef4a5bc9f84a9b4154ff09933',
+        unchanged:
+          'the foreign operations a term runs are found by one walk in `nodeReads.ts`: no SQL pass asks it, so every lowering is the same',
+      },
     ],
   },
   {
@@ -1600,6 +1618,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a keyed list built again from its rows keeps whether it is known whole; the write-check pass reads terms and Schemas, which hold no list known in part',
       },
+      {
+        version: '2',
+        hash: '38e12384712319a8845ceea70c95ad199f87e28ae90d3a70b996e6a6c3ebcb5b',
+        unchanged:
+          'the foreign operations a term runs are found by one walk in `nodeReads.ts`: the write-check pass does not ask it, so its output is the same',
+      },
     ],
   },
   {
@@ -1617,6 +1641,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '1675b113dfe157bcfa15b85e606a2ac687fff84db658edcbfe0556bb4f85851b',
         unchanged:
           'what a calibration reports where nothing was compared; the pass a run falls back to and what a run answers are as they were',
+      },
+      {
+        version: "1,1,'1' 1",
+        hash: '550cbe87816b4ab88f08f18d3491d27575a968caad3692915022d2eb7ed6c465',
+        unchanged:
+          'the implementations a step needs come from the one walk in `nodeReads.ts`, which also finds the operation a reduction combines by; a run lacking that one is refused before its first step, and a run that has them all answers as it did',
       },
     ],
   },
@@ -1721,6 +1751,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'c77ed74372d2290350a64d6308c0ad0ac7b78cf8d557d6bf79db6fa2d31bca41',
         unchanged:
           'a marker that is the whole value of a written secret is decoded where it was refused: a history that decoded before decodes alike',
+      },
+      {
+        version: 'metakit-history@1 metakit/history@1 1',
+        hash: '1aaa80bbc8a9fa59d1185b24a81c67e96841d779d8f0eb99d3b3b0355f55f0ec',
+        unchanged:
+          'the wire format and every hash are the same: `hasOnlyCoreOps` asks the one walk in `nodeReads.ts`, so a predicate that reduces by a custom operation is no longer stored; a recording also pins the operations a reduction combines by and those a derived one is defined by, and one stored before it still decodes',
       },
     ],
   },
