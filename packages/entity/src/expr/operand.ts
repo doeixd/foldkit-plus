@@ -14,7 +14,7 @@
 import { Match, Option, Schema, SchemaAST } from 'effect'
 import { Node, type Expr as MetaKit } from '@doeixd/metakit'
 import * as Str from '@doeixd/metakit/str'
-import { isExpr, wrap } from '@doeixd/metakit/build'
+import { isExpr, refuseClaim, wrap } from '@doeixd/metakit/build'
 import { Text } from '@doeixd/metakit/domain'
 import { Collation } from '../collation.js'
 import type { AnyEntity, Cardinality, EntityField, EntityRelation, IdOf } from '../index.js'
@@ -244,7 +244,7 @@ export const made = <N extends Node.Node>(node: N, origin: Origin): N => {
 }
 
 /** A node as an expression; frozen, so a query built from it stays what was checked. */
-export const exprOf = <T>(node: Node.Node): Expr<T> => Object.freeze(wrap<EntityEnv, T>(node))
+export const exprOf = <T>(node: Node.Node): Expr<T> => wrap<EntityEnv, T>(node)
 
 /**
  * The segment under `viewer.<Entity>` holding who asks: their id, known where
@@ -372,6 +372,7 @@ export const asOne = (step: string, value: unknown, instead: string): OneRelatio
  */
 export const toNode = (value: unknown): Node.Node => {
   if (isExpr(value)) return value.node
+  refuseClaim(value)
   const tag = tagOf(value)
   // tag-check: open, an operand is any value a caller passed
   if (tag === 'Field') {

@@ -113,8 +113,8 @@ export default [
   edit(
     'Confirm-H2-opaque-eval: evalResult hands an Opaque the live environment',
     'exprRead.ts',
-    '  const value = evalNode(expr.node, env, safeForeign(options), reading(), runOpaque)\n  return Node.isRefusal(value) ? Result.fail(value)',
-    '  const value = evalNode(expr.node, env, safeForeign(options), reading())\n  return Node.isRefusal(value) ? Result.fail(value)',
+    'evalNode(expr.node, env, safeForeign(options), reading(), runOpaque)',
+    'evalNode(expr.node, env, safeForeign(options), reading())',
   ),
   edit(
     'M1-policy-getter: readRewritePolicyOption invokes getter on options.rewritePolicy',

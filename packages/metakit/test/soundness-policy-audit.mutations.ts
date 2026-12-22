@@ -105,9 +105,9 @@ export default [
     name: 'C1: a rule wrapper stays writable',
     edits: [
       {
-        file: '../src/policyMake.ts',
-        find: `    rules[name] = Object.freeze(Object.assign(wrap<never, boolean>(effective), { name }))`,
-        replace: `    rules[name] = Object.assign(wrap<never, boolean>(effective), { name })`,
+        file: '../src/ops/core.ts',
+        find: '    Object.freeze(\n      Object.assign(Object.create(exprProto)',
+        replace: '    (<T>(it: T) => it)(\n      Object.assign(Object.create(exprProto)',
       },
     ],
     tests,

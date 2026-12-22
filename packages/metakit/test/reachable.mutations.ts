@@ -135,8 +135,8 @@ export default [
   edit(
     'leave residualize unmarked',
     exprRead,
-    'record(expr.node, residualizeNode(',
-    '((_: unknown, node: Node.Node) => node)(expr.node, residualizeNode(',
+    'record(given, residualizeNode(',
+    '((_: unknown, node: Node.Node) => node)(given, residualizeNode(',
     list,
   ),
   edit(

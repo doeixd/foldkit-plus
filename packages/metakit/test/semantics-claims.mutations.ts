@@ -64,8 +64,8 @@ export default [
   edit(
     'a rule holds when evaluation gives null',
     'exprRead.ts',
-    '): boolean => evalNode(expr.node, env, safeForeign(options), reading(), runOpaque) === true',
-    '): boolean => {\n  const value = evalNode(expr.node, env, safeForeign(options), reading(), runOpaque)\n  return value === true || value === null\n}',
+    '): boolean => read(expr, env, options) === true',
+    '): boolean => {\n  const value = read(expr, env, options)\n  return value === true || value === null\n}',
   ),
   edit(
     'any and every stop at the first refused element',

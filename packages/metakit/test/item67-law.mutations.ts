@@ -212,8 +212,8 @@ export default [
     edits: [
       {
         file: '../src/exprTerms.ts',
-        find: 'Node.prefix(expr.node, path.segments, path.node.forms)',
-        replace: 'Node.prefix(expr.node, path.segments)',
+        find: 'Node.prefix(nodeOf(expr), path.segments, nodeOf(path).forms)',
+        replace: 'Node.prefix(nodeOf(expr), path.segments)',
       },
     ],
     tests: ['packages/metakit/test/item67-read.test.ts'],

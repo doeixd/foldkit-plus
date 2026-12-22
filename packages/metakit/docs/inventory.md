@@ -29,6 +29,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `flatChecks.ts` | kernel |
 | `heldForms.ts` | kernel |
 | `index.ts` | kernel |
+| `made.ts` | kernel |
 | `node.ts` | kernel |
 | `nodeKey.ts` | kernel |
 | `nodeOps.ts` | kernel |
@@ -99,6 +100,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `readFormsJoin.ts` | kernel |
 | `schemaAdmits.ts` | kernel |
 | `schemaChecks.ts` | kernel |
+| `term.ts` | kernel |
 | `transition.ts` | kernel |
 | `transitionAssemble.ts` | kernel |
 | `transitionLift.ts` | kernel |
@@ -186,13 +188,14 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `formatValue` | base | Writes a value into a refusal's detail even when it has no JSON form. |
 | `heldFormOf` | base | Looks up the kernel `HeldForm` for a Schema AST (`Option.none()` for ordinary scalars, structs, arrays, and unions). |
 | `isCoreOpId` | base | Says whether a string names a core operator. |
-| `isExpr` | base | Recognizes a typed expression when a constructor accepts expressions and literals. |
+| `isExpr` | base | Recognizes a typed expression this copy made when a constructor accepts expressions and literals. |
 | `isPlainObject` | base | Says whether a value is a plain record (made by `{}` or `Object.create(null)`), not an array or class instance; a reader walks only such a value as fields. |
 | `joinedReadForms` | base | The read forms of a path read on along more segments to a new end, joined as `Path.compose` joins them; a rewriter that lengthens a path takes its forms here. |
 | `judgeNode` | base | Answers a predicate with a verdict from a partial environment. |
 | `knownVerdict` | base | Gives the verdict a fully known value has: held, false, or refused as evaluation refuses it. |
 | `matchArm` | base | Chooses the branch a `Match` takes for a value, or the null or refusal it gives instead. A second reader shares it. |
 | `normalizeRead` | base | Reads `-0` as `0`, as the reference reader does for every path read. |
+| `nodeOf` | base | The node of a term this copy made; throws for any other value, a copy of a term included. |
 | `ownFold` | base | Records a fold built under a kernel name with a reading of its own (`Machine.each`'s guard and patch): `Node.key` names it by identity, no artifact carries it, SQL refuses it, and its reading must agree with the kernel fold's wherever a reader reads the fold by its id. |
 | `pathReadOf` | base | What a path's reads and writes need of a Schema, as `Path.make` records it; a decoder rebuilds a path through it. |
 | `readCheck` | base | Classifies an Effect Schema check against `SCHEMA_CHECKS` into a kind, a MetaKit term, or a named refusal. |
@@ -204,6 +207,7 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `readsOfNode` | base | Identifies the paths a node reads. |
 | `readsOfTerm` | base | The reads of a term with the binder each bound read names, so a reader can tell an element's fields from the state's. |
 | `reduceProperties` | base | A `reduce` fold's properties from its operation's claims, under the rewrite policy (decision 46); in `ops/` so a page maintaining a reduce reaches the claim gate without the property table. |
+| `refuseClaim` | base | Throws for a value that carries the mark of a term this copy did not make (decoded data, a copy of a term); a constructor that lifts plain values asks it first. |
 | `residualizeNode` | base | Simplifies a node using known inputs and preserves what remains to evaluate. |
 | `same` | base | The language's equality of two values (`semantics.md`, "Equality"): text after its lone surrogates become U+FFFD, `-0` as `0`, an `Option` in either form by what it holds. A module outside the kernel that compares two values asks it. |
 | `sameAnswer` | base | The referee of agreement: two answers of one term are one where the values are equal by the kernel's equality and held in one runtime form, or the refusals share reason and place. |
@@ -413,18 +417,20 @@ Entity and Remote Drizzle import individual core descriptors to build calls and 
 | `formatValue` | Kernel | writes any value into a refusal's detail | 0 | No | No, reference formatting rule |
 | `Facts` | Kernel | exposes static facts about terms, Schemas and values | 1 · [packages/guard/src/condition.ts](../../../packages/guard/src/condition.ts) | No | Yes, from node and Schema traversal |
 | `isCoreOpId` | Kernel | says whether a string names a core operator | 0 | No | Yes, from the core operator table |
-| `isExpr` | Kernel | recognizes the expression brand | 5 · [packages/entity/src/expr/dependencies.ts](../../../packages/entity/src/expr/dependencies.ts), [packages/entity/src/expr/operand.ts](../../../packages/entity/src/expr/operand.ts), [packages/entity/src/expr/relation.ts](../../../packages/entity/src/expr/relation.ts), [packages/entity/src/expr/show.ts](../../../packages/entity/src/expr/show.ts), [packages/entity/src/sets.ts](../../../packages/entity/src/sets.ts) | No | Yes, from Path.ExprTypeId |
+| `isExpr` | Kernel | recognizes an expression this copy made | 5 · [packages/entity/src/expr/dependencies.ts](../../../packages/entity/src/expr/dependencies.ts), [packages/entity/src/expr/operand.ts](../../../packages/entity/src/expr/operand.ts), [packages/entity/src/expr/relation.ts](../../../packages/entity/src/expr/relation.ts), [packages/entity/src/expr/show.ts](../../../packages/entity/src/expr/show.ts), [packages/entity/src/sets.ts](../../../packages/entity/src/sets.ts) | No | Yes, from Path.ExprTypeId |
 | `isPlainObject` | Kernel | says whether a value is a plain record | 0 | No | Yes, from the value's prototype |
 | `joinedReadForms` | Kernel | gives the read forms of a path read on to a new end | 0 | No | Yes, from formsJoined and readForms |
 | `judgeNode` | Kernel | converts partial boolean evaluation to a Verdict | 1 · [packages/guard/src/condition.ts](../../../packages/guard/src/condition.ts) | No | Yes, from settleNode and Verdict |
 | `matchArm` | Kernel | chooses the branch a `Match` takes, or the null or refusal it gives | 0 | No | No, reference arm rule |
 | `normalizeRead` | Kernel | reads `-0` as `0` as the reference reader does | 0 | No | No, reference read rule |
+| `nodeOf` | Kernel | gives the node of a term this copy made, and throws for any other value | 0 | No | No, the record of what this copy made |
 | `ownFold` | Kernel | records a fold under a kernel name with a reading of its own, keyed by identity and carried by no artifact | 0 | Yes, a property set once on the fold | No, the kernel's record of the folds it accepts |
 | `pathReadOf` | Kernel | gives what a path's reads and writes need of a Schema | 0 | No | No, the path's record of its Schema |
 | `readForms` | Kernel | gives the read forms of a path node built by hand from its end Schema | 0 | No | Yes, from formOf |
 | `readHeld` | Kernel | gives a held value as a read gives it | 0 | No | No, reference read rule |
 | `readSegments` | Kernel | reads the value at a path's segments as the reference reader does | 0 | No | No, reference read rule |
 | `readsOfNode` | Kernel | gathers static read paths or reports unbounded reads | 1 · [packages/guard/src/check.ts](../../../packages/guard/src/check.ts) | No | Yes, from traversal of Nodes and opaque read declarations |
+| `refuseClaim` | Kernel | refuses a value that carries a term's mark and was not made here | 1 · [packages/entity/src/expr/operand.ts](../../../packages/entity/src/expr/operand.ts) | No | No, the record of what this copy made |
 | `residualizeNode` | Kernel | substitutes known inputs and applies permitted rewrites | 1 · [packages/remote-drizzle/src/lowering.ts](../../../packages/remote-drizzle/src/lowering.ts) | No | Yes, from the node evaluator, operator laws and substitutions |
 | `settleNode` | Kernel | evaluates known parts and reports what leaves the rest open | 2 · [packages/entity/src/judgeRun.ts](../../../packages/entity/src/judgeRun.ts), [packages/guard/src/condition.ts](../../../packages/guard/src/condition.ts) | No | Yes, from partial evaluation and remaining node reads |
 | `toNode` | Kernel | converts a literal or expression to a raw node | 0 | No | Yes, from isExpr and the literal node constructor |

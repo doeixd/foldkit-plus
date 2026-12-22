@@ -11,6 +11,7 @@ import * as Bool from './ops/bool.js'
 import * as Eq from './ops/eq.js'
 import {
   literal,
+  nodeOf,
   toNode,
   wrap,
   wrapOver,
@@ -220,7 +221,7 @@ export const inEnv = <Shape extends Readonly<Record<string, Schema.Top>>, A>(
 export const lift = <Outer, Inner, A>(
   path: PathType<Outer, Inner>,
   expr: ExprType<Inner, A>,
-): ExprType<Outer, A> => wrap(Node.prefix(expr.node, path.segments, path.node.forms))
+): ExprType<Outer, A> => wrap(Node.prefix(nodeOf(expr), path.segments, nodeOf(path).forms))
 
 /**
  * Static read footprint of `expr`. Returns `Option.some(paths)` when every
@@ -228,4 +229,4 @@ export const lift = <Outer, Inner, A>(
  */
 export const reads = <Env, A>(
   expr: ExprType<Env, A>,
-): Option.Option<ReadonlyArray<ReadonlyArray<string>>> => readsOfNode(expr.node)
+): Option.Option<ReadonlyArray<ReadonlyArray<string>>> => readsOfNode(nodeOf(expr))

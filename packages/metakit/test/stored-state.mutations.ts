@@ -29,14 +29,14 @@ export default [
   mutation(
     'a step takes a write as a term',
     'transitionStep.ts',
-    "valueOf(writes[at]!.value.node, 'state')",
-    'valueOf(writes[at]!.value.node)',
+    "valueOf(value.node, 'state')",
+    'valueOf(value.node)',
   ),
   mutation(
     'a guard may give a stored state',
     'transitionStep.ts',
-    'evaluate(transition.when.node, env)',
-    "evaluate(transition.when.node, env, 'state')",
+    'evaluate(when.node, env)',
+    "evaluate(when.node, env, 'state')",
   ),
   mutation(
     'a patch takes the field it sets as a term',

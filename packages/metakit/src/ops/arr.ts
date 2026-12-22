@@ -19,7 +19,16 @@ import * as Path from '../path.js'
 import type { Expr, PathAccessor } from '../path.js'
 import * as Bool from './bool.js'
 import { joinBranches } from '../schemaJoin.js'
-import { call, isExpr, toNode, wrap, wrapOver, type ExprInput, type NullIn } from './core.js'
+import {
+  call,
+  claimsTerm,
+  isExpr,
+  toNode,
+  wrap,
+  wrapOver,
+  type ExprInput,
+  type NullIn,
+} from './core.js'
 import {
   anyFold,
   countDistinctFold,
@@ -231,7 +240,7 @@ const fold =
   }
 
 const isDataFirst = (args: IArguments): boolean =>
-  isExpr(args[0]) || Array.isArray(args[0]) || args[0] === null
+  isExpr(args[0]) || claimsTerm(args[0]) || Array.isArray(args[0]) || args[0] === null
 
 /**
  * Extract `null` when a data-last list expression is nullable, and `never` when

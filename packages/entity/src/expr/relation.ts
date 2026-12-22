@@ -8,7 +8,7 @@
  */
 import { Match, Option, type Schema } from 'effect'
 import { anyFold, Node } from '@doeixd/metakit'
-import { isExpr } from '@doeixd/metakit/build'
+import { isExpr, wrap } from '@doeixd/metakit/build'
 import type { ViewerExpr, ViewerPathExpr } from '../context.js'
 import type { AnyEntity, AnyVariantEntity, EntityField, EntityRelation } from '../index.js'
 import { put } from '../record.js'
@@ -25,6 +25,7 @@ import {
   readStored,
   relationName,
   toNode,
+  type EntityEnv,
   type Expr,
   type FieldOrigin,
   type OneRelation,
@@ -132,10 +133,10 @@ const viewerPathOf = (from: AnyEntity, end: unknown): ViewerPathExpr<unknown> =>
   const node = endOf(end)
   const start = ['viewer', from.name]
   const built = (via: ReadonlyArray<OneRelation>, field: FieldOrigin) =>
-    Object.freeze({
-      ...exprOf(made(reached(start, via, field), { _tag: 'ViewerHop', viewer: from, via, field })),
-      term: 'viewerPath' as const,
-    })
+    wrap<EntityEnv, unknown, { readonly term: 'viewerPath' }>(
+      made(reached(start, via, field), { _tag: 'ViewerHop', viewer: from, via, field }),
+      { term: 'viewerPath' },
+    )
   const refused = (): never => {
     throw new Error(
       `[foldkit-entity] Expr.path: a path from the viewer ends at a field or a path, not ${show(exprOf(node))}`,

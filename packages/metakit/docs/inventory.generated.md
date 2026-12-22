@@ -420,6 +420,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `judgeNode` | const | boundary: reader |
 | `knownVerdict` | const | boundary: reader |
 | `matchArm` | const | boundary: reader |
+| `nodeOf` | const | formation rule: the judgement |
 | `normalizeRead` | const | boundary: reader |
 | `ownFold` | const | formation rule: bind |
 | `pathReadOf` | const | boundary: reader |
@@ -432,6 +433,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `readsOfNode` | const | boundary: reader |
 | `readsOfTerm` | const | boundary: reader |
 | `reduceProperties` | const | boundary: laws a reader may rewrite by |
+| `refuseClaim` | const | formation rule: the judgement |
 | `residualizeNode` | const | boundary: reader |
 | `same` | const | boundary: reader |
 | `sameAnswer` | const | boundary: reader |

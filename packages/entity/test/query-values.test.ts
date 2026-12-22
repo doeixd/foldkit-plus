@@ -6,6 +6,7 @@
  */
 import { Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
+import { wrap } from '@doeixd/metakit/build'
 import {
   Collation,
   Entity,
@@ -25,16 +26,16 @@ const Item = Entity.define(
   Schema.Struct({ id: Schema.String, text: Schema.String, rank: Schema.Number }),
 )
 
-/** A predicate whose `_tag` counts its reads, to measure how often a walk visits it. */
+/** A predicate whose node counts the reads of its `_tag`, to measure how often a walk visits it. */
 const counted = (): { readonly predicate: Predicate; readonly visits: () => number } => {
   let reads = 0
-  const predicate = new Proxy(Expr.eq(Item.fields.id, 'a'), {
+  const node = new Proxy(Expr.eq(Item.fields.id, 'a').node, {
     get: (target, key, receiver) => {
       if (key === '_tag') reads += 1
       return Reflect.get(target, key, receiver)
     },
   })
-  return { predicate, visits: () => reads }
+  return { predicate: wrap(node), visits: () => reads }
 }
 
 /** `leaf` reached through `depth` levels of `eq(n, n)`: 2^depth paths, depth + 1 nodes. */
@@ -47,6 +48,7 @@ describe('a shared expression node (#137)', () => {
   it('is visited a bounded number of times by Query.where, not once per path', () => {
     const { predicate, visits } = counted()
     Query.from(Item).pipe(Query.where(shared(predicate, 7)))
+    expect(visits()).toBeGreaterThan(0)
     expect(visits()).toBeLessThan(20)
   })
 
@@ -55,6 +57,7 @@ describe('a shared expression node (#137)', () => {
     const query = Query.from(Item).pipe(Query.where(shared(predicate, 7)))
     const before = visits()
     expect(Query.dependencies(query).fields.map(field => field.key)).toEqual(['id'])
+    expect(visits() - before).toBeGreaterThan(0)
     expect(visits() - before).toBeLessThan(20)
   })
 

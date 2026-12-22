@@ -37,6 +37,7 @@ import { evalNode } from './ops/eval.js'
 import type { FactSource, FactSources } from './ops/factSource.js'
 import type { Expr } from './path.js'
 import { isPlainObject } from './plain.js'
+import { nodeOf } from './term.js'
 import type { Transition, TransitionEnv } from './transitionShape.js'
 
 export type { LinearForm } from './changeLinear.js'
@@ -125,8 +126,10 @@ export const plans = <const V extends Values, T extends Planning<NoInfer<StateOf
   const valuesIsTuple = isTuple(rawValues)
   const entries: ReadonlyArray<readonly [PropertyKey, Node.Node]> = Object.freeze(
     valuesIsTuple
-      ? Array.from(rawValues, (value, at) => Object.freeze([at, value.node] as const))
-      : Object.entries(rawValues).map(([key, value]) => Object.freeze([key, value.node] as const)),
+      ? Array.from(rawValues, (value, at) => Object.freeze([at, nodeOf(value)] as const))
+      : Object.entries(rawValues).map(([key, value]) =>
+          Object.freeze([key, nodeOf(value)] as const),
+        ),
   )
   const decide = options.decide
   const factsOf = options.facts

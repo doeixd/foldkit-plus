@@ -49,24 +49,18 @@ const Millis = Schema.Int
 
 /** `Expr.viewer`: whoever asks, as a row of `entity`. */
 export const viewer = <E extends AnyEntity>(entity: E): ViewerExpr<IdOf<E>, E['name']> =>
-  Object.freeze({
+  wrap(
     // A ref's id travels as text, whatever the Entity's id field stores.
-    ...wrap<EntityEnv, IdOf<E>>(
-      made(read(['viewer', entity.name, ASKER], Schema.String, true), {
-        _tag: 'Viewer',
-        entity,
-      }),
-    ),
-    term: 'viewer' as const,
-    entity: entity.identity as EntityIdentity<E['name']>,
-    target: () => entity,
-  })
+    made(read(['viewer', entity.name, ASKER], Schema.String, true), { _tag: 'Viewer', entity }),
+    {
+      term: 'viewer' as const,
+      entity: entity.identity as EntityIdentity<E['name']>,
+      target: () => entity,
+    },
+  )
 
 /** `Expr.now`: the time of the write. */
-export const now: NowExpr<number> = Object.freeze({
-  ...wrap<EntityEnv, number>(read(['now'], Millis)),
-  term: 'now' as const,
-})
+export const now: NowExpr<number> = wrap(read(['now'], Millis), { term: 'now' as const })
 
 /**
  * What a context term comes to in `context`, as a reader binds it: the

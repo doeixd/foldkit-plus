@@ -1,0 +1,71 @@
+const tests = ['packages/metakit/test/term-forgery.test.ts']
+
+export default [
+  {
+    name: 'term: a value is a term where it carries the mark',
+    edits: [
+      {
+        file: '../src/term.ts',
+        find: "  return kind === 'term' || kind === 'path'",
+        replace:
+          "  return kind !== undefined || (typeof value === 'object' || typeof value === 'function') && value !== null && ExprTypeId in value",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'term: a literal holding a claimed term is refused only as an odd literal',
+    edits: [
+      {
+        file: '../src/ops/core.ts',
+        find: '  if (claimsTerm(value)) refuseLiteral(`must not hold ${NOT_MADE_HERE}`)\n',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'term: a node is read off any value',
+    edits: [
+      {
+        file: '../src/term.ts',
+        find: '  if (!isExpr(expr)) throw new Error(`[metakit] refused ${NOT_MADE_HERE}`)\n  return expr.node',
+        replace: '  return expr.node',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'term: a reader evaluates the node of any value',
+    edits: [
+      {
+        file: '../src/exprRead.ts',
+        find: '  isExpr(expr)\n    ?',
+        replace: '  true\n    ?',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'term: a data-first list call takes a claimed term for its options',
+    edits: [
+      {
+        file: '../src/ops/arr.ts',
+        find: ' || claimsTerm(args[0])',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'term: a path can be changed after it is made',
+    edits: [
+      {
+        file: '../src/path.ts',
+        find: "made('path', Object.freeze(path))",
+        replace: "made('path', path)",
+      },
+    ],
+    tests,
+  },
+]

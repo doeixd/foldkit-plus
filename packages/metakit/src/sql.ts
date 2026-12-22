@@ -31,6 +31,7 @@ import {
 } from './sqlStatements.js'
 import { snapshotRelations } from './sqlRender.js'
 import { defaultColumn, type ColumnName, type SqlFragment } from './sqlText.js'
+import { nodeOf } from './term.js'
 import type { Refused, Transition } from './transition.js'
 
 export {
@@ -173,7 +174,7 @@ const fragment = <Env, D extends SqlDialect>(
             : { implementations: options.implementations }),
         }
   return Pipeline.runSync(sqlPipelines(front).expr, {
-    node: expr.node,
+    node: nodeOf(expr),
     options: snapped,
     observe,
   }) as Result.Result<SqlFragment<D>, LowerUnsupportedError>

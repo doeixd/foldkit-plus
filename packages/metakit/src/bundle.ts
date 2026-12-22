@@ -33,6 +33,7 @@ import { digest, domains } from './hash.js'
 import type { ReadinessProfile } from './languageReadiness.js'
 import { format as formatPath, type EnvOf, type Expr } from './path.js'
 import { interfaceOfAst } from './schemaInterface.js'
+import { nodeOf } from './term.js'
 import { executablePayload, transitionParts, type TransitionTerms } from './transitionHash.js'
 import type { Transition } from './transitionShape.js'
 
@@ -294,7 +295,7 @@ export const encodeExprBundle = <Shape extends Readonly<Record<string, Schema.To
   Effect.gen(function* () {
     const { profile } = options
     const root = Schema.Struct(options.env).ast
-    const { table, slots } = yield* assemble([{ label: '', node: expr.node, root }], profile)
+    const { table, slots } = yield* assemble([{ label: '', node: nodeOf(expr), root }], profile)
     const node = table.roots[0]!
     const bundle: PortableExprBundle = {
       _tag: 'Expr',

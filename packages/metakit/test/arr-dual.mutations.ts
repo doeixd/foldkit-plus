@@ -11,7 +11,7 @@ export default [
     edits: [
       {
         file: '../src/ops/arr.ts',
-        find: 'const isDataFirst = (args: IArguments): boolean =>\n  isExpr(args[0]) || Array.isArray(args[0]) || args[0] === null',
+        find: 'const isDataFirst = (args: IArguments): boolean =>\n  isExpr(args[0]) || claimsTerm(args[0]) || Array.isArray(args[0]) || args[0] === null',
         replace:
           'const isDataFirst = (args: IArguments): boolean =>\n  Array.isArray(args[0]) || args[0] === null',
       },
@@ -23,7 +23,7 @@ export default [
     edits: [
       {
         file: '../src/ops/arr.ts',
-        find: 'const isDataFirst = (args: IArguments): boolean =>\n  isExpr(args[0]) || Array.isArray(args[0]) || args[0] === null',
+        find: 'const isDataFirst = (args: IArguments): boolean =>\n  isExpr(args[0]) || claimsTerm(args[0]) || Array.isArray(args[0]) || args[0] === null',
         replace:
           'const isDataFirst = (args: IArguments): boolean =>\n  isExpr(args[0]) || args[0] === null',
       },
@@ -35,7 +35,7 @@ export default [
     edits: [
       {
         file: '../src/ops/arr.ts',
-        find: 'const isDataFirst = (args: IArguments): boolean =>\n  isExpr(args[0]) || Array.isArray(args[0]) || args[0] === null',
+        find: 'const isDataFirst = (args: IArguments): boolean =>\n  isExpr(args[0]) || claimsTerm(args[0]) || Array.isArray(args[0]) || args[0] === null',
         replace:
           'const isDataFirst = (args: IArguments): boolean =>\n  isExpr(args[0]) || Array.isArray(args[0])',
       },
@@ -47,7 +47,7 @@ export default [
     edits: [
       {
         file: '../src/ops/arr.ts',
-        find: 'const isDataFirst = (args: IArguments): boolean =>\n  isExpr(args[0]) || Array.isArray(args[0]) || args[0] === null',
+        find: 'const isDataFirst = (args: IArguments): boolean =>\n  isExpr(args[0]) || claimsTerm(args[0]) || Array.isArray(args[0]) || args[0] === null',
         replace: 'const isDataFirst = (_args: IArguments): boolean => true',
       },
     ],

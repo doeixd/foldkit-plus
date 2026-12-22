@@ -21,18 +21,14 @@ import {
 
 /** A constant. Comparisons coerce a plain value, so this is rarely written. */
 export const literal = <T>(value: T): LiteralExpr<T> =>
-  Object.freeze({ ...wrap<EntityEnv, T>(Node.Lit({ value })), term: 'literal' as const })
+  wrap(Node.Lit({ value }), { term: 'literal' as const })
 
 /**
  * A value the query is given when it runs. A definition builds these from its
  * `Input` schema; written by hand only when constructing a body directly.
  */
 export const input = <T>(key: string, schema: Schema.Codec<T, unknown>): InputExpr<T> =>
-  Object.freeze({
-    ...wrap<EntityEnv, T>(read(['input', key], schema)),
-    term: 'input' as const,
-    key,
-  })
+  wrap(read(['input', key], schema), { term: 'input' as const, key })
 
 /** `Expr.field`: an Entity field, or an expression refused with what to write instead. */
 interface FieldOf {

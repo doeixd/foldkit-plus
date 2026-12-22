@@ -11,7 +11,7 @@ import type * as Expr from './expr.js'
 import { lift, lit, when } from './exprTerms.js'
 import { isIntCheck } from './intCheck.js'
 import * as Node from './node.js'
-import { toNode, wrap, type ExprInput } from './ops/core.js'
+import { nodeOf, toNode, wrap, type ExprInput } from './ops/core.js'
 import * as Num from './ops/num.js'
 import * as Opt from './ops/opt.js'
 import * as Path from './path.js'
@@ -158,7 +158,7 @@ const groupAggregate = <Row, A extends number>(
   if (identity === undefined || domains.includes(undefined)) {
     throw new Error(`[metakit] Rows.${fold}: its fold keeps no total by deltas`)
   }
-  const part = domains.includes('integers') ? nonIntegerPart(contribution.node) : Option.none()
+  const part = domains.includes('integers') ? nonIntegerPart(nodeOf(contribution)) : Option.none()
   if (Option.isSome(part)) {
     throw new Error(
       `[metakit] Rows.${fold} needs an integer-valued contribution (a Schema.Int, Money or Decimal field, integer literals, and + - * over them), and ${partText(part.value)} in it may not be an integer: its O(1) deltas are exact only over integers`,

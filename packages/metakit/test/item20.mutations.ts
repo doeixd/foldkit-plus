@@ -219,11 +219,11 @@ export default [
       {
         file: '../src/exprRead.ts',
         find: `  if (facts !== undefined) {
-    const { node, receipt } = specializeNode(expr.node, partialEnv, foreign, rewritePolicy, facts)
-    return { expr: wrap(record(expr.node, node)), receipt }
+    const { node, receipt } = specializeNode(given, partialEnv, foreign, rewritePolicy, facts)
+    return { expr: wrap(record(given, node)), receipt }
   }`,
         replace: `  if (facts !== undefined) {
-    return wrap(residualizeNode(expr.node, partialEnv, foreign, rewritePolicy, facts))
+    return wrap(residualizeNode(given, partialEnv, foreign, rewritePolicy, facts))
   }`,
       },
     ],

@@ -55,18 +55,18 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: '      ExprTypeId in that &&\n      Node.key(this.node) === Node.key((that as Expr<never, unknown>).node)',
-        replace: '      ExprTypeId in that',
+        find: 'isExpr(that) && Node.key(this.node) === Node.key(that.node)',
+        replace: 'isExpr(that)',
       },
     ],
     tests,
   },
   {
-    name: 'pathProto Equal drops ExprTypeId guard',
+    name: 'pathProto Equal takes any value for an equal path',
     edits: [
       {
         file: '../src/path.ts',
-        find: "    return (\n      typeof that === 'object' &&\n      that !== null &&\n      ExprTypeId in that &&\n      Node.key(this.node) === Node.key((that as Expr<never, unknown>).node)\n    )",
+        find: '    return isExpr(that) && Node.key(this.node) === Node.key(that.node)',
         replace: '    return true',
       },
     ],

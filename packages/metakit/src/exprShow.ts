@@ -7,6 +7,7 @@ import { Option } from 'effect'
 import * as Node from './node.js'
 import { format, type Expr as ExprType } from './path.js'
 import { isPosition } from './pathSegments.js'
+import { nodeOf } from './term.js'
 
 const infixSymbols: Readonly<Partial<Record<string, string>>> = {
   'bool.and': '&&',
@@ -126,4 +127,4 @@ export const showNode = (node: Node.Node): string => {
 }
 
 /** Format an `Expr` into a readable string for debugging, logs, and diagnostics. */
-export const show = <Env, A>(expr: ExprType<Env, A>): string => showNode(expr.node)
+export const show = <Env, A>(expr: ExprType<Env, A>): string => showNode(nodeOf(expr))

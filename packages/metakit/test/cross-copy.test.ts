@@ -1,6 +1,7 @@
 /**
- * A term built by one copy of the package is answered by another, as when a page bundles two
- * copies. Each case builds in copy A, answers in copy B, and compares with A's own answer.
+ * A term is one this copy of the package made (`term.ts`). An application holds one copy, since
+ * MetaKit is a peer dependency; a term of a second copy is refused by name, never read as a value
+ * or run, by the reader and by the builder that meets it.
  */
 import { Result, Schema } from 'effect'
 import { expect, it, vi } from 'vitest'
@@ -25,84 +26,62 @@ const State = Schema.Struct({
   count: Schema.Int,
   owner: Schema.Struct({ name: Schema.String }),
 })
-type State = typeof State.Type
 
-const state: State = {
-  items: [
-    { id: 'a', n: 2, done: true },
-    { id: 'b', n: 5, done: false },
-  ],
+const state: typeof State.Type = {
+  items: [{ id: 'a', n: 2, done: true }],
   count: 4,
   owner: { name: 'ada' },
 }
+const env = { state }
+const NAMED = /did not make.*second installed copy of @doeixd\/metakit/
 
-it('answers a plain term with an op the way the copy that built it does', async () => {
+it('refuses to evaluate a term, a fold or a path of another copy, which its own copy answers', async () => {
   const { a, b } = await twoCopies()
   const { state: s } = a.Path.forEnv({ state: State })
-  const expr = a.Num.add(s.count, 3)
-  const env = { state }
-  const own = a.Expr.evalResult(expr, env)
-  const other = b.Expr.evalResult(expr, env)
-  expect(Result.isSuccess(own)).toBe(true)
-  expect(other).toEqual(own)
-  expect(Result.isSuccess(other) && other.success).toBe(7)
-  expect(b.Expr.isExpr(expr)).toBe(true)
-})
-
-it('answers a fold over rows the way the copy that built it does', async () => {
-  const { a, b } = await twoCopies()
-  const { state: s } = a.Path.forEnv({ state: State })
-  const env = { state }
-  const folds = [a.Arr.any(s.items, each => each.done), a.Arr.every(s.items, each => each.done)]
-  for (const expr of folds) {
-    const own = a.Expr.evalResult(expr, env)
-    expect(Result.isSuccess(own)).toBe(true)
-    expect(b.Expr.evalResult(expr, env)).toEqual(own)
+  type Term = import('../src/index.js').Expr.Expr<typeof env, unknown>
+  const terms: ReadonlyArray<Term> = [
+    a.Num.add(s.count, 3),
+    a.Arr.any(s.items, each => each.done),
+    s.owner.name,
+  ]
+  for (const expr of terms) {
+    expect(Result.isSuccess(a.Expr.evalResult(expr, env))).toBe(true)
+    const other = b.Expr.evalResult(expr, env)
+    expect(Result.isFailure(other) && other.failure.reason).toBe('unsupported')
+    expect(Result.isFailure(other) && other.failure.detail).toMatch(NAMED)
+    expect(() => b.Expr.evaluate(expr, env)).toThrow()
+    expect(b.Expr.isExpr(expr)).toBe(false)
   }
-  expect(
-    Result.isSuccess(b.Expr.evalResult(folds[0]!, env)) && b.Expr.evaluate(folds[0]!, env),
-  ).toBe(true)
-  expect(b.Expr.evaluate(folds[1]!, env)).toBe(false)
+  expect(b.Expr.holds(a.Num.gte(s.count, 0), env)).toBe(false)
+  expect(b.Path.isPath(s.count)).toBe(false)
 })
 
-it('reads a path the way the copy that built it does', async () => {
-  const { a, b } = await twoCopies()
-  const { state: s } = a.Path.forEnv({ state: State })
-  const env = { state }
-  const ref = s.owner.name
-  const own = a.Expr.evalResult(ref, env)
-  expect(b.Expr.evalResult(ref, env)).toEqual(own)
-  expect(b.Expr.evaluate(s.count, env)).toBe(4)
-  expect(b.Expr.evaluate(ref, env)).toBe('ada')
-})
-
-it('steps a transition the way the copy that built it does', async () => {
+it('refuses to step a transition of another copy, at its guard and at its writes', async () => {
   const { a, b } = await twoCopies()
   const Bump = a.Transition.make({
     state: State,
     input: Schema.Struct({ by: Schema.Int }),
     apply: ({ state: s, input }) => [a.Transition.add(s.count, input.by)],
   })
-  const own = a.Transition.step(Bump, state, { by: 3 })
+  expect(Result.isSuccess(a.Transition.step(Bump, state, { by: 3 }))).toBe(true)
   const other = b.Transition.step(Bump, state, { by: 3 })
-  expect(Result.isSuccess(own)).toBe(true)
-  expect(other).toEqual(own)
-  expect(Result.isSuccess(other) && other.success.state.count).toBe(7)
+  const why = Result.isFailure(other) ? other.failure.why : undefined
+  expect(why?._tag === 'GuardRefused' && why.refusal.detail).toMatch(NAMED)
+  // Its guard replaced by one of the second copy's, the writes are still the first copy's.
+  const guarded = b.Transition.step({ ...Bump, when: b.Expr.lit(true) }, state, { by: 3 })
+  expect(Result.isFailure(guarded) && guarded.failure.why._tag).toBe('Evaluation')
 })
 
-it('takes a path and a term made by one copy into a term built by the other', async () => {
+it('refuses to build on a path or a term of another copy', async () => {
   const { a, b } = await twoCopies()
   const { state: s } = a.Path.forEnv({ state: State })
-  const env = { state }
-  expect(b.Path.isPath(s.count)).toBe(true)
-  const expr = b.Num.add(a.Num.add(s.count, 1), s.count)
-  expect(a.Expr.evalResult(expr, env)).toEqual(b.Expr.evalResult(expr, env))
-  expect(a.Expr.evaluate(expr, env)).toBe(9)
-  const Bump = b.Transition.make({
-    state: State,
-    input: Schema.Struct({ by: Schema.Int }),
-    apply: ({ state: own, input }) => [b.Transition.add(own.count, b.Num.sub(s.count, input.by))],
-  })
-  const stepped = a.Transition.step(Bump, state, { by: 3 })
-  expect(Result.isSuccess(stepped) && stepped.success.state.count).toBe(5)
+  expect(() => b.Num.add(a.Num.add(s.count, 1), 1)).toThrow(NAMED)
+  expect(() => b.Num.add(1, s.count)).toThrow(NAMED)
+  expect(() =>
+    b.Transition.make({
+      state: State,
+      input: Schema.Struct({}),
+      apply: ({ state: own }) => [b.Transition.set(own.count, s.count)],
+    }),
+  ).toThrow(NAMED)
 })

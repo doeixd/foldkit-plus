@@ -7,7 +7,7 @@
 import { Option, Result } from 'effect'
 import { reading } from './copyWalk.js'
 import * as Node from './node.js'
-import { wrap } from './ops/core.js'
+import { isExpr, nodeOf, wrap } from './ops/core.js'
 import { evalNode, type ForeignImplementations } from './ops/eval.js'
 import type { FactSources, Receipt } from './ops/factSource.js'
 import { judgeNode } from './ops/judge.js'
@@ -17,6 +17,7 @@ import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
 import type { Expr as ExprType } from './path.js'
 import { EMPTY_FOREIGN, ownDataOption, readForeignOption } from './readerOptions.js'
 import { checkReaderOptions, safeReaderOptions } from './readerPolicy.js'
+import { notMadeHere } from './term.js'
 import * as Verdict from './verdict.js'
 
 /**
@@ -51,12 +52,22 @@ const safeFacts = <Env>(options: PartialOptions<Env> | undefined): FactSources<E
   return read.ok ? (read.value as FactSources<Env> | undefined) : undefined
 }
 
+/** The value of `expr`, or the refusal: of a term this copy did not make, before any of it is read. */
+const read = (
+  expr: ExprType<never, unknown>,
+  env: unknown,
+  options: ReaderOptions | undefined,
+): unknown =>
+  isExpr(expr)
+    ? evalNode(expr.node, env, safeForeign(options), reading(), runOpaque)
+    : notMadeHere()
+
 export const evalResult = <Env, A>(
   expr: ExprType<Env, A>,
   env: Env,
   options?: ReaderOptions,
 ): Result.Result<A | null, Node.Refusal> => {
-  const value = evalNode(expr.node, env, safeForeign(options), reading(), runOpaque)
+  const value = read(expr, env, options)
   return Node.isRefusal(value) ? Result.fail(value) : Result.succeed(value as A | null)
 }
 
@@ -67,7 +78,7 @@ export const evalResult = <Env, A>(
  * the result is null whatever `A` says.
  */
 export const evaluate = <Env, A>(expr: ExprType<Env, A>, env: Env, options?: ReaderOptions): A => {
-  const value = evalNode(expr.node, env, safeForeign(options), reading(), runOpaque)
+  const value = read(expr, env, options)
   if (Node.isRefusal(value)) throw value
   return value as A
 }
@@ -77,7 +88,7 @@ export const holds = <Env>(
   expr: ExprType<Env, boolean | null>,
   env: Env,
   options?: ReaderOptions,
-): boolean => evalNode(expr.node, env, safeForeign(options), reading(), runOpaque) === true
+): boolean => read(expr, env, options) === true
 
 /** Partially known environment where any top-level slice or nested field may be omitted. */
 export type PartialEnv<Env> =
@@ -175,11 +186,12 @@ export function residualize<Env, A>(
 ): ExprType<Env, A> | Specialized<Env, A> {
   const facts = safeFacts(options)
   const { foreign, rewritePolicy } = safeReaderOptions(options)
+  const given = nodeOf(expr)
   if (facts !== undefined) {
-    const { node, receipt } = specializeNode(expr.node, partialEnv, foreign, rewritePolicy, facts)
-    return { expr: wrap(record(expr.node, node)), receipt }
+    const { node, receipt } = specializeNode(given, partialEnv, foreign, rewritePolicy, facts)
+    return { expr: wrap(record(given, node)), receipt }
   }
-  return wrap(record(expr.node, residualizeNode(expr.node, partialEnv, foreign, rewritePolicy)))
+  return wrap(record(given, residualizeNode(given, partialEnv, foreign, rewritePolicy)))
 }
 
 /**
@@ -198,14 +210,15 @@ export const specialize = <Env, A>(
   options?: PartialOptions<NoInfer<Env>>,
 ): Specialized<Env, A> => {
   const { foreign, rewritePolicy } = safeReaderOptions(options)
+  const given = nodeOf(expr)
   const { node, receipt } = specializeNode(
-    expr.node,
+    given,
     partialEnv,
     foreign,
     rewritePolicy,
     safeFacts(options),
   )
-  return { expr: wrap(record(expr.node, node)), receipt }
+  return { expr: wrap(record(given, node)), receipt }
 }
 
 /**
@@ -233,7 +246,7 @@ export const judge = <Env>(
     )
   }
   return judgeNode(
-    expr.node,
+    nodeOf(expr),
     partialEnv,
     checked.foreign,
     checked.rewritePolicy,

@@ -373,6 +373,7 @@ export const roles = {
   'mutantSample.ts': 'reader',
   'mutantTransition.ts': 'reader',
   'node.ts': 'value',
+  'made.ts': 'shared',
   'nodeKey.ts': 'value',
   // The Schema a list- or record-yielding node gives, read by the evaluator and by the hold plan.
   'nodeListAst.ts': 'value',
@@ -645,6 +646,7 @@ export const roles = {
   'targetTable.ts': 'reader',
   'targetTableBuilder.ts': 'reader',
   'targetTableRow.ts': 'reader',
+  'term.ts': 'shared',
   'temporal.ts': 'reader',
   'temporalBfs.ts': 'reader',
   'temporalDiagnose.ts': 'reader',

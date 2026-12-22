@@ -9,7 +9,7 @@ import type * as Expr from './expr.js'
 import { memberName } from './member.js'
 import * as Node from './node.js'
 import { andOp } from './ops/bool.js'
-import { wrap, type EnvOfEach } from './ops/core.js'
+import { nodeOf, wrap, type EnvOfEach } from './ops/core.js'
 import * as Rec from './ops/rec.js'
 import { getOp } from './ops/recGet.js'
 import * as Path from './path.js'
@@ -380,7 +380,7 @@ export const buildPolicy = <
     const node = frozenTerm(rawNode)
     collectScopes(`always.${name}`, node, disclosures)
     alwaysNodes.push(node)
-    always[name] = Object.freeze(Object.assign(wrap<never, boolean>(node), { name }))
+    always[name] = wrap<never, boolean, { readonly name: string }>(node, { name })
   }
   Object.freeze(always)
   const onNextAlwaysNodes = alwaysNodes.map(onNextNode)
@@ -398,7 +398,7 @@ export const buildPolicy = <
           ? [...alwaysNodes, ...onNextAlwaysNodes, rawNode]
           : [...alwaysNodes, rawNode]
     const effective = frozenTerm(conjoin(parts))
-    rules[name] = Object.freeze(Object.assign(wrap<never, boolean>(effective), { name }))
+    rules[name] = wrap<never, boolean, { readonly name: string }>(effective, { name })
   }
   Object.freeze(rawRules)
   Object.freeze(rules)
@@ -492,10 +492,10 @@ export function make(config: {
   const rawAlways = nullMap<Node.Node>()
   const { always } = config
   if (always !== undefined) {
-    for (const [k, v] of Object.entries(always(alwaysEnv))) rawAlways[k] = v.node
+    for (const [k, v] of Object.entries(always(alwaysEnv))) rawAlways[k] = nodeOf(v)
   }
   const rawRules = nullMap<Node.Node>()
-  for (const [k, v] of Object.entries(config.rules(ruleEnv))) rawRules[k] = v.node
+  for (const [k, v] of Object.entries(config.rules(ruleEnv))) rawRules[k] = nodeOf(v)
   return buildPolicy({
     rowSchema: config.row,
     principalSchema: config.principal,

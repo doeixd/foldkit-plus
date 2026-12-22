@@ -155,6 +155,8 @@ Evaluation here is the reference evaluator: `Expr.evalResult` returns a refusal 
 
 **`Lit`.** `Expr.lit(value)` reads nothing, so its environment type is `unknown`, and evaluation gives the value. A literal is a number, a boolean, a string, null, or an array or plain object of these. A literal holding anything else, at any depth (a bigint, a symbol, a function, a `Date`, a `Map`, a `Set`, an `Option` or any other class instance), throws where it is built; encode a time as integer milliseconds and a collection as an array or object.
 
+A value is a term only if this copy of MetaKit made it. One that carries the mark of a term (`Symbol.for('metakit/Expr')` or `Symbol.for('metakit/Path')`) and was made elsewhere is refused by name wherever a term or a literal is taken: a value decoded from JSON, a copy of a term (`{ ...term }`), a term of a second installed copy of the package. A term is frozen when it is made. `Expr.evalResult` and a step answer such a term with the refusal `unsupported`; every builder, and every other reader that takes a term, throws.
+
 **`Path`.** A path to a field whose Schema type is `T` is an `Expr<Env, T>`. Evaluation reads the field. A step that is missing, `undefined` or `Option.none()` reads as null.
 
 **`Call`.** The operator's signature types the arguments, and the result type gains null where an argument may be null.

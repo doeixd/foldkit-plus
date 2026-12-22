@@ -4,9 +4,13 @@
  */
 import { Equal, Hash, Inspectable, Pipeable, type Schema } from 'effect'
 import * as Node from '../node.js'
-import { ExprTypeId, type Expr, type Path } from '../path.js'
+import { made } from '../made.js'
+import type { Expr, Path } from '../path.js'
 import { isPlainObject } from '../plain.js'
 import { wellFormed } from '../portable.js'
+import { claimsTerm, ExprTypeId, isExpr, NOT_MADE_HERE } from '../term.js'
+
+export { claimsTerm, isExpr, nodeOf, refuseClaim } from '../term.js'
 
 function shown(this: { readonly node: Node.Node }): string {
   return `Expr(${Node.key(this.node)})`
@@ -88,17 +92,25 @@ export type EnvOfEach<V> = [V] extends [never]
     ? I
     : never
 
-/** Wrap a raw `Node` as a typed `Expr<Env, A>`. */
-export const wrap = <Env, A>(node: Node.Node): Expr<Env, A> =>
-  Object.assign(Object.create(exprProto) as Expr<Env, A>, {
-    // cast: phantom brand: the symbol property exists only in the type, never at runtime.
-    [ExprTypeId]: undefined as never,
-    node,
-  })
-
-/** True when `value` is an `Expr` (including a `Path`). */
-export const isExpr = (value: unknown): value is Expr<never, unknown> =>
-  typeof value === 'object' && value !== null && ExprTypeId in value
+/**
+ * Wrap a raw `Node` as a typed `Expr<Env, A>`, frozen. `own` holds the fields a
+ * layer's own terms carry beside the node (a rule's name): given here, since a
+ * copy of a term with a field added is no term.
+ */
+export const wrap = <Env, A, Own extends object = {}>(
+  node: Node.Node,
+  own?: Own,
+): Expr<Env, A> & Own =>
+  made(
+    'term',
+    Object.freeze(
+      Object.assign(Object.create(exprProto) as Expr<Env, A> & Own, own, {
+        // cast: phantom brand: the type says what the expression reads and gives, which no value holds.
+        [ExprTypeId]: undefined as never,
+        node,
+      }),
+    ),
+  )
 
 /**
  * The record Schemas an expression knows for nodes inside it, by node identity, until a node
@@ -129,14 +141,13 @@ export const wrapOver = <Env, A>(
   inputs: ReadonlyArray<unknown>,
   own?: Schema.Struct<Schema.Struct.Fields>,
 ): Expr<Env, A> => {
-  const expr = wrap<Env, A>(node)
   // Most terms carry none: no allocation until one does.
   let carried: Set<CarriedRecord> | undefined
   for (const input of inputs) {
     for (const record of carriedRecords(input)) (carried ??= new Set()).add(record)
   }
   if (own !== undefined) (carried ??= new Set()).add([node, own])
-  return carried === undefined ? expr : Object.assign(expr, { [RecordSchemasKey]: [...carried] })
+  return wrap(node, carried === undefined ? undefined : { [RecordSchemasKey]: [...carried] })
 }
 
 /** Throws that a literal `why`. */
@@ -157,6 +168,7 @@ const outsideDomain = (value: unknown, ancestors: ReadonlySet<object> = new Set(
   if (value === null || ['string', 'number', 'boolean'].includes(typeof value)) return 0
   if (typeof value !== 'object') return 1
   if (isExpr(value)) return 2
+  if (claimsTerm(value)) refuseLiteral(`must not hold ${NOT_MADE_HERE}`)
   if (ancestors.has(value))
     refuseLiteral('must not contain itself: a cyclic object has no finite value')
   const isArray = Array.isArray(value)

@@ -34,6 +34,7 @@ import {
   type Front,
 } from './passes/front.js'
 import { exactColumn, readColumn, textKey } from './drizzleColumns.js'
+import { nodeOf } from './term.js'
 import { nestingRefusal, termDepthRefusal } from './sqlDepth.js'
 import { joinCollation } from './sqlExact.js'
 import { specializeUnder } from './sqlParameters.js'
@@ -421,7 +422,8 @@ export const toWhere = <Env>(
   table: Table,
   options?: DrizzleOptions,
 ): Result.Result<SQL, LowerUnsupportedError> => {
-  const deep = termDepthRefusal(expr.node)
+  const given = nodeOf(expr)
+  const deep = termDepthRefusal(given)
   if (Option.isSome(deep)) return Result.fail(deep.value)
   const {
     dialect = 'postgres',
@@ -435,10 +437,9 @@ export const toWhere = <Env>(
   } = options ?? {}
   const specialized =
     env === undefined
-      ? Result.succeed(expr.node)
-      : Result.mapError(
-          specializeUnder(env, expr.node, { rewritePolicy, implementations }),
-          refused => unsupportedError(refused, expr.node),
+      ? Result.succeed(given)
+      : Result.mapError(specializeUnder(env, given, { rewritePolicy, implementations }), refused =>
+          unsupportedError(refused, given),
         )
   if (Result.isFailure(specialized)) return Result.fail(specialized.failure)
   const { render } = renderer(table, {
@@ -456,7 +457,7 @@ export const toWhere = <Env>(
   }
   return Result.mapError(
     Result.flatMap(lowerPredicate(node, at, 'toWhere'), pieces => render(pieces)),
-    error => atNode(error, expr.node, node),
+    error => atNode(error, given, node),
   )
 }
 

@@ -21,7 +21,7 @@ import { keyDeclarationOfNode, type KeyedBy } from './ops/arrKeyed.js'
 import type { SelectedKey, Selection, StructuredKey } from './keySelection.js'
 import { anyFold, keepFold, patchFold } from './ops/folds.js'
 import { andOp, notOp } from './ops/bool.js'
-import { isExpr, toNode, wrap, type ExprInput, type NoInferEach } from './ops/core.js'
+import { claimsTerm, isExpr, toNode, wrap, type ExprInput, type NoInferEach } from './ops/core.js'
 import { isOp } from './ops/eq.js'
 import * as Path from './path.js'
 import type { StatePath } from './path.js'
@@ -69,6 +69,7 @@ const elementNodes = (
   | { readonly whole: Node.Node }
   | { readonly fields: ReadonlyArray<readonly [string, Node.Node]> } =>
   isExpr(element) ||
+  claimsTerm(element) || // `toNode` refuses it by name
   element === null ||
   typeof element !== 'object' ||
   Array.isArray(element) ||

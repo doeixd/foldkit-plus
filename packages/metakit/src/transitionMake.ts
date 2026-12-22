@@ -9,6 +9,7 @@ import { Option, Schema } from 'effect'
 import * as Node from './node.js'
 import { outsideRoots } from './nodeReads.js'
 import {
+  nodeOf,
   toNode,
   wrap,
   type EnvOfEach,
@@ -49,10 +50,9 @@ export const label = <E extends ExprType<never, boolean | null>>(expr: E, text: 
   if (text.trim().length === 0) {
     throw new Error('[metakit] Transition.label: label must be non-empty')
   }
+  const node = nodeOf(expr)
   const copied = Object.freeze(
-    Object.assign(Object.create(Object.getPrototypeOf(expr.node)) as Node.Node, expr.node, {
-      label: text,
-    }),
+    Object.assign(Object.create(Object.getPrototypeOf(node)) as Node.Node, node, { label: text }),
   )
   return wrap(copied) as E
 }
@@ -256,7 +256,7 @@ export const make = <
         )
   const writes = checkedWrites(config.apply(env))
   for (const write of writes)
-    closed(write.value.node, `its write to "${Path.format(write.target)}"`)
+    closed(nodeOf(write.value), `its write to "${Path.format(write.target)}"`)
   return ofSchemas<
     S['Type'],
     I['Type'],

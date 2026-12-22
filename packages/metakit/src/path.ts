@@ -21,6 +21,8 @@ import {
   storeAt,
 } from './pathStore.js'
 import { readHeld } from './nodeText.js'
+import { made } from './made.js'
+import { ExprTypeId, isExpr, isPath, nodeOf, PathTypeId } from './term.js'
 import { writePlanOf } from './writeHoldsOf.js'
 
 export { optionInner } from './absenceShape.js'
@@ -49,8 +51,7 @@ export {
 } from './pathStore.js'
 export { FieldHoldKey, readFieldHoldDescriptor } from './nodeKey.js'
 
-export const ExprTypeId: unique symbol = Symbol.for('metakit/Expr') // global: a term built by one copy of the package is recognised by another only through this shared key
-export const PathTypeId: unique symbol = Symbol.for('metakit/Path') // global: same reason as ExprTypeId
+export { ExprTypeId, isPath, PathTypeId }
 declare const StatePathTypeId: unique symbol
 
 /**
@@ -109,12 +110,7 @@ const pathProto = /*#__PURE__*/ (() => ({
     return Pipeable.pipeArguments(this, arguments)
   },
   [Equal.symbol](this: { readonly node: Node.Node }, that: unknown): boolean {
-    return (
-      typeof that === 'object' &&
-      that !== null &&
-      ExprTypeId in that &&
-      Node.key(this.node) === Node.key((that as Expr<never, unknown>).node)
-    )
+    return isExpr(that) && Node.key(this.node) === Node.key(that.node)
   },
   [Hash.symbol](this: { readonly node: Node.Node }): number {
     return Hash.string(Node.key(this.node))
@@ -131,7 +127,7 @@ const pathProto = /*#__PURE__*/ (() => ({
 }))()
 
 /** Whether the path's value is an `Option`, read from its Schema when it was built (`readOf`). */
-const HoldsOption: unique symbol = Symbol.for('metakit/Path.holdsOption') // global: a path built by another copy of the package writes an Option as this one does only through this shared key
+const HoldsOption: unique symbol = Symbol.for('metakit/Path.holdsOption') // global: read only off a path this copy made (`isPath`), so it proves nothing by itself
 
 const holdsOption = (path: object): boolean =>
   (path as { readonly [HoldsOption]?: boolean })[HoldsOption] === true
@@ -159,6 +155,7 @@ const formsAlong = (path: Node.PathNode): ReadonlyArray<Node.HeldRead> =>
  * A `Path` over `read`, what was read of its Schema; none for a path of raw
  * segments. `forms` is how each position is read, the environment first and
  * the end last, from the Schemas the accessors on the way were built from.
+ * It is no term yet: whoever hands it out calls `finished`.
  */
 const carrier = <Env, A>(
   segments: ReadonlyArray<string>,
@@ -194,6 +191,9 @@ const carrier = <Env, A>(
   })
 }
 
+/** `path`, frozen and recorded as one this copy made, once nothing more is written on it. */
+const finished = <P extends object>(path: P): P => made('path', Object.freeze(path))
+
 /** Construct a `Path` from raw segments and an optional Schema AST; with `bound`, a read of that binder's element. */
 export const make = <Env, A>(
   segments: ReadonlyArray<string>,
@@ -201,7 +201,7 @@ export const make = <Env, A>(
   bound?: Node.Binder,
 ): Path<Env, A> => {
   const read = Option.map(ast, readOf)
-  return carrier(segments, read, bound, [...stored(segments), formAtEnd(read)])
+  return finished(carrier(segments, read, bound, [...stored(segments), formAtEnd(read)]))
 }
 
 /** The identity path `Env -> Env`. */
@@ -227,34 +227,38 @@ export function compose<Outer, Mid, Inner>(
   outer: Path<Outer, Mid>,
   inner: Path<Mid, Inner>,
 ): Path<Outer, Inner> {
+  const from = nodeOf(outer)
+  const along = nodeOf(inner)
   const outerAst = outer.ast
   const anchor: Node.PathRoot | undefined =
-    outer.node.bound !== undefined
+    from.bound !== undefined
       ? undefined
-      : (outer.node.root ??
+      : (from.root ??
         (Option.isSome(outerAst)
           ? {
               at: outer.segments,
               ast: Option.getOrElse(rawAstOf(outer), () => outerAst.value),
             }
           : undefined))
-  const forms = Node.formsJoined(formsAlong(outer.node), formsAlong(inner.node))
-  return withRoot(
-    carrier<Outer, Inner>(
-      [...outer.segments, ...inner.segments],
-      Option.map(inner.ast, ast => ({
-        ast,
-        rawAst: Option.getOrUndefined(rawAstOf(inner)),
-        option: holdsOption(inner),
-        form: forms.at(-1)!,
-      })),
-      outer.node.bound,
-      forms,
-      underOption(outer) || holdsOption(outer) || underOption(inner),
-      inner.node.set as PathRead['set'],
-      anchor,
+  const forms = Node.formsJoined(formsAlong(from), formsAlong(along))
+  return finished(
+    withRoot(
+      carrier<Outer, Inner>(
+        [...outer.segments, ...inner.segments],
+        Option.map(inner.ast, ast => ({
+          ast,
+          rawAst: Option.getOrUndefined(rawAstOf(inner)),
+          option: holdsOption(inner),
+          form: forms.at(-1)!,
+        })),
+        from.bound,
+        forms,
+        underOption(outer) || holdsOption(outer) || underOption(inner),
+        along.set as PathRead['set'],
+        anchor,
+      ),
+      rootOf(outer),
     ),
-    rootOf(outer),
   )
 }
 
@@ -599,7 +603,8 @@ const rootedAccessor = <Env, A>(
       return base.node
     },
   })
-  return new Proxy(target, {
+  Object.freeze(target)
+  const read = new Proxy(target, {
     get(obj, prop, receiver) {
       if (
         typeof prop === 'symbol' ||
@@ -632,6 +637,7 @@ const rootedAccessor = <Env, A>(
       return child
     },
   }) as PathAccessor<Env, A>
+  return made('path', read)
 }
 
 /** Build a `PathAccessor` for any TypeScript type `Env` (e.g. `Path.of<AppModel>().account`). */
@@ -673,6 +679,3 @@ export const forEnv = <Shape extends Readonly<Record<string, Schema.Top>>>(
   ) as {
     readonly [K in keyof Shape & string]: PathAccessor<EnvOf<Shape>, Shape[K]['Type']>
   }
-
-export const isPath = (value: unknown): value is AnyPath =>
-  typeof value === 'object' && value !== null && PathTypeId in value

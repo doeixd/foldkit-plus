@@ -28,6 +28,7 @@ import type {
 import * as Front from './passes/front.js'
 import * as Pipeline from './passes/pipeline.js'
 import type { Expr } from './path.js'
+import { nodeOf } from './term.js'
 import type { Transition } from './transitionShape.js'
 
 const ProgramId: unique symbol = Symbol.for('@doeixd/metakit/Compiled') // global: the plugin reads a compiled value made by its own evaluation's copy of this module
@@ -224,7 +225,7 @@ export const expr = <Env, A>(
   expression: Expr<Env, A>,
   options?: CompileOptions,
 ): Evaluation<Env, A> => {
-  const program = Result.getOrThrow(Pipeline.runSync(pipelinesOf(options).expr, expression.node))
+  const program = Result.getOrThrow(Pipeline.runSync(pipelinesOf(options).expr, nodeOf(expression)))
   // cast: executing `program` evaluates the expression over `Held<Env>`
   const evaluate = executeModule(program, hostLowered, LoweredStructured) as Evaluation<Env, A>
   return withProgram(evaluate, program)

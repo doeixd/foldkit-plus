@@ -191,6 +191,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the foreign operations a term runs are found by one walk in `nodeReads.ts`: what a term evaluates or reduces to is the same, and only an Unknown, which no kept answer holds, names an operation it did not',
       },
+      {
+        version: '13',
+        hash: 'd659edc713bf36b4310db804731067b44597e6a42859705938a3deff99620cc1',
+        unchanged:
+          'a reader asks one private record whether this copy made the term it is given (`term.ts`, `made.ts`) and refuses any other: a term made here is read, lowered, hashed and answered as it was, and an answer kept under a node`s key is the answer for that node',
+      },
     ],
   },
   {
@@ -634,6 +640,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the check that an opaque body wrote only the places it declares takes two lists of different kinds as changed whole: it runs in the body`s own step, whose answers are not kept; the prover reads no body',
       },
+      {
+        version: '+prove@9 1',
+        hash: 'd851aa12bffcd481afbd16797a98c23f46e72460909bbb021361df9cb4fa8ccf',
+        unchanged:
+          'a reader asks one private record whether this copy made the term it is given (`term.ts`, `made.ts`) and refuses any other: a term made here is read, lowered, hashed and answered as it was, and an answer kept under a node`s key is the answer for that node',
+      },
     ],
   },
   {
@@ -959,6 +971,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a keyed list built again from its rows keeps whether it is known whole, and a part-known one of another declaration is refused where it is written: both happen when the lowered code runs, in the runtime it calls, so the code kept is the same',
       },
+      {
+        version: '2,4,2,3,2 metakit/lowered@6 metakit/lowered-structured@2 4',
+        hash: '24c2c0bc4456ff467e1c7b06d5327c5b31a68dbe1e6466d6d0d49ac9d4e27bd6',
+        unchanged:
+          'a reader asks one private record whether this copy made the term it is given (`term.ts`, `made.ts`) and refuses any other: a term made here is read, lowered, hashed and answered as it was, and an answer kept under a node`s key is the answer for that node',
+      },
     ],
   },
   {
@@ -1271,6 +1289,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the check that an opaque body wrote only the places it declares takes two lists of different kinds as changed whole: it runs in the body`s own step, whose answers are not kept; SQL refuses an Opaque by name, so no stored lowering changes',
       },
+      {
+        version: '2,2,2 4',
+        hash: '37dc206c84a9249d1b34331ec955d6c50d1a8b47c11df09079eeece10ae12d7e',
+        unchanged:
+          'a reader asks one private record whether this copy made the term it is given (`term.ts`, `made.ts`) and refuses any other: a term made here is read, lowered, hashed and answered as it was, and an answer kept under a node`s key is the answer for that node',
+      },
     ],
   },
   {
@@ -1414,6 +1438,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '5313afdf46a876f4e34ded4b5ad31c9ecb31dd7cc02ee7104c201099f9c4d4d0',
         unchanged:
           'a keyed list built again from its rows keeps whether it is known whole; a term`s literal and a state hold only whole lists, built again as whole as before, so no rewrite gives another term',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: 'e9348007db01018bae9754437676f124ff44d9e64fb2789ce602998cd34a3cbf',
+        unchanged:
+          'a reader asks one private record whether this copy made the term it is given (`term.ts`, `made.ts`) and refuses any other: a term made here is read, lowered, hashed and answered as it was, and an answer kept under a node`s key is the answer for that node',
       },
     ],
   },
@@ -1672,6 +1702,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the check that an opaque body wrote only the places it declares takes two lists of different kinds as changed whole: it runs in the body`s own step, whose answers are not kept; the write-check pass reads no body',
       },
+      {
+        version: '2',
+        hash: '66538cdbe414255c0de6a55f3d189d63673f246e2e4e60fadb1e175c34c6525a',
+        unchanged:
+          'a reader asks one private record whether this copy made the term it is given (`term.ts`, `made.ts`) and refuses any other: a term made here is read, lowered, hashed and answered as it was, and an answer kept under a node`s key is the answer for that node',
+      },
     ],
   },
   {
@@ -1916,6 +1952,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '0409e690811d028098de46daccca5b97146e31487e820ca5ed1491c507f1974e',
         unchanged:
           'the recorded part of the executable payload names what each write must find (its variant checks) where a state is recorded, which only a loaded transition or one assembled from it holds; every other transition hashes as it did, and one that gains the part is keyed anew',
+      },
+      {
+        version: '6 2',
+        hash: '079229d91f09dccef2d40252d9892b6413943cc539dd2fdb7a686ae702d67b08',
+        unchanged:
+          'a reader asks one private record whether this copy made the term it is given (`term.ts`, `made.ts`) and refuses any other: a term made here is read, lowered, hashed and answered as it was, and an answer kept under a node`s key is the answer for that node',
       },
     ],
   },

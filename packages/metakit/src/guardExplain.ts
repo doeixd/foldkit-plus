@@ -25,7 +25,7 @@ import {
 } from './guardExplainReadings.js'
 import { throughView } from './callerView.js'
 import * as Node from './node.js'
-import { wrap } from './ops/core.js'
+import { nodeOf, wrap } from './ops/core.js'
 import { matchArm } from './ops/eval.js'
 import { Settled, judgeNode, settleNode } from './ops/judge.js'
 import type { Expr as Expression } from './path.js'
@@ -363,7 +363,7 @@ export const explain = <Env>(
   expr: Expression<Env, boolean | null>,
   partialEnv: NoInfer<Expr.PartialEnv<Env>>,
   options?: Expr.ReaderOptions,
-): Explanation<Env> => explainWith<Env>(expr.node, partialEnv, options, {})
+): Explanation<Env> => explainWith<Env>(nodeOf(expr), partialEnv, options, {})
 
 const transitionRoots = <S, I, E, Sup>(t: Transition<S, I, E, Sup>): EnvAstRoots => ({
   state: Option.map(t.stateSchema, s => s.ast),

@@ -1,28 +1,25 @@
-/**
- * Mutation specification for the cross-copy test: a term built by one copy of the package is
- * answered by another.
- */
+/** Mutation specification for the cross-copy test: a term of another copy of the package is refused. */
 const tests = ['packages/metakit/test/cross-copy.test.ts']
 
 export default [
   {
-    name: 'cross-copy: the Expr brand is a symbol local to each copy',
+    name: 'cross-copy: a step evaluates the guard of another copy',
     edits: [
       {
-        file: '../src/path.ts',
-        find: "export const ExprTypeId: unique symbol = Symbol.for('metakit/Expr')",
-        replace: "export const ExprTypeId: unique symbol = Symbol('metakit/Expr')",
+        file: '../src/transitionStep.ts',
+        find: 'isExpr(when) ? evaluate(when.node, env) : notMadeHere()',
+        replace: 'evaluate(when.node, env)',
       },
     ],
     tests,
   },
   {
-    name: 'cross-copy: the Path brand is a symbol local to each copy',
+    name: 'cross-copy: a step evaluates a written value of another copy',
     edits: [
       {
-        file: '../src/path.ts',
-        find: "export const PathTypeId: unique symbol = Symbol.for('metakit/Path')",
-        replace: "export const PathTypeId: unique symbol = Symbol('metakit/Path')",
+        file: '../src/transitionStep.ts',
+        find: "          if (isExpr(value)) add(computed, valueOf(value.node, 'state'))\n          else add(refusals, notMadeHere())",
+        replace: "          add(computed, valueOf(value.node, 'state'))",
       },
     ],
     tests,

@@ -50,6 +50,8 @@ export {
 } from './unionDiscriminant.js'
 export {
   isExpr,
+  nodeOf,
+  refuseClaim,
   toNode,
   wrap,
   type EnvOfEach,

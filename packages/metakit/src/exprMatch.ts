@@ -5,7 +5,14 @@
 import { Option, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
 import * as Node from './node.js'
-import { toNode, wrapOver, type EnvOfEach, type ExprInput, type ValueOfInput } from './ops/core.js'
+import {
+  nodeOf,
+  toNode,
+  wrapOver,
+  type EnvOfEach,
+  type ExprInput,
+  type ValueOfInput,
+} from './ops/core.js'
 import { formOf } from './pathSchema.js'
 import { present } from './schemaAdmits.js'
 import * as Path from './path.js'
@@ -101,13 +108,13 @@ export const match = <
   const entries = Object.entries(cases)
   checkCases(
     'match',
-    on.node,
+    nodeOf(on),
     entries.map(([value]) => value),
     true,
   )
   return wrapOver(
     Node.Match({
-      on: on.node,
+      on: nodeOf(on),
       cases: entries.map(([value, branch]) => [value, toNode(branch as ExprInput<never, unknown>)]),
       otherwise: Option.none(),
     }),
@@ -136,13 +143,13 @@ export const matchOrElse = <
   const entries = Object.entries(cases).filter(([, branch]) => branch !== undefined)
   checkCases(
     'matchOrElse',
-    on.node,
+    nodeOf(on),
     entries.map(([value]) => value),
     false,
   )
   return wrapOver(
     Node.Match({
-      on: on.node,
+      on: nodeOf(on),
       cases: entries.map(([value, branch]) => [value, toNode(branch as ExprInput<never, unknown>)]),
       otherwise: Option.some(toNode(otherwise)),
     }),
@@ -207,7 +214,7 @@ const buildTagMatch = <Env>(
   >,
   otherwise: Option.Option<ExprInput<never, unknown>>,
 ): readonly [match: Node.Node, arms: ReadonlyArray<unknown>] => {
-  const { discriminant, variants, tagAst, nullable } = taggedVariantsOf(name, on.node, on.ast)
+  const { discriminant, variants, tagAst, nullable } = taggedVariantsOf(name, nodeOf(on), on.ast)
   const exhaustive = Option.isNone(otherwise)
   if (exhaustive && nullable) {
     throw new Error(
@@ -222,7 +229,7 @@ const buildTagMatch = <Env>(
   )
   checkTagCases(
     name,
-    on.node,
+    nodeOf(on),
     variants,
     entries.map(([tag]) => tag),
     exhaustive,
