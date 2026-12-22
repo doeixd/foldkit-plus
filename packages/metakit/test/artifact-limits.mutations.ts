@@ -57,6 +57,17 @@ export default [
     tests,
   },
   {
+    name: 'a wire table is walked by recursion, so a deep one overflows the stack',
+    edits: [
+      {
+        file: '../src/artifactEntry.ts',
+        find: 'if (!renamed.has(next.value)) open.push(opened(next.value))',
+        replace: 'if (!renamed.has(next.value)) visit(next.value)',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'encoding accepts calls with the wrong arity',
     edits: [
       {

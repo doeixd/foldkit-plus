@@ -1,7 +1,8 @@
 import { Effect, Option, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import * as Artifact from '../src/artifact.js'
-import { Expr, Num } from '../src/index.js'
+import { Expr, Num, Path } from '../src/index.js'
+import * as Language from '../src/language.js'
 import * as Node from '../src/node.js'
 import * as Operation from '../src/operation.js'
 import { wrap } from '../src/ops/core.js'
@@ -222,3 +223,67 @@ it.each(calls)(
     )
   },
 )
+
+/** `levels` calls, each adding the one below to itself: read as a tree, 2^`levels` leaves. */
+const doubled = (levels: number): Artifact.PortableArtifact => ({
+  codecVersion: Artifact.CODEC_VERSION,
+  nodes: Array.from({ length: levels + 1 }, (_, at) =>
+    at === 0
+      ? { _tag: 'Lit' as const, value: 1 }
+      : {
+          _tag: 'Call' as const,
+          op: { _tag: 'Core' as const, id: 'num.add' },
+          args: [at - 1, at - 1],
+        },
+  ),
+})
+
+it('decodes a shared term once at each node, to the depth limit and no deeper', async () => {
+  const depth = Artifact.DEFAULT_LIMITS.maxDepth
+  const decoded = await Effect.runPromise(Artifact.decodeExpr(doubled(depth), options))
+  if (!Node.$is('Call')(decoded.node)) throw new Error('not a call')
+  expect(decoded.node.args[0]).toBe(decoded.node.args[1])
+  expect(await failure(Artifact.decodeExpr(doubled(depth + 1), options))).toMatchObject({
+    _tag: 'ArtifactLimitError',
+    kind: 'depth',
+    limit: depth,
+  })
+})
+
+it.each([1_000, 2_047, 20_000])(
+  'refuses a term %i calls deep by the depth limit, whatever the stack holds',
+  async levels => {
+    const wide = { ...options, limits: { maxNodes: 100_000 } }
+    expect(await failure(Artifact.decodeExpr(doubled(levels), wide))).toMatchObject({
+      _tag: 'ArtifactLimitError',
+      kind: 'depth',
+      limit: Artifact.DEFAULT_LIMITS.maxDepth,
+    })
+  },
+)
+
+it('refuses a bundle 2,000 calls deep by the depth limit, as an artifact is', async () => {
+  const env = { row: Schema.Struct({ n: Schema.Int }) }
+  const profile = Language.safeIntK3
+  const n = Path.from(Schema.Struct(env)).row.n
+  const bundle = await Effect.runPromise(Artifact.encodeExprBundle(Num.add(n, 1), { env, profile }))
+  const nodes = [...bundle.nodes]
+  const top = nodes[bundle.node]!
+  if (top._tag !== 'Call') throw new Error('not a call')
+  for (let at = 0; at < 2_000; at++) {
+    nodes.push({ ...top, args: [nodes.length - 1, nodes.length - 1] })
+  }
+  const deep = { ...bundle, nodes, node: nodes.length - 1 }
+  expect(await failure(Artifact.decodeBundle(deep, { env, profile }))).toMatchObject({
+    _tag: 'ArtifactLimitError',
+    kind: 'depth',
+    limit: profile.limits.maxDepth,
+  })
+})
+
+it('refuses a table of a million nodes by its count', async () => {
+  expect(await failure(Artifact.decodeExpr(doubled(1_000_000), options))).toMatchObject({
+    _tag: 'ArtifactLimitError',
+    kind: 'nodes',
+  })
+})

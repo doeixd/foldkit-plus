@@ -809,6 +809,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '`wireRefused` is exported for `Artifact.decodeValue`; no artifact is written or read otherwise',
       },
+      {
+        version: '+prove@10 1',
+        hash: '94b74afcc23f4a725786b5cf6ee369025839e2f78092c31ed5ebb16f376178d9',
+        unchanged:
+          'a table is walked by a loop and not a recursion; the order, the keys and the hashes it gives are the same',
+      },
     ],
   },
   {
@@ -2443,6 +2449,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
     sites: ['hash.ts#domain:expr'],
     history: [
       { version: '4', hash: '10bd808a436bfaf462bac9239b8b97884080d6dea1243754fad7165c6dac8d13' },
+      {
+        version: '4',
+        hash: 'd878ec710707debb11d2664ebfcd34d01b32afbba67aa70486ed2409ecbd84b4',
+        unchanged:
+          'a table is walked by a loop and not a recursion; the order, the keys and the hashes it gives are the same',
+      },
     ],
   },
   {

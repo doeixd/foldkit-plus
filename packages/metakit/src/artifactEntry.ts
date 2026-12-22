@@ -109,18 +109,27 @@ export const tableProblem = (
   const rebuilt: Array<string> = []
   const byKey = new Map<string, number>()
   const renamed = new Map<number, number>()
-  const visit = (index: number): number => {
-    const known = renamed.get(index)
-    if (known !== undefined) return known
-    const key = entryKey(mapChildren(entries[index]!, visit))
-    let at = byKey.get(key)
-    if (at === undefined) {
-      at = rebuilt.length
-      rebuilt.push(key)
-      byKey.set(key, at)
+  // A loop and not a recursion: the depth limit is asked of a table in order, so a table is walked here first, however deep.
+  const visit = (root: number): number => {
+    const opened = (index: number) => ({ index, kids: childrenOf(entries[index]!).values() })
+    const open = [opened(root)]
+    for (let here = open.at(-1); here !== undefined; here = open.at(-1)) {
+      const { index, kids } = here
+      const next = kids.next()
+      if (!next.done) {
+        if (!renamed.has(next.value)) open.push(opened(next.value))
+        continue
+      }
+      const key = entryKey(mapChildren(entries[index]!, kid => renamed.get(kid)!))
+      const at = byKey.get(key) ?? rebuilt.length
+      if (at === rebuilt.length) {
+        rebuilt.push(key)
+        byKey.set(key, at)
+      }
+      renamed.set(index, at)
+      open.pop()
     }
-    renamed.set(index, at)
-    return at
+    return renamed.get(root)!
   }
   const rebuiltRoots = roots.map(visit)
   const same =
