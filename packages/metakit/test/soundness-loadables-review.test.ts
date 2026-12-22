@@ -12,7 +12,7 @@ import * as Artifact from '@doeixd/metakit/artifact'
 import * as Interpreter from '@doeixd/metakit/interpreter'
 import * as Language from '@doeixd/metakit/language'
 import { coreOps } from '@doeixd/metakit/build'
-import { assemble } from '../src/transitionAssemble.js'
+import { assemble } from '../src/transitionReassemble.js'
 
 const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect)
 const failOf = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(Effect.flip(effect))

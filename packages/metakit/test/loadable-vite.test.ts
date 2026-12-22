@@ -133,6 +133,7 @@ describe('a page built with loadables()', { timeout: 180_000 }, () => {
       'artifactDecode',
       'checkOf',
       'transitionAssemble',
+      'transitionReassemble',
       'bundleLoadable',
     ]
     expect(kept.filter(id => unwanted.some(name => id.endsWith(`/src/${name}.ts`)))).toEqual([])

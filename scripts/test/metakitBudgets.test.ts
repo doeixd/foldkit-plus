@@ -2196,6 +2196,10 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
       'transitionAssemble',
       'transitionLift',
       'transitionMake',
+      // A transform rebuilds a transition from the parts it keeps, in one closed module (row 298; before, in `transitionLift` and `transitionAssemble`).
+      'transitionPreserve',
+      // The composing of a carried admission, split from `transitionAssemble` so a page with no transform keeps none of it.
+      'transitionReassemble',
       'transitionRecorded',
       'transitionRun',
       'transitionShape',

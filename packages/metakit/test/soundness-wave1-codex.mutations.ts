@@ -7,6 +7,7 @@
  */
 const tests = ['packages/metakit/test/soundness-wave1-codex.test.ts']
 const assemble = '../src/transitionAssemble.ts'
+const reassemble = '../src/transitionReassemble.ts'
 const preserve = '../src/transitionPreserve.ts'
 const recorded = '../src/transitionRecorded.ts'
 const states = '../src/machineMakeStates.ts'
@@ -34,9 +35,8 @@ export default [
     edits: [
       {
         file: assemble,
-        find: '    writes: writes.map(write => {',
-        replace:
-          '    writes: parts.writes.map(raw => ({ ...raw, duties: dutiesOf(raw) })).map(write => {',
+        find: '    writes: writes.map(({ target, value }) => {',
+        replace: '    writes: parts.writes.map(({ target, value }) => {',
       },
     ],
     tests,
@@ -221,7 +221,7 @@ export default [
       {
         file: states,
         find: "import { withGuard } from './transitionPreserve.js'",
-        replace: "import { assemble } from './transitionAssemble.js'",
+        replace: "import { assemble } from './transitionReassemble.js'",
       },
       {
         file: states,
@@ -240,13 +240,12 @@ export default [
 
   // H4 & Round 2 High 1: Unforgeable sealed keeps.recorded, stateSchema getter, and composition across assemble/bind/lift
   {
-    name: 'Confirm H2: Transition.assemble re-reads parts.stateSchema in keepsOf instead of snapshot',
+    name: 'Confirm H2: Transition.assemble re-reads parts.stateSchema for its checks instead of snapshot',
     edits: [
       {
         file: assemble,
-        find: '    keeps: keepsOf({ stateSchema, inputSchema, suppliedSchema, carried, recorded: rec }),',
-        replace:
-          '    keeps: keepsOf({ stateSchema: parts.stateSchema, inputSchema, suppliedSchema, carried, recorded: rec }),',
+        find: 'Option.toArray(Option.map(stateSchema, schema => ({ schema, at: [] }))),',
+        replace: 'Option.toArray(Option.map(parts.stateSchema, schema => ({ schema, at: [] }))),',
       },
     ],
     tests,
@@ -255,9 +254,9 @@ export default [
     name: 'Confirm H2: Transition.assemble drops keeps.recorded during reassembly',
     edits: [
       {
-        file: assemble,
-        find: '  const rec = authenticRecorded(parts.keeps)',
-        replace: '  const rec = authenticRecorded(undefined)',
+        file: reassemble,
+        find: '  const recorded = authenticRecorded(keeps)',
+        replace: '  const recorded = authenticRecorded(undefined)',
       },
     ],
     tests,
@@ -277,7 +276,7 @@ export default [
     name: 'H4: composeWritten skips second stage copy (State stage)',
     edits: [
       {
-        file: assemble,
+        file: reassemble,
         find: '  copy: given => Result.flatMap(first.copy(given), copied => second.copy(copied)),',
         replace: '  copy: given => first.copy(given),',
       },
@@ -288,7 +287,7 @@ export default [
     name: 'H4: composeWritten skips second stage check (Written stage)',
     edits: [
       {
-        file: assemble,
+        file: reassemble,
         find: '  check: (before, candidate, writes, given) =>\n    Result.flatMap(first.check(before, candidate, writes, given), checked =>\n      second.check(before, checked, writes, given),\n    ),',
         replace:
           '  check: (before, candidate, writes, given) => first.check(before, candidate, writes, given),',

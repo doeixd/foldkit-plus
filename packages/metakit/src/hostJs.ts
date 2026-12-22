@@ -48,7 +48,7 @@ import {
   type SupportMatrix,
   type TableIdentity,
 } from './targetTable.js'
-import { assemble } from './transitionAssemble.js'
+import { assemble } from './transitionReassemble.js'
 import { stepObserved } from './transitionObserve.js'
 import type { Accepts, Transition } from './transitionShape.js'
 import { Check } from './valueCheck.js'

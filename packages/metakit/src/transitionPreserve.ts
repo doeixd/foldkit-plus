@@ -9,7 +9,6 @@
  */
 import { Option, type Schema } from 'effect'
 import type { Expr as ExprType } from './path.js'
-import { assemble } from './transitionAssemble.js'
 import {
   authentic,
   type Authentic,
@@ -22,6 +21,7 @@ import {
   sealWrite,
   type TransitionParts,
 } from './transitionRecorded.js'
+import { assemble } from './transitionReassemble.js'
 import type {
   EmitSpec,
   Keeps,

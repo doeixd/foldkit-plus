@@ -13,7 +13,7 @@ import * as Path from './path.js'
 import { isPlainObject } from './plain.js'
 import { readAt } from './pathStore.js'
 import type { Path as PathType, StatePath } from './path.js'
-import { assemble } from './transitionAssemble.js'
+import { ofSchemas } from './transitionAssemble.js'
 import {
   pathsOf,
   targetOf,
@@ -132,7 +132,7 @@ export const opaque = <
     ran.set(step, after)
     return after
   }
-  return assemble<
+  return ofSchemas<
     S['Type'],
     I['Type'],
     never,

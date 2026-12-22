@@ -695,6 +695,7 @@ export const roles = {
   'transitionOpaque.ts': 'value',
   'transitionPatch.ts': 'value',
   'transitionPreserve.ts': 'value',
+  'transitionReassemble.ts': 'value',
   'transitionRecorded.ts': 'value',
   'transitionReplace.ts': 'value',
   'transitionRun.ts': 'reader',

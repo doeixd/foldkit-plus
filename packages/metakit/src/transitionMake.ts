@@ -19,7 +19,7 @@ import {
 import { addOp } from './ops/num.js'
 import * as Path from './path.js'
 import type { Expr as ExprType, StatePath } from './path.js'
-import { assemble, writeTargetsProblem } from './transitionAssemble.js'
+import { ofSchemas, writeTargetsProblem } from './transitionAssemble.js'
 export { writeTargetsProblem }
 import { patchedFields } from './transitionPatch.js'
 import {
@@ -257,7 +257,7 @@ export const make = <
   const writes = checkedWrites(config.apply(env))
   for (const write of writes)
     closed(write.value.node, `its write to "${Path.format(write.target)}"`)
-  return assemble<
+  return ofSchemas<
     S['Type'],
     I['Type'],
     EmitOfEntries<Entries>,

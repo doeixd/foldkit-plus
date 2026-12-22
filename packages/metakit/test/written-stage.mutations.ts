@@ -24,7 +24,7 @@ export default [
   },
   {
     name: 'skip a carried occurrence',
-    edits: [{ file: '../src/transitionAssemble.ts', find: '    ...parts.carried,\n', replace: '' }],
+    edits: [{ file: '../src/transitionAssemble.ts', find: '    ...carried,\n  ]', replace: '  ]' }],
     tests: stage,
   },
   {
@@ -306,9 +306,8 @@ export default [
     edits: [
       {
         file: '../src/transitionAssemble.ts',
-        find: '  const liveOwners = owed.map(({ schema, at }) => ({ at, check: checkOf(schema) }))',
-        replace:
-          '  const liveOwners: ReadonlyArray<{ readonly at: ReadonlyArray<string>; readonly check: Check }> = []',
+        find: 'owners: owed.map(({ schema, at }) => ({ at, check: checkOf(schema) })),',
+        replace: 'owners: [],',
       },
     ],
     tests: readers,

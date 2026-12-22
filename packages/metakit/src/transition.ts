@@ -44,7 +44,7 @@ export { Way, wayOf, type WaysByTag } from './transitionWay.js'
 export type { WayOfWriting } from './properties.js'
 export { checkOf } from './checkOf.js'
 export { of as footprint } from './footprint.js'
-export { assemble } from './transitionAssemble.js'
+export { assemble } from './transitionReassemble.js'
 export {
   contract,
   isContract,

@@ -570,6 +570,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a law`s run over sampled values counts the samples both sides answered (`comparedCases.ts`): a check of an operation, which no kept answer reads; the pairs reader`s version moved with it, in this closure',
       },
+      {
+        version: '+prove@9 1',
+        hash: '09b2a5556017be3b7612cdaef36ec876aa0f9c4c612061413fe488fe9fabdb2b',
+        unchanged:
+          'assembly is split in two modules: `liveParts` reads what the Schemas owe, `assemble` (`transitionReassemble.ts`) composes a carried admission beside it; every record holds what it held, so no stored answer changes',
+      },
     ],
   },
   {
@@ -877,6 +883,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'an Opaque node says whether it gives a term or a stored state (row 303), and the logical domain has no arm for the deletion mark; Compile refuses an Opaque by name as before, so no stored lowering changes',
       },
+      {
+        version: '2,4,2,3,2 metakit/lowered@6 metakit/lowered-structured@2 4',
+        hash: '496d12cf65c40e07c28c34c3f9d346ef0e22d593ded467b409b6496fd2cb063d',
+        unchanged:
+          'assembly is split in two modules: `liveParts` reads what the Schemas owe, `assemble` (`transitionReassemble.ts`) composes a carried admission beside it; every record holds what it held, so no stored answer changes',
+      },
     ],
   },
   {
@@ -1142,6 +1154,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '2feaccc8c3e078ea6ef795135d827c136d99e791c2740bad108a9c5c7bcb20df',
         unchanged:
           'a law`s run over sampled values counts the samples both sides answered (`comparedCases.ts`): a check of an operation, which no kept answer reads; SQL is lowered as before',
+      },
+      {
+        version: '2,2,2 3',
+        hash: '351dcabaee497ca5f7d660e6dec422fd95c487d3620a09e65c289c24e8614590',
+        unchanged:
+          'assembly is split in two modules: `liveParts` reads what the Schemas owe, `assemble` (`transitionReassemble.ts`) composes a carried admission beside it; every record holds what it held, so no stored answer changes',
       },
     ],
   },
@@ -1495,6 +1513,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '3df5c2bbd16ae0e8fefcd30aa0eb55e579853c677d28568d55e72207e3c2d929',
         unchanged:
           'a law`s run over sampled values counts the samples both sides answered (`comparedCases.ts`): a check of an operation, which no kept answer reads; `checkWriteProperties` names a claim no case compared, and the write-check pass is as it was',
+      },
+      {
+        version: '2',
+        hash: 'ae020a82e93397a82c13d038b7dc3abae166f364414e794177a29354e92d95f0',
+        unchanged:
+          'assembly is split in two modules: `liveParts` reads what the Schemas owe, `assemble` (`transitionReassemble.ts`) composes a carried admission beside it; every record holds what it held, so no stored answer changes',
       },
     ],
   },

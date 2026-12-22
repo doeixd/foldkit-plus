@@ -82,8 +82,8 @@ export default [
     edits: [
       {
         file: assemble,
-        find: '            : { optionHold: compiled.value.writeHolds }',
-        replace: '            : {}',
+        find: ' : { optionHold: writeHolds },',
+        replace: ' : {},',
       },
     ],
     tests,

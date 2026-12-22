@@ -6,6 +6,7 @@
 const tests = ['packages/metakit/test/soundness-obligations.test.ts']
 const recorded = '../src/transitionRecorded.ts'
 const assemble = '../src/transitionAssemble.ts'
+const reassemble = '../src/transitionReassemble.ts'
 
 const one = (name: string, file: string, find: string, replace: string) => ({
   name,
@@ -76,13 +77,67 @@ export default [
   ),
   one(
     'loaded writes: assemble drops what a loaded write must find',
-    assemble,
-    'const loaded = Option.filter(write.duties, () => Option.isSome(rec.state))',
-    'const loaded = Option.filter(write.duties, () => false)',
+    reassemble,
+    'dutiesOf(taken[at]!), () => Option.isSome(recorded.state)',
+    'dutiesOf(taken[at]!), () => false',
+  ),
+  one(
+    'loaded writes: assemble drops how a loaded write is held',
+    reassemble,
+    '              ? { holds, optionHold }\n',
+    '              ? {}\n',
+  ),
+  one(
+    'assemble drops a recorded check of the input where no live Schema gives one',
+    reassemble,
+    '          ? recorded.input.value.accepts\n          : live.accepts.input',
+    '          ? live.accepts.input\n          : live.accepts.input',
+  ),
+  one(
+    'assemble drops a recorded check of the supplied values where no live Schema gives one',
+    reassemble,
+    '          ? recorded.supplied.value.accepts\n          : live.accepts.supplied',
+    '          ? live.accepts.supplied\n          : live.accepts.supplied',
+  ),
+  one(
+    'assemble drops the recorded whole check of the input',
+    reassemble,
+    'input: keepsBoth(live.keeps.input, recorded.input)',
+    'input: live.keeps.input',
+  ),
+  one(
+    'assemble drops the recorded whole check of the supplied values',
+    reassemble,
+    'supplied: keepsBoth(live.keeps.supplied, recorded.supplied)',
+    'supplied: live.keeps.supplied',
+  ),
+  one(
+    'assemble drops the recorded owners of the state',
+    reassemble,
+    'owners: [...live.keeps.owners, ...owners]',
+    'owners: live.keeps.owners',
+  ),
+  one(
+    'assemble drops the recorded written stage beside a live one',
+    reassemble,
+    'onSome: first => composeWritten(first, written),',
+    'onSome: first => first,',
+  ),
+  one(
+    'assemble drops the recorded written stage where no live Schema gives one',
+    reassemble,
+    '              onNone: () => written,\n',
+    '              onNone: () => ({ ...written, check: (_, next) => Result.succeed(next) }),\n',
+  ),
+  one(
+    'assemble keeps no record of the admission it composed, so the next transform drops it',
+    reassemble,
+    '      recorded,\n    },\n',
+    '      recorded: live.keeps.recorded,\n    },\n',
   ),
   one(
     'loaded writes: a live Schema replaces what a loaded write must find',
-    assemble,
+    reassemble,
     'tagWrite: Option.orElse(first.tagWrite, () => second.tagWrite),',
     'tagWrite: first.tagWrite,',
   ),

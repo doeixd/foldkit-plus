@@ -29,8 +29,8 @@ export default [
     edits: [
       {
         file: '../src/transitionAssemble.ts',
-        find: 'onNone: () => variantOf(state, write.target)',
-        replace: 'onNone: () => variantOf(Option.none(), write.target)',
+        find: 'variant: variantOf(state, target)',
+        replace: 'variant: variantOf(Option.none(), target)',
       },
     ],
     tests,
@@ -40,8 +40,8 @@ export default [
     edits: [
       {
         file: '../src/transitionAssemble.ts',
-        find: 'input: checkOfSchema(inputSchema, rec.input),',
-        replace: 'input: checkOfSchema(Option.none(), Option.none()),',
+        find: 'input: checkOfSchema(inputSchema),',
+        replace: 'input: checkOfSchema(Option.none()),',
       },
     ],
     tests,
@@ -51,8 +51,8 @@ export default [
     edits: [
       {
         file: '../src/transitionAssemble.ts',
-        find: 'supplied: checkOfSchema(suppliedSchema, rec.supplied),',
-        replace: 'supplied: checkOfSchema(inputSchema, rec.input),',
+        find: 'supplied: checkOfSchema(suppliedSchema)',
+        replace: 'supplied: checkOfSchema(inputSchema)',
       },
     ],
     tests,

@@ -12,7 +12,7 @@ import { toNode, wrap, type ExprInput } from './ops/core.js'
 import * as Path from './path.js'
 import type { Expr as ExprType, PathAccessor } from './path.js'
 import { frozen } from './schemaFreeze.js'
-import { assemble } from './transitionAssemble.js'
+import { assemble } from './transitionReassemble.js'
 import { emitFieldsProblem, writeTargetsProblem } from './transitionMake.js'
 import type {
   Emitted,

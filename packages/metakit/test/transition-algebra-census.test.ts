@@ -58,8 +58,8 @@ const BUILT: Readonly<Record<string, string>> = {
   'mutantTransition.ts#mutantsOfTransition writes transition':
     'a mutant of the terms, built from a source checked first',
   'transitionLift.ts#lift writes transition': 'the parts liftTransitionParts lifts',
-  'transitionAssemble.ts#assemble writes transition': 'the producer from live Schemas',
-  'transitionAssemble.ts#keepsOf writes keeps': 'the producer from live Schemas',
+  'transitionAssemble.ts#liveParts writes keeps': 'the producer from live Schemas',
+  'transitionAssemble.ts#liveParts writes transition': 'the producer from live Schemas',
   ...of('transitionPreserve.ts', 'the transform algebra', [
     'assemblePlacedEach writes admission',
     'assemblePlacedEach writes transition',
@@ -70,6 +70,8 @@ const BUILT: Readonly<Record<string, string>> = {
     'rebindStateSchema writes transition',
     'recordedUnder writes admission',
   ]),
+  'transitionReassemble.ts#assemble spreads transition (2)':
+    'what the live Schemas give, each record composed with the sealed one of its place',
   ...of('transitionRecorded.ts', 'where an obligation is sealed', [
     'keepsNone writes keeps',
     'produced assigns transition (2)',
@@ -84,8 +86,8 @@ const NAMED: Readonly<Record<string, string>> = {
   'graph/resume.ts#holding assemble': 'to move to rebindStateSchema',
   ...of('hostJs.ts', FRESH, ['import assemble', 'buildTransition assemble']),
   ...of('transitionContract.ts', FRESH, ['import assemble', 'makeContract assemble']),
-  ...of('transitionMake.ts', FRESH, ['import assemble', 'make assemble']),
-  ...of('transitionOpaque.ts', FRESH, ['import assemble', 'opaque assemble']),
+  ...of('transitionMake.ts', FRESH, ['import ofSchemas', 'make ofSchemas']),
+  ...of('transitionOpaque.ts', FRESH, ['import ofSchemas', 'opaque ofSchemas']),
   ...of('interpreterLoad.ts', LOADED, ['import produced', 'load produced']),
   ...of('mutantTransition.ts', 'a mutant keeps the sealed obligations of its original', [
     'import produced',
@@ -94,6 +96,12 @@ const NAMED: Readonly<Record<string, string>> = {
   'transition.ts#export assemble': 'the published constructor, which refuses an unsealed admission',
   ...of('transitionAssemble.ts', 'the producer from live Schemas', [
     'import produced',
+    'ofSchemas produced',
+  ]),
+  ...of('transitionReassemble.ts', 'composes the admission a transition carried', [
+    'import liveParts',
+    'import produced',
+    'assemble liveParts',
     'assemble produced',
   ]),
   ...of('transitionPreserve.ts', 'the transform algebra', [
@@ -115,7 +123,8 @@ const NAMED: Readonly<Record<string, string>> = {
 /** The functions that make a transition or an obligation, by the module that declares them. */
 const MAKERS: Readonly<Record<string, ReadonlyArray<string>>> = {
   'transitionRecorded.ts': ['produced', 'sealRecorded', 'sealWrite'],
-  'transitionAssemble.ts': ['assemble'],
+  'transitionAssemble.ts': ['ofSchemas', 'liveParts'],
+  'transitionReassemble.ts': ['assemble'],
 }
 const makerNames = new Set(Object.values(MAKERS).flat())
 

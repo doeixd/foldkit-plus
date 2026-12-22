@@ -105,6 +105,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `transitionLists.ts` | kernel |
 | `transitionMake.ts` | kernel |
 | `transitionOpaque.ts` | kernel |
+| `transitionReassemble.ts` | kernel |
 | `transitionRun.ts` | kernel |
 | `transitionShape.ts` | kernel |
 | `transitionStep.ts` | kernel |

@@ -6,6 +6,7 @@
  */
 const tests = ['packages/metakit/test/soundness-920-921-923.test.ts']
 const assemble = '../src/transitionAssemble.ts'
+const reassemble = '../src/transitionReassemble.ts'
 const load = '../src/interpreterLoad.ts'
 const loadable = '../src/bundleLoadable.ts'
 const machineTypes = '../src/machineTypes.ts'
@@ -17,13 +18,19 @@ export default [
     edits: [
       {
         file: assemble,
-        find: '        value,\n        duties: dutiesOf(write),',
-        replace: '        ...write,\n        value,\n        duties: dutiesOf(write),',
+        find: 'Array.from(parts.writes, ({ target, value }) => ({\n    target: snapshotStrings(target),\n    value,',
+        replace:
+          'Array.from(parts.writes, ({ target, value, ...write }) => ({\n    ...write,\n    target: snapshotStrings(target),\n    value,',
       },
       {
         file: assemble,
-        find: '        _tag: write._tag,\n        target: write.target,\n        value: write.value,',
-        replace: '        ...write,',
+        find: 'writes: writes.map(({ target, value }) => {',
+        replace: 'writes: writes.map(({ target, value, ...write }) => {',
+      },
+      {
+        file: assemble,
+        find: "        _tag: 'WriteEquation' as const,\n",
+        replace: "        ...write,\n        _tag: 'WriteEquation' as const,\n",
       },
     ],
     tests,
@@ -35,7 +42,7 @@ export default [
     edits: [
       {
         file: assemble,
-        find: '  if (Option.isNone(stateSchema) && carried.length === 0 && Option.isNone(rec.state)) {',
+        find: '  if (Option.isNone(stateSchema) && carried.length === 0 && !admitted) {',
         replace: '  if (false) {',
       },
     ],

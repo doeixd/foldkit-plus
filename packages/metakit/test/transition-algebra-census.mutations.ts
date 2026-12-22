@@ -41,7 +41,11 @@ export default [
   ),
   planted(
     'assemble imported under another name',
-    `import { assemble as build } from './transitionAssemble.js'\nexport const bad = build`,
+    `import { assemble as build } from './transitionReassemble.js'\nexport const bad = build`,
+  ),
+  planted(
+    'the assembly of new definitions reached from a transform',
+    `import { ofSchemas } from './transitionAssemble.js'\nexport const bad = ofSchemas`,
   ),
   planted(
     'a seal reached through a namespace',

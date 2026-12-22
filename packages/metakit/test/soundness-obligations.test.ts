@@ -125,6 +125,64 @@ describe('High 1: a sealed obligation stays what was sealed', () => {
   })
 })
 
+describe('assembly composes each recorded obligation with what the live Schemas give', async () => {
+  const State = Schema.Struct({ n: Schema.Int, note: Schema.NullOr(Schema.String) })
+  const Given = Schema.Struct({ n: Schema.Int, note: Schema.NullOr(Schema.String) })
+  const strict = await load(
+    Transition.make({
+      state: State,
+      input: Given,
+      supplied: { by: Schema.Int },
+      apply: ({ state, input }) => [
+        Transition.set(state.n, input.n),
+        Transition.set(state.note, input.note),
+      ],
+    }),
+  )
+  const Wide = Schema.Struct({ n: Schema.Number, note: Schema.NullOr(Schema.String) })
+  const assembled = {
+    'with no live Schema': Transition.assemble({ ...strict }),
+    'beside a wider live Schema': Transition.assemble({
+      ...strict,
+      stateSchema: Option.some(Wide),
+      inputSchema: Option.some(Wide),
+      suppliedSchema: Option.some(Schema.Struct({ by: Schema.Number })),
+    }),
+  }
+  const good = { n: 1, note: null }
+  const bad = { n: 1.5, note: null }
+
+  for (const [name, again] of Object.entries(assembled)) {
+    it(`${name}: the state keeps its recorded stage and owners`, () => {
+      const written = Option.getOrThrow(again.keeps.written)
+      const checked = [good, bad].map(next => written.check(good, next, again.writes, good))
+      expect(checked.map(Result.isSuccess)).toEqual([true, false])
+      expect(again.keeps.owners).toContainEqual(strict.keeps.owners[0])
+    })
+  }
+
+  it('a wider live Schema of the input or the supplied values leaves the recorded check', () => {
+    const again = assembled['beside a wider live Schema']
+    const input = Option.getOrThrow(again.keeps.input)
+    expect([input(good), input(bad)].map(Result.isSuccess)).toEqual([true, false])
+    const supplied = Option.getOrThrow(again.keeps.supplied)
+    expect([supplied({ by: 1 }), supplied({ by: 1.5 })].map(Result.isSuccess)).toEqual([
+      true,
+      false,
+    ])
+  })
+
+  it('what no live Schema gives is the recorded one', () => {
+    const again = assembled['with no live Schema']
+    expect(again.accepts).toEqual(strict.accepts)
+    expect(again.keeps.input).toEqual(strict.keeps.input)
+    expect(again.keeps.supplied).toEqual(strict.keeps.supplied)
+    const held = strict.writes.map(write => write.holds ?? write.optionHold)
+    expect(held[1]).toBeDefined()
+    expect(again.writes.map(write => write.holds ?? write.optionHold)).toEqual(held)
+  })
+})
+
 describe('High 2: a transform refuses obligations it did not get from a sealed transition', () => {
   let ran = 0
   const counting: WrittenStage = {
