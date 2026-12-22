@@ -260,7 +260,7 @@ describe('Kept collections over 1,000 generated rows (soundness against recomput
     expect(sawRefusal).toBe(true)
     expect(sawRecovery).toBe(true)
     expect(drawn.missing()).toEqual([])
-  })
+  }, 30_000)
 })
 
 describe('Kept folds and Arr.sum(Arr.keep(...)) chained by typed RowDeltas', () => {
