@@ -18,6 +18,7 @@
 import { Arbitrary, Effect, Match, Option, Result, Schema, Struct } from 'effect'
 import { AbstractState, abstractOps } from './abstract/readers.js'
 import * as Interval from './abstract/interval.js'
+import { comparedAny } from './comparedCases.js'
 import * as Expr from './expr.js'
 import * as Node from './node.js'
 import { coreOps, evalNode, residualizeNode } from './build.js'
@@ -233,7 +234,8 @@ export const checkAllProperties = (): ReadonlyArray<PropertyReport> =>
  *     eval(residualize(expr, mask(env)), env) === eval(expr, env)
  * and, for a boolean `expr`, where `judge` returns True or False, that is
  * what `eval` gives. The environments are drawn by `seed` (default 1), which
- * the report gives back to reproduce a mismatch.
+ * the report gives back to reproduce a mismatch. With none drawn, `checked` is
+ * 0 and it is not `ok`.
  */
 export const checkResidualizeSoundness = <S extends Schema.Top, A>(
   expr: Expr.Expr<S['Type'], A>,
@@ -277,7 +279,7 @@ export const checkResidualizeSoundness = <S extends Schema.Top, A>(
       return { ok: false, checked, seed, mismatch: { env, full, residual } }
     }
   }
-  return { ok: true, checked, seed }
+  return { ok: comparedAny(checked), checked, seed }
 }
 
 /** What evaluation gave: a value, null, or the refusal. */

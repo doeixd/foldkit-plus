@@ -12,7 +12,7 @@ import type { PairName } from './temporalObligations.js'
 import { transitionHashes, type TransitionDefinition } from './transitionHash.js'
 import type { Transition } from './transitionShape.js'
 
-const reader = { id: '@doeixd/metakit/pairs', version: `${PACKAGE_VERSION}+pairs@4` }
+const reader = { id: '@doeixd/metakit/pairs', version: `${PACKAGE_VERSION}+pairs@5` }
 
 type AnyTransition = Transition<unknown, unknown, unknown, unknown> & TransitionDefinition
 

@@ -46,7 +46,7 @@ const report = await checkStore(myStoreCapabilities, {
 })
 ```
 
-If an adapter claims `isolation: 'serializable'` over transactions but two concurrent writers both read `10` and write `5`, `checkStore` fails with a counterexample naming the broken capability.
+If an adapter claims `isolation: 'serializable'` over transactions but two concurrent writers both read `10` and write `5`, `checkStore` fails with a counterexample naming the broken capability. It also fails when it could not race a declared capability at all, for example because every transaction of your adapter failed.
 
 ## Declare typed protocol obligations
 

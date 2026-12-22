@@ -200,8 +200,13 @@ export default [
     edits: [
       {
         file: pairs,
-        find: "Temporal.WalkResult.$is('Broken')(result) && result.reason !== unsampled",
-        replace: "Temporal.WalkResult.$is('Broken')(result)",
+        find: "...(Temporal.WalkResult.$is('Broken')(result)",
+        replace: "...(!Temporal.WalkResult.$is('Held')(result)",
+      },
+      {
+        file: discharge,
+        find: ": WalkResult.$is('Held')(result) || answer !== undefined",
+        replace: ': answer !== undefined',
       },
     ],
     tests: ['packages/metakit/test/pairs.unsampled.test.ts'],

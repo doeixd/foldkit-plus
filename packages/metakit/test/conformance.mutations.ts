@@ -31,7 +31,7 @@ export default [
   ),
   equation(
     'a matching equation without a value witness discharges the claim',
-    'else if (witnessed) {',
+    'else if (comparedAny(runs)) {',
     'else if (true) {',
   ),
   equation(
@@ -66,7 +66,7 @@ export default [
   ),
   operation(
     'SQL parity passes when no valid calls were available',
-    'if (recordedCalls.length === 0) {',
-    'if (false && recordedCalls.length === 0) {',
+    'if (!comparedAny(recordedCalls.length)) {',
+    'if (false) {',
   ),
 ]

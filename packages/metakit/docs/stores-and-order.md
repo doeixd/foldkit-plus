@@ -201,7 +201,7 @@ const discharges = deposits === undefined ? [] : [Temporal.discharge(deposits, t
 
 `after` lists the steps, as values, that must run first; a step that is not in the scenario is refused when it is walked. `holds` receives the names of the steps run so far and returns a reason if the property fails. `of` matches the replies to the transitions in the obligation. `Temporal.discharge` picks the first distinct matching occurrences in the scenario and tries each feasible direction before its seeded walk.
 
-`Held` means every tried order passed. `coverage` names the matched steps and marks each direction as `observed`, `causally-forbidden`, or `unsampled`. A generated pair stays open when an `after` dependency prevents one direction.
+`Held` means every tried order passed. A scenario with no steps tries nothing and answers `Unwitnessed`, which leaves the obligation open. `coverage` names the matched steps and marks each direction as `observed`, `causally-forbidden`, or `unsampled`. A generated pair stays open when an `after` dependency prevents one direction.
 
 Remove the `request < page.latest` check from `reply` and the same walk answers:
 

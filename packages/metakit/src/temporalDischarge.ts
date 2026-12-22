@@ -129,6 +129,7 @@ export const discharge = <Name extends string, Over extends string, State, StepN
     coverage,
     result: WalkResult.$match(result, {
       Held: () => WalkResult.Held({ seed, runs: runs + sampled }),
+      Unwitnessed: () => result,
       Broken: () => result,
     }),
   }

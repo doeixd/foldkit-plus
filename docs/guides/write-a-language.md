@@ -346,7 +346,7 @@ The prover takes the same option. `Prove.invariant(Order, Ord.lte($order.promoBp
 
 ### Hold the rewrite to the same answers
 
-A rewrite must change no answer, and the place to check that is a test. `Law.same` from `@doeixd/metakit/pass/laws` takes your pass and a list of `cases`, each a term (`input`) and the environments (`envs`) to evaluate it under. It runs the pass on each term, evaluates the term before (`evaluateInput`) and after (`evaluateOutput`) under each environment, and fails on the first disagreement. An answer is a value, `null`, or a refusal: evaluation's reason for not giving a value, such as an argument its Schema does not accept. Here `evaluate` turns a refusal into text, so a refusal must match a refusal (`Result` and `Expr` are imported above):
+A rewrite must change no answer, and the place to check that is a test. `Law.same` from `@doeixd/metakit/pass/laws` takes your pass and a list of `cases`, each a term (`input`) and the environments (`envs`) to evaluate it under. It runs the pass on each term, evaluates the term before (`evaluateInput`) and after (`evaluateOutput`) under each environment, and fails on the first disagreement. It also fails, with `UncheckedLaw`, when there was nothing to compare: no case, no environment, or a pass that declined every case. An answer is a value, `null`, or a refusal: evaluation's reason for not giving a value, such as an argument its Schema does not accept. Here `evaluate` turns a refusal into text, so a refusal must match a refusal (`Result` and `Expr` are imported above):
 
 ```ts
 import { Law } from '@doeixd/metakit/pass/laws'

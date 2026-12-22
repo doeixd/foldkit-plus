@@ -1,4 +1,5 @@
 import { Data, Option, type Schema } from 'effect'
+import { comparedAny } from '../comparedCases.js'
 import * as Node from '../node.js'
 import type { ForeignImplementations } from './eval.js'
 import { applyForeign } from './foreignCall.js'
@@ -30,7 +31,10 @@ export interface ClaimSamples {
   readonly onCall?: (op: Node.ForeignOp, args: Args, answer: unknown) => void
 }
 
-/** The result of running one claim's equation on the supplied samples. */
+/**
+ * The result of running one claim's equation on the supplied samples. `runs`
+ * counts the samples both sides of which returned values; `Unwitnessed` had none.
+ */
 export type ClaimResult = Data.TaggedEnum<{
   readonly Held: { readonly claim: ForeignClaimKind; readonly runs: number }
   readonly Broken: {
@@ -123,18 +127,16 @@ export const attestClaims = (
     check: (sample: Sample) => Check,
   ) => {
     let runs = 0
-    let witnessed = false
     let broken: Extract<ClaimResult, { readonly _tag: 'Broken' }> | undefined
     for (const sample of input ?? []) {
       assertArity(claim, argsOf(sample))
       if (broken !== undefined) continue
-      runs += 1
       const checked = check(sample)
-      if (typeof checked === 'boolean') witnessed ||= checked
-      else broken = checked
+      if (typeof checked !== 'boolean') broken = checked
+      else if (checked) runs += 1
     }
     if (broken !== undefined) results.push(broken)
-    else if (witnessed) {
+    else if (comparedAny(runs)) {
       results.push(ClaimResult.Held({ claim, runs }))
       held.push(claim)
     } else results.push(ClaimResult.Unwitnessed({ claim }))

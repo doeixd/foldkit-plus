@@ -3,6 +3,7 @@
  * for `mutantReport.ts`.
  */
 import { Option, Result, type Schema } from 'effect'
+import { comparedAny } from './comparedCases.js'
 import type * as History from './history.js'
 import { equalWhyWire, whyToWire } from './historyWire.js'
 import { sameAnswer } from './ops/sameAnswer.js'
@@ -79,7 +80,7 @@ export const buildMutantReport = <Def, M extends History.AnyMachine = History.An
       },
     })
   }
-  const denom = killed + survived
+  const judged = killed + survived
   const summary: MutantSummary = {
     total: entries.length,
     killed,
@@ -89,13 +90,13 @@ export const buildMutantReport = <Def, M extends History.AnyMachine = History.An
     truncated: generated.truncated,
     skippedByCap: generated.skippedByCap,
     seed: generated.seed,
-    score: denom === 0 ? 1 : killed / denom,
+    score: comparedAny(judged) ? Option.some(killed / judged) : Option.none(),
   }
   const format = (): string => {
     const lines: Array<string> = [
       `Baseline: ${baseline.ok ? 'OK' : `FAILED (indices: ${baseline.failedIndices.join(', ')})`}`,
       ...baseline.warnings.map(w => `  warning: ${w}`),
-      `Summary: total=${summary.total} killed=${summary.killed} equivalent=${summary.equivalent} invalid=${summary.invalid} survived=${summary.survived} score=${(summary.score * 100).toFixed(1)}%${summary.truncated ? ` (capped: kept ${summary.total} of ${summary.total + summary.skippedByCap} mutants, a sample drawn with seed ${summary.seed})` : ''}`,
+      `Summary: total=${summary.total} killed=${summary.killed} equivalent=${summary.equivalent} invalid=${summary.invalid} survived=${summary.survived} score=${Option.match(summary.score, { onNone: () => 'none', onSome: score => `${(score * 100).toFixed(1)}%` })}${summary.truncated ? ` (capped: kept ${summary.total} of ${summary.total + summary.skippedByCap} mutants, a sample drawn with seed ${summary.seed})` : ''}`,
     ]
     for (const entry of entries) {
       lines.push(`  [${entry.id}] ${formatStatusLine(entry.status)} — ${entry.description}`)

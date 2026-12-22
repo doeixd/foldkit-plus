@@ -380,7 +380,7 @@ describe('Law.same, Law.sound and Law.trace', () => {
       Result.succeed({ checked: 3, declined: 0 }),
     )
     const broken = Law.same({ pass: planted, cases: [{ input: 5, envs: [0, 2] }], ...scaled })
-    expect(Result.isFailure(broken) && broken.failure.counterexample).toEqual({
+    expect(Result.isFailure(broken) && broken.failure).toHaveProperty('counterexample', {
       input: 5,
       env: 2,
       expected: 10,
@@ -428,7 +428,7 @@ describe('Law.same, Law.sound and Law.trace', () => {
       })
     expect(atLeast(10)).toEqual(Result.succeed({ checked: 3, declined: 0 }))
     const broken = atLeast(0)
-    expect(Result.isFailure(broken) && broken.failure.counterexample).toEqual({
+    expect(Result.isFailure(broken) && broken.failure).toHaveProperty('counterexample', {
       input: 10,
       env: 20,
       violation: '10 is below 20',

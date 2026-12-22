@@ -131,8 +131,8 @@ export default [
     edits: [
       {
         file: '../src/mutantCalibrate.ts',
-        find: 'k.caught > 0 || (k.notReaching > 0 && k.declined === 0 && k.invalid === 0 && k.missed === 0),',
-        replace: 'k.caught > 0 || k.declined > 0 || k.notReaching > 0,',
+        find: '(k.notReaching > 0 && k.declined === 0 && k.invalid === 0 && k.missed === 0),',
+        replace: 'k.declined > 0 || k.notReaching > 0,',
       },
     ],
     tests: ['packages/metakit/test/mutants.test.ts'],

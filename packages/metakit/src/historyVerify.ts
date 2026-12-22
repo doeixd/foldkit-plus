@@ -35,7 +35,7 @@ import {
   type WitnessClaim,
 } from './historyTypes.js'
 import { equalWhyWire, matchesWhyPattern, stopWhyWire, type WhyWire } from './historyWire.js'
-import { snapshotHistory } from './historyReplay.js'
+import { snapshotHistory, startedHistory } from './historyReplay.js'
 import {
   armReadsTainted,
   checkIdentity,
@@ -92,7 +92,7 @@ export const verifySegment = <M extends AnyMachine, R = never>(
       pack({ identity: id, run, verified: Option.none() })
     let h: Decoded<M>
     try {
-      h = snapshotHistory(history as History<M> | Decoded<M>, machine)
+      h = startedHistory(history as History<M> | Decoded<M>, machine)
     } catch {
       return failPack(emptyDrifted, { _tag: 'Failed', entry: 0, reason: 'invalid-answer' })
     }

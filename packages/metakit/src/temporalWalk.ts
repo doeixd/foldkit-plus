@@ -1,5 +1,6 @@
 /** Walks: run a scenario's steps in seeded orders and check a property after each (`@doeixd/metakit/temporal`). */
 import { Cause, Data, Effect, Exit, Option, type Scope } from 'effect'
+import { comparedAny } from './comparedCases.js'
 
 /** One step of a scenario: a send, an answer, a reconnect. */
 export interface Step<State, Name extends string, Of extends string = never> {
@@ -23,9 +24,13 @@ export interface Scenario<State, Name extends string, Of extends string = never>
  * What a walk found. `Broken` carries the `seed` whose order broke the
  * property (`walk(scenario, { seed, runs: 1 })` runs it again), that order up
  * to the failing step, and the fewest of its steps that still break it.
+ * `Held` says how many `runs` compared something, always one or more.
+ * `Unwitnessed` is the walk that compared nothing, and why: it shows neither
+ * that the property holds nor that it breaks, and discharges no obligation.
  */
 export type WalkResult<Name = string> = Data.TaggedEnum<{
   Held: { readonly seed: number; readonly runs: number }
+  Unwitnessed: { readonly seed: number; readonly reason: string }
   Broken: {
     readonly seed: number
     readonly interleaving: ReadonlyArray<Name>
@@ -38,7 +43,34 @@ interface WalkResultDefinition extends Data.TaggedEnum.WithGenerics<1> {
   readonly taggedEnum: WalkResult<this['A']>
 }
 
-export const WalkResult = Data.taggedEnum<WalkResultDefinition>()
+const made = /* @__PURE__ */ Data.taggedEnum<WalkResultDefinition>()
+
+/** Constructors, `$is` and `$match` for a walk's result. `Held` throws when `runs` is not positive. */
+export const WalkResult: Data.TaggedEnum.GenericConstructor<WalkResultDefinition> = {
+  Held: args => {
+    if (!comparedAny(args.runs)) {
+      throw new Error(
+        `[metakit] WalkResult.Held: a walk that compared no run holds nothing, got runs ${args.runs}; answer WalkResult.Unwitnessed`,
+      )
+    }
+    return made.Held(args)
+  },
+  Unwitnessed: made.Unwitnessed,
+  Broken: made.Broken,
+  $is: made.$is,
+  $match: made.$match,
+}
+
+/** `Held` over the `runs` a walk compared, or `Unwitnessed` for `reason` when it compared none. */
+export const heldOver = (
+  seed: number,
+  runs: number,
+  reason: string,
+): Exclude<WalkResult<never>, { readonly _tag: 'Broken' }> =>
+  comparedAny(runs) ? WalkResult.Held({ seed, runs }) : WalkResult.Unwitnessed({ seed, reason })
+
+/** Why a walk of a scenario with no steps shows nothing: `holds` is asked after a step. */
+const noSteps = 'the scenario has no steps, so its property was never asked'
 
 export interface WalkOptions {
   /** The first order's seed; each further run adds one. `1` unless given. */
@@ -66,7 +98,7 @@ export const generator = (seed: number): (() => number) => {
 /**
  * Run `scenario`'s steps in `runs` seeded orders, each respecting every
  * step's `after`, asking `holds` after every step. The first broken order
- * stops the walk.
+ * stops the walk. A scenario with no steps asks nothing: `Unwitnessed`.
  *
  * Throws for a scenario no order can run: two steps of one name, an `after`
  * naming no step, or steps waiting on each other.
@@ -166,7 +198,7 @@ export const walk = <State, Name extends string, Of extends string = never>(
       })
     }
   }
-  return WalkResult.Held({ seed: first, runs })
+  return heldOver(first, steps.length === 0 ? 0 : runs, noSteps)
 }
 
 /** One step of an `EffectScenario`: an effectful send, exchange, or transaction. */
@@ -324,7 +356,7 @@ export const walkEffect = <World, Name extends string, E, R>(
           })
         }
       }
-      return WalkResult.Held({ seed: first, runs })
+      return heldOver(first, steps.length === 0 ? 0 : runs, noSteps)
     })
   })
 

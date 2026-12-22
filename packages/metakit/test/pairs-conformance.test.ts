@@ -315,7 +315,11 @@ describe('the records two steps emit, in either order', () => {
     expect(Verdict.isTrue(Pairs.commutes(Mark, Peek))).toBe(false)
     const walked = Pairs.walkPair(Seeing, [Seeing.transitions.Mark, Seeing.transitions.Peek])
     expect(
-      Temporal.WalkResult.$match(walked, { Held: () => 'held', Broken: ({ reason }) => reason }),
+      Temporal.WalkResult.$match(walked, {
+        Held: () => 'held',
+        Unwitnessed: ({ reason }) => reason,
+        Broken: ({ reason }) => reason,
+      }),
     ).toMatch(/differ in the records emitted$/)
   })
 })

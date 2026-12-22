@@ -8,6 +8,8 @@
  */
 import { BigDecimal, Match, Option, Redacted, Result, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
+import { rebuilt } from './schemaRebuild.js'
+import { checkerOf } from './wholeCheck.js'
 import { readHeld } from './build.js'
 import { isRefusal } from './nodeOps.js'
 import { setListOf } from './pathSchema.js'
@@ -464,4 +466,23 @@ export const snapshotHistory = <M extends AnyMachine>(
     }),
   })
   return Object.freeze(base) as unknown as Decoded<M>
+}
+
+/**
+ * `snapshotHistory` for a run of the history: throws where nothing holds its
+ * start to the state Schema. A step holds the state it runs from, so that is
+ * a history with no step.
+ */
+export const startedHistory = <M extends AnyMachine>(
+  history: History<M> | Decoded<M>,
+  machine: M,
+): Decoded<M> => {
+  const snapshot = snapshotHistory(history, machine)
+  if (
+    snapshot.entries.length === 0 &&
+    Result.isFailure(checkerOf(rebuilt(machine.stateSchema))(snapshot.start))
+  ) {
+    throw new Error('[metakit/history] the state Schema does not admit the start')
+  }
+  return snapshot
 }

@@ -18,6 +18,7 @@
  */
 import { Arbitrary, Effect, Option, Result, Schema } from 'effect'
 import { covers } from './abstract/readers.js'
+import { comparedCases } from './comparedCases.js'
 import type { ReaderOptions } from './expr.js'
 import type { ArmOf, Machine } from './machine.js'
 import { dispatch as dispatchMessage } from './machineRun.js'
@@ -29,6 +30,7 @@ import { isPlainObject } from './plain.js'
 import { writeProperties } from './properties.js'
 import * as Temporal from './temporal.js'
 import { pairName, type PairName } from './temporalObligations.js'
+import { heldOver } from './temporalWalk.js'
 import type * as Transition from './transition.js'
 import { commuteConditions, commutes as rawCommutes } from './transitionCommutes.js'
 import { wayOf } from './transitionWay.js'
@@ -290,6 +292,10 @@ type Dispatch = (
  * `runs: 1` runs the same case again. `interleaving` is the order that
  * differed from `a` then `b`, and `minimal` the same: a pair has no shorter one.
  *
+ * A case both of whose steps were refused in both orders ran nothing, so
+ * `Held` counts the other cases only. A walk in which `a` or `b` never ran
+ * says nothing of their order and is `Unwitnessed`, naming which.
+ *
  * Pass `foreign` to run custom operations in both orders. Without it those calls refuse.
  * Throws for an arm that is not one of `machine.transitions`.
  */
@@ -347,6 +353,8 @@ export const walkPair = <State, Transitions extends Readonly<Record<string, unkn
     return { state: at, emitted, refused }
   }
   let sampled = 0
+  let ran = 0
+  const arms = comparedCases([first, second])
   for (let run = 0; run < runs; run++) {
     const seed = firstSeed + run
     const [drawn] = Effect.runSync(Arbitrary.sampleEffect(arbitrary, { count: 1, seed, size: 8 }))
@@ -371,6 +379,12 @@ export const walkPair = <State, Transitions extends Readonly<Record<string, unkn
       outcome(drawn.state, [stepA, stepB]),
       outcome(drawn.state, [stepB, stepA]),
     ]
+    const stepped = [stepA, stepB].filter(
+      step => !forward.refused.includes(step) || !backward.refused.includes(step),
+    )
+    if (stepped.length > 0) ran += 1
+    if (stepped.includes(stepA)) arms.compared(first)
+    if (stepped.includes(stepB)) arms.compared(second)
     const difference = differences(forward, backward)
     if (difference.length > 0) {
       return Temporal.WalkResult.Broken({
@@ -381,19 +395,15 @@ export const walkPair = <State, Transitions extends Readonly<Record<string, unkn
       })
     }
   }
-  if (sampled === 0) {
-    return Temporal.WalkResult.Broken({
-      seed: firstSeed,
-      interleaving: [first, second],
-      minimal: [first, second],
-      reason: unsampled,
-    })
-  }
-  return Temporal.WalkResult.Held({ seed: firstSeed, runs })
+  const idle = arms.untested()
+  return heldOver(
+    firstSeed,
+    idle.length === 0 ? ran : 0,
+    sampled === 0
+      ? 'no state was sampled for this pair'
+      : `${idle.join(' and ')} refused every one of the ${sampled} cases drawn`,
+  )
 }
-
-/** Why a walk that drew no state is `Broken`: it ran no case, so it answers nothing about the order. */
-const unsampled = 'no state was sampled for this pair'
 
 /** Whose pairs they are, and what `Pairs.commutes` reads claims under (`ReaderOptions`). */
 export interface DeclareOptions extends Temporal.Scope, ReaderOptions {}
@@ -429,10 +439,10 @@ export const declare = <State, Transitions extends Readonly<Record<string, unkno
 
 /**
  * `machine`'s pairs as evidence, every pair walked. An `Unknown` pair is
- * discharged by its walk when it sampled a state: held, the pair commutes over
- * the cases tried; broken, the order matters and the discharge carries a seed
- * and the case. A walk that sampled no state discharges nothing and the pair
- * stays open. A `True` pair is walked too, and a walk that breaks is a
+ * discharged by its walk: held, the pair commutes over the cases tried;
+ * broken, the order matters and the discharge carries a seed and the case. A
+ * walk that ran no case of a step (`Unwitnessed`) discharges nothing and the
+ * pair stays open. A `True` pair is walked too, and a walk that breaks is a
  * decision the report refutes.
  */
 export const settle = <State, Transitions extends Readonly<Record<string, unknown>>>(
@@ -456,12 +466,12 @@ export const settle = <State, Transitions extends Readonly<Record<string, unknow
       .filter(({ verdict }) => !Verdict.isTrue(verdict))
       .map(pair => {
         const result = check(pair)
-        // A walk that sampled nothing answers nothing: it stays open.
-        const answers = Temporal.WalkResult.$is('Broken')(result) && result.reason !== unsampled
         return {
           obligation: pair.name,
           result,
-          ...(answers ? { answer: 'order-matters' as const } : {}),
+          ...(Temporal.WalkResult.$is('Broken')(result)
+            ? { answer: 'order-matters' as const }
+            : {}),
         }
       }),
     decided: all

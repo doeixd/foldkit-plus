@@ -564,6 +564,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'an Opaque node says whether it gives a term or a stored state (row 303), and the logical domain has no arm for the deletion mark; the prover asks nothing of what an Opaque gives and refuses or widens each as before, and no kept goal or proof holds one',
       },
+      {
+        version: '+prove@9 1',
+        hash: '2c437075a86093ae21aec6239de178ccffa9f42bea8877f25be6cf79aeb02691',
+        unchanged:
+          'a law`s run over sampled values counts the samples both sides answered (`comparedCases.ts`): a check of an operation, which no kept answer reads; the pairs reader`s version moved with it, in this closure',
+      },
     ],
   },
   {
@@ -630,6 +636,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '4734e6ad9e72516f91c38f7e63b95f1194090fc45e29ecefa09aedfc0eeee8e6',
         unchanged:
           'EVALUATION_VERSION 9 (#926) is part of the evidence key of a pair`s answer, so each answer kept before is retired by it; this row`s code moved with the writers` plans, which keep the form of absence held, their Schema readings split onto a leaf (`writeHoldsShape.ts`), and the leaf a row`s field is put through (`putField.ts`)',
+      },
+      {
+        version: '+pairs@5',
+        hash: '11d1546a96f121f90b96e404513c502de5a26399add726dea83122304c7d7be8',
       },
     ],
   },
@@ -1127,6 +1137,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'an Opaque node says whether it gives a term or a stored state (row 303), and the logical domain has no arm for the deletion mark; SQL refuses an Opaque by name as before, so no stored lowering changes',
       },
+      {
+        version: '2,2,2 3',
+        hash: '2feaccc8c3e078ea6ef795135d827c136d99e791c2740bad108a9c5c7bcb20df',
+        unchanged:
+          'a law`s run over sampled values counts the samples both sides answered (`comparedCases.ts`): a check of an operation, which no kept answer reads; SQL is lowered as before',
+      },
     ],
   },
   {
@@ -1474,6 +1490,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'an Opaque node says whether it gives a term or a stored state (row 303), and the logical domain has no arm for the deletion mark; the write-check pass reads no Opaque`s answer: no stored check changes',
       },
+      {
+        version: '2',
+        hash: '3df5c2bbd16ae0e8fefcd30aa0eb55e579853c677d28568d55e72207e3c2d929',
+        unchanged:
+          'a law`s run over sampled values counts the samples both sides answered (`comparedCases.ts`): a check of an operation, which no kept answer reads; `checkWriteProperties` names a claim no case compared, and the write-check pass is as it was',
+      },
     ],
   },
   {
@@ -1485,6 +1507,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: "1,1,'1' 1",
         hash: 'c35e2885b6315e8cbb2364ee84a96f41186a496396faf5af34b9f9372facb6c0',
+      },
+      {
+        version: "1,1,'1' 1",
+        hash: '1675b113dfe157bcfa15b85e606a2ac687fff84db658edcbfe0556bb4f85851b',
+        unchanged:
+          'what a calibration reports where nothing was compared; the pass a run falls back to and what a run answers are as they were',
       },
     ],
   },

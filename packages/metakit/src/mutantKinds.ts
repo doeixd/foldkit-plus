@@ -228,8 +228,8 @@ export interface MutantSummary {
   readonly skippedByCap: number
   /** The seed the cap's sample was drawn with. */
   readonly seed: number
-  /** Score over non-equivalent, non-invalid mutants: `killed / (killed + survived)` (1 when denominator is 0). */
-  readonly score: number
+  /** `killed / (killed + survived)`: none when no mutant was killed or survived, so nothing was scored. */
+  readonly score: Option.Option<number>
 }
 
 /** Classification report over all generated mutants of a definition. */
@@ -279,7 +279,7 @@ export interface CalibrationReport {
   readonly entries: ReadonlyArray<CalibrationEntry>
   readonly byKind: ReadonlyArray<CalibrationKindSummary>
   /**
-   * True iff every mutant kind present in `mutants` was either `Caught` at least once
+   * True iff `mutants` has any, and every mutant kind present in it was either `Caught` at least once
    * or had every entry explicitly recorded as `NotReaching` (a kind with all `Invalid`,
    * `Declined`, or `Missed` fails `ok`).
    */

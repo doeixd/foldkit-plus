@@ -123,7 +123,7 @@ describe('H1 & H2: Pairs recorded state admission conservatism and evidence iden
     expect(Pairs.pairs(liftedMachine).map(p => p.name)).toContain('A/B')
   })
 
-  it('H2: pairKeys returns None for transitions with recorded admission and bumps reader to +pairs@4', async () => {
+  it('H2: pairKeys returns None for transitions with recorded admission and bumps reader to +pairs@5', async () => {
     const liveA = T.make({
       state: Wide,
       input: EmptyInput,
@@ -158,7 +158,7 @@ describe('H1 & H2: Pairs recorded state admission conservatism and evidence iden
     })
     expect(Artifact.pairKeys(mLifted, Pairs.pairs(mLifted))['A/B']).toEqual(Option.none())
 
-    // Pure live pair still hashes under +pairs@4.
+    // Pure live pair still hashes under +pairs@5.
     const liveM = Machine.make({ state: Wide, transitions: { A: liveA, B: liveB2 } })
     const livePairs = Pairs.pairs(liveM)
     const liveKey = Artifact.pairKeys(liveM, livePairs)['A/A']
@@ -167,7 +167,7 @@ describe('H1 & H2: Pairs recorded state admission conservatism and evidence iden
         const contract = (yield* Artifact.transitionHashes(liveM.transitions.A)).contract
         return yield* Artifact.evidenceKey({
           fingerprint: contract,
-          reader: { id: '@doeixd/metakit/pairs', version: `${PACKAGE_VERSION}+pairs@4` },
+          reader: { id: '@doeixd/metakit/pairs', version: `${PACKAGE_VERSION}+pairs@5` },
           schemaFingerprint: yield* Artifact.schemaFingerprint(Wide),
           assumptions: {
             first: 'A',

@@ -5,6 +5,7 @@
  */
 import { Option, Schema } from 'effect'
 import { fieldsOf, type FieldInfo } from './abstract/check.js'
+import { comparedAny } from './comparedCases.js'
 import { MAX, shapes } from './conformanceShapes.js'
 import * as Node from './node.js'
 import { readForms } from './pathSchema.js'
@@ -345,7 +346,13 @@ export const tally = (op: Node.CoreOpId) => {
       checkedBy[reader] = (checkedBy[reader] ?? 0) + 1
       if (!holds) failures.push({ op, reader, operands: chosen.map(each => each.label), claim })
     },
-    report: (): OpReport => ({ op, ok: failures.length === 0, checked, checkedBy, failures }),
+    report: (): OpReport => ({
+      op,
+      ok: failures.length === 0 && comparedAny(checked),
+      checked,
+      checkedBy,
+      failures,
+    }),
   }
 }
 

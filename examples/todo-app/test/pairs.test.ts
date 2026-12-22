@@ -71,6 +71,7 @@ describe('the walks of the todo machine', () => {
       ({ obligation }) => obligation.name === 'ToggledTodo/ToggledTodo',
     )
     expect(found?.discharge.answer).toBeUndefined()
-    expect(found?.discharge.result).toEqual(Temporal.WalkResult.Held({ seed: 1, runs: 100 }))
+    // 100 cases were drawn; in 15 the toggle was refused in both orders, which compares nothing.
+    expect(found?.discharge.result).toEqual(Temporal.WalkResult.Held({ seed: 1, runs: 85 }))
   })
 })

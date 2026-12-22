@@ -13,6 +13,7 @@
  */
 import { Effect, Result, Schema } from 'effect'
 import * as Artifact from './artifact.js'
+import { comparedAny } from './comparedCases.js'
 import * as Expr from './expr.js'
 import type { Language } from './language.js'
 import { readiness } from './languageReadiness.js'
@@ -84,6 +85,7 @@ export interface LanguageTestReport {
  * for every test case, checks `Artifact.encodeExpr`/`decodeExpr` round-trip,
  * deterministic `Artifact.fingerprint`, differential JS evaluation agreement
  * across `samples`, and `Language.readiness` for JS and optional SQL dialects.
+ * No cases, or a case with no `samples`, evaluates nothing and is a failure.
  */
 export const testLanguage = <F extends FamilyMap>(options: {
   readonly language: Language<F>
@@ -112,6 +114,9 @@ export const testLanguage = <F extends FamilyMap>(options: {
         failures.push(`${tc.name}: fingerprint changed after codec round-trip`)
       }
 
+      if (!comparedAny(tc.samples.length)) {
+        failures.push(`${tc.name}: it has no samples, so evaluation was compared on nothing`)
+      }
       for (let i = 0; i < tc.samples.length; i++) {
         // cast: AnyLanguageTestCase erases each case's env type, so a sample is typed never here.
         const sample = tc.samples[i] as never
@@ -162,6 +167,9 @@ export const testLanguage = <F extends FamilyMap>(options: {
       })
     }
 
+    if (!comparedAny(reports.length)) {
+      failures.push('no cases were given, so nothing of the language was tested')
+    }
     return {
       cases: reports,
       passed: failures.length === 0,

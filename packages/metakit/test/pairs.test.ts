@@ -154,7 +154,11 @@ describe('walking both orders of a pair', () => {
   })
 
   const reasonOf = (result: Temporal.WalkResult) =>
-    Temporal.WalkResult.$match(result, { Held: () => 'held', Broken: ({ reason }) => reason })
+    Temporal.WalkResult.$match(result, {
+      Held: () => 'held',
+      Unwitnessed: ({ reason }) => reason,
+      Broken: ({ reason }) => reason,
+    })
 
   it('tells which Message was refused: two claims leave one state, and the one refused differs', () => {
     const claim = (title: string) =>

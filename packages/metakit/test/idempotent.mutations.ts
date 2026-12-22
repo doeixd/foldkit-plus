@@ -79,7 +79,7 @@ export default [
     propertyTests,
     'the check compares twice against twice',
     checks,
-    'if (!same(outcome(state, write, write), once(state, write))) {',
-    'if (!same(outcome(state, write, write), outcome(state, write, write))) {',
+    'right: once(state, write),',
+    'right: outcome(state, write, write),',
   ),
 ]

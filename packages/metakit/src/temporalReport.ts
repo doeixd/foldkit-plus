@@ -95,6 +95,7 @@ const callerOf = (): string => {
 const describeResult = (result: WalkResult): string =>
   WalkResult.$match(result, {
     Held: ({ seed, runs }) => `held over ${runs} runs from seed ${seed}`,
+    Unwitnessed: ({ seed, reason }) => `compared nothing from seed ${seed}: ${reason}`,
     Broken: ({ seed, minimal, reason }) =>
       `broke at seed ${seed} in the order ${minimal.join(', ')}: ${reason}`,
   })
@@ -109,6 +110,7 @@ const describeDischarge = ({ result, coverage }: Discharge): string => {
 const describeAnswer = (result: WalkResult): string =>
   WalkResult.$match(result, {
     Held: () => 'the walk held',
+    Unwitnessed: ({ reason }) => `the walk compared nothing: ${reason}`,
     Broken: ({ seed, reason }) => `seed ${seed}: ${reason}`,
   })
 
@@ -142,6 +144,7 @@ const walksOf = (account: Evidence, by: string): ReadonlyMap<string, ReadonlyArr
 const walkResultOf = (result: WalkResult): WalkResult =>
   WalkResult.$match(result, {
     Held: ({ seed, runs }) => WalkResult.Held({ seed, runs }),
+    Unwitnessed: ({ seed, reason }) => WalkResult.Unwitnessed({ seed, reason }),
     Broken: ({ seed, interleaving, minimal, reason }) =>
       WalkResult.Broken({ seed, interleaving: [...interleaving], minimal: [...minimal], reason }),
   })

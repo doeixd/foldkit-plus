@@ -6,6 +6,7 @@
  * that each reaching `MutantKind` is caught at least once.
  */
 import { Match, Option, Result } from 'effect'
+import { comparedAny } from './comparedCases.js'
 import type { PassMeta } from './passes/error.js'
 import * as Law from './passes/laws.js'
 import * as Pass from './passes/pass.js'
@@ -90,11 +91,15 @@ export const calibrateLawRuns = <Def, In, Tree, E, Env, Answer>(spec: {
           ...(spec.equal === undefined ? {} : { equal: spec.equal }),
         })
         return Result.match(res, {
-          onFailure: failure => CalibrationOutcome.Caught({ failure }),
-          onSuccess: ({ checked, declined }) =>
-            checked === 0 && declined > 0
-              ? CalibrationOutcome.Declined({ declined })
-              : CalibrationOutcome.Missed({ checked }),
+          onFailure: problem =>
+            Match.valueTags(problem, {
+              LawFailure: failure => CalibrationOutcome.Caught({ failure }),
+              UncheckedLaw: ({ declined }) =>
+                declined > 0
+                  ? CalibrationOutcome.Declined({ declined })
+                  : CalibrationOutcome.Missed({ checked: 0 }),
+            }),
+          onSuccess: ({ checked }) => CalibrationOutcome.Missed({ checked }),
         })
       },
     })
@@ -157,10 +162,13 @@ export const calibrateLawRuns = <Def, In, Tree, E, Env, Answer>(spec: {
     if (b !== undefined) byKind.push({ kind, ...b })
   }
 
-  const ok = byKind.every(
-    k =>
-      k.caught > 0 || (k.notReaching > 0 && k.declined === 0 && k.invalid === 0 && k.missed === 0),
-  )
+  const ok =
+    comparedAny(byKind.length) &&
+    byKind.every(
+      k =>
+        k.caught > 0 ||
+        (k.notReaching > 0 && k.declined === 0 && k.invalid === 0 && k.missed === 0),
+    )
 
   const format = (): string => {
     const lines: Array<string> = [

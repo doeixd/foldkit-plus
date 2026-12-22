@@ -69,7 +69,11 @@ const entries = [
     excludes: [/^(?!(?:pass|passes\/(?:pass|pipeline|error|target))\.ts$|effect$)/],
   },
   // The laws take their oracles from the caller: their own modules and Effect, nothing else.
-  { entry: './pass/laws', excludes: [/^(?!(?:passLaws|passes\/laws)\.ts$|effect$)/] },
+  // With the count of cases compared (`comparedCases`, a leaf), as every bounded check reads it.
+  {
+    entry: './pass/laws',
+    excludes: [/^(?!(?:passLaws|passes\/laws|comparedCases)\.ts$|effect$)/],
+  },
   // What a lowered step calls on a page: its own modules, the keyed table with its index and tree
   // (`keyedIndex`, `keyedTree`), and the copy its whole check shares with the interpreter's
   // (`stateCopy` on the walk `copyWalk`, row 240) with the platform functions it captures at load
@@ -121,7 +125,7 @@ const entries = [
   { entry: './language', excludes: [...inMemory, lawChecks] },
   { entry: './language/sql', excludes: [drizzle, solver, storeCheck, lawChecks] },
   { entry: './store', excludes: [/^(?!(?:store\.ts|effect)$)/] },
-  { entry: './store/check', excludes: [/^(?!(?:storeCheck\.ts|effect)$)/] },
+  { entry: './store/check', excludes: [/^(?!(?:storeCheck\.ts|comparedCases\.ts|effect)$)/] },
   { entry: './syntax', excludes: [...inMemory, lawChecks] },
   { entry: './pairs', excludes: [...inMemory, /^graph(?:\/.*)?\.ts$/] },
   { entry: './temporal', excludes: inMemory },

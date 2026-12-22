@@ -240,7 +240,7 @@ describe('checkOperation and lawObligations (Phase 4 bout 4.6)', () => {
     expect(report.ok).toBe(false)
     expect(report.failures[0]).toContain(`claims ${claim}, but no sampled equation returned values`)
     expect(report.discharges).toMatchObject([
-      { obligation: `law:flags.noAnswer@1/${claim}/page`, result: { _tag: 'Broken' } },
+      { obligation: `law:flags.noAnswer@1/${claim}/page`, result: { _tag: 'Unwitnessed' } },
     ])
   })
 
@@ -389,7 +389,7 @@ describe('checkOperation and lawObligations (Phase 4 bout 4.6)', () => {
       expect.stringContaining('sqlite parity failed: 0 valid calls were recorded'),
     ])
     expect(report.discharges).toMatchObject([
-      { obligation: 'law:claims.noParityAnswer@1/parity/sqlite', result: { _tag: 'Broken' } },
+      { obligation: 'law:claims.noParityAnswer@1/parity/sqlite', result: { _tag: 'Unwitnessed' } },
     ])
   })
 

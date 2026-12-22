@@ -105,6 +105,7 @@ export const roles = {
   'changeShape.ts': 'reader',
   'changeShift.ts': 'reader',
   'checkOf.ts': 'value',
+  'comparedCases.ts': 'value',
   // Lowering writes a definition as plain code: a translator, like SQL.
   'compile.ts': 'reader',
   'compileCheck.ts': 'reader',

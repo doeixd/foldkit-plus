@@ -5,7 +5,8 @@
  * fails must not be listed. A way that lists `idempotent` has one more: a
  * write that meets its condition, run twice, leaves what once leaves.
  */
-import { Result, Schema } from 'effect'
+import { Option, Result, Schema } from 'effect'
+import { comparedAny } from './comparedCases.js'
 import type { Each } from './ops/arr.js'
 import * as Bool from './ops/bool.js'
 import * as Num from './ops/num.js'
@@ -197,11 +198,19 @@ const once = (state: State, write: Write): State | 'refused' =>
 const same = (left: State | 'refused', right: State | 'refused'): boolean =>
   JSON.stringify(left) === JSON.stringify(right)
 
+/**
+ * `checked` counts the cases at least one side of which ran. `ok` when every
+ * pair listed held on them all; a pair none of whose cases ran is a failure.
+ */
 export interface WriteReport {
   readonly way: WayOfWriting
   readonly ok: boolean
   readonly checked: number
-  readonly failures: ReadonlyArray<{ readonly with: WayOfWriting; readonly state: string }>
+  readonly failures: ReadonlyArray<{
+    readonly with: WayOfWriting
+    /** The state the two outcomes differ from; none for a claim none of whose cases ran. */
+    readonly state: Option.Option<string>
+  }>
 }
 
 /**
@@ -215,30 +224,52 @@ export const checkWriteProperties = (
 ): WriteReport => {
   const failures: Array<WriteReport['failures'][number]> = []
   let checked = 0
+  /** Hold one claim to its cases: two outcomes that must be one, unless neither side ran. */
+  const hold = (
+    other: WayOfWriting,
+    cases: ReadonlyArray<{
+      readonly state: State
+      readonly left: State | 'refused'
+      readonly right: State | 'refused'
+    }>,
+  ): void => {
+    for (const { state, left, right } of cases) {
+      if (!same(left, right)) {
+        failures.push({ with: other, state: Option.some(JSON.stringify(state)) })
+      }
+    }
+    const ran = cases.filter(({ left, right }) => left !== 'refused' || right !== 'refused').length
+    if (!comparedAny(ran)) failures.push({ with: other, state: Option.none() })
+    checked += ran
+  }
   for (const [other, condition] of Object.entries(properties.commutes) as ReadonlyArray<
     readonly [WayOfWriting, CommuteCondition]
   >) {
-    for (const a of writesOf(way, condition, false)) {
-      for (const b of writesOf(other, condition, true)) {
-        for (const state of states) {
-          checked++
-          if (!same(outcome(state, a, b), outcome(state, b, a))) {
-            failures.push({ with: other, state: JSON.stringify(state) })
-          }
-        }
-      }
-    }
+    hold(
+      other,
+      writesOf(way, condition, false).flatMap(a =>
+        writesOf(other, condition, true).flatMap(b =>
+          states.map(state => ({
+            state,
+            left: outcome(state, a, b),
+            right: outcome(state, b, a),
+          })),
+        ),
+      ),
+    )
   }
   // Twice in a row is once, over the same states.
   if (properties.idempotent !== undefined) {
-    for (const write of writesOf(way, properties.idempotent, false)) {
-      for (const state of states) {
-        checked++
-        if (!same(outcome(state, write, write), once(state, write))) {
-          failures.push({ with: way, state: JSON.stringify(state) })
-        }
-      }
-    }
+    hold(
+      way,
+      writesOf(way, properties.idempotent, false).flatMap(write =>
+        states.map(state => ({
+          state,
+          left: outcome(state, write, write),
+          right: once(state, write),
+        })),
+      ),
+    )
   }
   return { way, ok: failures.length === 0, checked, failures }
 }

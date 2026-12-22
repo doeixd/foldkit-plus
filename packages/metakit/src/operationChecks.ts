@@ -8,6 +8,7 @@
  * `Temporal.Discharge`s for the obligations registry.
  */
 import { Option, Result } from 'effect'
+import { comparedAny } from './comparedCases.js'
 import * as Node from './node.js'
 import {
   implementationsMeta,
@@ -22,6 +23,7 @@ import type { ForeignClaimKind, ForeignRewriteEvidence } from './expr.js'
 import { collectDependencies } from './operationChecksDependencies.js'
 import { formatVal, sampleArg, SAMPLE_REFUSAL } from './operationChecksSamples.js'
 import * as Temporal from './temporal.js'
+import { heldOver } from './temporalWalk.js'
 
 export { lawObligations } from './operationChecksObligations.js'
 
@@ -202,6 +204,11 @@ export const checkOperation = (
     failures.push(reason)
     recordClaim(claim, Temporal.WalkResult.Broken({ seed, interleaving: [], minimal: [], reason }))
   }
+  // A claim no sample tested fails the report like a broken one; its walk says which it was.
+  const untestedClaim = (claim: ForeignClaimKind, reason: string): void => {
+    failures.push(reason)
+    recordClaim(claim, Temporal.WalkResult.Unwitnessed({ seed, reason }))
+  }
 
   // Verify out-of-domain values are refused by the Schema guard.
   for (let i = 0; i < argSamples.length; i++) {
@@ -353,16 +360,16 @@ export const checkOperation = (
       Unwitnessed: ({ claim }) => {
         const prefix = `[metakit] ${name} claims ${claim}, but`
         if (claim === 'monotone') {
-          brokenClaim(
+          untestedClaim(
             claim,
             `${prefix} no numeric pairs could be sampled from its argument Schemas.`,
           )
         } else if (!tried.has(claim)) {
-          brokenClaim(claim, `${prefix} no valid in-Schema samples could be generated.`)
+          untestedClaim(claim, `${prefix} no valid in-Schema samples could be generated.`)
         } else if (claim === 'invertible') {
-          brokenClaim(claim, `${prefix} every forward sample was refused.`)
+          untestedClaim(claim, `${prefix} every forward sample was refused.`)
         } else {
-          brokenClaim(
+          untestedClaim(
             claim,
             `${prefix} no sampled equation returned values. Check that the table registers the operation and that it returns values for the declared inputs.`,
           )
@@ -401,8 +408,9 @@ export const checkOperation = (
   for (const runner of options?.sql ?? []) {
     const obligation = `law:${owedAs}/parity/${runner.dialect}`
     let bad: string | undefined
-    if (recordedCalls.length === 0) {
-      bad = `[metakit] ${name} ${runner.dialect} parity failed: 0 valid calls were recorded to compare against SQL.`
+    const none = `[metakit] ${name} ${runner.dialect} parity failed: 0 valid calls were recorded to compare against SQL.`
+    if (!comparedAny(recordedCalls.length)) {
+      failures.push(none)
     } else {
       const sqlAnswers = runner.evaluate(desc, recordedCalls)
       for (let i = 0; i < recordedCalls.length; i++) {
@@ -421,7 +429,7 @@ export const checkOperation = (
     } else {
       discharges.push({
         obligation,
-        result: Temporal.WalkResult.Held({ seed, runs: recordedCalls.length }),
+        result: heldOver(seed, recordedCalls.length, none),
       })
     }
   }

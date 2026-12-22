@@ -5,6 +5,8 @@
  * fraction, the empty text, an astral character, a lone surrogate and a NUL.
  * A property whose check fails must not be declared.
  */
+import { Struct } from 'effect'
+import { comparedCases, type ComparedCases } from './comparedCases.js'
 import { sameLawAnswer } from './ops/sameAnswer.js'
 import * as Node from './node.js'
 import { isPortableValue, isSafeNumber } from './ops/admitted.js'
@@ -80,6 +82,19 @@ export interface PropertyFailure {
   readonly claim: string
 }
 
+/** The properties `properties` claims: each needs a case of its own. */
+export const claimedOf = <Properties extends object>(
+  properties: Properties,
+): ReadonlyArray<keyof Properties> =>
+  Struct.keys(properties).filter(property => properties[property] !== undefined)
+
+/** A failure for each claimed property no case compared: it was not shown to hold. */
+export const untestedClaims = (
+  claims: ComparedCases<keyof OpProperties>,
+): ReadonlyArray<PropertyFailure> =>
+  claims.untested().map(property => ({ property, operands: [], claim: 'was compared on no case' }))
+
+/** `ok` when each property claimed held on every case and was compared on at least one. */
 export interface PropertyReport {
   readonly op: string
   readonly ok: boolean
@@ -113,6 +128,7 @@ export const checkProperties = (
   },
 ): PropertyReport => {
   const { arity, resolve } = context
+  const claims = comparedCases(claimedOf(properties))
   const failures: Array<PropertyFailure> = []
   let checked = 0
   const run = (args: ReadonlyArray<unknown>): unknown => Node.apply(op, args)
@@ -123,6 +139,7 @@ export const checkProperties = (
     claim: string,
   ): void => {
     checked++
+    claims.compared(property)
     if (!holds) failures.push({ property, operands: operands.map(label), claim })
   }
 
@@ -219,5 +236,6 @@ export const checkProperties = (
       }
     })
   }
+  failures.push(...untestedClaims(claims))
   return { op: op.id, ok: failures.length === 0, checked, failures }
 }
