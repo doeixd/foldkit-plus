@@ -568,7 +568,8 @@ describe('the agreement check (row 302 B, rule 48)', () => {
     const tests = agreementTests(root)
     expect(tests).toEqual(expect.arrayContaining(rules[48].ci?.tests ?? []))
     expect(tests).toContain('packages/metakit/test/reader-agreement.test.ts')
-    const loads = (path: string) => agreementFor({ touched: ['docs/a.md', path], base: root })
+    // The walk of every import is long: asked once here for each file, and below by the check itself.
+    const loaded = loadedBy(root, tests)
     for (const path of [
       'packages/metakit/src/ops/eval.ts',
       'packages/metakit/src/loweredStep.ts',
@@ -578,13 +579,16 @@ describe('the agreement check (row 302 B, rule 48)', () => {
       'packages/metakit/test/spec-step.test.ts',
       'packages/metakit/package.json',
     ])
-      expect(loads(path), path).toEqual(tests)
+      expect(loaded.has(path), path).toBe(true)
     for (const path of [
       'packages/metakit/src/vite.ts',
       'packages/metakit/test/file-size.test.ts',
       'packages/entity/src/index.ts',
     ])
-      expect(loads(path), path).toEqual([])
+      expect(loaded.has(path), path).toBe(false)
+    const asked = (path: string) => agreementFor({ touched: ['docs/a.md', path], base: root })
+    expect(asked('packages/metakit/src/ops/eval.ts')).toEqual(tests)
+    expect(asked('packages/metakit/src/vite.ts')).toEqual([])
   })
 
   test('follows what a file loads: relative, exported and dynamic imports, not a type’s', () => {
