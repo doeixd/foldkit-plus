@@ -298,6 +298,19 @@ describe('literal() hardening (ops/core.ts)', () => {
     extended.extra = 2
     expect(() => Expr.lit(extended as never)).toThrow(/a literal must be/)
 
+    // A hole beside it leaves as many own keys as a dense list has.
+    const extendedHole = Object.assign(new Array<number>(1), { extra: 2 })
+    const symbolList = Object.assign([1], { [Symbol('extra')]: 2 })
+    const unindexed = Object.assign([1], { '01': 2 })
+    for (const list of [extendedHole, new Array<number>(1), symbolList, unindexed])
+      expect(() => Expr.lit(list as never)).toThrow(/a literal must be/)
+
+    const accessorElem = [1]
+    Object.defineProperty(accessorElem, 0, { get: () => runs++, enumerable: true })
+    expect(() => Expr.lit(accessorElem as never)).toThrow(/a literal must be/)
+    expect(runs).toBe(0)
+    expect(Expr.lit([1, [2, 'x']]).node).toMatchObject({ value: [1, [2, 'x']] })
+
     const hiddenElem = [1]
     Object.defineProperty(hiddenElem, 0, { value: 1, enumerable: false })
     expect(() => Expr.lit(hiddenElem as never)).toThrow(/a literal must be/)

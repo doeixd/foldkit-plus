@@ -120,20 +120,20 @@ export default [
   edit(
     'ops/core: literal() accepts non-enumerable own property',
     core,
-    "      descriptor !== undefined && 'value' in descriptor && descriptor.enumerable",
-    "      descriptor !== undefined && 'value' in descriptor",
+    "descriptor?.enumerable && 'value' in descriptor ?",
+    "descriptor !== undefined && 'value' in descriptor ?",
   ),
   edit(
     'ops/core: literal() accepts colliding well-formed record keys',
     core,
-    '        if (normalizedKeys.has(cleanKey)) {',
-    '        if (false && normalizedKeys.has(cleanKey)) {',
+    '      if (names.has(name))',
+    '      if (false && names.has(name))',
   ),
   edit(
     'ops/core: literal() accepts extra own property on array',
     core,
-    '      if (isArray && !isCanonicalArrayIndex(key, value.length)) {',
-    '      if (false && isArray && !isCanonicalArrayIndex(key, value.length)) {',
+    "if (key !== (at === value.length ? 'length' : `${at}`)) worst = 1",
+    '',
   ),
   edit(
     'ops/eval: Schema-free Path skips logical ingress',

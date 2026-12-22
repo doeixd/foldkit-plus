@@ -43,8 +43,8 @@ export default [
     edits: [
       {
         file: '../src/ops/core.ts',
-        find: 'prototype !== (isArray ? Array.prototype : Object.prototype)',
-        replace: 'prototype !== (isArray ? prototype : Object.prototype)',
+        find: 'isArray ? Object.getPrototypeOf(value) !== Array.prototype :',
+        replace: 'isArray ? false :',
       },
     ],
     tests: own,
@@ -54,8 +54,8 @@ export default [
     edits: [
       {
         file: '../src/ops/core.ts',
-        find: '    value === undefined ||\n',
-        replace: '',
+        find: "['string', 'number', 'boolean']",
+        replace: "['string', 'number', 'boolean', 'undefined']",
       },
     ],
     tests: own,

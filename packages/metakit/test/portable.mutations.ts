@@ -34,8 +34,8 @@ export default [
     edits: [
       {
         file: '../src/portable.ts',
-        find: '    if (isHigh(unit) && isLow(text[at + 1])) at++\n    else if (isHigh(unit) || isLow(unit)) return true',
-        replace: '    if (isHigh(unit) || isLow(unit)) return true',
+        find: '!isLow(text[at + 1])',
+        replace: 'true',
       },
     ],
     tests: leaf,
@@ -45,8 +45,19 @@ export default [
     edits: [
       {
         file: '../src/portable.ts',
-        find: "out += isHigh(unit) || isLow(unit) ? '�' : unit",
-        replace: "out += isHigh(unit) ? '�' : unit",
+        find: ': isLow(text[at]) && !isHigh(text[at - 1])',
+        replace: ': false',
+      },
+    ],
+    tests: leaf,
+  },
+  {
+    name: 'the leaf takes the low half of a pair for a lone one',
+    edits: [
+      {
+        file: '../src/portable.ts',
+        find: ' && !isHigh(text[at - 1])',
+        replace: '',
       },
     ],
     tests: leaf,

@@ -44,9 +44,8 @@ export default [
     edits: [
       {
         file: '../src/ops/core.ts',
-        find: '  [Inspectable.NodeInspectSymbol](this: { readonly node: Node.Node }) {\n    return `Expr(${Node.key(this.node)})`\n  },',
-        replace:
-          "  [Inspectable.NodeInspectSymbol](this: { readonly node: Node.Node }) {\n    return 'Expr()'\n  },",
+        find: '  [Inspectable.NodeInspectSymbol]: shown,',
+        replace: "  [Inspectable.NodeInspectSymbol]: () => 'Expr()',",
       },
     ],
     tests,

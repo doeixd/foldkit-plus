@@ -68,7 +68,7 @@ const litKey = (value: unknown): string => {
     const desc = readFieldHoldDescriptor(value)
     return desc === undefined ? body : `${body}#hold:${litKey(desc)}`
   }
-  if (typeof value === 'object' && isPlainObject(value)) {
+  if (isPlainObject(value)) {
     return `{${Object.keys(value)
       .sort()
       .map(k => `${JSON.stringify(k)}:${litKey(value[k])}`)
@@ -131,6 +131,7 @@ export const keyWithin = (
       if (Option.isSome(unknown)) throw new Error(`[metakit] Node.key: ${unknown.value.detail}`)
       const inner = [...scope, rows.binder]
       const body = (part: Node): string => keyWithin(part, inner, distinguishSet)
+      const optional = Option.match({ onNone: () => '', onSome: body })
       // A fold with a reading of its own is named by its identity, as an `Opaque` node's function is.
       const own = Option.isSome(ownerOf(rows.fold)) ? `#${identityOf(rows.fold)}` : ''
       return `rows.${rows.fold.id}${own}(${RowsOver.$match(rows.over, {
@@ -143,10 +144,7 @@ export const keyWithin = (
                 ? `rel#${identityOf(ref)}`
                 : relatedSegment(relation),
           )}`,
-      })};${Option.match(rows.where, { onNone: () => '', onSome: body })};${Option.match(
-        rows.value,
-        { onNone: () => '', onSome: body },
-      )};${rows.set.map(([field, value]) => `${JSON.stringify(field)}:${body(value)}`).join(',')}${rows.op === undefined ? '' : `;${foreignName(rows.op)}`})`
+      })};${optional(rows.where)};${optional(rows.value)};${rows.set.map(([field, value]) => `${JSON.stringify(field)}:${body(value)}`).join(',')}${rows.op === undefined ? '' : `;${foreignName(rows.op)}`})`
     },
   })
 }

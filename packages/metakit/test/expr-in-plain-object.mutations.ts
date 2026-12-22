@@ -10,8 +10,8 @@ export default [
     edits: [
       {
         file: '../src/ops/core.ts',
-        find: '    if (outside === 2) {',
-        replace: '    if (false) {',
+        find: '  if (outside === 2)\n',
+        replace: '  if (false)\n',
       },
     ],
     tests,

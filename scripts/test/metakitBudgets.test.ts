@@ -1444,7 +1444,19 @@ console.log(Path.of().segments)`,
     source: `import * as Expr from '@doeixd/metakit/expr'
 console.log(Expr.lit(1))`,
     // 2026-12-21, #887: as `path` (`absent`).
-    modules: ['absent', 'exprTerms', 'nodeKey', 'nodeOps', 'nodeTree', 'ops/core', 'path', 'plain'],
+    // 2026-12-21, row 296 step 2: `portable`, the one rule of well-formed text (#899), by which a
+    // literal refuses two keys that are one key in a store (`ops/core`). Work the page must do.
+    modules: [
+      'absent',
+      'exprTerms',
+      'nodeKey',
+      'nodeOps',
+      'nodeTree',
+      'ops/core',
+      'path',
+      'plain',
+      'portable',
+    ],
     // 16,148 in Rolldown on 2026-12-07, plus 2%: sixth footprint soundness pass H3/H6 (`path` root anchor and `nodeKey` Absent key).
     // 17,641 / 26,068 on 2026-12-07, plus 2%: #746 (`545082423`) and W12 item 21 (`51b7d208b`); the refusal of a fold outside the kernel runs in every evaluating page.
     // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 18,144 in Rolldown / 26,674 in esbuild, plus 1%.
@@ -2473,6 +2485,8 @@ console.log(double(Expr.lit(2)))`,
       'ops/core',
       'path',
       'plain',
+      // 2026-12-21, row 296 step 2: as `literal`.
+      'portable',
     ],
     // 80,885 / 334,894 on 2026-12-04, plus 2%: `Operation.validate` walks the Schemas and `define`
     // does not, so the use keeps neither `operationSchema` nor `schemaNumericChecks`, `absence`,

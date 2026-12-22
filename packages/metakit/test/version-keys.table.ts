@@ -159,6 +159,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '11',
         hash: '6622c4b5e2e9dedbd0fed99782dc1973391eb867b44254591dfdf3c87d041e9e',
       },
+      {
+        version: '11',
+        hash: '1ae0c65f9ad2fd73730e573e3e5fa64d736779f0135b7a8b696f254a9d2e0bbe',
+        unchanged:
+          'the literal check, the rule of well-formed text, the fold refusal and the node key are written shorter, with the same answers and words, and the built-ins `nodeOps.ts` captures are the answers of pure calls: no stored answer changes',
+      },
     ],
   },
   {

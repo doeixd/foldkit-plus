@@ -328,24 +328,13 @@ export const ownerOf = (fold: Fold): Option.Option<string> =>
  */
 export const unknownFold = (rows: Rows): Option.Option<Refusal> => {
   const id = String(rows.fold.id)
-  if (!known.has(id)) {
-    return Option.some(
-      new Refusal({
-        reason: 'unsupported',
-        at: `rows.${id}`,
-        detail: `the fold "${id}" is not one of the kernel's folds (${rowsFolds.join(', ')}), and the set is closed; build the node from one of them`,
-      }),
-    )
-  }
-  return recorded(rows.fold)
-    ? Option.none()
-    : Option.some(
-        new Refusal({
-          reason: 'unsupported',
-          at: `rows.${id}`,
-          detail: `the fold "${id}" was not built by the kernel, so its reading need not be the kernel's "${id}"; build the node from the kernel's fold`,
-        }),
-      )
+  if (known.has(id) && recorded(rows.fold)) return Option.none()
+  const why = known.has(id)
+    ? `was not built by the kernel, so its reading need not be the kernel's "${id}"; build the node from the kernel's fold`
+    : `is not one of the kernel's folds (${rowsFolds.join(', ')}), and the set is closed; build the node from one of them`
+  return Option.some(
+    new Refusal({ reason: 'unsupported', at: `rows.${id}`, detail: `the fold "${id}" ${why}` }),
+  )
 }
 
 /** A `Rows` node, refused at once where its fold is not one of the kernel's. */

@@ -6,8 +6,8 @@ export default [
     edits: [
       {
         file: '../src/ops/core.ts',
-        find: '(isArray || prototype !== null)',
-        replace: '(isArray || false)',
+        find: ': !isPlainObject(value)) return 1',
+        replace: ': false) return 1',
       },
     ],
     tests,

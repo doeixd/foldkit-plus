@@ -264,8 +264,8 @@ export default [
   mutation(
     'M4: outsideDomain accepts sparse arrays with holes',
     'ops/core.ts',
-    `if (!Object.hasOwn(value, i)) worst = 1`,
-    `if (!Object.hasOwn(value, i)) worst = 0`,
+    "(at === value.length ? 'length' : `${at}`)) worst = 1",
+    "(at === value.length ? 'length' : `${at}`)) worst = 0",
   ),
   // M5: -0 and lone-surrogate normalization in Lit, Sets.include, applyForeign
   mutation(

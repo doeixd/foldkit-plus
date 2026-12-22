@@ -3,9 +3,14 @@
  * accepting either an `Expr<Env, A>` or a plain literal `A` at call sites.
  */
 import { Equal, Hash, Inspectable, Pipeable, type Schema } from 'effect'
-import { isCanonicalArrayIndex, wellFormed } from '../logicalDomain.js'
 import * as Node from '../node.js'
 import { ExprTypeId, type Expr, type Path } from '../path.js'
+import { isPlainObject } from '../plain.js'
+import { wellFormed } from '../portable.js'
+
+function shown(this: { readonly node: Node.Node }): string {
+  return `Expr(${Node.key(this.node)})`
+}
 
 const exprProto = /*#__PURE__*/ (() => ({
   pipe(this: unknown) {
@@ -20,12 +25,8 @@ const exprProto = /*#__PURE__*/ (() => ({
   toJSON(this: { readonly node: Node.Node }) {
     return { _id: 'metakit/Expr', expr: Node.key(this.node) }
   },
-  toString(this: { readonly node: Node.Node }) {
-    return `Expr(${Node.key(this.node)})`
-  },
-  [Inspectable.NodeInspectSymbol](this: { readonly node: Node.Node }) {
-    return `Expr(${Node.key(this.node)})`
-  },
+  toString: shown,
+  [Inspectable.NodeInspectSymbol]: shown,
 }))()
 
 /**
@@ -138,6 +139,11 @@ export const wrapOver = <Env, A>(
   return carried === undefined ? expr : Object.assign(expr, { [RecordSchemasKey]: [...carried] })
 }
 
+/** Throws that a literal `why`. */
+function refuseLiteral(why: string): never {
+  throw new Error(`[metakit] a literal ${why}`)
+}
+
 /**
  * Whether a value is outside MetaKit's value domain, which no reader can hold: `undefined`, a
  * bigint, a symbol, a function, or an object that is neither a plain array nor plain (a `Date`,
@@ -148,56 +154,35 @@ export const wrapOver = <Env, A>(
 const outsideDomain = (value: unknown, ancestors: ReadonlySet<object> = new Set()): 0 | 1 | 2 => {
   // `undefined` has no wire form (JSON drops it from an object and writes null in an array),
   // and readers disagree on it: evaluation takes it as present, residualize as null.
-  if (
-    value === undefined ||
-    typeof value === 'bigint' ||
-    typeof value === 'symbol' ||
-    typeof value === 'function'
-  ) {
-    return 1
-  }
-  if (typeof value !== 'object' || value === null) return 0
+  if (value === null || ['string', 'number', 'boolean'].includes(typeof value)) return 0
+  if (typeof value !== 'object') return 1
   if (isExpr(value)) return 2
-  if (ancestors.has(value)) {
-    throw new Error(
-      '[metakit] a literal must not contain itself: a cyclic object has no finite value',
-    )
-  }
+  if (ancestors.has(value))
+    refuseLiteral('must not contain itself: a cyclic object has no finite value')
   const isArray = Array.isArray(value)
-  const prototype = Object.getPrototypeOf(value)
-  if (
-    prototype !== (isArray ? Array.prototype : Object.prototype) &&
-    (isArray || prototype !== null)
-  )
-    return 1
+  if (isArray ? Object.getPrototypeOf(value) !== Array.prototype : !isPlainObject(value)) return 1
   let worst: 0 | 1 | 2 = 0
-  if (isArray) for (let i = 0; i < value.length; i++) if (!Object.hasOwn(value, i)) worst = 1
   const inside = new Set(ancestors).add(value)
-  const normalizedKeys = isArray ? undefined : new Set<string>()
+  const names = new Set<string>()
   // Descriptors, not reads: an accessor is outside the domain and is never run; a symbol key or non-enumerable property holds no value a reader reaches.
-  for (const key of Reflect.ownKeys(value)) {
-    if (isArray && key === 'length') continue
+  for (const [at, key] of Reflect.ownKeys(value).entries()) {
+    if (isArray) {
+      // A list's own keys are its positions in order, then `length`: a hole or a property of another name breaks the run.
+      if (key !== (at === value.length ? 'length' : `${at}`)) worst = 1
+      if (key === 'length') continue
+    }
     const descriptor =
-      typeof key === 'symbol' ? undefined : Object.getOwnPropertyDescriptor(value, key)!
-    if (typeof key === 'string') {
-      if (isArray && !isCanonicalArrayIndex(key, value.length)) {
-        if (worst < 1) worst = 1
-        continue
-      }
-      if (normalizedKeys !== undefined && descriptor !== undefined && descriptor.enumerable) {
-        const cleanKey = wellFormed(key)
-        if (normalizedKeys.has(cleanKey)) {
-          throw new Error(
-            '[metakit] a literal record must not hold distinct keys that normalize to the same well-formed text',
-          )
-        }
-        normalizedKeys.add(cleanKey)
-      }
+      typeof key === 'symbol' ? undefined : Object.getOwnPropertyDescriptor(value, key)
+    if (!isArray && descriptor?.enumerable) {
+      const name = wellFormed(String(key))
+      if (names.has(name))
+        refuseLiteral(
+          'record must not hold distinct keys that normalize to the same well-formed text',
+        )
+      names.add(name)
     }
     const here =
-      descriptor !== undefined && 'value' in descriptor && descriptor.enumerable
-        ? outsideDomain(descriptor.value, inside)
-        : 1
+      descriptor?.enumerable && 'value' in descriptor ? outsideDomain(descriptor.value, inside) : 1
     if (here === 2) return 2
     if (here > worst) worst = here
   }
@@ -207,16 +192,14 @@ const outsideDomain = (value: unknown, ancestors: ReadonlySet<object> = new Set(
 /** A literal node of `value`; throws where the value is one no reader can hold. */
 export const literal = (value: unknown): Node.Node => {
   const outside = outsideDomain(value)
-  if (outside !== 0) {
-    if (outside === 2) {
-      throw new Error(
-        '[metakit] a literal must not hold an expression; build a record of expressions with Rec.make(Schema, { ... })',
-      )
-    }
-    throw new Error(
-      `[metakit] a literal must be a number, boolean, string, null, array or plain object; got ${typeof value === 'object' ? 'a value holding one that is not (encode a Date as date.getTime(), a Map or Set as an array or object)' : typeof value}`,
+  if (outside === 2)
+    refuseLiteral(
+      'must not hold an expression; build a record of expressions with Rec.make(Schema, { ... })',
     )
-  }
+  if (outside === 1)
+    refuseLiteral(
+      `must be a number, boolean, string, null, array or plain object; got ${typeof value === 'object' ? 'a value holding one that is not (encode a Date as date.getTime(), a Map or Set as an array or object)' : typeof value}`,
+    )
   return Node.Lit({ value })
 }
 

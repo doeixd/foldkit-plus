@@ -6,8 +6,8 @@ export default [
     edits: [
       {
         file: '../src/ops/core.ts',
-        find: "typeof key === 'symbol' ? undefined : Object.getOwnPropertyDescriptor(value, key)!",
-        replace: 'Object.getOwnPropertyDescriptor(value, key)!',
+        find: "typeof key === 'symbol' ? undefined : Object.getOwnPropertyDescriptor(value, key)",
+        replace: 'Object.getOwnPropertyDescriptor(value, key)',
       },
     ],
     tests,
@@ -17,8 +17,8 @@ export default [
     edits: [
       {
         file: '../src/ops/core.ts',
-        find: "descriptor !== undefined && 'value' in descriptor",
-        replace: 'descriptor !== undefined',
+        find: "descriptor?.enumerable && 'value' in descriptor",
+        replace: 'descriptor?.enumerable',
       },
       {
         file: '../src/ops/core.ts',
@@ -31,7 +31,7 @@ export default [
   {
     name: 'a cyclic literal is not detected',
     edits: [
-      { file: '../src/ops/core.ts', find: 'if (ancestors.has(value)) {', replace: 'if (false) {' },
+      { file: '../src/ops/core.ts', find: 'if (ancestors.has(value))', replace: 'if (false)' },
     ],
     tests,
   },

@@ -10,8 +10,8 @@ export default [
     edits: [
       {
         file: '../src/ops/core.ts',
-        find: '    value === undefined ||\n',
-        replace: '',
+        find: "['string', 'number', 'boolean']",
+        replace: "['string', 'number', 'boolean', 'undefined']",
       },
     ],
     tests,

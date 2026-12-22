@@ -131,19 +131,20 @@ export const illTyped = (at: string, expected: string, value: unknown): Refusal 
     detail: `expected ${expected}, got ${isArray(value) ? 'an array' : typeof value}`,
   })
 
-// Captured here, not from `platform.ts`, which a page reading terms keeps off.
-const isArray = Array.isArray // at load
+// Captured here, not from `platform.ts`, which a page reading terms keeps off. A member read may run
+// a getter, so a bundler keeps a bare one on a page that uses none: each is the answer of a pure call.
+const isArray = /* @__PURE__ */ (() => Array.isArray)() // at load
 const reflectApply = Reflect.apply // at load
 const define = Reflect.defineProperty // at load
 const protoOf = Object.getPrototypeOf // at load
-const errorProto: object = Error.prototype // at load
+const errorProto: object = /* @__PURE__ */ (() => Error.prototype)() // at load
 const asText = String // at load
 const SetOf = Set // at load
-const setHas = Set.prototype.has // at load
-const setAdd = Set.prototype.add // at load
+const setHas = /* @__PURE__ */ (() => Set.prototype.has)() // at load
+const setAdd = /* @__PURE__ */ (() => Set.prototype.add)() // at load
 const MapOf = Map // at load
-const mapHas = Map.prototype.has // at load
-const mapSet = Map.prototype.set // at load
+const mapHas = /* @__PURE__ */ (() => Map.prototype.has)() // at load
+const mapSet = /* @__PURE__ */ (() => Map.prototype.set)() // at load
 
 // The one descriptor `append` hands the platform: no prototype, so a `get` or `set` a caller adds to
 // `Object.prototype` never joins it.
