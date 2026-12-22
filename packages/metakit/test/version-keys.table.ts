@@ -616,6 +616,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the foreign operations a term runs are found by one walk in `nodeReads.ts`: the solver does not ask it, and the replay asks it only to answer Unknown where an operation has no implementation, so no True, the one answer kept, is given or lost',
       },
+      {
+        version: '+prove@9 1',
+        hash: 'b64878eec710b9abc8a096edc6f1a17d8c861b9814e836b8d7629a2530025514',
+        unchanged:
+          'the check that an opaque body wrote only the places it declares reads a list row by row: it runs in the body`s own step, whose answers are not kept; the prover reads no body',
+      },
     ],
   },
   {
@@ -1235,6 +1241,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the foreign operations a term runs are found by one walk in `nodeReads.ts`: no SQL pass asks it, so every lowering is the same',
       },
+      {
+        version: '2,2,2 4',
+        hash: '149c523218dcc1ecbd81bef7af4d41b1dcaaae89bf11220d8eef361cad375f2c',
+        unchanged:
+          'the check that an opaque body wrote only the places it declares reads a list row by row: it runs in the body`s own step, whose answers are not kept; SQL refuses an Opaque by name, so no stored lowering changes',
+      },
     ],
   },
   {
@@ -1623,6 +1635,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '38e12384712319a8845ceea70c95ad199f87e28ae90d3a70b996e6a6c3ebcb5b',
         unchanged:
           'the foreign operations a term runs are found by one walk in `nodeReads.ts`: the write-check pass does not ask it, so its output is the same',
+      },
+      {
+        version: '2',
+        hash: '46f074d34c3b14b7dc7c70935c72e0235842fa99f88498cd51a165834c7dfaa9',
+        unchanged:
+          'the check that an opaque body wrote only the places it declares reads a list row by row: it runs in the body`s own step, whose answers are not kept; the write-check pass reads no body',
       },
     ],
   },

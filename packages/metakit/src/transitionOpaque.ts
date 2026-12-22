@@ -11,7 +11,7 @@ import * as Node from './node.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
 import * as Path from './path.js'
 import { isPlainObject } from './plain.js'
-import { readAt } from './pathStore.js'
+import { readAt, rowsOf } from './pathStore.js'
 import type { Path as PathType, StatePath } from './path.js'
 import { ofSchemas } from './transitionAssemble.js'
 import {
@@ -34,6 +34,17 @@ const strayWrite = (
   at: ReadonlyArray<string> = [],
 ): Option.Option<ReadonlyArray<string>> => {
   if (Object.is(before, after) || declared.some(target => Path.isPrefix(target, at))) {
+    return Option.none()
+  }
+  // A list is compared row by row, as a declared place inside it names a row by its index. One
+  // of another length is changed whole.
+  const rows = rowsOf(before)
+  const left = rowsOf(after)
+  if (Option.isSome(rows) && Option.isSome(left) && rows.value.length === left.value.length) {
+    for (let index = 0; index < rows.value.length; index++) {
+      const stray = strayWrite(rows.value[index], left.value[index], declared, [...at, `${index}`])
+      if (Option.isSome(stray)) return stray
+    }
     return Option.none()
   }
   if (!isPlainObject(before) || !isPlainObject(after)) return Option.some(at)
