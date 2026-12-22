@@ -52,14 +52,11 @@ const none: LogOption = { _tag: 'None' }
 export const fromLog = (held: LogOption): Option.Option<string> =>
   Match.valueTags(held, { None: () => Option.none(), Some: ({ value }) => Option.some(value) })
 
-/** An optional text, as a log holds it. A caller names a foreign operation's identity, and its type stops no JavaScript one. */
+/** An optional text, as a log holds it. */
 export const inLog = (held: Option.Option<string>): LogOption =>
   Option.match(held, {
     onNone: () => none,
-    onSome: value => {
-      if (typeof value !== 'string') throw new Error('[metakit/journal] an identity must be a text')
-      return { _tag: 'Some', value }
-    },
+    onSome: value => ({ _tag: 'Some', value }),
   })
 
 /** The first segment of a stream. */

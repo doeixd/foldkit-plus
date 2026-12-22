@@ -7,9 +7,9 @@
  */
 import { BigDecimal, Effect, Option, Redacted, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { canonical } from '../src/hash.js'
+import { canonical, type Hashable } from '../src/hash.js'
 import { encodeState } from '../src/historyEntryEncode.js'
-import { admit } from '../src/journalHead.js'
+import { admit, recordedDifference, type Parted } from '../src/journalHead.js'
 import { liveDifference, sameLive } from '../src/journalSame.js'
 import { keyedFromRows } from '../src/keyedList.js'
 import * as Node from '../src/node.js'
@@ -159,6 +159,27 @@ describe('sameLive', () => {
           if (sameLive(one(), other())) expect(await read(one())).toBe(await read(other()))
         }
       }
+    }
+  })
+})
+
+describe('two recorded values', () => {
+  const escaped = (value: Hashable) => ({ _id: 'metakit/Escape', value })
+
+  it('are one only where their texts are, and part at the fields that differ', () => {
+    const cases: ReadonlyArray<readonly [Hashable, Hashable, Parted]> = [
+      [{ a: 1, b: 2 }, { b: 2, a: 1 }, []],
+      [{ a: 1, b: 2 }, { a: 1, b: 3 }, [['b']]],
+      [{ a: 1 }, { a: 1, c: null }, [['c']]],
+      [{ z: 1, a: 1 }, { z: 2, a: 2 }, [['a'], ['z']]],
+      [escaped({ _id: 1, n: 1 }), escaped({ _id: 1, n: 2 }), [['n']]],
+      [{ n: 1 }, escaped({ n: 1 }), [[]]],
+      [[1], [2], [[]]],
+      ['a', 'b', [[]]],
+    ]
+    for (const [a, b, parted] of cases) {
+      expect(recordedDifference(a, b)).toEqual(Option.some(parted))
+      expect(recordedDifference(b, a)).toEqual(Option.some(parted))
     }
   })
 })

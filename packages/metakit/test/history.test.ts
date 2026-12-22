@@ -267,6 +267,11 @@ describe('History: Rejected entries, budgets, decode limits, and unsupported run
       expect(tooLong.failure._tag === 'HistoryDecodeError' && tooLong.failure.phase).toBe('bytes')
     }
 
+    // Three bytes a character: as many characters as the limit, and more bytes.
+    const wide = `"${'€'.repeat(10)}"`
+    const tooWide = run(Effect.result(History.decode(Bank, wide, { maxBytes: 12, maxDepth: 32 })))
+    expect(tooWide).toMatchObject({ failure: { phase: 'bytes' } })
+
     const tooDeep = run(
       Effect.result(History.decode(Bank, json, { maxBytes: 100_000, maxDepth: 2 })),
     )
@@ -401,7 +406,8 @@ describe('History: Rejected entries, budgets, decode limits, and unsupported run
         }),
       ).run._tag,
     ).toBe('Agreed')
-  })
+    // It runs some 20,000 steps.
+  }, 60_000)
 
   it('reports Unsupported for a runner that cannot lower an arm, and requires History.Foreign for foreign ops', () => {
     const unsupportedRunner: History.Runner = {

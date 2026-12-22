@@ -2,7 +2,7 @@
  * A journal's log as text (`metakit-journal@2`). A segment is written as it is
  * held, so writing one or reading one back takes no machine.
  */
-import { Effect, Option, Result, Schema } from 'effect'
+import { Effect, Option, Result, Schema, SchemaIssue } from 'effect'
 import { recordedEntryCodec, validateJsonLimits } from './historySchema.js'
 import { HistoryDecodeError, type DecodeOptions } from './historyTypes.js'
 import type { LogData } from './journalData.js'
@@ -20,7 +20,15 @@ import { isPlainRecord, ObservedWrite } from './transitionObserveSchema.js'
 /** Wire format identifier for MetaKit journals. */
 export const JOURNAL_FORMAT = 'metakit-journal@2' as const
 
+const strict = { onExcessProperty: 'error' } as const
+
 const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+
+const Authority = Schema.String.check(
+  Schema.makeFilter(name =>
+    Result.isSuccess(asked(() => validateIdentifier('authority', name), '')),
+  ),
+)
 
 const PinSchema = Schema.Option(Schema.String)
 
@@ -36,7 +44,7 @@ const SegmentSchema = Schema.Struct({
       toStateSchema: Schema.String,
     }),
     Schema.TaggedStruct('Installed', {
-      authority: Schema.String,
+      authority: Authority,
       writes: Schema.Array(ObservedWrite),
     }),
   ]).pipe(Schema.toTaggedUnion('_tag')),
@@ -52,6 +60,23 @@ const SegmentSchema = Schema.Struct({
 })
 
 const segmentCodec = /* @__PURE__ */ Schema.toCodecJson(SegmentSchema)
+const issuesOf = /* @__PURE__ */ SchemaIssue.makeFormatterStandardSchemaV1()
+
+/** `raw` as a segment's text is shaped, or the first of its fields that is not. Its start is any data here, and so is each entry. */
+const shapeOf = (raw: unknown): Result.Result<typeof SegmentSchema.Type, string> =>
+  Result.mapError(Schema.decodeUnknownResult(segmentCodec)(raw, strict), ({ issue }) => {
+    const [place] = issuesOf(issue).issues[0]?.path ?? []
+    return typeof place === 'string' && Object.hasOwn(SegmentSchema.fields, place) ? place : ''
+  })
+
+/**
+ * The field of `segment` its text could not be read back with; none where
+ * `restore` takes it. Every segment an operation makes is asked, so what is
+ * committed can be restored. An entry was held to its own codec when it was
+ * read back (`writtenEntry`).
+ */
+export const misshapen = (segment: JournalSegment): Option.Option<string> =>
+  Result.getFailure(shapeOf({ ...segment, entries: [] }))
 
 const policyCodec = /* @__PURE__ */ Schema.toCodecJson(RetentionPolicySchema)
 
@@ -82,13 +107,9 @@ export const encode = (log: JournalLog, options?: { readonly space?: number }): 
     options?.space,
   )
 
-const strict = { onExcessProperty: 'error' } as const
-
-const storedWriteCodec = /* @__PURE__ */ Schema.toCodecJson(ObservedWrite)
-
-/** Whether `write`, encoded, is one `restore` reads back: an observed write's own fields and no other. */
-export const isStoredWrite = (write: LogData): boolean =>
-  Result.isSuccess(Schema.decodeUnknownResult(storedWriteCodec)(write, strict))
+/** Whether `write` is an observed write with its own fields and no other, as `restore` reads one. */
+export const isWrite = (write: unknown): write is ObservedWrite =>
+  Result.isSuccess(Schema.decodeUnknownResult(ObservedWrite)(write, strict))
 
 /** What a constructor that throws gives, as a `Result`. */
 const asked = <A>(read: () => A, label: string): Result.Result<A, HistoryDecodeError> =>
@@ -105,18 +126,14 @@ const segmentOf = (
   previous: Option.Option<JournalSegment>,
 ): Effect.Effect<JournalSegment, HistoryDecodeError> =>
   Effect.gen(function* () {
-    const shaped = yield* Schema.decodeUnknownEffect(segmentCodec)(raw, strict).pipe(
-      Effect.mapError(() => refuse('schema', `segment ${at} does not match schema`)),
+    const { entries } = yield* Effect.fromResult(
+      Result.mapError(shapeOf(raw), field =>
+        refuse('schema', `segment ${at} does not match schema at "${field}"`),
+      ),
     )
-    for (let i = 0; i < shaped.entries.length; i++) {
-      yield* Schema.decodeUnknownEffect(recordedEntryCodec)(shaped.entries[i], strict).pipe(
+    for (let i = 0; i < entries.length; i++) {
+      yield* Schema.decodeUnknownEffect(recordedEntryCodec)(entries[i], strict).pipe(
         Effect.mapError(() => refuse('schema', `segment ${at}: entry ${i} does not match schema`)),
-      )
-    }
-    if (shaped.boundary._tag === 'Installed') {
-      const { authority } = shaped.boundary
-      yield* Effect.fromResult(
-        asked(() => validateIdentifier('authority', authority), `segment ${at}: invalid authority`),
       )
     }
     // cast: the codecs above hold `raw` to a segment's shape

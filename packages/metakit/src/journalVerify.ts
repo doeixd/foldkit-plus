@@ -3,9 +3,11 @@
  * out every state from the log, runs each command again from the state before
  * it, and compares what the runner gives with the state after it.
  */
-import { Effect, Option, Result, SchemaAST } from 'effect'
+import { Effect, Match, Option, Result } from 'effect'
+import type { Hashable } from './hash.js'
 import { resolveBudget } from './historyBudget.js'
 import { decodeRecordedEntry } from './historyEntryDecode.js'
+import { entryEncoders } from './historyEntryEncode.js'
 import { runner as referenceRunner } from './historyRunner.js'
 import {
   Foreign,
@@ -27,7 +29,14 @@ import { restore } from './journalCodec.js'
 import { linkFailure, startFailure } from './journalCompact.js'
 import type { LogData } from './journalData.js'
 import { afterEntry, startOf, type StateSchema } from './journalFold.js'
-import { admit, lent, placeText, samePersisted, secretsAbsent } from './journalHead.js'
+import {
+  admit,
+  lent,
+  placeText,
+  recordedDifference,
+  secretsAbsent,
+  stateDifference,
+} from './journalHead.js'
 import { compareHash, pinsOf, type ForeignIds } from './journalPins.js'
 import type {
   GivenStart,
@@ -36,7 +45,6 @@ import type {
   SegmentVerifyReport,
 } from './journalReport.js'
 import { routeOf } from './journalRoute.js'
-import { liveDifference, partedPlaces } from './journalSame.js'
 import { fromLog } from './journalSegment.js'
 import { JournalStore, readStream } from './journalStore.js'
 import {
@@ -52,11 +60,9 @@ import {
   type StructuralRoute,
 } from './journalTypes.js'
 import { isWireEscape } from './loweredObservedTable.js'
-import { records as recordsSchemaOf } from './machineRecords.js'
 import { hasOwn, isArray } from './platform.js'
 import { isRedactedMarker } from './redactedMarker.js'
 import { applyObserved } from './transitionObserve.js'
-import type { Transition } from './transitionShape.js'
 
 /** Options of `Journal.verify`. */
 export interface JournalVerifyOptions<R = never> {
@@ -106,9 +112,13 @@ const verifyLog = <R = never>(
       onSome: service => service.identities,
     })
     const { fidelity } = runner
+    if (fidelity !== 'full' && fidelity !== 'state-only') {
+      throw new Error("[metakit/journal] a runner's fidelity must be 'full' or 'state-only'")
+    }
+    const { steps, evaluations } = options.budget
     const { budget, invalid, exceeded } = resolveBudget({
-      steps: numberOf('budget.steps', options.budget.steps),
-      evaluations: numberOf('budget.evaluations', options.budget.evaluations),
+      steps: numberOf('budget.steps', steps),
+      evaluations: numberOf('budget.evaluations', evaluations),
     })
     let stepsUsed = 0
 
@@ -177,19 +187,24 @@ const verifyLog = <R = never>(
         }
         if (answer._tag === 'Admitted' && outcome._tag === 'Admitted') {
           const next = yield* Effect.option(secretsAbsent<unknown>(answer.next, ast, []))
-          const same = Option.isNone(next)
-            ? Option.none<boolean>()
-            : yield* samePersisted(schema, after, next.value).pipe(
-                Effect.catch(() => Effect.succeed(Option.none<boolean>())),
-              )
-          if (!Option.contains(same, true)) {
-            const places = Option.isNone(next) ? [] : partedPlaces(after, next.value)
-            const found = places.length === 0 ? [[]] : places
-            return differ(...found.map(place => ({ _tag: 'State' as const, place })))
+          const parted = Option.isNone(next)
+            ? Option.none()
+            : Option.flatten(yield* Effect.option(stateDifference(schema, after, next.value)))
+          const places = Option.getOrElse(parted, () => [[]])
+          if (places.length > 0) {
+            return differ(...places.map(place => ({ _tag: 'State' as const, place })))
           }
           if (fidelity === 'full') {
-            const emitted = yield* emittedAbsent(own, command.arm, answer.emitted)
-            const index = Option.isNone(emitted) ? 0 : firstParted(outcome.emitted, emitted.value)
+            const stored = Match.valueTags(raw.outcome, {
+              Refused: () => [],
+              Admitted: ({ emitted }) => emitted,
+            })
+            const ran = yield* Effect.option(
+              Effect.flatMap(entryEncoders(own, segment.mode), ({ encodeEmittedList }) =>
+                encodeEmittedList(Option.some(command.arm), answer.emitted, at),
+              ),
+            )
+            const index = Option.isNone(ran) ? 0 : firstParted(stored, ran.value)
             if (index !== -1) return differ({ _tag: 'Emitted', index })
           }
           tally.admitted++
@@ -364,26 +379,16 @@ const preparedFromOthers = <R>(
     ),
   )
 
-/** The first place where two lists of decoded records differ to any reader (`sameLive`, as an append reads them back), or -1. */
-const firstParted = (stored: ReadonlyArray<unknown>, ran: ReadonlyArray<unknown>): number => {
-  const parted = stored.findIndex(
-    (each, at) => at >= ran.length || Option.isSome(liveDifference(ran[at], each)),
-  )
-  return parted === -1 && ran.length > stored.length ? stored.length : parted
-}
-
-/** What an arm's step emitted with its secrets absent, as the log holds it. */
-const emittedAbsent = (
-  machine: AnyMachine,
-  tag: string,
-  emitted: ReadonlyArray<unknown>,
-): Effect.Effect<Option.Option<ReadonlyArray<unknown>>> => {
-  if (emitted.length === 0) return Effect.succeed(Option.some(emitted))
-  // cast: the machine's own arm
-  const arm = machine.transitions[tag] as Transition<unknown, unknown, unknown, unknown>
-  if (arm.emits.length === 0) return Effect.succeed(Option.none())
-  const ast = SchemaAST.toType(recordsSchemaOf(arm).ast)
-  return Effect.option(Effect.forEach(emitted, each => secretsAbsent(each, ast, [])))
+/** The first place where two lists of records, both as the log holds them, are not one; or -1. */
+const firstParted = (stored: ReadonlyArray<Hashable>, ran: ReadonlyArray<Hashable>): number => {
+  const most = Math.max(stored.length, ran.length)
+  for (let at = 0; at < most; at++) {
+    if (at >= stored.length || at >= ran.length) return at
+    if (!Option.exists(recordedDifference(stored[at]!, ran[at]!), each => each.length === 0)) {
+      return at
+    }
+  }
+  return -1
 }
 
 /** Verify the stream a `JournalStore` holds against `machine`, the one it runs under now. */

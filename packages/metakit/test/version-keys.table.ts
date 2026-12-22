@@ -663,6 +663,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '67e2e8cbfe3c7bb2a257970bf0a6dff6ede4913f421dd01cd206b9d017e8620d',
         unchanged: 'The text of one refusal; every answer is the same.',
       },
+      {
+        version: '+prove@9 1',
+        hash: 'dea5efc219ef2e3347bf14967a1ad4ef529be5a442dd85d25f0f5e99457085d2',
+        unchanged:
+          'historyMigrate.ts refuses a migrated command whose arm is no text without its value in the reason; the module is in the closure of prove.ts and no encoding, verdict or proof key reads it',
+      },
     ],
   },
   {
@@ -1916,6 +1922,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: "'metakit-journal@2' metakit-journal@2 1",
         hash: 'a075626b1720481ca6c2f38161d017319092e306ac991494894cae742802cb9a',
+      },
+      {
+        version: "'metakit-journal@2' metakit-journal@2 1",
+        hash: '7737404e248f371aea07e14e3da22c4518286c5a088d5bf7e71454682a1e0739',
+        unchanged:
+          'one check of a segment’s shape is asked by `restore` and by the operations that commit one: the same texts are read and the same are refused',
       },
     ],
   },

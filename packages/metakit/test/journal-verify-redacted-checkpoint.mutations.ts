@@ -21,7 +21,7 @@ export default [
     edits: [
       {
         file: '../src/journalCompact.ts',
-        find: 'return same.value ? Option.none()',
+        find: 'return parted.value.length === 0 ? Option.none()',
         replace: 'return true ? Option.none()',
       },
     ],

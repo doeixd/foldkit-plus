@@ -525,9 +525,15 @@ describe('a migration', () => {
           const exit = yield* Effect.exit(Journal.compact(s, Count, { acceptMigrations }))
           expect(Exit.isFailure(exit) && Cause.pretty(exit.cause)).toContain('acceptMigrations')
         }
-        expect(yield* Journal.compact(s, Count, { acceptMigrations: [7] })).toMatchObject({
-          droppedSegments: 0,
+        // One whose own properties say 7 is not one of the index another read gives.
+        const two = new Proxy([7], {
+          get: (target, key) => (key === '0' ? 1 : Reflect.get(target, key)),
         })
+        for (const acceptMigrations of [[7], two]) {
+          expect(yield* Journal.compact(s, Count, { acceptMigrations })).toMatchObject({
+            droppedSegments: 0,
+          })
+        }
         expect(yield* Journal.compact(s, Count, { acceptMigrations: [1] })).toMatchObject({
           droppedSegments: 2,
           crossedMigrations: [1],
@@ -648,12 +654,18 @@ describe('what is written can be read back', () => {
         expect(yield* Effect.flip(Journal.install(s, Counter, by, [labelled]))).toMatchObject({
           _tag: 'JournalInstallError',
           reason: 'invalid-write',
-          at: ['count'],
+          at: [],
         })
         yield* Journal.install(s, Counter, by, [write])
         const log = yield* readLog(s)
         const back = yield* Journal.restore(Journal.encode(log), LIMITS)
         expect(back.segments).toEqual(log.segments)
+        const unnamed = JSON.parse(Journal.encode(log))
+        unnamed.segments[1].boundary.authority = ''
+        expect(yield* Effect.flip(Journal.restore(JSON.stringify(unnamed), LIMITS))).toMatchObject({
+          _tag: 'HistoryDecodeError',
+          phase: 'schema',
+        })
       }),
     )
   })
@@ -940,6 +952,7 @@ describe('what is read once', () => {
 describe('an option of another type than it declares', () => {
   const secret = Redacted.make('SENTINEL')
   const s = Journal.stream('typed')
+  const who = Journal.authority('who')
   /** `value` as JavaScript passes it, where the type would stop it. */
   const untyped = (value: unknown) => value as never
 
@@ -970,6 +983,11 @@ describe('an option of another type than it declares', () => {
           foreignIdentities: { ...identities, 'test.journal.day@1': untyped(Option.some(42)) },
         }),
     ],
+    ['writes', () => Journal.install(s, Counter, who, untyped([secret]))],
+    [
+      'path',
+      () => Journal.install(s, Counter, who, untyped([{ kind: 'path', path: [secret], value: 1 }])),
+    ],
   ])('%s is refused, and the refusal does not hold it', async (label, operation) => {
     const exit = await inMemory(
       Effect.gen(function* () {
@@ -982,8 +1000,14 @@ describe('an option of another type than it declares', () => {
     if (Exit.isSuccess(exit)) throw new Error('expected a failure')
     const thrown = Cause.squash(exit.cause)
     expect(thrown).toBeInstanceOf(Error)
-    expect(String(thrown)).toContain(label)
-    expect(Object.values(thrown as object)).toEqual([])
+    const said = {
+      mode: 'at mode',
+      identity: 'at pins',
+      writes: 'invalid-write',
+      path: 'invalid-write',
+    }
+    expect(String(thrown)).toContain(Object.hasOwn(said, label) ? Reflect.get(said, label) : label)
+    for (const held of Object.values(thrown as object).flat()) expect(typeof held).toBe('string')
   })
 })
 

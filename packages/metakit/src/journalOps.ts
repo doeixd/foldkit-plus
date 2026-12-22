@@ -20,7 +20,7 @@ import {
   type StateOf,
 } from './historyTypes.js'
 import type { SegmentWire } from './historyWire.js'
-import { isStoredWrite } from './journalCodec.js'
+import { isWrite, misshapen } from './journalCodec.js'
 import {
   planCompaction,
   type Compacted,
@@ -36,10 +36,10 @@ import {
   lent,
   placeText,
   rememberHead,
-  samePersisted,
   schemaHash,
   segmentHash,
   settledState,
+  stateDifference,
   toLog,
   writeStart,
   type WrittenStart,
@@ -74,6 +74,7 @@ import {
   type StreamId,
 } from './journalTypes.js'
 import type { ForeignImplementations } from './ops/eval.js'
+import { every, isArray } from './platform.js'
 import { stopStringPathAtRedacted } from './redactedFlow.js'
 import { Segment } from './storedPath.js'
 import { applyObserved, observedPlanOf } from './transitionObserve.js'
@@ -156,13 +157,22 @@ export const readHead = <M extends AnyMachine>(log: JournalLog, machine: M) =>
     return { segment, schema, state: yield* headOf(segment, schema) }
   })
 
-/** A segment the module that makes them made of data already held. */
-export const made = (
+/** A segment as the operations commit one: made of data, and of a shape `restore` reads. */
+const made = (
   segment: Result.Result<JournalSegment, NotLogData>,
-): Effect.Effect<JournalSegment, UnrecordableError> =>
-  Effect.fromResult(
-    Result.mapError(segment, ({ at }) => new UnrecordableError({ reason: 'unencodable', at })),
+): Effect.Effect<JournalSegment, UnrecordableError> => {
+  const refuse = (at: ReadonlyArray<string>) => new UnrecordableError({ reason: 'unencodable', at })
+  return Effect.fromResult(
+    Result.flatMap(
+      Result.mapError(segment, ({ at }) => refuse(at)),
+      each =>
+        Option.match(misshapen(each), {
+          onNone: () => Result.succeed(each),
+          onSome: field => Result.fail(refuse([field])),
+        }),
+    ),
   )
+}
 
 /** The segment that follows `previous`, starting from `start`. */
 export const followed = <S>(
@@ -211,9 +221,6 @@ export const open = <M extends AnyMachine>(
     const named = streamOf(stream.name)
     const policy = makeRetention(options?.policy)
     const mode = options?.mode ?? 'host'
-    if (mode !== 'host' && mode !== 'client') {
-      throw new Error("[metakit/journal] mode must be 'host' or 'client'")
-    }
     yield* Effect.fromResult(getMachineCodecs(machine))
     // cast: a machine's state Schema decodes its state
     const schema = machine.stateSchema as StateSchema<StateOf<M>>
@@ -409,11 +416,12 @@ export const install = <M extends AnyMachine>(
     const refuse = (reason: JournalInstallError['reason'], at: ReadonlyArray<string>) =>
       new JournalInstallError({ stream: log.stream.name, reason, at })
 
-    // cast: a copy of the writes has their shape; each is held to a place below
     const copied = yield* Effect.try({
-      try: () => snapshotPayloadOnce(writes) as ReadonlyArray<ObservedWrite>,
+      try: () => snapshotPayloadOnce(writes),
       catch: () => refuse('write-failed', []),
     })
+    // Its type stops no JavaScript caller, whose value may be a secret: a write of another shape is in no error.
+    if (!isArray(copied) || !every(copied, isWrite)) return yield* refuse('invalid-write', [])
     const misplaced = copied.find(write => !isValidWritePlace(ast, write))
     if (misplaced !== undefined) {
       return yield* refuse('invalid-write-place', stopStringPathAtRedacted(ast, misplaced.path))
@@ -440,13 +448,13 @@ export const install = <M extends AnyMachine>(
       })
       const at = stopStringPathAtRedacted(ast, write.path)
       const data = yield* toLog(encoded, at)
-      if (!isStoredWrite(data)) return yield* refuse('invalid-write', at)
       stored.push(data)
     }
     const read = applyStored(schema, state, stored, applyObserved)
     if (Result.isFailure(read)) return yield* refuse('state-mismatch', read.failure.at)
-    const same = yield* samePersisted(schema, installed, read.success)
-    if (!Option.contains(same, true)) return yield* refuse('state-mismatch', firstPlace)
+    const parted = yield* stateDifference(schema, installed, read.success)
+    if (!Option.exists(parted, ({ length }) => length === 0))
+      return yield* refuse('state-mismatch', firstPlace)
 
     const next = yield* followed(segment, schema, yield* writeStart(schema, installed), {
       boundary: { _tag: 'Installed', authority: vouched, writes: stored },

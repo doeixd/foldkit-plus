@@ -39,6 +39,10 @@ const idIssueOf = (id: unknown, before: Set<unknown>): string | undefined => {
   return issue
 }
 
+/** Whether `arm`, which a caller or a text names, is one of the machine's own. */
+const isArm = (machine: AnyMachine, arm: unknown): boolean =>
+  typeof arm === 'string' && Object.hasOwn(machine.transitions, arm)
+
 /** Encode a pending optimistic intent queue to JSON using per-arm redacting codecs. */
 export const encodePending = <M extends AnyMachine>(
   machine: M,
@@ -56,6 +60,9 @@ export const encodePending = <M extends AnyMachine>(
         return yield* new HistoryEncodeError({ phase: 'schema', entry: i, detail: idIssue })
       }
       const { arm, input, supplied } = command
+      if (!isArm(machine, arm)) {
+        return yield* new HistoryEncodeError({ phase: 'schema', entry: i, detail: 'unknown arm' })
+      }
       const ac = yield* Effect.fromResult(codecs.armCodec(arm))
       try {
         encoded.push({
@@ -121,7 +128,7 @@ export const decodePending = <M extends AnyMachine>(
       }
 
       const { arm } = item.command
-      if (!Object.hasOwn(machine.transitions, arm)) {
+      if (!isArm(machine, arm)) {
         return yield* new HistoryDecodeError({
           phase: 'schema',
           detail: `pending item ${i}: unknown arm "${arm}"`,

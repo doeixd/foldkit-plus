@@ -360,6 +360,8 @@ export const upcastCommand = <M1 extends AnyMachine, M2 extends AnyMachine, Supp
   let arm: string
   try {
     arm = command.arm
+    // The type stops no JavaScript caller, whose value may be a secret: it is in no error.
+    if (typeof arm !== 'string') throw new Error('command.arm must be a text')
   } catch {
     return Result.fail(
       new UpcastRefused({
@@ -367,7 +369,7 @@ export const upcastCommand = <M1 extends AnyMachine, M2 extends AnyMachine, Supp
         arm: '',
         why: 'Invalid',
         at: [],
-        reason: 'command.arm getter threw',
+        reason: 'command.arm is no text that can be read',
       }),
     )
   }

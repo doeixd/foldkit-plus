@@ -577,7 +577,8 @@ describe('what is read back before it is committed', () => {
       )
     }
     expect(seen.size).toBe(4)
-  })
+    // Twelve walks, each asked again for every revision.
+  }, 60_000)
 
   it('gives a state of its own each time, where a caller can change it', async () => {
     const Timed = Schema.Struct({ when: Schema.Date })

@@ -35,4 +35,26 @@ export default [
     'if (depth >= MAX_DEPTH) return HERE',
     'if (depth >= MAX_DEPTH) return',
   ),
+  ...[
+    ['two recorded values that differ are one', 'if (left === right) return []', 'return []'],
+    [
+      'a record and its escape are one',
+      'return names.length === 0 ? [[]] : names.map(name => [name])',
+      'return names.map(name => [name])',
+    ],
+    [
+      'the field of a difference is not named',
+      'if (Option.isNone(fields)) return [[]]',
+      'if (Option.isNone(fields) || Option.isSome(fields)) return [[]]',
+    ],
+    [
+      'a difference is placed in the escape of a record',
+      'isWireEscape(record) ? (record.value as Fields) : record',
+      '(void isWireEscape, record)',
+    ],
+  ].map(([name, find, replace]) => ({
+    name: name!,
+    edits: [{ file: '../src/journalHead.ts', find: find!, replace: replace! }],
+    tests,
+  })),
 ]

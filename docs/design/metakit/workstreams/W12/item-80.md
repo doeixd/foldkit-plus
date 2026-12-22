@@ -16,6 +16,8 @@
 
 *Known entry, for part (d)'s Sql and Drizzle readers:* `foldkit-remote-drizzle` writes MetaKit's pieces with a third set of casts of its own (`valueSql`, `castFor` and `numberType` in `packages/remote-drizzle/src/render.ts`, beside `parameterCast` in `sqlRender.ts`). It reads a column through hops of other tables, so the one renderer of [row 306](../../decisions/306.md) does not take it in; the casts could still be one answer.
 
+*Known, with no test yet ([#939](https://github.com/doeixd/foldkit-plus/issues/939)):* a record with two key signatures is read by its first alone in `historyEscape.ts`, `historyWitness.ts`, `journalRedactNormalize.ts` and `historyFlow.ts`, so where the second one holds the secrets a journal refuses an admitted state and `History.verify` compares a step it should skip. Not to be patched in each: one resolver for what a Schema declares at a place replaces those reads (row 305, build 2).
+
 *Open:* `census:read-once-boundary` holds part (c) and lists the offences that stand, each to be removed (a row whose offence is gone fails); part (b)'s checklist has not been run codec by codec beyond the Artifact, History and Loadable reviews; no confirming review has read `371069f7b`, `29d60cc95` or the commits after them; row 303's review is owed at the plan's step 4 gate.
 
 ## Why this item exists

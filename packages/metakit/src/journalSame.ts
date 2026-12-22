@@ -23,7 +23,7 @@ import {
   setItems,
   setProto,
 } from './platform.js'
-import { isObject, isPlainRecord, settled } from './stateCopyMarks.js'
+import { settled } from './stateCopyMarks.js'
 import type { KeyedTable } from './keyedTable.js'
 
 /** The deepest nesting compared; a cycle passes it. */
@@ -149,16 +149,3 @@ export const liveDifference = (a: unknown, b: unknown): Option.Option<ReadonlyAr
 
 /** Whether `a` is `b` to every reader. */
 export const sameLive = (a: unknown, b: unknown): boolean => Option.isNone(liveDifference(a, b))
-
-/** Where two states that are not one differ: the fields that do, or the whole where neither is a record. */
-export const partedPlaces = (a: unknown, b: unknown): ReadonlyArray<ReadonlyArray<string>> => {
-  if (!isRecord(a) || !isRecord(b)) return [[]]
-  const names = [...new Set([...Object.keys(a), ...Object.keys(b)])].sort()
-  const parted = names.filter(
-    name => !hasOwn(a, name) || !hasOwn(b, name) || Option.isSome(liveDifference(a[name], b[name])),
-  )
-  return parted.length === 0 ? [[]] : parted.map(name => [name])
-}
-
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  isObject(value) && isPlainRecord(value)

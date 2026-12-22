@@ -5,7 +5,7 @@
  * been read back.
  */
 import { Effect, Option, Result, Schema, type SchemaAST } from 'effect'
-import { canonical, digest, domains } from './hash.js'
+import { canonical, digest, domains, type Hashable } from './hash.js'
 import { encodeState } from './historyEntryEncode.js'
 import { HistoryEncodeError, UnrecordableError, type HistorySchemaError } from './historyTypes.js'
 import { decodeState } from './historyValueCodec.js'
@@ -14,11 +14,12 @@ import { foldSegment, type StateSchema } from './journalFold.js'
 import { withoutSecrets } from './journalRedactNormalize.js'
 import { liveDifference } from './journalSame.js'
 import { JournalFoldError, type JournalSegment } from './journalTypes.js'
-import { facts } from './platform.js'
+import { isWireEscape } from './loweredObservedTable.js'
+import { facts, hasOwn } from './platform.js'
 import { stopSegmentsAtRedacted } from './redactedFlow.js'
 import { schemaFingerprint } from './schemaInterface.js'
 import { rebuilt } from './schemaRebuild.js'
-import { settled } from './stateCopyMarks.js'
+import { isObject, isPlainRecord, settled } from './stateCopyMarks.js'
 import { Segment } from './storedPath.js'
 import { applyObserved } from './transitionObserve.js'
 import { checkerOf, WholeFailure, type WholeCheck } from './wholeCheck.js'
@@ -194,19 +195,52 @@ export const lent = <S>(
     ? Effect.succeed(state)
     : Effect.map(writeStart(schema, state), written => written.state)
 
-/** Whether two states persist as one, by their whole canonical encoding; none where one of them cannot be encoded. */
-export const samePersisted = <S>(
+/** Where two recorded values differ: nowhere, where the log holds them as one. */
+export type Parted = ReadonlyArray<ReadonlyArray<string>>
+
+const textOf = (encoded: Hashable): Option.Option<string> => Result.getSuccess(canonical(encoded))
+
+type Fields = Readonly<Record<string, Hashable>>
+
+/** `encoded` as fields to name a difference by; none where it is no record. */
+const fieldsOf = (encoded: Hashable): Option.Option<Fields> => {
+  if (!isObject(encoded) || !isPlainRecord(encoded)) return Option.none()
+  // cast: a plain record that is encoded holds encoded values
+  const record = encoded as Fields
+  // cast: an escape's `value` is the record it escapes, of encoded values
+  return Option.some(isWireEscape(record) ? (record.value as Fields) : record)
+}
+
+/**
+ * The one answer to whether two recorded values are the same, both as the log
+ * encodes them, and where they are not: the fields that differ, or the whole
+ * where either is no record. None where one has no canonical text, so that
+ * nothing says.
+ */
+export const recordedDifference = (a: Hashable, b: Hashable): Option.Option<Parted> =>
+  Option.map(Option.all([textOf(a), textOf(b)]), ([left, right]) => {
+    if (left === right) return []
+    const fields = Option.all([fieldsOf(a), fieldsOf(b)])
+    if (Option.isNone(fields)) return [[]]
+    const [one, other] = fields.value
+    const held = (from: typeof one, name: string) =>
+      hasOwn(from, name) ? Option.getOrUndefined(textOf(from[name]!)) : undefined
+    const names = [...new Set([...Object.keys(one), ...Object.keys(other)])]
+      .sort()
+      .filter(name => held(one, name) !== held(other, name))
+    // Only equal texts are one: a record and its escape differ, and in no field.
+    return names.length === 0 ? [[]] : names.map(name => [name])
+  })
+
+/** Where two states differ as `schema` records them (`recordedDifference`); none where one cannot be encoded. */
+export const stateDifference = <S>(
   schema: StateSchema<S>,
   a: S,
   b: S,
-): Effect.Effect<Option.Option<boolean>, HistorySchemaError> => {
-  if (Object.is(a, b) && settled(a)) return Effect.succeed(Option.some(true))
-  const text = (state: S) =>
-    Effect.map(encodeState(schema, state), encoded => Result.getSuccess(canonical(encoded))).pipe(
-      Effect.catchTag('HistoryEncodeError', () => Effect.succeed(Option.none<string>())),
-    )
-  return Effect.zipWith(text(a), text(b), (left, right) =>
-    Option.zipWith(left, right, (one, other) => one === other),
+): Effect.Effect<Option.Option<Parted>, HistorySchemaError> => {
+  if (Object.is(a, b) && settled(a)) return Effect.succeed(Option.some([]))
+  return Effect.zipWith(encodeState(schema, a), encodeState(schema, b), recordedDifference).pipe(
+    Effect.catchTag('HistoryEncodeError', () => Effect.succeed(Option.none<Parted>())),
   )
 }
 

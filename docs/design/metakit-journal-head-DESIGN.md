@@ -255,8 +255,10 @@ Review of the code (first round: reject; all ten accepted):
 | `replayAcross` takes another migration that agrees | it says which one it ran (E) |
 | a later append completed the pins; a runner's hashes were never read; a coerced length; the predicate changed the returned state; a mode, an identity and a revision of another type; foreign operations read twice by a migration (second round: reject; all nine accepted) | D, F, H, and each option read once and checked where it enters |
 | an installed write with a field of the caller's own could not be restored; two emitted maps compared as `{}`; the runner shared the list its hashes are checked by; a failed read of the foreign operations tried again; limits, versions and pending ids (third round: reject; all eight accepted) | each write is held to the shape `restore` reads before it is stored; H; F |
-| a foreign operation a reduction calls was not pinned; a bigint beside a changed field made the report a defect; a pin named `constructor`; a list of segments read twice (fourth round: reject; all nine accepted, and not reviewed again) | the collector of foreign operations; `partedPlaces`; `readSegments`, which `replayAcross` asks too |
+| a foreign operation a reduction calls was not pinned; a bigint beside a changed field made the report a defect; a pin named `constructor`; a list of segments read twice (fourth round: reject; all nine accepted, and not reviewed again) | the collector of foreign operations; the fields named by the comparison itself; `readSegments`, which `replayAcross` asks too |
 | the model's compaction invariant repeated the operation's own condition | the environment now marks what it left showing, and a compaction that ignores a link is caught; naming the later of two migrations is a step of its own |
+
+The 36 findings grouped by class, with what holds each class now: [`metakit/probes/code-review-journal-head-classes-2026-12-21.md`](./metakit/probes/code-review-journal-head-classes-2026-12-21.md).
 
 ## Item 75, section 1.6
 
@@ -266,7 +268,7 @@ In the commit that builds this, so that one design is left:
 | --- | --- |
 | `readHead` admits `snap.headState` or the replayed segment; `verify` checks the cached head (`HeadStateMismatch`) | removed, with mutation 15 and its fixtures. In its place: a wrong checkpoint cannot be compacted away |
 | `install` and `append` store `admitPersistedHead(live state)` | they store encoded data that was read back; the install agreement law stays and is checked at each install |
-| `journalPersistedEqual`, two comparisons joined | `samePersisted`, the whole encoding alone, with a third answer where it cannot be made. The second comparison was for markers and secrets, and neither is in a persisted state |
+| `journalPersistedEqual`, two comparisons joined | `recordedDifference`, the whole encoding alone, with a third answer where it cannot be made. The second comparison was for markers and secrets, and neither is in a persisted state |
 | `resumeRecording` for the `{ ...baseRec }` spread | not needed: a recording holds one entry |
 
 The section's inventory rows, the acceptance matrix, the mutation list and decision 293 A name the cached head too, and change with it. This can be built before item 75, with `checkerOf(rebuilt(schema))` in the kernel's place, as `open` uses it today.
@@ -307,7 +309,7 @@ It breaks `JournalStoreService`, `StreamSnapshot`, `CommitUpdate`, `JournalSegme
 | What a segment replays to | `replaySegment` in `readHead`; `Journal.replay`; `foldRecordedState` in `verify`; a loop in `replayAcross`; and the stored copy | one fold for the operations, `verify` and `replayAcross`. `Journal.replay` stays apart for its bundle, held to the fold by the law above. `replaySegment` stays for History's own live segments |
 | The encoded form of a state, a write, a command | `historyEncode.ts` and `historyCodec.ts` | the journal *consumes* them, one part at a time |
 | Admission of a persisted state | `open` and `install` check; `checkpoint`, `append` and `migrate` do not | *consumes* `admitPersistedHead` |
-| Whether two states persist alike | `encodeForCompare` with `sameInMemoryRedacted`, in `verify` | `samePersisted`, by the whole canonical encoding, in `compact` and `verify`. History's own comparison stays for histories |
+| Whether two states persist alike | `encodeForCompare` with `sameInMemoryRedacted`, in `verify` | `recordedDifference`, by the whole canonical encoding, in `compact`, `install`, `replayAcross` and `verify`, for states and for what a step emitted. It gives the fields that differ, so the answer and the place are one. History's own comparison stays for histories |
 | Whether a value reads back as itself | not asked | `sameLive`, new: a question no kernel answers (the language's equality and `sameStored` both join values this must keep apart). The law: where it says yes, the whole check, the encoder and the evaluator answer alike |
 | Whether a value can change | not asked | *consumes* `settled` |
 | A removed secret | `normalizeRedactedMarkers` in the journal; a second function of that name in `historyRedactedMarkers.ts`, read by `crossSegment` | the journal *consumes* its own one everywhere, and no longer calls `crossSegment`. The second stays for History's segments, which keep their markers |

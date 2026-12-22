@@ -500,12 +500,6 @@ const DOUBLE_OPTION_READS: ReadonlyArray<CensusRow> = [
     why: 'reads each optional field twice in conditional spreads when building the evidence key input',
   },
   {
-    file: 'journalMigrate.ts',
-    fn: 'replayAcross',
-    detail: 'supplied',
-    why: 'reads options.supplied twice (Rule 35 debt; the journal lane removes it)',
-  },
-  {
     file: 'journalVisibleCore.ts',
     fn: 'enqueue',
     detail: 'foreign',

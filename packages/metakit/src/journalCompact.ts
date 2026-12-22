@@ -6,9 +6,16 @@ import { Effect, Match, Option, Result, type Schema } from 'effect'
 import type { HistorySchemaError } from './historyTypes.js'
 import { logData } from './journalData.js'
 import { applyStored, startOf, type StateSchema } from './journalFold.js'
-import { admit, headOf, placeText, samePersisted, schemaHash, segmentHash } from './journalHead.js'
+import {
+  admit,
+  headOf,
+  placeText,
+  schemaHash,
+  segmentHash,
+  stateDifference,
+  type Parted,
+} from './journalHead.js'
 import { computeRetentionFloor } from './journalRetention.js'
-import { partedPlaces } from './journalSame.js'
 import { floorRevision, fromLog, headRevision, isCount } from './journalSegment.js'
 import {
   JournalContinuityError,
@@ -50,15 +57,12 @@ export const startFailure = <S>(
   Effect.gen(function* () {
     const { index: segmentIndex } = segment
     /** Where the segment starts apart from `expected`, as `mismatch` says it. */
-    const heldTo = (
-      expected: S,
-      mismatch: (places: ReadonlyArray<ReadonlyArray<string>>) => BoundaryFailure,
-    ) =>
-      Effect.map(samePersisted(schema, expected, start), same => {
-        if (Option.isNone(same)) {
+    const heldTo = (expected: S, mismatch: (places: Parted) => BoundaryFailure) =>
+      Effect.map(stateDifference(schema, expected, start), parted => {
+        if (Option.isNone(parted)) {
           return Option.some<BoundaryFailure>({ _tag: 'Incomparable', segmentIndex })
         }
-        return same.value ? Option.none() : Option.some(mismatch(partedPlaces(expected, start)))
+        return parted.value.length === 0 ? Option.none() : Option.some(mismatch(parted.value))
       })
     const notWorkedOut = () => Effect.succeed(Option.none<BoundaryFailure>())
     return yield* Match.valueTags(segment.boundary, {

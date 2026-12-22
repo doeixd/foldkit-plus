@@ -157,18 +157,6 @@ export default [
     'value !== value',
   ),
   each(
-    'any mode opens a stream',
-    'journalOps',
-    "mode !== 'host' && mode !== 'client'",
-    'mode === undefined',
-  ),
-  each(
-    'an identity that is no text is stored',
-    'journalSegment',
-    "typeof value !== 'string'",
-    'value === undefined',
-  ),
-  each(
     'a migration reads its foreign operations twice',
     'journalMigrate',
     'migrated(mm, state, supplied, foreign)',
@@ -179,24 +167,6 @@ export default [
     'journalVerify',
     'prepare(own.value, [...arms], segment.mode)',
     'prepare(own.value, arms, segment.mode)',
-  ),
-  each(
-    'a map is compared as its JSON',
-    'journalVerify',
-    'Option.isSome(liveDifference(ran[at], each))',
-    '(void liveDifference, JSON.stringify(ran[at]) !== JSON.stringify(each))',
-  ),
-  each(
-    'a record emitted beyond those stored agrees',
-    'journalVerify',
-    'parted === -1 && ran.length > stored.length',
-    'false',
-  ),
-  each(
-    'an installed write keeps the caller’s fields',
-    'journalOps',
-    'if (!isStoredWrite(data))',
-    'if ((void isStoredWrite, false))',
   ),
   each(
     'a version is not asked to be a text',
@@ -217,12 +187,6 @@ export default [
     'if (depth > options.maxDepth)',
   ),
   each(
-    'the fields that differ are found by their JSON',
-    'journalSame',
-    'Option.isSome(liveDifference(a[name], b[name]))',
-    'JSON.stringify(a[name]) !== JSON.stringify(b[name])',
-  ),
-  each(
     'a runner is asked for an arm the machine has not',
     'journalVerify',
     'hasOwn(own.value.transitions, arm)',
@@ -231,8 +195,8 @@ export default [
   each(
     'a budget of another type is reported',
     'journalVerify',
-    "numberOf('budget.steps', options.budget.steps)",
-    'options.budget.steps',
+    "numberOf('budget.steps', steps)",
+    'steps',
   ),
   each(
     'a segment nobody made is replayed across',
@@ -249,4 +213,40 @@ export default [
     ),
     tests: ['packages/metakit/test/tla-conformance-journal.test.ts'],
   },
+  each(
+    'a segment restore refuses is committed',
+    'journalOps',
+    'Option.match(misshapen(each), {',
+    'Option.match((void misshapen, Option.none<string>()), {',
+  ),
+  each(
+    'a segment is not refused for its authority',
+    'journalCodec',
+    "Result.isSuccess(asked(() => validateIdentifier('authority', name), ''))",
+    '(void name, true)',
+  ),
+  each(
+    'an installed write keeps the caller’s fields',
+    'journalOps',
+    'if (!isArray(copied) || !every(copied, isWrite))',
+    'if ((void isWrite, void every, !isArray(copied)))',
+  ),
+  each(
+    'an emitted record is compared as its fields alone',
+    'journalVerify',
+    'recordedDifference(stored[at]!, ran[at]!)',
+    '(void recordedDifference, Option.some([]))',
+  ),
+  each(
+    'a record emitted beyond those stored agrees',
+    'journalVerify',
+    'const most = Math.max(stored.length, ran.length)',
+    'const most = stored.length',
+  ),
+  each(
+    'the accepted migrations are the caller’s list',
+    'journalCompact',
+    '  return read.success\n}',
+    '  return given ?? []\n}',
+  ),
 ]

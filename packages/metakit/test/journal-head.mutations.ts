@@ -221,7 +221,7 @@ export default [
     edits: [
       {
         file: '../src/journalMigrate.ts',
-        find: "_tag: same.value ? ('Agreed' as const) : ('Differs' as const)",
+        find: "_tag: parted.value.length === 0 ? ('Agreed' as const) : ('Differs' as const)",
         replace: "_tag: 'Agreed' as const",
       },
     ],
@@ -323,8 +323,8 @@ export default [
     edits: [
       {
         file: '../src/journalOps.ts',
-        find: "if (!Option.contains(same, true)) return yield* refuse('state-mismatch', firstPlace)",
-        replace: 'void same',
+        find: 'if (!Option.exists(parted, ({ length }) => length === 0))',
+        replace: 'if ((void parted, false))',
       },
     ],
     tests,

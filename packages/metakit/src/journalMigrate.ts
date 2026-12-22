@@ -14,7 +14,7 @@ import {
   type SentCommand,
 } from './historyTypes.js'
 import { startOf, type StateSchema } from './journalFold.js'
-import { headOf, samePersisted, schemaHash, settledState, writeStart } from './journalHead.js'
+import { headOf, schemaHash, settledState, stateDifference, writeStart } from './journalHead.js'
 import { followed, openLog, readHead } from './journalOps.js'
 import { compareHash, pinnedAs, pinsOf, type ForeignIds, type PinAnswer } from './journalPins.js'
 import { fromLog, inLog, readSegments } from './journalSegment.js'
@@ -208,9 +208,11 @@ export const replayAcross = (
   Effect.gen(function* () {
     const crossings: Array<Crossing> = []
     const foreign = foreignOnce(options)
+    const held = [...migrations]
+    const given = [...(options?.supplied ?? [])]
     let state: unknown = undefined
     let previous: Option.Option<JournalLog['segments'][number]> = Option.none()
-    let schema: StateSchema<unknown> | undefined = migrations[0]?.from.stateSchema
+    let schema: StateSchema<unknown> | undefined = held[0]?.from.stateSchema
     const refused = (segmentIndex: number, reason: JournalLogError['reason']) =>
       new JournalLogError({ stream: log.stream.name, segmentIndex, reason })
     for (const segment of yield* Effect.fromResult(readSegments(log.stream.name, log.segments))) {
@@ -218,15 +220,17 @@ export const replayAcross = (
       const refuse = (reason: JournalLogError['reason']) => refused(segmentIndex, reason)
       const { boundary } = segment
       if (Option.isSome(previous) && boundary._tag === 'Migration') {
-        const mm = migrations[crossings.length]
+        const mm = held[crossings.length]
         if (
           mm === undefined ||
           (yield* schemaHash(mm.from.stateSchema)) !== boundary.fromStateSchema
         ) {
           return yield* refuse('schema-changed')
         }
-        const supplied = options?.supplied?.[crossings.length]
-        const again = Result.flatMap(foreign, given => migrated(mm, state, supplied, given))
+        const supplied = given[crossings.length]
+        const again = Result.flatMap(foreign, implementations =>
+          migrated(mm, state, supplied, implementations),
+        )
         schema = mm.to.stateSchema as StateSchema<unknown>
         const start = yield* startOf(segment, schema)
         crossings.push({
@@ -254,9 +258,9 @@ const crossed = (
       return { _tag: 'Unknown' as const, refused: Option.some(again.failure) }
     }
     const absent = yield* Effect.option(settledState(schema, again.success))
-    const same = Option.isNone(absent)
-      ? Option.none<boolean>()
-      : yield* samePersisted(schema, absent.value, start)
-    if (Option.isNone(same)) return { _tag: 'Unknown' as const, refused: Option.none() }
-    return { _tag: same.value ? ('Agreed' as const) : ('Differs' as const) }
+    const parted = Option.isNone(absent)
+      ? Option.none()
+      : yield* stateDifference(schema, absent.value, start)
+    if (Option.isNone(parted)) return { _tag: 'Unknown' as const, refused: Option.none() }
+    return { _tag: parted.value.length === 0 ? ('Agreed' as const) : ('Differs' as const) }
   })
