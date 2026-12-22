@@ -17,7 +17,7 @@ export default [
       {
         file: gate,
         find: '      const gate = await gateOf(held.dir)',
-        replace: '      const gate = await gateOf(root)',
+        replace: '      await gateOf(held.dir)\n      const gate = { judgeCommit }',
       },
     ],
     tests,

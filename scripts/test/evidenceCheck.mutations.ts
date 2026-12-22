@@ -41,7 +41,5 @@ export default [
     name: 'a finding does not fail the command',
     edits: [{ file, find: '    process.exit(1)\n', replace: '' }],
     tests,
-    survives:
-      'the test runs the script from disk, which pnpm mutate cannot reach; made by hand, it fails "fails the command on a finding"',
   },
 ]

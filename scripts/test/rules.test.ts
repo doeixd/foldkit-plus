@@ -7,7 +7,6 @@
  */
 import { execFileSync, spawnSync } from 'node:child_process'
 import {
-  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -38,6 +37,7 @@ import {
 } from '../rules.mjs'
 import { outsideTree, whose as attributed } from '../rules-attribute.mjs'
 import { agreementFor, agreementTests, loadedBy } from '../agreement.mjs'
+import { mutatedText } from '../mutation-plugin.mjs'
 import { CI_ONLY, REVIEW_ONLY, rules } from '../rules-table.mjs'
 import { mirror, pathsIndex, stagedIndex, treeOf, withoutGit } from '../rules-tree.mjs'
 
@@ -812,7 +812,7 @@ describe('a commit is judged on its own tree (#918)', BUILDS_A_REPOSITORY, () =>
       mkdirSync(join(repo, 'scripts'))
       for (const name of readdirSync(join(root, 'scripts')))
         if (/\.mjs$|^rules-quarantine\.json$/.test(name))
-          copyFileSync(join(root, 'scripts', name), join(repo, 'scripts', name))
+          writeFileSync(join(repo, 'scripts', name), mutatedText(join(root, 'scripts', name)))
       git(repo, 'add', 'scripts')
       git(repo, 'commit', '-q', '-m', 'the gate')
       const committed = readFileSync(gate, 'utf8')

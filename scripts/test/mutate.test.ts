@@ -135,6 +135,26 @@ test.concurrent('refuses to judge mutations against tests already red', async ()
   expect(output).toMatch(/do not pass unmutated/)
 }, 120_000)
 
+test.concurrent('reaches a script a test starts as a process, and a copy a test makes of it', async () => {
+  const child = fixture('child.mjs')
+  const { status, output } = await mutate('child', [
+    {
+      name: 'the script says another word',
+      edits: [edit("'yes'", "'no'", child)],
+      tests: ['scripts/test/fixture/child.test.ts'],
+    },
+    {
+      name: 'the script says the same in another way',
+      edits: [edit("'yes'", '"yes"', child)],
+      tests: ['scripts/test/fixture/child.test.ts'],
+      survives: 'one word, two quotes',
+    },
+  ])
+  expect(output).toMatch(/another word: killed by a script run from the disk says yes and 1 more/)
+  expect(output).toMatch(/2 of 2 as expected/)
+  expect(status).toBe(0)
+}, 300_000)
+
 test.concurrent('sorts each mutation, and leaves the file as it was', async () => {
   const before = readFileSync(sum, 'utf8')
   const { status, output } = await mutate('sorted', [

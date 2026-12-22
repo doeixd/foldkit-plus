@@ -117,6 +117,9 @@ const everySpec = () => {
   )
 }
 
+// A URL, so a space in the path does not split the option.
+const childHook = pathToFileURL(join(root, 'scripts', 'mutation-child.mjs')).href
+
 const vitestBin = join(root, 'node_modules', 'vitest', 'vitest.mjs')
 
 /** Narrow Vitest to the project(s) matching `tests` so unit mutations never boot Chromium. */
@@ -253,7 +256,11 @@ const results = mutations.map(mutation => {
   const timeout = Math.max(120_000, baseline.duration * 10)
   const result = run(
     mutation.tests,
-    { FOLDKIT_MUTATION: JSON.stringify(mutation.edits), FOLDKIT_MUTATION_MARKER: marker },
+    {
+      FOLDKIT_MUTATION: JSON.stringify(mutation.edits),
+      FOLDKIT_MUTATION_MARKER: marker,
+      NODE_OPTIONS: `${process.env['NODE_OPTIONS'] ?? ''} --import=${childHook}`.trim(),
+    },
     timeout,
   )
   const applied = existsSync(marker)
