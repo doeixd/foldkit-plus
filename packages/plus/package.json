@@ -1102,7 +1102,6 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
-    "@doeixd/metakit": "workspace:*",
     "foldkit-agent": "workspace:*",
     "foldkit-agent-a2a": "workspace:*",
     "foldkit-agent-mcp": "workspace:*",
@@ -1143,6 +1142,7 @@
     "foldkit-sync": "workspace:*"
   },
   "peerDependencies": {
+    "@doeixd/metakit": ">=0.1.0 <1",
     "effect": "^4.1.0",
     "foldkit": "^0.170.0",
     "foldkit-agent-native": "workspace:^",
@@ -1201,6 +1201,7 @@
     }
   },
   "devDependencies": {
+    "@doeixd/metakit": "workspace:*",
     "@cloudflare/workers-types": "5.20261203.1",
     "@foldkit/vite-plugin": "0.29.0",
     "effect": "4.2.0",

@@ -62,13 +62,14 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
-    "@doeixd/metakit": "workspace:*",
     "foldkit-metadata": "workspace:*"
   },
   "peerDependencies": {
+    "@doeixd/metakit": ">=0.1.0 <1",
     "effect": "^4.1.0"
   },
   "devDependencies": {
+    "@doeixd/metakit": "workspace:*",
     "effect": "4.2.0",
     "tsdown": "^0.23.8",
     "typescript": "7.0.2"

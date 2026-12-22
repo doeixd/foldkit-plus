@@ -19,7 +19,7 @@ See the server and editor running together in the
 ## Install
 
 ```sh
-pnpm add effect drizzle-orm foldkit-cms foldkit-cms-drizzle foldkit-guard foldkit-remote-drizzle foldkit-remote-server
+pnpm add effect drizzle-orm foldkit-cms foldkit-cms-drizzle foldkit-guard foldkit-remote-drizzle foldkit-remote-server @doeixd/metakit
 ```
 
 ## A first guarded blog server

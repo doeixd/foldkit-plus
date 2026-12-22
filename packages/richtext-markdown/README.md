@@ -7,7 +7,7 @@ Converting rich-text documents to and from Markdown often forces a choice betwee
 ## Install
 
 ```bash
-pnpm add foldkit-richtext-markdown
+pnpm add foldkit-richtext-markdown @doeixd/metakit
 ```
 
 ## A first round trip

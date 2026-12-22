@@ -96,11 +96,13 @@
     "foldkit-bundle": "workspace:*"
   },
   "peerDependencies": {
+    "@doeixd/metakit": ">=0.1.0 <1",
     "effect": "^4.1.0",
     "foldkit": "^0.170.0",
     "foldkit-mixins": "workspace:^"
   },
   "devDependencies": {
+    "@doeixd/metakit": "workspace:*",
     "@effect/platform-browser": "4.2.0",
     "@types/ws": "^8.18.2",
     "effect": "4.2.0",

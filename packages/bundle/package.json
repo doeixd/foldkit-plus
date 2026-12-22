@@ -40,14 +40,13 @@
     "build": "node ../../scripts/declarations.mjs . && tsdown && node ../../scripts/declared-any.mjs .",
     "typecheck": "tsc -b"
   },
-  "dependencies": {
-    "@doeixd/metakit": "workspace:*"
-  },
   "peerDependencies": {
+    "@doeixd/metakit": ">=0.1.0 <1",
     "effect": "^4.1.0",
     "foldkit": "^0.170.0"
   },
   "devDependencies": {
+    "@doeixd/metakit": "workspace:*",
     "@effect/platform-browser": "4.2.0",
     "@foldkit/ui": "0.170.0",
     "effect": "4.2.0",

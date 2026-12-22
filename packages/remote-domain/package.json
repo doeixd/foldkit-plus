@@ -71,12 +71,14 @@
   },
   "peerDependencies": {
     "@alchemy.run/domain": "2.0.0-beta.86",
+    "@doeixd/metakit": ">=0.1.0 <1",
     "alchemy": "2.0.0-beta.86",
     "effect": "^4.1.0"
   },
   "devDependencies": {
     "@alchemy.run/domain": "2.0.0-beta.86",
     "@cloudflare/workers-types": "5.20261203.1",
+    "@doeixd/metakit": "workspace:*",
     "alchemy": "2.0.0-beta.86",
     "effect": "4.2.0",
     "tsdown": "^0.23.8",

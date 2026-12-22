@@ -7,7 +7,7 @@ Storing syntax tokens inside a saved document mixes presentation with content, b
 ## Install
 
 ```bash
-pnpm add foldkit-richtext-code
+pnpm add foldkit-richtext-code @doeixd/metakit
 ```
 
 ## A first example: highlight JSON

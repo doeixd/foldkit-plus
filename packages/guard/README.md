@@ -73,7 +73,7 @@ evaluator runs.
 ## Install
 
 ```sh
-pnpm add effect foldkit-entity foldkit-guard
+pnpm add effect foldkit-entity foldkit-guard @doeixd/metakit
 ```
 
 `foldkit-guard` holds the shared declarations. Its subpaths integrate with

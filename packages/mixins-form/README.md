@@ -7,7 +7,7 @@ Writing form markup by hand for every schema field—wiring `<label for>`, `aria
 ## Install
 
 ```sh
-pnpm add effect foldkit foldkit-bundle foldkit-form foldkit-mixins foldkit-mixins-form
+pnpm add effect foldkit foldkit-bundle foldkit-form foldkit-mixins foldkit-mixins-form @doeixd/metakit
 ```
 
 ## A first form view

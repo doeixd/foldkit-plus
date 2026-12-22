@@ -53,7 +53,7 @@ interpreters refuse unsupported query operations by name.
 ## Install
 
 ```sh
-pnpm add effect foldkit-entity
+pnpm add effect foldkit-entity @doeixd/metakit
 ```
 
 ## A first query
@@ -431,6 +431,12 @@ than a row that never matches. The value's type comes from the left, so `eq` tak
 the field on the left; `Expr.eq('Hello', Blog.Post.fields.title)` is refused with
 that sentence. The comparisons (`lt`, `gte`, …) also take a field second,
 wrapped in `Expr.field(…)`.
+
+A field or a relation is one only if this package made it. An object that looks
+like one (`{ "_tag": "Field", … }` in a request's JSON, or a copy,
+`{ ...Post.fields.title }`) throws, so whoever sent a value cannot choose which
+column it is read from. To compare a JSON column with an object like that, pass
+`Expr.literal(value)`.
 
 #### Write values as rows store them
 
@@ -2016,7 +2022,7 @@ server on different deploys see which side is behind.
 | `Entity.fields(entity, ...keys)` | Extract field schemas by key for spreading into inputs |
 | `Entity.derived({ key: spec })` | Attach `Derived.make`, `Derived.count`, or `Derived.exists` |
 | `Entity.annotate(meta)` / `annotateMembers` | Attach `foldkit-metadata` entries to Entity or members |
-| `Entity.same(a, b)` / `Entity.is(value)` | Check shared Entity identity or descriptor shape |
+| `Entity.same(a, b)` / `Entity.is(value)` | Check shared Entity identity, or that this copy of the package made the Entity |
 | `Selected<typeof selection>` | Result TypeScript type of a Selection |
 | `Words.of(schema)` | Read `title` and `description` `Option`s across checks |
 

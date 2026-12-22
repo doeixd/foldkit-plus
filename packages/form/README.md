@@ -45,7 +45,7 @@ from the typed submission value.
 ## Install
 
 ```sh
-pnpm add effect foldkit foldkit-bundle foldkit-entity foldkit-form
+pnpm add effect foldkit foldkit-bundle foldkit-entity foldkit-form @doeixd/metakit
 ```
 
 ## A first form

@@ -18,7 +18,7 @@ markup. You can see the result on the
 ## Install
 
 ```bash
-pnpm add foldkit-media foldkit-mixins-ui foldkit-mixins foldkit-primitives @foldkit/ui
+pnpm add foldkit-media foldkit-mixins-ui foldkit-mixins foldkit-primitives @foldkit/ui @doeixd/metakit
 pnpm add -D sharp
 ```
 

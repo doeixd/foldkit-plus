@@ -7,7 +7,7 @@ Giving an AI assistant running inside the browser tab access to your application
 ## Install
 
 ```bash
-pnpm add foldkit-agent foldkit-agent-webmcp
+pnpm add foldkit-agent foldkit-agent-webmcp @doeixd/metakit
 ```
 
 `foldkit`, `effect`, and `foldkit-agent` are peer dependencies.

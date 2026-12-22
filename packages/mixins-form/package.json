@@ -63,6 +63,7 @@
     "foldkit-mixins": "workspace:*"
   },
   "peerDependencies": {
+    "@doeixd/metakit": ">=0.1.0 <1",
     "effect": "^4.1.0",
     "foldkit": "^0.170.0",
     "foldkit-mixins-ui": "workspace:*"

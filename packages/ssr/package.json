@@ -61,14 +61,15 @@
     "typecheck": "tsc -b"
   },
   "peerDependencies": {
+    "@doeixd/metakit": ">=0.1.0 <1",
     "effect": "^4.1.0",
     "foldkit": "^0.170.0"
   },
   "dependencies": {
-    "@doeixd/metakit": "workspace:*",
     "foldkit-surface": "workspace:*"
   },
   "devDependencies": {
+    "@doeixd/metakit": "workspace:*",
     "@effect/platform-browser": "4.2.0",
     "@types/jsdom": "30.0.0",
     "effect": "4.2.0",

@@ -7,7 +7,7 @@ Storing raw `contenteditable` HTML strings couples saved content to browser quir
 ## Install
 
 ```bash
-pnpm add foldkit-richtext effect
+pnpm add foldkit-richtext effect @doeixd/metakit
 ```
 
 ## A first edit

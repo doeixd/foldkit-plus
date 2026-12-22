@@ -9,7 +9,7 @@ If you do not use `foldkit-surface`, use `SlotView.define` or `SlotView.forMessa
 ## Install
 
 ```bash
-pnpm add foldkit-mixins foldkit-surface foldkit-mixins-surface
+pnpm add foldkit-mixins foldkit-surface foldkit-mixins-surface @doeixd/metakit
 ```
 
 `foldkit`, `effect`, `foldkit-mixins`, and `foldkit-surface` are peer dependencies.

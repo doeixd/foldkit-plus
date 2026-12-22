@@ -20,11 +20,11 @@ guarded writes.
 ## Install
 
 ```bash
-pnpm add foldkit-remote-drizzle drizzle-orm effect
+pnpm add foldkit-remote-drizzle drizzle-orm effect @doeixd/metakit
 ```
 
-`effect` and `drizzle-orm` are peer dependencies, so the adapter reads the
-tables you define with your own Drizzle; `foldkit-entity`, `foldkit-remote`,
+`effect`, `@doeixd/metakit` and `drizzle-orm` are peer dependencies, so the
+adapter reads the tables you define with your own Drizzle; `foldkit-entity`, `foldkit-remote`,
 and `foldkit-remote-server` come with the package.
 
 ### SQLite and Postgres

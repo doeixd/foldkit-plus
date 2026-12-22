@@ -19,7 +19,7 @@ the [live data grid demo](https://foldkit-grid-demo.pages.dev/).
 ## Install
 
 ```sh
-pnpm add effect foldkit foldkit-data-grid
+pnpm add effect foldkit foldkit-data-grid @doeixd/metakit
 ```
 
 ## A first grid of rows

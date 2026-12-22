@@ -32,7 +32,7 @@ Every mirror integrates through three seams: `reduce` reads an external represen
 ## Install
 
 ```bash
-pnpm add foldkit-mirror
+pnpm add foldkit-mirror @doeixd/metakit
 ```
 
 `foldkit` and `effect` are peer dependencies; `foldkit-surface` comes with the package.

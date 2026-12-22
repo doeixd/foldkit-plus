@@ -7,7 +7,7 @@ Reusable [`foldkit-bundle`](../bundle) widgets read and update a slice of your p
 ## Install
 
 ```bash
-pnpm add foldkit-bundle-surface foldkit-bundle foldkit-surface effect foldkit
+pnpm add foldkit-bundle-surface foldkit-bundle foldkit-surface effect foldkit @doeixd/metakit
 ```
 
 ## A first validated module

@@ -19,7 +19,7 @@ See it running in [`examples/foldkit/ssr`](../../examples/foldkit/ssr) and
 ## Install
 
 ```sh
-pnpm add foldkit-ssr foldkit-surface foldkit effect
+pnpm add foldkit-ssr foldkit-surface foldkit effect @doeixd/metakit
 ```
 
 ## A first resumed page

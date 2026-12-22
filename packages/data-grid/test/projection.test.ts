@@ -117,7 +117,7 @@ describe('Columns.define', () => {
   test('refuses an id JavaScript would enumerate first', () => {
     expect(() =>
       Columns.define<Product>()({
-        name: { header: 'Name', value: product => product.name },
+        name: { header: 'Name', value: (product: Product) => product.name },
         2024: { header: '2024', value: () => 0 },
       }),
     ).toThrow(/"2024" is an array index/)

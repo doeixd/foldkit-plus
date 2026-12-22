@@ -41,7 +41,7 @@ Stateful bundles use [`foldkit-bundle`](../bundle/README.md) for placement. The 
 ## Install
 
 ```bash
-pnpm add foldkit-primitives foldkit-bundle effect foldkit
+pnpm add foldkit-primitives foldkit-bundle effect foldkit @doeixd/metakit
 ```
 
 `effect` and `foldkit` are peer dependencies. Import by subpath (`/media`, `/net`, `/time`, `/state`, `/motion`, `/interaction`, `/device`, `/events`, `/observers`, `/dom`) so your bundler keeps only what you use.

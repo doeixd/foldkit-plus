@@ -36,10 +36,10 @@ Show "saved" from local persistence and "shared" from commit status; see [what t
 ## Install
 
 ```bash
-pnpm add foldkit-sync
+pnpm add foldkit-sync @doeixd/metakit
 ```
 
-`foldkit` and `effect` are peer dependencies; `foldkit-surface` comes with the package. Browser storage uses IndexedDB, and the server uses [`foldkit-durable`](../durable/README.md) or a custom implementation of [the exchange](#the-exchange).
+`foldkit`, `effect` and `@doeixd/metakit` are peer dependencies; `foldkit-surface` comes with the package. Browser storage uses IndexedDB, and the server uses [`foldkit-durable`](../durable/README.md) or a custom implementation of [the exchange](#the-exchange).
 
 ## A first synced todo list
 

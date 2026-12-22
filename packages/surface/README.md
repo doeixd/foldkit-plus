@@ -15,10 +15,10 @@ Listing `Message`s on a Surface constrains what consumers (such as an agent) may
 ## Install
 
 ```bash
-pnpm add foldkit-surface
+pnpm add foldkit-surface @doeixd/metakit
 ```
 
-`foldkit` and `effect` are peer dependencies.
+`foldkit`, `effect` and `@doeixd/metakit` are peer dependencies. `@doeixd/metakit` holds the expressions and checked updates this package is written in; an application needs one copy of it.
 
 ## A first Surface
 

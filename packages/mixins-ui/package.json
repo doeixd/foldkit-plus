@@ -44,10 +44,10 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
-    "@doeixd/metakit": "workspace:*",
     "uqr": "^0.1.3"
   },
   "peerDependencies": {
+    "@doeixd/metakit": ">=0.1.0 <1",
     "@foldkit/ui": "^0.170.0",
     "effect": "^4.1.0",
     "foldkit": "^0.170.0",
@@ -57,6 +57,7 @@
     "foldkit-primitives": "workspace:^"
   },
   "devDependencies": {
+    "@doeixd/metakit": "workspace:*",
     "@effect/platform-browser": "4.2.0",
     "@foldkit/ui": "0.170.0",
     "effect": "4.2.0",

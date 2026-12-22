@@ -10,8 +10,8 @@
  *    the rendering mode, with the package manager, as printed.
  * 3. In the scaffold, every npm step the guide prints: the `package.json`
  *    fields, the install line, then each adapter's line. Each must exit 0 with
- *    no ERESOLVE, even as a warning, and leave one `effect` and one `foldkit`,
- *    with nothing of Effect's, Foldkit's or ours that `npm ls` calls invalid.
+ *    no ERESOLVE, even as a warning, and leave one `effect`, one `foldkit`
+ *    and one `@doeixd/metakit`, with nothing of Effect's, Foldkit's or ours that `npm ls` calls invalid.
  *    With pnpm, the pins and the install line, as in 5.
  * 4. The scaffold's own `lint` and `typecheck` scripts over what it drew and a
  *    module importing every entry point of `foldkit-plus`, so our types meet
@@ -109,6 +109,9 @@ const fail = message => {
   console.error(`published-setup: ${message}\n(left in ${work})`)
   process.exit(1)
 }
+
+/** What an application holds one copy of: a value one copy made, another refuses. */
+const single = ['effect', 'foldkit', '@doeixd/metakit']
 
 /** Runs a shell command, as a user would type it, and returns its output. */
 const run = (command, cwd) => {
@@ -310,14 +313,16 @@ const npmSteps = () => {
     // may leave an unrelated optional peer of its own unmet (i18next's TypeScript).
     const listed = JSON.parse(run('npm ls --all --json', app).stdout)
     const problems = (listed.problems ?? []).filter(problem =>
-      /^\w+: (?:effect|@effect\/[^@\s]+|foldkit[^@\s]*|@foldkit\/[^@\s]+)@/.test(problem),
+      /^\w+: (?:effect|@effect\/[^@\s]+|foldkit[^@\s]*|@foldkit\/[^@\s]+|@doeixd\/metakit)@/.test(
+        problem,
+      ),
     )
     if (problems.length > 0)
       fail(`npm ls refuses the tree after ${command}:\n${problems.join('\n')}`)
     const versions = new Map()
     const walk = node => {
       for (const [name, child] of Object.entries(node.dependencies ?? {})) {
-        if (name === 'effect' || name === 'foldkit')
+        if (single.includes(name))
           versions.set(name, new Set([...(versions.get(name) ?? []), child.version]))
         walk(child)
       }
@@ -394,14 +399,18 @@ const pnpmSteps = (name, project, top, adapters) => {
     // pnpm names an unmet peer and installs anyway, so its words are the verdict.
     const unmet = installed.output
       .split('\n')
-      .filter(line => /unmet peer (?:effect|@effect\/|foldkit|@foldkit\/)/.test(line))
+      .filter(line =>
+        /unmet peer (?:effect|@effect\/|foldkit|@foldkit\/|@doeixd\/metakit)/.test(line),
+      )
     if (unmet.length > 0) fail(`${name}: ${command} left peers unmet:\n${unmet.join('\n')}`)
     // The lockfile, not `node_modules/.pnpm`, which keeps what the scaffold's
     // own install resolved after the pins moved past it.
     const lock = readFileSync(join(top, 'pnpm-lock.yaml'), 'utf8')
-    for (const each of ['effect', 'foldkit']) {
+    for (const each of single) {
       const versions = new Set(
-        [...lock.matchAll(new RegExp(`^  '?${each}@(\\d[^(:'\\s]*)`, 'gm'))].map(found => found[1]),
+        [...lock.matchAll(new RegExp(`^  '?${each}@([^('\\s]+?)(?=[('\\s]|:$)`, 'gm'))].map(
+          found => found[1],
+        ),
       )
       if (versions.size !== 1)
         fail(`${name}: after ${command} pnpm holds ${each} ${[...versions].join(', ')}`)

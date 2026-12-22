@@ -23,7 +23,7 @@ See it running end-to-end in [`examples/auth`](../../examples/auth),
 ## Install
 
 ```sh
-pnpm add effect @yielded/auth foldkit-remote foldkit-remote-server foldkit-auth
+pnpm add effect @yielded/auth foldkit-remote foldkit-remote-server foldkit-auth @doeixd/metakit
 ```
 
 `@yielded/auth` is a peer dependency while Yielded is in beta. Run

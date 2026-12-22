@@ -33,7 +33,7 @@ for an optional key).
 ## Install
 
 ```sh
-pnpm add foldkit-form-recipes foldkit-form foldkit-crud
+pnpm add foldkit-form-recipes foldkit-form foldkit-crud @doeixd/metakit
 # and, for the plain renderers:
 pnpm add foldkit-mixins-form
 ```

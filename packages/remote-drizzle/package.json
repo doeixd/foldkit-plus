@@ -49,16 +49,17 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
-    "@doeixd/metakit": "workspace:*",
     "foldkit-entity": "workspace:*",
     "foldkit-remote": "workspace:*",
     "foldkit-remote-server": "workspace:*"
   },
   "peerDependencies": {
+    "@doeixd/metakit": ">=0.1.0 <1",
     "drizzle-orm": "1.0.0-rc.5",
     "effect": "^4.1.0"
   },
   "devDependencies": {
+    "@doeixd/metakit": "workspace:*",
     "@electric-sql/pglite": "0.5.11",
     "drizzle-orm": "1.0.0-rc.5",
     "effect": "4.2.0",

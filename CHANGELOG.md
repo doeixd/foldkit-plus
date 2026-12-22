@@ -9,6 +9,7 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `foldkit-*`: `@doeixd/metakit` is a peer dependency of every package that uses it, in the range `>=0.1.0 <1`, where it was a dependency at one exact version. Two packages released apart could each install their own copy, and one copy refuses the transitions another built. npm, pnpm and Bun install a peer themselves (each checked with one copy as the result). With pnpm's `auto-install-peers` off, add `@doeixd/metakit` yourself. Yarn was not tested; add it there too. `foldkit-plus setup` names it in its install line.
 - `@doeixd/metakit/journal` (row 301, #928, #930): a journal is its log, and every state is worked out from it. A store held a copy of the head's state beside the log and the operations believed it, so a wrong copy could be written into a checkpoint and the segments that said otherwise compacted away; an append also gave the entries before it the hashes of the definitions that ran it.
   - A segment is frozen JSON data (`start`, `entries`, `pins` as the text holds them), not a `History`. `StreamSnapshot` loses `headState`, `headRevision`, `floorRevision` and `endRevision`: call `Journal.headRevision(snapshot)` and `Journal.floorRevision(snapshot)`. It gains `version`.
   - `JournalStoreService` is `create(log)`, `read(stream)` and `commit(stream, version, change)`; `truncateBefore` is gone, and `Journal.applyCommit` says what a commit makes of a log.

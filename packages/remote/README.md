@@ -17,11 +17,11 @@ it running in the live [Chirp demo](https://foldkit-chirp-demo.pages.dev/).
 ## Install
 
 ```bash
-pnpm add foldkit-remote foldkit-entity
+pnpm add foldkit-remote foldkit-entity @doeixd/metakit
 ```
 
-`foldkit` and `effect` are peer dependencies; `foldkit-surface` comes with the
-package, and [`foldkit-remote-server`](../remote-server) runs the server side.
+`foldkit`, `effect` and `@doeixd/metakit` are peer dependencies;
+`foldkit-surface` comes with the package, and [`foldkit-remote-server`](../remote-server) runs the server side.
 
 ## Example: render one server-owned project
 

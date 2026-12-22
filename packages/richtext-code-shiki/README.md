@@ -7,7 +7,7 @@ Built-in lexers cover simple formats like JSON, while languages such as TypeScri
 ## Install
 
 ```bash
-pnpm add foldkit-richtext-code-shiki shiki
+pnpm add foldkit-richtext-code-shiki shiki @doeixd/metakit
 ```
 
 ## A first highlighter: TypeScript

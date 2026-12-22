@@ -20,10 +20,10 @@ Workers, or a `MessagePort`.
 ## Install
 
 ```bash
-pnpm add foldkit-remote-server
+pnpm add foldkit-remote-server @doeixd/metakit
 ```
 
-`effect` is a peer dependency; `foldkit-remote` comes with the package.
+`effect` and `@doeixd/metakit` are peer dependencies; `foldkit-remote` comes with the package.
 [`foldkit-remote-drizzle`](../remote-drizzle) compiles Drizzle tables into
 Sources when your data lives in SQLite or Postgres.
 

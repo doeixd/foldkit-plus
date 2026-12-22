@@ -9,7 +9,7 @@ If your backend is an event-sourced [Alchemy Domain](https://alchemy.run/domain)
 ## Install
 
 ```bash
-pnpm add foldkit-remote-domain foldkit-remote foldkit-entity effect \
+pnpm add foldkit-remote-domain foldkit-remote foldkit-entity effect @doeixd/metakit \
   @alchemy.run/domain@2.0.0-beta.86 alchemy@2.0.0-beta.86
 ```
 
