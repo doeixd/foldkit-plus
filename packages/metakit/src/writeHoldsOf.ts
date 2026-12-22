@@ -18,9 +18,7 @@ import {
   agreedHoldPlan,
   containsKeyedOrSet,
   HoldPlan,
-  keyedPlacesPlan,
   makeWriteHolds,
-  type Holds,
   type WriteHolds,
 } from './writeHolds.js'
 import { indexRestType, nonNullMembers, optionTargetInner, taggedUnion } from './writeHoldsShape.js'
@@ -442,25 +440,3 @@ export const holdPlanOf = (
   target: ReadonlyArray<string>,
 ): Option.Option<WriteHolds> =>
   Option.map(writePlanOf(state, target), compiled => compiled.writeHolds)
-
-/**
- * The lowerable keyed-list plan (`Holds`) at `target` of `state`, extracted
- * from the single Schema-driven hold plan (for `Compile`'s whole-state
- * `keyedPlaces` and `mayBeKeyed` queries).
- */
-export const holdsOf = (
-  state: SchemaAST.AST,
-  target: ReadonlyArray<string>,
-): Option.Option<WriteHolds & { readonly plan: Holds }> =>
-  Option.flatMap(compileHoldPlan(state, target), compiled => {
-    const plan = keyedPlacesPlan(compiled.plan)
-    return plan === undefined
-      ? Option.none()
-      : Option.some({
-          plan,
-          held: compiled.plan,
-          holdsOption: compiled.writeHolds.holdsOption,
-          choosesForm: compiled.writeHolds.choosesForm,
-          hold: compiled.writeHolds.hold,
-        })
-  })

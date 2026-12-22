@@ -1,7 +1,6 @@
 /**
  * The single Schema-driven hold plan (`HoldPlan`) and its runtime executor
- * (`applyHoldPlan`), plus the lowerable keyed-list subset (`Holds`)
- * printed by `Compile` (`compileLower.ts`). Rebuilds `Option`, keyed lists
+ * (`applyHoldPlan`). Rebuilds `Option`, keyed lists
  * (`Arr.keyed`, `Key.by`), declared sets (`Sets.of`), tuples, arrays, structs,
  * unions, and shared union fields after a write without reading any Schema at
  * step time (but a union's `beside` tests, built from it at definition time)
@@ -32,9 +31,9 @@ import {
 } from './placeBefore.js'
 import { hasOwn, isArray, ownKeys, setItems } from './platform.js'
 import type { VariantTag } from './transitionShape.js'
-import { isPlainRecord, type FieldHoldMeta, type Holds, type WriteHolds } from './writeHoldRun.js'
+import { isPlainRecord, type FieldHoldMeta, type WriteHolds } from './writeHoldRun.js'
 
-export type { FieldHoldMeta, Holds, WriteHolds } from './writeHoldRun.js'
+export type { FieldHoldMeta, WriteHolds } from './writeHoldRun.js'
 
 /**
  * Recursive Schema-driven plan for rebuilding held runtime values (`Option`,
@@ -107,7 +106,7 @@ export type HoldPlan = Data.TaggedEnum<{
   }
 }>
 
-export const HoldPlan = Data.taggedEnum<HoldPlan>()
+export const HoldPlan = /* @__PURE__ */ Data.taggedEnum<HoldPlan>()
 
 /** Whether `plan` contains any `Keyed` list or declared `Sets.of` anywhere inside it. */
 export const containsKeyedOrSet = (plan: HoldPlan): boolean =>
@@ -141,90 +140,6 @@ export const containsKeyed = (plan: HoldPlan): boolean =>
     Variants: ({ members }) => members.some(([, inner]) => containsKeyed(inner)),
     ByVariant: ({ members }) => members.some(([, inner]) => containsKeyed(inner)),
     Union: ({ members }) => members.some(containsKeyed),
-  })
-
-/**
- * Project `plan` to the 3-variant `Holds` subset (`Keyed | Fields | Variants`)
- * that `@doeixd/metakit/lowered` can execute directly; `undefined` when any
- * `Keyed` or `Set` hold in `plan` cannot be lowered soundly.
- */
-export const lowerablePlan = (plan: HoldPlan): Holds | undefined =>
-  HoldPlan.$match(plan, {
-    Set: () => undefined,
-    ByVariant: () => undefined,
-    Option: () => undefined,
-    Array: () => undefined,
-    Absence: ({ inner }) => (Option.isSome(inner) ? lowerablePlan(inner.value) : undefined),
-    Keyed: ({ field, structured, keyed, row }): Holds | undefined =>
-      Option.exists(row, containsKeyedOrSet)
-        ? undefined
-        : { _tag: 'Keyed', field, structured, keyed },
-    Fields: ({ fields, rest }): Holds | undefined => {
-      if (Option.exists(rest, containsKeyedOrSet)) return undefined
-      const kept: Array<readonly [string, Holds]> = []
-      for (const [name, inner] of fields) {
-        if (!containsKeyedOrSet(inner)) continue
-        const sub = lowerablePlan(inner)
-        if (sub === undefined) return undefined
-        kept.push([name, sub])
-      }
-      return kept.length === 0 ? undefined : { _tag: 'Fields', fields: kept }
-    },
-    Variants: ({ tag, members }): Holds | undefined => {
-      const kept: Array<readonly [VariantTag, Holds]> = []
-      for (const [variantTag, inner] of members) {
-        if (!containsKeyedOrSet(inner)) continue
-        const sub = lowerablePlan(inner)
-        if (sub === undefined) return undefined
-        kept.push([variantTag, sub])
-      }
-      return kept.length === 0 ? undefined : { _tag: 'Variants', tag, members: kept }
-    },
-    Union: ({ members }) => {
-      const relevant = members.filter(containsKeyedOrSet)
-      return relevant.length === 1 ? lowerablePlan(relevant[0]!) : undefined
-    },
-  })
-
-/**
- * Extract the `Keyed | Fields | Variants` places from `plan` (ignoring sibling
- * `Set` / `Option` / `Array` entries), for `Compile`'s whole-state `keyedPlaces`
- * and `mayBeKeyed` queries.
- */
-export const keyedPlacesPlan = (plan: HoldPlan): Holds | undefined =>
-  HoldPlan.$match(plan, {
-    Set: () => undefined,
-    Option: () => undefined,
-    Array: () => undefined,
-    ByVariant: () => undefined,
-    Absence: ({ inner }) => (Option.isSome(inner) ? keyedPlacesPlan(inner.value) : undefined),
-    Keyed: ({ field, structured, keyed }): Holds | undefined => ({
-      _tag: 'Keyed',
-      field,
-      structured,
-      keyed,
-    }),
-    Fields: ({ fields }): Holds | undefined => {
-      const kept = fields.flatMap(([name, inner]) => {
-        const sub = keyedPlacesPlan(inner)
-        return sub === undefined ? [] : ([[name, sub]] as const)
-      })
-      return kept.length === 0 ? undefined : { _tag: 'Fields', fields: kept }
-    },
-    Variants: ({ tag, members }): Holds | undefined => {
-      const kept = members.flatMap(([variantTag, inner]) => {
-        const sub = keyedPlacesPlan(inner)
-        return sub === undefined ? [] : ([[variantTag, sub]] as const)
-      })
-      return kept.length === 0 ? undefined : { _tag: 'Variants', tag, members: kept }
-    },
-    Union: ({ members }) => {
-      const found = members.flatMap(member => {
-        const sub = keyedPlacesPlan(member)
-        return sub === undefined ? [] : [sub]
-      })
-      return found.length === 1 ? found[0] : undefined
-    },
   })
 
 /** Shift every `ByVariant.at` inside `plan` by `prefix` when lifting without an outer state Schema. */
@@ -661,14 +576,12 @@ export const planHoldsOption = (plan: HoldPlan): boolean =>
     ByVariant: () => false,
   })
 
-/** Build a `WriteHolds` closure around `plan` with its lowerable projection and lift shifter. */
+/** Build a `WriteHolds` closure around `plan`. */
 export const makeWriteHolds = (plan: HoldPlan): WriteHolds => ({
-  plan: lowerablePlan(plan),
   held: plan,
   holdsOption: planHoldsOption(plan),
   choosesForm: !rowLocal(plan),
   hold: (value, before, state) => applyHoldPlan(value, plan, before, state),
-  shift: prefix => makeWriteHolds(shiftHoldPlan(plan, prefix)),
 })
 
 /** Canonical JSON-portable description of a `HoldPlan`, for `Node.key`, `Artifact.fingerprint`, and wire round-trip. */

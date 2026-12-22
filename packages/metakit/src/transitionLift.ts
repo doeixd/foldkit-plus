@@ -24,7 +24,7 @@ import {
   type VariantWrite,
   type WriteEquation,
 } from './transitionShape.js'
-import type { WriteHolds } from './writeHolds.js'
+import { makeWriteHolds, shiftHoldPlan, type WriteHolds } from './writeHolds.js'
 
 const isOptionAst = (ast: SchemaAST.AST, seen = new Set<SchemaAST.AST>()): boolean => {
   if (seen.has(ast)) return false
@@ -149,9 +149,7 @@ const shiftHolds = (
 ): WriteHolds | undefined =>
   holds === undefined || prefix.length === 0
     ? holds
-    : holds.shift !== undefined
-      ? holds.shift(prefix)
-      : holds
+    : makeWriteHolds(shiftHoldPlan(holds.held, prefix))
 
 /**
  * Lift a child `Transition<Inner, Input, Emit>` along `Path<Outer, Inner>` so

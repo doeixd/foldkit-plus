@@ -10,7 +10,6 @@ import { describe, expect, it } from 'vitest'
 import { Arr, Bool, Eq, Expr, Num, Opt, Ord, Path, Sets, Transition } from '@doeixd/metakit'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
-import { lowerablePlan } from '../src/writeHolds.js'
 import { compileHoldPlan } from '../src/writeHoldsOf.js'
 
 // ---------------------------------------------------------------------------
@@ -751,10 +750,8 @@ describe('H6: Schema.Record index signatures rebuild Keyed, Set, and Option in t
       }
     }
 
-    // Hold plan for Schema.Record(String, Keyed) is not lowerable to fixed-field Holds
     const compiled = Option.getOrThrow(compileHoldPlan(State.ast, ['buckets']))
     expect(compiled.hasKeyedOrSet).toBe(true)
-    expect(lowerablePlan(compiled.plan)).toBeUndefined()
   })
 
   it('respects declared property signatures alongside index signatures (StructWithRest)', () => {
@@ -796,13 +793,11 @@ describe('H6: Schema.Record index signatures rebuild Keyed, Set, and Option in t
     expect(res.state.mixed['opt_extra']).toEqual(Option.some('wrapped'))
     expect(res.state.mixed['opt_empty']).toEqual(Option.none())
 
-    // StructWithRest mixing a lowerable Keyed property and a Keyed index signature is NOT lowerable
     const MixedKeyedRest = Schema.StructWithRest(Schema.Struct({ primary: Items }), [
       Schema.Record(Schema.TemplateLiteral(['rec_', Schema.String]), Items),
     ])
     const compiledMixed = Option.getOrThrow(compileHoldPlan(MixedKeyedRest.ast, []))
     expect(compiledMixed.hasKeyedOrSet).toBe(true)
-    expect(lowerablePlan(compiledMixed.plan)).toBeUndefined()
   })
 })
 

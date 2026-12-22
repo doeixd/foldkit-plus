@@ -23,30 +23,10 @@ import {
 import { type Before, heldBefore, KeyLeftOut, valueBefore } from './placeBefore.js'
 import { Absent } from './absent.js'
 import type { Node } from './nodeTree.js'
-import type { VariantTag } from './transitionShape.js'
 import type { HoldPlan, HoldPlanDescriptor } from './writeHolds.js'
 
-/**
- * Lowerable keyed-list subset of a hold plan (`compileLower.ts` prints it as
- * `@doeixd/metakit/lowered`'s `Plan`).
- */
-export type Holds =
-  | {
-      readonly _tag: 'Keyed'
-      readonly field: string
-      readonly structured?: boolean | undefined
-      readonly keyed: (rows: ReadonlyArray<unknown>) => unknown
-    }
-  | { readonly _tag: 'Fields'; readonly fields: ReadonlyArray<readonly [string, Holds]> }
-  | {
-      readonly _tag: 'Variants'
-      readonly tag: string
-      readonly members: ReadonlyArray<readonly [VariantTag, Holds]>
-    }
-
-/** What a write records of where its value holds keyed lists, declared sets, or Options: the lowerable keyed plan (where any), `hold` for the step, and optional `shift` for lifting without an outer state Schema. */
+/** What a write records of where its value holds keyed lists, declared sets or Options: the plan, and `hold`, which runs it for the step. */
 export interface WriteHolds {
-  readonly plan?: Holds | undefined
   /** The whole hold plan `hold` runs, which `Compile` lowers so the page holds what the step holds. */
   readonly held: HoldPlan
   /**
@@ -58,7 +38,6 @@ export interface WriteHolds {
   /** Whether the plan's place, or one inside it, holds an absence a `null` could be stored as. */
   readonly choosesForm: boolean
   readonly hold: (value: unknown, before: Before, state?: unknown) => unknown
-  readonly shift?: ((prefix: ReadonlyArray<string>) => WriteHolds) | undefined
 }
 
 /**

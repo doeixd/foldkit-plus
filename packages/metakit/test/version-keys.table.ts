@@ -213,6 +213,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '14',
         hash: '150ab1c67885f2d51e2fa1047137cb217f47c1276ade5f45ee579bfd5bfe6132',
       },
+      {
+        version: '14',
+        hash: '9f6612f0e559dc52e8e8cb3f88689311bd22540dd631140205d18f7b210162bc',
+        unchanged:
+          'A transition no longer carries a second, keyed-only copy of its hold plan, which nothing read; what a write stores is as it was.',
+      },
     ],
   },
   {
@@ -727,6 +733,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the way in refuses what JSON cannot write (undefined, NaN, a hidden field, a hole); the JSON text a kept answer is read from has none of them',
       },
+      {
+        version: '+prove@9 1',
+        hash: 'de31ef0177230092f0efb5152899da6903cf53f183483c9996bf46498021a1a6',
+        unchanged:
+          'A transition no longer carries a second, keyed-only copy of its hold plan, which nothing read; what a write stores is as it was.',
+      },
     ],
   },
   {
@@ -1091,6 +1103,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'which index signatures a key falls under is asked of one leaf (indexSignatures.ts, #939), by the same call of Effect the walk and the copy made before; no code a lowering writes changes',
       },
+      {
+        version: '2,4,2,3,2 metakit/lowered@6 metakit/lowered-structured@2 4',
+        hash: 'f0adebefce3c5fe41532c63289969a019fdc21dca5338060a6648bacc29ba602',
+        unchanged:
+          'A transition no longer carries a second, keyed-only copy of its hold plan, which nothing read; what a write stores is as it was.',
+      },
     ],
   },
   {
@@ -1450,6 +1468,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'which index signatures a key falls under is asked of one leaf (indexSignatures.ts, #939), by the same call of Effect the walk and the copy made before; no statement a pass writes changes',
       },
+      {
+        version: '2,2,2 4',
+        hash: '39df972b335e9d7f5f7d08b54d782a090ab550114980c0e0fdc32a9dea8e63d1',
+        unchanged:
+          'A transition no longer carries a second, keyed-only copy of its hold plan, which nothing read; what a write stores is as it was.',
+      },
     ],
   },
   {
@@ -1628,6 +1652,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '9fa7c6989a5e73ee89056e38adca730bf543c261c2ead5b1eda22e56114e7525',
         unchanged:
           'which index signatures a key falls under is asked of one leaf (indexSignatures.ts, #939), by the same call of Effect the walk and the copy made before; no term a pass writes changes',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: 'c3389b8be64f6306b2d5ff5c05167d8efbf72c0ff27817308868bde66d6a7c03',
+        unchanged:
+          'A transition no longer carries a second, keyed-only copy of its hold plan, which nothing read; what a write stores is as it was.',
       },
     ],
   },
@@ -1926,6 +1956,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '6381d8e39217f0b212d090433175c8aa627366c25b536eed260023f365bf36d6',
         unchanged:
           'which index signatures a key falls under is asked of one leaf (indexSignatures.ts, #939), by the same call of Effect the walk and the copy made before; no check the pass writes changes',
+      },
+      {
+        version: '2',
+        hash: '65324ed75e76c66a7f3fec6760c83c6d8fb23f5473bf95c3c81dbed65663c54d',
+        unchanged:
+          'A transition no longer carries a second, keyed-only copy of its hold plan, which nothing read; what a write stores is as it was.',
       },
     ],
   },

@@ -30,7 +30,6 @@ import { isOp } from './eq.js'
 import { findFold } from './folds.js'
 import { structAstOf, structFromAst, withRecordSchema } from './recSchema.js'
 import { joinBranches } from '../schemaJoin.js'
-import { holdsOf } from '../writeHoldsOf.js'
 import type { ElementOf, NullableItems } from './arr.js'
 
 export { KEYED_ANNOTATION_KEY }
@@ -293,17 +292,14 @@ export function keyed<S extends Schema.Top>(
     ([rowCodec]) => parse(SchemaParser.decodeUnknownEffect(Schema.Array(rowCodec))),
     {
       representation: { id: KEYED_ANNOTATION_KEY, payload },
-      // What a reader of a path to the list reads (`pathSchema.ts`); how rows are held by their
-      // key; and the reading of a state Schema that tells a step where a written value holds a
-      // keyed list (`holdsOf`), which a transition calls through the list it finds in its state,
-      // so a page with no keyed list keeps neither this module nor that reading: what is known
-      // about a keyed list travels with its declaration.
+      // What a reader of a path to the list reads (`pathSchema.ts`), and how rows are held by their
+      // key: what is known about a keyed list travels with its declaration, so a page with no
+      // keyed list does not hold this module.
       [KEYED_ANNOTATION_KEY]: {
         field: key,
         structured,
         list: list.ast,
         rows: (rows: ReadonlyArray<unknown>) => keyedFromRows(key, rows, structured),
-        holdsOf,
       },
       expected: `a keyed list by "${key}"`,
       toEquivalence:

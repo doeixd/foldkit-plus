@@ -66,12 +66,6 @@ export default [
     '    Fields: ({ fields, rest }) =>\n      fields.some(([, inner]) => containsKeyedOrSet(inner)) ||\n      Option.exists(rest, containsKeyedOrSet),',
     '    Fields: ({ fields }) => fields.some(([, inner]) => containsKeyedOrSet(inner)),',
   ),
-  mutation(
-    'H6: lowerablePlan ignores keyed/set rest plan',
-    'writeHolds.ts',
-    '      if (Option.exists(rest, containsKeyedOrSet)) return undefined',
-    '      if (false && Option.exists(rest, containsKeyedOrSet)) return undefined',
-  ),
 
   // H10: Machine.each append/insert/move with Expr.opaque
   mutation(
