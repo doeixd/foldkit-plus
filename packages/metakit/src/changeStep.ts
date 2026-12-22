@@ -9,14 +9,13 @@ import { call, conjunctsOf, lit } from './changeRules.js'
 import { Admission, Unchanged, type Decider, type Question } from './changeShape.js'
 import { of as footprintOf, ofState } from './footprint.js'
 import type { Writes } from './footprint.js'
-import { listed } from './acceptedBy.js'
+import { listedChecks } from './listedChecks.js'
 import * as Node from './node.js'
 import { andOp } from './ops/bool.js'
 import { Assumption, assumptionCondition } from './ops/factSource.js'
 import type { FactSource, Receipt } from './ops/factSource.js'
 import { isTransition } from './transitionRecorded.js'
 import type { Accepts, Checks, Transition } from './transitionShape.js'
-import type { Check } from './valueCheck.js'
 import * as Verdict from './verdict.js'
 
 /** What a plan reads of a transition over `State`: every `Transition<State, …>` is one. */
@@ -111,8 +110,7 @@ const snapshotOption = <A>(opt: Option.Option<A>): Option.Option<A> =>
 /** The checks `accepts` lists for one value, each read once; an error where it lists none that can be read. */
 const checksAt = (accepts: Accepts, part: keyof Accepts): Checks =>
   Option.getOrThrowWith(
-    // cast: each is a check by the type of `Planning`
-    listed(accepts[part], check => check as Check),
+    listedChecks(accepts[part], ['accepts', part]),
     () => new Error(`[metakit] Change: accepts.${part} of a transition is not a list of checks`),
   )
 

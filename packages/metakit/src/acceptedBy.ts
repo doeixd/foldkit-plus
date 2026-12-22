@@ -18,7 +18,7 @@ export const admittedBy = (checks: ReadonlyArray<Check>, value: unknown): boolea
  */
 export const listed = <A>(
   given: unknown,
-  copy: (item: object) => A,
+  copy: (item: object, at: number) => A,
 ): Option.Option<ReadonlyArray<A>> => {
   if (!isArray(given)) return Option.none()
   const list: ReadonlyArray<unknown> = given
@@ -27,7 +27,7 @@ export const listed = <A>(
   for (let at = 0; at < length; at++) {
     const item = hasOwn(list, at) ? list[at] : undefined
     if (typeof item !== 'object' || item === null) return Option.none()
-    put(out, at, copy(item))
+    put(out, at, copy(item, at))
   }
   return Option.some(freeze(out))
 }

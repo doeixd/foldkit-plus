@@ -62,8 +62,8 @@ export default [
     edits: [
       {
         file: listedChecks,
-        find: 'at: Object.freeze([...at]), check: cloneCheck(check) })',
-        replace: 'at: Object.freeze([...at]), check })',
+        find: "      check: cloneCheck(check, ['keeps', index, 'check']),\n",
+        replace: '      check,\n',
       },
     ],
     tests,
@@ -73,8 +73,8 @@ export default [
     edits: [
       {
         file: listedChecks,
-        find: 'check => cloneCheck(check as PortableCheck)',
-        replace: 'check => check as PortableCheck',
+        find: '(check, index) => cloneCheck(check as Check, [...at, index])',
+        replace: 'check => check as Check',
       },
     ],
     tests,

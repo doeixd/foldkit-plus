@@ -1034,11 +1034,13 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 
 | Export | Kind |
 | --- | --- |
+| `DefinitionPlace` | type |
 | `Interpreter` | const |
 | `InterpreterBackend` | interface |
 | `InterpreterEvent` | type |
 | `InterpreterObserver` | type |
 | `Loadable` | interface |
+| `MalformedDefinition` | class |
 | `MemoryBackendOptions` | interface |
 | `MissingAdmission` | class |
 | `MissingOperator` | class |

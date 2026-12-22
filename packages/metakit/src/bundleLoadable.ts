@@ -4,7 +4,7 @@
  * its own build, or made from a received bundle after every check.
  */
 import { Effect, Match, Option, type Schema } from 'effect'
-import { ArtifactDecodeError, type ArtifactEntry } from './artifactSchema.js'
+import { ArtifactDecodeError } from './artifactSchema.js'
 import { encodeTransitionBundle, snapshotBundleOptions } from './bundle.js'
 import { decodeBundle } from './bundleDecode.js'
 import { BundleRefusedError, type BundleError, type PortableBundle } from './bundleSchema.js'
@@ -21,16 +21,13 @@ import { portableCheck, type Check } from './valueCheck.js'
  * writes the module that loads the bundle with an import of each of these
  * and of nothing else.
  */
-export const requiredOperators = (bundle: PortableBundle): ReadonlyArray<string> => [
-  ...new Set(
-    bundle.nodes
-      .filter(
-        (entry): entry is Extract<ArtifactEntry, { readonly _tag: 'Call' }> =>
-          entry._tag === 'Call',
-      )
-      .map(call => refName(call.op)),
-  ),
-]
+export const requiredOperators = (bundle: PortableBundle): ReadonlyArray<string> => {
+  const names = new Set<string>()
+  for (const [index, entry] of bundle.nodes.entries()) {
+    if (entry._tag === 'Call') names.add(refName(entry.op, ['bundle', 'nodes', index, 'op']))
+  }
+  return [...names]
+}
 
 /** `check` as plain data, or `BundleRefusedError` (`accepts`) naming the Schema at `at` whose check has none. */
 const portable = (profile: ReadinessProfile, check: Check, at: string) =>

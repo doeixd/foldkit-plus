@@ -23,7 +23,7 @@ export default [
     edits: [
       {
         file: load,
-        find: 'Result.map(operator(refName(op)), found =>',
+        find: "Result.map(operator(refName(op, ['bundle', 'nodes', index, 'op'])), found =>",
         replace: "Result.map(operator('num.add'), found =>",
       },
     ],
@@ -56,10 +56,10 @@ export default [
     edits: [
       {
         file: loadable,
-        find: 'export const requiredOperators = (bundle: PortableBundle): ReadonlyArray<string> => [\n  ...new Set(',
-        replace:
-          'export const requiredOperators = (bundle: PortableBundle): ReadonlyArray<string> => [\n  ...Array.from(',
+        find: 'const names = new Set<string>()',
+        replace: 'const names: Array<string> = []',
       },
+      { file: loadable, find: 'names.add(', replace: 'names.push(' },
     ],
     tests,
   },

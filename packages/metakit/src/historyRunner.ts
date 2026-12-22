@@ -90,9 +90,9 @@ export const runner: Runner<never> = {
 
       const hashes = new Map<TagOf<M>, Option.Option<Digest<'transition'>>>()
       for (const tag of arms) {
-        const arm = machine.transitions[tag] as
-          | Transition<unknown, unknown, unknown, unknown>
-          | undefined
+        const arm = (
+          Object.hasOwn(machine.transitions, tag) ? machine.transitions[tag] : undefined
+        ) as Transition<unknown, unknown, unknown, unknown> | undefined
         if (arm === undefined) continue
         for (const opName of foreignNamesOf(arm, foreignCallsIn)) {
           if (foreignImpls === undefined || !Object.hasOwn(foreignImpls, opName)) {
@@ -307,9 +307,9 @@ export const fromHost = (host: Host): Runner<never> => ({
       >()
 
       for (const tag of arms) {
-        const arm = machine.transitions[tag] as
-          | Transition<unknown, unknown, unknown, unknown>
-          | undefined
+        const arm = (
+          Object.hasOwn(machine.transitions, tag) ? machine.transitions[tag] : undefined
+        ) as Transition<unknown, unknown, unknown, unknown> | undefined
         if (arm === undefined) continue
         const inputRedacted = Option.match(arm.inputSchema, {
           onNone: (): ReadonlyArray<ReadonlyArray<string>> => [],

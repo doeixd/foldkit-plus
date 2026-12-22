@@ -7,7 +7,7 @@
  * it named.
  */
 import { Data, Option, Result } from 'effect'
-import { heldAbsence, type AbsenceForms } from './absenceWrite.js'
+import { absenceKinds, heldAbsence, isAbsentWrite, type AbsenceForms } from './absenceWrite.js'
 import { refName } from './artifactOpRef.js'
 import type { ArtifactEntry, PortableLiteral } from './artifactSchema.js'
 import { copiedUnder } from './acceptedBy.js'
@@ -16,6 +16,13 @@ import { effectOptions } from './effectOptions.js'
 import type * as Lowered from './loweredBase.js'
 import type { Owners } from './loweredPlaces.js'
 import { decoded, hostStages } from './loweredWritten.js'
+import {
+  entryOf,
+  refusingMalformed,
+  unknownTag,
+  type DefinitionPlace,
+  type MalformedDefinition,
+} from './malformed.js'
 import { listedChecks, listedOwners } from './listedChecks.js'
 import * as Node from './node.js'
 import { wrap } from './ops/core.js'
@@ -72,7 +79,11 @@ export interface Loadable<State = unknown, Input = unknown, Emit = unknown, Supp
 const Plan = /* @__PURE__ */ Data.taggedEnum<HoldPlan>()
 
 /** The hold of a write whose place stores `absence` for a `null`: the `Absence` step of the reference's plan, on the profile's scalar places. */
-const absenceHold = ({ write, forms: listed }: PortableAbsence): WriteHolds => {
+const absenceHold = ({ write, forms: given }: PortableAbsence, at: DefinitionPlace): WriteHolds => {
+  if (!isAbsentWrite(write)) throw unknownTag(write, 'way to write an absence', [...at, 'write'])
+  const listed = [...given]
+  const unknown = listed.findIndex(form => !absenceKinds.includes(form))
+  if (unknown >= 0) throw unknownTag(listed[unknown], 'form of absence', [...at, 'forms', unknown])
   const forms: AbsenceForms = {
     none: listed.includes('none'),
     null: listed.includes('null'),
@@ -308,11 +319,24 @@ export class MissingOperator extends Data.TaggedError('MissingOperator')<{
 
 const nameOf = (op: Node.AnyOp): string => (Node.isForeign(op) ? Node.foreignName(op) : op.id)
 
+const requirements: Readonly<Record<WriteRequirement['_tag'], true>> = {
+  Present: true,
+  Variant: true,
+  KeepsTag: true,
+}
+
 /** What a write requires of the state, as the bundle states it, back in the form the step reads. */
 const variantOf = (
   target: ReadonlyArray<string>,
-  requires: ReadonlyArray<WriteRequirement>,
+  given: ReadonlyArray<WriteRequirement>,
+  at: DefinitionPlace,
 ): VariantWrite => {
+  // Copied, then asked: one left out for its tag would be a check the step never makes.
+  const requires = given.map((each, index) => {
+    const copy = { ...each }
+    entryOf(requirements, copy._tag, 'requirement of a write', [...at, index, '_tag'])
+    return copy
+  })
   // A requirement's slot is `['state', ...at, tag]`; `Present` the step refuses by itself.
   const place = (slot: ReadonlyArray<string>) =>
     Object.freeze({ at: Object.freeze(slot.slice(1, -1)), tag: slot.at(-1)! })
@@ -340,6 +364,7 @@ type Builders = {
     entry: Extract<ArtifactEntry, { readonly _tag: Tag }>,
     at: (index: number) => Node.Node,
     operator: (name: string) => Result.Result<Node.AnyOp, MissingOperator>,
+    index: number,
   ) => Result.Result<Node.Node, MissingOperator>
 }
 
@@ -354,8 +379,10 @@ const builders: Builders = {
         ...(forms === undefined ? {} : { forms: Object.freeze([...forms]) }),
       }),
     ),
-  Call: ({ op, args }, at, operator) =>
-    Result.map(operator(refName(op)), found => Node.Call({ op: found, args: args.map(at) })),
+  Call: ({ op, args }, at, operator, index) =>
+    Result.map(operator(refName(op, ['bundle', 'nodes', index, 'op'])), found =>
+      Node.Call({ op: found, args: args.map(at) }),
+    ),
   If: ({ cond, then: t, otherwise }, at) =>
     Result.succeed(Node.If({ cond: at(cond), then: at(t), otherwise: at(otherwise) })),
   Match: ({ on, cases, otherwise }, at) =>
@@ -374,8 +401,10 @@ const builders: Builders = {
  * The `Transition` of `definition`, its calls bound to `operators` (core
  * operators' descriptors such as `Num.addOp`, or foreign operations'),
  * `MissingAdmission` where `definition.keeps` is empty or no list, or `accepts` holds no
- * list of checks of the input or the supplied values, and `MissingOperator`
- * naming the first operator its table calls that `operators` lacks. Nothing is
+ * list of checks of the input or the supplied values, `MissingOperator`
+ * naming the first operator its table calls that `operators` lacks, and
+ * `MalformedDefinition`, naming the place, for a node, a check, a rule or a record of a write tagged as none
+ * this version knows, such as one a newer version wrote. Nothing else is
  * decoded and no Schema is read: the definition's records (each write's
  * `absence`, `accepts`, and `keeps`) are believed, which is right for one this
  * build wrote and wrong for anything received; decode those with
@@ -388,61 +417,73 @@ const builders: Builders = {
 export const load = <State, Input, Emit, Supplied>(
   definition: Loadable<State, Input, Emit, Supplied>,
   operators: ReadonlyArray<Node.AnyOp>,
-): Result.Result<Transition<State, Input, Emit, Supplied>, MissingOperator | MissingAdmission> => {
-  const kept = Option.getOrElse(listedOwners(definition.keeps), () => [])
-  if (kept.length === 0) return Result.fail(new MissingAdmission({ of: 'state' }))
-  // A definition kept as JSON may have no such part, whatever its type says.
-  const rawAccepts: Partial<Accepts> | undefined = definition.accepts
-  const input = listedChecks(rawAccepts?.input)
-  if (Option.isNone(input)) return Result.fail(new MissingAdmission({ of: 'input' }))
-  const supplied = listedChecks(rawAccepts?.supplied)
-  if (Option.isNone(supplied)) return Result.fail(new MissingAdmission({ of: 'supplied' }))
-  const accepts: Accepts = Object.freeze({ input: input.value, supplied: supplied.value })
-  const given = new Map(operators.map(op => [nameOf(op), op] as const))
-  const operator = (name: string) =>
-    Option.match(Option.fromUndefinedOr(given.get(name)), {
-      onNone: () => Result.fail(new MissingOperator({ op: name })),
-      onSome: Result.succeed,
-    })
-  const { bundle } = definition
-  const live: Array<Node.Node> = []
-  const at = (index: number) => live[index]!
-  for (const entry of bundle.nodes) {
-    // cast: `builders` holds one builder per tag, each taking its own variant.
-    const build = builders[entry._tag] as (
-      entry: ArtifactEntry,
-      at: (index: number) => Node.Node,
-      operator: (name: string) => Result.Result<Node.AnyOp, MissingOperator>,
-    ) => Result.Result<Node.Node, MissingOperator>
-    const node = build(entry, at, operator)
-    if (Result.isFailure(node)) return Result.fail(node.failure)
-    live.push(node.success)
-  }
-  const writes: ReadonlyArray<TransitionWrite<State, Input, unknown, Supplied>> = bundle.writes.map(
-    write => ({
-      _tag: 'WriteEquation',
-      target: write.target,
-      value: wrap(at(write.value)),
-      variant: Result.succeed(variantOf(write.target, write.requires ?? [])),
-      optionHold: absenceHold(write.absence),
-    }),
+): Result.Result<
+  Transition<State, Input, Emit, Supplied>,
+  MissingOperator | MissingAdmission | MalformedDefinition
+> =>
+  refusingMalformed(
+    (): Result.Result<
+      Transition<State, Input, Emit, Supplied>,
+      MissingOperator | MissingAdmission
+    > => {
+      const kept = Option.getOrElse(listedOwners(definition.keeps), () => [])
+      if (kept.length === 0) return Result.fail(new MissingAdmission({ of: 'state' }))
+      // A definition kept as JSON may have no such part, whatever its type says.
+      const rawAccepts: Partial<Accepts> | undefined = definition.accepts
+      const input = listedChecks(rawAccepts?.input, ['accepts', 'input'])
+      if (Option.isNone(input)) return Result.fail(new MissingAdmission({ of: 'input' }))
+      const supplied = listedChecks(rawAccepts?.supplied, ['accepts', 'supplied'])
+      if (Option.isNone(supplied)) return Result.fail(new MissingAdmission({ of: 'supplied' }))
+      const accepts: Accepts = Object.freeze({ input: input.value, supplied: supplied.value })
+      const given = new Map(operators.map(op => [nameOf(op), op] as const))
+      const operator = (name: string) =>
+        Option.match(Option.fromUndefinedOr(given.get(name)), {
+          onNone: () => Result.fail(new MissingOperator({ op: name })),
+          onSome: Result.succeed,
+        })
+      const { bundle } = definition
+      const live: Array<Node.Node> = []
+      const at = (index: number) => live[index]!
+      for (const entry of bundle.nodes) {
+        const tagAt = ['bundle', 'nodes', live.length, '_tag']
+        // cast: `builders` holds one builder per tag, each taking its own variant.
+        const build = entryOf(builders, entry._tag, 'entry of the table of nodes', tagAt) as (
+          entry: ArtifactEntry,
+          at: (index: number) => Node.Node,
+          operator: (name: string) => Result.Result<Node.AnyOp, MissingOperator>,
+          index: number,
+        ) => Result.Result<Node.Node, MissingOperator>
+        const node = build(entry, at, operator, live.length)
+        if (Result.isFailure(node)) return Result.fail(node.failure)
+        live.push(node.success)
+      }
+      const writes: ReadonlyArray<TransitionWrite<State, Input, unknown, Supplied>> =
+        bundle.writes.map((write, index) => ({
+          _tag: 'WriteEquation',
+          target: write.target,
+          value: wrap(at(write.value)),
+          variant: Result.succeed(
+            variantOf(write.target, write.requires ?? [], ['bundle', 'writes', index, 'requires']),
+          ),
+          optionHold: absenceHold(write.absence, ['bundle', 'writes', index, 'absence']),
+        }))
+      return Result.succeed(
+        produced<State, Input, Emit, Supplied>({
+          stateSchema: Option.none(),
+          carried: [],
+          keeps: keepsOf(accepts, kept),
+          inputSchema: Option.none(),
+          suppliedSchema: Option.none(),
+          accepts,
+          when: wrap(at(bundle.when)),
+          writes,
+          emits: bundle.emits.map(emit => ({
+            tag: emit.tag,
+            when: Option.map(Option.fromUndefinedOr(emit.when), at),
+            fields: emit.fields.map(([name, index]) => [name, at(index)] as const),
+          })),
+          ensures: Option.none(),
+        }),
+      )
+    },
   )
-  return Result.succeed(
-    produced<State, Input, Emit, Supplied>({
-      stateSchema: Option.none(),
-      carried: [],
-      keeps: keepsOf(accepts, kept),
-      inputSchema: Option.none(),
-      suppliedSchema: Option.none(),
-      accepts,
-      when: wrap(at(bundle.when)),
-      writes,
-      emits: bundle.emits.map(emit => ({
-        tag: emit.tag,
-        when: Option.map(Option.fromUndefinedOr(emit.when), at),
-        fields: emit.fields.map(([name, index]) => [name, at(index)] as const),
-      })),
-      ensures: Option.none(),
-    }),
-  )
-}

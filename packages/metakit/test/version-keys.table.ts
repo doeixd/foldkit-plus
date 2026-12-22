@@ -821,6 +821,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'how a place is named moved to a leaf of its own (loweredStoredPlace.ts), which loweredPlaces gives on; the code is the same, so no kept proof changes',
       },
+      {
+        version: '+prove@10 1',
+        hash: '088f1b7bdb56e7277efb30a75f404973609f6430e05acc935ccde97878356678',
+        unchanged:
+          'a tag of a definition or of a listed check is looked up among the names this version knows and refused otherwise: what MetaKit writes loads and answers as before',
+      },
     ],
   },
   {
@@ -1218,6 +1224,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,4,2,3,2 metakit/lowered@7 metakit/lowered-structured@2 4',
         hash: '2751603271cdb2872ced7eb1bb99d87b784bcc814c4cc42ffc8642471c2cc012',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@7 metakit/lowered-structured@2 4',
+        hash: 'd33b00fc4d1eefb1b27dad13d55792856989f819879b171c1f0c92d36b728352',
+        unchanged:
+          'a tag of a definition or of a listed check is looked up among the names this version knows and refused otherwise: what MetaKit writes loads and answers as before',
       },
     ],
   },
@@ -1629,6 +1641,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '577e5899805ffca886acaca4452983d2c475bcea16b2b20f83f9771ce109c915',
         unchanged:
           'the domain leaves out a value its Schema refuses once a step has read it (covers); no checker decides otherwise, so a True kept under this version is claimed of fewer values and a False still names a step that is refused',
+      },
+      {
+        version: '2,2,2 5',
+        hash: '9496474d92f0701c3af418ed5348e2543088e9286af7b9844e7dcfb09af9a3ed',
+        unchanged:
+          'a tag of a definition or of a listed check is looked up among the names this version knows and refused otherwise: what MetaKit writes loads and answers as before',
       },
     ],
   },
@@ -2179,6 +2197,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'every reader asks a list of checks for a value where it asked one (`transition.accepts`): a transition made from Schemas alone holds the one check it held, lowered and asked as before, and one made from a loaded definition is keyed anew by its hash (`transition@7`)',
       },
+      {
+        version: '2',
+        hash: '18a6a4f5e5d485f83fd3d33c6ef1acbe46a1f00efc7e2a8f2ad8ddc6e37ac7e4',
+        unchanged:
+          'a tag of a definition or of a listed check is looked up among the names this version knows and refused otherwise: what MetaKit writes loads and answers as before',
+      },
     ],
   },
   {
@@ -2226,6 +2250,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '0cef334009184ebf6edc33aafa07cd25ebc47b2eb2a8c548f87aeb13dda7d820',
         unchanged:
           '`heldOption` stands in a module of its own, and is no export of `./build`: the function is as it was.',
+      },
+      {
+        version: "1,1,'1' 1",
+        hash: '9ef7a48e53d6063a7e6bdf636c709085aaa4d768d1b7f66d2dbabb7f77a127af',
+        unchanged:
+          'a tag of a definition or of a listed check is looked up among the names this version knows and refused otherwise: what MetaKit writes loads and answers as before',
       },
     ],
   },

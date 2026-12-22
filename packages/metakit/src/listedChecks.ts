@@ -5,30 +5,49 @@
  */
 import type { Option } from 'effect'
 import { listed } from './acceptedBy.js'
+import { entryOf, unknownTag, type DefinitionPlace } from './malformed.js'
 import type { Check, PortableCheck, Rule } from './valueCheck.js'
 
-const cloneRules = (rules: ReadonlyArray<Rule>): ReadonlyArray<Rule> =>
-  Object.freeze(rules.map(rule => Object.freeze({ ...rule })))
+const ruleKinds: Readonly<Record<Rule['_tag'], true>> = {
+  Finite: true,
+  Int: true,
+  NoNul: true,
+  Min: true,
+  Max: true,
+  MinLength: true,
+  MaxLength: true,
+  Pattern: true,
+}
+
+const cloneRules = (rules: ReadonlyArray<Rule>, at: DefinitionPlace): ReadonlyArray<Rule> =>
+  Object.freeze(
+    rules.map((rule, index) => {
+      const copy = Object.freeze({ ...rule })
+      entryOf(ruleKinds, copy._tag, 'rule of a check', [...at, 'rules', index, '_tag'])
+      return copy
+    }),
+  )
 
 /** Deep-clone and freeze a `Check` / `PortableCheck` so caller mutations after `load` cannot affect admission. */
-const cloneCheck = <T extends Check>(check: T): T => {
+const cloneCheck = <T extends Check>(check: T, at: DefinitionPlace): T => {
+  const { _tag: tag } = check
   switch (check._tag) {
     case 'Anything':
       return Object.freeze({ _tag: 'Anything' }) as T
     case 'Literals':
       return Object.freeze({ _tag: 'Literals', values: Object.freeze([...check.values]) }) as T
     case 'Number':
-      return Object.freeze({ _tag: 'Number', rules: cloneRules(check.rules) }) as T
+      return Object.freeze({ _tag: 'Number', rules: cloneRules(check.rules, at) }) as T
     case 'Text':
-      return Object.freeze({ _tag: 'Text', rules: cloneRules(check.rules) }) as T
+      return Object.freeze({ _tag: 'Text', rules: cloneRules(check.rules, at) }) as T
     case 'Struct':
       return Object.freeze({
         _tag: 'Struct',
         fields: Object.freeze(
-          check.fields.map(field =>
+          check.fields.map((field, index) =>
             Object.freeze({
               name: field.name,
-              check: cloneCheck(field.check),
+              check: cloneCheck(field.check, [...at, 'fields', index, 'check']),
               optional: field.optional,
             }),
           ),
@@ -40,43 +59,63 @@ const cloneCheck = <T extends Check>(check: T): T => {
         ...(check.keyed === undefined ? {} : { keyed: check.keyed }),
         ...(check.selected === undefined ? {} : { selected: check.selected }),
         elements: Object.freeze(
-          check.elements.map(element =>
-            Object.freeze({ check: cloneCheck(element.check), optional: element.optional }),
+          check.elements.map((element, index) =>
+            Object.freeze({
+              check: cloneCheck(element.check, [...at, 'elements', index, 'check']),
+              optional: element.optional,
+            }),
           ),
         ),
-        rest: Object.freeze(check.rest.map(cloneCheck)),
-        rules: cloneRules(check.rules),
+        rest: Object.freeze(
+          check.rest.map((each, index) => cloneCheck(each, [...at, 'rest', index])),
+        ),
+        rules: cloneRules(check.rules, at),
       }) as T
     case 'Union':
       return Object.freeze({
         _tag: 'Union',
-        members: Object.freeze(check.members.map(cloneCheck)),
+        members: Object.freeze(
+          check.members.map((each, index) => cloneCheck(each, [...at, 'members', index])),
+        ),
       }) as T
     case 'Option':
-      return Object.freeze({ _tag: 'Option', value: cloneCheck(check.value) }) as T
+      return Object.freeze({
+        _tag: 'Option',
+        value: cloneCheck(check.value, [...at, 'value']),
+      }) as T
     case 'Set':
-      return Object.freeze({ _tag: 'Set', element: cloneCheck(check.element) }) as T
+      return Object.freeze({
+        _tag: 'Set',
+        element: cloneCheck(check.element, [...at, 'element']),
+      }) as T
     case 'Tested':
       return Object.freeze({ _tag: 'Tested', test: check.test }) as T
     default:
-      return check satisfies never
+      check satisfies never
+      throw unknownTag(tag, 'check', [...at, '_tag'])
   }
 }
 
-/** The checks a definition lists for one value, copied. */
-export const listedChecks = (checks: unknown): Option.Option<ReadonlyArray<PortableCheck>> =>
-  // cast: a definition is believed in what it lists, not that it lists anything
-  listed(checks, check => cloneCheck(check as PortableCheck))
+/** The checks a definition or a plan of a change lists for one value, copied; throws `MalformedDefinition` where one is of a kind this version does not know. */
+export const listedChecks = (
+  checks: unknown,
+  at: DefinitionPlace,
+): Option.Option<ReadonlyArray<Check>> =>
+  // cast: a caller is believed in what a check of a known kind holds, not that it lists one
+  listed(checks, (check, index) => cloneCheck(check as Check, [...at, index]))
 
 interface Owner {
   readonly at: ReadonlyArray<string>
   readonly check: PortableCheck
 }
 
-/** The state checks a definition lists, each with its place, copied. */
+/** The state checks a definition lists, each with its place, copied; throws as `listedChecks` does. */
 export const listedOwners = (keeps: unknown): Option.Option<ReadonlyArray<Owner>> =>
-  listed(keeps, entry => {
+  listed(keeps, (entry, index) => {
     // cast: as the checks above
     const { at, check } = entry as Owner
-    return Object.freeze({ at: Object.freeze([...at]), check: cloneCheck(check) })
+    return Object.freeze({
+      at: Object.freeze([...at]),
+      check: cloneCheck(check, ['keeps', index, 'check']),
+    })
   })
