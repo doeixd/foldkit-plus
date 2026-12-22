@@ -5,7 +5,6 @@
  * path, and whether one place is inside another. It imports nothing of
  * Effect.
  */
-import type { Segment } from './loweredBase.js'
 import { flat } from './loweredCopy.js'
 import { keysOf, tableRowKey } from './loweredKey.js'
 import { copiedOption } from './loweredWrittenCheck.js'
@@ -14,7 +13,6 @@ import { buildTable, isTable } from './loweredTable.js'
 import { tableRead, tableRow } from './loweredWrittenTable.js'
 import {
   append,
-  asText,
   concat,
   create,
   descriptorOf,
@@ -32,6 +30,8 @@ import {
 } from './platform.js'
 import { isObject, isPlainRecord, ours, priorAt } from './stateCopy.js'
 import type { PortableCheck } from './valueCheck.js'
+
+export { startsWith, storedPlace } from './loweredStoredPlace.js'
 
 /** The Schemas a lowered step keeps: each a check and its place, the root's first. */
 export type Owners = ReadonlyArray<readonly [PortableCheck, ReadonlyArray<string>]>
@@ -244,44 +244,3 @@ const withOwn = (state: unknown, key: string, value: unknown): unknown => {
   putAt(out, key, value)
   return out
 }
-
-/** `target` as a stored path of `state`: a keyed row by its key, an array's element by its position. */
-export const storedPlace = (
-  state: unknown,
-  target: ReadonlyArray<string>,
-): ReadonlyArray<Segment> => {
-  const at: Array<Segment> = []
-  let current = state
-  for (let each = 0; each < target.length; each++) {
-    const name = target[each]!
-    const table = tableRead(current)
-    if (table !== undefined) {
-      const row = table.rows()[+name]
-      append(at, { _tag: 'Key', key: priorAt(row, asText(table.keyField)) })
-      current = row
-    } else if (isArray(current)) {
-      append(at, { _tag: 'Index', index: +name })
-      current = priorAt(current, name)
-    } else {
-      append(at, { _tag: 'Field', name })
-      current = priorAt(current, name)
-    }
-  }
-  return at
-}
-
-const nameOf = (segment: Segment): string => {
-  switch (segment._tag) {
-    case 'Field':
-      return asText(segment.name)
-    case 'Index':
-      return asText(segment.index)
-    case 'Key':
-      return asText(segment.key)
-  }
-}
-
-/** Whether `path` begins with `prefix`, its segments compared by what they name. */
-export const startsWith = (path: ReadonlyArray<Segment>, prefix: ReadonlyArray<Segment>): boolean =>
-  prefix.length <= path.length &&
-  every(prefix, (segment, at) => nameOf(segment) === nameOf(path[at]!))

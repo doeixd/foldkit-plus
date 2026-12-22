@@ -97,11 +97,13 @@ export { reads, type EnvReads } from './loweredCopy.js'
 export {
   admitsOption,
   copied,
+  copiedRoot,
   decoded,
   keptRow,
   startedRow,
   taken,
   written,
+  writtenRoot,
 } from './loweredWritten.js'
 export {
   answerRefused,

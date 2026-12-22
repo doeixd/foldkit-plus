@@ -1354,7 +1354,8 @@ const loweredChecking = [
   'placeBefore',
   // 2026-12-18: how the lowered readers know an Effect Option, once (it had three copies).
   'loweredOption',
-  'loweredPlaces',
+  // 2026-12-22: how a place is named, cut out of `loweredPlaces`, whose walk of several owners a flat step does not keep.
+  'loweredStoredPlace',
   'loweredRules',
   'loweredTable',
   'loweredWritten',
@@ -1389,6 +1390,8 @@ const loadedChecking = [
   'loweredBase',
   'loweredCopy',
   'loweredPlaces',
+  // 2026-12-22: as `loweredChecking`.
+  'loweredStoredPlace',
   'loweredTable',
   'loweredWritten',
   'loweredWrittenCheck',

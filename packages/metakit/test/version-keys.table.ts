@@ -815,6 +815,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a table is walked by a loop and not a recursion; the order, the keys and the hashes it gives are the same',
       },
+      {
+        version: '+prove@10 1',
+        hash: '6a244daacf3e4e84a92144c406b8aeedafadd0766af8dec8fc0e01f99f5a3dab',
+        unchanged:
+          'how a place is named moved to a leaf of its own (loweredStoredPlace.ts), which loweredPlaces gives on; the code is the same, so no kept proof changes',
+      },
     ],
   },
   {
@@ -1208,6 +1214,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'b2f4870ca2010f1416d8ac711aa5239e20972bf19e9596363f3a5c049bf0d6c1',
         unchanged:
           'every reader asks a list of checks for a value where it asked one (`transition.accepts`): a transition made from Schemas alone holds the one check it held, lowered and asked as before, and one made from a loaded definition is keyed anew by its hash (`transition@7`)',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@7 metakit/lowered-structured@2 4',
+        hash: '2751603271cdb2872ced7eb1bb99d87b784bcc814c4cc42ffc8642471c2cc012',
       },
     ],
   },

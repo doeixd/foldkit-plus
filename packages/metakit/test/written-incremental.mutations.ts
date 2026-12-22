@@ -11,7 +11,7 @@ export default [
   {
     name: "admit a lowered step's next state without its check",
     edits: [
-      { file: lowered, find: '    if (failed !== undefined) {\n', replace: '    if (false) {\n' },
+      { file: lowered, find: '  if (failed !== undefined) {\n', replace: '  if (false) {\n' },
     ],
     tests: law,
   },

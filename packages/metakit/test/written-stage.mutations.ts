@@ -182,8 +182,8 @@ export default [
     edits: [
       {
         file: '../src/loweredWritten.ts',
-        find: '    if (failed !== undefined) {\n',
-        replace: '    if (false) {\n',
+        find: '  if (failed !== undefined) {\n',
+        replace: '  if (false) {\n',
       },
     ],
     tests: readers,

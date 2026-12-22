@@ -38,6 +38,7 @@ import {
   type Unit,
 } from './compileScope.js'
 import { isClientArm, type Machine } from './machineTypes.js'
+import type { Owners } from './loweredPlaces.js'
 import * as Node from './node.js'
 import {
   heldOfExpr,
@@ -52,13 +53,21 @@ import type { Annotated } from './passes/pass.js'
 import * as Path from './path.js'
 import { isTransition } from './transitionRecorded.js'
 import type { Checks, Transition } from './transitionShape.js'
-import { portableCheck } from './valueCheck.js'
+import { portableCheck, type PortableCheck } from './valueCheck.js'
 import { patchesInPlace } from './writeHoldRun.js'
 import { rowLocal } from './writeHolds.js'
 import { StepOrder, WriteOrder } from './writeStepOrder.js'
 
 const failure = (unit: Unit, why: Readonly<Record<string, unknown>>): J.Js =>
   hoist(unit, 'r', J.value({ ok: false, why }))
+
+/** Sole root owner's check for a flat step, or undefined when any carried or non-root owner exists. */
+const rootCheck = (owners: Owners): PortableCheck | undefined =>
+  owners.length === 1 && owners[0]![1].length === 0 ? owners[0]![0] : undefined
+
+type KeptStage =
+  | { readonly copy: 'copiedRoot'; readonly write: 'writtenRoot'; readonly plan: J.Js }
+  | { readonly copy: 'copied'; readonly write: 'written'; readonly plan: J.Js }
 
 /**
  * The step of `transition` as a function `(state, input, supplied)`: its
@@ -172,25 +181,29 @@ const lowerStep = (
     'sp',
   )
   // Each Schema the step keeps, as its check and its place: the bound one at the root, then the
-  // carried ones. Read once the writes are lowered, so a write's own refusal names it first.
-  let keptOnce: J.Js | undefined
-  const kept = (): J.Js =>
-    (keptOnce ??= hoist(
-      unit,
-      'k',
-      J.value(
-        transition.keeps.owners.map(({ check: owned, at }) =>
-          Option.match(portableCheck(owned), {
-            onNone: () =>
-              refuse(
-                scope(at.length === 0 ? 'the state check' : `the check at ${Path.format(at)}`),
-                'a state Schema whose whole check has no plain form',
-              ),
-            onSome: check => [check, at] as const,
-          }),
-        ),
-      ),
-    ))
+  // carried ones. Flat steps emit `copiedRoot`/`writtenRoot` with the single root check so their
+  // page imports no multi-owner traversal; read once the writes are lowered so a write's own refusal
+  // names it first.
+  let keptOnce: KeptStage | undefined
+  const kept = (): KeptStage => {
+    if (keptOnce !== undefined) return keptOnce
+    const owners: Owners = transition.keeps.owners.map(({ check: owned, at }) =>
+      Option.match(portableCheck(owned), {
+        onNone: () =>
+          refuse(
+            scope(at.length === 0 ? 'the state check' : `the check at ${Path.format(at)}`),
+            'a state Schema whose whole check has no plain form',
+          ),
+        onSome: check => [check, at] as const,
+      }),
+    )
+    const root = rootCheck(owners)
+    keptOnce =
+      root !== undefined
+        ? { copy: 'copiedRoot', write: 'writtenRoot', plan: hoist(unit, 'k', J.value(root)) }
+        : { copy: 'copied', write: 'written', plan: hoist(unit, 'k', J.value(owners)) }
+    return keptOnce
+  }
   const guarded: ReadonlyArray<J.Statement> =
     Node.$is('Lit')(transition.when.node) && transition.when.node.value === true
       ? []
@@ -324,15 +337,17 @@ const lowerStep = (
       case 'Supplied':
         into.push(...suppliedStage)
         break
-      case 'State':
+      case 'State': {
         // Read once into the copy later stages read; `given` comes back if no write changes it.
+        const stateCheck = kept()
         into.push(
-          J.constant('c', J.invoke(use(unit, 'copied'), [kept(), J.name('state')])),
+          J.constant('c', J.invoke(use(unit, stateCheck.copy), [stateCheck.plan, J.name('state')])),
           J.when(J.not(J.member(J.name('c'), 'ok')), [J.returns(J.name('c'))]),
           J.constant('given', J.name('state')),
           J.run(J.assign('state', J.member(J.name('c'), 'state'))),
         )
         break
+      }
       case 'Guard':
         into.push(...guarded)
         break
@@ -350,12 +365,13 @@ const lowerStep = (
           ...writes,
         )
         break
-      case 'Written':
+      case 'Written': {
+        const stateCheck = kept()
         into.push(
           J.constant(
             'checked',
-            J.invoke(use(unit, 'written'), [
-              kept(),
+            J.invoke(use(unit, stateCheck.write), [
+              stateCheck.plan,
               // The state the step began from, so the check reads only what the writes changed.
               J.name('state'),
               J.name('s'),
@@ -369,6 +385,7 @@ const lowerStep = (
           J.run(J.assign('s', J.member(J.name('checked'), 'state'))),
         )
         break
+      }
       default:
         stage satisfies never
     }

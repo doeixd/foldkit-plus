@@ -16,7 +16,7 @@ import { hostHold, hostToOption } from './loweredHold.js'
 import { hostHoldKeyed } from './loweredRows.js'
 import { hostOptionSet } from './loweredScreen.js'
 import * as LoweredStructured from './loweredStructured.js'
-import { hostStages } from './loweredWritten.js'
+import { hostRootStages, hostStages } from './loweredWritten.js'
 import { effectOptions } from './effectOptions.js'
 import type {
   ClientTransitions,
@@ -115,6 +115,7 @@ export interface CompileOptions {
 export const hostLowered: Readonly<Record<string, unknown>> = {
   ...Lowered,
   ...hostStages(effectOptions),
+  ...hostRootStages(effectOptions),
   hold: hostHold(effectOptions),
   holdKeyed: hostHoldKeyed(effectOptions),
   optionSet: hostOptionSet(effectOptions),

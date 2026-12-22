@@ -1542,6 +1542,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `concat` | const |
 | `contains` | const |
 | `copied` | const |
+| `copiedRoot` | const |
 | `count` | const |
 | `declared` | const |
 | `decoded` | const |
@@ -1615,6 +1616,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `upperAscii` | const |
 | `variant` | const |
 | `written` | const |
+| `writtenRoot` | const |
 
 ## `@doeixd/metakit/lowered/observed`
 

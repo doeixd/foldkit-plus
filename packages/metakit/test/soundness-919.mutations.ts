@@ -50,8 +50,8 @@ export default [
     edits: [
       {
         file: '../src/loweredWritten.ts',
-        find: "            ? { _tag: 'State', at }",
-        replace: "            ? { _tag: 'Invalid', origin: { _tag: 'Selection', place }, at }",
+        find: "          ? { _tag: 'State', at }",
+        replace: "          ? { _tag: 'Invalid', origin: { _tag: 'Selection', place }, at }",
       },
     ],
     tests,

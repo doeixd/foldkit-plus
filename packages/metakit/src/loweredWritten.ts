@@ -18,14 +18,8 @@
  * here is one the oracle makes. It imports nothing of Effect.
  */
 import { copyChecked, type CopyGuide, copyGuide, type EffectOptions } from './loweredCopy.js'
-import {
-  earlierAt,
-  ownedAt,
-  type Owners,
-  putOwned,
-  startsWith,
-  storedPlace,
-} from './loweredPlaces.js'
+import { earlierAt, ownedAt, type Owners, putOwned } from './loweredPlaces.js'
+import { startsWith, storedPlace } from './loweredStoredPlace.js'
 import { at as fieldAt, type Origin, type Segment, type Why } from './loweredBase.js'
 import { Refusal } from './loweredRefusal.js'
 import { claimsTable } from './loweredTable.js'
@@ -49,6 +43,72 @@ import type { PortableCheck } from './valueCheck.js'
 export type Written =
   | { readonly ok: true; readonly state: unknown }
   | { readonly ok: false; readonly why: Why }
+
+const ROOT: ReadonlyArray<string> = []
+
+/** A step whose writes changed nothing makes no state: it hands back the one it was given. */
+const unchanged = (before: unknown, state: unknown, given: unknown): Written | undefined => {
+  if (before !== undefined && same(state, before) && standsAsGiven(given))
+    return { ok: true, state: given }
+  return undefined
+}
+
+/** One kept Schema's copy, check and refusal at `owned` inside `next`; shared by flat and lifted steps. */
+const writtenOwner = (
+  check: PortableCheck,
+  owned: ReadonlyArray<string>,
+  next: unknown,
+  value: unknown,
+  earlier: unknown,
+  targets: ReadonlyArray<ReadonlyArray<string>>,
+  copies: Copying,
+  guide: CopyGuide,
+  stage: 'State' | 'Written',
+): Written => {
+  const copy = copyChecked(check, value, earlier, copies, guide)
+  const failed = isStop<Segment>(copy)
+    ? copy
+    : passes(check, earlier, copy)
+      ? undefined
+      : dataAt(check, copy)
+  if (failed !== undefined) {
+    const place = storedPlace(next, owned)
+    const at = concat(place, isStop<Segment>(failed) ? failed.at : failed)
+    if (isStop<Segment>(failed) && failed.kind !== undefined) {
+      return { ok: false, why: { _tag: 'Unreadable', stage, at, kind: failed.kind } }
+    }
+    // A start the Schemas refuse is the caller's, owed by no write.
+    if (stage === 'State') return { ok: false, why: { _tag: 'State', at } }
+    const stored = map(targets, target => ({ target, path: storedPlace(next, target) }))
+    const reaching =
+      find(stored, ({ path }) => startsWith(at, path) || startsWith(path, at)) ??
+      find(stored, ({ path }) => startsWith(path, place))
+    const origin: Origin =
+      reaching === undefined
+        ? { _tag: 'Selection', place }
+        : { _tag: 'Write', target: reaching.target }
+    return { ok: false, why: { _tag: 'Invalid', origin, at } }
+  }
+  return { ok: true, state: copy }
+}
+
+/**
+ * The `Written` check of a flat step whose sole kept Schema binds the root:
+ * runs the shared single-owner check at the root without pulling multi-owner
+ * place traversal into the page.
+ */
+export const writtenRoot = (
+  check: PortableCheck,
+  before: unknown,
+  state: unknown,
+  targets: ReadonlyArray<ReadonlyArray<string>>,
+  given: unknown = before,
+  copies: Copying = copying(),
+  guide: CopyGuide = copyGuide(undefined),
+  stage: 'State' | 'Written' = 'Written',
+): Written =>
+  unchanged(before, state, given) ??
+  writtenOwner(check, ROOT, state, state, before, targets, copies, guide, stage)
 
 /**
  * The checks of the state a lowered step's writes left: each Schema it keeps
@@ -74,10 +134,8 @@ export const written = (
   guide: CopyGuide = copyGuide(undefined),
   stage: 'State' | 'Written' = 'Written',
 ): Written => {
-  // A step whose writes changed nothing makes no state: it hands back the one it was given,
-  // checked again where a part a copy made may have changed in place since.
-  if (before !== undefined && same(state, before) && standsAsGiven(given))
-    return { ok: true, state: given }
+  const kept = unchanged(before, state, given)
+  if (kept !== undefined) return kept
   let next = state
   for (let each = 0; each < owners.length; each++) {
     const check = owners[each]![0]
@@ -85,30 +143,19 @@ export const written = (
     const held = ownedAt(owners, each, next)
     if (held === undefined) continue
     const earlier = earlierAt(owners, each, before)
-    const copy = copyChecked(check, held.value, earlier, copies, guide)
-    const failed = isStop<Segment>(copy)
-      ? copy
-      : passes(check, earlier, copy)
-        ? undefined
-        : dataAt(check, copy)
-    if (failed !== undefined) {
-      const place = storedPlace(next, owned)
-      const at = concat(place, isStop<Segment>(failed) ? failed.at : failed)
-      if (isStop<Segment>(failed) && failed.kind !== undefined) {
-        return { ok: false, why: { _tag: 'Unreadable', stage, at, kind: failed.kind } }
-      }
-      // A start the Schemas refuse is the caller's, owed by no write.
-      if (stage === 'State') return { ok: false, why: { _tag: 'State', at } }
-      const stored = map(targets, target => ({ target, path: storedPlace(next, target) }))
-      const reaching =
-        find(stored, ({ path }) => startsWith(at, path) || startsWith(path, at)) ??
-        find(stored, ({ path }) => startsWith(path, place))
-      const origin: Origin =
-        reaching === undefined
-          ? { _tag: 'Selection', place }
-          : { _tag: 'Write', target: reaching.target }
-      return { ok: false, why: { _tag: 'Invalid', origin, at } }
-    }
+    const checked = writtenOwner(
+      check,
+      owned,
+      next,
+      held.value,
+      earlier,
+      targets,
+      copies,
+      guide,
+      stage,
+    )
+    if (!checked.ok) return checked
+    const copy = checked.state
     // The root's copy is the state; a carried place's copy is put at its place, which the copy
     // before it made, so the candidate is never read again once it is copied.
     if (owned.length === 0) next = copy
@@ -273,6 +320,78 @@ const spineOf = (at: ReadonlyArray<string>, value: unknown, from = 0): unknown =
   return out
 }
 
+type OwnerCopied =
+  | { readonly ok: true; readonly copy: unknown }
+  | { readonly ok: false; readonly why: Why }
+
+const thrownAt = (
+  next: unknown,
+  owned: ReadonlyArray<string>,
+): { readonly ok: false; readonly why: Why } => ({
+  ok: false,
+  why: {
+    _tag: 'Unreadable',
+    stage: 'State',
+    at: storedPlace(next, owned),
+    kind: 'a value whose reading throws',
+  },
+})
+
+/** One kept Schema's read-once copy at `owned` inside `next`; shared by flat and lifted steps. */
+const copyOwner = (
+  check: PortableCheck,
+  owned: ReadonlyArray<string>,
+  next: unknown,
+  value: unknown,
+  copies: Copying,
+  guide: CopyGuide,
+): OwnerCopied => {
+  let copy: unknown
+  try {
+    copy = copyChecked(check, value, undefined, copies, guide)
+  } catch {
+    return thrownAt(next, owned)
+  }
+  if (isStop<Segment>(copy)) {
+    const place = storedPlace(next, owned)
+    const at = concat(place, copy.at)
+    return {
+      ok: false,
+      why:
+        copy.kind === undefined
+          ? { _tag: 'State', at }
+          : { _tag: 'Unreadable', stage: 'State', at, kind: copy.kind },
+    }
+  }
+  return { ok: true, copy }
+}
+
+/**
+ * The `State` stage of a flat step whose sole kept Schema binds the root:
+ * copies and checks `given` through the shared single-owner path without
+ * pulling multi-owner traversal or unbound spine copying into the page.
+ */
+export const copiedRoot = (
+  check: PortableCheck,
+  given: unknown,
+  guide: CopyGuide = copyGuide(undefined),
+): Copied => {
+  const copies = copying()
+  const copiedPart = copyOwner(check, ROOT, given, given, copies, guide)
+  if (!copiedPart.ok) return copiedPart
+  const checked = writtenRoot(
+    check,
+    undefined,
+    copiedPart.copy,
+    [],
+    copiedPart.copy,
+    copies,
+    guide,
+    'State',
+  )
+  return checked.ok ? { ok: true, state: checked.state, copies } : checked
+}
+
 /**
  * The `State` stage of a lowered step: the state it is `given`, read once
  * into a copy (each Schema it keeps copying the value at its place, the root
@@ -293,7 +412,7 @@ export const copied = (
   let next = given
   for (let each = 0; each < owners.length; each++) {
     const owned = owners[each]![1]
-    let copy: unknown
+    let held: { readonly value: unknown } | undefined
     try {
       if (unbound) {
         const spine = spineOf(owned, next)
@@ -308,31 +427,21 @@ export const copied = (
         }
         next = spine
       }
-      const held = ownedAt(owners, each, next)
-      if (held === undefined) continue
-      copy = copyChecked(owners[each]![0], held.value, undefined, copies, guide)
-      if (!isStop<Segment>(copy) && copy !== held.value)
-        next = owned.length === 0 ? copy : putOwned(owned, next, copy, 0, owners, each)
+      held = ownedAt(owners, each, next)
     } catch {
-      return {
-        ok: false,
-        why: {
-          _tag: 'Unreadable',
-          stage: 'State',
-          at: storedPlace(next, owned),
-          kind: 'a value whose reading throws',
-        },
-      }
+      return thrownAt(next, owned)
     }
-    if (isStop<Segment>(copy)) {
-      const place = storedPlace(next, owned)
-      const at = concat(place, copy.at)
-      return {
-        ok: false,
-        why:
-          copy.kind === undefined
-            ? { _tag: 'State', at }
-            : { _tag: 'Unreadable', stage: 'State', at, kind: copy.kind },
+    if (held === undefined) continue
+    const copiedPart = copyOwner(owners[each]![0], owned, next, held.value, copies, guide)
+    if (!copiedPart.ok) return copiedPart
+    if (copiedPart.copy !== held.value) {
+      try {
+        next =
+          owned.length === 0
+            ? copiedPart.copy
+            : putOwned(owned, next, copiedPart.copy, 0, owners, each)
+      } catch {
+        return thrownAt(next, owned)
       }
     }
   }
@@ -340,6 +449,26 @@ export const copied = (
   // `Written` stage would find it of the copy; a copy that passed is known to pass after.
   const checked = written(owners, undefined, next, [], next, copies, guide, 'State')
   return checked.ok ? { ok: true, state: checked.state, copies } : checked
+}
+
+/**
+ * `copiedRoot` and `writtenRoot` as `hostStages` gives the stages of a step
+ * with several owners: apart, since a page that loads any definition
+ * (`Interpreter.load`) runs the general stages alone.
+ */
+export const hostRootStages = (effect: EffectOptions) => {
+  const guide = copyGuide(effect)
+  return {
+    copiedRoot: (check: PortableCheck, given: unknown): Copied => copiedRoot(check, given, guide),
+    writtenRoot: (
+      check: PortableCheck,
+      before: unknown,
+      state: unknown,
+      targets: ReadonlyArray<ReadonlyArray<string>>,
+      given: unknown = before,
+      copies: Copying = copying(),
+    ): Written => writtenRoot(check, before, state, targets, given, copies, guide),
+  }
 }
 
 /**

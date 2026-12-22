@@ -56,8 +56,8 @@ export default [
     edits: [
       {
         file: '../src/loweredWritten.ts',
-        find: "      if (stage === 'State') return { ok: false, why: { _tag: 'State', at } }\n",
-        replace: "      if (stage === 'State') return { ok: true, state }\n",
+        find: "    if (stage === 'State') return { ok: false, why: { _tag: 'State', at } }\n",
+        replace: "    if (stage === 'State') return { ok: true, state: copy }\n",
       },
     ],
     tests,
