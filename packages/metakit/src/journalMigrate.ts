@@ -16,8 +16,9 @@ import {
 import { startOf, type StateSchema } from './journalFold.js'
 import { headOf, schemaHash, settledState, stateDifference, writeStart } from './journalHead.js'
 import { followed, openLog, readHead } from './journalOps.js'
-import { compareHash, pinnedAs, pinsOf, type ForeignIds, type PinAnswer } from './journalPins.js'
+import { compareHash, pinnedAs, pinsOf, type HashAnswer } from './journalPins.js'
 import { fromLog, inLog, readSegments } from './journalSegment.js'
+import { ownIds, ownList, ownStream, type ForeignIds } from './journalTake.js'
 import {
   JournalFoldError,
   JournalLogError,
@@ -106,12 +107,13 @@ export const migrate = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
 ) =>
   Effect.gen(function* () {
     yield* Effect.fromResult(getMachineCodecs(mm.to))
+    const identities = ownIds(options?.foreignIdentities)
+    const { value: inFlight } = ownList('inFlight', options?.inFlight)
     const { store, log } = yield* openLog(stream, options?.expectedRevision)
     const { segment: head, state } = yield* readHead(log, mm.from)
 
-    const identities = options?.foreignIdentities
     const now = yield* pinsOf(mm.from, Object.keys(head.pins.arms), identities)
-    const drifted = pinnedAs(head.pins, now, 'Changed', 'Missing')
+    const drifted = pinnedAs(head.pins, now, 'Changed', 'Gone', 'Missing')
     const names = [...drifted.arms, ...drifted.foreign]
     if (names.length > 0) {
       return yield* new CrossSegmentError({
@@ -144,7 +146,7 @@ export const migrate = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
       },
       pins,
     })
-    const upcast = (options?.inFlight ?? []).map(command =>
+    const upcast = inFlight.map(command =>
       upcastCommand(mm, state, command, {
         ...(Option.isNone(hash) ? {} : { migrationDigest: hash.value }),
         ...foreign,
@@ -169,7 +171,7 @@ export type Crossing = {
    * Whether the migration at hand is the one the log names, by its hash:
    * `Changed`, another one; `Unknown`, neither has a hash, as with opaque code.
    */
-  readonly migration: Exclude<PinAnswer, 'Missing'>
+  readonly migration: HashAnswer
 } & (
   | /** It gives that start now. Only a `Same` migration that calls no foreign operation shows that it is what ran then. */
     { readonly _tag: 'Agreed' }
@@ -208,14 +210,16 @@ export const replayAcross = (
   Effect.gen(function* () {
     const crossings: Array<Crossing> = []
     const foreign = foreignOnce(options)
-    const held = [...migrations]
-    const given = [...(options?.supplied ?? [])]
+    const { stream, segments } = log
+    const { value: named } = ownStream(stream)
+    const { value: held } = ownList('migrations', migrations)
+    const { value: given } = ownList('supplied', options?.supplied)
     let state: unknown = undefined
     let previous: Option.Option<JournalLog['segments'][number]> = Option.none()
     let schema: StateSchema<unknown> | undefined = held[0]?.from.stateSchema
     const refused = (segmentIndex: number, reason: JournalLogError['reason']) =>
-      new JournalLogError({ stream: log.stream.name, segmentIndex, reason })
-    for (const segment of yield* Effect.fromResult(readSegments(log.stream.name, log.segments))) {
+      new JournalLogError({ stream: named.name, segmentIndex, reason })
+    for (const segment of yield* Effect.fromResult(readSegments(named.name, segments))) {
       const segmentIndex = segment.index
       const refuse = (reason: JournalLogError['reason']) => refused(segmentIndex, reason)
       const { boundary } = segment

@@ -115,7 +115,7 @@ const copied = <A>(
  * that can change, a `Date` an earlier answer of ours held included; none
  * where it cannot be read.
  */
-const ownCopy = <A>(
+export const ownCopy = <A>(
   schema: Schema.Codec<A, unknown, unknown, unknown>,
   value: A,
 ): Option.Option<A> => copied(schema, value, apart())

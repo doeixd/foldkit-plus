@@ -579,13 +579,23 @@ describe('a text edited beside a value or a name that is hard to read', () => {
       }),
     )
     const edited = text.replace('"arms":{', `"arms":{"${name}":{"_tag":"None"},`)
+    const asked: Array<ReadonlyArray<string>> = []
+    const runner: Runner = {
+      ...referenceRunner,
+      prepare: (machine, arms, mode) => {
+        asked.push([...arms])
+        return referenceRunner.prepare(machine, arms, mode)
+      },
+    }
     const report = await Effect.runPromise(
-      Journal.verifyDecoded(edited, Counter, { budget, ...LIMITS }),
+      Journal.verifyDecoded(edited, Counter, { budget, ...LIMITS, runner }),
     )
     expect(report.segments[0]!.verification.identity).toMatchObject({
       _tag: 'Drifted',
       arms: [name],
     })
+    // A runner looks an arm up by its name, so it is asked only for those the machine has.
+    expect(asked).toEqual([['Add']])
     expect(Journal.passed(report)).toBe(false)
   })
 })
@@ -1304,7 +1314,7 @@ describe('an option of another type than it declares', () => {
     expect(thrown).toBeInstanceOf(Error)
     const said = {
       mode: 'at mode',
-      identity: 'at pins',
+      identity: 'an identity must be a text',
       writes: 'invalid-write',
       path: 'invalid-write',
     }

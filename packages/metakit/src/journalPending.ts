@@ -12,6 +12,7 @@ import {
 } from './historyTypes.js'
 import { commandReadsBack, type Given } from './journalEntry.js'
 import { toLog } from './journalHead.js'
+import { ownList } from './journalTake.js'
 import { intentIdIssue, numberOf } from './journalTypes.js'
 import { isClientArm } from './machineTypes.js'
 import type { Transition } from './transitionShape.js'
@@ -81,8 +82,9 @@ export const encodePending = <M extends AnyMachine>(
     const space = numberOf('space', options?.space)
     const encoded: Array<unknown> = []
     const seenIds = new Set<unknown>()
-    for (let i = 0; i < pending.length; i++) {
-      const { id, command } = pending[i]!
+    const { value: queue } = ownList('pending', pending)
+    for (let i = 0; i < queue.length; i++) {
+      const { id, command } = queue[i]!
       const idIssue = idIssueOf(id, seenIds)
       if (idIssue !== undefined) {
         return yield* new HistoryEncodeError({ phase: 'schema', entry: i, detail: idIssue })

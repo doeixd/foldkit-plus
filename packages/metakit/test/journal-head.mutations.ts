@@ -19,6 +19,17 @@ export default [
     tests,
   },
   {
+    name: 'the state before a step is remembered as the one after it',
+    edits: [
+      {
+        file: '../src/journalOps.ts',
+        find: 'rememberHead(change.last, schema, next)',
+        replace: 'rememberHead(change.last, schema, state)',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'a head is remembered for any Schema',
     survives:
       'an operation has already found the Schema’s hash the one the segment pins, and two Schemas of one hash read a start alike, so no known pair shows it',

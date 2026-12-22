@@ -432,6 +432,12 @@ version changed; `pnpm` skips versions already in the registry.
 - `@doeixd/metakit`: guarded `Fn` calls and `Fn` guard plans read whether a key may be left out, and whether a union admits `null` or `undefined`, from the shared absence check; a union nested inside a checked union, or a suspended `NullOr`, is now read as admitting `null`.
 
 ### Fixed
+- `@doeixd/metakit/journal`: what a caller gives is read once (breaking).
+  - `Journal.verify` checks each answer of a `runner`. One that is neither an admission with its records nor a refusal with its reason gives a failed run, `reason: 'invalid-answer'`; an answer that changed between two readings could pass, and a report held what a runner put into a reason. A runner that fails with neither a `RunFailed` nor a refused definition gives the same failed run; it threw.
+  - The identities of foreign operations are read once for a whole verification, and by `append` before the step runs. A table of them that is no object throws.
+  - `Journal.migrate` refuses a machine that no longer has an arm the log pinned with no hash (`drifted-pins`).
+  - `Journal.install` refuses a list of writes that says no length, which it took for an empty one.
+  - A state in which a `Date`, `Set`, `Map`, `URL`, `BigDecimal` or `Option` was given a field of its own is not taken for the one the log gives.
 - `@doeixd/metakit/journal`, `/history`: a function that a step called, and that kept a `Date`, `Set` or class instance it was handed, could change it later: a checkpoint then began at a state the log does not give, and a recorded input differed from the one that was sent. An input that could not be read is no longer read a second time to run the step.
 - `@doeixd/metakit/journal`: a text the journal gives out is one it reads back (breaking).
   - `Journal.verify` skips a step whose recorded command does not say what the decoded one does, as where a text's secret marker was replaced by an escaped one. It ran the step as given no secret, and the log could pass.

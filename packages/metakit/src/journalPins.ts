@@ -7,11 +7,9 @@ import { Effect, Option } from 'effect'
 import { computePins } from './historyRecord.js'
 import type { AnyMachine, HistoryEncodeError } from './historyTypes.js'
 import { fromLog, inLog } from './journalSegment.js'
+import { noIds, type ForeignIds, type Own } from './journalTake.js'
 import type { LogOption, SegmentPins } from './journalTypes.js'
 import { hasOwn, put } from './platform.js'
-
-/** The stable identities of the foreign operations a caller supplies, by `id@version`. */
-export type ForeignIds = Readonly<Record<string, Option.Option<string>>>
 
 const pinned = (record: Readonly<Record<string, Option.Option<string>>>) => {
   const out: Record<string, LogOption> = {}
@@ -25,9 +23,9 @@ const pinned = (record: Readonly<Record<string, Option.Option<string>>>) => {
 export const pinsOf = (
   machine: AnyMachine,
   arms: ReadonlyArray<string>,
-  foreignIdentities: ForeignIds | undefined,
+  identities: Own<ForeignIds>,
 ): Effect.Effect<SegmentPins, HistoryEncodeError> =>
-  Effect.map(computePins(machine, arms, foreignIdentities), pins => ({
+  Effect.map(computePins(machine, arms, identities.value), pins => ({
     stateSchema: pins.stateSchema,
     arms: pinned(pins.arms),
     foreign: pinned(pins.foreign),
@@ -35,25 +33,27 @@ export const pinsOf = (
 
 /**
  * How a definition's pin now stands to the one recorded: `Missing`, none was
- * recorded; `Unknown`, neither names a hash, which says nothing of whether it
- * changed; `Same`; or `Changed`, a hash that differs, came or went.
+ * recorded; `Gone`, one was and the machine has the definition no more;
+ * `Unknown`, neither names a hash, which says nothing of whether it changed;
+ * `Same`; or `Changed`, a hash that differs, came or went.
  */
-export type PinAnswer = 'Missing' | 'Unknown' | 'Same' | 'Changed'
+type PinAnswer = 'Missing' | 'Gone' | HashAnswer
+
+/** How the hashes of a definition that both have stand to each other. */
+export type HashAnswer = 'Unknown' | 'Same' | 'Changed'
 
 const comparePin = (
   recorded: Readonly<Record<string, LogOption>>,
   now: Readonly<Record<string, LogOption>>,
   name: string,
-): PinAnswer =>
-  hasOwn(recorded, name)
-    ? compareHash(fromLog(recorded[name]!), hasOwn(now, name) ? fromLog(now[name]!) : Option.none())
-    : 'Missing'
+): PinAnswer => {
+  if (!hasOwn(recorded, name)) return 'Missing'
+  if (!hasOwn(now, name)) return 'Gone'
+  return compareHash(fromLog(recorded[name]!), fromLog(now[name]!))
+}
 
 /** How the hash a definition has now, `is`, stands to the one recorded. */
-export const compareHash = (
-  was: Option.Option<string>,
-  is: Option.Option<string>,
-): Exclude<PinAnswer, 'Missing'> => {
+export const compareHash = (was: Option.Option<string>, is: Option.Option<string>): HashAnswer => {
   if (Option.isNone(was)) return Option.isNone(is) ? 'Unknown' : 'Changed'
   return Option.contains(is, was.value) ? 'Same' : 'Changed'
 }
@@ -92,8 +92,8 @@ export const joinPins = (
     if (arms === recorded.arms && foreign === recorded.foreign) return Option.some(recorded)
     if (foreign !== recorded.foreign) {
       // What the earlier arms call is known only of those that are the same now.
-      const earlier = yield* pinsOf(machine, Object.keys(recorded.arms), undefined)
-      const unsure = pinnedAs(recorded, earlier, 'Changed', 'Unknown').arms.length > 0
+      const earlier = yield* pinsOf(machine, Object.keys(recorded.arms), noIds)
+      const unsure = pinnedAs(recorded, earlier, 'Changed', 'Gone', 'Unknown').arms.length > 0
       const called = Object.keys(earlier.foreign).some(name => !hasOwn(recorded.foreign, name))
       if (unsure || called) return Option.none()
     }

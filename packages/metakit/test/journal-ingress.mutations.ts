@@ -14,8 +14,8 @@ export default [
   each(
     'the migrations are read where each is used',
     'journalMigrate',
-    'const held = [...migrations]',
-    'const held = migrations',
+    "const { value: held } = ownList('migrations', migrations)",
+    'const held = (void ownList, migrations)',
   ),
   each(
     'what they were supplied is asked for at each',
@@ -26,8 +26,8 @@ export default [
   each(
     'a budget is read for each limit',
     'journalVerify',
-    'const { steps, evaluations } = options.budget',
-    'const { steps } = options.budget\n    const { evaluations } = options.budget',
+    'ownBudget(options.budget)',
+    'ownBudget({ steps: options.budget.steps, evaluations: options.budget.evaluations })',
   ),
   each(
     'a policy is read again',
@@ -55,7 +55,7 @@ export default [
   ),
   each(
     'any fidelity is reported',
-    'journalVerify',
+    'journalRunner',
     "if (fidelity !== 'full' && fidelity !== 'state-only')",
     'if (fidelity === undefined)',
   ),

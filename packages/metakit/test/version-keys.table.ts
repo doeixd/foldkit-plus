@@ -918,6 +918,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the state folded from the entry goes forward where the one the step gave can change, and a step runs on copies the record does not hold: a function that keeps nothing it was handed gives the answer it gave',
       },
+      {
+        version: '+prove@10 1',
+        hash: '04494a51e6844ad5b4a3d900f1344ec2902e24a45f9063cbf21cdb9c2c1032f3',
+        unchanged:
+          'what a caller gives a journal is copied once (journalTake.ts): a value that answers the same at every reading is written, run and compared as it was',
+      },
     ],
   },
   {
@@ -2651,6 +2657,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '87a4e76b9fe9a3240edbb3ace59a9deda462a6707d1bf8eb4e7ba153e55dd8eb',
         unchanged:
           'what a journal gives out is read back first, and a step whose recorded command says otherwise than the decoded one is skipped: every text that was written is written and read as it was, and one that is refused now was refused when it was read',
+      },
+      {
+        version: "'metakit-journal@2' metakit-journal@2 1",
+        hash: 'eadbc328d0649e81f1bc9574621669b70ee19c3f812e3fb0df36d5a3762db004',
+        unchanged:
+          'what a caller gives a journal is copied once (journalTake.ts): a value that answers the same at every reading is written, run and compared as it was',
       },
     ],
   },

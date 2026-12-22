@@ -9,6 +9,7 @@ import type { HistorySchemaError } from './historyTypes.js'
 import { foldSegment, type Applier } from './journalFold.js'
 import { floorRevision, headRevision } from './journalSegment.js'
 import { JournalStore, readStream } from './journalStore.js'
+import { ownStream } from './journalTake.js'
 import {
   RevisionCompactedError,
   RevisionOutOfRangeError,
@@ -64,7 +65,7 @@ export const replay = <S>(
 > =>
   Effect.gen(function* () {
     const store = yield* JournalStore
-    const log = yield* readStream(store, stream)
+    const log = yield* readStream(store, ownStream(stream))
     const head = headRevision(log)
     const target = numberOf('upTo', options.upTo) ?? head
     if (!Number.isInteger(target) || target < 0 || target > head) {

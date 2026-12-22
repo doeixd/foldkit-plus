@@ -44,7 +44,7 @@ export default [
   each(
     'a log is written unasked',
     'journalCodec',
-    'const log = Result.getOrThrow(heldLog(stream(given.stream.name), given))',
+    'const log = Result.getOrThrow(heldLog(ownStream(given.stream).value, given))',
     'const log = (void heldLog, given)',
   ),
   each(
@@ -134,21 +134,15 @@ export default [
   ),
   each(
     'a stream’s handle is taken at its word',
-    'journalStore',
-    'const named = stream(handle.name)',
-    'const named = (void stream, handle)',
-  ),
-  each(
-    'a new stream’s handle is taken at its word',
-    'journalOps',
-    'const named = streamOf(stream.name)',
-    'const named = (void streamOf, stream)',
+    'journalTake',
+    'new OwnCopy(stream(handle.name))',
+    'new OwnCopy((void stream, handle))',
   ),
   each(
     'an authority’s handle is taken at its word',
-    'journalOps',
-    'authorityOf(authority.name)',
-    '(void authorityOf, authority)',
+    'journalTake',
+    'new OwnCopy(authority(handle.name))',
+    'new OwnCopy((void authority, handle))',
   ),
   each(
     'a migration is not told from another',
@@ -183,8 +177,8 @@ export default [
   each(
     'a migration runs where a pin is missing',
     'journalMigrate',
-    "pinnedAs(head.pins, now, 'Changed', 'Missing')",
-    "pinnedAs(head.pins, now, 'Changed')",
+    "pinnedAs(head.pins, now, 'Changed', 'Gone', 'Missing')",
+    "pinnedAs(head.pins, now, 'Changed', 'Gone')",
   ),
   each(
     'a runner’s own hashes are not read',
@@ -218,9 +212,9 @@ export default [
   ),
   each(
     'a runner is given the list its hashes are checked by',
-    'journalVerify',
-    'prepare(own.value, [...arms], segment.mode)',
-    'prepare(own.value, arms, segment.mode)',
+    'journalRunner',
+    'runner.prepare(machine, [...arms], mode)',
+    'runner.prepare(machine, arms, mode)',
   ),
   each(
     'a version is not asked to be a text',
@@ -248,7 +242,7 @@ export default [
   ),
   each(
     'a budget of another type is reported',
-    'journalVerify',
+    'journalRunner',
     "numberOf('budget.steps', steps)",
     'steps',
   ),
@@ -267,12 +261,16 @@ export default [
     ),
     tests: ['packages/metakit/test/tla-conformance-journal.test.ts'],
   },
-  each(
-    'a segment restore refuses is committed',
-    'journalOps',
-    'Option.match(misshapen(each), {',
-    'Option.match((void misshapen, Option.none<string>()), {',
-  ),
+  {
+    ...each(
+      'a segment restore refuses is committed',
+      'journalOps',
+      'Option.match(misshapen(each), {',
+      'Option.match((void misshapen, Option.none<string>()), {',
+    ),
+    survives:
+      'journalSegment.ts refuses each count itself as it makes a segment, and every other field is built here from checked values, so no operation makes a segment restore refuses. The check holds the two modules to one shape where a field is added.',
+  },
   each(
     'a segment is not refused for its authority',
     'journalCodec',

@@ -44,7 +44,7 @@ import {
   writeStart,
   type WrittenStart,
 } from './journalHead.js'
-import { joinPins, pinsOf, type ForeignIds } from './journalPins.js'
+import { joinPins, pinsOf } from './journalPins.js'
 import {
   make as makeRetention,
   shouldCheckpointOnAppend,
@@ -53,6 +53,7 @@ import {
 } from './journalRetention.js'
 import { begin, extend, follow, headRevision, isCount, lastSegment } from './journalSegment.js'
 import { applyCommit, JournalStore, readStream } from './journalStore.js'
+import { ownAuthority, ownIds, ownStream, type ForeignIds } from './journalTake.js'
 import {
   JournalConflictError,
   JournalFoldError,
@@ -61,9 +62,7 @@ import {
   JournalLogError,
   JournalNotFoundError,
   JournalStoreError,
-  authority as authorityOf,
   numberOf,
-  stream as streamOf,
   type AuthorityId,
   type JournalCommit,
   type JournalLog,
@@ -130,7 +129,7 @@ export const openLog = (stream: StreamId, revision?: number | undefined) =>
   Effect.gen(function* () {
     const expectedRevision = numberOf('expectedRevision', revision)
     const store = yield* JournalStore
-    const log = yield* readStream(store, stream)
+    const log = yield* readStream(store, ownStream(stream))
     const actual = headRevision(log)
     if (expectedRevision !== undefined && expectedRevision !== actual) {
       return yield* new JournalConflictError({
@@ -218,7 +217,8 @@ export const open = <M extends AnyMachine>(
   },
 ) =>
   Effect.gen(function* () {
-    const named = streamOf(stream.name)
+    const { value: named } = ownStream(stream)
+    const identities = ownIds(options?.foreignIdentities)
     const policy = makeRetention(options?.policy)
     const mode = options?.mode ?? 'host'
     yield* Effect.fromResult(getMachineCodecs(machine))
@@ -232,7 +232,7 @@ export const open = <M extends AnyMachine>(
       })
     }
     const written = yield* writeStart(schema, admitted.success)
-    const pins = yield* pinsOf(machine, [], options?.foreignIdentities)
+    const pins = yield* pinsOf(machine, [], identities)
     const segment = yield* made(begin({ mode, pins, start: written.data }))
     rememberHead(segment, schema, written.state)
     const store = yield* JournalStore
@@ -279,6 +279,7 @@ const appendInternal = <M extends AnyMachine>(
 ): Effect.Effect<AppendResult<M>, AppendError, JournalStore> =>
   Effect.gen(function* () {
     const { store, log } = yield* openLog(stream, options?.expectedRevision)
+    const identities = ownIds(options?.foreignIdentities)
     const { segment, schema, state } = yield* readHead(log, machine)
     const given = yield* lent(schema, state)
     const stepped = yield* Effect.fromResult(
@@ -314,7 +315,7 @@ const appendInternal = <M extends AnyMachine>(
       stepped.recording.state,
     )
     const arms = armsOf(entry.command)
-    const pins = yield* pinsOf(machine, arms, options?.foreignIdentities)
+    const pins = yield* pinsOf(machine, arms, identities)
     const joined = yield* joinPins(machine, segment.pins, pins)
 
     // An entry run by another definition than the one this segment pins opens a segment of its own.
@@ -408,8 +409,9 @@ export const install = <M extends AnyMachine>(
   options?: { readonly expectedRevision?: number; readonly foreignIdentities?: ForeignIds },
 ) =>
   Effect.gen(function* () {
-    const { name: vouched } = authorityOf(authority.name)
+    const { name: vouched } = ownAuthority(authority).value
     yield* Effect.fromResult(getMachineCodecs(machine))
+    const identities = ownIds(options?.foreignIdentities)
     const { store, log } = yield* openLog(stream, options?.expectedRevision)
     const { segment, schema, state } = yield* readHead(log, machine)
     const { ast } = schema
@@ -458,7 +460,7 @@ export const install = <M extends AnyMachine>(
 
     const next = yield* followed(segment, schema, yield* writeStart(schema, installed), {
       boundary: { _tag: 'Installed', authority: vouched, writes: stored },
-      pins: yield* pinsOf(machine, [], options?.foreignIdentities),
+      pins: yield* pinsOf(machine, [], identities),
     })
     yield* store.commit(log.stream, log.version, {
       extended: Option.none(),
@@ -476,11 +478,12 @@ export const checkpoint = <M extends AnyMachine>(
   options?: { readonly expectedRevision?: number; readonly foreignIdentities?: ForeignIds },
 ) =>
   Effect.gen(function* () {
+    const identities = ownIds(options?.foreignIdentities)
     const { store, log } = yield* openLog(stream, options?.expectedRevision)
     const { segment, schema, state } = yield* readHead(log, machine)
     const next = yield* followed(segment, schema, yield* writeStart(schema, state), {
       boundary: checkpointBoundary,
-      pins: yield* pinsOf(machine, [], options?.foreignIdentities),
+      pins: yield* pinsOf(machine, [], identities),
     })
     yield* store.commit(log.stream, log.version, {
       extended: Option.none(),

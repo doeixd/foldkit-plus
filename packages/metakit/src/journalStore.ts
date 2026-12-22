@@ -7,11 +7,11 @@
  */
 import { Context, Effect, Layer, Option, Ref } from 'effect'
 import { readLog } from './journalSegment.js'
+import type { Own } from './journalTake.js'
 import {
   JournalConflictError,
   JournalNotFoundError,
   JournalStoreError,
-  stream,
   type JournalCommit,
   type JournalLog,
   type JournalLogError,
@@ -47,17 +47,14 @@ export class JournalStore extends Context.Service<JournalStore, JournalStoreServ
   '@doeixd/metakit/JournalStore',
 ) {}
 
-/** The log `store` holds for the stream `handle` names, read once. A handle is checked and read once too: its type stops no JavaScript caller. */
+/** The log `store` holds for `named`, read once. */
 export const readStream = (
   store: JournalStoreService,
-  handle: StreamId,
+  named: Own<StreamId>,
 ): Effect.Effect<StreamSnapshot, JournalNotFoundError | JournalStoreError | JournalLogError> =>
-  Effect.suspend(() => {
-    const named = stream(handle.name)
-    return Effect.flatMap(store.read(named), snapshot =>
-      Effect.fromResult(readLog(named, snapshot)),
-    )
-  })
+  Effect.flatMap(store.read(named.value), snapshot =>
+    Effect.fromResult(readLog(named.value, snapshot)),
+  )
 
 /** The log `change` makes of `log`: what every store's `commit` keeps. */
 export const applyCommit = (log: JournalLog, change: JournalCommit): JournalLog => {

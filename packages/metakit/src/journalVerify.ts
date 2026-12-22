@@ -5,25 +5,23 @@
  */
 import { Effect, Match, Option, Result, SchemaAST } from 'effect'
 import type { Hashable } from './hash.js'
-import { resolveBudget } from './historyBudget.js'
 import { decodeRecordedEntry } from './historyEntryDecode.js'
 import { entryEncoders } from './historyEntryEncode.js'
 import { runner as referenceRunner } from './historyRunner.js'
 import {
   Foreign,
+  RunFailed,
   type AnyMachine,
   type DecodeOptions,
   type Difference,
   type HistoryDecodeError,
   type Outcome,
-  type Prepared,
   type Runner,
   type SentCommand,
-  type StateOf,
   type TagOf,
   type VerifyBudget,
 } from './historyTypes.js'
-import { equalWhyWire, stopWhyWire } from './historyWire.js'
+import { equalWhyWire } from './historyWire.js'
 import { chosen } from './journalChoose.js'
 import { restore } from './journalCodec.js'
 import { linkFailure, startFailure } from './journalCompact.js'
@@ -36,7 +34,7 @@ import {
   secretsAbsent,
   stateDifference,
 } from './journalHead.js'
-import { compareHash, pinsOf, type ForeignIds } from './journalPins.js'
+import { compareHash, pinsOf } from './journalPins.js'
 import type {
   GivenStart,
   JournalVerifyReport,
@@ -44,8 +42,10 @@ import type {
   SegmentVerifyReport,
 } from './journalReport.js'
 import { routeOf } from './journalRoute.js'
+import { ownBudget, ownRunner, type OwnPrepared } from './journalRunner.js'
 import { fromLog } from './journalSegment.js'
 import { JournalStore, readStream } from './journalStore.js'
+import { noIds, ownIds, ownList, ownStream } from './journalTake.js'
 import {
   numberOf,
   type BoundaryFailure,
@@ -98,42 +98,33 @@ const verifyLog = <R = never>(
 ): Effect.Effect<JournalVerifyReport, never, R> =>
   Effect.gen(function* () {
     // cast: the reference runner needs no services
-    const runner = (options.runner ?? referenceRunner) as Runner<R>
-    const machines = [machine, ...(options.earlier ?? [])]
+    const { fidelity, prepare } = ownRunner((options.runner ?? referenceRunner) as Runner<R>)
+    const machines = [machine, ...ownList('earlier', options.earlier).value]
+    // Read before any machine is chosen, so every segment is held to the same ones.
     const identities = Option.match(yield* Effect.serviceOption(Foreign), {
-      onNone: (): ForeignIds => ({}),
-      onSome: service => service.identities,
+      onNone: () => noIds,
+      onSome: service => ownIds(service.identities),
     })
-    const { fidelity } = runner
-    if (fidelity !== 'full' && fidelity !== 'state-only') {
-      throw new Error("[metakit/journal] a runner's fidelity must be 'full' or 'state-only'")
-    }
-    const { steps, evaluations } = options.budget
-    const { budget, invalid, exceeded } = resolveBudget({
-      steps: numberOf('budget.steps', steps),
-      evaluations: numberOf('budget.evaluations', evaluations),
-    })
+    const { budget, invalid, exceeded } = ownBudget(options.budget)
     let stepsUsed = 0
 
     /** Runs entry `at` again from `before`; none where the runner agrees with `after`, or was not asked. */
     const compareEntry = (
       own: AnyMachine,
-      prepared: Prepared<AnyMachine, R>,
+      prepared: OwnPrepared<R>,
       segment: JournalSegment,
       at: number,
       before: unknown,
       after: unknown,
       tally: Tally,
     ): Effect.Effect<
-      Option.Option<readonly [SegmentRun, Option.Option<SentCommand<AnyMachine>>]>,
+      Option.Option<readonly [SegmentRun, Option.Option<StructuralRoute>]>,
       never,
       R
     > =>
       Effect.gen(function* () {
-        const stop = (
-          run: SegmentRun,
-          ran: Option.Option<SentCommand<AnyMachine>> = Option.none(),
-        ) => Option.some([run, ran] as const)
+        const stop = (run: SegmentRun, route: Option.Option<StructuralRoute> = Option.none()) =>
+          Option.some([run, route] as const)
         const raw = segment.entries[at]!
         if (raw.command._tag === 'Rejected') {
           tally.skipped.rejected++
@@ -151,8 +142,10 @@ const verifyLog = <R = never>(
         const [decoded, { encodeEmittedList, encodeSent }] = taken.value
         // cast: narrowed above, through the tuple
         const command = decoded.command as SentCommand<AnyMachine>
+        // Read before the runner has the command, which may be another afterwards.
+        const { arm: name } = command
         // cast: the decoder found the arm in `own`
-        const arm = own.transitions[command.arm] as Transition<unknown, unknown, unknown, unknown>
+        const arm = own.transitions[name] as Transition<unknown, unknown, unknown, unknown>
         if (takesSecret(arm)) {
           // A secret is written as a marker and read as absent, so what was read writes another text
           // than the log holds. Without its secret, the step is another step than the one that ran.
@@ -166,54 +159,62 @@ const verifyLog = <R = never>(
         stepsUsed++
         // cast: a sent entry decodes to no refusal from before its step
         const outcome = decoded.outcome as Outcome<AnyMachine>
+        // The command that was run may be another by now, so its place is that of the one recorded.
         const differ = (...fields: ReadonlyArray<Difference>) =>
-          stop(differs(at, ...fields), Option.some(command))
+          Effect.map(Effect.option(decodeRecordedEntry(own, segment.mode, raw, at)), again =>
+            stop(
+              differs(at, ...fields),
+              Option.flatMap(again, recorded =>
+                Match.valueTags(recorded.command, {
+                  Sent: sent => Option.some(routeOf(own, sent)),
+                  Rejected: () => Option.none(),
+                }),
+              ),
+            ),
+          )
         // cast: a machine's state Schema decodes its state
         const schema = own.stateSchema as StateSchema<unknown>
         const given = yield* Effect.option(lent(schema, before))
         if (Option.isNone(given)) {
           return stop({ _tag: 'NotDecodable', entry: at, reason: 'invalid-state', at: [] })
         }
-        // cast: `before` was admitted under the state Schema `own` has
-        const step = prepared.step(given.value as StateOf<AnyMachine>, command)
-        const stepped = yield* Effect.result(step)
+        const stepped = yield* Effect.result(prepared.step(given.value, command))
         if (Result.isFailure(stepped)) {
           return stop({ _tag: 'Failed', entry: at, reason: stepped.failure.reason })
         }
         const answer = stepped.success
-        if (answer._tag !== outcome._tag) {
-          return differ({ _tag: 'OutcomeKind', expected: outcome._tag, actual: answer._tag })
-        }
-        const { ast } = own.stateSchema
-        if (answer._tag === 'Refused' && outcome._tag === 'Refused') {
-          const actual = stopWhyWire(answer.why, ast)
-          if (fidelity === 'full' && !equalWhyWire(outcome.why, actual)) {
-            return differ({ _tag: 'Refusal', expected: outcome.why, actual })
+        const anotherKind = () =>
+          differ({ _tag: 'OutcomeKind', expected: outcome._tag, actual: answer._tag })
+        if (answer._tag === 'Refused') {
+          if (outcome._tag !== 'Refused') return yield* anotherKind()
+          if (fidelity === 'full' && !equalWhyWire(outcome.why, answer.why)) {
+            return yield* differ({ _tag: 'Refusal', expected: outcome.why, actual: answer.why })
           }
-          tally.refused[actual._tag] = (tally.refused[actual._tag] ?? 0) + 1
+          tally.refused[answer.why._tag] = (tally.refused[answer.why._tag] ?? 0) + 1
+          tally.compared++
+          return Option.none()
         }
-        if (answer._tag === 'Admitted' && outcome._tag === 'Admitted') {
-          const next = yield* Effect.option(secretsAbsent<unknown>(answer.next, ast, []))
-          const parted = Option.isNone(next)
-            ? Option.none()
-            : Option.flatten(yield* Effect.option(stateDifference(schema, after, next.value)))
-          const places = Option.getOrElse(parted, () => [[]])
-          if (places.length > 0) {
-            return differ(...places.map(place => ({ _tag: 'State' as const, place })))
-          }
-          if (fidelity === 'full') {
-            const stored = Match.valueTags(raw.outcome, {
-              Refused: () => [],
-              Admitted: ({ emitted }) => emitted,
-            })
-            const ran = yield* Effect.option(
-              encodeEmittedList(Option.some(command.arm), answer.emitted, at),
-            )
-            const index = Option.isNone(ran) ? 0 : firstParted(stored, ran.value)
-            if (index !== -1) return differ({ _tag: 'Emitted', index })
-          }
-          tally.admitted++
+        if (outcome._tag !== 'Admitted') return yield* anotherKind()
+        const next = Option.isNone(answer.next)
+          ? answer.next
+          : yield* Effect.option(secretsAbsent(answer.next.value, own.stateSchema.ast, []))
+        const parted = Option.isNone(next)
+          ? Option.none()
+          : Option.flatten(yield* Effect.option(stateDifference(schema, after, next.value)))
+        const places = Option.getOrElse(parted, () => [[]])
+        if (places.length > 0) {
+          return yield* differ(...places.map(place => ({ _tag: 'State' as const, place })))
         }
+        if (fidelity === 'full') {
+          const stored = Match.valueTags(raw.outcome, {
+            Refused: () => [],
+            Admitted: ({ emitted }) => emitted,
+          })
+          const ran = yield* Effect.option(encodeEmittedList(Option.some(name), answer.emitted, at))
+          const index = Option.isNone(ran) ? 0 : firstParted(stored, ran.value)
+          if (index !== -1) return yield* differ({ _tag: 'Emitted', index })
+        }
+        tally.admitted++
         tally.compared++
         return Option.none()
       })
@@ -278,17 +279,20 @@ const verifyLog = <R = never>(
           }
         }
 
-        let prepared: Option.Option<Prepared<AnyMachine, R>> = Option.none()
+        let prepared: Option.Option<OwnPrepared<R>> = Option.none()
         if (Option.isSome(own) && Option.isNone(stopped)) {
           // cast: each is an arm of the machine's own; a runner looks them up by name
           const arms = Object.keys(segment.pins.arms).filter(arm =>
             hasOwn(own.value.transitions, arm),
           ) as ReadonlyArray<TagOf<AnyMachine>>
-          const ready = yield* Effect.result(runner.prepare(own.value, [...arms], segment.mode))
+          const ready = yield* Effect.result(prepare(own.value, arms, segment.mode))
           if (Result.isFailure(ready)) {
-            const { pass, parts, target } = ready.failure
-            const refusal = { kind: pass.id, id: parts[0].at[0] ?? target }
-            stopped = Option.some({ _tag: 'Unsupported', refusal })
+            const { failure } = ready
+            stopped = Option.some(
+              failure instanceof RunFailed
+                ? { _tag: 'Failed', entry: 0, reason: failure.reason }
+                : failure,
+            )
           } else {
             const others = yield* preparedFromOthers(own.value, arms, ready.success)
             if (others.length > 0) stopped = Option.some({ _tag: 'OtherDefinitions', arms: others })
@@ -332,7 +336,7 @@ const verifyLog = <R = never>(
             if (Option.isSome(found)) {
               const [run, ran] = found.value
               stopped = Option.some(run)
-              route = Option.map(ran, command => routeOf(own.value, command))
+              route = ran
             }
           }
         }
@@ -371,9 +375,9 @@ const verifyLog = <R = never>(
 const preparedFromOthers = <R>(
   machine: AnyMachine,
   arms: ReadonlyArray<TagOf<AnyMachine>>,
-  { hashes }: Prepared<AnyMachine, R>,
+  { hashes }: OwnPrepared<R>,
 ): Effect.Effect<ReadonlyArray<string>> =>
-  Effect.option(pinsOf(machine, arms, undefined)).pipe(
+  Effect.option(pinsOf(machine, arms, noIds)).pipe(
     Effect.map(now =>
       arms.filter(arm => {
         const own = Option.flatMap(now, pins =>
@@ -412,7 +416,7 @@ export const verify = <R = never>(
 > =>
   Effect.gen(function* () {
     const store = yield* JournalStore
-    const log = yield* readStream(store, stream)
+    const log = yield* readStream(store, ownStream(stream))
     const fromSegment = numberOf('fromSegment', options.fromSegment)
     const segments =
       fromSegment === undefined

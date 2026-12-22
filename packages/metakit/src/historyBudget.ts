@@ -353,6 +353,13 @@ const cloneCoreLit = (
 /** Single-read snapshot of a core-only expression for `encodeExprCore` (H1). */
 export const snapshotCoreExpr = makeSnapshotExpr(cloneCoreLit, { coreOnly: true })
 
+/** The length of `list`, read once; one that is no count is refused, since a loop to it would drop what the list holds. */
+export const lengthOf = (list: ReadonlyArray<unknown>): number => {
+  const { length } = list
+  if (!Number.isSafeInteger(length) || length < 0) throw new Error('an array has no length')
+  return length
+}
+
 /**
  * Read-once, bounded, cycle-safe snapshot of schema-directed runtime payloads
  * (`start`, `Sent.input`, `Sent.supplied`, `emitted`, `write.value`), refusing
@@ -382,7 +389,7 @@ export const snapshotPayloadOnce = (
       if (Object.getPrototypeOf(value) !== Array.prototype) {
         throw new Error('non-plain array is not allowed')
       }
-      const len = value.length
+      const len = lengthOf(value)
       const out: Array<unknown> = []
       for (let i = 0; i < len; i++) {
         const desc = Object.getOwnPropertyDescriptor(value, i)

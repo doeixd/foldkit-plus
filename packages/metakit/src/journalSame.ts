@@ -61,10 +61,21 @@ const entries = (a: object, b: object, depth: number): Place | undefined => {
   return undefined
 }
 
-const properties = (a: object, b: object, depth: number): Place | undefined => {
-  const keys = ownKeys(a)
-  if (ownKeys(b).length !== keys.length) {
-    const only = ownKeys(b).find(key => !hasOwn(a, key)) ?? keys.find(key => !hasOwn(b, key))
+/** What a decimal holds its number in: two of one number may hold it by another scale. */
+const DECIMAL: ReadonlyArray<PropertyKey> = ['value', 'scale', 'normalized']
+
+/** The first property of their own, but for `compared`, that is not alike. */
+const properties = (
+  a: object,
+  b: object,
+  depth: number,
+  compared: ReadonlyArray<PropertyKey> = [],
+): Place | undefined => {
+  const rest = (value: object) => ownKeys(value).filter(key => !compared.includes(key))
+  const keys = rest(a)
+  const others = rest(b)
+  if (others.length !== keys.length) {
+    const only = others.find(key => !hasOwn(a, key)) ?? keys.find(key => !hasOwn(b, key))
     return only === undefined ? HERE : [String(only)]
   }
   for (const key of keys) {
@@ -74,7 +85,8 @@ const properties = (a: object, b: object, depth: number): Place | undefined => {
       left === undefined ||
       right === undefined ||
       !hasOwn(left, 'value') ||
-      !hasOwn(right, 'value')
+      !hasOwn(right, 'value') ||
+      left.enumerable !== right.enumerable
     ) {
       return [String(key)]
     }
@@ -111,16 +123,25 @@ const objects = (a: object, b: object, depth: number): Place | undefined => {
   if (isPlain(proto) && isPlain(other)) return properties(a, b, depth)
   if (proto !== other) return HERE
   if (proto === arrayProto) return isArray(a) && isArray(b) ? properties(a, b, depth) : HERE
-  if (proto === setProto) return lists(setItems(a), setItems(b), depth)
-  if (proto === mapProto) return entries(a, b, depth)
+  // What a built-in holds is in no property of its own: one it has was given to it, and is compared too.
+  if (proto === setProto) {
+    return lists(setItems(a), setItems(b), depth) ?? properties(a, b, depth)
+  }
+  if (proto === mapProto) return entries(a, b, depth) ?? properties(a, b, depth)
   if (isEffectOption(a) && isEffectOption(b)) {
-    if (Option.isNone(a) || Option.isNone(b)) return a._tag === b._tag ? undefined : HERE
-    return differs(a.value, b.value, depth)
+    if (a._tag !== b._tag) return HERE
+    const found =
+      Option.isSome(a) && Option.isSome(b) ? differs(a.value, b.value, depth) : undefined
+    return found ?? properties(a, b, depth)
   }
   const time = dateTime(a)
-  if (time !== undefined) return same(time, dateTime(b)) ? undefined : HERE
-  if (isEffectDecimal(a)) return Equal.equals(a, b) ? undefined : HERE
-  if (a instanceof URL) return b instanceof URL && a.href === b.href ? undefined : HERE
+  if (time !== undefined) return same(time, dateTime(b)) ? properties(a, b, depth) : HERE
+  if (isEffectDecimal(a)) {
+    return isEffectDecimal(b) && Equal.equals(a, b) ? properties(a, b, depth, DECIMAL) : HERE
+  }
+  if (a instanceof URL) {
+    return b instanceof URL && a.href === b.href ? properties(a, b, depth) : HERE
+  }
   // What these hold is in no property a reader could be shown.
   if (isEffectRedacted(a) || ArrayBuffer.isView(a) || regExpText(a) !== undefined) return HERE
   return properties(a, b, depth)

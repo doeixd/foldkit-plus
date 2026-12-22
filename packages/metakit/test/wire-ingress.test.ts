@@ -324,6 +324,7 @@ const INSIDE: Readonly<Record<string, string>> = {
   'historyWitness.ts': 'path keys it wrote itself',
   'journalCodec.ts': "a journal's text, bounded as historyCodec.ts bounds it",
   'journalPending.ts': "a journal's text, bounded as historyCodec.ts bounds it",
+  'journalRunner.ts': "a runner's reason, from a copy made once, its depth bounded",
   'keptDistinct.ts': 'keys it wrote itself',
   'keyedTerms.ts': 'keys it wrote itself',
   'machineStart.ts': 'a copy the machine made of a state',

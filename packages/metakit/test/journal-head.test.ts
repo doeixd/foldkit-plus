@@ -21,6 +21,7 @@ import { observedPlanOf } from '../src/transitionObservePlan.js'
 import { logData } from '../src/journalData.js'
 import { headOf } from '../src/journalHead.js'
 import { sameLive } from '../src/journalSame.js'
+import { settled } from '../src/stateCopyMarks.js'
 import { textStore } from './support/journalTextStore.js'
 
 const budget = { steps: 200, evaluations: 200 }
@@ -594,6 +595,66 @@ describe('what is read back before it is committed', () => {
     }
     expect(seen.size).toBe(4)
     // Twelve walks, each asked again for every revision.
+  }, 60_000)
+
+  it('remembers, over generated walks, the state the log gives where nothing can change it', async () => {
+    const LIMITS = { maxBytes: 4_000_000, maxDepth: 64 }
+    const Plain = Schema.Struct({
+      n: Schema.Int,
+      name: Schema.String,
+      list: Schema.Array(Schema.Struct({ id: Schema.String, n: Schema.Int })),
+      maybe: Schema.optionalKey(Schema.Boolean),
+    })
+    const PlainMachine = Machine.make({
+      state: Plain,
+      transitions: {
+        Replace: Transition.make({
+          state: Plain,
+          input: Plain,
+          apply: ({ state, input }) => [
+            Transition.set(state.n, input.n),
+            Transition.set(state.name, input.name),
+            Transition.set(state.list, input.list),
+            Transition.set(state.maybe, input.maybe),
+          ],
+        }),
+      },
+    })
+    for (let seed = 1; seed <= 12; seed++) {
+      let held = seed
+      const pick = (below: number) => {
+        held = (Math.imul(held, 1_103_515_245) + 12_345) >>> 1
+        return (held >>> 8) % below
+      }
+      const some = (): typeof Plain.Type => ({
+        n: pick(1_000),
+        name: `n${pick(9)}`,
+        list: ['3', '1', '2'].filter(() => pick(2) === 0).map(id => ({ id, n: pick(9) })),
+        ...(pick(2) === 0 ? {} : { maybe: pick(2) === 0 }),
+      })
+      const s = Journal.stream(`plain-${seed}`)
+      await inMemory(
+        Effect.gen(function* () {
+          yield* Journal.open(s, PlainMachine, some())
+          for (let step = 0; step < 12; step++) {
+            const kind = ['replace', 'replace', 'install', 'checkpoint'][pick(4)]!
+            if (kind === 'checkpoint') yield* Journal.checkpoint(s, PlainMachine)
+            else if (kind === 'install') {
+              yield* Journal.install(s, PlainMachine, Journal.authority('ops'), [
+                { kind: 'path', path: ['n'], value: pick(1_000) },
+              ])
+            } else yield* Journal.append(s, PlainMachine, { _tag: 'Replace', input: some() })
+            const log = yield* readLog(s)
+            const fresh = yield* Journal.restore(Journal.encode(log), LIMITS)
+            const remembered = yield* headOf(log.segments.at(-1)!, Plain)
+            expect(settled(remembered)).toBe(true)
+            // A restored segment is another object, so its head is worked out from what it holds.
+            const folded = yield* headOf(fresh.segments.at(-1)!, Plain)
+            expect(remembered, `${seed}.${step} ${kind}`).toEqual(folded)
+          }
+        }),
+      )
+    }
   }, 60_000)
 
   it('gives a state of its own each time, where a caller can change it', async () => {

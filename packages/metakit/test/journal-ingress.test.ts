@@ -70,7 +70,6 @@ const watch = (swap?: { readonly at: string; readonly by: unknown }): Watch => {
     if (typeof key === 'symbol' || !Object.hasOwn(target, key)) return
     // Code is called, not checked and then used.
     if (typeof Reflect.get(target, key) === 'function') return
-    if (Array.isArray(target) && key === 'length') return
     reads.set(`${at}.${String(key)}`, (reads.get(`${at}.${String(key)}`) ?? 0) + 1)
   }
   const held = (value: unknown, at: string): unknown => {
@@ -285,11 +284,36 @@ const storeGives: Run = give =>
     }),
   )
 
+/** So is what a runner of someone else's answers. */
+const runnerGives: Run = give =>
+  Effect.gen(function* () {
+    const s = Journal.stream('one')
+    yield* Journal.open(s, Counter, { count: 0 })
+    yield* Journal.append(s, Counter, add)
+    return yield* Journal.verify(s, Counter, {
+      budget,
+      runner: {
+        ...referenceRunner,
+        prepare: (machine, arms, mode) =>
+          Effect.map(referenceRunner.prepare(machine, arms, mode), prepared => ({
+            hashes: prepared.hashes,
+            step: (...sent: Parameters<typeof prepared.step>) =>
+              Effect.map(
+                prepared.step(...sent),
+                // cast: what a runner of any machine gives, read by whoever holds it
+                answer => give('answer', answer) as never,
+              ),
+          })),
+      },
+    })
+  })
+
 const cases: ReadonlyArray<readonly [string, Run]> = [
   ...Object.entries(CASES).flatMap(([name, run]) =>
     typeof run === 'string' ? [] : [[name, run] as const],
   ),
   ['a store’s read', storeGives],
+  ['a runner’s answers', runnerGives],
 ]
 
 const exitOf = (run: Run, give: Give) =>

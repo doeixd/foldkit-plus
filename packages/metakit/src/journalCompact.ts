@@ -17,6 +17,7 @@ import {
 } from './journalHead.js'
 import { computeRetentionFloor } from './journalRetention.js'
 import { floorRevision, fromLog, headRevision, isCount } from './journalSegment.js'
+import { ownList } from './journalTake.js'
 import {
   JournalContinuityError,
   type BoundaryFailure,
@@ -159,7 +160,7 @@ export const planCompaction = <S>(
       Effect.fail(new JournalContinuityError({ stream: log.stream.name, segmentIndex, reason }))
 
     const schemas = new Map<string, StateSchema<unknown>>()
-    for (const each of [schema, ...(options?.earlier ?? [])]) {
+    for (const each of [schema, ...ownList('earlier', options?.earlier).value]) {
       const hash = yield* Effect.option(schemaHash(each))
       if (Option.isSome(hash)) schemas.set(hash.value, each)
     }

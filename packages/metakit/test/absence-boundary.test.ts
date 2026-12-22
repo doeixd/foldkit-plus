@@ -197,6 +197,12 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   'journalSame.ts': {
     isEffectOption: heldValue(2, 'compares two held Option values by tag and contents'),
   },
+  'journalTake.ts': {
+    isEffectOption: heldValue(
+      1,
+      'refuses an identity of a log that is no `Option` before it reads one, when a caller gives a log',
+    ),
+  },
   'heldOption.ts': {
     isEffectOption: heldValue(
       1,

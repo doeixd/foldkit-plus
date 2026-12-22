@@ -1,0 +1,77 @@
+/**
+ * The one way in for the records and lists a caller gives the journal: a
+ * handle, the identities of foreign operations, a list. Each is read once
+ * into an `Own`, which this module alone makes, and what works with one takes
+ * no other, so a second read of what the caller holds does not compile. The
+ * types of these stop no JavaScript caller: a value of another shape is
+ * refused here, by an error that does not hold it.
+ *
+ * What else comes in has its own reader: a state is copied by its Schema's
+ * check (`admit`), a message by the recorder, a log by `readLog`, a runner by
+ * `ownRunner`.
+ */
+import { Option } from 'effect'
+import { isEffectOption } from './effectValue.js'
+import { lengthOf } from './historyBudget.js'
+import { authority, stream, type AuthorityId, type StreamId } from './journalTypes.js'
+import { isArray, put } from './platform.js'
+
+/** The stable identities of the foreign operations a caller supplies, by `id@version`. */
+export type ForeignIds = Readonly<Record<string, Option.Option<string>>>
+
+class OwnCopy<out A> {
+  readonly #copy: A
+  constructor(copy: A) {
+    this.#copy = copy
+  }
+  get value(): A {
+    return this.#copy
+  }
+}
+
+/** A copy of what a caller gave, read once. */
+export type Own<A> = OwnCopy<A>
+
+/** The stream a handle names. */
+export const ownStream = (handle: StreamId): Own<StreamId> => new OwnCopy(stream(handle.name))
+
+/** The authority a handle names. */
+export const ownAuthority = (handle: AuthorityId): Own<AuthorityId> =>
+  new OwnCopy(authority(handle.name))
+
+/** The list `given` as `name`, by its length and by index: no method of its own is called. */
+export const ownList = <A>(
+  name: string,
+  given: ReadonlyArray<A> | undefined,
+): Own<ReadonlyArray<A>> => {
+  if (given === undefined) return new OwnCopy([])
+  if (!isArray(given)) throw new Error(`[metakit/journal] ${name} must be an array`)
+  const length = lengthOf(given)
+  const held: Array<A> = []
+  for (let i = 0; i < length; i++) held.push(given[i]!)
+  return new OwnCopy(held)
+}
+
+/** An optional text, by an `Option` that is asked once. */
+export const ownOption = (given: unknown): Option.Option<string> => {
+  if (!isEffectOption(given)) throw new Error('[metakit/journal] an identity must be an Option')
+  if (Option.isNone(given)) return Option.none()
+  const { value } = given
+  if (typeof value !== 'string') throw new Error('[metakit/journal] an identity must be a text')
+  return Option.some(value)
+}
+
+/** The identity of each foreign operation, by its `id@version`. */
+export const ownIds = (given: ForeignIds | undefined): Own<ForeignIds> => {
+  const held: Record<string, Option.Option<string>> = {}
+  if (given === undefined) return new OwnCopy(held)
+  if (typeof given !== 'object' || given === null) {
+    throw new Error('[metakit/journal] foreign identities must be an object')
+  }
+  // Every name it has of its own, listed or not, since each was one a reader found.
+  for (const name of Object.getOwnPropertyNames(given)) put(held, name, ownOption(given[name]))
+  return new OwnCopy(held)
+}
+
+/** No identities, for an answer that is asked of none. */
+export const noIds: Own<ForeignIds> = /* @__PURE__ */ ownIds(undefined)

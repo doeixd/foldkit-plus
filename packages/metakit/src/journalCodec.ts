@@ -8,6 +8,7 @@ import { HistoryDecodeError, type DecodeOptions } from './historyTypes.js'
 import type { LogData } from './journalData.js'
 import { make as makeRetention, RetentionPolicySchema } from './journalRetention.js'
 import { heldLog, isCount, placeFailures, restore as restoreSegment } from './journalSegment.js'
+import { ownStream } from './journalTake.js'
 import {
   stream,
   numberOf,
@@ -100,7 +101,7 @@ const refuse = (phase: HistoryDecodeError['phase'], detail: string) =>
  * a log no store could have given.
  */
 export const encode = (given: JournalLog, options?: { readonly space?: number }): string => {
-  const log = Result.getOrThrow(heldLog(stream(given.stream.name), given))
+  const log = Result.getOrThrow(heldLog(ownStream(given.stream).value, given))
   return JSON.stringify(
     {
       format: JOURNAL_FORMAT,

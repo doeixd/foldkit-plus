@@ -2,8 +2,9 @@
 import { Effect, Match, Option } from 'effect'
 import type { AnyMachine } from './historyTypes.js'
 import type { StateSchema } from './journalFold.js'
-import { pinnedAs, pinsOf, type ForeignIds } from './journalPins.js'
+import { pinnedAs, pinsOf } from './journalPins.js'
 import { fromLog } from './journalSegment.js'
+import type { ForeignIds, Own } from './journalTake.js'
 import type { JournalSegment } from './journalTypes.js'
 import { hasOwn } from './platform.js'
 
@@ -49,7 +50,7 @@ const namedArms = (segment: JournalSegment): ReadonlyArray<string> => {
 export const chosen = (
   segment: JournalSegment,
   machines: ReadonlyArray<AnyMachine>,
-  identities: ForeignIds,
+  identities: Own<ForeignIds>,
 ): Effect.Effect<Choice> =>
   Effect.gen(function* () {
     const pinnedArms = Object.keys(segment.pins.arms)
@@ -58,7 +59,7 @@ export const chosen = (
     for (const machine of machines) {
       const hashed = yield* Effect.option(pinsOf(machine, pinnedArms, identities))
       if (Option.isNone(hashed) || hashed.value.stateSchema !== segment.pins.stateSchema) continue
-      const changed = pinnedAs(segment.pins, hashed.value, 'Changed')
+      const changed = pinnedAs(segment.pins, hashed.value, 'Changed', 'Gone')
       const gone = named.filter(arm => !hasOwn(machine.transitions, arm))
       const unknown = pinnedAs(segment.pins, hashed.value, 'Unknown', 'Missing')
       const arms = [...new Set([...changed.arms, ...gone])]
