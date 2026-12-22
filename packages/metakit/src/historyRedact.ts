@@ -26,6 +26,7 @@ import { isHeldList } from './pathStore.js'
 import { create, protoOf } from './platform.js'
 import { isRedactedMarker } from './redactedMarker.js'
 import { classFields, mapOf, redactedInner, representationOf } from './wholeCheckForms.js'
+import { hidingSecrets } from './historySecretsWritten.js'
 import { HistorySchemaError } from './historyTypes.js'
 import { type RecursAst, withContextAndChecks } from './historyBudget.js'
 import {
@@ -396,12 +397,18 @@ interface RewriteMemos {
   readonly strict: Map<SchemaAST.AST, SchemaAST.AST>
 }
 
+/**
+ * The type side of `given` with a codec of ours at each secret. A node that kept
+ * an encoding would be written by it, and by no codec put on the node: a row's
+ * Schema, which a keyed list holds as it was declared, has them below it.
+ */
 const rewriteAst = (
-  ast: SchemaAST.AST,
+  given: SchemaAST.AST,
   memos: RewriteMemos = { compat: new Map(), strict: new Map() },
   allowMarkers = false,
   inStringUnion = false,
 ): SchemaAST.AST => {
+  const ast = SchemaAST.toType(given)
   const memo = inStringUnion ? memos.strict : memos.compat
   const known = memo.get(ast)
   if (known !== undefined) return known
@@ -525,6 +532,9 @@ const rewriteAst = (
   return ast
 }
 
+const codecOf = (rewritten: SchemaAST.AST): Schema.Codec<unknown, unknown> =>
+  hidingSecrets(Schema.toCodecJson(Schema.make<Schema.Codec<unknown>>(rewritten)))
+
 const writeValueCodecCache = new WeakMap<SchemaAST.AST, Schema.Codec<unknown, unknown>>()
 
 /** Build the rewritten JSON codec for a validated state sub-AST (accepts `REDACTED_MARKER` on encode for observed writes). */
@@ -532,11 +542,7 @@ export const buildWriteValueCodec = (ast: SchemaAST.AST): Schema.Codec<unknown, 
   const typeAst = SchemaAST.toType(ast)
   const cached = writeValueCodecCache.get(typeAst)
   if (cached !== undefined) return cached
-  const rewritten = rewriteAst(typeAst, { compat: new Map(), strict: new Map() }, true, false)
-  const codec = Schema.toCodecJson(Schema.make<Schema.Codec<unknown>>(rewritten)) as Schema.Codec<
-    unknown,
-    unknown
-  >
+  const codec = codecOf(rewriteAst(typeAst, { compat: new Map(), strict: new Map() }, true, false))
   writeValueCodecCache.set(typeAst, codec)
   return codec
 }
@@ -548,7 +554,5 @@ export const buildHistoryValueCodec = (
 ): Result.Result<Schema.Codec<unknown, unknown>, HistorySchemaError> => {
   const validated = validateAst(schema.ast, rootName === '' ? [] : [rootName], false, new Set())
   if (Result.isFailure(validated)) return Result.fail(validated.failure)
-  const rewritten = rewriteAst(SchemaAST.toType(schema.ast))
-  const baseCodec = Schema.toCodecJson(Schema.make<Schema.Codec<unknown>>(rewritten))
-  return Result.succeed(baseCodec as Schema.Codec<unknown, unknown>)
+  return Result.succeed(codecOf(rewriteAst(schema.ast)))
 }

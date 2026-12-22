@@ -858,6 +858,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'what is one of Effect`s own values is asked of `effectValue.ts`, which answers as Effect does for every value Effect made. Only the answer for a record that spells Effect`s key moves, and every key that holds this version holds the evaluation version too (`proofKey`, `Target.identity`), which this commit raises',
       },
+      {
+        version: '+prove@10 1',
+        hash: '817282e4e539a09ff7e7fc0e523130d11a9a8e0bc1eef64dba4ebf7b9101a9b0',
+        unchanged:
+          "a keyed list's row is written by its type side at every depth, so inside a keyed list in a keyed list a secret is written as its marker where it was in the clear, a value decoded from another form by its own value, and a number that is not finite as its token; an older text of the first two is refused; every other text is as it was",
+      },
     ],
   },
   {
@@ -2481,6 +2487,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '09d5f532b94326b1c2a91b068937c3073d803fbef32ee83574d924f43dc21e2a',
         unchanged:
           'what is one of Effect`s own values is asked of `effectValue.ts`, which answers as Effect does for every value Effect made. A state holding a record that spells Effect`s key could not be encoded before, so no stored history and no kept run holds one',
+      },
+      {
+        version: 'metakit-history@1 metakit/history@1 1',
+        hash: 'cd91b737984bb2a57712f4c1b41d92838bb39d878ce873d4ce638a984558da99',
+        unchanged:
+          "a keyed list's row is written by its type side at every depth, so inside a keyed list in a keyed list a secret is written as its marker where it was in the clear, a value decoded from another form by its own value, and a number that is not finite as its token; an older text of the first two is refused; every other text is as it was",
       },
     ],
   },

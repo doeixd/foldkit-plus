@@ -316,6 +316,7 @@ const INSIDE: Readonly<Record<string, string>> = {
   'historyEntryDecode.ts': 'what historyCodec.ts and journalCodec.ts have parsed',
   'historyRecord.ts': 'a state this copy recorded',
   'historySchema.ts': 'names a decoder in its documentation alone',
+  'historySecretsWritten.ts': 'what historyCodec.ts and historyRunner.ts have taken',
   'historyValueCodec.ts': 'what historyCodec.ts and historyRunner.ts have taken',
   'historyWitness.ts': 'path keys it wrote itself',
   'journalCodec.ts': "a journal's text, bounded as historyCodec.ts bounds it",

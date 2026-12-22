@@ -5,7 +5,7 @@
  * It reaches no evaluator and no transition step, so a page that only replays a
  * journal can read one (`journalReplay.ts`).
  */
-import { Effect, Result, Schema, SchemaAST, SchemaGetter, SchemaIssue } from 'effect'
+import { Effect, Option, Result, Schema, SchemaAST, SchemaGetter, SchemaIssue } from 'effect'
 import { matchingKeyedBranches, rowKeyMatchesBranch, writeValueAst } from './historyFlow.js'
 import {
   buildHistoryValueCodec,
@@ -14,6 +14,7 @@ import {
   unescapeWireValue,
 } from './historyRedact.js'
 import { wholeCheckAstFor } from './historyRedactedMarkers.js'
+import { notHiddenIn } from './historySecretsWritten.js'
 import { HistoryDecodeError, HistorySchemaError } from './historyTypes.js'
 import { isRedactedAst } from './redactedFlow.js'
 import { isRedactedMarker, REDACTED_MARKER } from './redactedMarker.js'
@@ -62,9 +63,11 @@ export const withEscapes = (
           return Effect.succeed(
             escapeWireValue(encodeBase(checked.success, { onExcessProperty: 'error' }), rawAst),
           )
-        } catch {
+        } catch (error) {
           return Effect.fail(
-            new SchemaIssue.InvalidValue({ message: 'value does not match schema' }),
+            new SchemaIssue.InvalidValue({
+              message: Option.getOrElse(notHiddenIn(error), () => 'value does not match schema'),
+            }),
           )
         }
       }),

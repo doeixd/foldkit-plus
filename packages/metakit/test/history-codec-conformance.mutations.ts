@@ -36,7 +36,7 @@ export default [
     edits: [
       {
         file: '../src/historyEntryEncode.ts',
-        find: "detail: 'start does not match the state schema',",
+        find: "detail: refusedFor(error, 'start does not match the state schema'),",
         replace: "detail: (() => { throw new Error('died') })(),",
       },
     ],

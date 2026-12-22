@@ -15,6 +15,7 @@ import type { Transition } from './transitionShape.js'
 import { MAX_WIRE_DEPTH, setOwnSafe } from './historyEscape.js'
 import { writeValueAst } from './historyFlow.js'
 import { getMachineCodecs } from './historySchema.js'
+import { notHiddenIn } from './historySecretsWritten.js'
 import {
   HistoryEncodeError,
   HistorySchemaError,
@@ -157,6 +158,10 @@ export const encodeWriteWire = (stateAst: SchemaAST.AST, w: ObservedWrite): Hash
       } as unknown as Hashable)
     : (w as unknown as Hashable)
 
+/** Why an encode was refused: the place of a secret it would have shown, or else `otherwise`. */
+const refusedFor = (error: unknown, otherwise: string): string =>
+  Option.getOrElse(notHiddenIn(error), () => otherwise)
+
 /** Encode a state of `schema`, as a history's start holds it. */
 export const encodeState = (
   schema: Schema.Top,
@@ -165,11 +170,11 @@ export const encodeState = (
   Effect.flatMap(Effect.fromResult(stateCodecOf(schema)), codec => {
     try {
       return Effect.succeed(Schema.encodeSync(codec)(state) as Hashable)
-    } catch {
+    } catch (error) {
       return Effect.fail(
         new HistoryEncodeError({
           phase: 'schema',
-          detail: 'start does not match the state schema',
+          detail: refusedFor(error, 'start does not match the state schema'),
         }),
       )
     }
@@ -212,11 +217,11 @@ export const entryEncoders = <M extends AnyMachine>(machine: M, mode: HistoryMod
             input: Schema.encodeSync(ac.input)(cmd.input) as Hashable,
             supplied: Schema.encodeSync(ac.supplied)(cmd.supplied) as Hashable,
           } as Hashable
-        } catch {
+        } catch (error) {
           return yield* new HistoryEncodeError({
             phase: 'schema',
             entry: idx,
-            detail: 'command does not match arm schema',
+            detail: refusedFor(error, 'command does not match arm schema'),
           })
         }
       })
@@ -246,11 +251,11 @@ export const entryEncoders = <M extends AnyMachine>(machine: M, mode: HistoryMod
             const enc = Schema.encodeSync(ac.emitted.value)
             try {
               return list.map(e => enc(e) as Hashable)
-            } catch {
+            } catch (error) {
               return yield* new HistoryEncodeError({
                 phase: 'schema',
                 entry: idx,
-                detail: 'emitted record does not match arm schema',
+                detail: refusedFor(error, 'emitted record does not match arm schema'),
               })
             }
           }
