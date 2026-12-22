@@ -167,8 +167,8 @@ export default [
       },
       {
         file: '../src/keyCodec.ts',
-        find: '        (a, b) => a === b,\n      ),\n    )\n}',
-        replace: '        () => true,\n      ),\n    )\n}',
+        find: '          (a, b) => a === b,\n        ),\n      ),\n    )\n}',
+        replace: '          () => true,\n        ),\n      ),\n    )\n}',
       },
     ],
     tests: codec,

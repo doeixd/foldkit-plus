@@ -43,12 +43,13 @@ import {
 } from './artifactSchema.js'
 import { emptyRegistry } from './artifactRegistry.js'
 import {
-  boundJson,
+  takeArtifact,
   checkArity,
   checkCaseLabels,
   copyLiteral,
   resolveLimits,
 } from './artifactWire.js'
+import { openTaken } from './wireTake.js'
 import {
   arrayElementAst,
   inferNodeKind,
@@ -80,7 +81,7 @@ const schemaError = (path: string, detail: string) =>
 
 const decodeWire = Schema.decodeUnknownEffect(PortableArtifact)
 
-// `boundJson`, `measureTable` and `boundStrings` have bounded the literal already.
+// `takeArtifact`, `measureTable` and `boundStrings` have bounded the literal already.
 const unbounded = { node: () => Effect.void, string: () => Effect.void }
 
 interface Fold {
@@ -105,16 +106,8 @@ const decodeAgainstRoot = <Env, A>(
     const versionErr = codecVersionError(raw, versionFound)
     if (versionErr !== undefined) return yield* versionErr
     const limits = resolveLimits(options.limits)
-    // An entry's fields sit three levels in (`$.nodes[i].value`): a literal's own nesting counts from there.
-    // Floor at 80 so format keys and SHA-256 digests pass when a caller configures a tiny string limit;
-    // `boundStrings` enforces the exact limit on user strings below.
-    const snapshot = yield* boundJson(
-      raw,
-      { ...limits, maxStringLength: Math.max(limits.maxStringLength, 80) },
-      -3,
-      versionFound.present,
-    )
-    const { nodes } = yield* decodeWire(snapshot, { onExcessProperty: 'error' }).pipe(
+    const taken = yield* takeArtifact(raw, limits, versionFound.present)
+    const { nodes } = yield* decodeWire(openTaken(taken), { onExcessProperty: 'error' }).pipe(
       Effect.mapError(err => schemaError('$', String(err))),
     )
     if (nodes.length === 0)

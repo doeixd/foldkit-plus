@@ -279,8 +279,9 @@ describe('a store kept in files', () => {
     const again = solverOf(unsat)
     expect(reused(await run(counterOf(), again.layer))).toEqual([])
     expect(again.asked.count).toBe(3)
-    expect(JSON.parse(readFileSync(join(directory, readdirSync(directory)[0]!), 'utf8'))).toEqual({
-      proved: { tier: 'solver', solver: { backend: 'fixture', encoding: 'test-v1' } },
+    const text = readFileSync(join(directory, readdirSync(directory)[0]!), 'utf8')
+    expect(JSON.parse(text)).toMatchObject({
+      value: { proved: { tier: 'solver', solver: { backend: 'fixture', encoding: 'test-v1' } } },
     })
   })
 })

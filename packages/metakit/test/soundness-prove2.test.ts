@@ -248,8 +248,11 @@ describe('a kept proof', () => {
     run(
       Effect.gen(function* () {
         const key = Option.getOrThrow(yield* keyOf(assumptions))
-        const store = yield* Artifact.EvidenceStore
-        yield* store.set(key, JSON.stringify({ proved: { tier: 'solver' } }))
+        yield* Artifact.resolveKept({
+          key,
+          schema: Schema.Struct({ proved: Schema.Struct({ tier: Schema.String }) }),
+          compute: Effect.succeed({ proved: { tier: 'solver' } }),
+        })
         const report = yield* Prove.machine(machine, { timeoutMs })
         return report.entries.every(entry => entry.reused)
       }).pipe(Effect.provide(Layer.merge(layer, Artifact.EvidenceStore.layerMemory))),

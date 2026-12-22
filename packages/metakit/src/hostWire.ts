@@ -13,9 +13,17 @@ import {
 } from 'effect'
 import { type ArtifactLimits, DEFAULT_LIMITS } from './artifactLimits.js'
 import { isPlainRecord } from './transitionObserveSchema.js'
+import { describeRefusal, openTaken, takeWire } from './wireTake.js'
 
 const DATE_MAX_MS = 8_640_000_000_000_000
 const MAX_BIGINT_DIGITS = 1_024
+/**
+ * How far a `BigDecimal`'s scale is from zero: Effect's own reading of text
+ * stops here, and to compare two decimals is to write out the zeros between them.
+ */
+const MAX_DECIMAL_SCALE = 10_000
+const isWireScale = (scale: number): boolean =>
+  Number.isSafeInteger(scale) && Math.abs(scale) <= MAX_DECIMAL_SCALE
 const WIRE_OPTION_TAG = Schema.Literals(['None', 'Some'])
 const decodeOptionTag = Schema.decodeUnknownOption(WIRE_OPTION_TAG)
 
@@ -202,7 +210,7 @@ const encodeNode = (
     const digits = value.value.toString()
     const err = checkDigits(budget, digits, 'BigDecimal digits')
     if (err !== undefined) return fail(err)
-    if (!Number.isSafeInteger(value.scale)) return fail(`invalid BigDecimal scale ${value.scale}`)
+    if (!isWireScale(value.scale)) return fail(`invalid BigDecimal scale ${value.scale}`)
     return ok({
       _id: WIRE_BIG_DECIMAL_ID,
       value: digits,
@@ -338,7 +346,7 @@ const decodeSentinel = (
       if (
         !hasExactKeys(record, ['_id', 'value', 'scale']) ||
         typeof scale !== 'number' ||
-        !Number.isSafeInteger(scale) ||
+        !isWireScale(scale) ||
         Object.is(scale, -0)
       ) {
         return malformed('BigDecimal')
@@ -439,8 +447,19 @@ export const encodeWireValue = (
 export const decodeWireValue = (
   wire: unknown,
   limits?: Partial<ArtifactLimits>,
-): Result.Result<unknown, string> =>
-  decodeNode(wire, 0, { limits: resolveLimits(limits), nodes: 0 })
+): Result.Result<unknown, string> => {
+  const resolved = resolveLimits(limits)
+  // Read once here, and bounded as values by `decodeNode`: one of them is written as at most two
+  // levels (a `Set`) and eight entries (its key, and a sentinel of three fields).
+  const got = takeWire(wire, {
+    maxDepth: resolved.maxDepth * 2 + 1,
+    maxValues: resolved.maxNodes * 8,
+    maxString: Infinity,
+  })
+  return 'taken' in got
+    ? decodeNode(openTaken(got.taken), 0, { limits: resolved, nodes: 0 })
+    : fail(describeRefusal(got.refusal))
+}
 
 const toSchemaEffect = (
   res: Result.Result<unknown, string>,

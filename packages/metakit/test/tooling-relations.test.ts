@@ -2,6 +2,7 @@ import { Effect, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Bool, Eq, Expr, Num, Opt, Ord, Path, Rec } from '../src/index.js'
 import * as Fn from '../src/fn.js'
+import { sha256Hex } from '../src/hashSha256.js'
 import * as Kept from '../src/kept.js'
 import * as Kit from '../src/kit.js'
 import * as Language from '../src/language.js'
@@ -549,7 +550,7 @@ describe('W9 Bout 2: H4 Certainty.Exact vs May vs Unknown soundness rules', () =
 })
 
 describe('W9 Bout 2: toolingDiff (decodeManifest referential integrity & hardened semanticDiff)', () => {
-  const validHashA = `sha256:${'a'.repeat(64)}`
+  const validHashA = `sha256:${sha256Hex('e')}`
   const validHashB = `sha256:${'b'.repeat(64)}`
 
   const baseManifest = {

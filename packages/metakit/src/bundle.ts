@@ -6,9 +6,9 @@
  * kind, nullability and literals), and its definition hash. The format is in
  * `docs/bundles.md`; this module writes one and `bundleDecode.ts` reads one.
  */
-import { Effect, Option, Result, Schema, type SchemaAST } from 'effect'
-import { boundStrings, literalSize, measureTable } from './artifactEntry.js'
+import { Effect, Match, Option, Result, Schema, type SchemaAST } from 'effect'
 import { hashTable } from './artifactCalls.js'
+import { tableHashes } from './artifactEntry.js'
 import { jsonOf, type NodeTable } from './artifactTable.js'
 import {
   ArtifactDecodeError,
@@ -17,7 +17,7 @@ import {
   type ArtifactLimits,
   type PortableLiteral,
 } from './artifactSchema.js'
-import { boundJson } from './artifactWire.js'
+import { takeArtifact } from './artifactWire.js'
 import {
   BundleRefusedError,
   type BundleError,
@@ -29,7 +29,8 @@ import {
   type Refusal,
 } from './bundleSchema.js'
 import { checkParts, predicateRefusals, writeOf, type Part, type WriteTerm } from './bundleSlots.js'
-import { digest, domains } from './hash.js'
+import { checkBundle } from './bundleCheck.js'
+import { digest, domains, type Unhashable } from './hash.js'
 import type { ReadinessProfile } from './languageReadiness.js'
 import { format as formatPath, type EnvOf, type Expr } from './path.js'
 import { interfaceOfAst } from './schemaInterface.js'
@@ -113,60 +114,6 @@ const assemble = (
     if (all.length > 0) return yield* new BundleRefusedError({ profile: profile.id, refusals: all })
     return { table, slots }
   })
-
-/** Shared interface-size ceiling applied by both bundle encoder and decoder. */
-export const bundleInterfaceLimit = (maxNodes: number): number => Math.max(maxNodes * 32, 256)
-
-/** Check bundle-level slot, write, emit, and interface size limits consistently across encode and decode. */
-const checkBundleMetadataLimits = (
-  bundle: PortableBundle,
-  limits: ArtifactLimits,
-): Effect.Effect<void, ArtifactLimitError> => {
-  if (bundle.slots.length > limits.maxNodes) {
-    return Effect.fail(
-      new ArtifactLimitError({
-        kind: 'nodes',
-        limit: limits.maxNodes,
-        actual: bundle.slots.length,
-      }),
-    )
-  }
-  if (bundle._tag === 'Transition') {
-    if (bundle.writes.length > limits.maxNodes) {
-      return Effect.fail(
-        new ArtifactLimitError({
-          kind: 'nodes',
-          limit: limits.maxNodes,
-          actual: bundle.writes.length,
-        }),
-      )
-    }
-    if (bundle.emits.length > limits.maxNodes) {
-      return Effect.fail(
-        new ArtifactLimitError({
-          kind: 'nodes',
-          limit: limits.maxNodes,
-          actual: bundle.emits.length,
-        }),
-      )
-    }
-    const maxInterfaceSize = bundleInterfaceLimit(limits.maxNodes)
-    const interfaceSize =
-      literalSize(bundle.state).size +
-      literalSize(bundle.input).size +
-      literalSize(bundle.supplied).size
-    if (interfaceSize > maxInterfaceSize) {
-      return Effect.fail(
-        new ArtifactLimitError({
-          kind: 'nodes',
-          limit: maxInterfaceSize,
-          actual: interfaceSize,
-        }),
-      )
-    }
-  }
-  return Effect.void
-}
 
 /**
  * Snapshot caller-supplied `{ env, profile }` once into frozen plain data objects so
@@ -265,17 +212,21 @@ const recordedAdmissionRefusals = (
   ]
 }
 
+/** The definition hash a bundle's content gives, from its node table's hashes. */
+export const fingerprintOf = (bundle: PortableBundle): Effect.Effect<string, Unhashable> =>
+  Effect.gen(function* () {
+    const hashes = yield* Effect.fromResult(tableHashes(bundle.nodes))
+    return yield* Match.valueTags(bundle, {
+      Expr: ({ node }) => Effect.succeed(hashes[node]!),
+      Transition: transition => transitionBundleHash(transition, hashes),
+    })
+  })
+
 /** Run the decoder's exact bounds on what the encoder wrote, so each accepts what the other does. */
 const sealed = <B extends PortableBundle>(bundle: B, profile: ReadinessProfile) =>
   Effect.gen(function* () {
-    yield* boundJson(
-      bundle,
-      { ...profile.limits, maxStringLength: Math.max(profile.limits.maxStringLength, 80) },
-      -3,
-    )
-    yield* checkBundleMetadataLimits(bundle, profile.limits)
-    yield* boundStrings(bundle.nodes, profile.limits.maxStringLength)
-    yield* measureTable(bundle.nodes, profile.limits)
+    yield* takeArtifact(bundle, profile.limits)
+    yield* checkBundle(bundle, profile.limits)
     return bundle
   })
 

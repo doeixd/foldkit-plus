@@ -7,12 +7,13 @@ const tests = ['packages/metakit/test/host-batch-security.test.ts']
 
 export default [
   {
-    name: 'withBatchBounds skips whole-message boundBatchJson check',
+    name: 'withBatchBounds takes a batch with no limits',
     edits: [
       {
-        file: '../src/hostBatch.ts',
-        find: `  S.Unknown.pipe(\n    S.check(S.makeFilter(raw => boundBatchJson(raw, limits) ?? true)),\n    S.decodeTo(schema),\n  )`,
-        replace: `  schema`,
+        file: '../src/hostBatchTake.ts',
+        find: '  const got = takeWire(raw, batchLimits(limits), 0, first)',
+        replace:
+          '  const got = takeWire(raw, { maxDepth: 999, maxValues: Infinity, maxString: Infinity }, 0, first)',
       },
     ],
     tests,
@@ -22,8 +23,8 @@ export default [
     edits: [
       {
         file: '../src/hostBatch.ts',
-        find: `  const err = boundBatchJson(value, limits)\n  if (err !== undefined) return Effect.fail(new HostTransportError({ detail: err }))`,
-        replace: `  void limits`,
+        find: '    if (err !== undefined) return Effect.fail(new HostTransportError({ detail: err }))\n',
+        replace: '',
       },
     ],
     tests,

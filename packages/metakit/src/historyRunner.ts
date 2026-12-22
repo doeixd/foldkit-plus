@@ -40,6 +40,8 @@ import {
   type TargetIdentity,
 } from './historyTypes.js'
 import { stopWhyWire, WhyWire, whyToWire } from './historyWire.js'
+import { HOST_ANSWER_LIMITS } from './wireLimits.js'
+import { openTaken, takeWire } from './wireTake.js'
 
 const REFERENCE_PASS = { id: 'reference', version: 1 } as const
 const HOST_PASS = { id: 'host', version: 1 } as const
@@ -435,9 +437,17 @@ export const fromHost = (host: Host): Runner<never> => ({
             .run({ mode, state: stateWire, command: cmdWire })
             .pipe(Effect.mapError(() => new RunFailed({ reason: 'crashed', at: [] })))
 
-          const parsed = yield* Schema.decodeUnknownEffect(HostAnswerSchema)(rawAnswer, {
-            onExcessProperty: 'error',
-          }).pipe(Effect.mapError(() => new RunFailed({ reason: 'invalid-answer', at: [] })))
+          // A runner's answer is outside data: read once, before anything asks what it is.
+          const answer = takeWire(rawAnswer, HOST_ANSWER_LIMITS)
+          if ('refusal' in answer) {
+            return yield* new RunFailed({ reason: 'invalid-answer', at: [] })
+          }
+          const parsed = yield* Schema.decodeUnknownEffect(HostAnswerSchema)(
+            openTaken(answer.taken),
+            {
+              onExcessProperty: 'error',
+            },
+          ).pipe(Effect.mapError(() => new RunFailed({ reason: 'invalid-answer', at: [] })))
 
           return yield* Match.valueTags(parsed, {
             Crashed: () => Effect.fail(new RunFailed({ reason: 'crashed', at: [] })),

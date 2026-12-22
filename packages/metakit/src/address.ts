@@ -27,6 +27,8 @@ import {
   segmentCount,
   segmentsDecoder,
   segmentsEncoder,
+  SPARE_SEGMENTS,
+  takeSegments,
   type Decoder,
   type Json,
   type KeySchema,
@@ -249,7 +251,14 @@ export const decode =
 /** The address under `shape` whose segments are `input`, refusing another root, field, or count of segments. */
 export const decodeSegments =
   <Steps extends ReadonlyArray<Step>>(shape: Shape<Steps>) =>
-  (input: ReadonlyArray<string>): Result.Result<Address<Steps>, InvalidAddress> => {
+  (given: ReadonlyArray<string>): Result.Result<Address<Steps>, InvalidAddress> => {
+    const width = shape.steps.reduce(
+      (sum, step) => sum + (typeof step === 'string' ? 1 : codecOf(step).width),
+      1,
+    )
+    const read = takeSegments(given, width + SPARE_SEGMENTS)
+    if (Result.isFailure(read)) return refuse('malformed', read.failure.detail)
+    const input = read.success
     if (input[0] !== shape.root) return refuse('shape', `not under the root ${shape.root}`)
     const keys: Array<unknown> = []
     const jsonKeys: Array<Json> = []

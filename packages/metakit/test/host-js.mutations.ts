@@ -54,8 +54,9 @@ export default [
     edits: [
       {
         file: '../src/hostJs.ts',
-        find: `    if (Option.isSome(boundsErr)) return unloadable([boundsErr.value])`,
-        replace: `    if (false && Option.isSome(boundsErr)) return unloadable([boundsErr.value])`,
+        find: '    const recomputed = yield* checkBundle(bundle, limits).pipe(',
+        replace:
+          '    const recomputed = yield* (Effect.void as ReturnType<typeof checkBundle>).pipe(',
       },
     ],
     tests,

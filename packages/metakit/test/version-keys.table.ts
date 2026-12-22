@@ -681,6 +681,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the solver refuses a number that may hold a fraction in one place and names the operator: only the reason of an `Unknown`, which is never kept, changed',
       },
+      {
+        version: '+prove@9 1',
+        hash: '46cb2c8e60850da4071ca0aba39032420eab4dfb7219a215e5ef1ea5f013e7c9',
+        unchanged:
+          'Outside data is copied once by takeWire before a decoder reads it, so what a decoder, the evidence store and a history runner refuse changed; no obligation, solver encoding or verdict did. A proof kept before is read as absent, since it carries no key and no hash, and is worked out again',
+      },
     ],
   },
   {
@@ -1815,6 +1821,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a claim`s cases are counted for each of its parts (`comparedCases.ts`), and evidence is issued only for a claim so counted: what a check of an operation or a write reports, which no kept answer reads; the pairs reader`s version moved with it',
       },
+      {
+        version: "1,1,'1' 1",
+        hash: '5fe94262fec90ce18ce49ea2bad0f8c2885fd7fc3c6c7c6644757226e7c01a9f',
+        unchanged:
+          'History.fromHost copies a runner`s answer once before it decodes it; the reference run and every honest answer are the same',
+      },
     ],
   },
   {
@@ -1974,7 +1986,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
   {
     id: 'codec-batch',
     keys: 'a host batch on the wire: its protocol',
-    files: ['hostBatch.ts'],
+    files: ['hostBatch.ts', 'hostBatchTake.ts'],
     sites: ['hostBatch.ts#BATCH_PROTOCOL_VERSION'],
     history: [
       { version: '1', hash: '12fb509d239a8b9c680f2e0ee19cb3d91fcdfef5d903329ecdca3e658098935d' },
@@ -1983,6 +1995,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '0fc73140e016d71a70b3298c305d807686f6f60319aed00017e7635de49a77d0',
         unchanged:
           'answersAgree compares values by the referee sameAnswer instead of a wire equality of its own (#893): a referee keys no stored answer, and the protocol`s wire form is the same',
+      },
+      {
+        version: '1',
+        hash: '809a2ea56a606a2b8de803938a134547ef7988819f9bde73ad123d880e13ef35',
+        unchanged:
+          'A batch is copied once, in hostBatchTake.ts, and its version is read first; an id that holds half a character and an index of -0 are refused. Every batch the encoder wrote reads as before',
       },
     ],
   },
@@ -1995,6 +2013,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: 'metakit/manifest@2 metakit/manifest@2',
         hash: '6e17b2657827f68d513284b2cf2420766ff63c77403497643bd3da2ae16b8ab4',
+      },
+      {
+        version: 'metakit/manifest@2 metakit/manifest@2',
+        hash: '54a503a0de920ccd185f050657d582a2229259dcdd145df8fd9e874890895b4b',
+        unchanged:
+          'decodeManifest copies the manifest once and works each hash out again from its text; every manifest that manifest() wrote decodes to the same value',
       },
     ],
   },
@@ -2061,6 +2085,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '079229d91f09dccef2d40252d9892b6413943cc539dd2fdb7a686ae702d67b08',
         unchanged:
           'a reader asks one private record whether this copy made the term it is given (`term.ts`, `made.ts`) and refuses any other: a term made here is read, lowered, hashed and answered as it was, and an answer kept under a node`s key is the answer for that node',
+      },
+      {
+        version: '6 2',
+        hash: 'fdbfc92a3c4ec1c53e42fc0ae1d7de8d42c4e9a6deee6fa662cc939f971a15b3',
+        unchanged:
+          'fingerprintOf moved here from bundleDecode.ts, and the encoder asks checkBundle; transitionBundleHash and every hash are the same',
       },
     ],
   },
@@ -2195,6 +2225,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
     sites: ['hash.ts#domain:output'],
     history: [
       { version: '1', hash: '901df9aeb67e1bfe0d65d3b091dedc332ec07baf7ea437e3f06a2ae1e9d8ae21' },
+      {
+        version: '1',
+        hash: '5d7377bcea80995dacafce8293cc838fe4bb79bcffaba6a3b844f02f5f01fe41',
+        unchanged:
+          'resolveKept, recall and keep read and write one form of entry, copied once; the hash of an output is worked out as before',
+      },
     ],
   },
 ]

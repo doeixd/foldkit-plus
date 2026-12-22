@@ -164,42 +164,43 @@ export default [
     name: 'H10: decodeBundle skips callsProblem check',
     edits: [
       {
-        file: bundleDecode,
-        find: '      const wrong = callsProblem(entry)\n      if (wrong !== undefined) {',
-        replace: '      const wrong = undefined\n      if (wrong !== undefined) {',
+        file: '../src/bundleCheck.ts',
+        find: '  callsProblem(entry) ??\n',
+        replace: '',
       },
     ],
     tests,
   },
   {
-    name: 'H11: boundJson does not isolate throwing property getters',
+    name: 'H11: takeWire lets a throwing getter through',
     edits: [
       {
-        file: wire,
-        find: '        try {\n          field = (at as Readonly<Record<string, unknown>>)[key]\n        } catch {\n          return unreadable()\n        }',
-        replace: '        field = (at as Readonly<Record<string, unknown>>)[key]',
+        file: '../src/wireTake.ts',
+        find: '  } catch {\n    // What threw',
+        replace:
+          "  } catch (error) {\n    if (refusal.kind === 'unreadable') throw error\n    // What threw",
       },
     ],
     tests,
   },
   {
-    name: 'H11: decodeExpr passes caller raw instead of boundJson snapshot to decodeWire',
+    name: 'H11: decodeExpr decodes what it was given, not the copy',
     edits: [
       {
-        file: decode,
-        find: "const { nodes } = yield* decodeWire(snapshot, { onExcessProperty: 'error' }).pipe(",
-        replace: "const { nodes } = yield* decodeWire(raw, { onExcessProperty: 'error' }).pipe(",
+        file: '../src/artifactDecode.ts',
+        find: 'decodeWire(openTaken(taken), {',
+        replace: 'decodeWire(raw, {',
       },
     ],
     tests,
   },
   {
-    name: 'M1: boundJson accepts non-plain class instances',
+    name: 'M1: takeWire takes an instance of a class',
     edits: [
       {
-        file: wire,
-        find: '    if (!plain) {',
-        replace: '    if (false) {',
+        file: '../src/wireTake.ts',
+        find: "      if (!isPlainObject(value)) refuse({ kind: 'non-plain' })\n",
+        replace: '',
       },
     ],
     tests,
@@ -294,35 +295,35 @@ export default [
     tests,
   },
   {
-    name: 'L4: decodeBundle drops boundJson maxStringLength 80 floor',
+    name: 'L4: takeArtifact drops the floor of 80 on text',
     edits: [
       {
-        file: bundleDecode,
-        find: '      { ...profile.limits, maxStringLength: Math.max(profile.limits.maxStringLength, 80) },',
-        replace: '      profile.limits,',
+        file: '../src/artifactWire.ts',
+        find: 'maxString: Math.max(limits.maxStringLength, 80),',
+        replace: 'maxString: limits.maxStringLength,',
       },
     ],
     tests,
   },
   // Confirming review (F1–F5 + PlainPortableRecord precision) mutations
   {
-    name: 'F1: boundJson skips array length safe-integer validation',
+    name: 'F1: takeWire does not check the length of a list',
     edits: [
       {
-        file: wire,
-        find: "      if (typeof rawLength !== 'number' || !Number.isSafeInteger(rawLength) || rawLength < 0) {",
-        replace: '      if (false) {',
+        file: '../src/wireTake.ts',
+        find: "      if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0) {",
+        replace: "      if (typeof size !== 'number') {",
       },
     ],
     tests,
   },
   {
-    name: 'F1: boundJson skips array length resource bound before traversal',
+    name: 'F1: takeWire reads a list before it bounds its length',
     edits: [
       {
-        file: wire,
-        find: '      if (rawLength > maxJsonValues - visited) {',
-        replace: '      if (false) {',
+        file: '../src/wireTake.ts',
+        find: "      bound('maxValues', values + size)\n",
+        replace: '',
       },
     ],
     tests,

@@ -9,6 +9,8 @@ import { KeyValueStore } from 'effect/persistence'
 import type { EvidenceKey } from './artifactEvidence.js'
 import { canonical, domains, type Digest, type Hashable, type Unhashable } from './hash.js'
 import { sha256Hex } from './hashSha256.js'
+import { KEPT_ENTRY_LIMITS } from './wireLimits.js'
+import { describeRefusal, openTaken, takeWire } from './wireTake.js'
 
 /** Content hash of a kept output (`sha256:<hex>`, domain `metakit/output@1`). */
 export type OutputDigest = Digest<'output'>
@@ -286,8 +288,7 @@ export class EvidenceStore extends Context.Service<EvidenceStore, KeyValueStore.
 }
 
 const jsonValueCodecs = new WeakMap<Schema.Top, Schema.Codec<unknown, unknown>>() // state: one JSON-value codec per stored Schema
-const codecs = new WeakMap<Schema.Top, Schema.Codec<unknown, string>>() // state: one JSON-string codec per Schema a reader stores; keyed by the Schema's identity, so nothing collides
-const envelopeCodecs = new WeakMap<Schema.Top, Schema.Codec<unknown, string>>() // state: one KeptOutput JSON-string codec per stored Schema
+const envelopeCodecs = new WeakMap<Schema.Top, Schema.Codec<unknown, unknown>>() // state: one KeptOutput JSON-value codec per stored Schema
 
 const jsonValueOf = <A>(schema: Schema.Codec<A, unknown>): Schema.Codec<A, unknown> => {
   let codec = jsonValueCodecs.get(schema)
@@ -300,18 +301,7 @@ const jsonValueOf = <A>(schema: Schema.Codec<A, unknown>): Schema.Codec<A, unkno
   return codec as Schema.Codec<A, unknown>
 }
 
-const jsonOf = <A>(schema: Schema.Codec<A, unknown>): Schema.Codec<A, string> => {
-  let codec = codecs.get(schema)
-  if (codec === undefined) {
-    // cast: a stored Schema's decoded and encoded sides need no services.
-    codec = Schema.fromJsonString(jsonValueOf(schema)) as Schema.Codec<unknown, string>
-    codecs.set(schema, codec)
-  }
-  // cast: the codec was built from `schema`, whose type is `A`.
-  return codec as Schema.Codec<A, string>
-}
-
-const envelopeOf = <A>(schema: Schema.Codec<A, unknown>): Schema.Codec<KeptOutput<A>, string> => {
+const envelopeOf = <A>(schema: Schema.Codec<A, unknown>): Schema.Codec<KeptOutput<A>, unknown> => {
   let codec = envelopeCodecs.get(schema)
   if (codec === undefined) {
     const envelope = Schema.Struct({
@@ -319,12 +309,12 @@ const envelopeOf = <A>(schema: Schema.Codec<A, unknown>): Schema.Codec<KeptOutpu
       outputHash: Schema.String,
       value: schema,
     })
-    // cast: `envelope` encodes `{ key, outputHash, value }` to a JSON string with no services.
-    codec = Schema.fromJsonString(Schema.toCodecJson(envelope)) as Schema.Codec<unknown, string>
+    // cast: `envelope` encodes `{ key, outputHash, value }` to JSON with no services.
+    codec = Schema.toCodecJson(envelope) as Schema.Codec<unknown, unknown>
     envelopeCodecs.set(schema, codec)
   }
   // cast: the codec was built from `schema`, whose payload type is `A` with branded string `key` and `outputHash`.
-  return codec as unknown as Schema.Codec<KeptOutput<A>, string>
+  return codec as unknown as Schema.Codec<KeptOutput<A>, unknown>
 }
 
 /**
@@ -356,6 +346,84 @@ export const outputDigest = <A>(
 ): Effect.Effect<OutputDigest, Unhashable> =>
   outputDigestWithBytes(schema, value).pipe(Effect.map(({ hash }) => hash))
 
+/** The text `value` is kept as under `key`, and its hash. */
+const writeKept = <A>(
+  key: EvidenceKey,
+  schema: Schema.Codec<A, unknown>,
+  value: A,
+): Effect.Effect<{ readonly outputHash: OutputDigest; readonly text: string }> =>
+  Effect.gen(function* () {
+    const { hash: outputHash } = yield* outputDigestWithBytes(schema, value)
+    const encoded = yield* Schema.encodeEffect(envelopeOf(schema))({ key, outputHash, value })
+    return { outputHash, text: JSON.stringify(encoded) }
+  }).pipe(Effect.orDie)
+
+/** What a kept entry's text holds, read once within its limits and decoded, or why it is not one. */
+const parseKept = <A>(
+  schema: Schema.Codec<A, unknown>,
+  text: string,
+): Result.Result<KeptOutput<A>, string> => {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch (error) {
+    return Result.fail(String(error))
+  }
+  const got = takeWire(parsed, KEPT_ENTRY_LIMITS)
+  if ('refusal' in got) return Result.fail(describeRefusal(got.refusal))
+  return Result.mapError(
+    Schema.decodeUnknownResult(envelopeOf(schema))(openTaken(got.taken), {
+      onExcessProperty: 'error',
+    }),
+    String,
+  )
+}
+
+/**
+ * The entry `text` kept under `key`: whole, under its own key, and holding
+ * the value its hash is of. Every reader of the store asks this, so none
+ * takes an entry another would refuse.
+ */
+const readKept = <A>(
+  key: EvidenceKey,
+  schema: Schema.Codec<A, unknown>,
+  text: string,
+): Effect.Effect<
+  { readonly value: A; readonly outputHash: OutputDigest; readonly bytes: string },
+  EvidenceMismatchError
+> =>
+  Effect.gen(function* () {
+    const mismatch = (
+      reason: EvidenceMismatchError['reason'],
+      expectedHash: string,
+      actualHash: string,
+      detail: string,
+    ) => new EvidenceMismatchError({ key, reason, expectedHash, actualHash, detail })
+    const parsed = parseKept(schema, text)
+    if (Result.isFailure(parsed)) return yield* mismatch('corrupt-entry', '', '', parsed.failure)
+    const entry = parsed.success
+    if (entry.key !== key) {
+      return yield* mismatch(
+        'key-mismatch',
+        key,
+        entry.key,
+        `stored key ${entry.key} does not match requested key ${key}`,
+      )
+    }
+    const { hash, bytes } = yield* outputDigestWithBytes(schema, entry.value).pipe(
+      Effect.mapError(({ detail }) => mismatch('corrupt-entry', entry.outputHash, '', detail)),
+    )
+    if (hash !== entry.outputHash) {
+      return yield* mismatch(
+        'self-hash-mismatch',
+        entry.outputHash,
+        hash,
+        `stored outputHash ${entry.outputHash} does not match content hash ${hash}`,
+      )
+    }
+    return { value: entry.value, outputHash: hash, bytes }
+  })
+
 /**
  * Resolve a kept output from `EvidenceStore` under `key`, verifying self-binding
  * key and `outputHash` on every hit, and optionally re-computing and comparing
@@ -373,83 +441,24 @@ export const resolveKept = <A, E, R>(options: {
     const store = yield* EvidenceStore
     const trust = options.trust ?? 'trust'
     const shouldKeep = options.shouldKeep ?? (() => true)
-    const envelopeCodec = envelopeOf(options.schema)
 
     const computeAndKeep = Effect.gen(function* () {
       const value = yield* options.compute
-      const { hash: outputHash } = yield* outputDigestWithBytes(options.schema, value).pipe(
-        Effect.orDie,
-      )
-      if (shouldKeep(value)) {
-        const encoded = yield* Schema.encodeEffect(envelopeCodec)({
-          key: options.key,
-          outputHash,
-          value,
-        }).pipe(Effect.orDie)
-        yield* store.set(options.key, encoded).pipe(Effect.orDie)
-      }
+      const { outputHash, text } = yield* writeKept(options.key, options.schema, value)
+      if (shouldKeep(value)) yield* store.set(options.key, text).pipe(Effect.orDie)
       return { value, key: options.key, outputHash, reused: false, verified: false }
     })
 
     const raw = yield* store.get(options.key).pipe(Effect.orDie)
     if (raw === undefined) return yield* computeAndKeep
 
-    const decoded = Schema.decodeUnknownResult(envelopeCodec)(raw)
-    if (Result.isFailure(decoded)) {
-      if (trust === 'verify') {
-        return yield* Effect.fail(
-          new EvidenceMismatchError({
-            key: options.key,
-            reason: 'corrupt-entry',
-            expectedHash: '',
-            actualHash: '',
-            detail: String(decoded.failure),
-          }),
-        )
-      }
-      return yield* computeAndKeep
+    const read = yield* Effect.result(readKept(options.key, options.schema, raw))
+    if (Result.isFailure(read)) {
+      return trust === 'trust' && read.failure.reason === 'corrupt-entry'
+        ? yield* computeAndKeep
+        : yield* read.failure
     }
-
-    const entry = decoded.success
-    if (entry.key !== options.key) {
-      return yield* Effect.fail(
-        new EvidenceMismatchError({
-          key: options.key,
-          reason: 'key-mismatch',
-          expectedHash: options.key,
-          actualHash: entry.key,
-          detail: `stored key ${entry.key} does not match requested key ${options.key}`,
-        }),
-      )
-    }
-
-    const actual = yield* Effect.result(outputDigestWithBytes(options.schema, entry.value))
-    if (Result.isFailure(actual)) {
-      if (trust === 'verify') {
-        return yield* Effect.fail(
-          new EvidenceMismatchError({
-            key: options.key,
-            reason: 'corrupt-entry',
-            expectedHash: entry.outputHash,
-            actualHash: '',
-            detail: actual.failure.detail,
-          }),
-        )
-      }
-      return yield* computeAndKeep
-    }
-
-    if (actual.success.hash !== entry.outputHash) {
-      return yield* Effect.fail(
-        new EvidenceMismatchError({
-          key: options.key,
-          reason: 'self-hash-mismatch',
-          expectedHash: entry.outputHash,
-          actualHash: actual.success.hash,
-          detail: `stored outputHash ${entry.outputHash} does not match content hash ${actual.success.hash}`,
-        }),
-      )
-    }
+    const entry = read.success
 
     if (trust === 'trust') {
       return {
@@ -463,7 +472,7 @@ export const resolveKept = <A, E, R>(options: {
 
     const fresh = yield* options.compute
     const freshDigest = yield* outputDigestWithBytes(options.schema, fresh).pipe(Effect.orDie)
-    if (freshDigest.hash !== entry.outputHash || freshDigest.bytes !== actual.success.bytes) {
+    if (freshDigest.hash !== entry.outputHash || freshDigest.bytes !== entry.bytes) {
       return yield* Effect.fail(
         new EvidenceMismatchError({
           key: options.key,
@@ -483,7 +492,7 @@ export const resolveKept = <A, E, R>(options: {
     }
   })
 
-/** What `store` holds under `key`, read as `schema`; a value that does not decode is not there. */
+/** What `store` holds under `key`, read as `schema`; an entry that is not whole (`readKept`) is not there. */
 export const recall = <A>(
   store: KeyValueStore.KeyValueStore,
   key: EvidenceKey,
@@ -491,22 +500,24 @@ export const recall = <A>(
 ): Effect.Effect<Option.Option<A>> =>
   store.get(key).pipe(
     Effect.orDie,
-    Effect.map(text =>
+    Effect.flatMap(text =>
       text === undefined
-        ? Option.none()
-        : Option.getSuccess(Schema.decodeUnknownResult(jsonOf(schema))(text)),
+        ? Effect.succeed(Option.none())
+        : readKept(key, schema, text).pipe(
+            Effect.map(({ value }) => value),
+            Effect.option,
+          ),
     ),
   )
 
-/** Keep `value` under `key`. */
+/** Keep `value` under `key`, as `resolveKept` keeps one. */
 export const keep = <A>(
   store: KeyValueStore.KeyValueStore,
   key: EvidenceKey,
   schema: Schema.Codec<A, unknown>,
   value: A,
 ): Effect.Effect<void> =>
-  Schema.encodeEffect(jsonOf(schema))(value).pipe(
-    Effect.orDie,
-    Effect.flatMap(text => store.set(key, text)),
+  writeKept(key, schema, value).pipe(
+    Effect.flatMap(({ text }) => store.set(key, text)),
     Effect.orDie,
   )

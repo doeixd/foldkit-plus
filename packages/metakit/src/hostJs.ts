@@ -4,12 +4,12 @@
  * backed by a sealed `targetTable` support matrix and wired to `hostedLaw`.
  */
 import { Context, Effect, Layer, Match, Option, Result, type Schema } from 'effect'
-import { boundStrings, measureTable, tableHashes, tableProblem } from './artifactEntry.js'
 import { DEFAULT_LIMITS, type ArtifactLimits } from './artifactLimits.js'
-import { CODEC_VERSION, type ArtifactEntry } from './artifactSchema.js'
-import { checkArity, copyLiteral } from './artifactWire.js'
+import type { ArtifactDecodeError, ArtifactEntry, ArtifactLimitError } from './artifactSchema.js'
+import { checkArity, checkCaseLabels, copyLiteral } from './artifactWire.js'
 import { coreOps, isCoreOpId, wrap } from './build.js'
-import { transitionBundleHash } from './bundle.js'
+import { fingerprintOf } from './bundle.js'
+import { checkBundle, takeBundle } from './bundleCheck.js'
 import { PortableBundle, type PortableTransitionBundle } from './bundleSchema.js'
 import {
   BATCH_PROTOCOL_VERSION,
@@ -98,6 +98,13 @@ interface JsHostSupportReport {
 interface JsHost extends Host<PortableBundle> {
   readonly profile: ReadinessProfile
   readonly supportReport: JsHostSupportReport
+  /**
+   * Runs a batch as a sender wrote it. Its program is checked as `decodeBundle`
+   * checks one with no Schemas. What it says of the sender's Schemas (a
+   * write's `absence`, a path's `forms`) stays a claim, so a host with no
+   * `schemas` runs only what it trusts: name that with `expectedIdentity`
+   * and `requireIdentityMatch`.
+   */
   readonly runWireBatch: (raw: unknown) => Effect.Effect<BatchResponse, HostTransportError>
   readonly checkExpr: (expr: Expr<never, unknown>) => ReadinessReport
 }
@@ -153,29 +160,17 @@ const failReason = (code: UnloadableCode, detail: string) =>
 const crashed = (detail: string): Answer => ({ _tag: 'Crashed', detail })
 const toWireJson = (value: unknown): unknown => JSON.parse(JSON.stringify(value))
 
-const rootsOfBundle = (bundle: PortableBundle): ReadonlyArray<number> =>
-  Match.valueTags(bundle, {
-    Expr: ({ node }) => [node],
-    Transition: ({ when, writes, emits }) => [
-      when,
-      ...writes.map(w => w.value),
-      ...emits.flatMap(e => [
-        ...(e.when === undefined ? [] : [e.when]),
-        ...e.fields.map(([, i]) => i),
-      ]),
-    ],
-  })
-
-const fingerprintOfBundle = (
-  bundle: PortableBundle,
-  hashes: ReadonlyArray<string>,
-): Effect.Effect<string, UnloadableReason> =>
-  Match.valueTags(bundle, {
-    Expr: ({ node }) => Effect.succeed(hashes[node]!),
-    Transition: t =>
-      transitionBundleHash(t, hashes).pipe(
-        Effect.mapError(e => ({ code: 'malformed-request' as const, detail: String(e) })),
-      ),
+/** How a host answers a program that is no bundle it may run. */
+const bundleRefused = (error: ArtifactDecodeError | ArtifactLimitError): UnloadableReason =>
+  Match.valueTags(error, {
+    ArtifactLimitError: ({ kind, actual, limit }) => ({
+      code: 'limit-exceeded' as const,
+      detail: `${kind}: ${actual} > ${limit}`,
+    }),
+    ArtifactDecodeError: ({ phase, detail }) => ({
+      code: phase === 'version' ? ('version-mismatch' as const) : ('malformed-request' as const),
+      detail,
+    }),
   })
 
 const callMatchesBundle = (bundle: PortableBundle, call: Call): boolean =>
@@ -240,12 +235,21 @@ const rebuildNodes = (
         If: ({ cond, then: t, otherwise }) =>
           Effect.succeed(Node.If({ cond: at(cond), then: at(t), otherwise: at(otherwise) })),
         Match: ({ on, cases, otherwise }) =>
-          Effect.succeed(
-            Node.Match({
-              on: at(on),
-              cases: cases.map(([label, arm]) => [label, at(arm)] as const),
-              otherwise: otherwise === undefined ? Option.none() : Option.some(at(otherwise)),
-            }),
+          checkCaseLabels(
+            at(on),
+            cases.map(([label]) => label),
+          ).pipe(
+            Effect.as(
+              Node.Match({
+                on: at(on),
+                cases: cases.map(([label, arm]) => [label, at(arm)] as const),
+                otherwise: otherwise === undefined ? Option.none() : Option.some(at(otherwise)),
+              }),
+            ),
+            Effect.mapError(e => ({
+              code: 'malformed-request' as const,
+              detail: `node ${i}: ${e.detail}`,
+            })),
           ),
         Rows: () => failReason('unsupported-program', `node ${i} (Rows) outside ${profile.id}`),
       })
@@ -359,36 +363,31 @@ const admitAndRun = (
         `expected "${options.expectedIdentity}", got "${request.identity}"`,
       )
     }
-    const bundle = request.program
-    if (bundle.codecVersion !== CODEC_VERSION) {
-      return oneReason('version-mismatch', `expected codecVersion ${CODEC_VERSION}`)
-    }
+    // The program is what a sender wrote, however it came: the checks `decodeBundle` makes with no Schema.
+    const taken = yield* takeBundle(request.program, limits).pipe(
+      Effect.mapError(bundleRefused),
+      Effect.result,
+    )
+    if (Result.isFailure(taken)) return unloadable([taken.failure])
+    const bundle = taken.success
     if (bundle.profile !== profile.id) {
       return oneReason(
         'runtime-contract-mismatch',
         `expected profile "${profile.id}", got "${bundle.profile}"`,
       )
     }
-    const problem = tableProblem(bundle.nodes, rootsOfBundle(bundle))
-    if (problem !== undefined) return oneReason('malformed-request', problem)
-
-    const boundsErr = yield* boundStrings(bundle.nodes, limits.maxStringLength).pipe(
-      Effect.andThen(measureTable(bundle.nodes, limits)),
-      Effect.as<Option.Option<UnloadableReason>>(Option.none()),
-      Effect.catchTag('ArtifactLimitError', e =>
-        Effect.succeed(
-          Option.some<UnloadableReason>({
-            code: 'limit-exceeded',
-            detail: `${e.kind}: ${e.actual} > ${e.limit}`,
-          }),
+    const recomputed = yield* checkBundle(bundle, limits).pipe(
+      Effect.mapError(bundleRefused),
+      Effect.andThen(
+        fingerprintOf(bundle).pipe(
+          Effect.mapError((e): UnloadableReason => ({
+            code: 'malformed-request',
+            detail: String(e),
+          })),
         ),
       ),
+      Effect.result,
     )
-    if (Option.isSome(boundsErr)) return unloadable([boundsErr.value])
-
-    const hashes = tableHashes(bundle.nodes)
-    if (Result.isFailure(hashes)) return oneReason('malformed-request', hashes.failure.detail)
-    const recomputed = yield* fingerprintOfBundle(bundle, hashes.success).pipe(Effect.result)
     if (Result.isFailure(recomputed)) return unloadable([recomputed.failure])
     if (recomputed.success !== bundle.fingerprint) {
       return oneReason(

@@ -2,6 +2,7 @@
 import { Data, Effect, Match, Option, Result, Schema } from 'effect'
 import type { ArtifactLimits } from './artifactLimits.js'
 import { resolveLimits } from './artifactWire.js'
+import { boundBatchJson, MIN_META_STRING, withBatchBounds } from './hostBatchTake.js'
 import { wireValueSchema } from './hostWire.js'
 import { dispatched, type MessageWhy } from './loweredStep.js'
 import { isClientArm, type Machine } from './machineTypes.js'
@@ -9,6 +10,7 @@ import * as Node from './node.js'
 import { evalNode } from './ops/eval.js'
 import { sameAnswer } from './ops/sameAnswer.js'
 import type { Expr } from './path.js'
+import { holdsLoneSurrogate } from './portable.js'
 import { Segment } from './storedPath.js'
 import { stepObserved } from './transitionObserve.js'
 import type { Transition } from './transitionShape.js'
@@ -23,50 +25,21 @@ const lit = S.Literal
 const arr = S.Array
 const maxLen = S.isMaxLength
 const STRICT_DECODE = { onExcessProperty: 'error' as const }
-const ENVELOPE_DEPTH = 6
-const MIN_META_STRING = 256
-const NonNegativeIndex = S.Int.check(S.isGreaterThanOrEqualTo(0))
+const NonNegativeIndex = S.Int.check(
+  S.isGreaterThanOrEqualTo(0),
+  S.makeFilter(index => !Object.is(index, -0) || 'an index is not -0'),
+)
 
 const boundedStr = (max: number) => S.String.check(maxLen(max))
 const metaStr = (limits: ArtifactLimits) =>
   boundedStr(Math.max(limits.maxStringLength, MIN_META_STRING))
+/** A name two sides compare as it is written, so one that holds half a character is refused. */
+const nameStr = (max: number) =>
+  boundedStr(max).check(
+    S.makeFilter(name => !holdsLoneSurrogate(name) || 'a name holds no lone surrogate'),
+  )
 const boundedPath = (limits: ArtifactLimits) =>
   arr(boundedStr(limits.maxStringLength)).check(maxLen(limits.maxDepth))
-
-const boundBatchJson = (raw: unknown, limits: ArtifactLimits): string | undefined => {
-  const maxTotal = limits.maxNodes * 16
-  const maxDepth = limits.maxDepth + ENVELOPE_DEPTH
-  const maxStr = Math.max(limits.maxStringLength, MIN_META_STRING)
-  let visited = 0
-  const visit = (at: unknown, depth: number): string | undefined => {
-    if (++visited > maxTotal) return `batch nodes ${visited} exceeds maxNodes budget ${maxTotal}`
-    if (typeof at === 'string') {
-      return at.length > maxStr ? `batch string (${at.length}) exceeds ${maxStr}` : undefined
-    }
-    if (at === null || typeof at !== 'object') return undefined
-    if (depth > maxDepth) return `batch depth ${depth} exceeds maxDepth budget ${maxDepth}`
-    if (Array.isArray(at) || at instanceof Set) {
-      for (const item of at) {
-        const err = visit(item, depth + 1)
-        if (err !== undefined) return err
-      }
-      return undefined
-    }
-    for (const key of Object.keys(at)) {
-      const err =
-        visit(key, depth) ?? visit((at as Readonly<Record<string, unknown>>)[key], depth + 1)
-      if (err !== undefined) return err
-    }
-    return undefined
-  }
-  return visit(raw, 0)
-}
-
-const withBatchBounds = <T extends Schema.Top>(schema: T, limits: ArtifactLimits) =>
-  S.Unknown.pipe(
-    S.check(S.makeFilter(raw => boundBatchJson(raw, limits) ?? true)),
-    S.decodeTo(schema),
-  )
 
 const StepStageSchema = S.Literals([...StepOrder])
 type StepStageWire = Schema.Schema.Type<typeof StepStageSchema>
@@ -136,7 +109,7 @@ export type Call = Schema.Schema.Type<typeof CallSchema>
 
 const callEntrySchema = (limits?: Partial<ArtifactLimits>) => {
   const resolved = resolveLimits(limits)
-  return obj({ id: boundedStr(resolved.maxStringLength), call: callSchema(resolved) })
+  return obj({ id: nameStr(resolved.maxStringLength), call: callSchema(resolved) })
 }
 
 const CallEntrySchema = callEntrySchema()
@@ -151,11 +124,12 @@ export const BatchRequestSchema = <P, E = P>(
   return withBatchBounds(
     obj({
       version: lit(BATCH_PROTOCOL_VERSION),
-      identity: metaStr(l),
+      identity: nameStr(Math.max(l.maxStringLength, MIN_META_STRING)),
       program,
       calls: arr(callEntrySchema(l)).check(maxLen(l.maxNodes)),
     }),
     l,
+    BATCH_PROTOCOL_VERSION,
   )
 }
 
@@ -195,7 +169,7 @@ export type Answer = Schema.Schema.Type<typeof AnswerSchema>
 
 export const answerEntrySchema = (limits?: Partial<ArtifactLimits>) => {
   const l = resolveLimits(limits)
-  return obj({ id: boundedStr(l.maxStringLength), answer: answerSchema(l) })
+  return obj({ id: nameStr(l.maxStringLength), answer: answerSchema(l) })
 }
 
 /** Strict bounded `BatchResponse` tagged union (`Loaded` | `Unloadable`). */
@@ -215,6 +189,7 @@ export const batchResponseSchema = (limits?: Partial<ArtifactLimits>) => {
       }),
     ]).pipe(S.toTaggedUnion('_tag')),
     l,
+    BATCH_PROTOCOL_VERSION,
   )
 }
 
@@ -238,13 +213,19 @@ const encodeBounded = <A>(
   schema: Schema.Codec<A, unknown>,
   value: A,
   limits: ArtifactLimits,
-): Effect.Effect<unknown, HostTransportError> => {
-  const err = boundBatchJson(value, limits)
-  if (err !== undefined) return Effect.fail(new HostTransportError({ detail: err }))
-  return mapTransport(S.encodeEffect(schema)(value, STRICT_DECODE))
-}
+): Effect.Effect<unknown, HostTransportError> =>
+  // A host's answer is a stranger's live value: one whose reading throws is a refusal, not a crash.
+  Effect.suspend(() => {
+    const err = boundBatchJson(value, limits)
+    if (err !== undefined) return Effect.fail(new HostTransportError({ detail: err }))
+    return mapTransport(S.encodeEffect(schema)(value, STRICT_DECODE))
+  }).pipe(
+    Effect.catchDefect(cause =>
+      Effect.fail(new HostTransportError({ detail: 'unreadable batch value', cause })),
+    ),
+  )
 
-/** Decode a `BatchRequest` strictly. */
+/** Decode a `BatchRequest` strictly. Call ids may repeat here: each host answers that, by the id. */
 export const decodeBatchRequest = <P, E = P>(
   program: Schema.Codec<P, E>,
   raw: unknown,
@@ -262,7 +243,7 @@ export const encodeBatchRequest = <P, E = P>(
   return encodeBounded(BatchRequestSchema(program, l), request, l)
 }
 
-/** Decode a `BatchResponse` strictly. */
+/** Decode a `BatchResponse` strictly. Answer ids may repeat here: `hostedLaw` reports each that does. */
 export const decodeBatchResponse = (
   raw: unknown,
   limits?: Partial<ArtifactLimits>,

@@ -425,6 +425,13 @@ version changed; `pnpm` skips versions already in the registry.
 - `@doeixd/metakit`: guarded `Fn` calls and `Fn` guard plans read whether a key may be left out, and whether a union admits `null` or `undefined`, from the shared absence check; a union nested inside a checked union, or a suspended `NullOr`, is now read as admitting `null`.
 
 ### Fixed
+- `@doeixd/metakit`: outside data has one way in. Every decoder now reads a copy made once, of plain data alone and within limits it states, and answers a hostile value with its own typed error.
+  - `Key.decode` and `Address.decode` (`/key`, `/address`) threw a `RangeError` on 10 KB of nested brackets; `Key.decodeJson`, `Key.decodeSegments` and `Address.decodeSegments` threw what a getter threw, and could check one reading and decode another. Each gives `InvalidKey` or `InvalidAddress`.
+  - `Tooling.decodeManifest` (`/tooling`) refuses a definition whose `hash` or `contract` is not the SHA-256 of the canonical text beside it, and a node text no hash in it names. It believed the hashes, so `semanticDiff` of two edited manifests called a changed definition only affected.
+  - The evidence store refuses an entry that holds more than was kept or nests past 256 levels. The prover's kept answers carry their key and the hash of their value as every other entry does; one kept before this is worked out again.
+  - `History.fromHost` (`/history`) answers `invalid-answer` for a runner's answer that throws when read, holds itself, or is an instance of a class.
+  - `Artifact.decodeBundle` (`/artifact`) refuses a path, label, write target or emitted name that holds half a character (a lone UTF-16 surrogate), and, with every artifact decoder, a list of a subclass of `Array`.
+  - `Fixed.parseUnits` (`/domain`) refuses an amount of more than 16 digits without converting it; a million digits took 90 ms to refuse.
 - `@doeixd/metakit`: decoded data can no longer delete a key. The mark a step writes to leave a key out was a registered symbol, and Effect's JSON codec turns the text `"Symbol(metakit/Absent)"` into that symbol. So a message holding that text in a `Schema.Symbol` field, written onto an optional field, deleted the field where the symbol should have been stored. The mark is now a symbol only MetaKit holds, and the symbol in the message is stored as any other is.
   - A reply from a host running compiled steps (`hostWire`) could name the mark too, and was given it. That form is gone from the wire, and a reply that holds it is refused as malformed.
 - `@doeixd/metakit/machine`: `Machine.each` refuses a child transition whose checks MetaKit did not make, as `Machine.make` and `Machine.lift` do. A machine spread by hand could carry one, and its checks were read and placed.

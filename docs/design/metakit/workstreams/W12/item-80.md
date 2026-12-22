@@ -1,11 +1,12 @@
 # W12 item 80 — Retroactive design-vulnerability audit, closed obligation algebra, and boundary censuses
 
-**Status (2026-12-21).** Decided in [row 298](../../decisions/298.md), following the Wave 1 Codex soundness review (`3d481703d`), the Artifact Decoder outside review (`ef1e2eccd`), the `can.ts` outside review (`b4cc134e0`), and the Codex Round 2 design review of item 75 (`50e7b9664`). Parts (a), (c) and (d) have closed every finding recorded so far, by the commits below; one census and the confirming reviews are owed.
+**Status (2026-12-21).** Decided in [row 298](../../decisions/298.md), following the Wave 1 Codex soundness review (`3d481703d`), the Artifact Decoder outside review (`ef1e2eccd`), the `can.ts` outside review (`b4cc134e0`), and the Codex Round 2 design review of item 75 (`50e7b9664`). Parts (a) to (d) have closed every finding recorded so far, by the commits below; the confirming reviews are owed.
 
 | Part | Finding | Closed by |
 | --- | --- | --- |
 | (a) | [Confirming review of wave 1](../../probes/confirm-item80a-wave1-codex-2026-12-21.md): High 1, High 2, Medium 1 | `371069f7b` (one sealed representation, one authenticated read, the census through the checker). `Machine.each` still read a child's obligations unchecked, from a machine spread by hand; it asks `authentic` now (`test/soundness-obligations-each.test.ts`) |
 | (a) | The same review: High 3, Low 1 | `afa1835ae` (`Compile`'s starting row) |
+| (b) | An audit of every place in `src` that reads outside data: a host ran a bundle `decodeBundle` refuses; `Key.decode` and `Address.decode` threw on 10 KB of text; a manifest's hashes and the prover's kept answers were believed; a runner's answer, a batch and a wire value were read live | the commit that adds `wireTake.ts` (see "Part (b): one way in") |
 | (c) | [Second confirming review of `can`](../../probes/reader-review-can-confirm2-codex-2026-12-21.md): High 1, High 2, Mediums 1 to 3, the Low, and M3 of its closure table | `29d60cc95` (`callerView.ts`, one rebuild for each callback's answer) |
 | (c) | Found on the way: a read with no Schema opened Options and text differently in each reader (#927); a hole in a list known in part; an instance at a text place | `12201f0b7`, `5a1ba34a9` |
 | (c) | Found on the way: what a step's code leaves in the state was converted as a term | `1cdec759c` ([row 303](../../decisions/303.md)) |
@@ -14,10 +15,30 @@
 
 *Known entries, each a test that fails once the case stops reproducing, for row 296 step 3:* a class instance at a record's place is read by a path that keeps its forms and refused by one stripped of them (`artifact-decoder-conformance.test.ts`); a transition declared over one form of absence and placed over a row that declares another refuses a null in one of the two (`each-written-null.test.ts`).
 
+*Part closed ([#939](https://github.com/doeixd/foldkit-plus/issues/939)):* a record with two key signatures was read by its first alone by the readers that take secrets out, so `History.verify` passed a decoded step whose input never ran. Each now asks `signaturesOf` (`indexSignatures.ts`), Effect's own choice, and the seam map's row refuses another copy (`test/index-signatures.test.ts`). Left in the issue: `conformanceEnumerate.ts` gives entries under the first signature only, and `writeHoldsShape.ts` holds a record's values by all signatures' types joined, so beside an `Option` signature a step refuses a `null` under a `NullOr` one, and a journal replays an `Option` written at its key as a plain object.
+
 *Known entry, for part (d)'s Sql and Drizzle readers:* `foldkit-remote-drizzle` writes MetaKit's pieces with a third set of casts of its own (`valueSql`, `castFor` and `numberType` in `packages/remote-drizzle/src/render.ts`, beside `parameterCast` in `sqlRender.ts`). It reads a column through hops of other tables, so the one renderer of [row 306](../../decisions/306.md) does not take it in; the casts could still be one answer.
 
-*Known, with no test yet ([#939](https://github.com/doeixd/foldkit-plus/issues/939)):* a record with two key signatures is read by its first alone in `historyEscape.ts`, `historyWitness.ts`, `journalRedactNormalize.ts` and `historyFlow.ts`, so where the second one holds the secrets a journal refuses an admitted state and `History.verify` compares a step it should skip. Not to be patched in each: one resolver for what a Schema declares at a place replaces those reads (row 305, build 2).
+*Open:* `census:read-once-boundary` holds part (c) and lists the offences that stand, each to be removed (a row whose offence is gone fails); part (b)'s way in is not yet asked by `History.decode` and `Journal`, which bound their own text, nor offered to an application for its own Schemas (`Machine.messages`); no confirming review has read `371069f7b`, `29d60cc95` or the commits after them; row 303's review is owed at the plan's step 4 gate.
 
+## Part (b): one way in
+
+`takeWire` (`packages/metakit/src/wireTake.ts`) copies outside data once: plain data alone, within limits, a format's version read first. A decoder opens the copy with `openTaken`, and only `takeWire` can make one: the copy sits in a private field. `bundleCheck.ts` holds what makes a bundle one with no Schema of the receiver's; `decodeBundle`, the encoder and the JavaScript host ask it. `test/wire-ingress.test.ts` runs one list of decoders against one list of hostile inputs, and fails for a module that decodes and is in neither of its lists.
+
+A key written twice in JSON text is the last one, as `JSON.parse` reads it. A lone surrogate in a value passes, and its Schema decides; in a name that is compared or hashed as it is written (a call's id, a batch's identity, a bundle's paths, labels, targets and emitted names, a manifest's names) it is refused.
+
+| Format | Depth | Values | Text | Why |
+| --- | --- | --- | --- | --- |
+| Artifact, bundle (`artifactWire.ts`) | the caller's `maxDepth`, counted from inside a node | 32 for each node of `maxNodes`, at least 512 | `maxStringLength`, at least 80 | a digest and the format's own keys pass under a small limit; the nodes are then held to the limits themselves |
+| Batch (`hostBatch.ts`) | `maxDepth` and 6 | 16 for each of `maxNodes` | `maxStringLength`, at least 256 | six levels are the envelope's; an error's text is no user's |
+| Wire value (`hostWire.ts`) | twice `maxDepth`, and 1 | 8 for each of `maxNodes` | the decoder's own | a set is written as two levels, a duration as seven values |
+| Key (`keyCodec.ts`) | its Schema's and 4 | 4 times its Schema's and 64 | none | a key's shape is fixed; the room lets a near miss be refused by the place that is wrong |
+| Segments (`keyCodec.ts`) | one list | its count and 64 | none | a refusal still says how many it was given |
+| Manifest (`wireLimits.ts`) | 10 | 1,000,000 | 16 MiB | five levels are the format's; the command line reads files of 16 MiB |
+| A runner's answer (`wireLimits.ts`) | 256 | 1,000,000 | none | it holds a whole state, which the application's Schemas bound |
+| Kept entry (`wireLimits.ts`) | 256 | none | none | it is text already in memory, whose length bounds its count |
+
+*Bytes, for the reset of the page ceilings (row 302 H).* `./address` grows by 956 bytes gzipped and `./key` by 1,117 (part of it other uncommitted work of the day), measured against `HEAD` with Effect left out. Both are whole-entry pages, so they hold the decoders, and a decoder holds the way in; their rows stay red until the reset. A page that only encodes keys is unchanged. A depth check written for keys alone would be smaller, and a second copy of the one this part made.
 *Open:* `census:read-once-boundary` holds part (c) and lists the offences that stand, each to be removed (a row whose offence is gone fails); part (b)'s checklist has not been run codec by codec beyond the Artifact, History and Loadable reviews; no confirming review has read `371069f7b`, `29d60cc95` or the commits after them; row 303's review is owed at the plan's step 4 gate.
 
 ## Why this item exists

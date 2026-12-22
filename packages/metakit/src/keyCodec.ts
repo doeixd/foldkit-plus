@@ -7,6 +7,7 @@
 import { Result, Schema, SchemaAST } from 'effect'
 import { canonical, type Hashable } from './hash.js'
 import { admit } from './keyAdmission.js'
+import { describeRefusal, openTaken, takeWire, type WireLimits } from './wireTake.js'
 
 /** A Schema a key's functions take: one needing no service to decode or encode. */
 export type KeySchema = Schema.Top & {
@@ -95,16 +96,69 @@ export const textEncoder = (key: KeySchema): ((value: unknown) => string) => {
   return value => Result.getOrThrow(textOf(json(value)))
 }
 
+/** What a value of a key's tree counts for at the way in, and how many levels it nests. */
+const sizeOf = (tree: unknown): readonly [values: number, levels: number] => {
+  if (typeof tree !== 'object' || tree === null) return [1, 0]
+  const own = Array.isArray(tree) ? 1 : 2
+  let values = 1
+  let levels = 0
+  for (const part of Object.values(tree)) {
+    const [inside, below] = sizeOf(part)
+    values += own - 1 + inside
+    levels = Math.max(levels, below)
+  }
+  return [values, levels + 1]
+}
+
+/**
+ * A key Schema fixes how many parts its keys have, so it bounds what is read
+ * as one: four times its parts and 64 more, four levels past its own. The room
+ * is for a near miss (a key wrapped in a list, a row given for its key), which
+ * the Schema then refuses by the place that is wrong. Text has no bound of its
+ * own: a key's text is as long as its Schema admits.
+ */
+const keyLimits = (key: KeySchema): WireLimits => {
+  const [values, levels] = sizeOf(unflatten(key.ast, [], 0)[0])
+  return { maxDepth: levels + 4, maxValues: values * 4 + 64, maxString: Infinity }
+}
+
+/** `input` read once as plain data, or the `InvalidKey` it is refused with. */
+const taking = (input: unknown, limits: WireLimits): Result.Result<unknown, InvalidKey> => {
+  const got = takeWire(input, limits)
+  return 'taken' in got
+    ? Result.succeed(openTaken(got.taken))
+    : Result.fail(invalid('malformed', describeRefusal(got.refusal)))
+}
+
+/** How many segments past its count a list is still read, so its refusal says how many it was given. */
+export const SPARE_SEGMENTS = 64
+
+/** A list of text segments read once: at most `atMost`, so a longer list is not copied. */
+export const takeSegments = (
+  input: unknown,
+  atMost: number,
+): Result.Result<ReadonlyArray<string>, InvalidKey> =>
+  Result.flatMap(
+    taking(input, { maxDepth: 0, maxValues: atMost + 1, maxString: Infinity }),
+    given =>
+      Array.isArray(given) && given.every(segment => typeof segment === 'string')
+        ? Result.succeed(given)
+        : Result.fail(invalid('malformed', 'not a list of text segments')),
+  )
+
 export const jsonDecoder = (key: KeySchema): Decoder<unknown, unknown> => {
   const decode = Schema.decodeUnknownResult(Schema.toCodecJson(key))
   const text = textEncoder(key)
+  const limits = keyLimits(key)
   return input =>
-    Result.flatMap(textOf(input), given =>
-      canonicalOnly(
-        Result.mapError(decode(input, strict), error => invalid('invalid', error.message)),
-        given,
-        text,
-        (a, b) => a === b,
+    Result.flatMap(taking(input, limits), read =>
+      Result.flatMap(textOf(read), given =>
+        canonicalOnly(
+          Result.mapError(decode(read, strict), error => invalid('invalid', error.message)),
+          given,
+          text,
+          (a, b) => a === b,
+        ),
       ),
     )
 }
@@ -191,18 +245,20 @@ export const segmentsEncoder = (key: KeySchema): ((value: unknown) => ReadonlyAr
 export const segmentsDecoder = (key: KeySchema): Decoder<unknown, ReadonlyArray<string>> => {
   const decode = Schema.decodeUnknownResult(Schema.toCodecStringTree(key))
   const segmentsOf = segmentsEncoder(key)
-  return segments => {
-    const [tree, read] = unflatten(key.ast, segments, 0)
-    if (read !== segments.length) {
-      return Result.fail(
-        invalid('malformed', `a key of ${read} segments, given ${segments.length}`),
+  const atMost = segmentCount(key) + SPARE_SEGMENTS
+  return input =>
+    Result.flatMap(takeSegments(input, atMost), segments => {
+      const [tree, read] = unflatten(key.ast, segments, 0)
+      if (read !== segments.length) {
+        return Result.fail(
+          invalid('malformed', `a key of ${read} segments, given ${segments.length}`),
+        )
+      }
+      return canonicalOnly(
+        Result.mapError(decode(tree, strict), error => invalid('invalid', error.message)),
+        segments,
+        segmentsOf,
+        (written, given) => written.every((segment, i) => segment === given[i]),
       )
-    }
-    return canonicalOnly(
-      Result.mapError(decode(tree, strict), error => invalid('invalid', error.message)),
-      segments,
-      segmentsOf,
-      (written, given) => written.every((segment, i) => segment === given[i]),
-    )
-  }
+    })
 }

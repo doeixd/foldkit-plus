@@ -109,7 +109,7 @@ export default [
     name: 'H14: two writes to one target are taken',
     edits: [
       {
-        file: bundleDecode,
+        file: '../src/bundleCheck.ts',
         find: 'const targets = writeTargetsProblem(bundle.writes.map(write => write.target))',
         replace: 'const targets = Option.none<string>()',
       },
@@ -120,7 +120,7 @@ export default [
     name: "H15: an emit's field names are not checked",
     edits: [
       {
-        file: bundleDecode,
+        file: '../src/bundleCheck.ts',
         find: 'const fields = emitFieldsProblem(emit.fields.map(([name]) => name))',
         replace: 'const fields = Option.none<string>()',
       },

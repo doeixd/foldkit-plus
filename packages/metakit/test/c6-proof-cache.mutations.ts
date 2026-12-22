@@ -79,8 +79,9 @@ export default [
     edits: [
       {
         file: '../src/evidenceStore.ts',
-        find: '        : Option.getSuccess(Schema.decodeUnknownResult(jsonOf(schema))(text)),',
-        replace: '        : Option.some(JSON.parse(text)),',
+        find: "  return Result.mapError(\n    Schema.decodeUnknownResult(envelopeOf(schema))(openTaken(got.taken), {\n      onExcessProperty: 'error',\n    }),\n    String,\n  )",
+        replace:
+          '  // cast: a mutation.\n  return Result.succeed(openTaken(got.taken) as KeptOutput<A>)',
       },
     ],
     tests,

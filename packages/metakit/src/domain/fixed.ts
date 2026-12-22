@@ -50,6 +50,9 @@ export const assertUnits = (amount: number, who: string): number => {
   return amount === 0 ? 0 : amount
 }
 
+/** The digits of the largest safe integer. */
+const MAX_UNIT_DIGITS = String(Number.MAX_SAFE_INTEGER).length
+
 const DECIMAL_RE = /^(-)?(\d+)(?:\.(\d+))?$/
 
 /** Parse exact base-10 text into integer units at `scale`, refusing extra digits and unsafe results. */
@@ -70,8 +73,10 @@ export const parseUnits = (
       }),
     )
   }
-  const magnitude = BigInt(`${match[2]!}${frac.padEnd(scale, '0')}`)
-  const num = Number(match[1] === '-' ? -magnitude : magnitude)
+  const digits = `${match[2]!}${frac.padEnd(scale, '0')}`.replace(/^0+(?=\d)/, '')
+  // Read exactly only where it may be a safe integer: a `BigInt` of a long text costs more than its length.
+  const magnitude = digits.length > MAX_UNIT_DIGITS ? Infinity : Number(BigInt(digits))
+  const num = match[1] === '-' ? -magnitude : magnitude
   if (!Number.isSafeInteger(num)) {
     return Result.fail(
       new InvalidDecimalError({ input: text, reason: 'decimal value exceeds safe integer range' }),

@@ -13,6 +13,7 @@ import {
   type PortableLiteral,
 } from './artifactSchema.js'
 import { isPlainObject } from './plain.js'
+import { describeRefusal, takeWire, type Taken, type WireRefusal } from './wireTake.js'
 
 export const resolveLimits = (limits?: Partial<ArtifactLimits>): ArtifactLimits => ({
   maxDepth: limits?.maxDepth ?? DEFAULT_LIMITS.maxDepth,
@@ -20,218 +21,41 @@ export const resolveLimits = (limits?: Partial<ArtifactLimits>): ArtifactLimits 
   maxStringLength: limits?.maxStringLength ?? DEFAULT_LIMITS.maxStringLength,
 })
 
+const LIMIT_KINDS = { maxDepth: 'depth', maxValues: 'nodes', maxString: 'string' } as const
+
+/** How an artifact's or a bundle's refusal at the way in is reported. */
+const wireRefused = (refusal: WireRefusal): ArtifactLimitError | ArtifactDecodeError =>
+  'limit' in refusal
+    ? new ArtifactLimitError({
+        kind: LIMIT_KINDS[refusal.kind],
+        limit: refusal.limit,
+        actual: refusal.actual,
+      })
+    : new ArtifactDecodeError({ phase: 'schema', path: '$', detail: describeRefusal(refusal) })
+
 /**
- * Walk a raw wire value once, bounding every string, object key, total value
- * count, and nesting depth, rejecting non-plain class instances and catching
- * throwing getters into typed decode errors, and returning a fresh plain
- * snapshot so later Schema decoding never re-reads caller getters.
+ * An artifact's or a bundle's one copy (`takeWire`), within what `limits`
+ * allow its nodes: an entry's fields sit three levels in (`$.nodes[i].value`),
+ * so nesting counts from there. Where `versionRead`, the caller has read
+ * `codecVersion` and found it this one's, and it is not read again.
  */
-export const boundJson = (
-  value: unknown,
+export const takeArtifact = (
+  raw: unknown,
   limits: ArtifactLimits,
-  from = 0,
-  presetCodecVersion = false,
-): Effect.Effect<unknown, ArtifactLimitError | ArtifactDecodeError> => {
-  const maxJsonValues = Math.max(limits.maxNodes * 32, 512)
-  let visited = 0
-  let failure: ArtifactLimitError | ArtifactDecodeError | undefined
-  let lastHeight = 0
-  const active = new Set<object>()
-  const memo = new Map<
-    object,
-    { readonly value: unknown; readonly cost: number; readonly height: number }
-  >()
-  const fail = (err: ArtifactLimitError | ArtifactDecodeError): undefined => {
-    failure ??= err
-    return undefined
-  }
-  const unreadable = () =>
-    fail(new ArtifactDecodeError({ phase: 'schema', path: '$', detail: 'unreadable wire value' }))
-  const checkString = (text: string): boolean => {
-    visited++
-    if (visited > maxJsonValues) {
-      fail(new ArtifactLimitError({ kind: 'nodes', limit: maxJsonValues, actual: visited }))
-      return false
-    }
-    if (text.length > limits.maxStringLength) {
-      fail(
-        new ArtifactLimitError({
-          kind: 'string',
-          limit: limits.maxStringLength,
-          actual: text.length,
-        }),
-      )
-      return false
-    }
-    return true
-  }
-  const visit = (at: unknown, depth: number): unknown => {
-    const startVisited = visited
-    lastHeight = 0
-    visited++
-    if (visited > maxJsonValues) {
-      return fail(new ArtifactLimitError({ kind: 'nodes', limit: maxJsonValues, actual: visited }))
-    }
-    if (typeof at === 'string') {
-      if (at.length > limits.maxStringLength) {
-        return fail(
-          new ArtifactLimitError({
-            kind: 'string',
-            limit: limits.maxStringLength,
-            actual: at.length,
-          }),
-        )
-      }
-      return at
-    }
-    if (at === null || typeof at !== 'object') return at
-    if (active.has(at)) {
-      return fail(
-        new ArtifactDecodeError({
-          phase: 'schema',
-          path: '$',
-          detail: 'cyclic wire value is not valid JSON',
-        }),
-      )
-    }
-    const cached = memo.get(at)
-    if (cached !== undefined) {
-      if (depth + cached.height > limits.maxDepth) {
-        return fail(
-          new ArtifactLimitError({
-            kind: 'depth',
-            limit: limits.maxDepth,
-            actual: depth + cached.height,
-          }),
-        )
-      }
-      visited += cached.cost - 1
-      if (visited > maxJsonValues) {
-        return fail(
-          new ArtifactLimitError({ kind: 'nodes', limit: maxJsonValues, actual: visited }),
-        )
-      }
-      lastHeight = cached.height
-      return cached.value
-    }
-    if (depth > limits.maxDepth) {
-      return fail(new ArtifactLimitError({ kind: 'depth', limit: limits.maxDepth, actual: depth }))
-    }
-    active.add(at)
-    try {
-      const finish = (out: unknown, height: number, cacheable = true): unknown => {
-        if (failure === undefined && cacheable) {
-          memo.set(at, { value: out, cost: visited - startVisited, height })
-        }
-        lastHeight = height
-        return out
-      }
-      let isArr: boolean
-      try {
-        isArr = Array.isArray(at)
-      } catch {
-        return unreadable()
-      }
-      if (isArr) {
-        let rawLength: unknown
-        try {
-          rawLength = Reflect.get(at, 'length')
-        } catch {
-          return unreadable()
-        }
-        if (typeof rawLength !== 'number' || !Number.isSafeInteger(rawLength) || rawLength < 0) {
-          return unreadable()
-        }
-        if (rawLength > maxJsonValues - visited) {
-          return fail(
-            new ArtifactLimitError({
-              kind: 'nodes',
-              limit: maxJsonValues,
-              actual: visited + rawLength,
-            }),
-          )
-        }
-        const out: Array<unknown> = []
-        let height = 0
-        for (let i = 0; i < rawLength; i++) {
-          let item: unknown
-          try {
-            item = Reflect.get(at, i)
-          } catch {
-            return unreadable()
-          }
-          const copied = visit(item, depth + 1)
-          if (failure !== undefined) return undefined
-          if (item !== null && typeof item === 'object') height = Math.max(height, lastHeight + 1)
-          out.push(copied)
-        }
-        return finish(out, height)
-      }
-      let plain: boolean
-      try {
-        plain = isPlainObject(at)
-      } catch {
-        return unreadable()
-      }
-      if (!plain) {
-        return fail(
-          new ArtifactDecodeError({
-            phase: 'schema',
-            path: '$',
-            detail: 'non-plain object is not valid wire JSON',
-          }),
-        )
-      }
-      let keys: ReadonlyArray<string>
-      try {
-        keys = Object.keys(at)
-      } catch {
-        return unreadable()
-      }
-      const out: Record<string, unknown> = {}
-      let height = 0
-      const isRoot = depth === from
-      if (isRoot && presetCodecVersion) {
-        if (!checkString('codecVersion')) return undefined
-        visited++
-        if (visited > maxJsonValues) {
-          return fail(
-            new ArtifactLimitError({ kind: 'nodes', limit: maxJsonValues, actual: visited }),
-          )
-        }
-        Object.defineProperty(out, 'codecVersion', {
-          value: CODEC_VERSION,
-          enumerable: true,
-          writable: true,
-          configurable: true,
-        })
-      }
-      for (const key of keys) {
-        if (isRoot && presetCodecVersion && key === 'codecVersion') continue
-        if (!checkString(key)) return undefined
-        let field: unknown
-        try {
-          field = (at as Readonly<Record<string, unknown>>)[key]
-        } catch {
-          return unreadable()
-        }
-        const copied = visit(field, depth + 1)
-        if (failure !== undefined) return undefined
-        if (field !== null && typeof field === 'object') height = Math.max(height, lastHeight + 1)
-        Object.defineProperty(out, key, {
-          value: copied,
-          enumerable: true,
-          writable: true,
-          configurable: true,
-        })
-      }
-      return finish(out, height, !(isRoot && presetCodecVersion))
-    } finally {
-      active.delete(at)
-    }
-  }
-  const copied = visit(value, from)
-  return failure === undefined ? Effect.succeed(copied) : Effect.fail(failure)
+  versionRead = false,
+): Effect.Effect<Taken, ArtifactLimitError | ArtifactDecodeError> => {
+  const got = takeWire(
+    raw,
+    {
+      maxDepth: limits.maxDepth,
+      maxValues: Math.max(limits.maxNodes * 32, 512),
+      // Format keys and digests pass under a tiny limit; `boundStrings` holds a user's text to the limit itself.
+      maxString: Math.max(limits.maxStringLength, 80),
+    },
+    -3,
+    versionRead ? { key: 'codecVersion', value: CODEC_VERSION } : undefined,
+  )
+  return 'taken' in got ? Effect.succeed(got.taken) : Effect.fail(wireRefused(got.refusal))
 }
 
 export const setOwn = (

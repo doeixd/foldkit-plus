@@ -4,8 +4,12 @@
  */
 import { Effect, Schema } from 'effect'
 import { definitionDomains, type DefinitionKind, type Digest } from './hash.js'
+import { sha256Hex } from './hashSha256.js'
+import { holdsLoneSurrogate } from './portable.js'
 import type { DeclarationId } from './toolingDefinitions.js'
 import type { Manifest, ManifestDefinition } from './toolingManifest.js'
+import { MANIFEST_LIMITS } from './wireLimits.js'
+import { describeRefusal, openTaken, readVersion, takeWire } from './wireTake.js'
 
 /** Failure decoding or validating an untrusted `Manifest` JSON payload. */
 export class ManifestDecodeError extends Schema.TaggedError<ManifestDecodeError>()(
@@ -58,8 +62,10 @@ const ManifestUnhashableSchema = Schema.Struct({
   detail: Schema.String,
 })
 
+const ManifestFormat = Schema.Literal('metakit/manifest@2')
+
 const ManifestSchema = Schema.Struct({
-  format: Schema.Literal('metakit/manifest@2'),
+  format: ManifestFormat,
   definitions: Schema.Array(ManifestDefinitionSchema),
   names: Schema.Array(Schema.Tuple([Schema.String, DigestSchema])),
   unhashable: Schema.Array(ManifestUnhashableSchema),
@@ -67,20 +73,67 @@ const ManifestSchema = Schema.Struct({
 
 const decodeManifestSchema = Schema.decodeUnknownEffect(ManifestSchema)
 
+const HASHES = /sha256:[0-9a-f]{64}/g
+const hashOf = (text: string): string => `sha256:${sha256Hex(text)}`
+
 /**
- * Strictly decode and validate an untrusted `Manifest` value: enforces exact
- * `metakit/manifest@2` schema (rejecting excess properties), valid SHA-256
- * digests, and full referential integrity (unique `contract` hashes, unique
- * `names`, and every `names` / `references` digest present in `definitions`).
+ * Why `definition`'s texts are not the ones its hashes are of, or none: each
+ * hash is its text's, and each node's text is one a hash in the definition
+ * names. `semanticDiff` compares the texts and trusts the hashes, so a pair
+ * that disagrees would report a changed definition as only affected.
+ */
+const textsProblem = (definition: ManifestDefinition): string | undefined => {
+  const { executable, contract, nodes } = definition.canonical
+  if (hashOf(executable) !== definition.hash) return 'its hash is not its executable text’s'
+  if (hashOf(contract) !== definition.contract)
+    return 'its contract hash is not its contract text’s'
+  const named = new Set<string>([definition.hash, definition.contract])
+  for (const text of [executable, contract, ...nodes]) {
+    for (const hash of text.match(HASHES) ?? []) named.add(hash)
+  }
+  const stray = nodes.findIndex(text => !named.has(hashOf(text)))
+  return stray === -1 ? undefined : `no hash in it names the text of its node ${stray}`
+}
+
+/**
+ * Strictly decode and validate an untrusted `Manifest` value: reads it once as
+ * plain data (`takeWire`), its `format` first; enforces the exact
+ * `metakit/manifest@2` Schema (rejecting excess properties), hashes that are
+ * the SHA-256 of the canonical texts beside them, and full referential
+ * integrity (unique `contract` hashes, unique `names`, and every `names` /
+ * `references` digest present in `definitions`). A node's text left out of
+ * `canonical.nodes` is not noticed: the hash naming it reads as text there.
  */
 export const decodeManifest = (raw: unknown): Effect.Effect<Manifest, ManifestDecodeError> =>
   Effect.gen(function* () {
-    const decoded = yield* decodeManifestSchema(raw, { onExcessProperty: 'error' }).pipe(
-      Effect.mapError(err => new ManifestDecodeError({ detail: String(err) })),
-    )
+    const refused = (detail: string) => new ManifestDecodeError({ detail })
+    const version = readVersion(raw, 'format')
+    if ('refusal' in version) return yield* refused(describeRefusal(version.refusal))
+    const { first } = version
+    if (first !== undefined && first.value !== ManifestFormat.literal) {
+      return yield* refused(`unsupported format; expected ${ManifestFormat.literal}`)
+    }
+    const got = takeWire(raw, MANIFEST_LIMITS, 0, first)
+    if ('refusal' in got) return yield* refused(describeRefusal(got.refusal))
+    const shaped = yield* decodeManifestSchema(openTaken(got.taken), {
+      onExcessProperty: 'error',
+    }).pipe(Effect.mapError(err => refused(String(err))))
+    // cast: every hash matched `DigestSchema`; each is checked against its text below.
+    const decoded = shaped as unknown as Manifest
+    const illFormed = [
+      ...decoded.names.map(([name]) => name),
+      ...decoded.unhashable.map(u => u.name),
+    ].find(holdsLoneSurrogate)
+    if (illFormed !== undefined) {
+      return yield* refused(`the name ${JSON.stringify(illFormed)} holds half a character`)
+    }
 
     const contracts = new Set<string>()
     for (const def of decoded.definitions) {
+      const problem = textsProblem(def)
+      if (problem !== undefined) {
+        return yield* refused(`definition "${def.contract}": ${problem}`)
+      }
       if (contracts.has(def.contract)) {
         return yield* new ManifestDecodeError({
           detail: `duplicate definition contract "${def.contract}"`,
@@ -114,8 +167,7 @@ export const decodeManifest = (raw: unknown): Effect.Effect<Manifest, ManifestDe
       }
     }
 
-    // cast: every DigestSchema string passed /^sha256:[0-9a-f]{64}$/ and all contracts were verified
-    return decoded as unknown as Manifest
+    return decoded
   })
 
 /**

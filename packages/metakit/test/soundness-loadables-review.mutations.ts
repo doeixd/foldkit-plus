@@ -92,45 +92,45 @@ export default [
     tests,
   },
   {
-    name: 'M2: bundle encoder sealed skips checkBundleMetadataLimits',
+    name: 'M2: the encoder does not check the bundle it wrote',
     edits: [
       {
-        file: bundle,
-        find: '    yield* checkBundleMetadataLimits(bundle, profile.limits)\n',
+        file: '../src/bundle.ts',
+        find: '    yield* checkBundle(bundle, profile.limits)\n',
         replace: '',
       },
     ],
     tests,
   },
   {
-    name: 'L1: boundJson skips shared object memoization (re-reads getters on aliases)',
+    name: 'L1: takeWire reads an object again where it is met again',
     edits: [
       {
-        file: wire,
-        find: '    const cached = memo.get(at)\n    if (cached !== undefined) {',
-        replace: '    const cached = undefined\n    if (cached !== undefined) {',
+        file: '../src/wireTake.ts',
+        find: 'const before = known.get(value)',
+        replace: 'const before = undefined as Copied | undefined',
       },
     ],
     tests,
   },
   {
-    name: 'L1: boundJson skips active cycle detection',
+    name: 'L1: takeWire does not notice a value that holds itself',
     edits: [
       {
-        file: wire,
-        find: '    if (active.has(at)) {',
-        replace: '    if (false) {',
+        file: '../src/wireTake.ts',
+        find: "    if (active.has(value)) refuse({ kind: 'cyclic' })\n",
+        replace: '',
       },
     ],
     tests,
   },
   {
-    name: 'L1: boundJson skips cached subtree cost accounting on shared DAGs',
+    name: 'L1: takeWire counts an object met again as one value',
     edits: [
       {
-        file: wire,
-        find: '      visited += cached.cost - 1',
-        replace: '      visited += 0',
+        file: '../src/wireTake.ts',
+        find: '      count(before.values - 1)\n',
+        replace: '',
       },
     ],
     tests,

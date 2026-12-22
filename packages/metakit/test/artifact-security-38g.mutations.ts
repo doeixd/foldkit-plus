@@ -2,23 +2,12 @@ const tests = ['packages/metakit/test/artifact-security-38g.test.ts']
 
 export default [
   {
-    name: 'boundJson drops total visited-value budget',
+    name: 'takeArtifact has no limit on text',
     edits: [
       {
         file: '../src/artifactWire.ts',
-        find: "    if (visited > maxJsonValues) {\n      return fail(new ArtifactLimitError({ kind: 'nodes', limit: maxJsonValues, actual: visited }))\n    }",
-        replace: '',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'decodeExpr disables boundJson string limit with Infinity',
-    edits: [
-      {
-        file: '../src/artifactDecode.ts',
-        find: '      { ...limits, maxStringLength: Math.max(limits.maxStringLength, 80) },',
-        replace: '      { ...limits, maxStringLength: Infinity },',
+        find: 'maxString: Math.max(limits.maxStringLength, 80),',
+        replace: 'maxString: Infinity,',
       },
     ],
     tests,
@@ -28,8 +17,8 @@ export default [
     edits: [
       {
         file: '../src/artifactDecode.ts',
-        find: "const { nodes } = yield* decodeWire(snapshot, { onExcessProperty: 'error' }).pipe(",
-        replace: 'const { nodes } = yield* decodeWire(snapshot).pipe(',
+        find: "decodeWire(openTaken(taken), { onExcessProperty: 'error' }).pipe(",
+        replace: 'decodeWire(openTaken(taken)).pipe(',
       },
     ],
     tests,
@@ -94,9 +83,9 @@ export default [
     name: 'decodeBundle drops slots length bound',
     edits: [
       {
-        file: '../src/bundleDecode.ts',
-        find: "    if (bundle.slots.length > profile.limits.maxNodes) {\n      return yield* new ArtifactLimitError({\n        kind: 'nodes',\n        limit: profile.limits.maxNodes,\n        actual: bundle.slots.length,\n      })\n    }",
-        replace: '',
+        file: '../src/bundleCheck.ts',
+        find: '  if (bundle.slots.length > limits.maxNodes) {',
+        replace: '  if (false) {',
       },
     ],
     tests,
@@ -105,9 +94,9 @@ export default [
     name: 'decodeBundle drops Transition writes length bound',
     edits: [
       {
-        file: '../src/bundleDecode.ts',
-        find: "      if (bundle.writes.length > profile.limits.maxNodes) {\n        return yield* new ArtifactLimitError({\n          kind: 'nodes',\n          limit: profile.limits.maxNodes,\n          actual: bundle.writes.length,\n        })\n      }",
-        replace: '',
+        file: '../src/bundleCheck.ts',
+        find: '    if (bundle.writes.length > limits.maxNodes) {',
+        replace: '    if (false) {',
       },
     ],
     tests,
@@ -116,9 +105,9 @@ export default [
     name: 'decodeBundle drops Transition emits length bound',
     edits: [
       {
-        file: '../src/bundleDecode.ts',
-        find: "      if (bundle.emits.length > profile.limits.maxNodes) {\n        return yield* new ArtifactLimitError({\n          kind: 'nodes',\n          limit: profile.limits.maxNodes,\n          actual: bundle.emits.length,\n        })\n      }",
-        replace: '',
+        file: '../src/bundleCheck.ts',
+        find: '    if (bundle.emits.length > limits.maxNodes) {',
+        replace: '    if (false) {',
       },
     ],
     tests,
@@ -127,9 +116,9 @@ export default [
     name: 'decodeBundle drops Transition interface size bound',
     edits: [
       {
-        file: '../src/bundleDecode.ts',
-        find: "      if (interfaceSize > maxInterfaceSize) {\n        return yield* new ArtifactLimitError({\n          kind: 'nodes',\n          limit: maxInterfaceSize,\n          actual: interfaceSize,\n        })\n      }",
-        replace: '',
+        file: '../src/bundleCheck.ts',
+        find: '    if (interfaceSize > maxInterfaceSize) {',
+        replace: '    if (false) {',
       },
     ],
     tests,

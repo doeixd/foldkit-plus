@@ -5,21 +5,12 @@ import {
   checkMatchLabels,
   checkRead,
   choosePathClaim,
-  codecVersionError,
   narrowedRead,
   narrowingProjector,
   pathCandidates,
   type Narrowing,
 } from './artifactClaims.js'
-import {
-  boundStrings,
-  callsProblem,
-  childrenOf,
-  literalSize,
-  measureTable,
-  tableHashes,
-  tableProblem,
-} from './artifactEntry.js'
+import { childrenOf } from './artifactEntry.js'
 import { resolveAstSegments, resolveRawSegments } from './artifactKinds.js'
 import {
   ArtifactDecodeError,
@@ -29,19 +20,19 @@ import {
   type ArtifactEntry,
   type PortableLiteral,
 } from './artifactSchema.js'
-import { boundJson, checkArity, copyLiteral } from './artifactWire.js'
+import { checkArity, copyLiteral } from './artifactWire.js'
 import { coreOps, isCoreOpId } from './build.js'
 import {
-  bundleInterfaceLimit,
+  fingerprintOf,
   partsOfTransition,
   requiredSlots,
   snapshotBundleOptions,
-  transitionBundleHash,
   transitionRoot,
 } from './bundle.js'
+import { checkBundle, rootsOf, takeBundle } from './bundleCheck.js'
 import {
   BundleRefusedError,
-  PortableBundle,
+  type PortableBundle,
   type BundleError,
   type BundleWrite,
   type PortableAbsence,
@@ -53,13 +44,10 @@ import { checkParts, predicateRefusals, writeOf, type Checked } from './bundleSl
 import type { ReadinessProfile } from './languageReadiness.js'
 import * as Node from './node.js'
 import { format as formatPath } from './path.js'
-import { emitFieldsProblem, writeTargetsProblem } from './transitionMake.js'
 import { variantOf } from './variantWrite.js'
 
 const wireError = (detail: string) =>
   new ArtifactDecodeError({ phase: 'schema', path: '$', detail })
-
-const decodeWire = Schema.decodeUnknownEffect(PortableBundle)
 
 const unbounded = { node: () => Effect.void, string: () => Effect.void }
 
@@ -68,20 +56,6 @@ type DecodeFailure =
   | ArtifactLimitError
   | UnknownOperationError
   | ArtifactClaimError
-
-/** The bundle's roots in the order the encoder took them. */
-const rootsOf = (bundle: PortableBundle): ReadonlyArray<number> =>
-  Match.valueTags(bundle, {
-    Expr: ({ node }) => [node],
-    Transition: ({ when, writes, emits }) => [
-      when,
-      ...writes.map(w => w.value),
-      ...emits.flatMap(e => [
-        ...(e.when === undefined ? [] : [e.when]),
-        ...e.fields.map(([, index]) => index),
-      ]),
-    ],
-  })
 
 /** A bundle holds the kinds its profile admits, with no bound read and no foreign call. */
 const outsideProfile = (entry: ArtifactEntry): string | undefined =>
@@ -119,19 +93,13 @@ const rebuild = (
           ),
         // The forms a path carries say how it reads, as its hash holds them.
         Path: ({ segments, forms }) =>
-          forms !== undefined && forms.length !== segments.length + 1
-            ? Effect.fail(
-                wireError(
-                  `node ${index} carries ${forms.length} forms for ${segments.length + 1} positions of "${formatPath(segments)}"`,
-                ),
-              )
-            : Effect.succeed(
-                Node.Path({
-                  segments,
-                  ast: resolveAstSegments(root, segments),
-                  ...(forms === undefined ? {} : { forms }),
-                }),
-              ),
+          Effect.succeed(
+            Node.Path({
+              segments,
+              ast: resolveAstSegments(root, segments),
+              ...(forms === undefined ? {} : { forms }),
+            }),
+          ),
         Call: ({ op, args }) => {
           if (!isCoreOpId(op.id)) {
             return Effect.fail(
@@ -309,25 +277,6 @@ const checkTransitionBundle = (
         'a transition bundle is read against { state, input, supplied }: env lacks one',
       )
     }
-    // A step's writes land together and its emits are records: what `Transition.make` refuses.
-    const targets = writeTargetsProblem(bundle.writes.map(write => write.target))
-    if (Option.isSome(targets)) {
-      return yield* new ArtifactDecodeError({
-        phase: 'schema',
-        path: '$.writes',
-        detail: targets.value,
-      })
-    }
-    for (const [i, emit] of bundle.emits.entries()) {
-      const fields = emitFieldsProblem(emit.fields.map(([name]) => name))
-      if (Option.isSome(fields)) {
-        return yield* new ArtifactDecodeError({
-          phase: 'schema',
-          path: `$.emits[${i}].fields`,
-          detail: fields.value,
-        })
-      }
-    }
     const root = transitionRoot({ state, input, supplied })
     const live = yield* rebuild(bundle.nodes, root)
     yield* checkMatchLabels(bundle.nodes, rootsOf(bundle), live, root)
@@ -395,13 +344,6 @@ const checkTransitionBundle = (
     return { slots: checked.slots, refusals }
   })
 
-/** The definition hash a bundle's content gives, from its table's hashes. */
-const fingerprintOf = (bundle: PortableBundle, hashes: ReadonlyArray<string>) =>
-  Match.valueTags(bundle, {
-    Expr: ({ node }) => Effect.succeed(hashes[node]!),
-    Transition: transition => transitionBundleHash(transition, hashes),
-  })
-
 /**
  * Read a bundle written by `encodeExprBundle` or `encodeTransitionBundle`,
  * applying every check its encoder applies: the size bound counted the same
@@ -423,70 +365,11 @@ export const decodeBundle = <Shape extends Readonly<Record<string, Schema.Top>>>
 ): Effect.Effect<PortableBundle, BundleError> =>
   Effect.gen(function* () {
     const { profile, env } = yield* snapshotBundleOptions(rawOptions)
-    const versionFound = { present: false }
-    const versionErr = codecVersionError(raw, versionFound)
-    if (versionErr !== undefined) return yield* versionErr
-    const snapshot = yield* boundJson(
-      raw,
-      { ...profile.limits, maxStringLength: Math.max(profile.limits.maxStringLength, 80) },
-      -3,
-      versionFound.present,
-    )
-    const bundle = yield* decodeWire(snapshot, { onExcessProperty: 'error' }).pipe(
-      Effect.mapError(error => wireError(String(error))),
-    )
+    const bundle = yield* takeBundle(raw, profile.limits)
     if (bundle.profile !== profile.id) {
       return yield* wireError(`the bundle is of profile ${bundle.profile}, expected ${profile.id}`)
     }
-    if (bundle.slots.length > profile.limits.maxNodes) {
-      return yield* new ArtifactLimitError({
-        kind: 'nodes',
-        limit: profile.limits.maxNodes,
-        actual: bundle.slots.length,
-      })
-    }
-    if (bundle._tag === 'Transition') {
-      if (bundle.writes.length > profile.limits.maxNodes) {
-        return yield* new ArtifactLimitError({
-          kind: 'nodes',
-          limit: profile.limits.maxNodes,
-          actual: bundle.writes.length,
-        })
-      }
-      if (bundle.emits.length > profile.limits.maxNodes) {
-        return yield* new ArtifactLimitError({
-          kind: 'nodes',
-          limit: profile.limits.maxNodes,
-          actual: bundle.emits.length,
-        })
-      }
-      const maxInterfaceSize = bundleInterfaceLimit(profile.limits.maxNodes)
-      const interfaceSize =
-        literalSize(bundle.state).size +
-        literalSize(bundle.input).size +
-        literalSize(bundle.supplied).size
-      if (interfaceSize > maxInterfaceSize) {
-        return yield* new ArtifactLimitError({
-          kind: 'nodes',
-          limit: maxInterfaceSize,
-          actual: interfaceSize,
-        })
-      }
-    }
-    yield* boundStrings(bundle.nodes, profile.limits.maxStringLength)
-    const problem = tableProblem(bundle.nodes, rootsOf(bundle))
-    if (problem !== undefined) return yield* wireError(problem)
-    for (const [index, entry] of bundle.nodes.entries()) {
-      const wrong = callsProblem(entry)
-      if (wrong !== undefined) {
-        return yield* new ArtifactDecodeError({
-          phase: 'schema',
-          path: `$.nodes[${index}]`,
-          detail: wrong,
-        })
-      }
-    }
-    yield* measureTable(bundle.nodes, profile.limits)
+    yield* checkBundle(bundle, profile.limits)
 
     const refused = (refusals: ReadonlyArray<Refusal>) =>
       new BundleRefusedError({ profile: profile.id, refusals })
@@ -504,8 +387,7 @@ export const decodeBundle = <Shape extends Readonly<Record<string, Schema.Top>>>
         },
       ])
     }
-    const hashes = yield* Effect.fromResult(tableHashes(bundle.nodes))
-    const recomputed = yield* fingerprintOf(bundle, hashes)
+    const recomputed = yield* fingerprintOf(bundle)
     if (recomputed !== bundle.fingerprint) {
       return yield* refused([
         {

@@ -143,8 +143,8 @@ export default [
     name: 'decode does not check the table is the canonical one',
     edits: [
       {
-        file: '../src/bundleDecode.ts',
-        find: '    if (problem !== undefined) return yield* wireError(problem)',
+        file: '../src/bundleCheck.ts',
+        find: '    if (problem !== undefined) return yield* wireError(problem)\n',
         replace: '',
       },
     ],
@@ -165,8 +165,8 @@ export default [
     name: 'the raw bundle keys are not counted',
     edits: [
       {
-        file: '../src/artifactWire.ts',
-        find: '      if (!checkString(key)) return undefined',
+        file: '../src/wireTake.ts',
+        find: '        copy(key, depth)\n',
         replace: '',
       },
     ],
