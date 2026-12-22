@@ -235,6 +235,29 @@ describe('H7: patchFold preserves Set, Option<Set>, Option<Keyed>, and own "__pr
       expect(r0['polluted']).toBeUndefined()
     }
   })
+
+  it('holds what is inside a set or an Option as the row Schema says', () => {
+    const Row = Schema.Struct({
+      tags: Sets.of(Schema.Struct({ o: Schema.Option(Schema.Int) })),
+      opt: Schema.Option(Schema.Struct({ t: Sets.of(Schema.Int) })),
+    })
+    const State = Schema.Struct({ rows: Schema.Array(Row) })
+    const patched = Node.Rows({
+      fold: patchFold,
+      over: Node.RowsOver.List({ list: Path.from(State).rows.node }),
+      where: Option.some(Node.Lit({ value: true })),
+      value: Option.none(),
+      set: [
+        ['tags', Node.Lit({ value: [{ o: 1 }] })],
+        ['opt', Node.Lit({ value: { t: [1] } })],
+      ],
+      binder: Node.binder(),
+    })
+    const rows = [{ tags: new Set(), opt: Option.some({ t: new Set() }) }]
+    expect(Build.evalNode(patched, { rows })).toStrictEqual([
+      { tags: new Set([{ o: Option.some(1) }]), opt: Option.some({ t: new Set([1]) }) },
+    ])
+  })
 })
 
 // ---------------------------------------------------------------------------

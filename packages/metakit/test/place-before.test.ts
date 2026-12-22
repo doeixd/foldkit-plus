@@ -368,6 +368,27 @@ describe('a union of Options holds what one Option of the union holds', () => {
     expect(Result.getOrThrow(Transition.step(write, from, {})).state).toStrictEqual(right)
     expect(compiled.ok && compiled.state).toStrictEqual(right)
   })
+
+  it('holds what is inside as the member that takes it says', () => {
+    // Typed alike, so one may be written onto the other: a null here, an undefined there.
+    type Inside = { readonly a: number | null | undefined }
+    const Inner: Schema.Codec<Inside> = Schema.Struct({ a: Schema.UndefinedOr(Schema.Int) })
+    const Given: Schema.Codec<Inside> = Schema.Struct({ a: Schema.NullOr(Schema.Int) })
+    const inside = Schema.Struct({
+      x: Schema.Union([Schema.Option(Inner), Schema.Option(Schema.String)]),
+      y: Given,
+    })
+    const put = Transition.make({
+      state: inside,
+      input: NoInput,
+      apply: ({ state }) => [Transition.set(state.x, state.y)],
+    })
+    const from = { x: Option.none(), y: { a: null } }
+    const right = { ...from, x: Option.some({ a: undefined }) }
+    const compiled = Compile.transition(put)(from, {})
+    expect(Result.getOrThrow(Transition.step(put, from, {})).state).toStrictEqual(right)
+    expect(compiled.ok && compiled.state).toStrictEqual(right)
+  })
 })
 
 describe('a body that changes an undeclared key', () => {

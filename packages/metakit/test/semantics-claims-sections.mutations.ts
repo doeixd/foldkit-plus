@@ -26,7 +26,8 @@ export default [
     'writeHoldRun.ts',
     'return kept === null && before === KeyLeftOut ? Absent : kept',
     'return kept',
-    [readers],
+    // An optional field's own hold plan says so first: a record's key, which has none, is that file's.
+    ['packages/metakit/test/each-absence.test.ts'],
   ),
   edit(
     'a write to a field the held variant lacks goes through',

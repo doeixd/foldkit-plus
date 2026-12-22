@@ -17,12 +17,18 @@
  * its entry says, fails; so does an entry that asks fewer times.
  */
 import { readFileSync, readdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import ts from 'typescript-6'
 import { expect, test } from 'vitest'
+import { mutatedText } from '../../../scripts/mutation-plugin.mjs'
 
 const packageDir = new URL('../', import.meta.url)
 const srcDir = new URL('src/', packageDir)
-const read = (path: string, dir = packageDir) => readFileSync(new URL(path, dir), 'utf8')
+/** The file's text, with a mutation run's edits: no module loads it, so nothing else would apply them. */
+const read = (path: string, dir = packageDir) => {
+  const file = new URL(path, dir)
+  return mutatedText(fileURLToPath(file), readFileSync(file, 'utf8'))
+}
 
 /** The modules that answer the question: `absenceOf` and the Schema walk it is built on. */
 const kernel: ReadonlySet<string> = new Set(['absence.ts', 'absenceShape.ts'])
