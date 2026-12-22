@@ -89,6 +89,7 @@ export const roles = {
   'artifactSchema.ts': 'reader',
   'artifactTarget.ts': 'reader',
   'artifactTable.ts': 'reader',
+  'artifactValue.ts': 'reader',
   'artifactWire.ts': 'reader',
   'build.ts': 'entry',
   'bundle.ts': 'reader',

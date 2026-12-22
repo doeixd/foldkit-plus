@@ -44,7 +44,7 @@ The first two are the `it.fails` tests of "the form a value is held in, under on
 - *An arm drops a carried reader.* `Machine.make` names its arms on a copy that leaves out hidden properties, so `Kit.hasReader` is false of an arm whose transition carried one.
 - *An answer that cannot be copied.* An implementation's answer is copied before it is checked, and what the copy cannot rebuild goes through as it is: an instance of a class no Schema declares, a proxy over one, an inherited getter. `{ v: Schema.Finite }` was answered with a value that read `1` when it was checked and `NaN` afterwards.
 
-*Open:* `census:read-once-boundary` holds part (c) and lists the offences that stand, each to be removed (a row whose offence is gone fails); part (b)'s way in is not yet asked by `History.decode` and `Journal`, which bound their own text, nor offered to an application for its own Schemas (`Machine.messages`); no confirming review has read `371069f7b`, `29d60cc95` or the commits after them; row 303's review is owed at the plan's step 4 gate.
+*Open:* `census:read-once-boundary` holds part (c) and lists the offences that stand, each to be removed (a row whose offence is gone fails); part (b)'s way in is not yet asked by `History.decode` and `Journal`, which bound their own text; an application asks it by `Artifact.decodeValue`; no confirming review has read `371069f7b`, `29d60cc95` or the commits after them; row 303's review is owed at the plan's step 4 gate.
 
 ## Part (b): one way in
 

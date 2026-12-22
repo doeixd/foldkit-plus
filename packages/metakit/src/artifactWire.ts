@@ -23,8 +23,8 @@ export const resolveLimits = (limits?: Partial<ArtifactLimits>): ArtifactLimits 
 
 const LIMIT_KINDS = { maxDepth: 'depth', maxValues: 'nodes', maxString: 'string' } as const
 
-/** How an artifact's or a bundle's refusal at the way in is reported. */
-const wireRefused = (refusal: WireRefusal): ArtifactLimitError | ArtifactDecodeError =>
+/** How a refusal at the way in is reported by every decoder of `/artifact`. */
+export const wireRefused = (refusal: WireRefusal): ArtifactLimitError | ArtifactDecodeError =>
   'limit' in refusal
     ? new ArtifactLimitError({
         kind: LIMIT_KINDS[refusal.kind],

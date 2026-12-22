@@ -381,6 +381,8 @@ Entry source [src/artifact.ts](../src/artifact.ts).
 | `canonicalJson` | Adapters and tooling | writes an artifact's canonical JSON | 0 | No | Yes, Hash.canonical of the artifact |
 | `decodeExpr` | Adapters and tooling | validates a wire expression against named Schema slices | 0 | No | Yes, from decodeForSchema with the slices assembled as a struct |
 | `decodeForSchema` | Adapters and tooling | rebuilds a validated portable expression against input and output Schemas | 0 | No | Yes, from the wire Schemas, registry, node builders and boundary checks |
+| `decodeValue` | Adapters and tooling | copies outside data once within limits and reads the copy with the caller's own Schema | 0 | No | No, the copy (`takeWire`) is internal: a decoder over a live value reads it more than once |
+| `DecodeValueOptions` | Adapters and tooling | names the Schema and the limits of `decodeValue` | 0 | No | No, options type |
 | `emptyRegistry` | Adapters and tooling | provides a lookup with zero foreign operations | 0 | No | Yes, from registry with no definitions |
 | `encodeExpr` | Adapters and tooling | validates and serializes inspectable expressions as portable data | 0 | No | Yes, from a Node walk, wire constructors and budget checks |
 | `evidenceKey` | Adapters and tooling | hashes reader context and stable implementation identities | 0 | No | Yes, from evidence inputs and Hash.digest |

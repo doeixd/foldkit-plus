@@ -39,6 +39,7 @@ export {
 } from './artifactRegistry.js'
 export { encodeExpr, type EncodeOptions } from './artifactEncode.js'
 export { decodeExpr, decodeForSchema } from './artifactDecode.js'
+export { decodeValue, type DecodeValueOptions } from './artifactValue.js'
 export type {
   AllowlistPolicy,
   DecodeBaseOptions,

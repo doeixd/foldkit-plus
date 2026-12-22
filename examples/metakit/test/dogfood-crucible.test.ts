@@ -137,6 +137,27 @@ describe('W11 Build 12 — Soundness & Cross-Feature Interaction Crucible', () =
     )
     expect(Result.isFailure(forgedAnswerDispatch)).toBe(true)
 
+    // A request body, through the bounded way in, is a message the machine takes
+    const fromBody = (body: string) =>
+      Effect.runSync(
+        Effect.result(
+          Artifact.decodeValue(JSON.parse(body), {
+            schema: Schema.toCodecJson(Machine.messages(EscrowStatesMachine)),
+          }),
+        ),
+      )
+    const locked = fromBody(
+      '{"_tag":"LockEscrow","input":{"lockAmountCents":100,"secretNote":"n"}}',
+    )
+    const lockedFromBody = Machine.dispatchClient(
+      EscrowStatesMachine,
+      start,
+      Result.getOrThrow(locked),
+    )
+    expect(Result.getOrThrow(lockedFromBody).state._tag).toBe('Locked')
+    const forged = fromBody('{"_tag":"SettlementConfirmed","input":{"receiptCode":"rcpt_forged"}}')
+    expect(Result.isFailure(forged)).toBe(true)
+
     // Answer decoder accepts SettlementConfirmed and host dispatch settles
     const validAnswer = answerDecoder({
       _tag: 'SettlementConfirmed',

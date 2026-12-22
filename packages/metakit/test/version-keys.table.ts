@@ -803,6 +803,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the domain leaves out a value its Schema refuses once a step has read it (covers); no checker decides otherwise, so a True kept under this version is claimed of fewer values and a False still names a step that is refused',
       },
+      {
+        version: '+prove@10 1',
+        hash: '09a5eaf0cee5d55507c99dfe6324c6fcc72825011229a9b5e393f23ba5fbe9af',
+        unchanged:
+          '`wireRefused` is exported for `Artifact.decodeValue`; no artifact is written or read otherwise',
+      },
     ],
   },
   {

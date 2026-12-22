@@ -279,6 +279,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `DecodeBaseOptions` | interface |
 | `DecodeEnvOptions` | interface |
 | `DecodeSchemaOptions` | interface |
+| `DecodeValueOptions` | interface |
 | `DefinitionHashes` | interface |
 | `DuplicateOperationError` | class |
 | `EncodeError` | type |
@@ -322,6 +323,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `decodeExpr` | const |
 | `decodeForSchema` | const |
 | `decodeLoadable` | const |
+| `decodeValue` | const |
 | `emptyRegistry` | const |
 | `encodeExpr` | const |
 | `encodeExprBundle` | const |

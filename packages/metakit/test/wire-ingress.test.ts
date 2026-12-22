@@ -200,6 +200,12 @@ const DECODERS: Readonly<Record<string, Decoder>> = {
       ran(Artifact.decodeLoadable(raw, { env, profile }).pipe(Effect.map(({ bundle: b }) => b))),
     takes: 'value',
   },
+  'Artifact.decodeValue': {
+    module: 'artifactValue.ts',
+    honest: { _tag: 'Step', input: { d: 5 } },
+    decode: raw => ran(Artifact.decodeValue(raw, { schema: Machine.messages(Bank) })),
+    takes: 'value',
+  },
   'jsHost.runWireBatch': {
     module: 'hostBatch.ts',
     honest: json(batch(bundle)),
