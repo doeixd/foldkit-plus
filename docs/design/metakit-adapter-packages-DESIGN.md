@@ -1,6 +1,6 @@
 # MetaKit: a library of somebody else's gets a package of its own
 
-**Status (2026-12-21).** Decided in [row 306](./metakit/decisions/306.md). Not built. [Codex reviewed](./metakit/probes/design-review-adapter-packages-codex-2026-12-21.md) the first version and said *adopt with changes*; its findings are answered below. They change the interface in four places, which the coordinator has still to accept.
+**Status (2026-12-21).** Decided in [row 306](./metakit/decisions/306.md). Not built. [Codex reviewed](./metakit/probes/design-review-adapter-packages-codex-2026-12-21.md) the first version and said *adopt with changes*; its findings are answered below. They change the interface in four places, which the coordinator accepted.
 
 ## The problem
 
@@ -80,9 +80,9 @@ export const { toCheck, toCheckPartial, toWhere, toValue, toUpdate } = SqlWriter
 })
 ```
 
-**`Sql.toWhere` is the same thing.** The text form becomes a writer inside MetaKit whose output is a list of text and values. A value travels with its text, so SQLite's `?` binds what stands there whatever was rendered first. On Postgres a value keeps the number it got when it was rendered, as today: an aggregate writes its refusal, `$2`, before its value, `$1`, and names each more than once. The parts are rendered in the order the text form renders them now, since the aliases (`__rel_0`) are numbered by it. Both forms run the one pipeline, so Drizzle gains `toValue` and stops repeating the pipeline's depth check, specialization and front by hand.
+**`Sql.toWhere` is the same thing.** The text form becomes a writer inside MetaKit whose output is a list of text and values. A value is bound as it is rendered, and each part is rendered where the text names it, so SQLite's `?` binds in the order of the text, a value written twice bound twice. An aggregate is the one that joins text already rendered: it writes its refusal before its value and names each more than once. It keeps each part's values beside its text and repeats them with it on SQLite; on Postgres each keeps the number it got. That is today's way and stays, held on both databases by a test of four folds against evaluation. The aliases (`__rel_0`) are numbered in the same order. Both forms run the one pipeline, so Drizzle gains `toValue` and stops repeating the pipeline's depth check, specialization and front by hand.
 
-**It also moves knowledge to where it belongs.** That `char(3)` pads, that a `uuid` or an enum is read as its text, and that a join of text keys names a collation are facts about Postgres, not about Drizzle. The adapter reports the declared type and MetaKit decides. This may remove a fault: Drizzle gives `text({ enum: [...] })` the kind `string enum`, so today's binding does not see such a join key as text. (Read in the source. A test on Postgres decides whether it is a fault before anything is built.)
+**It also moves knowledge to where it belongs.** That `char(3)` pads, that a `uuid` or an enum is read as its text, and that a join of text keys names a collation are facts about Postgres, not about Drizzle. The adapter reports the declared type and MetaKit decides. This removes a fault: Drizzle gives `text({ enum: [...] })` the kind `string enum`, so today's binding does not see such a join key as text, and Postgres raises on the join of two columns of different collations ("could not determine which collation to use").
 
 **What it promises.** A writer never sees a piece, a node or a pass. `text` receives only SQL that MetaKit or the application's own code wrote: an operation's lowering and, in the text form, a `column` function, which returns SQL. Both are trusted, as they are today. A value arrives through `param`, already in the form the driver takes. The one exception is a `CHECK`, which takes no parameters: MetaKit writes its literals into the text, with quotes doubled, as Postgres reads them under `standard_conforming_strings` (on unless a server turns it off).
 
@@ -102,7 +102,7 @@ export const { toCheck, toCheckPartial, toWhere, toValue, toUpdate } = SqlWriter
 | Finding | Answer |
 | --- | --- |
 | A relation with no `key` points at Drizzle's property `id`, whatever its column is named, and at the text form's column `"id"` | `SqlTable.id` |
-| `a.users` and `b.users` are one table to today's binding, which then looks a related path up in the wrong one | `SqlTable.schema`, and a lookup in each table's own columns |
+| `a.users` and `b.users` are one table to today's binding, which then asks the outer table whether a related path has a column, and so refuses one that is there (it reads the right table where both have the column) | `SqlTable.schema`, and a lookup in each table's own columns |
 | `{ sql, isEnum }` cannot tell an array, whose dimensions Drizzle keeps apart from its type | `type.kind` |
 | A record of new values by key is Drizzle's shape of an update, not SQL's | `SqlWriter.update` finishes one. The text form's writes an `UPDATE`, and `SqlColumn` loses its `key` |
 | Numbering by the final text would change the text of an aggregate | a value keeps its number, above; a test holds the text of a wide sample |
