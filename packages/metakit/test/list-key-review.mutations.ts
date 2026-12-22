@@ -1,6 +1,7 @@
 const tests = [
   'packages/metakit/test/list-key-review.test.ts',
   'packages/metakit/test/pairs-conformance.test.ts',
+  ...[1, 2, 3, 4].map(part => `packages/metakit/test/pairs-conformance-lists-${part}.test.ts`),
 ]
 const own = ['packages/metakit/test/list-key-review.test.ts']
 

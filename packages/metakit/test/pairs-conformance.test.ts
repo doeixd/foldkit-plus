@@ -10,7 +10,6 @@
  * over every list write, `combine`, constants, conditionals with a constant
  * branch, `Option` keys and `Machine.each` (`support/generatePairMachines.ts`).
  */
-import { inspect } from 'node:util'
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Eq, Transition, Verdict } from '@doeixd/metakit'
@@ -29,11 +28,17 @@ import {
   readerOptions,
   shapes,
   type ListArm,
-  type ListInput,
-  type ListMachine,
-  type ListState,
   type Shape,
 } from './support/generatePairMachines.js'
+import {
+  judgedPairs,
+  listCount,
+  report,
+  sampledList,
+  seed,
+  show,
+  stepList,
+} from './support/pairListSweep.js'
 import { generateDayMachines } from './support/generateDayTransitions.js'
 import {
   boundary,
@@ -43,16 +48,10 @@ import {
   type Shape as Row78Shape,
 } from './support/shapes.js'
 
-const seed = 20261204
 const count = 400
 /** States each claim is run from, and input pairs per state. */
 const statesPerClaim = 8
 const inputsPerState = 2
-
-const show = (value: unknown): string => inspect(value, { depth: 4 })
-
-const report = (drawn: number, reader: string, failures: ReadonlyArray<string>): string =>
-  `seed ${drawn}: ${failures.length} disagreements of ${reader}\n\n${failures.slice(0, 5).join('\n\n')}`
 
 /**
  * What running `steps` in order leaves: the state, the records emitted and
@@ -409,44 +408,12 @@ describe('pair conformance over a list keyed by an Option field', { timeout: 60_
   })
 })
 
-// List writes, `combine`, constants, conditionals with a constant branch, Option keys and `Machine.each`. Same seed, its own draws.
-// 400 machines × pairs × 36 samples × 4 full-copy/whole-check steps takes ~70s after row 250–252.
+// The same seed, its own draws. `pairs-conformance-lists-<part>.test.ts` run both orders of these machines.
 describe(
   'pair conformance over list writes, combine and Machine.each',
   { timeout: 120_000 },
   () => {
-    const listCount = 400
-    // More states than the first sweep: a refusal shows only where a list holds the element that refuses.
-    const listStates = 12
     const listMachines = generateListMachines(seed, listCount)
-    const step = (arm: ListArm, state: ListState, input: ListInput) =>
-      Transition.step(arm.transition, state, input, undefined, readerOptions)
-    const sampled = (g: ListMachine) => {
-      const { pick } = randomOf(seed + g.index)
-      return Array.from({ length: Math.min(listStates, g.states.length) }, () =>
-        pick(g.states),
-      ).flatMap(state =>
-        Array.from({ length: 3 }, () => [state, pick(g.inputs), pick(g.inputs)] as const),
-      )
-    }
-    const outcomeOfList = (
-      state: ListState,
-      steps: ReadonlyArray<readonly [ListArm, ListInput]>,
-    ) => {
-      let at = state
-      const refused: Array<string> = []
-      for (const [arm, input] of steps) {
-        Result.match(step(arm, at, input), {
-          onSuccess: ({ state: next }) => {
-            at = next
-          },
-          onFailure: () => {
-            refused.push(`${arm.tag} ${show(input)}`)
-          },
-        })
-      }
-      return { state: at, refused: refused.sort() }
-    }
     /** Per shape, how often a reader called an arm drawn with it commuting or idempotent, and how often not. */
     const tally = () =>
       new Map<Shape, { called: number; not: number }>(
@@ -469,42 +436,15 @@ describe(
         return count.called === 0 || count.not === 0
       })
 
-    it(`holds Pairs.commutes and Pairs.pairs to both orders (seed ${seed}, ${listCount} machines)`, () => {
-      const failures: Array<string> = []
+    it(`answers each way for every shape, and True where two writes meet (seed ${seed}, ${listCount} machines)`, () => {
       const counts = tally()
       let meeting = 0
-      for (const g of listMachines) {
-        const listed = new Set(Pairs.pairs(g.machine, readerOptions).map(pair => pair.name))
-        g.arms.forEach((a, n) => {
-          for (const b of g.arms.slice(n)) {
-            const verdict = Pairs.commutes(a.transition, b.transition, readerOptions)
-            const omitted = !listed.has(`${a.tag}/${b.tag}`) && !listed.has(`${b.tag}/${a.tag}`)
-            const called = Verdict.isTrue(verdict)
-            credit(counts, [a, b], called)
-            if (!called && !omitted) continue
-            if (called) {
-              const written = (arm: ListArm) => arm.transition.writes.map(w => w.target.join('.'))
-              if (written(a).some(target => written(b).includes(target))) meeting++
-            }
-            for (const [state, inputA, inputB] of sampled(g)) {
-              const forward = outcomeOfList(state, [
-                [a, inputA],
-                [b, inputB],
-              ])
-              const backward = outcomeOfList(state, [
-                [b, inputB],
-                [a, inputA],
-              ])
-              if (sameValue(forward, backward)) continue
-              failures.push(
-                `${g.label}\n${a.tag}/${b.tag}: ${omitted ? 'Pairs.pairs leaves it out' : 'True'}, yet from ${show(state)} with ${a.tag} ${show(inputA)} and ${b.tag} ${show(inputB)}: ${a.tag} first gives ${show(forward)}, ${b.tag} first ${show(backward)}`,
-              )
-              break
-            }
-          }
-        })
+      for (const { a, b, called } of listMachines.flatMap(judgedPairs)) {
+        credit(counts, [a, b], called)
+        if (!called) continue
+        const written = (arm: ListArm) => arm.transition.writes.map(w => w.target.join('.'))
+        if (written(a).some(target => written(b).includes(target))) meeting++
       }
-      expect(failures, report(seed, 'Pairs.commutes over list writes', failures)).toEqual([])
       // Each shape is called commuting somewhere and not somewhere, and the write rules decide where two writes meet.
       expect(everyShapeBothWays(counts), show(counts)).toEqual([])
       expect(meeting, show(counts)).toBeGreaterThan(listCount / 4)
@@ -519,11 +459,11 @@ describe(
           const called = Verdict.isTrue(Pairs.idempotent(arm.transition, readerOptions))
           credit(counts, [arm], called)
           if (!called) continue
-          for (const [state, input] of sampled(g)) {
-            const once = step(arm, state, input)
+          for (const [state, input] of sampledList(g)) {
+            const once = stepList(arm, state, input)
             if (Result.isFailure(once)) continue
             runs++
-            const why = Result.match(step(arm, once.success.state, input), {
+            const why = Result.match(stepList(arm, once.success.state, input), {
               onFailure: refused => [`the second run is refused: ${show(refused.why)}`],
               onSuccess: ({ state: after }) =>
                 sameValue(after, once.success.state)

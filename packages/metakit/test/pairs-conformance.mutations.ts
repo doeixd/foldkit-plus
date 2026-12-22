@@ -2,7 +2,10 @@
  * Holes in the pair readers the generated sweep must find, not only a
  * hand-written case: `pnpm mutate packages/metakit/test/pairs-conformance.mutations.ts`
  */
-const tests = ['packages/metakit/test/pairs-conformance.test.ts']
+const tests = [
+  'packages/metakit/test/pairs-conformance.test.ts',
+  ...[1, 2, 3, 4].map(part => `packages/metakit/test/pairs-conformance-lists-${part}.test.ts`),
+]
 const commutes = '../src/transitionCommutes.ts'
 const writes = '../src/transitionWrites.ts'
 const ways = '../src/ops/ways.ts'
@@ -269,5 +272,16 @@ export default [
       },
     ],
     tests,
+  },
+  {
+    name: 'the list sweep leaves out the machines of one part',
+    edits: [
+      {
+        file: './support/pairListSweep.ts',
+        find: 'index % parts.length === part - 1',
+        replace: 'index % parts.length === part',
+      },
+    ],
+    tests: ['packages/metakit/test/pairs-conformance-lists-4.test.ts'],
   },
 ]

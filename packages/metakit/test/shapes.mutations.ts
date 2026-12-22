@@ -362,7 +362,10 @@ export default [
           "(!touches(read, [field]) && Node.$is('Path')(body)) || Node.$is('Lit')(body) || Facts.cannotRefuse(body)",
       },
     ],
-    tests: [test('pairs-conformance')],
+    tests: [
+      test('pairs-conformance'),
+      ...[1, 2, 3, 4].map(part => test(`pairs-conformance-lists-${part}`)),
+    ],
   },
   // Found by the machine sweep once these shapes moved its draws: a number written into
   // Union(Int, String) was proved to fit.
