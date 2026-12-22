@@ -237,6 +237,23 @@ describe('a carried Schema is checked at its place', () => {
     )
   })
 
+  it('blames the write inside the place that moved another part under a rule it fails', () => {
+    // [...Positive[], Int]: the last position is any Int, every one before it Positive.
+    const Child = Schema.Struct({ xs: Schema.TupleWithRest(Schema.Tuple([]), [Positive, Int]) })
+    const stage = writtenStage([
+      { at: ['child'], check: stepCheckOf(Child), copy: stepCopyOf(Child) },
+    ])
+    const checked = stage.check({ child: { xs: [-1] } }, { child: { xs: [-1, 5] } }, [
+      { target: ['child', 'xs', '1'] },
+    ])
+    expect(Result.isFailure(checked) && checked.failure.why).toEqual(
+      Transition.Why.Invalid({
+        origin: Transition.Origin.Write({ target: ['child', 'xs', '1'] }),
+        at: [field('child'), field('xs'), Path.Segment.Index({ index: 0 })],
+      }),
+    )
+  })
+
   it('blames the selection of a place no write reached', () => {
     const stage = writtenStage([
       { at: ['c'], check: stepCheckOf(Checked), copy: stepCopyOf(Checked) },

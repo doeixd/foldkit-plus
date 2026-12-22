@@ -19,7 +19,8 @@ import { Keyed as KeyedList, rowsSince } from '../src/keyedList.js'
 import { entryAt, insertedAtOrd, partsOf, replacedAt, type Tree } from '../src/keyedTable.js'
 import { Refusal } from '../src/nodeOps.js'
 import { isHeldList, setAt, type HeldList } from '../src/pathStore.js'
-import { certified, stepCheckOf } from '../src/stepCheck.js'
+import { copying } from '../src/stateCopy.js'
+import { certified, stepCheckOf, stepCopyOf } from '../src/stepCheck.js'
 import { checkOf } from '../src/checkOf.js'
 import { written } from '../src/loweredWritten.js'
 import { portableCheck } from '../src/valueCheck.js'
@@ -1450,7 +1451,8 @@ describe('a state is the copy a step checked (row 240)', () => {
 
   it('a scalar is not taken as before from a list that fails', () => {
     const Xs = Schema.Struct({ xs: Schema.Array(Positive) })
-    const before = { xs: [-1, 1] }
+    // A copy MetaKit made, whose parts are read; one the caller built never is.
+    const before = stepCopyOf(Xs)({ xs: [-1, 1] }, copying())
     const after = { xs: [-1, 2] }
     expect(Result.isFailure(stepCheckOf(Xs)(before, after))).toBe(true)
   })
