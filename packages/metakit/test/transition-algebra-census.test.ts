@@ -37,8 +37,6 @@ const of = (
 
 /** Where an object that carries obligations is built or copied: `file#declaration how what`, and why it may be. */
 const BUILT: Readonly<Record<string, string>> = {
-  'graph/resume.ts#holding spreads transition':
-    'to move to rebindStateSchema: gives a projected state Schema to assemble, which keeps the sealed admission',
   'historyRecord.ts#foreignNamesOf spreads transition': VIEW,
   'transitionHash.ts#transitionExecutable spreads transition': VIEW,
   'hostJs.ts#buildTransition writes transition': FRESH,
@@ -80,7 +78,6 @@ const BUILT: Readonly<Record<string, string>> = {
 
 /** Where a function that builds a transition or seals an obligation is named: `file#declaration function`, and why. */
 const NAMED: Readonly<Record<string, string>> = {
-  'graph/resume.ts#holding assemble': 'to move to rebindStateSchema',
   ...of('hostJs.ts', FRESH, ['import assemble', 'buildTransition assemble']),
   ...of('transitionContract.ts', FRESH, ['import assemble', 'makeContract assemble']),
   ...of('transitionMake.ts', FRESH, ['import ofSchemas', 'make ofSchemas']),

@@ -12,6 +12,7 @@ import { allow } from '../policyRun.js'
 import { copying, isStop } from '../stateCopy.js'
 import { copyUnder } from '../stateCopyForms.js'
 import * as Transition from '../transition.js'
+import { rebindStateSchema } from '../transitionPreserve.js'
 import { minimizePaths, pathsOverlap } from './match.js'
 import { checkUnits, projectSchema } from './projection.js'
 import { listOnce, reachable, type Arms, type Sources } from './reachable.js'
@@ -105,12 +106,20 @@ const needs = (arm: unknown) => {
     terms: Transition.readingNodes(arm),
     // What the checks over the arm's writes read: each target widened, under every Schema the
     // arm keeps, to the nodes whose check reads across their parts (`checkUnits`).
+    // A recorded check (a loaded transition's) comes with no Schema to cut to what the page
+    // holds, so its place is held whole.
     checked: [
-      ...Option.toArray(Option.map(arm.stateSchema, schema => ({ schema, at: [] }))),
-      ...arm.carried,
-    ].flatMap(({ schema, at }) =>
-      checkUnits(schema)(under(targets, at)).map(path => [...at, ...path]),
-    ),
+      ...[
+        ...Option.toArray(Option.map(arm.stateSchema, schema => ({ schema, at: [] }))),
+        ...arm.carried,
+      ].flatMap(({ schema, at }) =>
+        checkUnits(schema)(under(targets, at)).map(path => [...at, ...path]),
+      ),
+      ...Option.match(arm.keeps.recorded.state, {
+        onNone: () => [],
+        onSome: ({ owners }) => owners.map(({ at }) => at),
+      }),
+    ],
   }
 }
 
@@ -278,12 +287,12 @@ export const holding = <State, Input, Emit, Supplied>(
   transition: Transition.Transition<State, Input, Emit, Supplied>,
   plan: Pick<ResumePlan<State>, 'paths' | 'schema'>,
 ): Transition.Transition<State, Input, Emit, Supplied> =>
-  Transition.assemble<State, Input, Emit, Supplied>({
-    ...transition,
+  rebindStateSchema(
+    transition,
     // cast: the page's state is the projection, whose Schema this is; its type is the state's subset
-    stateSchema: Option.some(plan.schema as Schema.Codec<State, unknown, unknown, unknown>),
-    carried: transition.carried.flatMap(({ schema, at }) => {
+    Option.some(plan.schema as Schema.Codec<State, unknown, unknown, unknown>),
+    transition.carried.flatMap(({ schema, at }) => {
       const paths = under(plan.paths, at)
       return paths.length === 0 ? [] : [{ schema: projectSchema(schema, paths), at }]
     }),
-  })
+  )

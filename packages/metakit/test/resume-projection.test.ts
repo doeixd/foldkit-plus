@@ -5,9 +5,12 @@
  * is taken, an invalid one refused, and a check that reads across the parts
  * of a node keeps that node whole in the plan.
  */
-import { Result, Schema } from 'effect'
+import { Effect, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import { Expr, Path, Transition } from '@doeixd/metakit'
+import * as Artifact from '@doeixd/metakit/artifact'
+import * as Interpreter from '@doeixd/metakit/interpreter'
+import * as Language from '@doeixd/metakit/language'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Policy from '@doeixd/metakit/policy'
 import { holding, resume } from '../src/graph/resume.js'
@@ -138,4 +141,47 @@ it('keeps the tag of a tagged union a write passes through, and cuts its members
 it('refuses to resume where the node a check reads across is not granted whole', () => {
   const denied = resume(machine, start, options([Lower], [fields.box.lo]))
   expect(Result.isFailure(denied) && denied.failure.path).toEqual(['box'])
+})
+
+it('a loaded transition, whose recorded check has no Schema to cut, resumes where its state is granted whole', async () => {
+  const Priced = Schema.Struct({ price: Schema.Int, secret: Schema.String })
+  const Set = Transition.make({
+    state: Priced,
+    input: Schema.Struct({ price: Schema.Int }),
+    apply: ({ state, input }) => [Transition.set(state.price, input.price)],
+  })
+  const written = await Effect.runPromise(
+    Artifact.encodeLoadable(Set, { profile: Language.safeIntK3 }),
+  )
+  const loaded = Result.getOrThrow(Interpreter.load(structuredClone(written), []))
+  const priced = Machine.make({ state: Priced, transitions: { Loaded: loaded } })
+  const rules = Policy.make({
+    row: Priced,
+    principal: Schema.Struct({}),
+    rules: () => ({ public: Expr.lit(true) }),
+  })
+  const at = Path.from(Priced)
+  const planned = (grants: ReadonlyArray<Path.Path<typeof Priced.Type, unknown>>) =>
+    resume(
+      priced,
+      { price: 3, secret: 'hidden' },
+      {
+        policy: rules,
+        principal: {},
+        bindings: {},
+        messages: [priced.transitions.Loaded],
+        grants: grants.map(path => ({ path, rule: rules.rules.public })),
+      },
+    )
+  const denied = planned([at.price])
+  expect(Result.isFailure(denied) && denied.failure.path).toEqual([])
+  const plan = Result.getOrThrow(planned([at]))
+  expect(plan.state).toEqual({ price: 3, secret: 'hidden' })
+  const taken = step(holding(priced.transitions.Loaded, plan), plan.state, { price: 5 })
+  expect(Result.isSuccess(taken) && taken.success.state).toEqual({ price: 5, secret: 'hidden' })
+})
+
+it('refuses to bind a transition a caller copied', () => {
+  const plan = Result.getOrThrow(resume(machine, start, options([Reprice], [fields.price])))
+  expect(() => holding({ ...Reprice, keeps: { ...Reprice.keeps } }, plan)).toThrow(/MetaKit/)
 })

@@ -251,8 +251,8 @@ export default [
     edits: [
       {
         file: '../src/graph/resume.ts',
-        find: 'stateSchema: Option.some(plan.schema as Schema.Codec<State, unknown, unknown, unknown>),',
-        replace: 'stateSchema: transition.stateSchema,',
+        find: 'Option.some(plan.schema as Schema.Codec<State, unknown, unknown, unknown>),',
+        replace: 'transition.stateSchema,',
       },
     ],
     tests: projection,
@@ -275,6 +275,17 @@ export default [
         file: '../src/graph/resume.ts',
         find: '    const inputs = [...storage(reads), ...storage(checked)]',
         replace: '    const inputs = [...storage(reads)]',
+      },
+    ],
+    tests: projection,
+  },
+  {
+    name: 'a resume plan leaves out the place a recorded check reads',
+    edits: [
+      {
+        file: '../src/graph/resume.ts',
+        find: 'onSome: ({ owners }) => owners.map(({ at }) => at),',
+        replace: 'onSome: () => [],',
       },
     ],
     tests: projection,
