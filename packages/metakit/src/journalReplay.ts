@@ -1,42 +1,35 @@
 /**
- * Evaluator-free journal replay (`Journal.replay`).
- *
- * Rebuilds state at any retained revision by folding observed writes from the
- * latest checkpoint/boundary segment without loading expression evaluators,
- * transition steps, or `build.ts`, while verifying in-process branding and
- * normalizing persisted redacted markers to Schema-valid absent values.
+ * Evaluator-free journal replay (`Journal.replay`): the state a stream had at
+ * any retained revision, from the log alone. It loads no expression
+ * evaluator, no transition step and no `build.ts`.
  */
-import { Effect, Option } from 'effect'
+import { Effect } from 'effect'
 import type { Schema } from 'effect'
-import { isBrandedHistory, ReplayError } from './historyTypes.js'
+import type { HistorySchemaError } from './historyTypes.js'
+import { foldSegment, type Applier } from './journalFold.js'
+import { floorRevision, headRevision } from './journalSegment.js'
+import { JournalStore, readStream } from './journalStore.js'
 import {
-  normalizeRedactedByPlan,
-  redactedPlanOf,
-  type RedactedPlan,
-} from './journalRedactNormalize.js'
-import { JournalStore } from './journalStore.js'
-import {
-  JournalNotFoundError,
-  JournalStoreError,
   RevisionCompactedError,
   RevisionOutOfRangeError,
+  numberOf,
+  type JournalFoldError,
+  type JournalLogError,
+  type JournalNotFoundError,
   type JournalSegment,
+  type JournalStoreError,
   type StreamId,
 } from './journalTypes.js'
-import { applyObserved, type ObservedPlan } from './loweredObserved.js'
-import { holdInterp, observedPlanOf } from './transitionObservePlan.js'
+import { applyObserved } from './loweredObserved.js'
+import { holdInterp } from './transitionObservePlan.js'
 
-/** Required replay schema or pre-computed cold-page plans (never silent unnormalized `S`). */
-export type ReplayOptions<S> =
-  | {
-      readonly upTo?: number | undefined
-      readonly schema: Schema.Codec<S, unknown, unknown, unknown>
-    }
-  | {
-      readonly upTo?: number | undefined
-      readonly plan: ObservedPlan | undefined
-      readonly redactedPlan: Option.Option<RedactedPlan>
-    }
+/** Options of `Journal.replay`. */
+export interface ReplayOptions<S> {
+  /** The revision to give the state of; the head's where it is left out. */
+  readonly upTo?: number | undefined
+  /** The state Schema the segment holding that revision was written under. */
+  readonly schema: Schema.Codec<S, unknown, unknown, unknown>
+}
 
 /** Result of `Journal.replay`. */
 export interface ReplayResult<S> {
@@ -44,23 +37,16 @@ export interface ReplayResult<S> {
   readonly state: S
 }
 
-const selectSegment = (
-  segments: ReadonlyArray<JournalSegment>,
-  target: number,
-): JournalSegment | undefined => {
-  let chosen: JournalSegment | undefined
-  for (let i = 0; i < segments.length; i++) {
-    const seg = segments[i]!
-    if (seg.baseRevision <= target) {
-      chosen = seg
-    }
-  }
-  return chosen
+/** The lowered applier, whose tables are then held as the interpreter holds them. */
+const apply: Applier = (state, writes, { plan }) => {
+  const applied = applyObserved(state, writes, { plan })
+  // cast: holding a state changes how its lists are kept, not what it is
+  return plan === undefined ? applied : (holdInterp(applied, plan) as typeof state)
 }
 
 /**
- * Rebuild stream state at `options.upTo` (defaulting to `headRevision`) using
- * only observed writes and redaction normalization — zero transition code runs.
+ * The stream's state at `options.upTo`, every secret absent. It is an
+ * observation: no invariant of the machine is checked and no transition runs.
  */
 export const replay = <S>(
   stream: StreamId,
@@ -68,94 +54,37 @@ export const replay = <S>(
 ): Effect.Effect<
   ReplayResult<S>,
   | JournalNotFoundError
+  | JournalStoreError
+  | JournalLogError
+  | JournalFoldError
+  | HistorySchemaError
   | RevisionCompactedError
-  | RevisionOutOfRangeError
-  | ReplayError
-  | JournalStoreError,
+  | RevisionOutOfRangeError,
   JournalStore
 > =>
   Effect.gen(function* () {
     const store = yield* JournalStore
-    const snapshot = yield* store.read(stream)
-    const target = options.upTo ?? snapshot.headRevision
-
-    if (!Number.isInteger(target) || target < 0 || target > snapshot.headRevision) {
-      return yield* Effect.fail(
-        new RevisionOutOfRangeError({
-          stream: stream.name,
-          requested: target,
-          headRevision: snapshot.headRevision,
-        }),
-      )
+    const log = yield* readStream(store, stream)
+    const head = headRevision(log)
+    const target = numberOf('upTo', options.upTo) ?? head
+    if (!Number.isInteger(target) || target < 0 || target > head) {
+      return yield* new RevisionOutOfRangeError({
+        stream: log.stream.name,
+        requested: target,
+        headRevision: head,
+      })
     }
-
-    if (target < snapshot.floorRevision) {
-      return yield* Effect.fail(
-        new RevisionCompactedError({
-          stream: stream.name,
-          requested: target,
-          floor: snapshot.floorRevision,
-        }),
-      )
+    const floor = floorRevision(log)
+    if (target < floor) {
+      return yield* new RevisionCompactedError({
+        stream: log.stream.name,
+        requested: target,
+        floor,
+      })
     }
-
-    const segment = selectSegment(snapshot.segments, target)
-    if (segment === undefined) {
-      return yield* Effect.fail(
-        new RevisionOutOfRangeError({
-          stream: stream.name,
-          requested: target,
-          headRevision: snapshot.headRevision,
-        }),
-      )
-    }
-
-    if (!isBrandedHistory(segment.recorded)) {
-      return yield* Effect.fail(new ReplayError({ reason: 'unbranded', at: [] }))
-    }
-
-    if (segment.recorded._tag !== 'Recorded') {
-      return yield* Effect.fail(new ReplayError({ reason: 'invalid-origin', at: [] }))
-    }
-
-    const entryCount = target - segment.baseRevision
-    if (entryCount > segment.recorded.entries.length) {
-      return yield* Effect.fail(new ReplayError({ reason: 'out-of-range', at: [] }))
-    }
-
-    const plan: ObservedPlan | undefined =
-      'schema' in options ? observedPlanOf(options.schema) : options.plan
-    const rPlan: Option.Option<RedactedPlan> =
-      'schema' in options ? redactedPlanOf(options.schema) : options.redactedPlan
-
-    let current: unknown =
-      plan === undefined
-        ? segment.recorded.start
-        : applyObserved(segment.recorded.start, [], { plan })
-
-    for (let i = 0; i < entryCount; i++) {
-      const entry = segment.recorded.entries[i]!
-      if (entry.command._tag === 'Rejected') continue
-      if (entry.outcome._tag === 'Refused') continue
-      const { writes } = entry.outcome
-      if (writes.length === 0) continue
-      try {
-        current = applyObserved(current, writes, { plan })
-      } catch {
-        return yield* Effect.fail(
-          new ReplayError({
-            reason: 'write-failed',
-            entry: i,
-            at: [],
-          }),
-        )
-      }
-    }
-
-    if (plan !== undefined) {
-      current = holdInterp(current, plan)
-    }
-
-    const state = normalizeRedactedByPlan(current as S, rPlan)
-    return { revision: target, state }
+    // The last segment that had begun: the first retained one begins at the floor, so there is one.
+    let segment: JournalSegment = log.segments[0]!
+    for (const each of log.segments) if (each.baseRevision <= target) segment = each
+    const count = target - segment.baseRevision
+    return { revision: target, state: yield* foldSegment(segment, options.schema, apply, count) }
   })

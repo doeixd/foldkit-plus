@@ -6,48 +6,6 @@ const tests = ['packages/metakit/test/journal-security.test.ts']
 
 export default [
   {
-    name: 'H1: skip UnverifiedMigration failure on Migration boundary',
-    edits: [
-      {
-        file: '../src/journalVerify.ts',
-        find: `            boundaryFailures.push({
-              _tag: 'UnverifiedMigration',
-              segmentIndex: seg.index,
-              reason: pinMismatch ? 'schema-pin-mismatch' : 'no-migration-proof',
-            })`,
-        replace: `            void pinMismatch`,
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'H2: skip isBrandedHistory check on Migration segment in replayAcross',
-    edits: [
-      {
-        file: '../src/journalMigrate.ts',
-        find: `          if (!isBrandedHistory(seg.recorded)) {
-            return Result.fail(new ReplayError({ reason: 'unbranded', at: [] }))
-          }`,
-        replace: `          if (false && !isBrandedHistory(seg.recorded)) {
-            return Result.fail(new ReplayError({ reason: 'unbranded', at: [] }))
-          }`,
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'H3: stop scrubbing live Redacted values in journalRedactNormalize',
-    edits: [
-      {
-        file: '../src/journalRedactNormalize.ts',
-        find: `const isRedactedValue = (value: unknown): boolean =>
-  Redacted.isRedacted(value) || isRedactedMarker(value)`,
-        replace: `const isRedactedValue = (value: unknown): boolean => isRedactedMarker(value)`,
-      },
-    ],
-    tests,
-  },
-  {
     name: 'H4: skip Map sanitization in sanitizeWriteValue',
     edits: [
       {
@@ -106,17 +64,6 @@ export default [
     tests,
   },
   {
-    name: 'M4: skip Initial index === 0 check in decodeEnvelope',
-    edits: [
-      {
-        file: '../src/journalCodec.ts',
-        find: `            if (seg.index !== 0) return 'initial segment must start at index 0'`,
-        replace: `            if (false && seg.index !== 0) return 'initial segment must start at index 0'`,
-      },
-    ],
-    tests,
-  },
-  {
     name: 'L1: allow "." in validateIdentifier',
     edits: [
       {
@@ -132,8 +79,8 @@ export default [
     edits: [
       {
         file: '../src/journalOps.ts',
-        find: `    const policy = options?.policy === undefined ? keepAll : makeRetention(options.policy)`,
-        replace: `    const policy = options?.policy ?? keepAll`,
+        find: `    const policy = makeRetention(options?.policy)`,
+        replace: `    const policy = options?.policy ?? makeRetention()`,
       },
     ],
     tests,
@@ -150,29 +97,83 @@ export default [
     tests,
   },
   {
-    name: 'L4: ignore schema AST for redacted marker detection in journalVerify',
+    name: 'H1: a migration boundary passes',
     edits: [
       {
-        file: '../src/journalVerify.ts',
-        find: `  if (isRedactedMarker(value)) {
-    return curAst === undefined || isRedactedAst(curAst) || Option.isSome(isNullOrRedacted(curAst))
-  }`,
-        replace: `  if (isRedactedMarker(value)) {
-    return true
-  }`,
+        file: '../src/journalReport.ts',
+        find: "  report.givenStarts.every(({ boundary }) => boundary !== 'Migration') &&\n",
+        replace: '',
       },
     ],
     tests,
   },
   {
-    name: 'Pass 2 M1: Journal.migrate commits unscrubbed crossed.segment',
+    name: 'H2: replayAcross takes a segment out of place',
+    edits: [
+      {
+        file: '../src/journalSegment.ts',
+        find: 'if (failures.length > 0) return refuse(segment.index, placeReason(failures))',
+        replace: 'void failures',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'H2: replayAcross starts under any Schema',
     edits: [
       {
         file: '../src/journalMigrate.ts',
-        find: `    const scrubbedSegment = Object.is(nextHead, crossed.segment.start)
-      ? crossed.segment`,
-        replace: `    const scrubbedSegment = true || Object.is(nextHead, crossed.segment.start)
-      ? crossed.segment`,
+        find: '(yield* schemaHash(schema)) !== segment.pins.stateSchema',
+        replace: "(yield* schemaHash(schema)) === ''",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'M4: a restored segment may be out of its place',
+    edits: [
+      {
+        file: '../src/journalCodec.ts',
+        find: 'return misplaced.length === 0',
+        replace: 'return misplaced.length >= 0',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'M4: the first segment may have any index',
+    edits: [{ file: '../src/journalSegment.ts', find: '      expectIndex(0)\n', replace: '' }],
+    tests,
+  },
+  {
+    name: 'M4: a segment may start at another revision',
+    edits: [
+      {
+        file: '../src/journalSegment.ts',
+        find: 'else expectRevision(revisionAfter(before, boundary))',
+        replace: 'else void 0',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'M4: the Schema may change with no migration',
+    edits: [
+      {
+        file: '../src/journalSegment.ts',
+        find: "if (from !== before.pins.stateSchema) out.push('schema')",
+        replace: 'void from',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'L4: a record of the marker’s shape is a secret',
+    edits: [
+      {
+        file: '../src/journalVerify.ts',
+        find: 'isWireEscape(record) ? (record.value as typeof record) : record',
+        replace: 'record',
       },
     ],
     tests,

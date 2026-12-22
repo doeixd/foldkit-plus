@@ -24,6 +24,8 @@ const SENTINEL = 'SENTINEL_SECRET_99481'
 const runStore = <A, E>(eff: Effect.Effect<A, E, Journal.JournalStore>) =>
   Effect.runPromise(eff.pipe(Effect.provide(Journal.memoryStore)))
 
+const LIMITS = { maxBytes: 65_536, maxDepth: 32 }
+
 const runStoreExit = <A, E>(eff: Effect.Effect<A, E, Journal.JournalStore>) =>
   Effect.runPromiseExit(eff.pipe(Effect.provide(Journal.memoryStore)))
 
@@ -111,7 +113,7 @@ describe('Journal.open, append, appendRaw, checkpoint & compact', () => {
         const replayed = yield* Journal.replay(s, { schema: CounterState })
         const store = yield* Journal.JournalStore
         const snap = yield* store.read(s)
-        const json = yield* Journal.encodeEnvelope(CounterMachine, snap)
+        const json = Journal.encode(snap)
         return { r1, r2, replayed, json }
       }),
     )
@@ -158,7 +160,7 @@ describe('Journal.open, append, appendRaw, checkpoint & compact', () => {
     expect(out.a1.checkpointed).toBe(false)
     expect(out.a2.checkpointed).toBe(true)
     expect(out.a4.checkpointed).toBe(true)
-    expect(out.snap.floorRevision).toBeGreaterThan(0)
+    expect(Journal.floorRevision(out.snap)).toBeGreaterThan(0)
     expect(out.replayed.state.count).toBe(6)
     expect(out.replayed.state.phase).toBe('done')
 
@@ -225,13 +227,10 @@ describe('Journal.install: sanitization, validation & revision boundaries', () =
         const snap = yield* store.read(s)
         const preInstall = yield* Journal.replay(s, { upTo: 1, schema: CounterState })
         const postInstall = yield* Journal.replay(s, { upTo: 2, schema: CounterState })
-        const json = yield* Journal.encodeEnvelope(CounterMachine, snap)
-        const decoded = yield* Journal.decodeEnvelope(CounterMachine, json, {
-          maxBytes: 65_536,
-          maxDepth: 32,
-        })
-        const report = yield* Journal.verifyDecoded(decoded, CounterMachine, {
+        const json = Journal.encode(snap)
+        const report = yield* Journal.verifyDecoded(json, CounterMachine, {
           budget: { steps: 50, evaluations: 50 },
+          ...LIMITS,
         })
         return { installed, snap, preInstall, postInstall, json, report }
       }),
@@ -303,53 +302,32 @@ describe('Journal.verify & verifyDecoded: cross-segment integrity, taint & budge
     expect(Journal.passed(exceededReport)).toBe(false)
     expect(exceededReport.segments[1]!.verification.run._tag).toBe('Exceeded')
 
-    const json = await Effect.runPromise(Journal.encodeEnvelope(CounterMachine, snap))
-    const decoded = await Effect.runPromise(
-      Journal.decodeEnvelope(CounterMachine, json, { maxBytes: 65_536, maxDepth: 32 }),
-    )
-
-    const forgedCheckpoint = {
-      ...decoded,
-      segments: [
-        decoded.segments[0]!,
-        {
-          ...decoded.segments[1]!,
-          recorded: {
-            ...decoded.segments[1]!.recorded,
-            start: { ...decoded.segments[1]!.recorded.start, count: 999 },
-          },
-        },
-      ],
+    const json = Journal.encode(snap)
+    const failuresOf = async (tamper: (log: any) => void) => {
+      const log = JSON.parse(json)
+      tamper(log)
+      const report = await Effect.runPromise(
+        Journal.verifyDecoded(JSON.stringify(log), CounterMachine, {
+          budget: { steps: 10, evaluations: 10 },
+          ...LIMITS,
+        }),
+      )
+      expect(Journal.passed(report)).toBe(false)
+      return report.boundaryFailures
     }
-    const forgedReport = await Effect.runPromise(
-      Journal.verifyDecoded(forgedCheckpoint, CounterMachine, {
-        budget: { steps: 10, evaluations: 10 },
-      }),
-    )
-    expect(Journal.passed(forgedReport)).toBe(false)
-    expect(forgedReport.boundaryFailures.some(f => f._tag === 'CheckpointStateMismatch')).toBe(true)
-
-    const badHash = {
-      ...decoded,
-      segments: [
-        decoded.segments[0]!,
-        {
-          ...decoded.segments[1]!,
-          recorded: {
-            ...decoded.segments[1]!.recorded,
-            previous: Option.some('sha256:0000' as any),
-          },
-        },
-      ],
-    }
-    const badHashReport = await Effect.runPromise(
-      Journal.verifyDecoded(badHash, CounterMachine, { budget: { steps: 10, evaluations: 10 } }),
-    )
-    expect(Journal.passed(badHashReport)).toBe(false)
-    expect(badHashReport.boundaryFailures.some(f => f._tag === 'PreviousHashMismatch')).toBe(true)
+    expect(await failuresOf(log => (log.segments[1].start.count = 999))).toEqual([
+      { _tag: 'CheckpointStateMismatch', segmentIndex: 1, places: [['count']] },
+    ])
+    expect(
+      await failuresOf(log => (log.segments[1].previous = { _tag: 'Some', value: 'sha256:0000' })),
+    ).toEqual([{ _tag: 'PreviousHashMismatch', segmentIndex: 1 }])
+    // The step wrote the count it ended with, so the next start still follows; the hash does not.
+    expect(await failuresOf(log => (log.segments[0].start.count = 1))).toEqual([
+      { _tag: 'PreviousHashMismatch', segmentIndex: 1 },
+    ])
   })
 
-  it('threads plain-field taint across Checkpoint boundaries', async () => {
+  it('compares a step whose state a secret step wrote, since what it wrote is in the log', async () => {
     const TaintState = Schema.Struct({
       flag: Schema.Boolean,
       count: Schema.Int,
@@ -390,13 +368,13 @@ describe('Journal.verify & verifyDecoded: cross-segment integrity, taint & budge
     )
 
     expect(report.boundaryFailures).toHaveLength(0)
-    expect(report.totalSkipped.redacted).toBe(1)
-    expect(report.totalSkipped.tainted).toBe(1)
+    expect(report.totalSkipped).toEqual({ rejected: 0, redacted: 1, tainted: 0 })
+    expect(report.totalCompared).toBe(1)
   })
 })
 
 describe('Journal.migrate, replayAcross, multi-machine codec & routeOf', () => {
-  it('migrates M1 -> M2, upcasts in-flight commands, replays across, and round-trips multi-machine envelope', async () => {
+  it('migrates M1 -> M2, upcasts in-flight commands, replays across, and round-trips the log with no machine at hand', async () => {
     const V1State = Schema.Struct({ n: Schema.Int })
     const V2State = Schema.Struct({ n: Schema.Int, label: Schema.String })
     const M1 = Machine.make({
@@ -443,12 +421,8 @@ describe('Journal.migrate, replayAcross, multi-machine codec & routeOf', () => {
         yield* Journal.append(s, M2, { _tag: 'Add', input: { by: 10 } })
         const store = yield* Journal.JournalStore
         const snap = yield* store.read(s)
-        const json = yield* Journal.encodeEnvelope([M1, M2], snap)
-        const decoded = yield* Journal.decodeEnvelope([M1, M2], json, {
-          maxBytes: 65_536,
-          maxDepth: 32,
-        })
-        const replayed = Journal.replayAcross(snap.segments, [mm])
+        const decoded = yield* Journal.restore(Journal.encode(snap), LIMITS)
+        const replayed = yield* Journal.replayAcross(snap, [mm])
         return { mig, snap, decoded, replayed }
       }),
     )
@@ -459,10 +433,7 @@ describe('Journal.migrate, replayAcross, multi-machine codec & routeOf', () => {
     expect(Result.isSuccess(out.mig.upcast[0]!)).toBe(true)
     expect(out.decoded.segments).toHaveLength(2)
     expect(out.decoded.segments[1]!.boundary._tag).toBe('Migration')
-    expect(Result.isSuccess(out.replayed)).toBe(true)
-    if (Result.isSuccess(out.replayed)) {
-      expect(out.replayed.success).toEqual({ n: 15, label: 'migrated' })
-    }
+    expect(out.replayed.state).toEqual({ n: 15, label: 'migrated' })
   })
 
   it('rejects malformed envelopes, bounded-decode violations, and invalid pending queues', async () => {
@@ -475,13 +446,10 @@ describe('Journal.migrate, replayAcross, multi-machine codec & routeOf', () => {
         return yield* store.read(s)
       }),
     )
-    const json = await Effect.runPromise(Journal.encodeEnvelope(CounterMachine, snap))
+    const json = Journal.encode(snap)
 
     const tooBig = await Effect.runPromiseExit(
-      Journal.decodeEnvelope(CounterMachine, 'not-json-oversized-payload', {
-        maxBytes: 10,
-        maxDepth: 32,
-      }),
+      Journal.restore('not-json-oversized-payload', { maxBytes: 10, maxDepth: 32 }),
     )
     expect(Exit.isFailure(tooBig)).toBe(true)
     if (Exit.isFailure(tooBig)) {
@@ -490,15 +458,27 @@ describe('Journal.migrate, replayAcross, multi-machine codec & routeOf', () => {
       if (err instanceof HistoryDecodeError) expect(err.phase).toBe('bytes')
     }
 
-    const parsed = JSON.parse(json) as Record<string, unknown>
-    parsed.extraField = 123
-    const excessExit = await Effect.runPromiseExit(
-      Journal.decodeEnvelope(CounterMachine, JSON.stringify(parsed), {
-        maxBytes: 65_536,
-        maxDepth: 32,
-      }),
-    )
-    expect(Exit.isFailure(excessExit)).toBe(true)
+    const refusals = [
+      [log => (log.extraField = 123), 'schema'],
+      [log => (log.format = 'metakit-journal@1'), 'format'],
+      [log => (log.segments = []), 'schema'],
+      [log => (log.entriesSinceCompact = -1), 'schema'],
+      [log => (log.segments[0].index = 1), 'schema'],
+      [log => (log.segments[0].baseRevision = 2), 'schema'],
+      [log => (log.segments[0].pins.arms = {}), 'schema'],
+      [log => (log.segments[0].entries[0].outcome = { _tag: 'Maybe' }), 'schema'],
+      [log => (log.segments[0].extra = 1), 'schema'],
+      [log => (log.stream = '../up'), 'schema'],
+      [log => (log.policy.maxEntries = { _tag: 'Some', value: -5 }), 'schema'],
+    ] as ReadonlyArray<readonly [(log: any) => void, string]>
+    for (const [tamper, phase] of refusals) {
+      const log = JSON.parse(json)
+      tamper(log)
+      const refused = await Effect.runPromise(
+        Effect.flip(Journal.restore(JSON.stringify(log), LIMITS)),
+      )
+      expect([String(tamper), refused.phase]).toEqual([String(tamper), phase])
+    }
 
     const pending = [
       {

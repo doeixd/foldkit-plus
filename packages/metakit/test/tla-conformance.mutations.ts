@@ -76,23 +76,12 @@ export default [
     tests,
   },
   {
-    name: 'Bridge A: Journal ignores the cached head and replays on every read',
-    edits: [
-      {
-        file: '../src/journalOps.ts',
-        find: '      Option.isSome(snap.headState)\n',
-        replace: '      Option.isSome(snap.headState) && false\n',
-      },
-    ],
-    tests: journal,
-  },
-  {
     name: 'Bridge A: Journal.compact drops nothing',
     edits: [
       {
         file: '../src/journalOps.ts',
-        find: 'yield* store.truncateBefore(stream, floor.value.floorSegmentIndex)',
-        replace: 'snap',
+        find: '    if (Option.isSome(dropBefore)) {',
+        replace: '    if (Option.isSome(dropBefore) && false) {',
       },
     ],
     tests: journal,
@@ -102,20 +91,30 @@ export default [
     edits: [
       {
         file: '../src/journalOps.ts',
-        find: 'Result.isFailure(stepped.result) && !snap.policy.keepRefused',
+        find: 'Result.isFailure(stepped.result) && !log.policy.keepRefused',
         replace: 'Result.isFailure(stepped.result) && false',
       },
     ],
     tests: journal,
   },
   {
-    name: 'Bridge A: Journal.checkpoint starts its segment from the head segment start',
+    name: 'Bridge A: Journal.compact passes a migration nobody accepted',
     edits: [
       {
-        file: '../src/journalOps.ts',
-        find: "const seg = yield* cutEmpty(m, head, norm, 0, { _tag: 'Checkpoint' }, opts?.foreignIdentities)",
-        replace:
-          "const seg = yield* cutEmpty(m, head, head.recorded.start, 0, { _tag: 'Checkpoint' }, opts?.foreignIdentities)",
+        file: '../src/journalCompact.ts',
+        find: ' && !includes(accepted, index)',
+        replace: ' && accepted.length < 0',
+      },
+    ],
+    tests: journal,
+  },
+  {
+    name: 'Bridge A: Journal.compact drops a segment the next does not follow from',
+    edits: [
+      {
+        file: '../src/journalCompact.ts',
+        find: 'if (Option.isSome(parted)) return yield* refuse(next.index, parted.value)',
+        replace: 'void parted',
       },
     ],
     tests: journal,

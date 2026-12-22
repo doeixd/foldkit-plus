@@ -54,9 +54,9 @@ export default [
       {
         file: '../src/historySchema.ts',
         find: `  const bytes = textEncoder.encode(json).byteLength
-  if (bytes > options.maxBytes) {`,
+  if (bytes > maxBytes) {`,
         replace: `  const bytes = textEncoder.encode(json).byteLength
-  if (false && bytes > options.maxBytes) {`,
+  if (false && bytes > maxBytes) {`,
       },
     ],
     tests,
@@ -67,9 +67,9 @@ export default [
       {
         file: '../src/historySchema.ts',
         find: `      depth++
-      if (depth > options.maxDepth) {`,
+      if (depth > maxDepth) {`,
         replace: `      depth++
-      if (false && depth > options.maxDepth) {`,
+      if (false && depth > maxDepth) {`,
       },
     ],
     tests,

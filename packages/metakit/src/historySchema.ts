@@ -40,7 +40,8 @@ export const validateJsonLimits = (
   json: string,
   options: DecodeOptions,
 ): Result.Result<void, HistoryDecodeError> => {
-  if (!Number.isFinite(options.maxBytes) || options.maxBytes < 0) {
+  const { maxBytes, maxDepth } = options
+  if (!Number.isFinite(maxBytes) || maxBytes < 0) {
     return Result.fail(
       new HistoryDecodeError({
         phase: 'bytes',
@@ -48,7 +49,7 @@ export const validateJsonLimits = (
       }),
     )
   }
-  if (!Number.isFinite(options.maxDepth) || options.maxDepth < 0) {
+  if (!Number.isFinite(maxDepth) || maxDepth < 0) {
     return Result.fail(
       new HistoryDecodeError({
         phase: 'depth',
@@ -56,20 +57,20 @@ export const validateJsonLimits = (
       }),
     )
   }
-  if (json.length > options.maxBytes) {
+  if (json.length > maxBytes) {
     return Result.fail(
       new HistoryDecodeError({
         phase: 'bytes',
-        detail: `input length exceeds maxBytes (${options.maxBytes})`,
+        detail: `input length exceeds maxBytes (${maxBytes})`,
       }),
     )
   }
   const bytes = textEncoder.encode(json).byteLength
-  if (bytes > options.maxBytes) {
+  if (bytes > maxBytes) {
     return Result.fail(
       new HistoryDecodeError({
         phase: 'bytes',
-        detail: `input is ${bytes} bytes, exceeding maxBytes (${options.maxBytes})`,
+        detail: `input is ${bytes} bytes, exceeding maxBytes (${maxBytes})`,
       }),
     )
   }
@@ -88,11 +89,11 @@ export const validateJsonLimits = (
       inString = true
     } else if (ch === 123 || ch === 91) {
       depth++
-      if (depth > options.maxDepth) {
+      if (depth > maxDepth) {
         return Result.fail(
           new HistoryDecodeError({
             phase: 'depth',
-            detail: `JSON nesting depth exceeds maxDepth (${options.maxDepth})`,
+            detail: `JSON nesting depth exceeds maxDepth (${maxDepth})`,
           }),
         )
       }

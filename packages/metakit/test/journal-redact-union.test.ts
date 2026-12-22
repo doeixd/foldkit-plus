@@ -46,7 +46,7 @@ const startOf = <S extends Schema.Struct<Schema.Struct.Fields>>(
       yield* Journal.open(stream, machine, state)
       const store = yield* Journal.JournalStore
       const snapshot = yield* store.read(stream)
-      return snapshot.segments[0]?.recorded.start
+      return snapshot.segments[0]?.start
     }).pipe(Effect.provide(Journal.memoryStore)),
   )
 }
@@ -54,13 +54,13 @@ const startOf = <S extends Schema.Struct<Schema.Struct.Fields>>(
 describe('a secret in a union is absent from a journal start', () => {
   it('where the member it is in leaves out its optional literal', async () => {
     expect(await startOf(OptionalKind, { account: { secret: held } })).toEqual({
-      account: { secret: Option.none() },
+      account: { secret: { _tag: 'None' } },
     })
   })
 
   it('where an earlier member matches the value too', async () => {
     expect(await startOf(BothMatch, { account: { secret: held } })).toEqual({
-      account: { secret: Option.none() },
+      account: { secret: { _tag: 'None' } },
     })
   })
 

@@ -45,7 +45,7 @@ const fail = (why: MigrationWhy): Result.Result<never, MigrationRefused> =>
  * runs again during the migration; a throwing lookup refuses as `Unreadable`,
  * an accessor as `Supplied`.
  */
-const foreignOf = (
+export const foreignOf = (
   options: MigrationRunOptions | undefined,
 ): Result.Result<ForeignImplementations | undefined, MigrationRefused> => {
   const read = readForeignOption(options)

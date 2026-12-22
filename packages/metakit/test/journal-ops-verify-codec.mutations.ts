@@ -6,133 +6,93 @@ const tests = ['packages/metakit/test/journal-ops-verify-codec.test.ts']
 
 export default [
   {
-    name: 'open skips WholeCheck validation on start state',
+    name: 'open takes a start its Schema refuses',
+    edits: [
+      {
+        file: '../src/journalHead.ts',
+        find: 'return Result.isFailure(checked)\n    ?',
+        replace:
+          'return Result.isFailure(checked) && placeOf(schema.ast, checked.failure).length < 0\n    ?',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'install stores a live secret',
+    survives:
+      'the codec a write is encoded with writes the marker of a live secret too; an installed write goes through both, as a recorded one does',
     edits: [
       {
         file: '../src/journalOps.ts',
-        find: `    const checked = checkerOf(rebuilt(machine.stateSchema))(start)
-    if (Result.isFailure(checked)) {`,
-        replace: `    const checked = checkerOf(rebuilt(machine.stateSchema))(start)
-    if (false && Result.isFailure(checked)) {`,
+        find: 'of sanitizeObservedWrites(ast, copied)',
+        replace: 'of copied',
       },
     ],
     tests,
   },
   {
-    name: 'install skips sanitizeObservedWrites before storing boundary writes',
+    name: 'install takes a write at no place of the Schema',
     edits: [
       {
         file: '../src/journalOps.ts',
-        find: `    const sanitizedWrites = sanitizeObservedWrites(ast, writes)`,
-        replace: `    const sanitizedWrites = writes`,
+        find: 'if (misplaced !== undefined) {',
+        replace: 'if (misplaced !== undefined && false) {',
       },
     ],
     tests,
   },
   {
-    name: 'install skips isValidWritePlace check',
-    edits: [
-      {
-        file: '../src/journalOps.ts',
-        find: `      if (!isValidWritePlace(ast, w)) {`,
-        replace: `      if (false && !isValidWritePlace(ast, w)) {`,
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'install skips WholeCheck on resulting state',
-    edits: [
-      {
-        file: '../src/journalOps.ts',
-        find: `    const checked = checkerOf(rebuilt(machine.stateSchema))(nextState)
-    if (Result.isFailure(checked)) {`,
-        replace: `    const checked = checkerOf(rebuilt(machine.stateSchema))(nextState)
-    if (false && Result.isFailure(checked)) {`,
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'verify skips CheckpointStateMismatch check',
+    name: 'verify goes past its step budget',
     edits: [
       {
         file: '../src/journalVerify.ts',
-        find: `              if (prevWire !== startWire || !sameInMemoryRedacted(normPrev, normStart)) {`,
-        replace: `              if (false && (prevWire !== startWire || !sameInMemoryRedacted(normPrev, normStart))) {`,
+        find: 'if (stepsUsed >= budget.steps)',
+        replace: 'if (false)',
       },
     ],
     tests,
   },
   {
-    name: 'verify skips PreviousHashMismatch check',
+    name: 'verify counts each segment’s steps from none',
     edits: [
       {
         file: '../src/journalVerify.ts',
-        find: `          Result.isFailure(prevHashRes) ||
-          Option.isNone(seg.recorded.previous) ||
-          seg.recorded.previous.value !== prevHashRes.success`,
-        replace: `          false &&
-          (Result.isFailure(prevHashRes) ||
-            Option.isNone(seg.recorded.previous) ||
-            seg.recorded.previous.value !== prevHashRes.success)`,
+        find: '      let route: Option.Option<StructuralRoute> = Option.none()\n',
+        replace:
+          '      let route: Option.Option<StructuralRoute> = Option.none()\n      stepsUsed = 0\n',
       },
     ],
     tests,
   },
   {
-    name: 'verify drops initialTaint threading across segments',
+    name: 'a link that names another hash agrees',
     edits: [
       {
-        file: '../src/journalVerify.ts',
-        find: `        initialTaint: activeTaint,`,
-        replace: `        initialTaint: new Set<string>(),`,
+        file: '../src/journalCompact.ts',
+        find: 'Option.contains(fromLog(segment.previous), hash)',
+        replace: "hash !== ''",
       },
     ],
     tests,
   },
   {
-    name: 'verify stops decrementing step budget across segments',
-    edits: [
-      {
-        file: '../src/journalVerify.ts',
-        find: `      remainingSteps = Math.max(0, remainingSteps - segRes.stepsUsed)`,
-        replace: `      remainingSteps = Math.max(0, remainingSteps)`,
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'decodeEnvelope skips validateJsonLimits check',
+    name: 'restore reads text past its limits',
     edits: [
       {
         file: '../src/journalCodec.ts',
-        find: `    yield* Effect.fromResult(validateJsonLimits(json, options))
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(json)
-    } catch {
-      return yield* new HistoryDecodeError({ phase: 'json', detail: 'invalid JSON syntax' })
-    }
-    if (!isPlainRecord(parsed) || typeof parsed.format !== 'string') {`,
-        replace: `    let parsed: unknown
-    try {
-      parsed = JSON.parse(json)
-    } catch {
-      return yield* new HistoryDecodeError({ phase: 'json', detail: 'invalid JSON syntax' })
-    }
-    if (!isPlainRecord(parsed) || typeof parsed.format !== 'string') {`,
+        find: '    yield* Effect.fromResult(validateJsonLimits(text, limits))\n',
+        replace: '    void validateJsonLimits\n',
       },
     ],
     tests,
   },
   {
-    name: 'decodePending skips duplicate id check',
+    name: 'pending commands may share an id',
     edits: [
       {
-        file: '../src/journalCodec.ts',
-        find: `      if (seenIds.has(item.id)) {`,
-        replace: `      if (false && seenIds.has(item.id)) {`,
+        file: '../src/journalPending.ts',
+        find: 'intentIdIssue(id) ?? (before.has(id)',
+        replace: 'intentIdIssue(id) ?? (false',
       },
     ],
     tests,

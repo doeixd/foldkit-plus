@@ -362,10 +362,7 @@ describe('W11 Build 4 — Contract-First Order Workflow, Journal & Migration', (
         { expectedRevision: a1.revision },
       )
       const cp = yield* Journal.checkpoint(stream, OrderMachineV1)
-      const replayed = yield* Journal.replay(stream, {
-        plan: undefined,
-        redactedPlan: Journal.redactedPlanOf(OrderV1),
-      })
+      const replayed = yield* Journal.replay(stream, { schema: OrderV1 })
       const verified = yield* Journal.verify(stream, OrderMachineV1, {
         runner: History.runner,
         budget: { steps: 50, evaluations: 500 },

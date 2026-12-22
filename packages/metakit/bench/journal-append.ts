@@ -1,10 +1,10 @@
 /**
  * What `Journal.append` and `Journal.checkpoint` cost as the head segment grows:
- * on a counter, and on a keyed list of 1,000 rows. `cold` drops what the journal
- * could have kept, by handing back the log in a store that has just opened it.
+ * on a counter, and on a keyed list of 1,000 rows. `cold` reads the log from its
+ * text each time, as the first operation after a restart does.
  * Run from this package: `npx tsx bench/journal-append.ts`.
  */
-import { Effect, Option, Schema } from 'effect'
+import { Effect, Schema } from 'effect'
 import { Arr, Num, Transition } from '@doeixd/metakit'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Journal from '@doeixd/metakit/journal'
@@ -40,6 +40,7 @@ const cart = Machine.make({
 
 const lengths = [1, 100, 1_000, 3_000]
 const RUNS = 15
+const LIMITS = { maxBytes: 64_000_000, maxDepth: 64 }
 
 const medianOf = (times: ReadonlyArray<number>): number =>
   [...times].sort((a, b) => a - b)[Math.floor(times.length / 2)] ?? Number.NaN
@@ -73,6 +74,7 @@ const measure = <A, E, B, E2, C, E3>(
     for (const wanted of lengths) {
       for (; length < wanted; length++) yield* provide(append)
       const at = yield* store.read(stream)
+      const text = Journal.encode(at)
       const warm: Journal.JournalStoreService = {
         ...store,
         read: () => Effect.succeed(at),
@@ -80,7 +82,10 @@ const measure = <A, E, B, E2, C, E3>(
       }
       const cold: Journal.JournalStoreService = {
         ...warm,
-        read: () => Effect.succeed({ ...at, headState: Option.none() }),
+        read: () =>
+          Effect.orDie(
+            Effect.map(Journal.restore(text, LIMITS), log => ({ ...log, version: at.version })),
+          ),
       }
       const row = {
         append: yield* timed(Effect.provideService(append, Journal.JournalStore, warm)),

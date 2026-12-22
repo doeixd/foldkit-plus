@@ -174,10 +174,7 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
     'SchemaAST.isOptional': keyOmitted(1, 'reports each field of a Schema as optional or required'),
   },
   'journalRedactNormalize.ts': {
-    'Option.isOption': heldValue(
-      2,
-      'normalizes held Option values wrapping Redacted values or markers during evaluator-free replay',
-    ),
+    'Option.isOption': heldValue(2, 'gives a held Option of a secret its absent form'),
   },
   'journalRetention.ts': {
     'Option.isOption': heldValue(
@@ -185,11 +182,8 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
       'checks whether a retention floor option is present when computing retention windows',
     ),
   },
-  'journalVerify.ts': {
-    'Option.isOption': heldValue(
-      1,
-      'walks held Option values when scanning observed writes for redacted markers',
-    ),
+  'journalSame.ts': {
+    'Option.isOption': heldValue(2, 'compares two held Option values by tag and contents'),
   },
   'nodeOps.ts': {
     'Option.isOption': heldValue(1, 'defines `readable`, the one held-value Option boundary'),

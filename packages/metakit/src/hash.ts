@@ -94,6 +94,8 @@ const auxiliaryDomains = {
   machineMigration: makeDomain('machine-migration', 1),
   /** A machine migration's contract hash: its executable hash, state contract hash, and sorted commuting arm tags. */
   machineMigrationContract: makeDomain('machine-migration-contract', 1),
+  /** A journal's segment, whole: the data `Journal.encode` writes for it, which the next segment names (`previous`). */
+  journalSegment: makeDomain('journal-segment', 1),
 } as const
 
 /** Every kind MetaKit hashes. A new kind is added here, never spelled at a call site. */

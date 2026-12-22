@@ -1,6 +1,6 @@
 # The journal's head is what its log replays to
 
-**Status (2026-12-21).** Decided as [row 301](./metakit/decisions/301.md) for `#928` and `#930`; being built. Reviewed three times by the other model family: *revise* ([round 1](./metakit/probes/design-review-journal-head-codex-2026-12-21.md)), *revise* ([round 2](./metakit/probes/design-review-journal-head-2-codex-2026-12-21.md)), *adopt with changes* ([round 3](./metakit/probes/design-review-journal-head-3-codex-2026-12-21.md)). The changes are written in below, and "What the reviews changed" says where each finding went. It amends [item 75 §1.6](./metakit-construction-DESIGN.md).
+**Status (2026-12-21).** Decided as [row 301](./metakit/decisions/301.md) for `#928` and `#930`; built. Reviewed three times by the other model family: *revise* ([round 1](./metakit/probes/design-review-journal-head-codex-2026-12-21.md)), *revise* ([round 2](./metakit/probes/design-review-journal-head-2-codex-2026-12-21.md)), *adopt with changes* ([round 3](./metakit/probes/design-review-journal-head-3-codex-2026-12-21.md)). The changes are written in below, and "What the reviews changed" says where each finding went. It amends [item 75 §1.6](./metakit-construction-DESIGN.md).
 
 ## The problem
 
@@ -82,24 +82,26 @@ The second is needed because two values can encode alike: `Option.some('x')` and
 
 ### D. How a step is committed
 
-**Nothing is recorded that does not read back as itself.** Every value that goes into the log (a start, an input, a supplied value, an emitted record, a write) is encoded, decoded from the data that will be stored, and compared with the original by `sameLive`, a secret counting as its marker. Where they differ the operation is refused as `UnrecordableError`, naming the place.
+**Nothing is recorded that does not read back as itself.** A start, an input, a supplied value and an emitted record are each encoded, decoded from the data that will be stored, and compared by `sameLive` with the original, whose secrets are first made absent as its Schema says. The writes of a step are compared by what they do: applied as read back, they must give the state the step gave (step 5). Where they differ the operation is refused as `UnrecordableError`, `reads-back-differently`, naming the place. A `null` where the Schema is `NullOr(UndefinedOr(X))` is one: its stored form reads as `undefined`, and a journal does not take it until `#931` gives the two forms of their own.
 
 `append`, on the admitted head state `H`:
 
-1. Run the step on `H` through `History.record`, with a recording of one entry.
+1. Run the step on `H` through `History.record`, with a recording of one entry. Where something in `H` can change (a `Date`, a `Set`), the step runs on a copy read back from its encoding (`lent`), and so does a runner in `verify`.
 2. Encode the entry and check that it reads back.
 3. Apply the writes as read back to `H`, and make secrets absent. This gives `F`, what the log will say.
 4. Take the step's own result, with secrets made absent: `A`. If that changed it, admit `A`; otherwise it is the very object the step admitted.
 5. Refuse unless `sameLive(F, A)`. Whatever path recorded the writes, they must say what the step returned.
 6. Commit the encoded entry.
 
+**The caller's code never holds a value the log is written from or compared with.** A foreign operation is handed the live parts of the state it runs on, and `collapseOnExit` the state before and after. With `H` itself in their hands, a foreign operation that sets a `Date` changed both sides of step 5, and a predicate that sets one changed the checkpoint that follows (the code review found the second; both run). A state in which nothing can change needs no copy. After an append, `F` is what goes on where `A` can change. The predicate gets copies of `H` and `F`, so a secret the step wrote is absent there as it is in the log.
+
 Step 5 is also what admits `F`. Admission is a function of what `sameLive` compares, so no check can take one and refuse the other. That is a law with its own generated test over every kind the check reads. A refused step that is kept leaves `H` as it was; a refused one that is not kept makes nothing.
 
 A new segment's `start` is made the same way: the state is admitted, encoded, decoded, admitted again and compared, and the segment begins from the decoded value.
 
-**What may be remembered.** A private weak map holds a head for a segment and a state Schema, only where the head is `settled`. Both things the head was worked out from are frozen: the segment, and the compiled plans, which are frozen in this change (a caller can edit one today). So a remembered head cannot differ from a fold, and clearing the map changes no answer, a refusal included. A state holding a `Date`, a `Set` or a class instance is folded again each time; each caller then gets a value of its own.
+**What may be remembered.** A private weak map holds a head for a segment and a state Schema, only where the head is `settled`. Both things the head was worked out from are frozen: the segment, and the compiled plans, which `observedPlanOf` freezes (a caller could edit one before). It freezes only what it builds. The one thing a plan refers to and did not build is the key selector of a structured keyed list, which `Arr.keyed` froze when it was declared, and the literals of a union's tags, which are scalars; the caller's Schemas are not reached. So a remembered head cannot differ from a fold, and clearing the map changes no answer, a refusal included. A state holding a `Date`, a `Set` or a class instance is folded again each time; each caller then gets a value of its own.
 
-**Pins never change under their entries.** A new entry's arm gives pins for that arm and its foreign operations. A pin the segment does not have is added. If it has the same one, nothing changes. If it has another, or has a hash where there is now none, the entry goes into a new segment after a checkpoint, in the same commit. Where the segment recorded that there was no hash (opaque code, an unnamed foreign implementation), it goes on saying so: a hash known later is never written over it, and an entry that has one starts a new segment. A pin that says "no hash" claims nothing about whether the code changed. A machine with another state Schema is refused as `schema-changed`: that is what `migrate` is for.
+**Pins never change under their entries.** A new entry's arm gives pins for that arm and its foreign operations. A pin the segment does not have is added, unless it is of a foreign operation that an arm already in the segment calls: the segment ought to have named it, and adding it now would say what nobody saw, so the entry opens a segment. `migrate` refuses such a segment. If it has the same one, nothing changes. If it has another, or has a hash where there is now none, the entry goes into a new segment after a checkpoint, in the same commit. Where the segment recorded that there was no hash (opaque code, an unnamed foreign implementation), it goes on saying so: a hash known later is never written over it, and an entry that has one starts a new segment. A pin that says "no hash" claims nothing about whether the code changed. A machine with another state Schema is refused as `schema-changed`: that is what `migrate` is for.
 
 ### E. What `compact` checks before it drops anything
 
@@ -117,9 +119,9 @@ Otherwise it refuses with `JournalContinuityError { stream, segmentIndex, reason
 - *What a wrong one would do.* Every later state is built on it. Replay and `verify` agree with it, since they start from it, and `verify` says only `UnverifiedMigration`. The segments before it are the one thing it could be compared with.
 - *Why `compact` cannot check it.* That takes the migration's code, the values it was supplied and the answers its foreign operations gave. The log has none of them, and a supplied secret may be in none of the places the log could name.
 
-So `compact` does not destroy that evidence unasked. It works out the policy's floor, and then moves it back to the segment before the earliest migration it would cross. `Journal.compact(stream, schema, { acceptMigrations: [3] })` names the migrations the caller has looked at, by the index of the segment each one began; the floor moves past those and no others, so one appended meanwhile is not accepted unseen. The result lists the ones it crossed. An automatic compaction accepts none. A migration that begins the first retained segment has nothing left before it: its start stays given, and no later compaction claims to have checked it.
+So `compact` does not destroy that evidence unasked. It works out the policy's floor, and then moves it back to the segment before the earliest migration it would cross. `Journal.compact(stream, schema, { acceptMigrations: [3] })` names the migrations the caller has looked at, by the index of the segment each one began; the floor moves past those and no others, so one appended meanwhile is not accepted unseen. The list is copied once into data; one with an accessor or a method of its own is a mistake in the program and throws. A migration's start that `compact` keeps must be one its Schema accepts, or the drop would leave no state at all. The result lists the ones it crossed. An automatic compaction accepts none. A migration that begins the first retained segment has nothing left before it: its start stays given, and no later compaction claims to have checked it.
 
-`Journal.replayAcross`, with the migrations at hand, is the check to make first. Today it runs each migration and goes on from its own answer, so a wrong stored start is never noticed (by reading; it has no comparison). It will compare each result with the stored start, before any later entry can hide the difference, say agreed, different or cannot be known, and go on from the stored start. Agreement shows that the migration gives this start now. With opaque code or a foreign answer it does not show what ran then.
+`Journal.replayAcross`, with the migrations at hand, is the check to make first. It compares each migration's result with the stored start, before any later entry can hide the difference, says agreed, different or cannot be known, and goes on from the stored start. Each crossing also says whether the migration at hand is the one the log names, by its hash (`migration: 'Same' | 'Changed' | 'Unknown'`), since another one can give the same start for this state; one whose source Schema is not the log's is refused. Agreement shows that the migration gives this start now. With opaque code or a foreign answer it does not show what ran then.
 
 To fold segments older than a migration, `compact` is given their state Schemas (`earlier`); without one it refuses as `schema-missing`.
 
@@ -127,14 +129,14 @@ An automatic compaction is decided on the log as the append leaves it, and goes 
 
 ### F. What each operation does
 
-`readLog(stream)` is the one way to a log. It reads the store's answer once and refuses with `JournalLogError { stream, segmentIndex, reason }`: `empty`, `wrong-stream`, `not-owned`, `discontinuous` (index, base revision, or a count that is not a safe integer), `schema-changed` with no migration between, or `unpinned` (an executed arm with no pin entry, which is not the same as a pin that says "no hash"). One function gives the rule for a boundary. `restore`, `readLog`, `verify` and the module that makes segments read it; three places hold a copy today.
+`readStream(store, stream)` is the one way to a log. It checks the handle's name again and goes on with a handle of its own, since the type stops no JavaScript caller; a bad name throws, as `Journal.stream` does. It reads the store's answer once, the length of its list included, and refuses with `JournalLogError { stream, segmentIndex, reason }`: `empty`, `wrong-stream`, `not-owned`, `discontinuous` (index, base revision, or a count that is not a safe integer), `schema-changed` with no migration between, or `invalid-policy`. An executed arm with no pin entry (which is not a pin that says "no hash") is refused where a segment is restored, so none is owned. One function gives the rule for a boundary. `restore`, `readLog`, `verify` and the module that makes segments read it; three places hold a copy today. The module that makes segments also refuses an index, a base revision or an end revision past the safe integers, so no operation and no text can give one. A policy is copied with options of its own, frozen, since Effect's `Some` can be written to.
 
 | Operation | Before it commits |
 | --- | --- |
 | `open` | the live start is admitted; its absent form is written as a start |
 | `append`, `appendRaw` | section D |
 | `checkpoint`, and an automatic one | the head is written as a start |
-| `install` | the writes, copied once, name places the Schema has; the live result is admitted, and is the same persisted state as the stored writes give; that state is written as a start |
+| `install` | the writes, copied once, name places the Schema has; the live result is admitted, and is the same persisted state as the stored writes give; that state is written as a start; each stored write is one `restore` reads back |
 | `migrate` | the pins match `from`; the migration reads no secret's place except to copy it; its result is written as a start |
 | `compact` | section E |
 | `replay` | nothing is written; it gives an observation and not an admitted state |
@@ -160,16 +162,20 @@ What it costs, from the measurements below:
 | next append | one step, one entry encoded and read back, and the structure of the retained segments; the list of entries is copied, not read |
 | compaction | a hash and a fold for each segment dropped, and again for each refused attempt |
 
+**After a migration, automatic compaction can go on being refused.** It is given one state Schema, the current one, so a segment from before the migration that its policy would drop has no Schema at hand, and the answer is `SchemaMissing` at each attempt until `Journal.compact` is called with `earlier`. The log grows meanwhile and nothing is lost.
+
 **A restarted server can compact any log it can read,** given the state Schemas of the segments. **A second server** works out its own heads. After another server's write, or with a store that returns new objects on every read, it pays the first two rows again. A store avoids most of that by keeping the snapshot until the version moves; `commit` returns the one it made. A checkpoint policy bounds the fold, and compaction the parsing.
 
 ### H. What `verify` says
 
-- It folds each segment itself, with that segment's state Schema, admits every state on the way, and carries the result across the boundary, whatever the runner did. A start the Schema refuses is `StartRefused { segmentIndex, at }`; an entry it cannot decode is `NotDecodable`. Today the first of these throws out of `verify` (run), and a segment with a refused start and no entries verifies as `Agreed` (run).
-- It runs each command from the folded state before it, never from the runner's last answer, so a secret the log does not hold is not carried on. It compares the runner's result, secrets made absent, with the folded state after it.
+- It folds each segment itself, with that segment's state Schema, admits every state on the way, and carries the result across the boundary, whatever the runner did. A start the Schema refuses is `StartRefused { at }`, and an entry it cannot read `NotDecodable { entry, reason, at }`, each in its segment's `run`. Before this the first threw out of `verify` (run), and a segment with a refused start and no entries verified as `Agreed` (run).
+- It runs each command from the folded state before it, never from the runner's last answer, so a secret the log does not hold is not carried on. It compares the runner's result, secrets made absent, with the folded state after it, and what it emitted with the stored records by `sameLive`, as an append reads them back.
 - It checks the chain and the boundaries with the functions `compact` uses.
+- It asks a runner which definitions it was made from (`Prepared.hashes`). Another definition can give the same answer for one state, so a runner whose hash for a pinned arm is not the machine's, or that gives none, is `OtherDefinitions { arms }` and runs nothing.
 - It takes the current machine and, optionally, earlier ones, and picks by what the segment's entries need: the pinned arms' hashes, and any arm a rejected command names. Machines that all fit are interchangeable. Where none has the hashes it takes one with the state Schema and reports `Drifted`; where two differ and neither can be preferred, `Ambiguous`.
-- A pin with no hash is reported as unknown, not as `Pinned`.
-- `givenStarts` lists every start nothing before it could be compared with: the first retained one, and each migration's. `passed` is false while a segment was skipped, not decodable, ambiguous or drifted, or a migration was taken as given.
+- A pin with no hash is reported as `Unknown`, not as `Pinned`, and does not pass. Pins are compared both ways: a foreign operation that a pinned arm needs and the segment does not name is `Unknown` too, so a name taken out of a text shows. It is an answer of its own: nothing says the code changed, and nothing says it did not.
+- A log that is out of place is refused before anything is run (`readLog`, `restore`), so a boundary failure is always about what a segment holds: its link, its start, or an install's writes.
+- `givenStarts` lists every start nothing before it could be compared with: the first retained one, and each migration's. `passed` is false while a segment was skipped, not decodable, ambiguous or drifted, or a migration was taken as given. A stream with no entries passes, with `totalCompared: 0`: its start, hashes and pins were checked, and there was nothing to run.
 
 ### I. What this does not catch
 
@@ -177,6 +183,8 @@ What it costs, from the measurements below:
 - A log rewritten together with its hashes, which takes an authenticated store (row 253 §11), and a change to the last segment, which no hash covers yet.
 - Code that calls the store itself, which is inside the application's trust (row 253 §5).
 - A store whose fields are throwing getters: each is read once, and a throw is a defect.
+- A false write in the entry of a step that is skipped for its secret: the state it gives is taken from the log, and only the next start is compared with it.
+- A changed start of the first retained segment, when nothing after it depends on it. `givenStarts` lists it.
 - The package loaded twice in one process: neither copy owns the other's segments, and `restore` is the way across.
 
 ## Measured
@@ -235,6 +243,21 @@ Round 3 (adopt with changes):
 | M8c | the sentence on `#933` above |
 | L1c, L2c | the costs, and the seam table |
 
+Review of the code (first round: reject; all ten accepted):
+
+| Finding | What it changed |
+| --- | --- |
+| a predicate changes the checkpoint | `lent`, and its sibling, a foreign operation that changes the state it is given (D) |
+| a foreign pin taken out still passes | pins are compared both ways (H) |
+| `acceptMigrations` answers by its own method | copied once (E) |
+| a store's length read twice, a policy's options kept, a handle by hand | each read once and rebuilt (F) |
+| counts past the safe integers at an install, a migration, a checkpoint | refused where a segment is made (F) |
+| `replayAcross` takes another migration that agrees | it says which one it ran (E) |
+| a later append completed the pins; a runner's hashes were never read; a coerced length; the predicate changed the returned state; a mode, an identity and a revision of another type; foreign operations read twice by a migration (second round: reject; all nine accepted) | D, F, H, and each option read once and checked where it enters |
+| an installed write with a field of the caller's own could not be restored; two emitted maps compared as `{}`; the runner shared the list its hashes are checked by; a failed read of the foreign operations tried again; limits, versions and pending ids (third round: reject; all eight accepted) | each write is held to the shape `restore` reads before it is stored; H; F |
+| a foreign operation a reduction calls was not pinned; a bigint beside a changed field made the report a defect; a pin named `constructor`; a list of segments read twice (fourth round: reject; all nine accepted, and not reviewed again) | the collector of foreign operations; `partedPlaces`; `readSegments`, which `replayAcross` asks too |
+| the model's compaction invariant repeated the operation's own condition | the environment now marks what it left showing, and a compaction that ignores a link is caught; naming the later of two migrations is a step of its own |
+
 ## Item 75, section 1.6
 
 In the commit that builds this, so that one design is left:
@@ -267,11 +290,11 @@ The section's inventory rows, the acceptance matrix, the mutation list and decis
 
 ## Tests
 
-- *The law:* over generated walks (keyed rows, dates, sets, secrets, unions, refusals, every boundary, changed and removed arms), these agree at every revision: the head remembered, the head with the map cleared, the head after `encode` and `restore`, and `Journal.replay`.
+- *The law:* over generated walks (keyed rows, dates, sets, secrets, a union, a field left out, refusals, installs, checkpoints), these agree: the head the operations use, the head after `encode` and `restore`, and `Journal.replay`, which is asked again for every revision at the end. A fixed walk covers a changed arm, and the model's conformance walk migrations.
 - *Restart:* the operations' tests run again over a store that keeps text only, and give the same answers.
 - *Races:* every pair of operations that change a stream, from one snapshot; and two `open`s.
-- *Conformance:* `JournalLifecycle.tla` loses the cached head, `DropCache`, `Recover` and both head-tampering actions. It gains two servers with their own snapshots and heads, the store's version, `Checkpoint` and `Compact` as separate actions, a migration, `Restart`, and an environment action that puts another segment in one's place. Its invariants: a compaction drops nothing that disagrees with what is kept, and drops no segment a migration could be compared with unless asked; no commit succeeds against a version that has moved; a remembered head equals the fold. The eight listed differences go with the state they were about; the proof and planted faults follow.
-- *Reading back:* a generated value of every kind the recording format supports, in every place a value can stand, through real text; and a table of the pairs that encode alike, each refused.
+- *Conformance:* `JournalLifecycle.tla` loses the cached head, `DropCache`, `Recover` and both head-tampering actions. It gains a server that holds an older version, the store's version, `Checkpoint` and `Compact` as separate actions, a migration, `Restart`, and an environment action that puts another segment in one's place. Each step of the model is run as the public operation, and no difference is listed. Its invariants: a compaction drops nothing that disagrees with what is kept, and drops no segment a migration could be compared with unless asked; no commit succeeds against a version that has moved; a remembered head equals the fold. The eight listed differences go with the state they were about; the proof and planted faults follow.
+- *Reading back:* a value of every kind the recording format supports, through real text; every pair of a table of lookalikes, in every place, by `sameLive`, and for each pair it joins, the same answer from each Schema's check and the encoder (`test/journal-same.test.ts`).
 - *Mutations:* one for each check named above.
 - *Performance and size:* the bench rewritten over real commits and a text-only store, before and after; the bytes of `./journal` against its unchanged ceiling.
 

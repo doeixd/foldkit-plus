@@ -1,505 +1,419 @@
 /**
- * Cross-segment journal verification (`Journal.verify`, `Journal.verifyDecoded`,
- * `Journal.passed`) with boundary integrity checks, taint threading, and exact
- * step/evaluation budget accounting.
+ * `Journal.verify`: whether a log is what its machine's rules give. It works
+ * out every state from the log, runs each command again from the state before
+ * it, and compares what the runner gives with the state after it.
  */
-import { Effect, Match, Option, Redacted, Result, SchemaAST } from 'effect'
-import { optionInner } from './absenceShape.js'
-import { astAtWritePath } from './historyFlow.js'
-import { hashAny } from './historyEncode.js'
-import { childElementAst, childFieldAst, isNullOrRedacted, isRedactedAst } from './historyEscape.js'
-import { isValidWritePlace } from './historyFlow.js'
-import { buildHistoryValueCodec } from './historyRedact.js'
-import { isRedactedMarker } from './redactedMarker.js'
+import { Effect, Option, Result, SchemaAST } from 'effect'
+import { resolveBudget } from './historyBudget.js'
+import { decodeRecordedEntry } from './historyEntryDecode.js'
 import { runner as referenceRunner } from './historyRunner.js'
-import type {
-  AnyMachine,
-  Decoded,
-  RecordedData,
-  Runner,
-  Skipped,
-  StateOf,
-  Verification,
-  VerifyBudget,
-} from './historyTypes.js'
-import { verifySegment } from './historyVerify.js'
-import { stopStringPathAtRedacted } from './historyWire.js'
 import {
-  clearTaintForWrites,
-  encodeForCompare,
-  findDiffPlaces,
-  passed as historyPassed,
-  pathKey,
-  sameInMemoryRedacted,
-  writeTargetPaths,
-} from './historyWitness.js'
-import type { DecodedJournalEnvelope } from './journalCodec.js'
-import { routeOf } from './journalOps.js'
-import { normalizeRedactedMarkers } from './journalRedactNormalize.js'
-import { JournalStore } from './journalStore.js'
+  Foreign,
+  type AnyMachine,
+  type DecodeOptions,
+  type Difference,
+  type HistoryDecodeError,
+  type Outcome,
+  type Prepared,
+  type Runner,
+  type SentCommand,
+  type StateOf,
+  type TagOf,
+  type VerifyBudget,
+} from './historyTypes.js'
+import { equalWhyWire, stopWhyWire } from './historyWire.js'
+import { chosen } from './journalChoose.js'
+import { restore } from './journalCodec.js'
+import { linkFailure, startFailure } from './journalCompact.js'
+import type { LogData } from './journalData.js'
+import { afterEntry, startOf, type StateSchema } from './journalFold.js'
+import { admit, lent, placeText, samePersisted, secretsAbsent } from './journalHead.js'
+import { compareHash, pinsOf, type ForeignIds } from './journalPins.js'
 import type {
-  JournalNotFoundError,
-  JournalStoreError,
-  SegmentBoundary,
-  StreamId,
-  StructuralRoute,
+  GivenStart,
+  JournalVerifyReport,
+  SegmentRun,
+  SegmentVerifyReport,
+} from './journalReport.js'
+import { routeOf } from './journalRoute.js'
+import { liveDifference, partedPlaces } from './journalSame.js'
+import { fromLog } from './journalSegment.js'
+import { JournalStore, readStream } from './journalStore.js'
+import {
+  numberOf,
+  type BoundaryFailure,
+  type JournalFoldError,
+  type JournalLog,
+  type JournalLogError,
+  type JournalNotFoundError,
+  type JournalSegment,
+  type JournalStoreError,
+  type StreamId,
+  type StructuralRoute,
 } from './journalTypes.js'
-import { readerOf } from './loweredTable.js'
-import { stopSegmentsAtRedacted } from './redactedFlow.js'
-import { rebuilt } from './schemaRebuild.js'
-import { Segment } from './storedPath.js'
-import { applyObserved, observedPlanOf } from './transitionObserve.js'
-import type { ObservedWrite } from './transitionObserveSchema.js'
-import { checkerOf, WholeFailure } from './wholeCheck.js'
-import { mapOf } from './wholeCheckForms.js'
+import { isWireEscape } from './loweredObservedTable.js'
+import { records as recordsSchemaOf } from './machineRecords.js'
+import { hasOwn, isArray } from './platform.js'
+import { isRedactedMarker } from './redactedMarker.js'
+import { applyObserved } from './transitionObserve.js'
+import type { Transition } from './transitionShape.js'
 
-/** Cross-segment boundary integrity failure detected during `Journal.verify`. */
-export type BoundaryFailure =
-  | { readonly _tag: 'InitialHasPrevious'; readonly segmentIndex: number }
-  | {
-      readonly _tag: 'IndexDiscontinuity'
-      readonly segmentIndex: number
-      readonly expected: number
-    }
-  | {
-      readonly _tag: 'RevisionDiscontinuity'
-      readonly segmentIndex: number
-      readonly expected: number
-      readonly actual: number
-    }
-  | { readonly _tag: 'PreviousHashMismatch'; readonly segmentIndex: number }
-  | {
-      readonly _tag: 'CheckpointStateMismatch'
-      readonly segmentIndex: number
-      readonly places: ReadonlyArray<ReadonlyArray<string>>
-    }
-  | {
-      readonly _tag: 'InstallMismatch'
-      readonly segmentIndex: number
-      readonly reason: 'invalid-write-place' | 'write-failed' | 'invalid-state' | 'state-mismatch'
-      readonly at: ReadonlyArray<string>
-    }
-  | {
-      readonly _tag: 'UnverifiedMigration'
-      readonly segmentIndex: number
-      readonly reason: 'no-migration-proof' | 'schema-pin-mismatch'
-    }
-
-/** Per-segment verification result inside `JournalVerifyReport`. */
-export interface SegmentVerifyReport<M extends AnyMachine> {
-  readonly segmentIndex: number
-  readonly baseRevision: number
-  readonly verification: Verification<M>
-  /** Recursive structural route of the first differing entry, when applicable. */
-  readonly route: Option.Option<StructuralRoute>
+/** Options of `Journal.verify`. */
+export interface JournalVerifyOptions<R = never> {
+  readonly budget: VerifyBudget
+  readonly runner?: Runner<R>
+  /** Machines the stream ran under before, for the segments whose pins the current one does not have. */
+  readonly earlier?: ReadonlyArray<AnyMachine>
 }
 
-/** Full cross-segment verification report for a journal stream or decoded envelope. */
-export interface JournalVerifyReport<M extends AnyMachine> {
-  readonly stream: StreamId
-  readonly boundaryFailures: ReadonlyArray<BoundaryFailure>
-  readonly segments: ReadonlyArray<SegmentVerifyReport<M>>
-  readonly totalCompared: number
-  readonly totalSkipped: Skipped
+/** Whether `data`, an encoded value, holds the marker a secret leaves. An escaped record of its shape is data. */
+const holdsSecret = (data: LogData): boolean => {
+  if (typeof data !== 'object' || data === null) return false
+  if (isRedactedMarker(data)) return true
+  if (isArray(data)) return data.some(holdsSecret)
+  // cast: `data` is no list
+  const record = data as Readonly<Record<string, LogData>>
+  // cast: an escape's `value` is the record it escapes, of encoded values
+  const held = isWireEscape(record) ? (record.value as typeof record) : record
+  return Object.values(held).some(holdsSecret)
 }
 
-interface VerifiableSegment<M extends AnyMachine> {
-  readonly index: number
-  readonly baseRevision: number
-  readonly endRevision: number
-  readonly boundary: SegmentBoundary
-  readonly recorded: RecordedData<M>
+/** Counts of one segment's comparisons. */
+interface Tally {
+  compared: number
+  admitted: number
+  readonly refused: Record<string, number>
+  readonly skipped: { rejected: number; redacted: number; tainted: number }
 }
 
-const containsRedactedValue = (value: unknown, ast: SchemaAST.AST | undefined): boolean => {
-  if (Redacted.isRedacted(value)) return true
-  if (value === null || typeof value !== 'object') return false
-  const curAst = ast !== undefined && SchemaAST.isSuspend(ast) ? ast.thunk() : ast
-  if (isRedactedMarker(value)) {
-    return curAst === undefined || isRedactedAst(curAst) || Option.isSome(isNullOrRedacted(curAst))
-  }
-  if (Option.isOption(value)) {
-    const innerAst = curAst !== undefined ? Option.getOrUndefined(optionInner(curAst)) : undefined
-    return Option.isSome(value) && containsRedactedValue(value.value, innerAst)
-  }
-  if (Array.isArray(value)) {
-    return value.some((item, i) =>
-      containsRedactedValue(item, curAst !== undefined ? childElementAst(curAst, i) : undefined),
-    )
-  }
-  if (value instanceof Map) {
-    const mf = curAst !== undefined ? Option.getOrUndefined(mapOf(curAst)) : undefined
-    for (const [k, v] of value.entries()) {
-      if (containsRedactedValue(k, mf?.key) || containsRedactedValue(v, mf?.value)) return true
-    }
-    return false
-  }
-  if (value instanceof Set) {
-    const elAst = curAst !== undefined ? childElementAst(curAst, 0) : undefined
-    for (const item of value) {
-      if (containsRedactedValue(item, elAst)) return true
-    }
-    return false
-  }
-  const reader = readerOf(value)
-  if (reader !== undefined) {
-    const rowAst = curAst !== undefined ? childElementAst(curAst, 0) : undefined
-    // cast: `readerOf` returns a `TableReader` only for vouched `KeyedTable` / `Keyed` instances
-    return reader.rows(value as never).some(row => containsRedactedValue(row, rowAst))
-  }
-  for (const key of Object.keys(value)) {
-    const childAst = curAst !== undefined ? childFieldAst(curAst, key) : undefined
-    if (containsRedactedValue((value as Record<string, unknown>)[key], childAst)) return true
-  }
-  return false
-}
+const differs = (entry: number, ...fields: ReadonlyArray<Difference>): SegmentRun => ({
+  _tag: 'Differs',
+  entry,
+  fields,
+})
 
-const writeContainsRedacted = (stateAst: SchemaAST.AST, w: ObservedWrite): boolean => {
-  if (w.kind === 'path' || w.kind === 'membership') {
-    return containsRedactedValue(w.value, astAtWritePath(stateAst, w.path))
-  }
-  if (w.kind === 'keyed-field') {
-    const listAst = astAtWritePath(stateAst, w.path)
-    const rowAst = listAst !== undefined ? childElementAst(listAst, 0) : undefined
-    const fieldAst = rowAst !== undefined ? childFieldAst(rowAst, w.field) : undefined
-    return containsRedactedValue(w.value, fieldAst)
-  }
-  if (w.kind === 'keyed-insert') {
-    const listAst = astAtWritePath(stateAst, w.path)
-    const rowAst = listAst !== undefined ? childElementAst(listAst, 0) : undefined
-    return containsRedactedValue(w.value, rowAst)
-  }
-  return false
-}
-
-const toStringPath = (
-  ast: import('effect').SchemaAST.AST,
-  segments: ReadonlyArray<Segment>,
-): ReadonlyArray<string> =>
-  stopSegmentsAtRedacted(ast, segments).map(seg =>
-    Segment.$match(seg, {
-      Field: ({ name }) =>
-        typeof name === 'symbol' ? (Symbol.keyFor(name) ?? name.description ?? '') : name,
-      Index: ({ index }) => String(index),
-      Key: ({ key }) => String(key),
-    }),
-  )
-
-const verifySegments = <M extends AnyMachine, R = never>(
-  stream: StreamId,
-  segments: ReadonlyArray<VerifiableSegment<M>>,
-  machine: M,
-  options: { readonly budget: VerifyBudget; readonly runner?: Runner<R> },
-): Effect.Effect<JournalVerifyReport<M>, never, R> =>
+const verifyLog = <R = never>(
+  log: JournalLog,
+  machine: AnyMachine,
+  options: JournalVerifyOptions<R>,
+): Effect.Effect<JournalVerifyReport, never, R> =>
   Effect.gen(function* () {
+    // cast: the reference runner needs no services
     const runner = (options.runner ?? referenceRunner) as Runner<R>
-    const stateAst = machine.stateSchema.ast
-    const stateCodecRes = buildHistoryValueCodec(machine.stateSchema, 'state')
-    const stateCodec = Result.isSuccess(stateCodecRes) ? stateCodecRes.success : undefined
-    const wholeCheck = checkerOf(rebuilt(machine.stateSchema))
-    const obsPlan = observedPlanOf(machine.stateSchema)
+    const machines = [machine, ...(options.earlier ?? [])]
+    const identities = Option.match(yield* Effect.serviceOption(Foreign), {
+      onNone: (): ForeignIds => ({}),
+      onSome: service => service.identities,
+    })
+    const { fidelity } = runner
+    const { budget, invalid, exceeded } = resolveBudget({
+      steps: numberOf('budget.steps', options.budget.steps),
+      evaluations: numberOf('budget.evaluations', options.budget.evaluations),
+    })
+    let stepsUsed = 0
 
-    const foldRecordedState = (recorded: RecordedData<M>): Option.Option<StateOf<M>> => {
-      let state = normalizeRedactedMarkers(recorded.start, stateAst)
-      for (const entry of recorded.entries) {
-        if (entry.outcome._tag !== 'Admitted') continue
-        const { writes } = entry.outcome
-        if (!writes.every(w => isValidWritePlace(stateAst, w))) return Option.none()
-        try {
-          state = normalizeRedactedMarkers(
-            applyObserved(state, writes, { plan: obsPlan }),
-            stateAst,
-          )
-        } catch {
+    /** Runs entry `at` again from `before`; none where the runner agrees with `after`, or was not asked. */
+    const compareEntry = (
+      own: AnyMachine,
+      prepared: Prepared<AnyMachine, R>,
+      segment: JournalSegment,
+      at: number,
+      before: unknown,
+      after: unknown,
+      tally: Tally,
+    ): Effect.Effect<
+      Option.Option<readonly [SegmentRun, Option.Option<SentCommand<AnyMachine>>]>,
+      never,
+      R
+    > =>
+      Effect.gen(function* () {
+        const stop = (
+          run: SegmentRun,
+          ran: Option.Option<SentCommand<AnyMachine>> = Option.none(),
+        ) => Option.some([run, ran] as const)
+        const raw = segment.entries[at]!
+        if (raw.command._tag === 'Rejected') {
+          tally.skipped.rejected++
           return Option.none()
         }
-        if (Result.isFailure(wholeCheck(state))) return Option.none()
-      }
-      return Option.some(state)
-    }
+        if (holdsSecret(raw.command.input) || holdsSecret(raw.command.supplied)) {
+          tally.skipped.redacted++
+          return Option.none()
+        }
+        if (stepsUsed >= budget.steps) return stop(exceeded('steps', at))
+        stepsUsed++
+        const decoded = yield* Effect.option(decodeRecordedEntry(own, segment.mode, raw, at))
+        if (Option.isNone(decoded) || decoded.value.command._tag !== 'Sent') {
+          return stop({ _tag: 'NotDecodable', entry: at, reason: 'invalid-command', at: [] })
+        }
+        const { command } = decoded.value
+        // cast: a sent entry decodes to no refusal from before its step
+        const outcome = decoded.value.outcome as Outcome<AnyMachine>
+        const differ = (...fields: ReadonlyArray<Difference>) =>
+          stop(differs(at, ...fields), Option.some(command))
+        // cast: a machine's state Schema decodes its state
+        const schema = own.stateSchema as StateSchema<unknown>
+        const given = yield* Effect.option(lent(schema, before))
+        if (Option.isNone(given)) {
+          return stop({ _tag: 'NotDecodable', entry: at, reason: 'invalid-state', at: [] })
+        }
+        // cast: `before` was admitted under the state Schema `own` has
+        const step = prepared.step(given.value as StateOf<AnyMachine>, command)
+        const stepped = yield* Effect.result(step)
+        if (Result.isFailure(stepped)) {
+          return stop({ _tag: 'Failed', entry: at, reason: stepped.failure.reason })
+        }
+        const answer = stepped.success
+        if (answer._tag !== outcome._tag) {
+          return differ({ _tag: 'OutcomeKind', expected: outcome._tag, actual: answer._tag })
+        }
+        const { ast } = own.stateSchema
+        if (answer._tag === 'Refused' && outcome._tag === 'Refused') {
+          const actual = stopWhyWire(answer.why, ast)
+          if (fidelity === 'full' && !equalWhyWire(outcome.why, actual)) {
+            return differ({ _tag: 'Refusal', expected: outcome.why, actual })
+          }
+          tally.refused[actual._tag] = (tally.refused[actual._tag] ?? 0) + 1
+        }
+        if (answer._tag === 'Admitted' && outcome._tag === 'Admitted') {
+          const next = yield* Effect.option(secretsAbsent<unknown>(answer.next, ast, []))
+          const same = Option.isNone(next)
+            ? Option.none<boolean>()
+            : yield* samePersisted(schema, after, next.value).pipe(
+                Effect.catch(() => Effect.succeed(Option.none<boolean>())),
+              )
+          if (!Option.contains(same, true)) {
+            const places = Option.isNone(next) ? [] : partedPlaces(after, next.value)
+            const found = places.length === 0 ? [[]] : places
+            return differ(...found.map(place => ({ _tag: 'State' as const, place })))
+          }
+          if (fidelity === 'full') {
+            const emitted = yield* emittedAbsent(own, command.arm, answer.emitted)
+            const index = Option.isNone(emitted) ? 0 : firstParted(outcome.emitted, emitted.value)
+            if (index !== -1) return differ({ _tag: 'Emitted', index })
+          }
+          tally.admitted++
+        }
+        tally.compared++
+        return Option.none()
+      })
 
     const boundaryFailures: Array<BoundaryFailure> = []
-    const reports: Array<SegmentVerifyReport<M>> = []
+    const givenStarts: Array<GivenStart> = []
+    const segments: Array<SegmentVerifyReport> = []
     let totalCompared = 0
     const totalSkipped = { rejected: 0, redacted: 0, tainted: 0 }
+    let previous: Option.Option<{
+      readonly segment: JournalSegment
+      readonly state: Option.Option<unknown>
+    }> = Option.none()
 
-    let remainingSteps = options.budget.steps
-    let remainingEvaluations = options.budget.evaluations
-    let activeTaint = new Set<string>()
-    let prevFinalState: StateOf<M> | undefined
-
-    for (let k = 0; k < segments.length; k++) {
-      const seg = segments[k]!
-      const pushRevDisc = (expected: number, actual: number): void => {
-        boundaryFailures.push({
-          _tag: 'RevisionDiscontinuity',
-          segmentIndex: seg.index,
-          expected,
-          actual,
-        })
+    for (const segment of log.segments) {
+      const segmentIndex = segment.index
+      const { identity, machine: own, schema } = yield* chosen(segment, machines, identities)
+      if (Option.isNone(previous) || segment.boundary._tag === 'Migration') {
+        givenStarts.push({ segmentIndex, boundary: segment.boundary._tag })
       }
-      const expectedEnd = seg.baseRevision + seg.recorded.entries.length
-      if (seg.endRevision !== expectedEnd) pushRevDisc(expectedEnd, seg.endRevision)
-
-      if (k === 0) {
-        Match.valueTags(seg.boundary, {
-          Initial: () => {
-            if (Option.isSome(seg.recorded.previous)) {
-              boundaryFailures.push({ _tag: 'InitialHasPrevious', segmentIndex: seg.index })
-            }
-            if (seg.index !== 0) {
-              boundaryFailures.push({
-                _tag: 'IndexDiscontinuity',
-                segmentIndex: seg.index,
-                expected: 0,
-              })
-            }
-            if (seg.baseRevision !== 0) pushRevDisc(0, seg.baseRevision)
-          },
-          Migration: b => {
-            if (b.toStateSchema !== seg.recorded.pins.stateSchema) {
-              boundaryFailures.push({
-                _tag: 'UnverifiedMigration',
-                segmentIndex: seg.index,
-                reason: 'schema-pin-mismatch',
-              })
-            }
-          },
-          Checkpoint: () => {},
-          Installed: () => {},
-        })
-      } else {
-        const prev = segments[k - 1]!
-        if (seg.index !== prev.index + 1) {
-          boundaryFailures.push({
-            _tag: 'IndexDiscontinuity',
-            segmentIndex: seg.index,
-            expected: prev.index + 1,
-          })
-        }
-
-        Match.valueTags(seg.boundary, {
-          Initial: () => pushRevDisc(0, seg.baseRevision),
-          Checkpoint: () => {
-            if (seg.baseRevision !== prev.endRevision)
-              pushRevDisc(prev.endRevision, seg.baseRevision)
-          },
-          Installed: () => {
-            if (seg.baseRevision !== prev.endRevision + 1) {
-              pushRevDisc(prev.endRevision + 1, seg.baseRevision)
-            }
-          },
-          Migration: b => {
-            if (seg.baseRevision !== prev.endRevision + 1) {
-              pushRevDisc(prev.endRevision + 1, seg.baseRevision)
-            }
-            const pinMismatch =
-              b.fromStateSchema !== prev.recorded.pins.stateSchema ||
-              b.toStateSchema !== seg.recorded.pins.stateSchema
-            boundaryFailures.push({
-              _tag: 'UnverifiedMigration',
-              segmentIndex: seg.index,
-              reason: pinMismatch ? 'schema-pin-mismatch' : 'no-migration-proof',
-            })
-          },
-        })
-
-        const prevHashRes = yield* hashAny(machine, prev.recorded as Decoded<M>).pipe(Effect.result)
-        if (
-          Result.isFailure(prevHashRes) ||
-          Option.isNone(seg.recorded.previous) ||
-          seg.recorded.previous.value !== prevHashRes.success
-        ) {
-          boundaryFailures.push({ _tag: 'PreviousHashMismatch', segmentIndex: seg.index })
-        }
-
-        if (prevFinalState !== undefined) {
-          const prevState = prevFinalState
-          Match.valueTags(seg.boundary, {
-            Initial: () => {},
-            Migration: () => {},
-            Checkpoint: () => {
-              const normPrev = normalizeRedactedMarkers(prevState, stateAst)
-              const normStart = normalizeRedactedMarkers(seg.recorded.start, stateAst)
-              const prevWire = encodeForCompare(stateCodec, normPrev)
-              const startWire = encodeForCompare(stateCodec, normStart)
-              if (prevWire !== startWire || !sameInMemoryRedacted(normPrev, normStart)) {
-                boundaryFailures.push({
-                  _tag: 'CheckpointStateMismatch',
-                  segmentIndex: seg.index,
-                  places: findDiffPlaces(normPrev, normStart, stateAst),
-                })
-              }
-            },
-            Installed: ({ writes }) => {
-              let validPlaces = true
-              for (const w of writes) {
-                if (!isValidWritePlace(stateAst, w)) {
-                  boundaryFailures.push({
-                    _tag: 'InstallMismatch',
-                    segmentIndex: seg.index,
-                    reason: 'invalid-write-place',
-                    at: stopStringPathAtRedacted(stateAst, w.path),
-                  })
-                  validPlaces = false
-                  break
-                }
-              }
-              if (!validPlaces) return
-
-              let installedState: StateOf<M>
-              try {
-                installedState = applyObserved(prevState, writes, { plan: obsPlan })
-              } catch {
-                boundaryFailures.push({
-                  _tag: 'InstallMismatch',
-                  segmentIndex: seg.index,
-                  reason: 'write-failed',
-                  at: stopStringPathAtRedacted(stateAst, writes[0]?.path ?? []),
-                })
-                return
-              }
-
-              const normInstalled = normalizeRedactedMarkers(installedState, stateAst)
-              const checked = wholeCheck(normInstalled)
-              if (Result.isFailure(checked)) {
-                const at = WholeFailure.$match(checked.failure, {
-                  Invalid: ({ at: segs }) => toStringPath(stateAst, segs),
-                  Unreadable: ({ at: segs }) => toStringPath(stateAst, segs),
-                  Unavailable: () => [] as ReadonlyArray<string>,
-                })
-                boundaryFailures.push({
-                  _tag: 'InstallMismatch',
-                  segmentIndex: seg.index,
-                  reason: 'invalid-state',
-                  at,
-                })
-                return
-              }
-
-              const normStart = normalizeRedactedMarkers(seg.recorded.start, stateAst)
-              const instWire = encodeForCompare(stateCodec, normInstalled)
-              const startWire = encodeForCompare(stateCodec, normStart)
-              if (instWire !== startWire || !sameInMemoryRedacted(normInstalled, normStart)) {
-                const places = findDiffPlaces(normInstalled, normStart, stateAst)
-                boundaryFailures.push({
-                  _tag: 'InstallMismatch',
-                  segmentIndex: seg.index,
-                  reason: 'state-mismatch',
-                  at: places[0] ?? [],
-                })
-              }
-
-              clearTaintForWrites(activeTaint, writes)
-              for (const w of writes) {
-                if (writeContainsRedacted(stateAst, w)) {
-                  for (const p of writeTargetPaths([w])) activeTaint.add(pathKey(p))
-                }
-              }
-            },
-          })
-        }
+      if (Option.isSome(previous)) {
+        const unlinked = yield* linkFailure(previous.value.segment, segment)
+        if (Option.isSome(unlinked)) boundaryFailures.push(unlinked.value)
       }
 
-      const segRes = yield* verifySegment(machine, seg.recorded as Decoded<M>, runner, {
-        budget: { steps: remainingSteps, evaluations: remainingEvaluations },
-        initialTaint: activeTaint,
-      })
-
-      remainingSteps = Math.max(0, remainingSteps - segRes.stepsUsed)
-      remainingEvaluations = Math.max(0, remainingEvaluations - segRes.evaluationsUsed)
-      activeTaint = new Set(segRes.finalTaint)
-      prevFinalState = segRes.finalState
-
-      const { run } = segRes.verification
+      const tally: Tally = {
+        compared: 0,
+        admitted: 0,
+        refused: {},
+        skipped: { rejected: 0, redacted: 0, tainted: 0 },
+      }
+      let stopped: Option.Option<SegmentRun> = Option.isNone(own)
+        ? Option.some({ _tag: 'NotRun' })
+        : Option.map(invalid, which => exceeded(which, 0))
       let route: Option.Option<StructuralRoute> = Option.none()
-      Match.valueTags(run, {
-        Agreed: ({ compared }) => {
-          totalCompared += compared
-        },
-        Partial: ({ compared, skipped }) => {
-          totalCompared += compared
-          totalSkipped.rejected += skipped.rejected
-          totalSkipped.redacted += skipped.redacted
-          totalSkipped.tainted += skipped.tainted
-          if (skipped.redacted > 0 || skipped.tainted > 0) {
-            const folded = foldRecordedState(seg.recorded)
-            if (Option.isSome(folded)) prevFinalState = folded.value
+      let state: Option.Option<unknown> = Option.none()
+
+      if (Option.isSome(schema)) {
+        const held = schema.value
+        const started = yield* Effect.result(startOf(segment, held))
+        const start = Result.isFailure(started)
+          ? Result.fail<ReadonlyArray<string>>([])
+          : Result.mapError(admit(held, started.success), placeText)
+        if (Result.isFailure(start)) {
+          stopped = Option.some({ _tag: 'StartRefused', at: start.failure })
+        } else {
+          state = Option.some(start.success)
+          if (Option.isSome(previous) && Option.isSome(previous.value.state)) {
+            const parted = yield* startFailure(
+              held,
+              previous.value.state.value,
+              segment,
+              start.success,
+            ).pipe(
+              Effect.catch(() =>
+                Effect.succeed(
+                  Option.some<BoundaryFailure>({ _tag: 'Incomparable', segmentIndex }),
+                ),
+              ),
+            )
+            if (Option.isSome(parted)) boundaryFailures.push(parted.value)
           }
-        },
-        Differs: ({ entry }) => {
-          if (typeof entry === 'number') {
-            const recEntry = seg.recorded.entries[entry]
-            if (recEntry !== undefined && recEntry.command._tag === 'Sent') {
-              route = Option.some(routeOf(machine, recEntry.command))
+        }
+
+        let prepared: Option.Option<Prepared<AnyMachine, R>> = Option.none()
+        if (Option.isSome(own) && Option.isNone(stopped)) {
+          // cast: each is an arm of the machine's own; a runner looks them up by name
+          const arms = Object.keys(segment.pins.arms).filter(arm =>
+            hasOwn(own.value.transitions, arm),
+          ) as ReadonlyArray<TagOf<AnyMachine>>
+          const ready = yield* Effect.result(runner.prepare(own.value, [...arms], segment.mode))
+          if (Result.isFailure(ready)) {
+            const { pass, parts, target } = ready.failure
+            const refusal = { kind: pass.id, id: parts[0].at[0] ?? target }
+            stopped = Option.some({ _tag: 'Unsupported', refusal })
+          } else {
+            const others = yield* preparedFromOthers(own.value, arms, ready.success)
+            if (others.length > 0) stopped = Option.some({ _tag: 'OtherDefinitions', arms: others })
+            else prepared = Option.some(ready.success)
+          }
+        }
+
+        // The states go on being worked out after a difference: the next segment is held to them.
+        for (let at = 0; at < segment.entries.length && Option.isSome(state); at++) {
+          const before = state.value
+          const folded: Result.Result<
+            unknown,
+            Pick<JournalFoldError, 'reason' | 'at'>
+          > = Result.flatMap(afterEntry(segment, held, before, at, applyObserved), next =>
+            Object.is(next, before)
+              ? Result.succeed(next)
+              : Result.mapError(admit(held, next), place => ({
+                  reason: 'invalid-state' as const,
+                  at: placeText(place),
+                })),
+          )
+          if (Result.isFailure(folded)) {
+            state = Option.none()
+            const { reason, at: place } = folded.failure
+            if (Option.isNone(stopped)) {
+              stopped = Option.some({ _tag: 'NotDecodable', entry: at, reason, at: place })
+            }
+            break
+          }
+          state = Option.some(folded.success)
+          if (Option.isNone(stopped) && Option.isSome(own) && Option.isSome(prepared)) {
+            const found = yield* compareEntry(
+              own.value,
+              prepared.value,
+              segment,
+              at,
+              before,
+              folded.success,
+              tally,
+            )
+            if (Option.isSome(found)) {
+              const [run, ran] = found.value
+              stopped = Option.some(run)
+              route = Option.map(ran, command => routeOf(own.value, command))
             }
           }
-        },
-        Unsupported: () => {},
-        Missing: () => {},
-        Exceeded: () => {},
-        Failed: () => {},
-      })
+        }
+      }
 
-      reports.push({
-        segmentIndex: seg.index,
-        baseRevision: seg.baseRevision,
-        verification: segRes.verification,
+      const { compared, skipped } = tally
+      const reached = { admitted: tally.admitted, refused: tally.refused }
+      const skippedAny = skipped.rejected + skipped.redacted > 0
+      const run: SegmentRun = Option.getOrElse(stopped, () =>
+        skippedAny
+          ? { _tag: 'Partial', fidelity, compared, skipped, reached }
+          : { _tag: 'Agreed', fidelity, compared, reached },
+      )
+      totalCompared += compared
+      totalSkipped.rejected += skipped.rejected
+      totalSkipped.redacted += skipped.redacted
+      segments.push({
+        segmentIndex,
+        baseRevision: segment.baseRevision,
+        verification: { identity, run },
         route,
       })
+      previous = Option.some({ segment, state })
     }
-
     return {
-      stream,
+      stream: log.stream,
       boundaryFailures,
-      segments: reports,
+      givenStarts,
+      segments,
       totalCompared,
       totalSkipped,
     }
   })
 
-/** Verify a persisted journal stream in `JournalStore` against `machine`. */
-export const verify = <M extends AnyMachine, R = never>(
+/** The arms a runner was prepared to run from another definition than `machine`'s, or of which it cannot say. */
+const preparedFromOthers = <R>(
+  machine: AnyMachine,
+  arms: ReadonlyArray<TagOf<AnyMachine>>,
+  { hashes }: Prepared<AnyMachine, R>,
+): Effect.Effect<ReadonlyArray<string>> =>
+  Effect.option(pinsOf(machine, arms, undefined)).pipe(
+    Effect.map(now =>
+      arms.filter(arm => {
+        const own = Option.flatMap(now, pins =>
+          hasOwn(pins.arms, arm) ? fromLog(pins.arms[arm]!) : Option.none(),
+        )
+        return compareHash(own, hashes.get(arm) ?? Option.none()) === 'Changed'
+      }),
+    ),
+  )
+
+/** The first place where two lists of decoded records differ to any reader (`sameLive`, as an append reads them back), or -1. */
+const firstParted = (stored: ReadonlyArray<unknown>, ran: ReadonlyArray<unknown>): number => {
+  const parted = stored.findIndex(
+    (each, at) => at >= ran.length || Option.isSome(liveDifference(ran[at], each)),
+  )
+  return parted === -1 && ran.length > stored.length ? stored.length : parted
+}
+
+/** What an arm's step emitted with its secrets absent, as the log holds it. */
+const emittedAbsent = (
+  machine: AnyMachine,
+  tag: string,
+  emitted: ReadonlyArray<unknown>,
+): Effect.Effect<Option.Option<ReadonlyArray<unknown>>> => {
+  if (emitted.length === 0) return Effect.succeed(Option.some(emitted))
+  // cast: the machine's own arm
+  const arm = machine.transitions[tag] as Transition<unknown, unknown, unknown, unknown>
+  if (arm.emits.length === 0) return Effect.succeed(Option.none())
+  const ast = SchemaAST.toType(recordsSchemaOf(arm).ast)
+  return Effect.option(Effect.forEach(emitted, each => secretsAbsent(each, ast, [])))
+}
+
+/** Verify the stream a `JournalStore` holds against `machine`, the one it runs under now. */
+export const verify = <R = never>(
   stream: StreamId,
-  machine: M,
-  options: {
-    readonly budget: VerifyBudget
-    readonly runner?: Runner<R>
+  machine: AnyMachine,
+  options: JournalVerifyOptions<R> & {
+    /** The index of the first segment to verify; its start is then taken as given. */
     readonly fromSegment?: number
   },
 ): Effect.Effect<
-  JournalVerifyReport<M>,
-  JournalNotFoundError | JournalStoreError,
+  JournalVerifyReport,
+  JournalNotFoundError | JournalStoreError | JournalLogError,
   JournalStore | R
 > =>
   Effect.gen(function* () {
     const store = yield* JournalStore
-    const snapshot = yield* store.read(stream)
-    const slice =
-      options.fromSegment === undefined
-        ? snapshot.segments
-        : snapshot.segments.filter(seg => seg.index >= options.fromSegment!)
-    return yield* verifySegments(
-      stream,
-      slice as ReadonlyArray<VerifiableSegment<M>>,
-      machine,
-      options,
-    )
+    const log = yield* readStream(store, stream)
+    const fromSegment = numberOf('fromSegment', options.fromSegment)
+    const segments =
+      fromSegment === undefined
+        ? log.segments
+        : log.segments.filter(({ index }) => index >= fromSegment)
+    return yield* verifyLog({ ...log, segments }, machine, options)
   })
 
-/** Verify an unbranded `DecodedJournalEnvelope` without installing it into a store. */
-export const verifyDecoded = <M extends AnyMachine, R = never>(
-  envelope: DecodedJournalEnvelope<M>,
-  machine: M,
-  options: {
-    readonly budget: VerifyBudget
-    readonly runner?: Runner<R>
-  },
-): Effect.Effect<JournalVerifyReport<M>, never, R> =>
-  verifySegments(envelope.stream, envelope.segments, machine, options)
-
-/** Strict check: zero boundary failures AND every verified segment passed (`Pinned` + `Agreed` at `full` fidelity). */
-export const passed = <M extends AnyMachine>(report: JournalVerifyReport<M>): boolean =>
-  report.boundaryFailures.length === 0 &&
-  report.segments.length > 0 &&
-  report.segments.every(seg => historyPassed(seg.verification))
+/** Verify the text of a log from anyone, without putting it in a store or giving it back. */
+export const verifyDecoded = <R = never>(
+  text: string,
+  machine: AnyMachine,
+  options: JournalVerifyOptions<R> & DecodeOptions,
+): Effect.Effect<JournalVerifyReport, HistoryDecodeError, R> =>
+  Effect.flatMap(restore(text, options), log => verifyLog(log, machine, options))

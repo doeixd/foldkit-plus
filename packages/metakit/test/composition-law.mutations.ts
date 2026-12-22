@@ -32,13 +32,13 @@ export default [
     tests,
   },
   {
-    // 88df18fd1, Build 12: a segment with a redacted step is not folded before the checkpoint.
-    name: 'Journal.verify skips folding a partial segment before its checkpoint',
+    name: 'Journal.verify leaves out the writes of an entry it does not run',
     edits: [
       {
         file: '../src/journalVerify.ts',
-        find: `          if (skipped.redacted > 0 || skipped.tainted > 0) {`,
-        replace: `          if (false && (skipped.redacted > 0 || skipped.tainted > 0)) {`,
+        find: 'Result.flatMap(afterEntry(segment, held, before, at, applyObserved), next =>',
+        replace:
+          "Result.flatMap(segment.entries[at]!.command._tag === 'Sent' && holdsSecret(segment.entries[at]!.command.input) ? Result.succeed(before) : afterEntry(segment, held, before, at, applyObserved), next =>",
       },
     ],
     tests,

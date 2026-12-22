@@ -646,6 +646,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a reader asks one private record whether this copy made the term it is given (`term.ts`, `made.ts`) and refuses any other: a term made here is read, lowered, hashed and answered as it was, and an answer kept under a node`s key is the answer for that node',
       },
+      {
+        version: '+prove@9 1',
+        hash: '25c2d2fbc70c4f5250120a14edfe72a6c3b55ac29a83a0eb55eed024d9936397',
+        unchanged:
+          'the plan a stored state is held by is frozen where it is made (row 301): every write is held as it was',
+      },
     ],
   },
   {
@@ -1842,13 +1848,23 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the wire format and every hash are the same: `hasOnlyCoreOps` asks the one walk in `nodeReads.ts`, so a predicate that reduces by a custom operation is no longer stored; a recording also pins the operations a reduction combines by and those a derived one is defined by, and one stored before it still decodes',
       },
+      {
+        version: 'metakit-history@1 metakit/history@1 1',
+        hash: 'bb0925e110890d49f6e1077173b7f4014963ee3474a8490fd2c55cd567c59534',
+        unchanged:
+          'the limits of a text are read once, and `UnrecordableError` has a reason only a journal gives (row 301). The format is the same',
+      },
     ],
   },
   {
     id: 'codec-journal',
     keys: 'a stored journal: its wire format',
-    files: ['journalCodec.ts'],
-    sites: ['journalCodec.ts#JOURNAL_FORMAT', 'journalCodec.ts#metakit-journal@'],
+    files: ['journalCodec.ts', 'journalData.ts', 'journalPending.ts', 'journalSegment.ts'],
+    sites: [
+      'journalCodec.ts#JOURNAL_FORMAT',
+      'journalCodec.ts#metakit-journal@',
+      'hash.ts#domain:journal-segment',
+    ],
     history: [
       {
         version: "'metakit-journal@1' metakit-journal@1",
@@ -1865,6 +1881,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'edbb3673954c322919615bfc5d4494acbfc9c71399091a5325885af2e0f3be00',
         unchanged:
           'the codecs of a stored value are a module of their own, `historyValueCodec.ts`, and `absenceOf` and `readHeld` are imported from the leaves that define them (row 301): the same code, and test/history-pinned-encoding.test.ts pins the bytes',
+      },
+      {
+        version: "'metakit-journal@2' metakit-journal@2 1",
+        hash: 'a075626b1720481ca6c2f38161d017319092e306ac991494894cae742802cb9a',
       },
     ],
   },

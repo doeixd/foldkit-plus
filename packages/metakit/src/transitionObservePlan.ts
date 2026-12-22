@@ -24,6 +24,7 @@ import * as Node from './node.js'
 import { isRefusal } from './nodeOps.js'
 import { refusedForEquality } from './nodeText.js'
 import { isHeldList } from './pathStore.js'
+import { freeze, isArray } from './platform.js'
 import { jsonOption, plainOption } from './plainOption.js'
 import { isPlainRecord } from './transitionObserveSchema.js'
 import { HoldPlan, namesOf } from './writeHolds.js'
@@ -36,8 +37,27 @@ const structuredByPlan = new WeakMap<ObservedPlan, StructuredKey>()
 // state: fallback `StructuredKey` adapters built for plain JSON `ObservedPlan`s passed without a Schema.
 const fallbackStructured = new WeakMap<KeySelectorShape, StructuredKey>()
 
-/** Project the single Schema-driven `HoldPlan` into a JSON-portable `ObservedPlan`. */
-const fromHoldPlan = (plan: HoldPlan): ObservedPlan | undefined =>
+/**
+ * `plan`, a node this module just built, frozen with the lists it built for
+ * it; its sub-plans are sealed already. A structured key's selector is the
+ * declaration's own, frozen where `Arr.keyed` made it.
+ */
+const sealed = (plan: ObservedPlan): ObservedPlan => {
+  for (const part of Object.values(plan)) {
+    if (!isArray(part)) continue
+    part.forEach(freeze)
+    freeze(part)
+  }
+  return freeze(plan)
+}
+
+/** Project the single Schema-driven `HoldPlan` into a JSON-portable `ObservedPlan`, which nothing can change: every state read with it is remembered or checked by it. */
+const fromHoldPlan = (plan: HoldPlan): ObservedPlan | undefined => {
+  const projected = projectedFrom(plan)
+  return projected === undefined ? undefined : sealed(projected)
+}
+
+const projectedFrom = (plan: HoldPlan): ObservedPlan | undefined =>
   HoldPlan.$match(plan, {
     // What a write of null stores is the step's, before the value is observed; the value's plan is the rest.
     Absence: ({ inner }) => (Option.isSome(inner) ? fromHoldPlan(inner.value) : undefined),
@@ -99,7 +119,7 @@ const fromHoldPlan = (plan: HoldPlan): ObservedPlan | undefined =>
       const names = namesOf(known)
       return names.length === 0
         ? { _tag: 'Fields', fields: outFields, rest: restPlan }
-        : { _tag: 'Fields', fields: outFields, rest: restPlan, known: names }
+        : { _tag: 'Fields', fields: outFields, rest: restPlan, known: [...names] }
     },
     Variants: ({ tag, members }): ObservedPlan | undefined => {
       const outMembers: Array<readonly [unknown, ObservedPlan]> = []

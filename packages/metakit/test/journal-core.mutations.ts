@@ -52,95 +52,79 @@ export default [
     tests,
   },
   {
-    name: 'memoryStore commit drops expectedRevision conflict check',
+    name: 'a commit against another version is taken',
     edits: [
       {
         file: '../src/journalStore.ts',
-        find: `          if (current.headRevision !== expectedRevision) {`,
-        replace: `          if (false && current.headRevision !== expectedRevision) {`,
+        find: 'current.version === version\n',
+        replace: 'current.version !== undefined\n',
       },
     ],
     tests,
   },
   {
-    name: 'memoryStore commit skips entriesSinceCompact increment',
+    name: 'a commit keeps the count of entries it had',
     edits: [
       {
         file: '../src/journalStore.ts',
-        find: `            entriesSinceCompact: current.entriesSinceCompact + update.appendedEntries,`,
-        replace: `            entriesSinceCompact: current.entriesSinceCompact,`,
+        find: 'entriesSinceCompact: change.entriesSinceCompact',
+        replace: 'entriesSinceCompact: log.entriesSinceCompact',
       },
+    ],
+    tests: ['packages/metakit/test/journal-head.test.ts'],
+  },
+  {
+    name: 'a replay below the floor is not refused',
+    edits: [
+      { file: '../src/journalReplay.ts', find: 'if (target < floor)', replace: 'if (false)' },
     ],
     tests,
   },
   {
-    name: 'replay skips RevisionCompactedError floor check',
+    name: 'a replay past the head is not refused',
+    edits: [{ file: '../src/journalReplay.ts', find: ' || target > head', replace: '' }],
+    tests,
+  },
+  {
+    name: 'a replay folds the first retained segment',
     edits: [
       {
         file: '../src/journalReplay.ts',
-        find: `    if (target < snapshot.floorRevision) {`,
-        replace: `    if (false && target < snapshot.floorRevision) {`,
+        find: 'if (each.baseRevision <= target) segment = each',
+        replace: 'if (each.baseRevision < 0) segment = each',
       },
     ],
     tests,
   },
   {
-    name: 'replay skips isBrandedHistory guard',
+    name: 'a write at no place of the Schema is applied',
     edits: [
       {
-        file: '../src/journalReplay.ts',
-        find: `    if (!isBrandedHistory(segment.recorded)) {`,
-        replace: `    if (false && !isBrandedHistory(segment.recorded)) {`,
+        file: '../src/journalFold.ts',
+        find: 'isValidWritePlace(ast, write) ? decodeWriteWire(ast, write) : undefined',
+        replace: 'decodeWriteWire(ast, write)',
       },
     ],
     tests,
   },
   {
-    name: 'replay picks first segment instead of latest on Checkpoint boundary',
-    edits: [
-      {
-        file: '../src/journalReplay.ts',
-        find: `  for (let i = 0; i < segments.length; i++) {
-    const seg = segments[i]!
-    if (seg.baseRevision <= target) {
-      chosen = seg
-    }
-  }`,
-        replace: `  for (let i = 0; i < segments.length; i++) {
-    const seg = segments[i]!
-    if (seg.baseRevision <= target) {
-      chosen = seg
-      break
-    }
-  }`,
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'replay skips normalizeRedactedByPlan',
-    edits: [
-      {
-        file: '../src/journalReplay.ts',
-        find: `    const state = normalizeRedactedByPlan(current as S, rPlan)`,
-        replace: `    const state = current as S`,
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'journalRedactNormalize skips omitting OmitRedacted key',
+    name: 'a secret stays in a key that may be left out',
     edits: [
       {
         file: '../src/journalRedactNormalize.ts',
-        find: `      if (fieldPlan._tag === 'OmitRedacted' && isRedactedValue(val)) {
-        changed = true
-        continue
-      }`,
-        replace: `      if (false && fieldPlan._tag === 'OmitRedacted' && isRedactedValue(val)) {
-        changed = true
-        continue
-      }`,
+        find: "fieldPlan._tag === 'OmitRedacted' && Redacted.isRedacted(val)",
+        replace: 'false && Redacted.isRedacted(val)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a union two of whose members disagree gives the first reading',
+    edits: [
+      {
+        file: '../src/journalRedactNormalize.ts',
+        find: 'if (read.slice(1).some(other => !sameLive(read[0], other))) throw new Ambiguous()',
+        replace: 'void sameLive',
       },
     ],
     tests,

@@ -5,7 +5,6 @@ import * as Num from '../src/ops/num.js'
 import * as Machine from '../src/machine.js'
 import * as Transition from '../src/transition.js'
 import * as Journal from '../src/journal.js'
-import type { ObservedWrite } from '../src/transitionObserveSchema.js'
 
 const SENTINEL = 'SECRET_DEPOSIT_MEMO_5519'
 
@@ -89,261 +88,92 @@ describe('Journal.verify across checkpoint boundaries after redacted-read steps'
     expect(JSON.stringify(report)).not.toContain(SENTINEL)
   })
 
-  it('aligns checkpoint boundaries after tainted-read steps too', async () => {
-    const s = Journal.stream('redacted-tainted-cp-ok')
-    const snap = await runStore(
+  const text = (stream: Journal.StreamId) =>
+    runStore(
       Effect.gen(function* () {
-        yield* Journal.open(s, LedgerMachine, initialLedger)
-        yield* Journal.append(s, LedgerMachine, {
+        yield* Journal.open(stream, LedgerMachine, initialLedger)
+        yield* Journal.append(stream, LedgerMachine, {
           _tag: 'Deposit',
           input: { amountCents: 60_000, secretMemo: Option.some(Redacted.make(SENTINEL)) },
         })
-        yield* Journal.checkpoint(s, LedgerMachine)
-        yield* Journal.append(s, LedgerMachine, { _tag: 'Hold', input: { amountCents: 10_000 } })
-        yield* Journal.checkpoint(s, LedgerMachine)
-        yield* Journal.append(s, LedgerMachine, { _tag: 'AddNote', input: {} })
+        yield* Journal.checkpoint(stream, LedgerMachine)
+        yield* Journal.append(stream, LedgerMachine, {
+          _tag: 'Hold',
+          input: { amountCents: 10_000 },
+        })
         const store = yield* Journal.JournalStore
-        return yield* store.read(s)
+        return Journal.encode(yield* store.read(stream))
       }),
     )
 
-    const report = await runStore(
-      Effect.gen(function* () {
-        yield* Journal.open(s, LedgerMachine, initialLedger)
-        yield* Journal.append(s, LedgerMachine, {
-          _tag: 'Deposit',
-          input: { amountCents: 60_000, secretMemo: Option.some(Redacted.make(SENTINEL)) },
-        })
-        yield* Journal.checkpoint(s, LedgerMachine)
-        yield* Journal.append(s, LedgerMachine, { _tag: 'Hold', input: { amountCents: 10_000 } })
-        yield* Journal.checkpoint(s, LedgerMachine)
-        yield* Journal.append(s, LedgerMachine, { _tag: 'AddNote', input: {} })
-        return yield* Journal.verify(s, LedgerMachine, {
-          budget: { steps: 50, evaluations: 500 },
-        })
+  const reportOf = async (json: string, tamper: (log: any) => void) => {
+    const log = JSON.parse(json)
+    tamper(log)
+    return Effect.runPromise(
+      Journal.verifyDecoded(JSON.stringify(log), LedgerMachine, {
+        budget: { steps: 50, evaluations: 500 },
+        maxBytes: 65_536,
+        maxDepth: 32,
       }),
     )
+  }
 
+  it('runs a step again that reads what a secret step wrote, since the log holds what it wrote', async () => {
+    const json = await text(Journal.stream('after-secret'))
+    expect(json).not.toContain(SENTINEL)
+    const report = await reportOf(json, () => undefined)
     expect(report.boundaryFailures).toEqual([])
-    expect(report.totalSkipped.redacted).toBe(1)
-    expect(report.totalSkipped.tainted).toBe(1)
+    expect(report.totalSkipped).toEqual({ rejected: 0, redacted: 1, tainted: 0 })
     expect(report.totalCompared).toBe(1)
-
-    // Also exercise a tainted-only segment whose skipped entry carries a redacted wire marker
-    // alongside a plain write (causing verifySegment's schema-checked fold to fail).
-    const json = await Effect.runPromise(Journal.encodeEnvelope(LedgerMachine, snap))
-    const decoded = await Effect.runPromise(
-      Journal.decodeEnvelope(LedgerMachine, json, { maxBytes: 65_536, maxDepth: 32 }),
-    )
-    const seg1 = decoded.segments[1]!
-    const holdEntry = seg1.recorded.entries[0]!
-    const taintedWithMarker = {
-      ...decoded,
-      segments: [
-        decoded.segments[0]!,
-        {
-          ...seg1,
-          recorded: {
-            ...seg1.recorded,
-            entries: [
-              {
-                ...holdEntry,
-                outcome: {
-                  _tag: 'Admitted' as const,
-                  writes: [
-                    { kind: 'path', path: ['heldCents'], value: 10_000 },
-                    {
-                      kind: 'path',
-                      path: ['auditToken'],
-                      value: Option.some({ _id: 'metakit/Redacted' }),
-                    },
-                  ] as ReadonlyArray<ObservedWrite>,
-                  emitted: [],
-                },
-              },
-            ],
-          },
-        },
-        decoded.segments[2]!,
-      ],
-    }
-    const taintedReport = await Effect.runPromise(
-      Journal.verifyDecoded(taintedWithMarker, LedgerMachine, {
-        budget: { steps: 50, evaluations: 500 },
-      }),
-    )
-    expect(taintedReport.boundaryFailures.some(f => f._tag === 'CheckpointStateMismatch')).toBe(
-      false,
-    )
-    expect(taintedReport.totalSkipped.tainted).toBe(1)
-  })
-
-  it('still detects tampered checkpoint state after a redacted-read step', async () => {
-    const s = Journal.stream('redacted-cp-tampered')
-    const snap = await runStore(
-      Effect.gen(function* () {
-        yield* Journal.open(s, LedgerMachine, initialLedger)
-        yield* Journal.append(s, LedgerMachine, {
-          _tag: 'Deposit',
-          input: { amountCents: 60_000, secretMemo: Option.some(Redacted.make(SENTINEL)) },
-        })
-        yield* Journal.checkpoint(s, LedgerMachine)
-        yield* Journal.append(s, LedgerMachine, { _tag: 'AddNote', input: {} })
-        const store = yield* Journal.JournalStore
-        return yield* store.read(s)
-      }),
-    )
-
-    const json = await Effect.runPromise(Journal.encodeEnvelope(LedgerMachine, snap))
-    const decoded = await Effect.runPromise(
-      Journal.decodeEnvelope(LedgerMachine, json, { maxBytes: 65_536, maxDepth: 32 }),
-    )
-
-    const tampered = {
-      ...decoded,
-      segments: [
-        decoded.segments[0]!,
-        {
-          ...decoded.segments[1]!,
-          recorded: {
-            ...decoded.segments[1]!.recorded,
-            start: { ...decoded.segments[1]!.recorded.start, balanceCents: 999_999 },
-          },
-        },
-      ],
-    }
-
-    const report = await Effect.runPromise(
-      Journal.verifyDecoded(tampered, LedgerMachine, {
-        budget: { steps: 50, evaluations: 500 },
-      }),
-    )
-
-    expect(Journal.passed(report)).toBe(false)
-    expect(report.boundaryFailures).toContainEqual({
+    // A false write by the secret step is not found there, but the next start says otherwise.
+    const lying = await reportOf(json, log => {
+      log.segments[0].entries[0].outcome.writes = [
+        { kind: 'path', path: ['balanceCents'], value: 5 },
+      ]
+    })
+    expect(lying.boundaryFailures).toContainEqual({
       _tag: 'CheckpointStateMismatch',
       segmentIndex: 1,
       places: [['balanceCents']],
     })
   })
 
-  it('refuses to trust partial-segment writes that fail WholeCheck or target invalid places', async () => {
-    const s = Journal.stream('redacted-cp-invalid-writes')
-    const snap = await runStore(
-      Effect.gen(function* () {
-        yield* Journal.open(s, LedgerMachine, initialLedger)
-        yield* Journal.append(s, LedgerMachine, {
-          _tag: 'Deposit',
-          input: { amountCents: 60_000, secretMemo: Option.some(Redacted.make(SENTINEL)) },
-        })
-        yield* Journal.checkpoint(s, LedgerMachine)
-        const store = yield* Journal.JournalStore
-        return yield* store.read(s)
-      }),
-    )
+  it('still detects a tampered checkpoint state after a redacted-read step', async () => {
+    const json = await text(Journal.stream('tampered'))
+    const report = await reportOf(json, log => (log.segments[1].start.balanceCents = 999_999))
+    expect(Journal.passed(report)).toBe(false)
+    expect(report.boundaryFailures).toEqual([
+      { _tag: 'CheckpointStateMismatch', segmentIndex: 1, places: [['balanceCents']] },
+    ])
+  })
 
-    const json = await Effect.runPromise(Journal.encodeEnvelope(LedgerMachine, snap))
-    const decoded = await Effect.runPromise(
-      Journal.decodeEnvelope(LedgerMachine, json, { maxBytes: 65_536, maxDepth: 32 }),
-    )
-
-    // 1. Entry 0 writes an invalid intermediate state (heldCents: 100 > balanceCents: 0) before
-    //    entry 1 restores the invariant; wholeCheck must reject the invalid intermediate step.
-    const seg0 = decoded.segments[0]!
-    const seg1 = decoded.segments[1]!
-    const entry0 = seg0.recorded.entries[0]!
-    const badSchemaEnv = {
-      ...decoded,
-      segments: [
-        {
-          ...seg0,
-          endRevision: 2,
-          recorded: {
-            ...seg0.recorded,
-            entries: [
-              {
-                ...entry0,
-                outcome: {
-                  _tag: 'Admitted' as const,
-                  writes: [
-                    { kind: 'path', path: ['heldCents'], value: 100 },
-                  ] as ReadonlyArray<ObservedWrite>,
-                  emitted: [],
-                },
-              },
-              {
-                ...entry0,
-                outcome: {
-                  _tag: 'Admitted' as const,
-                  writes: [
-                    { kind: 'path', path: ['balanceCents'], value: 60_000 },
-                  ] as ReadonlyArray<ObservedWrite>,
-                  emitted: [],
-                },
-              },
-            ],
-          },
-        },
-        {
-          ...seg1,
-          baseRevision: 2,
-          endRevision: 2,
-          recorded: {
-            ...seg1.recorded,
-            start: { ...seg1.recorded.start, balanceCents: 60_000, heldCents: 100 },
-          },
-        },
-      ],
-    }
-
-    const badSchemaReport = await Effect.runPromise(
-      Journal.verifyDecoded(badSchemaEnv, LedgerMachine, {
-        budget: { steps: 50, evaluations: 500 },
-      }),
-    )
-    expect(badSchemaReport.boundaryFailures.some(f => f._tag === 'CheckpointStateMismatch')).toBe(
-      true,
-    )
-
-    // 2. Entry writes target an invalid/unknown field alongside a valid field
-    const badPlaceEnv = {
-      ...decoded,
-      segments: [
-        {
-          ...seg0,
-          recorded: {
-            ...seg0.recorded,
-            entries: [
-              {
-                ...entry0,
-                outcome: {
-                  _tag: 'Admitted' as const,
-                  writes: [
-                    { kind: 'path', path: ['balanceCents'], value: 60_000 },
-                    {
-                      kind: 'path',
-                      path: ['auditToken'],
-                      value: Option.some({ _id: 'metakit/Redacted' }),
-                    },
-                    { kind: 'delete', path: ['notAField'] },
-                  ] as ReadonlyArray<ObservedWrite>,
-                  emitted: [],
-                },
-              },
-            ],
-          },
-        },
-        seg1,
-      ],
-    }
-
-    const badPlaceReport = await Effect.runPromise(
-      Journal.verifyDecoded(badPlaceEnv, LedgerMachine, {
-        budget: { steps: 50, evaluations: 500 },
-      }),
-    )
-    expect(badPlaceReport.boundaryFailures.some(f => f._tag === 'CheckpointStateMismatch')).toBe(
-      true,
-    )
+  it('stops at writes that give no admitted state, at the entry that made them', async () => {
+    const json = await text(Journal.stream('invalid-writes'))
+    const write = (path: string, value: number) => ({ kind: 'path', path: [path], value })
+    // The second entry would mend the first one's state: each is held to the Schema by itself.
+    const unmended = await reportOf(json, log => {
+      const [first, second] = log.segments
+      const entry = first.entries[0]
+      first.entries = [
+        { ...entry, outcome: { ...entry.outcome, writes: [write('heldCents', 100)] } },
+        { ...entry, outcome: { ...entry.outcome, writes: [write('balanceCents', 60_000)] } },
+      ]
+      second.baseRevision = 2
+      second.start.heldCents = 100
+    })
+    expect(unmended.segments[0]!.verification.run).toMatchObject({
+      _tag: 'NotDecodable',
+      entry: 0,
+      reason: 'invalid-state',
+    })
+    const unknownPlace = await reportOf(json, log => {
+      log.segments[0].entries[0].outcome.writes.push({ kind: 'delete', path: ['notAField'] })
+    })
+    expect(unknownPlace.segments[0]!.verification.run).toMatchObject({
+      _tag: 'NotDecodable',
+      entry: 0,
+      reason: 'invalid-write',
+    })
+    for (const report of [unmended, unknownPlace]) expect(Journal.passed(report)).toBe(false)
   })
 })

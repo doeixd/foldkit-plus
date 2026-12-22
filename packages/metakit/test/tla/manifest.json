@@ -33,26 +33,57 @@
       "module": "JournalLifecycle.tla",
       "config": "JournalLifecycle.cfg",
       "checkDeadlock": false,
-      "minDistinctStates": 10,
-      "maxDistinctStates": 2000,
+      "minDistinctStates": 3000,
+      "maxDistinctStates": 5000,
       "maxWallMs": 15000,
       "requiredActions": [
         "AppendAdmitted",
         "AppendRefused",
+        "Checkpoint",
+        "Migrate",
         "Compact",
-        "DropCache",
-        "TamperMalformed",
-        "TamperValidWrong",
-        "Recover",
+        "CompactAccepting",
+        "CompactAcceptingLater",
+        "Restart",
+        "Hold",
+        "AppendHeld",
+        "TamperFirstWrong",
+        "TamperFirstInvalid",
+        "TamperSecondWrong",
+        "TamperSecondInvalid",
         "Verify"
       ],
       "mutants": [
         {
-          "id": "JournalVerifySkipsReplay",
-          "module": "mutants/JournalVerifySkipsReplay.tla",
+          "id": "JournalCompactSkipsAgreement",
+          "module": "mutants/JournalCompactSkipsAgreement.tla",
           "config": "JournalLifecycle.cfg",
           "expectedStatus": "invariant-violation",
-          "expectedViolation": "VerifyRejectsWrongOrMalformedHead",
+          "expectedViolation": "NothingBadIsDropped",
+          "maxWallMs": 15000
+        },
+        {
+          "id": "JournalCompactSkipsLink",
+          "module": "mutants/JournalCompactSkipsLink.tla",
+          "config": "JournalLifecycle.cfg",
+          "expectedStatus": "invariant-violation",
+          "expectedViolation": "NothingBadIsDropped",
+          "maxWallMs": 15000
+        },
+        {
+          "id": "JournalAcceptsEveryMigration",
+          "module": "mutants/JournalAcceptsEveryMigration.tla",
+          "config": "JournalLifecycle.cfg",
+          "expectedStatus": "invariant-violation",
+          "expectedViolation": "MigrationsAreCrossedOnlyWhenAsked",
+          "maxWallMs": 15000
+        },
+        {
+          "id": "JournalBelievesReplacedSegment",
+          "module": "mutants/JournalBelievesReplacedSegment.tla",
+          "config": "JournalLifecycle.cfg",
+          "expectedStatus": "invariant-violation",
+          "expectedViolation": "RememberedIsTheFold",
           "maxWallMs": 15000
         }
       ]

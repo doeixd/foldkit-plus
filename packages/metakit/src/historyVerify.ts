@@ -53,22 +53,13 @@ import {
   writeTargetPaths,
 } from './historyWitness.js'
 
-/** Internal `verifySegment` result with final state, taint, and budget usage. */
-interface SegmentVerification<M extends AnyMachine> {
-  readonly verification: Verification<M>
-  readonly finalState: StateOf<M>
-  readonly finalTaint: ReadonlySet<string>
-  readonly stepsUsed: number
-  readonly evaluationsUsed: number
-}
-
-/** Internal: verify one segment with optional inherited taint and budget accounting. */
-export const verifySegment = <M extends AnyMachine, R = never>(
+/** Verify a `History<M>`, `Decoded<M>`, or `AuthoredFor<M>` against `machine`. */
+export const verify = <M extends AnyMachine, R = never>(
   machine: M,
   history: History<M> | Decoded<M> | AuthoredFor<M>,
   runner: Runner<R>,
-  options: { readonly budget?: VerifyBudget; readonly initialTaint?: ReadonlySet<string> },
-): Effect.Effect<SegmentVerification<M>, never, R> =>
+  options: { readonly budget?: VerifyBudget } = {},
+): Effect.Effect<Verification<M>, never, R> =>
   Effect.gen(function* () {
     const { budget, invalid, exceeded } = resolveBudget(options.budget)
     const emptyDrifted: VerificationIdentity = {
@@ -77,24 +68,20 @@ export const verifySegment = <M extends AnyMachine, R = never>(
       arms: [],
       foreign: [],
     }
-    const tainted = new Set<string>(options.initialTaint)
+    const tainted = new Set<string>()
     let stepsUsed = 0
     let evaluationsUsed = 0
     let currentState = undefined as unknown as StateOf<M>
-    const pack = (verification: Verification<M>): SegmentVerification<M> => ({
-      verification,
-      finalState: currentState,
-      finalTaint: tainted,
-      stepsUsed,
-      evaluationsUsed,
+    const notRun = (identity: VerificationIdentity, run: VerificationRun): Verification<M> => ({
+      identity,
+      run,
+      verified: Option.none(),
     })
-    const failPack = (id: VerificationIdentity, run: VerificationRun): SegmentVerification<M> =>
-      pack({ identity: id, run, verified: Option.none() })
     let h: Decoded<M>
     try {
       h = startedHistory(history as History<M> | Decoded<M>, machine)
     } catch {
-      return failPack(emptyDrifted, { _tag: 'Failed', entry: 0, reason: 'invalid-answer' })
+      return notRun(emptyDrifted, { _tag: 'Failed', entry: 0, reason: 'invalid-answer' })
     }
     currentState = h.start
     const someDiff = (...d: ReadonlyArray<Difference>): Option.Option<ReadonlyArray<Difference>> =>
@@ -118,7 +105,7 @@ export const verifySegment = <M extends AnyMachine, R = never>(
     })
 
     if (Option.isSome(invalid)) {
-      return failPack(
+      return notRun(
         Option.isNone(meta.pins) ? { _tag: 'Unpinned' } : emptyDrifted,
         exceeded(invalid.value, 0),
       )
@@ -146,7 +133,7 @@ export const verifySegment = <M extends AnyMachine, R = never>(
     } else {
       const checked = yield* checkIdentity(machine, meta.pins.value, uniqueArms, foreignIdentities)
       if (checked._tag === 'Missing') {
-        return failPack(emptyDrifted, { _tag: 'Missing', arm: checked.arm, hash: checked.hash })
+        return notRun(emptyDrifted, { _tag: 'Missing', arm: checked.arm, hash: checked.hash })
       }
       identity = checked.identity
     }
@@ -154,7 +141,7 @@ export const verifySegment = <M extends AnyMachine, R = never>(
     const preparedRes = yield* runner.prepare(machine, uniqueArms, h.mode).pipe(Effect.result)
     if (Result.isFailure(preparedRes)) {
       const err = preparedRes.failure
-      return failPack(identity, {
+      return notRun(identity, {
         _tag: 'Unsupported',
         refusal: { kind: err.pass.id, id: err.parts[0].at[0] ?? err.target },
       })
@@ -183,16 +170,16 @@ export const verifySegment = <M extends AnyMachine, R = never>(
       | undefined
     let lastCommand: SentCommand<M> | undefined
 
-    const finishRun = (run: VerificationRun): Effect.Effect<SegmentVerification<M>, never> =>
+    const finishRun = (run: VerificationRun): Effect.Effect<Verification<M>, never> =>
       Effect.gen(function* () {
         const base: Verification<M> = { identity, run, verified: Option.none() }
-        if (!passed(base)) return pack(base)
+        if (!passed(base)) return base
         const resolved = resolveRequiredForeign(machine, uniqueArms, foreignIdentities)
-        if (Option.isNone(resolved)) return pack(base)
+        if (Option.isNone(resolved)) return base
         const hashed = yield* hashAny(machine, h).pipe(Effect.result)
-        if (Result.isFailure(hashed)) return pack(base)
+        if (Result.isFailure(hashed)) return base
         const hasMutable = containsMutableBuiltin(h)
-        return pack({
+        return {
           identity,
           run,
           verified: Option.some(
@@ -206,7 +193,7 @@ export const verifySegment = <M extends AnyMachine, R = never>(
               hasMutable ? sealed => snapshotHistory(sealed, machine) : undefined,
             ),
           ),
-        })
+        }
       })
 
     const evalBool = (
@@ -534,12 +521,3 @@ export const verifySegment = <M extends AnyMachine, R = never>(
       reached,
     })
   })
-
-/** Verify a `History<M>`, `Decoded<M>`, or `AuthoredFor<M>` against `machine`. */
-export const verify = <M extends AnyMachine, R = never>(
-  machine: M,
-  history: History<M> | Decoded<M> | AuthoredFor<M>,
-  runner: Runner<R>,
-  options: { readonly budget?: VerifyBudget } = {},
-): Effect.Effect<Verification<M>, never, R> =>
-  Effect.map(verifySegment(machine, history, runner, options), r => r.verification)

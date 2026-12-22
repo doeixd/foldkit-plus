@@ -1,4 +1,14 @@
-import { Cause, Effect, Exit, Layer, Option, Redacted, Result, Schema } from 'effect'
+import {
+  Cause,
+  Effect,
+  Exit,
+  Layer,
+  Option,
+  Redacted,
+  Result,
+  Schema,
+  type SchemaAST,
+} from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as Arr from '../src/ops/arr.js'
 import * as Bool from '../src/ops/bool.js'
@@ -16,11 +26,14 @@ import * as Transition from '../src/transition.js'
 import * as Journal from '../src/journal.js'
 import * as Visible from '../src/journalVisible.js'
 import { sanitizeObservedWrites } from '../src/historyEntryEncode.js'
-import { HistoryDecodeError, ReplayError } from '../src/historyTypes.js'
+import { HistoryDecodeError } from '../src/historyTypes.js'
+import { withoutSecrets } from '../src/journalRedactNormalize.js'
 import { keyedFromRows } from '../src/keyedList.js'
 import * as Node from '../src/node.js'
 
 const SENTINEL = 'SUPER_SECRET_TOKEN_77412'
+
+const LIMITS = { maxBytes: 65_536, maxDepth: 32 }
 
 const keyed = <R extends { readonly id: string }>(rows: ReadonlyArray<R>) => {
   const k = keyedFromRows('id', rows)
@@ -34,7 +47,7 @@ const runStore = <A, E>(eff: Effect.Effect<A, E, Journal.JournalStore>) =>
 const runStoreExit = <A, E>(eff: Effect.Effect<A, E, Journal.JournalStore>) =>
   Effect.runPromiseExit(eff.pipe(Effect.provide(Journal.memoryStore)))
 
-describe('H1 & M4: Migration boundary forgery & Initial/Migration pin validation', () => {
+describe('H1 & M4: a forged migration boundary, and a segment out of its place', () => {
   const BankState = Schema.Struct({ balance: Schema.Int })
   const BankMachine = Machine.make({
     state: BankState,
@@ -49,144 +62,94 @@ describe('H1 & M4: Migration boundary forgery & Initial/Migration pin validation
     },
   })
 
-  it('H1: rejects forged Migration boundary with UnverifiedMigration so Journal.passed is false', async () => {
-    const s = Journal.stream('bank-h1')
-    const snap = await runStore(
+  const twoSegments = () =>
+    runStore(
       Effect.gen(function* () {
-        yield* Journal.open(s, BankMachine, { balance: 0 })
-        const store = yield* Journal.JournalStore
-        return yield* store.read(s)
-      }),
-    )
-    const json = await Effect.runPromise(Journal.encodeEnvelope(BankMachine, snap))
-    const raw = JSON.parse(json) as {
-      segments: Array<Record<string, unknown>>
-      headRevision: number
-    }
-    const seg0 = raw.segments[0]!
-    const seg0Rec = seg0.recorded as Record<string, unknown>
-    const seg0Pins = seg0Rec.pins as { stateSchema: string }
-
-    // Construct a forged segment 1 with valid previous hash via checkpoint first, then rewrite boundary to Migration
-    const cpSnap = await runStore(
-      Effect.gen(function* () {
+        const s = Journal.stream('bank')
         yield* Journal.open(s, BankMachine, { balance: 0 })
         yield* Journal.checkpoint(s, BankMachine)
         const store = yield* Journal.JournalStore
-        return yield* store.read(s)
+        return Journal.encode(yield* store.read(s))
       }),
     )
-    const cpJson = await Effect.runPromise(Journal.encodeEnvelope(BankMachine, cpSnap))
-    const forged = JSON.parse(cpJson) as {
-      headRevision: number
-      segments: Array<Record<string, unknown>>
-    }
-    const forgedSeg1 = forged.segments[1]!
-    forgedSeg1.baseRevision = 1
-    forgedSeg1.endRevision = 1
-    forgedSeg1.boundary = {
+
+  it('H1: never passes a log whose migration nothing in it can show', async () => {
+    const log = JSON.parse(await twoSegments())
+    const { stateSchema } = log.segments[0].pins
+    log.segments[1].baseRevision = 1
+    log.segments[1].boundary = {
       _tag: 'Migration',
       migration: { _tag: 'None' },
-      fromStateSchema: seg0Pins.stateSchema,
-      toStateSchema: seg0Pins.stateSchema,
+      fromStateSchema: stateSchema,
+      toStateSchema: stateSchema,
     }
-    ;(forgedSeg1.recorded as Record<string, unknown>).start = { balance: 1_000_000_000 }
-    forged.headRevision = 1
-
-    const decoded = await Effect.runPromise(
-      Journal.decodeEnvelope(BankMachine, JSON.stringify(forged), {
-        maxBytes: 65_536,
-        maxDepth: 32,
+    log.segments[1].start = { balance: 1_000_000_000 }
+    const report = await Effect.runPromise(
+      Journal.verifyDecoded(JSON.stringify(log), BankMachine, {
+        budget: { steps: 20, evaluations: 20 },
+        ...LIMITS,
       }),
     )
-    const report = await Effect.runPromise(
-      Journal.verifyDecoded(decoded, BankMachine, { budget: { steps: 20, evaluations: 20 } }),
-    )
+    expect(report.boundaryFailures).toEqual([])
+    expect(report.givenStarts).toContainEqual({ segmentIndex: 1, boundary: 'Migration' })
     expect(Journal.passed(report)).toBe(false)
-    expect(report.boundaryFailures).toContainEqual({
-      _tag: 'UnverifiedMigration',
-      segmentIndex: 1,
-      reason: 'no-migration-proof',
-    })
   })
 
-  it('M4: rejects Initial index !== 0 and mismatched Migration schema pins in decodeEnvelope & verifyDecoded', async () => {
-    const s = Journal.stream('bank-m4')
-    const snap = await runStore(
-      Effect.gen(function* () {
-        yield* Journal.open(s, BankMachine, { balance: 0 })
-        yield* Journal.checkpoint(s, BankMachine)
-        const store = yield* Journal.JournalStore
-        return yield* store.read(s)
-      }),
-    )
-    const json = await Effect.runPromise(Journal.encodeEnvelope(BankMachine, snap))
-
-    // Initial with index: 1 rejected by decodeEnvelope
-    const badInitIdx = JSON.parse(json) as { segments: Array<Record<string, unknown>> }
-    badInitIdx.segments = [{ ...badInitIdx.segments[0]!, index: 1 }]
-    const exitIdx = await Effect.runPromiseExit(
-      Journal.decodeEnvelope(BankMachine, JSON.stringify(badInitIdx), {
-        maxBytes: 65_536,
-        maxDepth: 32,
-      }),
-    )
-    expect(Exit.isFailure(exitIdx)).toBe(true)
-    if (Exit.isFailure(exitIdx)) {
-      expect(Cause.squash(exitIdx.cause)).toBeInstanceOf(HistoryDecodeError)
-    }
-
-    // Migration with wrong fromStateSchema rejected by decodeEnvelope
-    const badMigPin = JSON.parse(json) as {
-      headRevision: number
-      segments: Array<Record<string, unknown>>
-    }
-    const seg1 = badMigPin.segments[1]!
-    const seg0Pins = (badMigPin.segments[0]!.recorded as { pins: { stateSchema: string } }).pins
-    seg1.baseRevision = 1
-    seg1.endRevision = 1
-    seg1.boundary = {
+  it('M4: refuses a segment whose index, revision, link or Schema does not follow', async () => {
+    const text = await twoSegments()
+    const other = 'sha256:0000000000000000000000000000000000000000000000000000000000000000'
+    const migration = (from: string, to: string) => ({
       _tag: 'Migration',
       migration: { _tag: 'None' },
-      fromStateSchema: 'sha256:0000000000000000000000000000000000000000000000000000000000000000',
-      toStateSchema: seg0Pins.stateSchema,
-    }
-    badMigPin.headRevision = 1
-    const exitPin = await Effect.runPromiseExit(
-      Journal.decodeEnvelope(BankMachine, JSON.stringify(badMigPin), {
-        maxBytes: 65_536,
-        maxDepth: 32,
-      }),
-    )
-    expect(Exit.isFailure(exitPin)).toBe(true)
-
-    // verifyDecoded directly on hand-mutated envelope catches Initial index !== 0 & baseRevision !== 0
-    const decoded = await Effect.runPromise(
-      Journal.decodeEnvelope(BankMachine, json, { maxBytes: 65_536, maxDepth: 32 }),
-    )
-    const badDecoded = {
-      ...decoded,
-      segments: [{ ...decoded.segments[0]!, index: 2, baseRevision: 5, endRevision: 5 }],
-    }
-    const rep = await Effect.runPromise(
-      Journal.verifyDecoded(badDecoded, BankMachine, { budget: { steps: 10, evaluations: 10 } }),
-    )
-    expect(Journal.passed(rep)).toBe(false)
-    expect(rep.boundaryFailures).toContainEqual({
-      _tag: 'IndexDiscontinuity',
-      segmentIndex: 2,
-      expected: 0,
+      fromStateSchema: from,
+      toStateSchema: to,
     })
-    expect(rep.boundaryFailures).toContainEqual({
-      _tag: 'RevisionDiscontinuity',
-      segmentIndex: 2,
-      expected: 0,
-      actual: 5,
-    })
+    const cases: ReadonlyArray<readonly [string, (log: any) => void]> = [
+      ['index', log => (log.segments = [{ ...log.segments[0], index: 1 }])],
+      ['index', log => (log.segments[1].index = 2)],
+      ['revision', log => (log.segments = [{ ...log.segments[0], baseRevision: 5 }])],
+      ['revision', log => (log.segments[1].baseRevision = 1)],
+      ['previous', log => (log.segments[1].previous = { _tag: 'None' })],
+      ['previous', log => (log.segments[0].previous = { _tag: 'Some', value: other })],
+      ['initial', log => (log.segments[1].boundary = { _tag: 'Initial' })],
+      ['initial', log => (log.segments = [{ ...log.segments[1], index: 0 }])],
+      ['schema', log => (log.segments[1].pins.stateSchema = other)],
+      [
+        'schema',
+        log => {
+          log.segments[1].baseRevision = 1
+          log.segments[1].boundary = migration(other, log.segments[0].pins.stateSchema)
+        },
+      ],
+      [
+        'schema',
+        log => {
+          log.segments[1].baseRevision = 1
+          log.segments[1].boundary = migration(log.segments[0].pins.stateSchema, other)
+        },
+      ],
+    ]
+    for (const [what, tamper] of cases) {
+      const log = JSON.parse(text)
+      tamper(log)
+      for (const refused of [
+        Journal.restore(JSON.stringify(log), LIMITS),
+        Journal.verifyDecoded(JSON.stringify(log), BankMachine, {
+          budget: { steps: 9, evaluations: 9 },
+          ...LIMITS,
+        }),
+      ]) {
+        const error = await Effect.runPromise(
+          Effect.flip(refused as Effect.Effect<unknown, HistoryDecodeError>),
+        )
+        expect(error).toBeInstanceOf(HistoryDecodeError)
+        expect(error.detail).toContain(what)
+      }
+    }
   })
 })
 
-describe('H2: Journal.replayAcross enforces branding and boundary origin on Migration segments', () => {
+describe('H2: Journal.replayAcross takes only segments the journal made, each in its place', () => {
   const V1 = Schema.Struct({ n: Schema.Int })
   const V2 = Schema.Struct({ n: Schema.Int, tag: Schema.String })
   const M1 = Machine.make({
@@ -220,58 +183,55 @@ describe('H2: Journal.replayAcross enforces branding and boundary origin on Migr
     commands: ({ from, to }) => [Migration.keep(from.Inc, to.Inc)],
   })
 
-  it('rejects unbranded Migration segments and Initial segments at i >= 1', async () => {
+  it('refuses a copied segment, one out of place, and a migration it was not given', async () => {
     const s = Journal.stream('mig-h2')
-    const { snap, decoded } = await runStore(
+    await runStore(
       Effect.gen(function* () {
         yield* Journal.open(s, M1, { n: 1 })
         yield* Journal.migrate(s, mm)
         yield* Journal.append(s, M2, { _tag: 'Inc', input: {} })
         const store = yield* Journal.JournalStore
         const snap = yield* store.read(s)
-        const json = yield* Journal.encodeEnvelope([M1, M2], snap)
-        const decoded = yield* Journal.decodeEnvelope([M1, M2], json, {
-          maxBytes: 65_536,
-          maxDepth: 32,
+        const [first, second] = snap.segments
+        const ok = yield* Journal.replayAcross(snap, [mm])
+        expect(ok.state).toEqual({ n: 2, tag: 'v2' })
+        // Its state has a `n` too, so only the Schema's hash says it is another one.
+        const Other = Schema.Struct({ n: Schema.Number })
+        const elsewhere = Migration.machine({
+          from: Machine.make({ state: Other, transitions: {} }),
+          to: M2,
+          state: Migration.make({
+            from: Other,
+            to: V2,
+            transform: () => Rec.make(V2, { n: 0, tag: 'v2' }),
+          }),
+          commands: () => [],
         })
-        return { snap, decoded }
+        const alone = { ...snap, segments: [first!] }
+        expect(yield* Effect.flip(Journal.replayAcross(alone, [elsewhere]))).toMatchObject({
+          _tag: 'JournalLogError',
+          reason: 'schema-changed',
+        })
+        const restored = yield* Journal.restore(Journal.encode(snap), LIMITS)
+        expect((yield* Journal.replayAcross(restored, [mm])).state).toEqual({ n: 2, tag: 'v2' })
+
+        const refusals = [
+          ['not-owned', [first!, { ...second! }], [mm]],
+          ['discontinuous', [first!, first!], [mm]],
+          ['schema-changed', [first!, second!], []],
+        ] as const
+        for (const [reason, segments, migrations] of refusals) {
+          const refused = yield* Effect.flip(
+            Journal.replayAcross({ ...snap, segments }, migrations),
+          )
+          expect(refused).toMatchObject({ _tag: 'JournalLogError', reason })
+        }
       }),
     )
-
-    // Positive control: branded segments succeed
-    const ok = Journal.replayAcross(snap.segments, [mm])
-    expect(Result.isSuccess(ok)).toBe(true)
-    if (Result.isSuccess(ok)) expect(ok.success).toEqual({ n: 2, tag: 'v2' })
-
-    // Exploit: unbranded decoded segment 1 (Migration) MUST fail with unbranded
-    const unbranded = Journal.replayAcross(
-      [snap.segments[0]!, decoded.segments[1]! as unknown as Journal.JournalSegment],
-      [mm],
-    )
-    expect(Result.isFailure(unbranded)).toBe(true)
-    if (Result.isFailure(unbranded)) {
-      expect(unbranded.failure).toBeInstanceOf(ReplayError)
-      if (unbranded.failure instanceof ReplayError) {
-        expect(unbranded.failure.reason).toBe('unbranded')
-      }
-    }
-
-    // Exploit: Initial boundary at i >= 1 MUST fail with invalid-origin
-    const badInitial = Journal.replayAcross(
-      [snap.segments[0]!, { ...snap.segments[0]!, index: 1, boundary: { _tag: 'Initial' } }],
-      [mm],
-    )
-    expect(Result.isFailure(badInitial)).toBe(true)
-    if (Result.isFailure(badInitial)) {
-      expect(badInitial.failure).toBeInstanceOf(ReplayError)
-      if (badInitial.failure instanceof ReplayError) {
-        expect(badInitial.failure.reason).toBe('invalid-origin')
-      }
-    }
   })
 })
 
-describe('H3: Live Redacted scrubbed in snapshots and Checkpoint verification succeeds', () => {
+describe('H3: no live secret in a snapshot, and its checkpoint verifies', () => {
   const SecretState = Schema.Struct({
     count: Schema.Int,
     secret: Schema.Option(Schema.Redacted(Schema.String)),
@@ -292,7 +252,7 @@ describe('H3: Live Redacted scrubbed in snapshots and Checkpoint verification su
     },
   })
 
-  it('scrubs live Redacted from open/append/checkpoint headState & start and verifies cleanly', async () => {
+  it('writes no live secret in any start or entry, and verifies', async () => {
     const s = Journal.stream('secret-h3')
     const out = await runStore(
       Effect.gen(function* () {
@@ -317,17 +277,12 @@ describe('H3: Live Redacted scrubbed in snapshots and Checkpoint verification su
       }),
     )
 
-    // Initial snapshot & recorded.start must contain zero live Redacted values
-    const head0 = Option.getOrThrow(out.snap0.headState) as { secret: Option.Option<unknown> }
-    expect(Option.isNone(head0.secret)).toBe(true)
-    const start0 = out.snap0.segments[0]!.recorded.start as { secret: Option.Option<unknown> }
-    expect(Option.isNone(start0.secret)).toBe(true)
-
-    // After redacted write + auto-checkpoint: zero live Redacted in headState or checkpoint start
-    const head1 = Option.getOrThrow(out.snap1.headState) as { secret: Option.Option<unknown> }
-    expect(Option.isNone(head1.secret)).toBe(true)
-    const cpStart = out.snap1.segments[1]!.recorded.start as { secret: Option.Option<unknown> }
-    expect(Option.isNone(cpStart.secret)).toBe(true)
+    for (const snap of [out.snap0, out.snap1]) {
+      for (const { start } of snap.segments) {
+        expect(start).toMatchObject({ secret: { _tag: 'None' } })
+      }
+      expect(Journal.encode(snap)).not.toContain(SENTINEL)
+    }
 
     // In-memory Journal.verify MUST have zero CheckpointStateMismatch failures
     expect(out.report.boundaryFailures).toEqual([])
@@ -348,6 +303,11 @@ describe('H4 & M3 & L4: Non-plain containers, __proto__ safety, recursive normal
   const PlainNoteMachine = Machine.make({
     state: PlainNoteState,
     transitions: {
+      SayNote: Transition.make({
+        state: PlainNoteState,
+        input: Schema.Struct({ note: Schema.Struct({ _id: Schema.String }) }),
+        apply: ({ state, input }) => [Transition.set(state.note, input.note)],
+      }),
       TouchNote: Transition.make({
         state: PlainNoteState,
         input: Schema.Struct({}),
@@ -403,18 +363,11 @@ describe('H4 & M3 & L4: Non-plain containers, __proto__ safety, recursive normal
     expect(setElem).toEqual({ _id: 'metakit/Redacted' })
   })
 
-  it('M3: normalizes redacted markers inside Schema.Class, ReadonlyMap, and recursive Schema.suspend', () => {
-    // Schema.Class (both wire marker and live Redacted, preserving prototype)
-    const rawClass = Object.assign(Object.create(Profile.prototype) as Profile, {
-      name: 'bob',
-      secret: Option.some({ _id: 'metakit/Redacted' }),
-    })
-    const normClass = Journal.normalizeRedactedMarkers(rawClass, Profile.ast)
-    expect(normClass).toBeInstanceOf(Profile)
-    expect(Option.isNone(normClass.secret)).toBe(true)
-
+  it('M3: removes secrets inside Schema.Class, ReadonlyMap, and recursive Schema.suspend', () => {
+    const scrubbed = <S>(value: S, ast: SchemaAST.AST): S =>
+      Result.getOrThrow(withoutSecrets(value, ast))
     const liveClass = new Profile({ name: 'carol', secret: Option.some(Redacted.make(SENTINEL)) })
-    const normLiveClass = Journal.normalizeRedactedMarkers(liveClass, Profile.ast)
+    const normLiveClass = scrubbed(liveClass, Profile.ast)
     expect(normLiveClass).toBeInstanceOf(Profile)
     expect(Option.isNone(normLiveClass.secret)).toBe(true)
 
@@ -424,10 +377,10 @@ describe('H4 & M3 & L4: Non-plain containers, __proto__ safety, recursive normal
       Schema.Option(Schema.Redacted(Schema.String)),
     )
     const rawMap = new Map<string, unknown>([
-      ['a', Option.some({ _id: 'metakit/Redacted' })],
+      ['a', Option.some(Redacted.make(SENTINEL))],
       ['b', Option.some(Redacted.make(SENTINEL))],
     ])
-    const normMap = Journal.normalizeRedactedMarkers(rawMap, MapSchema.ast)
+    const normMap = scrubbed(rawMap, MapSchema.ast)
     expect(normMap).toBeInstanceOf(Map)
     expect(Option.isNone(normMap.get('a') as Option.Option<unknown>)).toBe(true)
     expect(Option.isNone(normMap.get('b') as Option.Option<unknown>)).toBe(true)
@@ -442,24 +395,21 @@ describe('H4 & M3 & L4: Non-plain containers, __proto__ safety, recursive normal
       children: Schema.Array(Schema.suspend(() => TreeNodeSchema)),
     })
     const rawTree = {
-      secret: Option.some({ _id: 'metakit/Redacted' }),
+      secret: Option.some(Redacted.make(SENTINEL)),
       children: [
         {
-          secret: Option.some({ _id: 'metakit/Redacted' }),
+          secret: Option.some(Redacted.make(SENTINEL)),
           children: [{ secret: Option.some(Redacted.make(SENTINEL)), children: [] }],
         },
       ],
     }
-    const normTree = Journal.normalizeRedactedMarkers(
-      rawTree as unknown,
-      TreeNodeSchema.ast,
-    ) as TreeNode
+    const normTree = scrubbed(rawTree as unknown, TreeNodeSchema.ast) as TreeNode
     expect(Option.isNone(normTree.secret)).toBe(true)
     expect(Option.isNone(normTree.children[0]!.secret)).toBe(true)
     expect(Option.isNone(normTree.children[0]!.children[0]!.secret)).toBe(true)
     expect(Schema.is(TreeNodeSchema)(normTree)).toBe(true)
 
-    // Non-redacted recursive schema compiles to Option.none()
+    // A recursive Schema with no secret changes nothing
     interface PlainTree {
       readonly label: string
       readonly children: ReadonlyArray<PlainTree>
@@ -468,7 +418,8 @@ describe('H4 & M3 & L4: Non-plain containers, __proto__ safety, recursive normal
       label: Schema.String,
       children: Schema.Array(Schema.suspend(() => PlainTreeSchema)),
     })
-    expect(Option.isNone(Journal.redactedPlanOf(PlainTreeSchema))).toBe(true)
+    const plain = { label: 'a', children: [{ label: 'b', children: [] }] }
+    expect(scrubbed(plain, PlainTreeSchema.ast)).toBe(plain)
   })
 
   it('L4: plain field holding literal { _id: "metakit/Redacted" } is not spuriously tainted in Journal.verify', async () => {
@@ -484,14 +435,16 @@ describe('H4 & M3 & L4: Non-plain containers, __proto__ safety, recursive normal
           { kind: 'path', path: ['note'], value: { _id: 'metakit/Redacted' } },
         ])
         yield* Journal.append(s, PlainNoteMachine, { _tag: 'TouchNote', input: {} })
+        const note = { _id: 'metakit/Redacted' }
+        yield* Journal.append(s, PlainNoteMachine, { _tag: 'SayNote', input: { note } })
         return yield* Journal.verify(s, PlainNoteMachine, {
           budget: { steps: 20, evaluations: 20 },
         })
       }),
     )
     expect(Journal.passed(report)).toBe(true)
-    expect(report.totalSkipped.tainted).toBe(0)
-    expect(report.totalCompared).toBe(1)
+    expect(report.totalSkipped).toEqual({ rejected: 0, redacted: 0, tainted: 0 })
+    expect(report.totalCompared).toBe(2)
   })
 })
 
@@ -718,7 +671,7 @@ describe('L2: Journal.open validates policy & empty segments fail cleanly', () =
     expect(Exit.isFailure(exit)).toBe(true)
   })
 
-  it('fails with JournalStoreError instead of TypeError when a store returns empty segments', async () => {
+  it('refuses an answer with no segments', async () => {
     const s = Journal.stream('empty-segs-l2')
     const emptyStore = Layer.succeed(Journal.JournalStore, {
       create: () => Effect.die('unused'),
@@ -726,25 +679,25 @@ describe('L2: Journal.open validates policy & empty segments fail cleanly', () =
         Effect.succeed({
           stream: s,
           policy: Journal.keepAll,
-          floorRevision: 0,
-          headRevision: 0,
           entriesSinceCompact: 0,
           segments: [],
-          headState: Option.none(),
+          version: '1',
         }),
       commit: () => Effect.die('unused'),
-      truncateBefore: () => Effect.die('unused'),
     })
     const exit = await Effect.runPromiseExit(
       Journal.append(s, SimpleMachine, { _tag: 'Inc', input: {} }).pipe(Effect.provide(emptyStore)),
     )
     expect(Exit.isFailure(exit)).toBe(true)
     if (Exit.isFailure(exit)) {
-      expect(Cause.squash(exit.cause)).toBeInstanceOf(Journal.JournalStoreError)
+      expect(Cause.squash(exit.cause)).toMatchObject({
+        _tag: 'JournalLogError',
+        reason: 'empty',
+      })
     }
   })
 
-  it('Pass 2 M1: Journal.migrate scrubs live Redacted supplied into M2 recorded.start', async () => {
+  it('Pass 2 M1: Journal.migrate writes no secret it was supplied into the new start', async () => {
     const StateV1 = Schema.Struct({ n: Schema.Int })
     const StateV2 = Schema.Struct({
       n: Schema.Int,
@@ -794,13 +747,10 @@ describe('L2: Journal.open validates policy & empty segments fail cleanly', () =
         return { res, snap }
       }),
     )
-    // Live caller receives the unredacted startV2; stored recorded.start and headState are scrubbed,
-    // and client mode is preserved across the scrubbed migration segment.
+    // The caller gets the live state; the log holds the secret's absence, and the mode goes on.
     expect(Redacted.isRedacted(out.res.startV2.token)).toBe(true)
-    expect(out.snap.segments[1]!.recorded.mode).toBe('client')
-    const committed = out.snap.segments[1]!.recorded.start as { readonly token: unknown }
-    expect(Redacted.isRedacted(committed.token)).toBe(false)
-    expect(committed.token).toBeNull()
+    expect(out.snap.segments[1]!.mode).toBe('client')
+    expect(out.snap.segments[1]!.start).toEqual({ n: 1, token: null })
     expect(JSON.stringify(out.snap)).not.toContain('top-secret-migrated')
   })
 })

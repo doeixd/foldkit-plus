@@ -1,543 +1,183 @@
 /**
- * Bounded JSON encoding and decoding for journal envelopes (`metakit-journal@1`)
- * and pending optimistic intent queues.
+ * A journal's log as text (`metakit-journal@2`). A segment is written as it is
+ * held, so writing one or reading one back takes no machine.
  */
-import { Effect, Match, Option, Result, Schema } from 'effect'
-import type { Digest, Hashable } from './hash.js'
-import { decode as decodeHistory } from './historyCodec.js'
-import { encodeValue } from './historyEncode.js'
-import { encodeWriteWire } from './historyEntryEncode.js'
-import { isValidWritePlace } from './historyFlow.js'
-import { getMachineCodecs, validateJsonLimits } from './historySchema.js'
+import { Effect, Option, Result, Schema } from 'effect'
+import { recordedEntryCodec, validateJsonLimits } from './historySchema.js'
+import { HistoryDecodeError, type DecodeOptions } from './historyTypes.js'
+import type { LogData } from './journalData.js'
+import { make as makeRetention, RetentionPolicySchema } from './journalRetention.js'
+import { isCount, placeFailures, restore as restoreSegment } from './journalSegment.js'
 import {
-  HistoryDecodeError,
-  HistoryEncodeError,
-  HistorySchemaError,
-  type AnyMachine,
-  type DecodeOptions,
-  type HistoryMode,
-  type RecordedData,
-  type SentCommand,
-} from './historyTypes.js'
-import { decodeWriteWire } from './historyValueCodec.js'
-import { RetentionPolicySchema, type RetentionPolicy } from './journalRetention.js'
-import {
-  authority,
-  intentIdIssue,
   stream,
-  type AuthorityId,
-  type SegmentBoundary,
+  validateIdentifier,
+  type JournalLog,
+  type JournalSegment,
   type StreamId,
-  type StreamSnapshot,
 } from './journalTypes.js'
-import { isClientArm } from './machineTypes.js'
-import { schemaFingerprint } from './schemaInterface.js'
 import { isPlainRecord, ObservedWrite } from './transitionObserveSchema.js'
 
-/** Wire format identifier for MetaKit journal envelopes. */
-export const JOURNAL_FORMAT = 'metakit-journal@1' as const
+/** Wire format identifier for MetaKit journals. */
+export const JOURNAL_FORMAT = 'metakit-journal@2' as const
 
-/** One unbranded decoded segment inside a `DecodedJournalEnvelope`. */
-export interface DecodedJournalSegment<M extends AnyMachine = AnyMachine> {
-  readonly index: number
-  readonly baseRevision: number
-  readonly endRevision: number
-  readonly boundary: SegmentBoundary
-  readonly recorded: RecordedData<M>
-}
+const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 
-/** Unbranded journal envelope decoded from JSON bytes. Accepted by `verifyDecoded`, refused by `replay`. */
-export interface DecodedJournalEnvelope<M extends AnyMachine = AnyMachine> {
-  readonly format: typeof JOURNAL_FORMAT
-  readonly stream: StreamId
-  readonly policy: RetentionPolicy
-  readonly floorRevision: number
-  readonly headRevision: number
-  readonly entriesSinceCompact: number
-  readonly segments: ReadonlyArray<DecodedJournalSegment<M>>
-}
+const PinSchema = Schema.Option(Schema.String)
 
-/** Pending intent shape for wire serialization. */
-export interface PendingIntentWire<M extends AnyMachine> {
-  readonly id: string
-  readonly command: SentCommand<M>
-}
-
-const BoundaryWireSchema = Schema.Union([
-  Schema.TaggedStruct('Initial', {}),
-  Schema.TaggedStruct('Checkpoint', {}),
-  Schema.TaggedStruct('Migration', {
-    migration: Schema.Option(Schema.String),
-    fromStateSchema: Schema.String,
-    toStateSchema: Schema.String,
-  }),
-  Schema.TaggedStruct('Installed', {
-    authority: Schema.String,
-    writes: Schema.Array(ObservedWrite),
-  }),
-]).pipe(Schema.toTaggedUnion('_tag'))
-
-const SegmentWireSchema = Schema.Struct({
-  index: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
-  baseRevision: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
-  endRevision: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
-  boundary: BoundaryWireSchema,
-  recorded: Schema.Unknown,
-})
-
-const EnvelopeWireSchema = Schema.Struct({
-  format: Schema.Literal(JOURNAL_FORMAT),
-  stream: Schema.String,
-  policy: RetentionPolicySchema,
-  floorRevision: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
-  headRevision: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
-  entriesSinceCompact: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
-  segments: Schema.Array(SegmentWireSchema),
-})
-
-const PendingItemWireSchema = Schema.Struct({
-  id: Schema.String,
-  command: Schema.Struct({
-    _tag: Schema.Literal('Sent'),
-    arm: Schema.String,
-    input: Schema.Unknown,
-    supplied: Schema.Record(Schema.String, Schema.Unknown),
-  }),
-})
-
-const PendingListWireSchema = Schema.Array(PendingItemWireSchema)
-
-const indexMachinesBySchema = (
-  machines: AnyMachine | ReadonlyArray<AnyMachine>,
-): Effect.Effect<ReadonlyMap<string, AnyMachine>, HistoryEncodeError> =>
-  Effect.gen(function* () {
-    const list = Array.isArray(machines) ? machines : [machines]
-    const bySchema = new Map<string, AnyMachine>()
-    for (const m of list) {
-      const fp = yield* schemaFingerprint(m.stateSchema).pipe(
-        Effect.mapError(err => new HistoryEncodeError({ phase: 'hash', detail: String(err) })),
-      )
-      bySchema.set(fp, m)
-    }
-    return bySchema
-  })
-
-const encodeBoundaryWire = (
-  stateAst: import('effect').SchemaAST.AST,
-  boundary: SegmentBoundary,
-): Hashable =>
-  Match.valueTags(boundary, {
-    Initial: () => ({ _tag: 'Initial' }),
-    Checkpoint: () => ({ _tag: 'Checkpoint' }),
-    Migration: b => ({
-      _tag: 'Migration',
-      migration: Option.match(b.migration, {
-        onNone: () => ({ _tag: 'None' }),
-        onSome: value => ({ _tag: 'Some', value }),
-      }),
-      fromStateSchema: b.fromStateSchema,
-      toStateSchema: b.toStateSchema,
+const SegmentSchema = Schema.Struct({
+  index: Count,
+  baseRevision: Count,
+  boundary: Schema.Union([
+    Schema.TaggedStruct('Initial', {}),
+    Schema.TaggedStruct('Checkpoint', {}),
+    Schema.TaggedStruct('Migration', {
+      migration: Schema.Option(Schema.String),
+      fromStateSchema: Schema.String,
+      toStateSchema: Schema.String,
     }),
-    Installed: b => ({
-      _tag: 'Installed',
-      authority: b.authority.name,
-      writes: b.writes.map(w => encodeWriteWire(stateAst, w)),
+    Schema.TaggedStruct('Installed', {
+      authority: Schema.String,
+      writes: Schema.Array(ObservedWrite),
     }),
-  })
+  ]).pipe(Schema.toTaggedUnion('_tag')),
+  previous: Schema.Option(Schema.String),
+  mode: Schema.Literals(['host', 'client']),
+  pins: Schema.Struct({
+    stateSchema: Schema.String,
+    arms: Schema.Record(Schema.String, PinSchema),
+    foreign: Schema.Record(Schema.String, PinSchema),
+  }),
+  start: Schema.Unknown,
+  entries: Schema.Array(Schema.Unknown),
+})
 
-/**
- * Encode a `StreamSnapshot` into a `metakit-journal@1` JSON string.
- * Accepts a single machine or an array of machines for multi-version migrated streams.
- */
-export const encodeEnvelope = <M extends AnyMachine>(
-  machines: M | ReadonlyArray<AnyMachine>,
-  snapshot: StreamSnapshot,
-  options?: { readonly space?: number },
-): Effect.Effect<string, HistoryEncodeError | HistorySchemaError> =>
-  Effect.gen(function* () {
-    const bySchema = yield* indexMachinesBySchema(machines)
-    const encodedSegments: Array<Hashable> = []
-    for (let i = 0; i < snapshot.segments.length; i++) {
-      const seg = snapshot.segments[i]!
-      const machine = bySchema.get(seg.recorded.pins.stateSchema)
-      if (machine === undefined) {
-        return yield* new HistoryEncodeError({
-          phase: 'schema',
-          entry: i,
-          detail: `no machine provided for segment ${seg.index} stateSchema pin`,
-        })
-      }
-      const recordedWire = yield* encodeValue(machine, seg.recorded)
-      encodedSegments.push({
-        index: seg.index,
-        baseRevision: seg.baseRevision,
-        endRevision: seg.endRevision,
-        boundary: encodeBoundaryWire(machine.stateSchema.ast, seg.boundary),
-        recorded: recordedWire,
-      })
-    }
-    const policyWire = Schema.encodeSync(Schema.toCodecJson(RetentionPolicySchema))(
-      snapshot.policy,
-    ) as Hashable
-    const wire = {
+const segmentCodec = /* @__PURE__ */ Schema.toCodecJson(SegmentSchema)
+
+const policyCodec = /* @__PURE__ */ Schema.toCodecJson(RetentionPolicySchema)
+
+const envelopeCodec = /* @__PURE__ */ Schema.toCodecJson(
+  Schema.Struct({
+    format: Schema.Literal(JOURNAL_FORMAT),
+    stream: Schema.String,
+    policy: RetentionPolicySchema,
+    entriesSinceCompact: Count,
+    segments: Schema.Array(Schema.Unknown),
+  }),
+)
+
+const refuse = (phase: HistoryDecodeError['phase'], detail: string) =>
+  new HistoryDecodeError({ phase, detail })
+
+/** The text of a stream's log. The version a store gave it is the store's own and is not in it. */
+export const encode = (log: JournalLog, options?: { readonly space?: number }): string =>
+  JSON.stringify(
+    {
       format: JOURNAL_FORMAT,
-      stream: snapshot.stream.name,
-      policy: policyWire,
-      floorRevision: snapshot.floorRevision,
-      headRevision: snapshot.headRevision,
-      entriesSinceCompact: snapshot.entriesSinceCompact,
-      segments: encodedSegments,
-    }
-    return JSON.stringify(wire, undefined, options?.space)
+      stream: log.stream.name,
+      policy: Schema.encodeSync(policyCodec)(log.policy),
+      entriesSinceCompact: log.entriesSinceCompact,
+      segments: log.segments,
+    },
+    undefined,
+    options?.space,
+  )
+
+const strict = { onExcessProperty: 'error' } as const
+
+const storedWriteCodec = /* @__PURE__ */ Schema.toCodecJson(ObservedWrite)
+
+/** Whether `write`, encoded, is one `restore` reads back: an observed write's own fields and no other. */
+export const isStoredWrite = (write: LogData): boolean =>
+  Result.isSuccess(Schema.decodeUnknownResult(storedWriteCodec)(write, strict))
+
+/** What a constructor that throws gives, as a `Result`. */
+const asked = <A>(read: () => A, label: string): Result.Result<A, HistoryDecodeError> =>
+  Result.try({
+    try: read,
+    catch: error =>
+      refuse('schema', `${label}: ${error instanceof Error ? error.message : String(error)}`),
   })
 
-const parseIdentifier = <T>(
-  ctor: (name: string) => T,
-  name: string,
-  detailPrefix: string,
-): Result.Result<T, HistoryDecodeError> => {
-  try {
-    return Result.succeed(ctor(name))
-  } catch (err) {
-    return Result.fail(
-      new HistoryDecodeError({
-        phase: 'schema',
-        detail: `${detailPrefix}: ${err instanceof Error ? err.message : String(err)}`,
-      }),
+/** `raw`, parsed JSON, as segment `at` of a log: its shape is checked and its values stay as they are written. */
+const segmentOf = (
+  raw: unknown,
+  at: number,
+  previous: Option.Option<JournalSegment>,
+): Effect.Effect<JournalSegment, HistoryDecodeError> =>
+  Effect.gen(function* () {
+    const shaped = yield* Schema.decodeUnknownEffect(segmentCodec)(raw, strict).pipe(
+      Effect.mapError(() => refuse('schema', `segment ${at} does not match schema`)),
     )
-  }
-}
+    for (let i = 0; i < shaped.entries.length; i++) {
+      yield* Schema.decodeUnknownEffect(recordedEntryCodec)(shaped.entries[i], strict).pipe(
+        Effect.mapError(() => refuse('schema', `segment ${at}: entry ${i} does not match schema`)),
+      )
+    }
+    if (shaped.boundary._tag === 'Installed') {
+      const { authority } = shaped.boundary
+      yield* Effect.fromResult(
+        asked(() => validateIdentifier('authority', authority), `segment ${at}: invalid authority`),
+      )
+    }
+    // cast: the codecs above hold `raw` to a segment's shape
+    const segment = yield* Effect.fromResult(
+      Result.mapError(restoreSegment(raw as JournalSegment), failure =>
+        refuse('schema', `segment ${at}: ${failure.what} at ${failure.at.join('.')}`),
+      ),
+    )
+    const misplaced = placeFailures(segment, previous)
+    return misplaced.length === 0
+      ? segment
+      : yield* refuse('schema', `segment ${at} is out of place (${misplaced.join(', ')})`)
+  })
 
 /**
- * Decode a `metakit-journal@1` JSON string into an unbranded `DecodedJournalEnvelope`.
- * Enforces `maxBytes`/`maxDepth`, `onExcessProperty: 'error'`, identifier validation,
- * `Installed` write-place validation, and all structural revision invariants.
+ * Read back the log `Journal.encode` wrote, within `limits`. It checks the
+ * log's structure and takes its word for the rest, so it is for the
+ * application's own store: text from anyone else goes to
+ * `Journal.verifyDecoded`.
  */
-export const decodeEnvelope = <M extends AnyMachine>(
-  machines: M | ReadonlyArray<AnyMachine>,
-  json: string,
-  options: DecodeOptions,
-): Effect.Effect<DecodedJournalEnvelope<M>, HistoryDecodeError | HistorySchemaError> =>
+export const restore = (
+  text: string,
+  limits: DecodeOptions,
+): Effect.Effect<JournalLog, HistoryDecodeError> =>
   Effect.gen(function* () {
-    yield* Effect.fromResult(validateJsonLimits(json, options))
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(json)
-    } catch {
-      return yield* new HistoryDecodeError({ phase: 'json', detail: 'invalid JSON syntax' })
-    }
-    if (!isPlainRecord(parsed) || typeof parsed.format !== 'string') {
-      return yield* new HistoryDecodeError({
-        phase: 'format',
-        detail: 'journal envelope must be a JSON object with a string "format" field',
-      })
+    yield* Effect.fromResult(validateJsonLimits(text, limits))
+    const parsed: unknown = yield* Effect.try({
+      try: () => JSON.parse(text) as unknown,
+      catch: () => refuse('json', 'invalid JSON syntax'),
+    })
+    if (typeof parsed !== 'object' || parsed === null || !isPlainRecord(parsed)) {
+      return yield* refuse('format', 'a journal is a JSON object')
     }
     if (parsed.format !== JOURNAL_FORMAT) {
-      return yield* new HistoryDecodeError({
-        phase: 'format',
-        detail: `unsupported journal format "${parsed.format}"; expected "${JOURNAL_FORMAT}"`,
-      })
+      const given = typeof parsed.format === 'string' ? `"${parsed.format}"` : 'none'
+      return yield* refuse('format', `journal format ${given}; expected "${JOURNAL_FORMAT}"`)
     }
-
-    const envelopeJson = Schema.toCodecJson(EnvelopeWireSchema)
-    const wire = yield* Schema.decodeUnknownEffect(envelopeJson)(parsed, {
-      onExcessProperty: 'error',
-    }).pipe(
-      Effect.mapError(
-        () => new HistoryDecodeError({ phase: 'schema', detail: 'envelope does not match schema' }),
-      ),
+    const envelope = yield* Schema.decodeUnknownEffect(envelopeCodec)(parsed, strict).pipe(
+      Effect.mapError(() => refuse('schema', 'journal does not match schema')),
     )
-
-    const streamId = yield* Effect.fromResult(
-      parseIdentifier(stream, wire.stream, 'invalid stream'),
+    const named: StreamId = yield* Effect.fromResult(
+      asked(() => stream(envelope.stream), 'invalid stream'),
     )
-    if (!Number.isSafeInteger(wire.entriesSinceCompact) || wire.entriesSinceCompact < 0) {
-      return yield* new HistoryDecodeError({
-        phase: 'schema',
-        detail: 'entriesSinceCompact must be a non-negative safe integer',
-      })
-    }
-    if (wire.segments.length === 0) {
-      return yield* new HistoryDecodeError({
-        phase: 'schema',
-        detail: 'journal envelope must contain at least one segment',
-      })
-    }
-
-    const bySchema = yield* indexMachinesBySchema(machines).pipe(
-      Effect.mapError(err => new HistoryDecodeError({ phase: 'schema', detail: err.detail })),
+    const policy = yield* Effect.fromResult(
+      asked(() => makeRetention(envelope.policy), 'invalid policy'),
     )
-
-    const segments: Array<DecodedJournalSegment<M>> = []
-    for (let i = 0; i < wire.segments.length; i++) {
-      const seg = wire.segments[i]!
-      if (
-        !isPlainRecord(seg.recorded) ||
-        !isPlainRecord(seg.recorded.pins) ||
-        typeof seg.recorded.pins.stateSchema !== 'string'
-      ) {
-        return yield* new HistoryDecodeError({
-          phase: 'schema',
-          detail: `segment ${seg.index}: missing pins.stateSchema`,
-        })
-      }
-      const machine = bySchema.get(seg.recorded.pins.stateSchema)
-      if (machine === undefined) {
-        return yield* new HistoryDecodeError({
-          phase: 'schema',
-          detail: `segment ${seg.index}: no machine matches stateSchema pin`,
-        })
-      }
-
-      const decodedHist = yield* decodeHistory(machine, JSON.stringify(seg.recorded), options)
-      if (decodedHist._tag !== 'Recorded') {
-        return yield* new HistoryDecodeError({
-          phase: 'schema',
-          detail: `segment ${seg.index}: recorded payload must be a Recorded history`,
-        })
-      }
-
-      const stateAst = machine.stateSchema.ast
-      const boundary: SegmentBoundary = yield* Match.valueTags(seg.boundary, {
-        Initial: () => Effect.succeed<SegmentBoundary>({ _tag: 'Initial' }),
-        Checkpoint: () => Effect.succeed<SegmentBoundary>({ _tag: 'Checkpoint' }),
-        Migration: b =>
-          Effect.succeed<SegmentBoundary>({
-            _tag: 'Migration',
-            migration: Option.map(b.migration, v => v as Digest<'machine-migration'>),
-            fromStateSchema: b.fromStateSchema as Digest<'schema'>,
-            toStateSchema: b.toStateSchema as Digest<'schema'>,
-          }),
-        Installed: b =>
-          Effect.gen(function* () {
-            const authId: AuthorityId = yield* Effect.fromResult(
-              parseIdentifier(authority, b.authority, `segment ${seg.index}: invalid authority`),
-            )
-            const writes = []
-            for (const w of b.writes) {
-              if (!isValidWritePlace(stateAst, w)) {
-                return yield* new HistoryDecodeError({
-                  phase: 'write-place',
-                  detail: `segment ${seg.index}: installed write place "${w.path.join('.')}" is invalid`,
-                })
-              }
-              writes.push(yield* Effect.fromResult(decodeWriteWire(stateAst, w)))
-            }
-            return { _tag: 'Installed', authority: authId, writes } as SegmentBoundary
-          }),
-      })
-
-      if (seg.endRevision !== seg.baseRevision + decodedHist.entries.length) {
-        return yield* new HistoryDecodeError({
-          phase: 'schema',
-          detail: `segment ${seg.index}: endRevision does not match baseRevision + entries.length`,
-        })
-      }
-      if (i === 0) {
-        const initErr = Match.valueTags(boundary, {
-          Initial: () => {
-            if (seg.index !== 0) return 'initial segment must start at index 0'
-            if (seg.baseRevision !== 0) return 'initial segment must start at baseRevision 0'
-            return undefined
-          },
-          Migration: b =>
-            b.toStateSchema !== decodedHist.pins.stateSchema
-              ? `segment ${seg.index}: migration toStateSchema does not match segment stateSchema pin`
-              : undefined,
-          Checkpoint: () => undefined,
-          Installed: () => undefined,
-        })
-        if (initErr !== undefined) {
-          return yield* new HistoryDecodeError({ phase: 'schema', detail: initErr })
-        }
-      } else {
-        const prev = segments[i - 1]!
-        if (seg.index !== prev.index + 1) {
-          return yield* new HistoryDecodeError({
-            phase: 'schema',
-            detail: `segment index discontinuity at ${seg.index}; expected ${prev.index + 1}`,
-          })
-        }
-        if (
-          boundary._tag === 'Migration' &&
-          (boundary.fromStateSchema !== prev.recorded.pins.stateSchema ||
-            boundary.toStateSchema !== decodedHist.pins.stateSchema)
-        ) {
-          return yield* new HistoryDecodeError({
-            phase: 'schema',
-            detail: `segment ${seg.index}: migration stateSchema pins do not match adjacent segments`,
-          })
-        }
-        const expectedBase = Match.valueTags(boundary, {
-          Initial: () => -1,
-          Checkpoint: () => prev.endRevision,
-          Installed: () => prev.endRevision + 1,
-          Migration: () => prev.endRevision + 1,
-        })
-        if (seg.baseRevision !== expectedBase) {
-          return yield* new HistoryDecodeError({
-            phase: 'schema',
-            detail: `segment ${seg.index}: baseRevision ${seg.baseRevision} does not match expected ${expectedBase}`,
-          })
-        }
-      }
-
-      segments.push({
-        index: seg.index,
-        baseRevision: seg.baseRevision,
-        endRevision: seg.endRevision,
-        boundary,
-        recorded: decodedHist as RecordedData<M>,
-      })
+    if (!isCount(envelope.entriesSinceCompact)) {
+      return yield* refuse('schema', 'entriesSinceCompact must be a safe integer')
     }
-
-    if (wire.floorRevision !== segments[0]!.baseRevision) {
-      return yield* new HistoryDecodeError({
-        phase: 'schema',
-        detail: 'floorRevision does not match segments[0].baseRevision',
-      })
+    if (envelope.segments.length === 0) {
+      return yield* refuse('schema', 'a journal holds at least one segment')
     }
-    if (wire.headRevision !== segments[segments.length - 1]!.endRevision) {
-      return yield* new HistoryDecodeError({
-        phase: 'schema',
-        detail: 'headRevision does not match segments[last].endRevision',
-      })
+    const segments: Array<JournalSegment> = []
+    for (let at = 0; at < envelope.segments.length; at++) {
+      const previous = Option.fromUndefinedOr(segments[at - 1])
+      segments.push(yield* segmentOf(envelope.segments[at], at, previous))
     }
-
     return Object.freeze({
-      format: JOURNAL_FORMAT,
-      stream: streamId,
-      policy: wire.policy,
-      floorRevision: wire.floorRevision,
-      headRevision: wire.headRevision,
-      entriesSinceCompact: wire.entriesSinceCompact,
+      stream: named,
+      policy,
       segments: Object.freeze(segments),
+      entriesSinceCompact: envelope.entriesSinceCompact,
     })
-  })
-
-/** Encode a pending optimistic intent queue to JSON using per-arm redacting codecs. */
-export const encodePending = <M extends AnyMachine>(
-  machine: M,
-  pending: ReadonlyArray<PendingIntentWire<M>>,
-  options?: { readonly space?: number },
-): Effect.Effect<string, HistoryEncodeError | HistorySchemaError> =>
-  Effect.gen(function* () {
-    const codecs = yield* Effect.fromResult(getMachineCodecs(machine))
-    const encoded: Array<Hashable> = []
-    for (let i = 0; i < pending.length; i++) {
-      const item = pending[i]!
-      const ac = yield* Effect.fromResult(codecs.armCodec(item.command.arm))
-      try {
-        encoded.push({
-          id: item.id,
-          command: {
-            _tag: 'Sent',
-            arm: item.command.arm,
-            input: Schema.encodeSync(ac.input)(item.command.input) as Hashable,
-            supplied: Schema.encodeSync(ac.supplied)(item.command.supplied) as Hashable,
-          },
-        })
-      } catch {
-        return yield* new HistoryEncodeError({
-          phase: 'schema',
-          entry: i,
-          detail: 'pending command does not match arm schema',
-        })
-      }
-    }
-    return JSON.stringify(encoded, undefined, options?.space)
-  })
-
-/** Decode a pending optimistic intent queue from JSON with bounded limits and unique non-empty ids. */
-export const decodePending = <M extends AnyMachine>(
-  machine: M,
-  json: string,
-  options: DecodeOptions & { readonly mode?: HistoryMode },
-): Effect.Effect<ReadonlyArray<PendingIntentWire<M>>, HistoryDecodeError | HistorySchemaError> =>
-  Effect.gen(function* () {
-    yield* Effect.fromResult(validateJsonLimits(json, options))
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(json)
-    } catch {
-      return yield* new HistoryDecodeError({ phase: 'json', detail: 'invalid JSON syntax' })
-    }
-    const listJson = Schema.toCodecJson(PendingListWireSchema)
-    const wire = yield* Schema.decodeUnknownEffect(listJson)(parsed, {
-      onExcessProperty: 'error',
-    }).pipe(
-      Effect.mapError(
-        () =>
-          new HistoryDecodeError({
-            phase: 'schema',
-            detail: 'pending queue does not match schema',
-          }),
-      ),
-    )
-
-    const codecs = yield* Effect.fromResult(getMachineCodecs(machine))
-    const seenIds = new Set<string>()
-    const mode = options.mode ?? 'host'
-    const out: Array<PendingIntentWire<M>> = []
-
-    for (let i = 0; i < wire.length; i++) {
-      const item = wire[i]!
-      const idIssue = intentIdIssue(item.id)
-      if (idIssue !== undefined) {
-        return yield* new HistoryDecodeError({
-          phase: 'schema',
-          detail: `pending item ${i}: ${idIssue}`,
-        })
-      }
-      if (seenIds.has(item.id)) {
-        return yield* new HistoryDecodeError({
-          phase: 'schema',
-          detail: `pending item ${i}: duplicate id "${item.id}"`,
-        })
-      }
-      seenIds.add(item.id)
-
-      const { arm } = item.command
-      if (!Object.hasOwn(machine.transitions, arm)) {
-        return yield* new HistoryDecodeError({
-          phase: 'schema',
-          detail: `pending item ${i}: unknown arm "${arm}"`,
-        })
-      }
-      if (mode === 'client' && !isClientArm(machine.transitions[arm])) {
-        return yield* new HistoryDecodeError({
-          phase: 'schema',
-          detail: `pending item ${i}: client mode cannot send non-client arm "${arm}"`,
-        })
-      }
-
-      const ac = yield* Effect.fromResult(codecs.armCodec(arm))
-      const input = yield* Schema.decodeUnknownEffect(ac.input)(item.command.input, {
-        onExcessProperty: 'error',
-      }).pipe(
-        Effect.mapError(
-          () =>
-            new HistoryDecodeError({
-              phase: 'schema',
-              detail: `pending item ${i} input does not match schema`,
-            }),
-        ),
-      )
-      const supplied = yield* Schema.decodeUnknownEffect(ac.supplied)(item.command.supplied, {
-        onExcessProperty: 'error',
-      }).pipe(
-        Effect.mapError(
-          () =>
-            new HistoryDecodeError({
-              phase: 'schema',
-              detail: `pending item ${i} supplied does not match schema`,
-            }),
-        ),
-      )
-      out.push({
-        id: item.id,
-        command: { _tag: 'Sent', arm, input, supplied } as SentCommand<M>,
-      })
-    }
-    return out
   })

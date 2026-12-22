@@ -1,24 +1,19 @@
 /**
- * Evaluator-free redaction marker normalization for cold-page journal replay.
+ * Takes the secrets out of a live value: each `Redacted` the Schema declares
+ * becomes the absent form its place has (`Option.none()`, `null`, or no key).
+ * Where the secrets are is worked out once per Schema.
  *
- * Compiles a pre-computed `RedactedPlan` once per Schema AST so replay replaces
- * `{ _id: 'metakit/Redacted' }` wire markers with Schema-valid absent values
- * (`Option.none()`, `null`, or omitted optional keys) without importing any
- * expression evaluator, transition step, or history module.
+ * Only a live `Redacted` is one. A record shaped as the marker a stored secret
+ * leaves is data here: decoding a stored value already gives its absent form.
  */
-import { Match, Option, Redacted, SchemaAST } from 'effect'
-import type { Schema } from 'effect'
+import { Match, Option, Redacted, Result, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
 import { optionInner } from './absenceShape.js'
-import { plainOption } from './plainOption.js'
 import { readerOf } from './loweredTable.js'
-import { isRedactedMarker, REDACTED_ID } from './redactedMarker.js'
-import { readHeld } from './nodeText.js'
+import { sameLive } from './journalSame.js'
 import { keyedListOf } from './pathSchemaLists.js'
+import { checkOfType, holdsOnlyDeclared } from './wholeCheck.js'
 import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
-
-/** Wire marker written in place of any `Schema.Redacted` value. */
-export const WIRE_REDACTED_ID = REDACTED_ID
 
 const defineProp = Reflect.defineProperty
 
@@ -56,15 +51,14 @@ const flatUnion = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
   return out
 }
 
-/** Discriminant check for one union variant holding redacted places. */
-export interface RedactedUnionMember {
-  readonly literals: ReadonlyArray<readonly [string, string | number | boolean | bigint]>
-  readonly required: ReadonlyArray<string>
-  readonly plan: RedactedPlan
+/** One member of a union that holds a secret in some member; no plan where this one holds none. */
+interface UnionMember {
+  readonly ast: SchemaAST.AST
+  readonly plan: Option.Option<RedactedPlan>
 }
 
-/** Pre-computed tree of redacted positions for evaluator-free replay normalization. */
-export type RedactedPlan =
+/** Where a Schema's secrets are. */
+type RedactedPlan =
   | { readonly _tag: 'OptionRedacted' }
   | { readonly _tag: 'NullOrRedacted' }
   | { readonly _tag: 'OmitRedacted' }
@@ -88,7 +82,7 @@ export type RedactedPlan =
       readonly key?: RedactedPlan | undefined
       readonly value?: RedactedPlan | undefined
     }
-  | { readonly _tag: 'Union'; readonly members: ReadonlyArray<RedactedUnionMember> }
+  | { readonly _tag: 'Union'; readonly members: ReadonlyArray<UnionMember> }
   | { readonly _tag: 'Lazy'; readonly get: () => Option.Option<RedactedPlan> }
 
 // state: derived redaction plans cached per Schema AST so repeated calls walk each Schema once.
@@ -106,16 +100,6 @@ const isRecordLike = (value: unknown): value is Readonly<Record<string, unknown>
   !Array.isArray(value) &&
   !(value instanceof Map) &&
   !(value instanceof Set)
-
-const isRedactedValue = (value: unknown): boolean =>
-  Redacted.isRedacted(value) || isRedactedMarker(value)
-
-/** What a cold page's plain `Some` holds, in the one form `plainOption` knows (own keys `_tag` and `value`, no more). */
-const plainSomeHeld = (value: unknown): Option.Option<unknown> => {
-  const read = plainOption(value)
-  if (read?.read === 'some') return Option.some(read.held)
-  return Option.none()
-}
 
 const isRedactedAst = (ast: SchemaAST.AST): boolean => Option.isSome(redactedInner(ast))
 
@@ -143,30 +127,6 @@ const unwrapSuspend = (
   return { ast: SchemaAST.toType(current), seen: passed, cyclic: false }
 }
 
-const extractObjectMatcher = (
-  rawAst: SchemaAST.AST,
-  seen: Passed | undefined,
-): {
-  readonly literals: ReadonlyArray<readonly [string, string | number | boolean | bigint]>
-  readonly required: ReadonlyArray<string>
-} => {
-  const unwrapped = unwrapSuspend(rawAst, seen)
-  const cls = classFields(unwrapped.ast)
-  const target = Option.isSome(cls) ? unwrapSuspend(cls.value, unwrapped.seen).ast : unwrapped.ast
-  if (!SchemaAST.isObjects(target)) return { literals: [], required: [] }
-  const literals: Array<readonly [string, string | number | boolean | bigint]> = []
-  const required: Array<string> = []
-  for (const prop of target.propertySignatures) {
-    if (typeof prop.name !== 'string') continue
-    if (!absenceOf(prop.type).forms.omitted) required.push(prop.name)
-    const propType = unwrapSuspend(prop.type, unwrapped.seen).ast
-    if (SchemaAST.isLiteral(propType)) {
-      literals.push([prop.name, propType.literal])
-    }
-  }
-  return { literals, required }
-}
-
 interface CompileSlot {
   plan: Option.Option<RedactedPlan>
   referenced: boolean
@@ -191,7 +151,8 @@ const hasConcreteRedaction = (plan: RedactedPlan, visited: Set<RedactedPlan>): b
     Map: ({ key, value }) =>
       (key !== undefined && hasConcreteRedaction(key, visited)) ||
       (value !== undefined && hasConcreteRedaction(value, visited)),
-    Union: ({ members }) => members.some(m => hasConcreteRedaction(m.plan, visited)),
+    Union: ({ members }) =>
+      members.some(({ plan }) => Option.exists(plan, held => hasConcreteRedaction(held, visited))),
     Lazy: ({ get }) =>
       Option.match(get(), {
         onNone: () => false,
@@ -334,15 +295,13 @@ const compileAst = (
   if (SchemaAST.isUnion(ast)) {
     const present = flatUnion(ast).filter(m => !SchemaAST.isNull(m) && !SchemaAST.isUndefined(m))
     if (present.length === 1) return compileAst(present[0]!, seen, active)
-    const members: Array<RedactedUnionMember> = []
-    for (const member of present) {
-      const sub = compileAst(member, seen, active)
-      if (Option.isNone(sub)) continue
-      const { literals, required } = extractObjectMatcher(member, seen)
-      members.push({ literals, required, plan: sub.value })
-    }
-    if (members.length === 0) return Option.none()
-    return Option.some({ _tag: 'Union', members })
+    const members = present.map(member => ({
+      ast: member,
+      plan: compileAst(member, seen, active),
+    }))
+    return members.some(({ plan }) => Option.isSome(plan))
+      ? Option.some({ _tag: 'Union', members })
+      : Option.none()
   }
 
   return Option.none()
@@ -356,21 +315,15 @@ const cachedPlanOfAst = (ast: SchemaAST.AST): Option.Option<RedactedPlan> => {
   return built
 }
 
-/** Compile a `RedactedPlan` once from `stateSchema` (cached per AST). */
-export const redactedPlanOf = (schema: Schema.Top): Option.Option<RedactedPlan> =>
-  cachedPlanOfAst(schema.ast)
+/** Two members of a union take one value and leave different things of it. */
+class Ambiguous {
+  readonly _tag = 'Ambiguous'
+}
 
-const matchesUnionMember = (value: unknown, member: RedactedUnionMember): boolean => {
-  if (member.literals.length === 0 && member.required.length === 0) return true
-  if (!isRecordLike(value)) return false
-  for (const [key, lit] of member.literals) {
-    // A literal field may be left out where the member does not require it, which `required` answers.
-    if (Object.hasOwn(value, key) && value[key] !== lit) return false
-  }
-  for (const key of member.required) {
-    if (!Object.hasOwn(value, key)) return false
-  }
-  return true
+const admits = (ast: SchemaAST.AST, value: unknown): boolean => {
+  const type = SchemaAST.toType(ast)
+  const checked = checkOfType(type, value)
+  return Result.isSuccess(checked) && holdsOnlyDeclared(type, checked.success)
 }
 
 const normalizeRecordFields = (
@@ -387,7 +340,7 @@ const normalizeRecordFields = (
     const val = value[key]
     const fieldPlan = Object.hasOwn(fields, key) ? fields[key] : rest
     if (fieldPlan !== undefined) {
-      if (fieldPlan._tag === 'OmitRedacted' && isRedactedValue(val)) {
+      if (fieldPlan._tag === 'OmitRedacted' && Redacted.isRedacted(val)) {
         changed = true
         continue
       }
@@ -416,35 +369,14 @@ const normalizeArray = (
 
 const normalizeValue = (value: unknown, plan: RedactedPlan): unknown =>
   Match.valueTags(plan, {
-    OptionRedacted: () => {
-      if (isRedactedValue(value)) return Option.none()
-      if (Option.isOption(value)) {
-        return Option.isSome(value) && isRedactedValue(value.value) ? Option.none() : value
-      }
-      const plainHeld = plainSomeHeld(value)
-      if (Option.isSome(plainHeld)) {
-        return isRedactedValue(plainHeld.value) ? Option.none() : value
-      }
-      if (typeof value === 'object' && value !== null && !(value instanceof Set)) {
-        const held = readHeld(value)
-        if (held !== value && isRedactedValue(held)) return Option.none()
-      }
-      return value
-    },
-    NullOrRedacted: () => (isRedactedValue(value) ? null : value),
-    OmitRedacted: () => (isRedactedValue(value) ? undefined : value),
+    OptionRedacted: () =>
+      Option.isOption(value) && Option.exists(value, Redacted.isRedacted) ? Option.none() : value,
+    NullOrRedacted: () => (Redacted.isRedacted(value) ? null : value),
+    OmitRedacted: () => (Redacted.isRedacted(value) ? undefined : value),
     Option: ({ inner }) => {
-      if (Option.isOption(value)) {
-        if (Option.isNone(value)) return value
-        const next = normalizeValue(value.value, inner)
-        return Object.is(next, value.value) ? value : Option.some(next)
-      }
-      const plainHeld = plainSomeHeld(value)
-      if (Option.isSome(plainHeld)) {
-        const next = normalizeValue(plainHeld.value, inner)
-        return Object.is(next, plainHeld.value) ? value : { _tag: 'Some', value: next }
-      }
-      return value
+      if (!Option.isOption(value) || Option.isNone(value)) return value
+      const next = normalizeValue(value.value, inner)
+      return Object.is(next, value.value) ? value : Option.some(next)
     },
     Object: ({ fields, rest, preserveProto }) => {
       if (preserveProto === true) {
@@ -490,12 +422,18 @@ const normalizeValue = (value: unknown, plan: RedactedPlan): unknown =>
       return changed ? new Map(entries) : value
     },
     Union: ({ members }) => {
-      // More than one member may match, so each takes out the secrets it names: stopping at the first would leave another's.
-      let current = value
-      for (const member of members) {
-        if (matchesUnionMember(current, member)) current = normalizeValue(current, member.plan)
-      }
-      return current
+      // The members the Schema's own check takes the value under, and what is left of it in each.
+      const read = members
+        .filter(({ ast }) => admits(ast, value))
+        .map(({ plan }) =>
+          Option.match(plan, {
+            onNone: () => value,
+            onSome: held => normalizeValue(value, held),
+          }),
+        )
+      if (read.length === 0 && value !== null && value !== undefined) throw new Ambiguous()
+      if (read.slice(1).some(other => !sameLive(read[0], other))) throw new Ambiguous()
+      return read.length === 0 ? value : read[0]
     },
     Lazy: ({ get }) =>
       Option.match(get(), {
@@ -504,13 +442,19 @@ const normalizeValue = (value: unknown, plan: RedactedPlan): unknown =>
       }),
   })
 
-/** Normalize redacted markers in `value` using a pre-computed `RedactedPlan`. */
-export const normalizeRedactedByPlan = <S>(value: S, plan: Option.Option<RedactedPlan>): S => {
-  if (Option.isNone(plan)) return value
-  // cast: replacing wire markers with Schema-valid absent forms preserves `S`
-  return normalizeValue(value, plan.value) as S
+/**
+ * `value`, a live value of `ast`'s type, with every secret in it absent and
+ * nothing else changed; the value itself where it holds none. It fails where
+ * two members of a union take the value and do not agree on what is secret.
+ */
+export const withoutSecrets = <S>(value: S, ast: SchemaAST.AST): Result.Result<S, Ambiguous> => {
+  const plan = cachedPlanOfAst(ast)
+  if (Option.isNone(plan)) return Result.succeed(value)
+  try {
+    // cast: an absent form is one the secret's own place admits
+    return Result.succeed(normalizeValue(value, plan.value) as S)
+  } catch (error) {
+    if (error instanceof Ambiguous) return Result.fail(error)
+    throw error
+  }
 }
-
-/** Normalize redacted markers in `value` directly from a `SchemaAST.AST` (plan cached per AST). */
-export const normalizeRedactedMarkers = <S>(value: S, ast: SchemaAST.AST): S =>
-  normalizeRedactedByPlan(value, cachedPlanOfAst(ast))

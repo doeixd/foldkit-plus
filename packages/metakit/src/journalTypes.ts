@@ -5,13 +5,11 @@
  * Pure value module: imports only types from reader modules so value-side code
  * pulls in zero evaluators, codecs, or store implementations.
  */
-import { Data } from 'effect'
-import type { Option } from 'effect'
-import type { Digest } from './hash.js'
-import type { AnyMachine, Recorded } from './historyTypes.js'
+import { Data, Match, Option } from 'effect'
+import type { HistoryMode } from './historyTypes.js'
 import type { SegmentWire } from './historyWire.js'
+import type { LogData } from './journalData.js'
 import type { RetentionPolicy } from './journalRetention.js'
-import type { ObservedWrite } from './transitionObserveSchema.js'
 
 const MAX_IDENTIFIER_LENGTH = 128
 
@@ -59,6 +57,14 @@ export const validateIdentifier = (kind: 'stream' | 'authority', name: string): 
   }
 }
 
+/** `value`, where it is a number; the caller's value is in no message, since it may be a secret. */
+export const numberOf = <A extends number | undefined>(label: string, value: A): A => {
+  if (value !== undefined && typeof value !== 'number') {
+    throw new Error(`[metakit/journal] ${label} must be a number`)
+  }
+  return value
+}
+
 /** Validate a pending intent identifier; returns an error reason or `undefined` when valid. */
 export const intentIdIssue = (id: unknown): string | undefined => {
   if (typeof id !== 'string' || id.length === 0) return 'id must be a non-empty string'
@@ -98,75 +104,103 @@ export const authority = (name: string): AuthorityId => {
   return Object.freeze({ name }) as AuthorityId
 }
 
+/** An optional text as a log holds it. */
+export type LogOption =
+  | { readonly _tag: 'None' }
+  | { readonly _tag: 'Some'; readonly value: string }
+
 /** How a segment began relative to the previous segment in the stream. */
 export type SegmentBoundary =
   | { readonly _tag: 'Initial' }
   | { readonly _tag: 'Checkpoint' }
   | {
       readonly _tag: 'Migration'
-      readonly migration: Option.Option<Digest<'machine-migration'>>
-      readonly fromStateSchema: Digest<'schema'>
-      readonly toStateSchema: Digest<'schema'>
+      /** The migration's hash; none where it holds code no hash covers. */
+      readonly migration: LogOption
+      readonly fromStateSchema: string
+      readonly toStateSchema: string
     }
   | {
       readonly _tag: 'Installed'
-      readonly authority: AuthorityId
-      /** Sanitized observed writes (no live `Redacted` values). */
-      readonly writes: ReadonlyArray<ObservedWrite>
+      readonly authority: string
+      /** The writes as `metakit/history@1` encodes them, a marker in place of each secret. */
+      readonly writes: ReadonlyArray<LogData>
     }
 
-/** One immutable segment in a journal stream. */
-export interface JournalSegment<M extends AnyMachine = AnyMachine> {
-  /** Monotonic 0-based segment index within the stream. */
+/** The hashes of the definitions that ran a segment's entries; none where a definition has no hash. */
+export interface SegmentPins {
+  readonly stateSchema: string
+  readonly arms: Readonly<Record<string, LogOption>>
+  readonly foreign: Readonly<Record<string, LogOption>>
+}
+
+/** One entry of a segment, its values encoded as `metakit/history@1` encodes them. */
+export interface SegmentEntry {
+  readonly command:
+    | {
+        readonly _tag: 'Sent'
+        readonly arm: string
+        readonly input: LogData
+        readonly supplied: LogData
+      }
+    | { readonly _tag: 'Rejected'; readonly arm: LogOption }
+  readonly outcome:
+    | {
+        readonly _tag: 'Admitted'
+        readonly writes: ReadonlyArray<LogData>
+        readonly emitted: ReadonlyArray<LogData>
+      }
+    | { readonly _tag: 'Refused'; readonly why: LogData }
+}
+
+/**
+ * One segment of a stream: frozen JSON data, the same in memory as in a
+ * store's text. Only `Journal`'s operations and `Journal.restore` make one
+ * the journal reads.
+ */
+export interface JournalSegment {
+  /** Its place among the stream's segments, from 0. */
   readonly index: number
-  /** Stream revision at `recorded.start`. */
+  /** The stream's revision at `start`. */
   readonly baseRevision: number
-  /** Stream revision after the last entry (`baseRevision + recorded.entries.length`). */
-  readonly endRevision: number
   /** How this segment opened. */
   readonly boundary: SegmentBoundary
-  /** Canonical recorded history segment. */
-  readonly recorded: Recorded<M>
+  /** The hash of the whole segment before it. */
+  readonly previous: LogOption
+  readonly mode: HistoryMode
+  readonly pins: SegmentPins
+  /** The state it starts from, encoded, with every secret absent. */
+  readonly start: LogData
+  readonly entries: ReadonlyArray<SegmentEntry>
 }
 
-/** Snapshot of a stream's retained metadata, segments, and optional cached head state. */
-export interface StreamSnapshot {
+/** A stream's log: what `Journal.encode` writes and `Journal.restore` reads back. */
+export interface JournalLog {
   readonly stream: StreamId
   readonly policy: RetentionPolicy
-  /** Earliest revision still reachable from `segments[0]`. */
-  readonly floorRevision: number
-  /** Latest committed revision (`segments[last].endRevision`). */
-  readonly headRevision: number
-  /** Total entries appended since last compaction. */
-  readonly entriesSinceCompact: number
-  /** Ordered, immutable retained segments. */
+  /** The retained segments in order, at least one. */
   readonly segments: ReadonlyArray<JournalSegment>
-  /** Cached Schema-valid state at `headRevision` (`None` when loaded cold). */
-  readonly headState: Option.Option<unknown>
+  /** Entries appended since the last compaction that dropped something. */
+  readonly entriesSinceCompact: number
 }
 
-/** Atomic update applied by `JournalStoreService.commit`. */
-export type CommitUpdate =
-  | {
-      readonly _tag: 'ExtendHead'
-      readonly segment: JournalSegment
-      readonly headState: unknown
-      readonly appendedEntries: number
-    }
-  | {
-      /** Atomic append plus auto-checkpoint in one concurrency-checked commit. */
-      readonly _tag: 'ExtendAndCheckpoint'
-      readonly headSegment: JournalSegment
-      readonly checkpointSegment: JournalSegment
-      readonly headState: unknown
-      readonly appendedEntries: number
-    }
-  | {
-      readonly _tag: 'PushSegment'
-      readonly segment: JournalSegment
-      readonly headState: unknown
-      readonly appendedEntries: number
-    }
+/** A log as a store holds it. */
+export interface StreamSnapshot extends JournalLog {
+  /** The store's own text for this state of the stream: every change gives one never used before for it. */
+  readonly version: string
+}
+
+/** One change to a stream, applied whole or not at all. */
+export interface JournalCommit {
+  /** The last segment, longer. */
+  readonly extended: Option.Option<JournalSegment>
+  /** Segments that follow it. */
+  readonly opened: ReadonlyArray<JournalSegment>
+  /** The index of the first segment to keep. */
+  readonly dropBefore: Option.Option<number>
+  /** The new count. */
+  readonly entriesSinceCompact: number
+}
 
 /** Keyed row selector captured along a `Machine.each` placement chain. */
 export interface EachRouteKey {
@@ -196,14 +230,103 @@ export class JournalNotFoundError extends Data.TaggedError('JournalNotFoundError
   }
 }
 
-/** Error raised on optimistic concurrency conflict or duplicate stream creation. */
+/** What a change to a stream found otherwise than it expected. */
+export type ConflictCondition =
+  /** The stream is there already. */
+  | { readonly _tag: 'Exists' }
+  /** The caller's `expectedRevision` is not the head's. */
+  | { readonly _tag: 'Revision'; readonly expected: number; readonly actual: number }
+  /** The stream changed after it was read. */
+  | { readonly _tag: 'Version' }
+
+/** Error raised when a stream is not as the operation, or its caller, expected it. */
 export class JournalConflictError extends Data.TaggedError('JournalConflictError')<{
   readonly stream: string
-  readonly expectedRevision: number
-  readonly actualRevision: number
+  readonly condition: ConflictCondition
 }> {
   override get message(): string {
-    return `[metakit/journal] conflict on "${this.stream}": expected revision ${this.expectedRevision}, actual ${this.actualRevision}`
+    const what = Match.valueTags(this.condition, {
+      Exists: () => 'the stream exists',
+      Revision: ({ expected, actual }) => `expected revision ${expected}, actual ${actual}`,
+      Version: () => 'the stream changed after it was read',
+    })
+    return `[metakit/journal] conflict on "${this.stream}": ${what}`
+  }
+}
+
+/** Why a log a store gave cannot be read. */
+export type JournalLogReason =
+  | 'empty'
+  | 'wrong-stream'
+  /** A segment this process neither made nor restored. */
+  | 'not-owned'
+  /** A segment's index, revision or link, or the count of entries, does not follow. */
+  | 'discontinuous'
+  /** Its state Schema is another one, with no migration between. */
+  | 'schema-changed'
+  | 'invalid-policy'
+  /** The store gave no text as the version. */
+  | 'no-version'
+
+/** Error raised when a store's answer is not a log the journal can read. */
+export class JournalLogError extends Data.TaggedError('JournalLogError')<{
+  readonly stream: string
+  readonly segmentIndex: number
+  readonly reason: JournalLogReason
+}> {
+  override get message(): string {
+    return `[metakit/journal] log of "${this.stream}" at segment ${this.segmentIndex}: ${this.reason}`
+  }
+}
+
+/** Error raised when a segment's stored start and writes do not give a state. */
+export class JournalFoldError extends Data.TaggedError('JournalFoldError')<{
+  readonly segmentIndex: number
+  /** The entry that failed; none where the start did. */
+  readonly entry: Option.Option<number>
+  readonly reason: 'start-refused' | 'invalid-write' | 'write-failed' | 'invalid-state'
+  readonly at: ReadonlyArray<string>
+}> {
+  override get message(): string {
+    const entry = Option.match(this.entry, { onNone: () => 'start', onSome: at => `entry ${at}` })
+    const where = this.at.length === 0 ? 'root' : this.at.join('.')
+    return `[metakit/journal] segment ${this.segmentIndex}, ${entry}: ${this.reason} at ${where}`
+  }
+}
+
+/** What disagrees between a segment's content and the one before it. */
+export type BoundaryFailure =
+  /** It names another segment, or another content, as the one before it. */
+  | { readonly _tag: 'PreviousHashMismatch'; readonly segmentIndex: number }
+  | {
+      readonly _tag: 'CheckpointStateMismatch'
+      readonly segmentIndex: number
+      readonly places: ReadonlyArray<ReadonlyArray<string>>
+    }
+  | {
+      readonly _tag: 'InstallMismatch'
+      readonly segmentIndex: number
+      readonly reason: 'invalid-write' | 'write-failed' | 'invalid-state' | 'state-mismatch'
+      readonly at: ReadonlyArray<string>
+    }
+  /** The two states cannot be encoded, so nothing says they are one. */
+  | { readonly _tag: 'Incomparable'; readonly segmentIndex: number }
+
+/** Why a compaction would destroy evidence it could not check. */
+export type ContinuityReason =
+  | BoundaryFailure
+  | { readonly _tag: 'NotFolded'; readonly error: JournalFoldError }
+  /** `compact` was not given the state Schema this segment's pins name. */
+  | { readonly _tag: 'SchemaMissing'; readonly stateSchema: string }
+
+/** Error raised by a compaction that would drop a segment the kept log does not agree with. Nothing is dropped. */
+export class JournalContinuityError extends Data.TaggedError('JournalContinuityError')<{
+  readonly stream: string
+  readonly segmentIndex: number
+  readonly reason: ContinuityReason
+}> {
+  override get message(): string {
+    return `[metakit/journal] "${this.stream}" keeps every segment: ${this.reason._tag} at segment ${this.segmentIndex}`
   }
 }
 
@@ -242,7 +365,13 @@ export class JournalInvalidStartError extends Data.TaggedError('JournalInvalidSt
 /** Error raised when `Journal.install` cannot validate or apply external writes. */
 export class JournalInstallError extends Data.TaggedError('JournalInstallError')<{
   readonly stream: string
-  readonly reason: 'invalid-write-place' | 'write-failed' | 'invalid-state'
+  /** `invalid-write`: a write with a field that is not an observed write's, which a log cannot hold. */
+  readonly reason:
+    | 'invalid-write-place'
+    | 'invalid-write'
+    | 'write-failed'
+    | 'invalid-state'
+    | 'state-mismatch'
   readonly at: ReadonlyArray<string>
 }> {
   override get message(): string {

@@ -1,27 +1,14 @@
 /** `pnpm mutate packages/metakit/test/journal-redact-union.mutations.ts`. */
 const tests = ['packages/metakit/test/journal-redact-union.test.ts']
-const file = '../src/journalRedactNormalize.ts'
 
 export default [
   {
-    name: 'a member whose optional literal is left out does not match',
+    name: 'a union’s value is read by its first member alone',
     edits: [
       {
-        file,
-        find: 'if (Object.hasOwn(value, key) && value[key] !== lit) return false',
-        replace: 'if (!Object.hasOwn(value, key) || value[key] !== lit) return false',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'only the first member that matches takes its secrets out',
-    edits: [
-      {
-        file,
-        find: 'if (matchesUnionMember(current, member)) current = normalizeValue(current, member.plan)',
-        replace:
-          'if (matchesUnionMember(current, member)) return normalizeValue(current, member.plan)',
+        file: '../src/journalRedactNormalize.ts',
+        find: '        .filter(({ ast }) => admits(ast, value))\n',
+        replace: '        .slice(0, 1)\n',
       },
     ],
     tests,

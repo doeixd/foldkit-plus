@@ -177,18 +177,6 @@ export default [
     ],
     tests,
   },
-  {
-    name: 'the journal recognises a plain Some by its own rule again, extra keys admitted (#903)',
-    edits: [
-      {
-        file: '../src/journalRedactNormalize.ts',
-        find: "  if (read?.read === 'some') return Option.some(read.held)",
-        replace:
-          "  if (read?.read === 'some') return Option.some(read.held)\n  if (isPlainRecord(value) && value._tag === 'Some' && Object.hasOwn(value, 'value')) return Option.some(value.value)",
-      },
-    ],
-    tests: ['packages/metakit/test/journal-core.test.ts'],
-  },
   ...raised.map(({ name, target, pairs }) => ({
     name,
     edits: [{ file: './absence-boundary.test.ts', find, replace: restoring(target, pairs) }],

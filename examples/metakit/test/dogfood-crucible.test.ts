@@ -1078,10 +1078,7 @@ describe('W11 Build 12 — Soundness & Cross-Feature Interaction Crucible', () =
         { expectedRevision: 0, supplied: { requestTenant: 'ten_alpha' } },
       )
       const cp = yield* Journal.checkpoint(stream, EscrowLedgerMachineV1)
-      const replayed = yield* Journal.replay(stream, {
-        plan: undefined,
-        redactedPlan: Journal.redactedPlanOf(EscrowLedgerV1),
-      })
+      const replayed = yield* Journal.replay(stream, { schema: EscrowLedgerV1 })
       const verified = yield* Journal.verify(stream, EscrowLedgerMachineV1, {
         runner: History.runner,
         budget: { steps: 50, evaluations: 500 },

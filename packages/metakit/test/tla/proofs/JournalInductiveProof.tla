@@ -1,104 +1,132 @@
 ---- MODULE JournalInductiveProof ----
 EXTENDS Naturals, TLAPS
 
-\* Unbounded deductive proof over `rev \in Nat` separating Journal.verify
-\* (admission + replay equality) from recovery across all four head kinds:
-\* 0 = cold, 1 = matching, 2 = validWrong, 3 = malformed.
+\* Unbounded deductive proof, over any log and any number of commits, of what
+\* `JournalLifecycle.tla` checks to a bound:
+\* - what a process remembers of the last segment is what the segment gives,
+\*   though the store may put another segment in its place;
+\* - no commit goes through against a version that has moved;
+\* - no compaction drops what does not agree with what it keeps.
+\* `log` is the state the log gives. `agrees` is whether its segments follow
+\* from each other, which the environment alone can make false.
 
 VARIABLES
-  rev,
-  logState,
-  headKind,
-  headVal,
-  verifyAcceptedBad
+  log,
+  known,
+  remembered,
+  version,
+  held,
+  agrees,
+  movedCommit,
+  droppedBad
 
-vars == <<rev, logState, headKind, headVal, verifyAcceptedBad>>
+vars == <<log, known, remembered, version, held, agrees, movedCommit, droppedBad>>
 
 Init ==
-  /\ rev = 0
-  /\ logState = 0
-  /\ headKind = 0
-  /\ headVal = 0
-  /\ verifyAcceptedBad = FALSE
+  /\ log = 0
+  /\ known = FALSE
+  /\ remembered = 0
+  /\ version = 0
+  /\ held = 0
+  /\ agrees = TRUE
+  /\ movedCommit = FALSE
+  /\ droppedBad = FALSE
 
-AppendAdmitted ==
-  /\ headKind \in {0, 1}
-  /\ rev' = rev + 1
-  /\ logState' = logState + 1
-  /\ headKind' = 1
-  /\ headVal' = logState + 1
-  /\ UNCHANGED verifyAcceptedBad
+Append ==
+  /\ log' = log + 1
+  /\ known' = TRUE
+  /\ remembered' = log + 1
+  /\ version' = version + 1
+  /\ UNCHANGED <<held, agrees, movedCommit, droppedBad>>
 
-DropCache ==
-  /\ headKind' = 0
-  /\ headVal' = 0
-  /\ UNCHANGED <<rev, logState, verifyAcceptedBad>>
+\* The first use of a segment nothing is known of folds it.
+Fold ==
+  /\ known = FALSE
+  /\ known' = TRUE
+  /\ remembered' = log
+  /\ UNCHANGED <<log, version, held, agrees, movedCommit, droppedBad>>
 
-TamperMalformed ==
-  /\ headKind' = 3
-  /\ headVal' = logState + 1
-  /\ UNCHANGED <<rev, logState, verifyAcceptedBad>>
+Restart ==
+  /\ known' = FALSE
+  /\ UNCHANGED <<log, remembered, version, held, agrees, movedCommit, droppedBad>>
 
-TamperValidWrong ==
-  /\ headKind' = 2
-  /\ headVal' = logState + 1
-  /\ UNCHANGED <<rev, logState, verifyAcceptedBad>>
+\* Another segment is another object, of which nothing is known.
+Replace ==
+  /\ \E n \in Nat : log' = n
+  /\ known' = FALSE
+  /\ agrees' \in BOOLEAN
+  /\ UNCHANGED <<remembered, version, held, movedCommit, droppedBad>>
 
-Recover ==
-  /\ headKind = 0
-  /\ headKind' = 1
-  /\ headVal' = logState
-  /\ UNCHANGED <<rev, logState, verifyAcceptedBad>>
+Hold ==
+  /\ held' = version
+  /\ UNCHANGED <<log, known, remembered, version, agrees, movedCommit, droppedBad>>
 
-Verify ==
-  /\ IF headKind = 0 \/ (headKind \in {1, 2} /\ headVal = logState)
-     THEN verifyAcceptedBad' = (verifyAcceptedBad \/ headKind \in {2, 3})
-     ELSE UNCHANGED verifyAcceptedBad
-  /\ UNCHANGED <<rev, logState, headKind, headVal>>
+AppendHeld ==
+  /\ held = version
+  /\ log' = log + 1
+  /\ known' = TRUE
+  /\ remembered' = log + 1
+  /\ version' = version + 1
+  /\ movedCommit' = (movedCommit \/ held # version)
+  /\ UNCHANGED <<held, agrees, droppedBad>>
+
+Compact ==
+  /\ agrees = TRUE
+  /\ version' = version + 1
+  /\ droppedBad' = (droppedBad \/ agrees = FALSE)
+  /\ UNCHANGED <<log, known, remembered, held, agrees, movedCommit>>
 
 Next ==
-  \/ AppendAdmitted
-  \/ DropCache
-  \/ TamperMalformed
-  \/ TamperValidWrong
-  \/ Recover
-  \/ Verify
+  \/ Append
+  \/ Fold
+  \/ Restart
+  \/ Replace
+  \/ Hold
+  \/ AppendHeld
+  \/ Compact
 
 Spec == Init /\ [][Next]_vars
 
 InductiveInv ==
-  /\ rev \in Nat
-  /\ logState \in Nat
-  /\ headKind \in {0, 1, 2, 3}
-  /\ headVal \in Nat
-  /\ (headKind = 1) => (headVal = logState)
-  /\ (headKind = 2) => (headVal # logState)
-  /\ verifyAcceptedBad = FALSE
+  /\ log \in Nat
+  /\ known \in BOOLEAN
+  /\ remembered \in Nat
+  /\ version \in Nat
+  /\ held \in Nat
+  /\ agrees \in BOOLEAN
+  /\ (known = TRUE) => (remembered = log)
+  /\ movedCommit = FALSE
+  /\ droppedBad = FALSE
 
-VerifySound == ~verifyAcceptedBad
+JournalSound ==
+  /\ (known = TRUE) => (remembered = log)
+  /\ movedCommit = FALSE
+  /\ droppedBad = FALSE
 
-THEOREM Spec => []VerifySound
+THEOREM Spec => []JournalSound
 <1>1. Init => InductiveInv
   BY DEF Init, InductiveInv
 <1>2. InductiveInv /\ [Next]_vars => InductiveInv'
-  <2>1. CASE AppendAdmitted
-    BY <2>1 DEF AppendAdmitted, InductiveInv
-  <2>2. CASE DropCache
-    BY <2>2 DEF DropCache, InductiveInv
-  <2>3. CASE TamperMalformed
-    BY <2>3 DEF TamperMalformed, InductiveInv
-  <2>4. CASE TamperValidWrong
-    BY <2>4 DEF TamperValidWrong, InductiveInv
-  <2>5. CASE Recover
-    BY <2>5 DEF Recover, InductiveInv
-  <2>6. CASE Verify
-    BY <2>6 DEF Verify, InductiveInv
-  <2>7. CASE UNCHANGED vars
-    BY <2>7 DEF vars, InductiveInv
-  <2>8. QED
-    BY <2>1, <2>2, <2>3, <2>4, <2>5, <2>6, <2>7 DEF Next
-<1>3. InductiveInv => VerifySound
-  BY DEF InductiveInv, VerifySound
+  <2>1. CASE Append
+    BY <2>1 DEF Append, InductiveInv
+  <2>2. CASE Fold
+    BY <2>2 DEF Fold, InductiveInv
+  <2>3. CASE Restart
+    BY <2>3 DEF Restart, InductiveInv
+  <2>4. CASE Replace
+    BY <2>4 DEF Replace, InductiveInv
+  <2>5. CASE Hold
+    BY <2>5 DEF Hold, InductiveInv
+  <2>6. CASE AppendHeld
+    BY <2>6 DEF AppendHeld, InductiveInv
+  <2>7. CASE Compact
+    BY <2>7 DEF Compact, InductiveInv
+  <2>8. CASE UNCHANGED vars
+    BY <2>8 DEF vars, InductiveInv
+  <2>9. QED
+    BY <2>1, <2>2, <2>3, <2>4, <2>5, <2>6, <2>7, <2>8 DEF Next
+<1>3. InductiveInv => JournalSound
+  BY DEF InductiveInv, JournalSound
 <1>4. QED
   BY <1>1, <1>2, <1>3, PTL DEF Spec
 ====

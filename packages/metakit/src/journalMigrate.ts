@@ -1,26 +1,98 @@
 /**
- * Cross-version journal migration (`Journal.migrate`) and multi-version replay
- * (`Journal.replayAcross`).
+ * Cross-version journal migration (`Journal.migrate`), and the check that the
+ * migrations at hand give the starts the log holds (`Journal.replayAcross`).
  */
-import { Effect, Match, Option, Result } from 'effect'
+import { Effect, Option, Result, SchemaAST } from 'effect'
 import type { Digest } from './hash.js'
-import { crossSegment, replaySegment, upcastCommand } from './historyMigrate.js'
-import { finish, recording } from './historyRecord.js'
-import { isBrandedHistory, ReplayError, type AnyMachine, type SentCommand } from './historyTypes.js'
-import { normalizeRedactedMarkers } from './journalRedactNormalize.js'
-import { JournalStore } from './journalStore.js'
-import { JournalStoreError, type JournalSegment, type StreamId } from './journalTypes.js'
-import { run as runMigration } from './migrationRun.js'
-import type { MachineMigration, MigrationRefused } from './migrationTypes.js'
+import { CrossSegmentError, upcastCommand } from './historyMigrate.js'
+import { findNonIdentityRedactedRead } from './historyRedactedMarkers.js'
+import { getMachineCodecs } from './historySchema.js'
+import {
+  HistoryEncodeError,
+  type AnyMachine,
+  type HistorySchemaError,
+  type SentCommand,
+} from './historyTypes.js'
+import { startOf, type StateSchema } from './journalFold.js'
+import { headOf, samePersisted, schemaHash, settledState, writeStart } from './journalHead.js'
+import { followed, openLog, readHead } from './journalOps.js'
+import { compareHash, pinnedAs, pinsOf, type ForeignIds, type PinAnswer } from './journalPins.js'
+import { fromLog, inLog, readSegments } from './journalSegment.js'
+import {
+  JournalFoldError,
+  JournalLogError,
+  type JournalLog,
+  type StreamId,
+} from './journalTypes.js'
+import { machineMigrationHashes } from './migrationHash.js'
+import { foreignOf, run as runMigration, type MigrationRunOptions } from './migrationRun.js'
+import { MigrationRefused, MigrationWhy, type MachineMigration } from './migrationTypes.js'
 import type { ForeignImplementations } from './ops/eval.js'
-import { applyObserved } from './transitionObserve.js'
+import { ownDataOption } from './readerOptions.js'
+import { collectRedactedPaths } from './redactedFlow.js'
 
-type ForeignIds = Readonly<Record<string, Option.Option<string>>>
+/** The migration's own hash; none where it holds code no hash covers. */
+const migrationHash = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
+  mm: MachineMigration<M1, M2, Supplied>,
+): Effect.Effect<Option.Option<Digest<'machine-migration'>>, HistoryEncodeError> =>
+  machineMigrationHashes(mm).pipe(
+    Effect.map(({ executable }) => Option.some(executable)),
+    Effect.catchTag('Unhashable', () => Effect.succeed(Option.none())),
+    Effect.mapError(error => new HistoryEncodeError({ phase: 'hash', detail: String(error) })),
+  )
 
-const finishOpts = (f: ForeignIds | undefined) =>
-  f === undefined ? undefined : { foreignIdentities: f }
+/**
+ * A secret's place the migration reads and does not only copy. It is asked of
+ * the Schemas, never of a state, so a migration is refused or allowed alike
+ * whether or not the secret is there. A guard or an `ensures` that reads one
+ * is refused where the migration is defined.
+ */
+const secretRead = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
+  mm: MachineMigration<M1, M2, Supplied>,
+): Option.Option<ReadonlyArray<string>> => {
+  const { transform } = mm.state
+  const secrets = collectRedactedPaths(SchemaAST.toType(mm.from.stateSchema.ast), ['from'])
+  return findNonIdentityRedactedRead(transform.node, secrets)
+}
 
-/** Migrate a stream's head segment across `mm` and upcast any in-flight commands. */
+// cast: whether a migration takes supplied values is known only when it is run here, and picks the overload
+const runMigrationRaw = runMigration as (
+  ...args: ReadonlyArray<unknown>
+) => Result.Result<unknown, MigrationRefused>
+
+/** What `options` supplies the migration; refused where it cannot be read. */
+const suppliedOf = (options: unknown): Result.Result<unknown, MigrationRefused> => {
+  if (options === undefined) return Result.succeed(undefined)
+  const read = ownDataOption(options, 'supplied')
+  return read.ok
+    ? Result.succeed(read.value)
+    : Result.fail(
+        new MigrationRefused({ why: MigrationWhy.Unreadable({ stage: 'Supplied', at: [] }) }),
+      )
+}
+
+type HeldForeign = { readonly foreign?: ForeignImplementations }
+
+/** The foreign operations of `options`, read once for all that calls them; refused where they cannot be read. */
+const foreignOnce = (
+  options: MigrationRunOptions | undefined,
+): Result.Result<HeldForeign, MigrationRefused> =>
+  Result.map(foreignOf(options), (foreign): HeldForeign =>
+    foreign === undefined ? {} : { foreign },
+  )
+
+/** `mm` run on `state`, which holds no secret. */
+const migrated = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
+  mm: MachineMigration<M1, M2, Supplied>,
+  state: unknown,
+  supplied: unknown,
+  options: unknown,
+): Result.Result<unknown, MigrationRefused> =>
+  Option.isSome(mm.state.suppliedSchema)
+    ? runMigrationRaw(mm.state, state, supplied, options)
+    : runMigrationRaw(mm.state, state, options)
+
+/** Migrate a stream across `mm`: its head's state begins a new segment, and any commands in flight are carried over. */
 export const migrate = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
   stream: StreamId,
   mm: MachineMigration<M1, M2, Supplied>,
@@ -29,142 +101,162 @@ export const migrate = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
     readonly supplied?: Supplied
     readonly foreign?: ForeignImplementations
     readonly foreignIdentities?: ForeignIds
-    readonly migrationDigest?: Digest<'machine-migration'>
     readonly inFlight?: ReadonlyArray<SentCommand<M1>>
   },
 ) =>
   Effect.gen(function* () {
-    const store = yield* JournalStore
-    const snap = yield* store.read(stream)
-    if (snap.segments.length === 0) {
-      return yield* new JournalStoreError({
-        operation: 'read',
-        stream: stream.name,
-        detail: 'stream snapshot contains no segments',
+    yield* Effect.fromResult(getMachineCodecs(mm.to))
+    const { store, log } = yield* openLog(stream, options?.expectedRevision)
+    const { segment: head, state } = yield* readHead(log, mm.from)
+
+    const identities = options?.foreignIdentities
+    const now = yield* pinsOf(mm.from, Object.keys(head.pins.arms), identities)
+    const drifted = pinnedAs(head.pins, now, 'Changed', 'Missing')
+    const names = [...drifted.arms, ...drifted.foreign]
+    if (names.length > 0) {
+      return yield* new CrossSegmentError({
+        reason: 'drifted-pins',
+        detail: `the log does not pin "${names[0]}" as the migration's machine defines it`,
       })
     }
-    const expected = options?.expectedRevision ?? snap.headRevision
-    const head = snap.segments[snap.segments.length - 1]! as JournalSegment<M1>
-    const crossed = yield* crossSegment(mm, head.recorded, {
-      ...(options?.supplied === undefined ? {} : { supplied: options.supplied }),
-      ...(options?.foreign === undefined ? {} : { foreign: options.foreign }),
-      ...finishOpts(options?.foreignIdentities),
+    const read = secretRead(mm)
+    if (Option.isSome(read)) {
+      return yield* new CrossSegmentError({
+        reason: 'redacted-read',
+        detail: `the migration reads the secret at "${read.value.join('.')}", which the log does not hold`,
+      })
+    }
+
+    const supplied = yield* Effect.fromResult(suppliedOf(options))
+    // cast: a machine's state Schema decodes its state
+    const schema = mm.to.stateSchema as StateSchema<unknown>
+    const foreign = yield* Effect.fromResult(foreignOnce(options))
+    const result = yield* Effect.fromResult(migrated(mm, state, supplied, foreign))
+    const start = yield* writeStart(schema, result)
+    const hash = yield* migrationHash(mm)
+    const pins = yield* pinsOf(mm.to, [], identities)
+    const segment = yield* followed(head, schema, start, {
+      boundary: {
+        _tag: 'Migration',
+        migration: inLog(hash),
+        fromStateSchema: head.pins.stateSchema,
+        toStateSchema: pins.stateSchema,
+      },
+      pins,
     })
-    const upcast = (options?.inFlight ?? []).map(cmd =>
-      upcastCommand(mm, crossed.finalStateV1, cmd, {
-        ...(options?.migrationDigest === undefined
-          ? {}
-          : { migrationDigest: options.migrationDigest }),
-        ...(options?.foreign === undefined ? {} : { foreign: options.foreign }),
+    const upcast = (options?.inFlight ?? []).map(command =>
+      upcastCommand(mm, state, command, {
+        ...(Option.isNone(hash) ? {} : { migrationDigest: hash.value }),
+        ...foreign,
       }),
     )
-    const rev = head.endRevision + 1
-    const nextHead = normalizeRedactedMarkers(crossed.segment.start, mm.to.stateSchema.ast)
-    const scrubbedSegment = Object.is(nextHead, crossed.segment.start)
-      ? crossed.segment
-      : yield* finish(
-          yield* Result.match(
-            recording(mm.to, nextHead as never, {
-              mode: crossed.segment.mode,
-              previous: crossed.segment.previous,
-            }),
-            {
-              onFailure: err => Effect.fail(err),
-              onSuccess: rec => Effect.succeed(rec),
-            },
-          ),
-          finishOpts(options?.foreignIdentities),
-        )
-    const segment = {
-      index: head.index + 1,
-      baseRevision: rev,
-      endRevision: rev,
-      boundary: {
-        _tag: 'Migration' as const,
-        migration: Option.fromUndefinedOr(options?.migrationDigest),
-        fromStateSchema: head.recorded.pins.stateSchema,
-        toStateSchema: scrubbedSegment.pins.stateSchema,
-      },
-      recorded: scrubbedSegment,
-    }
-    yield* store.commit(stream, expected, {
-      _tag: 'PushSegment',
-      segment,
-      headState: nextHead,
-      appendedEntries: 0,
+    yield* store.commit(log.stream, log.version, {
+      extended: Option.none(),
+      opened: [segment],
+      dropBefore: Option.none(),
+      entriesSinceCompact: log.entriesSinceCompact,
     })
-    return { segment, finalStateV1: crossed.finalStateV1, startV2: crossed.segment.start, upcast }
+    // cast: a migration's result is of `mm.to`'s own Schema
+    return { segment, finalStateV1: state, startV2: result as MachineState<M2>, upcast }
   })
 
-const runMigrationRaw = runMigration as (
-  ...args: ReadonlyArray<unknown>
-) => Result.Result<unknown, MigrationRefused>
+type MachineState<M extends AnyMachine> = Parameters<typeof readHead<M>>[1]['stateSchema']['Type']
 
-/** Replay a chain of segments spanning one or more `MachineMigration`s. */
+/** How a migration at hand stands to the start the log holds after it. */
+export type Crossing = {
+  readonly segmentIndex: number
+  /**
+   * Whether the migration at hand is the one the log names, by its hash:
+   * `Changed`, another one; `Unknown`, neither has a hash, as with opaque code.
+   */
+  readonly migration: Exclude<PinAnswer, 'Missing'>
+} & (
+  | /** It gives that start now. Only a `Same` migration that calls no foreign operation shows that it is what ran then. */
+    { readonly _tag: 'Agreed' }
+  | { readonly _tag: 'Differs' }
+  /** It refuses the state now (what it was supplied is not at hand, for one), or its answer cannot be compared. */
+  | { readonly _tag: 'Unknown'; readonly refused: Option.Option<MigrationRefused> }
+)
+
+/** Result of `Journal.replayAcross`. */
+export interface AcrossResult {
+  /** The head's state, from the starts the log holds. */
+  readonly state: unknown
+  /** One for each migration in the log, in order. */
+  readonly crossings: ReadonlyArray<Crossing>
+}
+
+/**
+ * Replay a log across the migrations it holds, given in order, running each
+ * again on the state before it, comparing its result with the start the log
+ * holds and its hash with the one the log names. It goes on from the stored start, so a wrong one is reported and not
+ * hidden by what follows. Run it before a compaction that drops the segments
+ * before a migration (`Journal.compact`'s `acceptMigrations`).
+ */
 export const replayAcross = (
-  segments: ReadonlyArray<JournalSegment>,
+  log: JournalLog,
   migrations: ReadonlyArray<MachineMigration<any, any, any>>,
   options?: {
+    /** What each migration was supplied, by its position in `migrations`. */
     readonly supplied?: ReadonlyArray<unknown>
     readonly foreign?: ForeignImplementations
   },
-): Result.Result<unknown, ReplayError | MigrationRefused> => {
-  if (segments.length === 0) return Result.fail(new ReplayError({ reason: 'out-of-range', at: [] }))
-  if (migrations.length === 0)
-    return Result.fail(new ReplayError({ reason: 'invalid-origin', at: [] }))
-  let curM: AnyMachine = migrations[0]!.from
-  let migIdx = 0
-  const first = replaySegment(curM, segments[0]!.recorded)
-  if (Result.isFailure(first)) return first
-  let state: unknown = normalizeRedactedMarkers(first.success, curM.stateSchema.ast)
+): Effect.Effect<
+  AcrossResult,
+  JournalLogError | JournalFoldError | HistorySchemaError | HistoryEncodeError
+> =>
+  Effect.gen(function* () {
+    const crossings: Array<Crossing> = []
+    const foreign = foreignOnce(options)
+    let state: unknown = undefined
+    let previous: Option.Option<JournalLog['segments'][number]> = Option.none()
+    let schema: StateSchema<unknown> | undefined = migrations[0]?.from.stateSchema
+    const refused = (segmentIndex: number, reason: JournalLogError['reason']) =>
+      new JournalLogError({ stream: log.stream.name, segmentIndex, reason })
+    for (const segment of yield* Effect.fromResult(readSegments(log.stream.name, log.segments))) {
+      const segmentIndex = segment.index
+      const refuse = (reason: JournalLogError['reason']) => refused(segmentIndex, reason)
+      const { boundary } = segment
+      if (Option.isSome(previous) && boundary._tag === 'Migration') {
+        const mm = migrations[crossings.length]
+        if (
+          mm === undefined ||
+          (yield* schemaHash(mm.from.stateSchema)) !== boundary.fromStateSchema
+        ) {
+          return yield* refuse('schema-changed')
+        }
+        const supplied = options?.supplied?.[crossings.length]
+        const again = Result.flatMap(foreign, given => migrated(mm, state, supplied, given))
+        schema = mm.to.stateSchema as StateSchema<unknown>
+        const start = yield* startOf(segment, schema)
+        crossings.push({
+          segmentIndex,
+          migration: compareHash(fromLog(boundary.migration), yield* migrationHash(mm)),
+          ...(yield* crossed(schema, again, start)),
+        })
+      }
+      if (schema === undefined || (yield* schemaHash(schema)) !== segment.pins.stateSchema) {
+        return yield* refuse('schema-changed')
+      }
+      state = yield* headOf(segment, schema)
+      previous = Option.some(segment)
+    }
+    return { state, crossings }
+  })
 
-  for (let i = 1; i < segments.length; i++) {
-    const seg = segments[i]!
-    const onNonMig = () => replaySegment(curM, seg.recorded)
-    const stepRes: Result.Result<unknown, ReplayError | MigrationRefused> = Match.valueTags(
-      seg.boundary,
-      {
-        Initial: () => Result.fail(new ReplayError({ reason: 'invalid-origin', at: [] })),
-        Checkpoint: onNonMig,
-        Installed: onNonMig,
-        Migration: () => {
-          if (!isBrandedHistory(seg.recorded)) {
-            return Result.fail(new ReplayError({ reason: 'unbranded', at: [] }))
-          }
-          if (seg.recorded._tag !== 'Recorded') {
-            return Result.fail(new ReplayError({ reason: 'invalid-origin', at: [] }))
-          }
-          const mm = migrations[migIdx]
-          if (mm === undefined)
-            return Result.fail(new ReplayError({ reason: 'invalid-origin', at: [] }))
-          const ro = options?.foreign === undefined ? undefined : { foreign: options.foreign }
-          const sup = options?.supplied?.[migIdx++]
-          const mig = Option.isSome(mm.state.suppliedSchema)
-            ? runMigrationRaw(mm.state, state, sup, ro)
-            : runMigrationRaw(mm.state, state, ro)
-          if (Result.isFailure(mig)) return mig
-          curM = mm.to
-          let next = mig.success
-          for (let j = 0; j < seg.recorded.entries.length; j++) {
-            const e = seg.recorded.entries[j]!
-            if (
-              e.command._tag === 'Rejected' ||
-              e.outcome._tag === 'Refused' ||
-              e.outcome.writes.length === 0
-            )
-              continue
-            try {
-              next = applyObserved(next, e.outcome.writes, { schema: curM.stateSchema })
-            } catch {
-              return Result.fail(new ReplayError({ reason: 'write-failed', entry: j, at: [] }))
-            }
-          }
-          return Result.succeed(next)
-        },
-      },
-    )
-    if (Result.isFailure(stepRes)) return stepRes
-    state = normalizeRedactedMarkers(stepRes.success, curM.stateSchema.ast)
-  }
-  return Result.succeed(state)
-}
+const crossed = (
+  schema: StateSchema<unknown>,
+  again: Result.Result<unknown, MigrationRefused>,
+  start: unknown,
+) =>
+  Effect.gen(function* () {
+    if (Result.isFailure(again)) {
+      return { _tag: 'Unknown' as const, refused: Option.some(again.failure) }
+    }
+    const absent = yield* Effect.option(settledState(schema, again.success))
+    const same = Option.isNone(absent)
+      ? Option.none<boolean>()
+      : yield* samePersisted(schema, absent.value, start)
+    if (Option.isNone(same)) return { _tag: 'Unknown' as const, refused: Option.none() }
+    return { _tag: same.value ? ('Agreed' as const) : ('Differs' as const) }
+  })

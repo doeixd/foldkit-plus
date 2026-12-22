@@ -790,7 +790,7 @@ describe('W11 Cold Build 1 — Shopping Cart', () => {
           streamId,
           CartMachine,
           { _tag: 'AddItem', input: { quantity: 3, unitPriceCents: 2_000 } },
-          { expectedRevision: opened.headRevision },
+          { expectedRevision: Journal.headRevision(opened) },
         )
         const a2 = yield* Journal.append(
           streamId,
@@ -799,10 +799,7 @@ describe('W11 Cold Build 1 — Shopping Cart', () => {
           { expectedRevision: a1.revision },
         )
         const cp = yield* Journal.checkpoint(streamId, CartMachine)
-        const replayed = yield* Journal.replay(streamId, {
-          plan: undefined,
-          redactedPlan: Option.none(),
-        })
+        const replayed = yield* Journal.replay(streamId, { schema: CartMachine.stateSchema })
         const verified = yield* Journal.verify(streamId, CartMachine, { budget })
         return { opened, a1, a2, cp, replayed, verified }
       }).pipe(Effect.provide(storeLayer))

@@ -1,65 +1,88 @@
 /**
- * Journal lifecycle operations: `open`, `append`, `appendRaw`, `install`,
- * `checkpoint`, `compact`, and `routeOf`.
+ * Journal operations: `open`, `append`, `appendRaw`, `install`,
+ * `checkpoint` and `compact`. Each reads the log once, works out its whole
+ * change, and commits it once against the version it read.
  */
-import { Effect, Match, Option, Result, type SchemaAST } from 'effect'
-import { hashAny } from './historyEncode.js'
-import { sanitizeObservedWrites } from './historyEntryEncode.js'
+import { Effect, Option, Result, type Schema } from 'effect'
+import { snapshotPayloadOnce } from './historyBudget.js'
+import { encodeWriteWire, sanitizeObservedWrites } from './historyEntryEncode.js'
 import { isValidWritePlace } from './historyFlow.js'
-import { replaySegment } from './historyMigrate.js'
-import { finish, record, recording, type Recording } from './historyRecord.js'
+import { record, recording } from './historyRecord.js'
 import { getMachineCodecs } from './historySchema.js'
 import {
   HistoryEncodeError,
   HistorySchemaError,
-  ReplayError,
   UnrecordableError,
   type AnyMachine,
   type EmitOfMachine,
   type HistoryMode,
   type MessageOfMachine,
-  type Recorded,
-  type SentCommand,
   type StateOf,
 } from './historyTypes.js'
-import { stopStringPathAtRedacted, type SegmentWire } from './historyWire.js'
-import { normalizeRedactedMarkers } from './journalRedactNormalize.js'
+import type { SegmentWire } from './historyWire.js'
+import { isStoredWrite } from './journalCodec.js'
 import {
-  computeRetentionFloor,
-  keepAll,
+  planCompaction,
+  type Compacted,
+  type CompactError,
+  type CompactOptions,
+} from './journalCompact.js'
+import type { LogData, NotLogData } from './journalData.js'
+import { armsOf, writtenEntry } from './journalEntry.js'
+import { applyStored, type StateSchema } from './journalFold.js'
+import {
+  admit,
+  headOf,
+  lent,
+  placeText,
+  rememberHead,
+  samePersisted,
+  schemaHash,
+  segmentHash,
+  settledState,
+  toLog,
+  writeStart,
+  type WrittenStart,
+} from './journalHead.js'
+import { joinPins, pinsOf, type ForeignIds } from './journalPins.js'
+import {
   make as makeRetention,
   shouldCheckpointOnAppend,
   type CollapseOnExitPredicate,
   type RetentionPolicy,
 } from './journalRetention.js'
-import { JournalStore, type JournalStoreService } from './journalStore.js'
+import { begin, extend, follow, headRevision, isCount, lastSegment } from './journalSegment.js'
+import { applyCommit, JournalStore, readStream } from './journalStore.js'
 import {
   JournalConflictError,
+  JournalFoldError,
   JournalInstallError,
   JournalInvalidStartError,
+  JournalLogError,
   JournalNotFoundError,
   JournalStoreError,
+  authority as authorityOf,
+  numberOf,
+  stream as streamOf,
   type AuthorityId,
-  type EachRouteKey,
+  type JournalCommit,
+  type JournalLog,
   type JournalSegment,
   type SegmentBoundary,
+  type SegmentEntry,
+  type SegmentPins,
   type StreamId,
-  type StructuralRoute,
 } from './journalTypes.js'
-import { placementOf } from './machineTypes.js'
 import type { ForeignImplementations } from './ops/eval.js'
-import { stopSegmentsAtRedacted } from './redactedFlow.js'
-import { rebuilt } from './schemaRebuild.js'
+import { stopStringPathAtRedacted } from './redactedFlow.js'
 import { Segment } from './storedPath.js'
 import { applyObserved, observedPlanOf } from './transitionObserve.js'
-import { isPlainRecord, type ObservedWrite } from './transitionObserveSchema.js'
+import type { ObservedWrite } from './transitionObserveSchema.js'
 import type { Refused, StepResult } from './transitionStep.js'
-import { checkerOf, WholeFailure } from './wholeCheck.js'
-
-type ForeignIds = Readonly<Record<string, Option.Option<string>>>
 
 /** Options for `Journal.append` and `Journal.appendRaw`. */
 export interface AppendOptions<M extends AnyMachine> {
+  /** The head revision the caller read; another one now is a conflict. */
   readonly expectedRevision?: number
   readonly supplied?: unknown
   readonly foreign?: ForeignImplementations
@@ -73,29 +96,25 @@ export interface AppendResult<M extends AnyMachine> {
   readonly state: StateOf<M>
   readonly result: Result.Result<StepResult<StateOf<M>, EmitOfMachine<M>>, Refused>
   readonly checkpointed: boolean
-  readonly compacted: boolean
+  /** The compaction this append attempted (`compactEvery`), and why where it was refused; the entry is kept either way. */
+  readonly compaction: Option.Option<Result.Result<Compacted, CompactError>>
 }
+
+/** What reading a stream's log can fail with. */
+type ReadError = JournalNotFoundError | JournalStoreError | JournalLogError
 
 /** Error union returned by `Journal.append` and `Journal.appendRaw`. */
 export type AppendError =
-  | JournalNotFoundError
+  | ReadError
   | JournalConflictError
-  | JournalStoreError
+  | JournalFoldError
   | HistorySchemaError
   | HistoryEncodeError
   | UnrecordableError
-  | ReplayError
 
-const finishOpts = (f: ForeignIds | undefined) =>
-  f === undefined ? undefined : { foreignIdentities: f }
-
-const toWireSegments = (ast: SchemaAST.AST, f: WholeFailure): ReadonlyArray<SegmentWire> =>
-  WholeFailure.$match(f, {
-    Invalid: ({ at }) => stopSegmentsAtRedacted(ast, at),
-    Unreadable: ({ at }) => stopSegmentsAtRedacted(ast, at),
-    Unavailable: () => [] as ReadonlyArray<Segment>,
-  }).map(seg =>
-    Segment.$match(seg, {
+const wireSegments = (segments: ReadonlyArray<Segment>): ReadonlyArray<SegmentWire> =>
+  segments.map(segment =>
+    Segment.$match(segment, {
       Field: ({ name }) =>
         typeof name === 'symbol'
           ? { _tag: 'SymbolField' as const, key: Symbol.keyFor(name) ?? name.description ?? '' }
@@ -105,106 +124,79 @@ const toWireSegments = (ast: SchemaAST.AST, f: WholeFailure): ReadonlyArray<Segm
     }),
   )
 
-const toStringPath = (ast: SchemaAST.AST, f: WholeFailure) =>
-  toWireSegments(ast, f).map(w =>
-    Match.valueTags(w, {
-      Field: ({ name }) => name,
-      SymbolField: ({ key }) => key,
-      Index: ({ index }) => String(index),
-      Key: ({ key }) => String(key),
-    }),
-  )
-
-const hashRecorded = <M extends AnyMachine>(m: M, rec: Recorded<M>) =>
-  hashAny(m, rec).pipe(
-    Effect.catchTag('Unhashable', err =>
-      Effect.fail(new HistoryEncodeError({ phase: 'hash', detail: err.detail })),
-    ),
-  )
-
-const readHead = <M extends AnyMachine>(s: StreamId, m: M, expectedRev: number | undefined) =>
+/** The stream's log, read once, and the store it came from. */
+export const openLog = (stream: StreamId, revision?: number | undefined) =>
   Effect.gen(function* () {
+    const expectedRevision = numberOf('expectedRevision', revision)
     const store = yield* JournalStore
-    const snap = yield* store.read(s)
-    if (snap.segments.length === 0) {
-      return yield* new JournalStoreError({
-        operation: 'read',
-        stream: s.name,
-        detail: 'stream snapshot contains no segments',
+    const log = yield* readStream(store, stream)
+    const actual = headRevision(log)
+    if (expectedRevision !== undefined && expectedRevision !== actual) {
+      return yield* new JournalConflictError({
+        stream: log.stream.name,
+        condition: { _tag: 'Revision', expected: expectedRevision, actual },
       })
     }
-    const head = snap.segments[snap.segments.length - 1]! as JournalSegment<M>
-    const state = yield* Effect.fromResult(
-      Option.isSome(snap.headState)
-        ? Result.succeed(snap.headState.value as StateOf<M>)
-        : Result.map(replaySegment(m, head.recorded), v =>
-            normalizeRedactedMarkers(v, m.stateSchema.ast),
-          ),
-    )
-    return { store, snap, expected: expectedRev ?? snap.headRevision, head, state }
+    return { store, log }
   })
 
-const pushSeg = <M extends AnyMachine>(
-  store: JournalStoreService,
-  s: StreamId,
-  expected: number,
-  segment: JournalSegment<M>,
-  headState: unknown,
-) => store.commit(s, expected, { _tag: 'PushSegment', segment, headState, appendedEntries: 0 })
+/** The last segment of `log` and its state, where `machine` has the state Schema that segment was written under. */
+export const readHead = <M extends AnyMachine>(log: JournalLog, machine: M) =>
+  Effect.gen(function* () {
+    const segment = lastSegment(log)
+    // cast: a machine's state Schema decodes its state
+    const schema = machine.stateSchema as StateSchema<StateOf<M>>
+    if ((yield* schemaHash(schema)) !== segment.pins.stateSchema) {
+      return yield* new JournalLogError({
+        stream: log.stream.name,
+        segmentIndex: segment.index,
+        reason: 'schema-changed',
+      })
+    }
+    return { segment, schema, state: yield* headOf(segment, schema) }
+  })
 
-const cutEmpty = <M extends AnyMachine>(
-  m: M,
-  prev: JournalSegment<M>,
-  start: StateOf<M>,
-  revOffset: number,
-  boundary: SegmentBoundary,
-  foreignIds: ForeignIds | undefined,
+/** A segment the module that makes them made of data already held. */
+export const made = (
+  segment: Result.Result<JournalSegment, NotLogData>,
+): Effect.Effect<JournalSegment, UnrecordableError> =>
+  Effect.fromResult(
+    Result.mapError(segment, ({ at }) => new UnrecordableError({ reason: 'unencodable', at })),
+  )
+
+/** The segment that follows `previous`, starting from `start`. */
+export const followed = <S>(
+  previous: JournalSegment,
+  schema: StateSchema<S>,
+  start: WrittenStart<S>,
+  parts: {
+    readonly boundary: SegmentBoundary
+    readonly pins: SegmentPins
+    readonly entries?: ReadonlyArray<SegmentEntry>
+  },
 ) =>
   Effect.gen(function* () {
-    const prevHash = yield* hashRecorded(m, prev.recorded)
-    const rec = yield* Effect.fromResult(
-      recording(m, start, { mode: prev.recorded.mode, previous: Option.some(prevHash) }),
+    const segment = yield* made(
+      follow(previous, yield* segmentHash(previous), {
+        boundary: parts.boundary,
+        pins: parts.pins,
+        start: start.data,
+        entries: parts.entries ?? [],
+      }),
     )
-    const recorded = yield* finish(rec, finishOpts(foreignIds))
-    const rev = prev.endRevision + revOffset
-    return { index: prev.index + 1, baseRevision: rev, endRevision: rev, boundary, recorded }
+    if (segment.entries.length === 0) rememberHead(segment, schema, start.state)
+    return segment
   })
 
-/** Walk `placementOf` recursively from outermost parent to innermost child. */
-export const routeOf = <M extends AnyMachine>(
-  machine: M,
-  command: SentCommand<M>,
-): StructuralRoute => {
-  const states: Array<string> = []
-  const placementPath: Array<string> = []
-  const eachKeys: Array<EachRouteKey> = []
-  let childTag: Option.Option<string> = Option.none()
-  let curM: AnyMachine = machine
-  let curTag: string = command.arm
-  let curIn: unknown = command.input
+const checkpointBoundary: SegmentBoundary = { _tag: 'Checkpoint' }
 
-  while (Object.hasOwn(curM.transitions, curTag)) {
-    const placeOpt = placementOf(curM.transitions[curTag])
-    if (Option.isNone(placeOpt)) break
-    const p = placeOpt.value
-    if (Option.isSome(p.state)) states.push(p.state.value)
-    placementPath.push(...p.at)
-    childTag = Option.some(p.tag)
-    if (p.each && Option.isSome(p.key) && isPlainRecord(curIn)) {
-      const k = p.key.value
-      if (Object.hasOwn(curIn, k)) {
-        eachKeys.push({ field: k, value: curIn[k] })
-        if (Object.keys(curIn).length === 2 && Object.hasOwn(curIn, 'input')) curIn = curIn.input
-      }
-    }
-    curM = p.machine
-    curTag = p.tag
-  }
+const noPins = ({ stateSchema }: SegmentPins): SegmentPins => ({
+  stateSchema,
+  arms: {},
+  foreign: {},
+})
 
-  return { arm: command.arm, states, placementPath, childTag, eachKeys }
-}
-
-/** Open a new journal stream, validating schema and `start`. */
+/** Open a new journal stream from `start`. */
 export const open = <M extends AnyMachine>(
   stream: StreamId,
   machine: M,
@@ -216,137 +208,169 @@ export const open = <M extends AnyMachine>(
   },
 ) =>
   Effect.gen(function* () {
-    const policy = options?.policy === undefined ? keepAll : makeRetention(options.policy)
-    const safeStart = normalizeRedactedMarkers(start, machine.stateSchema.ast)
-    const rec = yield* Effect.fromResult(
-      recording(machine, safeStart, {
-        ...(options?.mode === undefined ? {} : { mode: options.mode }),
-        previous: Option.none(),
-      }),
-    )
-    const checked = checkerOf(rebuilt(machine.stateSchema))(start)
-    if (Result.isFailure(checked)) {
+    const named = streamOf(stream.name)
+    const policy = makeRetention(options?.policy)
+    const mode = options?.mode ?? 'host'
+    if (mode !== 'host' && mode !== 'client') {
+      throw new Error("[metakit/journal] mode must be 'host' or 'client'")
+    }
+    yield* Effect.fromResult(getMachineCodecs(machine))
+    // cast: a machine's state Schema decodes its state
+    const schema = machine.stateSchema as StateSchema<StateOf<M>>
+    const admitted = admit(schema, start)
+    if (Result.isFailure(admitted)) {
       return yield* new JournalInvalidStartError({
-        stream: stream.name,
-        at: toWireSegments(machine.stateSchema.ast, checked.failure),
+        stream: named.name,
+        at: wireSegments(admitted.failure),
       })
     }
-    const recorded = yield* finish(rec, finishOpts(options?.foreignIdentities))
-    const initial = {
-      index: 0,
-      baseRevision: 0,
-      endRevision: 0,
-      boundary: { _tag: 'Initial' as const },
-      recorded,
-    }
+    const written = yield* writeStart(schema, admitted.success)
+    const pins = yield* pinsOf(machine, [], options?.foreignIdentities)
+    const segment = yield* made(begin({ mode, pins, start: written.data }))
+    rememberHead(segment, schema, written.state)
     const store = yield* JournalStore
-    return yield* store.create(stream, initial, safeStart, policy)
+    return yield* store.create({
+      stream: named,
+      policy,
+      segments: [segment],
+      entriesSinceCompact: 0,
+    })
   })
 
-/** Compact a stream according to its retention policy. */
-export const compact = (stream: StreamId) =>
+/**
+ * Drop the segments the stream's retention policy no longer keeps, having
+ * checked that the log it keeps follows from each. `schema` is the stream's
+ * state Schema.
+ *
+ * It never passes a segment a migration began, whose start nothing in the
+ * log can show, unless `acceptMigrations` names it.
+ */
+export const compact = <S>(
+  stream: StreamId,
+  schema: Schema.Codec<S, unknown, unknown, unknown>,
+  options?: CompactOptions & { readonly expectedRevision?: number },
+): Effect.Effect<Compacted, CompactError | ReadError | JournalConflictError, JournalStore> =>
   Effect.gen(function* () {
-    const store = yield* JournalStore
-    const snap = yield* store.read(stream)
-    const floor = computeRetentionFloor(snap.segments, snap.headRevision, snap.policy)
-    if (Option.isNone(floor)) return { droppedSegments: 0, floorRevision: snap.floorRevision }
-    const updated = yield* store.truncateBefore(stream, floor.value.floorSegmentIndex)
-    return {
-      droppedSegments: snap.segments.length - updated.segments.length,
-      floorRevision: updated.floorRevision,
+    const { store, log } = yield* openLog(stream, options?.expectedRevision)
+    const { compacted, dropBefore } = yield* planCompaction(log, schema, options)
+    if (Option.isSome(dropBefore)) {
+      yield* store.commit(log.stream, log.version, {
+        extended: Option.none(),
+        opened: [],
+        dropBefore,
+        entriesSinceCompact: 0,
+      })
     }
+    return compacted
   })
 
 const appendInternal = <M extends AnyMachine>(
-  s: StreamId,
-  m: M,
+  stream: StreamId,
+  machine: M,
   message: unknown,
-  opts?: AppendOptions<M>,
+  options?: AppendOptions<M>,
 ): Effect.Effect<AppendResult<M>, AppendError, JournalStore> =>
   Effect.gen(function* () {
-    const { store, snap, expected, head, state } = yield* readHead(s, m, opts?.expectedRevision)
-    const baseRec = yield* Effect.fromResult(
-      recording(m, head.recorded.start, {
-        mode: head.recorded.mode,
-        previous: head.recorded.previous,
-      }),
-    )
-    const rec: Recording<M> = { ...baseRec, state, entries: head.recorded.entries }
+    const { store, log } = yield* openLog(stream, options?.expectedRevision)
+    const { segment, schema, state } = yield* readHead(log, machine)
+    const given = yield* lent(schema, state)
     const stepped = yield* Effect.fromResult(
-      record(
-        rec,
-        message,
-        opts === undefined
-          ? undefined
-          : {
-              supplied: opts.supplied,
-              ...(opts.foreign === undefined ? {} : { foreign: opts.foreign }),
-            },
+      Result.flatMap(recording(machine, given, { mode: segment.mode }), started =>
+        record(started, message, options),
       ),
     )
-
-    if (Result.isFailure(stepped.result) && !snap.policy.keepRefused) {
+    if (Result.isFailure(stepped.result) && !log.policy.keepRefused) {
       return {
-        revision: snap.headRevision,
-        state,
+        revision: headRevision(log),
+        state: given,
         result: stepped.result,
         checkpointed: false,
-        compacted: false,
+        compaction: Option.none(),
       }
     }
 
-    const nextHead = normalizeRedactedMarkers(stepped.recording.state, m.stateSchema.ast)
-    const nextRec = yield* finish(stepped.recording, finishOpts(opts?.foreignIdentities))
-    const headSegment = {
-      index: head.index,
-      baseRevision: head.baseRevision,
-      endRevision: head.baseRevision + nextRec.entries.length,
-      boundary: head.boundary,
-      recorded: nextRec,
+    const entriesSinceCompact = log.entriesSinceCompact + 1
+    if (!isCount(entriesSinceCompact)) {
+      return yield* new JournalLogError({
+        stream: log.stream.name,
+        segmentIndex: segment.index,
+        reason: 'discontinuous',
+      })
     }
-    const checkpointed = shouldCheckpointOnAppend(
-      snap.policy,
-      nextRec.entries.length,
+
+    const { entry, next } = yield* writtenEntry(
+      machine,
+      schema,
       state,
+      segment.mode,
+      stepped.recording.entries[0]!,
       stepped.recording.state,
-      opts?.collapseOnExit,
     )
-    const committed = checkpointed
-      ? yield* store.commit(s, expected, {
-          _tag: 'ExtendAndCheckpoint',
-          headSegment,
-          checkpointSegment: yield* cutEmpty(
-            m,
-            headSegment,
-            nextHead,
-            0,
-            { _tag: 'Checkpoint' },
-            opts?.foreignIdentities,
-          ),
-          headState: nextHead,
-          appendedEntries: 1,
-        })
-      : yield* store.commit(s, expected, {
-          _tag: 'ExtendHead',
-          segment: headSegment,
-          headState: nextHead,
-          appendedEntries: 1,
-        })
-    let compacted = false
-    if (Option.exists(snap.policy.compactEvery, k => committed.entriesSinceCompact >= k)) {
-      const c = yield* compact(s).pipe(
-        Effect.catch(() =>
-          Effect.succeed({ droppedSegments: 0, floorRevision: committed.floorRevision }),
-        ),
-      )
-      compacted = c.droppedSegments > 0
+    const arms = armsOf(entry.command)
+    const pins = yield* pinsOf(machine, arms, options?.foreignIdentities)
+    const joined = yield* joinPins(machine, segment.pins, pins)
+
+    // An entry run by another definition than the one this segment pins opens a segment of its own.
+    const change = yield* Option.match(joined, {
+      onSome: all =>
+        Effect.map(made(extend(segment, entry, all)), extended => ({
+          extended: Option.some(extended),
+          opened: [] as ReadonlyArray<JournalSegment>,
+          last: extended,
+        })),
+      onNone: () =>
+        Effect.gen(function* () {
+          const start = yield* writeStart(schema, state)
+          const parts = { boundary: checkpointBoundary, pins, entries: [entry] }
+          const last = yield* followed(segment, schema, start, parts)
+          return { extended: Option.none<JournalSegment>(), opened: [last], last }
+        }),
+    })
+    rememberHead(change.last, schema, next)
+
+    // The predicate sees what the log gives, and copies: the states here go on to the log and to the caller.
+    const collapse = options?.collapseOnExit
+    const checkpointed = shouldCheckpointOnAppend(
+      log.policy,
+      change.last.entries.length,
+      collapse === undefined ? state : yield* lent(schema, state),
+      collapse === undefined ? next : yield* lent(schema, next),
+      collapse,
+    )
+    const opened = checkpointed
+      ? [
+          ...change.opened,
+          yield* followed(change.last, schema, yield* writeStart(schema, next), {
+            boundary: checkpointBoundary,
+            pins: noPins(pins),
+          }),
+        ]
+      : change.opened
+    const appended: JournalCommit = {
+      extended: change.extended,
+      opened,
+      dropBefore: Option.none(),
+      entriesSinceCompact,
     }
+
+    const due = Option.exists(log.policy.compactEvery, every => entriesSinceCompact % every === 0)
+    const planned = due
+      ? Option.some(yield* Effect.result(planCompaction(applyCommit(log, appended), schema)))
+      : Option.none()
+    const dropBefore = Option.flatMap(planned, plan =>
+      Result.isSuccess(plan) ? plan.success.dropBefore : Option.none(),
+    )
+    yield* store.commit(
+      log.stream,
+      log.version,
+      Option.isSome(dropBefore) ? { ...appended, dropBefore, entriesSinceCompact: 0 } : appended,
+    )
     return {
-      revision: committed.headRevision,
+      revision: headRevision(log) + 1,
       state: stepped.recording.state,
       result: stepped.result,
       checkpointed,
-      compacted,
+      compaction: Option.map(planned, plan => Result.map(plan, ({ compacted }) => compacted)),
     }
   })
 
@@ -370,68 +394,91 @@ export const appendRaw = <M extends AnyMachine>(
 
 /** Install external writes onto a stream without running guards. */
 export const install = <M extends AnyMachine>(
-  s: StreamId,
+  stream: StreamId,
   machine: M,
-  auth: AuthorityId,
+  authority: AuthorityId,
   writes: ReadonlyArray<ObservedWrite>,
-  opts?: { readonly expectedRevision?: number; readonly foreignIdentities?: ForeignIds },
+  options?: { readonly expectedRevision?: number; readonly foreignIdentities?: ForeignIds },
 ) =>
   Effect.gen(function* () {
+    const { name: vouched } = authorityOf(authority.name)
     yield* Effect.fromResult(getMachineCodecs(machine))
-    const { store, expected, head, state } = yield* readHead(s, machine, opts?.expectedRevision)
-    const ast = machine.stateSchema.ast
-    for (const w of writes) {
-      if (!isValidWritePlace(ast, w)) {
-        return yield* new JournalInstallError({
-          stream: s.name,
-          reason: 'invalid-write-place',
-          at: stopStringPathAtRedacted(ast, w.path),
-        })
-      }
+    const { store, log } = yield* openLog(stream, options?.expectedRevision)
+    const { segment, schema, state } = yield* readHead(log, machine)
+    const { ast } = schema
+    const refuse = (reason: JournalInstallError['reason'], at: ReadonlyArray<string>) =>
+      new JournalInstallError({ stream: log.stream.name, reason, at })
+
+    // cast: a copy of the writes has their shape; each is held to a place below
+    const copied = yield* Effect.try({
+      try: () => snapshotPayloadOnce(writes) as ReadonlyArray<ObservedWrite>,
+      catch: () => refuse('write-failed', []),
+    })
+    const misplaced = copied.find(write => !isValidWritePlace(ast, write))
+    if (misplaced !== undefined) {
+      return yield* refuse('invalid-write-place', stopStringPathAtRedacted(ast, misplaced.path))
     }
-    const plan = observedPlanOf(machine.stateSchema)
-    let nextState: StateOf<M>
-    try {
-      nextState = applyObserved(state, writes, { plan })
-    } catch {
-      return yield* new JournalInstallError({
-        stream: s.name,
-        reason: 'write-failed',
-        at: stopStringPathAtRedacted(ast, writes[0]?.path ?? []),
-      })
-    }
-    const checked = checkerOf(rebuilt(machine.stateSchema))(nextState)
-    if (Result.isFailure(checked)) {
-      return yield* new JournalInstallError({
-        stream: s.name,
-        reason: 'invalid-state',
-        at: toStringPath(ast, checked.failure),
-      })
-    }
-    const sanitizedWrites = sanitizeObservedWrites(ast, writes)
-    const nextHead = normalizeRedactedMarkers(applyObserved(state, sanitizedWrites, { plan }), ast)
-    const seg = yield* cutEmpty(
-      machine,
-      head,
-      nextHead,
-      1,
-      { _tag: 'Installed', authority: auth, writes: sanitizedWrites },
-      opts?.foreignIdentities,
+    const firstPlace = stopStringPathAtRedacted(ast, copied[0]?.path ?? [])
+    const live = yield* Effect.try({
+      try: () => applyObserved(state, copied, { plan: observedPlanOf(schema) }),
+      catch: () => refuse('write-failed', firstPlace),
+    })
+    const admitted = yield* Effect.fromResult(
+      Result.mapError(admit(schema, live), at => refuse('invalid-state', placeText(at))),
     )
-    const committed = yield* pushSeg(store, s, expected, seg, nextHead)
-    return { revision: committed.headRevision, state: nextState }
+    const installed = yield* settledState(schema, admitted)
+
+    const stored: Array<LogData> = []
+    for (const write of sanitizeObservedWrites(ast, copied)) {
+      const encoded = yield* Effect.try({
+        try: () => encodeWriteWire(ast, write),
+        catch: () =>
+          new UnrecordableError({
+            reason: 'unencodable',
+            at: stopStringPathAtRedacted(ast, write.path),
+          }),
+      })
+      const at = stopStringPathAtRedacted(ast, write.path)
+      const data = yield* toLog(encoded, at)
+      if (!isStoredWrite(data)) return yield* refuse('invalid-write', at)
+      stored.push(data)
+    }
+    const read = applyStored(schema, state, stored, applyObserved)
+    if (Result.isFailure(read)) return yield* refuse('state-mismatch', read.failure.at)
+    const same = yield* samePersisted(schema, installed, read.success)
+    if (!Option.contains(same, true)) return yield* refuse('state-mismatch', firstPlace)
+
+    const next = yield* followed(segment, schema, yield* writeStart(schema, installed), {
+      boundary: { _tag: 'Installed', authority: vouched, writes: stored },
+      pins: yield* pinsOf(machine, [], options?.foreignIdentities),
+    })
+    yield* store.commit(log.stream, log.version, {
+      extended: Option.none(),
+      opened: [next],
+      dropBefore: Option.none(),
+      entriesSinceCompact: log.entriesSinceCompact,
+    })
+    return { revision: next.baseRevision, state: admitted }
   })
 
-/** Cut an explicit checkpoint segment at the current head revision. */
+/** Begin a new segment at the current head revision. */
 export const checkpoint = <M extends AnyMachine>(
-  s: StreamId,
-  m: M,
-  opts?: { readonly expectedRevision?: number; readonly foreignIdentities?: ForeignIds },
+  stream: StreamId,
+  machine: M,
+  options?: { readonly expectedRevision?: number; readonly foreignIdentities?: ForeignIds },
 ) =>
   Effect.gen(function* () {
-    const { store, expected, head, state } = yield* readHead(s, m, opts?.expectedRevision)
-    const norm = normalizeRedactedMarkers(state, m.stateSchema.ast)
-    const seg = yield* cutEmpty(m, head, norm, 0, { _tag: 'Checkpoint' }, opts?.foreignIdentities)
-    const committed = yield* pushSeg(store, s, expected, seg, norm)
-    return { revision: committed.headRevision, segmentIndex: seg.index }
+    const { store, log } = yield* openLog(stream, options?.expectedRevision)
+    const { segment, schema, state } = yield* readHead(log, machine)
+    const next = yield* followed(segment, schema, yield* writeStart(schema, state), {
+      boundary: checkpointBoundary,
+      pins: yield* pinsOf(machine, [], options?.foreignIdentities),
+    })
+    yield* store.commit(log.stream, log.version, {
+      extended: Option.none(),
+      opened: [next],
+      dropBefore: Option.none(),
+      entriesSinceCompact: log.entriesSinceCompact,
+    })
+    return { revision: next.baseRevision, segmentIndex: next.index }
   })

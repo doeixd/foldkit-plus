@@ -37,42 +37,47 @@ export const keepAll: RetentionPolicy = Object.freeze({
   collapseStreamsOnExit: false,
 })
 
-const checkNonNegativeIntOption = (
+/** `value` read once, as an `Option` nothing can change: Effect's own `Some` can be written to. */
+const countOption = (
   field: string,
-  value: Option.Option<number>,
+  value: Option.Option<number> | undefined,
   min: number,
-): void => {
+): Option.Option<number> => {
+  if (value === undefined) return Option.none()
   if (!Option.isOption(value)) {
     throw new Error(`[metakit/journal] retention.${field} must be an Option`)
   }
-  if (Option.isSome(value)) {
-    const n = value.value
-    if (typeof n !== 'number' || !Number.isInteger(n) || n < min) {
-      throw new Error(`[metakit/journal] retention.${field} must be an integer >= ${min}`)
-    }
+  if (Option.isNone(value)) return Option.none()
+  const n = value.value
+  if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < min) {
+    throw new Error(`[metakit/journal] retention.${field} must be a safe integer >= ${min}`)
   }
+  return Object.freeze(Option.some(n))
+}
+
+const flag = (field: string, value: boolean | undefined, otherwise: boolean): boolean => {
+  if (value === undefined) return otherwise
+  if (typeof value !== 'boolean') {
+    throw new Error(`[metakit/journal] retention.${field} must be a boolean`)
+  }
+  return value
 }
 
 /** Construct a validated `RetentionPolicy`, filling unspecified fields from `keepAll`. */
-export const make = (partial?: Partial<RetentionPolicy>): RetentionPolicy => {
-  const candidate: RetentionPolicy = {
-    maxEntries: partial?.maxEntries ?? keepAll.maxEntries,
-    checkpointEvery: partial?.checkpointEvery ?? keepAll.checkpointEvery,
-    keepRefused: partial?.keepRefused ?? keepAll.keepRefused,
-    compactEvery: partial?.compactEvery ?? keepAll.compactEvery,
-    collapseStreamsOnExit: partial?.collapseStreamsOnExit ?? keepAll.collapseStreamsOnExit,
-  }
-  checkNonNegativeIntOption('maxEntries', candidate.maxEntries, 0)
-  checkNonNegativeIntOption('checkpointEvery', candidate.checkpointEvery, 1)
-  checkNonNegativeIntOption('compactEvery', candidate.compactEvery, 1)
-  if (typeof candidate.keepRefused !== 'boolean') {
-    throw new Error('[metakit/journal] retention.keepRefused must be a boolean')
-  }
-  if (typeof candidate.collapseStreamsOnExit !== 'boolean') {
-    throw new Error('[metakit/journal] retention.collapseStreamsOnExit must be a boolean')
-  }
-  return Object.freeze(candidate)
-}
+export const make = (partial?: Partial<RetentionPolicy>): RetentionPolicy =>
+  partial === undefined
+    ? keepAll
+    : Object.freeze({
+        maxEntries: countOption('maxEntries', partial.maxEntries, 0),
+        checkpointEvery: countOption('checkpointEvery', partial.checkpointEvery, 1),
+        keepRefused: flag('keepRefused', partial.keepRefused, keepAll.keepRefused),
+        compactEvery: countOption('compactEvery', partial.compactEvery, 1),
+        collapseStreamsOnExit: flag(
+          'collapseStreamsOnExit',
+          partial.collapseStreamsOnExit,
+          keepAll.collapseStreamsOnExit,
+        ),
+      })
 
 /** Whether an append step should cut a checkpoint segment under `policy`. */
 export const shouldCheckpointOnAppend = <S>(

@@ -9,7 +9,6 @@ import { describe, expect, it } from 'vitest'
 import { escapeWireValue } from '../src/historyEscape.js'
 import { findRedactedPlacesInStart } from '../src/historyFlow.js'
 import { normalizeRedactedMarkers as migrationNormalize } from '../src/historyRedactedMarkers.js'
-import { normalizeRedactedMarkers as journalNormalize } from '../src/journalRedactNormalize.js'
 import { isRedactedMarker, REDACTED_ID, REDACTED_MARKER } from '../src/redactedMarker.js'
 
 const Secret = Schema.NullOr(Schema.Redacted(Schema.String))
@@ -21,7 +20,6 @@ const readers = (value: unknown) => ({
   escape: escapeWireValue(value, ast) === value,
   migration: migrationNormalize(value, ast, [], []) === null,
   flow: findRedactedPlacesInStart(ast, value).length > 0,
-  journal: journalNormalize(value, ast) === null,
 })
 
 const all = (answer: boolean) => ({
@@ -29,10 +27,9 @@ const all = (answer: boolean) => ({
   escape: answer,
   migration: answer,
   flow: answer,
-  journal: answer,
 })
 
-describe('the redaction marker, as each history and journal reader takes it', () => {
+describe('the redaction marker, as each history reader takes it', () => {
   it.each([
     ['the marker as written', REDACTED_MARKER, true],
     ['the marker as decoded JSON', JSON.parse(JSON.stringify(REDACTED_MARKER)), true],

@@ -510,7 +510,12 @@ export class HistoryEncodeError extends Data.TaggedError('HistoryEncodeError')<{
 
 /** Error raised when recording a step cannot represent a value or place. */
 export class UnrecordableError extends Data.TaggedError('UnrecordableError')<{
-  readonly reason: 'unobservable' | 'unregistered-symbol' | 'unencodable'
+  readonly reason:
+    | 'unobservable'
+    | 'unregistered-symbol'
+    | 'unencodable'
+    /** What the log would hold decodes as another value than the one that ran. */
+    | 'reads-back-differently'
   readonly at: ReadonlyArray<string>
 }> {
   override get message(): string {

@@ -109,6 +109,7 @@ describe('Hash.digest', () => {
       'metakit/reversible-migration-contract@1',
       'metakit/machine-migration@1',
       'metakit/machine-migration-contract@1',
+      'metakit/journal-segment@1',
     ])
   })
 

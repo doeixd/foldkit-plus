@@ -1,5 +1,7 @@
 # History Journal, Checkpoints, Retention, and Visible Model
 
+**Amended by [row 301](./metakit/decisions/301.md) (2026-12-21).** The log, the store, the wire format, `append`, `compact`, `replay`, `verify` and `migrate` are now as [the journal head note](./metakit-journal-head-DESIGN.md) says: a store keeps no `headState` and no revision beside the log, a segment is frozen JSON and not a `Recorded`, `commit` is the one change, and `encode` and `restore` need no machine. Where the two differ, that note is right. The visible model below is unchanged.
+
 When a declarative state machine runs in production or in a browser, four problems appear at once:
 
 1. **Durability and recovery without running rules:** rebuilding state from a log after a restart or deploy without loading transition code, without firing effects, and across Schema migrations.

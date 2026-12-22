@@ -1,75 +1,51 @@
 /**
- * Mutation spec for `Journal.verify` checkpoint alignment after redacted/tainted skips:
+ * What `Journal.verify` works out where a step holds a secret:
  * `pnpm mutate packages/metakit/test/journal-verify-redacted-checkpoint.mutations.ts`.
  */
 const tests = ['packages/metakit/test/journal-verify-redacted-checkpoint.test.ts']
 
 export default [
   {
-    name: 'skip folding partial segment state after redacted/tainted entries',
+    name: 'a step with a secret in its command is run',
     edits: [
       {
         file: '../src/journalVerify.ts',
-        find: `          if (skipped.redacted > 0 || skipped.tainted > 0) {`,
-        replace: `          if (false && (skipped.redacted > 0 || skipped.tainted > 0)) {`,
+        find: 'if (holdsSecret(raw.command.input) || holdsSecret(raw.command.supplied)) {',
+        replace: 'if (false) {',
       },
     ],
     tests,
   },
   {
-    name: 'only fold on skipped.redacted and miss skipped.tainted',
+    name: 'a checkpoint that starts from another state agrees',
     edits: [
       {
-        file: '../src/journalVerify.ts',
-        find: `          if (skipped.redacted > 0 || skipped.tainted > 0) {`,
-        replace: `          if (skipped.redacted > 0) {`,
+        file: '../src/journalCompact.ts',
+        find: 'return same.value ? Option.none()',
+        replace: 'return true ? Option.none()',
       },
     ],
     tests,
   },
   {
-    name: 'skip normalizeRedactedMarkers in foldRecordedState',
+    name: 'a state the check refuses is gone on from',
     edits: [
       {
         file: '../src/journalVerify.ts',
-        find: `          state = normalizeRedactedMarkers(
-            applyObserved(state, writes, { plan: obsPlan }),
-            stateAst,
-          )`,
-        replace: `          state = applyObserved(state, writes, { plan: obsPlan })`,
+        find: '            Object.is(next, before)\n',
+        replace: '            Object.is(next, next)\n',
       },
     ],
     tests,
   },
   {
-    name: 'skip WholeCheck validation in foldRecordedState',
+    name: 'the writes of a secret step are not applied',
     edits: [
       {
-        file: '../src/journalVerify.ts',
-        find: `        if (Result.isFailure(wholeCheck(state))) return Option.none()`,
-        replace: `        if (false && Result.isFailure(wholeCheck(state))) return Option.none()`,
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'skip isValidWritePlace check in foldRecordedState',
-    edits: [
-      {
-        file: '../src/journalVerify.ts',
-        find: `        if (!writes.every(w => isValidWritePlace(stateAst, w))) return Option.none()`,
-        replace: `        if (false && !writes.every(w => isValidWritePlace(stateAst, w))) return Option.none()`,
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'skip CheckpointStateMismatch check after redacted step',
-    edits: [
-      {
-        file: '../src/journalVerify.ts',
-        find: `              if (prevWire !== startWire || !sameInMemoryRedacted(normPrev, normStart)) {`,
-        replace: `              if (false && (prevWire !== startWire || !sameInMemoryRedacted(normPrev, normStart))) {`,
+        file: '../src/journalFold.ts',
+        find: '    Admitted: ({ writes }) =>\n',
+        replace:
+          "    Admitted: ({ writes }) => JSON.stringify(segment.entries[at]!.command).includes('metakit/Redacted') ? Result.succeed(state) :\n",
       },
     ],
     tests,
