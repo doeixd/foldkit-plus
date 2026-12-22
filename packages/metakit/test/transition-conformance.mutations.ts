@@ -3,6 +3,17 @@ const tests = ['packages/metakit/test/transition-conformance.test.ts']
 // The three holes of #692, each put back; the generated sweep must find each, not only its hand-written case.
 export default [
   {
+    name: 'the parts of a sweep leave out its last transitions',
+    edits: [
+      {
+        file: './transition-conformance.test.ts',
+        find: 'Math.ceil(sweep.length / size)',
+        replace: 'Math.ceil(sweep.length / size) - 1',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'an unread check on the written field is ignored (#692)',
     edits: [
       {

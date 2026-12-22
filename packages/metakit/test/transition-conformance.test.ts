@@ -359,13 +359,61 @@ const shapesOf = <S, I>(
   return drawn
 }
 
+interface Part<S, I> {
+  readonly from: number
+  readonly to: number
+  readonly part: ReadonlyArray<GeneratedTransition<S, I>>
+}
+
+/**
+ * `sweep` in parts of `size`, each a test of its own with the limit the whole
+ * had: a limit is there to stop a hang, and the whole is thousands of steps
+ * that all differ. `of` gives what `run` made of a part, run once, so the
+ * test of the whole adds the parts up without running them again.
+ */
+const inParts = <S, I, A>(
+  sweep: ReadonlyArray<GeneratedTransition<S, I>>,
+  size: number,
+  run: (part: ReadonlyArray<GeneratedTransition<S, I>>) => A,
+) => {
+  const parts: ReadonlyArray<Part<S, I>> = Array.from(
+    { length: Math.ceil(sweep.length / size) },
+    (_, at) => {
+      const part = sweep.slice(at * size, (at + 1) * size)
+      return { from: at * size, to: at * size + part.length - 1, part }
+    },
+  )
+  const made = new Map<number, A>()
+  const of = ({ from, part }: Part<S, I>): A => {
+    const known = made.get(from)
+    if (known !== undefined) return known
+    const now = run(part)
+    made.set(from, now)
+    return now
+  }
+  return { parts, of }
+}
+
+/** The parts run every transition drawn, each once and in order: 0 up to `drawnCount`. */
+const expectWhole = <S, I>(parts: ReadonlyArray<Part<S, I>>, drawnCount: number): void => {
+  const drawn = Array.from({ length: drawnCount }, (_, index) => index)
+  expect(parts.flatMap(({ part }) => part.map(({ index }) => index))).toEqual(drawn)
+  expect(parts.flatMap(({ from, to }) => drawn.slice(from, to + 1))).toEqual(drawn)
+}
+
+const checkerDeclined = declined()
+const checkedParts = inParts(transitions, 250, part => checkSweep(part, checkerDeclined))
+
 /**
  * Each `True` of the checker about `sweep` whose step breaks the Schema, with
- * the counts, and each transition with such a step it left `Unknown` (row 80).
+ * the counts, and each transition with such a step it left `Unknown` (row 80),
+ * counted in `declines`.
  */
-const checkSweep = <S, I>(sweep: ReadonlyArray<GeneratedTransition<S, I>>) => {
+const checkSweep = <S, I>(
+  sweep: ReadonlyArray<GeneratedTransition<S, I>>,
+  declines = declined(),
+) => {
   const failures: Array<string> = []
-  const declines = declined()
   let trues = 0
   let runs = 0
   for (const g of sweep) {
@@ -416,12 +464,23 @@ const proveSweep = async <S, I>(sweep: ReadonlyArray<GeneratedTransition<S, I>>)
 }
 
 describe('transition conformance', () => {
-  it(`holds each True of Abstract.checkTransition to the step (seed ${seed}, ${count} transitions)`, () => {
-    const { failures, trues, runs, declines } = checkSweep(transitions)
-    expect(failures, report(seed, 'Abstract.checkTransition', failures)).toEqual([])
+  it.each(checkedParts.parts)(
+    `holds each True of Abstract.checkTransition to the step (seed ${seed}, transitions $from to $to of ${count})`,
+    part => {
+      const { failures } = checkedParts.of(part)
+      expect(failures, report(seed, 'Abstract.checkTransition', failures)).toEqual([])
+    },
+    60_000,
+  )
+
+  it(`answers enough of all ${count} transitions of seed ${seed}, and declines what its ceilings say`, () => {
+    expectWhole(checkedParts.parts, count)
+    const swept = checkedParts.parts.map(checkedParts.of)
     const drawn = shapesOf(transitions)
     expect(drawn.missing(), show(drawn.report())).toEqual([])
-    expect(declines.against(checkerDeclines), show(declines.counts())).toEqual([])
+    expect(checkerDeclined.against(checkerDeclines), show(checkerDeclined.counts())).toEqual([])
+    const trues = swept.reduce((sum, part) => sum + part.trues, 0)
+    const runs = swept.reduce((sum, part) => sum + part.runs, 0)
     // The sweep shows something only where the checker answered.
     expect(trues).toBeGreaterThan(count / 10)
     expect(runs).toBeGreaterThan(trues * 20)
@@ -558,37 +617,17 @@ describe('transition conformance', () => {
     expect(replayed).toBeGreaterThan(0)
   }, 120_000)
 
-  it(`holds an opaque step to its body where the body keeps, sets or deletes the optional key (seed ${opaqueSeed}, ${opaqueCount} transitions)`, () => {
-    const failures: Array<string> = []
-    let deleted = 0
-    for (const g of opaqueTransitions) {
-      const [name, body] = opaqueBodies[g.index % opaqueBodies.length]!
-      const transition = Transition.opaque({
-        name,
-        state: g.stateSchema,
-        input: g.inputSchema,
-        reads: () => [],
-        writes: $ => [$.state.o],
-        run: body,
-      })
-      for (const [state, input] of g.runs) {
-        const expected = body(state)
-        if (Object.hasOwn(state, 'o') && !Object.hasOwn(expected, 'o')) deleted++
-        const stepped = Transition.run(transition, state, input)
-        if (
-          Result.isSuccess(stepped) &&
-          sameValue(stepped.success, expected) &&
-          Schema.is(g.stateSchema)(stepped.success)
-        ) {
-          continue
-        }
-        failures.push(
-          `${g.label}\n${name}: from ${show(state)} the body gives ${show(expected)}, the step ${show(stepped)}`,
-        )
-        break
-      }
-    }
-    expect(failures, report(opaqueSeed, 'Transition.opaque', failures)).toEqual([])
+  it.each(opaqueParts.parts)(
+    `holds an opaque step to its body where the body keeps, sets or deletes the optional key (seed ${opaqueSeed}, transitions $from to $to of ${opaqueCount})`,
+    part => {
+      const { failures } = opaqueParts.of(part)
+      expect(failures, report(opaqueSeed, 'Transition.opaque', failures)).toEqual([])
+    },
+  )
+
+  it(`deletes the optional key in enough steps of all ${opaqueCount} opaque transitions of seed ${opaqueSeed}`, () => {
+    expectWhole(opaqueParts.parts, opaqueCount)
+    const deleted = opaqueParts.parts.reduce((sum, part) => sum + opaqueParts.of(part).deleted, 0)
     expect(deleted).toBeGreaterThan(opaqueCount)
   })
 })
@@ -613,6 +652,41 @@ const opaqueBodies: ReadonlyArray<readonly [string, (state: State) => State]> = 
   ['set o to 1', state => ({ ...state, o: 1 })],
   ['keep o', state => state],
 ]
+
+/** Each step of `sweep` that does not leave what its body gives, and how many bodies deleted a held key. */
+const opaqueSweep = (sweep: ReadonlyArray<GeneratedTransition>) => {
+  const failures: Array<string> = []
+  let deleted = 0
+  for (const g of sweep) {
+    const [name, body] = opaqueBodies[g.index % opaqueBodies.length]!
+    const transition = Transition.opaque({
+      name,
+      state: g.stateSchema,
+      input: g.inputSchema,
+      reads: () => [],
+      writes: $ => [$.state.o],
+      run: body,
+    })
+    for (const [state, input] of g.runs) {
+      const expected = body(state)
+      if (Object.hasOwn(state, 'o') && !Object.hasOwn(expected, 'o')) deleted++
+      const stepped = Transition.run(transition, state, input)
+      if (
+        Result.isSuccess(stepped) &&
+        sameValue(stepped.success, expected) &&
+        Schema.is(g.stateSchema)(stepped.success)
+      ) {
+        continue
+      }
+      failures.push(
+        `${g.label}\n${name}: from ${show(state)} the body gives ${show(expected)}, the step ${show(stepped)}`,
+      )
+      break
+    }
+  }
+  return { failures, deleted }
+}
+const opaqueParts = inParts(opaqueTransitions, 50, opaqueSweep)
 
 /** A generated function and the admitted parameters to call it with. */
 interface FnCase<P extends Fn.ParamSchemas> {
