@@ -2,10 +2,13 @@
  * A throw while a step reads what its caller handed it refuses the step, and
  * never leaves it, at whichever read the throw comes. Every trap of a proxy
  * throws at its nth use, for each n until the step ends without reaching it,
- * at every part of the state, the input, the supplied values and the message;
- * and a proxy may be revoked. A step is `Unreadable` exactly where a trap
- * threw: a step refused so with no trap run would be a fault of MetaKit's
- * hidden as the caller's, and fails here too.
+ * at the parts of the state, the input and the supplied values listed below;
+ * and a proxy may be revoked.
+ *
+ * The rule, which no case here may loosen: a step is `Unreadable` exactly
+ * where a trap threw. The `State` stage takes any throw of its copy for the
+ * caller's, so a defect of MetaKit's own inside that copy would read as
+ * `Unreadable` too, and vanish. Here it shows, as a refusal with no trap run.
  */
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
