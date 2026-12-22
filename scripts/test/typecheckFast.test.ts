@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { expect, test } from 'vitest'
-import { closurePaths } from '../typecheck-fast.mjs'
+import { closurePaths, readRun } from '../typecheck-fast.mjs'
 
 const root = resolve(import.meta.dirname, '../..')
 const fast = (...projects: string[]) => {
@@ -61,6 +61,55 @@ test('a project maps what its references reference, and its own mapping wins', (
   } finally {
     rmSync(base, { recursive: true, force: true })
   }
+})
+
+const listed = {
+  file: 'packages/ab/src/x.ts',
+  code: 'TS2345',
+  says: "Argument of type 'A<",
+  count: 2,
+  why: 'a sample',
+}
+const line = (at: number, says = "Argument of type 'A<1>' is not assignable.", code = 'TS2345') =>
+  `packages/ab/src/x.ts(${at},3): error ${code}: ${says}\n  Type 'A' is not 'B'.`
+const read = (lines: ReadonlyArray<string>, project = 'packages/ab', status = 1) =>
+  readRun({ project, status, output: lines.join('\n') }, [listed])
+
+test('listed errors alone pass, wherever their lines moved, and are counted', () => {
+  expect(read([line(5), line(90)])).toMatchObject({ status: 0, fresh: [], stale: [] })
+  expect(read([line(5), line(90)]).known).toHaveLength(2)
+})
+
+test.each([
+  ['another message', line(7, "Property 'b' is missing.")],
+  ['the message under another code', line(7, undefined, 'TS2322')],
+  ['the listed error in another file', line(7).replace('src/x.ts', 'src/y.ts')],
+  ['an error that names no file', "error TS5023: Unknown compiler option 'x'."],
+])('beside the listed errors, %s fails', (_, extra) => {
+  // First, so that a match too wide takes a listed error's place.
+  const { status, known, fresh } = read([extra, line(5), line(90)])
+  expect(status).toBe(1)
+  expect(known).toHaveLength(2)
+  expect(fresh).toEqual([extra.split('\n')[0]])
+})
+
+test('one more of a listed error than its count fails', () => {
+  const { status, fresh } = read([line(5), line(90), line(99)])
+  expect(status).toBe(1)
+  expect(fresh).toHaveLength(1)
+})
+
+test('an entry its own project gives less often than its count fails, and not for a dependent', () => {
+  expect(read([line(5)])).toMatchObject({ status: 1, fresh: [], stale: [listed] })
+  expect(read([], 'packages/ab', 0)).toMatchObject({ status: 1, stale: [listed] })
+  expect(read([line(5)], 'packages/b')).toMatchObject({ status: 0, stale: [] })
+  // A project whose name begins another's does not own its entries.
+  expect(read([], 'packages/a', 0).status).toBe(0)
+})
+
+test('a failed run that names no error could not run', () => {
+  expect(read(['npm error network'])).toEqual({ status: 2, known: [], fresh: [], stale: [] })
+  expect(read([], 'packages/b')).toMatchObject({ status: 2 })
 })
 
 test('a folder with no tsconfig exits 2 without running anything', () => {
