@@ -9,6 +9,7 @@ import { Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import type { Expr } from '@doeixd/metakit'
 import { Num, Ord, Path } from '@doeixd/metakit'
+import { wrap } from '@doeixd/metakit/build'
 import * as Sql from '@doeixd/metakit/sql'
 
 const Row = Schema.Struct({ n: Schema.NullOr(Schema.Int) })
@@ -27,7 +28,7 @@ const chain = (depth: number): { readonly term: Sum; readonly reads: () => numbe
       },
     },
   })
-  let term: Sum = { ...column, node: leaf }
+  let term: Sum = wrap(leaf)
   for (let i = 0; i < depth; i++) term = Num.add(term, 1)
   return { term, reads: () => reads }
 }

@@ -278,6 +278,9 @@ const ON_A_PAGE: ReadonlyArray<RegExp> = [
   // `loweredBase` until ce46bd8a2 (#887) read the one leaf. None imports Effect, and the evaluator
   // a page keeps calls them.
   /^(absent|portable|plainOption)$/,
+  // `term` (whether a value is an expression or a path) was `path` and `ops/core` code until
+  // ffac1de89; `made` is the private record it asks, so that decoded data is never run as a term.
+  /^(term|made)$/,
   // A list operand's Schema, read by the judge, the folds and `Arr.with` (fb87ef9b1), joined over a
   // conditional's branches (`schemaJoin`); the hold-plan compiler stays off the page.
   /^(nodeListAst|schemaJoin)$/,

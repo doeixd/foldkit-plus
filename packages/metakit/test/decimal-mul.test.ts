@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest'
 import { Eq, Expr, Node, Num, Ord, Path, Verdict, opProperties } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import * as Rows from '@doeixd/metakit/aggregates'
+import { wrap } from '@doeixd/metakit/build'
 import { Decimal, Money } from '@doeixd/metakit/domain'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Sql from '@doeixd/metakit/sql'
@@ -49,10 +50,9 @@ const $ = Path.forSchema(Pair)
 
 /** `a * b` with its third argument replaced: a node the constructor would not build. */
 const withShift = (shift: Node.Node): Expr.Expr<typeof Pair.Type, number> => {
-  const made = Num.mulScaled($.a, $.b, { shift: 2 })
-  const call = made.node
+  const call = Num.mulScaled($.a, $.b, { shift: 2 }).node
   if (!Node.$is('Call')(call)) throw new Error('not a call')
-  return { ...made, node: Node.Call({ op: call.op, args: [call.args[0]!, call.args[1]!, shift] }) }
+  return wrap(Node.Call({ op: call.op, args: [call.args[0]!, call.args[1]!, shift] }))
 }
 const product = (shift: number) => Num.mulScaled($.a, $.b, { shift })
 const outcome = (
