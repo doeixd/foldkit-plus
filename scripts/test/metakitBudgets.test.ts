@@ -14,53 +14,13 @@ import { brotliCompressSync } from 'node:zlib'
 import * as esbuild from 'esbuild'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { build as buildPage, createServer } from 'vite'
-import { buildPublished, packages, scratchIn } from './pageBuild.js'
+import { buildPublished, measure, packages, scratchIn } from './pageBuild.js'
 
 type Manifest = { readonly exports: Record<string, { readonly import: string }> }
 
 const manifest: Manifest = JSON.parse(
   readFileSync(join(packages, 'metakit', 'package.json'), 'utf8'),
 )
-
-/** Brotli bytes of what a page loads, and each kept module's minified length. */
-const measure = async (
-  root: string,
-  page: string,
-  entry: string,
-  aliases: Readonly<Record<string, string>> = {},
-) => {
-  writeFileSync(join(root, 'page.ts'), page)
-  const result = await buildPage({
-    configFile: false,
-    logLevel: 'silent',
-    root,
-    resolve: {
-      alias: [
-        { find: 'pkg', replacement: entry },
-        ...Object.entries(aliases).map(([find, replacement]) => ({ find, replacement })),
-      ],
-    },
-    build: {
-      write: false,
-      minify: true,
-      lib: { entry: join(root, 'page.ts'), formats: ['es'], fileName: 'page' },
-      rollupOptions: { external: [/^z3-solver/, /^drizzle-orm/, /^@electric-sql/] },
-    },
-  })
-  const chunks = [result]
-    .flat()
-    .flatMap(built => ('output' in built ? built.output : []))
-    .flatMap(output => (output.type === 'chunk' ? [output] : []))
-  const brotli = chunks.reduce(
-    (sum, chunk) => sum + brotliCompressSync(Buffer.from(chunk.code)).length,
-    0,
-  )
-  const modules = chunks
-    .flatMap(chunk => Object.entries(chunk.modules))
-    .map(([id, module]) => ({ id: id.replaceAll('\\', '/'), length: module.renderedLength }))
-    .sort((a, b) => b.length - a.length)
-  return { brotli, modules }
-}
 
 let root = ''
 let index = ''
@@ -76,8 +36,9 @@ afterAll(() => {
 /**
  * Brotli bytes a page pays for `export * from '@doeixd/metakit/<entry>'`: every export of the
  * entry kept, with its `effect` code. Raise one only after saying what the growth bought.
- * Each ceiling is the measurement plus 3%, rounded up to the next 100 bytes; the measurements
- * moved by up to 50 bytes between two runs while sources changed, so no margin is smaller.
+ * Each ceiling is the measurement plus 3%, rounded up to the next 100 bytes; a ceiling
+ * set before 2026-12-22 also holds up to 450 bytes for the paths of the modules, which no page loads
+ * and no reading counts since, so the next reset takes it down by that.
  * On 2026-12-05 the workspace's Effect moved from 4.1.4 to 4.2.0 with no MetaKit source change:
  * entries whose reading rose past the ceiling were raised, and entries left more than 3% under it
  * (4.1.6 moved built-in Schemas' code generation into `Codegen`) were lowered, each to the

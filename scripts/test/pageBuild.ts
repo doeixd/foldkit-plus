@@ -4,6 +4,7 @@
  */
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { brotliCompressSync } from 'node:zlib'
 import { build as buildPackage, type UserConfig } from 'tsdown'
 import { build as buildPage, type Alias } from 'vite'
 import { mutation } from '../mutation-plugin.mjs'
@@ -65,4 +66,52 @@ export const pageModules = async (
     .flatMap(built => ('output' in built ? built.output : []))
     .flatMap(chunk => (chunk.type === 'chunk' ? Object.entries(chunk.modules) : []))
     .map(([id, module]) => ({ id: id.replaceAll('\\', '/'), length: module.renderedLength }))
+}
+
+/**
+ * Brotli bytes of what a page loads, and each kept module's minified length.
+ * Rolldown writes each module's path before its code, and a library build
+ * keeps such comments: no page loads them, and the folder of a test run has a
+ * random name, which moved a reading by up to 132 bytes. They are left out.
+ */
+export const measure = async (
+  root: string,
+  page: string,
+  entry: string,
+  aliases: Readonly<Record<string, string>> = {},
+) => {
+  writeFileSync(join(root, 'page.ts'), page)
+  const result = await buildPage({
+    configFile: false,
+    logLevel: 'silent',
+    root,
+    resolve: {
+      alias: [
+        { find: 'pkg', replacement: entry },
+        ...Object.entries(aliases).map(([find, replacement]) => ({ find, replacement })),
+      ],
+    },
+    build: {
+      write: false,
+      minify: true,
+      lib: { entry: join(root, 'page.ts'), formats: ['es'], fileName: 'page' },
+      rollupOptions: {
+        external: [/^z3-solver/, /^drizzle-orm/, /^@electric-sql/],
+        experimental: { attachDebugInfo: 'none' },
+      },
+    },
+  })
+  const chunks = [result]
+    .flat()
+    .flatMap(built => ('output' in built ? built.output : []))
+    .flatMap(output => (output.type === 'chunk' ? [output] : []))
+  const brotli = chunks.reduce(
+    (sum, chunk) => sum + brotliCompressSync(Buffer.from(chunk.code)).length,
+    0,
+  )
+  const modules = chunks
+    .flatMap(chunk => Object.entries(chunk.modules))
+    .map(([id, module]) => ({ id: id.replaceAll('\\', '/'), length: module.renderedLength }))
+    .sort((a, b) => b.length - a.length)
+  return { brotli, modules }
 }
