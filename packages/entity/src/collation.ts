@@ -42,30 +42,44 @@ export const binary: Collation = Object.freeze({ _tag: 'Binary' })
 export const asciiFold: Collation = Object.freeze({ _tag: 'AsciiFold' })
 /** The backend's collation by this name: ordered by the server, never by a client. */
 export const locale = (locale: string): Collation => {
-  if (!localeName.test(locale)) {
+  // A list of one name passes the pattern as its text would, so the type is asked too.
+  if (typeof locale !== 'string' || !localeName.test(locale)) {
     throw new Error(`[foldkit-entity] Collation.locale: "${locale}" is not a collation name`)
   }
   return Object.freeze({ _tag: 'Locale', locale })
 }
+
+const tags: { readonly [Tag in Collation['_tag']]: true } = {
+  Binary: true,
+  AsciiFold: true,
+  Locale: true,
+}
+
+/** Whether a value says it is a collation. A `Locale`'s name is still to be checked. */
+export const isCollation = (value: unknown): value is Collation =>
+  typeof value === 'object' &&
+  value !== null &&
+  '_tag' in value &&
+  typeof value._tag === 'string' &&
+  Object.hasOwn(tags, value._tag)
 
 /**
  * A collation a caller gave, as this module makes it. A collation is plain
  * data, so one written out or decoded is taken by what it says, its name
  * checked as `Collation.locale` checks it.
  */
-export const checked = (given: Collation): Collation =>
-  Match.value(given).pipe(
-    Match.tags({
-      Binary: () => binary,
-      AsciiFold: () => asciiFold,
-      Locale: named => locale(named.locale),
-    }),
-    Match.orElse(() => {
-      throw new Error(
-        '[foldkit-entity] not a Collation: it is Collation.binary, Collation.asciiFold or Collation.locale(name)',
-      )
-    }),
-  )
+export const checked = (given: Collation): Collation => {
+  if (!isCollation(given)) {
+    throw new Error(
+      '[foldkit-entity] not a Collation: it is Collation.binary, Collation.asciiFold or Collation.locale(name)',
+    )
+  }
+  return Match.valueTags(given, {
+    Binary: () => binary,
+    AsciiFold: () => asciiFold,
+    Locale: named => locale(named.locale),
+  })
+}
 
 /** Member metadata: how a text field orders, wherever a query orders by it. */
 export const of = (collation: Collation): Metadata => key.of(checked(collation))

@@ -550,6 +550,10 @@ value on the right, typed from it (a comparison takes a field second as
 `Expr.field(Post.fields.x)`; in an invariant `before.x` and `after.x` are
 expressions already and go second as they are, `Expr.eq(after.authorId,
 before.authorId)`); a field compared to the wrong type is an error where it is written.
+A value counts as a member, an Entity or a query only if this copy of `foldkit-entity`
+made it: a copy (`{ ...Post.fields.title }`) and decoded JSON that looks like one both
+throw, so do not spread one. To compare with a decoded value that may be an object, pass
+`Expr.literal(value)`.
 Write a literal and give an input **encoded, as rows store it** (ISO text beside a
 `Schema.DateFromString` field, not a `Date`): a decoded literal is a type error, and
 `evaluate`, `evaluateEach`, `Judge` and the SQL compiler refuse a decoded input by name

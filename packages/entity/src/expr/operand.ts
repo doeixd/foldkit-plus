@@ -316,6 +316,7 @@ export const fieldOrigin = (step: string, value: unknown): FieldOrigin => {
   return {
     owner: field.owner,
     key: field.key,
+    // cast: `Entity.define` takes a field's Schema, so the `Constraint` it is typed by is one
     schema: field.schema as unknown as Schema.Top,
     collation: Option.orElse(Collation.declared(field.metadata), () =>
       field.key === 'id' ? Option.some(Collation.binary) : Option.none(),

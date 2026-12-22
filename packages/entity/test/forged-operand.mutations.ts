@@ -47,6 +47,19 @@ export default [
     'Locale: named => locale(named.locale)',
     'Locale: named => named',
   ),
+  edit('collation: a list is a name', 'collation.ts', "typeof locale !== 'string' || ", ''),
+  edit(
+    'collation: an inherited name is a tag',
+    'collation.ts',
+    'Object.hasOwn(tags, value._tag)',
+    'value._tag in tags',
+  ),
+  edit(
+    'judge: a predicate is read as given',
+    'reading.ts',
+    'exprs.map(nodeOf)',
+    'exprs.map(expr => expr.node)',
+  ),
   edit(
     'query: a predicate not made here is kept',
     'expr/query.ts',

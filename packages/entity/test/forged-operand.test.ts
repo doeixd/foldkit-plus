@@ -1,11 +1,14 @@
 /** An operand a caller did not build is a value: one that spells a thing this package makes is refused, never read as one. */
 import { Option, Schema } from 'effect'
+import { Verdict } from '@doeixd/metakit'
 import { describe, expect, it, vi } from 'vitest'
 import {
   Collation,
   Derived,
   Entity,
   Expr,
+  Held,
+  Judge,
   Order,
   Query,
   Relation,
@@ -58,6 +61,17 @@ describe('a value that spells a member', () => {
     expect(ownedBy('ada')).toBe(true)
     expect(ownedBy('eve')).toBe(false)
     expect(() => ownedBy(json(spelled))).toThrow(notMade)
+  })
+
+  it('is refused by the judge of a held row', () => {
+    const held = Option.getOrThrow(Held.rows([{ entity: Doc, rows: [row] }]).row(Doc, 'd1'))
+    const judged = (sender: Schema.Json) => Judge.predicate(Expr.eq(Doc.fields.owner, sender), held)
+    expect(Verdict.isTrue(judged('ada'))).toBe(true)
+    expect(Verdict.isTrue(judged('eve'))).toBe(false)
+    expect(() => judged(json(relation))).toThrow(notMade)
+    // A predicate that spells one is refused too, not judged as whatever node it names.
+    const node = { _tag: 'Lit', value: true }
+    expect(() => Judge.predicate(passed({ node }), held)).toThrow(/did not make/)
   })
 
   it('is refused without showing the value, and the refusal says how to compare with it', () => {
@@ -215,7 +229,11 @@ describe('a value that spells an Entity, a Selection, a query or an order term',
     const spelled = json({ _tag: 'Locale', locale: 'x"; drop table doc' })
     expect(() => under(spelled)).toThrow(/is not a collation name/)
     expect(() => Collation.of(passed(spelled))).toThrow(/is not a collation name/)
-    expect(() => under(json({ _tag: 'Other' }))).toThrow(/not a Collation/)
+    expect(() => under(json({ _tag: 'Locale', locale: ['de_DE'] }))).toThrow(
+      /is not a collation name/,
+    )
+    for (const other of [{ _tag: 'Other' }, { _tag: 'constructor' }, null, 'Binary'])
+      expect(() => under(json(other))).toThrow(/not a Collation/)
     expect(() => Expr.lt(Doc.fields.name, 'a', { collation: passed(spelled) })).toThrow(
       /is not a collation name/,
     )

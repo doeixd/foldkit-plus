@@ -43,12 +43,14 @@ const viewing = (id: string): ExprContext => ({
 })
 const ids = (found: ReadonlyArray<Readonly<Record<string, unknown>>>) => found.map(row => row.id)
 
-const mine = Query.from(Like).pipe(Query.where(Expr.eq(Like.relations.user, Expr.viewer(User))))
+// Built in each test, so a build that throws fails the test and not the file.
+const mine = () =>
+  Query.from(Like).pipe(Query.where(Expr.eq(Like.relations.user, Expr.viewer(User))))
 
 describe('a link as an operand', () => {
   it('is the id it points at', () => {
-    expect(ids(evaluate(mine, {}, likes, { context: viewing('ada') }))).toEqual(['l1'])
-    expect(ids(evaluate(mine, {}, likes, { context: viewing('bo') }))).toEqual(['l2'])
+    expect(ids(evaluate(mine(), {}, likes, { context: viewing('ada') }))).toEqual(['l1'])
+    expect(ids(evaluate(mine(), {}, likes, { context: viewing('bo') }))).toEqual(['l2'])
     const byInput = Query.from(Like).pipe(
       Query.where(Expr.eq(Like.relations.post, Expr.input('post', Schema.String))),
     )
@@ -69,14 +71,14 @@ describe('a link as an operand', () => {
     const world = (row: Readonly<Record<string, unknown>>) =>
       Held.rows([{ entity: Like, rows: [row] }]).row(Like, row.id)
     const asked = (row: Readonly<Record<string, unknown>>) =>
-      Judge.query(mine, {}, Option.getOrThrow(world(row)), { context: viewing('ada') })
+      Judge.query(mine(), {}, Option.getOrThrow(world(row)), { context: viewing('ada') })
     expect(asked({ id: 'l1', user: 'ada' })).toEqual(Verdict.True())
     expect(asked({ id: 'l2', user: 'bo' })).toEqual(Verdict.False())
     expect(Verdict.isUnknown(asked({ id: 'l3' }))).toBe(true)
   })
 
   it('is read as a member of its row', () => {
-    const read = Query.dependencies(mine)
+    const read = Query.dependencies(mine())
     expect(read.fields.map(field => `${field.entity}.${field.key}`)).toEqual(['Like.user'])
     expect(read.predicate.map(field => field.key)).toEqual(['user'])
     expect(Expr.show(Expr.eq(Like.relations.user, 'ada'))).toBe('Like.user = "ada"')

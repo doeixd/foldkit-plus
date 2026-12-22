@@ -160,8 +160,10 @@ const checkSize = (
  * in a state of one (`Query.from(Draft)`), its predicate in `where`.
  */
 export const from = <E extends AnyEntity>(source: E | Refinement<E, string, unknown>): Query<E> => {
+  // cast: a state's Entity is the `E` its type names, and the record knows only that it is a state
   if (isMade('refinement', source)) return query(source.entity, [source.predicate], []) as Query<E>
   asMade('entity', 'Query.from', source)
+  // cast: `asMade` refused all but an Entity, so `source` is the `E` of its type
   return query(source as E, [], [])
 }
 

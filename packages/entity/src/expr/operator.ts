@@ -6,7 +6,7 @@
  */
 import { Option, Schema, SchemaAST } from 'effect'
 import { Node } from '@doeixd/metakit'
-import { checked, type Collation } from '../collation.js'
+import { checked, isCollation, type Collation } from '../collation.js'
 import { readKeys } from './dependencies.js'
 import {
   collationOf,
@@ -137,20 +137,18 @@ export interface CallOptions {
   readonly collation: Collation
 }
 
-const collationTags = new Set(['Binary', 'AsciiFold', 'Locale'])
-
 /** A call's last value, when it is one past the arguments: its options, checked. */
 const callOptionsOf = (id: string, value: unknown): Collation => {
   const collation =
-    typeof value === 'object' && value !== null && Object.hasOwn(value, 'collation')
-      ? (value as { readonly collation: { readonly _tag?: unknown } }).collation
+    typeof value === 'object' && value !== null && 'collation' in value
+      ? value.collation
       : undefined
-  if (!collationTags.has(String(collation?._tag))) {
+  if (!isCollation(collation)) {
     throw new Error(
       `[foldkit-entity] ${id}: a value past its arguments is \`{ collation }\`, a Collation`,
     )
   }
-  return checked(collation as Collation)
+  return checked(collation)
 }
 
 /** A collation a call was given: one its operator compares by, and portable where required. */
