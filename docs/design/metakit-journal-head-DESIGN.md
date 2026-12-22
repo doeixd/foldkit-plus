@@ -1,6 +1,6 @@
 # The journal's head is what its log replays to
 
-**Status (2026-12-21).** Decided as [row 301](./metakit/decisions/301.md) for `#928` and `#930`; built. Reviewed three times by the other model family: *revise* ([round 1](./metakit/probes/design-review-journal-head-codex-2026-12-21.md)), *revise* ([round 2](./metakit/probes/design-review-journal-head-2-codex-2026-12-21.md)), *adopt with changes* ([round 3](./metakit/probes/design-review-journal-head-3-codex-2026-12-21.md)). The changes are written in below, and "What the reviews changed" says where each finding went. It amends [item 75 §1.6](./metakit-construction-DESIGN.md).
+**Status (2026-12-22).** Decided as [row 301](./metakit/decisions/301.md) for `#928` and `#930`; built, with the repairs of the fifth and sixth reviews of its code held for approval ([item 80](./metakit/workstreams/W12/item-80.md) lists what is open until then). The design was reviewed three times by the other model family: *revise* ([round 1](./metakit/probes/design-review-journal-head-codex-2026-12-21.md)), *revise* ([round 2](./metakit/probes/design-review-journal-head-2-codex-2026-12-21.md)), *adopt with changes* ([round 3](./metakit/probes/design-review-journal-head-3-codex-2026-12-21.md)). The changes are written in below, and "What the reviews changed" says where each finding went. It amends [item 75 §1.6](./metakit-construction-DESIGN.md).
 
 ## The problem
 
