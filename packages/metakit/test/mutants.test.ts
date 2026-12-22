@@ -45,6 +45,11 @@ import { executeModule, type Module } from '../src/compileJs.js'
 import { writeSafetyGoals } from '../src/mutantEquivalenceGoals.js'
 import { shapeOf } from '../src/prove/readers.js'
 
+/** `answer` is Unknown, and for the cause the test names: another guard's Unknown is not evidence of this one. */
+const expectUnknown = (answer: { readonly _tag: string }, cause: string): void => {
+  expect(answer).toMatchObject({ _tag: 'Unknown', reason: expect.stringContaining(cause) })
+}
+
 const BUDGET: History.VerifyBudget = { steps: 100, evaluations: 500 }
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
@@ -536,8 +541,7 @@ describe('Rule 24 equivalence proving', () => {
     const exprArrVerdict = await Effect.runPromise(
       proveExprEquivalent(PlainArrSchema, Sets.union(pa.a, pa.b), Sets.union(pa.b, pa.a)),
     )
-    expect(Verdict.isTrue(exprArrVerdict)).toBe(false)
-    expect(Verdict.isUnknown(exprArrVerdict)).toBe(true)
+    expectUnknown(exprArrVerdict, 'on plain arrays')
 
     // Sets.of with distinct: true IS allowed (both sides are ZSet terms)
     const SetState = Schema.Struct({
@@ -581,7 +585,7 @@ describe('Rule 24 equivalence proving', () => {
     const undefVerdict = await Effect.runPromise(
       proveTransitionEquivalent(UndefState, tWriteSame, tDropWrite, { timeoutMs: 5_000 }),
     )
-    expect(Verdict.isTrue(undefVerdict)).toBe(false)
+    expectUnknown(undefVerdict, 'dropped write target "x" admits undefined')
 
     // 5. drop-ensures is never Equivalent (even when guard/writes are bounded and trivially equivalent)
     const BoundedState = Schema.Struct({
@@ -601,7 +605,7 @@ describe('Rule 24 equivalence proving', () => {
       const ensuresVerdict = await Effect.runPromise(
         proveTransitionEquivalent(BoundedState, tWithEnsures, dropEnsuresMut.definition),
       )
-      expect(Verdict.isTrue(ensuresVerdict)).toBe(false)
+      expectUnknown(ensuresVerdict, 'drop-ensures weakens the postcondition')
     }
   })
 
@@ -611,8 +615,7 @@ describe('Rule 24 equivalence proving', () => {
     const h1Expr = await Effect.runPromise(
       proveExprEquivalent(IntEnv, Expr.lit('\uD800'), Expr.lit('\uFFFD')),
     )
-    expect(Verdict.isTrue(h1Expr)).toBe(false)
-    expect(Verdict.isUnknown(h1Expr)).toBe(true)
+    expectUnknown(h1Expr, 'lone-surrogate or U+FFFD text literal')
 
     const StrState = Schema.Struct({ s: Schema.String })
     const h1Write1 = Transition.make({
@@ -630,8 +633,7 @@ describe('Rule 24 equivalence proving', () => {
     const h1Write = await Effect.runPromise(
       proveTransitionEquivalent(StrState, h1Write1, h1Write2, { timeoutMs: 5_000 }),
     )
-    expect(Verdict.isTrue(h1Write)).toBe(false)
-    expect(Verdict.isUnknown(h1Write)).toBe(true)
+    expectUnknown(h1Write, 'write to "s" uses lone-surrogate or U+FFFD text literal')
 
     const h1Emit1 = Transition.make({
       state: IntEnv,
@@ -650,8 +652,7 @@ describe('Rule 24 equivalence proving', () => {
     const h1Emit = await Effect.runPromise(
       proveTransitionEquivalent(IntEnv, h1Emit1, h1Emit2, { timeoutMs: 5_000 }),
     )
-    expect(Verdict.isTrue(h1Emit)).toBe(false)
-    expect(Verdict.isUnknown(h1Emit)).toBe(true)
+    expectUnknown(h1Emit, 'emit field uses lone-surrogate or U+FFFD text literal')
 
     // H2: Sets.of deduplication on ensures and stateRules
     const TagsState = Schema.Struct({ tags: Sets.of(Schema.Int) })
@@ -672,8 +673,7 @@ describe('Rule 24 equivalence proving', () => {
     const h2Ens = await Effect.runPromise(
       proveTransitionEquivalent(TagsState, h2Ens1, h2Ens2, { timeoutMs: 5_000 }),
     )
-    expect(Verdict.isTrue(h2Ens)).toBe(false)
-    expect(Verdict.isUnknown(h2Ens)).toBe(true)
+    expectUnknown(h2Ens, 'a write to the set "tags" deduplicates elements')
 
     const MinTagsState = Schema.Struct({ tags: Sets.of(Schema.Int), x: Schema.Int }).pipe(
       Expr.refine(s => Ord.gte(Arr.count(s.tags), 2), { message: 'minTwoTags' }),
@@ -696,8 +696,7 @@ describe('Rule 24 equivalence proving', () => {
     const h2Rule = await Effect.runPromise(
       proveTransitionEquivalent(MinTagsState, h2Rule1, h2Rule2, { timeoutMs: 5_000 }),
     )
-    expect(Verdict.isTrue(h2Rule)).toBe(false)
-    expect(Verdict.isUnknown(h2Rule)).toBe(true)
+    expectUnknown(h2Rule, 'a write to the set "tags" deduplicates elements')
 
     // H3: differing inputSchema, suppliedSchema, and carried owners
     const NState = Schema.Struct({ n: Schema.Int })
@@ -715,10 +714,8 @@ describe('Rule 24 equivalence proving', () => {
     })
     const h3InFwd = await Effect.runPromise(proveTransitionEquivalent(NState, h3In1, h3In2))
     const h3InRev = await Effect.runPromise(proveTransitionEquivalent(NState, h3In2, h3In1))
-    expect(Verdict.isTrue(h3InFwd)).toBe(false)
-    expect(Verdict.isUnknown(h3InFwd)).toBe(true)
-    expect(Verdict.isTrue(h3InRev)).toBe(false)
-    expect(Verdict.isUnknown(h3InRev)).toBe(true)
+    expectUnknown(h3InFwd, 'input, supplied, or carried Schemas differ')
+    expectUnknown(h3InRev, 'input, supplied, or carried Schemas differ')
 
     const h3Sup1 = Transition.make({
       state: NState,
@@ -735,8 +732,7 @@ describe('Rule 24 equivalence proving', () => {
       apply: ({ state, supplied }) => [Transition.set(state.n, supplied.now)],
     })
     const h3Sup = await Effect.runPromise(proveTransitionEquivalent(NState, h3Sup1, h3Sup2))
-    expect(Verdict.isTrue(h3Sup)).toBe(false)
-    expect(Verdict.isUnknown(h3Sup)).toBe(true)
+    expectUnknown(h3Sup, 'input, supplied, or carried Schemas differ')
 
     const ChildStrict = Schema.Struct({ x: PosInt })
     const ChildLoose = Schema.Struct({ x: Schema.Int })
@@ -760,8 +756,7 @@ describe('Rule 24 equivalence proving', () => {
       }),
     )
     const h3Car = await Effect.runPromise(proveTransitionEquivalent(LooseParent, h3Car1, h3Car2))
-    expect(Verdict.isTrue(h3Car)).toBe(false)
-    expect(Verdict.isUnknown(h3Car)).toBe(true)
+    expectUnknown(h3Car, 'input, supplied, or carried Schemas differ')
 
     // H4: writesDiffer with carried owner holding unread Schema.makeFilter
     const ChildEven = Schema.Struct({ a: Schema.Int, b: Schema.Int }).check(
@@ -790,8 +785,10 @@ describe('Rule 24 equivalence proving', () => {
       }),
     )
     const h4Verdict = await Effect.runPromise(proveTransitionEquivalent(EvenParent, h4T1, h4T2))
-    expect(Verdict.isTrue(h4Verdict)).toBe(false)
-    expect(Verdict.isUnknown(h4Verdict)).toBe(true)
+    expectUnknown(
+      h4Verdict,
+      'carried owners cannot be proved equivalent across differing write lists',
+    )
 
     // M1: Tier 3 refused cases must be added as neverTaken goals when writesDiffer
     const M1State = Schema.Struct({ a: Schema.Int, b: Schema.Int, flag: Schema.Boolean })
@@ -860,8 +857,7 @@ describe('Rule 24 equivalence proving', () => {
     const m3Diff = await Effect.runPromise(
       proveExprEquivalent(IntEnv, Expr.lit([-0]), Expr.lit([0])),
     )
-    expect(Verdict.isTrue(m3Diff)).toBe(false)
-    expect(Verdict.isUnknown(m3Diff)).toBe(true)
+    expectUnknown(m3Diff, 'nested -0 vs +0 literal difference')
 
     const m3Same = await Effect.runPromise(
       proveExprEquivalent(IntEnv, Expr.lit([-0]), Expr.lit([-0])),

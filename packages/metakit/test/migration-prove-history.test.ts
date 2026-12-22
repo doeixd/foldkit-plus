@@ -9,6 +9,11 @@ import * as Prove from '../src/prove.js'
 
 const run = <A, E>(eff: Effect.Effect<A, E>): Promise<A> => Effect.runPromise(eff)
 
+/** `answer` is Unknown, and for the cause the test names: another guard's Unknown is not evidence of this one. */
+const expectUnknown = (answer: { readonly _tag: string }, cause: string): void => {
+  expect(answer).toMatchObject({ _tag: 'Unknown', reason: expect.stringContaining(cause) })
+}
+
 describe('Prove.implies and Prove.direction', () => {
   const IntBox = Schema.Struct({ x: Schema.Int })
   const p = Path.forSchema(IntBox)
@@ -62,7 +67,7 @@ describe('Prove.implies and Prove.direction', () => {
       () => true,
     )
     const unkDir = await run(Prove.direction(IntBox, Ord.gte(p.x, 0), opaquePred))
-    expect(unkDir._tag).toBe('Unknown')
+    expectUnknown(unkDir, 'opaque term')
   })
 
   it('is Kleene-sound when antecedent may be null or refused', async () => {
@@ -140,7 +145,7 @@ describe('Prove.schemaDirection', () => {
         Schema.Redacted(Schema.String.check(Schema.isMinLength(3))),
       ),
     )
-    expect(redactedDiff._tag).toBe('Unknown')
+    expectUnknown(redactedDiff, 'unmodelled declaration at "<root>"')
 
     const arrayElemDiff = await run(
       Prove.schemaDirection(
@@ -148,13 +153,13 @@ describe('Prove.schemaDirection', () => {
         Schema.Array(Schema.Int.check(Schema.isGreaterThan(0))),
       ),
     )
-    expect(arrayElemDiff._tag).toBe('Unknown')
+    expectUnknown(arrayElemDiff, 'array element differs at "*"')
 
     const kindMismatch = await run(Prove.schemaDirection(Schema.Int, Schema.Finite))
-    expect(kindMismatch._tag).toBe('Unknown')
+    expectUnknown(kindMismatch, 'scalar kind checks differ')
 
     const textKindMismatch = await run(Prove.schemaDirection(Text.schema, Schema.String))
-    expect(textKindMismatch._tag).toBe('Unknown')
+    expectUnknown(textKindMismatch, 'scalar kind checks differ')
 
     const structMismatch = await run(
       Prove.schemaDirection(
@@ -162,11 +167,11 @@ describe('Prove.schemaDirection', () => {
         Schema.Struct({ a: Schema.Int, b: Schema.Int }),
       ),
     )
-    expect(structMismatch._tag).toBe('Unknown')
+    expectUnknown(structMismatch, 'struct keys differ')
 
     const customFilter = Schema.makeFilter<number>(n => (n % 2 === 0 ? undefined : 'must be even'))
     const unreadDiff = await run(Prove.schemaDirection(Schema.Int, Schema.Int.check(customFilter)))
-    expect(unreadDiff._tag).toBe('Unknown')
+    expectUnknown(unreadDiff, 'after schema has unread check')
   })
 })
 
@@ -287,7 +292,7 @@ describe('Prove.migration and Prove.roundTrip', () => {
     const secretRev = Migration.reversible({ up: idSecret, down: idSecret })
     const secretReport = await run(Prove.roundTrip(secretRev))
     expect(secretReport.ok).toBe(false)
-    expect(Verdict.isUnknown(secretReport.roundTrip)).toBe(true)
+    expectUnknown(secretReport.roundTrip, 'declines "secret" (Redacted')
 
     const MultiAbsent = Schema.Struct({
       x: Schema.optionalKey(Schema.NullOr(Schema.Int)),
@@ -300,7 +305,7 @@ describe('Prove.migration and Prove.roundTrip', () => {
     const multiRev = Migration.reversible({ up: idMulti, down: idMulti })
     const multiReport = await run(Prove.roundTrip(multiRev))
     expect(multiReport.ok).toBe(false)
-    expect(Verdict.isUnknown(multiReport.roundTrip)).toBe(true)
+    expectUnknown(multiReport.roundTrip, 'declines "x" because it declares multiple absent forms')
   })
 })
 

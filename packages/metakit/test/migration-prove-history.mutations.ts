@@ -108,6 +108,25 @@ export default [
     tests,
   },
   {
+    // Another guard declines it still, as an unknown declaration: only the reason tells.
+    name: 'Prove.roundTrip does not know a Redacted field for one',
+    edits: [
+      { file: '../src/prove/migration.ts', find: '    isRedactedLeafAst(ast) ||', replace: '' },
+    ],
+    tests,
+  },
+  {
+    name: 'Prove.schemaDirection reads structs of different keys as one',
+    edits: [
+      {
+        file: '../src/prove/schemaDirection.ts',
+        find: 'if (propsA.size !== propsB.size) {',
+        replace: 'if (false) {',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'History.crossSegment skips brand check',
     edits: [
       {

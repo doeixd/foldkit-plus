@@ -50,7 +50,6 @@ export const answersOfNoChecker: Readonly<Record<string, string>> = {
   'temporalReport.ts': 'rolls up walks already settled, and copies a `Held` one was given',
   'toolingObligations.ts': 'the types of what the tooling reports',
   'toolingVerify.ts': 'rolls up walks and proofs already settled',
-  'writeHoldRun.ts': 'the values a write holds',
 }
 
 /** The exports of the checkers' modules that say of no claim that it holds. */

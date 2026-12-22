@@ -672,6 +672,16 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
       { key: ['t1\0', 's1'], to: 0 },
     ]
 
+    // What a term reads is worked out once, and what it answers before a step once a trial.
+    const terms = derivedTerms.map(term => ({
+      ...term,
+      reads: Graph.readsOf(term.expr, { state: FpState }),
+      flat: readsAt(Graph.Root.Env, Expr.reads(term.expr)),
+    }))
+    const placedInput = { id: 'a', v: 7 }
+    const placedIdOver = (state: FpStateValue) =>
+      evalNode(findOverPlacedWrite.node, { state, input: placedInput, supplied: {} })
+
     let checked = 0
     let disjointChecked = 0
     let flatDisjointChecked = 0
@@ -721,69 +731,56 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
       }
       compiledRecKeyedChecked++
 
+      const placedStepsBefore = Result.isSuccess(Transition.step(PlacedSetSubX, state, placedInput))
+      const liftedStepsBefore = Result.isSuccess(
+        Transition.step(LiftedPlacedSetSubX, state, placedInput),
+      )
+      const placedIdBefore = placedIdOver(state)
+      const answersBefore = terms.map(({ expr }) => Expr.evalResult(expr, { state }))
+
       for (const tx of transitions) {
         const [writes, stepped] = tx.run(state)
         if (Result.isFailure(stepped)) continue
         const next = stepped.success.state
         if (Graph.disjoint(writes, placedSetSubXReads)) {
           placedStepDisjointChecked++
-          const beforePlaced = Transition.step(PlacedSetSubX, state, { id: 'a', v: 7 })
-          const afterPlaced = Transition.step(PlacedSetSubX, next, { id: 'a', v: 7 })
-          expect(Result.isSuccess(afterPlaced)).toBe(Result.isSuccess(beforePlaced))
+          const afterPlaced = Transition.step(PlacedSetSubX, next, placedInput)
+          expect(Result.isSuccess(afterPlaced)).toBe(placedStepsBefore)
         }
         if (Graph.disjoint(writes, liftedPlacedSetSubXReads)) {
           liftedPlacedDisjointChecked++
-          const beforeLifted = Transition.step(LiftedPlacedSetSubX, state, { id: 'a', v: 7 })
-          const afterLifted = Transition.step(LiftedPlacedSetSubX, next, { id: 'a', v: 7 })
-          expect(Result.isSuccess(afterLifted)).toBe(Result.isSuccess(beforeLifted))
+          const afterLifted = Transition.step(LiftedPlacedSetSubX, next, placedInput)
+          expect(Result.isSuccess(afterLifted)).toBe(liftedStepsBefore)
         }
         if (Graph.disjoint(writes, findOverPlacedReads)) {
           placedWriteFoldChecked++
-          const beforeVal = evalNode(findOverPlacedWrite.node, {
-            state,
-            input: { id: 'a', v: 7 },
-            supplied: {},
-          })
-          const afterVal = evalNode(findOverPlacedWrite.node, {
-            state: next,
-            input: { id: 'a', v: 7 },
-            supplied: {},
-          })
-          expect(Node.isRefusal(afterVal)).toBe(Node.isRefusal(beforeVal))
-          if (!Node.isRefusal(beforeVal) && !Node.isRefusal(afterVal)) {
-            expect(afterVal).toStrictEqual(beforeVal)
+          const placedId = placedIdOver(next)
+          expect(Node.isRefusal(placedId)).toBe(Node.isRefusal(placedIdBefore))
+          if (!Node.isRefusal(placedIdBefore) && !Node.isRefusal(placedId)) {
+            expect(placedId).toStrictEqual(placedIdBefore)
           }
         }
         if (
           Option.isSome(findOverPlacedFlat.may) &&
           !Graph.writesOverlapReads(writes, findOverPlacedFlat)
         ) {
-          const beforeVal = evalNode(findOverPlacedWrite.node, {
-            state,
-            input: { id: 'a', v: 7 },
-            supplied: {},
-          })
-          const afterVal = evalNode(findOverPlacedWrite.node, {
-            state: next,
-            input: { id: 'a', v: 7 },
-            supplied: {},
-          })
-          expect(Node.isRefusal(afterVal)).toBe(Node.isRefusal(beforeVal))
+          const placedId = placedIdOver(next)
+          expect(Node.isRefusal(placedId)).toBe(Node.isRefusal(placedIdBefore))
         }
-        for (const term of derivedTerms) {
-          const reads = Graph.readsOf(term.expr, { state: FpState })
+        for (const [at, term] of terms.entries()) {
           checked++
-          if (Graph.disjoint(writes, reads)) {
+          const apart = Graph.disjoint(writes, term.reads)
+          const flatApart =
+            Option.isSome(term.flat.may) && !Graph.writesOverlapReads(writes, term.flat)
+          if (!apart && !flatApart) continue
+          const before = answersBefore[at]
+          const after = Expr.evalResult(term.expr, { state: next })
+          if (apart) {
             disjointChecked++
-            const before = Expr.evalResult(term.expr, { state })
-            const after = Expr.evalResult(term.expr, { state: next })
             expect(after, `unsound skip: ${tx.name} vs ${term.name}`).toStrictEqual(before)
           }
-          const flat = readsAt(Graph.Root.Env, Expr.reads(term.expr))
-          if (Option.isSome(flat.may) && !Graph.writesOverlapReads(writes, flat)) {
+          if (flatApart) {
             flatDisjointChecked++
-            const before = Expr.evalResult(term.expr, { state })
-            const after = Expr.evalResult(term.expr, { state: next })
             expect(after, `unsound flat skip: ${tx.name} vs ${term.name}`).toStrictEqual(before)
           }
         }
