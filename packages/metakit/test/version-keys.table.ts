@@ -787,6 +787,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the leaf that names the signatures of a key (indexSignatures.ts) gives the declared field beside them as well, and no module asks it for that yet; signaturesOf answers as it did',
       },
+      {
+        version: '+prove@10 1',
+        hash: 'e06bf2bbd939e18c6d70fa2b472a1ae734c68c478b1bc695c8bd98a5754681b8',
+      },
     ],
   },
   {
@@ -1569,6 +1573,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'fb3a5ade1911393f791927709e894be94c49056a4eff4ca82d90dfc167f245c6',
         unchanged:
           'the leaf that names the signatures of a key (indexSignatures.ts) gives the declared field beside them as well, and no module asks it for that yet; signaturesOf answers as it did',
+      },
+      {
+        version: '2,2,2 5',
+        hash: '9c44e3da8d0a0bdc3c2c1f30a4ae9aa89ce6679bfd4f9ae1a33978f8ce20f11c',
       },
     ],
   },

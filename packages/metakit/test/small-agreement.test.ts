@@ -76,6 +76,7 @@ import {
   type Tally,
 } from './support/smallAgreement.js'
 import {
+  parsedReadSteps,
   portableSteps,
   refusalSteps,
   smallSteps,
@@ -464,6 +465,16 @@ describe('every reader of a step agrees with the reference on every small input'
 
   it(`numeric and text portability, as steps, within scope ${scope.name}`, async () => {
     await sweep('numeric and text portability, as steps', portableSteps(), readers, [])
+  }, 600_000)
+
+  // The readers that run the step without its Schema at hand decline a rule of this kind by name.
+  it(`a rule read at a key two declarations take, as steps, within scope ${scope.name}`, async () => {
+    await sweep(
+      'a rule read at a key two declarations take, as steps',
+      parsedReadSteps(),
+      ['Abstract.checkTransition', 'Prove.transition', 'reference laws'],
+      [],
+    )
   }, 600_000)
 
   // A bundle writes scalars only, and SQL no struct whole: they decline these by name. No known

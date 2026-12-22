@@ -8,6 +8,61 @@ const test = 'packages/metakit/test/soundness-parsed-reads.test.ts'
 
 export default [
   {
+    name: 'a declared field is read by the signatures its key falls under',
+    edits: [
+      {
+        file: '../src/parsedReads.ts',
+        find: '        ? [field.type]\n',
+        replace: '        ? signatures.map(({ type }) => type)\n',
+      },
+    ],
+    tests: [test],
+  },
+  {
+    name: 'a key is read by the plain string signatures alone',
+    edits: [
+      {
+        file: '../src/parsedReads.ts',
+        find: '    const signatures = signaturesOf(node, head)\n',
+        replace: '    const signatures = node.indexSignatures.filter(isPlainStringIndex)\n',
+      },
+    ],
+    tests: [test],
+  },
+  {
+    name: 'a key is read by the first signature it falls under',
+    edits: [
+      {
+        file: '../src/parsedReads.ts',
+        find: 'signatures.slice(-1)',
+        replace: 'signatures.slice(0, 1)',
+      },
+    ],
+    tests: [test],
+  },
+  {
+    name: 'a small step is proved by a key read by the first signature it falls under',
+    edits: [
+      {
+        file: '../src/parsedReads.ts',
+        find: 'signatures.slice(-1)',
+        replace: 'signatures.slice(0, 1)',
+      },
+    ],
+    tests: ['packages/metakit/test/small-agreement.test.ts'],
+  },
+  {
+    name: 'a small step is proved by a key read by the plain string signatures alone',
+    edits: [
+      {
+        file: '../src/parsedReads.ts',
+        find: '    const signatures = signaturesOf(node, head)\n',
+        replace: '    const signatures = node.indexSignatures.filter(isPlainStringIndex)\n',
+      },
+    ],
+    tests: ['packages/metakit/test/small-agreement.test.ts'],
+  },
+  {
     name: 'a projected-read entry does not carry the path it reads',
     edits: [
       {

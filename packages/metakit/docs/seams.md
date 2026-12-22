@@ -188,7 +188,6 @@ A reader that knows no key (a path with `*` in it) reads every signature, which 
 - `footprintRoot.ts`: asks whether a Schema sits at a key under any signature, so an anchor may be taken that is another key's (#939).
 - `guardExplainRedact.ts`: takes the types of every signature, which can only withhold more (#939).
 - `machineMake.ts`: takes the types of every signature but a symbol's (#939).
-- `parsedReads.ts`: takes the signatures with a plain string key alone (#939).
 - `passes/heldAsts.ts`: takes the types of every signature, so a place may be thought to hold a form another key holds (#939).
 
 Not found by the detectors, and listed for the reader: `writeHoldsShape.ts` (`indexRestType`) joins the types of all signatures into one, for the form a record's values are held in, whatever the key, so beside an `Option` signature a step refuses a `null` under a `NullOr` one, and any write a journal replays leaves an `Option` at its key a plain object (#939).

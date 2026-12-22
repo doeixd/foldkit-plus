@@ -16,6 +16,7 @@ import { Abstract } from '@doeixd/metakit/abstract'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Temporal from '@doeixd/metakit/temporal'
+import { covers } from '../src/abstract/replay.js'
 import { refusedInvalid } from './support/refusedInvalid.js'
 
 const options = { timeoutMs: 20_000 }
@@ -114,6 +115,114 @@ describe('a rule read through a node the parser projects (#758)', () => {
     expect(proves(Abstract.checkTransition(present, keepX))).toBe(false)
     expect(proves(await Effect.runPromise(Prove.transition(present, keepX, options)))).toBe(false)
   })
+})
+
+describe('a rule read at a key several signatures take (#939)', () => {
+  const o = Schema.TemplateLiteral(['o_', Schema.String])
+  const strings = Schema.Record(Schema.String, XMaybeY)
+  const ruled = (r: Schema.Codec<{ readonly [key: string]: Child }>) =>
+    Schema.Struct({ r, z: Positive }).pipe(Expr.refine($ => Opt.isNone($.r['o_a']!.y)))
+  const zFrom = (state: ReturnType<typeof ruled>) =>
+    Transition.make({
+      state,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [
+        Transition.set(state.z, Expr.when(Opt.isNone(state.r['o_a']!.y), { then: 1, else: 0 })),
+      ],
+    })
+  const rest = Schema.StructWithRest
+  const bare = Schema.Struct({})
+  const field = Schema.Struct({ o_a: XMaybeY })
+  const held = { r: { o_a: { x: 1, y: 2 } }, z: 1 }
+
+  // The parser hands the filter what the last signature makes, so their order decides whether y is seen.
+  it.each([
+    ['all of it', XOnly, false],
+    ['the member that declares it is not the first', Schema.Union([XOnly, XY]), true],
+  ])('proves nothing by a field the last signature drops: %s', async (_, last, inDomain) => {
+    const r = rest(bare, [strings, Schema.Record(o, last)])
+    // Beside another reason to hold, so a start may hold y and be a value of the Schema.
+    const either = Schema.Struct({ r, z: Schema.Int }).pipe(
+      Expr.refine($ => Bool.or(Opt.isSome($.r['o_a']!.y), Num.gt($.z, 5))),
+    )
+    const step = Transition.make({
+      state: either,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [
+        Transition.set(state.z, Expr.when(Opt.isSome(state.r['o_a']!.y), { then: 1, else: 9 })),
+      ],
+    })
+    const start = { ...held, z: 9 }
+    expect(covers(either)(start)).toBe(inDomain)
+    expect(refusedInvalid(Transition.step(step, start, {}))).toBe(true)
+    expect(rootUnread(either)).toBe(1)
+    expect(proves(Abstract.checkTransition(either, step))).toBe(false)
+    expect(proves(await Effect.runPromise(Prove.transition(either, step, options)))).toBe(false)
+
+    const state = ruled(r)
+    const next = zFrom(state)
+    expect(Schema.is(state)(held)).toBe(true)
+    expect(rootUnread(state)).toBe(1)
+    expect(proves(Abstract.checkTransition(state, next))).toBe(false)
+    expect(proves(await Effect.runPromise(Prove.transition(state, next, options)))).toBe(false)
+  })
+
+  it.each([
+    ['a string signature alone', rest(bare, [strings])],
+    ['a string signature, then a template', rest(bare, [strings, Schema.Record(o, XMaybeY)])],
+    [
+      'a template that drops y, then a string signature',
+      rest(bare, [Schema.Record(o, XOnly), strings]),
+    ],
+    // What a declared field makes is kept, whatever a signature its key falls under makes.
+    ['a declared field, then a template', rest(field, [Schema.Record(o, XOnly)])],
+    [
+      'a declared field, then a string signature',
+      rest(field, [Schema.Record(Schema.String, XOnly)]),
+    ],
+  ])('still proves where the last to take the key drops nothing: %s', async (_, r) => {
+    const state = ruled(r)
+    const next = zFrom(state)
+    expect(Schema.is(state)(held)).toBe(false)
+    expect(rootUnread(state)).toBe(0)
+    expect(proves(Abstract.checkTransition(state, next))).toBe(true)
+    expect(proves(await Effect.runPromise(Prove.transition(state, next, options)))).toBe(true)
+  })
+
+  it.each([
+    ['a template', Schema.Record(o, XOnly)],
+    ['a string signature', Schema.Record(Schema.String, XOnly)],
+  ])(
+    'proves, of a declared field, a step no start refuses, beside %s that drops part of it',
+    async (_, dropping) => {
+      const r: Schema.Codec<{ readonly [key: string]: Child }> = rest(field, [dropping])
+      const state = Schema.Struct({ r, z: Positive }).pipe(
+        Expr.refine($ => Opt.isSome($.r['o_a']!.y)),
+      )
+      const next = Transition.make({
+        state,
+        input: Schema.Struct({}),
+        apply: ({ state }) => [
+          Transition.set(state.z, Expr.when(Opt.isSome(state.r['o_a']!.y), { then: 1, else: 0 })),
+        ],
+      })
+      expect(rootUnread(state)).toBe(0)
+      expect(proves(Abstract.checkTransition(state, next))).toBe(true)
+      expect(proves(await Effect.runPromise(Prove.transition(state, next, options)))).toBe(true)
+      // Each start holds the y that the signature drops, and one holds other keys under it too.
+      const starts = [
+        { r: { o_a: { x: 1, y: 2 } }, z: 3 },
+        { r: { o_a: { x: 0, y: 0 }, o_b: { x: 1, y: 2 }, k: { x: 1, y: 2 } }, z: 1 },
+      ]
+      for (const start of starts) {
+        expect(Schema.is(state)(start)).toBe(true)
+        expect(Result.getOrThrow(Transition.step(next, start, {})).state).toEqual({
+          ...start,
+          z: 1,
+        })
+      }
+    },
+  )
 })
 
 describe('a parsed-only rule on a field written whole (#758)', () => {
@@ -394,6 +503,94 @@ describe('generated: a proved step leaves a state Schema.is takes', () => {
     }
     // The walk proves some steps and checks them on reached states, so it can fail.
     expect(provedAny).toBeGreaterThan(5)
+    expect(checked).toBeGreaterThan(20)
+  }, 120_000)
+})
+
+/** A value a signature may have, and whether each of its members declares `y`, so that no parse drops it. */
+const VALUES: ReadonlyArray<{ readonly value: Schema.Codec<Child>; readonly keepsY: boolean }> = [
+  { value: XOnly, keepsY: false },
+  { value: XMaybeY, keepsY: true },
+  { value: Schema.Union([XOnly, XY]), keepsY: false },
+  { value: Schema.Union([XY, XMaybeY]), keepsY: true },
+]
+
+const ORDERS = [
+  [0, 1, 2],
+  [0, 2, 1],
+  [1, 0, 2],
+  [1, 2, 0],
+  [2, 0, 1],
+  [2, 1, 0],
+] as const
+
+describe('generated: a rule in two parts at a key three signatures take (#939)', () => {
+  it('is read by the last of them, or by a declared field alone, and what is proved holds', async () => {
+    let proved = 0
+    let checked = 0
+    let unread = 0
+    for (let seed = 1; seed <= 8; seed++) {
+      const rng = random(seed)
+      const drawn = [
+        Schema.String,
+        Schema.TemplateLiteral(['o_', Schema.String]),
+        Schema.TemplateLiteral([Schema.String, '_a']),
+      ].map(key => ({ key, ...rng.pick(VALUES) }))
+      const field = rng.int(4) === 0 ? [rng.pick(VALUES)] : []
+      const [when, otherwise] = rng.pick([
+        [0, 1],
+        [1, 0],
+        [1, 1],
+      ] as const)
+      const present = rng.bool()
+      const starts = Array.from({ length: 24 }, () => ({
+        r: { o_a: childOf(rng) },
+        z: rng.int(2),
+      }))
+      for (const order of ORDERS) {
+        const signatures = order.map(at => drawn[at]!)
+        const r: Schema.Codec<{ readonly [key: string]: Child }> = Schema.StructWithRest(
+          field[0] === undefined ? Schema.Struct({}) : Schema.Struct({ o_a: field[0].value }),
+          signatures.map(({ key, value }) => Schema.Record(key, value)),
+        )
+        const held = (y: Parameters<typeof Opt.isSome>[0]) =>
+          present ? Opt.isSome(y) : Opt.isNone(y)
+        const state = Schema.Struct({ r, z: Schema.Int }).pipe(
+          Expr.refine($ => Bool.or(held($.r['o_a']!.y), Num.gt($.z, 0))),
+        )
+        const step = Transition.make({
+          state,
+          input: Schema.Struct({}),
+          apply: ({ state }) => [
+            Transition.set(
+              state.z,
+              Expr.when(held(state.r['o_a']!.y), { then: when, else: otherwise }),
+            ),
+          ],
+        })
+        const at = `seed ${seed}, order ${order.join()}`
+        const { keepsY } = field[0] ?? signatures.at(-1)!
+        expect(rootUnread(state), at).toBe(keepsY ? 0 : 1)
+        unread += keepsY ? 0 : 1
+        const verdicts = [
+          Abstract.checkTransition(state, step),
+          await Effect.runPromise(Prove.transition(state, step, options)),
+        ]
+        if (!verdicts.some(proves)) continue
+        proved++
+        for (const start of starts.filter(covers(state))) {
+          checked++
+          const after = Transition.step(step, start, {})
+          expect(
+            Result.isSuccess(after) && covers(state)(after.success.state),
+            `${at}: ${JSON.stringify(start)}`,
+          ).toBe(true)
+        }
+      }
+    }
+    // Some rules are read and some not, and the proofs meet starts, so the walk can fail.
+    expect(unread).toBeGreaterThan(5)
+    expect(proved).toBeGreaterThan(5)
     expect(checked).toBeGreaterThan(20)
   }, 120_000)
 })

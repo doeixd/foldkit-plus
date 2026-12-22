@@ -16,7 +16,7 @@
  * of its type; a value that is not (a start that is no record) is one no
  * caller can pass, and the guards beside each step tell it apart.
  */
-import { Eq, Num, Opt, Ord, Str, Transition } from '@doeixd/metakit'
+import { Bool, Eq, Expr, Num, Opt, Ord, Str, Transition } from '@doeixd/metakit'
 import type { NoSupplied } from '@doeixd/metakit'
 import { Option, Schema } from 'effect'
 import { enumerateForSchema } from '../../src/conformanceEnumerate.js'
@@ -560,6 +560,83 @@ export const undeclaredKeySteps = (): ReadonlyArray<SmallStep> =>
         Transition.make({ state, input, apply: $ => [Transition.set($.state.r, $.input.v)] }),
       ),
     ]
+  })
+
+// ---------------------------------------------------------------------------
+// Steps under a rule read at a key that two declarations take, one of which drops a field (#939).
+
+type Child = { readonly x: number; readonly y?: number }
+type Ruled = { readonly r: { readonly [key: string]: Child }; readonly z: number }
+
+const isRuled = (value: unknown): value is Ruled => isRecord(value)
+
+const ChildXY: Schema.Codec<Child> = Schema.Struct({
+  x: Schema.Int,
+  y: Schema.optionalKey(Schema.Int),
+})
+// Its first member, typed wider than it admits, takes what the second declares and drops `y`.
+const ChildX: Schema.Codec<Child> = Schema.Struct({ x: Schema.Int })
+const underK = Schema.Record(
+  Schema.TemplateLiteral(['k', Schema.String]),
+  Schema.Union([ChildX, Schema.Struct({ x: Schema.Int, y: Schema.Int })]),
+)
+
+/** A record whose key `k` falls under a template signature and one declaration beside it; only the first drops `y`. */
+const twiceDeclared: ReadonlyArray<{
+  readonly label: string
+  readonly r: Schema.Codec<Ruled['r']>
+}> = [
+  {
+    label: 'string alone',
+    r: Schema.Record(Schema.String, ChildXY),
+  },
+  {
+    label: 'string, then template',
+    r: Schema.StructWithRest(Schema.Struct({}), [Schema.Record(Schema.String, ChildXY), underK]),
+  },
+  {
+    label: 'template, then string',
+    r: Schema.StructWithRest(Schema.Struct({}), [underK, Schema.Record(Schema.String, ChildXY)]),
+  },
+  {
+    label: 'field, then template',
+    r: Schema.StructWithRest(Schema.Struct({ k: ChildXY }), [underK]),
+  },
+]
+
+/**
+ * Steps under a rule that the parser and a stored read answer differently where
+ * `underK` comes last: `r.k.y` is held, or `z` is 0. The smallest start with a
+ * `y` holds both; the step sets `z` to 1 where storage holds `y`, which the parser
+ * drops.
+ */
+export const parsedReadSteps = (): ReadonlyArray<SmallStep> =>
+  twiceDeclared.flatMap(({ label, r }) => {
+    const state = Schema.Struct({ r, z: Schema.Int }).pipe(
+      Expr.refine($ => Bool.or(Opt.isSome($.r['k']!.y), Eq.is($.z, 0))),
+    )
+    const shape = {
+      label: `{ r: ${label}, z } z := isSome(r.k.y) ? 1 : 0`,
+      size: 2,
+      nested: false,
+      field: plainField({ label, schema: r, size: 2, literal: null }),
+      sqlite: false,
+    }
+    return stepOf(
+      shape,
+      { state, input: NoInputSchema, isState: isRuled, isInput: isNoInput },
+      () =>
+        Transition.make({
+          state,
+          input: NoInputSchema,
+          apply: $ => [
+            Transition.set(
+              $.state.z,
+              Expr.when(Opt.isSome($.state.r['k']!.y), { then: 1, else: 0 }),
+            ),
+          ],
+        }),
+    )
   })
 
 /** Every value of `schema` up to `size`, with ones it refuses beside them, ordered by size. */

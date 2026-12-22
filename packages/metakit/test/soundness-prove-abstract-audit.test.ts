@@ -245,8 +245,8 @@ describe('H1 — transition equivalence checks complete admission and written ob
 })
 
 describe('H2 — single immutable ProofRequest prevents cache-key / execution drift', () => {
-  it('bumps PROVER.version to +prove@9', () => {
-    expect(PROVER.version).toMatch(/\+prove@9$/)
+  it('bumps PROVER.version to +prove@10', () => {
+    expect(PROVER.version).toMatch(/\+prove@10$/)
   })
 
   it('Prove.fn snapshots options.facts at construction time and never poisons EvidenceStore', async () => {

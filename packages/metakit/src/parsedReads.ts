@@ -30,6 +30,7 @@
  */
 import { Option, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
+import { signaturesOf } from './indexSignatures.js'
 import * as Node from './node.js'
 import { readerAst } from './pathSchema.js'
 import { discriminantOf } from './unionDiscriminant.js'
@@ -95,10 +96,16 @@ const leaves = (
   if (head === undefined) return Option.some([node])
   const next = [...at, head]
   if (SchemaAST.isObjects(node)) {
-    const types = [
-      ...node.propertySignatures.filter(prop => prop.name === head).map(prop => prop.type),
-      ...node.indexSignatures.filter(isPlainStringIndex).map(index => index.type),
-    ]
+    // Effect's parser runs the signatures in the order they are written, each that takes the key
+    // assigning its output over the one before, and none over a declared field's (`SchemaAST.ts:2968`, `:3084`).
+    const field = node.propertySignatures.find(prop => prop.name === head)
+    const signatures = signaturesOf(node, head)
+    const types =
+      field !== undefined
+        ? [field.type]
+        : signatures.some(isPlainStringIndex)
+          ? signatures.slice(-1).map(({ type }) => type)
+          : []
     return types.length === 0
       ? Option.none()
       : allLeaves(types, type => leaves(type, rest, next, known))
