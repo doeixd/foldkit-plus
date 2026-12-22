@@ -70,10 +70,18 @@ beforeEach(() => {
 
 describe('a claim one part of which compared nothing', () => {
   for (const [name, checker] of Object.entries(claimCheckers)) {
-    it(`is held by ${name} only where it excused the part`, async () => {
-      const { held, opened } = await says(checker.holds)
+    // What it says with every part compared: one run, which both tests below read.
+    let whole: ReturnType<typeof says> | undefined
+    const saysWhole = () => (whole ??= says(checker.holds))
+
+    it(`is held by ${name} with every part compared`, async () => {
+      const { held, opened } = await saysWhole()
       expect(held).toBe(true)
       expect(opened).not.toEqual([])
+    })
+
+    it(`is held by ${name} only where it excused the part`, async () => {
+      const { opened } = await saysWhole()
       const wrong: Array<string> = []
       for (const [at, { name: part, settled }] of opened.entries()) {
         if (!settled) {
