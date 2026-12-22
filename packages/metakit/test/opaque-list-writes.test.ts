@@ -4,7 +4,9 @@
  */
 import { Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Path, Transition } from '@doeixd/metakit'
+import { Arr, Path, Sets, Transition } from '@doeixd/metakit'
+import { Text } from '@doeixd/metakit/domain'
+import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
 
 const Row = Schema.Struct({
@@ -101,4 +103,98 @@ it('takes a declared write inside a tuple, and refuses its other element', () =>
   expect(() => stepped(({ pair: [a, b] }) => ({ pair: [a, { ...b, n: 9 }] }))).toThrow(
     'wrote "pair.1.n"',
   )
+})
+
+// A step writes only the declared places, so what a body did to a list itself is neither stored
+// nor held to the state's Schema: the check of its writes is the only thing that finds it.
+describe('a list that comes back with the same rows and is another list', () => {
+  // The text `ByTwo`'s key is written as, which a field may be named.
+  const named = '{"tuple":["id","code"]}'
+  const Both = Schema.Struct({
+    id: Text.wellFormed,
+    code: Text.wellFormed,
+    n: Schema.Int,
+    [named]: Text.wellFormed,
+  })
+  const ByNamed = Arr.keyed(Both, each => each[named])
+  const ById = Arr.keyed(Both, each => each.id)
+  const ByCode = Arr.keyed(Both, each => each.code)
+  const ByTwo = Arr.keyed(
+    Both,
+    Key.by(each => [each.id, each.code]),
+  )
+  const ByTwoAgain = Arr.keyed(
+    Both,
+    Key.by(each => [each.code, each.id]),
+  )
+  const Any = Schema.Struct({
+    list: Schema.Union([
+      Schema.Array(Both),
+      ById,
+      ByCode,
+      ByTwo,
+      ByTwoAgain,
+      ByNamed,
+      Sets.of(Both),
+    ]),
+    n: Schema.Int,
+  })
+  type List = (typeof Any.Type)['list']
+  const rows = [
+    { id: 'a', code: 'x', n: 1, [named]: 'p' },
+    { id: 'b', code: 'y', n: 1, [named]: 'q' },
+  ]
+  const returned = (before: List, after: List, declared: 'n' | 'a field of a row') => () =>
+    Transition.step(
+      Transition.opaque({
+        name: 'swap',
+        state: Any,
+        input: Schema.Struct({}),
+        reads: () => [],
+        writes: ({ state }) => [
+          declared === 'n' ? state.n : Path.compose(state.list, Path.make(['0', 'n'])),
+        ],
+        run: state => ({ ...state, list: after }),
+      }),
+      { list: before, n: 0 },
+      {},
+    )
+  const kinds: ReadonlyArray<readonly [string, (held: typeof rows) => List]> = [
+    ['an array', held => [...held]],
+    ['a list keyed by id', held => Keyed.make(ById, held)],
+    ['a list keyed by code', held => Keyed.make(ByCode, held)],
+    ['a list keyed by both', held => Keyed.make(ByTwo, held)],
+    ['a list keyed by a field named as that key', held => Keyed.make(ByNamed, held)],
+    ['a list keyed by both, in another order', held => Keyed.make(ByTwoAgain, held)],
+  ]
+  const only: typeof kinds = [
+    ['a set', held => new Set(held)],
+    ['a part-known list keyed by id', held => Keyed.partial(ById, held)],
+  ]
+  const pairs = kinds.flatMap(([from, before]) =>
+    [...kinds, ...only].flatMap(([to, after]) =>
+      from === to ? [] : [{ from, to, before, after }],
+    ),
+  )
+
+  it('a structured key is written as the text the field is named', () => {
+    expect(Keyed.make(ByTwo, rows).keyField).toBe(named)
+  })
+
+  it.each(pairs)('refuses $from given back as $to', ({ before, after }) => {
+    for (const declared of ['n', 'a field of a row'] as const) {
+      expect(returned(before(rows), after(rows), declared)).toThrow('wrote "list"')
+    }
+    expect(returned(before([]), after([]), 'n')).toThrow('wrote "list"')
+  })
+
+  it('runs no body over a state that holds a part-known list', () => {
+    const stepped = returned(Keyed.partial(ById, rows), Keyed.make(ById, rows), 'n')()
+    expect(stepped).toMatchObject({ failure: { why: { _tag: 'State' } } })
+  })
+
+  it.each(kinds)('takes %s given back as itself, made again', (_, made) => {
+    expect(returned(made(rows), made(rows.map(row => ({ ...row }))), 'n')).not.toThrow()
+    expect(returned(made([]), made([]), 'n')).not.toThrow()
+  })
 })

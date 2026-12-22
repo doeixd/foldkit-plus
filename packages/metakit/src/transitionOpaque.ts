@@ -11,7 +11,7 @@ import * as Node from './node.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
 import * as Path from './path.js'
 import { isPlainObject } from './plain.js'
-import { readAt, rowsOf } from './pathStore.js'
+import { isHeldList, readAt, rowsOf } from './pathStore.js'
 import type { Path as PathType, StatePath } from './path.js'
 import { ofSchemas } from './transitionAssemble.js'
 import {
@@ -26,6 +26,19 @@ import {
   type TransitionPaths,
 } from './transitionShape.js'
 
+/**
+ * Whether two lists differ by their rows alone: both arrays, or both keyed by one declaration and
+ * known as far. A structured key's `keyField` is the text of its whole shape, which a field may
+ * also be named.
+ */
+const sameKindOfList = (before: unknown, after: unknown): boolean =>
+  isHeldList(before)
+    ? isHeldList(after) &&
+      before.keyField === after.keyField &&
+      (before.structured === undefined) === (after.structured === undefined) &&
+      before.whole === after.whole
+    : !isHeldList(after)
+
 /** A path `after` changed from `before` that is neither a declared write nor under one. */
 const strayWrite = (
   before: unknown,
@@ -37,10 +50,15 @@ const strayWrite = (
     return Option.none()
   }
   // A list is compared row by row, as a declared place inside it names a row by its index. One
-  // of another length is changed whole.
+  // of another length or kind is changed whole.
   const rows = rowsOf(before)
   const left = rowsOf(after)
-  if (Option.isSome(rows) && Option.isSome(left) && rows.value.length === left.value.length) {
+  if (
+    Option.isSome(rows) &&
+    Option.isSome(left) &&
+    rows.value.length === left.value.length &&
+    sameKindOfList(before, after)
+  ) {
     for (let index = 0; index < rows.value.length; index++) {
       const stray = strayWrite(rows.value[index], left.value[index], declared, [...at, `${index}`])
       if (Option.isSome(stray)) return stray

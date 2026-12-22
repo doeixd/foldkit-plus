@@ -628,6 +628,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '`isOwnHold` asked what the lines around it settle and answered as they do (`replay.ts`), so every replay names the kind it named',
       },
+      {
+        version: '+prove@9 1',
+        hash: 'e74b7fdb7067a8c89d87cc11db15c917dde9f8be153d253cdfcf35f5d2fcd6f0',
+        unchanged:
+          'the check that an opaque body wrote only the places it declares takes two lists of different kinds as changed whole: it runs in the body`s own step, whose answers are not kept; the prover reads no body',
+      },
     ],
   },
   {
@@ -1259,6 +1265,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '`isOwnHold` asked what the lines around it settle and answered as they do (`replay.ts`), so every replay names the kind it named; no lowering reads one',
       },
+      {
+        version: '2,2,2 4',
+        hash: 'eaa6bb1c4eed4a39d48b995ef8070e6670a43a70c7ba425fc8a496a3600fd28c',
+        unchanged:
+          'the check that an opaque body wrote only the places it declares takes two lists of different kinds as changed whole: it runs in the body`s own step, whose answers are not kept; SQL refuses an Opaque by name, so no stored lowering changes',
+      },
     ],
   },
   {
@@ -1653,6 +1665,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '46f074d34c3b14b7dc7c70935c72e0235842fa99f88498cd51a165834c7dfaa9',
         unchanged:
           'the check that an opaque body wrote only the places it declares reads a list row by row: it runs in the body`s own step, whose answers are not kept; the write-check pass reads no body',
+      },
+      {
+        version: '2',
+        hash: 'f5984e95932891a028275f45f5b8ef31acc56ec6a938290b56280e615b35c1dc',
+        unchanged:
+          'the check that an opaque body wrote only the places it declares takes two lists of different kinds as changed whole: it runs in the body`s own step, whose answers are not kept; the write-check pass reads no body',
       },
     ],
   },
