@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { build } from 'esbuild'
+import { build, type Metafile } from 'esbuild'
 import { expect, it } from 'vitest'
 
 const packageDir = new URL('../', import.meta.url)
@@ -229,28 +229,52 @@ it('never lists tla in MetaKit package manifests', () => {
   }
 })
 
+let bundled: Promise<Metafile> | undefined
+
+/** One build of every entry: each module it holds, with that module's own imports. */
+const everyEntry = () =>
+  (bundled ??= build({
+    absWorkingDir: fileURLToPath(packageDir),
+    stdin: {
+      contents: Object.values(manifest.exports)
+        .map((exported, at) => `export * as e${at} from '${exported['foldkit-plus:source']}'`)
+        .join('\n'),
+      resolveDir: fileURLToPath(packageDir),
+      loader: 'ts',
+    },
+    bundle: true,
+    write: false,
+    metafile: true,
+    format: 'esm',
+    platform: 'browser',
+    conditions: ['foldkit-plus:source'],
+    // `vite` and Node's modules: only the build step (`./vite`) imports them; `vitest` only `./vitest`.
+    // `tla` / `tla/*` stay external so any leaked import surfaces explicitly in `closure` and fails.
+    external: ['effect', 'drizzle-orm', 'z3-solver', 'vite', 'vitest', 'node:*', 'tla', 'tla/*'],
+    // Check the entry's whole runtime closure, including code a caller could shake out.
+    treeShaking: false,
+  }).then(({ metafile }) => metafile))
+
+/** The modules `from` reaches, itself included, as a build of it alone holds them. */
+const reachedFrom = (from: string, { inputs }: Metafile) => {
+  const reached = new Map<string, Metafile['inputs'][string]>()
+  const visit = (path: string) => {
+    const input = inputs[path]
+    if (input === undefined) throw new Error(`${path} is not in the build`)
+    if (reached.has(path)) return
+    reached.set(path, input)
+    for (const link of input.imports) if (!link.external) visit(link.path)
+  }
+  visit(from)
+  return [...reached]
+}
+
 it.each(entries)(
   '$entry stays within its documented import boundary',
   async ({ entry, excludes }) => {
     const exported = manifest.exports[entry]!
-    const { metafile } = await build({
-      absWorkingDir: fileURLToPath(packageDir),
-      entryPoints: [exported['foldkit-plus:source']],
-      bundle: true,
-      write: false,
-      metafile: true,
-      format: 'esm',
-      platform: 'browser',
-      conditions: ['foldkit-plus:source'],
-      // `vite` and Node's modules: only the build step (`./vite`) imports them; `vitest` only `./vitest`.
-      // `tla` / `tla/*` stay external so any leaked import surfaces explicitly in `closure` and fails.
-      external: ['effect', 'drizzle-orm', 'z3-solver', 'vite', 'vitest', 'node:*', 'tla', 'tla/*'],
-      // Check the entry's whole runtime closure, including code a caller could shake out.
-      treeShaking: false,
-    })
-
-    const modules = Object.entries(metafile.inputs)
-    expect(modules.map(([path]) => `./${path}`)).toContain(exported['foldkit-plus:source'])
+    const source = exported['foldkit-plus:source'].replace(/^\.\//, '')
+    const modules = reachedFrom(source, await everyEntry())
     const externals = modules.flatMap(([, input]) => input.imports.filter(link => link.external))
     const closure = new Set([
       ...modules.map(([path]) => path.replace(/^src\/|^.*\/node_modules\//, '')),
