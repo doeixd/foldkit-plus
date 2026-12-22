@@ -1,6 +1,6 @@
 /** The record of what this copy of the package made (`made.ts`): only the recorded object itself is proof. */
 import { expect, it } from 'vitest'
-import { made, madeAs } from '../src/made.js'
+import { authentic, isAuthentic, made, madeAs, type Authentic } from '../src/made.js'
 
 it('knows the object it recorded, and no copy of it, heir of it or proxy over it', () => {
   const mark = Symbol.for('metakit/Expr')
@@ -30,4 +30,21 @@ it('answers by the functions captured at load, whatever a page replaces later', 
   }
   // Asked for after the restore: the test runner reads weak maps too.
   expect(answers).toEqual([undefined, 'term', 'term'])
+})
+
+it('gives the type a reader asks for to what it made as that kind, and to nothing else', () => {
+  const nodeOf = (term: Authentic<{ readonly node: number }>) => term.node
+  const written = Object.freeze({ node: 1 })
+  // @ts-expect-error: a value nobody asked about is not one a reader takes
+  nodeOf(written)
+  const term = made('term', written)
+  expect(nodeOf(term)).toBe(1)
+  // @ts-expect-error: a spread copy is not what was made, and its type says so
+  nodeOf({ ...term })
+  expect(isAuthentic('term', term)).toBe(true)
+  expect(authentic('term', term, 'no term')).toBe(term)
+  for (const claim of [{ ...term }, Object.create(term), new Proxy(term, {}), made('path', {})]) {
+    expect(isAuthentic('term', claim)).toBe(false)
+    expect(() => authentic('term', claim, 'no term')).toThrow('no term')
+  }
 })

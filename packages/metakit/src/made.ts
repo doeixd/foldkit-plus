@@ -13,11 +13,34 @@ export type MadeKind = 'term' | 'path'
 const kinds = /* @__PURE__ */ facts<object, MadeKind>() // state: the kind of each thing this copy made; each entry dies with its thing
 
 /** Records that this copy made `value`, as a `kind`, and gives it back. The caller has frozen what it owns of it. */
-export const made = <T extends object>(kind: MadeKind, value: T): T => {
+export const made = <T extends object>(kind: MadeKind, value: T): T & Authentic<T> => {
   kinds.set(value, kind)
-  return value
+  // cast: the record just written is what the mark says; `isAuthentic` reads it back.
+  return value as T & Authentic<T>
 }
 
 /** The kind this copy made `value` as; none where it did not make it. */
 export const madeAs = (value: unknown): MadeKind | undefined =>
   typeof value === 'object' && value !== null ? kinds.get(value) : undefined
+
+/** In the type alone. A private member, since a spread copy keeps every public one: `{ ...part }` is no `Authentic`. */
+declare abstract class Mark {
+  private readonly made: true
+}
+
+/** A `T` found to be one this copy made. Only `made`, `isAuthentic` and `authentic` give one, so what takes it cannot be handed a part nobody asked about. */
+export type Authentic<T> = T & Mark
+
+/** Whether this copy made `value` as a `kind`. The mark is in the type alone: the record is what is asked. */
+export const isAuthentic = <T>(kind: MadeKind, value: T): value is T & Authentic<T> =>
+  madeAs(value) === kind
+
+/** `value`, once it is found to be one this copy made as a `kind`; throws `refused` where it is not. */
+export const authentic = <T extends object>(
+  kind: MadeKind,
+  value: T,
+  refused: string,
+): Authentic<T> => {
+  if (!isAuthentic(kind, value)) throw new Error(refused)
+  return value
+}

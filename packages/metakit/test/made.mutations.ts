@@ -23,4 +23,26 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'a thing made as one kind is authentic as another',
+    edits: [
+      {
+        file: '../src/made.ts',
+        find: 'madeAs(value) === kind',
+        replace: 'madeAs(value) !== undefined',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'what was not made is given the type unasked',
+    edits: [
+      {
+        file: '../src/made.ts',
+        find: 'if (!isAuthentic(kind, value)) throw new Error(refused)\n  return value',
+        replace: 'return value as Authentic<T>',
+      },
+    ],
+    tests,
+  },
 ]

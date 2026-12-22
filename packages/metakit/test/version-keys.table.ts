@@ -237,6 +237,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '`heldOption` stands in a module of its own, and is no export of `./build`: the function is as it was.',
       },
+      {
+        version: '14',
+        hash: '4ae5b96baa4467318d6dcbad52bc2dcb72a186a340e3ba2fe10ca83c8cd83621',
+        unchanged:
+          'the record of what was made gives a type to what it finds; it answers as before',
+      },
     ],
   },
   {
