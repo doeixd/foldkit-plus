@@ -12,6 +12,36 @@ const each = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   each(
+    'a log is indented by any text',
+    'journalCodec',
+    "numberOf('space', options?.space)",
+    '(void numberOf, options?.space)',
+  ),
+  each(
+    'a queue is indented by any text',
+    'journalPending',
+    "numberOf('space', options?.space)",
+    '(void numberOf, options?.space)',
+  ),
+  each(
+    'a pending command is not read back',
+    'journalPending',
+    'yield* commandReadsBack(sent, given, yield* readGiven(codecs, written), [])',
+    'void [commandReadsBack, sent]',
+  ),
+  each(
+    'a log is written unasked',
+    'journalCodec',
+    'const log = Result.getOrThrow(heldLog(stream(given.stream.name), given))',
+    'const log = (void heldLog, given)',
+  ),
+  each(
+    'a place names a key object of the caller’s',
+    'redactedFlow',
+    'const segments = held === -1 ? given : given.slice(0, held)',
+    'const segments = held === -2 ? [] : given',
+  ),
+  each(
     'the caller’s code runs on the state the log is written from',
     'journalOps',
     'const given = yield* lent(schema, state)',
@@ -141,8 +171,8 @@ export default [
   each(
     'a runner that says nothing is believed',
     'journalVerify',
-    "hashes.get(arm) ?? Option.none()) === 'Changed'",
-    "hashes.get(arm) ?? own) === 'Changed'",
+    "compareHash(own, hashes.get(arm) ?? Option.none()) === 'Changed'",
+    "compareHash(own, Option.orElse(hashes.get(arm) ?? Option.none(), () => own)) === 'Changed'",
   ),
   each(
     'a length is coerced',
@@ -171,8 +201,8 @@ export default [
   each(
     'a version is not asked to be a text',
     'journalSegment',
-    "typeof version !== 'string'",
-    'version === undefined',
+    "typeof version === 'string' ?",
+    'version !== undefined ?',
   ),
   each(
     'ids that repeat are written',
@@ -234,8 +264,8 @@ export default [
   each(
     'an emitted record is compared as its fields alone',
     'journalVerify',
-    'recordedDifference(stored[at]!, ran[at]!)',
-    '(void recordedDifference, Option.some([]))',
+    'sameText(stored[at]!, ran[at]!)',
+    '(void sameText, true)',
   ),
   each(
     'a record emitted beyond those stored agrees',

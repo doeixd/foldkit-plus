@@ -3,7 +3,7 @@
  * out every state from the log, runs each command again from the state before
  * it, and compares what the runner gives with the state after it.
  */
-import { Effect, Match, Option, Result } from 'effect'
+import { Effect, Match, Option, Result, SchemaAST } from 'effect'
 import type { Hashable } from './hash.js'
 import { resolveBudget } from './historyBudget.js'
 import { decodeRecordedEntry } from './historyEntryDecode.js'
@@ -27,7 +27,6 @@ import { equalWhyWire, stopWhyWire } from './historyWire.js'
 import { chosen } from './journalChoose.js'
 import { restore } from './journalCodec.js'
 import { linkFailure, startFailure } from './journalCompact.js'
-import type { LogData } from './journalData.js'
 import { afterEntry, startOf, type StateSchema } from './journalFold.js'
 import {
   admit,
@@ -59,10 +58,10 @@ import {
   type StreamId,
   type StructuralRoute,
 } from './journalTypes.js'
-import { isWireEscape } from './loweredObservedTable.js'
-import { hasOwn, isArray } from './platform.js'
-import { isRedactedMarker } from './redactedMarker.js'
+import { hasOwn } from './platform.js'
+import { collectRedactedPaths } from './redactedFlow.js'
 import { applyObserved } from './transitionObserve.js'
+import type { Transition } from './transitionShape.js'
 
 /** Options of `Journal.verify`. */
 export interface JournalVerifyOptions<R = never> {
@@ -72,18 +71,6 @@ export interface JournalVerifyOptions<R = never> {
   readonly earlier?: ReadonlyArray<AnyMachine>
 }
 
-/** Whether `data`, an encoded value, holds the marker a secret leaves. An escaped record of its shape is data. */
-const holdsSecret = (data: LogData): boolean => {
-  if (typeof data !== 'object' || data === null) return false
-  if (isRedactedMarker(data)) return true
-  if (isArray(data)) return data.some(holdsSecret)
-  // cast: `data` is no list
-  const record = data as Readonly<Record<string, LogData>>
-  // cast: an escape's `value` is the record it escapes, of encoded values
-  const held = isWireEscape(record) ? (record.value as typeof record) : record
-  return Object.values(held).some(holdsSecret)
-}
-
 /** Counts of one segment's comparisons. */
 interface Tally {
   compared: number
@@ -91,6 +78,12 @@ interface Tally {
   readonly refused: Record<string, number>
   readonly skipped: { rejected: number; redacted: number; tainted: number }
 }
+
+/** Whether `arm` can be given a secret. */
+const takesSecret = (arm: Transition<unknown, unknown, unknown, unknown>): boolean =>
+  [arm.inputSchema, arm.suppliedSchema].some(schema =>
+    Option.exists(schema, ({ ast }) => collectRedactedPaths(SchemaAST.toType(ast), []).length > 0),
+  )
 
 const differs = (entry: number, ...fields: ReadonlyArray<Difference>): SegmentRun => ({
   _tag: 'Differs',
@@ -146,19 +139,33 @@ const verifyLog = <R = never>(
           tally.skipped.rejected++
           return Option.none()
         }
-        if (holdsSecret(raw.command.input) || holdsSecret(raw.command.supplied)) {
-          tally.skipped.redacted++
-          return Option.none()
+        const taken = yield* Effect.option(
+          Effect.all([
+            decodeRecordedEntry(own, segment.mode, raw, at),
+            entryEncoders(own, segment.mode),
+          ]),
+        )
+        if (Option.isNone(taken) || taken.value[0].command._tag !== 'Sent') {
+          return stop({ _tag: 'NotDecodable', entry: at, reason: 'invalid-command', at: [] })
+        }
+        const [decoded, { encodeEmittedList, encodeSent }] = taken.value
+        // cast: narrowed above, through the tuple
+        const command = decoded.command as SentCommand<AnyMachine>
+        // cast: the decoder found the arm in `own`
+        const arm = own.transitions[command.arm] as Transition<unknown, unknown, unknown, unknown>
+        if (takesSecret(arm)) {
+          // A secret is written as a marker and read as absent, so what was read writes another text
+          // than the log holds. Without its secret, the step is another step than the one that ran.
+          const written = yield* Effect.option(encodeSent(command, at))
+          if (!Option.exists(written, text => sameText(raw.command, text))) {
+            tally.skipped.redacted++
+            return Option.none()
+          }
         }
         if (stepsUsed >= budget.steps) return stop(exceeded('steps', at))
         stepsUsed++
-        const decoded = yield* Effect.option(decodeRecordedEntry(own, segment.mode, raw, at))
-        if (Option.isNone(decoded) || decoded.value.command._tag !== 'Sent') {
-          return stop({ _tag: 'NotDecodable', entry: at, reason: 'invalid-command', at: [] })
-        }
-        const { command } = decoded.value
         // cast: a sent entry decodes to no refusal from before its step
-        const outcome = decoded.value.outcome as Outcome<AnyMachine>
+        const outcome = decoded.outcome as Outcome<AnyMachine>
         const differ = (...fields: ReadonlyArray<Difference>) =>
           stop(differs(at, ...fields), Option.some(command))
         // cast: a machine's state Schema decodes its state
@@ -200,9 +207,7 @@ const verifyLog = <R = never>(
               Admitted: ({ emitted }) => emitted,
             })
             const ran = yield* Effect.option(
-              Effect.flatMap(entryEncoders(own, segment.mode), ({ encodeEmittedList }) =>
-                encodeEmittedList(Option.some(command.arm), answer.emitted, at),
-              ),
+              encodeEmittedList(Option.some(command.arm), answer.emitted, at),
             )
             const index = Option.isNone(ran) ? 0 : firstParted(stored, ran.value)
             if (index !== -1) return differ({ _tag: 'Emitted', index })
@@ -379,14 +384,15 @@ const preparedFromOthers = <R>(
     ),
   )
 
+/** Whether two texts, both as the log holds them, are one. */
+const sameText = (a: Hashable, b: Hashable): boolean =>
+  Option.exists(recordedDifference(a, b), parted => parted.length === 0)
+
 /** The first place where two lists of records, both as the log holds them, are not one; or -1. */
 const firstParted = (stored: ReadonlyArray<Hashable>, ran: ReadonlyArray<Hashable>): number => {
   const most = Math.max(stored.length, ran.length)
   for (let at = 0; at < most; at++) {
-    if (at >= stored.length || at >= ran.length) return at
-    if (!Option.exists(recordedDifference(stored[at]!, ran[at]!), each => each.length === 0)) {
-      return at
-    }
+    if (at >= stored.length || at >= ran.length || !sameText(stored[at]!, ran[at]!)) return at
   }
   return -1
 }

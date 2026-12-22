@@ -69,7 +69,7 @@ export default [
     edits: [
       {
         file: '../src/journalSegment.ts',
-        find: "if (named.name !== stream.name) return refuse(0, 'wrong-stream')",
+        find: "if (named.name !== stream.name) return refuse('wrong-stream')",
         replace: 'void named',
       },
     ],

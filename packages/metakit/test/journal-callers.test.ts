@@ -3,12 +3,13 @@
  * store's answer, handles and text. None of it reaches the log but through
  * what the journal read once and checked.
  */
-import { Cause, Effect, Exit, Option, Redacted, Schema } from 'effect'
+import { Cause, Effect, Exit, Option, Redacted, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as Fn from '../src/fn.js'
 import { foreignLayer, runner as referenceRunner } from '../src/historyRunner.js'
 import type { Runner } from '../src/historyTypes.js'
 import * as Journal from '../src/journal.js'
+import { begin, restore as restoreSegment } from '../src/journalSegment.js'
 import * as Machine from '../src/machine.js'
 import * as Migration from '../src/migration.js'
 import * as Operation from '../src/operation.js'
@@ -722,6 +723,55 @@ describe('what is written can be read back', () => {
     ).toMatchObject({ detail: 'pending item 1: a duplicate id' })
   })
 
+  it('a pending command that no longer fits its arm without its secret is refused', async () => {
+    const Sign = Schema.Struct({ token: Schema.Option(Schema.Redacted(Schema.String)) })
+    const signs = (input: typeof Sign) =>
+      Machine.make({
+        state: Count,
+        transitions: { Sign: Transition.make({ state: Count, input, apply: () => [] }) },
+      })
+    const queue = [
+      {
+        id: 'a',
+        command: {
+          _tag: 'Sent' as const,
+          arm: 'Sign' as const,
+          input: { token: Option.some(Redacted.make('SENTINEL')) },
+          supplied: {},
+        },
+      },
+    ]
+    const lenient = signs(Sign)
+    const text = await Effect.runPromise(Journal.encodePending(lenient, queue))
+    expect(text).not.toContain('SENTINEL')
+    expect(await Effect.runPromise(Journal.decodePending(lenient, text, LIMITS))).toMatchObject([
+      { command: { input: { token: Option.none() } } },
+    ])
+    const strict = signs(Sign.check(Schema.makeFilter(({ token }) => Option.isSome(token))))
+    expect(
+      await Effect.runPromise(Effect.flip(Journal.encodePending(strict, queue))),
+    ).toMatchObject({ _tag: 'HistoryEncodeError', entry: 0 })
+  })
+
+  it('a log no store could have given is not written', async () => {
+    const s = Journal.stream('unwritten')
+    const log = await inMemory(Effect.andThen(Journal.open(s, Counter, { count: 0 }), readLog(s)))
+    const thrown = (given: Journal.JournalLog) => {
+      try {
+        return Journal.encode(given)
+      } catch (error) {
+        return error
+      }
+    }
+    expect(thrown({ ...log, segments: [] })).toMatchObject({
+      _tag: 'JournalLogError',
+      reason: 'empty',
+    })
+    const copied = log.segments.map(segment => ({ ...segment }))
+    expect(thrown({ ...log, segments: copied })).toMatchObject({ reason: 'not-owned' })
+    expect(thrown({ ...log, entriesSinceCompact: -1 })).toMatchObject({ reason: 'discontinuous' })
+  })
+
   it('a log with no segment is no log to replay', async () => {
     const s = Journal.stream('none')
     await inMemory(
@@ -745,6 +795,81 @@ describe('what is written can be read back', () => {
         })
       }),
     )
+  })
+})
+
+describe('a refusal of a start', () => {
+  const Dated = Schema.Struct({
+    items: Schema.ReadonlyMap(Schema.Struct({ id: Schema.String }), Schema.Date),
+  })
+  const Items = Machine.make({
+    state: Dated,
+    transitions: {
+      Stay: Transition.make({ state: Dated, input: Schema.Struct({}), apply: () => [] }),
+    },
+  })
+  const key = { id: 'a', extra: Redacted.make('SENTINEL') }
+  const marked = Object.assign(new Date(5), { extra: 1 })
+  it.each([
+    { where: 'at a value', id: { id: 'a' }, when: marked },
+    { where: 'at a value whose key has more than it declares', id: key, when: marked },
+  ])('names no object of the caller’s, $where', async ({ id, when }) => {
+    const refused = await inMemory(
+      Effect.flip(Journal.open(Journal.stream('keys'), Items, { items: new Map([[id, when]]) })),
+    )
+    if (refused._tag !== 'JournalInvalidStartError') throw new Error(refused._tag)
+    expect(refused.at).toEqual([{ _tag: 'Field', name: 'items' }])
+  })
+
+  it('nor does one of a migration, in what it was supplied and in what was in flight', async () => {
+    const Putting = Machine.make({
+      state: Count,
+      transitions: { Put: Transition.make({ state: Count, input: Dated, apply: () => [] }) },
+    })
+    const mm = Migration.machine({
+      from: Putting,
+      to: Putting,
+      state: Migration.make({
+        from: Count,
+        to: Count,
+        supplied: Dated.fields,
+        transform: ({ from }) => Rec.make(Count, { count: from.count }),
+      }),
+      commands: ({ from, to }) => [Migration.keep(from.Put, to.Put)],
+    })
+    const s = Journal.stream('migrated-keys')
+    const items = new Map([[key, marked]])
+    const [refused, upcast] = await inMemory(
+      Effect.gen(function* () {
+        yield* Journal.open(s, Putting, { count: 0 })
+        const why = yield* Effect.flip(Journal.migrate(s, mm, { supplied: { items } }))
+        const { upcast } = yield* Journal.migrate(s, mm, {
+          supplied: { items: new Map() },
+          inFlight: [{ _tag: 'Sent', arm: 'Put', input: { items }, supplied: {} }],
+        })
+        return [why, upcast] as const
+      }),
+    )
+    const at = [{ _tag: 'Field', name: 'items' }]
+    expect(refused).toMatchObject({ _tag: 'MigrationRefused', why: { _tag: 'Supplied', at } })
+    expect(upcast).toMatchObject([{ failure: { _tag: 'UpcastRefused', at } }])
+  })
+})
+
+describe('the indentation of a text', () => {
+  it('is a number, so the text can be read', async () => {
+    // cast: what no JavaScript caller is stopped from giving
+    const options = { space: 'x' } as never
+    const log = await inMemory(
+      Effect.gen(function* () {
+        const s = Journal.stream('space')
+        yield* Journal.open(s, Counter, { count: 0 })
+        return yield* readLog(s)
+      }),
+    )
+    expect(() => Journal.encode(log, options)).toThrow('space must be a number')
+    const exit = await Effect.runPromiseExit(Journal.encodePending(Counter, [], options))
+    expect(Exit.isFailure(exit) && Cause.pretty(exit.cause)).toContain('space must be a number')
   })
 })
 
@@ -1092,6 +1217,15 @@ describe('a count past what a number holds', () => {
       expect(Journal.headRevision(await Effect.runPromise(past.store.read(s)))).toBe(MAX)
     },
   )
+
+  it('is refused by the one way a segment is made', () => {
+    const pins = { stateSchema: 'sha256:00', arms: {}, foreign: {} }
+    const segment = Result.getOrThrow(begin({ mode: 'host', pins, start: { n: 0 } }))
+    expect(Result.isSuccess(restoreSegment({ ...segment, index: MAX }))).toBe(true)
+    for (const index of [MAX + 1, -1, 0.5]) {
+      expect(restoreSegment({ ...segment, index })).toMatchObject({ failure: { at: ['index'] } })
+    }
+  })
 
   it('is refused for a segment’s index by each operation that opens one', async () => {
     for (const name of ['install', 'migrate', 'checkpoint']) {

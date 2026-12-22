@@ -172,8 +172,8 @@ export default [
     edits: [
       {
         file: '../src/journalVerify.ts',
-        find: 'isWireEscape(record) ? (record.value as typeof record) : record',
-        replace: 'record',
+        find: 'sameText(raw.command, text)',
+        replace: "!JSON.stringify(raw.command).includes('metakit/Redacted')",
       },
     ],
     tests,

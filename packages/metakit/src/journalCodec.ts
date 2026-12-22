@@ -7,9 +7,10 @@ import { recordedEntryCodec, validateJsonLimits } from './historySchema.js'
 import { HistoryDecodeError, type DecodeOptions } from './historyTypes.js'
 import type { LogData } from './journalData.js'
 import { make as makeRetention, RetentionPolicySchema } from './journalRetention.js'
-import { isCount, placeFailures, restore as restoreSegment } from './journalSegment.js'
+import { heldLog, isCount, placeFailures, restore as restoreSegment } from './journalSegment.js'
 import {
   stream,
+  numberOf,
   validateIdentifier,
   type JournalLog,
   type JournalSegment,
@@ -93,9 +94,14 @@ const envelopeCodec = /* @__PURE__ */ Schema.toCodecJson(
 const refuse = (phase: HistoryDecodeError['phase'], detail: string) =>
   new HistoryDecodeError({ phase, detail })
 
-/** The text of a stream's log. The version a store gave it is the store's own and is not in it. */
-export const encode = (log: JournalLog, options?: { readonly space?: number }): string =>
-  JSON.stringify(
+/**
+ * The text of a stream's log, which `restore` reads back. The version a store
+ * gave it is the store's own and is not in it. Throws a `JournalLogError` for
+ * a log no store could have given.
+ */
+export const encode = (given: JournalLog, options?: { readonly space?: number }): string => {
+  const log = Result.getOrThrow(heldLog(stream(given.stream.name), given))
+  return JSON.stringify(
     {
       format: JOURNAL_FORMAT,
       stream: log.stream.name,
@@ -104,8 +110,9 @@ export const encode = (log: JournalLog, options?: { readonly space?: number }): 
       segments: log.segments,
     },
     undefined,
-    options?.space,
+    numberOf('space', options?.space),
   )
+}
 
 /** Whether `write` is an observed write with its own fields and no other, as `restore` reads one. */
 export const isWrite = (write: unknown): write is ObservedWrite =>

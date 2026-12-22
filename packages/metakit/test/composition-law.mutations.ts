@@ -38,7 +38,7 @@ export default [
         file: '../src/journalVerify.ts',
         find: 'Result.flatMap(afterEntry(segment, held, before, at, applyObserved), next =>',
         replace:
-          "Result.flatMap(segment.entries[at]!.command._tag === 'Sent' && holdsSecret(segment.entries[at]!.command.input) ? Result.succeed(before) : afterEntry(segment, held, before, at, applyObserved), next =>",
+          "Result.flatMap(JSON.stringify(segment.entries[at]!.command).includes('metakit/Redacted') ? Result.succeed(before) : afterEntry(segment, held, before, at, applyObserved), next =>",
       },
     ],
     tests,

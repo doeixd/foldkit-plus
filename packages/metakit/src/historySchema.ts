@@ -108,7 +108,8 @@ export const validateJsonLimits = (
 export const hasOnlyCoreOps = (node: Node.Node): boolean =>
   !holdsOpaque(node) && foreignCallsIn(node).length === 0
 
-interface ArmCodecs {
+/** How one arm's parts are written and read. */
+export interface ArmCodecs {
   readonly input: Schema.Codec<unknown, unknown>
   readonly supplied: Schema.Codec<unknown, unknown>
   readonly emitted: Option.Option<Schema.Codec<unknown, unknown>>

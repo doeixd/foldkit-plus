@@ -26,7 +26,7 @@ import { checkerOf, WholeFailure, type WholeCheck } from './wholeCheck.js'
 
 const checks = facts<SchemaAST.AST, WholeCheck>() // state: each state Schema's whole check, built once; it dies with the Schema
 
-/** Where a state failed its check, stopping at a secret. */
+/** Where a state failed its check, stopping at a secret and at a key that is no name. */
 export const placeOf = (ast: SchemaAST.AST, failure: WholeFailure): ReadonlyArray<Segment> =>
   WholeFailure.$match(failure, {
     Invalid: ({ at }) => stopSegmentsAtRedacted(ast, at),

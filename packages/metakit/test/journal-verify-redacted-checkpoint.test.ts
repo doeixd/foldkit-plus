@@ -118,6 +118,87 @@ describe('Journal.verify across checkpoint boundaries after redacted-read steps'
     )
   }
 
+  it('does not run a step again whose secret is written escaped', async () => {
+    const json = await text(Journal.stream('escaped-secret'))
+    const report = await reportOf(json, log => {
+      const { secretMemo } = log.segments[0].entries[0].command.input
+      expect(secretMemo).toEqual({ _tag: 'Some', value: { _id: 'metakit/Redacted' } })
+      log.segments[0].entries[0].command.input.secretMemo = {
+        _tag: 'Some',
+        value: { _id: 'metakit/Escape', value: secretMemo.value },
+      }
+    })
+    expect(report.totalSkipped).toEqual({ rejected: 0, redacted: 1, tainted: 0 })
+    expect(report.totalCompared).toBe(1)
+    expect(Journal.passed(report)).toBe(false)
+  })
+
+  it('runs a step again that was given no secret where it may be given one', async () => {
+    const stream = Journal.stream('no-secret')
+    const report = await runStore(
+      Effect.gen(function* () {
+        yield* Journal.open(stream, LedgerMachine, initialLedger)
+        yield* Journal.append(stream, LedgerMachine, {
+          _tag: 'Deposit',
+          input: { amountCents: 60_000, secretMemo: Option.none() },
+        })
+        return yield* Journal.verify(stream, LedgerMachine, {
+          budget: { steps: 50, evaluations: 500 },
+        })
+      }),
+    )
+    expect(report.totalSkipped).toEqual({ rejected: 0, redacted: 0, tainted: 0 })
+    expect(report.totalCompared).toBe(1)
+    expect(Journal.passed(report)).toBe(true)
+  })
+
+  it('takes a step whose secret an editor of the text made absent for one given none', async () => {
+    const json = await text(Journal.stream('erased-secret'))
+    const report = await reportOf(json, log => {
+      log.segments[0].entries[0].command.input.secretMemo = { _tag: 'None' }
+      // The next segment names the hash of this one, which such an editor would write again.
+      log.segments.length = 1
+    })
+    expect(report.totalSkipped).toEqual({ rejected: 0, redacted: 0, tainted: 0 })
+    expect(Journal.passed(report)).toBe(true)
+  })
+
+  it('finds a secret below the first level of a recursive input', async () => {
+    interface Tree {
+      readonly secret: Option.Option<Redacted.Redacted<string>>
+      readonly children: ReadonlyArray<Tree>
+    }
+    const Tree: Schema.Codec<Tree, unknown> = Schema.Struct({
+      secret: Schema.Option(Schema.Redacted(Schema.String)),
+      children: Schema.Array(Schema.suspend(() => Tree)),
+    })
+    const State = Schema.Struct({ n: Schema.Int })
+    const Trees = Machine.make({
+      state: State,
+      transitions: {
+        Plant: Transition.make({
+          state: State,
+          input: Schema.Struct({ tree: Tree }),
+          apply: ({ state }) => [Transition.add(state.n, 1)],
+        }),
+      },
+    })
+    const stream = Journal.stream('deep-secret')
+    const report = await runStore(
+      Effect.gen(function* () {
+        yield* Journal.open(stream, Trees, { n: 0 })
+        const leaf = { secret: Option.some(Redacted.make(SENTINEL)), children: [] }
+        yield* Journal.append(stream, Trees, {
+          _tag: 'Plant',
+          input: { tree: { secret: Option.none(), children: [leaf] } },
+        })
+        return yield* Journal.verify(stream, Trees, { budget: { steps: 50, evaluations: 500 } })
+      }),
+    )
+    expect(report.totalSkipped.redacted).toBe(1)
+    expect(report.totalCompared).toBe(0)
+  })
+
   it('runs a step again that reads what a secret step wrote, since the log holds what it wrote', async () => {
     const json = await text(Journal.stream('after-secret'))
     expect(json).not.toContain(SENTINEL)

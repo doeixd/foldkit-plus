@@ -13,6 +13,7 @@ import { signaturesOf } from './indexSignatures.js'
 import * as Node from './node.js'
 import { recordFields } from './ops/rec.js'
 import { keyedListOf, SET_ANNOTATION_KEY, setListOf } from './pathSchema.js'
+import { isObject } from './stateCopyMarks.js'
 import { Segment } from './storedPath.js'
 import { classFields, mapOf, redactedInner, representationOf } from './wholeCheckForms.js'
 
@@ -429,11 +430,17 @@ export const stopStringPathAtRedacted = (
   return path
 }
 
-/** Stop a runtime `Segment` path at its first redacted ancestor under `stateAst`. */
+/** Whether `segment` names a map's key by an object: the caller's own, which no Schema has admitted and an error would hand on. */
+export const holdsObject = (segment: Segment): boolean =>
+  segment._tag === 'Key' && (isObject(segment.key) || typeof segment.key === 'function')
+
+/** A runtime `Segment` path that can be told: it ends at its first redacted ancestor under `stateAst`, and before a key that is an object. */
 export const stopSegmentsAtRedacted = (
   stateAst: SchemaAST.AST | undefined,
-  segments: ReadonlyArray<Segment>,
+  given: ReadonlyArray<Segment>,
 ): ReadonlyArray<Segment> => {
+  const held = given.findIndex(holdsObject)
+  const segments = held === -1 ? given : given.slice(0, held)
   if (stateAst === undefined || segments.length === 0) return segments
   let current: ReadonlyArray<SchemaAST.AST> = [SchemaAST.toType(stateAst)]
   if (current.some(isRedactedBranch)) return []

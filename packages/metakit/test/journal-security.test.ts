@@ -305,7 +305,11 @@ describe('H4 & M3 & L4: Non-plain containers, __proto__ safety, recursive normal
     transitions: {
       SayNote: Transition.make({
         state: PlainNoteState,
-        input: Schema.Struct({ note: Schema.Struct({ _id: Schema.String }) }),
+        input: Schema.Struct({
+          note: Schema.Struct({ _id: Schema.String }),
+          // A place for a secret, left empty: only such an arm is asked whether one was sent.
+          key: Schema.NullOr(Schema.Redacted(Schema.String)),
+        }),
         apply: ({ state, input }) => [Transition.set(state.note, input.note)],
       }),
       TouchNote: Transition.make({
@@ -436,7 +440,7 @@ describe('H4 & M3 & L4: Non-plain containers, __proto__ safety, recursive normal
         ])
         yield* Journal.append(s, PlainNoteMachine, { _tag: 'TouchNote', input: {} })
         const note = { _id: 'metakit/Redacted' }
-        yield* Journal.append(s, PlainNoteMachine, { _tag: 'SayNote', input: { note } })
+        yield* Journal.append(s, PlainNoteMachine, { _tag: 'SayNote', input: { note, key: null } })
         return yield* Journal.verify(s, PlainNoteMachine, {
           budget: { steps: 20, evaluations: 20 },
         })

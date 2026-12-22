@@ -432,6 +432,11 @@ version changed; `pnpm` skips versions already in the registry.
 - `@doeixd/metakit`: guarded `Fn` calls and `Fn` guard plans read whether a key may be left out, and whether a union admits `null` or `undefined`, from the shared absence check; a union nested inside a checked union, or a suspended `NullOr`, is now read as admitting `null`.
 
 ### Fixed
+- `@doeixd/metakit/journal`: a text the journal gives out is one it reads back (breaking).
+  - `Journal.verify` skips a step whose recorded command does not say what the decoded one does, as where a text's secret marker was replaced by an escaped one. It ran the step as given no secret, and the log could pass.
+  - `Journal.encodePending` fails where `decodePending` would refuse its text. `Journal.encode` throws a `JournalLogError` for a log that is empty, was not read from a store or `restore`, or is out of place.
+  - The `at` of an error of a journal, a `Migration` or a command carried across one ends at a map's key that is an object, and no longer holds that object.
+  - `Journal.encode` and `encodePending` throw for a `space` that is no number.
 - **A secret in the clear in a history's text.** `@doeixd/metakit/history`: `History.encode` wrote a `Schema.Redacted` value as plain text where it lay in a keyed list (`Arr.keyed`) inside another keyed list, directly or with an array, a map or another container between them. The start and the commands of a history were affected, for a secret in an `Option`, a `NullOr` or an `optionalKey`.
   - **Treat such a secret as exposed.** Every text `History.encode` wrote since the module was added (commit `6a60d2469`, 14 December 2026) with a Schema of that shape holds the secret. Replace the secret, and delete or encode again the text. A `Journal` stored none: it refused such a step as `reads-back-differently`.
   - The secret is written as `{ "_id": "metakit/Redacted" }` now, as everywhere else. A history's encoder also looks at what it wrote before it gives it out, and fails with `HistoryEncodeError` and the place of the secret where one is left in the clear.

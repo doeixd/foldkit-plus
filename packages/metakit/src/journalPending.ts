@@ -1,7 +1,6 @@
 /** Bounded JSON encoding and decoding of a queue of pending optimistic intents. */
 import { Effect, Schema } from 'effect'
-import type { Hashable } from './hash.js'
-import { getMachineCodecs, validateJsonLimits } from './historySchema.js'
+import { getMachineCodecs, validateJsonLimits, type ArmCodecs } from './historySchema.js'
 import {
   HistoryDecodeError,
   HistoryEncodeError,
@@ -11,8 +10,11 @@ import {
   type HistoryMode,
   type SentCommand,
 } from './historyTypes.js'
-import { intentIdIssue } from './journalTypes.js'
+import { commandReadsBack, type Given } from './journalEntry.js'
+import { toLog } from './journalHead.js'
+import { intentIdIssue, numberOf } from './journalTypes.js'
 import { isClientArm } from './machineTypes.js'
+import type { Transition } from './transitionShape.js'
 
 /** Pending intent shape for wire serialization. */
 export interface PendingIntentWire<M extends AnyMachine> {
@@ -43,6 +45,31 @@ const idIssueOf = (id: unknown, before: Set<unknown>): string | undefined => {
 const isArm = (machine: AnyMachine, arm: unknown): boolean =>
   typeof arm === 'string' && Object.hasOwn(machine.transitions, arm)
 
+/** What a command gives its arm, read from a text's data; fails with the part that does not fit. */
+const readGiven = (codecs: ArmCodecs, data: Given): Effect.Effect<Given, 'input' | 'supplied'> =>
+  Effect.gen(function* () {
+    const read = (part: 'input' | 'supplied') =>
+      Schema.decodeUnknownEffect(codecs[part])(data[part], { onExcessProperty: 'error' }).pipe(
+        Effect.mapError(() => part),
+      )
+    return { input: yield* read('input'), supplied: yield* read('supplied') }
+  })
+
+/** What a command gives its arm, as a text holds it: it decodes as itself, with its secrets absent. */
+const writtenCommand = (machine: AnyMachine, arm: string, codecs: ArmCodecs, given: Given) =>
+  Effect.gen(function* () {
+    const encoded = yield* Effect.try(() => ({
+      input: Schema.encodeSync(codecs.input)(given.input),
+      supplied: Schema.encodeSync(codecs.supplied)(given.supplied),
+    }))
+    // cast: `toLog` copies the shape it is given
+    const written = (yield* toLog(encoded, [])) as unknown as Given
+    // cast: `armCodec` found `arm` in `machine`
+    const sent = machine.transitions[arm] as Transition<unknown, unknown, unknown, unknown>
+    yield* commandReadsBack(sent, given, yield* readGiven(codecs, written), [])
+    return written
+  })
+
 /** Encode a pending optimistic intent queue to JSON using per-arm redacting codecs. */
 export const encodePending = <M extends AnyMachine>(
   machine: M,
@@ -51,7 +78,8 @@ export const encodePending = <M extends AnyMachine>(
 ): Effect.Effect<string, HistoryEncodeError | HistorySchemaError> =>
   Effect.gen(function* () {
     const codecs = yield* Effect.fromResult(getMachineCodecs(machine))
-    const encoded: Array<Hashable> = []
+    const space = numberOf('space', options?.space)
+    const encoded: Array<unknown> = []
     const seenIds = new Set<unknown>()
     for (let i = 0; i < pending.length; i++) {
       const { id, command } = pending[i]!
@@ -64,25 +92,19 @@ export const encodePending = <M extends AnyMachine>(
         return yield* new HistoryEncodeError({ phase: 'schema', entry: i, detail: 'unknown arm' })
       }
       const ac = yield* Effect.fromResult(codecs.armCodec(arm))
-      try {
-        encoded.push({
-          id,
-          command: {
-            _tag: 'Sent',
-            arm,
-            input: Schema.encodeSync(ac.input)(input) as Hashable,
-            supplied: Schema.encodeSync(ac.supplied)(supplied) as Hashable,
-          },
-        })
-      } catch {
-        return yield* new HistoryEncodeError({
-          phase: 'schema',
-          entry: i,
-          detail: 'pending command does not match arm schema',
-        })
-      }
+      const written = yield* writtenCommand(machine, arm, ac, { input, supplied }).pipe(
+        Effect.mapError(
+          () =>
+            new HistoryEncodeError({
+              phase: 'schema',
+              entry: i,
+              detail: 'pending command does not match arm schema',
+            }),
+        ),
+      )
+      encoded.push({ id, command: { _tag: 'Sent', arm, ...written } })
     }
-    return JSON.stringify(encoded, undefined, options?.space)
+    return JSON.stringify(encoded, undefined, space)
   })
 
 /** Decode a pending optimistic intent queue from JSON with bounded limits and unique non-empty ids. */
@@ -142,25 +164,12 @@ export const decodePending = <M extends AnyMachine>(
       }
 
       const ac = yield* Effect.fromResult(codecs.armCodec(arm))
-      const input = yield* Schema.decodeUnknownEffect(ac.input)(item.command.input, {
-        onExcessProperty: 'error',
-      }).pipe(
+      const { input, supplied } = yield* readGiven(ac, item.command).pipe(
         Effect.mapError(
-          () =>
+          part =>
             new HistoryDecodeError({
               phase: 'schema',
-              detail: `pending item ${i} input does not match schema`,
-            }),
-        ),
-      )
-      const supplied = yield* Schema.decodeUnknownEffect(ac.supplied)(item.command.supplied, {
-        onExcessProperty: 'error',
-      }).pipe(
-        Effect.mapError(
-          () =>
-            new HistoryDecodeError({
-              phase: 'schema',
-              detail: `pending item ${i} supplied does not match schema`,
+              detail: `pending item ${i} ${part} does not match schema`,
             }),
         ),
       )

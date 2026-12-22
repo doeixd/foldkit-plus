@@ -20,13 +20,13 @@ import { records as recordsSchemaOf } from './machineRecords.js'
 import { applyObserved } from './transitionObserve.js'
 import type { Transition } from './transitionShape.js'
 
-/** An entry ready to commit, and the state after it. */
 /** The arm a command was sent to; none where it was rejected before one. */
 export const armsOf = (
   command: { readonly _tag: 'Sent'; readonly arm: string } | { readonly _tag: 'Rejected' },
 ): ReadonlyArray<string> =>
   Match.valueTags(command, { Sent: ({ arm }) => [arm], Rejected: () => [] })
 
+/** An entry ready to commit, and the state after it. */
 interface WrittenEntry<S> {
   readonly entry: SegmentEntry
   readonly next: S
@@ -82,18 +82,24 @@ export const writtenEntry = <M extends AnyMachine, S>(
     }
     const absent = yield* settledState(schema, after)
     yield* readsBack(absent, folded.success, [])
-    // The step admitted it, made it of its own copies, and it is what the log gives.
     return { entry, next: absent }
   })
 
 type AnyArm = Transition<unknown, unknown, unknown, unknown>
 
-interface Given {
+/** What a command gives its arm. */
+export interface Given {
   readonly input: unknown
   readonly supplied: unknown
 }
 
-const commandReadsBack = (arm: AnyArm, ran: Given, read: Given, place: ReadonlyArray<string>) =>
+/** Refuses a command whose parts `read` back as others than it `ran` with, a secret aside. */
+export const commandReadsBack = (
+  arm: AnyArm,
+  ran: Given,
+  read: Given,
+  place: ReadonlyArray<string>,
+) =>
   Effect.gen(function* () {
     for (const part of ['input', 'supplied'] as const) {
       const at = [...place, part]

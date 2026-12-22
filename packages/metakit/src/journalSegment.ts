@@ -234,13 +234,24 @@ export const readLog = (
   snapshot: StreamSnapshot,
 ): Result.Result<StreamSnapshot, JournalLogError> => {
   const { stream: named, policy, segments, entriesSinceCompact, version } = snapshot
+  const refuse = (reason: JournalLogReason) =>
+    Result.fail(new JournalLogError({ stream: stream.name, segmentIndex: 0, reason }))
+  if (named.name !== stream.name) return refuse('wrong-stream')
+  return Result.flatMap(heldLog(stream, { policy, segments, entriesSinceCompact }), log =>
+    typeof version === 'string' ? Result.succeed({ ...log, version }) : refuse('no-version'),
+  )
+}
+
+/** The log of `stream` with these parts, given from outside; a store's answer and a log to be written are held to it alike. */
+export const heldLog = (
+  stream: StreamId,
+  { policy, segments, entriesSinceCompact }: Omit<JournalLog, 'stream'>,
+): Result.Result<JournalLog, JournalLogError> => {
   const refuse = (segmentIndex: number, reason: JournalLogReason) =>
     Result.fail(new JournalLogError({ stream: stream.name, segmentIndex, reason }))
-  if (named.name !== stream.name) return refuse(0, 'wrong-stream')
   const held = readSegments(stream.name, segments)
   if (Result.isFailure(held)) return Result.fail(held.failure)
   if (!isCount(entriesSinceCompact)) return refuse(0, 'discontinuous')
-  if (typeof version !== 'string') return refuse(0, 'no-version')
   let safePolicy: RetentionPolicy
   try {
     safePolicy = makeRetention(policy)
@@ -252,6 +263,5 @@ export const readLog = (
     policy: safePolicy,
     segments: held.success,
     entriesSinceCompact,
-    version,
   })
 }

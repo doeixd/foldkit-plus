@@ -14,6 +14,7 @@ import { RefusalReasons } from './refusalReasons.js'
 import { Origin, Why } from './transitionStep.js'
 import { UnrecordableError, type RejectedWhy } from './historyTypes.js'
 import {
+  holdsObject,
   isRedactedBranch,
   stepAstElement,
   stepAstField,
@@ -165,6 +166,7 @@ export const segmentsToWire = (
   const out: Array<SegmentWire> = []
   const stoppedNames: Array<string> = []
   for (const seg of segments) {
+    if (holdsObject(seg)) break
     const converted = Segment.$match(seg, {
       Field: ({ name }): Result.Result<SegmentWire, UnrecordableError> => {
         if (typeof name === 'symbol') {

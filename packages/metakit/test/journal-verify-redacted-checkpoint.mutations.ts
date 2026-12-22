@@ -10,8 +10,19 @@ export default [
     edits: [
       {
         file: '../src/journalVerify.ts',
-        find: 'if (holdsSecret(raw.command.input) || holdsSecret(raw.command.supplied)) {',
-        replace: 'if (false) {',
+        find: 'sameText(raw.command, text)',
+        replace: '(void text, true)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'no command is asked whether it held a secret',
+    edits: [
+      {
+        file: '../src/journalVerify.ts',
+        find: 'if (takesSecret(arm)) {',
+        replace: 'if (!takesSecret(arm)) {',
       },
     ],
     tests,

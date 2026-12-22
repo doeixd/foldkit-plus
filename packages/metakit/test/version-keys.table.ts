@@ -906,6 +906,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a reader that was given a term reads its node only where this copy made the term (`nodeOf`), and throws for any other value: a term made here is read, prepared and answered as it was',
       },
+      {
+        version: '+prove@10 1',
+        hash: 'c486384d7bf86bafdd5d47a6c9ec34d4ede115f36e919bec0bdb12b2d6e98569',
+        unchanged:
+          'what a journal gives out is read back first, and a step whose recorded command says otherwise than the decoded one is skipped: every text that was written is written and read as it was, and one that is refused now was refused when it was read',
+      },
     ],
   },
   {
@@ -2590,6 +2596,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           "a keyed list's row is written by its type side at every depth, so inside a keyed list in a keyed list a secret is written as its marker where it was in the clear, a value decoded from another form by its own value, and a number that is not finite as its token; an older text of the first two is refused; every other text is as it was",
       },
+      {
+        version: 'metakit-history@1 metakit/history@1 1',
+        hash: '2a27601b54de9273e4b3bf47e25b92c9bb3fcf3e94ed9260ede9c772c2f6883e',
+        unchanged:
+          'what a journal gives out is read back first, and a step whose recorded command says otherwise than the decoded one is skipped: every text that was written is written and read as it was, and one that is refused now was refused when it was read',
+      },
     ],
   },
   {
@@ -2627,6 +2639,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '7737404e248f371aea07e14e3da22c4518286c5a088d5bf7e71454682a1e0739',
         unchanged:
           'one check of a segment’s shape is asked by `restore` and by the operations that commit one: the same texts are read and the same are refused',
+      },
+      {
+        version: "'metakit-journal@2' metakit-journal@2 1",
+        hash: '87a4e76b9fe9a3240edbb3ace59a9deda462a6707d1bf8eb4e7ba153e55dd8eb',
+        unchanged:
+          'what a journal gives out is read back first, and a step whose recorded command says otherwise than the decoded one is skipped: every text that was written is written and read as it was, and one that is refused now was refused when it was read',
       },
     ],
   },
