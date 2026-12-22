@@ -376,11 +376,13 @@ describe('M-2: a throw while the message, the input or the options are read refu
       ...loaded,
       accepts: {
         ...loaded.accepts,
-        input: Transition.Check.Tested({
-          test: () => {
-            throw new Error('admits check threw')
-          },
-        }),
+        input: [
+          Transition.Check.Tested({
+            test: () => {
+              throw new Error('admits check threw')
+            },
+          }),
+        ],
       },
     }
     expect(verdictOf(() => Transition.step(throwingCheck, start, { m: 1 }))).toEqual(

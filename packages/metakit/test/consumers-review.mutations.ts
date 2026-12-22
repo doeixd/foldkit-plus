@@ -282,7 +282,7 @@ export default [
   mutation(
     'an UPDATE is built from an input the input Schema refuses',
     statements,
-    "      case 'Input': {\n        const admitted = admission(\n          transition.keeps.input,\n          transition.accepts.input,\n          admittedInput,\n          stage,\n          Why.Input(),\n        )\n        if (Result.isFailure(admitted)) return Result.fail(admitted.failure)\n        // cast: the copy the input's whole check made, of the input's type\n        admittedInput = admitted.success as Input\n        break\n      }",
+    "      case 'Input': {\n        const admitted = admission(transition, stage, admittedInput)\n        if (Result.isFailure(admitted)) return Result.fail(admitted.failure)\n        // cast: the copy the input's whole check made, of the input's type\n        admittedInput = admitted.success as Input\n        break\n      }",
     "      case 'Input': {\n        break\n      }",
     loweringTests,
   ),

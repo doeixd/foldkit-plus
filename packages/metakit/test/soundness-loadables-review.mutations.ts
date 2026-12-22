@@ -7,6 +7,7 @@ const bundle = '../src/bundle.ts'
 const bundleDecode = '../src/bundleDecode.ts'
 const bundleLoadable = '../src/bundleLoadable.ts'
 const load = '../src/interpreterLoad.ts'
+const listedChecks = '../src/listedChecks.ts'
 const transitionHash = '../src/transitionHash.ts'
 const wire = '../src/artifactWire.ts'
 
@@ -60,10 +61,9 @@ export default [
     name: 'M1: Interpreter.load retains mutable check references on keeps',
     edits: [
       {
-        file: load,
-        find: '            Object.freeze({ at: Object.freeze([...entry.at]), check: cloneCheck(entry.check) }),',
-        replace:
-          '            Object.freeze({ at: Object.freeze([...entry.at]), check: entry.check }),',
+        file: listedChecks,
+        find: 'at: Object.freeze([...at]), check: cloneCheck(check) })',
+        replace: 'at: Object.freeze([...at]), check })',
       },
     ],
     tests,
@@ -72,10 +72,9 @@ export default [
     name: 'M1: Interpreter.load retains mutable check references on accepts',
     edits: [
       {
-        file: load,
-        find: '  const accepts: Accepts = Object.freeze({\n    input: cloneCheck(rawAccepts.input),\n    supplied: cloneCheck(rawAccepts.supplied),\n  })',
-        replace:
-          '  const accepts: Accepts = Object.freeze({\n    input: rawAccepts.input,\n    supplied: rawAccepts.supplied,\n  })',
+        file: listedChecks,
+        find: 'check => cloneCheck(check as PortableCheck)',
+        replace: 'check => check as PortableCheck',
       },
     ],
     tests,

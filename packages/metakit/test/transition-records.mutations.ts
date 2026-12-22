@@ -18,7 +18,7 @@ export default [
     edits: [
       {
         file: '../src/transitionStep.ts',
-        find: '    admitted = admits(check, read)',
+        find: '    admitted = admittedBy(transition.accepts[part], read)',
         replace: '    admitted = true',
       },
     ],
@@ -40,8 +40,8 @@ export default [
     edits: [
       {
         file: '../src/transitionAssemble.ts',
-        find: 'input: checkOfSchema(inputSchema),',
-        replace: 'input: checkOfSchema(Option.none()),',
+        find: 'input: checksOfSchema(inputSchema),',
+        replace: 'input: checksOfSchema(Option.none()),',
       },
     ],
     tests,
@@ -51,8 +51,8 @@ export default [
     edits: [
       {
         file: '../src/transitionAssemble.ts',
-        find: 'supplied: checkOfSchema(suppliedSchema)',
-        replace: 'supplied: checkOfSchema(inputSchema)',
+        find: 'supplied: checksOfSchema(suppliedSchema)',
+        replace: 'supplied: checksOfSchema(inputSchema)',
       },
     ],
     tests,

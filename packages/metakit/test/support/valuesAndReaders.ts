@@ -34,6 +34,7 @@ export const roles = {
   'absent.ts': 'value',
   // An address is written by its keys' codec when it is made.
   'address.ts': 'reader',
+  'acceptedBy.ts': 'value',
   'abstract.ts': 'reader',
   'abstract/afterWrites.ts': 'reader',
   'abstract/check.ts': 'reader',
@@ -233,6 +234,7 @@ export const roles = {
   'interpreterLayers.ts': 'reader',
   'indexSignatures.ts': 'value',
   'interpreterLoad.ts': 'reader',
+  'listedChecks.ts': 'reader',
   'interpreterPrepare.ts': 'reader',
   'interpreterRun.ts': 'reader',
   // Journal streams, retention, evaluator-free replay, verification, codec, and visible model.

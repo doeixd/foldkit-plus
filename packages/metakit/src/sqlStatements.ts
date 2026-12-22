@@ -72,7 +72,7 @@ import { exactValue, sqliteCollation } from './sqlExact.js'
 import { foldRefusalIn } from './sqlRelatedRows.js'
 import { operandKind, type OperandKind } from './passes/shapeKind.js'
 import { fieldsOf, mayHoldNoValue, presence, witnesses } from './sqlPresence.js'
-import { Why, type Refused, type Transition } from './transition.js'
+import type { Refused, Transition } from './transition.js'
 import type { Owner } from './transitionShape.js'
 import { taggedUnion, variantChecks } from './variantWrite.js'
 import { StepOrder } from './writeStepOrder.js'
@@ -717,26 +717,14 @@ export const stepAdmits = <State, Input, Emit, Supplied, InputServices>(
   for (const stage of StepOrder) {
     switch (stage) {
       case 'Input': {
-        const admitted = admission(
-          transition.keeps.input,
-          transition.accepts.input,
-          admittedInput,
-          stage,
-          Why.Input(),
-        )
+        const admitted = admission(transition, stage, admittedInput)
         if (Result.isFailure(admitted)) return Result.fail(admitted.failure)
         // cast: the copy the input's whole check made, of the input's type
         admittedInput = admitted.success as Input
         break
       }
       case 'Supplied': {
-        const admitted = admission(
-          transition.keeps.supplied,
-          transition.accepts.supplied,
-          admittedSupplied,
-          stage,
-          Why.Supplied(),
-        )
+        const admitted = admission(transition, stage, admittedSupplied)
         if (Result.isFailure(admitted)) return Result.fail(admitted.failure)
         admittedSupplied = admitted.success
         break

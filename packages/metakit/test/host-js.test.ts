@@ -717,7 +717,7 @@ describe('hostJs: portable safe-int-k3 corpus replay via hostBatch and hostedLaw
           const loaded = Interpreter.load(
             {
               bundle: t,
-              accepts: { input: Check.Anything(), supplied: Check.Anything() },
+              accepts: { input: [], supplied: [] },
               keeps: [{ at: [], check: Check.Anything() }],
             },
             allOps,

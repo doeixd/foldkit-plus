@@ -209,7 +209,7 @@ describe('High 2: a transform refuses obligations it did not get from a sealed t
     'a proxy of keeps': source => ({ ...source, keeps: new Proxy(source.keeps, {}) }),
     'checks that accept anything': source => ({
       ...source,
-      accepts: { input: { _tag: 'Anything' }, supplied: { _tag: 'Anything' } },
+      accepts: { input: [], supplied: [] },
     }),
     'a write with a variant of its own': source => ({
       ...source,

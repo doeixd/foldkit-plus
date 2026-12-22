@@ -53,7 +53,7 @@ export default [
     edits: [
       {
         file: load,
-        find: '  if (kept.length === 0) return Result.fail(new MissingAdmission())\n',
+        find: "  if (kept.length === 0) return Result.fail(new MissingAdmission({ of: 'state' }))\n",
         replace: '',
       },
     ],
@@ -77,7 +77,7 @@ export default [
     edits: [
       {
         file: load,
-        find: "  const input = Option.some(admittedStage(accepts.input, 'Input'))",
+        find: "  const input = Option.some(admittedStages(accepts.input, 'Input'))",
         replace: '  const input = Option.none()',
       },
     ],
@@ -88,7 +88,7 @@ export default [
     edits: [
       {
         file: load,
-        find: "  const supplied = Option.some(admittedStage(accepts.supplied, 'Supplied'))",
+        find: "  const supplied = Option.some(admittedStages(accepts.supplied, 'Supplied'))",
         replace: '  const supplied = Option.none()',
       },
     ],

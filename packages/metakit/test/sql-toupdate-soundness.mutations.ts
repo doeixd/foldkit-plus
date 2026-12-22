@@ -67,7 +67,7 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: "      case 'Input': {\n        const admitted = admission(\n          transition.keeps.input,\n          transition.accepts.input,\n          admittedInput,\n          stage,\n          Why.Input(),\n        )\n        if (Result.isFailure(admitted)) return Result.fail(admitted.failure)\n        // cast: the copy the input's whole check made, of the input's type\n        admittedInput = admitted.success as Input\n        break\n      }",
+        find: "      case 'Input': {\n        const admitted = admission(transition, stage, admittedInput)\n        if (Result.isFailure(admitted)) return Result.fail(admitted.failure)\n        // cast: the copy the input's whole check made, of the input's type\n        admittedInput = admitted.success as Input\n        break\n      }",
         replace: "      case 'Input': {\n        break\n      }",
       },
     ],
@@ -78,7 +78,7 @@ export default [
     edits: [
       {
         file: '../src/sqlKeyed.ts',
-        find: "  const admittedInput = admission(\n    transition.keeps.input,\n    transition.accepts.input,\n    input,\n    'Input',\n    Why.Input(),\n  )\n  if (Result.isFailure(admittedInput)) return Result.fail(admittedInput.failure)",
+        find: "  const admittedInput = admission(transition, 'Input', input)\n  if (Result.isFailure(admittedInput)) return Result.fail(admittedInput.failure)",
         replace: '  const admittedInput = Result.succeed(input)',
       },
     ],

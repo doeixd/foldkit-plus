@@ -142,7 +142,7 @@ describe('a transition', () => {
       const value = await part(lifted.writes[0]!.value.node)
       expect(hash.executable).toBe(
         recompute(
-          'metakit/transition@6',
+          'metakit/transition@7',
           `{"carried":[{"at":["c"],"schema":${bound}}],"emits":[],"input":${empty},"state":null,"supplied":${empty},"when":"${when}","writes":[{"target":["c","n"],"value":"${value}","way":"set"}]}`,
         ),
       )

@@ -289,8 +289,8 @@ const buildTransition = (
     )
   }
   const accepts: Accepts = options?.accepts ?? {
-    input: Check.Anything(),
-    supplied: Check.Anything(),
+    input: [],
+    supplied: [],
   }
   // With no Schemas the host admits any plain state; each write's `absence` comes in the bundle.
   return Result.mapError(

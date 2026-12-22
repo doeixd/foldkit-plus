@@ -188,11 +188,11 @@ export interface Keeps {
   /** Recorded admission obligations not backed by a live Schema on this transition. */
   readonly recorded: {
     readonly input: Option.Option<{
-      readonly accepts: Check
+      readonly accepts: Checks
       readonly keeps: Option.Option<WholeCheck>
     }>
     readonly supplied: Option.Option<{
-      readonly accepts: Check
+      readonly accepts: Checks
       readonly keeps: Option.Option<WholeCheck>
     }>
     readonly state: Option.Option<{
@@ -202,10 +202,18 @@ export interface Keeps {
   }
 }
 
-/** What a step requires of its input and supplied values, read from their Schemas when the transition was assembled. */
+/** Every check a value must pass, in the order they are asked; none where nothing says what it must be. */
+export type Checks = ReadonlyArray<Check>
+
+/**
+ * What a step requires of its input and supplied values when the transition
+ * was assembled: the check read from the live Schema, then those a loaded
+ * definition recorded. A list, as `keeps.owners` is, so a reader cannot take
+ * one check for all of them.
+ */
 export interface Accepts {
-  readonly input: Check
-  readonly supplied: Check
+  readonly input: Checks
+  readonly supplied: Checks
 }
 
 /**

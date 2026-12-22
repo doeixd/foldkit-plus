@@ -791,6 +791,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '+prove@10 1',
         hash: 'e06bf2bbd939e18c6d70fa2b472a1ae734c68c478b1bc695c8bd98a5754681b8',
       },
+      {
+        version: '+prove@10 1',
+        hash: '406b2eda787723c76667036760cf960ce3668735095ff92ca3a36df4901e442c',
+        unchanged:
+          'every reader asks a list of checks for a value where it asked one (`transition.accepts`): a transition made from Schemas alone holds the one check it held, lowered and asked as before, and one made from a loaded definition is keyed anew by its hash (`transition@7`)',
+      },
     ],
   },
   {
@@ -1178,6 +1184,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '9d2daf446fc231571583ceef6db1afa4ed052d0080c44eea98bbbf975e0e1fc6',
         unchanged:
           'the leaf that names the signatures of a key (indexSignatures.ts) gives the declared field beside them as well, and no module asks it for that yet; signaturesOf answers as it did',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@6 metakit/lowered-structured@2 4',
+        hash: 'b2f4870ca2010f1416d8ac711aa5239e20972bf19e9596363f3a5c049bf0d6c1',
+        unchanged:
+          'every reader asks a list of checks for a value where it asked one (`transition.accepts`): a transition made from Schemas alone holds the one check it held, lowered and asked as before, and one made from a loaded definition is keyed anew by its hash (`transition@7`)',
       },
     ],
   },
@@ -1578,6 +1590,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '2,2,2 5',
         hash: '9c44e3da8d0a0bdc3c2c1f30a4ae9aa89ce6679bfd4f9ae1a33978f8ce20f11c',
       },
+      {
+        version: '2,2,2 5',
+        hash: '44ffa60ad01dd5b3c677482dfd4e9dee5e6b82c1ff4dc5127577998dc4c0de9c',
+        unchanged:
+          'every reader asks a list of checks for a value where it asked one (`transition.accepts`): a transition made from Schemas alone holds the one check it held, lowered and asked as before, and one made from a loaded definition is keyed anew by its hash (`transition@7`)',
+      },
     ],
   },
   {
@@ -1780,6 +1798,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '0c71f5a839e7e54775a7aef17d83a79b098f7005b12204d679f0a880b2a2f047',
         unchanged:
           'the leaf that names the signatures of a key (indexSignatures.ts) gives the declared field beside them as well, and no module asks it for that yet; signaturesOf answers as it did',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: 'a67c8d767a6a2a71a6685390d50f90291c202caaf402bcb43b768ee5dc396e40',
+        unchanged:
+          'every reader asks a list of checks for a value where it asked one (`transition.accepts`): a transition made from Schemas alone holds the one check it held, lowered and asked as before, and one made from a loaded definition is keyed anew by its hash (`transition@7`)',
       },
     ],
   },
@@ -2115,6 +2139,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the leaf that names the signatures of a key (indexSignatures.ts) gives the declared field beside them as well, and no module asks it for that yet; signaturesOf answers as it did',
       },
+      {
+        version: '2',
+        hash: '9d6d9b71baf4ce2af29a4e7130acbed2176a76cab5ccf9e637eca6b8c931f8f0',
+        unchanged:
+          'every reader asks a list of checks for a value where it asked one (`transition.accepts`): a transition made from Schemas alone holds the one check it held, lowered and asked as before, and one made from a loaded definition is keyed anew by its hash (`transition@7`)',
+      },
     ],
   },
   {
@@ -2428,6 +2458,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'fingerprintOf moved here from bundleDecode.ts, and the encoder asks checkBundle; transitionBundleHash and every hash are the same',
       },
+      { version: '7 2', hash: '8d02c3129ec7d267717875f9afde0f0744de93c21024cd24057fa64eb805b52d' },
     ],
   },
   {

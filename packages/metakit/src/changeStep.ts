@@ -9,12 +9,14 @@ import { call, conjunctsOf, lit } from './changeRules.js'
 import { Admission, Unchanged, type Decider, type Question } from './changeShape.js'
 import { of as footprintOf, ofState } from './footprint.js'
 import type { Writes } from './footprint.js'
+import { listed } from './acceptedBy.js'
 import * as Node from './node.js'
 import { andOp } from './ops/bool.js'
 import { Assumption, assumptionCondition } from './ops/factSource.js'
 import type { FactSource, Receipt } from './ops/factSource.js'
 import { isTransition } from './transitionRecorded.js'
-import type { Transition } from './transitionShape.js'
+import type { Accepts, Checks, Transition } from './transitionShape.js'
+import type { Check } from './valueCheck.js'
 import * as Verdict from './verdict.js'
 
 /** What a plan reads of a transition over `State`: every `Transition<State, …>` is one. */
@@ -106,6 +108,14 @@ const isTrue = (node: Node.Node): boolean => Node.$is('Lit')(node) && node.value
 const snapshotOption = <A>(opt: Option.Option<A>): Option.Option<A> =>
   Option.isSome(opt) ? Option.some(opt.value) : Option.none()
 
+/** The checks `accepts` lists for one value, each read once; an error where it lists none that can be read. */
+const checksAt = (accepts: Accepts, part: keyof Accepts): Checks =>
+  Option.getOrThrowWith(
+    // cast: each is a check by the type of `Planning`
+    listed(accepts[part], check => check as Check),
+    () => new Error(`[metakit] Change: accepts.${part} of a transition is not a list of checks`),
+  )
+
 /** Capture a non-MetaKit `Planning` object once so later readers cannot observe flipping getters. */
 const snapshotPlanning = (transition: AnyPlanning): AnyPlanning => {
   if (isTransition(transition)) return transition
@@ -132,7 +142,10 @@ const snapshotPlanning = (transition: AnyPlanning): AnyPlanning => {
     ),
   )
   const rawAccepts = transition.accepts
-  const accepts = Object.freeze({ input: rawAccepts.input, supplied: rawAccepts.supplied })
+  const accepts = Object.freeze({
+    input: checksAt(rawAccepts, 'input'),
+    supplied: checksAt(rawAccepts, 'supplied'),
+  })
   const stateSchema = snapshotOption(transition.stateSchema)
   const inputSchema = snapshotOption(transition.inputSchema)
   const suppliedSchema = snapshotOption(transition.suppliedSchema)

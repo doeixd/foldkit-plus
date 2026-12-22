@@ -148,7 +148,7 @@ export default [
   one(
     'refusal: the supplied values are admitted as they are',
     'guardExplain.ts',
-    'throughView(suppliedRead.value, walk, view => admits(accepts, view)) !== true',
-    'admits(accepts, suppliedRead.value) !== true',
+    'throughView(suppliedRead.value, walk, view => admittedBy(accepts, view)) !== true',
+    'admittedBy(accepts, suppliedRead.value) !== true',
   ),
 ]

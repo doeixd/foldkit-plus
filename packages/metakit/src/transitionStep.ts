@@ -8,6 +8,7 @@
 import { Data, Option, Result } from 'effect'
 import { beforeOf, refusesNull } from './absenceWrite.js'
 import { Absent } from './absent.js'
+import { admittedBy } from './acceptedBy.js'
 import { illTyped, isRefusal, type Refusal } from './nodeOps.js'
 import type { Evaluate, Node, OpaqueGives } from './nodeTree.js'
 import { removeAt } from './pathRemove.js'
@@ -17,13 +18,14 @@ import { formatPlace, type Segment } from './storedPath.js'
 import { storedPlace } from './storedPlace.js'
 import { isExpr, notMadeHere } from './term.js'
 import type {
+  Accepts,
+  Keeps,
   Transition,
   TransitionEnv,
   TransitionWrite,
   WriteEquation,
 } from './transitionShape.js'
-import { admits, type Check } from './valueCheck.js'
-import type { WholeCheck, WholeFailure } from './wholeCheck.js'
+import type { WholeFailure } from './wholeCheck.js'
 import { beforeWrite, holdWrite } from './writeHoldRun.js'
 import { insideOptionProblem, missingParentProblem, variantProblem } from './writeStepChecks.js'
 import { type CheckingStage, StepOrder, WriteOrder } from './writeStepOrder.js'
@@ -187,26 +189,14 @@ const stages = <State, Input, Emit, Supplied>(
     const stage = StepOrder[each]!
     switch (stage) {
       case 'Input': {
-        const admitted = admission(
-          transition.keeps.input,
-          transition.accepts.input,
-          env.input,
-          stage,
-          Why.Input(),
-        )
+        const admitted = admission(transition, stage, env.input)
         if (Result.isFailure(admitted)) return Result.fail(admitted.failure)
         // cast: the copy the input's whole check made, of the input's type
         env = { ...env, input: admitted.success as Input }
         break
       }
       case 'Supplied': {
-        const admitted = admission(
-          transition.keeps.supplied,
-          transition.accepts.supplied,
-          env.supplied,
-          stage,
-          Why.Supplied(),
-        )
+        const admitted = admission(transition, stage, env.supplied)
         if (Result.isFailure(admitted)) return Result.fail(admitted.failure)
         // cast: the copy the supplied values' whole check made, of their type
         env = { ...env, supplied: admitted.success as Supplied }
@@ -300,21 +290,28 @@ interface Notice<State, Input, Supplied> {
   readonly after: State
 }
 
+/** The checks a transition's input and supplied values pass before its step reads them. */
+interface Admitting {
+  readonly keeps: Pick<Keeps, 'input' | 'supplied'>
+  readonly accepts: Accepts
+}
+
 /**
- * An input or supplied value as the step reads it, or its refusal: by its
- * whole check (from a live Schema or a loaded definition's recorded check)
- * where the transition keeps one, which gives the copy it checked, then by
- * the check recorded from the Schema. Where no whole check is kept, the
- * recorded check reads the value as given, and a read that throws refuses
- * the step as `Unreadable` at `stage`.
+ * An input or supplied value as `transition`'s step reads it, or its
+ * refusal: by its whole check (from a live Schema or a loaded definition's
+ * recorded check) where the transition keeps one, which gives the copy it
+ * checked, then by every check it `accepts` one by. Where no whole check is
+ * kept, those read the value as given, and a read that throws refuses the
+ * step as `Unreadable` at `stage`.
  */
 export const admission = (
-  whole: Option.Option<WholeCheck>,
-  check: Check,
-  value: unknown,
+  transition: Admitting,
   stage: 'Input' | 'Supplied',
-  refused: Why,
+  value: unknown,
 ): Result.Result<unknown, Refused> => {
+  const part = stage === 'Input' ? 'input' : 'supplied'
+  const refused = stage === 'Input' ? Why.Input() : Why.Supplied()
+  const whole = transition.keeps[part]
   let read = value
   if (Option.isSome(whole)) {
     const checked = whole.value(value)
@@ -325,7 +322,7 @@ export const admission = (
   }
   let admitted: boolean
   try {
-    admitted = admits(check, read)
+    admitted = admittedBy(transition.accepts[part], read)
   } catch {
     return Result.fail(new Refused({ why: unreadable(stage) }))
   }

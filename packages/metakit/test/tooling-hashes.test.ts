@@ -27,7 +27,7 @@ describe('definitionDomains & domain separation', () => {
     const defTags = Object.values(Hash.definitionDomains).map(d => d.tag)
     expect(defTags).toEqual([
       'metakit/expr@4',
-      'metakit/transition@6',
+      'metakit/transition@7',
       'metakit/transition-spec@1',
       'metakit/operation@2',
       'metakit/fn@2',

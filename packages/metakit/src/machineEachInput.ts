@@ -8,6 +8,7 @@
  */
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
+import { admittedBy } from './acceptedBy.js'
 import { checkOf } from './checkOf.js'
 import { handedAsHeld } from './handedOver.js'
 import type { Keyed, KeyedBy } from './keyedList.js'
@@ -18,7 +19,7 @@ import { readForms } from './pathSchema.js'
 import { Segment } from './storedPath.js'
 import type { RecordedValueAdmission } from './transitionRecorded.js'
 import type { Accepts, Keeps } from './transitionShape.js'
-import { admits, Check } from './valueCheck.js'
+import { Check } from './valueCheck.js'
 import { checkerOf, type WholeCheck, WholeFailure } from './wholeCheck.js'
 
 /** What `Machine.each` accepts as its list: a path to a keyed list in a parent state, or a keyed list Schema for a state member. */
@@ -147,13 +148,35 @@ const underField = (name: string, failure: WholeFailure): WholeFailure =>
     Unavailable: () => failure,
   })
 
+const isStruct = (check: Check): check is Extract<Check, { readonly _tag: 'Struct' }> =>
+  check._tag === 'Struct'
+
+/** Whether `check` reads a field `key` of a record. */
+const namesField = (check: Check, key: string): boolean => {
+  if (Check.$is('Struct')(check)) return check.fields.some(field => field.name === key)
+  return Check.$is('Union')(check) && check.members.some(member => namesField(member, key))
+}
+
+/** A child's recorded check, which names no field `key`, as it reads the child's input with `key` beside its fields: only a test of the whole value sees the key. */
+const besideKey = (check: Check, key: string): Check => {
+  if (Check.$is('Tested')(check))
+    return Check.Tested({ test: value => check.test(stripKey(value, key)) })
+  return Check.$is('Union')(check)
+    ? Check.Union({ members: check.members.map(member => besideKey(member, key)) })
+    : check
+}
+
 const projectRecordedInput = (
   rec: RecordedValueAdmission,
   key: string,
   nested: boolean,
 ): RecordedValueAdmission =>
   Object.freeze({
-    accepts: Check.Anything(),
+    accepts: rec.accepts.map(check =>
+      nested
+        ? Check.Struct({ fields: [{ name: 'input', check, optional: false }] })
+        : besideKey(check, key),
+    ),
     keeps: Option.some<WholeCheck>(value => {
       const innerVal = nested ? childInputOf(value) : stripKey(value, key)
       const checked = Option.isSome(rec.keeps)
@@ -162,7 +185,7 @@ const projectRecordedInput = (
       if (Result.isFailure(checked)) {
         return Result.fail(nested ? underField('input', checked.failure) : checked.failure)
       }
-      if (!admits(rec.accepts, checked.success)) {
+      if (!admittedBy(rec.accepts, checked.success)) {
         return Result.fail(
           nested
             ? WholeFailure.Invalid({ at: [Segment.Field({ name: 'input' })] })
@@ -203,7 +226,7 @@ export const placedInputSchema = (
   const { inputSchema } = transition
   if (Option.isNone(inputSchema)) {
     const childInput = transition.accepts.input
-    if (childInput._tag === 'Anything' && Option.isNone(transition.keeps.input)) {
+    if (childInput.length === 0 && Option.isNone(transition.keeps.input)) {
       return {
         schema: Option.some(
           Schema.Struct({ [key]: keyField }) as Schema.Codec<unknown, unknown, unknown, unknown>,
@@ -211,17 +234,18 @@ export const placedInputSchema = (
         nested: false,
       }
     }
-    if (childInput._tag !== 'Struct') {
+    if (childInput.length === 0 || !childInput.every(isStruct)) {
       throw new Error(
         `[metakit] Machine.each: the input of transition "${tag}" is not a plain struct, so the key "${key}" cannot be added beside its fields; give it a Schema.Struct input, with any checks on the struct.`,
       )
     }
     const keyCheck = checkOf(keyField)
-    const nested = childInput.fields.some(field => field.name === key)
+    const nested = childInput.some(check => namesField(check, key))
+    const childFields = childInput.flatMap(({ fields }) => fields)
     const childGuideFields: Record<string, Schema.Top> = Object.fromEntries(
-      childInput.fields.map(field => [
+      childFields.map(field => [
         field.name,
-        field.optional
+        childFields.every(each => each.name !== field.name || each.optional)
           ? Schema.optionalKey(guideSchemaOf(field.check))
           : guideSchemaOf(field.check),
       ]),
@@ -230,12 +254,14 @@ export const placedInputSchema = (
       const outerChecker = checkerOf(
         Schema.Struct({ [key]: keyField, input: Schema.Struct(childGuideFields) }),
       )
-      const placedAccepts = Check.Struct({
-        fields: sortFields([
-          { name: key, check: keyCheck, optional: false },
-          { name: 'input', check: childInput, optional: false },
-        ]),
-      })
+      const placedAccepts = childInput.map(check =>
+        Check.Struct({
+          fields: sortFields([
+            { name: key, check: keyCheck, optional: false },
+            { name: 'input', check, optional: false },
+          ]),
+        }),
+      )
       const placedKeeps: Option.Option<WholeCheck> = Option.some(value => {
         const outer = outerChecker(value)
         if (Result.isFailure(outer)) return outer
@@ -254,9 +280,11 @@ export const placedInputSchema = (
       }
     }
     const outerChecker = checkerOf(Schema.Struct({ ...childGuideFields, [key]: keyField }))
-    const placedAccepts = Check.Struct({
-      fields: sortFields([...childInput.fields, { name: key, check: keyCheck, optional: false }]),
-    })
+    const placedAccepts = childInput.map(({ fields }) =>
+      Check.Struct({
+        fields: sortFields([...fields, { name: key, check: keyCheck, optional: false }]),
+      }),
+    )
     const placedKeeps: Option.Option<WholeCheck> = Option.some(value => {
       const outer = outerChecker(value)
       if (Result.isFailure(outer)) return outer
@@ -281,7 +309,11 @@ export const placedInputSchema = (
       `[metakit] Machine.each: the input of transition "${tag}" is not a plain struct, so the key "${key}" cannot be added beside its fields; give it a Schema.Struct input, with any checks on the struct.`,
     )
   }
-  const nested = Option.isSome(keyPropertyOf(childSchema.ast, key))
+  const nested =
+    Option.isSome(keyPropertyOf(childSchema.ast, key)) ||
+    Option.exists(transition.keeps.recorded.input, rec =>
+      rec.accepts.some(check => namesField(check, key)),
+    )
   const projectedRecorded = Option.getOrUndefined(
     Option.map(transition.keeps.recorded.input, rec => projectRecordedInput(rec, key, nested)),
   )

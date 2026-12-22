@@ -79,14 +79,14 @@ describe('Hash.digest', () => {
       ]),
     )
     expect(expr).toBe(recompute('metakit/expr@4', '{"a":1}'))
-    expect(transition).toBe(recompute('metakit/transition@6', '{"a":1}'))
+    expect(transition).toBe(recompute('metakit/transition@7', '{"a":1}'))
     expect(expr).not.toBe(transition)
   })
 
   it('names each domain by its kind and version', () => {
     expect(Object.values(Hash.domains).map(d => d.tag)).toEqual([
       'metakit/expr@4',
-      'metakit/transition@6',
+      'metakit/transition@7',
       'metakit/transition-spec@1',
       'metakit/operation@2',
       'metakit/fn@2',
@@ -188,7 +188,7 @@ describe('every hash goes through the module', () => {
     expect(info.fingerprint).toEqual(
       Option.some(
         recompute(
-          'metakit/transition@6',
+          'metakit/transition@7',
           `{"carried":[],"emits":[],"input":${empty},"state":${text(Effect.runSync(Artifact.schemaInterface(Counter)))},"supplied":${empty},"when":"${part(bump.when)}","writes":[{"target":["n"],"value":"${part(write.value)}","way":"add"}]}`,
         ),
       ),

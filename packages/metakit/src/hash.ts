@@ -40,7 +40,7 @@ export const definitionDomains = {
    */
   expr: makeDomain('expr', 4),
   /** A transition's executable hash: its guard, writes and emits as node hashes, and the interfaces of every Schema its step checks (input, supplied, state, carried). */
-  transition: makeDomain('transition', 6),
+  transition: makeDomain('transition', 7),
   /** A body-less transition contract: its Schemas, declared emit Schemas, `requires`, and `ensures`. */
   transitionSpec: makeDomain('transition-spec', 1),
   /** A derived operation's definition: parameters, result, null rule, `where` and body (`Artifact.operationFingerprint`). */

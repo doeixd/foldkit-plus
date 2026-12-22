@@ -6,13 +6,8 @@ export default [
     edits: [
       {
         file: '../src/transitionStep.ts',
-        find: '          env.input,\n          stage,\n          Why.Input(),\n',
-        replace: '          env.input,\n          stage,\n          Why.Supplied(),\n',
-      },
-      {
-        file: '../src/transitionStep.ts',
-        find: '          env.supplied,\n          stage,\n          Why.Supplied(),\n',
-        replace: '          env.supplied,\n          stage,\n          Why.Input(),\n',
+        find: "stage === 'Input' ? Why.Input() : Why.Supplied()",
+        replace: "stage === 'Input' ? Why.Supplied() : Why.Input()",
       },
     ],
     tests,

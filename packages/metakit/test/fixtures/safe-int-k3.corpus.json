@@ -559,7 +559,7 @@
     {
       "name": "counter/UpdateCounter",
       "env": "updateCounter",
-      "fingerprint": "sha256:9a249c80ce058d150de0faa2d9195e8e5c42ab288c0463bad9dee520c99a8695",
+      "fingerprint": "sha256:fab666c965fae0b99d13de3d3a28e7663e29198e9890531edb5c312451f5584a",
       "bundle": {
         "_tag": "Transition",
         "codecVersion": 3,
@@ -1017,7 +1017,7 @@
             ]
           }
         ],
-        "fingerprint": "sha256:9a249c80ce058d150de0faa2d9195e8e5c42ab288c0463bad9dee520c99a8695"
+        "fingerprint": "sha256:fab666c965fae0b99d13de3d3a28e7663e29198e9890531edb5c312451f5584a"
       },
       "vectors": [
         {
@@ -1548,7 +1548,7 @@
     {
       "name": "counter/Freeze",
       "env": "freeze",
-      "fingerprint": "sha256:5518ae5c1bcbd460c9bafe410afddf2b025d0de9eac65cddb7a98395e06984e3",
+      "fingerprint": "sha256:0cb9d498e19fa879a302d7bd811a573ccdd5f1c92301fd495838787a28a05f37",
       "bundle": {
         "_tag": "Transition",
         "codecVersion": 3,
@@ -1702,7 +1702,7 @@
             "fields": []
           }
         ],
-        "fingerprint": "sha256:5518ae5c1bcbd460c9bafe410afddf2b025d0de9eac65cddb7a98395e06984e3"
+        "fingerprint": "sha256:0cb9d498e19fa879a302d7bd811a573ccdd5f1c92301fd495838787a28a05f37"
       },
       "vectors": [
         {
@@ -1799,7 +1799,7 @@
     {
       "name": "trap/an add write that refuses under a guard that holds",
       "env": "bump",
-      "fingerprint": "sha256:5ee6bcb7369d3b97e5331b43b56037cf874a2b205e283a673c6e53d3eba8eb03",
+      "fingerprint": "sha256:81460bfbf3e01142fa9fbab2fe76212829948d78f53c4d64a28ccf6c93535ded",
       "bundle": {
         "_tag": "Transition",
         "codecVersion": 3,
@@ -2009,7 +2009,7 @@
             "fields": [["to", 5]]
           }
         ],
-        "fingerprint": "sha256:5ee6bcb7369d3b97e5331b43b56037cf874a2b205e283a673c6e53d3eba8eb03"
+        "fingerprint": "sha256:81460bfbf3e01142fa9fbab2fe76212829948d78f53c4d64a28ccf6c93535ded"
       },
       "vectors": [
         {
@@ -2236,7 +2236,7 @@
     {
       "name": "trap/a tag written alone, unwritable on another variant",
       "env": "doc",
-      "fingerprint": "sha256:3a257d9f3c869dbb82afdff6399932dce0ed58864c581e18e8d380ae6083000d",
+      "fingerprint": "sha256:a29337dc2e1794fb9572d3d6a00115f292d11acae192a2e2f15b12a02b04db43",
       "bundle": {
         "_tag": "Transition",
         "codecVersion": 3,
@@ -2382,7 +2382,7 @@
           }
         ],
         "emits": [],
-        "fingerprint": "sha256:3a257d9f3c869dbb82afdff6399932dce0ed58864c581e18e8d380ae6083000d"
+        "fingerprint": "sha256:a29337dc2e1794fb9572d3d6a00115f292d11acae192a2e2f15b12a02b04db43"
       },
       "vectors": [
         {
@@ -2428,7 +2428,7 @@
     {
       "name": "trap/a field of a record that may be null, unwritable where it is",
       "env": "doc",
-      "fingerprint": "sha256:cfa43181630b284bc708830588191a0c77256db70bab45ea2ff165373befcdbb",
+      "fingerprint": "sha256:f34a6b4eb45d6d760c0a4e8d84d7c606efc00d63c742644508bd8f2e10410cec",
       "bundle": {
         "_tag": "Transition",
         "codecVersion": 3,
@@ -2595,7 +2595,7 @@
           }
         ],
         "emits": [],
-        "fingerprint": "sha256:cfa43181630b284bc708830588191a0c77256db70bab45ea2ff165373befcdbb"
+        "fingerprint": "sha256:f34a6b4eb45d6d760c0a4e8d84d7c606efc00d63c742644508bd8f2e10410cec"
       },
       "vectors": [
         {
@@ -2639,7 +2639,7 @@
     {
       "name": "trap/an unwritable write beside a refused value",
       "env": "doc",
-      "fingerprint": "sha256:66810b11d4f232a7b695fdbff89baa26b71934a585859481b4484397b9dacfec",
+      "fingerprint": "sha256:ca3fd8a5f4303e8939a44f8c6f20470001b84d6b99c98afe61939ed81e6f2027",
       "bundle": {
         "_tag": "Transition",
         "codecVersion": 3,
@@ -2832,7 +2832,7 @@
           }
         ],
         "emits": [],
-        "fingerprint": "sha256:66810b11d4f232a7b695fdbff89baa26b71934a585859481b4484397b9dacfec"
+        "fingerprint": "sha256:ca3fd8a5f4303e8939a44f8c6f20470001b84d6b99c98afe61939ed81e6f2027"
       },
       "vectors": [
         {

@@ -34,7 +34,7 @@ describe('Machine.each takes only obligations MetaKit sealed', () => {
     },
     'checks that accept anything': {
       ...setN,
-      accepts: { input: { _tag: 'Anything' }, supplied: { _tag: 'Anything' } },
+      accepts: { input: [], supplied: [] },
     },
   }
 

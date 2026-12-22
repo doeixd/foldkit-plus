@@ -1,6 +1,6 @@
 /**
  * A transition's parts and its two hashes: the executable hash
- * (`metakit/transition@6`), shared by `SemanticIndex` and bundles, and the
+ * (`metakit/transition@7`), shared by `SemanticIndex` and bundles, and the
  * contract hash (`metakit/transition-contract@2`).
  */
 import { Effect, Option, Result, type Schema } from 'effect'
@@ -16,6 +16,7 @@ import { interfaceOfAst } from './schemaInterface.js'
 import type { EmitSpec, Keeps, TransitionWrite } from './transitionShape.js'
 import { wayOf, type Way } from './transitionWay.js'
 import type { Check, Rule } from './valueCheck.js'
+import { describeHoldPlan, type WriteHolds } from './writeHolds.js'
 
 /** One expression of a transition, labelled as a report names it (`when`, `write:count`, `emit:Tag:field`). */
 export interface TransitionPart {
@@ -196,7 +197,8 @@ interface TransitionExecutableTerms extends TransitionTerms {
   }>
   readonly keeps?: Pick<Keeps, 'recorded'>
   readonly writes: ReadonlyArray<
-    TransitionTerms['writes'][number] & Partial<Pick<TransitionWrite<never, never>, 'variant'>>
+    TransitionTerms['writes'][number] &
+      Partial<Pick<TransitionWrite<never, never>, 'variant' | 'holds' | 'optionHold'>>
   >
 }
 
@@ -216,7 +218,7 @@ export interface Checked {
 }
 
 /**
- * The executable payload of a transition (`metakit/transition@6`), given the
+ * The executable payload of a transition (`metakit/transition@7`), given the
  * hash of each of its parts in `transitionParts` order (without `ensures`)
  * and the interfaces of the Schemas its step checks. A bundle's decoder
  * builds it from the bundle's table, as `transitionExecutable` does from the
@@ -263,6 +265,13 @@ const variantPayload = (variant: TransitionWrite<never, never>['variant']): Hash
     }),
   })
 
+/** How a step holds a written value: what a loaded write stores for a `null`, which no Schema of its own says. */
+const holdPayload = (hold: WriteHolds | undefined): Hashable =>
+  hold === undefined
+    ? null
+    : // cast: a descriptor is plain data
+      { holdsOption: hold.holdsOption, held: describeHoldPlan(hold.held) as unknown as Hashable }
+
 /** The interfaces of the Schemas and recorded obligations `transition`'s step checks; fails where one has none. */
 const checkedOf = (transition: TransitionExecutableTerms): Effect.Effect<Checked, EncodeError> =>
   Effect.gen(function* () {
@@ -287,11 +296,13 @@ const checkedOf = (transition: TransitionExecutableTerms): Effect.Effect<Checked
     const recorded = yield* Effect.all({
       input: Option.match(rec.input, {
         onNone: () => Effect.succeed<Hashable>(null),
-        onSome: entry => hashableCheck(entry.accepts, 'recorded.input'),
+        onSome: entry =>
+          Effect.forEach(entry.accepts, check => hashableCheck(check, 'recorded.input')),
       }),
       supplied: Option.match(rec.supplied, {
         onNone: () => Effect.succeed<Hashable>(null),
-        onSome: entry => hashableCheck(entry.accepts, 'recorded.supplied'),
+        onSome: entry =>
+          Effect.forEach(entry.accepts, check => hashableCheck(check, 'recorded.supplied')),
       }),
       state: Option.match(rec.state, {
         onNone: () => Effect.succeed<Hashable>(null),
@@ -308,13 +319,14 @@ const checkedOf = (transition: TransitionExecutableTerms): Effect.Effect<Checked
       }),
     })
     if (Option.isNone(rec.state)) return { ...base, recorded }
-    const writes: Hashable = transition.writes.map(({ variant }) =>
-      variant === undefined ? null : variantPayload(variant),
-    )
+    const writes: Hashable = transition.writes.map(({ variant, holds, optionHold }) => ({
+      variant: variant === undefined ? null : variantPayload(variant),
+      hold: holdPayload(holds ?? optionHold),
+    }))
     return { ...base, recorded: { ...recorded, writes } }
   })
 
-/** The executable payload and hash of a transition (`metakit/transition@6`). */
+/** The executable payload and hash of a transition (`metakit/transition@7`). */
 export const transitionExecutable = (
   transition: TransitionExecutableTerms,
   options?: EncodeOptions,
@@ -365,7 +377,7 @@ export const transitionContract = (
 
 /**
  * A transition's executable and contract hashes. The executable hash
- * (`metakit/transition@6`) covers its guard, writes and emits as node hashes
+ * (`metakit/transition@7`) covers its guard, writes and emits as node hashes
  * (each path's interface and each call's meaning among them) and the
  * interfaces of the Schemas its step checks (input, supplied values, state,
  * and each carried one at its place, in placement order); a bundle's

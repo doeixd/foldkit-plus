@@ -9,7 +9,7 @@
  * A part these questions find no plain form for is refused through the
  * `refuse` the caller passes: this module belongs to no target.
  */
-import { Option, SchemaAST } from 'effect'
+import { Array as Arr, Option, SchemaAST } from 'effect'
 import { optionInner } from '../absenceShape.js'
 import type * as Lowered from '../lowered.js'
 import type { Machine } from '../machineTypes.js'
@@ -237,8 +237,9 @@ const transitionHeld = (
 ): TransitionHeld => {
   const inputAst = Option.map(transition.inputSchema, schema => schema.ast)
   const suppliedAst = Option.map(transition.suppliedSchema, schema => schema.ast)
-  const inputPortable = portableCheck(transition.accepts.input)
-  const suppliedPortable = portableCheck(transition.accepts.supplied)
+  // Every check must admit the value, so one tells where it holds an `Option` as well as another.
+  const inputPortable = Arr.findFirst(transition.accepts.input, portableCheck)
+  const suppliedPortable = Arr.findFirst(transition.accepts.supplied, portableCheck)
   const reads = new Map<string, Walked>()
   const writes = new Map<HeldWrite, WriteHeld>()
   const byAst = (ast: Option.Option<SchemaAST.AST>, refuse: Refuse, rest: ReadonlyArray<string>) =>

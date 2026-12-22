@@ -294,7 +294,7 @@ export const loadables = (options?: LoadablesOptions): Plugin => {
         const { root, build } = resolved()
         const files = await definitionsUnder(root, resolve(root, build.outDir))
         // The executable hash covers the table and the interface of every Schema the step
-        // checks (`metakit/transition@6`), from which the step's records follow, so two exports
+        // checks (`metakit/transition@7`), from which the step's records follow, so two exports
         // of one hash are one definition and the first names it.
         const entries = new Map<string, { specifier: string; name: string }>()
         for (const file of files)

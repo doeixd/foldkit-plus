@@ -138,14 +138,14 @@ export default [
   edit(
     'Transition.refusal skips input admission check',
     '../src/guardExplain.ts',
-    'admits(accepts, view) ? Option.none() : Option.some(failedInputFields(accepts, view, [])),',
+    'admittedBy(accepts, view) ? Option.none() : Option.some(failedFields(accepts, view)),',
     'Option.none(),',
   ),
   edit(
     'Transition.refusal skips supplied admission check',
     '../src/guardExplain.ts',
-    'if (throughView(suppliedRead.value, walk, view => admits(accepts, view)) !== true) {',
-    'if (throughView(suppliedRead.value, walk, view => admits(accepts, view)) === undefined) {',
+    'if (throughView(suppliedRead.value, walk, view => admittedBy(accepts, view)) !== true) {',
+    'if (throughView(suppliedRead.value, walk, view => admittedBy(accepts, view)) === undefined) {',
   ),
   edit(
     'Transition.refusal drops author-declared public labels',

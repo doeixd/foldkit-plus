@@ -88,18 +88,6 @@ export default [
     '              ? {}\n',
   ),
   one(
-    'assemble drops a recorded check of the input where no live Schema gives one',
-    reassemble,
-    '          ? recorded.input.value.accepts\n          : live.accepts.input',
-    '          ? live.accepts.input\n          : live.accepts.input',
-  ),
-  one(
-    'assemble drops a recorded check of the supplied values where no live Schema gives one',
-    reassemble,
-    '          ? recorded.supplied.value.accepts\n          : live.accepts.supplied',
-    '          ? live.accepts.supplied\n          : live.accepts.supplied',
-  ),
-  one(
     'assemble drops the recorded whole check of the input',
     reassemble,
     'input: keepsBoth(live.keeps.input, recorded.input)',

@@ -269,7 +269,7 @@ describe('M1: Interpreter.load deep-clones and freezes admission checks and bund
     const written = await run(Artifact.encodeLoadable(t, { profile }))
     const mutable = structuredClone(written) as unknown as {
       keeps: Array<{ at: Array<string>; check: Record<string, unknown> }>
-      accepts: { input: Record<string, unknown>; supplied: Record<string, unknown> }
+      accepts: { input: [Record<string, unknown>]; supplied: [Record<string, unknown>] }
       bundle: {
         nodes: Array<Record<string, unknown>>
       }
@@ -289,13 +289,14 @@ describe('M1: Interpreter.load deep-clones and freezes admission checks and bund
     mutable.keeps[0]!.check['_tag'] = 'Anything'
 
     // Mutate input check descriptors in place after loading.
-    const inputFields = mutable.accepts.input['fields'] as Array<{
+    const inputFields = mutable.accepts.input[0]['fields'] as Array<{
       name: string
       check: { rules: Array<unknown> }
     }>
     const tokenField = inputFields.find(f => f.name === 'token')!
     tokenField.check.rules.length = 0
-    mutable.accepts.input['_tag'] = 'Anything'
+    mutable.accepts.input[0]['_tag'] = 'Anything'
+    mutable.accepts.input.length = 0 as 1
 
     // Mutate a Path node's segments in the source bundle after loading.
     const pathNode = mutable.bundle.nodes.find(n => n['_tag'] === 'Path') as

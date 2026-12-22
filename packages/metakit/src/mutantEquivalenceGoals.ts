@@ -25,7 +25,7 @@ import {
   writtenFits,
   type Shape,
 } from './prove/readers.js'
-import type { Accepts, Keeps, Owner, VariantWrite } from './transitionShape.js'
+import type { Accepts, Checks, Keeps, Owner, VariantWrite } from './transitionShape.js'
 import { Check, Rule } from './valueCheck.js'
 import { agreedHoldPlan, type WriteHolds } from './writeHolds.js'
 
@@ -182,6 +182,9 @@ const sameCheck = (a: Check, b: Check): boolean => {
   })
 }
 
+const sameChecks = (a: Checks, b: Checks): boolean =>
+  a.length === b.length && a.every((check, i) => sameCheck(check, b[i]!))
+
 const sameOwnerChecks = (
   a: ReadonlyArray<{ readonly at: ReadonlyArray<string>; readonly check: Check }>,
   b: ReadonlyArray<{ readonly at: ReadonlyArray<string>; readonly check: Check }>,
@@ -204,7 +207,7 @@ const sameRecordedAdmission = (a: Keeps['recorded'], b: Keeps['recorded']): bool
       onNone: () => Option.isNone(vb),
       onSome: ea =>
         Option.isSome(vb) &&
-        sameCheck(ea.accepts, vb.value.accepts) &&
+        sameChecks(ea.accepts, vb.value.accepts) &&
         sameOptRef(ea.keeps, vb.value.keeps),
     })
   const sameState = Option.match(a.state, {
@@ -286,8 +289,8 @@ export const sameTransitionSchemas = (
     !sameSchemaOpt(t1.stateSchema, t2.stateSchema) ||
     !sameSchemaOpt(t1.inputSchema, t2.inputSchema) ||
     !sameSchemaOpt(t1.suppliedSchema, t2.suppliedSchema) ||
-    !sameCheck(t1.accepts.input, t2.accepts.input) ||
-    !sameCheck(t1.accepts.supplied, t2.accepts.supplied) ||
+    !sameChecks(t1.accepts.input, t2.accepts.input) ||
+    !sameChecks(t1.accepts.supplied, t2.accepts.supplied) ||
     Option.isSome(t1.keeps.input) !== Option.isSome(t2.keeps.input) ||
     Option.isSome(t1.keeps.supplied) !== Option.isSome(t2.keeps.supplied) ||
     Option.isSome(t1.keeps.written) !== Option.isSome(t2.keeps.written) ||

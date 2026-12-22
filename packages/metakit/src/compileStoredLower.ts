@@ -1,6 +1,6 @@
 /**
  * JavaScript lowering kept in an `EvidenceStore`: each lowered ES module is
- * keyed by the definition's executable hash (`metakit/transition@6`,
+ * keyed by the definition's executable hash (`metakit/transition@7`,
  * `metakit/machine@4`, `metakit/expr@4`), `Target.identity` over `jsTarget`
  * (`metakit/target@1`), and static mode (`clientOnly` for `machineClient`),
  * with zero instance data in the key.
@@ -142,7 +142,7 @@ export const storedWith = (compiler: JsCompiler) => {
     })
 
   return {
-    /** Lower `definition` to ES module source, kept under its executable hash (`metakit/transition@6`). */
+    /** Lower `definition` to ES module source, kept under its executable hash (`metakit/transition@7`). */
     transition: <State, Input, Emit, Supplied>(
       definition: Transition<State, Input, Emit, Supplied>,
       options?: StoredCompileOptions,

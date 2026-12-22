@@ -345,8 +345,8 @@ const transitions = [
     suppliedTests,
     'a supplied value its Schema refuses is taken',
     '../src/transitionStep.ts',
-    '          Why.Supplied(),\n        )\n        if (Result.isFailure(admitted))',
-    '          Why.Supplied(),\n        )\n        if (Result.isFailure(admitted) && false)',
+    'admission(transition, stage, env.supplied)\n        if (Result.isFailure(admitted))',
+    'admission(transition, stage, env.supplied)\n        if (Result.isFailure(admitted) && false)',
   ),
   mutation(
     suppliedTests,

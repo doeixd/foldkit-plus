@@ -102,8 +102,8 @@ export default [
     edits: [
       {
         file: input,
-        find: '  const nested = Option.isSome(keyPropertyOf(childSchema.ast, key))',
-        replace: '  const nested = false',
+        find: '    Option.isSome(keyPropertyOf(childSchema.ast, key)) ||\n',
+        replace: '',
       },
     ],
     tests,

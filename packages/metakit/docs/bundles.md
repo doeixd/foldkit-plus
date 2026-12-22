@@ -113,7 +113,7 @@ A write's value may give null onto any place; what that stores is its place's, a
 
 ### Loading a transition on a page
 
-`Artifact.encodeLoadable` writes a transition for a page as its bundle, the plain checks of its input and supplied values (`accepts`), and the plain check of its state Schema (`keeps`, `{ at, check }` per Schema the step keeps). `Interpreter.load` makes a `Transition` of it that reads no Schema, and `Transition.step` on it answers as on the transition it came from: it refuses a start its state Schema refuses (`State`), a null its place holds no absence for, and a next state its Schema refuses (`Invalid`). `Artifact.decodeLoadable` makes one from a received bundle, reading `accepts` and `keeps` from the receiver's Schemas. A Schema whose check has no plain form (a filter with no identity, a class) cannot be written down, and both refuse it (`BundleRefusedError`, reason `accepts`).
+`Artifact.encodeLoadable` writes a transition for a page as its bundle, the plain checks of its input and supplied values (`accepts`, a list for each, every one of which must admit the value), and the plain check of its state Schema (`keeps`, `{ at, check }` per Schema the step keeps). `Interpreter.load` makes a `Transition` of it that reads no Schema, and `Transition.step` on it answers as on the transition it came from: it refuses a start its state Schema refuses (`State`), a null its place holds no absence for, and a next state its Schema refuses (`Invalid`). `Artifact.decodeLoadable` makes one from a received bundle, reading `accepts` and `keeps` from the receiver's Schemas. A Schema whose check has no plain form (a filter with no identity, a class) cannot be written down, and both refuse it (`BundleRefusedError`, reason `accepts`).
 
 ### Slots
 
@@ -160,7 +160,7 @@ Two bounds are on the JSON as a whole and are checked first, before the bundle i
 1. Write the entry with each child index replaced by that child's hash, a string, which an earlier entry already has.
 2. Hash it: `sha256:` and the lowercase hex SHA-256 of the UTF-8 bytes of the canonical JSON of `["metakit/expr@4", entry]`.
 
-An expression's fingerprint is its root's hash. A transition's is the SHA-256, written the same way, of `["metakit/transition@6", { when, writes, emits, input, supplied, state, carried }]`: `when` is the guard root's hash; each write is `{ target, way, value }` with `value` its root's hash; each emit is `{ tag, when, fields }` with `when` its root's hash or `null` where absent and `fields` a list of `[name, hash]`; `state`, `input` and `supplied` are the bundle's; `carried` is the empty list, since a bundle carries no Schema besides its state's.
+An expression's fingerprint is its root's hash. A transition's is the SHA-256, written the same way, of `["metakit/transition@7", { when, writes, emits, input, supplied, state, carried }]`: `when` is the guard root's hash; each write is `{ target, way, value }` with `value` its root's hash; each emit is `{ tag, when, fields }` with `when` its root's hash or `null` where absent and `fields` a list of `[name, hash]`; `state`, `input` and `supplied` are the bundle's; `carried` is the empty list, since a bundle carries no Schema besides its state's.
 
 For the bundle at the top, node 0 is hashed as this text, whose hash is `sha256:624566dd…ca816d81`:
 

@@ -93,7 +93,7 @@ export default [
   one(
     'M-2: a throw while a loaded transition checks its input escapes',
     'transitionStep.ts',
-    '  try {\n    admitted = admits(check, read)\n  } catch {\n    return Result.fail(new Refused({ why: unreadable(stage) }))\n  }\n',
+    '  try {\n    admitted = admittedBy(transition.accepts[part], read)\n  } catch {\n    return Result.fail(new Refused({ why: unreadable(stage) }))\n  }\n',
     '  admitted = admits(check, read)\n',
   ),
   one(
@@ -105,8 +105,8 @@ export default [
   one(
     'M-3: the compiled stages read the input as given, not its copy',
     'compileLower.ts',
-    "          J.constant(name, J.member(J.name(read), 'value')),",
-    '          J.constant(name, given),',
+    "          J.constant(bound, J.member(J.name(read), 'value')),",
+    '          J.constant(bound, from),',
   ),
   one(
     "M-3: the compiled stage's read refusal is not returned",

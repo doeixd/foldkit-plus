@@ -353,7 +353,7 @@ export const storedWith = (compiler: SqlCompiler) => {
 
     /**
      * `Sql.toUpdate`, lowered to an instance-free `SqlTemplate` keyed by the
-     * transition's executable hash (`metakit/transition@6`), `Target.identity`,
+     * transition's executable hash (`metakit/transition@7`), `Target.identity`,
      * dialect, table, and `whereId` column name (never `input`, `supplied` or
      * `whereId.value`). `stepAdmits` runs before the store; `bindSlots` binds
      * the admitted input, supplied values and `whereId.value` at call time.

@@ -14,7 +14,7 @@ import { Option, type Schema } from 'effect'
 import { checkOf } from './checkOf.js'
 import { isPrefix } from './pathSegments.js'
 import { format } from './pathStore.js'
-import type { NoSupplied, Transition } from './transitionShape.js'
+import type { Checks, NoSupplied, Transition } from './transitionShape.js'
 import { frozen } from './schemaFreeze.js'
 import { rebuilt } from './schemaRebuild.js'
 import {
@@ -25,7 +25,6 @@ import {
   snapshotStrings,
   type TransitionParts,
 } from './transitionRecorded.js'
-import { Check } from './valueCheck.js'
 import { variantOf } from './variantWrite.js'
 import { stepCheckOf, stepCopyOf } from './stepCheck.js'
 import { checkerOf, type WholeCheck } from './wholeCheck.js'
@@ -66,8 +65,8 @@ const declineUnwalkable = (role: string, schema: Option.Option<Schema.Top>): voi
   }
 }
 
-const checkOfSchema = (schema: Option.Option<Schema.Top>): Check =>
-  Option.match(schema, { onNone: () => Check.Anything(), onSome: checkOf })
+const checksOfSchema = (schema: Option.Option<Schema.Top>): Checks =>
+  Option.toArray(Option.map(schema, checkOf))
 
 /** The whole check of `schema`, which runs the Schema whose identified checks are the ones their identities name. */
 const wholeOf = (schema: Option.Option<Schema.Top>): Option.Option<WholeCheck> =>
@@ -141,7 +140,7 @@ export const liveParts = <State, Input, Supplied, InputServices>(
     when,
     emits,
     ensures,
-    accepts: { input: checkOfSchema(inputSchema), supplied: checkOfSchema(suppliedSchema) },
+    accepts: { input: checksOfSchema(inputSchema), supplied: checksOfSchema(suppliedSchema) },
     keeps: {
       input: wholeOf(inputSchema),
       supplied: wholeOf(suppliedSchema),

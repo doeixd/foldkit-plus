@@ -141,8 +141,8 @@ export default [
   edit(
     'supplied values are not checked against their Schema',
     'transitionStep.ts',
-    '          Why.Supplied(),\n        )\n        if (Result.isFailure(admitted))',
-    '          Why.Supplied(),\n        )\n        if (Result.isFailure(admitted) && false)',
+    'admission(transition, stage, env.supplied)\n        if (Result.isFailure(admitted))',
+    'admission(transition, stage, env.supplied)\n        if (Result.isFailure(admitted) && false)',
     [step],
   ),
   // §7: the profile.

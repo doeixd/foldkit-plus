@@ -10,7 +10,7 @@ export type { StoredCompileOptions, StoredModule } from './compileStoredLower.js
 
 const stored = storedWith(jsCompiler)
 
-/** Lower a transition to ES module source, kept under its executable hash (`metakit/transition@6`). */
+/** Lower a transition to ES module source, kept under its executable hash (`metakit/transition@7`). */
 export const transition = stored.transition
 /** Lower a machine (all arms) to ES module source, kept under its executable hash (`metakit/machine@4`). */
 export const machine = stored.machine

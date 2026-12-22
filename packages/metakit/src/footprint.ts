@@ -245,8 +245,8 @@ export const of = (transition: AnyTransition): Footprint<'env'> => {
   for (const segments of variantReads(transition)) found.out({ place: segments, must: true })
   for (const place of ancestorReads(transition)) found.out({ place, must: true })
   for (const read of [
-    ...checked('input', transition.accepts.input),
-    ...checked('supplied', transition.accepts.supplied),
+    ...transition.accepts.input.flatMap(check => checked('input', check)),
+    ...transition.accepts.supplied.flatMap(check => checked('supplied', check)),
   ])
     found.out(read)
   const writes = writesWith(transition, true)

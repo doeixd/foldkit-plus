@@ -2590,6 +2590,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `CheckOf` | type |
 | `CheckingStage` | type |
 | `CheckingStages` | const |
+| `Checks` | type |
 | `ElementInput` | type |
 | `EmitOfEntries` | type |
 | `EmitSchemaEntry` | interface |

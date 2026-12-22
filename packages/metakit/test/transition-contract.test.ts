@@ -200,7 +200,7 @@ describe('Transition.contract: value core & definition-time validation', () => {
     ).toThrow(/undeclared emit tag "Other"/)
   })
 
-  it('produces byte-identical transition@6 and transition-contract@2 hashes to Transition.make', async () => {
+  it('produces byte-identical transition@7 and transition-contract@2 hashes to Transition.make', async () => {
     const viaContract = Transition.contract({ state: Account, input: Amount })
       .requires(({ state, input }) => Ord.lte(input.amount, state.balance))
       .ensures(({ state, input, next }) =>
@@ -273,7 +273,7 @@ describe('Artifact.transitionSpecFingerprint: content identity & domain separati
     expect(fp1).toBe(fpReordered)
     expect(fp1).toBe(fpWithHistory)
 
-    // Domain separation from transition@6 and transition-contract@2
+    // Domain separation from transition@7 and transition-contract@2
     const impl = base.implement({
       apply: ({ state, input }) => [Transition.add(state.balance, Num.neg(input.amount))],
       emits: ({ input }) => [Transition.emit('Withdrawn', { amount: input.amount })],

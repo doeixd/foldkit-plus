@@ -156,9 +156,13 @@ describe('H1 — transition equivalence checks complete admission and written ob
       ...tStrictState,
       accepts: {
         ...tStrictState.accepts,
-        input: Check.Struct({
-          fields: [{ name: 'x', optional: false, check: Check.Number({ rules: [Rule.Finite()] }) }],
-        }) as Check,
+        input: [
+          Check.Struct({
+            fields: [
+              { name: 'x', optional: false, check: Check.Number({ rules: [Rule.Finite()] }) },
+            ],
+          }) as Check,
+        ],
       },
     }
     expect(sameTransitionSchemas(tStrictState, checkOnlyDiff)).toBe(false)

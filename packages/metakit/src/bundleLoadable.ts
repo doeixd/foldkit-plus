@@ -12,7 +12,7 @@ import { checkOf } from './checkOf.js'
 import { refName } from './artifactOpRef.js'
 import type { Loadable } from './interpreterLoad.js'
 import type { ReadinessProfile } from './languageReadiness.js'
-import type { Transition } from './transitionShape.js'
+import type { Checks, Transition } from './transitionShape.js'
 import { portableCheck, type Check } from './valueCheck.js'
 
 /**
@@ -65,6 +65,8 @@ export const encodeLoadable = <State, Input, Emit, Supplied, InputServices>(
 ): Effect.Effect<Loadable<State, Input, Emit, Supplied>, BundleError> =>
   Effect.gen(function* () {
     const bundle = yield* encodeTransitionBundle(transition, options)
+    const each = (checks: Checks, at: string) =>
+      Effect.forEach(checks, check => portable(options.profile, check, at))
     const keeps = yield* Effect.forEach(transition.keeps.owners, ({ at, check }) =>
       Effect.map(
         portable(options.profile, check, at.length === 0 ? 'state' : `state.${at.join('.')}`),
@@ -89,8 +91,8 @@ export const encodeLoadable = <State, Input, Emit, Supplied, InputServices>(
     return {
       bundle,
       accepts: {
-        input: yield* portable(options.profile, transition.accepts.input, 'input'),
-        supplied: yield* portable(options.profile, transition.accepts.supplied, 'supplied'),
+        input: yield* each(transition.accepts.input, 'input'),
+        supplied: yield* each(transition.accepts.supplied, 'supplied'),
       },
       keeps,
     }
@@ -129,7 +131,7 @@ export const decodeLoadable = <S extends Schema.Top, I extends Schema.Top, Sup e
     )
     return {
       bundle,
-      accepts: { input: checkOf(options.env.input), supplied: checkOf(options.env.supplied) },
+      accepts: { input: [checkOf(options.env.input)], supplied: [checkOf(options.env.supplied)] },
       keeps: [
         { at: [], check: yield* portable(options.profile, checkOf(options.env.state), 'state') },
       ],

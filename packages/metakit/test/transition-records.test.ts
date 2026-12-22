@@ -40,6 +40,11 @@ const Reopen = Transition.make({
 
 const editing: Doc = { phase: { _tag: 'Editing', draft: 'a' }, n: 0 }
 
+const admitted = (
+  checks: Transition.Transition<unknown, unknown>['accepts']['input'],
+  value: unknown,
+) => checks.length > 0 && checks.every(check => Transition.admits(check, value))
+
 const whyOf = (stepped: Result.Result<unknown, Transition.Refused>): unknown =>
   Result.match(stepped, { onSuccess: () => 'stepped', onFailure: refused => refused.why })
 
@@ -74,10 +79,10 @@ describe('a transition records what its step reads, when it is assembled', () =>
       supplied: { now: Schema.Int },
       apply: ({ state, supplied }) => [Transition.set(state.n, supplied.now)],
     })
-    expect(Transition.admits(Stamp.accepts.input, { text: 'x' })).toBe(true)
-    expect(Transition.admits(Stamp.accepts.input, { text: 1 })).toBe(false)
-    expect(Transition.admits(Stamp.accepts.supplied, { now: 3 })).toBe(true)
-    expect(Transition.admits(Stamp.accepts.supplied, { now: 1.5 })).toBe(false)
+    expect(admitted(Stamp.accepts.input, { text: 'x' })).toBe(true)
+    expect(admitted(Stamp.accepts.input, { text: 1 })).toBe(false)
+    expect(admitted(Stamp.accepts.supplied, { now: 3 })).toBe(true)
+    expect(admitted(Stamp.accepts.supplied, { now: 1.5 })).toBe(false)
   })
 
   it('records nothing to check for a state with no Schema, and the input a list child is lifted with', () => {
@@ -96,8 +101,8 @@ describe('a transition records what its step reads, when it is assembled', () =>
     expect(lifted.writes.map(write => write.variant)).toEqual([
       Result.succeed({ checks: [], tagWrite: Option.none() }),
     ])
-    expect(Transition.admits(lifted.accepts.input, { sku: 'a' })).toBe(true)
-    expect(Transition.admits(lifted.accepts.input, {})).toBe(false)
+    expect(admitted(lifted.accepts.input, { sku: 'a' })).toBe(true)
+    expect(admitted(lifted.accepts.input, {})).toBe(false)
   })
 })
 
@@ -105,7 +110,7 @@ describe('the step and the bundle read the records, not the Schema', () => {
   it('refuses an input its record refuses, though its Schema takes it', () => {
     const doctored: typeof Draft = {
       ...Draft,
-      accepts: { ...Draft.accepts, input: Transition.Check.Literals({ values: [] }) },
+      accepts: { ...Draft.accepts, input: [Transition.Check.Literals({ values: [] })] },
     }
     expect(whyOf(Transition.step(Draft, editing, { text: 'b' }))).toBe('stepped')
     expect(whyOf(Transition.step(doctored, editing, { text: 'b' }))).toEqual(Transition.Why.Input())

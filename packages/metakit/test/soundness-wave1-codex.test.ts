@@ -53,16 +53,18 @@ const loadWithFiniteV = async <State, Input, Emit, Supplied>(
       {
         ...encoded,
         accepts: {
-          input: {
-            _tag: 'Struct',
-            fields: [
-              {
-                name: 'v',
-                check: { _tag: 'Number', rules: [{ _tag: 'Finite' }] },
-                optional: false,
-              },
-            ],
-          },
+          input: [
+            {
+              _tag: 'Struct',
+              fields: [
+                {
+                  name: 'v',
+                  check: { _tag: 'Number', rules: [{ _tag: 'Finite' }] },
+                  optional: false,
+                },
+              ],
+            },
+          ],
           supplied: encoded.accepts.supplied,
         },
       },
@@ -985,9 +987,7 @@ describe('M1: Interpreter.load reads definition.keeps and definition.accepts onc
       bundle: base.bundle,
       keeps: base.keeps,
       get accepts() {
-        return acceptsReads++ === 0
-          ? base.accepts
-          : { input: { _tag: 'Anything' as const }, supplied: { _tag: 'Anything' as const } }
+        return acceptsReads++ === 0 ? base.accepts : { input: [], supplied: [] }
       },
     }
 
@@ -1189,21 +1189,23 @@ describe('Confirming review High 2 & Mediums 1–2: stateSchema getter and keeps
         {
           ...encoded,
           accepts: {
-            input: {
-              _tag: 'Struct',
-              fields: [
-                {
-                  name: 'amount',
-                  check: { _tag: 'Number', rules: [{ _tag: 'Int' }] },
-                  optional: false,
-                },
-                {
-                  name: 'v',
-                  check: { _tag: 'Number', rules: [{ _tag: 'Finite' }] },
-                  optional: false,
-                },
-              ],
-            },
+            input: [
+              {
+                _tag: 'Struct',
+                fields: [
+                  {
+                    name: 'amount',
+                    check: { _tag: 'Number', rules: [{ _tag: 'Int' }] },
+                    optional: false,
+                  },
+                  {
+                    name: 'v',
+                    check: { _tag: 'Number', rules: [{ _tag: 'Finite' }] },
+                    optional: false,
+                  },
+                ],
+              },
+            ],
             supplied: encoded.accepts.supplied,
           },
         },
@@ -1283,21 +1285,23 @@ describe('Confirming review High 2 & Mediums 1–2: stateSchema getter and keeps
         {
           ...encoded,
           accepts: {
-            input: {
-              _tag: 'Struct',
-              fields: [
-                {
-                  name: 'amount',
-                  check: { _tag: 'Number', rules: [{ _tag: 'Int' }] },
-                  optional: false,
-                },
-                {
-                  name: 'v',
-                  check: { _tag: 'Number', rules: [{ _tag: 'Finite' }] },
-                  optional: false,
-                },
-              ],
-            },
+            input: [
+              {
+                _tag: 'Struct',
+                fields: [
+                  {
+                    name: 'amount',
+                    check: { _tag: 'Number', rules: [{ _tag: 'Int' }] },
+                    optional: false,
+                  },
+                  {
+                    name: 'v',
+                    check: { _tag: 'Number', rules: [{ _tag: 'Finite' }] },
+                    optional: false,
+                  },
+                ],
+              },
+            ],
             supplied: encoded.accepts.supplied,
           },
         },

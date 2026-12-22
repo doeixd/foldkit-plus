@@ -21,7 +21,7 @@ import { foldRefusal } from './sqlRelatedRows.js'
 import { identKey, quoteIdentFor } from './sqlRender.js'
 import { suppliedOf, updateGuard, type SuppliedOptionsArgs } from './sqlStatements.js'
 import { defaultColumn, renderer, type SqlFragment } from './sqlText.js'
-import { Why, type NoSupplied, type Refused, type Transition } from './transition.js'
+import type { NoSupplied, Refused, Transition } from './transition.js'
 
 type Outcome<A> = Result.Result<A, LowerUnsupportedError>
 
@@ -308,13 +308,7 @@ export const toKeyedUpdate = <
   input: NoInfer<Input>,
   ...[options]: SuppliedOptionsArgs<Supplied, { readonly front?: Front }>
 ): Result.Result<SqlFragment<D>, LowerUnsupportedError | Refused> => {
-  const admittedInput = admission(
-    transition.keeps.input,
-    transition.accepts.input,
-    input,
-    'Input',
-    Why.Input(),
-  )
+  const admittedInput = admission(transition, 'Input', input)
   if (Result.isFailure(admittedInput)) return Result.fail(admittedInput.failure)
   if (holdsSymbol(admittedInput.success)) {
     return unsupported('the input holds a symbol, which is not a value a column holds')
@@ -323,13 +317,7 @@ export const toKeyedUpdate = <
   if (transition.emits.length > 0 || transition.writes.length !== 1) {
     return unsupported('a SQL keyed update needs one write with no emitted records')
   }
-  const admittedSupplied = admission(
-    transition.keeps.supplied,
-    transition.accepts.supplied,
-    suppliedOf(options) ?? {},
-    'Supplied',
-    Why.Supplied(),
-  )
+  const admittedSupplied = admission(transition, 'Supplied', suppliedOf(options) ?? {})
   if (Result.isFailure(admittedSupplied)) return Result.fail(admittedSupplied.failure)
   if (holdsSymbol(admittedSupplied.success)) {
     return unsupported('a supplied value holds a symbol, which is not a value a column holds')

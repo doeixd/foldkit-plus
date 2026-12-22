@@ -13,6 +13,7 @@
  * place.
  */
 import { Option } from 'effect'
+import { copiedUnder } from './acceptedBy.js'
 import { admits } from './compileCheck.js'
 import * as J from './compileJs.js'
 import {
@@ -50,8 +51,8 @@ import { astMayBeKeyed } from './passes/heldAsts.js'
 import type { Annotated } from './passes/pass.js'
 import * as Path from './path.js'
 import { isTransition } from './transitionRecorded.js'
-import type { Transition } from './transitionShape.js'
-import { portableCheck, type PortableCheck } from './valueCheck.js'
+import type { Checks, Transition } from './transitionShape.js'
+import { portableCheck } from './valueCheck.js'
 import { patchesInPlace } from './writeHoldRun.js'
 import { rowLocal } from './writeHolds.js'
 import { StepOrder, WriteOrder } from './writeStepOrder.js'
@@ -80,8 +81,6 @@ const lowerStep = (
       },
     )
   }
-  const inputPortable = portableCheck(transition.accepts.input)
-  const suppliedPortable = portableCheck(transition.accepts.supplied)
   const temps: Array<string> = []
   const scope = (at: string): Scope => {
     const current: Scope = {
@@ -109,44 +108,57 @@ const lowerStep = (
     return current
   }
   /**
-   * The `Input` or `Supplied` stage: `given` read once into the copy `name` is bound to (`taken`),
-   * which its check and every later stage read; then the check, `admits`' predicates and `decoded`
-   * the rest of the step's whole check. An input or supplied check is a Schema's, not a term of
-   * the definition: its refusals name no node.
+   * The `Input` or `Supplied` stage: for each check in turn, `given` read once into a copy
+   * (`taken`), which the check and every later stage read; then the check, `admits`' predicates and
+   * `decoded` the rest of the step's whole check. The last copy is bound to `name`. An input or
+   * supplied check is a Schema's, not a term of the definition: its refusals name no node.
    */
   const admission = (
     at: string,
-    portable: Option.Option<PortableCheck>,
+    checks: Checks,
     stage: 'Input' | 'Supplied',
     given: J.Js,
     name: string,
-  ): ReadonlyArray<J.Statement> =>
-    Option.match(portable, {
-      onNone: () => refuse(scope(at), 'a check that has no plain form'),
-      onSome: check => {
-        const held = hoist(unit, 'c', J.value(check))
-        const read = `${name}Taken`
-        return [
-          J.constant(read, J.invoke(use(unit, 'taken'), [held, given, J.value(stage)])),
-          J.when(J.not(J.member(J.name(read), 'ok')), [J.returns(J.name(read))]),
-          J.constant(name, J.member(J.name(read), 'value')),
-          J.when(
-            J.not(
-              J.binary(
-                '&&',
-                admits(scope(at), check, J.name(name)),
-                J.invoke(use(unit, 'decoded'), [held, J.name(name)]),
+  ): ReadonlyArray<J.Statement> => {
+    const owed = copiedUnder(checks)
+    return owed.flatMap((each, index) =>
+      Option.match(portableCheck(each), {
+        onNone: () => refuse(scope(at), 'a check that has no plain form'),
+        onSome: check => {
+          const held = hoist(unit, 'c', J.value(check))
+          const copy = (of: number) => (of === owed.length - 1 ? name : `${name}${of}`)
+          const bound = copy(index)
+          const read = `${bound}Taken`
+          const from = index === 0 ? given : J.name(copy(index - 1))
+          return [
+            J.constant(read, J.invoke(use(unit, 'taken'), [held, from, J.value(stage)])),
+            J.when(J.not(J.member(J.name(read), 'ok')), [J.returns(J.name(read))]),
+            J.constant(bound, J.member(J.name(read), 'value')),
+            J.when(
+              J.not(
+                J.binary(
+                  '&&',
+                  admits(scope(at), check, J.name(bound)),
+                  J.invoke(use(unit, 'decoded'), [held, J.name(bound)]),
+                ),
               ),
+              [J.returns(failure(unit, { _tag: stage }))],
             ),
-            [J.returns(failure(unit, { _tag: stage }))],
-          ),
-        ]
-      },
-    })
-  const inputStage = admission('input check', inputPortable, 'Input', J.name('inputGiven'), 'input')
+          ]
+        },
+      }),
+    )
+  }
+  const inputStage = admission(
+    'input check',
+    transition.accepts.input,
+    'Input',
+    J.name('inputGiven'),
+    'input',
+  )
   const suppliedStage = admission(
     'supplied check',
-    suppliedPortable,
+    transition.accepts.supplied,
     'Supplied',
     J.choose(
       J.binary(

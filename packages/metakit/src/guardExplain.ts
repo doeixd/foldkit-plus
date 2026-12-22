@@ -4,6 +4,7 @@
  * `Expr.explain`, `Transition.refusal`). Nothing a step runs imports this.
  */
 import { Option } from 'effect'
+import { admittedBy } from './acceptedBy.js'
 import { type Copying, fieldOnce, isStop, reading } from './copyWalk.js'
 import type * as Expr from './expr.js'
 import {
@@ -31,7 +32,7 @@ import { Settled, judgeNode, settleNode } from './ops/judge.js'
 import type { Expr as Expression } from './path.js'
 import { checkReaderOptions, type CheckedReaderOptions } from './readerPolicy.js'
 import { onTheWay } from './readOnce.js'
-import type { Transition, TransitionEnv } from './transitionShape.js'
+import type { Checks, Transition, TransitionEnv } from './transitionShape.js'
 import { admits, type Check } from './valueCheck.js'
 import * as Verdict from './verdict.js'
 
@@ -411,6 +412,16 @@ const failedInputFields = (
   return failed.length > 0 ? failed : [prefix]
 }
 
+/** The fields of `value` that some of `checks` refuses, each once. */
+const failedFields = (checks: Checks, value: unknown): ReadonlyArray<ReadonlyArray<string>> => [
+  ...new Map(
+    checks
+      .filter(check => !admits(check, value))
+      .flatMap(check => failedInputFields(check, value, []))
+      .map(field => [JSON.stringify(field), field] as const),
+  ).values(),
+]
+
 const emptyRefusal = (outcome: PublicOutcome): PublicRefusal => ({
   outcome,
   fields: [],
@@ -447,7 +458,7 @@ export const refusalGuard = <State, Input, Emit, Supplied>(
     if (inputRead !== undefined && inputRead.value !== undefined) {
       const accepts = transition.accepts.input
       const failed = throughView(inputRead.value, walk, view =>
-        admits(accepts, view) ? Option.none() : Option.some(failedInputFields(accepts, view, [])),
+        admittedBy(accepts, view) ? Option.none() : Option.some(failedFields(accepts, view)),
       )
       if (isStop(failed)) return invalidRootRefusal()
       if (Option.isSome(failed)) {
@@ -466,7 +477,7 @@ export const refusalGuard = <State, Input, Emit, Supplied>(
     if (isStop(suppliedRead)) return emptyRefusal('refused')
     if (suppliedRead !== undefined && suppliedRead.value !== undefined) {
       const accepts = transition.accepts.supplied
-      if (throughView(suppliedRead.value, walk, view => admits(accepts, view)) !== true) {
+      if (throughView(suppliedRead.value, walk, view => admittedBy(accepts, view)) !== true) {
         return emptyRefusal('refused')
       }
     }

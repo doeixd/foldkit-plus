@@ -10,16 +10,19 @@ import { Data, Option, Result } from 'effect'
 import { heldAbsence, type AbsenceForms } from './absenceWrite.js'
 import { refName } from './artifactOpRef.js'
 import type { ArtifactEntry, PortableLiteral } from './artifactSchema.js'
+import { copiedUnder } from './acceptedBy.js'
 import type { PortableAbsence, PortableTransitionBundle, WriteRequirement } from './bundleSchema.js'
 import { effectOptions } from './effectOptions.js'
 import type * as Lowered from './loweredBase.js'
 import type { Owners } from './loweredPlaces.js'
 import { decoded, hostStages } from './loweredWritten.js'
+import { listedChecks, listedOwners } from './listedChecks.js'
 import * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import { Segment } from './storedPath.js'
 import type {
   Accepts,
+  Checks,
   Keeps,
   Transition,
   TransitionWrite,
@@ -28,7 +31,7 @@ import type {
 } from './transitionShape.js'
 import { produced } from './transitionRecorded.js'
 import { Origin, Refused, Why } from './transitionStep.js'
-import type { Check, PortableCheck, Rule } from './valueCheck.js'
+import type { Check, PortableCheck } from './valueCheck.js'
 import type { WholeCheck, WholeFailure } from './wholeCheck.js'
 import type { HoldPlan, WriteHolds } from './writeHolds.js'
 
@@ -141,62 +144,6 @@ const refusedOf = (why: Lowered.Why): Refused => {
 const Failure = /* @__PURE__ */ Data.taggedEnum<WholeFailure>()
 const host = /* @__PURE__ */ hostStages(effectOptions)
 
-const cloneRules = (rules: ReadonlyArray<Rule>): ReadonlyArray<Rule> =>
-  Object.freeze(rules.map(rule => Object.freeze({ ...rule })))
-
-/** Deep-clone and freeze a `Check` / `PortableCheck` so caller mutations after `load` cannot affect admission. */
-const cloneCheck = <T extends Check>(check: T): T => {
-  switch (check._tag) {
-    case 'Anything':
-      return Object.freeze({ _tag: 'Anything' }) as T
-    case 'Literals':
-      return Object.freeze({ _tag: 'Literals', values: Object.freeze([...check.values]) }) as T
-    case 'Number':
-      return Object.freeze({ _tag: 'Number', rules: cloneRules(check.rules) }) as T
-    case 'Text':
-      return Object.freeze({ _tag: 'Text', rules: cloneRules(check.rules) }) as T
-    case 'Struct':
-      return Object.freeze({
-        _tag: 'Struct',
-        fields: Object.freeze(
-          check.fields.map(field =>
-            Object.freeze({
-              name: field.name,
-              check: cloneCheck(field.check),
-              optional: field.optional,
-            }),
-          ),
-        ),
-      }) as T
-    case 'List':
-      return Object.freeze({
-        _tag: 'List',
-        ...(check.keyed === undefined ? {} : { keyed: check.keyed }),
-        ...(check.selected === undefined ? {} : { selected: check.selected }),
-        elements: Object.freeze(
-          check.elements.map(element =>
-            Object.freeze({ check: cloneCheck(element.check), optional: element.optional }),
-          ),
-        ),
-        rest: Object.freeze(check.rest.map(cloneCheck)),
-        rules: cloneRules(check.rules),
-      }) as T
-    case 'Union':
-      return Object.freeze({
-        _tag: 'Union',
-        members: Object.freeze(check.members.map(cloneCheck)),
-      }) as T
-    case 'Option':
-      return Object.freeze({ _tag: 'Option', value: cloneCheck(check.value) }) as T
-    case 'Set':
-      return Object.freeze({ _tag: 'Set', element: cloneCheck(check.element) }) as T
-    case 'Tested':
-      return Object.freeze({ _tag: 'Tested', test: check.test }) as T
-    default:
-      return check satisfies never
-  }
-}
-
 const cloneLiteral = (value: PortableLiteral): PortableLiteral => {
   if (value === null || typeof value !== 'object') return value
   if (Array.isArray(value)) return Object.freeze(value.map(cloneLiteral))
@@ -288,6 +235,16 @@ const admittedStage = (check: Check, stage: 'Input' | 'Supplied'): WholeCheck =>
   }
 }
 
+/** The stages of every check a value must pass, each over the copy the one before made. */
+const admittedStages = (checks: Checks, stage: 'Input' | 'Supplied'): WholeCheck => {
+  const stages = copiedUnder(checks).map(check => admittedStage(check, stage))
+  return value =>
+    stages.reduce<ReturnType<WholeCheck>>(
+      (read, each) => Result.flatMap(read, each),
+      Result.succeed(value),
+    )
+}
+
 /** The `State` and `Written` stages of the Schemas a loaded step keeps (`owners`), as the lowered step runs them. */
 const keptStage = (owners: Owners): WrittenStage => ({
   copy: given => {
@@ -309,8 +266,8 @@ const keptStage = (owners: Owners): WrittenStage => ({
 
 /** The whole checks a loaded step keeps: read-once input and supplied stages, and its state owners. */
 const keepsOf = (accepts: Accepts, kept: Loadable['keeps']): Keeps => {
-  const input = Option.some(admittedStage(accepts.input, 'Input'))
-  const supplied = Option.some(admittedStage(accepts.supplied, 'Supplied'))
+  const input = Option.some(admittedStages(accepts.input, 'Input'))
+  const supplied = Option.some(admittedStages(accepts.supplied, 'Supplied'))
   const written = keptStage(kept.map(({ at, check }) => [check, at] as const))
   return {
     input,
@@ -325,10 +282,18 @@ const keepsOf = (accepts: Accepts, kept: Loadable['keeps']): Keeps => {
   }
 }
 
-/** The definition carries no state check (`keeps` is empty), so its step cannot admit a state. */
-export class MissingAdmission extends Data.TaggedError('MissingAdmission')<{}> {
+/**
+ * The definition does not say what its step must check of `of`: no state check
+ * (`keeps` is empty or no list), or no list of checks of the input or the supplied values,
+ * as in a definition an older version wrote.
+ */
+export class MissingAdmission extends Data.TaggedError('MissingAdmission')<{
+  readonly of: 'state' | 'input' | 'supplied'
+}> {
   override get message(): string {
-    return 'the definition carries no state check (keeps is empty), so its step cannot admit a state'
+    return this.of === 'state'
+      ? 'the definition carries no state check (keeps is empty, or no list of checks), so its step cannot admit a state'
+      : `the definition carries no list of checks at accepts.${this.of}, so its step cannot tell which values to admit; write it again with this version's Artifact.encodeLoadable`
   }
 }
 
@@ -408,7 +373,8 @@ const builders: Builders = {
 /**
  * The `Transition` of `definition`, its calls bound to `operators` (core
  * operators' descriptors such as `Num.addOp`, or foreign operations'),
- * `MissingAdmission` where `definition.keeps` is empty, and `MissingOperator`
+ * `MissingAdmission` where `definition.keeps` is empty or no list, or `accepts` holds no
+ * list of checks of the input or the supplied values, and `MissingOperator`
  * naming the first operator its table calls that `operators` lacks. Nothing is
  * decoded and no Schema is read: the definition's records (each write's
  * `absence`, `accepts`, and `keeps`) are believed, which is right for one this
@@ -423,21 +389,15 @@ export const load = <State, Input, Emit, Supplied>(
   definition: Loadable<State, Input, Emit, Supplied>,
   operators: ReadonlyArray<Node.AnyOp>,
 ): Result.Result<Transition<State, Input, Emit, Supplied>, MissingOperator | MissingAdmission> => {
-  const rawKeeps = definition.keeps
-  const kept: ReadonlyArray<{ readonly at: ReadonlyArray<string>; readonly check: PortableCheck }> =
-    Array.isArray(rawKeeps)
-      ? Object.freeze(
-          Array.from(rawKeeps, entry =>
-            Object.freeze({ at: Object.freeze([...entry.at]), check: cloneCheck(entry.check) }),
-          ),
-        )
-      : []
-  if (kept.length === 0) return Result.fail(new MissingAdmission())
-  const rawAccepts = definition.accepts
-  const accepts: Accepts = Object.freeze({
-    input: cloneCheck(rawAccepts.input),
-    supplied: cloneCheck(rawAccepts.supplied),
-  })
+  const kept = Option.getOrElse(listedOwners(definition.keeps), () => [])
+  if (kept.length === 0) return Result.fail(new MissingAdmission({ of: 'state' }))
+  // A definition kept as JSON may have no such part, whatever its type says.
+  const rawAccepts: Partial<Accepts> | undefined = definition.accepts
+  const input = listedChecks(rawAccepts?.input)
+  if (Option.isNone(input)) return Result.fail(new MissingAdmission({ of: 'input' }))
+  const supplied = listedChecks(rawAccepts?.supplied)
+  if (Option.isNone(supplied)) return Result.fail(new MissingAdmission({ of: 'supplied' }))
+  const accepts: Accepts = Object.freeze({ input: input.value, supplied: supplied.value })
   const given = new Map(operators.map(op => [nameOf(op), op] as const))
   const operator = (name: string) =>
     Option.match(Option.fromUndefinedOr(given.get(name)), {

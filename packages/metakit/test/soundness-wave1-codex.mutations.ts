@@ -59,7 +59,7 @@ export default [
     edits: [
       {
         file: eachInput,
-        find: "    if (childInput._tag === 'Anything' && Option.isNone(transition.keeps.input)) {",
+        find: '    if (childInput.length === 0 && Option.isNone(transition.keeps.input)) {',
         replace: '    if (true) {',
       },
     ],
@@ -70,7 +70,7 @@ export default [
     edits: [
       {
         file: eachInput,
-        find: '    const nested = childInput.fields.some(field => field.name === key)',
+        find: '    const nested = childInput.some(check => namesField(check, key))',
         replace: '    const nested = false',
       },
     ],

@@ -19,11 +19,9 @@ export default [
     edits: [
       {
         file: step,
-        find: `          Why.Input(),
-        )
+        find: `        const admitted = admission(transition, stage, env.input)
         if (Result.isFailure(admitted)) return Result.fail(admitted.failure)`,
-        replace: `          Why.Input(),
-        )
+        replace: `        const admitted = admission(transition, stage, env.input)
         if (Result.isFailure(admitted)) break`,
       },
     ],
@@ -34,11 +32,9 @@ export default [
     edits: [
       {
         file: step,
-        find: `          Why.Supplied(),
-        )
+        find: `        const admitted = admission(transition, stage, env.supplied)
         if (Result.isFailure(admitted)) return Result.fail(admitted.failure)`,
-        replace: `          Why.Supplied(),
-        )
+        replace: `        const admitted = admission(transition, stage, env.supplied)
         if (Result.isFailure(admitted)) break`,
       },
     ],

@@ -61,7 +61,7 @@ export const requiredSlots = (
 
 /**
  * The executable hash of a transition bundle, from its table's root hashes:
- * the payload `Artifact.transitionHashes` hashes (`metakit/transition@6`).
+ * the payload `Artifact.transitionHashes` hashes (`metakit/transition@7`).
  * A bundle carries no Schema besides its state's, so `carried` is empty.
  */
 export const transitionBundleHash = (

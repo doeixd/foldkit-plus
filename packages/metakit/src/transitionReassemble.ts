@@ -16,13 +16,14 @@ import {
   type TransitionParts,
 } from './transitionRecorded.js'
 import type {
+  Checks,
   NoSupplied,
   Transition,
   VariantCheck,
   VariantWrite,
   WrittenStage,
 } from './transitionShape.js'
-import { admits } from './valueCheck.js'
+import { admittedBy } from './acceptedBy.js'
 import { type WholeCheck, WholeFailure } from './wholeCheck.js'
 
 /** Compose two written stages in order: `first` runs, then `second` checks the copy `first` made. */
@@ -69,11 +70,14 @@ const composeValueCheck = (
       ? recordedAdmission.keeps.value(first.success)
       : first
     if (Result.isFailure(checked)) return checked
-    return admits(recordedAdmission.accepts, checked.success)
+    return admittedBy(recordedAdmission.accepts, checked.success)
       ? checked
       : Result.fail(WholeFailure.Invalid({ at: [] }))
   }
 }
+
+const recordedChecks = (recorded: Option.Option<RecordedValueAdmission>): Checks =>
+  Option.match(recorded, { onNone: () => [], onSome: entry => entry.accepts })
 
 /** The whole check of a value: its live Schema's and the recorded one, whichever it has, both where it has both. */
 const keepsBoth = (
@@ -115,14 +119,8 @@ export const assemble = <
   return produced<State, Input, Emit, Supplied, InputServices>({
     ...live,
     accepts: {
-      input:
-        Option.isNone(live.inputSchema) && Option.isSome(recorded.input)
-          ? recorded.input.value.accepts
-          : live.accepts.input,
-      supplied:
-        Option.isNone(live.suppliedSchema) && Option.isSome(recorded.supplied)
-          ? recorded.supplied.value.accepts
-          : live.accepts.supplied,
+      input: [...live.accepts.input, ...recordedChecks(recorded.input)],
+      supplied: [...live.accepts.supplied, ...recordedChecks(recorded.supplied)],
     },
     keeps: {
       input: keepsBoth(live.keeps.input, recorded.input),

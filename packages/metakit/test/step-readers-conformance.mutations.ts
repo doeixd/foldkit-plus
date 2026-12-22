@@ -39,9 +39,8 @@ export default [
     edits: [
       {
         file: loadable,
-        find: 'accepts: { input: checkOf(options.env.input), supplied: checkOf(options.env.supplied) },',
-        replace:
-          "accepts: { input: { _tag: 'Anything' }, supplied: checkOf(options.env.supplied) },",
+        find: 'accepts: { input: [checkOf(options.env.input)], supplied: [checkOf(options.env.supplied)] },',
+        replace: 'accepts: { input: [], supplied: [checkOf(options.env.supplied)] },',
       },
     ],
     tests,
@@ -51,8 +50,8 @@ export default [
     edits: [
       {
         file: loadable,
-        find: "transition.accepts.input, 'input'),",
-        replace: "transition.accepts.supplied, 'input'),",
+        find: "each(transition.accepts.input, 'input'),",
+        replace: "each(transition.accepts.supplied, 'input'),",
       },
     ],
     tests,
