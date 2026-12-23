@@ -56,7 +56,14 @@ export default [
       ],
       [
         'with no walk, a node over other parts reads the same',
-        ` && PARTS.every(part => priorAt(a.on, part) === priorAt(b.on, part))`,
+        ` &&
+      PARTS.every(part => priorAt(a.on, part) === priorAt(b.on, part))`,
+        ``,
+      ],
+      [
+        'the words of an error are read by a function given the node',
+        `  message: undefined,
+`,
         ``,
       ],
       [
@@ -81,6 +88,26 @@ export default [
         'checks are compared as they are grouped',
         `(isPlainGroup(check) ? opened(check.checks) : [check])`,
         `[check]`,
+      ],
+      [
+        'a check that hides what a function reads is not seen',
+        `    mine.slice(0, shared).every((check, i) => readAlike(check, theirs[i]!)) &&
+    sameData(resolved(a), resolved(b))`,
+        `    mine.slice(0, shared).every((check, i) => readAlike(check, theirs[i]!))`,
+      ],
+      [
+        'a check that stands before the shared one is not seen',
+        `    mine.slice(0, shared).every((check, i) => readAlike(check, theirs[i]!)) &&
+`,
+        ``,
+      ],
+      [
+        'a narrowed Schema has other checks',
+        `  const shared = Math.min(mine.length, theirs.length)
+`,
+        `  const shared = Math.max(mine.length, theirs.length)
+  if (mine.length !== theirs.length) return false
+`,
       ],
     ] as const
   ).map(inFile('checkSame.ts')),

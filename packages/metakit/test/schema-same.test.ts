@@ -3,7 +3,17 @@
  * every reader that takes one Schema for another. The oracle is evaluation: a
  * value one Schema admits and the other refuses.
  */
-import { Effect, Equal, Option, Result, Schema, SchemaAST, SchemaGetter, SchemaIssue } from 'effect'
+import {
+  Effect,
+  Equal,
+  Option,
+  Predicate,
+  Result,
+  Schema,
+  SchemaAST,
+  SchemaGetter,
+  SchemaIssue,
+} from 'effect'
 import { describe, expect, it, test } from 'vitest'
 import { Arr, Eq, Expr, Num, Ord, Rec, Sets, Transition } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
@@ -49,6 +59,13 @@ const only = (text: string): Schema.Codec<string> =>
 const isOnly = Schema.makeFilter<string>((text, on) => text === on.annotations?.only)
 /** The same, by the annotations Effect says a Schema has: those of its last check, where it has one. */
 const isResolved = Schema.makeFilter<string>((text, on) => text === SchemaAST.resolve(on)?.only)
+/** Takes any text where nothing annotated says which, in an annotation of its own or in `meta`. */
+const isResolvedOrFree = Schema.makeFilter<string>((text, on) => {
+  const read = SchemaAST.resolve(on)
+  const wanted =
+    read?.only ?? (Predicate.hasProperty(read?.meta, 'only') ? read.meta.only : undefined)
+  return wanted === undefined || text === wanted
+})
 /** One check for every struct: which text `x` takes is written on the field, or on its place. */
 const readsField = Schema.makeFilter<{ readonly x: string }>(({ x }, on) => {
   const type = SchemaAST.isObjects(on) ? on.propertySignatures[0]?.type : undefined
@@ -429,6 +446,52 @@ describe('sameValues', () => {
     const named = Plain.annotate({ title: 'Named' }).ast
     expect(sameCheck(over(ast), over(named))._tag).toBe('Same')
     expect(sameCheck(over(ast), over(again))._tag).toBe('Unknown')
+  })
+
+  it('knows a check again on a Schema narrowed by more checks, unless they hide what it reads', () => {
+    const Sku = Schema.String.check(Schema.makeFilter<string>(starts('a'), { expected: 'a sku' }))
+    const Wrapped = Schema.String.check(isResolvedOrFree)
+    const inMeta = Wrapped.annotate({ meta: { only: 'a1' } })
+    const table = {
+      sku: [Sku, 'Same'],
+      reads: [Wrapped.annotate({ only: 'a1' }), 'Unknown'],
+      meta: [inMeta, 'Unknown'],
+    } as const
+    for (const [name, [need, answer]] of Object.entries(table)) {
+      const have = need.check(Schema.isMaxLength(9))
+      const [check] = need.ast.checks ?? []
+      if (check === undefined) throw new Error(name)
+      expect(sameCheck({ check, on: have.ast }, { check, on: need.ast })._tag, name).toBe(answer)
+      expect(sameCheck({ check, on: need.ast }, { check, on: have.ast })._tag, name).toBe(answer)
+      // The oracle: whether the narrower Schema takes a value the wider one refuses.
+      const wider = ['a1', 'b1', ''].filter(v => Schema.is(have)(v) && !Schema.is(need)(v))
+      expect(wider.length > 0, name).toBe(answer === 'Unknown')
+      const said = need.check(Schema.isMaxLength(9, { message: 'too long' }))
+      expect(sameCheck({ check, on: said.ast }, { check, on: need.ast })._tag, name).toBe(answer)
+      // Another filter is another check.
+      expect(sameCheck({ check: isOnly, on: have.ast }, { check, on: need.ast })._tag, name).toBe(
+        'Unknown',
+      )
+    }
+    // An annotation on a check both have is read where it stands, whatever comes after.
+    const isFirst = Schema.makeFilter<string>(
+      (text, on) => text === on.checks?.[0]?.annotations?.only,
+    )
+    const first = (only: string) =>
+      Schema.String.check(isFirst).annotate({ only }).check(Schema.isMaxLength(9))
+    const [need, have] = [first('a1'), first('b1').check(Schema.isMinLength(1))]
+    expect([Schema.is(need)('b1'), Schema.is(have)('b1')]).toEqual([false, true])
+    expect(sameCheck({ check: isFirst, on: have.ast }, { check: isFirst, on: need.ast })._tag).toBe(
+      'Unknown',
+    )
+  })
+
+  it('takes one function over two Schemas that differ in the words of an error for the same', () => {
+    const worded = (message: string) =>
+      Schema.Struct({ x: Schema.String.check(Schema.isMaxLength(9, { message })) }).check(
+        readsField,
+      )
+    expect(sameValues(worded('too long').ast, worded('at most nine').ast)._tag).toBe('Same')
   })
 
   it('takes one function over two Schemas written alike for the same, and asks nothing of an identified check', () => {

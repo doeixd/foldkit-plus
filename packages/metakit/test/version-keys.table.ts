@@ -1015,6 +1015,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '+prove@13 1',
         hash: 'a91027496f33f89a0036a47257b2a60c419cbaa4f987b191f797bbb8f5ad7ddd',
       },
+      {
+        version: '+prove@13 1',
+        hash: '966f43b523e59797e0e1259589f149a7366419142eaa9fac1ee8fd464cf3cc67',
+        unchanged:
+          '`sameCheck` knows a check again on a node with more checks; no reader this version stands for asks it. `sameValues` answers Same for Schemas that differ in words or in what their JSON Schema says, where it said Unknown: only a proof is kept, so every kept answer stands',
+      },
     ],
   },
   {
@@ -2002,6 +2008,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '14d69da1454025121ea92e252d182aaabe6d79dd96ac7cc694c7ce0a6055cdde',
         unchanged:
           'whether two Schemas admit the same values has one answer (`schemaSame.ts`), asked by the readers of artifacts and of transitions this code reaches; no SQL pass takes one Schema for another, so no lowering changes; the annotation key of a rule is defined in `pathSchemaLists.ts` and read from there; its text is the same',
+      },
+      {
+        version: '2,2,2 5',
+        hash: 'dc9ceec83b254b0f897fcc7bc1e978375a3fbee86b2be950fc89f5dbee80e431',
+        unchanged:
+          '`sameCheck` knows a check again on a node with more checks; no reader this version stands for asks it. `sameValues` answers Same for Schemas that differ in words or in what their JSON Schema says, where it said Unknown: only a proof is kept, so every kept answer stands',
       },
     ],
   },

@@ -4,7 +4,7 @@
  * needs no walk of a Schema, for a page that compares checks alone. A check
  * may hold Schemas of its own; the walk that compares those is handed in.
  */
-import { Data, Option, type Schema, type SchemaAST } from 'effect'
+import { Data, Option, type Schema, SchemaAST } from 'effect'
 import { DOMAIN_ANNOTATION_KEY } from './domain/annotation.js'
 import * as Node from './node.js'
 import {
@@ -67,9 +67,9 @@ const identityOf = (of: Annotated): Option.Option<Identity> => {
 }
 
 /**
- * The annotations that say nothing more of which values a Schema admits: words
- * about it, Effect's own hooks for encoding, comparing, drawing and printing a
- * value, which `Schema.Option` and its like make anew at each call, and what
+ * Every annotation Effect defines that says nothing of which values a Schema
+ * admits: words about it and about its errors, what a JSON Schema of it says,
+ * its own hooks for encoding, comparing, drawing and printing a value, which `Schema.Option` and its like make anew at each call, and what
  * `Sets.of` and `Arr.keyed` hold of their members, which are parameters too.
  * An annotation not listed counts, so a new hook of Effect's can cost a `Same`
  * and never give a wrong one.
@@ -78,6 +78,18 @@ const ABOUT = {
   title: undefined,
   description: undefined,
   documentation: undefined,
+  expected: undefined,
+  message: undefined,
+  messageMissingKey: undefined,
+  messageUnexpectedKey: undefined,
+  examples: undefined,
+  default: undefined,
+  readOnly: undefined,
+  writeOnly: undefined,
+  format: undefined,
+  contentEncoding: undefined,
+  contentMediaType: undefined,
+  contentSchema: undefined,
   identifier: undefined,
   toCodec: undefined,
   toCodecJson: undefined,
@@ -101,6 +113,11 @@ interface Read extends Annotated {
   readonly checks?: ReadonlyArray<Read> | undefined
 }
 
+/** Whether two nodes read alike, their checks aside. */
+const ownAlike = (a: Read, b: Read): boolean =>
+  (a.annotations === b.annotations || sameData(readable(a), readable(b))) &&
+  (a.context === b.context || sameData(readable(a.context ?? {}), readable(b.context ?? {})))
+
 /**
  * Whether a function given node `a` reads the annotations it would read of
  * `b`: a filter and a declaration's own parser are each handed their node, so
@@ -112,8 +129,7 @@ export const readAlike = (a: Read, b: Read): boolean => {
   if (a === b) return true
   const [mine, theirs] = [a.checks ?? [], b.checks ?? []]
   return (
-    (a.annotations === b.annotations || sameData(readable(a), readable(b))) &&
-    (a.context === b.context || sameData(readable(a.context ?? {}), readable(b.context ?? {}))) &&
+    ownAlike(a, b) &&
     mine.length === theirs.length &&
     mine.every((check, i) => readAlike(check, theirs[i]!))
   )
@@ -204,6 +220,28 @@ export const checksWithin = (
 /** A check and the node it stands on, which a filter is handed when it runs. */
 type PlacedCheck = { readonly check: SchemaAST.Check<any>; readonly on: SchemaAST.AST }
 
+/** What Effect says are a node's annotations, those of its last check where it has one, less what a check says of itself. */
+const resolved = (ast: SchemaAST.AST) => ({
+  ...readable({ annotations: SchemaAST.resolve(ast) }),
+  representation: undefined,
+  '~structural': undefined,
+})
+
+/**
+ * `readAlike` of two nodes of which one may have the other's checks and then
+ * more, as a Schema a caller narrowed has. A function that decides by which
+ * checks stand after its own is not told.
+ */
+const readAlikeNarrowed = (a: SchemaAST.AST, b: SchemaAST.AST): boolean => {
+  const [mine, theirs] = [a.checks ?? [], b.checks ?? []]
+  const shared = Math.min(mine.length, theirs.length)
+  return (
+    ownAlike(a, b) &&
+    mine.slice(0, shared).every((check, i) => readAlike(check, theirs[i]!)) &&
+    sameData(resolved(a), resolved(b))
+  )
+}
+
 /** What a node is made of. */
 const PARTS = [
   '_tag',
@@ -221,12 +259,15 @@ const PARTS = [
  * Whether two checks refuse the same values: by their identities, never by
  * their `meta`. With no walk of Schemas here, what a check holds, and for one
  * known by its function alone what its node is made of, must be one object.
+ * One node may have more checks than the other: `Sku` and `Sku` narrowed.
  */
 export const sameCheck = (a: PlacedCheck, b: PlacedCheck): SameValues =>
   checkWithin(
     a.check,
     b.check,
-    () => readAlike(a.on, b.on) && PARTS.every(part => priorAt(a.on, part) === priorAt(b.on, part)),
+    () =>
+      readAlikeNarrowed(a.on, b.on) &&
+      PARTS.every(part => priorAt(a.on, part) === priorAt(b.on, part)),
     [],
     (x, y) =>
       x === y ? Same : SameValues.Unknown({ at: [], why: 'a check over a Schema of its own' }),
