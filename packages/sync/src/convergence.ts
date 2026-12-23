@@ -20,6 +20,7 @@
  * only; no page imports it.
  */
 import { Transition, Verdict, type Expr } from '@doeixd/metakit'
+import { checkReaderOptions } from '@doeixd/metakit/build'
 import type { ArmOf, Machine } from '@doeixd/metakit/machine'
 import * as Pairs from '@doeixd/metakit/pairs'
 import * as Temporal from '@doeixd/metakit/temporal'
@@ -81,11 +82,13 @@ export const convergence = <
   durableArms: ReadonlyArray<Arm>,
   options?: Expr.ReaderOptions,
 ): Convergence<Arm['name']> => {
+  const asked = checkReaderOptions(options)
+  if (!asked.ok) throw asked.refusal
   type Tag = Arm['name']
   const unique = [...new Set(durableArms.map(arm => armTag(machine, arm)))]
   const durable = new Set<string>(unique)
   return {
-    pairs: Pairs.pairs(machine, options)
+    pairs: Pairs.pairs(machine, asked)
       .filter(({ over }) => over.every(tag => durable.has(tag)))
       .map(({ name, over, verdict, why }) => ({
         name: name as `${Tag}/${Tag}`,
@@ -95,7 +98,7 @@ export const convergence = <
       })),
     redelivery: unique.map((tag): Redelivery<Tag> => {
       const transition = machine.transitions[tag] as AnyTransition
-      const verdict = Pairs.idempotent(transition, options)
+      const verdict = Pairs.idempotent(transition, asked)
       return Verdict.match<never, Redelivery<Tag>>(verdict, {
         True: () => {
           const ways = new Set(transition.writes.map(write => Transition.wayOf(write)._tag))

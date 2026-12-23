@@ -11,7 +11,7 @@
  */
 import { Option } from 'effect'
 import { Node, type Expr } from '@doeixd/metakit'
-import { applyForeign, reduceProperties } from '@doeixd/metakit/build'
+import { applyForeign, checkReaderOptions, reduceProperties } from '@doeixd/metakit/build'
 import type { Top as OperationTop, OperationImplementations } from '@doeixd/metakit/operation'
 import type { Keeper } from './deltas.js'
 
@@ -30,13 +30,11 @@ export interface ReduceOptions {
 
 const opTag = (op: OperationTop): string => `${op.descriptor.id}@${op.descriptor.version}`
 
-const hasImpl = (implementations: OperationImplementations, key: string): boolean =>
-  Object.hasOwn(implementations, key) && implementations[key] !== undefined
-
 /**
  * Define a maintained fold over a custom `@doeixd/metakit/operation` commutative monoid.
  * Refuses at definition time if `op` does not claim `commutative: true`,
- * `associative: true`, and an `identity`.
+ * `associative: true`, and an `identity`, and a table or policy MetaKit did
+ * not make.
  */
 export const reduce = <Row, V>(
   op: OperationTop,
@@ -44,6 +42,10 @@ export const reduce = <Row, V>(
   implementations: OperationImplementations,
   options?: ReduceOptions,
 ): ReduceDefinition<Row, V> => {
+  const table = checkReaderOptions({ implementations }, 'implementations')
+  if (!table.ok) throw table.refusal
+  const asked = checkReaderOptions(options)
+  if (!asked.ok) throw asked.refusal
   if (op.descriptor.args.length !== 2) {
     throw new Error(
       `[metakit] Arr.reduce: "${opTag(op)}" takes ${op.descriptor.args.length} arguments, but reduce requires a binary operation.`,
@@ -61,12 +63,18 @@ export const reduce = <Row, V>(
     )
   }
   const tag = opTag(op)
-  if (!hasImpl(implementations, tag)) {
+  if (table.implementations?.[tag] === undefined) {
     throw new Error(
       `[metakit] evaluate: no implementation of "${tag}" was given; pass Operation.implementations(…, Operation.implement(op, …)) to this reader.`,
     )
   }
-  return { _tag: 'Reduce', op, pick, implementations, rewritePolicy: options?.rewritePolicy }
+  return Object.freeze({
+    _tag: 'Reduce',
+    op,
+    pick,
+    implementations: table.implementations,
+    rewritePolicy: asked.rewritePolicy,
+  })
 }
 
 /** Create an incremental `Keeper` for a `ReduceDefinition`. */
@@ -92,7 +100,7 @@ export const reduceKeeper = <Row, V>(definition: ReduceDefinition<Row, V>): Keep
       ? undefined
       : inverseRef === 'self'
         ? forwardOp
-        : hasImpl(implementations, `${inverseRef.id}@${inverseRef.version}`)
+        : implementations[`${inverseRef.id}@${inverseRef.version}`] !== undefined
           ? inverseRef
           : undefined
   const inverse =

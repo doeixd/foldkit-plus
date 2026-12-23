@@ -1343,7 +1343,14 @@ const bindDomain = <
     const filtered = (over === undefined ? undefined : definition.registry.filtered.get(over)) ?? []
     return Option.some({ descriptor, encoded, filtered })
   }
-  const lists: Lists = { queryOf, operators, foreign: options.replay?.foreign }
+  const lists: Lists = {
+    queryOf,
+    operators,
+    // What installed the layers asked about it; before that no layer is shown.
+    get foreign() {
+      return Option.getOrUndefined(capabilities.replay)?.foreign
+    },
+  }
   /** The edges a loaded list shows, its pending edits and inserts placed. */
   const shownEdges = (
     remote: RemoteModel,

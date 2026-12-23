@@ -20,8 +20,8 @@ export default [
     edits: [
       {
         file: '../src/maintained/classify.ts',
-        find: '    rewritePolicy: options?.rewritePolicy,\n',
-        replace: "    rewritePolicy: { _tag: 'Trusted' },\n",
+        find: 'if (properties.commutative === undefined || properties.associative === undefined) {',
+        replace: 'if (op.descriptor.claims.commutative !== true) {',
       },
     ],
     tests: ['packages/remote/test/maintainedReduceJoin.test.ts'],

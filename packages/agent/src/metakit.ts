@@ -9,6 +9,7 @@
 import { Option, Predicate, Result } from 'effect'
 import type { Schema } from 'effect'
 import { type Expr, Transition, Verdict } from '@doeixd/metakit'
+import { checkReaderOptions } from '@doeixd/metakit/build'
 import * as Inspect from '@doeixd/metakit/inspect'
 import { dispatch, type Machine, type WireMessageOf } from '@doeixd/metakit/machine'
 import type { OperationDescription } from '@doeixd/metakit/operation'
@@ -194,11 +195,11 @@ export const machineTools = <
     ? { readonly state?: ((model: Model) => State) | undefined }
     : { readonly state: (model: Model) => State }),
 ): MachineTools<Transitions, Model, Principal> => {
+  const asked = checkReaderOptions(options)
+  if (!asked.ok) throw asked.refusal
   const { machine } = options
   const state: (model: Model) => State =
     options.state ?? ((model: Model) => model as unknown as State)
-  const readerOptions: Expr.ReaderOptions | undefined =
-    options.foreign === undefined ? undefined : { foreign: options.foreign }
   // `Machine.dispatch`'s `HostSuppliedOnly` and `WireDispatchArgs` conditionals do not resolve for generic `Transitions`.
   const dispatchMachine = dispatch as (
     machine: Machine<State, Transitions>,
@@ -222,11 +223,7 @@ export const machineTools = <
     const available = (model: Model): boolean =>
       // A whole state is a partial one; the conditional type cannot see that of a generic `State`.
       !Verdict.isFalse(
-        Transition.can(
-          transition,
-          { state: state(model) as Expr.PartialEnv<State> },
-          readerOptions,
-        ),
+        Transition.can(transition, { state: state(model) as Expr.PartialEnv<State> }, asked),
       )
 
     // Evaluated, not judged: with the whole input there is nothing left
@@ -237,7 +234,7 @@ export const machineTools = <
           machine,
           state(model),
           { _tag: tag, input: decoded } as WireMessageOf<Transitions>,
-          readerOptions,
+          asked,
         ),
       )
 

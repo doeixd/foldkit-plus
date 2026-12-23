@@ -9,7 +9,7 @@ import { Option, Schema } from 'effect'
 import type { AnyQuery } from 'foldkit-entity'
 import { Bool, type Expr, Node, Transition, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
-import { wrap } from '@doeixd/metakit/build'
+import { checkReaderOptions, wrap } from '@doeixd/metakit/build'
 
 const readInputPath = (
   input: Readonly<Record<string, unknown>>,
@@ -89,6 +89,8 @@ export const covers = (
   asked: AnyQuery,
   options?: CoverageOptions,
 ): Verdict.Verdict<Abstract.Witness> => {
+  const reader = checkReaderOptions(options)
+  if (!reader.ok) throw reader.refusal
   if (held.entity.name !== asked.entity.name) {
     return Verdict.False()
   }
@@ -113,7 +115,7 @@ export const covers = (
 
   return Abstract.checkGoal(stateSchema, noop, {
     goal: heldExpr,
-    ...(options?.foreign === undefined ? {} : { foreign: options.foreign }),
-    ...(options?.rewritePolicy === undefined ? {} : { rewritePolicy: options.rewritePolicy }),
+    foreign: reader.foreign,
+    rewritePolicy: reader.rewritePolicy,
   })
 }

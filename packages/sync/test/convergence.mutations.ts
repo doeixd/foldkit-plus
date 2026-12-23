@@ -93,14 +93,14 @@ export default [
     ['packages/sync/test/convergenceCombine.test.ts'],
     'a copy is read with no rewrite policy',
     '../src/convergence.ts',
-    '      const verdict = Pairs.idempotent(transition, options)',
+    '      const verdict = Pairs.idempotent(transition, asked)',
     '      const verdict = Pairs.idempotent(transition)',
   ),
   mutation(
     ['packages/sync/test/convergenceCombine.test.ts'],
     'a rebase is read with no rewrite policy',
     '../src/convergence.ts',
-    '    pairs: Pairs.pairs(machine, options)',
+    '    pairs: Pairs.pairs(machine, asked)',
     '    pairs: Pairs.pairs(machine)',
   ),
 ]

@@ -23,7 +23,12 @@
  */
 import { Equal, Option } from 'effect'
 import { addWrites, combineWrites, Node, setWrites } from '@doeixd/metakit'
-import { applyForeign, RewritePolicy, type ForeignRewritePolicy } from '@doeixd/metakit/build'
+import {
+  applyForeign,
+  checkReaderOptions,
+  RewritePolicy,
+  type ForeignRewritePolicy,
+} from '@doeixd/metakit/build'
 import { implementationsMeta, type OperationImplementations } from '@doeixd/metakit/operation'
 import { noKept, type Kept, type KeptField } from './kept.js'
 import type { EntityLayer } from './optimistic.js'
@@ -141,7 +146,20 @@ export type ReplayForeign = OperationImplementations
  */
 export interface ReplayOptions {
   readonly foreign: ReplayForeign
-  readonly rewritePolicy?: ForeignRewritePolicy
+  readonly rewritePolicy?: ForeignRewritePolicy | undefined
+}
+
+/** The caller's `replay` read once; throws by name for a table or policy MetaKit did not make, and for no table. */
+export const askedReplay = (given: ReplayOptions): ReplayOptions => {
+  const asked = checkReaderOptions(given)
+  if (!asked.ok) throw asked.refusal
+  const { foreign, rewritePolicy } = asked
+  if (foreign === undefined) {
+    throw new Error(
+      '[foldkit-remote] replay: no foreign was given; pass the implementations Operation.implementations made',
+    )
+  }
+  return { foreign, rewritePolicy }
 }
 
 /** Apply one custom `combine` operation through `applyForeign` so null rules and Schema checks hold. */

@@ -52,7 +52,12 @@ import {
   type WriteAssignment,
 } from 'foldkit-entity'
 import { Node } from '@doeixd/metakit'
-import { RewritePolicy, wrap, type ForeignRewritePolicy } from '@doeixd/metakit/build'
+import {
+  checkReaderOptions,
+  RewritePolicy,
+  wrap,
+  type ForeignRewritePolicy,
+} from '@doeixd/metakit/build'
 import { foreignOpOf } from 'foldkit-entity/lowering'
 import type { ConnectionSpec, NormalizedPatch, QueryDescriptor } from 'foldkit-remote'
 import { Diagnostics, Entity } from 'foldkit-remote'
@@ -1450,6 +1455,8 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
     readonly rewritePolicy?: ForeignRewritePolicy | undefined
   } = {},
 ): EntityWriter<P, DrizzleDatabase> => {
+  const asked = checkReaderOptions(options)
+  if (!asked.ok) throw asked.refusal
   const ledger = options.ledger
   const parentLock = options.parentLock
   if (parentLock !== undefined && is(binding.table, SQLiteTable)) {
@@ -1635,7 +1642,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
    * amount)`, the amount reading no field, `op` implemented by both of this
    * binding's tables, and its `commutative` and `associative` claims, over
    * every value (a law narrowed by `Law.within` holds of less than a column
-   * may store), applied under `options.rewritePolicy`.
+   * may store), applied under the rewrite policy given.
    */
   const commutes = (assignment: WriteAssignment): boolean => {
     const { expr, field } = assignment
@@ -1659,8 +1666,8 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       return false
     const op = foreignOpOf(operator)
     return (
-      RewritePolicy.applies(options.rewritePolicy, op, 'commutative') &&
-      RewritePolicy.applies(options.rewritePolicy, op, 'associative')
+      RewritePolicy.applies(asked.rewritePolicy, op, 'commutative') &&
+      RewritePolicy.applies(asked.rewritePolicy, op, 'associative')
     )
   }
 

@@ -9,6 +9,7 @@
 import { Array as Arr, Match, Option, Result, type Schema } from 'effect'
 import * as FieldValidation from 'foldkit/fieldValidation'
 import { Expr, type Node, Transition, Verdict } from '@doeixd/metakit'
+import { checkReaderOptions } from '@doeixd/metakit/build'
 import {
   CalendarDay as CalendarDayDomain,
   Decimal as DecimalDomain,
@@ -278,6 +279,8 @@ export const of = <Fields extends Schema.Struct.Fields, Model, FieldKey extends 
   form: DeclaredForm<Fields, Model, FieldKey>,
   options: DeclaredOptions<Fields> = {},
 ): Declarations<Fields, Model, FieldKey> => {
+  const asked = checkReaderOptions(options)
+  if (!asked.ok) throw asked.refusal
   type Key = keyof Fields & string
   type Value = Schema.Struct.Type<Fields>
   const { schema } = form.input
@@ -331,8 +334,6 @@ export const of = <Fields extends Schema.Struct.Fields, Model, FieldKey extends 
     return found
   }
 
-  const readerOptions: Expr.ReaderOptions | undefined =
-    options.foreign === undefined ? undefined : { foreign: options.foreign }
   const can: Declarations<Fields, Model, FieldKey>['can'] = (model, transition, state) =>
     Transition.can(
       transition,
@@ -340,7 +341,7 @@ export const of = <Fields extends Schema.Struct.Fields, Model, FieldKey extends 
         input: known(model),
         ...(state === undefined ? {} : { state }),
       },
-      readerOptions,
+      asked,
     )
 
   return {

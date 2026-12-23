@@ -9,7 +9,7 @@ import type { ExprContext, MemoryOperators } from 'foldkit-entity'
 import type { Capabilities, Install, LayerCapability, Lists } from './capability.js'
 import { items, type Connection, type Edge } from './connection.js'
 import type { Kept } from './kept.js'
-import { replayOver, settleReplayed, type ReplayForeign } from './replay.js'
+import { askedReplay, replayOver, settleReplayed, type ReplayForeign } from './replay.js'
 import { changesOf, readsThrough, rejudged } from './impact.js'
 import { memoRead } from './memo.js'
 import {
@@ -290,8 +290,15 @@ export const keepsRead: Capabilities['keeps'] = (model, rows, held, now) =>
     now,
   )
 
-/** Installs the layer capability, and with it what a read keeps; whatever makes a layer calls it first. */
+/**
+ * Installs the layer capability, and with it what a read keeps; whatever makes
+ * a layer calls it first. The domain's `replay` is asked about here, where the
+ * first thing that reads it comes in, so a domain that writes nothing loads no
+ * code to ask.
+ */
 export const installLayers: Install = capabilities => {
+  if (Option.isNone(capabilities.layers))
+    capabilities.replay = Option.map(capabilities.replay, askedReplay)
   capabilities.layers = Option.some(layers)
   capabilities.keeps = keepsRead
 }

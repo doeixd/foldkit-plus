@@ -9,7 +9,7 @@
 import { Data, Match } from 'effect'
 import { Query as Relational, type AnyQuery } from 'foldkit-entity'
 import type { Expr } from '@doeixd/metakit'
-import { reduceProperties } from '@doeixd/metakit/build'
+import { checkReaderOptions, reduceProperties } from '@doeixd/metakit/build'
 import type { Top as OperationTop, OperationImplementations } from '@doeixd/metakit/operation'
 import type { Definition } from './definition.js'
 
@@ -89,11 +89,12 @@ export const classifyOperation = (
     readonly rewritePolicy?: Expr.ForeignRewritePolicy | undefined
   },
 ): Classification => {
+  const asked = checkReaderOptions(options, 'implementations')
+  if (!asked.ok) throw asked.refusal
   const on = options?.on ?? 'delete'
-  const impls = options?.implementations
   const properties = reduceProperties(op.descriptor, {
-    foreign: impls,
-    rewritePolicy: options?.rewritePolicy,
+    foreign: asked.implementations,
+    rewritePolicy: asked.rewritePolicy,
   })
   if (properties.commutative === undefined || properties.associative === undefined) {
     return Classification.Rescan({ reason: 'claims-not-applied' })
@@ -102,9 +103,8 @@ export const classifyOperation = (
   if (properties.invertible !== undefined && inv !== undefined) {
     const hasInverse =
       inv === 'self' ||
-      impls === undefined ||
-      (Object.hasOwn(impls, `${inv.id}@${inv.version}`) &&
-        impls[`${inv.id}@${inv.version}`] !== undefined)
+      asked.implementations === undefined ||
+      asked.implementations[`${inv.id}@${inv.version}`] !== undefined
     if (hasInverse) return Classification.Update({ by: 'fold-invertible' })
   }
   if (on === 'insert') return Classification.Update({ by: 'fold-insert-only' })

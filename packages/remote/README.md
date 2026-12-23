@@ -2216,7 +2216,9 @@ patch) is replayed over a newer value when its answer lands, instead of the fiel
 being read again, only if `Remote.make({ ..., replay: { foreign, rewritePolicy } })`
 holds the page's implementations of the operation and a policy that applies its
 `commutative` and `associative` claims (`Expr.RewritePolicy.verified(evidence)`
-or `trusted`). Without either, the field is read again.
+or `trusted`). Without either, the field is read again. Give the table
+`Operation.implementations` made: `Remote.make` throws for one written by hand or
+copied, and names the option.
 
 **A placement can be checked against the server.** `Remote.make({ ...,
 verifyPredictions: true })` places as usual, and also fetches each list it placed
