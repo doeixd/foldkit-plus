@@ -11,8 +11,8 @@ export default [
     edits: [
       {
         file: '../src/foldMade.ts',
-        find: 'symbols.set(key, { id, name: undefined })',
-        replace: 'symbols.set(key, { id, name: key.description })',
+        find: 'symbols[key] ??= { id: ++nextSymbol, name: undefined }',
+        replace: 'symbols[key] ??= { id: ++nextSymbol, name: key.description }',
       },
     ],
     tests,
@@ -66,8 +66,8 @@ export default [
     edits: [
       {
         file: '../src/foldMade.ts',
-        find: 'symbols.get(key)?.name === name',
-        replace: 'symbols.get(key)?.name !== name',
+        find: 'symbols[key]?.name === name',
+        replace: 'symbols[key]?.name !== name',
       },
     ],
     tests,
@@ -77,7 +77,7 @@ export default [
     edits: [
       {
         file: '../src/foldMade.ts',
-        find: 'symbols.get(key)?.name === name',
+        find: 'symbols[key]?.name === name',
         replace: 'key.description === name',
       },
     ],

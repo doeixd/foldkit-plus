@@ -336,6 +336,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Fold and source identities share one registry module. Literal symbol numbers remain process-local, and the relation digest, wire and evaluation rules are unchanged.',
       },
+      {
+        version: '20',
+        hash: '599f3833f0c6f3b417f0247d4e10a258ea9501dc96f965f2cd2ff9318bff4616',
+        unchanged:
+          'A private null-prototype dictionary indexes the same slot records by symbol. Their identity, lifetime and relation membership are unchanged.',
+      },
     ],
   },
   {

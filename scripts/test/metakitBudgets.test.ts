@@ -1320,6 +1320,8 @@ const stepping = ['loweredRules', 'platform', 'storedPath']
 // (`domain/id`, `domain/ordinal`, `domain/text`, `domain/wellFormed`, `domain/annotation`).
 const wholeChecking = [
   ...stepping,
+  // `writeHoldsOf` asks `mayHold` directly for the stored form (202b5bf86).
+  'mayHold',
   // 2026-12-22, c9866bc0b: what stood at a place before a write, which decides the form of absence a null takes.
   'placeBefore',
   // 2026-12-21, 149b2425e: how a Schema place reads for a hold plan, cut out of `writeHoldsOf` (the size limit).
@@ -1629,10 +1631,6 @@ console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 
       ...madeOperators,
       ...entering,
       ...wholeChecking,
-      // 2026-12-20: `absence` reads a write's absence form (`e65b66f06`).
-      'absence',
-      // What a write of null stores is decided there, which `writeHoldsOf` asks.
-      'mayHold',
       'absenceShape',
       'absent',
       'checkOf',
@@ -1732,10 +1730,6 @@ console.log(Transition.step(Increment, { count: 0 }, {}))`,
       ...madeOperators,
       ...entering,
       ...wholeChecking,
-      // 2026-12-20: `absence` reads a write's absence form (`e65b66f06`).
-      'absence',
-      // What a write of null stores is decided there, which `writeHoldsOf` asks.
-      'mayHold',
       'absenceShape',
       'absent',
       'checkOf',
@@ -1840,10 +1834,6 @@ console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, 
       ...madeOperators,
       ...entering,
       ...wholeChecking,
-      // 2026-12-20: `absence` reads a write's absence form (`e65b66f06`).
-      'absence',
-      // What a write of null stores is decided there, which `writeHoldsOf` asks.
-      'mayHold',
       'absenceShape',
       'absent',
       'checkOf',
@@ -1942,7 +1932,8 @@ console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, 
     source: `import * as Transition from '@doeixd/metakit/transition'
 console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
     modules: [
-      ...madeTerms,
+      // A supplied step checks the maker's stamp without constructing a term.
+      'made',
       // As in `madeNodes`; this page makes no node.
       'foreignNames',
       ...entering,
@@ -2364,8 +2355,6 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
       ...wholeChecking,
       // `c5d2eeae5` (machine3 H14): `machineMake` `oneWriter` asks `absenceOf` whether a child slot admits absence or omission.
       'absence',
-      // What a write of null stores is decided there, which `writeHoldsOf` asks.
-      'mayHold',
       'absenceShape',
       'absent',
       'checkOf',
@@ -2493,10 +2482,6 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
       // 2026-12-21, 149b2425e: how a fold puts a field on a row, cut out of `ops/folds`.
       'putField',
       ...wholeChecking,
-      // 2026-12-20: `absence` reads a write's absence form (`e65b66f06`).
-      'absence',
-      // What a write of null stores is decided there, which `writeHoldsOf` asks.
-      'mayHold',
       // 2026-12-20: the key kernel's Effect-free half (`keyRow`, `5929e23a7`).
       'keyRow',
       // 2026-12-21, 1d5ab4d8f: as `loweredChecking`.
