@@ -77,13 +77,9 @@ const describe = (table: Table): SqlWriter.SqlTable<AnyColumn, ColumnRef> => {
   }
 }
 
-export const {
-  toCheck,
-  toCheckPartial,
-  toWhere,
-  toValue,
-  toUpdate,
-}: SqlWriter.SqlStatements<Table, AnyColumn, SQL, DrizzleUpdate> = SqlWriter.make({
+type Statements = SqlWriter.SqlStatements<Table, AnyColumn, SQL, DrizzleUpdate>
+
+const statements: Statements = SqlWriter.make({
   table: describe,
   text: text => sql.raw(text),
   // `sql.param`: Drizzle spreads a bare array into a parenthesized list.
@@ -105,3 +101,10 @@ export const {
     return { set, where }
   },
 })
+
+// Destructuring makes declaration emit name private MetaKit types in each signature.
+export const toCheck: Statements['toCheck'] = statements.toCheck
+export const toCheckPartial: Statements['toCheckPartial'] = statements.toCheckPartial
+export const toWhere: Statements['toWhere'] = statements.toWhere
+export const toValue: Statements['toValue'] = statements.toValue
+export const toUpdate: Statements['toUpdate'] = statements.toUpdate
