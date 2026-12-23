@@ -351,21 +351,25 @@ export const verify = <M extends AnyMachine, R = never>(
         })
       }
 
-      const held = Match.valueTags(stepRes.success, {
-        Admitted: answer => Option.map(answer.next, next => ({ ...answer, next })),
-        Refused: answer => Option.some(answer),
-      })
-      if (Option.isNone(held)) {
-        return yield* finishRun({
-          _tag: 'Incomparable',
-          entry: i,
-          fields: [{ _tag: 'State', place: [] }],
-        })
-      }
-      const normalizedAnswer = held.value
+      const normalizedAnswer = stepRes.success
       prevState = currentState
-      lastAnswer = normalizedAnswer
       if (execCmd._tag === 'Sent') lastCommand = execCmd
+
+      const unreadState = Option.some<Judged>({
+        _tag: 'Incomparable',
+        fields: [{ _tag: 'State', place: [] }],
+      })
+      const compareEmissions = (
+        expected: Option.Option<ReadonlyArray<unknown>>,
+        actual: ReadonlyArray<Option.Option<unknown>>,
+      ): Option.Option<Judged> => {
+        if (runner.fidelity !== 'full') return Option.none()
+        if (Option.isSome(expected)) return compareEmitted(expected.value, actual)
+        const index = actual.findIndex(Option.isNone)
+        return index === -1
+          ? Option.none()
+          : Option.some({ _tag: 'Incomparable', fields: [{ _tag: 'Emitted', index }] })
+      }
 
       Match.valueTags(normalizedAnswer, {
         Admitted: () => {
@@ -391,15 +395,15 @@ export const verify = <M extends AnyMachine, R = never>(
                 } catch {
                   return someDiff({ _tag: 'State', place: [] })
                 }
+                const emissions = compareEmissions(Option.some(exp.emitted), act.emitted)
+                if (Option.isNone(act.next)) return judgedOf(unreadState, emissions)
                 const judged = judgedOf(
-                  compareStates(expectedNext, act.next, stateAst),
-                  runner.fidelity === 'full'
-                    ? compareEmitted(exp.emitted, act.emitted)
-                    : Option.none(),
+                  compareStates(expectedNext, act.next.value, stateAst),
+                  emissions,
                 )
                 if (Option.isSome(judged)) return judged
                 clearTaintForWrites(tainted, exp.writes)
-                currentState = act.next
+                currentState = act.next.value
                 return Option.none()
               },
             }),
@@ -422,6 +426,8 @@ export const verify = <M extends AnyMachine, R = never>(
               if (normalizedAnswer._tag !== 'Admitted') {
                 return someDiff({ _tag: 'OutcomeKind', expected: 'Admitted', actual: 'Refused' })
               }
+              const emissions = compareEmissions(emitted, normalizedAnswer.emitted)
+              if (Option.isNone(normalizedAnswer.next)) return judgedOf(unreadState, emissions)
               let postEnv: {
                 readonly state: StateOf<M>
                 readonly next: StateOf<M>
@@ -432,7 +438,7 @@ export const verify = <M extends AnyMachine, R = never>(
                 case 'Sent':
                   postEnv = {
                     state: currentState,
-                    next: normalizedAnswer.next,
+                    next: normalizedAnswer.next.value,
                     input: execCmd.input,
                     supplied: execCmd.supplied,
                   }
@@ -440,7 +446,7 @@ export const verify = <M extends AnyMachine, R = never>(
                 case 'Raw':
                   postEnv = {
                     state: currentState,
-                    next: normalizedAnswer.next,
+                    next: normalizedAnswer.next.value,
                     input: undefined,
                     supplied: {},
                   }
@@ -458,19 +464,8 @@ export const verify = <M extends AnyMachine, R = never>(
                 if (Result.isFailure(res)) return yield* Effect.fail(res.failure)
                 if (!res.success) return someDiff({ _tag: 'Predicate', index: pIdx })
               }
-              if (runner.fidelity === 'full' && Option.isSome(emitted)) {
-                const emitDiff = compareEmitted(emitted.value, normalizedAnswer.emitted)
-                if (Option.isSome(emitDiff)) return emitDiff
-              }
-              if (runner.fidelity === 'full' && Option.isNone(emitted)) {
-                const index = normalizedAnswer.emitted.findIndex(Option.isNone)
-                if (index !== -1)
-                  return Option.some<Judged>({
-                    _tag: 'Incomparable',
-                    fields: [{ _tag: 'Emitted', index }],
-                  })
-              }
-              currentState = normalizedAnswer.next
+              if (Option.isSome(emissions)) return emissions
+              currentState = normalizedAnswer.next.value
               return Option.none<Judged>()
             }),
           Refused: ({ pattern }) => {
@@ -504,6 +499,10 @@ export const verify = <M extends AnyMachine, R = never>(
         }
       }
 
+      lastAnswer = Match.valueTags(normalizedAnswer, {
+        Admitted: answer => ({ ...answer, next: currentState }),
+        Refused: answer => answer,
+      })
       compared++
     }
 

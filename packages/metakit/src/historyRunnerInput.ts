@@ -94,7 +94,7 @@ const ownAnswer = <M extends AnyMachine>(
     next: Option.flatMap(ownCopy(schema, given.next), next =>
       Result.getSuccess(admit(schema, next)),
     ),
-    emitted: ownList('emitted', given.emitted ?? null).value.map(ownEmission),
+    emitted: ownList('emitted', given.emitted ?? null, ownEmission).value,
   }
 }
 
@@ -112,9 +112,9 @@ const ownFailure = (error: RunFailed, called: ReadonlySet<string>): RunFailed =>
       return new RunFailed({
         reason,
         at: [],
-        faults: ownList('faults', faults).value.flatMap(({ operation, fault }) =>
+        faults: ownList('faults', faults, ({ operation, fault }) =>
           called.has(operation) && FAULTS.includes(fault) ? [{ operation, fault }] : [],
-        ),
+        ).value.flat(),
       })
     default:
       return invalidAnswer()

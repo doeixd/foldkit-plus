@@ -9,6 +9,27 @@ const each = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   each(
+    'exact unreadable state masks a known emission difference',
+    'historyVerify',
+    'if (Option.isNone(act.next)) return judgedOf(unreadState, emissions)',
+    'if (Option.isNone(act.next)) return unreadState',
+  ),
+  each(
+    'authored unreadable state masks a known emission difference',
+    'historyVerify',
+    'if (Option.isNone(normalizedAnswer.next)) return judgedOf(unreadState, emissions)',
+    'if (Option.isNone(normalizedAnswer.next)) return unreadState',
+  ),
+  each(
+    'unreadable state masks an outcome kind difference',
+    'historyVerify',
+    'const normalizedAnswer = stepRes.success',
+    `const normalizedAnswer = stepRes.success
+      if (normalizedAnswer._tag === 'Admitted' && Option.isNone(normalizedAnswer.next)) {
+        return yield* finishRun({ _tag: 'Incomparable', entry: i, fields: [{ _tag: 'State', place: [] }] })
+      }`,
+  ),
+  each(
     'the emitted records are not compared',
     'historyWitness',
     'onSome: value => answerUnlike(expected[index], value),',

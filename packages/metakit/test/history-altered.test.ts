@@ -259,6 +259,43 @@ describe('a runner that answers another value', () => {
     return said
   }
 
+  it('reports a known difference even when the admitted state is unreadable', async () => {
+    const machine = machineOf(kind(Schema.Finite, 1, 2)[0])
+    const start = { n: 0, held: 2 }
+    const input = { to: 1 }
+    const exact = await run(recorded(machine, start.held, input.to))
+    const authored = History.author(machine, start)
+      .send(
+        machine.transitions.Put,
+        input,
+        History.Expect.admitted({ emitted: answerOf(machine, start.held, input.to).emitted }),
+      )
+      .done()
+    const refused = History.author(machine, start)
+      .send(machine.transitions.Put, input, History.Expect.refused('Input'))
+      .done()
+    const unread = answering(answer => ({ ...answer, next: null }))
+    const other = answering(answer => ({ ...answer, next: null, emitted: [] }))
+    for (const history of [exact, authored]) {
+      expect(History.passed(await run(History.verify(machine, history, History.runner)))).toBe(true)
+      expect((await run(History.verify(machine, history, unread))).run).toEqual({
+        _tag: 'Incomparable',
+        entry: 0,
+        fields: [{ _tag: 'State', place: [] }],
+      })
+      expect((await run(History.verify(machine, history, other))).run).toEqual({
+        _tag: 'Differs',
+        entry: 0,
+        fields: [{ _tag: 'Emitted', index: 0 }],
+      })
+    }
+    expect((await run(History.verify(machine, refused, unread))).run).toEqual({
+      _tag: 'Differs',
+      entry: 0,
+      fields: [{ _tag: 'OutcomeKind', expected: 'Refused', actual: 'Admitted' }],
+    })
+  })
+
   for (const [holder, hold] of Object.entries(holders)) {
     it.each(rowsIn(holder))(`differs from the history in %s ${holder}`, async (name, each) => {
       const same = (answer: unknown) => answer

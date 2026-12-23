@@ -50,8 +50,20 @@ export default [
   each(
     'a list is copied by its own method',
     'journalTake',
-    '  for (let i = 0; i < length; i++) held.push(given[i]!)\n',
-    '  held.push(...given)\n',
+    '  for (let i = 0; i < length; i++) {\n    const value = given[i]!\n    held.push(project === undefined ? value : project(value))\n  }\n',
+    '  for (const value of given) held.push(value)\n',
+  ),
+  each(
+    'a later list getter changes an earlier item before its projection',
+    'journalTake',
+    '    held.push(project === undefined ? value : project(value))\n',
+    '    held.push(value)\n',
+  ),
+  each(
+    'a runner list projects records as it reads them',
+    'historyRunnerInput',
+    "emitted: ownList('emitted', given.emitted ?? null, ownEmission).value,",
+    "emitted: ownList('emitted', given.emitted ?? null).value.map(ownEmission),",
   ),
   each(
     'an identity is not asked to be a text',

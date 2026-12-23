@@ -85,6 +85,18 @@ describe('a list a caller gives', () => {
     expect(JSON.parse(text)).toHaveLength(2)
   })
 
+  it('projects each item before asking for the next one', () => {
+    const first = { value: 'before' }
+    const given = new Proxy([first, { value: 'next' }], {
+      get: (target, key, receiver) => {
+        if (key === '1') first.value = 'after'
+        return Reflect.get(target, key, receiver)
+      },
+    })
+    const copied = ownList('list', given, value => ({ ...value })).value
+    expect(copied).toEqual([{ value: 'before' }, { value: 'next' }])
+  })
+
   it('carries every command in flight across a migration', async () => {
     const s = Journal.stream('in-flight')
     const { upcast } = await inMemory(
@@ -302,6 +314,26 @@ describe('what a runner answers', () => {
       ),
     )
     expect(more.segments[0]!.verification.run).toMatchObject({
+      _tag: 'Differs',
+      fields: [{ _tag: 'Emitted', index: 1 }],
+    })
+  })
+
+  it('takes each emitted record before the next list getter can change it', async () => {
+    const first = { _tag: 'Added', by: 1 }
+    const emitted = new Proxy([first, { _tag: 'Added', by: 2 }], {
+      get: (target, key, receiver) => {
+        if (key === '1') first.by = 9
+        return Reflect.get(target, key, receiver)
+      },
+    })
+    const report = await verified(
+      answering(answer => {
+        if (answer._tag === 'Admitted') return { ...answer, emitted }
+        return answer
+      }),
+    )
+    expect(report.segments[0]!.verification.run).toMatchObject({
       _tag: 'Differs',
       fields: [{ _tag: 'Emitted', index: 1 }],
     })

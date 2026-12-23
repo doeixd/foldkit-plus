@@ -40,15 +40,25 @@ export const ownAuthority = (handle: AuthorityId): Own<AuthorityId> =>
   new OwnCopy(authority(handle.name))
 
 /** The list `given` as `name`, by its length and by index: no method of its own is called. */
-export const ownList = <A>(
+export function ownList<A>(name: string, given: ReadonlyArray<A> | undefined): Own<ReadonlyArray<A>>
+export function ownList<A, B>(
   name: string,
   given: ReadonlyArray<A> | undefined,
-): Own<ReadonlyArray<A>> => {
+  project: (value: A) => B,
+): Own<ReadonlyArray<B>>
+export function ownList<A, B>(
+  name: string,
+  given: ReadonlyArray<A> | undefined,
+  project?: (value: A) => B,
+): Own<ReadonlyArray<A | B>> {
   if (given === undefined) return new OwnCopy([])
   if (!isArray(given)) throw new Error(`[metakit/journal] ${name} must be an array`)
   const length = lengthOf(given)
-  const held: Array<A> = []
-  for (let i = 0; i < length; i++) held.push(given[i]!)
+  const held: Array<A | B> = []
+  for (let i = 0; i < length; i++) {
+    const value = given[i]!
+    held.push(project === undefined ? value : project(value))
+  }
   return new OwnCopy(held)
 }
 

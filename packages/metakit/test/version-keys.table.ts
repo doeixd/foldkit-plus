@@ -1166,6 +1166,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'History and Journal now own runner answers at verification. The prover imports history code but does not call either verifier to compute or check a proof.',
       },
+      {
+        version: '+prove@15 1',
+        hash: 'a3b9d2d7317b54a56ebd8d23540e77bfc9f7942aee42923154cbb208ce244da2',
+        unchanged:
+          'The proof checker does not compare histories or take runner lists. Only verification now projects each item as it is read and ranks differences ahead of unread values.',
+      },
     ],
   },
   {
