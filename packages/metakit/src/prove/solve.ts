@@ -24,6 +24,7 @@ import * as Target from '../passes/target.js'
 import { lowering, z3LowerPass, z3TargetId, type Term, type Z3 } from './lower.js'
 import { shapeOf } from './shape.js'
 import { readModel } from './witness.js'
+import { checkOf, hasLoaded, loadsUsedUp, loadZ3 } from './z3Instance.js'
 
 /** `z3-solver`, an optional peer, could not be loaded when a proof needed it. */
 export class SolverUnavailableError extends Data.TaggedError('SolverUnavailableError')<{
@@ -71,30 +72,6 @@ const budgetReason = (ms: number, capped: boolean): string =>
 
 export type Proof = Verdict.Verdict<Readonly<Record<string, unknown>>>
 
-let loadedZ3: Option.Option<Promise<Z3>> = Option.none() // state: the memo of one import() and one init(); nothing a caller writes or names, so nothing collides; another copy of the package loads an instance of its own
-
-/**
- * Load the backend once, with the one context every solve shares. z3-solver cannot free a context
- * on demand (only a garbage collection that does not come in time does), and about 200 of them
- * exhausted Z3's memory, so a solve takes a fresh Solver and releases it. The gate below
- * runs one solve at a time, so an interrupt reaches only the solve that holds it.
- */
-const loadZ3: Effect.Effect<Z3, SolverUnavailableError> = Effect.tryPromise({
-  try: () => {
-    if (Option.isSome(loadedZ3)) return loadedZ3.value
-    const loading = import('z3-solver').then(async ({ init }) => {
-      const { Context } = await init()
-      return new Context('metakit')
-    })
-    loadedZ3 = Option.some(loading)
-    loading.catch(() => {
-      loadedZ3 = Option.none()
-    })
-    return loading
-  },
-  catch: cause => new SolverUnavailableError({ cause }),
-})
-
 /** The goal handed to a backend after the synchronous checks. */
 export interface SolverProblem {
   readonly slices: ReadonlyArray<Slice>
@@ -141,8 +118,8 @@ interface Session {
 const solve = async (
   z3: Z3,
   solver: Z3Solver<'metakit'>,
+  check: ReturnType<typeof checkOf>,
   problem: SolverProblem,
-  signal: AbortSignal,
   session: Session,
 ): Promise<SolverAnswer> => {
   const { now } = session
@@ -168,8 +145,7 @@ const solve = async (
   const goals: ReadonlyArray<Term> = problem.goals.map(lower)
   solver.add(z3.Or(...goals.map(goal => z3.Not(holds(goal)))))
 
-  let status = await solver.check()
-  signal.throwIfAborted()
+  let status = await check()
   // A witness holds no text with a NUL where one without exists: the replay writes none.
   const nul = lowered.nulFlags()
   if (status === 'sat' && nul.length > 0) {
@@ -177,8 +153,7 @@ const solve = async (
     if (left <= 0) return undecided(budgetReason(effectiveTimeout, capped), 'budget', 'timeout')
     solver.set('timeout', z3Timeout(left))
     solver.add(z3.And(...nul.map(flag => z3.Not(flag))))
-    status = await solver.check()
-    signal.throwIfAborted()
+    status = await check()
     if (status === 'unsat') {
       return undecided(
         'every counterexample holds text with a NUL, which the text operations refuse',
@@ -232,8 +207,7 @@ const solve = async (
       try {
         solver.set('timeout', z3Timeout(leftForShort))
         for (const [, v] of strLens) solver.add(v.le(1024))
-        const short = await solver.check()
-        signal.throwIfAborted()
+        const short = await check()
         if (short === 'sat') any = read()
       } finally {
         solver.pop()
@@ -251,8 +225,7 @@ const solve = async (
   try {
     solver.set('timeout', z3Timeout(left))
     solver.add(z3.Or(...goals.map(fails)))
-    const decided = await solver.check()
-    signal.throwIfAborted()
+    const decided = await check()
     return decided === 'sat' ? read() : any
   } finally {
     solver.pop()
@@ -278,6 +251,14 @@ const timedOutReason = (timeoutMs: number): string => `no answer within the ${ti
 
 const timedOut = (timeoutMs: number): SolverAnswer =>
   undecided(timedOutReason(timeoutMs), 'budget', 'timeout')
+
+/** The answer at the bound of a proof whose turn never came: it says nothing of the claim. */
+const neverAsked = (timeoutMs: number): SolverAnswer =>
+  undecided(
+    `the solver was still loading or busy with another proof when the ${timeoutMs}ms timeout passed`,
+    'budget',
+    'waiting for the solver',
+  )
 
 /**
  * `run`, the synchronous checks a proof makes before the solver, within the caller's
@@ -315,6 +296,9 @@ const z3Version = Effect.tryPromise({
   catch: cause => new SolverUnavailableError({ cause }),
 })
 
+const reasonOf = (cause: unknown): string =>
+  cause instanceof Error ? cause.message : String(cause)
+
 /**
  * One problem asked of the shared Z3 context: the answer, or the refusal of a
  * term its lowering cannot read.
@@ -326,6 +310,7 @@ const z3Solve = (
     const clock = yield* Clock.Clock
     const now = () => clock.currentTimeMillisUnsafe()
     let found: Option.Option<SolverAnswer> = Option.none()
+    let asked = false
     const spentMs = problem.spentMs ?? 0
     const session: Session = {
       startedAt: now() - spentMs,
@@ -339,26 +324,40 @@ const z3Solve = (
     // a Z3 context is not safe to use from two threads, and so the next solve may not lower
     // or ask on the shared context before it. Z3 does not always stop at its timeout or at the
     // first interrupt (a long tactic, a cold worker), so that can be after the bound; the
-    // interrupt is retried until the call returns, and what it returns goes to no one.
+    // interrupt is retried until the call returns or its instance is discarded (`checkOf`),
+    // and what it returns goes to no one.
     const owned = yield* Effect.forkDetach(
       z3Gate.withPermit(
         Effect.gen(function* () {
-          const z3 = yield* loadZ3
+          const usedUp = loadsUsedUp()
+          if (Option.isSome(usedUp)) {
+            return undecided(usedUp.value, 'unsupported', 'z3 loads used up')
+          }
+          const ready = yield* Effect.result(
+            Effect.tryPromise({
+              try: loadZ3,
+              catch: cause => new SolverUnavailableError({ cause }),
+            }),
+          )
+          if (Result.isFailure(ready)) {
+            const { cause } = ready.failure
+            // Z3 is here where it loaded before, or where what it lacks is memory (a `RangeError`).
+            if (!hasLoaded() && !(cause instanceof RangeError)) {
+              return yield* Effect.fail(ready.failure)
+            }
+            const reason = reasonOf(cause)
+            return undecided(`z3 could not be loaded: ${reason}`, 'unsupported', reason)
+          }
+          const loaded = ready.success
           let running: Promise<SolverAnswer> | undefined
           return yield* Effect.tryPromise({
             try: signal => {
+              asked = true
+              const { z3 } = loaded
               const solver = new z3.Solver()
-              let retry: ReturnType<typeof setInterval> | undefined
-              const interrupt = () => {
-                z3.interrupt()
-                // A cold WASM worker can enter check after the first interrupt.
-                retry = setInterval(() => z3.interrupt(), 25)
-              }
-              signal.addEventListener('abort', interrupt, { once: true })
-              running = solve(z3, solver, problem, signal, session).finally(() => {
-                signal.removeEventListener('abort', interrupt)
-                clearInterval(retry)
-                solver.release()
+              const check = checkOf(loaded, solver, signal, now)
+              running = solve(z3, solver, check, problem, session).finally(() => {
+                if (!loaded.isDiscarded()) solver.release()
               })
               return running
             },
@@ -366,7 +365,7 @@ const z3Solve = (
           }).pipe(
             Effect.catch(cause => {
               if (cause instanceof LowerUnsupportedError) return Effect.fail(cause)
-              const reason = cause instanceof Error ? cause.message : String(cause)
+              const reason = reasonOf(cause)
               return Effect.succeed(undecided(`z3 solver failed: ${reason}`, 'unsupported', reason))
             }),
             Effect.ensuring(
@@ -384,7 +383,10 @@ const z3Solve = (
       Effect.timeoutOrElse({
         duration: Math.max(0, problem.timeoutMs - spentMs),
         // A counterexample read before the last ask still stands.
-        orElse: () => Effect.succeed(Option.getOrElse(found, () => timedOut(problem.timeoutMs))),
+        orElse: () =>
+          Effect.succeed(
+            Option.getOrElse(found, () => (asked ? timedOut : neverAsked)(problem.timeoutMs)),
+          ),
       }),
       // Stop the session without waiting for it: a timed-out or interrupted caller returns now.
       Effect.ensuring(Effect.forkDetach(Fiber.interrupt(owned))),

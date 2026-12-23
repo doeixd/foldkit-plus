@@ -141,9 +141,9 @@ export default [
   ),
   mutation(
     'a failed load of the solver is kept',
-    proveSolve,
-    'loading.catch(() => {\n      loadedZ3 = Option.none()\n    })',
-    'loading.catch(() => {})',
+    '../src/prove/z3Instance.ts',
+    '    () => {\n      loadedZ3 = { ...loadedZ3, current: Option.none() }\n    },',
+    '    () => undefined,',
     ['packages/metakit/test/prove-unavailable.test.ts'],
   ),
   mutation(

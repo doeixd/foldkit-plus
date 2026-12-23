@@ -3,14 +3,9 @@ export default [
     name: 'every solve opens a Z3 context and never frees it',
     edits: [
       {
-        file: '../src/prove/solve.ts',
-        find: "return new Context('metakit')",
-        replace: 'return Context',
-      },
-      {
-        file: '../src/prove/solve.ts',
-        find: 'const z3 = yield* loadZ3',
-        replace: "const z3 = new (yield* loadZ3)('metakit')",
+        file: '../src/prove/z3Instance.ts',
+        find: '    z3,\n    discard',
+        replace: "    get z3() {\n      return new Context('metakit')\n    },\n    discard",
       },
     ],
     tests: ['packages/metakit/test/solve-memory.test.ts'],

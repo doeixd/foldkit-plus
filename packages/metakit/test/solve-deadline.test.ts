@@ -112,6 +112,7 @@ it('answers Unknown at the bound, counts the gate wait, and keeps the gate until
     Effect.gen(function* () {
       holdNext()
       const first = fixture.checks
+      const given = fixture.timeouts.length
       const late = yield* Effect.forkChild(truth)
       yield* Effect.promise(() => fixture.held.promise)
       yield* TestClock.adjust(1_000)
@@ -124,7 +125,10 @@ it('answers Unknown at the bound, counts the gate wait, and keeps the gate until
       const waiting = yield* Effect.forkChild(truth)
       yield* settle
       yield* TestClock.adjust(1_000)
-      expect(yield* promptly(Fiber.join(waiting))).toEqual(timedOut)
+      expectUnknown(yield* promptly(Fiber.join(waiting)), 'busy with another proof', {
+        kind: 'budget',
+        detail: 'waiting for the solver',
+      })
 
       // This one gets the gate when the late call returns, 600ms in, and Z3 gets what is left.
       const next = yield* Effect.forkChild(truth)
@@ -134,13 +138,15 @@ it('answers Unknown at the bound, counts the gate wait, and keeps the gate until
       expect(Verdict.isTrue(yield* promptly(Fiber.join(next)))).toBe(true)
       // 400ms left, less the fifth Z3's own timeout leaves before the bound.
       expect(fixture.timeouts.at(-1)).toBe(320)
-      // The late call ended before the next one started; the waiting one never asked.
-      expect(fixture.events.slice(-4)).toEqual([
-        `start ${first}`,
-        `end ${first}`,
-        `start ${first + 1}`,
-        `end ${first + 1}`,
-      ])
+      // The late call ended before the next one started, with the known problem asked between.
+      expect(fixture.events.slice(fixture.events.indexOf(`start ${first}`))).toEqual(
+        Array.from({ length: fixture.checks - first }, (_, nth) => [
+          `start ${first + nth}`,
+          `end ${first + nth}`,
+        ]).flat(),
+      )
+      // The waiting one never asked: only a proof gives Z3 a timeout.
+      expect(fixture.timeouts.slice(given)).toHaveLength(2)
     }).pipe(Effect.provide(TestClock.layer())),
   )
 }, 30_000)

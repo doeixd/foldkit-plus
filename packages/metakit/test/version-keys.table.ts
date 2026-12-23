@@ -939,6 +939,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a step answer is compared by looking into it, never by a text; no lowering, printed text or hash changes',
       },
+      {
+        version: '+prove@12 1',
+        hash: '13b58e16025c3f3860d563d339f6a64331e2eb9ac7b08a53d3be63746ba3f1a0',
+      },
     ],
   },
   {

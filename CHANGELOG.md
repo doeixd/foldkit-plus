@@ -438,6 +438,13 @@ version changed; `pnpm` skips versions already in the registry.
 - `@doeixd/metakit/history`: `History.record` threw at a step that wrote a bigint. It now fails with an `UnrecordableError` (`unencodable`).
 - `Policy.compose` took two payloads for the same where only one had a hole in a list or a key that is a symbol or not enumerable.
 - `@doeixd/metakit/history`: `History.verify` reported a difference in an unaltered history where a step emitted a record holding bytes, a pattern or an object of a class: its own copy had made a plain record of each. Such a run is now `Incomparable`.
+- `@doeixd/metakit/prove`: stopping a proof, by a cancel or at its `timeoutMs`, no longer changes what later proofs answer.
+  - After a stopped proof, the next one could lose its counterexample: a claim that is false came out as Unknown. No claim was found proved or refuted wrongly. The prover's version is `+prove@12`, so proofs kept before are worked out again.
+  - Stopping a proof could also crash the solver (Z3), with an error your application could not catch. Every later proof in the process that needed the solver then answered Unknown. Now the solver is ended and the next proof loads a fresh one, as it does when a proof has not stopped five seconds after it was told to. An ordinary cancel loads nothing.
+  - That happens once in a process, because an ended solver does not give its memory back: loading Z3 reserves 2 GB. If the fresh one has to be ended too, later proofs that need the solver answer Unknown and say why.
+  - A solver that does not load for want of memory gives Unknown with that reason; it was reported as `z3-solver` not being installed.
+  - A proof that spends its whole `timeoutMs` waiting for the solver says so in its reason.
+  - A limit of Z3 that stays: told to stop many thousands of times a second, it can crash in its own thread, where MetaKit cannot catch it. MetaKit tells it at most 40 times a second, and no crash was seen at that rate.
 - `@doeixd/metakit/abstract`: `Abstract.checkTransition` answers a write of a literal that is itself an `Option`, built with `Node.Lit`, as the step does: True for `Option.some(1)` at an `Option(Number)`, where it said Unknown. The prover's version is `+prove@11`, so proofs kept before are worked out again.
 - `@doeixd/metakit/journal`: what a caller gives is read once (breaking).
   - `Journal.verify` checks each answer of a `runner`. One that is neither an admission with its records nor a refusal with its reason gives a failed run, `reason: 'invalid-answer'`; an answer that changed between two readings could pass, and a report held what a runner put into a reason. A runner that fails with neither a `RunFailed` nor a refused definition gives the same failed run; it threw.

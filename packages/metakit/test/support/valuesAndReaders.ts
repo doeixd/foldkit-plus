@@ -585,6 +585,7 @@ export const roles = {
   'prove/text.ts': 'reader',
   'prove/transition.ts': 'reader',
   'prove/witness.ts': 'reader',
+  'prove/z3Instance.ts': 'reader',
   'provePretty.ts': 'reader',
   'readFormsJoin.ts': 'value',
   'putField.ts': 'value',

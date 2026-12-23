@@ -23,8 +23,8 @@ export default [
     name: 'Z3 is loaded and initialized again for every solve',
     edits: [
       {
-        file: '../src/prove/solve.ts',
-        find: 'if (Option.isSome(loadedZ3)) return loadedZ3.value',
+        file: '../src/prove/z3Instance.ts',
+        find: 'if (Option.isSome(loadedZ3.current)) return loadedZ3.current.value',
         replace: '',
       },
     ],
@@ -46,8 +46,8 @@ export default [
     name: 'a cold Z3 worker receives only one interrupt',
     edits: [
       {
-        file: '../src/prove/solve.ts',
-        find: 'retry = setInterval(() => z3.interrupt(), 25)',
+        file: '../src/prove/z3Instance.ts',
+        find: 'retry = setInterval(interrupt, INTERRUPT_EVERY_MS)',
         replace: '',
       },
     ],

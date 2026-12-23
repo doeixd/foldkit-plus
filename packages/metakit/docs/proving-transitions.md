@@ -109,6 +109,12 @@ A transition that writes a whole struct is checked against the rules that read i
 
 To use a different solver, pass your `SolverBackend` to `Layer.succeed(Prove.Solver, backend)` and apply that layer with `Effect.provide` to `Prove.machine(...)`. The supplied backend handles escalation in place of Z3. Its `solve` runs in a scope that closes on completion or interruption. Unsatisfiable results name the backend and its encoding, and MetaKit replays candidate counterexamples.
 
+## What does the solver cost?
+
+Z3 reserves 2 GB of memory when it loads, which is on the first goal the built-in checks leave undecided. It uses far less, but Windows counts the whole reservation, and it stays until the process ends. Where there is no memory for it the proof answers `Unknown`, and its reason starts with `z3 could not be loaded`.
+
+When you cancel a proof or its `timeoutMs` passes, the solver goes on to the next proof. In rare cases it cannot be stopped or breaks while it is stopped. MetaKit then ends it and loads a fresh one, so the process holds 4 GB. It does so once: if the fresh one has to be ended too, later proofs that need the solver answer `Unknown`, and the reason says so. Start a new process to prove them.
+
 ## Prove only what changed since the last run
 
 Proving every transition on every CI run spends solver time on transitions nobody touched. Provide an `Artifact.EvidenceStore` and `Prove.machine` and `Prove.fn` keep each proof under a key made from the transition's or function's contract hash (its body, its `ensures`, the Schemas it assumes and the hashes of what it calls), the solver's name, encoding and version, MetaKit's version, the version of evaluation the proof is about and `timeoutMs`. A later run with the same key takes the proof from the store and marks the entry `reused`; a transition whose key changed, because it or something it calls changed, is proved again. `EvidenceStore.layerFileSystem(directory)` keeps one file per proof and reads files through Effect's `FileSystem`, which `@effect/platform-node` provides:

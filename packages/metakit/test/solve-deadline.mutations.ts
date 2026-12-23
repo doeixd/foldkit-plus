@@ -39,8 +39,12 @@ export default [
   ),
   mutation(
     'the late answer is delivered',
-    'orElse: () => Effect.succeed(Option.getOrElse(found, () => timedOut(problem.timeoutMs))),',
-    'orElse: () => Fiber.join(owned),',
+    'Effect.succeed(\n            Option.getOrElse(found, () => (asked ? timedOut : neverAsked)(problem.timeoutMs)),\n          ),',
+    'Fiber.join(owned),',
   ),
-  mutation('the counterexample read before the last ask is lost', 'session.found(any)', ''),
+  mutation(
+    'the counterexample read before the last ask is lost',
+    'session.found(any)',
+    'undefined',
+  ),
 ]
