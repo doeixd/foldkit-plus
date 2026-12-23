@@ -15,6 +15,7 @@ import {
   imul,
   listOf,
   splicedOf,
+  type Scratch,
   scratch,
   table,
 } from './platform.js'
@@ -41,7 +42,7 @@ export type Index = Slot | undefined
 const isBucket = (slot: Slot): slot is Bucket => hasOwn(slot, 'hash')
 
 /** A frozen copy of `items` a caller may read and keep. */
-const shown = <A>(items: ReadonlyArray<A>): ReadonlyArray<A> => freeze(listOf(items))
+const shown = <A>(items: ArrayLike<A>): ReadonlyArray<A> => freeze(listOf(items))
 
 // A node this module makes is frozen, and keeps its arrays in private fields no caller reaches,
 // where it reads them: so a table never changes, and a check that trusts a table it read before
@@ -52,9 +53,9 @@ const shown = <A>(items: ReadonlyArray<A>): ReadonlyArray<A> => freeze(listOf(it
 // prototypes, and build a node only for this module: no caller builds one through
 // `node.constructor` around arrays it keeps.
 const nodes = /* @__PURE__ */ (() => {
-  let keysIn!: (bucket: Bucket) => ReadonlyArray<unknown>
-  let ordsIn!: (bucket: Bucket) => ReadonlyArray<number>
-  let kidsIn!: (branch: Branch) => ReadonlyArray<Slot>
+  let keysIn!: (bucket: Bucket) => ArrayLike<unknown>
+  let ordsIn!: (bucket: Bucket) => ArrayLike<number>
+  let kidsIn!: (branch: Branch) => ArrayLike<Slot>
   const here: unique symbol = Symbol('made here')
   const mustBeHere = (token: symbol): void => {
     if (token !== here)
@@ -62,15 +63,10 @@ const nodes = /* @__PURE__ */ (() => {
   }
 
   class MadeBucket implements Bucket {
-    readonly #keys: ReadonlyArray<unknown>
-    readonly #ords: ReadonlyArray<number>
+    readonly #keys: ArrayLike<unknown>
+    readonly #ords: ArrayLike<number>
     readonly hash: number
-    constructor(
-      token: symbol,
-      hash: number,
-      keys: ReadonlyArray<unknown>,
-      ords: ReadonlyArray<number>,
-    ) {
+    constructor(token: symbol, hash: number, keys: ArrayLike<unknown>, ords: ArrayLike<number>) {
       mustBeHere(token)
       this.hash = hash
       this.#keys = keys
@@ -90,9 +86,9 @@ const nodes = /* @__PURE__ */ (() => {
   }
 
   class MadeBranch implements Branch {
-    readonly #kids: ReadonlyArray<Slot>
+    readonly #kids: ArrayLike<Slot>
     readonly bitmap: number
-    constructor(token: symbol, bitmap: number, kids: ReadonlyArray<Slot>) {
+    constructor(token: symbol, bitmap: number, kids: ArrayLike<Slot>) {
       mustBeHere(token)
       this.bitmap = bitmap
       this.#kids = kids
@@ -114,19 +110,18 @@ const nodes = /* @__PURE__ */ (() => {
     keysIn,
     ordsIn,
     kidsIn,
-    bucket: (hash: number, keys: ReadonlyArray<unknown>, ords: ReadonlyArray<number>): Bucket =>
+    bucket: (hash: number, keys: ArrayLike<unknown>, ords: ArrayLike<number>): Bucket =>
       new MadeBucket(here, hash, keys, ords),
-    branch: (bitmap: number, kids: ReadonlyArray<Slot>): Branch =>
-      new MadeBranch(here, bitmap, kids),
+    branch: (bitmap: number, kids: ArrayLike<Slot>): Branch => new MadeBranch(here, bitmap, kids),
   }
 })()
 
-const keysIn = (bucket: Bucket): ReadonlyArray<unknown> => nodes.keysIn(bucket)
-const ordsIn = (bucket: Bucket): ReadonlyArray<number> => nodes.ordsIn(bucket)
-const kidsIn = (branch: Branch): ReadonlyArray<Slot> => nodes.kidsIn(branch)
-const bucket = (hash: number, keys: ReadonlyArray<unknown>, ords: ReadonlyArray<number>): Bucket =>
+const keysIn = (bucket: Bucket): ArrayLike<unknown> => nodes.keysIn(bucket)
+const ordsIn = (bucket: Bucket): ArrayLike<number> => nodes.ordsIn(bucket)
+const kidsIn = (branch: Branch): ArrayLike<Slot> => nodes.kidsIn(branch)
+const bucket = (hash: number, keys: ArrayLike<unknown>, ords: ArrayLike<number>): Bucket =>
   nodes.bucket(hash, keys, ords)
-const branch = (bitmap: number, kids: ReadonlyArray<Slot>): Branch => nodes.branch(bitmap, kids)
+const branch = (bitmap: number, kids: ArrayLike<Slot>): Branch => nodes.branch(bitmap, kids)
 
 /**
  * FNV-1a over the key's text; keys of other types that print alike collide and
@@ -150,7 +145,7 @@ const slotIn = (bitmap: number, bit: number): number => {
 }
 
 /** The place of `key` in `keys` (by `===`), or -1. */
-const placeOf = (keys: ReadonlyArray<unknown>, key: unknown): number => {
+const placeOf = (keys: ArrayLike<unknown>, key: unknown): number => {
   for (let at = 0; at < keys.length; at++) if (keys[at] === key) return at
   return -1
 }
@@ -241,7 +236,7 @@ export interface Change {
 }
 
 /** Every key of `slot` with its order key, appended to `keys` and `ords` alike. */
-const entriesOf = (slot: Index, keys: Array<unknown>, ords: Array<number>): void => {
+const entriesOf = (slot: Index, keys: Scratch<unknown>, ords: Scratch<number>): void => {
   if (slot === undefined) return
   if (isBucket(slot)) {
     const held = keysIn(slot)
@@ -262,7 +257,7 @@ const entriesOf = (slot: Index, keys: Array<unknown>, ords: Array<number>): void
  * write's path, not the index; where the two differ in shape, the entries
  * under the differing node are compared.
  */
-export const changes = (now: Index, then: Index, out: Array<Change>): void => {
+export const changes = (now: Index, then: Index, out: Scratch<Change>): void => {
   if (now === then) return
   if (now !== undefined && then !== undefined && !isBucket(now) && !isBucket(then)) {
     const kids = kidsIn(now)
@@ -333,8 +328,8 @@ interface Entry {
 }
 
 /** The index of distinct `keys`, the i-th at order key i, built in one pass over each depth. */
-export const indexed = (keys: ReadonlyArray<unknown>): Index => {
-  const build = (entries: ReadonlyArray<Entry>, shift: number): Slot => {
+export const indexed = (keys: ArrayLike<unknown>): Index => {
+  const build = (entries: ArrayLike<Entry>, shift: number): Slot => {
     const hash = entries[0]!.hash
     let alike = true
     for (let at = 1; at < entries.length && alike; at++) alike = entries[at]!.hash === hash
@@ -375,14 +370,14 @@ export const indexed = (keys: ReadonlyArray<unknown>): Index => {
  * a caller adds runs as it is filled, and no slow path of V8's for a frozen
  * array runs as it is read.
  */
-export const copied = <A>(items: ReadonlyArray<A>): Array<A> => listOf(items)
+export const copied = <A>(items: ArrayLike<A>): Array<A> => listOf(items)
 
 const NONE: ReadonlyArray<never> = /* @__PURE__ */ freeze([])
 
 /** A copy of `items` with `remove` items at `at` taken out and those of `put` in, as `copied` keeps one. */
 export const spliced = <A>(
-  items: ReadonlyArray<A>,
+  items: ArrayLike<A>,
   at: number,
   remove: number,
-  put: ReadonlyArray<A> = NONE,
+  put: ArrayLike<A> = NONE,
 ): Array<A> => splicedOf(items, at, remove, put)

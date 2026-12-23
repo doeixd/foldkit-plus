@@ -104,12 +104,25 @@ const listProto: object = /* @__PURE__ */ (() => {
 })()
 
 /**
+ * A list `scratch` makes: its elements by index, its length, and its iterator.
+ * It has no method of an array, and this type says so: a call of one is an error
+ * of the compiler's, not of the step that meets it. `listOf` gives an array of it.
+ */
+export interface Scratch<A> extends Iterable<A> {
+  length: number
+  [at: number]: A
+}
+
+/**
  * A list MetaKit fills for its own reading, never a copy: its prototype
  * holds no setter (`listProto`), so `add` assigns past its end and no setter
  * a caller puts on `Array.prototype` or `Object.prototype` runs, at a
  * fraction of `put`'s cost. MetaKit reads it by index only.
  */
-export const scratch = <A>(): Array<A> => protoSet([], listProto)
+export const scratch = <A>(): Scratch<A> => protoSet([], listProto)
+
+/** Whether `value`, a list of `scratch`'s or something that is none, is the list. */
+export const isScratch: <A>(value: Scratch<A> | object) => value is Scratch<A> = isArray
 
 const ArrayOf = Array
 const arrayFrom = /* @__PURE__ */ (() => Array.from)() // at load
@@ -166,7 +179,7 @@ export const splicedOf = <A>(
 }
 
 /** `value` after the last element of `out`, a list `scratch` made. */
-export const add = <A>(out: Array<A>, value: A): void => {
+export const add = <A>(out: Scratch<A>, value: A): void => {
   out[out.length] = value
 }
 const WeakSetOf = WeakSet
@@ -253,7 +266,7 @@ export const getter = (proto: object, name: PropertyKey): Function | undefined =
 const dataOf = (step: object, key: PropertyKey): unknown => descriptorOf(step, key)?.value
 
 /** What a built-in iterator gives, by its `next` captured at load. */
-export const drained = (iterator: unknown, next: Function): Array<unknown> => {
+export const drained = (iterator: unknown, next: Function): Scratch<unknown> => {
   const out = scratch<unknown>()
   for (;;) {
     const step: unknown = apply(next, iterator, [])
@@ -374,7 +387,8 @@ const mapEntries = /* @__PURE__ */ (() => Map.prototype.entries)() // at load
 const mapNext: Function = /* @__PURE__ */ (() => Object.getPrototypeOf(new Map().entries()).next)() // at load
 
 /** A `Set`'s elements in insertion order, read by functions captured at load. */
-export const setItems = (set: object): Array<unknown> => drained(apply(setValues, set, []), setNext)
+export const setItems = (set: object): Scratch<unknown> =>
+  drained(apply(setValues, set, []), setNext)
 
 /** A `Map`'s entries in insertion order, each `[key, value]`, read by functions captured at load. */
 export const mapItems = (held: object): ReadonlyArray<readonly [unknown, unknown]> =>

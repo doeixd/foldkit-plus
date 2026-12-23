@@ -133,7 +133,7 @@ export const keyedCopyBy = ({ isBuilt, isKeyed, keyedFromRows, rowKey }: ListMod
    */
   const sinceCopy = (
     list: Keyed<unknown>,
-    fresh: ReadonlyArray<readonly [unknown, unknown]>,
+    fresh: ArrayLike<readonly [unknown, unknown]>,
     guide: Nodes,
     copy: Copy<Nodes>,
   ): Stop<Segment> | { readonly list: Keyed<unknown>; readonly deep: boolean } | undefined => {

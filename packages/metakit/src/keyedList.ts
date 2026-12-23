@@ -64,8 +64,8 @@ import {
   every,
   freeze,
   hasOwn,
-  isArray,
   isInteger,
+  isScratch,
   map,
   marks,
   max,
@@ -383,7 +383,7 @@ export const keyedFromRows = <Row, K extends string, Q = unknown>(
     isRefusal,
   )
   if (isRefusal(keys)) return keys
-  if (!isArray(keys)) return new Refusal(keys)
+  if (!isScratch(keys)) return new Refusal(keys)
   const parts = partsOf(keys, held)
   const made = new Keyed<Row, K, Q>(keyField, parts[0], parts[1], structured, whole)
   if (agrees) keyedByRows.add(made)

@@ -127,7 +127,10 @@ const scalar = (value: unknown, at: string, options: LogicalIngressOptions): unk
 type Read = (value: unknown) => unknown
 
 /** `items` each read: `items` itself where none changed, or the first refusal. */
-const membersOf = (items: ReadonlyArray<unknown>, read: Read): ReadonlyArray<unknown> | Refusal => {
+const membersOf = <Items extends ArrayLike<unknown>>(
+  items: Items,
+  read: Read,
+): Items | ReadonlyArray<unknown> | Refusal => {
   const out: Array<unknown> = []
   let changed = false
   for (let at = 0; at < items.length; at++) {
@@ -140,7 +143,7 @@ const membersOf = (items: ReadonlyArray<unknown>, read: Read): ReadonlyArray<unk
 }
 
 /** The canonical sorted deduplicated list of a set's `items`, each read. */
-const setOf = (items: ReadonlyArray<unknown>, read: Read): unknown => {
+const setOf = (items: ArrayLike<unknown>, read: Read): unknown => {
   const members = membersOf(items, read)
   return isRefusal(members) ? members : canonicalizeSet(members)
 }

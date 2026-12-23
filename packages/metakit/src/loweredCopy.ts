@@ -54,7 +54,7 @@ import {
 import type { PortableCheck } from './valueCheck.js'
 import { copyRead, listRead, onTheWay, type Place } from './readOnce.js'
 
-type Checks = ReadonlyArray<PortableCheck>
+type Checks = ArrayLike<PortableCheck>
 
 const NONE: Checks = []
 
@@ -91,7 +91,7 @@ const partsOf = (check: PortableCheck): Parts => {
 }
 
 /** `checks` with every union replaced by its members, at any depth. */
-export const flat = (checks: ReadonlyArray<PortableCheck | undefined>): Checks => {
+export const flat = (checks: ArrayLike<PortableCheck | undefined>): Checks => {
   const out = scratch<PortableCheck>()
   const visit = (check: PortableCheck | undefined): void => {
     if (check === undefined) return
@@ -103,7 +103,7 @@ export const flat = (checks: ReadonlyArray<PortableCheck | undefined>): Checks =
   return out
 }
 
-const structs = (checks: Checks): ReadonlyArray<StructCheck> => {
+const structs = (checks: Checks): ArrayLike<StructCheck> => {
   const out = scratch<StructCheck>()
   for (let at = 0; at < checks.length; at++) {
     const { struct } = partsOf(checks[at]!)
@@ -113,7 +113,7 @@ const structs = (checks: Checks): ReadonlyArray<StructCheck> => {
 }
 
 /** The plain lists (not keyed) among `checks`, or the keyed ones. */
-const lists = (checks: Checks, keyed: boolean): ReadonlyArray<ListCheck> => {
+const lists = (checks: Checks, keyed: boolean): ArrayLike<ListCheck> => {
   const out = scratch<ListCheck>()
   for (let at = 0; at < checks.length; at++) {
     const { list } = partsOf(checks[at]!)
@@ -303,7 +303,7 @@ const tableCopy = (
  */
 const sinceCopy = (
   table: KeyedTable,
-  fresh: ReadonlyArray<readonly [unknown, unknown]>,
+  fresh: ArrayLike<readonly [unknown, unknown]>,
   reader: TableReader,
   guide: Checks,
   copy: Copy<Checks>,

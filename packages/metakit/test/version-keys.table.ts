@@ -300,6 +300,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'that this copy made a part is kept in a private field of the part and no longer in a map beside it, and a list of one member or a rewrite with nothing to change is no longer built twice: each answer is the same',
       },
+      {
+        version: '17',
+        hash: '546e1b742d3e40a201030c6b6f504f72d26e622bb04ff1c41f321a77bc84108a',
+        unchanged:
+          'no answer changes: a list the platform module makes has a type of its own, and a step that threw on a set whose member is stored in another form now stores it, which no kept answer was made from',
+      },
     ],
   },
   {
@@ -1039,6 +1045,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'that this copy made a part is kept in a private field of the part and no longer in a map beside it, and a list of one member or a rewrite with nothing to change is no longer built twice: each answer is the same',
       },
+      {
+        version: '+prove@13 1',
+        hash: '75e8abafe6877cdd3c9d896ab8d620b5433310fd429f861090af93f29dde7923',
+        unchanged:
+          'no answer changes: a list the platform module makes has a type of its own, and a step that threw on a set whose member is stored in another form now stores it, which no kept answer was made from',
+      },
     ],
   },
   {
@@ -1537,6 +1549,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '8abb17369634567e2f4d6e913812d8577533ff5d3844bf81f09492661a3639a1',
         unchanged:
           'that this copy made a part is kept in a private field of the part and no longer in a map beside it, and a list of one member or a rewrite with nothing to change is no longer built twice: each answer is the same',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@8 metakit/lowered-structured@2 4',
+        hash: '643621773efba99c3a18a949983147bd2bb69b3d14e529b2dae7073d3edde440',
+        unchanged:
+          'no answer changes: a list the platform module makes has a type of its own, and a step that threw on a set whose member is stored in another form now stores it, which no kept answer was made from',
       },
     ],
   },
@@ -2055,6 +2073,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'one renderer writes the pieces (sqlRenderer.ts, sqlColumns.ts), and the text form is a writer of it: every statement of fixtures/sql-statement-text.txt is the same to the byte; the text pass kept its version and moved to sqlTextPipeline.ts, so its 2 is listed apart',
       },
+      {
+        version: '2,2 2 5',
+        hash: 'e4d85402631cf5cfdce8c5cbc52d092548991e0d2f0d9af2dfe8de25ad400f88',
+        unchanged:
+          'no answer changes: a list the platform module makes has a type of its own, and a step that threw on a set whose member is stored in another form now stores it, which no kept answer was made from',
+      },
     ],
   },
   {
@@ -2317,6 +2341,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '1316898d4b068218f432c489d2dcd4dccd0dbac1f3b72e62d51a298e12dfb169',
         unchanged:
           'that this copy made a part is kept in a private field of the part and no longer in a map beside it, and a list of one member or a rewrite with nothing to change is no longer built twice: each answer is the same',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: 'c5ec7044ada6f03a2e10595872248b12081df9fee56e758060641aa11529b3f5',
+        unchanged:
+          'no answer changes: a list the platform module makes has a type of its own, and a step that threw on a set whose member is stored in another form now stores it, which no kept answer was made from',
       },
     ],
   },
@@ -2735,6 +2765,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'a8e0daf79cac84f277497003208c46897710b55fae4052804f63deb6b0b3df14',
         unchanged:
           'that this copy made a part is kept in a private field of the part and no longer in a map beside it, and a list of one member or a rewrite with nothing to change is no longer built twice: each answer is the same',
+      },
+      {
+        version: '2',
+        hash: '0f0e5b12cd18cfe06b5114c24840d735b2fb3ca1fda1225cea877c368406f5a9',
+        unchanged:
+          'no answer changes: a list the platform module makes has a type of its own, and a step that threw on a set whose member is stored in another form now stores it, which no kept answer was made from',
       },
     ],
   },

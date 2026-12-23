@@ -21,7 +21,7 @@ export default [
   ),
   edit(
     'keyed: allows duplicate keys at decode',
-    'return Array.isArray(keys) ? undefined : keys.detail',
+    'return isScratch(keys) ? undefined : keys.detail',
     'return undefined',
   ),
   {

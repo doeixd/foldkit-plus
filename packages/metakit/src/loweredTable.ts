@@ -71,7 +71,7 @@ export interface TableReader {
   readonly since: (
     table: KeyedTable,
     earlier: KeyedTable,
-  ) => ReadonlyArray<readonly [unknown, unknown]> | undefined
+  ) => ArrayLike<readonly [unknown, unknown]> | undefined
   /** The table of `table`'s kind with the row stored under `key` replaced by `row`, of the same key; undefined where no row is. */
   readonly replace: (table: KeyedTable, key: unknown, row: unknown) => KeyedTable | undefined
   /** The table of `table`'s kind and keys holding `rows`, one in place of each of its rows, of the same keys. */
@@ -108,8 +108,8 @@ export const buildTable = (
 
 /** A node of a table's tree the table module made, read where it keeps its arrays. */
 export type MadeNode =
-  | { readonly leaf: true; readonly rows: ReadonlyArray<unknown> }
-  | { readonly leaf: false; readonly kids: ReadonlyArray<unknown> }
+  | { readonly leaf: true; readonly rows: ArrayLike<unknown> }
+  | { readonly leaf: false; readonly kids: ArrayLike<unknown> }
 
 let madeNodeReader: (node: unknown) => MadeNode | undefined = () => undefined // state: set once by the table module when it makes its first node; before that no made node exists
 

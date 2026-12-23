@@ -209,7 +209,7 @@ export const compareCanonical = (a: unknown, b: unknown): number => compareWithi
  * readers. Of two members that are one (`1` and `1.0` as a `BigDecimal`) the
  * first given stays. Values with no order each stay, in the order given.
  */
-export const canonicalizeSet = <T>(items: ReadonlyArray<T>): ReadonlyArray<T> => {
+export const canonicalizeSet = <T>(items: ArrayLike<T>): ReadonlyArray<T> => {
   const sorted = sort(listOf(items), compareCanonical)
   const out: Array<T> = []
   for (let at = 0; at < sorted.length; at++) {

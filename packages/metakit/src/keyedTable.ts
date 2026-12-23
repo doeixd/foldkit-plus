@@ -202,7 +202,7 @@ export const tableOfRows = (
 }
 
 /** The parts of a table holding `rows` in order, whose `keys` (one per row) are distinct. */
-export const partsOf = (keys: ReadonlyArray<unknown>, rows: ReadonlyArray<unknown>): Parts =>
+export const partsOf = (keys: ArrayLike<unknown>, rows: ArrayLike<unknown>): Parts =>
   made(undefined, indexed(keys), bulk(keys, rows))
 
 /** The order key of the row whose key is `key`, or undefined where no row holds it. */
@@ -293,7 +293,7 @@ const heldInOrder = (table: KeyedTable, keyOf: (row: unknown) => unknown): boole
 export const rowsNotIn = (
   table: KeyedTable,
   earlier: KeyedTable,
-): ReadonlyArray<readonly [unknown, unknown]> | undefined => {
+): ArrayLike<readonly [unknown, unknown]> | undefined => {
   const fresh = scratch<readonly [unknown, unknown]>()
   const moved = scratch<Change>()
   changes(table.index, earlier.index, moved)

@@ -199,7 +199,7 @@ const fresh = <A extends object>(out: A, state: Copying): A => {
 export const builtinParts = (
   value: object,
   proto: object | null,
-): ReadonlyArray<unknown> | undefined => {
+): ArrayLike<unknown> | undefined => {
   if (proto === null) return undefined
   if (proto === setProto) return setItems(value)
   if (proto === mapProto) return flatten(mapItems(value))
@@ -211,7 +211,7 @@ export const builtinParts = (
   return undefined
 }
 
-const flatten = (entries: ReadonlyArray<readonly [unknown, unknown]>): ReadonlyArray<unknown> => {
+const flatten = (entries: ReadonlyArray<readonly [unknown, unknown]>): ArrayLike<unknown> => {
   const out = scratch<unknown>()
   for (let at = 0; at < entries.length; at++) {
     add(out, entries[at]![0])
@@ -220,7 +220,7 @@ const flatten = (entries: ReadonlyArray<readonly [unknown, unknown]>): ReadonlyA
   return out
 }
 
-const typedItems = (value: object): ReadonlyArray<unknown> => {
+const typedItems = (value: object): ArrayLike<unknown> => {
   const out = scratch<unknown>()
   const length = +(readWith(typedLength, value) as number)
   for (let at = 0; at < length; at++) add(out, descriptorOf(value, at)?.value)

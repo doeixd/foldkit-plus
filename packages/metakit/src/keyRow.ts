@@ -22,6 +22,7 @@ import {
   ownNames,
   put,
   same,
+  type Scratch,
   scratch,
   seen,
   every,
@@ -74,10 +75,10 @@ export const duplicateKey = (
  */
 export const distinctKeys = <R>(
   field: string,
-  rows: ReadonlyArray<unknown>,
+  rows: ArrayLike<unknown>,
   keyOf: (row: unknown) => unknown,
   refused: (key: unknown) => key is R,
-): Array<unknown> | R | ReturnType<typeof duplicateKey> => {
+): Scratch<unknown> | R | ReturnType<typeof duplicateKey> => {
   const keys = scratch<unknown>()
   const found = seen()
   for (let at = 0; at < rows.length; at++) {

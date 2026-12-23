@@ -118,8 +118,8 @@ export default [
     edits: [
       {
         file: '../src/platform.ts',
-        find: 'export const scratch = <A>(): Array<A> => protoSet([], listProto)',
-        replace: 'export const scratch = <A>(): Array<A> => []',
+        find: 'export const scratch = <A>(): Scratch<A> => protoSet([], listProto)',
+        replace: 'export const scratch = <A>(): Scratch<A> => []',
       },
     ],
     tests: cases,

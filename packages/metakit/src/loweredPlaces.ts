@@ -38,10 +38,10 @@ export type Owners = ReadonlyArray<readonly [PortableCheck, ReadonlyArray<string
 
 /** The checks `checks` (no union among them) make of `value`'s part at `segment`: a struct's field, a list's place, a keyed list's row. */
 const checksAt = (
-  checks: ReadonlyArray<PortableCheck>,
+  checks: ArrayLike<PortableCheck>,
   segment: string,
   value: unknown,
-): ReadonlyArray<PortableCheck> => {
+): ArrayLike<PortableCheck> => {
   const out: Array<PortableCheck | undefined> = []
   for (let at = 0; at < checks.length; at++) {
     const check = checks[at]!
@@ -99,9 +99,7 @@ const withTable = (state: unknown, key: string, value: unknown): unknown => {
   return state
 }
 /** The checks of the value an `Option` among `checks` holds; undefined where none of them is an `Option`. */
-const optionHeld = (
-  checks: ReadonlyArray<PortableCheck>,
-): ReadonlyArray<PortableCheck> | undefined => {
+const optionHeld = (checks: ArrayLike<PortableCheck>): ArrayLike<PortableCheck> | undefined => {
   const held = filter(checks, isOption)
   return held.length === 0 ? undefined : flat(map(held, check => check.value))
 }
@@ -127,7 +125,7 @@ export const ownedAt = (
 ): { readonly value: unknown } | undefined => {
   const at = owners[index]![1]
   if (at.length === 0) return { value: state }
-  let checks: ReadonlyArray<PortableCheck> = []
+  let checks: ArrayLike<PortableCheck> = []
   let current = state
   for (let each = 0; each <= at.length; each++) {
     if (each === at.length ? isObject(current) && !trusted(current) : !trusted(current))
@@ -181,7 +179,7 @@ export const putOwned = (
   from = 0,
   owners?: Owners,
   index = 0,
-  checks: ReadonlyArray<PortableCheck> = [],
+  checks: ArrayLike<PortableCheck> = [],
 ): unknown => {
   const maybeOpt =
     owners === undefined ? true : from === 0 ? false : optionHeld(checks) !== undefined

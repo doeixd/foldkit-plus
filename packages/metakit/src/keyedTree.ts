@@ -19,7 +19,7 @@
  */
 import { copied, spliced } from './keyedIndex.js'
 import { type MadeNode, setMadeNodeReader } from './loweredTable.js'
-import { add, filled, freeze, listOf, max, min, scratch, sliced } from './platform.js'
+import { add, filled, freeze, listOf, max, min, type Scratch, scratch, sliced } from './platform.js'
 
 const FANOUT = 32
 
@@ -43,16 +43,16 @@ export interface Inner {
 export type Tree = Leaf | Inner
 
 /** A frozen copy of `items` a caller may read and keep. */
-const shown = <A>(items: ReadonlyArray<A>): ReadonlyArray<A> => freeze(listOf(items))
+const shown = <A>(items: ArrayLike<A>): ReadonlyArray<A> => freeze(listOf(items))
 
 // The classes are made in a call marked pure, so a page that keeps no table keeps none of them;
 // the call hands the lowered check its reading of a made node (`loweredTable.ts`'s `readMadeNode`).
 const nodes = /* @__PURE__ */ (() => {
-  let ordsOf!: (leaf: Leaf) => ReadonlyArray<number>
-  let keysOf!: (leaf: Leaf) => ReadonlyArray<unknown>
-  let rowsOf!: (leaf: Leaf) => ReadonlyArray<unknown>
-  let minsOf!: (inner: Inner) => ReadonlyArray<number>
-  let kidsOf!: (inner: Inner) => ReadonlyArray<Tree>
+  let ordsOf!: (leaf: Leaf) => ArrayLike<number>
+  let keysOf!: (leaf: Leaf) => ArrayLike<unknown>
+  let rowsOf!: (leaf: Leaf) => ArrayLike<unknown>
+  let minsOf!: (inner: Inner) => ArrayLike<number>
+  let kidsOf!: (inner: Inner) => ArrayLike<Tree>
   // The rows, or the kids, of a node made here, as they are kept: read, never written.
   let madeLeaf!: (node: object) => MadeNode | undefined
   let madeInner!: (node: object) => MadeNode | undefined
@@ -67,14 +67,14 @@ const nodes = /* @__PURE__ */ (() => {
   class MadeLeaf implements Leaf {
     readonly leaf = true as const
     readonly size: number
-    readonly #ords: ReadonlyArray<number>
-    readonly #keys: ReadonlyArray<unknown>
-    readonly #rows: ReadonlyArray<unknown>
+    readonly #ords: ArrayLike<number>
+    readonly #keys: ArrayLike<unknown>
+    readonly #rows: ArrayLike<unknown>
     constructor(
       token: symbol,
-      ords: ReadonlyArray<number>,
-      keys: ReadonlyArray<unknown>,
-      rows: ReadonlyArray<unknown>,
+      ords: ArrayLike<number>,
+      keys: ArrayLike<unknown>,
+      rows: ArrayLike<unknown>,
     ) {
       mustBeHere(token)
       this.#ords = ords
@@ -102,15 +102,10 @@ const nodes = /* @__PURE__ */ (() => {
 
   class MadeInner implements Inner {
     readonly leaf = false as const
-    readonly #mins: ReadonlyArray<number>
-    readonly #kids: ReadonlyArray<Tree>
+    readonly #mins: ArrayLike<number>
+    readonly #kids: ArrayLike<Tree>
     readonly size: number
-    constructor(
-      token: symbol,
-      mins: ReadonlyArray<number>,
-      kids: ReadonlyArray<Tree>,
-      size: number,
-    ) {
+    constructor(token: symbol, mins: ArrayLike<number>, kids: ArrayLike<Tree>, size: number) {
       mustBeHere(token)
       this.size = size
       this.#mins = mins
@@ -143,36 +138,33 @@ const nodes = /* @__PURE__ */ (() => {
     rowsOf,
     minsOf,
     kidsOf,
-    leaf: (
-      ords: ReadonlyArray<number>,
-      keys: ReadonlyArray<unknown>,
-      rows: ReadonlyArray<unknown>,
-    ): Leaf => new MadeLeaf(here, ords, keys, rows),
-    inner: (mins: ReadonlyArray<number>, kids: ReadonlyArray<Tree>, size: number): Inner =>
+    leaf: (ords: ArrayLike<number>, keys: ArrayLike<unknown>, rows: ArrayLike<unknown>): Leaf =>
+      new MadeLeaf(here, ords, keys, rows),
+    inner: (mins: ArrayLike<number>, kids: ArrayLike<Tree>, size: number): Inner =>
       new MadeInner(here, mins, kids, size),
   }
 })()
 
-export const ordsOf = (leaf: Leaf): ReadonlyArray<number> => nodes.ordsOf(leaf)
-export const keysOf = (leaf: Leaf): ReadonlyArray<unknown> => nodes.keysOf(leaf)
-export const rowsOf = (leaf: Leaf): ReadonlyArray<unknown> => nodes.rowsOf(leaf)
-export const minsOf = (inner: Inner): ReadonlyArray<number> => nodes.minsOf(inner)
-export const kidsOf = (inner: Inner): ReadonlyArray<Tree> => nodes.kidsOf(inner)
+export const ordsOf = (leaf: Leaf): ArrayLike<number> => nodes.ordsOf(leaf)
+export const keysOf = (leaf: Leaf): ArrayLike<unknown> => nodes.keysOf(leaf)
+export const rowsOf = (leaf: Leaf): ArrayLike<unknown> => nodes.rowsOf(leaf)
+export const minsOf = (inner: Inner): ArrayLike<number> => nodes.minsOf(inner)
+export const kidsOf = (inner: Inner): ArrayLike<Tree> => nodes.kidsOf(inner)
 
 const leafOf = (
-  ords: ReadonlyArray<number>,
-  keys: ReadonlyArray<unknown>,
-  rows: ReadonlyArray<unknown>,
+  ords: ArrayLike<number>,
+  keys: ArrayLike<unknown>,
+  rows: ArrayLike<unknown>,
 ): Leaf => nodes.leaf(ords, keys, rows)
 
 export const EMPTY: Leaf = /* @__PURE__ */ leafOf([], [], [])
 
 export const minOf = (tree: Tree): number => (tree.leaf ? ordsOf(tree)[0]! : minsOf(tree)[0]!)
 
-const innerWith = (mins: ReadonlyArray<number>, kids: ReadonlyArray<Tree>, size: number): Inner =>
+const innerWith = (mins: ArrayLike<number>, kids: ArrayLike<Tree>, size: number): Inner =>
   nodes.inner(mins, kids, size)
 
-const innerOf = (kids: ReadonlyArray<Tree>): Inner => {
+const innerOf = (kids: ArrayLike<Tree>): Inner => {
   let size = 0
   // As long as `kids`, each place then written with its kid's least order key.
   const mins: Array<number> = listOf(kids) as Array<never>
@@ -184,11 +176,10 @@ const innerOf = (kids: ReadonlyArray<Tree>): Inner => {
 }
 
 /** The items of `items` from `from` up to `to`, as a node keeps them. */
-const part = <A>(items: ReadonlyArray<A>, from: number, to: number): Array<A> =>
-  sliced(items, from, to)
+const part = <A>(items: ArrayLike<A>, from: number, to: number): Array<A> => sliced(items, from, to)
 
 /** The child of `mins` an order key falls in. */
-export const childFor = (mins: ReadonlyArray<number>, ord: number): number => {
+export const childFor = (mins: ArrayLike<number>, ord: number): number => {
   let lo = 0
   let hi = mins.length - 1
   while (lo < hi) {
@@ -200,7 +191,7 @@ export const childFor = (mins: ReadonlyArray<number>, ord: number): number => {
 }
 
 /** The first slot of `ords` not below `ord`. */
-export const slotOf = (ords: ReadonlyArray<number>, ord: number): number => {
+export const slotOf = (ords: ArrayLike<number>, ord: number): number => {
   let lo = 0
   let hi = ords.length
   while (lo < hi) {
@@ -216,7 +207,7 @@ export const kidFor = (inner: Inner, ord: number): Tree =>
   kidsOf(inner)[childFor(minsOf(inner), ord)]!
 
 /** The tree of `rows` in order, the i-th at order key i, stored under `given`'s i-th key. */
-export const bulk = (given: ReadonlyArray<unknown>, rowsGiven: ReadonlyArray<unknown>): Tree => {
+export const bulk = (given: ArrayLike<unknown>, rowsGiven: ArrayLike<unknown>): Tree => {
   if (rowsGiven.length === 0) return EMPTY
   let level = scratch<Tree>()
   for (let i = 0; i < rowsGiven.length; i += FANOUT) {
@@ -258,12 +249,7 @@ export const updated = (tree: Tree, ord: number, key: unknown, row: unknown): Tr
 }
 
 /** `tree` with `row` at `ord`: one node, or two where it split. */
-export const inserted = (
-  tree: Tree,
-  ord: number,
-  key: unknown,
-  row: unknown,
-): ReadonlyArray<Tree> => {
+export const inserted = (tree: Tree, ord: number, key: unknown, row: unknown): ArrayLike<Tree> => {
   if (tree.leaf) {
     const at = slotOf(ordsOf(tree), ord)
     const ords = spliced(ordsOf(tree), at, 0, single(ord))
@@ -307,7 +293,7 @@ export const removed = (tree: Tree, ord: number): Tree | undefined => {
 }
 
 /** A root with one child is that child, so the tree is no deeper than it needs to be. */
-export const rooted = (parts: ReadonlyArray<Tree>): Tree => {
+export const rooted = (parts: ArrayLike<Tree>): Tree => {
   let root = parts.length === 1 ? parts[0]! : innerOf(parts)
   while (!root.leaf && kidsOf(root).length === 1) root = kidsOf(root)[0]!
   return root
@@ -335,7 +321,7 @@ export const ordAt = (tree: Tree, index: number): number => {
 }
 
 /** `tree` with the rows from index `from` on (in this subtree) given the order keys `ords`, which keep their order. */
-export const relabelled = (tree: Tree, from: number, ords: ReadonlyArray<number>): Tree => {
+export const relabelled = (tree: Tree, from: number, ords: ArrayLike<number>): Tree => {
   if (tree.leaf) {
     const next = copied(ordsOf(tree))
     for (let i = max(0, from); i < min(tree.size, from + ords.length); i++)
@@ -360,7 +346,7 @@ export const relabelled = (tree: Tree, from: number, ords: ReadonlyArray<number>
 }
 
 /** The rows of `tree` in order, appended to `out`, a list `scratch` made. */
-export const rowsInto = (tree: Tree, out: Array<unknown>): void => {
+export const rowsInto = (tree: Tree, out: Scratch<unknown>): void => {
   if (tree.leaf) {
     const rows = rowsOf(tree)
     for (let at = 0; at < rows.length; at++) add(out, rows[at])

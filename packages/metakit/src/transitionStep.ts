@@ -13,7 +13,7 @@ import { illTyped, isRefusal, type Refusal } from './nodeOps.js'
 import type { Evaluate, Node, OpaqueGives } from './nodeTree.js'
 import { removeAt } from './pathRemove.js'
 import { format, readAt, setAt } from './pathStore.js'
-import { add, append, concat, put, same, scratch } from './platform.js'
+import { add, append, concat, put, same, type Scratch, scratch } from './platform.js'
 import { formatPlace, type Segment } from './storedPath.js'
 import { storedPlace } from './storedPlace.js'
 import { isExpr, notMadeTerm } from './term.js'
@@ -169,7 +169,7 @@ const stages = <State, Input, Emit, Supplied>(
   state: State,
   input: Input,
   supplied: Supplied | undefined,
-  notices: Array<Notice<State, Input, Supplied>> | undefined,
+  notices: Scratch<Notice<State, Input, Supplied>> | undefined,
 ): Result.Result<StepResult<State, Emit>, Refused> => {
   const given = supplied ?? ({} as Supplied)
   // The input and supplied values are read from the copies their checks make, once they are checked.

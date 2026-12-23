@@ -15,7 +15,7 @@ import {
   unordered,
   unportable,
 } from './loweredRefusal.js'
-import { hasOwn, isArray } from './platform.js'
+import { hasOwn, isScratch } from './platform.js'
 import { hasNul, wellFormed } from './portable.js'
 import type { RefusalReason } from './refusalReasons.js'
 
@@ -62,10 +62,10 @@ export const keysOf = (
   field: string,
   rows: ReadonlyArray<unknown>,
   keyOf: (row: unknown) => unknown,
-): ReadonlyArray<unknown> => {
+): ArrayLike<unknown> => {
   const keys = distinctKeys(field, rows, keyOf, isRefusal)
   if (isRefusal(keys)) throw keys
-  if (!isArray(keys)) throw refusalFrom(keys)
+  if (!isScratch(keys)) throw refusalFrom(keys)
   return keys
 }
 

@@ -10,11 +10,11 @@ import type { Copy, Copying } from './stateCopy.js'
 import { unwrap } from './wholeCheckPath.js'
 
 /** The type nodes a place may hold a value of: a union's members, each past any suspension. */
-export type Nodes = ReadonlyArray<SchemaAST.AST>
+export type Nodes = ArrayLike<SchemaAST.AST>
 
 export const NONE: Nodes = []
 
-export const flat = (asts: ReadonlyArray<SchemaAST.AST>): Nodes => {
+export const flat = (asts: ArrayLike<SchemaAST.AST>): Nodes => {
   const out = scratch<SchemaAST.AST>()
   const visit = (ast: SchemaAST.AST): void => {
     const node = unwrap(ast)

@@ -35,6 +35,7 @@ import {
   protoOf,
   put,
   same,
+  type Scratch,
   scratch,
   type Table,
   table,
@@ -114,10 +115,10 @@ const redactedProto: object = protoOf(Redacted.make(0))
 
 /** The type nodes `read` gives of each of `nodes` that gives one. */
 const gathered = <N>(
-  nodes: ReadonlyArray<N>,
+  nodes: ArrayLike<N>,
   read: (node: N) => Option.Option<SchemaAST.AST>,
 ): Nodes => {
-  let out: Array<SchemaAST.AST> | undefined
+  let out: Scratch<SchemaAST.AST> | undefined
   for (let at = 0; at < nodes.length; at++) {
     const found = read(nodes[at]!)
     if (Option.isSome(found)) add((out ??= scratch()), found.value)

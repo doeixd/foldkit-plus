@@ -108,7 +108,7 @@ const gathered = (kind: string, parts: Array<Hint>): Hint =>
     parts.sort((a, b) => (a.text < b.text ? -1 : a.text > b.text ? 1 : 0)),
   )
 
-const hintsOf = <A>(items: ReadonlyArray<A>, of: (item: A) => Hint): Array<Hint> => {
+const hintsOf = <A>(items: ArrayLike<A>, of: (item: A) => Hint): Array<Hint> => {
   const parts: Array<Hint> = []
   // A list of the platform's has none of an array's methods, so that no caller's code runs for it.
   for (let i = 0; i < items.length; i++) parts.push(of(items[i]!))
@@ -192,8 +192,8 @@ const objectHint = (value: object, depth: number, asked: Asked): Hint => {
  * choose how long this takes.
  */
 const paired = <A>(
-  a: ReadonlyArray<A>,
-  b: ReadonlyArray<A>,
+  a: ArrayLike<A>,
+  b: ArrayLike<A>,
   hintFor: (item: A) => Hint,
   alike: (a: A, b: A) => boolean,
   asked: Asked,

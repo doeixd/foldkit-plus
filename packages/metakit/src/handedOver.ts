@@ -50,7 +50,7 @@ const isPlain = (value: object, proto: object | null): boolean =>
   isArray(value) ? proto === arrayProto : proto === objectProto || proto === null
 
 /** What a value holds, in order: two of one prototype hold the same where these are pairwise the same. */
-const partsOf = (value: object, proto: object | null): ReadonlyArray<unknown> => {
+const partsOf = (value: object, proto: object | null): ArrayLike<unknown> => {
   const option = effectOption(value)
   if (option?.read === 'some') return [option.held]
   if (isEffectRedacted(value)) return [Redacted.value(value)]

@@ -25,6 +25,7 @@ import * as Node from '../node.js'
 import * as Path from '../path.js'
 import type { Expr } from '../path.js'
 import { KEYED_ANNOTATION_KEY, schemaOf } from '../pathSchema.js'
+import { isScratch } from '../platform.js'
 import { toNode, wrap, type EnvOfInput, type ExprInput, type ValueOfInput } from './core.js'
 import { isOp } from './eq.js'
 import { findFold } from './folds.js'
@@ -223,7 +224,7 @@ const listOf = <S extends Schema.Top>(
     Schema.makeFilter<ReadonlyArray<S['Type']>>(
       rows => {
         const keys = distinctKeys(key, rows, keyOf, Node.isRefusal)
-        return Array.isArray(keys) ? undefined : keys.detail
+        return isScratch(keys) ? undefined : keys.detail
       },
       {
         representation: { id: KEYED_ANNOTATION_KEY, payload },

@@ -31,7 +31,7 @@ import {
   NothingStood,
   valueBefore,
 } from './placeBefore.js'
-import { hasOwn, isArray, ownKeys, setItems } from './platform.js'
+import { hasOwn, isArray, listOf, ownKeys, setItems } from './platform.js'
 import type { VariantTag } from './transitionShape.js'
 import { isPlainRecord, type WriteHolds } from './writeHoldRun.js'
 
@@ -261,16 +261,16 @@ const applySetPlan = (
 }
 
 /** `items` with each held by `hold`, or the first refusal; `items` itself where none is held as another. */
-const eachHeld = (
-  items: ReadonlyArray<unknown>,
+const eachHeld = <Items extends ArrayLike<unknown>>(
+  items: Items,
   hold: (item: unknown, at: number) => unknown,
-): ReadonlyArray<unknown> | Node.Refusal => {
+): Items | ReadonlyArray<unknown> | Node.Refusal => {
   let next: Array<unknown> | undefined
   for (let at = 0; at < items.length; at++) {
     const kept = positioned(hold(items[at], at))
     if (Node.isRefusal(kept)) return kept
     if (Object.is(kept, items[at])) continue
-    next ??= items.slice()
+    next ??= listOf(items)
     next[at] = kept
   }
   return next ?? items
@@ -308,7 +308,7 @@ export const rowLocal = (plan: HoldPlan): boolean =>
 const changedRows = (
   value: unknown,
   previous: unknown,
-): ReadonlyArray<readonly [unknown, unknown]> | undefined => {
+): ArrayLike<readonly [unknown, unknown]> | undefined => {
   const reader = readerOf(value)
   const earlier = readable(previous)
   return reader === undefined ||
