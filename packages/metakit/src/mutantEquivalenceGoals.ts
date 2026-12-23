@@ -28,6 +28,7 @@ import {
 import type { Accepts, Checks, Keeps, Owner, VariantWrite } from './transitionShape.js'
 import { Check, Rule } from './valueCheck.js'
 import { agreedHoldPlan, type WriteHolds } from './writeHolds.js'
+import { compileHoldPlan } from './writeHoldsOf.js'
 
 const call = (op: Node.Op, ...args: ReadonlyArray<Node.Node>): Node.Node => Node.Call({ op, args })
 const lit = (value: unknown): Node.Node => Node.Lit({ value })
@@ -366,6 +367,30 @@ export const differingWritesStateProblem = (
   }
   return Option.none()
 }
+
+/**
+ * Why differing write lists are not proved where one writes a value that holds an `Option`,
+ * or none when no write does.
+ *
+ * Costs an answer for a write straight into an `Option`, which the solver refuted in each
+ * pair tried without this. No false proof was found without it.
+ *
+ * A value that also holds a keyed list or a set is let through, so that one left as it is
+ * keeps its answer: `recordFits` (`prove/transition.ts`) refuses a field built as an `Option`,
+ * and the lowering refuses a literal that holds one (`literal`, `prove/lowerTerms.ts`), so
+ * `Option.some(null)`, which reads as null as `Option.none()` does, is not taken for it.
+ */
+export const differingWritesOptionProblem = (
+  stateSchema: Schema.Top,
+  writes: ReadonlyArray<{ readonly target: ReadonlyArray<string> }>,
+): Option.Option<string> =>
+  writes.some(w =>
+    Option.exists(compileHoldPlan(stateSchema.ast, w.target), held => !held.hasKeyedOrSet),
+  )
+    ? Option.some(
+        'a write of a value that holds an Option cannot be proved equivalent across differing write lists',
+      )
+    : Option.none()
 
 /** Build `Write` descriptors with `deduplicates: true` on non-distinct writes to `Sets.of` targets. */
 export const toDeduplicatingWrites = (

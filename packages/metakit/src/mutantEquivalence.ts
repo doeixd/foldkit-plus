@@ -37,6 +37,7 @@ import * as Transition from './transition.js'
 import type { EmitSpec } from './transitionShape.js'
 import * as Verdict from './verdict.js'
 import {
+  differingWritesOptionProblem,
   differingWritesStateProblem,
   hasUnclearText,
   sameLitsStrict,
@@ -323,14 +324,11 @@ export const proveTransitionEquivalent = <State, Input, Emit, Supplied>(
             return unknown(`dropped write target "${Path.format(target)}" is an Option`)
           }
         }
-        if (
-          t1.writes.some(w => w.optionHold !== undefined) ||
-          t2.writes.some(w => w.optionHold !== undefined)
-        ) {
-          return unknown(
-            'InsideOption write cannot be proved equivalent across differing write lists',
-          )
-        }
+        const optionProblem = differingWritesOptionProblem(stateSchema, [
+          ...t1.writes,
+          ...t2.writes,
+        ])
+        if (Option.isSome(optionProblem)) return unknown(optionProblem.value)
         const g1 = checkTransitionGaps(stateSchema, t1)
         const g2 = checkTransitionGaps(stateSchema, t2)
         if (g1.gaps.length > 0 || g2.gaps.length > 0) {

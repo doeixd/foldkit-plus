@@ -813,6 +813,130 @@ describe('Rule 24 equivalence proving', () => {
       proveTransitionEquivalent(M1State, m1T1, m1T2, { timeoutMs: 5_000 }),
     )
     expect(Verdict.isTrue(m1Verdict)).toBe(false)
+    // With no case refused the same two are proved equivalent, so it is that case which decides.
+    const m1Whole = (writesA: boolean, otherwise: number) =>
+      Transition.make({
+        state: M1State,
+        input: Schema.Struct({}),
+        when: () => true,
+        apply: ({ state }) => [
+          ...(writesA ? [Transition.set(state.a, state.a)] : []),
+          Transition.set(
+            state.b,
+            Expr.when(state.flag, { then: Expr.lit(1), else: Expr.lit(otherwise) }),
+          ),
+        ],
+      })
+    const m1Same = await Effect.runPromise(
+      proveTransitionEquivalent(M1State, m1Whole(true, 2), m1Whole(false, 2), { timeoutMs: 5_000 }),
+    )
+    expect(Verdict.isTrue(m1Same)).toBe(true)
+    // Where the results differ as well as the lists, the answer is a state that shows it.
+    const m1Other = await Effect.runPromise(
+      proveTransitionEquivalent(M1State, m1Whole(true, 2), m1Whole(false, 3), { timeoutMs: 5_000 }),
+    )
+    expect(m1Other).toMatchObject({
+      _tag: 'False',
+      witness: { _tag: 'Some', value: { 'state.flag': false } },
+    })
+
+    // A none against a held some is never proved the same, at the place written or inside its value.
+    const Held = Schema.Struct({ n: Schema.Option(Schema.Int) })
+    const HeldSet = Schema.Struct({ n: Schema.Option(Schema.Int), tags: Sets.of(Schema.Int) })
+    const HeldRows = Schema.Struct({
+      n: Schema.Option(Schema.Int),
+      rows: Arr.keyed(Schema.Struct({ id: Schema.Int }), each => each.id),
+    })
+    type HeldAt = 'n' | 'inside' | 'withSet' | 'withRows'
+    const HeldState = Schema.Struct({
+      a: Schema.Int,
+      n: Schema.Option(Schema.Int),
+      inside: Held,
+      withSet: HeldSet,
+      withRows: HeldRows,
+    })
+    const heldPair = (at: HeldAt, writesA: boolean, n: number | null) =>
+      Transition.make({
+        state: HeldState,
+        input: Schema.Struct({}),
+        when: () => true,
+        apply: ({ state }) => [
+          ...(writesA ? [Transition.set(state.a, state.a)] : []),
+          {
+            n: () => Transition.set(state.n, n),
+            inside: () => Transition.set(state.inside, Rec.make(Held, { n })),
+            withSet: () =>
+              Transition.set(state.withSet, Rec.make(HeldSet, { n, tags: state.withSet.tags })),
+            withRows: () =>
+              Transition.set(state.withRows, Rec.make(HeldRows, { n, rows: state.withRows.rows })),
+          }[at](),
+        ],
+      })
+    const guarded = 'a write of a value that holds an Option'
+    const builtOption = 'is built as an Option'
+    for (const [at, cause] of [
+      ['n', guarded],
+      ['inside', guarded],
+      ['withSet', builtOption],
+      ['withRows', builtOption],
+    ] as const) {
+      const none = heldPair(at, true, null)
+      const some = heldPair(at, false, 3)
+      expectUnknown(
+        await Effect.runPromise(
+          proveTransitionEquivalent(HeldState, none, some, { timeoutMs: 5_000 }),
+        ),
+        cause,
+      )
+    }
+    // Left as it is, such a value beside a set or a keyed list is the same on both sides.
+    for (const at of ['withSet', 'withRows'] as const) {
+      const kept = (writesA: boolean) =>
+        Transition.make({
+          state: HeldState,
+          input: Schema.Struct({}),
+          when: () => true,
+          apply: ({ state }) => [
+            ...(writesA ? [Transition.set(state.a, state.a)] : []),
+            at === 'withSet'
+              ? Transition.set(state.withSet, state.withSet)
+              : Transition.set(state.withRows, state.withRows),
+          ],
+        })
+      const same = await Effect.runPromise(
+        proveTransitionEquivalent(HeldState, kept(true), kept(false), { timeoutMs: 5_000 }),
+      )
+      expect(Verdict.isTrue(same)).toBe(true)
+    }
+
+    // A none and a some of null read alike and are two states: a literal holding either is refused by name.
+    const NullState = Schema.Struct({
+      held: Schema.Struct({ n: Schema.Option(Schema.NullOr(Schema.Int)) }),
+    })
+    const literalPair = (n: Option.Option<number | null>) =>
+      Transition.make({
+        state: NullState,
+        input: Schema.Struct({}),
+        when: () => true,
+        apply: ({ state }) => [
+          Transition.set(state.held, Expr.fromNode(Node.Lit({ value: { n } }))),
+        ],
+      })
+    const start = { held: { n: Option.some(1) } }
+    expect(Transition.step(literalPair(Option.none()), start, {})).not.toEqual(
+      Transition.step(literalPair(Option.some(null)), start, {}),
+    )
+    expectUnknown(
+      await Effect.runPromise(
+        proveTransitionEquivalent(
+          NullState,
+          literalPair(Option.none()),
+          literalPair(Option.some(null)),
+          { timeoutMs: 5_000 },
+        ),
+      ),
+      'a literal of type object',
+    )
 
     // M2: non-append keyed list write (arr.with on bounded Keyed list) must decline to Unknown
     const KeyedRow = Schema.Struct({ id: Schema.Int })

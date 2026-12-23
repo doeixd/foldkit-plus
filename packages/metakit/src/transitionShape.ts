@@ -125,7 +125,9 @@ export interface TransitionWrite<
    */
   readonly holds?: WriteHolds | undefined
   /**
-   * Pure-`Option` hold plan (when the write holds no keyed list or declared set):
+   * The plan of a write that holds no keyed list or declared set. A place the Schema
+   * declares has one whether or not an `Option` is there, as it also says what a `null`
+   * stores, so that it is present says nothing of an `Option` (`compileHoldPlan` does):
    * kept separate from `holds` so `Compile` only treats `holds` without a keyed
    * `plan` as an unlowerable set/nested-keyed write.
    */

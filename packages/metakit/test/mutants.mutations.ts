@@ -188,6 +188,83 @@ export default [
     tests: ['packages/metakit/test/mutants.test.ts'],
   },
   {
+    name: 'mutantEquivalence: every value that holds an Option, a keyed list or a set is stopped',
+    edits: [
+      {
+        file: '../src/mutantEquivalenceGoals.ts',
+        find: 'Option.exists(compileHoldPlan(stateSchema.ast, w.target), held => !held.hasKeyedOrSet),',
+        replace: 'Option.isSome(compileHoldPlan(stateSchema.ast, w.target)),',
+      },
+    ],
+    tests: ['packages/metakit/test/mutants.test.ts'],
+  },
+  {
+    name: 'prove: a field built as an Option is not refused by name',
+    edits: [
+      {
+        file: '../src/prove/transition.ts',
+        find: 'if (spec?.option === true && !absenceOf(info.ast).isOption) {',
+        replace: 'if (false) {',
+      },
+    ],
+    tests: ['packages/metakit/test/mutants.test.ts'],
+  },
+  {
+    name: 'prove: a literal that is no scalar reads as null',
+    edits: [
+      {
+        file: '../src/prove/lowerTerms.ts',
+        find: '    if (value === null || value === undefined) {',
+        replace: "    if (value === null || value === undefined || typeof value === 'object') {",
+      },
+    ],
+    tests: ['packages/metakit/test/mutants.test.ts'],
+  },
+  {
+    name: 'mutantEquivalence: every write with a plan is taken for one of an Option',
+    edits: [
+      {
+        file: '../src/mutantEquivalenceGoals.ts',
+        find: 'Option.exists(compileHoldPlan(stateSchema.ast, w.target), held => !held.hasKeyedOrSet),',
+        replace: 'w.optionHold !== undefined,',
+      },
+    ],
+    tests: ['packages/metakit/test/mutants.test.ts'],
+  },
+  {
+    name: 'mutantEquivalence: an Option is looked for at the written place alone',
+    edits: [
+      {
+        file: '../src/mutantEquivalenceGoals.ts',
+        find: 'Option.exists(compileHoldPlan(stateSchema.ast, w.target), held => !held.hasKeyedOrSet),',
+        replace: 'w.optionHold?.holdsOption === true,',
+      },
+    ],
+    tests: ['packages/metakit/test/mutants.test.ts'],
+  },
+  {
+    name: 'mutantEquivalence: a write of an Option is let through when writesDiffer',
+    edits: [
+      {
+        file: '../src/mutantEquivalenceGoals.ts',
+        find: 'Option.exists(compileHoldPlan(stateSchema.ast, w.target), held => !held.hasKeyedOrSet),',
+        replace: 'false,',
+      },
+    ],
+    tests: ['packages/metakit/test/mutants.test.ts'],
+  },
+  {
+    name: 'mutantEquivalence: writes both sides make are not compared',
+    edits: [
+      {
+        file: '../src/mutantEquivalence.ts',
+        find: 'stepGoals.push(exactEq(v1, v2, isDistinctSet))',
+        replace: '',
+      },
+    ],
+    tests: ['packages/metakit/test/mutants.test.ts'],
+  },
+  {
     name: 'mutantEquivalence: M1 drop Tier 3 refused goals when writesDiffer',
     edits: [
       {
