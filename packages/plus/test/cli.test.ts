@@ -209,4 +209,5 @@ test("the built CLI prints the writes example's report, through the tsx the repo
   expect(printed.stderr).toBe('')
   expect(printed.stdout).toBe(`${/```text\n([\s\S]*?)\n```/.exec(kept)![1]}\n`)
   expect(printed.status).toBe(0)
-})
+  // It starts a second Node and loads a whole example there: about 4 s of the default 5 on CI.
+}, 30_000)
