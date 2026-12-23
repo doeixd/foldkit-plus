@@ -58,7 +58,7 @@ const entries = [
   {
     entry: './vite',
     excludes: [
-      /^(?!(?:vite\.ts|loadableWrite\.ts|loadableStore\.ts|effect|vite|node:fs\/promises|node:path)$)/,
+      /^(?!(?:vite\.ts|loadableWrite\.ts|loadableStore\.ts|packageVersion\.ts|effect|vite|node:fs\/promises|node:path)$)/,
     ],
   },
   // Lowering runs where the build runs: no SQL, solver or law checks.

@@ -27,7 +27,8 @@ import * as Language from '@doeixd/metakit/language'
 import { isTransition, step } from '@doeixd/metakit/transition'
 import { coreOps } from '../src/build.js'
 import { operatorEntry, operatorImport, literal } from '../src/loadableWrite.js'
-import { loadables } from '../src/vite.js'
+import { PACKAGE_VERSION } from '../src/packageVersion.js'
+import { loadables, type LoadableEvent } from '../src/vite.js'
 import { Add, Reset } from './fixtures/loadable/counter.loadable.js'
 import { outsideLowered } from './support/loweredRuntime.js'
 
@@ -120,6 +121,35 @@ describe('a page built with loadables()', { timeout: 180_000 }, () => {
       )
     }
     expect(await page.viaIndex('sha256:00')).toEqual({ _tag: 'None' })
+  })
+
+  it('keeps each module it writes under the release that wrote it', async () => {
+    const root = join(fixtures, 'loadable')
+    const events: Array<LoadableEvent> = []
+    const server = await createServer({
+      ...config(root),
+      plugins: [loadables({ store: false, onWrite: event => events.push(event) })],
+      server: { middlewareMode: true, hmr: false, ws: false, watch: null },
+      appType: 'custom',
+    })
+    servers.push(server)
+    await server.environments.client.pluginContainer.load(
+      `\0metakit-loadable:Add@${join(root, 'counter.loadable.ts').replaceAll('\\', '/')}`,
+    )
+    const { executable } = await Effect.runPromise(Artifact.transitionHashes(Add))
+    const key = await Effect.runPromise(
+      Artifact.evidenceKey({
+        fingerprint: executable,
+        reader: {
+          id: '@doeixd/metakit/vite/loadable',
+          version: `${PACKAGE_VERSION}+loadable@3`,
+        },
+        profile: profile.id,
+      }),
+    )
+    expect(events.flatMap(event => (event.name === 'Add' ? [event.key] : []))).toEqual([
+      Option.getOrThrow(key),
+    ])
   })
 
   it('holds no module of Effect’s Schema, no decoder, no judge and no table of operators', async () => {

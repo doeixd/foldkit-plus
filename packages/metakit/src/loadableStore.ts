@@ -15,6 +15,7 @@ import {
   operatorImport,
   type OperatorImport,
 } from './loadableWrite.js'
+import { PACKAGE_VERSION } from './packageVersion.js'
 
 /** Kind of export written by `loadables()`. */
 export type LoadableKind = 'transition' | 'machine' | 'machineClient' | 'expr' | 'loadable'
@@ -67,8 +68,15 @@ export type Load = (specifier: string) => Promise<Record<string, unknown>>
 
 const EVIDENCE_KEY_RE = /^ev:sha256:([0-9a-f]{64})$/
 const MAX_ENTRY_BYTES = 16 * 1024 * 1024
-// @2: a written definition carries its writes' `absence` and its kept checks.
-const LOADABLE_WRITER_VERSION = 'metakit/vite-loadable@2'
+/**
+ * Who writes a definition's module, in the key it is kept under. The release is part of it: the
+ * module holds an encoded bundle and names the entry of each operator, and a release may move
+ * either while the definition's hash stands still.
+ */
+const LOADABLE_WRITER = {
+  id: '@doeixd/metakit/vite/loadable',
+  version: `${PACKAGE_VERSION}+loadable@3`,
+} as const
 const deferredCompileKey = '@doeixd/metakit/DeferredCompile'
 const deferredCompileId: unique symbol = Symbol.for(deferredCompileKey)
 
@@ -404,7 +412,7 @@ export const writeDefinitions = async (params: {
           const key = Option.getOrThrow(
             yield* Artifact.evidenceKey({
               fingerprint: executable,
-              reader: { id: '@doeixd/metakit/vite/loadable', version: LOADABLE_WRITER_VERSION },
+              reader: LOADABLE_WRITER,
               profile: Language.safeIntK3.id,
             }),
           )

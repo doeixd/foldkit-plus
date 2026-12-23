@@ -49,6 +49,17 @@ export default [
     tests,
   },
   {
+    name: 'a release moves and the version its readers hold does not',
+    edits: [
+      {
+        file: '../src/packageVersion.ts',
+        find: "export const PACKAGE_VERSION = '0.1.0'",
+        replace: "export const PACKAGE_VERSION = '0.0.9'",
+      },
+    ],
+    tests,
+  },
+  {
     name: "the solver's lowering pass moves without a record",
     edits: [
       {

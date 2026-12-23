@@ -4,11 +4,12 @@
  * `version-keys.table.ts`; the mechanism is `support/versionKeys.ts`.
  */
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { EVALUATION_VERSION } from '../src/evaluationVersion.js'
+import { PACKAGE_VERSION } from '../src/packageVersion.js'
 import { PROVER } from '../src/prove/evidence.js'
 import { z3LowerPass } from '../src/prove/lowerTypes.js'
 import { versionKeys, notKeys } from './version-keys.table.js'
@@ -80,6 +81,29 @@ describe('the table holds every version written in src', () => {
     expect(PROVER.version.endsWith(siteValue('prove/evidence.ts#+prove@'))).toBe(true)
     expect(String(z3LowerPass.version)).toBe(siteValue('prove/lowerTypes.ts#version-literal'))
     expect(prover.sites).toHaveLength(2)
+  })
+
+  it('begins each reader version with the release, and the release is the package`s', () => {
+    const readIn = (file: string, text: string) =>
+      [...codeOf(text).matchAll(/(.{0,18})(\+[a-z0-9-]+@)\d+/g)].map(([, before, name]) => ({
+        site: `${file}#${name}`,
+        released: before!.endsWith('${PACKAGE_VERSION}'),
+      }))
+    const read = sourceFiles().flatMap(file => readIn(file, readSource(file)))
+    expect(read.map(({ site }) => site)).toEqual(
+      expect.arrayContaining(
+        versionKeys.flatMap(key => key.sites.filter(site => site.includes('#+'))),
+      ),
+    )
+    expect(read.filter(({ released }) => !released)).toEqual([])
+    // A version written without the release is one this finds.
+    expect(readIn('a.ts', "version: 'metakit+loadable@3'")).toEqual([
+      { site: 'a.ts#+loadable@', released: false },
+    ])
+    const manifest: unknown = JSON.parse(
+      readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+    )
+    expect(manifest).toMatchObject({ version: PACKAGE_VERSION })
   })
 
   it('reads the evaluator`s version from the one site it is written in', () => {

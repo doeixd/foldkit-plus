@@ -9,6 +9,17 @@ const writer = '../src/loadableWrite.ts'
 
 export default [
   {
+    name: 'a written module is kept under another reader than the release that wrote it',
+    edits: [
+      {
+        file: store,
+        find: 'reader: LOADABLE_WRITER,',
+        replace: "reader: { ...LOADABLE_WRITER, version: '3' },",
+      },
+    ],
+    tests,
+  },
+  {
     name: 'a page imports the definitions module as it is, Schemas and all',
     edits: [
       { file: plugin, find: 'if (page && definitionsFile.test(id)) {', replace: 'if (false) {' },

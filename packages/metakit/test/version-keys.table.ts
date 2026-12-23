@@ -1025,8 +1025,15 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
   {
     id: 'loadable',
     keys: 'the evidence of a lowered module the Vite plugin writes',
-    files: ['loadableStore.ts'],
-    sites: ['loadableStore.ts#LOADABLE_WRITER_VERSION', 'loadableStore.ts#metakit/vite-loadable@'],
+    // The text, and the bundle written into it: `loadableStore.ts` alone let the writer change unseen.
+    files: [
+      'loadableStore.ts',
+      'loadableWrite.ts',
+      'bundle.ts',
+      'bundleLoadable.ts',
+      'bundleSlots.ts',
+    ],
+    sites: ['loadableStore.ts#+loadable@'],
     history: [
       {
         version: "'metakit/vite-loadable@1' metakit/vite-loadable@1",
@@ -1035,6 +1042,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: "'metakit/vite-loadable@2' metakit/vite-loadable@2",
         hash: 'ad4729ea7c63f4766ba2ede1b0807b947e8e2bef7eb3f2cee08069d6625c10cb',
+      },
+      {
+        version: '+loadable@3',
+        hash: 'b9a18beec51ab7ec9e742a8ce9158a0e04cf2d7e2827081bd51f1d3d2007f166',
       },
     ],
   },
