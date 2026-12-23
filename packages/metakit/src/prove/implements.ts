@@ -13,14 +13,13 @@
 import { Effect, Match, Option, Result, type Schema } from 'effect'
 import type { Slice } from '../abstract/check.js'
 import { checkImplies } from '../abstract/readers.js'
-import { canonical } from '../hash.js'
 import * as Node from '../node.js'
 import { andOp } from '../ops/bool.js'
 import { wrap } from '../ops/core.js'
 import * as Front from '../passes/front.js'
 import type { ProveOptions } from '../prove.js'
-import { interfaceOfAst } from '../schemaInterface.js'
 import { rebuilt } from '../schemaRebuild.js'
+import { areSame } from '../schemaSame.js'
 import * as Transition from '../transition.js'
 import type { TransitionContract } from '../transitionContract.js'
 import { withProofView } from '../transitionPreserve.js'
@@ -89,15 +88,6 @@ const prefixWitness = (
   Object.fromEntries(
     Object.entries(witness).map(([k, v]) => [k === '' ? prefix : `${prefix}.${k}`, v] as const),
   )
-
-const sameInterface = (a: Schema.Top, b: Schema.Top, role: string): Effect.Effect<boolean> =>
-  Effect.gen(function* () {
-    const ia = yield* interfaceOfAst(a.ast, role)
-    const ib = yield* interfaceOfAst(b.ast, role)
-    const ca = canonical(ia)
-    const cb = canonical(ib)
-    return Result.isSuccess(ca) && Result.isSuccess(cb) && ca.success === cb.success
-  }).pipe(Effect.catch(() => Effect.succeed(false)))
 
 const isGuardOrInputRefusal = (why: Transition.Refused['why']): boolean =>
   Match.value(why).pipe(
@@ -182,8 +172,7 @@ export const proveImplements = <State, Input, Emit, Supplied, EmitDeclared exten
       contravariant: boolean,
     ): Effect.Effect<Result.Result<{ readonly matched: boolean }, Proof>, SolverUnavailableError> =>
       Effect.gen(function* () {
-        if (cSchema.ast === tSchema.ast) return Result.succeed({ matched: true })
-        if (yield* sameInterface(cSchema, tSchema, role)) return Result.succeed({ matched: true })
+        if (areSame(cSchema.ast, tSchema.ast)) return Result.succeed({ matched: true })
         const left = leftMs()
         if (left <= 0) return Result.fail(budgetExhausted())
         const dir = yield* schemaDirection(cSchema, tSchema, optsFor(left))

@@ -5,11 +5,10 @@
 import { Effect, Option, type Schema } from 'effect'
 import { wrap } from '../build.js'
 import type * as Expr from '../expr.js'
-import { canonical } from '../hash.js'
 import * as Node from '../node.js'
 import { andOp } from '../ops/bool.js'
 import { isTypedRelation } from '../relationHash.js'
-import { interfaceOfAst } from '../schemaInterface.js'
+import { areSame, bothSame } from '../schemaSame.js'
 import type { DeclarationId, DefinitionEntry, DefinitionKind } from '../toolingDefinitions.js'
 import * as Verdict from '../verdict.js'
 import type { EntryDirection } from './diffDirection.js'
@@ -95,29 +94,6 @@ const conjoinClauses = (clauses: ReadonlyArray<{ readonly node: Node.Node }>) =>
   return wrap<Record<string, unknown>, boolean | null>(node)
 }
 
-const sameSchemaInterface = (a: Schema.Top, b: Schema.Top): Effect.Effect<boolean> => {
-  if (a.ast === b.ast) return Effect.succeed(true)
-  return Effect.gen(function* () {
-    const aText = yield* interfaceOfAst(a.ast, 'before').pipe(
-      Effect.flatMap(iface => Effect.fromResult(canonical(iface))),
-    )
-    const bText = yield* interfaceOfAst(b.ast, 'after').pipe(
-      Effect.flatMap(iface => Effect.fromResult(canonical(iface))),
-    )
-    return aText === bText
-  }).pipe(Effect.catch(() => Effect.succeed(false)))
-}
-
-const sameOptionalSchema = (
-  a: Option.Option<Schema.Top>,
-  b: Option.Option<Schema.Top>,
-): Effect.Effect<boolean> =>
-  Option.isNone(a) && Option.isNone(b)
-    ? Effect.succeed(true)
-    : Option.isSome(a) && Option.isSome(b)
-      ? sameSchemaInterface(a.value, b.value)
-      : Effect.succeed(false)
-
 export const diffTransition = (
   id: DeclarationId,
   before: Extract<DefinitionEntry, { readonly _tag: 'Transition' }>['transition'],
@@ -127,7 +103,7 @@ export const diffTransition = (
   Effect.gen(function* () {
     let stateSchema: Schema.Top | undefined
     if (Option.isSome(before.stateSchema) && Option.isSome(after.stateSchema)) {
-      if (!(yield* sameSchemaInterface(before.stateSchema.value, after.stateSchema.value))) {
+      if (!areSame(before.stateSchema.value.ast, after.stateSchema.value.ast)) {
         return unsupportedEntry(id, 'transition', 'state-schema-mismatch')
       }
       stateSchema = before.stateSchema.value
@@ -137,10 +113,10 @@ export const diffTransition = (
     } else {
       return unsupportedEntry(id, 'transition', 'state-schema-mismatch')
     }
-    if (!(yield* sameOptionalSchema(before.inputSchema, after.inputSchema))) {
+    if (!bothSame(before.inputSchema, after.inputSchema)) {
       return unsupportedEntry(id, 'transition', 'input-schema-mismatch')
     }
-    if (!(yield* sameOptionalSchema(before.suppliedSchema, after.suppliedSchema))) {
+    if (!bothSame(before.suppliedSchema, after.suppliedSchema)) {
       return unsupportedEntry(id, 'transition', 'supplied-schema-mismatch')
     }
     const shape: Record<string, Schema.Top> = { state: stateSchema }
@@ -169,13 +145,13 @@ export const diffTransitionContract = (
   budget: DirectionBudget,
 ): Effect.Effect<EntryDirection, SolverUnavailableError> =>
   Effect.gen(function* () {
-    if (!(yield* sameSchemaInterface(before.stateSchema, after.stateSchema))) {
+    if (!areSame(before.stateSchema.ast, after.stateSchema.ast)) {
       return unsupportedEntry(id, 'transition-spec', 'state-schema-mismatch')
     }
-    if (!(yield* sameSchemaInterface(before.inputSchema, after.inputSchema))) {
+    if (!areSame(before.inputSchema.ast, after.inputSchema.ast)) {
       return unsupportedEntry(id, 'transition-spec', 'input-schema-mismatch')
     }
-    if (!(yield* sameSchemaInterface(before.suppliedSchema, after.suppliedSchema))) {
+    if (!areSame(before.suppliedSchema.ast, after.suppliedSchema.ast)) {
       return unsupportedEntry(id, 'transition-spec', 'supplied-schema-mismatch')
     }
     const shape: Record<string, Schema.Top> = {
@@ -212,7 +188,7 @@ export const diffFn = (
       return unsupportedEntry(id, 'fn', 'params-schema-mismatch')
     }
     for (const key of beforeKeys) {
-      if (!(yield* sameSchemaInterface(before.params[key]!, after.params[key]!))) {
+      if (!areSame(before.params[key]!.ast, after.params[key]!.ast)) {
         return unsupportedEntry(id, 'fn', 'params-schema-mismatch')
       }
     }
@@ -226,7 +202,7 @@ export const diffFn = (
       if (
         Option.isSome(before.returnSchema) &&
         Option.isSome(after.returnSchema) &&
-        (yield* sameSchemaInterface(before.returnSchema.value, after.returnSchema.value))
+        areSame(before.returnSchema.value.ast, after.returnSchema.value.ast)
       ) {
         details['ensures'] = yield* budget.direction(
           { ...before.params, result: before.returnSchema.value },
@@ -248,7 +224,7 @@ export const diffMachine = (
 ): Effect.Effect<EntryDirection, SolverUnavailableError> =>
   Effect.gen(function* () {
     const stateDir = yield* budget.schemaDirection(before.stateSchema, after.stateSchema)
-    const sameState = yield* sameSchemaInterface(before.stateSchema, after.stateSchema)
+    const sameState = areSame(before.stateSchema.ast, after.stateSchema.ast)
     const details: Record<string, ChangeDirection> = { state: stateDir }
     const sharedTags = Object.keys(before.transitions)
       .filter(tag => Object.hasOwn(after.transitions, tag))
@@ -258,8 +234,8 @@ export const diffMachine = (
       const aArm = after.transitions[tag]!
       if (
         !sameState ||
-        !(yield* sameOptionalSchema(bArm.inputSchema, aArm.inputSchema)) ||
-        !(yield* sameOptionalSchema(bArm.suppliedSchema, aArm.suppliedSchema))
+        !bothSame(bArm.inputSchema, aArm.inputSchema) ||
+        !bothSame(bArm.suppliedSchema, aArm.suppliedSchema)
       ) {
         details[`arm:${tag}`] = unknownDirection('arm-schema-mismatch')
         continue
@@ -283,10 +259,10 @@ export const diffMigration = (
   budget: DirectionBudget,
 ): Effect.Effect<EntryDirection, SolverUnavailableError> =>
   Effect.gen(function* () {
-    if (!(yield* sameSchemaInterface(before.fromSchema, after.fromSchema))) {
+    if (!areSame(before.fromSchema.ast, after.fromSchema.ast)) {
       return unsupportedEntry(id, 'migration', 'from-schema-mismatch')
     }
-    if (!(yield* sameOptionalSchema(before.suppliedSchema, after.suppliedSchema))) {
+    if (!bothSame(before.suppliedSchema, after.suppliedSchema)) {
       return unsupportedEntry(id, 'migration', 'supplied-schema-mismatch')
     }
     const shape: Record<string, Schema.Top> = { from: before.fromSchema }
@@ -298,7 +274,7 @@ export const diffMigration = (
     )
     const details: Record<string, ChangeDirection> = { when: whenDir }
     if (Option.isSome(before.ensures) && Option.isSome(after.ensures)) {
-      details['ensures'] = (yield* sameSchemaInterface(before.toSchema, after.toSchema))
+      details['ensures'] = areSame(before.toSchema.ast, after.toSchema.ast)
         ? yield* budget.direction(
             { ...shape, to: before.toSchema },
             wrap<Record<string, unknown>, boolean | null>(before.ensures.value.node),
@@ -316,17 +292,17 @@ export const diffPolicy = (
   budget: DirectionBudget,
 ): Effect.Effect<EntryDirection, SolverUnavailableError> =>
   Effect.gen(function* () {
-    if (!(yield* sameSchemaInterface(before.rowSchema, after.rowSchema))) {
+    if (!areSame(before.rowSchema.ast, after.rowSchema.ast)) {
       return unsupportedEntry(id, 'policy', 'row-schema-mismatch')
     }
-    if (!(yield* sameSchemaInterface(before.principalSchema, after.principalSchema))) {
+    if (!areSame(before.principalSchema.ast, after.principalSchema.ast)) {
       return unsupportedEntry(id, 'policy', 'principal-schema-mismatch')
     }
     if (
-      !(yield* sameOptionalSchema(
+      !bothSame(
         Option.fromUndefinedOr(before.inputSchema),
         Option.fromUndefinedOr(after.inputSchema),
-      ))
+      )
     ) {
       return unsupportedEntry(id, 'policy', 'input-schema-mismatch')
     }

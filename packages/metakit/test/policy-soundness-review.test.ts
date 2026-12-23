@@ -236,7 +236,7 @@ describe('H3: Policy.compose refuses incompatible checks and Declaration payload
     expect(() => Policy.compose(polA, polC)).not.toThrow()
   })
 
-  it('refuses distinct Declaration payloads (Option, OptionFromNullOr, Redacted, Sets.of, Arr.keyed)', () => {
+  it('refuses distinct Declaration payloads (Option, Redacted, Sets.of, Arr.keyed)', () => {
     const mk = <S extends Schema.Top>(row: S, ruleName: string) =>
       Policy.make({
         row,
@@ -252,13 +252,14 @@ describe('H3: Policy.compose refuses incompatible checks and Declaration payload
       ),
     ).toThrow('incompatible row schemas')
 
-    // Option(Int) vs OptionFromNullOr(Int)
+    // Option(Int) vs OptionFromNullOr(Int): one value, stored in two ways. A rule reads the value,
+    // and `schema-same.test.ts` holds that it lowers to one text over either.
     expect(() =>
       Policy.compose(
         mk(Schema.Struct({ x: Schema.Option(Schema.Int) }), 'A'),
         mk(Schema.Struct({ x: Schema.OptionFromNullOr(Schema.Int) }), 'B'),
       ),
-    ).toThrow('incompatible row schemas')
+    ).not.toThrow()
 
     // Option(Int) vs Redacted(Int)
     expect(() =>

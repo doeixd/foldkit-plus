@@ -11,10 +11,10 @@ import * as Path from './path.js'
 import type { Expr as ExprType } from './path.js'
 import { projectedRead } from './parsedReads.js'
 import { formOf, readerAst } from './pathSchema.js'
+import { REFINEMENT_ANNOTATION_KEY } from './pathSchemaLists.js'
 import { CheckMeaning, readCheck } from './schemaChecks.js'
 
-/** Annotation key under which `Expr.refine` stores its `Node` on a `SchemaAST.Filter`. */
-export const REFINEMENT_ANNOTATION_KEY = 'metakit/expr' as const
+export { REFINEMENT_ANNOTATION_KEY }
 
 /** One rule `Expr.rulesOf` reads off a Schema. */
 export interface Refinement<A> {

@@ -52,23 +52,23 @@ export default [
     tests,
   },
   {
-    name: 'H3: sameAst skips check content comparison',
+    name: 'H3: sameValues skips check content comparison',
     edits: [
       {
-        file: '../src/policyCompose.ts',
-        find: '  if (!sameChecks(a.checks, b.checks, seen)) return false',
-        replace: '  if ((a.checks?.length ?? 0) !== (b.checks?.length ?? 0)) return false',
+        file: '../src/checkSame.ts',
+        find: '    ? each(mine, (check, i) => checkWithin(check, theirs[i]!, alike, at, held))',
+        replace: '    ? Same',
       },
     ],
     tests,
   },
   {
-    name: 'H3: sameAst skips Declaration typeParameters comparison',
+    name: 'H3: sameValues skips Declaration typeParameters comparison',
     edits: [
       {
-        file: '../src/policyCompose.ts',
-        find: '    if (!a.typeParameters.every((t, i) => sameAst(t, b.typeParameters[i]!, seen))) return false',
-        replace: '    if (a.typeParameters.length < 0) return false',
+        file: '../src/schemaSame.ts',
+        find: '      ? each(a.typeParameters, (type, i) => within(type, b.typeParameters[i]!, at, on))',
+        replace: '      ? Same',
       },
     ],
     tests,

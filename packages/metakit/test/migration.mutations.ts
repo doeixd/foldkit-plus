@@ -65,8 +65,8 @@ export default [
     edits: [
       {
         file: '../src/migrationAst.ts',
-        find: `        if (!sameAst(existing, prop.type)) {\n          throw new Error(\n            \`[metakit] \${who}: overlapping supplied key "\${prop.name}" has incompatible Schemas\`,\n          )\n        }`,
-        replace: `        void existing`,
+        find: `        const problem = whyNotSame(existing, prop.type)`,
+        replace: `        const problem = whyNotSame(existing, existing)`,
       },
     ],
     tests,

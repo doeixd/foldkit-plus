@@ -5,7 +5,6 @@
 import { Option, Result, type Schema } from 'effect'
 import { afterWrites, isDistinctSetExpr, isRecordWrite, type Write } from './abstract/readers.js'
 import * as Expr from './expr.js'
-import { sameAst } from './migrationAst.js'
 import * as Node from './node.js'
 import { keyDeclarationOfAst } from './ops/arrKeyed.js'
 import { countOp } from './ops/arrOps.js'
@@ -25,6 +24,7 @@ import {
   writtenFits,
   type Shape,
 } from './prove/readers.js'
+import { areSame, bothSame } from './schemaSame.js'
 import type { Accepts, Checks, Keeps, Owner, VariantWrite } from './transitionShape.js'
 import { Check, Rule } from './valueCheck.js'
 import { agreedHoldPlan, type WriteHolds } from './writeHolds.js'
@@ -116,12 +116,6 @@ export const sameLitsStrict = (a: Node.Node, b: Node.Node): boolean =>
         ba.every((n, i) => sameLitsStrict(n, bb[i]!))
       )
     },
-  })
-
-const sameSchemaOpt = (a: Option.Option<Schema.Top>, b: Option.Option<Schema.Top>): boolean =>
-  Option.match(a, {
-    onNone: () => Option.isNone(b),
-    onSome: sa => Option.isSome(b) && sameAst(sa.ast, b.value.ast),
   })
 
 const sameRule = (a: Rule, b: Rule): boolean =>
@@ -287,9 +281,9 @@ export const sameTransitionSchemas = (
   t2: TransitionObligations,
 ): boolean => {
   if (
-    !sameSchemaOpt(t1.stateSchema, t2.stateSchema) ||
-    !sameSchemaOpt(t1.inputSchema, t2.inputSchema) ||
-    !sameSchemaOpt(t1.suppliedSchema, t2.suppliedSchema) ||
+    !bothSame(t1.stateSchema, t2.stateSchema) ||
+    !bothSame(t1.inputSchema, t2.inputSchema) ||
+    !bothSame(t1.suppliedSchema, t2.suppliedSchema) ||
     !sameChecks(t1.accepts.input, t2.accepts.input) ||
     !sameChecks(t1.accepts.supplied, t2.accepts.supplied) ||
     Option.isSome(t1.keeps.input) !== Option.isSome(t2.keeps.input) ||
@@ -301,7 +295,7 @@ export const sameTransitionSchemas = (
     !t1.carried.every(
       (oa, i) =>
         Path.format(oa.at) === Path.format(t2.carried[i]!.at) &&
-        sameAst(oa.schema.ast, t2.carried[i]!.schema.ast),
+        areSame(oa.schema.ast, t2.carried[i]!.schema.ast),
     )
   ) {
     return false
@@ -352,7 +346,7 @@ export const differingWritesStateProblem = (
   stateSchema: Schema.Top,
   t1: Pick<TransitionObligations, 'stateSchema' | 'keeps'>,
 ): Option.Option<string> => {
-  if (Option.isSome(t1.stateSchema) && !sameAst(t1.stateSchema.value.ast, stateSchema.ast)) {
+  if (Option.isSome(t1.stateSchema) && !areSame(t1.stateSchema.value.ast, stateSchema.ast)) {
     return Option.some(
       'transition state Schema differs from the external state Schema across differing write lists',
     )

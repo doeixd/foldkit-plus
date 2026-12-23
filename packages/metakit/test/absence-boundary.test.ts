@@ -285,10 +285,10 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
       'a literal member that tells union variants apart must be a required key',
     ),
   },
-  'policyCompose.ts': {
+  'schemaSame.ts': {
     'SchemaAST.isOptional': keyOmitted(
       2,
-      'compares optionality of struct property signatures when verifying Policy.compose schema equality',
+      'compares whether a field or an element of two Schemas may be left out (`sameValues`)',
     ),
   },
   'prove/fn.ts': {
@@ -567,14 +567,14 @@ const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
       "keeps the members of a field's union that hold a value",
     ),
   },
-  'policyCompose.ts': {
+  'schemaSame.ts': {
     'SchemaAST.isNull': nullNode(
       1,
-      'compares null AST leaves for structural equality in Policy.compose',
+      'names a null leaf among the nodes their tag says whole, when two Schemas are compared',
     ),
     'SchemaAST.isUndefined': undefinedNode(
       1,
-      'compares undefined AST leaves for structural equality in Policy.compose',
+      'names an undefined leaf among the nodes their tag says whole, when two Schemas are compared',
     ),
   },
   'ops/traits.ts': {

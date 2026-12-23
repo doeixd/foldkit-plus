@@ -15,7 +15,6 @@ import {
   makeMayBeNull,
   patchPreservesElement,
   recordCallFits,
-  sameInterface,
   withReads,
 } from './artifactResultChecks.js'
 import * as Node from './node.js'
@@ -25,8 +24,7 @@ import { keyedListOf } from './pathSchema.js'
 import { membersDroppingChecks } from './absenceShape.js'
 import { unwrapSuspend } from './schemaAdmits.js'
 import { joinBranches, unionAst } from './schemaJoin.js'
-
-export { sameInterface }
+import { areSamePresent } from './schemaSame.js'
 
 /** Both or either undecided: `undefined` where neither side decides. */
 const some = (answers: ReadonlyArray<boolean | undefined>): boolean | undefined =>
@@ -157,7 +155,7 @@ const makeProof = (readOf: (path: Node.PathNode) => Option.Option<SchemaAST.AST>
     if (membersDroppingChecks(sourceReader).length === 0) {
       return targetAdmitsNull(into, allowNull)
     }
-    if (source === reader || sameInterface(sourceReader, reader)) return true
+    if (source === reader || areSamePresent(sourceReader, reader)) return true
     if (hasOuterWrapperCheck(into)) return false
     return astFitsTarget(source, reader, value => valueFits(value, reader) === true)
   }

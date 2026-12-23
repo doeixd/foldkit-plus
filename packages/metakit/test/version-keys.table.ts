@@ -288,6 +288,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a table of implementations and a rewrite policy are read only where MetaKit made them, and refused otherwise; a made one answers as before',
       },
+      {
+        version: '17',
+        hash: 'ab1805a6c98490f3dc46dcb530f2c7ee3df02250f5fb85c56d84a5e4db756e5a',
+        unchanged:
+          'the annotation key of a rule is defined in `pathSchemaLists.ts` and read from there; its text is the same',
+      },
     ],
   },
   {
@@ -1005,6 +1011,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           "a recorded set or map is written in the order of its members' own texts; what was recorded in another order is still read, verified and appended to",
       },
+      {
+        version: '+prove@13 1',
+        hash: 'a91027496f33f89a0036a47257b2a60c419cbaa4f987b191f797bbb8f5ad7ddd',
+      },
     ],
   },
   {
@@ -1091,6 +1101,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'c3a02a369d1ebc627f9caff6e5ac988cab14d1358d9fada13ceae471f2852ff3',
         unchanged:
           'the options are read once and a table or a policy MetaKit did not make is Unknown; under made ones two transitions are compared as before',
+      },
+      {
+        version: '+pairs@7',
+        hash: '1170df8035b2bdd932598f6efa921da995942800f52ddbd4d7039cf59b0e483a',
       },
     ],
   },
@@ -1982,6 +1996,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '6a71a95b975544a59d29e7be0203c047f9c6df984084046c697d9c8d9ed820af',
         unchanged:
           'a table of implementations and a rewrite policy are read only where MetaKit made them; under a made one a pass gives the same term',
+      },
+      {
+        version: '2,2,2 5',
+        hash: '14d69da1454025121ea92e252d182aaabe6d79dd96ac7cc694c7ce0a6055cdde',
+        unchanged:
+          'whether two Schemas admit the same values has one answer (`schemaSame.ts`), asked by the readers of artifacts and of transitions this code reaches; no SQL pass takes one Schema for another, so no lowering changes; the annotation key of a rule is defined in `pathSchemaLists.ts` and read from there; its text is the same',
       },
     ],
   },

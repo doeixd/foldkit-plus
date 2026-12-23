@@ -84,6 +84,9 @@ export const keyedListOf = (
   return Option.some({ field, list: listWithChecks(ast, list), selected: structured !== undefined })
 }
 
+/** The annotation key under which `Expr.refine` stores its `Node` on a `SchemaAST.Filter`. */
+export const REFINEMENT_ANNOTATION_KEY = 'metakit/expr' as const
+
 /** The annotation key of a set declared with `Sets.of`. */
 export const SET_ANNOTATION_KEY = 'metakit/set' as const
 

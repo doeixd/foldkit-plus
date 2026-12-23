@@ -662,6 +662,8 @@ export const roles = {
   'schemaFreeze.ts': 'value',
   // Each identified check of a Schema rebuilt as the check its identity names (row 251).
   'schemaRebuild.ts': 'value',
+  'schemaSame.ts': 'value',
+  'checkSame.ts': 'value',
   // The copy both step checks read a state through (row 240); it imports nothing.
   'stateCopy.ts': 'shared',
   'readOnce.ts': 'reader',

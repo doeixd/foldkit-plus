@@ -10,7 +10,7 @@
 import { Match, Option, Pipeable, Schema, SchemaAST } from 'effect'
 import { isAnswerArm, isInternalArm, type InputOf, type SuppliedOf } from './machineTypes.js'
 import { memberName } from './member.js'
-import { assertClosed, hardenSchema, sameAst } from './migrationAst.js'
+import { assertClosed, hardenSchema } from './migrationAst.js'
 import { carriedPlaces } from './migrationCarried.js'
 import type {
   AnyMachine,
@@ -34,6 +34,7 @@ import {
   collectRedactedPaths,
   isRedactedTarget,
 } from './redactedFlow.js'
+import { areSame, whyNotSame } from './schemaSame.js'
 import type { NoSupplied, Transition, TransitionEnv } from './transitionShape.js'
 import { checkerOf } from './wholeCheck.js'
 import { writePlanOf } from './writeHoldsOf.js'
@@ -205,9 +206,10 @@ const checkSuppliedCompatible = (
       `[metakit] Migration.machine: arm "${fromTag}" -> "${toTag}" requires a supplied transform because the target arm declares supplied values`,
     )
   }
-  if (!sameAst(fromSup.value.ast, toSup.value.ast)) {
+  const problem = whyNotSame(fromSup.value.ast, toSup.value.ast)
+  if (Option.isSome(problem)) {
     throw new Error(
-      `[metakit] Migration.machine: arm "${fromTag}" -> "${toTag}" has incompatible supplied Schemas; provide a supplied transform in Migration.upcast`,
+      `[metakit] Migration.machine: arm "${fromTag}" -> "${toTag}" has incompatible supplied Schemas: ${problem.value}; provide a supplied transform in Migration.upcast`,
     )
   }
 }
@@ -223,7 +225,7 @@ const assertIdentityRedactedPreserved = (
   const redactedPaths = collectRedactedPaths(fromAst, [root])
   if (redactedPaths.length === 0) return
   const toAst = SchemaAST.toType(toSchema.value.ast)
-  if (sameAst(fromAst, toAst)) return
+  if (areSame(fromAst, toAst)) return
   for (const sourcePath of redactedPaths) {
     const targetPath = sourcePath.slice(1)
     if (!isRedactedTarget(toAst, targetPath)) {

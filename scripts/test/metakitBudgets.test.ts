@@ -283,7 +283,8 @@ const ceilings: Record<string, number> = {
   // 45,492 on 2026-12-22, the size measured: a read of a path that holds a set gives its members in the order equality has (`nodeOrder`).
   // 46,054 on 2026-12-23, the size measured: a node is made only by its constructor, which asks what each part is and copies it (`nodeParts`).
   // 562 (1.2%) over the last ceiling, 1,354 (3.0%) over f0ab3a706's.
-  './inspect': 46_054,
+  // 46,059 on 2026-12-23, the size measured: the annotation key of a rule is defined in `pathSchemaLists` and not in `exprRules` (#947). Both are on the page, and its modules and their size together are what they were.
+  './inspect': 46_059,
   // 48,302 bytes measured on 2026-11-29; 50,379 on 2026-11-30 after f206648a1 (the Schema interface in its fingerprint).
   // 51,924 on 2026-12-01 after the W4 A3 commit ("bundles"), with C3's operation hash: the codec's label check (K27).
   // 53,632 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.

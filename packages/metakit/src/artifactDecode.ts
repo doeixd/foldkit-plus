@@ -54,11 +54,12 @@ import {
   kindOfAst,
   resolveRawSegments,
 } from './artifactKinds.js'
-import { elementAstOf, fitsResult, listAstOf, sameInterface } from './artifactResult.js'
+import { elementAstOf, fitsResult, listAstOf } from './artifactResult.js'
 import { canonical, type Hashable } from './hash.js'
 import { optionInner } from './path.js'
 import { keyedListOf, oneOfAsts, setListOf } from './pathSchema.js'
 import { unwrapSuspend } from './schemaAdmits.js'
+import { areSamePresent } from './schemaSame.js'
 import { agreedHoldPlan, attachFieldHold, describeHoldPlan, type HoldPlan } from './writeHolds.js'
 import {
   collectKeyedConstructors,
@@ -722,7 +723,7 @@ const decodeAgainstRoot = <Env, A>(
                 const sourceAst = Option.orElse(source.ast, () => receiverRead(source))
                 if (Option.isSome(sourceAst)) {
                   const byTo = matching.filter(
-                    rel => rel.to !== undefined && sameInterface(sourceAst.value, rel.to.ast),
+                    rel => rel.to !== undefined && areSamePresent(sourceAst.value, rel.to.ast),
                   )
                   if (byTo.length === 1) chosen = byTo[0]
                 }

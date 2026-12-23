@@ -6,7 +6,6 @@
 import { Effect, Match, Option, Result, Schema, SchemaAST } from 'effect'
 import { absenceOf, checkKindOfId, wrap, type CheckKind } from '../build.js'
 import * as Expr from '../expr.js'
-import { sameAst } from '../migrationAst.js'
 import * as Node from '../node.js'
 import { andOp } from '../ops/bool.js'
 import { inOp } from '../ops/eq.js'
@@ -14,6 +13,7 @@ import * as Path from '../path.js'
 import { create, protoOf } from '../platform.js'
 import type { ProveOptions } from '../prove.js'
 import { rebuilt } from '../schemaRebuild.js'
+import { areSame } from '../schemaSame.js'
 import * as Verdict from '../verdict.js'
 import { ChangeDirection, direction } from './direction.js'
 import type { SolverUnavailableError } from './solve.js'
@@ -170,7 +170,7 @@ const buildCarrier = (
   }
 
   if (SchemaAST.isDeclaration(a) || SchemaAST.isDeclaration(b)) {
-    if (!sameAst(a, b) || hasAnyChecks(a) || hasAnyChecks(b)) {
+    if (!areSame(a, b) || hasAnyChecks(a) || hasAnyChecks(b)) {
       return Result.fail(`unmodelled declaration at "${formatPlace(path)}"`)
     }
     return Result.succeed(a)
@@ -183,7 +183,7 @@ const buildCarrier = (
     for (let i = 0; i < a.indexSignatures.length; i++) {
       const sa = a.indexSignatures[i]!
       const sb = b.indexSignatures[i]!
-      if (!sameAst(sa.parameter, sb.parameter) || !sameAst(sa.type, sb.type)) {
+      if (!areSame(sa.parameter, sb.parameter) || !areSame(sa.type, sb.type)) {
         return Result.fail(`index signature mismatch at "${formatPlace(path)}"`)
       }
     }
@@ -216,12 +216,12 @@ const buildCarrier = (
       return Result.fail(`array shape differs at "${formatPlace(path)}"`)
     }
     for (let i = 0; i < a.elements.length; i++) {
-      if (!sameAst(a.elements[i]!, b.elements[i]!)) {
+      if (!areSame(a.elements[i]!, b.elements[i]!)) {
         return Result.fail(`array element differs at "${formatPlace([...path, String(i)])}"`)
       }
     }
     for (let i = 0; i < a.rest.length; i++) {
-      if (!sameAst(a.rest[i]!, b.rest[i]!)) {
+      if (!areSame(a.rest[i]!, b.rest[i]!)) {
         return Result.fail(`array element differs at "${formatPlace([...path, '*'])}"`)
       }
     }

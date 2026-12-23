@@ -1,12 +1,11 @@
 /** Pure Schema AST check/wrapper and record-fit helpers shared by `artifactResult.ts`. */
-import { Effect, Match, Option, SchemaAST } from 'effect'
+import { Match, Option, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
 import * as Node from './node.js'
 import { optionInner, readerAst } from './path.js'
 import { isLengthCheck } from './passes/shapeSchema.js'
 import { membersDroppingChecks, membersOf } from './absenceShape.js'
 import { unwrapSuspend } from './schemaAdmits.js'
-import { interfaceOfAst } from './schemaInterface.js'
 import { isPlainOptionPlan } from './writeHolds.js'
 import { holdCompatible } from './writeHoldsJoin.js'
 import { writePlanOf } from './writeHoldsOf.js'
@@ -55,13 +54,6 @@ export const listMembers = (
     ]
     return preserveLength ? onlyLengthChecks(asked) : asked.length === 0
   })
-}
-
-export const sameInterface = (a: SchemaAST.AST, b: SchemaAST.AST): boolean => {
-  const of = (ast: SchemaAST.AST) =>
-    Effect.runSync(Effect.option(Effect.map(interfaceOfAst(ast), value => JSON.stringify(value))))
-  const left = of(a)
-  return Option.isSome(left) && Option.contains(of(b), left.value)
 }
 
 /** `node` with each path that carries no Schema given the receiver's there, for a proof to read. */

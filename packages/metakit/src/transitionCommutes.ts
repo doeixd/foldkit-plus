@@ -43,6 +43,7 @@ import { cannotRefuse } from './ops/kind.js'
 import { readsOfNode } from './ops/reads.js'
 import * as Path from './path.js'
 import { writeProperties } from './properties.js'
+import { areSame } from './schemaSame.js'
 import { readingNodes, writtenPaths, type Transition } from './transition.js'
 import { checkedWithin, checksAcross, childOf, unwrapped } from './transitionCommutesSchema.js'
 import {
@@ -210,15 +211,6 @@ interface Place {
   readonly passes: (ast: SchemaAST.AST) => boolean
 }
 
-/** Whether two Schemas are one, unchecked `Option`s looked through. */
-const sameSchema = (a: SchemaAST.AST, b: SchemaAST.AST): boolean => {
-  const [x, y] = [SchemaAST.toType(a), SchemaAST.toType(b)]
-  if (x === y) return true
-  if ((x.checks ?? []).length > 0 || (y.checks ?? []).length > 0) return false
-  const [innerX, innerY] = [Path.optionInner(x), Path.optionInner(y)]
-  return Option.isSome(innerX) && Option.isSome(innerY) && sameSchema(innerX.value, innerY.value)
-}
-
 const valuePasses =
   (
     transition: AnyTransition,
@@ -228,7 +220,7 @@ const valuePasses =
   (ast: SchemaAST.AST): boolean =>
     Node.$match(value, {
       Path: path =>
-        Option.exists(fieldSchemaOf(transition, path, element), own => sameSchema(own, ast)),
+        Option.exists(fieldSchemaOf(transition, path, element), own => areSame(own, ast)),
       Lit: ({ value: literal }) =>
         (literal === null || ['string', 'number', 'boolean'].includes(typeof literal)) &&
         Schema.is(Schema.make(ast))(literal),
@@ -278,7 +270,7 @@ const placesOf = (transition: AnyTransition, write: AnyWrite): ReadonlyArray<Pla
     combine: ({ op }) =>
       whole(
         ast =>
-          op.checkResult !== undefined && op.result !== undefined && sameSchema(op.result.ast, ast),
+          op.checkResult !== undefined && op.result !== undefined && areSame(op.result.ast, ast),
       ),
     patch: fields,
     patchWhere: fields,

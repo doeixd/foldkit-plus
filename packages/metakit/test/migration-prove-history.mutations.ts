@@ -46,8 +46,8 @@ export default [
     edits: [
       {
         file: '../src/prove/schemaDirection.ts',
-        find: `    if (!sameAst(a, b) || hasAnyChecks(a) || hasAnyChecks(b)) {\n      return Result.fail(\`unmodelled declaration at "\${formatPlace(path)}"\`)\n    }`,
-        replace: `    if (false && (!sameAst(a, b) || hasAnyChecks(a) || hasAnyChecks(b))) {\n      return Result.fail(\`unmodelled declaration at "\${formatPlace(path)}"\`)\n    }`,
+        find: `    if (!areSame(a, b) || hasAnyChecks(a) || hasAnyChecks(b)) {\n      return Result.fail(\`unmodelled declaration at "\${formatPlace(path)}"\`)\n    }`,
+        replace: `    if (false && (!areSame(a, b) || hasAnyChecks(a) || hasAnyChecks(b))) {\n      return Result.fail(\`unmodelled declaration at "\${formatPlace(path)}"\`)\n    }`,
       },
     ],
     tests,
@@ -57,7 +57,7 @@ export default [
     edits: [
       {
         file: '../src/prove/schemaDirection.ts',
-        find: `    for (let i = 0; i < a.rest.length; i++) {\n      if (!sameAst(a.rest[i]!, b.rest[i]!)) {\n        return Result.fail(\`array element differs at "\${formatPlace([...path, '*'])}"\`)\n      }\n    }`,
+        find: `    for (let i = 0; i < a.rest.length; i++) {\n      if (!areSame(a.rest[i]!, b.rest[i]!)) {\n        return Result.fail(\`array element differs at "\${formatPlace([...path, '*'])}"\`)\n      }\n    }`,
         replace: `    for (let i = 0; i < a.rest.length; i++) {\n      void a.rest[i]\n    }`,
       },
     ],

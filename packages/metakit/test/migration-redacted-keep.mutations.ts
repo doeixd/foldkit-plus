@@ -43,8 +43,8 @@ export default [
     edits: [
       {
         file: '../src/migrationMachine.ts',
-        find: `  if (sameAst(fromAst, toAst)) return`,
-        replace: `  if (false && sameAst(fromAst, toAst)) return`,
+        find: `  if (areSame(fromAst, toAst)) return`,
+        replace: `  if (false && areSame(fromAst, toAst)) return`,
       },
     ],
     tests,

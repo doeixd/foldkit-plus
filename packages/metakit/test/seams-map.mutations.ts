@@ -320,6 +320,12 @@ export default [
         "readonly _tag: 'Unavailable'\n      readonly stage: CheckingStage",
         "readonly _tag: 'Unavailable'\n      readonly stage: 'Input' | 'Supplied' | 'State' | 'Written'",
       ],
+      [
+        'Schemas: a second walk of two of them, in a module that asked the kernel, is caught',
+        'migrationAst.ts',
+        'const projectFieldAst = (',
+        'const sameKind = (a: SchemaAST.AST, b: SchemaAST.AST): boolean =>\n  SchemaAST.isString(a) && SchemaAST.isString(b)\nvoid sameKind\nconst projectFieldAst = (',
+      ],
     ] as const
   ).map(([name, file, find, replace]) => ({
     name,

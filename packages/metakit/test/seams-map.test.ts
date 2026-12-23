@@ -424,6 +424,30 @@ const stepsToKey = (fn: ts.Node): boolean => {
   return byName && signatures
 }
 
+/** Whether `fn` asks one question of `SchemaAST` (`isObjects`, …) of two of its own parameters: two Schemas walked side by side. */
+const walksTwoSchemas = (fn: ts.SignatureDeclaration): boolean => {
+  const parameters = new Set(
+    fn.parameters.flatMap(each => (ts.isIdentifier(each.name) ? [each.name.text] : [])),
+  )
+  if (parameters.size < 2) return false
+  const asked = new Map<string, string>()
+  return some(fn, node => {
+    if (
+      !ts.isCallExpression(node) ||
+      !ts.isPropertyAccessExpression(node.expression) ||
+      node.expression.expression.getText() !== 'SchemaAST' ||
+      !/^is[A-Z]/.test(node.expression.name.text)
+    )
+      return false
+    const [arg] = node.arguments
+    if (arg === undefined || !ts.isIdentifier(arg) || !parameters.has(arg.text)) return false
+    const question = node.expression.name.text
+    const before = asked.get(question)
+    asked.set(question, arg.text)
+    return before !== undefined && before !== arg.text
+  })
+}
+
 /** Whether `node` holds a call of `callee`, as written (`name` or `Namespace.name`). */
 const callsWithin = (node: ts.Node, callee: string): boolean => {
   let found = false
@@ -895,6 +919,14 @@ const detectors: Readonly<Record<string, ReadonlyArray<Detector>>> = {
       finds: source =>
         mentions(source, /indexSignatures/) &&
         some(source, node => isFunction(node) && stepsToKey(node)),
+    },
+  ],
+  'Whether two Schemas admit the same values': [
+    {
+      what: 'a function that asks one `SchemaAST` question of two of its parameters',
+      finds: source =>
+        mentions(source, /SchemaAST\.is/) &&
+        some(source, node => isFunction(node) && walksTwoSchemas(node)),
     },
   ],
 }

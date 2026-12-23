@@ -1,6 +1,5 @@
 import { Option, Result, type Schema, SchemaAST } from 'effect'
 import { absenceOf } from '../absence.js'
-import { sameAst } from '../migrationAst.js'
 import * as Node from '../node.js'
 import { foreignRunBy } from '../nodeReads.js'
 import { evalNode, evaluateWith } from '../ops/eval.js'
@@ -10,6 +9,7 @@ import { EMPTY_FOREIGN, foreignEntry } from '../implementationTable.js'
 import { setListOf } from '../pathSchema.js'
 import { isPlainObject } from '../plain.js'
 import { rebuiltType } from '../schemaRebuild.js'
+import { areSame } from '../schemaSame.js'
 import type { Transition, TransitionEnv } from '../transition.js'
 import { watchingWritten } from '../transitionPreserve.js'
 import { stepWith, Why } from '../transitionStep.js'
@@ -395,7 +395,7 @@ export const observeTransitionStep = <S, I, Emit, Sup>(
       : { kind: 'carried-owner', candidate: invalidOutput.value, why }
   }
   if (valueRefused) return { kind: 'eval-refusal', why }
-  return Option.exists(transition.stateSchema, bound => sameAst(bound.ast, schema.ast))
+  return Option.exists(transition.stateSchema, bound => areSame(bound.ast, schema.ast))
     ? { kind: 'write-hold', why }
     : { kind: 'bound-write-hold', why }
 }
