@@ -1,4 +1,4 @@
-import { Option, Schema } from 'effect'
+import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Abstract } from '../src/abstract.js'
 import { Text } from '../src/domain.js'
@@ -629,6 +629,77 @@ describe('W12 Item 57: Region extraction, order independence, and apartness', ()
       const verdict = Graph.apart(writes, midWindow)
       expect(Verdict.isUnknown(verdict)).toBe(true)
       expect(Graph.disjoint(writes, midWindow)).toBe(false)
+    })
+
+    it('cannot use a private slice as a fact about a row', () => {
+      const Row = Schema.Struct({ seq: Schema.Int, amount: Schema.Int })
+      const Rows = Schema.Struct({ rows: Arr.keyed(Row, each => each.seq) })
+      const patch = Transition.make({
+        state: Rows,
+        input: Schema.Struct({}),
+        apply: ({ state }) => [
+          Transition.patchWhere(
+            state.rows,
+            each => Ord.gt(each.seq, 10),
+            () => ({ amount: 77 }),
+          ),
+        ],
+      })
+      const total = Arr.sum(
+        Path.forSchema(Rows).rows,
+        each => each.amount,
+        each => Ord.gt(each.seq, 15),
+      )
+      const before = Schema.decodeUnknownSync(Rows)({ rows: [{ seq: 20, amount: 1 }] })
+      const after = Result.getOrThrow(Transition.step(patch, before, {})).state
+      expect(Expr.evalResult(total, before)).toEqual(Result.succeed(1))
+      expect(Expr.evalResult(total, after)).toEqual(Result.succeed(77))
+      const base = Abstract.facts({ state: Rows })
+      const facts = base.withSlice?.(
+        ['__key'],
+        Schema.Struct({ seq: Schema.Int.check(Schema.isLessThan(5)) }),
+      )
+      if (!facts) throw new Error('expected an unused slice')
+      const writes = Graph.ofState(Transition.footprint(patch)).writes
+      expect(Graph.disjoint(writes, Graph.readsOf(total, Rows), { facts })).toBe(false)
+    })
+
+    it('keeps region binders separate from caller slices omitted from partial facts', () => {
+      const Row = Schema.Struct({ seq: Schema.Int, amount: Schema.Int })
+      const Rows = Schema.Struct({ rows: Arr.keyed(Row, each => each.seq) })
+      const Cutoff = Schema.Struct({ seq: Schema.Int })
+      const shape = { state: Rows, __key: Cutoff, __key_0: Cutoff }
+      const env = Path.forEnv(shape)
+      const patchLow = Transition.make({
+        state: Rows,
+        input: Schema.Struct({}),
+        apply: ({ state }) => [
+          Transition.patchWhere(
+            state.rows,
+            each => Ord.lt(each.seq, 10),
+            () => ({ amount: 99 }),
+          ),
+        ],
+      })
+      const writes = Transition.footprint(patchLow).writes
+      const before = Schema.decodeUnknownSync(Rows)({ rows: [{ seq: 1, amount: 2 }] })
+      const after = Result.getOrThrow(Transition.step(patchLow, before, {})).state
+      const slices = { __key: { seq: 5 }, __key_0: { seq: 5 } }
+      const cases = [
+        [env.__key.seq, Abstract.facts({ state: Rows })],
+        [env.__key_0.seq, Abstract.facts({ state: Rows, __key: Cutoff })],
+      ] as const
+      for (const [cutoff, facts] of cases) {
+        const term = Arr.sum(
+          env.state.rows,
+          each => each.amount,
+          each => Ord.lt(each.seq, cutoff),
+        )
+        const reads = Graph.readsOf(term, shape)
+        expect(Expr.evalResult(term, { state: before, ...slices })).toEqual(Result.succeed(2))
+        expect(Expr.evalResult(term, { state: after, ...slices })).toEqual(Result.succeed(99))
+        expect(Graph.disjoint(writes, reads, { facts })).toBe(false)
+      }
     })
 
     it('builds regionGuard for dynamic symbolic write key', () => {

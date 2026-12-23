@@ -79,6 +79,18 @@ export default [
     "): boolean => !Verdict.isFalse(apartFor('Graph.disjoint', writes, reads, options).verdict)",
   ),
   mutation(
+    'consults a source before it accepts the fresh slice',
+    '../src/footprintApart.ts',
+    'const fast = decideFalse(conj)',
+    'const fast = decideFalse(conj, facts)',
+  ),
+  mutation(
+    'region binder ignores free slices in the predicates',
+    '../src/footprintApart.ts',
+    '  see(left)\n  see(right)',
+    '  void left\n  void right',
+  ),
+  mutation(
     'withSlice ignores slice prefix collision',
     '../src/abstract/factSource.ts',
     'if (len > 0 && at.slice(0, len).every((seg, i) => info.segments[i] === seg)) {',

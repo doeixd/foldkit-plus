@@ -18,7 +18,13 @@ import * as Node from './node.js'
 import { andOp, notOp } from './ops/bool.js'
 import { wrap } from './ops/core.js'
 import { isOp } from './ops/eq.js'
-import { Applied, type FactSource, type FactSources, type Receipt } from './ops/factSource.js'
+import {
+  Applied,
+  Assumption,
+  type FactSource,
+  type FactSources,
+  type Receipt,
+} from './ops/factSource.js'
 import { Settled, settleNode } from './ops/judge.js'
 import { EVERY } from './pathSegments.js'
 import { Dynamic, Root, type Place, type Segment } from './place.js'
@@ -123,15 +129,48 @@ const apartKeyRegion = (key: KeyPlace, region: RegionPlace, facts?: FactSources)
     : decideFalse(sub.value, facts)
 }
 
-const chooseSliceName = (facts?: FactSources): string => {
+const chooseSliceName = (
+  left: Node.Node,
+  right: Node.Node,
+  facts?: FactSources,
+): Option.Option<string> => {
   const used = new Set<string>()
+  let whole = false
+  const remember = (segments: ReadonlyArray<string>) => {
+    const slice = segments[0]
+    if (slice === undefined) whole = true
+    else used.add(slice)
+  }
+  const see = Node.rewriteReads(
+    path => {
+      remember(path.segments)
+      return path
+    },
+    opaque => {
+      if (Option.isNone(opaque.reads)) whole = true
+      else opaque.reads.value.forEach(remember)
+      return opaque
+    },
+  )
+  see(left)
+  see(right)
   for (const src of factList(facts)) {
     for (const a of src.assumptions) {
-      if (a._tag === 'Schema' && a.at[0] !== undefined) used.add(a.at[0])
+      Assumption.$match(a, {
+        Schema: ({ at }) => {
+          // Root fields, including those of unions, belong to withSlice's collision check.
+          if (at.length > 0) remember(at)
+        },
+        Invariant: ({ expr }) => {
+          see(expr)
+        },
+        External: () => {},
+      })
     }
   }
-  if (!used.has('__key')) return '__key'
-  for (let i = 0; ; i++) if (!used.has(`__key_${i}`)) return `__key_${i}`
+  if (whole) return Option.none()
+  if (!used.has('__key')) return Option.some('__key')
+  for (let i = 0; ; i++) if (!used.has(`__key_${i}`)) return Option.some(`__key_${i}`)
 }
 
 const flattenAnd = (node: Node.Node): ReadonlyArray<Node.Node> =>
@@ -202,9 +241,13 @@ const buildKeySchema = (
 const apartRegions = (r1: RegionPlace, r2: RegionPlace, facts?: FactSources): ApartResult => {
   if (r1.field !== r2.field) return unknownImprecise('different key declarations')
   const pfx = shouldPrefixState(r1.termRoot, r2.termRoot, facts)
-  const slice = chooseSliceName(facts)
-  const t1 = bindToSlice(normTerm(r1.test, r1.termRoot, pfx), r1.binder, slice)
-  const t2 = bindToSlice(normTerm(r2.test, r2.termRoot, pfx), r2.binder, slice)
+  const left = normTerm(r1.test, r1.termRoot, pfx)
+  const right = normTerm(r2.test, r2.termRoot, pfx)
+  const fresh = chooseSliceName(left, right, facts)
+  if (Option.isNone(fresh)) return unknownImprecise('whole environment read')
+  const slice = fresh.value
+  const t1 = bindToSlice(left, r1.binder, slice)
+  const t2 = bindToSlice(right, r2.binder, slice)
   const conj = Node.Call({
     op: andOp,
     args: [
@@ -212,7 +255,9 @@ const apartRegions = (r1: RegionPlace, r2: RegionPlace, facts?: FactSources): Ap
       subEqs(t2, slice, extractSliceEqs(t1, slice)),
     ],
   })
-  const fast = decideFalse(conj, facts)
+  // A source may hold slices absent from its public assumptions. Only a
+  // successful extension vouches that the synthetic name was free there.
+  const fast = decideFalse(conj)
   if (Verdict.isTrue(fast.verdict) || Verdict.isFalse(fast.verdict)) return fast
 
   const sources = factList(facts)
@@ -222,6 +267,8 @@ const apartRegions = (r1: RegionPlace, r2: RegionPlace, facts?: FactSources): Ap
     for (const src of sources) {
       const ext = src.withSlice?.([slice], keySchema)
       if (ext === undefined) continue
+      const specialized = decideFalse(conj, ext)
+      if (Verdict.isTrue(specialized.verdict)) return specialized
       const disproved =
         Verdict.isFalse(ext.decide(rawConj)) ||
         (ext.narrow !== undefined &&
