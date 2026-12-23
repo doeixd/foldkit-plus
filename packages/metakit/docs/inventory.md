@@ -245,8 +245,10 @@ These rows describe members of namespaces exported by `.` and `/build`.
 | `Facts.maxAbsOfAst` | namespace member | Gives an upper bound on the absolute value of a numeric Schema when shown. |
 | `Facts.membersDroppingChecks` | namespace member | Lists those members alone, for a question the checks around them do not change. |
 | `Facts.membersOf` | namespace member | Lists the members of a Schema that hold a value, past every Option, union and suspend, and the checks around them. |
+| `Facts.oneOfAsts` | namespace member | Gives the Schema of a field that several variants of a union declare, as a path to it carries it. A reader that resolves such a field asks here. |
 | `Facts.textChecksOf` | namespace member | Reads length and NUL checks and reports whether every check was understood. |
 | `Facts.TextChecks` | namespace member | Describes the checks found by `Facts.textChecksOf`. |
+| `Facts.wayMayMiss` | namespace member | Whether a read of a path in a value of a Schema may find nothing on the way to its end, and so give null whatever the end holds. |
 | `Num.isOnZero` | namespace member | Recognizes the `onZero` choice of `Num.div` and `Num.rem` that SQL lowering and the solver's lowering read. |
 | `Num.isRoundingMode` | namespace member | Recognizes a rounding mode of `Num.div`, `Num.toInt` and `Num.round` for the same readers. |
 | `Num.isShift` | namespace member | Recognizes a scale shift `Num.mulScaled` accepts, for the readers that lower it. |

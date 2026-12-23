@@ -8,7 +8,14 @@
 import { Effect, Option, type SchemaAST } from 'effect'
 import { callsOf } from './artifactCalls.js'
 import { childrenOf } from './artifactEntry.js'
-import { resolveAstSegments, resolveRawSegments } from './artifactKinds.js'
+import { resolveAstSegments } from './artifactKinds.js'
+import {
+  caseNarrowings,
+  isPrefixOf,
+  narrowedRaw,
+  narrowedRead,
+  type Narrowing,
+} from './caseNarrowing.js'
 import {
   ArtifactClaimError,
   ArtifactDecodeError,
@@ -24,7 +31,6 @@ import * as Node from './node.js'
 import { readerAst } from './path.js'
 import { formOf } from './pathSchema.js'
 import { interfaceOfRead } from './schemaInterface.js'
-import { discriminantOf } from './unionDiscriminant.js'
 
 const MAX_DETAIL_TEXT = 256
 
@@ -46,78 +52,6 @@ const canonicalText = (
 
 const why = (error: { readonly _tag: string }): string =>
   'detail' in error && typeof error.detail === 'string' ? error.detail : error._tag
-
-/**
- * A `Match` case on a union's tag: inside it, a path under `prefix` (read
- * from the root where `binder` is undefined, else from that fold's element)
- * may read the member the case selects, as `Expr.matchTags` builds it.
- */
-export interface Narrowing {
-  readonly binder: Node.Binder | undefined
-  readonly prefix: ReadonlyArray<string>
-  readonly member: SchemaAST.AST
-}
-
-/**
- * The raw (unstripped) Schema the innermost case around a path narrows it to,
- * or none where no case narrows it. Kept raw so `formOf` and `PathNode.set`
- * see `Sets.of` and `Arr.keyed` declarations before `readerAst` strips them.
- * With `above`, only a case on a place above `segments` counts: a case says
- * which member a place holds, and not how the place is stored (`Path.reroot`).
- */
-const narrowedRaw = (
-  narrowed: ReadonlyArray<Narrowing>,
-  binder: Node.Binder | undefined,
-  segments: ReadonlyArray<string>,
-  above = false,
-): Option.Option<SchemaAST.AST> => {
-  for (let i = narrowed.length - 1; i >= 0; i--) {
-    const { binder: of, prefix, member } = narrowed[i]!
-    if (
-      of === binder &&
-      prefix.length + (above ? 1 : 0) <= segments.length &&
-      prefix.every((segment, j) => segments[j] === segment)
-    ) {
-      return resolveRawSegments(member, segments.slice(prefix.length))
-    }
-  }
-  return Option.none()
-}
-
-/**
- * The reader Schema the innermost case around a path narrows it to (`narrowed`,
- * innermost last), or none where no case narrows it: the variant's field a
- * case's path reads, where the whole input's field may be of another variant.
- */
-export const narrowedRead = (
-  narrowed: ReadonlyArray<Narrowing>,
-  binder: Node.Binder | undefined,
-  segments: ReadonlyArray<string>,
-): Option.Option<SchemaAST.AST> => Option.map(narrowedRaw(narrowed, binder, segments), readerAst)
-
-/**
- * Each case's narrowing, by label, of a `Match` on the path `on` where `on`
- * reads the tag of the union `prefix` reads (its `on` without the last
- * segment); none where `on` is no union's tag.
- */
-export const caseNarrowings = (
-  binder: Node.Binder | undefined,
-  on: ReadonlyArray<string>,
-  prefix: Option.Option<SchemaAST.AST>,
-): ReadonlyMap<string, Narrowing> => {
-  const tag = on[on.length - 1]
-  const found = Option.flatMap(prefix, discriminantOf)
-  if (tag === undefined || Option.isNone(found) || found.value.discriminant !== tag) {
-    return new Map()
-  }
-  const at = on.slice(0, -1)
-  return new Map(
-    found.value.variants.map(({ tag: label, ast }) => [
-      label,
-      { binder, prefix: at, member: ast } satisfies Narrowing,
-    ]),
-  )
-}
 
 const refusedRead = (at: string, detail: string) =>
   new ArtifactClaimError({ fact: 'read', at, detail })
@@ -163,9 +97,6 @@ export const codecVersionError = (
     detail: `unsupported codecVersion ${shown}; expected ${CODEC_VERSION}: write the definition, or the history that holds it, again with this version of MetaKit`,
   })
 }
-
-const isPrefixOf = (prefix: ReadonlyArray<string>, segments: ReadonlyArray<string>): boolean =>
-  prefix.length <= segments.length && prefix.every((segment, i) => segments[i] === segment)
 
 /**
  * Builds a structural key function for the `narrowed` scope at each postorder node index,

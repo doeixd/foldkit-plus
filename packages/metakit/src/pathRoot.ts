@@ -4,6 +4,7 @@
  */
 import { Option } from 'effect'
 import type { Schema, SchemaAST } from 'effect'
+import type { PathNode, PathRoot } from './nodeTree.js'
 
 const RootKey: unique symbol = Symbol('metakit/Path.root')
 
@@ -16,6 +17,22 @@ export const rootOf = (path: object): Option.Option<Schema.Top> =>
 /** `path`, read from the root of `root`. Only for a path just built, which nothing else holds yet. */
 export const withRoot = <P extends object>(path: P, root: Option.Option<Schema.Top>): P =>
   Option.isNone(root) ? path : Object.assign(path, { [RootKey]: root.value })
+
+export const StartKey: unique symbol = Symbol('metakit/Path.start')
+
+/**
+ * The Schema `path` is read from, and the segments it is found at: the variant
+ * a case or a phase says is there, else the root, slot or element it was built from.
+ */
+export const startOf = (path: { readonly node: PathNode }): Option.Option<PathRoot> =>
+  Option.orElse(
+    Option.fromUndefinedOr((path as { readonly [StartKey]?: PathRoot })[StartKey]),
+    () =>
+      Option.match(rootOf(path), {
+        onNone: () => Option.fromUndefinedOr(path.node.root),
+        onSome: ({ ast }) => Option.some<PathRoot>({ at: [], ast }),
+      }),
+  )
 
 /** Unstripped Schema AST before `readerAst`, carried so `Path.set` and `Machine.each` read the held Schema. */
 export const RawAstKey: unique symbol = Symbol.for('metakit/Path.rawAst') // global: same reason as HoldsOption

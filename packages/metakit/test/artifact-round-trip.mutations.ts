@@ -27,8 +27,8 @@ export default [
     edits: [
       {
         file: kinds,
-        find: 'else if (!hits.includes(resolved.value)) hits.push(resolved.value)',
-        replace: 'else hits.push(resolved.value)',
+        find: 'resolveRawSegments(oneOfAsts(hits), rest)',
+        replace: 'resolveRawSegments(new SchemaAST.Union(hits), rest)',
       },
     ],
     tests,
@@ -94,8 +94,8 @@ export default [
     edits: [
       {
         file: result,
-        find: '          source => astFits(source, target, allowNull),',
-        replace: '          () => true,',
+        find: 'Option.exists(readOf(path), source => astFits(source, target, allowNull))',
+        replace: 'Option.exists(readOf(path), () => true)',
       },
     ],
     tests,

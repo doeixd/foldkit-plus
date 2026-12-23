@@ -7,11 +7,11 @@ import { Function, Option, SchemaAST, Struct } from 'effect'
 import type { Schema } from 'effect'
 import { absenceOf } from '../absence.js'
 import { fieldsOf } from '../fieldSelector.js'
-import { schemaOf as pathSchemaOf } from '../pathSchema.js'
+import { wayMayMiss } from '../pathSchema.js'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
 import type { Expr } from '../path.js'
-import { rootOf } from '../pathRoot.js'
+import { rootOf, startOf } from '../pathRoot.js'
 import { recordFields } from '../recordFields.js'
 import { readFieldHold } from '../writeHoldRun.js'
 import * as Bool from './bool.js'
@@ -141,19 +141,8 @@ export const memberOfRecord = (
  * must be null there too, never built beneath the absent place.
  */
 const absentAlong = (path: Path.Path<never, unknown>, held: SchemaAST.AST): boolean =>
-  Option.match(rootOf(path), {
-    onNone: () => absenceOf(held).mayBeAbsent,
-    onSome: root => {
-      let at = pathSchemaOf(root.ast)
-      for (const segment of path.segments) {
-        const next = at.field(segment)
-        if (Option.isNone(next)) return true
-        at = next.value
-        if (absenceOf(at.rawAst ?? at.ast).mayBeAbsent) return true
-      }
-      return false
-    },
-  })
+  absenceOf(held).mayBeAbsent ||
+  Option.exists(startOf(path), ({ at, ast }) => wayMayMiss(ast, path.segments.slice(at.length)))
 
 const declaredNames = (ast: SchemaAST.Objects): ReadonlySet<string> =>
   new Set(

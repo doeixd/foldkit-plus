@@ -435,11 +435,11 @@ const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
   },
   'artifactKinds.ts': {
     'SchemaAST.isNull': nullNode(
-      6,
+      5,
       'names the kind of a Schema node for the artifact language, where null and undefined are kinds of their own',
     ),
     'SchemaAST.isUndefined': undefinedNode(
-      5,
+      4,
       'names the kind of a Schema node for the artifact language, where null and undefined are kinds of their own',
     ),
   },

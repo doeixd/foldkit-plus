@@ -204,7 +204,7 @@ const makeProof = (readOf: (path: Node.PathNode) => Option.Option<SchemaAST.AST>
     })
     const result: ProvenList = Node.$match(node, {
       Path: path => {
-        const list = Option.orElse(path.ast, () => readOf(path))
+        const list = readOf(path)
         return { list, element: Option.flatMap(list, arrayElementAst) }
       },
       Call: ({ op, args }) => {
@@ -314,11 +314,7 @@ const makeProof = (readOf: (path: Node.PathNode) => Option.Option<SchemaAST.AST>
     }
     const result = Node.$match(at, {
       Lit: ({ value }) => (value === null && allowNull) || valueFits(value, target) === true,
-      Path: path =>
-        Option.exists(
-          Option.orElse(path.ast, () => readOf(path)),
-          source => astFits(source, target, allowNull),
-        ),
+      Path: path => Option.exists(readOf(path), source => astFits(source, target, allowNull)),
       If: ({ cond, then: t, otherwise }) =>
         (!admitsNull && mayBeNull(cond)) || !fits(t, target, allowNull)
           ? false

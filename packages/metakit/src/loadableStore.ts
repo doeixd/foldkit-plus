@@ -75,7 +75,7 @@ const MAX_ENTRY_BYTES = 16 * 1024 * 1024
  */
 const loadableWriter = (codecVersion: number) => ({
   id: '@doeixd/metakit/vite/loadable',
-  version: `${PACKAGE_VERSION}+loadable@3+codec@${codecVersion}`,
+  version: `${PACKAGE_VERSION}+loadable@4+codec@${codecVersion}`,
 })
 const deferredCompileKey = '@doeixd/metakit/DeferredCompile'
 const deferredCompileId: unique symbol = Symbol.for(deferredCompileKey)

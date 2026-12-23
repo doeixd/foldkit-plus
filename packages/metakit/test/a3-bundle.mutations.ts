@@ -10,8 +10,8 @@ export default [
     edits: [
       {
         file: '../src/bundleSlots.ts',
-        find: 'if (mayHoldNoValue(ast)) nullable = true',
-        replace: 'if (SchemaAST.isOptional(ast)) nullable = true',
+        find: 'const nullable = mayBeAbsent || wayMayMiss(root, segments)',
+        replace: 'const nullable = mayBeAbsent',
       },
     ],
     tests,

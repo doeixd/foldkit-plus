@@ -270,6 +270,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       },
       { version: '16', hash: '2c320cf11e4688ba32af72fc26adb8cd7e8e95dbabf13340e0149c080451df23' },
       { version: '17', hash: 'ec2d4016b287711b46fb0cb6b417e4398ed436b841d5cf28719071509bf63ada' },
+      {
+        version: '17',
+        hash: '412cd0348bb59c18c44da615d7bed88bf5adbdbd1aad74edb18c1983cfd3bdd0',
+        unchanged:
+          'A path to a field that the variants of a union declare differently carries their union as its Schema and the forms that gives, where it carried none and read as storage. A value the Schema admits reads the same; the term has another hash, so an old key matches nothing. `wayMayMiss` is asked by makers and decoders, not by evaluation. A match by tags over a union that may be absent writes its tag with the literals alone, and `Rec.pick`, `Rec.omit` and `Rec.with` of a record that a step or a fold reads beneath a place that may hold none ask whether it is there, and of one in a case on its variant ask no longer: each such term has another hash, so an old key matches nothing. No other term changed',
+      },
     ],
   },
   {
@@ -957,6 +963,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the members of a set are sorted by one order (`nodeOrder.ts`) that also places times, zones, decimals, durations and bigints: the scalars, lists and records a literal or a solver model can hold sort as they did, so what this reader answers is unchanged, and evaluation has a version of its own for the rest; the question whether a Schema declares a set has another name, and the order of text a module of its own',
       },
+      {
+        version: '+prove@12 1',
+        hash: '014b06c39da23d4492eaebfd2cec77aca82db4369ba8edf7247f6fb1ba1f270f',
+        unchanged:
+          'No encoding or check changed. The artifact decoder and the slots of a bundle ask whether the way to a field may find nothing apart from what the field holds; terms the decoder gives have the hashes they were sent with. A match by tags over a union that may be absent writes its tag with the literals alone, and `Rec.pick`, `Rec.omit` and `Rec.with` of a record that a step or a fold reads beneath a place that may hold none ask whether it is there, and of one in a case on its variant ask no longer: each such term has another hash, so an old key matches nothing. No other term changed',
+      },
     ],
   },
   {
@@ -1070,6 +1082,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '2b375e7a9f00d4fcb3d10d48a8ee43c9de3423d99b40ba583713486a4f18a6e4',
         unchanged:
           'a term over a suspended Schema is read, proved and refused as over the plain one; the codec version is part of each artifact, of the hash of a Schema with an Expr.refine rule and of the key a written page module is kept under',
+      },
+      {
+        version: '+loadable@4',
+        hash: 'b155f6d0f11709878d33652dd3fd31c2626257e7b3bd51332594f84e905c8d51',
       },
     ],
   },
@@ -1895,6 +1911,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the members of a set are sorted by one order (`nodeOrder.ts`) that also places times, zones, decimals, durations and bigints: the scalars, lists and records a literal or a solver model can hold sort as they did, so what this reader answers is unchanged, and evaluation has a version of its own for the rest; the question whether a Schema declares a set has another name, and the order of text a module of its own',
       },
+      {
+        version: '2,2,2 5',
+        hash: 'dabd38aa22166ceb2fbdf04c07dc5043b10aaecc2dddbae5a3e6d91593d8ee08',
+        unchanged:
+          'A match by tags over a union that may be absent writes its tag with the literals alone, and `Rec.pick`, `Rec.omit` and `Rec.with` of a record that a step or a fold reads beneath a place that may hold none ask whether it is there, and of one in a case on its variant ask no longer: each such term has another hash, so an old key matches nothing. No other term changed',
+      },
     ],
   },
   {
@@ -2533,6 +2555,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '371e04806475db73fea9826a45a21a7e521719df36f04cb083e683f1438748fc',
         unchanged:
           'the members of a set are sorted by one order (`nodeOrder.ts`) that also places times, zones, decimals, durations and bigints: the scalars, lists and records a literal or a solver model can hold sort as they did, so what this reader answers is unchanged, and evaluation has a version of its own for the rest; the question whether a Schema declares a set has another name, and the order of text a module of its own',
+      },
+      {
+        version: '2',
+        hash: '6ac3be17f86190f95eac3fa3329d9354464b4f3396bac4921210483b8cf26316',
+        unchanged:
+          'A match by tags over a union that may be absent writes its tag with the literals alone, and `Rec.pick`, `Rec.omit` and `Rec.with` of a record that a step or a fold reads beneath a place that may hold none ask whether it is there, and of one in a case on its variant ask no longer: each such term has another hash, so an old key matches nothing. No other term changed',
       },
     ],
   },

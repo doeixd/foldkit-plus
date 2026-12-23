@@ -8,6 +8,85 @@ const schema = '../src/pathSchema.ts'
 
 export default [
   {
+    name: 'a read beneath a place that may hold none is proven to give a value',
+    edits: [
+      {
+        file: '../src/artifactDecode.ts',
+        find: 'readMayMiss(scope.narrowed, binder, segments, wideAt)\n',
+        replace: 'false\n',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a field one variant lacks is read as one that may be null',
+    edits: [
+      {
+        file: '../src/artifactKinds.ts',
+        find: 'resolveRawSegments(oneOfAsts(hits), rest)',
+        replace:
+          'resolveRawSegments(oneOfAsts(hits.length < members.length ? [...hits, Schema.Null.ast] : hits), rest)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a case on a place does not say that it holds a value',
+    edits: [
+      {
+        file: '../src/caseNarrowing.ts',
+        find: '    from = prefix.length\n    start = member\n',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the tag of a union that may be absent is written as one that may be null',
+    edits: [
+      {
+        file: '../src/exprMatch.ts',
+        find: 'Option.some(litSchema.ast)',
+        replace: 'Option.some(nullable ? Schema.NullOr(litSchema).ast : litSchema.ast)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a field two variants declare otherwise has no Schema',
+    edits: [
+      {
+        file: schema,
+        find: 'if (types.length === members.length) apply',
+        replace:
+          'if (types.length === members.length && types.every(type => type === types[0])) apply',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a field one variant may leave out is one that is always there',
+    edits: [
+      {
+        file: schema,
+        find: '    if (optional) context = declared.context\n',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a field below one two variants declare otherwise is read of each alone',
+    edits: [
+      {
+        file: '../src/artifactKinds.ts',
+        find: 'resolveRawSegments(oneOfAsts(hits), rest)',
+        replace: 'resolveRawSegments(hits[0]!, rest)',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'a path stops at a Suspend',
     edits: [
       {

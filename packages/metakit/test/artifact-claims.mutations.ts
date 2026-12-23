@@ -33,7 +33,7 @@ export default [
     name: 'a case narrows no read',
     edits: [
       {
-        file: claims,
+        file: '../src/caseNarrowing.ts',
         find: '      return resolveRawSegments(member, segments.slice(prefix.length))',
         replace: '      return Option.none()',
       },
@@ -44,7 +44,7 @@ export default [
     name: 'every case narrows to the first variant',
     edits: [
       {
-        file: claims,
+        file: '../src/caseNarrowing.ts',
         find: '{ binder, prefix: at, member: ast } satisfies Narrowing',
         replace: '{ binder, prefix: at, member: found.value.variants[0]!.ast } satisfies Narrowing',
       },

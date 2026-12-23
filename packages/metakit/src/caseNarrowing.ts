@@ -1,0 +1,116 @@
+/**
+ * What a `Match` on a union's tag tells of the reads inside its cases: the one
+ * member a case selects. The artifact decoders and `Machine.records` ask here.
+ */
+import { Option, type SchemaAST } from 'effect'
+import { resolveRawSegments } from './artifactKinds.js'
+import type * as Node from './node.js'
+import { readerAst } from './path.js'
+import { wayMayMiss } from './pathSchema.js'
+import { discriminantOf } from './unionDiscriminant.js'
+
+/**
+ * A `Match` case on a union's tag: inside it, a path under `prefix` (read
+ * from the root where `binder` is undefined, else from that fold's element)
+ * may read the member the case selects, as `Expr.matchTags` builds it.
+ */
+export interface Narrowing {
+  readonly binder: Node.Binder | undefined
+  readonly prefix: ReadonlyArray<string>
+  readonly member: SchemaAST.AST
+}
+
+/**
+ * The raw (unstripped) Schema the innermost case around a path narrows it to,
+ * or none where no case narrows it. Kept raw so `formOf` and `PathNode.set`
+ * see `Sets.of` and `Arr.keyed` declarations before `readerAst` strips them.
+ * With `above`, only a case on a place above `segments` counts: a case says
+ * which member a place holds, and not how the place is stored (`Path.reroot`).
+ */
+export const narrowedRaw = (
+  narrowed: ReadonlyArray<Narrowing>,
+  binder: Node.Binder | undefined,
+  segments: ReadonlyArray<string>,
+  above = false,
+): Option.Option<SchemaAST.AST> => {
+  for (let i = narrowed.length - 1; i >= 0; i--) {
+    const { binder: of, prefix, member } = narrowed[i]!
+    if (
+      of === binder &&
+      prefix.length + (above ? 1 : 0) <= segments.length &&
+      prefix.every((segment, j) => segments[j] === segment)
+    ) {
+      return resolveRawSegments(member, segments.slice(prefix.length))
+    }
+  }
+  return Option.none()
+}
+
+/**
+ * The reader Schema the innermost case around a path narrows it to (`narrowed`,
+ * innermost last), or none where no case narrows it: the variant's field a
+ * case's path reads, where the whole input's field may be of another variant.
+ */
+export const narrowedRead = (
+  narrowed: ReadonlyArray<Narrowing>,
+  binder: Node.Binder | undefined,
+  segments: ReadonlyArray<string>,
+): Option.Option<SchemaAST.AST> => Option.map(narrowedRaw(narrowed, binder, segments), readerAst)
+
+/**
+ * Each case's narrowing, by label, of a `Match` on the path `on` where `on`
+ * reads the tag of the union `prefix` reads (its `on` without the last
+ * segment); none where `on` is no union's tag.
+ */
+export const caseNarrowings = (
+  binder: Node.Binder | undefined,
+  on: ReadonlyArray<string>,
+  prefix: Option.Option<SchemaAST.AST>,
+): ReadonlyMap<string, Narrowing> => {
+  const tag = on[on.length - 1]
+  const found = Option.flatMap(prefix, discriminantOf)
+  if (tag === undefined || Option.isNone(found) || found.value.discriminant !== tag) {
+    return new Map()
+  }
+  const at = on.slice(0, -1)
+  return new Map(
+    found.value.variants.map(({ tag: label, ast }) => [
+      label,
+      { binder, prefix: at, member: ast } satisfies Narrowing,
+    ]),
+  )
+}
+
+/** Whether `segments` start with all of `prefix`. */
+export const isPrefixOf = (
+  prefix: ReadonlyArray<string>,
+  segments: ReadonlyArray<string>,
+): boolean =>
+  prefix.length <= segments.length && prefix.every((segment, i) => segments[i] === segment)
+
+/**
+ * Whether a read of `segments` may find nothing on the way there
+ * (`wayMayMiss`), asked from the innermost place the receiver knows a value
+ * of: the variant a case selects, else the first place `declaredAt` has a
+ * Schema for (a step's slices have none of their own).
+ */
+export const readMayMiss = (
+  narrowed: ReadonlyArray<Narrowing>,
+  binder: Node.Binder | undefined,
+  segments: ReadonlyArray<string>,
+  declaredAt: (prefix: ReadonlyArray<string>) => Option.Option<SchemaAST.AST>,
+): boolean => {
+  let from = -1
+  let start: SchemaAST.AST | undefined
+  for (const { binder: of, prefix, member } of narrowed) {
+    if (of !== binder || prefix.length < from || prefix.length >= segments.length) continue
+    if (!isPrefixOf(prefix, segments)) continue
+    from = prefix.length
+    start = member
+  }
+  for (let at = 0; start === undefined && at < segments.length; at++) {
+    from = at
+    start = Option.getOrUndefined(declaredAt(segments.slice(0, at)))
+  }
+  return start !== undefined && wayMayMiss(start, segments.slice(from))
+}

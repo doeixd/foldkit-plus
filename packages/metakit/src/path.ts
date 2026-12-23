@@ -10,7 +10,7 @@ import type { Schema, SchemaAST } from 'effect'
 import { isEffectOption } from './effectValue.js'
 import type { Keyed, KeyedArray } from './keyedList.js'
 import * as Node from './node.js'
-import { RawAstKey, rawAstOf, rootOf, withRoot } from './pathRoot.js'
+import { RawAstKey, rawAstOf, rootOf, StartKey, startOf, withRoot } from './pathRoot.js'
 import { leftOut } from './absenceShape.js'
 import { beforeOf } from './absenceWrite.js'
 import { readOf, schemaOf, type PathRead, type PathSchema } from './pathSchema.js'
@@ -498,7 +498,6 @@ export interface Element {
 }
 
 const ElementKey: unique symbol = Symbol('metakit/Path.element')
-
 /**
  * An accessor over `ast` at `path`'s place, which reads the same element
  * where `path` reads one, and refuses to be used when `path` would.
@@ -522,6 +521,9 @@ export const reroot = <Env, A>(
     anchor,
     // `ast` narrows what is read there (a variant), not how it is stored: an Option stays one.
     Node.formsAlong(path.node).at(-1),
+    Option.isSome(ast) && ast.value !== Option.getOrUndefined(path.ast)
+      ? { at: path.segments, ast: ast.value }
+      : Option.getOrUndefined(startOf(path)),
   )
 }
 
@@ -536,17 +538,21 @@ export const accessor = <Env, A>(
   segments: ReadonlyArray<string>,
   ast: Option.Option<SchemaAST.AST>,
   element?: Element,
-): PathAccessor<Env, A> =>
-  rootedAccessor(
+): PathAccessor<Env, A> => {
+  const start = Option.isSome(ast)
+    ? { at: Object.freeze([...segments]), ast: ast.value }
+    : undefined
+  return rootedAccessor(
     segments,
     Option.map(ast, schemaOf),
     element,
     Option.none(),
     stored(segments),
-    element === undefined && Option.isSome(ast)
-      ? { at: Object.freeze([...segments]), ast: ast.value }
-      : undefined,
+    element === undefined ? start : undefined,
+    'storage',
+    element === undefined ? undefined : start,
   )
+}
 
 /** The text an expression or a path gives where JavaScript turns it into a key (`toString`). */
 const COERCED_EXPR = /^(?:Expr|Path)\(.*\)$/s
@@ -564,6 +570,7 @@ const rootedAccessor = <Env, A>(
   above: ReadonlyArray<Node.HeldRead>,
   anchor?: Node.PathRoot,
   own: Node.HeldRead = 'storage',
+  start?: Node.PathRoot,
 ): PathAccessor<Env, A> => {
   if (Option.isSome(schema)) {
     // An `Option` of a nullable value or another `Option`: two absences collapse into one null in expressions.
@@ -600,6 +607,7 @@ const rootedAccessor = <Env, A>(
       [UnderOption]: underOption(base),
       ...(Option.isSome(baseRawAst) ? { [RawAstKey]: baseRawAst.value } : {}),
       [ElementKey]: element,
+      ...(start === undefined ? {} : { [StartKey]: start }),
       segments: base.segments,
       ast: base.ast,
     }),
@@ -645,6 +653,8 @@ const rootedAccessor = <Env, A>(
           root,
           Node.formsAlong(base.node),
           anchor,
+          'storage',
+          start,
         )
         children.set(prop, child)
       }

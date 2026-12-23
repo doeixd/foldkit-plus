@@ -782,6 +782,7 @@ export const roundTripPlaces = (): ReadonlyArray<() => RoundTrips> => {
   const OptionalKey = Schema.Struct({ p: Schema.optionalKey(Schema.Int) })
   const Optional = Schema.Struct({ p: Schema.optional(Schema.Int) })
   const InOption = Schema.Struct({ p: Schema.Option(Schema.Int) })
+  const Beside = Schema.Struct({ p: Schema.Union([Schema.Option(Schema.Int), Schema.String]) })
   const InSet = Schema.Struct({ p: Sets.of(Schema.Int) })
   const List = Schema.Struct({ p: Schema.Array(Schema.Int) })
   const Parent = Schema.Struct({
@@ -835,6 +836,14 @@ export const roundTripPlaces = (): ReadonlyArray<() => RoundTrips> => {
       path: Path.from(InOption).p,
       writes: [null, 3],
       states: [{ p: Option.none() }, { p: Option.some(2) }],
+    }),
+    // The one plan that stores a null itself, for no `Option` stands there alone.
+    place({
+      label: 'an Option beside another',
+      schema: Beside,
+      path: Path.from(Beside).p,
+      writes: [null, 'a'],
+      states: [{ p: Option.none() }, { p: Option.some(2) }, { p: 'b' }],
     }),
     place({
       label: 'Sets.of',

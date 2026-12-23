@@ -180,7 +180,8 @@ const taggedVariantsOf = (
   const { discriminant, variants: list } = found.value
   const variants = new Map(list.map(({ tag, ast: memberAst }) => [tag, memberAst]))
   const litSchema = Schema.Literals(list.map(({ tag }) => tag))
-  const tagAst = Option.some(nullable ? Schema.NullOr(litSchema).ast : litSchema.ast)
+  // The tag's own Schema, as any field under a place that may be absent carries its own.
+  const tagAst = Option.some(litSchema.ast)
   return { discriminant, variants, tagAst, nullable }
 }
 

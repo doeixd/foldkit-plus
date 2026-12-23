@@ -97,9 +97,10 @@ export default [
     name: 'H6: narrowedRaw applies readerAst before formOf',
     edits: [
       {
-        file: claims,
+        file: '../src/caseNarrowing.ts',
         find: '      return resolveRawSegments(member, segments.slice(prefix.length))',
-        replace: '      return resolveAstSegments(member, segments.slice(prefix.length))',
+        replace:
+          '      return Option.map(resolveRawSegments(member, segments.slice(prefix.length)), readerAst)',
       },
     ],
     tests,

@@ -1,16 +1,14 @@
 /** Reading a bundle (`docs/bundles.md`) with every check its encoder applies. */
 import { Effect, Match, Option, Result, Schema, type SchemaAST } from 'effect'
 import {
-  caseNarrowings,
   checkMatchLabels,
   checkRead,
   choosePathClaim,
   FROM_SLICES,
-  narrowedRead,
   narrowingProjector,
   pathCandidates,
-  type Narrowing,
 } from './artifactClaims.js'
+import { caseNarrowings, narrowedRead, type Narrowing } from './caseNarrowing.js'
 import { childrenOf } from './artifactEntry.js'
 import { resolveAstSegments, resolveRawSegments } from './artifactKinds.js'
 import {

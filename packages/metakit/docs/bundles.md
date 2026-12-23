@@ -120,7 +120,8 @@ A write's value may give null onto any place; what that stores is its place's, a
 A slot is `{ path, kind, nullable, literals? }`:
 
 - `kind` is `"int"` (`Schema.Int`, alone or annotated, as `Money` is), `"bool"` (`Schema.Boolean`) or `"text"` (`Schema.String`, `Text.schema`, a set of string literals, a `_tag`).
-- `nullable` is true where the path can read null: the field or any field on the way to it is `Schema.NullOr`, `Schema.optional` or `Schema.optionalKey`, or the field is in only some members of a union. A path is read against the whole input, never against the variant a `Match` case narrowed it to: in a match on `input.msg._tag`, the case for `SetCount` reads `input.msg.count`, which is null for every other message, so its slot is nullable.
+- `nullable` is true where the path can read null: the field or any field on the way to it is `Schema.NullOr`, `Schema.optional` or `Schema.optionalKey`, or the field is in only some members of a union. A path is read against the whole input, never against the variant a `Match` case narrowed it to: in a match on `input.msg._tag`, the case for `SetCount` reads `input.msg.count`, which is null for every other message, so its slot is nullable. The path's `read` still carries the field's own Schema: an `Int`, where the message that has it declares an `Int`.
+- Where two variants of a union declare the same field, give both the same Schema value (`const Note = Schema.NullOr(Schema.String)`, then `note: Note` in each). A `Schema.NullOr(…)` written out in each variant makes the field a union of two, which no slot holds, so the encoder refuses it.
 - `literals` is present for text that holds only listed values, sorted by UTF-16 code units: `["frozen", "open"]`.
 
 Slots are sorted by `JSON.stringify(path)` in UTF-16 code-unit order, each path once. The slots are exactly the distinct `segments` of the bundle's `Path` entries and the `slot` of each write's `requires`.

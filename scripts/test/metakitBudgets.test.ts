@@ -146,7 +146,8 @@ const ceilings: Record<string, number> = {
   // 56,149 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
   // 57,367 on 2026-12-11, plus 2%: the shared front (compile-passes item E: Normalize, which SQL's lowering runs).
   // 58,979 on 2026-12-22, the size measured: whether a literal may be compared asks which members of a set have an order (`isOrdered`).
-  './aggregates/sql': 58_979,
+  // 59,046 on 2026-12-23, the size measured: a path keeps the Schema it starts in (`startOf`), so the decoder reads back a term built from it.
+  './aggregates/sql': 59_046,
   // 40,295 bytes measured on 2026-11-29; 45,321 on 2026-11-30 after f206648a1, a fingerprint
   // over the Schema each path reads (Effect's SchemaRepresentation and the interface projection).
   // 53,528 on 2026-12-01 after the W4 A3 commit ("bundles"): the bundle codec, the profile check
@@ -508,7 +509,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-20: `typeAdmits` (4,318 rendered) in place of `Schema.is` (see `./path`); measured 88,120 on a clean export, plus 0.5%.
   './tooling': 88_570,
   // 2026-12-15: initial ceiling for `@doeixd/metakit/tooling/verify` (W9 step 2, row 263).
-  './tooling/verify': 220_000,
+  // 220,543 on 2026-12-23, the size measured: a path keeps the Schema it starts in (`startOf`) and joins what variants declare (`oneOfAsts`), so the decoder reads back a term built from it, and `Machine.records` asks the decoder's own functions.
+  './tooling/verify': 220_543,
   // 46,828 bytes measured on 2026-11-30 (was 46,337: 46,798 already at 50cf46862, the custom
   // call's typed literal; 30 more from e8fc20b65, Path.format escaping a dot inside a segment).
   // 47,263 on 2026-11-30: f0d834dcd, 432bfb2cd, 326d2bcbc and 0d52b6e09, the SQL fixes from the
@@ -679,7 +681,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-20, OPEN DEFECT, ceiling not raised: the entry measures 33,678 (18,688 at 6de3abab6) and keeps Effect's whole runtime `Schema` (rendered Effect 66,667 -> 238,608). `Path.set` runs the writer's plan (`1fa6827b3`: `writeHolds` 17,361 and `writeHoldsOf` 10,704 rendered, new here), which reaches `absenceWrite`'s `admitsOf`, and that builds `Schema.is(Schema.make(...))` (`c35090273`, #916): the one value use of `Schema` in a leaf the file's own comment says walks none. A page that reads paths without `Path.set` keeps none of it (the `path` use holds). The fix is a Schema-free test in `admitsOf`, not a higher ceiling.
   // 2026-12-20, the defect above fixed: the union's members are tried by their own tests (`typeAdmits` about 4,300 rendered, calling the built-ins `platform` captured at load (rows 243, 244), no `Schema`, no parser; held by "keeps neither Schema nor SchemaParser"). What stays is `Path.set` running the writer's plan (`1fa6827b3`: `writeHolds` 17,361, `writeHoldsOf` 10,698, `absenceShape` 4,515, `absenceWrite` 1,323); measured 22,986 (33,667 before) on a clean export, plus 0.5%.
   // 23,753 on 2026-12-22, the size measured: `Path.readAt` of a set gives its members in the order equality has, whatever their kind (`nodeOrder`).
-  './path': 23_753,
+  // 23,840 on 2026-12-23, the size measured: a path keeps the Schema it starts in (`startOf`) and joins what variants declare (`oneOfAsts`), so the decoder reads back a term built from it.
+  './path': 23_840,
   // 6,947 on 2026-12-11, plus 3%: the entry's first ceiling (compile-passes items A and B: `Pass.fact`, `annotate`, `Pipeline`).
   './pass': 7200,
   // 6,168 on 2026-12-11, plus 3%: the entry's first ceiling (the pass laws, which answer counted `Result`s).
@@ -800,7 +803,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-20, the defect above fixed as in `./path` (`typeAdmits` and `platform`); what stays is `Arr.with`'s plan (`writeHolds` 17,373, `writeHoldsOf` 10,700); measured 27,690 (38,397 before) on a clean export, plus 0.5%.
   // 2026-12-22: a suspended Schema is read as the Schema it holds: `absenceShape`'s one walk to a Schema's members and the checks around them, and a suspended list or set read as one (`pathSchema`); measured 27,930 (27,768 before), nothing spare.
   // 28,594 on 2026-12-22, the size measured: the list a `For` ranges over is read by `arr.at`, and an element that is a set is read in the order equality has (`nodeOrder`).
-  './for': 28_594,
+  // 28,639 on 2026-12-23, the size measured: a path keeps the Schema it starts in (`startOf`) and joins what variants declare (`oneOfAsts`), so the decoder reads back a term built from it.
+  './for': 28_639,
   // 30,603 on 2026-12-06, plus 3%: `45cc248f1` (`ops/rec` soundness fixes) and `7fea1e6fd` (`nodeText`).
   // 35,162 on 2026-12-07, plus 3%: expr3 HoldPlan in `ops/recSchema` (`76a8ee9bb`, runtime `ops/rec` isolated via `writeHoldRun`).
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 36,555, plus 1%.
@@ -811,7 +815,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-20: `typeAdmits` (about 4,300 rendered) in place of `Schema.is`, with the `platform` captures it calls (see `./path`); measured 39,620 on a clean export, plus 0.5%.
   // 2026-12-22: a suspended Schema is read as the Schema it holds: as `./for`; measured 39,856 (39,707 before), nothing spare.
   // 40,511 on 2026-12-22, the size measured: `rec.get` of a field that holds a set reads its members in the order equality has (`nodeOrder`).
-  './rec': 40_511,
+  // 40,537 on 2026-12-23, the size measured: a path keeps the Schema it starts in (`startOf`) and joins what variants declare (`oneOfAsts`), so the decoder reads back a term built from it.
+  './rec': 40_537,
   // 16,082 on 2026-12-05, plus 3%: the folds read a held list in place (W12 item 42).
   // Effect 4.2: 16,597 in one run and over 16,600 in the next.
   // 29,990 on 2026-12-06, plus 3%: `Sets.of` declares a set over `Schema.ReadonlySet` and carries

@@ -18,8 +18,8 @@ export default [
   edit(
     'an expression with no result Schema is let through as unknown',
     '../src/machineRecords.ts',
-    'Option.getOrThrowWith(\n            resultSchema(node),',
-    'Option.getOrThrowWith(\n            Option.orElse(resultSchema(node), () => Option.some<Schema.Top>(Schema.Unknown)),',
+    'Option.getOrThrowWith(\n            resultSchema(node, reads),',
+    'Option.getOrThrowWith(\n            Option.orElse(resultSchema(node, reads), () => Option.some<Schema.Top>(Schema.Unknown)),',
   ),
   edit(
     'a computed field is a string',

@@ -32,9 +32,9 @@ export default [
       {
         file: '../src/artifactKinds.ts',
         find: `  if (SchemaAST.isUnion(unwrapped)) {
-    const nonNullMembers = unwrapped.types.filter(`,
+    const members`,
         replace: `  if (false && SchemaAST.isUnion(unwrapped)) {
-    const nonNullMembers = unwrapped.types.filter(`,
+    const members`,
       },
     ],
     tests,

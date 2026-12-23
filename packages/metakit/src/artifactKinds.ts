@@ -1,7 +1,9 @@
 /** Schema AST path resolution and static result-kind checking for artifact decode. */
 import { Option, Schema, SchemaAST } from 'effect'
 import * as Node from './node.js'
+import { membersDroppingChecks } from './absenceShape.js'
 import { optionInner, readerAst } from './path.js'
+import { oneOfAsts } from './pathSchema.js'
 import { ARRAY_INDEX } from './pathStore.js'
 import { unwrapSuspend } from './schemaAdmits.js'
 
@@ -26,9 +28,8 @@ const unwrapNullable = (
  * The Schema, as declared, that `segments` reads under `root`: through a
  * struct's field, a list's element (a canonical index, as evaluation reads
  * one, with null past the end of the list's rest) and each member of a union
- * (one Schema where every member that declares the field declares the same
- * one, as a path built from the union reads it, and nullable where a member
- * lacks the field).
+ * that declares the field (joined by `oneOfAsts`, as a path built from the
+ * union joins them; `wayMayMiss` says where one does not).
  */
 export const resolveRawSegments = (
   root: SchemaAST.AST,
@@ -53,20 +54,10 @@ export const resolveRawSegments = (
     )
   }
   if (SchemaAST.isUnion(unwrapped)) {
-    const nonNullMembers = unwrapped.types.filter(
-      m => !SchemaAST.isNull(m) && !SchemaAST.isUndefined(m),
-    )
-    const hits: Array<SchemaAST.AST> = []
-    let missing = false
-    for (const member of nonNullMembers) {
-      const resolved = resolveRawSegments(member, segments)
-      if (Option.isNone(resolved)) missing = true
-      else if (!hits.includes(resolved.value)) hits.push(resolved.value)
-    }
+    const members = membersDroppingChecks(unwrapped)
+    const hits = members.flatMap(member => Option.toArray(resolveRawSegments(member, [segment])))
     if (hits.length === 0) return Option.none()
-    const members: Array<SchemaAST.AST> = missing ? [...hits, Schema.Null.ast] : hits
-    if (members.length === 1) return Option.some(members[0]!)
-    return Option.some(new SchemaAST.Union(members))
+    return resolveRawSegments(oneOfAsts(hits), rest)
   }
   return Option.none()
 }

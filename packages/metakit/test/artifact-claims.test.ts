@@ -199,10 +199,10 @@ describe('a read a Match case narrows', () => {
     })
   })
 
-  it('refuses a narrowed interface claimed for a path no case narrows', async () => {
-    // `n` reads `Schema.Int`, the interface of `Set`'s `count`; moved to `msg.count` outside any
-    // case, it claims the variant's field where the receiver reads `count` of every message. Its
-    // forms gain the position the move adds, so the entry stays well formed and only the read lies.
+  it('does not take a field of one variant as there where no case says so', async () => {
+    // `n` reads `Schema.Int`, as `Set`'s `count` does; moved to `msg.count` outside any case, it
+    // reads a field that another message lacks, so it may give null. Its forms gain the position
+    // the move adds, so the entry stays well formed.
     const outside = Expr.in({ msg: Message, n: Schema.Int }, ({ n }) => Num.add(n, 1))
     const wire = await Effect.runPromise(Artifact.encodeExpr(outside))
     const claimed = {
@@ -217,14 +217,13 @@ describe('a read a Match case narrows', () => {
           : entry,
       ),
     }
-    expect(
-      await failure(
-        Artifact.decodeExpr(claimed, {
-          env: { msg: Message, n: Schema.Int },
-          result: Schema.Int,
-        }),
-      ),
-    ).toMatchObject({ _tag: 'ArtifactClaimError', fact: 'read', at: 'msg.count' })
+    const env = { msg: Message, n: Schema.Int }
+    expect(await failure(Artifact.decodeExpr(claimed, { env, result: Schema.Int }))).toMatchObject({
+      _tag: 'ArtifactDecodeError',
+      phase: 'type',
+    })
+    const read = Artifact.decodeExpr(claimed, { env, result: Schema.NullOr(Schema.Int) })
+    expect(Result.isSuccess(await Effect.runPromise(Effect.result(read)))).toBe(true)
   })
 
   it('refuses a path whose forms do not count its positions', async () => {
@@ -534,8 +533,9 @@ const heldAsSent = async <S extends Schema.Top, Env extends { readonly state: S[
   env: NoInfer<Env>,
 ) => {
   const parts = [
-    { term: step.when, result: Schema.Boolean, answer: true },
-    { term: step.writes[0]!.value, result: Schema.Int, answer: 1 },
+    // Null where the place it is lifted to holds no value.
+    { term: step.when, result: Schema.NullOr(Schema.Boolean), answer: true },
+    { term: step.writes[0]!.value, result: Schema.NullOr(Schema.Int), answer: 1 },
   ]
   for (const { term, result, answer } of parts) {
     const wire = await Effect.runPromise(Artifact.encodeExpr(term))

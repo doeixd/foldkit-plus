@@ -3,20 +3,18 @@ import { Effect, Match, Option, Result, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
 import type { OptionBeside } from './absenceWrite.js'
 import {
-  caseNarrowings,
   checkCalls,
   checkForms,
   FROM_SLICES,
   FROM_VALUE,
   choosePathClaim,
   codecVersionError,
-  narrowedRead,
   narrowingProjector,
   pathCandidates,
   UNDESCRIBED,
-  type Narrowing,
   type Start,
 } from './artifactClaims.js'
+import { caseNarrowings, narrowedRead, readMayMiss, type Narrowing } from './caseNarrowing.js'
 import {
   boundStrings,
   callsProblem,
@@ -59,7 +57,7 @@ import {
 import { elementAstOf, fitsResult, listAstOf, sameInterface } from './artifactResult.js'
 import { canonical, type Hashable } from './hash.js'
 import { optionInner } from './path.js'
-import { keyedListOf, readOf, setListOf } from './pathSchema.js'
+import { keyedListOf, oneOfAsts, readOf, setListOf } from './pathSchema.js'
 import { unwrapSuspend } from './schemaAdmits.js'
 import { agreedHoldPlan, attachFieldHold, describeHoldPlan, type HoldPlan } from './writeHolds.js'
 import {
@@ -190,7 +188,8 @@ const decodeAgainstRoot = <Env, A>(
         return standIn
       })
 
-    // The receiver's Schema at each path written with none, which the result check reads.
+    // What each path gives, by the receiver's Schema, where its own does not say it: a path
+    // written with none, or one beneath a place that may hold no value. The result check reads it.
     const receiverReads = new WeakMap<Node.PathNode, Option.Option<SchemaAST.AST>>()
     const receiverRead = (path: Node.PathNode) => receiverReads.get(path) ?? Option.none()
 
@@ -456,6 +455,14 @@ const decodeAgainstRoot = <Env, A>(
             // A path written with no Schema (`read: null`) is refused when the receiver resolves a
             // Schema (or inside a fold whose element has no Schema) unless `allowUntypedReads` is set;
             // when permitted, it reads every position as storage and carries no Schema here either.
+            const wideAt = (prefix: ReadonlyArray<string>) =>
+              declaredAt(prefix, distance, scope.bound)
+            const candidates = pathCandidates(scope.narrowed, binder, segments, raw, wideAt, start)
+            const wideCandidate = candidates[candidates.length - 1]!
+            const given = (ast: SchemaAST.AST): SchemaAST.AST =>
+              readMayMiss(scope.narrowed, binder, segments, wideAt)
+                ? oneOfAsts([ast, Schema.Null.ast])
+                : ast
             if (read === null) {
               yield* checkForms(formed, segments.length + 1, () => UNDESCRIBED, at).pipe(
                 Effect.catchTag('ArtifactClaimError', error => claimLater(error, undefined)),
@@ -476,18 +483,9 @@ const decodeAgainstRoot = <Env, A>(
                 )
               }
               const path = Node.Path({ segments: [...segments], ast: Option.none(), ...parts })
-              receiverReads.set(path, raw)
+              receiverReads.set(path, Option.map(raw, given))
               return path
             }
-            const candidates = pathCandidates(
-              scope.narrowed,
-              binder,
-              segments,
-              raw,
-              prefix => declaredAt(prefix, distance, scope.bound),
-              start,
-            )
-            const wideCandidate = candidates[candidates.length - 1]!
             const matched = yield* choosePathClaim(
               read,
               formed,
@@ -496,12 +494,14 @@ const decodeAgainstRoot = <Env, A>(
               at,
             ).pipe(Effect.catchTag('ArtifactClaimError', error => claimLater(error, wideCandidate)))
             const set = Option.isSome(matched.raw) ? readOf(matched.raw.value).set : undefined
-            return Node.Path({
+            const path = Node.Path({
               segments: [...segments],
               ast: matched.read,
               ...parts,
               ...(set === undefined ? {} : { set }),
             })
+            receiverReads.set(path, Option.map(matched.read, given))
+            return path
           }),
         Call: ({ op, args, calls }) =>
           Effect.gen(function* () {

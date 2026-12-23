@@ -179,13 +179,13 @@ export default [
   edit(
     'H9: Rows folds over nullable lists are not marked nullable',
     '../src/machineRecords.ts',
-    'schema => orNull(schema, rowsMayBeAbsent(over))',
+    'schema => orNull(schema, rowsMayBeAbsent(over, reads))',
     'schema => schema',
   ),
   edit(
     'H9: filters hide the absence of their source',
     '../src/machineRecords.ts',
-    'return rowsMayBeAbsent(node.over)',
+    'return rowsMayBeAbsent(node.over, reads)',
     'return false',
   ),
   edit(

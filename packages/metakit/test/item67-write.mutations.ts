@@ -129,8 +129,8 @@ export default [
     edits: [
       {
         file: '../src/ops/rec.ts',
-        find: '        if (absenceOf(at.rawAst ?? at.ast).mayBeAbsent) return true\n',
-        replace: '',
+        find: 'wayMayMiss(ast, path.segments.slice(at.length))',
+        replace: 'false && wayMayMiss(ast, at)',
       },
     ],
     tests,

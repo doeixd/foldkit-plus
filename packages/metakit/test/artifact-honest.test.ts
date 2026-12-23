@@ -11,11 +11,27 @@
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Num, Opt, Ord, Path, Rec, Sets, Str, Time } from '../src/index.js'
+import {
+  Arr,
+  Bool,
+  Eq,
+  Expr,
+  Num,
+  Opt,
+  Ord,
+  Path,
+  Rec,
+  Sets,
+  Str,
+  Time,
+  Transition,
+} from '../src/index.js'
 import * as Artifact from '../src/artifact.js'
 import { coreOps } from '../src/build.js'
 import { HELD_READS } from '../src/heldRead.js'
 import * as Keyed from '../src/keyed.js'
+import * as Language from '../src/language.js'
+import * as Machine from '../src/machine.js'
 import { agrees, referenceOutcome } from './support/holdLaw.js'
 
 const attempt = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(Effect.result(effect))
@@ -42,6 +58,21 @@ const Message = Schema.Union([
 ])
 const Line = Schema.Struct({ n: Schema.Int, says: Message })
 const Lines = Arr.keyed(Line, line => line.n)
+/** Two variants that declare each field, and none of them alike. */
+const Shape = Schema.Union([
+  Schema.TaggedStruct('Round', {
+    size: Schema.Int,
+    left: Schema.optionalKey(Schema.Int),
+    held: Schema.Option(Schema.Int),
+    box: Schema.NullOr(Schema.Struct({ z: Schema.Int })),
+  }),
+  Schema.TaggedStruct('Named', {
+    size: Schema.String,
+    left: Schema.Int,
+    held: Schema.Int,
+    box: Schema.Struct({ z: Schema.String }),
+  }),
+])
 interface Tree {
   readonly n: number
   readonly next: Tree | null
@@ -59,6 +90,8 @@ const Chain: Schema.Codec<Option.Option<unknown>> = Schema.suspend(() => Schema.
 
 const set = { _tag: 'Set', count: 1, who: null } as const
 const name = { _tag: 'Name', label: 'a' } as const
+const round = { _tag: 'Round', size: 1, held: Option.none(), box: null } as const
+const named = { _tag: 'Named', size: 'a', left: 2, held: 3, box: { z: 'b' } } as const
 const leaf: Tree = { n: 1, next: null, kids: [] }
 
 const subjects: ReadonlyArray<Subject<Schema.Top>> = [
@@ -231,6 +264,17 @@ const subjects: ReadonlyArray<Subject<Schema.Top>> = [
       'a nullable field of a case': x => Expr.matchTags(x, { Set: s => s.who }, 'z'),
     },
   }),
+  subject({
+    schema: Shape,
+    values: [round, named],
+    terms: {
+      'a field two variants declare otherwise': x => Opt.isSome(x.size),
+      'one a variant may leave out': x => Opt.getOrElse(x.left, 0),
+      'one a variant holds in an `Option`': x => Opt.getOrElse(x.held, 0),
+      'a field below one': x => Opt.isSome(x.box.z),
+      'one read in its case': x => Expr.matchTags(x, { Round: s => s.size }, 0),
+    },
+  }),
 ]
 
 /** A Schema that may hold a subject otherwise, how it holds a value, and what it holds for none. */
@@ -277,19 +321,10 @@ const holders: Readonly<Record<string, Holder>> = {
   },
 }
 
-/**
- * Known (item 80): `Expr.matchTags` writes the tag of a place that may be absent as one
- * that may be null, and the receiver reads it from its Schema as never null.
- */
-const tagOfAbsent = (term: string, holder: Holder): boolean =>
-  ['Expr.matchTags', 'the narrowed whole', 'a nullable field of a case'].includes(term) &&
-  Option.isSome(holder.none)
-
 const cells = subjects.flatMap(({ schema, values, terms, results }) =>
   Object.entries(terms).flatMap(([term, make]) =>
     Object.entries(holders).map(([at, holder]) => ({
       name: `${term}, ${at}`,
-      term,
       make,
       schema,
       values,
@@ -308,7 +343,7 @@ const unasked: Readonly<Record<string, string>> = {
 }
 
 describe('an honest artifact is read back, and only an honest one', () => {
-  it.each(cells)('$name', async ({ term, make, schema, values, holder, result }) => {
+  it.each(cells)('$name', async ({ make, schema, values, holder, result }) => {
     const Held = Schema.Struct({ x: holder.schema(schema) })
     const env = { row: Held }
     const none = Option.toArray(holder.none).map(x => ({ row: x === LEFT_OUT ? {} : { x } }))
@@ -337,13 +372,6 @@ describe('an honest artifact is read back, and only an honest one', () => {
       const wire = await Effect.runPromise(Artifact.encodeExpr(expr))
       for (const entry of wire.nodes) if (entry._tag === 'Call') asked.add(entry.op.id)
       const decoded = await attempt(decode(viaJson(wire)))
-      if (tagOfAbsent(term, holder)) {
-        expect(Result.isFailure(decoded) && decoded.failure).toMatchObject({
-          fact: 'read',
-          at: 'row.x._tag',
-        })
-        continue
-      }
       const read = Result.getOrThrow(decoded)
       expect(await Effect.runPromise(Artifact.fingerprint(read))).toBe(
         await Effect.runPromise(Artifact.fingerprint(expr)),
@@ -381,6 +409,84 @@ describe('an honest artifact is read back, and only an honest one', () => {
     const Root = Schema.Struct({ x: Chain, y: Schema.Option(Schema.Option(Schema.Int)) })
     expect(() => Opt.isSome(Path.from(Root).y)).toThrow('is a nested Option')
     expect(() => Opt.isSome(Path.from(Root).x)).toThrow('is a nested Option')
+  })
+
+  it.each(Object.entries(holders).filter(([, { none }]) => Option.isSome(none)))(
+    'a read beneath a place that may hold none is not proven to give a value: %s',
+    async (_, holder) => {
+      const env = { row: Schema.Struct({ x: holder.schema(Line), says: holder.schema(Message) }) }
+      const read = Expr.in(env, ({ row }) => {
+        // cast: the holder's Schema is made of the subject's, whose values the terms read.
+        const { x, says } = row as unknown as {
+          readonly x: Path.PathAccessor<unknown, typeof Line.Type | null>
+          readonly says: Path.PathAccessor<unknown, typeof Message.Type | null>
+        }
+        return Expr.matchTags(says, { Set: s => s.count, Name: () => x.n }, 0)
+      })
+      const inCase = Expr.in(env, ({ row }) => {
+        // cast: as above.
+        const { says } = row as unknown as {
+          readonly says: Path.PathAccessor<unknown, typeof Message.Type | null>
+        }
+        return Expr.matchTags(says, { Set: s => s.count }, 0)
+      })
+      const as = async (expr: Expr.Expr<never, unknown>, result: Schema.Top) =>
+        attempt(
+          Artifact.decodeExpr(viaJson(await Effect.runPromise(Artifact.encodeExpr(expr))), {
+            env,
+            result,
+          }),
+        )
+      expect(await as(read, Schema.Int)).toMatchObject({
+        _tag: 'Failure',
+        failure: { phase: 'type' },
+      })
+      expect(await as(read, Schema.NullOr(Schema.Int))).toMatchObject({ _tag: 'Success' })
+      // A case on a place says that it holds a value.
+      expect(await as(inCase, Schema.Int)).toMatchObject({ _tag: 'Success' })
+    },
+  )
+
+  it('a field one variant may leave out is not proven to be there', async () => {
+    const env = { row: Schema.Struct({ x: Shape }) }
+    const wire = await Effect.runPromise(Artifact.encodeExpr(Expr.in(env, ({ row }) => row.x.left)))
+    const as = (result: Schema.Top) => attempt(Artifact.decodeExpr(viaJson(wire), { env, result }))
+    expect(await as(Schema.Int)).toMatchObject({ _tag: 'Failure', failure: { phase: 'type' } })
+    expect(await as(Schema.NullOr(Schema.Int))).toMatchObject({ _tag: 'Success' })
+  })
+
+  it('a bundle of a step from one phase is read back, though other phases lack the field it reads', async () => {
+    const Timer = Schema.Struct({
+      limit: Schema.Int,
+      note: Schema.NullOr(Schema.String),
+      phase: Schema.Union([
+        Schema.TaggedStruct('Idle', {}),
+        Schema.TaggedStruct('Running', { ticks: Schema.Int }),
+        Schema.TaggedStruct('Paused', { ticks: Schema.Int, note: Schema.String }),
+      ]),
+    })
+    const { phase, from } = Machine.phases(Timer, state => state.phase)
+    const Keep = from(phase.Paused).to(phase.Paused, ({ state, variant }) => [
+      Transition.set(state.limit, variant.ticks),
+      Transition.set(variant.note, 'kept'),
+    ])
+    const profile = Language.safeIntK3
+    const bundle = await Effect.runPromise(Artifact.encodeTransitionBundle(Keep, { profile }))
+    const decoded = Artifact.decodeBundle(viaJson(bundle), {
+      env: { state: Timer, input: Schema.Struct({}), supplied: Schema.Struct({}) },
+      profile,
+    })
+    expect(await Effect.runPromise(decoded)).toEqual(bundle)
+    // The slot reads null in another phase; a null written there is one no variant takes.
+    expect(bundle.slots).toContainEqual({
+      path: ['state', 'phase', 'ticks'],
+      kind: 'int',
+      nullable: true,
+    })
+    expect(bundle.writes.find(({ target }) => target[1] === 'note')?.absence).toEqual({
+      write: 'refused',
+      forms: [],
+    })
   })
 
   it('asks every operator of the language', () => {

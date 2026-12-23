@@ -209,6 +209,18 @@ describe('W12 item 67: the read half and one equality', () => {
     expect(compiledOutcome(first, sets)).toEqual(referenceOutcome(first, sets))
   })
 
+  it('the compiled Arr.find declines an element that is an Option or a value no Schema describes', () => {
+    const Either = Schema.Union([Schema.Option(Schema.Int), Schema.Unknown])
+    const p = Path.from(Schema.Struct({ ns: Schema.Array(Either) }))
+    const found = Arr.find(p.ns, () => true)
+    const env = { ns: [Option.some(3)] }
+    expect(referenceOutcome(found, env)).toEqual(value(3))
+    expect(compiledOutcome(found, env)).toMatchObject({
+      kind: 'declined',
+      why: expect.stringContaining('a union mixing Option with Unknown or Any'),
+    })
+  })
+
   describe('the cross-reader review of evaluation and the compiled reader', () => {
     const S = Schema.Struct({ l: Schema.Any, r: Schema.Any })
     const p = Path.from(S)

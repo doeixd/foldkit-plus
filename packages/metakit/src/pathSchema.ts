@@ -196,22 +196,34 @@ const structOf = (ast: SchemaAST.AST): Option.Option<SchemaAST.Objects> => {
 }
 
 /**
- * What a field's Schema is known by among variants: `type`, past its Suspends unless its key may be
- * left out, which only the outermost says; and whether it is a tag, a literal whose key is there.
+ * The Schema of a place that holds what one of `types` describes, as a field
+ * several members of a union declare: the one they share, else their union,
+ * whose key may be left out where one of theirs may. Each is known past its
+ * Suspends, unless its key may be left out, which only the outermost says.
+ * Whoever builds a path to such a field and whoever reads one from an artifact
+ * ask here.
  */
-const sharedType = (
-  declared: SchemaAST.AST,
-): { readonly type: SchemaAST.AST; readonly tag: boolean } => {
-  if (SchemaAST.isOptional(declared)) return { type: declared, tag: false }
-  const type = opened(declared)
-  return { type, tag: SchemaAST.isLiteral(type) }
+export const oneOfAsts = (types: ReadonlyArray<SchemaAST.AST>): SchemaAST.AST => {
+  const distinct: Array<SchemaAST.AST> = []
+  let context: SchemaAST.AST['context']
+  for (let at = 0; at < types.length; at++) {
+    const declared = types[at]!
+    const optional = SchemaAST.isOptional(declared)
+    const type = optional ? declared : opened(declared)
+    let known = false
+    for (let each = 0; each < distinct.length; each++) if (distinct[each] === type) known = true
+    if (!known) append(distinct, type)
+    if (optional) context = declared.context
+  }
+  return distinct.length === 1
+    ? types[0]!
+    : new SchemaAST.Union(distinct, undefined, undefined, undefined, undefined, context)
 }
 
 /**
- * The Schema of each field of a union of structs that every member declares:
- * the one they share, or, where each declares a literal (a tag), the union of
- * those literals. A field only some members declare has none, as a read of
- * it may be any member's.
+ * The Schema of each field of a union of structs that every member declares
+ * (`oneOfAsts`). A field only some members declare has none: whether it is
+ * there is for a case on the variant to say.
  */
 const sharedAsts = (members: ReadonlyArray<SchemaAST.Objects>): Map<string, SchemaAST.AST> => {
   const map = new MapOf<string, SchemaAST.AST>()
@@ -222,25 +234,17 @@ const sharedAsts = (members: ReadonlyArray<SchemaAST.Objects>): Map<string, Sche
     const prop = signatures[at]!
     const name = prop.name
     if (typeof name !== 'string') continue
-    const own = sharedType(prop.type)
-    const types: Array<SchemaAST.AST> = [own.type]
-    let allSame = true
-    let allTags = own.tag
+    const types: Array<SchemaAST.AST> = [prop.type]
     for (let each = 1; each < members.length; each++) {
       const others = members[each]!.propertySignatures
       for (let index = 0; index < others.length; index++) {
         if (others[index]!.name === name) {
-          const theirs = sharedType(others[index]!.type)
-          append(types, theirs.type)
-          if (theirs.type !== own.type) allSame = false
-          if (!theirs.tag) allTags = false
+          append(types, others[index]!.type)
           break
         }
       }
     }
-    if (types.length !== members.length) continue
-    if (allSame) apply(mapSet, map, [name, prop.type])
-    else if (allTags) apply(mapSet, map, [name, new SchemaAST.Union(types)])
+    if (types.length === members.length) apply(mapSet, map, [name, oneOfAsts(types)])
   }
   return map
 }
@@ -313,6 +317,25 @@ const propertyAsts = (ast: SchemaAST.AST): ReadonlyMap<string, SchemaAST.AST> =>
     append(structs, member)
   }
   return sharedAsts(structs)
+}
+
+/**
+ * Whether a read of `segments` in a value of `ast` may find nothing on the
+ * way, and so give null whatever the end's own Schema says: a place above the
+ * end may hold no value, or may lack the field (a variant that does not
+ * declare it, a list too short). What the end itself holds is `absenceOf`'s
+ * to say. A builder of a path and a reader of one from an artifact ask here.
+ */
+export const wayMayMiss = (ast: SchemaAST.AST, segments: ReadonlyArray<string>): boolean => {
+  let at = ast
+  for (let position = 0; position < segments.length; position++) {
+    const { forms } = formsOf(at)
+    const child: SchemaAST.AST | undefined = apply(mapGet, propertyAsts(at), [segments[position]!])
+    if (forms.null || forms.undefined || forms.omitted || forms.none || child === undefined)
+      return true
+    at = child
+  }
+  return false
 }
 
 /** The names of the fields the Schema `ast` declares, where it is one struct (or an `Option` or nullable of one); none where it is not known to be. */

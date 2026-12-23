@@ -88,8 +88,9 @@ export default [
     edits: [
       {
         file: '../src/pathSchema.ts',
-        find: '    else if (allTags) apply(mapSet, map, [name, new SchemaAST.Union(types)])\n',
-        replace: '    else if (allTags) void types\n',
+        find: 'if (types.length === members.length) apply(mapSet, map, [name, oneOfAsts(types)])',
+        replace:
+          'if (types.length === members.length && new Set(types).size === 1) apply(mapSet, map, [name, types[0]!])',
       },
     ],
     tests: [test],

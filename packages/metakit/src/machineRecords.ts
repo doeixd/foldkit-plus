@@ -7,9 +7,12 @@
  */
 import { Option, Schema } from 'effect'
 import { absenceOf } from './absence.js'
+import { caseNarrowings, readMayMiss, type Narrowing } from './caseNarrowing.js'
+import { resolveRawSegments } from './artifactKinds.js'
 import * as Node from './node.js'
 import { optionInner, readerAst } from './path.js'
 import { membersDroppingChecks } from './absenceShape.js'
+import { oneOfAsts } from './pathSchema.js'
 import type { Transition } from './transition.js'
 
 /** A record Schema per emitted tag, and the union of them. */
@@ -61,26 +64,106 @@ const kindSchemas = {
   text: Schema.String,
 } as const
 
-const listMayBeAbsent = (node: Node.Node): boolean => {
-  if (Node.$is('Rows')(node) && (node.fold.id === 'keep' || node.fold.id === 'patch')) {
-    return rowsMayBeAbsent(node.over)
-  }
-  return !Option.exists(resultSchema(node), schema => !acceptsNull(schema))
+/** What a term's reads start in: the Schema of a place, and what the guard and the cases around the term say of one. */
+interface Reads {
+  readonly declaredAt: (segments: ReadonlyArray<string>) => Option.Option<SchemaAST>
+  readonly narrowed: ReadonlyArray<Narrowing>
 }
 
-const rowsMayBeAbsent = (over: Node.RowsOver): boolean =>
-  Node.RowsOver.$match(over, { List: ({ list }) => listMayBeAbsent(list), Related: () => true })
+/** The tags a guard admits at one path: `is` of the path and a literal, or a disjunction of those. */
+const tagsTested = (
+  node: Node.Node,
+): Option.Option<{ readonly on: Node.PathNode; readonly tags: ReadonlyArray<string> }> => {
+  if (!Node.$is('Call')(node)) return Option.none()
+  const { args, op } = node
+  if (op.id === 'bool.or') {
+    return Option.flatMap(Option.all(args.map(tagsTested)), ([first, ...others]) =>
+      first !== undefined && others.every(({ on }) => Node.key(on) === Node.key(first.on))
+        ? Option.some({ on: first.on, tags: [first, ...others].flatMap(({ tags }) => tags) })
+        : Option.none(),
+    )
+  }
+  const [on, tag] = args
+  return op.id === 'eq.is' &&
+    on !== undefined &&
+    tag !== undefined &&
+    Node.$is('Path')(on) &&
+    Node.$is('Lit')(tag) &&
+    typeof tag.value === 'string'
+    ? Option.some({ on, tags: [tag.value] })
+    : Option.none()
+}
+
+/** What `guard` says of the unions whose tags it tests, where it holds: a step emits only there. */
+const saidBy = (guard: Node.Node, reads: Reads): ReadonlyArray<Narrowing> => {
+  if (Node.$is('Call')(guard) && guard.op.id === 'bool.and')
+    return guard.args.flatMap(part => saidBy(part, reads))
+  if (Node.$is('If')(guard) && Node.$is('Lit')(guard.otherwise) && guard.otherwise.value === false)
+    return [...saidBy(guard.cond, reads), ...saidBy(guard.then, reads)]
+  return Option.toArray(
+    Option.flatMap(tagsTested(guard), ({ on, tags }) => {
+      const cases = caseNarrowings(
+        on.bound,
+        on.segments,
+        reads.declaredAt(on.segments.slice(0, -1)),
+      )
+      return Option.map(
+        Option.all(tags.map(tag => Option.fromUndefinedOr(cases.get(tag)))),
+        (each): Narrowing => ({
+          binder: on.bound,
+          prefix: on.segments.slice(0, -1),
+          member: oneOfAsts(each.map(({ member }) => member)),
+        }),
+      )
+    }),
+  )
+}
+
+const readsOf = <State, Input, Emit, Supplied>({
+  stateSchema,
+  inputSchema,
+  suppliedSchema,
+  when,
+}: Transition<State, Input, Emit, Supplied>): Reads => {
+  const slices = new Map<string | undefined, Option.Option<Schema.Top>>([
+    ['state', stateSchema],
+    ['input', inputSchema],
+    ['supplied', suppliedSchema],
+  ])
+  const reads: Reads = {
+    declaredAt: ([slice, ...rest]) =>
+      Option.flatMap(slices.get(slice) ?? Option.none(), ({ ast }) =>
+        resolveRawSegments(ast, rest),
+      ),
+    narrowed: [],
+  }
+  return { ...reads, narrowed: saidBy(when.node, reads) }
+}
+
+const listMayBeAbsent = (node: Node.Node, reads: Reads): boolean => {
+  if (Node.$is('Rows')(node) && (node.fold.id === 'keep' || node.fold.id === 'patch')) {
+    return rowsMayBeAbsent(node.over, reads)
+  }
+  return !Option.exists(resultSchema(node, reads), schema => !acceptsNull(schema))
+}
+
+const rowsMayBeAbsent = (over: Node.RowsOver, reads: Reads): boolean =>
+  Node.RowsOver.$match(over, {
+    List: ({ list }) => listMayBeAbsent(list, reads),
+    Related: () => true,
+  })
 
 /** The result Schema of `node`, or the reason it has none. */
-const resultSchema = (node: Node.Node): Option.Option<Schema.Top> => {
+const resultSchema = (node: Node.Node, reads: Reads): Option.Option<Schema.Top> => {
+  const schemaOf = (each: Node.Node) => resultSchema(each, reads)
   const all = (nodes: ReadonlyArray<Node.Node>): Option.Option<ReadonlyArray<Schema.Top>> => {
-    const schemas = nodes.map(resultSchema)
+    const schemas = nodes.map(schemaOf)
     return schemas.every(Option.isSome)
       ? Option.some(schemas.map(each => each.value))
       : Option.none()
   }
   const nullable = (nodes: ReadonlyArray<Node.Node>): boolean =>
-    nodes.some(each => Option.exists(resultSchema(each), acceptsNull))
+    nodes.some(each => Option.exists(schemaOf(each), acceptsNull))
   return Node.$match(node, {
     Lit: ({ value }) =>
       value === null
@@ -88,7 +171,13 @@ const resultSchema = (node: Node.Node): Option.Option<Schema.Top> => {
         : typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
           ? Option.some<Schema.Top>(Schema.Literal(value))
           : Option.none(),
-    Path: ({ ast }) => Option.map(ast, pathSchema),
+    Path: ({ ast, bound, segments }) =>
+      Option.map(ast, read =>
+        orNull(
+          pathSchema(read),
+          bound === undefined && readMayMiss(reads.narrowed, undefined, segments, reads.declaredAt),
+        ),
+      ),
     Call: ({ op, args }) => {
       if (!Node.isForeign(op) && op.id === 'null.coalesce') {
         return Option.map(all(args), schemas => {
@@ -116,11 +205,22 @@ const resultSchema = (node: Node.Node): Option.Option<Schema.Top> => {
     },
     If: ({ cond, then, otherwise }) =>
       Option.map(all([then, otherwise]), schemas => orNull(union(schemas), nullable([cond]))),
-    Match: ({ on, cases, otherwise }) =>
-      Option.map(
-        all([...cases.map(([, branch]) => branch), ...Option.toArray(otherwise)]),
+    Match: ({ on, cases, otherwise }) => {
+      const said = Node.$is('Path')(on)
+        ? caseNarrowings(on.bound, on.segments, reads.declaredAt(on.segments.slice(0, -1)))
+        : new Map<string, Narrowing>()
+      const arms = cases.map(([label, branch]) => {
+        const narrowing = said.get(label)
+        return resultSchema(
+          branch,
+          narrowing === undefined ? reads : { ...reads, narrowed: [...reads.narrowed, narrowing] },
+        )
+      })
+      return Option.map(
+        Option.all([...arms, ...Option.toArray(otherwise).map(schemaOf)]),
         schemas => orNull(union(schemas), nullable([on]) || Option.isNone(otherwise)),
-      ),
+      )
+    },
     Opaque: () => Option.none(),
     Rows: ({ over, fold }) => {
       const base: Option.Option<Schema.Top> =
@@ -129,7 +229,7 @@ const resultSchema = (node: Node.Node): Option.Option<Schema.Top> => {
           : fold.id === 'count' || fold.id === 'sum'
             ? Option.some<Schema.Top>(Schema.Number)
             : Option.none()
-      return Option.map(base, schema => orNull(schema, rowsMayBeAbsent(over)))
+      return Option.map(base, schema => orNull(schema, rowsMayBeAbsent(over, reads)))
     },
   })
 }
@@ -149,6 +249,7 @@ export const records = <State, Input, Emit, Supplied>(
 ): Records<Emit> => {
   const known = built.get(transition)
   if (known !== undefined) return known as Records<Emit>
+  const reads = readsOf(transition)
   const members = transition.emits.map(({ tag, fields }) =>
     Schema.TaggedStruct(
       tag,
@@ -156,7 +257,7 @@ export const records = <State, Input, Emit, Supplied>(
         fields.map(([name, node]) => [
           name,
           Option.getOrThrowWith(
-            resultSchema(node),
+            resultSchema(node, reads),
             () =>
               new Error(
                 `[metakit] Machine.records: the field "${name}" of the record "${tag}" is an expression with no result Schema (${node._tag}), so no Schema of the record can be derived`,

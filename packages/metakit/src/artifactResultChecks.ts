@@ -75,10 +75,10 @@ export const withReads = (
   const under = (child: Node.Node) => withReads(child, readOf, memo)
   const out: Node.Node = Node.$match(node, {
     Lit: () => node,
-    Path: path =>
-      Option.isSome(path.ast) || Option.isNone(readOf(path))
-        ? node
-        : Node.Path({ ...path, ast: readOf(path) }),
+    Path: path => {
+      const ast = readOf(path)
+      return Option.isNone(ast) ? node : Node.Path({ ...path, ast })
+    },
     Call: call => Node.Call({ ...call, args: call.args.map(under) }),
     If: ({ cond, then: t, otherwise }) =>
       Node.If({ cond: under(cond), then: under(t), otherwise: under(otherwise) }),
@@ -107,13 +107,10 @@ export const makeMayBeNull = (
     const answer: boolean = Node.$match(node, {
       Lit: ({ value }) => value === null,
       Path: path =>
-        Option.match(
-          Option.orElse(path.ast, () => readOf(path)),
-          {
-            onNone: () => true,
-            onSome: ast => absenceOf(ast).mayBeAbsent,
-          },
-        ),
+        Option.match(readOf(path), {
+          onNone: () => true,
+          onSome: ast => absenceOf(ast).mayBeAbsent,
+        }),
       If: ({ cond, then: t, otherwise }) => mayBeNull(cond) || mayBeNull(t) || mayBeNull(otherwise),
       Match: ({ on, cases, otherwise }) =>
         (Option.isNone(otherwise) && mayBeNull(on)) ||

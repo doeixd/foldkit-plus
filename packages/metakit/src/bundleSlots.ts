@@ -19,6 +19,7 @@ import { inadmissibleText, readiness, type ReadinessProfile } from './languageRe
 import * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import { format as formatPath, optionInner } from './path.js'
+import { wayMayMiss } from './pathSchema.js'
 import { isIntCheck } from './intCheck.js'
 import { astOperandKind, joinKinds, ofValue, type OperandKind } from './passes/shapeKind.js'
 import { wayOfTerm, type TransitionPart } from './transitionHash.js'
@@ -71,7 +72,6 @@ const slotOf = (
 ): Result.Result<PortableSlot, string> => {
   const where = formatPath(segments)
   const refuse = (why: string) => Result.fail(`${where === '' ? 'the root' : where} is ${why}`)
-  let nullable = false
   let ast: SchemaAST.AST = root
   for (let i = 1; i <= segments.length; i++) {
     const at = resolveAstSegments(root, segments.slice(0, i))
@@ -80,10 +80,10 @@ const slotOf = (
       return refuse(`read through an Option at ${formatPath(segments.slice(0, i))}`)
     }
     ast = at.value
-    if (mayHoldNoValue(ast)) nullable = true
   }
-  const { forms, present } = absenceOf(ast)
+  const { forms, mayBeAbsent, present } = absenceOf(ast)
   if (forms.none) return refuse(describeAst(ast))
+  const nullable = mayBeAbsent || wayMayMiss(root, segments)
   const texts = present.flatMap(member =>
     SchemaAST.isLiteral(member) &&
     typeof member.literal === 'string' &&
@@ -255,8 +255,8 @@ const requirementsOf = (
   const required: Array<WriteRequirement> = []
   for (let i = 1; i < target.length; i++) {
     const at = target.slice(0, i)
-    const parent = resolveAstSegments(root, ['state', ...at])
-    if (!Option.exists(parent, mayHoldNoValue)) continue
+    // A variant that lacks the record is refused by the `Variant` requirement below.
+    if (!Option.exists(resolveAstSegments(root, ['state', ...at]), mayHoldNoValue)) continue
     const slot = presenceOf(root, ['state', ...at])
     if (Option.isNone(slot)) {
       return Result.fail(
