@@ -321,7 +321,9 @@ export const toKeyedUpdate = <
   if (transition.emits.length > 0 || transition.writes.length !== 1) {
     return unsupported('a SQL keyed update needs one write with no emitted records')
   }
-  const admittedSupplied = admission(transition, 'Supplied', suppliedOf(options) ?? {})
+  const supplied = suppliedOf(options)
+  if (Result.isFailure(supplied)) return Result.fail(supplied.failure)
+  const admittedSupplied = admission(transition, 'Supplied', supplied.success ?? {})
   if (Result.isFailure(admittedSupplied)) return Result.fail(admittedSupplied.failure)
   if (holdsSymbol(admittedSupplied.success)) {
     return unsupported('a supplied value holds a symbol, which is not a value a column holds')

@@ -13,6 +13,19 @@ const raw = '({ ok: true, ...(options as object) } as any)'
 
 export default [
   mutation(
+    'SQL reads supplied on the prototype chain',
+    'sqlStatements.ts',
+    "const supplied = givenOption(options, 'supplied', 'supplied')",
+    'const supplied = {ok:true,value:options?.supplied}',
+  ),
+  mutation(
+    'stored SQL binds the live supplied record',
+    'sqlStoredCompile.ts',
+    'supplied: admitted.supplied,',
+    'supplied: options?.supplied,',
+  ),
+
+  mutation(
     'the checker asks for the goal again at replay',
     'abstract/check.ts',
     'goalCounterexample(state, stateSchema, own, assume, goal)',

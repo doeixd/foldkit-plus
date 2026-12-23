@@ -35,6 +35,7 @@ import * as Interpreter from '../src/interpreter.js'
 import * as Journal from '../src/journal.js'
 import * as Visible from '../src/journalVisible.js'
 import * as Kept from '../src/kept.js'
+import * as Key from '../src/key.js'
 import * as Keyed from '../src/keyed.js'
 import * as Language from '../src/language.js'
 import * as Machine from '../src/machine.js'
@@ -48,6 +49,8 @@ import * as Prove from '../src/prove.js'
 import { inProcessHost, type InProcessProgram } from '../src/hostBatch.js'
 import { specializingFront } from '../src/passes/specialize.js'
 import { run as runFront } from '../src/passes/front.js'
+import * as SqlStored from '../src/sqlStored.js'
+import * as Artifact from '../src/artifact.js'
 import * as Sql from '../src/sql.js'
 import * as Syntax from '../src/syntax.js'
 import * as Temporal from '../src/temporal.js'
@@ -1453,5 +1456,72 @@ describe('the assumptions and goal the abstract checker uses', () => {
         scopes: Object.defineProperty({}, 'other', { get: () => 'invariant' }),
       }),
     ).toThrow(/scopes/)
+  })
+})
+
+describe('SQL supplied values', () => {
+  const update = Transition.make({
+    state: One,
+    input: Given,
+    supplied: Given.fields,
+    apply: ({ state, supplied }) => [Transition.set(state.n, supplied.by)],
+  })
+  const inventory = Arr.keyed(
+    Counted,
+    Key.by(each => [each.id]),
+  )
+  const patch = Transition.make({
+    state: Schema.Struct({ rows: inventory }),
+    input: Schema.Struct({ key: Schema.Tuple([Schema.Int]) }),
+    supplied: Given.fields,
+    apply: ({ state, supplied, input }) => [
+      Transition.patch(state.rows, input.key, () => ({ n: supplied.by })),
+    ],
+  })
+  const rows = Result.getOrThrow(Sql.toKeyedTable('rows', inventory, { dialect: 'sqlite' }))
+  const migrate = Migration.make({
+    from: One,
+    to: One,
+    supplied: Given.fields,
+    transform: ({ supplied }) => Rec.make(One, { n: supplied.by }),
+  })
+  type Options = { supplied: { by: number } }
+  const stored = (o: Options) =>
+    SqlStored.toUpdate('counts', update, input, o).pipe(
+      Effect.provide(Artifact.EvidenceStore.layerMemory),
+    )
+  const readers: Record<string, (options: Options) => unknown> = {
+    update: o => Sql.toUpdate('counts', update, input, o),
+    writer: o => Text.toUpdate(update, input, null, o),
+    keyed: o => Sql.toKeyedUpdate(rows, patch, { key: [2] }, o),
+    migration: o => Sql.migrationSelect('counts', migrate, o),
+    stored,
+  }
+  for (const [name, call] of Object.entries(readers)) {
+    it(name + ' refuses inherited or getter-backed supplied without running a getter', async () => {
+      let reads = 0
+      const supplied = { by: 7 }
+      const inherited = { supplied }
+      Reflect.deleteProperty(inherited, 'supplied')
+      Object.setPrototypeOf(inherited, { supplied })
+      const behind = Object.defineProperty({ supplied }, 'supplied', {
+        get() {
+          reads++
+          return supplied
+        },
+      })
+      for (const options of [behind, inherited]) {
+        expect(await said(() => call(options))).toContain('supplied cannot be read')
+      }
+      expect(reads).toBe(0)
+    })
+  }
+  it('stored SQL binds the supplied record checked at the call', async () => {
+    const options = { supplied: { by: 7 } }
+    const pending = stored(options)
+    options.supplied.by = 13
+    const expected = (await Effect.runPromise(stored({ supplied: { by: 7 } }))).sql
+    expect(expected.params).toContain(7)
+    expect((await Effect.runPromise(pending)).sql).toEqual(expected)
   })
 })

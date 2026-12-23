@@ -265,12 +265,15 @@ export const make = <Table, Key, Ref, Out, Update>(
     toUpdate: (transition, input, table, ...[given]) => {
       const asked = askClaims(given)
       if (Result.isFailure(asked)) return namingTransition(transition, Result.fail(asked.failure))
+      const supplied = suppliedOf(given)
+      if (Result.isFailure(supplied))
+        return namingTransition(transition, Result.fail(supplied.failure))
       const options = shared(given, asked.success)
       return Pipeline.runSync(pipelines(options.front).step, {
         table,
         transition,
         input,
-        supplied: suppliedOf(given),
+        supplied: supplied.success,
         key: Option.none(),
         options,
       })

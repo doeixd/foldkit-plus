@@ -388,19 +388,21 @@ export const storedWith = (compiler: SqlCompiler) => {
       StoredSql<SqlFragment<D>>,
       LowerUnsupportedError | Refused | KeyFailure | EvidenceMismatchError,
       EvidenceStore
-    > =>
-      Effect.gen(function* () {
-        const transition = ownTransition(given)
+    > => {
+      const transition = ownTransition(given)
+      const checked = namingTransition(
+        transition,
+        Result.flatMap(suppliedOf(options), supplied => stepAdmits(transition, input, supplied)),
+      )
+      if (Result.isFailure(checked)) return Effect.fail(checked.failure)
+      const admitted = checked.success
+      return Effect.gen(function* () {
         const dialect = dialectOf(options?.dialect)
         const front = options?.front ?? Front.standard
         const foreign = options?.foreign
         const loweringIdentities = options?.loweringIdentities
         const trust = options?.trust
         const rawWhereId = options?.whereId
-        const supplied = suppliedOf(options)
-        const admitted = yield* Effect.fromResult(
-          namingTransition(transition, stepAdmits(transition, input, supplied)),
-        )
         const whereId = Option.map(Option.fromUndefinedOr(rawWhereId), ({ field, value }) => ({
           field: fieldOf(
             Option.map(transition.stateSchema, schema => schema.ast),
@@ -464,6 +466,7 @@ export const storedWith = (compiler: SqlCompiler) => {
           reused: kept.reused,
           verified: kept.verified,
         }
-      }),
+      })
+    },
   }
 }

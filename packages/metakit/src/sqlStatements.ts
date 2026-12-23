@@ -3,7 +3,7 @@
  * one condition, a predicate as a `WHERE`, and a transition for one input as
  * the columns it sets and its guard.
  */
-import { type AskedOptions, checkReaderOptions } from './optionReads.js'
+import { type AskedOptions, checkReaderOptions, givenOption } from './optionReads.js'
 import { atNode, sourced } from './sqlSource.js'
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import { leftOut } from './absenceWrite.js'
@@ -665,8 +665,14 @@ export type SuppliedOptionsArgs<Supplied, Options> = [keyof Supplied] extends [n
   : [options: Options & { readonly supplied: NoInfer<Supplied> }]
 
 /** The supplied values a door's options carry (`SuppliedOptionsArgs`), where they carry any. */
-export const suppliedOf = (options: object | undefined): unknown =>
-  options !== undefined && 'supplied' in options ? options.supplied : undefined
+export const suppliedOf = (
+  options: object | undefined,
+): Result.Result<unknown, LowerUnsupportedError> => {
+  const supplied = givenOption(options, 'supplied', 'supplied')
+  return supplied.ok
+    ? Result.succeed(supplied.value)
+    : Result.fail(unsupportedError(supplied.refusal.message))
+}
 
 /**
  * Lower `transition` for `input` and the values it is `supplied`. Both are

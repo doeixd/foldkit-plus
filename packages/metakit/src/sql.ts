@@ -247,12 +247,13 @@ export const toUpdate = <
   const transition = ownTransition(given)
   const asked = askClaims(options)
   if (Result.isFailure(asked)) return namingTransition(transition, Result.fail(asked.failure))
+  const supplied = suppliedOf(options)
+  if (Result.isFailure(supplied)) return namingTransition(transition, Result.fail(supplied.failure))
   const dialect = options?.dialect
   const column = options?.column
   const foreign = options?.foreign
   const front = options?.front ?? Front.standard
   const rawWhereId = options?.whereId
-  const supplied = suppliedOf(options)
   const key = Option.map(Option.fromUndefinedOr(rawWhereId), ({ field, value }) => ({
     field: fieldOf(
       Option.map(transition.stateSchema, schema => schema.ast),
@@ -273,7 +274,7 @@ export const toUpdate = <
     table,
     transition,
     input,
-    supplied,
+    supplied: supplied.success,
     key,
     options: snapped,
   }) as Result.Result<SqlFragment<D>, LowerUnsupportedError | Refused>

@@ -93,16 +93,20 @@ interface SnapshottedMigrationOptions<D extends SqlDialect> {
 const snapshotMigrationOptions = <D extends SqlDialect>(
   options: SqlMigrationOptions<D> | undefined,
 ): Result.Result<SnapshottedMigrationOptions<D>, LowerUnsupportedError> =>
-  Result.map(askClaims(options), asked => ({
-    // cast: default dialect is `'postgres'` when absent, matching the public type parameter default.
-    dialect: (options?.dialect ?? 'postgres') as D,
-    column: options?.column ?? defaultColumn,
-    foreign: options?.foreign,
-    front: options?.front ?? defaultFront,
-    includeFromChecks: options?.includeFromChecks !== false,
-    asked,
-    supplied: suppliedOf(options),
-  }))
+  Result.gen(function* () {
+    const asked = yield* askClaims(options)
+    const supplied = yield* suppliedOf(options)
+    return {
+      // cast: default dialect is `'postgres'` when absent, matching the public type parameter default.
+      dialect: (options?.dialect ?? 'postgres') as D,
+      column: options?.column ?? defaultColumn,
+      foreign: options?.foreign,
+      front: options?.front ?? defaultFront,
+      includeFromChecks: options?.includeFromChecks !== false,
+      asked,
+      supplied,
+    }
+  })
 
 const prepareMigration = <From, To, Supplied, D extends SqlDialect>(
   migration: Migration<From, To, Supplied>,

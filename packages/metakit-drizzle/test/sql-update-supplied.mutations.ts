@@ -46,8 +46,8 @@ export default [
     edits: [
       {
         file: '../../metakit/src/sql.ts',
-        find: '  const supplied = suppliedOf(options)',
-        replace: '  const supplied = undefined',
+        find: 'supplied: supplied.success',
+        replace: 'supplied: undefined',
       },
     ],
     tests,
@@ -57,7 +57,7 @@ export default [
     edits: [
       {
         file: '../../metakit/src/sqlWriter.ts',
-        find: 'supplied: suppliedOf(given)',
+        find: 'supplied: supplied.success',
         replace: 'supplied: undefined',
       },
     ],

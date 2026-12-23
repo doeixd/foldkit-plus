@@ -2410,6 +2410,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The shared option module now takes assumption arrays for the abstract checker. No SQL lowering or printing pass consumes that reader.',
       },
+      {
+        version: '2,2 2 6',
+        hash: '9bf47baa6b0de0dee302af1e76e966265802e3b3a8d05fa0f4a7d6bbe141e1d2',
+        unchanged:
+          'Admission reads supplied values before starting stored updates. The template is independent of those values and all SQL passes still lower the same admitted inputs.',
+      },
     ],
   },
   {

@@ -9,6 +9,8 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `@doeixd/metakit/sql` — Pass `supplied` as an own data property to SQL updates and migrations, including keyed, writer and Drizzle updates. A getter or inherited property gives `LowerUnsupportedError`. Stored updates check and copy input and supplied values when requested, before the Effect runs.
+
 - `@doeixd/metakit/abstract` — Pass original expressions to `checkGoal`, `checkInvariant` and `facts`. A spread copy loses its identity. Give options and per-slice labels and scopes as own data properties, and `assume` as a dense array. The checker uses the same goal for proof and replay.
 
 - `@doeixd/metakit/artifact` — `decodeExpr` and `decodeForSchema` capture receiver options when called. Give them own data properties, a plain environment with enumerable string keys, dense arrays and native Sets or Maps. Use `Artifact.registry` for operations. Getters and inherited options fail with `ArtifactDecodeError`. To change permissions or limits, request a new decode. Schema objects and custom resolver code remain trusted references.
