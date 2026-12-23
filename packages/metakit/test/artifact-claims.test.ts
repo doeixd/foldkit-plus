@@ -167,6 +167,35 @@ describe('a read a Match case narrows', () => {
     )
   })
 
+  it('reads a field two variants declare differently as the case’s own variant does', async () => {
+    const env = {
+      msg: Schema.Union([
+        Schema.TaggedStruct('Count', { is: Schema.Int }),
+        Schema.TaggedStruct('Label', { is: Schema.String }),
+      ]),
+    }
+    const sent = Expr.in(env, ({ msg }) =>
+      Expr.matchTagsExhaustive(msg, {
+        Count: ({ is }) => Eq.is(is, 1),
+        Label: ({ is }) => Eq.is(is, 'x'),
+      }),
+    )
+    const wire = await Effect.runPromise(Artifact.encodeExpr(sent))
+    const decoded = await Effect.runPromise(
+      Artifact.decodeExpr(wire, { env, result: Schema.Boolean }),
+    )
+    expect(await Effect.runPromise(Artifact.fingerprint(decoded))).toBe(
+      await Effect.runPromise(Artifact.fingerprint(sent)),
+    )
+    const messages = [
+      [{ _tag: 'Count', is: 1 }, true],
+      [{ _tag: 'Count', is: 2 }, false],
+      [{ _tag: 'Label', is: 'x' }, true],
+      [{ _tag: 'Label', is: 'y' }, false],
+    ] as const
+    for (const [msg, answer] of messages) expect(Expr.evaluate(decoded, { msg })).toBe(answer)
+  })
+
   it('reads the place it narrows as that place is stored, which is not the variant’s to say', async () => {
     const plain = await Effect.runPromise(
       Artifact.encodeExpr(
