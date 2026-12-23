@@ -6,7 +6,7 @@ import { Eq, Expr, Opt, Num, Ord, Path } from '@doeixd/metakit'
 import { coreOps } from '@doeixd/metakit/build'
 import * as Conformance from '@doeixd/metakit/conformance'
 import * as Prove from '@doeixd/metakit/prove'
-import { cases } from '../src/conformanceSamples.js'
+import { choices } from '../src/conformanceSamples.js'
 import { boundary, evaluationBoundary, shapeCounts, shapes } from './support/shapes.js'
 import { coreOp } from '../src/ops/coreOp.js'
 
@@ -50,7 +50,7 @@ describe('metakit/conformance (Galois & partial-eval soundness)', () => {
       each => each.schema,
     )
     for (const op of Object.values(coreOps)) {
-      for (const { chosen } of cases(op)) {
+      for (const chosen of choices(op)) {
         const values = chosen.map(each => each.value)
         const among = (pool: ReadonlyArray<unknown>) => values.some(value => pool.includes(value))
         if (among(shapes.controlText.values)) drawn.drew(shapes.controlText)

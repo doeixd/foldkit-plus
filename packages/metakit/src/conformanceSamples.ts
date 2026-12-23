@@ -419,32 +419,34 @@ export interface Case {
 /** The key of operand `index`'s field. */
 export const fieldKey = (index: number): string => `x${index}`
 
-/** Every choice of one sample for each operand of `op`, as the call it makes. */
+/** Every choice of one sample for each operand of `op`. */
+export const choices = (op: Node.Op): ReadonlyArray<ReadonlyArray<Sample>> =>
+  operands[op.id].reduce<ReadonlyArray<ReadonlyArray<Sample>>>(
+    (chosen, kind) => chosen.flatMap(prefix => samples[kind].map(sample => [...prefix, sample])),
+    [[]],
+  )
+
+/** Every choice of `op`'s operands, as the call it makes. */
 export const cases = (op: Node.Op): ReadonlyArray<Case> =>
-  operands[op.id]
-    .reduce<ReadonlyArray<ReadonlyArray<Sample>>>(
-      (chosen, kind) => chosen.flatMap(prefix => samples[kind].map(sample => [...prefix, sample])),
-      [[]],
-    )
-    .map(chosen => {
-      const shape: Record<string, Schema.Top> = {}
-      const env: Record<string, unknown> = {}
-      chosen.forEach((sample, index) => {
-        if (Option.isNone(sample.schema)) return
-        shape[fieldKey(index)] = sample.schema.value
-        if (!sample.absent) env[fieldKey(index)] = sample.value
-      })
-      const schema = Schema.Struct(shape)
-      const fields = fieldsOf([[[], schema]])
-      const args = chosen.map((sample, index) =>
-        Option.match(sample.schema, {
-          onNone: () => Node.Lit({ value: sample.value }),
-          onSome: each => {
-            const segments = [fieldKey(index)]
-            const ast = Option.some(each.ast)
-            return Node.Path({ segments, ast, ...readForms(segments, ast) })
-          },
-        }),
-      )
-      return { chosen, schema, fields, env, args, call: Node.Call({ op, args }) }
+  choices(op).map(chosen => {
+    const shape: Record<string, Schema.Top> = {}
+    const env: Record<string, unknown> = {}
+    chosen.forEach((sample, index) => {
+      if (Option.isNone(sample.schema)) return
+      shape[fieldKey(index)] = sample.schema.value
+      if (!sample.absent) env[fieldKey(index)] = sample.value
     })
+    const schema = Schema.Struct(shape)
+    const fields = fieldsOf([[[], schema]])
+    const args = chosen.map((sample, index) =>
+      Option.match(sample.schema, {
+        onNone: () => Node.Lit({ value: sample.value }),
+        onSome: each => {
+          const segments = [fieldKey(index)]
+          const ast = Option.some(each.ast)
+          return Node.Path({ segments, ast, ...readForms(segments, ast) })
+        },
+      }),
+    )
+    return { chosen, schema, fields, env, args, call: Node.Call({ op, args }) }
+  })
