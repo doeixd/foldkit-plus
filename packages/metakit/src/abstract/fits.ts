@@ -193,8 +193,7 @@ export function fits(
           ? proved('concrete')
           : refuted()
       }
-      const held = absence.isOption && !absence.isNestedOption ? Option.some(literal) : literal
-      if (storesExactly(info.ast, held)) return proved('concrete')
+      if (storesExactly(info.ast, literal)) return proved('concrete')
       if (Option.isNone(wrapperUnread(info.ast))) {
         const keyed = keyedWrite(info.ast, literal)
         if (keyed === 'fits') return proved('concrete')

@@ -125,12 +125,24 @@ export default [
     tests,
   },
   {
-    name: 'Abstract H7: fits(Lit) skips Option wrapping for optional(Option) fields',
+    name: 'Abstract H7: fits(Lit) puts a literal that is an Option in another',
     edits: [
       {
         file: '../src/abstract/fits.ts',
-        find: '      const held = absence.isOption && !absence.isNestedOption ? Option.some(literal) : literal',
-        replace: '      const held = literal',
+        find: '      if (storesExactly(info.ast, literal)) return',
+        replace:
+          '      if (storesExactly(info.ast, absence.isOption ? Option.some(literal) : literal)) return',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Abstract H7: fits(Lit) asks for a literal as written, not as the writer stores it',
+    edits: [
+      {
+        file: '../src/writeHoldsOf.ts',
+        find: '    onSome: ({ writeHolds }) => writeHolds.hold(written, NothingStood),\n  })\n  return !Node.isRefusal(stored)',
+        replace: '    onSome: () => written,\n  })\n  return !Node.isRefusal(stored)',
       },
     ],
     tests,

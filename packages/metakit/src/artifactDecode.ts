@@ -826,6 +826,7 @@ const decodeAgainstRoot = <Env, A>(
       })
 
     const decodedNode = yield* rebuild(root, { bound: [], narrowed: [] })
+    // This gives the error that names both kinds, before a claim's; `fitsResult` below decides.
     const inferredKind = inferNodeKind(decodedNode)
     if (!kindCompatible(inferredKind, options.result.ast)) {
       return yield* new ArtifactDecodeError({

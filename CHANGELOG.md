@@ -432,6 +432,7 @@ version changed; `pnpm` skips versions already in the registry.
 - `@doeixd/metakit`: guarded `Fn` calls and `Fn` guard plans read whether a key may be left out, and whether a union admits `null` or `undefined`, from the shared absence check; a union nested inside a checked union, or a suspended `NullOr`, is now read as admitting `null`.
 
 ### Fixed
+- `@doeixd/metakit/abstract`: `Abstract.checkTransition` answers a write of a literal that is itself an `Option`, built with `Node.Lit`, as the step does: True for `Option.some(1)` at an `Option(Number)`, where it said Unknown. The prover's version is `+prove@11`, so proofs kept before are worked out again.
 - `@doeixd/metakit/journal`: what a caller gives is read once (breaking).
   - `Journal.verify` checks each answer of a `runner`. One that is neither an admission with its records nor a refusal with its reason gives a failed run, `reason: 'invalid-answer'`; an answer that changed between two readings could pass, and a report held what a runner put into a reason. A runner that fails with neither a `RunFailed` nor a refused definition gives the same failed run; it threw.
   - The identities of foreign operations are read once for a whole verification, and by `append` before the step runs. A table of them that is no object throws.

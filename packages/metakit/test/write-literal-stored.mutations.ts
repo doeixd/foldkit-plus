@@ -40,8 +40,8 @@ export default [
     edits: [
       {
         file: '../src/abstract/fits.ts',
-        find: "      if (storesExactly(info.ast, held)) return proved('concrete')",
-        replace: "      if (takesExactly(info.ast, held)) return proved('concrete')",
+        find: "      if (storesExactly(info.ast, literal)) return proved('concrete')",
+        replace: "      if (takesExactly(info.ast, literal)) return proved('concrete')",
       },
     ],
     tests,

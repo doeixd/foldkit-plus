@@ -72,10 +72,12 @@ export const snapshotProofRequest = (options?: ProveOptions): ProofRequest => {
  * one against a goal. 9: proof options and facts are snapshotted once into an
  * immutable `ProofRequest` shared by cache keys and deferred execution, and
  * transition replay classifies `Invalid` provenance through the shared observer.
+ * 11: a hand-built literal that is an `Option` itself is answered as the step
+ * answers it, where the checker said Unknown; no True or False changed.
  */
 export const PROVER = {
   id: '@doeixd/metakit/prove',
-  version: `${PACKAGE_VERSION}+prove@10`,
+  version: `${PACKAGE_VERSION}+prove@11`,
 } as const
 
 const StoredAssumption = Schema.Struct({

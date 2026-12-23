@@ -566,6 +566,30 @@ describe('metakit/artifact & language (#645 P1)', () => {
     expect(rOpaqueSql.unsupportedNodes[0]?.kind).toBe('opaque')
   })
 
+  it('names both kinds where the result Schema is of another kind, before a refused claim', async () => {
+    const env = { order: Order }
+    const wire = await Effect.runPromise(
+      Artifact.encodeExpr(Expr.in(env, ({ order }) => Num.add(order.total, 1))),
+    )
+    const altered = {
+      ...wire,
+      nodes: wire.nodes.map(entry =>
+        entry._tag === 'Path' ? { ...entry, read: { _tag: 'Number', checks: [] } } : entry,
+      ),
+    }
+    const refusal = (sent: unknown, result: Schema.Codec<string> | Schema.Codec<number>) =>
+      Effect.runPromise(Effect.flip(Artifact.decodeExpr(sent, { env, result })))
+    expect(await refusal(altered, Schema.Int)).toMatchObject({ _tag: 'ArtifactClaimError' })
+    const byKind = {
+      _tag: 'ArtifactDecodeError',
+      phase: 'type',
+      detail:
+        'decoded expression has kind "number", which is incompatible with expected result Schema (text)',
+    }
+    expect(await refusal(wire, Schema.String)).toMatchObject(byKind)
+    expect(await refusal(altered, Schema.String)).toMatchObject(byKind)
+  })
+
   it('hardens decode (requiredOps, mixed If, -0, __proto__, compatibleOps) and Language checks (compose, readiness)', async () => {
     // 1. A table that is not the one its root gives (an entry twice) rejected
     const forged = await Effect.runPromise(

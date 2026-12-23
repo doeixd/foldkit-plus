@@ -1,10 +1,24 @@
-import { Option, Result, Schema } from 'effect'
+import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Eq, Expr, Opt, Ord, Path, Rec, Sets, Transition, Verdict } from '@doeixd/metakit'
+import {
+  Arr,
+  Eq,
+  Expr,
+  Node,
+  Opt,
+  Ord,
+  Path,
+  Rec,
+  Sets,
+  Transition,
+  Verdict,
+} from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
+import * as Artifact from '@doeixd/metakit/artifact'
 import * as Domain from '@doeixd/metakit/domain'
 import * as Policy from '@doeixd/metakit/policy'
 import { checkTransitionGaps, resultFit, ResultFit } from '../src/abstract/stepCheck.js'
+import { makeOp } from '../src/ops/rec.js'
 
 const Principal = Schema.Struct({ role: Schema.Literals(['user', 'admin']) })
 
@@ -204,6 +218,49 @@ describe('Abstract.checkTransition H3 & H4: recordFits required fields and rec.m
     expect(Verdict.isTrue(Abstract.checkTransition(State, t))).toBe(false)
   })
 
+  // A plain Option is held as its flag says, with no plan of its own beside it (`isPlainOptionPlan`).
+  it('H4: does not prove True when rec.make Option field with no hold writes into plain Finite target', () => {
+    const Source = Schema.Struct({ x: Schema.Option(Schema.NullOr(Schema.Finite)) })
+    const State = Schema.Struct({ box: Schema.Struct({ x: Schema.Finite }) })
+    const t = Transition.make({
+      state: State,
+      input: Schema.Struct({}),
+      // @ts-expect-error deliberate Option -> Finite record write
+      apply: ({ state }) => [Transition.set(state.box, Rec.make(Source, { x: Expr.lit(1) }))],
+    })
+    expect(Result.isFailure(Transition.step(t, { box: { x: 0 } }, {}))).toBe(true)
+    expect(Verdict.isTrue(Abstract.checkTransition(State, t))).toBe(false)
+  })
+
+  // Every field `Rec.make` flags so has a hold; an artifact may carry the flag alone, and a
+  // receiver that expects `Schema.Unknown` is given the term as it is.
+  it('H4: does not prove True when a decoded omitNull field with no hold writes into NullOr target', async () => {
+    const State = Schema.Struct({ box: Schema.Struct({ x: Schema.NullOr(Schema.Finite) }) })
+    const Input = Schema.Struct({ n: Schema.NullOr(Schema.Finite) })
+    const { input } = Path.forEnv({ input: Input })
+    const flagged = Expr.fromNode<{ readonly input: typeof Input.Type }, unknown>(
+      Node.Call({
+        op: makeOp,
+        args: [Node.Lit({ value: [['x', false, true]] }), input.n.node],
+      }),
+    )
+    const wire = await Effect.runPromise(Artifact.encodeExpr(flagged))
+    const decoded = await Effect.runPromise(
+      Artifact.decodeExpr(JSON.parse(JSON.stringify(wire)), {
+        env: { input: Input },
+        result: Schema.Unknown,
+      }),
+    )
+    const t = Transition.make({
+      state: State,
+      input: Input,
+      // @ts-expect-error deliberate unknown -> struct write
+      apply: ({ state }) => [Transition.set(state.box, decoded)],
+    })
+    expect(Result.isFailure(Transition.step(t, { box: { x: 1 } }, { n: null }))).toBe(true)
+    expect(Verdict.isTrue(Abstract.checkTransition(State, t))).toBe(false)
+  })
+
   it('H4: does not prove True when rec.make FieldHoldKey (Sets.of) writes into plain Array target', () => {
     const Source = Schema.Struct({ tags: Sets.of(Schema.String) })
     const Target = Schema.Struct({ tags: Schema.Array(Schema.String) })
@@ -283,6 +340,30 @@ describe('Abstract.checkTransition H6: isDistinctSetExpr normalizes lone surroga
 })
 
 describe('Abstract.checkTransition H7 & H8: fits(Lit) on optional(Option) and optional null write', () => {
+  it.each([
+    ['Some(1)', Option.some(1), true],
+    ['None', Option.none(), true],
+    ["Some('a')", Option.some('a'), false],
+  ])('H7: answers as the step does for a literal that is %s itself', (_, value, stored) => {
+    const State = Schema.Struct({ x: Schema.Option(Schema.Number) })
+    const t = Transition.make({
+      state: State,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [
+        Transition.set(state.x, Expr.fromNode<unknown, number>(Node.Lit({ value }))),
+      ],
+    })
+    const stepped = Transition.step(t, { x: Option.some(5) }, {})
+    const verdict = Abstract.checkTransition(State, t)
+    if (stored) {
+      expect(Result.getOrThrow(stepped).state).toEqual({ x: value })
+      expect(Verdict.isTrue(verdict)).toBe(true)
+    } else {
+      expect(Result.isFailure(stepped)).toBe(true)
+      expect(Verdict.isFalse(verdict)).toBe(true)
+    }
+  })
+
   it('H7: proves True for valid literal write to optionalKey(Option(Finite))', () => {
     const State = Schema.Struct({ opt: Schema.optionalKey(Schema.Option(Schema.Finite)) })
     const t = Transition.make({

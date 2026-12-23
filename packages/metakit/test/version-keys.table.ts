@@ -929,6 +929,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '3f719134c0bce5aaee494abcd7814d231cc85f66fd916698cda21c5d700e2455',
         unchanged: 'the type `ResolvedBudget` is exported: a word of the types, and no code',
       },
+      {
+        version: '+prove@11 1',
+        hash: '62069e968b4792bd88713fedc845fdf6a7e6e678f8d35828b51a412d98ecf0b3',
+      },
     ],
   },
   {
@@ -1809,6 +1813,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '1598aba81325af98fc4bb88ea1abd08ff1729c0a812d2ec976baf488f6cb3a69',
         unchanged:
           'A rule is put under the row prefix with that prefix`s own forms, storage for the default `row`, so the statement is the same; a lifted step has another hash',
+      },
+      {
+        version: '2,2,2 5',
+        hash: 'bc2418f9a4d19a3235586aced2228f6529cca88f0e1cff274bd8a54ab2f0fcfd',
+        unchanged:
+          '`abstract/fits.ts` asks of a literal as written what a field stores; the SQL passes take `structsOf` alone from the checker, which reads a Schema`s members and calls no `fits`, so no literal of theirs reaches the changed line',
       },
     ],
   },
