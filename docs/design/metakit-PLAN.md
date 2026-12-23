@@ -156,7 +156,7 @@ Before adding an operator, a node kind, an export or an entry point, write down:
 
 ### The sequence now (row 302)
 
-**2026-12-23.** [CI at `f3aec56a4`](https://github.com/doeixd/foldkit-plus/actions/runs/51448249390) met the exception for A and B. A0 landed in `5c5e2530c`. A1 and B are in progress. The 67 outstanding page measurements and the path design still block C through G.
+**2026-12-23.** [CI at `f3aec56a4`](https://github.com/doeixd/foldkit-plus/actions/runs/51448249390) met the exception for A and B. A0 landed in `5c5e2530c`. The pre-A1 partial-list fix landed in `e94620f05`. A1 is in progress. B shares scalar keys across four readers (`631aff411`, `40a21c84b`, `aadb0b5c3`). Its build and size checks are recorded in [W0](./metakit/workstreams/W0.md). The outstanding page measurements and the path design still block C through G.
 
 The soundness work left before W10, in order. **A step starts when the one before has met its done-when on a green CI run, with one exception: row 296's A and B may start once every test but the page-size ones is green in CI on one commit.** The gate is there so that nothing is built on wrong answers, and a page's size is not one. C to G wait until the page ceilings are met too, with nothing raised but the one reset in row 302 H, and until the design that gives a path node its reader has landed, since they edit the same files. One lane at a time holds the files a meaning lives in: `ops/`, the read and write plans, `lowered*`, `compile*`, the `prove/` and SQL lowerings, the kernel's equality and the step's stages.
 
@@ -313,7 +313,7 @@ The coordinator alone writes this plan, `reviews.md`, the W12 index, the invento
 
 | Workstream | State (2026-12-21) |
 | --- | --- |
-| [W0. Truth and stability](./metakit/workstreams/W0.md) | Built. On 2026-12-23, [CI at `f3aec56a4`](https://github.com/doeixd/foldkit-plus/actions/runs/51448249390) failed only on page sizes. §7 steps 3 A and B may start. Step 1 remains open. Last green run recorded: `49609617657` (2026-12-15). |
+| [W0. Truth and stability](./metakit/workstreams/W0.md) | Built. On 2026-12-23, [CI at `f3aec56a4`](https://github.com/doeixd/foldkit-plus/actions/runs/51448249390) failed only on page sizes. §7 steps 3 A and B started under that exception. Step 1 remains open. Last green run recorded: `49609617657` (2026-12-15). |
 | [W1. Kernel correctness](./metakit/workstreams/W1.md) | Built. The answering readers have had outside reviews, five rows of the inventory's table excepted ("Not reviewed alone yet"). Unverified: rule 19 for `semantics.md` §2, §3, §5 and §6, the two ceiling mutations and the `optionField` pass. |
 | [W2. Toolkit soundness](./metakit/workstreams/W2.md) | Built, done-when unverified. T1 to T13 are fixed. Unverified: that the fresh review of fixes A to G ran; a green CI run. |
 | [W3. Simplify: the inventory and what it removes](./metakit/workstreams/W3.md) | Built. Its reader reviews are as W1's line says. Owed: a green CI run. |
