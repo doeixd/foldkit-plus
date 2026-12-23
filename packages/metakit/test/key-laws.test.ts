@@ -172,12 +172,15 @@ describe('law 1: admission is total and named', () => {
     for (const key of generated) {
       const equals = referenceEquals(key.schema)
       const keys = pairsOf(key, counts)
-      for (const a of keys) {
-        for (const b of keys) {
-          expect(() => equals(a, b), key.label).not.toThrow()
-          expect(() => referenceCompare(a, b), key.label).not.toThrow()
+      // Both references throw on refusal. Attach the Schema label once for the whole product.
+      expect(() => {
+        for (const a of keys) {
+          for (const b of keys) {
+            equals(a, b)
+            referenceCompare(a, b)
+          }
         }
-      }
+      }, key.label).not.toThrow()
     }
     expect(counts.missing()).toEqual([])
   })
