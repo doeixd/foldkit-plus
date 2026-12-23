@@ -9,6 +9,28 @@ const translator = './support/machineToTla.ts'
 
 export default [
   {
+    name: 'Bridge B treats a null condition as false',
+    edits: [
+      {
+        file: translator,
+        find: 'ELSE IF (${c}) = FALSE THEN (${e}) ELSE ${TLA_NULL}',
+        replace: 'ELSE (${e})',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'Bridge B ignores a match fallback',
+    edits: [
+      {
+        file: translator,
+        find: 'onSome: other => translate(other),',
+        replace: 'onSome: () => TLA_NULL,',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'Bridge B: machineToTla includes internal arms in client mode',
     edits: [
       {

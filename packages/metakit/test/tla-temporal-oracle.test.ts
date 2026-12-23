@@ -344,6 +344,47 @@ const fitsTlc = (value: unknown): boolean => {
 }
 
 describe('W12 item 81 Bridge B: the corpus', () => {
+  it('keeps an unknown condition distinct from a missing match arm', async () => {
+    const State = Schema.Struct({
+      flag: Schema.NullOr(Schema.Boolean),
+      status: Schema.Union([Schema.Literal('open'), Schema.Literal('frozen'), Schema.Null]),
+      out: Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 2 }))),
+    })
+    const Choose = Transition.make({
+      state: State,
+      input: Empty,
+      apply: ({ state }) => [
+        Transition.set(state.out, Expr.when(state.flag, { then: 1, else: 0 })),
+      ],
+    })
+    const Toggle = Transition.make({
+      state: State,
+      input: Empty,
+      apply: ({ state }) => [
+        Transition.set(state.status, Expr.matchOrElse(state.status, { open: 'frozen' }, 'open')),
+      ],
+    })
+    const machine = Machine.make({ state: State, transitions: { Choose, Toggle } })
+    const from: ReadonlyArray<typeof State.Type> = [
+      { flag: null, status: 'open', out: 2 },
+      { flag: false, status: 'frozen', out: 2 },
+      { flag: true, status: null, out: 2 },
+    ]
+    const graph = await exploreMachineWithTla(machine, { from })
+    // Two possible outputs per flag. Only the final start also reaches a null status.
+    expect(graph.reachableStates.size).toBe(2 * (2 + 2 + 3))
+    compare({
+      machine,
+      graph,
+      from,
+      decode: Schema.decodeUnknownSync(State),
+      arms: [
+        [machine.transitions.Choose.name, machine.transitions.Choose],
+        [machine.transitions.Toggle.name, machine.transitions.Toggle],
+      ],
+    })
+  })
+
   it('agrees on the account machine, its withdrawal narrowed to a finite input', async () => {
     const Amount = Schema.Struct({
       amount: Schema.Int.check(Schema.isBetween({ minimum: -1, maximum: 6 })),
