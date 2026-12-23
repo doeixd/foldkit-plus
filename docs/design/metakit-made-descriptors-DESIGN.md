@@ -1,6 +1,6 @@
 # MetaKit: evaluation runs only what MetaKit made
 
-**Status (2026-12-21).** Proposed as [row 305](./metakit/decisions/305.md). Not built. It is reviewed, and accepted as two builds.
+**Status (2026-12-21).** Proposed as [row 305](./metakit/decisions/305.md). It is reviewed, and accepted as two builds. *2026-12-23:* build 1 is built (`8db2a2cb8`, `cccc9ac0b`); the row says what is left of it. Build 2 is not built.
 
 - [Gemini's review](./metakit/probes/design-review-made-descriptors-gemini-2026-12-21.md) of the first version said *rework*. Its nine findings are answered below, and a prototype was measured.
 - [Codex's review](./metakit/probes/design-review-made-descriptors-codex-2026-12-21.md) of the second version said *revise*. Its findings are answered below. It declined to look for ways past the checks, so it says nothing about safety.
