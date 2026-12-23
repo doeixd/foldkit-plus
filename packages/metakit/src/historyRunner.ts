@@ -214,6 +214,9 @@ const HostAnswerSchema = Schema.Union([
   Schema.TaggedStruct('Crashed', {}),
 ]).pipe(Schema.toTaggedUnion('_tag'))
 
+/** A value no Schema is known for, read back from JSON; it throws on a text no history writes. */
+const unescaped = (wire: unknown): unknown => Result.getOrThrow(unescapeWireValue(wire))
+
 /**
  * Lift a trusted host into a `Runner`.
  *
@@ -223,6 +226,7 @@ const HostAnswerSchema = Schema.Union([
  * unescaped markers refused, places re-stopped at redacted ancestors), and
  * maps `Crashed` or transport errors to `RunFailed` without copying text.
  */
+
 const containsLiveRedacted = (value: unknown, seen = new Set<object>()): boolean => {
   if (isEffectRedacted(value)) return true
   if (value === null || typeof value !== 'object') return false
@@ -293,12 +297,7 @@ export const fromHost = (host: Host): Runner<never> => ({
         {
           readonly encodeInput: (v: unknown) => unknown
           readonly encodeSupplied: (v: unknown) => unknown
-          readonly inputAst: SchemaAST.AST | undefined
-          readonly suppliedAst: SchemaAST.AST | undefined
-          readonly emittedDecode: Option.Option<{
-            readonly decode: (v: unknown, opts: SchemaAST.ParseOptions) => unknown
-            readonly ast: SchemaAST.AST
-          }>
+          readonly decodeEmitted: (v: unknown) => unknown
           readonly hasEmits: boolean
         }
       >()
@@ -327,32 +326,25 @@ export const fromHost = (host: Host): Runner<never> => ({
         )
         hashes.set(tag, hashed)
 
-        let encodeInput: (v: unknown) => unknown = v => v
-        let inputAst: SchemaAST.AST | undefined
+        let encodeInput: (v: unknown) => unknown = v => escapeWireValue(v)
         if (Option.isSome(arm.inputSchema)) {
           const built = buildHistoryValueCodec(arm.inputSchema.value, `${tag}.input`)
           if (Result.isFailure(built)) {
             return yield* refusal(host.name, HOST_PASS, built.failure.reason, { at: [tag] })
           }
           encodeInput = Schema.encodeSync(built.success)
-          inputAst = SchemaAST.toType(arm.inputSchema.value.ast)
         }
 
-        let encodeSupplied: (v: unknown) => unknown = v => v
-        let suppliedAst: SchemaAST.AST | undefined
+        let encodeSupplied: (v: unknown) => unknown = v => escapeWireValue(v)
         if (Option.isSome(arm.suppliedSchema)) {
           const built = buildHistoryValueCodec(arm.suppliedSchema.value, `${tag}.supplied`)
           if (Result.isFailure(built)) {
             return yield* refusal(host.name, HOST_PASS, built.failure.reason, { at: [tag] })
           }
           encodeSupplied = Schema.encodeSync(built.success)
-          suppliedAst = SchemaAST.toType(arm.suppliedSchema.value.ast)
         }
 
-        let emittedDecode: Option.Option<{
-          readonly decode: (v: unknown, opts: SchemaAST.ParseOptions) => unknown
-          readonly ast: SchemaAST.AST
-        }> = Option.none()
+        let decodeEmitted = unescaped
         if (arm.emits.length > 0) {
           let recSchema: Schema.Top
           try {
@@ -366,18 +358,13 @@ export const fromHost = (host: Host): Runner<never> => ({
           if (Result.isFailure(built)) {
             return yield* refusal(host.name, HOST_PASS, built.failure.reason, { at: [tag] })
           }
-          emittedDecode = Option.some({
-            decode: Schema.decodeUnknownSync(built.success),
-            ast: SchemaAST.toType(recSchema.ast),
-          })
+          decodeEmitted = Schema.decodeUnknownSync(built.success)
         }
 
         armCodecs.set(tag, {
           encodeInput,
           encodeSupplied,
-          inputAst,
-          suppliedAst,
-          emittedDecode,
+          decodeEmitted,
           hasEmits: arm.emits.length > 0,
         })
       }
@@ -393,7 +380,7 @@ export const fromHost = (host: Host): Runner<never> => ({
           ) {
             return yield* new RunFailed({ reason: 'invalid-answer', at: [] })
           }
-          const stateWire = escapeWireValue(encodeState(state), stateAst)
+          const stateWire = encodeState(state)
           let ac: ReturnType<typeof armCodecs.get>
           let cmdWire: HostRequest['command']
           switch (command._tag) {
@@ -402,14 +389,8 @@ export const fromHost = (host: Host): Runner<never> => ({
               cmdWire = {
                 _tag: 'Sent',
                 arm: command.arm,
-                input: escapeWireValue(
-                  (ac?.encodeInput ?? ((v: unknown) => v))(command.input),
-                  ac?.inputAst,
-                ),
-                supplied: escapeWireValue(
-                  (ac?.encodeSupplied ?? ((v: unknown) => v))(command.supplied),
-                  ac?.suppliedAst,
-                ),
+                input: (ac?.encodeInput ?? (v => escapeWireValue(v)))(command.input),
+                supplied: (ac?.encodeSupplied ?? (v => escapeWireValue(v)))(command.supplied),
               }
               break
             case 'Raw':
@@ -452,15 +433,9 @@ export const fromHost = (host: Host): Runner<never> => ({
               Effect.succeed<StepAnswer<M>>({ _tag: 'Refused', why: stopWhyWire(why, stateAst) }),
             Admitted: ({ next, emitted: rawEmitted }) =>
               Effect.gen(function* () {
-                const unescapedNext = unescapeWireValue(next, stateAst)
-                if (Result.isFailure(unescapedNext)) {
-                  return yield* new RunFailed({ reason: 'invalid-answer', at: [] })
-                }
                 let nextState: StateOf<M>
                 try {
-                  nextState = decodeState(unescapedNext.success, {
-                    onExcessProperty: 'error',
-                  }) as StateOf<M>
+                  nextState = decodeState(next) as StateOf<M>
                 } catch {
                   return yield* new RunFailed({ reason: 'invalid-answer', at: [] })
                 }
@@ -470,26 +445,11 @@ export const fromHost = (host: Host): Runner<never> => ({
                   return yield* new RunFailed({ reason: 'invalid-answer', at: [] })
                 }
                 for (const item of rawEmitted) {
-                  const emittedAst =
-                    ac !== undefined && Option.isSome(ac.emittedDecode)
-                      ? ac.emittedDecode.value.ast
-                      : undefined
-                  const unesc = unescapeWireValue(item, emittedAst)
-                  if (Result.isFailure(unesc)) {
+                  try {
+                    // cast: decoded with the codec of the arm's own records
+                    emitted.push((ac?.decodeEmitted ?? unescaped)(item) as EmitOfMachine<M>)
+                  } catch {
                     return yield* new RunFailed({ reason: 'invalid-answer', at: [] })
-                  }
-                  if (ac !== undefined && Option.isSome(ac.emittedDecode)) {
-                    try {
-                      emitted.push(
-                        ac.emittedDecode.value.decode(unesc.success, {
-                          onExcessProperty: 'error',
-                        }) as EmitOfMachine<M>,
-                      )
-                    } catch {
-                      return yield* new RunFailed({ reason: 'invalid-answer', at: [] })
-                    }
-                  } else {
-                    emitted.push(unesc.success as EmitOfMachine<M>)
                   }
                 }
 

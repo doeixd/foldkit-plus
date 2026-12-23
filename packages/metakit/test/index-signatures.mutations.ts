@@ -51,16 +51,16 @@ export default [
     'for (const signature of ast.indexSignatures.slice(0, 1)) {',
   ),
   each(
-    'a stored value is read back under one signature',
+    'a write at a key is held to one signature',
     'historyEscape',
     `  const opt = optionInner(cur)
-  if (Option.isSome(opt)) return field === 'value' ? opt.value : undefined
+  if (Option.isSome(opt)) return childFieldAst(opt.value, field, seen)
   if (SchemaAST.isObjects(cur)) {
     const prop = cur.propertySignatures.find(p => p.name === field)
     if (prop !== undefined) return prop.type
     return mergeUnionMatches(signaturesOf(cur, field).map(({ type }) => type))`,
     `  const opt = optionInner(cur)
-  if (Option.isSome(opt)) return field === 'value' ? opt.value : undefined
+  if (Option.isSome(opt)) return childFieldAst(opt.value, field, seen)
   if (SchemaAST.isObjects(cur)) {
     const prop = cur.propertySignatures.find(p => p.name === field)
     if (prop !== undefined) return prop.type

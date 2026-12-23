@@ -163,12 +163,12 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
       'normalizes held Option values carrying Redacted markers when sanitizing observed writes',
     ),
   },
-  'historyRedact.ts': {
+  'historyHidden.ts': {
     [tagAsk]: {
       kind: 'tag literal',
       count: 2,
       because:
-        "declares the redacted Option's wire form as a Schema (a `None`, or a `Some` of the redaction marker) for the history codec to decode to `Option.none()`; it recognises no held value, which `plainOption` does",
+        "declares the redacted Option's wire form as a Schema (a `None`, or a `Some` of what stands for a hidden secret) for the history codec to decode to `Option.none()`; it recognises no held value, which `plainOption` does",
     },
   },
   'hostWire.ts': {
@@ -765,10 +765,6 @@ const asksDeclared: Readonly<Record<string, readonly [count: number, because: st
   'footprint.ts': [
     2,
     'goes on only where every member is a struct or a list, and reads the place whole otherwise',
-  ],
-  'journalRedactNormalize.ts': [
-    2,
-    'asks whether a union is a null and one secret, by its two members',
   ],
   'keyAdmission.ts': [
     1,

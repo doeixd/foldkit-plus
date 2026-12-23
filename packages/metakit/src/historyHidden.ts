@@ -1,0 +1,189 @@
+/**
+ * How a value of a history becomes JSON and is read back, in one place. Between
+ * Effect's codec and the text a secret is one symbol, `HIDDEN`, which no record,
+ * text or JSON of a Schema takes: so in a union with a record that spells the
+ * marker, a secret and that record are two things at every step. It is made by
+ * the codec at a secret's own place (`historyRedact.ts`), and leaves this module
+ * as the marker in a text, or as the absence of the secret in a value.
+ */
+import {
+  Effect,
+  Option,
+  Redacted,
+  Result,
+  Schema,
+  SchemaAST,
+  SchemaGetter,
+  SchemaIssue,
+} from 'effect'
+import { escapeWireValue, HIDDEN, unescapeWireValue, wireLeaf } from './historyEscape.js'
+import { wholeCheckAstFor } from './historyRedactedMarkers.js'
+import { misplacedSecret, placesIn } from './historySecretsWritten.js'
+import { isEffectRedacted } from './effectValue.js'
+import { isPlainRecord } from './transitionObserveSchema.js'
+import { facts } from './platform.js'
+import { checkOfType, holdsOnlyDeclared } from './wholeCheck.js'
+
+type Secret = Redacted.Redacted<unknown>
+
+const Hidden = wireLeaf((u): u is typeof HIDDEN => u === HIDDEN)
+
+/** An `Option` of a secret as its JSON; read back, it holds none. */
+export const optionSecretLink = Schema.link<Option.Option<Secret>>()(
+  Schema.Union([
+    Schema.Struct({ _tag: Schema.Literal('None') }),
+    Schema.Struct({ _tag: Schema.Literal('Some'), value: Hidden }),
+  ]),
+  {
+    decode: SchemaGetter.transform(() => Option.none()),
+    encode: SchemaGetter.transform(held =>
+      Option.isSome(held)
+        ? ({ _tag: 'Some', value: HIDDEN } as const)
+        : ({ _tag: 'None' } as const),
+    ),
+  },
+)
+
+/** A secret or null as its JSON; read back, it is null. */
+export const nullSecretLink = Schema.link<Secret | null>()(Schema.Union([Schema.Null, Hidden]), {
+  decode: SchemaGetter.transform(() => null),
+  encode: SchemaGetter.transform(held => (held === null ? null : HIDDEN)),
+})
+
+/** A secret whose key may be left out, as its JSON; read back, the key is left out. */
+export const keySecretLink = Schema.link<Secret>()(Hidden, {
+  decode: SchemaGetter.omit(),
+  encode: SchemaGetter.transform(() => HIDDEN),
+})
+
+/** Whether `u` is a live secret, or what stands for one. */
+const isSecret = (u: unknown): boolean => u === HIDDEN || isEffectRedacted(u)
+
+/**
+ * `ast`, which takes no secret: a record takes any object that lacks no key of
+ * it, a live secret among them, and one that declares no key hands on whatever
+ * is under it, so there no secret may be at any depth.
+ */
+export const takingNoSecret = (ast: SchemaAST.AST): SchemaAST.AST => {
+  const keyless =
+    !SchemaAST.isObjects(ast) ||
+    (ast.propertySignatures.length === 0 && ast.indexSignatures.length === 0)
+  return Schema.make<Schema.Codec<unknown>>(ast).check(
+    Schema.makeFilter(u => (keyless ? placesIn(u, isSecret).length === 0 : !isSecret(u))),
+  ).ast
+}
+
+/** Each codec's own way to write, which says why it refuses a value. */
+const writers = facts<
+  Schema.Codec<unknown, unknown>,
+  (value: unknown) => Result.Result<unknown, string>
+>() // state: each entry dies with its codec
+
+const MISFIT = 'value does not match schema'
+
+// Unescaping makes a fresh record at each position. Only a rejected record can
+// be an old secret. A sibling with identical text may already have decoded as data.
+const rejectedMarkers = (failure: SchemaIssue.Issue, escaped: ReadonlySet<unknown>) => {
+  const markers = new Set<unknown>()
+  const visit = (issue: SchemaIssue.Issue): void => {
+    if (issue._tag === 'InvalidType' && issue.ast === Hidden.ast && escaped.has(issue.input)) {
+      markers.add(issue.input)
+    }
+    if ('issue' in issue) visit(issue.issue)
+    // A failed union branch says nothing about which fields its siblings accepted.
+    if (issue._tag === 'AnyOf' && issue.issues.length > 1 && !escaped.has(issue.input)) return
+    if ('issues' in issue) issue.issues.forEach(visit)
+  }
+  visit(failure)
+  return markers
+}
+
+const legacySecrets = (plain: unknown, rejected: ReadonlySet<unknown>): unknown => {
+  if (rejected.has(plain)) return HIDDEN
+  if (Array.isArray(plain)) return plain.map(item => legacySecrets(item, rejected))
+  if (!isPlainRecord(plain)) return plain
+  return Object.fromEntries(
+    Object.entries(plain).map(([key, item]) => [key, legacySecrets(item, rejected)]),
+  )
+}
+
+/**
+ * The codec of a value of `ast` that `rewritten` writes: a value is held to the
+ * whole of its Schema first, and what was written to every secret in it last.
+ * With `standIns` it takes the stand-in of a secret too (`historyRedactedMarkers.ts`).
+ */
+export const closedCodec = (
+  ast: SchemaAST.AST,
+  rewritten: SchemaAST.AST,
+  standIns: boolean,
+): Schema.Codec<unknown, unknown> => {
+  const inner = Schema.toCodecJson(Schema.make<Schema.Codec<unknown>>(rewritten))
+  const decode = Schema.decodeUnknownSync(inner)
+  const encode = Schema.encodeUnknownSync(inner)
+  const checked = wholeCheckAstFor(ast, standIns)
+  const write = (value: unknown): Result.Result<unknown, string> => {
+    try {
+      const whole = checkOfType(checked, value)
+      if (Result.isFailure(whole)) return Result.fail(MISFIT)
+      if (!holdsOnlyDeclared(checked, whole.success)) {
+        return Result.fail('value has excess properties')
+      }
+      const wire = encode(whole.success, { onExcessProperty: 'error' })
+      const misplaced = misplacedSecret(whole.success, wire, ast)
+      if (Option.isSome(misplaced)) {
+        return Result.fail(`a secret would not be hidden at ${misplaced.value}`)
+      }
+      // The absence of a secret may be no value where the secret was one, as in a union that
+      // takes one member alone: such a text would be written and never read.
+      if (!standIns && placesIn(wire, isSecret).length > 0) {
+        const absent = checkOfType(checked, decode(wire, { onExcessProperty: 'error' }))
+        if (Result.isFailure(absent)) return Result.fail(MISFIT)
+      }
+      return Result.succeed(escapeWireValue(wire))
+    } catch {
+      return Result.fail(MISFIT)
+    }
+  }
+  const readValue = Schema.decodeUnknownResult(inner)
+  const read = (wire: unknown): Result.Result<unknown, string> => {
+    const escaped = new Set<unknown>()
+    const plain = unescapeWireValue(wire, escaped)
+    if (Result.isFailure(plain)) return Result.fail(plain.failure.detail)
+    try {
+      if (escaped.size === 0)
+        return Result.succeed(decode(plain.success, { onExcessProperty: 'error' }))
+      const now = readValue(plain.success, {
+        onExcessProperty: 'error',
+        errors: 'all',
+        reportInput: true,
+      })
+      if (Result.isSuccess(now)) return Result.succeed(now.success)
+      const rejected = rejectedMarkers(now.failure.issue, escaped)
+      if (rejected.size === 0) return Result.fail(MISFIT)
+      return Result.succeed(
+        decode(legacySecrets(plain.success, rejected), { onExcessProperty: 'error' }),
+      )
+    } catch {
+      return Result.fail(MISFIT)
+    }
+  }
+  const asked = (answer: Result.Result<unknown, string>) =>
+    Effect.mapError(Effect.fromResult(answer), message => new SchemaIssue.InvalidValue({ message }))
+  const codec: Schema.Codec<unknown, unknown> = Schema.Unknown.pipe(
+    Schema.decodeTo(Schema.Unknown, {
+      decode: SchemaGetter.transformEffect((wire: unknown) => asked(read(wire))),
+      encode: SchemaGetter.transformEffect((value: unknown) => asked(write(value))),
+    }),
+  )
+  writers.set(codec, write)
+  return codec
+}
+
+/** `value` as `codec` writes it, or why it is refused: of a secret its place, and nothing of its value. */
+export const writtenBy = (
+  codec: Schema.Codec<unknown, unknown>,
+  value: unknown,
+): Result.Result<unknown, string> => {
+  const write = writers.get(codec)
+  return write === undefined ? Result.fail(MISFIT) : write(value)
+}

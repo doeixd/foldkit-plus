@@ -2,7 +2,7 @@
  * How a history writes a state, a write and one entry as JSON. Every kind of
  * history (`historyEncode.ts`) and a journal write them with these.
  */
-import { Effect, Option, Schema, SchemaAST } from 'effect'
+import { Effect, Option, Result, Schema, SchemaAST } from 'effect'
 import { isEffectDecimal, isEffectOption, isEffectRedacted } from './effectValue.js'
 import { type Hashable } from './hash.js'
 import { encodeNonFinite, WIRE_ESCAPE_ID, WIRE_UNDEFINED } from './loweredObservedTable.js'
@@ -15,7 +15,9 @@ import type { Transition } from './transitionShape.js'
 import { MAX_WIRE_DEPTH, setOwnSafe } from './historyEscape.js'
 import { writeValueAst } from './historyFlow.js'
 import { getMachineCodecs } from './historySchema.js'
-import { notHiddenIn } from './historySecretsWritten.js'
+import { writtenBy } from './historyHidden.js'
+import { SECRET_STAND_IN } from './historyRedactedMarkers.js'
+import { getWriteValueCodec } from './historyRedact.js'
 import {
   HistoryEncodeError,
   HistorySchemaError,
@@ -26,18 +28,32 @@ import {
   type RecordedEntry,
   type RejectedOutcome,
 } from './historyTypes.js'
-import { getWriteValueCodec, stateCodecOf } from './historyValueCodec.js'
+import { stateCodecOf } from './historyValueCodec.js'
 
 const isAtomicBuiltin = (value: object): boolean =>
   value instanceof Date || value instanceof URL || isEffectDecimal(value)
 
-/** Cycle-safe, depth-bounded sanitization replacing live `Redacted` with `REDACTED_MARKER`. */
+/**
+ * `value` made again with the marker for each live secret, cycle-safe and
+ * bounded in depth. With `standIns` it is the other way round: a value whose
+ * secrets are the marker itself, as a write holds them, gets a stand-in for
+ * each that a codec takes for a secret. A record that only spells the marker
+ * is data.
+ */
 export const sanitizeValue = (
   value: unknown,
-  options: { readonly preserveOption: boolean; readonly rejectNonPlain?: boolean },
+  options: {
+    readonly preserveOption: boolean
+    readonly rejectNonPlain?: boolean
+    readonly standIns?: boolean
+  },
   depth = 0,
   ancestors = new Set<object>(),
 ): unknown => {
+  if (options.standIns === true) {
+    if (value === REDACTED_MARKER) return SECRET_STAND_IN
+    if (isEffectRedacted(value)) return value
+  }
   if (isEffectRedacted(value)) return REDACTED_MARKER
   if (typeof value === 'bigint' || typeof value === 'function' || typeof value === 'symbol') {
     throw new Error(`non-JSON value (${typeof value}) cannot be wire-encoded`)
@@ -127,7 +143,7 @@ export const encodePins = (pins: Pins): Hashable => ({
   ),
 })
 
-/** Replace live `Redacted` values and normalize `Option` wrappers into wire form. */
+/** `writes` with the marker for each live secret. An `Option` stays one: written out, a union could not tell it from a record of its form. */
 export const sanitizeObservedWrites = (
   _stateAst: SchemaAST.AST,
   writes: ReadonlyArray<ObservedWrite>,
@@ -135,19 +151,27 @@ export const sanitizeObservedWrites = (
   const out: Array<ObservedWrite> = []
   for (let i = 0; i < writes.length; i++) {
     const w = writes[i]!
-    out.push('value' in w ? { ...w, value: sanitizeValue(w.value, { preserveOption: false }) } : w)
+    out.push('value' in w ? { ...w, value: sanitizeValue(w.value, { preserveOption: true }) } : w)
   }
   return out
 }
 
-const encodeWriteTargetValue = (targetAst: SchemaAST.AST | undefined, raw: unknown): Hashable => {
+/** What a write puts at a place of `targetAst`, as JSON; it throws on a value the place does not take. */
+export const encodeWriteTargetValue = (
+  targetAst: SchemaAST.AST | undefined,
+  raw: unknown,
+): Hashable => {
   if (targetAst === undefined) {
     return sanitizeValue(raw, { preserveOption: false, rejectNonPlain: true }) as Hashable
   }
   const decoded = decodeWire(raw)
   const plan = observedPlanOf(Schema.make(targetAst))
   const runtime = plan !== undefined ? holdInterp(decoded, plan) : decoded
-  return Schema.encodeSync(getWriteValueCodec(targetAst))(runtime) as Hashable
+  const held = sanitizeValue(runtime, { preserveOption: true, standIns: true })
+  return Result.getOrThrowWith(
+    writtenBy(getWriteValueCodec(targetAst), held),
+    detail => new Error(detail),
+  ) as Hashable
 }
 
 export const encodeWriteWire = (stateAst: SchemaAST.AST, w: ObservedWrite): Hashable =>
@@ -158,27 +182,28 @@ export const encodeWriteWire = (stateAst: SchemaAST.AST, w: ObservedWrite): Hash
       } as unknown as Hashable)
     : (w as unknown as Hashable)
 
-/** Why an encode was refused: the place of a secret it would have shown, or else `otherwise`. */
-const refusedFor = (error: unknown, otherwise: string): string =>
-  Option.getOrElse(notHiddenIn(error), () => otherwise)
+/** `value` as `codec` writes it, or the error `refused` makes of why it does not. */
+const jsonBy = (
+  codec: Schema.Codec<unknown, unknown>,
+  value: unknown,
+  refused: (why: string) => ConstructorParameters<typeof HistoryEncodeError>[0],
+): Effect.Effect<Hashable, HistoryEncodeError> =>
+  Effect.fromResult(
+    // cast: a codec of a history writes JSON
+    Result.mapBoth(writtenBy(codec, value), {
+      onFailure: why => new HistoryEncodeError(refused(why)),
+      onSuccess: json => json as Hashable,
+    }),
+  )
 
 /** Encode a state of `schema`, as a history's start holds it. */
 export const encodeState = (
   schema: Schema.Top,
   state: unknown,
 ): Effect.Effect<Hashable, HistoryEncodeError | HistorySchemaError> =>
-  Effect.flatMap(Effect.fromResult(stateCodecOf(schema)), codec => {
-    try {
-      return Effect.succeed(Schema.encodeSync(codec)(state) as Hashable)
-    } catch (error) {
-      return Effect.fail(
-        new HistoryEncodeError({
-          phase: 'schema',
-          detail: refusedFor(error, 'start does not match the state schema'),
-        }),
-      )
-    }
-  })
+  Effect.flatMap(Effect.fromResult(stateCodecOf(schema)), codec =>
+    jsonBy(codec, state, detail => ({ phase: 'schema', detail: `start: ${detail}` })),
+  )
 
 /** The encoders of an entry's parts, for a history of `machine` in `mode`: every kind of history and a journal write an entry with these. */
 export const entryEncoders = <M extends AnyMachine>(machine: M, mode: HistoryMode) =>
@@ -210,20 +235,18 @@ export const entryEncoders = <M extends AnyMachine>(machine: M, mode: HistoryMod
             detail: `client-mode history cannot send non-client arm "${cmd.arm}"`,
           })
         }
-        try {
-          return {
-            _tag: 'Sent',
-            arm: cmd.arm,
-            input: Schema.encodeSync(ac.input)(cmd.input) as Hashable,
-            supplied: Schema.encodeSync(ac.supplied)(cmd.supplied) as Hashable,
-          } as Hashable
-        } catch (error) {
-          return yield* new HistoryEncodeError({
+        const part = (name: 'input' | 'supplied') =>
+          jsonBy(ac[name], cmd[name], why => ({
             phase: 'schema',
             entry: idx,
-            detail: refusedFor(error, 'command does not match arm schema'),
-          })
-        }
+            detail: `command ${name}: ${why}`,
+          }))
+        return {
+          _tag: 'Sent',
+          arm: cmd.arm,
+          input: yield* part('input'),
+          supplied: yield* part('supplied'),
+        } as Hashable
       })
 
     const encodeEmittedList = (
@@ -248,16 +271,14 @@ export const entryEncoders = <M extends AnyMachine>(machine: M, mode: HistoryMod
             })
           }
           if (Option.isSome(ac.emitted)) {
-            const enc = Schema.encodeSync(ac.emitted.value)
-            try {
-              return list.map(e => enc(e) as Hashable)
-            } catch (error) {
-              return yield* new HistoryEncodeError({
+            const codec = ac.emitted.value
+            return yield* Effect.forEach(list, record =>
+              jsonBy(codec, record, why => ({
                 phase: 'schema',
                 entry: idx,
-                detail: refusedFor(error, 'emitted record does not match arm schema'),
-              })
-            }
+                detail: `emitted record: ${why}`,
+              })),
+            )
           }
         }
         try {

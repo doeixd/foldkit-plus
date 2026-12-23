@@ -10,6 +10,7 @@ import * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import { isHeldList } from './pathStore.js'
 import { create, protoOf } from './platform.js'
+import { REDACTED_MARKER } from './redactedMarker.js'
 import { isPlainRecord } from './transitionObserveSchema.js'
 import { MAX_WIRE_DEPTH, setOwnSafe } from './historyEscape.js'
 import { DEFAULT_BUDGET, type VerifyBudget } from './historyTypes.js'
@@ -371,7 +372,8 @@ export const snapshotPayloadOnce = (
 ): unknown => {
   if (depth > MAX_WIRE_DEPTH) throw new Error('value exceeds maximum nesting depth')
   if (value === null || typeof value !== 'object') return value
-  if (isEffectRedacted(value) || isHeldList(value)) return value
+  // The marker itself says a write held a secret, and a copy of it is data.
+  if (isEffectRedacted(value) || isHeldList(value) || value === REDACTED_MARKER) return value
   if (isEffectDecimal(value)) {
     return Object.freeze(BigDecimal.normalize(BigDecimal.make(value.value, value.scale)))
   }

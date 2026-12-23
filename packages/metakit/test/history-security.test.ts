@@ -1196,7 +1196,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     expect(Option.isNone(keyedVer.verified)).toBe(true)
   })
 
-  it('Pass4-M2: isOptionalRedactedProp rejects excess metakit/Redacted marker on union variant omitting the field', () => {
+  it('Pass4-M2: refuses an excess metakit/Redacted marker on union variant omitting the field', () => {
     const VarA = Schema.TaggedStruct('A', {
       s: Schema.optionalKey(Schema.Redacted(Schema.String)),
     })
@@ -1232,7 +1232,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     const decA = run(History.decode(UM, goodA, DECODE_OPTS))
     expect(decA.start).toEqual({ box: { _tag: 'A' } })
 
-    // Untagged union with one redacted optionalKey and one plain optionalKey fails closed
+    // In an untagged union the marker is a secret: it is read as the member that holds one, never as a text
     const UntaggedState = Schema.Struct({
       box: Schema.Union([
         Schema.Struct({ s: Schema.optionalKey(Schema.Redacted(Schema.String)) }),
@@ -1245,7 +1245,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
         Noop: Transition.make({ state: UntaggedState, input: Schema.Struct({}), apply: () => [] }),
       },
     })
-    const badUntagged = JSON.stringify({
+    const untagged = JSON.stringify({
       _tag: 'Authored',
       format: 'metakit-history@1',
       mode: 'host',
@@ -1253,9 +1253,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
       invariants: [],
       entries: [],
     })
-    expect(
-      Result.isFailure(run(Effect.result(History.decode(UntaggedM, badUntagged, DECODE_OPTS)))),
-    ).toBe(true)
+    expect(run(History.decode(UntaggedM, untagged, DECODE_OPTS)).start).toEqual({ box: {} })
   })
 
   it('Pass4-L1: checkIdentity uses Object.hasOwn for pins.arms when arm is named toString', () => {

@@ -4,9 +4,9 @@
  * one, a record that carries its id beside another key is data, everywhere.
  * `pnpm mutate packages/metakit/test/redacted-marker.mutations.ts`.
  */
-import { Schema, SchemaAST } from 'effect'
+import { Result, Schema, SchemaAST } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { escapeWireValue } from '../src/historyEscape.js'
+import { stateCodecOf } from '../src/historyValueCodec.js'
 import { findRedactedPlacesInStart } from '../src/historyFlow.js'
 import { normalizeRedactedMarkers as migrationNormalize } from '../src/historyRedactedMarkers.js'
 import { isRedactedMarker, REDACTED_ID, REDACTED_MARKER } from '../src/redactedMarker.js'
@@ -17,14 +17,16 @@ const ast: SchemaAST.AST = Secret.ast
 /** Whether each reader takes `value`, held at a `NullOr(Redacted)` place, for the marker. */
 const readers = (value: unknown) => ({
   recogniser: isRedactedMarker(value),
-  escape: escapeWireValue(value, ast) === value,
+  codec: Result.isSuccess(
+    Result.flatMap(stateCodecOf(Secret), codec => Schema.decodeUnknownResult(codec)(value)),
+  ),
   migration: migrationNormalize(value, ast, [], []) === null,
   flow: findRedactedPlacesInStart(ast, value).length > 0,
 })
 
 const all = (answer: boolean) => ({
   recogniser: answer,
-  escape: answer,
+  codec: answer,
   migration: answer,
   flow: answer,
 })

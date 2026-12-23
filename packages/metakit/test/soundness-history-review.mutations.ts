@@ -221,11 +221,10 @@ export default [
     name: 'M1: withEscapes encode skips checkOfType whole check',
     edits: [
       {
-        file: '../src/historyValueCodec.ts',
-        find: `          const checked = checkOfType(checkAst, val)
-          if (Result.isFailure(checked)) {`,
-        replace: `          const checked = Result.succeed(val)
-          if (false && Result.isFailure(checked)) {`,
+        file: '../src/historyHidden.ts',
+        find: '      if (Result.isFailure(whole)) return Result.fail(MISFIT)\n      if (!holdsOnlyDeclared(checked, whole.success)) {',
+        replace:
+          '      if (Result.isFailure(whole)) return Result.succeed(escapeWireValue(encode(value)))\n      if (!holdsOnlyDeclared(checked, whole.success)) {',
       },
     ],
     tests,
@@ -235,8 +234,8 @@ export default [
     edits: [
       {
         file: '../src/historyEntryEncode.ts',
-        find: `  if (isEffectRedacted(value)) return REDACTED_MARKER`,
-        replace: `  if (false && isEffectRedacted(value)) return REDACTED_MARKER`,
+        find: '  if (isEffectRedacted(value)) return REDACTED_MARKER',
+        replace: '',
       },
     ],
     tests,
@@ -445,8 +444,8 @@ export default [
     edits: [
       {
         file: '../src/historyRedact.ts',
-        find: `    const link = inStringUnion ? historyNumberLink : legacyHistoryNumberLink`,
-        replace: `    const link = historyNumberLink`,
+        find: 'toCodecJson: () => legacyHistoryNumberLink',
+        replace: 'toCodecJson: () => undefined',
       },
     ],
     tests,
@@ -456,8 +455,9 @@ export default [
     edits: [
       {
         file: '../src/historyRedact.ts',
-        find: `    const link = inStringUnion ? historyNumberLink : legacyHistoryNumberLink`,
-        replace: `    const link = legacyHistoryNumberLink`,
+        find: '? HistoryNumber.ast',
+        replace:
+          '? Schema.declare((u): u is number => typeof u === "number", { toCodecJson: () => legacyHistoryNumberLink }).ast',
       },
     ],
     tests,
@@ -601,8 +601,8 @@ export default [
     edits: [
       {
         file: '../src/historyEscape.ts',
-        find: `      if (!allowNonPlain && Object.getPrototypeOf(value) !== Array.prototype) {`,
-        replace: `      if (false && !allowNonPlain && Object.getPrototypeOf(value) !== Array.prototype) {`,
+        find: '      if (Object.getPrototypeOf(value) !== Array.prototype) {',
+        replace: '      if (false && Object.getPrototypeOf(value) !== Array.prototype) {',
       },
     ],
     tests,

@@ -26,7 +26,7 @@ import {
   type AnyMachine,
   type Decoded,
 } from './historyTypes.js'
-import { stateCodecOf, withEscapes } from './historyValueCodec.js'
+import { stateCodecOf } from './historyValueCodec.js'
 import { PortableFiniteNumber, RejectedWhyWire, SegmentWire, WhyWire } from './historyWire.js'
 
 /** Check whether an expression uses core operators only (no foreign ops, no Opaque nodes). */
@@ -118,12 +118,6 @@ export const getMachineCodecs = (
 
   const armCache = new Map<string, ArmCodecs>()
 
-  const emptyStruct = Schema.Struct({})
-  const emptyCodec = withEscapes(
-    Schema.toCodecJson(emptyStruct) as Schema.Codec<unknown, unknown>,
-    emptyStruct.ast,
-  )
-
   const armCodec = (tag: string): Result.Result<ArmCodecs, HistorySchemaError> => {
     const existing = armCache.get(tag)
     if (existing !== undefined) return Result.succeed(existing)
@@ -139,22 +133,15 @@ export const getMachineCodecs = (
         }),
       )
     }
-    const inputRes = Option.match(rawArm.inputSchema, {
-      onNone: () => Result.succeed(emptyCodec),
-      onSome: s =>
-        Result.map(buildHistoryValueCodec(s, `${tag}.input`), c =>
-          withEscapes(c, SchemaAST.toType(s.ast)),
-        ),
-    })
+    const given = (schema: Option.Option<Schema.Top>, part: 'input' | 'supplied') =>
+      buildHistoryValueCodec(
+        Option.getOrElse(schema, () => Schema.Struct({})),
+        `${tag}.${part}`,
+      )
+    const inputRes = given(rawArm.inputSchema, 'input')
     if (Result.isFailure(inputRes)) return Result.fail(inputRes.failure)
 
-    const suppliedRes = Option.match(rawArm.suppliedSchema, {
-      onNone: () => Result.succeed(emptyCodec),
-      onSome: s =>
-        Result.map(buildHistoryValueCodec(s, `${tag}.supplied`), c =>
-          withEscapes(c, SchemaAST.toType(s.ast)),
-        ),
-    })
+    const suppliedRes = given(rawArm.suppliedSchema, 'supplied')
     if (Result.isFailure(suppliedRes)) return Result.fail(suppliedRes.failure)
 
     let emittedCodec: Option.Option<Schema.Codec<unknown, unknown>> = Option.none()
@@ -171,7 +158,7 @@ export const getMachineCodecs = (
       }
       const recBuilt = buildHistoryValueCodec(recSchema, `${tag}.emitted`)
       if (Result.isFailure(recBuilt)) return Result.fail(recBuilt.failure)
-      emittedCodec = Option.some(withEscapes(recBuilt.success, SchemaAST.toType(recSchema.ast)))
+      emittedCodec = Option.some(recBuilt.success)
     }
 
     const built: ArmCodecs = {

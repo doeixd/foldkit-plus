@@ -9,18 +9,16 @@ import { expect, it, vi } from 'vitest'
 import { Transition } from '@doeixd/metakit'
 import * as Machine from '@doeixd/metakit/machine'
 import * as History from '@doeixd/metakit/history'
-import { hidingSecrets } from '../src/historySecretsWritten.js'
+import { closedCodec } from '../src/historyHidden.js'
 
-vi.mock('../src/historySecretsWritten.js', async original => {
-  const real = await original<typeof import('../src/historySecretsWritten.js')>()
-  return { ...real, hidingSecrets: vi.fn(real.hidingSecrets) }
+vi.mock('../src/historyHidden.js', async original => {
+  const real = await original<typeof import('../src/historyHidden.js')>()
+  return { ...real, closedCodec: vi.fn(real.closedCodec) }
 })
 vi.mock('../src/historyRedact.js', async original => ({
   ...(await original<typeof import('../src/historyRedact.js')>()),
   buildHistoryValueCodec: ({ ast }: Schema.Top) =>
-    Result.succeed(
-      hidingSecrets(Schema.toCodecJson(Schema.make<Schema.Codec<unknown>>(SchemaAST.toType(ast)))),
-    ),
+    Result.succeed(closedCodec(SchemaAST.toType(ast), SchemaAST.toType(ast), false)),
 }))
 
 const Pin = Schema.Option(Schema.Redacted(Schema.String))
@@ -36,16 +34,21 @@ const M = Machine.make({
 it('is a codec every value of a history is written with', async () => {
   const real =
     await vi.importActual<typeof import('../src/historyRedact.js')>('../src/historyRedact.js')
-  vi.mocked(hidingSecrets).mockClear()
+  vi.mocked(closedCodec).mockClear()
   real.buildHistoryValueCodec(State, 'state')
-  real.buildWriteValueCodec(State.ast)
-  expect(hidingSecrets).toHaveBeenCalledTimes(2)
+  real.getWriteValueCodec(State.ast)
+  expect(closedCodec).toHaveBeenCalledTimes(2)
 })
 
 it.each([
-  ['a start', { rows: [{ pin }] }, Option.none(), 'rows.0.pin.value'],
-  ['a command', { rows: [] }, pin, 'pin.value'],
-])('%s is refused by the place of the secret', async (_, start, given, at) => {
+  [
+    'a start',
+    { rows: [{ pin }] },
+    Option.none(),
+    'start: a secret would not be hidden at rows.0.pin.value',
+  ],
+  ['a command', { rows: [] }, pin, 'command input: a secret would not be hidden at pin.value'],
+])('%s is refused by the place of the secret', async (_, start, given, detail) => {
   const { recording } = Result.getOrThrow(
     Result.flatMap(History.recording(M, start), begun =>
       History.record(begun, { _tag: 'Go', input: { pin: given } }),
@@ -56,7 +59,7 @@ it.each([
   )
   expect(failed).toMatchObject({
     _tag: 'HistoryEncodeError',
-    detail: `a secret would be written in the clear at ${at}`,
+    detail,
   })
   expect(JSON.stringify(failed)).not.toContain('S3NTINEL')
 })

@@ -5,26 +5,24 @@
  */
 import { Option, Result, Schema, SchemaAST, SchemaGetter } from 'effect'
 import { canonical, type Hashable } from './hash.js'
-import { childElementAst, escapeWireValue } from './historyEscape.js'
+import { escapeWireValue, wireLeaf } from './historyEscape.js'
 import { create, protoOf } from './platform.js'
 import { byCodePoint } from './textOrder.js'
 import { mapOf, representationOf } from './wholeCheckForms.js'
 
 /**
- * `items`, encoded members or entries of a value of `ast`, by the canonical text
+ * `items`, the encoded members of a set or entries of a map, by the canonical text
  * each is recorded as, by code point. An entry's text begins with its key's, so entries go by
  * key and then by value. Two of one text are both kept, and either may come
  * first: the record is the same. One with no canonical text (a lone surrogate)
  * has no digest either, and stays behind the others in the order it came in.
  */
-const inRecordedOrder = <A>(items: ReadonlyArray<A>, ast: SchemaAST.AST): ReadonlyArray<A> => {
-  // A set and a map declare one Schema for each of theirs: a member's place says nothing of it.
-  const each = childElementAst(ast, 0)
+const inRecordedOrder = <A>(items: ReadonlyArray<A>): ReadonlyArray<A> => {
   const texts: Array<{ readonly item: A; readonly text: string }> = []
   const without: Array<A> = []
   for (const item of items) {
     // cast: an escaped value is JSON
-    const text = canonical(escapeWireValue(item, each) as Hashable)
+    const text = canonical(escapeWireValue(item) as Hashable)
     if (Result.isSuccess(text)) texts.push({ item, text: text.success })
     else without.push(item)
   }
@@ -32,15 +30,17 @@ const inRecordedOrder = <A>(items: ReadonlyArray<A>, ast: SchemaAST.AST): Readon
   return [...texts.map(({ item }) => item), ...without]
 }
 
-/** `list` as JSON, its items written in the recorded order of `ast`. */
-const ordered = (list: Schema.Codec<ReadonlyArray<unknown>>, ast: SchemaAST.AST) =>
-  Schema.Array(Schema.Json).pipe(
+/** An item as the list's own codec wrote it. */
+const Encoded = wireLeaf((_): _ is unknown => true)
+
+/** `list` as JSON, its items written in the recorded order. */
+const ordered = (list: Schema.Codec<ReadonlyArray<unknown>>) =>
+  Schema.Array(Encoded).pipe(
     Schema.decodeTo(Schema.toCodecJson(list), {
-      decode: SchemaGetter.passthrough(),
+      // cast: what the list's own codec wrote of its items, on its way back to it
+      decode: SchemaGetter.transform(items => items as Schema.Json),
       // cast: a list is encoded to a list
-      encode: SchemaGetter.transform((items: Schema.Json) =>
-        inRecordedOrder(items as ReadonlyArray<Schema.Json>, ast),
-      ),
+      encode: SchemaGetter.transform(items => inRecordedOrder(items as ReadonlyArray<unknown>)),
     }),
   )
 
@@ -51,13 +51,13 @@ export const recordedInOrder = (ast: SchemaAST.AST): SchemaAST.AST => {
   if (!isSet && Option.isNone(mapOf(ast))) return ast
   const link = isSet
     ? ([member]: ReadonlyArray<Schema.Codec<unknown>>) =>
-        Schema.link<ReadonlySet<unknown>>()(ordered(Schema.Array(member!), ast), {
+        Schema.link<ReadonlySet<unknown>>()(ordered(Schema.Array(member!)), {
           decode: SchemaGetter.transform(members => new Set(members)),
           encode: SchemaGetter.transform(held => [...held]),
         })
     : ([key, value]: ReadonlyArray<Schema.Codec<unknown>>) =>
         Schema.link<ReadonlyMap<unknown, unknown>>()(
-          ordered(Schema.Array(Schema.Tuple([key!, value!])), ast),
+          ordered(Schema.Array(Schema.Tuple([key!, value!]))),
           {
             // cast: the list decoded is of pairs
             decode: SchemaGetter.transform(

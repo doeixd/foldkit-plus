@@ -19,7 +19,9 @@ import * as Temporal from '@doeixd/metakit/temporal'
 import * as Tooling from '@doeixd/metakit/tooling'
 import { encodeState, encodeWriteWire } from '../src/historyEntryEncode.js'
 import { valuePrinter } from '../src/historyPretty.js'
-import { hidingSecrets, secretNotHidden } from '../src/historySecretsWritten.js'
+import { HIDDEN } from '../src/historyEscape.js'
+import { closedCodec, writtenBy } from '../src/historyHidden.js'
+import { misplacedSecret } from '../src/historySecretsWritten.js'
 import { keyedFromRows } from '../src/keyedList.js'
 import { redactedJson } from '../src/redactedJson.js'
 import { scrubValue } from '../src/valueScrub.js'
@@ -306,15 +308,12 @@ describe('a secret is in no text', () => {
     const inSet = isSet(outer) || isSet(inner)
     // A state that holds an instance of a class has no digest, so a history of one is refused.
     const inClass = outer === 'class' || inner === 'class'
-    // A key left out of one member of a union is not read back from the marker, so a journal refuses it.
-    const unread = inner === 'NullOr' || inner === 'union'
     for (const secret of Object.keys(secrets)) {
       for (const [name, write] of Object.entries(writers(nested([outer, inner], secret)))) {
         const { ok, text } = await written(write)
         expect(text, `${name}, ${secret}`).not.toContain(SENTINEL)
         const shown = SHOWS[name]
         if (shown === undefined || inSet || (inClass && / start$/.test(name))) continue
-        if (unread && secret === 'optionalKey' && name === 'a journal: command') continue
         expect([ok, text], `${name}, ${secret}`).toEqual([true, expect.stringContaining(shown)])
       }
     }
@@ -383,32 +382,64 @@ describe('a secret is in no text', () => {
 })
 
 describe('a codec that misses a secret', () => {
-  const Plain = Schema.Struct({ rows: Schema.Array(Schema.Option(Red)), name: Schema.String })
-  const missing = hidingSecrets(Schema.toCodecJson(Plain) as Schema.Codec<unknown, unknown>)
-  const refused = (value: unknown) =>
-    Result.match(Schema.encodeUnknownResult(missing)(value), {
-      onFailure: String,
-      onSuccess: () => 'written',
-    })
+  // Written by Effect's own codecs, as one no secret was seen in would be.
+  const written = (schema: Schema.Top, value: unknown) =>
+    Result.merge(writtenBy(closedCodec(schema.ast, schema.ast, false), value))
 
   it('is refused by the place of it, and never shows it', () => {
-    const message = refused({ rows: [Option.none(), Option.some(live())], name: 'n' })
-    expect(message).toContain('a secret would be written in the clear at rows.1.value')
-    expect(message).not.toContain(SENTINEL)
-    expect(refused({ rows: [Option.none()], name: 'n' })).toBe('written')
+    const Plain = Schema.Struct({ rows: Schema.Array(Schema.Option(Red)), name: Schema.String })
+    const refused = written(Plain, { rows: [Option.none(), Option.some(live())], name: 'n' })
+    expect(refused).toBe('a secret would not be hidden at rows.1.value')
+    expect(written(Plain, { rows: [Option.none()], name: 'n' })).toEqual({
+      rows: [{ _tag: 'None' }],
+      name: 'n',
+    })
   })
+
+  it('names no key that is data', () => {
+    const Held = Schema.Struct({
+      by: Schema.Record(Schema.String, Schema.Array(Schema.Option(Red))),
+    })
+    for (const key of ['anna@example.org', '4711']) {
+      expect(written(Held, { by: { [key]: [Option.some(live())] } })).toBe(
+        'a secret would not be hidden at by.*.0.value',
+      )
+    }
+  })
+
+  const place = (value: unknown, wire: unknown) =>
+    misplacedSecret(value, wire, Schema.Struct({ at: Schema.Unknown, pin: Schema.Unknown }).ast)
 
   it.each(names)('is found in a %s', name => {
     const { value } = containers[name]!(secrets['NullOr']!())
     for (const wire of [undefined, SENTINEL, {}, [], [[]], { _tag: 'Some' }]) {
-      expect(Option.isSome(secretNotHidden({ value }, { value: wire }))).toBe(true)
+      expect(Option.isSome(place({ at: value }, { at: wire }))).toBe(true)
     }
-    expect(secretNotHidden({ value: live() }, { value: { _id: MARKER } })).toEqual(Option.none())
+    expect(place({ at: live() }, { at: HIDDEN })).toEqual(Option.none())
+  })
+
+  it('is found where another place hides one more', () => {
+    expect(place({ at: live(), pin: null }, { at: 'x', pin: HIDDEN })).toEqual(Option.some('at'))
+    expect(place({ pin: null }, { pin: HIDDEN })).toEqual(Option.some('pin'))
+    expect(place({ at: 1 }, { at: 1, pin: HIDDEN })).toEqual(Option.some('pin'))
+    expect(place([live(), 1], [1, HIDDEN])).toEqual(Option.some('0'))
+    const entries = new Map<string, unknown>([
+      ['b', { at: live() }],
+      ['a', { pin: 1 }],
+    ])
+    const wire = (b: unknown, a: unknown) => [
+      ['a', a],
+      ['b', b],
+    ]
+    expect(place(entries, wire({ at: HIDDEN }, { pin: 1 }))).toEqual(Option.none())
+    expect(place(entries, wire({ at: 'x' }, { pin: HIDDEN }))).toEqual(Option.some('*'))
   })
 
   it('ends on a value that holds itself', () => {
     const value: Record<string, unknown> = { pin: 1 }
     value['self'] = value
-    expect(secretNotHidden(value, undefined)).toEqual(Option.none())
+    expect(place(value, undefined)).toEqual(Option.none())
+    value['at'] = live()
+    expect(place(value, undefined)).toEqual(Option.some('at'))
   })
 })

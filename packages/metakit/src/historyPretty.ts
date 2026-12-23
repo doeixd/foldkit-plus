@@ -5,9 +5,10 @@
  * history codecs (`valueScrub.ts`'s rule): given no machine, or a machine
  * whose Schemas `History.schema` refuses, every runtime value is withheld.
  */
-import { Effect, Exit, Match, Option, Result, Schema } from 'effect'
-import { buildHistoryValueCodec } from './historyRedact.js'
+import { Match, Option, Result, type Schema } from 'effect'
+import { encodeWriteTargetValue } from './historyEntryEncode.js'
 import { astAtWritePath } from './historyFlow.js'
+import { writtenBy } from './historyHidden.js'
 import { childElementAst, childFieldAst } from './historyEscape.js'
 import { getMachineCodecs } from './historySchema.js'
 import type { AnyMachine, ExactEntry } from './historyTypes.js'
@@ -32,11 +33,12 @@ export interface ValuePrinter {
   readonly write: (write: ObservedWrite) => string
 }
 
-// The history codecs die, not fail, on some values they refuse (an unwrapped secret where an Option is declared), so any non-success withholds.
+const MISFIT = 'the value does not fit its Schema'
+
 const encodeWith = (codec: Schema.Codec<unknown, unknown>, value: unknown): string =>
-  Exit.match(Effect.runSyncExit(Schema.encodeUnknownEffect(codec)(value)), {
-    onFailure: () => withheld('the value does not fit its Schema'),
-    onSuccess: encoded => safeJsonStringify(encoded, 0),
+  Result.match(writtenBy(codec, value), {
+    onFailure: () => withheld(MISFIT),
+    onSuccess: json => safeJsonStringify(json, 0),
   })
 
 const writeTarget = (write: ObservedWrite, key: (value: unknown) => string): string =>
@@ -86,13 +88,14 @@ export const valuePrinter = (machine: Option.Option<AnyMachine>): ValuePrinter =
   }
   const codecs = built.success
   const stateAst = machine.value.stateSchema.ast
-  const atAst = (ast: Schema.Top['ast'] | undefined, value: unknown): string => {
-    if (ast === undefined) return withheld('no Schema for this place')
-    const codec = buildHistoryValueCodec(Schema.make(ast), '')
-    return Result.isSuccess(codec)
-      ? encodeWith(codec.success, value)
-      : withheld(`History.schema refuses this place (${codec.failure.reason})`)
-  }
+  // As a history writes it: its secrets are the marker, and its values in the forms a write holds.
+  const atAst = (ast: Schema.Top['ast'] | undefined, value: unknown): string =>
+    ast === undefined
+      ? withheld('no Schema for this place')
+      : Result.match(
+          Result.try(() => encodeWriteTargetValue(ast, value)),
+          { onFailure: () => withheld(MISFIT), onSuccess: json => safeJsonStringify(json, 0) },
+        )
   const key = (value: unknown) => safeJsonStringify(value, 0)
   const rowAst = (path: ReadonlyArray<string>) => {
     const list = astAtWritePath(stateAst, path)

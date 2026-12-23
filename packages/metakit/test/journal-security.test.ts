@@ -354,7 +354,7 @@ describe('H4 & M3 & L4: Non-plain containers, __proto__ safety, recursive normal
     ])
     const sanProfile = (sanitized[0] as { value: Profile }).value
     expect(sanProfile).toBeInstanceOf(Profile)
-    expect(sanProfile.secret).toEqual({ _tag: 'Some', value: { _id: 'metakit/Redacted' } })
+    expect(sanProfile.secret).toEqual(Option.some({ _id: 'metakit/Redacted' }))
     expect(JSON.stringify(sanProfile)).not.toContain(SENTINEL)
     expect(JSON.stringify(sanProfile)).not.toContain('<redacted>')
 

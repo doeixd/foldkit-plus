@@ -216,6 +216,7 @@ export const roles = {
   'historyFault.ts': 'reader',
   'historyForeign.ts': 'reader',
   'historyFlow.ts': 'reader',
+  'historyHidden.ts': 'reader',
   'historyIdentity.ts': 'reader',
   'historyMigrate.ts': 'reader',
   'historyRedactedMarkers.ts': 'reader',

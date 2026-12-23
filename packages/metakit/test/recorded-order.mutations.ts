@@ -23,8 +23,8 @@ export default [
   each(
     'a member goes by its text before it is escaped',
     'historyOrder.ts',
-    'escapeWireValue(item, each)',
-    '(void escapeWireValue, void each, item)',
+    'canonical(escapeWireValue(item) as Hashable)',
+    '(void escapeWireValue, canonical(item as Hashable))',
   ),
   each(
     'a map keeps its order',

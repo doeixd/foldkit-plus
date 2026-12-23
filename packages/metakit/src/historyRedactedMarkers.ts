@@ -128,26 +128,33 @@ export const findNonIdentityRedactedRead = (
   })
 }
 
+const GONE = Symbol('the content of a secret is gone')
+
+/** What stands for a secret whose content is gone, where a write that held one is encoded: it says nothing of what it was. */
+export const SECRET_STAND_IN = Redacted.make(GONE)
+
 const matchesInnerRedacted = (ast: SchemaAST.AST, value: unknown): boolean => {
   if (!isEffectRedacted(value)) return false
+  // The whole check copies what it reads, so a stand-in is known by its content.
+  const held = Redacted.value(value)
   const inner = redactedInner(ast)
-  return Option.isNone(inner) || Schema.is(Schema.make(inner.value))(Redacted.value(value))
+  return held === GONE || Option.isNone(inner) || Schema.is(Schema.make(inner.value))(held)
 }
 
 /**
  * Scope `wholeCheck` adaptations strictly to raw `ReadonlySet` leaves (and,
- * for write codecs, `REDACTED_MARKER` at redacted leaves) so sibling fields
+ * for write codecs, `SECRET_STAND_IN` at redacted leaves) so sibling fields
  * keep full `checkOfType` + `holdsOnlyDeclared` validation.
  */
 export const wholeCheckAstFor = (
   ast: SchemaAST.AST,
-  allowMarkers = false,
+  standIns = false,
   memo = new Map<SchemaAST.AST, SchemaAST.AST>(),
 ): SchemaAST.AST => {
   const known = memo.get(ast)
   if (known !== undefined) return known
 
-  if (allowMarkers) {
+  if (standIns) {
     if (isOptionOfRedacted(ast)) {
       const inner = optionInner(ast)
       const redAst = Option.isSome(inner) ? inner.value : ast
@@ -156,9 +163,7 @@ export const wholeCheckAstFor = (
           const option = heldOption(u)
           return (
             Option.isSome(option) &&
-            (Option.isNone(option.value) ||
-              isRedactedMarker(option.value.value) ||
-              matchesInnerRedacted(redAst, option.value.value))
+            (Option.isNone(option.value) || matchesInnerRedacted(redAst, option.value.value))
           )
         }).ast,
         ast,
@@ -169,10 +174,8 @@ export const wholeCheckAstFor = (
     const nullRed = isNullOrRedacted(ast)
     if (Option.isSome(nullRed)) {
       const made = withContextAndChecks(
-        Schema.declare(
-          (u): u is unknown =>
-            u === null || isRedactedMarker(u) || matchesInnerRedacted(nullRed.value, u),
-        ).ast,
+        Schema.declare((u): u is unknown => u === null || matchesInnerRedacted(nullRed.value, u))
+          .ast,
         ast,
       )
       memo.set(ast, made)
@@ -180,8 +183,7 @@ export const wholeCheckAstFor = (
     }
     if (isRedactedAst(ast)) {
       const made = withContextAndChecks(
-        Schema.declare((u): u is unknown => isRedactedMarker(u) || matchesInnerRedacted(ast, u))
-          .ast,
+        Schema.declare((u): u is unknown => matchesInnerRedacted(ast, u)).ast,
         ast,
       )
       memo.set(ast, made)
@@ -195,7 +197,7 @@ export const wholeCheckAstFor = (
     representationOf(ast) === 'effect/schema/ReadonlySet' &&
     !(ast.annotations !== undefined && Object.hasOwn(ast.annotations, SET_ANNOTATION_KEY))
   ) {
-    const elemAst = wholeCheckAstFor(ast.typeParameters[0]!, allowMarkers, memo)
+    const elemAst = wholeCheckAstFor(ast.typeParameters[0]!, standIns, memo)
     const listAst = Schema.Array(Schema.make(elemAst)).ast
     const made: SchemaAST.AST = Object.assign(create(protoOf(ast)), ast, {
       annotations: { ...ast.annotations, [SET_ANNOTATION_KEY]: setDeclaration(elemAst, listAst) },
@@ -206,7 +208,7 @@ export const wholeCheckAstFor = (
 
   if ('recur' in ast) {
     const made = (ast as unknown as RecursAst).recur(child =>
-      wholeCheckAstFor(child, allowMarkers, memo),
+      wholeCheckAstFor(child, standIns, memo),
     )
     memo.set(ast, made)
     return made

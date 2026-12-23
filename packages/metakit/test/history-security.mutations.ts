@@ -151,20 +151,8 @@ export default [
     edits: [
       {
         file: '../src/historyRunner.ts',
-        find: `                  if (ac !== undefined && Option.isSome(ac.emittedDecode)) {
-                    try {
-                      emitted.push(
-                        ac.emittedDecode.value.decode(unesc.success, {
-                          onExcessProperty: 'error',
-                        }) as EmitOfMachine<M>,
-                      )
-                    } catch {
-                      return yield* new RunFailed({ reason: 'invalid-answer', at: [] })
-                    }
-                  } else {`,
-        replace: `                  if (false && ac !== undefined && Option.isSome(ac.emittedDecode)) {
-                    emitted.push(unesc.success as EmitOfMachine<M>)
-                  } else {`,
+        find: '(ac?.decodeEmitted ?? unescaped)(item)',
+        replace: '(void ac, unescaped)(item)',
       },
     ],
     tests,
@@ -185,25 +173,6 @@ export default [
         replace: `  if (false && key === '__proto__') {
     target[key] = value
   } else {`,
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'M1: escapeWireValue preserves metakit/Redacted at non-redacted positions',
-    edits: [
-      {
-        file: '../src/historyEscape.ts',
-        find: `    if (
-      curAst !== undefined &&
-      isRedactedMarker(value) &&
-      (isRedactedAst(curAst) || Option.isSome(isNullOrRedacted(curAst)))
-    ) {
-      return value
-    }`,
-        replace: `    if (isRedactedMarker(value)) {
-      return value
-    }`,
       },
     ],
     tests,
@@ -234,25 +203,6 @@ export default [
         find: `  const verifiedHash = getVerifiedHash(history)
   if (Option.isSome(verifiedHash)) return Effect.succeed(verifiedHash.value)`,
         replace: `  if ('history' in history) return Effect.succeed(history.hash)`,
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'M5: optionalKey(Redacted) marker is not omitted on decode',
-    edits: [
-      {
-        file: '../src/historyEscape.ts',
-        find: `      if (
-        curAst !== undefined &&
-        isOptionalRedactedProp(curAst, k, value) &&
-        isRedactedMarker(value[k])
-      ) {
-        continue
-      }`,
-        replace: `      if (false && curAst !== undefined && isOptionalRedactedProp(curAst, k, value) && isRedactedMarker(value[k])) {
-        continue
-      }`,
       },
     ],
     tests,
@@ -391,25 +341,6 @@ export default [
     tests,
   },
   {
-    name: 'Pass2-M4: unescapeWireValue skips optionalKey(Redacted) inside metakit/Escape',
-    edits: [
-      {
-        file: '../src/historyEscape.ts',
-        find: `          if (
-            curAst !== undefined &&
-            isOptionalRedactedProp(curAst, k, inner) &&
-            isRedactedMarker(inner[k])
-          ) {
-            continue
-          }`,
-        replace: `          if (false && curAst !== undefined && isOptionalRedactedProp(curAst, k, inner) && isRedactedMarker(inner[k])) {
-            continue
-          }`,
-      },
-    ],
-    tests,
-  },
-  {
     name: 'Pass3-H1: snapshotHistory shallow-copies entries instead of snapshotAuthoredEntry',
     edits: [
       {
@@ -459,23 +390,6 @@ export default [
         file: '../src/historyRunner.ts',
         find: `    if ('get' in desc || 'set' in desc) return true`,
         replace: `    if (false && ('get' in desc || 'set' in desc)) return true`,
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'Pass3-M1: isOptionalRedactedProp uses .some instead of .every over unions',
-    edits: [
-      {
-        file: '../src/historyEscape.ts',
-        find: `    return (
-      candidates.length > 0 &&
-      candidates.every(member => isOptionalRedactedProp(member, field, record))
-    )`,
-        replace: `    return (
-      candidates.length > 0 &&
-      candidates.some(member => isOptionalRedactedProp(member, field, record))
-    )`,
       },
     ],
     tests,
@@ -578,17 +492,6 @@ export default [
         file: '../src/journalSame.ts',
         find: `  if (isTable(a) && isTable(b)) return tables(a, b, depth, reading)`,
         replace: `  if (isTable(a) && isTable(b)) return undefined`,
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'Pass4-M2: isOptionalRedactedProp skips union discriminant narrowing',
-    edits: [
-      {
-        file: '../src/historyEscape.ts',
-        find: `    const candidates = cur.types.filter(member => memberMatchesRecord(member, record))`,
-        replace: `    const candidates = cur.types.filter(member => SchemaAST.isObjects(member) && member.propertySignatures.some(p => p.name === field))`,
       },
     ],
     tests,

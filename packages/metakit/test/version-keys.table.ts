@@ -1105,6 +1105,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '+prove@15 1',
         hash: '84a865495381de927353a328e86acdc8c7dbe28d7ba45b28bb47992c1318413c',
       },
+      {
+        version: '+prove@15 1',
+        hash: '04076ad94291b021a9e53b8ee1dc247fb40a883834f6fdaf57da1f7e47586b9b',
+        unchanged:
+          'nothing here evaluates an expression: the change is in how a history and a journal write a value as JSON and read it back',
+      },
     ],
   },
   {
@@ -3019,6 +3025,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: "1,'1' 1",
         hash: '123934608568f6ed95a6f63743d193fba8ba3549eaa3269eef52b3052eefdc73',
       },
+      {
+        version: "1,'1' 1",
+        hash: 'b0da5a7e6c4e0c8a0fdaa4783a1308ba8fefa3bf8d7bed4d901dc01b9fad1249',
+        unchanged:
+          'nothing here evaluates an expression: the change is in how a history and a journal write a value as JSON and read it back',
+      },
     ],
   },
   {
@@ -3195,6 +3207,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '5785528cd9902141b5fe70612013dd81f7ecef4ca309ac55140138648f650a65',
         unchanged:
           'a history and a journal come in through `takeWire` (`historyTake.ts`), which bounds and copies what is read before its Schema; what is written is the same text, and what a history written by an encoder reads back as is the same',
+      },
+      {
+        version: 'metakit-history@1 metakit/history@1 1',
+        hash: '96f7b183c63ab5add249325448111ca5d6420bcfd0014f0ab8ecb041ad1b18e2',
+        unchanged:
+          'the wire grammar and digest of each wire value are unchanged. A secret formerly miswritten as escaped data now gives different bytes and therefore a different digest. Ambiguous legacy values may be refused before hashing.',
       },
     ],
   },

@@ -15,7 +15,8 @@ import { readerOf } from './loweredTable.js'
 import { sameLive } from './journalSame.js'
 import { keyedListOf } from './pathSchemaLists.js'
 import { checkOfType, holdsOnlyDeclared } from './wholeCheck.js'
-import { classFields, mapOf, redactedInner } from './wholeCheckForms.js'
+import { classFields, mapOf } from './wholeCheckForms.js'
+import { isNullOrRedacted, isRedactedAst } from './redactedFlow.js'
 
 const defineProp = Reflect.defineProperty
 
@@ -43,7 +44,8 @@ const flatUnion = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
       passed = { node: current, before: passed }
       current = current.thunk()
     }
-    if (SchemaAST.isUnion(current)) {
+    // A secret or null stays one member: apart, the secret would have no form for its absence.
+    if (SchemaAST.isUnion(current) && Option.isNone(isNullOrRedacted(current))) {
       for (const member of current.types) visit(member, passed)
     } else {
       out.push(current)
@@ -108,15 +110,6 @@ const isRecordLike = (value: unknown): value is Readonly<Record<string, unknown>
   !Array.isArray(value) &&
   !(value instanceof Map) &&
   !(value instanceof Set)
-
-const isRedactedAst = (ast: SchemaAST.AST): boolean => Option.isSome(redactedInner(ast))
-
-const isNullOrRedacted = (ast: SchemaAST.AST): boolean => {
-  if (!SchemaAST.isUnion(ast) || ast.types.length !== 2) return false
-  const info = absenceOf(ast)
-  if (!info.declaresNull || info.declaresUndefined || info.present.length !== 1) return false
-  return isRedactedAst(info.present[0]!)
-}
 
 const keyedRowAstOf = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> =>
   Option.flatMap(keyedListOf(ast), ({ list }) => Option.fromUndefinedOr(list.rest[0]))
@@ -248,7 +241,7 @@ const compileAst = (
     return Option.map(innerPlan, inner => ({ _tag: 'Option', inner }))
   }
 
-  if (isNullOrRedacted(ast)) return Option.some({ _tag: 'NullOrRedacted' })
+  if (Option.isSome(isNullOrRedacted(ast))) return Option.some({ _tag: 'NullOrRedacted' })
 
   const keyedRow = keyedRowAstOf(ast)
   if (Option.isSome(keyedRow)) {

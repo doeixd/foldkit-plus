@@ -11,8 +11,8 @@ export default [
     edits: [
       {
         file: '../src/historyEntryEncode.ts',
-        find: 'return Effect.succeed(Schema.encodeSync(codec)(state) as Hashable)',
-        replace: 'return Effect.succeed(state as Hashable)',
+        find: "jsonBy(codec, state, detail => ({ phase: 'schema', detail: `start: ${detail}` })),",
+        replace: '(void codec, Effect.succeed(state as Hashable)),',
       },
     ],
     tests,
@@ -36,8 +36,8 @@ export default [
     edits: [
       {
         file: '../src/historyEntryEncode.ts',
-        find: "detail: refusedFor(error, 'start does not match the state schema'),",
-        replace: "detail: (() => { throw new Error('died') })(),",
+        find: 'onFailure: why => new HistoryEncodeError(refused(why)),',
+        replace: "onFailure: () => { throw new Error('died') },",
       },
     ],
     tests,
@@ -46,10 +46,9 @@ export default [
     name: 'a value its Schema refuses kills History.schema instead of being refused (#905)',
     edits: [
       {
-        file: '../src/historyValueCodec.ts',
-        find: 'encode: SchemaGetter.transformEffect((val: unknown) => {',
-        replace:
-          'encode: SchemaGetter.transform((val: unknown) => escapeWireValue(encodeBase(val), rawAst)),\n      extra: SchemaGetter.transformEffect((val: unknown) => {',
+        file: '../src/historyHidden.ts',
+        find: 'asked(write(value))',
+        replace: 'asked(Result.succeed(Result.getOrThrow(write(value))))',
       },
     ],
     tests,
