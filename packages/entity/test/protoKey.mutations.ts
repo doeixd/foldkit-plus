@@ -18,8 +18,8 @@ export default [
   edit(
     'an input row is built by assignment',
     '../src/invariant.ts',
-    'encoded => put(row, member.key, encoded),',
-    'encoded => void (row[member.key] = encoded),',
+    'encoded => put(row, member.key, encoded))',
+    'encoded => void (row[member.key] = encoded))',
   ),
   edit(
     'a checked row is built by assignment',

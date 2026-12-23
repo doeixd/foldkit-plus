@@ -1457,6 +1457,28 @@ A row judged holds each relation it reads as that id (null where an optional
 one points nowhere); `Entity.judgeInput` reads an input key mapped to the
 relation as it. A `many` relation holds no one value, so it is not there.
 
+A key may hold its value or an `Option` of it. If you read an input yourself,
+`Entity.given(input[key])` says what the key was given, as a write,
+`judgeInput` and a form read it:
+
+| The key holds | `Entity.given` answers |
+| --- | --- |
+| nothing (left out), or `undefined` | `Nothing` |
+| `Option.none()` | `Nothing` |
+| `Option.some(x)` | `Value` of `x` |
+| `null` | `Value` of `null` |
+| JSON that only spells an `Option` (`{ "~effect/Option": …, "_tag": "None" }`) | `Value` of that object |
+| anything else | `Value` of it |
+
+```ts
+const titleSaid = (input: { readonly title?: unknown }) =>
+  Entity.Given.$match(Entity.given(input.title), {
+    Nothing: () => 'left as it is',
+    Value: ({ value }) => `set to ${String(value)}`,
+  })
+titleSaid({ title: null }) // 'set to null'
+```
+
 An input describes a whole row only when it creates one. An edit sets a few
 fields of a row that exists, so `Entity.judgeInput(input, value, { over })`
 takes that row, encoded (`Entity.rowFrom(entity, value)` gives it from a

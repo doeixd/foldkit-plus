@@ -54,8 +54,8 @@ export default [
     edits: [
       {
         file,
-        find: 'Option.map(given(value), held => encoded(field, held))',
-        replace: 'Option.map(given(value), held => held)',
+        find: 'Option.some(encoded(field, held))',
+        replace: 'Option.some(held)',
       },
     ],
     tests,
@@ -77,8 +77,8 @@ export default [
     edits: [
       {
         file,
-        find: 'Option.flatMap(given(own(input, key)), Option.fromNullishOr)',
-        replace: 'given(own(input, key))',
+        find: 'Option.map(Option.fromNullishOr(pointed), id => ({',
+        replace: 'Option.map(Option.some(pointed), id => ({',
       },
     ],
     tests,
@@ -92,9 +92,9 @@ export default [
     name: 'an Option is bound as itself',
     edits: [
       {
-        file: '../src/write.ts',
-        find: 'return Option.isOption(value) ? value : Option.some(value)',
-        replace: 'return Option.some(value)',
+        file: '../src/keyValue.ts',
+        find: 'if (!isEffectOption(value))',
+        replace: 'if (!isEffectOption(value) || true)',
       },
     ],
     tests: ['packages/entity/test/write.test.ts'],

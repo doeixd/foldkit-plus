@@ -35,8 +35,9 @@ export default [
     edits: [
       {
         file: '../src/invariant.ts',
-        find: 'Option.isOption(given) ? Option.getOrUndefined(given) : given',
-        replace: 'Option.isOption(given) ? Option.getOrNull(given) : given',
+        find: 'Nothing: () => {},\n        Value: ({ value: id })',
+        replace:
+          'Nothing: () => put(row, member.relation.key, null),\n        Value: ({ value: id })',
       },
     ],
     tests: entityTests,

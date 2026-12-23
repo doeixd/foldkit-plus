@@ -189,8 +189,8 @@ const writes = [
     entityTests,
     'Write.bind writes an Option holding nothing',
     '../../entity/src/write.ts',
-    'Option.map(given(value), held => encoded(field, held))',
-    'Option.some(encoded(field, isEffectOption(value) ? Option.getOrNull(value) : value))',
+    'Nothing: () => Option.none<unknown>(),',
+    'Nothing: () => Option.some<unknown>(null),',
   ),
 ]
 

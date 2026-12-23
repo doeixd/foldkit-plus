@@ -60,6 +60,7 @@ import {
 } from './context.js'
 import { Held, idOfRef } from './held.js'
 import type { MemoryOperators } from './operators.js'
+import { Given, given } from './keyValue.js'
 import { own, put } from './record.js'
 import { SchemaShape } from './shape.js'
 import type { ContextValue } from './sets.js'
@@ -422,22 +423,15 @@ const encoded = (field: AnyField, value: unknown): unknown =>
   Schema.encodeUnknownSync(field.schema as unknown as Schema.Codec<unknown, unknown>)(value)
 
 /**
- * A key's value as given, when it was: an absent key, and an `Option` that
- * holds nothing, give none, and a `Some` what it holds. What `Entity.input`
- * lets a key map itself to, a write can bind.
- */
-const given = (value: unknown): Option.Option<unknown> => {
-  if (value === undefined) return Option.none()
-  return Option.isOption(value) ? value : Option.some(value)
-}
-
-/**
  * What a set writes to `field` from its key's value (decoded): the value as
  * the store holds it, or none where the key writes nothing (`given`). The one
  * decision `Write.bind` and `transitionOf` make.
  */
 export const setValue = (field: AnyField, value: unknown): Option.Option<unknown> =>
-  Option.map(given(value), held => encoded(field, held))
+  Given.$match(given(value), {
+    Nothing: () => Option.none<unknown>(),
+    Value: ({ value: held }) => Option.some(encoded(field, held)),
+  })
 
 const fieldAt = (input: EntityInput<AnyEntity, any, any>, key: string, role: string): AnyField => {
   const member = own(membersOf(input), key)
@@ -1280,10 +1274,14 @@ export const bind = <Fields extends Schema.Struct.Fields>(
     put(
       links,
       relation.key,
-      Option.map(Option.flatMap(given(own(input, key)), Option.fromNullishOr), id => ({
-        entity: target.name,
-        id: String(encoded(target.fields.id as AnyField, id)),
-      })),
+      Given.$match(given(own(input, key)), {
+        Nothing: () => Option.none<EntityRef>(),
+        Value: ({ value: pointed }) =>
+          Option.map(Option.fromNullishOr(pointed), id => ({
+            entity: target.name,
+            id: String(encoded(target.fields.id as AnyField, id)),
+          })),
+      }),
     )
   }
   const increments: Record<string, number> = {}
@@ -1291,10 +1289,13 @@ export const bind = <Fields extends Schema.Struct.Fields>(
     // `keys` names input keys, so an increment is asked for by its amount's key.
     if (!asked(key)) continue
     const schema = write.input.schema.fields[key] as unknown as Schema.Codec<unknown, number>
-    Option.map(given(own(input, key)), held => {
-      const amount = Schema.encodeUnknownSync(schema)(held)
-      // A decrement is the amount taken away, `0 - amount` so a zero stays `0`, not `-0`.
-      put(increments, field.key, direction === 'decrement' ? 0 - amount : amount)
+    Given.$match(given(own(input, key)), {
+      Nothing: () => {},
+      Value: ({ value: held }) => {
+        const amount = Schema.encodeUnknownSync(schema)(held)
+        // A decrement is the amount taken away, `0 - amount` so a zero stays `0`, not `-0`.
+        put(increments, field.key, direction === 'decrement' ? 0 - amount : amount)
+      },
     })
   }
   // Every assignment: it reads the row as well as the input, so no key alone asks for it.

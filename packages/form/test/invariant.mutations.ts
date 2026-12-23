@@ -18,14 +18,14 @@ export default [
   edit(
     'a key holding nothing is judged as set',
     '../../entity/src/invariant.ts',
-    'Option.isOption(given) ? given : Option.fromUndefinedOr(given)',
-    'Option.isOption(given) ? Option.some(Option.getOrNull(given)) : Option.fromUndefinedOr(given)',
+    'Nothing: () => {},\n      Value: ({ value: held })',
+    'Nothing: () => put(row, member.key, null),\n      Value: ({ value: held })',
   ),
   edit(
     'a value is judged unencoded',
     '../../entity/src/invariant.ts',
-    'const stored = Option.orElse(encode(given), () => Option.flatMap(held, encode))',
-    'const stored = held',
+    'const stored = Option.orElse(encode(value[key]), () => encode(held))',
+    'const stored = Option.some(held)',
   ),
   edit(
     'a form submits a row that breaks an invariant',

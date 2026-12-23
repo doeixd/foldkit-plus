@@ -838,8 +838,13 @@ const attempt = <A>(name: string, run: () => A): A => {
  * `String(value)` when it formats nothing; nothing (`Option.none()` too) is the
  * empty draft.
  */
-const draftOf = (plan: Plan, given: unknown): Draft => {
-  const value = Option.isOption(given) ? Option.getOrUndefined(given) : given
+const draftOf = (plan: Plan, given: unknown): Draft =>
+  Entity.Given.$match(Entity.given(given), {
+    Nothing: () => plan.empty,
+    Value: ({ value }) => shownAs(plan, value),
+  })
+
+const shownAs = (plan: Plan, value: unknown): Draft => {
   if (value === null || value === undefined) return plan.empty
   // A list draft is text, as an edit sends it: a filled `[1]` reads back as `['1']`.
   if (plan.kind === 'list' && Array.isArray(value)) return value.map(item => String(item))

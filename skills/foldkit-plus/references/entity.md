@@ -182,6 +182,19 @@ CreatePost.members.authorId.relation.target() // Blog.Author: what a picker choo
 CreatePost.members.notify // Entity.unmapped: about the operation, not the Post
 ```
 
+**Read an input's key yourself** with `Entity.given(input[key])`, when you write a reader of inputs beside
+`Write.bind`, `Entity.judgeInput` and a form, which all ask it. A key left out, `undefined` and
+`Option.none()` are `Nothing`; `Option.some(x)` is `Value` of `x`, and `null` or any other value is `Value`
+of it. Do not ask `Option.isOption`: decoded JSON can spell the key it looks for, and is then opened as an `Option`.
+
+```ts
+const titleSaid = (input: { readonly title?: unknown }) =>
+  Entity.Given.$match(Entity.given(input.title), {
+    Nothing: () => 'left as it is',
+    Value: ({ value }) => `set to ${String(value)}`,
+  })
+```
+
 **Read a long relation a page at a time.** `many` only; the value is
 `{ items, hasNext, hasPrevious }`, and the cursor is the interpreter's.
 
