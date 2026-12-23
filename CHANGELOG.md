@@ -9,6 +9,8 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `@doeixd/metakit/abstract` — Pass original expressions to `checkGoal`, `checkInvariant` and `facts`. A spread copy loses its identity. Give options and per-slice labels and scopes as own data properties, and `assume` as a dense array. The checker uses the same goal for proof and replay.
+
 - `@doeixd/metakit/artifact` — `decodeExpr` and `decodeForSchema` capture receiver options when called. Give them own data properties, a plain environment with enumerable string keys, dense arrays and native Sets or Maps. Use `Artifact.registry` for operations. Getters and inherited options fail with `ArtifactDecodeError`. To change permissions or limits, request a new decode. Schema objects and custom resolver code remain trusted references.
 
 - `@doeixd/metakit` — Give `Num.div`, `Num.rem`, `Num.round`, `Num.toInt`, `Num.mulScaled`, `Decimal` and `Money` their numeric options as own data properties. Inherited options and getters are refused without invoking the getter. Compute the value first and pass it in an object literal.

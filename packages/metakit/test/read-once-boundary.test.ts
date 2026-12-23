@@ -258,18 +258,6 @@ const RAW_OPTION_READS: ReadonlyArray<CensusRow> = [
 /** 2. Public functions reading the same field of a caller's option object two or more times on one path. */
 const DOUBLE_OPTION_READS: ReadonlyArray<CensusRow> = [
   {
-    file: 'abstract/check.ts',
-    fn: 'checkGoal',
-    detail: 'goal',
-    why: 'reads options.goal once to prove and a second time to search for a counterexample (Rule 35 debt)',
-  },
-  {
-    file: 'abstract/factSource.ts',
-    fn: 'facts',
-    detail: 'labels, scopes',
-    why: 'reads options?.scopes and options?.labels inside a loop over slice entries (Rule 35 debt)',
-  },
-  {
     file: 'artifactTarget.ts',
     fn: 'targetIdentity',
     detail: 'backend, capability, ending, front, target',

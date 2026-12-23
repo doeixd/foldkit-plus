@@ -1,12 +1,10 @@
 /** What `decodeExpr` and `decodeForSchema` take (`@doeixd/metakit/artifact`). */
 import { Result, Schema, type SchemaAST } from 'effect'
-import { ownDataOption, type OptionKey } from './optionReads.js'
+import { ownDataOption, positions, type OptionKey } from './optionReads.js'
 import {
-  arrayProto,
   descriptorOf,
   hasOwn,
   isArray,
-  isSafeInteger,
   objectProto,
   ownKeys,
   protoOf,
@@ -72,19 +70,6 @@ export interface DecodeSchemaOptions<
   R extends Schema.Top,
 > extends DecodeBaseOptions<R> {
   readonly schema: S
-}
-
-const positions = <A>(input: unknown, take: (value: unknown) => A): ReadonlyArray<A> => {
-  if (!isArray(input) || protoOf(input) !== arrayProto) throw new Error()
-  const length: unknown = descriptorOf(input, 'length')?.value
-  if (typeof length !== 'number' || !isSafeInteger(length) || length < 0) throw new Error()
-  const items: A[] = []
-  for (let i = 0; i < length; i++) {
-    const d = descriptorOf(input, i)
-    if (!d || !hasOwn(d, 'value')) throw new Error()
-    items.push(take(d.value))
-  }
-  return items
 }
 
 const operatorName = (value: unknown) => {

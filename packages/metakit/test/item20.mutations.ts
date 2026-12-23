@@ -207,8 +207,8 @@ export default [
     edits: [
       {
         file: '../src/abstract/factSource.ts',
-        find: '  for (const inv of options?.assume ?? []) {',
-        replace: '  for (const inv of [] as ReadonlyArray<Expr.Expr<never, boolean | null>>) {',
+        find: '  for (const inv of stated) {',
+        replace: '  for (const inv of stated.slice(0, 0)) {',
       },
     ],
     tests,

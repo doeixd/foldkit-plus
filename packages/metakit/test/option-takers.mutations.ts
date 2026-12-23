@@ -13,6 +13,31 @@ const raw = '({ ok: true, ...(options as object) } as any)'
 
 export default [
   mutation(
+    'the checker asks for the goal again at replay',
+    'abstract/check.ts',
+    'goalCounterexample(state, stateSchema, own, assume, goal)',
+    'goalCounterexample(state, stateSchema, own, assume, options.goal.node)',
+  ),
+  mutation(
+    'a copied expression becomes a goal',
+    'abstract/invariant.ts',
+    'if (!isExpr(value)) throw Node.unmadePart',
+    'if (false) throw Node.unmadePart',
+  ),
+  mutation(
+    'a copied assumption becomes evidence',
+    'optionReads.ts',
+    'if (!isExpr(value)) throw new Error()',
+    'if (false) throw new Error()',
+  ),
+  mutation(
+    'a slice inherits its scope',
+    'abstract/factSource.ts',
+    'd = descriptorOf(table, slice)',
+    'd = {value: Reflect.get(table,slice)}',
+  ),
+
+  mutation(
     'a numeric constructor uses the live property after validating its descriptor',
     'optionReads.ts',
     'if (accepts(value)) return value',

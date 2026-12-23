@@ -1367,3 +1367,91 @@ export const read = asked.ok ? asked.foreign : undefined`)
     expect([reads, ran]).toEqual([1, 0])
   })
 })
+
+describe('the assumptions and goal the abstract checker uses', () => {
+  const yes = Expr.lit(true)
+  const no = Expr.lit(false)
+  it('takes the same goal for checking and replay', () => {
+    let reads = 0
+    const choices = new Proxy(
+      { goal: yes },
+      {
+        getOwnPropertyDescriptor(target, key) {
+          if (key === 'goal') return { configurable: true, value: ++reads === 1 ? no : yes }
+          return Reflect.getOwnPropertyDescriptor(target, key)
+        },
+      },
+    )
+    const simple = Schema.Struct({ n: Schema.Int })
+    const idle = Transition.make({ state: simple, input: Schema.Struct({}), apply: () => [] })
+    expect(Abstract.checkGoal(simple, idle, choices)._tag).toBe('False')
+    expect(reads).toBe(1)
+  })
+
+  it('refuses getters and copied expressions before reading their nodes', () => {
+    let ran = 0
+    const getter = {
+      get() {
+        ran++
+        return yes
+      },
+    }
+    const copied = Object.defineProperty({ ...yes }, 'node', getter)
+    expect(() =>
+      Abstract.checkGoal(State, add, Object.defineProperty({ goal: yes }, 'goal', getter)),
+    ).toThrow(/goal.*cannot be read/)
+    expect(() => Abstract.checkGoal(State, add, { goal: copied })).toThrow(/did not make/)
+    expect(() => Abstract.checkInvariant(State, copied)).toThrow(/did not make/)
+    expect(ran).toBe(0)
+  })
+
+  for (const [name, call] of [
+    [
+      'goal',
+      (assume: ReadonlyArray<typeof yes>) => Abstract.checkGoal(State, add, { goal: yes, assume }),
+    ],
+    ['facts', (assume: ReadonlyArray<typeof yes>) => Abstract.facts(State, { assume })],
+  ] as const) {
+    it(name + ' takes only own, dense arrays of made assumptions', () => {
+      let ran = 0
+      const accessor = Object.defineProperty([yes], '0', {
+        get() {
+          ran++
+          return yes
+        },
+      })
+      for (const list of [accessor, new Array<typeof yes>(1), [{ ...yes }]]) {
+        expect(() => call(list)).toThrow(/assume/)
+      }
+      expect(ran).toBe(0)
+    })
+  }
+
+  it('reads per-slice options once, including prototype names', () => {
+    const slices = { constructor: Schema.Int, other: Schema.Int }
+    let reads = 0
+    const selected = new Proxy(
+      {
+        labels: { constructor: 'first', other: 'second' },
+        scopes: Object.defineProperty({}, 'other', { value: 'step-input' }),
+      },
+      {
+        getOwnPropertyDescriptor(target, key) {
+          if (key === 'labels') reads++
+          return Reflect.getOwnPropertyDescriptor(target, key)
+        },
+      },
+    )
+    const facts = Abstract.facts(slices, selected)
+    expect(facts.assumptions).toMatchObject([
+      { scope: 'decoded', label: Option.some('first') },
+      { scope: 'step-input', label: Option.some('second') },
+    ])
+    expect(reads).toBe(1)
+    expect(() =>
+      Abstract.facts(slices, {
+        scopes: Object.defineProperty({}, 'other', { get: () => 'invariant' }),
+      }),
+    ).toThrow(/scopes/)
+  })
+})

@@ -14,10 +14,10 @@
 import { Option, Schema } from 'effect'
 import type * as Expr from '../expr.js'
 import * as Node from '../node.js'
-import { readerOptions } from '../optionReads.js'
+import { assumedNodes, givenOption, orThrow, readerOptions } from '../optionReads.js'
 import type { Transition, TransitionEnv } from '../transition.js'
 import * as Verdict from '../verdict.js'
-import { invariantUnder } from './invariant.js'
+import { goalNode, invariantUnder } from './invariant.js'
 import {
   goalCounterexample,
   replayCandidate,
@@ -67,13 +67,14 @@ export const checkGoal = <S extends Schema.Top, I, Emit, Sup>(
 ): Verdict.Verdict<Witness> => {
   const own = ownTransition(transition)
   const asked = readerOptions(options)
-  const assume = (options.assume ?? []).map(each => each.node)
+  const goal = goalNode(orThrow(givenOption(options, 'goal', 'the goal')).value)
+  const assume = assumedNodes(options)
   const { state, perWriteParents, postGoals, reachable } = stepState(
     stateSchema,
     own,
     assume,
     writes => [
-      Node.mapPaths(options.goal.node, path =>
+      Node.mapPaths(goal, path =>
         path.segments[0] === 'next' ? afterWritesRead(rerooted(path, 'state'), writes) : path,
       ),
     ],
@@ -90,9 +91,7 @@ export const checkGoal = <S extends Schema.Top, I, Emit, Sup>(
   const verdict = reached
     ? unlessDropped(state, state.entails(postGoals[0]!))
     : provedVacuously('zone')
-  return replayFalse(verdict, () =>
-    goalCounterexample(state, stateSchema, own, assume, options.goal.node),
-  )
+  return replayFalse(verdict, () => goalCounterexample(state, stateSchema, own, assume, goal))
 }
 
 /**

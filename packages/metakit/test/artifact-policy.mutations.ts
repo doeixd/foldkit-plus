@@ -1,7 +1,12 @@
 const tests = ['packages/metakit/test/artifact-policy.test.ts']
-const change = (name: string, find: string, replace: string) => ({
+const change = (
+  name: string,
+  find: string,
+  replace: string,
+  file = '../src/artifactDecodeOptions.ts',
+) => ({
   name,
-  edits: [{ file: '../src/artifactDecodeOptions.ts', find, replace }],
+  edits: [{ file, find, replace }],
   tests,
 })
 
@@ -21,6 +26,7 @@ export default [
     'policy reads array accessors',
     "if (!d || !hasOwn(d, 'value')) throw new Error()",
     "if (!d) throw new Error();if(!hasOwn(d,'value')) d.value=input[i]",
+    '../src/optionReads.ts',
   ),
   change('the environment forgets a slice', 'slices.set(key, d.value.ast)', 'slices.clear()'),
   change(

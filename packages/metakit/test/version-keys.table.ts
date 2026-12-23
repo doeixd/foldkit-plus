@@ -378,6 +378,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Only the typed option keys and overload changed in the evaluation graph. The decoder takes receiver choices earlier, outside evaluation.',
       },
+      {
+        version: '20',
+        hash: '1404a13d2f651f6d4cc55ecdd709a7823b534c78fa44e8b75da7aa8ea6d58efc',
+        unchanged:
+          'The new list and term readers in optionReads serve the abstract checker and artifact decoder. Evaluation of made terms stays the same.',
+      },
     ],
   },
   {
@@ -1231,6 +1237,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '3eaaf8c89291dc394450c3d8aa8dd4cb4f5423f950d9d6fbf230f8397b083aa2',
         unchanged:
           'Decoder option keys and a typed overload leave the prover and its answers unchanged.',
+      },
+      {
+        version: '+prove@15 1',
+        hash: 'da94781b7edc86b306854cc7c24d79f05b122eab8a7fb3ab75977661425a9742',
+        unchanged:
+          'A made goal has one frozen node. Using it for both checking and replay leaves proofs of those terms unchanged.',
       },
     ],
   },
@@ -2391,6 +2403,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '030ed2dccdca9cad545d1e4aeec8ba4800d98fd1b8fdd1b75c004f5168bccc3b',
         unchanged:
           'The numeric constructors check options once. Division, remainder and scaled multiplication still lower from the same literal operands.',
+      },
+      {
+        version: '2,2 2 6',
+        hash: '57db0d6aaf466cd8a379fa517deba1a9056d09010268cad75998d2d032868f86',
+        unchanged:
+          'The shared option module now takes assumption arrays for the abstract checker. No SQL lowering or printing pass consumes that reader.',
       },
     ],
   },

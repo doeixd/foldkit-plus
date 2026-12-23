@@ -9,7 +9,16 @@ import { UNMADE_POLICY, UNMADE_TABLE } from './implementationTable.js'
 import { type Authentic, isAuthentic, madeAs, type MadeKind } from './made.js'
 import * as Node from './node.js'
 import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
-import { descriptorOf, freeze, hasOwn, isArray } from './platform.js'
+import { isExpr } from './term.js'
+import {
+  arrayProto,
+  descriptorOf,
+  freeze,
+  hasOwn,
+  isArray,
+  isSafeInteger,
+  protoOf,
+} from './platform.js'
 
 /** An option that was read (undefined where none was given), or one that could not be. */
 export type OptionRead<A> =
@@ -34,6 +43,12 @@ export type OptionKey =
   | 'facts'
   | 'assumptions'
   | 'supplied'
+  | 'goal'
+  | 'assume'
+  | 'scope'
+  | 'scopes'
+  | 'label'
+  | 'labels'
   | 'env'
   | 'schema'
   | 'result'
@@ -251,3 +266,35 @@ export const readerOptions = <Table extends TableKey = 'foreign'>(
 /** `options.rewritePolicy`, for a reader that is given its table apart from its options; throws the refusal. */
 export const givenPolicy = (options: unknown): Authentic<ForeignRewritePolicy> | undefined =>
   orThrow(madeOption<ForeignRewritePolicy>(options, 'rewritePolicy', 'policy', UNMADE_POLICY)).value
+
+/** Project dense data positions without consulting a caller's iterator or array methods. */
+export const positions = <A>(input: unknown, take: (value: unknown) => A): ReadonlyArray<A> => {
+  if (!isArray(input) || protoOf(input) !== arrayProto) throw new Error()
+  const length: unknown = descriptorOf(input, 'length')?.value
+  if (typeof length !== 'number' || !isSafeInteger(length) || length < 0) throw new Error()
+  const items: A[] = []
+  for (let i = 0; i < length; i++) {
+    const d = descriptorOf(input, i)
+    if (!d || !hasOwn(d, 'value')) throw new Error()
+    items.push(take(d.value))
+  }
+  return items
+}
+
+/** Both the evidence and the proof must use exactly these made terms. */
+export const assumedNodes = (options: unknown): ReadonlyArray<Node.Node> => {
+  const list = orThrow(givenOption(options, 'assume', 'the assumptions')).value
+  if (list === undefined) return []
+  try {
+    return positions(list, value => {
+      if (!isExpr(value)) throw new Error()
+      return value.node
+    })
+  } catch {
+    throw new Node.Refusal({
+      reason: 'ill-typed',
+      at: 'options.assume',
+      detail: 'give a dense data array of expressions made here',
+    })
+  }
+}

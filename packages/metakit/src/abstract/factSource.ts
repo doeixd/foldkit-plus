@@ -8,6 +8,8 @@
 import { Match, Option, Schema } from 'effect'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
+import { assumedNodes, checkedOption, givenOption, orThrow } from '../optionReads.js'
+import { descriptorOf, hasOwn, protoOf, objectProto } from '../platform.js'
 import { hasNul } from '../portable.js'
 import * as Verdict from '../verdict.js'
 import { fieldsOf, type FieldInfo } from './fields.js'
@@ -40,6 +42,48 @@ export interface SlicedFactsOptions<Slices extends Readonly<Record<string, Schem
   readonly scopes?: { readonly [K in keyof Slices]?: Expr.AssumptionScope } | undefined
   /** Optional human-readable labels per slice in receipts. */
   readonly labels?: { readonly [K in keyof Slices]?: string } | undefined
+}
+
+const isScope = (value: unknown): value is Expr.AssumptionScope =>
+  value === 'decoded' || value === 'step-input' || value === 'invariant'
+const isLabel = (value: unknown): value is string | undefined =>
+  value === undefined || typeof value === 'string'
+
+// A slice named "constructor" with no label must not acquire Object.prototype.constructor.
+const bySlice = <A>(
+  options: unknown,
+  key: 'scopes' | 'labels',
+  valid: (value: unknown) => value is A,
+) => {
+  const table = orThrow(givenOption(options, key, key)).value
+  const invalid = () =>
+    new Node.Refusal({
+      reason: 'ill-typed',
+      at: 'options.' + key,
+      detail: 'give a plain record of valid own data properties',
+    })
+  if (table === undefined) return () => undefined
+  if (typeof table !== 'object' || table === null) throw invalid()
+  let proto: unknown
+  try {
+    proto = protoOf(table)
+  } catch {
+    throw invalid()
+  }
+  if (proto !== null && proto !== objectProto) throw invalid()
+  return (slice: string) => {
+    let d: PropertyDescriptor | undefined
+    try {
+      d = descriptorOf(table, slice)
+    } catch {
+      throw invalid()
+    }
+    if (d === undefined) return undefined
+    if (!hasOwn(d, 'value')) throw invalid()
+    const value: unknown = d.value
+    if (value !== undefined && !valid(value)) throw invalid()
+    return value
+  }
 }
 
 const schemaLabel = (schema: Schema.Top, explicit?: string): Option.Option<string> => {
@@ -291,7 +335,8 @@ export function facts(
   input: Schema.Top | Readonly<Record<string, Schema.Top>>,
   options?: InternalFactsOptions,
 ): Expr.FactSource<never> {
-  const defaultScope: Expr.AssumptionScope = options?.scope ?? 'decoded'
+  const defaultScope = checkedOption(options, 'scope', isScope, 'decoded')
+  const stated = assumedNodes(options)
   const slices: Array<Slice> = []
   const assumptions: Array<Expr.Assumption> = []
   const hypotheses: Array<Node.Node> = []
@@ -302,16 +347,18 @@ export function facts(
       Expr.Assumption.Schema({
         at: [],
         schema: input,
-        label: schemaLabel(input, options?.label),
+        label: schemaLabel(input, checkedOption(options, 'label', isLabel)),
         scope: defaultScope,
         condition: Expr.assumptionCondition(defaultScope),
       }),
     )
     hypotheses.push(...rulesUnder(input, []).map(normalize))
   } else {
+    const scopes = bySlice(options, 'scopes', isScope)
+    const labels = bySlice(options, 'labels', isLabel)
     for (const [key, schema] of Object.entries(input)) {
-      const scope = options?.scopes?.[key] ?? defaultScope
-      const label = schemaLabel(schema, options?.labels?.[key])
+      const scope = scopes(key) ?? defaultScope
+      const label = schemaLabel(schema, labels(key))
       slices.push([[key], schema])
       assumptions.push(
         Expr.Assumption.Schema({
@@ -326,16 +373,16 @@ export function facts(
     }
   }
 
-  for (const inv of options?.assume ?? []) {
+  for (const inv of stated) {
     assumptions.push(
       Expr.Assumption.Invariant({
-        expr: inv.node,
+        expr: inv,
         label: Option.none(),
         scope: 'invariant',
         condition: Expr.assumptionCondition('invariant'),
       }),
     )
-    hypotheses.push(normalize(inv.node))
+    hypotheses.push(normalize(inv))
   }
 
   const fields = fieldsOf(slices)
