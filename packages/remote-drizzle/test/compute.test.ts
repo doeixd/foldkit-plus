@@ -24,6 +24,7 @@ import {
   bind,
   compileCall,
   databaseLayer,
+  entity,
   writer,
   type DrizzleDatabase,
 } from '../src/index.js'
@@ -152,6 +153,26 @@ const RelabelOrdered = Mutation.write(
     },
   ),
 )
+/**
+ * `Part` bound from its table alone, its `name` left out of `fields`: no
+ * stored Schema judges `name`, so only the computation makes a writer read it.
+ */
+const unnamed = (label: Schema.Codec<string, string>) => ({
+  fields: { id: Schema.String, label, score: Schema.Int, revision: Schema.Int },
+})
+/**
+ * The label as a copy of the name. A plain copy: an operator given a field the
+ * binding declares no Schema for does not compile, so its statement never
+ * misses and nothing is read back.
+ */
+const CopyName = Mutation.write(
+  'CopyName',
+  Write.update(Entity.input(Part, Schema.Struct({ id: Schema.String, revision: Schema.Int })), {
+    id: 'id',
+    expect: 'revision',
+    compute: { label: ({ row }) => row.name },
+  }),
+)
 /** The score moved by an amount through `add`, expecting no revision. */
 const Score = Mutation.write(
   'Score',
@@ -192,6 +213,7 @@ const backends = [
           { Part: { table: sqliteParts } },
           { operators: { memory, sql: sqlTable } },
         ),
+      Unnamed: (label: Schema.Codec<string, string>) => entity('Part', sqliteParts, unnamed(label)),
     },
   ],
   [
@@ -210,6 +232,7 @@ const backends = [
           { Part: { table: pgParts } },
           { operators: { memory, sql: sqlTable } },
         ),
+      Unnamed: (label: Schema.Codec<string, string>) => entity('Part', pgParts, unnamed(label)),
     },
   ],
 ] as const
@@ -274,6 +297,37 @@ describe.each(backends)('A computed assignment on %s', (_, backend) => {
       failure: { refusal: { _tag: 'Invalid', rule: 'afterName' } },
     })
   })
+
+  it.each([
+    ['its statement holds', Schema.Literals(['plain', 'bolt'])],
+    [
+      'only memory can judge',
+      Schema.String.check(Schema.makeFilter((label: string) => label !== 'ned')),
+    ],
+  ])(
+    'is refused by a rule of its field that %s, computed from a field the binding declares no Schema for',
+    async (_, label) => {
+      await backend.fresh()
+      const server = RemoteServer.make<null, DrizzleDatabase>({
+        entities: [],
+        mutations: [RemoteServer.write(CopyName, writer(backend.Unnamed(label)))],
+      })
+      const answer = await Effect.runPromise(
+        RemoteServer.handlers(server, null)
+          .FoldkitRemoteMutate({
+            requestId: 'r',
+            mutation: 'CopyName',
+            input: { id: 'p1', revision: 1 },
+          })
+          .pipe(Effect.result, Effect.provide(backend.layer())),
+      )
+      expect(answer).toMatchObject({
+        _tag: 'Failure',
+        failure: { refusal: { _tag: 'Invalid', path: ['label'] } },
+      })
+      expect(await backend.row()).toEqual({ label: 'plain', score: 10, revision: 1 })
+    },
+  )
 
   it('is not computed twice by a retry of one that landed', async () => {
     await backend.fresh()

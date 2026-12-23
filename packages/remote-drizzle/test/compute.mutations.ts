@@ -50,6 +50,13 @@ export default [
     drizzleTests,
   ),
   edit(
+    'a rule judged in memory is judged without what the write computes from',
+    writerFile,
+    'const pins = [...new Set([...inMemory, ...Write.boundReads(request)])]',
+    'const pins = inMemory',
+    drizzleTests,
+  ),
+  edit(
     'a computed write is retried as if it set its values',
     writerFile,
     'const incrementing = Object.keys(increments).length + Object.keys(assignments).length > 0',
