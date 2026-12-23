@@ -25,7 +25,7 @@ interface ColumnRef {
 }
 
 /** `{ set, where }` for `db.update(table).set(set).where(where)`, `set` by the table's column keys. */
-interface DrizzleUpdate {
+export interface DrizzleUpdate {
   readonly set: Readonly<Record<string, SQL>>
   readonly where: SQL
 }
@@ -77,7 +77,12 @@ const describe = (table: Table): SqlWriter.SqlTable<AnyColumn, ColumnRef> => {
   }
 }
 
-export const { toCheck, toCheckPartial, toWhere, toUpdate } = SqlWriter.make({
+export const {
+  toCheck,
+  toCheckPartial,
+  toWhere,
+  toUpdate,
+}: SqlWriter.SqlStatements<Table, AnyColumn, SQL, DrizzleUpdate> = SqlWriter.make({
   table: describe,
   text: text => sql.raw(text),
   // `sql.param`: Drizzle spreads a bare array into a parenthesized list.

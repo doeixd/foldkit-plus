@@ -2167,6 +2167,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '2,2 2 6',
         hash: 'c4aa45403ac49da1ea7e1da14294532f87ea3fce5b4d87506fe39f15837eefbd',
       },
+      {
+        version: '2,2 2 6',
+        hash: '780cf03c17b12f73460f8215beb1eb1284cb67dc8f7a6f11f46fdbb37a914d28',
+        unchanged:
+          'four types became exports and three values say theirs (TS4023): types alone, no pass runs other code',
+      },
     ],
   },
   {

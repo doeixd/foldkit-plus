@@ -15,15 +15,18 @@ import {
   byFront,
   depthPass,
   pipelinesOf,
+  type ExprRequest,
   type SqlForm,
   type SqlOptions,
   type StepOptions,
+  type StepRequest,
 } from './sqlPipeline.js'
 import { sqlLowerPass, sqlTargetId, type SqlDialect } from './sqlPieces.js'
 import { quoteIdentFor } from './sqlRender.js'
 import { lowerCheckPartial, type PartialCheck } from './sqlStatements.js'
 import { defaultColumn, renderer, type ColumnName, type SqlFragment } from './sqlText.js'
 import { lowerUpdateTemplate, type SqlTemplate, type StepTemplateRequest } from './sqlTemplate.js'
+import type { Refused } from './transition.js'
 
 /** A Schema's rules, as a `CHECK`. */
 interface CheckRequest {
@@ -101,7 +104,12 @@ const textForm: SqlForm<
       }
     }),
 }
-const textPipelines = pipelinesOf(textForm)
+/** What lowers an expression and a step to SQL text, through one front. */
+interface TextPipelines {
+  readonly expr: Pipeline.SyncPipeline<ExprRequest, SqlFragment, LowerUnsupportedError>
+  readonly step: Pipeline.SyncPipeline<StepRequest, SqlFragment, LowerUnsupportedError | Refused>
+}
+const textPipelines: (front: Front.Front) => TextPipelines = pipelinesOf(textForm)
 
 /** `pipelinesOf` the text form, whose passes a stored statement's key names, and the template's. */
 export const sqlPipelines = byFront((front: Front.Front) => ({

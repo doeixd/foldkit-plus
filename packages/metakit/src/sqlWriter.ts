@@ -101,7 +101,7 @@ export interface StatementOptions<Table, Key> extends ClaimOptions {
 type UpdateOptions = Pick<StatementOptions<never, never>, 'dialect' | 'foreign' | 'front'> &
   ClaimOptions
 
-interface SqlStatements<Table, Key, Out, Update> {
+export interface SqlStatements<Table, Key, Out, Update> {
   /** A Schema's rules as one expression for a `CHECK`; fails on any it cannot state. */
   readonly toCheck: <S extends Schema.Top>(
     schema: S,

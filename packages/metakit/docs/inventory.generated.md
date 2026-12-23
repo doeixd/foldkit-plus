@@ -643,6 +643,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `DrizzleOptions` | interface |
 | `DrizzleRelation` | interface |
 | `DrizzleRelations` | type |
+| `DrizzleUpdate` | interface |
 | `toCheck` | const |
 | `toCheckPartial` | const |
 | `toUpdate` | const |

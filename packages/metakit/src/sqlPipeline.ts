@@ -83,14 +83,14 @@ export type SharedOptions = Pick<
 >
 
 /** An expression to lower: its term, the options, and whether it is a `WHERE` (`truth`) or a value. */
-interface ExprRequest<Options extends SharedOptions | undefined = SqlOptions | undefined> {
+export interface ExprRequest<Options extends SharedOptions | undefined = SqlOptions | undefined> {
   readonly node: Node.Node
   readonly options: Options
   readonly observe: 'truth' | 'value'
 }
 
 /** A transition's step for one input, as a guarded `UPDATE` of `table`. */
-interface StepRequest<
+export interface StepRequest<
   Table = string,
   Options extends SharedOptions | undefined = StepOptions | undefined,
 > {
