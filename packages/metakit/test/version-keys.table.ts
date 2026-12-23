@@ -354,6 +354,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Opaque results carry the existing caller view. Held evaluation and caller evaluation still normalize terms in their own environments, and only a whole write takes stored state.',
       },
+      {
+        version: '20',
+        hash: '6d818749781e492569a490a26fc40bc853abd0fb40c4f3b475f754d467ee03c9',
+        unchanged:
+          'The exported result constants name their branches of OpaqueGives so declaration emit can name the private brand. No runtime expression changes.',
+      },
     ],
   },
   {

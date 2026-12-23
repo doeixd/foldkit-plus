@@ -466,6 +466,7 @@ const noCall: Readonly<Record<string, string>> = {
   '/#Node.ForeignImplementation.call': asked,
   '/#Node.ForeignImplementation.misbound': asked,
   '/#Node.ForeignImplementation.run': asked,
+  '/#Node.termResult.view': 'runs a term body with the table already authenticated by its reader',
   '/#anyFold.evaluate': asked,
   '/#anyFold.judge': asked,
   '/artifact#operationFingerprint': 'takes an operation, whose table Operation.derived asked about',
