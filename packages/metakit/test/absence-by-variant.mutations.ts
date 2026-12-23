@@ -39,7 +39,7 @@ export default [
   each(
     'a loadable definition is believed as it was received',
     'bundleLoadable',
-    'decodeBundle(raw, options), decoded =>',
-    'Effect.succeed(raw as Effect.Success<ReturnType<typeof decodeBundle>>), decoded =>',
+    'decodeWithOptions(raw, options), decoded =>',
+    'Effect.succeed(raw as Effect.Success<ReturnType<typeof decodeWithOptions>>), decoded =>',
   ),
 ]

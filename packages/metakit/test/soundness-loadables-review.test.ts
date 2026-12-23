@@ -159,6 +159,58 @@ describe('H2: single-observation env and profile snapshotting in decodeBundle an
     apply: ({ state, input }) => [Transition.set(state.count, Num.add(state.count, input.delta))],
   })
 
+  it('captures each bundle request before a delayed or repeated run', async () => {
+    const env = { state: PosState, input: PosInput, supplied: NoSupplied }
+    const expr = Expr.in(env, ({ state }) => Num.add(state.count, 1))
+    const wire = await run(Artifact.encodeTransitionBundle(t, { profile }))
+    const limits = { ...profile.limits }
+    let reads = 0
+    const options = {
+      env,
+      get profile() {
+        reads++
+        return { ...profile, limits }
+      },
+    }
+    const requests = Effect.all([
+      Artifact.encodeExprBundle(expr, options),
+      Artifact.encodeTransitionBundle(t, options),
+      Artifact.encodeLoadable(t, options),
+      Artifact.decodeBundle(wire, options),
+      Artifact.decodeLoadable(wire, options),
+    ])
+    limits.maxNodes = 0
+    const first = await run(requests)
+    const [, encoded, written, decoded, loaded] = first
+    expect([encoded, written.bundle, decoded, loaded.bundle]).toEqual([wire, wire, wire, wire])
+    expect(await run(requests)).toEqual(first)
+    expect(reads).toBe(5)
+  })
+
+  it('uses the listed permissions even when the iterator grants more', async () => {
+    const operators = profile.operators.filter(id => id !== 'num.add')
+    Object.defineProperty(operators, Symbol.iterator, {
+      value: () => profile.operators.values(),
+    })
+    const refusal = await failOf(Artifact.encodeLoadable(t, { profile: { ...profile, operators } }))
+    expect(refusal).toMatchObject({ _tag: 'BundleRefusedError' })
+  })
+
+  it('rejects inherited profiles and non-plain environments', async () => {
+    const inherited = { profile }
+    Object.setPrototypeOf(inherited, { profile })
+    Reflect.deleteProperty(inherited, 'profile')
+    const env = { state: PosState }
+    Object.setPrototypeOf(env, Date.prototype)
+    const expr = Expr.in({ state: PosState }, ({ state }) => Num.add(state.count, 1))
+    expect(await failOf(Artifact.encodeLoadable(t, inherited))).toMatchObject({
+      _tag: 'ArtifactDecodeError',
+    })
+    expect(await failOf(Artifact.encodeExprBundle(expr, { env, profile }))).toMatchObject({
+      _tag: 'ArtifactDecodeError',
+    })
+  })
+
   it('reads env.state, env.input, env.supplied, and profile at most once in decodeLoadable (no TOCTOU weakening)', async () => {
     const written = await run(Artifact.encodeLoadable(t, { profile }))
     const wireBundle = JSON.parse(JSON.stringify(written.bundle))

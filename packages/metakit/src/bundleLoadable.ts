@@ -5,8 +5,8 @@
  */
 import { Effect, Match, Option, type Schema } from 'effect'
 import { ArtifactDecodeError } from './artifactSchema.js'
-import { encodeTransitionBundle, snapshotBundleOptions } from './bundle.js'
-import { decodeBundle } from './bundleDecode.js'
+import { encodeProfiledTransition, snapshotBundleOptions } from './bundle.js'
+import { decodeWithOptions } from './bundleDecode.js'
 import { BundleRefusedError, type BundleError, type PortableBundle } from './bundleSchema.js'
 import { checkOf } from './checkOf.js'
 import { refName } from './artifactOpRef.js'
@@ -59,21 +59,22 @@ const portable = (profile: ReadinessProfile, check: Check, at: string) =>
 export const encodeLoadable = <State, Input, Emit, Supplied, InputServices>(
   transition: Transition<State, Input, Emit, Supplied, InputServices>,
   options: { readonly profile: ReadinessProfile },
-): Effect.Effect<Loadable<State, Input, Emit, Supplied>, BundleError> =>
-  Effect.gen(function* () {
-    const bundle = yield* encodeTransitionBundle(transition, options)
+): Effect.Effect<Loadable<State, Input, Emit, Supplied>, BundleError> => {
+  const captured = encodeProfiledTransition(transition, options)
+  return Effect.gen(function* () {
+    const { profile, bundle } = yield* captured
     const each = (checks: Checks, at: string) =>
-      Effect.forEach(checks, check => portable(options.profile, check, at))
+      Effect.forEach(checks, check => portable(profile, check, at))
     const keeps = yield* Effect.forEach(transition.keeps.owners, ({ at, check }) =>
       Effect.map(
-        portable(options.profile, check, at.length === 0 ? 'state' : `state.${at.join('.')}`),
+        portable(profile, check, at.length === 0 ? 'state' : `state.${at.join('.')}`),
         made => ({ at, check: made }),
       ),
     )
     if (keeps.length === 0) {
       return yield* Effect.fail(
         new BundleRefusedError({
-          profile: options.profile.id,
+          profile: profile.id,
           refusals: [
             {
               at: 'state',
@@ -94,6 +95,7 @@ export const encodeLoadable = <State, Input, Emit, Supplied, InputServices>(
       keeps,
     }
   })
+}
 
 /**
  * A received transition bundle as a loadable definition: `decodeBundle` with
@@ -110,10 +112,11 @@ export const decodeLoadable = <S extends Schema.Top, I extends Schema.Top, Sup e
     readonly env: { readonly state: S; readonly input: I; readonly supplied: Sup }
     readonly profile: ReadinessProfile
   },
-): Effect.Effect<Loadable<S['Type'], I['Type'], unknown, Sup['Type']>, BundleError> =>
-  Effect.gen(function* () {
-    const options = yield* snapshotBundleOptions(rawOptions)
-    const bundle = yield* Effect.flatMap(decodeBundle(raw, options), decoded =>
+): Effect.Effect<Loadable<S['Type'], I['Type'], unknown, Sup['Type']>, BundleError> => {
+  const captured = snapshotBundleOptions(rawOptions)
+  return Effect.gen(function* () {
+    const options = yield* captured
+    const bundle = yield* Effect.flatMap(decodeWithOptions(raw, options), decoded =>
       Match.valueTags(decoded, {
         Expr: () =>
           Effect.fail(
@@ -134,3 +137,4 @@ export const decodeLoadable = <S extends Schema.Top, I extends Schema.Top, Sup e
       ],
     }
   })
+}

@@ -264,12 +264,6 @@ const DOUBLE_OPTION_READS: ReadonlyArray<CensusRow> = [
     why: 'reads target, capability, front, ending, and backend multiple times across lookup and digesting (Rule 35 debt)',
   },
   {
-    file: 'bundleLoadable.ts',
-    fn: 'encodeLoadable',
-    detail: 'profile',
-    why: 'reads options.profile four times across state, profile id, input, and supplied checks (Rule 35 debt)',
-  },
-  {
     file: 'conformanceLowerings.ts',
     fn: 'checkOpLowerings',
     detail: 'timeoutMs',

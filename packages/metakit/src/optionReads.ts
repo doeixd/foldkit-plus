@@ -268,7 +268,9 @@ export const givenPolicy = (options: unknown): Authentic<ForeignRewritePolicy> |
   orThrow(madeOption<ForeignRewritePolicy>(options, 'rewritePolicy', 'policy', UNMADE_POLICY)).value
 
 /** Project dense data positions without consulting a caller's iterator or array methods. */
-export const positions = <A>(input: unknown, take: (value: unknown) => A): ReadonlyArray<A> => {
+export function positions<A, B>(input: ReadonlyArray<A>, take: (value: A) => B): ReadonlyArray<B>
+export function positions<A>(input: unknown, take: (value: unknown) => A): ReadonlyArray<A>
+export function positions<A>(input: unknown, take: (value: unknown) => A): ReadonlyArray<A> {
   if (!isArray(input) || protoOf(input) !== arrayProto) throw new Error()
   const length: unknown = descriptorOf(input, 'length')?.value
   if (typeof length !== 'number' || !isSafeInteger(length) || length < 0) throw new Error()

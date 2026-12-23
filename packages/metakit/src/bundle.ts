@@ -7,6 +7,8 @@
  * `docs/bundles.md`; this module writes one and `bundleDecode.ts` reads one.
  */
 import { Effect, Match, Option, Result, Schema, type SchemaAST } from 'effect'
+import { positions } from './optionReads.js'
+import { isPlainObject } from './plain.js'
 import { hashTable } from './artifactCalls.js'
 import { tableHashes } from './artifactEntry.js'
 import { resolveLimits } from './artifactLimits.js'
@@ -119,45 +121,30 @@ const assemble = (
     return { table, slots }
   })
 
-/**
- * Snapshot caller-supplied `{ env, profile }` once into frozen plain data objects so
- * neither `decodeBundle` nor `decodeLoadable` re-observes caller getters after validation.
- */
-export const snapshotBundleOptions = <Shape extends Readonly<Record<string, Schema.Top>>>(options: {
-  readonly env: Shape
+const profileNames = <A extends string>(names: ReadonlyArray<A>) =>
+  Object.freeze(
+    positions(names, name => {
+      if (typeof name !== 'string') throw new Error()
+      return name
+    }),
+  )
+
+const unreadableOptions = () =>
+  Effect.fail(
+    new ArtifactDecodeError({ phase: 'schema', path: '$', detail: 'unreadable bundle options' }),
+  )
+
+/** Read every profile field once. Invalid counts are defects of the returned Effect. */
+const snapshotProfile = (options: {
   readonly profile: ReadinessProfile
-}): Effect.Effect<
-  { readonly env: Shape; readonly profile: ReadinessProfile },
-  ArtifactDecodeError
-> => {
+}): Effect.Effect<ReadinessProfile, ArtifactDecodeError> => {
   try {
-    const rawEnv = options.env
+    if (!isPlainObject(options) || !Object.hasOwn(options, 'profile')) return unreadableOptions()
     const rawProfile = options.profile
-    if (
-      rawEnv === null ||
-      typeof rawEnv !== 'object' ||
-      rawProfile === null ||
-      typeof rawProfile !== 'object'
-    ) {
-      return Effect.fail(
-        new ArtifactDecodeError({
-          phase: 'schema',
-          path: '$',
-          detail: 'decode options must provide env and profile objects',
-        }),
-      )
-    }
-    const env: Record<string, Schema.Top> = {}
-    for (const key of Object.keys(rawEnv)) {
-      Object.defineProperty(env, key, {
-        value: rawEnv[key],
-        enumerable: true,
-        writable: false,
-        configurable: false,
-      })
-    }
-    Object.freeze(env)
+    if (!isPlainObject(rawProfile) || !Object.hasOwn(rawProfile, 'limits'))
+      return unreadableOptions()
     const rawLimits = rawProfile.limits
+    if (!isPlainObject(rawLimits)) return unreadableOptions()
     const limits = Object.freeze({
       maxDepth: rawLimits.maxDepth,
       maxNodes: rawLimits.maxNodes,
@@ -166,19 +153,48 @@ export const snapshotBundleOptions = <Shape extends Readonly<Record<string, Sche
     const named = Object.freeze({
       _tag: rawProfile._tag,
       id: rawProfile.id,
-      operators: Object.freeze([...rawProfile.operators]),
-      nodes: Object.freeze([...rawProfile.nodes]),
+      operators: profileNames(rawProfile.operators),
+      nodes: profileNames(rawProfile.nodes),
     })
-    // Checked as the Effect runs: a limit that bounds nothing is a defect, not an unreadable option.
-    return Effect.sync(() => ({
+    if (named._tag !== 'profile' || typeof named.id !== 'string') return unreadableOptions()
+    return Effect.sync(() =>
+      Object.freeze({ ...named, limits: Object.freeze(resolveLimits(limits)) }),
+    )
+  } catch {
+    return unreadableOptions()
+  }
+}
+
+export const snapshotBundleOptions = <Shape extends Readonly<Record<string, Schema.Top>>>(options: {
+  readonly env: Shape
+  readonly profile: ReadinessProfile
+}): Effect.Effect<
+  { readonly env: Shape; readonly profile: ReadinessProfile },
+  ArtifactDecodeError
+> => {
+  try {
+    if (!Object.hasOwn(options, 'env')) return unreadableOptions()
+    const rawEnv = options.env
+    if (!isPlainObject(rawEnv)) return unreadableOptions()
+    const env: Record<string, Schema.Top> = {}
+    for (const key of Object.keys(rawEnv)) {
+      const schema = rawEnv[key]
+      if (!Schema.isSchema(schema)) return unreadableOptions()
+      Object.defineProperty(env, key, {
+        value: schema,
+        enumerable: true,
+        writable: false,
+        configurable: false,
+      })
+    }
+    Object.freeze(env)
+    return Effect.map(snapshotProfile(options), profile => ({
       // cast: `env` holds the exact own enumerable keys and Schema values read from `rawEnv`.
       env: env as Shape,
-      profile: Object.freeze({ ...named, limits: Object.freeze(resolveLimits(limits)) }),
+      profile,
     }))
   } catch {
-    return Effect.fail(
-      new ArtifactDecodeError({ phase: 'schema', path: '$', detail: 'unreadable decode options' }),
-    )
+    return unreadableOptions()
   }
 }
 
@@ -232,10 +248,11 @@ const sealed = <B extends PortableBundle>(bundle: B, profile: ReadinessProfile) 
 export const encodeExprBundle = <Shape extends Readonly<Record<string, Schema.Top>>>(
   expr: Expr<EnvOf<Shape>, unknown>,
   options: { readonly env: Shape; readonly profile: ReadinessProfile },
-): Effect.Effect<PortableExprBundle, BundleError> =>
-  Effect.gen(function* () {
-    const { profile } = options
-    const root = Schema.Struct(options.env).ast
+): Effect.Effect<PortableExprBundle, BundleError> => {
+  const captured = snapshotBundleOptions(options)
+  return Effect.gen(function* () {
+    const { profile, env } = yield* captured
+    const root = Schema.Struct(env).ast
     const { table, slots } = yield* assemble([{ label: '', node: nodeOf(expr), root }], profile)
     const node = table.roots[0]!
     const bundle: PortableExprBundle = {
@@ -249,6 +266,7 @@ export const encodeExprBundle = <Shape extends Readonly<Record<string, Schema.To
     }
     return yield* sealed(bundle, profile)
   })
+}
 
 /** The bundle's writes and emits, given each part's index in the table (in `transitionParts` order). */
 const transitionBody = (
@@ -301,10 +319,17 @@ const interfaceJson = (
 export const encodeTransitionBundle = <State, Input, Emit, Supplied, InputServices>(
   given: Transition<State, Input, Emit, Supplied, InputServices>,
   options: { readonly profile: ReadinessProfile },
-): Effect.Effect<PortableTransitionBundle, BundleError> => {
+): Effect.Effect<PortableTransitionBundle, BundleError> =>
+  Effect.map(encodeProfiledTransition(given, options), result => result.bundle)
+
+export const encodeProfiledTransition = <State, Input, Emit, Supplied, InputServices>(
+  given: Transition<State, Input, Emit, Supplied, InputServices>,
+  options: { readonly profile: ReadinessProfile },
+) => {
   const transition = ownTransition(given)
+  const captured = snapshotProfile(options)
   return Effect.gen(function* () {
-    const { profile } = options
+    const profile = yield* captured
     const schemas = Option.all({
       state: transition.stateSchema,
       input: transition.inputSchema,
@@ -357,6 +382,6 @@ export const encodeTransitionBundle = <State, Input, Emit, Supplied, InputServic
       ...content,
       fingerprint: yield* transitionBundleHash(content, table.hashes),
     }
-    return yield* sealed(bundle, profile)
+    return { profile, bundle: yield* sealed(bundle, profile) }
   })
 }

@@ -342,8 +342,16 @@ export const decodeBundle = <Shape extends Readonly<Record<string, Schema.Top>>>
   raw: unknown,
   rawOptions: { readonly env: Shape; readonly profile: ReadinessProfile },
 ): Effect.Effect<PortableBundle, BundleError> =>
+  Effect.flatMap(snapshotBundleOptions(rawOptions), options => decodeWithOptions(raw, options))
+
+export const decodeWithOptions = (
+  raw: unknown,
+  {
+    profile,
+    env,
+  }: { readonly profile: ReadinessProfile; readonly env: Readonly<Record<string, Schema.Top>> },
+): Effect.Effect<PortableBundle, BundleError> =>
   Effect.gen(function* () {
-    const { profile, env } = yield* snapshotBundleOptions(rawOptions)
     const bundle = yield* takeBundle(raw, profile.limits)
     if (bundle.profile !== profile.id) {
       return yield* wireError(`the bundle is of profile ${bundle.profile}, expected ${profile.id}`)

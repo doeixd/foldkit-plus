@@ -161,7 +161,7 @@ const builders: Builders = {
   Path: ({ segments, forms }, _at, _operator, index) =>
     Result.succeed(
       Node.Path({
-        segments: Object.freeze([...segments]),
+        segments,
         ast: Option.none(),
         forms: listedForms(forms, segments.length + 1, ['bundle', 'nodes', index, 'forms']),
       }),

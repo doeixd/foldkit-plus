@@ -6,7 +6,6 @@ const tests = ['packages/metakit/test/soundness-loadables-review.test.ts']
 const bundle = '../src/bundle.ts'
 const bundleDecode = '../src/bundleDecode.ts'
 const bundleLoadable = '../src/bundleLoadable.ts'
-const load = '../src/interpreterLoad.ts'
 const listedChecks = '../src/listedChecks.ts'
 const transitionHash = '../src/transitionHash.ts'
 const wire = '../src/artifactWire.ts'
@@ -40,7 +39,7 @@ export default [
     edits: [
       {
         file: bundleLoadable,
-        find: '    const options = yield* snapshotBundleOptions(rawOptions)',
+        find: '    const options = yield* captured',
         replace: '    const options = rawOptions',
       },
     ],
@@ -51,12 +50,48 @@ export default [
     edits: [
       {
         file: bundleDecode,
-        find: '    const { profile, env } = yield* snapshotBundleOptions(rawOptions)',
-        replace: '    const { profile, env } = rawOptions',
+        find: 'snapshotBundleOptions(rawOptions)',
+        replace: 'Effect.succeed(rawOptions)',
       },
     ],
     tests,
   },
+  ...(
+    [
+      [bundle, 'snapshotBundleOptions(options)'],
+      [bundle, 'snapshotProfile(options)'],
+      [bundleLoadable, 'encodeProfiledTransition(transition, options)'],
+    ] as const
+  ).map(([file, read]) => ({
+    name: 'H2: delay ' + read,
+    edits: [
+      {
+        file,
+        find: 'const captured = ' + read,
+        replace: 'const captured = Effect.suspend(() => ' + read + ')',
+      },
+    ],
+    tests,
+  })),
+  ...(
+    [
+      [
+        'trust a profile iterator',
+        'profileNames(rawProfile.operators)',
+        '[...rawProfile.operators]',
+      ],
+      [
+        'take an inherited profile',
+        "!isPlainObject(options) || !Object.hasOwn(options, 'profile')",
+        'false',
+      ],
+      ['coerce a class to an environment', '!isPlainObject(rawEnv)', 'false'],
+    ] as const
+  ).map(([name, find, replace]) => ({
+    name: 'H2: ' + name,
+    edits: [{ file: bundle, find, replace }],
+    tests,
+  })),
   {
     name: 'M1: Interpreter.load retains mutable check references on keeps',
     edits: [
@@ -83,9 +118,9 @@ export default [
     name: 'M1: Interpreter.load retains mutable segments on Path nodes',
     edits: [
       {
-        file: load,
-        find: '        segments: Object.freeze([...segments]),',
-        replace: '        segments,',
+        file: '../src/nodeTree.ts',
+        find: '  segments,\n  ast: /* @__PURE__ */ option(ast),',
+        replace: '  segments: part => part,\n  ast: /* @__PURE__ */ option(ast),',
       },
     ],
     tests,

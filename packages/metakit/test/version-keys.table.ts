@@ -384,6 +384,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The new list and term readers in optionReads serve the abstract checker and artifact decoder. Evaluation of made terms stays the same.',
       },
+      {
+        version: '20',
+        hash: '41bca8c781ff95e70a9ecf4fe79ffa7828e3be28f0e1041d6b3f10a5ddf5061b',
+        unchanged:
+          'The dense positions reader infers its element type for typed inputs. Its checks and the values read by evaluation are unchanged.',
+      },
     ],
   },
   {
@@ -1250,6 +1256,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Artifact decoders validate captured counts inside their Effect again. No proof rule or valid proof input changes.',
       },
+      {
+        version: '+prove@15 1',
+        hash: 'd9029aa488eaf7f26f6d9b1d61f4653cce8a9d0e4c64725f719f36ae32168114',
+        unchanged:
+          'Bundle requests capture profile fields before execution. The proof language and rules are unchanged.',
+      },
     ],
   },
   {
@@ -1400,6 +1412,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '+loadable@6',
         hash: '3b010aef61182701406ba0f9d0191b1555af8c2d9d2a93c1ca4b98d2c3394c30',
+      },
+      {
+        version: '+loadable@6',
+        hash: '2a5301f01d01fd37f4e07965cda558c654432a527d1a3750a400eb0b149d7ad3',
+        unchanged:
+          'Each request uses one profile and environment throughout. The loadable data and checks for a fixed profile are identical.',
       },
     ],
   },
@@ -3718,6 +3736,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '85e856e93a282bce571c66d4a7be958f0d41b323861d0f190e440b106b771ac0',
         unchanged:
           'a transition is recorded where it is built and asked for where it is read; the Schemas it holds have the AST they had; the goldens and the small machines hash as they did',
+      },
+      {
+        version: '7 2',
+        hash: '3036abe6ddf35474cfb5ce1c35c7f24271744e8b9a36b1b6df8b549d9bfc45e2',
+        unchanged:
+          'Capturing a bundle request fixes when its options are read. Neither the executable payload nor its digest changes.',
       },
     ],
   },
