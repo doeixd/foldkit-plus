@@ -16,6 +16,11 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 })
 
 export default [
+  {
+    name: 'the race always gives both sides the same turns',
+    edits: [{ file: './restrict.test.ts', find: '(seed / 2 ** 31) * 6', replace: '0' }],
+    tests,
+  },
   edit(
     'the delete statement ignores pointers',
     index,

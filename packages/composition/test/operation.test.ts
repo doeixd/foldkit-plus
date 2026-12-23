@@ -817,14 +817,21 @@ describe('a Document stays valid under any sequence of applied edits', () => {
     let seed = 7
     const next = (limit: number) => {
       seed = (seed * 1103515245 + 12345) % 2147483648
-      return seed % limit
+      // The whole number, scaled: its low bits repeat within a few draws.
+      return Math.floor((seed / 2147483648) * limit)
     }
     let document = start
     let made = 0
+    const applied = new Map<string, number>()
     for (let round = 0; round < 500; round++) {
       const ids = Object.keys(document.nodes).map(value => id(value))
       const pick = () => ids[next(ids.length)] ?? id('s')
       const container = pick()
+      const copied = pick()
+      const under = (at: NodeId): ReadonlyArray<NodeId> => [
+        at,
+        ...Object.values(document.nodes[at]?.regions ?? {}).flatMap(held => held.flatMap(under)),
+      ]
       const where = () =>
         next(3) === 0
           ? root(next(document.roots.length + 1))
@@ -841,16 +848,29 @@ describe('a Document stays valid under any sequence of applied edits', () => {
         Op.remove(pick()),
         Op.move(pick(), where()),
         Op.setProp(pick(), 'label', 'y'),
-        Op.duplicate({ id: pick(), ids: {}, at: where() }),
+        Op.duplicate({
+          id: copied,
+          ids: Object.fromEntries(under(copied).map((each, at) => [each, id(`n${made}.${at}`)])),
+          at: where(),
+        }),
       ]
       const op = required(candidates[next(candidates.length)], 'an Operation')
       const result = Composition.apply(Site, document, op)
       if (Result.isSuccess(result)) {
         made++
+        applied.set(op._tag, (applied.get(op._tag) ?? 0) + 1)
         document = result.success.document
         expect(Composition.validate(Site, document)).toEqual([])
       }
     }
-    expect(made).toBeGreaterThan(50)
+    // A little under what this seed applies: a kind the walk no longer applies is not tested by it.
+    for (const [kind, floor] of Object.entries({
+      Insert: 30,
+      Remove: 35,
+      SetProp: 30,
+      Move: 7,
+      Duplicate: 7,
+    }))
+      expect(applied.get(kind) ?? 0, kind).toBeGreaterThanOrEqual(floor)
   })
 })
