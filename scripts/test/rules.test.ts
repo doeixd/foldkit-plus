@@ -20,7 +20,7 @@ import {
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
-import { afterAll, describe, expect, test } from 'vitest'
+import { afterAll, describe, expect, test, vi } from 'vitest'
 import { messagesIn, problemsOf as messageProblems } from '../commit-message-check.mjs'
 import { CUTOFF, kindOf, problemsOf as docProblems } from '../design-docs-check.mjs'
 import { root, withAdded } from '../changed-projects.mjs'
@@ -40,6 +40,7 @@ import { agreementFor, agreementTests, loadedBy } from '../agreement.mjs'
 import { mutatedText } from '../mutation-plugin.mjs'
 import { CI_ONLY, REVIEW_ONLY, rules } from '../rules-table.mjs'
 import { mirror, pathsIndex, stagedIndex, treeOf, withoutGit } from '../rules-tree.mjs'
+import { withPnpm } from './support/fakePnpm.js'
 
 /** Room for a test that builds a repository: tens of git processes, on a machine other sessions use. */
 const BUILDS_A_REPOSITORY = { timeout: 120_000 }
@@ -834,6 +835,55 @@ describe('a commit is judged on its own tree (#918)', BUILDS_A_REPOSITORY, () =>
     }
   })
 
+  /** A repository with a lockfile, and a `pnpm` whose install a loaded file stops in the folders `stops` matches. */
+  const stopping = (stops: RegExp, use: (repo: string, take: () => string) => void) => {
+    const repo = repository()
+    const bin = mkdtempSync(join(tmpdir(), 'rules-pnpm-'))
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      writeFileSync(join(repo, 'pnpm-lock.yaml'), 'lockfileVersion: "9.0"\n')
+      git(repo, 'add', 'pnpm-lock.yaml')
+      const install = `import { mkdirSync } from 'node:fs'
+if (${String(stops)}.test(process.cwd())) {
+  console.log(" EPERM  EPERM: operation not permitted, unlink 'node_modules/esbuild.exe'")
+  process.exit(1)
+}
+mkdirSync('node_modules')`
+      const tree = treeOf({ root: repo, env, index: stagedIndex({ root: repo, env }) })
+      use(repo, () => {
+        const held = mirror({ root: repo, env: withPnpm(bin, install, env), tree })
+        held.release()
+        return held.dir
+      })
+    } finally {
+      said.mockRestore()
+      rmSync(repo, { recursive: true, force: true })
+      rmSync(bin, { recursive: true, force: true })
+    }
+  }
+  const unlinked = "EPERM: operation not permitted, unlink 'node_modules/esbuild.exe'"
+
+  test('a slot whose install a file stops is given back, and the next is taken', () => {
+    stopping(/tree-0$/, (repo, take) => {
+      expect(take()).toBe(join(repo, '.rules-tree-1'))
+      expect(vi.mocked(console.error).mock.calls).toEqual([
+        [`rules: no install in .rules-tree-0, trying the next: ${unlinked}`],
+      ])
+      const store = join(repo, git(repo, 'rev-parse', '--git-path', 'rules-tree'))
+      expect(existsSync(join(store, 'root-0.lock'))).toBe(false)
+    })
+  })
+
+  test('a run fails where a file stops the install in every slot, and names each', () => {
+    stopping(/tree-\d+$/, (_, take) => {
+      expect(take).toThrow(
+        `rules: no mirror slot could be used; 0 are in use, and a file stopped the install in
+.rules-tree-0: ${unlinked}`,
+      )
+      expect(console.error).toHaveBeenCalledTimes(16)
+    })
+  })
+
   test('which checks run is read from the commit’s tree, not the working tree', () => {
     const base = mkdtempSync(join(tmpdir(), 'rules-base-'))
     try {
@@ -1025,6 +1075,8 @@ describe('a commit is judged on its own tree (#918)', BUILDS_A_REPOSITORY, () =>
       // A manifest its lockfile does not know is a commit that would not install.
       lib({ solver: 'workspace:*' })
       expect(commit).toThrow('pnpm install of the commit')
+      // So it would in every slot: no other was tried.
+      expect(existsSync(join(repo, '.rules-tree-1'))).toBe(false)
     } finally {
       rmSync(repo, { recursive: true, force: true })
     }

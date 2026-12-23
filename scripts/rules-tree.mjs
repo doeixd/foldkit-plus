@@ -88,6 +88,17 @@ const INSTALLED_FROM = [
   ':(glob)**/patches/**',
 ]
 
+/** What a system error says of a file: its code, then the message, the call and the path. A full disk is every slot's. */
+const FILE_ERROR = /\bE(?!NOSPC)[A-Z]+: [^\n]*?, \w+ '[^'\n]+'/
+
+/** An install that failed; `file` is what the system said of a file in the way, where that is why. */
+class InstallFailed extends Error {
+  constructor(output) {
+    super(`rules: pnpm install of the commit's tree failed:\n${output}`)
+    this.file = FILE_ERROR.exec(output)?.[0]
+  }
+}
+
 /** Installs the packages the tree in `dir` names, unless what is there was installed from the same files. */
 const install = ({ dir, at, clean }) => {
   if (!existsSync(join(dir, 'pnpm-lock.yaml'))) return
@@ -104,11 +115,7 @@ const install = ({ dir, at, clean }) => {
     encoding: 'utf8',
     maxBuffer: 1 << 28,
   })
-  if (done.status !== 0) {
-    throw new Error(
-      `rules: pnpm install of the commit's tree failed:\n${done.stdout}${done.stderr}`,
-    )
-  }
+  if (done.status !== 0) throw new InstallFailed(`${done.stdout}${done.stderr}`)
   writeFileSync(stamp, from)
 }
 
@@ -149,12 +156,20 @@ const take = lock => {
  * too: the repository's git directory, `dir` as the work tree, and the
  * mirror's index, which holds `tree`. `GIT_OPTIONAL_LOCKS=0` keeps a
  * `git status` from writing to it.
+ *
+ * A slot whose install a file stops is given back, and the next is tried: every
+ * mirror links its native files from pnpm's one store, and Windows removes no
+ * link to an `.exe` or `.node` that any process has loaded, so a mirror whose
+ * install was cut short cannot install while a test runs anywhere. An install
+ * that fails for the commit's sake (its lockfile) fails in every slot, and is
+ * not tried again.
  */
 export const mirror = ({ root, env, tree }) => {
   const clean = withoutGit(env)
   const gitDir = resolve(root, git(['rev-parse', '--absolute-git-dir'], { cwd: root, env: clean }))
   const store = gitPath(root, clean, 'rules-tree')
   mkdirSync(store, { recursive: true })
+  const stopped = []
   for (let slot = 0; slot < SLOTS; slot++) {
     const lock = join(store, `root-${slot}.lock`)
     if (!take(lock)) continue
@@ -185,8 +200,14 @@ export const mirror = ({ root, env, tree }) => {
       return { dir, env: at, release }
     } catch (error) {
       release()
-      throw error
+      if (!(error instanceof InstallFailed) || error.file === undefined) throw error
+      stopped.push(`.rules-tree-${slot}: ${error.file}`)
+      console.error(`rules: no install in .rules-tree-${slot}, trying the next: ${error.file}`)
     }
   }
-  throw new Error(`rules: all ${SLOTS} mirror slots are in use`)
+  throw new Error(
+    stopped.length === 0
+      ? `rules: all ${SLOTS} mirror slots are in use`
+      : `rules: no mirror slot could be used; ${SLOTS - stopped.length} are in use, and a file stopped the install in\n${stopped.join('\n')}`,
+  )
 }

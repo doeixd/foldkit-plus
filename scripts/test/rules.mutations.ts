@@ -13,6 +13,27 @@ const tests = ['scripts/test/rules.test.ts']
 
 export default [
   {
+    name: 'a file in one slot fails the run',
+    edits: [
+      {
+        file: tree,
+        find: '!(error instanceof InstallFailed) || error.file === undefined',
+        replace: 'true',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'an install that fails for the commit is tried in every slot',
+    edits: [{ file: tree, find: 'FILE_ERROR.exec(output)?.[0]', replace: "'a file'" }],
+    tests,
+  },
+  {
+    name: 'slots a file stopped are said to be in use',
+    edits: [{ file: tree, find: 'stopped.length === 0', replace: 'true' }],
+    tests,
+  },
+  {
     name: 'a test that walks the source is neither a gate check nor recorded',
     edits: [{ file: gate, find: 'test/unknown-tags.test.ts', replace: 'test/file-size.test.ts' }],
     tests,
@@ -471,8 +492,8 @@ export default [
     edits: [
       {
         file: tree,
-        find: '  if (done.status !== 0) {\n    throw new Error(\n      `rules: pnpm',
-        replace: '  if (false) {\n    throw new Error(\n      `rules: pnpm',
+        find: 'if (done.status !== 0) throw new InstallFailed',
+        replace: 'if (false) throw new InstallFailed',
       },
     ],
     tests,
