@@ -68,8 +68,8 @@ export default [
   mutation(
     'a built shift is not checked',
     op,
-    'if (!isShift(options.shift)) {',
-    'if (false) {',
+    "  const shift = numberOption(options, 'shift')\n  if (!isShift(shift)) {",
+    "  const shift = numberOption(options, 'shift')\n  if (false) {",
     unit,
   ),
   // SQL

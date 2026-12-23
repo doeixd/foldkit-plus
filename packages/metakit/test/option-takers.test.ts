@@ -10,12 +10,13 @@
  * of (`publishedTakers`). A new one is in no row here and fails the first test
  * until it has a call, or a reason to need none.
  */
-import { Cause, Effect, Exit, Layer, Option, Result, Schema } from 'effect'
+import { BigDecimal, Cause, Effect, Exit, Layer, Option, Result, Schema } from 'effect'
 import { inspect } from 'node:util'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { Abstract } from '../src/abstract.js'
 import * as Build from '../src/build.js'
 import * as Conformance from '../src/conformance.js'
+import { Decimal, Domain, Money } from '../src/domain.js'
 import * as Fn from '../src/fn.js'
 import * as History from '../src/history.js'
 import {
@@ -23,6 +24,7 @@ import {
   Expr,
   foldPropertiesOf,
   Node,
+  Num,
   Ord,
   Path,
   Rec,
@@ -525,6 +527,240 @@ const silent = (key: string, held: Options = {}): Options =>
   })
 /** How a plain property is described, for a trap that gives another value at each read. */
 const madeEntry = { configurable: true, enumerable: true, writable: true }
+
+/** The two inputs differ at one named option and give distinct answers. */
+const numericCase = <A extends object>(
+  name: string,
+  key: keyof A & string,
+  first: A,
+  later: A,
+  call: (options: A) => unknown,
+  answer: unknown,
+) => ({
+  name,
+  key,
+  refuses: () => {
+    const inherited = { ...first }
+    Reflect.deleteProperty(inherited, key)
+    Object.setPrototypeOf(inherited, { [key]: first[key] })
+    const behind = Object.defineProperty({ ...first }, key, {
+      get: () => {
+        ran++
+        return first[key]
+      },
+    })
+    const throwing = new Proxy(first, {
+      getOwnPropertyDescriptor: (given, name) => {
+        if (name === key) throw new Error('the options cannot be read here')
+        return Reflect.getOwnPropertyDescriptor(given, name)
+      },
+      get: (given, name) => {
+        ran++
+        return Reflect.get(given, name)
+      },
+    })
+    for (const unread of [inherited, behind, throwing]) {
+      expect(() => call(unread)).toThrow(new RegExp(`${key}.*cannot be read`))
+      expect(ran).toBe(0)
+    }
+  },
+  readsOnce: () => {
+    expect(call(first)).toEqual(answer)
+    expect(call(later)).not.toEqual(answer)
+    let reads = 0
+    const changing = new Proxy(first, {
+      getOwnPropertyDescriptor: (given, name) =>
+        name === key
+          ? { ...madeEntry, value: ++reads === 1 ? first[key] : later[key] }
+          : Reflect.getOwnPropertyDescriptor(given, name),
+      get: (given, name) => {
+        ran++
+        return name === key ? later[key] : Reflect.get(given, name)
+      },
+    })
+    expect(call(changing)).toEqual(answer)
+    expect([reads, ran]).toEqual([1, 0])
+  },
+})
+
+describe('a numeric option has one own data reading at definition time', () => {
+  type Division = { readonly rounding: Num.RoundingMode; readonly onZero: Num.OnZero }
+  type ToInt = { readonly scale: number; readonly rounding: Num.RoundingMode }
+  type Round = {
+    readonly fromScale: number
+    readonly toScale: number
+    readonly rounding: Num.RoundingMode
+  }
+  const division = (o: Division) => Expr.eval(Num.div(5, 2, o), {})
+  const byZero = (o: Division) => Expr.evalResult(Num.div(5, Expr.lit(0), o), {})
+  const toInt = (o: ToInt) => Expr.eval(Num.toInt(125, o), {})
+  const round = (o: Round) => Expr.eval(Num.round(125, o), {})
+  const dec = Decimal.units<number>(25, 1)
+  const decimalMul = (o: {
+    readonly leftScale: number
+    readonly rightScale: number
+    readonly scale: number
+  }) => Expr.eval(Decimal.mul(dec, dec, o), {})
+  const usd = Money.make('USD')
+  const cases = [
+    numericCase<Division>(
+      'Num.div',
+      'rounding',
+      { rounding: 'floor', onZero: 'null' },
+      { rounding: 'ceiling', onZero: 'null' },
+      division,
+      2,
+    ),
+    numericCase<Division>(
+      'Num.div',
+      'onZero',
+      { rounding: 'floor', onZero: 'null' },
+      { rounding: 'floor', onZero: 'refuse' },
+      byZero,
+      Result.succeed(null),
+    ),
+    numericCase<{ readonly onZero: Num.OnZero }>(
+      'Num.rem',
+      'onZero',
+      { onZero: 'null' },
+      { onZero: 'refuse' },
+      o => Expr.evalResult(Num.rem(5, Expr.lit(0), o), {}),
+      Result.succeed(null),
+    ),
+    numericCase<ToInt>(
+      'Num.toInt',
+      'scale',
+      { scale: 1, rounding: 'floor' },
+      { scale: 2, rounding: 'floor' },
+      toInt,
+      12,
+    ),
+    numericCase<ToInt>(
+      'Num.toInt',
+      'rounding',
+      { scale: 1, rounding: 'floor' },
+      { scale: 1, rounding: 'ceiling' },
+      toInt,
+      12,
+    ),
+    numericCase<Round>(
+      'Num.round',
+      'fromScale',
+      { fromScale: 2, toScale: 1, rounding: 'floor' },
+      { fromScale: 3, toScale: 1, rounding: 'floor' },
+      round,
+      12,
+    ),
+    numericCase<Round>(
+      'Num.round',
+      'toScale',
+      { fromScale: 2, toScale: 1, rounding: 'floor' },
+      { fromScale: 2, toScale: 0, rounding: 'floor' },
+      round,
+      12,
+    ),
+    numericCase<Round>(
+      'Num.round',
+      'rounding',
+      { fromScale: 2, toScale: 1, rounding: 'floor' },
+      { fromScale: 2, toScale: 1, rounding: 'ceiling' },
+      round,
+      12,
+    ),
+    numericCase(
+      'Num.mulScaled',
+      'shift',
+      { shift: 1 },
+      { shift: 2 },
+      o => Expr.eval(Num.mulScaled(25, 25, o), {}),
+      62,
+    ),
+    numericCase(
+      'Decimal.mul',
+      'leftScale',
+      { leftScale: 1, rightScale: 1, scale: 1 },
+      { leftScale: 2, rightScale: 1, scale: 1 },
+      decimalMul,
+      62,
+    ),
+    numericCase(
+      'Decimal.mul',
+      'rightScale',
+      { leftScale: 1, rightScale: 1, scale: 1 },
+      { leftScale: 1, rightScale: 2, scale: 1 },
+      decimalMul,
+      62,
+    ),
+    numericCase(
+      'Decimal.mul',
+      'scale',
+      { leftScale: 1, rightScale: 1, scale: 1 },
+      { leftScale: 1, rightScale: 1, scale: 2 },
+      decimalMul,
+      62,
+    ),
+    numericCase(
+      'Decimal.make',
+      'scale',
+      { scale: 1 },
+      { scale: 2 },
+      o => Option.getOrThrow(Domain.domainOf(Decimal.make(o))),
+      { kind: 'decimal', scale: 1 },
+    ),
+    numericCase(
+      'Decimal.fromBigDecimal',
+      'scale',
+      { scale: 1 },
+      { scale: 2 },
+      o => BigDecimal.format(Schema.decodeUnknownSync(Decimal.fromBigDecimal(o))(125)),
+      '12.5',
+    ),
+    numericCase(
+      'Decimal.parse',
+      'scale',
+      { scale: 1 },
+      { scale: 2 },
+      o => Result.getOrThrow(Decimal.parse('1.2', o)),
+      12,
+    ),
+    numericCase(
+      'Decimal.format',
+      'scale',
+      { scale: 1 },
+      { scale: 2 },
+      o => Decimal.format(Decimal.units<number>(125, 1), o),
+      '12.5',
+    ),
+    numericCase(
+      'Money.make',
+      'scale',
+      { scale: 1 },
+      { scale: 2 },
+      o => Option.getOrThrow(Domain.domainOf(Money.make('USD', o))),
+      { kind: 'money', currency: 'USD', scale: 1 },
+    ),
+    numericCase(
+      'Money.fromBigDecimal',
+      'scale',
+      { scale: 1 },
+      { scale: 2 },
+      o => BigDecimal.format(Schema.decodeUnknownSync(Money.fromBigDecimal('USD', o))(125)),
+      '12.5',
+    ),
+    numericCase(
+      'Money.mul',
+      'rateScale',
+      { rateScale: 1 },
+      { rateScale: 2 },
+      o => Expr.eval(Money.mul(Money.minor(usd, 100), dec, o), {}),
+      250,
+    ),
+  ]
+  it.each(cases)('$name refuses an unreadable $key', ({ refuses }) => refuses())
+  it.each(cases)('$name reads $key once through its own data descriptor', ({ readsOnce }) =>
+    readsOnce(),
+  )
+})
 
 describe('a published function that takes a table or a policy', () => {
   it('has a row, or a reason to need none', { timeout: 120_000 }, () => {

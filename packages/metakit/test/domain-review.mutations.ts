@@ -65,7 +65,7 @@ export default [
   mutation(
     'Decimal.format falls back to scale 2',
     decimal,
-    "Fixed.formatUnits(value, options.scale, 'Decimal.format')",
+    "Fixed.formatUnits(value, numberOption(options, 'scale'), 'Decimal.format')",
     "Fixed.formatUnits(value, 2, 'Decimal.format')",
     domainTests,
   ),
@@ -133,8 +133,8 @@ export default [
   mutation(
     'Decimal.mul ignores the right scale',
     decimal,
-    'options.leftScale + options.rightScale - options.scale',
-    'options.leftScale - options.scale',
+    'leftScale + rightScale - scale',
+    'leftScale - scale',
     domainTests,
   ),
   mutation(

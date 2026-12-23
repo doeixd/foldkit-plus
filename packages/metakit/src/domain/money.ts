@@ -6,6 +6,7 @@
  * arithmetic without JS float drift. Currency & scale mismatches are compile
  * errors. `Money` shares its implementation and its operations with `Decimal`.
  */
+import { numberOption } from '../optionReads.js'
 import { type BigDecimal, Option, Result, Schema } from 'effect'
 import * as Node from '../node.js'
 import { scalarNode, type ExprInput, type NullIn } from '../ops/core.js'
@@ -40,7 +41,7 @@ export const make = <const C extends string, const S extends number = 2>(
   if (code.trim().length === 0) {
     throw new Error('[metakit] Money.make requires a non-empty currency code')
   }
-  const scale = options?.scale ?? 2
+  const scale = numberOption(options, 'scale', 2)
   Fixed.assertScale(scale, 'Money.make')
   return Schema.Int.annotate({
     [DOMAIN_ANNOTATION_KEY]: { kind: 'money', currency: code, scale },
@@ -59,7 +60,7 @@ export const fromBigDecimal = (
   if (code.trim().length === 0) {
     throw new Error('[metakit] Money.fromBigDecimal requires a non-empty currency code')
   }
-  const scale = options?.scale ?? 2
+  const scale = numberOption(options, 'scale', 2)
   Fixed.assertScale(scale, 'Money.fromBigDecimal')
   const normalizedScale = scale === 0 ? 0 : scale
   return Fixed.fromBigDecimalCodec(normalizedScale, {
@@ -162,7 +163,7 @@ export const mul = <
   rate: ExprInput<E2, R>,
   options?: { readonly rateScale?: NoInfer<RateScale<R>> },
 ): Expr<E1 & E2, NonNullable<M> | NullIn<M> | NullIn<R>> => {
-  let rateScale: number | undefined = options?.rateScale
+  let rateScale: number | undefined = numberOption(options, 'rateScale', undefined)
   if (rateScale === undefined) {
     const rateNode = scalarNode(rate)
     if (Node.$is('Path')(rateNode) && Option.isSome(rateNode.ast)) {

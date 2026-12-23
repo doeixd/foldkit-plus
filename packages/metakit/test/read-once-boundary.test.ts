@@ -306,12 +306,6 @@ const DOUBLE_OPTION_READS: ReadonlyArray<CensusRow> = [
     why: 'reads options?.maxDiscards twice (undefined check then value copy)',
   },
   {
-    file: 'domain/decimal.ts',
-    fn: 'mul',
-    detail: 'leftScale, rightScale, scale',
-    why: 'validates options.leftScale/rightScale/scale then re-reads them to build the scaled term (Rule 35 debt)',
-  },
-  {
     file: 'evidenceStore.ts',
     fn: 'resolveKept',
     detail: 'compute, key, schema',
@@ -394,24 +388,6 @@ const DOUBLE_OPTION_READS: ReadonlyArray<CensusRow> = [
     fn: 'lawObligations',
     detail: 'dialects',
     why: 'reads options?.dialects inside an iteration over law obligations',
-  },
-  {
-    file: 'ops/divRem.ts',
-    fn: 'round',
-    detail: 'fromScale, toScale',
-    why: 'validates options.fromScale/toScale then re-reads them to compute diff (Rule 35 debt)',
-  },
-  {
-    file: 'ops/divRem.ts',
-    fn: 'toInt',
-    detail: 'scale',
-    why: 'validates options.scale then re-reads it for 10 ** options.scale (Rule 35 debt)',
-  },
-  {
-    file: 'ops/mulScaled.ts',
-    fn: 'mulScaled',
-    detail: 'shift',
-    why: 'validates options.shift with isShift then re-reads it when building the call node (Rule 35 debt)',
   },
   {
     file: 'prove.ts',

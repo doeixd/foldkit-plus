@@ -190,8 +190,8 @@ export default [
   mutation(
     'H12: Num.toInt(scale: 0) bypasses divOp refusal checks',
     'ops/divRem.ts',
-    "  checkScale('Num.toInt', options.scale)\n  return scalarCall(divOp, [value, 10 ** options.scale, options.rounding, 'refuse'])",
-    "  checkScale('Num.toInt', options.scale)\n  return options.scale === 0 ? (value as never) : scalarCall(divOp, [value, 10 ** options.scale, options.rounding, 'refuse'])",
+    "  checkScale('Num.toInt', scale)\n  return scalarCall(divOp, [value, 10 ** scale, rounding, 'refuse'])",
+    "  checkScale('Num.toInt', scale)\n  return scale === 0 ? (value as never) : scalarCall(divOp, [value, 10 ** scale, rounding, 'refuse'])",
   ),
   mutation(
     'H12: Num.abs skips mul(value, 1) on non-negative branch',

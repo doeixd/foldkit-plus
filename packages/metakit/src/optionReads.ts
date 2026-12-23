@@ -17,7 +17,23 @@ export type OptionRead<A> =
   | { readonly ok: false }
 
 /** The options read here. */
-type OptionKey = TableKey | 'rewritePolicy' | 'facts' | 'assumptions' | 'supplied'
+type NumericKey =
+  | 'scale'
+  | 'leftScale'
+  | 'rightScale'
+  | 'fromScale'
+  | 'toScale'
+  | 'rateScale'
+  | 'shift'
+type OptionKey =
+  | NumericKey
+  | 'rounding'
+  | 'onZero'
+  | TableKey
+  | 'rewritePolicy'
+  | 'facts'
+  | 'assumptions'
+  | 'supplied'
 
 /**
  * Read one own data property of `options`, never invoking getters or throwing.
@@ -46,6 +62,31 @@ export const ownDataOption = (options: unknown, key: OptionKey): OptionRead<unkn
     return { ok: false }
   }
 }
+
+/** Only undefined selects a default. Validate the same value the constructor uses. */
+export const checkedOption = <A>(
+  options: unknown,
+  key: OptionKey,
+  accepts: (value: unknown) => value is A,
+  ...fallback: [] | [NoInfer<A>]
+): A => {
+  const { value } = orThrow(givenOption(options, key, key))
+  if (value === undefined && fallback.length === 1) return fallback[0]
+  if (accepts(value)) return value
+  throw new Node.Refusal({ reason: 'ill-typed', at: `options.${key}`, detail: `invalid ${key}` })
+}
+
+export const numberOption = <D extends number | undefined = never>(
+  options: unknown,
+  key: NumericKey,
+  ...fallback: [] | [D]
+): number | D =>
+  checkedOption<number | D>(
+    options,
+    key,
+    (value): value is number => typeof value === 'number',
+    ...fallback,
+  )
 
 /** A made option, or why there is none: `refusal` says it by name. */
 export type MadeOption<A> =

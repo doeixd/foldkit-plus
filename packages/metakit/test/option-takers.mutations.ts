@@ -13,6 +13,18 @@ const raw = '({ ok: true, ...(options as object) } as any)'
 
 export default [
   mutation(
+    'a numeric constructor uses the live property after validating its descriptor',
+    'optionReads.ts',
+    'if (accepts(value)) return value',
+    'if (accepts(value)) return Reflect.get(options, key)',
+  ),
+  mutation(
+    'numeric options accept an inherited or accessor value',
+    'optionReads.ts',
+    'const { value } = orThrow(givenOption(options, key, key))',
+    'const value = options === undefined ? undefined : Reflect.get(options, key)',
+  ),
+  mutation(
     'an option takes what nobody made',
     'optionReads.ts',
     'value === undefined || isAuthentic(kind, value)',

@@ -4,6 +4,7 @@
  * half-even integer rounding, and symbolic arithmetic lowering to `num.*`,
  * `ord.*` and `eq.*`.
  */
+import { numberOption } from '../optionReads.js'
 import { type BigDecimal, Option, Result, Schema } from 'effect'
 import type { ExprInput, NullIn } from '../build.js'
 import type { Expr } from '../path.js'
@@ -29,7 +30,7 @@ type ScaleOf<V> = V extends DecimalValue<infer S> ? S : never
 export const make = <const S extends number = 2>(options?: {
   readonly scale?: S
 }): Schema.Codec<DecimalValue<S>, number> => {
-  const scale = options?.scale ?? 2
+  const scale = numberOption(options, 'scale', 2)
   Fixed.assertScale(scale, 'Decimal.make')
   return Schema.Int.annotate({
     [DOMAIN_ANNOTATION_KEY]: { kind: 'decimal', scale },
@@ -44,7 +45,7 @@ export const make = <const S extends number = 2>(options?: {
 export const fromBigDecimal = (options?: {
   readonly scale?: number
 }): Schema.Codec<BigDecimal.BigDecimal, number> => {
-  const scale = options?.scale ?? 2
+  const scale = numberOption(options, 'scale', 2)
   Fixed.assertScale(scale, 'Decimal.fromBigDecimal')
   const normalizedScale = scale === 0 ? 0 : scale
   return Fixed.fromBigDecimalCodec(normalizedScale, { kind: 'decimal', scale: normalizedScale })
@@ -65,7 +66,7 @@ export const parse = <const S extends number = 2>(
   text: string,
   options?: { readonly scale?: S },
 ): Result.Result<DecimalValue<S>, Fixed.InvalidDecimalError> => {
-  const scale = options?.scale ?? 2
+  const scale = numberOption(options, 'scale', 2)
   Fixed.assertScale(scale, 'Decimal.parse')
   return Fixed.parseUnits(text, scale) as Result.Result<DecimalValue<S>, Fixed.InvalidDecimalError>
 }
@@ -79,7 +80,7 @@ export const parse = <const S extends number = 2>(
 export const format = <S extends number>(
   value: DecimalValue<S>,
   options: { readonly scale: NoInfer<S> },
-): string => Fixed.formatUnits(value, options.scale, 'Decimal.format')
+): string => Fixed.formatUnits(value, numberOption(options, 'scale'), 'Decimal.format')
 
 const ops = Fixed.ops<DecimalValue<number>>()
 
@@ -128,13 +129,16 @@ export const mul = <
     readonly scale: T
   },
 ): Expr<E1 & E2, DecimalValue<T> | NullIn<L> | NullIn<R>> => {
-  Fixed.assertScale(options.leftScale, 'Decimal.mul')
-  Fixed.assertScale(options.rightScale, 'Decimal.mul')
-  Fixed.assertScale(options.scale, 'Decimal.mul')
+  const leftScale = numberOption(options, 'leftScale')
+  const rightScale = numberOption(options, 'rightScale')
+  const scale = numberOption(options, 'scale')
+  Fixed.assertScale(leftScale, 'Decimal.mul')
+  Fixed.assertScale(rightScale, 'Decimal.mul')
+  Fixed.assertScale(scale, 'Decimal.mul')
   return Fixed.mulExpr(
     'decimal.mul',
-    { value: left, scale: Option.some(options.leftScale) },
-    { value: right, scale: Option.some(options.rightScale) },
-    options.leftScale + options.rightScale - options.scale,
+    { value: left, scale: Option.some(leftScale) },
+    { value: right, scale: Option.some(rightScale) },
+    leftScale + rightScale - scale,
   )
 }

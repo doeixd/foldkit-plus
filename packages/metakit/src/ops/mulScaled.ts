@@ -9,6 +9,7 @@
  * product `a * b` must stay within ±(2^53−1), and so must the result: any
  * other value is refused (`unsafe-integer`, or `ill-typed` for a fraction).
  */
+import { numberOption } from '../optionReads.js'
 import { coreOp } from './coreOp.js'
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
@@ -88,10 +89,11 @@ export const mulScaled = <E1, E2, L extends number | null, R extends number | nu
   right: ExprInput<E2, R>,
   options: { readonly shift: number },
 ): Expr<E1 & E2, number | NullIn<L> | NullIn<R>> => {
-  if (!isShift(options.shift)) {
+  const shift = numberOption(options, 'shift')
+  if (!isShift(shift)) {
     throw new Error(
-      `[metakit] Num.mulScaled: shift must be an integer from ${MIN_SHIFT} to ${MAX_SHIFT}, got ${options.shift}`,
+      `[metakit] Num.mulScaled: shift must be an integer from ${MIN_SHIFT} to ${MAX_SHIFT}, got ${shift}`,
     )
   }
-  return scalarCall(mulScaledOp, [left, right, options.shift])
+  return scalarCall(mulScaledOp, [left, right, shift])
 }

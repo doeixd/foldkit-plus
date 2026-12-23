@@ -9,6 +9,8 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `@doeixd/metakit` — Give `Num.div`, `Num.rem`, `Num.round`, `Num.toInt`, `Num.mulScaled`, `Decimal` and `Money` their numeric options as own data properties. Inherited options and getters are refused without invoking the getter. Compute the value first and pass it in an object literal.
+
 - `@doeixd/metakit`: if you build an opaque node directly, replace `gives: 'term'` with `gives: Node.termResult` and `gives: 'state'` with `gives: Node.storedResult`. Pass the original `node.gives` through rewrites. Use `node.gives.kind` to read its name. A copy of a result descriptor is refused. Calls to `Expr.opaque` and `Transition.opaque` stay the same. The fifth argument to `evalNode` now selects `'view'` for caller input or `'held'` (the default) for a checked environment. Remove any custom opaque runner.
 
 - `@doeixd/metakit`, `foldkit-entity` (row 310): a relation is known by itself and no longer by its name. **An artifact could be decoded over another relation of the same name, and then answered about the wrong rows.** You are affected if you send or hash a term that folds related rows, or put related rows on a row by hand.

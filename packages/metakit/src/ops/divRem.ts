@@ -7,6 +7,7 @@
  * SQLite and Postgres agree on every safe integer input, including exact
  * halves and negatives.
  */
+import { checkedOption, numberOption } from '../optionReads.js'
 import { coreOp } from './coreOp.js'
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
@@ -165,13 +166,14 @@ export const div = <
   right: ExprInput<E2, R>,
   options: { readonly rounding: RoundingMode; readonly onZero?: Z },
 ): Expr<E1 & E2, number | NullIn<L> | NullIn<R> | (Z extends 'null' ? null : never)> => {
-  const onZero: OnZero = options.onZero ?? 'refuse'
+  const rounding = checkedOption(options, 'rounding', isRoundingMode)
+  const onZero = checkedOption(options, 'onZero', isOnZero, 'refuse')
   if (typeof right === 'number' && right === 0 && onZero === 'refuse') {
     throw new Error(
       '[metakit] Num.div: literal divisor is 0; pass a non-zero divisor or { onZero: "null" }.',
     )
   }
-  return scalarCall(divOp, [left, right, options.rounding, onZero])
+  return scalarCall(divOp, [left, right, rounding, onZero])
 }
 
 /**
@@ -190,7 +192,7 @@ export const rem = <
   right: ExprInput<E2, R>,
   options?: { readonly onZero?: Z },
 ): Expr<E1 & E2, number | NullIn<L> | NullIn<R> | (Z extends 'null' ? null : never)> => {
-  const onZero: OnZero = options?.onZero ?? 'refuse'
+  const onZero = checkedOption(options, 'onZero', isOnZero, 'refuse')
   if (typeof right === 'number' && right === 0 && onZero === 'refuse') {
     throw new Error(
       '[metakit] Num.rem: literal divisor is 0; pass a non-zero divisor or { onZero: "null" }.',
@@ -219,8 +221,10 @@ export const toInt = <E, X extends number | null>(
   value: ExprInput<E, X>,
   options: { readonly scale: number; readonly rounding: RoundingMode },
 ): Expr<E, number | NullIn<X>> => {
-  checkScale('Num.toInt', options.scale)
-  return scalarCall(divOp, [value, 10 ** options.scale, options.rounding, 'refuse'])
+  const scale = numberOption(options, 'scale')
+  const rounding = checkedOption(options, 'rounding', isRoundingMode)
+  checkScale('Num.toInt', scale)
+  return scalarCall(divOp, [value, 10 ** scale, rounding, 'refuse'])
 }
 
 /** Round decimal units from `fromScale` to `toScale` using explicit `rounding`. */
@@ -232,9 +236,12 @@ export const round = <E, X extends number | null>(
     readonly rounding: RoundingMode
   },
 ): Expr<E, number | NullIn<X>> => {
-  checkScale('Num.round(fromScale)', options.fromScale)
-  checkScale('Num.round(toScale)', options.toScale)
-  const diff = options.fromScale - options.toScale
-  if (diff >= 0) return scalarCall(divOp, [value, 10 ** diff, options.rounding, 'refuse'])
+  const fromScale = numberOption(options, 'fromScale')
+  const toScale = numberOption(options, 'toScale')
+  const rounding = checkedOption(options, 'rounding', isRoundingMode)
+  checkScale('Num.round(fromScale)', fromScale)
+  checkScale('Num.round(toScale)', toScale)
+  const diff = fromScale - toScale
+  if (diff >= 0) return scalarCall(divOp, [value, 10 ** diff, rounding, 'refuse'])
   return scalarCall(mulOp, [value, 10 ** -diff])
 }

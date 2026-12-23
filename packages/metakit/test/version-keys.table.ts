@@ -360,6 +360,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The exported result constants name their branches of OpaqueGives so declaration emit can name the private brand. No runtime expression changes.',
       },
+      {
+        version: '20',
+        hash: 'eb56b648abcf5d14049cee71c32171c81542132abb4df5f0c6c8c9c1472e53bd',
+        unchanged:
+          'Numeric constructors take each scale, rounding mode and zero policy from one own data descriptor. They build the same calls for valid inputs. No evaluation rule changes.',
+      },
     ],
   },
   {
@@ -1195,6 +1201,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'c2e8c67220b2dbd7e6410d16ed7b540543a78c73c1b8ba38d2e78edae1f9b962',
         unchanged:
           'History lends independent state and command snapshots to a prepared runner. Proof checking does not invoke a history runner or change the commands a proof names.',
+      },
+      {
+        version: '+prove@15 1',
+        hash: 'f4fdad2f412f793de56584b4e6f256eca34a682df50909585565d2ece6f9627c',
+        unchanged:
+          'Scale and rounding checks apply before a numeric term exists. The solver still receives the same operands, modes and scale factors.',
       },
     ],
   },
@@ -2350,6 +2362,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '596b53557aaa5c799497c83574b5148cc0fde3957f67cec46deface15d343a02',
         unchanged: 'SQL still refuses opaque bodies. No SQL expression or binding changes.',
       },
+      {
+        version: '2,2 2 6',
+        hash: '030ed2dccdca9cad545d1e4aeec8ba4800d98fd1b8fdd1b75c004f5168bccc3b',
+        unchanged:
+          'The numeric constructors check options once. Division, remainder and scaled multiplication still lower from the same literal operands.',
+      },
     ],
   },
   {
@@ -2656,6 +2674,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '2585a5d7504f0d4f4c090fdc11995093bc0fa02b68686ff350839475710245dc',
         unchanged:
           'Rewrites preserve the same opaque body and result kind by carrying the descriptor through intact. Node keys still use the kind.',
+      },
+      {
+        version: '1,1,1 1 2,1 1',
+        hash: '086ebd8862d5efb8c29d09109c943711c93c5d94b0f73af7f8c62488eb455e52',
+        unchanged:
+          'Only the options of numeric constructors are read differently. Rewrite policies, facts and arithmetic laws are unchanged.',
       },
     ],
   },
@@ -3128,6 +3152,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '8f8bf3a9fd547c7fe64d3779214e1b2287528407658027dab8ad7bfa612fcbfb',
         unchanged:
           'A stored result still requires a whole write. The check reads the same kind from the authenticated descriptor.',
+      },
+      {
+        version: '2',
+        hash: '51d4157e035e56013825dfa8dc9d96d8d0073ca891c75d9581a5988c09577502',
+        unchanged:
+          'Numeric options are validated when building a term. The write checker sees the same call arguments and holds.',
       },
     ],
   },
