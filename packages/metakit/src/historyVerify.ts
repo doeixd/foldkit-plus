@@ -1,9 +1,8 @@
 /** `History.verify`: reruns a history against any `Runner` with finite budget and taint tracking. */
 import { Effect, Match, Option, Result } from 'effect'
-import { ownRunner } from './historyRunnerInput.js'
+import { ownHistoryRunner } from './historyRunnerInput.js'
 import { RunFailed } from './historyFault.js'
 import { givenForeign } from './historyForeign.js'
-import { effectOption } from './loweredOption.js'
 import { dispatched } from './loweredStep.js'
 import { isClientArm } from './machineTypes.js'
 import { evalNode } from './ops/eval.js'
@@ -13,8 +12,8 @@ import { resolveBudget } from './historyBudget.js'
 import { hashAny } from './historyEncode.js'
 import { findRedactedPlacesInStart } from './historyFlow.js'
 import { checkIdentity } from './historyIdentity.js'
-import { hosted, resolveRequiredForeign } from './historyRecord.js'
-import { containsMutableBuiltin } from './historySnapshot.js'
+import { hosted, ownCopy, resolveRequiredForeign } from './historyRecord.js'
+import { containsMutableBuiltin, type ArmSnapshotAsts } from './historySnapshot.js'
 import type { AuthoredFor } from './historySignature.js'
 import {
   brandVerified,
@@ -30,7 +29,6 @@ import {
   type StateOf,
   type StatePredicate,
   type TagOf,
-  type TargetIdentity,
   type VerifyBudget,
   type WitnessClaim,
 } from './historyTypes.js'
@@ -42,7 +40,7 @@ import type {
   VerificationRun,
 } from './historyVerdict.js'
 import { equalWhyWire, matchesWhyPattern, type WhyWire } from './historyWire.js'
-import { snapshotHistory, startedHistory } from './historyReplay.js'
+import { snapshotCommand, snapshotHistory, startedHistory } from './historyReplay.js'
 import {
   armReadsTainted,
   checkWitnessClaim,
@@ -137,20 +135,8 @@ export const verify = <M extends AnyMachine, R = never>(
     }
 
     let runner
-    let target: Option.Option<TargetIdentity>
     try {
-      runner = ownRunner(given)
-      const identityRead = effectOption(given.target)
-      if (identityRead?.read === 'none') target = Option.none()
-      else {
-        if (identityRead?.read !== 'some') throw new TypeError()
-        const held = identityRead.held
-        if (typeof held !== 'object' || held === null || !('id' in held) || !('version' in held))
-          throw new TypeError()
-        const { id, version } = held
-        if (typeof id !== 'string' || typeof version !== 'string') throw new TypeError()
-        target = Option.some({ id, version })
-      }
+      runner = ownHistoryRunner(given)
     } catch {
       return notRun(identity, { _tag: 'Failed', entry: 0, reason: 'invalid-answer' })
     }
@@ -162,6 +148,7 @@ export const verify = <M extends AnyMachine, R = never>(
       return notRun(identity, err)
     }
     const prepared = preparedRes.success
+    const armCache = new Map<string, ArmSnapshotAsts>()
 
     const stateAst = machine.stateSchema.ast
 
@@ -200,7 +187,7 @@ export const verify = <M extends AnyMachine, R = never>(
               {
                 history: h,
                 hash: hashed.success,
-                target,
+                target: runner.target,
                 foreignIdentities: resolved.value,
               },
               hasMutable ? sealed => snapshotHistory(sealed, machine) : undefined,
@@ -340,7 +327,16 @@ export const verify = <M extends AnyMachine, R = never>(
           return cmd satisfies never
       }
 
-      const stepRes = yield* prepared.step(currentState, execCmd).pipe(Effect.result)
+      // Both originals still determine expectations, witnesses and the certificate hash.
+      let runnerState: StateOf<M>
+      let runnerCommand: SentCommand<M> | RawCommand
+      try {
+        runnerState = Option.getOrThrow(ownCopy<StateOf<M>>(machine.stateSchema, currentState))
+        runnerCommand = snapshotCommand(execCmd, machine, armCache).command
+      } catch {
+        return yield* finishRun({ _tag: 'Failed', entry: i, reason: 'invalid-answer' })
+      }
+      const stepRes = yield* prepared.step(runnerState, runnerCommand).pipe(Effect.result)
       if (Result.isFailure(stepRes)) {
         const { reason, faults } = stepRes.failure
         return yield* finishRun({

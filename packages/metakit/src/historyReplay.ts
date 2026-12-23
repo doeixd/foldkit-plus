@@ -33,6 +33,7 @@ import {
   isBrandedHistory,
   ReplayError,
   type AnyMachine,
+  type AuthoredCommand,
   type Decoded,
   type Generated,
   type History,
@@ -266,11 +267,22 @@ const deepFreezeClone = (
 
 const snapshotExpr = makeSnapshotExpr(deepFreezeClone)
 
-const snapshotCommand = (
+/** A runner gets its own copy of the command, including mutable input and supplied values. */
+export function snapshotCommand<M extends AnyMachine>(
+  rawCmd: AuthoredCommand<M>,
+  machine: M,
+  armCache: Map<string, ArmSnapshotAsts>,
+): { readonly command: AuthoredCommand<M>; readonly armTag: string | undefined }
+export function snapshotCommand(
   rawCmd: unknown,
   machine: AnyMachine | undefined,
   armCache: Map<string, ArmSnapshotAsts>,
-): { readonly command: unknown; readonly armTag: string | undefined } => {
+): { readonly command: unknown; readonly armTag: string | undefined }
+export function snapshotCommand(
+  rawCmd: unknown,
+  machine: AnyMachine | undefined,
+  armCache: Map<string, ArmSnapshotAsts>,
+): { readonly command: unknown; readonly armTag: string | undefined } {
   if (rawCmd === null || typeof rawCmd !== 'object') {
     return { command: deepFreezeClone(rawCmd), armTag: undefined }
   }

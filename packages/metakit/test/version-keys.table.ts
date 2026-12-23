@@ -1184,6 +1184,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The prover still treats opaque bodies as unknown. The result descriptor preserves the kind used in node keys.',
       },
+      {
+        version: '+prove@15 1',
+        hash: 'c2e8c67220b2dbd7e6410d16ed7b540543a78c73c1b8ba38d2e78edae1f9b962',
+        unchanged:
+          'History lends independent state and command snapshots to a prepared runner. Proof checking does not invoke a history runner or change the commands a proof names.',
+      },
     ],
   },
   {

@@ -1,5 +1,6 @@
 /** The runner answers shared by History.verify and Journal.verify. */
 import { Effect, Option, Result, Schema } from 'effect'
+import { effectOption } from './loweredOption.js'
 import type { Digest } from './hash.js'
 import { snapshotPayloadOnce } from './historyBudget.js'
 import { foreignNamesOf, ownCopy } from './historyRecord.js'
@@ -12,6 +13,7 @@ import {
   type SentCommand,
   type StateOf,
   type TagOf,
+  type TargetIdentity,
   type RawCommand,
   type StepAnswer,
 } from './historyTypes.js'
@@ -177,4 +179,22 @@ export const ownRunner = <R>(runner: Runner<R>): OwnRunner<R> => {
         Effect.flatMap(prepared => answered(() => ownPrepared(machine, arms, prepared))),
       ),
   }
+}
+
+/** History also records the runner's target in the certificate. Journal never asks for it. */
+export const ownHistoryRunner = <R>(
+  given: Runner<R>,
+): OwnRunner<R> & {
+  readonly target: Option.Option<TargetIdentity>
+} => {
+  const runner = ownRunner(given)
+  const read = effectOption(given.target)
+  if (read?.read === 'none') return { ...runner, target: Option.none() }
+  if (read?.read !== 'some') throw new TypeError()
+  const held = read.held
+  if (typeof held !== 'object' || held === null || !('id' in held) || !('version' in held))
+    throw new TypeError()
+  const { id, version } = held
+  if (typeof id !== 'string' || typeof version !== 'string') throw new TypeError()
+  return { ...runner, target: Option.some({ id, version }) }
 }
