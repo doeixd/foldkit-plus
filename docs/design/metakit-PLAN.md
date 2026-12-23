@@ -295,9 +295,9 @@ Both were checked to exist on this machine (`agy` 1.5.18, `codex-cli` 0.160.0) a
 
 ### The workstreams
 
-The state column was brought up to date on 2026-12-21 from the workstream and W12 item files, `reviews.md`, the commit log, the source and the issue list; no test or build was run for it. When a workstream's state changes, add a dated status note to its file and change its line here.
+The state column was brought up to date on 2026-12-21, and W0's and W12's lines on 2026-12-23, from the workstream and W12 item files, `reviews.md`, the commit log, the source and the issue list; no test or build was run for it. When a workstream's state changes, add a dated status note to its file and change its line here.
 
-**How far stage 1 is from its gate (2026-12-21).** `docs/direction.md` calls stage 1 done enough to build on when four things hold. (1) W1's and W2's defects are fixed and every sentence of `semantics.md` has a test: not met, since the soundness work of §7 is at its first and third steps (the repairs, and row 296, whose oracle and ingress are in). (2) W3's surface is inventoried and simplified, and W5's two languages are built without casts or private imports: built, with reviews owed. (3) W4's content identities and corpus exist: built. (4) W10 finds no High or Medium: not started. CI is not green on the shared branch: the last finished runs failed (run `50948162933` among them). Of W12's 82 items, 1 is done, 33 are built with something owed or unverified, 26 are in progress and 22 are not started.
+**How far stage 1 is from its gate (2026-12-23).** `docs/direction.md` calls stage 1 done enough to build on when four things hold. (1) W1's and W2's defects are fixed and every sentence of `semantics.md` has a test: not met, since the soundness work of §7 is at its first and third steps (the repairs, and row 296, whose oracle and ingress are in). Of the repairs, the journal's five Highs (`f0ab3a706`), row 305's build 1 (`cccc9ac0b`), codec version 4 (`6bfde7da0`), the order of sets (`8fa991a37`, `0596de5b6`) and `#947` (`b702536ad`) are in; item 80 lists what is open. (2) W3's surface is inventoried and simplified, and W5's two languages are built without casts or private imports: built, with reviews owed. (3) W4's content identities and corpus exist: built. (4) W10 finds no High or Medium: not started. CI is not green on the shared branch: the last finished run, `51336971628` on `9b0ca87ed`, failed in two of the three unit shards, `pack` and `builds`. Of W12's 82 items, 1 is done, 33 are built with something owed or unverified, 26 are in progress and 22 are not started.
 
 **What is next** (2026-12-21). §7, "The sequence now (row 302)", is the order. This list holds only what it does not say. Earlier lists are in this file's history; a note that cites "§8 entry n" means the numbered list of 2026-12-14.
 
@@ -311,7 +311,7 @@ The coordinator alone writes this plan, `reviews.md`, the W12 index, the invento
 
 | Workstream | State (2026-12-21) |
 | --- | --- |
-| [W0. Truth and stability](./metakit/workstreams/W0.md) | Built, but CI is not green on the shared branch (§7 step 1). Last green run recorded: `49609617657` (2026-12-15). |
+| [W0. Truth and stability](./metakit/workstreams/W0.md) | Built, but CI is not green on the shared branch on 2026-12-23 either (§7 step 1). Last green run recorded: `49609617657` (2026-12-15). |
 | [W1. Kernel correctness](./metakit/workstreams/W1.md) | Built. The answering readers have had outside reviews, five rows of the inventory's table excepted ("Not reviewed alone yet"). Unverified: rule 19 for `semantics.md` §2, §3, §5 and §6, the two ceiling mutations and the `optionField` pass. |
 | [W2. Toolkit soundness](./metakit/workstreams/W2.md) | Built, done-when unverified. T1 to T13 are fixed. Unverified: that the fresh review of fixes A to G ran; a green CI run. |
 | [W3. Simplify: the inventory and what it removes](./metakit/workstreams/W3.md) | Built. Its reader reviews are as W1's line says. Owed: a green CI run. |
@@ -323,7 +323,7 @@ The coordinator alone writes this plan, `reviews.md`, the W12 index, the invento
 | [W9. Tooling](./metakit/workstreams/W9.md) | Built: steps 1 and 2 (row 263, reviewed 2026-12-15, the `metakit` command included) and step 4's diagnostic codes. The rest of steps 3 and 4 waits for a named consumer. |
 | [W11. Build common things, and fix what building them shows](./metakit/workstreams/W11.md) | Steps 1 to 5 are in for all thirteen builds (2026-12-16). Left: the open triage rows and step 6's two rebuilds, which wait for item 69. |
 | [W10. The full audit](./metakit/workstreams/W10.md) | Not started. `docs/design/metakit-AUDIT.md` does not exist. |
-| [W12. Asks the issues make that no workstream held](./metakit/workstreams/W12.md) | 82 items: 1 done, 33 built with something owed or unverified, 26 in progress, 22 not started ([the index](./metakit/workstreams/W12.md)). |
+| [W12. Asks the issues make that no workstream held](./metakit/workstreams/W12.md) | 2026-12-23, after `fa57dcab5`: no item changed its state, and the notes of ten did. 82 items: 1 done, 33 built with something owed or unverified, 26 in progress, 22 not started ([the index](./metakit/workstreams/W12.md)). |
 
 ---
 

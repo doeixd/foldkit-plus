@@ -2,7 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 79". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-21).** In progress. Landed: A (`5929e23a7`, `cacf26f49`), B (`94e2a29a8`, `fccdd4390`), I (`6f070f2a6`), J and K (`f5e92edb7`, `abda41a8a`), and the now-parts of C (`4ddb1ec3f`, `e5781b00f`), D (`f689c9e26`), E (`444f3aff1`, `317374e4b`, `7a8adaa9a`), F (`40c69ef17`) and G (`ce46bd8a2`). Left: 13 *own copy* cells in the seam map (`#887` 1, `#893` 3, `#898` 5, `#906` 4), row 296 (D), and a green CI run. The order table below is the plan as written, not the state.
+**Status (2026-12-23).** In progress. Landed: A (`5929e23a7`, `cacf26f49`), B (`94e2a29a8`, `fccdd4390`), I (`6f070f2a6`), J and K (`f5e92edb7`, `abda41a8a`), and the now-parts of C (`4ddb1ec3f`, `e5781b00f`), D (`f689c9e26`), E (`444f3aff1`, `317374e4b`, `7a8adaa9a`), F (`40c69ef17`) and G (`ce46bd8a2`). The copy of `#887` is gone (`c9866bc0b`). Left: 16 cells of the seam map that say *own copy*, 18 copies in all, counted in its table without the specification step's column (`#893` 3, `#898` 7, `#904` 3, `#906` 5), row 296 (D), and a green CI run. The order table below is the plan as written, not the state.
 
 **Background (2026-12-20).** Decided in [row 292](../../decisions/292.md) A (each *own copy* is debt with an issue) and [row 293](../../decisions/293.md) A to D (removed by construction first, then one shared answer, then a guard). Instances were read in the source at `9c451ca34` with the shared tree's uncommitted work in it; every line number below is that tree's, and each instance quotes a line to find it by when the number has moved.
 

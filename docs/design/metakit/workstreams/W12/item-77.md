@@ -2,7 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 77". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-21).** Built, the `agreement` check included (`646ec866e`, `47e985147`). Decided in [row 293](../../decisions/293.md) E and F. Open: the scoped run on a one-file MetaKit source change took 35 to 60 s on the shared machine; unverified since the check joined it.
+**Status (2026-12-23).** Built, the `agreement` check included (`646ec866e`, `47e985147`). Since then: a commit is judged by the checks its own tree lists (`2e70a044f`), the gate takes every mutation spec that names a changed file and every test that lists a folder ([row 318](../../decisions/318.md), `93a8daa1a`), and a released section of the changelog may not change (`b44a0f67b`). Decided in [row 293](../../decisions/293.md) E and F. Open: the scoped run on a one-file MetaKit source change took 35 to 60 s on the shared machine; unverified since the check joined it.
 
 **The claim.** Every change passes the checks that enforce the plan's rules before it lands, in seconds, and no commit path skips them.
 
