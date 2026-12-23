@@ -8,9 +8,9 @@
  */
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
-import { Result, Schema } from 'effect'
+import { DateTime, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Eq, Num, Transition } from '@doeixd/metakit'
+import { Arr, Eq, Num, Sets, Transition } from '@doeixd/metakit'
 import { Text } from '@doeixd/metakit/domain'
 import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
@@ -19,7 +19,7 @@ import * as LoweredObserved from '@doeixd/metakit/lowered/observed'
 import * as Machine from '@doeixd/metakit/machine'
 import { cart, LineMachine, Lines } from './support/eachRows.js'
 import { CartMachine, idle } from './support/messagesCart.js'
-import { loweredLeaves } from './support/loweredRuntime.js'
+import { loweredLeaves, loweredOrder } from './support/loweredRuntime.js'
 
 const seeded = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0
@@ -875,6 +875,44 @@ describe('agreement between Machine.applyObserved and lowered/observed', () => {
     ).toThrow()
   })
 
+  it('gives a written set its members in the order the machine does, with no order of its own', () => {
+    const State = Schema.Struct({ ids: Sets.of(Schema.Number), names: Sets.of(Schema.String) })
+    const Put = Transition.make({
+      state: State,
+      input: State,
+      apply: ({ state, input }) => [
+        Transition.set(state.ids, input.ids),
+        Transition.set(state.names, input.names),
+      ],
+    })
+    const start = { ids: new Set([7]), names: new Set(['z']) }
+    const next = { ids: new Set([10, 9, 2]), names: new Set(['b', 'a', 'B']) }
+    const { state, writes } = Result.getOrThrow(Machine.stepObserved(Put, start, next))
+    const ordered = (held: typeof State.Type) => [[...held.ids], [...held.names]]
+    expect(ordered(state)).toEqual([
+      [2, 9, 10],
+      ['B', 'a', 'b'],
+    ])
+    expect(ordered(Machine.applyObserved(start, writes))).toEqual(ordered(state))
+    expect(ordered(LoweredObserved.applyObserved(start, writes))).toEqual(ordered(state))
+  })
+
+  it('is never given a set whose members a write cannot hold: the step refuses it', () => {
+    const State = Schema.Struct({ at: Sets.of(Schema.DateTimeUtc) })
+    const Put = Transition.make({
+      state: State,
+      input: State,
+      apply: ({ state, input }) => [Transition.set(state.at, input.at)],
+    })
+    const at = (...millis: ReadonlyArray<number>) => ({
+      at: new Set(millis.map(each => DateTime.makeUnsafe(each))),
+    })
+    const refused = Machine.stepObserved(Put, at(1), at(3, 2))
+    expect(Result.isFailure(refused) && refused.failure).toMatchObject({
+      why: { _tag: 'Unobservable' },
+    })
+  })
+
   it('keeps no module of Effect or the interpreter when bundled for a cold page', async () => {
     const packageDir = fileURLToPath(new URL('../', import.meta.url))
     const { metafile } = await build({
@@ -903,7 +941,7 @@ describe('agreement between Machine.applyObserved and lowered/observed', () => {
     expect(inputs.sort()).toEqual(
       [
         '<stdin>',
-        ...loweredLeaves.map(name => `src/${name}.ts`),
+        ...loweredLeaves.filter(name => !loweredOrder.includes(name)).map(name => `src/${name}.ts`),
         'src/loadables.ts',
         'src/loweredBase.ts',
         'src/loweredKey.ts',

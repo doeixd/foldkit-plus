@@ -3,9 +3,9 @@
  * that leaves `sets` out where a value may hold one, or carries the order
  * where none can; a reader that answers of a set it was handed no way to read.
  *
- * Run: `pnpm mutate packages/metakit/test/set-boundary.mutations.ts`
+ * Run: `pnpm mutate packages/metakit/test/set-readers.mutations.ts`
  */
-const tests = ['packages/metakit/test/set-boundary.test.ts']
+const tests = ['packages/metakit/test/set-readers.test.ts']
 
 const edit = (name: string, file: string, find: string, replace: string) => ({
   name,

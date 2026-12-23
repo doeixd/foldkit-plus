@@ -11,6 +11,17 @@ const schema = '../src/transitionObserveSchema.ts'
 
 export default [
   {
+    name: 'a page puts the members of a written set in another order than the one written',
+    edits: [
+      {
+        file: observed,
+        find: 'return new Set(nextValue)',
+        replace: 'return new Set([...nextValue].reverse())',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'hold leaves a scalar keyed array as a plain array',
     edits: [
       {

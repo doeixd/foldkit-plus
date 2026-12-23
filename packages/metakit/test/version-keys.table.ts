@@ -1418,6 +1418,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the lowering no longer asks by itself whether a literal holds a set: the printer refuses such a literal first, wherever it stands, so every step it prints is printed as it was',
       },
+      {
+        version: '2,4,2,3,2 metakit/lowered@8 metakit/lowered-structured@2 4',
+        hash: '845a113995dfd8394f5628f3c24da3c4167026ab95a8e9716ac6b14d42b02713',
+        unchanged:
+          'which kinds of Schema hold one scalar is asked by a match over the kinds and no longer looked up in a table: the answer for each kind is the same',
+      },
     ],
   },
   {
@@ -2127,6 +2133,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'b4b9c49ef382f460a1a0beb8cbb51e3197e70e6cbc9bd595a40b552966821262',
         unchanged:
           'the members of a set are sorted by one order (`nodeOrder.ts`) that also places times, zones, decimals, durations and bigints: the scalars, lists and records a literal or a solver model can hold sort as they did, so what this reader answers is unchanged, and evaluation has a version of its own for the rest; the question whether a Schema declares a set has another name, and the order of text a module of its own',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: 'b700695258b83023c31db6e7e9bd498ec1c2a07abdc9e2ed2647079bfb0f3ca4',
+        unchanged:
+          'which kinds of Schema hold one scalar is asked by a match over the kinds and no longer looked up in a table: the answer for each kind is the same',
       },
     ],
   },

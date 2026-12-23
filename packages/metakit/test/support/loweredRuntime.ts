@@ -5,6 +5,12 @@
  * fails on a name the runtime does not load.
  */
 
+/**
+ * The one order of a set's members, which evaluation reads too, and the order of text it is made of. A page
+ * that only applies observed writes puts a set's members in the order they are written, and loads neither.
+ */
+export const loweredOrder = ['nodeOrder', 'textOrder']
+
 /** What each lowered entry has beside its own `lowered*` modules: the keyed table and the leaves both read. */
 export const loweredLeaves = [
   // The one marker of a key left out (#887).
@@ -17,9 +23,7 @@ export const loweredLeaves = [
   'keyedIndex',
   'keyedTable',
   'keyedTree',
-  // The one order of a set's members, which evaluation reads too, and the order of text it is made of.
-  'nodeOrder',
-  'textOrder',
+  ...loweredOrder,
   // The plain forms of an `Option`, as the equality kernel reads them (#903).
   'plainOption',
   // The built-ins captured at load (rows 241 and 243).

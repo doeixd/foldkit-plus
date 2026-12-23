@@ -104,33 +104,37 @@ export const declaresSet = (asts: Places, seen: Set<SchemaAST.AST> = new Set()):
 }
 
 /**
- * Whether every value of a kind of Schema is one scalar, and so neither a set
- * nor a holder of one. It says nothing of absence: whether a place may hold no
+ * Whether every value `ast` can admit is one scalar, and so neither a set nor a
+ * holder of one. It says nothing of absence: whether a place may hold no
  * value is `absenceOf`'s to say (`absence.ts`). A kind Effect adds is a type
  * error here until it has an answer.
  */
-const isScalar: Readonly<Record<SchemaAST.AST['_tag'], boolean>> = {
-  Any: false,
-  Arrays: false,
-  BigInt: true,
-  Boolean: true,
-  Declaration: false,
-  Enum: true,
-  Literal: true,
-  Never: true,
-  Null: true,
-  Number: true,
-  ObjectKeyword: false,
-  Objects: false,
-  String: true,
-  Suspend: false,
-  Symbol: true,
-  TemplateLiteral: true,
-  Undefined: true,
-  Union: false,
-  UniqueSymbol: true,
-  Unknown: false,
-  Void: false,
+const isScalar = (ast: SchemaAST.AST): boolean => {
+  switch (ast._tag) {
+    case 'BigInt':
+    case 'Boolean':
+    case 'Enum':
+    case 'Literal':
+    case 'Never':
+    case 'Null':
+    case 'Number':
+    case 'String':
+    case 'Symbol':
+    case 'TemplateLiteral':
+    case 'Undefined':
+    case 'UniqueSymbol':
+      return true
+    case 'Any':
+    case 'Arrays':
+    case 'Declaration':
+    case 'ObjectKeyword':
+    case 'Objects':
+    case 'Suspend':
+    case 'Union':
+    case 'Unknown':
+    case 'Void':
+      return false
+  }
 }
 
 /**
@@ -146,7 +150,7 @@ const setAdmitted = (asts: Places, inside: boolean, seen: Set<SchemaAST.AST>): b
   asts.some(ast => {
     if (seen.has(ast)) return false
     seen.add(ast)
-    if (isScalar[ast._tag]) return false
+    if (isScalar(ast)) return false
     if (SchemaAST.isSuspend(ast)) return setAdmitted([ast.thunk()], inside, seen)
     const held = optionInner(ast)
     if (Option.isSome(held)) return setAdmitted([held.value], inside, seen)
