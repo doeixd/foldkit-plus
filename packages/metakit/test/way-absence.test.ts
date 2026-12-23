@@ -11,6 +11,7 @@ import { Effect, Option, Result, Schema, SchemaAST } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Bool, Eq, Expr, Node, Opt, Ord, Path, Rec, Transition } from '../src/index.js'
 import * as Artifact from '../src/artifact.js'
+import { readMayMiss } from '../src/caseNarrowing.js'
 import * as Language from '../src/language.js'
 import * as Machine from '../src/machine.js'
 import * as Prove from '../src/prove.js'
@@ -193,6 +194,42 @@ describe('a read that may find nothing on the way is known to give null', () => 
         admitsNull,
       )
     }
+  })
+
+  it("a lifted step's records are read by the Schema it carries", () => {
+    const Child = Schema.Struct({
+      a: Schema.NullOr(Schema.Struct({ n: Schema.Int })),
+      m: Schema.Int,
+    })
+    const Outer = Schema.Struct({ child: Schema.NullOr(Child) })
+    const step = Transition.make({
+      state: Child,
+      input: Schema.Struct({}),
+      apply: () => [],
+      emits: ({ state }) => [
+        Transition.emit('Was', { below: Path.child(state.a, 'n', Schema.Int.ast), sure: state.m }),
+      ],
+    })
+    for (const path of [
+      Path.make<typeof Outer.Type, typeof Child.Type>(['child']),
+      Path.from(Outer).child,
+    ]) {
+      const lifted = Transition.lift(path, step)
+      const records = Machine.records(lifted)
+      const holds = Schema.is(records)
+      for (const a of [null, { n: 1 }]) {
+        const { emitted } = Result.getOrThrow(Transition.step(lifted, { child: { a, m: 1 } }, {}))
+        expect(emitted).toEqual([{ _tag: 'Was', below: a === null ? null : 1, sure: 1 }])
+        expect(emitted.every(record => holds(record))).toBe(true)
+      }
+      expect(holds({ _tag: 'Was', below: 1, sure: null })).toBe(false)
+    }
+  })
+
+  it('a read no Schema is known above may find nothing', () => {
+    const none = () => Option.none()
+    expect(readMayMiss([], undefined, ['a'], none)).toBe(true)
+    expect(readMayMiss([], undefined, [], none)).toBe(false)
   })
 
   it('a case says that its variant has the field', () => {

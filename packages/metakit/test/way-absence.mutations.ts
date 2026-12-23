@@ -106,8 +106,30 @@ export default [
     edits: [
       {
         file: '../src/machineRecords.ts',
-        find: 'narrowed: saidBy(when.node, reads)',
-        replace: 'narrowed: []',
+        find: 'narrowed: [...checked, ...saidBy(when.node, reads)]',
+        replace: 'narrowed: checked',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "a record's Schema forgets what a lifted step carries",
+    edits: [
+      {
+        file: '../src/machineRecords.ts',
+        find: 'const checked = carried.map(',
+        replace: 'const checked = carried.slice(0, 0).map(',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a read no Schema is known above is said to find a value',
+    edits: [
+      {
+        file: '../src/caseNarrowing.ts',
+        find: 'return segments.length > 0',
+        replace: 'return false',
       },
     ],
     tests,

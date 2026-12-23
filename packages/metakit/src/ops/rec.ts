@@ -6,13 +6,12 @@
 import { coreOp } from './coreOp.js'
 import { Function, Option, SchemaAST, Struct } from 'effect'
 import type { Schema } from 'effect'
-import { absenceOf } from '../absence.js'
 import { fieldsOf } from '../fieldSelector.js'
-import { wayMayMiss } from '../pathSchema.js'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
 import type { Expr } from '../path.js'
-import { rootOf, startOf } from '../pathRoot.js'
+import { rootOf } from '../pathRoot.js'
+import { mayReadNone } from '../readsNone.js'
 import { recordFields } from '../recordFields.js'
 import { readFieldHold } from '../fieldHold.js'
 import * as Bool from './bool.js'
@@ -136,15 +135,6 @@ export const memberOfRecord = (
     }),
   )
 
-/**
- * Whether the record at `path`, or a place on the way to it from its root,
- * may hold no value: the path then reads null, and a record built from it
- * must be null there too, never built beneath the absent place.
- */
-const absentAlong = (path: Path.Path<never, unknown>, held: SchemaAST.AST): boolean =>
-  absenceOf(held).mayBeAbsent ||
-  Option.exists(startOf(path), ({ at, ast }) => wayMayMiss(ast, path.segments.slice(at.length)))
-
 const declaredNames = (ast: SchemaAST.Objects): ReadonlySet<string> =>
   new Set(
     ast.propertySignatures.flatMap(prop => (typeof prop.name === 'string' ? [prop.name] : [])),
@@ -179,7 +169,7 @@ const inspectRecord = (record: Expr<never, unknown>, caller: string): RecordInfo
       if (typeof prop.name !== 'string') continue
       fields.set(prop.name, Path.child(record, prop.name, prop.type).node)
     }
-    const presentCond = absentAlong(record, held)
+    const presentCond = mayReadNone(record, held)
       ? Option.some(Opt.isSome(record).node)
       : Option.none()
     return { struct, ast, fields, presentCond }

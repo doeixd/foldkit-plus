@@ -527,7 +527,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-15: initial ceiling for `@doeixd/metakit/tooling/verify` (W9 step 2, row 263).
   // 220,543 on 2026-12-23, the size measured: a path keeps the Schema it starts in (`startOf`) and joins what variants declare (`oneOfAsts`), so the decoder reads back a term built from it, and `Machine.records` asks the decoder's own functions.
   // 221,036 on 2026-12-23, the size measured, 493 over the last ceiling: a set and a map are recorded in one order (`historyOrder`) and two recorded states are compared as sets and maps (`journalSame`), one rule compares two hashes (`hashAnswer`), and one answer says whether two Schemas admit the same values (`schemaSame`, `checkSame`).
-  './tooling/verify': 221_036,
+  // 221,211 on 2026-12-23, the size measured, 175 over the last ceiling: `For` asks whether a place above its tuple may be missing (`mayReadNone`), and `Machine.records` reads a lifted step by the Schemas it carries.
+  './tooling/verify': 221_211,
   // 46,828 bytes measured on 2026-11-30 (was 46,337: 46,798 already at 50cf46862, the custom
   // call's typed literal; 30 more from e8fc20b65, Path.format escaping a dot inside a segment).
   // 47,263 on 2026-11-30: f0d834dcd, 432bfb2cd, 326d2bcbc and 0d52b6e09, the SQL fixes from the
@@ -825,7 +826,8 @@ const ceilings: Record<string, number> = {
   // 28,639 on 2026-12-23, the size measured: a path keeps the Schema it starts in (`startOf`) and joins what variants declare (`oneOfAsts`), so the decoder reads back a term built from it.
   // 29,306 on 2026-12-23, the size measured: a node is made only by its constructor, which asks what each part is and copies it (`nodeParts`), and a literal holds a frozen copy (`literalValue`).
   // 667 (2.3%) over the last ceiling, 1,476 (5.3%) over f0ab3a706's.
-  './for': 29_306,
+  // 29,422 on 2026-12-23, the size measured, 116 over the last ceiling: `For` over a tuple asks whether a place above the tuple may be missing (`mayReadNone`), so its answer is null there and not one over positions that are not.
+  './for': 29_422,
   // 30,603 on 2026-12-06, plus 3%: `45cc248f1` (`ops/rec` soundness fixes) and `7fea1e6fd` (`nodeText`).
   // 35,162 on 2026-12-07, plus 3%: expr3 HoldPlan in `ops/recSchema` (`76a8ee9bb`, runtime `ops/rec` isolated via `writeHoldRun`).
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 36,555, plus 1%.
@@ -839,7 +841,8 @@ const ceilings: Record<string, number> = {
   // 40,537 on 2026-12-23, the size measured: a path keeps the Schema it starts in (`startOf`) and joins what variants declare (`oneOfAsts`), so the decoder reads back a term built from it.
   // 41,263 on 2026-12-23, the size measured: a node is made only by its constructor, which asks what each part is and copies it (`nodeParts`), and a literal holds a frozen copy (`literalValue`).
   // 726 (1.8%) over the last ceiling, 1,443 (3.6%) over f0ab3a706's.
-  './rec': 41_263,
+  // 41,289 on 2026-12-23, the size measured, 26 over the last ceiling: the question `Rec` asks of the way to a record is a module `For` asks too (`readsNone`).
+  './rec': 41_289,
   // 16,082 on 2026-12-05, plus 3%: the folds read a held list in place (W12 item 42).
   // Effect 4.2: 16,597 in one run and over 16,600 in the next.
   // 29,990 on 2026-12-06, plus 3%: `Sets.of` declares a set over `Schema.ReadonlySet` and carries

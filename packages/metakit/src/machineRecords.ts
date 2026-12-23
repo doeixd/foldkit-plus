@@ -7,7 +7,7 @@
  */
 import { Option, Schema } from 'effect'
 import { absenceOf } from './absence.js'
-import { caseNarrowings, readMayMiss, type Narrowing } from './caseNarrowing.js'
+import { caseNarrowings, narrowedRaw, readMayMiss, type Narrowing } from './caseNarrowing.js'
 import { resolveRawSegments } from './artifactKinds.js'
 import * as Node from './node.js'
 import { optionInner, readerAst } from './path.js'
@@ -64,7 +64,7 @@ const kindSchemas = {
   text: Schema.String,
 } as const
 
-/** What a term's reads start in: the Schema of a place, and what the guard and the cases around the term say of one. */
+/** What a term's reads start in: the Schema of a place, and what the step's own checks, its guard and the cases around the term say of one. */
 interface Reads {
   readonly declaredAt: (segments: ReadonlyArray<string>) => Option.Option<SchemaAST>
   readonly narrowed: ReadonlyArray<Narrowing>
@@ -123,6 +123,7 @@ const readsOf = <State, Input, Emit, Supplied>({
   stateSchema,
   inputSchema,
   suppliedSchema,
+  carried,
   when,
 }: Transition<State, Input, Emit, Supplied>): Reads => {
   const slices = new Map<string | undefined, Option.Option<Schema.Top>>([
@@ -130,14 +131,23 @@ const readsOf = <State, Input, Emit, Supplied>({
     ['input', inputSchema],
     ['supplied', suppliedSchema],
   ])
+  // A lifted step checks the place it was lifted to by the Schema it carries, and runs only where a value is there.
+  const checked = carried.map(({ schema, at }): Narrowing => ({
+    binder: undefined,
+    prefix: ['state', ...at],
+    member: schema.ast,
+  }))
   const reads: Reads = {
-    declaredAt: ([slice, ...rest]) =>
-      Option.flatMap(slices.get(slice) ?? Option.none(), ({ ast }) =>
-        resolveRawSegments(ast, rest),
-      ),
-    narrowed: [],
+    declaredAt: segments =>
+      Option.orElse(narrowedRaw(checked, undefined, segments), () => {
+        const [slice, ...rest] = segments
+        return Option.flatMap(slices.get(slice) ?? Option.none(), ({ ast }) =>
+          resolveRawSegments(ast, rest),
+        )
+      }),
+    narrowed: checked,
   }
-  return { ...reads, narrowed: saidBy(when.node, reads) }
+  return { ...reads, narrowed: [...checked, ...saidBy(when.node, reads)] }
 }
 
 const listMayBeAbsent = (node: Node.Node, reads: Reads): boolean => {
@@ -175,7 +185,10 @@ const resultSchema = (node: Node.Node, reads: Reads): Option.Option<Schema.Top> 
       Option.map(ast, read =>
         orNull(
           pathSchema(read),
-          bound === undefined && readMayMiss(reads.narrowed, undefined, segments, reads.declaredAt),
+          // A slice is itself always there.
+          bound === undefined &&
+            segments.length > 1 &&
+            readMayMiss(reads.narrowed, undefined, segments, reads.declaredAt),
         ),
       ),
     Call: ({ op, args }) => {

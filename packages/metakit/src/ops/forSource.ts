@@ -6,7 +6,6 @@
  * `for.ts` expands them and re-exports what `For` offers.
  */
 import { Option, SchemaAST } from 'effect'
-import { absenceOf } from '../absence.js'
 import { DEFAULT_LIMITS } from '../artifactLimits.js'
 import { ForOriginSource, type ForCombination } from '../forOrigin.js'
 import * as Node from '../node.js'
@@ -15,6 +14,7 @@ import type { Expr, Read } from '../path.js'
 import { membersDroppingChecks } from '../absenceShape.js'
 import * as ArrIndex from './arrIndex.js'
 import { isExpr } from './core.js'
+import { mayReadNone } from '../readsNone.js'
 
 export const ForRangeTypeId: unique symbol = Symbol.for('metakit/ForRange')
 export const ForFieldsTypeId: unique symbol = Symbol.for('metakit/ForFields')
@@ -244,6 +244,11 @@ export const fields = <P extends Path.Path<never, Readonly<Record<string, unknow
   if (!SchemaAST.isObjects(rawAst) || rawAst.indexSignatures.length > 0) {
     throw new Error(`[metakit] For.fields: "${Path.format(path.segments)}" is not a Schema.Struct`)
   }
+  if (mayReadNone(path, rawAst)) {
+    throw new Error(
+      `[metakit] For.fields: a place above "${Path.format(path.segments)}" may hold no value, so it is not always a Schema.Struct; read it in a case that says it is there`,
+    )
+  }
   const structAst = rawAst
   const entries: Array<{
     readonly name: string
@@ -360,7 +365,9 @@ export const resolveSource = (source: unknown, combination: ForCombination): Res
       label: Path.format(node.segments),
       source: ForOriginSource.Tuple({ of: node }),
       items,
-      nullableSource: absenceOf(node.ast.value).mayBeAbsent ? Option.some(node) : Option.none(),
+      nullableSource: mayReadNone(Path.isPath(source) ? source : { node }, node.ast.value)
+        ? Option.some(node)
+        : Option.none(),
     }
   }
   if (Array.isArray(source)) {

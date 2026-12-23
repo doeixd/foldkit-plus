@@ -609,6 +609,7 @@ export const roles = {
   'prove/z3Instance.ts': 'reader',
   'provePretty.ts': 'reader',
   'readFormsJoin.ts': 'value',
+  'readsNone.ts': 'value',
   'putField.ts': 'value',
   'recordFields.ts': 'value',
   'redactedFlow.ts': 'value',

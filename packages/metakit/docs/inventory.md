@@ -102,6 +102,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `plain.ts` | kernel |
 | `properties.ts` | kernel |
 | `readFormsJoin.ts` | kernel |
+| `readsNone.ts` | kernel |
 | `schemaAdmits.ts` | kernel |
 | `schemaChecks.ts` | kernel |
 | `term.ts` | kernel |

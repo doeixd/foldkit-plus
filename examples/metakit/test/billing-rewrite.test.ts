@@ -96,7 +96,8 @@ describe('a billing rewrite every target runs', () => {
     expect([...reached].sort()).toEqual(['ill-typed', 'null', 'value'])
     const folded = terms.filter(term => Result.getOrThrow(foldDiscounts.run(term)) !== term)
     expect(folded.length).toBeGreaterThan(terms.length / 10)
-  })
+    // Every term over every order takes 8.5 s alone on a laptop, past the default limit of 5 s.
+  }, 30_000)
 
   it('Law.same fails a planted rewrite that drops the 100% cap', () => {
     const uncapped = Kit.Pass.rewrite({

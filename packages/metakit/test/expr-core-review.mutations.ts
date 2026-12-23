@@ -183,8 +183,8 @@ export default [
   mutation(
     'H11: For.* drops null guard on nullable tuple Path',
     'ops/forSource.ts',
-    `      nullableSource: absenceOf(node.ast.value).mayBeAbsent ? Option.some(node) : Option.none(),`,
-    `      nullableSource: Option.none(),`,
+    'mayReadNone(Path.isPath(source) ? source : { node }, node.ast.value)',
+    'false',
   ),
   // H12: Num.toInt(0) and Num.abs symmetry
   mutation(

@@ -92,7 +92,8 @@ export const isPrefixOf = (
  * Whether a read of `segments` may find nothing on the way there
  * (`wayMayMiss`), asked from the innermost place the receiver knows a value
  * of: the variant a case selects, else the first place `declaredAt` has a
- * Schema for (a step's slices have none of their own).
+ * Schema for (a step's slices have none of their own). Where no place above the
+ * read has one, nothing says a value is there, so it may be missing.
  */
 export const readMayMiss = (
   narrowed: ReadonlyArray<Narrowing>,
@@ -112,5 +113,6 @@ export const readMayMiss = (
     from = at
     start = Option.getOrUndefined(declaredAt(segments.slice(0, at)))
   }
-  return start !== undefined && wayMayMiss(start, segments.slice(from))
+  if (start === undefined) return segments.length > 0
+  return wayMayMiss(start, segments.slice(from))
 }

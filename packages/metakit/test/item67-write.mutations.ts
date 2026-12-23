@@ -128,8 +128,8 @@ export default [
     name: 'Rec.pick reads absence at the leaf only (#791)',
     edits: [
       {
-        file: '../src/ops/rec.ts',
-        find: 'wayMayMiss(ast, path.segments.slice(at.length))',
+        file: '../src/readsNone.ts',
+        find: 'wayMayMiss(ast, path.node.segments.slice(at.length))',
         replace: 'false && wayMayMiss(ast, at)',
       },
     ],

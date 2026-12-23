@@ -306,6 +306,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'no answer changes: a list the platform module makes has a type of its own, and a step that threw on a set whose member is stored in another form now stores it, which no kept answer was made from',
       },
+      {
+        version: '18',
+        hash: '82a41df0b40b5b0fb096d2f27a5daf84bbdad7e30784164e35fa67690cddb307',
+      },
     ],
   },
   {
@@ -1050,6 +1054,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '75e8abafe6877cdd3c9d896ab8d620b5433310fd429f861090af93f29dde7923',
         unchanged:
           'no answer changes: a list the platform module makes has a type of its own, and a step that threw on a set whose member is stored in another form now stores it, which no kept answer was made from',
+      },
+      {
+        version: '+prove@13 1',
+        hash: '95f07af2522b76976ad55f1af581e7b55e3c6cd8607dbc455fe038a766c8ea5e',
+        unchanged:
+          'no encoding or check changed: the test for a missing place moved from `ops/rec.ts` to `readsNone.ts`, and `readMayMiss` answers "may miss" where no Schema is known above a read, which the artifact decoder never meets; a combination of `For` over a tuple beneath a place that may hold none asks whether the tuple is there, so its term has another hash and an old key matches nothing; no other term changed',
       },
     ],
   },
@@ -2079,6 +2089,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'no answer changes: a list the platform module makes has a type of its own, and a step that threw on a set whose member is stored in another form now stores it, which no kept answer was made from',
       },
+      {
+        version: '2,2 2 5',
+        hash: '2f83830fb9511c89c2ec76fb08e6dd0803a4671002a1d83dde87eecc01feef07',
+        unchanged:
+          'a combination of `For` over a tuple beneath a place that may hold none asks whether the tuple is there, so its term has another hash and an old key matches nothing; no other term changed',
+      },
     ],
   },
   {
@@ -2771,6 +2787,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '0f0e5b12cd18cfe06b5114c24840d735b2fb3ca1fda1225cea877c368406f5a9',
         unchanged:
           'no answer changes: a list the platform module makes has a type of its own, and a step that threw on a set whose member is stored in another form now stores it, which no kept answer was made from',
+      },
+      {
+        version: '2',
+        hash: '83ad653f87a484185470b81873455917083cb408a416e2e3163da55d766cec1e',
+        unchanged:
+          'a combination of `For` over a tuple beneath a place that may hold none asks whether the tuple is there, so its term has another hash and an old key matches nothing; no other term changed',
       },
     ],
   },
