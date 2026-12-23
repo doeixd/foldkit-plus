@@ -51,13 +51,9 @@ export const taggedUnion = (
 /** The inner AST where `ast` declares an `Option` (directly, via `optionalKey`, `optional`, or `NullOr`). */
 export const optionTargetInner = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> => {
   const current = unwrapSuspend(ast)
-  const direct = optionInner(current)
-  if (Option.isSome(direct)) return direct
-  if (SchemaAST.isUnion(current)) {
-    const nonEmpty = current.types.filter(member => membersDroppingChecks(member).length > 0)
-    if (nonEmpty.length === 1) return optionTargetInner(nonEmpty[0]!)
-  }
-  return Option.none()
+  if (!SchemaAST.isUnion(current)) return optionInner(current)
+  const members = nonNullMembers(current)
+  return members.length === 1 ? optionInner(members[0]!) : Option.none()
 }
 
 /** Non-nullish members of `ast` without unwrapping `Option` declarations. */

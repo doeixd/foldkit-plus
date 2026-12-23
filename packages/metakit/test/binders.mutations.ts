@@ -42,8 +42,8 @@ export default [
     edits: [
       {
         file: '../src/nodeKey.ts',
-        find: '      return index === -1',
-        replace: '      return true',
+        find: 'return index === -1',
+        replace: 'return true',
       },
     ],
     tests,

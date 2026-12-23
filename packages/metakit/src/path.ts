@@ -10,6 +10,7 @@ import type { Schema, SchemaAST } from 'effect'
 import { isEffectOption } from './effectValue.js'
 import type { Keyed, KeyedArray } from './keyedList.js'
 import * as Node from './node.js'
+import { pathKey } from './nodeKey.js'
 import { RawAstKey, rawAstOf, rootOf, StartKey, startOf, withRoot } from './pathRoot.js'
 import { leftOut } from './absenceShape.js'
 import { beforeOf } from './absenceWrite.js'
@@ -112,11 +113,14 @@ const pathProto = /*#__PURE__*/ (() => ({
   pipe(this: unknown) {
     return Pipeable.pipeArguments(this, arguments)
   },
-  [Equal.symbol](this: { readonly node: Node.Node }, that: unknown): boolean {
-    return isExpr(that) && Node.key(this.node) === Node.key(that.node)
+  [Equal.symbol](this: AnyPath, that: unknown): boolean {
+    if (!isExpr(that)) return false
+    const left = pathNode(this)
+    const right = that.node
+    return right._tag === 'Path' && pathKey(left) === pathKey(right)
   },
-  [Hash.symbol](this: { readonly node: Node.Node }): number {
-    return Hash.string(Node.key(this.node))
+  [Hash.symbol](this: AnyPath): number {
+    return Hash.string(pathKey(pathNode(this)))
   },
   toJSON(this: { readonly segments: ReadonlyArray<string> }) {
     return { _id: 'metakit/Path', path: format(this.segments) }

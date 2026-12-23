@@ -1496,32 +1496,24 @@ const uses: Record<string, Use> = {
     source: `import * as Path from '@doeixd/metakit/path'
 console.log(Path.of().segments)`,
     // 2026-12-13, row 244: `Path.format` lives in `pathStore`.
-    // 2026-12-21, #887: a node's key tests the one `Absent` (`absent`), which it spelled inline.
+    // Path equality and hashing use only the path arm of the node key.
     modules: [
       ...madeTerms,
       // Takes the segments and the Schema's AST of a path: what kind each is, read once, held as a copy.
       'nodeParts',
-      // Names a custom operation (`id@version`) in a key and a refusal; cut out of `nodeOps`.
-      'foreignNames',
       // Tells an `Option` and a Schema's AST that Effect made from data that spells its key; a path is made of both.
       'effectValue',
       // Says whether that `Option` is a `Some` or a `None`, for every reader; `plainOption` holds its answers.
       'loweredOption',
       'plainOption',
-      // The key of a term says what a keyed field of `rec.make` stores.
-      'fieldHold',
-      // The record of folds: `nodeTree` asks it, and this page holds that module's constructors.
-      'foldMade',
       // 2026-12-21, ffac1de89: `made` keeps its record by the functions captured at load.
       'platform',
-      'absent',
       'nodeKey',
       'nodeOps',
       'nodeTree',
       'path',
       'pathRoot',
       'pathStore',
-      'plain',
     ],
     // 18,336 / 26,779 on 2026-12-07, plus 2%: expr3 `nodeKey`/`path` (`76a8ee9bb`).
     // 18,907 in Rolldown on 2026-12-07, plus 2%: #746 (`545082423`) and W12 item 21 (`51b7d208b`); the refusal of a fold outside the kernel runs in every evaluating page.

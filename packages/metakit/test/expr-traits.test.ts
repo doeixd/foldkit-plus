@@ -136,10 +136,24 @@ describe('Expr and Path Equal / Hash / Inspectable traits', () => {
     expect(path[Equal.symbol]($.a)).toBe(false)
   })
 
+  it('checks a borrowed path method’s receiver before reading its node', () => {
+    const path = Path.make(['x'])
+    const other = wrap(path.node)
+    const receiver = {
+      get node() {
+        throw new Error('read a forged receiver')
+      },
+    }
+    expect(() => Reflect.apply(path[Hash.symbol], receiver, [])).toThrow(/a path this copy/)
+    expect(() => Reflect.apply(path[Equal.symbol], receiver, [other])).toThrow(/a path this copy/)
+  })
+
   it('keeps the escaped fold-element guard when hashing or comparing an escaped path', () => {
     const $ = Path.from(Sample)
     let leaked: Expr.Expr<never, unknown> | undefined
     Arr.every($.xs, each => {
+      // Warm the node key. Effect's Hash.hash has its own cache that skips the method on a hit.
+      each[Hash.symbol]()
       leaked = each
       return Num.gt(each, 0)
     })

@@ -342,6 +342,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'A private null-prototype dictionary indexes the same slot records by symbol. Their identity, lifetime and relation membership are unchanged.',
       },
+      {
+        version: '20',
+        hash: 'e85be18cc080865d3ca67d9bc1afd52caa5f572bbb5d33a811fb907978fb36fc',
+        unchanged:
+          'Path traits share the root key cache and path arm. The hold plan reads Option targets from the same non-null union members. No key, stored form or wire format changes.',
+      },
     ],
   },
   {

@@ -180,8 +180,8 @@ export default [
   edit(
     'Node.key writes a bound read by its binder, not its distance',
     'nodeKey.ts',
-    '      return index === -1',
-    '      return true',
+    'return index === -1',
+    'return true',
   ),
   edit(
     'a body may hold an opaque term',

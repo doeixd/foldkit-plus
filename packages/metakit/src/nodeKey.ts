@@ -5,10 +5,11 @@ import { Absent } from './absent.js'
 import { readFieldHold } from './fieldHold.js'
 import { isForeign, type AnyOp } from './nodeOps.js'
 import { foreignName } from './foreignNames.js'
+import { facts } from './platform.js'
 import { isPlainObject } from './plain.js'
-import { $match, ownNode, RowsOver, type Binder, type Node } from './nodeTree.js'
+import { $match, ownNode, RowsOver, type Binder, type Node, type PathNode } from './nodeTree.js'
 
-const identities = new WeakMap<object, number>() // state: numbers an object for the keys of this copy only, weakly held; a key that names one is a value of one process and is never stored, and two copies number apart and never compare keys
+const identities = /* @__PURE__ */ facts<object, number>() // state: numbers an object for the keys of this copy only, weakly held; a key that names one is a value of one process and is never stored, and two copies number apart and never compare keys
 let nextIdentity = 0 // state: the next number of `identities`; nothing a caller writes or names, and a number is read only through a key of the copy that gave it
 
 /** The number this process gives `value`: the same for one object, another for every other. */
@@ -70,10 +71,25 @@ const opKey = (op: AnyOp): string => (isForeign(op) ? foreignName(op) : op.id)
  * one key wherever they sit; a read whose binder is outside `node` is
  * `^#id`, a value of this process, as an opaque node's key is.
  */
-export const key = (node: Node): string => {
+export const key = (node: Node): string => rootKey(node, keyWithin)
+
+const pathKeyWithin = ({ segments, bound }: PathNode, scope: ReadonlyArray<Binder>): string => {
+  const read = JSON.stringify(segments)
+  if (bound === undefined) return `$${read}`
+  const index = scope.lastIndexOf(bound)
+  return index === -1 ? `^#${identityOf(bound)}${read}` : `^${scope.length - 1 - index}${read}`
+}
+
+/** A path keeps only its own arm of the key reader, even when compared to a wrapped path. */
+export const pathKey = (node: PathNode): string => rootKey(node, pathKeyWithin)
+
+const rootKey = <N extends Node>(
+  node: N,
+  within: (node: N, scope: ReadonlyArray<Binder>) => string,
+): string => {
   let known = keys.get(node)
   if (known === undefined) {
-    known = keyWithin(node, [])
+    known = within(node, [])
     keys.set(node, known)
   }
   return known
@@ -81,7 +97,7 @@ export const key = (node: Node): string => {
 
 // A node is never changed once built, so its key is read once: the checkers ask it of the same
 // large terms in every round of a propagation.
-const keys = new WeakMap<Node, string>() // state: each node's key, weakly held; a node is immutable, so a stored key is the one a fresh read would give
+const keys = /* @__PURE__ */ facts<Node, string>() // state: each node's key, weakly held; a node is immutable, so a stored key is the one a fresh read would give
 
 /** The key of the rows `relation` reaches from the value `of` names. By identity, as an `Opaque` node's function is: two relations of one name are two terms. */
 export const relatedKey = (of: string, relation: RelationRef): string =>
@@ -92,12 +108,7 @@ export const keyWithin = (node: Node, scope: ReadonlyArray<Binder>): string => {
   const at = (current: Node): string => keyWithin(current, scope)
   return $match(ownNode(node), {
     Lit: ({ value }) => litKey(value),
-    Path: ({ segments, bound }) => {
-      const read = JSON.stringify(segments)
-      if (bound === undefined) return `$${read}`
-      const index = scope.lastIndexOf(bound)
-      return index === -1 ? `^#${identityOf(bound)}${read}` : `^${scope.length - 1 - index}${read}`
-    },
+    Path: path => pathKeyWithin(path, scope),
     Call: ({ op, args }) => `${opKey(op)}(${args.map(at).join(',')})`,
     If: ({ cond, then, otherwise }) => `if(${at(cond)},${at(then)},${at(otherwise)})`,
     Match: ({ on, cases, otherwise }) =>

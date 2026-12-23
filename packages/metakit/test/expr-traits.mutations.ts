@@ -6,6 +6,24 @@ const tests = ['packages/metakit/test/expr-traits.test.ts']
 
 export default [
   {
+    name: 'hashing a borrowed path method reads an unverified receiver',
+    edits: [
+      { file: '../src/path.ts', find: 'pathKey(pathNode(this))', replace: 'pathKey(this.node)' },
+    ],
+    tests,
+  },
+  {
+    name: 'path equality reads an unverified receiver',
+    edits: [
+      {
+        file: '../src/path.ts',
+        find: 'const left = pathNode(this)',
+        replace: 'const left = this.node',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'exprProto Equal drops Node.key comparison',
     edits: [
       {
@@ -55,8 +73,8 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: 'isExpr(that) && Node.key(this.node) === Node.key(that.node)',
-        replace: 'isExpr(that)',
+        find: 'pathKey(left) === pathKey(right)',
+        replace: 'true',
       },
     ],
     tests,
@@ -66,7 +84,7 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: '    return isExpr(that) && Node.key(this.node) === Node.key(that.node)',
+        find: '    if (!isExpr(that)) return false',
         replace: '    return true',
       },
     ],
@@ -77,9 +95,8 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: '  [Hash.symbol](this: { readonly node: Node.Node }): number {\n    return Hash.string(Node.key(this.node))\n  },',
-        replace:
-          '  [Hash.symbol](this: { readonly node: Node.Node }): number {\n    return Hash.random(this)\n  },',
+        find: '  [Hash.symbol](this: AnyPath): number {\n    return Hash.string(pathKey(pathNode(this)))\n  },',
+        replace: '  [Hash.symbol](this: AnyPath): number {\n    return Hash.random(this)\n  },',
       },
     ],
     tests,
