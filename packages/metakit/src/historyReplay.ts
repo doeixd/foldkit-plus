@@ -240,6 +240,10 @@ const deepFreezeClone = (
       return restored
     }
   }
+  // Its keys are not all that an object of another kind holds: it stays itself, and is compared as one.
+  const proto: unknown = Object.getPrototypeOf(value)
+  const declared = cur !== undefined && SchemaAST.isObjects(cur)
+  if (!declared && proto !== Object.prototype && proto !== null) return value
   const out: Record<string, unknown> = {}
   seen.set(value, out)
   const rec = value as Readonly<Record<string, unknown>>

@@ -175,14 +175,20 @@ interface MutantKillerDefinition extends Data.TaggedEnum.WithGenerics<1> {
 
 export const MutantKiller = /* @__PURE__ */ Data.taggedEnum<MutantKillerDefinition>()
 
-/** Closed four-way classification of one mutant. */
+/** Closed classification of one mutant. */
 export type MutantStatus<M extends History.AnyMachine = History.AnyMachine> = Data.TaggedEnum<{
   Killed: { readonly killer: MutantKiller<M> }
   /** Only when the equivalence prover returned an unconditional `Verdict.True` (Rule 24). */
   Equivalent: { readonly proof: Verdict.Verdict<Readonly<Record<string, unknown>>> }
   /** Rejected at definition/assembly time. */
   Invalid: { readonly reason: string }
-  /** Neither killed, invalid, nor proved equivalent. */
+  /** No history killed it, and one stopped at an answer that cannot be compared: neither killed nor survived. */
+  Incomparable: {
+    readonly index: number
+    readonly label: Option.Option<string>
+    readonly entry: number
+  }
+  /** Neither killed, invalid, incomparable, nor proved equivalent. */
   Survived: {
     /** Replayed distinguishing input if the equivalence prover refuted equivalence (live in-memory value; do not serialize raw). */
     readonly distinguishingWitness: Option.Option<Readonly<Record<string, unknown>>>
@@ -214,6 +220,7 @@ export interface MutantKindCounts {
   readonly killed: number
   readonly equivalent: number
   readonly invalid: number
+  readonly incomparable: number
   readonly survived: number
 }
 
@@ -223,6 +230,7 @@ export interface MutantSummary {
   readonly killed: number
   readonly equivalent: number
   readonly invalid: number
+  readonly incomparable: number
   readonly survived: number
   readonly truncated: boolean
   readonly skippedByCap: number
@@ -307,8 +315,14 @@ export const makeMutantId = (location: MutantLocation, kind: MutantKind, index: 
 /** Initialize an empty per-kind counter record covering all 16 `MutantKind`s. */
 export const emptyByKind = (): Record<
   MutantKind,
-  { killed: number; equivalent: number; invalid: number; survived: number }
+  { killed: number; equivalent: number; invalid: number; incomparable: number; survived: number }
 > =>
   Object.fromEntries(
-    MUTANT_KINDS.map(kind => [kind, { killed: 0, equivalent: 0, invalid: 0, survived: 0 }]),
-  ) as Record<MutantKind, { killed: number; equivalent: number; invalid: number; survived: number }>
+    MUTANT_KINDS.map(kind => [
+      kind,
+      { killed: 0, equivalent: 0, invalid: 0, incomparable: 0, survived: 0 },
+    ]),
+  ) as Record<
+    MutantKind,
+    { killed: number; equivalent: number; invalid: number; incomparable: number; survived: number }
+  >

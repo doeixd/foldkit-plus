@@ -13,7 +13,6 @@ import {
   RunFailed,
   type AnyMachine,
   type DecodeOptions,
-  type Difference,
   type HistoryDecodeError,
   type Outcome,
   type Runner,
@@ -21,6 +20,7 @@ import {
   type TagOf,
   type VerifyBudget,
 } from './historyTypes.js'
+import type { Difference } from './historyVerdict.js'
 import { equalWhyWire } from './historyWire.js'
 import { chosen } from './journalChoose.js'
 import { restore } from './journalCodec.js'

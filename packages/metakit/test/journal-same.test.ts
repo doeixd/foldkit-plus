@@ -94,6 +94,15 @@ const hidden: Readonly<Record<string, () => unknown>> = {
   'a secret': () => Redacted.make('SENTINEL'),
   bytes: () => new Uint8Array([1]),
   'a pattern': () => /a/,
+  'an array buffer': () => new ArrayBuffer(1),
+  'a function': () => () => 1,
+  'an object of a class of no Schema': () =>
+    new (class Kept {
+      readonly #held = 1
+      get held() {
+        return this.#held
+      }
+    })(),
   'a getter': () =>
     Object.defineProperty({}, 'x', { get: () => 1, enumerable: true, configurable: true }),
 }

@@ -377,6 +377,11 @@ export const checkMachineMutants = <M extends History.AnyMachine, R = never>(
           failedSet.add(i)
           warnings.push(`history #${i} differed on original at entry ${String(entry)}`)
         },
+        Incomparable: ({ entry }) => {
+          warnings.push(
+            `history #${i} answered a value that cannot be compared on original at entry ${entry}`,
+          )
+        },
         Failed: ({ entry, reason }) => {
           failedIndices.push(i)
           failedSet.add(i)
@@ -413,15 +418,23 @@ export const checkMachineMutants = <M extends History.AnyMachine, R = never>(
         continue
       }
       let status: Option.Option<MutantStatus<M>> = Option.none()
+      let incomparable: Option.Option<MutantStatus<M>> = Option.none()
       for (let i = 0; i < normalized.length; i++) {
         if (failedSet.has(i)) continue
         const item = normalized[i]!
         const ver = yield* History.verify(m.definition, item.history, runner, options)
+        if (ver.run._tag === 'Incomparable') {
+          const { entry } = ver.run
+          incomparable = Option.orElse(incomparable, () =>
+            Option.some(MutantStatus.Incomparable<M>({ index: i, label: item.label, entry })),
+          )
+        }
         const killedEntry: Option.Option<'start' | number> = Match.valueTags(ver.run, {
           Differs: ({ entry }) => Option.some(entry),
           Failed: ({ entry }) => Option.some(entry),
           Agreed: () => Option.none(),
           Partial: () => Option.none(),
+          Incomparable: () => Option.none(),
           Exceeded: () => Option.none(),
           Unsupported: () => Option.none(),
           Missing: () => Option.none(),
@@ -466,7 +479,14 @@ export const checkMachineMutants = <M extends History.AnyMachine, R = never>(
         kind: m.kind,
         location: m.location,
         description: m.description,
-        status: Option.getOrElse(status, () => survivedPlain<M>()),
+        status: Option.getOrElse(
+          // What a proof says of it stands; that nothing killed it does not where a history stopped short.
+          Option.filter(status, ({ _tag }) => _tag !== 'Survived').pipe(
+            Option.orElse(() => incomparable),
+            Option.orElse(() => status),
+          ),
+          () => survivedPlain<M>(),
+        ),
         mutant: Option.some(m),
       })
     }

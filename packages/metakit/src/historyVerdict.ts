@@ -1,0 +1,113 @@
+/** What `History.verify` answers: the identity, the run, and each place the two differ. */
+import type { Option } from 'effect'
+import type { Digest } from './hash.js'
+import type { RunFailed, Verified } from './historyTypes.js'
+import type { WhyPattern, WhyWire } from './historyWire.js'
+
+/** Outcome counts recorded during `verify`. */
+export interface Reached {
+  readonly admitted: number
+  readonly refused: Readonly<Record<string, number>>
+}
+
+/** Skipped entry counts during `verify`. */
+export interface Skipped {
+  readonly rejected: number
+  readonly redacted: number
+  readonly tainted: number
+}
+
+/** One differing field reported by `verify`. */
+export type Difference =
+  | {
+      readonly _tag: 'OutcomeKind'
+      readonly expected: 'Admitted' | 'Refused'
+      readonly actual: 'Admitted' | 'Refused'
+    }
+  | { readonly _tag: 'State'; readonly place: ReadonlyArray<string> }
+  | { readonly _tag: 'Emitted'; readonly index: number }
+  | { readonly _tag: 'Refusal'; readonly expected: WhyWire | WhyPattern; readonly actual: WhyWire }
+  | { readonly _tag: 'Predicate'; readonly index: number }
+  | { readonly _tag: 'Invariant'; readonly index: number }
+  | { readonly _tag: 'WitnessClaim'; readonly claim: string }
+
+/** Identity comparison between a history's pins and the running machine. */
+export type VerificationIdentity =
+  | { readonly _tag: 'Pinned' }
+  | {
+      readonly _tag: 'Drifted'
+      readonly state: Option.Option<{
+        readonly pinned: Digest<'schema'>
+        readonly running: Digest<'schema'>
+      }>
+      readonly arms: ReadonlyArray<{
+        readonly tag: string
+        readonly pinned: Option.Option<Digest<'transition'>>
+        readonly running: Option.Option<Digest<'transition'>>
+      }>
+      readonly foreign: ReadonlyArray<{
+        readonly id: string
+        readonly pinned: Option.Option<string>
+        readonly running: Option.Option<string>
+      }>
+    }
+  | { readonly _tag: 'Unhashable'; readonly arms: ReadonlyArray<string> }
+  | { readonly _tag: 'Unpinned' }
+
+/** Execution result of `verify`. */
+export type VerificationRun =
+  | {
+      readonly _tag: 'Agreed'
+      readonly fidelity: 'full' | 'state-only'
+      readonly compared: number
+      readonly reached: Reached
+    }
+  | {
+      readonly _tag: 'Partial'
+      readonly fidelity: 'full' | 'state-only'
+      readonly compared: number
+      readonly skipped: Skipped
+      readonly reached: Reached
+    }
+  | {
+      readonly _tag: 'Differs'
+      readonly entry: 'start' | number
+      readonly fields: ReadonlyArray<Difference>
+    }
+  /**
+   * The step answered a value of a kind no comparison can look into (bytes, a
+   * pattern, an object of a caller's own), so nothing is said of whether it is
+   * the one the history holds. The unaltered history answers the same. Give
+   * the step's operation a result of a kind a history can hold.
+   */
+  | {
+      readonly _tag: 'Incomparable'
+      readonly entry: number
+      readonly fields: ReadonlyArray<Extract<Difference, { readonly _tag: 'State' | 'Emitted' }>>
+    }
+  | {
+      readonly _tag: 'Unsupported'
+      readonly refusal: { readonly kind: string; readonly id: string }
+    }
+  | {
+      readonly _tag: 'Missing'
+      readonly arm: string
+      readonly hash: Option.Option<Digest<'transition'>>
+    }
+  | {
+      readonly _tag: 'Exceeded'
+      readonly budget: 'steps' | 'evaluations'
+      readonly entry: number
+      /** The limit that ran out. */
+      readonly limit: number
+      /** True when the caller gave no budget and `DEFAULT_BUDGET` was used. */
+      readonly defaulted: boolean
+    }
+  | { readonly _tag: 'Failed'; readonly entry: number; readonly reason: RunFailed['reason'] }
+
+/** Result of `History.verify`. */
+export interface Verification<M> {
+  readonly identity: VerificationIdentity
+  readonly run: VerificationRun
+  readonly verified: Option.Option<Verified<M>>
+}

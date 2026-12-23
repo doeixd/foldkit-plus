@@ -8,7 +8,6 @@ import type { Transition } from './transitionShape.js'
 import { resolveBudget } from './historyBudget.js'
 import { hashAny } from './historyEncode.js'
 import { findRedactedPlacesInStart } from './historyFlow.js'
-import { buildHistoryValueCodec } from './historyRedact.js'
 import { resolveRequiredForeign } from './historyRecord.js'
 import { containsMutableBuiltin } from './historySnapshot.js'
 import type { AuthoredFor } from './historySignature.js'
@@ -17,24 +16,26 @@ import {
   Foreign,
   type AnyMachine,
   type Decoded,
-  type Difference,
   type History,
   type Outcome,
   type Pins,
   type RawCommand,
-  type Reached,
   type RejectedOutcome,
   type Runner,
   type SentCommand,
   type StateOf,
   type StatePredicate,
   type TagOf,
-  type Verification,
-  type VerificationIdentity,
-  type VerificationRun,
   type VerifyBudget,
   type WitnessClaim,
 } from './historyTypes.js'
+import type {
+  Difference,
+  Reached,
+  Verification,
+  VerificationIdentity,
+  VerificationRun,
+} from './historyVerdict.js'
 import { equalWhyWire, matchesWhyPattern, stopWhyWire, type WhyWire } from './historyWire.js'
 import { snapshotHistory, startedHistory } from './historyReplay.js'
 import {
@@ -44,13 +45,13 @@ import {
   clearTaintForWrites,
   commandHasRedacted,
   compareEmitted,
-  encodeForCompare,
-  findDiffPlaces,
+  compareStates,
+  judgedOf,
+  type Judged,
   nodeReadsPostTainted,
   nodeReadsTainted,
   passed,
   pathKey,
-  sameInMemoryRedacted,
   writeTargetPaths,
 } from './historyWitness.js'
 
@@ -85,8 +86,8 @@ export const verify = <M extends AnyMachine, R = never>(
       return notRun(emptyDrifted, { _tag: 'Failed', entry: 0, reason: 'invalid-answer' })
     }
     currentState = h.start
-    const someDiff = (...d: ReadonlyArray<Difference>): Option.Option<ReadonlyArray<Difference>> =>
-      Option.some(d)
+    const someDiff = (...fields: ReadonlyArray<Difference>): Option.Option<Judged> =>
+      Option.some({ _tag: 'Differs', fields })
 
     const noInvariants: ReadonlyArray<StatePredicate<M>> = []
     const noClaim = Option.none<WitnessClaim<M>>()
@@ -149,8 +150,6 @@ export const verify = <M extends AnyMachine, R = never>(
     }
     const prepared = preparedRes.success
 
-    const stateCodecRes = buildHistoryValueCodec(machine.stateSchema, 'state')
-    const stateCodec = Result.isSuccess(stateCodecRes) ? stateCodecRes.success : undefined
     const stateAst = machine.stateSchema.ast
 
     let compared = 0
@@ -343,9 +342,7 @@ export const verify = <M extends AnyMachine, R = never>(
         },
       })
 
-      const compareExact = (
-        expectedOutcome: Outcome<M>,
-      ): Option.Option<ReadonlyArray<Difference>> =>
+      const compareExact = (expectedOutcome: Outcome<M>): Option.Option<Judged> =>
         Match.valueTags(expectedOutcome, {
           Admitted: exp =>
             Match.valueTags(normalizedAnswer, {
@@ -360,16 +357,13 @@ export const verify = <M extends AnyMachine, R = never>(
                 } catch {
                   return someDiff({ _tag: 'State', place: [] })
                 }
-                const expWire = encodeForCompare(stateCodec, expectedNext)
-                const actWire = encodeForCompare(stateCodec, act.next)
-                if (expWire !== actWire || !sameInMemoryRedacted(expectedNext, act.next)) {
-                  const places = findDiffPlaces(expectedNext, act.next, stateAst)
-                  return Option.some(places.map(place => ({ _tag: 'State' as const, place })))
-                }
-                if (runner.fidelity === 'full') {
-                  const emitDiff = compareEmitted(exp.emitted, act.emitted)
-                  if (Option.isSome(emitDiff)) return emitDiff
-                }
+                const judged = judgedOf(
+                  compareStates(expectedNext, act.next, stateAst),
+                  runner.fidelity === 'full'
+                    ? compareEmitted(exp.emitted, act.emitted)
+                    : Option.none(),
+                )
+                if (Option.isSome(judged)) return judged
                 clearTaintForWrites(tainted, exp.writes)
                 currentState = act.next
                 return Option.none()
@@ -435,7 +429,7 @@ export const verify = <M extends AnyMachine, R = never>(
                 if (Option.isSome(emitDiff)) return emitDiff
               }
               currentState = normalizedAnswer.next
-              return Option.none<ReadonlyArray<Difference>>()
+              return Option.none<Judged>()
             }),
           Refused: ({ pattern }) => {
             if (normalizedAnswer._tag !== 'Refused') {
@@ -448,13 +442,13 @@ export const verify = <M extends AnyMachine, R = never>(
                 someDiff({ _tag: 'Refusal', expected: pattern, actual: normalizedAnswer.why }),
               )
             }
-            return Effect.succeed(Option.none<ReadonlyArray<Difference>>())
+            return Effect.succeed(Option.none<Judged>())
           },
         }).pipe(Effect.result)
 
         if (Result.isFailure(diff)) return yield* finishRun(diff.failure)
         if (Option.isSome(diff.success)) {
-          return yield* finishRun({ _tag: 'Differs', entry: i, fields: diff.success.value })
+          return yield* finishRun({ ...diff.success.value, entry: i })
         }
 
         if (normalizedAnswer._tag === 'Admitted') {
@@ -464,7 +458,7 @@ export const verify = <M extends AnyMachine, R = never>(
       } else {
         const diff = compareExact(entry.outcome as Outcome<M>)
         if (Option.isSome(diff)) {
-          return yield* finishRun({ _tag: 'Differs', entry: i, fields: diff.value })
+          return yield* finishRun({ ...diff.value, entry: i })
         }
       }
 

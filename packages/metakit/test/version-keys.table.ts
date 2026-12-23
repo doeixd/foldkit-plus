@@ -933,6 +933,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '+prove@11 1',
         hash: '62069e968b4792bd88713fedc845fdf6a7e6e678f8d35828b51a412d98ecf0b3',
       },
+      {
+        version: '+prove@11 1',
+        hash: '7e571b6d254ef7664dcf6bfdfbc8aafb12b38a5287b334126d3a107362248b51',
+        unchanged:
+          'a step answer is compared by looking into it, never by a text; no lowering, printed text or hash changes',
+      },
     ],
   },
   {
@@ -2628,6 +2634,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '2a27601b54de9273e4b3bf47e25b92c9bb3fcf3e94ed9260ede9c772c2f6883e',
         unchanged:
           'what a journal gives out is read back first, and a step whose recorded command says otherwise than the decoded one is skipped: every text that was written is written and read as it was, and one that is refused now was refused when it was read',
+      },
+      {
+        version: 'metakit-history@1 metakit/history@1 1',
+        hash: 'c2ba56412c9a2d7a863f88e874ecee36daa475de92942cdad902618ed7e898ba',
+        unchanged:
+          'a step answer is compared by looking into it, never by a text; no lowering, printed text or hash changes',
       },
     ],
   },

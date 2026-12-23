@@ -1098,7 +1098,7 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     expect(Option.isNone(verProto.verified)).toBe(true)
   })
 
-  it('Pass4-M1: sameInMemoryRedacted catches mismatched Redacted inside Map and HeldList', () => {
+  it('Pass4-M1: verify catches mismatched Redacted inside Map and HeldList', () => {
     // 1. ReadonlyMap(String, Option(Redacted(String)))
     const MapState = Schema.Struct({
       bag: Schema.ReadonlyMap(Schema.String, Schema.Option(Schema.Redacted(Schema.String))),

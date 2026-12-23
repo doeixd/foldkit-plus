@@ -10,16 +10,8 @@ export default [
     edits: [
       {
         file: '../src/historyWitness.ts',
-        find: `  for (let i = 0; i < expected.length; i++) {
-    if (encodeForCompare(undefined, expected[i]) !== encodeForCompare(undefined, actual[i])) {
-      return Option.some([{ _tag: 'Emitted', index: i }])
-    }
-  }`,
-        replace: `  for (let i = 0; i < expected.length; i++) {
-    if (false) {
-      return Option.some([{ _tag: 'Emitted', index: i }])
-    }
-  }`,
+        find: `Option.map(answerUnlike(expected[index], actual[index]), _tag => ({`,
+        replace: `Option.map(Option.none<Unlike>(), _tag => ({`,
       },
     ],
     tests,

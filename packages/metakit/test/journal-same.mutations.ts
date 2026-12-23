@@ -14,13 +14,21 @@ export default [
     'if (others.length !== keys.length) {',
     'if (false) {',
   ),
-  each('sets of any order are one', 'return lists(setItems(a), setItems(b), depth) ??', 'return'),
-  each('maps are not read', 'return entries(a, b, depth) ??', 'return'),
-  each('any two keyed lists are one', 'return lists(left.rows(a), right.rows(b), depth)', 'return'),
+  each(
+    'sets of any order are one',
+    'return lists(setItems(a), setItems(b), depth, reading) ??',
+    'return',
+  ),
+  each('maps are not read', 'return entries(a, b, depth, reading) ??', 'return'),
+  each(
+    'any two keyed lists are one',
+    'return lists(left.rows(a), right.rows(b), depth, reading)',
+    'return',
+  ),
   each(
     'a field added to a built-in is not seen',
-    'setItems(b), depth) ?? properties(a, b, depth)',
-    'setItems(b), depth)',
+    'setItems(b), depth, reading) ?? properties(a, b, depth, reading)',
+    'setItems(b), depth, reading)',
   ),
   each(
     'a hidden key is one that is listed',
@@ -29,13 +37,13 @@ export default [
   ),
   each(
     'a field added to an Option is not seen',
-    'return found ?? properties(a, b, depth)',
+    'return found ?? properties(a, b, depth, reading)',
     'return found',
   ),
-  each('any two Options are one', 'return found ?? properties(a, b, depth)', 'return'),
+  each('any two Options are one', 'return found ?? properties(a, b, depth, reading)', 'return'),
   each(
     'any two dates are one',
-    'return same(time, dateTime(b)) ? properties(a, b, depth) : HERE',
+    'return same(time, dateTime(b)) ? properties(a, b, depth, reading) : HERE',
     'return',
   ),
   each(
@@ -45,7 +53,7 @@ export default [
   ),
   each(
     'a decimal is one with a field of its own',
-    '? properties(a, b, depth, DECIMAL)',
+    '? properties(a, b, depth, reading, DECIMAL)',
     '? void DECIMAL',
   ),
   each(
@@ -55,15 +63,16 @@ export default [
   ),
   each('any two URLs are one', 'b instanceof URL && a.href === b.href', 'b instanceof URL'),
   each(
-    'a secret is the same as itself',
-    'if (isEffectRedacted(a) || ArrayBuffer.isView(a) || regExpText(a) !== undefined) return HERE',
-    'void regExpText',
+    'a value of any kind is read as a record',
+    'if (!shown(a, proto)) return unread(reading)',
+    'void shown',
   ),
   each(
     'a cycle is followed',
-    'if (depth >= MAX_DEPTH) return HERE',
+    "if (depth >= MAX_DEPTH) throw new Error('too deep to compare')",
     'if (depth >= MAX_DEPTH) return',
   ),
+  each('a journal compares two secrets', "reading.secrets === 'apart' || ", ''),
   ...[
     ['two recorded values that differ are one', 'if (left === right) return []', 'return []'],
     [

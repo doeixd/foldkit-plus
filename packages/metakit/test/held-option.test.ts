@@ -16,7 +16,7 @@ import * as Machine from '@doeixd/metakit/machine'
 import { heldOption } from '../src/heldOption.js'
 import * as History from '../src/history.js'
 import { snapshotCoreExpr, snapshotPayloadOnce } from '../src/historyBudget.js'
-import { sameInMemoryRedacted } from '../src/historyWitness.js'
+import { answerUnlike } from '../src/historyWitness.js'
 import { readHeld } from '../src/nodeText.js'
 import { canonicalStateKey } from '../src/temporalExploreTypes.js'
 import { CandidateFact, synthesizeCandidates } from '../src/temporalDiagnoseFacts.js'
@@ -65,8 +65,8 @@ describe.each(readApart)('%s', (_, stored, read) => {
   })
 
   it('is one value with itself inside an Option, and another than none', () => {
-    expect(sameInMemoryRedacted(Option.some(stored), Option.some(stored))).toBe(true)
-    expect(sameInMemoryRedacted(Option.some(stored), Option.none())).toBe(false)
+    expect(answerUnlike(Option.some(stored), Option.some(stored))).toEqual(Option.none())
+    expect(Option.isSome(answerUnlike(Option.some(stored), Option.none()))).toBe(true)
   })
 })
 
@@ -78,7 +78,7 @@ it('refuses a set in a recorded literal, alone and inside an Option', () => {
 
 it('keeps an Option holding null apart from none', () => {
   for (const [, copy] of copiers) expect(copy(Option.some(null))).toStrictEqual(Option.some(null))
-  expect(sameInMemoryRedacted(Option.some(null), Option.none())).toBe(false)
+  expect(Option.isSome(answerUnlike(Option.some(null), Option.none()))).toBe(true)
 })
 
 describe('Temporal.diagnose', () => {

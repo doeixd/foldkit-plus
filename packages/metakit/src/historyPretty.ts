@@ -10,14 +10,13 @@ import { buildHistoryValueCodec } from './historyRedact.js'
 import { astAtWritePath } from './historyFlow.js'
 import { childElementAst, childFieldAst } from './historyEscape.js'
 import { getMachineCodecs } from './historySchema.js'
+import type { AnyMachine, ExactEntry } from './historyTypes.js'
 import type {
-  AnyMachine,
   Difference,
-  ExactEntry,
   Verification,
   VerificationIdentity,
   VerificationRun,
-} from './historyTypes.js'
+} from './historyVerdict.js'
 import type { SegmentWire, WhyPattern, WhyWire } from './historyWire.js'
 import { passed } from './historyWitness.js'
 import { ObservedWrite } from './transitionObserveSchema.js'
@@ -238,6 +237,17 @@ const runLinesOf = (run: VerificationRun, values: ValuePrinter): ReadonlyArray<s
       `  ${stepName(entry)} differs.`,
       '',
       ...fields.flatMap(field => differenceLines(field, values)),
+    ],
+    Incomparable: ({ entry, fields }) => [
+      `  Incomparable: ${stepName(entry)} answered a value that cannot be looked into.`,
+      '',
+      ...fields.map(field =>
+        Match.valueTags(field, {
+          State: ({ place }) =>
+            `${pad('state')}cannot be compared at ${place.join('.') || 'the root'}`,
+          Emitted: ({ index }) => `${pad('emitted')}record (${index + 1}) cannot be compared`,
+        }),
+      ),
     ],
     Unsupported: ({ refusal }) => [
       `  Unsupported: the runner cannot run it (${refusal.kind}: ${refusal.id}).`,

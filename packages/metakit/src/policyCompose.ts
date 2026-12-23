@@ -22,29 +22,10 @@ import {
   type RuleEnv,
   type RuleOf,
 } from './policyMake.js'
+import { sameData } from './sameData.js'
 
 const EXPR_ANNOTATION_KEY = 'metakit/expr'
 const SET_ANNOTATION_KEY = 'metakit/set'
-
-const isPlain = (value: unknown): value is Readonly<Record<string, unknown>> => {
-  if (value === null || typeof value !== 'object') return false
-  const proto: unknown = Object.getPrototypeOf(value)
-  return proto === Object.prototype || proto === null
-}
-
-const sameValue = (a: unknown, b: unknown): boolean => {
-  if (Object.is(a, b)) return true
-  if (Array.isArray(a) && Array.isArray(b)) {
-    return a.length === b.length && a.every((v, i) => sameValue(v, b[i]))
-  }
-  if (isPlain(a) && isPlain(b)) {
-    const ka = Object.keys(a)
-    const kb = Object.keys(b)
-    if (ka.length !== kb.length) return false
-    return ka.every(k => Object.hasOwn(b, k) && sameValue(a[k], b[k]))
-  }
-  return false
-}
 
 const ann = (annotations: Schema.Annotations.Annotations | undefined, key: string): unknown =>
   (annotations as Readonly<Record<string, unknown>> | undefined)?.[key]
@@ -63,7 +44,7 @@ const sameChecks = (
     if (ca === cb) continue
     if (ca._tag !== cb._tag) return false
     if (
-      !sameValue(
+      !sameData(
         ann(ca.annotations, DOMAIN_ANNOTATION_KEY),
         ann(cb.annotations, DOMAIN_ANNOTATION_KEY),
       )
@@ -84,7 +65,7 @@ const sameChecks = (
     const repA = ca.annotations?.representation
     const repB = cb.annotations?.representation
     if (repA === undefined || repB === undefined) return false
-    if (repA.id !== repB.id || !sameValue(repA.payload, repB.payload)) return false
+    if (repA.id !== repB.id || !sameData(repA.payload, repB.payload)) return false
     const schemasA = repA.schemas ?? []
     const schemasB = repB.schemas ?? []
     if (schemasA.length !== schemasB.length) return false
@@ -120,7 +101,7 @@ const sameAst = (
   if (a._tag !== b._tag) return false
   if (SchemaAST.isOptional(a) !== SchemaAST.isOptional(b)) return false
   if (
-    !sameValue(ann(a.annotations, DOMAIN_ANNOTATION_KEY), ann(b.annotations, DOMAIN_ANNOTATION_KEY))
+    !sameData(ann(a.annotations, DOMAIN_ANNOTATION_KEY), ann(b.annotations, DOMAIN_ANNOTATION_KEY))
   ) {
     return false
   }
@@ -196,10 +177,10 @@ const sameAst = (
     const tcB = ann(b.annotations, 'typeConstructor')
     if (repA !== undefined || repB !== undefined) {
       if (repA === undefined || repB === undefined) return false
-      return sameValue(repA, repB) && sameValue(tcA, tcB)
+      return sameData(repA, repB) && sameData(tcA, tcB)
     }
     if (tcA !== undefined || tcB !== undefined) {
-      return tcA !== undefined && tcB !== undefined && sameValue(tcA, tcB)
+      return tcA !== undefined && tcB !== undefined && sameData(tcA, tcB)
     }
     return false
   }

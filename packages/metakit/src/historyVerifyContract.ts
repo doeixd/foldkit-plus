@@ -10,7 +10,8 @@ import type { TransitionContract } from './transitionContract.js'
 import type { Transition } from './transitionShape.js'
 import { runner as referenceRunner } from './historyRunner.js'
 import type { AuthoredFor, ContractHistory } from './historySignature.js'
-import type { Runner, Verification, VerifyBudget } from './historyTypes.js'
+import type { Runner, VerifyBudget } from './historyTypes.js'
+import type { Verification } from './historyVerdict.js'
 import { verify } from './historyVerify.js'
 
 /**

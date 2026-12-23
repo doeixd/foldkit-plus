@@ -13,7 +13,8 @@ import type {
   SyncMatcherResult as SyncExpectationResult,
 } from 'vitest'
 import { pretty as historyPretty } from './historyPretty.js'
-import type { AnyMachine, Verification } from './historyTypes.js'
+import type { AnyMachine } from './historyTypes.js'
+import type { Verification } from './historyVerdict.js'
 import { passed } from './historyWitness.js'
 import type { MachineProofReport, Proof } from './prove.js'
 import { pretty as provePretty } from './provePretty.js'

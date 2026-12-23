@@ -1,6 +1,6 @@
 /** What `Journal.verify` reports of a log, and whether a report is a pass. */
 import type { Option } from 'effect'
-import type { Skipped, VerificationRun } from './historyTypes.js'
+import type { Skipped, VerificationRun } from './historyVerdict.js'
 import type { SegmentIdentity } from './journalChoose.js'
 import type {
   BoundaryFailure,

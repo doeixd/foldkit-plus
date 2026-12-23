@@ -567,23 +567,24 @@ export default [
     tests,
   },
   {
-    name: 'Pass4-M1: sameInMemoryRedacted skips Map comparison',
+    name: 'Pass4-M1: a verified state passes over a Map',
     edits: [
       {
-        file: '../src/historyWitness.ts',
-        find: `  if (a instanceof Map && b instanceof Map) {`,
-        replace: `  if (false && a instanceof Map && b instanceof Map) {`,
+        file: '../src/journalSame.ts',
+        find: `  if (proto === mapProto) return`,
+        replace: `  if (proto === mapProto) return undefined
+  if (proto === mapProto) return`,
       },
     ],
     tests,
   },
   {
-    name: 'Pass4-M1: sameInMemoryRedacted skips HeldList comparison',
+    name: 'Pass4-M1: a verified state passes over a keyed list',
     edits: [
       {
-        file: '../src/historyWitness.ts',
-        find: `  if (isHeldList(a) || isHeldList(b)) {`,
-        replace: `  if (false && (isHeldList(a) || isHeldList(b))) {`,
+        file: '../src/journalSame.ts',
+        find: `  if (isTable(a) && isTable(b)) return tables(a, b, depth, reading)`,
+        replace: `  if (isTable(a) && isTable(b)) return undefined`,
       },
     ],
     tests,

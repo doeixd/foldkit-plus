@@ -19,10 +19,21 @@ export default [
     'isEffectOption(value)',
     'Option.isOption(value)',
   ),
-  one(
-    'a recorded value that spells the key of a secret is compared as one',
-    'historyWitness.ts',
-    'if (isEffectRedacted(a) || isEffectRedacted(b)) {',
-    'if (Redacted.isRedacted(a) || Redacted.isRedacted(b)) {',
-  ),
+  {
+    name: 'an answer that spells the key of a secret is compared as one',
+    edits: [
+      {
+        file: '../src/journalSame.ts',
+        find: 'if (isPlain(proto) && isPlain(other)) return',
+        replace:
+          'if (Redacted.isRedacted(a)) return redacted(a, b, depth, reading)\n  if (isPlain(proto) && isPlain(other)) return',
+      },
+      {
+        file: '../src/journalSame.ts',
+        find: '!isEffectRedacted(a) || !isEffectRedacted(b)',
+        replace: '!Redacted.isRedacted(a) || !Redacted.isRedacted(b)',
+      },
+    ],
+    tests,
+  },
 ]

@@ -205,7 +205,7 @@ Four functions write the text or value by which rows are taken as one: `keptDist
 **Other answers:**
 
 - `storedSame.ts`: whether two values are one stored value (`-0` apart from `0`, an Effect `Option` apart from its plain form, text by code unit, a set by its members in any order), the second question rule 32 allows. It is asked where a missed change is lost: two orders of steps leaving one state (`pairsOutcome.ts`, `transitionWrites.ts`), a kept view skipping a row's update (`keptDelta.ts`, `keptGroup.ts`, `keptOperators.ts`, `keptSort.ts`), and a set write keeping the held set as a no-op (`makeSetHold` in `writeHolds.ts`, which `writeHoldsOf.ts`'s plan and `writeHoldsCodec.ts`'s decoded plan both hold, and a set declaration's own write in `setHeld.ts`; #893).
-- `journalSame.ts`: whether a value read back from a journal's text is the one that ran, to any reader (`-0` apart from `0`, a field left out apart from one holding `undefined`, a class instance apart from a record of its shape, a set or a map by its order too). Equality and `storedSame.ts` both join values this must keep apart. `test/journal-same.test.ts` holds that what it joins, every state check and the encoder take alike.
+- `journalSame.ts`: whether a value read back from a journal's text is the one that ran, to any reader (`-0` apart from `0`, a field left out apart from one holding `undefined`, a class instance apart from a record of its shape, a set or a map by its order too). Equality and `storedSame.ts` both join values this must keep apart. `test/journal-same.test.ts` holds that what it joins, every state check and the encoder take alike. `History.verify` asks it too, of what a step answered, and there compares two live secrets by what they hold, and names a value it cannot look into apart from one that differs.
 - `address.ts`: Effect's `Equal` for an address, by its node, for Effect code; no reader compares values by it.
 - `kitRef.ts`: Effect's `Equal` for a kit reference, by what it names.
 - `path.ts`: Effect's `Equal` for a path expression, by its node.
@@ -213,7 +213,7 @@ Four functions write the text or value by which rows are taken as one: `keptDist
 - `keyedList.ts`: Effect's `Equal` for a held list, for Effect code; readers compare a held list by its rows through the kernel.
 - `migrationAst.ts`: whether two Schemas carry one annotation, a question about definitions, not values.
 - `operationSchema.ts`: whether two operations declare one set of argument Schemas.
-- `policyCompose.ts`: whether two policies carry one annotation or payload, a question about definitions.
+- `sameData.ts`: whether two values of plain data are the same, by `Object.is` at each leaf: a question about definitions (`policyCompose.ts` asks it of two policies' annotations and payloads). A value of another kind is the same as itself alone; `history-altered.test.ts` holds that it never says "same" where `journalSame.ts` finds a difference.
 - `mutantEquivalenceGoals.ts`: whether two literals make one term, so a mutant is syntactically its original.
 - `ops/lawsForeign.ts`: whether a foreign operator's claim is unchanged since its snapshot, by what was stored.
 - `passes/laws.ts`: whether two runs of a pass's law agree leaf for leaf (`-0` apart from `0`), a stored-exact question.

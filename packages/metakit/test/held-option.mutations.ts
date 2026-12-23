@@ -46,10 +46,14 @@ export default [
     name: 'two Options are one where either is none',
     edits: [
       {
-        file: src('historyWitness'),
-        find: '    return Option.makeEquivalence(sameInMemoryRedacted)(optionA.value, optionB.value)',
-        replace:
-          '    return sameInMemoryRedacted(Option.getOrNull(optionA.value), Option.getOrNull(optionB.value))',
+        file: src('journalSame'),
+        find: 'if (proto !== other) return HERE',
+        replace: 'if (proto !== other && !(isEffectOption(a) && isEffectOption(b))) return HERE',
+      },
+      {
+        file: src('journalSame'),
+        find: 'if (a._tag !== b._tag) return HERE',
+        replace: 'if (Option.getOrNull(a) === Option.getOrNull(b)) return undefined',
       },
     ],
     tests,

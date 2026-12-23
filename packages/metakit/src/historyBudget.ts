@@ -12,7 +12,8 @@ import { isHeldList } from './pathStore.js'
 import { create, protoOf } from './platform.js'
 import { isPlainRecord } from './transitionObserveSchema.js'
 import { MAX_WIRE_DEPTH, setOwnSafe } from './historyEscape.js'
-import { DEFAULT_BUDGET, type VerificationRun, type VerifyBudget } from './historyTypes.js'
+import { DEFAULT_BUDGET, type VerifyBudget } from './historyTypes.js'
+import type { VerificationRun } from './historyVerdict.js'
 
 const CORE_ONLY = 'history expressions may use core operators only (no foreign or opaque terms)'
 

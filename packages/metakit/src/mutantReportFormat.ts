@@ -23,12 +23,14 @@ import {
   type MutantSummary,
 } from './mutantKinds.js'
 
+const historyAt = (index: number, label: Option.Option<string>, entry: 'start' | number): string =>
+  `history #${index}${Option.match(label, { onNone: () => '', onSome: l => ` "${l}"` })} @ ${String(entry)}`
+
 const formatStatusLine = <M extends History.AnyMachine>(status: MutantStatus<M>): string =>
   MutantStatus.$match(status, {
     Killed: ({ killer }) =>
       MutantKiller.$match(killer, {
-        History: ({ index, label, entry }) =>
-          `KILLED (history #${index}${Option.match(label, { onNone: () => '', onSome: l => ` "${l}"` })} @ ${String(entry)})`,
+        History: ({ index, label, entry }) => `KILLED (${historyAt(index, label, entry)})`,
         Proof: ({ arm }) =>
           `KILLED (proof${Option.match(arm, { onNone: () => '', onSome: a => ` ${a}` })})`,
         Evaluation: ({ envIndex, env, original, mutated }) =>
@@ -36,6 +38,7 @@ const formatStatusLine = <M extends History.AnyMachine>(status: MutantStatus<M>)
       }),
     Equivalent: () => 'EQUIVALENT',
     Invalid: ({ reason }) => `INVALID (${reason})`,
+    Incomparable: ({ index, label, entry }) => `INCOMPARABLE (${historyAt(index, label, entry)})`,
     Survived: ({ distinguishingWitness, equivalenceUnknown }) => {
       const parts: Array<string> = ['SURVIVED']
       if (Option.isSome(distinguishingWitness)) {
@@ -58,6 +61,7 @@ export const buildMutantReport = <Def, M extends History.AnyMachine = History.An
   let killed = 0
   let equivalent = 0
   let invalid = 0
+  let incomparable = 0
   let survived = 0
   for (const entry of entries) {
     const bucket = byKind[entry.kind]
@@ -74,6 +78,10 @@ export const buildMutantReport = <Def, M extends History.AnyMachine = History.An
         invalid++
         bucket.invalid++
       },
+      Incomparable: () => {
+        incomparable++
+        bucket.incomparable++
+      },
       Survived: () => {
         survived++
         bucket.survived++
@@ -86,6 +94,7 @@ export const buildMutantReport = <Def, M extends History.AnyMachine = History.An
     killed,
     equivalent,
     invalid,
+    incomparable,
     survived,
     truncated: generated.truncated,
     skippedByCap: generated.skippedByCap,
@@ -96,7 +105,7 @@ export const buildMutantReport = <Def, M extends History.AnyMachine = History.An
     const lines: Array<string> = [
       `Baseline: ${baseline.ok ? 'OK' : `FAILED (indices: ${baseline.failedIndices.join(', ')})`}`,
       ...baseline.warnings.map(w => `  warning: ${w}`),
-      `Summary: total=${summary.total} killed=${summary.killed} equivalent=${summary.equivalent} invalid=${summary.invalid} survived=${summary.survived} score=${Option.match(summary.score, { onNone: () => 'none', onSome: score => `${(score * 100).toFixed(1)}%` })}${summary.truncated ? ` (capped: kept ${summary.total} of ${summary.total + summary.skippedByCap} mutants, a sample drawn with seed ${summary.seed})` : ''}`,
+      `Summary: total=${summary.total} killed=${summary.killed} equivalent=${summary.equivalent} invalid=${summary.invalid} incomparable=${summary.incomparable} survived=${summary.survived} score=${Option.match(summary.score, { onNone: () => 'none', onSome: score => `${(score * 100).toFixed(1)}%` })}${summary.truncated ? ` (capped: kept ${summary.total} of ${summary.total + summary.skippedByCap} mutants, a sample drawn with seed ${summary.seed})` : ''}`,
     ]
     for (const entry of entries) {
       lines.push(`  [${entry.id}] ${formatStatusLine(entry.status)} — ${entry.description}`)

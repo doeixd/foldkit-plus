@@ -5,11 +5,10 @@
 import { Effect, Match, Option, Redacted, Result, Schema, SchemaAST } from 'effect'
 import { isEffectRedacted } from './effectValue.js'
 import { optionInner } from './absenceShape.js'
-import { heldOption } from './heldOption.js'
 import { absenceOf } from './build.js'
 import { readable } from './nodeText.js'
 import * as Footprint from './footprint.js'
-import { canonical, type Digest, type Hashable } from './hash.js'
+import type { Digest } from './hash.js'
 import { signaturesOf } from './indexSignatures.js'
 import { keyedListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
@@ -22,28 +21,30 @@ import { collectRedactedPaths } from './historyFlow.js'
 import { nodeReadsRedacted } from './redactedFlow.js'
 import {
   childElementAst,
-  escapeWireValue,
   isNullOrRedacted,
   isOptionOfRedacted,
   isRedactedAst,
   MAX_WIRE_DEPTH,
   setOwnSafe,
 } from './historyEscape.js'
+import { liveDifference, type Reading } from './journalSame.js'
 import { isRedactedMarker } from './redactedMarker.js'
 import { foreignNamesOf } from './historyRecord.js'
 import {
   HistoryDecodeError,
   type AnyMachine,
-  type Difference,
   type Outcome,
   type Pins,
   type SentCommand,
   type StateOf,
-  type Verification,
-  type VerificationIdentity,
-  type VerificationRun,
   type WitnessClaim,
 } from './historyTypes.js'
+import type {
+  Difference,
+  Verification,
+  VerificationIdentity,
+  VerificationRun,
+} from './historyVerdict.js'
 import { sameSegments, stopStringPathAtRedacted, type WhyWire } from './historyWire.js'
 
 /** Strict CI pass check: `Pinned` or `Unpinned` with `Agreed` at `full` fidelity. */
@@ -52,94 +53,92 @@ export const passed = <M>(verification: Verification<M>): boolean =>
   verification.run._tag === 'Agreed' &&
   verification.run.fidelity === 'full'
 
-export const encodeForCompare = (
-  codec: Schema.Codec<unknown, unknown> | undefined,
-  value: unknown,
-): string => {
-  const wire = escapeWireValue(
-    codec !== undefined ? Schema.encodeSync(codec)(value) : value,
-    undefined,
-    0,
-    new Set(),
-    true,
-  ) as Hashable
-  const canon = canonical(wire)
-  return Result.isSuccess(canon) ? canon.success : JSON.stringify(wire)
+/**
+ * How a value a history holds and the one a step answered are unlike: another
+ * value, or one of a kind that cannot be looked into, so neither the same nor
+ * another.
+ */
+export type Unlike = 'Differs' | 'Incomparable'
+
+/**
+ * None only where every part of both was looked into and is the same. A
+ * difference is said before a value that cannot be looked into, wherever each
+ * is. No text stands for a value here: a Set, a Map and a bigint have none of
+ * their own.
+ */
+export const answerUnlike = (expected: unknown, actual: unknown): Option.Option<Unlike> => {
+  const found = (unread: Reading['unread']): boolean =>
+    Option.isSome(liveDifference(expected, actual, { secrets: 'compared', unread }))
+  if (!found('apart')) return Option.none()
+  return Option.some(found('passed') ? 'Differs' : 'Incomparable')
 }
 
+/** What one step's answer was found to be, held against what the history says of it. */
+export type Judged =
+  Extract<VerificationRun, { readonly _tag: 'Differs' | 'Incomparable' }> extends infer Run
+    ? Run extends { readonly entry: unknown }
+      ? Omit<Run, 'entry'>
+      : never
+    : never
+
+/** The one of these that speaks for all: a difference, or else what could not be compared. */
+export const judgedOf = (...parts: ReadonlyArray<Option.Option<Judged>>): Option.Option<Judged> => {
+  const found = parts.flatMap(part => Option.toArray(part))
+  return Option.orElse(Option.fromUndefinedOr(found.find(({ _tag }) => _tag === 'Differs')), () =>
+    Option.fromUndefinedOr(found[0]),
+  )
+}
+
+/** The first emitted record that differs, or else the first that cannot be compared. */
 export const compareEmitted = (
   expected: ReadonlyArray<unknown>,
   actual: ReadonlyArray<unknown>,
-): Option.Option<ReadonlyArray<Difference>> => {
-  if (expected.length !== actual.length) {
-    return Option.some([{ _tag: 'Emitted', index: Math.min(expected.length, actual.length) }])
-  }
-  for (let i = 0; i < expected.length; i++) {
-    if (encodeForCompare(undefined, expected[i]) !== encodeForCompare(undefined, actual[i])) {
-      return Option.some([{ _tag: 'Emitted', index: i }])
-    }
-  }
-  return Option.none()
+): Option.Option<Judged> => {
+  const shared = Math.min(expected.length, actual.length)
+  const at = (index: number): Option.Option<Judged> =>
+    Option.map(answerUnlike(expected[index], actual[index]), _tag => ({
+      _tag,
+      fields: [{ _tag: 'Emitted', index }],
+    }))
+  return judgedOf(
+    ...Array.from({ length: shared }, (_, index) => at(index)),
+    expected.length === actual.length
+      ? Option.none()
+      : Option.some({ _tag: 'Differs', fields: [{ _tag: 'Emitted', index: shared }] }),
+  )
 }
 
-export const sameInMemoryRedacted = (a: unknown, b: unknown): boolean => {
-  if (isEffectRedacted(a) || isEffectRedacted(b)) {
-    return (
-      isEffectRedacted(a) && isEffectRedacted(b) && Object.is(Redacted.value(a), Redacted.value(b))
-    )
-  }
-  const [optionA, optionB] = [heldOption(a), heldOption(b)]
-  if (Option.isSome(optionA) && Option.isSome(optionB)) {
-    return Option.makeEquivalence(sameInMemoryRedacted)(optionA.value, optionB.value)
-  }
-  if (isHeldList(a) || isHeldList(b)) {
-    const la = isHeldList(a) ? a.toArray() : Array.isArray(a) ? a : undefined
-    const lb = isHeldList(b) ? b.toArray() : Array.isArray(b) ? b : undefined
-    if (la === undefined || lb === undefined) return false
-    return la.length === lb.length && la.every((item, i) => sameInMemoryRedacted(item, lb[i]))
-  }
-  if (Array.isArray(a) && Array.isArray(b)) {
-    return a.length === b.length && a.every((item, i) => sameInMemoryRedacted(item, b[i]))
-  }
-  if (a instanceof Map && b instanceof Map) {
-    if (a.size !== b.size) return false
-    for (const [k, va] of a.entries()) {
-      if (!b.has(k) || !sameInMemoryRedacted(va, b.get(k))) return false
-    }
-    return true
-  }
-  if (isPlainRecord(a) && isPlainRecord(b)) {
-    const keys = Object.keys(a)
-    if (keys.length !== Object.keys(b).length) return false
-    return keys.every(k => Object.hasOwn(b, k) && sameInMemoryRedacted(a[k], b[k]))
-  }
-  return true
-}
-
-export const findDiffPlaces = (
+/** The fields of a state that differ, or else those that cannot be compared; its root where no field says it. */
+export const compareStates = (
   expected: unknown,
   actual: unknown,
   stateAst: SchemaAST.AST,
-  prefix: ReadonlyArray<string> = [],
-): ReadonlyArray<ReadonlyArray<string>> => {
-  if (isPlainRecord(expected) && isPlainRecord(actual)) {
-    const keys = new Set([...Object.keys(expected), ...Object.keys(actual)])
-    const diffs: Array<ReadonlyArray<string>> = []
-    for (const k of [...keys].sort()) {
-      const ev = expected[k]
-      const av = actual[k]
-      const ec = canonical(escapeWireValue(ev, undefined, 0, new Set(), true) as Hashable)
-      const ac = canonical(escapeWireValue(av, undefined, 0, new Set(), true) as Hashable)
-      const same =
-        Result.isSuccess(ec) && Result.isSuccess(ac)
-          ? ec.success === ac.success
-          : JSON.stringify(ev) === JSON.stringify(av)
-      if (!same) diffs.push(stopStringPathAtRedacted(stateAst, [...prefix, k]))
+): Option.Option<Judged> =>
+  Option.map(answerUnlike(expected, actual), _tag => {
+    const unlike = (key: string): boolean =>
+      Option.contains(
+        answerUnlike(
+          (expected as Record<string, unknown>)[key],
+          (actual as Record<string, unknown>)[key],
+        ),
+        _tag,
+      )
+    const fields =
+      isPlainRecord(expected) && isPlainRecord(actual)
+        ? [...new Set([...Object.keys(expected), ...Object.keys(actual)])]
+            .sort()
+            .filter(
+              key => Object.hasOwn(expected, key) !== Object.hasOwn(actual, key) || unlike(key),
+            )
+        : []
+    return {
+      _tag,
+      fields: (fields.length > 0 ? fields.map(key => [key]) : [[]]).map(place => ({
+        _tag: 'State' as const,
+        place: stopStringPathAtRedacted(stateAst, place),
+      })),
     }
-    if (diffs.length > 0) return diffs
-  }
-  return [stopStringPathAtRedacted(stateAst, prefix)]
-}
+  })
 
 export const pathKey = (segments: ReadonlyArray<string>): string => JSON.stringify(segments)
 

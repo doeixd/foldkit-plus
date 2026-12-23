@@ -255,7 +255,12 @@ export const record = <M extends AnyMachine>(
       const fallback = runTransitionStep(transition, rec.state, input, supplied, options)
       if (Result.isSuccess(fallback)) {
         const { state: nextState, emitted } = fallback.success
-        const writes = fallbackObservedWrites(transition, rec.state, nextState)
+        let writes: ReadonlyArray<ObservedWrite>
+        try {
+          writes = fallbackObservedWrites(transition, rec.state, nextState)
+        } catch {
+          return Result.fail(new UnrecordableError({ reason: 'unencodable', at: [tag] }))
+        }
         const command = { _tag: 'Sent', arm: tag, input, supplied } as SentCommand<M>
         const outcome: Outcome<M> = { _tag: 'Admitted', writes, emitted }
         const entry: RecordedEntry<M> = { command, outcome }

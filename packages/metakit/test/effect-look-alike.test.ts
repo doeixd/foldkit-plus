@@ -19,7 +19,7 @@ import * as Policy from '@doeixd/metakit/policy'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Sql from '@doeixd/metakit/sql'
 import { snapshotPayloadOnce } from '../src/historyBudget.js'
-import { sameInMemoryRedacted } from '../src/historyWitness.js'
+import { answerUnlike } from '../src/historyWitness.js'
 import { canonicalStateKey } from '../src/temporalExploreTypes.js'
 import { simpleKey } from '../src/temporalInputDraw.js'
 
@@ -150,10 +150,10 @@ const readersOf = (leaf: Schema.Codec<unknown>, value: unknown) => {
     'a snapshot of a payload': () => snapshotPayloadOnce(value),
     'a state key': () => canonicalStateKey(value, new Map()),
     'an input key': () => simpleKey(value, new Map()),
-    'a comparison of redacted records': () => [
-      sameInMemoryRedacted(value, value),
-      sameInMemoryRedacted(value, Option.none()),
-      sameInMemoryRedacted(value, null),
+    'a comparison of answers': () => [
+      answerUnlike(value, value),
+      answerUnlike(value, Option.none()),
+      answerUnlike(value, null),
     ],
   }
 }

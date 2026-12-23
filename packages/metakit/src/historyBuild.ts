@@ -36,7 +36,7 @@ import {
   type WitnessClaim,
 } from './historyTypes.js'
 import { isStepOneRefusal, sameSegments, whyToWire } from './historyWire.js'
-import { encodeForCompare, sameInMemoryRedacted } from './historyWitness.js'
+import { answerUnlike } from './historyWitness.js'
 
 /** Input command for building a `Generated` or multi-entry `Witness` history. */
 export type StepCommand<M extends AnyMachine> = SentCommand<M>
@@ -284,7 +284,7 @@ export const witnessTrace = <M extends AnyMachine>(
     if (commands.length === 0) {
       return yield* new WitnessError({ reason: 'no-witness', arm: '<empty>' })
     }
-    const codecs = yield* Effect.fromResult(getMachineCodecs(machine))
+    yield* Effect.fromResult(getMachineCodecs(machine))
     if (claim._tag === 'Predicate' && !hasOnlyCoreOps(claim.expr.node)) {
       return yield* new HistoryEncodeError({
         phase: 'expr',
@@ -317,12 +317,8 @@ export const witnessTrace = <M extends AnyMachine>(
     const lastTr = machine.transitions[lastTag] as Transition<StateOf<M>, unknown, unknown, unknown>
 
     if (reached) {
-      const matchesStart = Option.exists(
-        machine.start,
-        machineStart =>
-          encodeForCompare(codecs.stateCodec, checkedStart) ===
-            encodeForCompare(codecs.stateCodec, machineStart) &&
-          sameInMemoryRedacted(checkedStart, machineStart),
+      const matchesStart = Option.exists(machine.start, machineStart =>
+        Option.isNone(answerUnlike(checkedStart, machineStart)),
       )
       if (!matchesStart) {
         return yield* new WitnessError({ reason: 'claim-did-not-stand', arm: lastTag })

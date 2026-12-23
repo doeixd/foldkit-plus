@@ -203,6 +203,7 @@ const history = History.author(machine, { n: 2 })
   .done()
 const run = await Effect.runPromise(History.verify(machine, history, History.runner))
 // History.passed(run) is true; a failure's reason is run.run: { _tag: 'Differs', entry, fields }.
+// 'Incomparable' is a step that answered a value nothing can look into (bytes, a function).
 // With no { budget }, a run is capped at History.DEFAULT_BUDGET and past it answers 'Exceeded'.
 
 const walk = await Effect.runPromise(
@@ -219,7 +220,8 @@ const suite = await Effect.runPromise(Temporal.generate(machine, { scenarios: 5,
 const report = await Effect.runPromise(
   Conformance.checkMachineMutants(machine, { histories: [history, ...suite.histories] }),
 )
-// report.summary.killed and .survived count mutants your histories caught or missed.
+// report.summary.killed and .survived count mutants your histories caught or missed;
+// .incomparable counts those where a history met an answer it could not compare.
 ```
 
 - `Temporal.explore` never answers `True`. Read `stats.exhausted` and `stats.exhaustiveInputs`: both true means no reachable state breaks the claim; either false means the walk was cut short by a bound (`bounds.maxDepth`, `maxStates`, `maxSteps`). Without `invariants` it still checks the state's own rules on every step.
