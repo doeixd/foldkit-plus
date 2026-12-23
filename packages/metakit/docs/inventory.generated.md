@@ -22,7 +22,6 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `@doeixd/metakit/compile/stored` | boundary | a reader: a lowered ES module kept in an EvidenceStore by executable hash and target identity |
 | `@doeixd/metakit/conformance` | boundary | readers compared with the reference |
 | `@doeixd/metakit/domain` | derived abstraction | domain Schemas and their operators, built from the kernel |
-| `@doeixd/metakit/drizzle` | boundary | a reader: Drizzle columns and checks |
 | `@doeixd/metakit/eq` | formation rule | apply: equality operators |
 | `@doeixd/metakit/expr` | formation rule | the expression constructors: literal, reference, apply |
 | `@doeixd/metakit/fn` | derived abstraction | functions: terms with parameters, substituted where called |
@@ -65,6 +64,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `@doeixd/metakit/sets` | formation rule | apply: set operators |
 | `@doeixd/metakit/sql` | boundary | a reader: SQL checks and filters |
 | `@doeixd/metakit/sql/stored` | boundary | a reader: SQL kept under its definition hash |
+| `@doeixd/metakit/sql/writer` | boundary | SQL written with a query library: its tables, columns and values |
 | `@doeixd/metakit/store` | domain contract | store: the guarantees a writer keeps |
 | `@doeixd/metakit/store/check` | boundary | probes of a store adapter |
 | `@doeixd/metakit/str` | formation rule | apply: text operators |
@@ -635,19 +635,6 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Ordinal` | namespace re-export |
 | `OrdinalValue` | type |
 | `Text` | namespace re-export |
-
-## `@doeixd/metakit/drizzle`
-
-| Export | Kind |
-| --- | --- |
-| `DrizzleOptions` | interface |
-| `DrizzleRelation` | interface |
-| `DrizzleRelations` | type |
-| `DrizzleUpdate` | interface |
-| `toCheck` | const |
-| `toCheckPartial` | const |
-| `toUpdate` | const |
-| `toWhere` | const |
 
 ## `@doeixd/metakit/eq`
 
@@ -2348,6 +2335,27 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `toUpdate` | const |
 | `toValue` | const |
 | `toWhere` | const |
+
+## `@doeixd/metakit/sql/writer`
+
+| Export | Kind |
+| --- | --- |
+| `ClaimOptions` | interface |
+| `PartialCheck` | interface |
+| `RelatedTable` | interface |
+| `RelatedTables` | type |
+| `SqlColumn` | interface |
+| `SqlColumnType` | interface |
+| `SqlDialect` | type |
+| `SqlParam` | type |
+| `SqlRow` | const, type |
+| `SqlStatements` | interface |
+| `SqlTable` | interface |
+| `SqlWriter` | interface |
+| `StatementOptions` | interface |
+| `SuppliedOptionsArgs` | type |
+| `UpdateOptions` | type |
+| `make` | const |
 
 ## `@doeixd/metakit/store`
 

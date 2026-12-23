@@ -4,7 +4,7 @@
  * `pnpm mutate packages/metakit/test/sql-review.mutations.ts`.
  */
 const review = 'packages/metakit/test/sql-review.test.ts'
-const rows = 'packages/metakit/test/sql-parity-rows.test.ts'
+const rows = 'packages/metakit-drizzle/test/sql-parity-rows.test.ts'
 
 export default [
   {

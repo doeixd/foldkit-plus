@@ -10,14 +10,12 @@
  * of (`publishedTakers`). A new one is in no row here and fails the first test
  * until it has a call, or a reason to need none.
  */
-import { integer, pgTable } from 'drizzle-orm/pg-core'
 import { Cause, Effect, Exit, Layer, Option, Result, Schema } from 'effect'
 import { inspect } from 'node:util'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { Abstract } from '../src/abstract.js'
 import * as Build from '../src/build.js'
 import * as Conformance from '../src/conformance.js'
-import * as Drizzle from '../src/drizzle.js'
 import * as Fn from '../src/fn.js'
 import * as History from '../src/history.js'
 import {
@@ -53,6 +51,7 @@ import * as Syntax from '../src/syntax.js'
 import * as Temporal from '../src/temporal.js'
 import { declarationFaults } from './support/declarationFaults.js'
 import { publishedTakers } from './support/publishedTakers.js'
+import { Text } from './support/textWriter.js'
 
 let ran = 0
 const run = () => {
@@ -167,7 +166,6 @@ const across = Migration.machine({
 })
 const recording = Result.getOrThrow(History.recording(machine, state))
 const recorded = await Effect.runPromise(History.finish(recording))
-const rows = pgTable('row', { n: integer('n').notNull() })
 const visible = Visible.make(machine, state)
 const sent = { _tag: 'Sent', arm: 'Add', input, supplied: {} } as const
 const intent = { id: 'a', command: sent }
@@ -325,8 +323,6 @@ const takers: Readonly<Record<string, Row>> = {
   '/conformance#residualVerdict': overNodes((given, by) =>
     Conformance.residualVerdict(test.node, {}, given, by),
   ),
-  '/drizzle#toUpdate': lowering(o => Drizzle.toUpdate(add, input, rows, o)),
-  '/drizzle#toWhere': lowering(o => Drizzle.toWhere(test, rows, o)),
   '/fn#run': runner(o => Fn.run(bigger, { a: 1 }, o)),
   '/fn#runChecked': runner(o => Fn.runChecked(bigger, { a: 1 }, o)),
   '/history#crossSegment': runner(o => History.crossSegment(across, recorded, o)),
@@ -443,6 +439,9 @@ const takers: Readonly<Record<string, Row>> = {
   '/sql#toUpdate': lowering(o => Sql.toUpdate('t', add, input, o)),
   '/sql#toValue': lowering(o => Sql.toValue(term, o)),
   '/sql#toWhere': lowering(o => Sql.toWhere(test, o)),
+  '/sql/writer#SqlStatements.toUpdate': lowering(o => Text.toUpdate(add, input, null, o)),
+  '/sql/writer#SqlStatements.toValue': lowering(o => Text.toValue(term, null, o)),
+  '/sql/writer#SqlStatements.toWhere': lowering(o => Text.toWhere(test, null, o)),
   '/syntax#testLanguage': runner(o =>
     Syntax.testLanguage(
       // cast: `foreign` is what each call gives

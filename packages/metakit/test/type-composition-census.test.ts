@@ -23,7 +23,8 @@
  * `compositionShapes` and their count only falls; every row of the dogfood
  * triage table's type defects, D1 to D12, appears in a table.
  */
-import { readdirSync } from 'node:fs'
+import { globSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import ts from 'typescript-6'
 import { describe, expect, test } from 'vitest'
 import { compositionShapes } from './support/compositionShapes.js'
@@ -66,10 +67,11 @@ const consumed = [
 /** How many `OPEN(…)` markers the tables hold; it only falls (rule 43). */
 const openCeiling = 1
 
-const testDir = new URL('./', import.meta.url)
-const tableFiles = readdirSync(testDir)
-  .filter(file => /^type-composition-.*\.test-d\.ts$/.test(file))
-  .map(file => new URL(file, testDir).pathname.replace(/^\/(\w:)/, '$1'))
+// Adapter tables exercise the same published signatures as the core tables.
+const packages = new URL('../../', import.meta.url)
+const tableFiles = globSync('metakit{,-*}/test/type-composition-*.test-d.ts', {
+  cwd: fileURLToPath(packages),
+}).map(file => fileURLToPath(new URL(file, packages)).replace(/\\/g, '/'))
 
 describe('the census sees what it is built to see', () => {
   const fixture = censusOf({

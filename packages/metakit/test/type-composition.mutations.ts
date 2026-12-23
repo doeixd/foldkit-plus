@@ -109,7 +109,7 @@ export default [
     name: 'a row that names no published callable is caught',
     edits: [
       {
-        file: './type-composition-transition.test-d.ts',
+        file: '../../metakit-drizzle/test/type-composition-transition.test-d.ts',
         find: 'row(Sql.toWhere, () => {',
         replace: 'row(Math.max, () => {',
       },

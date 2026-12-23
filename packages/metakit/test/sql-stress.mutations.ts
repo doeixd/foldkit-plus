@@ -3,10 +3,10 @@
  * is not an agreement over nothing:
  * `pnpm mutate packages/metakit/test/sql-stress.mutations.ts`.
  */
-const whereValue = 'packages/metakit/test/sql-stress-where-value.test.ts'
-const check = 'packages/metakit/test/sql-stress-check.test.ts'
-const limits = 'packages/metakit/test/sql-stress-limits.test.ts'
-const update = 'packages/metakit/test/sql-stress-update.test.ts'
+const whereValue = 'packages/metakit-drizzle/test/sql-stress-where-value.test.ts'
+const check = 'packages/metakit-drizzle/test/sql-stress-check.test.ts'
+const limits = 'packages/metakit-drizzle/test/sql-stress-limits.test.ts'
+const update = 'packages/metakit-drizzle/test/sql-stress-update.test.ts'
 const edit = (
   name: string,
   file: string,
@@ -119,14 +119,14 @@ export default [
     '../src/sqlRenderer.ts',
     "return read?.asText === true ? writer.join([column, writer.text('::text')]) : column",
     'return column',
-    ['packages/metakit/test/sql-stress-columns.test.ts'],
+    ['packages/metakit-drizzle/test/sql-stress-columns.test.ts'],
   ),
   edit(
     'a Postgres join compares two text keys under neither collation (SS-J1)',
     '../src/sqlExact.ts',
     `text ? ' COLLATE "default"' : ''`,
     `text ? '' : ''`,
-    ['packages/metakit/test/sql-stress-columns.test.ts'],
+    ['packages/metakit-drizzle/test/sql-stress-columns.test.ts'],
   ),
   edit(
     'a text element read out of a SQLite list keeps a lone surrogate as three bytes (SS-V1)',

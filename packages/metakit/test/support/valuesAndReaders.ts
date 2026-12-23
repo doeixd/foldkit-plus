@@ -145,7 +145,6 @@ export const roles = {
   'domain/ordinal.ts': 'value',
   'domain/text.ts': 'value',
   'domain/wellFormed.ts': 'value',
-  'drizzle.ts': 'reader',
   'evaluationVersion.ts': 'shared',
   'evidenceStore.ts': 'reader',
   'expr.ts': 'entry',

@@ -6,7 +6,7 @@
  */
 const fixed = [
   'packages/metakit/test/prove-review.test.ts',
-  'packages/metakit/test/sql-lowering.test.ts',
+  'packages/metakit-drizzle/test/sql-lowering.test.ts',
 ]
 const sweeps = [
   'packages/metakit/test/conformance.test.ts',

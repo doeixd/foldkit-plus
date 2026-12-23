@@ -1,10 +1,10 @@
 /**
- * MetaKit's statements written with a query
+ * `@doeixd/metakit/sql/writer`: MetaKit's statements written with a query
  * library's own values, so its columns, parameters and updates stay what the
  * library knows. `make` takes one description of the library, a `SqlWriter`,
  * and gives `toCheck`, `toCheckPartial`, `toWhere`, `toValue` and `toUpdate`
  * over its tables. MetaKit keeps every decision about the SQL: what is
- * lowered, cast, aliased and refused. `drizzle.ts` is one writer.
+ * lowered, cast, aliased and refused. `@doeixd/metakit-drizzle` is one writer.
  *
  * A writer is trusted, as a driver is: one that puts a `param` into text is
  * wrong, and nothing here can tell.
@@ -98,7 +98,7 @@ export interface StatementOptions<Table, Key> extends ClaimOptions {
   readonly front?: Front.Front
 }
 
-type UpdateOptions = Pick<StatementOptions<never, never>, 'dialect' | 'foreign' | 'front'> &
+export type UpdateOptions = Pick<StatementOptions<never, never>, 'dialect' | 'foreign' | 'front'> &
   ClaimOptions
 
 export interface SqlStatements<Table, Key, Out, Update> {

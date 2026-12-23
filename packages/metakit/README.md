@@ -87,7 +87,7 @@ Each reader is its own import, so a page that only runs rules does not load the 
 | You want to… | Import |
 | --- | --- |
 | Write rules and state changes | `@doeixd/metakit` |
-| Turn a rule into SQL text, or into a query for the Drizzle ORM | `@doeixd/metakit/sql`, `@doeixd/metakit/drizzle` |
+| Turn a rule into SQL text, or into a query for the Drizzle ORM | `@doeixd/metakit/sql`, or the package [`@doeixd/metakit-drizzle`](../metakit-drizzle/README.md) |
 | Read a form's field limits or JSON Schema from a Schema's rules | `@doeixd/metakit/inspect` |
 | Group state changes into a machine and ask what each state allows | `@doeixd/metakit/machine` |
 | Prove a state change keeps your rules | `@doeixd/metakit/prove` |
@@ -98,10 +98,9 @@ Each reader is its own import, so a page that only runs rules does not load the 
 
 [Which entry to import](./docs/entries.md) describes the entries most applications use, and [the generated list](./docs/inventory.generated.md) names every one.
 
-Install the optional peers only for the entries that need them:
+Install the optional peer only for the entry that needs it:
 
 ```bash
-pnpm add drizzle-orm      # for @doeixd/metakit/drizzle
 pnpm add -D z3-solver     # for proofs the built-in checkers cannot decide
 ```
 

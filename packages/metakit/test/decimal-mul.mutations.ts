@@ -11,7 +11,7 @@ const solver = '../src/prove/mulScaled.ts'
 const aggregates = '../src/aggregatesMake.ts'
 
 const unit = ['packages/metakit/test/decimal-mul.test.ts']
-const parity = ['packages/metakit/test/decimal-mul-parity.test.ts']
+const parity = ['packages/metakit-drizzle/test/decimal-mul-parity.test.ts']
 
 const mutation = (
   name: string,

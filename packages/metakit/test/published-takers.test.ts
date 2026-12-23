@@ -18,7 +18,6 @@ import * as Change from '@doeixd/metakit/change'
 import * as Compile from '@doeixd/metakit/compile'
 import * as CompileStored from '@doeixd/metakit/compile/stored'
 import * as Conformance from '@doeixd/metakit/conformance'
-import * as Drizzle from '@doeixd/metakit/drizzle'
 import * as History from '@doeixd/metakit/history'
 import * as Interpreter from '@doeixd/metakit/interpreter'
 import * as Key from '@doeixd/metakit/key'
@@ -34,10 +33,10 @@ import * as Temporal from '@doeixd/metakit/temporal'
 import * as Tooling from '@doeixd/metakit/tooling'
 import * as ToolingVerify from '@doeixd/metakit/tooling/verify'
 import { Arr, Expr, Node, Num, Path, Transition } from '@doeixd/metakit'
-import { integer, pgTable } from 'drizzle-orm/pg-core'
 import { Cause, Effect, Exit, Layer, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { publishedTakers } from './support/publishedTakers.js'
+import { Text } from './support/textWriter.js'
 
 const Row = Schema.Struct({ n: Schema.Int })
 const Given = Schema.Struct({ n: Schema.Int })
@@ -106,7 +105,6 @@ const setQty = Transition.make({
   ],
 })
 const items = Result.getOrThrow(Sql.toKeyedTable('items', Items, { dialect: 'postgres' }))
-const table = pgTable('row', { n: integer('n').notNull() })
 const contract = Transition.contract({ state: Row, input: Given })
 const profile = Language.safeIntK3
 const outer = Path.from(Schema.Struct({ row: Row }))
@@ -152,7 +150,6 @@ const calls: Readonly<Record<string, (given: Step, as: Copy) => unknown>> = {
   '/conformance#mutantsOfTransition': t => Conformance.mutantsOfTransition(t),
   '/conformance#proveTransitionEquivalent': t =>
     Conformance.proveTransitionEquivalent(Row, step, t),
-  '/drizzle#toUpdate': t => Drizzle.toUpdate(t, input, table),
   // Of the interface, which the memory backend implements.
   '/interpreter#InterpreterBackend.step': t => Interpreter.memoryBackend.step(t, state, input),
   '/interpreter#memoryBackend.step': t => Interpreter.memoryBackend.step(t, state, input),
@@ -201,6 +198,7 @@ const calls: Readonly<Record<string, (given: Step, as: Copy) => unknown>> = {
   '/sql#toUpdate': t => Sql.toUpdate('row', t, input),
   '/sql#toKeyedUpdate': (_, as) => Sql.toKeyedUpdate(items, as(setQty), { key: [1, 2], qty: 1 }),
   '/sql/stored#toUpdate': t => SqlStored.toUpdate('row', t, input),
+  '/sql/writer#SqlStatements.toUpdate': t => Text.toUpdate(t, input, null),
   '/tooling#Definition.machine': t =>
     Tooling.Definition.machine(
       Kit.refs('Takers', {

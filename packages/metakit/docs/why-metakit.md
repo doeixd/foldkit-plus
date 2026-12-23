@@ -142,7 +142,7 @@ CHECK (((("reserved" >= 0) AND ("reserved" <= "balance")) AND (("status" IS NOT 
 
 A check SQL cannot state the same way, such as a text pattern, makes `toCheck` fail and name it; `Sql.toCheckPartial` writes the constraint without it and lists it in `omitted`.
 
-- **Built:** plain JavaScript (`@doeixd/metakit/compile`, functions over plain objects that load no Effect or Schema). Postgres and SQLite (`@doeixd/metakit/sql`: `toCheck` for a constraint, `toWhere` for a filter, `toUpdate` for a transition). Drizzle, the TypeScript SQL query builder (`@doeixd/metakit/drizzle`). Every target refuses what it cannot lower with one error, `LowerUnsupportedError`, naming the part; [Run one rule as JavaScript, SQL and a proof](./targets.md) shows it.
+- **Built:** plain JavaScript (`@doeixd/metakit/compile`, functions over plain objects that load no Effect or Schema). Postgres and SQLite (`@doeixd/metakit/sql`: `toCheck` for a constraint, `toWhere` for a filter, `toUpdate` for a transition). Drizzle, the TypeScript SQL query builder (`@doeixd/metakit-drizzle`). Every target refuses what it cannot lower with one error, `LowerUnsupportedError`, naming the part; [Run one rule as JavaScript, SQL and a proof](./targets.md) shows it.
 - **Designed:** a native target that runs a definition outside JavaScript.
 
 ## 4. Incrementality: change a little, recompute a little

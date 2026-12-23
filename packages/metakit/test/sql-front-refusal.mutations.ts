@@ -1,5 +1,5 @@
 const front = ['packages/metakit/test/sql-front.test.ts']
-const refusal = ['packages/metakit/test/sql-refusal-node.test.ts']
+const refusal = ['packages/metakit-drizzle/test/sql-refusal-node.test.ts']
 
 export default [
   {

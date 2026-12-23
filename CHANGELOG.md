@@ -9,6 +9,10 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `@doeixd/metakit/drizzle` and `foldkit-plus/metakit/drizzle` are gone. The Drizzle binding is a package of its own, `@doeixd/metakit-drizzle`, which is not on npm yet, so `foldkit-plus` has no entry for it. MetaKit no longer names `drizzle-orm`: as an optional peer its version was held against any other copy in your install, and npm refused MetaKit beside a package that uses an older Drizzle.
+  - The functions and options are the same. New are `toValue`, an expression for a `select`, and the type `DrizzleUpdate`.
+  - `@doeixd/metakit/sql/writer` is the part a binding is made with. Describe what a query library's tables, columns and parameters are, and `SqlWriter.make` gives the same five functions for it.
+
 - `@doeixd/metakit`: `For` over a fixed tuple is `null` wherever the tuple reads `null`, a missing record above it included. With `address: Schema.NullOr(Schema.Struct({ lines: Schema.Tuple([…]) }))` and no address, `For.every` and `For.any` over `row.address.lines` could give `false`, `For.count` gave `0` and `For.tuple` a list of nulls; all four give `null` now, as they did where the tuple itself was missing.
   - A guard that relied on `false` is `null` there, which refuses the step as well; its negation used to pass and refuses now. Give it a value for none (`Opt.getOrElse(For.any(…), false)`) to keep the old answer.
   - `For.fields` throws where the term is built for a struct beneath a place that may hold no value. Its type already refused one.

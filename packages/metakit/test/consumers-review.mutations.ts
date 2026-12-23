@@ -10,7 +10,7 @@ const render = '../src/sqlRender.ts'
 const statements = '../src/sqlStatements.ts'
 const inspect = '../src/inspect.ts'
 const sql = '../src/sqlText.ts'
-const drizzle = '../src/drizzle.ts'
+const drizzle = '../../metakit-drizzle/src/index.ts'
 const lowering = '../src/sqlLowering.ts'
 const proveShape = '../src/prove/shape.ts'
 const proveSolve = '../src/prove/solve.ts'
@@ -21,9 +21,9 @@ const proveTests = ['packages/metakit/test/prove-review.test.ts']
 const graph = '../src/graph.ts'
 const readiness = '../src/graph/readiness.ts'
 const graphTests = ['packages/metakit/test/graph.test.ts']
-const parityTests = ['packages/metakit/test/sql-parity.test.ts']
-const integrationTests = ['packages/metakit/test/integrations.test.ts']
-const loweringTests = ['packages/metakit/test/sql-lowering.test.ts']
+const parityTests = ['packages/metakit-drizzle/test/sql-parity.test.ts']
+const integrationTests = ['packages/metakit-drizzle/test/integrations.test.ts']
+const loweringTests = ['packages/metakit-drizzle/test/sql-lowering.test.ts']
 
 const mutation = (
   name: string,

@@ -9,6 +9,6 @@ export default [
           'can: partial => canWith(transition, { state: partial.state, input: partial.input }, checked),',
       },
     ],
-    tests: ['packages/metakit/test/integrations.test.ts'],
+    tests: ['packages/metakit-drizzle/test/integrations.test.ts'],
   },
 ]

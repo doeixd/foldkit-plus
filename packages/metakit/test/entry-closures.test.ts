@@ -1,8 +1,10 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs'
+import { readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { build, type Metafile } from 'esbuild'
+import ts from 'typescript-6'
 import { expect, it } from 'vitest'
+import { mutatedText } from '../../../scripts/mutation-plugin.mjs'
 import { loweredCopying, loweredLeaves, outside, outsideLowered } from './support/loweredRuntime.js'
 
 const packageDir = new URL('../', import.meta.url)
@@ -12,12 +14,12 @@ const manifest: {
   readonly peerDependencies?: Readonly<Record<string, string>>
   readonly optionalDependencies?: Readonly<Record<string, string>>
   readonly devDependencies?: Readonly<Record<string, string>>
-} = JSON.parse(readFileSync(new URL('package.json', packageDir), 'utf8'))
+} = JSON.parse(mutatedText(fileURLToPath(new URL('package.json', packageDir))))
 
 const bannedTla = /^(?:tla(?:\/|$)|.*machineToTla(?:\.ts)?$)/
 
 const sql =
-  /^(?:sql|sqlLowering|sqlPieces|sqlShapes|sqlBuilders|sqlRefusal|sqlOperandKinds|sqlRelatedRows|sqlOperators|sqlHas|sqlIntegerDivision|sqlKeyed|sqlRender|operationSql|aggregatesSql|drizzle|language\/sql)\.ts$/
+  /^(?:sql|sqlLowering|sqlPieces|sqlShapes|sqlBuilders|sqlRefusal|sqlOperandKinds|sqlRelatedRows|sqlOperators|sqlHas|sqlIntegerDivision|sqlKeyed|sqlRender|operationSql|aggregatesSql|sqlWriter|sqlRenderer|language\/sql)\.ts$/
 const drizzle = /^drizzle-orm(?:\/|$)/
 const solver = /^(?:prove(?:\/.*)?\.ts|z3-solver(?:\/|$))/
 const lawChecks = /^(?:operationChecks\w*\.ts|temporal\w*\.ts|effect\/Arbitrary)$/
@@ -38,8 +40,6 @@ const entries = [
   { entry: './change', excludes: [...inMemory, checker, lawChecks] },
   { entry: './aggregates/sql', excludes: [drizzle, solver, storeCheck] },
   { entry: './artifact', excludes: [...inMemory, /^interpreter\w*\.ts$/] },
-  // Drizzle writes the pieces itself: neither the text form nor its templates.
-  { entry: './drizzle', excludes: [solver, storeCheck, /^(?:sqlText\w*|sqlTemplate)\.ts$/] },
   { entry: './fn', excludes: inMemory },
   { entry: './machine', excludes: inMemory },
   { entry: './history', excludes: inMemory },
@@ -155,6 +155,10 @@ const entries = [
   // A text column has no declared type to read.
   { entry: './sql', excludes: [drizzle, solver, storeCheck, /^(?:sqlColumns|sqlWriter)\.ts$/] },
   { entry: './sql/stored', excludes: [drizzle, solver, storeCheck] },
+  {
+    entry: './sql/writer',
+    excludes: [drizzle, solver, storeCheck, /^(?:sqlText\w*|sqlTemplate)\.ts$/],
+  },
   { entry: './prove', excludes: [sql, drizzle, storeCheck] },
   // `checkOpLowerings` holds the SQL lowerings and the solver to evaluation, so the
   // entry reaches both by design. Drizzle and the store checker stay out.
@@ -259,6 +263,28 @@ const reachedFrom = (from: string, { inputs }: Metafile) => {
   visit(from)
   return [...reached]
 }
+
+it('imports no detached adapter or package built on MetaKit, in its source, tests, scripts or manifest', () => {
+  const forbidden = (name: string) =>
+    drizzle.test(name) || /^@doeixd\/metakit-|\/metakit-[\w-]+\//.test(name)
+  const importing = ['src', 'test', 'bench', '../../scripts'].flatMap(dir =>
+    readdirSync(new URL(dir + '/', packageDir), { recursive: true, encoding: 'utf8' })
+      .filter(name => /\.[cm]?[jt]sx?$/.test(name))
+      .map(name => dir + '/' + name.replaceAll('\\', '/'))
+      .flatMap(name => {
+        const text = mutatedText(fileURLToPath(new URL(name, packageDir)))
+        return ts
+          .preProcessFile(text, true, true)
+          .importedFiles.filter(each => forbidden(each.fileName))
+          .map(each => `${name}: ${each.fileName}`)
+      }),
+  )
+  expect(importing).toEqual([])
+  const named = (
+    ['dependencies', 'peerDependencies', 'optionalDependencies', 'devDependencies'] as const
+  ).flatMap(field => Object.keys(manifest[field] ?? {}))
+  expect(named.filter(forbidden)).toEqual([])
+})
 
 it.each(entries)(
   '$entry stays within its documented import boundary',

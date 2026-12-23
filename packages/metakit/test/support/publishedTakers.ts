@@ -1,5 +1,6 @@
 /** The published functions that take a type, for a test that calls each with a value it must refuse. */
 import ts from 'typescript-6'
+import type { Entry } from './typeCensus.js'
 import { publishedEntries, publishedProgram, srcDirectory } from './typeCensusProgram.js'
 
 /** How far a parameter's type is followed: a list of records of entries that hold the type is within it. */
@@ -10,6 +11,8 @@ export interface Taken {
   readonly named: ReadonlyArray<string>
   /** An alias or an interface of no type parameter, as `<file under src>#<name>`. */
   readonly every: string
+  /** The entries searched, for those of a package built on this one; default every one of MetaKit's. */
+  readonly entries?: ReadonlyArray<Entry>
 }
 
 /** The functions found, each as `<entry>#<name>`. */
@@ -29,9 +32,12 @@ export interface Takers {
  * interface are asked as functions are. It names too many rather than too
  * few: one whose parameter only speaks of the type is among them.
  */
-export const publishedTakers = ({ named: types, every }: Taken): Takers => {
-  const program = publishedProgram()
-  const entries = publishedEntries()
+export const publishedTakers = ({
+  named: types,
+  every,
+  entries = publishedEntries(),
+}: Taken): Takers => {
+  const program = publishedProgram(entries.map(({ file }) => file))
   const checker = program.getTypeChecker()
   const [from, alias] = every.split('#')
   const declared = program

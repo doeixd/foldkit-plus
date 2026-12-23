@@ -60,11 +60,6 @@
       "types": "./dist/artifact.d.ts",
       "import": "./dist/artifact.js"
     },
-    "./drizzle": {
-      "foldkit-plus:source": "./src/drizzle.ts",
-      "types": "./dist/drizzle.d.ts",
-      "import": "./dist/drizzle.js"
-    },
     "./fn": {
       "foldkit-plus:source": "./src/fn.ts",
       "types": "./dist/fn.d.ts",
@@ -250,6 +245,11 @@
       "types": "./dist/sqlStored.d.ts",
       "import": "./dist/sqlStored.js"
     },
+    "./sql/writer": {
+      "foldkit-plus:source": "./src/sqlWriter.ts",
+      "types": "./dist/sqlWriter.d.ts",
+      "import": "./dist/sqlWriter.js"
+    },
     "./prove": {
       "foldkit-plus:source": "./src/prove.ts",
       "types": "./dist/prove.d.ts",
@@ -386,16 +386,12 @@
     "typecheck": "tsc -b"
   },
   "peerDependencies": {
-    "drizzle-orm": "1.0.0-rc.5",
     "effect": "^4.1.0",
     "vite": "^8.0.0",
     "vitest": "^5.1.0",
     "z3-solver": ">=4.15.0"
   },
   "peerDependenciesMeta": {
-    "drizzle-orm": {
-      "optional": true
-    },
     "vite": {
       "optional": true
     },
@@ -408,7 +404,6 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.5.11",
-    "drizzle-orm": "1.0.0-rc.5",
     "effect": "4.2.0",
     "ses": "2.3.1",
     "tsdown": "^0.23.8",

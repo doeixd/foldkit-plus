@@ -20,7 +20,7 @@ const properties = '../src/properties.ts'
 const rowsTests = ['packages/metakit/test/rows.test.ts']
 const transitionTests = ['packages/metakit/test/transition-lists.test.ts']
 const propertyTests = ['packages/metakit/test/properties-rows.test.ts']
-const parityTests = ['packages/metakit/test/sql-parity-rows.test.ts']
+const parityTests = ['packages/metakit-drizzle/test/sql-parity-rows.test.ts']
 
 const mutation = (
   tests: ReadonlyArray<string>,

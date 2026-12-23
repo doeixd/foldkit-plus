@@ -3,7 +3,7 @@
  * it. `pnpm mutate packages/metakit/test/sql-review-709b.mutations.ts`.
  */
 const review = 'packages/metakit/test/sql-review-709b.test.ts'
-const shapes = 'packages/metakit/test/sql-shapes.test.ts'
+const shapes = 'packages/metakit-drizzle/test/sql-shapes.test.ts'
 
 export default [
   {

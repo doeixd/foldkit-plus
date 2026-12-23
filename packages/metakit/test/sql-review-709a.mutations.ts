@@ -8,7 +8,7 @@
 import { loweringHolding } from './sqlModules.js'
 
 const review = 'packages/metakit/test/sql-review-709a.test.ts'
-const sweep = 'packages/metakit/test/sql-shapes.test.ts'
+const sweep = 'packages/metakit-drizzle/test/sql-shapes.test.ts'
 
 const needleKind = 'const kind = operandKind(node)'
 

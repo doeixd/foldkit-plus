@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@doeixd/metakit": "workspace:*",
+    "@doeixd/metakit-drizzle": "workspace:*",
     "@electric-sql/pglite": "0.5.11",
     "drizzle-orm": "1.0.0-rc.5",
     "effect": "4.2.0",

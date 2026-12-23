@@ -3,6 +3,29 @@ const tests = ['packages/metakit/test/entry-closures.test.ts']
 
 export default [
   {
+    name: 'the shared SQL test harness imports a type from the detached adapter library',
+    edits: [
+      {
+        file: './support/sqlStress.ts',
+        find: "import { PGlite } from '@electric-sql/pglite'",
+        replace:
+          "import type { SQL } from 'drizzle-orm'\nimport { PGlite } from '@electric-sql/pglite'",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the detached adapter library stays in MetaKit’s dev dependencies',
+    edits: [
+      {
+        file: '../package.json',
+        find: '    "@electric-sql/pglite": "0.5.11",',
+        replace: '    "@electric-sql/pglite": "0.5.11",\n    "drizzle-orm": "1.0.0-rc.5",',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'an entry reaches only what it imports itself',
     edits: [
       {

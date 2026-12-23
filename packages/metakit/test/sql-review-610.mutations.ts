@@ -46,6 +46,6 @@ export default [
           '        const held = [body(piece.where), body(piece.value)]\n        const parts = Result.all([\n',
       },
     ],
-    tests: ['packages/metakit/test/foreign.test.ts'],
+    tests: ['packages/metakit-drizzle/test/foreign.test.ts'],
   },
 ]

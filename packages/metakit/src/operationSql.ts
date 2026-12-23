@@ -2,7 +2,7 @@
  * SQL lowerings for custom operations (`@doeixd/metakit/operation/sql`).
  *
  * Kept on its own subpath so no browser page bundles SQL lowering code.
- * One lowering serves both `@doeixd/metakit/sql` (text + parameters) and `@doeixd/metakit/drizzle`
+ * One lowering serves both `@doeixd/metakit/sql` (text + parameters) and `@doeixd/metakit-drizzle`
  * (Drizzle `SQL`), using the `piece` tagged template whose holes are strictly
  * other `SqlPiece` values so no raw value enters SQL as text.
  */

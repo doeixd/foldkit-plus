@@ -21,7 +21,6 @@ import {
   Str,
   type PathAccessor,
 } from '@doeixd/metakit'
-import type { SQL } from 'drizzle-orm'
 import { shapes, type Shape } from './shapes.js'
 
 export const MAX = Number.MAX_SAFE_INTEGER
@@ -1216,16 +1215,6 @@ export const shown = (value: unknown): string =>
           typeof each === 'number' && !Number.isFinite(each) ? String(each) : each,
         ) ?? String(value))
   ).replace(/[^\x20-\x7e]/g, each => `\\u${each.charCodeAt(0).toString(16).padStart(4, '0')}`)
-
-/** Drizzle's `SQL` as text and parameters, numbered as each dialect binds them. */
-export const drizzleQuery = (dialect: Dialect, where: SQL) => {
-  const query = where.toQuery({
-    escapeName: name => `"${name.replaceAll('"', '""')}"`,
-    escapeParam: index => (dialect === 'postgres' ? `$${index + 1}` : '?'),
-    escapeString: value => `'${value.replaceAll("'", "''")}'`,
-  })
-  return { text: query.sql, params: query.params }
-}
 
 /**
  * A disagreement found and shrunk, which a test either knows (by `id`) or

@@ -1,0 +1,15 @@
+{
+  "@doeixd/metakit vite": "the entry that imports it is a build or test tool, whose own package is not built yet",
+  "@doeixd/metakit vitest": "the entry that imports it is a build or test tool, whose own package is not built yet",
+  "@doeixd/metakit z3-solver": "its adapter package is not built yet",
+  "foldkit-composition foldkit": "foldkit is the framework itself, and the package has no use without it",
+  "foldkit-form-recipes @foldkit/ui": "its adapter package is not built yet",
+  "foldkit-guard drizzle-orm": "its adapter package is not built yet",
+  "foldkit-media sharp": "its adapter package is not built yet",
+  "foldkit-media unpic": "its adapter package is not built yet",
+  "foldkit-mixins vite": "the entry that imports it is a build or test tool, whose own package is not built yet",
+  "foldkit-plus @foldkit/vite-plugin": "the entry that imports it is a build or test tool, whose own package is not built yet",
+  "foldkit-plus esbuild": "the entry that imports it is a build or test tool, whose own package is not built yet",
+  "foldkit-plus playwright": "the entry that imports it is a build or test tool, whose own package is not built yet",
+  "foldkit-plus wrangler": "the entry that imports it is a build or test tool, whose own package is not built yet"
+}

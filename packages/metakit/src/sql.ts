@@ -4,7 +4,7 @@
  * and a transition as a guarded `UPDATE`.
  *
  * Each runs one of the SQL target's pipelines (`sqlTextPipeline.ts`, `sqlTarget`):
- * the lowering itself is `sqlLowering.ts`, which `@doeixd/metakit/drizzle`
+ * the lowering itself is `sqlLowering.ts`, which `@doeixd/metakit-drizzle`
  * renders too. A part SQL cannot lower is a `LowerUnsupportedError`
  * (`@doeixd/metakit/pass`).
  */

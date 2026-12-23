@@ -73,7 +73,7 @@ export default [
         replace: ': given',
       },
     ],
-    tests: ['packages/metakit/test/sql-where-review-text.test.ts'],
+    tests: ['packages/metakit-drizzle/test/sql-where-review-text.test.ts'],
   },
   {
     name: 'a statement binds a list with the lone surrogates of its texts',
@@ -84,7 +84,7 @@ export default [
         replace: 'given',
       },
     ],
-    tests: ['packages/metakit/test/sql-where-review-text.test.ts'],
+    tests: ['packages/metakit-drizzle/test/sql-where-review-text.test.ts'],
   },
   {
     name: "a rope's long list of parts is spread into push, which overflows the stack at 65,535 candidates",

@@ -120,7 +120,7 @@ export const REVIEW_ONLY = 17
  * is neither a gate check nor listed here, and a listed file that is also a gate check.
  */
 export const CI_ONLY = {
-  'packages/metakit/test/check-conformance.test.ts':
+  'packages/metakit-drizzle/test/check-conformance.test.ts':
     'seeded SQLite differential, 16 s: CI `unit` is the verdict',
   'packages/metakit/test/check-identity.test.ts':
     'behavioural conformance of a forged check identity, not a scan of the source',

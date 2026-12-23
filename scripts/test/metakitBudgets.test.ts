@@ -4,8 +4,8 @@
  * A page is built the way `publishedBuild.test.ts` builds one: the package with its own
  * `tsdown.config.ts`, then a minified `vite` build of a page against that `dist`, so the bytes
  * include the `effect` code the entry keeps. Each figure is the brotli size of every chunk the
- * page writes. `z3-solver` and `drizzle-orm` stay external (peers a page never ships), so the
- * `prove`, `drizzle` and `sql` rows are what metakit adds on top of them.
+ * page writes. `z3-solver` stays external (a peer a page never ships), so the
+ * `prove` and `sql` rows are what metakit adds on top of them.
  */
 import { execFileSync } from 'node:child_process'
 import { rmSync, readFileSync, writeFileSync } from 'node:fs'
@@ -188,30 +188,6 @@ const ceilings: Record<string, number> = {
   // 2026-12-20: modules gained since 6de3abab6, by rendered bytes: new `keyedIndex` 8,270 (``), `keyedTable` 7,976 (``), `keyedTree` 7,181 (``), `keyedList` 5,733 (``), `keyedCopy` 2,988 (``), `keyedPin` 2,345 (``), `absenceWrite` 1,555 (`e65b66f06`), `plainOption` 1,035 (`4c8a7684e`); grown `writeHolds` +3,308 (`c35090273`, `148caff12`, `e65b66f06`), `platform` +3,045 (), `writeHoldsOf` +1,217 (`1fa6827b3`, `c35090273`, `148caff12`), `pathSchema` +663 (`1fa6827b3`, `4ddb1ec3f`); measured 109,395 (102,715 at 6de3abab6) on a clean export of `29496b1b5`, plus 0.5%.
   // 2026-12-20: `typeAdmits` (4,324 rendered) in place of `Schema.is` (see `./path`); measured 109,967 on a clean export, plus 0.5%.
   './artifact': 110_520,
-  // 46,803 bytes measured on 2026-11-30 (was 46,379: 294a21ac0 and 326d2bcbc, the month operations' refusal test).
-  // 48,606 later that day: the SQL fixes of #709 (85ef4ec64, 3ce95251e, 3165218cb) and bcac8a9cc's
-  // presence test for a struct.
-  // 49,312 on 2026-12-01: 697c7dff3's test of a row's variant in an update (#712).
-  // 49,831 on 2026-12-01: 7a0351818, a custom operation's result written under its total claim (#717).
-  // 50,663 later that day: dbc87e139 (W5 step 5.3) adds rec.make, Transition.replace and its readers (SQL writes a record by its columns).
-  // 55,461 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
-  // 52,707 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
-  // Effect 4.2: 51,535.
-  // 53,183 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
-  // 58,708 on 2026-12-07, plus 3%: SQL2/SQL3 soundness passes (`44feee797`, `9ee1be5aa`: unified collation, Postgres widening, operand-kind checks, `sqlCheckExact`).
-  // 60,970 on 2026-12-07, plus 3%: fifth SQL soundness pass (the emitters check their operands, screen foreign results; this commit).
-  // 63,808 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
-  // 65,880 on 2026-12-11, plus 2%: the shared front (compile-passes item E: Normalize and Specialize, which SQL's lowering runs).
-  // 68,255 on 2026-12-12, plus 1%: a rule read through a node the parser projects is unread (`parsedReads`, #758).
-  // 71,705 on 2026-12-12, plus 3%: the step's whole check of the state it leaves, and the SQL screen.
-  // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 74,251, plus 1%.
-  // 2026-12-14: `Drizzle.toCheck` exactness (`ff83ee078`), `schemaRebuild` (#770), and correlated body reads / nested related folds (`d18708f4d`); measured 87,038, plus 2%.
-  // 2026-12-15: `ops/partial` class/Map/Redacted wholeness (`wholeCheckForms`) and `Abstract`/`Can` soundness fixes; measured 88,953, plus 3%.
-  // 2026-12-18: evaluation, residualize and Compile.expr read the caller's environment once through `readOnce` over `copyWalk` (`137228bd3`, `545566abb`), a conditional's Schema is the join of its branches (`7a7ce5d94`, `59be85765`), the write half of the hold plan (`8cd709191`), and the SQL column contract (`5e547fd2d`, `1e994281b`, `49b91a4f7`, `b95ff8889`); measured 92,356, plus 0.5%.
-  // 2026-12-19: a path carries how it reads each position (`1e0399f07`, `72faaf23c`, `510e7cac1`: `heldRead`, `pathSchema`); the read-once walk reads a list by its positions (`3f691e825`, `e481298b8`, `9e34871bc`); one equality kernel for evaluation and the compiled reader (`b2fa35c1c`; `nodeOrder` split out of `nodeText` by `c1dadd868`); the lean judge keeps a list operand's Schema (`669f95d0a`, `9e34871bc`, `10f430979`); the splits of `nodeTree`, `ops/judge` and `ops/kind` under the size limit and `nodeListAst`'s leaf (`9133fb055`, `10f430979`); the compiled reader's equality kernel and path forms (`b2fa35c1c`, `e481298b8`, `9e34871bc`); lowered SQL is a rope (`32050f20d`) and the SQL doors take every build (`03c011a9a`, `6ce72cb85`); measured 95,695 (92,861 at ee2e1b334), plus 0.5%.
-  // 2026-12-20: modules gained since 6de3abab6, by rendered bytes: new `writeHolds` 17,379 (``), `writeHoldsOf` 10,926 (``), `absenceWrite` 1,343 (`e65b66f06`), `plainOption` 1,031 (`4c8a7684e`), `portable` 1,021 (`94e2a29a8`), `readFormsJoin` 376 (`4ddb1ec3f`), `loweredTable` 374 (``), `absent` 101 (``); grown `pathSchema` +677 (`1fa6827b3`, `4ddb1ec3f`), `sqlStatements` +643 (`4ddb1ec3f`, `7d00b5d8f`), `pathStore` +447 (), `ops/laws` +281 (`a910cfd62`); measured 99,740 (95,706 at 6de3abab6) on a clean export of `29496b1b5`, plus 0.5%.
-  // 2026-12-20: `typeAdmits` (4,340 rendered) in place of `Schema.is` (see `./path`); measured 100,277 on a clean export, plus 0.5%.
-  './drizzle': 100_780,
   // 39,765 bytes measured on 2026-11-29.
   // 43,415 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 45,022 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
@@ -587,6 +563,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-19: a path carries how it reads each position (`1e0399f07`, `72faaf23c`, `510e7cac1`: `heldRead`, `pathSchema`); the read-once walk reads a list by its positions (`3f691e825`, `e481298b8`, `9e34871bc`); one equality kernel for evaluation and the compiled reader (`b2fa35c1c`; `nodeOrder` split out of `nodeText` by `c1dadd868`); the lean judge keeps a list operand's Schema (`669f95d0a`, `9e34871bc`, `10f430979`); the splits of `nodeTree`, `ops/judge` and `ops/kind` under the size limit and `nodeListAst`'s leaf (`9133fb055`, `10f430979`); the compiled reader's equality kernel and path forms (`b2fa35c1c`, `e481298b8`, `9e34871bc`); lowered SQL is a rope (`32050f20d`) and the SQL doors take every build (`03c011a9a`, `6ce72cb85`); measured 126,508 (124,000 at ee2e1b334), plus 0.5%.
   // 2026-12-20: `typeAdmits` (4,340 rendered) in place of `Schema.is` (see `./path`); measured 127,219 on a clean export, plus 0.5%.
   './sql/stored': 127_860,
+  // First published writer entry, measured with the adapter outside MetaKit.
+  './sql/writer': 108_919,
   // 66,169 bytes measured on 2026-11-30 (was 63,996: e31b2d7f0 and 12615abe2, the prover's soundness fixes, #692).
   // 67,004 later that day: 999c673ef asks for a counterexample whose goal is false, and 9ebfd9ab8
   // bounds a solve's wall-clock time, its wait for the gate included.

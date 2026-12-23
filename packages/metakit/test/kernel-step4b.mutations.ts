@@ -23,7 +23,7 @@ const shape = '../src/prove/shape.ts'
 const step = ['packages/metakit/test/kernel-step4b.test.ts']
 const withEntity = [...step, 'packages/entity/test/lower.test.ts']
 const withProperties = [...step, 'packages/metakit/test/properties.test.ts']
-const foreign = ['packages/metakit/test/foreign.test.ts']
+const foreign = ['packages/metakit-drizzle/test/foreign.test.ts']
 
 const mutation = (
   tests: ReadonlyArray<string>,

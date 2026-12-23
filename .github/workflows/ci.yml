@@ -50,7 +50,7 @@ jobs:
                   *) code=true ;;
                 esac
                 case "$file" in
-                  packages/entity/* | packages/remote-drizzle/* | packages/remote/* | packages/remote-server/* | packages/metakit/* | packages/guard/* | pnpm-lock.yaml | package.json | vitest* | .github/*)
+                  packages/entity/* | packages/remote-drizzle/* | packages/remote/* | packages/remote-server/* | packages/metakit/* | packages/metakit-drizzle/* | packages/guard/* | pnpm-lock.yaml | package.json | vitest* | .github/*)
                     postgres=true
                     ;;
                 esac
@@ -139,6 +139,7 @@ jobs:
           case "$RANGE" in
             0000000000000000000000000000000000000000..*) RANGE="${GITHUB_SHA}~1..${GITHUB_SHA}" ;;
           esac
+          pnpm peers:check "$RANGE"
           pnpm rules --all --messages "$RANGE"
 
   # Incremental `.tsbuild` cache on PRs (invalidated whenever any tsconfig or

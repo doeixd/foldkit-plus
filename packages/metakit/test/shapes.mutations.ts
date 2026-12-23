@@ -130,17 +130,23 @@ export default [
     name: 'the SQL sweep holds no list of lists',
     edits: [
       {
-        file: './sql-parity-rows.test.ts',
+        file: '../../metakit-drizzle/test/sql-parity-rows.test.ts',
         find: '      [[], []],\n      [[1, null]],\n      [\n        [1, null],\n        [2, 3],\n      ],\n      [[1], [2], [3]],\n',
         replace: '',
       },
     ],
-    tests: [test('sql-parity-rows')],
+    tests: ['packages/metakit-drizzle/test/sql-parity-rows.test.ts'],
   },
   {
     name: 'the CHECK rules read no column named as json_each names its own',
-    edits: [{ file: './check-conformance.test.ts', find: '      () => $[named],\n', replace: '' }],
-    tests: [test('check-conformance')],
+    edits: [
+      {
+        file: '../../metakit-drizzle/test/check-conformance.test.ts',
+        find: '      () => $[named],\n',
+        replace: '',
+      },
+    ],
+    tests: ['packages/metakit-drizzle/test/check-conformance.test.ts'],
   },
   {
     name: 'the readiness parameters hold no control text',
@@ -157,12 +163,12 @@ export default [
     name: 'the aggregate parts hold no count past the safe range',
     edits: [
       {
-        file: './drizzle-aggregate.test.ts',
+        file: '../../metakit-drizzle/test/drizzle-aggregate.test.ts',
         find: '        n: pick([-5, -1, 0, 1, 2, 3, 7, 10, ...pastSafe]),',
         replace: '        n: pick([-5, -1, 0, 1, 2, 3, 7, 10]),',
       },
     ],
-    tests: [test('drizzle-aggregate')],
+    tests: ['packages/metakit-drizzle/test/drizzle-aggregate.test.ts'],
   },
   {
     name: 'the judge sweep counts no branch untaken under a null condition',
@@ -242,12 +248,12 @@ export default [
     name: 'the CHECK rules read no day, list of lists or untaken branch',
     edits: [
       {
-        file: './check-conformance.test.ts',
+        file: '../../metakit-drizzle/test/check-conformance.test.ts',
         find: 'random.random() < 0.4 ? twice.pipe(Expr.refine($ => shapedRuleOf(random, $))) : twice',
         replace: 'twice',
       },
     ],
-    tests: [test('check-conformance')],
+    tests: ['packages/metakit-drizzle/test/check-conformance.test.ts'],
   },
   {
     name: 'the readiness queries count no null container',
@@ -264,34 +270,34 @@ export default [
     name: 'the aggregate filters hold no control text',
     edits: [
       {
-        file: './drizzle-aggregate.test.ts',
+        file: '../../metakit-drizzle/test/drizzle-aggregate.test.ts',
         find: "        t: pick(['', 'ab', ...controls]),",
         replace: "        t: pick(['', 'ab']),",
       },
     ],
-    tests: [test('drizzle-aggregate')],
+    tests: ['packages/metakit-drizzle/test/drizzle-aggregate.test.ts'],
   },
   {
     name: 'the SQL shape rows hold no null list',
     edits: [
       {
-        file: './sql-shapes.test.ts',
+        file: '../../metakit-drizzle/test/sql-shapes.test.ts',
         find: '  nums: pick([null, null, [], [1], [0, 7]]),',
         replace: '  nums: pick([[], [1], [0, 7]]),',
       },
     ],
-    tests: [test('sql-shapes')],
+    tests: ['packages/metakit-drizzle/test/sql-shapes.test.ts'],
   },
   {
     name: 'the Drizzle filters over json_each columns are not counted',
     edits: [
       {
-        file: './sql-parity-rows.test.ts',
+        file: '../../metakit-drizzle/test/sql-parity-rows.test.ts',
         find: '    const filtered = counted(\n      boolTerms.filter(expr =>',
         replace: '    const filtered = counted(\n      [boolTerms[0]!].slice(1).filter(expr =>',
       },
     ],
-    tests: [test('sql-parity-rows')],
+    tests: ['packages/metakit-drizzle/test/sql-parity-rows.test.ts'],
   },
   // The review of Policy found it (787ec886f fixed it); the policy sweep now draws Option fields.
   {
@@ -585,22 +591,22 @@ export default [
     name: 'the SQL shape sweep counts no struct read whole',
     edits: [
       {
-        file: './sql-shapes.test.ts',
+        file: '../../metakit-drizzle/test/sql-shapes.test.ts',
         find: 'if (structTerms.includes(expr) && !selects(expr))',
         replace: 'if (false)',
       },
     ],
-    tests: [test('sql-shapes')],
+    tests: ['packages/metakit-drizzle/test/sql-shapes.test.ts'],
   },
   {
     name: 'the SQL shape sweep draws no integer column at the safe edge',
     edits: [
       {
-        file: './sql-shapes.test.ts',
+        file: '../../metakit-drizzle/test/sql-shapes.test.ts',
         find: 'pickEdge([null, 0, 7, -3, ...shapes.negatedFactor.values])',
         replace: 'pickEdge([null, 0, 7, -3])',
       },
     ],
-    tests: [test('sql-shapes')],
+    tests: ['packages/metakit-drizzle/test/sql-shapes.test.ts'],
   },
 ]

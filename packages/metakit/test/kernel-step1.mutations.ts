@@ -187,7 +187,7 @@ const text = [
 ]
 
 const opsTests = ['packages/metakit/test/kernel-ops.test.ts']
-const parityTests = ['packages/metakit/test/sql-parity.test.ts']
+const parityTests = ['packages/metakit-drizzle/test/sql-parity.test.ts']
 const conformanceTests = ['packages/metakit/test/conformance.test.ts']
 
 const operations = [
@@ -277,7 +277,7 @@ const operations = [
   ),
 ]
 
-const foreignTests = ['packages/metakit/test/foreign.test.ts']
+const foreignTests = ['packages/metakit-drizzle/test/foreign.test.ts']
 
 const foreign = [
   mutation(

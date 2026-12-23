@@ -57,7 +57,6 @@ const entryClasses = {
     'change plans: what a step does to a derived value, decided before either runs',
   ],
   '@doeixd/metakit/domain': [derived, 'domain Schemas and their operators, built from the kernel'],
-  '@doeixd/metakit/drizzle': [boundary, 'a reader: Drizzle columns and checks'],
   '@doeixd/metakit/fn': [derived, 'functions: terms with parameters, substituted where called'],
   '@doeixd/metakit/graph': [derived, 'the dependency graph of reads and writes'],
   '@doeixd/metakit/graph/match': [derived, 'path overlap over reads and writes'],
@@ -102,6 +101,10 @@ const entryClasses = {
   '@doeixd/metakit/prove': [boundary, 'a reader: the solver'],
   '@doeixd/metakit/relation': [derived, 'folds over related rows'],
   '@doeixd/metakit/sql': [boundary, 'a reader: SQL checks and filters'],
+  '@doeixd/metakit/sql/writer': [
+    boundary,
+    'SQL written with a query library: its tables, columns and values',
+  ],
   '@doeixd/metakit/sql/stored': [boundary, 'a reader: SQL kept under its definition hash'],
   '@doeixd/metakit/store': [contract, 'store: the guarantees a writer keeps'],
   '@doeixd/metakit/store/check': [boundary, 'probes of a store adapter'],

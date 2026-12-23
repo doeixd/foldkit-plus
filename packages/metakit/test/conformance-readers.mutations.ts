@@ -54,7 +54,7 @@ export default [
       'Result.orElse(sameKind(id, kindsOf(id, checked.args)), mismatch => {',
       'Result.orElse(Result.succeed(undefined as never), mismatch => {',
     ),
-    tests: [...conformance, 'packages/metakit/test/sql-lowering.test.ts'],
+    tests: [...conformance, 'packages/metakit-drizzle/test/sql-lowering.test.ts'],
   },
   edit(
     'Postgres binds a literal untyped',

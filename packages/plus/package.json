@@ -343,11 +343,6 @@
       "types": "./dist/metakit/artifact.d.mts",
       "import": "./dist/metakit/artifact.mjs"
     },
-    "./metakit/drizzle": {
-      "foldkit-plus:source": "./src/metakit/drizzle.ts",
-      "types": "./dist/metakit/drizzle.d.mts",
-      "import": "./dist/metakit/drizzle.mjs"
-    },
     "./metakit/fn": {
       "foldkit-plus:source": "./src/metakit/fn.ts",
       "types": "./dist/metakit/fn.d.mts",
@@ -532,6 +527,11 @@
       "foldkit-plus:source": "./src/metakit/sql/stored.ts",
       "types": "./dist/metakit/sql/stored.d.mts",
       "import": "./dist/metakit/sql/stored.mjs"
+    },
+    "./metakit/sql/writer": {
+      "foldkit-plus:source": "./src/metakit/sql/writer.ts",
+      "types": "./dist/metakit/sql/writer.d.mts",
+      "import": "./dist/metakit/sql/writer.mjs"
     },
     "./metakit/prove": {
       "foldkit-plus:source": "./src/metakit/prove.ts",
