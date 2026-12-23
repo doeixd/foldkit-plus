@@ -1,4 +1,5 @@
 /** What `decodeExpr` and `decodeForSchema` take (`@doeixd/metakit/artifact`). */
+import { takeArtifactRequest } from './artifactRequest.js'
 import { Result, Schema, type SchemaAST } from 'effect'
 import { ownDataOption, positions, type OptionKey } from './optionReads.js'
 import {
@@ -122,6 +123,8 @@ type Inputs = DecodeBaseOptions<Schema.Top> & {
 
 /** Capture receiver choices before the returned Effect can be delayed or run again. */
 export const takeDecodeOptions = (options: Inputs, root: 'env' | 'schema') => {
+  const request = takeArtifactRequest(options)
+  if (Result.isFailure(request)) return Result.fail(request.failure)
   let path = 'options'
   const read = <A extends object, K extends keyof A & OptionKey>(
     input: A,
@@ -155,16 +158,6 @@ export const takeDecodeOptions = (options: Inputs, root: 'env' | 'schema') => {
               if (!isReceiverRelation(value)) throw new Error()
               return value
             })
-      const bounds = read(options, 'limits')
-      const given: Partial<Record<keyof ArtifactLimits, number>> = {}
-      if (bounds !== undefined) {
-        for (const key of ['maxDepth', 'maxNodes', 'maxStringLength'] as const) {
-          const value = read(bounds, key, 'options.limits')
-          if (value === undefined) continue
-          if (value === null) throw new Error()
-          given[key] = value
-        }
-      }
       const selected = read(options, 'registry')
       const reg = selected === undefined ? emptyRegistry : selected
       const resolve = read(reg, 'resolve', 'options.registry')
@@ -185,7 +178,7 @@ export const takeDecodeOptions = (options: Inputs, root: 'env' | 'schema') => {
         coreAllow,
         foreignAllow,
         relations,
-        limits: given,
+        limits: request.success.limits,
         registry,
       }
     },

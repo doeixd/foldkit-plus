@@ -1,4 +1,5 @@
 /** The `ArtifactFingerprint` of an expression or a portable artifact: its root node's hash. */
+import { takeArtifactRequest } from './artifactRequest.js'
 import { Effect, Result } from 'effect'
 import { tableHashes, tableProblem } from './artifactEntry.js'
 import { ArtifactDecodeError, type EncodeError, type PortableArtifact } from './artifactSchema.js'
@@ -32,10 +33,13 @@ export const exprHash = (
   node: Node.Node,
   options?: EncodeOptions,
 ): Effect.Effect<ArtifactFingerprint, EncodeError> => {
-  const kept = options?.limits === undefined ? fingerprints.get(node) : undefined
+  const request = takeArtifactRequest(options)
+  if (Result.isFailure(request)) return Effect.fail(request.failure)
+  const defaults = request.success.limits === undefined
+  const kept = defaults ? fingerprints.get(node) : undefined
   if (kept !== undefined) return Effect.succeed(kept)
-  return Effect.map(rootHashes([node], options), ([hash]) => {
-    if (options?.limits === undefined) fingerprints.set(node, hash!)
+  return Effect.map(rootHashes([node], request.success), ([hash]) => {
+    if (defaults) fingerprints.set(node, hash!)
     return hash!
   })
 }

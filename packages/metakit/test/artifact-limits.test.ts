@@ -1,7 +1,9 @@
 import { Effect, Option, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import * as Artifact from '../src/artifact.js'
-import { Expr, Num, Path } from '../src/index.js'
+import { Expr, Num, Path, Transition } from '../src/index.js'
+import * as Kept from '../src/kept.js'
+import { transitionFingerprint } from '../src/transitionHash.js'
 import * as Language from '../src/language.js'
 import * as Node from '../src/node.js'
 import * as Operation from '../src/operation.js'
@@ -21,6 +23,105 @@ const nest = (levels: number): Artifact.PortableLiteral =>
 
 const failure = <A, E>(effect: Effect.Effect<A, E>) =>
   Effect.runPromise(Effect.match(effect, { onFailure: error => error, onSuccess: () => undefined }))
+
+const Row = Schema.Struct({ active: Schema.Boolean })
+const active = Path.from(Row).active
+const empty = Schema.Struct({})
+const limited = {
+  encode: (request: Artifact.EncodeOptions) => Artifact.encodeExpr(active, request),
+  expression: (request: Artifact.EncodeOptions) => Artifact.fingerprint(active, request),
+  value: (request: Artifact.EncodeOptions) =>
+    Artifact.decodeValue(true, { ...request, schema: Schema.Boolean }),
+  kept: (request: Artifact.EncodeOptions) =>
+    Artifact.keptFingerprint(
+      Kept.pipe(
+        Schema.Array(Row),
+        Kept.filter(Row, row => row.active),
+      ),
+      request,
+    ),
+  policy: (request: Artifact.EncodeOptions) =>
+    Artifact.policyFingerprint(
+      {
+        rowSchema: Row,
+        principalSchema: empty,
+        always: { active },
+        rules: {},
+        disclosures: [],
+      },
+      request,
+    ),
+  transition: (request: Artifact.EncodeOptions) =>
+    transitionFingerprint(
+      Transition.make({
+        state: Row,
+        input: empty,
+        apply: ({ state }) => [Transition.set(state.active, true)],
+      }),
+      request,
+    ),
+  specification: (request: Artifact.EncodeOptions) =>
+    Artifact.transitionSpecFingerprint(
+      {
+        stateSchema: Row,
+        inputSchema: empty,
+        suppliedSchema: empty,
+        emitSchemas: Option.none(),
+        requiresClauses: [active],
+        ensuresClauses: [active],
+      },
+      request,
+    ),
+}
+
+it.each(Object.entries(limited))(
+  '%s keeps the requested node limit on every run',
+  async (_, ask) => {
+    const limits = { maxNodes: 0 }
+    const request = { limits }
+    const effect: Effect.Effect<unknown, Artifact.EncodeError> = ask(request)
+    limits.maxNodes = 100
+    request.limits = { maxNodes: 200 }
+    for (let i = 0; i < 2; i++) {
+      expect(await failure(effect)).toMatchObject({
+        _tag: 'ArtifactLimitError',
+        kind: 'nodes',
+        limit: 0,
+      })
+    }
+  },
+)
+
+it('selects the value Schema at request time and refuses accessor options without invoking them', async () => {
+  const request = { schema: Schema.Boolean }
+  const read = Artifact.decodeValue(true, request)
+  Object.assign(request, { schema: Schema.String })
+  expect(await Effect.runPromise(read)).toBe(true)
+  let reads = 0
+  const getter = {
+    get: () => {
+      reads++
+      return undefined
+    },
+  }
+  const limits = Object.defineProperty({}, 'maxNodes', getter)
+  const altered = Object.defineProperty({}, 'limits', getter)
+  await Effect.runPromise(Artifact.fingerprint(active))
+  for (const [path, effect] of [
+    [
+      'options.schema',
+      Artifact.decodeValue(true, Object.defineProperty(request, 'schema', getter)),
+    ],
+    ['options.limits', Artifact.fingerprint(active, altered)],
+    ['options.limits.maxNodes', Artifact.encodeExpr(active, { limits })],
+  ] as const) {
+    expect(await failure<unknown, Artifact.EncodeError>(effect)).toMatchObject({
+      _tag: 'ArtifactDecodeError',
+      path,
+    })
+  }
+  expect(reads).toBe(0)
+})
 
 it('counts values in a 40,000-element literal list against the default node limit on encode', async () => {
   const expr = wrap(Node.Lit({ value: list }))

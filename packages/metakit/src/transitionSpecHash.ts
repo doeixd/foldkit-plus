@@ -4,8 +4,9 @@
  * `requires` clauses, and `ensures` clauses — invariant to implementations,
  * attached histories, and guard labels.
  */
-import { Effect, Option, type Schema } from 'effect'
+import { Effect, Result, Option, type Schema } from 'effect'
 import { rootHashes } from './artifactCalls.js'
+import { takeArtifactRequest } from './artifactRequest.js'
 import type { EncodeOptions } from './artifactEncode.js'
 import type { EncodeError } from './artifactSchema.js'
 import { domains, type Digest, type Unhashable } from './hash.js'
@@ -30,8 +31,10 @@ export interface TransitionSpecDefinition {
 export const transitionSpec = (
   spec: TransitionSpecDefinition,
   options?: EncodeOptions,
-): Effect.Effect<Hashed<'transition-spec'>, Unhashable | EncodeError> =>
-  Effect.gen(function* () {
+): Effect.Effect<Hashed<'transition-spec'>, Unhashable | EncodeError> => {
+  const request = takeArtifactRequest(options)
+  if (Result.isFailure(request)) return Effect.fail(request.failure)
+  return Effect.gen(function* () {
     const state = yield* interfaceOfAst(spec.stateSchema.ast, 'state')
     const input = yield* interfaceOfAst(spec.inputSchema.ast, 'input')
     const supplied = yield* interfaceOfAst(spec.suppliedSchema.ast, 'supplied')
@@ -50,14 +53,14 @@ export const transitionSpec = (
         ? []
         : yield* rootHashes(
             spec.requiresClauses.map(clause => clause.node),
-            options,
+            request.success,
           )
     const ensures =
       spec.ensuresClauses.length === 0
         ? []
         : yield* rootHashes(
             spec.ensuresClauses.map(clause => clause.node),
-            options,
+            request.success,
           )
     return yield* hashed(domains.transitionSpec, {
       state,
@@ -68,6 +71,7 @@ export const transitionSpec = (
       ensures,
     })
   })
+}
 
 /**
  * Implementation-independent content hash (`metakit/transition-spec@1`) of a

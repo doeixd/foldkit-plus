@@ -1,5 +1,7 @@
 /** `Artifact.decodeValue`: a value of the caller's own Schema, from outside. */
-import { Effect, Schema } from 'effect'
+import { takeArtifactRequest } from './artifactRequest.js'
+import { ownDataOption } from './optionReads.js'
+import { Effect, Result, Schema } from 'effect'
 import { resolveLimits, type ArtifactLimits } from './artifactLimits.js'
 import { ArtifactDecodeError, type ArtifactLimitError } from './artifactSchema.js'
 import { wireRefused } from './artifactWire.js'
@@ -30,9 +32,21 @@ export interface DecodeValueOptions<S extends Schema.Top> {
 export const decodeValue = <S extends Schema.Top>(
   raw: unknown,
   options: DecodeValueOptions<S>,
-): Effect.Effect<S['Type'], ArtifactDecodeError | ArtifactLimitError, S['DecodingServices']> =>
-  Effect.suspend(() => {
-    const { schema, limits } = options
+): Effect.Effect<S['Type'], ArtifactDecodeError | ArtifactLimitError, S['DecodingServices']> => {
+  const request = takeArtifactRequest(options)
+  if (Result.isFailure(request)) return Effect.fail(request.failure)
+  const selected = ownDataOption(options, 'schema')
+  if (!selected.ok || selected.value === undefined)
+    return Effect.fail(
+      new ArtifactDecodeError({
+        phase: 'schema',
+        path: 'options.schema',
+        detail: 'expected a Schema as an own data property',
+      }),
+    )
+  const schema = selected.value
+  const { limits } = request.success
+  return Effect.suspend(() => {
     const { maxDepth, maxNodes, maxStringLength } = resolveLimits(limits)
     const got = takeWire(raw, { maxDepth, maxValues: maxNodes, maxString: maxStringLength })
     return 'taken' in got
@@ -45,3 +59,4 @@ export const decodeValue = <S extends Schema.Top>(
         )
       : Effect.fail(wireRefused(got.refusal))
   })
+}

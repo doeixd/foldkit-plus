@@ -85,6 +85,7 @@ export const roles = {
   'artifactLimits.ts': 'shared',
   'artifactOpRef.ts': 'reader',
   'artifactRegistry.ts': 'reader',
+  'artifactRequest.ts': 'reader',
   'artifactResult.ts': 'reader',
   'artifactResultChecks.ts': 'reader',
   'artifactSchema.ts': 'reader',

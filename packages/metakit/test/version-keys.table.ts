@@ -1262,6 +1262,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Bundle requests capture profile fields before execution. The proof language and rules are unchanged.',
       },
+      {
+        version: '+prove@15 1',
+        hash: 'a42c219d56ae9c74171bf7dea3002a16e1b525da2f3d4c6751b968340f4c0011',
+        unchanged: 'Artifact request capture changes no proof inputs, rules or verdicts.',
+      },
     ],
   },
   {
@@ -3355,6 +3360,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
           'the code that runs an implementation moved onto its entry; what is written is the same (the golden files stand)',
       },
       { version: '5', hash: 'e7d81c1dddb3c22e5f7629940fe972effbd5ed1809cdff26cd237006b0a56792' },
+      {
+        version: '5',
+        hash: '4757758f0359d84708e895e5462575f59f40271d289eec5afa27d7501bb009a0',
+        unchanged:
+          'The same bounds apply to the same table for fixed options. Request snapshots do not change wire entries or the codec.',
+      },
     ],
   },
   {
@@ -3743,6 +3754,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Capturing a bundle request fixes when its options are read. Neither the executable payload nor its digest changes.',
       },
+      {
+        version: '7 2',
+        hash: 'fe8ed10fce810bdc18636fde2952663e7a54c4b1d6ac731f6539a1c7c779da54',
+        unchanged:
+          'Capturing bounds before hashing leaves the transition parts, node hashes and executable payload intact.',
+      },
     ],
   },
   {
@@ -3752,6 +3769,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
     sites: ['hash.ts#domain:transition-spec'],
     history: [
       { version: '1', hash: '4bea3755b8984ec8c1848fe007b8f6838294f561f375b1eb5813d8acf54d3e93' },
+      {
+        version: '1',
+        hash: '5380972d8c9111a9021033d15ff781b00018c9affa7775cd8747bc76e19458c6',
+        unchanged:
+          'Requires and ensures use the same captured limits. Their terms and the hashed contract are unchanged.',
+      },
     ],
   },
   {
@@ -3857,6 +3880,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
     sites: ['hash.ts#domain:policy'],
     history: [
       { version: '1', hash: 'a7c0b502daa71773ee66c9e5dab79b36710b19219444a5bd87e4dc7269486841' },
+      {
+        version: '1',
+        hash: 'bf819b1bb6d1529d9cd19ce1c5ec672273fb325398df1c62b564369a63e74592',
+        unchanged:
+          'Request limits are copied before hashing. Policy rules and their canonical ordering stay the same.',
+      },
     ],
   },
   {
@@ -3871,6 +3900,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '04f9226da78bd559e837175f1cd8ca767ebf27789dd9e3d0d156b1c9e18c5a72',
         unchanged:
           'Pairs/Change/Footprint/Kept audit fixes: `keptHash.ts` snapshots `options` and array fields once at ingress; canonical `metakit/kept@1` payloads and digests for well-formed kept definitions are unchanged',
+      },
+      {
+        version: '1',
+        hash: '1cd6cd3e3c0d620c1e1593e07c0432cc2c17990510e9c0e1711d5a90281c7890',
+        unchanged:
+          'A pipeline captures its bounds once for all operators. The normalized terms and pipeline identity are unchanged.',
       },
     ],
   },

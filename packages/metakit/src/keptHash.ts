@@ -4,8 +4,9 @@
  * binder for alpha-equivalence, excludes runtime closures (`implementations`,
  * `rewritePolicy`), and fails `Unhashable('opaque')` on `FallbackOp`.
  */
-import { Effect, Match, Option } from 'effect'
+import { Effect, Result, Match, Option } from 'effect'
 import { descriptorFingerprint, rootHashes, signatureDigest } from './artifactCalls.js'
+import { takeArtifactRequest } from './artifactRequest.js'
 import type { EncodeOptions } from './artifactEncode.js'
 import type { EncodeError } from './artifactSchema.js'
 import { claimsPayload, operationContract } from './definitionHash.js'
@@ -221,7 +222,9 @@ export const keptExecutable = (
   kept: KeptDefinition,
   options?: EncodeOptions,
 ): Effect.Effect<Hashed<'kept'>, Failure> => {
-  const encodeOptions = options === undefined ? undefined : { ...options }
+  const request = takeArtifactRequest(options)
+  if (Result.isFailure(request)) return Effect.fail(request.failure)
+  const encodeOptions = request.success
   return Match.valueTags(kept, {
     CollectionPipeline: pipeline => {
       const sourceAst = pipeline.source.ast

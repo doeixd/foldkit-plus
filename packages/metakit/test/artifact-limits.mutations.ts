@@ -1,6 +1,47 @@
 const tests = ['packages/metakit/test/artifact-limits.test.ts']
 
 export default [
+  ...[
+    'artifactEncode',
+    'artifactCanonical',
+    'artifactValue',
+    'keptHash',
+    'policyHash',
+    'transitionHash',
+    'transitionSpecHash',
+  ].map(reader => ({
+    name: reader + ' retains the original limits',
+    edits: [
+      {
+        file: '../src/' + reader + '.ts',
+        find: 'const request = takeArtifactRequest(options)',
+        replace: 'const request = Result.succeed(options ?? {})',
+      },
+    ],
+    tests,
+  })),
+  {
+    name: 'decodeValue selects its schema at execution',
+    edits: [
+      {
+        file: '../src/artifactValue.ts',
+        find: 'Schema.decodeUnknownEffect(schema)',
+        replace: 'Schema.decodeUnknownEffect(options.schema)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a limit accessor selects defaults',
+    edits: [
+      {
+        file: '../src/artifactRequest.ts',
+        find: "if (!bounds.ok) return unreadable('options.limits')",
+        replace: 'if (!bounds.ok) return Result.succeed({})',
+      },
+    ],
+    tests,
+  },
   {
     name: 'encoding counts a literal once, not each value inside it',
     edits: [

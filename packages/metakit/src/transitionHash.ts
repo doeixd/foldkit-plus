@@ -5,6 +5,7 @@
  */
 import { Effect, Option, Result, type Schema } from 'effect'
 import { exprHash } from './artifactCanonical.js'
+import { takeArtifactRequest } from './artifactRequest.js'
 import type { EncodeOptions } from './artifactEncode.js'
 import type { EncodeError } from './artifactSchema.js'
 import { rootHashes } from './artifactCalls.js'
@@ -331,12 +332,14 @@ const checkedOf = (transition: TransitionExecutableTerms): Effect.Effect<Checked
 export const transitionExecutable = (
   transition: TransitionExecutableTerms,
   options?: EncodeOptions,
-): Effect.Effect<Hashed<'transition'>, EncodeError> =>
-  Effect.gen(function* () {
+): Effect.Effect<Hashed<'transition'>, EncodeError> => {
+  const request = takeArtifactRequest(options)
+  if (Result.isFailure(request)) return Effect.fail(request.failure)
+  return Effect.gen(function* () {
     const parts = transitionParts({ ...transition, ensures: Option.none() })
     const hashes = yield* rootHashes(
       parts.map(part => part.node),
-      options,
+      request.success,
     )
     return yield* hashed(
       domains.transition,
@@ -348,6 +351,7 @@ export const transitionExecutable = (
       ),
     )
   })
+}
 
 /**
  * A transition's executable hash: its guard, writes (target, way, value) and

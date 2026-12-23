@@ -1,17 +1,11 @@
 /** Encoding of `Expr` into portable artifacts: its node table. */
-import { Effect } from 'effect'
+import { takeArtifactRequest, type EncodeOptions } from './artifactRequest.js'
+import { Effect, Result } from 'effect'
 import { nodeTable } from './artifactCalls.js'
-import {
-  CODEC_VERSION,
-  type ArtifactLimits,
-  type EncodeError,
-  type PortableArtifact,
-} from './artifactSchema.js'
+import { CODEC_VERSION, type EncodeError, type PortableArtifact } from './artifactSchema.js'
 import type { Expr } from './path.js'
 
-export interface EncodeOptions {
-  readonly limits?: Partial<ArtifactLimits>
-}
+export type { EncodeOptions } from './artifactRequest.js'
 
 const artifactOf = (entries: PortableArtifact['nodes']): PortableArtifact => ({
   codecVersion: CODEC_VERSION,
@@ -31,5 +25,8 @@ const artifactOf = (entries: PortableArtifact['nodes']): PortableArtifact => ({
 export const encodeExpr = (
   expr: Expr<never, unknown>,
   options?: EncodeOptions,
-): Effect.Effect<PortableArtifact, EncodeError> =>
-  Effect.map(nodeTable([expr.node], options), table => artifactOf(table.entries))
+): Effect.Effect<PortableArtifact, EncodeError> => {
+  const request = takeArtifactRequest(options)
+  if (Result.isFailure(request)) return Effect.fail(request.failure)
+  return Effect.map(nodeTable([expr.node], request.success), table => artifactOf(table.entries))
+}
