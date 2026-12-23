@@ -293,8 +293,8 @@ export default [
         find: sourcesAnchor,
         replace: edit(
           'loweredKey.ts',
-          "import { distinctKeys, duplicateKey, type KeyRefusals, scalarKey } from './keyRow.js'",
-          "import { distinctKeys, duplicateKey, type KeyRefusals } from './keyRow.js'",
+          "import { hasNul, wellFormed, type KeyRefusals, scalarKey } from './portable.js'",
+          "import { hasNul, wellFormed, type KeyRefusals } from './portable.js'",
         ),
       },
     ],

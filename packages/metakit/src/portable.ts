@@ -1,6 +1,6 @@
 /**
- * Whether text means the same in every store: the one answer evaluation, the
- * lowered runtime, the Abstract checker, SQL and the Schema filters read.
+ * The portable forms of text and scalar keys. An aggregate needs the
+ * same scalar identity as an indexed list without loading its row index.
  * Postgres cannot store a NUL, and SQLite's and Postgres's drivers read a lone
  * surrogate as U+FFFD. It imports nothing, so a page's runtime holds it with
  * no Effect, and it reads text by code unit, each a text of one unit compared
@@ -43,3 +43,31 @@ export const NUL_REFUSED = 'text holding a NUL character, which Postgres cannot 
 
 /** What a refusal of NaN where an order or an equality is asked (`non-finite`) says, in every reader. */
 export const NAN_REFUSED = 'NaN has no order and no equal'
+
+/** How a reader refuses a value no row may hold as its key, in its own refusal class. */
+export interface KeyRefusals<R> {
+  /** Text as a key holds it (each lone surrogate as U+FFFD), or its refusal (text holding a NUL). */
+  readonly text: (text: string) => string | R
+  /** The refusal of NaN, which equals no key. */
+  readonly nan: () => R
+  /** The refusal of a value that is no scalar. */
+  readonly notScalar: (value: unknown) => R
+}
+
+/**
+ * The scalar key `value` is, as `eq.is` compares it: null for none, text as
+ * `refusals.text` holds it (well-formed), `-0` as `0`, a boolean; refused for
+ * NaN and for a value that is no scalar. `value` is what the reader reads at
+ * the key field (what an Effect `Option` holds, null for a `None`).
+ */
+export const scalarKey = <R>(
+  value: unknown,
+  refusals: KeyRefusals<R>,
+): string | number | boolean | null | R => {
+  if (value === undefined || value === null) return null
+  if (typeof value === 'string') return refusals.text(value)
+  // Written so NaN is refused: it is the one number not equal to itself.
+  if (typeof value === 'number') return value === value ? value + 0 : refusals.nan()
+  if (typeof value === 'boolean') return value
+  return refusals.notScalar(value)
+}

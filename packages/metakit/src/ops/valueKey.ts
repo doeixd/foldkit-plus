@@ -1,6 +1,6 @@
 /** Keys of equality classes for distinct values, groups, joins and counted values. */
 import * as Node from '../node.js'
-import { scalarKey, type KeyRefusals } from '../keyRow.js'
+import { scalarKey, type KeyRefusals } from '../portable.js'
 import { asJson, isFiniteNumber } from '../platform.js'
 import { byCodePoint } from '../textOrder.js'
 

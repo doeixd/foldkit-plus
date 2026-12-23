@@ -1,7 +1,6 @@
 /**
- * A row's key in a step, for every reader: a scalar key as `eq.is` compares
- * it (`scalarKey`), a structured key's text and reads (`keyText`,
- * `keyRowOf`), and the refusal of two rows holding one key (`distinctKeys`,
+ * A structured key's text and reads (`keyText`, `keyRowOf`) and the
+ * refusal of two rows holding one key (`distinctKeys`,
  * `duplicateKey`). It imports no Effect, so evaluation and the compiled
  * step's runtime (`@doeixd/metakit/lowered`) both call it, each making the
  * refusals in its own refusal class. A keyed list's copy and its checks call
@@ -28,34 +27,6 @@ import {
   every,
 } from './platform.js'
 import type { SelectorShape } from './keySelection.js'
-
-/** How a reader refuses a value no row may hold as its key, in its own refusal class. */
-export interface KeyRefusals<R> {
-  /** Text as a key holds it (each lone surrogate as U+FFFD), or its refusal (text holding a NUL). */
-  readonly text: (text: string) => string | R
-  /** The refusal of NaN, which equals no key. */
-  readonly nan: () => R
-  /** The refusal of a value that is no scalar. */
-  readonly notScalar: (value: unknown) => R
-}
-
-/**
- * The scalar key `value` is, as `eq.is` compares it: null for none, text as
- * `refusals.text` holds it (well-formed), `-0` as `0`, a boolean; refused for
- * NaN and for a value that is no scalar. `value` is what the reader reads at
- * the key field (what an Effect `Option` holds, null for a `None`).
- */
-export const scalarKey = <R>(
-  value: unknown,
-  refusals: KeyRefusals<R>,
-): string | number | boolean | null | R => {
-  if (value === undefined || value === null) return null
-  if (typeof value === 'string') return refusals.text(value)
-  // Written so NaN is refused: it is the one number not equal to itself.
-  if (typeof value === 'number') return value === value ? value + 0 : refusals.nan()
-  if (typeof value === 'boolean') return value
-  return refusals.notScalar(value)
-}
 
 /** The refusal of two rows that would hold `key` on `field`, as its parts: each reader makes it in its own refusal class. */
 export const duplicateKey = (

@@ -131,7 +131,7 @@ export default [
     name: 'a key of -0 is held apart from 0',
     edits: [
       {
-        file: '../src/keyRow.ts',
+        file: '../src/portable.ts',
         find: 'return value === value ? value + 0 : refusals.nan()',
         replace: 'return value === value ? value : refusals.nan()',
       },

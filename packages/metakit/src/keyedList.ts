@@ -18,7 +18,7 @@
 import { Equal, Hash, Inspectable, Option, Pipeable, Predicate } from 'effect'
 import type { Schema } from 'effect'
 import type { SelectedKey, StructuredKey } from './keySelection.js'
-import { distinctKeys, duplicateKey, type KeyRefusals, scalarKey } from './keyRow.js'
+import { distinctKeys, duplicateKey } from './keyRow.js'
 import {
   appended,
   entryAt,
@@ -74,7 +74,7 @@ import {
   scratch,
   trunc,
 } from './platform.js'
-import { hasNul } from './portable.js'
+import { hasNul, type KeyRefusals, scalarKey } from './portable.js'
 
 /** Phantom symbol carrying the declared key field name on a keyed list's type. */
 export declare const KeyedBy: unique symbol
@@ -99,7 +99,7 @@ export type KeyedArray<E, K extends string = string, Q = unknown> = ReadonlyArra
 const keyFrom = (raw: unknown, structured?: StructuredKey): unknown =>
   structured !== undefined ? structured.encode(raw) : scalarKey(readable(raw), keyRefusals)
 
-/** How evaluation refuses a scalar key no row may hold (`keyRow.scalarKey`). */
+/** How evaluation refuses a scalar key no row may hold (`portable.scalarKey`). */
 const keyRefusals: KeyRefusals<Refusal> = /* @__PURE__ */ freeze({
   text: (text: string) => (hasNul(text) ? unportable('keyed') : wellFormed(text)),
   nan: () => unordered('keyed'),

@@ -1,11 +1,11 @@
 /**
  * The key a row holds, as a lowered step's runtime reads it: evaluation's key
- * kernel (`keyRow.ts`) with the runtime's refusals. The keyed table reads its
+ * kernel (`portable.ts` and `keyRow.ts`) with the runtime's refusals. The keyed table reads its
  * rows' keys by it when it is made from rows, and so do the step's writes and
  * checks. Like `keyRow.ts` it is a leaf that loads no reader.
  */
 import type { KeyedTable } from './keyedTable.js'
-import { distinctKeys, duplicateKey, type KeyRefusals, scalarKey } from './keyRow.js'
+import { distinctKeys, duplicateKey } from './keyRow.js'
 import { effectOption } from './loweredOption.js'
 import {
   accessorRefusal,
@@ -16,10 +16,10 @@ import {
   unportable,
 } from './loweredRefusal.js'
 import { hasOwn, isScratch } from './platform.js'
-import { hasNul, wellFormed } from './portable.js'
+import { hasNul, wellFormed, type KeyRefusals, scalarKey } from './portable.js'
 import type { RefusalReason } from './refusalReasons.js'
 
-/** How the lowered runtime refuses a scalar key no row may hold (`keyRow.scalarKey`). */
+/** How the lowered runtime refuses a scalar key no row may hold (`portable.scalarKey`). */
 const keyRefusals: KeyRefusals<Refusal> = {
   text: text => (hasNul(text) ? unportable('keyed') : wellFormed(text)),
   nan: () => unordered('keyed'),
@@ -40,7 +40,7 @@ const keyRead = (raw: unknown): unknown => {
   }
 }
 
-/** A key as a keyed list compares it (`keyRow.scalarKey`), or the refusal of one no row may hold; null for null. */
+/** A key as a keyed list compares it (`portable.scalarKey`), or the refusal of one no row may hold; null for null. */
 export const keyFrom = (raw: unknown): unknown => {
   const value = keyRead(raw)
   return isRefusal(value) ? value : scalarKey(value, keyRefusals)

@@ -391,6 +391,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
           'The dense positions reader infers its element type for typed inputs. Its checks and the values read by evaluation are unchanged.',
       },
       { version: '21', hash: '0aa3d4e9ae9d37105230652b99132bc21e81bbef4cac22c87e3058d5f34a1aab' },
+      {
+        version: '21',
+        hash: '01e3ef00b7266223f8fa205852e6577e3968e88a08d8cd08c50656b407b481b9',
+        unchanged:
+          'Scalar comparison moved intact into portable.ts so an aggregate can compare a key without the row index. Key admission and refusals are unchanged.',
+      },
     ],
   },
   {
@@ -1280,6 +1286,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The prover emits the same obligations. The evaluation version separates proofs about the old reader.',
       },
+      {
+        version: '+prove@15 1',
+        hash: 'd21ad9e66d6d58880c593550e2add5c86237c087f2c74066be58fb0379d05f26',
+        unchanged: 'The scalar key code moved without changing equality or its proof obligations.',
+      },
     ],
   },
   {
@@ -1865,6 +1876,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,4,2,3,2 metakit/lowered@9 metakit/lowered-structured@2 4',
         hash: '4827a70c82df2c1481c88191e59e0851a9f0bc72a50d3b99fb51a68ad0179453',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@9 metakit/lowered-structured@2 4',
+        hash: 'd3c42472daded66a14dc30cf92250b43243f5c11b0ca1f7188c1fe2aebf81a01',
+        unchanged:
+          'The runtime imports the same scalar key function from the portability module. Generated calls and results are unchanged.',
       },
     ],
   },
@@ -2480,6 +2497,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The SQL passes still emit the same text and slots. No SQL literal carries a partly known keyed list.',
       },
+      {
+        version: '2,2 2 6',
+        hash: '4ed3bd89e650ed5b68c5420f6b07731e0f74f5984bb8ff4f1d81a3833dec5bb5',
+        unchanged:
+          'The scalar key function moved. SQL key comparisons and bound parameters are unchanged.',
+      },
     ],
   },
   {
@@ -2804,6 +2827,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'c8275228dae1035cfca849c2286ae0666f2e09270e5abf087db39fd57b118fb9',
         unchanged:
           'The rewrite rules are unchanged. Partial evaluation still reads known rows explicitly and the evaluation version keys its answers.',
+      },
+      {
+        version: '1,1,1 1 2,1 1',
+        hash: '82fac1a5ce932750b7e9868cbb984e76b67e954babdbcaee7c22d9bc62e909a8',
+        unchanged: 'Only the location of the scalar comparison changed. No rule or key changes.',
       },
     ],
   },
@@ -3294,6 +3322,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '79a5126fe8d048182759ceb72d76da0c107351e18d3b111d7877cb98ba5d6084',
         unchanged:
           'Write checks already refuse a partial keyed list. Only the readers of expressions change.',
+      },
+      {
+        version: '2',
+        hash: 'b40c22bfaf0568ea06c36beb4679d9ea677cf7c7fc54c68adf71716eef7e5dba',
+        unchanged: 'The same scalar normalizer and key refusals run during a write.',
       },
     ],
   },
