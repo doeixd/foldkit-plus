@@ -338,9 +338,9 @@ export default [
     edits: [
       {
         file: '../../packages/metakit/src/implementationTable.ts',
-        find: "import { create, freeze, hasOwn } from './platform.js'\n",
+        find: "import { create, hasOwn } from './platform.js'\n",
         replace:
-          "import { create, freeze, hasOwn } from './platform.js'\nimport { implementationOf } from './ops/foreignCall.js'\n;(globalThis as { keeps?: unknown }).keeps = implementationOf\n",
+          "import { create, hasOwn } from './platform.js'\nimport { implementationOf } from './ops/foreignCall.js'\n;(globalThis as { keeps?: unknown }).keeps = implementationOf\n",
       },
     ],
     tests,

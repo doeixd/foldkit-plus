@@ -6,9 +6,10 @@ import { freeze } from './platform.js'
 
 /** `node`, one made here, with `change` in place of what it held there; each taken, not yet `finished`. */
 const changed = <N extends Node>(node: N, change: Partial<N>): N =>
-  Object.assign(Object.create(Object.getPrototypeOf(ownNode(node))) as N, node, change)
+  // cast: a spread keeps every part `N` has, and types it as the union of kinds.
+  ({ ...ownNode(node), ...change }) as N
 
-const itself = <N extends Node>(node: N): N => node
+const nothing = (): Partial<Node> => ({})
 
 /**
  * `node`, one made here, with each node it holds given by `each`; `node`
@@ -22,26 +23,24 @@ export const mapNodes = (node: Node, each: (held: Node) => Node): Node => {
     moved ||= now !== held
     return now
   }
-  const next = $match(ownNode(node), {
-    Lit: itself<Node>,
-    Path: itself<Node>,
-    Opaque: itself<Node>,
-    Call: call => changed(call, { args: list(given)(call.args, 'args') }),
-    If: choice =>
-      changed(choice, {
-        cond: given(choice.cond),
-        then: given(choice.then),
-        otherwise: given(choice.otherwise),
-      }),
-    Match: match =>
-      changed(match, {
-        on: given(match.on),
-        cases: list(pair(text, given))(match.cases, 'cases'),
-        otherwise: option(given)(match.otherwise, 'otherwise'),
-      }),
-    Rows: rows => throughRows(rows, given, given),
+  const change = $match(ownNode(node), {
+    Lit: nothing,
+    Path: nothing,
+    Opaque: nothing,
+    Call: ({ args }) => ({ args: list(given)(args, 'args') }),
+    If: ({ cond, then, otherwise }) => ({
+      cond: given(cond),
+      then: given(then),
+      otherwise: given(otherwise),
+    }),
+    Match: ({ on, cases, otherwise }) => ({
+      on: given(on),
+      cases: list(pair(text, given))(cases, 'cases'),
+      otherwise: option(given)(otherwise, 'otherwise'),
+    }),
+    Rows: rows => rowsThrough(rows, given, given),
   })
-  return moved ? finished(next) : node
+  return moved ? finished(changed(node, change)) : node
 }
 
 /**
@@ -62,19 +61,22 @@ export const twin = (node: Node): Node => finished(changed(node, {}))
 export const rowsSource = (over: RowsOver): Node =>
   RowsOver.$match(over, { List: ({ list }) => list, Related: ({ of }) => of })
 
-/** `mapRows`, not yet `finished`. */
-const throughRows = (rows: Rows, source: (node: Node) => Node, body: (node: Node) => Node): Rows =>
-  changed(rows, {
-    over: freeze<RowsOver>(
-      RowsOver.$match(rows.over, {
-        List: (over): RowsOver => ({ ...over, list: source(over.list) }),
-        Related: (over): RowsOver => ({ ...over, of: source(over.of) }),
-      }),
-    ),
-    where: option(body)(rows.where, 'where'),
-    value: option(body)(rows.value, 'value'),
-    set: list(pair(text, body))(rows.set, 'set'),
-  })
+/** What `rows` holds of nodes, its source passed through `source` and its body through `body`. */
+const rowsThrough = (
+  rows: Rows,
+  source: (node: Node) => Node,
+  body: (node: Node) => Node,
+): Partial<Rows> => ({
+  over: freeze<RowsOver>(
+    RowsOver.$match(rows.over, {
+      List: (over): RowsOver => ({ ...over, list: source(over.list) }),
+      Related: (over): RowsOver => ({ ...over, of: source(over.of) }),
+    }),
+  ),
+  where: option(body)(rows.where, 'where'),
+  value: option(body)(rows.value, 'value'),
+  set: list(pair(text, body))(rows.set, 'set'),
+})
 
 /** `rows` with its source passed through `source` and each node of its body through `body`. */
 export const mapRows = (
@@ -83,7 +85,7 @@ export const mapRows = (
   body: (node: Node) => Node,
 ): Rows => {
   const given = (by: (node: Node) => Node) => (held: Node) => ownNode(by(held))
-  return finished(throughRows(rows, given(source), given(body)))
+  return finished(changed(rows, rowsThrough(rows, given(source), given(body))))
 }
 
 /** The nodes of a `Rows` body: its test, its value and what `set` writes. */

@@ -150,7 +150,9 @@ const ceilings: Record<string, number> = {
   // 59,046 on 2026-12-23, the size measured: a path keeps the Schema it starts in (`startOf`), so the decoder reads back a term built from it.
   // 59,866 on 2026-12-23, the size measured: a node is made only by its constructor, which asks what each part is and copies it (`nodeParts`), and a literal holds a frozen copy (`literalValue`).
   // 820 (1.4%) over the last ceiling, 1,266 (2.2%) over f0ab3a706's.
-  './aggregates/sql': 59_866,
+  // 59,898 on 2026-12-23, the size measured: the record of what MetaKit made is a private field of the thing, which gives back the time 8db2a2cb8 cost.
+  // 32 (0.1%) over the last ceiling, 1,298 (2.2%) over f0ab3a706's.
+  './aggregates/sql': 59_898,
   // 40,295 bytes measured on 2026-11-29; 45,321 on 2026-11-30 after f206648a1, a fingerprint
   // over the Schema each path reads (Effect's SchemaRepresentation and the interface projection).
   // 53,528 on 2026-12-01 after the W4 A3 commit ("bundles"): the bundle codec, the profile check
@@ -472,7 +474,9 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 10,601, plus 1%.
   // 11,078 on 2026-12-23, the size measured: the bottom-up pass uses the one `mapNodes` (`nodeWalks`), and a node is made only by its constructor, which asks what each part is and copies it (`nodeParts`).
   // 328 (3.1%) over the last ceiling, 328 (3.1%) over f0ab3a706's.
-  './kit': 11_078,
+  // 11,159 on 2026-12-23, the size measured: the record of what MetaKit made is a private field of the thing, which gives back the time 8db2a2cb8 cost.
+  // 81 (0.7%) over the last ceiling, 409 (3.8%) over f0ab3a706's.
+  './kit': 11_159,
   // 54,005 bytes measured on 2026-11-29.
   // 61,311 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 56,221 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
@@ -2559,6 +2563,8 @@ console.log(Key.encode(Stock)([1, 2]))`,
     modules: [
       // 2026-12-20: the key codec asks the portable-text leaf (`portable`, `94e2a29a8`).
       'portable',
+      // 2026-12-23: `absenceShape` takes its list helpers from the one module that holds them (51 bytes).
+      'platform',
       // The admission asks `absenceOf` whether a part may be absent.
       'absence',
       'absenceShape',

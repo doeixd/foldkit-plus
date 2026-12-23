@@ -210,8 +210,8 @@ export default [
   ),
   mutation(
     'a part left out is not asked for',
-    '    else takes[key](undefined as P[typeof key], key)',
-    '    else continue',
+    'held[key] = takes[key](parts[key], key)',
+    'held[key] = key in parts ? takes[key](parts[key], key) : undefined',
     '../src/nodeParts.ts',
   ),
   mutation(

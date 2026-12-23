@@ -61,7 +61,7 @@ export interface Implementation<O extends Implementable = Implementable> {
 /** `implementation`, frozen and recorded as one this copy made: what `implementations` takes. */
 export const bindingOf = <O extends Implementable>(
   implementation: Implementation<O>,
-): Implementation<O> => made('binding', Object.freeze(implementation))
+): Implementation<O> => made('binding', implementation)
 
 /**
  * `op` as a table names it: an operation by its descriptor, a generic one by

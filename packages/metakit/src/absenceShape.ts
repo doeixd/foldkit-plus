@@ -6,39 +6,9 @@
  */
 import { Option, Predicate, SchemaAST } from 'effect'
 import { leftOut, type AbsenceForms, type AbsentWrite } from './absenceWrite.js'
+import { append, some } from './platform.js'
 
 export { leftOut, type AbsenceForms, type AbsentWrite }
-
-// Captured here when MetaKit loads, not from `platform.ts`, which a page that reads paths keeps off:
-// a step reads these after a trap may have swapped a global.
-const define = Reflect.defineProperty // at load
-const apply = Reflect.apply // at load
-const arraySome = /* @__PURE__ */ (() => Array.prototype.some)() // at load
-
-/** Whether any member passes `test`, through the `some` captured at load. */
-const anyOf = <A>(list: ReadonlyArray<A>, test: (item: A) => boolean): boolean =>
-  apply(arraySome, list, [test])
-
-// The one descriptor `put` hands the platform: no prototype, so a `get` or `set` a caller adds to
-// `Object.prototype` never joins it.
-const slot: PropertyDescriptor = /* @__PURE__ */ Object.setPrototypeOf(
-  { value: undefined, enumerable: true, writable: true, configurable: true },
-  null,
-)
-
-/**
- * Puts `value` at `key` of `out`, an array this module (or `pathSchema.ts`) is
- * building, as an own enumerable data property: a plain assignment would run a
- * setter `out`'s prototypes hold.
- */
-const put = (out: object, key: PropertyKey, value: unknown): void => {
-  slot.value = value
-  define(out, key, slot)
-  slot.value = undefined
-}
-
-/** `value` put after the last element of `out`, an array being built. */
-export const append = <A>(out: Array<A>, value: A): void => put(out, out.length, value)
 
 /** The Suspend nodes a walk has passed, newest first: a chain read by loop, so no collection's method is called. */
 export interface Passed {
@@ -85,33 +55,29 @@ export const optionInner = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> =>
     : Option.none()
 }
 
-const flatUnionInto = (
-  out: Array<SchemaAST.AST>,
-  ast: SchemaAST.AST,
-  seen: Passed | undefined,
-): void => {
-  const unwrapped = unwrapSuspend(ast, seen)
-  const current = unwrapped.ast
-  if (SchemaAST.isUnion(current)) {
-    const types = current.types
-    for (let at = 0, length = types.length; at < length; at++)
-      flatUnionInto(out, types[at]!, unwrapped.seen)
-  } else append(out, current)
-}
-
-export const flatUnion = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
+/** Its answer for a member, which most Schemas are, is a list written whole: that costs a twentieth of one `append` builds. */
+const flattened = (ast: SchemaAST.AST, seen: Passed | undefined): ReadonlyArray<SchemaAST.AST> => {
+  const { ast: current, seen: passed } = unwrapSuspend(ast, seen)
+  if (!SchemaAST.isUnion(current)) return [current]
   const out: Array<SchemaAST.AST> = []
-  flatUnionInto(out, ast, undefined)
+  const types = current.types
+  for (let at = 0, length = types.length; at < length; at++) {
+    const members = flattened(types[at]!, passed)
+    for (let each = 0, count = members.length; each < count; each++) append(out, members[each]!)
+  }
   return out
 }
+
+export const flatUnion = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> =>
+  flattened(ast, undefined)
 
 const isNullish = (member: SchemaAST.AST): boolean =>
   SchemaAST.isNull(member) || SchemaAST.isUndefined(member)
 
-const admitsNullOrUndefined = (ast: SchemaAST.AST): boolean => anyOf(flatUnion(ast), isNullish)
+const admitsNullOrUndefined = (ast: SchemaAST.AST): boolean => some(flatUnion(ast), isNullish)
 
 export const containsOption = (ast: SchemaAST.AST): boolean =>
-  anyOf(flatUnion(ast), member => Option.isSome(optionInner(member)))
+  some(flatUnion(ast), member => Option.isSome(optionInner(member)))
 
 const stripNullish = (ast: SchemaAST.AST): SchemaAST.AST => {
   const members = flatUnion(ast)
@@ -133,8 +99,8 @@ export const formsOf = (
   const shape = optionShape(ast)
   return {
     forms: {
-      null: anyOf(outerMembers, SchemaAST.isNull),
-      undefined: anyOf(outerMembers, SchemaAST.isUndefined),
+      null: some(outerMembers, SchemaAST.isNull),
+      undefined: some(outerMembers, SchemaAST.isUndefined),
       omitted: SchemaAST.isOptional(ast),
       none: shape.isOption || containsOption(shape.inner),
     },
@@ -156,7 +122,7 @@ export const absentWriteOf = (
   if (forms.null) return 'null'
   if (forms.omitted) return 'omit'
   if (forms.undefined) return 'undefined'
-  return anyOf(
+  return some(
     flatUnion(ast),
     member =>
       SchemaAST.isUnknown(member) || SchemaAST.isAny(member) || SchemaAST.isDeclaration(member),
@@ -211,9 +177,12 @@ export interface Members {
  * claims a value fits reads both.
  */
 export const membersOf = (ast: SchemaAST.AST): Members => {
+  // Written whole where `ast` is its own only member, as in `flatUnion`.
+  const under = insideOf(ast)
+  if (under === undefined) return { members: isNullish(ast) ? [] : [ast], checks: [] }
   const members: Array<SchemaAST.AST> = []
   const checks: Array<SchemaAST.Check<unknown>> = []
-  membersInto(members, checks, ast, undefined)
+  membersInto(members, checks, ast, undefined, under)
   return { members, checks }
 }
 
@@ -226,22 +195,23 @@ export const membersOf = (ast: SchemaAST.AST): Members => {
 export const membersDroppingChecks = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> =>
   membersOf(ast).members
 
+/** The Schemas a value of `ast` is one of, where `ast` is a Suspend, a union or an `Option`; undefined for a member. */
+const insideOf = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> | undefined => {
+  if (SchemaAST.isSuspend(ast)) return [ast.thunk()]
+  if (SchemaAST.isUnion(ast)) return ast.types
+  const inner = optionInner(ast)
+  return Option.isSome(inner) ? [inner.value] : undefined
+}
+
 const membersInto = (
   members: Array<SchemaAST.AST>,
   checks: Array<SchemaAST.Check<unknown>>,
   ast: SchemaAST.AST,
   passed: Passed | undefined,
+  under = insideOf(ast),
 ): void => {
   // A Suspend, union or `Option` met again on the way is a member where it is met.
   if (hasPassed(passed, ast)) return append(members, ast)
-  const inner = optionInner(ast)
-  const under = SchemaAST.isSuspend(ast)
-    ? [ast.thunk()]
-    : SchemaAST.isUnion(ast)
-      ? ast.types
-      : Option.isSome(inner)
-        ? [inner.value]
-        : undefined
   if (under === undefined) {
     if (!isNullish(ast)) append(members, ast)
     return

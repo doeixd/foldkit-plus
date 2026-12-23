@@ -74,20 +74,20 @@ export default [
   mutation(
     'a condition is a node nobody made',
     '../src/nodeTree.ts',
-    '{ cond: ownNode,',
-    '{ cond: part => part,',
+    '  cond: ownNode,',
+    '  cond: part => part,',
   ),
   mutation(
     'a branch is a node nobody made',
     '../src/nodeTree.ts',
-    ', then: ownNode,',
-    ', then: part => part,',
+    '  then: ownNode,',
+    '  then: part => part,',
   ),
   mutation(
     'another branch is a node nobody made',
     '../src/nodeTree.ts',
-    ', otherwise: ownNode,',
-    ', otherwise: part => part,',
+    '  otherwise: ownNode,',
+    '  otherwise: part => part,',
   ),
   mutation(
     'a choice is over a node nobody made',
@@ -110,8 +110,8 @@ export default [
   mutation(
     'a node is made again from a copy',
     '../src/nodeWalks.ts',
-    'Object.getPrototypeOf(ownNode(node))',
-    'Object.getPrototypeOf(node)',
+    '{ ...ownNode(node), ...change }',
+    '{ ...node, ...change }',
   ),
   mutation(
     'evaluation reads a node nobody asked about',
@@ -170,8 +170,8 @@ export default [
   mutation(
     'a core operator can be changed',
     '../src/ops/coreOp.ts',
-    "made('op', fixed(op))",
     "made('op', op)",
+    "made('op', op, {})",
   ),
   mutation(
     'an operation reads its arguments by the methods of the list it was given',
@@ -182,8 +182,8 @@ export default [
   mutation(
     'a custom operation can be changed',
     '../src/operationDefine.ts',
-    "    'op',\n    freeze({",
-    "    'op',\n    ((part: object) => part)({",
+    '    ...extra,\n  })\n\n  const build',
+    '    ...extra,\n  }, {})\n\n  const build',
   ),
   mutation(
     'the parts of a derived definition can be changed',
@@ -264,8 +264,8 @@ export default [
   mutation(
     'a relation can be changed after a term holds it',
     '../src/relation.ts',
-    "made('relation', freeze(relation))",
     "made('relation', relation)",
+    "made('relation', relation, {})",
   ),
   mutation(
     'the fields a relation is held by can be changed',
@@ -306,8 +306,8 @@ export default [
   mutation(
     'a field with a hold can change',
     '../src/fieldHold.ts',
-    "return made('field', freeze(field))",
     "return made('field', field)",
+    "return made('field', field, {})",
   ),
   mutation(
     'a generic operation reads its spec again after it was checked',

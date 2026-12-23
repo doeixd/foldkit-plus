@@ -103,13 +103,11 @@ export const wrap = <Env, A, Own extends object = {}>(
 ): Expr<Env, A> & Own =>
   made(
     'term',
-    Object.freeze(
-      Object.assign(Object.create(exprProto) as Expr<Env, A> & Own, own, {
-        // cast: phantom brand: the type says what the expression reads and gives, which no value holds.
-        [ExprTypeId]: undefined as never,
-        node: ownNode(node),
-      }),
-    ),
+    Object.assign(Object.create(exprProto) as Expr<Env, A> & Own, own, {
+      // cast: phantom brand: the type says what the expression reads and gives, which no value holds.
+      [ExprTypeId]: undefined as never,
+      node: ownNode(node),
+    }),
   )
 
 /**

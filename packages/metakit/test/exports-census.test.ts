@@ -182,16 +182,22 @@ const publicNames = (): ReadonlyMap<string, ReadonlySet<string>> => {
 
 const candidates = (): ReadonlyArray<string> => {
   const publics = publicNames()
+  /** The files each word stands in, read off every file once. */
+  const mentionedIn = new Map<string, Set<string>>()
+  for (const [file, text] of contents)
+    for (const [word] of text.matchAll(/[\w$]+/g)) {
+      const files = mentionedIn.get(word)
+      if (files === undefined) mentionedIn.set(word, new Set([file]))
+      else files.add(file)
+    }
   const found: Array<string> = []
   for (const [file, info] of infos) {
     const publicsHere = publics.get(file)
     for (const name of info.declared) {
       if (publicsHere?.has(name) === true) continue
-      const word = new RegExp(`\\b${name}\\b`)
-      const mentionedElsewhere = [...contents].some(
-        ([other, text]) => other !== file && word.test(text),
-      )
-      if (!mentionedElsewhere) found.push(`${file} :: ${name}`)
+      const mentions = mentionedIn.get(name)
+      if (mentions === undefined || (mentions.size === 1 && mentions.has(file)))
+        found.push(`${file} :: ${name}`)
     }
   }
   return found.sort()

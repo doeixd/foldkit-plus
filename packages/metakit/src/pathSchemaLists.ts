@@ -5,16 +5,9 @@
  * a step's check of the list, so it calls only built-ins captured at load.
  */
 import { Option, SchemaAST } from 'effect'
-import { append } from './absenceShape.js'
+import { append, create, descriptorOf, facts, hasOwn, protoOf } from './platform.js'
 
-// Captured when MetaKit loads, not from `platform.ts`, which a page that reads paths keeps off.
-const hasOwn = Object.hasOwn // at load
-const apply = Reflect.apply // at load
-const create = Object.create // at load
-const protoOf = Object.getPrototypeOf // at load
 const assign = Object.assign // at load
-const WeakMapOf = WeakMap // at load
-const descriptorOf = Object.getOwnPropertyDescriptor // at load
 
 /** What `from` holds at its own data property `key` (a Schema's annotation), never read through its prototype; undefined otherwise. */
 export const ownValue = (from: unknown, key: PropertyKey): unknown => {
@@ -22,8 +15,6 @@ export const ownValue = (from: unknown, key: PropertyKey): unknown => {
   const descriptor = descriptorOf(from, key)
   return descriptor !== undefined && hasOwn(descriptor, 'value') ? descriptor.value : undefined
 }
-const weakGet = /* @__PURE__ */ (() => WeakMap.prototype.get)() // at load
-const weakSet = /* @__PURE__ */ (() => WeakMap.prototype.set)() // at load
 
 /** The annotation and representation identity of a list declared with `Arr.keyed`. */
 export const KEYED_ANNOTATION_KEY = 'metakit/keyed' as const
@@ -31,7 +22,7 @@ export const KEYED_ANNOTATION_KEY = 'metakit/keyed' as const
 /** Whether `id` is the representation identity of `Arr.keyed`'s uniqueness check. */
 export const isKeyedCheckId = (id: unknown): boolean => id === KEYED_ANNOTATION_KEY
 
-const withDeclaredChecks = new WeakMapOf<SchemaAST.AST, SchemaAST.Arrays>() // state: one list AST per declaration, which readers compare by identity
+const withDeclaredChecks = /* @__PURE__ */ facts<SchemaAST.AST, SchemaAST.Arrays>() // state: one list AST per declaration, which readers compare by identity
 
 /**
  * The list of a declaration made by `Arr.keyed` with the checks the declaration
@@ -41,7 +32,7 @@ const withDeclaredChecks = new WeakMapOf<SchemaAST.AST, SchemaAST.Arrays>() // s
 const listWithChecks = (declaration: SchemaAST.Declaration, list: SchemaAST.Arrays) => {
   const own = declaration.checks
   if (own === undefined) return list
-  const known: SchemaAST.Arrays | undefined = apply(weakGet, withDeclaredChecks, [declaration])
+  const known = withDeclaredChecks.get(declaration)
   if (known !== undefined) return known
   // cast: a copy of the list node with more checks. Built from the node's own prototype, not
   // `new SchemaAST.Arrays`, which every page that reads a path would carry (4.5 kB).
@@ -50,7 +41,7 @@ const listWithChecks = (declaration: SchemaAST.Declaration, list: SchemaAST.Arra
   for (let at = 0; at < before.length; at++) append(checks, before[at]!)
   for (let at = 0; at < own.length; at++) append(checks, own[at]!)
   const made: SchemaAST.Arrays = assign(create(protoOf(list)), list, { checks })
-  apply(weakSet, withDeclaredChecks, [declaration, made])
+  withDeclaredChecks.set(declaration, made)
   return made
 }
 

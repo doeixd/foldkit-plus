@@ -8,7 +8,7 @@
 import { made } from './made.js'
 import type { ForeignImplementation, ForeignImplementations } from './nodeTree.js'
 import type { Implementation } from './operationImplementations.js'
-import { create, facts, freeze, put } from './platform.js'
+import { create, facts, put } from './platform.js'
 import { askTable } from './implementationTable.js'
 
 /** The name a table was given, and the implementation behind each entry. */
@@ -45,7 +45,7 @@ export const tableOf = (
   const record: Record<string, ForeignImplementation> = create(null)
   for (const [key, { entry }] of entries) put(record, key, entry)
   // cast: this is the one place a table is made, and the record says so.
-  const table = made('table', freeze(record) as ForeignImplementations)
+  const table = made('table', record as ForeignImplementations)
   // A map of the table's own: the one it was given may still be written.
   metas.set(table, { name, entries: new Map(entries) })
   return table

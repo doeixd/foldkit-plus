@@ -7,14 +7,19 @@
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { posix } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import ts from 'typescript-6'
 import { describe, expect, it } from 'vitest'
+import { mutatedText } from '../../../scripts/mutation-plugin.mjs'
 
 const srcDir = new URL('../src/', import.meta.url)
 const files = readdirSync(srcDir, { recursive: true, encoding: 'utf8' })
   .map(path => path.replaceAll('\\', '/'))
   .filter(path => path.endsWith('.ts'))
   .sort()
+
+/** A module's text, with the edits of a mutation that is run. */
+const sourceOf = (file: string): string => mutatedText(fileURLToPath(new URL(file, srcDir)))
 
 /** The modules that make each kind. */
 const MAKERS: Readonly<Record<string, ReadonlyArray<string>>> = {
@@ -138,7 +143,7 @@ const readModules = () => {
     exportedAs.set(at, (exportedAs.get(at) ?? new Set()).add(name))
   }
   for (const file of files) {
-    const text = readFileSync(new URL(file, srcDir), 'utf8')
+    const text = sourceOf(file)
     const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
     for (const statement of source.statements) {
       if (ts.isImportDeclaration(statement)) {
@@ -221,7 +226,7 @@ describe('a thing is recorded as made', () => {
     const found: Record<string, Array<string>> = {}
     for (const file of files) {
       if (file === 'made.ts') continue
-      const text = readFileSync(new URL(file, srcDir), 'utf8')
+      const text = sourceOf(file)
       // Every form of taking `made` names its file; the rest need no parse.
       if (!text.includes('/made')) continue
       const { kinds, refused } = makes(file, text)

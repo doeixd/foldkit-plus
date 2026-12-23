@@ -5,7 +5,7 @@
 import { Option } from 'effect'
 import { made, madeAs } from './made.js'
 import type { Fold } from './nodeTree.js'
-import { facts, freeze } from './platform.js'
+import { facts } from './platform.js'
 
 const owners = /* @__PURE__ */ facts<Fold, string>() // state: who built a fold with a reading of its own; each entry dies with its fold
 
@@ -16,7 +16,7 @@ const record = <F extends Fold>(fold: F, owner?: string): F => {
       `[metakit] the fold "${fold.id}" is recorded already, and a fold has one reading`,
     )
   if (owner !== undefined) owners.set(fold, owner)
-  return made('fold', freeze(fold))
+  return made('fold', fold)
 }
 
 /**

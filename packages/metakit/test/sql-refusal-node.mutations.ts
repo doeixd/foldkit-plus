@@ -77,8 +77,8 @@ export default [
     edits: [
       {
         file: '../src/nodeWalks.ts',
-        find: 'moved ? finished(next) : node',
-        replace: 'node === undefined ? node : finished(next)',
+        find: 'return moved ? finished',
+        replace: 'return node !== undefined ? finished',
       },
     ],
     tests,

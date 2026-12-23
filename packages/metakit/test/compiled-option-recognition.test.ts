@@ -9,8 +9,13 @@ import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Eq, Expr, Num, Opt, Path, Transition } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
+import { checkOf } from '../src/checkOf.js'
+import { copying } from '../src/copyWalk.js'
+import { effectOptions } from '../src/effectOptions.js'
+import { copyChecked, copyGuide } from '../src/loweredCopy.js'
 import { effectOption } from '../src/loweredOption.js'
 import { jsonOption, plainOption } from '../src/plainOption.js'
+import { portableCheck } from '../src/valueCheck.js'
 
 type Outcome = { readonly ok: true; readonly value: unknown } | { readonly ok: false }
 
@@ -114,6 +119,19 @@ describe('an Effect Some whose value is an accessor is refused, never run (#850 
       at: [{ _tag: 'Field', name: 'o' }],
       kind: 'an Option whose tag or value is an accessor',
     })
+    expect(reads.count).toBe(0)
+  })
+})
+
+describe("a copy of an Effect Some whose value is an accessor names it, whether or not a host hands it Effect's Option", () => {
+  const OptionCheck = Option.getOrThrow(portableCheck(checkOf(Schema.Option(Schema.Number))))
+  it.each([
+    ['a page, handed none', undefined],
+    ['a host', effectOptions],
+  ])('%s', (_, effect) => {
+    const { some, reads } = getterSome(1)
+    const stop = copyChecked(OptionCheck, some, undefined, copying(), copyGuide(effect))
+    expect(stop).toMatchObject({ kind: 'an Option whose tag or value is an accessor' })
     expect(reads.count).toBe(0)
   })
 })

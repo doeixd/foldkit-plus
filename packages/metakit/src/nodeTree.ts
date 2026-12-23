@@ -53,7 +53,7 @@ export interface Lit extends LabeledNode {
 export interface Binder extends Authentic<{ readonly slot: symbol }> {}
 
 /** A new binder, distinct from every other. */
-export const binder = (): Binder => made('binder', freeze({ slot: Symbol('element') }))
+export const binder = (): Binder => made('binder', { slot: Symbol('element') })
 
 /** `binder`, or the refusal thrown of one `binder` did not give: a reader knows a fold's element by it, so its slot must be one and stay so. */
 export const ownBinder = (binder: Binder): Binder => {
@@ -348,10 +348,14 @@ export const ownNode = (node: Node): Authentic<Node> => {
  * term over other terms walks none of them. Each constructor names its own
  * parts, so a page holds what reads the kinds it makes and no other's.
  */
-export const finished = <N extends Node>(node: N): N => made('node', freeze(node))
+export const finished = <N extends Node>(node: N): N => made('node', node)
 
-export const Lit = (parts: Parts<'Lit'>): Lit =>
-  finished(constructors.Lit(taken({ value: part => literalValue(part), label: maybeText }, parts)))
+const litParts: Takes<Parts<'Lit'>> = {
+  value: part => literalValue(part),
+  label: maybeText,
+}
+
+export const Lit = (parts: Parts<'Lit'>): Lit => finished(constructors.Lit(taken(litParts, parts)))
 
 /** A value that cannot change, which a literal holds as it is. */
 export type Scalar = string | number | boolean | null
@@ -397,12 +401,14 @@ const callParts: Takes<Parts<'Call'>> = {
 export const Call = (parts: Parts<'Call'>): Call =>
   finished(constructors.Call(taken(callParts, parts)))
 
-export const If = (parts: Parts<'If'>): If =>
-  finished(
-    constructors.If(
-      taken({ cond: ownNode, then: ownNode, otherwise: ownNode, label: maybeText }, parts),
-    ),
-  )
+const ifParts: Takes<Parts<'If'>> = {
+  cond: ownNode,
+  then: ownNode,
+  otherwise: ownNode,
+  label: maybeText,
+}
+
+export const If = (parts: Parts<'If'>): If => finished(constructors.If(taken(ifParts, parts)))
 
 const matchParts: Takes<Parts<'Match'>> = {
   on: ownNode,

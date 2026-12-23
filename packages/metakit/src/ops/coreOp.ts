@@ -14,4 +14,7 @@ const fixed = <A>(value: A): A => {
 }
 
 /** The core operator `op` declares, frozen to its depth and recorded as one this copy made. */
-export const coreOp = <O extends Op>(op: O): O => made('op', fixed(op))
+export const coreOp = <O extends Op>(op: O): O => {
+  Object.values(op).forEach(fixed)
+  return made('op', op)
+}

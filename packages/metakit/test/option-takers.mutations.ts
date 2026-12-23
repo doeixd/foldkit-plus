@@ -111,8 +111,8 @@ export default [
   mutation(
     'a kept reduce fold can change after it was asked',
     'keptMakeFolds.ts',
-    "made('reduction', freeze({ [KeptTypeId]: keptRecord, _tag: 'Reduce', ...parts } as const))",
-    "made('reduction', { [KeptTypeId]: keptRecord, _tag: 'Reduce', ...parts } as const)",
+    "_tag: 'Reduce', ...parts } as const)",
+    "_tag: 'Reduce', ...parts } as const, {})",
   ),
   mutation(
     'the type of an asked option has no name a library can write',

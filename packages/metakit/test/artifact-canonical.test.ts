@@ -1,6 +1,6 @@
 import { Effect, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
-import { Arr, Bool, Expr, Ord } from '../src/index.js'
+import { Arr, Bool, Expr, Ord, Transition } from '../src/index.js'
 import * as Artifact from '../src/artifact.js'
 import { tableHashes } from '../src/artifactEntry.js'
 
@@ -98,4 +98,14 @@ it('refuses a bound read past the folds it is inside, by name', async () => {
     phase: 'scope',
     detail: 'path "selected" reads the element of the fold 1 out, past the 1 it is inside',
   })
+})
+
+it("writes no node's label, given or left out", async () => {
+  const wire = (expr: Expr.Expr<never, unknown>) =>
+    Effect.runPromise(Effect.map(Artifact.encodeExpr(expr), artifact => JSON.stringify(artifact)))
+  const plain = Ord.gt(Expr.lit(2), 1)
+  const golden =
+    '{"codecVersion":4,"nodes":[{"_tag":"Lit","value":2},{"_tag":"Lit","value":1},{"_tag":"Call","op":{"_tag":"Core","id":"ord.gt"},"args":[0,1]}]}'
+  expect(await wire(plain)).toBe(golden)
+  expect(await wire(Transition.label(plain, 'more than one'))).toBe(golden)
 })

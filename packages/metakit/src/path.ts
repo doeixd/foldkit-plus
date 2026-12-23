@@ -196,7 +196,7 @@ const pathNode = (path: { readonly node: Node.PathNode }): Node.PathNode => {
 }
 
 /** `path`, frozen and recorded as one this copy made, once nothing more is written on it. */
-const finished = <P extends object>(path: P): P => made('path', Object.freeze(path))
+const finished = <P extends object>(path: P): P => made('path', path)
 
 /** Construct a `Path` from raw segments and an optional Schema AST; with `bound`, a read of that binder's element. */
 export const make = <Env, A>(
@@ -622,7 +622,6 @@ const rootedAccessor = <Env, A>(
       return base.node
     },
   })
-  Object.freeze(target)
   const read = new Proxy(target, {
     get(obj, prop, receiver) {
       if (
@@ -658,7 +657,7 @@ const rootedAccessor = <Env, A>(
       return child
     },
   }) as PathAccessor<Env, A>
-  return made('path', read)
+  return made('path', read, target)
 }
 
 /** Build a `PathAccessor` for any TypeScript type `Env` (e.g. `Path.of<AppModel>().account`). */

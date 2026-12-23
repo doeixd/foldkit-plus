@@ -470,25 +470,22 @@ export const declare = <
   }
 
   // Every level is the operation's own, so what a reader checked of it stays so.
-  const descriptor = made(
-    'op',
-    freeze({
-      _tag: 'Foreign' as const,
-      id,
-      version,
-      returns: valueKind(returns.ast) ?? 'object',
-      // cast: an omitted null rule infers `N` as its default, 'strict'.
-      nulls: (spec.nulls ?? 'strict') as N,
-      // cast: the copy of a tuple is the same tuple.
-      args: args as ReadonlyArray<Schema.Top> as Args,
-      result: returns,
-      checkArgs: freeze(args.map(schema => freeze(checkOf(schema)))),
-      checkResult: freeze(checkOf(returns)),
-      // cast: `toForeignClaims` stores what `C` states, an inverse as its descriptor, which `StoredClaims` says; a generic body cannot relate the two.
-      claims: claims as Node.ForeignClaims & StoredClaims<C>,
-      ...extra,
-    }),
-  )
+  const descriptor = made('op', {
+    _tag: 'Foreign' as const,
+    id,
+    version,
+    returns: valueKind(returns.ast) ?? ('object' as const),
+    // cast: an omitted null rule infers `N` as its default, 'strict'.
+    nulls: (spec.nulls ?? 'strict') as N,
+    // cast: the copy of a tuple is the same tuple.
+    args: args as ReadonlyArray<Schema.Top> as Args,
+    result: returns,
+    checkArgs: freeze(args.map(schema => freeze(checkOf(schema)))),
+    checkResult: freeze(checkOf(returns)),
+    // cast: `toForeignClaims` stores what `C` states, an inverse as its descriptor, which `StoredClaims` says; a generic body cannot relate the two.
+    claims: claims as Node.ForeignClaims & StoredClaims<C>,
+    ...extra,
+  })
 
   const build = (...args: ReadonlyArray<unknown>): Expr<unknown, unknown> => {
     if (args.length !== descriptor.args.length) {

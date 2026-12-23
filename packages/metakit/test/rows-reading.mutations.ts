@@ -47,9 +47,8 @@ export default [
     edits: [
       {
         file: '../src/nodeWalks.ts',
-        find: "    where: option(body)(rows.where, 'where'),\n    value",
-        replace:
-          "    fold: { ...rows.fold },\n    where: option(body)(rows.where, 'where'),\n    value",
+        find: "  where: option(body)(rows.where, 'where'),\n  value",
+        replace: "  fold: { ...rows.fold },\n  where: option(body)(rows.where, 'where'),\n  value",
       },
     ],
     tests,

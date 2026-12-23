@@ -172,6 +172,15 @@ const copies: ReadonlyArray<readonly [string, Node.Node]> = [
   ],
   ['a node written by hand', { _tag: 'Lit', value: true } as unknown as Node.Node],
   ['a node that inherits from one', Object.create(call) as Node.Node],
+  ['a structured clone of a node', structuredClone<Node.Node>(one)],
+  ['a proxy of a node', new Proxy<Node.Node>(call, {})],
+  [
+    "a frozen object of a node's prototype and properties",
+    Object.freeze(
+      Object.create(Object.getPrototypeOf(call), Object.getOwnPropertyDescriptors(call)),
+    ) as Node.Node,
+  ],
+  ['a copy of a node under the node itself', Object.setPrototypeOf({ ...call }, call) as Node.Node],
 ]
 
 describe.each(copies)('%s', (_, node) => {

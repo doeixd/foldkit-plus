@@ -40,8 +40,8 @@ export default [
   mutation(
     'a node can change once it is made',
     tree,
-    "made('node', freeze(node))",
     "made('node', node)",
+    "made('node', node, {})",
   ),
   mutation(
     'a list a node holds is the caller’s',
@@ -106,14 +106,14 @@ export default [
   mutation(
     'what a rewrite gives can change',
     '../src/nodeWalks.ts',
-    "cases: list(pair(text, given))(match.cases, 'cases')",
-    'cases: match.cases.map(([value, then]) => [value, given(then)] as const)',
+    "cases: list(pair(text, given))(cases, 'cases')",
+    'cases: cases.map(([value, then]) => [value, given(then)] as const)',
   ),
   mutation(
     'a rewrite that changes nothing gives a node of its own',
     '../src/nodeWalks.ts',
-    'moved ? finished(next) : node',
-    'node === undefined ? node : finished(next)',
+    'return moved ? finished',
+    'return node !== undefined ? finished',
   ),
   mutation(
     'a choice reads its cases twice',

@@ -32,12 +32,16 @@ export const standard: Front = Pipeline.start(normalizePass)
 export const run = (front: Front, node: Node.Node): Node.Node =>
   ownNode(Result.getOrThrow(Pipeline.runSync(front, ownNode(node))))
 
-/** `from` with `fields` replaced: its prototype, its other own properties and whether it is frozen kept. */
-const copied = <T extends object>(from: T, fields: Partial<T>): T => {
-  const copy: T = Object.create(Object.getPrototypeOf(from), {
+/** `from` with `fields` replaced: its prototype and its other own properties kept, and not yet frozen. */
+const rebuilt = <T extends object>(from: T, fields: Partial<T>): T =>
+  Object.create(Object.getPrototypeOf(from), {
     ...Object.getOwnPropertyDescriptors(from),
     ...Object.getOwnPropertyDescriptors(fields),
   })
+
+/** `from` with `fields` replaced, frozen where `from` is. */
+const copied = <T extends object>(from: T, fields: Partial<T>): T => {
+  const copy = rebuilt(from, fields)
   return Object.isFrozen(from) ? Object.freeze(copy) : copy
 }
 
@@ -46,7 +50,7 @@ export const expr = <Env, A>(front: Front, expression: Expr<Env, A>): Expr<Env, 
   const held = nodeOf(expression)
   const node = run(front, held)
   // A path rewritten to another term is one no more, so what comes out is a term.
-  return node === held ? expression : made('term', copied(expression, { node }))
+  return node === held ? expression : made('term', rebuilt(expression, { node }))
 }
 
 const sameOption = <A>(a: Option.Option<A>, b: Option.Option<A>): boolean =>

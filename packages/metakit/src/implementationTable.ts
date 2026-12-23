@@ -10,13 +10,13 @@ import { type Authentic, isAuthentic, made } from './made.js'
 import { isRefusal, unmadeOp, unmadePart, unsupported, type ForeignOp } from './nodeOps.js'
 import { foreignName } from './foreignNames.js'
 import type { ForeignImplementation, ForeignImplementations } from './nodeTree.js'
-import { create, freeze, hasOwn } from './platform.js'
+import { create, hasOwn } from './platform.js'
 
 /** The table of a reader that was given none. */
 export const EMPTY_FOREIGN: Authentic<ForeignImplementations> = /* @__PURE__ */ made(
   'table',
   // cast: a table with no entry; every other is made in `implementationTableMake.ts`.
-  /* @__PURE__ */ freeze(/* @__PURE__ */ create(null)) as ForeignImplementations,
+  /* @__PURE__ */ create(null) as ForeignImplementations,
 )
 
 /** The entry `table` holds under `name`; undefined where it holds none. The table was asked about: `askTable`, or an option read (`optionReads.ts`). */

@@ -165,7 +165,7 @@ const createRel = <To, From>(
     row: fromCodec,
     ...extra,
   })
-  return made('relation', freeze(relation))
+  return made('relation', relation)
 }
 
 const buildTyped = <To, From>(

@@ -6,21 +6,32 @@ export default [
     edits: [
       {
         file: '../src/made.ts',
-        find: 'kinds.get(value) : undefined',
-        replace: "'term' : undefined",
+        find: 'Stamp.kindOf)()',
+        replace: "(value: unknown) => typeof value === 'object' ? 'term' as const : undefined)()",
       },
     ],
     tests,
   },
   {
-    name: 'the record is one a page can answer for',
+    name: 'the record is a property a copy carries',
     edits: [
       {
         file: '../src/made.ts',
-        find: 'facts<object, MadeKind>()',
-        replace: 'new WeakMap<object, MadeKind>()',
+        find: 'readonly #kind: MadeKind',
+        replace: 'readonly kind: MadeKind',
+      },
+      { file: '../src/made.ts', find: 'this.#kind = kind', replace: 'this.kind = kind' },
+      {
+        file: '../src/made.ts',
+        find: '#kind in value ? value.#kind',
+        replace: "'kind' in value ? (value as Stamp).kind",
       },
     ],
+    tests,
+  },
+  {
+    name: 'what is recorded can still change',
+    edits: [{ file: '../src/made.ts', find: '  freeze(target)\n', replace: '' }],
     tests,
   },
   {

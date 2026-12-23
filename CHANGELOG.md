@@ -475,6 +475,8 @@ version changed; `pnpm` skips versions already in the registry.
 - `@doeixd/metakit/lowered` (#850): adds `isOption`, `unwrapOption`, `toOption` and `optionSet`; `holdsNul` becomes `nulRefusal(at, value)`.
 - `@doeixd/metakit`: guarded `Fn` calls and `Fn` guard plans read whether a key may be left out, and whether a union admits `null` or `undefined`, from the shared absence check; a union nested inside a checked union, or a suspended `NullOr`, is now read as admitting `null`.
 
+- `@doeixd/metakit` (row 305): recording a node as MetaKit's own costs about a fifth of what it did when that was added in this release. A node now has every part of its kind as a property, `undefined` where it was left out (`label`, `bound`, `forms`), so `'label' in node` is always true: ask `node.label === undefined`.
+
 ### Fixed
 - `@doeixd/metakit/history` (#944): `History.verify` could say `Pinned`, and `History.passed` true, of a machine nobody could tell from another. A state Schema with a check that has no identity (`Schema.makeFilter(…)` alone) has no hash, and that was read as no change; so was a foreign operation given no identity in the history or in `foreignLayer`. Now the first is `Drifted`, and the second is not passed.
   - The identity `Unhashable` is `Unknown`, with `arms` and `foreign`: what has no hash on either side. It is the shape `Journal.verify` has.

@@ -22,7 +22,7 @@ const holds = /* @__PURE__ */ facts<object, FieldHoldMeta>() // state: the hold 
 /** `field`, frozen, as one this copy made with `hold`. */
 export const heldField = <F extends object>(field: F, hold: FieldHoldMeta): F => {
   holds.set(field, freeze(hold))
-  return made('field', freeze(field))
+  return made('field', field)
 }
 
 /** The hold of a field of a `rec.make`; undefined for one that has none, and for anything else. */

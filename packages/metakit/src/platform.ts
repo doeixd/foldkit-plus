@@ -114,15 +114,6 @@ export const scratch = <A>(): Array<A> => protoSet([], listProto)
 const ArrayOf = Array
 const arrayFrom = /* @__PURE__ */ (() => Array.from)() // at load
 
-/**
- * A new array of `length` elements, the i-th `f(i)`, an ordinary array a
- * caller may read and keep: `Array.from` as it was at load, over a length
- * with no prototype, defines each element, so no setter a caller puts on
- * `Array.prototype` runs, at a fraction of `put`'s cost per element.
- */
-export const filled = <A>(length: number, f: (at: number) => A): Array<A> =>
-  apply(arrayFrom, ArrayOf, [protoSet({ length }, null), (_: unknown, at: number) => f(at)])
-
 const arrayOf = /* @__PURE__ */ (() => Array.of)() // at load
 
 // `Array.prototype.toSpliced` as it was at load: it makes its result by `ArrayCreate` (never a
@@ -132,6 +123,20 @@ const arrayOf = /* @__PURE__ */ (() => Array.of)() // at load
 const splicing: unknown = /* @__PURE__ */ (() => descriptorOf(arrayProto, 'toSpliced')?.value)() // at load
 const toSpliced = typeof splicing === 'function' ? splicing : undefined
 const NO_ARGS: ReadonlyArray<never> = /* @__PURE__ */ freeze([])
+
+/**
+ * A new array of `length` elements, the i-th `f(i)`, an ordinary array a
+ * caller may read and keep. Each element is defined, so no setter a caller
+ * puts on `Array.prototype` runs: a list of one or two, which most parts of a
+ * term are, is written whole, and a longer one is made by `Array.from` as it
+ * was at load, over a length with no prototype.
+ */
+export const filled = <A>(length: number, f: (at: number) => A): Array<A> =>
+  length === 1
+    ? [f(0)]
+    : length === 2
+      ? [f(0), f(1)]
+      : apply(arrayFrom, ArrayOf, [protoSet({ length }, null), (_: unknown, at: number) => f(at)])
 
 /** A new ordinary array holding the elements of `items`, each read by index and defined. */
 export const listOf = <A>(items: ArrayLike<A>): Array<A> =>

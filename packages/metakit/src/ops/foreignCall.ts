@@ -11,7 +11,7 @@ import { type Authentic, made } from '../made.js'
 import * as Node from '../node.js'
 import { isHeldList } from '../pathStore.js'
 import { isPlainObject } from '../plain.js'
-import { descriptorOf, freeze, hasOwn, isArray, ownKeys } from '../platform.js'
+import { descriptorOf, hasOwn, isArray, ownKeys } from '../platform.js'
 
 const kindOfValue = (value: unknown): Node.ForeignOp['returns'] | 'other' =>
   typeof value === 'number'
@@ -144,17 +144,14 @@ export const implementationOf = (
   mismatch: Node.ForeignImplementation['mismatch'],
 ): Node.ForeignImplementation => {
   // cast: this is the one place an entry is made, and the record says so.
-  const entry: Node.ForeignImplementation = made(
-    'implementation',
-    freeze({
-      run,
-      mismatch,
-      call: (
-        op: Authentic<Node.ForeignOp>,
-        args: ReadonlyArray<unknown>,
-        table: Authentic<Node.ForeignImplementations>,
-      ) => answer(entry, op, args, table),
-    }) as Node.ForeignImplementation,
-  )
+  const entry: Node.ForeignImplementation = made('implementation', {
+    run,
+    mismatch,
+    call: (
+      op: Authentic<Node.ForeignOp>,
+      args: ReadonlyArray<unknown>,
+      table: Authentic<Node.ForeignImplementations>,
+    ) => answer(entry, op, args, table),
+  } as Node.ForeignImplementation)
   return entry
 }

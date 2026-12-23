@@ -490,7 +490,7 @@ const policyOf = (
     ...(diagnose === undefined ? {} : { diagnose }),
   }
   // cast: this is the one place a policy is made, and the record says so.
-  return made('policy', freeze(policy) as ObservedRewritePolicy)
+  return made('policy', policy as ObservedRewritePolicy)
 }
 
 /**

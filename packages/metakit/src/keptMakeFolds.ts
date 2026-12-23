@@ -161,7 +161,7 @@ export interface KeptReduceSpec<in Row, out V> {
 export const madeReduce = <Row, V>(
   parts: Omit<KeptReduceSpec<Row, V>, typeof KeptTypeId | '_tag'>,
 ): Authentic<KeptReduceSpec<Row, V>> =>
-  made('reduction', freeze({ [KeptTypeId]: keptRecord, _tag: 'Reduce', ...parts } as const))
+  made('reduction', { [KeptTypeId]: keptRecord, _tag: 'Reduce', ...parts } as const)
 
 /** `spec`, once it is found to be one `madeReduce` made; throws the refusal that names `caller`. */
 export const askReduce = <Row, V>(

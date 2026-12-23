@@ -7,7 +7,6 @@
  */
 import { Option, SchemaAST } from 'effect'
 import {
-  append,
   hasPassed,
   membersDroppingChecks,
   opened,
@@ -15,6 +14,7 @@ import {
   type Passed,
 } from './absenceShape.js'
 import { formsOf } from './absenceShape.js'
+import { append } from './platform.js'
 import type { HeldRead } from './nodeTree.js'
 import { placedForms } from './readFormsJoin.js'
 import { keyedListOf, setInfoOf } from './pathSchemaLists.js'

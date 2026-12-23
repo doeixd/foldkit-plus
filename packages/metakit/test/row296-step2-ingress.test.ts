@@ -462,13 +462,13 @@ describe('Schema-free Path, Opaque, and ForeignOp ingress (ops/eval.ts, ops/fore
   })
 
   it('undeclared ForeignOp results pass through logical ingress and declared text results are well-formed', () => {
-    // Recorded by hand: a defined operation always declares its Schemas.
+    // Recorded by hand, a copy each time: a defined operation always declares its Schemas, and a thing is recorded once.
     const give = (op: Node.ForeignOp, answer: unknown) => {
       const entry = implementationOf(
         () => answer,
         () => Option.none(),
       )
-      return entry.call(made('op', op), [1], EMPTY_FOREIGN)
+      return entry.call(made('op', { ...op }), [1], EMPTY_FOREIGN)
     }
     const undeclaredObj: Node.ForeignOp = {
       _tag: 'Foreign',

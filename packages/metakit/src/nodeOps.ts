@@ -6,6 +6,7 @@ import { claimsList, LIST_NOT_MADE_HERE } from './loweredTable.js'
 import { type Authentic, isAuthentic } from './made.js'
 import type { Node } from './nodeTree.js'
 import { NAN_REFUSED, NUL_REFUSED } from './portable.js'
+import { asText, errorProto, filled, isArray, protoOf } from './platform.js'
 import type { OpProperties } from './properties.js'
 import type { RefusalReason } from './refusalReasons.js'
 
@@ -138,28 +139,6 @@ export const mistyped = (at: string, expected: string, value: unknown): Refusal 
     at,
     detail: `expected ${expected}, got ${isArray(value) ? 'an array' : typeof value}`,
   })
-
-// Captured here, not from `platform.ts`, which a page reading terms keeps off. A member read may run
-// a getter, so a bundler keeps a bare one on a page that uses none: each is the answer of a pure call.
-const isArray = /* @__PURE__ */ (() => Array.isArray)() // at load
-const define = Reflect.defineProperty // at load
-const protoOf = Object.getPrototypeOf // at load
-const errorProto: object = /* @__PURE__ */ (() => Error.prototype)() // at load
-const asText = String // at load
-
-// The one descriptor `append` hands the platform: no prototype, so a `get` or `set` a caller adds to
-// `Object.prototype` never joins it.
-const slot: PropertyDescriptor = /* @__PURE__ */ Object.setPrototypeOf(
-  { value: undefined, enumerable: true, writable: true, configurable: true },
-  null,
-)
-
-/** `value` put after the last element of `out`, an array handed to an implementation, as a data property: no setter on `Array.prototype` runs. */
-const append = (out: Array<unknown>, value: unknown): void => {
-  slot.value = value
-  define(out, out.length, slot)
-  slot.value = undefined
-}
 
 /** Whether `value` is an object with `Error.prototype` on its chain, as `instanceof Error` asks, without reading `Error[Symbol.hasInstance]`. */
 const isError = (value: unknown): boolean => {
@@ -408,9 +387,7 @@ export const applying = (
   args: ReadonlyArray<unknown>,
   run: (values: ReadonlyArray<unknown>) => unknown,
 ): unknown => {
-  const values: Array<unknown> = []
-  for (let at = 0, length = args.length; at < length; at++)
-    append(values, args[at] === undefined ? null : args[at])
+  const values = filled(args.length, at => args[at] ?? null)
   if (op.nulls === 'strict') {
     for (let index = 0; index < values.length; index++)
       if (isRefusal(values[index])) return values[index]

@@ -3,7 +3,7 @@ import { Option, type SchemaAST } from 'effect'
 import { isEffectAst } from './effectValue.js'
 import { effectOption } from './loweredOption.js'
 import { mistyped, type Refusal } from './nodeOps.js'
-import { filled, freeze, hasOwn, isArray, put } from './platform.js'
+import { filled, freeze, hasOwn, isArray } from './platform.js'
 
 /**
  * What a node holds of a part it was given at `at`: the part itself where it
@@ -69,13 +69,16 @@ export const optional =
   (part, at) =>
     part === undefined ? part : item(part, at)
 
-/** A copy of `parts`, each read once and taken as `takes` says; what `takes` does not name is left out. */
+/**
+ * A copy of `parts`, each read once and taken as `takes` says; what `takes`
+ * does not name is left out, and a part left out is `undefined` where it may
+ * be. It starts as a copy of `takes`, so every part is a property of its own
+ * before it is written, and no setter runs.
+ */
 export const taken = <P extends object>(takes: Takes<P>, parts: P, at = 'node'): P => {
   if (typeof parts !== 'object' || parts === null) return wrong(at, 'a record', parts)
-  const held = {}
-  for (const key in takes)
-    if (key in parts) put(held, key, takes[key](parts[key], key))
-    else takes[key](undefined as P[typeof key], key) // cast: a part left out is refused unless it is optional
+  const held: { [Key in keyof P]: unknown } = { ...takes }
+  for (const key in takes) held[key] = takes[key](parts[key], key)
   // cast: every part `P` names was just taken
   return held as P
 }

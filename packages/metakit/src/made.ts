@@ -4,8 +4,13 @@
  * JSON codec turns a key's text back into the symbol. Only a record no value
  * can reach is proof, so a reader that runs a value, or skips a check for it,
  * asks here. No entry of the package exports it.
+ *
+ * The record is a private field of the thing itself: only code inside
+ * `Stamp` can write or read it, no reflection shows it, and a copy, an heir
+ * and a proxy have none. A thing carries it from the moment it is made, so
+ * making one costs no entry in a table.
  */
-import { facts } from './platform.js'
+import { freeze } from './platform.js'
 
 /** The kinds of thing a record names; a part of one kind is no proof of another. */
 export type MadeKind =
@@ -23,18 +28,46 @@ export type MadeKind =
   | 'policy'
   | 'reduction'
 
-const kinds = /* @__PURE__ */ facts<object, MadeKind>() // state: the kind of each thing this copy made; each entry dies with its thing
+/** A constructor that gives back the object it is handed, so that a class under it writes its private field on that object. */
+class Handed {
+  constructor(value: object) {
+    return value
+  }
+}
 
-/** Records that this copy made `value`, as a `kind`, and gives it back. The caller has frozen what it owns of it. */
-export const made = <T extends object>(kind: MadeKind, value: T): T & Authentic<T> => {
-  kinds.set(value, kind)
+class Stamp extends Handed {
+  readonly #kind: MadeKind
+  /** Writes `kind` on `value`; throws for a thing recorded before, which has one kind. */
+  constructor(value: object, kind: MadeKind) {
+    super(value)
+    this.#kind = kind
+  }
+  static kindOf(value: unknown): MadeKind | undefined {
+    return typeof value === 'object' && value !== null && #kind in value ? value.#kind : undefined
+  }
+}
+
+/**
+ * Records that this copy made `value`, as a `kind`, freezes it and gives it
+ * back. In that order: an engine may refuse a new private field on an object
+ * that takes no more properties. A proxy is given with the `target` it stands
+ * before, which is what is frozen: one frozen through the proxy costs a trap
+ * for each property.
+ */
+export const made = <T extends object>(
+  kind: MadeKind,
+  value: T,
+  target: object = value,
+): T & Authentic<T> => {
+  new Stamp(value, kind)
+  freeze(target)
   // cast: the record just written is what the mark says; `isAuthentic` reads it back.
   return value as T & Authentic<T>
 }
 
 /** The kind this copy made `value` as; none where it did not make it. */
-export const madeAs = (value: unknown): MadeKind | undefined =>
-  typeof value === 'object' && value !== null ? kinds.get(value) : undefined
+export const madeAs: (value: unknown) => MadeKind | undefined = /* @__PURE__ */ (() =>
+  Stamp.kindOf)() // at load
 
 /** In the type alone. A private member, since a spread copy keeps every public one: `{ ...part }` is no `Authentic`. */
 declare abstract class Mark {

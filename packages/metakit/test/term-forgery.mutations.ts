@@ -62,8 +62,8 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: "made('path', Object.freeze(path))",
-        replace: "made('path', path)",
+        find: "made('path', path)",
+        replace: "made('path', path, {})",
       },
     ],
     tests,

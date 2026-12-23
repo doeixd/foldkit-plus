@@ -82,7 +82,9 @@ A caller's own code runs in two declared places: an opaque body, and an implemen
 
 ### 2. How a part is known to be made
 
-One leaf module, `made.ts` (being written with row 304's term commit), holds a private map from an object to its kind. `made(kind, value)` records it, and `madeAs(value)` gives the kind or nothing. No entry of the package exports either. The map's methods are captured when the module loads, so a page that replaces `WeakMap.prototype.get` later changes nothing.
+One leaf module, `made.ts`, writes the kind of a thing on the thing itself, in a private class field. `made(kind, value)` writes it and freezes the thing, and `madeAs(value)` gives the kind or nothing. No entry of the package exports either, and the class stays in the module. Only code inside the class can read or write the field: no reflection shows it, and a copy, an heir, a structured clone and a proxy have none.
+
+The first version kept a private map from an object to its kind. The proof is as strong, and it costs far more: making and recording a small node took 937 ns with the map and 157 to 207 ns with the field, and with the map the prover's checks ran 30 to 40% longer than before nodes were recorded. The field is written before the thing is frozen, since V8 has a flag, off today, by which a frozen object takes no new private field.
 
 Rules for a constructor that calls `made`:
 

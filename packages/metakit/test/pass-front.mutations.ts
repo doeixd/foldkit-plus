@@ -47,8 +47,8 @@ export default [
     edits: [
       {
         file: '../src/nodeWalks.ts',
-        find: "{ args: list(given)(call.args, 'args') }",
-        replace: '{ args: call.args }',
+        find: "{ args: list(given)(args, 'args') }",
+        replace: '{ args }',
       },
     ],
     tests,

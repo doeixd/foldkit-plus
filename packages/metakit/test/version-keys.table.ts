@@ -294,6 +294,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the annotation key of a rule is defined in `pathSchemaLists.ts` and read from there; its text is the same',
       },
+      {
+        version: '17',
+        hash: '8c09f6b691c801795a07769a3555b975d2f4f8d4d9713c1446ae6f922075d68a',
+        unchanged:
+          'that this copy made a part is kept in a private field of the part and no longer in a map beside it, and a list of one member or a rewrite with nothing to change is no longer built twice: each answer is the same',
+      },
     ],
   },
   {
@@ -1027,6 +1033,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           "the answers of a check of a history's identity: `Unknown` names what has no hash on either side, and a state Schema with no hash is `Drifted`; no recorded text changes",
       },
+      {
+        version: '+prove@13 1',
+        hash: '4e8c849fe93adcc19262642c6e8a640b6266a13988c9fabb896f0f4469848680',
+        unchanged:
+          'that this copy made a part is kept in a private field of the part and no longer in a map beside it, and a list of one member or a rewrite with nothing to change is no longer built twice: each answer is the same',
+      },
     ],
   },
   {
@@ -1519,6 +1531,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'd6a4cdab69dd177bb68dff90bbb57f9a150a9e6cbe64b41e2569339e51b21d63',
         unchanged:
           'a table of implementations and a rewrite policy are read only where MetaKit made them; under a made one a pass gives the same term',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@8 metakit/lowered-structured@2 4',
+        hash: '8abb17369634567e2f4d6e913812d8577533ff5d3844bf81f09492661a3639a1',
+        unchanged:
+          'that this copy made a part is kept in a private field of the part and no longer in a map beside it, and a list of one member or a rewrite with nothing to change is no longer built twice: each answer is the same',
       },
     ],
   },
@@ -2021,6 +2039,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '`sameCheck` knows a check again on a node with more checks; no reader this version stands for asks it. `sameValues` answers Same for Schemas that differ in words or in what their JSON Schema says, where it said Unknown: only a proof is kept, so every kept answer stands',
       },
+      {
+        version: '2,2,2 5',
+        hash: 'bee9937ac319e38e3f2f0b2cc4a51ccdda08322b5a2a2a3fb86a0e103a8a96e3',
+        unchanged:
+          'that this copy made a part is kept in a private field of the part and no longer in a map beside it, and a list of one member or a rewrite with nothing to change is no longer built twice: each answer is the same',
+      },
     ],
   },
   {
@@ -2277,6 +2301,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '49047813c71ae209d1ae90abe96d9c67bcccbb95fbe8d888dc82435bbc6df968',
         unchanged:
           'a table of implementations and a rewrite policy are read only where MetaKit made them; under a made one a pass gives the same term',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: '1316898d4b068218f432c489d2dcd4dccd0dbac1f3b72e62d51a298e12dfb169',
+        unchanged:
+          'that this copy made a part is kept in a private field of the part and no longer in a map beside it, and a list of one member or a rewrite with nothing to change is no longer built twice: each answer is the same',
       },
     ],
   },
@@ -2689,6 +2719,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '7c946a7b731edd35ea9f3af709f98d3f2ce7557d3c30fa54974d7cad89d36705',
         unchanged:
           'a table of implementations and a rewrite policy are read only where MetaKit made them; under a made one a pass gives the same term',
+      },
+      {
+        version: '2',
+        hash: 'a8e0daf79cac84f277497003208c46897710b55fae4052804f63deb6b0b3df14',
+        unchanged:
+          'that this copy made a part is kept in a private field of the part and no longer in a map beside it, and a list of one member or a rewrite with nothing to change is no longer built twice: each answer is the same',
       },
     ],
   },

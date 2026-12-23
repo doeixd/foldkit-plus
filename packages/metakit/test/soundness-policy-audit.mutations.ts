@@ -106,8 +106,8 @@ export default [
     edits: [
       {
         file: '../src/ops/core.ts',
-        find: '    Object.freeze(\n      Object.assign(Object.create(exprProto)',
-        replace: '    (<T>(it: T) => it)(\n      Object.assign(Object.create(exprProto)',
+        find: '      node: ownNode(node),\n    }),\n',
+        replace: '      node: ownNode(node),\n    }),\n    {},\n',
       },
     ],
     tests,
