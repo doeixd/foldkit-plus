@@ -36,9 +36,13 @@ export const declined = () => {
   // The first goal declined of each kind, to show beside its count.
   const firsts = new Map<string, string>()
   let outOfTime = 0
+  const seen: Array<readonly [verdict: Verdict.Verdict<unknown>, label: string]> = []
   return {
+    /** Each answer it saw, in order. */
+    seen: (): ReadonlyArray<readonly [verdict: Verdict.Verdict<unknown>, label: string]> => seen,
     /** The reference shows the goal false; `verdict` is the reader's answer about it. */
-    saw: (verdict: Verdict.Verdict<unknown>, label: string): void =>
+    saw: (verdict: Verdict.Verdict<unknown>, label: string): void => {
+      seen.push([verdict, label])
       Verdict.match(verdict, {
         True: () => {},
         False: () => {},
@@ -56,7 +60,8 @@ export const declined = () => {
               if (!firsts.has(kind)) firsts.set(kind, `${reason}\n${label}`)
             },
           }),
-      }),
+      })
+    },
     counts: (): Readonly<Record<string, number>> => ({
       ...counts,
       ...(unnamed.length > 0 ? { unnamed: unnamed.length } : {}),
@@ -95,4 +100,11 @@ export const declined = () => {
       return [...unnamed.slice(0, 5), ...over, ...under]
     },
   }
+}
+
+/** One count over a sweep run in parts, as if it had seen what each of `parts` saw. */
+export const declinedInAll = (parts: ReadonlyArray<ReturnType<typeof declined>>) => {
+  const all = declined()
+  for (const part of parts) for (const [verdict, label] of part.seen()) all.saw(verdict, label)
+  return all
 }

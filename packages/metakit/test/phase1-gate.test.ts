@@ -11,6 +11,7 @@ import { Abstract } from '@doeixd/metakit/abstract'
 import { Text } from '@doeixd/metakit/domain'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Pairs from '@doeixd/metakit/pairs'
+import { inParts } from './support/inParts.js'
 
 const None = Schema.Struct({})
 
@@ -310,22 +311,32 @@ describe('every list-write pair Pairs.commutes calls commuting gives one outcome
       Result.flatMap(Transition.run(first, state, {}), next => Transition.run(second, next, {})),
     )
 
-  it('calls some pairs of each way commuting, and runs both orders of each', () => {
-    const commuting = entries.flatMap(([nameA, a]) =>
-      entries.flatMap(([nameB, b]) =>
-        Verdict.isTrue(Pairs.commutes(a, b)) ? [[nameA, a, nameB, b] as const] : [],
-      ),
-    )
-    for (const way of ['include tags', 'exclude mixed', 'remove todo', 'patch todo']) {
-      expect(commuting.some(([nameA]) => nameA.startsWith(way))).toBe(true)
-    }
-    const parted = new Set<string>()
-    for (const [nameA, a, nameB, b] of commuting) {
-      for (const state of states) {
-        if (then(state, a, b) !== then(state, b, a)) parted.add(`${nameA} then ${nameB}`)
+  inParts({
+    name: 'calls some pairs of each way commuting, and runs both orders of each',
+    // A minute alone for all of them.
+    timeout: 60_000,
+    parts: 5,
+    count: 56 * 56,
+    cases: () => entries.flatMap(a => entries.map(b => [a, b] as const)),
+    sweep: part => {
+      /** The first of each pair called commuting. */
+      const commuting: Array<string> = []
+      const parted = new Set<string>()
+      for (const [[nameA, a], [nameB, b]] of part) {
+        if (!Verdict.isTrue(Pairs.commutes(a, b))) continue
+        commuting.push(nameA)
+        for (const state of states) {
+          if (then(state, a, b) !== then(state, b, a)) parted.add(`${nameA} then ${nameB}`)
+        }
       }
-    }
-    expect([...parted]).toEqual([])
-    // About 10 seconds while the other suites run beside it.
-  }, 60_000)
+      return { commuting, parted: [...parted] }
+    },
+    whole: found => {
+      const commuting = found.flatMap(part => part.commuting)
+      for (const way of ['include tags', 'exclude mixed', 'remove todo', 'patch todo']) {
+        expect(commuting.some(name => name.startsWith(way))).toBe(true)
+      }
+      expect(found.flatMap(part => part.parted)).toEqual([])
+    },
+  })
 })

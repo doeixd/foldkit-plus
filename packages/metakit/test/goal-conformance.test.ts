@@ -26,6 +26,7 @@ import {
   type State,
 } from './support/generateTransitions.js'
 import { declined, type Ceilings } from './support/declined.js'
+import { inAll, inParts } from './support/inParts.js'
 import { shapeCounts, shapes, type Shape } from './support/shapes.js'
 import {
   boundaryCases,
@@ -321,16 +322,15 @@ const stepsFrom = (() => {
   }
 })()
 
-// Each sweep takes seconds alone, more beside other files.
-describe('goal conformance', { timeout: 60_000 }, () => {
-  it(`holds each True and False of Abstract.checkInvariant to evaluation (seed ${seed}, ${count} compound goals)`, () => {
-    const failures: Array<string> = []
-    const counts = { trues: 0, falses: 0, compound: 0, nullBroken: 0 }
-    const drawn = shapeCounts(goalShapes)
-    const declines = declined()
+// Each sweep takes a minute or more alone, so it is run in parts.
+describe('goal conformance of checkInvariant', () => {
+  const drawn = shapeCounts(goalShapes)
+
+  /** The goals asked of each state Schema, drawn in one pass: what a goal is goes by those before it. */
+  const goalsAsked = () => {
     const random = randomOf(seed)
     const nulls = randomOf(seed + 2)
-    for (const g of asked) {
+    return asked.map(g => {
       const $ = Path.from(g.stateSchema)
       const numbers = [$.n0, $.n1, $.x, $.r.lo, Opt.getOrElse($.o, 1)]
       const [goal, shape] = withShape(
@@ -340,6 +340,17 @@ describe('goal conformance', { timeout: 60_000 }, () => {
         goalOf(random, numbers, $.nn, random.pick([1, 2, 3])),
       )
       if (shape !== undefined) drawn.drew(shape)
+      const nullGoal = nullConditionGoal(nulls, $, [goal])
+      drawn.drew(shapes.nullCondition)
+      return { g, goal, nullGoal }
+    })
+  }
+
+  const sweep = (part: ReadonlyArray<ReturnType<typeof goalsAsked>[number]>) => {
+    const failures: Array<string> = []
+    const counts = { trues: 0, falses: 0, compound: 0, nullBroken: 0 }
+    const declines = declined()
+    for (const { g, goal, nullGoal } of part) {
       const verdict = Abstract.checkInvariant(g.stateSchema, goal)
       Option.map(unheldInvariant(g.stateSchema, goal, verdict), why =>
         failures.push(`${g.label}\ngoal ${Expr.show(goal)}\nFalse, yet ${why}`),
@@ -365,8 +376,6 @@ goal ${Expr.show(goal)}`,
           }
         },
       })
-      const nullGoal = nullConditionGoal(nulls, $, [goal])
-      drawn.drew(shapes.nullCondition)
       // A sampled state the goal is not true of, where a wrong `True` shows.
       if (g.runs.some(([state]) => !evaluatesTo(nullGoal, state, true))) counts.nullBroken++
       Option.match(everywhere(Abstract.checkInvariant(g.stateSchema, nullGoal)), {
@@ -381,6 +390,11 @@ goal ${Expr.show(goal)}`,
         },
       })
     }
+    return { failures, counts, declines }
+  }
+
+  const whole = (found: ReadonlyArray<ReturnType<typeof sweep>>) => {
+    const { failures, counts, declines } = inAll(found)
     expect(failures, report('Abstract.checkInvariant', failures)).toEqual([])
     expect(declines.against(invariantDeclines), show(declines.counts())).toEqual([])
     expect(drawn.missing(), show(drawn.report())).toEqual([])
@@ -390,16 +404,27 @@ goal ${Expr.show(goal)}`,
     expect(declines.counts().opaque ?? 0, show(declines.counts())).toBeGreaterThan(count / 100)
     expect(counts.compound, show(counts)).toBeGreaterThan(count / 30)
     expect(counts.nullBroken, show(counts)).toBeGreaterThan(count / 10)
-  })
+  }
 
-  it(`holds each True and False of Abstract.checkGoal to the step (seed ${seed}, ${count} compound goals)`, () => {
-    const failures: Array<string> = []
-    const counts = { trues: 0, falses: 0, assumed: 0, steps: 0, nullDecided: 0 }
-    const drawn = shapeCounts(goalShapes)
-    const declines = declined()
+  inParts({
+    name: `holds each True and False of Abstract.checkInvariant to evaluation (seed ${seed}, ${count} compound goals)`,
+    timeout: 60_000,
+    parts: 4,
+    count,
+    cases: goalsAsked,
+    sweep,
+    whole,
+  })
+})
+
+describe('goal conformance of checkGoal', () => {
+  const drawn = shapeCounts(goalShapes)
+
+  /** The goals asked of each transition, drawn in one pass: what a goal is goes by those before it. */
+  const goalsAsked = () => {
     const random = randomOf(seed + 1)
     const nulls = randomOf(seed + 3)
-    for (const g of asked) {
+    return asked.map(g => {
       const $ = Path.forEnv({ state: g.stateSchema, input: g.inputSchema, next: g.stateSchema })
       const numbers = [
         $.state.n0,
@@ -423,6 +448,17 @@ goal ${Expr.show(goal)}`,
         random.random() < 0.3
           ? [goalOf(random, [before.state.n0, before.state.x, before.input.i], before.state.nn, 1)]
           : []
+      const nullGoal = nullConditionGoal(nulls, $.next, [goal])
+      drawn.drew(shapes.nullCondition)
+      return { g, goal, assume, nullGoal }
+    })
+  }
+
+  const sweep = (part: ReadonlyArray<ReturnType<typeof goalsAsked>[number]>) => {
+    const failures: Array<string> = []
+    const counts = { trues: 0, falses: 0, assumed: 0, steps: 0, nullDecided: 0 }
+    const declines = declined()
+    for (const { g, goal, assume, nullGoal } of part) {
       const verdict = Abstract.checkGoal(g.stateSchema, g.transition, { goal, assume })
       Option.map(
         unheldGoal(
@@ -460,8 +496,6 @@ goal ${Expr.show(goal)}`,
           }
         },
       })
-      const nullGoal = nullConditionGoal(nulls, $.next, [goal])
-      drawn.drew(shapes.nullCondition)
       Option.match(
         everywhere(Abstract.checkGoal(g.stateSchema, g.transition, { goal: nullGoal, assume: [] })),
         {
@@ -479,6 +513,11 @@ goal ${Expr.show(goal)}`,
         },
       )
     }
+    return { failures, counts, declines }
+  }
+
+  const whole = (found: ReadonlyArray<ReturnType<typeof sweep>>) => {
+    const { failures, counts, declines } = inAll(found)
     expect(failures, report('Abstract.checkGoal', failures)).toEqual([])
     expect(declines.against(goalDeclines), show(declines.counts())).toEqual([])
     expect(drawn.missing(), show(drawn.report())).toEqual([])
@@ -488,6 +527,16 @@ goal ${Expr.show(goal)}`,
     expect(counts.assumed, show(counts)).toBeGreaterThan(0)
     expect(counts.steps, show(counts)).toBeGreaterThan(counts.trues * 10)
     expect(counts.nullDecided, show(counts)).toBeGreaterThan(count / 100)
+  }
+
+  inParts({
+    name: `holds each True and False of Abstract.checkGoal to the step (seed ${seed}, ${count} compound goals)`,
+    timeout: 60_000,
+    parts: 6,
+    count,
+    cases: goalsAsked,
+    sweep,
+    whole,
   })
 })
 

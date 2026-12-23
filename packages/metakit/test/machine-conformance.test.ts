@@ -25,6 +25,7 @@ import {
 } from './support/generateTransitions.js'
 import { generateDayMachines } from './support/generateDayTransitions.js'
 import { declined, type Ceilings } from './support/declined.js'
+import { inAll, inParts } from './support/inParts.js'
 import { shapeCounts, shapes, type Shape } from './support/shapes.js'
 import {
   boundaryCases,
@@ -133,18 +134,13 @@ const unreplayed = <S, I>(
   return Option.none()
 }
 
-/** Each disagreement of `Prove.machine` with runs of the machines of `sweep`, with the counts. */
-const sweepMachines = async <S, I>(
-  sweep: ReadonlyArray<GeneratedMachine<S, I>>,
-  applies: ReadonlyArray<Shape> = machineShapes,
-) => {
+/** Each disagreement of `Prove.machine` with runs of `machines`, with the counts. */
+const sweepMachines = async <S, I>(machines: ReadonlyArray<GeneratedMachine<S, I>>) => {
   const failures: Array<string> = []
   const counts = { proved: 0, replayed: 0, sequenced: 0, started: 0, allProved: 0 }
-  const drawn = shapeCounts(applies)
   // Row 80: arms a sampled step shows break the Schema that the prover left undecided.
   const declines = declined()
-  for (const g of sweep) {
-    drawn.drew(...g.shapes)
+  for (const g of machines) {
     const proof = await Effect.runPromise(Prove.machine(g.machine, options))
     const armOf = (tag: string) => g.arms.find(arm => arm.tag === tag)!
     for (const entry of proof.entries) {
@@ -181,7 +177,18 @@ ${entry.tag}`,
       })
     }
   }
-  return { failures, counts, drawn, declines }
+  return { failures, counts, declines }
+}
+
+/** What all the parts found, with how often `machines` drew each shape that `applies`. */
+const wholeOf = <S, I>(
+  found: ReadonlyArray<Awaited<ReturnType<typeof sweepMachines>>>,
+  machines: ReadonlyArray<GeneratedMachine<S, I>>,
+  applies: ReadonlyArray<Shape> = machineShapes,
+) => {
+  const drawn = shapeCounts(applies)
+  for (const { shapes } of machines) drawn.drew(...shapes)
+  return { ...inAll(found), drawn }
 }
 
 /** Machines whose arms write constants, or an `If` or a `Match` of them, drawn apart so the sweep above keeps its draws. */
@@ -251,41 +258,61 @@ const dayMachineDeclines: Ceilings = {
   unreplayed: [1, noReplay],
 }
 
+// Each asks the solver about every arm, for a minute or two alone, so it is run in parts.
 describe('machine conformance', () => {
-  it(`holds Prove.machine to runs over days, lists of lists and null lists (seed ${daySeed}, ${dayCount} machines)`, async () => {
-    const { failures, counts, drawn, declines } = await sweepMachines(
-      generateDayMachines(daySeed, dayCount),
-      dayMachineShapes,
-    )
-    expect(failures, report(daySeed, failures)).toEqual([])
-    expect(drawn.missing(), show(drawn.report())).toEqual([])
-    expect(declines.against(dayMachineDeclines), show(declines.counts())).toEqual([])
-    expect(counts.proved, show(counts)).toBeGreaterThan(dayCount / 2)
-    expect(counts.replayed, show(counts)).toBeGreaterThan(0)
-  }, 120_000)
+  inParts({
+    name: `holds Prove.machine to runs over days, lists of lists and null lists (seed ${daySeed}, ${dayCount} machines)`,
+    timeout: 120_000,
+    parts: 3,
+    count: dayCount,
+    cases: () => generateDayMachines(daySeed, dayCount),
+    sweep: part => sweepMachines(part),
+    whole: (found, machines) => {
+      const { failures, counts, drawn, declines } = wholeOf(found, machines, dayMachineShapes)
+      expect(failures, report(daySeed, failures)).toEqual([])
+      expect(drawn.missing(), show(drawn.report())).toEqual([])
+      expect(declines.against(dayMachineDeclines), show(declines.counts())).toEqual([])
+      expect(counts.proved, show(counts)).toBeGreaterThan(dayCount / 2)
+      expect(counts.replayed, show(counts)).toBeGreaterThan(0)
+    },
+  })
 
-  it(`holds each proved and refuted arm of Prove.machine to runs of the machine (seed ${seed}, ${count} machines)`, async () => {
-    const { failures, counts, drawn, declines } = await sweepMachines(generateMachines(seed, count))
-    expect(failures, report(seed, failures)).toEqual([])
-    expect(drawn.missing(), show(drawn.report())).toEqual([])
-    expect(declines.against(machineDeclines), show(declines.counts())).toEqual([])
-    expect(counts.proved, show(counts)).toBeGreaterThan(count / 2)
-    expect(counts.replayed, show(counts)).toBeGreaterThan(0)
-    expect(counts.started, show(counts)).toBeGreaterThan(0)
-    expect(counts.sequenced - counts.started, show(counts)).toBeGreaterThan(0)
-    expect(counts.allProved, show(counts)).toBeGreaterThan(0)
-  }, 120_000)
+  inParts({
+    name: `holds each proved and refuted arm of Prove.machine to runs of the machine (seed ${seed}, ${count} machines)`,
+    timeout: 120_000,
+    parts: 5,
+    count,
+    cases: () => generateMachines(seed, count),
+    sweep: part => sweepMachines(part),
+    whole: (found, machines) => {
+      const { failures, counts, drawn, declines } = wholeOf(found, machines)
+      expect(failures, report(seed, failures)).toEqual([])
+      expect(drawn.missing(), show(drawn.report())).toEqual([])
+      expect(declines.against(machineDeclines), show(declines.counts())).toEqual([])
+      expect(counts.proved, show(counts)).toBeGreaterThan(count / 2)
+      expect(counts.replayed, show(counts)).toBeGreaterThan(0)
+      expect(counts.started, show(counts)).toBeGreaterThan(0)
+      expect(counts.sequenced - counts.started, show(counts)).toBeGreaterThan(0)
+      expect(counts.allProved, show(counts)).toBeGreaterThan(0)
+    },
+  })
 
-  it(`holds Prove.machine to runs where arms write constants, or cases of them (seed ${constantSeed}, ${constantCount} machines)`, async () => {
-    const { failures, counts, drawn, declines } = await sweepMachines(
-      generateMachines(constantSeed, constantCount, constantWriteOf),
-    )
-    expect(failures, report(constantSeed, failures)).toEqual([])
-    expect(drawn.missing(), show(drawn.report())).toEqual([])
-    expect(declines.against(constantMachineDeclines), show(declines.counts())).toEqual([])
-    expect(counts.proved, show(counts)).toBeGreaterThan(constantCount / 2)
-    expect(counts.replayed, show(counts)).toBeGreaterThan(constantCount / 10)
-  }, 120_000)
+  inParts({
+    name: `holds Prove.machine to runs where arms write constants, or cases of them (seed ${constantSeed}, ${constantCount} machines)`,
+    timeout: 120_000,
+    parts: 3,
+    count: constantCount,
+    cases: () => generateMachines(constantSeed, constantCount, constantWriteOf),
+    sweep: part => sweepMachines(part),
+    whole: (found, machines) => {
+      const { failures, counts, drawn, declines } = wholeOf(found, machines)
+      expect(failures, report(constantSeed, failures)).toEqual([])
+      expect(drawn.missing(), show(drawn.report())).toEqual([])
+      expect(declines.against(constantMachineDeclines), show(declines.counts())).toEqual([])
+      expect(counts.proved, show(counts)).toBeGreaterThan(constantCount / 2)
+      expect(counts.replayed, show(counts)).toBeGreaterThan(constantCount / 10)
+    },
+  })
 })
 
 // What the sweep found, each as the smallest case.

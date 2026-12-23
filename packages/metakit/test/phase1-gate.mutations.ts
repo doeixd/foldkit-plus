@@ -194,4 +194,30 @@ const writes = [
   ),
 ]
 
-export default [...commuting, ...unsafeOperands, ...principals, ...writes]
+const inParts = 'support/inParts.ts'
+
+const parts = [
+  mutation(
+    gateTests,
+    'what a part found is not kept',
+    inParts,
+    'done.set(part, { swept, found })',
+    'if (part > 1) done.set(part, { swept, found })',
+  ),
+  mutation(
+    gateTests,
+    'a part leaves out its last case',
+    inParts,
+    'endOf(part))',
+    'endOf(part) - 1)',
+  ),
+  mutation(
+    gateTests,
+    'a part counts the cases it did not sweep',
+    inParts,
+    'await sweep(swept)',
+    'await sweep([])',
+  ),
+]
+
+export default [...commuting, ...parts, ...unsafeOperands, ...principals, ...writes]
