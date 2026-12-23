@@ -94,7 +94,7 @@ export default [
   ),
   edit(
     'a delta takes writes beside its list',
-    '  if (!startsWith(write.target, list)) return false',
+    '  if (!isLiteralPrefix(list, write.target)) return false',
     '',
     '../src/changeRules.ts',
   ),

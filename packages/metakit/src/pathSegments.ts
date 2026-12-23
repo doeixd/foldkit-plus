@@ -20,6 +20,18 @@ export const isPrefix = (prefix: ReadonlyArray<string>, target: ReadonlyArray<st
   return true
 }
 
+/** Whether a concrete path is at or under another. A star is an ordinary field name. */
+export const isLiteralPrefix = (
+  prefix: ReadonlyArray<string>,
+  target: ReadonlyArray<string>,
+): boolean => {
+  if (prefix.length > target.length) return false
+  for (let at = 0; at < prefix.length; at++) {
+    if (prefix[at] !== target[at]) return false
+  }
+  return true
+}
+
 /** Whether two paths meet: one is a prefix of the other, `*` matching any one segment. */
 export const meets = (a: ReadonlyArray<string>, b: ReadonlyArray<string>): boolean =>
   isPrefix(a, b) || isPrefix(b, a)

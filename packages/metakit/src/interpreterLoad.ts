@@ -20,7 +20,7 @@ import { listedChecks, listedForms, listedOwners } from './listedChecks.js'
 import { absenceHold, keepsOf } from './loadedStages.js'
 import * as Node from './node.js'
 import { wrap } from './ops/core.js'
-import { isPrefix } from './pathSegments.js'
+import { isLiteralPrefix } from './pathSegments.js'
 import type { Accepts, Transition, TransitionWrite, VariantWrite } from './transitionShape.js'
 import { produced } from './transitionRecorded.js'
 import type { PortableCheck } from './valueCheck.js'
@@ -96,7 +96,7 @@ const variantOf = (
       slot.length < 2 ||
       slot[0] !== 'state' ||
       inner.length >= target.length ||
-      !isPrefix(inner, target)
+      !isLiteralPrefix(inner, target)
     )
       throw new MalformedDefinition({
         at,

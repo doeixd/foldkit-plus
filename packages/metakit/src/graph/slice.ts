@@ -8,10 +8,6 @@ import { minimizePaths } from './match.js'
 export type Segments = ReadonlyArray<string>
 export type Paths = ReadonlyArray<Segments>
 
-/** Permission is literal. A star in a grant is a field name, never a wildcard. */
-export const contains = (parent: Segments, child: Segments): boolean =>
-  parent.length <= child.length && parent.every((part, i) => part === child[i])
-
 export const storagePaths = (schema: Schema.Top, state: unknown) => {
   const root = observedPlanOf(schema)
   return (reads: Paths): Paths => {

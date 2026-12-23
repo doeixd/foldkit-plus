@@ -45,6 +45,7 @@ import type {
 import { checkedState } from './machineStart.js'
 import { same } from './nodeText.js'
 import * as Path from './path.js'
+import { isLiteralPrefix as isPrefix } from './pathSegments.js'
 import { assertLiftablePath, lift as liftTransition } from './transitionLift.js'
 import type * as Transition from './transitionShape.js'
 import { discriminantOf } from './unionDiscriminant.js'
@@ -143,9 +144,6 @@ export function make(
   // The states carry their own lowering, so a machine of a given state imports none of it.
   return 'states' in config ? config.states[lowerStates](config, makeOver) : makeOver(config)
 }
-
-const isPrefix = (prefix: ReadonlyArray<string>, path: ReadonlyArray<string>): boolean =>
-  prefix.length <= path.length && prefix.every((segment, index) => path[index] === segment)
 
 interface ArmShape {
   readonly when?: { readonly node: Node.Node }

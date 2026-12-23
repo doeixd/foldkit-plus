@@ -13,6 +13,7 @@ import { toNode, wrap, type ExprInput } from './ops/core.js'
 import * as Path from './path.js'
 import { isPlainObject } from './plain.js'
 import { isHeldList, readAt, rowsOf } from './pathStore.js'
+import { isLiteralPrefix } from './pathSegments.js'
 import type { Path as PathType, StatePath } from './path.js'
 import { ofSchemas } from './transitionAssemble.js'
 import { ownSchema } from './schemaOwn.js'
@@ -49,7 +50,7 @@ const strayWrite = (
   declared: ReadonlyArray<ReadonlyArray<string>>,
   at: ReadonlyArray<string> = [],
 ): Option.Option<ReadonlyArray<string>> => {
-  if (Object.is(before, after) || declared.some(target => Path.isPrefix(target, at))) {
+  if (Object.is(before, after) || declared.some(target => isLiteralPrefix(target, at))) {
     return Option.none()
   }
   // A list is compared row by row, as a declared place inside it names a row by its index. One
@@ -153,7 +154,7 @@ export const opaque = <
   }
   for (let i = 0; i < targets.length; i++) {
     for (let j = i + 1; j < targets.length; j++) {
-      if (Path.isPrefix(targets[i]!, targets[j]!) || Path.isPrefix(targets[j]!, targets[i]!)) {
+      if (isLiteralPrefix(targets[i]!, targets[j]!) || isLiteralPrefix(targets[j]!, targets[i]!)) {
         throw new Error(
           `[metakit] Transition.opaque "${name}" declares overlapping targets "${Path.format(targets[i]!)}" and "${Path.format(targets[j]!)}"`,
         )

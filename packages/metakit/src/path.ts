@@ -40,7 +40,7 @@ export {
   setListOf,
   type SetListInfo,
 } from './pathSchema.js'
-export { EVERY, isPosition, isPrefix, meets, sameSegment } from './pathSegments.js'
+export { EVERY, isLiteralPrefix, isPosition, isPrefix, meets, sameSegment } from './pathSegments.js'
 export { formatPlace, Segment } from './storedPath.js'
 // The held-value protocol a collection's own module reads through (a keyed list, a declared set):
 // how a value is held, and reading and storing a value at a path's segments.

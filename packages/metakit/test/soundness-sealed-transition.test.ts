@@ -560,6 +560,42 @@ describe('what a loaded write must find in the state stays beside what the Schem
       )
   })
 
+  it('builds disjoint writes of a literal star field and its sibling', () => {
+    const State = Schema.Struct({ '*': Schema.Int, named: Schema.Int })
+    expect(Path.isLiteralPrefix(['*'], ['named'])).toBe(false)
+    expect(Path.isPrefix(['*'], ['named'])).toBe(true)
+    const twoWrites = Transition.make({
+      state: State,
+      input: NoInput,
+      apply: ({ state }) => [Transition.set(state['*'], 3), Transition.set(state.named, 4)],
+    })
+    expect(Result.getOrThrow(Transition.step(twoWrites, { '*': 1, named: 2 }, {})).state).toEqual({
+      '*': 3,
+      named: 4,
+    })
+  })
+
+  it('finds a loaded write’s tag by the same concrete ancestry as the Schema', async () => {
+    const Tagged = Schema.Union([
+      Schema.TaggedStruct('X', { n: Schema.Int }),
+      Schema.TaggedStruct('Y', { n: Schema.Int }),
+    ])
+    const State = Schema.Struct({ '*': Tagged, named: Tagged })
+    const start = { '*': { _tag: 'X', n: 1 }, named: { _tag: 'Y', n: 2 } } as const
+    const tagWrite = Transition.make({
+      state: State,
+      input: NoInput,
+      apply: ({ state }) => [Transition.set(state['*']._tag, 'X')],
+    })
+    const same = await loadedAsking(tagWrite, [{ _tag: 'KeepsTag', slot: ['state', '*', '_tag'] }])
+    expect(Result.getOrThrow(Transition.step(same, start, {})).state).toEqual(
+      Result.getOrThrow(Transition.step(tagWrite, start, {})).state,
+    )
+    await expect(
+      loadedAsking(tagWrite, [{ _tag: 'KeepsTag', slot: ['state', 'named', '_tag'] }]),
+    ).rejects.toThrow('a requirement of a tag the write is not beside')
+  })
+
   it('and no definition written here has a write that keeps two', async () => {
     const Inner = Schema.Union([
       Schema.TaggedStruct('X', { n: Schema.Int }),

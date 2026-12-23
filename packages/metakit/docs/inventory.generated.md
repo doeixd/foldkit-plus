@@ -2103,6 +2103,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `get` | const |
 | `isHeldList` | const |
 | `isKeyedCheckId` | const |
+| `isLiteralPrefix` | const |
 | `isPath` | const |
 | `isPosition` | const |
 | `isPrefix` | const |

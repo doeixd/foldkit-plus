@@ -9,13 +9,8 @@ import { Effect, Option, type SchemaAST } from 'effect'
 import { callsOf } from './artifactCalls.js'
 import { childrenOf } from './artifactEntry.js'
 import { resolveAstSegments } from './schemaAt.js'
-import {
-  caseNarrowings,
-  isPrefixOf,
-  narrowedRaw,
-  narrowedRead,
-  type Narrowing,
-} from './caseNarrowing.js'
+import { isLiteralPrefix } from './pathSegments.js'
+import { caseNarrowings, narrowedRaw, narrowedRead, type Narrowing } from './caseNarrowing.js'
 import {
   ArtifactClaimError,
   ArtifactDecodeError,
@@ -126,7 +121,7 @@ export const narrowingProjector = (
     const bits = new Uint32Array(words)
     if (entry._tag === 'Path') {
       for (let k = 0; k < prefixes.length; k++) {
-        if (isPrefixOf(prefixes[k]!, entry.segments)) bits[k >>> 5]! |= 1 << (k & 31)
+        if (isLiteralPrefix(prefixes[k]!, entry.segments)) bits[k >>> 5]! |= 1 << (k & 31)
       }
       reachable.push(bits)
       continue

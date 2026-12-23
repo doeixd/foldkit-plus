@@ -12,6 +12,7 @@ import { effectOption } from '../loweredOption.js'
 import * as Node from '../node.js'
 import type { LowerUnsupportedError } from '../passes/error.js'
 import * as Path from '../path.js'
+import { isLiteralPrefix } from '../pathSegments.js'
 import { readForms } from '../pathSchema.js'
 import { put } from '../platform.js'
 import { defaultRowPrefix, literal, lowerPredicate, type Sql } from '../sqlLowering.js'
@@ -217,14 +218,6 @@ const isBoundInPartial = (
     return true
   }
   return false
-}
-
-const isLiteralPrefix = (prefix: ReadonlyArray<string>, target: ReadonlyArray<string>): boolean => {
-  if (prefix.length > target.length) return false
-  for (let i = 0; i < prefix.length; i++) {
-    if (prefix[i] !== target[i]) return false
-  }
-  return true
 }
 
 const checkStructural = (sql: Sql): Result.Result<void, LowerUnsupportedError> => {

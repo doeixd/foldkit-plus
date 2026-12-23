@@ -16,7 +16,8 @@ import { rebindStateSchema } from '../transitionPreserve.js'
 import { minimizePaths, pathsOverlap } from './match.js'
 import { checkUnits, projectSchema } from './projection.js'
 import { listOnce, reachable, type Arms, type Sources } from './reachable.js'
-import { contains, project, storagePaths, type Paths, type Segments } from './slice.js'
+import { isLiteralPrefix as contains } from '../pathSegments.js'
+import { project, storagePaths, type Paths, type Segments } from './slice.js'
 import { nodeOf } from '../term.js'
 
 export class PrivateOperand extends Data.TaggedError('PrivateOperand')<{

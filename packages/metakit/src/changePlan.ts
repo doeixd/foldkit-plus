@@ -16,7 +16,6 @@ import {
   ranged,
   reorders,
   rowWise,
-  startsWith,
   subterms,
   text,
   threshold,
@@ -38,7 +37,7 @@ import { apartWithReceipt, disjoint, regionGuard } from './footprintApart.js'
 import type { Reads } from './footprint.js'
 import * as Node from './node.js'
 import { wrap } from './ops/core.js'
-import { EVERY } from './pathSegments.js'
+import { EVERY, isLiteralPrefix } from './pathSegments.js'
 import * as Verdict from './verdict.js'
 
 /** A plan and the step that answered it. */
@@ -88,7 +87,7 @@ export const planPair = <R>(
     const readsOfTarget = (of: Reads<'state'>, target: ReadonlyArray<string>) =>
       readList(of).filter(place => {
         const segments = segmentsOf(place)
-        return startsWith(segments, target) || startsWith(target, segments)
+        return isLiteralPrefix(target, segments) || isLiteralPrefix(segments, target)
       })
 
     // A reordering, against a value that reads only how many rows the list holds.

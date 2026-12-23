@@ -10,6 +10,7 @@ import { KeepCondition, Plan, Reason } from './changeShape.js'
 import type { Reads } from './footprint.js'
 import { declaredKeyOfList } from './footprintWalk.js'
 import * as Node from './node.js'
+import { isLiteralPrefix } from './pathSegments.js'
 import { isOp } from './ops/eq.js'
 import type { FactSource, Receipt } from './ops/factSource.js'
 import { gteOp, lteOp } from './ops/ord.js'
@@ -32,9 +33,6 @@ export const call = (op: Node.AnyOp, ...args: ReadonlyArray<Node.Node>): Node.No
 export const lit = (value: unknown): Node.Node => Node.Lit({ value })
 
 export const text = (segments: ReadonlyArray<string>): string => JSON.stringify(segments)
-
-export const startsWith = (place: ReadonlyArray<string>, prefix: ReadonlyArray<string>): boolean =>
-  prefix.length <= place.length && prefix.every((segment, at) => place[at] === segment)
 
 /** A receipt naming what the first source to show `condition` true assumed, or none. */
 export const proves = (
@@ -146,7 +144,7 @@ const rowWiseFolds = new Set<string>(['keep', 'patch'])
 const rowWiseOps = new Set<string>(['arr.append', 'arr.move', 'arr.with'])
 
 export const rowWise = (write: Written, list: ReadonlyArray<string>): boolean => {
-  if (!startsWith(write.target, list)) return false
+  if (!isLiteralPrefix(list, write.target)) return false
   if (write.target.length > list.length) return true
   const own = text(['state', ...list])
   const fromOwn = (node: Node.Node): boolean =>

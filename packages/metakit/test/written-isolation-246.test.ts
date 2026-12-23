@@ -127,6 +127,32 @@ describe('M-1: a check that meets a throw refuses, on every side', () => {
     )
   })
 
+  it('checks declared opaque writes by literal field paths', () => {
+    const Star = Schema.Struct({ '*': Schema.Int, named: Schema.Int })
+    const start = { '*': 0, named: 0 }
+    const change = Transition.opaque({
+      name: 'literal field',
+      state: Star,
+      input: Schema.Struct({}),
+      reads: ({ state }) => [state['*']],
+      writes: ({ state }) => [state['*']],
+      run: state => ({ ...state, '*': 1 }),
+    })
+    expect(Result.getOrThrow(Transition.step(change, start, {})).state).toEqual({
+      '*': 1,
+      named: 0,
+    })
+    const outside = Transition.opaque({
+      name: 'outside literal field',
+      state: Star,
+      input: Schema.Struct({}),
+      reads: ({ state }) => [state['*']],
+      writes: ({ state }) => [state['*']],
+      run: state => ({ ...state, named: 1 }),
+    })
+    expect(() => Transition.step(outside, start, {})).toThrow(/which its writes do not name/)
+  })
+
   describe('a Schema filter that throws', () => {
     const Boom = Schema.Number.check(
       Schema.makeFilter((n: number) => {

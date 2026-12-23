@@ -5,6 +5,7 @@
  * to `RowDelta`s without scanning untouched rows.
  */
 import { Match, Option } from 'effect'
+import { isLiteralPrefix as pathIsPrefix } from './pathSegments.js'
 import { sameStored } from './storedSame.js'
 import {
   appended,
@@ -381,9 +382,6 @@ export const composeDeltas = <Row, K = unknown>(
 
 const pathEquals = (a: ReadonlyArray<string>, b: ReadonlyArray<string>): boolean =>
   a.length === b.length && a.every((seg, i) => seg === b[i])
-
-const pathIsPrefix = (prefix: ReadonlyArray<string>, full: ReadonlyArray<string>): boolean =>
-  prefix.length <= full.length && prefix.every((seg, i) => seg === full[i])
 
 const resolveObservedKey = (raw: unknown, structured: StructuredKey | undefined): unknown => {
   if (structured === undefined) return normalizeKey(raw)

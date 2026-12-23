@@ -323,6 +323,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
           'the keys a hold plan declares are a sealed list and what a fold carries is frozen; `evalNode` and partial evaluation ask neither for another answer',
       },
       { version: '19', hash: '59ae468a219bc9182dddc172387c30ba7e92888ed9a0a3393f062053029d4979' },
+      {
+        version: '19',
+        hash: '7d3dd322973bfcf613516ec1da3b91962811c0b08b0ac83f488f66c13f58fec4',
+        unchanged:
+          'concrete write checks now distinguish a literal star from its siblings. Opaque bodies have no stored lowering or proof, and the literal prefix tests for narrowing and change plans retain their answers.',
+      },
     ],
   },
   {
@@ -1111,6 +1117,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'nothing here evaluates an expression: the change is in how a history and a journal write a value as JSON and read it back',
       },
+      {
+        version: '+prove@15 1',
+        hash: 'd28d79e401cb10df3d59b7ec8d917aad8872fa199c5db6e76a4f588873fdeccf',
+        unchanged:
+          'concrete write checks now distinguish a literal star from its siblings. Opaque bodies have no stored lowering or proof, and the literal prefix tests for narrowing and change plans retain their answers.',
+      },
     ],
   },
   {
@@ -1656,6 +1668,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '3d3e4b7589edb025df4992d0890c33ab476b13e32d41d4d434a414dd4096d84b',
         unchanged:
           "a null, or an undefined, the Schema of a value takes itself without declaring it is one a state may hold there: a step stores it, and the checker, the prover, a migration's SQL and an artifact's reader allow for it, so a True that rested on such a place holding a value, and a module that deletes the key, are not served",
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@8 metakit/lowered-structured@2 4',
+        hash: '85b0f417dd5fab8c352a09a6a29fe1b62fe1fa68aa2c2d7338e29cec26a3a682',
+        unchanged:
+          'concrete write checks now distinguish a literal star from its siblings. Opaque bodies have no stored lowering or proof, and the literal prefix tests for narrowing and change plans retain their answers.',
       },
     ],
   },
@@ -2217,6 +2235,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '95939786f2c53521238c0e445a8d72d5afcff870cac8d5611c469f8d4e69e9d5',
         unchanged:
           "a null, or an undefined, the Schema of a value takes itself without declaring it is one a state may hold there: a step stores it, and the checker, the prover, a migration's SQL and an artifact's reader allow for it, so a True that rested on such a place holding a value, and a module that deletes the key, are not served",
+      },
+      {
+        version: '2,2 2 6',
+        hash: '95096cf4b2f44b5cfb50a4e8630becf2299b96458876b1295947f2f0bcb6eeb8',
+        unchanged:
+          'concrete write checks now distinguish a literal star from its siblings. Opaque bodies have no stored lowering or proof, and the literal prefix tests for narrowing and change plans retain their answers.',
       },
     ],
   },
@@ -2954,6 +2978,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '52edaff95080070fdb747966ddce37830b3f26d115581e0e08558cba78a98c0a',
         unchanged:
           "a null, or an undefined, the Schema of a value takes itself without declaring it is one a state may hold there: a step stores it, and the checker, the prover, a migration's SQL and an artifact's reader allow for it, so a True that rested on such a place holding a value, and a module that deletes the key, are not served",
+      },
+      {
+        version: '2',
+        hash: 'd1e26e7f2d0f3b0185bbd4195baf98c43219317eeb8966bae9858350a950ecc7',
+        unchanged:
+          'concrete write checks now distinguish a literal star from its siblings. Opaque bodies have no stored lowering or proof, and the literal prefix tests for narrowing and change plans retain their answers.',
       },
     ],
   },

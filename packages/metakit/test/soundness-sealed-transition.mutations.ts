@@ -14,6 +14,25 @@ const each = (
 
 export default [
   each(
+    'a concrete path compares a star as a footprint wildcard',
+    'pathSegments',
+    'if (prefix[at] !== target[at]) return false',
+    "if (prefix[at] !== target[at] && prefix[at] !== '*' && target[at] !== '*') return false",
+  ),
+  each(
+    'the loader accepts a requirement of a tag outside its actual place',
+    'interpreterLoad',
+    '!isLiteralPrefix(inner, target)',
+    'false',
+  ),
+  each(
+    'opaque writes compare concrete fields by wildcard footprint',
+    'transitionOpaque',
+    'declared.some(target => isLiteralPrefix(target, at))',
+    'declared.some(target => Path.isPrefix(target, at))',
+    'written-isolation-246',
+  ),
+  each(
     'a slot written by hand carries a reader',
     'kitCarrier',
     'if (slot.symbol !== symbol) {',

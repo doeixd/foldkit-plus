@@ -12,8 +12,8 @@
  */
 import { Option, type Schema } from 'effect'
 import { checkOf } from './checkOf.js'
-import { isPrefix } from './pathSegments.js'
 import { format } from './pathStore.js'
+import { isLiteralPrefix } from './pathSegments.js'
 import type { Checks, NoSupplied, Transition } from './transitionShape.js'
 import { ownSchema } from './schemaOwn.js'
 import { rebuilt } from './schemaRebuild.js'
@@ -49,7 +49,7 @@ export const writeTargetsProblem = (
     seenTargets.add(targetKey)
   }
   for (const [i, outer] of targets.entries()) {
-    const inner = targets.find((target, j) => j !== i && isPrefix(outer, target))
+    const inner = targets.find((target, j) => j !== i && isLiteralPrefix(outer, target))
     if (inner !== undefined) {
       return Option.some(`overlapping write targets "${format(outer)}" and "${format(inner)}"`)
     }

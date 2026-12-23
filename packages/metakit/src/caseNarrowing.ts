@@ -6,6 +6,7 @@
 import { Option, type SchemaAST } from 'effect'
 import type * as Node from './node.js'
 import { readerAst } from './path.js'
+import { isLiteralPrefix } from './pathSegments.js'
 import { wayMayMiss } from './pathSchema.js'
 import { resolveRawSegments } from './schemaAt.js'
 import { discriminantOf } from './unionDiscriminant.js'
@@ -39,7 +40,7 @@ export const narrowedRaw = (
     if (
       of === binder &&
       prefix.length + (above ? 1 : 0) <= segments.length &&
-      prefix.every((segment, j) => segments[j] === segment)
+      isLiteralPrefix(prefix, segments)
     ) {
       return resolveRawSegments(member, segments.slice(prefix.length))
     }
@@ -82,13 +83,6 @@ export const caseNarrowings = (
   )
 }
 
-/** Whether `segments` start with all of `prefix`. */
-export const isPrefixOf = (
-  prefix: ReadonlyArray<string>,
-  segments: ReadonlyArray<string>,
-): boolean =>
-  prefix.length <= segments.length && prefix.every((segment, i) => segments[i] === segment)
-
 /**
  * Whether a read of `segments` may find nothing on the way there
  * (`wayMayMiss`), asked from the innermost place the receiver knows a value
@@ -106,7 +100,7 @@ export const readMayMiss = (
   let start: SchemaAST.AST | undefined
   for (const { binder: of, prefix, member } of narrowed) {
     if (of !== binder || prefix.length < from || prefix.length >= segments.length) continue
-    if (!isPrefixOf(prefix, segments)) continue
+    if (!isLiteralPrefix(prefix, segments)) continue
     from = prefix.length
     start = member
   }

@@ -23,9 +23,8 @@ export default [
     edits: [
       {
         file: '../src/graph/readiness.ts',
-        find: '    if (prefix[i] !== target[i]) return false',
-        replace:
-          "    if (prefix[i] !== target[i] && prefix[i] !== '*' && target[i] !== '*') return false",
+        find: '!isLiteralPrefix(rowPrefix.segments, segs)',
+        replace: '!Path.isPrefix(rowPrefix.segments, segs)',
       },
     ],
     tests,
