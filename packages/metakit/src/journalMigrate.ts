@@ -26,10 +26,14 @@ import {
   type StreamId,
 } from './journalTypes.js'
 import { machineMigrationHashes } from './migrationHash.js'
-import { foreignOf, run as runMigration, type MigrationRunOptions } from './migrationRun.js'
-import { MigrationRefused, MigrationWhy, type MachineMigration } from './migrationTypes.js'
+import {
+  foreignOf,
+  run as runMigration,
+  suppliedOf,
+  type MigrationRunOptions,
+} from './migrationRun.js'
+import type { MachineMigration, MigrationRefused } from './migrationTypes.js'
 import type { ForeignImplementations } from './ops/eval.js'
-import { ownDataOption } from './readerOptions.js'
 import { collectRedactedPaths } from './redactedFlow.js'
 
 /** The migration's own hash; none where it holds code no hash covers. */
@@ -60,17 +64,6 @@ const secretRead = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
 const runMigrationRaw = runMigration as (
   ...args: ReadonlyArray<unknown>
 ) => Result.Result<unknown, MigrationRefused>
-
-/** What `options` supplies the migration; refused where it cannot be read. */
-const suppliedOf = (options: unknown): Result.Result<unknown, MigrationRefused> => {
-  if (options === undefined) return Result.succeed(undefined)
-  const read = ownDataOption(options, 'supplied')
-  return read.ok
-    ? Result.succeed(read.value)
-    : Result.fail(
-        new MigrationRefused({ why: MigrationWhy.Unreadable({ stage: 'Supplied', at: [] }) }),
-      )
-}
 
 type HeldForeign = { readonly foreign?: ForeignImplementations }
 
@@ -104,8 +97,10 @@ export const migrate = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
     readonly foreignIdentities?: ForeignIds
     readonly inFlight?: ReadonlyArray<SentCommand<M1>>
   },
-) =>
-  Effect.gen(function* () {
+) => {
+  const asked = foreignOnce(options)
+  const given = suppliedOf(options)
+  return Effect.gen(function* () {
     yield* Effect.fromResult(getMachineCodecs(mm.to))
     const identities = ownIds(options?.foreignIdentities)
     const { value: inFlight } = ownList('inFlight', options?.inFlight)
@@ -129,10 +124,10 @@ export const migrate = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
       })
     }
 
-    const supplied = yield* Effect.fromResult(suppliedOf(options))
+    const supplied = yield* Effect.fromResult(given)
     // cast: a machine's state Schema decodes its state
     const schema = mm.to.stateSchema as StateSchema<unknown>
-    const foreign = yield* Effect.fromResult(foreignOnce(options))
+    const foreign = yield* Effect.fromResult(asked)
     const result = yield* Effect.fromResult(migrated(mm, state, supplied, foreign))
     const start = yield* writeStart(schema, result)
     const hash = yield* migrationHash(mm)
@@ -161,6 +156,7 @@ export const migrate = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
     // cast: a migration's result is of `mm.to`'s own Schema
     return { segment, finalStateV1: state, startV2: result as MachineState<M2>, upcast }
   })
+}
 
 type MachineState<M extends AnyMachine> = Parameters<typeof readHead<M>>[1]['stateSchema']['Type']
 
@@ -206,14 +202,19 @@ export const replayAcross = (
 ): Effect.Effect<
   AcrossResult,
   JournalLogError | JournalFoldError | HistorySchemaError | HistoryEncodeError
-> =>
-  Effect.gen(function* () {
+> => {
+  const foreign = foreignOnce(options)
+  const asked = suppliedOf(options)
+  return Effect.gen(function* () {
     const crossings: Array<Crossing> = []
-    const foreign = foreignOnce(options)
     const { stream, segments } = log
     const { value: named } = ownStream(stream)
     const { value: held } = ownList('migrations', migrations)
-    const { value: given } = ownList('supplied', options?.supplied)
+    const given = Result.map(
+      asked,
+      // cast: a list, as the options type it; `ownList` refuses any other value
+      list => ownList('supplied', list as ReadonlyArray<unknown> | undefined).value,
+    )
     let state: unknown = undefined
     let previous: Option.Option<JournalLog['segments'][number]> = Option.none()
     let schema: StateSchema<unknown> | undefined = held[0]?.from.stateSchema
@@ -231,9 +232,9 @@ export const replayAcross = (
         ) {
           return yield* refuse('schema-changed')
         }
-        const supplied = given[crossings.length]
+        const each = crossings.length
         const again = Result.flatMap(foreign, implementations =>
-          migrated(mm, state, supplied, implementations),
+          Result.flatMap(given, supplied => migrated(mm, state, supplied[each], implementations)),
         )
         schema = mm.to.stateSchema as StateSchema<unknown>
         const start = yield* startOf(segment, schema)
@@ -251,6 +252,7 @@ export const replayAcross = (
     }
     return { state, crossings }
   })
+}
 
 const crossed = (
   schema: StateSchema<unknown>,

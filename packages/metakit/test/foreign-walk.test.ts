@@ -10,6 +10,7 @@
  */
 import { Effect, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
+import { restricted } from '../src/implementationTableMake.js'
 import { fieldsOf } from '../src/abstract/fields.js'
 import { invariantCounterexample } from '../src/abstract/replay.js'
 import { AbstractState } from '../src/abstract/state.js'
@@ -21,6 +22,7 @@ import { hasOnlyCoreOps } from '../src/historySchema.js'
 import * as Interpreter from '../src/interpreter.js'
 import * as Machine from '../src/machine.js'
 import * as Node from '../src/node.js'
+import { readerOptions } from '../src/optionReads.js'
 import { foreignCallsIn, foreignRunBy } from '../src/nodeReads.js'
 import { collectNodeOps } from '../src/operationChecksDependencies.js'
 import * as Operation from '../src/operation.js'
@@ -61,14 +63,14 @@ const derived = Operation.derived({
   foreign: innerTable,
   claims: {},
 })
-const table: Node.ForeignImplementations = Operation.implementations(
+const table = Operation.implementations(
   'all',
   Operation.implement(called, plus),
   Operation.implement(reduced, plus),
   derived.implementation,
 )
 const without = (name: string): Node.ForeignImplementations =>
-  Object.fromEntries(Object.entries(table).filter(([key]) => key !== name))
+  restricted(table, key => key !== name, 'foreign-walk')
 
 const lit = (value: string | number | boolean) => Node.Lit({ value })
 const rowsOf = (expr: { readonly node: Node.Node }): Node.Rows => {
@@ -288,7 +290,7 @@ describe('the foreign operations a term runs', () => {
     const goal = is(node, node)
     const fields = fieldsOf([[[], State]])
     const refuted = (foreign: Node.ForeignImplementations): boolean => {
-      const state = new AbstractState([], fields, undefined, { foreign })
+      const state = new AbstractState([], fields, undefined, readerOptions({ foreign }))
       return Option.isSome(invariantCounterexample(state, State, [], goal))
     }
     // Related rows are not held in a state, so a goal that reads some may fail with every one given.

@@ -7,7 +7,7 @@ import { changesKey, declaredKeyOfList } from './footprintWalk.js'
 import { changesAnyKey } from './footprintWrites.js'
 import { EACH_PATCH_KEY } from './machineEachRow.js'
 import * as Node from './node.js'
-import type { ReaderOptions } from './expr.js'
+import type { AskedOptions } from './optionReads.js'
 import * as Facts from './facts.js'
 import { elementAst } from './ops/arr.js'
 import { keyDeclarationOfNode } from './ops/arrKeyed.js'
@@ -363,10 +363,10 @@ const isRemoval = (write: AnyWrite): boolean => Way.$is('removeWhere')(write.way
 export const claimed = (
   op: Node.ForeignOp,
   claims: ReadonlyArray<ForeignClaimKind>,
-  options: ReaderOptions | undefined,
+  options: AskedOptions,
 ): boolean =>
   op.claims.associative === true &&
-  claims.every(claim => RewritePolicy.applies(options?.rewritePolicy, op, claim, options?.foreign))
+  claims.every(claim => RewritePolicy.applies(options.rewritePolicy, op, claim, options.foreign))
 
 /** Rule 4: whether two writes to one path commute, on the condition `writeProperties` gives. */
 export const holds = (
@@ -375,7 +375,7 @@ export const holds = (
   wa: AnyWrite,
   b: AnyTransition,
   wb: AnyWrite,
-  options: ReaderOptions | undefined,
+  options: AskedOptions,
 ): boolean => {
   switch (condition) {
     case 'always':

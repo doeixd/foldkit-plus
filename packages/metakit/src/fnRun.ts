@@ -4,6 +4,7 @@
  */
 import { Option, Result, Schema } from 'effect'
 import * as Expr from './exprRead.js'
+import { checkReaderOptions } from './optionReads.js'
 import {
   FnContractError,
   type Fn,
@@ -54,6 +55,12 @@ const checkedRunner = <P extends ParamSchemas, R>(
   }))
 
   return (rawArgs, options) => {
+    const asked = checkReaderOptions(options)
+    if (!asked.ok) {
+      // No clause of the contract is at fault, and no part of the function runs.
+      const cause = asked.refusal
+      return Result.fail(new FnContractError({ phase: 'body', detail: String(cause), cause }))
+    }
     const decoded = decodeParams(rawArgs)
     if (Result.isFailure(decoded)) {
       return Result.fail(
@@ -67,7 +74,7 @@ const checkedRunner = <P extends ParamSchemas, R>(
     const paramsVal = decoded.success as ParamValues<P>
     for (const w of parts.whereClauses) {
       try {
-        if (Expr.evaluate(w, paramsVal, options) !== true) {
+        if (Expr.evaluate(w, paramsVal, asked) !== true) {
           return Result.fail(
             new FnContractError({ phase: 'where', detail: 'precondition did not hold' }),
           )
@@ -79,7 +86,7 @@ const checkedRunner = <P extends ParamSchemas, R>(
     for (const { ob, checkSchema } of obligationChecks) {
       if (Option.isSome(ob.when)) {
         try {
-          if (Expr.evaluate(ob.when.value, paramsVal, options) !== true) continue
+          if (Expr.evaluate(ob.when.value, paramsVal, asked) !== true) continue
         } catch (cause) {
           return Result.fail(
             new FnContractError({
@@ -92,7 +99,7 @@ const checkedRunner = <P extends ParamSchemas, R>(
       }
       let interVal: unknown
       try {
-        interVal = Expr.evaluate(ob.expr, paramsVal, options)
+        interVal = Expr.evaluate(ob.expr, paramsVal, asked)
       } catch (cause) {
         return Result.fail(
           new FnContractError({
@@ -112,7 +119,7 @@ const checkedRunner = <P extends ParamSchemas, R>(
       }
       for (const e of ob.ensures) {
         try {
-          if (Expr.evaluate(e, { params: paramsVal, result: interVal }, options) !== true) {
+          if (Expr.evaluate(e, { params: paramsVal, result: interVal }, asked) !== true) {
             return Result.fail(
               new FnContractError({
                 phase: 'ensures',
@@ -133,7 +140,7 @@ const checkedRunner = <P extends ParamSchemas, R>(
     }
     let result: R
     try {
-      result = Expr.evaluate(parts.body, paramsVal, options)
+      result = Expr.evaluate(parts.body, paramsVal, asked)
     } catch (cause) {
       return Result.fail(new FnContractError({ phase: 'body', detail: String(cause), cause }))
     }
@@ -147,7 +154,7 @@ const checkedRunner = <P extends ParamSchemas, R>(
     }
     for (const e of parts.ensuresClauses) {
       try {
-        if (Expr.evaluate(e, { params: paramsVal, result }, options) !== true) {
+        if (Expr.evaluate(e, { params: paramsVal, result }, asked) !== true) {
           return Result.fail(
             new FnContractError({ phase: 'ensures', detail: 'postcondition did not hold' }),
           )

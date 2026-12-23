@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { Effect, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
+import { EMPTY_FOREIGN } from '../src/implementationTable.js'
 import { Arr, Bool, Eq, Expr, Num, Ord } from '../src/index.js'
 import * as Artifact from '../src/artifact.js'
 import * as Fn from '../src/fn.js'
@@ -575,11 +576,11 @@ describe('keptFingerprint (metakit/kept@1)', () => {
     const dOp2 = makeDerivedAdd(true)
     const dr1 = Kept.pipeFold(
       base,
-      Kept.reduce(IntRow, dOp1, r => r.amount, {}),
+      Kept.reduce(IntRow, dOp1, r => r.amount, EMPTY_FOREIGN),
     )
     const dr2 = Kept.pipeFold(
       base,
-      Kept.reduce(IntRow, dOp2, r => r.amount, {}),
+      Kept.reduce(IntRow, dOp2, r => r.amount, EMPTY_FOREIGN),
     )
     expect(await run(Artifact.keptFingerprint(dr1))).not.toBe(
       await run(Artifact.keptFingerprint(dr2)),

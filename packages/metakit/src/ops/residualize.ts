@@ -15,7 +15,9 @@
  */
 import { Option, Schema, SchemaAST } from 'effect'
 import * as Node from '../node.js'
+import type { Authentic } from '../made.js'
 import { askNode } from '../nodeTree.js'
+import { askParts } from '../optionReads.js'
 import * as Path from '../path.js'
 import {
   applyCallOp,
@@ -52,7 +54,6 @@ import {
   type Receipt,
 } from './factSource.js'
 import { madeFrom } from '../passes/origin.js'
-import { applyForeign } from './foreignCall.js'
 import {
   callCannotRefuse,
   cannotRefuse,
@@ -65,8 +66,7 @@ import {
 import { nullBesideUnrefused, rewrite } from './laws.js'
 import { lookupHeld, lookupPartial, lookupRead } from './partial.js'
 import { reading } from '../copyWalk.js'
-import { EMPTY_FOREIGN, foreignEntry, snapshotForeign } from '../readerOptions.js'
-import { snapshotPolicy } from '../readerPolicy.js'
+import { applyForeign, EMPTY_FOREIGN, foreignEntry } from '../implementationTable.js'
 import type { ForeignRewritePolicy } from './rewritePolicy.js'
 
 const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> =>
@@ -99,12 +99,13 @@ export const nodeView: Node.View<Node.Node> = {
 type BoundHint = { readonly lowerBound: number; readonly cannotRefuse: boolean }
 
 const viewFor = (
-  foreign: ForeignImplementations,
-  rewritePolicy?: ForeignRewritePolicy,
+  foreign: Authentic<ForeignImplementations>,
+  rewritePolicy?: Authentic<ForeignRewritePolicy>,
   trace?: Trace,
   bounds?: WeakMap<Node.Node, BoundHint>,
 ): Node.View<Node.Node> => {
-  const observed: ObservedRewritePolicy | undefined = rewritePolicy
+  const observed: (ObservedRewritePolicy & Authentic<ForeignRewritePolicy>) | undefined =
+    rewritePolicy
   const nodeCannotRefuse = (node: Node.Node): boolean => {
     const hinted = bounds?.get(node)
     if (hinted !== undefined) return hinted.cannotRefuse
@@ -152,20 +153,22 @@ const hasAbsorbingLit = (op: Node.Op, args: ReadonlyArray<Node.Node>): boolean =
 const runSpecialize = (
   given: Node.Node,
   partialEnv: unknown,
-  foreign: ForeignImplementations,
-  rewritePolicy: ForeignRewritePolicy | undefined,
+  givenForeign: ForeignImplementations,
+  givenPolicy: ForeignRewritePolicy | undefined,
   facts: FactSources | undefined,
   trace: Trace | undefined,
 ): Node.Node => {
   const node = askNode(given)
   if (Node.isRefusal(node)) return Node.Lit({ value: node })
+  const parts = askParts(givenForeign, givenPolicy)
+  if (!parts.ok) return Node.Lit({ value: parts.refusal })
+  const { foreign, rewritePolicy } = parts
   // The caller's environment is read once (`readOnce.ts`); a property no walk reads is not known.
   const reads = reading()
-  const snapForeign = snapshotForeign(foreign)
-  const snapPolicy = snapshotPolicy(rewritePolicy)
   const bounds = new WeakMap<Node.Node, BoundHint>()
-  const residual = viewFor(snapForeign, snapPolicy, trace, bounds)
-  const observed: ObservedRewritePolicy | undefined = snapPolicy
+  const residual = viewFor(foreign, rewritePolicy, trace, bounds)
+  const observed: (ObservedRewritePolicy & Authentic<ForeignRewritePolicy>) | undefined =
+    rewritePolicy
   const initialFacts = normalizeFacts(facts)
   const sink = traceSink(trace)
 
@@ -237,7 +240,7 @@ const runSpecialize = (
 
         if (Node.isForeign(op)) {
           const key = Node.foreignName(op)
-          if (foreignEntry(snapForeign, key) === undefined) {
+          if (foreignEntry(foreign, key) === undefined) {
             const built = Node.Call({ op, args: nextArgs })
             recordLeftAlone(
               trace,
@@ -253,7 +256,7 @@ const runSpecialize = (
               value: applyForeign(
                 op,
                 nextArgs.map(arg => arg.value),
-                snapForeign,
+                foreign,
               ),
             })
           }
@@ -266,7 +269,7 @@ const runSpecialize = (
             observed === undefined
               ? Option.none<Node.Rewrite<Node.Node>>()
               : trace !== undefined && observed.rewriteObserved !== undefined
-                ? observed.rewriteObserved(residual, op, nextArgs, snapForeign, {
+                ? observed.rewriteObserved(residual, op, nextArgs, foreign, {
                     onClaimApplied: (appliedOp, claim, assurance, evidence) => {
                       claimApplied.push({
                         term: current,
@@ -280,7 +283,7 @@ const runSpecialize = (
                       claimNotes.push({ reason, detail })
                     },
                   })
-                : observed.rewrite(residual, op, nextArgs, snapForeign)
+                : observed.rewrite(residual, op, nextArgs, foreign)
           if (Option.isSome(rewritten)) {
             flushPendingTotals(trace)
             if (trace !== undefined) {
@@ -447,7 +450,7 @@ const runSpecialize = (
             ),
           )
         ) {
-          return Node.Lit({ value: runOpaque(opaque.run, env, snapForeign, reads) })
+          return Node.Lit({ value: runOpaque(opaque.run, env, foreign, reads) })
         }
         recordLeftAlone(
           trace,
@@ -480,7 +483,7 @@ const runSpecialize = (
             },
           },
           path => lookupHeld(env, path, reads),
-          snapForeign,
+          foreign,
         )
       },
     })

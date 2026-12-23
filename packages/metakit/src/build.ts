@@ -33,6 +33,8 @@
  * A rewrite goes through a node with `mapNodes` and gives a node it builds again
  * its label with `labelled`: a copy of a node is no node, and `ownNode` refuses
  * one. `scalar`, `scalarNode` and `scalarCall` build a term of scalars alone.
+ * A function of a library that takes `foreign` or `rewritePolicy` from its caller
+ * asks `checkReaderOptions` once, where they are given, and hands on its answer.
  * `Facts` exposes what a reader can establish about a term, Schema or value.
  */
 export { absenceOf, type AbsenceForms, type AbsenceInfo, type NullWritePolicy } from './absence.js'
@@ -69,7 +71,9 @@ export {
 } from './ops/core.js'
 export { ownNode, scalar } from './nodeTree.js'
 export { labelled, mapNodes } from './nodeWalks.js'
-export { applyForeign } from './ops/foreignCall.js'
+export { applyForeign, EMPTY_FOREIGN } from './implementationTable.js'
+export { checkReaderOptions, type AskedOptions, type CheckedReaderOptions } from './optionReads.js'
+export type { Authentic } from './made.js'
 export {
   applyCallOp,
   evalNode,

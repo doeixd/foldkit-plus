@@ -68,7 +68,7 @@ export default [
     edits: [
       {
         file,
-        find: '    pairs.push([{ descriptor: { id, version } }, Option.some(identity)])',
+        find: '    pairs.push([generic ?? op, Option.some(identity)])',
         replace: '',
       },
     ],

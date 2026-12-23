@@ -1,7 +1,9 @@
 /** Evidence-gated prepared execution: an expression compiled once into a closure tree, no `eval()` (`@doeixd/metakit/interpreter`). */
+import { applyForeign, foreignEntry } from './implementationTable.js'
+import { isAuthentic } from './made.js'
 import { Effect, Option, Result } from 'effect'
 import * as Artifact from './artifact.js'
-import { applyForeign, formatValue } from './build.js'
+import { formatValue } from './build.js'
 import * as Expr from './expr.js'
 import { Interpreter } from './interpreterBackend.js'
 import { readiness } from './languageReadiness.js'
@@ -171,7 +173,11 @@ export const prepare = <Env, A>(
           ...(options?.assumptions === undefined ? {} : { assumptions: options.assumptions }),
         })
       : Option.none()
-    const evKey = runs.every(name => Object.hasOwn(backend.foreign, name)) ? key : Option.none()
+    const table = backend.foreign
+    const evKey =
+      isAuthentic('table', table) && runs.every(name => foreignEntry(table, name) !== undefined)
+        ? key
+        : Option.none()
 
     const { fn, hybrid } = compileNode(expr.node, backend.foreign)
     const evaluateSync = (env: Env): A | null | Node.Refusal => fn(env) as A | null | Node.Refusal

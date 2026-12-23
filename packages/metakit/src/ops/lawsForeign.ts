@@ -5,9 +5,12 @@
  */
 import { Option, type Schema } from 'effect'
 import type { Counted } from '../comparedCases.js'
+import { type Authentic, made } from '../made.js'
 import * as Node from '../node.js'
+import { freeze } from '../platform.js'
 import type { ForeignImplementation, ForeignImplementations } from './eval.js'
-import { foreignEntry } from '../readerOptions.js'
+import { foreignEntry } from '../implementationTable.js'
+import { ownNode } from '../nodeTree.js'
 import type { ClaimObserver, ObservedRewritePolicy } from './factSource.js'
 import { admitted, admitsNoRefusable } from './admitted.js'
 import { astWithin } from './lawsSchema.js'
@@ -142,7 +145,7 @@ export const issueForeignEvidence = (
 
 const dependenciesMatch = (
   dependencies: ReadonlyMap<string, ForeignImplementation | undefined>,
-  foreign: ForeignImplementations | undefined,
+  foreign: Authentic<ForeignImplementations> | undefined,
 ): boolean => {
   if (dependencies.size === 0) return true
   if (foreign === undefined) return false
@@ -167,7 +170,7 @@ type Permits = (
   op: Node.ForeignOp,
   boundImpl: object | undefined,
   claim: ForeignClaimKind,
-  foreign: ForeignImplementations | undefined,
+  foreign: Authentic<ForeignImplementations> | undefined,
 ) => Option.Option<PermittedClaim>
 
 /** `verified`'s decision: evidence issued for this descriptor, implementation, claim value and bindings. */
@@ -197,7 +200,7 @@ const permitsByEvidence =
 
 const boundTo = (
   op: Node.ForeignOp,
-  foreign: ForeignImplementations | undefined,
+  foreign: Authentic<ForeignImplementations> | undefined,
 ): object | undefined => foreignEntry(foreign, Node.foreignName(op))
 
 const valueWithinSchema = <T>(
@@ -256,7 +259,7 @@ const rewriteForeign = <T>(
   op: Node.ForeignOp,
   args: ReadonlyArray<T>,
   permits: Permits,
-  foreign: ForeignImplementations,
+  foreign: Authentic<ForeignImplementations>,
   observer?: ClaimObserver,
 ): Option.Option<Node.Rewrite<T>> => {
   const boundImpl = boundTo(op, foreign)
@@ -448,11 +451,14 @@ const rewriteForeign = <T>(
 }
 
 /** A policy deciding by `permits`, holding the readers of claims that decision gates. */
-const policyOf = (permits: Permits): ObservedRewritePolicy => {
+const policyOf = (
+  permits: Permits,
+  diagnose?: ObservedRewritePolicy['diagnose'],
+): ObservedRewritePolicy => {
   const applies = (
     op: Node.ForeignOp,
     claim: ForeignClaimKind,
-    foreign?: ForeignImplementations,
+    foreign?: Authentic<ForeignImplementations>,
   ): boolean =>
     op.claims?.[claim] !== undefined &&
     Option.isSome(permits(op, boundTo(op, foreign), claim, foreign))
@@ -460,7 +466,7 @@ const policyOf = (permits: Permits): ObservedRewritePolicy => {
     view: Node.View<T>,
     op: Node.ForeignOp,
     args: ReadonlyArray<T>,
-    foreign: ForeignImplementations,
+    foreign: Authentic<ForeignImplementations>,
     observer?: ClaimObserver,
   ): boolean => {
     const boundImpl = boundTo(op, foreign)
@@ -473,7 +479,7 @@ const policyOf = (permits: Permits): ObservedRewritePolicy => {
     observer?.onClaimApplied(op, 'total', permitted.value.assurance, permitted.value.evidence)
     return true
   }
-  return {
+  const policy: Omit<ObservedRewritePolicy, typeof Node.MadeHere> = {
     applies,
     rewrite: (view, op, args, foreign) => rewriteForeign(view, op, args, permits, foreign),
     rewriteObserved: (view, op, args, foreign, observer) =>
@@ -481,7 +487,10 @@ const policyOf = (permits: Permits): ObservedRewritePolicy => {
     callCannotRefuse: (view, op, args, foreign) => totalCheck(view, op, args, foreign),
     callCannotRefuseObserved: (view, op, args, foreign, observer) =>
       totalCheck(view, op, args, foreign, observer),
+    ...(diagnose === undefined ? {} : { diagnose }),
   }
+  // cast: this is the one place a policy is made, and the record says so.
+  return made('policy', freeze(policy) as ObservedRewritePolicy)
 }
 
 /**
@@ -495,11 +504,12 @@ export const trusted: ForeignRewritePolicy = /* @__PURE__ */ policyOf((op, _impl
     : Option.none(),
 )
 
-/** Permit a claim rewrite only when bound evidence at or above `minAssurance` (default `'tested'`) matches. */
+/** Permit a claim rewrite only when bound evidence at or above `minAssurance` matches; `diagnose` says why one was not. */
 export const verified = (
   evidence: ReadonlyArray<ForeignRewriteEvidence>,
-  options?: { readonly minAssurance?: EvidenceAssurance },
-): ForeignRewritePolicy => policyOf(permitsByEvidence(evidence, options?.minAssurance ?? 'tested'))
+  minAssurance: EvidenceAssurance,
+  diagnose: ObservedRewritePolicy['diagnose'],
+): ForeignRewritePolicy => policyOf(permitsByEvidence(evidence, minAssurance), diagnose)
 
 /**
  * Whether each of `args` is known, from its value or its Schema, to be within

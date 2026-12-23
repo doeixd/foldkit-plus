@@ -11,6 +11,7 @@ import { AbstractState, ordered, rulesUnder } from './abstract/readers.js'
 import type * as Expr from './expr.js'
 import type * as Node from './node.js'
 import * as Bool from './ops/bool.js'
+import { readerOptions } from './optionReads.js'
 import { readsNext, readsSlice, ruleOf, type Definition, type RuleOf } from './policyMake.js'
 import * as Verdict from './verdict.js'
 
@@ -57,12 +58,13 @@ export const checkImplication = <
   to: NoInfer<RuleOf<Rules>>,
   options?: Expr.ReaderOptions,
 ): Verdict.Verdict<never> => {
+  const asked = readerOptions(options)
   const fromRule = ruleOf(policy, from, 'Policy.checkImplication')
   const toRule = ruleOf(policy, to, 'Policy.checkImplication')
   const slices = slicesOf(policy, [fromRule.node, toRule.node])
   const fields = fieldsOf(slices)
   const hypotheses: Array<Node.Node> = [...schemaHypotheses(slices), fromRule.node]
-  const state = new AbstractState([...hypotheses, toRule.node], fields, undefined, options)
+  const state = new AbstractState([...hypotheses, toRule.node], fields, undefined, asked)
   for (const h of hypotheses) state.assume(h)
   const verdict = state.entails(toRule.node)
   // Refuting a consequent under assumed facts does not establish a reachable antecedent.
@@ -94,19 +96,20 @@ export const checkConsistent = <
   rule: NoInfer<RuleOf<Rules>>,
   options?: Expr.ReaderOptions,
 ): Verdict.Verdict<never> => {
+  const asked = readerOptions(options)
   const target = ruleOf(policy, rule, 'Policy.checkConsistent')
   const slices = slicesOf(policy, [target.node])
   const fields = fieldsOf(slices)
   const baseHypotheses = schemaHypotheses(slices)
   const hypotheses: Array<Node.Node> = [...baseHypotheses, target.node]
-  const state = new AbstractState(hypotheses, fields, undefined, options)
+  const state = new AbstractState(hypotheses, fields, undefined, asked)
   for (const h of hypotheses) state.assume(h)
   const dead = () => ordered(Verdict.False<never>(), slices, [target.node])
   if (!state.propagate()) {
     return dead()
   }
   const notTarget = Bool.not(target)
-  const base = new AbstractState([...baseHypotheses, notTarget.node], fields, undefined, options)
+  const base = new AbstractState([...baseHypotheses, notTarget.node], fields, undefined, asked)
   for (const h of baseHypotheses) base.assume(h)
   if (Verdict.isTrue(base.entails(notTarget.node))) {
     return dead()

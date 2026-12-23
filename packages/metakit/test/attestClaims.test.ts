@@ -4,6 +4,8 @@ import { Expr, Node, Ord } from '@doeixd/metakit'
 import { attestClaims } from '@doeixd/metakit/build'
 import * as Fn from '@doeixd/metakit/fn'
 import * as Operation from '@doeixd/metakit/operation'
+import { EMPTY_FOREIGN } from '../src/implementationTable.js'
+import { restricted } from '../src/implementationTableMake.js'
 
 const Combine = Operation.define({
   id: 'attest.combine',
@@ -181,7 +183,7 @@ test('a false equation exposes its counterexample without evidence', () => {
 test.each([
   ['no samples', addition, []],
   ['only strict null propagation', addition, [[null, 1]]],
-  ['no implementation', {}, [[2, 1]]],
+  ['no implementation', EMPTY_FOREIGN, [[2, 1]]],
 ] as const)('an equation with %s gives no evidence', (_name, table, commutative) => {
   const report = attestClaims(Combine.descriptor, table, { commutative })
   expect(report).toEqual({
@@ -249,9 +251,11 @@ test('evidence follows the bindings supplied for attestation, including merged r
   const applies = (foreign: Node.ForeignImplementations) =>
     Expr.RewritePolicy.applies(verified, descriptor, 'total', foreign)
   expect(applies(table)).toBe(true)
-  expect(applies({ ...table, [add.key]: add.entry })).toBe(true)
+  expect(applies(Operation.implementations('wider', table, add))).toBe(true)
   const changed = Operation.implement(increment, n => n + 2)
-  expect(applies({ ...table, [changed.key]: changed.entry })).toBe(false)
+  expect(applies(Operation.override(table, Operation.implementations('changed', changed)))).toBe(
+    false,
+  )
 })
 
 test('evidence stops applying once an operation it could call, unbound at check time, is bound', () => {
@@ -273,7 +277,7 @@ test('evidence stops applying once an operation it could call, unbound at check 
     claims: { total: true },
   })
   const table = Operation.implementations('derived', derive.implementation)
-  const { [implemented.key]: _bound, ...unbound } = table
+  const unbound = restricted(table, key => key !== implemented.key, 'attestClaims')
   const report = attestClaims(derive.descriptor, unbound, {
     total: [[-1]],
     mayCall: [implemented.key],
@@ -282,5 +286,5 @@ test('evidence stops applying once an operation it could call, unbound at check 
   const applies = (foreign: Node.ForeignImplementations) =>
     Expr.RewritePolicy.applies(verified, derive.descriptor, 'total', foreign)
   expect(applies(unbound)).toBe(true)
-  expect(applies({ ...unbound, [implemented.key]: implemented.entry })).toBe(false)
+  expect(applies(table)).toBe(false)
 })

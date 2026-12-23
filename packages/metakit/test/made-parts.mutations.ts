@@ -116,8 +116,8 @@ export default [
   mutation(
     'evaluation reads a node nobody asked about',
     '../src/ops/eval.ts',
-    '  const asked = askNode(node)\n  return Node.isRefusal(asked)\n    ? asked\n',
-    '  const asked = node as Authentic<typeof node>\n  return Node.isRefusal(asked)\n    ? asked\n',
+    '  const asked = askNode(node)\n  if (Node.isRefusal(asked)) return asked\n  const table',
+    '  const asked = node as Authentic<typeof node>\n  const table',
   ),
   mutation(
     'a step reads a node nobody asked about',
@@ -151,8 +151,8 @@ export default [
   ),
   mutation(
     'a call of a custom operation asks nobody who made it',
-    '../src/ops/foreignCall.ts',
-    "  if (!isAuthentic('op', op)) return Node.unmadeOp(op)\n",
+    '../src/implementationTable.ts',
+    "  if (!isAuthentic('op', op)) return unmadeOp(op)\n",
     '',
   ),
   mutation(

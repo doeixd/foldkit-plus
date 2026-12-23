@@ -26,6 +26,7 @@ import { dispatch as dispatchMessage } from './machineRun.js'
 import { memberName } from './member.js'
 import { differences, show, type Outcome } from './pairsOutcome.js'
 import { settleWalk } from './pairsWalk.js'
+import { readerOptions } from './optionReads.js'
 import * as Path from './path.js'
 import { isPlainObject } from './plain.js'
 import { writeProperties } from './properties.js'
@@ -48,16 +49,6 @@ const hasOpaqueStateAdmission = (transition: AnyTransition): boolean =>
   Option.isSome(transition.keeps.recorded.state) ||
   (Option.isNone(transition.stateSchema) && transition.carried.length === 0)
 
-const snapshotReaderOptions = (options?: ReaderOptions): ReaderOptions | undefined => {
-  if (options === undefined) return undefined
-  const foreign = options.foreign
-  const rewritePolicy = options.rewritePolicy
-  return {
-    ...(foreign === undefined ? {} : { foreign }),
-    ...(rewritePolicy === undefined ? {} : { rewritePolicy }),
-  }
-}
-
 /**
  * Whether `a` and `b` give one state, the same emitted records (in any order,
  * each counted) and the same refused steps in either order. Returns `Unknown`
@@ -77,7 +68,7 @@ export const commutes = <State, InputA, EmitA, SuppliedA, InputB, EmitB, Supplie
       Option.some({ kind: 'walk', detail: recordedStateReason }),
     )
   }
-  return rawCommutes(a, b, snapshotReaderOptions(options))
+  return rawCommutes(a, b, options)
 }
 
 /** One pair of transitions whose footprints overlap, and what `Pairs.commutes` says of it. */
@@ -120,7 +111,7 @@ export const pairs = <State, Transitions extends Readonly<Record<string, unknown
   options?: ReaderOptions,
 ): ReadonlyArray<Pair<keyof Transitions & string>> => {
   type Tag = keyof Transitions & string
-  const readerOptions = snapshotReaderOptions(options)
+  const asked = readerOptions(options)
   const overlapping = new Set<string>(Temporal.obligations(machine).map(({ name }) => name))
   const entries = Object.entries(machine.transitions) as ReadonlyArray<
     readonly [Tag, AnyTransition]
@@ -128,7 +119,7 @@ export const pairs = <State, Transitions extends Readonly<Record<string, unknown
   return entries.flatMap(([first, a], at) =>
     entries.slice(at).flatMap(([second, b]) => {
       const name = pairName(first, second)
-      const verdict = commutes(a, b, readerOptions)
+      const verdict = commutes(a, b, asked)
       if (!overlapping.has(name) && Verdict.isTrue(verdict)) return []
       return [
         {
@@ -305,6 +296,7 @@ export const walkPair = <State, Transitions extends Readonly<Record<string, unkn
   over: readonly [NoInfer<ArmOf<Transitions>>, NoInfer<ArmOf<Transitions>>],
   options?: Temporal.WalkOptions & Pick<ReaderOptions, 'foreign'>,
 ): Temporal.WalkResult<keyof Transitions & string> => {
+  const { foreign } = readerOptions(options)
   const [first, second] = over.map(arm =>
     memberName(machine.transitions, arm, 'Pairs.walkPair', 'transition'),
   ) as [keyof Transitions & string, keyof Transitions & string]
@@ -326,7 +318,6 @@ export const walkPair = <State, Transitions extends Readonly<Record<string, unkn
   const dispatch = ((state, message, options) =>
     dispatchMessage(machine, state as never, message as never, options as never)) as Dispatch
 
-  const foreign = options?.foreign
   const firstSeed = options?.seed ?? 1
   const runs = options?.runs ?? 100
   if (!Number.isInteger(runs) || runs <= 0) {
@@ -430,8 +421,8 @@ export const declare = <State, Transitions extends Readonly<Record<string, unkno
   machine: Machine<State, Transitions>,
   options: DeclareOptions,
 ): Temporal.Evidence => {
-  const readerOptions = snapshotReaderOptions(options)
-  const all = pairs(machine, readerOptions)
+  const asked = readerOptions(options)
+  const all = pairs(machine, asked)
   return Temporal.evidence(options, {
     owed: owedOf(all),
     decided: all
@@ -452,7 +443,7 @@ export const settle = <State, Transitions extends Readonly<Record<string, unknow
   machine: Machine<State, Transitions>,
   options: SettleOptions,
 ): Temporal.Evidence => {
-  const readerOptions = snapshotReaderOptions(options)
+  const asked = readerOptions(options)
   const walking = settleWalk(options)
   const armsAt = (over: readonly [string, string]) =>
     // cast: map over a tuple returns an array and the record index is the wide Transitions member type; the tags were checked by the caller
@@ -460,9 +451,9 @@ export const settle = <State, Transitions extends Readonly<Record<string, unknow
       ArmOf<Transitions>,
       ArmOf<Transitions>,
     ]
-  const all = pairs(machine, readerOptions)
+  const all = pairs(machine, asked)
   const check = (pair: Pair<keyof Transitions & string>) =>
-    walkPair(machine, armsAt(pair.over), { ...walking(pair), foreign: readerOptions?.foreign })
+    walkPair(machine, armsAt(pair.over), { ...walking(pair), foreign: asked.foreign })
   return Temporal.evidence(options, {
     owed: owedOf(all),
     discharges: all

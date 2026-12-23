@@ -112,20 +112,22 @@ const partialEnv = (r: Random): unknown => {
 
 import * as Operation from '../src/operation.js'
 
-const foreignNum = Operation.define({
+const foreignNumOperation = Operation.define({
   id: 'test.plus',
   version: 1,
   args: [Schema.Number, Schema.Number],
   returns: Schema.Number,
   nulls: 'strict',
-}).descriptor
-const foreignFlag = Operation.define({
+})
+const foreignNum = foreignNumOperation.descriptor
+const foreignFlagOperation = Operation.define({
   id: 'test.flag',
   version: 1,
   args: [Schema.Boolean],
   returns: Schema.Boolean,
   nulls: 'own',
-}).descriptor
+})
+const foreignFlag = foreignFlagOperation.descriptor
 const foreignMissing = Operation.define({
   id: 'test.none',
   version: 1,
@@ -133,17 +135,11 @@ const foreignMissing = Operation.define({
   returns: Schema.String,
   nulls: 'strict',
 }).descriptor
-const implementations: ForeignImplementations = {
-  'test.plus@1': {
-    run: ([a, b]) => (typeof a === 'number' && typeof b === 'number' ? a + b : 'not a number'),
-  },
-  'test.flag@1': {
-    run: ([a]) => {
-      if (a === 'a\u0000') throw new Error('boom')
-      return a === null ? null : a === true
-    },
-  },
-}
+const implementations = Operation.implementations(
+  'lean-judge.differential',
+  Operation.implement(foreignNumOperation, (a, b) => a + b),
+  Operation.implement(foreignFlagOperation, a => a),
+)
 
 const unary: ReadonlySet<Node.CoreOpId> = new Set([
   'bool.not',

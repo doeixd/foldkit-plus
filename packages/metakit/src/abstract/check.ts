@@ -14,6 +14,7 @@
 import { Option, Schema } from 'effect'
 import type * as Expr from '../expr.js'
 import * as Node from '../node.js'
+import { readerOptions } from '../optionReads.js'
 import type { Transition, TransitionEnv } from '../transition.js'
 import * as Verdict from '../verdict.js'
 import { invariantUnder } from './invariant.js'
@@ -41,7 +42,7 @@ export const checkInvariant = <S extends Schema.Top>(
   schema: S,
   goal: Expr.Expr<S['Type'], boolean | null>,
   options?: Expr.ReaderOptions,
-): Verdict.Verdict<Witness> => invariantUnder(schema, goal, [], options)
+): Verdict.Verdict<Witness> => invariantUnder(schema, goal, [], readerOptions(options))
 
 /** The environment a goal of `checkGoal` reads: a step's, and the state it leaves as `next`. */
 export interface GoalEnv<State, Input, Supplied> extends TransitionEnv<State, Input, Supplied> {
@@ -63,6 +64,7 @@ export const checkGoal = <S extends Schema.Top, I, Emit, Sup>(
     readonly goal: Expr.Expr<GoalEnv<S['Type'], I, Sup>, boolean | null>
   },
 ): Verdict.Verdict<Witness> => {
+  const asked = readerOptions(options)
   const assume = (options.assume ?? []).map(each => each.node)
   const { state, perWriteParents, postGoals, reachable } = stepState(
     stateSchema,
@@ -73,7 +75,7 @@ export const checkGoal = <S extends Schema.Top, I, Emit, Sup>(
         path.segments[0] === 'next' ? afterWritesRead(rerooted(path, 'state'), writes) : path,
       ),
     ],
-    options,
+    asked,
   )
   // `checkGoal` reads `next`, which is reached only when every write passes its structural checks.
   let reached = reachable
@@ -105,7 +107,12 @@ export const checkTransition = <S extends Schema.Top, I, Emit, Sup>(
   transition: Transition<S['Type'], I, Emit, Sup>,
   options?: Expr.ReaderOptions,
 ): Verdict.Verdict<Witness> => {
-  const { verdict, state, breakingBranches } = checkTransitionGaps(stateSchema, transition, options)
+  const { verdict, state, breakingBranches } = checkTransitionGaps(
+    stateSchema,
+    transition,
+    [],
+    readerOptions(options),
+  )
   if (Verdict.isUnknown(verdict) && breakingBranches.length > 0) {
     return replayCandidate(verdict, () => {
       for (const branch of breakingBranches) {

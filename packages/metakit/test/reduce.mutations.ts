@@ -25,8 +25,8 @@ export default [
   edit(
     'reduceFold skips unsupported check on empty list',
     folds,
-    'if (!Object.hasOwn(foreign, Node.foreignName(op))) return Node.unsupported(op)',
-    'if (false && !Object.hasOwn(foreign, Node.foreignName(op))) return Node.unsupported(op)',
+    'if (foreignEntry(foreign, Node.foreignName(op)) === undefined) return Node.unsupported(op)',
+    '',
   ),
   edit(
     'sql reduce omits empty-count identity branch',
@@ -43,7 +43,7 @@ export default [
   edit(
     'reduceProperties reads the claims with no policy (K29)',
     '../src/ops/reduceProperties.ts',
-    '    RewritePolicy.applies(options?.rewritePolicy, op, claim, options?.foreign)',
+    '    RewritePolicy.applies(rewritePolicy, op, claim, foreign)',
     '    claims[claim] !== undefined',
   ),
   edit(

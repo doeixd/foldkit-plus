@@ -40,8 +40,8 @@ export default [
     edits: [
       {
         file: '../src/abstract/stepCheck.ts',
-        find: '    options?.assume ?? [],',
-        replace: '    [],',
+        find: '    transition,\n    assume,\n',
+        replace: '    transition,\n    [],\n',
       },
     ],
     tests,

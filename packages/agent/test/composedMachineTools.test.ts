@@ -88,7 +88,10 @@ describe('foldkit-agent/metakit machineTools over composed Machine (Bout 3.7)', 
     const Tools = machineTools({
       agent: CounterAgent,
       machine: ForeignMachine,
-      foreign: { 'agent.isPositive@1': { run: ([n]) => (n as number) > 0 } },
+      foreign: Operation.implementations(
+        'agent',
+        Operation.implement(isPositive, n => n > 0),
+      ),
     })
     const definition = CounterAgent.make({
       messages: CounterAgent.expose(CounterMsg, {

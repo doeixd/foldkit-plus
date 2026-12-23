@@ -449,11 +449,11 @@ describe('every place that runs a function a caller wrote is one the ways above 
   })
 
   it('an implementation is run by one place, and made by one that hands it copies', () => {
-    expect(lines(/\bapply\(resolved\.run\b/)).toEqual([
-      'ops/foreignCall.ts let result: unknown = apply(resolved.run, resolved.identity, [values, implementations])',
+    expect(lines(/\bentry\.run\b/)).toEqual([
+      'ops/foreignCall.ts let result: unknown = entry.run(values, implementations)',
     ])
     expect(lines(/\bhandArguments\(/)).toEqual([
-      'operationImplementations.ts handArguments(values, handed => run(...(handed as RunArgs<ArgsOf<O>, NullsOf<O>>))),',
+      'operationImplementations.ts values => handArguments(values, handed => run(...(handed as RunArgs<ArgsOf<O>, NullsOf<O>>))),',
     ])
   })
 })

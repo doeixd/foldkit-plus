@@ -32,8 +32,8 @@ export default [
     edits: [
       {
         file: '../src/operationDerived.ts',
-        find: 'const version = (spec.version ?? 1) as V',
-        replace: 'const version = (spec.version ?? 2) as V',
+        find: 'const version = (givenVersion ?? 1) as V',
+        replace: 'const version = (givenVersion ?? 2) as V',
       },
     ],
     tests,

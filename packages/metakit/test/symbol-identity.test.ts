@@ -26,7 +26,7 @@ it('exposes Bundle lift on independently loaded machine prototypes', async () =>
   expect(secondLift).not.toBe(firstLift)
 })
 
-it('reads implementation metadata across module copies and rejects duplicate bindings', async () => {
+it('refuses an implementation and a table made by another copy of the package, by name', async () => {
   const first = await import('@doeixd/metakit/operation')
   const op = first.define({
     id: 'fixture.identity',
@@ -40,16 +40,10 @@ it('reads implementation metadata across module copies and rejects duplicate bin
   vi.resetModules()
   const second = await import('@doeixd/metakit/operation')
   expect(second.implementations).not.toBe(first.implementations)
-  const meta = second.implementationsMeta(table)
-  expect(meta.name).toBe('from first copy')
-  expect(meta.entries.get('fixture.identity@1')).toBe(binding)
-  expect(() =>
-    second.implementations(
-      'both copies',
-      binding,
-      second.implement(op, x => x + 1),
-    ),
-  ).toThrow('"fixture.identity@1" is implemented twice')
+  const unmade = 'this copy of MetaKit did not make'
+  expect(() => second.implementationsMeta(table)).toThrow(unmade)
+  expect(() => second.implementations('both copies', binding)).toThrow(unmade)
+  expect(() => second.implement(op, x => x)).toThrow(unmade)
 })
 
 it('makes no term of an operator, a fold or an operation of another copy of the package', async () => {

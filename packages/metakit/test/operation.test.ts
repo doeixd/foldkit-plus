@@ -45,14 +45,14 @@ const flagsClamp = Operation.define({
   claims: { monotone: ['up', 'none', 'none'] },
 })
 
-const impls = {
-  'flags.or@1': { run: ([a, b]: ReadonlyArray<unknown>) => (a as number) | (b as number) },
-  'flags.xor@1': { run: ([a, b]: ReadonlyArray<unknown>) => (a as number) ^ (b as number) },
-  'flags.clamp@1': {
-    run: ([x, lo, hi]: ReadonlyArray<unknown>) =>
-      Math.min(hi as number, Math.max(lo as number, x as number)),
-  },
-}
+const impls = Operation.implementations(
+  'operation',
+  Operation.implement(flagsOr, (a, b) => (a as number) | (b as number)),
+  Operation.implement(flagsXor, (a, b) => (a as number) ^ (b as number)),
+  Operation.implement(flagsClamp, (x, lo, hi) =>
+    Math.min(hi as number, Math.max(lo as number, x as number)),
+  ),
+)
 
 describe('Operation.define (Phase 4 bout 4.4)', () => {
   it('builds a typed callable expression carrying the ForeignOp descriptor', () => {
@@ -87,7 +87,10 @@ describe('Operation.define (Phase 4 bout 4.4)', () => {
       )
     }
 
-    const badImpl = { 'flags.or@1': { run: () => -1 } }
+    const badImpl = Operation.implementations(
+      'operation',
+      Operation.implement(flagsOr, () => -1),
+    )
     const outOfRangeResult = Expr.evalResult(flagsOr(1, 2), {}, { foreign: badImpl })
     expect(Result.isFailure(outOfRangeResult)).toBe(true)
     if (Result.isFailure(outOfRangeResult)) {

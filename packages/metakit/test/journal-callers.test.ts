@@ -85,11 +85,12 @@ const clocks = (touch: (when: Date) => void) =>
   )
 const pure = clocks(() => {})
 const meddling = clocks(when => when.setTime(9))
-/** Written by hand, so it is handed the `Date` its caller holds, where `Operation.implement` hands over a copy. */
+/** Written by hand, so it would be handed the `Date` its caller holds, where `Operation.implement` hands over a copy. */
 const meddlingByHand = {
   ...pure,
   'test.journal.hour@1': {
-    run: ([when]: ReadonlyArray<unknown>) => {
+    ...pure['test.journal.hour@1'],
+    call: ([when]: ReadonlyArray<unknown>) => {
       if (when instanceof Date) when.setTime(9)
       return 1
     },
@@ -151,22 +152,20 @@ describe('code of the caller’s that is given a state', () => {
     )
   })
 
-  it('is refused where an implementation written by hand changes what it is handed', async () => {
+  it('is refused where the implementation is written by hand, which nothing runs', async () => {
     const s = Journal.stream('foreign')
     await inMemory(
       Effect.gen(function* () {
         yield* Journal.open(s, Clock, start())
-        const refused = yield* Effect.flip(
-          Journal.append(s, Clock, tick, {
-            foreign: meddlingByHand,
-            foreignIdentities: identities,
-          }),
-        )
-        expect(refused).toMatchObject({
-          _tag: 'UnrecordableError',
-          reason: 'reads-back-differently',
+        const other = Journal.stream('by-hand')
+        yield* Journal.open(other, Clock, start())
+        const refused = yield* Journal.append(other, Clock, tick, {
+          // @ts-expect-error a table no `Operation` function made
+          foreign: meddlingByHand,
+          foreignIdentities: identities,
         })
-        expect(Journal.headRevision(yield* readLog(s))).toBe(0)
+        expect(Result.isFailure(refused.result)).toBe(true)
+        expect(refused.state).toStrictEqual(start())
 
         yield* Journal.append(s, Clock, tick, { foreign: pure, foreignIdentities: identities })
         const verified = (implementations: typeof pure) =>
@@ -174,10 +173,8 @@ describe('code of the caller’s that is given a state', () => {
             Effect.provide(foreignLayer(implementations, identities)),
           )
         expect(Journal.passed(yield* verified(pure))).toBe(true)
-        expect((yield* verified(meddlingByHand)).segments[0]!.verification.run).toMatchObject({
-          _tag: 'Differs',
-          fields: [{ _tag: 'State', place: ['when'] }],
-        })
+        // @ts-expect-error a table no `Operation` function made
+        expect(() => verified(meddlingByHand)).toThrow('did not make')
       }),
     )
   })
@@ -196,21 +193,13 @@ describe('a part of the state or the input that a foreign operation keeps', () =
       }),
     },
   })
-  /** Written by hand, it is handed what the step holds, and keeps it. */
+  /** It keeps what it is handed. */
   const keeping = (then: (when: Date) => void) => {
     const kept: Array<Date> = []
-    const implementations = {
-      ...pure,
-      'test.journal.hour@1': {
-        run: ([when]: ReadonlyArray<unknown>) => {
-          if (when instanceof Date) {
-            kept.push(when)
-            then(when)
-          }
-          return 1
-        },
-      },
-    }
+    const implementations = clocks(when => {
+      kept.push(when)
+      then(when)
+    })
     return { kept, implementations }
   }
 

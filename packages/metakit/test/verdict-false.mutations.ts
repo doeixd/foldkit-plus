@@ -45,9 +45,9 @@ export default [
     edits: [
       {
         file: residual,
-        find: 'return knownVerdict(residual.value)',
+        find: 'Known: ({ value }) => knownVerdict(value),',
         replace:
-          "return Node.isRefusal(residual.value) ? Verdict.Unknown('evaluation refused') : knownVerdict(residual.value)",
+          "Known: ({ value }) => Node.isRefusal(value) ? Verdict.Unknown('evaluation refused') : knownVerdict(value),",
       },
     ],
     tests: [own],

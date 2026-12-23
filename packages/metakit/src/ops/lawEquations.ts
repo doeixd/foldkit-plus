@@ -2,7 +2,7 @@ import { Data, Option, Result, type Schema } from 'effect'
 import { claimOf } from '../comparedCases.js'
 import * as Node from '../node.js'
 import type { ForeignImplementations } from './eval.js'
-import { applyForeign } from './foreignCall.js'
+import { applyForeign, askTable, foreignEntry } from '../implementationTable.js'
 import { issueForeignEvidence, type ForeignRewriteEvidence, type HeldClaim } from './lawsForeign.js'
 import type { ForeignClaimKind } from './rewritePolicy.js'
 import { sameLawAnswer } from './sameAnswer.js'
@@ -71,18 +71,16 @@ const EQUATION = ['the equation'] as const
  */
 export const attestClaims = (
   op: Node.ForeignOp & { readonly args: ReadonlyArray<Schema.Top> },
-  foreign: ForeignImplementations,
+  given: ForeignImplementations,
   samples: ClaimSamples,
 ): {
   readonly results: ReadonlyArray<ClaimResult>
   readonly evidence: Option.Option<ForeignRewriteEvidence>
 } => {
+  const foreign = askTable(given, 'attestClaims')
   const arity = op.args.length
   const name = Node.foreignName(op)
-  const bindings: ForeignImplementations = Object.freeze(
-    Object.fromEntries(Object.getOwnPropertyNames(foreign).map(key => [key, foreign[key]!])),
-  )
-  const implementation = Object.hasOwn(bindings, name) ? bindings[name] : undefined
+  const implementation = foreignEntry(foreign, name)
   const declared = op.claims
   // Iterating the samples can call user code, so the same claim values must be used to check and mint.
   const identity = declared.identity && { ...declared.identity }
@@ -114,7 +112,7 @@ export const attestClaims = (
     }
   }
   const run = (args: Args, target: Node.ForeignOp = op): unknown => {
-    const answer = applyForeign(target, args, bindings)
+    const answer = applyForeign(target, args, foreign)
     observe?.(target, args, answer)
     return answer
   }
@@ -292,7 +290,7 @@ export const attestClaims = (
   const evidence =
     implementation !== undefined && held.length > 0
       ? Option.some(
-          issueForeignEvidence(op, implementation, claimValues, held, bindings, [
+          issueForeignEvidence(op, implementation, claimValues, held, foreign, [
             ...(samples.mayCall ?? []),
             ...(invertible !== undefined && invertible.inverse !== 'self'
               ? [Node.foreignName(invertible.inverse)]

@@ -1,3 +1,5 @@
+import { readerOptions } from './optionReads.js'
+import { foreignEntry } from './implementationTable.js'
 import { Match, Option } from 'effect'
 import { DEFAULT_LIMITS, type ArtifactLimits } from './artifactLimits.js'
 import * as Node from './node.js'
@@ -227,6 +229,10 @@ export const readiness = (expr: Expr<never, unknown>, target: ReadinessTarget): 
   const foreignOps = new Set<string>()
   const unsupported: Array<UnsupportedReason> = []
   let portable = true
+  const foreign = Match.value(target).pipe(
+    Match.tag('js', js => readerOptions(js).foreign),
+    Match.orElse(() => undefined),
+  )
 
   const checkForeign = (op: Node.ForeignOp, at: string): void => {
     const key = Node.foreignName(op)
@@ -234,22 +240,13 @@ export const readiness = (expr: Expr<never, unknown>, target: ReadinessTarget): 
     Match.value(target).pipe(
       Match.tags({
         portable: () => undefined,
-        js: ({ foreign }) => {
-          const entry =
-            foreign !== undefined && Object.hasOwn(foreign, key) ? foreign[key] : undefined
+        js: () => {
+          const entry = foreignEntry(foreign, key)
           if (entry === undefined) {
             unsupported.push({
               path: at,
               kind: 'missing-foreign',
               detail: `missing JS implementation for "${key}"`,
-            })
-            return
-          }
-          if (entry.mismatch === undefined) {
-            unsupported.push({
-              path: at,
-              kind: 'missing-foreign',
-              detail: `JS implementation for "${key}" is not bound to an operation; use Operation.implement`,
             })
             return
           }

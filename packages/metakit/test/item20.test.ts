@@ -7,6 +7,7 @@ import * as Artifact from '@doeixd/metakit/artifact'
 import { attestClaims, sameAnswer } from '@doeixd/metakit/build'
 import { Text } from '@doeixd/metakit/domain'
 import * as Operation from '@doeixd/metakit/operation'
+import { EMPTY_FOREIGN } from '../src/implementationTable.js'
 import { evalNode } from '../src/ops/eval.js'
 import { specializeNode } from '../src/ops/residualize.js'
 
@@ -627,7 +628,7 @@ describe('W12 item 20: Match, constants, branch narrowing, slices and foreign cl
       ],
       otherwise: Option.none(),
     })
-    const resNullNoFb = specializeNode(matchNoFallbackNode, {}, {}, undefined, anFacts)
+    const resNullNoFb = specializeNode(matchNoFallbackNode, {}, EMPTY_FOREIGN, undefined, anFacts)
     expect(Node.$is('Lit')(resNullNoFb.node)).toBe(true)
     expect(evalNode(resNullNoFb.node, { status: null })).toBeNull()
 
@@ -642,7 +643,7 @@ describe('W12 item 20: Match, constants, branch narrowing, slices and foreign cl
       otherwise: Option.none(),
     })
     // Without fallback, Fallback must NOT fold (unmatched would refuse).
-    const noFallbackMatch = specializeNode(openMatchNode, {}, {}, undefined, ncnFacts)
+    const noFallbackMatch = specializeNode(openMatchNode, {}, EMPTY_FOREIGN, undefined, ncnFacts)
     expect(Node.$is('Match')(noFallbackMatch.node)).toBe(true)
 
     // Custom FactSource deciding an open Arr.any fold settles both specialize and judge.

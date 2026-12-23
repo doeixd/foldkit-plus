@@ -141,9 +141,10 @@ describe('Operation.define with structs and tagged unions (#724)', () => {
       expect(badUnionArg.failure.detail).toContain('route.href@1: argument 1')
     }
 
-    const badReturnSchema = {
-      'geom.shift@1': { run: () => ({ x: 1.5, y: 2 }) },
-    }
+    const badReturnSchema = Operation.implementations(
+      'fractional',
+      Operation.implement(shiftPoint, () => ({ x: 1.5, y: 2 })),
+    )
     const refusedReturn = Expr.evalResult(
       shiftPoint($.origin, 1, 1),
       { origin: { x: 1, y: 2 }, route: { _tag: 'Home' } },
@@ -155,9 +156,11 @@ describe('Operation.define with structs and tagged unions (#724)', () => {
       expect(refusedReturn.failure.detail).toContain('geom.shift@1: the implementation gave')
     }
 
-    const arrayReturn = {
-      'geom.shift@1': { run: () => [1, 2] },
-    }
+    // `JSON.parse` stands for an answer whose type says nothing.
+    const arrayReturn = Operation.implementations(
+      'array',
+      Operation.implement(shiftPoint, () => JSON.parse('[1,2]')),
+    )
     const refusedArray = Expr.evalResult(
       shiftPoint($.origin, 1, 1),
       { origin: { x: 1, y: 2 }, route: { _tag: 'Home' } },
@@ -169,9 +172,13 @@ describe('Operation.define with structs and tagged unions (#724)', () => {
       expect(refusedArray.failure.detail).toContain('expected a object, got an array')
     }
 
-    const dateReturn = {
-      'geom.shift@1': { run: () => new Date() },
-    }
+    const dated: ReadonlyArray<Schema.Schema.Type<typeof Point>> = [
+      Object.assign(new Date(), { x: 1, y: 2 }),
+    ]
+    const dateReturn = Operation.implementations(
+      'date',
+      Operation.implement(shiftPoint, () => dated[0]!),
+    )
     const refusedDate = Expr.evalResult(
       shiftPoint($.origin, 1, 1),
       { origin: { x: 1, y: 2 }, route: { _tag: 'Home' } },
@@ -443,7 +450,12 @@ describe('Operation.define with structs and tagged unions (#724)', () => {
     const nulResult = Expr.evalResult(
       call,
       { input: 'x' },
-      { foreign: { 'geom.makeNamed@1': { run: () => ({ name: 'a\u0000b', score: 1 }) } } },
+      {
+        foreign: Operation.implementations(
+          'operation-record',
+          Operation.implement(makeNamed, () => ({ name: 'a\u0000b', score: 1 })),
+        ),
+      },
     )
     expect(Result.isFailure(nulResult)).toBe(true)
     if (Result.isFailure(nulResult)) {
@@ -454,7 +466,12 @@ describe('Operation.define with structs and tagged unions (#724)', () => {
       const nonFinite = Expr.evalResult(
         call,
         { input: 'x' },
-        { foreign: { 'geom.makeNamed@1': { run: () => ({ name: 'ok', score: bad }) } } },
+        {
+          foreign: Operation.implementations(
+            'operation-record',
+            Operation.implement(makeNamed, () => ({ name: 'ok', score: bad })),
+          ),
+        },
       )
       expect(Result.isFailure(nonFinite)).toBe(true)
       if (Result.isFailure(nonFinite)) {
@@ -470,7 +487,12 @@ describe('Operation.define with structs and tagged unions (#724)', () => {
     const res = Expr.evalResult(
       decoded,
       { input: 'ok' },
-      { foreign: { 'geom.makeNamed@1': { run: ([s]) => ({ name: String(s), score: 42 }) } } },
+      {
+        foreign: Operation.implementations(
+          'operation-record',
+          Operation.implement(makeNamed, s => ({ name: String(s), score: 42 })),
+        ),
+      },
     )
     expect(res).toEqual(Result.succeed({ name: 'ok', score: 42 }))
   })

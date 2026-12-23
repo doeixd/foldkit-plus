@@ -333,4 +333,16 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'every page that evaluates keeps what runs a custom operation',
+    edits: [
+      {
+        file: '../../packages/metakit/src/implementationTable.ts',
+        find: "import { create, freeze, hasOwn } from './platform.js'\n",
+        replace:
+          "import { create, freeze, hasOwn } from './platform.js'\nimport { implementationOf } from './ops/foreignCall.js'\n;(globalThis as { keeps?: unknown }).keeps = implementationOf\n",
+      },
+    ],
+    tests,
+  },
 ]

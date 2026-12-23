@@ -127,31 +127,43 @@ export interface Match extends LabeledNode {
   readonly otherwise: Option.Option<Node>
 }
 
-/** One implementation of a foreign operation. */
+/** Marks, for the checker alone, what only this package makes; evaluation asks `made.ts`. */
+export declare const MadeHere: unique symbol
+
+/** One implementation of a custom operation, made by `Operation.implement`. */
 export interface ForeignImplementation {
+  readonly [MadeHere]: 'implementation'
   /**
    * The operation on argument values, after its null rule. It returns a
-   * value, null, or a `Node.Refusal`; a throw is refused as `failed`.
-   * One built by `Operation.implement` is handed copies of what it could
-   * change; one written by hand is handed the arguments as they are held,
-   * and must not change them.
+   * value, null, or a `Node.Refusal`; a throw is refused as `failed`. The
+   * author's function is handed copies of what it could change.
    */
-  readonly run: (args: ReadonlyArray<unknown>, foreign?: ForeignImplementations) => unknown
+  readonly run: (args: ReadonlyArray<unknown>, foreign: ForeignImplementations) => unknown
   /**
    * How a call of `op` differs from the operation this implementation was
    * bound to, or none where it is that operation. A reader refuses a call it
    * names (`unsupported`), so an implementation bound to one operation never
-   * answers for another of the same `id@version`. Absent, the entry serves
-   * every call under its name.
+   * answers for another of the same `id@version`.
    */
-  readonly mismatch?: (op: ForeignOp) => Option.Option<string>
+  readonly mismatch: (op: ForeignOp) => Option.Option<string>
+  /** A whole call of `op`: `run`, behind every check of the operation, its arguments and its answer. */
+  readonly call: (
+    op: Authentic<ForeignOp>,
+    args: ReadonlyArray<unknown>,
+    foreign: Authentic<ForeignImplementations>,
+  ) => unknown
 }
 
 /**
  * The implementations a reader is given, by `id@version` (`Node.foreignName`),
- * so two versions of one operation each have theirs.
+ * so two versions of one operation each have theirs: a table made by
+ * `Operation.implementations`, `Operation.override` or `Operation.restrict`.
+ * It does not change; a reader refuses any other record by name.
  */
-export type ForeignImplementations = Readonly<Record<string, ForeignImplementation>>
+export interface ForeignImplementations {
+  readonly [MadeHere]: 'table'
+  readonly [name: string]: ForeignImplementation
+}
 
 /**
  * Arbitrary code no reader can see into. It declares what it reads (none:
@@ -187,6 +199,23 @@ export type OpaqueGives = 'term' | 'state'
  * stored state, and everywhere else a node that gives one is refused.
  */
 export type Evaluate = (node: Node, env: unknown, takes?: OpaqueGives) => unknown
+
+/** The evaluation a function that gives a term is handed: it has no way to ask for a stored state. */
+export type EvaluateTerm = (node: Node, env: unknown) => unknown
+
+/** What an `Opaque` node is made of: what its function may ask its reader for follows from what it gives. */
+export type OpaqueParts = Pick<Opaque, 'name' | 'reads' | 'label'> &
+  (
+    | {
+        readonly gives: 'term'
+        readonly run: (
+          env: unknown,
+          foreign: ForeignImplementations,
+          evaluate: EvaluateTerm,
+        ) => unknown
+      }
+    | (Pick<Opaque, 'run'> & { readonly gives: 'state' })
+  )
 
 /** The folds there are: the set a `Rows` node's fold is named from is closed. */
 export const rowsFolds = [
@@ -256,14 +285,14 @@ export interface Fold {
     source: unknown,
     env: unknown,
     at: Evaluate,
-    foreign?: ForeignImplementations,
+    foreign?: Authentic<ForeignImplementations>,
   ) => unknown
   readonly judge: <T>(
     rows: Rows,
     partialEnv: unknown,
     reader: RowsReader<T>,
     lookup: (path: PathNode) => Option.Option<unknown>,
-    foreign?: ForeignImplementations,
+    foreign?: Authentic<ForeignImplementations>,
   ) => T
 }
 

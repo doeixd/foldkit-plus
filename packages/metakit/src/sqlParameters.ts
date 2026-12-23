@@ -11,8 +11,7 @@ import * as Node from './node.js'
 import { run as runFront } from './passes/front.js'
 import * as Pipeline from './passes/pipeline.js'
 import { under } from './passes/specialize.js'
-import type { ForeignImplementations } from './ops/eval.js'
-import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
+import type { AskedOptions } from './optionReads.js'
 
 /** Each run of segments `node` reads from the environment, outside a fold's element. */
 const readsOf = (node: Node.Node): ReadonlyArray<ReadonlyArray<string>> => {
@@ -152,20 +151,8 @@ const readParameters = (
 export const specializeUnder = (
   env: Readonly<Record<string, unknown>>,
   node: Node.Node,
-  options?: {
-    readonly implementations?: ForeignImplementations | undefined
-    readonly rewritePolicy?: ForeignRewritePolicy | undefined
-  },
+  { implementations: foreign, rewritePolicy }: AskedOptions<'implementations'>,
 ): Result.Result<Node.Node, string> =>
   Result.map(readParameters(env, node), partial =>
-    runFront(
-      Pipeline.start(
-        under({
-          partial,
-          foreign: options?.implementations,
-          rewritePolicy: options?.rewritePolicy,
-        }),
-      ),
-      node,
-    ),
+    runFront(Pipeline.start(under({ partial, foreign, rewritePolicy })), node),
   )

@@ -147,9 +147,8 @@ export default [
     edits: [
       {
         file: drizzle,
-        find: '      totalUnder(rewritePolicy, implementations),\n      front,\n      claimOpts,',
-        replace:
-          '      totalUnder(rewritePolicy, implementations),\n      undefined,\n      claimOpts,',
+        find: '      totalUnder(asked.success),\n      front,\n      asked.success,',
+        replace: '      totalUnder(asked.success),\n      undefined,\n      asked.success,',
       },
     ],
     tests,

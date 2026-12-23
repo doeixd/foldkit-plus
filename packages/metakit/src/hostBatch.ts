@@ -6,6 +6,7 @@ import { wireValueSchema } from './hostWire.js'
 import { dispatched, type MessageWhy } from './loweredStep.js'
 import { isClientArm, type Machine } from './machineTypes.js'
 import * as Node from './node.js'
+import { checkReaderOptions, type CheckedReaderOptions, orThrow } from './optionReads.js'
 import { evalNode } from './ops/eval.js'
 import { sameAnswer } from './ops/sameAnswer.js'
 import type { Expr } from './path.js'
@@ -386,13 +387,17 @@ const steppedToAnswer = (
       }
     : refusedToAnswer(stepped.failure)
 
-const executeCall = (program: InProcessProgram, call: Call): Answer => {
-  const foreignOpts = program.foreign !== undefined ? { foreign: program.foreign } : undefined
+const executeCall = (
+  program: InProcessProgram,
+  asked: CheckedReaderOptions,
+  call: Call,
+): Answer => {
   try {
+    const { foreign } = orThrow(asked)
     return Match.valueTags(call, {
       Expr: ({ env }): Answer => {
         if (program._tag !== 'Expr') return crashed('program is not an Expr')
-        const evaluated = evalNode(program.expr.node, env, program.foreign)
+        const evaluated = evalNode(program.expr.node, env, foreign)
         return Node.isRefusal(evaluated)
           ? makeRefused(evaluated.reason, Option.none(), [evaluated.at], evaluated.detail)
           : { _tag: 'Value', value: evaluated }
@@ -400,16 +405,13 @@ const executeCall = (program: InProcessProgram, call: Call): Answer => {
       Step: ({ state, input, supplied }): Answer =>
         Match.valueTags(program, {
           Transition: ({ transition }) =>
-            steppedToAnswer(stepObserved(transition, state, input, supplied, foreignOpts)),
+            steppedToAnswer(stepObserved(transition, state, input, supplied, { foreign })),
           Expr: () => crashed('program is not a Transition'),
           Machine: () => crashed('program is not a Transition'),
         }),
       Machine: ({ state, input, supplied, clientOnly }): Answer => {
         if (program._tag !== 'Machine') return crashed('program is not a Machine')
-        const options = {
-          ...(supplied !== undefined ? { supplied } : {}),
-          ...(program.foreign !== undefined ? { foreign: program.foreign } : {}),
-        }
+        const options = { ...(supplied !== undefined ? { supplied } : {}), foreign }
         const read = dispatched(
           program.machine.transitions,
           input,
@@ -419,7 +421,7 @@ const executeCall = (program: InProcessProgram, call: Call): Answer => {
         if (!read.ok) return refusedToAnswer(messageWhyToRefused(read.why))
         // cast: an arm of a machine is a transition over the machine's state
         const arm = read.arm as AnyTransition
-        return steppedToAnswer(stepObserved(arm, state, read.input, read.supplied, foreignOpts))
+        return steppedToAnswer(stepObserved(arm, state, read.input, read.supplied, { foreign }))
       },
     })
   } catch (error) {
@@ -433,20 +435,21 @@ interface InProcessHostOptions {
 }
 
 /** In-process reference `Host` running `Expr`, `Step`, and `Machine` calls. */
-export const inProcessHost = (options?: InProcessHostOptions): Host<InProcessProgram> => ({
-  id: options?.id ?? 'metakit/in-process-reference',
-  runBatch: request =>
-    Effect.sync(() => {
+export const inProcessHost = ({
+  id = 'metakit/in-process-reference',
+  expectedIdentity,
+}: InProcessHostOptions = {}): Host<InProcessProgram> => ({
+  id,
+  runBatch: request => {
+    const asked = checkReaderOptions(request.program)
+    return Effect.sync(() => {
       if (request.version !== BATCH_PROTOCOL_VERSION) {
         return unloadable('version-mismatch', `expected version ${BATCH_PROTOCOL_VERSION}`)
       }
-      if (
-        options?.expectedIdentity !== undefined &&
-        request.identity !== options.expectedIdentity
-      ) {
+      if (expectedIdentity !== undefined && request.identity !== expectedIdentity) {
         return unloadable(
           'identity-mismatch',
-          `expected "${options.expectedIdentity}", got "${request.identity}"`,
+          `expected "${expectedIdentity}", got "${request.identity}"`,
         )
       }
       const seenIds = new Set<string>()
@@ -467,10 +470,11 @@ export const inProcessHost = (options?: InProcessHostOptions): Host<InProcessPro
         version: BATCH_PROTOCOL_VERSION,
         answers: request.calls.map(e => ({
           id: e.id,
-          answer: executeCall(request.program, e.call),
+          answer: executeCall(request.program, asked, e.call),
         })),
       }
-    }),
+    })
+  },
 })
 
 const optionEqual = <A>(

@@ -60,7 +60,6 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `ops/folds.ts` | kernel |
 | `ops/for.ts` | kernel |
 | `ops/forSource.ts` | kernel |
-| `ops/foreignCall.ts` | kernel |
 | `ops/format.ts` | kernel |
 | `ops/integerTerm.ts` | kernel |
 | `ops/judge.ts` | kernel |
@@ -174,6 +173,8 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `absenceOf` | base | Single kernel classifier answering how a Schema AST holds no value and what a `null` write leaves. |
 | `admission` | base | Read-once boundary check and copy of a caller-supplied input or supplied value against a transition's contract, refusing accessors, unreadable kinds and schema failures. |
 | `applyCallOp` | base | Applies a core operator to evaluated values as evaluation does, handing the argument nodes to Schema-aware list builders. A second reader shares it. |
+| `AskedOptions` | base | The options `checkReaderOptions` answers with where it refuses none. Published so that a library which infers it can write its declarations. |
+| `Authentic` | base | The type of a value MetaKit made, which only the question of who made it gives. Published for the same reason; nothing published makes one. |
 | `applyForeign` | base | Runs a foreign call by the reference rules: refusals first, Schema checks, then the supplied implementation. A second reader shares it. |
 | `attestClaims` | base | Checks a custom operation's equations and issues bound evidence for each claim that held. |
 | `call` | base | Builds a call node and checks the arity of core operations. |
@@ -187,6 +188,9 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `discriminantOf` | base | Finds the unique string-literal discriminant key (preferring `_tag`) and variants of a union Schema AST. |
 | `discriminantOfSchema` | base | Convenience wrapper calling `discriminantOf(schema.ast)`. |
 | `emitFieldsProblem` | base | Says why an emitted record cannot hold the field names given (`_tag`, a name twice), as `Transition.emit` checks them; a decoder applies the builder's check through it. |
+| `checkReaderOptions` | base | Reads and asks the `foreign` (or `implementations`) and `rewritePolicy` a caller gave: the options, or the refusal of the first that is none. A library whose own functions take them asks as MetaKit's readers do. |
+| `CheckedReaderOptions` | base | What `checkReaderOptions` answers. |
+| `EMPTY_FOREIGN` | base | The table that implements nothing, for a reader whose caller gives none: the raw readers take a table, and `{}` is none. `foldkit-entity` gives it where its operators implement nothing a term calls. |
 | `evalNode` | base | Runs the reference expression evaluator. |
 | `evaluateWith` | base | The evaluation a step runs by: `evalNode`, and at a write's value, what a node that gives a stored state leaves there. |
 | `foreignArgsWithin` | base | Says whether each argument of a custom operation's call is known to be within its argument Schema; SQL reads a `total` claim only where it is. |
@@ -746,7 +750,6 @@ Entry source [src/operation.ts](../src/operation.ts).
 | `Claims` | Standard library | restricts algebraic claims to compatible argument and result Schemas | 0 | No | Yes, conditional types over operation Schemas and the law vocabulary |
 | `DerivedOperation` | Standard library | ties a named/versioned callable to a Fn body and JS binding | 0 | No | Yes, from Operation, Fn and Implementation contracts |
 | `EnvOfAll` | Standard library | intersects symbolic argument environments in a tuple | 0 | No | Yes, from expression environments and tuple recursion |
-| `IMPLEMENTATIONS_META` | Standard library | keys an implementation table's metadata outside string lookups | 0 | Yes, shared symbol. Each table owns its metadata | No, runtime identity choice |
 | `Implementation` | Standard library | ties an operation reference to one JS evaluator entry | 0 | No | Yes, from Operation and ForeignImplementation |
 | `ImplementationsMeta` | Standard library | exposes the table's display name and entries | 0 | No | Yes, from the constructed table's indexed bindings and label |
 | `NotCore` | Standard library | reserves core prefixes when declaring a custom id | 0 | No | Yes, TypeScript template matching against core prefixes |
@@ -763,7 +766,9 @@ Entry source [src/operation.ts](../src/operation.ts).
 | `expandDerived` | Standard library | substitutes guarded canonical bodies where readers can preserve refusals | 0 | No | Yes, from typed argument substitution, Schema checks and guarded node construction |
 | `implement` | Standard library | binds a JS callback to a specific operation with typed args | 3 · [examples/foldkit/domains-plus/src/client/binderShared.ts](../../../examples/foldkit/domains-plus/src/client/binderShared.ts), [examples/foldkit/domains-plus/src/client/machine.ts](../../../examples/foldkit/domains-plus/src/client/machine.ts), [examples/metakit/src/permissions.ts](../../../examples/metakit/src/permissions.ts) | No | Yes, from an Operation descriptor and a ForeignImplementation record |
 | `implementations` | Standard library | indexes explicit bindings and derived dependencies with duplicate checks | 3 · [examples/foldkit/domains-plus/src/client/binderShared.ts](../../../examples/foldkit/domains-plus/src/client/binderShared.ts), [examples/foldkit/domains-plus/src/client/machine.ts](../../../examples/foldkit/domains-plus/src/client/machine.ts), [examples/metakit/src/permissions.ts](../../../examples/metakit/src/permissions.ts) | No | Yes, from Implementation entries keyed by foreign identity |
-| `implementationsMeta` | Standard library | reads the implementation table label and indexed bindings | 1 · [packages/remote/src/replay.ts](../../../packages/remote/src/replay.ts) | No | Yes, reads the IMPLEMENTATIONS_META property |
+| `implementationsMeta` | Standard library | reads the implementation table label and indexed bindings | 1 · [packages/remote/src/replay.ts](../../../packages/remote/src/replay.ts) | No | Yes, the record kept of each table made |
+| `override` | Standard library | makes a table from another in which the given changes win | 0 | No | Yes, from the entries of both tables |
+| `restrict` | Standard library | makes a table holding only the named operations of another | 0 | No | Yes, from the table's entries |
 
 ## `@doeixd/metakit/operation/sql`
 

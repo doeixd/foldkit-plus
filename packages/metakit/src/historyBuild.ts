@@ -5,6 +5,8 @@
  * foreign identities, and brand the result as `Generated<M>` or `Witness<M>`.
  */
 import { Effect, Match, Option, Result } from 'effect'
+import { givenForeign } from './historyForeign.js'
+import type { Authentic } from './made.js'
 import { checkedState } from './machineStart.js'
 import { isClientArm } from './machineTypes.js'
 import { isRefusal } from './nodeOps.js'
@@ -18,7 +20,6 @@ import { computePins, fallbackObservedWrites } from './historyRecord.js'
 import { getMachineCodecs, hasOnlyCoreOps } from './historySchema.js'
 import {
   brandHistory,
-  Foreign,
   FORMAT,
   HistoryEncodeError,
   HistorySchemaError,
@@ -66,7 +67,7 @@ const stepCommands = <M extends AnyMachine>(
   start: StateOf<M>,
   commands: ReadonlyArray<StepCommand<M>>,
   mode: HistoryMode,
-  foreignImpls: ForeignImplementations | undefined,
+  foreignImpls: Authentic<ForeignImplementations> | undefined,
 ): Effect.Effect<
   {
     readonly entries: ReadonlyArray<ExactEntry<M>>
@@ -233,15 +234,7 @@ export const generated = <M extends AnyMachine>(
     const assumptions = yield* cloneFiniteAssumptions(meta.assumptions)
     const checkedStart = yield* validateStart(machine, start, 'History.generated start')
     const mode = meta.mode ?? 'host'
-    const foreignSvc = yield* Effect.serviceOption(Foreign)
-    const foreignImpls = Option.match(foreignSvc, {
-      onNone: () => undefined,
-      onSome: svc => svc.implementations,
-    })
-    const foreignIdentities = Option.match(foreignSvc, {
-      onNone: () => undefined,
-      onSome: svc => svc.identities,
-    })
+    const { implementations: foreignImpls, identities: foreignIdentities } = yield* givenForeign
 
     const { entries, usedArms } = yield* stepCommands(
       machine,
@@ -295,15 +288,7 @@ export const witnessTrace = <M extends AnyMachine>(
     const mode = options?.mode ?? 'host'
     const reached = options?.reached ?? false
 
-    const foreignSvc = yield* Effect.serviceOption(Foreign)
-    const foreignImpls = Option.match(foreignSvc, {
-      onNone: () => undefined,
-      onSome: svc => svc.implementations,
-    })
-    const foreignIdentities = Option.match(foreignSvc, {
-      onNone: () => undefined,
-      onSome: svc => svc.identities,
-    })
+    const { implementations: foreignImpls, identities: foreignIdentities } = yield* givenForeign
 
     const { entries, usedArms, prevState, lastState } = yield* stepCommands(
       machine,

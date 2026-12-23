@@ -1,7 +1,7 @@
 /** What a step's code leaves is a stored state: a write takes it whole, in the form it was left, and no term reads it. */
 import { Effect, Equal, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Bool, Expr, Node, Num, Opt, Path, Transition, Verdict } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Node, Num, Opt, Path, Transition, Verdict } from '@doeixd/metakit'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Interpreter from '@doeixd/metakit/interpreter'
@@ -184,5 +184,58 @@ describe('a node that gives a stored state', () => {
     ['mapped', () => Node.mapPaths(stored, path => path)],
   ])('gives one still when %s', (_, rewritten) => {
     expect(rewritten()).toMatchObject({ gives: 'state' })
+  })
+})
+
+describe('a function that gives a term has no stored state to read', () => {
+  const stored = Node.Opaque({
+    name: 'stored',
+    gives: 'state',
+    reads: Option.none(),
+    run: () => Option.some(42),
+  })
+  const asking = Node.Opaque({
+    name: 'asking',
+    gives: 'term',
+    reads: Option.none(),
+    // @ts-expect-error a term's function asks for terms alone
+    run: (env, _, evaluate) => evaluate(stored, env, 'state'),
+  })
+  const State = Schema.Struct({ n: Schema.NullOr(Schema.Int) })
+  const term = Expr.fromNode<{ readonly state: typeof State.Type }, number>(asking)
+  const env = { state: { n: 1 } }
+  const refused = { _tag: 'Refusal', reason: 'unsupported' }
+
+  it('whichever reader runs it: evaluation, a prepared term, a guard, a write and an operator', async () => {
+    expect(Result.flip(Expr.evalResult(term, env))).toMatchObject({ success: refused })
+    const prepared = await Effect.runPromise(Interpreter.prepare(term))
+    expect(prepared.evaluateSync(env)).toMatchObject(refused)
+    for (const value of [term, Num.add(term, 1)]) {
+      const write = Transition.make({
+        state: State,
+        input: Schema.Struct({}),
+        apply: ({ state }) => [Transition.set(state.n, value)],
+      })
+      expect(Result.isFailure(Transition.step(write, { n: 1 }, {}))).toBe(true)
+    }
+    const guarded = Transition.make({
+      state: State,
+      input: Schema.Struct({}),
+      when: () => Eq.is(term, 42),
+      apply: ({ state }) => [Transition.set(state.n, 2)],
+    })
+    expect(Result.isFailure(Transition.step(guarded, { n: 1 }, {}))).toBe(true)
+  })
+
+  it('and no name makes the key of one kind the key of the other', () => {
+    const run = () => 1
+    const nodes = ['x', 'state:x', 'term:x', ':x'].flatMap(name =>
+      (['term', 'state'] as const).map(gives =>
+        Node.Opaque({ name, gives, reads: Option.none(), run }),
+      ),
+    )
+    expect(new Set(nodes.map(node => Node.key(node))).size).toBe(nodes.length)
+    const [first, ...rest] = nodes.map(node => Expr.fromNode(node))
+    expect(rest.some(each => Equal.equals(first, each))).toBe(false)
   })
 })

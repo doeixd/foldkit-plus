@@ -12,7 +12,7 @@ export default [
     edits: [
       {
         file: '../src/abstract/stepCheck.ts',
-        find: '          : namingUnreadGuardCalls(verdict, transition.when.node, options),\n',
+        find: '          : namingUnreadGuardCalls(verdict, transition.when.node, asked),\n',
         replace: '          : verdict,\n',
       },
     ],
@@ -23,8 +23,8 @@ export default [
     edits: [
       {
         file: '../src/abstract/stepCheck.ts',
-        find: "Expr.RewritePolicy.applies(options?.rewritePolicy, op, 'monotone', options?.foreign)",
-        replace: "Expr.RewritePolicy.applies(undefined, op, 'monotone', options?.foreign)",
+        find: "Expr.RewritePolicy.applies(asked?.rewritePolicy, op, 'monotone', asked?.foreign)",
+        replace: "Expr.RewritePolicy.applies(undefined, op, 'monotone', asked?.foreign)",
       },
     ],
     tests: [test],

@@ -6,7 +6,6 @@
  * lowers through Kleene `Expr.implies` (`!A || B`), which is unsound when
  * `antecedent` evaluates to `null` or `Refusal`.
  */
-import type * as Expr from '../expr.js'
 import type * as Node from '../node.js'
 import * as Verdict from '../verdict.js'
 import { fieldsOf } from './fields.js'
@@ -29,13 +28,12 @@ export const checkImplies = (
   slices: ReadonlyArray<Slice>,
   antecedent: Node.Node,
   consequent: Node.Node,
-  options?: Expr.ReaderOptions,
 ): Verdict.Verdict<never> => {
   const fields = fieldsOf(slices)
   const invariants = slices.flatMap(([under, schema]) => rulesUnder(schema, under)).map(normalize)
   const ant = normalize(antecedent)
   const cons = normalize(consequent)
-  const state = new AbstractState([...invariants, ant, cons], fields, undefined, options)
+  const state = new AbstractState([...invariants, ant, cons], fields)
   for (const inv of invariants) state.assume(inv)
   state.assume(ant)
   if (!state.propagate()) return proved('zone')

@@ -114,13 +114,14 @@ describe('Pairs.commutes reads negation', () => {
 })
 
 import * as Operation from '../src/operation.js'
-const double = Operation.define({
+const doubleOperation = Operation.define({
   id: 'app.double',
   version: 1,
   args: [Schema.Number],
   returns: Schema.Number,
   nulls: 'strict',
-}).descriptor
+})
+const double = doubleOperation.descriptor
 const Doubled = Transition.make({
   state: Counter,
   input: By,
@@ -138,9 +139,10 @@ const Guarded = Transition.make({
     Ord.gt(call<{ readonly input: { readonly by: number } }, number>(double, [input.by]), 2),
   apply: ({ state }) => [Transition.set(state.loose, 1)],
 })
-const foreign: Expr.ForeignImplementations = {
-  'app.double@1': { run: ([n]) => Number(n) * 2 },
-}
+const foreign = Operation.implementations(
+  'kernel-asks',
+  Operation.implement(doubleOperation, n => Number(n) * 2),
+)
 const start = { count: 1, loose: 0 }
 
 describe('a transition that calls a foreign operation', () => {
@@ -176,7 +178,17 @@ describe('a transition that calls a foreign operation', () => {
     const missing = Transition.step(Doubled, start, { by: 4 })
     expect(Result.isFailure(missing) && missing.failure.reason).toContain('no implementation')
     expect(Result.isFailure(missing) && missing.failure.reason).toContain('app.double@1')
-    const stale = { 'app.double@2': { run: () => 0 } }
+    const later = Operation.define({
+      id: 'app.double',
+      version: 2,
+      args: [Schema.Number],
+      returns: Schema.Number,
+      nulls: 'own',
+    })
+    const stale = Operation.implementations(
+      'stale',
+      Operation.implement(later, () => 0),
+    )
     expect(
       Result.isFailure(Transition.step(Doubled, start, { by: 4 }, undefined, { foreign: stale })),
     ).toBe(true)

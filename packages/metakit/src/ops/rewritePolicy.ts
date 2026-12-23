@@ -8,8 +8,9 @@
 import { Data, type Option } from 'effect'
 import * as Node from '../node.js'
 import type { ObservedRewritePolicy } from './factSource.js'
-import { foreignEntry } from '../readerOptions.js'
-import { snapshotPolicy } from '../readerPolicy.js'
+import { askTable, foreignEntry, UNMADE_POLICY } from '../implementationTable.js'
+import { type Authentic, isAuthentic } from '../made.js'
+import type { MadeHere } from '../nodeTree.js'
 import {
   ASSURANCE_RANK,
   ForeignRewriteEvidence,
@@ -55,11 +56,13 @@ export type ForeignClaimKind =
  * members, so the code that reads claims is on a page only where a policy is.
  */
 export interface ForeignRewritePolicy {
+  readonly [MadeHere]: 'policy'
   /** Whether `op` declares `claim` and this policy lets a reader answer from it, for the implementation `foreign` binds to `op`. */
   readonly applies: (
+    this: Authentic<ForeignRewritePolicy>,
     op: Node.ForeignOp,
     claim: ForeignClaimKind,
-    foreign?: Node.ForeignImplementations,
+    foreign?: Authentic<Node.ForeignImplementations>,
   ) => boolean
   /**
    * The size-reducing rewrite of a call to `op` some of whose operands are
@@ -68,10 +71,11 @@ export interface ForeignRewritePolicy {
    * within its argument Schema.
    */
   readonly rewrite: <T>(
+    this: Authentic<ForeignRewritePolicy>,
     view: Node.View<T>,
     op: Node.ForeignOp,
     args: ReadonlyArray<T>,
-    foreign: Node.ForeignImplementations,
+    foreign: Authentic<Node.ForeignImplementations>,
   ) => Option.Option<Node.Rewrite<T>>
   /**
    * Whether an open call to `op` cannot refuse: `foreign` binds it, its
@@ -79,25 +83,40 @@ export interface ForeignRewritePolicy {
    * its argument Schema (or null, which `applyForeign` handles first).
    */
   readonly callCannotRefuse: <T>(
+    this: Authentic<ForeignRewritePolicy>,
     view: Node.View<T>,
     op: Node.ForeignOp,
     args: ReadonlyArray<T>,
-    foreign: Node.ForeignImplementations,
+    foreign: Authentic<Node.ForeignImplementations>,
   ) => boolean
+}
+
+/** `policy` with what only this package's readers call. Throws for one this copy did not make. */
+const madePolicy = (
+  policy: ForeignRewritePolicy,
+  caller: string,
+): ObservedRewritePolicy & Authentic<ForeignRewritePolicy> => {
+  if (!isAuthentic('policy', policy)) throw Node.unmadePart(caller, UNMADE_POLICY)
+  return policy
 }
 
 /**
  * Whether `op` declares `claim` and `policy` lets a reader answer from it,
  * for the implementation `foreign` binds to `op`: the gate every reader of a
- * claim passes. With no policy, never; the caller's policy is read and its
- * answer checked as every reader's is (`snapshotPolicy`).
+ * claim passes. With no policy, never; throws for a policy or a table this copy did not make.
  */
 export const applies = (
   policy: ForeignRewritePolicy | undefined,
   op: Node.ForeignOp,
   claim: ForeignClaimKind,
   foreign?: Node.ForeignImplementations,
-): boolean => snapshotPolicy(policy)?.applies(op, claim, foreign) === true
+): boolean => {
+  const table = foreign === undefined ? foreign : askTable(foreign, 'RewritePolicy.applies')
+  return (
+    policy !== undefined &&
+    madePolicy(policy, 'RewritePolicy.applies').applies(op, claim, table) === true
+  )
+}
 
 /**
  * Permit a claim rewrite only when bound evidence at or above `minAssurance`
@@ -109,11 +128,11 @@ export const verified = (
   options?: { readonly minAssurance?: EvidenceAssurance },
 ): ForeignRewritePolicy => {
   const minAssurance = options?.minAssurance ?? 'tested'
-  const policy: ObservedRewritePolicy = {
-    ...verifiedBase(evidence, { minAssurance }),
-    diagnose: (op, claim, foreign) => diagnoseEvidence(evidence, minAssurance, op, claim, foreign),
-  }
-  return policy
+  // The caller's list may change after; the policy keeps what it was given.
+  const held = evidence.slice()
+  return verifiedBase(held, minAssurance, (op, claim, foreign) =>
+    diagnoseEvidence(held, minAssurance, op, claim, foreign),
+  )
 }
 
 /** Why a rewrite policy did not apply a declared claim for a bound implementation. */
@@ -143,8 +162,11 @@ export const diagnose = (
   op: Node.ForeignOp,
   claim: ForeignClaimKind,
   foreign: Node.ForeignImplementations,
-): ClaimRejection =>
-  snapshotPolicy(policy)?.diagnose?.(op, claim, foreign) ?? ClaimRejection.PolicyRejected()
+): ClaimRejection => {
+  const table = askTable(foreign, 'RewritePolicy.diagnose')
+  const held = madePolicy(policy, 'RewritePolicy.diagnose')
+  return held.diagnose?.(op, claim, table) ?? ClaimRejection.PolicyRejected()
+}
 
 /** `diagnose` for a `verified` policy made with `evidence` and `minAssurance`. */
 const diagnoseEvidence = (
@@ -152,7 +174,7 @@ const diagnoseEvidence = (
   minAssurance: EvidenceAssurance,
   op: Node.ForeignOp,
   claim: ForeignClaimKind,
-  foreign: Node.ForeignImplementations,
+  foreign: Authentic<Node.ForeignImplementations>,
 ): ClaimRejection => {
   const entries = evidence.filter(entry => entry instanceof ForeignRewriteEvidence)
   if (entries.length === 0) return ClaimRejection.NoEvidence()

@@ -31,6 +31,28 @@ export default [
     'if (false) {',
   ),
   edit('a checked table checks nothing', reading, 'return operators.checked &&', 'return false &&'),
+  {
+    name: 'one table answers for another',
+    edits: [
+      {
+        file: reading,
+        find: 'const known = tables.get(reading)?.get(operators)',
+        replace: 'const known = tables.get(reading) as ForeignImplementations | undefined',
+      },
+      {
+        file: reading,
+        find: 'tables.set(reading, held.set(operators, table))',
+        replace: 'tables.set(reading, table as never)',
+      },
+    ],
+    tests,
+  },
+  edit(
+    'a table is made again at every row',
+    reading,
+    'if (known !== undefined) return known',
+    'if (known === null) return known',
+  ),
   edit(
     'a table is never asked',
     '../src/judgeRun.ts',

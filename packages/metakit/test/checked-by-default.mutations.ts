@@ -16,8 +16,8 @@ export default [
     edits: [
       {
         file: '../src/ops/rewritePolicy.ts',
-        find: 'snapshotPolicy(policy)?.applies(op, claim, foreign) === true',
-        replace: 'snapshotPolicy(policy)?.applies(op, claim, foreign) !== false',
+        find: '    policy !== undefined &&\n',
+        replace: '    policy === undefined ||\n',
       },
     ],
     // The judge and partial evaluation call an absent policy's members as no rewrite, not through `applies`;
@@ -119,9 +119,9 @@ export default [
     edits: [
       {
         file: '../src/interpreterBackend.ts',
-        find: '    runFn: (fn, args) => Effect.fromResult(runChecked(fn, args, readerOptions)),',
+        find: '    runFn: (fn, args) => Effect.fromResult(runChecked(fn, args, reading)),',
         replace:
-          '    runFn: (fn, args) => Effect.fromResult(Expr.evalResult(fn.body, args, readerOptions)) as never,',
+          '    runFn: (fn, args) => Effect.fromResult(Expr.evalResult(fn.body, args, reading)) as never,',
       },
     ],
     tests,

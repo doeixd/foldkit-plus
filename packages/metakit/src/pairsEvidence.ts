@@ -1,3 +1,4 @@
+import { readerOptions } from './optionReads.js'
 import { Effect, Option } from 'effect'
 import type { EvidenceKey } from './artifactEvidence.js'
 import type { ReaderOptions } from './expr.js'
@@ -42,8 +43,7 @@ export const pairKeys = <State, Transitions extends Readonly<Record<string, unkn
   options: PairKeyOptions = {},
 ): Readonly<Partial<Record<PairName<keyof Transitions & string>, Option.Option<EvidenceKey>>>> => {
   type Tag = keyof Transitions & string
-  const foreign = options.foreign
-  const rewritePolicy = options.rewritePolicy
+  const { foreign, rewritePolicy } = readerOptions(options)
   const rawSettled = options.settled
   const identified = foreign === undefined && rewritePolicy === undefined
   const walk = rawSettled === undefined ? undefined : settleWalk(rawSettled)

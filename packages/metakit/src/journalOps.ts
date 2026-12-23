@@ -7,7 +7,7 @@ import { Effect, Option, Result, type Schema } from 'effect'
 import { snapshotPayloadOnce } from './historyBudget.js'
 import { encodeWriteWire, sanitizeObservedWrites } from './historyEntryEncode.js'
 import { isValidWritePlace } from './historyFlow.js'
-import { record, recording } from './historyRecord.js'
+import { recording, recordUnder } from './historyRecord.js'
 import { getMachineCodecs } from './historySchema.js'
 import {
   HistoryEncodeError,
@@ -78,6 +78,7 @@ import { stopStringPathAtRedacted } from './redactedFlow.js'
 import { Segment } from './storedPath.js'
 import { applyObserved, observedPlanOf } from './transitionObserve.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
+import { stepForeign } from './stepForeign.js'
 import type { Refused, StepResult } from './transitionStep.js'
 
 /** Options for `Journal.append` and `Journal.appendRaw`. */
@@ -276,15 +277,16 @@ const appendInternal = <M extends AnyMachine>(
   machine: M,
   message: unknown,
   options?: AppendOptions<M>,
-): Effect.Effect<AppendResult<M>, AppendError, JournalStore> =>
-  Effect.gen(function* () {
+): Effect.Effect<AppendResult<M>, AppendError, JournalStore> => {
+  const asked = stepForeign(options)
+  return Effect.gen(function* () {
     const { store, log } = yield* openLog(stream, options?.expectedRevision)
     const identities = ownIds(options?.foreignIdentities)
     const { segment, schema, state } = yield* readHead(log, machine)
     const given = yield* lent(schema, state)
     const stepped = yield* Effect.fromResult(
       Result.flatMap(recording(machine, given, { mode: segment.mode }), started =>
-        record(started, message, options),
+        recordUnder(started, message, options, asked),
       ),
     )
     if (Result.isFailure(stepped.result) && !log.policy.keepRefused) {
@@ -381,6 +383,7 @@ const appendInternal = <M extends AnyMachine>(
       compaction: Option.map(planned, plan => Result.map(plan, ({ compacted }) => compacted)),
     }
   })
+}
 
 /** Append a typed wire message to a stream. */
 export const append = <M extends AnyMachine>(

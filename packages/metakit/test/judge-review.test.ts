@@ -45,7 +45,7 @@ const expectJudgeNodeAgrees = (
   node: Node.Node,
   partial: unknown,
   env: unknown,
-  foreign: Expr.ForeignImplementations = {},
+  foreign: Expr.ForeignImplementations = Operation.implementations('none'),
   policy?: Expr.ForeignRewritePolicy,
 ): Verdict.Verdict<Node.Refusal> => {
   const full = evalNode(node, env, foreign)
@@ -327,18 +327,19 @@ describe('Expr.judge reader review (2026-12-06)', () => {
       nulls: 'strict',
       claims: { idempotent: true },
     })
-    const foreign: Expr.ForeignImplementations = {
-      'jrev.fAdd@1': {
-        run: ([a, b]) => (typeof a === 'number' && typeof b === 'number' ? a + b : 0),
-      },
-      'jrev.fMax@1': {
-        run: ([a, b]) => (typeof a === 'number' && typeof b === 'number' ? Math.max(a, b) : 0),
-      },
-      'jrev.fConcat@1': {
-        run: ([a, b]) => (typeof a === 'string' && typeof b === 'string' ? a + b : ''),
-      },
-      'jrev.fMerge@1': { run: ([a]) => a },
-    }
+    const foreign = Operation.implementations(
+      'judge-review',
+      Operation.implement(fAdd, (a, b) =>
+        typeof a === 'number' && typeof b === 'number' ? a + b : 0,
+      ),
+      Operation.implement(fMax, (a, b) =>
+        typeof a === 'number' && typeof b === 'number' ? Math.max(a, b) : 0,
+      ),
+      Operation.implement(fConcat, (a, b) =>
+        typeof a === 'string' && typeof b === 'string' ? a + b : '',
+      ),
+      Operation.implement(fMerge, a => a),
+    )
     const evidence = [
       ...Option.toArray(
         attestClaims(fAdd.descriptor, foreign, {

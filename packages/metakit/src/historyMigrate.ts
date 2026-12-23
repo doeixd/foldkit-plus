@@ -28,10 +28,10 @@ import {
 } from './historyTypes.js'
 import { stopStringPathAtRedacted, type SegmentWire, type WhyWire } from './historyWire.js'
 import type { CarriedPlaces } from './migrationCarried.js'
-import { run as runMigration } from './migrationRun.js'
+import { foreignOf, run as runMigration, suppliedOf } from './migrationRun.js'
 import { storeTerm } from './migrationStore.js'
-import { MigrationRefused, MigrationWhy, type MachineMigration } from './migrationTypes.js'
-import { readForeignOption } from './readerOptions.js'
+import type { MachineMigration, MigrationRefused } from './migrationTypes.js'
+import { readForeignOption } from './optionReads.js'
 import * as Node from './node.js'
 import { heldBefore } from './placeBefore.js'
 import { hasOwn } from './platform.js'
@@ -140,13 +140,6 @@ const pinsMatch = (recorded: Pins, expected: Pins): Option.Option<string> => {
   return Option.none()
 }
 
-const readForeignOnce = (
-  options: { readonly foreign?: ForeignImplementations } | undefined,
-): Result.Result<ForeignImplementations | undefined, 'threw' | 'invalid'> => {
-  const read = readForeignOption(options)
-  return read.ok ? Result.succeed(read.value) : Result.fail(read.reason)
-}
-
 /**
  * Migrate a recorded `M1` segment's final state across `mm` and start a new
  * `Recorded<M2>` segment whose `previous` is `Option.some(hash(segment))`.
@@ -163,8 +156,10 @@ export const crossSegment = <M1 extends AnyMachine, M2 extends AnyMachine, Suppl
 ): Effect.Effect<
   { readonly segment: Recorded<M2>; readonly finalStateV1: StateOf<M1> },
   MigrationRefused | CrossSegmentError | ReplayError | HistoryEncodeError | HistorySchemaError
-> =>
-  Effect.gen(function* () {
+> => {
+  const asked = foreignOf(options)
+  const given = suppliedOf(options)
+  return Effect.gen(function* () {
     if (!isBrandedHistory(segment)) {
       return yield* new CrossSegmentError({
         reason: 'unbranded',
@@ -180,16 +175,7 @@ export const crossSegment = <M1 extends AnyMachine, M2 extends AnyMachine, Suppl
 
     yield* Effect.fromResult(getMachineCodecs(mm.to))
 
-    const foreignResult = readForeignOnce(options)
-    if (Result.isFailure(foreignResult)) {
-      return yield* new MigrationRefused({
-        why:
-          foreignResult.failure === 'threw'
-            ? MigrationWhy.Unreadable({ stage: 'Supplied', at: [] })
-            : MigrationWhy.Supplied({ at: [] }),
-      })
-    }
-    const foreign = foreignResult.success
+    const foreign = yield* Effect.fromResult(asked)
     const foreignIdentities = options?.foreignIdentities
 
     const executedArms: Array<string> = []
@@ -233,16 +219,7 @@ export const crossSegment = <M1 extends AnyMachine, M2 extends AnyMachine, Suppl
     }
 
     const runOpts = foreign === undefined ? undefined : { foreign }
-    let suppliedVal: unknown
-    if (Option.isSome(mm.state.suppliedSchema)) {
-      try {
-        suppliedVal = options?.supplied
-      } catch {
-        return yield* new MigrationRefused({
-          why: MigrationWhy.Unreadable({ stage: 'Supplied', at: [] }),
-        })
-      }
-    }
+    const suppliedVal = yield* Effect.fromResult(given)
     const migrated = Option.isSome(mm.state.suppliedSchema)
       ? (
           runMigration as (
@@ -280,6 +257,7 @@ export const crossSegment = <M1 extends AnyMachine, M2 extends AnyMachine, Suppl
 
     return { segment: nextSegment, finalStateV1: normalizedFinalStateV1 }
   })
+}
 
 const toWireSegments = (
   ast: SchemaAST.AST | undefined,
@@ -374,22 +352,19 @@ export const upcastCommand = <M1 extends AnyMachine, M2 extends AnyMachine, Supp
       }),
     )
   }
-  const foreignResult = readForeignOnce(options)
-  if (Result.isFailure(foreignResult)) {
+  const foreignRead = readForeignOption(options)
+  if (!foreignRead.ok) {
     return Result.fail(
       new UpcastRefused({
         migration,
         arm,
         why: 'Supplied',
         at: [],
-        reason:
-          foreignResult.failure === 'threw'
-            ? 'options.foreign getter threw'
-            : 'options.foreign must be an own data property',
+        reason: foreignRead.refusal.message,
       }),
     )
   }
-  const foreign = foreignResult.success
+  const foreign = foreignRead.value
 
   const disp = mm.dispositions.get(arm)
   if (disp === undefined) {

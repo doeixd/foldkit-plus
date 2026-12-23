@@ -8,6 +8,7 @@
  * renders too. A part SQL cannot lower is a `LowerUnsupportedError`
  * (`@doeixd/metakit/pass`).
  */
+import { type AskedOptions, readerOptions } from './optionReads.js'
 import { Data, Option, Result } from 'effect'
 import type { Schema } from 'effect'
 import type * as Expr from './expr.js'
@@ -21,7 +22,9 @@ import type { SqlDialect, SqlPiece as SqlPieceType } from './sqlLowering.js'
 import * as Front from './passes/front.js'
 import { sqlCheckPipeline, sqlPipelines, type SqlOptions } from './sqlPipeline.js'
 import {
+  askClaims,
   exactCheck,
+  namingTransition,
   suppliedOf,
   totalUnder,
   updateProblem,
@@ -72,7 +75,7 @@ export const readiness = (
   dialect: SqlDialect,
   options?: { readonly lowerings?: ForeignLowerings; readonly front?: Front.Front } & ClaimOptions,
 ): ReadinessTarget => {
-  const total = totalUnder(options?.rewritePolicy, options?.implementations)
+  const total = totalUnder(readerOptions(options, 'implementations'))
   const front = options?.front ?? Front.standard
   return {
     _tag: 'sql',
@@ -147,12 +150,23 @@ export const toValue = <Env, D extends SqlDialect = 'postgres'>(
   options?: SqlOptions<D>,
 ): Result.Result<SqlFragment<D>, LowerUnsupportedError> => fragment(expr, options, 'value')
 
+/** The claim options a pipeline is run with, from those that were asked. */
+const claimsAgain = ({
+  implementations,
+  rewritePolicy,
+}: AskedOptions<'implementations'>): ClaimOptions => ({
+  ...(rewritePolicy === undefined ? {} : { rewritePolicy }),
+  ...(implementations === undefined ? {} : { implementations }),
+})
+
 // cast: the pipeline binds the parameters of `options.dialect`, which is `D` (`postgres` where absent).
 const fragment = <Env, D extends SqlDialect>(
   expr: Expr.Expr<Env, unknown>,
   options: SqlOptions<D> | undefined,
   observe: 'truth' | 'value',
 ): Result.Result<SqlFragment<D>, LowerUnsupportedError> => {
+  const asked = askClaims(options)
+  if (Result.isFailure(asked)) return Result.fail(asked.failure)
   const front = options?.front ?? Front.standard
   const snapped: SqlOptions<D> | undefined =
     options === undefined
@@ -168,10 +182,7 @@ const fragment = <Env, D extends SqlDialect>(
             ? {}
             : { relations: snapshotRelations(options.relations)! }),
           front,
-          ...(options.rewritePolicy === undefined ? {} : { rewritePolicy: options.rewritePolicy }),
-          ...(options.implementations === undefined
-            ? {}
-            : { implementations: options.implementations }),
+          ...claimsAgain(asked.success),
         }
   return Pipeline.runSync(sqlPipelines(front).expr, {
     node: nodeOf(expr),
@@ -230,12 +241,12 @@ export const toUpdate = <
     } & ClaimOptions
   >
 ): Result.Result<SqlFragment<D>, LowerUnsupportedError | Refused> => {
+  const asked = askClaims(options)
+  if (Result.isFailure(asked)) return namingTransition(transition, Result.fail(asked.failure))
   const dialect = options?.dialect
   const column = options?.column
   const foreign = options?.foreign
   const front = options?.front ?? Front.standard
-  const rewritePolicy = options?.rewritePolicy
-  const implementations = options?.implementations
   const rawWhereId = options?.whereId
   const supplied = suppliedOf(options)
   const key = Option.map(Option.fromUndefinedOr(rawWhereId), ({ field, value }) => ({
@@ -251,8 +262,7 @@ export const toUpdate = <
     ...(column === undefined ? {} : { column }),
     ...(foreign === undefined ? {} : { foreign }),
     front,
-    ...(rewritePolicy === undefined ? {} : { rewritePolicy }),
-    ...(implementations === undefined ? {} : { implementations }),
+    ...claimsAgain(asked.success),
   }
   // cast: the pipeline binds the parameters of `options.dialect`, which is `D` (`postgres` where absent).
   return Pipeline.runSync(sqlPipelines(front).step, {

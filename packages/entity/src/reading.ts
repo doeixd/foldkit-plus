@@ -9,12 +9,12 @@
  */
 import { Match, Option, Schema } from 'effect'
 import { Node } from '@doeixd/metakit'
-import { nodeOf, type ForeignImplementations } from '@doeixd/metakit/build'
+import { EMPTY_FOREIGN, nodeOf, type ForeignImplementations } from '@doeixd/metakit/build'
 import type { Collation } from './collation.js'
 import { childrenOf } from './expr/dependencies.js'
 import { originOf, relationName, type AnyExpr, type OneRelation } from './expr/operand.js'
 import type { OperatorDescriptor } from './expr/operator.js'
-import { declarationOf, foreignOpOf } from './expr/primitive.js'
+import { declarationOf, foreignOperationOf } from './expr/primitive.js'
 import { keyOf, type OrderTerm } from './expr/order.js'
 import type { AnyEntity } from './index.js'
 import type { MemoryOperators } from './operators.js'
@@ -102,6 +102,8 @@ export const readingOf = (
 
 const NUL = String.fromCharCode(0)
 
+const tables = new WeakMap<Reading, WeakMap<MemoryOperators, ForeignImplementations>>()
+
 /**
  * The implementations in `operators` of each foreign operation `reading`
  * calls, by `id@version`, as metakit's readers take them, so two versions of
@@ -109,31 +111,35 @@ const NUL = String.fromCharCode(0)
  * it: text holding a NUL refused, a throw refused (`failed`, by metakit), and
  * an answer its output schema does not admit refused in a checked table. It
  * is told no collation: an operator that compares text is given it folded.
+ * Made once for a reading and a table, as a judge asks for it at every row.
  */
-export const foreignOf = (reading: Reading, operators: MemoryOperators): ForeignImplementations =>
-  Object.fromEntries(
-    [...reading.foreign].flatMap(([name, operator]) =>
-      Option.match(operators.get(operator), {
-        onNone: () => [],
-        onSome: run => [
-          [
-            name,
-            {
-              run: (values: ReadonlyArray<unknown>): unknown => {
-                if (values.some(value => typeof value === 'string' && value.includes(NUL))) {
-                  return Node.unportable(operator.id)
-                }
-                const answer = run(values, { collation: Option.none<Collation>() })
-                const unknownTruth = foreignOpOf(operator).returns === 'boolean' && answer === null
-                return operators.checked &&
-                  !unknownTruth &&
-                  !Schema.is(Schema.toEncoded(operator.output))(answer)
-                  ? Node.illTyped(operator.id, 'a value its output schema admits', answer)
-                  : answer
-              },
-            },
-          ] as const,
-        ],
+export const foreignOf = (reading: Reading, operators: MemoryOperators): ForeignImplementations => {
+  const known = tables.get(reading)?.get(operators)
+  if (known !== undefined) return known
+  const called = [...reading.foreign.values()].flatMap(operator =>
+    Option.toArray(
+      Option.map(operators.get(operator), run => {
+        const operation = foreignOperationOf(operator)
+        const implementation = operation.implement(values => {
+          if (values.some(value => typeof value === 'string' && value.includes(NUL))) {
+            return Node.unportable(operator.id)
+          }
+          const answer = run(values, { collation: Option.none<Collation>() })
+          const unknownTruth = operation.op.returns === 'boolean' && answer === null
+          return operators.checked &&
+            !unknownTruth &&
+            !Schema.is(Schema.toEncoded(operator.output))(answer)
+            ? Node.illTyped(operator.id, 'a value its output schema admits', answer)
+            : answer
+        })
+        return { operation, implementation }
       }),
     ),
   )
+  const [first] = called
+  if (first === undefined) return EMPTY_FOREIGN
+  const table = first.operation.table(called.map(({ implementation }) => implementation))
+  const held = tables.get(reading) ?? new WeakMap<MemoryOperators, ForeignImplementations>()
+  tables.set(reading, held.set(operators, table))
+  return table
+}

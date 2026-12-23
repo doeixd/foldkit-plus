@@ -85,95 +85,30 @@ export default [
     '    Verdict.match(canWith(transition, partial, checkReaderOptions(options), walk), {',
   ),
 
-  // Original M1 & Confirming H1/M1: snapshotting foreign tables, entries, and rewritePolicy
-  edit(
-    'Confirm-H1-foreign-snapshot: snapshotForeignTable skips snapshotting live foreign table',
-    'readerOptions.ts',
-    '  const frozen: Node.ForeignImplementations = freeze(out)\n  foreignSnaps.set(frozen, { table: frozen, entries })\n  return { ok: true, value: frozen }',
-    '  return { ok: true, value: raw }',
-  ),
-  edit(
-    'Confirm-H1-entry-get: applyForeign accesses live implementation.run via get instead of snapshotted fn',
-    'ops/foreignCall.ts',
-    'apply(resolved.run, resolved.identity, [values, implementations])',
-    "Reflect.get(resolved.identity, 'run').call(resolved.identity, values, implementations)",
-  ),
+  // What a reader takes from its options: tables and policies MetaKit made, each option read once by its own data property.
   edit(
     'Confirm-H2-opaque-judge: judgeNode hands an Opaque the live environment',
     'ops/judge.ts',
-    'return runOpaque(opaque.run, env, snapForeign, walk)',
-    'return normalizeRead(opaque.run(env, snapForeign, () => null))',
+    'return runOpaque(opaque.run, env, foreign, walk)',
+    'return normalizeRead(opaque.run(env, foreign, () => null))',
   ),
   edit(
     'Confirm-H2-opaque-residualize: residualizeNode hands an Opaque the live environment',
     'ops/residualize.ts',
-    'value: runOpaque(opaque.run, env, snapForeign, reads)',
-    'value: normalizeRead(opaque.run(env, snapForeign, () => null))',
+    'value: runOpaque(opaque.run, env, foreign, reads)',
+    'value: normalizeRead(opaque.run(env, foreign, () => null))',
   ),
   edit(
     'Confirm-H2-opaque-eval: evalResult hands an Opaque the live environment',
     'exprRead.ts',
-    'evalNode(expr.node, env, safeForeign(options), reading(), runOpaque)',
-    'evalNode(expr.node, env, safeForeign(options), reading())',
-  ),
-  edit(
-    'M1-policy-getter: readRewritePolicyOption invokes getter on options.rewritePolicy',
-    'readerPolicy.ts',
-    "  const r = ownDataOption(options, 'rewritePolicy')",
-    "  const r: OptionRead<unknown> = { ok: true, value: Reflect.get(Object(options), 'rewritePolicy') }",
-  ),
-  edit(
-    'M1-policy-class: snapshotRewritePolicy accepts non-plain class instance',
-    'readerPolicy.ts',
-    "  if (k !== 'plain') return failKind(k)\n  const a = ownMethod(raw, 'applies', false)",
-    "  if (k === 'threw') return failKind(k)\n  const a = ownMethod(raw, 'applies', false)",
-  ),
-  edit(
-    'M1-policy-snapshot: snapshotRewritePolicy returns live raw policy instead of frozen snapshot',
-    'readerPolicy.ts',
-    '  freeze(built)\n  policySnaps.set(built, built)\n  return { ok: true, value: built }',
-    '  return { ok: true, value: raw }',
+    'evalNode(expr.node, env, foreign.value, reading(), runOpaque)',
+    'evalNode(expr.node, env, foreign.value, reading())',
   ),
   edit(
     'M1-intent-snapshot: Machine.intent re-reads options on every .can() call',
     'can.ts',
     '    can: partial => canWith(transition, partial, checked),',
     '    can: partial => canWith(transition, partial, checkReaderOptions(options)),',
-  ),
-  edit(
-    'M1-foreign-entry-getter: resolveRawEntry accepts getter on mismatch',
-    'readerOptions.ts',
-    '  if (!mm.ok) return mm\n',
-    '  if (!mm.ok) return { ok: true, value: freeze({ identity: raw, run: r.value!, mismatch: undefined }) }\n',
-  ),
-  edit(
-    'M1-mismatch-catch: applyForeign runs mismatch outside try/catch',
-    'ops/foreignCall.ts',
-    `  let rawMismatch: unknown
-  try {
-    rawMismatch =
-      resolved.mismatch !== undefined
-        ? apply(resolved.mismatch, resolved.identity, [op])
-        : plainMismatch(resolved.identity, op)
-  } catch (error) {
-    return Node.failed(op, error)
-  }`,
-    `  const rawMismatch: unknown =
-    resolved.mismatch !== undefined
-      ? apply(resolved.mismatch, resolved.identity, [op])
-      : plainMismatch(resolved.identity, op)`,
-  ),
-  edit(
-    'M1-mismatch-receiver: applyForeign calls mismatch without preserving implementation receiver',
-    'ops/foreignCall.ts',
-    '        ? apply(resolved.mismatch, resolved.identity, [op])',
-    '        ? apply(resolved.mismatch, undefined, [op])',
-  ),
-  edit(
-    'M1-mismatch-option: applyForeign trusts non-Option mismatch return',
-    'ops/foreignCall.ts',
-    '  if (!mismatch.ok) return Node.unsupported(op)',
-    '  if (false) return Node.unsupported(op)',
   ),
 
   // Confirming M2: throwing prototype traps, revoked proxies, and class instance own accessors
@@ -236,14 +171,6 @@ export default [
     '',
   ),
 
-  // Original M2: migrationRun and historyMigrate reject non-object foreign
-  edit(
-    'M2-nonobject-foreign: readForeignOption accepts null or primitive foreign',
-    'readerOptions.ts',
-    '      ? snapshotForeignTable(r.value)\n      : INVALID',
-    '      ? snapshotForeignTable(r.value)\n      : NONE_OK',
-  ),
-
   // Original M3: null/non-object partial root returns Unknown while bound null still resolves to null
   edit(
     'M3-null-root: lookupPartial lets null root fabricate null for state.<field>',
@@ -256,5 +183,17 @@ export default [
     'ops/partial.ts',
     "  if (!bound && segments.length > 0 && (partial === null || typeof partial !== 'object')) {",
     "  if (segments.length > 0 && (partial === null || typeof partial !== 'object')) {",
+  ),
+  edit(
+    'an option is taken though MetaKit did not make it',
+    'optionReads.ts',
+    'value === undefined || isAuthentic(kind, value)\n',
+    'value === undefined || kind !== undefined\n',
+  ),
+  edit(
+    'an option is read by running its getter',
+    'optionReads.ts',
+    "    return hasOwn(found, 'value') ? { ok: true, value: found.value } : { ok: false }",
+    '    return { ok: true, value: Reflect.get(options, key) }',
   ),
 ]

@@ -12,6 +12,7 @@ import {
   obligationFrom,
   unknownImprecise,
 } from './footprintReceipt.js'
+import { EMPTY_FOREIGN } from './implementationTable.js'
 import { bindToSlice, substituteRegionKey, type KeyPlace, type RegionPlace } from './keyedRegion.js'
 import * as Node from './node.js'
 import { andOp, notOp } from './ops/bool.js'
@@ -45,7 +46,7 @@ const specializeWith = (node: Node.Node, facts?: FactSources) =>
 /** Decide whether `node` is strictly `false` (never `true`, `null`, or `Refusal`). */
 const decideFalse = (node: Node.Node, facts?: FactSources): ApartResult => {
   if (facts === undefined) {
-    return Settled.$match(settleNode(node, {}, {}), {
+    return Settled.$match(settleNode(node, {}, EMPTY_FOREIGN), {
       Known: ({ value }) =>
         value === false
           ? concreteTrue

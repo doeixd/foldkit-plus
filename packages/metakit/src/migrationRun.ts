@@ -20,7 +20,7 @@ import {
 } from './migrationTypes.js'
 import { storeTerm } from './migrationStore.js'
 import * as Node from './node.js'
-import { readForeignOption } from './readerOptions.js'
+import { ownDataOption, readForeignOption } from './optionReads.js'
 import { evalNode, type ForeignImplementations } from './ops/eval.js'
 import { hasOwn, put } from './platform.js'
 import { stopSegmentsAtRedacted } from './redactedFlow.js'
@@ -42,17 +42,24 @@ const fail = (why: MigrationWhy): Result.Result<never, MigrationRefused> =>
 
 /**
  * Read `options.foreign` once by its own data property so no getter or trap
- * runs again during the migration; a throwing lookup refuses as `Unreadable`,
- * an accessor as `Supplied`.
+ * runs again during the migration; an accessor in its place, and a table this
+ * copy did not make, are refused by name (`Evaluation`).
  */
 export const foreignOf = (
   options: MigrationRunOptions | undefined,
 ): Result.Result<ForeignImplementations | undefined, MigrationRefused> => {
   const read = readForeignOption(options)
-  if (read.ok) return Result.succeed(read.value)
-  return read.reason === 'threw'
-    ? fail(MigrationWhy.Unreadable({ stage: 'Supplied', at: [] }))
-    : fail(MigrationWhy.Supplied({ at: [] }))
+  return read.ok
+    ? Result.succeed(read.value)
+    : fail(MigrationWhy.Evaluation({ refusal: read.refusal }))
+}
+
+/** What `options` supplies the migration, read once as `foreignOf` reads the table; refused where it cannot be read. */
+export const suppliedOf = (options: unknown): Result.Result<unknown, MigrationRefused> => {
+  const read = ownDataOption(options, 'supplied')
+  return read.ok
+    ? Result.succeed(read.value)
+    : fail(MigrationWhy.Unreadable({ stage: 'Supplied', at: [] }))
 }
 
 const scrubSegments = (

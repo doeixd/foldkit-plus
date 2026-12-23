@@ -9,7 +9,13 @@
 import { Match, Result } from 'effect'
 import { entryAt, type KeyedTable, ordOf, rowAt } from './keyedTable.js'
 import type { RowDelta } from './keptDelta.js'
-import { keptRefused, keptValue, type KeptOutcome, type KeptReduceSpec } from './keptMakeFolds.js'
+import {
+  askReduce,
+  keptRefused,
+  keptValue,
+  type KeptOutcome,
+  type KeptReduceSpec,
+} from './keptMakeFolds.js'
 import {
   emptyAuxTable,
   evalRowTerm,
@@ -19,8 +25,9 @@ import {
   setAuxAt,
   syncPositions,
 } from './keptPositions.js'
+import type { Authentic } from './made.js'
 import * as Node from './node.js'
-import { applyForeign } from './ops/foreignCall.js'
+import { applyForeign, foreignEntry } from './implementationTable.js'
 import { reduceProperties } from './ops/reduceProperties.js'
 
 /** Persistent state of a kept custom `reduce` fold. */
@@ -37,7 +44,7 @@ export interface ReduceState<Row, V> {
   readonly outerEnv?: unknown
 }
 
-const buildReduceMeta = <Row, V>(spec: KeptReduceSpec<Row, V>) => {
+const buildReduceMeta = <Row, V>(spec: Authentic<KeptReduceSpec<Row, V>>) => {
   const props = reduceProperties(spec.op, {
     foreign: spec.implementations,
     rewritePolicy: spec.rewritePolicy,
@@ -49,7 +56,7 @@ const buildReduceMeta = <Row, V>(spec: KeptReduceSpec<Row, V>) => {
       ? undefined
       : invRef === 'self'
         ? spec.op
-        : Object.hasOwn(spec.implementations, Node.foreignName(invRef))
+        : foreignEntry(spec.implementations, Node.foreignName(invRef)) !== undefined
           ? invRef
           : undefined
   return { canIncrementalAdd, inverseOp }
@@ -57,19 +64,20 @@ const buildReduceMeta = <Row, V>(spec: KeptReduceSpec<Row, V>) => {
 
 /** Initialize a persistent `ReduceState`. */
 export const initReduce = <Row, V>(
-  spec: KeptReduceSpec<Row, V>,
+  given: KeptReduceSpec<Row, V>,
   keys: ReadonlyArray<unknown>,
   entries: ReadonlyArray<readonly [unknown, Row]>,
   positions: KeyedTable<undefined, string>,
   outerEnv?: unknown,
 ): ReduceState<Row, V> => {
+  const spec = askReduce(given, 'Kept.initFold')
   const { canIncrementalAdd, inverseOp } = buildReduceMeta(spec)
   const identity = spec.op.claims!.identity!.value as V
   let values = emptyAuxTable<V>()
   let refusals = emptyAuxTable<Node.Refusal>()
   let current: V = identity
   let dirty = false
-  const hasImpl = Object.hasOwn(spec.implementations, Node.foreignName(spec.op))
+  const hasImpl = foreignEntry(spec.implementations, Node.foreignName(spec.op)) !== undefined
 
   for (let i = 0; i < entries.length; i++) {
     const row = entries[i]![1]
@@ -110,8 +118,8 @@ export const initReduce = <Row, V>(
 
 /** Read the current outcome of a persistent `ReduceState`, preserving interleaved refusal precedence. */
 export const reduceOutcome = <Row, V>(state: ReduceState<Row, V>): KeptOutcome<V> => {
-  const { spec } = state
-  if (!Object.hasOwn(spec.implementations, Node.foreignName(spec.op))) {
+  const spec = askReduce(state.spec, 'Kept.foldOutcome')
+  if (foreignEntry(spec.implementations, Node.foreignName(spec.op)) === undefined) {
     return keptRefused(Node.unsupported(spec.op))
   }
   if (state.refusals.size === 0 && !state.dirty) return keptValue(state.current)
@@ -133,13 +141,14 @@ export const stepReduceOne = <Row, V>(
   state: ReduceState<Row, V>,
   delta: RowDelta<Row, unknown>,
 ): ReduceState<Row, V> => {
-  const { spec, outerEnv } = state
+  const { outerEnv } = state
+  const spec = askReduce(state.spec, 'Kept.stepFold')
   const sync = syncPositions(state.positions, delta)
   let refusals = relabelAuxTable(state.refusals, sync.relabelled)
   let values = relabelAuxTable(state.values, sync.relabelled)
   let current = state.current
   let dirty = state.dirty
-  const hasImpl = Object.hasOwn(spec.implementations, Node.foreignName(spec.op))
+  const hasImpl = foreignEntry(spec.implementations, Node.foreignName(spec.op)) !== undefined
 
   const evalVal = (row: Row): Result.Result<V | null, Node.Refusal> => {
     if (spec.where !== undefined) {

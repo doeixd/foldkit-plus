@@ -6,6 +6,7 @@ import { Match, Option, Result } from 'effect'
 import { entryAt, type KeyedTable, ordOf } from './keyedTable.js'
 import type { RowDelta } from './keptDelta.js'
 import {
+  askReduce,
   keptRefused,
   keptValue,
   type FoldSpec,
@@ -40,6 +41,7 @@ import {
   type CountDistinctState,
   type TheState,
 } from './keptTheDistinct.js'
+import type { Authentic } from './made.js'
 import * as Node from './node.js'
 import {
   anyFold,
@@ -73,7 +75,7 @@ export const evaluateFold = <Row, Out>(
       readonly value?: RowTerm<Row, unknown> | undefined
       readonly op?: Node.ForeignOp | undefined
     },
-    foreign?: Node.ForeignImplementations,
+    foreign?: Authentic<Node.ForeignImplementations>,
   ): unknown => {
     const binder = Node.binder()
     const asked = Node.Rows({
@@ -113,8 +115,10 @@ export const evaluateFold = <Row, Out>(
     },
     Every: e => runFold(everyFold, { where: e.where }),
     Any: a => runFold(anyFold, { where: a.where }),
-    Reduce: r =>
-      runFold(reduceFold, { where: r.where, value: r.value, op: r.op }, r.implementations),
+    Reduce: given => {
+      const r = askReduce(given, 'Kept.evaluateFold')
+      return runFold(reduceFold, { where: r.where, value: r.value, op: r.op }, r.implementations)
+    },
   })
   return Node.isRefusal(raw) ? keptRefused(raw) : keptValue(raw as Out)
 }

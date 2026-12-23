@@ -30,7 +30,7 @@ import { nodeOf, wrap } from './ops/core.js'
 import { matchArm } from './ops/eval.js'
 import { Settled, judgeNode, settleNode } from './ops/judge.js'
 import type { Expr as Expression } from './path.js'
-import { checkReaderOptions, type CheckedReaderOptions } from './readerPolicy.js'
+import { checkReaderOptions, type CheckedReaderOptions } from './optionReads.js'
 import { onTheWay } from './readOnce.js'
 import type { Checks, Transition, TransitionEnv } from './transitionShape.js'
 import { admits, type Check } from './valueCheck.js'
@@ -332,9 +332,9 @@ const explainWith = <Env>(
 ): Explanation<Env> => {
   const opts = checkReaderOptions(options)
   if (!opts.ok) {
-    const { message, option } = opts.problem
+    const { detail, at } = opts.refusal
     return {
-      verdict: Verdict.Unknown(message, Option.some({ kind: 'unsupported', detail: option })),
+      verdict: Verdict.Unknown(detail, Option.some({ kind: 'unsupported', detail: at })),
       parts: [],
     }
   }

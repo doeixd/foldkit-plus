@@ -18,50 +18,20 @@ export default [
   edit(
     'evaluation runs an implementation bound to another operation of the name',
     foreignCall,
-    '? apply(resolved.mismatch, resolved.identity, [op])',
-    '? Option.none<string>()',
+    'const other = entry.mismatch(op)',
+    'const other = Option.none<string>()',
   ),
-  edit(
-    'evaluation lets a plain-record entry serve a second operation of the same name',
-    foreignCall,
-    ': plainMismatch(resolved.identity, op)',
-    ': Option.none<string>()',
-  ),
-  edit(
-    'a plain-record entry does not record its first operation',
-    foreignCall,
-    'plainBindings.set(implementation, op)',
-    'void op',
-  ),
-  {
-    ...edit(
-      'a bare ForeignOp matches any other descriptor in a plain record',
-      foreignCall,
-      "      ? Option.none()\n      : Option.some('its signature differs')",
-      '      ? Option.none()\n      : Option.none()',
-    ),
-    survives: 'no call holds a descriptor without Schemas: only Operation.define makes one',
-  },
-  {
-    ...edit(
-      'a bare ForeignOp is accepted after a typed operation',
-      foreignCall,
-      "return Option.some('it declares no Schemas')",
-      'return Option.none()',
-    ),
-    survives: 'no call holds a descriptor without Schemas: only Operation.define makes one',
-  },
   edit(
     'an implementation does not record what it was bound to',
     implementations,
-    'mismatch: call => differenceFrom(op, call),',
-    '',
+    'call => differenceFrom(op, call),',
+    '() => Option.none<string>(),',
   ),
   edit(
     "a derived operation's implementation does not record what it was bound to",
     derived,
-    'mismatch: call => differenceFrom(op, call),',
-    '',
+    'call => differenceFrom(op, call),',
+    '() => Option.none<string>(),',
   ),
   edit('any Schema stands for any other', implementations, 'a === b || a.ast === b.ast', 'true'),
   edit(
@@ -119,18 +89,6 @@ export default [
     'const how = Option.none<string>()',
   ),
   edit(
-    'Language.complete passes an unbound plain-record entry',
-    language,
-    `    if (entry.mismatch === undefined) {
-      misbound.push(
-        \`"\${key}" as \${signatureText(op)} (not bound to an operation; use Operation.implement)\`,
-      )
-      continue
-    }
-    const how = entry.mismatch(op.descriptor)`,
-    '    const how = entry.mismatch?.(op.descriptor) ?? Option.none<string>()',
-  ),
-  edit(
     'Language.make takes a default lowering declared for another operation of the name',
     language,
     'const how = lowered === undefined ? Option.none() : differenceFrom(lowered.op, op.descriptor)',
@@ -161,23 +119,44 @@ export default [
     'const how = Option.none<string>()',
   ),
   edit(
-    'Language.readiness accepts an unbound plain-record JS implementation',
-    languageReadiness,
-    `          if (entry.mismatch === undefined) {
-            unsupported.push({
-              path: at,
-              kind: 'missing-foreign',
-              detail: \`JS implementation for "\${key}" is not bound to an operation; use Operation.implement\`,
-            })
-            return
-          }
-          const how = entry.mismatch(op)`,
-    '          const how = entry.mismatch?.(op) ?? Option.none<string>()',
-  ),
-  edit(
     'checkOperation does not say its implementation is bound to another operation',
     checks,
     'if (misbound !== undefined && Option.isSome(misbound)) {',
     'if (false) {',
+  ),
+  edit(
+    'override keeps the implementation the first table holds',
+    '../src/implementationTableMake.ts',
+    '[...entries, ...metaOf(changes, caller).entries]',
+    '[...metaOf(changes, caller).entries, ...entries]',
+  ),
+  edit(
+    'restrict keeps an implementation of another operation of the name',
+    implementations,
+    ' && Option.isNone(bindingDifference(op, wanted))',
+    '',
+  ),
+  {
+    // The two doors `Expr.evalResult` passes: the options it reads, and the node reader below them.
+    name: 'a copied table answers',
+    edits: [
+      {
+        file: '../src/optionReads.ts',
+        find: '|| isAuthentic(kind, value)',
+        replace: '|| isAuthentic(kind, value) || kind !== undefined',
+      },
+      {
+        file: '../src/optionReads.ts',
+        find: "isAuthentic('table', foreign) ?",
+        replace: "isAuthentic('table', foreign) || foreign !== undefined ?",
+      },
+    ],
+    tests,
+  },
+  edit(
+    'Operation.implementations takes a record written by hand',
+    implementations,
+    "if (madeAs(item) !== 'binding') throw Node.unmadePart(caller, 'an implementation')",
+    '',
   ),
 ]

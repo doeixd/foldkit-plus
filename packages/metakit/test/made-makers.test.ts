@@ -26,18 +26,30 @@ const MAKERS: Readonly<Record<string, ReadonlyArray<string>>> = {
   fold: ['foldMade.ts'],
   field: ['fieldHold.ts'],
   relation: ['relation.ts'],
+  implementation: ['ops/foreignCall.ts'],
+  binding: ['operationImplementations.ts'],
+  table: ['implementationTable.ts', 'implementationTableMake.ts'],
+  policy: ['ops/lawsForeign.ts'],
+  reduction: ['keptMakeFolds.ts'],
 }
 
-/** Each function a caller can reach that makes a thing, by way of no other named here: each builds it from its parts (`wrap` a term of a node, a node's constructor a node of nodes, operators and folds, each asked who made it). None records an operator, a fold, an implementation, a table or a policy it is handed. */
+/** Each function a caller can reach that makes a thing, by way of no other named here: each builds it from its parts (`wrap` a term of a node, a node's constructor a node of nodes, operators and folds, each asked who made it; `reduce` a fold of an operation and a policy asked in the same way). None records an operator, a fold, an implementation, a table or a policy it is handed. */
 const PUBLISHED: Readonly<Record<string, ReadonlyArray<string>>> = {
+  'interpreterBackend.ts': ['makeMemoryBackend'],
+  'interpreterLayers.ts': ['withAllowlist', 'withForeign'],
+  'keptMakeFolds.ts': ['reduce'],
+  'keptMakePipeline.ts': ['fromExpr'],
   'machineEach.ts': ['each'],
   'node.ts': ['Opaque'],
   'nodePaths.ts': ['prefix'],
   'nodeTree.ts': ['Call', 'If', 'Lit', 'Match', 'Path', 'Rows', 'binder', 'scalar'],
   'nodeWalks.ts': ['labelled', 'mapNodes', 'mapRows'],
+  'operationChecks.ts': ['checkOperation'],
   'operationDefine.ts': ['define'],
   'operationDerived.ts': ['derived'],
+  'operationImplementations.ts': ['implement', 'implementations', 'override', 'restrict'],
   'ops/core.ts': ['wrap'],
+  'ops/rewritePolicy.ts': ['verified'],
   'passes/front.ts': ['expr'],
   'relation.ts': ['define', 'inverse', 'make'],
   'path.ts': ['accessor', 'child', 'compose', 'forSchema', 'from', 'make', 'of', 'reroot'],
@@ -66,7 +78,12 @@ const makes = (file: string, text: string) => {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
   const makers = new Set<string>()
   for (const statement of source.statements) {
-    if (ts.isExportDeclaration(statement) && isMade(file, statement.moduleSpecifier))
+    // A type makes nothing.
+    if (
+      ts.isExportDeclaration(statement) &&
+      !statement.isTypeOnly &&
+      isMade(file, statement.moduleSpecifier)
+    )
       refused.push(statement.getText(source))
     if (!ts.isImportDeclaration(statement) || !isMade(file, statement.moduleSpecifier)) continue
     const bindings = statement.importClause?.namedBindings
@@ -229,6 +246,7 @@ describe('a thing is recorded as made', () => {
     ['with a kind worked out', `import { made } from './made.js'\nmade(kind, {})`, [], 1],
     ['by exporting it', `import { made } from './made.js'\nexport { made }`, [], 1],
     ['by a re-export', `export { made } from './made.js'`, [], 1],
+    ['not at all, a type of it', `export type { Authentic } from './made.js'`, [], 0],
     ['by a star re-export', `export * from './made.js'`, [], 1],
     ['loaded later', `const { made } = await import('./made.js')`, [], 1],
     ['not at all, asking only', `import { madeAs } from './made.js'\nmadeAs({})`, [], 0],

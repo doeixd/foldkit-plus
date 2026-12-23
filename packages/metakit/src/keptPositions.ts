@@ -19,6 +19,7 @@ import {
 } from './keyedTable.js'
 import type { RowDelta } from './keptDelta.js'
 import type { RowTerm } from './keptMakeFolds.js'
+import type { Authentic } from './made.js'
 import type * as Node from './node.js'
 import { evalNode } from './ops/eval.js'
 
@@ -195,7 +196,7 @@ export const evalRowTerm = <Row, Out>(
   term: RowTerm<Row, Out>,
   row: Row,
   outerEnv?: unknown,
-  foreign?: Node.ForeignImplementations,
+  foreign?: Authentic<Node.ForeignImplementations>,
 ): unknown => {
   if (term.binder === undefined) return evalNode(term.node, row, foreign)
   const env =

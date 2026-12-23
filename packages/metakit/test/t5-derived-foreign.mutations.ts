@@ -6,8 +6,8 @@ export default [
     edits: [
       {
         file: '../src/ops/foreignCall.ts',
-        find: 'apply(resolved.run, resolved.identity, [values, implementations])',
-        replace: 'apply(resolved.run, resolved.identity, [values])',
+        find: 'entry.run(values, implementations)',
+        replace: 'entry.run(values, EMPTY_FOREIGN)',
       },
     ],
     tests,
@@ -28,7 +28,7 @@ export default [
     edits: [
       {
         file: '../src/operationDerived.ts',
-        find: '    ...(spec.foreign === undefined ? {} : { requires: spec.foreign }),\n',
+        find: '    ...(foreign === undefined ? {} : { requires: foreign }),\n',
         replace: '',
       },
     ],

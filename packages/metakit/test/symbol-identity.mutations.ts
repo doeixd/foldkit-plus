@@ -12,17 +12,6 @@ export default [
     tests,
   })),
   {
-    name: 'implementation tables lose their metadata across module copies',
-    edits: [
-      {
-        file: '../src/operationImplementations.ts',
-        find: "Symbol.for('metakit/operation/implementations')",
-        replace: "Symbol('metakit/operation/implementations')",
-      },
-    ],
-    tests,
-  },
-  {
     name: 'bundle placements cannot find the lift method on a machine',
     edits: [
       {

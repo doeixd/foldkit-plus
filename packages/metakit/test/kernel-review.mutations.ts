@@ -121,7 +121,7 @@ export default [
   edit(
     'residualize Opaque leaves undefined unnormalized',
     'ops/residualize.ts',
-    '          return Node.Lit({ value: runOpaque(opaque.run, env, snapForeign, reads) })',
+    '          return Node.Lit({ value: runOpaque(opaque.run, env, foreign, reads) })',
     '          return Node.Lit({ value: undefined })',
     residualizeTests,
   ),
@@ -196,8 +196,8 @@ export default [
   edit(
     'memoryBackendOf drops rewritePolicy from readerOptions',
     'interpreterBackend.ts',
-    '  const readerOptions: Expr.ReaderOptions = { foreign, rewritePolicy }',
-    '  const readerOptions: Expr.ReaderOptions = { foreign }',
+    '  const reading: Expr.ReaderOptions = { foreign, rewritePolicy }',
+    '  const reading: Expr.ReaderOptions = { foreign }',
     residualizeTests,
   ),
 ]

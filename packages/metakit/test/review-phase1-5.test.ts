@@ -1,5 +1,6 @@
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
+import { EMPTY_FOREIGN } from '../src/implementationTable.js'
 import { Arr, Bool, Eq, Expr, Node, Opt, Num, Ord, Path, Transition } from '../src/index.js'
 import { Abstract } from '../src/abstract.js'
 import { Zone } from '../src/abstract/zone.js'
@@ -148,7 +149,7 @@ describe('Phase 1 & 5 adversarial review regressions', () => {
 
   it('L2: Judge normalizes undefined on Lit and Opaque to null', () => {
     const litIsNull = Node.Call({ op: Opt.isNullOp, args: [Node.Lit({ value: undefined })] })
-    expect(Judge.judgeNode(litIsNull, {}, {})._tag).toBe('True')
+    expect(Judge.judgeNode(litIsNull, {}, EMPTY_FOREIGN)._tag).toBe('True')
 
     const opaqueIsNull = Node.Call({
       op: Opt.isNullOp,
@@ -156,7 +157,7 @@ describe('Phase 1 & 5 adversarial review regressions', () => {
         Node.Opaque({ gives: 'term', name: 'undef', reads: Option.some([]), run: () => undefined }),
       ],
     })
-    expect(Judge.judgeNode(opaqueIsNull, {}, {})._tag).toBe('True')
+    expect(Judge.judgeNode(opaqueIsNull, {}, EMPTY_FOREIGN)._tag).toBe('True')
   })
 
   it('H4: include and exclude commute even on unsorted arrays', () => {

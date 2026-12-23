@@ -424,7 +424,7 @@ describe('Migration.run hardening: TOCTOU isolation, HoldPlan, and Redacted', ()
     expect(Result.isFailure(resFrom)).toBe(true)
     expect(reads).toBeLessThanOrEqual(1)
 
-    // Accessor on `options.foreign` is refused as `Supplied`.
+    // Accessor on `options.foreign` is refused by name.
     const getterOptions = {} as Migration.MigrationRunOptions
     Object.defineProperty(getterOptions, 'foreign', {
       enumerable: true,
@@ -433,10 +433,10 @@ describe('Migration.run hardening: TOCTOU isolation, HoldPlan, and Redacted', ()
     const resOpt = Migration.run(m, { n: 5 }, { bonus: 1 }, getterOptions)
     expect(Result.isFailure(resOpt)).toBe(true)
     if (Result.isFailure(resOpt)) {
-      expect(resOpt.failure.why._tag).toBe('Supplied')
+      expect(resOpt.failure.why).toMatchObject({ refusal: { at: 'options.foreign' } })
     }
 
-    // Proxy throwing on `options.foreign` descriptor lookup is refused as `Unreadable`.
+    // Proxy throwing on `options.foreign` descriptor lookup is refused by name.
     const throwingOptions = new Proxy({} as Migration.MigrationRunOptions, {
       getOwnPropertyDescriptor() {
         throw new Error('trap')
@@ -445,7 +445,7 @@ describe('Migration.run hardening: TOCTOU isolation, HoldPlan, and Redacted', ()
     const resThrow = Migration.run(m, { n: 5 }, { bonus: 1 }, throwingOptions)
     expect(Result.isFailure(resThrow)).toBe(true)
     if (Result.isFailure(resThrow)) {
-      expect(resThrow.failure.why._tag).toBe('Unreadable')
+      expect(resThrow.failure.why).toMatchObject({ refusal: { at: 'options.foreign' } })
     }
   })
 

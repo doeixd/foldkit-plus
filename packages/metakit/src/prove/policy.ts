@@ -2,6 +2,7 @@ import { Effect, Option, type Schema } from 'effect'
 import * as Expr from '../expr.js'
 import type * as Node from '../node.js'
 import type * as Path from '../path.js'
+import { type AskedOptions, checkReaderOptions, orThrow } from '../optionReads.js'
 import * as Policy from '../policy.js'
 import { readsNext, readsSlice } from '../policyMake.js'
 import type { ProveOptions } from '../prove.js'
@@ -72,8 +73,10 @@ export const policyImplies = <
   to: NoInfer<Policy.RuleOf<Rules>>,
   options?: ProveOptions & Expr.ReaderOptions,
 ): Effect.Effect<Proof, SolverUnavailableError> => {
+  const asked = checkReaderOptions(options)
+  if (!asked.ok) return Effect.die(asked.refusal)
   // Tier 3 checks that both are rules of `pol`.
-  const tier3 = Policy.checkImplication(pol, from, to, options)
+  const tier3 = Policy.checkImplication(pol, from, to, asked)
   if (Verdict.isTrue(tier3)) return Effect.succeed(tier3)
   return Effect.map(
     refute(
@@ -104,8 +107,24 @@ export const policyConsistent = <
   rule: NoInfer<Policy.RuleOf<Rules>>,
   options?: ProveOptions & Expr.ReaderOptions,
 ): Effect.Effect<Proof, SolverUnavailableError> => {
+  const asked = checkReaderOptions(options)
+  return asked.ok ? consistentUnder(pol, rule, asked, options) : Effect.die(asked.refusal)
+}
+
+const consistentUnder = <
+  Row,
+  Principal,
+  Rules extends Readonly<Record<string, Expr.Expr<never, boolean>>>,
+  Input,
+  Always extends Readonly<Record<string, Expr.Expr<never, boolean>>>,
+>(
+  pol: Policy.Definition<Row, Principal, Rules, Input, Always>,
+  rule: NoInfer<Policy.RuleOf<Rules>>,
+  asked: AskedOptions,
+  options: ProveOptions | undefined,
+): Effect.Effect<Proof, SolverUnavailableError> => {
   // Tier 3 checks that `rule` is one of `pol`'s.
-  const tier3 = Policy.checkConsistent(pol, rule, options)
+  const tier3 = Policy.checkConsistent(pol, rule, asked)
   if (Verdict.isFalse(tier3)) return Effect.succeed(Verdict.False(Option.none()))
   // An environment where the rule holds refutes "nothing satisfies it".
   const falseNode = Expr.lit(false).node
@@ -147,15 +166,17 @@ export const policyAllConsistent = <
 >(
   pol: Policy.Definition<Row, Principal, Rules, Input, Always>,
   options?: ProveOptions & Expr.ReaderOptions,
-): Effect.Effect<PolicyConsistencyReport<keyof Rules & string>, SolverUnavailableError> =>
-  Effect.gen(function* () {
+): Effect.Effect<PolicyConsistencyReport<keyof Rules & string>, SolverUnavailableError> => {
+  const checked = checkReaderOptions(options)
+  return Effect.gen(function* () {
+    const asked = orThrow(checked)
     const names = Object.keys(pol.rules) as Array<keyof Rules & string>
     const verdicts = {} as Record<keyof Rules & string, Proof>
     const unreachable: Array<keyof Rules & string> = []
     let ok = true
     for (const name of names) {
       const rule = pol.rules[name] as Policy.RuleOf<Rules>
-      const verdict = yield* policyConsistent(pol, rule, options)
+      const verdict = yield* consistentUnder(pol, rule, asked, options)
       verdicts[name] = verdict
       if (Verdict.isFalse(verdict)) {
         unreachable.push(name)
@@ -166,3 +187,4 @@ export const policyAllConsistent = <
     }
     return { ok, unreachable, verdicts }
   })
+}

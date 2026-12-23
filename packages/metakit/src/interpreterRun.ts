@@ -1,11 +1,12 @@
 /** Ambient helpers that run an expression, transition, `Fn` or policy rule on the current `Interpreter` (`@doeixd/metakit/interpreter`). */
-import { Effect } from 'effect'
+import { Effect, Result } from 'effect'
 import type * as Expr from './expr.js'
 import type * as Fn from './fn.js'
 import { Interpreter, type StepOutput } from './interpreterBackend.js'
 import type * as Node from './node.js'
 import type * as Policy from './policy.js'
 import type * as Transition from './transition.js'
+import { stepOptions } from './stepForeign.js'
 import type * as Verdict from './verdict.js'
 
 /** Read the foreign operation implementations registered on the current `Interpreter`. */
@@ -41,8 +42,17 @@ export const step = <State, Input, Emit, Supplied>(
   state: NoInfer<State>,
   input: NoInfer<Input>,
   ...args: Transition.SuppliedArgs<Supplied>
-): Effect.Effect<StepOutput<State, Emit>, Transition.Refused> =>
-  Effect.flatMap(Effect.service(Interpreter), i => i.step(transition, state, input, ...args))
+): Effect.Effect<StepOutput<State, Emit>, Transition.Refused> => {
+  // cast: a rest tuple typed by the conditional SuppliedArgs<Supplied> cannot be destructured by the checker.
+  const [supplied, options] = args as unknown as readonly [Supplied, Expr.ReaderOptions | undefined]
+  const given = Result.map(stepOptions(options), asked =>
+    // cast: the same pair, its options read when `step` was called; where there were none a backend is told so
+    options === undefined ? args : ([supplied, asked] as Transition.SuppliedArgs<Supplied>),
+  )
+  return Effect.flatMap(Effect.service(Interpreter), i =>
+    Effect.flatMap(Effect.fromResult(given), handed => i.step(transition, state, input, ...handed)),
+  )
+}
 
 /** Execute a transition (returning the next `State`) using the current `Interpreter`. */
 export const run = <State, Input, Emit, Supplied>(

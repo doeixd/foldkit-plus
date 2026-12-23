@@ -900,7 +900,16 @@ describe('H13, M1, M3, M4, M5, M6, M7, M9, M10, L3, L5', () => {
       args: [Schema.Number],
       returns: Schema.Number,
     })
-    const fOut = Expr.evaluate(fOp(0), {}, { foreign: { 'review.negzero@1': { run: () => -0 } } })
+    const fOut = Expr.evaluate(
+      fOp(0),
+      {},
+      {
+        foreign: Operation.implementations(
+          'expr-core-review',
+          Operation.implement(fOp, () => -0),
+        ),
+      },
+    )
     expect(Object.is(fOut, 0)).toBe(true)
   })
 

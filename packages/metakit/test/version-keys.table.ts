@@ -282,6 +282,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a node, an operator and a fold are recorded where they are made and frozen, and only a term of such parts has a key: each kept answer is of one, and is worked out as before',
       },
+      {
+        version: '17',
+        hash: '5748192f4697d0f712b4134f93c8a7637343fda4dec37433081db5b0b9ebbf5d',
+        unchanged:
+          'a table of implementations and a rewrite policy are read only where MetaKit made them, and refused otherwise; a made one answers as before',
+      },
     ],
   },
   {
@@ -981,6 +987,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the prover asks for the node of a term, which refuses one of another copy; a term of this copy gives the goals it gave',
       },
+      {
+        version: '+prove@12 1',
+        hash: '8f5134cbf82b6bfea9ba53efde1e884ea4c8ae23393c6bb054ecea9083222cf4',
+        unchanged:
+          'a table of implementations and a rewrite policy are read only where MetaKit made them; under a made one a goal is settled as before',
+      },
     ],
   },
   {
@@ -1061,6 +1073,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '91e7ff275990ddf9f2b008c54875711b8ef6fce19336c29a8f5a25ea0c56ab89',
         unchanged:
           'what is one of Effect`s own values is asked of `effectValue.ts`, which answers as Effect does for every value Effect made. Only the answer for a record that spells Effect`s key moves, and every key that holds this version holds the evaluation version too (`proofKey`, `Target.identity`), which this commit raises',
+      },
+      {
+        version: '+pairs@6',
+        hash: 'c3a02a369d1ebc627f9caff6e5ac988cab14d1358d9fada13ceae471f2852ff3',
+        unchanged:
+          'the options are read once and a table or a policy MetaKit did not make is Unknown; under made ones two transitions are compared as before',
       },
     ],
   },
@@ -1457,6 +1475,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'b1cbc19ad1950b402da08198117fe63758ef64e9f97938a128d29b67ddfff380',
         unchanged:
           'a rewrite goes through mapNodes, mapRows and labelled in place of a copy of a node; the terms it gives are the same',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@8 metakit/lowered-structured@2 4',
+        hash: 'd6a4cdab69dd177bb68dff90bbb57f9a150a9e6cbe64b41e2569339e51b21d63',
+        unchanged:
+          'a table of implementations and a rewrite policy are read only where MetaKit made them; under a made one a pass gives the same term',
       },
     ],
   },
@@ -1941,6 +1965,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a rewrite goes through mapNodes, mapRows and labelled in place of a copy of a node; the terms it gives are the same',
       },
+      {
+        version: '2,2,2 5',
+        hash: '6a71a95b975544a59d29e7be0203c047f9c6df984084046c697d9c8d9ed820af',
+        unchanged:
+          'a table of implementations and a rewrite policy are read only where MetaKit made them; under a made one a pass gives the same term',
+      },
     ],
   },
   {
@@ -2191,6 +2221,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'af661796411f4c40d12916bc5c7a57f115b7d003c7be42255dc3a2b035638240',
         unchanged:
           'a rewrite goes through mapNodes, mapRows and labelled in place of a copy of a node; the terms it gives are the same',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: '49047813c71ae209d1ae90abe96d9c67bcccbb95fbe8d888dc82435bbc6df968',
+        unchanged:
+          'a table of implementations and a rewrite policy are read only where MetaKit made them; under a made one a pass gives the same term',
       },
     ],
   },
@@ -2598,6 +2634,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a rewrite goes through mapNodes, mapRows and labelled in place of a copy of a node; the terms it gives are the same',
       },
+      {
+        version: '2',
+        hash: '7c946a7b731edd35ea9f3af709f98d3f2ce7557d3c30fa54974d7cad89d36705',
+        unchanged:
+          'a table of implementations and a rewrite policy are read only where MetaKit made them; under a made one a pass gives the same term',
+      },
     ],
   },
   {
@@ -2658,6 +2700,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'what is one of Effect`s own values is asked of `effectValue.ts`, which answers as Effect does for every value Effect made. A state holding a record that spells Effect`s key could not be encoded before, so no stored history and no kept run holds one',
       },
+      {
+        version: "1,1,'1' 1",
+        hash: '4615ca0b208921aeaf64232f22d912a66ec70d3b57631f4eb93361c52ac6f31a',
+        unchanged:
+          'the table of a layer the caller wrote is asked about; a made one runs as before',
+      },
     ],
   },
   {
@@ -2698,6 +2746,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'fdc938dbc9deb8ab172458936a9e782cf02c66e81b5ccad24626f17de75b9eae',
         unchanged:
           'the encoder asks for the node of a term, which refuses one of another copy; what it writes for a term of this copy is the same (the golden files stand)',
+      },
+      {
+        version: '4',
+        hash: 'fdc938dbc9deb8ab172458936a9e782cf02c66e81b5ccad24626f17de75b9eae',
+        unchanged:
+          'the code that runs an implementation moved onto its entry; what is written is the same (the golden files stand)',
       },
     ],
   },
@@ -2894,6 +2948,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the limits a caller gives are asked whether they bound anything, and Infinity is no check of a length; the text of a batch is as before',
       },
+      {
+        version: '1',
+        hash: '2f92bcc2b8882fa94ef9123158e08f16d849ca157a9f563f5516d0ff8bbd6871',
+        unchanged:
+          'the table of a program is asked about once for each call; what goes over the wire is the same',
+      },
     ],
   },
   {
@@ -2948,6 +3008,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a reader that was given a term reads its node only where this copy made the term (`nodeOf`), and throws for any other value: a term made here is read, prepared and answered as it was',
       },
+      {
+        version: 'metakit/safe-int-k3@1',
+        hash: 'a6060c55fbeea9e6f50fb9747fd939d668a68529ea0b988cfb1f1cb910d84a55',
+        unchanged:
+          'a table is made by Operation.implementations and its entries hold the code that runs them; a profile names the same operations',
+      },
     ],
   },
   {
@@ -2974,6 +3040,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'dabd39605917d07437665a78c0b8ffe4b2b4180b3f3e9eccd39494afaee496a4',
         unchanged:
           'only a constructor makes a node and each copies its lists, which moved the literal walk and the record of folds to leaves of their own; the text that is hashed is the same (the golden hashes stand)',
+      },
+      {
+        version: '4',
+        hash: 'dabd39605917d07437665a78c0b8ffe4b2b4180b3f3e9eccd39494afaee496a4',
+        unchanged:
+          'the code that runs an implementation moved onto its entry; the text that is hashed is the same (the golden hashes stand)',
       },
     ],
   },

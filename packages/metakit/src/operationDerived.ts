@@ -1,3 +1,4 @@
+import { readerOptions } from './optionReads.js'
 import { Option, Record, Result, SchemaAST } from 'effect'
 import type { Schema } from 'effect'
 import { isEffectOption } from './effectValue.js'
@@ -5,6 +6,7 @@ import { givenBound } from './givenBound.js'
 import type { Fn, ParamSchemas, UnstatedGuard } from './fn.js'
 import { runChecked } from './fnRun.js'
 import * as Node from './node.js'
+import { implementationOf } from './ops/foreignCall.js'
 import { orOp } from './ops/bool.js'
 import { wrap } from './ops/core.js'
 import type { ForeignImplementations } from './ops/eval.js'
@@ -19,9 +21,13 @@ import { readsOfNode } from './ops/reads.js'
 import type { Claims } from './operationClaims.js'
 import { declare, type NotCore, type Operation } from './operationDefine.js'
 import type { Top as OperationTop } from './operationTop.js'
-import { differenceFrom, type Implementation } from './operationImplementations.js'
+import {
+  bindingOf,
+  differenceFrom,
+  implementationsMeta,
+  type Implementation,
+} from './operationImplementations.js'
 import type { Expr } from './path.js'
-import { EMPTY_FOREIGN } from './readerOptions.js'
 
 // ---------------------------------------------------------------------------
 // Derived operations: named Operations backed by a canonical Fn
@@ -117,15 +123,16 @@ export const derived = <
    */
   readonly foreign?: ForeignImplementations
 }): DerivedOperation<Id, V, Args, Schema.Codec<R, unknown, unknown, unknown>, N, C, P, R> => {
-  const spec = { ...given } // each part read once: what is checked is what the operation holds
-  const { definition } = spec
+  // Each part is read once: what is checked is what the operation holds.
+  const { foreign } = readerOptions(given)
+  const { id, version: givenVersion, definition, args, nulls, claims } = given
   // cast: an omitted version infers `V` as its default, 1.
-  const version = (spec.version ?? 1) as V
+  const version = (givenVersion ?? 1) as V
   const returns = Option.getOrThrowWith(
     definition.returnSchema,
     () =>
       new Error(
-        `[metakit] Operation.derived(${spec.id}@${version}): definition needs a return Schema declared with .returns(schema)`,
+        `[metakit] Operation.derived(${id}@${version}): definition needs a return Schema declared with .returns(schema)`,
       ),
   )
   const references = Object.entries(definition.params).map(
@@ -136,16 +143,16 @@ export const derived = <
   )
   const order: Array<string> = []
   const seen = new Set<string>()
-  for (const ref of spec.args(Object.fromEntries(references) as ParameterReferences<P>)) {
+  for (const ref of args(Object.fromEntries(references) as ParameterReferences<P>)) {
     const name = namesByReference.get(ref)
     if (name === undefined) {
       throw new Error(
-        `[metakit] Operation.derived(${spec.id}@${version}): args must select references from the supplied parameters`,
+        `[metakit] Operation.derived(${id}@${version}): args must select references from the supplied parameters`,
       )
     }
     if (seen.has(name)) {
       throw new Error(
-        `[metakit] Operation.derived(${spec.id}@${version}): duplicate parameter "${name}" in args`,
+        `[metakit] Operation.derived(${id}@${version}): duplicate parameter "${name}" in args`,
       )
     }
     seen.add(name)
@@ -154,11 +161,11 @@ export const derived = <
   if (seen.size !== references.length) {
     const missing = references.map(([name]) => name).filter(name => !seen.has(name))
     throw new Error(
-      `[metakit] Operation.derived(${spec.id}@${version}): args is missing parameter(s): ${missing.join(', ')}`,
+      `[metakit] Operation.derived(${id}@${version}): args is missing parameter(s): ${missing.join(', ')}`,
     )
   }
 
-  // cast: order.map yields an array; the tuple type Args is only known by the spec's args, whose length order checks above.
+  // cast: order.map yields an array; the tuple type Args is only known by `args`, whose length order checks above.
   const orderedSchemas = order.map(name => definition.params[name]!) as unknown as Args
   const definitionNode: Node.ForeignDefinition = freeze({
     params: freeze(order.map(name => freeze([name, definition.params[name]!] as const))),
@@ -187,14 +194,14 @@ export const derived = <
     { readonly definition: Node.ForeignDefinition }
   >(
     {
-      id: spec.id,
+      id,
       version,
       args: orderedSchemas,
       returns,
-      ...(spec.nulls === undefined ? {} : { nulls: spec.nulls }),
-      ...(spec.claims === undefined
+      ...(nulls === undefined ? {} : { nulls }),
+      ...(claims === undefined
         ? {}
-        : { claims: spec.claims as C & Claims<Args, Schema.Codec<R, unknown, unknown, unknown>> }),
+        : { claims: claims as C & Claims<Args, Schema.Codec<R, unknown, unknown, unknown>> }),
     },
     { definition: definitionNode },
   )
@@ -202,11 +209,11 @@ export const derived = <
   // The body runs its inner operations only from the table it is evaluated
   // with, so an interpreter allowlist governs them; `implementations` brings
   // the definition-time table into that table (`requires`).
-  const implementation: Implementation<typeof op> = {
+  const implementation: Implementation<typeof op> = bindingOf({
     op,
     key: Node.foreignName(op.descriptor),
-    entry: {
-      run: (values, foreign = EMPTY_FOREIGN) => {
+    entry: implementationOf(
+      (values, foreign) => {
         const env = Object.fromEntries(order.map((name, index) => [name, values[index]]))
         const result = runChecked(definition, env, { foreign })
         if (Result.isSuccess(result)) return result.success
@@ -215,10 +222,10 @@ export const derived = <
         if (Node.isRefusal(result.failure.cause)) return result.failure.cause
         throw result.failure
       },
-      mismatch: call => differenceFrom(op, call),
-    },
-    ...(spec.foreign === undefined ? {} : { requires: spec.foreign }),
-  }
+      call => differenceFrom(op, call),
+    ),
+    ...(foreign === undefined ? {} : { requires: foreign }),
+  })
 
   const positions = new Map(order.map((name, index) => [name, index]))
   const expand: DeferredExpansion = nodes =>
@@ -309,7 +316,7 @@ const isAdmittedAst = (ast: SchemaAST.AST, seen: Set<SchemaAST.AST> = new Set())
 }
 
 /**
- * Whether `node` can never evaluate to a value `applyForeign` (`ops/foreignCall.ts`)
+ * Whether `node` can never evaluate to a value `applyForeign` (`implementationTable.ts`)
  * refuses on its own: a non-finite number at any depth (`Infinity`, `-Infinity`, `NaN`)
  * or a string holding a NUL character (`\u0000`) at any depth.
  */

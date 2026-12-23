@@ -7,6 +7,8 @@
  * records the evaluated calls for optional SQL parity runners, and emits
  * `Temporal.Discharge`s for the obligations registry.
  */
+import { applyForeign, askTable, foreignEntry } from './implementationTable.js'
+import { restricted } from './implementationTableMake.js'
 import { Option, Result } from 'effect'
 import { claimOf } from './comparedCases.js'
 import * as Node from './node.js'
@@ -18,7 +20,7 @@ import {
 } from './operation.js'
 import type { SqlDialect } from './operationSql.js'
 import { instantiationName } from './artifactCalls.js'
-import { applyForeign, attestClaims, ClaimResult, sameAnswer } from './build.js'
+import { attestClaims, ClaimResult, sameAnswer } from './build.js'
 import type { ForeignClaimKind, ForeignRewriteEvidence } from './expr.js'
 import { collectDependencies } from './operationChecksDependencies.js'
 import { formatVal, sampleArg, SAMPLE_REFUSAL } from './operationChecksSamples.js'
@@ -129,12 +131,13 @@ const checkRetraction = (
  */
 export const checkOperation = (
   op: OperationTop,
-  table: OperationImplementations,
+  given: OperationImplementations,
   options?: {
     readonly seed?: number
     readonly sql?: ReadonlyArray<ParityRunner>
   },
 ): OperationReport => {
+  const table = askTable(given, 'Conformance.checkOperation')
   const desc = validate(op).descriptor
   const name = Node.foreignName(desc)
   const owedAs = instantiationName(desc)
@@ -181,8 +184,8 @@ export const checkOperation = (
 
   const failures: Array<string> = []
   const discharges: Array<Temporal.Discharge> = []
-  const boundImpl = Object.hasOwn(table, name) ? table[name] : undefined
-  const misbound = boundImpl?.mismatch?.(desc)
+  const boundImpl = foreignEntry(table, name)
+  const misbound = boundImpl?.mismatch(desc)
   if (misbound !== undefined && Option.isSome(misbound)) {
     failures.push(
       `[metakit] ${name}: the implementation in "${tableName}" was bound to another operation of it (${misbound.value}); every call of this one is refused.`,
@@ -335,9 +338,7 @@ export const checkOperation = (
   const dependencies = collectDependencies(op, name, boundImpl, table)
   const mayCall = [...dependencies].flatMap(([key, impl]) => (impl === undefined ? [key] : []))
   if (boundImpl !== undefined) dependencies.set(name, boundImpl)
-  const foreign = Object.fromEntries(
-    [...dependencies].flatMap(([key, impl]) => (impl === undefined ? [] : [[key, impl]])),
-  )
+  const foreign = restricted(table, key => dependencies.get(key) !== undefined, 'Conformance')
   const { results, evidence } = attestClaims(desc, foreign, {
     mayCall,
     identity: track('identity', unarySamples()),

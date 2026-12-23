@@ -29,19 +29,19 @@ export default [
   edit(
     'a combine reads its claims with no policy (K29)',
     '../src/transitionWrites.ts',
-    '  claims.every(claim => RewritePolicy.applies(options?.rewritePolicy, op, claim, options?.foreign))',
-    '  claims.every(claim => op.claims[claim] !== undefined)',
+    'RewritePolicy.applies(options.rewritePolicy, op, claim, options.foreign))',
+    'op.claims[claim] !== undefined)',
   ),
   edit(
     'idempotent-operation ignores associative requirement',
     commutes,
-    "!claimed(write.way.op, ['idempotent', 'associative'], options)",
-    "!claimed(write.way.op, ['idempotent'], options)",
+    "!claimed(write.way.op, ['idempotent', 'associative'], asked)",
+    "!claimed(write.way.op, ['idempotent'], asked)",
   ),
   edit(
     'pairs read commutes with no policy',
     '../src/pairs.ts',
-    '      const verdict = commutes(a, b, readerOptions)',
-    '      const verdict = commutes(a, b)',
+    'const verdict = commutes(a, b, asked)',
+    'const verdict = commutes(a, b)',
   ),
 ]

@@ -131,8 +131,8 @@ export default [
     edits: [
       {
         file: '../src/migrationRun.ts',
-        find: `  const read = readForeignOption(options)\n  if (read.ok) return Result.succeed(read.value)`,
-        replace: `  return Result.succeed(options?.foreign)\n  const read = readForeignOption(options)\n  if (read.ok) return Result.succeed(read.value)`,
+        find: `  const read = readForeignOption(options)\n  return read.ok`,
+        replace: `  return Result.succeed(options?.foreign)\n  const read = readForeignOption(options)\n  return read.ok`,
       },
     ],
     tests,

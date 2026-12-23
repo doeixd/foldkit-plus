@@ -53,7 +53,18 @@ export {
   type TransitionContract,
 } from './transitionContract.js'
 export { isTransition, type TransitionParts } from './transitionRecorded.js'
-export * from './transitionRun.js'
+export {
+  CheckingStages,
+  evaluateStep,
+  Origin,
+  Refused,
+  run,
+  step,
+  Why,
+  type CheckingStage,
+  type StepResult,
+  type SuppliedArgs,
+} from './transitionRun.js'
 export { stepWith } from './transitionStep.js'
 export * from './transitionShape.js'
 export {

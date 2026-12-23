@@ -278,7 +278,8 @@ const unreadable = (stage: 'Input' | 'Supplied'): MessageWhy => ({
  * `input`; the host's `options.supplied`,
  * never a message's. A read that throws is refused as `Unreadable` at the
  * stage it feeds (`Input` for the message's input, `Supplied` for supplied
- * values), and a getter in their place as `Input` or `Supplied`.
+ * values), and a getter in their place, or supplied values the options only
+ * inherit, as `Input` or `Supplied`.
  */
 export const dispatched = <A>(
   table: Readonly<Record<string, A>>,
@@ -313,8 +314,14 @@ export const dispatched = <A>(
   if (input === ACCESSOR) return no({ _tag: 'Input' })
   let supplied: unknown
   try {
-    supplied =
-      options !== null && typeof options === 'object' ? ownData(options, 'supplied') : undefined
+    if (options !== null && typeof options === 'object') {
+      // reads the chain: supplied values the options only inherit, and options that throw when asked, are refused
+      const given = 'supplied' in options
+      supplied = ownData(options, 'supplied')
+      if (given && supplied === undefined && !hasOwn(options, 'supplied')) {
+        return no({ _tag: 'Supplied' })
+      }
+    }
   } catch {
     return no(unreadable('Supplied'))
   }

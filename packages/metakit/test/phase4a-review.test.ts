@@ -5,7 +5,7 @@ import { Arr, Eq, Expr, Ord, Path, reduceProperties, Transition } from '../src/i
 import * as Node from '../src/node.js'
 import * as Operation from '../src/operation.js'
 import * as OperationSql from '../src/operationSql.js'
-import { applyForeign } from '../src/ops/foreignCall.js'
+import { applyForeign } from '../src/implementationTable.js'
 import { judgeNode } from '../src/ops/judge.js'
 import * as Relation from '../src/relation.js'
 import * as Sql from '../src/sql.js'

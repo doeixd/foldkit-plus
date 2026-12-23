@@ -292,7 +292,7 @@ it('a step takes the answer of an Opaque as evaluation does', () => {
   expect(Result.isSuccess(next) && Object.is(next.success.state.n, 0)).toBe(true)
 })
 
-describe("a policy's rewrite is taken whole or not at all", () => {
+describe('a rewrite policy this copy did not make', () => {
   const flag = Operation.define({
     id: 'test.view.flag',
     version: 1,
@@ -307,75 +307,32 @@ describe("a policy's rewrite is taken whole or not at all", () => {
   )
   const S = Schema.Struct({ x: Schema.Boolean })
   const term = Expr.in({ state: S }, ({ state }) => flag(state.x, true))
-  const equality = Node.$match(Expr.in({ state: S }, ({ state }) => Eq.is(state.x, false)).node, {
-    Call: ({ op }) => (Node.isForeign(op) ? Option.none() : Option.some(op)),
-    Path: () => Option.none(),
-    Lit: () => Option.none(),
-    If: () => Option.none(),
-    Match: () => Option.none(),
-    Opaque: () => Option.none(),
-    Rows: () => Option.none(),
-  })
-  const policy = (extra: object): Expr.RewritePolicy.ForeignRewritePolicy => ({
-    applies: () => true,
-    callCannotRefuse: () => true,
-    rewrite: (_, _op, args) =>
-      Option.map(equality, op => ({
-        call: { ...op, ...extra },
-        operand: args[0]!,
-        literal: false,
-      })),
-  })
+  let asked = 0
+  const spy = {
+    applies: () => {
+      asked += 1
+      return true
+    },
+    rewrite: () => {
+      asked += 1
+      return Option.none()
+    },
+    // Not in the published type: what the pair reader asks a policy why it applies no claim.
+    diagnose: () => {
+      asked += 1
+      return Option.none()
+    },
+  }
+  const rewritePolicy: Expr.RewritePolicy.ForeignRewritePolicy = {
+    ...Expr.RewritePolicy.trusted,
+    ...spy,
+  }
 
-  it('keeps the operator and literal of a call it makes', () => {
-    const residual = Expr.residualize(term, {}, { foreign, rewritePolicy: policy({}) })
-    expect(Expr.show(residual)).toBe(
-      Expr.show(Expr.in({ state: S }, ({ state }) => Eq.is(state.x, false))),
-    )
-    for (const x of [true, false]) {
-      expect(Expr.eval(residual, { state: { x } })).toBe(!x)
-      // `x` itself, which the rewrite was cut down to, is the other answer.
-      const guard = Bool.or(
-        term,
-        Expr.in({ state: S }, ({ state }) => state.x),
-      )
-      expect(
-        Verdict.isFalse(
-          Expr.judge(guard, { state: { x } }, { foreign, rewritePolicy: policy({}) }),
-        ),
-      ).toBe(false)
-    }
-  })
-
-  it('refuses an operator holding what the reader would drop', () => {
-    const rewritePolicy = policy({ evaluateCall: () => true })
-    const residual = Expr.residualize(term, {}, { foreign, rewritePolicy })
-    expect(Expr.show(residual)).toBe(Expr.show(term))
-  })
-})
-
-describe('what a callback answers is read whole or refused', () => {
-  const add0 = Operation.define({
-    id: 'test.view.add0',
-    version: 1,
-    args: [Schema.Int, Schema.Int],
-    returns: Schema.Int,
-    nulls: 'strict',
-    claims: { identity: { value: 0, side: 'both' } },
-  })
-  const S = Schema.Struct({ n: Schema.Int })
-  const term = Expr.in({ state: S }, ({ state }) => add0(state.n, 0))
-  const run = ([a, b]: ReadonlyArray<unknown>) => Number(a) + Number(b)
-
-  it.each<readonly [string, unknown, string]>([
-    ['a variant without its field', { _tag: 'WrongOperation' }, 'did not apply'],
-    [
-      'a field of the wrong kind',
-      { _tag: 'MissingClaim', attested: ['no claim'] },
-      'did not apply',
-    ],
-    ['a whole variant', { _tag: 'WrongOperation', attested: ['other'] }, 'operation(s): other'],
-  ])('a rejection: %s', (_, rejection, said) => {
+  it('is refused by name, and none of its functions runs', () => {
+    const detail = 'the rewrite policy this copy of MetaKit did not make'
+    expect(() => Expr.residualize(term, {}, { foreign, rewritePolicy })).toThrow(detail)
+    const verdict = Expr.judge(term, {}, { foreign, rewritePolicy })
+    expect(Verdict.isUnknown(verdict) && verdict.reason).toContain(detail)
     const merge = Operation.define({
       id: 'test.view.merge',
       version: 1,
@@ -383,34 +340,27 @@ describe('what a callback answers is read whole or refused', () => {
       returns: Schema.Int,
       claims: { commutative: true, associative: true, idempotent: true, total: true },
     })
+    const N = Schema.Struct({ n: Schema.Int })
     const absorb = Transition.make({
-      state: S,
-      input: S,
+      state: N,
+      input: N,
       apply: ({ state, input }) => [Transition.combine(state.n, merge, input.n)],
     })
-    const rewritePolicy = {
-      applies: () => false,
-      callCannotRefuse: () => false,
-      rewrite: () => Option.none(),
-      diagnose: () => rejection,
-    }
-    const foreign = Operation.implementations(
+    const merged = Operation.implementations(
       'view-merge',
       Operation.implement(merge, (a, b) => Math.max(a, b)),
     )
-    const verdict = Pairs.commutes(absorb, absorb, { foreign, rewritePolicy })
-    expect(Verdict.isUnknown(verdict) && verdict.reason).toContain(said)
+    const commutes = Pairs.commutes(absorb, absorb, { foreign: merged, rewritePolicy })
+    expect(Verdict.isUnknown(commutes) && commutes.reason).toContain(detail)
+    expect(() =>
+      Expr.RewritePolicy.diagnose(rewritePolicy, merge.descriptor, 'commutative', merged),
+    ).toThrow(detail)
+    expect(asked).toBe(0)
   })
+})
 
-  it('an Option whose tag contradicts what it is', () => {
-    const forged: Option.Option<string> = Object.create(Object.getPrototypeOf(Option.none()), {
-      _tag: { value: 'Some' },
-    })
-    const foreign = { 'test.view.add0@1': { run, mismatch: () => forged } }
-    expect(Expr.evalResult(term, { state: { n: 1 } }, { foreign })).toMatchObject({
-      failure: { reason: 'unsupported' },
-    })
-  })
+describe('what a callback answers is read whole or refused', () => {
+  const S = Schema.Struct({ n: Schema.Int })
 
   it('a result whose own reading throws is a failed call', () => {
     const pair = Operation.define({
@@ -429,7 +379,10 @@ describe('what a callback answers is read whole or refused', () => {
       },
     )
     const read = Expr.in({ state: S }, ({ state }) => pair(state.n))
-    const foreign = { 'test.view.pair@1': { run: () => hostile } }
+    const foreign = Operation.implementations(
+      'soundness-opaque-view',
+      Operation.implement(pair, () => hostile),
+    )
     expect(Expr.evalResult(read, { state: { n: 1 } }, { foreign })).toMatchObject({
       failure: { at: 'test.view.pair' },
     })

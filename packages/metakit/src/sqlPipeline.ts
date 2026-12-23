@@ -5,6 +5,7 @@
  * `toValue`, `toUpdate` and `toCheckPartial` run them, and a stored statement is
  * keyed by their identity (`sqlStoredCompile.ts`).
  */
+import { checkReaderOptions } from './optionReads.js'
 import { atNode } from './sqlSource.js'
 import { Option, Result, SchemaAST, type Schema } from 'effect'
 import type * as Node from './node.js'
@@ -36,6 +37,7 @@ import {
 } from './sqlPieces.js'
 import { quoteIdentFor } from './sqlRender.js'
 import {
+  askClaims,
   claimUnder,
   lowerCheckPartial,
   lowerUpdate,
@@ -136,10 +138,14 @@ const specializeExprPass = Pass.rewrite<ExprRequest>({
   rewrite: (request: Rewritten) => {
     const env = request.options?.env
     if (env === undefined) return request
-    return Result.match(specializeUnder(env, request.node, request.options), {
-      onSuccess: node => withNode(request, node),
-      onFailure: refused => ({ ...request, refused }),
-    })
+    const asked = checkReaderOptions(request.options, 'implementations')
+    return Result.match(
+      asked.ok ? specializeUnder(env, request.node, asked) : Result.fail(asked.refusal.message),
+      {
+        onSuccess: node => withNode(request, node),
+        onFailure: refused => ({ ...request, refused }),
+      },
+    )
   },
 })
 
@@ -148,6 +154,8 @@ const lowerExprPass = Pass.sync<ExprRequest, SqlFragment, LowerUnsupportedError>
   kind: 'lower',
   run: ({ node, original = node, options, observe, refused }: Rewritten) => {
     if (refused !== undefined) return Result.fail(unsupportedError(refused, original))
+    const asked = askClaims(options)
+    if (Result.isFailure(asked)) return Result.fail(asked.failure)
     const dialect = options?.dialect ?? 'postgres'
     const { params, render } = renderer({
       dialect,
@@ -157,8 +165,8 @@ const lowerExprPass = Pass.sync<ExprRequest, SqlFragment, LowerUnsupportedError>
       table: options?.table,
       relations: options?.relations,
     })
-    const total = totalUnder(options?.rewritePolicy, options?.implementations)
-    const claim = claimUnder(options?.rewritePolicy, options?.implementations)
+    const total = totalUnder(asked.success)
+    const claim = claimUnder(asked.success)
     const at = { dialect, rowPrefix: options?.rowPrefix ?? defaultRowPrefix, total, claim }
     const lowered =
       observe === 'truth'
@@ -189,6 +197,8 @@ const lowerStepPass = Pass.sync<StepRequest, SqlFragment, LowerUnsupportedError 
   ...sqlLowerPass,
   kind: 'lower',
   run: ({ table, transition, input, supplied, key, options }) => {
+    const asked = askClaims(options)
+    if (Result.isFailure(asked)) return namingTransition(transition, Result.fail(asked.failure))
     const dialect = options?.dialect ?? 'postgres'
     const quotedTable = quoteIdentFor(table, dialect, 'table name')
     if (Result.isFailure(quotedTable))
@@ -199,9 +209,9 @@ const lowerStepPass = Pass.sync<StepRequest, SqlFragment, LowerUnsupportedError 
       inline: false,
       foreign: options?.foreign,
     })
-    const total = totalUnder(options?.rewritePolicy, options?.implementations)
+    const total = totalUnder(asked.success)
     const front = options?.front ?? Front.standard
-    const updated = lowerUpdate(transition, input, supplied, dialect, total, front, options)
+    const updated = lowerUpdate(transition, input, supplied, dialect, total, front, asked.success)
     const lowered = Result.flatMap(updated, update => {
       const when = updateGuard(update, dialect)
       const assignments: Array<string> = []

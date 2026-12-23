@@ -4,8 +4,8 @@
  *   swallowing them into `Option.none()` (which let absorbing/reflexive laws answer `True`).
  * - H2: `Machine.affordances` shares one read-once traversal and reads `options` once
  *   across all client arms (Rule 35).
- * - M1: `options.rewritePolicy` and `foreign[name]` are read via own data descriptors
- *   without invoking getters or throwing; `Machine.intent` snapshots `options` once.
+ * - M1: `options.rewritePolicy` and `options.foreign` are read via own data descriptors
+ *   without invoking getters or throwing, and each is refused unless MetaKit made it; `Machine.intent` snapshots `options` once.
  * - M2: `readForeignOption` is shared across `can`, `transitionRun`, `migrationRun`,
  *   `historyMigrate`, `exprRead`, `guardExplain`, and `machinePhaseGraph`.
  * - M3: `Transition.can(t, null as any)` (and non-object `partial`) returns `Unknown`,
@@ -477,7 +477,7 @@ describe('H2: Machine.affordances reads state and options ONCE across all client
   })
 })
 
-describe('M1: options.rewritePolicy, Machine.intent snapshotting, and foreign[name] descriptor safety', () => {
+describe('M1: options.rewritePolicy, Machine.intent snapshotting, and tables MetaKit did not make', () => {
   const add0 = Operation.define({
     id: 'test.canReview.m1.add0',
     version: 1,
@@ -514,16 +514,9 @@ describe('M1: options.rewritePolicy, Machine.intent snapshotting, and foreign[na
       foreign: impl,
       rewritePolicy: {} as unknown as Expr.RewritePolicy.ForeignRewritePolicy,
     }
-    const getterMemberPolicyOpts = {
+    const copiedPolicyOpts = {
       foreign: impl,
-      rewritePolicy: {
-        applies: () => true,
-        get rewrite() {
-          getterCalls++
-          throw new Error('member boom')
-        },
-        callCannotRefuse: () => false,
-      } as unknown as Expr.RewritePolicy.ForeignRewritePolicy,
+      rewritePolicy: { ...Expr.RewritePolicy.trusted },
     }
     const throwingProxyOpts = new Proxy({} as Expr.ReaderOptions, {
       getOwnPropertyDescriptor(_target, prop) {
@@ -532,12 +525,7 @@ describe('M1: options.rewritePolicy, Machine.intent snapshotting, and foreign[na
       },
     })
 
-    for (const opts of [
-      throwPolicyOpts,
-      badPolicyOpts,
-      getterMemberPolicyOpts,
-      throwingProxyOpts,
-    ]) {
+    for (const opts of [throwPolicyOpts, badPolicyOpts, copiedPolicyOpts, throwingProxyOpts]) {
       const vCan = Transition.can(T, {}, opts)
       expect(Verdict.isUnknown(vCan)).toBe(true)
       expect(Verdict.isUnknown(vCan) && vCan.obligation).toEqual(
@@ -600,45 +588,27 @@ describe('M1: options.rewritePolicy, Machine.intent snapshotting, and foreign[na
         throw new Error('entry boom')
       },
     })
-    const badOpts = { foreign: badForeign as unknown as Expr.ReaderOptions['foreign'] }
-    const badTrustedOpts = { ...badOpts, rewritePolicy: Expr.RewritePolicy.trusted }
+    const refused = 'the table of implementations this copy of MetaKit did not make'
 
-    // Known args: can/judge return Unknown (no implementation) without invoking getter; step/evalResult refuse unsupported.
-    expect(Verdict.isUnknown(Transition.can(T, { state: { n: 1 } }, badOpts))).toBe(true)
-    expect(Verdict.isUnknown(Transition.can(T, {}, badTrustedOpts))).toBe(true)
-    expect(Verdict.isUnknown(Expr.judge(T.when, { state: { n: 1 } }, badOpts))).toBe(true)
-    expect(Expr.residualize(T.when, {}, badTrustedOpts).node._tag).toBe('Call')
-
-    const stepped = Transition.step(T, { n: 1 }, {}, undefined, badOpts)
-    expect(stepped).toMatchObject({
-      failure: { why: { _tag: 'GuardRefused', refusal: { reason: 'unsupported' } } },
-    })
-    const evalRes = Expr.evalResult(T.when, { state: { n: 1 }, input: {}, supplied: {} }, badOpts)
-    expect(Result.isFailure(evalRes) && evalRes.failure.reason).toBe('unsupported')
-    expect(entryGets).toBe(0)
-
-    // Entry whose `mismatch` is a getter refuses as unsupported without invoking the getter.
-    let mismatchGets = 0
-    const badMismatchEntry = { run: ([a, b]: ReadonlyArray<number>) => a! + b! }
-    Object.defineProperty(badMismatchEntry, 'mismatch', {
-      enumerable: true,
-      get: () => {
-        mismatchGets++
-        throw new Error('mismatch boom')
-      },
-    })
-    const badMismatchOpts = {
-      foreign: {
-        'test.canReview.m1.add0@1': badMismatchEntry,
-      } as unknown as Expr.ReaderOptions['foreign'],
+    for (const foreign of [
+      badForeign as unknown as NonNullable<Expr.ReaderOptions['foreign']>,
+      { ...impl },
+    ]) {
+      const opts = { foreign }
+      const trusted = { foreign, rewritePolicy: Expr.RewritePolicy.trusted }
+      expect(Verdict.isUnknown(Transition.can(T, { state: { n: 1 } }, opts))).toBe(true)
+      expect(Verdict.isUnknown(Transition.can(T, {}, trusted))).toBe(true)
+      expect(Verdict.isUnknown(Expr.judge(T.when, { state: { n: 1 } }, opts))).toBe(true)
+      expect(() => Expr.residualize(T.when, {}, trusted)).toThrow(refused)
+      const why = {
+        _tag: 'Evaluation',
+        refusal: { reason: 'unsupported', at: 'options.foreign' },
+      }
+      expect(Transition.step(T, { n: 1 }, {}, undefined, opts)).toMatchObject({ failure: { why } })
+      const evaluated = Expr.evalResult(T.when, { state: { n: 1 }, input: {}, supplied: {} }, opts)
+      expect(Result.isFailure(evaluated) && evaluated.failure.detail).toContain(refused)
     }
-    const mmRes = Expr.evalResult(
-      T.when,
-      { state: { n: 1 }, input: {}, supplied: {} },
-      badMismatchOpts,
-    )
-    expect(Result.isFailure(mmRes) && mmRes.failure.reason).toBe('unsupported')
-    expect(mismatchGets).toBe(0)
+    expect(entryGets).toBe(0)
   })
 })
 
@@ -651,12 +621,14 @@ describe('M2: shared readForeignOption refuses non-object foreign across migrati
     transform: ({ from }) => Migration.carry(from, V2, {}),
   })
 
-  it('Migration.run and Migration.can refuse null or primitive options.foreign as Supplied', () => {
+  it('Migration.run and Migration.can refuse null or primitive options.foreign by name', () => {
     for (const bad of [null, 42, 'bad']) {
       const opts = { foreign: bad as unknown as Expr.ReaderOptions['foreign'] }
       expect(Migration.can(mig, { n: 1 }, opts)).toBe(false)
       const ran = Migration.run(mig, { n: 1 }, opts)
-      expect(ran).toMatchObject({ failure: { why: { _tag: 'Supplied' } } })
+      expect(ran).toMatchObject({
+        failure: { why: { _tag: 'Evaluation', refusal: { at: 'options.foreign' } } },
+      })
     }
   })
 
@@ -744,7 +716,7 @@ describe('M3: null or non-object partial root returns Unknown, while nullable st
   })
 })
 
-describe('Confirming review H1: foreign table & entry snapshotted once per decision', () => {
+describe('Confirming review H1: a table answers the same however often it is read', () => {
   const flagOp = Operation.define({
     id: 'test.canConfirm.h1.flag',
     version: 1,
@@ -759,99 +731,33 @@ describe('Confirming review H1: foreign table & entry snapshotted once per decis
     when: ({ state }) => flagOp(state.n),
     apply: () => [],
   })
-  const M = Machine.make({
-    state: State,
-    transitions: {
-      T1: T,
-      T2: Transition.make({
-        state: State,
-        input: Schema.Struct({}),
-        when: ({ state }) => Bool.not(flagOp(state.n)),
-        apply: () => [],
-      }),
-    },
+  const table = Operation.implementations(
+    'can-confirm-h1',
+    Operation.implement(flagOp, () => false),
+  )
+
+  it('is frozen with its entries', () => {
+    expect(Object.isFrozen(table)).toBe(true)
+    expect(Object.isFrozen(table['test.canConfirm.h1.flag@1'])).toBe(true)
   })
 
-  const makeFlippingForeign = () => {
-    let reads = 0
-    const first = { run: () => false }
-    const second = { run: () => true }
-    const proxy = new Proxy({ 'test.canConfirm.h1.flag@1': first } as Record<string, unknown>, {
-      getOwnPropertyDescriptor(target, prop) {
-        if (prop === 'test.canConfirm.h1.flag@1') {
-          reads++
-          return {
-            value: reads === 1 ? first : second,
-            writable: true,
-            enumerable: true,
-            configurable: true,
-          }
-        }
-        return Reflect.getOwnPropertyDescriptor(target, prop)
-      },
-    })
-    return {
-      foreign: proxy as unknown as NonNullable<Expr.ReaderOptions['foreign']>,
-      reads: () => reads,
+  it('is refused as a Proxy over a table, none of whose traps runs', () => {
+    let traps = 0
+    const trap = (): never => {
+      traps += 1
+      throw new Error('no trap may run')
     }
-  }
-
-  it('Transition.can agrees with Expr.evalResult on a flipping Proxy foreign table (reads once)', () => {
-    const fCan = makeFlippingForeign()
-    const fEval = makeFlippingForeign()
-    const fRes = makeFlippingForeign()
-    const fAff = makeFlippingForeign()
-
-    const vCan = Transition.can(T, { state: { n: 1 } }, { foreign: fCan.foreign })
-    const rEval = Expr.evalResult(
-      T.when,
-      { state: { n: 1 }, input: {}, supplied: {} },
-      { foreign: fEval.foreign },
-    )
-    const rRes = Expr.residualize(T.when, { state: { n: 1 } }, { foreign: fRes.foreign })
-    const aff = Machine.affordances(M, { n: 1 }, { foreign: fAff.foreign })
-
-    expect(fCan.reads()).toBe(1)
-    expect(fEval.reads()).toBe(1)
-    expect(fRes.reads()).toBe(1)
-    expect(fAff.reads()).toBe(1)
-    expect(Verdict.isFalse(vCan)).toBe(true)
-    expect(rEval).toEqual(Result.succeed(false))
-    expect(rRes.node).toEqual({ _tag: 'Lit', value: false })
-    expect(aff).toEqual({ available: ['T2'], disabled: ['T1'], pending: [] })
-  })
-
-  it('Machine.intent snapshots foreign entries once across repeated .can() calls', () => {
-    const f = makeFlippingForeign()
-    const itnt = Machine.intent(M.transitions.T1, { foreign: f.foreign })
-    expect(f.reads()).toBe(1)
-    expect(Verdict.isFalse(itnt.can({ state: { n: 1 } }))).toBe(true)
-    expect(Verdict.isFalse(itnt.can({ state: { n: 1 } }))).toBe(true)
-    expect(f.reads()).toBe(1)
-  })
-
-  it('snapshots entry.run once by descriptor, never triggers Proxy get trap, and preserves receiver', () => {
-    let getTraps = 0
-    let receiver: unknown
-    const rawEntry = {
-      run(this: unknown) {
-        receiver = this
-        return true
-      },
-    }
-    const proxyEntry = new Proxy(rawEntry, {
-      get() {
-        getTraps++
-        throw new Error('entry get trap must not run')
-      },
+    const foreign = new Proxy(table, {
+      get: trap,
+      getOwnPropertyDescriptor: trap,
+      ownKeys: trap,
+      getPrototypeOf: trap,
     })
-    const foreign = {
-      'test.canConfirm.h1.flag@1': proxyEntry,
-    } as unknown as NonNullable<Expr.ReaderOptions['foreign']>
-
-    expect(Verdict.isTrue(Transition.can(T, { state: { n: 1 } }, { foreign }))).toBe(true)
-    expect(receiver).toBe(proxyEntry)
-    expect(getTraps).toBe(0)
+    expect(Verdict.isUnknown(Transition.can(T, { state: { n: 1 } }, { foreign }))).toBe(true)
+    expect(
+      Expr.evalResult(T.when, { state: { n: 1 }, input: {}, supplied: {} }, { foreign }),
+    ).toMatchObject({ failure: { reason: 'unsupported', at: 'options.foreign' } })
+    expect(traps).toBe(0)
   })
 })
 
@@ -973,7 +879,7 @@ describe('Confirming review H2: Opaque execution consumes shared read-once trave
   })
 })
 
-describe('Confirming review M1: rewritePolicy snapshot, class rejection, mismatch safety & receiver', () => {
+describe('Confirming review M1: an heir or a Proxy of a made policy or table is not made', () => {
   const add0 = Operation.define({
     id: 'test.canConfirm.m1.add0',
     version: 1,
@@ -993,111 +899,27 @@ describe('Confirming review M1: rewritePolicy snapshot, class rejection, mismatc
     when: ({ state }) => Eq.is(add0(state.n, 0), state.n),
     apply: () => [],
   })
+  const forgeries = <A extends object>(made: A): ReadonlyArray<A> => [
+    Object.create(made),
+    new Proxy(made, {}),
+    { ...made },
+  ]
 
-  it('snapshots rewritePolicy members once and never hits a Proxy get trap', () => {
-    let getTraps = 0
-    const proxyPolicy = new Proxy(Expr.RewritePolicy.trusted, {
-      get() {
-        getTraps++
-        throw new Error('policy get trap must not run')
-      },
-    })
-    expect(
-      Verdict.isTrue(Transition.can(T, {}, { foreign: impl, rewritePolicy: proxyPolicy })),
-    ).toBe(true)
-    expect(getTraps).toBe(0)
-  })
-
-  it('rejects class instances as rewritePolicy, foreign table, and foreign entry', () => {
-    class ClassPolicy {
-      applies = Expr.RewritePolicy.trusted.applies
-      rewrite = Expr.RewritePolicy.trusted.rewrite
-      callCannotRefuse = Expr.RewritePolicy.trusted.callCannotRefuse
+  it('refuses each at the option it was given as', () => {
+    const says = (options: Expr.ReaderOptions) => {
+      const verdict = Transition.can(T, { state: { n: 1 } }, options)
+      return Verdict.isUnknown(verdict) ? verdict.obligation : verdict
     }
-    const vPolicy = Transition.can(
-      T,
-      {},
-      {
-        foreign: impl,
-        rewritePolicy: new ClassPolicy() as unknown as Expr.RewritePolicy.ForeignRewritePolicy,
-      },
-    )
-    expect(Verdict.isUnknown(vPolicy)).toBe(true)
-    expect(Verdict.isUnknown(vPolicy) && vPolicy.obligation).toEqual(
-      Option.some({ kind: 'unsupported', detail: 'options.rewritePolicy' }),
-    )
-
-    class ClassForeign {
-      'test.canConfirm.m1.add0@1' = { run: ([a, b]: ReadonlyArray<number>) => a! + b! }
+    for (const rewritePolicy of forgeries(Expr.RewritePolicy.trusted)) {
+      expect(says({ foreign: impl, rewritePolicy })).toEqual(
+        Option.some({ kind: 'unsupported', detail: 'options.rewritePolicy' }),
+      )
     }
-    const vForeign = Transition.can(
-      T,
-      { state: { n: 1 } },
-      { foreign: new ClassForeign() as unknown as NonNullable<Expr.ReaderOptions['foreign']> },
-    )
-    expect(Verdict.isUnknown(vForeign)).toBe(true)
-    expect(Verdict.isUnknown(vForeign) && vForeign.obligation).toEqual(
-      Option.some({ kind: 'unsupported', detail: 'options.foreign' }),
-    )
-
-    class ClassEntry {
-      run = ([a, b]: ReadonlyArray<number>) => a! + b!
+    for (const foreign of forgeries(impl)) {
+      expect(says({ foreign })).toEqual(
+        Option.some({ kind: 'unsupported', detail: 'options.foreign' }),
+      )
     }
-    const classEntryTable = {
-      'test.canConfirm.m1.add0@1': new ClassEntry(),
-    } as unknown as NonNullable<Expr.ReaderOptions['foreign']>
-    expect(
-      Verdict.isUnknown(Transition.can(T, { state: { n: 1 } }, { foreign: classEntryTable })),
-    ).toBe(true)
-  })
-
-  it('catches throwing mismatch as failed, preserves mismatch receiver, and refuses non-Option mismatch', () => {
-    let mismatchReceiverOk = false
-    const sum = ([a, b]: ReadonlyArray<unknown>) => (a as number) + (b as number)
-    const okEntry = {
-      marker: 'mm-receiver',
-      run: sum,
-      mismatch(this: { readonly marker?: string }) {
-        mismatchReceiverOk = this?.marker === 'mm-receiver'
-        return Option.none<string>()
-      },
-    }
-    expect(
-      Verdict.isTrue(
-        Transition.can(
-          T,
-          { state: { n: 3 } },
-          { foreign: { 'test.canConfirm.m1.add0@1': okEntry } },
-        ),
-      ),
-    ).toBe(true)
-    expect(mismatchReceiverOk).toBe(true)
-
-    const throwingMismatch = {
-      run: sum,
-      mismatch: () => {
-        throw new Error('mismatch exploded')
-      },
-    }
-    const vThrow = Transition.can(
-      T,
-      { state: { n: 3 } },
-      { foreign: { 'test.canConfirm.m1.add0@1': throwingMismatch } },
-    )
-    expect(Verdict.isFalse(vThrow)).toBe(true)
-    expect(refusalOf(vThrow)).toMatchObject({ reason: 'failed' })
-
-    const badReturnMismatch = {
-      run: sum,
-      mismatch: () => 'not-an-option' as unknown as Option.Option<string>,
-    }
-    const vBad = Transition.can(
-      T,
-      { state: { n: 3 } },
-      { foreign: { 'test.canConfirm.m1.add0@1': badReturnMismatch } },
-    )
-    expect(Verdict.isFalse(vBad)).toBe(true)
-    expect(refusalOf(vBad)).toMatchObject({ reason: 'unsupported' })
   })
 })
 

@@ -3,6 +3,7 @@
  * apart from `check.ts` (whose every export is public) so the prover can read
  * which facts of the state or result Schema it could not show.
  */
+import type { AskedOptions } from '../optionReads.js'
 import { Data, Option, Result, Schema, type SchemaAST } from 'effect'
 import { membersOf } from '../absenceShape.js'
 import { absenceOf, checkKindOfId } from '../build.js'
@@ -139,7 +140,7 @@ export const stepState = <S extends Schema.Top, I, Emit, Sup>(
     writes: ReadonlyArray<Write>,
     preInvariants: ReadonlyArray<Node.Node>,
   ) => ReadonlyArray<Node.Node>,
-  reader?: Expr.ReaderOptions,
+  asked?: AskedOptions,
 ) => {
   const fields = new Map<string, FieldInfo>()
   collectFields(stateSchema.ast, ['state'], fields)
@@ -204,7 +205,7 @@ export const stepState = <S extends Schema.Top, I, Emit, Sup>(
     [...hypotheses, ...perWriteParents.flat(), ...postGoals, ...writes.map(write => write.value)],
     fields,
     undefined,
-    reader,
+    asked,
     writtenValues,
   )
   for (const hypothesis of hypotheses) state.assume(hypothesis)
@@ -568,11 +569,11 @@ export const resultFit = (
  * reads): to the checker such a call is a term it knows nothing of, so a
  * bound the guard puts through it does not reach the goal.
  */
-const unreadCalls = (guard: Node.Node, options: Expr.ReaderOptions | undefined) => [
+const unreadCalls = (guard: Node.Node, asked: AskedOptions | undefined) => [
   ...new Set(
     foreignCallsIn(guard)
       .filter(
-        op => !Expr.RewritePolicy.applies(options?.rewritePolicy, op, 'monotone', options?.foreign),
+        op => !Expr.RewritePolicy.applies(asked?.rewritePolicy, op, 'monotone', asked?.foreign),
       )
       .map(Node.foreignName),
   ),
@@ -587,10 +588,10 @@ const unreadCalls = (guard: Node.Node, options: Expr.ReaderOptions | undefined) 
 const namingUnreadGuardCalls = (
   verdict: Verdict.Verdict<never>,
   guard: Node.Node,
-  options: Expr.ReaderOptions | undefined,
+  asked: AskedOptions | undefined,
 ): Verdict.Verdict<never> => {
   if (!Verdict.isUnknown(verdict)) return verdict
-  const names = unreadCalls(guard, options)
+  const names = unreadCalls(guard, asked)
   if (names.length === 0) return verdict
   const listed = names.map(name => `"${name}"`).join(', ')
   return Verdict.Unknown(
@@ -614,7 +615,8 @@ const namingUnreadGuardCalls = (
 export const checkTransitionGaps = <S extends Schema.Top, I, Emit, Sup>(
   stateSchema: S,
   transition: Transition<S['Type'], I, Emit, Sup>,
-  options?: Expr.ReaderOptions & { readonly assume?: ReadonlyArray<Node.Node> },
+  assume: ReadonlyArray<Node.Node> = [],
+  asked?: AskedOptions,
 ): {
   readonly verdict: Verdict.Verdict<never>
   readonly state: AbstractState
@@ -625,12 +627,12 @@ export const checkTransitionGaps = <S extends Schema.Top, I, Emit, Sup>(
   const { state, fields, writes, perWriteParents, postGoals, reachable } = stepState(
     stateSchema,
     transition,
-    options?.assume ?? [],
+    assume,
     (writes, preInvariants) =>
       preInvariants
         .filter(inv => !Node.$is('Opaque')(inv))
         .map(inv => afterWritesRead(inv, writes)),
-    options,
+    asked,
   )
   const refused: Array<Node.Node> = []
   const breakingBranches: Array<AbstractState> = []
@@ -640,7 +642,7 @@ export const checkTransitionGaps = <S extends Schema.Top, I, Emit, Sup>(
       verdict:
         gap !== undefined && Verdict.isUnknown(verdict)
           ? gap
-          : namingUnreadGuardCalls(verdict, transition.when.node, options),
+          : namingUnreadGuardCalls(verdict, transition.when.node, asked),
       state,
       gaps: state.gaps,
       refused,

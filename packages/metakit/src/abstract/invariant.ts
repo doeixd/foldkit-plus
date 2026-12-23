@@ -1,6 +1,7 @@
 import type { Schema } from 'effect'
 import type * as Expr from '../expr.js'
 import type * as Node from '../node.js'
+import type { AskedOptions } from '../optionReads.js'
 import type * as Verdict from '../verdict.js'
 import { fieldsOf } from './fields.js'
 import { normalize } from './normalize.js'
@@ -18,12 +19,12 @@ export const invariantUnder = <S extends Schema.Top>(
   schema: S,
   goal: Expr.Expr<S['Type'], boolean | null>,
   assume: ReadonlyArray<Node.Node>,
-  options?: Expr.ReaderOptions,
+  asked?: AskedOptions,
 ): Verdict.Verdict<Witness> => {
   const fields = fieldsOf([[[], schema]])
   const hypotheses = [...rulesUnder(schema, []), ...assume].map(normalize)
   const target = normalize(goal.node)
-  const state = new AbstractState([...hypotheses, target], fields, undefined, options)
+  const state = new AbstractState([...hypotheses, target], fields, undefined, asked)
   for (const hypothesis of hypotheses) state.assume(hypothesis)
   if (!state.propagate()) return provedVacuously('zone')
   return replayFalse(unlessDropped(state, state.entails(target)), () =>

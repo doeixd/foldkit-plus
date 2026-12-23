@@ -8,6 +8,7 @@
  * exclusion.
  */
 import { Data, Effect, Match, Option, Result, Schema } from 'effect'
+import type { Authentic } from './made.js'
 import { covers } from './abstract/readers.js'
 import { heldOption } from './heldOption.js'
 import * as History from './history.js'
@@ -111,7 +112,7 @@ const deriveClaim = <M extends History.AnyMachine>(
   input: unknown,
   supplied: Readonly<Record<string, unknown>>,
   invariants: ReadonlyArray<History.StatePredicate<M>>,
-  foreignImpls: ForeignImplementations | undefined,
+  foreignImpls: Authentic<ForeignImplementations> | undefined,
 ): Option.Option<History.WitnessClaim<M>> => {
   const readerOpts = foreignImpls === undefined ? undefined : { foreign: foreignImpls }
   const res = runStep(

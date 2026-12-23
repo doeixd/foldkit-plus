@@ -7,6 +7,7 @@
  * verify via `History.verify` and `History.adopt`.
  */
 import { Effect, Match, Option, Result, Schema, SchemaAST } from 'effect'
+import { givenForeign } from './historyForeign.js'
 import { isEffectRedacted } from './effectValue.js'
 import { optionInner } from './absenceShape.js'
 import { covers } from './abstract/readers.js'
@@ -297,11 +298,7 @@ export const shrink = <M extends History.AnyMachine, H extends ShrinkableHistory
 
     // Phase 3: Optional start advancement (only when preserveStart is false).
     if (!preserveStart && bestCommands.length > minEntries && !exhausted) {
-      const foreignSvc = yield* Effect.serviceOption(History.Foreign)
-      const foreignImpls = Option.match(foreignSvc, {
-        onNone: () => undefined,
-        onSome: s => s.implementations,
-      })
+      const { implementations: foreignImpls } = yield* givenForeign
       const readerOpts = foreignImpls === undefined ? undefined : { foreign: foreignImpls }
       const states: Array<History.StateOf<M>> = [bestStart]
       let curState = bestStart

@@ -34,7 +34,9 @@ const ViaIncrementToo = via('w2.viaIncrementToo', increment)
 it('refuses two derived operations defined with different implementations of one key', () => {
   expect(() =>
     Operation.implementations('both', ViaIncrement.implementation, ViaDouble.implementation),
-  ).toThrow(/two implementations of "w2\.inner@1"; pass the one to use/)
+  ).toThrow(
+    /two implementations of "w2\.inner@1" by the tables it is made from; pass the one to use/,
+  )
 })
 
 it('takes the implementation the list names over the ones brought along', () => {

@@ -23,9 +23,9 @@ export default [
     edits: [
       {
         file: '../src/sql.ts',
-        find: '): ReadinessTarget => {\n  const total = totalUnder(options?.rewritePolicy, options?.implementations)\n',
+        find: "): ReadinessTarget => {\n  const total = totalUnder(readerOptions(options, 'implementations'))\n",
         replace:
-          '): ReadinessTarget => {\n  const total = totalUnder(undefined, options?.implementations)\n',
+          "): ReadinessTarget => {\n  const total = totalUnder({ ...readerOptions(options, 'implementations'), rewritePolicy: undefined })\n",
       },
     ],
     tests: [test],

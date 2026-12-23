@@ -7,6 +7,7 @@
  * enforce the full `toSchema` fit screen (non-nullability, `kindRule`,
  * `literalRules`, and `Expr.rulesOfExact(rebuilt(toSchema))`) atomically.
  */
+import { type AskedOptions } from './optionReads.js'
 import { Option, Result, type Schema } from 'effect'
 import * as Expr from './expr.js'
 import type { Migration } from './migrationTypes.js'
@@ -38,6 +39,7 @@ import { holdsSymbol, joined, q, Sql, sqlBool, sqlIsTrue, unsupportedError } fro
 import { foldRefusalIn } from './sqlRelatedRows.js'
 import { quoteIdentFor } from './sqlRender.js'
 import {
+  askClaims,
   claimUnder,
   exactCheck,
   lowerCheckPartial,
@@ -84,24 +86,23 @@ interface SnapshottedMigrationOptions<D extends SqlDialect> {
   readonly foreign: ForeignLowerings | undefined
   readonly front: Front
   readonly includeFromChecks: boolean
-  readonly rewritePolicy: SqlMigrationOptions<D>['rewritePolicy']
-  readonly implementations: SqlMigrationOptions<D>['implementations']
+  readonly asked: AskedOptions<'implementations'>
   readonly supplied: unknown
 }
 
 const snapshotMigrationOptions = <D extends SqlDialect>(
   options: SqlMigrationOptions<D> | undefined,
-): SnapshottedMigrationOptions<D> => ({
-  // cast: default dialect is `'postgres'` when absent, matching the public type parameter default.
-  dialect: (options?.dialect ?? 'postgres') as D,
-  column: options?.column ?? defaultColumn,
-  foreign: options?.foreign,
-  front: options?.front ?? defaultFront,
-  includeFromChecks: options?.includeFromChecks !== false,
-  rewritePolicy: options?.rewritePolicy,
-  implementations: options?.implementations,
-  supplied: suppliedOf(options),
-})
+): Result.Result<SnapshottedMigrationOptions<D>, LowerUnsupportedError> =>
+  Result.map(askClaims(options), asked => ({
+    // cast: default dialect is `'postgres'` when absent, matching the public type parameter default.
+    dialect: (options?.dialect ?? 'postgres') as D,
+    column: options?.column ?? defaultColumn,
+    foreign: options?.foreign,
+    front: options?.front ?? defaultFront,
+    includeFromChecks: options?.includeFromChecks !== false,
+    asked,
+    supplied: suppliedOf(options),
+  }))
 
 const prepareMigration = <From, To, Supplied, D extends SqlDialect>(
   migration: Migration<From, To, Supplied>,
@@ -169,8 +170,8 @@ const prepareMigration = <From, To, Supplied, D extends SqlDialect>(
   const front = specializingFront(
     {
       partial: { supplied: suppliedValue },
-      foreign: options.implementations,
-      rewritePolicy: options.rewritePolicy,
+      foreign: options.asked.implementations,
+      rewritePolicy: options.asked.rewritePolicy,
     },
     baseFront,
   )
@@ -195,8 +196,8 @@ const prepareMigration = <From, To, Supplied, D extends SqlDialect>(
     return Result.fail(unsupportedError(`${context}: ${extraCheck.failure}`))
   }
 
-  const total = totalUnder(options.rewritePolicy, options.implementations)
-  const claim = claimUnder(options.rewritePolicy, options.implementations)
+  const total = totalUnder(options.asked)
+  const claim = claimUnder(options.asked)
   const lowerOpts = { dialect, rowPrefix: fromRow, total, claim }
 
   const whenSqlRes = lowerPredicate(preparedWhen, lowerOpts, `${context} guard`)
@@ -306,7 +307,9 @@ export const migrationPreflightPartial = <From, To, Supplied, D extends SqlDiale
   migration: Migration<From, To, Supplied>,
   ...[options]: SuppliedOptionsArgs<Supplied, SqlMigrationOptions<D>>
 ): Result.Result<PartialCheck<SqlFragment<D>>, LowerUnsupportedError> => {
-  const snap = snapshotMigrationOptions(options)
+  const snapped = snapshotMigrationOptions(options)
+  if (Result.isFailure(snapped)) return Result.fail(snapped.failure)
+  const snap = snapped.success
   const dialect = snap.dialect
   const quotedTable = quoteIdentFor(table, dialect, 'table name')
   if (Result.isFailure(quotedTable)) return Result.fail(quotedTable.failure)
@@ -383,7 +386,9 @@ export const migrationUpdate = <From, To, Supplied, D extends SqlDialect = 'post
   migration: Migration<From, To, Supplied>,
   ...[options]: SuppliedOptionsArgs<Supplied, SqlMigrationOptions<D>>
 ): Result.Result<SqlFragment<D>, LowerUnsupportedError> => {
-  const snap = snapshotMigrationOptions(options)
+  const snapped = snapshotMigrationOptions(options)
+  if (Result.isFailure(snapped)) return Result.fail(snapped.failure)
+  const snap = snapped.success
   const dialect = snap.dialect
   const quotedTable = quoteIdentFor(table, dialect, 'table name')
   if (Result.isFailure(quotedTable)) return Result.fail(quotedTable.failure)
@@ -431,7 +436,9 @@ export const migrationSelect = <From, To, Supplied, D extends SqlDialect = 'post
   migration: Migration<From, To, Supplied>,
   ...[options]: SuppliedOptionsArgs<Supplied, SqlMigrationOptions<D>>
 ): Result.Result<SqlFragment<D>, LowerUnsupportedError> => {
-  const snap = snapshotMigrationOptions(options)
+  const snapped = snapshotMigrationOptions(options)
+  if (Result.isFailure(snapped)) return Result.fail(snapped.failure)
+  const snap = snapped.success
   const dialect = snap.dialect
   const quotedTable = quoteIdentFor(fromTable, dialect, 'table name')
   if (Result.isFailure(quotedTable)) return Result.fail(quotedTable.failure)

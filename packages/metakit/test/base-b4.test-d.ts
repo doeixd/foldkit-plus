@@ -3,6 +3,7 @@ import type { Expression } from '@doeixd/metakit'
 import { Node, Num, Path, Transition } from '@doeixd/metakit'
 // @ts-expect-error the interval and zone checker moved to `@doeixd/metakit/abstract`
 import type { Abstract as RootAbstract } from '@doeixd/metakit'
+import * as Operation from '@doeixd/metakit/operation'
 import { Abstract, Interval, ZERO, Zone } from '@doeixd/metakit/abstract'
 import {
   applyForeign,
@@ -31,7 +32,7 @@ const read: unknown = normalizeRead(-0)
 void read
 const shown: string = formatValue(1n)
 void shown
-const answer: unknown = applyForeign(foreignOp, [1], {})
+const answer: unknown = applyForeign(foreignOp, [1], Operation.implementations('none'))
 void answer
 
 // @ts-expect-error a match arm is chosen for a Match node, not a path

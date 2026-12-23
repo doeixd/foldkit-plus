@@ -3,6 +3,7 @@
  * resolution, and phase coverage tracking for bounded BFS exploration.
  */
 import { Data, Option, Redacted, Schema } from 'effect'
+import type { Authentic } from './made.js'
 import { isEffectRedacted } from './effectValue.js'
 import { heldOption } from './heldOption.js'
 import type * as History from './history.js'
@@ -315,7 +316,7 @@ const buildChildCoverage = <Tag extends string>(
 
 export const createPhaseTracker = <M extends History.AnyMachine>(
   machine: M,
-  foreignImpls: ForeignImplementations | undefined,
+  foreignImpls: Authentic<ForeignImplementations> | undefined,
 ): Option.Option<PhaseTracker<M>> => {
   const pathOpt = phasePathOf(machine)
   let table: PhaseTable<History.StateOf<M>, PhaseNameOf<History.TransitionsOf<M>>, History.TagOf<M>>

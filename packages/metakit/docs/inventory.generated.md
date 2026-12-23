@@ -371,18 +371,22 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `ARRAY_INDEX` | const | boundary: reader |
 | `AbsenceForms` | interface | derived abstraction: absence read off a Schema |
 | `AbsenceInfo` | interface | derived abstraction: absence read off a Schema |
+| `AskedOptions` | type | boundary: the options of a reader, once they were read and none was refused |
+| `Authentic` | type | boundary: the type of a part MetaKit made; nothing published makes one |
 | `CheckKind` | type | derived abstraction: checks read off a Schema |
 | `CheckMeaning` | const, type | derived abstraction: checks read off a Schema |
+| `CheckedReaderOptions` | type | boundary: the options of a reader, asked |
 | `ClaimResult` | const, type | boundary: evidence |
 | `ClaimSamples` | interface | boundary: evidence |
 | `DiscriminantKey` | type | derived abstraction: tagged variants read off a Schema |
 | `DiscriminatedUnion` | interface | derived abstraction: tagged variants read off a Schema |
+| `EMPTY_FOREIGN` | const | boundary: the table of a reader given no implementations |
 | `EnvOfEach` | type | formation rule: apply |
 | `EnvOfInput` | type | formation rule: apply |
 | `ExprInput` | type | formation rule: apply |
 | `Facts` | namespace re-export | derived abstraction: facts read off a term |
 | `ForeignImplementation` | interface | boundary: a custom operation's implementation |
-| `ForeignImplementations` | type | boundary: a custom operation's implementation |
+| `ForeignImplementations` | interface | boundary: a custom operation's implementation |
 | `ForeignRewritePolicy` | interface | boundary: laws a reader may rewrite by |
 | `HeldForm` | const, type | boundary: reader |
 | `KNOWN_CHECK_IDS` | const | derived abstraction: checks read off a Schema |
@@ -403,6 +407,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `canonicalDistinctKey` | const | boundary: reader |
 | `caseProblem` | const | formation rule: the judgement |
 | `checkKindOfId` | const | derived abstraction: checks read off a Schema |
+| `checkReaderOptions` | const | boundary: the options of a reader |
 | `compareCanonical` | const | boundary: reader |
 | `coreArity` | const | formation rule: apply |
 | `coreOps` | const | formation rule: apply |
@@ -681,7 +686,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `FactSources` | type |
 | `ForeignClaimKind` | type |
 | `ForeignImplementation` | interface |
-| `ForeignImplementations` | type |
+| `ForeignImplementations` | interface |
 | `ForeignRewriteEvidence` | type |
 | `ForeignRewritePolicy` | interface |
 | `LeftAlone` | interface |
@@ -1816,17 +1821,19 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `ClaimSide` | type |
 | `CoreOpId` | type |
 | `Evaluate` | type |
+| `EvaluateTerm` | type |
 | `Fold` | interface |
 | `ForeignClaims` | interface |
 | `ForeignDefinition` | interface |
 | `ForeignImplementation` | interface |
-| `ForeignImplementations` | type |
+| `ForeignImplementations` | interface |
 | `ForeignOp` | interface |
 | `ForeignOperation` | interface |
 | `ForeignSchemaCheck` | interface |
 | `HeldRead` | type |
 | `If` | const, interface |
 | `Lit` | const, interface |
+| `MadeHere` | type |
 | `Match` | const, interface |
 | `MonotoneDirection` | type |
 | `Node` | type |
@@ -1836,6 +1843,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `OpId` | type |
 | `Opaque` | const, type |
 | `OpaqueGives` | type |
+| `OpaqueParts` | type |
 | `Path` | const |
 | `PathNode` | interface |
 | `PathRoot` | interface |
@@ -1954,7 +1962,6 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `EnvOfAll` | type |
 | `GenericOperation` | type |
 | `GenericSignature` | interface |
-| `IMPLEMENTATIONS_META` | const |
 | `IdOf` | type |
 | `Implementable` | type |
 | `Implementation` | interface |
@@ -1983,7 +1990,9 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `implement` | const |
 | `implementations` | const |
 | `implementationsMeta` | const |
+| `override` | const |
 | `parts` | const |
+| `restrict` | const |
 | `validate` | const |
 
 ## `@doeixd/metakit/operation/sql`

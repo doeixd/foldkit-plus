@@ -2,6 +2,7 @@
  * Internal `Change` plan and `Kept` pipeline maintenance helpers for `VisibleModel`.
  */
 import { Effect, Match, Option } from 'effect'
+import type { Authentic } from './made.js'
 import * as Change from './change.js'
 import type { Plan, Plans } from './changeShape.js'
 import type { AnyMachine, StateOf } from './historyTypes.js'
@@ -157,7 +158,7 @@ export const evalDerivedAll = <S, Specs extends Readonly<Record<string, DerivedS
   specs: Specs,
   state: S,
   keptStates: KeptMap,
-  foreign?: ForeignImplementations,
+  foreign?: Authentic<ForeignImplementations>,
 ): DerivedValues<Specs> => {
   const out: Record<string, unknown> = {}
   for (const k of Object.keys(specs)) {

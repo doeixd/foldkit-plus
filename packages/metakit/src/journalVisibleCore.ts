@@ -3,6 +3,7 @@
  * ordered queue of pending commands, folded with zero emitted records and
  * maintained incrementally via `Change` plans and `Kept` pipelines.
  */
+import { readerOptions } from './optionReads.js'
 import { Data, Option, Result } from 'effect'
 import * as Change from './change.js'
 import type { Plan, Plans } from './changeShape.js'
@@ -28,6 +29,7 @@ import {
 } from './journalVisibleKept.js'
 import type { PipelineState } from './keptPipeline.js'
 import { isClientArm } from './machineTypes.js'
+import type { Authentic } from './made.js'
 import { evalNode, type ForeignImplementations } from './ops/eval.js'
 import { stepObserved } from './transitionObserve.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
@@ -120,7 +122,7 @@ const stepOne = <M extends AnyMachine>(
   mode: HistoryMode,
   state: StateOf<M>,
   intent: PendingIntent<M>,
-  foreign?: ForeignImplementations,
+  foreign?: Authentic<ForeignImplementations>,
 ): StepOutcome<StateOf<M>> => {
   const { arm: tag, input, supplied } = intent.command
   if (!Object.hasOwn(machine.transitions, tag)) {
@@ -160,7 +162,7 @@ const advanceDerived = <M extends AnyMachine, Specs extends SpecsOf<M>>(
   writes: ReadonlyArray<ObservedWrite>,
   prevDerived: DerivedValues<Specs>,
   prevKept: KeptMap,
-  foreign?: ForeignImplementations,
+  foreign?: Authentic<ForeignImplementations>,
 ) => {
   const keys = Object.keys(int.specs)
   if (keys.length === 0) return { derived: prevDerived, kept: prevKept }
@@ -235,7 +237,7 @@ const foldIntents = <M extends AnyMachine, Specs extends SpecsOf<M>>(
   baseRevision: number,
   intents: ReadonlyArray<PendingIntent<M>>,
   baseInt: Omit<VisibleInternal<M, Specs>, 'currentKept'>,
-  foreign?: ForeignImplementations,
+  foreign?: Authentic<ForeignImplementations>,
 ) => {
   let state = base
   let derived = baseInt.baseDerived
@@ -294,6 +296,7 @@ export const make = <M extends AnyMachine, const Specs extends SpecsOf<M> = Reco
     readonly foreign?: ForeignImplementations
   },
 ): VisibleModel<M, Specs> => {
+  const { foreign } = readerOptions(options)
   const specs = (options?.derived ?? {}) as Specs
   const mode = options?.mode ?? 'host'
   const baseRevision = options?.baseRevision ?? 0
@@ -305,7 +308,7 @@ export const make = <M extends AnyMachine, const Specs extends SpecsOf<M> = Reco
     keptBindings[k] = b
     baseKept[k] = b === undefined ? undefined : initKept(b, base)
   }
-  const baseDerived = evalDerivedAll(specs, base, baseKept, options?.foreign)
+  const baseDerived = evalDerivedAll(specs, base, baseKept, foreign)
   const int: VisibleInternal<M, Specs> = {
     specs,
     plansByArm,
@@ -335,6 +338,7 @@ export const enqueue = <M extends AnyMachine, Specs extends SpecsOf<M>>(
   intent: PendingIntent<M>,
   options?: { readonly foreign?: ForeignImplementations },
 ): Result.Result<VisibleModel<M, Specs>, DuplicateIntentError> => {
+  const { foreign } = readerOptions(options)
   const idIssue = intentIdIssue(intent.id)
   if (idIssue !== undefined) {
     throw new Error(`[metakit/visible] pending intent ${idIssue}`)
@@ -343,7 +347,7 @@ export const enqueue = <M extends AnyMachine, Specs extends SpecsOf<M>>(
     return Result.fail(new DuplicateIntentError({ id: intent.id }))
   }
   const int = readInternal(visible)
-  const res = stepOne(visible.machine, visible.mode, visible.state, intent, options?.foreign)
+  const res = stepOne(visible.machine, visible.mode, visible.state, intent, foreign)
   if (res._tag === 'Refused') {
     return Result.succeed(
       wrap(
@@ -365,7 +369,7 @@ export const enqueue = <M extends AnyMachine, Specs extends SpecsOf<M>>(
     res.writes,
     visible.derived,
     int.currentKept,
-    options?.foreign,
+    foreign,
   )
   return Result.succeed(
     wrap(
@@ -387,6 +391,7 @@ export const drop = <M extends AnyMachine, Specs extends SpecsOf<M>>(
   intentId: string,
   options?: { readonly foreign?: ForeignImplementations },
 ): VisibleModel<M, Specs> => {
+  const { foreign } = readerOptions(options)
   const int = readInternal(visible)
   const remaining = visible.pending.filter(p => p.id !== intentId)
   if (remaining.length === visible.pending.length) {
@@ -399,7 +404,7 @@ export const drop = <M extends AnyMachine, Specs extends SpecsOf<M>>(
     visible.baseRevision,
     remaining,
     int,
-    options?.foreign,
+    foreign,
   )
 }
 
@@ -414,11 +419,11 @@ export const rebase = <M extends AnyMachine, Specs extends SpecsOf<M>>(
     readonly foreign?: ForeignImplementations
   },
 ): VisibleModel<M, Specs> => {
+  const { foreign } = readerOptions(options)
   const int = readInternal(visible)
+  const confirmed = options?.confirmedIds
   const remaining =
-    options?.confirmedIds === undefined
-      ? visible.pending
-      : visible.pending.filter(p => !options.confirmedIds!.has(p.id))
+    confirmed === undefined ? visible.pending : visible.pending.filter(p => !confirmed.has(p.id))
 
   const nextBaseKept = nullDict<PipelineState<any, any> | undefined>()
   const cw = options?.confirmedWrites
@@ -444,7 +449,7 @@ export const rebase = <M extends AnyMachine, Specs extends SpecsOf<M>>(
     nextBaseKept[k] = initKept(b, nextBase)
   }
 
-  const nextBaseDerived = evalDerivedAll(int.specs, nextBase, nextBaseKept, options?.foreign)
+  const nextBaseDerived = evalDerivedAll(int.specs, nextBase, nextBaseKept, foreign)
   return foldIntents(
     visible.machine,
     visible.mode,
@@ -458,6 +463,6 @@ export const rebase = <M extends AnyMachine, Specs extends SpecsOf<M>>(
       baseDerived: nextBaseDerived,
       baseKept: nextBaseKept,
     },
-    options?.foreign,
+    foreign,
   )
 }

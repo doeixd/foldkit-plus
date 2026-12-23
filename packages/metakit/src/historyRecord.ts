@@ -15,6 +15,7 @@ import { copying, isStop } from './stateCopy.js'
 import { copyUnder } from './stateCopyForms.js'
 import { stepObserved } from './transitionObserve.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
+import { stepForeign } from './stepForeign.js'
 import { step as runTransitionStep } from './transitionRun.js'
 import type { Transition } from './transitionShape.js'
 import { admission, Refused, Why, type StepResult } from './transitionStep.js'
@@ -163,6 +164,15 @@ export const record = <M extends AnyMachine>(
     readonly supplied?: unknown
     readonly foreign?: ForeignImplementations
   },
+): Result.Result<RecordStep<M>, UnrecordableError> =>
+  recordUnder(rec, message, options, stepForeign(options))
+
+/** `record`, for a caller that has read `options.foreign` already. */
+export const recordUnder = <M extends AnyMachine>(
+  rec: Recording<M>,
+  message: unknown,
+  options: { readonly supplied?: unknown } | undefined,
+  asked: ReturnType<typeof stepForeign>,
 ): Result.Result<RecordStep<M>, UnrecordableError> => {
   const clientOnly = rec.mode === 'client'
   // cast: `memberName` gives the key the arm has among the machine's own transitions
@@ -236,15 +246,9 @@ export const record = <M extends AnyMachine>(
   const input = inputCopy.value
   const supplied = suppliedCopy.value
 
-  const stepped = stepObserved(
-    transition,
-    rec.state,
-    input,
-    ...([supplied, options] as unknown as Parameters<
-      typeof stepObserved<StateOf<M>, unknown, EmitOfMachine<M>, unknown>
-    > extends [any, any, any, ...infer Rest]
-      ? Rest
-      : never),
+  // The two runs below are given one table.
+  const stepped = Result.flatMap(asked, foreign =>
+    stepObserved(transition, rec.state, input, supplied, { foreign }),
   )
 
   if (Result.isFailure(stepped)) {
@@ -252,7 +256,9 @@ export const record = <M extends AnyMachine>(
     if (why._tag === 'Unobservable') {
       // Values such as `Schema.Redacted` are rejected by `stepObserved`'s plain-JSON wire;
       // step via the reference and record redacted writes using the history marker.
-      const fallback = runTransitionStep(transition, rec.state, input, supplied, options)
+      const fallback = Result.flatMap(asked, foreign =>
+        runTransitionStep(transition, rec.state, input, supplied, { foreign }),
+      )
       if (Result.isSuccess(fallback)) {
         const { state: nextState, emitted } = fallback.success
         let writes: ReadonlyArray<ObservedWrite>

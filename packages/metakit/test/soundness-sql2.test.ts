@@ -403,10 +403,11 @@ describe('H2: mayHoldNul screens SQLite NUL on untyped paths, foreign text ops, 
       aggregate: { sqlite: x => piece`group_concat(${x}, '')` },
     }),
   )
-  const impls: Expr.ForeignImplementations = {
-    'test.makeChar@1': { run: ([n]) => String.fromCharCode(Number(n)) },
-    'test.joinText@1': { run: ([a, b]) => `${String(a)}${String(b)}` },
-  }
+  const impls = Operation.implementations(
+    'soundness-sql2',
+    Operation.implement(MakeChar, n => String.fromCharCode(Number(n))),
+    Operation.implement(JoinText, (a, b) => `${String(a)}${String(b)}`),
+  )
 
   it('screens NUL on untyped paths, foreign text calls, and related reduce returning text on SQLite', async () => {
     lite.exec(`DROP TABLE IF EXISTS "h2_owners"; DROP TABLE IF EXISTS "h2_parts";`)
@@ -543,10 +544,11 @@ describe('H3: mayBeNaN screens Postgres NaN on untyped paths, foreign number ops
       aggregate: { postgres: x => piece`SUM(${x})` },
     }),
   )
-  const impls: Expr.ForeignImplementations = {
-    'test.makeNum@1': { run: ([s]) => Number(s) },
-    'test.sumNum@1': { run: ([a, b]) => Number(a) + Number(b) },
-  }
+  const impls = Operation.implementations(
+    'soundness-sql2',
+    Operation.implement(MakeNum, s => Number(s)),
+    Operation.implement(SumNum, (a, b) => Number(a) + Number(b)),
+  )
 
   it('screens NaN on untyped paths, foreign numeric calls, and related reduce returning number on Postgres', async () => {
     await pg.exec(`DROP TABLE IF EXISTS "h3_owners"; DROP TABLE IF EXISTS "h3_parts";`)
@@ -786,16 +788,14 @@ describe('H5: Rows.reduce preserves aggregate NULL refusals instead of coalescin
       },
     }),
   )
-  const impls: Expr.ForeignImplementations = {
-    'test.safeTotal@1': {
-      run: ([a, b]) => {
-        const s = Number(a) + Number(b)
-        return s > 100
-          ? new Node.Refusal({ reason: 'failed', at: 'test.safeTotal@1', detail: 'exceeds 100' })
-          : s
-      },
-    },
-  }
+  const impls = Operation.implementations(
+    'soundness-sql2',
+    Operation.implement(SafeTotal, (a, b) => {
+      const s = Number(a) + Number(b)
+      if (s > 100) throw new Error('exceeds 100')
+      return s
+    }),
+  )
 
   const Owner = Schema.Struct({ id: Schema.String })
   const Part = Schema.Struct({

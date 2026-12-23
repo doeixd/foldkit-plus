@@ -9,9 +9,10 @@ import { Option } from 'effect'
 import * as Node from './node.js'
 import * as Path from './path.js'
 import * as Verdict from './verdict.js'
+import type { Authentic } from './made.js'
 import type { ForeignImplementations } from './ops/eval.js'
-import { EMPTY_FOREIGN, foreignEntry, snapshotForeign } from './readerOptions.js'
-import { snapshotPolicy } from './readerPolicy.js'
+import { askParts } from './optionReads.js'
+import { EMPTY_FOREIGN, foreignEntry } from './implementationTable.js'
 import { foreignCallsIn, holdsOpaque } from './nodeReads.js'
 import { knownVerdict, Settled } from './ops/judge.js'
 import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
@@ -21,7 +22,7 @@ import { residualizeNode } from './ops/residualize.js'
 /** Why a residual that is not a literal is open: an opaque term, then a foreign call no implementation was given for, then what it reads. */
 const openVerdict = (
   residual: Node.Node,
-  foreign: ForeignImplementations,
+  foreign: Authentic<ForeignImplementations>,
 ): Verdict.Verdict<never> => {
   if (holdsOpaque(residual)) {
     return Verdict.Unknown(
@@ -56,12 +57,12 @@ export const residualSettled = (
   foreign: ForeignImplementations = EMPTY_FOREIGN,
   rewritePolicy?: ForeignRewritePolicy,
 ): Settled => {
-  const snapForeign = snapshotForeign(foreign)
-  const snapPolicy = snapshotPolicy(rewritePolicy)
-  const residual = residualizeNode(node, partialEnv, snapForeign, snapPolicy)
+  const parts = askParts(foreign, rewritePolicy)
+  if (!parts.ok) return Settled.Known({ value: parts.refusal })
+  const residual = residualizeNode(node, partialEnv, parts.foreign, parts.rewritePolicy)
   return Node.$is('Lit')(residual)
     ? Settled.Known({ value: residual.value })
-    : Settled.Open({ reads: readsOfNode(residual), verdict: openVerdict(residual, snapForeign) })
+    : Settled.Open({ reads: readsOfNode(residual), verdict: openVerdict(residual, parts.foreign) })
 }
 
 /** `judgeNode`'s answer, read off the residual. */
@@ -70,10 +71,8 @@ export const residualVerdict = (
   partialEnv: unknown,
   foreign: ForeignImplementations = EMPTY_FOREIGN,
   rewritePolicy?: ForeignRewritePolicy,
-): Verdict.Verdict<Node.Refusal> => {
-  const snapForeign = snapshotForeign(foreign)
-  const snapPolicy = snapshotPolicy(rewritePolicy)
-  const residual = residualizeNode(node, partialEnv, snapForeign, snapPolicy)
-  if (!Node.$is('Lit')(residual)) return openVerdict(residual, snapForeign)
-  return knownVerdict(residual.value)
-}
+): Verdict.Verdict<Node.Refusal> =>
+  Settled.$match(residualSettled(node, partialEnv, foreign, rewritePolicy), {
+    Known: ({ value }) => knownVerdict(value),
+    Open: ({ verdict }) => verdict,
+  })

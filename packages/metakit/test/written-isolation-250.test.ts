@@ -323,7 +323,7 @@ describe('M-2: a throw while the message, the input or the options are read refu
 
   it.each([
     ['get', admitted],
-    ['has', admitted],
+    ['has', unreadable('Supplied')],
     ['ownKeys', admitted],
     ['getOwnPropertyDescriptor', unreadable('Supplied')],
   ] as const)("the host's options whose %s trap throws", (trap, expected) => {
@@ -335,12 +335,36 @@ describe('M-2: a throw while the message, the input or the options are read refu
         log => compiledMachine(start, sent, options(log)),
       ]),
     ).toEqual({ verdict: expected, again: [] })
-    expect(verdictOf(() => Transition.step(SetM, start, { m: 1 }, undefined, options([])))).toEqual(
-      expected,
-    )
+    // The supplied values are an argument of their own here: what these options hold is the table.
+    const table = {
+      why: {
+        _tag: 'Evaluation',
+        refusal: { _tag: 'Refusal', reason: 'unsupported', at: 'options.foreign' },
+      },
+    }
+    expect(
+      verdictOf(() => Transition.step(SetM, start, { m: 1 }, undefined, options([]))),
+    ).toMatchObject(expected === admitted ? admitted : table)
   })
 
-  it('a message that is no object, a tag or input read by a getter, a supplied getter', () => {
+  it('the reference step refuses a table it cannot read, and the compiled one, which takes none, is not given it', () => {
+    const sent = { _tag: 'SetM', input: { m: 1 } } as const
+    const options = new Proxy(
+      {},
+      {
+        has: (held, key) => {
+          if (key === 'foreign') throw new Error('asked for the table')
+          return Reflect.has(held, key)
+        },
+      },
+    )
+    expect(verdictOf(() => Machine.dispatch(machine, start, sent, options))).toMatchObject({
+      why: { _tag: 'Evaluation', refusal: { at: 'options.foreign' } },
+    })
+    expect(verdictOf(() => compiledMachine(start, sent, options))).toEqual(admitted)
+  })
+
+  it('a message that is no object, a tag or input read by a getter, supplied values behind a getter or inherited', () => {
     const tagGetter = Object.defineProperty({ input: { m: 1 } }, '_tag', { get: () => 'SetM' })
     const inputGetter = Object.defineProperty({ _tag: 'SetM' }, 'input', { get: () => ({ m: 1 }) })
     const suppliedGetter = Object.defineProperty({}, 'supplied', { get: () => ({}) })
@@ -350,6 +374,12 @@ describe('M-2: a throw while the message, the input or the options are read refu
       [tagGetter, undefined, { why: { _tag: 'UnknownMessage', tag: '' } }],
       [inputGetter, undefined, { why: { _tag: 'Input' } }],
       [{ _tag: 'SetM', input: { m: 1 } }, suppliedGetter, { why: { _tag: 'Supplied' } }],
+      [
+        { _tag: 'SetM', input: { m: 1 } },
+        Object.create({ supplied: {} }),
+        { why: { _tag: 'Supplied' } },
+      ],
+      [{ _tag: 'SetM', input: { m: 1 } }, { supplied: undefined }, admitted],
     ]
     for (const [message, options, expected] of cases) {
       expect(

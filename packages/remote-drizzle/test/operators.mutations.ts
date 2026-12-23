@@ -116,8 +116,8 @@ export default [
     edits: [
       {
         file: lowering,
-        find: 'readsStored(node) ? {} : foreignOf(',
-        replace: 'false ? {} : foreignOf(',
+        find: 'readsStored(node) ? EMPTY_FOREIGN : foreignOf(',
+        replace: 'false ? EMPTY_FOREIGN : foreignOf(',
       },
     ],
     tests,

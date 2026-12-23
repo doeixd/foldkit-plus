@@ -14,9 +14,12 @@
 import { BigDecimal, DateTime, Duration, HashSet, Option, Redacted, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Expr, Node, Path, Rec, Transition } from '@doeixd/metakit'
-import { applyForeign, evalNode } from '@doeixd/metakit/build'
+import { evalNode } from '@doeixd/metakit/build'
 import * as Keyed from '@doeixd/metakit/keyed'
 import { toLogicalValue, wellFormedText } from '../src/logicalDomain.js'
+import { EMPTY_FOREIGN } from '../src/implementationTable.js'
+import { made } from '../src/made.js'
+import { implementationOf } from '../src/ops/foreignCall.js'
 import { isLogicalValue } from './support/logicalOracle.js'
 
 class CustomBox {
@@ -459,6 +462,14 @@ describe('Schema-free Path, Opaque, and ForeignOp ingress (ops/eval.ts, ops/fore
   })
 
   it('undeclared ForeignOp results pass through logical ingress and declared text results are well-formed', () => {
+    // Recorded by hand: a defined operation always declares its Schemas.
+    const give = (op: Node.ForeignOp, answer: unknown) => {
+      const entry = implementationOf(
+        () => answer,
+        () => Option.none(),
+      )
+      return entry.call(made('op', op), [1], EMPTY_FOREIGN)
+    }
     const undeclaredObj: Node.ForeignOp = {
       _tag: 'Foreign',
       id: 'app.rawObj',
@@ -484,15 +495,11 @@ describe('Schema-free Path, Opaque, and ForeignOp ingress (ops/eval.ts, ops/fore
       claims: {},
     }
 
-    const resObj = applyForeign(undeclaredObj, [1], {
-      'app.rawObj@1': {
-        run: () => ({
-          tags: new Set(['b', 'a']),
-          note: Option.some('hi\uD800'),
-          empty: Option.none(),
-          plain: { _tag: 'Some', value: 3 },
-        }),
-      },
+    const resObj = give(undeclaredObj, {
+      tags: new Set(['b', 'a']),
+      note: Option.some('hi\uD800'),
+      empty: Option.none(),
+      plain: { _tag: 'Some', value: 3 },
     })
     expect(resObj).toEqual({
       tags: ['a', 'b'],
@@ -501,22 +508,10 @@ describe('Schema-free Path, Opaque, and ForeignOp ingress (ops/eval.ts, ops/fore
       plain: { _tag: 'Some', value: 3 },
     })
 
-    expect(
-      applyForeign(undeclaredNum, [1], {
-        'app.rawNum@1': { run: () => Option.some(-0) },
-      }),
-    ).toBe(0)
-    expect(
-      applyForeign(undeclaredNum, [1], {
-        'app.rawNum@1': { run: () => Option.none() },
-      }),
-    ).toBeNull()
+    expect(give(undeclaredNum, Option.some(-0))).toBe(0)
+    expect(give(undeclaredNum, Option.none())).toBeNull()
 
-    expect(
-      applyForeign(undeclaredText, [1], {
-        'app.rawText@1': { run: () => 'x\uD800y' },
-      }),
-    ).toBe('x\uFFFDy')
+    expect(give(undeclaredText, 'x\uD800y')).toBe('x\uFFFDy')
 
     // Non-logical values returned by undeclared foreign ops are refused as unsupported.
     for (const bad of [
@@ -525,11 +520,11 @@ describe('Schema-free Path, Opaque, and ForeignOp ingress (ops/eval.ts, ops/fore
       hiddenPropRecord(),
       { '\uD800': 1, '\uFFFD': 2 },
     ]) {
-      expect(
-        applyForeign(undeclaredObj, [1], {
-          'app.rawObj@1': { run: () => bad },
-        }),
-      ).toMatchObject({ _tag: 'Refusal', reason: 'unsupported', at: 'app.rawObj' })
+      expect(give(undeclaredObj, bad)).toMatchObject({
+        _tag: 'Refusal',
+        reason: 'unsupported',
+        at: 'app.rawObj',
+      })
     }
 
     // Declared ForeignOp returning text with lone surrogate is normalized to well-formed text.
@@ -542,10 +537,6 @@ describe('Schema-free Path, Opaque, and ForeignOp ingress (ops/eval.ts, ops/fore
       result: Schema.String,
       claims: {},
     }
-    expect(
-      applyForeign(declaredText, [1], {
-        'app.declText@1': { run: () => '\uDC00' },
-      }),
-    ).toBe('\uFFFD')
+    expect(give(declaredText, '\uDC00')).toBe('\uFFFD')
   })
 })

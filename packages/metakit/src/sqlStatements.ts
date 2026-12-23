@@ -3,6 +3,7 @@
  * one condition, a predicate as a `WHERE`, and a transition for one input as
  * the columns it sets and its guard.
  */
+import { type AskedOptions, checkReaderOptions } from './optionReads.js'
 import { atNode, sourced } from './sqlSource.js'
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import { leftOut } from './absenceWrite.js'
@@ -606,25 +607,33 @@ export interface ClaimOptions {
   readonly implementations?: ForeignImplementations
 }
 
+/** The policy and implementations of `options`, read once; a refusal where MetaKit did not make one of them. */
+export const askClaims = (
+  options: ClaimOptions | undefined,
+): Result.Result<AskedOptions<'implementations'>, LowerUnsupportedError> => {
+  const asked = checkReaderOptions(options, 'implementations')
+  return asked.ok ? Result.succeed(asked) : Result.fail(unsupportedError(asked.refusal.message))
+}
+
 /**
- * Which custom operations' `total` claim `policy` lets SQL read, for the
- * `implementations` a `verified` policy's evidence was issued for: the gate
+ * Which custom operations' `total` claim the policy lets SQL read, for the
+ * implementations a `verified` policy's evidence was issued for: the gate
  * every reader of a claim passes (`RewritePolicy.applies`), so with no policy
  * no claim is read.
  */
 export const totalUnder =
-  (policy: ForeignRewritePolicy | undefined, implementations: ForeignImplementations | undefined) =>
+  ({ rewritePolicy, implementations }: AskedOptions<'implementations'>) =>
   (op: Node.ForeignOp): boolean =>
-    RewritePolicy.applies(policy, op, 'total', implementations)
+    RewritePolicy.applies(rewritePolicy, op, 'total', implementations)
 
 /**
- * Which custom operations' declared claims `policy` lets SQL read, for the
- * `implementations` a `verified` policy's evidence was issued for.
+ * Which custom operations' declared claims the policy lets SQL read, for the
+ * implementations a `verified` policy's evidence was issued for.
  */
 export const claimUnder =
-  (policy: ForeignRewritePolicy | undefined, implementations: ForeignImplementations | undefined) =>
+  ({ rewritePolicy, implementations }: AskedOptions<'implementations'>) =>
   (op: Node.ForeignOp, kind: RewritePolicy.ForeignClaimKind): boolean =>
-    RewritePolicy.applies(policy, op, kind, implementations)
+    RewritePolicy.applies(rewritePolicy, op, kind, implementations)
 
 /** The rows an update writes: those its guard holds of and whose step does not refuse. */
 export const updateGuard = (
@@ -662,7 +671,7 @@ export const lowerUpdate = <State, Input, Emit, Supplied, InputServices>(
   dialect: SqlDialect,
   total?: (op: Node.ForeignOp) => boolean,
   front: Front = defaultFront,
-  claim?: ClaimOptions,
+  claim?: AskedOptions<'implementations'>,
 ): Result.Result<LoweredUpdate, LowerUnsupportedError | Refused> =>
   Result.flatMap(stepAdmits(transition, input, supplied), admitted => {
     if (holdsSymbol(admitted.input)) {
@@ -689,9 +698,7 @@ export const lowerUpdate = <State, Input, Emit, Supplied, InputServices>(
         dialect,
         rowPrefix: stateRow,
         ...(total === undefined ? {} : { total }),
-        ...(claim === undefined
-          ? {}
-          : { claim: claimUnder(claim.rewritePolicy, claim.implementations) }),
+        ...(claim === undefined ? {} : { claim: claimUnder(claim) }),
       },
     )
   })

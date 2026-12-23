@@ -8,6 +8,7 @@
  */
 import { Cause, Effect, Exit, Option, Redacted, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
+import { EMPTY_FOREIGN } from '../src/implementationTable.js'
 import { runner as referenceRunner } from '../src/historyRunner.js'
 import * as Journal from '../src/journal.js'
 import * as Machine from '../src/machine.js'
@@ -153,7 +154,12 @@ const CASES: Record<Functions, Run | string> = {
         handle(give, 'one'),
         Counter,
         give('message', { _tag: 'Add', input: { by: 1 } }),
-        give('options', { expectedRevision: 2, supplied: {}, foreign: {}, foreignIdentities: {} }),
+        give('options', {
+          expectedRevision: 2,
+          supplied: {},
+          foreign: EMPTY_FOREIGN,
+          foreignIdentities: {},
+        }),
       ),
     ),
   appendRaw: give =>
@@ -163,7 +169,12 @@ const CASES: Record<Functions, Run | string> = {
         handle(give, 'one'),
         Counter,
         give('message', { _tag: 'Add', input: { by: 'no' } }),
-        give('options', { expectedRevision: 2, supplied: {}, foreign: {}, foreignIdentities: {} }),
+        give('options', {
+          expectedRevision: 2,
+          supplied: {},
+          foreign: EMPTY_FOREIGN,
+          foreignIdentities: {},
+        }),
       ),
     ),
   install: give =>
@@ -213,7 +224,7 @@ const CASES: Record<Functions, Run | string> = {
         same,
         give('options', {
           expectedRevision: 2,
-          foreign: {},
+          foreign: EMPTY_FOREIGN,
           foreignIdentities: {},
           inFlight: [
             { _tag: 'Sent' as const, arm: 'Add' as const, input: { by: 1 }, supplied: {} },
@@ -230,7 +241,7 @@ const CASES: Record<Functions, Run | string> = {
       return yield* Journal.replayAcross(
         give('log', { ...log, segments: [...log.segments] }),
         give('migrations', [same, same]),
-        give('options', { supplied: [undefined, undefined], foreign: {} }),
+        give('options', { supplied: [undefined, undefined], foreign: EMPTY_FOREIGN }),
       )
     }),
   verify: give =>

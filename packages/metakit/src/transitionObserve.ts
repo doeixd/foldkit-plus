@@ -38,6 +38,7 @@ import {
   reviveAgainst,
 } from './transitionObserveSchema.js'
 import { readsTargetOf } from './transitionPatch.js'
+import { stepForeign } from './stepForeign.js'
 import { Way, wayOf } from './transitionWay.js'
 import { checkData, WholeFailure } from './wholeCheck.js'
 
@@ -207,34 +208,44 @@ export const stepObserved = <State, Input, Emit, Supplied>(
   let unobservable: Option.Option<ReadonlyArray<Segment>> = Option.none()
   // A write's key is read against the state before the step, as every right-hand side is.
   const env = { state, input, supplied: args[0] ?? {} }
-  const valueOf = (node: Node.Node): unknown => evalNode(node, env, args[1]?.foreign)
-  const stepped = evaluateStep(transition, state, input, args, (write, before, after) => {
-    const { target } = write
-    const afterSlot = Path.get(Path.make<unknown, unknown>(target), after)
-    if (Option.isNone(afterSlot)) {
-      writes.push({ kind: 'delete', path: target })
-      return
-    }
-    const latest = afterSlot.value
-    if (Option.isSome(plan) && Option.isNone(unobservable)) {
-      const at = plan.value === undefined ? undefined : planAt(plan.value, after, target)
-      unobservable = Option.map(outsideWire(latest, at), inner => [
-        ...storedPlace(after, target),
-        ...inner,
-      ])
-    }
-    const beforeRaw = stored(target, before)
-    const prior = Path.readable(beforeRaw)
-    const next = Path.readable(latest)
-    const observed =
-      isHeldList(prior) && isHeldList(next) && rewritesTarget(target, write.value.node)
-        ? prior.structured?.observe(target, write.value.node, prior, next, valueOf)
-        : undefined
-    for (const change of observed ??
-      observeWrite(target, wayOf(write), prior, next, latest, valueOf)) {
-      writes.push(normalizeChange(change))
-    }
-  })
+  const foreign = stepForeign(args[1])
+  if (Result.isFailure(foreign)) return Result.fail(foreign.failure)
+  const valueOf = (node: Node.Node): unknown => evalNode(node, env, foreign.success)
+  const given = { foreign: foreign.success }
+  // cast: the caller's own arguments, with its options as they were asked
+  const stepped = evaluateStep(
+    transition,
+    state,
+    input,
+    [args[0], given] as SuppliedArgs<Supplied>,
+    (write, before, after) => {
+      const { target } = write
+      const afterSlot = Path.get(Path.make<unknown, unknown>(target), after)
+      if (Option.isNone(afterSlot)) {
+        writes.push({ kind: 'delete', path: target })
+        return
+      }
+      const latest = afterSlot.value
+      if (Option.isSome(plan) && Option.isNone(unobservable)) {
+        const at = plan.value === undefined ? undefined : planAt(plan.value, after, target)
+        unobservable = Option.map(outsideWire(latest, at), inner => [
+          ...storedPlace(after, target),
+          ...inner,
+        ])
+      }
+      const beforeRaw = stored(target, before)
+      const prior = Path.readable(beforeRaw)
+      const next = Path.readable(latest)
+      const observed =
+        isHeldList(prior) && isHeldList(next) && rewritesTarget(target, write.value.node)
+          ? prior.structured?.observe(target, write.value.node, prior, next, valueOf)
+          : undefined
+      for (const change of observed ??
+        observeWrite(target, wayOf(write), prior, next, latest, valueOf)) {
+        writes.push(normalizeChange(change))
+      }
+    },
+  )
   return Result.flatMap(stepped, result =>
     Option.match(unobservable, {
       onNone: () => Result.succeed({ ...result, writes }),

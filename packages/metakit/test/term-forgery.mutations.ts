@@ -40,8 +40,8 @@ export default [
     edits: [
       {
         file: '../src/exprRead.ts',
-        find: '  isExpr(expr)\n',
-        replace: '  Math.random() < 1\n',
+        find: '  if (!isExpr(expr)) return notMadeTerm()\n',
+        replace: '',
       },
     ],
     tests,

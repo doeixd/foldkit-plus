@@ -19,14 +19,14 @@ import * as Node from '../node.js'
 import { kernelFold } from '../foldMade.js'
 import { readable } from '../path.js'
 import { putField } from '../putField.js'
-import { EMPTY_FOREIGN } from '../readerOptions.js'
 import { isHeldList, type HeldList } from '../pathStore.js'
 import { elementAstOfList, nodeListAst } from '../nodeListAst.js'
 import { fieldBefore } from '../placeBefore.js'
 import { beforeWrite, givesStored, holdWrite } from '../writeHoldRun.js'
 import { patchPlanOf } from '../writeHoldsOf.js'
+import type { Authentic } from '../made.js'
 import type { ForeignImplementations } from './eval.js'
-import { applyForeign } from './foreignCall.js'
+import { applyForeign, EMPTY_FOREIGN, foreignEntry } from '../implementationTable.js'
 import { partialRows } from './partialRows.js'
 import {
   ambiguous,
@@ -58,7 +58,7 @@ const probe = (
   list: HeldList,
   env: unknown,
   run: Node.Evaluate,
-  foreign: ForeignImplementations,
+  foreign: Authentic<ForeignImplementations>,
   combine: Combine,
   fromPinned: FromPinned,
 ): Option.Option<unknown> => {
@@ -347,7 +347,7 @@ export const reduceFold: Node.Fold = /* @__PURE__ */ fold(
         detail: 'reduce has no operation or identity',
       })
     }
-    if (!Object.hasOwn(foreign, Node.foreignName(op))) return Node.unsupported(op)
+    if (foreignEntry(foreign, Node.foreignName(op)) === undefined) return Node.unsupported(op)
     let acc: unknown = op.claims.identity.value
     return (
       eachPassing(rows, elements, answers, index => {

@@ -9,7 +9,7 @@
  *
  * 1. A raw read of `options.foreign`, `options.rewritePolicy` or `options.facts`
  *    (property access or destructuring) anywhere outside the shared option
- *    readers (`ops/foreignCall.ts`, `readerOptions.ts`, `readerPolicy.ts`) and
+ *    reader (`optionReads.ts`) and
  *    bindings already typed or initialized from those readers.
  * 2. A public function (reachable from `package.json` `exports`) reading the
  *    same field of a caller's option object (`options`, `opts`, or `*Options*`)
@@ -50,11 +50,7 @@ const read = (path: string, dir = packageDir): string =>
 const readSource = (file: string): string => read(file, srcDir)
 
 /** Shared option readers whose own reads of caller options are the one ingress home. */
-const SHARED_READERS: ReadonlySet<string> = new Set([
-  'ops/foreignCall.ts',
-  'readerOptions.ts',
-  'readerPolicy.ts',
-])
+const SHARED_READERS: ReadonlySet<string> = new Set(['optionReads.ts'])
 
 const RAW_OPTION_FIELDS: ReadonlySet<string> = new Set(['foreign', 'rewritePolicy', 'facts'])
 const RAW_OPTION_NAMES: ReadonlySet<string> = new Set([
@@ -65,9 +61,9 @@ const RAW_OPTION_NAMES: ReadonlySet<string> = new Set([
   'claim',
 ])
 const SNAPSHOTTED_TYPE =
-  /\b(CheckedReaderOptions|Snapshotted\w*|safeReaderOptions|checkReaderOptions|Resolved)\b/
+  /\b(AskedOptions|readerOptions|CheckedReaderOptions|Snapshotted\w*|safeReaderOptions|checkReaderOptions|Resolved)\b/
 const SNAPSHOTTED_CALL =
-  /\b(checkReaderOptions|safeReaderOptions|readForeignOption|readRewritePolicyOption|ownDataOption|snapshotForeign|snapshotPolicy|snapshotMigrationOptions|snapshotReaderOptions)\b/
+  /\b(checkReaderOptions|safeReaderOptions|readForeignOption|readRewritePolicyOption|ownDataOption|snapshotForeign|snapshotPolicy|snapshotMigrationOptions|readerOptions)\b/
 
 const ITER_METHODS: ReadonlySet<string> = new Set([
   'map',
@@ -123,19 +119,7 @@ const RAW_OPTION_READS: ReadonlyArray<CensusRow> = [
     file: 'abstract/rowOf.ts',
     fn: 'abstractOf',
     detail: 'foreign, rewritePolicy',
-    why: 'reads reader.foreign and reader.rewritePolicy twice from AbstractState; state was built from raw ReaderOptions in abstract/state.ts',
-  },
-  {
-    file: 'abstract/state.ts',
-    fn: 'constructor',
-    detail: 'foreign, rewritePolicy',
-    why: 'copies reader.foreign and reader.rewritePolicy directly without readForeignOption / readRewritePolicyOption',
-  },
-  {
-    file: 'abstract/stepCheck.ts',
-    fn: 'unreadCalls',
-    detail: 'foreign, rewritePolicy',
-    why: 'reads options?.rewritePolicy and options?.foreign raw inside a .filter() loop over foreign calls (Rule 35 debt)',
+    why: 'reads the table and the policy an AbstractState holds, which were asked when it was made',
   },
   {
     file: 'change.ts',
@@ -158,98 +142,20 @@ const RAW_OPTION_READS: ReadonlyArray<CensusRow> = [
   {
     file: 'drizzle.ts',
     fn: 'toUpdate',
-    detail: 'foreign, rewritePolicy',
-    why: 'destructures foreign (ForeignLowerings) and rewritePolicy raw from options ?? {}',
+    detail: 'foreign',
+    why: 'reads options.foreign, which here is how each call is written (ForeignLowerings), not a table',
   },
   {
     file: 'drizzle.ts',
     fn: 'toWhere',
-    detail: 'foreign, rewritePolicy',
-    why: 'destructures foreign (ForeignLowerings) and rewritePolicy raw from options ?? {}',
+    detail: 'foreign',
+    why: 'reads options.foreign, which here is how each call is written (ForeignLowerings), not a table',
   },
   {
     file: 'footprintApart.ts',
     fn: 'apartFor',
     detail: 'facts',
     why: 'reads options?.facts raw inside a nested write x read loop (Rule 35 debt)',
-  },
-  {
-    file: 'interpreterBackend.ts',
-    fn: 'makeMemoryBackend',
-    detail: 'foreign, rewritePolicy',
-    why: 'reads options?.foreign and options?.rewritePolicy raw when constructing a memory backend',
-  },
-  {
-    file: 'journalVisibleCore.ts',
-    fn: 'drop',
-    detail: 'foreign',
-    why: 'reads options?.foreign raw once instead of readForeignOption',
-  },
-  {
-    file: 'journalVisibleCore.ts',
-    fn: 'enqueue',
-    detail: 'foreign',
-    why: 'reads options?.foreign raw twice (for stepOne and evalDerivedAll; Rule 35 debt)',
-  },
-  {
-    file: 'journalVisibleCore.ts',
-    fn: 'make',
-    detail: 'foreign',
-    why: 'reads options?.foreign raw once instead of readForeignOption',
-  },
-  {
-    file: 'journalVisibleCore.ts',
-    fn: 'rebase',
-    detail: 'foreign',
-    why: 'reads options?.foreign raw twice (for base derived and pending replay; Rule 35 debt)',
-  },
-  {
-    file: 'keptClassify.ts',
-    fn: 'classifyOperation',
-    detail: 'rewritePolicy',
-    why: 'reads options?.rewritePolicy raw once instead of readRewritePolicyOption',
-  },
-  {
-    file: 'keptMakeFolds.ts',
-    fn: 'reduce',
-    detail: 'rewritePolicy',
-    why: 'reads options?.rewritePolicy raw once when defining a kept reduce fold',
-  },
-  {
-    file: 'keptMakePipeline.ts',
-    fn: 'fromExpr',
-    detail: 'rewritePolicy',
-    why: 'reads options?.rewritePolicy raw once when lowering an expression to a kept pipeline',
-  },
-  {
-    file: 'ops/reduceProperties.ts',
-    fn: 'reduceProperties',
-    detail: 'foreign, rewritePolicy',
-    why: 'reads options?.rewritePolicy and options?.foreign raw in a helper called per claim',
-  },
-  {
-    file: 'pairs.ts',
-    fn: 'snapshotReaderOptions',
-    detail: 'foreign, rewritePolicy',
-    why: 'reads options.foreign and options.rewritePolicy raw instead of checkReaderOptions / safeReaderOptions',
-  },
-  {
-    file: 'pairs.ts',
-    fn: 'walkPair',
-    detail: 'foreign',
-    why: 'reads options?.foreign raw once instead of readForeignOption',
-  },
-  {
-    file: 'pairsEvidence.ts',
-    fn: 'pairKeys',
-    detail: 'foreign, rewritePolicy',
-    why: 'reads options.foreign and options.rewritePolicy raw once instead of shared readers',
-  },
-  {
-    file: 'passes/specialize.ts',
-    fn: 'under',
-    detail: 'foreign, rewritePolicy',
-    why: 'reads options.foreign and options.rewritePolicy raw in two branch closures of a pass builder',
   },
   {
     file: 'prove.ts',
@@ -314,50 +220,32 @@ const RAW_OPTION_READS: ReadonlyArray<CensusRow> = [
   {
     file: 'sql.ts',
     fn: 'fragment',
-    detail: 'foreign, rewritePolicy',
-    why: 'reads options.foreign (ForeignLowerings) and options.rewritePolicy raw twice each in conditional spreads (Rule 35 debt)',
-  },
-  {
-    file: 'sql.ts',
-    fn: 'readiness',
-    detail: 'rewritePolicy',
-    why: 'reads options?.rewritePolicy raw once instead of readRewritePolicyOption',
+    detail: 'foreign',
+    why: 'reads options.foreign, which here is how each call is written (ForeignLowerings), not a table',
   },
   {
     file: 'sql.ts',
     fn: 'toUpdate',
-    detail: 'foreign, rewritePolicy',
-    why: 'reads options?.foreign (ForeignLowerings) and options?.rewritePolicy raw once',
+    detail: 'foreign',
+    why: 'reads options.foreign, which here is how each call is written (ForeignLowerings), not a table',
   },
   {
     file: 'sqlMigration.ts',
     fn: 'snapshotMigrationOptions',
-    detail: 'foreign, rewritePolicy',
-    why: 'reads options?.foreign (ForeignLowerings) and options?.rewritePolicy raw once into a local snapshot',
-  },
-  {
-    file: 'sqlParameters.ts',
-    fn: 'specializeUnder',
-    detail: 'rewritePolicy',
-    why: 'reads options?.rewritePolicy raw once from internal helper options',
+    detail: 'foreign',
+    why: 'reads options.foreign, which here is how each call is written (ForeignLowerings), not a table',
   },
   {
     file: 'sqlPipeline.ts',
     fn: 'lowerExprPass',
-    detail: 'foreign, rewritePolicy',
-    why: 'reads options?.foreign (ForeignLowerings) once and options?.rewritePolicy raw twice (totalUnder and claimUnder; Rule 35 debt)',
+    detail: 'foreign',
+    why: 'reads options.foreign, which here is how each call is written (ForeignLowerings), not a table',
   },
   {
     file: 'sqlPipeline.ts',
     fn: 'lowerStepPass',
-    detail: 'foreign, rewritePolicy',
-    why: 'reads options?.foreign (ForeignLowerings) and options?.rewritePolicy raw once',
-  },
-  {
-    file: 'sqlStatements.ts',
-    fn: 'lowerUpdate',
-    detail: 'rewritePolicy',
-    why: 'reads claim?.rewritePolicy and claim.rewritePolicy raw twice (specializeUnder and claimUnder; Rule 35 debt)',
+    detail: 'foreign',
+    why: 'reads options.foreign, which here is how each call is written (ForeignLowerings), not a table',
   },
   {
     file: 'sqlStoredCompile.ts',
@@ -388,30 +276,6 @@ const RAW_OPTION_READS: ReadonlyArray<CensusRow> = [
     fn: 'renderer',
     detail: 'foreign',
     why: 'reads options.foreign (ForeignLowerings) raw once',
-  },
-  {
-    file: 'syntax.ts',
-    fn: 'testLanguage',
-    detail: 'foreign',
-    why: 'reads options.foreign raw inside a test-case loop and again in proof check (Rule 35 debt)',
-  },
-  {
-    file: 'transitionCommutesReasons.ts',
-    fn: 'notApplied',
-    detail: 'foreign, rewritePolicy',
-    why: 'reads options.rewritePolicy three times and options.foreign four times raw (Rule 35 debt)',
-  },
-  {
-    file: 'transitionObserve.ts',
-    fn: 'stepObserved',
-    detail: 'foreign',
-    why: 'reads args[1]?.foreign raw inside the per-write valueOf callback (Rule 35 debt)',
-  },
-  {
-    file: 'transitionWrites.ts',
-    fn: 'claimed',
-    detail: 'foreign, rewritePolicy',
-    why: 'reads options?.rewritePolicy and options?.foreign raw inside a claims.every() loop (Rule 35 debt)',
   },
 ]
 
@@ -502,28 +366,10 @@ const DOUBLE_OPTION_READS: ReadonlyArray<CensusRow> = [
     why: 'reads each optional field twice in conditional spreads when building the evidence key input',
   },
   {
-    file: 'journalVisibleCore.ts',
-    fn: 'enqueue',
-    detail: 'foreign',
-    why: 'reads options?.foreign twice (once for stepOne and once for evalDerivedAll; Rule 35 debt)',
-  },
-  {
-    file: 'journalVisibleCore.ts',
-    fn: 'rebase',
-    detail: 'confirmedIds, foreign',
-    why: 'reads options?.confirmedIds twice and options?.foreign twice (Rule 35 debt)',
-  },
-  {
     file: 'keptMake.ts',
     fn: 'sort',
     detail: 'limit',
     why: 'validates options.limit as a non-negative integer then re-reads options.limit when constructing the SortOp (Rule 35 debt)',
-  },
-  {
-    file: 'keptMakeFolds.ts',
-    fn: 'reduce',
-    detail: 'where',
-    why: 'reads options?.where twice (undefined check then termFromBuilder)',
   },
   {
     file: 'mutantExpr.ts',
@@ -612,8 +458,8 @@ const DOUBLE_OPTION_READS: ReadonlyArray<CensusRow> = [
   {
     file: 'syntax.ts',
     fn: 'testLanguage',
-    detail: 'dialects, foreign, lowerings',
-    why: 'reads options.foreign, options.dialects, and options.lowerings inside loops over test cases (Rule 35 debt)',
+    detail: 'dialects, lowerings',
+    why: 'reads options.dialects and options.lowerings inside loops over test cases (Rule 35 debt)',
   },
   {
     file: 'toolingVerify.ts',
@@ -1383,6 +1229,13 @@ describe('read-once hostile-JS boundary census (Rule 35)', () => {
 
   test('no public function walks a caller state, input, supplied, partial or rows twice without one snapshot beyond the table', () => {
     expect(found.doubleWalks).toEqual(listed(DOUBLE_CALLER_WALKS))
+  })
+
+  test('reads each file its tables name', () => {
+    const read = trackedFiles('src')
+    const named = [RAW_OPTION_READS, DOUBLE_OPTION_READS, DOUBLE_CALLER_WALKS].flat()
+    for (const file of ['index.ts', 'optionReads.ts', ...named.map(row => row.file)])
+      expect(read, file).toContain(file)
   })
 
   test('every table row names its file, function, detail, and why', () => {

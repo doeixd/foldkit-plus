@@ -6,7 +6,7 @@ import { foreignRunBy } from '../nodeReads.js'
 import { evalNode, evaluateWith } from '../ops/eval.js'
 import { textChecksOf } from '../ops/textChecks.js'
 import * as Path from '../path.js'
-import { EMPTY_FOREIGN } from '../readerOptions.js'
+import { EMPTY_FOREIGN, foreignEntry } from '../implementationTable.js'
 import { setListOf } from '../pathSchema.js'
 import { isPlainObject } from '../plain.js'
 import { rebuiltType } from '../schemaRebuild.js'
@@ -263,7 +263,7 @@ const admits = (check: Option.Option<WholeCheck>, value: unknown): boolean =>
 const unheld = (node: Node.Node, foreign: AbstractState['foreign']): ReadonlySet<string> =>
   new Set(
     foreignRunBy(node)
-      .filter(op => !Object.hasOwn(foreign, Node.foreignName(op)))
+      .filter(op => foreignEntry(foreign, Node.foreignName(op)) === undefined)
       .map(op => op.id),
   )
 

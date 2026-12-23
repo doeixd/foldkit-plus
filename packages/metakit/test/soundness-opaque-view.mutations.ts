@@ -13,8 +13,6 @@ const one = (name: string, file: string, find: string, replace: string) => ({
 })
 
 const view = 'callerView.ts'
-const options = 'readerOptions.ts'
-const policy = 'readerPolicy.ts'
 
 export default [
   one(
@@ -92,46 +90,17 @@ export default [
     'a step takes the answer of an Opaque as it is given',
     'ops/eval.ts',
     `        : toLogicalValue(
-            node.run(env, foreign, (body, at, taken) => evalAs(taken, body, at, foreign, reads)),
+            // A term gives no stored state, so what it runs is asked for terms only.
+            node.run(env, foreign, (body, at) => evalRead(body, at, foreign, reads)),
             'opaque',
           )`,
-    '        : valueOf(node.run(env, foreign, (body, at, taken) => evalAs(taken, body, at, foreign, reads)))',
-  ),
-  one(
-    'rewrite: a call is cut down to its operand',
-    policy,
-    '  if (call.s === 1) {\n    if (lit.s !== 1)',
-    '  if (call.s === 9) {\n    if (lit.s !== 1)',
-  ),
-  one(
-    'rewrite: an operator loses the fields it is not rebuilt with',
-    policy,
-    "    if (find(ownKeys(obj), key => typeof key !== 'string' || !hasOwn(opKeys, key)) !== undefined)\n      return\n",
-    '',
-  ),
-  one(
-    'rejection: a variant without its field passes',
-    policy,
-    "    return a == null ? REJECTED : freeze({ _tag: 'WrongOperation', attested: a })",
-    "    return freeze({ _tag: 'WrongOperation', attested: a ?? [] })",
-  ),
-  one(
-    'rejection: a claim no operation declares passes',
-    policy,
-    "    const a = optSub(value, 'attested', v => readArr(v, isClaim))",
-    "    const a = optSub(value, 'attested', v => readArr<ForeignClaimKind>(v, () => 'total'))",
+    '        : valueOf(node.run(env, foreign, (body, at) => evalRead(body, at, foreign, reads)))',
   ),
   one(
     "rejection: the pair reader asks the caller's own policy",
     'ops/rewritePolicy.ts',
-    '  snapshotPolicy(policy)?.diagnose?.(op, claim, foreign) ?? ClaimRejection.PolicyRejected()',
-    "  Reflect.get(policy, 'diagnose')(op, claim, foreign) ?? ClaimRejection.PolicyRejected()",
-  ),
-  one(
-    'an Option is read by its prototype though its tag says otherwise',
-    options,
-    '  if (tag.s > 1 || (tag.s === 1 && tag.v !== (p === noneProto ? noneSample._tag : someSample._tag)))\n    return BAD_OPT\n',
-    '',
+    'held.diagnose?.(op',
+    "Reflect.get(policy, 'diagnose')?.(op",
   ),
   one(
     'foreign: a result is read outside the boundary of its call',

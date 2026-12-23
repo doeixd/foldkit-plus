@@ -3,12 +3,14 @@
  * extraction (`fromExpr`), the top of every Kept spec and its `parts`.
  * Imports no reader.
  */
+import { readerOptions } from './optionReads.js'
 import { Match, Option } from 'effect'
 import type { Schema, SchemaAST } from 'effect'
 import type * as Expr from './expr.js'
 import type { CollectionOp, CollectionOpTop, FilterOp, JoinOp, JoinOpTop } from './keptMake.js'
 import {
   isIntegerNode,
+  madeReduce,
   type FoldOver,
   type FoldSpec,
   type FoldSpecTop,
@@ -22,10 +24,11 @@ import {
   type KeptVariance,
   type OutOf,
 } from './keptVariance.js'
+import { EMPTY_FOREIGN } from './implementationTable.js'
 import type { Keyed } from './keyedList.js'
 import * as Node from './node.js'
+import { freeze } from './platform.js'
 import { nodeOf } from './term.js'
-import { EMPTY_FOREIGN } from './readerOptions.js'
 import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
 
 /**
@@ -192,6 +195,7 @@ export const fromExpr = <Env, Out>(
   readonly sourcePath: ReadonlyArray<string>
   readonly pipeline: KeptPipeline<unknown, Out>
 } => {
+  const given = readerOptions(options, 'implementations')
   const filters: Array<FilterOp<unknown>> = []
   const current: Node.Node = nodeOf(expr)
 
@@ -257,10 +261,16 @@ export const fromExpr = <Env, Out>(
 
   const { sourcePath, source } = unwindSource(current.over.list)
   const whereTerm = Option.isSome(current.where)
-    ? ({ node: current.where.value, binder: current.binder } as RowTerm<unknown, boolean | null>)
+    ? (freeze({ node: current.where.value, binder: current.binder }) as RowTerm<
+        unknown,
+        boolean | null
+      >)
     : undefined
   const valueTerm = Option.isSome(current.value)
-    ? ({ node: current.value.value, binder: current.binder } as RowTerm<unknown, number | null>)
+    ? (freeze({ node: current.value.value, binder: current.binder }) as RowTerm<
+        unknown,
+        number | null
+      >)
     : undefined
 
   let fold: FoldSpec<unknown, unknown>
@@ -340,15 +350,13 @@ export const fromExpr = <Env, Out>(
       if (current.op === undefined || valueTerm === undefined) {
         throw new Error('[metakit] Kept.fromExpr: reduce needs an operation and value')
       }
-      fold = {
-        [KeptTypeId]: keptRecord,
-        _tag: 'Reduce',
+      fold = madeReduce({
         op: current.op,
         value: valueTerm as RowTerm<unknown, unknown>,
         ...(whereTerm === undefined ? {} : { where: whereTerm }),
-        implementations: options?.implementations ?? EMPTY_FOREIGN,
-        rewritePolicy: options?.rewritePolicy,
-      }
+        implementations: given.implementations ?? EMPTY_FOREIGN,
+        rewritePolicy: given.rewritePolicy,
+      })
       break
     }
     default:

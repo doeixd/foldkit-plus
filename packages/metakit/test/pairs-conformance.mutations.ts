@@ -234,7 +234,7 @@ export default [
     edits: [
       {
         file: writes,
-        find: 'RewritePolicy.applies(options?.rewritePolicy, op, claim, options?.foreign))',
+        find: 'RewritePolicy.applies(options.rewritePolicy, op, claim, options.foreign))',
         replace: 'true)',
       },
     ],
@@ -245,8 +245,8 @@ export default [
     edits: [
       {
         file: commutes,
-        find: "        !claimed(write.way.op, ['idempotent', 'associative'], options)",
-        replace: "        !claimed(write.way.op, ['associative'], options)",
+        find: "!claimed(write.way.op, ['idempotent', 'associative'], asked)",
+        replace: "!claimed(write.way.op, ['associative'], asked)",
       },
     ],
     tests,

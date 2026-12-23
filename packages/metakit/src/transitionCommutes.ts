@@ -37,6 +37,7 @@
 import { Option, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './build.js'
 import * as Node from './node.js'
+import { checkReaderOptions } from './optionReads.js'
 import type { ReaderOptions } from './expr.js'
 import { cannotRefuse } from './ops/kind.js'
 import { readsOfNode } from './ops/reads.js'
@@ -83,6 +84,8 @@ export const commutes = <State, InputA, EmitA, SuppliedA, InputB, EmitB, Supplie
   b: Transition<State, InputB, EmitB, SuppliedB>,
   options?: ReaderOptions,
 ): Verdict.Verdict<never> => {
+  const asked = checkReaderOptions(options)
+  if (!asked.ok) return walk(asked.refusal.detail)
   // cast: the readers take the erased AnyTransition; State, Input and Supplied are invariant in a Transition (schemas and env), so no overlap is found
   const [x, y] = [a as unknown as AnyTransition, b as unknown as AnyTransition]
   for (const transition of [x, y]) {
@@ -108,10 +111,10 @@ export const commutes = <State, InputA, EmitA, SuppliedA, InputB, EmitB, Supplie
         whole &&
         wa.target.length === wb.target.length &&
         condition !== undefined &&
-        holds(condition, x, wa, y, wb, options)
+        holds(condition, x, wa, y, wb, asked)
       if (whole && !decided) {
         return walk(
-          `a ${tagA} and a ${tagB} of "${Path.format(wa.target)}" do not decide: ${whyNotDecided(condition, wa, wb, options)}`,
+          `a ${tagA} and a ${tagB} of "${Path.format(wa.target)}" do not decide: ${whyNotDecided(condition, wa, wb, asked)}`,
         )
       }
       // Two sets of one literal to one place leave one state whichever runs, so each check
@@ -390,6 +393,8 @@ export const idempotent = <State, Input, Emit, Supplied>(
   transition: Transition<State, Input, Emit, Supplied>,
   options?: ReaderOptions,
 ): Verdict.Verdict<never> => {
+  const asked = checkReaderOptions(options)
+  if (!asked.ok) return walk(asked.refusal.detail)
   // cast: same erasure as in commutes above
   const x = transition as unknown as AnyTransition
   if (readingNodes(x).some(node => Option.isNone(readsOfNode(node)) || opaqueIn(node))) {
@@ -408,10 +413,10 @@ export const idempotent = <State, Input, Emit, Supplied>(
     if (condition === 'idempotent-operation') {
       if (
         !Way.$is('combine')(write.way) ||
-        !claimed(write.way.op, ['idempotent', 'associative'], options)
+        !claimed(write.way.op, ['idempotent', 'associative'], asked)
       ) {
         const detail = Way.$is('combine')(write.way)
-          ? whyCombineNotClaimed([write.way.op], ['idempotent', 'associative'], options)
+          ? whyCombineNotClaimed([write.way.op], ['idempotent', 'associative'], asked)
           : undefined
         return walk(
           `a combine of "${Path.format(write.target)}" with "${Way.$is('combine')(write.way) ? Node.foreignName(write.way.op) : 'unknown'}" twice is not once${detail !== undefined ? `: ${detail}` : ''}`,

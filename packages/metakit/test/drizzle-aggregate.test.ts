@@ -42,9 +42,10 @@ const foreign = lowerings(
     aggregate: { sqlite: x => piece`(2 * SUM(${x}) - SUM(${x}))` },
   }),
 )
-const memory: Expr.ForeignImplementations = {
-  'app.total@1': { run: ([a, b]) => Number(a) + Number(b) },
-}
+const memory = Operation.implementations(
+  'drizzle-aggregate',
+  Operation.implement(Total, (a, b) => Number(a) + Number(b)),
+)
 
 const dotted = shapes.delimiterKey.keys[0]
 const controls: ReadonlyArray<string> = shapes.controlText.values
@@ -244,19 +245,14 @@ it('preserves aggregate refusals (H5) and screens NaN on Postgres (H3) across Dr
       },
     }),
   )
-  const boundedMemory: Expr.ForeignImplementations = {
-    'app.boundedSum@1': {
-      run: ([a, b]) => {
-        const s = Number(a) + Number(b)
-        if (!Number.isFinite(s)) {
-          return new Node.Refusal({ reason: 'non-finite', at: 'app.boundedSum@1', detail: 'nan' })
-        }
-        return s > 20
-          ? new Node.Refusal({ reason: 'failed', at: 'app.boundedSum@1', detail: 'over 20' })
-          : s
-      },
-    },
-  }
+  const boundedMemory = Operation.implementations(
+    'drizzle-aggregate',
+    Operation.implement(BoundedSum, (a, b) => {
+      const s = Number(a) + Number(b)
+      if (s > 20) throw new Error('over 20')
+      return s
+    }),
+  )
 
   const BPart = Schema.Struct({
     id: Schema.String,

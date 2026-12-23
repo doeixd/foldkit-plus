@@ -7,6 +7,8 @@
 import { Match, Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { applyForeign, CheckMeaning, readCheck, type ForeignImplementations } from '../build.js'
+import { foreignEntry } from '../implementationTable.js'
+import type { Authentic } from '../made.js'
 import * as RewritePolicy from '../ops/rewritePolicy.js'
 import { readForms } from '../pathSchema.js'
 import type { ForeignRewritePolicy } from '../ops/rewritePolicy.js'
@@ -192,7 +194,7 @@ const monotoneForeignTerm = (
 export const abstractOf = (
   op: Node.AnyOp,
   reader: {
-    readonly foreign: ForeignImplementations
+    readonly foreign: Authentic<ForeignImplementations>
     readonly rewritePolicy?: ForeignRewritePolicy | undefined
   },
 ): AbstractOp => {
@@ -201,7 +203,7 @@ export const abstractOf = (
   if (
     op.nulls === 'strict' &&
     op.returns === 'number' &&
-    Object.hasOwn(foreign, Node.foreignName(op)) &&
+    foreignEntry(foreign, Node.foreignName(op)) !== undefined &&
     op.claims?.monotone !== undefined &&
     RewritePolicy.applies(reader.rewritePolicy, op, 'monotone', foreign) &&
     op.checkArgs !== undefined &&

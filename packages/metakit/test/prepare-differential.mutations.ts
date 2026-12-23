@@ -79,7 +79,7 @@ export default [
     edits: [
       {
         file: '../src/interpreterPrepare.ts',
-        find: 'runs.every(name => Object.hasOwn(backend.foreign, name))',
+        find: 'runs.every(name => foreignEntry(table, name) !== undefined)',
         replace: 'runs.every(name => name !== "")',
       },
     ],

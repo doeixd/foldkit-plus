@@ -6,6 +6,8 @@
  * service; without it, an arm calling a foreign operation fails `prepare` with
  * `LowerUnsupportedError`.
  */
+import { askTable, foreignEntry } from './implementationTable.js'
+import { givenForeign } from './historyForeign.js'
 import { Effect, Layer, Match, Option, Result, Schema, SchemaAST } from 'effect'
 import { isEffectRedacted } from './effectValue.js'
 import { heldOption } from './heldOption.js'
@@ -51,7 +53,10 @@ const HOST_PASS = { id: 'host', version: 1 } as const
 export const foreignLayer = (
   implementations: ForeignImplementations,
   identities: Readonly<Record<string, Option.Option<string>>> = {},
-): Layer.Layer<Foreign> => Layer.succeed(Foreign, { implementations, identities })
+): Layer.Layer<Foreign> => {
+  const table = askTable(implementations, 'History.foreignLayer')
+  return Layer.succeed(Foreign, { implementations: table, identities })
+}
 
 const messageRefusal = (why: MessageWhy): Why => {
   switch (why._tag) {
@@ -83,11 +88,7 @@ export const runner: Runner<never> = {
     mode: HistoryMode,
   ): Effect.Effect<Prepared<M, never>, LowerUnsupportedError, never> =>
     Effect.gen(function* () {
-      const foreignService = yield* Effect.serviceOption(Foreign)
-      const foreignImpls: ForeignImplementations | undefined = Option.match(foreignService, {
-        onNone: () => undefined,
-        onSome: svc => svc.implementations,
-      })
+      const { implementations: foreignImpls } = yield* givenForeign
 
       const hashes = new Map<TagOf<M>, Option.Option<Digest<'transition'>>>()
       for (const tag of arms) {
@@ -96,7 +97,7 @@ export const runner: Runner<never> = {
         ) as Transition<unknown, unknown, unknown, unknown> | undefined
         if (arm === undefined) continue
         for (const opName of foreignNamesOf(arm, foreignCallsIn)) {
-          if (foreignImpls === undefined || !Object.hasOwn(foreignImpls, opName)) {
+          if (foreignEntry(foreignImpls, opName) === undefined) {
             return yield* refusal(
               'reference',
               REFERENCE_PASS,

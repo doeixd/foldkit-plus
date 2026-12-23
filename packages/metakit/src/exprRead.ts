@@ -15,8 +15,13 @@ import { runOpaque } from './ops/opaqueView.js'
 import { residualizeNode, specializeNode } from './ops/residualize.js'
 import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
 import type { Expr as ExprType } from './path.js'
-import { EMPTY_FOREIGN, ownDataOption, readForeignOption } from './readerOptions.js'
-import { checkReaderOptions, safeReaderOptions } from './readerPolicy.js'
+import {
+  type AskedOptions,
+  checkReaderOptions,
+  givenOption,
+  orThrow,
+  readForeignOption,
+} from './optionReads.js'
 import { notMadeTerm } from './term.js'
 import * as Verdict from './verdict.js'
 
@@ -36,32 +41,25 @@ export interface ReaderOptions {
   readonly rewritePolicy?: ForeignRewritePolicy | undefined
 }
 
+/** The value of `expr`, or the refusal: of a term or a table this copy did not make, before any of it is read. */
+const read = (
+  expr: ExprType<never, unknown>,
+  env: unknown,
+  options: ReaderOptions | undefined,
+): unknown => {
+  if (!isExpr(expr)) return notMadeTerm()
+  const foreign = readForeignOption(options)
+  return foreign.ok
+    ? evalNode(expr.node, env, foreign.value, reading(), runOpaque)
+    : foreign.refusal
+}
+
 /**
  * Evaluate `expr` against a complete environment `env`: its value, null where
  * an operand was null or absent, or the `Node.Refusal` of an integer past
  * ±(2^53−1), a non-finite number, an ill-typed operand or an unmatched case.
  * A path that reads a number turns `-0` into `0`.
  */
-const safeForeign = (options: ReaderOptions | undefined): ForeignImplementations => {
-  const read = readForeignOption(options)
-  return read.ok && read.value !== undefined ? read.value : EMPTY_FOREIGN
-}
-
-const safeFacts = <Env>(options: PartialOptions<Env> | undefined): FactSources<Env> | undefined => {
-  const read = ownDataOption(options, 'facts')
-  return read.ok ? (read.value as FactSources<Env> | undefined) : undefined
-}
-
-/** The value of `expr`, or the refusal: of a term this copy did not make, before any of it is read. */
-const read = (
-  expr: ExprType<never, unknown>,
-  env: unknown,
-  options: ReaderOptions | undefined,
-): unknown =>
-  isExpr(expr)
-    ? evalNode(expr.node, env, safeForeign(options), reading(), runOpaque)
-    : notMadeTerm()
-
 export const evalResult = <Env, A>(
   expr: ExprType<Env, A>,
   env: Env,
@@ -105,6 +103,21 @@ export type PartialEnv<Env> =
  */
 export interface PartialOptions<Env = unknown> extends ReaderOptions {
   readonly facts?: FactSources<Env> | undefined
+}
+
+/** What a partial reader is given, `facts` read as the other two are. */
+const askPartial = <Env>(
+  options: PartialOptions<Env> | undefined,
+):
+  | (AskedOptions & { readonly facts: FactSources<Env> | undefined })
+  | { readonly ok: false; readonly refusal: Node.Refusal } => {
+  const asked = checkReaderOptions(options)
+  if (!asked.ok) return asked
+  const facts = givenOption(options, 'facts', 'the facts')
+  return facts.ok
+    ? // cast: `facts` is as the options type it
+      { ...asked, facts: facts.value as FactSources<Env> | undefined }
+    : facts
 }
 
 /** Options for `Expr.residualize` with static `facts`, which returns `{ expr, receipt }`. */
@@ -184,8 +197,7 @@ export function residualize<Env, A>(
   partialEnv: NoInfer<PartialEnv<Env>>,
   options?: PartialOptions<NoInfer<Env>>,
 ): ExprType<Env, A> | Specialized<Env, A> {
-  const facts = safeFacts(options)
-  const { foreign, rewritePolicy } = safeReaderOptions(options)
+  const { foreign, rewritePolicy, facts } = orThrow(askPartial(options))
   const given = nodeOf(expr)
   if (facts !== undefined) {
     const { node, receipt } = specializeNode(given, partialEnv, foreign, rewritePolicy, facts)
@@ -209,15 +221,9 @@ export const specialize = <Env, A>(
   partialEnv: NoInfer<PartialEnv<Env>>,
   options?: PartialOptions<NoInfer<Env>>,
 ): Specialized<Env, A> => {
-  const { foreign, rewritePolicy } = safeReaderOptions(options)
+  const { foreign, rewritePolicy, facts } = orThrow(askPartial(options))
   const given = nodeOf(expr)
-  const { node, receipt } = specializeNode(
-    given,
-    partialEnv,
-    foreign,
-    rewritePolicy,
-    safeFacts(options),
-  )
+  const { node, receipt } = specializeNode(given, partialEnv, foreign, rewritePolicy, facts)
   return { expr: wrap(record(given, node)), receipt }
 }
 
@@ -238,18 +244,12 @@ export const judge = <Env>(
   partialEnv: NoInfer<PartialEnv<Env>>,
   options?: PartialOptions<NoInfer<Env>>,
 ): Verdict.Verdict<Node.Refusal> => {
-  const checked = checkReaderOptions(options)
+  const checked = askPartial(options)
   if (!checked.ok) {
     return Verdict.Unknown(
-      checked.problem.message,
-      Option.some({ kind: 'unsupported', detail: checked.problem.option }),
+      checked.refusal.detail,
+      Option.some({ kind: 'unsupported', detail: checked.refusal.at }),
     )
   }
-  return judgeNode(
-    nodeOf(expr),
-    partialEnv,
-    checked.foreign,
-    checked.rewritePolicy,
-    safeFacts(options),
-  )
+  return judgeNode(nodeOf(expr), partialEnv, checked.foreign, checked.rewritePolicy, checked.facts)
 }

@@ -47,6 +47,7 @@ import {
 } from './sqlLowering.js'
 import { matchSqlPiece, pieces, unsupported, unsupportedError } from './sqlPieces.js'
 import {
+  askClaims,
   claimUnder,
   exactCheck,
   lowerCheckPartial,
@@ -425,6 +426,8 @@ export const toWhere = <Env>(
   const given = nodeOf(expr)
   const deep = termDepthRefusal(given)
   if (Option.isSome(deep)) return Result.fail(deep.value)
+  const asked = askClaims(options)
+  if (Result.isFailure(asked)) return Result.fail(asked.failure)
   const {
     dialect = 'postgres',
     env,
@@ -432,13 +435,11 @@ export const toWhere = <Env>(
     foreign,
     relations,
     front = defaultFront,
-    rewritePolicy,
-    implementations,
   } = options ?? {}
   const specialized =
     env === undefined
       ? Result.succeed(given)
-      : Result.mapError(specializeUnder(env, given, { rewritePolicy, implementations }), refused =>
+      : Result.mapError(specializeUnder(env, given, asked.success), refused =>
           unsupportedError(refused, given),
         )
   if (Result.isFailure(specialized)) return Result.fail(specialized.failure)
@@ -452,8 +453,8 @@ export const toWhere = <Env>(
   const at = {
     dialect,
     rowPrefix,
-    total: totalUnder(rewritePolicy, implementations),
-    claim: claimUnder(rewritePolicy, implementations),
+    total: totalUnder(asked.success),
+    claim: claimUnder(asked.success),
   }
   return Result.mapError(
     Result.flatMap(lowerPredicate(node, at, 'toWhere'), pieces => render(pieces)),
@@ -489,14 +490,9 @@ export const toUpdate = <State, Input, Emit, Supplied, InputServices>(
     const deep = termDepthRefusal(term)
     if (Option.isSome(deep)) return namingTransition(transition, Result.fail(deep.value))
   }
-  const { dialect = 'postgres', foreign, front, rewritePolicy, implementations } = options ?? {}
-  const claimOpts: ClaimOptions | undefined =
-    rewritePolicy === undefined && implementations === undefined
-      ? undefined
-      : {
-          ...(rewritePolicy === undefined ? {} : { rewritePolicy }),
-          ...(implementations === undefined ? {} : { implementations }),
-        }
+  const asked = askClaims(options)
+  if (Result.isFailure(asked)) return namingTransition(transition, Result.fail(asked.failure))
+  const { dialect = 'postgres', foreign, front } = options ?? {}
   const { column, render } = renderer(table, { dialect, inline: false, foreign })
   const lowered = Result.flatMap(
     lowerUpdate(
@@ -504,9 +500,9 @@ export const toUpdate = <State, Input, Emit, Supplied, InputServices>(
       input,
       suppliedOf(options),
       dialect,
-      totalUnder(rewritePolicy, implementations),
+      totalUnder(asked.success),
       front,
-      claimOpts,
+      asked.success,
     ),
     update => {
       const set: Record<string, SQL> = Object.create(null)

@@ -128,7 +128,7 @@ Evaluation declines to answer with a `Refusal` (`nodeOps.ts`), whose reason is o
 - `ops/arrOps.ts`: the same, for the list operators whose null rule is their own.
 - `ops/bool.ts`: the same, for `bool.and` and `bool.or`, which a decided operand settles before a refusal.
 - `ops/eq.ts`: the same, for `eq.among` and the null-safe comparisons.
-- `ops/foreignCall.ts`: the same, for a foreign call, before its implementation is looked up.
+- `implementationTable.ts`: the same, for a foreign call, before its implementation is looked up.
 - `ops/rec.ts`: the same, for `rec.make`.
 - `temporalBfs.ts`: stops an exploration on a defect (an `Invalid` step), as its option asks; it reads the blame #898 moves into the table.
 - `temporalDiagnose.ts`: explains such a defect; the same.

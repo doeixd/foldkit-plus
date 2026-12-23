@@ -5,8 +5,7 @@
  */
 import { Result } from 'effect'
 import type { ReaderOptions } from './expr.js'
-import type * as Node from './node.js'
-import { readForeignOption } from './readerOptions.js'
+import { stepForeign } from './stepForeign.js'
 import { evaluateWith } from './ops/eval.js'
 import type { Transition, WriteEquation } from './transitionShape.js'
 import { Refused, stepWith, unreadable, Why, type StepResult } from './transitionStep.js'
@@ -43,7 +42,7 @@ export const step = <State, Input, Emit, Supplied>(
   ...args: SuppliedArgs<Supplied>
 ): Result.Result<StepResult<State, Emit>, Refused> => evaluateStep(transition, state, input, args)
 
-/** `step`, calling `onWrite` for each write that changed the state; `stepObserved` is its one caller. */
+/** `step`, calling `onWrite` for each write that changed the state. */
 export const evaluateStep = <State, Input, Emit, Supplied>(
   transition: Transition<State, Input, Emit, Supplied>,
   state: State,
@@ -55,25 +54,9 @@ export const evaluateStep = <State, Input, Emit, Supplied>(
     after: State,
   ) => void,
 ): Result.Result<StepResult<State, Emit>, Refused> => {
-  const foreign = foreignOf(options)
+  const foreign = stepForeign(options)
   if (Result.isFailure(foreign)) return Result.fail(foreign.failure)
   return stepWith(evaluateWith(foreign.success), transition, state, input, supplied, onWrite)
-}
-
-/**
- * The foreign implementations a host's `options` give, read once by its own
- * data property, so no getter or trap of the caller's runs again during the
- * step; a read that throws refuses the step as `Unreadable` at `Supplied`,
- * a getter in its place as `Supplied`.
- */
-const foreignOf = (
-  options: ReaderOptions | undefined,
-): Result.Result<Node.ForeignImplementations | undefined, Refused> => {
-  const read = readForeignOption(options)
-  if (read.ok) return Result.succeed(read.value)
-  return Result.fail(
-    new Refused({ why: read.reason === 'threw' ? unreadable('Supplied') : Why.Supplied() }),
-  )
 }
 
 /**

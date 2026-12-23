@@ -296,18 +296,9 @@ export default [
   // M7: applyForeign propagates argument refusal before unsupported
   mutation(
     'M7: applyForeign checks unsupported before argument refusal',
-    'ops/foreignCall.ts',
-    `  // Refusals always propagate before implementation lookup and argument Schema checks, even for \`nulls: 'own'\`.
-  const refused = args.find(Node.isRefusal)
-  if (refused !== undefined) return refused
-  const name = Node.foreignName(op)
-  const resolved = resolveForeignEntry(implementations, name)
-  if (resolved === undefined) return Node.unsupported(op)`,
-    `  const name = Node.foreignName(op)
-  const resolved = resolveForeignEntry(implementations, name)
-  if (resolved === undefined) return Node.unsupported(op)
-  const refused = args.find(Node.isRefusal)
-  if (refused !== undefined) return refused`,
+    'implementationTable.ts',
+    '  const refused = args.find(isRefusal)\n  if (refused !== undefined) return refused\n',
+    '  const refused = args.find(isRefusal)\n  if (refused !== undefined && foreignEntry(table, foreignName(op)) !== undefined) return refused\n',
   ),
   // M8: Path.get null vs Option.none() + Rec.with on Arr.at/Expr.when
   mutation(

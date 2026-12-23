@@ -20,8 +20,8 @@ export default [
   each(
     'what they were supplied is asked for at each',
     'journalMigrate',
-    'given[crossings.length]',
-    '(void given, options?.supplied?.[crossings.length])',
+    'supplied[each]',
+    '(void supplied, options?.supplied?.[each])',
   ),
   each(
     'a budget is read for each limit',

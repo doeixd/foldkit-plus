@@ -392,26 +392,25 @@ it('agrees across residualize and judge on generated Schema-reading shapes (2026
     returns: Schema.Int,
     claims: { total: true },
   })
-  const foreign: Expr.ForeignImplementations = {
-    'ra.mul@1': {
-      run: ([a, b]) => (typeof a === 'number' && typeof b === 'number' ? a * b : 0),
-    },
-    'ra.addNum@1': {
-      run: ([a, b]) => (typeof a === 'number' && typeof b === 'number' ? a + b : 0),
-    },
-    'ra.concat@1': {
-      run: ([a, b]) => (typeof a === 'string' && typeof b === 'string' ? a + b : ''),
-    },
-    'ra.nonNeg@1': {
-      run: ([a, b]) => (typeof a === 'number' && typeof b === 'number' ? a + b : 0),
-    },
-    'ra.ownTotal@1': {
-      run: ([x]) => {
-        if (x === null) throw new Error('null disallowed')
-        return typeof x === 'number' ? x + 1 : 0
-      },
-    },
-  }
+  const foreign = Operation.implementations(
+    'reader-agreement',
+    Operation.implement(mulOp, (a, b) =>
+      typeof a === 'number' && typeof b === 'number' ? a * b : 0,
+    ),
+    Operation.implement(addNumOp, (a, b) =>
+      typeof a === 'number' && typeof b === 'number' ? a + b : 0,
+    ),
+    Operation.implement(concatOp, (a, b) =>
+      typeof a === 'string' && typeof b === 'string' ? a + b : '',
+    ),
+    Operation.implement(nonNegOp, (a, b) =>
+      typeof a === 'number' && typeof b === 'number' ? a + b : 0,
+    ),
+    Operation.implement(ownTotalOp, x => {
+      if (x === null) throw new Error('null disallowed')
+      return typeof x === 'number' ? x + 1 : 0
+    }),
+  )
   const evidence = [
     ...Option.toArray(attestClaims(mulOp.descriptor, foreign, { absorbing: [[1, 2]] }).evidence),
     ...Option.toArray(

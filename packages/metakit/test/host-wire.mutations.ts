@@ -120,8 +120,8 @@ export default [
     edits: [
       {
         file: '../src/hostBatch.ts',
-        find: `        options?.expectedIdentity !== undefined &&\n        request.identity !== options.expectedIdentity`,
-        replace: `        false &&\n        options?.expectedIdentity !== undefined &&\n        request.identity !== options.expectedIdentity`,
+        find: `expectedIdentity !== undefined && request.identity !== expectedIdentity`,
+        replace: `false`,
       },
     ],
     tests,

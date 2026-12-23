@@ -3,6 +3,7 @@
  * of in-memory implementations. See `docs/design/expr-operations-DESIGN.md` §5.4.
  */
 import { Option, Schema } from 'effect'
+import { evalNode } from '@doeixd/metakit/build'
 import { describe, expect, it } from 'vitest'
 import {
   Collation,
@@ -17,9 +18,11 @@ import {
   evaluate,
   truthOver,
   type Expr as ExprOf,
+  type MemoryOperators,
   type Predicate,
 } from '../src/index.js'
 import { collationOf } from '../src/expr/operand.js'
+import { foreignOf, readingOf } from '../src/reading.js'
 
 const Item = Entity.define(
   'Item',
@@ -101,6 +104,18 @@ describe('A primitive operator', () => {
     )
     expect(ids(where(Expr.isNull(nullable(fields.note, '!'))), table)).toEqual(['i1'])
     expect(asked).toBe(0)
+  })
+
+  it('answers through the table asked, for one reading read through two', () => {
+    const reading = readingOf([joined(fields.code, '!')])
+    const appends = Operators.memory(joinedLive)
+    const prepends = Operators.memory(Operators.implement(joined, (left, right) => right + left))
+    const answer = (table: MemoryOperators) =>
+      evalNode(reading.nodes[0]!, { row: rows[0] }, foreignOf(reading, table))
+    expect([appends, prepends, appends].map(answer)).toEqual(['AB-1!', '!AB-1', 'AB-1!'])
+    // A judge asks at every row, and is given what was made for the first.
+    expect(foreignOf(reading, appends)).toBe(foreignOf(reading, appends))
+    expect(answer(Operators.memory())).toMatchObject({ reason: 'unsupported' })
   })
 
   it('hands nulls to an implementation that handles them, and reads its null as unknown', () => {

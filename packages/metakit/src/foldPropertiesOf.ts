@@ -7,6 +7,7 @@
 import type { ReaderOptions } from './exprRead.js'
 import type * as Node from './node.js'
 import { reduceProperties } from './ops/reduceProperties.js'
+import { readerOptions } from './optionReads.js'
 import { foldProperties, type FoldProperties } from './properties.js'
 
 /**
@@ -16,7 +17,9 @@ import { foldProperties, type FoldProperties } from './properties.js'
 export const foldPropertiesOf = (
   rows: Pick<Node.Rows, 'fold' | 'op'>,
   options?: ReaderOptions,
-): FoldProperties =>
-  rows.fold.id === 'reduce' && rows.op !== undefined
-    ? reduceProperties(rows.op, options)
+): FoldProperties => {
+  const asked = readerOptions(options)
+  return rows.fold.id === 'reduce' && rows.op !== undefined
+    ? reduceProperties(rows.op, asked)
     : foldProperties[rows.fold.id]
+}

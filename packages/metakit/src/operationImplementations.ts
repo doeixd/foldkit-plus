@@ -1,7 +1,9 @@
 import { Option, type Schema, type Types } from 'effect'
 import { handArguments } from './handedOver.js'
 import * as Node from './node.js'
-import type { ForeignImplementation, ForeignImplementations } from './ops/eval.js'
+import { implementationsMeta, overridden, restricted, tableOf } from './implementationTableMake.js'
+import { made, madeAs } from './made.js'
+import { implementationOf } from './ops/foreignCall.js'
 import { genericHead, genericOf, type AnyGenericOperation } from './operationDefine.js'
 import type { OperationTypeId, Top as OperationTop } from './operationTop.js'
 
@@ -51,10 +53,15 @@ export type NullsOf<O extends Implementable> =
 export interface Implementation<O extends Implementable = Implementable> {
   readonly op: O
   readonly key: string
-  readonly entry: ForeignImplementation
+  readonly entry: Node.ForeignImplementation
   /** A derived operation's definition-time table, which `implementations` brings along. */
-  readonly requires?: ForeignImplementations
+  readonly requires?: Node.ForeignImplementations
 }
+
+/** `implementation`, frozen and recorded as one this copy made: what `implementations` takes. */
+export const bindingOf = <O extends Implementable>(
+  implementation: Implementation<O>,
+): Implementation<O> => made('binding', Object.freeze(implementation))
 
 /**
  * `op` as a table names it: an operation by its descriptor, a generic one by
@@ -62,7 +69,12 @@ export interface Implementation<O extends Implementable = Implementable> {
  * make is refused, naming `caller`.
  */
 export const namedBy = (op: Identified, caller: string): Node.ForeignOperation => {
-  if ('descriptor' in op) return op
+  if ('descriptor' in op) {
+    if (madeAs(op.descriptor) !== 'op') {
+      throw Node.unmadePart(caller, `the operation "${Node.foreignName(op.descriptor)}"`)
+    }
+    return op
+  }
   const head = genericHead(op)
   if (head === undefined) {
     throw new Error(
@@ -203,31 +215,20 @@ export const implement = <O extends Implementable & { readonly implementation?: 
       `[metakit] Operation.implement: "${key}" is derived; use the operation's own .implementation.`,
     )
   }
-  return {
+  return bindingOf({
     op,
     key,
-    entry: {
+    entry: implementationOf(
       // cast: an instantiation checks each argument against its Schema before it runs (`applyForeign`).
-      run: values =>
-        handArguments(values, handed => run(...(handed as RunArgs<ArgsOf<O>, NullsOf<O>>))),
-      mismatch: call => differenceFrom(op, call),
-    },
-  }
+      values => handArguments(values, handed => run(...(handed as RunArgs<ArgsOf<O>, NullsOf<O>>))),
+      call => differenceFrom(op, call),
+    ),
+  })
 }
 
-/** Metadata symbol carried on a table built by `implementations`. */
-export const IMPLEMENTATIONS_META = Symbol.for('metakit/operation/implementations') // Either copy can read the metadata on the table it was given. The slot is write-once per table and duplicate id@version bindings throw.
-
-export interface ImplementationsMeta {
-  readonly name: string
-  readonly entries: ReadonlyMap<string, Implementation>
-}
-
-/** A named table of custom operation implementations with explicitly bound keys `K`. */
-export type OperationImplementations<K extends string = string> = ForeignImplementations &
-  Readonly<Record<K, ForeignImplementation>> & {
-    readonly [IMPLEMENTATIONS_META]: ImplementationsMeta
-  }
+/** A table of custom operation implementations that is known to hold the keys `K`. */
+export type OperationImplementations<K extends string = string> = Node.ForeignImplementations &
+  Readonly<Record<K, Node.ForeignImplementation>>
 
 type BindingKey<Op extends Implementable> = Op extends OperationTop
   ? `${Op['descriptor']['id']}@${Op['descriptor']['version']}`
@@ -235,65 +236,102 @@ type BindingKey<Op extends Implementable> = Op extends OperationTop
     ? `${ReturnType<Op>['descriptor']['id']}@${ReturnType<Op>['descriptor']['version']}`
     : never
 
+/** The keys a table's type names one by one. */
+type KnownKeys<Table> = keyof {
+  readonly [K in keyof Table as K extends string ? (string extends K ? never : K) : never]: true
+}
+
+/** What a table is made from: implementations, and tables whose entries it brings along. */
+type ImplementationSource = Implementation | Node.ForeignImplementations
+
+type KeysOf<Source> = Source extends Implementation
+  ? BindingKey<Source['op']>
+  : string & KnownKeys<Source>
+
 /**
- * Collect implementations under a `name` (used in reports and obligation names).
- * Refuses two implementations for the same `id@version`. A derived operation's
- * implementation brings along the implementations it was defined with, each
- * under its own key unless the list gives that key, so an interpreter
- * allowlist governs them like any other.
+ * A table of implementations under a `name` (used in reports and obligation
+ * names). An implementation in the list wins over one that a table in the
+ * list, or a derived operation's own table, brings along under the same
+ * `id@version`; two in the list, or two different ones brought along, are
+ * refused. The table does not change once made: make another with
+ * `Operation.override` or `Operation.restrict`.
  */
-export const implementations = <const List extends ReadonlyArray<Implementation>>(
+export const implementations = <const List extends ReadonlyArray<ImplementationSource>>(
   name: string,
   ...list: List
-): OperationImplementations<BindingKey<List[number]['op']>> => {
-  const table: Record<string, ForeignImplementation> = {}
+): OperationImplementations<KeysOf<List[number]>> => {
+  const caller = 'Operation.implementations'
   const entries = new Map<string, Implementation>()
-  for (const item of list) {
-    const previous = entries.get(item.key)
+  const tables: Array<Node.ForeignImplementations> = []
+  for (const item of list as ReadonlyArray<ImplementationSource>) {
+    if (madeAs(item) === 'table') {
+      tables.push(item as Node.ForeignImplementations)
+      continue
+    }
+    if (madeAs(item) !== 'binding') throw Node.unmadePart(caller, 'an implementation')
+    const implementation = item as Implementation
+    const previous = entries.get(implementation.key)
     if (previous !== undefined) {
       throw boundTwice(
-        '[metakit] Operation.implementations',
-        item.key,
+        `[metakit] ${caller}`,
+        implementation.key,
         previous.op,
-        item.op,
+        implementation.op,
         `is implemented twice in "${name}"; pass one implementation per operation and version`,
       )
     }
-    entries.set(item.key, item)
-    table[item.key] = item.entry
+    entries.set(implementation.key, implementation)
+    if (implementation.requires !== undefined) tables.push(implementation.requires)
   }
-  // A definition-time table built with `implementations` already holds what
-  // its own derived operations brought, so one level reaches every depth.
+  // A table already holds what its own derived operations brought, so one level reaches every depth.
   const given = new Set(entries.keys())
-  for (const item of list) {
-    if (item.requires === undefined) continue
-    const requiredMeta: ImplementationsMeta | undefined = Object.hasOwn(
-      item.requires,
-      IMPLEMENTATIONS_META,
-    )
-      ? (item.requires as OperationImplementations)[IMPLEMENTATIONS_META]
-      : undefined
-    for (const [key, entry] of Object.entries(item.requires)) {
+  for (const table of tables) {
+    for (const [key, implementation] of implementationsMeta(table, caller).entries) {
       if (given.has(key)) continue
-      const brought = table[key]
-      if (brought !== undefined && brought !== entry) {
+      const brought = entries.get(key)
+      if (brought !== undefined && brought.entry !== implementation.entry) {
         throw new Error(
-          `[metakit] Operation.implementations: derived operations in "${name}" were defined with two implementations of "${key}"; pass the one to use in the list.`,
+          `[metakit] ${caller}: "${name}" is given two implementations of "${key}" by the tables it is made from; pass the one to use in the list.`,
         )
       }
-      table[key] = entry
-      const implementation = requiredMeta?.entries.get(key)
-      if (implementation !== undefined) entries.set(key, implementation)
+      entries.set(key, implementation)
     }
   }
-  Object.defineProperty(table, IMPLEMENTATIONS_META, {
-    value: { name, entries } satisfies ImplementationsMeta,
-    enumerable: false,
-    writable: false,
-  })
-  return table as OperationImplementations<BindingKey<List[number]['op']>>
+  // cast: the keys are those of the list, which a loop over it does not say.
+  return tableOf(name, entries) as OperationImplementations<KeysOf<List[number]>>
 }
 
-/** Read the name and entries from an `OperationImplementations` table. */
-export const implementationsMeta = (table: OperationImplementations): ImplementationsMeta =>
-  table[IMPLEMENTATIONS_META]
+/** `base` with every implementation of `changes`, which wins where both hold one. */
+export const override = <
+  Base extends Node.ForeignImplementations,
+  Changes extends Node.ForeignImplementations,
+>(
+  base: Base,
+  changes: Changes,
+): OperationImplementations<string & (KnownKeys<Base> | KnownKeys<Changes>)> =>
+  // cast: a table's record type says the keys it was given, which the two arguments' types name.
+  overridden(base, changes, 'Operation.override') as OperationImplementations<
+    string & (KnownKeys<Base> | KnownKeys<Changes>)
+  >
+
+/**
+ * `table` with only the implementations of `operations`. One bound to another
+ * operation of the same id and version is left out too, and a derived
+ * operation that needs one left out is refused by name where it is called.
+ */
+export const restrict = (
+  table: Node.ForeignImplementations,
+  operations: ReadonlyArray<Implementable>,
+): OperationImplementations => {
+  const caller = 'Operation.restrict'
+  // One function may define an operation per Schema under one id and version, so a name may list several.
+  const kept = operations.map(op => [bindingKey(op, caller), op] as const)
+  return restricted(
+    table,
+    (key, { op }) =>
+      kept.some(([name, wanted]) => name === key && Option.isNone(bindingDifference(op, wanted))),
+    caller,
+  )
+}
+
+export { implementationsMeta, type ImplementationsMeta } from './implementationTableMake.js'

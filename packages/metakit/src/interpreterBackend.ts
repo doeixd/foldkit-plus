@@ -1,13 +1,17 @@
 /** The `InterpreterBackend` contract, the in-memory backend and the ambient `Interpreter` reference (`@doeixd/metakit/interpreter`). */
+import { readerOptions } from './optionReads.js'
 import { Context, Effect, Result } from 'effect'
 import * as Expr from './expr.js'
 import type * as Fn from './fn.js'
 import { runChecked } from './fnRun.js'
+import { askTable, EMPTY_FOREIGN } from './implementationTable.js'
+import { overridden, restricted } from './implementationTableMake.js'
 import { memberName } from './member.js'
 import * as Node from './node.js'
+import { freeze } from './platform.js'
 import type * as Policy from './policy.js'
-import { EMPTY_FOREIGN } from './readerOptions.js'
 import * as Transition from './transition.js'
+import { stepForeign } from './stepForeign.js'
 import type * as Verdict from './verdict.js'
 
 /** Structured observation emitted by `withObserver`. */
@@ -119,30 +123,39 @@ export interface MemoryBackendOptions {
   readonly rewritePolicy?: Expr.ForeignRewritePolicy | undefined
 }
 
+/** The entries of `table` whose names `allowlist` holds: all of them where there is no list. */
 export const filterForeign = (
   table: Expr.ForeignImplementations,
   allowlist: ReadonlySet<string> | undefined,
-): Expr.ForeignImplementations => {
-  if (allowlist === undefined) return table
-  const filtered: Record<string, Expr.ForeignImplementation> = {}
-  for (const [key, impl] of Object.entries(table)) {
-    if (Node.isForeignAllowed(key, allowlist)) {
-      filtered[key] = impl
-    }
-  }
-  return filtered
-}
+): Expr.ForeignImplementations =>
+  allowlist === undefined
+    ? askTable(table, 'Interpreter')
+    : restricted(table, key => Node.isForeignAllowed(key, allowlist), 'Interpreter')
 
 export const mergeForeign = (
   base: Expr.ForeignImplementations,
   override: Expr.ForeignImplementations | undefined,
   allowlist?: ReadonlySet<string>,
 ): Expr.ForeignImplementations =>
-  filterForeign(override === undefined ? base : { ...base, ...override }, allowlist)
+  filterForeign(
+    override === undefined ? base : overridden(base, override, 'Interpreter'),
+    allowlist,
+  )
+
+/** A frozen copy of the operations a sandbox lets through; one this copy did not make can take another name later, and throws. */
+export const allowedOps = (ops: ReadonlyArray<Node.ForeignOp>): ReadonlyArray<Node.ForeignOp> =>
+  freeze(
+    [...ops].map(op => {
+      const unmade = Node.unknownOp(op)
+      if (unmade !== undefined) throw unmade
+      return op
+    }),
+  )
 
 const allowedNames = (
   ops: ReadonlyArray<Node.ForeignOp> | undefined,
-): ReadonlySet<string> | undefined => (ops === undefined ? undefined : Node.foreignAllowlist(ops))
+): ReadonlySet<string> | undefined =>
+  ops === undefined ? undefined : Node.foreignAllowlist(allowedOps(ops))
 
 const intersectAllowlists = (
   current: ReadonlySet<string> | undefined,
@@ -154,13 +167,15 @@ const intersectAllowlists = (
 }
 
 /** Construct an in-memory `InterpreterBackend` with optional ambient `foreign` implementations. */
-export const makeMemoryBackend = (options?: MemoryBackendOptions): InterpreterBackend =>
-  memoryBackendOf(
+export const makeMemoryBackend = (options?: MemoryBackendOptions): InterpreterBackend => {
+  const { foreign, rewritePolicy } = readerOptions(options)
+  return memoryBackendOf(
     options?.name ?? 'memory',
-    options?.foreign,
+    foreign,
     allowedNames(options?.allowlist),
-    options?.rewritePolicy,
+    rewritePolicy,
   )
+}
 
 const memoryBackendOf = (
   name: string,
@@ -169,15 +184,14 @@ const memoryBackendOf = (
   rewritePolicy?: Expr.ForeignRewritePolicy | undefined,
 ): InterpreterBackend => {
   const foreign: Expr.ForeignImplementations = filterForeign(ambient ?? EMPTY_FOREIGN, allowlist)
-  const readerOptions: Expr.ReaderOptions = { foreign, rewritePolicy }
+  const reading: Expr.ReaderOptions = { foreign, rewritePolicy }
 
   return {
     name,
     foreign,
-    eval: (expr, env) => Effect.fromResult(Expr.evalResult(expr, env, readerOptions)),
-    judge: (expr, partial) => Effect.sync(() => Expr.judge(expr, partial, readerOptions)),
-    residualize: (expr, partial) =>
-      Effect.sync(() => Expr.residualize(expr, partial, readerOptions)),
+    eval: (expr, env) => Effect.fromResult(Expr.evalResult(expr, env, reading)),
+    judge: (expr, partial) => Effect.sync(() => Expr.judge(expr, partial, reading)),
+    residualize: (expr, partial) => Effect.sync(() => Expr.residualize(expr, partial, reading)),
     step: <State, Input, Emit, Supplied>(
       transition: Transition.Transition<State, Input, Emit, Supplied>,
       state: NoInfer<State>,
@@ -189,17 +203,19 @@ const memoryBackendOf = (
         Supplied,
         Expr.ReaderOptions | undefined,
       ]
-      const mergedOptions: Expr.ReaderOptions = {
-        foreign: mergeForeign(foreign, callerOptions?.foreign, allowlist),
-      }
-      const callArgs = [supplied, mergedOptions] as Transition.SuppliedArgs<Supplied>
-      return Effect.fromResult(Transition.step(transition, state, input, ...callArgs))
+      return Effect.fromResult(
+        Result.flatMap(stepForeign(callerOptions), given => {
+          const options = { foreign: mergeForeign(foreign, given, allowlist) }
+          const callArgs = [supplied, options] as Transition.SuppliedArgs<Supplied>
+          return Transition.step(transition, state, input, ...callArgs)
+        }),
+      )
     },
-    runFn: (fn, args) => Effect.fromResult(runChecked(fn, args, readerOptions)),
+    runFn: (fn, args) => Effect.fromResult(runChecked(fn, args, reading)),
     allow: (policy, rule, env) =>
       Effect.sync(() => {
         memberName(policy.rules, rule, 'Interpreter.allow', 'rule')
-        return Result.match(Expr.evalResult(rule, env, readerOptions), {
+        return Result.match(Expr.evalResult(rule, env, reading), {
           onSuccess: value => value === true,
           onFailure: () => false,
         })
@@ -207,7 +223,7 @@ const memoryBackendOf = (
     rebind: next =>
       memoryBackendOf(
         next.name ?? name,
-        next.foreign,
+        readerOptions(next).foreign,
         intersectAllowlists(allowlist, allowedNames(next.allowlist)),
         rewritePolicy,
       ),

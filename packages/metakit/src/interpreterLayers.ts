@@ -2,6 +2,7 @@
 import { Clock, Effect, Exit, Layer } from 'effect'
 import type * as Expr from './expr.js'
 import {
+  allowedOps,
   filterForeign,
   Interpreter,
   makeMemoryBackend,
@@ -36,21 +37,19 @@ export const withForeign = (foreign: Expr.ForeignImplementations): Layer.Layer<n
  */
 export const withAllowlist = (
   allowedForeignOps: ReadonlyArray<Node.ForeignOp>,
-): Layer.Layer<never> =>
-  Layer.effect(
+): Layer.Layer<never> => {
+  const allowlist = allowedOps(allowedForeignOps)
+  return Layer.effect(
     Interpreter,
     Effect.map(Effect.service(Interpreter), current => {
-      const filtered = filterForeign(current.foreign, Node.foreignAllowlist(allowedForeignOps))
+      const filtered = filterForeign(current.foreign, Node.foreignAllowlist(allowlist))
       const nextName = `${current.name}:sandbox`
       return current.rebind !== undefined
-        ? current.rebind({ name: nextName, foreign: filtered, allowlist: allowedForeignOps })
-        : makeMemoryBackend({
-            name: nextName,
-            foreign: filtered,
-            allowlist: allowedForeignOps,
-          })
+        ? current.rebind({ name: nextName, foreign: filtered, allowlist })
+        : makeMemoryBackend({ name: nextName, foreign: filtered, allowlist })
     }),
   )
+}
 
 const wrapTracing = (inner: InterpreterBackend, prefix: string): InterpreterBackend => ({
   name: inner.name,

@@ -450,9 +450,7 @@ export const proveTransition = <State, Input, Emit, Supplied>(
     const synchronous = (verdict: Proof) =>
       Effect.succeed({ verdict, replay: Option.none<Replay>() })
     const { assumedNodes } = partitionFacts(options?.facts)
-    const checked = beforeSolver(options, () =>
-      checkTransitionGaps(stateSchema, tr, { assume: assumedNodes }),
-    )
+    const checked = beforeSolver(options, () => checkTransitionGaps(stateSchema, tr, assumedNodes))
     if (Result.isFailure(checked)) return synchronous(checked.failure)
     const { value: tier3, spentMs } = checked.success
     if (Option.isNone(ensuresOpt) && Verdict.isTrue(tier3.verdict)) {

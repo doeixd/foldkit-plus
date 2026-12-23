@@ -20,7 +20,8 @@ import {
 import type * as Expr from './expr.js'
 import { fieldOf } from './fieldSelector.js'
 import { canonical, type Digest, type Hashable, Unhashable } from './hash.js'
-import { identityTable, namedBy, type Identified } from './operationImplementations.js'
+import { genericOf } from './operationDefine.js'
+import { identityTable, type Identified } from './operationImplementations.js'
 import type { ForeignLowerings } from './operationSql.js'
 import type { LowerUnsupportedError } from './passes/error.js'
 import * as Front from './passes/front.js'
@@ -167,9 +168,9 @@ const lowerings = (
         `[metakit/sql/stored] the lowering of "${key}" has no identity in loweringIdentities, so a statement it writes cannot be kept`,
       )
     }
-    // Named by id@version alone: a lowering serves every instantiation, even one bound through an instantiation.
-    const { id, version } = namedBy(op, 'loweringIdentities').descriptor
-    pairs.push([{ descriptor: { id, version } }, Option.some(identity)])
+    // A lowering serves every instantiation, even one bound through an instantiation.
+    const generic = 'descriptor' in op ? genericOf(op.descriptor) : undefined
+    pairs.push([generic ?? op, Option.some(identity)])
   }
   return { foreignIdentities: pairs }
 }

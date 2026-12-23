@@ -62,14 +62,8 @@ export default [
   ),
   edit(
     'M1-can: Transition.can reads options.foreign directly instead of via readForeignOption',
-    'readerPolicy.ts',
-    '  const f = readForeignOption(options)\n  if (!f.ok) return BAD_FOREIGN',
-    "  const f = { ok: true, value: Reflect.get(Object(options), 'foreign') } as const",
-  ),
-  edit(
-    'M1-applyForeign: applyForeign skips null guard before Object.hasOwn',
-    'ops/foreignCall.ts',
-    'const resolved = resolveForeignEntry(implementations, name)',
-    'const resolved = Object.hasOwn(implementations, name) ? resolveForeignEntry(implementations, name) : undefined',
+    'optionReads.ts',
+    "  const given = madeOption<Node.ForeignImplementations>(options, table, 'table', UNMADE_TABLE)\n",
+    '  const given = { ok: true, value: Reflect.get(Object(options), table) } as MadeOption<Node.ForeignImplementations>\n',
   ),
 ]

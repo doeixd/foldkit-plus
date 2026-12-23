@@ -63,7 +63,7 @@ export default [
     edits: [
       {
         file: specialize,
-        find: 'options.assumptions === undefined\n',
+        find: 'assumptions === undefined\n',
         replace: 'true\n',
       },
     ],

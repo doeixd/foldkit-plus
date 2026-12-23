@@ -1,10 +1,11 @@
+import type { AskedOptions } from '../optionReads.js'
 import { Match, Option } from 'effect'
+import { EMPTY_FOREIGN } from '../implementationTable.js'
+import type { Authentic } from '../made.js'
 import * as Node from '../node.js'
 import { ownNode } from '../nodeTree.js'
-import type { ReaderOptions } from '../expr.js'
 import type { ForeignImplementations } from '../ops/eval.js'
 import type { ForeignRewritePolicy } from '../ops/rewritePolicy.js'
-import { EMPTY_FOREIGN } from '../readerOptions.js'
 import * as Verdict from '../verdict.js'
 import { assumeLeq, decide, entails, entailsLeq, propagate } from './entail.js'
 import type { FieldInfo } from './fields.js'
@@ -37,7 +38,7 @@ let propagatingBranch = 0 // state: how many split branches are propagating on t
  */
 export class AbstractState {
   readonly fields: ReadonlyMap<string, FieldInfo>
-  readonly foreign: ForeignImplementations
+  readonly foreign: Authentic<ForeignImplementations>
   /** What lets the checker read a custom operation's `monotone` claim (`abstractOf`). */
   readonly rewritePolicy: ForeignRewritePolicy | undefined
   readonly varIndex: Map<string, number>
@@ -82,12 +83,12 @@ export class AbstractState {
   readonly writtenWrites: ReadonlySet<string>
   zone: Zone
 
-  /** Throws for a node this copy of MetaKit did not make. */
+  /** Throws for a node, a table or a policy this copy of MetaKit did not make. */
   constructor(
     nodes: ReadonlyArray<Node.Node>,
     fields: ReadonlyMap<string, FieldInfo>,
     from?: AbstractState,
-    reader: ReaderOptions = {},
+    asked?: AskedOptions,
     writtenWrites: ReadonlySet<string> = new Set(),
   ) {
     this.fields = fields
@@ -113,8 +114,8 @@ export class AbstractState {
       return
     }
     this.writtenWrites = writtenWrites
-    this.foreign = reader.foreign ?? EMPTY_FOREIGN
-    this.rewritePolicy = reader.rewritePolicy
+    this.foreign = asked?.foreign ?? EMPTY_FOREIGN
+    this.rewritePolicy = asked?.rewritePolicy
     this.varIndex = new Map()
     this.intVars = new Set()
     this.termNodes = new Map()

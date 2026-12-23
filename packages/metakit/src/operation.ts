@@ -31,9 +31,10 @@ export type { ArgValue, Call, CallResult, EnvOfAll, NullOfAll } from './operatio
 export type { Claims, StoredClaims } from './operationClaims.js'
 export { compare, describe, validate, type OperationDescription } from './operationSchema.js'
 export {
-  IMPLEMENTATIONS_META,
   implement,
   implementations,
+  override,
+  restrict,
   implementationsMeta,
   type ArgsOf,
   type Implementable,

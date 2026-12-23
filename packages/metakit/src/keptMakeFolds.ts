@@ -3,11 +3,14 @@
  * `min`, `max`, `every`, `any`, custom `reduce`, and `fromAggregate`).
  * Imports no reader.
  */
+import { givenPolicy } from './optionReads.js'
 import { Match, Option, SchemaAST } from 'effect'
 import type { Schema } from 'effect'
 import type { Runnable as RunnableAggregate } from './aggregatesRun.js'
 import type * as Expr from './expr.js'
+import { askTable } from './implementationTable.js'
 import { isIntCheck } from './intCheck.js'
+import { type Authentic, isAuthentic, made } from './made.js'
 import * as Node from './node.js'
 import type { CommutativeMonoid } from './ops/arr.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
@@ -15,6 +18,7 @@ import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
 import { KeptTypeId, keptRecord, type KeptVariance } from './keptVariance.js'
 import * as Path from './path.js'
 import type { PathAccessor } from './path.js'
+import { freeze } from './platform.js'
 import { nodeOf } from './term.js'
 
 /** A kept value or collection's outcome: value, refusal, or incomplete. */
@@ -52,9 +56,7 @@ const termFromExpr = <Row, Out>(expr: Expr.Expr<Row, Out>): RowTerm<Row, Out> =>
 export const termFromBuilder = <S extends Schema.Top, Out>(
   rowSchema: S,
   build: ($: PathAccessor<S['Type'], S['Type']>) => ExprInput<S['Type'], Out>,
-): RowTerm<S['Type'], Out> => ({
-  node: toNode(build(Path.forSchema(rowSchema))),
-})
+): RowTerm<S['Type'], Out> => freeze({ node: toNode(build(Path.forSchema(rowSchema))) })
 
 const isIntegerAst = (ast: SchemaAST.AST): boolean => {
   if (SchemaAST.isNumber(ast)) return (ast.checks ?? []).some(isIntCheck)
@@ -151,8 +153,23 @@ export interface KeptReduceSpec<in Row, out V> {
   readonly op: Node.ForeignOp
   readonly value: RowTerm<Row, V | null>
   readonly where?: RowTerm<Row, boolean | null> | undefined
-  readonly implementations: Node.ForeignImplementations
-  readonly rewritePolicy?: ForeignRewritePolicy | undefined
+  readonly implementations: Authentic<Node.ForeignImplementations>
+  readonly rewritePolicy?: Authentic<ForeignRewritePolicy> | undefined
+}
+
+/** The one maker of a kept `reduce` fold: frozen, with the table and the policy its caller asked about. */
+export const madeReduce = <Row, V>(
+  parts: Omit<KeptReduceSpec<Row, V>, typeof KeptTypeId | '_tag'>,
+): Authentic<KeptReduceSpec<Row, V>> =>
+  made('reduction', freeze({ [KeptTypeId]: keptRecord, _tag: 'Reduce', ...parts } as const))
+
+/** `spec`, once it is found to be one `madeReduce` made; throws the refusal that names `caller`. */
+export const askReduce = <Row, V>(
+  spec: KeptReduceSpec<Row, V>,
+  caller: string,
+): Authentic<KeptReduceSpec<Row, V>> => {
+  if (!isAuthentic('reduction', spec)) throw Node.unmadePart(caller, 'the kept reduce fold')
+  return spec
 }
 
 /** Kept value at the unique matching row (`null` on 0 matches, refuses `'ambiguous'` on >1). */
@@ -304,27 +321,29 @@ export const reduce = <S extends Schema.Top, O extends CommutativeMonoid>(
   implementations: Node.ForeignImplementations,
   options?: KeptReduceOptions<S['Type']>,
 ): KeptReduceSpec<S['Type'], Schema.Schema.Type<O['descriptor']['result']>> => {
-  const { claims } = op.descriptor
+  const rewritePolicy = givenPolicy(options)
+  const where = options?.where
+  const { descriptor } = op
+  if (!isAuthentic('op', descriptor)) throw Node.unmadeOp(descriptor)
+  const { claims } = descriptor
   if (
-    op.descriptor.args.length !== 2 ||
+    descriptor.args.length !== 2 ||
     claims?.commutative !== true ||
     claims?.associative !== true ||
     claims?.identity === undefined ||
     claims.identity.side !== 'both'
   ) {
     throw new Error(
-      `[metakit] Kept.reduce: "${Node.foreignName(op.descriptor)}" must be a binary commutative monoid with a two-sided identity`,
+      `[metakit] Kept.reduce: "${Node.foreignName(descriptor)}" must be a binary commutative monoid with a two-sided identity`,
     )
   }
-  return {
-    [KeptTypeId]: keptRecord,
-    _tag: 'Reduce',
-    op: op.descriptor,
+  return madeReduce({
+    op: descriptor,
     value: termFromBuilder(rowSchema, value),
-    ...(options?.where === undefined ? {} : { where: termFromBuilder(rowSchema, options.where) }),
-    implementations,
-    rewritePolicy: options?.rewritePolicy,
-  }
+    ...(where === undefined ? {} : { where: termFromBuilder(rowSchema, where) }),
+    implementations: askTable(implementations, 'Kept.reduce'),
+    rewritePolicy,
+  })
 }
 
 /** Convert a `@doeixd/metakit/aggregates` value (`Rows.sum/count/min/max/every/any`) into a kept `FoldSpec`. */

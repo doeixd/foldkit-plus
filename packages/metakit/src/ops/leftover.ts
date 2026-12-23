@@ -2,8 +2,9 @@
 import { Option, Schema, type SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { admitted, isPortableValue, isSafeNumber } from './admitted.js'
+import type { Authentic } from '../made.js'
 import type { ForeignImplementations } from './eval.js'
-import { foreignEntry } from '../readerOptions.js'
+import { foreignEntry } from '../implementationTable.js'
 import {
   callCannotRefuse,
   callKind,
@@ -109,8 +110,8 @@ const maxAbsOfJudged = (judged: unknown): Option.Option<number> =>
 export const openCall = (
   op: Node.AnyOp,
   args: ReadonlyArray<unknown>,
-  foreign: ForeignImplementations,
-  rewritePolicy?: ForeignRewritePolicy,
+  foreign: Authentic<ForeignImplementations>,
+  rewritePolicy?: Authentic<ForeignRewritePolicy>,
   node?: Node.Node,
 ): Leftover => {
   const [only] = args

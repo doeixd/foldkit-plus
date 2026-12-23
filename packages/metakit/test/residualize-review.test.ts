@@ -48,7 +48,7 @@ const expectResidualNodeAgrees = (
   node: Node.Node,
   partial: unknown,
   env: unknown,
-  foreign: Expr.ForeignImplementations = {},
+  foreign: Expr.ForeignImplementations = Operation.implementations('none'),
   policy?: Expr.ForeignRewritePolicy,
 ): void => {
   const ref = evalNode(node, env, foreign)
@@ -523,11 +523,12 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
         returns: Schema.Int,
         claims: { absorbing: { value: 0, result: 0, side: 'both' } },
       })
-      const mulForeign: Expr.ForeignImplementations = {
-        'rev.mul@1': {
-          run: ([a, b]) => (typeof a === 'number' && typeof b === 'number' ? a * b : 0),
-        },
-      }
+      const mulForeign = Operation.implementations(
+        'residualize-review',
+        Operation.implement(mulOp, (a, b) =>
+          typeof a === 'number' && typeof b === 'number' ? a * b : 0,
+        ),
+      )
       const mulAttested = attestClaims(mulOp.descriptor, mulForeign, {
         absorbing: [
           [1, 2],
@@ -550,14 +551,13 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
         returns: Schema.Int,
         claims: { identity: { value: 0, side: 'both' }, idempotent: true },
       })
-      const ownForeign: Expr.ForeignImplementations = {
-        'rev.ownId@1': {
-          run: ([a, b]) => {
-            if (a === null || b === null) return 99
-            return typeof a === 'number' && typeof b === 'number' ? Math.max(a, b) : 0
-          },
-        },
-      }
+      const ownForeign = Operation.implementations(
+        'residualize-review',
+        Operation.implement(ownOp, (a, b) => {
+          if (a === null || b === null) return 99
+          return typeof a === 'number' && typeof b === 'number' ? Math.max(a, b) : 0
+        }),
+      )
       const ownAttested = attestClaims(ownOp.descriptor, ownForeign, {
         identity: [
           [0, 5],
@@ -622,21 +622,22 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
         returns: Box,
         claims: { identity: { value: { x: 0 }, side: 'left' } },
       })
-      const foreign: Expr.ForeignImplementations = {
-        'rev.addNum@1': {
-          run: ([a, b]) => (typeof a === 'number' && typeof b === 'number' ? a + b : 0),
-        },
-        'rev.maxNum@1': {
-          run: ([a, b]) => (typeof a === 'number' && typeof b === 'number' ? Math.max(a, b) : 0),
-        },
-        'rev.concatStr@1': {
-          run: ([a, b]) => (typeof a === 'string' && typeof b === 'string' ? a + b : ''),
-        },
-        'rev.addNonNeg@1': {
-          run: ([a, b]) => (typeof a === 'number' && typeof b === 'number' ? a + b : 0),
-        },
-        'rev.boxId@1': { run: ([_a, b]) => b },
-      }
+      const foreign = Operation.implementations(
+        'residualize-review',
+        Operation.implement(addNumOp, (a, b) =>
+          typeof a === 'number' && typeof b === 'number' ? a + b : 0,
+        ),
+        Operation.implement(maxNumOp, (a, b) =>
+          typeof a === 'number' && typeof b === 'number' ? Math.max(a, b) : 0,
+        ),
+        Operation.implement(concatStrOp, (a, b) =>
+          typeof a === 'string' && typeof b === 'string' ? a + b : '',
+        ),
+        Operation.implement(addNonNegOp, (a, b) =>
+          typeof a === 'number' && typeof b === 'number' ? a + b : 0,
+        ),
+        Operation.implement(boxIdOp, (_a, b) => b),
+      )
       const evidence = [
         ...Option.toArray(
           attestClaims(addNumOp.descriptor, foreign, {
@@ -725,14 +726,13 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
         returns: Schema.Int,
         claims: { total: true },
       })
-      const foreign: Expr.ForeignImplementations = {
-        'rev.ownTotal@1': {
-          run: ([x]) => {
-            if (x === null) throw new Error('null is not allowed')
-            return typeof x === 'number' ? x + 1 : 0
-          },
-        },
-      }
+      const foreign = Operation.implementations(
+        'residualize-review',
+        Operation.implement(ownTotalOp, x => {
+          if (x === null) throw new Error('null is not allowed')
+          return typeof x === 'number' ? x + 1 : 0
+        }),
+      )
       const attested = attestClaims(ownTotalOp.descriptor, foreign, { total: [[1], [2]] })
       const verified = Expr.RewritePolicy.verified(Option.toArray(attested.evidence))
       const callNode = Node.Call({ op: ownTotalOp.descriptor, args: [$.nullI.node] })
@@ -748,11 +748,12 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
         returns: Schema.Int,
         claims: { identity: { value: 0, side: 'both' } },
       })
-      const foreign: Expr.ForeignImplementations = {
-        'rev.addInt@1': {
-          run: ([a, b]) => (typeof a === 'number' && typeof b === 'number' ? a + b : 0),
-        },
-      }
+      const foreign = Operation.implementations(
+        'residualize-review',
+        Operation.implement(addIntOp, (a, b) =>
+          typeof a === 'number' && typeof b === 'number' ? a + b : 0,
+        ),
+      )
       const layer = Interpreter.layer({
         foreign,
         rewritePolicy: Expr.RewritePolicy.trusted,

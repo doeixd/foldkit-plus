@@ -1,4 +1,5 @@
 /** Group typed custom operations into families. */
+import { askTable, foreignEntry } from './implementationTable.js'
 import { Option, Schema } from 'effect'
 import * as Node from './node.js'
 import { genericOf } from './operationDefine.js'
@@ -125,7 +126,7 @@ type LanguageKeys<F extends FamilyMap> = {
 /**
  * Check that a table implements every operation in the language and return
  * that table. An implementation bound to another operation of an operation's
- * `id@version`, or carrying no operation binding, does not implement it.
+ * `id@version` does not implement it.
  */
 export const complete = <
   F extends FamilyMap,
@@ -134,19 +135,14 @@ export const complete = <
   language: Language<F>,
   table: Table,
 ): Table => {
+  const held = askTable(table, 'Language.complete')
   const missing: Array<string> = []
   const misbound: Array<string> = []
   for (const op of language.operations) {
     const key = Node.foreignName(op.descriptor)
-    if (!Object.hasOwn(table, key)) {
+    const entry = foreignEntry(held, key)
+    if (entry === undefined) {
       missing.push(`"${key}"`)
-      continue
-    }
-    const entry = table[key]!
-    if (entry.mismatch === undefined) {
-      misbound.push(
-        `"${key}" as ${signatureText(op)} (not bound to an operation; use Operation.implement)`,
-      )
       continue
     }
     const how = entry.mismatch(op.descriptor)

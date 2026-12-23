@@ -61,9 +61,9 @@ export default [
     edits: [
       {
         file: interp,
-        find: "    if (Option.isNone(afterSlot)) {\n      writes.push({ kind: 'delete', path: target })\n      return\n    }",
+        find: "      if (Option.isNone(afterSlot)) {\n        writes.push({ kind: 'delete', path: target })\n        return\n      }",
         replace:
-          "    if (Option.isNone(afterSlot)) {\n      writes.push({ kind: 'path', path: target, value: undefined })\n      return\n    }",
+          "      if (Option.isNone(afterSlot)) {\n        writes.push({ kind: 'path', path: target, value: undefined })\n        return\n      }",
       },
     ],
     tests,

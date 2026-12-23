@@ -11,6 +11,8 @@
  *   `@doeixd/metakit/artifact` round-trip, fingerprinting, and `Language.readiness`
  *   checks (distinguishing bounded `tested` results from formal proofs).
  */
+import { askTable } from './implementationTable.js'
+import { checkReaderOptions, orThrow } from './optionReads.js'
 import { Effect, Result, Schema } from 'effect'
 import * as Artifact from './artifact.js'
 import { claimOf, passes } from './comparedCases.js'
@@ -93,8 +95,10 @@ export const testLanguage = <F extends FamilyMap>(options: {
   readonly lowerings?: ForeignLowerings
   readonly dialects?: ReadonlyArray<SqlDialect>
   readonly cases: ReadonlyArray<AnyLanguageTestCase>
-}): Effect.Effect<LanguageTestReport, Artifact.ArtifactError> =>
-  Effect.gen(function* () {
+}): Effect.Effect<LanguageTestReport, Artifact.ArtifactError> => {
+  const asked = checkReaderOptions(options)
+  return Effect.gen(function* () {
+    const foreign = askTable(orThrow(asked).foreign, 'testLanguage')
     const reg = yield* Artifact.registry(options.language)
     const reports: Array<LanguageCaseReport> = []
     const failures: Array<string> = []
@@ -120,8 +124,8 @@ export const testLanguage = <F extends FamilyMap>(options: {
         claim.compared(at)
         // cast: AnyLanguageTestCase erases each case's env type, so a sample is typed never here.
         const sample = tc.samples[i] as never
-        const expected = Expr.evalResult(tc.expr, sample, { foreign: options.foreign })
-        const actual = Expr.evalResult(decoded, sample, { foreign: options.foreign })
+        const expected = Expr.evalResult(tc.expr, sample, { foreign })
+        const actual = Expr.evalResult(decoded, sample, { foreign })
         const same =
           Result.isSuccess(expected) && Result.isSuccess(actual)
             ? Object.is(expected.success, actual.success) ||
@@ -143,7 +147,7 @@ export const testLanguage = <F extends FamilyMap>(options: {
 
       const jsReadiness = readiness(tc.expr, {
         _tag: 'js',
-        foreign: options.foreign,
+        foreign,
       })
       if (!jsReadiness.supported) {
         failures.push(
@@ -180,3 +184,4 @@ export const testLanguage = <F extends FamilyMap>(options: {
       failures,
     }
   })
+}

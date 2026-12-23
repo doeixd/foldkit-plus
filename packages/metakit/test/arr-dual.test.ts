@@ -40,9 +40,10 @@ const addOp = Operation.define({
   },
 })
 
-const foreign: Node.ForeignImplementations = {
-  'dualArr.add@1': { run: args => (args[0] as number) + (args[1] as number) },
-}
+const foreign = Operation.implementations(
+  'arr-dual',
+  Operation.implement(addOp, (a, b) => a + b),
+)
 
 const populated: Env = {
   items: [

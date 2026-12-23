@@ -390,7 +390,9 @@ describe('M1: options.foreign getter and null safety across can, step, and apply
     expect(getterCalls).toBe(0)
 
     const stepped = Transition.step(T, { x: 1 }, {}, undefined, getterOpts)
-    expect(stepped).toMatchObject({ failure: { why: { _tag: 'Supplied' } } })
+    expect(stepped).toMatchObject({
+      failure: { why: { _tag: 'Evaluation', refusal: { at: 'options.foreign' } } },
+    })
     expect(getterCalls).toBe(0)
   })
 
@@ -401,7 +403,7 @@ describe('M1: options.foreign getter and null safety across can, step, and apply
     expect(Verdict.isUnknown(verdict)).toBe(true)
 
     const stepped = Transition.step(T, { x: 1 }, {}, undefined, nullOpts)
-    expect(stepped).toMatchObject({ failure: { why: { _tag: 'Supplied' } } })
+    expect(stepped).toMatchObject({ failure: { why: { _tag: 'Evaluation' } } })
 
     const applied = applyForeign(isPositive.descriptor, [1], null as never)
     expect(applied).toMatchObject({ reason: 'unsupported' })

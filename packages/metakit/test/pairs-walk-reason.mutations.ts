@@ -18,14 +18,14 @@ export default [
   mutation(
     'verified does not hold its diagnosis',
     policy,
-    '    diagnose: (op, claim, foreign) => diagnoseEvidence(evidence, minAssurance, op, claim, foreign),',
-    '',
+    '    diagnoseEvidence(held, minAssurance, op, claim, foreign),',
+    '    ClaimRejection.PolicyRejected(),',
   ),
   mutation(
     'diagnosis ignores the minimum the policy was made with',
     policy,
-    '    diagnose: (op, claim, foreign) => diagnoseEvidence(evidence, minAssurance, op, claim, foreign),',
-    "    diagnose: (op, claim, foreign) => diagnoseEvidence(evidence, 'claim', op, claim, foreign),",
+    '    diagnoseEvidence(held, minAssurance, op, claim, foreign),',
+    "    diagnoseEvidence(held, 'claim', op, claim, foreign),",
   ),
   mutation(
     'empty evidence is not distinguished as NoEvidence',

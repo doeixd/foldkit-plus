@@ -90,7 +90,7 @@ export default [
     edits: [
       {
         file: '../src/journalVisibleCore.ts',
-        find: `  const baseDerived = evalDerivedAll(specs, base, baseKept, options?.foreign)`,
+        find: `  const baseDerived = evalDerivedAll(specs, base, baseKept, foreign)`,
         replace: `  const baseDerived = evalDerivedAll(specs, base, baseKept)`,
       },
     ],

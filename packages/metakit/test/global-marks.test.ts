@@ -56,7 +56,6 @@ const marks: Readonly<Record<string, Verdict>> = {
   'metakit/kit/Carrier': 'types',
   'metakit/kit/Ref': 'open',
   'metakit/kit/RefTable': 'types',
-  'metakit/operation/implementations': 'function',
   'nodejs.util.inspect.custom': 'tool',
 }
 
@@ -89,6 +88,7 @@ const refusing: ReadonlyArray<string> = [
   'a source of For',
   'a machine',
   'a child machine',
+  'an operation implemented',
 ]
 
 const src = join(import.meta.dirname, '../src')

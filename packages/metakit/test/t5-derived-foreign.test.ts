@@ -49,12 +49,15 @@ it('brings the definition-time implementation along in a table built with Operat
   expect(Expr.evaluate(Outer(3), {}, { foreign })).toBe(4)
 })
 
-it('runs the body only from the evaluating table: one built by hand without the inner key refuses', () => {
+it('runs the body only from the evaluating table: one without the inner key refuses', () => {
   const Outer = Operation.derived({
     ...spec,
     foreign: Operation.implementations('definition', increment),
   })
-  const foreign = { [Outer.implementation.key]: Outer.implementation.entry }
+  const foreign = Operation.restrict(
+    Operation.implementations('evaluation', Outer.implementation),
+    [Outer],
+  )
 
   // The inner call's own refusal comes back, as the expansion's does.
   expect(Expr.evalResult(Outer(3), {}, { foreign })).toMatchObject({

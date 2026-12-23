@@ -213,6 +213,8 @@ export const roles = {
   'historyEntryEncode.ts': 'reader',
   'historyEscape.ts': 'reader',
   'historyExpect.ts': 'reader',
+  // Asks a caller's layer for the table that runs a history's operations.
+  'historyForeign.ts': 'reader',
   'historyFlow.ts': 'reader',
   'historyMigrate.ts': 'reader',
   'historyRedactedMarkers.ts': 'reader',
@@ -237,6 +239,8 @@ export const roles = {
   'hostJs.ts': 'reader',
   'hostLaw.ts': 'reader',
   'hostWire.ts': 'reader',
+  'implementationTable.ts': 'shared',
+  'implementationTableMake.ts': 'value',
   'index.ts': 'entry',
   'inspect.ts': 'reader',
   'intCheck.ts': 'shared',
@@ -508,6 +512,7 @@ export const roles = {
   'ops/time.ts': 'value',
   'ops/traits.ts': 'value',
   'ops/ways.ts': 'value',
+  'optionReads.ts': 'shared',
   // The package version an evidence key's reader identity holds.
   'packageVersion.ts': 'shared',
   'pairs.ts': 'reader',
@@ -603,8 +608,6 @@ export const roles = {
   'provePretty.ts': 'reader',
   'readFormsJoin.ts': 'value',
   'putField.ts': 'value',
-  'readerOptions.ts': 'shared',
-  'readerPolicy.ts': 'shared',
   'recordFields.ts': 'value',
   'redactedFlow.ts': 'value',
   'redactedJson.ts': 'reader',
@@ -752,6 +755,8 @@ export const roles = {
   'transitionRecorded.ts': 'value',
   'transitionReplace.ts': 'value',
   'transitionRun.ts': 'reader',
+  // Reads the table a step is given, or says why the step is refused: for every reader that runs one.
+  'stepForeign.ts': 'shared',
   'transitionShape.ts': 'value',
   'transitionSpecHash.ts': 'reader',
   // The step written over any evaluation, handed the evaluator, as a fold's

@@ -1,5 +1,6 @@
 import { Effect, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
+import { EMPTY_FOREIGN } from '../src/implementationTable.js'
 import { Bool, Eq, Expr, Num, Opt, Ord, Path, Rec } from '../src/index.js'
 import * as Fn from '../src/fn.js'
 import { sha256Hex } from '../src/hashSha256.js'
@@ -302,7 +303,7 @@ describe('W9 Bout 2: H4 Certainty.Exact vs May vs Unknown soundness rules', () =
         Schema.Array(LineItem),
         Kept.filter(LineItem, r => Ord.gt(r.amount, 0)),
       ),
-      Kept.reduce(LineItem, sumOp, r => r.amount, {}),
+      Kept.reduce(LineItem, sumOp, r => r.amount, EMPTY_FOREIGN),
     )
     const keptJoin = Kept.join(
       accountLines,

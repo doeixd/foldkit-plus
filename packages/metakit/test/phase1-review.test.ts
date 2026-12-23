@@ -128,18 +128,24 @@ describe('Phase 1 adversarial soundness regressions', () => {
   })
 
   it('judgeNode reports unsupported (not missing-env) for a version-mismatched foreign op with unknown args', () => {
-    const op = Operation.define({
-      id: 'custom.check',
-      version: 2,
-      args: [Schema.String],
-      returns: Schema.Boolean,
-      nulls: 'strict',
-    }).descriptor
+    const check = (version: number) =>
+      Operation.define({
+        id: 'custom.check',
+        version,
+        args: [Schema.String],
+        returns: Schema.Boolean,
+        nulls: 'strict',
+      })
+    const op = check(2).descriptor
+    const first = Operation.implementations(
+      'first',
+      Operation.implement(check(1), () => true),
+    )
     const call = Node.Call({
       op,
       args: [Node.Path({ segments: ['x'], ast: Option.some(Schema.String.ast) })],
     })
-    const verdict = judgeNode(call, {}, { 'custom.check@1': { run: () => true } })
+    const verdict = judgeNode(call, {}, first)
     expect(Verdict.isUnknown(verdict)).toBe(true)
     if (Verdict.isUnknown(verdict)) {
       expect(Option.map(verdict.obligation, o => o.kind)).toEqual(Option.some('unsupported'))

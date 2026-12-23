@@ -86,9 +86,9 @@ export default [
   ),
   one(
     "M-2: a throw while the host's foreign implementations are read escapes",
-    'readerOptions.ts',
-    "    return d === undefined ? { s: 0 } : hasOwn(d, 'value') ? { s: 1, v: d.value } : { s: 2 }\n  } catch {\n    return { s: 3 }\n  }",
-    "    return d === undefined ? { s: 0 } : hasOwn(d, 'value') ? { s: 1, v: d.value } : { s: 2 }\n  } catch (error) {\n    throw error\n  }",
+    'optionReads.ts',
+    '  } catch {\n    return { ok: false }\n  }',
+    '  } catch (error) {\n    throw error\n  }',
   ),
   one(
     'M-2: a throw while a loaded transition checks its input escapes',
@@ -101,6 +101,24 @@ export default [
     'effectValue.ts',
     'byEffect(value) && found(protoOf(value), mark) !== undefined',
     "typeof value === 'object' && value !== null && mark in value",
+  ),
+  one(
+    "M-2: the host's options are not asked for supplied values before they are read",
+    'loweredStep.ts',
+    "const given = 'supplied' in options",
+    "const given = hasOwn(options, 'supplied')",
+  ),
+  one(
+    "M-2: supplied values the host's options only inherit count as none",
+    'loweredStep.ts',
+    'if (given && supplied === undefined &&',
+    'if (false &&',
+  ),
+  one(
+    'M-2: a host that supplies undefined is refused as one whose options inherit it',
+    'loweredStep.ts',
+    " && !hasOwn(options, 'supplied')) {",
+    ') {',
   ),
   one(
     'M-3: the compiled stages read the input as given, not its copy',

@@ -189,17 +189,12 @@ describe('Pairs.commutes walk reasons for foreign operation claims', () => {
     expect(reason).toContain('minAssurance')
   })
 
-  it('handles a custom rewrite policy that rejects the claim', () => {
-    const custom: Expr.ForeignRewritePolicy = {
-      applies: () => false,
-      rewrite: () => Option.none(),
-      callCannotRefuse: () => false,
-    }
-    const reason = commuteReason({ foreign: honest, rewritePolicy: custom })
-    expect(reason).toContain('quota.merge@1')
-    expect(reason).toContain('"commutative"')
-    expect(reason).toContain('did not apply')
-    expect(reason).toContain('Conformance.checkOperation')
+  it('refuses a copy of a policy by name', () => {
+    const reason = commuteReason({
+      foreign: honest,
+      rewritePolicy: { ...Expr.RewritePolicy.trusted },
+    })
+    expect(reason).toContain('the rewrite policy this copy of MetaKit did not make')
   })
 
   it('gives a distinct reason for every failure mode', () => {

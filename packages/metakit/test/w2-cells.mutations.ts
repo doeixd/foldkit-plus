@@ -28,8 +28,8 @@ export default [
     edits: [
       {
         file: '../src/operationImplementations.ts',
-        find: '    if (item.requires === undefined) continue\n',
-        replace: '    continue\n',
+        find: '    if (implementation.requires !== undefined) tables.push(implementation.requires)\n',
+        replace: '',
       },
     ],
     tests: allowlist,
@@ -39,7 +39,7 @@ export default [
     edits: [
       {
         file: '../src/operationImplementations.ts',
-        find: 'if (brought !== undefined && brought !== entry) {',
+        find: 'if (brought !== undefined && brought.entry !== implementation.entry) {',
         replace: 'if (false) {',
       },
     ],

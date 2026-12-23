@@ -430,7 +430,8 @@ describe('what is read of an operation’s spec', () => {
       }) as never,
     )
     expect(reads.length).toBe(new Set(reads).size)
-    expect(reads).toContain('foreign')
+    // Its `foreign` is an option, read by its descriptor: `option-takers.test.ts` counts it.
+    expect(reads).toContain('definition')
   })
 
   it('names no operation MetaKit did not make in a claim', () => {

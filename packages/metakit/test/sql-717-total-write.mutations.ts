@@ -34,7 +34,7 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: "    RewritePolicy.applies(policy, op, 'total', implementations)\n",
+        find: "    RewritePolicy.applies(rewritePolicy, op, 'total', implementations)\n",
         replace: "    RewritePolicy.applies(RewritePolicy.trusted, op, 'total', implementations)\n",
       },
     ],
@@ -45,8 +45,8 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: "    RewritePolicy.applies(policy, op, 'total', implementations)\n",
-        replace: "    RewritePolicy.applies(policy, op, 'total', undefined)\n",
+        find: "    RewritePolicy.applies(rewritePolicy, op, 'total', implementations)\n",
+        replace: "    RewritePolicy.applies(rewritePolicy, op, 'total', undefined)\n",
       },
     ],
     tests: [test],
@@ -56,8 +56,8 @@ export default [
     edits: [
       {
         file: '../src/drizzle.ts',
-        find: '      totalUnder(rewritePolicy, implementations),\n      front,\n      claimOpts,',
-        replace: '      undefined,\n      front,\n      claimOpts,',
+        find: '      totalUnder(asked.success),\n      front,\n      asked.success,',
+        replace: '      undefined,\n      front,\n      asked.success,',
       },
     ],
     tests: [test],

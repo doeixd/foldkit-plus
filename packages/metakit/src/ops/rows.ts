@@ -5,6 +5,7 @@
  * call, so the two cannot part.
  */
 import { Data, Option } from 'effect'
+import type { Authentic } from '../made.js'
 import * as Node from '../node.js'
 import { readable } from '../path.js'
 import type { Pin } from '../keyedPin.js'
@@ -132,7 +133,7 @@ export type Combine = (
   rows: Node.Rows,
   elements: ReadonlyArray<unknown>,
   answers: Answers,
-  foreign: ForeignImplementations,
+  foreign: Authentic<ForeignImplementations>,
 ) => unknown
 
 /** Whether an element passes: true only where its test is true; a refusal passes on. */

@@ -1,6 +1,8 @@
 /** The operations a checked operation calls through, found in its tables and its derived body. */
+import { foreignEntry } from './implementationTable.js'
 import { Option } from 'effect'
 import type { ForeignImplementation } from './build.js'
+import type { Authentic } from './made.js'
 import * as Node from './node.js'
 import { foreignCallsIn } from './nodeReads.js'
 import {
@@ -8,7 +10,6 @@ import {
   type Top as OperationTop,
   type Implementable,
   type Implementation,
-  type OperationImplementations,
 } from './operation.js'
 
 const bodyNodeOf = (op: Implementable): Node.Node | undefined => {
@@ -34,7 +35,7 @@ export const collectDependencies = (
   op: OperationTop,
   name: string,
   boundImpl: ForeignImplementation | undefined,
-  table: OperationImplementations,
+  table: Authentic<Node.ForeignImplementations>,
 ): Map<string, ForeignImplementation | undefined> => {
   const { entries } = implementationsMeta(table)
   const dependencies = new Map<string, ForeignImplementation | undefined>()
@@ -44,7 +45,7 @@ export const collectDependencies = (
   const enqueueKey = (depKey: string): void => {
     if (visited.has(depKey)) return
     visited.add(depKey)
-    const impl = Object.hasOwn(table, depKey) ? table[depKey] : undefined
+    const impl = foreignEntry(table, depKey)
     dependencies.set(depKey, impl)
     queue.push(depKey)
   }
@@ -79,7 +80,7 @@ export const collectDependencies = (
     const depKey = queue.shift()!
     const depRecord = entries.get(depKey)
     if (depRecord !== undefined) {
-      const depEntry = Object.hasOwn(table, depKey) ? table[depKey] : undefined
+      const depEntry = foreignEntry(table, depKey)
       enqueueFrom(depRecord.op, depEntry, depRecord)
     }
   }

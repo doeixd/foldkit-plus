@@ -15,8 +15,8 @@ const mutation = (name: string, find: string, replace: string, target = file) =>
 export default [
   mutation(
     'the reason drops the detail after "do not decide"',
-    '`a ${tagA} and a ${tagB} of "${Path.format(wa.target)}" do not decide: ${whyNotDecided(condition, wa, wb, options)}`',
-    '`a ${tagA} and a ${tagB} of "${Path.format(wa.target)}" do not decide`',
+    'do not decide: ${whyNotDecided(condition, wa, wb, asked)}`',
+    'do not decide`',
     commutes,
   ),
   mutation(
@@ -46,13 +46,13 @@ export default [
   ),
   mutation(
     'a missing policy is reported as missing evidence',
-    'if (options?.rewritePolicy === undefined) {',
-    'if (false) {',
+    '  if (rewritePolicy === undefined) {',
+    '  if (false) {',
   ),
   mutation(
     'a missing binding is reported as missing evidence',
-    'if (options.foreign === undefined || !Object.hasOwn(options.foreign, name)) {',
-    'if (false) {',
+    'if (foreign === undefined || foreignEntry(foreign, name) === undefined) {',
+    'if (foreign === undefined) {',
   ),
   mutation(
     'evidence of another definition is not said to belong to another',

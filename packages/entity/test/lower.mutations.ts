@@ -154,11 +154,9 @@ export default [
   ),
   // ---- foreign operations ------------------------------------------------------------
   edit(
-    'an implementation is given under its id alone',
+    'one version of an operator is given for every version of it',
     reading,
-    `          [
-            name,`,
-    `          [
-            operator.id,`,
+    '[...reading.foreign.values()].flatMap(',
+    '[...new Map([...reading.foreign.values()].map(each => [each.id, each])).values()].flatMap(',
   ),
 ]

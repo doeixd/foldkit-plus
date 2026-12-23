@@ -12,6 +12,7 @@ import type { ForeignImplementations } from '../ops/eval.js'
 import type { FactSources } from '../ops/factSource.js'
 import type { ForeignRewritePolicy } from '../ops/rewritePolicy.js'
 import { standard, type Front } from './front.js'
+import { givenOption, orThrow, readerOptions } from '../optionReads.js'
 import * as Pass from './pass.js'
 import * as Pipeline from './pipeline.js'
 
@@ -30,24 +31,23 @@ export interface Options<Env> {
 }
 
 /** The rewrite that partially evaluates a term under `options`. */
-export const under = <Env>(options: Options<Env>) =>
-  Pass.rewrite<Node.Node>({
+export const under = <Env>(options: Options<Env>) => {
+  const asked = readerOptions(options)
+  const { partial } = options
+  const { value } = orThrow(givenOption(options, 'assumptions', 'the assumptions'))
+  // cast: `assumptions` is as the options type it
+  const assumptions = value as FactSources<Env> | undefined
+  return Pass.rewrite<Node.Node>({
     id: 'metakit.specialize',
     version: 1,
     rewrite: node => {
       const term = wrap<Env, unknown>(node)
-      return options.assumptions === undefined
-        ? residualize(term, options.partial, {
-            foreign: options.foreign,
-            rewritePolicy: options.rewritePolicy,
-          }).node
-        : specialize(term, options.partial, {
-            facts: options.assumptions,
-            foreign: options.foreign,
-            rewritePolicy: options.rewritePolicy,
-          }).expr.node
+      return assumptions === undefined
+        ? residualize(term, partial, asked).node
+        : specialize(term, partial, { ...asked, facts: assumptions }).expr.node
     },
   })
+}
 
 /**
  * The front of a target that knows part of the environment: specialize under

@@ -89,25 +89,31 @@ export const operator = <const In extends ReadonlyArray<Schema.Top>, Out extends
   const made = makeOperator(id, options as OperatorOptions) as unknown as Operator<In, Out>
   const descriptor = made.descriptor
   if (Option.isNone(descriptor.definedAs)) {
-    registerForeign(
-      descriptor,
-      () =>
-        Operation.define({
-          id: descriptor.id,
-          version: descriptor.version,
-          args: descriptor.input.map(schema => Schema.toEncoded(schema)),
-          returns: Schema.toEncoded(descriptor.output),
-          nulls: descriptor.nulls,
-          claims: adaptClaims(descriptor.claims),
-        } as Operation.Signature<
-          string,
-          number,
-          ReadonlyArray<Schema.Top>,
-          Schema.Top,
-          'strict' | 'own',
-          Operation.Claims<ReadonlyArray<Schema.Top>, Schema.Top>
-        >).descriptor,
-    )
+    registerForeign(descriptor, () => {
+      const operation = Operation.define({
+        id: descriptor.id,
+        version: descriptor.version,
+        args: descriptor.input.map(schema => Schema.toEncoded(schema)),
+        returns: Schema.toEncoded(descriptor.output),
+        nulls: descriptor.nulls,
+        claims: adaptClaims(descriptor.claims),
+      } as Operation.Signature<
+        string,
+        number,
+        ReadonlyArray<Schema.Top>,
+        Schema.Top,
+        'strict' | 'own',
+        Operation.Claims<ReadonlyArray<Schema.Top>, Schema.Top>
+      >)
+      return {
+        op: operation.descriptor,
+        // cast: `run` takes the values as a list, and may answer with a refusal, which MetaKit passes on.
+        implement: run =>
+          Operation.implement(operation, ((...values: ReadonlyArray<unknown>) =>
+            run(values)) as never),
+        table: implementations => Operation.implementations('Operators.memory', ...implementations),
+      }
+    })
   }
   return made
 }

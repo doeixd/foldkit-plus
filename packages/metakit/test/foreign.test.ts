@@ -30,21 +30,30 @@ const Double = Operation.define({
   returns: Schema.Number,
   nulls: 'strict',
 })
+const LaterDouble = Operation.define({
+  id: 'app.double',
+  version: 2,
+  args: [Schema.Number],
+  returns: Schema.Number,
+  nulls: 'strict',
+})
 const double = Double.descriptor
-const shout = Operation.define({
+const shoutOperation = Operation.define({
   id: 'app.shout',
   version: 2,
   args: [Schema.String],
   returns: Schema.String,
   nulls: 'own',
-}).descriptor
+})
+const shout = shoutOperation.descriptor
 const doubled = call<Env, number | null>(double, [row.n])
 const isBig = Ord.gt(doubled, 10)
 
-const memory: Expr.ForeignImplementations = {
-  'app.double@1': { run: ([n]) => Number(n) * 2 },
-  'app.shout@2': { run: ([s]) => (s === null ? 'NONE' : `${String(s)}!`) },
-}
+const memory = Operation.implementations(
+  'foreign',
+  Operation.implement(Double, n => Number(n) * 2),
+  Operation.implement(shoutOperation, s => (s === null ? 'NONE' : `${String(s)}!`)),
+)
 
 const env = (n: number | null): Env => ({ row: { id: 'a', n, s: 'hi' } })
 const reason = (result: Result.Result<unknown, Node.Refusal>) =>
@@ -73,13 +82,7 @@ describe('a foreign operation', () => {
   })
 
   it('is one term with its version, and another version is another', () => {
-    const later = Operation.define({
-      id: 'app.double',
-      version: 2,
-      args: [Schema.Number],
-      returns: Schema.Number,
-      nulls: 'strict',
-    }).descriptor
+    const later = LaterDouble.descriptor
     expect(Node.key(doubled.node)).not.toBe(Node.key(call(later, [row.n]).node))
     expect(Expr.show(isBig)).toBe('(app.double(row.n) > 10)')
   })
@@ -97,49 +100,50 @@ describe('evaluation', () => {
     const missing = Expr.evalResult(doubled, env(4))
     expect(reason(missing)).toBe('unsupported')
     expect(Result.isFailure(missing) && missing.failure.message).toContain('app.double@1')
-    const stale = { 'app.double@2': { run: () => 0 } }
+    const stale = Operation.implementations(
+      'foreign',
+      Operation.implement(LaterDouble, () => 0),
+    )
     expect(reason(Expr.evalResult(doubled, env(4), { foreign: stale }))).toBe('unsupported')
     expect(Expr.holds(isBig, env(9))).toBe(false)
   })
 
   it('runs two versions of one operation in one expression, each by its own implementation', () => {
-    const later = Operation.define({
-      id: 'app.double',
-      version: 2,
-      args: [Schema.Number],
-      returns: Schema.Number,
-      nulls: 'strict',
-    }).descriptor
-    const both = Num.add(doubled, call<Env, number | null>(later, [row.n]))
-    const versions = {
-      ...memory,
-      'app.double@2': { run: ([n]: ReadonlyArray<unknown>) => Number(n) * 3 },
-    }
+    const both = Num.add(doubled, call<Env, number | null>(LaterDouble.descriptor, [row.n]))
+    const versions = Operation.implementations(
+      'foreign',
+      memory,
+      Operation.implement(LaterDouble, n => n * 3),
+    )
     expect(Expr.evaluate(both, env(2), { foreign: versions })).toBe(10)
   })
 
   it('refuses an implementation that throws as failed, with what it threw', () => {
-    const throws = {
-      'app.double@1': {
-        run: () => {
-          throw new Error('the service is down')
-        },
-      },
-    }
+    const throws = Operation.implementations(
+      'foreign',
+      Operation.implement(Double, () => {
+        throw new Error('the service is down')
+      }),
+    )
     const thrown = Expr.evalResult(doubled, env(1), { foreign: throws })
     expect(reason(thrown)).toBe('failed')
     expect(Result.isFailure(thrown) && thrown.failure.message).toContain('the service is down')
   })
 
   it('refuses an answer not of the declared kind, not finite, or holding a NUL', () => {
-    const wrong = (run: () => unknown) => ({ 'app.double@1': { run } })
+    const wrong = (run: () => unknown) =>
+      // A runtime caller's function, which TypeScript would refuse.
+      Operation.implementations('foreign', Operation.implement(Double, run as () => number))
     expect(reason(Expr.evalResult(doubled, env(1), { foreign: wrong(() => 'x') }))).toBe(
       'ill-typed',
     )
     expect(reason(Expr.evalResult(doubled, env(1), { foreign: wrong(() => NaN) }))).toBe(
       'non-finite',
     )
-    const nul = { 'app.shout@2': { run: () => 'a\u0000' } }
+    const nul = Operation.implementations(
+      'foreign',
+      Operation.implement(shoutOperation, () => 'a\u0000'),
+    )
     expect(reason(Expr.evalResult(call<Env, string>(shout, ['x']), env(1), { foreign: nul }))).toBe(
       'unportable',
     )

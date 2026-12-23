@@ -19,6 +19,7 @@ import { Absent } from './absent.js'
 import { uncertainAncestorPrefixes } from './footprint.js'
 import { rowKey } from './keyedList.js'
 import { duplicateKey } from './keyRow.js'
+import type { Authentic } from './made.js'
 import * as Node from './node.js'
 import { ownFold } from './foldMade.js'
 import { withEach } from './foldScope.js'
@@ -226,7 +227,7 @@ export const eachGuardFold = (keyField: string, admission?: RowAdmission): Node.
           partialEnv: unknown,
           reader: Node.RowsReader<T>,
           lookup: (path: Node.PathNode) => Option.Option<unknown>,
-          foreign?: Node.ForeignImplementations,
+          foreign?: Authentic<Node.ForeignImplementations>,
         ): T => {
           const where = Option.getOrUndefined(rows.where)
           if (where === undefined || !Node.$is('If')(where)) {
@@ -703,7 +704,7 @@ export const keepingRows = (fold: Node.Fold, admission: RowAdmission): Node.Fold
           source: unknown,
           env: unknown,
           run: Node.Evaluate,
-          foreign?: Node.ForeignImplementations,
+          foreign?: Authentic<Node.ForeignImplementations>,
         ) => {
           const next = fold.evaluate(rows, source, env, run, foreign)
           if (next === source || Node.isRefusal(next)) return next

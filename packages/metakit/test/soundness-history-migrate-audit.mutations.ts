@@ -249,21 +249,12 @@ const cloneFiniteAssumptions`,
     tests,
   },
   {
-    name: 'B5: crossSegment bypasses readForeignOnce and reads options.foreign twice',
+    name: 'B5: crossSegment reads options.foreign by its getter',
     edits: [
       {
         file: '../src/historyMigrate.ts',
-        find: `    const foreignResult = readForeignOnce(options)
-    if (Result.isFailure(foreignResult)) {
-      return yield* new MigrationRefused({
-        why:
-          foreignResult.failure === 'threw'
-            ? MigrationWhy.Unreadable({ stage: 'Supplied', at: [] })
-            : MigrationWhy.Supplied({ at: [] }),
-      })
-    }
-    const foreign = foreignResult.success`,
-        replace: `    const foreign = options?.foreign === undefined ? undefined : options.foreign`,
+        find: '  const asked = foreignOf(options)\n',
+        replace: '  const asked = Result.succeed(options?.foreign as any)\n',
       },
     ],
     tests,

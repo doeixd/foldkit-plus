@@ -4,6 +4,8 @@
  * and `Temporal.generate`.
  */
 import { Effect, Option, Result, Schema } from 'effect'
+import { givenForeign } from './historyForeign.js'
+import type { Authentic } from './made.js'
 import type { Digest } from './hash.js'
 import * as History from './history.js'
 import { getMachineCodecs, hasOnlyCoreOps } from './historySchema.js'
@@ -75,7 +77,7 @@ export interface PreparedExploration<M extends History.AnyMachine> {
   readonly invariants: ReadonlyArray<History.StatePredicate<M>>
   readonly assumptions: Readonly<Record<string, string | number | boolean>>
   readonly assumptionDetails: ReadonlyArray<AssumptionSummary>
-  readonly foreignImpls: ForeignImplementations | undefined
+  readonly foreignImpls: Authentic<ForeignImplementations> | undefined
 }
 
 /** A caller's list read once, by index, so what is chosen from it and what is said of it agree. */
@@ -222,11 +224,7 @@ export const prepareExploration = <M extends History.AnyMachine>(
   return Effect.gen(function* () {
     yield* Effect.fromResult(getMachineCodecs(machine))
 
-    const foreignSvc = yield* Effect.serviceOption(History.Foreign)
-    const foreignImpls = Option.match(foreignSvc, {
-      onNone: () => undefined,
-      onSome: s => s.implementations,
-    })
+    const { implementations: foreignImpls } = yield* givenForeign
 
     const drawnArms: Array<DrawnArm<History.TagOf<M>>> = []
     const assumptionsObj: Record<string, string | number | boolean> = { mode }

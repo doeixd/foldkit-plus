@@ -212,45 +212,39 @@ describe('what a binding serves', () => {
   })
 })
 
-describe('plain-record implementation tables (#775 part 1)', () => {
-  it('serves one operation (and a redefinition over the same Schemas), and refuses a second of the same id@version', () => {
-    const plain: Node.ForeignImplementations = { 'pick.first@1': { run: ([x]) => x } }
-    expect(Expr.evaluate(atInt($.n, $.m), state, { foreign: plain })).toBe(1)
-    const again = firstOver(Schema.Int)
-    expect(Expr.evaluate(again($.n, $.m), state, { foreign: plain })).toBe(1)
-    const refused = refusalOf(Expr.evalResult(atText($.s, $.t), state, { foreign: plain }))
-    expect(refused.reason).toBe('unsupported')
-    expect(refused.detail).toBe(
-      'pick.first@1: the implementation given under this name was bound to another operation of it (argument 1 is another Schema)',
+describe('a table MetaKit did not make (#775 part 1)', () => {
+  const unmade = (part: string) =>
+    `${part} this copy of MetaKit did not make: data that carries its mark, a copy of it, or one another copy of @doeixd/metakit made (is it installed or loaded twice?)`
+
+  it('is refused by name wherever it is given: a copy, a record of made entries, one of no entry', () => {
+    const copies: ReadonlyArray<Node.ForeignImplementations> = [
+      { ...intJs },
+      Object.freeze({ 'pick.first@1': intJs['pick.first@1'] }),
+      Object.create(intJs),
+      new Proxy(intJs, {}),
+    ]
+    for (const foreign of copies) {
+      expect(refusalOf(Expr.evalResult(atInt($.n, $.m), state, { foreign }))).toMatchObject({
+        reason: 'unsupported',
+        at: 'options.foreign',
+        detail: unmade('the table of implementations'),
+      })
+      expect(() => Operation.implementations('from', foreign)).toThrow(unmade('an implementation'))
+      expect(() => Operation.override(foreign, intJs)).toThrow(
+        unmade('the table of implementations'),
+      )
+    }
+  })
+
+  it('gives an operation, copied with its descriptor, no implementation', () => {
+    const copied: Operation.Top = { ...atInt, descriptor: { ...atInt.descriptor } }
+    expect(() => Operation.implement(copied, () => null as never)).toThrow(
+      unmade('the operation "pick.first@1"'),
     )
+    expect(() => call(copied.descriptor, [$.n, $.m])).toThrow(unmade('the operator "pick.first@1"'))
   })
 
-  it('refuses a single expression that calls two operations of one id@version against a plain-record entry', () => {
-    const plain: Node.ForeignImplementations = { 'pick.first@1': { run: ([x]) => x } }
-    const both = Bool.and(Eq.is(atInt($.n, $.m), 1), Eq.is(atText($.s, $.t), 'a'))
-    const refused = refusalOf(Expr.evalResult(both, state, { foreign: plain }))
-    expect(refused.reason).toBe('unsupported')
-    expect(refused.detail).toContain('argument 1 is another Schema')
-  })
-
-  it('makes no call of a descriptor nobody defined', () => {
-    const bare: Node.ForeignOp = {
-      _tag: 'Foreign',
-      id: 'pick.bare',
-      version: 1,
-      returns: 'number',
-      nulls: 'strict',
-      claims: {},
-    }
-    expect(() => call(bare, [$.n])).toThrow('this copy of MetaKit did not make')
-  })
-
-  it('plain-record entry distinguishes result, arity, null rule, definition, and a shared entry under two names', () => {
-    const shared: Node.ForeignImplementation = { run: ([x]) => x }
-    const plain: Node.ForeignImplementations = {
-      'pick.first@1': shared,
-      'pick.other@1': shared,
-    }
+  it('a made entry distinguishes result, arity, null rule and definition', () => {
     const own = Operation.define({
       id: 'pick.first',
       args: [Schema.Int, Schema.Int],
@@ -263,62 +257,57 @@ describe('plain-record implementation tables (#775 part 1)', () => {
       returns: Schema.String,
     })
     const one = Operation.define({ id: 'pick.first', args: [Schema.Int], returns: Schema.Int })
-    const other = Operation.define({
-      id: 'pick.other',
-      args: [Schema.Int, Schema.Int],
-      returns: Schema.Int,
-    })
     const derivedOp = Operation.derived({
       id: 'pick.first',
       definition: Fn.make({ a: Schema.Int, b: Schema.Int }, ({ a }) => a).returns(Schema.Int),
       args: p => [p.a, p.b],
     })
+    expect(Expr.evaluate(atInt($.n, $.m), state, { foreign: intJs })).toBe(1)
+    expect(Expr.evaluate(firstOver(Schema.Int)($.n, $.m), state, { foreign: intJs })).toBe(1)
+    const says = (term: Expr.Expr<typeof state, unknown>) =>
+      refusalOf(Expr.evalResult(term, state, { foreign: intJs })).detail
+    expect(says(own($.n, $.m))).toContain('its null rule differs')
+    expect(says(toText($.n, $.m))).toContain('its result is another Schema')
+    expect(says(one($.n))).toContain('it takes 1 arguments, not 2')
+    expect(says(derivedOp($.n, $.m))).toContain('its definition differs')
+  })
+})
 
-    expect(Expr.evaluate(atInt($.n, $.m), state, { foreign: plain })).toBe(1)
-    expect(refusalOf(Expr.evalResult(own($.n, $.m), state, { foreign: plain })).detail).toContain(
-      'its null rule differs',
-    )
-    expect(
-      refusalOf(Expr.evalResult(toText($.n, $.m), state, { foreign: plain })).detail,
-    ).toContain('its result is another Schema')
-    expect(refusalOf(Expr.evalResult(one($.n), state, { foreign: plain })).detail).toContain(
-      'it takes 1 arguments, not 2',
-    )
-    expect(
-      refusalOf(Expr.evalResult(derivedOp($.n, $.m), state, { foreign: plain })).detail,
-    ).toContain('its definition differs')
-    expect(refusalOf(Expr.evalResult(other($.n, $.m), state, { foreign: plain })).detail).toContain(
-      'it is pick.other@1, not pick.first@1',
+describe('a table made from another', () => {
+  const pair = Operation.define({ id: 'pick.pair', args: [Schema.Int], returns: Schema.Int })
+  const both = Operation.implementations(
+    'both',
+    Operation.implement(atInt, x => x),
+    Operation.implement(pair, x => x + 1),
+  )
+  const second = Operation.implement(atInt, (_, y) => y)
+
+  it('override replaces what it is given and keeps the rest; the first table stays as it was', () => {
+    const changed = Operation.override(both, Operation.implementations('changed', second))
+    const read = (foreign: Node.ForeignImplementations) => [
+      Expr.evaluate(atInt($.n, $.m), state, { foreign }),
+      Expr.evaluate(pair($.n), state, { foreign }),
+    ]
+    expect(read(changed)).toEqual([2, 2])
+    expect(read(both)).toEqual([1, 2])
+  })
+
+  it('restrict keeps the operations it is given, and no other of their id and version', () => {
+    const only = Operation.restrict(both, [pair, atText])
+    expect(Object.keys(only)).toEqual(['pick.pair@1'])
+    expect(refusalOf(Expr.evalResult(atInt($.n, $.m), state, { foreign: only })).detail).toContain(
+      'pick.first@1',
     )
   })
 
-  it('Language.complete and Language.readiness refuse an unbound plain-record entry carried in a table', () => {
-    const viaInt = Operation.derived({
-      id: 'pick.viaInt',
-      definition: Fn.make({ a: Schema.Int, b: Schema.Int }, ({ a, b }) => atInt(a, b)).returns(
-        Schema.Int,
-      ),
-      args: p => [p.a, p.b],
-      foreign: { 'pick.first@1': { run: ([x]) => x } },
-    })
-    const fromPlain = Operation.implementations('from-plain', viaInt.implementation)
-    const language = Language.make({ pick: { first: atText, viaInt } })
+  it('implementations takes a table, whose entry gives way to one listed beside it', () => {
+    const read = (foreign: Node.ForeignImplementations) =>
+      Expr.evaluate(atInt($.n, $.m), state, { foreign })
+    expect(read(Operation.implementations('from', both))).toBe(1)
+    expect(read(Operation.implementations('from', both, second))).toBe(2)
     expect(() =>
-      // @ts-expect-error: pick.first@1 was brought from a plain record, not listed in implementations
-      Language.complete(language, fromPlain),
-    ).toThrow(
-      'Language.complete("from-plain"): implementations bound to another operation of one id and version: "pick.first@1" as (text, text) => text (not bound to an operation; use Operation.implement).',
-    )
-    const ready = Language.readiness(atText($.s, $.t), { _tag: 'js', foreign: fromPlain })
-    expect(ready.supported).toBe(false)
-    expect(ready.unsupportedNodes).toEqual([
-      {
-        path: '$',
-        kind: 'missing-foreign',
-        detail:
-          'JS implementation for "pick.first@1" is not bound to an operation; use Operation.implement',
-      },
-    ])
+      Operation.implementations('from', both, Operation.implementations('other', second)),
+    ).toThrow('is given two implementations of "pick.first@1"')
   })
 })
 

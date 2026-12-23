@@ -9,9 +9,11 @@
  * applied invertibility claims, and `fallback` operators classify as `Rescan`
  * with the exact reason.
  */
+import { foreignEntry } from './implementationTable.js'
+import { readerOptions } from './optionReads.js'
 import { Data, Match } from 'effect'
 import type { CollectionOpTop, JoinOpTop } from './keptMake.js'
-import type { FoldSpecTop } from './keptMakeFolds.js'
+import { askReduce, type FoldSpecTop } from './keptMakeFolds.js'
 import * as Node from './node.js'
 import type { Top as OperationTop } from './operationTop.js'
 import { reduceProperties } from './ops/reduceProperties.js'
@@ -61,11 +63,8 @@ export const classifyOperation = (
 ): Classification => {
   const descriptor: Node.ForeignOp = 'descriptor' in op ? op.descriptor : op
   const on = options?.on ?? 'delete'
-  const impls = options?.implementations
-  const properties = reduceProperties(descriptor, {
-    foreign: impls,
-    rewritePolicy: options?.rewritePolicy,
-  })
+  const { implementations: impls, rewritePolicy } = readerOptions(options, 'implementations')
+  const properties = reduceProperties(descriptor, { foreign: impls, rewritePolicy })
   if (properties.commutative === undefined || properties.associative === undefined) {
     return Classification.Rescan({ reason: 'claims-not-applied' })
   }
@@ -74,7 +73,7 @@ export const classifyOperation = (
     const hasInverse =
       inv === 'self' ||
       impls === undefined ||
-      (Object.hasOwn(impls, Node.foreignName(inv)) && impls[Node.foreignName(inv)] !== undefined)
+      foreignEntry(impls, Node.foreignName(inv)) !== undefined
     if (hasInverse) return Classification.Update({ by: 'fold-invertible' })
   }
   if (on === 'insert') return Classification.Update({ by: 'fold-insert-only' })
@@ -96,12 +95,10 @@ export const classifyFold = (spec: FoldSpecTop, options?: ClassifyOptions): Clas
     Any: () => Classification.Update({ by: 'fold-invertible' }),
     Min: () => Classification.Update({ by: 'order-index' }),
     Max: () => Classification.Update({ by: 'order-index' }),
-    Reduce: r =>
-      classifyOperation(r.op, {
-        on,
-        implementations: r.implementations,
-        rewritePolicy: r.rewritePolicy,
-      }),
+    Reduce: given => {
+      const { op, implementations, rewritePolicy } = askReduce(given, 'Kept.classifyFold')
+      return classifyOperation(op, { on, implementations, rewritePolicy })
+    },
   })
 }
 

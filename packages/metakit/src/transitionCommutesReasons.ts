@@ -3,10 +3,11 @@
  * left undecided, and which foreign operation claim was undeclared or not
  * applied under the given rewrite policy.
  */
+import { foreignEntry } from './implementationTable.js'
 import { Option, SchemaAST } from 'effect'
 import { absenceOf } from './build.js'
-import type { ReaderOptions } from './expr.js'
 import * as Node from './node.js'
+import type { AskedOptions } from './optionReads.js'
 import * as RewritePolicy from './ops/rewritePolicy.js'
 import * as Path from './path.js'
 import type { CommuteCondition } from './properties.js'
@@ -45,43 +46,41 @@ const notDeclared = (op: Node.ForeignOp, claim: CombineClaim): Option.Option<str
 const notApplied = (
   op: Node.ForeignOp,
   claim: CombineClaim,
-  options: ReaderOptions | undefined,
+  options: AskedOptions,
 ): Option.Option<string> => {
   const name = Node.foreignName(op)
-  if (options?.rewritePolicy === undefined) {
+  const { foreign, rewritePolicy } = options
+  if (rewritePolicy === undefined) {
     return Option.some(
       `no rewrite policy was given, so the "${claim}" claim of ${name} is not applied; pass rewritePolicy: Expr.RewritePolicy.verified(evidence) (from Conformance.checkOperation) with foreign, or Expr.RewritePolicy.trusted`,
     )
   }
-  if (RewritePolicy.applies(options.rewritePolicy, op, claim, options.foreign)) return Option.none()
-  if (options.foreign === undefined || !Object.hasOwn(options.foreign, name)) {
+  if (RewritePolicy.applies(rewritePolicy, op, claim, foreign)) return Option.none()
+  if (foreign === undefined || foreignEntry(foreign, name) === undefined) {
     return Option.some(
       `no implementation of ${name} is bound, so its "${claim}" claim is not applied; pass foreign binding ${name} alongside rewritePolicy`,
     )
   }
   const fixCheck = `run Conformance.checkOperation for ${name} with the bound implementation and pass its evidence to Expr.RewritePolicy.verified`
   return Option.some(
-    RewritePolicy.ClaimRejection.$match(
-      RewritePolicy.diagnose(options.rewritePolicy, op, claim, options.foreign),
-      {
-        NoEvidence: () =>
-          `the rewrite policy holds no evidence for the "${claim}" claim of ${name}; ${fixCheck}`,
-        WrongOperation: ({ attested }) =>
-          `the rewrite policy holds no evidence for the "${claim}" claim of ${name} (evidence is bound to different operation(s): ${attested.join(', ')}); ${fixCheck}`,
-        WrongDefinition: () =>
-          `the rewrite policy holds no evidence of the "${claim}" claim of this definition of ${name} (evidence made for another version, signature or implementation does not apply); ${fixCheck}`,
-        WrongImplementation: () =>
-          `the rewrite policy holds no evidence for the bound implementation of ${name}'s "${claim}" claim (evidence is bound to a different implementation); ${fixCheck}, or fix the implementation`,
-        MissingClaim: ({ attested }) =>
-          `the rewrite policy's evidence for ${name} does not attest the "${claim}" claim (${attested.length > 0 ? `attested: ${attested.join(', ')}` : 'no claims attested'}); ${fixCheck}, or fix the implementation`,
-        InsufficientAssurance: ({ have, required }) =>
-          `the rewrite policy's evidence for the "${claim}" claim of ${name} has assurance "${have}", below required "${required}"; pass evidence with assurance "${required}" or adjust minAssurance`,
-        StaleEvidence: () =>
-          `the rewrite policy's evidence for the "${claim}" claim of ${name} does not match the current claim value or bound dependencies; ${fixCheck}`,
-        PolicyRejected: () =>
-          `the rewrite policy did not apply the "${claim}" claim of ${name}; ${fixCheck}`,
-      },
-    ),
+    RewritePolicy.ClaimRejection.$match(RewritePolicy.diagnose(rewritePolicy, op, claim, foreign), {
+      NoEvidence: () =>
+        `the rewrite policy holds no evidence for the "${claim}" claim of ${name}; ${fixCheck}`,
+      WrongOperation: ({ attested }) =>
+        `the rewrite policy holds no evidence for the "${claim}" claim of ${name} (evidence is bound to different operation(s): ${attested.join(', ')}); ${fixCheck}`,
+      WrongDefinition: () =>
+        `the rewrite policy holds no evidence of the "${claim}" claim of this definition of ${name} (evidence made for another version, signature or implementation does not apply); ${fixCheck}`,
+      WrongImplementation: () =>
+        `the rewrite policy holds no evidence for the bound implementation of ${name}'s "${claim}" claim (evidence is bound to a different implementation); ${fixCheck}, or fix the implementation`,
+      MissingClaim: ({ attested }) =>
+        `the rewrite policy's evidence for ${name} does not attest the "${claim}" claim (${attested.length > 0 ? `attested: ${attested.join(', ')}` : 'no claims attested'}); ${fixCheck}, or fix the implementation`,
+      InsufficientAssurance: ({ have, required }) =>
+        `the rewrite policy's evidence for the "${claim}" claim of ${name} has assurance "${have}", below required "${required}"; pass evidence with assurance "${required}" or adjust minAssurance`,
+      StaleEvidence: () =>
+        `the rewrite policy's evidence for the "${claim}" claim of ${name} does not match the current claim value or bound dependencies; ${fixCheck}`,
+      PolicyRejected: () =>
+        `the rewrite policy did not apply the "${claim}" claim of ${name}; ${fixCheck}`,
+    }),
   )
 }
 
@@ -89,7 +88,7 @@ const notApplied = (
 export const whyCombineNotClaimed = (
   ops: ReadonlyArray<Node.ForeignOp>,
   claims: ReadonlyArray<CombineClaim>,
-  options: ReaderOptions | undefined,
+  options: AskedOptions,
 ): string | undefined => {
   const each = (why: (op: Node.ForeignOp, claim: CombineClaim) => Option.Option<string>) =>
     ops.flatMap(op => claims.flatMap(claim => Option.toArray(why(op, claim))))
@@ -105,7 +104,7 @@ export const whyNotDecided = (
   condition: CommuteCondition | undefined,
   wa: AnyWrite,
   wb: AnyWrite,
-  options: ReaderOptions | undefined,
+  options: AskedOptions,
 ): string => {
   if (condition === undefined) return 'no rule lists these two ways as commuting'
   if (wa.target.length !== wb.target.length) {

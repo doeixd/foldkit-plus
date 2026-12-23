@@ -8,7 +8,7 @@ import { Option } from 'effect'
 import { type AnyExpr } from 'foldkit-entity'
 import { ASKER, foreignOf, misgiven, readingOf, type Reading } from 'foldkit-entity/lowering'
 import { Node } from '@doeixd/metakit'
-import { residualizeNode } from '@doeixd/metakit/build'
+import { EMPTY_FOREIGN, residualizeNode } from '@doeixd/metakit/build'
 import { walk, rewrite } from './nodes.js'
 import { QueryCompileError, operatorsOf, type CompileTarget } from './target.js'
 
@@ -133,7 +133,7 @@ export const decided = (
   const residual = residualizeNode(
     node,
     envFor(node, reading, target, input, query),
-    readsStored(node) ? {} : foreignOf(reading, operatorsOf(target).memory),
+    readsStored(node) ? EMPTY_FOREIGN : foreignOf(reading, operatorsOf(target).memory),
   )
   const refused = refusalIn(residual)
   if (refused !== undefined) throw new QueryCompileError(`query "${query}": ${refused.message}`)

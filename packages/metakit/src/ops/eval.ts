@@ -9,9 +9,10 @@
  */
 import { Option } from 'effect'
 import { toLogicalValue, wellFormed } from '../logicalDomain.js'
-import { isAuthentic } from '../made.js'
+import { type Authentic, isAuthentic } from '../made.js'
 import * as Node from '../node.js'
 import { askNode } from '../nodeTree.js'
+import { givenTable } from '../optionReads.js'
 import { readHeld, readValue } from '../nodeText.js'
 import { formAt, heldAt } from '../heldRead.js'
 import { type HeldList, isHeldList, rowAtSegment } from '../pathStore.js'
@@ -26,9 +27,8 @@ import {
   ownKeys,
   protoOf,
 } from '../platform.js'
-import { EMPTY_FOREIGN, snapshotForeign } from '../readerOptions.js'
+import { applyForeign, EMPTY_FOREIGN } from '../implementationTable.js'
 import { nodeListAst } from '../nodeListAst.js'
-import { applyForeign } from './foreignCall.js'
 import { formatValue } from './format.js'
 
 export const normalizeRead = (value: unknown): unknown => (Object.is(value, -0) ? 0 : value)
@@ -343,7 +343,7 @@ export { EVALUATION_VERSION } from '../evaluationVersion.js'
 export type OpaqueRunner = (
   run: Node.Opaque['run'],
   env: unknown,
-  foreign: Node.ForeignImplementations,
+  foreign: Authentic<Node.ForeignImplementations>,
   reads: Copying,
 ) => unknown
 
@@ -363,9 +363,9 @@ export const evalNode = (
   opaque?: OpaqueRunner,
 ): unknown => {
   const asked = askNode(node)
-  return Node.isRefusal(asked)
-    ? asked
-    : evalRead(asked, env, snapshotForeign(foreign), reads, opaque)
+  if (Node.isRefusal(asked)) return asked
+  const table = givenTable(foreign)
+  return Node.isRefusal(table) ? table : evalRead(asked, env, table, reads, opaque)
 }
 
 /**
@@ -376,10 +376,11 @@ export const evalNode = (
 export const evaluateWith = (
   foreign: Node.ForeignImplementations = EMPTY_FOREIGN,
 ): Node.Evaluate => {
-  const own = snapshotForeign(foreign)
+  const table = givenTable(foreign)
+  if (Node.isRefusal(table)) return () => table
   return (node, env, takes) => {
     const asked = askNode(node)
-    return Node.isRefusal(asked) ? asked : evalAs(takes, asked, env, own, reading())
+    return Node.isRefusal(asked) ? asked : evalAs(takes, asked, env, table, reading())
   }
 }
 
@@ -387,7 +388,7 @@ const evalAs = (
   takes: Node.OpaqueGives | undefined,
   node: Node.Node,
   env: unknown,
-  foreign: Node.ForeignImplementations,
+  foreign: Authentic<Node.ForeignImplementations>,
   reads: Copying,
 ): unknown => {
   if (takes === 'state') {
@@ -417,7 +418,7 @@ const readPath = (path: Node.PathNode, env: unknown, reads: Copying, rows = fals
 const evalRead = (
   node: Node.Node,
   env: unknown,
-  foreign: Node.ForeignImplementations,
+  foreign: Authentic<Node.ForeignImplementations>,
   reads: Copying,
   opaque?: OpaqueRunner,
 ): unknown =>
@@ -441,7 +442,8 @@ const evalRead = (
       return opaque !== undefined
         ? opaque(node.run, env, foreign, reads)
         : toLogicalValue(
-            node.run(env, foreign, (body, at, taken) => evalAs(taken, body, at, foreign, reads)),
+            // A term gives no stored state, so what it runs is asked for terms only.
+            node.run(env, foreign, (body, at) => evalRead(body, at, foreign, reads)),
             'opaque',
           )
     },
@@ -455,7 +457,7 @@ const evalRead = (
 const evalRows = (
   rows: Node.Rows,
   env: unknown,
-  foreign: Node.ForeignImplementations,
+  foreign: Authentic<Node.ForeignImplementations>,
   reads: Copying,
   opaque: OpaqueRunner | undefined,
   each: Node.Evaluate,

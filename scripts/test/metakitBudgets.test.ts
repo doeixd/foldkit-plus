@@ -7,6 +7,7 @@
  * page writes. `z3-solver` and `drizzle-orm` stay external (peers a page never ships), so the
  * `prove`, `drizzle` and `sql` rows are what metakit adds on top of them.
  */
+import { execFileSync } from 'node:child_process'
 import { rmSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -147,7 +148,9 @@ const ceilings: Record<string, number> = {
   // 57,367 on 2026-12-11, plus 2%: the shared front (compile-passes item E: Normalize, which SQL's lowering runs).
   // 58,979 on 2026-12-22, the size measured: whether a literal may be compared asks which members of a set have an order (`isOrdered`).
   // 59,046 on 2026-12-23, the size measured: a path keeps the Schema it starts in (`startOf`), so the decoder reads back a term built from it.
-  './aggregates/sql': 59_046,
+  // 59,866 on 2026-12-23, the size measured: a node is made only by its constructor, which asks what each part is and copies it (`nodeParts`), and a literal holds a frozen copy (`literalValue`).
+  // 820 (1.4%) over the last ceiling, 1,266 (2.2%) over f0ab3a706's.
+  './aggregates/sql': 59_866,
   // 40,295 bytes measured on 2026-11-29; 45,321 on 2026-11-30 after f206648a1, a fingerprint
   // over the Schema each path reads (Effect's SchemaRepresentation and the interface projection).
   // 53,528 on 2026-12-01 after the W4 A3 commit ("bundles"): the bundle codec, the profile check
@@ -278,7 +281,9 @@ const ceilings: Record<string, number> = {
   // 2026-12-20: modules gained since 6de3abab6, by rendered bytes: new `platform` 2,055 (``), `plainOption` 1,031 (`4c8a7684e`), `portable` 1,019 (`94e2a29a8`), `readFormsJoin` 376 (`4ddb1ec3f`); grown `pathSchema` +250 (`1fa6827b3`, `4ddb1ec3f`); measured 44,468 (44,163 at 6de3abab6) on a clean export of `29496b1b5`, plus 0.5%.
   // 2026-12-22: a suspended Schema is read as the Schema it holds: `absenceShape`'s one walk to a Schema's members and the checks around them, a suspended list or set read as one (`pathSchema`), and the rules under a suspend (`exprRules`); measured 44,962 (44,612 before), nothing spare.
   // 45,492 on 2026-12-22, the size measured: a read of a path that holds a set gives its members in the order equality has (`nodeOrder`).
-  './inspect': 45_492,
+  // 46,054 on 2026-12-23, the size measured: a node is made only by its constructor, which asks what each part is and copies it (`nodeParts`).
+  // 562 (1.2%) over the last ceiling, 1,354 (3.0%) over f0ab3a706's.
+  './inspect': 46_054,
   // 48,302 bytes measured on 2026-11-29; 50,379 on 2026-11-30 after f206648a1 (the Schema interface in its fingerprint).
   // 51,924 on 2026-12-01 after the W4 A3 commit ("bundles"), with C3's operation hash: the codec's label check (K27).
   // 53,632 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
@@ -432,7 +437,9 @@ const ceilings: Record<string, number> = {
   // Effect 4.2: 31,348.
   // 32,716 on 2026-12-12, plus 2%: readiness runs a language's front before it lists operations (`d6aea92ee`, row 223).
   // 2026-12-14: correlated body reads (`d18708f4d`); measured 33,936, plus 2%.
-  './language': 34_700,
+  // 34,798 on 2026-12-23, the size measured: the options are read once, by name (`optionReads`), one `mapNodes` (`nodeWalks`) replaces the walks of `nodeTree` and `bottomUp`, and a node is made only by its constructor (`nodeParts`).
+  // 98 (0.3%) over the last ceiling, 98 (0.3%) over f0ab3a706's.
+  './language': 34_798,
   // 5,940 bytes measured on 2026-11-30 (17,104 on 2026-11-29; lowered to keep the drop).
   // 6,473 on 2026-12-12, plus 2%: as `./operation/sql`, the one LowerUnsupportedError (compile-passes item F).
   // 2026-12-14: `targetTable` combinator (`a476193cd`) and `RowsSql.toSql` soundness fixes (`f51674fcd`); measured 7,177, plus 2%.
@@ -462,7 +469,9 @@ const ceilings: Record<string, number> = {
   // 10,277 on 2026-12-12, plus 3% (compile-passes item G): `Pass`, `Pipeline`, `Front` and `Normalize`, whose
   // fronts read terms through `node` and `path`; a page building terms already holds those from the root entry.
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 10,601, plus 1%.
-  './kit': 10750,
+  // 11,078 on 2026-12-23, the size measured: the bottom-up pass uses the one `mapNodes` (`nodeWalks`), and a node is made only by its constructor, which asks what each part is and copies it (`nodeParts`).
+  // 328 (3.1%) over the last ceiling, 328 (3.1%) over f0ab3a706's.
+  './kit': 11_078,
   // 54,005 bytes measured on 2026-11-29.
   // 61,311 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 56,221 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
@@ -682,7 +691,9 @@ const ceilings: Record<string, number> = {
   // 2026-12-20, the defect above fixed: the union's members are tried by their own tests (`typeAdmits` about 4,300 rendered, calling the built-ins `platform` captured at load (rows 243, 244), no `Schema`, no parser; held by "keeps neither Schema nor SchemaParser"). What stays is `Path.set` running the writer's plan (`1fa6827b3`: `writeHolds` 17,361, `writeHoldsOf` 10,698, `absenceShape` 4,515, `absenceWrite` 1,323); measured 22,986 (33,667 before) on a clean export, plus 0.5%.
   // 23,753 on 2026-12-22, the size measured: `Path.readAt` of a set gives its members in the order equality has, whatever their kind (`nodeOrder`).
   // 23,840 on 2026-12-23, the size measured: a path keeps the Schema it starts in (`startOf`) and joins what variants declare (`oneOfAsts`), so the decoder reads back a term built from it.
-  './path': 23_840,
+  // 23,996 on 2026-12-23, the size measured: a node is made only by its constructor, which asks what each part is and copies it (`nodeParts`); a path is one.
+  // 156 (0.7%) over the last ceiling, 886 (3.8%) over f0ab3a706's.
+  './path': 23_996,
   // 6,947 on 2026-12-11, plus 3%: the entry's first ceiling (compile-passes items A and B: `Pass.fact`, `annotate`, `Pipeline`).
   './pass': 7200,
   // 6,168 on 2026-12-11, plus 3%: the entry's first ceiling (the pass laws, which answer counted `Result`s).
@@ -804,7 +815,9 @@ const ceilings: Record<string, number> = {
   // 2026-12-22: a suspended Schema is read as the Schema it holds: `absenceShape`'s one walk to a Schema's members and the checks around them, and a suspended list or set read as one (`pathSchema`); measured 27,930 (27,768 before), nothing spare.
   // 28,594 on 2026-12-22, the size measured: the list a `For` ranges over is read by `arr.at`, and an element that is a set is read in the order equality has (`nodeOrder`).
   // 28,639 on 2026-12-23, the size measured: a path keeps the Schema it starts in (`startOf`) and joins what variants declare (`oneOfAsts`), so the decoder reads back a term built from it.
-  './for': 28_639,
+  // 29,306 on 2026-12-23, the size measured: a node is made only by its constructor, which asks what each part is and copies it (`nodeParts`), and a literal holds a frozen copy (`literalValue`).
+  // 667 (2.3%) over the last ceiling, 1,476 (5.3%) over f0ab3a706's.
+  './for': 29_306,
   // 30,603 on 2026-12-06, plus 3%: `45cc248f1` (`ops/rec` soundness fixes) and `7fea1e6fd` (`nodeText`).
   // 35,162 on 2026-12-07, plus 3%: expr3 HoldPlan in `ops/recSchema` (`76a8ee9bb`, runtime `ops/rec` isolated via `writeHoldRun`).
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 36,555, plus 1%.
@@ -816,7 +829,9 @@ const ceilings: Record<string, number> = {
   // 2026-12-22: a suspended Schema is read as the Schema it holds: as `./for`; measured 39,856 (39,707 before), nothing spare.
   // 40,511 on 2026-12-22, the size measured: `rec.get` of a field that holds a set reads its members in the order equality has (`nodeOrder`).
   // 40,537 on 2026-12-23, the size measured: a path keeps the Schema it starts in (`startOf`) and joins what variants declare (`oneOfAsts`), so the decoder reads back a term built from it.
-  './rec': 40_537,
+  // 41,263 on 2026-12-23, the size measured: a node is made only by its constructor, which asks what each part is and copies it (`nodeParts`), and a literal holds a frozen copy (`literalValue`).
+  // 726 (1.8%) over the last ceiling, 1,443 (3.6%) over f0ab3a706's.
+  './rec': 41_263,
   // 16,082 on 2026-12-05, plus 3%: the folds read a held list in place (W12 item 42).
   // Effect 4.2: 16,597 in one run and over 16,600 in the next.
   // 29,990 on 2026-12-06, plus 3%: `Sets.of` declares a set over `Schema.ReadonlySet` and carries
@@ -1452,6 +1467,20 @@ const madeOperators = [
   'ops/coreOp',
 ]
 
+/**
+ * 2026-12-22, row 305: what a page that steps asks of its caller's options. What runs a custom
+ * operation is on its implementation, so such a page no longer holds `ops/foreignCall`; "a step
+ * that calls a custom operation" below holds a page that needs it to it.
+ */
+const askedOptions = [
+  // Looks up the implementation of the custom operation a term calls, in a table MetaKit made.
+  'implementationTable',
+  // Reads `foreign` and `rewritePolicy` once, each an own property, before any of the term.
+  'optionReads',
+  // Asks both for a step, whose refusal is an outcome.
+  'stepForeign',
+]
+
 /** What evaluation asks of a value that enters a term, beside the walk each use lists. */
 const entering = [
   // 2026-12-21, 12201f0b7: how an Option is opened, `heldIn` cut out of `heldRead`; `nodeText` asks it too.
@@ -1558,7 +1587,6 @@ console.log(Expr.eval(Ord.gte(Expr.lit(3), 2), {}))`,
       'nodeTree',
       'ops/core',
       'ops/eval',
-      'ops/foreignCall',
       'ops/format',
       'ops/ord',
       'pathStore',
@@ -1624,7 +1652,7 @@ console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 
       'ops/core',
       'ops/eq',
       'ops/eval',
-      'ops/foreignCall',
+      ...askedOptions,
       'ops/format',
       'ops/nonFinite',
       'ops/num',
@@ -1717,7 +1745,7 @@ console.log(Transition.step(Increment, { count: 0 }, {}))`,
       'ops/arith',
       'ops/core',
       'ops/eval',
-      'ops/foreignCall',
+      ...askedOptions,
       'ops/format',
       'ops/nonFinite',
       'ops/num',
@@ -1825,7 +1853,7 @@ console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, 
       'ops/eval',
       'ops/foldLaws',
       'ops/folds',
-      'ops/foreignCall',
+      ...askedOptions,
       'ops/format',
       'ops/kind',
       'ops/partialRows',
@@ -1917,7 +1945,7 @@ console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
       'nodeText',
       'nodeTree',
       'ops/eval',
-      'ops/foreignCall',
+      ...askedOptions,
       'ops/format',
       'pathStore',
       'plain',
@@ -1991,7 +2019,7 @@ console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
       'ops/core',
       'ops/eq',
       'ops/eval',
-      'ops/foreignCall',
+      ...askedOptions,
       'ops/format',
       'ops/nonFinite',
       'pathStore',
@@ -2071,7 +2099,7 @@ console.log(step(Increment, { count: 0 }, {}))`,
       'ops/arith',
       'ops/core',
       'ops/eval',
-      'ops/foreignCall',
+      ...askedOptions,
       'ops/format',
       'ops/nonFinite',
       'pathStore',
@@ -2323,7 +2351,7 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
       'ops/arith',
       'ops/core',
       'ops/eval',
-      'ops/foreignCall',
+      ...askedOptions,
       'ops/format',
       'ops/nonFinite',
       'ops/num',
@@ -2454,7 +2482,7 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
       'ops/eval',
       'ops/foldLaws',
       'ops/folds',
-      'ops/foreignCall',
+      ...askedOptions,
       'ops/format',
       'ops/kind',
       'ops/partialRows',
@@ -2598,7 +2626,6 @@ console.log(Expr.judge(rule, { person: { role: 'guest' } }))`,
       'ops/eval',
       'ops/factQuery',
       'ops/factSource',
-      'ops/foreignCall',
       'ops/format',
       'ops/judge',
       'ops/kind',
@@ -2678,6 +2705,8 @@ const rootLiteral = `import { Expr } from 'pkg'
 console.log(Expr.lit(1))`
 
 type Reading = {
+  /** What the build wrote, to run it. */
+  readonly code: string
   readonly bytes: number
   readonly modules: ReadonlyArray<string>
   /** The modules of Effect's Schema family the build keeps (`Schema`, `SchemaAST`, `internal/schema/*`, ...). */
@@ -2707,6 +2736,7 @@ const readingOf = (
   code: ReadonlyArray<Uint8Array | string>,
   ids: ReadonlyArray<string>,
 ): Reading => ({
+  code: code.map(each => Buffer.from(each).toString()).join('\n'),
   bytes: code.reduce((total, each) => total + Buffer.byteLength(each), 0),
   brotli: code.reduce((total, each) => total + brotliCompressSync(Buffer.from(each)).length, 0),
   effect: ids.some(id => /\/effect\/dist\//.test(id.replaceAll('\\', '/'))),
@@ -2956,6 +2986,36 @@ test.each(bundlers)(
     expect(walking, `operation in ${bundler} keeps ${walking.join(', ')}`).toEqual([])
   },
   120_000,
+)
+
+// What runs a custom operation comes with its implementation (`Operation.implement`), so a page
+// whose step calls none keeps none of it, and one whose step calls one still steps.
+const customStep = `import { Schema } from 'effect'
+import * as Operation from '@doeixd/metakit/operation'
+import * as Transition from '@doeixd/metakit/transition'
+const double = Operation.define({ id: 'app.double', args: [Schema.Int], returns: Schema.Int })
+const State = Schema.Struct({ count: Schema.Int })
+const Add = Transition.make({
+  state: State,
+  input: Schema.Struct({ by: Schema.Int }),
+  apply: ({ state, input }) => [Transition.set(state.count, double(input.by))],
+})
+const foreign = Operation.implementations('page', Operation.implement(double, by => by * 2))
+console.log(JSON.stringify(Transition.step(Add, { count: 0 }, { by: 4 }, undefined, { foreign })))`
+
+test.each(bundlers)(
+  'a step that calls a custom operation, built by %s, keeps what runs it and gives its answer',
+  async bundler => {
+    const kept = await read[bundler](customStep)
+    expect(kept.modules).toContain('ops/foreignCall')
+    const page = join(root, `custom-step-${bundler}.mjs`)
+    writeFileSync(page, kept.code)
+    const printed = execFileSync(process.execPath, [page], { encoding: 'utf8' })
+    expect(JSON.parse(printed)).toMatchObject({ _tag: 'Success', success: { state: { count: 8 } } })
+    for (const name of ['step', 'counter', 'cart', 'keyedStep'])
+      expect((await reading(name, bundler)).modules, name).not.toContain('ops/foreignCall')
+  },
+  240_000,
 )
 
 // Rules 26 and 27, W12 item 44: a machine's declared states carry the lowering that builds it

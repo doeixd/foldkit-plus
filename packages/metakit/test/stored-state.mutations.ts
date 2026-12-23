@@ -9,6 +9,18 @@ const mutation = (name: string, file: string, find: string, replace: string) => 
 
 export default [
   mutation(
+    'a function that gives a term is answered a stored state',
+    'ops/eval.ts',
+    '(body, at) => evalRead(body, at, foreign, reads)),',
+    "(body, at) => evalAs('state', body, at, foreign, reads)),",
+  ),
+  mutation(
+    'the key of a node leaves out what it gives',
+    'nodeKey.ts',
+    '${identityOf(run)}:${gives}:${name}',
+    '${identityOf(run)}:${name}',
+  ),
+  mutation(
     'a stored state is read as a term by whatever operator holds it',
     'ops/eval.ts',
     "      if (node.gives === 'state') return storedState(node)\n",
@@ -49,12 +61,6 @@ export default [
     'machineEachFold.ts',
     "run(valueNode, rowEnv, 'state')",
     'run(valueNode, rowEnv)',
-  ),
-  mutation(
-    'the key of a node leaves out what it gives',
-    'nodeKey.ts',
-    "${gives === 'state' ? ':state' : ''}",
-    '',
   ),
   mutation(
     'the print of a node leaves out what it gives',

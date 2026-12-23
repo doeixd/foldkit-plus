@@ -8,6 +8,7 @@
  * into the `Receipt`, beside what was left alone and why.
  */
 import { Data, Option, type Schema } from 'effect'
+import type { Authentic } from '../made.js'
 import type * as Node from '../node.js'
 import type * as Verdict from '../verdict.js'
 import type { ForeignRewriteEvidence } from './lawsForeign.js'
@@ -207,23 +208,25 @@ export interface ClaimObserver {
 /** Internal extension implemented by `ops/lawsForeign.ts` policies to report applied and skipped claims. */
 export interface ObservedRewritePolicy extends ForeignRewritePolicy {
   readonly rewriteObserved?: <T>(
+    this: Authentic<ForeignRewritePolicy>,
     view: Node.View<T>,
     op: Node.ForeignOp,
     args: ReadonlyArray<T>,
-    foreign: Node.ForeignImplementations,
+    foreign: Authentic<Node.ForeignImplementations>,
     observer: ClaimObserver,
   ) => Option.Option<Node.Rewrite<T>>
   readonly callCannotRefuseObserved?: <T>(
+    this: Authentic<ForeignRewritePolicy>,
     view: Node.View<T>,
     op: Node.ForeignOp,
     args: ReadonlyArray<T>,
-    foreign: Node.ForeignImplementations,
+    foreign: Authentic<Node.ForeignImplementations>,
     observer: ClaimObserver,
   ) => boolean
   /** Why this policy did not apply `claim` of `op` for the implementation `foreign` binds; `RewritePolicy.diagnose` reads it. */
   readonly diagnose?: (
     op: Node.ForeignOp,
     claim: ForeignClaimKind,
-    foreign: Node.ForeignImplementations,
+    foreign: Authentic<Node.ForeignImplementations>,
   ) => ClaimRejection
 }

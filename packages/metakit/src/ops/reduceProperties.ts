@@ -3,8 +3,10 @@
  * the rewrite policy. In `ops/` so a page that maintains a reduce (Remote's
  * maintained values) reaches the claim gate without the whole property table.
  */
+import { readerOptions } from '../optionReads.js'
 import type { ReaderOptions } from '../expr.js'
-import type * as Node from '../node.js'
+import { isAuthentic } from '../made.js'
+import * as Node from '../node.js'
 import type { FoldProperties } from '../properties.js'
 import * as RewritePolicy from './rewritePolicy.js'
 import type { ForeignClaimKind } from './rewritePolicy.js'
@@ -18,10 +20,12 @@ import type { ForeignClaimKind } from './rewritePolicy.js'
  * binds; with no policy the row has none of them.
  */
 export const reduceProperties = (op: Node.ForeignOp, options?: ReaderOptions): FoldProperties => {
+  const { foreign, rewritePolicy } = readerOptions(options)
+  if (!isAuthentic('op', op)) throw Node.unmadeOp(op)
   const claims = op.claims
   if (claims === undefined) return { from: op }
   const applies = (claim: ForeignClaimKind) =>
-    RewritePolicy.applies(options?.rewritePolicy, op, claim, options?.foreign)
+    RewritePolicy.applies(rewritePolicy, op, claim, foreign)
   return {
     from: op,
     ...(claims.identity !== undefined && claims.identity.side === 'both'

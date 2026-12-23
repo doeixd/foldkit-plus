@@ -10,14 +10,14 @@
  * over `If` and the primitives and need no table entry.
  */
 import { handed } from './handedOver.js'
-import { Opaque as opaqueNode, type Opaque as OpaqueNode } from './nodeTree.js'
+import { Opaque as opaqueNode, type Opaque as OpaqueNode, type OpaqueParts } from './nodeTree.js'
 
 /** A term over a function a caller wrote, which is handed copies of what can change in its environment. */
 export type Opaque = OpaqueNode
-export const Opaque: typeof opaqueNode = args => {
-  const { run } = args
+export const Opaque = (parts: OpaqueParts): Opaque => {
+  const { run } = parts
   // What is no function goes on as it is, for the constructor to refuse by name.
-  return opaqueNode({ ...args, run: typeof run === 'function' ? handed(run) : run })
+  return opaqueNode({ ...parts, run: typeof run === 'function' ? handed(run) : run })
 }
 
 export { Absent } from './absent.js'
@@ -88,11 +88,14 @@ export { ownerOf } from './foldMade.js'
 export type {
   Binder,
   Evaluate,
+  EvaluateTerm,
   OpaqueGives,
+  OpaqueParts,
   Fold,
   ForeignImplementation,
   ForeignImplementations,
   HeldRead,
+  MadeHere,
   Node,
   PathNode,
   PathRoot,

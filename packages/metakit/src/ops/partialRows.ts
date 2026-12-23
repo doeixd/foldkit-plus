@@ -12,7 +12,8 @@ import { readHeld } from '../nodeText.js'
 import { type HeldList, isHeldList, readable } from '../pathStore.js'
 import { isPlainObject } from '../plain.js'
 import { foldLaws } from './foldLaws.js'
-import { EMPTY_FOREIGN, foreignEntry } from '../readerOptions.js'
+import { EMPTY_FOREIGN, foreignEntry } from '../implementationTable.js'
+import type { Authentic } from '../made.js'
 import { cannotRefuse } from './kind.js'
 import {
   ambiguous,
@@ -116,7 +117,7 @@ export const partialRows = <T>(
   partialEnv: unknown,
   reader: Node.RowsReader<T>,
   lookup: (path: Node.PathNode) => Option.Option<unknown>,
-  foreign?: Node.ForeignImplementations,
+  foreign?: Authentic<Node.ForeignImplementations>,
   writes = false,
   pinnable = false,
 ): T => {

@@ -1,8 +1,9 @@
 /** `History.verify`: reruns a history against any `Runner` with finite budget and taint tracking. */
 import { Effect, Match, Option, Result } from 'effect'
+import { givenForeign } from './historyForeign.js'
 import { dispatched } from './loweredStep.js'
 import { isClientArm } from './machineTypes.js'
-import { evalNode, type ForeignImplementations } from './ops/eval.js'
+import { evalNode } from './ops/eval.js'
 import { applyObserved } from './transitionObserve.js'
 import type { Transition } from './transitionShape.js'
 import { resolveBudget } from './historyBudget.js'
@@ -13,7 +14,6 @@ import { containsMutableBuiltin } from './historySnapshot.js'
 import type { AuthoredFor } from './historySignature.js'
 import {
   brandVerified,
-  Foreign,
   type AnyMachine,
   type Decoded,
   type History,
@@ -113,15 +113,8 @@ export const verify = <M extends AnyMachine, R = never>(
       )
     }
 
-    const foreignSvc = yield* Effect.serviceOption(Foreign)
-    const foreignIdentities = Option.match(foreignSvc, {
-      onNone: (): Readonly<Record<string, Option.Option<string>>> => ({}),
-      onSome: s => s.identities,
-    })
-    const foreignImpls = Option.match(foreignSvc, {
-      onNone: (): ForeignImplementations | undefined => undefined,
-      onSome: s => s.implementations,
-    })
+    const { implementations: foreignImpls, identities: foreignIdentities = {} } =
+      yield* givenForeign
 
     const usedArms: Array<TagOf<M>> = []
     for (const entry of h.entries) {
