@@ -79,7 +79,7 @@ export default [
   ),
   one(
     'an answer of an Opaque is taken as it is given',
-    'opaqueResult.ts',
+    'node.ts',
     "toLogicalValue(run(held, foreign, evaluate), 'opaque')",
     'run(held, foreign, evaluate)',
   ),

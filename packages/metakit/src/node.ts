@@ -9,11 +9,28 @@
  * `clamp`, `between`, `isNotNull`, `implies`) are plain TypeScript functions
  * over `If` and the primitives and need no table entry.
  */
+import { throughView } from './callerView.js'
+import { toLogicalValue } from './logicalDomain.js'
+import { made } from './made.js'
 import { handed } from './handedOver.js'
 import { Opaque as opaqueNode } from './nodeTree.js'
 import type { Opaque as OpaqueNode, OpaqueGives, OpaqueParts } from './nodeTree.js'
 
-export { termResult, storedResult } from './opaqueResult.js'
+type ResultOf<K extends OpaqueGives['kind']> = Extract<OpaqueGives, { kind: K }>
+
+const view: ResultOf<'term'>['view'] = (run, env, foreign, walk, evaluate) =>
+  throughView(env, walk, held => toLogicalValue(run(held, foreign, evaluate), 'opaque'))
+
+/** An opaque expression produces a logical value while its view is still live. */
+export const termResult: ResultOf<'term'> = /* @__PURE__ */ made('opaque-result', {
+  kind: 'term' as const,
+  view,
+})
+
+/** An opaque write produces a stored value that only a write may take whole. */
+export const storedResult: ResultOf<'state'> = /* @__PURE__ */ made('opaque-result', {
+  kind: 'state' as const,
+})
 
 /** A term over a function a caller wrote, which is handed copies of what can change in its environment. */
 export type Opaque = OpaqueNode

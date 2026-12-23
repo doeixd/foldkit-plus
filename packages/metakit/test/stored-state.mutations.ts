@@ -78,7 +78,7 @@ export default [
       {
         file: '../src/nodePaths.ts',
         find: "import { Option } from 'effect'",
-        replace: "import { Option } from 'effect'\nimport { termResult } from './opaqueResult.js'",
+        replace: "import { Option } from 'effect'\nimport { termResult } from './node.js'",
       },
       {
         file: '../src/nodePaths.ts',

@@ -24,7 +24,7 @@ const sourceOf = (file: string): string => mutatedText(fileURLToPath(new URL(fil
 /** The modules that make each kind. */
 const MAKERS: Readonly<Record<string, ReadonlyArray<string>>> = {
   node: ['nodeTree.ts'],
-  'opaque-result': ['opaqueResult.ts'],
+  'opaque-result': ['node.ts'],
   binder: ['nodeTree.ts'],
   term: ['ops/core.ts', 'passes/front.ts'],
   path: ['path.ts'],

@@ -366,6 +366,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Numeric constructors take each scale, rounding mode and zero policy from one own data descriptor. They build the same calls for valid inputs. No evaluation rule changes.',
       },
+      {
+        version: '20',
+        hash: 'ca33b118625fc5b5b035296f08ba3fa3b323a782da938cd5a73e260aed1a1a2a',
+        unchanged:
+          'Opaque result descriptors now live beside their sole constructor in Node. The private stamp, view function and stored result have the same meaning.',
+      },
     ],
   },
   {

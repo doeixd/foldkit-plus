@@ -495,7 +495,6 @@ export const roles = {
   'ops/nonFinite.ts': 'value',
   'ops/num.ts': 'value',
   'ops/opt.ts': 'value',
-  'opaqueResult.ts': 'value',
   'ops/optOps.ts': 'value',
   'ops/ord.ts': 'value',
   'ops/partial.ts': 'reader',
