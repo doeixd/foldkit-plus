@@ -311,7 +311,7 @@ The coordinator alone writes this plan, `reviews.md`, the W12 index, the invento
 
 | Workstream | State (2026-12-21) |
 | --- | --- |
-| [W0. Truth and stability](./metakit/workstreams/W0.md) | Built, but CI is not green on the shared branch on 2026-12-23 either (§7 step 1). Last green run recorded: `49609617657` (2026-12-15). |
+| [W0. Truth and stability](./metakit/workstreams/W0.md) | Built. On 2026-12-23, [CI at `95df2673e`](https://github.com/doeixd/foldkit-plus/actions/runs/51440936665) failed on page budgets and a key-law timeout (§7 step 1). W0 records the repairs. Last green run recorded: `49609617657` (2026-12-15). |
 | [W1. Kernel correctness](./metakit/workstreams/W1.md) | Built. The answering readers have had outside reviews, five rows of the inventory's table excepted ("Not reviewed alone yet"). Unverified: rule 19 for `semantics.md` §2, §3, §5 and §6, the two ceiling mutations and the `optionField` pass. |
 | [W2. Toolkit soundness](./metakit/workstreams/W2.md) | Built, done-when unverified. T1 to T13 are fixed. Unverified: that the fresh review of fixes A to G ran; a green CI run. |
 | [W3. Simplify: the inventory and what it removes](./metakit/workstreams/W3.md) | Built. Its reader reviews are as W1's line says. Owed: a green CI run. |
