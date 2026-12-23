@@ -13,6 +13,7 @@ import { Arr, Bool, Eq, Expr, For, Opt, Path } from '../src/index.js'
 import * as Language from '../src/language.js'
 import * as Node from '../src/node.js'
 import * as Sql from '../src/sql.js'
+import { drawBelow } from './support/keys.js'
 
 const Cell = Schema.Literals(['empty', 'X', 'O'])
 const Board = Schema.Tuple([Cell, Cell, Cell, Cell, Cell, Cell, Cell, Cell, Cell])
@@ -85,16 +86,7 @@ const select = (dialect: 'sqlite' | 'postgres', expr: Term) => {
   return { text, sql: `SELECT ${text} AS ans FROM t`, params }
 }
 
-/** A seeded generator, so every run draws the same boards. */
-const draws = (seed: number) => {
-  let state = seed
-  return (bound: number): number => {
-    state = (state * 1_103_515_245 + 12_345) % 2 ** 31
-    return state % bound
-  }
-}
-
-const draw = draws(120)
+const draw = drawBelow(120)
 const cells = ['empty', 'X', 'O'] as const
 const cell = () => cells[draw(3)]!
 const rows: ReadonlyArray<RowValue> = Array.from({ length: 60 }, (_, n) => ({

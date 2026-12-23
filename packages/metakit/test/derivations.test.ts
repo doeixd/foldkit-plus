@@ -10,6 +10,7 @@ import { Arr, Bool, Expr, Node, Opt, Num, Ord, Path } from '@doeixd/metakit'
 import { evalNode, type ForeignImplementations, sameAnswer, wrap } from '@doeixd/metakit/build'
 import * as Fn from '@doeixd/metakit/fn'
 import * as Operation from '@doeixd/metakit/operation'
+import { drawBelow } from './support/keys.js'
 
 const Env = Schema.Struct({
   a: Schema.NullOr(Schema.Int),
@@ -23,16 +24,12 @@ const MAX = Number.MAX_SAFE_INTEGER
 const pool = [0, 1, -1, 2, 7, -12, 99, 100, MAX, -MAX, null]
 
 // A seeded generator, so a failure names an input that reproduces.
-let seed = 680
-const next = (): number => {
-  seed = (seed * 1103515245 + 12345) % 2 ** 31
-  return seed
-}
-const pick = <A>(items: ReadonlyArray<A>): A => items[next() % items.length]!
+const draw = drawBelow(680)
+const pick = <A>(items: ReadonlyArray<A>): A => items[draw(items.length)]!
 const envs: ReadonlyArray<Env> = Array.from({ length: 400 }, () => ({
   a: pick(pool),
   b: pick(pool),
-  items: next() % 6 === 0 ? null : Array.from({ length: next() % 5 }, () => pick(pool)),
+  items: draw(6) === 0 ? null : Array.from({ length: draw(5) }, () => pick(pool)),
 }))
 
 type Outcome = 'value' | 'null' | 'refusal'

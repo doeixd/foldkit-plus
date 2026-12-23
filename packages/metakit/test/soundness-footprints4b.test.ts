@@ -39,6 +39,7 @@ import { evalNode } from '../src/ops/eval.js'
 import { isHeldList } from '../src/pathStore.js'
 import { observedPlanOf } from '../src/transitionObserve.js'
 import { readsAt } from './footprintRoots.js'
+import { drawBelow } from './support/keys.js'
 import { toHeldOptions } from './support/smallAgreement.js'
 
 const folder = join(import.meta.dirname, `.lowered-soundness-fp4b-${process.pid}`)
@@ -68,14 +69,6 @@ const appendExpr = <Env, E>(
       args: [toNode(list), toNode(item)],
     }),
   )
-
-const makeRng = (initial: number) => {
-  let state = initial >>> 0
-  return (max: number): number => {
-    state = (Math.imul(state, 1664525) + 1013904223) >>> 0
-    return state % max
-  }
-}
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -971,7 +964,7 @@ describe('widened seeded searches: Arr.with folds, Pairs over records/Option, Co
     ]
     const allTerms: ReadonlyArray<Expr.Expr<{ readonly state: typeof State.Type }, unknown>> = terms
 
-    const nextInt = makeRng(2026120643)
+    const nextInt = drawBelow(2026120643)
     const ids = ['a', 'b', 'c', 'd'] as const
     const orgs = ['o1', 'o2', 'o3'] as const
     let checked = 0
@@ -1096,7 +1089,7 @@ describe('widened seeded searches: Arr.with folds, Pairs over records/Option, Co
       }),
     ]
 
-    const nextInt = makeRng(2026120644)
+    const nextInt = drawBelow(2026120644)
     const keys = ['1', '2'] as const
     const randItems = (): ReadonlyArray<typeof Item.Type> => {
       const len = nextInt(4)
@@ -1241,7 +1234,7 @@ describe('widened seeded searches: Arr.with folds, Pairs over records/Option, Co
       }),
     )
 
-    const nextInt = makeRng(2026120645)
+    const nextInt = drawBelow(2026120645)
     const ids = ['a', 'b', 'c'] as const
     let runs = 0
 
@@ -1366,7 +1359,7 @@ describe('widened seeded searches: Arr.with folds, Pairs over records/Option, Co
 
     const plan = observedPlanOf(State)
     expect(plan).toBeDefined()
-    const nextInt = makeRng(2026120646)
+    const nextInt = drawBelow(2026120646)
     const ids = ['a', 'b', 'c'] as const
     let runs = 0
 

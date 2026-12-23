@@ -23,6 +23,7 @@ import {
   proofs,
   reference,
 } from './support/crossReaders.js'
+import { drawBelow } from './support/keys.js'
 
 const Small = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 9 }))
 const Cell = Schema.Literals(['empty', 'X', 'O'])
@@ -42,15 +43,7 @@ const $ = Path.forSchema(Row)
 const elementRead = <A>(list: Expr.Expr<Env, unknown>, index: number): Expr.Expr<Env, A> =>
   Expr.fromNode(Node.Call({ op: Arr.atOp, args: [list.node, Node.Lit({ value: index })] }))
 
-/** A seeded generator, so every run draws the same values. */
-const draws = (seed: number) => {
-  let state = seed
-  return (bound: number): number => {
-    state = (state * 1_103_515_245 + 12_345) % 2 ** 31
-    return state % bound
-  }
-}
-const draw = draws(228)
+const draw = drawBelow(228)
 const cells = ['empty', 'X', 'O'] as const
 const reals = [0, -0, 1.5, Number.NaN, Infinity, -2] as const
 const samples: ReadonlyArray<Env> = Array.from({ length: 40 }, (_, n) => ({

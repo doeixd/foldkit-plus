@@ -120,10 +120,14 @@ describe('Keyed', () => {
       const draw = prng(seed)
       let model: ReadonlyArray<Row> = []
       let list: List = Keyed.empty(Rows)
+      const taken = new Map<string, number>()
+      const refused = new Map<string, number>()
       for (let i = 0; i < 1500; i++) {
         const [name, step] = steps[draw(steps.length)]!
         const next = step(model, list, draw)
         expect(Node.isRefusal(next.list), `${name} at step ${i}`).toBe(next.refused === true)
+        const counts = next.refused === true ? refused : taken
+        counts.set(name, (counts.get(name) ?? 0) + 1)
         if (Node.isRefusal(next.list)) {
           expect(next.list.reason).toBe('duplicate-key')
           continue
@@ -135,6 +139,11 @@ describe('Keyed', () => {
         if (i % 50 === 0) agree(model, list)
       }
       agree(model, list)
+      // Each kind of write was taken often, and each that may meet a held key was refused for it.
+      for (const [name] of steps)
+        expect(taken.get(name) ?? 0, `${name} taken`).toBeGreaterThanOrEqual(240)
+      for (const name of ['append', 'replace', 'setAt'])
+        expect(refused.get(name) ?? 0, `${name} refused`).toBeGreaterThanOrEqual(3)
       // Another history to the same rows: equal, and hashed alike.
       const rebuilt = Keyed.make(Rows, model)
       expect(Equal.equals(rebuilt, list)).toBe(true)

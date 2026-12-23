@@ -71,6 +71,7 @@ import {
   tally,
   toHeldOptions,
   type Answer,
+  type Floors,
   type Known,
   type Scope,
   type Tally,
@@ -441,16 +442,26 @@ const sweep = async (
   rowReaders: ReadonlyArray<Reader>,
   /** The row's own known disagreements: a case of another row's cannot reproduce here. */
   rowKnown: ReadonlyArray<Known>,
+  floors: Floors = {},
 ): Promise<void> => {
   const started = performance.now()
   const result = tally()
   for (const small of steps) await ask(result, small)
-  expectAgreement(row, scope, result, performance.now() - started, rowKnown, rowReaders)
+  expectAgreement(row, scope, result, performance.now() - started, rowKnown, rowReaders, floors)
 }
+
+/** What the loaded readers and the compiled step give, a little under what the CI scope draws. */
+const loadedFloors = (floors: Readonly<Record<string, number>>): Floors => ({
+  'loaded, written': floors,
+  'loaded, received': floors,
+})
 
 describe('every reader of a step agrees with the reference on every small input', () => {
   it(`absence and the step's stages, within scope ${scope.name}`, async () => {
-    await sweep("absence and the step's stages", smallSteps(scope.schemaSize), readers, known)
+    await sweep("absence and the step's stages", smallSteps(scope.schemaSize), readers, known, {
+      'Compile.transition': { value: 4700 },
+      ...loadedFloors({ value: 3000 }),
+    })
   }, 600_000)
 
   // Fixed machines, the same in both scopes: their starts and inputs grow with the scope.
@@ -460,11 +471,32 @@ describe('every reader of a step agrees with the reference on every small input'
       refusalSteps(),
       readers.filter(reader => reader !== 'SQLite'),
       [],
+      // The row is about refusals: each kind of them, not the steps taken.
+      {
+        'Compile.transition': {
+          'refused Input': 630,
+          'refused State': 245,
+          'refused Evaluation unsafe-integer': 5,
+          'refused Guard': 26,
+          'refused GuardRefused unsafe-integer': 2,
+          'refused Invalid': 5,
+        },
+        ...loadedFloors({
+          'refused Input': 500,
+          'refused State': 180,
+          'refused Evaluation unsafe-integer': 4,
+          'refused Guard': 26,
+          'refused GuardRefused unsafe-integer': 2,
+        }),
+      },
     )
   }, 600_000)
 
   it(`numeric and text portability, as steps, within scope ${scope.name}`, async () => {
-    await sweep('numeric and text portability, as steps', portableSteps(), readers, [])
+    await sweep('numeric and text portability, as steps', portableSteps(), readers, [], {
+      'Compile.transition': { value: 365 },
+      ...loadedFloors({ value: 105 }),
+    })
   }, 600_000)
 
   // The readers that run the step without its Schema at hand decline a rule of this kind by name.
@@ -485,6 +517,7 @@ describe('every reader of a step agrees with the reference on every small input'
       undeclaredKeySteps(),
       ['Compile.transition', 'Abstract.checkTransition', 'Prove.transition', 'reference laws'],
       [],
+      { 'Compile.transition': { value: 298 } },
     )
   }, 600_000)
 })

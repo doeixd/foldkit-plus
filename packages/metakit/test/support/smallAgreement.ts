@@ -11,6 +11,7 @@
 import { Option, Result } from 'effect'
 import { expect } from 'vitest'
 import { LowerUnsupportedError } from '@doeixd/metakit/pass'
+import { isRefusal } from '../../src/node.js'
 import { sameAnswer } from '../../src/ops/sameAnswer.js'
 import { show } from './holdLaw.js'
 
@@ -104,11 +105,16 @@ const knownCase = (known: ReadonlyArray<Known>, found: Found): Option.Option<Kno
       .find(c => c.is(found)),
   )
 
+/** The least count of each kind of answer (`kindOf`) a reader gives, by reader. */
+export type Floors = Readonly<Record<string, Readonly<Record<string, number>>>>
+
 /** What a sweep found and counted. */
 export interface Tally {
   readonly found: Array<Found>
   /** Cases each reader answered (agreeing or not). */
   readonly answers: Map<string, number>
+  /** What each compared reader answered, by kind (`kindOf`), so a refusal is not read as a value. */
+  readonly gave: Map<string, Map<string, number>>
   /** Definitions or cases each reader declined by name (rule 33). */
   readonly declines: Map<string, number>
   /** Cases outside the domain of an answer the reference did not refuse, which no reader is held to. */
@@ -123,6 +129,7 @@ export interface Tally {
 export const tally = (): Tally => ({
   found: [],
   answers: new Map(),
+  gave: new Map(),
   declines: new Map(),
   excluded: 0,
   untyped: 0,
@@ -134,13 +141,38 @@ export const bump = (counts: Map<string, number>, reader: string, by = 1): void 
   counts.set(reader, (counts.get(reader) ?? 0) + by)
 }
 
+/**
+ * Beside its kind, an answer compared at a value outside the domain: there a
+ * reader is held only where evaluation refuses at a read.
+ */
+export const outsideDomain = 'outside the domain'
+
+/**
+ * The kind of an answer: a value, a null, or a refusal by its reason. A step's
+ * refusal (`whyOf`: its tag, place, stage and reason) is named by its tag and
+ * its reason, not by its place.
+ */
+const kindOf = (answer: Answer): string => {
+  if (answer.kind === 'value') {
+    if (isRefusal(answer.value)) return `refused ${answer.value.reason}`
+    return answer.value === null ? 'null' : 'value'
+  }
+  if (!answer.why.startsWith('["')) return answer.kind
+  const [tag, , , reason]: ReadonlyArray<unknown> = JSON.parse(answer.why)
+  return reason === null ? `refused ${String(tag)}` : `refused ${String(tag)} ${String(reason)}`
+}
+
 /** Counts `each` as answered or declined, and keeps it where it disagrees. */
-export const compare = (result: Tally, each: Found): void => {
+export const compare = (result: Tally, each: Found, outside = false): void => {
   if (each.got.kind === 'declined') {
     bump(result.declines, each.reader)
     return
   }
   bump(result.answers, each.reader)
+  const gave = result.gave.get(each.reader) ?? new Map<string, number>()
+  result.gave.set(each.reader, gave)
+  bump(gave, kindOf(each.got))
+  if (outside) bump(gave, outsideDomain)
   if (!agrees(each.want, each.got)) result.found.push(each)
 }
 
@@ -152,6 +184,7 @@ export const report = (row: string, scope: Scope, result: Tally, ms: number): st
   [
     `${row}: complete within scope ${scope.name} (definitions up to size ${scope.schemaSize}, values up to size ${scope.valueSize}): ${result.steps} definitions, ${result.runs} runs, ${Math.round(ms)} ms`,
     `answered ${JSON.stringify(Object.fromEntries(result.answers))}`,
+    `gave ${JSON.stringify(Object.fromEntries([...result.gave].map(([reader, gave]) => [reader, Object.fromEntries(gave)])))}`,
     `declined ${JSON.stringify(Object.fromEntries(result.declines))}`,
     `outside the domain and not refused (excluded): ${result.excluded}; of no type taken or held: ${result.untyped}`,
   ].join('\n')
@@ -184,7 +217,8 @@ const classes = (known: ReadonlyArray<Known>, result: Tally): string => {
 
 /**
  * The verdict of a sweep: no disagreement outside `known`, each known case
- * still found, and every reader answered something.
+ * still found, every reader answered something, and each
+ * reader gave each kind of answer in `floors` at least that often.
  */
 export const expectAgreement = (
   row: string,
@@ -193,6 +227,7 @@ export const expectAgreement = (
   ms: number,
   known: ReadonlyArray<Known>,
   readers: ReadonlyArray<string>,
+  floors: Floors = {},
 ): void => {
   console.log(report(row, scope, result, ms))
   if (process.env['MEASURE_SMALL']) console.log(classes(known, result))
@@ -206,6 +241,11 @@ export const expectAgreement = (
       ).toBe(true)
   for (const reader of readers)
     expect(result.answers.get(reader) ?? 0, `${reader} answered nothing`).toBeGreaterThan(0)
+  for (const [reader, kinds] of Object.entries(floors))
+    for (const [kind, least] of Object.entries(kinds))
+      expect(result.gave.get(reader)?.get(kind) ?? 0, `${reader}: ${kind}`).toBeGreaterThanOrEqual(
+        least,
+      )
 }
 
 /**

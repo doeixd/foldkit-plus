@@ -26,6 +26,7 @@ import { wrap } from '../src/ops/core.js'
 import { evalNode } from '../src/ops/eval.js'
 import { residualSettled } from '../src/residualJudge.js'
 import { readsAt, writesAt } from './footprintRoots.js'
+import { drawBelow } from './support/keys.js'
 
 const folder = join(import.meta.dirname, `.lowered-soundness-fp2-${process.pid}`)
 mkdirSync(folder, { recursive: true })
@@ -930,11 +931,7 @@ describe('H3: loweredStructured.move agrees with Transition.step and in-process 
   })
 
   it('seeded search: placed writeChecks, compiled Rec.make keyed fields, and Set replay on new/renamed rows', async () => {
-    let seed = 2026120699
-    const nextInt = (max: number): number => {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-      return seed % max
-    }
+    const nextInt = drawBelow(2026120699)
 
     const Sub = Schema.Struct({ x: Schema.Int })
     const Row = Schema.Struct({
@@ -1065,6 +1062,10 @@ describe('H3: loweredStructured.move agrees with Transition.step and in-process 
     let writeCheckTrials = 0
     let recMakeTrials = 0
     let setReplayTrials = 0
+    // What the reads compared answered: a comparison of two refusals sees no value.
+    const found = { value: 0, null: 0, refused: 0 }
+    const lifted = { stepped: 0, refused: 0 }
+    const made = { boxed: 0, refused: 0 }
 
     for (let trial = 0; trial < 40; trial++) {
       const s0: typeof State.Type = {
@@ -1084,6 +1085,14 @@ describe('H3: loweredStructured.move agrees with Transition.step and in-process 
         ]),
         other: nextInt(20),
       }
+      const atStart = evalNode(findOverWrite.node, {
+        state: s0,
+        input: { id: 'a', n: 5 },
+        supplied: {},
+      })
+      found[Node.isRefusal(atStart) ? 'refused' : atStart === null ? 'null' : 'value']++
+      const liftedAtStart = Transition.step(LiftedSetX, s0, { id: 'a', n: 5 })
+      lifted[Result.isSuccess(liftedAtStart) ? 'stepped' : 'refused']++
 
       for (const [writes, stepped] of [
         [Transition.footprint(ClearSubA).writes, Transition.step(ClearSubA, s0, {})],
@@ -1129,6 +1138,7 @@ describe('H3: loweredStructured.move agrees with Transition.step and in-process 
       const rIn = compiledEmitRec({ x: 0 }, recInput)
       const rOut = loweredEmitRec({ x: 0 }, recInput)
       expect(rOut.ok).toBe(rIn.ok)
+      made[rIn.ok ? 'boxed' : 'refused']++
       if (rIn.ok && rOut.ok) {
         expect(Lowered.isTable(rOut.emitted[0]!.box.items)).toBe(true)
         expect(rOut.emitted[0]!.box.items.toArray()).toEqual(rIn.emitted[0]!.box.items.toArray())
@@ -1171,5 +1181,16 @@ describe('H3: loweredStructured.move agrees with Transition.step and in-process 
     expect(writeCheckTrials).toBe(80)
     expect(recMakeTrials).toBe(40)
     expect(setReplayTrials).toBe(160)
+    // Each a little under what this seed draws.
+    for (const [answers, least] of [
+      [found, { value: 16, refused: 19 }],
+      [lifted, { stepped: 16, refused: 19 }],
+      [made, { boxed: 23, refused: 12 }],
+    ] as const)
+      for (const [kind, floor] of Object.entries(least))
+        expect(
+          Reflect.get(answers, kind),
+          `${kind} of ${JSON.stringify(answers)}`,
+        ).toBeGreaterThanOrEqual(floor)
   })
 })

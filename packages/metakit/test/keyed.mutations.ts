@@ -160,4 +160,27 @@ export default [
     ],
     tests: [writes],
   },
+
+  {
+    name: 'the walk draws keys so far apart that no write meets a held one',
+    edits: [
+      {
+        file: './keyed.test.ts',
+        find: '({ id: `k${draw(400)}`, n: draw(1000) })',
+        replace: '({ id: `k${draw(4e9)}`, n: draw(1000) })',
+      },
+    ],
+    tests: [value],
+  },
+  {
+    name: 'the walk never takes the last kind of write',
+    edits: [
+      {
+        file: './keyed.test.ts',
+        find: 'steps[draw(steps.length)]!',
+        replace: 'steps[draw(steps.length - 1)]!',
+      },
+    ],
+    tests: [value],
+  },
 ]

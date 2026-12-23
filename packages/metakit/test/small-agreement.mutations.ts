@@ -106,4 +106,94 @@ export default [
     ],
     tests,
   },
+
+  // The floors: a sweep that asks less, or meets no refusal of a kind, says so.
+  {
+    name: 'the absence row sweeps the smallest machines alone',
+    edits: [
+      {
+        file: './small-agreement.test.ts',
+        find: 'smallSteps(scope.schemaSize)',
+        replace: 'smallSteps(scope.schemaSize - 1)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the refusal row has no step whose guard refuses',
+    edits: [
+      {
+        file: './small-agreement.test.ts',
+        find: '      refusalSteps(),',
+        replace: '      refusalSteps().filter((_, at) => at !== 1),',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the refusal row has no step that leaves its Schema',
+    edits: [
+      {
+        file: './small-agreement.test.ts',
+        find: '      refusalSteps(),',
+        replace: '      refusalSteps().slice(0, 2),',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the refusal row has no step whose two writes both refuse',
+    edits: [
+      {
+        file: './small-agreement.test.ts',
+        find: '      refusalSteps(),',
+        replace: '      refusalSteps().slice(1),',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the portability row leaves out the steps over a text',
+    edits: [
+      {
+        file: './small-agreement.test.ts',
+        find: 'portableSteps(), readers',
+        replace: 'portableSteps().slice(0, -3), readers',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the undeclared-key row leaves out the Option of a struct',
+    edits: [
+      {
+        file: './small-agreement.test.ts',
+        find: '      undeclaredKeySteps(),',
+        replace: '      undeclaredKeySteps().slice(0, -2),',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the rows are asked no input their Schema refuses',
+    edits: [
+      {
+        file: './small-agreement.test.ts',
+        find: 'filter(typed.isInput)',
+        replace: 'filter(typed.isInput).filter(each => isInputAdmitted(each))',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the rows are asked no start their Schema refuses',
+    edits: [
+      {
+        file: './small-agreement.test.ts',
+        find: 'filter(typed.isState)',
+        replace: 'filter(typed.isState).filter(each => isAdmitted(each))',
+      },
+    ],
+    tests,
+  },
 ]

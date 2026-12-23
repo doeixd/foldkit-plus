@@ -322,4 +322,62 @@ export default [
     ],
     tests: portability,
   },
+
+  // The floors: a row that draws no refusal of a kind, or fewer values, says so.
+  ...[
+    ['past the safe range', "      operand('x + 1', call('num.add', x, lit(1)), 1),\n"],
+    ['by a number that is not finite', "      operand('1 / x', call('num.div', lit(1), x), 1),\n"],
+    [
+      'by a NUL',
+      String.raw`      operand('"a\\0b" ++ s', call('str.concat', lit('a\u0000b'), s), 1),`,
+    ],
+    ['by a name no case meets', "cases: [['a', lit('y')]]"],
+  ].map(([what = '', find = '']) => ({
+    name: `the refusal row draws no operand refused ${what}`,
+    edits: [
+      {
+        file: './support/smallTerms.ts',
+        find,
+        replace: find.startsWith('cases') ? "cases: [['a', lit('y')], ['b', lit('y')]]" : '',
+      },
+    ],
+    tests: refusal,
+  })),
+  {
+    name: 'the portability row leaves out the literals',
+    edits: [
+      {
+        file: './small-agreement-portability.test.ts',
+        find: 'portabilityFamilies(scope.valueSize)',
+        replace: 'portabilityFamilies(scope.valueSize).slice(0, -1)',
+      },
+    ],
+    tests: portability,
+  },
+  {
+    name: 'the portability row leaves out the options, whose absence reads as null',
+    edits: [
+      {
+        file: './small-agreement-portability.test.ts',
+        find: 'portabilityFamilies(scope.valueSize)',
+        replace:
+          "portabilityFamilies(scope.valueSize).filter(each => !each.label.includes('Option('))",
+      },
+    ],
+    tests: portability,
+  },
+  ...[
+    { row: 'read-forms', tests: readForms('evaluators') },
+    { row: 'portability', tests: portability },
+  ].map(({ row, tests }) => ({
+    name: `the ${row} row asks no value its Schema refuses`,
+    edits: [
+      {
+        file: './support/termAgreement.ts',
+        find: '  const envs = family.admittedOnly === true ? covered : records',
+        replace: '  const envs = covered',
+      },
+    ],
+    tests,
+  })),
 ]

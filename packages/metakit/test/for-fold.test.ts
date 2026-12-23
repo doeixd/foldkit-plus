@@ -18,6 +18,7 @@ import * as Num from '../src/ops/num.js'
 import * as Ord from '../src/ops/ord.js'
 import * as Str from '../src/ops/str.js'
 import * as Path from '../src/path.js'
+import { drawBelow } from './support/keys.js'
 
 const Triple = Schema.Struct({
   nums: Schema.Tuple([Schema.Int, Schema.Int, Schema.Int]),
@@ -195,19 +196,10 @@ describe('an element read cannot refuse where its index is an integer and its li
   })
 })
 
-/** A seeded generator, so every run draws the same lists. */
-const draws = (seed: number) => {
-  let state = seed
-  return (bound: number): number => {
-    state = (state * 1_103_515_245 + 12_345) % 2 ** 31
-    return state % bound
-  }
-}
-
 describe('For agrees with the folds where no body can refuse', () => {
   const Limit = Schema.Struct({ limit: Schema.NullOr(Schema.Int) })
   const { limit } = Path.from(Limit)
-  const next = draws(131)
+  const next = drawBelow(131)
   // Tables of 0 to 6 numbers in -3..3, and limits in -2..2.
   const tables = Array.from({ length: 60 }, () =>
     Array.from({ length: next(7) }, () => next(7) - 3),
@@ -270,7 +262,7 @@ describe('For agrees with the folds where no body can refuse', () => {
       [For.any(board, ({ each }) => occupied(each)), Arr.any(board, occupied)],
     ] as const
     const cells = ['empty', 'X', 'O'] as const
-    const draw = draws(35)
+    const draw = drawBelow(35)
     const cell = () => cells[draw(3)]!
     const boards = Array.from({ length: 80 }, (): (typeof Game.Type)['board'] => [
       cell(),

@@ -125,4 +125,30 @@ export default [
     'rebuildRowFromTable(list, priorRow, insertedRaw)',
     'insertedRaw',
   ),
+
+  // The seeded search: a draw by the low bits alternates, so each case drew the refusing row.
+  edit(
+    'the seeded draws take the low bits of a linear congruential generator',
+    './support/keys.ts',
+    'return (bound: number): number => Math.floor(random() * bound)',
+    'let low = seed >>> 0; return (bound: number): number => { low = (Math.imul(low, 1664525) + 1013904223) >>> 0; return low % bound }',
+  ),
+  edit(
+    'every row the seeded search steps holds a sub, so no read refuses',
+    './soundness-footprints2.test.ts',
+    'sub: nextInt(2) === 0 ? { x: nextInt(10) } : null,',
+    'sub: { x: nextInt(10) },',
+  ),
+  edit(
+    'every list the seeded search boxes repeats a key, so none is boxed',
+    './soundness-footprints2.test.ts',
+    'const dup = nextInt(2) === 0',
+    'const dup = nextInt(2) < 2',
+  ),
+  edit(
+    'no list the seeded search boxes repeats a key, so none is refused',
+    './soundness-footprints2.test.ts',
+    'const dup = nextInt(2) === 0',
+    'const dup = nextInt(2) > 2',
+  ),
 ]

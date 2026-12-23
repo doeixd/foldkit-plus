@@ -52,6 +52,12 @@ export interface Family {
   readonly terms: ReadonlyArray<SmallTerm>
   /** The environments' size. */
   readonly valueSize: number
+  /**
+   * No term reads a place that may be missing, so evaluation never refuses at a
+   * read, and outside the Schema's domain no reader is held to anything: the
+   * agreement sweep draws only what the Schema admits.
+   */
+  readonly admittedOnly?: true
 }
 
 const call = (id: Node.CoreOpId, ...args: ReadonlyArray<Node.Node>): Node.Node =>
@@ -318,6 +324,7 @@ export const refusalFamilies = (size: number, valueSize: number): ReadonlyArray<
       env: RefusalEnv,
       valueSize,
       terms,
+      admittedOnly: true,
     },
   ]
 }

@@ -27,4 +27,15 @@ export default [
     ],
     tests,
   },
+
+  {
+    name: 'the lists draw a refusing operand as often as any other, so most lists refuse',
+    edits: [{ file: './k10-balanced-bools.test.ts', find: 'draw(4) > 0', replace: 'draw(4) > 3' }],
+    tests,
+  },
+  {
+    name: 'the lists draw the identity alone, so none is null and none refuses',
+    edits: [{ file: './k10-balanced-bools.test.ts', find: 'draw(4) > 0', replace: 'draw(4) >= 0' }],
+    tests,
+  },
 ]

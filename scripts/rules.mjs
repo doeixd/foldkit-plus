@@ -359,6 +359,12 @@ export const checks = {
     also: 'a path node built by hand takes its read forms from the makers',
     ...census(`${metakit}test/read-forms-makers.test.ts`, metakitSrcOr()),
   },
+  'census:seeded-draws': {
+    also: 'a test draws by the whole of a seeded number, not by its low bits, which repeat',
+    ...census(`${metakit}test/seeded-draws-census.test.ts`, path =>
+      path.startsWith(`${metakit}test/`),
+    ),
+  },
   'census:str-surrogate': {
     also: 'row 296 (#904, Decision 4): dynamic str.* surrogate well-formedness & congruence census',
     ...census(`${metakit}test/str-surrogate-census.test.ts`, metakitSrcOr()),

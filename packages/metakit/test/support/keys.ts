@@ -157,6 +157,17 @@ export const seeded = (seed: number) => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296
 }
 
+/**
+ * A seeded draw of a whole number below a bound, for a test that walks or
+ * samples. It scales the whole fraction: the low bits of a linear congruential
+ * generator repeat within a few draws, so `state % 2` only alternates
+ * (`seeded-draws-census.test.ts`).
+ */
+export const drawBelow = (seed: number) => {
+  const random = seeded(seed)
+  return (bound: number): number => Math.floor(random() * bound)
+}
+
 /** `count` key Schemas, the scalars first, then tuples and structs up to three deep. */
 export const generateKeys = (seed: number, count: number): ReadonlyArray<Generated> => {
   const random = seeded(seed)

@@ -12,7 +12,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { Node } from '@doeixd/metakit'
-import type { Answer, Known } from './smallAgreement.js'
+import { outsideDomain, type Answer, type Floors, type Known } from './smallAgreement.js'
 import { readFormFamilies } from './smallTerms.js'
 import { everyReader, sweepTerms, type TermReaders, type TermScope } from './termAgreement.js'
 
@@ -43,6 +43,18 @@ const known: ReadonlyArray<Known> = [
   },
 ]
 
+/**
+ * The answers compared outside the Schema's domain, a little under what the CI
+ * scope draws. `Compile.expr` has none: each such value holds an `Option` where
+ * the Schema declares none, which a page never holds.
+ */
+const outside: Floors = {
+  'loaded, prepared': { [outsideDomain]: 130 },
+  'loaded, received': { [outsideDomain]: 130 },
+  residualize: { [outsideDomain]: 390 },
+  judge: { [outsideDomain]: 130 },
+}
+
 /** The tests of one part of the readers, and that every part has its file. */
 export const sweepReadForms = (part: TermReaders): void => {
   describe(`the ${part} of a value's read forms agree with the reference on every small input`, () => {
@@ -53,6 +65,7 @@ export const sweepReadForms = (part: TermReaders): void => {
         readFormFamilies(scope.schemaSize, scope.valueSize),
         known,
         [part],
+        part === 'evaluators' ? outside : {},
       )
     }, 600_000)
 

@@ -11,9 +11,9 @@
  * `pnpm mutate packages/metakit/test/small-agreement-terms.mutations.ts`.
  */
 import { describe, it } from 'vitest'
-import type { Known } from './support/smallAgreement.js'
+import { outsideDomain, type Floors, type Known } from './support/smallAgreement.js'
 import { portabilityFamilies } from './support/smallTerms.js'
-import { sweepTerms, type TermScope } from './support/termAgreement.js'
+import { everyReader, sweepTerms, type TermScope } from './support/termAgreement.js'
 
 const scopes = {
   ci: { name: 'CI', schemaSize: 1, valueSize: 1, proveMs: 100 },
@@ -25,6 +25,20 @@ const scope: TermScope = process.env['METAKIT_SCOPE'] === 'nightly' ? scopes.nig
 /** The disagreements the code still gives, keyed by the issue of their class. */
 const known: ReadonlyArray<Known> = []
 
+/**
+ * The values and nulls each reader gives, and its answers outside the Schema's
+ * domain, a little under what the CI scope draws.
+ */
+const floors: Floors = {
+  'loaded, prepared': { value: 310, null: 34, [outsideDomain]: 9 },
+  'loaded, received': { value: 290, null: 34, [outsideDomain]: 9 },
+  'Compile.expr': { value: 270, null: 10 },
+  residualize: { value: 930, null: 100, [outsideDomain]: 27 },
+  SQLite: { value: 390, null: 15 },
+  Postgres: { value: 390, null: 15 },
+  judge: { value: 410, null: 18, [outsideDomain]: 9 },
+}
+
 describe('every reader of numeric and text portability agrees with the reference on every small input', () => {
   it(`within scope ${scope.name}`, async () => {
     await sweepTerms(
@@ -32,6 +46,8 @@ describe('every reader of numeric and text portability agrees with the reference
       scope,
       portabilityFamilies(scope.valueSize),
       known,
+      everyReader,
+      floors,
     )
   }, 600_000)
 })

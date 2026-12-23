@@ -10,6 +10,7 @@ import { Result, Schema } from 'effect'
 import { Bool, Eq, Expr, Num, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
 import { Abstract, Interval } from '@doeixd/metakit/abstract'
 import { describe, expect, it } from 'vitest'
+import { drawBelow } from './support/keys.js'
 
 const MIN = Number.MIN_VALUE
 const MAX = Number.MAX_VALUE
@@ -43,14 +44,11 @@ describe('nextUp and nextDown', () => {
 
   it('give the adjacent double, with none between, for doubles of every exponent', () => {
     const view = new DataView(new ArrayBuffer(8))
-    let seed = 0x9e3779b9
-    const next = () => {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-      return seed
-    }
+    const draw = drawBelow(0x9e3779b9)
+    const word = () => draw(2 ** 32)
     for (let at = 0; at < 2000; at++) {
-      view.setUint32(0, next())
-      view.setUint32(4, next())
+      view.setUint32(0, word())
+      view.setUint32(4, word())
       const d = view.getFloat64(0)
       if (!Number.isFinite(d) || Math.abs(d) === MAX) continue
       for (const [from, to] of [

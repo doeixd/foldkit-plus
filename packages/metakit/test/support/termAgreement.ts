@@ -51,6 +51,7 @@ import {
   tally,
   toHeldOptions,
   type Answer,
+  type Floors,
   type Known,
   type Scope,
   type Tally,
@@ -443,7 +444,11 @@ const askEvaluators = async (
   const first = Object.keys(family.env.fields)[0]
   const expr = Expr.fromNode<unknown, unknown>(each.node)
   const found = (reader: string, env: Env, want: unknown, got: Answer) =>
-    compare(result, { reader, label, at: env, admitted: isAdmitted(env), want: value(want), got })
+    compare(
+      result,
+      { reader, label, at: env, admitted: isAdmitted(env), want: value(want), got },
+      !inDomain(env),
+    )
 
   // The loaded term, as built and as received as JSON.
   const prepare = (made: Expr.Expr<unknown, unknown>) =>
@@ -580,10 +585,11 @@ const askFamily = async (
   parts: ReadonlyArray<TermReaders>,
 ): Promise<void> => {
   const all = smallValues(family.env, family.valueSize)
-  const envs = all.filter(isRecord)
-  result.untyped += all.length - envs.length
+  const records = all.filter(isRecord)
+  result.untyped += all.length - records.length
   const inDomain = covers(family.env)
-  const covered = envs.filter(env => inDomain(env))
+  const covered = records.filter(env => inDomain(env))
+  const envs = family.admittedOnly === true ? covered : records
 
   // SQL's tables, once per family.
   const columns = columnsOf(family.env.ast, [])
@@ -616,6 +622,7 @@ export const sweepTerms = async (
   families: ReadonlyArray<Family>,
   known: ReadonlyArray<Known>,
   parts: ReadonlyArray<TermReaders> = everyReader,
+  floors: Floors = {},
 ): Promise<void> => {
   const readers: ReadonlyArray<string> = parts.flatMap(part => termReaders[part])
   const started = performance.now()
@@ -635,5 +642,6 @@ export const sweepTerms = async (
     performance.now() - started,
     known.filter(each => each.readers.some(reader => readers.includes(reader))),
     readers,
+    floors,
   )
 }
