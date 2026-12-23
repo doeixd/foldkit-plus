@@ -120,6 +120,14 @@ Missed by both scopes, and why:
 
 Survive, each with its reason in the spec and owed: the prover's two (read forms, portability), since Z3 answers none of these goals within the CI scope's 100 ms a goal (a probe: Unknown at 100 ms, `False` with the right witness at 2 s), so every prover answer at CI is Tier 3's; the prover's step check of `Invalid` (refusal as steps), which no step of the row reaches before the prover answers otherwise; and the judge's portable-read and cannot-refuse tests, which no term of the portability row reaches (residualize's twin is killed). A kill for each at the nightly scope's 2 s, or a term that reaches the judge's rewrite, is owed.
 
+**(h) Learning more never reverses an answer** (2026-12-23, [row 319](../../decisions/319.md) E). For the readers that answer from part of a value (`Expr.judge`, `Expr.residualize`, `can`), over this item's enumerators: take a state with places not known yet, and the same state with some of them filled.
+
+- A `True` never becomes a `False`, nor a `False` a `True`. A refusal decided early stays that refusal.
+- Reducing a term by the first part and then by the rest gives what reducing by both at once gives, compared by evaluating the two on every completion in scope.
+- A decided answer that becomes `Unknown` when more is known is a loss. The test lists each with its reason (a budget ran out) and fails on one that is not listed.
+
+The first clause follows from agreement on every completion, which `keyed-judge.test.ts` and others hold for the shapes they draw. It is worth its own test because it needs no reference: it compares two answers of one reader, so it reaches states too large to complete in every way. Each reader has a mutation that turns it red. The test counts the pairs where the first answer was decided, and fails on none.
+
 **Done when** every row of the seam map has its bounded-exhaustive test green in CI at the CI scope, each with a mutation per reader (break the reader's use of the kernel) that turns it red, and the nightly scope has run green once.
 
 **Seams** (rule 47). The enumerators are a second reading of each Schema; they draw through `valuesForSchema`, so a Schema the enumerator misreads is a defect in item 29's reader, not a second copy. The scope's sizes are the only knobs, and a change to them is recorded with the result.

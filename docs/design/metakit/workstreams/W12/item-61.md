@@ -25,4 +25,6 @@ An operation generic in a Schema is item 40. This item is the rest of what a lan
 
 *Done when:* (e)'s probe is recorded in row 236 and, where it passed, the build is in with CI's `tsc` green on a finished run; the guide section passes a cold reader and states the constraint advice in one place; the type test is green and each `@ts-expect-error` is shown necessary; the example runs with no cast, no private import and no annotation at a call site, and its correspondence test fails when one representation's transition is changed; the trap is written; row 238 holds (f)'s result; the changelog names the changed types.
 
+**What is left of (f) (2026-12-23, [row 319](../../decisions/319.md) B).** The probe and its design review are done; the review's changes stand in [row 238](../../decisions/238.md). Next is the one published check they name, `Conformance.checkMachineMigration`: it steps the old machine and migrates, migrates and steps the new one, and compares the two whole answers, refusals included. It closes `#785`, where a migration's `commutes: true` is recorded and checked by nothing. The four laws keep their own generated tests. It shares no file with step 3 of the plan's §7, so it may run beside it, once step 1 is done.
+
 *Reviewed* ([kinds](../../reviews.md)): bout; a types review of (e) before its build and of (b); a cold reader of the guide section.
