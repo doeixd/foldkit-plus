@@ -49,7 +49,7 @@ const containers: Readonly<Record<string, Container>> = {
   'keyed list': ({ schema, value }) => ({
     // cast: `row` made a struct with an `id`, which `Held` does not say
     schema: Arr.keyed(schema as Schema.Struct<{ id: typeof Schema.String }>, each => each.id),
-    value: keyedFromRows('id', [value]),
+    value: keyedFromRows({ keyField: 'id', whole: true }, [value]),
   }),
   array: ({ schema, value }) => ({ schema: Schema.Array(schema), value: [value] }),
   tuple: ({ schema, value }) => ({

@@ -9,12 +9,25 @@ const test = 'packages/metakit/test/keyed-judge.test.ts'
 
 export default [
   {
+    name: 'an edit turns a list of known rows into a whole list',
+    edits: [
+      {
+        file: '../src/keyedList.ts',
+        find: 'new Keyed<Row, K, Q>(this, parts)',
+        replace:
+          'new Keyed<Row, K, Q>({ keyField: this.keyField, structured: this.structured, whole: true }, parts)',
+      },
+    ],
+    tests: [test],
+  },
+  {
     name: 'a partial list whose rows a write changed is stored as the whole list',
     edits: [
       {
         file: '../src/keyedList.ts',
-        find: 'rows as ReadonlyArray<Row>, this.structured, this.whole)',
-        replace: 'rows as ReadonlyArray<Row>, this.structured)',
+        find: 'keyedFromRows(this, rows as ReadonlyArray<Row>)',
+        replace:
+          'keyedFromRows({ keyField: this.keyField, structured: this.structured, whole: true }, rows as ReadonlyArray<Row>)',
       },
     ],
     tests: [test],

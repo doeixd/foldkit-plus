@@ -156,7 +156,7 @@ const keyedReplace = (table: KeyedTable, key: unknown, row: unknown): KeyedTable
 const keyedRebuild = (table: KeyedTable, rows: ReadonlyArray<unknown>): KeyedTable => {
   // cast: only a `Keyed` is vouched for with this reader
   const list = table as Keyed<unknown>
-  const built = keyedFromRows(list.keyField, rows, list.structured, list.whole)
+  const built = list.rebuild(rows)
   if (isRefusal(built)) throw built
   return built
 }
@@ -174,11 +174,15 @@ const keyedOfRows = (
   keyField: string,
   rows: ReadonlyArray<unknown>,
 ): Keyed<unknown> | undefined => {
-  const built = keyedFromRows(keyField, rows)
+  const built = keyedFromRows({ keyField, whole: true }, rows)
   return isRefusal(built) ? undefined : built
 }
 
 let keyedBrand!: (value: unknown) => value is Keyed<unknown> // state: the brand check, set once by the class's static block
+
+type ListSource<K extends string> = Pick<HeldList, 'whole' | 'structured'> & {
+  readonly keyField: K
+}
 
 /** A list whose rows are found by the field `K`: see the module's documentation. */
 export class Keyed<out Row, out K extends string = string, out Q = unknown>
@@ -190,15 +194,11 @@ export class Keyed<out Row, out K extends string = string, out Q = unknown>
   // Its brand, which no `Symbol.hasInstance`, prototype or proxy answers for.
   readonly #keyed = true
 
-  constructor(
-    keyField: K,
-    index: Parts[0],
-    tree: Parts[1],
-    structured?: StructuredKey,
-    /** False for the known rows of a longer list: `partial`. */
-    readonly whole = true,
-  ) {
-    super(keyField, index, tree, structured)
+  readonly whole: boolean
+
+  constructor(source: ListSource<K>, parts: Parts) {
+    super(source.keyField, parts[0], parts[1], source.structured)
+    this.whole = source.whole
     freeze(this)
     setTableBuilder(keyedOfRows)
     if (new.target === Keyed) vouchIfMade(this, keyedReader)
@@ -211,13 +211,7 @@ export class Keyed<out Row, out K extends string = string, out Q = unknown>
 
   /** The list of `parts`, vouched for where this one is and the row it adds, if any, reads its key alike both ways. */
   #with(parts: Parts, added?: unknown): Keyed<Row, K, Q> {
-    const made = new Keyed<Row, K, Q>(
-      this.keyField,
-      parts[0],
-      parts[1],
-      this.structured,
-      this.whole,
-    )
+    const made = new Keyed<Row, K, Q>(this, parts)
     if (
       keyedByRows.has(this) &&
       (added === undefined || keyReadAgrees(added, this.keyField, this.structured))
@@ -293,7 +287,7 @@ export class Keyed<out Row, out K extends string = string, out Q = unknown>
 
   rebuild(rows: ReadonlyArray<unknown>): Keyed<Row, K, Q> | Refusal {
     // cast: a fold over this list's rows gives rows of its type
-    return keyedFromRows(this.keyField, rows as ReadonlyArray<Row>, this.structured, this.whole)
+    return keyedFromRows(this, rows as ReadonlyArray<Row>)
   }
 
   /** The row at `ord`, whose key is `key`, replaced by `row`. */
@@ -362,11 +356,10 @@ export const rowsSince = (
 
 /** The list of `rows` in order found by `keyField`, or the refusal of a key two rows hold or one no row may hold. */
 export const keyedFromRows = <Row, K extends string, Q = unknown>(
-  keyField: K,
+  source: ListSource<K>,
   rows: ReadonlyArray<Row>,
-  structured?: StructuredKey,
-  whole = true,
 ): Keyed<Row, K, Q> | Refusal => {
+  const { keyField, structured } = source
   // Read by index, each row once, into lists of this module's own: a caller's array may read otherwise.
   const held = scratch<Row>()
   for (let at = 0, length = rows.length; at < length; at++) add(held, rows[at]!)
@@ -385,7 +378,7 @@ export const keyedFromRows = <Row, K extends string, Q = unknown>(
   if (isRefusal(keys)) return keys
   if (!isScratch(keys)) return new Refusal(keys)
   const parts = partsOf(keys, held)
-  const made = new Keyed<Row, K, Q>(keyField, parts[0], parts[1], structured, whole)
+  const made = new Keyed<Row, K, Q>(source, parts)
   if (agrees) keyedByRows.add(made)
   return made
 }
@@ -409,7 +402,10 @@ export const fromTable = <Row, K extends string>(
   return isKeyed(table)
     ? // cast: a `Keyed` is the list of its own rows by its own field
       (table as Keyed<Row, K>)
-    : new Keyed(table.keyField, table.index, table.tree, table.structured)
+    : new Keyed({ keyField: table.keyField, structured: table.structured, whole: true }, [
+        table.index,
+        table.tree,
+      ])
 }
 
 /** The key field the Schema `Arr.keyed` declared names. */
@@ -433,7 +429,7 @@ export const empty = <Row, K extends string, Q>(
 ): Keyed<Row, K, Q> => {
   const { field, structured } = keyOfSchema(schema)
   const parts = partsOf(scratch(), scratch())
-  const made = new Keyed<Row, K, Q>(field, parts[0], parts[1], structured)
+  const made = new Keyed<Row, K, Q>({ keyField: field, structured, whole: true }, parts)
   keyedByRows.add(made)
   return made
 }
@@ -448,7 +444,7 @@ export const make = <Row, K extends string, Q>(
   rows: ReadonlyArray<NoInfer<Row>>,
 ): Keyed<Row, K, Q> => {
   const { field, structured } = keyOfSchema(schema)
-  const made = keyedFromRows<Row, K, Q>(field, rows, structured)
+  const made = keyedFromRows<Row, K, Q>({ keyField: field, structured, whole: true }, rows)
   if (isRefusal(made)) throw made
   return made
 }
@@ -465,7 +461,7 @@ export const partial = <Row, K extends string, Q>(
   rows: ReadonlyArray<NoInfer<Row>>,
 ): Keyed<Row, K, Q> => {
   const { field, structured } = keyOfSchema(schema)
-  const known = keyedFromRows<Row, K, Q>(field, rows, structured, false)
+  const known = keyedFromRows<Row, K, Q>({ keyField: field, structured, whole: false }, rows)
   if (isRefusal(known)) throw known
   return known
 }

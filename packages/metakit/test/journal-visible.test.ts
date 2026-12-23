@@ -12,7 +12,7 @@ import * as Node from '../src/node.js'
 import { asInternal } from '../src/machineTypes.js'
 
 const keyed = <R extends { readonly id: string }>(rows: ReadonlyArray<R>) => {
-  const k = keyedFromRows('id', rows)
+  const k = keyedFromRows({ keyField: 'id', whole: true }, rows)
   if (Node.isRefusal(k)) throw new Error('unexpected keyed refusal')
   return k
 }

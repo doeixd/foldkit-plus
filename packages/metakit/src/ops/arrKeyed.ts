@@ -300,7 +300,8 @@ export function keyed<S extends Schema.Top>(
         field: key,
         structured,
         list: list.ast,
-        rows: (rows: ReadonlyArray<unknown>) => keyedFromRows(key, rows, structured),
+        rows: (rows: ReadonlyArray<unknown>) =>
+          keyedFromRows({ keyField: key, structured, whole: true }, rows),
       },
       expected: `a keyed list by "${key}"`,
       toEquivalence:

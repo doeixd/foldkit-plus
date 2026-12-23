@@ -297,12 +297,12 @@ export const holdInterp = (value: unknown, plan: ObservedPlan): unknown => {
     }
     case 'Keyed':
       return holdInterpKeyed(value, plan.row, plan.fallbackOnIllTyped, rows =>
-        keyedFromRows(plan.field, rows),
+        keyedFromRows({ keyField: plan.field, whole: true }, rows),
       )
     case 'KeyedStructured': {
       const structured = structuredKeyFor(plan)
       return holdInterpKeyed(value, plan.row, plan.fallbackOnIllTyped, rows =>
-        keyedFromRows(structured.id, rows, structured),
+        keyedFromRows({ keyField: structured.id, structured, whole: true }, rows),
       )
     }
     case 'Option': {

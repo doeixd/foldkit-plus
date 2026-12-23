@@ -113,7 +113,7 @@ it('takes no subclass of a keyed list, whose methods are its own, for one', () =
       return [{ id: 999, n: 999 }]
     }
   }
-  const lying = new Lying('id', genuine.index, genuine.tree)
+  const lying = new Lying(genuine, [genuine.index, genuine.tree])
   expect(Path.isHeldList(lying)).toBe(false)
   expect(Keyed.isKeyed(lying)).toBe(false)
   // cast: the subclass is a table to the types

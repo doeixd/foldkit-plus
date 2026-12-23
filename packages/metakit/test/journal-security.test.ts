@@ -36,7 +36,7 @@ const SENTINEL = 'SUPER_SECRET_TOKEN_77412'
 const LIMITS = { maxBytes: 65_536, maxDepth: 32 }
 
 const keyed = <R extends { readonly id: string }>(rows: ReadonlyArray<R>) => {
-  const k = keyedFromRows('id', rows)
+  const k = keyedFromRows({ keyField: 'id', whole: true }, rows)
   if (Node.isRefusal(k)) throw new Error('unexpected keyed refusal')
   return k
 }

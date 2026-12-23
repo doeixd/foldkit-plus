@@ -13,7 +13,7 @@ import { every } from './platform.js'
 
 export const keyedParsing = <Row>(key: string, structured: StructuredKey | undefined) => {
   const fromRows = (rows: ReadonlyArray<Row>): Effect.Effect<Keyed<Row>, SchemaIssue.Issue> => {
-    const made = keyedFromRows<Row, string>(key, rows, structured)
+    const made = keyedFromRows<Row, string>({ keyField: key, structured, whole: true }, rows)
     return isRefusal(made)
       ? Effect.fail(new SchemaIssue.InvalidValue({ message: made.detail }, rows))
       : Effect.succeed(made)

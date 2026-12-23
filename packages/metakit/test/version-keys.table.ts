@@ -1302,6 +1302,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '527908e901ff5ec6e995080ba4d370cae6b5e7df9b42a74ae13ec381fe5fc9c8',
         unchanged: 'The scalar key reader moved without changing equality or proof obligations.',
       },
+      {
+        version: '+prove@15 1',
+        hash: '324bd527ecd6ab192780b8d8820232c6a762da003c5cbb2911d0263a519177c8',
+        unchanged:
+          'The list constructor now requires the existing completeness bit. Indexing and proof premises stay the same.',
+      },
     ],
   },
   {
@@ -1899,6 +1905,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'a5c5f67f9a22b2810cb0cf93c8569e84a5e6d39bc5f05e46da5aa68404091acd',
         unchanged:
           'Only the shared scalar reader moved. No generated call or runtime result changes.',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@9 metakit/lowered-structured@2 4',
+        hash: 'ee47bc3656e5088a2534953965e2ed0b39633b847b4e21b301baf3762bde37dc',
+        unchanged:
+          'The interpreter carries the existing whole bit through each list rebuild. The emitted JavaScript and runtime contracts are unchanged.',
       },
     ],
   },
@@ -2526,6 +2538,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The logical domain now holds the in-memory key reader. No SQL expression changes.',
       },
+      {
+        version: '2,2 2 6',
+        hash: 'd5519120c946c1c26e8eb53eaa6c21556328ad28cb685af00820a81fd40e77ab',
+        unchanged:
+          'Keyed list rebuilds preserve completeness explicitly. No SQL key or row mapping changed.',
+      },
     ],
   },
   {
@@ -2860,6 +2878,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '1,1,1 1 2,1 1',
         hash: 'a0cfd4678f2a13aed06f74711dad88743e51e88d8f30339041bad81798a713ff',
         unchanged: 'Moving the scalar key reader changes no rule or literal value.',
+      },
+      {
+        version: '1,1,1 1 2,1 1',
+        hash: '7dc4b2bef02fac61e73f238bcec339692ee772fdc0758d55fdc2f6d6ca74e939',
+        unchanged:
+          'Known rows stay partial and complete rows stay complete. The residual and rewrite rules did not move.',
       },
     ],
   },
@@ -3360,6 +3384,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '2',
         hash: '19caf4024affbd564a071e40d57aefa0b039059b8e9ea7e3c61394a3b565889e',
         unchanged: 'The moved scalar key function does not change the checks on writes.',
+      },
+      {
+        version: '2',
+        hash: '1ccb0f1e5c93c58a8310db86214708ceb83177b68d0d11a15de2ff3eabaa5f64',
+        unchanged:
+          'Constructors now require the same completeness bit that checks already inspect. Each write has the same outcome.',
       },
     ],
   },

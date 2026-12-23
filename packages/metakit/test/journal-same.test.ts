@@ -22,7 +22,7 @@ class Point extends Schema.Class<Point>('Point')({ x: Schema.Finite }) {}
 class Other extends Schema.Class<Other>('Other')({ x: Schema.Finite }) {}
 
 const keyed = (...rows: ReadonlyArray<typeof Row.Type>) => {
-  const table = keyedFromRows('id', rows)
+  const table = keyedFromRows({ keyField: 'id', whole: true }, rows)
   if (Node.isRefusal(table)) throw new Error('unexpected refusal')
   return table
 }

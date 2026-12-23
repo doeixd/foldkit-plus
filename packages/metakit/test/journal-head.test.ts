@@ -464,7 +464,7 @@ describe('what is read back before it is committed', () => {
     ]),
   })
   const table = (rows: ReadonlyArray<typeof Row.Type>) => {
-    const keyed = keyedFromRows('id', rows)
+    const keyed = keyedFromRows({ keyField: 'id', whole: true }, rows)
     if (Node.isRefusal(keyed)) throw new Error('unexpected refusal')
     return keyed
   }

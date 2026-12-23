@@ -21,11 +21,7 @@ interface ListModule {
   /** Whether the list's class built `value`, from whatever parts: its private brand, which no data carries. */
   readonly isBuilt: (value: unknown) => value is Keyed<unknown>
   readonly isKeyed: (value: unknown) => value is Keyed<unknown>
-  readonly keyedFromRows: (
-    keyField: string,
-    rows: ReadonlyArray<unknown>,
-    structured?: Keyed<unknown>['structured'],
-  ) => Keyed<unknown> | import('./nodeOps.js').Refusal
+  readonly keyedFromRows: typeof import('./keyedList.js').keyedFromRows
   readonly rowKey: (
     row: unknown,
     field: string,
@@ -114,13 +110,14 @@ export const keyedCopyBy = ({ isBuilt, isKeyed, keyedFromRows, rowKey }: ListMod
       map(declarations, each => keyedDeclarations.get(each.run)),
       each => each !== undefined && each.field === value.keyField,
     )
-    const built = keyedFromRows(
-      value.keyField,
-      copies,
-      // cast: `Arr.keyed` records the structured key it builds its lists with. A list holding none keeps none, which its parse refuses.
+    // cast: `Arr.keyed` records the structured key it builds its lists with. A list holding none keeps none, which its parse refuses.
+    const structured =
       declared === undefined || value.structured === undefined
         ? value.structured
-        : (declared.structured as typeof value.structured),
+        : (declared.structured as typeof value.structured)
+    const built = keyedFromRows(
+      { keyField: value.keyField, structured, whole: value.whole },
+      copies,
     )
     return isRefusal(built) ? new Stop<Segment>([], undefined) : remember(built, deep, state)
   }

@@ -136,6 +136,28 @@ describe('the judge over a partly known keyed list', () => {
   const settle = (node: Node.Node, id: string, held: unknown) =>
     settleNode(node, { lines: held, input: { id, qty: 1 } })
 
+  it('keeps the known rows partial through each kind of rebuild', () => {
+    const extra = { id: 'c', qty: 1, on: false }
+    const changed = { id: 'a', qty: 3, on: true }
+    const count = Arr.count($.lines).node
+    for (const list of [Keyed.partial(Lines, lines), Keyed.make(Lines, lines)]) {
+      for (const [next, expected] of [
+        [list.append(extra), [...lines, extra]],
+        [list.replace('a', changed), [changed, lines[1]]],
+        [list.remove('b'), [lines[0]]],
+        [list.move('a', 1), [lines[1], lines[0]]],
+        [list.rebuild([extra]), [extra]],
+      ] as const) {
+        if (Node.isRefusal(next)) throw next
+        expect(next.toArray()).toEqual(expected)
+        expect(next.whole).toBe(list.whole)
+        const result = evalNode(count, { lines: next })
+        if (list.whole) expect(result).toBe(expected.length)
+        else expect(result).toMatchObject({ reason: 'unsupported' })
+      }
+    }
+  })
+
   it('answers a pinned fold from the pinned row where it is known', () => {
     const partial = Keyed.partial(Lines, lines)
     expect(settle(Arr.count($.lines, pinned).node, 'a', partial)).toEqual(

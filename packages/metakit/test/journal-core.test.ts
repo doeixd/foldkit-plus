@@ -204,7 +204,7 @@ describe('withoutSecrets: a secret’s place gets its absent form in every conta
   })
 
   it('normalizes Option, NullOr, optionalKey, nested Option, Array, Tuple, Union, and Keyed', () => {
-    const initialRows = keyedFromRows('id', [
+    const initialRows = keyedFromRows({ keyField: 'id', whole: true }, [
       { id: 'r1', secret: Option.some(SECRET) },
       { id: 'r2', secret: Option.none() },
     ])

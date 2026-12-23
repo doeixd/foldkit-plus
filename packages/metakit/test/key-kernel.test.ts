@@ -91,7 +91,7 @@ const collisions: ReadonlyArray<readonly [string, ReadonlyArray<unknown>]> = [
 
 describe('two rows holding one key: every reader refuses as evaluation does', () => {
   it.each(collisions)('%s', (_, rows) => {
-    const reference = parts(() => keyedFromRows('id', rows))
+    const reference = parts(() => keyedFromRows({ keyField: 'id', whole: true }, rows))
     // cast: rows a page may hand at runtime, outside the type `keyed` declares
     const page = rows as ReadonlyArray<{ readonly id: string }>
     expect(parts(() => Lowered.keyed('id', page))).toEqual(reference)

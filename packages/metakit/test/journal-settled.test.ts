@@ -43,7 +43,7 @@ const places: Readonly<Record<string, (kind: Kind) => Kind>> = {
     return [
       Schema.Struct({ rows: Arr.keyed(Row, row => row.id) }),
       () => {
-        const rows = keyedFromRows('id', [{ id: 'a', v: make() }])
+        const rows = keyedFromRows({ keyField: 'id', whole: true }, [{ id: 'a', v: make() }])
         if (Node.isRefusal(rows)) throw new Error('unexpected refusal')
         return { rows }
       },

@@ -114,7 +114,7 @@ export const collectOptionBesides = (
 const scalarKeyFallback =
   (field: string) =>
   (rows: ReadonlyArray<unknown>): unknown => {
-    const built = keyedFromRows(field, rows)
+    const built = keyedFromRows({ keyField: field, whole: true }, rows)
     return Node.isRefusal(built) ? built : rows
   }
 

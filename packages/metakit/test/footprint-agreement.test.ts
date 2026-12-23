@@ -46,7 +46,7 @@ const instrument = (
     const rows = value
       .toArray()
       .map(row => instrument(row, [...path, rowSegment(value, row)], log, evaluating))
-    const held = keyedFromRows(value.keyField, rows, value.structured)
+    const held = keyedFromRows(value, rows)
     // Building the index reads every key, which is not the step's read.
     log.length = 0
     return held

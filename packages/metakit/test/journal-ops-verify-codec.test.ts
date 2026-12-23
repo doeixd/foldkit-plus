@@ -14,7 +14,7 @@ import * as Node from '../src/node.js'
 import { HistoryDecodeError, HistorySchemaError, type SentCommand } from '../src/historyTypes.js'
 
 const keyed = <R extends { readonly id: string }>(rows: ReadonlyArray<R>) => {
-  const k = keyedFromRows('id', rows)
+  const k = keyedFromRows({ keyField: 'id', whole: true }, rows)
   if (Node.isRefusal(k)) throw new Error('unexpected keyed refusal')
   return k
 }

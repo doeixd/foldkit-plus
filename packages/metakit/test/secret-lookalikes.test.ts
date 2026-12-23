@@ -89,7 +89,7 @@ const places: Readonly<Record<string, Hold>> = {
   }),
   'a keyed list': at => ({
     schema: Arr.keyed(Schema.Struct({ id: Schema.String, at }), row => row.id),
-    value: inner => keyedFromRows('id', [{ id: 'a', at: inner }]),
+    value: inner => keyedFromRows({ keyField: 'id', whole: true }, [{ id: 'a', at: inner }]),
   }),
   'under a Suspend': at => ({
     schema: Schema.suspend(() => codec(at)),
