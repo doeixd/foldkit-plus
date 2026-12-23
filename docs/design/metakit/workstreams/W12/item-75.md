@@ -19,4 +19,11 @@ An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PL
 
 Raised 2026-12-22 by the step to codec version 4. A Schema's hash holds the expression of an `Expr.refine` rule and `CODEC_VERSION` beside it, so that one version keeps one meaning. When the codec moves, the hash of such a Schema moves with it, and `History.verify` answers `Drifted` and `Journal.append` refuses with `schema-changed` for a definition nobody touched. A pin is one digest: it holds nothing that tells the two causes apart, so the user is told of a change they did not make. `history-codec-version.test.ts` holds the case.
 
-To decide: what a pin says beside its digest (the codec version it was made under, for one), and so which of the two causes a reader names. It is not decided here, and no reader guesses.
+**Open.** It is decided when this item is started, and no reader guesses until then. Two answers are seen.
+
+1. **A pin says which codec version it was made under, beside its digest.** Where the digests differ and the versions differ too, a reader says that MetaKit's codec moved and that it cannot tell whether the definition changed as well; where only the digests differ, it says that the definition changed. The hash keeps its meaning (part D of [row 312](../../decisions/312.md) stands).
+   - *Costs:* the stored form of a pin changes in histories and in journal segments, with their Schemas, their versions and every reader of a pin. A pin written before says no version, so for those the reader still names no cause. The user is told the truth and still has to start a new stream: the answer gives a better message and not a way on.
+2. **The codec version leaves the hash of a Schema.** `schemaInterface.ts` writes a rule's expression without `CODEC_VERSION`, so a move of the codec leaves the pin as it was, and the stream goes on.
+   - *Costs:* part D of row 312 goes. The version is in the hash because one text can mean another thing under the next codec; without it, each move of the codec has to show that every expression a Schema can hold keeps its text and its meaning, or change the text of the ones that do not. A move that misses one takes a changed rule for the same rule, which is a wrong answer, where today's fault is a refusal. The hash of every Schema with an `Expr.refine` rule moves once more when this is built.
+
+The two can be built together: the second for a move shown to keep the meaning, the first for one that does not.
