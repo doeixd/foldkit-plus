@@ -21,7 +21,13 @@ import { headOf, schemaHash, settledState, stateDifference, writeStart } from '.
 import { followed, openLog, readHead } from './journalOps.js'
 import { pinnedAs, pinsOf } from './journalPins.js'
 import { fromLog, inLog, readSegments } from './journalSegment.js'
-import { ownIds, ownList, ownStream, type ForeignIds } from './journalTake.js'
+import {
+  requestedIds,
+  requestedRevision,
+  ownList,
+  ownStream,
+  type ForeignIds,
+} from './journalTake.js'
 import {
   JournalFoldError,
   JournalLogError,
@@ -88,11 +94,13 @@ export const migrate = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
 ) => {
   const asked = foreignOf(options)
   const given = suppliedOf(options)
+  const ids = requestedIds(options)
+  const revision = requestedRevision(options)
   return Effect.gen(function* () {
     yield* Effect.fromResult(getMachineCodecs(mm.to))
-    const identities = ownIds(options?.foreignIdentities)
+    const identities = yield* ids
     const { value: inFlight } = ownList('inFlight', options?.inFlight)
-    const { store, log } = yield* openLog(stream, options?.expectedRevision)
+    const { store, log } = yield* openLog(stream, yield* revision)
     const { segment: head, state } = yield* readHead(log, mm.from)
 
     const now = yield* pinsOf(mm.from, Object.keys(head.pins.arms), identities)

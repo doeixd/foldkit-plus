@@ -1,6 +1,7 @@
 /** Recording a live machine run into a `Recorded<M>` history (`recording`, `record`, `finish`). */
 import { Effect, identity, Option, Result, SchemaAST, type Schema } from 'effect'
 import type { Digest } from './hash.js'
+import { requestedIds } from './journalTake.js'
 import { dispatched, type MessageWhy } from './loweredStep.js'
 import { isClientArm } from './machineTypes.js'
 import { memberName } from './member.js'
@@ -415,13 +416,14 @@ export const computePins = <M extends AnyMachine>(
 export const finish = <M extends AnyMachine>(
   rec: Recording<M>,
   options?: { readonly foreignIdentities?: Readonly<Record<string, Option.Option<string>>> },
-): Effect.Effect<Recorded<M>, HistoryEncodeError> =>
-  Effect.gen(function* () {
+): Effect.Effect<Recorded<M>, HistoryEncodeError> => {
+  const ids = requestedIds(options)
+  return Effect.gen(function* () {
     const usedArms: Array<string> = []
     for (const entry of rec.entries) {
       if (entry.command._tag === 'Sent') usedArms.push(entry.command.arm)
     }
-    const pins = yield* computePins(rec.machine, usedArms, options?.foreignIdentities)
+    const pins = yield* computePins(rec.machine, usedArms, (yield* ids).value)
     return brandHistory({
       _tag: 'Recorded' as const,
       format: FORMAT,
@@ -432,3 +434,4 @@ export const finish = <M extends AnyMachine>(
       entries: rec.entries,
     })
   })
+}

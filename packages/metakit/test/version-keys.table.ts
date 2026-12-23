@@ -403,6 +403,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The same finite key reader moved into logicalDomain.ts. Aggregates still count the same scalar classes and reject the same inputs.',
       },
+      {
+        version: '21',
+        hash: '2155d8b637dbb7f13a4557fc551167112c5af8cbfea1058d219727b428e265b1',
+        unchanged:
+          'The option key types now name journal revisions and foreign identities. Evaluator inputs and reads are unchanged.',
+      },
     ],
   },
   {
@@ -1307,6 +1313,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '324bd527ecd6ab192780b8d8820232c6a762da003c5cbb2911d0263a519177c8',
         unchanged:
           'The list constructor now requires the existing completeness bit. Indexing and proof premises stay the same.',
+      },
+      {
+        version: '+prove@15 1',
+        hash: '4703efe1af76c6f51597accfb0c08d1e0443ad6a962c2e05e93b3093cea4ab6c',
+        unchanged:
+          'Journal option names are type-only additions to the shared reader. Proof inputs are unchanged.',
       },
     ],
   },

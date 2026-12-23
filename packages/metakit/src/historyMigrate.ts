@@ -9,6 +9,7 @@
 import { Data, Effect, Match, Option, Result, SchemaAST } from 'effect'
 import { evalNode, type ForeignImplementations } from './build.js'
 import type { Digest } from './hash.js'
+import { requestedIds } from './journalTake.js'
 import { hashAny } from './historyEncode.js'
 import { findNonIdentityRedactedRead, normalizeRedactedMarkers } from './historyRedactedMarkers.js'
 import { computePins, hosted } from './historyRecord.js'
@@ -165,6 +166,7 @@ export const crossSegment = <M1 extends AnyMachine, M2 extends AnyMachine, Suppl
 > => {
   const asked = foreignOf(options)
   const given = suppliedOf(options)
+  const ids = requestedIds(options)
   return Effect.gen(function* () {
     if (!isBrandedHistory(segment)) {
       return yield* new CrossSegmentError({
@@ -182,7 +184,7 @@ export const crossSegment = <M1 extends AnyMachine, M2 extends AnyMachine, Suppl
     yield* Effect.fromResult(getMachineCodecs(mm.to))
 
     const implementations = yield* Effect.fromResult(asked)
-    const foreignIdentities = options?.foreignIdentities
+    const foreignIdentities = (yield* ids).value
 
     const executedArms: Array<string> = []
     for (let i = 0; i < segment.entries.length; i++) {

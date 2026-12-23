@@ -34,6 +34,7 @@ type NumericKey =
   | 'toScale'
   | 'rateScale'
   | 'shift'
+  | 'expectedRevision'
 export type OptionKey =
   | NumericKey
   | 'rounding'
@@ -42,6 +43,7 @@ export type OptionKey =
   | 'rewritePolicy'
   | 'facts'
   | 'assumptions'
+  | 'foreignIdentities'
   | 'supplied'
   | 'goal'
   | 'assume'

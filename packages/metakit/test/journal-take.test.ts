@@ -3,11 +3,12 @@
  * `historyRunnerInput.ts`): a list by its length and by index, an identity and a
  * runner's answer by one read, and what follows works with the copy.
  */
-import { Effect, Option, Redacted, Schema } from 'effect'
+import { Effect, Option, Redacted, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { foreignLayer, runner as referenceRunner } from '../src/historyRunner.js'
 import { RunFailed } from '../src/historyFault.js'
 import type { AnyMachine, Runner, StepAnswer } from '../src/historyTypes.js'
+import * as History from '../src/history.js'
 import * as Journal from '../src/journal.js'
 import { ownIds, ownList } from '../src/journalTake.js'
 import * as Machine from '../src/machine.js'
@@ -147,6 +148,50 @@ describe('the handle of a log a caller gives', () => {
   })
 })
 
+it('keeps the revision guard even when the caller changes it to the new head', async () => {
+  const s = Journal.stream('stale')
+  const options = { expectedRevision: 0 }
+  const append = Journal.append(s, Counter, add, options)
+  await inMemory(
+    Effect.gen(function* () {
+      yield* Journal.open(s, Counter, { count: 0 })
+      yield* append
+      options.expectedRevision = 1
+      expect(yield* Effect.flip(append)).toMatchObject({
+        _tag: 'JournalConflictError',
+        condition: { _tag: 'Revision', expected: 0, actual: 1 },
+      })
+    }),
+  )
+})
+
+it('refuses accessor options without invoking them or throwing at the call', async () => {
+  const s = Journal.stream('accessors')
+  let reads = 0
+  const attempts = [
+    Journal.append(s, Counter, add, {
+      get expectedRevision() {
+        reads++
+        return 0
+      },
+    }),
+    Journal.append(s, Counter, add, {
+      get foreignIdentities() {
+        reads++
+        return {}
+      },
+    }),
+  ]
+  await inMemory(
+    Effect.gen(function* () {
+      yield* Journal.open(s, Counter, { count: 0 })
+      for (const attempt of attempts)
+        expect(yield* Effect.exit(attempt)).toMatchObject({ _tag: 'Failure' })
+    }),
+  )
+  expect(reads).toBe(0)
+})
+
 describe('the identities of foreign operations', () => {
   const plus = Operation.define({
     id: 'test.take.plus',
@@ -169,6 +214,32 @@ describe('the identities of foreign operations', () => {
     },
   })
   const id = 'test.take.plus@1'
+
+  it('pins the names given at the call, even when the Effect runs again', async () => {
+    const s = Journal.stream('delayed')
+    const names = { [id]: Option.some('one') }
+    const options = { foreign: implementations, foreignIdentities: names }
+    const message = { _tag: 'Up', input: {} } as const
+    const start = Result.getOrThrow(History.recording(Adder, { count: 0 }))
+    const step = Result.getOrThrow(History.record(start, message, options))
+    const finish = History.finish(step.recording, options)
+    const append = Journal.append(s, Adder, message, options)
+    names[id] = Option.some('two')
+    const pinned = { [id]: Option.some('one') }
+    for (const name of ['three', 'four']) {
+      options.foreignIdentities = { [id]: Option.some(name) }
+      expect((await Effect.runPromise(finish)).pins.foreign).toEqual(pinned)
+      await inMemory(
+        Effect.gen(function* () {
+          yield* Journal.open(s, Adder, { count: 0 })
+          yield* append
+          expect((yield* readLog(s)).segments[0]!.pins.foreign).toEqual({
+            [id]: { _tag: 'Some', value: 'one' },
+          })
+        }),
+      )
+    }
+  })
 
   it('are the same for every segment that is verified', async () => {
     const s = Journal.stream('identities')

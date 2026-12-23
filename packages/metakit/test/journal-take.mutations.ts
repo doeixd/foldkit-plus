@@ -12,6 +12,24 @@ const each = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   each(
+    'a deferred operation captures options only when run',
+    'journalTake',
+    'return Effect.succeed(take())',
+    'return Effect.sync(take)',
+  ),
+  each(
+    'the revision is read through a getter',
+    'journalTake',
+    "numberOption(options, 'expectedRevision', undefined)",
+    '(void numberOption, options?.expectedRevision)',
+  ),
+  each(
+    'a history reads identities after recording',
+    'historyRecord',
+    'usedArms, (yield* ids).value',
+    'usedArms, (void ids, options?.foreignIdentities)',
+  ),
+  each(
     'a list may have no length',
     'historyBudget',
     'if (!Number.isSafeInteger(length) || length < 0) throw',
@@ -81,7 +99,7 @@ export default [
     'identities are read after the step',
     'journalOps',
     'pinsOf(machine, arms, identities)',
-    'pinsOf(machine, arms, (void identities, ownIds(options?.foreignIdentities)))',
+    'pinsOf(machine, arms, (void identities, yield* requestedIds(options)))',
   ),
   each(
     'the log’s handle is asked again for an error',

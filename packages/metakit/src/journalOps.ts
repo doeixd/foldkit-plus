@@ -54,7 +54,13 @@ import {
 } from './journalRetention.js'
 import { begin, extend, follow, headRevision, isCount, lastSegment } from './journalSegment.js'
 import { applyCommit, JournalStore, readStream } from './journalStore.js'
-import { ownAuthority, ownIds, ownStream, type ForeignIds } from './journalTake.js'
+import {
+  ownAuthority,
+  requestedIds,
+  requestedRevision,
+  ownStream,
+  type ForeignIds,
+} from './journalTake.js'
 import {
   JournalConflictError,
   JournalFoldError,
@@ -218,10 +224,11 @@ export const open = <M extends AnyMachine>(
     readonly policy?: RetentionPolicy
     readonly foreignIdentities?: ForeignIds
   },
-) =>
-  Effect.gen(function* () {
+) => {
+  const ids = requestedIds(options)
+  return Effect.gen(function* () {
     const { value: named } = ownStream(stream)
-    const identities = ownIds(options?.foreignIdentities)
+    const identities = yield* ids
     const policy = makeRetention(options?.policy)
     const mode = options?.mode ?? 'host'
     yield* Effect.fromResult(getMachineCodecs(machine))
@@ -246,6 +253,7 @@ export const open = <M extends AnyMachine>(
       entriesSinceCompact: 0,
     })
   })
+}
 
 /**
  * Drop the segments the stream's retention policy no longer keeps, having
@@ -259,9 +267,10 @@ export const compact = <S>(
   stream: StreamId,
   schema: Schema.Codec<S, unknown, unknown, unknown>,
   options?: CompactOptions & { readonly expectedRevision?: number },
-): Effect.Effect<Compacted, CompactError | ReadError | JournalConflictError, JournalStore> =>
-  Effect.gen(function* () {
-    const { store, log } = yield* openLog(stream, options?.expectedRevision)
+): Effect.Effect<Compacted, CompactError | ReadError | JournalConflictError, JournalStore> => {
+  const revision = requestedRevision(options)
+  return Effect.gen(function* () {
+    const { store, log } = yield* openLog(stream, yield* revision)
     const { compacted, dropBefore } = yield* planCompaction(log, schema, options)
     if (Option.isSome(dropBefore)) {
       yield* store.commit(log.stream, log.version, {
@@ -273,6 +282,7 @@ export const compact = <S>(
     }
     return compacted
   })
+}
 
 const appendInternal = <M extends AnyMachine>(
   stream: StreamId,
@@ -281,9 +291,11 @@ const appendInternal = <M extends AnyMachine>(
   options?: AppendOptions<M>,
 ): Effect.Effect<AppendResult<M>, AppendError, JournalStore> => {
   const asked = readForeignOption(options)
+  const ids = requestedIds(options)
+  const revision = requestedRevision(options)
   return Effect.gen(function* () {
-    const { store, log } = yield* openLog(stream, options?.expectedRevision)
-    const identities = ownIds(options?.foreignIdentities)
+    const { store, log } = yield* openLog(stream, yield* revision)
+    const identities = yield* ids
     const { segment, schema, state } = yield* readHead(log, machine)
     const given = yield* lent(schema, state)
     const stepped = yield* Effect.fromResult(
@@ -418,12 +430,14 @@ export const install = <M extends AnyMachine>(
   authority: AuthorityId,
   writes: ReadonlyArray<ObservedWrite>,
   options?: { readonly expectedRevision?: number; readonly foreignIdentities?: ForeignIds },
-) =>
-  Effect.gen(function* () {
+) => {
+  const ids = requestedIds(options)
+  const revision = requestedRevision(options)
+  return Effect.gen(function* () {
     const { name: vouched } = ownAuthority(authority).value
     yield* Effect.fromResult(getMachineCodecs(machine))
-    const identities = ownIds(options?.foreignIdentities)
-    const { store, log } = yield* openLog(stream, options?.expectedRevision)
+    const identities = yield* ids
+    const { store, log } = yield* openLog(stream, yield* revision)
     const { segment, schema, state } = yield* readHead(log, machine)
     const { ast } = schema
     const refuse = (reason: JournalInstallError['reason'], at: ReadonlyArray<string>) =>
@@ -481,16 +495,19 @@ export const install = <M extends AnyMachine>(
     })
     return { revision: next.baseRevision, state: admitted }
   })
+}
 
 /** Begin a new segment at the current head revision. */
 export const checkpoint = <M extends AnyMachine>(
   stream: StreamId,
   machine: M,
   options?: { readonly expectedRevision?: number; readonly foreignIdentities?: ForeignIds },
-) =>
-  Effect.gen(function* () {
-    const identities = ownIds(options?.foreignIdentities)
-    const { store, log } = yield* openLog(stream, options?.expectedRevision)
+) => {
+  const ids = requestedIds(options)
+  const revision = requestedRevision(options)
+  return Effect.gen(function* () {
+    const identities = yield* ids
+    const { store, log } = yield* openLog(stream, yield* revision)
     const { segment, schema, state } = yield* readHead(log, machine)
     const next = yield* followed(segment, schema, yield* writeStart(schema, state), {
       boundary: checkpointBoundary,
@@ -504,3 +521,4 @@ export const checkpoint = <M extends AnyMachine>(
     })
     return { revision: next.baseRevision, segmentIndex: next.index }
   })
+}

@@ -10,7 +10,8 @@
  * check (`admit`), a message by the recorder, a log by `readLog`, a runner by
  * `ownRunner`.
  */
-import { Option } from 'effect'
+import { Effect, Option } from 'effect'
+import { numberOption, ownDataOption } from './optionReads.js'
 import { lengthOf } from './historyBudget.js'
 import { authority, stream, type AuthorityId, type StreamId } from './journalTypes.js'
 import { effectOption } from './loweredOption.js'
@@ -86,3 +87,24 @@ export const ownIds = (given: ForeignIds | undefined): Own<ForeignIds> => {
 
 /** No identities, for an answer that is asked of none. */
 export const noIds: Own<ForeignIds> = /* @__PURE__ */ ownIds(undefined)
+
+/** Read now, keeping malformed JavaScript arguments on the Effect's defect channel. */
+const takeAtCall = <A>(take: () => A): Effect.Effect<A> => {
+  try {
+    return Effect.succeed(take())
+  } catch (defect) {
+    return Effect.die(defect)
+  }
+}
+
+export const requestedIds = (options?: { readonly foreignIdentities?: ForeignIds }) =>
+  takeAtCall(() => {
+    if (options === undefined) return noIds
+    const read = ownDataOption(options, 'foreignIdentities')
+    if (!read.ok)
+      throw new Error('[metakit/journal] foreignIdentities must be an own data property')
+    return ownIds(read.value)
+  })
+
+export const requestedRevision = (options?: { readonly expectedRevision?: number }) =>
+  takeAtCall(() => numberOption(options, 'expectedRevision', undefined))
