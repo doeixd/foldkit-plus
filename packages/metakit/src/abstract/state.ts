@@ -1,5 +1,6 @@
 import { Match, Option } from 'effect'
 import * as Node from '../node.js'
+import { ownNode } from '../nodeTree.js'
 import type { ReaderOptions } from '../expr.js'
 import type { ForeignImplementations } from '../ops/eval.js'
 import type { ForeignRewritePolicy } from '../ops/rewritePolicy.js'
@@ -81,6 +82,7 @@ export class AbstractState {
   readonly writtenWrites: ReadonlySet<string>
   zone: Zone
 
+  /** Throws for a node this copy of MetaKit did not make. */
   constructor(
     nodes: ReadonlyArray<Node.Node>,
     fields: ReadonlyMap<string, FieldInfo>,
@@ -135,7 +137,7 @@ export class AbstractState {
         this.termNodes.set(id, Node.Path({ segments: info.segments, ast: Option.none() }))
       }
     }
-    for (const node of nodes) this.collectTerms(node)
+    for (const node of nodes) this.collectTerms(ownNode(node))
     this.zone = Zone.make(this.varIndex.size)
     for (const [key, info] of fields) {
       const id = this.varIndex.get(key)

@@ -9,6 +9,7 @@ import {
   type ArtifactLimits,
   type PortableLiteral,
 } from './artifactSchema.js'
+import { MOST_NESTED } from './termLimits.js'
 import { canonical, digestResult, domains, type Digest, type Unhashable } from './hash.js'
 
 /** An entry's children, in the order the encoder visits them. */
@@ -217,10 +218,9 @@ export const measureTable = (
     const height =
       literal?.height ??
       childrenOf(entry).reduce((most, kid) => Math.max(most, heights[kid]! + 1), 0)
-    if (height > limits.maxDepth) {
-      return Effect.fail(
-        new ArtifactLimitError({ kind: 'depth', limit: limits.maxDepth, actual: height }),
-      )
+    const deepest = literal === undefined ? limits.maxDepth : Math.min(limits.maxDepth, MOST_NESTED)
+    if (height > deepest) {
+      return Effect.fail(new ArtifactLimitError({ kind: 'depth', limit: deepest, actual: height }))
     }
     heights.push(height)
   }

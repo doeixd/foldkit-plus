@@ -18,8 +18,8 @@ export default [
     edits: [
       {
         file: '../src/ops/core.ts',
-        find: '  if (claimsTerm(value)) refuseLiteral(`must not hold ${NOT_MADE_HERE}`)\n',
-        replace: '',
+        find: '    : claimsTerm(value)\n      ? `must not hold ${NOT_MADE_HERE}`\n      : ',
+        replace: '    : ',
       },
     ],
     tests,
@@ -40,8 +40,8 @@ export default [
     edits: [
       {
         file: '../src/exprRead.ts',
-        find: '  isExpr(expr)\n    ?',
-        replace: '  true\n    ?',
+        find: '  isExpr(expr)\n',
+        replace: '  Math.random() < 1\n',
       },
     ],
     tests,

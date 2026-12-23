@@ -6,8 +6,8 @@ export default [
     edits: [
       {
         file: '../src/sqlRelatedRows.ts',
-        find: '        Node.ownerOf(rows.fold),',
-        replace: '        Option.none<string>(),',
+        find: '    Node.ownerOf(rows.fold),',
+        replace: '    Option.none<string>(),',
       },
     ],
     tests,

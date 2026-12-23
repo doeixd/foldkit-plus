@@ -12,7 +12,19 @@
  *   never fabricating `null` for `state.<field>`, while `{ state: null }` and bound `null`
  *   elements continue to resolve to `null`.
  */
-import { Arr, Bool, Eq, Expr, Num, Opt, Path, Sets, Transition, Verdict } from '@doeixd/metakit'
+import {
+  Arr,
+  Bool,
+  Eq,
+  Expr,
+  Node,
+  Num,
+  Opt,
+  Path,
+  Sets,
+  Transition,
+  Verdict,
+} from '@doeixd/metakit'
 import { covers } from '@doeixd/metakit/abstract'
 import * as History from '@doeixd/metakit/history'
 import * as Machine from '@doeixd/metakit/machine'
@@ -274,10 +286,9 @@ describe('H1: present unreadable or form-contradicting values refuse instead of 
           'plainBox',
           'x',
         ])
-        const typed = Expr.fromNode<{ readonly state: typeof Nested.Type }, unknown>({
-          ...p.node,
-          forms: ['storage', 'storage', 'value', 'storage'],
-        })
+        const typed = Expr.fromNode<{ readonly state: typeof Nested.Type }, unknown>(
+          Node.Path({ ...p.node, forms: ['storage', 'storage', 'value', 'storage'] }),
+        )
         return Bool.or(true, Eq.is(typed, 1))
       },
       apply: () => [],

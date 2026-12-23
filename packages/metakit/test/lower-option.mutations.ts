@@ -89,8 +89,8 @@ export default [
     edits: [
       {
         file: node,
-        find: "return entry?.tuple[1] === true ? J.invoke(use(scope.unit, 'toOption'), [out]) : out",
-        replace: 'return out',
+        find: "return entry?.tuple[1] === true ? J.invoke(use(scope.unit, 'toOption'), [expr]) : expr",
+        replace: 'return expr',
       },
     ],
     tests,

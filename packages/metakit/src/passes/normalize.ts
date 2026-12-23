@@ -8,14 +8,15 @@
  * rewrite after: `Pipeline.after(Normalize.pass, yours)`.
  */
 import * as Node from '../node.js'
+import { scalar } from '../nodeTree.js'
 import { bottomUp } from './bottomUp.js'
 import * as Pass from './pass.js'
 
 /** `node` with each literal of `-0` written `0` and each of `undefined` written `null`. */
 export const normalize: (node: Node.Node) => Node.Node = bottomUp(node => {
   if (!Node.$is('Lit')(node)) return node
-  if (node.value === undefined) return Node.Lit({ value: null })
-  if (Object.is(node.value, -0)) return Node.Lit({ value: 0 })
+  if (node.value === undefined) return scalar(null)
+  if (Object.is(node.value, -0)) return scalar(0)
   return node
 })
 

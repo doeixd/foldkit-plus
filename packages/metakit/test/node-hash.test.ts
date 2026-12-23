@@ -5,7 +5,7 @@
  * refused before the rest of it is walked.
  */
 import { Effect, Option, Schema } from 'effect'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { Num, type Expression } from '../src/index.js'
 import * as Artifact from '../src/artifact.js'
 import { wrap } from '../src/build.js'
@@ -135,17 +135,31 @@ describe('identity is of the encoding (row 124 terms)', () => {
 })
 
 describe('a term past the bound', () => {
+  // A node cannot change or be stood in for, so a walk is seen by what it looks up: a walk of a
+  // term whose parts are shared remembers each node it met.
+  const restore: Array<() => void> = []
   const trackNodes = () => {
-    const touched = new Set<Node.Node>()
-    const spy = <N extends Node.Node>(node: N): N =>
-      new Proxy(node, {
-        get(target, prop, receiver) {
-          touched.add(target)
-          return Reflect.get(target, prop, receiver)
-        },
+    const built = new Set<unknown>()
+    const touched = new Set<unknown>()
+    for (const { prototype } of [Map, WeakMap]) {
+      const get = prototype.get
+      prototype.get = function (this: Map<unknown, unknown>, key: object) {
+        if (built.has(key)) touched.add(key)
+        return get.call(this, key)
+      }
+      restore.push(() => {
+        prototype.get = get
       })
+    }
+    const spy = <N extends Node.Node>(node: N): N => {
+      built.add(node)
+      return node
+    }
     return { touched, spy }
   }
+  afterEach(() => {
+    while (restore.length > 0) restore.pop()!()
+  })
 
   it('is refused before the rest of it is walked: 2^40 tree nodes in milliseconds', async () => {
     let term: Expression<Path.EnvOf<typeof Env>, number> = Path.forSchema(Schema.Struct(Env)).a
@@ -169,16 +183,17 @@ describe('a term past the bound', () => {
         ? spy(Node.Lit({ value: next++ }))
         : spy(Node.Call({ op: Num.addOp, args: [build(level - 1), build(level - 1)] }))
     // 2^12 - 1 = 4,095 distinct nodes at depth 11 (within maxDepth: 64).
-    const root = build(11)
-    const refused = await run(
-      Effect.flip(Artifact.fingerprint(wrap<never, number>(root), { limits: { maxNodes: 20 } })),
-    )
+    const term = wrap<never, number>(build(11))
+    // Making the term fixes every node of it, once; what is bounded is what the hash walks.
+    touched.clear()
+    const refused = await run(Effect.flip(Artifact.fingerprint(term, { limits: { maxNodes: 20 } })))
     expect(refused).toMatchObject({
       _tag: 'ArtifactLimitError',
       kind: 'nodes',
       limit: 20,
       actual: 21,
     })
+    expect(touched.size).toBeGreaterThan(0)
     expect(touched.size).toBeLessThanOrEqual(40)
   })
 
@@ -189,14 +204,16 @@ describe('a term past the bound', () => {
       for (let i = 1; i < length; i++) {
         current = spy(Node.Call({ op: Num.addOp, args: [current, spy(Node.Lit({ value: i }))] }))
       }
-      return { root: current, touched }
+      const term = wrap<never, number>(current)
+      touched.clear()
+      return { term, touched }
     }
 
     const byNodes = buildChain(2_000)
     expect(
       await run(
         Effect.flip(
-          Artifact.fingerprint(wrap<never, number>(byNodes.root), {
+          Artifact.fingerprint(byNodes.term, {
             limits: { maxNodes: 20, maxDepth: 5_000 },
           }),
         ),
@@ -207,17 +224,17 @@ describe('a term past the bound', () => {
       limit: 20,
       actual: 21,
     })
+    expect(byNodes.touched.size).toBeGreaterThan(0)
     expect(byNodes.touched.size).toBeLessThanOrEqual(25)
 
     const byDepth = buildChain(2_000)
-    expect(
-      await run(Effect.flip(Artifact.fingerprint(wrap<never, number>(byDepth.root)))),
-    ).toMatchObject({
+    expect(await run(Effect.flip(Artifact.fingerprint(byDepth.term)))).toMatchObject({
       _tag: 'ArtifactLimitError',
       kind: 'depth',
       limit: 64,
       actual: 65,
     })
+    expect(byDepth.touched.size).toBeGreaterThan(0)
     expect(byDepth.touched.size).toBeLessThanOrEqual(70)
   })
 
@@ -249,10 +266,10 @@ describe('a term past the bound', () => {
       set: [],
       binder,
     })
+    const term = wrap<never, boolean>(rows)
+    touched.clear()
     expect(
-      await run(
-        Effect.flip(Artifact.fingerprint(wrap<never, boolean>(rows), { limits: { maxNodes: 20 } })),
-      ),
+      await run(Effect.flip(Artifact.fingerprint(term, { limits: { maxNodes: 20 } }))),
     ).toMatchObject({
       _tag: 'ArtifactLimitError',
       kind: 'nodes',
@@ -260,6 +277,7 @@ describe('a term past the bound', () => {
       actual: 21,
     })
     // 2^11 - 1 internal nodes + 2^10 leaf triples > 4,000 distinct nodes; only a few dozen are touched.
+    expect(touched.size).toBeGreaterThan(0)
     expect(touched.size).toBeLessThanOrEqual(50)
   })
 

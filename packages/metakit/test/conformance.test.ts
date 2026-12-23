@@ -8,6 +8,7 @@ import * as Conformance from '@doeixd/metakit/conformance'
 import * as Prove from '@doeixd/metakit/prove'
 import { cases } from '../src/conformanceSamples.js'
 import { boundary, evaluationBoundary, shapeCounts, shapes } from './support/shapes.js'
+import { coreOp } from '../src/ops/coreOp.js'
 
 describe('metakit/conformance (Galois & partial-eval soundness)', () => {
   const reports = Conformance.checkAllOps()
@@ -25,7 +26,13 @@ describe('metakit/conformance (Galois & partial-eval soundness)', () => {
 
   it('holds the operator it is given, not the one its id names', () => {
     const swapped = { ...coreOps['num.add'], evaluate: coreOps['num.sub'].evaluate }
-    expect(Conformance.checkOpSoundness(swapped).ok).toBe(false)
+    expect(Conformance.checkOpSoundness(coreOp(swapped)).ok).toBe(false)
+  })
+
+  it('refuses an operator MetaKit did not make, whose readers would all agree by refusing it', () => {
+    expect(() => Conformance.checkOpSoundness({ ...coreOps['num.add'] })).toThrow(
+      'the operator "num.add" this copy of MetaKit did not make',
+    )
   })
 
   it("draws each of row 78's shapes that an operator alone can hold", () => {

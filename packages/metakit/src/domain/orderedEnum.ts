@@ -9,7 +9,8 @@
 import { Option, Schema } from 'effect'
 import * as Node from '../node.js'
 import * as Bool from '../ops/bool.js'
-import { isExpr, toNode, wrap, type ExprInput } from '../ops/core.js'
+import { scalar } from '../nodeTree.js'
+import { isExpr, scalarNode, wrap, type ExprInput } from '../ops/core.js'
 import * as Num from '../ops/num.js'
 import * as Ord from '../ops/ord.js'
 import type { Expr } from '../path.js'
@@ -78,14 +79,12 @@ export const make = <const Values extends readonly [string, ...Array<string>]>(
       if (idx === undefined) {
         throw new Error(`[metakit] OrderedEnum value "${String(value)}" is not in enum`)
       }
-      return wrap(Node.Lit({ value: idx }))
+      return wrap(scalar(idx))
     }
-    const cases: Array<readonly [string, Node.Node]> = values.map(
-      (v, i) => [v, Node.Lit({ value: i })] as const,
-    )
+    const cases: Array<readonly [string, Node.Node]> = values.map((v, i) => [v, scalar(i)] as const)
     return wrap(
       Node.Match({
-        on: toNode(value),
+        on: scalarNode(value),
         cases,
         otherwise: Option.none(),
       }),
@@ -104,14 +103,14 @@ export const make = <const Values extends readonly [string, ...Array<string>]>(
           throw new Error(`[metakit] OrderedEnum value "${String(value)}" is not in enum`)
         }
         const target = values[idx + delta]
-        return wrap(Node.Lit({ value: target ?? null }))
+        return wrap(scalar(target ?? null))
       }
       const cases: Array<readonly [string, Node.Node]> = values.map(
-        (v, i) => [v, Node.Lit({ value: values[i + delta] ?? null })] as const,
+        (v, i) => [v, scalar(values[i + delta] ?? null)] as const,
       )
       return wrap(
         Node.Match({
-          on: toNode(value),
+          on: scalarNode(value),
           cases,
           otherwise: Option.none(),
         }),

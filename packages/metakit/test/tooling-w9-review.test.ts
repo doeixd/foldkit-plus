@@ -4,8 +4,10 @@
  * (`docs/design/metakit/probes/reader-security-review-w9-2026-12-15.md`).
  */
 import * as fs from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import * as os from 'node:os'
 import * as path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { Effect, Option, Schema } from 'effect'
 import { afterEach, describe, expect, it } from 'vitest'
 import type * as Artifact from '../src/artifact.js'
@@ -13,6 +15,7 @@ import { Arr, Bool, Eq, Expr, Num, Opt, Ord } from '../src/index.js'
 import type * as Kept from '../src/kept.js'
 import { keptFingerprint, type KeptDefinition } from '../src/keptHash.js'
 import * as Kit from '../src/kit.js'
+import { made } from '../src/made.js'
 import { languageFingerprint, type LanguageDefinition } from '../src/languageHash.js'
 import * as Node from '../src/node.js'
 import type * as Operation from '../src/operation.js'
@@ -440,10 +443,12 @@ describe('W9 Security Review Regressions: Low (L1–L5)', () => {
     const toolingUrl = new URL('../src/tooling.ts', import.meta.url).href
     const indexUrl = new URL('../src/index.ts', import.meta.url).href
     const kitUrl = new URL('../src/kit.ts', import.meta.url).href
+    // By its file: a folder above the temporary one may hold another version of effect.
+    const effectUrl = pathToFileURL(createRequire(import.meta.url).resolve('effect')).href
     await fs.writeFile(
       entryPath,
       [
-        `import { Schema } from 'effect'`,
+        `import { Schema } from ${JSON.stringify(effectUrl)}`,
         `import { Expr, Ord } from ${JSON.stringify(indexUrl)}`,
         `import * as Kit from ${JSON.stringify(kitUrl)}`,
         `import * as Tooling from ${JSON.stringify(toolingUrl)}`,
@@ -489,15 +494,16 @@ describe('W9 Security Review Regressions: Low (L1–L5)', () => {
 
   it('L5: kept@1 and language@1 hash op.returns and op.result when primitive op.args is undefined', async () => {
     const Source = Schema.Struct({ x: Schema.Number })
-    const makeBareOp = (returns: Node.ValueKind, result?: Schema.Top): Node.ForeignOp => ({
-      _tag: 'Foreign',
-      id: 'bare.op',
-      version: 1,
-      returns,
-      nulls: 'strict',
-      ...(result !== undefined ? { result } : {}),
-      claims: {},
-    })
+    const makeBareOp = (returns: Node.ValueKind, result?: Schema.Top): Node.ForeignOp =>
+      made<Node.ForeignOp>('op', {
+        _tag: 'Foreign',
+        id: 'bare.op',
+        version: 1,
+        returns,
+        nulls: 'strict',
+        ...(result !== undefined ? { result } : {}),
+        claims: {},
+      })
 
     const opNum = makeBareOp('number')
     const opStr = makeBareOp('text')

@@ -76,7 +76,6 @@ const stateRewriter = (
         ? Node.Path({
             segments: [head, ...outerSegments, ...path.segments.slice(1)],
             ast: path.ast,
-            ...(path.set === undefined ? {} : { set: path.set }),
             ...Node.placedForms(rootForms, Node.formsAlong(path), 1),
           })
         : path

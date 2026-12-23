@@ -10,8 +10,11 @@
  */
 import { Option, Result } from 'effect'
 import type { Machine } from '../machineTypes.js'
+import { made } from '../made.js'
 import type * as Node from '../node.js'
+import { ownNode } from '../nodeTree.js'
 import type { Expr } from '../path.js'
+import { nodeOf } from '../term.js'
 import { isTransition } from '../transitionRecorded.js'
 import type { EmitSpec, Transition } from '../transitionShape.js'
 import { pass as normalizePass } from './normalize.js'
@@ -27,7 +30,7 @@ export const standard: Front = Pipeline.start(normalizePass)
 
 /** `node` after `front`. */
 export const run = (front: Front, node: Node.Node): Node.Node =>
-  Result.getOrThrow(Pipeline.runSync(front, node))
+  ownNode(Result.getOrThrow(Pipeline.runSync(front, ownNode(node))))
 
 /** `from` with `fields` replaced: its prototype, its other own properties and whether it is frozen kept. */
 const copied = <T extends object>(from: T, fields: Partial<T>): T => {
@@ -40,8 +43,10 @@ const copied = <T extends object>(from: T, fields: Partial<T>): T => {
 
 /** `expression` with its term run through `front`; the same expression where nothing changed. */
 export const expr = <Env, A>(front: Front, expression: Expr<Env, A>): Expr<Env, A> => {
-  const node = run(front, expression.node)
-  return node === expression.node ? expression : copied(expression, { node })
+  const held = nodeOf(expression)
+  const node = run(front, held)
+  // A path rewritten to another term is one no more, so what comes out is a term.
+  return node === held ? expression : made('term', copied(expression, { node }))
 }
 
 const sameOption = <A>(a: Option.Option<A>, b: Option.Option<A>): boolean =>

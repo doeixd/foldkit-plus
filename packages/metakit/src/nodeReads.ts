@@ -2,7 +2,8 @@
 import { Option } from 'effect'
 import type { ForeignOp } from './nodeOps.js'
 import { isForeign } from './nodeOps.js'
-import { $match, rowsBody, rowsSource, type Binder, type Node, type PathNode } from './nodeTree.js'
+import { $is, type Binder, type Node, type PathNode } from './nodeTree.js'
+import { partsOf, rowsBody, rowsSource } from './nodeWalks.js'
 
 /** The binder of a read in `node` that no fold or write inside `node` holds: none where `node` is closed. */
 export const unbound = (node: Node): Option.Option<Binder> =>
@@ -39,22 +40,14 @@ const firstRead = <A>(
     inScope.set(current, found)
     return found
   }
-  const ask = (current: Node, scope: ReadonlyArray<Binder>): Option.Option<A> =>
-    $match(current, {
-      Lit: () => Option.none(),
-      Path: path => pick(path, scope),
-      Call: ({ args }) => first(args, arg => visit(arg, scope)),
-      If: ({ cond, then, otherwise }) => first([cond, then, otherwise], part => visit(part, scope)),
-      Match: ({ on, cases, otherwise }) =>
-        first([on, ...cases.map(([, arm]) => arm), ...Option.toArray(otherwise)], part =>
-          visit(part, scope),
-        ),
-      Opaque: () => Option.none(),
-      Rows: rows =>
-        Option.orElse(visit(rowsSource(rows.over), scope), () =>
-          first(rowsBody(rows), part => visit(part, [...scope, rows.binder])),
-        ),
-    })
+  const ask = (current: Node, scope: ReadonlyArray<Binder>): Option.Option<A> => {
+    if ($is('Path')(current)) return pick(current, scope)
+    if (!$is('Rows')(current)) return first(partsOf(current), part => visit(part, scope))
+    const inside = [...scope, current.binder]
+    return Option.orElse(visit(rowsSource(current.over), scope), () =>
+      first(rowsBody(current), part => visit(part, inside)),
+    )
+  }
   return visit(node, [])
 }
 
@@ -71,19 +64,7 @@ const first = <Item, A>(
 
 /** Whether `node` holds an opaque term. */
 export const holdsOpaque = (node: Node): boolean =>
-  $match(node, {
-    Lit: () => false,
-    Path: () => false,
-    Call: ({ args }) => args.some(holdsOpaque),
-    If: ({ cond, then, otherwise }) =>
-      holdsOpaque(cond) || holdsOpaque(then) || holdsOpaque(otherwise),
-    Match: ({ on, cases, otherwise }) =>
-      holdsOpaque(on) ||
-      cases.some(([, branch]) => holdsOpaque(branch)) ||
-      Option.match(otherwise, { onNone: () => false, onSome: holdsOpaque }),
-    Opaque: () => true,
-    Rows: rows => [rowsSource(rows.over), ...rowsBody(rows)].some(holdsOpaque),
-  })
+  $is('Opaque')(node) || partsOf(node).some(holdsOpaque)
 
 /** The foreign operations `root` calls, each once: with `defined`, those a derived one is defined by too. */
 const foreignOps = (root: Node, defined: boolean): ReadonlyArray<ForeignOp> => {
@@ -102,23 +83,9 @@ const foreignOps = (root: Node, defined: boolean): ReadonlyArray<ForeignOp> => {
   const visit = (node: Node): void => {
     if (seen.has(node)) return
     seen.add(node)
-    $match(node, {
-      Lit: () => {},
-      Path: () => {},
-      Opaque: () => {},
-      Call: ({ op, args }) => {
-        if (isForeign(op)) operation(op)
-        args.forEach(visit)
-      },
-      If: ({ cond, then, otherwise }) => [cond, then, otherwise].forEach(visit),
-      Match: ({ on, cases, otherwise }) =>
-        [on, ...cases.map(([, branch]) => branch), ...Option.toArray(otherwise)].forEach(visit),
-      Rows: rows => {
-        if (rows.op !== undefined) operation(rows.op)
-        visit(rowsSource(rows.over))
-        rowsBody(rows).forEach(visit)
-      },
-    })
+    const op = $is('Call')(node) || $is('Rows')(node) ? node.op : undefined
+    if (op !== undefined && isForeign(op)) operation(op)
+    partsOf(node).forEach(visit)
   }
   visit(root)
   return [...found]

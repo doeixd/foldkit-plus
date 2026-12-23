@@ -79,7 +79,7 @@ export const copyRead = (value: unknown, state: Copying): unknown =>
  */
 export const listRead = (value: unknown, state: Copying): unknown => {
   if (!isPlainArray(value)) return copyRead(value, state)
-  const known = state.reads?.wholes.get(value) ?? state.reads?.lists.get(value)
+  const known = state.wholes?.get(value) ?? state.reads?.lists.get(value)
   if (known !== undefined) return known
   const read = positionsOf<Place>(value, atIndex, atKey)
   state.reads?.lists.set(value, read)

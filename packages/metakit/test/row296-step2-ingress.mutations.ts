@@ -21,7 +21,7 @@ const edit = (
 })
 
 const logical = '../src/logicalDomain.ts'
-const core = '../src/ops/core.ts'
+const literal = '../src/literalValue.ts'
 const evalFile = '../src/ops/eval.ts'
 const foreign = '../src/ops/foreignCall.ts'
 const strFile = '../src/ops/str.ts'
@@ -143,21 +143,21 @@ export default [
   ),
   edit(
     'ops/core: literal() accepts non-enumerable own property',
-    core,
-    "descriptor?.enumerable && 'value' in descriptor ?",
-    "descriptor !== undefined && 'value' in descriptor ?",
+    literal,
+    'read?.enumerable !== true ||',
+    'read === undefined ||',
   ),
   edit(
     'ops/core: literal() accepts colliding well-formed record keys',
-    core,
-    '      if (names.has(name))',
-    '      if (false && names.has(name))',
+    literal,
+    '.size < keys.length)',
+    '.size < 0)',
   ),
   edit(
     'ops/core: literal() accepts extra own property on array',
-    core,
-    "if (key !== (at === value.length ? 'length' : `${at}`)) worst = 1",
-    '',
+    literal,
+    "    if (list && key === 'length' && at === keys.length - 1 && read?.value === at) continue",
+    "    if (list && (key === 'length' || Number.isNaN(Number(String(key))))) continue",
   ),
   edit(
     'ops/eval: Schema-free Path skips logical ingress',

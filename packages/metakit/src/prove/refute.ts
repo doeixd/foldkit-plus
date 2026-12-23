@@ -6,6 +6,7 @@
 import { Effect, Option } from 'effect'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
+import { ownNode } from '../nodeTree.js'
 import type { Slice } from '../abstract/check.js'
 import type { ProveOptions } from '../prove.js'
 import * as Verdict from '../verdict.js'
@@ -125,8 +126,8 @@ export const refute = (
     const solved = yield* Effect.scoped(
       backend.solve({
         slices,
-        given: [...rulesOfSlices(slices), ...given, ...assumedNodes],
-        goals,
+        given: [...rulesOfSlices(slices), ...given, ...assumedNodes].map(ownNode),
+        goals: goals.map(ownNode),
         timeoutMs: timeoutOf(options),
         spentMs,
         perRow,

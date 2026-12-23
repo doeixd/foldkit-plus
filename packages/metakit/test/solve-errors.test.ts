@@ -6,12 +6,11 @@
  */
 import { Effect, Exit, Schema } from 'effect'
 import { afterEach, expect, it, vi } from 'vitest'
-import { Expr, Num, Verdict } from '@doeixd/metakit'
+import { Verdict } from '@doeixd/metakit'
 import type { Context as Z3Context } from 'z3-solver'
 import { remainingBudget } from '../src/prove/solve.js'
 
 const Row = Schema.Struct({ count: Schema.Int })
-const goal = Expr.in({ row: Row }, ({ row }) => Num.gte(row.count, 0))
 
 type Patch = (ctx: Z3Context<string>) => object
 
@@ -38,11 +37,12 @@ const withPatchedZ3 = async (patch: Patch) => {
       },
     }
   })
-  return import('../src/prove.js')
+  // The claim is made by the copy that proves it: a copy refuses another's term.
+  const { Expr, Num } = await import('@doeixd/metakit')
+  const goal = Expr.in({ row: Row }, ({ row }) => Num.gte(row.count, 0))
+  const Prove = await import('../src/prove.js')
+  return () => Effect.runPromiseExit(Prove.policy({ row: Row }, goal))
 }
-
-const run = async (Prove: typeof import('../src/prove.js')) =>
-  Effect.runPromiseExit(Prove.policy({ row: Row }, goal))
 
 afterEach(() => {
   vi.doUnmock('z3-solver')
@@ -50,14 +50,14 @@ afterEach(() => {
 })
 
 it('a throw from solver.check becomes Unknown naming the cause, not SolverUnavailableError or a defect (H16)', async () => {
-  const Prove = await withPatchedZ3(ctx => ({
+  const run = await withPatchedZ3(ctx => ({
     Solver: class extends ctx.Solver {
       override check(): never {
         throw new Error('check blew up')
       }
     },
   }))
-  const exit = await run(Prove)
+  const exit = await run()
   expect(Exit.isSuccess(exit)).toBe(true)
   if (Exit.isSuccess(exit)) {
     expect(Verdict.isUnknown(exit.value)).toBe(true)
@@ -68,14 +68,14 @@ it('a throw from solver.check becomes Unknown naming the cause, not SolverUnavai
 }, 30_000)
 
 it('a TypeError while lowering becomes Unknown naming the cause, not a defect (H16)', async () => {
-  const Prove = await withPatchedZ3(ctx => ({
+  const run = await withPatchedZ3(ctx => ({
     // The goal is lowered last, into the one-argument Or over the goals; throw there, inside the lowering catch.
     Or: (...args: Array<unknown>) => {
       if (args.length === 1) throw new TypeError('lowering bug')
       return (ctx.Or as (...a: Array<unknown>) => unknown)(...args)
     },
   }))
-  const exit = await run(Prove)
+  const exit = await run()
   expect(Exit.isSuccess(exit)).toBe(true)
   if (Exit.isSuccess(exit)) {
     expect(Verdict.isUnknown(exit.value)).toBe(true)

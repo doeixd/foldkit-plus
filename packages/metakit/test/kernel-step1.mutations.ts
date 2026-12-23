@@ -333,7 +333,7 @@ const foreign = [
     foreignTests,
     'a foreign call is one term whatever its version',
     '../src/nodeKey.ts',
-    '(isForeign(op) ? foreignName(op) : op.id)',
+    'isForeign(op) ? foreignName(op) : op.id',
     'op.id',
   ),
 ]

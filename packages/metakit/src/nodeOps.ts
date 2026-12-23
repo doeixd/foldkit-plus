@@ -1,7 +1,9 @@
-/** The closed set of primitive operators, refusals, operator descriptors and the foreign table. */
+/** The closed set of primitive operators, refusals, and the descriptors of operators, core and custom. */
 import { Data, Option, type Schema, type SchemaAST } from 'effect'
+import { foreignName } from './foreignNames.js'
 import { heldOption } from './heldOption.js'
 import { claimsList, LIST_NOT_MADE_HERE } from './loweredTable.js'
+import { type Authentic, isAuthentic } from './made.js'
 import type { Node } from './nodeTree.js'
 import { NAN_REFUSED, NUL_REFUSED } from './portable.js'
 import type { OpProperties } from './properties.js'
@@ -89,9 +91,6 @@ export const readable = (value: unknown): unknown => {
   return Option.isNone(option) ? value : Option.getOrNull(option.value)
 }
 
-/** Shared symbol carrying `rec.make` field hold metadata (`HoldPlan`, canonical descriptor, and keyed info). */
-export const FieldHoldKey: unique symbol = Symbol.for('metakit/Rec.keyedHold') // global: compile, nodeKey, artifact, and rec.make all read the same hold metadata
-
 let refused!: (value: unknown) => value is Refusal // state: the brand check, set once by the class's static block
 
 export class Refusal extends Data.TaggedError('Refusal')<{
@@ -130,26 +129,23 @@ export const isRefusal = (value: unknown): value is Refusal => refused(value)
 export const illTyped = (at: string, expected: string, value: unknown): Refusal =>
   claimsList(value)
     ? new Refusal({ reason: 'unsupported', at, detail: LIST_NOT_MADE_HERE })
-    : new Refusal({
-        reason: 'ill-typed',
-        at,
-        detail: `expected ${expected}, got ${isArray(value) ? 'an array' : typeof value}`,
-      })
+    : mistyped(at, expected, value)
+
+/** The same for a part of a term, which no stored list is: it asks nothing about one, so a page that only builds a term holds none of that. */
+export const mistyped = (at: string, expected: string, value: unknown): Refusal =>
+  new Refusal({
+    reason: 'ill-typed',
+    at,
+    detail: `expected ${expected}, got ${isArray(value) ? 'an array' : typeof value}`,
+  })
 
 // Captured here, not from `platform.ts`, which a page reading terms keeps off. A member read may run
 // a getter, so a bundler keeps a bare one on a page that uses none: each is the answer of a pure call.
 const isArray = /* @__PURE__ */ (() => Array.isArray)() // at load
-const reflectApply = Reflect.apply // at load
 const define = Reflect.defineProperty // at load
 const protoOf = Object.getPrototypeOf // at load
 const errorProto: object = /* @__PURE__ */ (() => Error.prototype)() // at load
 const asText = String // at load
-const SetOf = Set // at load
-const setHas = /* @__PURE__ */ (() => Set.prototype.has)() // at load
-const setAdd = /* @__PURE__ */ (() => Set.prototype.add)() // at load
-const MapOf = Map // at load
-const mapHas = /* @__PURE__ */ (() => Map.prototype.has)() // at load
-const mapSet = /* @__PURE__ */ (() => Map.prototype.set)() // at load
 
 // The one descriptor `append` hands the platform: no prototype, so a `get` or `set` a caller adds to
 // `Object.prototype` never joins it.
@@ -359,76 +355,6 @@ export type AnyOp = Op | ForeignOp
 /** Whether `op` is a foreign operation, which carries no evaluator. */
 export const isForeign = (op: AnyOp): op is ForeignOp => op._tag === 'Foreign'
 
-/** The prefixes of the core operators' ids, which a foreign operation may not take. */
-export const RESERVED_PREFIXES = [
-  'bool.',
-  'eq.',
-  'null.',
-  'ord.',
-  'num.',
-  'time.',
-  'str.',
-  'arr.',
-  'set.',
-  'rec.',
-  'rows.',
-] as const
-
-/**
- * A foreign operation's name in every reader's table of implementations:
- * `id@version`, so two versions of one operation are two entries.
- */
-export const foreignName = (op: Pick<ForeignOp, 'id' | 'version'>): string =>
-  `${op.id}@${op.version}`
-
-/** The names of `ops`, as `isForeignAllowed` tests them. */
-export const foreignAllowlist = (
-  ops: ReadonlyArray<Pick<ForeignOp, 'id' | 'version'>>,
-): ReadonlySet<string> => {
-  const names = new SetOf<string>()
-  for (let at = 0, length = ops.length; at < length; at++)
-    reflectApply(setAdd, names, [foreignName(ops[at]!)])
-  return names
-}
-
-/**
- * An operation as `Operation.define` returns it, named by the descriptor it
- * holds: what a table of `[operation, value]` pairs names each entry by. Only
- * the name is read, so a generic operation is named by its id and version.
- */
-export interface ForeignOperation {
-  readonly descriptor: Pick<ForeignOp, 'id' | 'version'>
-}
-
-/**
- * The entries of a list of `[operation, value]` pairs by `id@version`.
- * An operation listed twice throws, naming `table`.
- */
-export const foreignTable = <V>(
-  pairs: ReadonlyArray<readonly [ForeignOperation, V]>,
-  table: string,
-): ReadonlyMap<string, V> => {
-  const entries = new MapOf<string, V>()
-  for (let at = 0, length = pairs.length; at < length; at++) {
-    const pair = pairs[at]!
-    const name = foreignName(pair[0].descriptor)
-    if (reflectApply(mapHas, entries, [name])) {
-      throw new Error(`[metakit] ${table}: ${name} is listed twice; list each operation once.`)
-    }
-    reflectApply(mapSet, entries, [name, pair[1]])
-  }
-  return entries
-}
-
-/**
- * Whether a foreign operation's `id@version` name is permitted by `allowlist`.
- * Matches exact `id@version` names; `undefined` permits every operation.
- */
-export const isForeignAllowed = (
-  name: string,
-  allowlist: ReadonlySet<string> | undefined,
-): boolean => allowlist === undefined || reflectApply(setHas, allowlist, [name])
-
 /** The refusal of a call of an operation the reader holds no implementation of. */
 export const unsupported = (op: ForeignOp, detail = 'no implementation was given'): Refusal =>
   new Refusal({ reason: 'unsupported', at: op.id, detail: `${foreignName(op)}: ${detail}` })
@@ -441,13 +367,44 @@ export const failed = (op: ForeignOp, error: unknown): Refusal =>
     detail: `${foreignName(op)}: ${isError(error) ? (error as Error).message : asText(error)}`,
   })
 
+/** How a refusal names `part`, which this copy of MetaKit did not make. It never shows the value, which may be a sender's. */
+export const notMadeHere = (part: string): string =>
+  `${part} this copy of MetaKit did not make: data that carries its mark, a copy of it, or one another copy of @doeixd/metakit made (is it installed or loaded twice?)`
+
+/** What every reader answers for a part of a term this copy of MetaKit did not make, none of whose functions it runs. */
+export const unmadePart = (at: string, part: string): Refusal =>
+  new Refusal({ reason: 'unsupported', at, detail: notMadeHere(part) })
+
+/**
+ * What every reader answers for a call of `op` where this copy of MetaKit did
+ * not make it; undefined where it did. A copy of an operator has the real
+ * one's name, so the key and the artifact, which write only that, refuse it
+ * as evaluation does.
+ */
+export const unknownOp = (op: AnyOp): Refusal | undefined =>
+  isAuthentic('op', op) ? undefined : unmadeOp(op)
+
+/** The `id` of a part this copy did not make, whatever was given in its place, where it is text. */
+export const idOf = (part: { readonly id: string } | null | undefined): string | undefined => {
+  const id = part?.id
+  return typeof id === 'string' ? id : undefined
+}
+
+/** The refusal of a call of `op`, which this copy did not make. */
+export const unmadeOp = (op: AnyOp): Refusal => {
+  const id = idOf(op)
+  if (id === undefined) return unmadePart('op', 'an operator')
+  const name = isForeign(op) && typeof op.version === 'number' ? `${id}@${op.version}` : id
+  return unmadePart(name, `the operator "${name}"`)
+}
+
 /** `op` applied to argument values under its null rule; an absent value is null. */
 export const apply = (op: Op, args: ReadonlyArray<unknown>): unknown =>
-  applying(op, args, values => op.evaluate(values))
+  isAuthentic('op', op) ? applying(op, args, values => op.evaluate(values)) : unmadeOp(op)
 
 /** `run` over argument values under `op`'s null rule; an absent value is null. */
 export const applying = (
-  op: AnyOp,
+  op: Authentic<AnyOp>,
   args: ReadonlyArray<unknown>,
   run: (values: ReadonlyArray<unknown>) => unknown,
 ): unknown => {

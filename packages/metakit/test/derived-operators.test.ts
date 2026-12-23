@@ -12,6 +12,7 @@ import { Eq, Expr, Node, Path, Sets, Verdict } from '@doeixd/metakit'
 import { sameLawAnswer } from '@doeixd/metakit/build'
 import { refusedForSet } from '../src/nodeText.js'
 import * as Interpreter from '@doeixd/metakit/interpreter'
+import { coreOp } from '../src/ops/coreOp.js'
 
 // The removed descriptors, as they read before the removal. Only `Node.apply`
 // reads them, so the id they carry (which no longer names them) is never consulted.
@@ -21,7 +22,7 @@ const sameValue = (a: unknown, b: unknown): boolean => {
   return Object.is(left, right) || (left === 0 && right === 0) || Equal.equals(left, right)
 }
 
-const oldIsNot: Node.Op<'eq.is'> = {
+const oldIsNot: Node.Op<'eq.is'> = coreOp({
   id: 'eq.is',
   returns: 'boolean',
   nulls: 'own',
@@ -30,7 +31,7 @@ const oldIsNot: Node.Op<'eq.is'> = {
     Node.refusedForEquality('eq.isNot', args) ??
     !sameValue(args[0], args[1]),
   properties: {},
-}
+})
 
 const scalarOf = (value: unknown): number | string | Node.Refusal => {
   if (typeof value === 'string') {
@@ -68,8 +69,10 @@ const readPair = (
   return [a, b]
 }
 
-const oldSetPredicate = (decide: (a: ReadonlyArray<unknown>, inB: Set<unknown>) => boolean) =>
-  ({
+const oldSetPredicate = (
+  decide: (a: ReadonlyArray<unknown>, inB: Set<unknown>) => boolean,
+): Node.Op<'set.difference'> =>
+  coreOp({
     id: 'set.difference',
     returns: 'boolean',
     nulls: 'strict',
@@ -80,7 +83,7 @@ const oldSetPredicate = (decide: (a: ReadonlyArray<unknown>, inB: Set<unknown>) 
       return decide(pair[0], new Set(pair[1]))
     },
     properties: {},
-  }) satisfies Node.Op<'set.difference'>
+  })
 
 const oldSubset = oldSetPredicate((a, inB) => a.every(x => inB.has(x)))
 const oldDisjoint = oldSetPredicate((a, inB) => !a.some(x => inB.has(x)))

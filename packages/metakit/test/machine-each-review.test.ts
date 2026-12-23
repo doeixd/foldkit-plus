@@ -10,7 +10,7 @@
  */
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Num, Ord, Path, Rec, Sets, Transition } from '../src/index.js'
+import { Arr, Bool, Eq, Expr, Num, Opt, Ord, Path, Rec, Sets, Transition } from '../src/index.js'
 import * as Key from '../src/key.js'
 import * as Keyed from '../src/keyed.js'
 import * as Machine from '../src/machine.js'
@@ -312,6 +312,59 @@ describe('H1: whole-state child writes (target: [])', () => {
       outerAdmits: admits,
     })
   })
+
+  it.each(['a whole row', 'a place below the top'] as const)(
+    'steps a row by a fold whose source no reader sees into, writing %s',
+    where => {
+      const Box = Schema.Struct({ n: Schema.Int, note: Schema.optionalKey(Schema.String) })
+      const Boxed = Schema.Struct({
+        id: Schema.String,
+        n: Schema.Int,
+        box: Box,
+      })
+      const Boxes = Arr.keyed(Boxed, each => each.id)
+      const BoxState = Schema.Struct({ rows: Boxes })
+      const Fill = Transition.make({
+        state: Boxed,
+        input: Schema.Struct({}),
+        apply: ({ state }) => {
+          const seen = Expr.opaque({ name: 'seen', reads: [state.id, state.n, state.box] }, env => [
+            { ...env.state, n: 7, box: { n: 7 } },
+          ])
+          return where === 'a whole row'
+            ? [
+                Transition.set(
+                  state,
+                  Opt.getOrElse(
+                    Arr.find(seen, each => Ord.gt(each.n, 0)),
+                    state,
+                  ),
+                ),
+              ]
+            : [
+                Transition.set(
+                  state.box.n,
+                  Arr.sum(seen, each => each.n),
+                ),
+              ]
+        },
+      })
+      assertAgrees({
+        label: `opaque-source-${where}`,
+        child: Fill,
+        placed: Machine.each(
+          Path.from(BoxState).rows,
+          Machine.make({ state: Boxed, transitions: { Fill } }),
+        ).transitions.Fill,
+        outerState: { rows: Keyed.make(Boxes, [{ id: 'a', n: 1, box: { n: 1, note: 'keep' } }]) },
+        getList: s => s.rows,
+        rowKey: 'a',
+        childInput: {},
+        placedInput: { id: 'a' },
+        outerAdmits: Schema.is(BoxState),
+      })
+    },
+  )
 
   it('3f: propagates Evaluation refusal from whole-row write RHS instead of succeeding', () => {
     const ReplaceOverflow = Transition.make({

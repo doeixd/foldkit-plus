@@ -7,9 +7,10 @@
  * SQLite and Postgres agree on every safe integer input, including exact
  * halves and negatives.
  */
+import { coreOp } from './coreOp.js'
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
-import { call, type ExprInput, type NullIn } from './core.js'
+import { scalarCall, type ExprInput, type NullIn } from './core.js'
 import { notFinite } from './nonFinite.js'
 import { mulOp } from './arith.js'
 
@@ -103,7 +104,7 @@ const checkSafeInt = (id: Node.CoreOpId, value: unknown): number | Node.Refusal 
   return value
 }
 
-export const divOp: Node.Op<'num.div'> = {
+export const divOp: Node.Op<'num.div'> = /* @__PURE__ */ coreOp({
   id: 'num.div',
   returns: 'number',
   nulls: 'strict',
@@ -119,9 +120,9 @@ export const divOp: Node.Op<'num.div'> = {
     return divInt(a, b, mode, onZero)
   },
   properties: {},
-}
+})
 
-export const remOp: Node.Op<'num.rem'> = {
+export const remOp: Node.Op<'num.rem'> = /* @__PURE__ */ coreOp({
   id: 'num.rem',
   returns: 'number',
   nulls: 'strict',
@@ -146,7 +147,7 @@ export const remOp: Node.Op<'num.rem'> = {
     return r === 0 ? 0 : r
   },
   properties: {},
-}
+})
 
 /**
  * Integer/decimal division `left / right` with explicit `rounding` mode and
@@ -170,7 +171,7 @@ export const div = <
       '[metakit] Num.div: literal divisor is 0; pass a non-zero divisor or { onZero: "null" }.',
     )
   }
-  return call(divOp, [left, right, options.rounding, onZero])
+  return scalarCall(divOp, [left, right, options.rounding, onZero])
 }
 
 /**
@@ -195,7 +196,7 @@ export const rem = <
       '[metakit] Num.rem: literal divisor is 0; pass a non-zero divisor or { onZero: "null" }.',
     )
   }
-  return call(remOp, [left, right, onZero])
+  return scalarCall(remOp, [left, right, onZero])
 }
 
 const checkScale = (name: string, scale: number): void => {
@@ -210,7 +211,7 @@ export const toDecimal = <E, X extends number | null>(
   scale: number,
 ): Expr<E, number | NullIn<X>> => {
   checkScale('Num.toDecimal', scale)
-  return call(mulOp, [value, 10 ** scale])
+  return scalarCall(mulOp, [value, 10 ** scale])
 }
 
 /** Convert decimal units at `scale` to an integer using explicit `rounding`. */
@@ -219,7 +220,7 @@ export const toInt = <E, X extends number | null>(
   options: { readonly scale: number; readonly rounding: RoundingMode },
 ): Expr<E, number | NullIn<X>> => {
   checkScale('Num.toInt', options.scale)
-  return call(divOp, [value, 10 ** options.scale, options.rounding, 'refuse'])
+  return scalarCall(divOp, [value, 10 ** options.scale, options.rounding, 'refuse'])
 }
 
 /** Round decimal units from `fromScale` to `toScale` using explicit `rounding`. */
@@ -234,6 +235,6 @@ export const round = <E, X extends number | null>(
   checkScale('Num.round(fromScale)', options.fromScale)
   checkScale('Num.round(toScale)', options.toScale)
   const diff = options.fromScale - options.toScale
-  if (diff >= 0) return call(divOp, [value, 10 ** diff, options.rounding, 'refuse'])
-  return call(mulOp, [value, 10 ** -diff])
+  if (diff >= 0) return scalarCall(divOp, [value, 10 ** diff, options.rounding, 'refuse'])
+  return scalarCall(mulOp, [value, 10 ** -diff])
 }

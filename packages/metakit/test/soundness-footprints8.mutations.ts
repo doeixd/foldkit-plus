@@ -13,8 +13,8 @@ const edit = (name: string, find: string, replace: string, file = '../src/footpr
 export default [
   edit(
     'readsOf takes the root from the kind of `over` and checks no read',
-    "  return readsAt(expr.node, rootOver('Graph.readsOf', expr.node, over))",
-    '  return readsAt(expr.node, Schema.isSchema(over) ? Root.State : Root.Env)',
+    "  return readsAt(node, rootOver('Graph.readsOf', node, over))",
+    '  return readsAt(node, Schema.isSchema(over) ? Root.State : Root.Env)',
   ),
   edit(
     'a read built from a Schema is not held to the state Schema given',

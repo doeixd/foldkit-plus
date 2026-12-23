@@ -20,7 +20,8 @@ import { uncertainAncestorPrefixes } from './footprint.js'
 import { rowKey } from './keyedList.js'
 import { duplicateKey } from './keyRow.js'
 import * as Node from './node.js'
-import { ownFold, withEach } from './nodeTree.js'
+import { ownFold } from './foldMade.js'
+import { withEach } from './foldScope.js'
 import { anyFold, patchFold } from './ops/folds.js'
 import { makeOp } from './ops/rec.js'
 import { putField } from './putField.js'
@@ -240,9 +241,7 @@ export const eachGuardFold = (keyField: string, admission?: RowAdmission): Node.
             ? isHeldList(sourceValue.value)
               ? sourceValue.value
               : undefined
-            : Node.$is('Path')(sourceNode) &&
-                sourceNode.bound === undefined &&
-                sourceNode.set === undefined
+            : Node.$is('Path')(sourceNode) && sourceNode.bound === undefined
               ? Option.getOrUndefined(
                   Option.filter(
                     lookup(sourceNode),

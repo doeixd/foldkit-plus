@@ -8,6 +8,7 @@
  * adding no node kind and no operator. Where each expansion came from is kept
  * in the side table of `forOrigin.ts`, outside `Node.key`, hashes and the codec.
  */
+import { twin } from '../nodeWalks.js'
 import { Option, type Schema } from 'effect'
 import { DEFAULT_LIMITS } from '../artifactLimits.js'
 import { recordOrigin, type ForCombination, type ForOriginEntry } from '../forOrigin.js'
@@ -139,12 +140,9 @@ const expand = (
       `[metakit] For.${combination}: expansion over ${resolved.label} exceeds the ${DEFAULT_LIMITS.maxNodes}-node limit (at least ${count} nodes)`,
     )
   }
-  // A 1-element expansion returns the body's own node; clone it (preserving prototype) so recording the outer origin
-  // neither clobbers an inner `For`'s origin nor creates a WeakMap cycle.
-  const root: Node.Node =
-    nodes.length === 1 && guarded === nodes[0]
-      ? Object.assign(Object.create(Object.getPrototypeOf(guarded)), guarded)
-      : guarded
+  // A 1-element expansion returns the body's own node: its twin takes the outer origin, so an
+  // inner `For`'s origin stays and no origin holds the node it is recorded for.
+  const root = nodes.length === 1 && guarded === nodes[0] ? twin(guarded) : guarded
   recordOrigin(root, {
     combination,
     operation,

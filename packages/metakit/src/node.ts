@@ -14,24 +14,33 @@ import { Opaque as opaqueNode, type Opaque as OpaqueNode } from './nodeTree.js'
 
 /** A term over a function a caller wrote, which is handed copies of what can change in its environment. */
 export type Opaque = OpaqueNode
-export const Opaque: typeof opaqueNode = args => opaqueNode({ ...args, run: handed(args.run) })
+export const Opaque: typeof opaqueNode = args => {
+  const { run } = args
+  // What is no function goes on as it is, for the constructor to refuse by name.
+  return opaqueNode({ ...args, run: typeof run === 'function' ? handed(run) : run })
+}
 
 export { Absent } from './absent.js'
 export {
-  RESERVED_PREFIXES,
   Refusal,
   apply,
   applying,
   failed,
+  illTyped,
+  isForeign,
+  isRefusal,
+  unknownOp,
+  unmadeOp,
+  unmadePart,
+  unsupported,
+} from './nodeOps.js'
+export {
+  RESERVED_PREFIXES,
   foreignAllowlist,
   foreignName,
   foreignTable,
-  illTyped,
-  isForeign,
   isForeignAllowed,
-  isRefusal,
-  unsupported,
-} from './nodeOps.js'
+} from './foreignNames.js'
 export {
   holdsNul,
   refusedForEquality,
@@ -47,7 +56,6 @@ export type {
   ForeignClaims,
   ForeignDefinition,
   ForeignOp,
-  ForeignOperation,
   ForeignSchemaCheck,
   MonotoneDirection,
   Op,
@@ -56,6 +64,7 @@ export type {
   ValueKind,
   View,
 } from './nodeOps.js'
+export type { ForeignOperation } from './foreignNames.js'
 export {
   $is,
   $match,
@@ -67,21 +76,15 @@ export {
   Rows,
   RowsOver,
   binder,
-  element,
-  escaped,
   formsAlong,
-  held,
-  mapRows,
   relatedSegment,
-  rowsBody,
   rowsFolds,
-  rowsSource,
-  ownerOf,
-  rootOf,
   unknownFold,
-  withEach,
 } from './nodeTree.js'
+export { element, escaped, held, rootOf, withEach } from './foldScope.js'
+export { mapRows, partsOf, rowsBody, rowsSource } from './nodeWalks.js'
 export { formsJoined, placedForms, SLICE_FORMS } from './readFormsJoin.js'
+export { ownerOf } from './foldMade.js'
 export type {
   Binder,
   Evaluate,

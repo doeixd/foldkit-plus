@@ -10,6 +10,7 @@ import { wrap } from './ops/core.js'
 import type { ForeignImplementations } from './ops/eval.js'
 import { cannotRefuse } from './ops/kind.js'
 import { isPlainObject } from './plain.js'
+import { freeze } from './platform.js'
 import { hasNul } from './portable.js'
 import { membersDroppingChecks } from './absenceShape.js'
 import { isFiniteNumber, isText } from './schemaAdmits.js'
@@ -96,7 +97,7 @@ export const derived = <
   const V extends number = 1,
   N extends 'strict' | 'own' = 'strict',
   const C extends object = {},
->(spec: {
+>(given: {
   readonly id: Id & NotCore<Id>
   readonly version?: V
   readonly definition: Fn<P, R>
@@ -116,6 +117,7 @@ export const derived = <
    */
   readonly foreign?: ForeignImplementations
 }): DerivedOperation<Id, V, Args, Schema.Codec<R, unknown, unknown, unknown>, N, C, P, R> => {
+  const spec = { ...given } // each part read once: what is checked is what the operation holds
   const { definition } = spec
   // cast: an omitted version infers `V` as its default, 1.
   const version = (spec.version ?? 1) as V
@@ -158,19 +160,23 @@ export const derived = <
 
   // cast: order.map yields an array; the tuple type Args is only known by the spec's args, whose length order checks above.
   const orderedSchemas = order.map(name => definition.params[name]!) as unknown as Args
-  const definitionNode: Node.ForeignDefinition = {
-    params: order.map(name => [name, definition.params[name]!] as const),
+  const definitionNode: Node.ForeignDefinition = freeze({
+    params: freeze(order.map(name => freeze([name, definition.params[name]!] as const))),
     result: returns,
-    where: definition.whereClauses.map(clause => clause.node),
-    obligations: definition.obligations.map(({ when, expr, schema, ensures }) => ({
-      when: Option.map(when, guard => guard.node),
-      expr: expr.node,
-      schema,
-      ensures: ensures.map(clause => clause.node),
-    })),
+    where: freeze(definition.whereClauses.map(clause => clause.node)),
+    obligations: freeze(
+      definition.obligations.map(({ when, expr, schema, ensures }) =>
+        freeze({
+          when: freeze(Option.map(when, guard => guard.node)),
+          expr: expr.node,
+          schema,
+          ensures: freeze(ensures.map(clause => clause.node)),
+        }),
+      ),
+    ),
     body: definition.body.node,
-    ensures: definition.ensuresClauses.map(clause => clause.node),
-  }
+    ensures: freeze(definition.ensuresClauses.map(clause => clause.node)),
+  })
   const op = declare<
     Id,
     Args,

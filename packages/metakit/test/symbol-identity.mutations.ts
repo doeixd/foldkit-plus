@@ -37,9 +37,9 @@ export default [
     name: 'a symbol nested in a plain object is accepted as a literal',
     edits: [
       {
-        file: '../src/ops/core.ts',
-        find: '? outsideDomain(descriptor.value, inside)',
-        replace: '? 0',
+        file: '../src/literalValue.ts',
+        find: "['string', 'number', 'boolean'].includes(typeof value)) return value",
+        replace: "['string', 'number', 'boolean', 'symbol'].includes(typeof value)) return value",
       },
     ],
     tests,

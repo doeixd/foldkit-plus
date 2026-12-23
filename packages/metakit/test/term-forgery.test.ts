@@ -147,8 +147,6 @@ it('refuses a value given where only a term belongs, before any of it is read', 
     // With no environment drawn, so no evaluation refuses it first.
     () => checkResidualizeSoundness(claim, Schema.Struct({ row: Row }), () => ({}), { samples: 0 }),
     () => Kept.sum(Row, () => claim as unknown as Expr.Expr<typeof Row.Type, number>),
-    () => Path.compose(claim as unknown as Path.Path<unknown, unknown>, Path.root()),
-    () => Path.compose(Path.root(), claim as unknown as Path.Path<unknown, unknown>),
     () =>
       Policy.make({
         row: Row,
@@ -165,6 +163,12 @@ it('refuses a value given where only a term belongs, before any of it is read', 
       }),
   ]
   for (const read of readers) expect(read, String(read)).toThrow(NAMED)
+  const paths: ReadonlyArray<() => unknown> = [
+    () => Path.compose(claim as unknown as Path.Path<unknown, unknown>, Path.root()),
+    () => Path.compose(Path.root(), claim as unknown as Path.Path<unknown, unknown>),
+  ]
+  for (const read of paths)
+    expect(read, String(read)).toThrow(/a path this copy of MetaKit did not make/)
 })
 
 it('refuses one in a list body, a record, a list write and a foreign call', () => {

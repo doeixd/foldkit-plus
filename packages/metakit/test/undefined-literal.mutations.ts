@@ -9,9 +9,10 @@ export default [
     name: 'a literal undefined at the top passes',
     edits: [
       {
-        file: '../src/ops/core.ts',
-        find: "['string', 'number', 'boolean']",
-        replace: "['string', 'number', 'boolean', 'undefined']",
+        file: '../src/literalValue.ts',
+        find: "['string', 'number', 'boolean'].includes(typeof value)) return value",
+        replace:
+          "['string', 'number', 'boolean', 'undefined'].includes(typeof value)) return value",
       },
     ],
     tests,

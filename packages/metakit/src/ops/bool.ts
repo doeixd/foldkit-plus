@@ -4,9 +4,10 @@
  * refused operand refuses either, whatever the other is: `false AND x` is
  * refused where `x` is, as a database refuses the statement.
  */
+import { coreOp } from './coreOp.js'
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
-import { call, type ExprInput, type NullIn } from './core.js'
+import { scalarCall, type ExprInput, type NullIn } from './core.js'
 
 /** `and` when `decided` is false, `or` when it is true: a refusal first, then `decided` wins over null. */
 const kleene =
@@ -20,7 +21,7 @@ const kleene =
     return args.includes(null) ? null : !decided
   }
 
-export const andOp: Node.Op<'bool.and'> = {
+export const andOp: Node.Op<'bool.and'> = /* @__PURE__ */ coreOp({
   id: 'bool.and',
   returns: 'boolean',
   nulls: 'own',
@@ -31,9 +32,9 @@ export const andOp: Node.Op<'bool.and'> = {
     idempotent: true,
   },
   total: { over: 'boolean' },
-}
+})
 
-export const orOp: Node.Op<'bool.or'> = {
+export const orOp: Node.Op<'bool.or'> = /* @__PURE__ */ coreOp({
   id: 'bool.or',
   returns: 'boolean',
   nulls: 'own',
@@ -44,9 +45,9 @@ export const orOp: Node.Op<'bool.or'> = {
     idempotent: true,
   },
   total: { over: 'boolean' },
-}
+})
 
-export const notOp: Node.Op<'bool.not'> = {
+export const notOp: Node.Op<'bool.not'> = /* @__PURE__ */ coreOp({
   id: 'bool.not',
   returns: 'boolean',
   nulls: 'strict',
@@ -54,21 +55,21 @@ export const notOp: Node.Op<'bool.not'> = {
     typeof value === 'boolean' ? !value : Node.illTyped('bool.not', 'a boolean', value),
   properties: { involution: true },
   total: { over: 'boolean' },
-}
+})
 
 /** Conjunction of two boolean expressions. */
 export const and = <E1, E2, L extends boolean | null, R extends boolean | null>(
   left: ExprInput<E1, L>,
   right: ExprInput<E2, R>,
-): Expr<E1 & E2, boolean | NullIn<L> | NullIn<R>> => call(andOp, [left, right])
+): Expr<E1 & E2, boolean | NullIn<L> | NullIn<R>> => scalarCall(andOp, [left, right])
 
 /** Disjunction of two boolean expressions. */
 export const or = <E1, E2, L extends boolean | null, R extends boolean | null>(
   left: ExprInput<E1, L>,
   right: ExprInput<E2, R>,
-): Expr<E1 & E2, boolean | NullIn<L> | NullIn<R>> => call(orOp, [left, right])
+): Expr<E1 & E2, boolean | NullIn<L> | NullIn<R>> => scalarCall(orOp, [left, right])
 
 /** Logical negation of a boolean expression; the negation of null is null. */
 export const not = <E, X extends boolean | null>(
   value: ExprInput<E, X>,
-): Expr<E, boolean | NullIn<X>> => call(notOp, [value])
+): Expr<E, boolean | NullIn<X>> => scalarCall(notOp, [value])

@@ -8,9 +8,10 @@
  * 0001–9999 (`-719_162 .. 2_932_896`), matching SQLite and Postgres with zero
  * timezone dependence.
  */
+import { coreOp } from './coreOp.js'
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
-import { call, type ExprInput, type NullIn } from './core.js'
+import { scalarCall, type ExprInput, type NullIn } from './core.js'
 import { notFinite } from './nonFinite.js'
 import { EARLIEST_DAY, LATEST_DAY } from './calendarRange.js'
 
@@ -116,7 +117,7 @@ export const startOfMonthInt = (day: number): number | Node.Refusal => {
   return Object.is(result, -0) ? 0 : result
 }
 
-export const addDaysOp: Node.Op<'time.addDays'> = {
+export const addDaysOp: Node.Op<'time.addDays'> = /* @__PURE__ */ coreOp({
   id: 'time.addDays',
   returns: 'number',
   nulls: 'strict',
@@ -140,9 +141,9 @@ export const addDaysOp: Node.Op<'time.addDays'> = {
     identity: { value: 0, side: 'right', over: 'integers' },
     monotone: ['up', 'up'],
   },
-}
+})
 
-export const addMonthsOp: Node.Op<'time.addMonths'> = {
+export const addMonthsOp: Node.Op<'time.addMonths'> = /* @__PURE__ */ coreOp({
   id: 'time.addMonths',
   returns: 'number',
   nulls: 'strict',
@@ -158,9 +159,9 @@ export const addMonthsOp: Node.Op<'time.addMonths'> = {
     identity: { value: 0, side: 'right', over: 'calendarDays' },
     monotone: ['up', 'up'],
   },
-}
+})
 
-export const daysBetweenOp: Node.Op<'time.daysBetween'> = {
+export const daysBetweenOp: Node.Op<'time.daysBetween'> = /* @__PURE__ */ coreOp({
   id: 'time.daysBetween',
   returns: 'number',
   nulls: 'strict',
@@ -181,9 +182,9 @@ export const daysBetweenOp: Node.Op<'time.daysBetween'> = {
     return Object.is(diff, -0) ? 0 : diff
   },
   properties: { monotone: ['up', 'down'] },
-}
+})
 
-export const startOfMonthOp: Node.Op<'time.startOfMonth'> = {
+export const startOfMonthOp: Node.Op<'time.startOfMonth'> = /* @__PURE__ */ coreOp({
   id: 'time.startOfMonth',
   returns: 'number',
   nulls: 'strict',
@@ -194,9 +195,9 @@ export const startOfMonthOp: Node.Op<'time.startOfMonth'> = {
     return startOfMonthInt(d)
   },
   properties: { idempotent: true, monotone: ['up'] },
-}
+})
 
-export const overlapsOp: Node.Op<'time.overlaps'> = {
+export const overlapsOp: Node.Op<'time.overlaps'> = /* @__PURE__ */ coreOp({
   id: 'time.overlaps',
   returns: 'boolean',
   nulls: 'strict',
@@ -213,30 +214,30 @@ export const overlapsOp: Node.Op<'time.overlaps'> = {
     return a < d && c < b
   },
   properties: {},
-}
+})
 
 /** Add an integer number of days to a calendar day. */
 export const addDays = <E1, E2, D extends number | null, N extends number | null>(
   day: ExprInput<E1, D>,
   days: ExprInput<E2, N>,
-): Expr<E1 & E2, number | NullIn<D> | NullIn<N>> => call(addDaysOp, [day, days])
+): Expr<E1 & E2, number | NullIn<D> | NullIn<N>> => scalarCall(addDaysOp, [day, days])
 
 /** Add an integer number of months to a calendar day, clamping to the target month's end. */
 export const addMonths = <E1, E2, D extends number | null, N extends number | null>(
   day: ExprInput<E1, D>,
   months: ExprInput<E2, N>,
-): Expr<E1 & E2, number | NullIn<D> | NullIn<N>> => call(addMonthsOp, [day, months])
+): Expr<E1 & E2, number | NullIn<D> | NullIn<N>> => scalarCall(addMonthsOp, [day, months])
 
 /** Signed day difference `a - b` in days. */
 export const daysBetween = <E1, E2, A extends number | null, B extends number | null>(
   a: ExprInput<E1, A>,
   b: ExprInput<E2, B>,
-): Expr<E1 & E2, number | NullIn<A> | NullIn<B>> => call(daysBetweenOp, [a, b])
+): Expr<E1 & E2, number | NullIn<A> | NullIn<B>> => scalarCall(daysBetweenOp, [a, b])
 
 /** First day of the calendar month holding `day`. */
 export const startOfMonth = <E, D extends number | null>(
   day: ExprInput<E, D>,
-): Expr<E, number | NullIn<D>> => call(startOfMonthOp, [day])
+): Expr<E, number | NullIn<D>> => scalarCall(startOfMonthOp, [day])
 
 /** Whether half-open ranges `[s1, e1)` and `[s2, e2)` overlap (`s1 < e2 && s2 < e1`). */
 export const overlaps = <
@@ -254,4 +255,4 @@ export const overlaps = <
   s2: ExprInput<F3, S2>,
   e2: ExprInput<F4, E2>,
 ): Expr<F1 & F2 & F3 & F4, boolean | NullIn<S1> | NullIn<E1> | NullIn<S2> | NullIn<E2>> =>
-  call(overlapsOp, [s1, e1, s2, e2])
+  scalarCall(overlapsOp, [s1, e1, s2, e2])

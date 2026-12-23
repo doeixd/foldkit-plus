@@ -1,17 +1,15 @@
 /**
- * Runtime-only write-hold helpers (`holdWrite`, `plainHeld`, `readFieldHold`).
+ * Runtime-only write-hold helpers (`holdWrite`, `plainHeld`).
  * Kept separate from `writeHolds.ts` so stepping or loading pre-assembled
  * transitions (`stepAlone`, `load`, `counterLoaded`) and `ops/rec` never pull
  * in `HoldPlan` compilation or reconstruction.
  */
 import { Option } from 'effect'
 import { isEffectOption } from './effectValue.js'
-import { FieldHoldKey, isRefusal } from './nodeOps.js'
+import { isRefusal } from './nodeOps.js'
 import { isHeldList, readable } from './pathStore.js'
 import {
   append,
-  descriptorOf,
-  hasOwn,
   isArray,
   objectProto,
   ownNames,
@@ -24,7 +22,7 @@ import {
 import { type Before, heldBefore, KeyLeftOut, valueBefore } from './placeBefore.js'
 import { Absent } from './absent.js'
 import type { Node } from './nodeTree.js'
-import type { HoldPlan, HoldPlanDescriptor } from './writeHolds.js'
+import type { HoldPlan } from './writeHolds.js'
 
 /** What a write records of where its value holds keyed lists, declared sets or Options: the plan, and `hold`, which runs it for the step. */
 export interface WriteHolds {
@@ -39,21 +37,6 @@ export interface WriteHolds {
   /** Whether the plan's place, or one inside it, holds an absence a `null` could be stored as. */
   readonly choosesForm: boolean
   readonly hold: (value: unknown, before: Before, state?: unknown) => unknown
-}
-
-/**
- * The ONE runtime hold metadata attached to a `rec.make` `FieldSpec` tuple
- * under `FieldHoldKey`. Carries `hold` (derived from `HoldPlan`), the canonical
- * `descriptor` (read identically by `Node.key`, `Equal.equals`, `Artifact.fingerprint`,
- * and the artifact codec), and top-level `field`/`structured` for direct keyed
- * fields that `Compile` lowers directly.
- */
-export interface FieldHoldMeta {
-  readonly hold: (value: unknown) => unknown
-  readonly plan: HoldPlan
-  readonly descriptor: HoldPlanDescriptor
-  readonly field?: string
-  readonly structured?: boolean
 }
 
 export const isPlainRecord = (value: unknown): value is Readonly<Record<string, unknown>> => {
@@ -153,16 +136,4 @@ export const plainHeld = (value: unknown): unknown => {
     return out
   }
   return value
-}
-
-/** Read the live `FieldHoldMeta` attached to a `rec.make` field spec tuple, if any. */
-export const readFieldHold = (spec: unknown): FieldHoldMeta | undefined => {
-  if (typeof spec !== 'object' || spec === null) return undefined
-  const meta: unknown = descriptorOf(spec, FieldHoldKey)?.value
-  if (typeof meta === 'object' && meta !== null && hasOwn(meta, 'hold')) {
-    const hold: unknown = descriptorOf(meta, 'hold')?.value
-    // cast: a hold attached under the key with its `hold` function is the record `rec.make` attaches
-    if (typeof hold === 'function') return meta as FieldHoldMeta
-  }
-  return undefined
 }

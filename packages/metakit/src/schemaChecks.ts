@@ -11,6 +11,7 @@ import { Data, Option, SchemaAST } from 'effect'
 import { membersDroppingChecks } from './absenceShape.js'
 import { isIntCheck } from './intCheck.js'
 import * as Node from './node.js'
+import { scalar } from './nodeTree.js'
 import { countOp } from './ops/arrOps.js'
 import { andOp } from './ops/bool.js'
 import { remOp } from './ops/divRem.js'
@@ -51,7 +52,6 @@ type CheckHandler = (
 ) => CheckMeaning
 
 const call = (op: Node.Op, args: ReadonlyArray<Node.Node>): Node.Node => Node.Call({ op, args })
-const lit = (value: unknown): Node.Node => Node.Lit({ value })
 
 const isIntAst = (ast: SchemaAST.AST): boolean =>
   SchemaAST.isNumber(ast) && (ast.checks?.some(isIntCheck) ?? false)
@@ -60,7 +60,7 @@ const orderOps = { '>': gtOp, '>=': gteOp, '<': ltOp, '<=': lteOp } as const
 
 const compileNumeric: CheckHandler = (id, payload, subject) => {
   const term = (expr: Node.Node) => CheckMeaning.Term({ id, expr })
-  const bound = (op: Node.Op, value: number) => call(op, [subject, lit(value)])
+  const bound = (op: Node.Op, value: number) => call(op, [subject, scalar(value)])
   return NumericCheck.$match(NUMERIC_CHECKS[id]!(payload), {
     Kind: ({ kind }) => CheckMeaning.Kind({ id, kind }),
     Bound: ({ comparison, value }) => term(bound(orderOps[comparison], value)),
@@ -107,7 +107,7 @@ const textTest =
         reason: `${id}: text containing a lone surrogate is not portable across readers`,
       })
     }
-    return CheckMeaning.Term({ id, expr: call(op, [subject, lit(value)]) })
+    return CheckMeaning.Term({ id, expr: call(op, [subject, scalar(value)]) })
   }
 
 const measureBound = (
@@ -128,7 +128,7 @@ const measureBound = (
     }
     return CheckMeaning.Term({
       id,
-      expr: call(andOp, [call(gteOp, [measure, lit(min)]), call(lteOp, [measure, lit(max)])]),
+      expr: call(andOp, [call(gteOp, [measure, scalar(min)]), call(lteOp, [measure, scalar(max)])]),
     })
   }
   const bound = finiteNum(payload, key)
@@ -140,7 +140,7 @@ const measureBound = (
   }
   return CheckMeaning.Term({
     id,
-    expr: call(mode === 'min' ? gteOp : lteOp, [measure, lit(bound)]),
+    expr: call(mode === 'min' ? gteOp : lteOp, [measure, scalar(bound)]),
   })
 }
 
@@ -208,7 +208,7 @@ export const SCHEMA_CHECKS: Readonly<Record<string, CheckHandler>> = {
     }
     return CheckMeaning.Term({
       id,
-      expr: call(isOp, [call(remOp, [subject, lit(divisor), lit('refuse')]), lit(0)]),
+      expr: call(isOp, [call(remOp, [subject, scalar(divisor), scalar('refuse')]), scalar(0)]),
     })
   },
 

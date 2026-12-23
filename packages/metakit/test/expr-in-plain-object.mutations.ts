@@ -10,8 +10,8 @@ export default [
     edits: [
       {
         file: '../src/ops/core.ts',
-        find: '  if (outside === 2)\n',
-        replace: '  if (false)\n',
+        find: "  isExpr(value)\n    ? 'must not hold an expression",
+        replace: "  Math.random() > 1\n    ? 'must not hold an expression",
       },
     ],
     tests,
@@ -20,9 +20,10 @@ export default [
     name: 'the domain walk does not report an expression below the top',
     edits: [
       {
-        file: '../src/ops/core.ts',
-        find: '    if (here === 2) return 2',
-        replace: '    if (here === 2) return 1',
+        file: '../src/literalValue.ts',
+        find: 'const refuse = (why = outside?.(value)): never => {',
+        replace:
+          'const refuse = (why = walk.copies.get(value as object) === undefined ? outside?.({}) : outside?.(value)): never => {',
       },
     ],
     tests,
@@ -32,8 +33,8 @@ export default [
     edits: [
       {
         file: '../src/ops/core.ts',
-        find: '  if (isExpr(value)) return 2',
-        replace: '  return 2',
+        find: "  isExpr(value)\n    ? 'must not hold an expression",
+        replace: "  typeof value === 'object'\n    ? 'must not hold an expression",
       },
     ],
     tests,

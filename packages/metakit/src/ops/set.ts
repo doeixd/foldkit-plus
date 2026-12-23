@@ -11,6 +11,7 @@
  * (`unportable`), non-finite numbers (`non-finite`), and mixed scalar kinds
  * (`ill-typed`), and are null-strict.
  */
+import { coreOp } from './coreOp.js'
 import { Schema, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { canonicalizeSet } from '../nodeOrder.js'
@@ -127,7 +128,7 @@ const setRefusal =
   (value: unknown): Node.Refusal | undefined =>
     refusedForSet(id, value)
 
-export const unionOp: Node.Op<'set.union'> = {
+export const unionOp: Node.Op<'set.union'> = /* @__PURE__ */ coreOp({
   id: 'set.union',
   returns: 'operand',
   nulls: 'strict',
@@ -139,9 +140,9 @@ export const unionOp: Node.Op<'set.union'> = {
     return canonicalizeSet([...a, ...b])
   },
   properties: {},
-}
+})
 
-export const intersectOp: Node.Op<'set.intersect'> = {
+export const intersectOp: Node.Op<'set.intersect'> = /* @__PURE__ */ coreOp({
   id: 'set.intersect',
   returns: 'operand',
   nulls: 'strict',
@@ -154,9 +155,9 @@ export const intersectOp: Node.Op<'set.intersect'> = {
     return canonicalizeSet(a.filter(x => inB.has(x)))
   },
   properties: {},
-}
+})
 
-export const differenceOp: Node.Op<'set.difference'> = {
+export const differenceOp: Node.Op<'set.difference'> = /* @__PURE__ */ coreOp({
   id: 'set.difference',
   returns: 'operand',
   nulls: 'strict',
@@ -169,7 +170,7 @@ export const differenceOp: Node.Op<'set.difference'> = {
     return canonicalizeSet(a.filter(x => !inB.has(x)))
   },
   properties: {},
-}
+})
 
 /** A set's value: a list of scalars, or null. */
 type Held = ReadonlyArray<SetElement> | null

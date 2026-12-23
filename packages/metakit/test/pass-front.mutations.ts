@@ -14,7 +14,7 @@ export default [
     edits: [
       {
         file: normalize,
-        find: 'if (Object.is(node.value, -0)) return Node.Lit({ value: 0 })',
+        find: '  if (Object.is(node.value, -0)) return scalar(0)\n',
         replace: '',
       },
     ],
@@ -25,7 +25,7 @@ export default [
     edits: [
       {
         file: normalize,
-        find: 'if (node.value === undefined) return Node.Lit({ value: null })',
+        find: '  if (node.value === undefined) return scalar(null)\n',
         replace: '',
       },
     ],
@@ -36,8 +36,8 @@ export default [
     edits: [
       {
         file: normalize,
-        find: 'return Node.Lit({ value: 0 })',
-        replace: 'return Node.Lit({ value: 1 })',
+        find: 'return scalar(0)',
+        replace: 'return scalar(1)',
       },
     ],
     tests,
@@ -46,16 +46,16 @@ export default [
     name: 'Normalize does not look inside a call',
     edits: [
       {
-        file: bottomUp,
-        find: 'const args = call.args.map(each)',
-        replace: 'const args = call.args',
+        file: '../src/nodeWalks.ts',
+        find: "{ args: list(given)(call.args, 'args') }",
+        replace: '{ args: call.args }',
       },
     ],
     tests,
   },
   {
     name: 'Normalize drops a label',
-    edits: [{ file: bottomUp, find: 'from.label === undefined ||', replace: 'true ||' }],
+    edits: [{ file: bottomUp, find: 'labelled(kept, node.label)', replace: 'kept' }],
     tests,
   },
   {

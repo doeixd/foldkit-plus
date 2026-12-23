@@ -12,6 +12,7 @@ import { Absent } from './absent.js'
 import { absenceOf } from './absence.js'
 import { uncertainAncestorPrefixes } from './footprint.js'
 import * as Node from './node.js'
+import { holdsOpaque } from './nodeReads.js'
 import { isOp } from './ops/eq.js'
 import { isNullOp } from './ops/optOps.js'
 import { makeOp, recordFields } from './ops/rec.js'
@@ -46,21 +47,6 @@ export interface WriteStep {
   readonly check?: WriteCheck | undefined
   readonly hold?: WriteHolds | undefined
 }
-
-/** Whether `node` holds a term no reader can see into. */
-export const holdsOpaque = (node: Node.Node): boolean =>
-  Node.$match(node, {
-    Lit: () => false,
-    Path: () => false,
-    Call: ({ args }) => args.some(holdsOpaque),
-    If: ({ cond, then, otherwise }) => [cond, then, otherwise].some(holdsOpaque),
-    Match: ({ on, cases, otherwise }) =>
-      holdsOpaque(on) ||
-      cases.some(([, arm]) => holdsOpaque(arm)) ||
-      Option.exists(otherwise, holdsOpaque),
-    Rows: rows => Node.rowsBody(rows).some(holdsOpaque),
-    Opaque: () => true,
-  })
 
 const treeHoldsOpaque = (tree: Tree): boolean =>
   [...tree.values()].some(entry =>

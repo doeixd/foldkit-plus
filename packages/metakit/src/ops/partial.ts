@@ -508,7 +508,4 @@ export const lookupRead = (
   partial: unknown,
   path: Node.PathNode,
   reads?: Copying,
-): Option.Option<unknown> => {
-  const found = readPartial(partial, path, reads)
-  return path.set === undefined ? found : Option.map(found, path.set.read)
-}
+): Option.Option<unknown> => readPartial(partial, path, reads)

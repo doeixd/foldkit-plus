@@ -46,9 +46,10 @@ export default [
     name: 'Node.mapRows swaps the fold',
     edits: [
       {
-        file: '../src/nodeTree.ts',
-        find: '    fold: rows.fold,\n    over: RowsOver.$match(rows.over, {',
-        replace: '    fold: { ...rows.fold },\n    over: RowsOver.$match(rows.over, {',
+        file: '../src/nodeWalks.ts',
+        find: "    where: option(body)(rows.where, 'where'),\n    value",
+        replace:
+          "    fold: { ...rows.fold },\n    where: option(body)(rows.where, 'where'),\n    value",
       },
     ],
     tests,

@@ -1,17 +1,12 @@
 /** A node's key: the string equal for two nodes exactly when they are the same term. */
+import { ownerOf } from './foldMade.js'
 import { Option } from 'effect'
 import { Absent } from './absent.js'
-import { FieldHoldKey, foreignName, isForeign, type AnyOp } from './nodeOps.js'
+import { readFieldHold } from './fieldHold.js'
+import { isForeign, type AnyOp } from './nodeOps.js'
+import { foreignName } from './foreignNames.js'
 import { isPlainObject } from './plain.js'
-import {
-  $match,
-  ownerOf,
-  RowsOver,
-  relatedSegment,
-  unknownFold,
-  type Binder,
-  type Node,
-} from './nodeTree.js'
+import { $match, ownNode, RowsOver, relatedSegment, type Binder, type Node } from './nodeTree.js'
 
 const identities = new WeakMap<object, number>() // state: numbers an object for the keys of this copy only, weakly held; a key that names one is a value of one process and is never stored, and two copies number apart and never compare keys
 let nextIdentity = 0 // state: the next number of `identities`; nothing a caller writes or names, and a number is read only through a key of the copy that gave it
@@ -26,30 +21,20 @@ const identityOf = (value: object): number => {
   return id
 }
 
-export { FieldHoldKey }
+const symbols = new Map<symbol, number>() // state: numbers a symbol as `identities` numbers an object. It holds each strongly, one for each relation whose rows a literal carries, since not every engine takes a symbol as a weak key
 
-/**
- * Read the canonical serializable hold descriptor attached to a `rec.make`
- * field spec tuple, if any. Used identically by `Node.key`, `Equal.equals`,
- * `Artifact.fingerprint`, and the artifact codec.
- */
-export const readFieldHoldDescriptor = (value: unknown): unknown => {
-  if (typeof value !== 'object' || value === null || !(FieldHoldKey in value)) return undefined
-  const meta: unknown = Reflect.get(value, FieldHoldKey)
-  if (typeof meta !== 'object' || meta === null) return undefined
-  if ('descriptor' in meta) return Reflect.get(meta, 'descriptor')
-  if (
-    'field' in meta &&
-    typeof meta.field === 'string' &&
-    'structured' in meta &&
-    typeof meta.structured === 'boolean'
-  ) {
-    return { _tag: 'Keyed', field: meta.field, structured: meta.structured }
-  }
-  return undefined
+/** A symbol's number: two of one description are two keys. */
+const symbolOf = (key: symbol): number => {
+  const known = symbols.get(key) ?? symbols.size + 1
+  symbols.set(key, known)
+  return known
 }
 
-/** A literal's key: by content for JSON-shaped values, by identity for everything else. */
+/**
+ * A literal's key: by content for JSON-shaped values, by identity for
+ * everything else. A row with its related rows (`Relation.withRows`) holds
+ * them under a symbol, and is named with them.
+ */
 const litKey = (value: unknown): string => {
   if (value === null || value === undefined) return 'null'
   if (typeof value === 'number') return `number:${value === 0 ? '0' : String(value)}`
@@ -65,14 +50,17 @@ const litKey = (value: unknown): string => {
   }
   if (Array.isArray(value)) {
     const body = `[${value.map(litKey).join(',')}]`
-    const desc = readFieldHoldDescriptor(value)
+    const desc = readFieldHold(value)?.descriptor
     return desc === undefined ? body : `${body}#hold:${litKey(desc)}`
   }
   if (isPlainObject(value)) {
-    return `{${Object.keys(value)
+    const fields = Object.keys(value)
       .sort()
       .map(k => `${JSON.stringify(k)}:${litKey(value[k])}`)
-      .join(',')}}`
+    const related = Object.getOwnPropertySymbols(value)
+      .map(k => `@${symbolOf(k)}:${litKey(Reflect.get(value, k))}`)
+      .sort()
+    return `{${[...fields, ...related].join(',')}}`
   }
   return `ref#${identityOf(value)}`
 }
@@ -104,16 +92,12 @@ export const key = (node: Node): string => {
 const keys = new WeakMap<Node, string>() // state: each node's key, weakly held; a node is immutable, so a stored key is the one a fresh read would give
 
 /** `node`'s key as a part of a term whose folds around it bind `scope`, innermost last. */
-export const keyWithin = (
-  node: Node,
-  scope: ReadonlyArray<Binder>,
-  distinguishSet = false,
-): string => {
-  const at = (current: Node): string => keyWithin(current, scope, distinguishSet)
-  return $match(node, {
+export const keyWithin = (node: Node, scope: ReadonlyArray<Binder>): string => {
+  const at = (current: Node): string => keyWithin(current, scope)
+  return $match(ownNode(node), {
     Lit: ({ value }) => litKey(value),
-    Path: ({ segments, bound, set }) => {
-      const read = `${distinguishSet && set !== undefined ? 'set' : ''}${JSON.stringify(segments)}`
+    Path: ({ segments, bound }) => {
+      const read = JSON.stringify(segments)
       if (bound === undefined) return `$${read}`
       const index = scope.lastIndexOf(bound)
       return index === -1 ? `^#${identityOf(bound)}${read}` : `^${scope.length - 1 - index}${read}`
@@ -128,10 +112,8 @@ export const keyWithin = (
     Opaque: ({ name, gives, run }) =>
       `opaque#${identityOf(run)}${gives === 'state' ? ':state' : ''}:${name}`,
     Rows: rows => {
-      const unknown = unknownFold(rows)
-      if (Option.isSome(unknown)) throw new Error(`[metakit] Node.key: ${unknown.value.detail}`)
       const inner = [...scope, rows.binder]
-      const body = (part: Node): string => keyWithin(part, inner, distinguishSet)
+      const body = (part: Node): string => keyWithin(part, inner)
       const optional = Option.match({ onNone: () => '', onSome: body })
       // A fold with a reading of its own is named by its identity, as an `Opaque` node's function is.
       const own = Option.isSome(ownerOf(rows.fold)) ? `#${identityOf(rows.fold)}` : ''
@@ -145,7 +127,7 @@ export const keyWithin = (
                 ? `rel#${identityOf(ref)}`
                 : relatedSegment(relation),
           )}`,
-      })};${optional(rows.where)};${optional(rows.value)};${rows.set.map(([field, value]) => `${JSON.stringify(field)}:${body(value)}`).join(',')}${rows.op === undefined ? '' : `;${foreignName(rows.op)}`})`
+      })};${optional(rows.where)};${optional(rows.value)};${rows.set.map(([field, value]) => `${JSON.stringify(field)}:${body(value)}`).join(',')}${rows.op === undefined ? '' : `;${opKey(rows.op)}`})`
     },
   })
 }

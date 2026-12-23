@@ -4,11 +4,11 @@
  */
 import { Equal, Hash, Inspectable, Pipeable, type Schema } from 'effect'
 import * as Node from '../node.js'
+import { literalValue } from '../literalValue.js'
 import { made } from '../made.js'
+import { ownNode, scalar, type Scalar } from '../nodeTree.js'
 import type { Expr, Path } from '../path.js'
-import { isPlainObject } from '../plain.js'
-import { wellFormed } from '../portable.js'
-import { claimsTerm, ExprTypeId, isExpr, NOT_MADE_HERE } from '../term.js'
+import { claimsTerm, ExprTypeId, isExpr, NOT_MADE_HERE, refuseClaim } from '../term.js'
 
 export { claimsTerm, isExpr, nodeOf, refuseClaim } from '../term.js'
 
@@ -93,7 +93,7 @@ export type EnvOfEach<V> = [V] extends [never]
     : never
 
 /**
- * Wrap a raw `Node` as a typed `Expr<Env, A>`, frozen. `own` holds the fields a
+ * Wrap a `Node` as a typed `Expr<Env, A>`, frozen; throws where this copy of MetaKit did not make it. `own` holds the fields a
  * layer's own terms carry beside the node (a rule's name): given here, since a
  * copy of a term with a field added is no term.
  */
@@ -107,7 +107,7 @@ export const wrap = <Env, A, Own extends object = {}>(
       Object.assign(Object.create(exprProto) as Expr<Env, A> & Own, own, {
         // cast: phantom brand: the type says what the expression reads and gives, which no value holds.
         [ExprTypeId]: undefined as never,
-        node,
+        node: ownNode(node),
       }),
     ),
   )
@@ -150,70 +150,24 @@ export const wrapOver = <Env, A>(
   return wrap(node, carried === undefined ? undefined : { [RecordSchemasKey]: [...carried] })
 }
 
-/** Throws that a literal `why`. */
-function refuseLiteral(why: string): never {
-  throw new Error(`[metakit] a literal ${why}`)
-}
-
 /**
- * Whether a value is outside MetaKit's value domain, which no reader can hold: `undefined`, a
- * bigint, a symbol, a function, or an object that is neither a plain array nor plain (a `Date`,
- * a `Map`, a class instance, an `Array` subclass), at any depth. 0 inside, 1 outside, 2 where an
- * expression sits anywhere inside, so the refusal can name `Rec.make`; ranked so one walk keeps
- * the worst it meets, by descriptors, running no accessor.
+ * Why a value outside MetaKit's value domain is refused, which no reader can
+ * hold: `undefined` (it has no wire form, and readers disagree on it:
+ * evaluation takes it as present, residualize as null), a bigint, a symbol, a
+ * function, or an object that is neither a plain list nor plain (a `Date`, a
+ * `Map`, a class instance, an `Array` subclass). An expression is named, so
+ * the refusal can name `Rec.make`.
  */
-const outsideDomain = (value: unknown, ancestors: ReadonlySet<object> = new Set()): 0 | 1 | 2 => {
-  // `undefined` has no wire form (JSON drops it from an object and writes null in an array),
-  // and readers disagree on it: evaluation takes it as present, residualize as null.
-  if (value === null || ['string', 'number', 'boolean'].includes(typeof value)) return 0
-  if (typeof value !== 'object') return 1
-  if (isExpr(value)) return 2
-  if (claimsTerm(value)) refuseLiteral(`must not hold ${NOT_MADE_HERE}`)
-  if (ancestors.has(value))
-    refuseLiteral('must not contain itself: a cyclic object has no finite value')
-  const isArray = Array.isArray(value)
-  if (isArray ? Object.getPrototypeOf(value) !== Array.prototype : !isPlainObject(value)) return 1
-  let worst: 0 | 1 | 2 = 0
-  const inside = new Set(ancestors).add(value)
-  const names = new Set<string>()
-  // Descriptors, not reads: an accessor is outside the domain and is never run; a symbol key or non-enumerable property holds no value a reader reaches.
-  for (const [at, key] of Reflect.ownKeys(value).entries()) {
-    if (isArray) {
-      // A list's own keys are its positions in order, then `length`: a hole or a property of another name breaks the run.
-      if (key !== (at === value.length ? 'length' : `${at}`)) worst = 1
-      if (key === 'length') continue
-    }
-    const descriptor =
-      typeof key === 'symbol' ? undefined : Object.getOwnPropertyDescriptor(value, key)
-    if (!isArray && descriptor?.enumerable) {
-      const name = wellFormed(String(key))
-      if (names.has(name))
-        refuseLiteral(
-          'record must not hold distinct keys that normalize to the same well-formed text',
-        )
-      names.add(name)
-    }
-    const here =
-      descriptor?.enumerable && 'value' in descriptor ? outsideDomain(descriptor.value, inside) : 1
-    if (here === 2) return 2
-    if (here > worst) worst = here
-  }
-  return worst
-}
+const outsideDomain = (value: unknown): string =>
+  isExpr(value)
+    ? 'must not hold an expression; build a record of expressions with Rec.make(Schema, { ... })'
+    : claimsTerm(value)
+      ? `must not hold ${NOT_MADE_HERE}`
+      : `must be a number, boolean, string, null, array or plain object; got ${typeof value === 'object' ? 'another object (encode a Date by getTime(), a Map or Set as an array)' : typeof value}`
 
 /** A literal node of `value`; throws where the value is one no reader can hold. */
-export const literal = (value: unknown): Node.Node => {
-  const outside = outsideDomain(value)
-  if (outside === 2)
-    refuseLiteral(
-      'must not hold an expression; build a record of expressions with Rec.make(Schema, { ... })',
-    )
-  if (outside === 1)
-    refuseLiteral(
-      `must be a number, boolean, string, null, array or plain object; got ${typeof value === 'object' ? 'a value holding one that is not (encode a Date as date.getTime(), a Map or Set as an array or object)' : typeof value}`,
-    )
-  return Node.Lit({ value })
-}
+export const literal = (value: unknown): Node.Node =>
+  Node.Lit({ value: literalValue(value, outsideDomain) })
 
 /** Convert an `ExprInput` (either an `Expr` or a literal) to a `Node`. */
 export const toNode = <Env, A>(input: ExprInput<Env, A>): Node.Node =>
@@ -224,3 +178,18 @@ export const call = <Env, A>(
   op: Node.AnyOp,
   args: ReadonlyArray<ExprInput<Env, unknown>>,
 ): Expr<Env, A> => wrapOver<Env, A>(Node.Call({ op, args: args.map(toNode) }), args)
+
+/** An operand of an operator over scalars: an expression, or a scalar itself. */
+type ScalarInput = Expr<never, unknown> | Scalar
+
+/** The node of an operand of an operator over scalars. */
+export const scalarNode = (input: ScalarInput): Node.Node => {
+  refuseClaim(input)
+  return isExpr(input) ? input.node : scalar(input)
+}
+
+/** `call` of an operator each of whose arguments is an expression or a scalar. */
+export const scalarCall = <Env, A>(
+  op: Node.AnyOp,
+  args: ReadonlyArray<ScalarInput>,
+): Expr<Env, A> => wrapOver<Env, A>(Node.Call({ op, args: args.map(scalarNode) }), args)

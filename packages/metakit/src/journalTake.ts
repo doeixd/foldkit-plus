@@ -11,9 +11,9 @@
  * `ownRunner`.
  */
 import { Option } from 'effect'
-import { isEffectOption } from './effectValue.js'
 import { lengthOf } from './historyBudget.js'
 import { authority, stream, type AuthorityId, type StreamId } from './journalTypes.js'
+import { effectOption } from './loweredOption.js'
 import { isArray, put } from './platform.js'
 
 /** The stable identities of the foreign operations a caller supplies, by `id@version`. */
@@ -54,9 +54,10 @@ export const ownList = <A>(
 
 /** An optional text, by an `Option` that is asked once. */
 export const ownOption = (given: unknown): Option.Option<string> => {
-  if (!isEffectOption(given)) throw new Error('[metakit/journal] an identity must be an Option')
-  if (Option.isNone(given)) return Option.none()
-  const { value } = given
+  const read = effectOption(given)
+  if (read?.read === 'none') return Option.none()
+  if (read?.read !== 'some') throw new Error('[metakit/journal] an identity must be an Option')
+  const value = read.held
   if (typeof value !== 'string') throw new Error('[metakit/journal] an identity must be a text')
   return Option.some(value)
 }

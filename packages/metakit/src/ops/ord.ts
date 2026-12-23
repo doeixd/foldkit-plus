@@ -3,10 +3,11 @@
  * range helper (`Ord.between`). Null-strict: a comparison with null is null.
  * NaN has no order, so a comparison over it is refused, before null.
  */
+import { coreOp } from './coreOp.js'
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
 import * as Bool from './bool.js'
-import { call, type ExprInput, type NullIn } from './core.js'
+import { scalarCall, type ExprInput, type NullIn } from './core.js'
 
 /** A number operand; where it may be null, so may the result. */
 export type NullableNumber = ExprInput<never, number | null>
@@ -33,15 +34,16 @@ const orderOp = <Id extends 'ord.lt' | 'ord.lte' | 'ord.gt' | 'ord.gte'>(
   id: Id,
   decide: (a: number, b: number) => boolean,
   monotone: typeof above | typeof below,
-): Node.Op<Id> => ({
-  id,
-  returns: 'boolean',
-  nulls: 'strict',
-  refuses: nan(id),
-  evaluate: comparison(id, decide),
-  properties: { monotone },
-  total: { over: 'number' },
-})
+): Node.Op<Id> =>
+  coreOp({
+    id,
+    returns: 'boolean',
+    nulls: 'strict',
+    refuses: nan(id),
+    evaluate: comparison(id, decide),
+    properties: { monotone },
+    total: { over: 'number' },
+  })
 
 // Pure: a page that names no order keeps none.
 export const ltOp = /* @__PURE__ */ orderOp('ord.lt', (a, b) => a < b, below)
@@ -54,22 +56,22 @@ export const gteOp = /* @__PURE__ */ orderOp('ord.gte', (a, b) => a >= b, above)
 export const lt = <E1, E2, L extends number | null, R extends number | null>(
   left: ExprInput<E1, L>,
   right: ExprInput<E2, R>,
-): Expr<E1 & E2, boolean | NullIn<L> | NullIn<R>> => call(ltOp, [left, right])
+): Expr<E1 & E2, boolean | NullIn<L> | NullIn<R>> => scalarCall(ltOp, [left, right])
 
 export const lte = <E1, E2, L extends number | null, R extends number | null>(
   left: ExprInput<E1, L>,
   right: ExprInput<E2, R>,
-): Expr<E1 & E2, boolean | NullIn<L> | NullIn<R>> => call(lteOp, [left, right])
+): Expr<E1 & E2, boolean | NullIn<L> | NullIn<R>> => scalarCall(lteOp, [left, right])
 
 export const gt = <E1, E2, L extends number | null, R extends number | null>(
   left: ExprInput<E1, L>,
   right: ExprInput<E2, R>,
-): Expr<E1 & E2, boolean | NullIn<L> | NullIn<R>> => call(gtOp, [left, right])
+): Expr<E1 & E2, boolean | NullIn<L> | NullIn<R>> => scalarCall(gtOp, [left, right])
 
 export const gte = <E1, E2, L extends number | null, R extends number | null>(
   left: ExprInput<E1, L>,
   right: ExprInput<E2, R>,
-): Expr<E1 & E2, boolean | NullIn<L> | NullIn<R>> => call(gteOp, [left, right])
+): Expr<E1 & E2, boolean | NullIn<L> | NullIn<R>> => scalarCall(gteOp, [left, right])
 
 /** Derived helper: `Bool.and(Ord.gte(x, lo), Ord.lte(x, hi))`. */
 export const between = <
@@ -84,6 +86,6 @@ export const between = <
   lo: ExprInput<E2, Lo>,
   hi: ExprInput<E3, Hi>,
 ): Expr<E1 & E2 & E3, boolean | NullIn<X> | NullIn<Lo> | NullIn<Hi>> =>
-  call(Bool.andOp, [gte(value, lo), lte(value, hi)])
+  scalarCall(Bool.andOp, [gte(value, lo), lte(value, hi)])
 
 export { order } from './traits.js'

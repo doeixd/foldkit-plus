@@ -493,17 +493,9 @@ describe('H13: eq.in treats sparse array holes as null, matching eq.among and Ro
   it('matches null against a hole in a sparse array', () => {
     const sparse: Array<number> = []
     sparse[1] = 5
-    const xsNode = Node.Lit({ value: sparse })
-
-    expect(
-      Build.evalNode(Node.Call({ op: Eq.inOp, args: [Node.Lit({ value: null }), xsNode] }), {}),
-    ).toBe(true)
-    expect(
-      Build.evalNode(Node.Call({ op: Eq.inOp, args: [Node.Lit({ value: 5 }), xsNode] }), {}),
-    ).toBe(true)
-    expect(
-      Build.evalNode(Node.Call({ op: Eq.inOp, args: [Node.Lit({ value: 99 }), xsNode] }), {}),
-    ).toBe(false)
+    const { inOp } = Eq
+    const given = (value: number | null) => Build.applyCallOp(inOp, [value, sparse], [])
+    expect([given(null), given(5), given(99)]).toEqual([true, true, false])
   })
 
   // Reading the environment, a sparse array is no value: the read refuses it (rule 35's walk, as

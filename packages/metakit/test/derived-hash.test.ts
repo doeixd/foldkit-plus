@@ -10,6 +10,7 @@ import { wrap } from '../src/build.js'
 import * as Fn from '../src/fn.js'
 import * as Interpreter from '../src/interpreter.js'
 import * as Kit from '../src/kit.js'
+import { made } from '../src/made.js'
 import * as Node from '../src/node.js'
 import * as Operation from '../src/operation.js'
 import * as Tooling from '../src/tooling.js'
@@ -206,8 +207,8 @@ describe('the hash a consumer outside the repository recomputes (docs/semantics.
 })
 
 describe('a definition that reaches itself', () => {
-  // Built by hand: `Operation.derived` cannot name an operation before it exists.
-  const loop: Node.ForeignOp = {
+  // Recorded by hand: `Operation.derived` cannot name an operation before it exists.
+  const loop: Node.ForeignOp = made<Node.ForeignOp>('op', {
     _tag: 'Foreign',
     id: 'test.loop',
     version: 1,
@@ -224,7 +225,7 @@ describe('a definition that reaches itself', () => {
         ensures: [],
       }
     },
-  }
+  })
   const caller = wrap<never, number>(Node.Call({ op: loop, args: [] }))
 
   it('is a typed Unhashable naming the cycle, never a stack overflow', async () => {

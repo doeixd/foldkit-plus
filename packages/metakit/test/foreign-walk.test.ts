@@ -101,7 +101,7 @@ const places: {
   readonly [K in Node.Node['_tag']]: Readonly<Record<FieldsOf<K>, ReadonlyArray<Place>>>
 } = {
   Lit: { value: [] },
-  Path: { segments: [], ast: [], bound: [], set: [], root: [], forms: [] },
+  Path: { segments: [], ast: [], bound: [], root: [], forms: [] },
   Opaque: { name: [], gives: [], reads: [], run: [] },
   Call: { op: [], args: [hole => Num.add(wrap<unknown, number>(hole), 1).node] },
   If: {

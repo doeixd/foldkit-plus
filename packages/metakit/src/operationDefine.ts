@@ -4,6 +4,7 @@
  * nothing; `Operation.validate` (`operationSchema.ts`) walks the Schemas.
  */
 import { Result, Schema, SchemaAST } from 'effect'
+import { made } from './made.js'
 import * as Node from './node.js'
 import { toNode, wrap } from './ops/core.js'
 import type { Call } from './operationCall.js'
@@ -15,6 +16,7 @@ import {
   type Top,
 } from './operationTop.js'
 import type { Expr } from './path.js'
+import { freeze, listOf } from './platform.js'
 
 type CorePrefix = (typeof Node.RESERVED_PREFIXES)[number]
 
@@ -245,7 +247,8 @@ interface Instances {
  * instantiation runs `over` and `declare` once per tuple of Schema values,
  * kept in a `WeakMap` per position so an unused Schema's operation dies with it.
  */
-const generic = (spec: AnyGenericSignature) => {
+const generic = (given: AnyGenericSignature) => {
+  const spec = { ...given } // each part read once: what is checked is what every instantiation holds
   const version = checkHead(spec.id, spec.version)
   const { over } = spec
   if (typeof over !== 'function') {
@@ -265,7 +268,7 @@ const generic = (spec: AnyGenericSignature) => {
       instances = next
     }
     if (instances.at !== undefined) return instances.at
-    const shape = over(...schemas)
+    const shape = { ...over(...schemas) }
     const op = declare(
       {
         id: spec.id,
@@ -370,6 +373,13 @@ interface StatedClaims {
   readonly total?: true
 }
 
+/** The descriptor of an operation a claim names, read once. Throws for an operation MetaKit did not make. */
+const claimed = ({ descriptor }: Top): Node.ForeignOp => {
+  const unmade = Node.unknownOp(descriptor)
+  if (unmade !== undefined) throw unmade
+  return descriptor
+}
+
 /** The claims a descriptor carries: frozen, an operation a claim names held as its descriptor. A sentence the types put in place of a claim states none. */
 const toForeignClaims = (stated: StatedClaims | undefined): Node.ForeignClaims => {
   if (stated === undefined) return Object.freeze({})
@@ -384,6 +394,7 @@ const toForeignClaims = (stated: StatedClaims | undefined): Node.ForeignClaims =
     monotone,
     total,
   } = stated
+  const inverse = typeof invertible === 'object' ? invertible.inverse : undefined
   return Object.freeze({
     ...(identity === undefined || typeof identity === 'string'
       ? {}
@@ -409,16 +420,16 @@ const toForeignClaims = (stated: StatedClaims | undefined): Node.ForeignClaims =
               ? associative
               : Object.freeze({ unlessRefused: associative.unlessRefused }),
         }),
-    ...(invertible === undefined || typeof invertible === 'string'
+    ...(inverse === undefined
       ? {}
       : {
           invertible: Object.freeze({
-            inverse: invertible.inverse === 'self' ? 'self' : invertible.inverse.descriptor,
+            inverse: inverse === 'self' ? 'self' : claimed(inverse),
           }),
         }),
     ...(retraction === undefined || typeof retraction === 'string'
       ? {}
-      : { retraction: Object.freeze({ of: retraction.of.descriptor }) }),
+      : { retraction: Object.freeze({ of: claimed(retraction.of) }) }),
     ...(monotone === undefined ? {} : { monotone: Object.freeze([...monotone]) }),
     ...(total === true ? { total } : {}),
   })
@@ -440,37 +451,44 @@ export const declare = <
   spec: Signature<Id, V, Args, R, N, C>,
   extra: X,
 ): Operation<Id, V, Args, R, N, C> & { readonly descriptor: X } => {
-  const id: string = spec.id
+  // Each part is read once, the list by its positions: what is checked here is what the descriptor holds.
+  const { id, returns } = spec
+  const args = freeze(listOf(spec.args))
   // cast: an omitted version infers `V` as its default, 1.
   const version = checkHead(id, spec.version) as V
   const claims = toForeignClaims(spec.claims)
-  if (claims.monotone !== undefined && claims.monotone.length !== spec.args.length) {
+  if (claims.monotone !== undefined && claims.monotone.length !== args.length) {
     throw new Error(
-      `[metakit] Operation.define: monotone claim of "${id}" has length ${claims.monotone.length}, expected ${spec.args.length} to match args.`,
+      `[metakit] Operation.define: monotone claim of "${id}" has length ${claims.monotone.length}, expected ${args.length} to match args.`,
     )
   }
   const undone = claims.retraction?.of
-  if (undone !== undefined && (spec.args.length !== 1 || undone.args?.length !== 1)) {
+  if (undone !== undefined && (args.length !== 1 || undone.args?.length !== 1)) {
     throw new Error(
       `[metakit] Operation.define: retraction claim of "${id}" undoes ${Node.foreignName(undone)}; a retraction and the operation it undoes each take one argument.`,
     )
   }
 
-  const descriptor = Object.freeze({
-    _tag: 'Foreign' as const,
-    id: spec.id,
-    version,
-    returns: valueKind(spec.returns.ast) ?? 'object',
-    // cast: an omitted null rule infers `N` as its default, 'strict'.
-    nulls: (spec.nulls ?? 'strict') as N,
-    args: spec.args,
-    result: spec.returns,
-    checkArgs: spec.args.map(checkOf),
-    checkResult: checkOf(spec.returns),
-    // cast: `toForeignClaims` stores what `C` states, an inverse as its descriptor, which `StoredClaims` says; a generic body cannot relate the two.
-    claims: claims as Node.ForeignClaims & StoredClaims<C>,
-    ...extra,
-  })
+  // Every level is the operation's own, so what a reader checked of it stays so.
+  const descriptor = made(
+    'op',
+    freeze({
+      _tag: 'Foreign' as const,
+      id,
+      version,
+      returns: valueKind(returns.ast) ?? 'object',
+      // cast: an omitted null rule infers `N` as its default, 'strict'.
+      nulls: (spec.nulls ?? 'strict') as N,
+      // cast: the copy of a tuple is the same tuple.
+      args: args as ReadonlyArray<Schema.Top> as Args,
+      result: returns,
+      checkArgs: freeze(args.map(schema => freeze(checkOf(schema)))),
+      checkResult: freeze(checkOf(returns)),
+      // cast: `toForeignClaims` stores what `C` states, an inverse as its descriptor, which `StoredClaims` says; a generic body cannot relate the two.
+      claims: claims as Node.ForeignClaims & StoredClaims<C>,
+      ...extra,
+    }),
+  )
 
   const build = (...args: ReadonlyArray<unknown>): Expr<unknown, unknown> => {
     if (args.length !== descriptor.args.length) {

@@ -10,6 +10,8 @@ import { Option, Pipeable, Result, type Schema } from 'effect'
 import * as Path from './path.js'
 import type { Expr as ExprType } from './path.js'
 import { descriptorOf, facts, freeze, marks, ownKeys } from './platform.js'
+import { type Node, ownNode } from './nodeTree.js'
+import { nodeOf } from './term.js'
 import type {
   Accepts,
   EmitSpec,
@@ -43,6 +45,12 @@ export interface TransitionParts<State, Input, Supplied = NoSupplied, InputServi
   >
   /** Recorded admission from an existing transition being reassembled or transformed. */
   readonly keeps?: Pick<Keeps, 'recorded'>
+}
+
+/** `term` itself, once it is found to be one this copy made; throws for any other value. */
+const ownTerm = <T extends { readonly node: Node }>(term: T): T => {
+  nodeOf(term)
+  return term
 }
 
 /** Shared prototype giving every `Transition` Effect `Pipeable` and `Inspectable` support. */
@@ -328,7 +336,9 @@ export const isTransition = (
  * snapshotted once into owned frozen data. It believes them, so only a
  * producer that worked them out itself calls it: `assemble` from live
  * Schemas, `Interpreter.load` from a definition the page trusts, and the
- * transforms (`transitionPreserve.ts`) from a source they checked.
+ * transforms (`transitionPreserve.ts`) from a source they checked. A term of
+ * another maker is refused here, where every transition is made: a reader
+ * that runs none of it (`Transition.footprint`) would answer for it.
  */
 export const produced = <
   State,
@@ -347,11 +357,11 @@ export const produced = <
   )
   const accepts = sealAccepts(parts.accepts)
   const keeps = sealKeeps(parts.keeps)
-  const when = parts.when
+  const when = ownTerm(parts.when)
   const writes = Object.freeze(
     Array.from(parts.writes, write => {
       const target = snapshotStrings(write.target)
-      const value = write.value
+      const value = ownTerm(write.value)
       return Object.freeze({
         _tag: 'WriteEquation' as const,
         target,
@@ -364,13 +374,13 @@ export const produced = <
     Array.from(parts.emits, entry => {
       const tag = entry.tag
       const fields = Object.freeze(
-        Array.from(entry.fields, pair => Object.freeze([pair[0], pair[1]] as const)),
+        Array.from(entry.fields, pair => Object.freeze([pair[0], ownNode(pair[1])] as const)),
       )
-      const emitWhen = frozenOption(entry.when)
+      const emitWhen = frozenOption(Option.map(entry.when, ownNode))
       return Object.freeze({ tag, fields, when: emitWhen })
     }),
   )
-  const ensures = frozenOption(parts.ensures)
+  const ensures = frozenOption(Option.map(parts.ensures, ownTerm))
   return Object.assign(
     Object.create(transitionProto) as Transition<State, Input, Emit, Supplied, InputServices>,
     {

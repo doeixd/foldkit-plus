@@ -18,7 +18,9 @@ import {
 import { checkArity, checkCaseLabels, copyLiteral } from './artifactWire.js'
 import { canonical, type Digest, type Hashable, Unhashable } from './hash.js'
 import * as Node from './node.js'
-import { ownerOf } from './nodeTree.js'
+import { ownerOf } from './foldMade.js'
+import { ownNode } from './nodeTree.js'
+import { MOST_NESTED } from './termLimits.js'
 import { format as formatPath } from './path.js'
 
 /** The table of some roots: entries, each entry's hash, and the index of each root in the order given. */
@@ -126,6 +128,8 @@ export const tableWith = (
   options: TableOptions = {},
 ): Effect.Effect<NodeTable, EncodeError> =>
   Effect.suspend(() => {
+    // An entry names an operator by its id alone, which a node made elsewhere can carry.
+    roots.forEach(ownNode)
     const limits = resolveLimits(options.limits)
     const chain = options.chain ?? []
     const entries: Array<ArtifactEntry> = []
@@ -139,7 +143,7 @@ export const tableWith = (
       actual > max ? Effect.fail(new ArtifactLimitError({ kind, limit: max, actual })) : Effect.void
     const string = (value: string) => limit('string', limits.maxStringLength, value.length)
     const literalBudget = {
-      node: (depth: number) => limit('depth', limits.maxDepth, depth),
+      node: (depth: number) => limit('depth', Math.min(limits.maxDepth, MOST_NESTED), depth),
       string,
     }
 
@@ -292,13 +296,6 @@ export const tableWith = (
             ),
           Rows: rows =>
             Effect.gen(function* () {
-              const unknown = Node.unknownFold(rows)
-              if (Option.isSome(unknown)) {
-                return yield* new UnsupportedNodeError({
-                  nodeTag: 'Rows',
-                  detail: unknown.value.detail,
-                })
-              }
               const owner = ownerOf(rows.fold)
               if (Option.isSome(owner)) {
                 // Its name would decode to the kernel fold, which reads differently: as an `Opaque` node, it has no artifact.
@@ -371,6 +368,5 @@ export const noHash = (error: UnsupportedNodeError): Unhashable | UnsupportedNod
       Opaque: ({ detail }) => new Unhashable({ reason: 'opaque', detail }),
       Lit: ({ detail }) => new Unhashable({ reason: 'leaf', detail }),
       Path: () => error,
-      Rows: () => error,
     }),
   )

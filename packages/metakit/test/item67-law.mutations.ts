@@ -121,7 +121,7 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: "    ...(forms.every(form => form === 'storage') ? {} : { forms: Object.freeze([...forms]) }),",
+        find: "    ...(forms.every(form => form === 'storage') ? {} : { forms }),",
         replace: '    ...{},',
       },
     ],

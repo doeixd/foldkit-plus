@@ -2,7 +2,7 @@
 import { Effect } from 'effect'
 import { caseProblem, coreArity } from './build.js'
 import * as Node from './node.js'
-import { readFieldHoldDescriptor } from './nodeKey.js'
+import { readFieldHold } from './fieldHold.js'
 import {
   ArtifactDecodeError,
   ArtifactLimitError,
@@ -12,6 +12,7 @@ import {
   type PortableLiteral,
 } from './artifactSchema.js'
 import { isPlainObject } from './plain.js'
+import { MOST_NESTED } from './termLimits.js'
 import { describeRefusal, takeWire, type Taken, type WireRefusal } from './wireTake.js'
 
 const LIMIT_KINDS = { maxDepth: 'depth', maxValues: 'nodes', maxString: 'string' } as const
@@ -40,7 +41,8 @@ export const takeArtifact = (
   const got = takeWire(
     raw,
     {
-      maxDepth: limits.maxDepth,
+      // Only a literal, or what a path says of its Schema, nests: a term's own depth is counted by its table.
+      maxDepth: Math.min(limits.maxDepth, MOST_NESTED),
       maxValues: Math.max(limits.maxNodes * 32, 512),
       // Format keys and digests pass under a tiny limit; `boundStrings` holds a user's text to the limit itself.
       maxString: Math.max(limits.maxStringLength, 80),
@@ -102,13 +104,23 @@ export const copyLiteral = (
       return value
     }
     if (Array.isArray(value)) {
-      const desc = readFieldHoldDescriptor(value)
+      const desc = readFieldHold(value)?.descriptor
       const items = yield* Effect.forEach(value, item => copyLiteral(item, depth + 1, budget))
       if (desc === undefined) return items
       const padded = items.length === 2 ? [...items, false] : items
       return [...padded, yield* copyLiteral(desc, depth + 1, budget)]
     }
     if (typeof value === 'object' && isPlainObject(value)) {
+      // A key that is a symbol is the related rows' (`Relation.withRows`).
+      if (Object.getOwnPropertySymbols(value).length > 0) {
+        return yield* Effect.fail(
+          new UnsupportedNodeError({
+            nodeTag: 'Lit',
+            detail:
+              'a row that carries related rows (`Relation.withRows`) is not portable: written without them it would be another row',
+          }),
+        )
+      }
       const out: Record<string, PortableLiteral> = {}
       const record = value as Readonly<Record<string, unknown>>
       for (const key of Object.keys(record)) {

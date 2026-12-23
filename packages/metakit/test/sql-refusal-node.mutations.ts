@@ -11,7 +11,7 @@ export default [
     edits: [
       {
         file: '../src/ops/residualize.ts',
-        find: 'return given.has(made) ? made : madeFrom(made, current)',
+        find: 'return handed.has(made) ? made : madeFrom(made, current)',
         replace: 'return made',
       },
     ],
@@ -76,9 +76,9 @@ export default [
     name: 'a prefix that changes nothing rebuilds the Call the author holds',
     edits: [
       {
-        file: '../src/nodePaths.ts',
-        find: 'return args.every((arg, i) => arg === call.args[i]) ? call : Call({ op: call.op, args })',
-        replace: 'return Call({ op: call.op, args })',
+        file: '../src/nodeWalks.ts',
+        find: 'moved ? finished(next) : node',
+        replace: 'node === undefined ? node : finished(next)',
       },
     ],
     tests,

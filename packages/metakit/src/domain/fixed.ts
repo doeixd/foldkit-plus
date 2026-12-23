@@ -17,8 +17,7 @@ import {
 } from 'effect'
 import * as Node from '../node.js'
 import * as Bool from '../ops/bool.js'
-import { call } from '../ops/arity.js'
-import { toNode, type ExprInput } from '../ops/core.js'
+import { scalarCall, scalarNode, type ExprInput } from '../ops/core.js'
 import { HeldForm, readHeldValue } from '../heldForms.js'
 import * as Eq from '../ops/eq.js'
 import { mulScaledOp, roundHalfEvenBig } from '../ops/mulScaled.js'
@@ -143,8 +142,8 @@ export const mulExpr = <Env, A>(
   right: Operand,
   shift: number,
 ): Expr<Env, A> => {
-  const leftNode = toNode(left.value)
-  const rightNode = toNode(right.value)
+  const leftNode = scalarNode(left.value)
+  const rightNode = scalarNode(right.value)
   for (const [node, stated] of [
     [leftNode, left.scale],
     [rightNode, right.scale],
@@ -156,7 +155,7 @@ export const mulExpr = <Env, A>(
       )
     }
   }
-  return call(mulScaledOp, [left.value, right.value, shift])
+  return scalarCall(mulScaledOp, [left.value, right.value, shift])
 }
 
 // Two operands of one brand `A` (one currency and scale): `A` from the left, the right held to it.
@@ -208,8 +207,9 @@ const untyped = {
   lte: (left: AnyNum, right: AnyNum) => Ord.lte(left, right),
   gt: (left: AnyNum, right: AnyNum) => Ord.gt(left, right),
   gte: (left: AnyNum, right: AnyNum) => Ord.gte(left, right),
-  is: (left: AnyNum, right: AnyNum) => call(Eq.isOp, [left, right]),
-  isNot: (left: AnyNum, right: AnyNum) => Eq.isNot(left, right),
+  is: (left: AnyNum, right: AnyNum) => scalarCall(Eq.isOp, [left, right]),
+  isNot: (left: AnyNum, right: AnyNum) =>
+    Bool.not(scalarCall<never, boolean>(Eq.isOp, [left, right])),
   between: (value: AnyNum, lo: AnyNum, hi: AnyNum) =>
     Bool.and(Ord.gte(value, lo), Ord.lte(value, hi)),
 }

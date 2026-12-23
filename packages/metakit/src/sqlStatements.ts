@@ -1533,7 +1533,6 @@ const writtenScreenOver = (
       return Node.Path({
         segments: [...prefix, ...path.segments],
         ast: path.ast,
-        ...(path.set === undefined ? {} : { set: path.set }),
         ...Node.placedForms(prefixForms, Node.formsAlong(path)),
       })
     })

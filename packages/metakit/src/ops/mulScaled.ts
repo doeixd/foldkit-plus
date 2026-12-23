@@ -9,9 +9,10 @@
  * product `a * b` must stay within ±(2^53−1), and so must the result: any
  * other value is refused (`unsafe-integer`, or `ill-typed` for a fraction).
  */
+import { coreOp } from './coreOp.js'
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
-import { call, type ExprInput, type NullIn } from './core.js'
+import { scalarCall, type ExprInput, type NullIn } from './core.js'
 import { notFinite } from './nonFinite.js'
 
 /** The most places a product moves: two scales of 12 digits down to none. */
@@ -68,7 +69,7 @@ const evaluate = (args: ReadonlyArray<unknown>): unknown => {
   return mulScaledUnits(a as number, b as number, shift)
 }
 
-export const mulScaledOp: Node.Op<'num.mulScaled'> = {
+export const mulScaledOp: Node.Op<'num.mulScaled'> = /* @__PURE__ */ coreOp({
   id: 'num.mulScaled',
   returns: 'number',
   nulls: 'strict',
@@ -76,7 +77,7 @@ export const mulScaledOp: Node.Op<'num.mulScaled'> = {
   evaluate,
   // No identity: the unit that leaves a product alone is `10^shift`, which one descriptor cannot name per call.
   properties: {},
-}
+})
 
 /**
  * The product of two integer counts of units, moved `shift` places down with
@@ -92,5 +93,5 @@ export const mulScaled = <E1, E2, L extends number | null, R extends number | nu
       `[metakit] Num.mulScaled: shift must be an integer from ${MIN_SHIFT} to ${MAX_SHIFT}, got ${options.shift}`,
     )
   }
-  return call(mulScaledOp, [left, right, options.shift])
+  return scalarCall(mulScaledOp, [left, right, options.shift])
 }

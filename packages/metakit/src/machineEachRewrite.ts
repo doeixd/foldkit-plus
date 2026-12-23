@@ -7,6 +7,7 @@ import { Option, type Schema } from 'effect'
 import { handedAsHeld } from './handedOver.js'
 import { childInputNodeOf, childInputOf, placedRead, stripKey } from './machineEachInput.js'
 import * as Node from './node.js'
+import { labelled } from './nodeWalks.js'
 
 /** How `input.input` is read: a slice, the struct placed there, and the child's input as its own reads say. */
 const NESTED_INPUT_FORMS: ReadonlyArray<Node.HeldRead> = ['storage', 'exact', 'storage']
@@ -33,15 +34,7 @@ export const stateToEach = (
   const visit = (node: Node.Node): Node.Node => {
     const known = memo.get(node)
     if (known !== undefined) return known
-    const rewritten = rewrite(node)
-    const moved =
-      node.label === undefined || rewritten.label === node.label
-        ? rewritten
-        : Object.freeze(
-            Object.assign(Object.create(Object.getPrototypeOf(rewritten)) as Node.Node, rewritten, {
-              label: node.label,
-            }),
-          )
+    const moved = labelled(rewrite(node), node.label)
     memo.set(node, moved)
     return moved
   }
@@ -56,7 +49,6 @@ export const stateToEach = (
                 segments: path.segments.slice(1),
                 ast: path.ast,
                 bound: binder,
-                ...(path.set === undefined ? {} : { set: path.set }),
                 // The element stands where `state` stood; its positions keep their forms.
                 ...(path.forms === undefined ? {} : { forms: path.forms.slice(1) }),
               })
@@ -65,7 +57,6 @@ export const stateToEach = (
                 ? Node.Path({
                     segments: ['input', ...path.segments],
                     ast: path.ast,
-                    ...(path.set === undefined ? {} : { set: path.set }),
                     // The outer input is the struct that holds the key beside the child's input.
                     ...Node.placedForms(NESTED_INPUT_FORMS, Node.formsAlong(path), 1),
                     ...(path.root === undefined

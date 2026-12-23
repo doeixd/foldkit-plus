@@ -5,8 +5,8 @@
  * one answers, refusing deterministically what neither can.
  */
 import { Schema } from 'effect'
-import { describe, expect, it } from 'vitest'
-import { wrap } from '@doeixd/metakit/build'
+import { describe, expect, it, vi } from 'vitest'
+import type { Node } from '@doeixd/metakit'
 import {
   Collation,
   Entity,
@@ -26,16 +26,22 @@ const Item = Entity.define(
   Schema.Struct({ id: Schema.String, text: Schema.String, rank: Schema.Number }),
 )
 
-/** A predicate whose node counts the reads of its `_tag`, to measure how often a walk visits it. */
+/** How often a walk of `foldkit-entity` asked of each node which kind it is. */
+const asked = vi.hoisted(() => new Map<unknown, number>())
+
+vi.mock('@doeixd/metakit', async importOriginal => {
+  const actual = await importOriginal<typeof import('@doeixd/metakit')>()
+  const $match = (node: Node.Node, cases: never): unknown => {
+    asked.set(node, (asked.get(node) ?? 0) + 1)
+    return actual.Node.$match(node, cases)
+  }
+  return { ...actual, Node: { ...actual.Node, $match } }
+})
+
+/** A predicate, and how often a walk has visited its node. */
 const counted = (): { readonly predicate: Predicate; readonly visits: () => number } => {
-  let reads = 0
-  const node = new Proxy(Expr.eq(Item.fields.id, 'a').node, {
-    get: (target, key, receiver) => {
-      if (key === '_tag') reads += 1
-      return Reflect.get(target, key, receiver)
-    },
-  })
-  return { predicate: wrap(node), visits: () => reads }
+  const predicate = Expr.eq(Item.fields.id, 'a')
+  return { predicate, visits: () => asked.get(predicate.node) ?? 0 }
 }
 
 /** `leaf` reached through `depth` levels of `eq(n, n)`: 2^depth paths, depth + 1 nodes. */

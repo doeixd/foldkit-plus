@@ -9,6 +9,7 @@ import { Option } from 'effect'
 import { isEffectOption } from '../effectValue.js'
 import { toLogicalValue, wellFormed } from '../logicalDomain.js'
 import { readOptionResult, resolveForeignEntry } from '../readerOptions.js'
+import { isAuthentic } from '../made.js'
 import * as Node from '../node.js'
 import { isHeldList } from '../pathStore.js'
 import { isPlainObject } from '../plain.js'
@@ -122,6 +123,7 @@ export const applyForeign = (
   args: ReadonlyArray<unknown>,
   implementations: Node.ForeignImplementations,
 ): unknown => {
+  if (!isAuthentic('op', op)) return Node.unmadeOp(op)
   // Refusals always propagate before implementation lookup and argument Schema checks, even for `nulls: 'own'`.
   const refused = args.find(Node.isRefusal)
   if (refused !== undefined) return refused

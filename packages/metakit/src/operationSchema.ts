@@ -211,7 +211,8 @@ const admitted = (
 }
 
 /**
- * Walk an operation's Schemas and throw on a definition it cannot carry: an
+ * Throw for an operation this copy of MetaKit did not make, which every reader
+ * refuses, then walk its Schemas and throw on a definition it cannot carry: an
  * argument or result Schema that decodes from another form or holds something
  * other than numbers, booleans, text, structs or tagged unions, and an
  * `identity` or `absorbing` claim whose value its Schemas do not admit. Returns
@@ -220,6 +221,8 @@ const admitted = (
  */
 export const validate = <O extends OperationTop>(op: O): O => {
   const { id, args, result, claims } = op.descriptor
+  const unmade = Node.unknownOp(op.descriptor)
+  if (unmade !== undefined) throw new Error(`[metakit] ${unmade.detail}`)
   args.forEach((argument, index) => {
     const label = `argument ${index + 1}`
     const ast = storedSchema(argument, id, label)

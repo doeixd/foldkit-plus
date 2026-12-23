@@ -3,7 +3,7 @@
  * MetaKit is a peer dependency; a term of a second copy is refused by name, never read as a value
  * or run, by the reader and by the builder that meets it.
  */
-import { Result, Schema } from 'effect'
+import { Effect, Result, Schema } from 'effect'
 import { expect, it, vi } from 'vitest'
 
 type Copy = typeof import('../src/index.js')
@@ -33,7 +33,8 @@ const state: typeof State.Type = {
   owner: { name: 'ada' },
 }
 const env = { state }
-const NAMED = /did not make.*second installed copy of @doeixd\/metakit/
+const NAMED =
+  /did not make.*another copy of @doeixd\/metakit made \(is it installed or loaded twice\?\)/
 
 it('refuses to evaluate a term, a fold or a path of another copy, which its own copy answers', async () => {
   const { a, b } = await twoCopies()
@@ -70,6 +71,51 @@ it('refuses to step a transition of another copy, at its guard and at its writes
   // Its guard replaced by one of the second copy's, the writes are still the first copy's.
   const guarded = b.Transition.step({ ...Bump, when: b.Expr.lit(true) }, state, { by: 3 })
   expect(Result.isFailure(guarded) && guarded.failure.why._tag).toBe('Evaluation')
+})
+
+it('refuses a guard and a written value of another copy that hold no operator', async () => {
+  const { a, b } = await twoCopies()
+  const Mine = b.Transition.make({
+    state: State,
+    input: Schema.Struct({}),
+    apply: ({ state: s }) => [b.Transition.set(s.count, 1)],
+  })
+  expect(Result.isSuccess(b.Transition.step(Mine, state, {}))).toBe(true)
+  const guarded = b.Transition.step({ ...Mine, when: a.Expr.lit(true) }, state, {})
+  const guard = Result.isFailure(guarded) ? guarded.failure.why : undefined
+  expect(guard?._tag === 'GuardRefused' && guard.refusal.detail).toMatch(NAMED)
+  const writes = Mine.writes.map(write => ({ ...write, value: a.Expr.lit(1) }))
+  const written = b.Transition.step({ ...Mine, writes }, state, {})
+  expect(JSON.stringify(written)).toMatch(NAMED)
+})
+
+it('refuses a guard and a written value that hold a node of this copy and are no term', async () => {
+  const { b } = await twoCopies()
+  const Mine = b.Transition.make({
+    state: State,
+    input: Schema.Struct({}),
+    apply: ({ state: s }) => [b.Transition.set(s.count, 1)],
+  })
+  const TERM = /an expression this copy of MetaKit did not make/
+  // A copy of a term has its node and its marks, and was not made.
+  const spelled = <T extends object>(term: T): T => ({ ...term })
+  const guarded = b.Transition.step({ ...Mine, when: spelled(b.Expr.lit(true)) }, state, {})
+  expect(JSON.stringify(guarded)).toMatch(TERM)
+  const writes = Mine.writes.map(write => ({ ...write, value: spelled(write.value) }))
+  expect(JSON.stringify(b.Transition.step({ ...Mine, writes }, state, {}))).toMatch(TERM)
+})
+
+it('writes no artifact of a term of another copy', async () => {
+  const a = await load()
+  const { encodeExpr } = await import('../src/artifact.js')
+  const mine = await import('../src/index.js')
+  const theirs = (await twoCopies()).b
+  expect(await Effect.runPromise(encodeExpr(mine.Expr.lit(1)))).toMatchObject({
+    nodes: [{ _tag: 'Lit', value: 1 }],
+  })
+  expect(a.Expr).toBe(mine.Expr)
+  for (const term of [theirs.Expr.lit(1), theirs.Num.add(1, theirs.Expr.lit(1))])
+    await expect(Effect.runPromise(encodeExpr(term))).rejects.toThrow(NAMED)
 })
 
 it('refuses to build on a path or a term of another copy', async () => {

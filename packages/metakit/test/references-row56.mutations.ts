@@ -5,7 +5,7 @@ export default [
     name: 'a list of operation pairs takes an operation listed twice',
     edits: [
       {
-        file: '../src/nodeOps.ts',
+        file: '../src/foreignNames.ts',
         find: '    if (reflectApply(mapHas, entries, [name])) {\n      throw new Error(`[metakit] ${table}:',
         replace:
           '    if (false && reflectApply(mapHas, entries, [name])) {\n      throw new Error(`[metakit] ${table}:',
@@ -17,7 +17,7 @@ export default [
     name: 'a list of operation pairs names each by id alone',
     edits: [
       {
-        file: '../src/nodeOps.ts',
+        file: '../src/foreignNames.ts',
         find: '    const name = foreignName(pair[0].descriptor)\n',
         replace: '    const name = pair[0].descriptor.id\n',
       },

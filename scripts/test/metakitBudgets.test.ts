@@ -1432,12 +1432,35 @@ const loadedChecking = [
  */
 const madeTerms = ['made', 'term']
 
+/** 2026-12-22, row 305: what a page needs to make a node, since only a constructor does, of parts this copy made. */
+const madeNodes = [
+  // Asks what kind each part of a node is, reads it once and holds a copy that cannot change.
+  'nodeParts',
+  // Names a custom operation (`id@version`) in a key and a refusal; cut out of `nodeOps`.
+  'foreignNames',
+  // The record of what a keyed field of `rec.make` stores: the key of a term says it; cut out of `writeHolds`.
+  'fieldHold',
+  // The record of the folds MetaKit made, which the constructor of a node over rows asks; cut out of `nodeTree`.
+  'foldMade',
+  // The one walk that checks a literal and copies it into the node; cut out of `ops/core`.
+  'literalValue',
+]
+
+const madeOperators = [
+  ...madeNodes,
+  // Freezes and records a core operator where it is defined, for the constructor of a call to ask.
+  'ops/coreOp',
+]
+
 /** What evaluation asks of a value that enters a term, beside the walk each use lists. */
 const entering = [
   // 2026-12-21, 12201f0b7: how an Option is opened, `heldIn` cut out of `heldRead`; `nodeText` asks it too.
   'openedOption',
   // 2026-12-21, 7a438e390: what a path with no Schema, an opaque body or an implementation gives is checked, and written in one form.
   'logicalDomain',
+  // 2026-12-23, row 305, both cut out of `nodeTree`: the element a fold's binder names, and the nodes a node holds.
+  'foldScope',
+  'nodeWalks',
 ]
 
 const uses: Record<string, Use> = {
@@ -1448,6 +1471,19 @@ console.log(Path.of().segments)`,
     // 2026-12-21, #887: a node's key tests the one `Absent` (`absent`), which it spelled inline.
     modules: [
       ...madeTerms,
+      // Takes the segments and the Schema's AST of a path: what kind each is, read once, held as a copy.
+      'nodeParts',
+      // Names a custom operation (`id@version`) in a key and a refusal; cut out of `nodeOps`.
+      'foreignNames',
+      // Tells an `Option` and a Schema's AST that Effect made from data that spells its key; a path is made of both.
+      'effectValue',
+      // Says whether that `Option` is a `Some` or a `None`, for every reader; `plainOption` holds its answers.
+      'loweredOption',
+      'plainOption',
+      // The key of a term says what a keyed field of `rec.make` stores.
+      'fieldHold',
+      // The record of folds: `nodeTree` asks it, and this page holds that module's constructors.
+      'foldMade',
       // 2026-12-21, ffac1de89: `made` keeps its record by the functions captured at load.
       'platform',
       'absent',
@@ -1474,6 +1510,9 @@ console.log(Expr.lit(1))`,
     // literal refuses two keys that are one key in a store (`ops/core`). Work the page must do.
     modules: [
       ...madeTerms,
+      ...madeNodes,
+      // Tells `literalValue` a value it may copy from an instance it holds as it is.
+      'stateCopyMarks',
       // 2026-12-21, ffac1de89: `made` keeps its record by the functions captured at load.
       'platform',
       'absent',
@@ -1497,6 +1536,7 @@ import * as Ord from '@doeixd/metakit/ord'
 console.log(Expr.eval(Ord.gte(Expr.lit(3), 2), {}))`,
     modules: [
       ...madeTerms,
+      ...madeOperators,
       ...entering,
       // 2026-12-21, 7a438e390, and 2026-12-22, 07943631f: a value is a keyed list only if this copy made it, and `HeldListId` was cut out of `nodeOps`.
       'loweredTable',
@@ -1561,6 +1601,7 @@ const Add = Transition.make({
 console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     modules: [
       ...madeTerms,
+      ...madeOperators,
       ...entering,
       ...wholeChecking,
       // 2026-12-20: `absence` reads a write's absence form (`e65b66f06`).
@@ -1654,6 +1695,7 @@ const Increment = Transition.make({
 console.log(Transition.step(Increment, { count: 0 }, {}))`,
     modules: [
       ...madeTerms,
+      ...madeOperators,
       ...entering,
       ...wholeChecking,
       // 2026-12-20: `absence` reads a write's absence form (`e65b66f06`).
@@ -1752,6 +1794,7 @@ const AddItem = Transition.make({
 console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, { id: 'a', sku: 'x', qty: 1 }))`,
     modules: [
       ...madeTerms,
+      ...madeOperators,
       ...entering,
       ...wholeChecking,
       // 2026-12-20: `absence` reads a write's absence form (`e65b66f06`).
@@ -1848,6 +1891,8 @@ console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, 
 console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
     modules: [
       ...madeTerms,
+      // As in `madeNodes`; this page makes no node.
+      'foreignNames',
       ...entering,
       // 2026-12-21, 7a438e390, and 2026-12-22, 07943631f: a value is a keyed list only if this copy made it, and `HeldListId` was cut out of `nodeOps`.
       'loweredTable',
@@ -1923,6 +1968,7 @@ import { step } from '@doeixd/metakit/transition'
 console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     modules: [
       ...madeTerms,
+      ...madeOperators,
       ...entering,
       ...stepping,
       'absent',
@@ -2003,6 +2049,7 @@ import { step } from '@doeixd/metakit/transition'
 console.log(step(Increment, { count: 0 }, {}))`,
     modules: [
       ...madeTerms,
+      ...madeOperators,
       ...entering,
       ...stepping,
       'absent',
@@ -2246,6 +2293,7 @@ const counter = Machine.make({ state: State, transitions: { Add, Sub, Reset } })
 console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
     modules: [
       ...madeTerms,
+      ...madeOperators,
       ...entering,
       // 2026-12-22, 9ebe60477: a lifted opaque body is handed a copy (`handedOver`), a value with a class of its own built again (`rebuiltAround`); `node` holds the `Opaque` that sees to it.
       'handedOver',
@@ -2362,6 +2410,7 @@ const SetQty = Transition.make({
 console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 1 }]) }, { id: 'a', qty: 2 }))`,
     modules: [
       ...madeTerms,
+      ...madeOperators,
       ...entering,
       // 2026-12-21, 149b2425e: how a fold puts a field on a row, cut out of `ops/folds`.
       'putField',
@@ -2509,6 +2558,7 @@ const rule = Expr.in({ person: Person }, ({ person }) =>
 console.log(Expr.judge(rule, { person: { role: 'guest' } }))`,
     modules: [
       ...madeTerms,
+      ...madeOperators,
       ...entering,
       // 2026-12-21, 7a438e390, and 2026-12-22, 07943631f: a value is a keyed list only if this copy made it, and `HeldListId` was cut out of `nodeOps`.
       'loweredTable',
@@ -2598,6 +2648,9 @@ const double = Operation.define({ id: 'app.double', args: [Schema.Int], returns:
 console.log(double(Expr.lit(2)))`,
     modules: [
       ...madeTerms,
+      ...madeNodes,
+      // As on `literal`.
+      'stateCopyMarks',
       // 2026-12-21, ffac1de89: `made` keeps its record by the functions captured at load.
       'platform',
       // 2026-12-21, #887: as `path` (`absent`).

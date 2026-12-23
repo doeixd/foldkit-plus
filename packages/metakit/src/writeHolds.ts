@@ -18,8 +18,9 @@ import {
   type AbsentWrite,
   type OptionBeside,
 } from './absenceWrite.js'
+import { type FieldHoldMeta, heldField } from './fieldHold.js'
+import { literalValue } from './literalValue.js'
 import * as Node from './node.js'
-import { FieldHoldKey } from './nodeKey.js'
 import { isTable, readerOf } from './loweredTable.js'
 import { type HeldList, isHeldList, readable, readAt } from './pathStore.js'
 import {
@@ -32,9 +33,10 @@ import {
 } from './placeBefore.js'
 import { hasOwn, isArray, ownKeys, setItems } from './platform.js'
 import type { VariantTag } from './transitionShape.js'
-import { isPlainRecord, type FieldHoldMeta, type WriteHolds } from './writeHoldRun.js'
+import { isPlainRecord, type WriteHolds } from './writeHoldRun.js'
 
-export type { FieldHoldMeta, WriteHolds } from './writeHoldRun.js'
+export type { FieldHoldMeta } from './fieldHold.js'
+export type { WriteHolds } from './writeHoldRun.js'
 
 /**
  * Recursive Schema-driven plan for rebuilding held runtime values (`Option`,
@@ -724,30 +726,29 @@ const makeFieldHoldMeta = (plan: HoldPlan): FieldHoldMeta => {
   return {
     hold: value => applyHoldPlan(value, plan, NothingStood),
     plan,
-    descriptor: describeHoldPlan(plan),
+    // cast: a frozen copy of the descriptor
+    descriptor: literalValue(describeHoldPlan(plan)) as HoldPlanDescriptor,
     ...(keyed === undefined ? {} : keyed),
   }
 }
 
-/** Attach `plan`'s hold metadata onto a `rec.make` field spec tuple, choosing the minimal tuple shape. */
+/** A `rec.make` field spec tuple with `plan`'s hold, in the minimal shape. */
 export const attachFieldHold = (
   name: string,
   option: boolean,
   omitNull: boolean,
   plan: Option.Option<HoldPlan>,
-): (readonly [string, boolean] | readonly [string, boolean, boolean]) & {
-  readonly [FieldHoldKey]?: FieldHoldMeta
-} => {
+): readonly [string, boolean] | readonly [string, boolean, boolean] => {
   if (Option.isNone(plan) || isPlainOptionPlan(plan.value)) {
     return omitNull ? [name, option, true] : [name, option]
   }
   const meta = makeFieldHoldMeta(plan.value)
-  const entry =
+  return heldField(
     !omitNull && meta.field !== undefined
       ? ([name, option] as const)
-      : ([name, option, omitNull] as const)
-  Object.defineProperty(entry, FieldHoldKey, { value: meta })
-  return entry
+      : ([name, option, omitNull] as const),
+    meta,
+  )
 }
 
 /** What `plan` holds that its descriptor does not (a structured keyed list's codec, a union's `beside` tests), in order. */

@@ -190,44 +190,20 @@ describe('W2 review finding 2: rewrite evidence cannot outlive what it proved', 
       TypeError,
     )
 
-    // Defence in depth: a descriptor whose claims object was built outside Operation.define
-    // and mutated after checkOperation still cannot reuse stale evidence.
-    const mutableIdentity: { value: number; side: Node.ClaimSide } = { value: 0, side: 'both' }
-    const mutableDescriptor: Node.ForeignOp & {
-      readonly args: ReadonlyArray<Schema.Top>
-      readonly result: Schema.Top
-    } = {
-      ...add.descriptor,
-      claims: { identity: mutableIdentity },
-    }
-    const customOp: Operation.Top = { ...add, descriptor: mutableDescriptor }
+    // A copy of the descriptor, whose claims could change after a check, is refused by the check, and no term is made of it.
+    const copied: Operation.Top = { ...add, descriptor: { ...add.descriptor } }
     const table = Operation.implementations(
       'honest',
       Operation.implement(add, (a, b) => Math.min(100, a + b)),
     )
-    const report = Conformance.checkOperation(customOp, table)
-    expect(report.ok, report.failures.join('\n')).toBe(true)
-    const verified = Expr.RewritePolicy.verified(report.evidence)
-
-    const callWith0 = Expr.fromNode<typeof Row.Type, number>(
-      Node.Call({ op: mutableDescriptor, args: [$.x.node, Node.Lit({ value: 0 })] }),
+    expect(() => Conformance.checkOperation(copied, table)).toThrow(
+      'the operator "w2r3.add@1" this copy of MetaKit did not make',
     )
-    expect(
-      Node.$is('Path')(
-        Expr.residualize(callWith0, {}, { foreign: table, rewritePolicy: verified }).node,
+    expect(() =>
+      Expr.fromNode<typeof Row.Type, number>(
+        Node.Call({ op: copied.descriptor, args: [$.x.node, Node.Lit({ value: 0 })] }),
       ),
-    ).toBe(true)
-
-    // Mutate claims.identity.value from 0 to 1 after checking
-    mutableIdentity.value = 1
-
-    const callWith1 = Expr.fromNode<typeof Row.Type, number>(
-      Node.Call({ op: mutableDescriptor, args: [$.x.node, Node.Lit({ value: 1 })] }),
-    )
-    const residual = Expr.residualize(callWith1, {}, { foreign: table, rewritePolicy: verified })
-    expect(Node.$is('Call')(residual.node)).toBe(true)
-    expect(Expr.evaluate(residual, { x: 3 }, { foreign: table })).toBe(4)
-    expect(Expr.evaluate(callWith1, { x: 3 }, { foreign: table })).toBe(4)
+    ).toThrow('the operator "w2r3.add@1" this copy of MetaKit did not make')
   })
 
   it('(c) rejects hand-written structural evidence at compile time and run time', () => {

@@ -3,6 +3,7 @@
  * as ops, apart from `num.ts` so that `divRem.ts` can scale by `num.mul`
  * while `num.ts` re-exports `divRem.ts`.
  */
+import { coreOp } from './coreOp.js'
 import * as Node from '../node.js'
 import { notFinite } from './nonFinite.js'
 
@@ -35,7 +36,7 @@ const arithmetic =
     return result === 0 ? 0 : result
   }
 
-export const addOp: Node.Op<'num.add'> = {
+export const addOp: Node.Op<'num.add'> = /* @__PURE__ */ coreOp({
   id: 'num.add',
   returns: 'number',
   nulls: 'strict',
@@ -49,9 +50,9 @@ export const addOp: Node.Op<'num.add'> = {
     invertible: { inverse: 'num.sub', over: 'integers' },
     monotone: ['up', 'up'],
   },
-}
+})
 
-export const subOp: Node.Op<'num.sub'> = {
+export const subOp: Node.Op<'num.sub'> = /* @__PURE__ */ coreOp({
   id: 'num.sub',
   returns: 'number',
   nulls: 'strict',
@@ -59,9 +60,9 @@ export const subOp: Node.Op<'num.sub'> = {
   evaluate: /* @__PURE__ */ arithmetic('num.sub', (a, b) => a - b),
   // No `x - x -> 0`: over a null `x` it is null.
   properties: { identity: { value: 0, side: 'right' }, monotone: ['up', 'down'] },
-}
+})
 
-export const mulOp: Node.Op<'num.mul'> = {
+export const mulOp: Node.Op<'num.mul'> = /* @__PURE__ */ coreOp({
   id: 'num.mul',
   returns: 'number',
   nulls: 'strict',
@@ -69,13 +70,13 @@ export const mulOp: Node.Op<'num.mul'> = {
   evaluate: /* @__PURE__ */ arithmetic('num.mul', (a, b) => a * b),
   // No `x * 0 -> 0`: over a null `x` it is null.
   properties: { identity: { value: 1, side: 'both' } },
-}
+})
 
-export const negOp: Node.Op<'num.neg'> = {
+export const negOp: Node.Op<'num.neg'> = /* @__PURE__ */ coreOp({
   id: 'num.neg',
   returns: 'number',
   nulls: 'strict',
   refuses: /* @__PURE__ */ notFinite('num.neg'),
   evaluate: /* @__PURE__ */ arithmetic('num.neg', a => -a),
   properties: { involution: true, monotone: ['down'] },
-}
+})

@@ -187,14 +187,12 @@ export const makeSnapshotExpr = (
           const segments = readStringArray(raw.segments, 'Path.segments')
           const ast = readOption<SchemaAST.AST>(raw.ast)
           const bound = raw.bound
-          const set = raw.set
           const root = raw.root
           const forms = raw.forms
           return Node.Path({
             segments,
             ast,
             ...(bound !== undefined ? { bound: bound as Node.Binder } : {}),
-            ...(set !== undefined ? { set: set as Node.PathNode['set'] } : {}),
             ...(root !== undefined ? { root: root as Node.PathNode['root'] } : {}),
             ...(forms !== undefined
               ? {

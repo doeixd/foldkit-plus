@@ -491,7 +491,7 @@ describe('H5 + H6 + M4: Match narrowing coupled claims, raw forms, and PathNode.
     expect(bErr).toMatchObject({ _tag: 'ArtifactClaimError', fact: 'read', at: 'msg._tag' })
   })
 
-  it('M4: preserves PathNode.set on Sets.of inside Match case when sibling variant has plain Array', async () => {
+  it('M4: reads a Sets.of as its list inside Match case when sibling variant has plain Array', async () => {
     const U = Schema.Union([
       Schema.TaggedStruct('A', { tags: Sets.of(Schema.String) }),
       Schema.TaggedStruct('B', { tags: Schema.Array(Schema.String) }),
@@ -511,7 +511,9 @@ describe('H5 + H6 + M4: Match narrowing coupled claims, raw forms, and PathNode.
       expect(Node.$is('Call')(armA)).toBe(true)
       if (Node.$is('Call')(armA)) {
         const pathA = armA.args[0]!
-        expect(Node.$is('Path')(pathA) && pathA.set !== undefined).toBe(true)
+        expect(
+          Node.$is('Path')(pathA) && Option.exists(pathA.ast, ({ _tag }) => _tag === 'Arrays'),
+        ).toBe(true)
       }
     }
   })

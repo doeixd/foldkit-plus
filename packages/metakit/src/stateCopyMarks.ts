@@ -31,14 +31,17 @@ export const made = marks() // state: grows as copies are made; a value is added
 export const ours = marks() // state: grows as copies are made; each dies with its value
 
 /** The views a reader hands a caller's function (`callerView.ts`): each reads what it stands for, and holds copies of its own of every part that can change. */
-export const views = marks() // state: grows as views are made; each dies with its call
+export const views = /* @__PURE__ */ marks() // state: grows as views are made; each dies with its call
 
 /**
  * How a class instance a copy built is built again, from `part` of each of its
  * fields: by the class its place declares, which nothing the instance holds
  * could name. Undefined where that class does not build one.
  */
-export const rebuilds = facts<object, (part: (held: unknown) => unknown) => unknown>() // state: one for each class instance a copy made; it dies with the instance
+export const rebuilds = /* @__PURE__ */ facts<
+  object,
+  (part: (held: unknown) => unknown) => unknown
+>() // state: one for each class instance a copy made; it dies with the instance
 
 /** Records that `instance` is built again by `build` of its fields, `keys`; so is each instance that gives. */
 export const rebuiltBy = (

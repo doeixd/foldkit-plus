@@ -20,38 +20,18 @@ export default [
   },
   {
     name: 'a fold of its own is recorded as a kernel fold',
-    ...skip(
-      '../src/nodeTree.ts',
-      'record(fold, Option.some(owner))',
-      'record(fold, Option.none())',
-    ),
+    ...skip('../src/foldMade.ts', 'F => record(fold, owner)', 'F => record(fold)'),
   },
   {
     name: 'no fold has an owner',
     ...skip(
-      '../src/nodeTree.ts',
-      '    ? (fold as Fold & { readonly [BuiltKey]: Option.Option<string> })[BuiltKey]',
-      '    ? Option.none()',
+      '../src/foldMade.ts',
+      'Option.fromUndefinedOr(owners.get(fold))',
+      'Option.none<string>()',
     ),
   },
   {
     name: 'a recorded fold is recorded again',
-    ...skip(
-      '../src/nodeTree.ts',
-      'Object.defineProperty(fold, BuiltKey, { value: owner })',
-      'Object.defineProperty(fold, BuiltKey, { value: owner, configurable: true })',
-    ),
-  },
-  {
-    name: 'a fold inheriting from a recorded fold is recorded',
-    ...skip('../src/nodeTree.ts', 'Object.hasOwn(fold, BuiltKey)', 'BuiltKey in fold'),
-  },
-  {
-    name: 'a spread of a recorded fold carries the record',
-    ...skip(
-      '../src/nodeTree.ts',
-      'Object.defineProperty(fold, BuiltKey, { value: owner })',
-      'Object.defineProperty(fold, BuiltKey, { value: owner, enumerable: true })',
-    ),
+    ...skip('../src/foldMade.ts', 'if (madeAs(fold) !== undefined)', 'if (false)'),
   },
 ]

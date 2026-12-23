@@ -38,10 +38,10 @@
  * - Whether a snapshot call (`reading()`, `copying()`) present in a public
  *   function is actually threaded into every walk inside that function.
  */
-import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import ts from 'typescript-6'
 import { describe, expect, test } from 'vitest'
+import { trackedFiles } from './support/trackedFiles.js'
 
 const packageDir = new URL('../', import.meta.url)
 const srcDir = new URL('src/', packageDir)
@@ -104,6 +104,8 @@ const PURE_GUARDS: ReadonlySet<string> = new Set([
   'isPlainObject',
   'isExplicitOption',
   'isHeldList',
+  // Asks only which marks a value carries, to refuse one that claims to be a term.
+  'refuseClaim',
 ])
 const SHARED_SNAPSHOT_RE =
   /\b(reading|copying)\(\)|\b(copyRead|copyState|copyValue|copyInput|copySupplied)\b/
@@ -1202,19 +1204,12 @@ const maxCallerWalks = (
   return visit(fn.body, false) + (mutableWalked ? 1 : 0)
 }
 
-/** Tracked TypeScript files under `src`: untracked work in flight is not the census's to judge. */
-const trackedSrcFiles = (): ReadonlyArray<string> =>
-  execFileSync('git', ['ls-files', 'src'], { cwd: packageDir, encoding: 'utf8' })
-    .split(/\r?\n/)
-    .map(file => file.replace(/^src\//, ''))
-    .filter(file => file.endsWith('.ts') && !file.endsWith('.d.ts'))
-
 const scan = (): {
   readonly rawOptions: ReadonlyArray<string>
   readonly doubleOptions: ReadonlyArray<string>
   readonly doubleWalks: ReadonlyArray<string>
 } => {
-  const files = trackedSrcFiles()
+  const files = trackedFiles('src')
   const infos = new Map<string, ModuleInfo>()
   for (const file of files) infos.set(file, infoOf(file, readSource(file)))
   const publics = publicNamesOf(infos, read('package.json'))

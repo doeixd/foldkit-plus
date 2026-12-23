@@ -110,14 +110,14 @@ export default [
   mutation(
     'H5: litKey ignores FieldHoldDescriptor on rec.make field spec',
     'nodeKey.ts',
-    `    const desc = readFieldHoldDescriptor(value)
+    `    const desc = readFieldHold(value)?.descriptor
     return desc === undefined ? body : \`\${body}#hold:\${litKey(desc)}\``,
     `    return body`,
   ),
   mutation(
     'H5: copyLiteral drops FieldHoldDescriptor on wire encode/fingerprint',
     'artifactWire.ts',
-    `      const desc = readFieldHoldDescriptor(value)
+    `      const desc = readFieldHold(value)?.descriptor
       const items = yield* Effect.forEach(value, item => copyLiteral(item, depth + 1, budget))
       if (desc === undefined) return items`,
     `      const desc = undefined

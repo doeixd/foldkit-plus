@@ -159,16 +159,21 @@ export default [
     'if (text.trim().length === 0) {',
     'if (false && text.trim().length === 0) {',
   ),
-  edit(
-    'nodePaths rewriteReads drops labels when lifting',
-    '../src/nodePaths.ts',
-    'current.label === undefined || rewritten.label === current.label',
-    'true',
-  ),
+  {
+    name: 'nodePaths rewriteReads drops labels when lifting',
+    edits: [
+      {
+        file: '../src/nodePaths.ts',
+        find: 'labelled(rewritten, current.label)',
+        replace: 'rewritten',
+      },
+    ],
+    tests: ['packages/metakit/test/node-fixed.test.ts'],
+  },
   edit(
     'machineEach stateToEach drops labels when lifting over rows',
     '../src/machineEachRewrite.ts',
-    'node.label === undefined || rewritten.label === node.label',
-    'true',
+    'labelled(rewrite(node), node.label)',
+    'rewrite(node)',
   ),
 ]

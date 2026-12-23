@@ -9,7 +9,9 @@
  */
 import { Option } from 'effect'
 import { toLogicalValue, wellFormed } from '../logicalDomain.js'
+import { isAuthentic } from '../made.js'
 import * as Node from '../node.js'
+import { askNode } from '../nodeTree.js'
 import { readHeld, readValue } from '../nodeText.js'
 import { formAt, heldAt } from '../heldRead.js'
 import { type HeldList, isHeldList, rowAtSegment } from '../pathStore.js'
@@ -325,9 +327,10 @@ export const applyCallOp = (
   args: ReadonlyArray<Node.Node>,
 ): unknown => {
   const withNodes = (op as CallAwareOp).evaluateCall
-  return withNodes !== undefined
+  if (withNodes === undefined) return Node.apply(op, values)
+  return isAuthentic('op', op)
     ? Node.applying(op, values, checked => withNodes(checked, args))
-    : Node.apply(op, values)
+    : Node.unmadeOp(op)
 }
 
 export { EVALUATION_VERSION } from '../evaluationVersion.js'
@@ -358,7 +361,12 @@ export const evalNode = (
   foreign: Node.ForeignImplementations = EMPTY_FOREIGN,
   reads: Copying = reading(),
   opaque?: OpaqueRunner,
-): unknown => evalRead(node, env, snapshotForeign(foreign), reads, opaque)
+): unknown => {
+  const asked = askNode(node)
+  return Node.isRefusal(asked)
+    ? asked
+    : evalRead(asked, env, snapshotForeign(foreign), reads, opaque)
+}
 
 /**
  * The evaluation a step runs by (`stepWith`), with `foreign`: `evalNode` at
@@ -369,7 +377,10 @@ export const evaluateWith = (
   foreign: Node.ForeignImplementations = EMPTY_FOREIGN,
 ): Node.Evaluate => {
   const own = snapshotForeign(foreign)
-  return (node, env, takes) => evalAs(takes, node, env, own, reading())
+  return (node, env, takes) => {
+    const asked = askNode(node)
+    return Node.isRefusal(asked) ? asked : evalAs(takes, asked, env, own, reading())
+  }
 }
 
 const evalAs = (
@@ -449,8 +460,6 @@ const evalRows = (
   opaque: OpaqueRunner | undefined,
   each: Node.Evaluate,
 ): unknown => {
-  const unknown = Node.unknownFold(rows)
-  if (Option.isSome(unknown)) return unknown.value
   const source = Node.rowsSource(rows.over)
   const result = rows.fold.evaluate(
     rows,

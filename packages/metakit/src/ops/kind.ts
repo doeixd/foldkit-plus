@@ -53,22 +53,6 @@ const holdsNoNulText = (ast: SchemaAST.AST, seen: Set<SchemaAST.AST> = new Set()
   }
 }
 
-/** The terms directly inside `node`, in a fixed order: a fold's source, then its body. */
-const partsOf = (node: Node.Node): ReadonlyArray<Node.Node> =>
-  Node.$match(node, {
-    Lit: () => [],
-    Path: () => [],
-    Opaque: () => [],
-    Call: ({ args }) => args,
-    If: ({ cond, then, otherwise }) => [cond, then, otherwise],
-    Match: ({ on, cases, otherwise }) => [
-      on,
-      ...cases.map(([, arm]) => arm),
-      ...Option.toArray(otherwise),
-    ],
-    Rows: rows => [Node.rowsSource(rows.over), ...Node.rowsBody(rows)],
-  })
-
 /**
  * Whether two terms of one `Node.key` read every place through the same
  * forms. The key names the place a path reads, not how it reads it, so a
@@ -83,7 +67,7 @@ export const readsAlike = (left: Node.Node, right: Node.Node): boolean => {
       ? a === b
       : a.length === b.length && a.every((form, at) => form === b[at])
   }
-  const [inLeft, inRight] = [partsOf(left), partsOf(right)]
+  const [inLeft, inRight] = [Node.partsOf(left), Node.partsOf(right)]
   return (
     inLeft.length === inRight.length && inLeft.every((part, at) => readsAlike(part, inRight[at]!))
   )
@@ -300,8 +284,8 @@ export const casesCoverRead = (cases: Node.Match['cases'], read: Node.PathNode):
  * where no other element settles them (`ops/folds.ts`); every other fold
  * refuses for an answer it needs or a total past a range. Only the kernel's
  * own `any` and `every`: a fold with a reading of its own under that name
- * (`Node.ownerOf`, `Machine.each`'s guard refuses a repeated key) or one the
- * kernel did not build (`Node.unknownFold`) may refuse for its own reasons.
+ * (`Node.ownerOf`, `Machine.each`'s guard refuses a repeated key) may refuse
+ * for its own reasons.
  */
 export const foldCannotRefuse = (
   rows: Node.Rows,
@@ -310,13 +294,12 @@ export const foldCannotRefuse = (
 ): boolean =>
   (rows.fold.id === 'any' || rows.fold.id === 'every') &&
   Option.isNone(Node.ownerOf(rows.fold)) &&
-  Option.isNone(Node.unknownFold(rows)) &&
   sourceHolds &&
   testCannotRefuse
 
 /** Whether a partial `count` / `countDistinct` fold's body cannot refuse on unheld rows conforming to the Schema. */
 export const partialFoldCannotRefuse = (rows: Node.Rows): boolean => {
-  if (Option.isSome(Node.ownerOf(rows.fold)) || Option.isSome(Node.unknownFold(rows))) return false
+  if (Option.isSome(Node.ownerOf(rows.fold))) return false
   if (Option.isSome(rows.where) && !cannotRefuse(rows.where.value)) return false
   if (rows.fold.id === 'count') return true
   return (

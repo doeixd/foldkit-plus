@@ -11,7 +11,7 @@
  */
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
-import { call, toNode, wrap, type ExprInput, type NullIn } from './core.js'
+import { scalarCall, scalarNode, wrap, type ExprInput, type NullIn } from './core.js'
 import { addOp, mulOp, negOp, subOp } from './arith.js'
 import * as Ord from './ord.js'
 
@@ -35,21 +35,21 @@ export {
 export const add = <E1, E2, L extends number | null, R extends number | null>(
   left: ExprInput<E1, L>,
   right: ExprInput<E2, R>,
-): Expr<E1 & E2, number | NullIn<L> | NullIn<R>> => call(addOp, [left, right])
+): Expr<E1 & E2, number | NullIn<L> | NullIn<R>> => scalarCall(addOp, [left, right])
 
 export const sub = <E1, E2, L extends number | null, R extends number | null>(
   left: ExprInput<E1, L>,
   right: ExprInput<E2, R>,
-): Expr<E1 & E2, number | NullIn<L> | NullIn<R>> => call(subOp, [left, right])
+): Expr<E1 & E2, number | NullIn<L> | NullIn<R>> => scalarCall(subOp, [left, right])
 
 export const mul = <E1, E2, L extends number | null, R extends number | null>(
   left: ExprInput<E1, L>,
   right: ExprInput<E2, R>,
-): Expr<E1 & E2, number | NullIn<L> | NullIn<R>> => call(mulOp, [left, right])
+): Expr<E1 & E2, number | NullIn<L> | NullIn<R>> => scalarCall(mulOp, [left, right])
 
 export const neg = <E, X extends number | null>(
   value: ExprInput<E, X>,
-): Expr<E, number | NullIn<X>> => call(negOp, [value])
+): Expr<E, number | NullIn<X>> => scalarCall(negOp, [value])
 
 /** Derived helper: `if (a <= b) then a else b`; null when either is null. */
 export const min = <E1, E2, L extends number | null, R extends number | null>(
@@ -59,8 +59,8 @@ export const min = <E1, E2, L extends number | null, R extends number | null>(
   wrap(
     Node.If({
       cond: Ord.lte(left, right).node,
-      then: toNode(left),
-      otherwise: toNode(right),
+      then: scalarNode(left),
+      otherwise: scalarNode(right),
     }),
   )
 
@@ -72,8 +72,8 @@ export const max = <E1, E2, L extends number | null, R extends number | null>(
   wrap(
     Node.If({
       cond: Ord.gte(left, right).node,
-      then: toNode(left),
-      otherwise: toNode(right),
+      then: scalarNode(left),
+      otherwise: scalarNode(right),
     }),
   )
 

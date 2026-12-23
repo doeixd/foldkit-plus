@@ -39,6 +39,9 @@ import * as Pipeline from '../src/passes/pipeline.js'
 import { copying } from '../src/stateCopy.js'
 import { portableCheck } from '../src/valueCheck.js'
 
+/** What making a term of plain data that cannot be read once throws. */
+const NOT_COPIED = 'must be data that can be read once and copied'
+
 const folder = join(import.meta.dirname, `.soundness-compile-review-${process.pid}`)
 mkdirSync(folder, { recursive: true })
 afterAll(() => rmSync(folder, { recursive: true, force: true }))
@@ -959,24 +962,15 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
   })
 
   describe('M3: sparse arrays and non-JSON literal errors in loadableWrite & Compile.source', () => {
-    it('prints sparse arrays preserving length and hole positions', async () => {
+    it('prints sparse arrays preserving length and hole positions', () => {
       expect(literal(new Array(1))).toBe('[,]')
       expect(literal(new Array(2))).toBe('[,,]')
       expect(literal([1, ,])).toBe('[1,,]')
       expect(literal([, 1])).toBe('[,1]')
       expect(literal([1, , 2])).toBe('[1,,2]')
 
-      const sparseExpr = Expr.fromNode<unknown, ReadonlyArray<unknown>>(
-        Node.Lit({ value: new Array(2) }),
-      )
-      const compiled = Compile.expr(sparseExpr)
-      const { fn: lowered } = await printed(compiled)
-      const inRes = compiled({})
-      const prRes = lowered({})
-      expect(inRes.ok && inRes.value?.length).toBe(2)
-      expect(prRes.ok && prRes.value?.length).toBe(2)
-      expect(prRes.ok && Object.hasOwn(prRes.value!, 0)).toBe(false)
-      expect(prRes.ok && Object.hasOwn(prRes.value!, 1)).toBe(false)
+      // No term holds one: a hole is no value a reader could give.
+      expect(() => Expr.fromNode(Node.Lit({ value: new Array(2) }))).toThrow(NOT_COPIED)
     })
 
     it('throws LowerUnsupportedError at lowering ingress and printModulePass on non-JSON literals', () => {
@@ -1698,8 +1692,7 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
       cyclicArr.push(cyclicArr)
 
       for (const bad of [cyclicObj, cyclicArr]) {
-        const expr = Expr.fromNode<unknown, unknown>(Node.Lit({ value: bad }))
-        expect(() => Compile.expr(expr)).toThrow(LowerUnsupportedError)
+        expect(() => Expr.fromNode(Node.Lit({ value: bad }))).toThrow('must not contain itself')
         expect(() => literal(bad)).toThrow(UnprintableLiteralError)
       }
 
@@ -1727,10 +1720,11 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
         },
       })
 
-      for (const bad of [accObj, accArr, accOpt]) {
-        const expr = Expr.fromNode<unknown, unknown>(Node.Lit({ value: bad }))
-        expect(() => Compile.expr(expr)).toThrow(LowerUnsupportedError)
-      }
+      for (const bad of [accObj, accArr])
+        expect(() => Expr.fromNode(Node.Lit({ value: bad }))).toThrow(NOT_COPIED)
+      expect(() => Compile.expr(Expr.fromNode(Node.Lit({ value: accOpt })))).toThrow(
+        LowerUnsupportedError,
+      )
       expect(() => literal(accObj)).toThrow(UnprintableLiteralError)
       expect(() => literal(accArr)).toThrow(UnprintableLiteralError)
       expect(getterCalls).toBe(0)
@@ -2047,10 +2041,16 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
         },
       })
 
-      for (const bad of [throwingLength, throwingDesc, throwingOpt]) {
-        const expr = Expr.fromNode<unknown, unknown>(Node.Lit({ value: bad }))
-        expect(() => Compile.expr(expr)).toThrow(LowerUnsupportedError)
-      }
+      expect(() => Expr.fromNode(Node.Lit({ value: throwingDesc }))).toThrow(NOT_COPIED)
+      // An `Option` is held as it is, so a hostile one meets the reader that reads it.
+      expect(() => Compile.expr(Expr.fromNode(Node.Lit({ value: throwingOpt })))).toThrow(
+        'a literal whose reading throws',
+      )
+      // Read by its descriptors, once, so the trap of a later read has nothing to say.
+      expect(Compile.expr(Expr.fromNode(Node.Lit({ value: throwingLength })))({})).toEqual({
+        ok: true,
+        value: [1],
+      })
       // The readers that ask a literal for an Option or a Set before it is lowered run no trap of it either.
       const throwingHas = new Proxy(
         { id: 'a' },
@@ -2080,29 +2080,17 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
       refuses(Object.create(Option.some(1), { _tag: tag }))
       refuses(Object.create(Object.create(Option.some(1), { _tag: tag })))
       expect(tagReads).toBe(0)
-      const appended = Expr.fromNode<unknown, unknown>(
-        Node.Call({
-          op: Arr.appendOp,
-          args: [Node.Lit({ value: [] }), Node.Lit({ value: throwingHas })],
-        }),
-      )
-      expect(() => Compile.expr(appended)).toThrow(LowerUnsupportedError)
+      expect(() => Expr.fromNode(Node.Lit({ value: throwingHas }))).toThrow(NOT_COPIED)
       expect(() => literal(throwingLength)).toThrow(UnprintableLiteralError)
       expect(() => literal(throwingDesc)).toThrow(UnprintableLiteralError)
 
-      // Hostile fieldSpec in rec.make refuses cleanly with LowerUnsupportedError (not raw Error)
+      // A hostile fieldSpec of rec.make reaches no reader.
       const throwingSpec = new Proxy([['a', false]], {
         getOwnPropertyDescriptor() {
           throw new Error('spec-trap')
         },
       })
-      const badRecExpr = Expr.fromNode<unknown, unknown>(
-        Node.Call({
-          op: Rec.makeOp,
-          args: [Node.Lit({ value: throwingSpec }), Node.Lit({ value: 1 })],
-        }),
-      )
-      expect(() => Compile.expr(badRecExpr)).toThrow(LowerUnsupportedError)
+      expect(() => Expr.fromNode(Node.Lit({ value: throwingSpec }))).toThrow(NOT_COPIED)
     })
 
     it('memoizes shared DAG objects so each object is read once and deep DAGs do not blow up', async () => {

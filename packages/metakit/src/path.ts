@@ -24,7 +24,9 @@ import {
 } from './pathStore.js'
 import { readHeld } from './nodeText.js'
 import { made } from './made.js'
-import { ExprTypeId, isExpr, isPath, nodeOf, PathTypeId } from './term.js'
+import { notMadeHere } from './nodeOps.js'
+import { takenAst, takenSegments } from './nodeParts.js'
+import { ExprTypeId, isExpr, isPath, PathTypeId } from './term.js'
 import { writePlanOf } from './writeHoldsOf.js'
 
 export { optionInner } from './absenceShape.js'
@@ -51,7 +53,6 @@ export {
   storeAt,
   type HeldList,
 } from './pathStore.js'
-export { FieldHoldKey, readFieldHoldDescriptor } from './nodeKey.js'
 
 export { ExprTypeId, isPath, PathTypeId }
 declare const StatePathTypeId: unique symbol
@@ -137,9 +138,11 @@ const holdsOption = (path: object): boolean =>
 /** Whether an `Option` lies above the path's end, read from its Schema when it was built and carried by `compose`. */
 const UnderOption: unique symbol = Symbol.for('metakit/Path.underOption') // global: same reason as HoldsOption
 
-/** Whether the path descends through an `Option`: a write under it has no place to go (`Path.set`), and `Transition.lift` refuses it. */
-export const underOption = (path: object): boolean =>
+const isUnder = (path: object): boolean =>
   (path as { readonly [UnderOption]?: boolean })[UnderOption] === true
+
+/** Whether the path descends through an `Option`: a write under it has no place to go (`Path.set`), and `Transition.lift` refuses it. */
+export const underOption = (path: object): boolean => isPath(path) && isUnder(path)
 
 /** Every position of a read of `segments` taken as storage: no Schema is carried above its end. */
 const stored = (segments: ReadonlyArray<string>): ReadonlyArray<Node.HeldRead> =>
@@ -161,20 +164,17 @@ const carrier = <Env, A>(
   bound: Node.Binder | undefined,
   forms: ReadonlyArray<Node.HeldRead>,
   under = false,
-  set = Option.isSome(read) ? read.value.set : undefined,
   root?: Node.PathRoot,
 ): Path<Env, A> => {
-  const frozen = Object.freeze([...segments])
   const ast = Option.map(read, ({ ast }) => ast)
   const rawAst = Option.isSome(read) ? (read.value.rawAst ?? read.value.ast) : undefined
   const node = Node.Path({
-    segments: frozen,
+    segments,
     ast,
     ...(bound === undefined ? {} : { bound }),
-    ...(set === undefined ? {} : { set }),
     ...(bound === undefined && root !== undefined ? { root } : {}),
     // A read of no Schema anywhere is storage, which a path with no `forms` says.
-    ...(forms.every(form => form === 'storage') ? {} : { forms: Object.freeze([...forms]) }),
+    ...(forms.every(form => form === 'storage') ? {} : { forms }),
   })
   return Object.assign(Object.create(pathProto) as Path<Env, A>, {
     // cast: the type ids are phantom brands that exist only in the type, so no value is read from them
@@ -184,9 +184,15 @@ const carrier = <Env, A>(
     [UnderOption]: under,
     ...(rawAst === undefined ? {} : { [RawAstKey]: rawAst }),
     node,
-    segments: frozen,
+    segments: node.segments,
     ast,
   })
+}
+
+/** The node of a path this copy made; throws for any other value, a term that is no path included. */
+const pathNode = (path: { readonly node: Node.PathNode }): Node.PathNode => {
+  if (!isPath(path)) throw new Error(`[metakit] refused ${notMadeHere('a path')}`)
+  return path.node
 }
 
 /** `path`, frozen and recorded as one this copy made, once nothing more is written on it. */
@@ -198,8 +204,9 @@ export const make = <Env, A>(
   ast: Option.Option<SchemaAST.AST> = Option.none(),
   bound?: Node.Binder,
 ): Path<Env, A> => {
-  const read = Option.map(ast, readOf)
-  return finished(carrier(segments, read, bound, [...stored(segments), formAtEnd(read)]))
+  const held = takenSegments(segments)
+  const read = Option.map(takenAst(ast), readOf)
+  return finished(carrier(held, read, bound, [...stored(held), formAtEnd(read)]))
 }
 
 /** The identity path `Env -> Env`. */
@@ -221,13 +228,14 @@ export const child = <Env, A>(
   name: string,
   ast: SchemaAST.AST,
 ): Path<Env, unknown> => {
-  const read = readOf(ast)
+  const node = pathNode(path)
+  const read = Option.map(takenAst(Option.some(ast)), readOf)
   return finished(
     carrier(
       [...path.segments, name],
-      Option.some(read),
-      path.node.bound,
-      [...Node.formsAlong(path.node), read.form],
+      read,
+      node.bound,
+      [...Node.formsAlong(node), formAtEnd(read)],
       underOption(path) || holdsOption(path),
     ),
   )
@@ -246,8 +254,8 @@ export function compose<Outer, Mid, Inner>(
   outer: Path<Outer, Mid>,
   inner: Path<Mid, Inner>,
 ): Path<Outer, Inner> {
-  const from = nodeOf(outer)
-  const along = nodeOf(inner)
+  const from = pathNode(outer)
+  const along = pathNode(inner)
   const outerAst = outer.ast
   const anchor: Node.PathRoot | undefined =
     from.bound !== undefined
@@ -273,7 +281,6 @@ export function compose<Outer, Mid, Inner>(
         from.bound,
         forms,
         underOption(outer) || holdsOption(outer) || underOption(inner),
-        along.set as PathRead['set'],
         anchor,
       ),
       rootOf(outer),
@@ -311,8 +318,12 @@ export const readAt = (
   return Option.some(readHeld(current))
 }
 
-const getRaw = <Env, A>(path: Path<Env, A>, env: Env): Option.Option<A> => {
-  const bound = path.node.bound
+/**
+ * Read the value at `path` from `env`, or `Option.none()` if any segment is
+ * missing. A Schema path reads logical values (`Option`, sets); a raw path reads storage.
+ */
+export const get = <Env, A>(path: Path<Env, A>, env: Env): Option.Option<A> => {
+  const { bound } = pathNode(path)
   let current: unknown = env
   if (bound !== undefined) {
     const element = Node.held(env, bound)
@@ -321,16 +332,6 @@ const getRaw = <Env, A>(path: Path<Env, A>, env: Env): Option.Option<A> => {
   }
   // cast: the value at a path of `A` is an `A`; the read walks storage, which has no type
   return readAt(path.segments, current, Option.isSome(path.ast)) as Option.Option<A>
-}
-
-/**
- * Read the value at `path` from `env`, or `Option.none()` if any segment is
- * missing. A Schema path reads logical values (`Option`, sets); a raw path reads storage.
- */
-export const get = <Env, A>(path: Path<Env, A>, env: Env): Option.Option<A> => {
-  const found = getRaw(path, env)
-  const set = path.node.set
-  return set === undefined ? found : (Option.map(found, set.read) as Option.Option<A>)
 }
 
 /**
@@ -371,7 +372,7 @@ const storeHeld = <Env>(
  * a write beneath an ancestor that holds no value refuses (a `null` there is a no-op).
  */
 export const set = <Env, A>(path: Path<Env, A>, env: Env, value: NoInfer<A>): Env => {
-  if (path.node.bound !== undefined) {
+  if (pathNode(path).bound !== undefined) {
     throw new Error(
       `[metakit] Path: "${format(path.segments)}" reads a fold's element, which is not a place to write`,
     )
@@ -413,10 +414,6 @@ export const set = <Env, A>(path: Path<Env, A>, env: Env, value: NoInfer<A>): En
       ? plan.value.writeHolds.hold(value, beforeOf(prevOpt), env)
       : value
     return storeHeld(path.segments, env, prevOpt, held)
-  }
-  if (path.node.set !== undefined) {
-    // cast: a write at a place copies `env`'s own shape with one value replaced
-    return path.node.set.write(path.segments, env, value, option) as Env
   }
   if (path.segments.length === 0) {
     // cast: an empty path is the whole environment, so A and Env are the same type, which Path<Env, A> cannot say
@@ -506,23 +503,24 @@ export const reroot = <Env, A>(
   path: Path<Env, unknown>,
   ast: Option.Option<SchemaAST.AST>,
 ): PathAccessor<Env, A> => {
-  const bound = path.node.bound
+  const { bound, root } = pathNode(path)
+  const end = takenAst(ast)
   const held = (path as { readonly [ElementKey]?: Element })[ElementKey]
   const anchor =
     bound !== undefined
       ? undefined
-      : (path.node.root ?? (Option.isSome(ast) ? { at: path.segments, ast: ast.value } : undefined))
+      : (root ?? (Option.isSome(end) ? { at: path.segments, ast: end.value } : undefined))
   return rootedAccessor<Env, A>(
     path.segments,
-    Option.map(ast, schemaOf),
+    Option.map(end, schemaOf),
     bound === undefined ? undefined : (held ?? { binder: bound, open: () => true, name: 'Path' }),
     rootOf(path),
     Node.formsAlong(path.node).slice(0, -1),
     anchor,
     // `ast` narrows what is read there (a variant), not how it is stored: an Option stays one.
     Node.formsAlong(path.node).at(-1),
-    Option.isSome(ast) && ast.value !== Option.getOrUndefined(path.ast)
-      ? { at: path.segments, ast: ast.value }
+    Option.isSome(end) && end.value !== Option.getOrUndefined(path.ast)
+      ? { at: path.segments, ast: end.value }
       : Option.getOrUndefined(startOf(path)),
   )
 }
@@ -539,15 +537,15 @@ export const accessor = <Env, A>(
   ast: Option.Option<SchemaAST.AST>,
   element?: Element,
 ): PathAccessor<Env, A> => {
-  const start = Option.isSome(ast)
-    ? { at: Object.freeze([...segments]), ast: ast.value }
-    : undefined
+  const at = takenSegments(segments)
+  const end = takenAst(ast)
+  const start = Option.isSome(end) ? { at, ast: end.value } : undefined
   return rootedAccessor(
-    segments,
-    Option.map(ast, schemaOf),
+    at,
+    Option.map(end, schemaOf),
     element,
     Option.none(),
-    stored(segments),
+    stored(at),
     element === undefined ? start : undefined,
     'storage',
     element === undefined ? undefined : start,
@@ -591,7 +589,6 @@ const rootedAccessor = <Env, A>(
     element?.binder,
     [...above, own === 'storage' ? formAtEnd(schema) : own],
     Option.exists(schema, ({ underOption }) => underOption),
-    undefined,
     anchor,
   )
   const fieldOf = (name: string): Option.Option<PathSchema> =>
@@ -604,7 +601,7 @@ const rootedAccessor = <Env, A>(
       [ExprTypeId]: base[ExprTypeId],
       [PathTypeId]: base[PathTypeId],
       [HoldsOption]: holdsOption(base),
-      [UnderOption]: underOption(base),
+      [UnderOption]: isUnder(base),
       ...(Option.isSome(baseRawAst) ? { [RawAstKey]: baseRawAst.value } : {}),
       [ElementKey]: element,
       ...(start === undefined ? {} : { [StartKey]: start }),

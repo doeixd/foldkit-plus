@@ -276,6 +276,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'A path to a field that the variants of a union declare differently carries their union as its Schema and the forms that gives, where it carried none and read as storage. A value the Schema admits reads the same; the term has another hash, so an old key matches nothing. `wayMayMiss` is asked by makers and decoders, not by evaluation. A match by tags over a union that may be absent writes its tag with the literals alone, and `Rec.pick`, `Rec.omit` and `Rec.with` of a record that a step or a fold reads beneath a place that may hold none ask whether it is there, and of one in a case on its variant ask no longer: each such term has another hash, so an old key matches nothing. No other term changed',
       },
+      {
+        version: '17',
+        hash: '13f1b1ca19213cba1298a9aaa0f06e9ae3b743d3e3f893711cd09b5076f4a3b8',
+        unchanged:
+          'a node, an operator and a fold are recorded where they are made and frozen, and only a term of such parts has a key: each kept answer is of one, and is worked out as before',
+      },
     ],
   },
   {
@@ -969,6 +975,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'No encoding or check changed. The artifact decoder and the slots of a bundle ask whether the way to a field may find nothing apart from what the field holds; terms the decoder gives have the hashes they were sent with. A match by tags over a union that may be absent writes its tag with the literals alone, and `Rec.pick`, `Rec.omit` and `Rec.with` of a record that a step or a fold reads beneath a place that may hold none ask whether it is there, and of one in a case on its variant ask no longer: each such term has another hash, so an old key matches nothing. No other term changed',
       },
+      {
+        version: '+prove@12 1',
+        hash: 'f9936aed06cccfb722377773b26324f5e84ca8946a5a25aeeb0397fc77df4621',
+        unchanged:
+          'the prover asks for the node of a term, which refuses one of another copy; a term of this copy gives the goals it gave',
+      },
     ],
   },
   {
@@ -1439,6 +1451,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '845a113995dfd8394f5628f3c24da3c4167026ab95a8e9716ac6b14d42b02713',
         unchanged:
           'which kinds of Schema hold one scalar is asked by a match over the kinds and no longer looked up in a table: the answer for each kind is the same',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@8 metakit/lowered-structured@2 4',
+        hash: 'b1cbc19ad1950b402da08198117fe63758ef64e9f97938a128d29b67ddfff380',
+        unchanged:
+          'a rewrite goes through mapNodes, mapRows and labelled in place of a copy of a node; the terms it gives are the same',
       },
     ],
   },
@@ -1917,6 +1935,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'A match by tags over a union that may be absent writes its tag with the literals alone, and `Rec.pick`, `Rec.omit` and `Rec.with` of a record that a step or a fold reads beneath a place that may hold none ask whether it is there, and of one in a case on its variant ask no longer: each such term has another hash, so an old key matches nothing. No other term changed',
       },
+      {
+        version: '2,2,2 5',
+        hash: '55c93660566732f1118caa1ac53fc4f564c52c2d1346c5c20b25814bb010b9de',
+        unchanged:
+          'a rewrite goes through mapNodes, mapRows and labelled in place of a copy of a node; the terms it gives are the same',
+      },
     ],
   },
   {
@@ -2161,6 +2185,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'b700695258b83023c31db6e7e9bd498ec1c2a07abdc9e2ed2647079bfb0f3ca4',
         unchanged:
           'which kinds of Schema hold one scalar is asked by a match over the kinds and no longer looked up in a table: the answer for each kind is the same',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: 'af661796411f4c40d12916bc5c7a57f115b7d003c7be42255dc3a2b035638240',
+        unchanged:
+          'a rewrite goes through mapNodes, mapRows and labelled in place of a copy of a node; the terms it gives are the same',
       },
     ],
   },
@@ -2562,6 +2592,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'A match by tags over a union that may be absent writes its tag with the literals alone, and `Rec.pick`, `Rec.omit` and `Rec.with` of a record that a step or a fold reads beneath a place that may hold none ask whether it is there, and of one in a case on its variant ask no longer: each such term has another hash, so an old key matches nothing. No other term changed',
       },
+      {
+        version: '2',
+        hash: '1ef39ee9125d2065b02126575d9cbf2dc1a2c8a860634decefcf9bf83023ecfe',
+        unchanged:
+          'a rewrite goes through mapNodes, mapRows and labelled in place of a copy of a node; the terms it gives are the same',
+      },
     ],
   },
   {
@@ -2657,6 +2693,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
           'The four words of a read form are one list, `HELD_READS`, which this Schema and `Interpreter.load` read; the wire admits what it did',
       },
       { version: '4', hash: '1bab1660c2a024d2993d024e8a10b025840d744d3475f8d2d74f8082cfb949d4' },
+      {
+        version: '4',
+        hash: 'fdc938dbc9deb8ab172458936a9e782cf02c66e81b5ccad24626f17de75b9eae',
+        unchanged:
+          'the encoder asks for the node of a term, which refuses one of another copy; what it writes for a term of this copy is the same (the golden files stand)',
+      },
     ],
   },
   {
@@ -2926,6 +2968,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'c3638d3c087931b4fe7ee93aef5e9c9ab473f8d64a8621bb28bbb163adb13c8b',
         unchanged:
           'the limits a caller gives are asked whether they bound anything; the hashed text is as before',
+      },
+      {
+        version: '4',
+        hash: 'dabd39605917d07437665a78c0b8ffe4b2b4180b3f3e9eccd39494afaee496a4',
+        unchanged:
+          'only a constructor makes a node and each copies its lists, which moved the literal walk and the record of folds to leaves of their own; the text that is hashed is the same (the golden hashes stand)',
       },
     ],
   },

@@ -4,18 +4,15 @@ import { isRefusal } from './nodeOps.js'
 import { readHeldPath } from './nodeText.js'
 import { isPlainObject } from './plain.js'
 import {
-  Call,
-  If,
-  Match,
   Opaque,
   Path,
   $match,
   formsAlong,
-  mapRows,
   type HeldRead,
   type Node,
   type PathNode,
 } from './nodeTree.js'
+import { labelled, mapNodes } from './nodeWalks.js'
 import { placedForms, SLICE_FORMS } from './readFormsJoin.js'
 
 /**
@@ -61,39 +58,20 @@ export const rewriteReads = (
   opaque: (node: Opaque) => Node,
 ): ((node: Node) => Node) => {
   const memo = new WeakMap<Node, Node>()
+  const throughParts = (node: Node): Node => mapNodes(node, visit)
   const visit = (current: Node): Node => {
     const known = memo.get(current)
     if (known !== undefined) return known
     const rewritten = $match(current, {
-      Lit: lit => lit,
+      Lit: throughParts,
       Path: path => (path.bound === undefined ? free(path) : path),
-      Call: call => {
-        const args = call.args.map(visit)
-        return args.every((arg, i) => arg === call.args[i]) ? call : Call({ op: call.op, args })
-      },
-      If: node => {
-        const [cond, then, otherwise] = [visit(node.cond), visit(node.then), visit(node.otherwise)]
-        return cond === node.cond && then === node.then && otherwise === node.otherwise
-          ? node
-          : If({ cond, then, otherwise })
-      },
-      Match: ({ on, cases, otherwise }) =>
-        Match({
-          on: visit(on),
-          cases: cases.map(([v, b]) => [v, visit(b)] as const),
-          otherwise: Option.map(otherwise, visit),
-        }),
       Opaque: opaque,
-      Rows: rows => mapRows(rows, visit, visit),
+      Call: throughParts,
+      If: throughParts,
+      Match: throughParts,
+      Rows: throughParts,
     })
-    const moved =
-      current.label === undefined || rewritten.label === current.label
-        ? rewritten
-        : Object.freeze(
-            Object.assign(Object.create(Object.getPrototypeOf(rewritten)) as Node, rewritten, {
-              label: current.label,
-            }),
-          )
+    const moved = labelled(rewritten, current.label)
     memo.set(current, moved)
     const note = notes.get(current)
     if (note !== undefined && !notes.has(moved)) notes.set(moved, note.moved(visit))
@@ -132,7 +110,6 @@ export const prefix = (
       return Path({
         segments: [...segments, ...path.segments],
         ast: path.ast,
-        ...(path.set === undefined ? {} : { set: path.set }),
         ...forms,
         ...(path.root === undefined
           ? {}

@@ -8,7 +8,7 @@
  */
 import { type BigDecimal, Option, Result, Schema } from 'effect'
 import * as Node from '../node.js'
-import { toNode, type ExprInput, type NullIn } from '../ops/core.js'
+import { scalarNode, type ExprInput, type NullIn } from '../ops/core.js'
 import type { Expr } from '../path.js'
 import { DOMAIN_ANNOTATION_KEY, domainOfAst } from './annotation.js'
 import type { DecimalValue } from './decimal.js'
@@ -164,7 +164,7 @@ export const mul = <
 ): Expr<E1 & E2, NonNullable<M> | NullIn<M> | NullIn<R>> => {
   let rateScale: number | undefined = options?.rateScale
   if (rateScale === undefined) {
-    const rateNode = toNode(rate)
+    const rateNode = scalarNode(rate)
     if (Node.$is('Path')(rateNode) && Option.isSome(rateNode.ast)) {
       const meta = domainOfAst(rateNode.ast.value)
       if (Option.isSome(meta) && meta.value.kind === 'decimal') {

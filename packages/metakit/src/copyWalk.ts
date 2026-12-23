@@ -44,6 +44,8 @@ export interface Copying {
   readonly fresh: Marks
   readonly open: Marks
   readonly reads?: Reads
+  /** Each value it copied, by the value it was given, so one held at several places is read once and stays one. */
+  readonly wholes?: Facts<object, unknown>
   /** Every built-in is copied, one a copy made included, and none is recorded as a copy's: it is handed to code that may change it (`handedOver.ts`). */
   readonly apart?: true
 }
@@ -56,12 +58,10 @@ interface FieldRead {
 
 /**
  * What a deciding reader's lazy copying has read of a caller's value, so it
- * reads each part once: each own property it read, by its owner (`fieldOnce`),
- * and each value it copied, by the value it was given.
+ * reads each part once: each own property it read, by its owner (`fieldOnce`).
  */
 export interface Reads {
   readonly fields: Facts<object, object>
-  readonly wholes: Facts<object, unknown>
   /** Each list read by its positions alone (`positionsOf`), which a whole read does not take for itself. */
   readonly lists: Facts<object, unknown>
   /** How a part is read once (`fieldOnce`): held here, so a page whose copies are not lazy keeps no lazy reader. */
@@ -79,7 +79,8 @@ export const copying = (): Copying => ({ fresh: marks(), open: marks() })
 export const reading = (): Copying => ({
   fresh: marks(),
   open: marks(),
-  reads: { fields: facts(), wholes: facts(), lists: facts(), once: fieldOnce },
+  wholes: facts(),
+  reads: { fields: facts(), lists: facts(), once: fieldOnce },
 })
 
 /**
@@ -94,7 +95,7 @@ export const fieldOnce = <S>(
   key: PropertyKey,
   state: Copying,
 ): FieldRead | undefined | Stop<S> => {
-  const whole = state.reads?.wholes.get(owner)
+  const whole = state.wholes?.get(owner)
   const from = isObject(whole) && !isStop(whole) ? whole : owner
   if (from !== owner || ours.has(owner) || state.fresh.has(owner)) return ownData<S>(from, key)
   const reads = state.reads
@@ -193,7 +194,7 @@ export const walkWith = (others: Kinds): Walk => {
     if (!isObject(value) || made.has(value) || state.fresh.has(value)) return value
     // A reader in lazy mode runs no caller's code while it reads, so a value a copy made holds still.
     if (state.reads !== undefined && ours.has(value)) return value
-    const known = state.reads?.wholes.get(value)
+    const known = state.wholes?.get(value)
     if (known !== undefined) return known
     if (state.open.has(value)) return new Stop([], 'a value that holds itself')
     state.open.add(value)
@@ -209,7 +210,7 @@ export const walkWith = (others: Kinds): Walk => {
         state,
         others,
       )
-      state.reads?.wholes.set(value, out)
+      state.wholes?.set(value, out)
       return out
     } catch {
       // A read that throws (a revoked proxy, a trap that throws) leaves nothing to check.

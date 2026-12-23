@@ -22,8 +22,8 @@ export default [
     edits: [
       {
         file: '../src/nodeReads.ts',
-        find: '          first(rowsBody(rows), part => visit(part, [...scope, rows.binder])),',
-        replace: '          Option.none(),',
+        find: 'first(rowsBody(current), part => visit(part, inside))',
+        replace: 'Option.none()',
       },
     ],
     tests,

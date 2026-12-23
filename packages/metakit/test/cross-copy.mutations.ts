@@ -7,7 +7,7 @@ export default [
     edits: [
       {
         file: '../src/transitionStep.ts',
-        find: 'isExpr(when) ? evaluate(when.node, env) : notMadeHere()',
+        find: 'isExpr(when) ? evaluate(when.node, env) : notMadeTerm()',
         replace: 'evaluate(when.node, env)',
       },
     ],
@@ -18,7 +18,7 @@ export default [
     edits: [
       {
         file: '../src/transitionStep.ts',
-        find: "          if (isExpr(value)) add(computed, valueOf(value.node, 'state'))\n          else add(refusals, notMadeHere())",
+        find: "          if (isExpr(value)) add(computed, valueOf(value.node, 'state'))\n          else add(refusals, notMadeTerm())",
         replace: "          add(computed, valueOf(value.node, 'state'))",
       },
     ],

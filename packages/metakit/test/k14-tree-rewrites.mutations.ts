@@ -5,17 +5,9 @@ export default [
     name: 'Node.mapRows drops Related.cardinality',
     edits: [
       {
-        file: '../src/nodeTree.ts',
-        find: `      Related: ({ of, relation, ref, id, cardinality }) =>
-        RowsOver.Related({
-          of: source(of),
-          relation,
-          ...(ref === undefined ? {} : { ref }),
-          ...(id === undefined ? {} : { id }),
-          ...(cardinality === undefined ? {} : { cardinality }),
-        }),`,
-        replace:
-          '      Related: ({ of, relation, ref, id }) => RowsOver.Related({ of: source(of), relation, ...(ref === undefined ? {} : { ref }), ...(id === undefined ? {} : { id }) }),',
+        file: '../src/nodeWalks.ts',
+        find: '({ ...over, of: source(over.of) })',
+        replace: '({ ...over, cardinality: undefined, of: source(over.of) })',
       },
     ],
     tests,
@@ -26,8 +18,8 @@ export default [
       {
         // The lift's rewrite of reads is the kernel's, which leaves a bound read alone (#703).
         file: '../src/nodePaths.ts',
-        find: '      Path: path => (path.bound === undefined ? free(path) : path),',
-        replace: '      Path: path => free(path),',
+        find: 'path => (path.bound === undefined ? free(path) : path)',
+        replace: 'path => free(path)',
       },
     ],
     tests,

@@ -8,6 +8,7 @@
 import { Option, Schema } from 'effect'
 import * as Node from './node.js'
 import { outsideRoots } from './nodeReads.js'
+import { labelled } from './nodeWalks.js'
 import {
   nodeOf,
   toNode,
@@ -50,11 +51,7 @@ export const label = <E extends ExprType<never, boolean | null>>(expr: E, text: 
   if (text.trim().length === 0) {
     throw new Error('[metakit] Transition.label: label must be non-empty')
   }
-  const node = nodeOf(expr)
-  const copied = Object.freeze(
-    Object.assign(Object.create(Object.getPrototypeOf(node)) as Node.Node, node, { label: text }),
-  )
-  return wrap(copied) as E
+  return wrap(labelled(nodeOf(expr), text)) as E
 }
 
 /**

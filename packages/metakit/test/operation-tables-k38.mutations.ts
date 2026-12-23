@@ -33,18 +33,24 @@ export default [
     'plainBindings.set(implementation, op)',
     'void op',
   ),
-  edit(
-    'a bare ForeignOp matches any other descriptor in a plain record',
-    foreignCall,
-    "      ? Option.none()\n      : Option.some('its signature differs')",
-    '      ? Option.none()\n      : Option.none()',
-  ),
-  edit(
-    'a bare ForeignOp is accepted after a typed operation',
-    foreignCall,
-    "return Option.some('it declares no Schemas')",
-    'return Option.none()',
-  ),
+  {
+    ...edit(
+      'a bare ForeignOp matches any other descriptor in a plain record',
+      foreignCall,
+      "      ? Option.none()\n      : Option.some('its signature differs')",
+      '      ? Option.none()\n      : Option.none()',
+    ),
+    survives: 'no call holds a descriptor without Schemas: only Operation.define makes one',
+  },
+  {
+    ...edit(
+      'a bare ForeignOp is accepted after a typed operation',
+      foreignCall,
+      "return Option.some('it declares no Schemas')",
+      'return Option.none()',
+    ),
+    survives: 'no call holds a descriptor without Schemas: only Operation.define makes one',
+  },
   edit(
     'an implementation does not record what it was bound to',
     implementations,

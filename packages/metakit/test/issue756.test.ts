@@ -13,7 +13,8 @@ import { Effect, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { anyFold, Arr, Node, Path, patchFold, Sets, Transition } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
-import { evalNode, ownFold, toNode, wrap } from '@doeixd/metakit/build'
+import { evalNode, toNode, wrap } from '@doeixd/metakit/build'
+import { ownFold } from '../src/foldMade.js'
 import * as Machine from '@doeixd/metakit/machine'
 
 // A declared set in the row makes the lifted patch hold it, so the patch is `Machine.each`'s own.
@@ -85,16 +86,18 @@ describe('Machine.each folds are not the kernel folds of their names (#756)', ()
   })
 
   it('is recorded once: a recorded fold is not recorded again, and a copy of it is not recorded', () => {
-    expect(() => ownFold('again', anyFold)).toThrow(/Cannot redefine property/)
-    expect(() => ownFold('again', guard.fold)).toThrow(/Cannot redefine property/)
+    expect(() => ownFold('again', anyFold)).toThrow('a fold has one reading')
+    expect(() => ownFold('again', guard.fold)).toThrow('a fold has one reading')
     expect(Node.ownerOf(guard.fold)).toEqual(Option.some('Machine.each'))
     expect(Node.ownerOf(anyFold)).toEqual(Option.none())
     expect(Node.ownerOf({ ...guard.fold })).toEqual(Option.none())
     expect(() => Node.Rows({ ...guard, fold: { ...guard.fold } })).toThrow(
-      'was not built by the kernel',
+      'this copy of MetaKit did not make',
     )
     // A fold that inherits from a kernel fold with a reading of its own is not the kernel's.
     const inherited: Node.Fold = Object.create(anyFold, { evaluate: { value: () => true } })
-    expect(() => Node.Rows({ ...guard, fold: inherited })).toThrow('was not built by the kernel')
+    expect(() => Node.Rows({ ...guard, fold: inherited })).toThrow(
+      'this copy of MetaKit did not make',
+    )
   })
 })

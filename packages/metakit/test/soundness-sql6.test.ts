@@ -195,7 +195,7 @@ describe('H3: an owned fold in an emit is refused, as everywhere else SQL meets 
       Expr.when(Eq.is(item.id, 1), { then: true, else: false }),
     ).node
     return wrap<Env, boolean>(
-      Node.$is('Rows')(node) ? { ...node, fold: eachGuardFold('id') } : node,
+      Node.$is('Rows')(node) ? Node.Rows({ ...node, fold: eachGuardFold('id') }) : node,
     )
   }
   const inFields = Transition.make({

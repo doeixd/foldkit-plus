@@ -129,7 +129,6 @@ const emitKeyReads = (lists: ReadonlyArray<ListSource>, out: (found: Found) => v
 
 const bodyMayRefuse = (rows: Node.Rows): boolean =>
   Option.isSome(Node.ownerOf(rows.fold)) ||
-  Option.isSome(Node.unknownFold(rows)) ||
   Option.exists(rows.where, w => !cannotRefuse(w)) ||
   (rows.fold.id === 'patch' && rows.set.some(([, v]) => !cannotRefuse(v)))
 

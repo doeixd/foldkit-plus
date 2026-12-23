@@ -1,7 +1,7 @@
 /** An operator reference's name, read by the loader and by `requiredOperators` alike; imports no Schema. */
 import type { PortableOpRef } from './artifactSchema.js'
 import { entryOf, type DefinitionPlace } from './malformed.js'
-import { foreignName } from './nodeOps.js'
+import { foreignName } from './foreignNames.js'
 
 const refNames: {
   readonly [Tag in PortableOpRef['_tag']]: (

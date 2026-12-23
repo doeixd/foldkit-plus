@@ -1,11 +1,42 @@
-/** The seven node kinds, a `Rows` node's folds, and the walks over a node's parts. */
+/** The seven node kinds, a `Rows` node's folds, and the constructors, which alone make a node. */
 import { Data, Option, type SchemaAST } from 'effect'
-import { Refusal, type AnyOp, type ForeignOp } from './nodeOps.js'
+import { literalValue } from './literalValue.js'
+import { type Authentic, isAuthentic, made } from './made.js'
+import {
+  idOf,
+  isRefusal,
+  type Refusal,
+  unknownOp,
+  unmadePart,
+  type AnyOp,
+  type ForeignOp,
+} from './nodeOps.js'
+import {
+  ast,
+  known,
+  list,
+  maybeText,
+  oneOf,
+  option,
+  optional,
+  pair,
+  running,
+  segments,
+  type Take,
+  taken,
+  type Takes,
+  text,
+  wrong,
+} from './nodeParts.js'
+import { freeze, hasOwn } from './platform.js'
 
 /** Optional author-declared public label carried for `Transition.refusal` (ignored by all other readers). */
-interface LabeledNode {
+interface Labeled {
   readonly label?: string | undefined
 }
+
+/** What every node is: given by its constructor below, so a copy of one with a part changed is no node. */
+interface LabeledNode extends Authentic<Labeled> {}
 
 /** A constant. */
 export interface Lit extends LabeledNode {
@@ -19,22 +50,15 @@ export interface Lit extends LabeledNode {
  * nothing is renamed when terms compose; a reader holds the element under
  * `slot`, which no path a Schema field spells can reach.
  */
-export interface Binder {
-  readonly slot: symbol
-}
+export interface Binder extends Authentic<{ readonly slot: symbol }> {}
 
 /** A new binder, distinct from every other. */
-export const binder = (): Binder => ({ slot: Symbol('element') })
+export const binder = (): Binder => made('binder', freeze({ slot: Symbol('element') }))
 
-/** Reading and writing hooks carried on a `PathNode` by a `Sets.of` declaration so generic modules import no set code. */
-export interface HeldSetAccess {
-  readonly read: (value: unknown) => unknown
-  readonly write: (
-    segments: ReadonlyArray<string>,
-    env: unknown,
-    value: unknown,
-    option: boolean,
-  ) => unknown
+/** `binder`, or the refusal thrown of one `binder` did not give: a reader knows a fold's element by it, so its slot must be one and stay so. */
+export const ownBinder = (binder: Binder): Binder => {
+  if (!isAuthentic('binder', binder)) throw unmadePart('binder', 'a binder')
+  return binder
 }
 
 /** Root Schema AST an unbound path descends from, anchored at `at`. */
@@ -67,7 +91,6 @@ export interface PathNode extends LabeledNode {
   readonly segments: ReadonlyArray<string>
   readonly ast: Option.Option<SchemaAST.AST>
   readonly bound?: Binder | undefined
-  readonly set?: HeldSetAccess | undefined
   readonly root?: PathRoot | undefined
   readonly forms?: ReadonlyArray<HeldRead> | undefined
 }
@@ -268,165 +291,172 @@ export interface Rows extends LabeledNode {
 export type Node = Lit | PathNode | Call | If | Match | Opaque | Rows
 
 const constructors = Data.taggedEnum<Node>()
-export const { Lit, Path, Call, If, Match, Opaque, $match, $is } = constructors
+export const { $match, $is } = constructors
 
-const known: ReadonlySet<string> = new Set(rowsFolds) // state: `rowsFolds` as a set, built once and never written
-
-const BuiltKey: unique symbol = Symbol.for('@doeixd/metakit/Fold.built') // global: a fold one copy of the package built is accepted by another, as when a page bundles two
-
-/**
- * `fold`, recorded as one the kernel built, with the owner of a reading of
- * its own (none for a kernel fold). The record is kept on the fold itself,
- * under a key every copy of the package shares, so a term built by one copy
- * is answered by another. The property is not enumerable, writable or
- * configurable: a spread or `Object.assign` of a kernel fold with another
- * reading does not carry it, and recording a recorded fold under another
- * owner throws.
- */
-const record = <F extends Fold>(fold: F, owner: Option.Option<string>): F =>
-  Object.defineProperty(fold, BuiltKey, { value: owner })
-
-/** Whether the kernel recorded `fold` itself, not a fold it inherits from. */
-const recorded = (fold: Fold): boolean => Object.hasOwn(fold, BuiltKey)
+/** What a node of kind `Tag` is made of. */
+type Parts<Tag extends Node['_tag']> = Parameters<(typeof constructors)[Tag]>[0]
 
 /**
- * `fold`, recorded as one the kernel built, so `unknownFold` accepts it.
- * Only the kernel's own fold constructors call it; it is not exported from
- * `node.ts`. The record travels with each fold, so no reader imports the
- * table of folds.
+ * `node`, or the refusal of one no constructor below gave: a copy of a node,
+ * or one of another installed copy. The one question of a reader that takes a
+ * node and not a term: a node made here holds only parts made here, so the
+ * reader asks about none of them.
  */
-export const kernelFold = <F extends Fold>(fold: F): F => record(fold, Option.none())
+export const askNode = (node: Node): Authentic<Node> | Refusal =>
+  isAuthentic('node', node) ? node : unmadePart('node', 'a node')
+
+/** `node` as `askNode` gives it, whose refusal is thrown. */
+export const ownNode = (node: Node): Authentic<Node> => {
+  const asked = askNode(node)
+  if (isRefusal(asked)) throw asked
+  return asked
+}
 
 /**
- * `fold`, recorded as one `owner` built under a kernel name with a reading
- * of its own (`Machine.each`'s guard and patch), so `unknownFold` accepts
- * it. Its name does not say its reading, so the node key names it by its
- * identity, no artifact carries it and SQL refuses it (`ownerOf`). The
- * prover and the other readers that read a fold by its id still read its
- * `where` and its writes as the kernel fold's: its own reading must agree
- * with the kernel's there. `@doeixd/metakit/build` exports it for a layer
- * that builds such a fold; a fold already recorded throws.
+ * `node`, which can no longer change, as one this copy made: all it holds
+ * was taken, its nodes each one a constructor gave before it. Readers
+ * remember answers by node (its key, its fingerprint, what it reads), and a
+ * term over other terms walks none of them. Each constructor names its own
+ * parts, so a page holds what reads the kinds it makes and no other's.
  */
-export const ownFold = <F extends Fold>(owner: string, fold: F): F =>
-  record(fold, Option.some(owner))
+export const finished = <N extends Node>(node: N): N => made('node', freeze(node))
 
-/** Who built `fold` with a reading of its own (`ownFold`); none for the kernel's folds. */
-export const ownerOf = (fold: Fold): Option.Option<string> =>
-  recorded(fold)
-    ? (fold as Fold & { readonly [BuiltKey]: Option.Option<string> })[BuiltKey]
-    : Option.none()
+export const Lit = (parts: Parts<'Lit'>): Lit =>
+  finished(constructors.Lit(taken({ value: part => literalValue(part), label: maybeText }, parts)))
+
+/** A value that cannot change, which a literal holds as it is. */
+export type Scalar = string | number | boolean | null
 
 /**
- * What every reader answers for a `Rows` node whose fold is not one the
- * kernel built: a fold named outside `rowsFolds`, or one that carries a
- * kernel name but was made elsewhere (a spread of a kernel fold with
- * another reading), so its reading need not be the one its name stands
- * for. It is a refusal naming the fold, never the fold's own reading. The
- * key, the artifact and so the hash, and SQL name a kernel fold by its id
- * alone, so a second reading under one id would give two terms one key; a
- * fold recorded by `ownFold` is keyed by its identity and has no artifact.
- * Only a cast or a hand-built fold reaches it. The same decision is
- * the constructor's throw and, for a node built around the constructor,
- * evaluation's refusal, the artifact's and the key's failure and SQL's.
+ * The literal of a scalar: what MetaKit writes in a term of its own, and an
+ * operand that can be nothing else. A page whose terms hold no other literal
+ * carries no copy of a list or a record (`Lit`).
  */
-export const unknownFold = (rows: Rows): Option.Option<Refusal> => {
-  const id = String(rows.fold.id)
-  if (known.has(id) && recorded(rows.fold)) return Option.none()
-  const why = known.has(id)
-    ? `was not built by the kernel, so its reading need not be the kernel's "${id}"; build the node from the kernel's fold`
-    : `is not one of the kernel's folds (${rowsFolds.join(', ')}), and the set is closed; build the node from one of them`
-  return Option.some(
-    new Refusal({ reason: 'unsupported', at: `rows.${id}`, detail: `the fold "${id}" ${why}` }),
+export const scalar = (value: Scalar): Lit => {
+  if (value !== null && !['string', 'number', 'boolean'].includes(typeof value))
+    throw new Error(
+      `[metakit] a literal here must be a number, boolean, string or null; got ${typeof value}`,
+    )
+  return finished(constructors.Lit({ value }))
+}
+
+const pathParts: Takes<Parts<'Path'>> = {
+  segments,
+  ast: /* @__PURE__ */ option(ast),
+  bound: /* @__PURE__ */ optional(ownBinder),
+  root: /* @__PURE__ */ optional((part, at) => freeze(taken({ at: segments, ast }, part, at))),
+  forms: /* @__PURE__ */ optional(
+    /* @__PURE__ */ list(/* @__PURE__ */ oneOf<HeldRead>('option', 'value', 'exact', 'storage')),
+  ),
+  label: maybeText,
+}
+
+export const Path = (parts: Parts<'Path'>): PathNode => {
+  const held = taken(pathParts, parts)
+  // The environment's form comes first, so a list of another length reads some position as another's.
+  if (held.forms !== undefined && held.forms.length !== held.segments.length + 1)
+    wrong('forms', 'one form more than it has segments', held.forms)
+  return finished(constructors.Path(held))
+}
+
+const callParts: Takes<Parts<'Call'>> = {
+  op: /* @__PURE__ */ known(unknownOp),
+  args: /* @__PURE__ */ list(ownNode),
+  label: maybeText,
+}
+
+export const Call = (parts: Parts<'Call'>): Call =>
+  finished(constructors.Call(taken(callParts, parts)))
+
+export const If = (parts: Parts<'If'>): If =>
+  finished(
+    constructors.If(
+      taken({ cond: ownNode, then: ownNode, otherwise: ownNode, label: maybeText }, parts),
+    ),
   )
+
+const matchParts: Takes<Parts<'Match'>> = {
+  on: ownNode,
+  cases: /* @__PURE__ */ list(/* @__PURE__ */ pair(text, ownNode)),
+  otherwise: /* @__PURE__ */ option(ownNode),
+  label: maybeText,
+}
+
+export const Match = (parts: Parts<'Match'>): Match =>
+  finished(constructors.Match(taken(matchParts, parts)))
+
+const opaqueParts: Takes<Parts<'Opaque'>> = {
+  name: text,
+  gives: /* @__PURE__ */ oneOf<OpaqueGives>('term', 'state'),
+  reads: /* @__PURE__ */ option(/* @__PURE__ */ list(segments)),
+  run: running,
+  label: maybeText,
+}
+
+export const Opaque = (parts: Parts<'Opaque'>): Opaque =>
+  finished(constructors.Opaque(taken(opaqueParts, parts)))
+
+/**
+ * The refusal of a fold the kernel did not build: one it does not have, which
+ * only a cast names, or a copy of one it has, whose reading need not be the
+ * one its name stands for; undefined where it did. The key, the artifact and
+ * so the hash, and SQL name a kernel fold by its id alone, so a second reading
+ * under one id would give two terms one key; a fold recorded by `ownFold` is
+ * keyed by its identity and has no artifact. The constructor of a `Rows` node
+ * throws it, so no reader of a node asks.
+ */
+export const unknownFold = (fold: Fold): Refusal | undefined => {
+  if (isAuthentic('fold', fold)) return undefined
+  const id = idOf(fold)
+  return id === undefined
+    ? unmadePart('fold', 'a fold')
+    : unmadePart(`rows.${id}`, `the fold "${id}"`)
+}
+
+type Related = Extract<RowsOver, { readonly _tag: 'Related' }>
+
+const relatedParts: Takes<Omit<Related, '_tag'>> = {
+  of: ownNode,
+  relation: text,
+  ref: ref => ref, // asked about below, by the relation's name
+  id: maybeText,
+  cardinality: /* @__PURE__ */ optional(/* @__PURE__ */ oneOf('one', 'optional', 'many')),
+}
+
+/** Related rows; a relation `Relation.define` did not give is refused, since a reader finds the rows by its slot each time it reads. */
+const related = (part: Related): RowsOver => {
+  const held = taken(relatedParts, part)
+  if (held.ref !== undefined && !isAuthentic('relation', held.ref))
+    throw unmadePart(`rows.${held.relation}`, `the relation "${held.relation}"`)
+  return RowsOver.Related(held)
+}
+
+/** How each source of rows is taken; the type asks for a row for every one there is. */
+const sources: { readonly [Tag in RowsOver['_tag']]: (part: RowsOver) => RowsOver } = {
+  // casts: the tag a row stands under says which source `part` is, and each of its parts is asked about
+  List: part => RowsOver.List(taken({ list: ownNode }, part as { readonly list: Node })),
+  Related: part => related(part as Related),
+}
+
+/** What a `Rows` node asks its question of, its tag read once. */
+const over: Take<RowsOver> = (part, at) => {
+  const tag = part?._tag
+  if (typeof tag !== 'string' || !hasOwn(sources, tag))
+    return wrong(at, 'a list or related rows', part)
+  return freeze(sources[tag](part))
+}
+
+const rowsParts: Takes<Parts<'Rows'>> = {
+  fold: /* @__PURE__ */ known(unknownFold),
+  over,
+  where: /* @__PURE__ */ option(ownNode),
+  value: /* @__PURE__ */ option(ownNode),
+  set: /* @__PURE__ */ list(/* @__PURE__ */ pair(text, ownNode)),
+  op: /* @__PURE__ */ optional(/* @__PURE__ */ known<ForeignOp>(unknownOp)),
+  binder: ownBinder,
+  label: maybeText,
 }
 
 /** A `Rows` node, refused at once where its fold is not one of the kernel's. */
-export const Rows = (args: Parameters<typeof constructors.Rows>[0]): Rows => {
-  const rows = constructors.Rows(args)
-  const unknown = unknownFold(rows)
-  if (Option.isSome(unknown)) throw new Error(`[metakit] Node.Rows: ${unknown.value.detail}`)
-  return rows
-}
-
-/** The node a `Rows` node asks its question of: the list, or the row the related rows point at. */
-export const rowsSource = (over: RowsOver): Node =>
-  RowsOver.$match(over, { List: ({ list }) => list, Related: ({ of }) => of })
-
-/** `rows` with its source passed through `source` and each node of its body through `body`. */
-export const mapRows = (
-  rows: Rows,
-  source: (node: Node) => Node,
-  body: (node: Node) => Node,
-): Rows =>
-  Rows({
-    fold: rows.fold,
-    over: RowsOver.$match(rows.over, {
-      List: ({ list }) => RowsOver.List({ list: source(list) }),
-      Related: ({ of, relation, ref, id, cardinality }) =>
-        RowsOver.Related({
-          of: source(of),
-          relation,
-          ...(ref === undefined ? {} : { ref }),
-          ...(id === undefined ? {} : { id }),
-          ...(cardinality === undefined ? {} : { cardinality }),
-        }),
-    }),
-    where: Option.map(rows.where, body),
-    value: Option.map(rows.value, body),
-    set: rows.set.map(([field, value]) => [field, body(value)] as const),
-    ...(rows.op === undefined ? {} : { op: rows.op }),
-    binder: rows.binder,
-  })
-
-/** The nodes of a `Rows` body: its test, its value and what `set` writes. */
-export const rowsBody = (rows: Rows): ReadonlyArray<Node> => [
-  ...Option.toArray(rows.where),
-  ...Option.toArray(rows.value),
-  ...rows.set.map(([, value]) => value),
-]
-
-/** The element a reader holds in `env` for `binder`, where it holds one. */
-export const held = (env: unknown, binder: Binder): Option.Option<unknown> =>
-  env !== null && typeof env === 'object' && Object.hasOwn(env, binder.slot)
-    ? Option.some((env as Readonly<Record<symbol, unknown>>)[binder.slot])
-    : Option.none()
-
-/**
- * The element `binder` holds in `env`, which a bound path reads; throws where
- * the environment holds none, as for a reference outside every fold that
- * binds it (a malformed term).
- */
-export const element = (env: unknown, binder: Binder): unknown =>
-  Option.getOrThrowWith(held(env, binder), escaped)
-
-/** The key a fold's scope holds the environment its outermost fold was given under. */
-const ROOT: unique symbol = Symbol('metakit/foldRoot') // local: a fold scope's own key, never stored or sent
-
-/**
- * The environment `env` reads at its root: the one the outermost fold was
- * given where `env` is a fold's scope, so a body's unbound read reads that
- * environment whatever its shape (a list, a scalar), never the scope.
- */
-export const rootOf = (env: unknown): unknown =>
-  env !== null && typeof env === 'object' && Object.hasOwn(env, ROOT)
-    ? (env as Readonly<Record<typeof ROOT, unknown>>)[ROOT]
-    : env
-
-/**
- * The environment a fold's body reads for one element: `env`'s fields and
- * the elements of the folds around it, the element under `binder`'s slot,
- * and the environment its unbound reads read (`rootOf`).
- */
-export const withEach = (
-  env: unknown,
-  element: unknown,
-  binder: Binder,
-): Readonly<Record<PropertyKey, unknown>> => ({
-  ...(env !== null && typeof env === 'object' && !Array.isArray(env) ? env : {}),
-  [ROOT]: rootOf(env),
-  [binder.slot]: element,
-})
-
-/** The error of a bound read outside every fold or write that binds it. */
-export const escaped = (): Error =>
-  new Error('[metakit] a path bound to an element was read outside the fold or write that binds it')
+export const Rows = (parts: Parts<'Rows'>): Rows =>
+  finished(constructors.Rows(taken(rowsParts, parts)))

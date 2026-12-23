@@ -30,9 +30,10 @@
  * `isCoreOpId` says whether a string names one of them. One operator's
  * descriptor comes from its family's entry (`Str.ltOp` of `@doeixd/metakit/str`
  * is `str.lt`), so a bundle keeps only the descriptors it names.
+ * A rewrite goes through a node with `mapNodes` and gives a node it builds again
+ * its label with `labelled`: a copy of a node is no node, and `ownNode` refuses
+ * one. `scalar`, `scalarNode` and `scalarCall` build a term of scalars alone.
  * `Facts` exposes what a reader can establish about a term, Schema or value.
- * `ownFold` records a fold built under a kernel name with a reading of its
- * own, as `Machine.each` builds its guard and patch.
  */
 export { absenceOf, type AbsenceForms, type AbsenceInfo, type NullWritePolicy } from './absence.js'
 export { HeldForm, heldFormOf, readHeldValue } from './heldForms.js'
@@ -54,6 +55,8 @@ export {
   isExpr,
   nodeOf,
   refuseClaim,
+  scalarCall,
+  scalarNode,
   toNode,
   wrap,
   type EnvOfEach,
@@ -64,6 +67,8 @@ export {
   type UnionToIntersection,
   type ValueOfInput,
 } from './ops/core.js'
+export { ownNode, scalar } from './nodeTree.js'
+export { labelled, mapNodes } from './nodeWalks.js'
 export { applyForeign } from './ops/foreignCall.js'
 export {
   applyCallOp,
@@ -87,7 +92,6 @@ export { readOf as pathReadOf, joinedReadForms, readForms } from './pathSchema.j
 export { emitFieldsProblem, writeTargetsProblem } from './transitionMake.js'
 export { admission } from './transitionStep.js'
 export { formatValue } from './ops/format.js'
-export { ownFold } from './nodeTree.js'
 export * as Facts from './facts.js'
 /** `knownVerdict` is the verdict a fully known value gives; `residualVerdict` reads it off a residual literal. */
 export { judgeNode, knownVerdict, settleNode, Settled } from './ops/judge.js'

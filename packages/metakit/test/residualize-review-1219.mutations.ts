@@ -81,8 +81,8 @@ export default [
     edits: [
       {
         file: '../src/ops/residualize.ts',
-        find: '    readsAlike(left, right),',
-        replace: '    true,',
+        find: 'Node.key(left) === Node.key(right) && readsAlike(left, right)',
+        replace: 'Node.key(left) === Node.key(right)',
       },
     ],
     tests,
@@ -92,8 +92,8 @@ export default [
     edits: [
       {
         file: '../src/ops/leftover.ts',
-        find: '      readsAlike(left.path, right.path)',
-        replace: '      true',
+        find: ' && readsAlike(left.path, right.path)',
+        replace: '',
       },
     ],
     tests,

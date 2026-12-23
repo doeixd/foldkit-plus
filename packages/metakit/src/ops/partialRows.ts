@@ -72,7 +72,7 @@ const partialListAt = (
   source: Node.Node,
   lookup: (path: Node.PathNode) => Option.Option<unknown>,
 ): Option.Option<HeldList> =>
-  Node.$is('Path')(source) && source.bound === undefined && source.set === undefined
+  Node.$is('Path')(source) && source.bound === undefined
     ? Option.filter(lookup(source), (value): value is HeldList => isHeldList(value) && !value.whole)
     : Option.none()
 

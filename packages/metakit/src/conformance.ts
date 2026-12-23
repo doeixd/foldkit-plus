@@ -68,10 +68,13 @@ export const checkAllWriteProperties = (): ReadonlyArray<WriteReport> =>
  * key, NaN, an infinity, the ends of the safe range, a float, the empty string,
  * an astral character and text with a NUL, the empty array and arrays holding
  * null, NaN or a NUL, each under Schemas that pin it, bound it loosely or say
- * only its type.
+ * only its type. Throws for an operator this copy of MetaKit did not make:
+ * every reader refuses one in the same words, so there is no answer to compare.
  */
 export const checkOpSoundness = (op: Node.Op): OpReport => {
   const id = op.id
+  const unknown = Node.unknownOp(op)
+  if (unknown !== undefined) throw new Error(`[metakit] checkOpSoundness: ${unknown.detail}`)
   const checks = tally(id)
   const all = cases(op)
   const none = () => 'no choice of operands asked it'

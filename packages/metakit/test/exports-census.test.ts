@@ -16,10 +16,10 @@
  * Also here: no two live passes bear one dotted `metakit.*` id (`Pipeline.identity`
  * joins them into a cache key, and `LowerUnsupportedError` names one in a message).
  */
-import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import ts from 'typescript-6'
 import { describe, expect, test } from 'vitest'
+import { trackedFiles } from './support/trackedFiles.js'
 
 const packageDir = new URL('../', import.meta.url)
 const srcDir = new URL('src/', packageDir)
@@ -28,19 +28,9 @@ const read = (path: string, dir = packageDir) => readFileSync(new URL(path, dir)
 /** Candidates kept deliberately, each with the consumer this census cannot see. */
 const deliberate: Readonly<Record<string, string>> = {}
 
-/** Tracked TypeScript files under `dir`: untracked work in flight is not the census's to judge. */
-const sourceFiles = (dir: URL): ReadonlyArray<string> =>
-  execFileSync('git', ['ls-files', dir.pathname.endsWith('/src/') ? 'src' : 'test'], {
-    cwd: packageDir,
-    encoding: 'utf8',
-  })
-    .split(/\r?\n/)
-    .map(file => file.replace(/^(src|test)\//, ''))
-    .filter(file => file.endsWith('.ts') && !file.endsWith('.d.ts'))
-
 const testDir = new URL('test/', packageDir)
-const srcFiles = sourceFiles(srcDir)
-const testFiles = sourceFiles(testDir)
+const srcFiles = trackedFiles('src')
+const testFiles = trackedFiles('test')
 
 const contents = new Map<string, string>()
 for (const file of srcFiles) contents.set(file, read(file, srcDir))

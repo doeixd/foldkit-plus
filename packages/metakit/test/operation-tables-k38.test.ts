@@ -233,8 +233,8 @@ describe('plain-record implementation tables (#775 part 1)', () => {
     expect(refused.detail).toContain('argument 1 is another Schema')
   })
 
-  it('tells bare ForeignOp descriptors (without Schemas) apart from typed and differing bare ones', () => {
-    const bareNumber: Node.ForeignOp = {
+  it('makes no call of a descriptor nobody defined', () => {
+    const bare: Node.ForeignOp = {
       _tag: 'Foreign',
       id: 'pick.bare',
       version: 1,
@@ -242,35 +242,7 @@ describe('plain-record implementation tables (#775 part 1)', () => {
       nulls: 'strict',
       claims: {},
     }
-    const bareNumberAgain: Node.ForeignOp = { ...bareNumber }
-    const bareText: Node.ForeignOp = { ...bareNumber, returns: 'text' }
-    const bareOwn: Node.ForeignOp = { ...bareNumber, nulls: 'own' }
-    const typed = Operation.define({
-      id: 'pick.bare',
-      args: [Schema.Int],
-      returns: Schema.Int,
-    })
-
-    const plain: Node.ForeignImplementations = { 'pick.bare@1': { run: ([x]) => x } }
-    expect(Expr.evaluate(call(bareNumber, [$.n]), state, { foreign: plain })).toBe(1)
-    expect(Expr.evaluate(call(bareNumberAgain, [$.n]), state, { foreign: plain })).toBe(1)
-    expect(
-      refusalOf(Expr.evalResult(call(bareText, [$.s]), state, { foreign: plain })).reason,
-    ).toBe('unsupported')
-    expect(refusalOf(Expr.evalResult(call(bareOwn, [$.n]), state, { foreign: plain })).reason).toBe(
-      'unsupported',
-    )
-    expect(refusalOf(Expr.evalResult(typed($.n), state, { foreign: plain })).reason).toBe(
-      'unsupported',
-    )
-
-    const typedFirst: Node.ForeignImplementations = { 'pick.bare@1': { run: ([x]) => x } }
-    expect(Expr.evaluate(typed($.n), state, { foreign: typedFirst })).toBe(1)
-    const bareAfterTyped = refusalOf(
-      Expr.evalResult(call(bareNumber, [$.n]), state, { foreign: typedFirst }),
-    )
-    expect(bareAfterTyped.reason).toBe('unsupported')
-    expect(bareAfterTyped.detail).toContain('it declares no Schemas')
+    expect(() => call(bare, [$.n])).toThrow('this copy of MetaKit did not make')
   })
 
   it('plain-record entry distinguishes result, arity, null rule, definition, and a shared entry under two names', () => {

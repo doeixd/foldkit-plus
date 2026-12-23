@@ -1,6 +1,7 @@
 /**
  * Whether a value is one of Effect's own: an `Option`, a `Redacted`, a
- * `BigDecimal`, a `Duration`, a `DateTime`, a time zone, a `HashSet` or a `Cause`. Effect's own
+ * `BigDecimal`, a `Duration`, a `DateTime`, a time zone, a `HashSet`, a `Cause`
+ * or the AST of a Schema. Effect's own
  * predicates (`Option.isOption`) ask only whether a value has a text key such
  * as `~effect/Option`, and plain JSON can spell that key. A record its sender
  * wrote would then be opened as an `Option`, printed as redacted or read as a
@@ -18,7 +19,16 @@
  * `effect-values.test.ts` finds one that asks Effect. Everything is read by
  * descriptors: no getter runs and no trap but a proxy's own shape is asked.
  */
-import type { BigDecimal, Cause, DateTime, Duration, HashSet, Option, Redacted } from 'effect'
+import type {
+  BigDecimal,
+  Cause,
+  DateTime,
+  Duration,
+  HashSet,
+  Option,
+  Redacted,
+  SchemaAST,
+} from 'effect'
 import { descriptorOf, objectProto, protoOf } from './platform.js'
 
 /** The descriptor a read of `key` finds: `value`'s own, or the nearest prototype's before `Object.prototype`. */
@@ -64,6 +74,13 @@ export const isEffectHashSet = (value: unknown): value is HashSet.HashSet<unknow
   byEffect(value) &&
   descriptorOf(value, '~effect/HashSet') !== undefined &&
   typeof found(protoOf(value), iterator)?.value === 'function'
+
+/** An AST holds its key itself and has no equality; it is told by the `toString` its class gives. It asks for none of Effect's Schema code, so a page that reads no Schema carries none. */
+export const isEffectAst = (value: unknown): value is SchemaAST.AST =>
+  typeof value === 'object' &&
+  value !== null &&
+  descriptorOf(value, '~effect/Schema') !== undefined &&
+  typeof found(protoOf(value), 'toString')?.value === 'function'
 
 /** A `Cause` holds its key itself too, and is told by the `toJSON` of its prototype. */
 export const isEffectCause = (value: unknown): value is Cause.Cause<unknown> =>

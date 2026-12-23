@@ -5,7 +5,7 @@
  */
 import { Data, Result, Schema } from 'effect'
 import * as Bool from '../ops/bool.js'
-import { call } from '../ops/arity.js'
+import { scalarCall } from '../ops/core.js'
 import type { ExprInput } from '../ops/core.js'
 import * as Eq from '../ops/eq.js'
 import * as Ord from '../ops/ord.js'
@@ -150,7 +150,7 @@ export const onOrAfter = <E1, E2>(a: DayInput<E1>, b: DayInput<E2>): Expr<E1 & E
   Ord.gte(a, b)
 
 export const is = <E1, E2>(a: DayInput<E1>, b: DayInput<E2>): Expr<E1 & E2, boolean> =>
-  call(Eq.isOp, [a, b])
+  scalarCall(Eq.isOp, [a, b])
 
 export const between = <E1, E2, E3>(
   value: DayInput<E1>,

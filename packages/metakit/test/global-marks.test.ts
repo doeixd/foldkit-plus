@@ -30,7 +30,6 @@ type Verdict = 'types' | 'tool' | 'refusal' | 'function' | 'made' | 'open'
 const marks: Readonly<Record<string, Verdict>> = {
   '@doeixd/metakit/Compiled': 'tool',
   '@doeixd/metakit/DeferredCompile': 'tool',
-  '@doeixd/metakit/Fold.built': 'function',
   '@doeixd/metakit/HeldList': 'refusal',
   '@doeixd/metakit/KeyedTable': 'refusal',
   '@doeixd/metakit/pass/Annotated': 'types',
@@ -48,7 +47,6 @@ const marks: Readonly<Record<string, Verdict>> = {
   'metakit/Path.holdsOption': 'made',
   'metakit/Path.rawAst': 'made',
   'metakit/Path.underOption': 'made',
-  'metakit/Rec.keyedHold': 'function',
   'metakit/Rec.schemas': 'made',
   'metakit/Relation': 'types',
   'metakit/carrier:${id}': 'open',

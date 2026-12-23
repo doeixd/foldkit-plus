@@ -40,35 +40,12 @@ export default [
     tests,
   },
   {
-    name: 'Path.set does not rebuild a declared set from an array',
-    edits: [
-      {
-        file: '../src/path.ts',
-        find: "  if (path.node.set !== undefined) {\n    // cast: a write at a place copies `env`'s own shape with one value replaced\n    return path.node.set.write(path.segments, env, value, option) as Env\n  }",
-        replace:
-          '  if (false && path.node.set !== undefined) {\n    return path.node.set.write(path.segments, env, value, option) as Env\n  }',
-      },
-    ],
-    tests,
-  },
-  {
     name: 'readHeld does not canonicalize a declared Set to an array',
     edits: [
       {
         file: '../src/nodeText.ts',
         find: '  if (value instanceof Set) return canonicalSetFrom(value)',
         replace: '  if (false && value instanceof Set) return canonicalSetFrom(value)',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'writeSet keeps raw array instead of collapsing duplicates into a Set',
-    edits: [
-      {
-        file: '../src/setHeld.ts',
-        find: '  const built = Array.isArray(value) ? new Set(value) : value',
-        replace: '  const built = value',
       },
     ],
     tests,
@@ -138,6 +115,17 @@ export default [
         find: 'const presentReader = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> =>\n  membersDroppingChecks(ast).map(readerAst)',
         replace:
           'const presentReader = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> =>\n  membersDroppingChecks(ast)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: "a path to a raw set of Effect's is not refused",
+    edits: [
+      {
+        file: '../src/pathSchema.ts',
+        find: 'at < present.length; at++) setInfoOf(present[at]!)',
+        replace: 'at < 0; at++) setInfoOf(present[at]!)',
       },
     ],
     tests,

@@ -9,15 +9,16 @@ import { found, isEffectOption } from './effectValue.js'
 import { ACCESSOR, isAccessor, NONE, type OptionRead, plainOption } from './plainOption.js'
 
 /**
- * An Effect `Option`, whatever other own keys it has: a `Some` where its
- * `_tag` is `'Some'` and a `None` otherwise; undefined for a value Effect
- * did not make one, a record that spells its type id among them.
+ * An Effect `Option`, whatever other own keys it has: a `Some` or a `None`, by
+ * its `_tag`; undefined for a value Effect did not make one, a record that
+ * spells its type id and an object of another tag under Effect's prototype
+ * among them. Effect's own `Option.map` takes that last one for a `Some`.
  */
-export const effectOption = (value: object): OptionRead | undefined => {
+export const effectOption = (value: unknown): OptionRead | undefined => {
   if (!isEffectOption(value)) return undefined
   const tag = found(value, '_tag')
   if (isAccessor(tag)) return ACCESSOR
-  if (tag?.value !== 'Some') return NONE
+  if (tag?.value !== 'Some') return tag?.value === 'None' ? NONE : undefined
   const held = found(value, 'value')
   return isAccessor(held) ? ACCESSOR : { read: 'some', held: held?.value }
 }

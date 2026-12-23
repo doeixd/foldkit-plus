@@ -3,6 +3,7 @@
  * `omit`, `merge`, `schemaOf`): typed record construction, field reading, and
  * transformation over Effect `Schema.Struct`s.
  */
+import { coreOp } from './coreOp.js'
 import { Function, Option, SchemaAST, Struct } from 'effect'
 import type { Schema } from 'effect'
 import { absenceOf } from '../absence.js'
@@ -13,7 +14,7 @@ import * as Path from '../path.js'
 import type { Expr } from '../path.js'
 import { rootOf, startOf } from '../pathRoot.js'
 import { recordFields } from '../recordFields.js'
-import { readFieldHold } from '../writeHoldRun.js'
+import { readFieldHold } from '../fieldHold.js'
 import * as Bool from './bool.js'
 import { toNode, wrap, wrapOver, type EnvOfEach, type ExprInput } from './core.js'
 import * as Opt from './opt.js'
@@ -71,12 +72,12 @@ const isFieldList = (value: unknown): value is ReadonlyArray<FieldSpec> =>
 /**
  * `rec.make(fields, ...values)`: the record of those fields to those values,
  * each field a `[name, option, omitNull?]` tuple optionally carrying a compiled
- * `HoldPlan` on `FieldHoldKey`. Rebuilds every held form (`Option`, `Sets.of`,
+ * `HoldPlan` (`readFieldHold`). Rebuilds every held form (`Option`, `Sets.of`,
  * `Arr.keyed`, `Key.by`, nested containers and unions) through that plan. A
  * refused value refuses the record; a null value is held as it is (or omitted
  * when `omitNull` is true), for the Schema to take or refuse.
  */
-export const makeOp: Node.Op<'rec.make'> = {
+export const makeOp: Node.Op<'rec.make'> = /* @__PURE__ */ coreOp({
   id: 'rec.make',
   returns: 'operand',
   nulls: 'own',
@@ -105,7 +106,7 @@ export const makeOp: Node.Op<'rec.make'> = {
     return Object.fromEntries(entries)
   },
   properties: {},
-}
+})
 
 /**
  * The struct of `structs` a record with `fields` is a value of: the one that

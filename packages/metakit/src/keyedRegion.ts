@@ -276,7 +276,7 @@ const isSafeValueTerm = (node: Node.Node): boolean =>
 
 /** Whether a fold's outcome (value, nullness, refusal, and refusal detail) is independent of row order. */
 export const orderIndependent = (rows: Node.Rows): boolean => {
-  if (Option.isSome(Node.ownerOf(rows.fold)) || Option.isSome(Node.unknownFold(rows))) return false
+  if (Option.isSome(Node.ownerOf(rows.fold))) return false
   const whereSafe = Option.isNone(rows.where) || cannotRefuse(rows.where.value)
   switch (rows.fold.id) {
     case 'any':
@@ -355,7 +355,6 @@ export const regionOf = (
     rows.fold.id === 'every' ||
     rows.fold.id === 'patch' ||
     Option.isSome(Node.ownerOf(rows.fold)) ||
-    Option.isSome(Node.unknownFold(rows)) ||
     Option.isSome(keyOf(rows, declared, termRoot))
   ) {
     return Option.none()

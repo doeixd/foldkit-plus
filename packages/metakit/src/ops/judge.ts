@@ -5,6 +5,7 @@
  */
 import { Data, Option, Schema } from 'effect'
 import * as Node from '../node.js'
+import { askNode } from '../nodeTree.js'
 import * as Path from '../path.js'
 import * as Verdict from '../verdict.js'
 import {
@@ -131,7 +132,7 @@ const once = (reads: Found): Reads =>
   })
 
 const settleWithTracker = (
-  root: Node.Node,
+  given: Node.Node,
   partialEnv: unknown,
   foreign: ForeignImplementations,
   rewritePolicy: ForeignRewritePolicy | undefined,
@@ -141,6 +142,8 @@ const settleWithTracker = (
 ): Settled => {
   const snapForeign = snapshotForeign(foreign)
   const snapPolicy = snapshotPolicy(rewritePolicy)
+  const root = askNode(given)
+  if (Node.isRefusal(root)) return Settled.Known({ value: root })
   const sink = trackerSink(tracker)
   const initialFacts = normalizeFacts(facts)
 
@@ -325,8 +328,6 @@ const settleWithTracker = (
         )
       },
       Rows: rows => {
-        const unknown = Node.unknownFold(rows)
-        if (Option.isSome(unknown)) return unknown.value
         return rows.fold.judge(
           rows,
           env,

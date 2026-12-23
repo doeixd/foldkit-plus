@@ -1,0 +1,262 @@
+/** What each constructor of a node asks of each part: `pnpm mutate packages/metakit/test/node-takes.mutations.ts`. */
+const tests = ['packages/metakit/test/node-takes.test.ts']
+const mutation = (name: string, find: string, replace: string, file = '../src/nodeTree.ts') => ({
+  name,
+  edits: [{ file, find, replace }],
+  tests,
+})
+
+export default [
+  mutation(
+    'what looks like a list is one',
+    '    isArray(part)\n      ? freeze(filled(',
+    '    part\n      ? freeze(filled(',
+    '../src/nodeParts.ts',
+  ),
+  mutation(
+    'a list is copied by its own iterator',
+    'filled(part.length, each => item(own(part, each, at), at))',
+    'Array.from(part, held => item(held, at))',
+    '../src/nodeParts.ts',
+  ),
+  mutation(
+    'a list is copied by its own map',
+    'filled(part.length, each => item(own(part, each, at), at))',
+    'part.map(held => item(held, at))',
+    '../src/nodeParts.ts',
+  ),
+  mutation(
+    'what looks like a pair is one',
+    'isArray(part) && part.length === 2',
+    'part?.length === 2',
+    '../src/nodeParts.ts',
+  ),
+  mutation(
+    'a part past the two of a pair is dropped',
+    'isArray(part) && part.length === 2',
+    'isArray(part)',
+    '../src/nodeParts.ts',
+  ),
+  mutation(
+    'the first of a pair is what its list inherits',
+    'own(part, 0, at)',
+    'part[0]',
+    '../src/nodeParts.ts',
+  ),
+  mutation(
+    'the second of a pair is what its list inherits',
+    'own(part, 1, at)',
+    'part[1]',
+    '../src/nodeParts.ts',
+  ),
+  mutation(
+    'a pair is asked for both items before it reads the first',
+    '    isArray(part) && part.length === 2\n      ? freeze([first(own(part, 0, at), at), second(own(part, 1, at), at)])',
+    '    isArray(part) && part.length === 2 && hasOwn(part, 0) && hasOwn(part, 1)\n      ? freeze([first(part[0], at), second(part[1], at)])',
+    '../src/nodeParts.ts',
+  ),
+  mutation(
+    'an option of no known tag is a Some',
+    "return tag?.value === 'None' ? NONE : undefined",
+    "return tag?.value === 'None' ? NONE : { read: 'some', held: found(value, 'value')?.value }",
+    '../src/loweredOption.ts',
+  ),
+  mutation(
+    'an option of no known tag is a None',
+    "return tag?.value === 'None' ? NONE : undefined",
+    'return NONE',
+    '../src/loweredOption.ts',
+  ),
+  mutation(
+    'Path.child reads an AST it has not asked about',
+    'Option.map(takenAst(Option.some(ast)), readOf)',
+    'Option.some(readOf(ast))',
+    '../src/path.ts',
+  ),
+  ...['make', 'accessor', 'reroot'].map((maker, at) =>
+    mutation(
+      `Path.${maker} maps what looks like an Option`,
+      [
+        '  const read = Option.map(takenAst(ast), readOf)',
+        '  const at = takenSegments(segments)\n  const end = takenAst(ast)',
+        '  const { bound, root } = pathNode(path)\n  const end = takenAst(ast)',
+      ][at]!,
+      [
+        '  const read = Option.map(ast, readOf)',
+        '  const at = takenSegments(segments)\n  const end = ast',
+        '  const { bound, root } = pathNode(path)\n  const end = ast',
+      ][at]!,
+      '../src/path.ts',
+    ),
+  ),
+  mutation(
+    'a maker of paths reads the value of an Option at each use',
+    "  option(ast)(given, 'ast')",
+    '  given',
+    '../src/nodeParts.ts',
+  ),
+  mutation(
+    'an object says of itself that it lies under an Option',
+    'isPath(path) && isUnder(path)',
+    'isUnder(path)',
+    '../src/path.ts',
+  ),
+  mutation(
+    'a hole is filled by what the list inherits',
+    "hasOwn(part, each) ? part[each] : wrong(at, 'a list with no hole', part)",
+    'part[each]',
+    '../src/nodeParts.ts',
+  ),
+  mutation(
+    'a path holds any number of forms',
+    'held.forms.length !== held.segments.length + 1',
+    'false',
+  ),
+  mutation(
+    'a term a caller writes holds a key that is a symbol',
+    "      (outside !== undefined && typeof key !== 'string')\n",
+    '      false\n',
+    '../src/literalValue.ts',
+  ),
+  mutation(
+    'the related rows of a row are held as they were given',
+    '    const part = copyOf(read!.value, walk)\n',
+    "    const part = typeof key === 'symbol' ? read!.value : copyOf(read!.value, walk)\n",
+    '../src/literalValue.ts',
+  ),
+  mutation(
+    'a key names a record by its fields where they do not say all it holds',
+    '[...fields, ...related]',
+    'fields',
+    '../src/nodeKey.ts',
+  ),
+  mutation(
+    'a key names a symbol by what it is described as',
+    '`@${symbolOf(k)}:',
+    '`@${String(k)}:',
+    '../src/nodeKey.ts',
+  ),
+  mutation(
+    'an artifact writes a row without its related rows',
+    'if (Object.getOwnPropertySymbols(value).length > 0) {',
+    'if (false) {',
+    '../src/artifactWire.ts',
+  ),
+  mutation(
+    'any object with a node is a path',
+    'if (!isPath(path)) throw',
+    'if (path.node === undefined) throw',
+    '../src/path.ts',
+  ),
+  mutation(
+    'any term is a path',
+    'if (!isPath(path)) throw',
+    'if (!isExpr(path)) throw',
+    '../src/path.ts',
+  ),
+  mutation(
+    'Path.make reads the segments it was given again',
+    'const held = takenSegments(segments)',
+    'const held = segments',
+    '../src/path.ts',
+  ),
+  mutation(
+    'Path.accessor reads the segments it was given again',
+    'const at = takenSegments(segments)',
+    'const at = segments',
+    '../src/path.ts',
+  ),
+  mutation(
+    'a pair can change',
+    'freeze([first(own(part, 0, at), at), second(own(part, 1, at), at)])',
+    '[first(own(part, 0, at), at), second(own(part, 1, at), at)]',
+    '../src/nodeParts.ts',
+  ),
+  mutation(
+    'an option is one by its tag',
+    '    const given = effectOption(part)',
+    '    const given = { read: (part as any)?._tag?.toLowerCase?.(), held: (part as any)?.value }',
+    '../src/nodeParts.ts',
+  ),
+  mutation(
+    'any value is text',
+    "typeof part === 'string' ? part : wrong(at, 'text', part)",
+    '(part ?? at)',
+    '../src/nodeParts.ts',
+  ),
+  mutation(
+    'any value runs',
+    "typeof part === 'function' ? part : wrong(at, 'a function', part)",
+    'part ?? (at as never)',
+    '../src/nodeParts.ts',
+  ),
+  mutation(
+    'any value is one of the names',
+    "names.includes(part) ? part : wrong(at, names.join(' or '), part)",
+    'part ?? names[0] ?? wrong(at, names[0]!, part)',
+    '../src/nodeParts.ts',
+  ),
+  mutation(
+    'any value is an AST',
+    "isEffectAst(part) ? part : wrong(at, 'a Schema AST', part)",
+    'part ?? wrong(at, "a", part)',
+    '../src/nodeParts.ts',
+  ),
+  mutation(
+    'a part that is no record is read',
+    "  if (typeof parts !== 'object' || parts === null) return wrong(at, 'a record', parts)\n",
+    '',
+    '../src/nodeParts.ts',
+  ),
+  mutation(
+    'a part left out is not asked for',
+    '    else takes[key](undefined as P[typeof key], key)',
+    '    else continue',
+    '../src/nodeParts.ts',
+  ),
+  mutation(
+    'any other source is a list',
+    "    return wrong(at, 'a list or related rows', part)\n",
+    '    return freeze(sources.List(part))\n',
+  ),
+  mutation(
+    'a source is named by what every object has',
+    '!hasOwn(sources, tag)',
+    '!(tag in sources)',
+  ),
+  mutation(
+    'the tag of a source is any value that prints as one',
+    "typeof tag !== 'string' || ",
+    '',
+  ),
+  mutation(
+    'a label is any value',
+    'const maybeText = /* @__PURE__ */ optional(text)',
+    'const maybeText = <A>(part: A): A => part',
+    '../src/nodeParts.ts',
+  ),
+  mutation(
+    'a rewrite gives a node any label',
+    "label: text(label, 'label')",
+    'label',
+    '../src/nodeWalks.ts',
+  ),
+  mutation(
+    'an operator with no name is named by what it was given',
+    "return typeof id === 'string' ? id : undefined",
+    'return id === undefined ? undefined : `${id}`',
+    '../src/nodeOps.ts',
+  ),
+  mutation(
+    'an operation is named by what it was given for a version',
+    "isForeign(op) && typeof op.version === 'number'",
+    'isForeign(op)',
+    '../src/nodeOps.ts',
+  ),
+  mutation(
+    'the published opaque hands over what is no function',
+    "typeof run === 'function' ? handed(run) : run",
+    'handed(run)',
+    '../src/node.ts',
+  ),
+]

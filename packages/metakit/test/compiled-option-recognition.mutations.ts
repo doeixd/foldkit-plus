@@ -13,8 +13,8 @@ export default [
     edits: [
       {
         file: option,
-        find: "  if (tag?.value !== 'Some') return NONE",
-        replace: "  if (tag?.value !== 'Some' || ownKeys(value).length !== 1) return NONE",
+        find: "  if (tag?.value !== 'Some') return tag?.value === 'None' ? NONE : undefined",
+        replace: "  if (tag?.value !== 'Some' || Reflect.ownKeys(value).length !== 1) return NONE",
       },
     ],
     tests,

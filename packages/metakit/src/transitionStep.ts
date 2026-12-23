@@ -16,7 +16,7 @@ import { format, readAt, setAt } from './pathStore.js'
 import { add, append, concat, put, same, scratch } from './platform.js'
 import { formatPlace, type Segment } from './storedPath.js'
 import { storedPlace } from './storedPlace.js'
-import { isExpr, notMadeHere } from './term.js'
+import { isExpr, notMadeTerm } from './term.js'
 import type {
   Accepts,
   Keeps,
@@ -215,7 +215,7 @@ const stages = <State, Input, Emit, Supplied>(
       }
       case 'Guard': {
         const { when } = transition
-        const refused = guardRefusal(isExpr(when) ? evaluate(when.node, env) : notMadeHere())
+        const refused = guardRefusal(isExpr(when) ? evaluate(when.node, env) : notMadeTerm())
         if (refused !== undefined) return Result.fail(refused)
         break
       }
@@ -224,7 +224,7 @@ const stages = <State, Input, Emit, Supplied>(
         for (let at = 0; at < writes.length; at++) {
           const { value } = writes[at]!
           if (isExpr(value)) add(computed, valueOf(value.node, 'state'))
-          else add(refusals, notMadeHere())
+          else add(refusals, notMadeTerm())
         }
         break
       }

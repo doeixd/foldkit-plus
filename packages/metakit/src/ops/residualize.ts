@@ -15,7 +15,7 @@
  */
 import { Option, Schema, SchemaAST } from 'effect'
 import * as Node from '../node.js'
-import { keyWithin } from '../nodeKey.js'
+import { askNode } from '../nodeTree.js'
 import * as Path from '../path.js'
 import {
   applyCallOp,
@@ -92,10 +92,7 @@ export const nodeView: Node.View<Node.Node> = {
           arg: node.args[0]!,
         }
       : undefined,
-  same: (left, right) =>
-    Node.key(left) === Node.key(right) &&
-    keyWithin(left, [], true) === keyWithin(right, [], true) &&
-    readsAlike(left, right),
+  same: (left, right) => Node.key(left) === Node.key(right) && readsAlike(left, right),
   ast: astOfNode,
 }
 
@@ -153,13 +150,15 @@ const hasAbsorbingLit = (op: Node.Op, args: ReadonlyArray<Node.Node>): boolean =
 }
 
 const runSpecialize = (
-  node: Node.Node,
+  given: Node.Node,
   partialEnv: unknown,
   foreign: ForeignImplementations,
   rewritePolicy: ForeignRewritePolicy | undefined,
   facts: FactSources | undefined,
   trace: Trace | undefined,
 ): Node.Node => {
+  const node = askNode(given)
+  if (Node.isRefusal(node)) return Node.Lit({ value: node })
   // The caller's environment is read once (`readOnce.ts`); a property no walk reads is not known.
   const reads = reading()
   const snapForeign = snapshotForeign(foreign)
@@ -182,16 +181,16 @@ const runSpecialize = (
 
   // The nodes this run was handed. A node `visit` returns that is not among them is one it built
   // (or a child's rebuild, which `madeFrom` leaves with its own record).
-  const given = new Set<Node.Node>()
+  const handed = new Set<Node.Node>()
   const visit = (
     current: Node.Node,
     env: unknown,
     activeFacts: ReadonlyArray<FactSource>,
     inBranch = false,
   ): Node.Node => {
-    given.add(current)
+    handed.add(current)
     const made = visitOnce(current, env, activeFacts, inBranch)
-    return given.has(made) ? made : madeFrom(made, current)
+    return handed.has(made) ? made : madeFrom(made, current)
   }
 
   const visitOnce = (
@@ -460,8 +459,6 @@ const runSpecialize = (
         return opaque
       },
       Rows: rows => {
-        const unknown = Node.unknownFold(rows)
-        if (Option.isSome(unknown)) return Node.Lit({ value: unknown.value })
         return rows.fold.judge(
           rows,
           env,

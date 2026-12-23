@@ -48,8 +48,8 @@ export default [
   edit(
     'an inverse is stored as the operation',
     operationDefine,
-    "inverse: invertible.inverse === 'self' ? 'self' : invertible.inverse.descriptor,",
-    "inverse: invertible.inverse === 'self' ? 'self' : invertible.inverse,",
+    "inverse: inverse === 'self' ? 'self' : claimed(inverse),",
+    "inverse: inverse === 'self' ? 'self' : inverse,",
   ),
   edit(
     'any function binds under an empty name',

@@ -303,7 +303,7 @@ describe('C1: immutable authoritative policy rules', () => {
     expect(afterHash).toBe(beforeHash)
   })
 
-  it('freezes array/object literals embedded inside a policy rule', () => {
+  it('holds its own copy of a list a rule was given', () => {
     const allowedRoles = ['admin']
     const pol = Policy.make({
       row: Row,
@@ -312,8 +312,7 @@ describe('C1: immutable authoritative policy rules', () => {
         read: Arr.has(Expr.lit(allowedRoles), principal.role),
       }),
     })
-    expect(Object.isFrozen(allowedRoles)).toBe(true)
-    expect(() => allowedRoles.push('guest')).toThrow()
+    allowedRoles.push('guest')
     expect(
       Policy.allow(pol, pol.rules.read, {
         row: { secret: 'x', count: 1 },

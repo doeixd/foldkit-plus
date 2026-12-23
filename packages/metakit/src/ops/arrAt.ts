@@ -3,6 +3,7 @@
  * (`ops/arrIndex.ts`), so a reader that writes the read itself (the read of a
  * tuple's position over the state a list write leaves) carries no builder.
  */
+import { coreOp } from './coreOp.js'
 import { Option } from 'effect'
 import * as Node from '../node.js'
 import { readHeld } from '../nodeText.js'
@@ -35,7 +36,7 @@ export const badIndex = (at: 'arr.at' | 'arr.with', value: unknown): Node.Refusa
  * where the list holds no element there (a negative index or one past the
  * end), where either operand is null, or where the element is null.
  */
-export const atOp: Node.Op<'arr.at'> = {
+export const atOp: Node.Op<'arr.at'> = /* @__PURE__ */ coreOp({
   id: 'arr.at',
   returns: 'operand',
   nulls: 'strict',
@@ -49,4 +50,4 @@ export const atOp: Node.Op<'arr.at'> = {
     return readHeld(element)
   },
   properties: {},
-}
+})

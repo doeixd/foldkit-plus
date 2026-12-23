@@ -75,9 +75,9 @@ export default [
   ),
   edit(
     'a literal outside the value domain is built',
-    'ops/core.ts',
-    '  if (outside === 1)\n',
-    '  if (false)\n',
+    'literalValue.ts',
+    'return outside !== undefined || list',
+    'return list',
   ),
   // §4: strictness.
   edit(
@@ -155,9 +155,9 @@ export default [
   ),
   edit(
     'an outer fold keeps the element an inner fold with the same binder binds',
-    'nodeTree.ts',
-    "  ...(env !== null && typeof env === 'object' && !Array.isArray(env) ? env : {}),\n  [ROOT]: rootOf(env),\n  [binder.slot]: element,",
-    "  [ROOT]: rootOf(env),\n  [binder.slot]: element,\n  ...(env !== null && typeof env === 'object' && !Array.isArray(env) ? env : {}),",
+    'foldScope.ts',
+    "  ...(env !== null && typeof env === 'object' && !Array.isArray(env) ? env : {}),\n  [ROOT]: rootOf(env),\n  [ownBinder(binder).slot]: element,",
+    "  [ROOT]: rootOf(env),\n  [ownBinder(binder).slot]: element,\n  ...(env !== null && typeof env === 'object' && !Array.isArray(env) ? env : {}),",
   ),
   edit(
     "a body's path to the element is used after the body is built",

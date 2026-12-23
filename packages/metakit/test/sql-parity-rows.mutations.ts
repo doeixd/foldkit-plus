@@ -28,7 +28,7 @@ export default [
     edits: [
       {
         file: '../src/transitionStep.ts',
-        find: "          if (isExpr(value)) add(computed, valueOf(value.node, 'state'))\n          else add(refusals, notMadeHere())\n        }",
+        find: "          if (isExpr(value)) add(computed, valueOf(value.node, 'state'))\n          else add(refusals, notMadeTerm())\n        }",
         replace:
           "          void value\n        }\n        let seen = state\n        for (let at = 0; at < writes.length; at++) { const eq = writes[at]!; const value = evaluate(eq.value.node, { ...env, state: seen }, 'state'); if (isRefusal(value)) add(refusals, value); else { const written = putAt(seen, eq.target, value); if (Result.isSuccess(written)) seen = written.success } add(computed, value) }",
       },

@@ -43,9 +43,9 @@ export default [
     name: 'a literal takes an instance of a class that extends Array',
     edits: [
       {
-        file: '../src/ops/core.ts',
-        find: 'isArray ? Object.getPrototypeOf(value) !== Array.prototype :',
-        replace: 'isArray ? false :',
+        file: '../src/literalValue.ts',
+        find: '!(list ? isPlainArray(value) : isPlainRecord(value))',
+        replace: '!(list || isPlainRecord(value))',
       },
     ],
     tests: own,
@@ -54,9 +54,10 @@ export default [
     name: 'a literal takes an undefined inside an array or object',
     edits: [
       {
-        file: '../src/ops/core.ts',
-        find: "['string', 'number', 'boolean']",
-        replace: "['string', 'number', 'boolean', 'undefined']",
+        file: '../src/literalValue.ts',
+        find: "['string', 'number', 'boolean'].includes(typeof value)) return value",
+        replace:
+          "['string', 'number', 'boolean', 'undefined'].includes(typeof value)) return value",
       },
     ],
     tests: own,

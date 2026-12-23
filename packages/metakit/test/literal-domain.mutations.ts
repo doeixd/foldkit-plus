@@ -5,9 +5,9 @@ export default [
     name: 'a symbol key passes the literal check',
     edits: [
       {
-        file: '../src/ops/core.ts',
-        find: "typeof key === 'symbol' ? undefined : Object.getOwnPropertyDescriptor(value, key)",
-        replace: 'Object.getOwnPropertyDescriptor(value, key)',
+        file: '../src/literalValue.ts',
+        find: "(outside !== undefined && typeof key !== 'string')",
+        replace: "(outside !== undefined && typeof key === 'number')",
       },
     ],
     tests,
@@ -16,14 +16,14 @@ export default [
     name: 'an accessor property is read instead of refused',
     edits: [
       {
-        file: '../src/ops/core.ts',
-        find: "descriptor?.enumerable && 'value' in descriptor",
-        replace: 'descriptor?.enumerable',
+        file: '../src/literalValue.ts',
+        find: "!hasOwn(read, 'value') ||",
+        replace: '',
       },
       {
-        file: '../src/ops/core.ts',
-        find: '? outsideDomain(descriptor.value, inside)',
-        replace: '? outsideDomain((value as Record<string, unknown>)[key as string], inside)',
+        file: '../src/literalValue.ts',
+        find: 'copyOf(read!.value, walk)',
+        replace: 'copyOf(Reflect.get(value, key), walk)',
       },
     ],
     tests,
@@ -31,7 +31,11 @@ export default [
   {
     name: 'a cyclic literal is not detected',
     edits: [
-      { file: '../src/ops/core.ts', find: 'if (ancestors.has(value))', replace: 'if (false)' },
+      {
+        file: '../src/literalValue.ts',
+        find: 'if (known === walk) refuse(',
+        replace: 'if (known === null) refuse(',
+      },
     ],
     tests,
   },
@@ -39,9 +43,9 @@ export default [
     name: 'a shared value is refused as a cycle',
     edits: [
       {
-        file: '../src/ops/core.ts',
-        find: 'const inside = new Set(ancestors).add(value)',
-        replace: 'const inside = (ancestors as Set<object>).add(value)',
+        file: '../src/literalValue.ts',
+        find: '  copies.set(value, out)\n',
+        replace: '  copies.set(value, walk)\n',
       },
     ],
     tests,

@@ -9,7 +9,7 @@ import { anyFold, Arr, countFold, keepFold, Node, Path, Verdict } from '@doeixd/
 import * as Artifact from '@doeixd/metakit/artifact'
 import { evalNode, judgeNode, residualizeNode, settleNode, wrap } from '@doeixd/metakit/build'
 import { countOfWritten } from '../src/abstract/lists.js'
-import { kernelFold } from '../src/nodeTree.js'
+import { kernelFold } from '../src/foldMade.js'
 import { folds } from '../src/ops/folds.js'
 
 const Item = Schema.Struct({ ok: Schema.Boolean })

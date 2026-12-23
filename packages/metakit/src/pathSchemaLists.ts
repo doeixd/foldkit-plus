@@ -6,7 +6,6 @@
  */
 import { Option, SchemaAST } from 'effect'
 import { append } from './absenceShape.js'
-import type { HeldSetAccess } from './nodeTree.js'
 
 // Captured when MetaKit loads, not from `platform.ts`, which a page that reads paths keeps off.
 const hasOwn = Object.hasOwn // at load
@@ -88,7 +87,7 @@ export const keyedListOf = (
 /** The annotation key of a set declared with `Sets.of`. */
 export const SET_ANNOTATION_KEY = 'metakit/set' as const
 
-export interface SetListInfo extends HeldSetAccess {
+export interface SetListInfo {
   readonly element: SchemaAST.AST
   readonly list: SchemaAST.Arrays
   readonly fromArray: (items: ReadonlyArray<unknown>) => unknown

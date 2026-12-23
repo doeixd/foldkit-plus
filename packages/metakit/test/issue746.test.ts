@@ -2,12 +2,12 @@
  * #746 (K39): the folds a `Rows` node may hold are the ones the kernel
  * built. A fold outside the kernel's ten names, put in by a cast, or one that
  * carries a kernel name with a reading of its own (a spread of a kernel fold),
- * is refused at definition (the `Rows` constructor) and, where a node was
- * forged around the constructor, by every reader with the one answer
- * `Node.unknownFold` gives: evaluation, partial evaluation and judgement, the
- * artifact (and so its hash), the node key and SQL. None of them runs the
- * fold's own reading. A forged reading under a kernel name would otherwise
- * share the kernel fold's key and hash while evaluating differently.
+ * is refused at definition (the `Rows` constructor). A node forged around the
+ * constructor is no node: no term is made of it, so none has an artifact, a
+ * hash or SQL, and what reads a node (evaluation, partial evaluation,
+ * judgement and the key) refuses it. None of them runs the fold's own reading. A forged reading
+ * under a kernel name would otherwise share the kernel fold's key and hash
+ * while evaluating differently.
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
@@ -23,8 +23,6 @@ import {
   wrap,
 } from '@doeixd/metakit/build'
 import * as Relation from '@doeixd/metakit/relation'
-import * as Sql from '@doeixd/metakit/sql'
-import { reasonOf } from './support/refusal.js'
 import { folds } from '../src/ops/folds.js'
 
 const Item = Schema.Struct({ ok: Schema.Boolean })
@@ -52,21 +50,25 @@ const ownAny: Node.Fold = { ...anyFold, ...reading }
 
 const forged = (node: Node.Node, fold: Node.Fold): Node.Rows => {
   if (!Node.$is('Rows')(node)) throw new Error('not a Rows node')
-  return { ...node, fold }
+  // cast: the type refuses a copy of a node, which is what is forged here.
+  return { ...node, fold } as unknown as Node.Rows
 }
+
+/** What a reader says of a node no constructor gave. */
+const forgedSays = /^a node this copy of MetaKit did not make/
 
 const cases = [
   {
     name: 'a fold outside the kernel',
     fold: mapFold,
     id: 'map',
-    says: /"map" is not one of the kernel's.*any, every, count/,
+    says: /"map" this copy of MetaKit did not make/,
   },
   {
     name: 'a kernel name with a reading of its own',
     fold: ownAny,
     id: 'any',
-    says: /"any" was not built by the kernel/,
+    says: /"any" this copy of MetaKit did not make/,
   },
 ] as const
 
@@ -75,10 +77,7 @@ describe.each(cases)('$name (#746)', ({ fold, id, says }) => {
   const overRelated = forged(toNode(Relation.any($.row, Lines, each => each.open)), fold)
 
   // Not thrown here: where a mutant accepts the fold, the tests below fail, not the collection.
-  const detail = Option.match(Node.unknownFold(overList), {
-    onNone: () => 'the fold was accepted',
-    onSome: refusal => refusal.detail,
-  })
+  const detail = Node.unknownFold(overList.fold)?.detail ?? 'the fold was accepted'
 
   it('is refused where a Rows node is defined, naming the fold', () => {
     const parts = {
@@ -99,16 +98,15 @@ describe.each(cases)('$name (#746)', ({ fold, id, says }) => {
         each => each,
         each => each,
       ),
-    ).toThrow(says)
+    ).toThrow('a node this copy of MetaKit did not make')
   })
 
-  it('is refused by evaluation, with a refusal that names it', () => {
+  it('is refused by evaluation, with a refusal', () => {
     ran = 0
     for (const env of [{ items: [] }, { items: [{ ok: true }] }]) {
       const result = evalNode(overList, env)
       expect(Node.isRefusal(result) && result.reason).toBe('unsupported')
-      expect(Node.isRefusal(result) && result.at).toBe(`rows.${id}`)
-      expect(Node.isRefusal(result) && result.detail).toBe(detail)
+      expect(Node.isRefusal(result) && result.detail).toMatch(forgedSays)
     }
     expect(ran).toBe(0)
   })
@@ -117,41 +115,25 @@ describe.each(cases)('$name (#746)', ({ fold, id, says }) => {
     ran = 0
     for (const env of [{}, { items: [] }, { items: [{ ok: true }] }]) {
       const settled = settleNode(overList, env)
-      expect(Settled.$is('Known')(settled) && refusalDetail(settled.value)).toBe(detail)
+      expect(Settled.$is('Known')(settled) && refusalDetail(settled.value)).toMatch(forgedSays)
       const verdict = judgeNode(overList, env)
       expect(Verdict.isFalse(verdict)).toBe(true)
       expect(
         Verdict.isFalse(verdict) && refusalDetail(Option.getOrUndefined(verdict.witness)),
-      ).toBe(detail)
+      ).toMatch(forgedSays)
       const residual = residualizeNode(overList, env)
-      expect(Node.$is('Lit')(residual) && refusalDetail(residual.value)).toBe(detail)
+      expect(Node.$is('Lit')(residual) && refusalDetail(residual.value)).toMatch(forgedSays)
     }
     expect(ran).toBe(0)
   })
 
-  it('has no artifact and so no hash, and no node key', async () => {
-    const expr = wrap<typeof Env.Type, boolean>(overList)
-    const failures = [
-      await Effect.runPromise(Effect.flip(Artifact.encodeExpr(expr))),
-      await Effect.runPromise(Effect.flip(Artifact.fingerprint(expr))),
-    ]
-    for (const failure of failures) {
-      expect(failure).toMatchObject({ _tag: 'UnsupportedNodeError', nodeTag: 'Rows', detail })
+  it('is in no term, so it has no artifact, hash or SQL, and it has no node key', () => {
+    for (const node of [overList, overRelated]) {
+      expect(() => wrap<typeof Env.Type, boolean>(node)).toThrow(
+        'a node this copy of MetaKit did not make',
+      )
+      expect(() => Node.key(node)).toThrow('a node this copy of MetaKit did not make')
     }
-    expect(() => Node.key(overList)).toThrow(detail)
-  })
-
-  it('is refused by SQL, with the same reason', () => {
-    const lowered = Sql.toValue(wrap<typeof Env.Type, boolean>(overRelated), {
-      dialect: 'sqlite',
-      rowPrefix: Path.root(),
-    })
-    expect(reasonOf(lowered)).toBe(detail)
-    const overAList = Sql.toValue(wrap<typeof Env.Type, boolean>(overList), {
-      dialect: 'sqlite',
-      rowPrefix: Path.root(),
-    })
-    expect(reasonOf(overAList)).toBe(detail)
     expect(ran).toBe(0)
   })
 })
@@ -164,7 +146,7 @@ describe('the kernel folds (#746)', () => {
     expect(Object.keys(folds).sort()).toEqual([...Node.rowsFolds].sort())
     for (const id of Node.rowsFolds) {
       const node = Node.Rows({ ...overList, fold: folds[id] })
-      expect(Option.isNone(Node.unknownFold(node))).toBe(true)
+      expect(Node.unknownFold(node.fold)).toBeUndefined()
     }
     const expr = wrap<typeof Env.Type, boolean>(overList)
     const decoded = await Effect.runPromise(
@@ -174,7 +156,7 @@ describe('the kernel folds (#746)', () => {
       }),
     )
     const node = toNode(decoded)
-    expect(Node.$is('Rows')(node) && Option.isNone(Node.unknownFold(node))).toBe(true)
+    expect(Node.$is('Rows')(node) && Node.unknownFold(node.fold) === undefined).toBe(true)
     expect(evalNode(node, { items: [] })).toBe(false)
   })
 

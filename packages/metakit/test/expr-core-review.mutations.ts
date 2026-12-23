@@ -67,12 +67,6 @@ export default [
   ),
   // H2: Node.prefix preserves PathNode.set and unwraps Option for Opaque
   mutation(
-    'H2: Node.prefix drops PathNode.set',
-    'nodePaths.ts',
-    `        ...(path.set === undefined ? {} : { set: path.set }),`,
-    ``,
-  ),
-  mutation(
     'H2: Node.prefix Opaque fails to unwrap Option via readHeldPath',
     'nodePaths.ts',
     '          const sub = readHeldPath(env, segments)',
@@ -155,8 +149,8 @@ export default [
   mutation(
     'H5: arr.include/exclude skip refusedForSet before null check',
     'ops/arrOps.ts',
-    `    const screened = refusedForSet(id, list) ?? refusedForSet(id, raw)
-    if (screened !== undefined) return screened`,
+    `      const screened = refusedForSet(id, list) ?? refusedForSet(id, raw)
+      if (screened !== undefined) return screened`,
     ``,
   ),
   // H6: Path.set rejects writing Option leaf under ancestor Option
@@ -196,10 +190,8 @@ export default [
   mutation(
     'H12: Num.toInt(scale: 0) bypasses divOp refusal checks',
     'ops/divRem.ts',
-    `  checkScale('Num.toInt', options.scale)
-  return call(divOp, [value, 10 ** options.scale, options.rounding, 'refuse'])`,
-    `  checkScale('Num.toInt', options.scale)
-  return options.scale === 0 ? (value as never) : call(divOp, [value, 10 ** options.scale, options.rounding, 'refuse'])`,
+    "  checkScale('Num.toInt', options.scale)\n  return scalarCall(divOp, [value, 10 ** options.scale, options.rounding, 'refuse'])",
+    "  checkScale('Num.toInt', options.scale)\n  return options.scale === 0 ? (value as never) : scalarCall(divOp, [value, 10 ** options.scale, options.rounding, 'refuse'])",
   ),
   mutation(
     'H12: Num.abs skips mul(value, 1) on non-negative branch',
@@ -259,9 +251,9 @@ export default [
   // M4: Expr.lit rejects sparse arrays
   mutation(
     'M4: outsideDomain accepts sparse arrays with holes',
-    'ops/core.ts',
-    "(at === value.length ? 'length' : `${at}`)) worst = 1",
-    "(at === value.length ? 'length' : `${at}`)) worst = 0",
+    'literalValue.ts',
+    "    if (list && key === 'length' && at === keys.length - 1 && read?.value === at) continue",
+    "    if (list && key === 'length') continue\n    if (list && Number(key) !== at) { put(out, at, null); continue }",
   ),
   // M5: -0 and lone-surrogate normalization in Lit, Sets.include, applyForeign
   mutation(
@@ -273,8 +265,8 @@ export default [
   mutation(
     'M5: arr.include fast path slices raw list instead of normalized seen',
     'ops/arrOps.ts',
-    '        return found ? (normalized ? list : seen) : [...seen.slice(0, at), value, ...seen.slice(at)]',
-    '        return found ? list : [...list.slice(0, at), value, ...list.slice(at)]',
+    '              : seen\n            : [...seen.slice(0, at), value, ...seen.slice(at)]',
+    '              : list\n            : [...list.slice(0, at), value, ...list.slice(at)]',
   ),
   mutation(
     'M5: applyForeign leaks -0 result',

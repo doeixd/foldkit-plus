@@ -75,8 +75,8 @@ export default [
     edits: [
       {
         file: '../src/nodeReads.ts',
-        find: '          first(rowsBody(rows), part => visit(part, [...scope, rows.binder])),',
-        replace: '          first(rowsBody(rows), part => visit(part, scope)),',
+        find: 'first(rowsBody(current), part => visit(part, inside))',
+        replace: 'first(rowsBody(current), part => visit(part, scope))',
       },
     ],
     tests,

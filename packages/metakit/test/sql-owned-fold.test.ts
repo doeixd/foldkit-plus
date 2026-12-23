@@ -12,7 +12,7 @@ import { wrap } from '@doeixd/metakit/build'
 import * as Relation from '@doeixd/metakit/relation'
 import * as Sql from '@doeixd/metakit/sql'
 import { expectRefusedNode } from './support/refusal.js'
-import { ownFold } from '../src/nodeTree.js'
+import { ownFold } from '../src/foldMade.js'
 
 const Owner = Schema.Struct({ id: Schema.String })
 const Line = Schema.Struct({ id: Schema.String, owner: Schema.String, open: Schema.Boolean })
@@ -21,7 +21,7 @@ const Lines = Relation.make('Line.owner', Line)
 
 const node = Relation.any(row, Lines, each => each.open).node
 const owned: Node.Node = Node.$is('Rows')(node)
-  ? { ...node, fold: ownFold('Machine.each', { ...anyFold }) }
+  ? Node.Rows({ ...node, fold: ownFold('Machine.each', { ...anyFold }) })
   : node
 
 const lower = (term: Node.Node) =>

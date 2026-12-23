@@ -65,8 +65,8 @@ export default [
   one(
     "H-3: a node's checks array is not frozen",
     'schemaFreeze.ts',
-    '  if (isArray(value) || SchemaAST.isAST(value)) return true',
-    '  if (SchemaAST.isAST(value)) return true',
+    '  if (isArray(value) || isEffectAst(value)) return true',
+    '  if (isEffectAst(value)) return true',
   ),
   one('H-3: a filter is not frozen', 'schemaFreeze.ts', '  SchemaAST.Filter.prototype,\n', ''),
   one(

@@ -177,7 +177,7 @@ const entries = [
     excludes: [
       ...inMemory,
       readers,
-      /^ops\/(?!(?:arrOps|bool|core|eq|opt|optOps|rec|recGet|recSchema|str|traits)\.ts$)/,
+      /^ops\/(?!(?:arrOps|bool|core|coreOp|eq|opt|optOps|rec|recGet|recSchema|str|traits)\.ts$)/,
       /^(?:expr\w*|transition\w*|keyed(?!Terms\.ts$)\w*|address)\.ts$/,
     ],
   },

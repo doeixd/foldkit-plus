@@ -8,6 +8,18 @@ const one = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   one(
+    'a record that spells the key of an AST is one',
+    'effectValue.ts',
+    " &&\n  typeof found(protoOf(value), 'toString')?.value === 'function'",
+    '',
+  ),
+  one(
+    'anything with a text of its own is an AST',
+    'effectValue.ts',
+    "  descriptorOf(value, '~effect/Schema') !== undefined &&\n",
+    '',
+  ),
+  one(
     'a key a value holds itself makes it one of the kind',
     'effectValue.ts',
     'byEffect(value) && found(protoOf(value), mark) !== undefined',

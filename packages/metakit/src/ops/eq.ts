@@ -10,12 +10,23 @@
  * through the one kernel, `nodeText.same`. SQL lowering emits
  * `IS NOT DISTINCT FROM` / `IS` on nullable columns so JS and SQL never diverge.
  */
+import { coreOp } from './coreOp.js'
 import { Option } from 'effect'
 import * as Node from '../node.js'
 import { same as sameValue } from '../nodeText.js'
 import type { Expr } from '../path.js'
 import { notOp } from './bool.js'
 import { call, type ExprInput, type NoInferEach, type NullIn } from './core.js'
+
+/** What `eq.in` is over the candidates known: `eq.is` of the only one, false of none. */
+const isAmong: NonNullable<Node.Op['partial']> = (view, args) =>
+  Option.flatMap(knownCandidates(view, args), list => {
+    const needle = args[0]!
+    // A refused needle (NUL text or NaN) is refused, not false: only a portable read is known not to be.
+    if (list.length === 0 && view.isPortableRead(needle)) return Option.some({ value: false })
+    if (list.length === 1) return Option.some({ call: isOp, operand: needle, literal: list[0] })
+    return Option.none()
+  })
 
 /** The candidates of a membership call where they are known: its second operand, a list. */
 const knownCandidates = <T>(
@@ -24,7 +35,7 @@ const knownCandidates = <T>(
 ): Option.Option<ReadonlyArray<unknown>> =>
   args.length === 2 ? Option.filter(view.known(args[1]!), Array.isArray) : Option.none()
 
-export const isOp: Node.Op<'eq.is'> = {
+export const isOp: Node.Op<'eq.is'> = /* @__PURE__ */ coreOp({
   id: 'eq.is',
   returns: 'boolean',
   nulls: 'own',
@@ -34,9 +45,9 @@ export const isOp: Node.Op<'eq.is'> = {
     sameValue(args[0], args[1]),
   properties: { reflexive: { value: true } },
   total: {},
-}
+})
 
-export const inOp: Node.Op<'eq.in'> = {
+export const inOp: Node.Op<'eq.in'> = /* @__PURE__ */ coreOp({
   id: 'eq.in',
   returns: 'boolean',
   nulls: 'own',
@@ -56,21 +67,14 @@ export const inOp: Node.Op<'eq.in'> = {
     return false
   },
   properties: {},
-  partial: (view, args) =>
-    Option.flatMap(knownCandidates(view, args), list => {
-      const needle = args[0]!
-      // A refused needle (NUL text or NaN) is refused, not false: only a portable read is known not to be.
-      if (list.length === 0 && view.isPortableRead(needle)) return Option.some({ value: false })
-      if (list.length === 1) return Option.some({ call: isOp, operand: needle, literal: list[0] })
-      return Option.none()
-    }),
-}
+  partial: isAmong,
+})
 
 /**
  * SQL's `=`: refused for text holding a NUL or for NaN, on either side and
  * before null; then null where either side is null.
  */
-export const equalsOp: Node.Op<'eq.equals'> = {
+export const equalsOp: Node.Op<'eq.equals'> = /* @__PURE__ */ coreOp({
   id: 'eq.equals',
   returns: 'boolean',
   nulls: 'strict',
@@ -78,7 +82,22 @@ export const equalsOp: Node.Op<'eq.equals'> = {
   evaluate: args => sameValue(args[0], args[1]),
   properties: {},
   total: {},
-}
+})
+
+/** What `eq.among` is over the candidates known: `eq.equals` of the only one, false of none. */
+const equalsAmong: NonNullable<Node.Op['partial']> = (view, args) =>
+  Option.flatMap(knownCandidates(view, args), list => {
+    const value = args[0]!
+    // A value that is not refused is among no candidate.
+    if (list.length === 0 && (view.isRead(value) || view.cannotRefuse(value))) {
+      return Option.some({ value: false })
+    }
+    const [only] = list
+    if (list.length === 1 && only !== null && only !== undefined) {
+      return Option.some({ call: equalsOp, operand: value, literal: only })
+    }
+    return Option.none()
+  })
 
 /**
  * SQL's `in`. In order: a refused operand refuses; a null list gives null; no candidate gives false,
@@ -87,7 +106,7 @@ export const equalsOp: Node.Op<'eq.equals'> = {
  * candidate, refuses; a null value gives null; then true for a match, null
  * where none matches beside a null candidate, and false.
  */
-export const amongOp: Node.Op<'eq.among'> = {
+export const amongOp: Node.Op<'eq.among'> = /* @__PURE__ */ coreOp({
   id: 'eq.among',
   returns: 'boolean',
   nulls: 'own',
@@ -109,20 +128,8 @@ export const amongOp: Node.Op<'eq.among'> = {
     return present.length < candidates.length ? null : false
   },
   properties: {},
-  partial: (view, args) =>
-    Option.flatMap(knownCandidates(view, args), list => {
-      const value = args[0]!
-      // A value that is not refused is among no candidate.
-      if (list.length === 0 && (view.isRead(value) || view.cannotRefuse(value))) {
-        return Option.some({ value: false })
-      }
-      const [only] = list
-      if (list.length === 1 && only !== null && only !== undefined) {
-        return Option.some({ call: equalsOp, operand: value, literal: only })
-      }
-      return Option.none()
-    }),
-}
+  partial: equalsAmong,
+})
 
 /**
  * Equality between two values of the same type; null equals only null.

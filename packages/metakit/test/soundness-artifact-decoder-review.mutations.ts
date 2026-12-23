@@ -241,17 +241,6 @@ export default [
     tests,
   },
   {
-    name: 'M4: artifactDecode derives PathNode.set from wide raw instead of matched.raw',
-    edits: [
-      {
-        file: decode,
-        find: '            const set = Option.isSome(matched.raw) ? readOf(matched.raw.value).set : undefined',
-        replace: '            const set = Option.isSome(raw) ? readOf(raw.value).set : undefined',
-      },
-    ],
-    tests,
-  },
-  {
     name: 'M5: validateDescriptor allows excess keys on HoldPlanDescriptor',
     edits: [
       {

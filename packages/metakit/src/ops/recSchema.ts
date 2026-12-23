@@ -6,12 +6,11 @@ import { Option, Schema, SchemaAST } from 'effect'
 import { absenceOf } from '../absence.js'
 import { carriedRecords, wrapOver } from './core.js'
 import * as Node from '../node.js'
-import type { FieldHoldKey } from '../nodeKey.js'
 import * as Path from '../path.js'
 import type { Expr } from '../path.js'
 import { rootOf } from '../pathRoot.js'
 import { membersDroppingChecks } from '../absenceShape.js'
-import { attachFieldHold, type FieldHoldMeta } from '../writeHolds.js'
+import { attachFieldHold } from '../writeHolds.js'
 import { unionAst } from '../schemaJoin.js'
 import { writePlanOf } from '../writeHoldsOf.js'
 
@@ -314,9 +313,8 @@ const astOfNode = (node: Node.Node, known: Known): Option.Option<SchemaAST.AST> 
   })
 }
 
-export type FieldSpec = (readonly [string, boolean] | readonly [string, boolean, boolean]) & {
-  readonly [FieldHoldKey]?: FieldHoldMeta
-}
+/** A field of a `rec.make`: its name, whether an `Option` holds it, and whether a null leaves its key out. */
+export type FieldSpec = readonly [string, boolean] | readonly [string, boolean, boolean]
 
 const unwrapSuspend = (ast: SchemaAST.AST): SchemaAST.AST => {
   let current = ast

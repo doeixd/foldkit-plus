@@ -57,7 +57,7 @@ import {
 import { elementAstOf, fitsResult, listAstOf, sameInterface } from './artifactResult.js'
 import { canonical, type Hashable } from './hash.js'
 import { optionInner } from './path.js'
-import { keyedListOf, oneOfAsts, readOf, setListOf } from './pathSchema.js'
+import { keyedListOf, oneOfAsts, setListOf } from './pathSchema.js'
 import { unwrapSuspend } from './schemaAdmits.js'
 import { agreedHoldPlan, attachFieldHold, describeHoldPlan, type HoldPlan } from './writeHolds.js'
 import {
@@ -493,12 +493,10 @@ const decodeAgainstRoot = <Env, A>(
               candidates,
               at,
             ).pipe(Effect.catchTag('ArtifactClaimError', error => claimLater(error, wideCandidate)))
-            const set = Option.isSome(matched.raw) ? readOf(matched.raw.value).set : undefined
             const path = Node.Path({
               segments: [...segments],
               ast: matched.read,
               ...parts,
-              ...(set === undefined ? {} : { set }),
             })
             receiverReads.set(path, Option.map(matched.read, given))
             return path

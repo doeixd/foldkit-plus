@@ -192,24 +192,6 @@ export default [
     residualizeTests,
   ),
   // Cause 8: Sets.of vs raw Path.of distinction (R-H12)
-  {
-    ...edit(
-      'residualize nodeView.same ignores Path.set',
-      'ops/residualize.ts',
-      '  same: (left, right) =>\n    Node.key(left) === Node.key(right) &&\n    keyWithin(left, [], true) === keyWithin(right, [], true) &&',
-      '  same: (left, right) =>\n    Node.key(left) === Node.key(right) &&',
-      residualizeTests,
-    ),
-    survives:
-      'readsAlike (#869 H4) also tells these reads apart: a Sets.of read carries other forms than a raw or a list read of one place in each shape the tests draw',
-  },
-  edit(
-    'judge same ignores Path.set',
-    'ops/leftover.ts',
-    '    ? (left.path.set === undefined) === (right.path.set === undefined) &&',
-    '    ?',
-    judgeTests,
-  ),
   // R-L1: Interpreter.layer forwards rewritePolicy
   edit(
     'memoryBackendOf drops rewritePolicy from readerOptions',

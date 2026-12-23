@@ -59,7 +59,7 @@ A caller's own code runs in two declared places: an opaque body, and an implemen
 **What this does not promise.** It is about the parts of a term and the options of a reader.
 
 - *A value in the environment is not a part.* Comparing or printing an object of a class the page wrote can run that class's methods, and awaiting an answer with a `then` method runs it. Only code already in the page can put such a value there: decoded data holds no function. Row 246 leaves that code out.
-- *A node is data, and does not change once a term holds it.* A `Node` is not recorded as made, but readers remember answers by node: its key, its fingerprint, what it reads. So `wrap` freezes a node to its depth, and a literal holds a frozen copy of the list or record it was given. Today neither is so, and a list changed after `Expr.lit` changes the term under its old fingerprint (run). A node given to a reader without `wrap`, and one with getters, stay outside the promise.
+- *An instance inside a literal can change.* A `Date` that `Expr.specialize` takes from a state, or that a caller gives `Node.Lit`, is held as it is. Its key names it by identity and it has no fingerprint, so no remembered answer goes stale, but evaluation answers with that object.
 - *A copy can lose the mark that says it was a term.* `structuredClone(Expr.lit(1))` is a plain record, and is read as a literal record. A cloned part is refused.
 
 ### 1. The parts
@@ -89,6 +89,23 @@ Rules for a constructor that calls `made`:
 - It records an object it built itself from own data properties, never one the caller passed. A getter survives `Object.freeze`, so a caller's object could still run code.
 - It freezes every level MetaKit owns: an operator's `properties`, a descriptor's `args`, `checkArgs`, each guard and `definition`, an implementation and its entry. `verified` copies its evidence.
 - A `Map` cannot be frozen, so the table's list of entries leaves the table (`IMPLEMENTATIONS_META`) for a private map.
+
+**Who asks.** The constructors of a node are its only makers (`nodeTree.ts`), and that is where the nodes below it, its operator, its fold and what an opaque node gives are asked about, so no node holds one made elsewhere. That reaches the readers which believe a name and run nothing: a law, a lowering, a proof, a printed form. The readers of `./build` take a node that may be a copy; each asks once, at its door, through the same function (`askNode`). Tables and policies are not part of a term, so a reader asks about them where it reads its options.
+
+The first form of this walked a term when `wrap` took it, to freeze and to ask. It put about 2,100 bytes on every page, since each operator's page carried the walk. Nodes made of made nodes need none: each constructor freezes its own node, and what it holds was frozen before.
+
+The question gives a type, `Authentic<T>`, and what runs a part's functions takes only that: `Node.applying`, `foreignEntry`, an entry's `call`, a policy's functions. So a new reader that forgets to ask does not compile. A node's own type carries the mark too, so a spread of a node is a type error. One limit: a law (`ops/laws.ts`) takes an operator as the node holds it, since the type of `Call.op` does not say that it was asked about.
+
+The better form for the parts puts the type on them: `Call.op`, `Rows.fold` and `Rows.op` as `Authentic<…>`. A node written by hand around a spread operator is then an error on that line, and a law takes `Authentic<Op>`. A probe over the package gave 183 errors, and 65 once the constants of `ops/` said that they are made; most of those that are left pass an operator through a variable typed `Op`. It adds nothing to a page. It is a commit of its own, after this build.
+
+Until then `test/made-parts.test.ts` holds that side: it hands each kind of unmade part to every function of `./build` that reads a node, and fails when a new one is not listed.
+
+**Who may make.** Until build 1, `made.ts` was on the list of kernel modules, and `test/base-boundary.test.ts` lets a module outside that list use only what a published entry exports. So no module outside the kernel could take `made`. That could not say which kernel module makes which kind, and it left no place for the makers the kernel does not hold: `Operation.define`, `Operation.implement` and `Machine.each`. A second record outside the kernel would have been a second place for one idea.
+
+`made.ts` is now a leaf below every module, as `platform.ts` is. Any module may ask (`madeAs`). `test/made-makers.test.ts` holds the rest:
+
+- For each kind it names the modules that make it, read from the source by the import's binding, whatever name it is given. A module that takes `made` in a way the test cannot follow fails it: `import * as`, a re-export, an import when the code runs, a call whose kind is not written there, or passing `made` on.
+- It names every function that makes a thing and that a caller can reach from a published entry, through an export or through an object one holds. The functions that record a part as it is handed to them (`coreOp`, `kernelFold`, `ownFold`, `implementationOf`) are not among them, since a caller who has one can forge. It finds them by walking from `made` to each function that uses it, in whatever module, and on to that one's users, up to the first a caller can reach.
 
 What follows:
 

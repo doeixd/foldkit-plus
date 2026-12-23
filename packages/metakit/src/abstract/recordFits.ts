@@ -11,7 +11,7 @@ import { membersDroppingChecks } from '../absenceShape.js'
 import { recordFields } from '../ops/rec.js'
 import * as Path from '../path.js'
 import { holdCompatible } from '../writeHoldsJoin.js'
-import { readFieldHold, type FieldHoldMeta } from '../writeHoldRun.js'
+import { readFieldHold, type FieldHoldMeta } from '../fieldHold.js'
 
 export { holdCompatible }
 

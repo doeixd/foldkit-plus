@@ -4,6 +4,7 @@
  * `arr.move`, and `arr.include` and `arr.exclude` over a set held as a sorted
  * list of scalars). `arr.ts` builds the expressions that call them.
  */
+import { coreOp } from './coreOp.js'
 import { Option } from 'effect'
 import type { SelectorShape } from '../keySelection.js'
 import * as Node from '../node.js'
@@ -24,15 +25,15 @@ const lengthOf = (id: Node.CoreOpId, items: unknown): number | Node.Refusal =>
       ? items.size
       : Node.illTyped(id, 'an array', items)
 
-export const countOp: Node.Op<'arr.count'> = {
+export const countOp: Node.Op<'arr.count'> = /* @__PURE__ */ coreOp({
   id: 'arr.count',
   returns: 'number',
   nulls: 'strict',
   evaluate: ([items]) => lengthOf('arr.count', items),
   properties: {},
-}
+})
 
-export const isEmptyOp: Node.Op<'arr.isEmpty'> = {
+export const isEmptyOp: Node.Op<'arr.isEmpty'> = /* @__PURE__ */ coreOp({
   id: 'arr.isEmpty',
   returns: 'boolean',
   nulls: 'strict',
@@ -41,7 +42,7 @@ export const isEmptyOp: Node.Op<'arr.isEmpty'> = {
     return Node.isRefusal(length) ? length : length === 0
   },
   properties: {},
-}
+})
 
 const normalizeHasScalar = (value: unknown): number | string | boolean | Node.Refusal => {
   if (typeof value === 'boolean') return value
@@ -58,7 +59,7 @@ const normalizeHasScalar = (value: unknown): number | string | boolean | Node.Re
   return Node.illTyped('arr.has', 'a number, boolean or text', value)
 }
 
-export const hasOp: Node.Op<'arr.has'> = {
+export const hasOp: Node.Op<'arr.has'> = /* @__PURE__ */ coreOp({
   id: 'arr.has',
   returns: 'boolean',
   nulls: 'strict',
@@ -86,7 +87,7 @@ export const hasOp: Node.Op<'arr.has'> = {
     return found
   },
   properties: {},
-}
+})
 
 /** A refusal among `args`, which every list operation passes on first. */
 const refusedOf = (args: ReadonlyArray<unknown>): Node.Refusal | undefined =>
@@ -148,14 +149,15 @@ const evaluateAppend = (
  */
 export const appendOp: Node.Op<'arr.append'> & {
   readonly evaluateCall: (values: ReadonlyArray<unknown>, args: ReadonlyArray<Node.Node>) => unknown
-} = {
+} = /* @__PURE__ */ coreOp({
   id: 'arr.append',
   returns: 'operand',
   nulls: 'own',
   evaluate: args => evaluateAppend(args),
-  evaluateCall: (args, nodes) => evaluateAppend(args, nodes),
+  evaluateCall: (args: ReadonlyArray<unknown>, nodes: ReadonlyArray<Node.Node>) =>
+    evaluateAppend(args, nodes),
   properties: {},
-}
+})
 
 /** A scalar a set may hold, or the refusal of anything else: a finite number or text without a NUL. */
 export const setScalar = (id: Node.CoreOpId, value: unknown): number | string | Node.Refusal => {
@@ -184,60 +186,65 @@ const compare = (
  * A null list gives null; a null value changes nothing, since a set holds no
  * null; a list it leaves as it was is returned as it was given.
  */
-const setOp = <Id extends 'arr.include' | 'arr.exclude'>(id: Id): Node.Op<Id> => ({
-  id,
-  returns: 'operand',
-  nulls: 'own',
-  evaluate: args => {
-    const refused = refusedOf(args)
-    if (refused !== undefined) return refused
-    const [list, raw] = args
-    const screened = refusedForSet(id, list) ?? refusedForSet(id, raw)
-    if (screened !== undefined) return screened
-    if (list === null) return null
-    if (!Array.isArray(list)) return Node.illTyped(id, 'an array', list)
-    if (raw === null) return list
-    const value = setScalar(id, raw)
-    if (Node.isRefusal(value)) return value
-    let at = list.length
-    let found = false
-    let sorted = true
-    let normalized = true
-    let prev: string | number | undefined
-    const seen: Array<string | number> = []
-    for (let index = 0; index < list.length; index++) {
-      const held = setScalar(id, list[index])
-      if (Node.isRefusal(held)) return held
-      if (!Object.is(held, list[index])) normalized = false
-      const sign = compare(id, held, value)
-      if (Node.isRefusal(sign)) return sign
-      if (prev !== undefined) {
-        const order = compare(id, prev, held)
-        if (Node.isRefusal(order)) return order
-        if (order >= 0) sorted = false
+const setOp = <Id extends 'arr.include' | 'arr.exclude'>(id: Id): Node.Op<Id> =>
+  coreOp({
+    id,
+    returns: 'operand',
+    nulls: 'own',
+    evaluate: args => {
+      const refused = refusedOf(args)
+      if (refused !== undefined) return refused
+      const [list, raw] = args
+      const screened = refusedForSet(id, list) ?? refusedForSet(id, raw)
+      if (screened !== undefined) return screened
+      if (list === null) return null
+      if (!Array.isArray(list)) return Node.illTyped(id, 'an array', list)
+      if (raw === null) return list
+      const value = setScalar(id, raw)
+      if (Node.isRefusal(value)) return value
+      let at = list.length
+      let found = false
+      let sorted = true
+      let normalized = true
+      let prev: string | number | undefined
+      const seen: Array<string | number> = []
+      for (let index = 0; index < list.length; index++) {
+        const held = setScalar(id, list[index])
+        if (Node.isRefusal(held)) return held
+        if (!Object.is(held, list[index])) normalized = false
+        const sign = compare(id, held, value)
+        if (Node.isRefusal(sign)) return sign
+        if (prev !== undefined) {
+          const order = compare(id, prev, held)
+          if (Node.isRefusal(order)) return order
+          if (order >= 0) sorted = false
+        }
+        prev = held
+        if (sign === 0) {
+          found = true
+          if (id === 'arr.exclude') continue
+        } else if (sign > 0 && at === list.length) {
+          at = index
+        }
+        seen.push(held)
       }
-      prev = held
-      if (sign === 0) {
-        found = true
-        if (id === 'arr.exclude') continue
-      } else if (sign > 0 && at === list.length) {
-        at = index
+      if (sorted) {
+        if (id === 'arr.include') {
+          return found
+            ? normalized
+              ? list
+              : seen
+            : [...seen.slice(0, at), value, ...seen.slice(at)]
+        }
+        return found ? seen : normalized ? list : seen
       }
-      seen.push(held)
-    }
-    if (sorted) {
-      if (id === 'arr.include') {
-        return found ? (normalized ? list : seen) : [...seen.slice(0, at), value, ...seen.slice(at)]
-      }
-      return found ? seen : normalized ? list : seen
-    }
-    // Unsorted or duplicate input: canonicalize to ascending unique order so
-    // include/exclude agree in either order on any array.
-    if (id === 'arr.include' && !found) seen.push(value)
-    return canonicalizeSet(seen)
-  },
-  properties: {},
-})
+      // Unsorted or duplicate input: canonicalize to ascending unique order so
+      // include/exclude agree in either order on any array.
+      if (id === 'arr.include' && !found) seen.push(value)
+      return canonicalizeSet(seen)
+    },
+    properties: {},
+  })
 
 // Pure: a page that names neither keeps neither, nor what orders a set.
 export const includeOp: Node.Op<'arr.include'> = /* @__PURE__ */ setOp('arr.include')
@@ -272,7 +279,7 @@ const readShape = (shape: SelectorShape, item: object): unknown => {
   return Object.fromEntries(shape.struct.map(([name, k]) => [name, get(k)]))
 }
 
-export const moveOp: Node.Op<'arr.move'> = {
+export const moveOp: Node.Op<'arr.move'> = /* @__PURE__ */ coreOp({
   id: 'arr.move',
   returns: 'operand',
   nulls: 'own',
@@ -394,4 +401,4 @@ export const moveOp: Node.Op<'arr.move'> = {
     return isHeldList(held) ? held.rebuild(next) : next
   },
   properties: {},
-}
+})

@@ -23,6 +23,7 @@ import {
   useStructured,
   type Scope,
 } from './compileScope.js'
+import { type FieldHoldMeta, readFieldHold } from './fieldHold.js'
 import type { StructuredKey } from './keySelection.js'
 import type * as Lowered from './lowered.js'
 import { formAt } from './heldRead.js'
@@ -146,36 +147,12 @@ type StaticFieldTuple = readonly [string, boolean] | readonly [string, boolean, 
 
 interface StaticFieldSpec {
   readonly tuple: StaticFieldTuple
-  readonly hold: RecFieldHold | undefined
+  readonly hold: FieldHoldMeta | undefined
 }
 
 const ownData = (owner: object, key: PropertyKey): { readonly value: unknown } | undefined => {
   const desc = Object.getOwnPropertyDescriptor(owner, key)
   return desc !== undefined && Object.hasOwn(desc, 'value') ? { value: desc.value } : undefined
-}
-
-const readFieldHold = (entry: object): RecFieldHold | undefined => {
-  const symbols = Object.getOwnPropertySymbols(entry)
-  for (let i = 0; i < symbols.length; i++) {
-    const sym = symbols[i]!
-    if (sym.description !== 'metakit/Rec.keyedHold') continue
-    const desc = ownData(entry, sym)
-    const value = desc?.value
-    if (typeof value !== 'object' || value === null) continue
-    const planDesc = ownData(value, 'plan')
-    if (planDesc !== undefined && typeof planDesc.value === 'object' && planDesc.value !== null) {
-      const fieldDesc = ownData(value, 'field')
-      const field = typeof fieldDesc?.value === 'string' ? fieldDesc.value : undefined
-      // cast: `FieldHoldMeta.plan` on `metakit/Rec.keyedHold` is a `HoldPlan`.
-      return { kind: 'plan', plan: planDesc.value as HoldPlan, field }
-    }
-    const fieldDesc = ownData(value, 'field')
-    const structuredDesc = ownData(value, 'structured')
-    if (typeof fieldDesc?.value === 'string' && typeof structuredDesc?.value === 'boolean') {
-      return { kind: 'keyed', field: fieldDesc.value, structured: structuredDesc.value }
-    }
-  }
-  return undefined
 }
 
 /**
@@ -322,18 +299,6 @@ const nodeHasOptionKey = (scope: Scope, node: Node.Node, field: string): boolean
     Opaque: () => false,
   })
 
-type RecFieldHold =
-  | {
-      readonly kind: 'plan'
-      readonly plan: HoldPlan
-      readonly field: string | undefined
-    }
-  | {
-      readonly kind: 'keyed'
-      readonly field: string
-      readonly structured: boolean
-    }
-
 /** Applies a single `rec.make` field's `HoldPlan` or `toOption` wrapper to an already-evaluated expression. */
 const applyRecordField = (
   scope: Scope,
@@ -342,7 +307,6 @@ const applyRecordField = (
   expr: J.Js,
 ): J.Js => {
   const holdMeta = entry?.hold
-  let out = expr
   if (holdMeta !== undefined) {
     const argAsts = sourceAsts(scope, arg)
     if (
@@ -358,19 +322,10 @@ const applyRecordField = (
     if (declaresSet(listElementAsts(argAsts))) {
       return refuse(scope, 'rec.make with a keyed list holding a declared set', arg)
     }
-    if (holdMeta.kind === 'plan') {
-      const printed = printableHoldPlan(holdMeta.plan, refuser(scope, arg), argAsts)
-      return J.invoke(useHold(scope.unit, printed), [out, hoist(scope.unit, 'h', J.value(printed))])
-    }
-    if (holdMeta.structured) {
-      return refuse(scope, 'rec.make with a structured keyed list field', arg)
-    }
-    out = J.invoke(use(scope.unit, 'holdKeyed'), [
-      out,
-      hoist(scope.unit, 'h', J.value({ _tag: 'Keyed', field: holdMeta.field })),
-    ])
+    const printed = printableHoldPlan(holdMeta.plan, refuser(scope, arg), argAsts)
+    return J.invoke(useHold(scope.unit, printed), [expr, hoist(scope.unit, 'h', J.value(printed))])
   }
-  return entry?.tuple[1] === true ? J.invoke(use(scope.unit, 'toOption'), [out]) : out
+  return entry?.tuple[1] === true ? J.invoke(use(scope.unit, 'toOption'), [expr]) : expr
 }
 
 /** Applies a single record field's hold or `toOption` wrapper to an already-evaluated expression `expr`, preserving `omitNull` skips. */

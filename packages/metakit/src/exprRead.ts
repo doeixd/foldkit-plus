@@ -17,7 +17,7 @@ import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
 import type { Expr as ExprType } from './path.js'
 import { EMPTY_FOREIGN, ownDataOption, readForeignOption } from './readerOptions.js'
 import { checkReaderOptions, safeReaderOptions } from './readerPolicy.js'
-import { notMadeHere } from './term.js'
+import { notMadeTerm } from './term.js'
 import * as Verdict from './verdict.js'
 
 /**
@@ -60,7 +60,7 @@ const read = (
 ): unknown =>
   isExpr(expr)
     ? evalNode(expr.node, env, safeForeign(options), reading(), runOpaque)
-    : notMadeHere()
+    : notMadeTerm()
 
 export const evalResult = <Env, A>(
   expr: ExprType<Env, A>,

@@ -14,7 +14,7 @@ export default [
     name: 'an allowlist of operations names them by id alone',
     edits: [
       {
-        file: '../src/nodeOps.ts',
+        file: '../src/foreignNames.ts',
         find: 'reflectApply(setAdd, names, [foreignName(ops[at]!)])',
         replace: 'reflectApply(setAdd, names, [ops[at]!.id])',
       },

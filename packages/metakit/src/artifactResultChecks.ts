@@ -10,7 +10,7 @@ import { interfaceOfAst } from './schemaInterface.js'
 import { isPlainOptionPlan } from './writeHolds.js'
 import { holdCompatible } from './writeHoldsJoin.js'
 import { writePlanOf } from './writeHoldsOf.js'
-import { readFieldHold } from './writeHoldRun.js'
+import { readFieldHold } from './fieldHold.js'
 
 /** Whether a Suspend, `Option` or union around the members of `ast` carries checks of its own. */
 export const hasOuterWrapperCheck = (ast: SchemaAST.AST): boolean =>

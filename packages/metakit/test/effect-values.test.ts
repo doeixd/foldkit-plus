@@ -25,6 +25,7 @@ import { Eq, Expr, Path, Transition } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
 import {
   equalMethod,
+  isEffectAst,
   isEffectCause,
   isEffectDateTime,
   isEffectDecimal,
@@ -135,6 +136,41 @@ describe.each(Object.entries(kinds))('%s', (kind, { is, values }) => {
   })
 })
 
+describe('the AST of a Schema', () => {
+  const asts = [
+    Schema.String,
+    Schema.Struct({ a: Schema.optionalKey(Schema.Int) }),
+    Schema.Union([Schema.Null, Schema.Date]),
+    Schema.Option(Schema.String),
+    Schema.suspend(() => Schema.String),
+  ].map(schema => schema.ast)
+
+  it('is known where Effect made it, frozen or not', () => {
+    for (const ast of asts) {
+      expect(isEffectAst(ast)).toBe(true)
+      expect(isEffectAst(Object.freeze(ast))).toBe(true)
+    }
+  })
+
+  it('is no record that spells its key, no Schema and nothing else', () => {
+    const text = JSON.stringify({
+      '~effect/Schema': '~effect/Schema',
+      _tag: 'String',
+      toString: 'x',
+    })
+    const others = [
+      parsed(text),
+      under(text),
+      { ...asts[0] },
+      Schema.String,
+      Option.none(),
+      [],
+      null,
+    ]
+    for (const value of others) expect(isEffectAst(value)).toBe(false)
+  })
+})
+
 it('a value of a second copy of Effect is one of its own kind', () => {
   // A second copy builds the same prototypes over: each of these is one rebuilt.
   const rebuilt = (held: object | null): object | null =>
@@ -221,7 +257,7 @@ it('never hands a stored record to the equality of a value Effect made', () => {
 
 /** What asks Effect, or the key, whether a value is one of its own. */
 const asks =
-  /\b(?:Option\.isOption|Redacted\.isRedacted|BigDecimal\.isBigDecimal|Duration\.isDuration|DateTime\.isDateTime|HashSet\.isHashSet|(?:Chunk|HashMap|Cause|Exit|Result)\.is(?:Chunk|HashMap|Cause|Exit|Result))\b|['"]~effect\/\w+['"]/
+  /\b(?:SchemaAST\.isAST|Option\.isOption|Redacted\.isRedacted|BigDecimal\.isBigDecimal|Duration\.isDuration|DateTime\.isDateTime|HashSet\.isHashSet|(?:Chunk|HashMap|Cause|Exit|Result)\.is(?:Chunk|HashMap|Cause|Exit|Result))\b|['"]~effect\/\w+['"]/
 
 /** Where the question stands elsewhere, each with why. */
 const elsewhere: Readonly<Record<string, string>> = {

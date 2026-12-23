@@ -21,20 +21,16 @@ import { falseIfNull } from './sqlBuilders.js'
 
 /**
  * Why SQL lowers no fold of `rows`, where it lowers none: SQL names a fold by
- * its id, so it takes only the kernel's own fold of that id. A fold the kernel
- * did not build, and one built under a kernel name with a reading of its own
- * (`Machine.each`'s guard, which refuses a repeated key, and its patch), are
- * refused here, the one door every SQL fold path goes through.
+ * its id, so it takes only the kernel's own fold of that id. One built under a
+ * kernel name with a reading of its own (`Machine.each`'s guard, which refuses
+ * a repeated key, and its patch) is refused here, the one door every SQL fold
+ * path goes through; no term holds a fold MetaKit did not build.
  */
 export const foldRefusal = (rows: Node.Rows): Option.Option<string> =>
-  Option.orElse(
-    Option.map(Node.unknownFold(rows), refusal => refusal.detail),
-    () =>
-      Option.map(
-        Node.ownerOf(rows.fold),
-        owner =>
-          `rows.${rows.fold.id} built by ${owner} has a reading of its own, not the kernel's "${rows.fold.id}"; SQL lowers only the kernel's folds`,
-      ),
+  Option.map(
+    Node.ownerOf(rows.fold),
+    owner =>
+      `rows.${rows.fold.id} built by ${owner} has a reading of its own, not the kernel's "${rows.fold.id}"; SQL lowers only the kernel's folds`,
   )
 
 /**

@@ -2,18 +2,22 @@
 import { Option, Schema, type SchemaAST } from 'effect'
 import { specialize } from './exprRead.js'
 import { refuseMixed, type Reads, type SameRoot, type Writes } from './footprint.js'
+import {
+  type ApartResult,
+  concreteTrue,
+  emptyReceipt,
+  evidenceFromReceipt,
+  meetsFalse,
+  mergeReceipts,
+  obligationFrom,
+  unknownImprecise,
+} from './footprintReceipt.js'
 import { bindToSlice, substituteRegionKey, type KeyPlace, type RegionPlace } from './keyedRegion.js'
 import * as Node from './node.js'
 import { andOp, notOp } from './ops/bool.js'
 import { wrap } from './ops/core.js'
 import { isOp } from './ops/eq.js'
-import {
-  Applied,
-  type FactSource,
-  type FactSources,
-  type LeftAlone,
-  type Receipt,
-} from './ops/factSource.js'
+import { Applied, type FactSource, type FactSources, type Receipt } from './ops/factSource.js'
 import { Settled, settleNode } from './ops/judge.js'
 import { EVERY } from './pathSegments.js'
 import { Dynamic, Root, type Place, type Segment } from './place.js'
@@ -23,20 +27,6 @@ import * as Verdict from './verdict.js'
 export interface DisjointOptions {
   readonly facts?: FactSources
 }
-
-/** Apartness result paired with its `Receipt`. */
-interface ApartResult {
-  readonly verdict: Verdict.Verdict<never>
-  readonly receipt: Receipt
-}
-
-const emptyReceipt: Receipt = { assumptions: [], applied: [], leftAlone: [] }
-
-const mergeReceipts = (a: Receipt, b: Receipt): Receipt => ({
-  assumptions: [...a.assumptions, ...b.assumptions],
-  applied: [...a.applied, ...b.applied],
-  leftAlone: [...a.leftAlone, ...b.leftAlone],
-})
 
 const factList = (facts?: FactSources): ReadonlyArray<FactSource> =>
   facts === undefined ? [] : Array.isArray(facts) ? facts : [facts as FactSource]
@@ -48,42 +38,6 @@ const shouldPrefixState = (l: Root, r: Root, facts?: FactSources): boolean =>
 
 const normTerm = (n: Node.Node, root: Root, pfx: boolean): Node.Node =>
   pfx && root === Root.State ? Node.inSlice(n, ['state']) : n
-
-const OBLIGATION_KIND: Readonly<Record<LeftAlone['reason'], Verdict.Obligation['kind']>> = {
-  'missing-env': 'missing-env',
-  'fact-unknown': 'imprecise',
-  'missing-implementation': 'unsupported',
-  'unverified-claim': 'imprecise',
-  'no-schema': 'imprecise',
-  'may-refuse': 'refused',
-  opaque: 'opaque',
-}
-
-const obligationFrom = (leftAlone: ReadonlyArray<LeftAlone>): Verdict.Obligation => {
-  const hit = leftAlone.find(item => Option.isSome(item.obligation))
-  if (hit !== undefined && Option.isSome(hit.obligation)) return hit.obligation.value
-  const first = leftAlone[0]
-  return first === undefined
-    ? { kind: 'imprecise', detail: 'region test remained open' }
-    : { kind: OBLIGATION_KIND[first.reason], detail: first.detail }
-}
-
-const evidenceFromReceipt = (receipt: Receipt): Verdict.ProofEvidence => {
-  for (const entry of receipt.applied) {
-    if (entry._tag === 'Fact' && Option.isSome(entry.evidence)) return entry.evidence.value
-  }
-  return receipt.applied.length === 0 ? Verdict.Proved('concrete') : Verdict.Proved('zone')
-}
-
-const concreteTrue: ApartResult = {
-  verdict: Verdict.True(Option.some(Verdict.Proved('concrete'))),
-  receipt: emptyReceipt,
-}
-const meetsFalse: ApartResult = { verdict: Verdict.False(), receipt: emptyReceipt }
-const unknownImprecise = (detail: string): ApartResult => ({
-  verdict: Verdict.Unknown(detail, Option.some({ kind: 'imprecise', detail })),
-  receipt: emptyReceipt,
-})
 
 const specializeWith = (node: Node.Node, facts?: FactSources) =>
   specialize(wrap<never, unknown>(node), {} as never, facts === undefined ? {} : { facts })

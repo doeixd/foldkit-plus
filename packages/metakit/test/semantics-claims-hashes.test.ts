@@ -31,6 +31,7 @@ import * as Interpreter from '@doeixd/metakit/interpreter'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Operation from '@doeixd/metakit/operation'
 import * as Tooling from '@doeixd/metakit/tooling'
+import { made } from '../src/made.js'
 import { goldens } from './fixtures/golden.js'
 import { nodeTexts, rootHash } from './support/nodeHash.js'
 
@@ -440,14 +441,14 @@ describe('§5 what a definition calls', () => {
   })
 
   it('calls is null for an operation that declares neither', async () => {
-    const bare: Node.ForeignOp = {
+    const bare = made<Node.ForeignOp>('op', {
       _tag: 'Foreign',
       id: 'sem.bare',
       version: 1,
       returns: 'number',
       nulls: 'strict',
       claims: {},
-    }
+    })
     const expr = Expr.fromNode(Node.Call({ op: bare, args: [Node.Lit({ value: 1 })] }))
     const one = recompute('metakit/expr@4', '{"_tag":"Lit","value":1}')
     expect(await run(Artifact.fingerprint(expr))).toBe(foreignCall('sem.bare', 'null', one))
@@ -1189,7 +1190,8 @@ describe('§5 when there is no hash', () => {
   it('reason cycle: it calls a derived operation whose definition calls itself, and detail names the chain', async () => {
     const { Node } = await import('@doeixd/metakit')
     const { wrap } = await import('@doeixd/metakit/build')
-    const loop: import('@doeixd/metakit').Node.ForeignOp = {
+    // Recorded by hand: `Operation.derived` cannot name an operation before it exists.
+    const loop: import('@doeixd/metakit').Node.ForeignOp = made('op', {
       _tag: 'Foreign',
       id: 'sem.loop',
       version: 1,
@@ -1206,7 +1208,7 @@ describe('§5 when there is no hash', () => {
           ensures: [],
         }
       },
-    }
+    })
     const caller = wrap<never, number>(Node.Call({ op: loop, args: [] }))
     expect(await failureOf(Artifact.fingerprint(caller))).toMatchObject({
       reason: 'cycle',

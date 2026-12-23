@@ -6,6 +6,7 @@
 import { Option, Schema, SchemaAST } from 'effect'
 import { readsAt, type Reads } from './footprintWalk.js'
 import * as Node from './node.js'
+import { nodeOf } from './term.js'
 import * as Path from './path.js'
 import type { EnvOf, Expr } from './path.js'
 import { Root } from './place.js'
@@ -123,7 +124,8 @@ export function readsOf<Shape extends Readonly<Record<string, Schema.Top>>>(
   over: Shape,
 ): Reads<'env'>
 export function readsOf(expr: { readonly node: Node.Node }, over: Over): Reads<Root> {
-  return readsAt(expr.node, rootOver('Graph.readsOf', expr.node, over))
+  const node = nodeOf(expr)
+  return readsAt(node, rootOver('Graph.readsOf', node, over))
 }
 
 /** The root a path built over `over` is relative to, once checked as `readsOf` checks an expression. */

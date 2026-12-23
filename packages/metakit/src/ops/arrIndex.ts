@@ -31,6 +31,7 @@ import { leftOut, membersDroppingChecks } from '../absenceShape.js'
 import { elementAstOfList, nodeListAst } from '../nodeListAst.js'
 import { writePlanOf } from '../writeHoldsOf.js'
 import { atOp, badIndex } from './arrAt.js'
+import { coreOp } from './coreOp.js'
 
 const evaluateWith = (args: ReadonlyArray<unknown>, nodes?: ReadonlyArray<Node.Node>): unknown => {
   const refused = args.find(Node.isRefusal)
@@ -91,14 +92,15 @@ const evaluateWith = (args: ReadonlyArray<unknown>, nodes?: ReadonlyArray<Node.N
  */
 export const withOp: Node.Op<'arr.with'> & {
   readonly evaluateCall: (values: ReadonlyArray<unknown>, args: ReadonlyArray<Node.Node>) => unknown
-} = {
+} = /* @__PURE__ */ coreOp({
   id: 'arr.with',
   returns: 'operand',
   nulls: 'own',
   evaluate: args => evaluateWith(args),
-  evaluateCall: (args, nodes) => evaluateWith(args, nodes),
+  evaluateCall: (args: ReadonlyArray<unknown>, nodes: ReadonlyArray<Node.Node>) =>
+    evaluateWith(args, nodes),
   properties: {},
-}
+})
 
 /** The list or tuple a list operand holds. */
 type Held<L> = NonNullable<ValueOfInput<L>>

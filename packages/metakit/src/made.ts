@@ -8,7 +8,7 @@
 import { facts } from './platform.js'
 
 /** The kinds of thing a record names; a part of one kind is no proof of another. */
-export type MadeKind = 'term' | 'path'
+export type MadeKind = 'term' | 'path' | 'node' | 'binder' | 'op' | 'fold' | 'field' | 'relation'
 
 const kinds = /* @__PURE__ */ facts<object, MadeKind>() // state: the kind of each thing this copy made; each entry dies with its thing
 

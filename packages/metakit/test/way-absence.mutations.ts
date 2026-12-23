@@ -72,9 +72,9 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: 'ast.value !== Option.getOrUndefined(path.ast)\n      ? { at: path.segments, ast: ast.value }',
+        find: 'end.value !== Option.getOrUndefined(path.ast)\n      ? { at: path.segments, ast: end.value }',
         replace:
-          'ast.value !== Option.getOrUndefined(path.ast)\n      ? Option.getOrUndefined(startOf(path))',
+          'end.value !== Option.getOrUndefined(path.ast)\n      ? Option.getOrUndefined(startOf(path))',
       },
     ],
     tests,

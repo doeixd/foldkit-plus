@@ -73,17 +73,6 @@ export default [
     tests,
   },
   {
-    name: "a set declaration's write keeps the held set by identity",
-    edits: [
-      {
-        file: '../src/setHeld.ts',
-        find: 'current => sameStored(option ? readable(current) : current, built)',
-        replace: 'current => Object.is(option ? readable(current) : current, built)',
-      },
-    ],
-    tests,
-  },
-  {
     name: "sameStored leaves a set to Effect's Equal, which reads -0 in a member as 0",
     edits: [
       {

@@ -69,8 +69,8 @@ export default [
     name: 'a fold scope keeps no root, so a list environment is lost',
     edits: [
       {
-        file: '../src/nodeTree.ts',
-        find: '  [ROOT]: rootOf(env),\n  [binder.slot]: element,',
+        file: '../src/foldScope.ts',
+        find: '  [ROOT]: rootOf(env),\n  [ownBinder(binder).slot]: element,',
         replace: '  [binder.slot]: element,',
       },
     ],

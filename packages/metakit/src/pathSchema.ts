@@ -15,9 +15,9 @@ import {
   type Passed,
 } from './absenceShape.js'
 import { formsOf } from './absenceShape.js'
-import type { HeldRead, HeldSetAccess } from './nodeTree.js'
+import type { HeldRead } from './nodeTree.js'
 import { placedForms } from './readFormsJoin.js'
-import { keyedListOf, setInfoOf, type SetListInfo } from './pathSchemaLists.js'
+import { keyedListOf, setInfoOf } from './pathSchemaLists.js'
 
 export {
   isKeyedCheckId,
@@ -52,8 +52,6 @@ export interface PathRead {
   readonly rawAst?: SchemaAST.AST | undefined
   /** The value is an Effect `Option`: a write of null stores none, and of a value some. */
   readonly option: boolean
-  /** Carried by a `Sets.of` declaration's annotation so no generic module imports set code. */
-  readonly set?: SetListInfo | undefined
   /** How a read takes the value there (`formOf`). */
   readonly form: HeldRead
 }
@@ -152,12 +150,18 @@ export const joinedReadForms = (
 ): { readonly forms?: ReadonlyArray<HeldRead> } =>
   placedForms(outer, formsEnding(segments, Option.isNone(ast) ? 'storage' : formOf(ast.value)))
 
+/** `ast`, once no member of it is a raw set of Effect's, which `Sets.of` declares; throws for one. */
+const noRawSet = (ast: SchemaAST.AST): SchemaAST.AST => {
+  const present = membersDroppingChecks(ast)
+  for (let at = 0; at < present.length; at++) setInfoOf(present[at]!)
+  return ast
+}
+
 /** What a path's own reads and writes need of `ast`: all `Path.make` reads, so a step that makes paths keeps no field reader. */
 export const readOf = (ast: SchemaAST.AST): PathRead => ({
-  ast: readerAst(ast),
+  ast: readerAst(noRawSet(ast)),
   rawAst: ast,
   option: optionShape(ast).isOption,
-  set: setOf(ast),
   form: formOf(ast),
 })
 
@@ -167,10 +171,9 @@ export const schemaOf = (ast: SchemaAST.AST, underOption = false): PathSchema =>
   const fields = propertyAsts(ast)
   const children = new MapOf<string, PathSchema>() // state: each field's PathSchema, so a field asked for twice is read once
   return {
-    ast: readerAst(ast),
+    ast: readerAst(noRawSet(ast)),
     rawAst: ast,
     option: absence.isOption,
-    set: setOf(ast),
     form: formOf(ast),
     nullableOption: absence.isNullableOption,
     nestedOption: absence.isNestedOption,
@@ -247,13 +250,6 @@ const sharedAsts = (members: ReadonlyArray<SchemaAST.Objects>): Map<string, Sche
     if (types.length === members.length) apply(mapSet, map, [name, oneOfAsts(types)])
   }
   return map
-}
-
-const setOf = (ast: SchemaAST.AST): SetListInfo | undefined => {
-  const present = membersDroppingChecks(ast)
-  let only: SetListInfo | undefined
-  for (let at = 0; at < present.length; at++) only = setInfoOf(present[at]!)
-  return present.length === 1 ? only : undefined
 }
 
 /**

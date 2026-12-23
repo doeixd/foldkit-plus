@@ -27,26 +27,31 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `exprTerms.ts` | kernel |
 | `facts.ts` | kernel |
 | `flatChecks.ts` | kernel |
+| `foldScope.ts` | kernel |
+| `foreignNames.ts` | kernel |
 | `heldForms.ts` | kernel |
 | `index.ts` | kernel |
-| `made.ts` | kernel |
 | `node.ts` | kernel |
 | `nodeKey.ts` | kernel |
 | `nodeOps.ts` | kernel |
+| `nodeParts.ts` | kernel |
 | `nodePaths.ts` | kernel |
 | `nodeReads.ts` | kernel |
 | `nodeText.ts` | kernel |
 | `nodeTree.ts` | kernel |
+| `nodeWalks.ts` | kernel |
 | `ops/admitted.ts` | kernel |
 | `ops/arity.ts` | kernel |
 | `ops/arith.ts` | kernel |
 | `ops/arr.ts` | kernel |
+| `ops/arrAt.ts` | kernel |
 | `ops/arrIndex.ts` | kernel |
 | `ops/arrKeyed.ts` | kernel |
 | `ops/arrMake.ts` | kernel |
 | `ops/arrOps.ts` | kernel |
 | `ops/bool.ts` | kernel |
 | `ops/core.ts` | kernel |
+| `ops/coreOp.ts` | kernel |
 | `ops/divRem.ts` | kernel |
 | `ops/eq.ts` | kernel |
 | `ops/eval.ts` | kernel |
@@ -147,8 +152,8 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `CheckMeaning` | base | Tagged union (`Kind`, `Term`, `Refused`) returned by `readCheck` for every Effect Schema check representation ID. |
 | `ClaimResult` | base | Gives the outcome of checking a declared claim. |
 | `ClaimSamples` | base | Supplies the argument tuples on which to check each declared claim. |
-| `DiscriminatedUnion` | base | Describes the discriminant field and tagged variants of a discriminated union Schema AST. |
 | `DiscriminantKey` | base | Type-level counterpart to `discriminantOf`: infers the unique string-literal discriminant key (preferring `_tag`) of a union of 2+ structs. |
+| `DiscriminatedUnion` | base | Describes the discriminant field and tagged variants of a discriminated union Schema AST. |
 | `EnvOfEach` | base | The environment a term built from several inputs needs: the intersection of each input's own, `unknown` for none or only literals, and exactly `E` for inputs generic in `E`. |
 | `EnvOfInput` | base | The environment an argument needs: the expression's own, or none for a literal. |
 | `ExprInput` | base | Types arguments that can become expressions. |
@@ -196,10 +201,12 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `joinedReadForms` | base | The read forms of a path read on along more segments to a new end, joined as `Path.compose` joins them; a rewriter that lengthens a path takes its forms here. |
 | `judgeNode` | base | Answers a predicate with a verdict from a partial environment. |
 | `knownVerdict` | base | Gives the verdict a fully known value has: held, false, or refused as evaluation refuses it. |
+| `labelled` | base | A node under the label another had, which a rewrite that builds the node again gives it back. |
+| `mapNodes` | base | A node with each node it holds given by a function, its label and all else kept: how a rewrite goes through a term, since a copy of a node is none. |
 | `matchArm` | base | Chooses the branch a `Match` takes for a value, or the null or refusal it gives instead. A second reader shares it. |
-| `normalizeRead` | base | Reads `-0` as `0`, as the reference reader does for every path read. |
 | `nodeOf` | base | The node of a term this copy made; throws for any other value, a copy of a term included. |
-| `ownFold` | base | Records a fold built under a kernel name with a reading of its own (`Machine.each`'s guard and patch): `Node.key` names it by identity, no artifact carries it, SQL refuses it, and its reading must agree with the kernel fold's wherever a reader reads the fold by its id. |
+| `normalizeRead` | base | Reads `-0` as `0`, as the reference reader does for every path read. |
+| `ownNode` | base | The node it is given, once it is found to be one this copy made; throws for any other. A reader that takes a node asks it first. |
 | `pathReadOf` | base | What a path's reads and writes need of a Schema, as `Path.make` records it; a decoder rebuilds a path through it. |
 | `readCheck` | base | Classifies an Effect Schema check against `SCHEMA_CHECKS` into a kind, a MetaKit term, or a named refusal. |
 | `readForms` | base | The read forms a path node built over segments with an end Schema carries, as `Path.make` writes them; with no Schema, none, which reads as storage. A module that builds a `Node.Path` by hand takes its forms here. |
@@ -215,6 +222,9 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `same` | base | The language's equality of two values (`semantics.md`, "Equality"): text after its lone surrogates become U+FFFD, `-0` as `0`, an `Option` in either form by what it holds. A module outside the kernel that compares two values asks it. |
 | `sameAnswer` | base | The referee of agreement: two answers of one term are one where the values are equal by the kernel's equality and held in one runtime form, or the refusals share reason and place. |
 | `sameLawAnswer` | base | The referee of a law: as `sameAnswer`, but two refusals need only share a reason, since a law's two sides are different terms. |
+| `scalar` | base | The literal of a number, text, boolean or null: a term that holds no list or record carries no walk to copy one. |
+| `scalarCall` | base | `call` of an operator whose operands are expressions or scalars, with no walk for a list or a record. |
+| `scalarNode` | base | The node of one such operand. |
 | `settleNode` | base | Reports whether partial evaluation settled a node's value. |
 | `toNode` | base | Extracts an expression's node or constructs a literal node. |
 | `valueOf` | base | What a literal or an opaque term's result reads as: `undefined` is null, `-0` is `0`. A second reader shares it. |
@@ -435,7 +445,6 @@ Entity and Remote Drizzle import individual core descriptors to build calls and 
 | `matchArm` | Kernel | chooses the branch a `Match` takes, or the null or refusal it gives | 0 | No | No, reference arm rule |
 | `normalizeRead` | Kernel | reads `-0` as `0` as the reference reader does | 0 | No | No, reference read rule |
 | `nodeOf` | Kernel | gives the node of a term this copy made, and throws for any other value | 0 | No | No, the record of what this copy made |
-| `ownFold` | Kernel | records a fold under a kernel name with a reading of its own, keyed by identity and carried by no artifact | 0 | Yes, a property set once on the fold | No, the kernel's record of the folds it accepts |
 | `pathReadOf` | Kernel | gives what a path's reads and writes need of a Schema | 0 | No | No, the path's record of its Schema |
 | `readForms` | Kernel | gives the read forms of a path node built by hand from its end Schema | 0 | No | Yes, from formOf |
 | `readHeld` | Kernel | gives a held value as a read gives it | 0 | No | No, reference read rule |

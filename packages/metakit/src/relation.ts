@@ -4,6 +4,7 @@ import type { Schema, SchemaAST } from 'effect'
 import { fieldsOf } from './fieldSelector.js'
 import * as Path from './path.js'
 import type { Expr } from './path.js'
+import { made } from './made.js'
 import * as Node from './node.js'
 import { joinedReadForms, readForms } from './pathSchema.js'
 import { assertCommutativeMonoid, bodyOf, type CommutativeMonoid, type Each } from './ops/arr.js'
@@ -23,6 +24,7 @@ import {
 } from './ops/folds.js'
 import { isNullOp } from './ops/optOps.js'
 import { getOp } from './ops/recGet.js'
+import { freeze } from './platform.js'
 import { assertCompatibleFields, assertDeclared, fieldAst } from './relationCheck.js'
 import {
   RelationTypeId,
@@ -146,15 +148,16 @@ const legacyRelations = new WeakSet<object>()
 const inverses = new WeakMap<object, Relation<any, any>>()
 
 const asList = (f: string | ReadonlyArray<string>): ReadonlyArray<string> =>
-  typeof f === 'string' ? [f] : f
+  freeze(typeof f === 'string' ? [f] : [...f])
 
+/** The one maker of a relation: frozen, since a term that asks about its rows holds the relation itself. */
 const createRel = <To, From>(
   name: string,
   from: Schema.Top,
   extra: Record<string, unknown>,
 ): Relation<To, From> => {
   const fromCodec = from as Schema.Codec<From, unknown, unknown, unknown>
-  return Object.assign(Object.create(relationProto) as Relation<To, From>, {
+  const relation = Object.assign(Object.create(relationProto) as Relation<To, From>, {
     _tag: 'Relation' as const,
     name,
     slot: Symbol(name),
@@ -162,6 +165,7 @@ const createRel = <To, From>(
     row: fromCodec,
     ...extra,
   })
+  return made('relation', freeze(relation))
 }
 
 const buildTyped = <To, From>(

@@ -5,11 +5,10 @@
  */
 import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
-import { Result, Schema } from 'effect'
+import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import type { Expr } from '@doeixd/metakit'
 import { Num, Ord, Path } from '@doeixd/metakit'
-import { wrap } from '@doeixd/metakit/build'
 import * as Sql from '@doeixd/metakit/sql'
 
 const Row = Schema.Struct({ n: Schema.NullOr(Schema.Int) })
@@ -17,18 +16,17 @@ const column = Path.forEnv({ row: Row }).row.n
 const DEPTH = 100
 type Sum = Expr.Expr<{ readonly row: typeof Row.Type }, number | null>
 
-/** `column + 1 + 1 …`, the column's Schema reads counted: a lowering that revisits a child reads it again. */
+/** `column + 1 + 1 …`, what is asked of the column's Schema counted: a lowering that revisits a child asks it again. */
 const chain = (depth: number): { readonly term: Sum; readonly reads: () => number } => {
   let reads = 0
-  const leaf = Object.create(column.node, {
-    ast: {
-      get() {
-        reads++
-        return Reflect.get(column.node, 'ast')
-      },
+  // A path holds its Schema's AST as it was given, so a proxy of one sees each read of it.
+  const ast = new Proxy(Option.getOrThrow(column.ast), {
+    get: (held, name, self) => {
+      if (name === '_tag') reads++
+      return Reflect.get(held, name, self)
     },
   })
-  let term: Sum = wrap(leaf)
+  let term: Sum = Path.make(column.segments, Option.some(ast))
   for (let i = 0; i < depth; i++) term = Num.add(term, 1)
   return { term, reads: () => reads }
 }

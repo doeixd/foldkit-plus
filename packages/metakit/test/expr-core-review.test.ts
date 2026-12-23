@@ -111,9 +111,9 @@ describe('H1: Keyed (HeldList) equality, NUL, NaN and text normalization', () =>
 })
 
 // ---------------------------------------------------------------------------
-// H2: Node.prefix preserves PathNode.set and unwraps Option.some for Opaque
+// H2: a prefixed read of a declared set reads its list, and Node.prefix unwraps Option.some for Opaque
 // ---------------------------------------------------------------------------
-describe('H2: Node.prefix preserves PathNode.set and unwraps Option for Opaque', () => {
+describe('H2: a prefixed read of a declared set, and Option for Opaque', () => {
   const TagSet = Sets.of(Schema.String)
   const InnerWithSet = Schema.Struct({ n: Schema.Int, tags: TagSet })
   const SetEnv = Schema.Struct({ inner: InnerWithSet })
@@ -124,10 +124,6 @@ describe('H2: Node.prefix preserves PathNode.set and unwraps Option for Opaque',
     const lifted = Expr.lift($s.inner, Sets.has($inner.tags, 'a'))
     const env = { inner: { n: 1, tags: new Set(['b', 'a']) } }
     expect(Expr.evaluate(lifted, env)).toBe(true)
-
-    // PathNode.set itself is preserved on the prefixed Path node
-    const prefixedPath = Node.inSlice($inner.tags.node, ['inner'])
-    expect(Node.$is('Path')(prefixedPath) && prefixedPath.set !== undefined).toBe(true)
 
     const RefinedInner = InnerWithSet.pipe(Expr.refine(r => Sets.has(r.tags, 'a')))
     const OuterRefined = Schema.Struct({ inner: RefinedInner })
@@ -219,10 +215,9 @@ describe('H3: held-value hooks survive Rec.get, Arr.at, Arr.find, Option(Array) 
     ).toBeNull()
   })
 
-  it('preserves elementAst and set hooks over Option(Array) and Arr.keep', () => {
+  it('reads a declared set as a list over Option(Array) and Arr.keep', () => {
     const overOpt = Arr.any($.optList, each => {
       expect(Option.isSome(each.tags.ast)).toBe(true)
-      expect(each.tags.node.set).toBeDefined()
       return Sets.has(each.tags, 'a')
     })
     expect(Expr.evaluate(overOpt, base)).toBe(true)
@@ -230,7 +225,6 @@ describe('H3: held-value hooks survive Rec.get, Arr.at, Arr.find, Option(Array) 
       Arr.keep($.rows, e => Ord.gt(e.n, 0)),
       each => {
         expect(Option.isSome(each.tags.ast)).toBe(true)
-        expect(each.tags.node.set).toBeDefined()
         return Sets.has(each.tags, 'a')
       },
     )

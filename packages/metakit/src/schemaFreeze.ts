@@ -12,6 +12,7 @@
  * walked: a class a declaration names stays the program's.
  */
 import { Option, Pipeable, SchemaAST, SchemaTransformation } from 'effect'
+import { isEffectAst } from './effectValue.js'
 import {
   freeze,
   hasOwn,
@@ -47,7 +48,7 @@ const done = marks() // state: the objects frozen and walked, each once; each di
 
 /** Whether `value` is a part of a Schema or a term this freezes. */
 const isPart = (value: object): boolean => {
-  if (isArray(value) || SchemaAST.isAST(value)) return true
+  if (isArray(value) || isEffectAst(value)) return true
   const proto: unknown = protoOf(value)
   for (let at = 0; at < parts.length; at++) if (parts[at] === proto) return true
   return false
@@ -63,7 +64,7 @@ const walk = (value: unknown): void => {
     if (descriptor !== undefined && hasOwn(descriptor, 'value')) walk(descriptor.value)
   }
   // A suspended node's body is reached through its thunk, which Effect memoizes in a closure.
-  if (SchemaAST.isAST(value)) {
+  if (isEffectAst(value)) {
     if (SchemaAST.isSuspend(value)) walk(value.thunk())
     walk(SchemaAST.toType(value))
   }

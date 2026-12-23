@@ -424,10 +424,12 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `joinedReadForms` | const | boundary: reader |
 | `judgeNode` | const | boundary: reader |
 | `knownVerdict` | const | boundary: reader |
+| `labelled` | const | formation rule: the judgement |
+| `mapNodes` | const | formation rule: the judgement |
 | `matchArm` | const | boundary: reader |
 | `nodeOf` | const | formation rule: the judgement |
 | `normalizeRead` | const | boundary: reader |
-| `ownFold` | const | formation rule: bind |
+| `ownNode` | const | formation rule: the judgement |
 | `pathReadOf` | const | boundary: reader |
 | `readCheck` | const | derived abstraction: checks read off a Schema |
 | `readForms` | const | boundary: reader |
@@ -443,6 +445,9 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `same` | const | boundary: reader |
 | `sameAnswer` | const | boundary: reader |
 | `sameLawAnswer` | const | boundary: reader |
+| `scalar` | const | formation rule: apply |
+| `scalarCall` | const | formation rule: apply |
+| `scalarNode` | const | formation rule: apply |
 | `settleNode` | const | boundary: reader |
 | `toNode` | const | formation rule: the judgement |
 | `valueOf` | const | function valueOf() { [native code] } |
@@ -1871,6 +1876,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `notes` | const |
 | `outsideRoots` | const |
 | `ownerOf` | const |
+| `partsOf` | const |
 | `placedForms` | const |
 | `prefix` | const |
 | `refusedForEquality` | const |
@@ -1884,6 +1890,9 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `textIdentity` | const |
 | `unbound` | const |
 | `unknownFold` | const |
+| `unknownOp` | const |
+| `unmadeOp` | const |
+| `unmadePart` | const |
 | `unordered` | const |
 | `unportable` | const |
 | `unsupported` | const |
@@ -2064,7 +2073,6 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Expr` | interface |
 | `ExprTypeId` | const |
 | `Field` | interface |
-| `FieldHoldKey` | const |
 | `Fields` | type |
 | `HeldList` | interface |
 | `HeldListId` | const |
@@ -2101,7 +2109,6 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `of` | const |
 | `optionInner` | const |
 | `readAt` | const |
-| `readFieldHoldDescriptor` | const |
 | `readStored` | const |
 | `readable` | const |
 | `readerAst` | const |

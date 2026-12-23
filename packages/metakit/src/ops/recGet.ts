@@ -3,6 +3,7 @@
  * (struct path, `Rec.make`, `Arr.at` of records, etc.), returning `null` when
  * the record is `null` or the field is absent / `Option.none()`.
  */
+import { coreOp } from './coreOp.js'
 import { Function, Option } from 'effect'
 import { declaredFieldOf } from '../fieldSelector.js'
 import { readOwnEnumerableField } from '../logicalDomain.js'
@@ -30,7 +31,7 @@ type AnyFieldOf<E> = Path.Fields<E>[keyof Path.Fields<E>]
  * is null; refused where `record` is not a plain object or `fieldName` is not
  * a string.
  */
-export const getOp: Node.Op<'rec.get'> = {
+export const getOp: Node.Op<'rec.get'> = /* @__PURE__ */ coreOp({
   id: 'rec.get',
   returns: 'operand',
   nulls: 'strict',
@@ -43,7 +44,7 @@ export const getOp: Node.Op<'rec.get'> = {
     return readHeld(raw)
   },
   properties: {},
-}
+})
 
 /** Read a single field from a record expression (data-first or `.pipe`). */
 export const get: {

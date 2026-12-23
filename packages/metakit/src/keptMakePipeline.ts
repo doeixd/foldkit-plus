@@ -24,6 +24,7 @@ import {
 } from './keptVariance.js'
 import type { Keyed } from './keyedList.js'
 import * as Node from './node.js'
+import { nodeOf } from './term.js'
 import { EMPTY_FOREIGN } from './readerOptions.js'
 import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
 
@@ -192,7 +193,7 @@ export const fromExpr = <Env, Out>(
   readonly pipeline: KeptPipeline<unknown, Out>
 } => {
   const filters: Array<FilterOp<unknown>> = []
-  const current: Node.Node = expr.node
+  const current: Node.Node = nodeOf(expr)
 
   const unwindSource = (
     node: Node.Node,

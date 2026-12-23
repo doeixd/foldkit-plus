@@ -15,13 +15,13 @@ export default [
   edit(
     'a retraction claim is not stored',
     define,
-    ': { retraction: Object.freeze({ of: retraction.of.descriptor }) }),',
+    ': { retraction: Object.freeze({ of: claimed(retraction.of) }) }),',
     ': {}),',
   ),
   edit(
     'a retraction on an operation of two arguments is taken',
     define,
-    'if (undone !== undefined && (spec.args.length !== 1 || undone.args?.length !== 1)) {',
+    'if (undone !== undefined && (args.length !== 1 || undone.args?.length !== 1)) {',
     'if (false) {',
   ),
   edit(
