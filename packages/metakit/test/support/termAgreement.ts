@@ -227,6 +227,40 @@ const isParam = (each: unknown): each is SQLInputValue =>
   typeof each === 'bigint' ||
   each instanceof Uint8Array
 
+const utf8 = new TextDecoder('utf-8', { ignoreBOM: true })
+
+/** A text column as SQLite holds it, read as its bytes (`wholeRows`); every other value as it is. */
+const wholeText = (cell: unknown): unknown =>
+  cell instanceof Uint8Array ? utf8.decode(cell) : cell
+
+/**
+ * The rows `text` gives, each text whole. `node:sqlite` cuts a text at its
+ * first NUL on Node 22 and 24, and gives it whole on Node 26: `a\0b` reads as
+ * `a`, a row that holds one looks like a row the table did not keep, and no
+ * term is asked of it. So a text leaves SQLite as its bytes.
+ */
+const wholeRows = (
+  db: DatabaseSync,
+  text: string,
+  params: ReadonlyArray<SQLInputValue>,
+): ReadonlyArray<Env> => {
+  const names = db
+    .prepare(text)
+    .columns()
+    .map(column => `"${column.name}"`)
+  if (names.length === 0) return db.prepare(text).all(...params)
+  const bytes = names.map(
+    name =>
+      `CASE typeof(${name}) WHEN 'text' THEN CAST(${name} AS BLOB) ELSE ${name} END AS ${name}`,
+  )
+  return db
+    .prepare(`WITH "given" AS MATERIALIZED (${text}) SELECT ${bytes.join(', ')} FROM "given"`)
+    .all(...params)
+    .map(row =>
+      Object.fromEntries(Object.entries(row).map(([key, cell]) => [key, wholeText(cell)])),
+    )
+}
+
 /** The two databases, opened once per test file and closed by `close`. */
 export const openDatabases = async (): Promise<{
   readonly databases: ReadonlyArray<Database>
@@ -242,7 +276,7 @@ export const openDatabases = async (): Promise<{
         run: async (text, params) => {
           if (!params.every(isParam))
             throw new Error(`a parameter SQLite cannot bind: ${String(params)}`)
-          return lite.prepare(text).all(...params)
+          return wholeRows(lite, text, params)
         },
       },
       {

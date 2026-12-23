@@ -16,6 +16,18 @@ const portability = ['packages/metakit/test/small-agreement-portability.test.ts'
 const steps = ['packages/metakit/test/small-agreement.test.ts']
 
 export default [
+  {
+    // What `node:sqlite` itself does on Node 22 and 24.
+    name: 'SQLite: a text is cut at its first NUL',
+    edits: [
+      {
+        file: './support/termAgreement.ts',
+        find: 'cell instanceof Uint8Array ? utf8.decode(cell) : cell',
+        replace: "cell instanceof Uint8Array ? utf8.decode(cell).split('\\0')[0] : cell",
+      },
+    ],
+    tests: refusal,
+  },
   // A value's read forms.
   {
     name: 'read forms: evaluation reads the value last read by its runtime shape',
