@@ -8,34 +8,9 @@
 import { Option } from 'effect'
 import * as J from './compileJs.js'
 import { refuser, use, type Scope } from './compileScope.js'
-import { readLiteral } from './loadableWrite.js'
-import { effectOption } from './loweredOption.js'
 import * as Node from './node.js'
 import { mayBeSet, mayContainSet, walkAstOptions, type Places } from './passes/heldAsts.js'
 import type { Transition } from './transitionShape.js'
-
-const valueHasSet = (value: unknown): boolean =>
-  readLiteral<boolean>(value, {
-    scalar: () => false,
-    list: (_, items) => [...items.values()].includes(true),
-    record: fields => fields.some(([, held]) => held),
-    option: { read: effectOption, make: held => Option.contains(held, true) },
-    refuse: fault => fault === 'set',
-  })
-
-/** Whether a literal of `node` holds a set. What its reads may hold is `mayContainSet`'s to say. */
-export const literalHasSet = (node: Node.Node): boolean =>
-  Node.$match(node, {
-    Lit: ({ value }) => valueHasSet(value),
-    Path: () => false,
-    Opaque: () => false,
-    If: ({ then, otherwise }) => literalHasSet(then) || literalHasSet(otherwise),
-    Match: ({ cases, otherwise }) =>
-      cases.some(([, arm]) => literalHasSet(arm)) || Option.exists(otherwise, literalHasSet),
-    Call: ({ args }) => args.some(literalHasSet),
-    Rows: rows =>
-      literalHasSet(Node.rowsSource(rows.over)) || Node.rowsBody(rows).some(literalHasSet),
-  })
 
 // any: a transition is invariant in its types, and its checks are read whatever they are
 type AnyTransition = Transition<any, any, any, any>
@@ -69,7 +44,8 @@ const checkedPlaces = (scope: Scope, path: Node.PathNode): Places => {
 const nodeMayContainSet = (scope: Scope, node: Node.Node): boolean => {
   const may = (each: Node.Node): boolean => nodeMayContainSet(scope, each)
   return Node.$match(node, {
-    Lit: ({ value }) => valueHasSet(value),
+    // A literal that holds one has no printed form, so the lowering refuses it (`plainLiteral`).
+    Lit: () => false,
     Path: path => mayContainSet(checkedPlaces(scope, path)),
     Opaque: () => true,
     If: ({ then, otherwise }) => may(then) || may(otherwise),

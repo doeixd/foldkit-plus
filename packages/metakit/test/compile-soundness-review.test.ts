@@ -7,6 +7,7 @@ import * as Keyed from '@doeixd/metakit/keyed'
 import * as Lowered from '@doeixd/metakit/lowered'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Migration from '@doeixd/metakit/migration'
+import { inOp } from '../src/ops/eq.js'
 
 describe('Compile & lowered runtime soundness review (H1–H8, M1–M2)', () => {
   describe('H1: bool.and / bool.or validate all operands before short-circuiting on deciding boolean', () => {
@@ -72,6 +73,15 @@ describe('Compile & lowered runtime soundness review (H1–H8, M1–M2)', () => 
         expect(comp.refusal.reason).toBe(ref.failure.reason)
         expect(comp.refusal.at).toBe(ref.failure.at)
       }
+    })
+
+    // Handed to the operator itself, past the read that refuses it, a hole is a null in both kernels.
+    it.each([null, 1, 2])('finds %s in a list with a hole as evaluation does', needle => {
+      const sparse: Array<unknown> = []
+      sparse.length = 1
+      sparse.push(1)
+      expect(Lowered.isIn(needle, sparse)).toBe(needle !== 2)
+      expect(inOp.evaluate([needle, sparse])).toBe(needle !== 2)
     })
 
     // A sparse array is refused where it is read, by both, as the literal domain refuses one.

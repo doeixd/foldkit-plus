@@ -12,7 +12,7 @@ import { Absent } from './absent.js'
 import { plainLiteral } from './compileHeld.js'
 import * as J from './compileJs.js'
 import { keyedSourceOf, lowerRows, sourceAsts } from './compileRows.js'
-import { literalHasSet, readValue, setsFor } from './compileSets.js'
+import { readValue, setsFor } from './compileSets.js'
 import {
   hoist,
   refuse,
@@ -355,7 +355,7 @@ const applyRecordField = (
         arg,
       )
     }
-    if (declaresSet(listElementAsts(argAsts)) || literalHasSet(arg)) {
+    if (declaresSet(listElementAsts(argAsts))) {
       return refuse(scope, 'rec.make with a keyed list holding a declared set', arg)
     }
     if (holdMeta.kind === 'plan') {
@@ -480,7 +480,7 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
         `arr.append of a keyed list keyed by an Option field "${declared.value}"`,
         call,
       )
-    if (declaresSet(listElementAsts(listAsts)) || args.some(literalHasSet))
+    if (declaresSet(listElementAsts(listAsts)))
       return refuse(scope, 'arr.append of a row holding a declared set', call)
     const keyed = keyedSource.kind !== 'none'
     if (
@@ -599,9 +599,6 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
     }
     if (op.id === 'arr.with' && args.length === 3) {
       const listAsts = sourceAsts(scope, list)
-      if (literalHasSet(third)) {
-        return refuse(scope, 'arr.with of a row holding a declared set', call)
-      }
       const rowHold = writtenRowHoldPlanOf(scope, listAsts, call)
       const holdArg: ReadonlyArray<J.Js> =
         rowHold === undefined

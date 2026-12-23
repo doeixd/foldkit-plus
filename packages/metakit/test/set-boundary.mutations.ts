@@ -86,4 +86,10 @@ export default [
     '!same(a[index], b[index], sets)',
     '!same(a[index], b[index])',
   ),
+  edit(
+    'a literal that holds a set is printed as an empty record',
+    'compileHeld.ts',
+    "      onRefuse(\n        fault === 'formless'",
+    "      fault === 'set' ? {} : onRefuse(\n        fault === 'formless'",
+  ),
 ]

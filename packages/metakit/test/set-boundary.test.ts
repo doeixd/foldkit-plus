@@ -6,9 +6,12 @@
  */
 import { DateTime, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Eq, Expr, Sets, Transition } from '@doeixd/metakit'
+import { Arr, Eq, Expr, Node, Rec, Sets, Transition } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
 import * as Lowered from '@doeixd/metakit/lowered'
+import * as Key from '../src/key.js'
+import { appendOp } from '../src/ops/arrOps.js'
+import { wrap } from '../src/ops/core.js'
 import { mayBeSet, mayContainSet } from '../src/passes/heldAsts.js'
 
 const Row = Schema.Struct({ id: Schema.Int })
@@ -229,6 +232,103 @@ describe('a set given where Effect alone would pass it for a struct', () => {
       }
     }
   })
+})
+
+describe('a set in a literal', () => {
+  const Tagged = Schema.Struct({ id: Schema.Int, at: Schema.Int, tags: Schema.Unknown })
+  const State = Schema.Struct({
+    rows: Arr.keyed(Tagged, row => row.id),
+    pairs: Arr.keyed(
+      Tagged,
+      Key.by(row => [row.id, row.at]),
+    ),
+    same: Schema.Boolean,
+  })
+  const Box = Schema.Struct({ rows: Arr.keyed(Tagged, row => row.id) })
+  // Built by hand: `toNode` refuses a literal that holds a set where the step is defined.
+  const literal = <A>(value: A) => wrap<unknown, A>(Node.Lit({ value }))
+  const row = (tags: unknown) => literal({ id: 1, at: 1, tags })
+  const steps = (tags: unknown) => ({
+    'an equality': () =>
+      Compile.transition(
+        Transition.make({
+          state: State,
+          input: Schema.Struct({}),
+          apply: ({ state }) => [
+            Transition.set(state.same, Eq.is(literal<unknown>(true), literal(tags))),
+          ],
+        }),
+      ),
+    'arr.append': () =>
+      Compile.transition(
+        Transition.make({
+          state: State,
+          input: Schema.Struct({}),
+          apply: ({ state }) => [Transition.set(state.same, true)],
+          // Emitted: a write of a list appended to itself is lowered in place, by another way.
+          emits: ({ state }) => [
+            Transition.emit('Made', {
+              rows: wrap<{ readonly state: typeof State.Type }, ReadonlyArray<typeof Tagged.Type>>(
+                Node.Call({ op: appendOp, args: [state.rows.node, row(tags).node] }),
+              ),
+            }),
+          ],
+        }),
+      ),
+    'arr.with': () =>
+      Compile.transition(
+        Transition.make({
+          state: State,
+          input: Schema.Struct({}),
+          apply: ({ state }) => [Transition.setAt(state.pairs, 0, row(tags))],
+        }),
+      ),
+    'rec.make': () =>
+      Compile.transition(
+        Transition.make({
+          state: State,
+          input: Schema.Struct({}),
+          apply: ({ state }) => [Transition.set(state.same, true)],
+          emits: ({ state }) => [
+            Transition.emit('Made', {
+              box: Rec.make(Box, {
+                // Behind a condition: `Rec.make` itself refuses a bare literal that holds a set.
+                rows: wrap<
+                  { readonly state: typeof State.Type },
+                  ReadonlyArray<typeof Tagged.Type>
+                >(
+                  Node.If({
+                    cond: state.same.node,
+                    then: Node.Lit({ value: [{ id: 1, at: 1, tags }] }),
+                    otherwise: Node.Lit({ value: [] }),
+                  }),
+                ),
+              }),
+            }),
+          ],
+        }),
+      ),
+  })
+  const said = (compile: () => unknown): unknown => {
+    try {
+      compile()
+      return 'compiled'
+    } catch (error) {
+      return error
+    }
+  }
+  it.each(['an equality', 'arr.append', 'arr.with', 'rec.make'] as const)(
+    'has no printed form, so %s of one is refused, at any depth',
+    name => {
+      expect(said(steps(1)[name])).toBe('compiled')
+      for (const held of [one(), [one()], { a: one() }, Option.some(one())]) {
+        expect(said(steps(held)[name])).toMatchObject({
+          _tag: 'LowerUnsupportedError',
+          message: expect.stringContaining('a literal value with no plain JavaScript form'),
+        })
+      }
+    },
+  )
 })
 
 describe('a reader handed no `sets`', () => {

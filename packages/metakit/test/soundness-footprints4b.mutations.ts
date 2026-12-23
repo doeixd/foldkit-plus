@@ -84,12 +84,6 @@ export default [
     `      holdMeta.field !== undefined && keyedByOptionField(argAsts, holdMeta.field)`,
   ),
   edit(
-    'H2: lowerRecordValues skips literalHasSet on literal Set rows',
-    '../src/compileNode.ts',
-    'if (declaresSet(listElementAsts(argAsts)) || literalHasSet(arg)) {',
-    'if (declaresSet(listElementAsts(argAsts))) {',
-  ),
-  edit(
     'H2: nodeHasOptionKey skips rowNodeHasOptionField for arr.append element',
     '../src/compileNode.ts',
     'return rowNodeHasOptionField(scope, args[1]!, field)',

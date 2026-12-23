@@ -1412,6 +1412,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '2,4,2,3,2 metakit/lowered@8 metakit/lowered-structured@2 4',
         hash: 'e8c0b78e9d321069aa2a96850abcefe000bc284cdc3f9f8a4912bd9bfb763c76',
       },
+      {
+        version: '2,4,2,3,2 metakit/lowered@8 metakit/lowered-structured@2 4',
+        hash: '6bd12d69341d311df70a0f8c254cbd14f898b2a65a5d4012c046ed3dd0004c80',
+        unchanged:
+          'the lowering no longer asks by itself whether a literal holds a set: the printer refuses such a literal first, wherever it stands, so every step it prints is printed as it was',
+      },
     ],
   },
   {
