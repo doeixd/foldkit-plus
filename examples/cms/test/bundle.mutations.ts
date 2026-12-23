@@ -1,5 +1,5 @@
 /**
- * The cms start chunk holds no MetaKit: `pnpm mutate examples/cms/test/bundle.mutations.ts`.
+ * The cms start chunk holds two leaves of MetaKit and nothing else of it: `pnpm mutate examples/cms/test/bundle.mutations.ts`.
  */
 const file = '../../../scripts/bundle-budget.mjs'
 const tests = ['examples/cms/test/bundle.test.ts']
@@ -15,7 +15,28 @@ export default [
       },
     ],
     tests,
-    survives:
-      'the start chunk holds no MetaKit now, so a check that finds nothing reads like one that looks; the check was proved by putting an import of `bodies` into `queryIdentity` (29 modules named, test red) on 2026-12-05',
+  },
+  {
+    name: 'a module of the package that is not allowed is loaded',
+    edits: [
+      {
+        file: 'bundle.test.ts',
+        find: "allowed: ['@doeixd/metakit/effectValue', '@doeixd/metakit/platform']",
+        replace: "allowed: ['@doeixd/metakit/effectValue']",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'an allowed module is no longer loaded',
+    edits: [
+      {
+        file: 'bundle.test.ts',
+        find: "allowed: ['@doeixd/metakit/effectValue', '@doeixd/metakit/platform']",
+        replace:
+          "allowed: ['@doeixd/metakit/effectValue', '@doeixd/metakit/judge', '@doeixd/metakit/platform']",
+      },
+    ],
+    tests,
   },
 ]

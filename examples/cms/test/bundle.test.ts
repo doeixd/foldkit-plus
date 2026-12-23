@@ -90,6 +90,9 @@ clientBudget({
   ceiling: CEILING,
   // The start chunk runs no MetaKit: the judge and the matcher belong to the lazy apps that write.
   absentPackages: ['@doeixd/metakit'],
+  // Remote's Model asks metakit whether a value is Effect's `Option`, which decoded JSON can spell:
+  // one answer for every package, in a leaf that imports no judge and no matcher.
+  allowed: ['@doeixd/metakit/effectValue', '@doeixd/metakit/platform'],
   childProcess: true,
   // Its lists read nothing live, so none of Remote's live reads may come with Crud.
   absent: ['foldkit-remote/live', 'foldkit-remote/liveReads', 'foldkit-remote/liveEvents'],

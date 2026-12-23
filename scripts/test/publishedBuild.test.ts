@@ -517,6 +517,38 @@ test.each([
   120_000,
 )
 
+/**
+ * A page that keeps a Remote Model or a snapshot asks metakit whether Effect
+ * made a value (`isEffectOption`, `isEffectRedacted`), which is
+ * `effectValue` and the `platform` it reads values by. Nothing else of metakit
+ * comes along until a page reads an Entity's rules or a maintained value.
+ */
+test.each([
+  ['index', `import { Remote } from 'pkg'\nexport const used = Remote.make`],
+  [
+    'persistence',
+    `import { RemotePersistence } from 'pkg'\nexport const used = RemotePersistence.dehydrate`,
+  ],
+] as const)(
+  'a page reading foldkit-remote/%s keeps two modules of metakit and no other, built or source',
+  async (file, page) => {
+    const root = scratchIn('remote', 'published-')
+    made.push(root)
+    const index = await buildPublished('remote', root)
+    for (const entry of [
+      join(dirname(index), `${file}.js`),
+      join(packages, 'remote', 'src', `${file}.ts`),
+    ]) {
+      const modules = await pageModules(root, page, [{ find: 'pkg', replacement: entry }])
+      const metakit = modules.filter(({ id }) => /\/metakit\/(src|dist)\//.test(id))
+      expect(
+        metakit.map(({ id }) => id.slice(id.lastIndexOf('/') + 1).replace(/\.(js|ts)$/, '')).sort(),
+      ).toEqual(['effectValue', 'platform'])
+    }
+  },
+  120_000,
+)
+
 test('a page reading only Expr.eval and Num.lte from metakit keeps no sql, prove, conformance, z3, or zone modules', async () => {
   const root = scratchIn('metakit', 'published-')
   made.push(root)

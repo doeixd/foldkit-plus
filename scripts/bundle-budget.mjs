@@ -8,7 +8,9 @@
  * `absentPackages` stay enforced.
  * `absent` names modules the page must not load at start, as `package/file`
  * without an extension (`foldkit-surface/graph`); `absentPackages` names whole
- * packages, by the name the report prints (`@doeixd/metakit`).
+ * packages, by the name the report prints (`@doeixd/metakit`), but for the
+ * modules `allowed` names, as `absent` does. The page must hold each of those,
+ * so an exception ends with what it was made for.
  */
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -42,6 +44,7 @@ export const clientBudget = ({
   childProcess = false,
   absent = [],
   absentPackages = [],
+  allowed = [],
   // Build twice to assert bit-identical output on main (and whenever opted in);
   // on PRs, building every example twice costs ~30 redundant production Vite
   // builds while `examples/cloudflare` keeps `determinism: true` on every PR.
@@ -76,11 +79,12 @@ export const clientBudget = ({
         'modules the page must not load at start',
       ).toEqual([])
       expect(
-        report.included.filter(module =>
-          absentPackages.some(name => module.startsWith(`${name}/`)),
-        ),
-        'packages the page must not load at start',
-      ).toEqual([])
+        report.included
+          .filter(module => absentPackages.some(name => module.startsWith(`${name}/`)))
+          .map(module => module.replace(/\.(m?js|ts)$/, ''))
+          .sort(),
+        'packages the page must not load at start, but for exactly the modules it is allowed',
+      ).toEqual([...allowed].sort())
       const message = `${formatReport(report)}\n\nbudget: ${ceiling} bytes`
       holdBudget({ name: `${name} client`, reading: report.total.brotli, ceiling, report: message })
     } finally {

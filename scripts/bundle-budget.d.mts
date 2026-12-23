@@ -12,6 +12,8 @@ export declare const clientBudget: (options: {
   readonly absent?: ReadonlyArray<string>
   /** Packages none of whose modules the page may load at start, by package name. */
   readonly absentPackages?: ReadonlyArray<string>
+  /** The modules of `absentPackages` the page does load at start, all of them, as `package/file` without an extension. */
+  readonly allowed?: ReadonlyArray<string>
   /**
    * Build twice and require the two readings to agree. Defaults to true on
    * pushes to `main` and false on PRs/local runs so PRs do not double-build

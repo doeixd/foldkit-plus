@@ -100,6 +100,7 @@ import {
   publishFailed,
   type InternalFailure,
 } from './diagnostics.js'
+import { isEffectCause } from '@doeixd/metakit/build'
 import {
   gives,
   mount,
@@ -2540,7 +2541,7 @@ export const RemoteServer = {
    * told of it, the fixed words and that id, and nothing of `cause`.
    */
   report: (during: string, cause: unknown): Effect.Effect<InternalFailure> =>
-    internalFailure(during, Cause.isCause(cause) ? cause : Cause.fail(cause)),
+    internalFailure(during, isEffectCause(cause) ? cause : Cause.fail(cause)),
 
   /**
    * A writer's refusal of a row that does not hold the write's `when`: fail

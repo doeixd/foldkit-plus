@@ -304,7 +304,7 @@ export default [
     edits: [
       {
         file: index,
-        find: '    internalFailure(during, Cause.isCause(cause) ? cause : Cause.fail(cause)),',
+        find: '    internalFailure(during, isEffectCause(cause) ? cause : Cause.fail(cause)),',
         replace: "    Effect.succeed({ message: 'Internal error', incident: '0000000000000000' }),",
       },
     ],
@@ -315,7 +315,7 @@ export default [
     edits: [
       {
         file: index,
-        find: '    internalFailure(during, Cause.isCause(cause) ? cause : Cause.fail(cause)),',
+        find: '    internalFailure(during, isEffectCause(cause) ? cause : Cause.fail(cause)),',
         replace: '    internalFailure(during, Cause.fail(cause)),',
       },
     ],

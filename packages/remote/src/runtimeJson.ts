@@ -7,6 +7,7 @@
  * tagged object and read back as what it was; plain data passes through unchanged.
  */
 import { Option, Schema, SchemaTransformation } from 'effect'
+import { isEffectOption } from '@doeixd/metakit/build'
 
 /** The key a tagged value carries. An object that has it as its own key is wrapped too. */
 const TAG = '~remote'
@@ -29,7 +30,7 @@ const freeze = (value: unknown, path: ReadonlyArray<string>): Frozen => {
   if (value === undefined) return tagged('undefined')
   if (typeof value === 'bigint') return tagged('bigint', String(value))
   if (value instanceof Date) return tagged('date', value.getTime())
-  if (Option.isOption(value))
+  if (isEffectOption(value))
     return Option.isSome(value) ? tagged('some', freeze(value.value, at('value'))) : tagged('none')
   if (value instanceof Set)
     return tagged(

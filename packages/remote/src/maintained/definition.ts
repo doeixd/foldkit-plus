@@ -4,6 +4,7 @@
  * changed rather than worked out from all of them again (#580).
  */
 import { Match, Option } from 'effect'
+import { isEffectOption } from '@doeixd/metakit/build'
 import { hasNext, hasPrevious, isGapped } from '../connection.js'
 import type { ModelOfDomain, QueryProjection, Registered, ClientDomain } from '../index.js'
 import type { QueryDescriptor } from '../query.js'
@@ -260,6 +261,6 @@ export function value<Row>(
 }
 
 const sameValue = (a: unknown, b: unknown): boolean =>
-  Option.isOption(a) && Option.isOption(b)
+  isEffectOption(a) && isEffectOption(b)
     ? Option.makeEquivalence<unknown>(Object.is)(a, b)
     : Object.is(a, b)

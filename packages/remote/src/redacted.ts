@@ -1,4 +1,5 @@
-import { Redacted, Schema, SchemaAST } from 'effect'
+import { Schema, SchemaAST } from 'effect'
+import { isEffectRedacted } from '@doeixd/metakit/build'
 
 /**
  * A plain encode keeps a `Redacted` value as it is, and `JSON.stringify` then
@@ -84,7 +85,7 @@ export const redactedValues = (value: unknown): ReadonlyArray<string> => {
   const out: string[] = []
   const seen = new Set<object>()
   const walk = (current: unknown, path: string): void => {
-    if (Redacted.isRedacted(current)) {
+    if (isEffectRedacted(current)) {
       out.push(path === '' ? '(the value)' : path)
       return
     }
