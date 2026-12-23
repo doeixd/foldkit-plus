@@ -67,3 +67,6 @@ export const takeArguments = (script, read) => {
   console.error(`${script}: ${asked.problem}`)
   process.exit(2)
 }
+
+/** What this process was started with, for `node` to start the same again. */
+export const ownCommandLine = () => [...process.execArgv, ...process.argv.slice(1)]

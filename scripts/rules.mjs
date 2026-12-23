@@ -35,8 +35,9 @@
  *
  * A check known to fail is quarantined in `scripts/rules-quarantine.json` with
  * its issue: reported, not failed. `--all` fails an entry whose check now
- * passes, and (with `gh`) one whose issue is closed. Exit status: 0 pass, 1 a
- * check failed, 2 a bad call.
+ * passes, and (with `gh`) one whose issue is closed. It runs on the Node
+ * `pnpm-workspace.yaml` pins, whichever started it (`pinned-node.mjs`). Exit
+ * status: 0 pass, 1 a check failed, 2 a bad call, or no such Node to be had.
  */
 import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
@@ -50,6 +51,7 @@ import { readFlags, takeArguments } from './flags.mjs'
 import { whose } from './rules-attribute.mjs'
 import { agreementFor, WORKERS } from './agreement.mjs'
 import { argumentsFor } from './lint-cached.mjs'
+import { onPinnedNode } from './pinned-node.mjs'
 import { rules } from './rules-table.mjs'
 import { mirror, pathsIndex, stagedIndex, treeOf } from './rules-tree.mjs'
 import { isSpec, namesAny, textOf } from './spec-files.mjs'
@@ -894,5 +896,6 @@ const judge = async ({ steps, files, all, started, shared = { root, changed: cha
 }
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  onPinnedNode({ name: 'rules', root })
   process.exit(await main())
 }
