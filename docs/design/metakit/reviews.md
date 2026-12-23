@@ -95,7 +95,7 @@ Two rules hold for every kind. A review that finds a High is run again after the
 
 Work built without the review its kind needs. It is not counted as done until the review has run and its findings are fixed or recorded. Strike a line when its review finishes, with the date and commit of the review.
 
-- **W12 item 2, footprints** (`270ede715`): a reader review of `Transition.footprint` and `Graph.disjoint`; Jev.
+- **W12 item 2, footprints** (`270ede715`): the [Codex reader review](./probes/footprint-disjoint-codex-2026-12-23.md) of `Transition.footprint` and `Graph.disjoint` found a High on 2026-12-23. A synthetic row name could capture a free path. A second review found the same fault with a private fact slice. Both cases were repaired in `15987090a` and have regression tests in `footprint-region.test.ts`. A fresh reader review after the repair and Jev are owed.
 - **W12 item 13, lowering to plain code** (`d94901f61`, `9c0d5684b`, `85fdf237a`): a reader review of `Compile`'s lowered step against `Transition.step`; Jev over `/compile` and `/lowered`. The reader review ran on 2026-12-05 at `7dce6b05d`; its report is [the Compile reader review](./probes/compile-reader-review-2026-12-05.md). It found three Highs:
   - a write of the whole state overflows the stack, so no `Machine.states` arm that changes state runs on a page;
   - a keyed list inside a written value, or under a union, is not held by its key;
