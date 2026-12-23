@@ -1,4 +1,5 @@
 /** Decoding and validation of wire artifacts (node tables) into typed `Expr`s. */
+import { resolveLimits } from './artifactLimits.js'
 import { Effect, Match, Option, Result, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
 import { mayHold } from './mayHold.js'
@@ -90,10 +91,12 @@ const decodeAgainstRoot = <Env, A>(
   options: Result.Result.Success<ReturnType<typeof takeDecodeOptions>>,
 ): Effect.Effect<Expr<Env, A>, ArtifactError> =>
   Effect.gen(function* () {
+    // Invalid counts are Effect defects. Only reading the option belongs to the receiver check.
+    const limits = resolveLimits(options.limits)
     const versionFound = { present: false }
     const versionErr = codecVersionError(raw, versionFound)
     if (versionErr !== undefined) return yield* versionErr
-    const { relations, limits, coreAllow, foreignAllow, registry: reg } = options
+    const { relations, coreAllow, foreignAllow, registry: reg } = options
     const taken = yield* takeArtifact(raw, limits, versionFound.present)
     const { nodes } = yield* decodeWire(openTaken(taken), { onExcessProperty: 'error' }).pipe(
       Effect.mapError(err => schemaError('$', String(err))),

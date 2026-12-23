@@ -1244,6 +1244,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'A made goal has one frozen node. Using it for both checking and replay leaves proofs of those terms unchanged.',
       },
+      {
+        version: '+prove@15 1',
+        hash: '1cf0517ab1fbd60d20daf0c49a33bd4e2ce8c1f2c98071f669e9b2d12377a7e0',
+        unchanged:
+          'Artifact decoders validate captured counts inside their Effect again. No proof rule or valid proof input changes.',
+      },
     ],
   },
   {

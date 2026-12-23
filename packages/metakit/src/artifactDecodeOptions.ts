@@ -13,7 +13,6 @@ import {
   mapItems,
 } from './platform.js'
 import { ArtifactDecodeError } from './artifactSchema.js'
-import { resolveLimits } from './artifactLimits.js'
 import { emptyRegistry } from './artifactRegistry.js'
 import { isReceiverRelation } from './artifactRelations.js'
 import type { OperationRegistry } from './artifactRegistry.js'
@@ -162,12 +161,10 @@ export const takeDecodeOptions = (options: Inputs, root: 'env' | 'schema') => {
         for (const key of ['maxDepth', 'maxNodes', 'maxStringLength'] as const) {
           const value = read(bounds, key, 'options.limits')
           if (value === undefined) continue
-          if (typeof value !== 'number') throw new Error()
+          if (value === null) throw new Error()
           given[key] = value
         }
       }
-      path = 'options.limits'
-      const limits = resolveLimits(given)
       const selected = read(options, 'registry')
       const reg = selected === undefined ? emptyRegistry : selected
       const resolve = read(reg, 'resolve', 'options.registry')
@@ -188,7 +185,7 @@ export const takeDecodeOptions = (options: Inputs, root: 'env' | 'schema') => {
         coreAllow,
         foreignAllow,
         relations,
-        limits,
+        limits: given,
         registry,
       }
     },
