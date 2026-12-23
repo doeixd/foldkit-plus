@@ -483,6 +483,10 @@ version changed; `pnpm` skips versions already in the registry.
 - `@doeixd/metakit` (row 305): recording a node as MetaKit's own costs about a fifth of what it did when that was added in this release. A node now has every part of its kind as a property, `undefined` where it was left out (`label`, `bound`, `forms`), so `'label' in node` is always true: ask `node.label === undefined`.
 
 ### Fixed
+- `@doeixd/metakit/artifact`: two Schemas that mean different things no longer have one hash (#949). A stored history, a journal or a kept proof that compares hashes saw no change where there was one. Every other Schema keeps its hash.
+  - A `metakit/domain` annotation on a `Schema.suspend` is part of the hash where it says something else than the suspended Schema does. The hash of such a Schema moves, and what is stored under the old one is read as made from another definition. The old hash is the one of the Schema without the domain, so a record stored under it still matches that Schema: make such a record again.
+  - A check whose `representation.schemas` holds a Schema that encodes its values is refused as `Unhashable` (`unidentified`), with its place: the hash read what that Schema decodes to and not how. Put the encoded or the decoded side there (`Schema.toEncoded`, `Schema.toType`), or name the decoding in `representation.payload` and leave the Schema out. `Schema.isPropertyNames` is not affected.
+  - A check written by hand on a suspend's AST is refused in the same way.
 - `@doeixd/metakit`: `Transition.assemble` keeps what each write of a loaded definition must find in the state and what it stores for a `null`.
   - A write given as a bare equation, moved to another place, or put together from parts of two writes lost those duties without a word; it is refused now, with or without a state Schema beside the definition (breaking).
   - Beside a state Schema, the definition says what a `null` stores and the Schema holds any other value. A loaded arm in a machine whose state Schema stores a `null` another way now answers as the same arm made from Schemas.

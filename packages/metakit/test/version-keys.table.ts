@@ -1094,6 +1094,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '+prove@14 1',
         hash: 'a341a25dfd8ecc4ce616975091afd7e6106f25d1a9165b703e8a920dbf83aa7e',
       },
+      {
+        version: '+prove@14 1',
+        hash: 'b2026b2982110558c2443936a0d40836efa0cebc3ec2e20d811e962b8f471de8',
+        unchanged:
+          'a Schema whose suspend names a domain of its own has another hash, and so another key; every other key is as it was, and no release has kept a proof under +prove@13',
+      },
     ],
   },
   {
@@ -3507,6 +3513,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '69d74b86d424e54c3b8a7be2ddd7ea8c32d8f6e3f05a805be34bdbcfdd53258c',
         unchanged:
           "the answers of a check of a history's identity: `Unknown` names what has no hash on either side, and a state Schema with no hash is `Drifted`; no recorded text changes",
+      },
+      {
+        version: '2',
+        hash: '05c6100d699b9d6735cf909387c36a071d41b7e62ffb4327ba450afd80dda4a6',
+        unchanged:
+          'a domain on a `Schema.suspend` that its body does not hold itself is written around the body, and a check over a Schema that encodes and a check on a suspend are refused, so those Schemas alone lose the hash they had: every other Schema keeps its hash, and a record stored under the lost one no longer matches its definition',
       },
     ],
   },

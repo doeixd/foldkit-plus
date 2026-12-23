@@ -2,11 +2,12 @@
  * W4 step C2 (decision rows 8 and 97 of the MetaKit plan): a Schema's
  * interface, and the fingerprints that now cover what a definition reads (K16).
  */
-import { Effect, Schema } from 'effect'
+import { Effect, Schema, SchemaTransformation } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Expr, Opt, Path } from '../src/index.js'
 import * as Artifact from '../src/artifact.js'
 import { Id, Money, Text } from '../src/domain.js'
+import { DOMAIN_ANNOTATION_KEY } from '../src/domain/annotation.js'
 import { recompute } from './support/nodeHash.js'
 
 const run = <A, E>(effect: Effect.Effect<A, E>): Promise<A> => Effect.runPromise(effect)
@@ -20,6 +21,28 @@ const positive = Schema.Number.check(
     expected: 'a positive number',
   }),
 )
+
+/** `Schema.BigDecimal` read to `scale` places, by a domain on itself. */
+const decimal = (scale: number) => Schema.BigDecimal.annotate(readTo(scale))
+const readTo = (scale: number) => ({ [DOMAIN_ANNOTATION_KEY]: { kind: 'decimal', scale } })
+const lazy = (of: Schema.Top) => Schema.suspend(() => of)
+/** A check that asks whether `inner` decodes a text, and names it. */
+const asks = (inner: Schema.Top) =>
+  Schema.makeFilter<string>(() => true, {
+    representation: { id: 'app/decodes', payload: null, schemas: [inner.ast] },
+  })
+const letters = Schema.Literals(['a', 'b']).pipe(
+  Schema.decodeTo(
+    Schema.Number,
+    SchemaTransformation.transform({ decode: text => text.length, encode: (): 'a' | 'b' => 'a' }),
+  ),
+)
+/** A suspend with a check of its own, which only a tree made by hand holds. */
+const checkedSuspend = (): Schema.Codec<string> => {
+  const { ast } = Schema.suspend(() => Schema.String)
+  const checks = [Schema.isMinLength(3)]
+  return Schema.make(Object.assign(Object.create(Object.getPrototypeOf(ast)), ast, { checks }))
+}
 
 describe('Artifact.schemaInterface', () => {
   it('gives two Schemas built apart one interface', async () => {
@@ -105,6 +128,113 @@ describe('Artifact.schemaInterface', () => {
       properties: [{ name: 'kids', type: { rest: [{ _tag: 'Recursive', depth: 0 }] } }],
     })
     expect(await hashOf(build())).toBe(await hashOf(build()))
+  })
+
+  it.each<readonly [string, Schema.Top, Schema.Top, boolean]>([
+    [
+      'two domains',
+      lazy(Schema.BigDecimal).annotate(readTo(2)),
+      lazy(Schema.BigDecimal).annotate(readTo(3)),
+      false,
+    ],
+    ['a domain and none', lazy(Schema.BigDecimal).annotate(readTo(2)), Schema.BigDecimal, false],
+    ['a domain over another', lazy(decimal(3)).annotate(readTo(2)), decimal(3), false],
+    ["the body's own domain again", lazy(decimal(2)).annotate(readTo(2)), decimal(2), true],
+    ['no domain', lazy(decimal(2)), decimal(2), true],
+    [
+      'the outermost of two suspends that name one',
+      lazy(lazy(Schema.BigDecimal).annotate(readTo(3))).annotate(readTo(2)),
+      lazy(Schema.BigDecimal).annotate(readTo(2)),
+      true,
+    ],
+    [
+      'an inner suspend that names one',
+      lazy(lazy(Schema.BigDecimal).annotate(readTo(2))),
+      lazy(Schema.BigDecimal).annotate(readTo(2)),
+      true,
+    ],
+    [
+      'a domain under a field',
+      Schema.Struct({ a: lazy(Schema.BigDecimal).annotate(readTo(2)) }),
+      Schema.Struct({ a: lazy(Schema.BigDecimal).annotate(readTo(3)) }),
+      false,
+    ],
+  ])('reads the domain of a suspend: %s', async (_, a, b, same) => {
+    expect((await hashOf(a)) === (await hashOf(b))).toBe(same)
+  })
+
+  it('reads the domain of a suspend that closes a recursive Schema', async () => {
+    const tree = (at: { readonly body?: number; readonly suspend?: number }) => {
+      const domain = (scale: number | undefined) => (scale === undefined ? {} : readTo(scale))
+      const Tree: Schema.Top = Schema.Struct({
+        kids: Schema.Array(Schema.suspend(() => Tree).annotate(domain(at.suspend))),
+      }).annotate(domain(at.body))
+      return Tree
+    }
+    expect(await hashOf(tree({ suspend: 2 }))).not.toBe(await hashOf(tree({ suspend: 3 })))
+    expect(await hashOf(tree({ suspend: 2 }))).not.toBe(await hashOf(tree({})))
+    expect(await hashOf(tree({ body: 2, suspend: 2 }))).toBe(await hashOf(tree({ body: 2 })))
+  })
+
+  const askingNumber = Schema.String.check(asks(Schema.NumberFromString))
+  it.each<readonly [string, Schema.Top, string]>([
+    ['the root', askingNumber, 'the root'],
+    ['a field', Schema.Struct({ a: askingNumber }), 'a'],
+    [
+      'an optional field of a field',
+      Schema.Struct({ a: Schema.Struct({ b: Schema.optionalKey(askingNumber) }) }),
+      'a.b',
+    ],
+    ['a list', Schema.Struct({ a: Schema.Array(askingNumber) }), 'a[]'],
+    ['an element', Schema.Tuple([Schema.String, askingNumber]), '[1]'],
+    ["a record's key", Schema.Record(askingNumber, Schema.String), '[key]'],
+    ["a record's value", Schema.Record(Schema.String, askingNumber), '*'],
+    ['a union', Schema.Union([Schema.Number, askingNumber]), '|1'],
+    ['an Option', Schema.Option(askingNumber), '<0>'],
+    ['a suspend', lazy(askingNumber), 'the root'],
+    ['a part of a template', Schema.TemplateLiteral(['x', askingNumber]), 'the root'],
+    [
+      'a group of checks',
+      Schema.String.check(Schema.makeFilterGroup([Schema.isMinLength(1), asks(letters)])),
+      'the root',
+    ],
+    ['a Schema that a check holds', Schema.String.check(asks(askingNumber)), 'the root'],
+    [
+      'the encoded side of a flipped Schema',
+      Schema.flip(
+        Schema.Struct({ a: Schema.NumberFromString }).check(
+          Schema.makeFilter(() => true, {
+            representation: { id: 'app/decodes', payload: null, schemas: [letters.ast] },
+          }),
+        ),
+      ),
+      'the root',
+    ],
+  ])('refuses a check over a Schema that encodes, in %s', async (_, schema, at) => {
+    expect(await failureOf(Artifact.schemaInterface(schema))).toMatchObject({
+      reason: 'unidentified',
+      detail: `a check over a Schema that encodes its values at ${at}`,
+    })
+  })
+
+  it('writes a check over a Schema that does not encode', async () => {
+    const [text, number] = [Schema.String, Schema.Number].map(of => Schema.String.check(asks(of)))
+    expect(await hashOf(text!)).not.toBe(await hashOf(number!))
+    expect(
+      await run(
+        Artifact.schemaInterface(
+          Schema.Record(Schema.String, Schema.Int).check(
+            Schema.isPropertyNames(Schema.NumberFromString),
+          ),
+        ),
+      ),
+    ).toMatchObject({ checks: [{ schemas: [{ _tag: 'String' }] }] })
+  })
+
+  it('refuses a check on a suspended Schema, naming the field', async () => {
+    expect(
+      await failureOf(Artifact.schemaInterface(Schema.Struct({ a: checkedSuspend() }))),
+    ).toMatchObject({ reason: 'unidentified', detail: 'a check on a suspended Schema at a' })
   })
 
   it('refuses a check with no representation identity as Unhashable, naming the field', async () => {

@@ -809,6 +809,14 @@ describe('the answer and the hash of a Schema agree', () => {
     Schema.BigInt,
     filter('a'),
     Schema.declare(starts('a')),
+    Schema.BigDecimal,
+    places(2),
+    places(3),
+    Schema.suspend(() => places(2)),
+    Schema.Struct({ a: places(2) }),
+    decodes(Schema.NumberFromString),
+    decodes(Schema.Number),
+    checkedByHand(),
   ]
   const wraps: ReadonlyArray<(of: Schema.Codec<any>, and: Schema.Codec<any>) => Schema.Codec<any>> =
     [
@@ -856,7 +864,7 @@ describe('the answer and the hash of a Schema agree', () => {
         }
       }
     }
-    expect(count).toEqual({ same: 204, differs: 27352, unidentified: 666 })
+    expect(count).toEqual({ same: 212, differs: 29372, unidentified: 1388 })
   })
 
   it('admits, in each of two Schemas it calls the same, the values drawn for the other', () => {
@@ -871,18 +879,11 @@ describe('the answer and the hash of a Schema agree', () => {
         }
       }
     }
-    expect(drawn).toBe(1400)
+    expect(drawn).toBe(1444)
   })
 
   /** Where the two answers part, and why each is meant. */
   test.each<readonly [string, Schema.Top, Schema.Top, SameValues['_tag']]>([
-    [
-      'a check over Schemas that encode: the hash reads only what they decode to',
-      decodes(Schema.NumberFromString),
-      decodes(Schema.FiniteFromString.pipe(Schema.decodeTo(Schema.Number))),
-      'Unknown',
-    ],
-    ['the domain of a suspend, which the hash passes over', places(2), places(3), 'Differs'],
     [
       'a group of checks: the hash keeps how they are grouped',
       Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(5)),

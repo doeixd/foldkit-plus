@@ -12,6 +12,7 @@ import { DOMAIN_ANNOTATION_KEY } from './domain/annotation.js'
 import { REFINEMENT_ANNOTATION_KEY } from './exprRules.js'
 import { digest, domains, type Digest, type Hashable, Unhashable } from './hash.js'
 import type * as Node from './node.js'
+import { sameData } from './sameData.js'
 
 /** The canonical interface of a Schema, as `schemaInterface` writes it. */
 export type SchemaInterface = Hashable
@@ -43,6 +44,38 @@ const field = (where: string, name: string): string => (where === '' ? name : `$
 // cast: annotations are untyped; canonical JSON refuses, as `'leaf'`, what is not JSON.
 const domainOf = (annotations: Schema.Annotations.Annotations | undefined): Hashable | undefined =>
   annotations?.[DOMAIN_ANNOTATION_KEY] as Hashable | undefined
+
+interface Body {
+  readonly rep: SchemaRepresentation.Representation
+  readonly walk: Walk
+  /** The domain of the outermost suspend that names one. */
+  readonly domain: Hashable | undefined
+}
+
+/** What stands past the suspends and references at `rep`; a reference already being expanded is where it ends. */
+const bodyOf = (rep: SchemaRepresentation.Representation, walk: Walk): Body => {
+  let at: Body = { rep, walk, domain: undefined }
+  for (;;) {
+    const { rep, walk, domain } = at
+    if (rep._tag === 'Suspend') {
+      at = { rep: rep.thunk, walk, domain: domain ?? domainOf(rep.annotations) ?? undefined }
+      continue
+    }
+    if (rep._tag !== 'Reference' || walk.expanding.includes(rep.$ref)) return at
+    const expanding = [...walk.expanding, rep.$ref]
+    at = { rep: walk.references[rep.$ref]!, walk: { ...walk, expanding }, domain }
+  }
+}
+
+/** The domain a representation holds itself; a reference being expanded is what it names. */
+const ownDomain = ({ rep, walk }: Body): Hashable | undefined => {
+  if (rep._tag !== 'Reference') return domainOf(rep.annotations)
+  const named = bodyOf(rep, { ...walk, expanding: [] }).rep
+  return Match.value(named).pipe(
+    Match.tag('Reference', () => undefined),
+    Match.orElse(({ annotations }) => domainOf(annotations)),
+  )
+}
 
 const projectAll = (
   reps: ReadonlyArray<SchemaRepresentation.Representation>,
@@ -137,7 +170,14 @@ const project = (
         expanding: [...walk.expanding, $ref],
       })
     },
-    Suspend: ({ thunk }) => project(thunk, where, walk),
+    // Past every suspend, so that only a domain other than the body's own leaves a mark.
+    Suspend: suspend => {
+      const body = bodyOf(suspend, walk)
+      const of = project(body.rep, where, body.walk)
+      return body.domain === undefined || sameData(body.domain, ownDomain(body))
+        ? of
+        : Effect.map(of, of => ({ _tag: 'Suspend', domain: body.domain, of }))
+    },
     Declaration: declaration => {
       const identity = declaration.representation
       if (identity === undefined) {
@@ -247,12 +287,82 @@ const project = (
       ),
   })
 
+interface Place {
+  readonly ast: SchemaAST.AST
+  readonly where: string
+}
+
+/** The Schemas `ast` is made of, each with its place. */
+const partsAt = ({ ast, where }: Place): ReadonlyArray<Place> => {
+  const each = (asts: ReadonlyArray<SchemaAST.AST>, at: (index: number) => string) =>
+    asts.map((ast, index) => ({ ast, where: at(index) }))
+  if (SchemaAST.isSuspend(ast)) return [{ ast: ast.thunk(), where }]
+  if (SchemaAST.isDeclaration(ast)) return each(ast.typeParameters, i => `${where}<${i}>`)
+  if (SchemaAST.isTemplateLiteral(ast)) return each(ast.parts, () => where)
+  if (SchemaAST.isUnion(ast)) return each(ast.types, i => `${where}|${i}`)
+  if (SchemaAST.isArrays(ast)) {
+    return [...each(ast.elements, i => `${where}[${i}]`), ...each(ast.rest, () => `${where}[]`)]
+  }
+  if (SchemaAST.isObjects(ast)) {
+    return [
+      ...ast.propertySignatures.map(({ name, type }) => ({
+        ast: type,
+        where: field(where, String(name)),
+      })),
+      ...ast.indexSignatures.flatMap(({ parameter, type }) => [
+        { ast: parameter, where: `${where}[key]` },
+        { ast: type, where: field(where, '*') },
+      ]),
+    ]
+  }
+  return []
+}
+
+/** The Schemas that `checks` hold, a group's own among them. */
+const heldBy = (checks: ReadonlyArray<SchemaAST.Check<any>>): ReadonlyArray<SchemaAST.AST> =>
+  checks.flatMap(check => [
+    ...(check.annotations?.representation?.schemas ?? []),
+    ...Match.valueTags(check, { Filter: () => [], FilterGroup: group => heldBy(group.checks) }),
+  ])
+
+/**
+ * What Effect's representation leaves out without a word, so it is looked for
+ * in the Schema itself: a check on a suspend, and how a Schema that a check
+ * holds decodes. `schemaSame.ts` answers `Unknown` for both.
+ */
+const refuseUnwritten = (root: Place): Effect.Effect<void, Unhashable> => {
+  const seen = new Set<SchemaAST.AST>()
+  const places = [root]
+  for (const place of places) {
+    const { ast, where } = place
+    if (seen.has(ast)) continue
+    seen.add(ast)
+    const checks = [
+      ...(ast.checks ?? []),
+      ...(('encodingChecks' in ast ? ast.encodingChecks : undefined) ?? []),
+    ]
+    if (SchemaAST.isSuspend(ast) && checks.length > 0) {
+      return Effect.fail(unidentified('a check on a suspended Schema', where, undefined))
+    }
+    const held = heldBy(checks)
+    if (held.some(inner => SchemaAST.toType(inner) !== inner)) {
+      return Effect.fail(
+        unidentified('a check over a Schema that encodes its values', where, undefined),
+      )
+    }
+    places.push(...held.map(inner => ({ ast: inner, where })), ...partsAt(place))
+  }
+  return Effect.void
+}
+
 // state: an AST's interface, kept once computed (an AST never changes); it dies with the AST.
 const cache = new WeakMap<SchemaAST.AST, Hashable>()
 
 /**
  * The interface of the Schema `ast`, refusing with `Unhashable('unidentified')`
- * a check or declaration with no representation identity. `where` names the
+ * what no interface can tell from another: a check or declaration with no
+ * representation identity, a check that holds a Schema which encodes, and a
+ * check on a suspend. `where` names the
  * value `ast` describes in a refusal's `detail`.
  */
 export const interfaceOfAst = (
@@ -261,13 +371,14 @@ export const interfaceOfAst = (
 ): Effect.Effect<SchemaInterface, Failure> => {
   const known = cache.get(ast)
   if (known !== undefined) return Effect.succeed(known)
-  return Effect.suspend(() => {
-    const document = SchemaRepresentation.toRepresentation(SchemaAST.toType(ast))
-    return project(document.representation, where, {
-      references: document.references,
-      expanding: [],
-    })
-  }).pipe(
+  return Effect.suspend(() => refuseUnwritten({ ast, where })).pipe(
+    Effect.flatMap(() => {
+      const document = SchemaRepresentation.toRepresentation(SchemaAST.toType(ast))
+      return project(document.representation, where, {
+        references: document.references,
+        expanding: [],
+      })
+    }),
     Effect.map(projected => {
       cache.set(ast, projected)
       return projected
@@ -279,7 +390,8 @@ export const interfaceOfAst = (
  * The interface of `schema`'s decoded side, as a canonical value: two Schemas
  * that differ only in documentation, names or field order have equal
  * interfaces. Fails with `Unhashable('unidentified')`, naming the field, for a
- * check or declaration with no representation identity.
+ * check or declaration with no representation identity, a check that holds a
+ * Schema which encodes its values, and a check on a suspended Schema.
  */
 export const schemaInterface = (schema: Schema.Top): Effect.Effect<SchemaInterface, Failure> =>
   interfaceOfAst(schema.ast)
