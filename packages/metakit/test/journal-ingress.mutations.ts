@@ -55,7 +55,7 @@ export default [
   ),
   each(
     'any fidelity is reported',
-    'journalRunner',
+    'historyRunnerInput',
     "if (fidelity !== 'full' && fidelity !== 'state-only')",
     'if (fidelity === undefined)',
   ),

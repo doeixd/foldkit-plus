@@ -212,7 +212,7 @@ export default [
   ),
   each(
     'a runner is given the list its hashes are checked by',
-    'journalRunner',
+    'historyRunnerInput',
     'runner.prepare(machine, [...arms], mode)',
     'runner.prepare(machine, arms, mode)',
   ),
@@ -242,7 +242,7 @@ export default [
   ),
   each(
     'a budget of another type is reported',
-    'journalRunner',
+    'journalVerify',
     "numberOf('budget.steps', steps)",
     'steps',
   ),

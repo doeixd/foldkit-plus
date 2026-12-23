@@ -116,7 +116,7 @@ export default [
   ),
   each(
     'a runner names what it likes',
-    'journalRunner',
+    'historyRunnerInput',
     'called.has(operation) && FAULTS.includes(fault)',
     '(void called, FAULTS.includes(fault))',
   ),

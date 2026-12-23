@@ -1,6 +1,9 @@
 /** `History.verify`: reruns a history against any `Runner` with finite budget and taint tracking. */
 import { Effect, Match, Option, Result } from 'effect'
+import { ownRunner } from './historyRunnerInput.js'
+import { RunFailed } from './historyFault.js'
 import { givenForeign } from './historyForeign.js'
+import { effectOption } from './loweredOption.js'
 import { dispatched } from './loweredStep.js'
 import { isClientArm } from './machineTypes.js'
 import { evalNode } from './ops/eval.js'
@@ -27,6 +30,7 @@ import {
   type StateOf,
   type StatePredicate,
   type TagOf,
+  type TargetIdentity,
   type VerifyBudget,
   type WitnessClaim,
 } from './historyTypes.js'
@@ -37,7 +41,7 @@ import type {
   VerificationIdentity,
   VerificationRun,
 } from './historyVerdict.js'
-import { equalWhyWire, matchesWhyPattern, stopWhyWire, type WhyWire } from './historyWire.js'
+import { equalWhyWire, matchesWhyPattern, type WhyWire } from './historyWire.js'
 import { snapshotHistory, startedHistory } from './historyReplay.js'
 import {
   armReadsTainted,
@@ -59,7 +63,7 @@ import {
 export const verify = <M extends AnyMachine, R = never>(
   machine: M,
   history: History<M> | Decoded<M> | AuthoredFor<M>,
-  runner: Runner<R>,
+  given: Runner<R>,
   options: { readonly budget?: VerifyBudget } = {},
 ): Effect.Effect<Verification<M>, never, R> =>
   Effect.gen(function* () {
@@ -132,13 +136,30 @@ export const verify = <M extends AnyMachine, R = never>(
       identity = checked.identity
     }
 
+    let runner
+    let target: Option.Option<TargetIdentity>
+    try {
+      runner = ownRunner(given)
+      const identityRead = effectOption(given.target)
+      if (identityRead?.read === 'none') target = Option.none()
+      else {
+        if (identityRead?.read !== 'some') throw new TypeError()
+        const held = identityRead.held
+        if (typeof held !== 'object' || held === null || !('id' in held) || !('version' in held))
+          throw new TypeError()
+        const { id, version } = held
+        if (typeof id !== 'string' || typeof version !== 'string') throw new TypeError()
+        target = Option.some({ id, version })
+      }
+    } catch {
+      return notRun(identity, { _tag: 'Failed', entry: 0, reason: 'invalid-answer' })
+    }
     const preparedRes = yield* runner.prepare(machine, uniqueArms, h.mode).pipe(Effect.result)
     if (Result.isFailure(preparedRes)) {
       const err = preparedRes.failure
-      return notRun(identity, {
-        _tag: 'Unsupported',
-        refusal: { kind: err.pass.id, id: err.parts[0].at[0] ?? err.target },
-      })
+      if (err instanceof RunFailed)
+        return notRun(identity, { _tag: 'Failed', entry: 0, reason: err.reason })
+      return notRun(identity, err)
     }
     const prepared = preparedRes.success
 
@@ -156,7 +177,7 @@ export const verify = <M extends AnyMachine, R = never>(
       | {
           readonly _tag: 'Admitted'
           readonly next: StateOf<M>
-          readonly emitted: ReadonlyArray<unknown>
+          readonly emitted: ReadonlyArray<Option.Option<unknown>>
         }
       | { readonly _tag: 'Refused'; readonly why: WhyWire }
       | undefined
@@ -179,7 +200,7 @@ export const verify = <M extends AnyMachine, R = never>(
               {
                 history: h,
                 hash: hashed.success,
-                target: runner.target,
+                target,
                 foreignIdentities: resolved.value,
               },
               hasMutable ? sealed => snapshotHistory(sealed, machine) : undefined,
@@ -330,11 +351,18 @@ export const verify = <M extends AnyMachine, R = never>(
         })
       }
 
-      const normalizedAnswer = Match.valueTags(stepRes.success, {
-        Admitted: a => a,
-        Refused: ({ why }) => ({ _tag: 'Refused' as const, why: stopWhyWire(why, stateAst) }),
+      const held = Match.valueTags(stepRes.success, {
+        Admitted: answer => Option.map(answer.next, next => ({ ...answer, next })),
+        Refused: answer => Option.some(answer),
       })
-
+      if (Option.isNone(held)) {
+        return yield* finishRun({
+          _tag: 'Incomparable',
+          entry: i,
+          fields: [{ _tag: 'State', place: [] }],
+        })
+      }
+      const normalizedAnswer = held.value
       prevState = currentState
       lastAnswer = normalizedAnswer
       if (execCmd._tag === 'Sent') lastCommand = execCmd
@@ -433,6 +461,14 @@ export const verify = <M extends AnyMachine, R = never>(
               if (runner.fidelity === 'full' && Option.isSome(emitted)) {
                 const emitDiff = compareEmitted(emitted.value, normalizedAnswer.emitted)
                 if (Option.isSome(emitDiff)) return emitDiff
+              }
+              if (runner.fidelity === 'full' && Option.isNone(emitted)) {
+                const index = normalizedAnswer.emitted.findIndex(Option.isNone)
+                if (index !== -1)
+                  return Option.some<Judged>({
+                    _tag: 'Incomparable',
+                    fields: [{ _tag: 'Emitted', index }],
+                  })
               }
               currentState = normalizedAnswer.next
               return Option.none<Judged>()

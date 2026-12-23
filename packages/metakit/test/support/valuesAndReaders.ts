@@ -278,7 +278,7 @@ export const roles = {
   'journalReport.ts': 'value',
   'journalRetention.ts': 'value',
   'journalRoute.ts': 'reader',
-  'journalRunner.ts': 'reader',
+  'historyRunnerInput.ts': 'reader',
   'journalSame.ts': 'reader',
   'journalSegment.ts': 'value',
   'journalStore.ts': 'reader',

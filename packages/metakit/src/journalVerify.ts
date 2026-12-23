@@ -43,7 +43,8 @@ import type {
   SegmentVerifyReport,
 } from './journalReport.js'
 import { routeOf } from './journalRoute.js'
-import { ownBudget, ownRunner, type OwnPrepared } from './journalRunner.js'
+import { resolveBudget, type ResolvedBudget } from './historyBudget.js'
+import { ownRunner, type OwnPrepared } from './historyRunnerInput.js'
 import { fromLog } from './journalSegment.js'
 import { JournalStore, readStream } from './journalStore.js'
 import { noIds, ownIds, ownList, ownStream } from './journalTake.js'
@@ -201,6 +202,9 @@ const verifyLog = <R = never>(
           tally.compared++
           return Option.none()
         }
+        const emitted = Option.all(answer.emitted)
+        if (Option.isNone(emitted))
+          return stop({ _tag: 'Failed', entry: at, reason: 'invalid-answer' })
         if (outcome._tag !== 'Admitted') return yield* anotherKind()
         const next = Option.isNone(answer.next)
           ? answer.next
@@ -217,7 +221,7 @@ const verifyLog = <R = never>(
             Refused: () => [],
             Admitted: ({ emitted }) => emitted,
           })
-          const ran = yield* Effect.option(encodeEmittedList(Option.some(name), answer.emitted, at))
+          const ran = yield* Effect.option(encodeEmittedList(Option.some(name), emitted.value, at))
           const index = Option.isNone(ran) ? 0 : firstParted(stored, ran.value)
           if (index !== -1) return yield* differ({ _tag: 'Emitted', index })
         }
@@ -439,3 +443,10 @@ export const verifyDecoded = <R = never>(
   options: JournalVerifyOptions<R> & DecodeOptions,
 ): Effect.Effect<JournalVerifyReport, HistoryDecodeError, R> =>
   Effect.flatMap(restore(text, options), log => verifyLog(log, machine, options))
+
+/** The limits a verification runs under, each a number. */
+const ownBudget = ({ steps, evaluations }: VerifyBudget): ResolvedBudget =>
+  resolveBudget({
+    steps: numberOf('budget.steps', steps),
+    evaluations: numberOf('budget.evaluations', evaluations),
+  })

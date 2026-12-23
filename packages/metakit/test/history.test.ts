@@ -45,6 +45,53 @@ const DECODE_OPTS: History.DecodeOptions = { maxBytes: 100_000, maxDepth: 32 }
 const run = <A, E>(eff: Effect.Effect<A, E>): A => Effect.runSync(eff)
 
 describe('History: transfer between two accounts', () => {
+  const transfer = History.author(Bank, { a: 10, b: 0 })
+    .send(
+      Bank.transitions.Transfer,
+      { amount: 5 },
+      History.Expect.admitted(({ next }) => Eq.is(next.a, 5)),
+    )
+    .done()
+
+  it('uses one runner answer for the expectation and the next state', () => {
+    let reads = 0
+    const runner: History.Runner = {
+      ...History.runner,
+      prepare: (machine, arms, mode) =>
+        Effect.map(History.runner.prepare(machine, arms, mode), prepared => ({
+          ...prepared,
+          step: (state, command) =>
+            Effect.map(prepared.step(state, command), answer => {
+              if (answer._tag === 'Refused') return answer
+              return {
+                ...answer,
+                get next() {
+                  if (++reads > 1) throw new Error('read twice')
+                  return answer.next
+                },
+              }
+            }),
+        })),
+    }
+    expect(History.passed(run(History.verify(Bank, transfer, runner)))).toBe(true)
+    expect(reads).toBe(1)
+  })
+
+  it.each([
+    ['missing answer', Effect.succeed(undefined)],
+    ['missing failure', Effect.fail(null)],
+    ['unknown answer', Effect.succeed({ _tag: 'Unexpected' })],
+  ] as const)('reports a runner’s %s without verifying', (_, result) => {
+    const runner: History.Runner = {
+      ...History.runner,
+      // @ts-expect-error a JavaScript runner can break its contract
+      prepare: () => Effect.succeed({ hashes: new Map(), step: () => result }),
+    }
+    const report = run(History.verify(Bank, transfer, runner))
+    expect(report.run).toEqual({ _tag: 'Failed', entry: 0, reason: 'invalid-answer' })
+    expect(Option.isNone(report.verified)).toBe(true)
+  })
+
   it('verifies an authored history on the reference and on a state-only runner', () => {
     const transfers = History.author(Bank, { a: 10, b: 0 })
       .invariant(s => Ord.gte(s.a, 0))

@@ -11,8 +11,8 @@ export default [
   each(
     'the emitted records are not compared',
     'historyWitness',
-    'Option.map(answerUnlike(expected[index], actual[index]), _tag => ({',
-    'Option.map(Option.none<Unlike>(), _tag => ({',
+    'onSome: value => answerUnlike(expected[index], value),',
+    'onSome: () => Option.none<Unlike>(),',
   ),
   each(
     'a state that differs is not placed in its fields',

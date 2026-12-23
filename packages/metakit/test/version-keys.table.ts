@@ -1160,6 +1160,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Machine construction shares the ancestor walk. Preservation and entry select the same list checks as before, and no solver encoding or checker changed.',
       },
+      {
+        version: '+prove@15 1',
+        hash: '4c396c3e85904b6ed7fad026f4ed9d19130e6f37dbcc149f939d456375b943bd',
+        unchanged:
+          'History and Journal now own runner answers at verification. The prover imports history code but does not call either verifier to compute or check a proof.',
+      },
     ],
   },
   {

@@ -1,6 +1,6 @@
 /**
  * What a caller gives a journal is taken once (`journalTake.ts`,
- * `journalRunner.ts`): a list by its length and by index, an identity and a
+ * `historyRunnerInput.ts`): a list by its length and by index, an identity and a
  * runner's answer by one read, and what follows works with the copy.
  */
 import { Effect, Option, Redacted, Schema } from 'effect'

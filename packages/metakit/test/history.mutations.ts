@@ -6,12 +6,23 @@ const tests = ['packages/metakit/test/history.test.ts']
 
 export default [
   {
+    name: 'History asks the runner for its next state twice',
+    edits: [
+      {
+        file: '../src/historyRunnerInput.ts',
+        find: 'ownCopy(schema, given.next)',
+        replace: 'ownCopy(schema, (void given.next, given.next))',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'verify does not stop on emitted record mismatch',
     edits: [
       {
         file: '../src/historyWitness.ts',
-        find: `Option.map(answerUnlike(expected[index], actual[index]), _tag => ({`,
-        replace: `Option.map(Option.none<Unlike>(), _tag => ({`,
+        find: `onSome: value => answerUnlike(expected[index], value),`,
+        replace: `onSome: () => Option.none<Unlike>(),`,
       },
     ],
     tests,

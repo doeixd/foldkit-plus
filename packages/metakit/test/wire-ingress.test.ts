@@ -363,7 +363,7 @@ const INSIDE: Readonly<Record<string, string>> = {
   'historySnapshot.ts': 'a state this copy recorded',
   'historyValueCodec.ts': 'what historyCodec.ts and historyRunner.ts have taken',
   'historyWitness.ts': 'path keys it wrote itself',
-  'journalRunner.ts': "a runner's reason, from a copy made once, its depth bounded",
+  'historyRunnerInput.ts': "a runner's reason, from a copy made once, its depth bounded",
   'keptDistinct.ts': 'keys it wrote itself',
   'keyedTerms.ts': 'keys it wrote itself',
   'machineStart.ts': 'a copy the machine made of a state',

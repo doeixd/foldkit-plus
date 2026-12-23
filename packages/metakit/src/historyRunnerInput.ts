@@ -1,11 +1,7 @@
-/**
- * A runner as `Journal.verify` uses one: what it is and what it answers are
- * read once, held to their shape, and used from the copy, as `journalTake.ts`
- * does with the rest a caller gives.
- */
+/** The runner answers shared by History.verify and Journal.verify. */
 import { Effect, Option, Result, Schema } from 'effect'
 import type { Digest } from './hash.js'
-import { resolveBudget, snapshotPayloadOnce, type ResolvedBudget } from './historyBudget.js'
+import { snapshotPayloadOnce } from './historyBudget.js'
 import { foreignNamesOf, ownCopy } from './historyRecord.js'
 import { RunFailed } from './historyFault.js'
 import {
@@ -16,35 +12,35 @@ import {
   type SentCommand,
   type StateOf,
   type TagOf,
-  type VerifyBudget,
+  type RawCommand,
+  type StepAnswer,
 } from './historyTypes.js'
 import { stopWhyWire, WhyWire } from './historyWire.js'
 import type { StateSchema } from './journalFold.js'
 import { admit } from './journalHead.js'
 import { ownList, ownOption } from './journalTake.js'
-import { numberOf } from './journalTypes.js'
 import type { LowerUnsupportedError } from './passes/error.js'
 import type { ForeignFault } from './implementationTable.js'
 import type { Transition } from './transitionShape.js'
 
 /** What one step gave, of data the runner does not hold. */
-type RunnerAnswer =
+type RunnerAnswer<S> =
   | {
       readonly _tag: 'Admitted'
       /** The state as its Schema admits it; none where it does not. */
-      readonly next: Option.Option<unknown>
-      readonly emitted: ReadonlyArray<unknown>
+      readonly next: Option.Option<S>
+      readonly emitted: ReadonlyArray<Option.Option<unknown>>
     }
   | { readonly _tag: 'Refused'; readonly why: WhyWire }
 
 /** A runner ready to run some arms of a machine. */
-export interface OwnPrepared<R> {
+export interface OwnPrepared<R, M extends AnyMachine = AnyMachine> {
   /** The hash of the definition each arm runs by; none where the runner cannot say. */
   readonly hashes: ReadonlyMap<string, Option.Option<string>>
   readonly step: (
-    state: unknown,
-    command: SentCommand<AnyMachine>,
-  ) => Effect.Effect<RunnerAnswer, RunFailed, R>
+    state: StateOf<M>,
+    command: SentCommand<M> | RawCommand,
+  ) => Effect.Effect<RunnerAnswer<StateOf<M>>, RunFailed, R>
 }
 
 /** A definition the runner cannot run: the pass that refused it, and what of it. */
@@ -56,11 +52,11 @@ export interface CannotRun {
 /** A runner, its fields read. */
 interface OwnRunner<R> {
   readonly fidelity: 'full' | 'state-only'
-  readonly prepare: (
-    machine: AnyMachine,
-    arms: ReadonlyArray<TagOf<AnyMachine>>,
+  readonly prepare: <M extends AnyMachine>(
+    machine: M,
+    arms: ReadonlyArray<TagOf<M>>,
     mode: HistoryMode,
-  ) => Effect.Effect<OwnPrepared<R>, CannotRun | RunFailed, R>
+  ) => Effect.Effect<OwnPrepared<R, M>, CannotRun | RunFailed, R>
 }
 
 const invalidAnswer = () => new RunFailed({ reason: 'invalid-answer', at: [] })
@@ -80,10 +76,14 @@ const failed = <E>(read: () => E): Effect.Effect<never, E | RunFailed> =>
 const ownWhy = (why: unknown): WhyWire =>
   Schema.decodeUnknownSync(Schema.toType(WhyWire))(snapshotPayloadOnce(why))
 
+// A later record may still differ when this one cannot be compared.
+const ownEmission = Option.liftThrowable((value: unknown) => snapshotPayloadOnce(value))
+
 /** What `answer` says. Each part is a copy before the next is read, so reading one cannot change another. */
-const ownAnswer = (schema: StateSchema<unknown>, answer: unknown): RunnerAnswer => {
-  // cast: each field is held to its own type below
-  const given = answer as { readonly [K in '_tag' | 'next' | 'emitted' | 'why']: unknown }
+const ownAnswer = <M extends AnyMachine>(
+  schema: StateSchema<StateOf<M>>,
+  given: StepAnswer<M>,
+): RunnerAnswer<StateOf<M>> => {
   const { _tag } = given
   if (_tag === 'Refused') {
     return { _tag, why: stopWhyWire(ownWhy(given.why), schema.ast) }
@@ -94,10 +94,7 @@ const ownAnswer = (schema: StateSchema<unknown>, answer: unknown): RunnerAnswer 
     next: Option.flatMap(ownCopy(schema, given.next), next =>
       Result.getSuccess(admit(schema, next)),
     ),
-    // cast: `ownList` refuses what is no array
-    emitted: ownList('emitted', (given.emitted ?? null) as ReadonlyArray<unknown>).value.map(each =>
-      snapshotPayloadOnce(each),
-    ),
+    emitted: ownList('emitted', given.emitted ?? null).value.map(ownEmission),
   }
 }
 
@@ -136,13 +133,12 @@ const ownRefusal = (error: LowerUnsupportedError | RunFailed): CannotRun | RunFa
   return { _tag: 'Unsupported', refusal: { kind, id } }
 }
 
-const ownPrepared = <R>(
-  machine: AnyMachine,
-  arms: ReadonlyArray<TagOf<AnyMachine>>,
-  prepared: Prepared<AnyMachine, R>,
-): OwnPrepared<R> => {
-  // cast: a machine's state Schema decodes its state
-  const schema = machine.stateSchema as StateSchema<unknown>
+const ownPrepared = <R, M extends AnyMachine>(
+  machine: M,
+  arms: ReadonlyArray<TagOf<M>>,
+  prepared: Prepared<M, R>,
+): OwnPrepared<R, M> => {
+  const schema: StateSchema<StateOf<M>> = machine.stateSchema
   const called = new Set(
     arms.flatMap(arm => [
       ...foreignNamesOf(
@@ -151,6 +147,7 @@ const ownPrepared = <R>(
       ),
     ]),
   )
+  const step = prepared.step.bind(prepared)
   const given = prepared.hashes
   const hashes = new Map<string, Option.Option<string>>()
   for (const arm of arms) {
@@ -160,8 +157,7 @@ const ownPrepared = <R>(
   return {
     hashes,
     step: (state, command) =>
-      // cast: the caller admitted `state` under the Schema of the machine prepared
-      prepared.step(state as StateOf<AnyMachine>, command).pipe(
+      step(state, command).pipe(
         Effect.catch(error => failed(() => ownFailure(error, called))),
         Effect.flatMap(answer => answered(() => ownAnswer(schema, answer))),
       ),
@@ -182,10 +178,3 @@ export const ownRunner = <R>(runner: Runner<R>): OwnRunner<R> => {
       ),
   }
 }
-
-/** The limits a verification runs under, each a number. */
-export const ownBudget = ({ steps, evaluations }: VerifyBudget): ResolvedBudget =>
-  resolveBudget({
-    steps: numberOf('budget.steps', steps),
-    evaluations: numberOf('budget.evaluations', evaluations),
-  })

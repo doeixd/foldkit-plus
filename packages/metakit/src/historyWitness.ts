@@ -79,14 +79,20 @@ export const judgedOf = (...parts: ReadonlyArray<Option.Option<Judged>>): Option
 /** The first emitted record that differs, or else the first that cannot be compared. */
 export const compareEmitted = (
   expected: ReadonlyArray<unknown>,
-  actual: ReadonlyArray<unknown>,
+  actual: ReadonlyArray<Option.Option<unknown>>,
 ): Option.Option<Judged> => {
   const shared = Math.min(expected.length, actual.length)
   const at = (index: number): Option.Option<Judged> =>
-    Option.map(answerUnlike(expected[index], actual[index]), _tag => ({
-      _tag,
-      fields: [{ _tag: 'Emitted', index }],
-    }))
+    Option.map(
+      Option.match(actual[index]!, {
+        onNone: () => Option.some<Unlike>('Incomparable'),
+        onSome: value => answerUnlike(expected[index], value),
+      }),
+      _tag => ({
+        _tag,
+        fields: [{ _tag: 'Emitted', index }],
+      }),
+    )
   return judgedOf(
     ...Array.from({ length: shared }, (_, index) => at(index)),
     expected.length === actual.length
