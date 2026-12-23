@@ -9,6 +9,30 @@ const each = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   each(
+    'the layer retains identities by reference',
+    'historyRunner.ts',
+    'identities: ownIds(identities).value',
+    'identities: (void ownIds, identities)',
+  ),
+  each(
+    'preparation reads the original table again',
+    'historyVerify.ts',
+    'under(runner.prepare(machine, uniqueArms, h.mode))',
+    'runner.prepare(machine, uniqueArms, h.mode)',
+  ),
+  each(
+    'a runner can change the pinned identity',
+    'journalTake.ts',
+    'return Object.freeze(Option.some(value))',
+    'return Option.some(value)',
+  ),
+  each(
+    'a runner can replace identity entries',
+    'journalTake.ts',
+    'return new OwnCopy(Object.freeze(held))',
+    'return new OwnCopy(held)',
+  ),
+  each(
     'a hash on neither side is one that has not changed',
     'hashAnswer.ts',
     "Option.isNone(is) ? 'Unknown' : 'Changed'",

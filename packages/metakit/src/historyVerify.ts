@@ -57,7 +57,7 @@ import {
   writeTargetPaths,
 } from './historyWitness.js'
 
-/** Verify a `History<M>`, `Decoded<M>`, or `AuthoredFor<M>` against `machine`. */
+/** Replay the history against the given machine and runner. */
 export const verify = <M extends AnyMachine, R = never>(
   machine: M,
   history: History<M> | Decoded<M> | AuthoredFor<M>,
@@ -75,7 +75,6 @@ export const verify = <M extends AnyMachine, R = never>(
     const tainted = new Set<string>()
     let stepsUsed = 0
     let evaluationsUsed = 0
-    let currentState = undefined as unknown as StateOf<M>
     const notRun = (identity: VerificationIdentity, run: VerificationRun): Verification<M> => ({
       identity,
       run,
@@ -87,7 +86,7 @@ export const verify = <M extends AnyMachine, R = never>(
     } catch {
       return notRun(emptyDrifted, { _tag: 'Failed', entry: 0, reason: 'invalid-answer' })
     }
-    currentState = h.start
+    let currentState: StateOf<M> = h.start
     const someDiff = (...fields: ReadonlyArray<Difference>): Option.Option<Judged> =>
       Option.some({ _tag: 'Differs', fields })
 
@@ -115,7 +114,12 @@ export const verify = <M extends AnyMachine, R = never>(
       )
     }
 
-    const { implementations, identities: foreignIdentities = {} } = yield* givenForeign
+    const {
+      implementations: table,
+      identities: { value: foreignIdentities },
+      under,
+    } = yield* givenForeign
+    const implementations = Option.getOrUndefined(table)
 
     const usedArms: Array<TagOf<M>> = []
     for (const entry of h.entries) {
@@ -140,7 +144,9 @@ export const verify = <M extends AnyMachine, R = never>(
     } catch {
       return notRun(identity, { _tag: 'Failed', entry: 0, reason: 'invalid-answer' })
     }
-    const preparedRes = yield* runner.prepare(machine, uniqueArms, h.mode).pipe(Effect.result)
+    const preparedRes = yield* under(runner.prepare(machine, uniqueArms, h.mode)).pipe(
+      Effect.result,
+    )
     if (Result.isFailure(preparedRes)) {
       const err = preparedRes.failure
       if (err instanceof RunFailed)
@@ -336,7 +342,7 @@ export const verify = <M extends AnyMachine, R = never>(
       } catch {
         return yield* finishRun({ _tag: 'Failed', entry: i, reason: 'invalid-answer' })
       }
-      const stepRes = yield* prepared.step(runnerState, runnerCommand).pipe(Effect.result)
+      const stepRes = yield* under(prepared.step(runnerState, runnerCommand)).pipe(Effect.result)
       if (Result.isFailure(stepRes)) {
         const { reason, faults } = stepRes.failure
         return yield* finishRun({

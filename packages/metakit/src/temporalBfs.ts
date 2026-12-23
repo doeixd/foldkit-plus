@@ -4,7 +4,7 @@
  * and `Temporal.generate`.
  */
 import { Effect, Option, Result, Schema } from 'effect'
-import { givenForeign } from './historyForeign.js'
+import { givenImplementations } from './historyForeign.js'
 import { hosted } from './historyRecord.js'
 import { askTable } from './implementationTable.js'
 import type { Digest } from './hash.js'
@@ -206,7 +206,7 @@ export const prepareExploration = <M extends History.AnyMachine>(
   return Effect.gen(function* () {
     yield* Effect.fromResult(getMachineCodecs(machine))
 
-    const { implementations: foreignImpls } = yield* givenForeign
+    const foreignImpls = Option.getOrUndefined(yield* givenImplementations)
 
     const drawnArms: Array<DrawnArm<History.TagOf<M>>> = []
     const assumptionsObj: Record<string, string | number | boolean> = { mode }

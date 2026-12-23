@@ -70,19 +70,19 @@ export const ownOption = (given: unknown): Option.Option<string> => {
   if (read?.read !== 'some') throw new Error('[metakit/journal] an identity must be an Option')
   const value = read.held
   if (typeof value !== 'string') throw new Error('[metakit/journal] an identity must be a text')
-  return Option.some(value)
+  return Object.freeze(Option.some(value))
 }
 
 /** The identity of each foreign operation, by its `id@version`. */
 export const ownIds = (given: ForeignIds | undefined): Own<ForeignIds> => {
   const held: Record<string, Option.Option<string>> = {}
-  if (given === undefined) return new OwnCopy(held)
+  if (given === undefined) return new OwnCopy(Object.freeze({}))
   if (typeof given !== 'object' || given === null) {
     throw new Error('[metakit/journal] foreign identities must be an object')
   }
   // Every name it has of its own, listed or not, since each was one a reader found.
   for (const name of Object.getOwnPropertyNames(given)) put(held, name, ownOption(given[name]))
-  return new OwnCopy(held)
+  return new OwnCopy(Object.freeze(held))
 }
 
 /** No identities, for an answer that is asked of none. */

@@ -1320,6 +1320,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Journal option names are type-only additions to the shared reader. Proof inputs are unchanged.',
       },
+      {
+        version: '+prove@15 1',
+        hash: '21b42011376a4c6f7c9064974eb7581dfc95fa882a0981d75020ac76f5eda32b',
+        unchanged:
+          'Temporal execution reads only the same authenticated implementation table. The proof and search semantics for a supplied table are unchanged.',
+      },
     ],
   },
   {
@@ -3478,6 +3484,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'b0da5a7e6c4e0c8a0fdaa4783a1308ba8fefa3bf8d7bed4d901dc01b9fad1249',
         unchanged:
           'nothing here evaluates an expression: the change is in how a history and a journal write a value as JSON and read it back',
+      },
+      {
+        version: "1,'1' 1",
+        hash: '37777420ccaed3113b4ca969d5719dd81f2480f828f0eb5eeac5b253874dcf01',
+        unchanged:
+          'The runner reads the authenticated table held for verification. Capturing the identities and table together changes no step for a fixed implementation.',
       },
     ],
   },

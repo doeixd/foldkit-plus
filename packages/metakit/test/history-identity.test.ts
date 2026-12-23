@@ -175,7 +175,7 @@ describe('a history with no step, whose state Schema is all there is to tell it 
   })
 })
 
-it('an operation named on neither side does not pass, and is named', async () => {
+const doubled = () => {
   const twice = Operation.implementations(
     'identity',
     Operation.implement(Double, n => n * 2),
@@ -187,6 +187,88 @@ it('an operation named on neither side does not pass, and is named', async () =>
       { foreign: twice },
     ),
   )
+  return { twice, recording }
+}
+
+it('issues a certificate for the identities and implementations it checked', async () => {
+  const { twice, recording } = doubled()
+  const foreignIdentities = { [operation]: named('first') }
+  const history = await run(History.finish(recording, { foreignIdentities }))
+  let reads = 0
+  let tables = 0
+  const other = Operation.implementations(
+    'other',
+    Operation.implement(Double, n => n + 1),
+  )
+  const service = new Proxy(
+    {
+      implementations: twice,
+      identities: {
+        get [operation]() {
+          return named(++reads === 1 ? 'first' : 'second')
+        },
+      },
+    },
+    {
+      getOwnPropertyDescriptor(target, key) {
+        if (key === 'implementations') {
+          return { configurable: true, enumerable: true, value: ++tables === 1 ? twice : other }
+        }
+        return Reflect.getOwnPropertyDescriptor(target, key)
+      },
+    },
+  )
+  const said = await run(
+    Effect.provideService(
+      History.verify(machine, history, History.runner, { budget }),
+      History.Foreign,
+      service,
+    ),
+  )
+  expect(Option.getOrThrow(said.verified).foreignIdentities).toEqual({ [operation]: 'first' })
+  expect({ reads, tables }).toEqual({ reads: 1, tables: 1 })
+})
+
+it('a runner cannot rewrite the identities the certificate will name', async () => {
+  const { twice, recording } = doubled()
+  const foreignIdentities = { [operation]: named('first') }
+  const history = await run(History.finish(recording, { foreignIdentities }))
+  const attempts: Array<boolean> = []
+  const runner: History.Runner = {
+    ...History.runner,
+    prepare: (machine, arms, mode) =>
+      Effect.tap(History.runner.prepare(machine, arms, mode), () =>
+        Effect.map(Effect.serviceOption(History.Foreign), service => {
+          const { identities } = Option.getOrThrow(service)
+          attempts.push(Reflect.set(identities[operation]!, 'value', 'second'))
+          attempts.push(Reflect.set(identities, operation, named('third')))
+        }),
+      ),
+  }
+  const said = await run(
+    Effect.provideService(History.verify(machine, history, runner, { budget }), History.Foreign, {
+      implementations: twice,
+      identities: foreignIdentities,
+    }),
+  )
+  expect(attempts).toEqual([false, false])
+  expect(Option.getOrThrow(said.verified).foreignIdentities).toEqual({ [operation]: 'first' })
+})
+
+it('captures identities when constructing the foreign layer', async () => {
+  const { twice, recording } = doubled()
+  const foreignIdentities = { [operation]: named('first') }
+  const history = await run(History.finish(recording, { foreignIdentities }))
+  const layer = History.foreignLayer(twice, foreignIdentities)
+  foreignIdentities[operation] = named('second')
+  const said = await run(
+    Effect.provide(History.verify(machine, history, History.runner, { budget }), layer),
+  )
+  expect(Option.getOrThrow(said.verified).foreignIdentities).toEqual({ [operation]: 'first' })
+})
+
+it('an operation named on neither side does not pass, and is named', async () => {
+  const { twice, recording } = doubled()
   const said = await run(
     Effect.provide(
       History.verify(machine, await run(History.finish(recording)), History.runner, { budget }),

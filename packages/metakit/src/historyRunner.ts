@@ -8,7 +8,8 @@
  * `RunFailed` and is no answer.
  */
 import { askTable } from './implementationTable.js'
-import { givenForeign } from './historyForeign.js'
+import { ownIds } from './journalTake.js'
+import { givenImplementations } from './historyForeign.js'
 import { Effect, Layer, Match, Option, Result, Schema, SchemaAST } from 'effect'
 import { isEffectRedacted } from './effectValue.js'
 import { heldOption } from './heldOption.js'
@@ -54,7 +55,10 @@ export const foreignLayer = (
   identities: Readonly<Record<string, Option.Option<string>>> = {},
 ): Layer.Layer<Foreign> => {
   const table = askTable(implementations, 'History.foreignLayer')
-  return Layer.succeed(Foreign, { implementations: table, identities })
+  return Layer.succeed(
+    Foreign,
+    Object.freeze({ implementations: table, identities: ownIds(identities).value }),
+  )
 }
 
 const messageRefusal = (why: MessageWhy): Why => {
@@ -87,7 +91,7 @@ export const runner: Runner<never> = {
     mode: HistoryMode,
   ): Effect.Effect<Prepared<M, never>, LowerUnsupportedError, never> =>
     Effect.gen(function* () {
-      const { implementations } = yield* givenForeign
+      const implementations = Option.getOrUndefined(yield* givenImplementations)
 
       const hashes = new Map<TagOf<M>, Option.Option<Digest<'transition'>>>()
       for (const tag of arms) {

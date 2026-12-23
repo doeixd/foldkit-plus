@@ -10,8 +10,8 @@ import { decodeRecordedEntry } from './historyEntryDecode.js'
 import { entryEncoders } from './historyEntryEncode.js'
 import { runner as referenceRunner } from './historyRunner.js'
 import { RunFailed } from './historyFault.js'
+import { givenForeign } from './historyForeign.js'
 import {
-  Foreign,
   type AnyMachine,
   type DecodeOptions,
   type HistoryDecodeError,
@@ -47,7 +47,7 @@ import { resolveBudget, type ResolvedBudget } from './historyBudget.js'
 import { ownRunner, type OwnPrepared } from './historyRunnerInput.js'
 import { fromLog } from './journalSegment.js'
 import { JournalStore, readStream } from './journalStore.js'
-import { noIds, ownIds, ownList, ownStream } from './journalTake.js'
+import { noIds, ownList, ownStream } from './journalTake.js'
 import {
   numberOf,
   type BoundaryFailure,
@@ -103,10 +103,7 @@ const verifyLog = <R = never>(
     const { fidelity, prepare } = ownRunner((options.runner ?? referenceRunner) as Runner<R>)
     const machines = [machine, ...ownList('earlier', options.earlier).value]
     // Read before any machine is chosen, so every segment is held to the same ones.
-    const identities = Option.match(yield* Effect.serviceOption(Foreign), {
-      onNone: () => noIds,
-      onSome: service => ownIds(service.identities),
-    })
+    const { identities, under } = yield* givenForeign
     const { budget, invalid, exceeded } = ownBudget(options.budget)
     let stepsUsed = 0
 
@@ -180,7 +177,7 @@ const verifyLog = <R = never>(
         if (Option.isNone(given)) {
           return stop({ _tag: 'NotDecodable', entry: at, reason: 'invalid-state', at: [] })
         }
-        const stepped = yield* Effect.result(prepared.step(given.value, command))
+        const stepped = yield* Effect.result(under(prepared.step(given.value, command)))
         if (Result.isFailure(stepped)) {
           const { reason, faults } = stepped.failure
           return stop({
@@ -296,7 +293,7 @@ const verifyLog = <R = never>(
           const arms = Object.keys(segment.pins.arms).filter(arm =>
             hasOwn(own.value.transitions, arm),
           ) as ReadonlyArray<TagOf<AnyMachine>>
-          const ready = yield* Effect.result(prepare(own.value, arms, segment.mode))
+          const ready = yield* Effect.result(under(prepare(own.value, arms, segment.mode)))
           if (Result.isFailure(ready)) {
             const { failure } = ready
             stopped = Option.some(

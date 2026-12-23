@@ -92,7 +92,7 @@ export default [
   each(
     'identities are read where each is used',
     'journalTake',
-    '  return new OwnCopy(held)\n}\n\n/** No identities',
+    '  return new OwnCopy(Object.freeze(held))\n}\n\n/** No identities',
     '  return new OwnCopy(given ?? held)\n}\n\n/** No identities',
   ),
   each(

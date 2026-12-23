@@ -246,7 +246,8 @@ export const generated = <M extends AnyMachine>(
     const assumptions = yield* cloneFiniteAssumptions(meta.assumptions)
     const checkedStart = yield* validateStart(machine, start, 'History.generated start')
     const mode = meta.mode ?? 'host'
-    const { implementations, identities: foreignIdentities } = yield* givenForeign
+    const { implementations: table, identities: foreignIdentities } = yield* givenForeign
+    const implementations = Option.getOrUndefined(table)
 
     const { entries, usedArms } = yield* stepCommands(
       machine,
@@ -255,7 +256,7 @@ export const generated = <M extends AnyMachine>(
       mode,
       implementations,
     )
-    const pins = yield* computePins(machine, usedArms, foreignIdentities)
+    const pins = yield* computePins(machine, usedArms, foreignIdentities.value)
 
     return brandHistory({
       _tag: 'Generated' as const,
@@ -300,7 +301,8 @@ export const witnessTrace = <M extends AnyMachine>(
     const mode = options?.mode ?? 'host'
     const reached = options?.reached ?? false
 
-    const { implementations, identities: foreignIdentities } = yield* givenForeign
+    const { implementations: table, identities: foreignIdentities } = yield* givenForeign
+    const implementations = Option.getOrUndefined(table)
 
     const { entries, usedArms, prevState, lastState } = yield* stepCommands(
       machine,
@@ -360,7 +362,7 @@ export const witnessTrace = <M extends AnyMachine>(
       return yield* new WitnessError({ reason: 'claim-did-not-stand', arm: lastTag })
     }
 
-    const pins = yield* computePins(machine, usedArms, foreignIdentities)
+    const pins = yield* computePins(machine, usedArms, foreignIdentities.value)
 
     return brandHistory({
       _tag: 'Witness' as const,
