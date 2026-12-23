@@ -23,7 +23,14 @@ const config = ['package.json', 'tsconfig.json', 'tsconfig.base.json', 'pnpm-wor
 export const checks = {
   paths: {
     script: 'paths:check',
-    inputs: [...code, ...config, 'scripts/workspace-paths.mjs', 'scripts/flags.mjs', '.oxfmtrc.jsonc'],
+    inputs: [
+      ...code,
+      ...config,
+      'scripts/workspace-paths.mjs',
+      'scripts/workspace-relative-references.mjs',
+      'scripts/flags.mjs',
+      '.oxfmtrc.jsonc',
+    ],
   },
   icons: {
     script: 'icons:check',
@@ -31,7 +38,13 @@ export const checks = {
   },
   tags: {
     script: 'tags:check',
-    inputs: [...code, ...config, 'scripts/tags-check.mjs', 'scripts/programs.mjs', 'scripts/flags.mjs'],
+    inputs: [
+      ...code,
+      ...config,
+      'scripts/tags-check.mjs',
+      'scripts/programs.mjs',
+      'scripts/flags.mjs',
+    ],
   },
   rtl: { script: 'rtl:check', inputs: [...code, 'scripts/rtl-check.mjs'] },
   namespaces: { script: 'namespaces:check', inputs: [...code, 'scripts/namespaces-check.mjs'] },
@@ -41,7 +54,13 @@ export const checks = {
   },
   writes: {
     script: 'writes:check',
-    inputs: [...code, ...config, 'scripts/writes-check.mjs', 'scripts/programs.mjs', 'scripts/flags.mjs'],
+    inputs: [
+      ...code,
+      ...config,
+      'scripts/writes-check.mjs',
+      'scripts/programs.mjs',
+      'scripts/flags.mjs',
+    ],
   },
   evidence: {
     script: 'evidence:check',

@@ -82,7 +82,7 @@
   "include": ["src/**/*.ts", "test/**/*.ts", "tsdown.config.ts"],
   "references": [
     {
-      "path": "../metakit/tsconfig.build.json"
+      "path": "../metakit/tsconfig.json"
     }
   ]
 }

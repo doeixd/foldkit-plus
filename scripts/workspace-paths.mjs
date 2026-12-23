@@ -8,6 +8,7 @@
  *   node scripts/workspace-paths.mjs          rewrite the paths
  *   node scripts/workspace-paths.mjs --check  fail on a difference, or on an
  *                                             import of an unreferenced package
+ *                                             or source outside a referenced config
  *
  * TypeScript keeps `paths` rather than resolving through the export condition:
  * through exports, declaration emit cannot name a type a package reaches only
@@ -18,6 +19,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { format } from 'oxfmt'
 import { readFlags, takeArguments } from './flags.mjs'
+import { referenceChecker } from './workspace-relative-references.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 // oxfmt's `format` discovers no config; this is the one `pnpm format` reads.
@@ -76,10 +78,20 @@ const sourcesOf = dir =>
 const importPattern = /(?:from\s+|import\(\s*)['"]([^'"]+)['"]/g
 const problems = []
 const rewritten = []
+const projects = [...dirs('packages'), ...dirs('examples'), ...dirs('examples/foldkit')].filter(
+  dir => existsSync(join(dir, 'tsconfig.json')),
+)
+const missingRelative = referenceChecker(projects)
+const checkRelative = (config, file, source) => {
+  for (const { specifier, target } of missingRelative(config, file, source)) {
+    problems.push(
+      `${posix(relative(root, file))} imports ${specifier} (${posix(relative(root, target))}), which ${posix(relative(root, config))} does not reference`,
+    )
+  }
+}
 
-for (const dir of [...dirs('packages'), ...dirs('examples'), ...dirs('examples/foldkit')]) {
+for (const dir of projects) {
   const tsconfigPath = join(dir, 'tsconfig.json')
-  if (!existsSync(tsconfigPath)) continue
   const text = readFileSync(tsconfigPath, 'utf8')
   const tsconfig = JSON.parse(text)
   const referenced = new Set(
@@ -91,7 +103,9 @@ for (const dir of [...dirs('packages'), ...dirs('examples'), ...dirs('examples/f
   // What the project imports must be something it references.
   const reachableNames = new Set(reachable.map(pkg => pkg.name))
   for (const file of sourcesOf(dir)) {
-    for (const [, specifier] of readFileSync(file, 'utf8').matchAll(importPattern)) {
+    const source = readFileSync(file, 'utf8')
+    checkRelative(tsconfigPath, file, source)
+    for (const [, specifier] of source.matchAll(importPattern)) {
       const name = packageOf(specifier)
       if (name !== undefined && !reachableNames.has(name))
         problems.push(
@@ -111,7 +125,9 @@ for (const dir of [...dirs('packages'), ...dirs('examples'), ...dirs('examples/f
     )
     built.add(packages.get(dir).name)
     for (const file of sourcesOf(dir).filter(file => file.startsWith(join(dir, 'src')))) {
-      for (const [, specifier] of readFileSync(file, 'utf8').matchAll(importPattern)) {
+      const source = readFileSync(file, 'utf8')
+      checkRelative(buildPath, file, source)
+      for (const [, specifier] of source.matchAll(importPattern)) {
         const name = packageOf(specifier)
         if (name !== undefined && !built.has(name))
           problems.push(
