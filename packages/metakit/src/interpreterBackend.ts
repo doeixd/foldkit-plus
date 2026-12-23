@@ -189,7 +189,8 @@ const memoryBackendOf = (
   return {
     name,
     foreign,
-    eval: (expr, env) => Effect.fromResult(Expr.evalResult(expr, env, reading)),
+    eval: (expr, env) =>
+      Effect.suspend(() => Effect.fromResult(Expr.evalResult(expr, env, reading))),
     judge: (expr, partial) => Effect.sync(() => Expr.judge(expr, partial, reading)),
     residualize: (expr, partial) => Effect.sync(() => Expr.residualize(expr, partial, reading)),
     step: <State, Input, Emit, Supplied>(
@@ -203,15 +204,13 @@ const memoryBackendOf = (
         Supplied,
         Expr.ReaderOptions | undefined,
       ]
-      return Effect.fromResult(
-        Result.flatMap(stepForeign(callerOptions), given => {
-          const options = { foreign: mergeForeign(foreign, given, allowlist) }
-          const callArgs = [supplied, options] as Transition.SuppliedArgs<Supplied>
-          return Transition.step(transition, state, input, ...callArgs)
-        }),
-      )
+      return Effect.flatMap(Effect.fromResult(stepForeign(callerOptions)), given => {
+        const options = { foreign: mergeForeign(foreign, given, allowlist) }
+        const callArgs = [supplied, options] as Transition.SuppliedArgs<Supplied>
+        return Effect.fromResult(Transition.step(transition, state, input, ...callArgs))
+      })
     },
-    runFn: (fn, args) => Effect.fromResult(runChecked(fn, args, reading)),
+    runFn: (fn, args) => Effect.suspend(() => Effect.fromResult(runChecked(fn, args, reading))),
     allow: (policy, rule, env) =>
       Effect.sync(() => {
         memberName(policy.rules, rule, 'Interpreter.allow', 'rule')

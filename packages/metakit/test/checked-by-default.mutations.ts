@@ -119,9 +119,8 @@ export default [
     edits: [
       {
         file: '../src/interpreterBackend.ts',
-        find: '    runFn: (fn, args) => Effect.fromResult(runChecked(fn, args, reading)),',
-        replace:
-          '    runFn: (fn, args) => Effect.fromResult(Expr.evalResult(fn.body, args, reading)) as never,',
+        find: 'runChecked(fn, args, reading)',
+        replace: 'Expr.evalResult(fn.body, args, reading)',
       },
     ],
     tests,

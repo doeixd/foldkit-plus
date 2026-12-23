@@ -14,8 +14,14 @@ import {
 import * as Node from './node.js'
 
 /** Provide an in-memory `Interpreter` configured with optional `foreign` implementations. */
-export const layer = (options?: MemoryBackendOptions): Layer.Layer<never> =>
-  Layer.succeed(Interpreter, makeMemoryBackend(options))
+export const layer = (options?: MemoryBackendOptions): Layer.Layer<never> => {
+  // Capture configuration now, but report a defect through the layer like withForeign.
+  try {
+    return Layer.succeed(Interpreter, makeMemoryBackend(options))
+  } catch (defect) {
+    return Layer.effect(Interpreter, Effect.die(defect))
+  }
+}
 
 /** Merge additional `foreign` operation implementations onto the current `Interpreter`. */
 export const withForeign = (foreign: Expr.ForeignImplementations): Layer.Layer<never> =>

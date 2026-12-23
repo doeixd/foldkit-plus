@@ -113,8 +113,8 @@ export default [
   mutation(
     'a step in a backend runs the options it was given where they are refused',
     'interpreterBackend.ts',
-    'Result.flatMap(stepForeign(callerOptions), given => {',
-    'Result.flatMap(Result.orElse(stepForeign(callerOptions), () => Result.succeed(callerOptions?.foreign as any)), given => {',
+    'Effect.fromResult(stepForeign(callerOptions))',
+    'Effect.succeed(callerOptions?.foreign)',
   ),
   mutation(
     'an observed step reads the options again',

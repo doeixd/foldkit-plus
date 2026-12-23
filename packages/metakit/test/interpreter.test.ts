@@ -37,6 +37,43 @@ const doubleImpl = Operation.implement(doubleOp, n => n * 2)
 const tripleImpl = Operation.implement(tripleOp, n => n * 3)
 
 describe('metakit/interpreter (Effect service & composable layers)', () => {
+  it('runs memory calls once per execution and never while describing them', async () => {
+    const seen: number[] = []
+    const measured = Operation.implement(doubleOp, n => {
+      seen.push(n)
+      return n * 2
+    })
+    const memory = Interpreter.makeMemoryBackend({
+      foreign: Operation.implementations('measured', measured),
+    })
+    const credit = Transition.make({
+      state: Account,
+      input: Schema.Struct({ amount: Schema.Int }),
+      apply: ({ state, input }) => [Transition.set(state.balance, doubleOp(input.amount))],
+    })
+    const bonus = Fn.make({ amount: Schema.Int }, ({ amount }) => doubleOp(amount))
+    const state = { id: 'a', balance: 7 }
+    const calls = Effect.all([
+      memory.eval(doubleOp(Path.from(Account).balance), state),
+      memory.step(credit, state, { amount: 9 }),
+      memory.runFn(bonus, { amount: 11 }),
+    ])
+    expect(seen).toEqual([])
+    for (let i = 0; i < 2; i++) {
+      const [value, step, result] = await Effect.runPromise(calls)
+      expect([value, step.state.balance, result]).toEqual([14, 18, 22])
+    }
+    expect(seen).toEqual([7, 9, 11, 7, 9, 11])
+  })
+
+  it('reports a rejected interpreter configuration when its layer is built', async () => {
+    const options = { allowlist: [{ ...doubleOp.descriptor }] }
+    const layer = Interpreter.layer(options)
+    options.allowlist.length = 0
+    const exit = await Effect.runPromiseExit(Effect.scoped(Layer.build(layer)))
+    expect(Exit.isFailure(exit) && String(exit.cause)).toMatch(/did not make/)
+  })
+
   it('supports yield* Interpreter.Interpreter directly and zero-config ambient helpers', async () => {
     const acc = Path.from(Account)
     const doubled = Num.add(acc.balance, acc.balance)
