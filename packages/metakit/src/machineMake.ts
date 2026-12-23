@@ -371,84 +371,33 @@ const rootTagOf = (node: Node.Node): Option.Option<string> => {
   })
 }
 
-/** Whether writing `node` to an ancestor path `prefix` preserves or authorizes every placed child at `place`. */
-const isAuthorizedAncestorWrite = (
-  node: Node.Node,
-  prefix: ReadonlyArray<string>,
-  place: Placement,
-  stateAst: SchemaAST.AST,
-): boolean => {
-  if (prefix.length === place.at.length) {
-    return place.each
-      ? preservesEachList(node, place.at) && appendsValidRows(node, place)
-      : isAuthorizedChildWrite(node, place, stateAst)
-  }
-  if (Node.$is('If')(node)) {
-    return (
-      isAuthorizedAncestorWrite(node.then, prefix, place, stateAst) &&
-      isAuthorizedAncestorWrite(node.otherwise, prefix, place, stateAst)
-    )
-  }
-  if (Node.$is('Match')(node)) {
-    return (
-      node.cases.every(([, arm]) => isAuthorizedAncestorWrite(arm, prefix, place, stateAst)) &&
-      Option.match(node.otherwise, {
-        onNone: () => true,
-        onSome: arm => isAuthorizedAncestorWrite(arm, prefix, place, stateAst),
-      })
-    )
-  }
-  if (isSameStatePath(node, prefix)) return true
-  if (prefix.length === 0 && Option.isSome(place.state)) {
-    const stateName = place.state.value
-    if (Option.exists(rootTagOf(node), tag => tag !== stateName)) return true
-  }
-  const seg = place.at[prefix.length]!
-  const nextPrefix = [...prefix, seg]
-  if (Node.$is('Lit')(node)) {
-    if (node.value === null) return admitsAbsence(stateAst, prefix, place.state)
-    if (typeof node.value !== 'object' || Array.isArray(node.value)) return false
-    if (!Object.hasOwn(node.value, seg)) return admitsOmission(stateAst, nextPrefix, place.state)
-    return isAuthorizedAncestorWrite(
-      Node.Lit({ value: (node.value as Readonly<Record<string, unknown>>)[seg] }),
-      nextPrefix,
-      place,
-      stateAst,
-    )
-  }
-  const entries = recMakeEntries(node)
-  if (Option.isSome(entries)) {
-    const found = entries.value.find(([name]) => name === seg)
-    if (found === undefined) return admitsOmission(stateAst, nextPrefix, place.state)
-    return isAuthorizedAncestorWrite(found[1], nextPrefix, place, stateAst)
-  }
-  return false
-}
+type AncestorWrite = 'preserve' | 'entry'
 
-/** Whether a root write entering `place.state` from a disjoint state validly initializes `place` (allowing Row 179 initial `Machine.each` rows in the row machine's start state). */
-const isAuthorizedEntryWrite = (
+/** Whether a write of `node` to an ancestor path `prefix` preserves or initializes each child placed at `place`. */
+const allowsAncestor = (
   node: Node.Node,
   prefix: ReadonlyArray<string>,
   place: Placement,
   stateAst: SchemaAST.AST,
+  kind: AncestorWrite,
 ): boolean => {
   if (prefix.length === place.at.length) {
-    return place.each
-      ? initializesEachList(node, place)
-      : isAuthorizedChildWrite(node, place, stateAst)
+    if (!place.each) return isAuthorizedChildWrite(node, place, stateAst)
+    if (kind === 'entry') return initializesEachList(node, place)
+    return preservesEachList(node, place.at) && appendsValidRows(node, place)
   }
   if (Node.$is('If')(node)) {
     return (
-      isAuthorizedEntryWrite(node.then, prefix, place, stateAst) &&
-      isAuthorizedEntryWrite(node.otherwise, prefix, place, stateAst)
+      allowsAncestor(node.then, prefix, place, stateAst, kind) &&
+      allowsAncestor(node.otherwise, prefix, place, stateAst, kind)
     )
   }
   if (Node.$is('Match')(node)) {
     return (
-      node.cases.every(([, arm]) => isAuthorizedEntryWrite(arm, prefix, place, stateAst)) &&
+      node.cases.every(([, arm]) => allowsAncestor(arm, prefix, place, stateAst, kind)) &&
       Option.match(node.otherwise, {
         onNone: () => true,
-        onSome: arm => isAuthorizedEntryWrite(arm, prefix, place, stateAst),
+        onSome: arm => allowsAncestor(arm, prefix, place, stateAst, kind),
       })
     )
   }
@@ -463,18 +412,19 @@ const isAuthorizedEntryWrite = (
     if (node.value === null) return admitsAbsence(stateAst, prefix, place.state)
     if (typeof node.value !== 'object' || Array.isArray(node.value)) return false
     if (!Object.hasOwn(node.value, seg)) return admitsOmission(stateAst, nextPrefix, place.state)
-    return isAuthorizedEntryWrite(
+    return allowsAncestor(
       Node.Lit({ value: (node.value as Readonly<Record<string, unknown>>)[seg] }),
       nextPrefix,
       place,
       stateAst,
+      kind,
     )
   }
   const entries = recMakeEntries(node)
   if (Option.isSome(entries)) {
     const found = entries.value.find(([name]) => name === seg)
     if (found === undefined) return admitsOmission(stateAst, nextPrefix, place.state)
-    return isAuthorizedEntryWrite(found[1], nextPrefix, place, stateAst)
+    return allowsAncestor(found[1], nextPrefix, place, stateAst, kind)
   }
   return false
 }
@@ -534,13 +484,13 @@ export const oneWriter = (
           write.target.length < place.at.length &&
           isPrefix(write.target, place.at) &&
           (containsOpaque(write.value.node) ||
-            !isAuthorizedAncestorWrite(write.value.node, write.target, place, stateAst)) &&
+            !allowsAncestor(write.value.node, write.target, place, stateAst, 'preserve')) &&
           !(
             write.target.length === 0 &&
             Option.isSome(place.state) &&
             !mayRunInState(shape, place.state) &&
             !containsOpaque(write.value.node) &&
-            isAuthorizedEntryWrite(write.value.node, [], place, stateAst)
+            allowsAncestor(write.value.node, [], place, stateAst, 'entry')
           )
         ) {
           return true
@@ -785,7 +735,7 @@ const isValidStartRowNode = (node: Node.Node, place: Placement): boolean => {
   }
   for (const childPlace of childPlaces) {
     if (!childPlaceActiveInStart(childPlace, constraints)) continue
-    if (containsOpaque(node) || !isAuthorizedEntryWrite(node, [], childPlace, rowAst)) return false
+    if (containsOpaque(node) || !allowsAncestor(node, [], childPlace, rowAst, 'entry')) return false
   }
   return true
 }
@@ -817,7 +767,7 @@ const isValidStartRowEntries = (
       !matching.every(
         ([, fieldNode]) =>
           !containsOpaque(fieldNode) &&
-          isAuthorizedEntryWrite(fieldNode, [seg], childPlace, rowAst),
+          allowsAncestor(fieldNode, [seg], childPlace, rowAst, 'entry'),
       )
     ) {
       return false

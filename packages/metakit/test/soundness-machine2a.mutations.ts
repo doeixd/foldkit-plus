@@ -128,7 +128,7 @@ export default [
     'H11(1): oneWriter skips non-opaque ancestor overwrite check',
     'machineMake.ts',
     `          (containsOpaque(write.value.node) ||
-            !isAuthorizedAncestorWrite(write.value.node, write.target, place, stateAst))`,
+            !allowsAncestor(write.value.node, write.target, place, stateAst, 'preserve'))`,
     '          containsOpaque(write.value.node)',
   ),
   mutation(

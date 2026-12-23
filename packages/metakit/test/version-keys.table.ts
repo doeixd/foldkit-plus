@@ -1154,6 +1154,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Fold and source identities share one registry module. Literal symbol numbers remain process-local, and the relation digest, wire and evaluation rules are unchanged.',
       },
+      {
+        version: '+prove@15 1',
+        hash: '09334a806db3511ea6595d8fcbb79cfe5411e408600f13f99df7c2b0711a7ab2',
+        unchanged:
+          'Machine construction shares the ancestor walk. Preservation and entry select the same list checks as before, and no solver encoding or checker changed.',
+      },
     ],
   },
   {

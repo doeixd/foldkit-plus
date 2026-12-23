@@ -59,7 +59,7 @@ export default [
   edit(
     'one writer lets any entry write initialize an each list',
     '../src/machineMake.ts',
-    'isAuthorizedEntryWrite(write.value.node, [], place, stateAst)',
+    "allowsAncestor(write.value.node, [], place, stateAst, 'entry')",
     'true',
   ),
   edit(

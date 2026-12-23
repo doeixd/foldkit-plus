@@ -129,7 +129,7 @@ export default [
   edit(
     'H8: oneWriter allows Transition.opaque whole-state writes over placed children',
     '../src/machineMake.ts',
-    'write.target.length < place.at.length &&\n          isPrefix(write.target, place.at) &&\n          (containsOpaque(write.value.node) ||\n            !isAuthorizedAncestorWrite(write.value.node, write.target, place, stateAst))',
+    "write.target.length < place.at.length &&\n          isPrefix(write.target, place.at) &&\n          (containsOpaque(write.value.node) ||\n            !allowsAncestor(write.value.node, write.target, place, stateAst, 'preserve'))",
     'false',
   ),
   edit(
