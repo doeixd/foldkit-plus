@@ -436,7 +436,7 @@ describe('rows related to a row', () => {
   const { row, input } = Path.forEnv({ row: Owner, input: Input })
   type RelatedEnv = { readonly row: typeof Owner.Type; readonly input: typeof Input.Type }
   const holding = (rows: ReadonlyArray<typeof Line.Type>, whole: boolean) => ({
-    row: { id: 'o', '<Line.owner': { rows, whole } },
+    row: { id: 'o', [Lines.slot]: { rows, whole } },
     input: { least: 2 },
   })
   const lines = [

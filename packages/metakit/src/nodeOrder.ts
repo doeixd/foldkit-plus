@@ -28,6 +28,7 @@ import {
   min,
   objectProto,
   ownNames,
+  ownSymbols,
   protoOf,
   sort,
   toBigInt,
@@ -204,16 +205,64 @@ const compareWithin = (a: unknown, b: unknown, parent: Comparison | undefined): 
  */
 export const compareCanonical = (a: unknown, b: unknown): number => compareWithin(a, b, undefined)
 
+/** What `record` holds under a symbol, which is no part of its value (its related rows). */
+const beside = (record: object, name: symbol): unknown =>
+  // cast: read by a symbol of the record's own
+  (record as Readonly<Record<symbol, unknown>>)[name]
+
+const apartWithin = (a: unknown, b: unknown, parent: Comparison | undefined): boolean => {
+  if (a === b) return false
+  for (let each = parent; each !== undefined; each = each.parent) {
+    if (each.left === a && each.right === b) return false
+  }
+  const within = { left: a, right: b, parent }
+  const x = placed(a)
+  const y = placed(b)
+  if (isArray(x.held) && isArray(y.held)) {
+    for (let at = 0; at < x.held.length; at++) {
+      if (apartWithin(x.held[at], y.held[at], within)) return true
+    }
+    return false
+  }
+  if (x.place !== 5 || y.place !== 5) return false
+  const symbols = ownSymbols(x.held)
+  if (symbols.length !== ownSymbols(y.held).length) return true
+  for (let at = 0; at < symbols.length; at++) {
+    const name = symbols[at]!
+    if (!hasOwn(y.held, name)) return true
+    const left = beside(x.held, name)
+    const right = beside(y.held, name)
+    if (compareWithin(left, right, within) !== 0 || apartWithin(left, right, within)) return true
+  }
+  const names = ownNames(x.held)
+  for (let at = 0; at < names.length; at++) {
+    if (apartWithin(x.held[names[at]!], y.held[names[at]!], within)) return true
+  }
+  return false
+}
+
+/** What a reader says of a set that holds one value twice, each with other data under a symbol: a list of it would keep one and lose the other. */
+export const MEMBERS_APART =
+  'a set that holds one value twice, each with other data under a symbol, as related rows are (Relation.withRows)'
+
+/** The members of a set of numbers or of text, sorted and each held once. */
+export const scalarSet = <T extends number | string>(items: ReadonlyArray<T>): ReadonlyArray<T> =>
+  canonicalizeSet(items, () => undefined)
+
 /**
  * `items` sorted and each held once: the single canonical set form across all
  * readers. Of two members that are one (`1` and `1.0` as a `BigDecimal`) the
  * first given stays. Values with no order each stay, in the order given.
+ *
+ * Two that are one may still hold other data under a symbol, as different related
+ * rows are, which is no part of a value. `apart` is called then, and the list is no answer: the reader refuses.
  */
-export const canonicalizeSet = <T>(items: ArrayLike<T>): ReadonlyArray<T> => {
+export const canonicalizeSet = <T>(items: ArrayLike<T>, apart: () => void): ReadonlyArray<T> => {
   const sorted = sort(listOf(items), compareCanonical)
   const out: Array<T> = []
   for (let at = 0; at < sorted.length; at++) {
     if (at === 0 || compareCanonical(sorted[at - 1], sorted[at]) !== 0) append(out, sorted[at])
+    else if (apartWithin(sorted[at - 1], sorted[at], undefined)) apart()
   }
   return out
 }

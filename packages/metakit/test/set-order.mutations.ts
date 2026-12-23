@@ -97,8 +97,8 @@ export default [
   one(
     'the last given of two members that are one is kept',
     order,
-    'compareCanonical(sorted[at - 1], sorted[at]) !== 0) append(out, sorted[at])',
-    'compareCanonical(sorted[at - 1], sorted[at]) !== 0) append(out, sorted[at])\n    else out[out.length - 1] = sorted[at]!',
+    'const sorted = sort(listOf(items), compareCanonical)',
+    'const sorted = sort([...listOf(items)].reverse(), compareCanonical)',
   ),
   one(
     'every value has an order, so a set of secrets is compared',
@@ -109,20 +109,20 @@ export default [
   one(
     'the kernel does not know that it is inside a set',
     kernel,
-    'parts, finite, open, member || isSet)',
-    'parts, finite, open, member)',
+    'member ?? (isSet ? { held: false } : undefined)',
+    'member',
   ),
   one(
     'the kernel does not screen again inside a set what it passed outside one',
     kernel,
-    'isSet && !member ? new Set<object>() : seen',
+    'isSet && member === undefined ? new Set<object>() : seen',
     'seen',
   ),
   one(
     'the mirror does not know that it is inside a set',
     mirror,
-    '            member: true,\n',
-    '            member: false,\n',
+    '            member: { held: false },\n',
+    '            member: undefined,\n',
   ),
   one(
     'the mirror does not screen again inside a set what it passed outside one',

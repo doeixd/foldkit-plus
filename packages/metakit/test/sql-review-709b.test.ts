@@ -256,7 +256,7 @@ describe('a related sum over a field that may hold a fraction is refused', () =>
       reference(total, {
         row: {
           id: 'a',
-          '<Part.owner': { rows: fs.map(f => ({ owner: 'a', f, n: 0 })), whole: true },
+          [Parts.slot]: { rows: fs.map(f => ({ owner: 'a', f, n: 0 })), whole: true },
         },
       })
     expect(of([2 ** 52, 0.5, -(2 ** 52), 0.5])).toBe(0.5)

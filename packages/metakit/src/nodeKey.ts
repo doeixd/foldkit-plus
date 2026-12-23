@@ -6,11 +6,13 @@ import { readFieldHold } from './fieldHold.js'
 import { isForeign, type AnyOp } from './nodeOps.js'
 import { foreignName } from './foreignNames.js'
 import { isPlainObject } from './plain.js'
-import { $match, ownNode, RowsOver, relatedSegment, type Binder, type Node } from './nodeTree.js'
+import type { RelationRef } from './relatedRows.js'
+import { $match, ownNode, RowsOver, type Binder, type Node } from './nodeTree.js'
 
 const identities = new WeakMap<object, number>() // state: numbers an object for the keys of this copy only, weakly held; a key that names one is a value of one process and is never stored, and two copies number apart and never compare keys
 let nextIdentity = 0 // state: the next number of `identities`; nothing a caller writes or names, and a number is read only through a key of the copy that gave it
 
+/** The number this process gives `value`: the same for one object, another for every other. */
 const identityOf = (value: object): number => {
   let id = identities.get(value)
   if (id === undefined) {
@@ -91,6 +93,10 @@ export const key = (node: Node): string => {
 // large terms in every round of a propagation.
 const keys = new WeakMap<Node, string>() // state: each node's key, weakly held; a node is immutable, so a stored key is the one a fresh read would give
 
+/** The key of the rows `relation` reaches from the value `of` names. By identity, as an `Opaque` node's function is: two relations of one name are two terms. */
+export const relatedKey = (of: string, relation: RelationRef): string =>
+  `${of}"rel#${identityOf(relation)}"`
+
 /** `node`'s key as a part of a term whose folds around it bind `scope`, innermost last. */
 export const keyWithin = (node: Node, scope: ReadonlyArray<Binder>): string => {
   const at = (current: Node): string => keyWithin(current, scope)
@@ -118,14 +124,7 @@ export const keyWithin = (node: Node, scope: ReadonlyArray<Binder>): string => {
       const own = Option.isSome(ownerOf(rows.fold)) ? `#${identityOf(rows.fold)}` : ''
       return `rows.${rows.fold.id}${own}(${RowsOver.$match(rows.over, {
         List: ({ list }) => at(list),
-        Related: ({ of, relation, ref, id }) =>
-          `${at(of)}${JSON.stringify(
-            id !== undefined
-              ? id
-              : ref !== undefined
-                ? `rel#${identityOf(ref)}`
-                : relatedSegment(relation),
-          )}`,
+        Related: ({ of, relation }) => relatedKey(at(of), relation),
       })};${optional(rows.where)};${optional(rows.value)};${rows.set.map(([field, value]) => `${JSON.stringify(field)}:${body(value)}`).join(',')}${rows.op === undefined ? '' : `;${opKey(rows.op)}`})`
     },
   })

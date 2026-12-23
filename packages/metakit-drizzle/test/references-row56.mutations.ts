@@ -29,8 +29,8 @@ export default [
     edits: [
       {
         file: '../../metakit/src/sqlRender.ts',
-        find: '    if (entries.has(relation.name)) {',
-        replace: '    if (false && entries.has(relation.name)) {',
+        find: '    if (entries.has(relation.slot)) {',
+        replace: '    if (false && entries.has(relation.slot)) {',
       },
     ],
     tests,

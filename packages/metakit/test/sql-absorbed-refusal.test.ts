@@ -108,7 +108,7 @@ const big = Ord.gt(Num.mul(r.n, r.n), 0)
 const envWithItems = (row: Row) => ({
   row: {
     ...row,
-    '<Item.owner': {
+    [Items.slot]: {
       rows: items.filter(item => item.owner === row.id),
       whole: true,
     },
@@ -426,7 +426,7 @@ describe('SQL predicates agree with Expr.holds on Postgres and SQLite', () => {
           Expr.holds(predicate, {
             row: {
               ...row,
-              '<Score.owner': { rows: scores.filter(score => score.owner === row.id), whole: true },
+              [Scores.slot]: { rows: scores.filter(score => score.owner === row.id), whole: true },
             },
           }),
         )

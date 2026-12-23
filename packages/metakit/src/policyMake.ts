@@ -331,7 +331,7 @@ const collectScopes = (
         Related: ({ relation }) => {
           if (scope === undefined) {
             throw new Error(
-              `[metakit/policy] Policy.make: rule "${ruleName}" folds related rows "${relation}" without Policy.readable or Policy.allRows`,
+              `[metakit/policy] Policy.make: rule "${ruleName}" folds related rows "${relation.name}" without Policy.readable or Policy.allRows`,
             )
           }
           recordDisclosure(scope)

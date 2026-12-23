@@ -126,20 +126,12 @@ export const makeSnapshotExpr = (
     if (typeof tag !== 'string') throw new Error('invalid Rows.over tag')
     const overReaders: Readonly<Record<string, () => Node.RowsOver>> = {
       List: () => Node.RowsOver.List({ list: snapshotNode(raw.list, depth + 1, seen, active) }),
-      Related: () => {
-        const ref = raw.ref
-        const id = raw.id
-        const cardinality = raw.cardinality
-        return Node.RowsOver.Related({
+      Related: () =>
+        Node.RowsOver.Related({
           of: snapshotNode(raw.of, depth + 1, seen, active),
-          relation: raw.relation as string,
-          ...(ref !== undefined ? { ref: ref as { readonly slot: symbol } } : {}),
-          ...(id !== undefined ? { id: id as string } : {}),
-          ...(cardinality !== undefined
-            ? { cardinality: cardinality as 'one' | 'optional' | 'many' }
-            : {}),
-        })
-      },
+          // cast: the relation itself, not a copy; `Node.Rows` refuses one MetaKit did not make.
+          relation: raw.relation as Node.RelationRef,
+        }),
     }
     if (!Object.hasOwn(overReaders, tag)) throw new Error('invalid Rows.over tag')
     return Object.freeze(overReaders[tag]!())

@@ -14,7 +14,7 @@
 import { coreOp } from './coreOp.js'
 import { Schema, SchemaAST } from 'effect'
 import * as Node from '../node.js'
-import { canonicalizeSet } from '../nodeOrder.js'
+import { scalarSet } from '../nodeOrder.js'
 import { canonicalSetFrom, refusedForSet, registerSetReader } from '../nodeText.js'
 import type { Expr } from '../path.js'
 import { SET_ANNOTATION_KEY } from '../pathSchema.js'
@@ -137,7 +137,7 @@ export const unionOp: Node.Op<'set.union'> = /* @__PURE__ */ coreOp({
     const pair = readPair('set.union', rawA, rawB)
     if (Node.isRefusal(pair)) return pair
     const [a, b] = pair
-    return canonicalizeSet([...a, ...b])
+    return scalarSet([...a, ...b])
   },
   properties: {},
 })
@@ -152,7 +152,7 @@ export const intersectOp: Node.Op<'set.intersect'> = /* @__PURE__ */ coreOp({
     if (Node.isRefusal(pair)) return pair
     const [a, b] = pair
     const inB = new Set(b)
-    return canonicalizeSet(a.filter(x => inB.has(x)))
+    return scalarSet(a.filter(x => inB.has(x)))
   },
   properties: {},
 })
@@ -167,7 +167,7 @@ export const differenceOp: Node.Op<'set.difference'> = /* @__PURE__ */ coreOp({
     if (Node.isRefusal(pair)) return pair
     const [a, b] = pair
     const inB = new Set(b)
-    return canonicalizeSet(a.filter(x => !inB.has(x)))
+    return scalarSet(a.filter(x => !inB.has(x)))
   },
   properties: {},
 })

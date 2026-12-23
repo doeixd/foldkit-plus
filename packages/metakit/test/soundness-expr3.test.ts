@@ -81,9 +81,10 @@ describe('H1: Option total canonical order in compareCanonical, canonicalizeSet,
     }
     const t1 = new Tag('a')
     const t2 = new Tag('b')
-    const kept = canonicalizeSet([{ tag: t1 }, { tag: t2 }])
+    const noneApart = () => expect.unreachable('no member holds related rows')
+    const kept = canonicalizeSet([{ tag: t1 }, { tag: t2 }], noneApart)
     expect(kept).toHaveLength(2)
-    const keptSame = canonicalizeSet([{ tag: t1 }, { tag: t1 }])
+    const keptSame = canonicalizeSet([{ tag: t1 }, { tag: t1 }], noneApart)
     expect(keptSame).toHaveLength(1)
   })
 
@@ -509,6 +510,8 @@ describe('H10: -0 from Arr.min, Arr.max, and Opaque normalizes to 0', () => {
 // ---------------------------------------------------------------------------
 // H11: Related-rows source evaluating to Option.none() gives null
 // ---------------------------------------------------------------------------
+const itemsOf = Node.relationRef('items')
+
 describe('H11: RowsOver.Related returns null when its source evaluates to Option.none()', () => {
   it('returns null instead of ill-typed for Option.none() related source', () => {
     const noneSource = Node.Opaque({
@@ -519,7 +522,7 @@ describe('H11: RowsOver.Related returns null when its source evaluates to Option
     })
     const countRel = Node.Rows({
       fold: countFold,
-      over: Node.RowsOver.Related({ of: noneSource, relation: 'items' }),
+      over: Node.RowsOver.Related({ of: noneSource, relation: itemsOf }),
       where: Option.none(),
       value: Option.none(),
       set: [],
@@ -533,12 +536,12 @@ describe('H11: RowsOver.Related returns null when its source evaluates to Option
       reads: Option.none(),
       run: () =>
         Option.some({
-          [Node.relatedSegment('items')]: { rows: [{ id: 1 }, { id: 2 }], whole: true },
+          [itemsOf.slot]: { rows: [{ id: 1 }, { id: 2 }], whole: true },
         }),
     })
     const countSome = Node.Rows({
       fold: countFold,
-      over: Node.RowsOver.Related({ of: someSource, relation: 'items' }),
+      over: Node.RowsOver.Related({ of: someSource, relation: itemsOf }),
       where: Option.none(),
       value: Option.none(),
       set: [],

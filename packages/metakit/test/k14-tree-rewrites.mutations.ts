@@ -7,7 +7,8 @@ export default [
       {
         file: '../src/nodeWalks.ts',
         find: '({ ...over, of: source(over.of) })',
-        replace: '({ ...over, cardinality: undefined, of: source(over.of) })',
+        replace:
+          '({ ...over, relation: { ...over.relation, cardinality: undefined }, of: source(over.of) })',
       },
     ],
     tests,

@@ -78,10 +78,7 @@ const good: Good = {
 const related = {
   _tag: 'Related',
   of: read,
-  relation: 'cards',
-  ref: cards,
-  id: 'id',
-  cardinality: 'many',
+  relation: cards,
 } satisfies Required<Extract<Node.RowsOver, { readonly _tag: 'Related' }>>
 
 const kinds: ReadonlyArray<readonly [string, (parts: never) => Node.Node, object]> = [
@@ -376,12 +373,11 @@ describe('a literal', () => {
   })
 
   it('holds a row with its related rows as they were, and writes to the row change nothing', () => {
-    const $ = Path.from(Schema.Struct({ row: Board }))
     const related: Array<typeof Row.Type> = [{ id: 2, board: 1 }]
     const row = Relation.withRows({ id: 1 }, cards, related)
-    const term = Expr.residualize($.row, { row })
-    const any = (given: Expr.Expr<never, unknown>) =>
-      Relation.any(given as typeof $.row, cards, card => Ord.gt(card.id, 1)) // cast: the row's literal
+    const term = Build.wrap<never, typeof Board.Type>(Node.Lit({ value: row }))
+    const any = (given: Expr.Expr<never, typeof Board.Type>) =>
+      Relation.any(given, cards, card => Ord.gt(card.id, 1))
     expect(Expr.evaluate(any(term), {} as never)).toBe(true)
     related.length = 0
     Object.assign(row, { id: 9 })
@@ -398,11 +394,10 @@ describe('a literal', () => {
       by: n => n.card,
       key: r => r.id,
     })
-    const $ = Path.from(Schema.Struct({ row: Board }))
     const noted: Array<typeof Note.Type> = [{ id: 7, card: 2 }]
     const card = Relation.withRows({ id: 2, board: 1 }, notes, noted)
-    const term = Expr.residualize($.row, { row: Relation.withRows({ id: 1 }, cards, [card]) })
-    const board = Build.wrap<never, typeof Board.Type>(term.node)
+    const value = Relation.withRows({ id: 1 }, cards, [card])
+    const board = Build.wrap<never, typeof Board.Type>(Node.Lit({ value }))
     const any = Relation.any(board, cards, each => Relation.any(each, notes, n => Ord.gt(n.id, 6)))
     expect(Expr.evaluate(any, {} as never)).toBe(true)
     noted.length = 0
@@ -414,18 +409,14 @@ describe('a literal', () => {
       reached.add(value)
       Reflect.ownKeys(value).forEach(key => reach(Reflect.get(value, key)))
     }
-    reach((term.node as Node.Lit).value) // cast: the row's literal
+    reach((board.node as Node.Lit).value) // cast: the row's literal
     // A row, what it holds under a relation and the list there, twice, and the last row.
     expect(reached.size).toBe(7)
     expect([...reached].every(Object.isFrozen)).toBe(true)
   })
 
   it('of a row with its related rows is another term than the row alone', () => {
-    const $ = Path.from(Schema.Struct({ row: Board }))
-    const wide = Path.from(Schema.Struct({ held: Schema.Struct({ row: Board }) }))
-    const valueIn = (term: Expr.Expr<never, unknown>) =>
-      // cast: each is the literal of a row
-      (term.node as Node.Lit).value as typeof Board.Type
+    const literal = (value: object) => Build.wrap<never, unknown>(Node.Lit({ value }))
     const row = { id: 1 }
     const card = { id: 2, board: 1 }
     const held = [
@@ -433,10 +424,11 @@ describe('a literal', () => {
       Relation.withRows(row, cards, [card]),
       Relation.withRows(row, cards, []),
       { ...Relation.withRows(row, cards, [card]) },
-    ].map(given => Expr.residualize($.row, { row: given }))
-    // Two rows alike with related rows alike are one term, as two terms specialized from one state are.
-    expect(new Set(held.map(term => Node.key(term.node))).size).toBe(3)
-    expect(Equal.equals(held[1], held[3])).toBe(true)
+    ]
+    const terms = held.map(literal)
+    // Two rows alike with related rows alike are one term.
+    expect(new Set(terms.map(term => Node.key(term.node))).size).toBe(3)
+    expect(Equal.equals(terms[1], terms[3])).toBe(true)
     const written = (term: Expr.Expr<never, unknown>) =>
       Effect.runSync(
         Effect.match(Artifact.encodeExpr(term), {
@@ -446,10 +438,8 @@ describe('a literal', () => {
       )
     const refused = 'carries related rows'
     const answers = ['written', refused, refused, refused]
-    expect(held.map(written)).toEqual(answers)
-    expect(
-      held.map(term => written(Expr.residualize(wide.held, { held: { row: valueIn(term) } }))),
-    ).toEqual(answers)
+    expect(terms.map(written)).toEqual(answers)
+    expect(held.map(row => written(literal({ row })))).toEqual(answers)
   })
 })
 

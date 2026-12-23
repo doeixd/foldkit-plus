@@ -10,6 +10,7 @@ import { joinedReadForms, readForms } from './pathSchema.js'
 import { assertCommutativeMonoid, bodyOf, type CommutativeMonoid, type Each } from './ops/arr.js'
 import { andOp, notOp } from './ops/bool.js'
 import { toNode, wrap, type ExprInput, type NullIn } from './ops/core.js'
+import { relationRef, withRelated } from './relatedRows.js'
 import { isOp } from './ops/eq.js'
 import {
   anyFold,
@@ -159,8 +160,7 @@ const createRel = <To, From>(
   const fromCodec = from as Schema.Codec<From, unknown, unknown, unknown>
   const relation = Object.assign(Object.create(relationProto) as Relation<To, From>, {
     _tag: 'Relation' as const,
-    name,
-    slot: Symbol(name),
+    ...relationRef(name),
     from: fromCodec,
     row: fromCodec,
     ...extra,
@@ -321,17 +321,19 @@ export const over = <To, From, EL>(
   }
 }
 
-/** Attach related rows to `row` under `relation.slot` (`whole` defaults to `true`). */
+/**
+ * `row` with the rows `relation` reaches from it, for a fold over that
+ * relation to read (`whole` defaults to `true`). They are what the reader is
+ * told about the row, not data it holds: no equality compares them, and a row
+ * written whole leaves them out.
+ */
 export const withRows = <Target extends To, To extends object, From>(
   row: Target,
   relation: Relation<To, From>,
   rows: ReadonlyArray<From>,
   options?: { readonly whole?: boolean },
 ): Target => {
-  const key: PropertyKey = legacyRelations.has(relation)
-    ? Node.relatedSegment(relation.name)
-    : relation.slot
-  return { ...row, [key]: { rows, whole: options?.whole ?? true } } as Target
+  return withRelated(row, relation, rows, options?.whole ?? true)
 }
 
 type FoldParts<From> = {
@@ -434,12 +436,7 @@ const foldOverRelated = <To, From>(
     bodyOf(Option.some(relation.from.ast), fn as (each: Each<unknown>) => unknown, name, binder)
   const rowsNode = Node.Rows({
     fold,
-    over: Node.RowsOver.Related({
-      of: row,
-      relation: relation.name,
-      ...(legacyRelations.has(relation) ? {} : { ref: relation }),
-      ...(relation.cardinality === undefined ? {} : { cardinality: relation.cardinality }),
-    }),
+    over: Node.RowsOver.Related({ of: row, relation }),
     where: scopedWhere(fold, binder, Option.map(Option.fromUndefinedOr(parts.test), build), scope),
     value: Option.map(Option.fromUndefinedOr(parts.value), build),
     set: [],

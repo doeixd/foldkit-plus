@@ -8,6 +8,7 @@ import { Option, Result } from 'effect'
 import type { ForeignLowerings } from './operationSql.js'
 import * as Path from './path.js'
 import { hasNul, holdsLoneSurrogate, wellFormed } from './portable.js'
+import type { RelationRef } from './relatedRows.js'
 import type { Relation } from './relation.js'
 import type { LowerUnsupportedError } from './passes/error.js'
 import {
@@ -32,26 +33,26 @@ export const PARAMETER_LIMIT = { sqlite: 32_766, postgres: 65_535 } as const sat
 >
 
 /**
- * A relation as a table of relations names it: the `Relation` value, by its
- * name, with the Schema of its rows, which says what their keys hold.
+ * A relation as a table of relations names it: the `Relation` value, with
+ * the Schema of its rows, which says what their keys hold.
  */
-export type RelationName = Pick<Relation<unknown, unknown>, '_tag' | 'name' | 'from'>
+export type RelationName = Pick<Relation<unknown, unknown>, '_tag' | 'name' | 'slot' | 'from'>
 
 /**
- * The entries of a list of `[relation, table]` pairs by the relation's name.
+ * The entries of a list of `[relation, table]` pairs by the relation itself, its `slot`.
  * A relation listed twice throws.
  */
 export const relationTables = <R>(
   pairs: ReadonlyArray<readonly [RelationName, R]>,
-): ReadonlyMap<string, R> => {
-  const entries = new Map<string, R>()
+): ReadonlyMap<symbol, R> => {
+  const entries = new Map<symbol, R>()
   for (const [relation, value] of pairs) {
-    if (entries.has(relation.name)) {
+    if (entries.has(relation.slot)) {
       throw new Error(
         `[metakit/sql] relations: ${relation.name} is listed twice; list each relation once.`,
       )
     }
-    entries.set(relation.name, value)
+    entries.set(relation.slot, value)
   }
   return entries
 }
@@ -154,13 +155,15 @@ export const selfAliases = (
 
 /** The entry of `table` for a relation, refused by name where it has none. */
 export const relationSql = <R>(
-  table: ReadonlyMap<string, R>,
-  relation: string,
+  table: ReadonlyMap<symbol, R>,
+  { name, slot }: RelationRef,
 ): Result.Result<R, LowerUnsupportedError> => {
-  const entry = table.get(relation)
-  return entry === undefined
-    ? unsupported(`no table is given for the rows related through ${relation}`)
-    : Result.succeed(entry)
+  const entry = table.get(slot)
+  if (entry !== undefined) return Result.succeed(entry)
+  const namesake = Array.from(table.keys()).some(given => given.description === name)
+  return unsupported(
+    `no table is given for the rows related through ${name}${namesake ? `: the one given for "${name}" is for another relation of that name` : ''}`,
+  )
 }
 
 /** Text with each lone surrogate as U+FFFD, as evaluation reads it: what SQL is given of a value, bound or written. */

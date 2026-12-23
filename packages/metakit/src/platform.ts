@@ -32,6 +32,7 @@ export const asText = String
 export const toBigInt = BigInt
 export const asJson = JSON.stringify
 export const ownNames = Object.keys
+export const ownSymbols = Object.getOwnPropertySymbols
 
 /** What a check caught, as text: a caller's thrown value may throw again when shown. */
 export const thrownText = (thrown: unknown): string => {

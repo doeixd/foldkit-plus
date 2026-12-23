@@ -31,8 +31,8 @@ export default [
     edits: [
       {
         file: '../src/evaluationVersion.ts',
-        find: 'export const EVALUATION_VERSION = 19',
-        replace: 'export const EVALUATION_VERSION = 20',
+        find: 'export const EVALUATION_VERSION = 20',
+        replace: 'export const EVALUATION_VERSION = 21',
       },
     ],
     tests,

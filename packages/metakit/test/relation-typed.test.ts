@@ -224,9 +224,11 @@ describe('Two-layer identity: slot isolation, Node.key, and #745 SQL cache isola
     expect(judgedA._tag).toBe('True')
     expect(judgedB._tag).toBe('True')
 
-    // Attaching only RelB leaves RelA absent (eval -> null, never reads RelB's slot)
+    // Rows given under RelB alone are never read as RelA's: the fold refuses and says so.
     const onlyB = Relation.withRows(base, RelB, [{ id: 'b1', parentId: 'p1', label: 'x' }])
-    expect(Expr.eval(countA, onlyB)).toBe(null)
+    expect(Expr.evalResult(countA, onlyB)).toMatchObject({
+      failure: { detail: expect.stringContaining('another relation named "Child.parent"') },
+    })
     expect(Expr.eval(countB, onlyB)).toBe(1)
   })
 
@@ -245,7 +247,7 @@ describe('Two-layer identity: slot isolation, Node.key, and #745 SQL cache isola
     const exprB = Ord.gte(Relation.count($root.row, RelB), 1)
 
     const tableSpec = { table: 'children', foreignKey: 'parent_id' } as const
-    const [r1, r2, r3] = Effect.runSync(
+    const [r1, r2, r3, namesake] = Effect.runSync(
       Effect.gen(function* () {
         const first = yield* SqlStored.toWhere(exprA, {
           table: 'parents',
@@ -259,13 +261,20 @@ describe('Two-layer identity: slot isolation, Node.key, and #745 SQL cache isola
           table: 'parents',
           relations: [[RelA, tableSpec]],
         })
-        return [first, second, repeat] as const
+        const namesake = yield* Effect.result(
+          SqlStored.toWhere(exprA, {
+            table: 'parents',
+            relations: [[RelB, tableSpec]],
+          }),
+        )
+        return [first, second, repeat, namesake] as const
       }).pipe(Effect.provide(Artifact.EvidenceStore.layerMemory)),
     )
 
     expect(r1.reused).toBe(false)
     expect(r2.reused).toBe(false)
     expect(r3.reused).toBe(true)
+    expect(Result.isFailure(namesake)).toBe(true)
   })
 })
 

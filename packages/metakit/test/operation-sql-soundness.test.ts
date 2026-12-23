@@ -314,7 +314,7 @@ describe('operation/sql & foreign lowering soundness (H1, M1, L1)', () => {
         {
           row: {
             id: 1,
-            [Node.relatedSegment(itemsRel.name)]: {
+            [itemsRel.slot]: {
               rows: [
                 { id: 10, parentId: 1, v: 1 },
                 { id: 11, parentId: 1, v: 3 },
@@ -390,7 +390,7 @@ describe('operation/sql & foreign lowering soundness (H1, M1, L1)', () => {
           {
             row: {
               id: 1,
-              [Node.relatedSegment(itemsRel.name)]: {
+              [itemsRel.slot]: {
                 rows: [
                   { id: 10, parentId: 1, v: 2 },
                   { id: 11, parentId: 1, v: 5 },

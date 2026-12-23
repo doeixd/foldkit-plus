@@ -170,6 +170,10 @@ export interface SetsRead {
   readonly list: (set: object) => ReadonlyArray<unknown>
   /** Whether `value`, looked at no deeper, may be a member. */
   readonly isOrdered: (value: unknown) => boolean
+  /** Whether the set, or one in it, holds one value twice with different related rows, and so has no one list. */
+  readonly apart: (set: object) => boolean
+  /** What is said of such a set. */
+  readonly membersApart: string
   /** What is said of a set that holds a member with no order. */
   readonly unordered: string
 }

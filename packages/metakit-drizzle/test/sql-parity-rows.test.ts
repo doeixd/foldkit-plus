@@ -79,7 +79,11 @@ const lines: ReadonlyArray<Line> = (() => {
 })()
 
 const envOf = (id: string) => ({
-  row: { id, '<Line.owner': { rows: lines.filter(line => line.owner === id), whole: true } },
+  row: Relation.withRows(
+    { id },
+    Lines,
+    lines.filter(line => line.owner === id),
+  ),
 })
 
 const predicates: Readonly<Record<string, Expr.Expr<Env, boolean | null>>> = {
@@ -339,7 +343,11 @@ const edges: ReadonlyArray<Edge> = (() => {
 })()
 
 const edgeEnvOf = (id: string) => ({
-  row: { id, '<Edge.owner': { rows: edges.filter(edge => edge.owner === id), whole: true } },
+  row: Relation.withRows(
+    { id },
+    Edges,
+    edges.filter(edge => edge.owner === id),
+  ),
 })
 
 const edgePredicates: Readonly<Record<string, Expr.Expr<Env, boolean | null>>> = {

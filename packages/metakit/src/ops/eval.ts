@@ -256,7 +256,8 @@ export const matchArm = (
 ): { readonly arm: Node.Node } | { readonly value: null | Node.Refusal } => {
   if (Node.isRefusal(target)) return { value: target }
   if (matchHoldsNul(target)) return { value: Node.unportable('match') }
-  const held = Node.textIdentity(target)
+  // A case is named by text, so what is not text is named by none: no part of it is compared, nor a set in it read.
+  const held = typeof target === 'string' ? Node.wellFormed(target) : target
   for (const [value, arm] of match.cases) {
     if (held === Node.wellFormed(value)) return { arm }
   }

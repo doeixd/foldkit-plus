@@ -29,8 +29,8 @@ export default [
     edits: [
       {
         file: '../src/prove/lowerRows.ts',
-        find: '    return fromAst !== undefined && segmentGuaranteedNonNull(fromAst, node.segments)',
-        replace: '    return Option.exists(node.ast, ast => !mayHold(ast).noValue)',
+        find: '      segmentGuaranteedNonNull(row, node.segments),',
+        replace: '      Option.exists(node.ast, ast => !mayHold(ast).noValue),',
       },
     ],
     tests,

@@ -169,8 +169,8 @@ const relationsOf = (nodes: ReadonlyArray<Node.Node>): ReadonlyArray<Referent> =
       },
       Rows: rows => {
         visit(Node.rowsSource(rows.over))
-        if (Node.RowsOver.$is('Related')(rows.over) && isTypedRelation(rows.over.ref)) {
-          found.set(rows.over.ref, rows.over.ref)
+        if (Node.RowsOver.$is('Related')(rows.over) && isTypedRelation(rows.over.relation)) {
+          found.set(rows.over.relation, rows.over.relation)
         }
         Node.rowsBody(rows).forEach(visit)
       },

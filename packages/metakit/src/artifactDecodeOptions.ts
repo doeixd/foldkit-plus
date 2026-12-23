@@ -33,8 +33,10 @@ export interface DecodeBaseOptions<R extends Schema.Top> {
    */
   readonly allowUntypedReads?: boolean
   /**
-   * Typed relations whose rows `RowsOver.Related` folds may read. Supplies each
-   * relation's row Schema for bound-path verification and restores its runtime slot.
+   * The relations whose rows a decoded fold may read, each made by
+   * `Relation.define`. A fold holds its relation's digest, so one that
+   * differs from the sender's in a name, an end or a field is refused,
+   * whatever it is called.
    */
   readonly relations?: ReadonlyArray<RelationTop>
 }

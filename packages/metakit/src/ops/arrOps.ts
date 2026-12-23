@@ -8,7 +8,7 @@ import { coreOp } from './coreOp.js'
 import { Option } from 'effect'
 import type { SelectorShape } from '../keySelection.js'
 import * as Node from '../node.js'
-import { canonicalizeSet, compareCanonical } from '../nodeOrder.js'
+import { scalarSet, compareCanonical } from '../nodeOrder.js'
 import { readHeld, refusedForSet } from '../nodeText.js'
 import { readable } from '../path.js'
 import { isHeldList, rowsOf } from '../pathStore.js'
@@ -241,7 +241,7 @@ const setOp = <Id extends 'arr.include' | 'arr.exclude'>(id: Id): Node.Op<Id> =>
       // Unsorted or duplicate input: canonicalize to ascending unique order so
       // include/exclude agree in either order on any array.
       if (id === 'arr.include' && !found) seen.push(value)
-      return canonicalizeSet(seen)
+      return scalarSet(seen)
     },
     properties: {},
   })

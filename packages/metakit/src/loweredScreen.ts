@@ -31,6 +31,7 @@ import {
   marks,
   type Marks,
   ownNames,
+  ownSymbols,
   put,
   regExpText,
   same as objectIs,
@@ -112,8 +113,11 @@ interface Within {
   readonly open: Marks
   /** Whether an infinity is refused too. */
   readonly finite: boolean
-  /** Whether one of the parts it lies inside is a set, which holds only values that have an order. */
-  readonly member: boolean
+  /**
+   * There where one of the parts it lies inside is a set, which holds only values that have an
+   * order: `held` once a member holds data under a symbol, such as related rows.
+   */
+  readonly member: { held: boolean } | undefined
   readonly sets: SetsRead | undefined
 }
 
@@ -124,7 +128,7 @@ interface Within {
  * to read one.
  */
 export const equalityRefusal = (at: string, value: unknown, sets?: SetsRead): Refusal | undefined =>
-  refusedWithin(at, value, { seen: marks(), open: marks(), finite: false, member: false, sets })
+  refusedWithin(at, value, { seen: marks(), open: marks(), finite: false, member: undefined, sets })
 
 const refusedWithin = (at: string, value: unknown, within: Within): Refusal | undefined => {
   if (typeof value === 'string') return hasNul(value) ? unportable(at) : undefined
@@ -150,7 +154,7 @@ export const setRefusal = (at: string, value: unknown): Refusal | undefined =>
     seen: marks(),
     open: marks(),
     finite: true,
-    member: false,
+    member: undefined,
     sets: undefined,
   })
 
@@ -174,12 +178,12 @@ const refusedParts = (at: string, value: object, within: Within): Refusal | unde
   if (items !== undefined) {
     // A part screened outside a set is screened again inside one, by the narrower rule.
     const parts =
-      isSet && !within.member
+      isSet && within.member === undefined
         ? {
             seen: marks(),
             open: within.open,
             finite: within.finite,
-            member: true,
+            member: { held: false },
             sets: within.sets,
           }
         : within
@@ -187,7 +191,9 @@ const refusedParts = (at: string, value: object, within: Within): Refusal | unde
       const refused = refusedWithin(at, items[index], parts)
       if (refused !== undefined) return refused
     }
-    return undefined
+    return isSet && parts.member?.held === true && within.sets?.apart(value) === true
+      ? new Refusal('unsupported', at, within.sets.membersApart)
+      : undefined
   }
   if (isArray(value)) {
     for (let index = 0; index < value.length; index++) {
@@ -197,7 +203,7 @@ const refusedParts = (at: string, value: object, within: Within): Refusal | unde
     return undefined
   }
   if (!isPlain(value)) {
-    if (within.member && within.sets?.isOrdered(value) === false)
+    if (within.member !== undefined && within.sets?.isOrdered(value) === false)
       return new Refusal('unsupported', at, within.sets.unordered)
     return dateTime(value) !== undefined ||
       regExpText(value) !== undefined ||
@@ -205,6 +211,7 @@ const refusedParts = (at: string, value: object, within: Within): Refusal | unde
       ? undefined
       : new Refusal('unsupported', at, OUTSIDE_EQUALITY)
   }
+  if (within.member !== undefined && ownSymbols(value).length > 0) within.member.held = true
   const keys = ownNames(value)
   for (let each = 0; each < keys.length; each++) {
     const refused = refusedWithin(at, (value as Record<string, unknown>)[keys[each]!], within)

@@ -118,13 +118,13 @@ describe('the bytes of an encoded history', () => {
     const text = Effect.runSync(History.encode(machine, authored()))
     expect([text.length, digestOf(text)]).toEqual([
       990,
-      '53d23597f019ec6cfc8a8e377c0e63bd3eddbee7eb1e6cc676b52d360a91f791',
+      '06675115fc7969585a2eadbf290e414abced424c51eac0b64be78dead8d80875',
     ])
   })
 
   describe('whose expression another codec version wrote is refused, and says what to do', () => {
     const limits = { maxBytes: 100_000, maxDepth: 64 }
-    const VERSION = '"codecVersion":4'
+    const VERSION = '"codecVersion":5'
     const atMostTen = authored().invariants[0]!
     const broken = () =>
       Effect.runSync(
@@ -152,10 +152,10 @@ describe('the bytes of an encoded history', () => {
       expect(parts).toHaveLength(places + 1)
       const older = [parts.slice(0, at), parts.slice(at)]
         .map(each => each.join(VERSION))
-        .join('"codecVersion":3')
+        .join('"codecVersion":4')
       const refused = Effect.runSync(Effect.flip(History.decode(machine, older, limits)))
       expect(refused).toMatchObject({ _tag: 'HistoryDecodeError', phase: 'expr' })
-      expect(refused.message).toContain('unsupported codecVersion 3; expected 4')
+      expect(refused.message).toContain('unsupported codecVersion 4; expected 5')
       expect(refused.message).toContain('or the history that holds it, again')
     })
 

@@ -151,7 +151,7 @@ const stringFixtures: ReadonlyArray<{
     name: 'relation name',
     node: Node.Rows({
       fold: countFold,
-      over: Node.RowsOver.Related({ of: zero, relation: long }),
+      over: Node.RowsOver.Related({ of: zero, relation: Node.relationRef(long) }),
       where: Option.none(),
       value: Option.none(),
       set: [],
@@ -159,7 +159,12 @@ const stringFixtures: ReadonlyArray<{
     }),
     portable: [
       wireZero,
-      { _tag: 'Rows', fold: 'count', over: { _tag: 'Related', of: 0, relation: long }, set: [] },
+      {
+        _tag: 'Rows',
+        fold: 'count',
+        over: { _tag: 'Related', of: 0, relation: long, id: `sha256:${'0'.repeat(64)}` },
+        set: [],
+      },
     ],
   },
 ]

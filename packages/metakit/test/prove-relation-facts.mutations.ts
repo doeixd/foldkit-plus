@@ -56,13 +56,8 @@ export default [
     edits: [
       {
         file: '../src/prove/facts.ts',
-        find: `  const relPart =
-    id !== undefined
-      ? id
-      : ref !== undefined
-        ? \`rel#\${relationIdentityOf(ref)}\`
-        : \`name:\${relation}\``,
-        replace: '  const relPart = `name:${relation}`',
+        find: '  Node.relatedKey(Node.key(of), relation)',
+        replace: '  `${Node.key(of)}${relation.name}`',
       },
     ],
     tests,

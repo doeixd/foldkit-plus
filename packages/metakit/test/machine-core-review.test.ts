@@ -61,7 +61,7 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
   const OrderLines = Relation.make('lines', OrderLine, { cardinality: 'many' })
   const Order = Schema.Struct({ id: Text.wellFormed })
   const makeOrder = (id: string, qty: number): typeof Order.Type =>
-    Object.assign({ id }, { '<lines': { rows: [{ qty }], whole: true } })
+    Relation.withRows({ id }, OrderLines, [{ qty }])
 
   const FpState = Schema.Struct({
     lines: Lines,

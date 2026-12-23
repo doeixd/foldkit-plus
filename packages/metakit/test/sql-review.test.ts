@@ -116,7 +116,7 @@ afterAll(async () => {
 describe('a related-row sum is held to the safe range', () => {
   const sum = Relation.sum(owner, Lines, each => each.n)
   const envOf = (id: string) => ({
-    row: { id, '<Line.owner': { rows: lines.filter(line => line.owner === id), whole: true } },
+    row: { id, [Lines.slot]: { rows: lines.filter(line => line.owner === id), whole: true } },
   })
   const relations = [[Lines, { table: 'lines', foreignKey: 'owner' }]] as const
 
@@ -214,7 +214,7 @@ describe('a related min and max are held to finite values', () => {
       reference(extreme, {
         row: {
           id,
-          '<Reading.owner': { rows: held.filter(each => each.owner === id), whole: true },
+          [Readings.slot]: { rows: held.filter(each => each.owner === id), whole: true },
         },
       }),
     ])

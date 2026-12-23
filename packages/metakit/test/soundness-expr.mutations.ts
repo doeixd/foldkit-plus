@@ -24,10 +24,10 @@ export default [
     'H5: textIdentityInner skips canonicalSetFrom on Set',
     'nodeText.ts',
     `  if (value instanceof Set) {
-    return canonicalSetFrom(value, seen, memo)
+    return canonicalList(value, walk)
   }`,
     `  if (value instanceof Set) {
-    return Array.from(value, item => textIdentityInner(item, seen, memo))
+    return Array.from(value, item => textIdentityInner(item, walk))
   }`,
   ),
   // H6: Rec.make / Rec.with / Rec.pick / Rec.omit / Rec.merge preserve Sets.of and Arr.keyed

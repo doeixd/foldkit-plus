@@ -63,9 +63,16 @@ export default [
     '',
   ),
   each(
+    'the place is lost where a history is refused',
+    'historyEntryEncode',
+    'new HistoryEncodeError(refused(why))',
+    "new HistoryEncodeError(refused('value does not match schema'))",
+    guard,
+  ),
+  each(
     'a key that is data is told',
     'historySecretsWritten',
-    "(fieldNames(ast).has(key) ? key : '*')",
-    'key',
+    "return declared ? key : '*'",
+    'return key',
   ),
 ]

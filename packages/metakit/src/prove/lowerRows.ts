@@ -3,6 +3,7 @@ import { mayHold } from '../mayHold.js'
 import * as Node from '../node.js'
 import { cannotRefuse } from '../ops/kind.js'
 import * as Path from '../path.js'
+import { relatedRowAst } from '../relationHash.js'
 import { membersDroppingChecks } from '../absenceShape.js'
 import { relatedSlotKey } from './facts.js'
 import { lowerListFold } from './lowerLists.js'
@@ -42,9 +43,9 @@ const guaranteedNonNullValue = (
       return info !== undefined && info.flags.length === 0
     }
     if (node.bound !== rows.binder) return false
-    const ref = over.ref as { readonly from?: { readonly ast?: SchemaAST.AST } } | undefined
-    const fromAst = ref?.from?.ast
-    return fromAst !== undefined && segmentGuaranteedNonNull(fromAst, node.segments)
+    return Option.exists(relatedRowAst(over.relation), row =>
+      segmentGuaranteedNonNull(row, node.segments),
+    )
   })
 
 const bodyCannotRefuse = (rows: Node.Rows): boolean =>
@@ -77,7 +78,7 @@ export const lowerRows = (
       rows.fold.id === 'every')
   ) {
     const ofTerm = lower(over.of)
-    const slotKey = relatedSlotKey(over.of, over.relation, over.ref, over.id)
+    const slotKey = relatedSlotKey(over.of, over.relation)
     const baseKey = `relCount:${slotKey}`
     let total = lengths.get(baseKey)
     if (total === undefined) {

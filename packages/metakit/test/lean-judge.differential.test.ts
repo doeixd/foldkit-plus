@@ -85,9 +85,11 @@ const item = (r: Random) =>
     itemFields.flatMap(([key]) => (r.chance(0.85) ? [[key, r.pick(values[key] ?? [null])]] : [])),
   )
 
+const rel = Node.relationRef('rel')
+
 /** A row some of whose fields are held, with its related rows held whole, in part, or not at all. */
 const partialEnv = (r: Random): unknown => {
-  const row: Record<string, unknown> = {}
+  const row: Record<PropertyKey, unknown> = {}
   for (const [key] of fields) {
     if (!r.chance(0.6)) continue
     row[key] =
@@ -98,7 +100,7 @@ const partialEnv = (r: Random): unknown => {
         : r.pick(values[key]!)
   }
   if (r.chance(0.6)) {
-    row[Node.relatedSegment('rel')] = r.chance(0.1)
+    row[rel.slot] = r.chance(0.1)
       ? 'not a slot'
       : {
           rows: Array.from({ length: Math.floor(r.next() * 3) }, () => item(r)),
@@ -223,7 +225,7 @@ const expression = (r: Random, depth: number, scope: 'row' | 'each' = 'row'): No
           })
         : Node.RowsOver.Related({
             of: Node.Path({ segments: ['row'], ast: Option.some(Row.ast) }),
-            relation: 'rel',
+            relation: rel,
           }),
       where: r.chance(0.8) ? Option.some(body()) : Option.none(),
       value: r.chance(0.5) ? Option.some(body()) : Option.none(),

@@ -163,7 +163,7 @@ export const readsOfTerm = (node: Node.Node): Option.Option<ReadonlyArray<Read>>
               List: () => source,
               Related: ({ relation }) => ({
                 ...source,
-                segments: [...source.segments, Node.relatedSegment(relation)],
+                segments: [...source.segments, Node.relatedSegment(relation.name)],
                 keyFields: Option.some([]),
               }),
             }),
@@ -235,7 +235,7 @@ export const readsOfRows = (
       List: () => read,
       Related: ({ relation }) => ({
         ...read,
-        segments: [...read.segments, Node.relatedSegment(relation)],
+        segments: [...read.segments, Node.relatedSegment(relation.name)],
       }),
     }),
   )

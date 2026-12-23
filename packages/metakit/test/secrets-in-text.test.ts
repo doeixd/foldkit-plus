@@ -400,7 +400,7 @@ describe('a codec that misses a secret', () => {
     const Held = Schema.Struct({
       by: Schema.Record(Schema.String, Schema.Array(Schema.Option(Red))),
     })
-    for (const key of ['anna@example.org', '4711']) {
+    for (const key of ['anna@example.org', '4711', 'by']) {
       expect(written(Held, { by: { [key]: [Option.some(live())] } })).toBe(
         'a secret would not be hidden at by.*.0.value',
       )

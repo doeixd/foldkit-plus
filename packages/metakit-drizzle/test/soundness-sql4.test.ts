@@ -124,10 +124,7 @@ describe('H1: covered Relation.any and Relation.every keep refusal guards in bod
   ]
 
   const envOf = (entry: (typeof parentRows)[number]) => ({
-    row: {
-      ...entry.parent,
-      [Node.relatedSegment(rel.name)]: { rows: entry.children, whole: true },
-    },
+    row: Relation.withRows(entry.parent, rel, entry.children),
   })
 
   it('matches Expr.evalResult across covered any/every in Eq.is, Opt.isNone, Bool.or, Bool.and, and If on Postgres', async () => {

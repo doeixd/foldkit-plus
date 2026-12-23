@@ -4,7 +4,8 @@
  * (`Reading`). A journal asks it of what it stored and read back, and
  * `History.verify` of what a step answered. It keeps apart what the language's
  * equality and a stored form join: `-0` and `0`, a field left out and one
- * holding `undefined`, an `Option` and a record of its shape.
+ * holding `undefined`, an `Option` and a record of its shape. The rows a row was
+ * given of a relation are no part of it (`relatedRows.ts`), and are left out.
  */
 import { BigDecimal, Equal, Option, Redacted, Schema } from 'effect'
 import {
@@ -33,6 +34,7 @@ import {
   table,
   type Table,
 } from './platform.js'
+import { isRelationSlot } from './relatedRows.js'
 import { isObject, settled } from './stateCopyMarks.js'
 import type { KeyedTable } from './keyedTable.js'
 
@@ -130,6 +132,10 @@ const hintOf = (value: unknown, depth: number, asked: Asked): Hint => {
   return hint
 }
 
+/** The keys of what `value` itself holds. */
+const keysOf = (value: object): ReadonlyArray<PropertyKey> =>
+  ownKeys(value).filter(key => !isRelationSlot(key))
+
 /** By the same kinds as `objects`; what a built-in was given besides what it holds is left to that. */
 const objectHint = (value: object, depth: number, asked: Asked): Hint => {
   const inner = (held: unknown): Hint => hintOf(held, depth, asked)
@@ -166,7 +172,7 @@ const objectHint = (value: object, depth: number, asked: Asked): Hint => {
   if (kind === undefined) return UNREAD
   return gathered(
     kind,
-    ownKeys(value).map(key => {
+    keysOf(value).map(key => {
       const held = descriptorOf(value, key)
       return joined(JSON.stringify(String(key)), [
         held !== undefined && hasOwn(held, 'value') ? inner(held.value) : UNREAD,
@@ -310,7 +316,7 @@ const properties = (
   reading: Asked,
   compared: ReadonlyArray<PropertyKey> = [],
 ): Place | undefined => {
-  const rest = (value: object) => ownKeys(value).filter(key => !compared.includes(key))
+  const rest = (value: object) => keysOf(value).filter(key => !compared.includes(key))
   const keys = rest(a)
   const others = rest(b)
   if (others.length !== keys.length) {

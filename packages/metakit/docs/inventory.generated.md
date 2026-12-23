@@ -1843,6 +1843,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `PathRoot` | interface |
 | `RESERVED_PREFIXES` | const |
 | `Refusal` | class |
+| `RelationRef` | interface |
 | `Rewrite` | type |
 | `Rows` | const, interface |
 | `RowsFold` | type |
@@ -1882,7 +1883,10 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `placedForms` | const |
 | `prefix` | const |
 | `refusedForEquality` | const |
+| `refusedLiteral` | const |
+| `relatedKey` | const |
 | `relatedSegment` | const |
+| `relationRef` | const |
 | `rewriteReads` | const |
 | `rootOf` | const |
 | `rowsBody` | const |
@@ -1900,6 +1904,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `unsupported` | const |
 | `wellFormed` | const |
 | `withEach` | const |
+| `withRelated` | const |
 
 ## `@doeixd/metakit/num`
 

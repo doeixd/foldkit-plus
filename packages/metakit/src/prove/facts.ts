@@ -9,7 +9,7 @@ import * as Node from '../node.js'
 import { toNode, wrap, type ExprInput } from '../ops/core.js'
 import type { Expr } from '../path.js'
 import type { Relation } from '../relation.js'
-import { isTypedRelation, relationFingerprint } from '../relationHash.js'
+import { relationDigest } from '../relationHash.js'
 import type * as Verdict from '../verdict.js'
 
 /** Evidence level for a caller-supplied assumption: never `'proved'`. */
@@ -103,43 +103,9 @@ export const snapshotFact = <Env>(fact: ProveFact<Env>): ProveFact<Env> =>
     },
   })
 
-// state: process-local identity numbering for live Relation objects, matching `nodeKey.ts` so two relations with the same name never collide in Z3.
-const relationIdentities = new WeakMap<object, number>()
-let nextRelationId = 0 // state: monotonic counter for `relationIdentities`, read only within this process
-
-const relationIdentityOf = (ref: object): number => {
-  let id = relationIdentities.get(ref)
-  if (id === undefined) {
-    nextRelationId += 1
-    id = nextRelationId
-    relationIdentities.set(ref, id)
-  }
-  return id
-}
-
-/** Solver slot key for a `RowsOver.Related` target; distinguishes same-name typed relations. */
-export const relatedSlotKey = (
-  of: Node.Node,
-  relation: string,
-  ref?: object,
-  id?: string,
-): string => {
-  const relPart =
-    id !== undefined
-      ? id
-      : ref !== undefined
-        ? `rel#${relationIdentityOf(ref)}`
-        : `name:${relation}`
-  return `${Node.key(of)}:${relPart}`
-}
-
-/** Solver slot key matching a `WholeSlotFact`. */
-const wholeSlotKeyOf = (fact: WholeSlotFact<any>): string => {
-  const { name } = fact.relation
-  return isTypedRelation(fact.relation)
-    ? relatedSlotKey(fact.of.node, name, fact.relation)
-    : relatedSlotKey(fact.of.node, name)
-}
+/** Solver slot key of the rows `relation` reaches from `of`: by identity, as `Node.key` names a relation, so two of one name never meet in Z3. */
+export const relatedSlotKey = (of: Node.Node, relation: Node.RelationRef): string =>
+  Node.relatedKey(Node.key(of), relation)
 
 /** Prefix every environment read inside `fact` with `under`. */
 export const prefixFact = (fact: ProveFact<any>, under: Node.SliceAt): ProveFact<any> =>
@@ -188,7 +154,7 @@ export const partitionFacts = (
     assumptions.push(formatFact(fact))
     matchFact(fact, {
       WholeSlot: f => {
-        wholeSlots.push(wholeSlotKeyOf(f))
+        wholeSlots.push(relatedSlotKey(f.of.node, f.relation))
       },
       Assumed: f => {
         assumedNodes.push(f.expr.node)
@@ -213,11 +179,8 @@ export const factAssumptionsKey = (
       const entry = yield* matchFact(fact, {
         WholeSlot: f =>
           Effect.gen(function* () {
-            const { name } = f.relation
             const ofHash = yield* fingerprint(f.of)
-            const relHash = isTypedRelation(f.relation)
-              ? yield* relationFingerprint(f.relation)
-              : `legacy:${name}`
+            const relHash = yield* relationDigest(f.relation)
             return `whole:${ofHash}:${relHash}`
           }),
         Assumed: f =>

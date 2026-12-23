@@ -39,8 +39,7 @@ describe('K14: tree rewrites preserve metadata, respect binders, and refuse Opti
       fold: countFold,
       over: Node.RowsOver.Related({
         of: Node.Path({ segments: ['state'], ast: Option.none() }),
-        relation: 'Profile.user',
-        cardinality: 'one',
+        relation: Node.relationRef('Profile.user', 'one'),
       }),
       where: Option.none(),
       value: Option.none(),
@@ -56,7 +55,7 @@ describe('K14: tree rewrites preserve metadata, respect binders, and refuse Opti
     expect(
       Node.RowsOver.$match(mapped.over, {
         List: () => undefined,
-        Related: ({ cardinality }) => cardinality,
+        Related: ({ relation }) => relation.cardinality,
       }),
     ).toBe('one')
 
@@ -64,8 +63,7 @@ describe('K14: tree rewrites preserve metadata, respect binders, and refuse Opti
       fold: anyFold,
       over: Node.RowsOver.Related({
         of: Node.Path({ segments: ['state'], ast: Option.none() }),
-        relation: 'Profile.user',
-        cardinality: 'optional',
+        relation: Node.relationRef('Profile.user', 'optional'),
       }),
       where: Option.none(),
       value: Option.none(),
@@ -80,7 +78,7 @@ describe('K14: tree rewrites preserve metadata, respect binders, and refuse Opti
     expect(
       Node.RowsOver.$match(mappedOptional.over, {
         List: () => undefined,
-        Related: ({ cardinality }) => cardinality,
+        Related: ({ relation }) => relation.cardinality,
       }),
     ).toBe('optional')
 
@@ -110,7 +108,7 @@ describe('K14: tree rewrites preserve metadata, respect binders, and refuse Opti
         Rows: rows =>
           Node.RowsOver.$match(rows.over, {
             List: ({ list }) => findRelatedCardinality(list),
-            Related: ({ cardinality }) => cardinality,
+            Related: ({ relation }) => relation.cardinality,
           }),
       })
 

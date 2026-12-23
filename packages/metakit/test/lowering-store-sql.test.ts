@@ -335,8 +335,14 @@ describe('SqlStored Phase 5: instance-free SqlTemplate and bindSlots', () => {
 
     // Relations key isolation
     const Part = Schema.Struct({ id: Schema.String, ownerId: Schema.String })
-    const Parts = Relation.make('Part.ownerId', Part)
     const Owner = Schema.Struct({ id: Schema.String, parts: Schema.Array(Part) })
+    const Parts = Relation.define({
+      name: 'Part.ownerId',
+      from: Part,
+      to: Owner,
+      by: part => part.ownerId,
+      key: owner => owner.id,
+    })
     const busy = Ord.gt(Relation.count(Path.forSchema(Schema.Struct({ row: Owner })).row, Parts), 2)
     const [rel1, rel2] = await runInStore(
       Effect.all([

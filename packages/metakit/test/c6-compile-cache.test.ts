@@ -34,8 +34,14 @@ const depositOf = (cap: number) =>
 const richOf = (floor: number) => Expr.in({ row: Account }, ({ row }) => Ord.gt(row.balance, floor))
 
 const Part = Schema.Struct({ id: Schema.String, ownerId: Schema.String })
-const Parts = Relation.make('Part.ownerId', Part)
 const Owner = Schema.Struct({ id: Schema.String, parts: Schema.Array(Part) })
+const Parts = Relation.define({
+  name: 'Part.ownerId',
+  from: Part,
+  to: Owner,
+  by: part => part.ownerId,
+  key: owner => owner.id,
+})
 const busy = Ord.gt(Relation.count(Path.forSchema(Schema.Struct({ row: Owner })).row, Parts), 2)
 const busyIn = (table: string) =>
   SqlStored.toWhere(busy, {
@@ -133,6 +139,20 @@ describe('SqlStored', () => {
       true,
       false,
     ])
+  })
+
+  it('refuses a predicate over a relation with one end only, and says to declare both', async () => {
+    const OneEnd = Relation.make('Part.ownerId', Part)
+    const many = Ord.gt(
+      Relation.count(Path.forSchema(Schema.Struct({ row: Owner })).row, OneEnd),
+      2,
+    )
+    const relations = [[OneEnd, { table: 'parts', foreignKey: 'owner_id' }]] as const
+    const [refused] = await inOneStore([
+      Effect.flip(SqlStored.toWhere(many, { table: 'owners', relations })),
+    ])
+    expect(refused?.message).toContain('"Part.ownerId" does not say both of its ends')
+    expect(refused?.message).toContain('Relation.define({ name, from, to, by, key })')
   })
 
   it('refuses an input a fresh compile refuses, though a valid one with the same key was kept', async () => {

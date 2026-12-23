@@ -180,11 +180,10 @@ const elementAsts = (
   return index => (index < elements.length ? Option.some(elements[index]!) : after)
 }
 
-const relatedPrefix = Node.relatedSegment('')
-
 /**
  * Whether every set of related rows `row` holds (`{ rows, whole }` under a
- * `<relation>` key, which its Schema does not declare) is held whole: both
+ * relation's symbol, which its Schema does not declare; every symbol key is
+ * asked, since nothing leads from a symbol to a relation) is held whole: both
  * keys present and each row whole. No Schema describes a related row here,
  * so one that is a plain object is never known whole; a fold over them reads
  * the slot itself (`partialRows`), judging each row by its body's reads.
@@ -198,7 +197,7 @@ const relatedWhole = (row: object, open: Set<object>, reads?: Copying): boolean 
   }
   for (let at = 0; at < keys.length; at++) {
     const key = keys[at]!
-    if (typeof key !== 'string' || !key.startsWith(relatedPrefix)) continue
+    if (typeof key !== 'symbol') continue
     const read = ownData(row, key, reads)
     if (read === 'bad') return false
     if (!read.present || read.value === undefined) continue

@@ -11,9 +11,9 @@ export default [
     edits: [
       {
         file: '../src/nodeText.ts',
-        find: '  if (isPlainObject(value)) {\n    for (const key of Object.keys(value)) {\n      const refused = refusedForEqualityInner(at, value[key], seen, finite, open, member)',
+        find: '  if (isPlainObject(value)) {\n    if (member !== undefined && Object.getOwnPropertySymbols(value).length > 0) member.held = true\n    for (const key of Object.keys(value)) {\n      const refused = refusedForEqualityInner(at, value[key], seen, finite, apart, open, member)',
         replace:
-          '  if (false && isPlainObject(value)) {\n    for (const key of Object.keys(value)) {\n      const refused = refusedForEqualityInner(at, value[key], seen, finite, open, member)',
+          '  if (false && isPlainObject(value)) {\n    if (member !== undefined && Object.getOwnPropertySymbols(value).length > 0) member.held = true\n    for (const key of Object.keys(value)) {\n      const refused = refusedForEqualityInner(at, value[key], seen, finite, apart, open, member)',
       },
     ],
     tests: [test],
@@ -34,9 +34,9 @@ export default [
     edits: [
       {
         file: '../src/nodeText.ts',
-        find: '  if (isPlainObject(value)) {\n    seen.add(value)\n    let out: Record<string, unknown> | undefined\n',
+        find: '  if (isPlainObject(value)) {\n    walk.seen.add(value)\n    let out: Record<string, unknown> | undefined\n',
         replace:
-          '  if (false && isPlainObject(value)) {\n    seen.add(value)\n    let out: Record<string, unknown> | undefined\n',
+          '  if (false && isPlainObject(value)) {\n    walk.seen.add(value)\n    let out: Record<string, unknown> | undefined\n',
       },
     ],
     tests: [test],
@@ -46,8 +46,8 @@ export default [
     edits: [
       {
         file: '../src/nodeText.ts',
-        find: '  if (list !== undefined) {\n    seen.add(value)\n',
-        replace: '  if (false && list !== undefined) {\n    seen.add(value)\n',
+        find: '  if (list !== undefined) {\n    walk.seen.add(value)\n',
+        replace: '  if (false && list !== undefined) {\n    walk.seen.add(value)\n',
       },
     ],
     tests: [test],
@@ -57,7 +57,7 @@ export default [
     edits: [
       {
         file: '../src/nodeText.ts',
-        find: '    seen.delete(value)\n    const result = out ?? value\n    memo.set(value, result)\n    return result\n  }\n  return value\n}\n',
+        find: '    walk.seen.delete(value)\n    const result = out ?? value\n    walk.memo.set(value, result)\n    return result\n  }\n  return value\n}\n',
         replace: '    return out ?? value\n  }\n  return value\n}\n',
       },
     ],

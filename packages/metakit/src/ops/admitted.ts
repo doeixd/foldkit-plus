@@ -13,7 +13,7 @@ export const isSafeNumber = (value: unknown): boolean =>
 
 /** A literal `isPortableRead` takes: not a refusal, no text holding a NUL, and not NaN. */
 export const isPortableValue = (value: unknown): boolean =>
-  !Node.isRefusal(value) && Node.refusedForEquality('eq.is', value) === undefined
+  !Node.isRefusal(value) && Node.refusedLiteral('eq.is', value) === undefined
 
 const admittedInner = (value: unknown, seen: Set<object>): boolean => {
   if (typeof value === 'number') return Number.isFinite(value)

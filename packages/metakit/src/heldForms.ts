@@ -15,7 +15,7 @@ import {
 import { absenceOf, readAbsent, type AbsenceInfo } from './absence.js'
 import { optionInner } from './absenceShape.js'
 import * as Node from './node.js'
-import { canonicalizeSet } from './nodeOrder.js'
+import { canonicalizeSet, MEMBERS_APART } from './nodeOrder.js'
 
 /** Earliest valid JavaScript `Date` / `DateTime.Utc` timestamp in epoch milliseconds. */
 export const DATE_MIN_EPOCH_MILLIS = -8_640_000_000_000_000
@@ -413,7 +413,15 @@ const readSet = (
     if (Result.isFailure(normalized)) return Result.fail(normalized.failure)
     items.push(normalized.success)
   }
-  return Result.succeed(canonicalizeSet(items))
+  let apart = false
+  const list = canonicalizeSet(items, () => {
+    apart = true
+  })
+  return apart
+    ? Result.fail(
+        new Node.Refusal({ reason: 'unsupported', at: 'held.set', detail: MEMBERS_APART }),
+      )
+    : Result.succeed(list)
 }
 
 /**

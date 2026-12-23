@@ -44,7 +44,7 @@ export default [
     edits: [
       {
         file: '../../metakit/src/policyMake.ts',
-        find: '          if (scope === undefined) {\n            throw new Error(\n              `[metakit/policy] Policy.make: rule "${ruleName}" folds related rows "${relation}" without Policy.readable or Policy.allRows`,\n            )\n          }',
+        find: '          if (scope === undefined) {\n            throw new Error(\n              `[metakit/policy] Policy.make: rule "${ruleName}" folds related rows "${relation.name}" without Policy.readable or Policy.allRows`,\n            )\n          }',
         replace: '          if (scope === undefined) return',
       },
     ],

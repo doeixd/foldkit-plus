@@ -239,14 +239,11 @@ const partialOf = (index: number, env: Env) => {
   ])
 }
 
-const segments = Follows.map(follows => Node.relatedSegment(follows.name))
-
 /** `env`'s owner row with each relation's rows held without `rows`, without `whole`, or each without `n`, by `index`. */
 const ownerInPart = (index: number, env: Env) => {
-  const owner = new Map(Object.entries(env.owner))
-  const inPart = (segment: string) => {
-    const slot = owner.get(segment)
-    const record = new Map(slot !== null && typeof slot === 'object' ? Object.entries(slot) : [])
+  const inPart = (slot: symbol) => {
+    const found: unknown = Reflect.get(env.owner, slot)
+    const record = new Map(found !== null && typeof found === 'object' ? Object.entries(found) : [])
     const rows = record.get('rows')
     return [
       { rows },
@@ -257,7 +254,7 @@ const ownerInPart = (index: number, env: Env) => {
   }
   return {
     ...(index % 2 === 0 ? { id: env.owner.id } : {}),
-    ...Object.fromEntries(segments.map(segment => [segment, inPart(segment)])),
+    ...Object.fromEntries(Follows.map(({ slot }) => [slot, inPart(slot)])),
   }
 }
 
@@ -354,7 +351,8 @@ it('agrees across residualize and judge on generated Schema-reading shapes (2026
   const $ = Path.forSchema(Wide)
   type W = typeof Wide.Type
   const rawTags = Path.of<W>().tags
-  const relKey = Node.relatedSegment('items')
+  const itemsOf = Node.relationRef('items')
+  const relKey = itemsOf.slot
 
   const mulOp = Operation.define({
     id: 'ra.mul',
@@ -475,7 +473,7 @@ it('agrees across residualize and judge on generated Schema-reading shapes (2026
     const binder = Node.binder()
     return Node.Rows({
       fold,
-      over: Node.RowsOver.Related({ of: $.owner.node, relation: 'items' }),
+      over: Node.RowsOver.Related({ of: $.owner.node, relation: itemsOf }),
       where: options?.where ? Option.some(options.where(binder)) : Option.none(),
       value: Option.none(),
       set: options?.set ? options.set(binder) : [],

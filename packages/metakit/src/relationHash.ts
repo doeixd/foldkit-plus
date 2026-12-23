@@ -7,9 +7,10 @@
  * Schema-interface readers (and relations over unhashable Schemas remain valid
  * for in-memory evaluation).
  */
-import { Effect, Schema } from 'effect'
+import { Effect, Option, Schema, type SchemaAST } from 'effect'
 import type { EncodeError } from './artifactSchema.js'
-import { digest, domains, type Digest, type Unhashable } from './hash.js'
+import { digest, domains, Unhashable, type Digest } from './hash.js'
+import type { RelationRef } from './relatedRows.js'
 import { interfaceOfAst } from './schemaInterface.js'
 
 /** Full 256-bit content digest of a typed `Relation` (`sha256:<hex>`, domain `metakit/relation@1`). */
@@ -45,6 +46,12 @@ export const isTypedRelation = (value: unknown): value is TypedRelationShape =>
   'key' in value &&
   Array.isArray(value.key)
 
+/** The Schema of the rows `relation` reaches, which one that names one end only declares too. */
+export const relatedRowAst = (relation: RelationRef): Option.Option<SchemaAST.AST> =>
+  'from' in relation && Schema.isSchema(relation.from)
+    ? Option.some(relation.from.ast)
+    : Option.none()
+
 /**
  * Compute the deterministic full 256-bit `RelationId` (`metakit/relation@1`)
  * of a typed `Relation`, memoized per `Relation` instance.
@@ -68,3 +75,19 @@ export const relationFingerprint = (
     return id
   })
 }
+
+/**
+ * The digest a fold over `relation`'s rows holds, in an artifact and in every
+ * hash. A relation that does not say both of its ends has none: its name says
+ * neither whose rows they are nor which. A term over it is evaluated like any
+ * other, and a reader that keeps answers by hash keeps none for it.
+ */
+export const relationDigest = (relation: RelationRef): Effect.Effect<RelationId, EncodeError> =>
+  isTypedRelation(relation)
+    ? relationFingerprint(relation)
+    : Effect.fail(
+        new Unhashable({
+          reason: 'unidentified',
+          detail: `the relation "${relation.name}" does not say both of its ends, so a fold over its rows has no artifact and no hash; declare it with Relation.define({ name, from, to, by, key })`,
+        }),
+      )

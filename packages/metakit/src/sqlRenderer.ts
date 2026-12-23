@@ -304,7 +304,7 @@ export const rendering = <Table, Key, Ref, Out>(
       return unsupported(`rows related to a row reached through "${piece.of.join('.')}"`)
     }
     if (root.name === undefined) {
-      return unsupported(`rows related through ${piece.relation} need the table they point at`)
+      return unsupported(`rows related through ${piece.relation.name} need the table they point at`)
     }
     const target: Scope | undefined =
       piece.ofDepth === 'root'
@@ -313,7 +313,7 @@ export const rendering = <Table, Key, Ref, Out>(
     if (target === undefined) return unsupported(outside)
     return Result.flatMap(relationSql(relations, piece.relation), related => {
       const table = describe(related.table)
-      const role = `relation ${piece.relation}`
+      const role = `relation ${piece.relation.name}`
       const valid = validTable(table, 'relation table')
       if (Result.isFailure(valid)) return Result.fail(valid.failure)
       const alias = freshAlias()

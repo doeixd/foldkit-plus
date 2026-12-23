@@ -418,14 +418,7 @@ export const mutantsOfNode = (
             rebuildRows(rows, {
               over: Node.RowsOver.$match(rows.over, {
                 List: () => Node.RowsOver.List({ list: next }),
-                Related: ({ relation, ref, id, cardinality }) =>
-                  Node.RowsOver.Related({
-                    of: next,
-                    relation,
-                    ...(ref === undefined ? {} : { ref }),
-                    ...(id === undefined ? {} : { id }),
-                    ...(cardinality === undefined ? {} : { cardinality }),
-                  }),
+                Related: ({ relation }) => Node.RowsOver.Related({ of: next, relation }),
               }),
             }),
           ),

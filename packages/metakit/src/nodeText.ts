@@ -11,7 +11,7 @@ import {
   wellFormed,
 } from './nodeOps.js'
 import { claimsList, isTable, LIST_NOT_MADE_HERE } from './loweredTable.js'
-import { canonicalizeSet, isOrdered, UNORDERED_MEMBER } from './nodeOrder.js'
+import { canonicalizeSet, isOrdered, MEMBERS_APART, UNORDERED_MEMBER } from './nodeOrder.js'
 import { opened } from './openedOption.js'
 import { isPlainObject } from './plain.js'
 import { hasOwn } from './platform.js'
@@ -61,35 +61,50 @@ export const unheld = (value: unknown, ancestors: ReadonlySet<object> = new Set(
 
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/
 
-type SetReader = (
-  value: ReadonlySet<unknown>,
-  seen?: Set<object>,
-  memo?: Map<object, unknown>,
-) => ReadonlyArray<unknown>
+type SetReader = (value: ReadonlySet<unknown>) => ReadonlyArray<unknown> | Refusal
 
 /** No-op: `readHeld` and `textIdentity` canonicalize `Set` values directly without registration order dependence. */
 export const registerSetReader = (_reader: SetReader): void => {}
 
-/**
- * Canonicalize a `ReadonlySet` to its sorted unique array, normalizing each
- * element through `textIdentity`. Exported for `ops/set.ts` to register as
- * the single `Set` reader when a page uses sets.
- */
-export const canonicalSetFrom = (
-  value: ReadonlySet<unknown>,
-  seen: Set<object> = new Set(),
-  memo: Map<object, unknown> = new Map(),
-): ReadonlyArray<unknown> => {
-  seen.add(value)
+/** One walk that makes a value normal: the parts it is inside, what each made part became, and whether a set in it has no one list. */
+interface Normalizing {
+  readonly seen: Set<object>
+  readonly memo: Map<object, unknown>
+  apart: boolean
+}
+
+/** What `by` makes of `value` in a walk of its own, or the refusal of a set in it that holds one value twice with different related rows. */
+const normalized = <A, B>(value: A, by: (value: A, walk: Normalizing) => B): B | Refusal => {
+  const walk: Normalizing = { seen: new Set(), memo: new Map(), apart: false }
+  const result = by(value, walk)
+  return walk.apart ? membersApart('path') : result
+}
+
+const membersApart = (at: string): Refusal =>
+  new Refusal({ reason: 'unsupported', at, detail: MEMBERS_APART })
+
+const canonicalList = (value: ReadonlySet<unknown>, walk: Normalizing): ReadonlyArray<unknown> => {
+  walk.seen.add(value)
   const items: Array<unknown> = []
   for (const item of value) {
-    items.push(textIdentityInner(item, seen, memo))
+    items.push(textIdentityInner(item, walk))
   }
-  seen.delete(value)
-  const result = canonicalizeSet(items)
-  memo.set(value, result)
+  walk.seen.delete(value)
+  const result = canonicalizeSet(items, () => {
+    walk.apart = true
+  })
+  walk.memo.set(value, result)
   return result
 }
+
+/**
+ * Canonicalize a `ReadonlySet` to its sorted unique array, normalizing each
+ * element through `textIdentity`, or refuse it where two members that are one
+ * hold different related rows. Exported for `ops/set.ts` to register as
+ * the single `Set` reader when a page uses sets.
+ */
+export const canonicalSetFrom = (value: ReadonlySet<unknown>): ReadonlyArray<unknown> | Refusal =>
+  normalized(value, canonicalList)
 
 /**
  * One storage-to-value boundary for held values: unwraps `Option` (`None` ->
@@ -142,27 +157,23 @@ const defineOwn = (target: Record<string, unknown>, key: string, value: unknown)
   })
 }
 
-const textIdentityInner = (
-  value: unknown,
-  seen: Set<object>,
-  memo: Map<object, unknown>,
-): unknown => {
+const textIdentityInner = (value: unknown, walk: Normalizing): unknown => {
   if (typeof value === 'string') return wellFormed(value)
   if (Object.is(value, -0)) return 0
   if (value === null || typeof value !== 'object') return value
-  if (memo.has(value)) return memo.get(value)
-  if (seen.has(value)) return value
+  if (walk.memo.has(value)) return walk.memo.get(value)
+  if (walk.seen.has(value)) return value
   if (isEffectOption(value)) {
     if (Option.isNone(value)) return value
-    seen.add(value)
-    const next = textIdentityInner(value.value, seen, memo)
-    seen.delete(value)
+    walk.seen.add(value)
+    const next = textIdentityInner(value.value, walk)
+    walk.seen.delete(value)
     const result = Object.is(next, value.value) ? value : Option.some(next)
-    memo.set(value, result)
+    walk.memo.set(value, result)
     return result
   }
   if (value instanceof Set) {
-    return canonicalSetFrom(value, seen, memo)
+    return canonicalList(value, walk)
   }
   const list = isReadableHeldList(value)
     ? value.toArray()
@@ -170,25 +181,25 @@ const textIdentityInner = (
       ? value
       : undefined
   if (list !== undefined) {
-    seen.add(value)
+    walk.seen.add(value)
     let out: Array<unknown> | undefined = list !== value ? list.slice() : undefined
     for (let i = 0; i < list.length; i++) {
       const item = list[i]
-      const next = textIdentityInner(item, seen, memo)
+      const next = textIdentityInner(item, walk)
       if (!Object.is(next, item) && out === undefined) out = list.slice()
       if (out !== undefined) out[i] = next
     }
-    seen.delete(value)
+    walk.seen.delete(value)
     const result = out ?? list
-    memo.set(value, result)
+    walk.memo.set(value, result)
     return result
   }
   if (isPlainObject(value)) {
-    seen.add(value)
+    walk.seen.add(value)
     let out: Record<string, unknown> | undefined
     for (const key of Object.keys(value)) {
       const item = value[key]
-      const next = textIdentityInner(item, seen, memo)
+      const next = textIdentityInner(item, walk)
       if (!Object.is(next, item)) {
         if (out === undefined) {
           out = (Object.getPrototypeOf(value) === null ? Object.create(null) : {}) as Record<
@@ -196,13 +207,17 @@ const textIdentityInner = (
             unknown
           >
           for (const k of Object.keys(value)) defineOwn(out, k, value[k])
+          // What the record holds beside its value goes with it: its related rows.
+          for (const s of Object.getOwnPropertySymbols(value)) {
+            Object.defineProperty(out, s, Object.getOwnPropertyDescriptor(value, s)!)
+          }
         }
         defineOwn(out, key, next)
       }
     }
-    seen.delete(value)
+    walk.seen.delete(value)
     const result = out ?? value
-    memo.set(value, result)
+    walk.memo.set(value, result)
     return result
   }
   return value
@@ -213,13 +228,15 @@ const textIdentityInner = (
  * (`wellFormed`), so `'\uD800'` and `'�'` are one text to equality, a
  * `Match`, the checker and the solver alike; arrays, `Option.some` values and
  * plain objects are normalized recursively, returning the input unchanged when
- * nothing differs.
+ * nothing differs. A set in it that has no one list (`membersApart`) is refused:
+ * the answer is then a `Refusal`, which the type cannot say of an `unknown`. Give it text, a number or a literal,
+ * none of which holds a set, or ask `isRefusal` of the answer.
  */
 export const textIdentity = (value: unknown): unknown => {
   if (typeof value === 'string') return wellFormed(value)
   if (Object.is(value, -0)) return 0
   if (value === null || typeof value !== 'object') return value
-  return textIdentityInner(value, new Set(), new Map())
+  return normalized(value, textIdentityInner)
 }
 
 /**
@@ -317,30 +334,42 @@ const valueHoldsNul = (value: unknown, seen: Set<object>): boolean => {
 export const holdsNul = (values: ReadonlyArray<unknown>): boolean =>
   values.some(value => valueHoldsNul(value, new Set()))
 
+/** Whether a member of the set being screened holds data under a symbol, such as related rows. */
+interface Beside {
+  held: boolean
+}
+
 /** The refusal of a value that holds itself, which no equality can walk to its end. */
 const holdsItself = (at: string): Refusal =>
   new Refusal({ reason: 'unsupported', at, detail: 'a value that holds itself' })
+
+/** Whether a set whose members hold data under a symbol has no one list. Handed to the screen, so a page that screens only literals does not carry the making of a list. */
+type Apart = (set: ReadonlySet<unknown>) => boolean
+
+const hasNoOneList: Apart = set => isRefusal(canonicalSetFrom(set))
 
 /**
  * The refusal `value` is screened to: `seen` the parts already screened, `open`
  * the parts `value` lies inside, so a part reached again inside itself is
  * refused, never walked again; `member` where one of those is a set, which
- * holds only values that have an order.
+ * holds only values that have an order. Its `held` is set where such a member
+ * holds data under a symbol, and only then is a set's list made to screen it.
  */
 const refusedForEqualityInner = (
   at: string,
   value: unknown,
   seen: Set<object>,
   finite: boolean,
+  apart: Apart,
   open: Set<object> = new Set(),
-  member = false,
+  member: Beside | undefined = undefined,
 ): Refusal | undefined => {
   if (value !== null && typeof value === 'object') {
     if (open.has(value)) return holdsItself(at)
     if (seen.has(value)) return undefined
     open.add(value)
     try {
-      return refusedParts(at, value, seen, finite, open, member)
+      return refusedParts(at, value, seen, finite, apart, open, member)
     } finally {
       open.delete(value)
     }
@@ -360,8 +389,9 @@ const refusedParts = (
   value: object,
   seen: Set<object>,
   finite: boolean,
+  apart: Apart,
   open: Set<object>,
-  member: boolean,
+  member: Beside | undefined,
 ): Refusal | undefined => {
   seen.add(value)
   const option = optionHeld(value)
@@ -370,7 +400,7 @@ const refusedParts = (
       case 'none':
         return undefined
       case 'some':
-        return refusedForEqualityInner(at, option.held, seen, finite, open, member)
+        return refusedForEqualityInner(at, option.held, seen, finite, apart, open, member)
       case 'accessor':
         return new Refusal({
           reason: 'unsupported',
@@ -386,21 +416,23 @@ const refusedParts = (
   if (rows instanceof Set || Array.isArray(rows)) {
     const isSet = rows instanceof Set
     // A part screened outside a set is screened again inside one, by the narrower rule.
-    const parts = isSet && !member ? new Set<object>() : seen
+    const parts = isSet && member === undefined ? new Set<object>() : seen
+    const within = member ?? (isSet ? { held: false } : undefined)
     for (const item of rows) {
-      const refused = refusedForEqualityInner(at, item, parts, finite, open, member || isSet)
+      const refused = refusedForEqualityInner(at, item, parts, finite, apart, open, within)
       if (refused !== undefined) return refused
     }
-    return undefined
+    return isSet && within?.held === true && apart(rows) ? membersApart(at) : undefined
   }
   if (isPlainObject(value)) {
+    if (member !== undefined && Object.getOwnPropertySymbols(value).length > 0) member.held = true
     for (const key of Object.keys(value)) {
-      const refused = refusedForEqualityInner(at, value[key], seen, finite, open, member)
+      const refused = refusedForEqualityInner(at, value[key], seen, finite, apart, open, member)
       if (refused !== undefined) return refused
     }
     return undefined
   }
-  if (member && !isOrdered(value)) {
+  if (member !== undefined && !isOrdered(value)) {
     return new Refusal({ reason: 'unsupported', at, detail: UNORDERED_MEMBER })
   }
   return value instanceof Date || value instanceof RegExp || equalMethod(value) !== undefined
@@ -429,9 +461,13 @@ export const refusedForEquality = (at: string, value: unknown): Refusal | undefi
   if (typeof value === 'string') return hasNul(value) ? unportable(at) : undefined
   if (typeof value === 'number') return Number.isNaN(value) ? unordered(at) : undefined
   if (value === null || typeof value !== 'object') return undefined
-  return refusedForEqualityInner(at, value, new Set(), false)
+  return refusedForEqualityInner(at, value, new Set(), false, hasNoOneList)
 }
+
+/** `refusedForEquality` of a literal's value, for a page that makes no set's list. No literal holds a set; one whose members hold data under a symbol is refused without a look at its list. */
+export const refusedLiteral = (at: string, value: unknown): Refusal | undefined =>
+  refusedForEqualityInner(at, value, new Set(), false, () => true)
 
 /** Screen the contents of a set or list for NUL text or non-finite numbers before null decides. */
 export const refusedForSet = (at: string, value: unknown): Refusal | undefined =>
-  refusedForEqualityInner(at, value, new Set(), true)
+  refusedForEqualityInner(at, value, new Set(), true, hasNoOneList)

@@ -4,25 +4,36 @@
  * may hold one (`compileSets.ts`), so no other page carries the order.
  */
 import { isPlain, isSetObject, type SetsRead, tableRows } from './loweredBase.js'
-import { canonicalizeSet, isOrdered, UNORDERED_MEMBER } from './nodeOrder.js'
-import { append, isArray, map, marks, type Marks, ownNames, put, setItems } from './platform.js'
+import { Refusal } from './loweredRefusal.js'
+import { canonicalizeSet, isOrdered, MEMBERS_APART, UNORDERED_MEMBER } from './nodeOrder.js'
+import {
+  append,
+  isArray,
+  map,
+  marks,
+  type Marks,
+  ownNames,
+  ownSymbols,
+  put,
+  setItems,
+} from './platform.js'
 import { wellFormed } from './portable.js'
 
-const normalizeCanonical = (value: unknown, seen: Marks): unknown => {
+const normalizeCanonical = (value: unknown, seen: Marks, apart: () => void): unknown => {
   if (typeof value === 'string') return wellFormed(value)
   if (value === 0) return 0
   if (value === null || typeof value !== 'object' || seen.has(value)) return value
-  if (isSetObject(value)) return canonicalSet(value, seen)
+  if (isSetObject(value)) return canonicalSet(value, seen, apart)
   const rows = tableRows(value)
   if (rows !== undefined) {
     seen.add(value)
-    const out = map(rows, row => normalizeCanonical(row, seen))
+    const out = map(rows, row => normalizeCanonical(row, seen, apart))
     seen.delete(value)
     return out
   }
   if (isArray(value)) {
     seen.add(value)
-    const out = map(value, item => normalizeCanonical(item, seen))
+    const out = map(value, item => normalizeCanonical(item, seen, apart))
     seen.delete(value)
     return out
   }
@@ -32,24 +43,42 @@ const normalizeCanonical = (value: unknown, seen: Marks): unknown => {
   const keys = ownNames(value)
   for (let i = 0; i < keys.length; i++) {
     const k = keys[i]!
-    put(out, k, normalizeCanonical((value as Record<string, unknown>)[k], seen))
+    put(out, k, normalizeCanonical((value as Record<string, unknown>)[k], seen, apart))
+  }
+  // What the record holds beside its value goes with it: its related rows.
+  const symbols = ownSymbols(value)
+  for (let i = 0; i < symbols.length; i++) {
+    const s = symbols[i]!
+    put(out, s, (value as Record<symbol, unknown>)[s])
   }
   seen.delete(value)
   return out
 }
 
-const canonicalSet = (set: object, seen: Marks = marks()): ReadonlyArray<unknown> => {
+/** The canonical list of `set`, `apart` called where it holds one value twice with different related rows. */
+const canonicalSet = (set: object, seen: Marks, apart: () => void): ReadonlyArray<unknown> => {
   seen.add(set)
   const raw = setItems(set)
   const items: Array<unknown> = []
-  for (let i = 0; i < raw.length; i++) append(items, normalizeCanonical(raw[i], seen))
+  for (let i = 0; i < raw.length; i++) append(items, normalizeCanonical(raw[i], seen, apart))
   seen.delete(set)
-  return canonicalizeSet(items)
+  return canonicalizeSet(items, apart)
 }
 
 /** What the readers of a page are handed where a value may hold a set. */
 export const sets: SetsRead = {
-  list: set => canonicalSet(set),
+  list: set =>
+    canonicalSet(set, marks(), () => {
+      throw new Refusal('unsupported', 'path', MEMBERS_APART)
+    }),
+  apart: set => {
+    let apart = false
+    canonicalSet(set, marks(), () => {
+      apart = true
+    })
+    return apart
+  },
+  membersApart: MEMBERS_APART,
   isOrdered,
   unordered: UNORDERED_MEMBER,
 }

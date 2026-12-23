@@ -556,7 +556,13 @@ describe('H3: SqlStored.toUpdate distinguishes absent whereId from empty-string 
 describe('M1: single-snapshot compilation options across SqlStored, Sql, migration, and Drizzle', () => {
   const Row = Schema.Struct({ id: Schema.String, n: Schema.Int })
   const Child = Schema.Struct({ id: Schema.String, ownerId: Schema.String })
-  const Children = Relation.make('Child.ownerId', Child)
+  const Children = Relation.define({
+    name: 'Child.ownerId',
+    from: Child,
+    to: Row,
+    by: child => child.ownerId,
+    key: row => row.id,
+  })
   const pred = Relation.any(Path.forSchema(Schema.Struct({ row: Row })).row, Children, () =>
     Expr.lit(true),
   )

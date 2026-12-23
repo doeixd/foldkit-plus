@@ -14,6 +14,7 @@ import { liveDifference, sameLive } from '../src/journalSame.js'
 import { keyedFromRows } from '../src/keyedList.js'
 import * as Node from '../src/node.js'
 import * as Arr from '../src/ops/arr.js'
+import * as Relation from '../src/relation.js'
 import { seeded } from './support/holdLawCases.js'
 
 const Row = Schema.Struct({ id: Schema.String, n: Schema.Finite })
@@ -213,6 +214,31 @@ describe('sameLive', () => {
       expect(sameLive(held, held)).toBe(false)
     }
   })
+
+  it.each(placed)(
+    'leaves out the rows a row was given of a relation, and no other symbol, %s',
+    (_, place) => {
+      const Pointing = Schema.Struct({ row: Schema.String })
+      const define = (name: string) =>
+        Relation.define({ name, from: Pointing, to: Row, by: held => held.row, key: row => row.id })
+      const [Lines, Notes] = [define('lines'), define('notes')]
+      const given = [
+        a,
+        Relation.withRows(a, Lines, [{ row: 'a' }]),
+        Relation.withRows(a, Lines, []),
+        Relation.withRows(a, Notes, [{ row: 'a' }]),
+        Relation.withRows(Relation.withRows(a, Lines, []), Notes, []),
+      ]
+      for (const one of given) {
+        for (const other of given) expect(sameLive(place(one), place(other))).toBe(true)
+        expect(sameLive(place(one), place({ ...one, n: 2 }))).toBe(false)
+      }
+      // What a caller put under a symbol of its own is a part of the row, whatever it looks like.
+      const lookalike = { ...a, [Symbol('lines')]: { rows: [], whole: true } }
+      expect(sameLive(place(a), place(lookalike))).toBe(false)
+      expect(sameLive(place(lookalike), place({ ...lookalike }))).toBe(true)
+    },
+  )
 
   it('takes a set and a map as one in any order, and an item of another kind as another', () => {
     const at = new Date(5)

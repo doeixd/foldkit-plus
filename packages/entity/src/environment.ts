@@ -4,14 +4,14 @@
  * and how is it typed?"). Only what the nodes read is built. A value the
  * holder lacks or may not see is left out, which metakit's `Expr.judge` reads
  * as not known; a null link is `null`; the rows pointing at a row are
- * `{ rows, whole }` under `<Entity.relation`, `whole` when the holder has
- * every one.
+ * `{ rows, whole }` under the relation's own symbol, `whole` when the holder
+ * has every one.
  */
 import { Option } from 'effect'
 import { Node } from '@doeixd/metakit'
 import type { ExprContext } from './context.js'
 import { relationsOf } from './descriptor.js'
-import { ASKER, type OneRelation } from './expr/operand.js'
+import { ASKER, relationRef, type OneRelation } from './expr/operand.js'
 import { Held, type HeldRow, type HeldRows, type Pinned } from './held.js'
 import type { EntityIdentity } from './index.js'
 import { conjuncts, pinsOf as pinsOfFilter } from './pins.js'
@@ -59,7 +59,7 @@ const visit = (node: Node.Node, resolve: (path: Node.PathNode) => Need): void =>
           if (!Node.$is('Path')(of)) {
             throw new Error('[foldkit-entity] envOf: related rows are asked of a path')
           }
-          const element = grow(resolve(of), [Node.relatedSegment(relation)])
+          const element = grow(resolve(of), [Node.relatedSegment(relation.name)])
           Node.rowsBody(rows).forEach(body =>
             visit(body, path =>
               path.bound === rows.binder ? grow(element, path.segments) : resolve(path),
@@ -120,7 +120,7 @@ export const envOf = (reading: Reading, source: EnvSource): Readonly<Record<stri
     wanted: Need,
     at: ReadonlyArray<string>,
   ) => {
-    const record: Record<string, unknown> = {}
+    let record: Record<string, unknown> = {}
     for (const [segment, child] of wanted) {
       const here = [...at, segment]
       if (segment.startsWith('@')) {
@@ -148,10 +148,12 @@ export const envOf = (reading: Reading, source: EnvSource): Readonly<Record<stri
         }
         const { rows, missing } = row.pointing(slot.relation, pinsOf(slot))
         Option.map(missing, left(here))
-        put(record, segment, {
-          rows: rows.map(each => fill(each, slot.relation.owner, child, [...here, '*'])),
-          whole: Option.isNone(missing),
-        })
+        record = Node.withRelated(
+          record,
+          relationRef(slot.relation),
+          rows.map(each => fill(each, slot.relation.owner, child, [...here, '*'])),
+          Option.isNone(missing),
+        )
       } else {
         Held.match(row.field(segment), {
           onUnheld: left(here),

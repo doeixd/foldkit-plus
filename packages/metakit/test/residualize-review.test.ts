@@ -340,7 +340,8 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
     })
     const $ = Path.forSchema(Env)
     type E = typeof Env.Type
-    const relKey = Node.relatedSegment('items')
+    const itemsOf = Node.relationRef('items')
+    const relKey = itemsOf.slot
 
     const makeRelated = (
       fold: Node.Fold,
@@ -353,7 +354,7 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
       const binder = Node.binder()
       return Node.Rows({
         fold,
-        over: Node.RowsOver.Related({ of: $.ownerReq.node, relation: 'items' }),
+        over: Node.RowsOver.Related({ of: $.ownerReq.node, relation: itemsOf }),
         where: options?.where ? Option.some(options.where(binder)) : Option.none(),
         value: options?.value ? Option.some(options.value(binder)) : Option.none(),
         set: options?.set ? options.set(binder) : [],

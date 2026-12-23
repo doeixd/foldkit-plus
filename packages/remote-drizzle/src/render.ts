@@ -290,9 +290,11 @@ const foreignSql = (
 /** The rows pointing at a row, as a correlated subquery over the reader's visible rows of their table. */
 const rowsSql = (piece: Extract<SqlPiece, { readonly _tag: 'Rows' }>, frame: Frame): SQL => {
   const { target, query } = frame
-  const slot = frame.related.get(Node.relatedSegment(piece.relation))
+  const slot = frame.related.get(Node.relatedSegment(piece.relation.name))
   if (slot === undefined) {
-    throw new QueryCompileError(`query "${query}" asks of rows related through ${piece.relation}`)
+    throw new QueryCompileError(
+      `query "${query}" asks of rows related through ${piece.relation.name}`,
+    )
   }
   const { relation } = slot
   const from = hopsFrom(frame.entity, piece.of, query)

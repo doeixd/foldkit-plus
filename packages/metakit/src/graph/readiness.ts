@@ -223,7 +223,7 @@ const isBoundInPartial = (
 const checkStructural = (sql: Sql): Result.Result<void, LowerUnsupportedError> => {
   let paramCount = 0
   const column = columnNames(defaultColumn)
-  const relatedColumnNames = new Map<string, ReturnType<typeof columnNames>>()
+  const relatedColumnNames = new Map<symbol, ReturnType<typeof columnNames>>()
   const walk = (
     lowered: Sql,
     relatedStack: ReadonlyArray<ReturnType<typeof columnNames>> = [],
@@ -264,10 +264,10 @@ const checkStructural = (sql: Sql): Result.Result<void, LowerUnsupportedError> =
           if (ofDepth !== 'root' && relatedStack[relatedStack.length - 1 - ofDepth] === undefined) {
             return Result.fail(unsupportedError('a related row is read outside its rows'))
           }
-          let relColumn = relatedColumnNames.get(relation)
+          let relColumn = relatedColumnNames.get(relation.slot)
           if (relColumn === undefined) {
             relColumn = columnNames(defaultColumn)
-            relatedColumnNames.set(relation, relColumn)
+            relatedColumnNames.set(relation.slot, relColumn)
           }
           const nextStack = [...relatedStack, relColumn]
           if (fold === 'reduce') {

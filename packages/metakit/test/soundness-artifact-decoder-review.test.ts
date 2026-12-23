@@ -600,9 +600,9 @@ describe('H7: Rows over If, Related, and unknown elementAst', () => {
     )
     const wire = await run(Artifact.encodeExpr(expr))
 
-    // Without relations supplied, claimed read cannot be verified.
+    // Without relations supplied, the fold names one the receiver does not have.
     const errNoRel = await failOf(Artifact.decodeExpr(wire, { env: Env, result: Schema.Boolean }))
-    expect(errNoRel).toMatchObject({ _tag: 'ArtifactClaimError', fact: 'read' })
+    expect(errNoRel).toMatchObject({ _tag: 'ArtifactDecodeError', path: 'Rows.over.lines' })
 
     // With relations supplied, honest decode succeeds and evaluates identically to original.
     const decoded = await run(

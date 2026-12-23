@@ -321,31 +321,19 @@ describe('SQL toWhere / toValue / toCheck soundness (H1-H4)', () => {
         {
           id: 1,
           env: {
-            row: {
-              id: 1,
-              [Node.relatedSegment(itemsRel.name)]: {
-                rows: [
-                  { id: 1, parentId: 1, v: Number.NaN },
-                  { id: 2, parentId: 1, v: 5 },
-                ],
-                whole: true,
-              },
-            },
+            row: Relation.withRows({ id: 1 }, itemsRel, [
+              { id: 1, parentId: 1, v: Number.NaN },
+              { id: 2, parentId: 1, v: 5 },
+            ]),
           },
         },
         {
           id: 2,
           env: {
-            row: {
-              id: 2,
-              [Node.relatedSegment(itemsRel.name)]: {
-                rows: [
-                  { id: 3, parentId: 2, v: 3 },
-                  { id: 4, parentId: 2, v: 5 },
-                ],
-                whole: true,
-              },
-            },
+            row: Relation.withRows({ id: 2 }, itemsRel, [
+              { id: 3, parentId: 2, v: 3 },
+              { id: 4, parentId: 2, v: 5 },
+            ]),
           },
         },
       ]
@@ -427,31 +415,19 @@ describe('SQL toWhere / toValue / toCheck soundness (H1-H4)', () => {
         {
           id: 1,
           env: {
-            row: {
-              id: 1,
-              [Node.relatedSegment(itemsRel.name)]: {
-                rows: [
-                  { id: 1, parentId: 1, s: 'a\u0000b' },
-                  { id: 2, parentId: 1, s: '0' },
-                ],
-                whole: true,
-              },
-            },
+            row: Relation.withRows({ id: 1 }, itemsRel, [
+              { id: 1, parentId: 1, s: 'a\u0000b' },
+              { id: 2, parentId: 1, s: '0' },
+            ]),
           },
         },
         {
           id: 2,
           env: {
-            row: {
-              id: 2,
-              [Node.relatedSegment(itemsRel.name)]: {
-                rows: [
-                  { id: 3, parentId: 2, s: 'b' },
-                  { id: 4, parentId: 2, s: 'a' },
-                ],
-                whole: true,
-              },
-            },
+            row: Relation.withRows({ id: 2 }, itemsRel, [
+              { id: 3, parentId: 2, s: 'b' },
+              { id: 4, parentId: 2, s: 'a' },
+            ]),
           },
         },
       ]

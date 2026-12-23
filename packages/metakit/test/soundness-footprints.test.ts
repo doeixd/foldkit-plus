@@ -637,7 +637,7 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
     }
 
     const makeOrder = (id: string, qty: number): typeof Order.Type =>
-      Object.assign({ id }, { '<lines': { rows: [{ qty }], whole: true } })
+      Relation.withRows({ id }, OrderLines, [{ qty }])
 
     /** `run`'s answer, asked for at its first use and kept. */
     const once = <A>(run: () => A): (() => A) => {

@@ -6,7 +6,6 @@
 import { Effect, Match, Option } from 'effect'
 import * as Node from './node.js'
 import { meets } from './pathSegments.js'
-import { isTypedRelation, relationFingerprint } from './relationHash.js'
 import type {
   DeclarationId,
   DefinitionEntry,
@@ -90,64 +89,55 @@ const pushMulti = (
   else list.push(id)
 }
 
-const buildTables = (entries: ReadonlyArray<DefinitionEntry>): Effect.Effect<ResolutionTables> =>
-  Effect.gen(function* () {
-    const byObject = new Map<object, DeclarationId>()
-    const byRelationSlot = new Map<symbol, DeclarationId>()
-    const byRelationDigest = new Map<string, DeclarationId>()
-    const byOpName = new Map<string, Array<DeclarationId>>()
-    const byRelationName = new Map<string, Array<DeclarationId>>()
+const buildTables = (entries: ReadonlyArray<DefinitionEntry>): ResolutionTables => {
+  const byObject = new Map<object, DeclarationId>()
+  const byRelationSlot = new Map<symbol, DeclarationId>()
+  const byOpName = new Map<string, Array<DeclarationId>>()
+  const byRelationName = new Map<string, Array<DeclarationId>>()
 
-    for (const entry of entries) {
-      Match.valueTags(entry, {
-        Expr: ({ expr }) => {
-          byObject.set(expr, entry.id)
-        },
-        Transition: ({ transition }) => {
-          byObject.set(transition, entry.id)
-          byObject.set(transition.writes, entry.id)
-        },
-        TransitionContract: ({ contract }) => {
-          byObject.set(contract, entry.id)
-        },
-        Fn: ({ fn }) => {
-          byObject.set(fn, entry.id)
-        },
-        Operation: ({ operation }) => {
-          byObject.set(operation, entry.id)
-          pushMulti(byOpName, Node.foreignName(operation), entry.id)
-        },
-        Machine: ({ machine }) => {
-          byObject.set(machine, entry.id)
-        },
-        Migration: ({ migration }) => {
-          byObject.set(migration, entry.id)
-        },
-        Relation: ({ relation }) => {
-          byObject.set(relation, entry.id)
-          byRelationSlot.set(relation.slot, entry.id)
-          pushMulti(byRelationName, relation.name, entry.id)
-        },
-        Policy: ({ policy }) => {
-          byObject.set(policy, entry.id)
-        },
-        Kept: ({ kept }) => {
-          byObject.set(kept, entry.id)
-        },
-        Language: ({ language }) => {
-          byObject.set(language, entry.id)
-        },
-      })
-      if (entry._tag === 'Relation' && isTypedRelation(entry.relation as unknown)) {
-        const digest = yield* relationFingerprint(entry.relation).pipe(
-          Effect.map(Option.some),
-          Effect.catch(() => Effect.succeed(Option.none())),
-        )
-        if (Option.isSome(digest)) byRelationDigest.set(digest.value, entry.id)
-      }
-    }
-    return { byObject, byRelationSlot, byRelationDigest, byOpName, byRelationName }
-  })
+  for (const entry of entries) {
+    Match.valueTags(entry, {
+      Expr: ({ expr }) => {
+        byObject.set(expr, entry.id)
+      },
+      Transition: ({ transition }) => {
+        byObject.set(transition, entry.id)
+        byObject.set(transition.writes, entry.id)
+      },
+      TransitionContract: ({ contract }) => {
+        byObject.set(contract, entry.id)
+      },
+      Fn: ({ fn }) => {
+        byObject.set(fn, entry.id)
+      },
+      Operation: ({ operation }) => {
+        byObject.set(operation, entry.id)
+        pushMulti(byOpName, Node.foreignName(operation), entry.id)
+      },
+      Machine: ({ machine }) => {
+        byObject.set(machine, entry.id)
+      },
+      Migration: ({ migration }) => {
+        byObject.set(migration, entry.id)
+      },
+      Relation: ({ relation }) => {
+        byObject.set(relation, entry.id)
+        byRelationSlot.set(relation.slot, entry.id)
+        pushMulti(byRelationName, relation.name, entry.id)
+      },
+      Policy: ({ policy }) => {
+        byObject.set(policy, entry.id)
+      },
+      Kept: ({ kept }) => {
+        byObject.set(kept, entry.id)
+      },
+      Language: ({ language }) => {
+        byObject.set(language, entry.id)
+      },
+    })
+  }
+  return { byObject, byRelationSlot, byOpName, byRelationName }
+}
 
 interface PathEntry {
   readonly path: NormalizedPath
@@ -185,7 +175,7 @@ export const deriveRelations = (
   entries: ReadonlyArray<DefinitionEntry>,
 ): Effect.Effect<DerivedRelationGraph> =>
   Effect.gen(function* () {
-    const tables = yield* buildTables(entries)
+    const tables = buildTables(entries)
     const factsById = new Map<DeclarationId, ReadonlyArray<DerivedFact>>()
     const dependencyEdgesById = new Map<DeclarationId, ReadonlyArray<DependencyEdge>>()
     const directDepsById = new Map<DeclarationId, ReadonlyArray<DeclarationId>>()

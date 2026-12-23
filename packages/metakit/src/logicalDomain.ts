@@ -15,7 +15,9 @@
  * - `Keyed` / `HeldList` values are preserved (normalizing rows if needed);
  * - allowed atomic Effect data types (`Date`, `RegExp`, `DateTime.Utc`,
  *   `Duration`, `BigDecimal`) are preserved;
- * - non-enumerable own properties, symbol keys, accessors, sparse or extended
+ * - a record's related rows (`relatedRows.ts`) stay under their relation's
+ *   symbol, read as any other value it holds;
+ * - non-enumerable own properties, other symbol keys, accessors, sparse or extended
  *   arrays, colliding well-formed record keys, cycles, throwing traps, and all
  *   other class instances (`Map`, `DateTime.Zoned`, custom classes, functions)
  *   are refused by name (`unsupported`).
@@ -33,7 +35,7 @@ import {
 import { effectOption } from './loweredOption.js'
 import { claimsList, isTable, LIST_NOT_MADE_HERE } from './loweredTable.js'
 import { isRefusal, Refusal } from './nodeOps.js'
-import { canonicalizeSet } from './nodeOrder.js'
+import { canonicalizeSet, MEMBERS_APART } from './nodeOrder.js'
 import {
   append,
   apply,
@@ -58,6 +60,7 @@ import {
   setProto,
 } from './platform.js'
 import { holdsLoneSurrogate, wellFormed } from './portable.js'
+import { isRelationSlot } from './relatedRows.js'
 
 // Re-export the single canonical well-formed text normalization (never duplicate).
 export { holdsLoneSurrogate, wellFormed, wellFormed as wellFormedText }
@@ -143,14 +146,20 @@ const membersOf = <Items extends ArrayLike<unknown>>(
 }
 
 /** The canonical sorted deduplicated list of a set's `items`, each read. */
-const setOf = (items: ArrayLike<unknown>, read: Read): unknown => {
+const setOf = (items: ArrayLike<unknown>, at: string, read: Read): unknown => {
   const members = membersOf(items, read)
-  return isRefusal(members) ? members : canonicalizeSet(members)
+  if (isRefusal(members)) return members
+  let apart = false
+  const list = canonicalizeSet(members, () => {
+    apart = true
+  })
+  return apart ? unsupported(at, MEMBERS_APART) : list
 }
 
 /**
  * A plain array or record with each own enumerable data property read:
- * `value` itself where nothing changed. A hole, a symbol, a property an array
+ * `value` itself where nothing changed. A hole, a symbol that is no
+ * relation's (and any symbol of an array), a property an array
  * holds beside its elements, a non-enumerable property, an accessor and two
  * keys of one well-formed text are refused by name.
  */
@@ -169,10 +178,10 @@ const plainOf = (value: object, proto: object | null, at: string, read: Read): u
   for (let k = 0; k < keys.length; k++) {
     const key = keys[k]!
     if (list && key === 'length') continue
-    if (typeof key === 'symbol') {
+    if (typeof key === 'symbol' && (list || !isRelationSlot(key))) {
       return unsupported(at, `${what} with a symbol-keyed own property`)
     }
-    if (list && !(matches(ARRAY_INDEX, key) && +key < length)) {
+    if (list && typeof key === 'string' && !(matches(ARRAY_INDEX, key) && +key < length)) {
       return unsupported(at, 'an array with an extra own property')
     }
     const descriptor = descriptorOf(value, key)
@@ -180,7 +189,7 @@ const plainOf = (value: object, proto: object | null, at: string, read: Read): u
       return unsupported(at, `${what} with a non-enumerable own ${list ? 'element' : 'property'}`)
     }
     if (!hasOwn(descriptor, 'value')) return accessor(at)
-    const name = wellFormed(key)
+    const name = typeof key === 'symbol' ? key : wellFormed(key)
     if (hasOwn(out, name)) {
       return unsupported(at, SAME_TEXT)
     }
@@ -224,13 +233,13 @@ const objectOf = (value: object, at: string, read: Read): unknown => {
   if (proto === setProto) {
     return ownKeys(value).length > 0
       ? unsupported(at, 'a Set with own properties is outside the logical domain')
-      : setOf(setItems(value), read)
+      : setOf(setItems(value), at, read)
   }
   if (isEffectHashSet(value)) {
     if (hasOwnAccessor(value)) return accessor(at)
     const items: Array<unknown> = []
     for (const item of value) append(items, item)
-    return setOf(items, read)
+    return setOf(items, at, read)
   }
   if (isTable(value)) return heldListOf(value, at, read)
   if (claimsList(value)) return unsupported(at, LIST_NOT_MADE_HERE)

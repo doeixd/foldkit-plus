@@ -351,9 +351,22 @@ export const linkOrigin = (relation: OneRelation): FieldOrigin => ({
   collation: Option.none(),
 })
 
-/** The name a relation's pointing rows are held under, as the note writes it (`Follow.followee`). */
+/** The name of a relation to people, a footprint and SQL (`Follow.followee`). */
 export const relationName = (relation: OneRelation): string =>
   `${relation.owner.name}.${relation.key}`
+
+// state: the metakit relation each Entity relation is, kept with it; a second definition of one name is another.
+const refs = new WeakMap<OneRelation, Node.RelationRef>()
+
+/** `relation` as a node names it, and as its pointing rows are held: one for each relation made. */
+export const relationRef = (relation: OneRelation): Node.RelationRef => {
+  let ref = refs.get(relation)
+  if (ref === undefined) {
+    ref = Node.relationRef(relationName(relation))
+    refs.set(relation, ref)
+  }
+  return ref
+}
 
 /** A value checked to be a `one` relation this copy made, or refused with what to write instead. */
 export const asOne = (step: string, value: unknown, instead: string): OneRelation => {

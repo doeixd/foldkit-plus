@@ -104,7 +104,6 @@ export interface DerivedFact {
 export interface ResolutionTables {
   readonly byObject: ReadonlyMap<object, DeclarationId>
   readonly byRelationSlot: ReadonlyMap<symbol, DeclarationId>
-  readonly byRelationDigest: ReadonlyMap<string, DeclarationId>
   readonly byOpName: ReadonlyMap<string, ReadonlyArray<DeclarationId>>
   readonly byRelationName: ReadonlyMap<string, ReadonlyArray<DeclarationId>>
 }
@@ -247,8 +246,7 @@ export const resolveOpEdges = (
 export const resolveRelationRef = (
   rel: {
     readonly relation: string
-    readonly slot?: symbol | undefined
-    readonly id?: string | undefined
+    readonly slot: symbol
     readonly object?: object | undefined
   },
   unconditional: boolean,
@@ -257,8 +255,7 @@ export const resolveRelationRef = (
 ): void => {
   const exactId =
     (rel.object !== undefined ? tables.byObject.get(rel.object) : undefined) ??
-    (rel.slot !== undefined ? tables.byRelationSlot.get(rel.slot) : undefined) ??
-    (rel.id !== undefined ? tables.byRelationDigest.get(rel.id) : undefined)
+    tables.byRelationSlot.get(rel.slot)
   if (exactId !== undefined) {
     addEdge(edges, {
       to: exactId,
@@ -325,7 +322,7 @@ export const walkNodeEdges = (
       walkNodeEdges(Node.rowsSource(rows.over), unconditional, tables, edges)
       if (Node.RowsOver.$is('Related')(rows.over)) {
         resolveRelationRef(
-          { relation: rows.over.relation, slot: rows.over.ref?.slot, id: rows.over.id },
+          { relation: rows.over.relation.name, slot: rows.over.relation.slot },
           unconditional && cannotRefuse(rows.over.of),
           tables,
           edges,

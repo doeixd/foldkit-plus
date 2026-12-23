@@ -197,8 +197,8 @@ export default [
     edits: [
       {
         file: '../src/heldForms.ts',
-        find: '  return Result.succeed(canonicalizeSet(items))',
-        replace: '  return Result.succeed(items)',
+        find: '  const list = canonicalizeSet(items, () => {\n    apart = true\n  })',
+        replace: '  const list = items',
       },
     ],
     tests,

@@ -119,8 +119,8 @@ export default [
   edit(
     'the pointing rows a holder has are taken for all of them',
     env,
-    'whole: Option.isNone(missing),',
-    'whole: true,',
+    'Option.isNone(missing),',
+    'true,',
   ),
   edit(
     'a viewer of another Entity reads as one of this',

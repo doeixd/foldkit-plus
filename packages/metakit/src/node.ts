@@ -44,6 +44,7 @@ export {
 export {
   holdsNul,
   refusedForEquality,
+  refusedLiteral,
   textIdentity,
   unordered,
   unportable,
@@ -77,12 +78,12 @@ export {
   RowsOver,
   binder,
   formsAlong,
-  relatedSegment,
   rowsFolds,
   unknownFold,
 } from './nodeTree.js'
 export { element, escaped, held, rootOf, withEach } from './foldScope.js'
 export { mapRows, partsOf, rowsBody, rowsSource } from './nodeWalks.js'
+export { relatedSegment, relationRef, withRelated, type RelationRef } from './relatedRows.js'
 export { formsJoined, placedForms, SLICE_FORMS } from './readFormsJoin.js'
 export { ownerOf } from './foldMade.js'
 export type {
@@ -103,7 +104,7 @@ export type {
   RowsReader,
 } from './nodeTree.js'
 export { outsideRoots, unbound } from './nodeReads.js'
-export { key, keyWithin } from './nodeKey.js'
+export { key, keyWithin, relatedKey } from './nodeKey.js'
 export {
   foldScopes,
   inSlice,

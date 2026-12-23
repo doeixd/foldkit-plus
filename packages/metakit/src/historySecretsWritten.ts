@@ -7,14 +7,15 @@
 import { Option, SchemaAST } from 'effect'
 import { isEffectRedacted } from './effectValue.js'
 import { heldOption } from './heldOption.js'
-import { HIDDEN } from './historyEscape.js'
+import { optionInner } from './absenceShape.js'
+import { childElementAst, childFieldAst, HIDDEN } from './historyEscape.js'
 import { isHeldList } from './pathStore.js'
 
-type Place = ReadonlyArray<string>
+type Place = ReadonlyArray<string | number>
 type Part = readonly [key: string, held: unknown]
 
 /** The parts of a value, or of what was written for it, by the keys both have them at. */
-const partsOf = (value: object): ReadonlyArray<Part> => {
+export const partsOf = (value: object): ReadonlyArray<Part> => {
   const listed = (items: ReadonlyArray<unknown>) =>
     items.map((item, index): Part => [`${index}`, item])
   const option = heldOption(value)
@@ -50,12 +51,11 @@ const isHidden = (part: unknown): boolean => part === HIDDEN
 
 /**
  * The first place where `value` holds a secret and `wire` does not hide one, or
- * the other way round. A key of a record is named by `shown`, which knows what is data.
+ * the other way round.
  */
 const misplaced = (
   value: unknown,
   wire: unknown,
-  shown: (key: string) => string,
   within: ReadonlySet<unknown> = new Set(),
 ): Option.Option<Place> => {
   if (isEffectRedacted(value) || isHidden(wire)) {
@@ -74,36 +74,35 @@ const misplaced = (
     new Map(typeof from === 'object' && from !== null ? partsOf(from) : [])
   const held = parts(value)
   const written = parts(wire)
-  const ownPlace = Array.isArray(value) || isHeldList(value) || Option.isSome(heldOption(value))
+  const indexed = Array.isArray(value) || isHeldList(value)
   const under = new Set([...within, value])
   for (const key of new Set([...held.keys(), ...written.keys()])) {
-    const found = misplaced(held.get(key), written.get(key), shown, under)
-    if (Option.isSome(found)) return Option.some([ownPlace ? key : shown(key), ...found.value])
+    const found = misplaced(held.get(key), written.get(key), under)
+    if (Option.isSome(found)) return Option.some([indexed ? Number(key) : key, ...found.value])
   }
   return Option.none()
 }
 
-/** Every name `ast` declares a field by, and no key that is data. */
-const fieldNames = (
-  ast: SchemaAST.AST,
-  names = new Set<string>(),
-  seen = new Set<SchemaAST.AST>(),
-): ReadonlySet<string> => {
-  if (seen.has(ast)) return names
-  seen.add(ast)
-  const under = (each: SchemaAST.AST) => void fieldNames(each, names, seen)
-  if (SchemaAST.isSuspend(ast)) under(ast.thunk())
-  else if (SchemaAST.isUnion(ast)) ast.types.forEach(under)
-  else if (SchemaAST.isArrays(ast)) [...ast.elements, ...ast.rest].forEach(under)
-  else if (SchemaAST.isDeclaration(ast)) ast.typeParameters.forEach(under)
-  else if (SchemaAST.isObjects(ast)) {
-    for (const { name, type } of ast.propertySignatures) {
-      names.add(String(name))
-      under(type)
+/** A field name is public only where it is declared. A record key can
+ * happen to spell a field declared elsewhere in the same Schema. */
+export const shownPath = (ast: SchemaAST.AST, place: Place): ReadonlyArray<string> => {
+  let current: SchemaAST.AST | undefined = ast
+  return place.map(key => {
+    if (typeof key === 'number') {
+      if (current !== undefined) current = childElementAst(current, key)
+      return String(key)
     }
-    ast.indexSignatures.forEach(({ type }) => under(type))
-  }
-  return names
+    if (current === undefined) return '*'
+    const node: SchemaAST.AST = SchemaAST.isSuspend(current) ? current.thunk() : current
+    const option = optionInner(node)
+    if (key === 'value' && Option.isSome(option)) {
+      current = option.value
+      return key
+    }
+    const declared = SchemaAST.isObjects(node) && node.propertySignatures.some(p => p.name === key)
+    current = childFieldAst(node, key)
+    return declared ? key : '*'
+  })
 }
 
 /**
@@ -116,7 +115,6 @@ export const misplacedSecret = (
   wire: unknown,
   ast: SchemaAST.AST,
 ): Option.Option<string> =>
-  Option.map(
-    misplaced(value, wire, key => (fieldNames(ast).has(key) ? key : '*')),
-    place => (place.length === 0 ? 'the root' : place.join('.')),
+  Option.map(misplaced(value, wire), place =>
+    place.length === 0 ? 'the root' : shownPath(ast, place).join('.'),
   )

@@ -33,9 +33,9 @@ export default [
     name: 'Relation.withRows keys typed relations by string name instead of Symbol slot',
     edits: [
       {
-        file: '../src/relation.ts',
-        find: '  const key: PropertyKey = legacyRelations.has(relation)\n    ? Node.relatedSegment(relation.name)\n    : relation.slot',
-        replace: '  const key: PropertyKey = Node.relatedSegment(relation.name)',
+        file: '../src/relatedRows.ts',
+        find: '[relation.slot]: { rows, whole }',
+        replace: '[relatedSegment(relation.name)]: { rows, whole }',
       },
     ],
     tests,
@@ -86,23 +86,23 @@ export default [
     tests,
   },
   {
-    name: 'Node.key ignores live relation ref and collides same-name relations',
+    name: 'Node.key names a relation by its name and collides same-name relations',
     edits: [
       {
         file: '../src/nodeKey.ts',
-        find: '              : ref !== undefined\n                ? `rel#${identityOf(ref)}`',
-        replace: '              : false\n                ? `rel#${identityOf(ref!)}`',
+        find: '"rel#${identityOf(relation)}"',
+        replace: '"rel#${relation.name}"',
       },
     ],
     tests,
   },
   {
-    name: 'relatedSlotKey ignores ref.slot and falls back to string segment',
+    name: 'a relation is found by a symbol its name gives',
     edits: [
       {
-        file: '../src/ops/rows.ts',
-        find: '  over.ref !== undefined ? over.ref.slot : Node.relatedSegment(over.id ?? over.relation)',
-        replace: '  Node.relatedSegment(over.id ?? over.relation)',
+        file: '../src/relatedRows.ts',
+        find: 'const slot = Symbol(name)',
+        replace: 'const slot = Symbol.for(name)',
       },
     ],
     tests,

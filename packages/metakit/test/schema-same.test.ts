@@ -750,7 +750,7 @@ describe('two readers whose answers move', () => {
     expect(pair(2)).toEqual({ answer: 'Unknown', agree: false })
   })
 
-  it('decodeExpr chooses between relations of one name by what their Schemas admit', async () => {
+  it('decodeExpr chooses between relations of one name by their digest, which a group of checks written another way changes', async () => {
     const [least, most] = [Schema.isMinLength(1), Schema.isMaxLength(9)]
     const Id = Schema.String.check(least, most)
     const Grouped = Schema.String.check(Schema.makeFilterGroup([least, most]))
@@ -772,16 +772,20 @@ describe('two readers whose answers move', () => {
     const decode = (...relations: ReadonlyArray<ReturnType<typeof lines>>) =>
       run(Effect.result(Artifact.decodeExpr(wire, { env: Env, result: Schema.Boolean, relations })))
     const Other = lines(Schema.Struct({ id: Schema.String }), Schema.Finite)
-    const Mine = lines(Schema.Struct({ id: Grouped }), Schema.Int)
-    const decoded = Result.getOrThrow(await decode(Other, Mine))
+    const Regrouped = lines(Schema.Struct({ id: Grouped }), Schema.Int)
+    const Mine = lines(Schema.Struct({ id: Id }), Schema.Int)
+    const decoded = Result.getOrThrow(await decode(Other, Regrouped, Mine))
     // Rows sit under the relation they were given for: the answer says which one was chosen.
     const under = (relation: typeof Mine, qty: number) => ({
       state: { n: 0, order: Relation.withRows({ id: 'o1' }, relation, [{ orderId: 'o1', qty }]) },
     })
     expect(Expr.evaluate(decoded, under(Mine, 3))).toBe(true)
     expect(Expr.evaluate(decoded, under(Mine, 0))).toBe(false)
-    expect(Expr.evaluate(decoded, under(Other, 3))).not.toBe(true)
+    expect(() => Expr.evaluate(decoded, under(Other, 3))).toThrow('another relation named "lines"')
     expect(Result.isFailure(await decode(Other, Other))).toBe(true)
+    // It admits the same values and is refused all the same: a hash writes how checks are grouped,
+    // the one place where it and the kernel's `sameValues` part.
+    expect(Result.isFailure(await decode(Regrouped))).toBe(true)
   })
 })
 

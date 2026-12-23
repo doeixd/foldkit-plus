@@ -74,9 +74,27 @@ const Job = Schema.Struct({
   rate: Schema.Number,
 })
 const Task = Schema.Struct({ id: Schema.String, job: Schema.String, weight: Schema.Int })
-const Jobs = Relation.make('Job.company', Job)
-const Tasks = Relation.make('Task.job', Task)
-const Peers = Relation.make('Company.peer', Company)
+const Jobs = Relation.define({
+  name: 'Job.company',
+  from: Job,
+  to: Company,
+  by: job => job.company,
+  key: each => each.id,
+})
+const Tasks = Relation.define({
+  name: 'Task.job',
+  from: Task,
+  to: Job,
+  by: task => task.job,
+  key: job => job.id,
+})
+const Peers = Relation.define({
+  name: 'Company.peer',
+  from: Company,
+  to: Company,
+  by: peer => peer.dept,
+  key: each => each.dept,
+})
 const company = Path.forEnv({ row: Company }).row
 
 /** An operation whose lowering writes its first argument twice and its second first. */

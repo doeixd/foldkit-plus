@@ -248,7 +248,7 @@ export const boundStrings = (
       Path: ({ segments, read }) => [...segments, ...literal(read)],
       Match: ({ cases }) => cases.map(([label]) => label),
       Rows: ({ over, set, op, calls }) => [
-        ...Match.valueTags(over, { List: () => [], Related: ({ relation }) => [relation] }),
+        ...Match.valueTags(over, { List: () => [], Related: ({ relation, id }) => [relation, id] }),
         ...set.map(([field]) => field),
         ...(op === undefined ? [] : [op.id]),
         ...(typeof calls === 'string' ? [calls] : []),

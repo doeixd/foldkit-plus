@@ -6,6 +6,7 @@
 import { Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { isHeldList, readable } from '../pathStore.js'
+import { misplacedRows, readRelated } from '../relatedRows.js'
 import { membersDroppingChecks } from '../absenceShape.js'
 import { isFiniteNumber, isInteger, isText } from '../schemaAdmits.js'
 import { maxMagnitude } from '../passes/shapeSchema.js'
@@ -13,19 +14,6 @@ import { admitted, admitsNoRefusable, isPortableValue, isSafeNumber } from './ad
 
 const isRecord = (value: unknown): value is Record<string | symbol, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
-
-const readRelatedSlot = (
-  row: Record<string | symbol, unknown>,
-  related: { readonly relation: string; readonly ref?: { readonly slot: symbol } | undefined },
-): Option.Option<unknown> => {
-  const key: string | symbol = related.ref?.slot ?? Node.relatedSegment(related.relation)
-  if (Object.hasOwn(row, key)) return Option.some(row[key])
-  if (typeof key === 'symbol') {
-    const legacy = Node.relatedSegment(related.relation)
-    if (Object.hasOwn(row, legacy)) return Option.some(row[legacy])
-  }
-  return Option.none()
-}
 
 /**
  * A value of `ast` is neither text holding a NUL character nor NaN, nor
@@ -45,8 +33,7 @@ const holdsNoNulText = (ast: SchemaAST.AST, seen: Set<SchemaAST.AST> = new Set()
           member.elements.every(element => holdsNoNulText(element, seen)) &&
           member.rest.every(element => holdsNoNulText(element, seen))) ||
         isText(member) ||
-        (SchemaAST.isLiteral(member) &&
-          Node.refusedForEquality('eq.is', member.literal) === undefined),
+        (SchemaAST.isLiteral(member) && Node.refusedLiteral('eq.is', member.literal) === undefined),
     )
   } finally {
     seen.delete(ast)
@@ -318,13 +305,13 @@ export const holdsValue = (over: Node.RowsOver, value: unknown): boolean =>
   value === undefined ||
   Node.RowsOver.$match(over, {
     List: () => (Array.isArray(value) || isHeldList(value)) && admitted(value),
-    Related: related => {
+    Related: ({ relation }) => {
       if (!isRecord(value) || Node.isRefusal(value)) return false
       const row = readable(value)
       if (row === null || row === undefined) return true
       if (!isRecord(row)) return false
-      const found = readRelatedSlot(row, related)
-      if (Option.isNone(found)) return true
+      const found = readRelated(row, relation)
+      if (Option.isNone(found)) return Option.isNone(misplacedRows(row, relation))
       const slot = found.value
       return (
         isRecord(slot) &&
@@ -338,7 +325,7 @@ export const holdsValue = (over: Node.RowsOver, value: unknown): boolean =>
 /**
  * Whether a read is what `over` folds, or null, wherever it is read: a path
  * whose Schema admits only lists. Related rows carry no Schema guarantee that
- * their `<relation>` slot is well-formed and complete (`whole: true`), so
+ * their slot is well-formed and complete (`whole: true`), so
  * `Related` stays false.
  */
 export const holdsRead = (over: Node.RowsOver, path: Node.PathNode): boolean =>

@@ -419,7 +419,8 @@ describe('Expr.judge reader review (2026-12-06)', () => {
     const Env = Schema.Struct({ owner: Owner, owner2: Owner })
     const $ = Path.forSchema(Env)
     type E = typeof Env.Type
-    const relKey = Node.relatedSegment('items')
+    const itemsOf = Node.relationRef('items')
+    const relKey = itemsOf.slot
 
     it('H7: relatedWhole rejects whole:false on Eq.is($.owner, $.owner2)', () => {
       const partial = {
@@ -440,7 +441,7 @@ describe('Expr.judge reader review (2026-12-06)', () => {
       const relatedAny = Expr.fromNode<E, boolean>(
         Node.Rows({
           fold: anyFold,
-          over: Node.RowsOver.Related({ of: $.owner.node, relation: 'items' }),
+          over: Node.RowsOver.Related({ of: $.owner.node, relation: itemsOf }),
           where: Option.some(
             Ord.gt(Path.make<E, number>(['v'], Option.some(Schema.Int.ast), binder), 0).node,
           ),

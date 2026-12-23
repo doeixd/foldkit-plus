@@ -32,6 +32,7 @@ import { settleNode } from '../src/ops/judge.js'
 import { patchFold } from '../src/ops/folds.js'
 import * as Num from '../src/ops/num.js'
 import * as Path from '../src/path.js'
+import * as Relation from '../src/relation.js'
 import { residualSettled } from '../src/residualJudge.js'
 import * as Transition from '../src/transition.js'
 
@@ -40,6 +41,13 @@ const Small = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 9 }))
 const Row = Schema.Struct({ id: Schema.String, n: Small })
 const State = Schema.Struct({ n: Small, tag: Schema.String, rows: Schema.Array(Row) })
 const $ = Path.from(State)
+const Orders = Relation.define({
+  name: 'orders',
+  from: Row,
+  to: Row,
+  by: row => row.id,
+  key: row => row.id,
+})
 
 const add = (id: string) =>
   Operation.define({
@@ -142,7 +150,7 @@ const places: {
           ...summed,
           over: Node.RowsOver.Related({
             of: Node.If({ cond: is(hole, lit(1)), then: $.tag.node, otherwise: $.tag.node }),
-            relation: 'orders',
+            relation: Orders,
           }),
         }),
     ],

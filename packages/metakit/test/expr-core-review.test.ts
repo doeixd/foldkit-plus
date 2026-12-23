@@ -108,6 +108,11 @@ describe('H1: Keyed (HeldList) equality, NUL, NaN and text normalization', () =>
     expect(Expr.evaluate(Eq.is($k.a, $k.b), env)).toBe(true)
     expect(Expr.evaluate(Eq.equals($k.a, $k.b), env)).toBe(true)
   })
+
+  it('normalizes HeldList rows when text identity is read directly', () => {
+    const held = Keyed.make(Lines, [{ id: '1', note: '\uD800', score: 1 }])
+    expect(Node.textIdentity(held)).toStrictEqual([{ id: '1', note: '\uFFFD', score: 1 }])
+  })
 })
 
 // ---------------------------------------------------------------------------

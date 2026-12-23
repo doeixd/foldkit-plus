@@ -329,6 +329,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'concrete write checks now distinguish a literal star from its siblings. Opaque bodies have no stored lowering or proof, and the literal prefix tests for narrowing and change plans retain their answers.',
       },
+      { version: '20', hash: '4c8d37326a5035e62c0dbf71efa60022ad3f12738cc8c3c60973661133282759' },
     ],
   },
   {
@@ -1123,6 +1124,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'concrete write checks now distinguish a literal star from its siblings. Opaque bodies have no stored lowering or proof, and the literal prefix tests for narrowing and change plans retain their answers.',
       },
+      {
+        version: '+prove@15 1',
+        hash: '06563d70dca98f1c678c58bf1cc97a9ef91237d4b354dc8c20c65c5a22c4321c',
+        unchanged:
+          'a fold reads related rows under the symbol of its relation, not under a text key made of the name: the solver is given the same problem, the facts kept for a relation are kept by its digest or not at all, and the evaluation version is part of every kept key',
+      },
     ],
   },
   {
@@ -1674,6 +1681,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '85b0f417dd5fab8c352a09a6a29fe1b62fe1fa68aa2c2d7338e29cec26a3a682',
         unchanged:
           'concrete write checks now distinguish a literal star from its siblings. Opaque bodies have no stored lowering or proof, and the literal prefix tests for narrowing and change plans retain their answers.',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@8 metakit/lowered-structured@2 4',
+        hash: 'ba1ac0d317e1980297bb752bb9b56efd14661b82603f8d14fc3015c151c11451',
+        unchanged:
+          'a fold reads related rows under the symbol of its relation, not under a text key made of the name: the page folds none, a step prints as it did, and a set that would lose the related rows of a member is refused by the page and by evaluation alike',
       },
     ],
   },
@@ -2242,6 +2255,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'concrete write checks now distinguish a literal star from its siblings. Opaque bodies have no stored lowering or proof, and the literal prefix tests for narrowing and change plans retain their answers.',
       },
+      {
+        version: '2,2 2 6',
+        hash: 'fa3784a7d0f6f16e919c4a6112d44f147b3093a5b36a1d8a970ed081df53162d',
+        unchanged:
+          'a fold reads related rows under the symbol of its relation, not under a text key made of the name: SQL finds the table given for the relation itself, and prints the same text',
+      },
     ],
   },
   {
@@ -2530,6 +2549,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'a2614bfca4005e89dfdf5ed7e9dba4d6b78567df235b22032aa1d6baa9530a9a',
         unchanged:
           "a null, or an undefined, the Schema of a value takes itself without declaring it is one a state may hold there: a step stores it, and the checker, the prover, a migration's SQL and an artifact's reader allow for it, so a True that rested on such a place holding a value, and a module that deletes the key, are not served",
+      },
+      {
+        version: '1,1,1 1 2,1 1',
+        hash: '4a47d87885e8e867347d35b4f0b0ca6748811c43213f2c75c2b0188be44725b8',
+        unchanged:
+          'a fold reads related rows under the symbol of its relation, not under a text key made of the name: each rewrite gives the term it gave',
       },
     ],
   },
@@ -2985,6 +3010,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'concrete write checks now distinguish a literal star from its siblings. Opaque bodies have no stored lowering or proof, and the literal prefix tests for narrowing and change plans retain their answers.',
       },
+      {
+        version: '2',
+        hash: '6dc4167a8fcc8e0c67f2c0c11aee03d51069f3102d16e0a88d113a2266fb720d',
+        unchanged:
+          'a fold reads related rows under the symbol of its relation, not under a text key made of the name: no write check folds any',
+      },
     ],
   },
   {
@@ -3108,6 +3139,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the code that runs an implementation moved onto its entry; what is written is the same (the golden files stand)',
       },
+      { version: '5', hash: 'e7d81c1dddb3c22e5f7629940fe972effbd5ed1809cdff26cd237006b0a56792' },
     ],
   },
   {
@@ -3357,6 +3389,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a transition is recorded where it is built and asked for where it is read; a copy of a transition is refused; the manifest of any other is the same',
       },
+      {
+        version: 'metakit/manifest@2 metakit/manifest@2',
+        hash: 'ecafed5e87767f69516358990079cac1e0493362cb05e94fc66ce4fae8f66f2c',
+        unchanged:
+          'the manifest lists the relations a definition folds by the digest it listed them by; only where the node holds the relation moved',
+      },
     ],
   },
   {
@@ -3431,6 +3469,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'dabd39605917d07437665a78c0b8ffe4b2b4180b3f3e9eccd39494afaee496a4',
         unchanged:
           'the code that runs an implementation moved onto its entry; the text that is hashed is the same (the golden hashes stand)',
+      },
+      {
+        version: '4',
+        hash: '31a8721127dc0e39cea69bf2d27ebcb2ec2d414b1df7aec9f2a794beabcb2192',
+        unchanged:
+          'a fold over related rows is written with the digest of its relation, and one with no digest has no hash: no payload written before held one, so the hash of such a term is a new one and no kept answer is found under it by another term; a term that folds no related rows is hashed as it was',
       },
     ],
   },
@@ -3512,6 +3556,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a transition is recorded where it is built and asked for where it is read; the Schemas it holds have the AST they had; the goldens and the small machines hash as they did',
       },
+      {
+        version: '2 2 4 2 2 2',
+        hash: '4fb70358c2b1a04f8a9917737431ad053ac2eb426dd8d6fad03623e10536245e',
+        unchanged:
+          'a fold over related rows is written with the digest of its relation, and one with no digest has no hash: no payload written before held one, so the hash of such a term is a new one and no kept answer is found under it by another term; a term that folds no related rows is hashed as it was',
+      },
     ],
   },
   {
@@ -3527,6 +3577,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'an operation’s Schemas are frozen where they are and its arguments read once; its signature is the same',
       },
+      {
+        version: '1',
+        hash: '17bc5381146fe1b4a4e7921e33ba504073a63fb1394323bc269e7e5a0786a59a',
+        unchanged:
+          'a signature holds no fold over related rows but in a rule of a Schema, which now has no hash where it had one that named the relation by its name',
+      },
     ],
   },
   {
@@ -3540,6 +3596,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '1',
         hash: 'cb5f6064841f61c46949be327fd71a9a512ec8a48ddb428ccc90b488bab58c19',
         unchanged: 'the Schemas of a relation are read as they were; its contract is the same',
+      },
+      {
+        version: '1',
+        hash: '34bbe1a1dc78c96007f20b71c8c0fae52f92e4f4a6ec7158682ded0f129109d6',
+        unchanged:
+          'the digest of a relation is made of the same parts; the module now also refuses to give one for a relation that does not say both of its ends',
       },
     ],
   },

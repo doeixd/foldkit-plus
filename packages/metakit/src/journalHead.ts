@@ -7,6 +7,7 @@
 import { Effect, Option, Result, Schema, type SchemaAST } from 'effect'
 import { canonical, digest, domains, type Hashable } from './hash.js'
 import { encodeState } from './historyEntryEncode.js'
+import { relatedRowsIn } from './historyRelated.js'
 import { HistoryEncodeError, UnrecordableError, type HistorySchemaError } from './historyTypes.js'
 import { decodeState } from './historyValueCodec.js'
 import { logData, type LogData } from './journalData.js'
@@ -134,11 +135,28 @@ export const secretsAbsent = <A>(
   value: A,
   ast: SchemaAST.AST,
   place: ReadonlyArray<string>,
-): Effect.Effect<A, UnrecordableError> =>
-  Result.match(withoutSecrets(value, ast), {
+): Effect.Effect<A, UnrecordableError | HistoryEncodeError> => {
+  // A write can lose its relation slots during encoding. Check the value the
+  // step actually used before either redaction or replay can erase them.
+  const rows = Result.try(() => relatedRowsIn(value, ast))
+  if (Result.isFailure(rows)) {
+    return Effect.fail(new UnrecordableError({ reason: 'unencodable', at: place }))
+  }
+  if (Option.isSome(rows.success)) {
+    const { at, relation } = rows.success.value
+    const path = at.length === 0 ? 'the value' : at.join('.')
+    return Effect.fail(
+      new HistoryEncodeError({
+        phase: 'schema',
+        detail: `${path} holds the rows of "${relation}" that Relation.withRows gave it; they are not recorded, so a replay could decide otherwise. Give the row without them`,
+      }),
+    )
+  }
+  return Result.match(withoutSecrets(value, ast), {
     onFailure: () => Effect.fail(new UnrecordableError({ reason: 'unencodable', at: place })),
     onSuccess: Effect.succeed,
   })
+}
 
 const unrecordableAt =
   (reason: UnrecordableError['reason']) =>
@@ -149,7 +167,7 @@ const unrecordableAt =
 export const settledState = <S>(
   schema: StateSchema<S>,
   state: S,
-): Effect.Effect<S, UnrecordableError> =>
+): Effect.Effect<S, UnrecordableError | HistoryEncodeError> =>
   Effect.flatMap(secretsAbsent(state, schema.ast, []), absent =>
     Object.is(absent, state)
       ? Effect.succeed(state)

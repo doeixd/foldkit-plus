@@ -283,7 +283,7 @@ export const walkRows = (
     ({ place, must: held, keyFields, narrowed }) => ({
       place: Node.RowsOver.$match(rows.over, {
         List: () => place,
-        Related: ({ relation }) => [...place, Node.relatedSegment(relation)],
+        Related: ({ relation }) => [...place, Node.relatedSegment(relation.name)],
       }),
       must: held,
       keyFields: isList ? keyFields : Option.some([]),

@@ -46,6 +46,7 @@ import {
 } from './artifactSchema.js'
 import { resolveLimits } from './artifactLimits.js'
 import { emptyRegistry } from './artifactRegistry.js'
+import { relationPicker, takeRelations } from './artifactRelations.js'
 import { takeArtifact, checkArity, checkCaseLabels, copyLiteral } from './artifactWire.js'
 import { openTaken } from './wireTake.js'
 import { inferNodeKind, kindCompatible, kindOfAst } from './artifactKinds.js'
@@ -55,7 +56,6 @@ import { canonical, type Hashable } from './hash.js'
 import { optionInner } from './path.js'
 import { keyedListOf, oneOfAsts, setListOf } from './pathSchema.js'
 import { unwrapSuspend } from './schemaAdmits.js'
-import { areSamePresent } from './schemaSame.js'
 import { agreedHoldPlan, attachFieldHold, describeHoldPlan, type HoldPlan } from './writeHolds.js'
 import {
   collectKeyedConstructors,
@@ -100,6 +100,7 @@ const decodeAgainstRoot = <Env, A>(
     const versionFound = { present: false }
     const versionErr = codecVersionError(raw, versionFound)
     if (versionErr !== undefined) return yield* versionErr
+    const relations = yield* takeRelations(options)
     const limits = resolveLimits(options.limits)
     const taken = yield* takeArtifact(raw, limits, versionFound.present)
     const { nodes } = yield* decodeWire(openTaken(taken), { onExcessProperty: 'error' }).pipe(
@@ -153,6 +154,8 @@ const decodeAgainstRoot = <Env, A>(
         onSome: Effect.succeed,
       })
     }
+
+    const pickRelation = relationPicker(relations)
 
     const resolveCore = (id: string): Effect.Effect<Node.AnyOp, UnknownOperationError> => {
       if (!isCoreOpId(id)) {
@@ -286,7 +289,7 @@ const decodeAgainstRoot = <Env, A>(
       const out: Array<SchemaAST.Objects> = []
       const seen = new Set<SchemaAST.AST>()
       collectStructs(rootAst, out, seen)
-      for (const rel of options.relations ?? []) {
+      for (const rel of relations) {
         collectStructs(rel.from.ast, out, seen)
         if (rel.to !== undefined) collectStructs(rel.to.ast, out, seen)
       }
@@ -713,53 +716,12 @@ const decodeAgainstRoot = <Env, A>(
               }
               return Effect.succeed(Node.RowsOver.List({ list: source }))
             }),
-          Related: ({ of, relation, cardinality }) =>
-            Effect.flatMap(rebuild(of, scope), source => {
-              const matching = (options.relations ?? []).filter(rel => rel.name === relation)
-              let chosen = matching.length === 1 ? matching[0] : undefined
-              if (matching.length > 1 && Node.$is('Path')(source)) {
-                const sourceAst = Option.orElse(source.ast, () => receiverRead(source))
-                if (Option.isSome(sourceAst)) {
-                  const byTo = matching.filter(
-                    rel => rel.to !== undefined && areSamePresent(sourceAst.value, rel.to.ast),
-                  )
-                  if (byTo.length === 1) chosen = byTo[0]
-                }
-              }
-              if (matching.length > 1 && chosen === undefined) {
-                return Effect.fail(
-                  new ArtifactDecodeError({
-                    phase: 'scope',
-                    path: `Rows.over.${relation}`,
-                    detail: `ambiguous relation "${relation}" in decode options`,
-                  }),
-                )
-              }
-              if (chosen !== undefined) {
-                elementAst = Option.some(chosen.from.ast)
-                return Effect.succeed(
-                  Node.RowsOver.Related({
-                    of: source,
-                    relation,
-                    ...(chosen.to === undefined ? {} : { ref: chosen }),
-                    ...(cardinality === undefined ? {} : { cardinality }),
-                  }),
-                )
-              }
-              if (Node.$is('Path')(source)) {
-                const sourceAst = Option.orElse(source.ast, () => receiverRead(source))
-                const relField = Option.flatMap(sourceAst, ast =>
-                  resolveRawSegments(ast, [Node.relatedSegment(relation)]),
-                )
-                elementAst = Option.flatMap(relField, arrayElementAst)
-              }
-              return Effect.succeed(
-                Node.RowsOver.Related({
-                  of: source,
-                  relation,
-                  ...(cardinality === undefined ? {} : { cardinality }),
-                }),
-              )
+          Related: ({ of, relation, id }) =>
+            Effect.gen(function* () {
+              const source = yield* rebuild(of, scope)
+              const chosen = yield* pickRelation(relation, id)
+              elementAst = Option.some(chosen.from.ast)
+              return Node.RowsOver.Related({ of: source, relation: chosen })
             }),
         })
         let foreignOp: Node.ForeignOp | undefined = undefined

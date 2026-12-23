@@ -104,9 +104,9 @@ export default [
     edits: [
       {
         file: '../../metakit/src/ops/partialRows.ts',
-        find: '          return Option.flatMap(lookup(related.of), row =>',
+        find: '          return Option.flatMap(lookup(of), row =>',
         replace:
-          '          return Option.flatMap(related.of.bound === undefined ? lookup(related.of) : Option.none(), row =>',
+          '          return Option.flatMap(of.bound === undefined ? lookup(of) : Option.none(), row =>',
       },
     ],
     tests,

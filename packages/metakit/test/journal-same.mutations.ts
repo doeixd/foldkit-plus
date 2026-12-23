@@ -136,6 +136,21 @@ export default [
     "b === null) return HERE\n  if (depth >= MAX_DEPTH) throw new Error('too deep to compare')",
     'b === null) return HERE\n  if (depth >= MAX_DEPTH) return',
   ),
+  each(
+    'the rows a row was given of a relation are a part of it',
+    'const rest = (value: object) => keysOf(value)',
+    'const rest = (value: object) => ownKeys(value)',
+  ),
+  each(
+    'two members of a set given other rows are not paired',
+    'keysOf(value).map(key => {',
+    'ownKeys(value).map(key => {',
+  ),
+  each(
+    'no symbol is a part of a row',
+    'filter(key => !isRelationSlot(key))',
+    "filter(key => !isRelationSlot(key) && typeof key !== 'symbol')",
+  ),
   each('a journal compares two secrets', "reading.secrets === 'apart' || ", ''),
   ...[
     ['two recorded values that differ are one', 'if (left === right) return []', 'return []'],

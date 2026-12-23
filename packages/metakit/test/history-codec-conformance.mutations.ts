@@ -46,9 +46,11 @@ export default [
     name: 'a value its Schema refuses kills History.schema instead of being refused (#905)',
     edits: [
       {
-        file: '../src/historyHidden.ts',
-        find: 'asked(write(value))',
-        replace: 'asked(Result.succeed(Result.getOrThrow(write(value))))',
+        file: '../src/historyCodec.ts',
+        find: `encodeValue(machine, val as History<M> | Decoded<M>).pipe(
+          Effect.mapError(err => new SchemaIssue.InvalidValue({ message: err.detail })),`,
+        replace: `encodeValue(machine, val as History<M> | Decoded<M>).pipe(
+          Effect.mapError(() => { throw new Error('died') }),`,
       },
     ],
     tests,

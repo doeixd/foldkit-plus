@@ -258,8 +258,8 @@ export default [
   mutation(
     'a fold holds a relation MetaKit did not make',
     '../src/nodeTree.ts',
-    "held.ref !== undefined && !isAuthentic('relation', held.ref)",
-    'held.relation === undefined',
+    "if (isAuthentic('relation', relation)) return undefined",
+    'if (relation !== undefined) return undefined',
   ),
   mutation(
     'a relation can be changed after a term holds it',

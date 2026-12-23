@@ -29,6 +29,7 @@ import {
   wrong,
 } from './nodeParts.js'
 import { freeze, hasOwn } from './platform.js'
+import type { RelationRef } from './relatedRows.js'
 
 /** Optional author-declared public label carried for `Transition.refusal` (ignored by all other readers). */
 interface Labeled {
@@ -242,27 +243,18 @@ export type RowsFold = (typeof rowsFolds)[number]
  * What a `Rows` node asks its question of: the elements of a list the
  * environment holds (`List`), or the rows of another kind pointing at the row
  * `of` reads through `relation` (`Related`), held under that row at the
- * segment `<relation>` as `{ rows, whole }`, where `whole` says whether these
+ * relation's `slot` as `{ rows, whole }`, where `whole` says whether these
  * are all of them.
  */
 export type RowsOver = Data.TaggedEnum<{
   List: { readonly list: Node }
   Related: {
     readonly of: Node
-    readonly relation: string
-    /** Live in-process relation reference (carries the unique Symbol slot); absent on wire-decoded nodes. */
-    readonly ref?: { readonly slot: symbol } | undefined
-    /** Full 256-bit `metakit/relation@1` digest carried by wire-decoded nodes. */
-    readonly id?: string | undefined
-    /** The relation's declared cardinality, kept through rewrites and artifacts; no reader bounds the rows by it, since nothing checks the rows held against it. */
-    readonly cardinality?: 'one' | 'optional' | 'many'
+    readonly relation: RelationRef
   }
 }>
 
 export const RowsOver = Data.taggedEnum<RowsOver>()
-
-/** The segment under a row at which the rows pointing at it through `relation` are held. */
-export const relatedSegment = (relation: string): string => `<${relation}`
 
 /** How a reader evaluates a body, shows a value, and keeps a `Rows` node it cannot decide. */
 export interface RowsReader<T> {
@@ -452,27 +444,25 @@ export const unknownFold = (fold: Fold): Refusal | undefined => {
 
 type Related = Extract<RowsOver, { readonly _tag: 'Related' }>
 
-const relatedParts: Takes<Omit<Related, '_tag'>> = {
-  of: ownNode,
-  relation: text,
-  ref: ref => ref, // asked about below, by the relation's name
-  id: maybeText,
-  cardinality: /* @__PURE__ */ optional(/* @__PURE__ */ oneOf('one', 'optional', 'many')),
+/** The refusal of a relation this copy did not make: a reader finds the rows by its slot each time it reads. */
+const unknownRelation = (relation: RelationRef): Refusal | undefined => {
+  if (isAuthentic('relation', relation)) return undefined
+  const name: unknown = relation?.name
+  return typeof name !== 'string'
+    ? unmadePart('relation', 'a relation')
+    : unmadePart(`rows.${name}`, `the relation "${name}"`)
 }
 
-/** Related rows; a relation `Relation.define` did not give is refused, since a reader finds the rows by its slot each time it reads. */
-const related = (part: Related): RowsOver => {
-  const held = taken(relatedParts, part)
-  if (held.ref !== undefined && !isAuthentic('relation', held.ref))
-    throw unmadePart(`rows.${held.relation}`, `the relation "${held.relation}"`)
-  return RowsOver.Related(held)
+const relatedParts: Takes<Omit<Related, '_tag'>> = {
+  of: ownNode,
+  relation: /* @__PURE__ */ known(unknownRelation),
 }
 
 /** How each source of rows is taken; the type asks for a row for every one there is. */
 const sources: { readonly [Tag in RowsOver['_tag']]: (part: RowsOver) => RowsOver } = {
   // casts: the tag a row stands under says which source `part` is, and each of its parts is asked about
   List: part => RowsOver.List(taken({ list: ownNode }, part as { readonly list: Node })),
-  Related: part => related(part as Related),
+  Related: part => RowsOver.Related(taken(relatedParts, part as Related)),
 }
 
 /** What a `Rows` node asks its question of, its tag read once. */

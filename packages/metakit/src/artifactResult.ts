@@ -25,6 +25,7 @@ import { keyedListOf } from './pathSchema.js'
 import { membersDroppingChecks } from './absenceShape.js'
 import { unwrapSuspend } from './schemaAdmits.js'
 import { joinBranches, unionAst } from './schemaJoin.js'
+import { relatedRowAst } from './relationHash.js'
 import { areSamePresent } from './schemaSame.js'
 
 /** Both or either undecided: `undefined` where neither side decides. */
@@ -419,13 +420,9 @@ const makeProof = (readOf: (path: Node.PathNode) => Option.Option<SchemaAST.AST>
         const list = Node.RowsOver.$is('List')(rows.over)
           ? Option.some(rows.over.list)
           : Option.none()
-        const relatedElement =
-          Node.RowsOver.$is('Related')(rows.over) &&
-          rows.over.ref !== undefined &&
-          'from' in rows.over.ref &&
-          Schema.isSchema(rows.over.ref.from)
-            ? Option.some(rows.over.ref.from.ast)
-            : Option.none()
+        const relatedElement = Node.RowsOver.$is('Related')(rows.over)
+          ? relatedRowAst(rows.over.relation)
+          : Option.none()
         const rowElementFits = () =>
           Option.exists(list, elementFits) ||
           Option.exists(relatedElement, element => astFits(element, target, allowNull))

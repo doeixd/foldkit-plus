@@ -15,6 +15,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Bool, Eq, Expr, Num, Opt, Ord, Path, Verdict } from '@doeixd/metakit'
 import * as Drizzle from '../src/index.js'
 import * as Relation from '@doeixd/metakit/relation'
+import { withRelated } from '../../metakit/src/relatedRows.js'
 import * as Sql from '@doeixd/metakit/sql'
 
 const Company = Schema.Struct({
@@ -562,14 +563,13 @@ describe('2-level nested related folds', () => {
 describe('Expr.judge on partial correlated and nested related rows', () => {
   it('returns Unknown when outer field read by correlated body is missing', () => {
     const pred = Relation.any(companyPath, EmpsOfCompany, e => Eq.is(e.dept, companyPath.dept))
-    const partialCompany = {
-      id: 'c1',
-      minScore: 5,
-      [EmpsOfCompany.slot]: {
-        rows: [{ id: 'e1', companyId: 'c1', dept: 'eng', score: 6 }],
-        whole: true,
-      },
-    }
+    // The judge receives partial rows; use the same relation-slot maker without a complete row type.
+    const partialCompany = withRelated(
+      { id: 'c1', minScore: 5 },
+      EmpsOfCompany,
+      [{ id: 'e1', companyId: 'c1', dept: 'eng', score: 6 }],
+      true,
+    )
     const v = Expr.judge(pred, { row: partialCompany })
     expect(Verdict.isUnknown(v)).toBe(true)
   })
@@ -605,36 +605,32 @@ describe('Expr.judge on partial correlated and nested related rows', () => {
     const pred = Relation.any(companyPath, EmpsOfCompany, e =>
       Relation.any(e, TasksOfEmp, t => Eq.is(t.dept, companyPath.dept)),
     )
-    const partialParentMatch = {
-      id: 'e1',
-      dept: 'eng',
-      [TasksOfEmp.slot]: {
-        rows: [{ id: 't1', empId: 'e1', dept: 'eng', weight: 10 }],
-        whole: true,
-      },
-    }
-    const companyMatch = {
-      id: 'c1',
-      dept: 'eng',
-      minScore: 5,
-      [EmpsOfCompany.slot]: { rows: [partialParentMatch], whole: true },
-    }
+    const partialParentMatch = withRelated(
+      { id: 'e1', dept: 'eng' },
+      TasksOfEmp,
+      [{ id: 't1', empId: 'e1', dept: 'eng', weight: 10 }],
+      true,
+    )
+    const companyMatch = withRelated(
+      { id: 'c1', dept: 'eng', minScore: 5 },
+      EmpsOfCompany,
+      [partialParentMatch],
+      true,
+    )
     expect(Verdict.isTrue(Expr.judge(pred, { row: companyMatch }))).toBe(true)
 
-    const partialParentMiss = {
-      id: 'e1',
-      dept: 'eng',
-      [TasksOfEmp.slot]: {
-        rows: [{ id: 't2', empId: 'e1', dept: 'ops', weight: 2 }],
-        whole: true,
-      },
-    }
-    const companyMiss = {
-      id: 'c1',
-      dept: 'eng',
-      minScore: 5,
-      [EmpsOfCompany.slot]: { rows: [partialParentMiss], whole: true },
-    }
+    const partialParentMiss = withRelated(
+      { id: 'e1', dept: 'eng' },
+      TasksOfEmp,
+      [{ id: 't2', empId: 'e1', dept: 'ops', weight: 2 }],
+      true,
+    )
+    const companyMiss = withRelated(
+      { id: 'c1', dept: 'eng', minScore: 5 },
+      EmpsOfCompany,
+      [partialParentMiss],
+      true,
+    )
     expect(Verdict.isFalse(Expr.judge(pred, { row: companyMiss }))).toBe(true)
   })
 

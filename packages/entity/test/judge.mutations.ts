@@ -32,7 +32,7 @@ export default [
   },
   {
     name: 'an exists is false where pointing rows may be missing',
-    edits: [{ file: lowerEnv, find: 'whole: Option.isNone(missing),', replace: 'whole: true,' }],
+    edits: [{ file: lowerEnv, find: 'Option.isNone(missing),', replace: 'true,' }],
     tests: judge,
   },
   {

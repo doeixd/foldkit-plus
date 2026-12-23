@@ -945,7 +945,7 @@ describe('H9: lowerRows refuses min and max over non-numeric related columns', (
     const minStr = wrap<{ readonly row: typeof Parent.Type }, unknown>(
       Node.Rows({
         fold: minFold,
-        over: Node.RowsOver.Related({ of: P.node, relation: rel.name }),
+        over: Node.RowsOver.Related({ of: P.node, relation: rel }),
         where: Option.none(),
         value: Option.some(
           Node.Path({ segments: ['s'], ast: Option.some(Schema.String.ast), bound: binder }),
@@ -957,7 +957,7 @@ describe('H9: lowerRows refuses min and max over non-numeric related columns', (
     const maxBool = wrap<{ readonly row: typeof Parent.Type }, unknown>(
       Node.Rows({
         fold: maxFold,
-        over: Node.RowsOver.Related({ of: P.node, relation: rel.name }),
+        over: Node.RowsOver.Related({ of: P.node, relation: rel }),
         where: Option.none(),
         value: Option.some(
           Node.Path({ segments: ['b'], ast: Option.some(Schema.Boolean.ast), bound: binder }),
@@ -1060,7 +1060,7 @@ describe('H10: Sql and Drizzle refuse rows.reduce without full commutative-monoi
       const reduced = wrap<{ readonly row: typeof Parent.Type }, number | null>(
         Node.Rows({
           fold: reduceFold,
-          over: Node.RowsOver.Related({ of: P.node, relation: rel.name }),
+          over: Node.RowsOver.Related({ of: P.node, relation: rel }),
           where: Option.none(),
           value: Option.some(
             Node.Path({ segments: ['v'], ast: Option.some(Schema.Int.ast), bound: binder }),

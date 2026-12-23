@@ -30,6 +30,22 @@ import { isHeldList } from '../pathStore.js'
 import { isPlainObject } from '../plain.js'
 
 /**
+ * Whether two records hold the same under every symbol. Equality does not look
+ * there, but a fold over related rows does, so a reader that drops them has
+ * given another answer.
+ */
+const sameBeside = (left: object, right: object): boolean => {
+  const names = Object.getOwnPropertySymbols(left)
+  return (
+    names.length === Object.getOwnPropertySymbols(right).length &&
+    names.every(
+      name =>
+        Object.hasOwn(right, name) && sameAnswer(Reflect.get(left, name), Reflect.get(right, name)),
+    )
+  )
+}
+
+/**
  * Whether two values the kernel equates are held in one runtime form wherever
  * it looked inside them: a set only with a set, a held list with a held list,
  * an Effect `Option` with an Effect `Option`, a list with a list.
@@ -49,7 +65,7 @@ const oneForm = (left: unknown, right: unknown): boolean => {
       left.every((each, at) => oneForm(each, right[at]))
     )
   if (isPlainObject(left) && isPlainObject(right))
-    return Object.keys(left).every(key => oneForm(left[key], right[key]))
+    return Object.keys(left).every(key => oneForm(left[key], right[key])) && sameBeside(left, right)
   return true
 }
 

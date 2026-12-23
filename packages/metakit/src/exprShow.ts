@@ -93,7 +93,7 @@ const printerOf = (): Node.NodePrinter => {
       Rows: rows => {
         const source = Node.RowsOver.$match(rows.over, {
           List: () => part(0),
-          Related: ({ relation }) => `${part(0)}.${Node.relatedSegment(relation)}`,
+          Related: ({ relation }) => `${part(0)}.${Node.relatedSegment(relation.name)}`,
         })
         // The list is read outside the fold; the body's parts inside it.
         depth++

@@ -48,8 +48,8 @@ export default [
   edit(
     'logicalDomain: accepts symbol-keyed own record property',
     logical,
-    "    if (typeof key === 'symbol') {\n",
-    "    if (!list && typeof key === 'symbol') continue\n    if (typeof key === 'symbol') {\n",
+    '(list || !isRelationSlot(key))',
+    'list',
   ),
   edit(
     'logicalDomain: accepts non-enumerable own array element',
@@ -90,8 +90,8 @@ export default [
   edit(
     'logicalDomain: accepts extra own properties on arrays',
     logical,
-    '    if (list && !(matches(ARRAY_INDEX, key) && +key < length)) {',
-    '    if (false && !(matches(ARRAY_INDEX, key) && +key < length)) {',
+    "    if (list && typeof key === 'string' && !(matches(ARRAY_INDEX, key) && +key < length)) {",
+    "    if (false && typeof key === 'string' && !(matches(ARRAY_INDEX, key) && +key < length)) {",
   ),
   edit(
     'logicalDomain: accepts non-finite numbers',

@@ -114,7 +114,8 @@ export type Digest<Kind extends string = string> = string & { readonly [DigestKi
  * canonical JSON cannot write (`'leaf'`: a non-finite number, `-0`, a bigint,
  * a function, a symbol, `undefined` in a list, a class instance), or it reads
  * a Schema holding a check or declaration with no representation identity
- * (`'unidentified'`; `detail` names the field), or it calls a derived
+ * (`'unidentified'`; `detail` names the field) or folds the rows of a relation
+ * that does not say both of its ends (`'unidentified'` too), or it calls a derived
  * operation whose definition reaches itself (`'cycle'`; `detail` names the chain).
  * Any other failure on the way to a hash is an error of its own, never this.
  */
@@ -123,7 +124,11 @@ export class Unhashable extends Schema.TaggedError<Unhashable>()('Unhashable', {
   detail: Schema.String,
   /** For `'unidentified'`: what has no identity and at which field, with no word of the Schema's author. */
   unidentified: Schema.optionalKey(Schema.String),
-}) {}
+}) {
+  override get message(): string {
+    return `[metakit/hash] no hash (${this.reason}): ${this.detail}`
+  }
+}
 
 /** What `canonical` writes: JSON, where an object's key holding `undefined` is absent. */
 export type Hashable =

@@ -32,7 +32,8 @@ export interface NodeTable {
 
 /**
  * What an entry holds beyond its node: a path's `read` (the interface of its
- * Schema, or `null`) and a foreign call's `calls`. `artifactCalls.ts` gives
+ * Schema, or `null`), a foreign call's `calls` and a related fold's relation
+ * by its digest. `artifactCalls.ts` gives
  * the ones every hash uses; a refine rule's artifact holds none (`noReads`).
  */
 export interface Readers {
@@ -41,15 +42,25 @@ export interface Readers {
     op: Node.ForeignOp,
     chain: ReadonlyArray<Node.ForeignOp>,
   ) => Effect.Effect<string | null, EncodeError>
+  readonly relation: (relation: Node.RelationRef) => Effect.Effect<string, EncodeError>
 }
 
 /**
  * Readers that hold nothing, for the rule an `Expr.refine` check carries: it
  * reads the value it refines, whose interface is the one that holds the rule.
+ * A rule is asked of a decoded value, which holds no related rows, so one that
+ * folds them has no reading to hash.
  */
 export const noReads: Readers = {
   read: () => Effect.succeed(null),
   calls: () => Effect.succeed(null),
+  relation: ({ name }) =>
+    Effect.fail(
+      new Unhashable({
+        reason: 'unidentified',
+        detail: `an Expr.refine rule folds the rows of "${name}", and the value a Schema checks holds no related rows`,
+      }),
+    ),
 }
 
 export interface TableOptions {
@@ -308,14 +319,14 @@ export const tableWith = (
               const over = yield* Node.RowsOver.$match(rows.over, {
                 List: ({ list }) =>
                   Effect.map(child(list), index => ({ _tag: 'List' as const, list: index })),
-                Related: ({ of, relation, cardinality }) =>
+                Related: ({ of, relation }) =>
                   Effect.gen(function* () {
-                    yield* string(relation)
+                    yield* string(relation.name)
                     return {
                       _tag: 'Related' as const,
                       of: yield* child(of),
-                      relation,
-                      ...(cardinality === undefined ? {} : { cardinality }),
+                      relation: relation.name,
+                      id: yield* readers.relation(relation),
                     }
                   }),
               })

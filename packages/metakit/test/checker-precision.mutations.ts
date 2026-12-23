@@ -210,9 +210,9 @@ export default [
     exists,
     'a known source is taken for a row whatever it holds',
     kind,
-    `    Related: related => {
+    `    Related: ({ relation }) => {
       if (!isRecord(value) || Node.isRefusal(value)) return false`,
-    `    Related: related => {
+    `    Related: ({ relation }) => {
       if (true) return true
       if (!isRecord(value) || Node.isRefusal(value)) return false`,
   ),

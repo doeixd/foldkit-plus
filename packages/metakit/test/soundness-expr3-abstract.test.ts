@@ -39,7 +39,7 @@ describe('third expression soundness pass H7: AbstractState.hasValue on Rows(cou
     const countRel = Expr.fromNode<EnvType, number | null>(
       Node.Rows({
         fold: countFold,
-        over: Node.RowsOver.Related({ of: E.row.node, relation: 'items' }),
+        over: Node.RowsOver.Related({ of: E.row.node, relation: Node.relationRef('items') }),
         where: Option.none(),
         value: Option.none(),
         set: [],

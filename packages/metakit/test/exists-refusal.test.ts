@@ -35,9 +35,10 @@ const call = (op: Node.AnyOp, ...args: ReadonlyArray<Node.Node>): Node.Node =>
   Node.Call({ op, args })
 const list = Node.Path({ segments: ['row', 'list'], ast: Option.some(Row.fields.list.ast) })
 const overList = Node.RowsOver.List({ list })
+const rel = Node.relationRef('rel')
 const related = Node.RowsOver.Related({
   of: Node.Path({ segments: ['row'], ast: Option.none() }),
-  relation: 'rel',
+  relation: rel,
 })
 const rows = (fold: Node.RowsFold, over: Node.RowsOver, where?: Node.Node): Node.Node =>
   Node.Rows({
@@ -92,7 +93,7 @@ describe('an exists', () => {
     ],
     [
       'a related source that is no read',
-      rows('any', Node.RowsOver.Related({ of: lit(1), relation: 'rel' })),
+      rows('any', Node.RowsOver.Related({ of: lit(1), relation: rel })),
     ],
   ])('may be refused: %s', (_, node) => {
     expect(cannotRefuse(node)).toBe(false)
@@ -188,7 +189,7 @@ const environment = (r: Random) => {
     row: {
       n: 1,
       list: items,
-      ...(r.next() < 0.8 ? { [Node.relatedSegment('rel')]: { rows: items, whole: true } } : {}),
+      ...(r.next() < 0.8 ? { [rel.slot]: { rows: items, whole: true } } : {}),
     },
     input: { v: r.pick(['', 'a', 'a\u0000']), w: r.pick(['', 'a']) },
   }

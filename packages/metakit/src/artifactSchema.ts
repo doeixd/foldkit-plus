@@ -9,9 +9,10 @@ import { isPlainObject } from './plain.js'
  * Current wire format version for portable artifacts and bundles. Version 2 is
  * the node table: each distinct node once, children by index. Version 3: a
  * transition bundle's write states what its `null` stores (`absence`) where
- * it stated `nullable`.
+ * it stated `nullable`. Version 5: a fold over related rows holds its
+ * relation's digest beside its name, and no cardinality.
  */
-export const CODEC_VERSION = 4 as const
+export const CODEC_VERSION = 5 as const
 
 export { DEFAULT_LIMITS, type ArtifactLimits } from './artifactLimits.js'
 
@@ -231,8 +232,6 @@ export type PortableOpRef = Schema.Schema.Type<typeof PortableOpRef>
 
 const RowsFoldSchema = Schema.Literals(rowsFolds)
 
-const CardinalitySchema = Schema.Literals(['one', 'optional', 'many'])
-
 /** A child: the index of an earlier entry of the same table. */
 const Index = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 
@@ -275,8 +274,10 @@ export const ArtifactEntry = Schema.Union([
       Schema.TaggedStruct('List', { list: Index }),
       Schema.TaggedStruct('Related', {
         of: Index,
+        /** The relation's name, for messages: `id` is what says which relation it is. */
         relation: Schema.String,
-        cardinality: Schema.optionalKey(CardinalitySchema),
+        /** The relation's digest (`Artifact.relationFingerprint`). */
+        id: Schema.String,
       }),
     ]),
     where: Schema.optionalKey(Index),

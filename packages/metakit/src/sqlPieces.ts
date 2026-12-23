@@ -50,7 +50,7 @@ export type SqlPiece = Data.TaggedEnum<{
    */
   Rows: {
     readonly fold: RelatedFold
-    readonly relation: string
+    readonly relation: Node.RelationRef
     readonly of: ReadonlyArray<string>
     readonly ofDepth: 'root' | number
     readonly where: Option.Option<Sql>
@@ -170,7 +170,7 @@ export const rowsPiece = ({
 }: {
   readonly node: Node.Rows
   readonly fold: RelatedFold
-  readonly relation: string
+  readonly relation: Node.RelationRef
   readonly of: ReadonlyArray<string>
   readonly ofDepth: 'root' | number
   readonly where: Option.Option<Sql>

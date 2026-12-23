@@ -547,12 +547,7 @@ describe('H5: Foreign operations and Relation.reduce screen non-finite numbers a
     )
 
     const envOf = (id: string, x: number, s: string) => ({
-      row: {
-        id,
-        x,
-        s,
-        [Node.relatedSegment(rel.name)]: { rows: [{ id: 'c', pid: id, x, s }], whole: true },
-      },
+      row: Relation.withRows({ id, x, s }, rel, [{ id: 'c', pid: id, x, s }]),
     })
     const pgRows = [
       envOf('p_inf', Infinity, 'ok'),
@@ -1825,10 +1820,7 @@ describe('Seeded generated agreement sweep across every operator, foreign ops, a
     }
 
     const envOf = (entry: { readonly row: ParentRow; readonly kids: ReadonlyArray<ChildRow> }) => ({
-      row: {
-        ...entry.row,
-        [Node.relatedSegment(rel.name)]: { rows: entry.kids, whole: true },
-      },
+      row: Relation.withRows(entry.row, rel, entry.kids),
     })
 
     const pgOpts = {

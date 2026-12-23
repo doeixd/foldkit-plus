@@ -3,7 +3,7 @@
  * relation written, and how is `exists`?"): a hop is a `Path` through the
  * segment `@relation` (`row.@author.handle`), null where the link is null or
  * reaches no row; `Expr.exists` is metakit's `Rows` node with the fold `any`
- * over the rows pointing at a row, held under `<Entity.relation`, whose filter
+ * over the rows pointing at a row, held under the relation's own symbol, whose filter
  * reads the pointing row under `each`. `Expr.is` asks a row's case.
  */
 import { Match, Option, type Schema } from 'effect'
@@ -24,7 +24,7 @@ import {
   originOf,
   originTagged,
   readStored,
-  relationName,
+  relationRef,
   toNode,
   type EntityEnv,
   type Expr,
@@ -105,7 +105,7 @@ const pointing = (
     fold: anyFold,
     over: Node.RowsOver.Related({
       of: Node.Path({ segments: hops(['row'], via), ast: Option.none() }),
-      relation: relationName(relation),
+      relation: relationRef(relation),
     }),
     where,
     value: Option.none(),

@@ -22,7 +22,7 @@ export interface PrepareOptions {
 }
 
 export interface PreparedPlan<Env, A> {
-  /** Content fingerprint of the canonical portable expression (`Option.none()` if it holds an `Opaque` node or a non-portable literal). */
+  /** Content fingerprint of the canonical portable expression (`Option.none()` if it has no hash). */
   readonly fingerprint: Option.Option<Artifact.ArtifactFingerprint>
   /** Cache key for prepared execution: `Option.none()` if non-portable, or if a foreign operation it can run (a derived one's included) is missing from the backend or has no identity. */
   readonly evidenceKey: Option.Option<Artifact.EvidenceKey>
@@ -134,8 +134,9 @@ const foreignRun = (root: Node.Node): ReadonlyArray<string> =>
  * `Interpreter` backend's `foreign` table, with `ArtifactFingerprint` and
  * `EvidenceKey` metadata.
  *
- * The fingerprint is `Option.none()` only where `expr` holds an `Opaque` node
- * or a non-portable literal; an expression the codec cannot encode for another
+ * The fingerprint is `Option.none()` only where `expr` has no hash
+ * (`Hash.Unhashable`: an `Opaque` node, a non-portable literal, a relation
+ * that does not say both of its ends); an expression the codec cannot encode for another
  * reason (past `Artifact.DEFAULT_LIMITS`) fails with that error.
  *
  * Observable behavior (values, `null`, `Refusal`, short-circuiting, numeric

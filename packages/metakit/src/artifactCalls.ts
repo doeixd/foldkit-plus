@@ -16,6 +16,7 @@ import { digest, domains, Unhashable, type Digest } from './hash.js'
 import * as Node from './node.js'
 import { genericOf } from './operationDefine.js'
 import type { AnyDerivedOperation } from './operationDerived.js'
+import { relationDigest } from './relationHash.js'
 import { interfaceOfAst, interfaceOfRead } from './schemaInterface.js'
 
 /** Content hash of a derived operation's definition (`sha256:<hex>`, domain `metakit/operation@2`). */
@@ -245,13 +246,14 @@ export const derivedCallsOf = (
   return [...found]
 }
 
-/** What every hash's entries hold: each path's interface and what each foreign call means. */
+/** What every hash's entries hold: each path's interface, what each foreign call means and which relation a fold reads. */
 const readers: Readers = {
   read: path => interfaceOfRead(path.ast, formatPath(path.segments)),
   calls: callsOf,
+  relation: relationDigest,
 }
 
-/** The table of `roots` as an artifact and every hash hold it (`tableWith` with each path's interface and each call's meaning). */
+/** The table of `roots` as an artifact and every hash hold it (`tableWith` with each path's interface, each call's meaning and each relation's digest). */
 export const nodeTable = (
   roots: ReadonlyArray<Node.Node>,
   options?: TableOptions,

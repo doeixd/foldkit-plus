@@ -523,8 +523,8 @@ describe('H2: ops/reads.ts separates reads from provenance for RowsOver.Related'
     expect(Verdict.isUnknown(Pairs.commutes(T1, T2))).toBe(true)
 
     // Witness: T1;T2 and T2;T1 disagree when orders[0] changes.
-    const order1 = { id: 'o1', '<lines': { rows: [{ qty: 10 }], whole: true } }
-    const order2 = { id: 'o2', '<lines': { rows: [{ qty: 99 }], whole: true } }
+    const order1 = Relation.withRows({ id: 'o1' }, Lines, [{ qty: 10 }])
+    const order2 = Relation.withRows({ id: 'o2' }, Lines, [{ qty: 99 }])
     const s0: typeof State.Type = {
       orders: [order1],
       at: 0,

@@ -557,12 +557,11 @@ describe('a relation MetaKit did not make', () => {
 
   it.each<[string, object]>([
     ['a copy', { ...members }],
-    ['one written by hand', { slot: members.slot }],
-  ])('is refused where a fold is made: %s', (_, ref) => {
+    ['one written by hand', { name: 'members', slot: members.slot }],
+  ])('is refused where a fold is made: %s', (_, relation) => {
     const over = Node.RowsOver.Related({
       of: one,
-      relation: 'members',
-      ref: ref as { readonly slot: symbol },
+      relation: relation as Node.RelationRef, // cast: what no caller with types can hand it
     })
     expect(() => Node.Rows({ ...overList, fold: folds.count, over })).toThrow(
       says('the relation "members"'),

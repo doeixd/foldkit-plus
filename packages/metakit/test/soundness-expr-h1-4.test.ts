@@ -106,6 +106,8 @@ describe('expression core soundness pass H1–H4', () => {
     })
   })
 
+  const itemsOf = Node.relationRef('items')
+
   describe('H3: RowsOver.Related does not bake a row Path into Lit when its relation slot is absent', () => {
     const Row = Schema.Struct({ id: Schema.Int })
     const Env = Schema.Struct({ row: Row })
@@ -114,7 +116,7 @@ describe('expression core soundness pass H1–H4', () => {
     const relatedAny = (): Node.Rows =>
       Node.Rows({
         fold: anyFold,
-        over: Node.RowsOver.Related({ of: E.row.node, relation: 'items' }),
+        over: Node.RowsOver.Related({ of: E.row.node, relation: itemsOf }),
         where: Option.some(Node.Lit({ value: true })),
         value: Option.none(),
         set: [],
@@ -127,7 +129,7 @@ describe('expression core soundness pass H1–H4', () => {
       const full = {
         row: {
           id: 1,
-          [Node.relatedSegment('items')]: { rows: [{ x: 1 }], whole: true },
+          [itemsOf.slot]: { rows: [{ x: 1 }], whole: true },
         },
       }
       const residual = residualizeNode(rel, partial)
@@ -147,7 +149,7 @@ describe('expression core soundness pass H1–H4', () => {
       const incomplete = {
         row: {
           id: 1,
-          [Node.relatedSegment('items')]: { rows: [], whole: false },
+          [itemsOf.slot]: { rows: [], whole: false },
         },
       }
 
@@ -168,7 +170,7 @@ describe('expression core soundness pass H1–H4', () => {
       const ownerPath = Node.Path({ segments: [], ast: Option.some(Row.ast), bound: outerBinder })
       const innerRel = Node.Rows({
         fold: anyFold,
-        over: Node.RowsOver.Related({ of: ownerPath, relation: 'items' }),
+        over: Node.RowsOver.Related({ of: ownerPath, relation: itemsOf }),
         where: Option.some(Node.Lit({ value: true })),
         value: Option.none(),
         set: [],
@@ -187,7 +189,7 @@ describe('expression core soundness pass H1–H4', () => {
         owners: [
           {
             id: 1,
-            [Node.relatedSegment('items')]: { rows: [{ x: 1 }], whole: true },
+            [itemsOf.slot]: { rows: [{ x: 1 }], whole: true },
           },
         ],
       }

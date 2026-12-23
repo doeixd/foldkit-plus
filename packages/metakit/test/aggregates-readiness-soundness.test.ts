@@ -450,7 +450,7 @@ describe('M3: graph/readiness checks Rows reduce structural invariants', () => {
       fold: reduceFold,
       over: Node.RowsOver.Related({
         of: Node.Path({ segments: ['row'], ast: Option.some(Root.ast) }),
-        relation: items.name,
+        relation: items,
       }),
       where: Option.none(),
       value: Option.some(
@@ -487,7 +487,7 @@ describe('M3: graph/readiness checks Rows reduce structural invariants', () => {
       fold: reduceFold,
       over: Node.RowsOver.Related({
         of: Node.Path({ segments: ['row'], ast: Option.some(Root.ast) }),
-        relation: items.name,
+        relation: items,
       }),
       where: Option.none(),
       value: Option.none(),

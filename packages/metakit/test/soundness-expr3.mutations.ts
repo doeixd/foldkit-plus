@@ -25,9 +25,11 @@ export default [
   mutation(
     'H1: two Options are ordered without what they hold',
     'nodeOrder.ts',
-    `  if (isArray(x.held) && isArray(y.held)) {`,
     `  if (isArray(x.held) && isArray(y.held)) {
-    if (x.place === 7) return by(x.held.length, y.held.length)`,
+    for (let at = 0; at < min(x.held.length, y.held.length); at++) {`,
+    `  if (isArray(x.held) && isArray(y.held)) {
+    if (x.place === 7) return by(x.held.length, y.held.length)
+    for (let at = 0; at < min(x.held.length, y.held.length); at++) {`,
   ),
   mutation(
     'H1: two values with no order are taken for one',

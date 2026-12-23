@@ -39,7 +39,7 @@ export default [
   mutation(
     'H9: canonicalSetFrom drops wellFormed/textIdentity normalization on set elements',
     'nodeText.ts',
-    '    items.push(textIdentityInner(item, seen, memo))',
+    '    items.push(textIdentityInner(item, walk))',
     '    items.push(item)',
   ),
   mutation(

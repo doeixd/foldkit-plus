@@ -44,38 +44,46 @@ const completes = (partial: unknown, whole: unknown): boolean => {
       partial.every((item, index) => completes(item, whole[index]))
     )
   if (whole === null || typeof whole !== 'object' || Array.isArray(whole)) return false
-  const fields = new Map(Object.entries(whole))
-  return Object.entries(partial).every(([key, value]) => completes(value, fields.get(key)))
+  return Reflect.ownKeys(partial).every(key =>
+    completes(Reflect.get(partial, key), Reflect.get(whole, key)),
+  )
 }
 
-// Read as wire data (untyped), each with the completions in `pool` it has.
+/** A partial environment written as JSON, its `follows` moved under the relation: what a reader told it in part holds. */
+const partialOf = (json: string): { readonly row: Readonly<Record<PropertyKey, unknown>> } => {
+  const { row: held } = JSON.parse(json)
+  const { follows, ...rest } = held
+  return { row: { ...rest, [Follows.slot]: follows } }
+}
+
+// Untyped, each with the completions in `pool` it has.
 const partials = [
   [
     'whole missing, the parent row in part',
-    '{ "row": { "<follows": { "rows": [{ "n": 1 }, { "n": 2 }] } } }',
+    '{ "row": { "follows": { "rows": [{ "n": 1 }, { "n": 2 }] } } }',
   ],
-  ['rows missing, the parent row in part', '{ "row": { "<follows": { "whole": true } } }'],
+  ['rows missing, the parent row in part', '{ "row": { "follows": { "whole": true } } }'],
   [
     'the record whole, the parent row in part',
-    '{ "row": { "<follows": { "rows": [{ "n": 1 }, { "n": 2 }], "whole": true } } }',
+    '{ "row": { "follows": { "rows": [{ "n": 1 }, { "n": 2 }], "whole": true } } }',
   ],
   [
     'whole missing, the parent row whole',
-    '{ "row": { "id": 1, "<follows": { "rows": [{ "n": 1 }, { "n": 2 }] } } }',
+    '{ "row": { "id": 1, "follows": { "rows": [{ "n": 1 }, { "n": 2 }] } } }',
   ],
-  ['rows missing, the parent row whole', '{ "row": { "id": 1, "<follows": { "whole": true } } }'],
+  ['rows missing, the parent row whole', '{ "row": { "id": 1, "follows": { "whole": true } } }'],
   // No related row to leave it open: only the missing `whole` does.
   [
     'no rows and whole missing, the parent row whole',
-    '{ "row": { "id": 1, "<follows": { "rows": [] } } }',
+    '{ "row": { "id": 1, "follows": { "rows": [] } } }',
   ],
   [
     'a related row in part, the parent row whole',
-    '{ "row": { "id": 1, "<follows": { "rows": [{}, { "n": 2 }], "whole": true } } }',
+    '{ "row": { "id": 1, "follows": { "rows": [{}, { "n": 2 }], "whole": true } } }',
   ],
   [
     'a related row in part, the parent row in part',
-    '{ "row": { "<follows": { "rows": [{}, { "n": 2 }], "whole": true } } }',
+    '{ "row": { "follows": { "rows": [{}, { "n": 2 }], "whole": true } } }',
   ],
 ] as const
 
@@ -100,7 +108,7 @@ const cases = each<Expr.Expr<Env, unknown>>(folds)
 
 describe('a related-rows record known in part', () => {
   it.each(cases)('%s, %s: the residual agrees with every completion', (_, __, expr, json) => {
-    const partial = JSON.parse(json)
+    const partial = partialOf(json)
     const completions = pool.filter(env => completes(partial, env))
     expect(completions.length).toBeGreaterThan(0)
     const residual = Expr.residualize(expr, partial)
@@ -118,7 +126,7 @@ describe('a related-rows record known in part', () => {
   it.each(each(predicates))(
     '%s, %s: the judge decides only what every completion does',
     (_, __, expr, json) => {
-      const partial = JSON.parse(json)
+      const partial = partialOf(json)
       const answers = pool
         .filter(env => completes(partial, env))
         .map(env => Result.merge(Expr.evalResult(expr, env)))
@@ -132,13 +140,13 @@ describe('a related-rows record known in part', () => {
 
   it("leaves the review's case open rather than refusing it", () => {
     for (const json of [partials[1][1], partials[3][1]]) {
-      expect(Verdict.isUnknown(Expr.judge(anyOne, JSON.parse(json)))).toBe(true)
+      expect(Verdict.isUnknown(Expr.judge(anyOne, partialOf(json)))).toBe(true)
     }
   })
 
   it('still decides a fold over a record held whole', () => {
-    expect(Expr.residualize(anyOne, JSON.parse(partials[2][1])).node).toEqual(Expr.lit(true).node)
-    expect(Expr.residualize(Relation.count(row, Follows), JSON.parse(partials[6][1])).node).toEqual(
+    expect(Expr.residualize(anyOne, partialOf(partials[2][1])).node).toEqual(Expr.lit(true).node)
+    expect(Expr.residualize(Relation.count(row, Follows), partialOf(partials[6][1])).node).toEqual(
       Expr.lit(2).node,
     )
   })

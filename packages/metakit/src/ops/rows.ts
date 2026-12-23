@@ -10,6 +10,7 @@ import * as Node from '../node.js'
 import { readable } from '../path.js'
 import type { Pin } from '../keyedPin.js'
 import { type HeldList, rowsOf } from '../pathStore.js'
+import { misplacedRows, readRelated } from '../relatedRows.js'
 import type { ForeignImplementations } from './eval.js'
 
 /** The elements a `Rows` node folds, read from its source, or the value it gives without them. */
@@ -35,43 +36,14 @@ export const ambiguous = (rows: Node.Rows): Node.Refusal =>
 export const isRecord = (value: unknown): value is Readonly<Record<PropertyKey, unknown>> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
 
-/** The `Related` variant of `Node.RowsOver`, narrowed to the fields needed for slot lookup. */
-type RelatedSlotSpec = Pick<
-  Extract<Node.RowsOver, { readonly _tag: 'Related' }>,
-  'relation' | 'ref' | 'id'
->
-
-/**
- * The property key under which `over`'s related rows are attached on a parent
- * row: the live relation's unique `Symbol` slot when in-process (`ref`), the
- * full 256-bit `RelationId` segment for a wire-decoded node (`id`), or the
- * legacy `<relation>` segment when neither is set.
- */
-export const relatedSlotKey = (over: RelatedSlotSpec): PropertyKey =>
-  over.ref !== undefined ? over.ref.slot : Node.relatedSegment(over.id ?? over.relation)
-
-/**
- * Look up the raw related-rows slot on `row` for `over`: none when absent or
- * `undefined`. Shared by `elementsOf`, `ops/kind.ts` (`holdsValue`), and
- * `ops/partialRows.ts` so every reader resolves related slots identically.
- */
-export const readRelatedSlot = (
-  row: Readonly<Record<PropertyKey, unknown>>,
-  over: RelatedSlotSpec,
-): Option.Option<unknown> => {
-  const key = relatedSlotKey(over)
-  if (!Object.hasOwn(row, key)) return Option.none()
-  const slot = row[key]
-  return slot === undefined ? Option.none() : Option.some(slot)
-}
-
 /**
  * The elements of `rows` from the value of its source: a list, or the row
- * the related rows point at, which holds them under `relatedSlotKey` as
+ * the related rows point at, which holds them under the relation's slot as
  * `{ rows, whole }`. A null source gives null; a slot the row lacks is
- * `Absent`, which evaluation reads as null and partial evaluation as unknown.
+ * `Absent`, which evaluation reads as null and partial evaluation as unknown,
+ * unless the row holds the rows where this relation does not read them.
  * For a partly known environment (`inPart`) a slot missing `rows` or `whole`
- * is `Absent` too: a completion may supply what it lacks.
+ * is `Absent` too, and so is a misplaced one: a completion may supply what it lacks.
  */
 export const elementsOf = (rows: Node.Rows, source: unknown, inPart = false): Elements => {
   if (Node.isRefusal(source)) return Elements.Value({ value: source })
@@ -87,12 +59,21 @@ export const elementsOf = (rows: Node.Rows, source: unknown, inPart = false): El
       if (!isRecord(unwrapped)) {
         return Elements.Value({ value: Node.illTyped(at(rows), 'a row', unwrapped) })
       }
-      const found = readRelatedSlot(unwrapped, related)
-      if (Option.isNone(found)) return Elements.Absent()
+      const { relation } = related
+      const found = readRelated(unwrapped, relation)
+      if (Option.isNone(found)) {
+        return Option.match(inPart ? Option.none() : misplacedRows(unwrapped, relation), {
+          onNone: () => Elements.Absent(),
+          onSome: detail =>
+            Elements.Value({
+              value: new Node.Refusal({ reason: 'ill-typed', at: at(rows), detail }),
+            }),
+        })
+      }
       const slot = found.value
       if (inPart && isRecord(slot) && (slot['rows'] === undefined || slot['whole'] === undefined))
         return Elements.Absent()
-      const label = Node.relatedSegment(related.id ?? related.relation)
+      const label = Node.relatedSegment(relation.name)
       return isRecord(slot) && Array.isArray(slot['rows']) && typeof slot['whole'] === 'boolean'
         ? Elements.Held({ elements: slot['rows'], whole: slot['whole'] })
         : Elements.Value({

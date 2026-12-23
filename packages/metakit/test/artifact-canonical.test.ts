@@ -41,7 +41,7 @@ it("writes an artifact's canonical JSON with the keys inside a literal sorted", 
   }
   expect(Artifact.canonicalJson(artifact)).toEqual(
     Result.succeed(
-      '{"codecVersion":4,"nodes":[{"_tag":"Path","read":null,"segments":["row","qty"]},{"_tag":"Lit","value":{"a":2,"b":1}},{"_tag":"Call","args":[0,1],"op":{"_tag":"Core","id":"ord.gt"}}]}',
+      '{"codecVersion":5,"nodes":[{"_tag":"Path","read":null,"segments":["row","qty"]},{"_tag":"Lit","value":{"a":2,"b":1}},{"_tag":"Call","args":[0,1],"op":{"_tag":"Core","id":"ord.gt"}}]}',
     ),
   )
 })
@@ -105,7 +105,7 @@ it("writes no node's label, given or left out", async () => {
     Effect.runPromise(Effect.map(Artifact.encodeExpr(expr), artifact => JSON.stringify(artifact)))
   const plain = Ord.gt(Expr.lit(2), 1)
   const golden =
-    '{"codecVersion":4,"nodes":[{"_tag":"Lit","value":2},{"_tag":"Lit","value":1},{"_tag":"Call","op":{"_tag":"Core","id":"ord.gt"},"args":[0,1]}]}'
+    '{"codecVersion":5,"nodes":[{"_tag":"Lit","value":2},{"_tag":"Lit","value":1},{"_tag":"Call","op":{"_tag":"Core","id":"ord.gt"},"args":[0,1]}]}'
   expect(await wire(plain)).toBe(golden)
   expect(await wire(Transition.label(plain, 'more than one'))).toBe(golden)
 })

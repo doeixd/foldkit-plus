@@ -472,14 +472,9 @@ describe('H2: mayHoldNul screens SQLite NUL on untyped paths, foreign text ops, 
         Expr.evalResult(
           redPred,
           {
-            row: {
-              id: 'o_nul',
-              s: 'a\u0000b',
-              '<H2Part.ownerId': {
-                rows: [{ id: 'p1', ownerId: 'o_nul', s: 'a\u0000b' }],
-                whole: true,
-              },
-            },
+            row: Relation.withRows({ id: 'o_nul', s: 'a\u0000b' }, Parts, [
+              { id: 'p1', ownerId: 'o_nul', s: 'a\u0000b' },
+            ]),
           },
           { foreign: impls },
         ),
@@ -616,14 +611,9 @@ describe('H3: mayBeNaN screens Postgres NaN on untyped paths, foreign number ops
         Expr.evalResult(
           redPred,
           {
-            row: {
-              id: 'o_nan',
-              n: Number.NaN,
-              '<H3Part.ownerId': {
-                rows: [{ id: 'p1', ownerId: 'o_nan', n: Number.NaN }],
-                whole: true,
-              },
-            },
+            row: Relation.withRows({ id: 'o_nan', n: Number.NaN }, Parts, [
+              { id: 'p1', ownerId: 'o_nan', n: Number.NaN },
+            ]),
           },
           { foreign: impls },
         ),
@@ -713,7 +703,7 @@ describe('H4: Relation.sum on SQLite handles large cancelling and overflowing sa
 
     const expectedVal = [...ownerParts.entries()].map(([id, parts]) => {
       const res = Expr.evalResult(sumExpr, {
-        row: { id, '<H4Part.ownerId': { rows: parts, whole: true } },
+        row: Relation.withRows({ id }, Parts, parts),
       })
       return [id, Result.isSuccess(res) ? res.success : null] as const
     })
@@ -888,7 +878,7 @@ describe('H5: Rows.reduce preserves aggregate NULL refusals instead of coalescin
         .filter(o =>
           Expr.holds(
             pred,
-            { row: { id: o.id, '<H5Part.ownerId': { rows: o.parts, whole: true } } },
+            { row: Relation.withRows({ id: o.id }, Parts, o.parts) },
             { foreign: impls },
           ),
         )
@@ -898,7 +888,7 @@ describe('H5: Rows.reduce preserves aggregate NULL refusals instead of coalescin
       const expectedVals = ownerData.map(o => {
         const r = Expr.evalResult(
           red,
-          { row: { id: o.id, '<H5Part.ownerId': { rows: o.parts, whole: true } } },
+          { row: Relation.withRows({ id: o.id }, Parts, o.parts) },
           { foreign: impls },
         )
         return [o.id, Result.isSuccess(r) ? r.success : null] as const
