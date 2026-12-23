@@ -56,6 +56,19 @@ export default [
     'limits?.maxStringLength ?? otherwise.maxStringLength',
   ),
   unasked('bundle.ts', 'Object.freeze(resolveLimits(limits))', 'limits'),
+  unasked('historyTake.ts', "givenBound('maxBytes', limits.maxBytes)", 'limits.maxBytes'),
+  unasked('historyTake.ts', "givenBound('maxDepth', limits.maxDepth)", 'limits.maxDepth'),
+  {
+    name: 'a limit of a history is asked before the Effect runs',
+    edits: [
+      {
+        file: '../src/historyCodec.ts',
+        find: 'Effect.suspend(() => Effect.fromResult(takeHistoryText(json, options))).pipe(',
+        replace: 'Effect.fromResult(takeHistoryText(json, options)).pipe(',
+      },
+    ],
+    tests,
+  },
   unasked(
     'hostJs.ts',
     'const limits = resolveLimits(options?.limits, profile.limits)',

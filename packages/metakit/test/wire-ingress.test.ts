@@ -16,6 +16,9 @@ import { parseUnits } from '../src/domain/fixed.js'
 import { EvidenceStore, keep, outputDigest, recall, resolveKept } from '../src/evidenceStore.js'
 import * as Expr from '../src/expr.js'
 import * as History from '../src/history.js'
+import { takeHistory, takeHistoryText } from '../src/historyTake.js'
+import { FORMAT } from '../src/historyTypes.js'
+import * as Journal from '../src/journal.js'
 import { decodeBatchRequest, decodeBatchResponse } from '../src/hostBatch.js'
 import { jsHost } from '../src/hostJs.js'
 import { decodeWireValue, encodeWireValue } from '../src/hostWire.js'
@@ -127,6 +130,20 @@ const hostAnswer = {
   next: { a: 5, b: 7, tag: 'x' },
   emitted: [{ _tag: 'E', p: 5, q: 5 }],
 }
+const history = json(JSON.parse(Effect.runSync(History.encode(Bank, authored))))
+const TEXT_LIMITS = { maxBytes: 1_000_000, maxDepth: 64 }
+const log = JSON.parse(
+  Effect.runSync(
+    Effect.gen(function* () {
+      const stream = Journal.stream('s')
+      yield* Journal.open(stream, Bank, { a: 1, b: 2, tag: 'x' })
+      yield* Journal.append(stream, Bank, { _tag: 'Step', input: { d: 5 } })
+      const store = yield* Journal.JournalStore
+      return Journal.encode(yield* store.read(stream))
+    }).pipe(Effect.provide(Journal.memoryStore)),
+  ),
+)
+const pending = [{ id: 'i', command: { _tag: 'Sent', arm: 'Step', input: { d: 5 }, supplied: {} } }]
 const throughHost = (answer: unknown): Outcome => {
   const host: History.Host = {
     name: 'stranger',
@@ -243,6 +260,30 @@ const DECODERS: Readonly<Record<string, Decoder>> = {
     decode: throughHost,
     takes: 'value',
   },
+  'History.schema': {
+    module: 'historyCodec.ts',
+    honest: history,
+    decode: raw => gave(Schema.decodeUnknownResult(History.schema(Bank))(raw)),
+    takes: 'value',
+  },
+  'History.decode': {
+    module: 'historyCodec.ts',
+    honest: history,
+    decode: text => ran(History.decode(Bank, text as string, TEXT_LIMITS)),
+    takes: 'text',
+  },
+  'Journal.restore': {
+    module: 'journalCodec.ts',
+    honest: log,
+    decode: text => ran(Journal.restore(text as string, TEXT_LIMITS)),
+    takes: 'text',
+  },
+  'Journal.decodePending': {
+    module: 'journalPending.ts',
+    honest: pending,
+    decode: text => ran(Journal.decodePending(Bank, text as string, TEXT_LIMITS)),
+    takes: 'text',
+  },
   'Key.decodeJson': {
     module: 'keyCodec.ts',
     honest: stock,
@@ -315,15 +356,13 @@ const INSIDE: Readonly<Record<string, string>> = {
   'exprRefine.ts': 'names a decoder in its documentation alone',
   'fnGuardedCall.ts': "a function's own arguments, thrown for as a call is",
   'fnRun.ts': "a function's own arguments",
-  'historyCodec.ts': 'text with its own bounds on bytes and depth, checked before it is parsed',
   'historyEntryDecode.ts': 'what historyCodec.ts and journalCodec.ts have parsed',
+  'historyTake.ts': "the way in of a history's and a journal's text, by takeWire",
   'historySchema.ts': 'names a decoder in its documentation alone',
   'historySecretsWritten.ts': 'what historyCodec.ts and historyRunner.ts have taken',
   'historySnapshot.ts': 'a state this copy recorded',
   'historyValueCodec.ts': 'what historyCodec.ts and historyRunner.ts have taken',
   'historyWitness.ts': 'path keys it wrote itself',
-  'journalCodec.ts': "a journal's text, bounded as historyCodec.ts bounds it",
-  'journalPending.ts': "a journal's text, bounded as historyCodec.ts bounds it",
   'journalRunner.ts': "a runner's reason, from a copy made once, its depth bounded",
   'keptDistinct.ts': 'keys it wrote itself',
   'keyedTerms.ts': 'keys it wrote itself',
@@ -367,7 +406,10 @@ describe('every module that decodes is one way in, or says why not', () => {
   it('gives each listed decoder the copy alone', () => {
     for (const { module } of Object.values(DECODERS)) {
       const text = readFileSync(new URL(module, src), 'utf8')
-      expect([module, /openTaken|takeSegments|withBatchBounds/.test(text)]).toEqual([module, true])
+      expect([
+        module,
+        /openTaken|takeSegments|withBatchBounds|takeText|takeHistory/.test(text),
+      ]).toEqual([module, true])
     }
   })
 })
@@ -617,6 +659,23 @@ describe('the limits a caller does not state', () => {
       'not a list of text segments',
     )
   })
+
+  it('a history: as deep as its encoder writes, and a count only where a program holds it', () => {
+    const holding = (x: unknown) => ({ format: FORMAT, x })
+    const list = (size: number) => Array.from({ length: size }, () => 0)
+    const live = (x: unknown) => whyOf(gave(takeHistory(holding(x))))
+    const limits = { maxBytes: 10_000_000, maxDepth: 1_000 }
+    const text = (x: unknown) => whyOf(gave(takeHistoryText(JSON.stringify(holding(x)), limits)))
+    for (const why of [live, text]) {
+      expect(why(nested(128))).toBe('accepted')
+      expect(why(nested(129))).toMatch(/exceeds maxDepth/)
+    }
+    // The root, two keys, the format and the list are five more.
+    expect(live(list(999_995))).toBe('accepted')
+    expect(live(list(999_996))).toContain('1000001 exceeds maxValues 1000000')
+    expect(text(list(1_000_001))).toBe('accepted')
+    // Three values of a million entries are copied, 5.6 s alone on a laptop, past the default limit of 5 s.
+  }, 30_000)
 
   it('a manifest', () => {
     const { maxDepth, maxValues, maxString } = MANIFEST_LIMITS

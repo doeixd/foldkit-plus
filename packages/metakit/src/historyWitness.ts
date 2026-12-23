@@ -21,13 +21,10 @@ import {
   isNullOrRedacted,
   isOptionOfRedacted,
   isRedactedAst,
-  MAX_WIRE_DEPTH,
-  setOwnSafe,
 } from './historyEscape.js'
 import { liveDifference, type Reading } from './journalSame.js'
 import { isRedactedMarker } from './redactedMarker.js'
 import {
-  HistoryDecodeError,
   type AnyMachine,
   type Outcome,
   type SentCommand,
@@ -369,83 +366,3 @@ export const projectBundleOutcome = <M extends AnyMachine>(
     Admitted: ({ writes, emitted }) => ({ _tag: 'Admitted' as const, writes, emitted }),
     Refused: ({ why }) => ({ _tag: 'Refused' as const, why }),
   })
-
-/** Single-read snapshot of an untrusted wire object, refusing cycles, depth overflow, and accessors. */
-export const snapshotJsonInput = (
-  value: unknown,
-  depth = 0,
-  ancestors = new Set<object>(),
-): Result.Result<unknown, HistoryDecodeError> => {
-  if (depth > MAX_WIRE_DEPTH) {
-    return Result.fail(
-      new HistoryDecodeError({ phase: 'depth', detail: 'input exceeds maximum nesting depth' }),
-    )
-  }
-  if (value === null || typeof value === 'string' || typeof value === 'boolean') {
-    return Result.succeed(value)
-  }
-  if (typeof value === 'number') {
-    return Number.isFinite(value)
-      ? Result.succeed(value)
-      : Result.fail(
-          new HistoryDecodeError({ phase: 'schema', detail: 'non-finite number in JSON wire' }),
-        )
-  }
-  if (typeof value !== 'object') {
-    return Result.fail(
-      new HistoryDecodeError({
-        phase: 'schema',
-        detail: `unsupported wire type "${typeof value}"`,
-      }),
-    )
-  }
-  if (ancestors.has(value)) {
-    return Result.fail(
-      new HistoryDecodeError({ phase: 'schema', detail: 'cyclic object in wire input' }),
-    )
-  }
-  ancestors.add(value)
-  try {
-    if (Array.isArray(value)) {
-      const out: Array<unknown> = []
-      for (let i = 0; i < value.length; i++) {
-        const desc = Object.getOwnPropertyDescriptor(value, i)
-        if (desc !== undefined && ('get' in desc || 'set' in desc)) {
-          return Result.fail(
-            new HistoryDecodeError({ phase: 'schema', detail: 'accessor property in wire input' }),
-          )
-        }
-        const elem = snapshotJsonInput(
-          desc !== undefined ? desc.value : value[i],
-          depth + 1,
-          ancestors,
-        )
-        if (Result.isFailure(elem)) return elem
-        out.push(elem.success)
-      }
-      return Result.succeed(out)
-    }
-    if (!isPlainRecord(value)) {
-      return Result.fail(
-        new HistoryDecodeError({ phase: 'schema', detail: 'wire object must be a plain record' }),
-      )
-    }
-    const out: Record<string, unknown> = {}
-    for (const key of Object.keys(value)) {
-      const desc = Object.getOwnPropertyDescriptor(value, key)
-      if (desc === undefined || 'get' in desc || 'set' in desc) {
-        return Result.fail(
-          new HistoryDecodeError({ phase: 'schema', detail: 'accessor property in wire input' }),
-        )
-      }
-      const sub = snapshotJsonInput(desc.value, depth + 1, ancestors)
-      if (Result.isFailure(sub)) return sub
-      setOwnSafe(out, key, sub.success)
-    }
-    return Result.succeed(out)
-  } catch {
-    return Result.fail(new HistoryDecodeError({ phase: 'schema', detail: 'unreadable wire input' }))
-  } finally {
-    ancestors.delete(value)
-  }
-}

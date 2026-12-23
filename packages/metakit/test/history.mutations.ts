@@ -44,10 +44,10 @@ export default [
     name: 'decode skips maxBytes limit check',
     edits: [
       {
-        file: '../src/historySchema.ts',
-        find: `  const bytes = textEncoder.encode(json).byteLength
+        file: '../src/historyTake.ts',
+        find: `  const bytes = textEncoder.encode(text).byteLength
   if (bytes > maxBytes) {`,
-        replace: `  const bytes = textEncoder.encode(json).byteLength
+        replace: `  const bytes = textEncoder.encode(text).byteLength
   if (false && bytes > maxBytes) {`,
       },
     ],
@@ -57,7 +57,7 @@ export default [
     name: 'decode skips maxDepth limit check',
     edits: [
       {
-        file: '../src/historySchema.ts',
+        file: '../src/historyTake.ts',
         find: `      depth++
       if (depth > maxDepth) {`,
         replace: `      depth++
@@ -70,9 +70,11 @@ export default [
     name: 'decode skips format version check',
     edits: [
       {
-        file: '../src/historyCodec.ts',
-        find: `    if (parsed.format !== FORMAT) {`,
-        replace: `    if (false) {`,
+        file: '../src/historyTake.ts',
+        find: `  return format === FORMAT
+`,
+        replace: `  return format !== ''
+`,
       },
     ],
     tests,

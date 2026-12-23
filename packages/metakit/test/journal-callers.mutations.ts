@@ -230,9 +230,9 @@ export default [
   ),
   each(
     'a limit is asked again',
-    'historySchema',
-    'if (depth > maxDepth)',
-    'if (depth > options.maxDepth)',
+    'historyTake',
+    'withinLimits(text, { maxBytes, maxDepth })',
+    'withinLimits(text, limits)',
   ),
   each(
     'a runner is asked for an arm the machine has not',

@@ -13,7 +13,8 @@ export default [
         find: `  return Schema.Unknown.pipe(
     Schema.decodeTo(Schema.Unknown, {
       decode: SchemaGetter.transformEffect((wire: unknown) =>
-        decodeParsed(machine, wire).pipe(
+        Effect.fromResult(takeHistory(wire)).pipe(
+          Effect.flatMap(copy => decodeTaken(machine, copy)),
           Effect.mapError(err => new SchemaIssue.InvalidValue({ message: err.detail })),
         ),
       ),

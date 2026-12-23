@@ -7,14 +7,13 @@ import { decodeExpr, decodeForSchema } from './artifactDecode.js'
 import { emptyRegistry } from './artifactRegistry.js'
 import type { Expr } from './path.js'
 import { collectRedactedPaths, nodeReadsRedacted } from './redactedFlow.js'
-import { isPlainRecord } from './transitionObserveSchema.js'
 import type { Transition } from './transitionShape.js'
 import { encodeValue } from './historyEncode.js'
 import { entryDecoders } from './historyEntryDecode.js'
 import { unescapeWireValue } from './historyEscape.js'
-import { getMachineCodecs, postRedactedPaths, validateJsonLimits } from './historySchema.js'
+import { getMachineCodecs, postRedactedPaths } from './historySchema.js'
+import { takeHistory, takeHistoryText } from './historyTake.js'
 import {
-  FORMAT,
   HistoryDecodeError,
   HistorySchemaError,
   type AnyMachine,
@@ -31,7 +30,7 @@ import {
   stopWirePlaceAtRedacted,
   type WhyPattern,
 } from './historyWire.js'
-import { commandHasRedacted, snapshotJsonInput } from './historyWitness.js'
+import { commandHasRedacted } from './historyWitness.js'
 
 export { encode, encodeValue, hash, hashAny } from './historyEncode.js'
 
@@ -103,31 +102,18 @@ const decodeCorePostExpr = (
 }
 
 /**
- * Decode an untrusted parsed/in-memory wire value into a validated `Decoded<M>`.
- * Shared single pipeline used by both `History.decode` and `History.schema(M)`.
+ * Decode the copy `takeHistory` or `takeHistoryText` made, whose format is
+ * checked, into a validated `Decoded<M>`. Shared single pipeline used by both
+ * `History.decode` and `History.schema(M)`.
  */
-const decodeParsed = <M extends AnyMachine>(
+const decodeTaken = <M extends AnyMachine>(
   machine: M,
-  raw: unknown,
+  copy: unknown,
 ): Effect.Effect<Decoded<M>, HistoryDecodeError | HistorySchemaError> =>
   Effect.gen(function* () {
-    const parsed = yield* Effect.fromResult(snapshotJsonInput(raw))
-    if (!isPlainRecord(parsed) || typeof parsed.format !== 'string') {
-      return yield* new HistoryDecodeError({
-        phase: 'format',
-        detail: 'history must be a JSON object with a string "format" field',
-      })
-    }
-    if (parsed.format !== FORMAT) {
-      return yield* new HistoryDecodeError({
-        phase: 'format',
-        detail: `unsupported history format "${parsed.format}"; expected "${FORMAT}"`,
-      })
-    }
-
     const codecs = yield* Effect.fromResult(getMachineCodecs(machine))
     const jsonSchema = Schema.toCodecJson(codecs.historySchema)
-    const wire = yield* Schema.decodeUnknownEffect(jsonSchema)(parsed, {
+    const wire = yield* Schema.decodeUnknownEffect(jsonSchema)(copy, {
       onExcessProperty: 'error',
     }).pipe(
       Effect.mapError(
@@ -292,16 +278,9 @@ export const decode = <M extends AnyMachine>(
   json: string,
   options: DecodeOptions,
 ): Effect.Effect<Decoded<M>, HistoryDecodeError | HistorySchemaError> =>
-  Effect.gen(function* () {
-    yield* Effect.fromResult(validateJsonLimits(json, options))
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(json)
-    } catch {
-      return yield* new HistoryDecodeError({ phase: 'json', detail: 'invalid JSON syntax' })
-    }
-    return yield* decodeParsed(machine, parsed)
-  })
+  Effect.suspend(() => Effect.fromResult(takeHistoryText(json, options))).pipe(
+    Effect.flatMap(copy => decodeTaken(machine, copy)),
+  )
 
 /**
  * The unified Effect Schema of a history for `machine`: runs the exact same
@@ -314,7 +293,8 @@ export const schema = <M extends AnyMachine>(machine: M): Schema.Codec<Decoded<M
   return Schema.Unknown.pipe(
     Schema.decodeTo(Schema.Unknown, {
       decode: SchemaGetter.transformEffect((wire: unknown) =>
-        decodeParsed(machine, wire).pipe(
+        Effect.fromResult(takeHistory(wire)).pipe(
+          Effect.flatMap(copy => decodeTaken(machine, copy)),
           Effect.mapError(err => new SchemaIssue.InvalidValue({ message: err.detail })),
         ),
       ),

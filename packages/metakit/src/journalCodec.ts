@@ -3,7 +3,8 @@
  * held, so writing one or reading one back takes no machine.
  */
 import { Effect, Option, Result, Schema, SchemaIssue } from 'effect'
-import { recordedEntryCodec, validateJsonLimits } from './historySchema.js'
+import { recordedEntryCodec } from './historySchema.js'
+import { takeText } from './historyTake.js'
 import { HistoryDecodeError, type DecodeOptions } from './historyTypes.js'
 import type { LogData } from './journalData.js'
 import { make as makeRetention, RetentionPolicySchema } from './journalRetention.js'
@@ -167,17 +168,12 @@ export const restore = (
   limits: DecodeOptions,
 ): Effect.Effect<JournalLog, HistoryDecodeError> =>
   Effect.gen(function* () {
-    yield* Effect.fromResult(validateJsonLimits(text, limits))
-    const parsed: unknown = yield* Effect.try({
-      try: () => JSON.parse(text) as unknown,
-      catch: () => refuse('json', 'invalid JSON syntax'),
-    })
-    if (typeof parsed !== 'object' || parsed === null || !isPlainRecord(parsed)) {
+    const parsed = yield* Effect.fromResult(takeText(text, limits))
+    if (!isPlainRecord(parsed)) {
       return yield* refuse('format', 'a journal is a JSON object')
     }
     if (parsed.format !== JOURNAL_FORMAT) {
-      const given = typeof parsed.format === 'string' ? `"${parsed.format}"` : 'none'
-      return yield* refuse('format', `journal format ${given}; expected "${JOURNAL_FORMAT}"`)
+      return yield* refuse('format', `unsupported journal format; expected "${JOURNAL_FORMAT}"`)
     }
     const envelope = yield* Schema.decodeUnknownEffect(envelopeCodec)(parsed, strict).pipe(
       Effect.mapError(() => refuse('schema', 'journal does not match schema')),

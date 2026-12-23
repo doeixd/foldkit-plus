@@ -1073,6 +1073,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           "a call of a custom operation whose implementation answers gives what it gave, and one that fails is refused as it was: only a table made for a recorded or verified run also notes the failure; a reduction over a list with nothing to reduce is refused too where the implementation given under its operation's name is bound to another operation, as one over a list with something was",
       },
+      {
+        version: '+prove@13 1',
+        hash: '9b1c86eb808e204dcac0e1ba616c1b4993af2783e92c94fb7d4599e2df91ff99',
+        unchanged:
+          'a history and a journal come in through `takeWire` (`historyTake.ts`), which bounds and copies what is read before its Schema; no solver encoding reads a history',
+      },
     ],
   },
   {
@@ -3071,6 +3077,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           "a call of a custom operation whose implementation answers gives what it gave, and one that fails is refused as it was: only a table made for a recorded or verified run also notes the failure; a reduction over a list with nothing to reduce is refused too where the implementation given under its operation's name is bound to another operation, as one over a list with something was",
       },
+      {
+        version: 'metakit-history@1 metakit/history@1 1',
+        hash: '5785528cd9902141b5fe70612013dd81f7ecef4ca309ac55140138648f650a65',
+        unchanged:
+          'a history and a journal come in through `takeWire` (`historyTake.ts`), which bounds and copies what is read before its Schema; what is written is the same text, and what a history written by an encoder reads back as is the same',
+      },
     ],
   },
   {
@@ -3120,6 +3132,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'eadbc328d0649e81f1bc9574621669b70ee19c3f812e3fb0df36d5a3762db004',
         unchanged:
           'what a caller gives a journal is copied once (journalTake.ts): a value that answers the same at every reading is written, run and compared as it was',
+      },
+      {
+        version: "'metakit-journal@2' metakit-journal@2 1",
+        hash: 'ffaae2b52e9421bb804ed4d6373127fe407330a82e5477d4de805a73d27e6e5f',
+        unchanged:
+          'a history and a journal come in through `takeWire` (`historyTake.ts`), which bounds and copies what is read before its Schema; what is written is the same text, and what a journal written by an encoder reads back as is the same',
       },
     ],
   },

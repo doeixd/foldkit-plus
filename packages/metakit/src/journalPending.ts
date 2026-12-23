@@ -1,6 +1,7 @@
 /** Bounded JSON encoding and decoding of a queue of pending optimistic intents. */
 import { Effect, Schema } from 'effect'
-import { getMachineCodecs, validateJsonLimits, type ArmCodecs } from './historySchema.js'
+import { getMachineCodecs, type ArmCodecs } from './historySchema.js'
+import { takeText } from './historyTake.js'
 import {
   HistoryDecodeError,
   HistoryEncodeError,
@@ -116,13 +117,7 @@ export const decodePending = <M extends AnyMachine>(
   options: DecodeOptions & { readonly mode?: HistoryMode },
 ): Effect.Effect<ReadonlyArray<PendingIntentWire<M>>, HistoryDecodeError | HistorySchemaError> =>
   Effect.gen(function* () {
-    yield* Effect.fromResult(validateJsonLimits(json, options))
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(json)
-    } catch {
-      return yield* new HistoryDecodeError({ phase: 'json', detail: 'invalid JSON syntax' })
-    }
+    const parsed = yield* Effect.fromResult(takeText(json, options))
     const listJson = Schema.toCodecJson(PendingListWireSchema)
     const wire = yield* Schema.decodeUnknownEffect(listJson)(parsed, {
       onExcessProperty: 'error',

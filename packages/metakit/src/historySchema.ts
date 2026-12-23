@@ -1,6 +1,5 @@
 /**
- * Machine history codecs, JSON byte/depth limit checking, and core-op
- * expression validation.
+ * Machine history codecs and core-op expression validation.
  *
  * `History.schema(machine)`'s Type side is `Decoded<M>` (never branded
  * `History<M>`), so neither `History.decode` nor a caller's own
@@ -22,86 +21,13 @@ import { checkMachineSecretFlow, postRedactedPaths } from './historyFlow.js'
 import { buildHistoryValueCodec, failSchema } from './historyRedact.js'
 import {
   FORMAT,
-  HistoryDecodeError,
   HistoryEncodeError,
   HistorySchemaError,
   type AnyMachine,
-  type DecodeOptions,
   type Decoded,
 } from './historyTypes.js'
 import { stateCodecOf, withEscapes } from './historyValueCodec.js'
 import { PortableFiniteNumber, RejectedWhyWire, SegmentWire, WhyWire } from './historyWire.js'
-
-const textEncoder = new TextEncoder()
-
-/** Check UTF-8 byte length and JSON nesting depth before parsing. */
-export const validateJsonLimits = (
-  json: string,
-  options: DecodeOptions,
-): Result.Result<void, HistoryDecodeError> => {
-  const { maxBytes, maxDepth } = options
-  if (!Number.isFinite(maxBytes) || maxBytes < 0) {
-    return Result.fail(
-      new HistoryDecodeError({
-        phase: 'bytes',
-        detail: 'maxBytes must be a finite non-negative number',
-      }),
-    )
-  }
-  if (!Number.isFinite(maxDepth) || maxDepth < 0) {
-    return Result.fail(
-      new HistoryDecodeError({
-        phase: 'depth',
-        detail: 'maxDepth must be a finite non-negative number',
-      }),
-    )
-  }
-  if (json.length > maxBytes) {
-    return Result.fail(
-      new HistoryDecodeError({
-        phase: 'bytes',
-        detail: `input length exceeds maxBytes (${maxBytes})`,
-      }),
-    )
-  }
-  const bytes = textEncoder.encode(json).byteLength
-  if (bytes > maxBytes) {
-    return Result.fail(
-      new HistoryDecodeError({
-        phase: 'bytes',
-        detail: `input is ${bytes} bytes, exceeding maxBytes (${maxBytes})`,
-      }),
-    )
-  }
-  let depth = 0
-  let inString = false
-  let escaped = false
-  for (let i = 0; i < json.length; i++) {
-    const ch = json.charCodeAt(i)
-    if (inString) {
-      if (escaped) escaped = false
-      else if (ch === 92) escaped = true
-      else if (ch === 34) inString = false
-      continue
-    }
-    if (ch === 34) {
-      inString = true
-    } else if (ch === 123 || ch === 91) {
-      depth++
-      if (depth > maxDepth) {
-        return Result.fail(
-          new HistoryDecodeError({
-            phase: 'depth',
-            detail: `JSON nesting depth exceeds maxDepth (${maxDepth})`,
-          }),
-        )
-      }
-    } else if (ch === 125 || ch === 93) {
-      if (depth > 0) depth--
-    }
-  }
-  return Result.void
-}
 
 /** Check whether an expression uses core operators only (no foreign ops, no Opaque nodes). */
 export const hasOnlyCoreOps = (node: Node.Node): boolean =>

@@ -280,6 +280,12 @@ describe('History: Rejected entries, budgets, decode limits, and unsupported run
       expect(tooDeep.failure._tag === 'HistoryDecodeError' && tooDeep.failure.phase).toBe('depth')
     }
 
+    // Counted before it is parsed: this text is no JSON at all.
+    const neverClosed = '['.repeat(33)
+    expect(run(Effect.result(History.decode(Bank, neverClosed, DECODE_OPTS)))).toMatchObject({
+      failure: { phase: 'depth' },
+    })
+
     const badFormat = run(
       Effect.result(
         History.decode(

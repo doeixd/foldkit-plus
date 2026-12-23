@@ -79,9 +79,9 @@ export default [
     name: 'restore reads text past its limits',
     edits: [
       {
-        file: '../src/journalCodec.ts',
-        find: '    yield* Effect.fromResult(validateJsonLimits(text, limits))\n',
-        replace: '    void validateJsonLimits\n',
+        file: '../src/historyTake.ts',
+        find: '  if (Result.isFailure(within)) return Result.fail(within.failure)\n',
+        replace: '',
       },
     ],
     tests,

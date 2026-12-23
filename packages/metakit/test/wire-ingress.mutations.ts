@@ -10,6 +10,30 @@ const broken = (name: string, file: string, find: string, replace: string) => ({
 })
 
 export default [
+  broken(
+    'a history a program holds is read as it is held',
+    'historyTake',
+    'taken(raw, HISTORY_VALUE_LIMITS, version.first)',
+    '(void taken, Result.succeed(raw))',
+  ),
+  broken(
+    "a history's format is read again with the rest",
+    'historyTake',
+    'HISTORY_VALUE_LIMITS, version.first)',
+    'HISTORY_VALUE_LIMITS)',
+  ),
+  broken(
+    'a history a program holds may hold one value more',
+    'historyTake',
+    'maxValues: 1_000_000,',
+    'maxValues: 1_000_001,',
+  ),
+  broken(
+    "a history's text may nest a level deeper than its readers go",
+    'historyTake',
+    'MAX_WIRE_DEPTH + 1',
+    'MAX_WIRE_DEPTH + 2',
+  ),
   broken('a forged Taken is opened', 'wireTake', 'if (!(#copy in taken)) {', 'if (false) {'),
   broken(
     'depth has no limit',

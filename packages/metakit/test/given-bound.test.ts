@@ -9,9 +9,11 @@ import * as Conformance from '../src/conformance.js'
 import * as Expr from '../src/expr.js'
 import * as Fn from '../src/fn.js'
 import { givenBound, givenMillis } from '../src/givenBound.js'
+import * as History from '../src/history.js'
 import * as HostBatch from '../src/hostBatch.js'
 import { jsHost, jsHostSupportReport } from '../src/hostJs.js'
 import { decodeWireValue, encodeWireValue, wireValueSchema } from '../src/hostWire.js'
+import * as Journal from '../src/journal.js'
 import * as Kit from '../src/kit.js'
 import { safeIntK3 } from '../src/language.js'
 import * as Machine from '../src/machine.js'
@@ -82,6 +84,14 @@ const perLimit = (
   [`${what}: limits.maxStringLength`]: value => ask({ maxStringLength: value }),
 })
 
+const perTextLimit = (
+  what: string,
+  ask: (limits: History.DecodeOptions) => unknown,
+): Record<string, Ask> => ({
+  [`${what}: maxBytes`]: value => ask({ maxBytes: value, maxDepth: 64 }),
+  [`${what}: maxDepth`]: value => ask({ maxBytes: 1000, maxDepth: value }),
+})
+
 /** Every option that asks `givenBound`, under the name its error gives. */
 const ASKED: Record<string, Ask> = {
   ...perLimit('Artifact.encodeExpr', limits => Artifact.encodeExpr(sum, { limits })),
@@ -111,6 +121,9 @@ const ASKED: Record<string, Ask> = {
       profile: { ...safeIntK3, limits: { ...safeIntK3.limits, ...limits } },
     }),
   ),
+  ...perTextLimit('History.decode', limits => History.decode(machine, '[]', limits)),
+  ...perTextLimit('Journal.restore', limits => Journal.restore('[]', limits)),
+  ...perTextLimit('Journal.decodePending', limits => Journal.decodePending(machine, '[]', limits)),
   ...perLimit('encodeWireValue', limits => encodeWireValue([['x']], limits)),
   ...perLimit('decodeWireValue', limits => decodeWireValue([['x']], limits)),
   ...perLimit('wireValueSchema', limits => wireValueSchema(limits)),
