@@ -6,7 +6,8 @@
 import { Match, Option, Result, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
 import { absenceKinds } from './absenceWrite.js'
-import { kindOfAst, resolveAstSegments } from './artifactKinds.js'
+import { kindOfAst } from './artifactKinds.js'
+import { resolveAstSegments } from './schemaAt.js'
 import { declaresNoNul } from './build.js'
 import type {
   BundleWrite,
@@ -25,6 +26,8 @@ import { astOperandKind, joinKinds, ofValue, type OperandKind } from './passes/s
 import { wayOfTerm, type TransitionPart } from './transitionHash.js'
 import type { VariantWrite } from './transitionShape.js'
 import { taggedUnion } from './variantWrite.js'
+import { HoldPlan } from './writeHolds.js'
+import { nullPlanOf } from './writeHoldsOf.js'
 
 /** Whether a field may read as null: null, undefined or a key left out. A stored `Option` does not count, which a slot refuses whole. */
 const mayHoldNoValue = (ast: SchemaAST.AST): boolean => {
@@ -357,15 +360,15 @@ export const predicateRefusals = (
     }),
   )
 
-/**
- * What a write of `null` stores at the place of `ast`, and the forms of
- * absence it admits, as the reference's hold plan reads them (the one
- * decision every writer takes, `absentWriteOf`).
- */
-const absenceAt = (ast: SchemaAST.AST): PortableAbsence => {
-  const { forms, absentWrite } = absenceOf(ast)
-  return { write: absentWrite, forms: absenceKinds.filter(kind => forms[kind]) }
-}
+/** What a write of `null` stores at `place`, from the plan every writer runs there; none where the variant held decides it. */
+const absenceAt = (
+  root: SchemaAST.AST,
+  place: ReadonlyArray<string>,
+): Option.Option<PortableAbsence> =>
+  nullPlanOf(root, place).pipe(
+    Option.filter(HoldPlan.$is('Absence')),
+    Option.map(({ write, forms }) => ({ write, forms: absenceKinds.filter(kind => forms[kind]) })),
+  )
 
 /**
  * A write as a bundle states it: its target's kind, what a `null` written
@@ -397,13 +400,19 @@ export const writeOf = (
       return Result.match(requirementsOf(root, write), {
         onFailure: refuse,
         onSuccess: requires =>
-          Result.succeed({
-            target: write.target,
-            kind,
-            // `slotOf` found the place, so it resolves.
-            absence: absenceAt(Option.getOrThrow(resolveAstSegments(root, place))),
-            way,
-            ...(requires.length === 0 ? {} : { requires }),
+          Option.match(absenceAt(root, place), {
+            onNone: () =>
+              refuse(
+                'its field holds no value in one form in one variant and in another form in another, and a bundle states one: declare the field alike in both',
+              ),
+            onSome: absence =>
+              Result.succeed({
+                target: write.target,
+                kind,
+                absence,
+                way,
+                ...(requires.length === 0 ? {} : { requires }),
+              }),
           }),
       })
     },

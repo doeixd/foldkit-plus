@@ -147,10 +147,9 @@ export default [
     name: 'isTransition takes anything tagged Transition',
     edits: [
       {
-        file: '../src/transitionRecorded.ts',
-        find: "  if (typeof u !== 'object' || u === null || Object.getPrototypeOf(u) !== transitionProto)\n    return false\n",
-        replace:
-          "  if (typeof u !== 'object' || u === null) return false\n  if ('_tag' in u) return true\n",
+        file: '../src/transitionMade.ts',
+        find: "isAuthentic('transition', u)",
+        replace: "typeof u === 'object' && u !== null && '_tag' in u",
       },
     ],
     tests,

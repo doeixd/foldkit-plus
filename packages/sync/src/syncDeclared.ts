@@ -76,7 +76,10 @@ export const transition = <Shared, Message>(
       return Option.some('has an unreachable guard')
     if (
       Verdict.isFalse(
-        Abstract.checkTransition(state, { ...declared, inputSchema: Option.some(input) }),
+        Abstract.checkTransition(
+          state,
+          Transition.assemble({ ...declared, inputSchema: Option.some(input) }),
+        ),
       )
     )
       return Option.some('violates a shared-state invariant')

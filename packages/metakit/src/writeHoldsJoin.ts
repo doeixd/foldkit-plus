@@ -8,6 +8,7 @@
 import { Option, SchemaAST } from 'effect'
 import type * as Node from './node.js'
 import { elementAstOfList, nodeListAst } from './nodeListAst.js'
+import { sameData } from './sameData.js'
 import { describeHoldPlan, type FieldHoldMeta } from './writeHolds.js'
 import { compileHoldPlan, writePlanOf, type CompiledHold } from './writeHoldsOf.js'
 
@@ -20,9 +21,15 @@ export const compileNodeElementHold = (
     Option.flatMap(elementAstOfList(ast, index), el => compileHoldPlan(el, [])),
   )
 
-/** Whether a `rec.make` field's hold is the writer's plan of `targetAst` (`writePlanOf`), which `Rec.make` and `Transition.replace` both attach. */
+/**
+ * Whether a `rec.make` field's hold is the writer's plan of `targetAst` (`writePlanOf`), which
+ * `Rec.make` and `Transition.replace` both attach.
+ * Asked of the descriptor, which names neither a symbol key nor the Schema a union tests a value
+ * beside an `Option` of. `agreedHoldPlan` compares those too, and by identity, so it would refuse a
+ * record made of an equal Schema written twice. Two plans that differ there alone give no wrong
+ * answer: a reader that goes on still asks whether the value is one of the target's.
+ */
 export const holdCompatible = (hold: FieldHoldMeta, targetAst: SchemaAST.AST): boolean =>
-  Option.exists(
-    writePlanOf(targetAst, []),
-    compiled => JSON.stringify(describeHoldPlan(compiled.plan)) === JSON.stringify(hold.descriptor),
+  Option.exists(writePlanOf(targetAst, []), compiled =>
+    sameData(describeHoldPlan(compiled.plan), hold.descriptor),
   )

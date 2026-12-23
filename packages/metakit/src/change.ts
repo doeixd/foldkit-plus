@@ -20,7 +20,7 @@
 import { Effect, Option } from 'effect'
 import { givenBound, givenMillis } from './givenBound.js'
 import { planPair } from './changePlan.js'
-import { stepOf, type Batch, type Budget, type Planning } from './changeStep.js'
+import { stepOf, type AnyStep, type Batch, type Budget } from './changeStep.js'
 import { partKeys } from './changeRules.js'
 import {
   Admission,
@@ -33,6 +33,7 @@ import {
   type Stage,
   type Undecided,
 } from './changeShape.js'
+import { ownTransition } from './transitionMade.js'
 import * as Node from './node.js'
 import { evalNode } from './ops/eval.js'
 import type { FactSource, FactSources } from './ops/factSource.js'
@@ -42,7 +43,7 @@ import { nodeOf } from './term.js'
 import type { Transition, TransitionEnv } from './transitionShape.js'
 
 export type { LinearForm } from './changeLinear.js'
-export type { Budget, Planning } from './changeStep.js'
+export type { Budget } from './changeStep.js'
 export {
   Admission,
   Change,
@@ -123,11 +124,11 @@ const boundedBudget = ({ questions, millis }: Budget): Budget => ({
  * value that holds it, so a decider is asked about a part held by several
  * values once per step.
  */
-export const plans = <const V extends Values, T extends Planning<NoInfer<StateOf<V>>>, R = never>(
+export const plans = <const V extends Values, T extends AnyStep<NoInfer<StateOf<V>>>, R = never>(
   over: { readonly transitions: ReadonlyArray<T>; readonly values: V },
   options: PlansOptions<NoInfer<T>, R> = {},
 ): Effect.Effect<Plans<T, V>, never, R> => {
-  const transitions = Object.freeze(Array.from(over.transitions))
+  const transitions = Object.freeze(Array.from(over.transitions, given => ownTransition(given)))
   const rawValues = over.values
   const valuesIsTuple = isTuple(rawValues)
   const entries: ReadonlyArray<readonly [PropertyKey, Node.Node]> = Object.freeze(

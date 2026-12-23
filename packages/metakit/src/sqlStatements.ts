@@ -74,9 +74,11 @@ import { foldRefusalIn } from './sqlRelatedRows.js'
 import { operandKind, type OperandKind } from './passes/shapeKind.js'
 import { fieldsOf, mayHoldNoValue, presence, witnesses } from './sqlPresence.js'
 import type { Refused, Transition } from './transition.js'
+import { owedBeyond, owedReason } from './transitionOwed.js'
 import type { Owner } from './transitionShape.js'
 import { taggedUnion, variantChecks } from './variantWrite.js'
 import { StepOrder } from './writeStepOrder.js'
+import type { Authentic } from './made.js'
 
 type Lowered = Result.Result<Sql, LowerUnsupportedError>
 
@@ -674,7 +676,7 @@ export const suppliedOf = (options: object | undefined): unknown =>
  * caller's policy lets the lowering read (`totalUnder`).
  */
 export const lowerUpdate = <State, Input, Emit, Supplied, InputServices>(
-  transition: Transition<State, Input, Emit, Supplied, InputServices>,
+  transition: Authentic<Transition<State, Input, Emit, Supplied, InputServices>>,
   input: Input,
   supplied: unknown,
   dialect: SqlDialect,
@@ -720,7 +722,7 @@ export const lowerUpdate = <State, Input, Emit, Supplied, InputServices>(
  * answers values this refuses.
  */
 export const stepAdmits = <State, Input, Emit, Supplied, InputServices>(
-  transition: Transition<State, Input, Emit, Supplied, InputServices>,
+  transition: Authentic<Transition<State, Input, Emit, Supplied, InputServices>>,
   input: Input,
   supplied: unknown,
 ): Result.Result<
@@ -774,7 +776,7 @@ const noWrites = () => unsupportedError('cannot lower a transition with no write
  * custom operation is not asked here; readiness asks it of the lowerings it holds.
  */
 export const updateProblem = <State, Input, Emit, Supplied, InputServices>(
-  transition: Transition<State, Input, Emit, Supplied, InputServices>,
+  transition: Authentic<Transition<State, Input, Emit, Supplied, InputServices>>,
   dialect: SqlDialect,
   total?: (op: Node.ForeignOp) => boolean,
   front: Front = defaultFront,
@@ -1601,7 +1603,7 @@ const writtenScreen = (
 }
 
 export const lowerStep = <State, Input, Emit, Supplied, InputServices>(
-  transition: Transition<State, Input, Emit, Supplied, InputServices>,
+  transition: Authentic<Transition<State, Input, Emit, Supplied, InputServices>>,
   front: Front,
   options: {
     readonly dialect: SqlDialect
@@ -1611,6 +1613,10 @@ export const lowerStep = <State, Input, Emit, Supplied, InputServices>(
     readonly resolveParam?: (read: Node.PathNode) => Option.Option<Lowered>
   },
 ): Result.Result<LoweredUpdate, LowerUnsupportedError> => {
+  // The statement states the live Schemas' checks and holds alone.
+  // The input is admitted by the recorded checks too (`transitionOwed.ts`).
+  const owed = owedBeyond(transition, ['state'])
+  if (Option.isSome(owed)) return Result.fail(unsupportedError(owedReason(owed.value)))
   // A step refuses where any value it computes does (`Transition.run`): each write's,
   // each emit's condition, and the fields of an emit whose condition holds.
   for (const node of [

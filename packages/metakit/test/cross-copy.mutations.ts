@@ -3,23 +3,23 @@ const tests = ['packages/metakit/test/cross-copy.test.ts']
 
 export default [
   {
-    name: 'cross-copy: a step evaluates the guard of another copy',
+    name: 'cross-copy: a transition is built of the guard of another copy',
     edits: [
       {
-        file: '../src/transitionStep.ts',
-        find: 'isExpr(when) ? evaluate(when.node, env) : notMadeTerm()',
-        replace: 'evaluate(when.node, env)',
+        file: '../src/transitionRecorded.ts',
+        find: 'const when = ownTerm(parts.when)',
+        replace: 'const when = parts.when',
       },
     ],
     tests,
   },
   {
-    name: 'cross-copy: a step evaluates a written value of another copy',
+    name: 'cross-copy: a transition is built of a written value of another copy',
     edits: [
       {
-        file: '../src/transitionStep.ts',
-        find: "          if (isExpr(value)) add(computed, valueOf(value.node, 'state'))\n          else add(refusals, notMadeTerm())",
-        replace: "          add(computed, valueOf(value.node, 'state'))",
+        file: '../src/transitionRecorded.ts',
+        find: 'value: ownTerm(value),',
+        replace: 'value,',
       },
     ],
     tests,

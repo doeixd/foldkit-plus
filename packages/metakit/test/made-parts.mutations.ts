@@ -176,8 +176,8 @@ export default [
   mutation(
     'an operation reads its arguments by the methods of the list it was given',
     '../src/operationDefine.ts',
-    'freeze(listOf(spec.args))',
-    'freeze(spec.args.slice())',
+    'listOf(given)',
+    'given.slice()',
   ),
   mutation(
     'a custom operation can be changed',
@@ -234,8 +234,8 @@ export default [
   mutation(
     'a transition is assembled around a written value MetaKit did not make',
     '../src/transitionRecorded.ts',
-    'ownTerm(write.value)',
-    'write.value',
+    '    value: ownTerm(value),\n',
+    '    value,\n',
   ),
   mutation(
     'a transition is assembled around a postcondition MetaKit did not make',

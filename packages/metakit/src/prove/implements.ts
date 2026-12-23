@@ -22,6 +22,7 @@ import { rebuilt } from '../schemaRebuild.js'
 import { areSame } from '../schemaSame.js'
 import * as Transition from '../transition.js'
 import type { TransitionContract } from '../transitionContract.js'
+import { owedBeyond, owedReason } from '../transitionOwed.js'
 import { withProofView } from '../transitionPreserve.js'
 import type { TransitionEnv, TransitionPostEnv } from '../transitionShape.js'
 import * as Verdict from '../verdict.js'
@@ -41,6 +42,7 @@ import {
 } from './solve.js'
 import { proveTransition } from './transition.js'
 import { at, holdsOf } from './witness.js'
+import { ownTransition } from '../transitionMade.js'
 
 const conjoinNodes = (nodes: ReadonlyArray<Node.Node>): Node.Node => {
   if (nodes.length === 0) return Node.Lit({ value: true })
@@ -154,6 +156,12 @@ export const proveImplements = <State, Input, Emit, Supplied, EmitDeclared exten
         'transition carries nested owner Schemas',
         Option.some({ kind: 'unsupported', detail: 'transition carries nested owner Schemas' }),
       )
+    }
+
+    const owed = owedBeyond(ownTransition(transition), ['state', 'input', 'supplied'])
+    if (Option.isSome(owed)) {
+      const detail = owedReason(owed.value)
+      return Verdict.Unknown(detail, Option.some({ kind: 'unsupported', detail }))
     }
 
     let firstUnknown: Option.Option<Proof> = Option.none()

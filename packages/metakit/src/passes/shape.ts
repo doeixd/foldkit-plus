@@ -421,7 +421,7 @@ const memo = <A>(query: (node: Node.Node) => A): ((node: Node.Node) => A) => {
  */
 export const shapeOfExpr = fact<Node.Node, NodeShape>({
   id: 'shape',
-  version: 1,
+  version: 2,
   of: () => ({
     mayRefuse: memo(mayRefuse),
     mayHoldNul: memo(mayHoldNul),

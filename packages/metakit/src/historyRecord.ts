@@ -13,13 +13,14 @@ import { watched } from './implementationTableMake.js'
 import { apart } from './rebuiltAround.js'
 import { schemaFingerprint } from './schemaInterface.js'
 import { transitionFingerprint, transitionParts } from './transitionHash.js'
+import { ownTransition } from './transitionMade.js'
 import { copying, isStop } from './stateCopy.js'
 import { copyUnder } from './stateCopyForms.js'
 import { stepObserved } from './transitionObserve.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
 import { step as runTransitionStep } from './transitionRun.js'
 import type { Transition } from './transitionShape.js'
-import { admission, Refused, Why, type StepResult } from './transitionStep.js'
+import { askedAdmission as admission, Refused, Why, type StepResult } from './transitionStep.js'
 import { sanitizeValue } from './historyEntryEncode.js'
 import { setOwnSafe } from './historyEscape.js'
 import { getMachineCodecs } from './historySchema.js'
@@ -241,7 +242,9 @@ const recordBy = <M extends AnyMachine>(
   }
 
   const tag = nameOf(read.arm)
-  const transition = read.arm as Transition<StateOf<M>, unknown, EmitOfMachine<M>, unknown>
+  const transition = ownTransition(
+    read.arm as Transition<StateOf<M>, unknown, EmitOfMachine<M>, unknown>,
+  )
   const given = (read.supplied ?? {}) as Readonly<Record<string, unknown>>
   const unreadable = (refused: Refused): RecordStep<M> => {
     const why = Option.getOrElse(toRejectedWhy(refused.why), () => ({ _tag: 'Input' as const }))

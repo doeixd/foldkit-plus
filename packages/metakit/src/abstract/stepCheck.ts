@@ -14,6 +14,7 @@ import { notOp } from '../ops/bool.js'
 import { isNullOp } from '../ops/optOps.js'
 import * as Path from '../path.js'
 import type { Transition } from '../transition.js'
+import { owedBeyond, owedReason } from '../transitionOwed.js'
 import * as Verdict from '../verdict.js'
 import {
   afterWrites,
@@ -33,6 +34,7 @@ import { abstractOf } from './rowOf.js'
 import { storesExactly } from '../writeHoldsOf.js'
 import { AbstractState } from './state.js'
 import { kleeneAnd, proved, provedVacuously, refuted, undecided } from './support.js'
+import type { Authentic } from '../made.js'
 
 /** A read no checker can see into: part of a value the transition wrote as a whole. */
 const unreadable = (segments: ReadonlyArray<string>): Node.Node =>
@@ -134,7 +136,7 @@ export const unlessDropped = (state: AbstractState, verdict: Verdict.Verdict<nev
  */
 export const stepState = <S extends Schema.Top, I, Emit, Sup>(
   stateSchema: S,
-  transition: Transition<S['Type'], I, Emit, Sup>,
+  transition: Authentic<Transition<S['Type'], I, Emit, Sup>>,
   extra: ReadonlyArray<Node.Node>,
   goals: (
     writes: ReadonlyArray<Write>,
@@ -614,7 +616,7 @@ const namingUnreadGuardCalls = (
  */
 export const checkTransitionGaps = <S extends Schema.Top, I, Emit, Sup>(
   stateSchema: S,
-  transition: Transition<S['Type'], I, Emit, Sup>,
+  transition: Authentic<Transition<S['Type'], I, Emit, Sup>>,
   assume: ReadonlyArray<Node.Node> = [],
   asked?: AskedOptions,
 ): {
@@ -652,7 +654,12 @@ export const checkTransitionGaps = <S extends Schema.Top, I, Emit, Sup>(
   if (!reachable) return done(provedVacuously('zone'))
 
   const { unread } = Expr.rulesOfExact(stateSchema)
-  let overall: Verdict.Verdict<never> = proved('zone')
+  // A step refuses a state its recorded checks do, and stores a null as they say, which no rule here reads.
+  // The state's alone is asked: why is in `transitionOwed.ts`.
+  let overall = Option.match(owedBeyond(transition, ['state']), {
+    onNone: () => proved('zone'),
+    onSome: part => state.gap(owedReason(part), 'recorded admission'),
+  })
   let reachedAll = true
   for (let index = 0; index < writes.length; index++) {
     // Record-then-narrow: write `index`'s own `InsideOption`/`MissingParent` runs

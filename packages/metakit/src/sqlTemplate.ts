@@ -48,6 +48,7 @@ import {
 } from './sqlTemplateSlots.js'
 import { defaultColumn, renderer, type ColumnName, type RelationTables } from './sqlText.js'
 import type { Transition } from './transition.js'
+import { ownTransition } from './transitionMade.js'
 
 export {
   bindSlots,
@@ -113,7 +114,8 @@ export const lowerUpdateTemplate = <D extends SqlDialect = SqlDialect>(
     readonly options?: { readonly dialect?: D | undefined } | undefined
   },
 ): Result.Result<SqlTemplate<D>, LowerUnsupportedError> => {
-  const { table, transition, whereIdField, options } = request
+  const { table, whereIdField, options } = request
+  const transition = ownTransition(request.transition)
   // cast: default dialect is `'postgres'` when absent, matching `Sql.toUpdate`.
   const dialect = (options?.dialect ?? 'postgres') as D
   const quotedTable = quoteIdentFor(table, dialect, 'table name')

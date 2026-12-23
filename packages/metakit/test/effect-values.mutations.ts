@@ -73,5 +73,17 @@ export default [
     "  const toArray = heldBy(found(value, 'toArray'))\n",
     "  let toArray: unknown\n  for (let at: object | null = value; at !== null; at = protoOf(at)) {\n    const own = descriptorOf(at, 'toArray')\n    if (own !== undefined) {\n      toArray = heldBy(own)\n      break\n    }\n  }\n",
   ),
+  one(
+    'a node written by hand is taken as a record',
+    'schemaFreeze.ts',
+    'held === PART ? claimsEffectAst(value) : isEffectAst(value)',
+    'isEffectAst(value)',
+  ),
+  one(
+    'whatever is no node of this copy claims to be one',
+    'effectValue.ts',
+    "value !== null && found(value, '~effect/Schema') !== undefined",
+    'value !== null',
+  ),
   one('a reader asks Effect', 'valueJson.ts', 'isEffectRedacted(', 'Redacted.isRedacted('),
 ]

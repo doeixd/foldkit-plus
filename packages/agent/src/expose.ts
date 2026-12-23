@@ -1,5 +1,5 @@
 import type { Duration } from 'effect'
-import { Predicate, Schema } from 'effect'
+import { Effect, Predicate, Schema, SchemaAST, SchemaGetter } from 'effect'
 import type { MessageUnion } from 'foldkit/message'
 import type { Action, MessageSet } from 'foldkit-surface'
 import { type RefineInputJsonSchema, refineInputJsonSchema, toJsonSchema } from './jsonSchema.js'
@@ -279,28 +279,61 @@ export interface ExposedMessages<
  */
 const EmptyPayload = Schema.Record(Schema.String, Schema.Never)
 
-/** True for a struct Schema with no fields, whose JSON Schema needs normalizing. */
-const isEmptyStruct = (schema: unknown): boolean => {
-  const fields = (schema as { fields?: Record<string, unknown> }).fields
-  return fields !== undefined && Object.keys(fields).length === 0
+/** Whether all `ast`, a Schema's encoded side, can be given is an object with no fields, through suspensions and unions. */
+const takesNoFields = (ast: SchemaAST.AST, within: ReadonlyArray<SchemaAST.AST> = []): boolean => {
+  if (within.includes(ast)) return false
+  if (SchemaAST.isSuspend(ast)) return takesNoFields(ast.thunk(), [...within, ast])
+  if (SchemaAST.isUnion(ast)) {
+    // `undefined` has no fields either, and no JSON can write it.
+    const given = ast.types.filter(member => !SchemaAST.isUndefined(member))
+    return given.length > 0 && given.every(member => takesNoFields(member, [...within, ast]))
+  }
+  return (
+    SchemaAST.isObjects(ast) &&
+    ast.propertySignatures.length === 0 &&
+    ast.indexSignatures.length === 0
+  )
 }
 
 /**
- * Rejects anything but a plain object with no properties.
- *
- * Appended to a supplied empty struct rather than replacing it: replacing it
- * threw away the schema's own checks, annotations and decoding, while `Struct({})`
- * on its own accepts `{ foo: 1 }`, `[]` and `"str"`. Adding the check closes that
- * hole and keeps everything the caller declared.
+ * Whether `schema` takes an input with no fields: the one place it is decided,
+ * of what the caller sends (a class and a transformation of an empty struct
+ * among them), whatever it is decoded to. A field under a symbol is a field.
+ * Any other Schema, one this cannot tell of among them, stays as the
+ * application declared it.
  */
-const closedEmptyObject = Schema.makeFilter((value: unknown) =>
-  typeof value === 'object' &&
-  value !== null &&
-  !Array.isArray(value) &&
-  Object.keys(value).length === 0
-    ? undefined
-    : 'Expected an empty object',
-)
+const isEmptyInput = (schema: Schema.Top): boolean => takesNoFields(SchemaAST.toEncoded(schema.ast))
+
+/** Whether `value` is a plain object with no key. */
+const isEmptyObject = (value: unknown): boolean => {
+  if (typeof value !== 'object' || value === null) return false
+  const prototype: unknown = Object.getPrototypeOf(value)
+  return (
+    (prototype === Object.prototype || prototype === null) && Reflect.ownKeys(value).length === 0
+  )
+}
+
+/**
+ * `schema`, which `isEmptyInput` found to have no fields, given nothing but a
+ * plain object with no key, or `undefined`, which `schema` itself takes or
+ * refuses. Asked before `schema` decodes it, since its own answer cannot
+ * tell: `Struct({})` accepts `{ foo: 1 }`, `[]` and `"str"`, and a class
+ * decodes each to an instance. What is written back is not asked: Effect
+ * encodes a class to its instance.
+ */
+const closedEmpty = (
+  schema: Schema.Codec<any, any, never, never>,
+): Schema.Codec<any, any, never, never> =>
+  Schema.Unknown.pipe(
+    Schema.decodeTo(schema, {
+      decode: SchemaGetter.checkEffect<unknown>(value =>
+        Effect.succeed(
+          value === undefined || isEmptyObject(value) ? undefined : 'Expected an empty object',
+        ),
+      ),
+      encode: SchemaGetter.passthrough<unknown>(),
+    }),
+  )
 
 /** One completing Message constructor, or several. */
 type Constructors = MessageConstructor | ReadonlyArray<MessageConstructor>
@@ -554,12 +587,12 @@ export const expose = <
     const external = config.input
     // An externally declared empty struct has the same hole, and the JSON
     // Schema derived for it makes the same promise, so enforce it the same way.
-    const externalIsEmpty = external !== undefined && isEmptyStruct(external)
+    const externalIsEmpty = external !== undefined && isEmptyInput(external)
     const inputSchema = (
       external === undefined
         ? payload.schema
         : externalIsEmpty
-          ? (external as Schema.Codec<any, any, never, never>).check(closedEmptyObject)
+          ? closedEmpty(external as Schema.Codec<any, any, never, never>)
           : external
     ) as Schema.Codec<any, any, never, never>
 

@@ -234,56 +234,36 @@ export const analyzeEntryRelations = (
             detail: Option.some(tag),
           })
         }
-        const fp =
-          'accepts' in arm && arm.accepts !== undefined
-            ? footprintOf(arm as unknown as Parameters<typeof footprintOf>[0])
-            : undefined
+        // cast: an arm asked for in `armsOf`, whose type says only what a hash reads
+        const fp = footprintOf(arm as unknown as Parameters<typeof footprintOf>[0])
         const armExact = collectExactReadDisplays(unconditionalTransitionNodes(arm))
-        const readSets: ReadonlyArray<Reads<Root>> =
-          fp !== undefined
-            ? [fp.reads]
-            : [
-                arm.when.node,
-                ...arm.writes.map(w => w.value.node),
-                ...arm.emits.flatMap(e => [
-                  ...Option.toArray(e.when),
-                  ...e.fields.map(([, field]) => field),
-                ]),
-              ].map(n => readsAt(n, Root.Env))
         const mustR = new Set<string>()
-        for (const armReads of readSets) {
-          for (const p of armReads.must) {
-            const norm = normalizePath(segmentsOf(p), rootAsts, stateAst)
-            if (!norm.hasWildcard && armExact.has(norm.display)) mustR.add(norm.display)
-            allReadPaths.set(norm.display, norm)
-          }
-          Option.match(armReads.may, {
-            onNone: () => {
-              anyUnknownRead = true
-            },
-            onSome: mayP => {
-              for (const p of mayP) {
-                const norm = normalizePath(segmentsOf(p), rootAsts, stateAst)
-                allReadPaths.set(norm.display, norm)
-              }
-            },
-          })
+        for (const p of fp.reads.must) {
+          const norm = normalizePath(segmentsOf(p), rootAsts, stateAst)
+          if (!norm.hasWildcard && armExact.has(norm.display)) mustR.add(norm.display)
+          allReadPaths.set(norm.display, norm)
         }
+        Option.match(fp.reads.may, {
+          onNone: () => {
+            anyUnknownRead = true
+          },
+          onSome: mayP => {
+            for (const p of mayP) {
+              const norm = normalizePath(segmentsOf(p), rootAsts, stateAst)
+              allReadPaths.set(norm.display, norm)
+            }
+          },
+        })
         armMustReads.push(mustR)
 
         const mustW = new Set<string>()
-        const wMust = fp !== undefined ? fp.writes.must.map(segmentsOf) : []
-        const wMay =
-          fp !== undefined
-            ? fp.writes.may.map(segmentsOf)
-            : arm.writes.map(w => ['state', ...w.target])
-        for (const segs of wMust) {
-          const norm = normalizePath(segs, rootAsts, stateAst)
+        for (const p of fp.writes.must) {
+          const norm = normalizePath(segmentsOf(p), rootAsts, stateAst)
           if (!norm.hasWildcard) mustW.add(norm.display)
           allWritePaths.set(norm.display, norm)
         }
-        for (const segs of wMay) {
-          const norm = normalizePath(segs, rootAsts, stateAst)
+        for (const p of fp.writes.may) {
+          const norm = normalizePath(segmentsOf(p), rootAsts, stateAst)
           allWritePaths.set(norm.display, norm)
         }
         armMustWrites.push(mustW)

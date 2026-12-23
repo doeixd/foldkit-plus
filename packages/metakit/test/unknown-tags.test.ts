@@ -9,9 +9,8 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Num, Path, Transition } from '@doeixd/metakit'
+import { Num, Transition } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
-import * as Change from '@doeixd/metakit/change'
 import * as History from '@doeixd/metakit/history'
 import * as Interpreter from '@doeixd/metakit/interpreter'
 import * as Language from '@doeixd/metakit/language'
@@ -167,24 +166,6 @@ it.each([
 it.each(tags)('Artifact.requiredOperators names no operator of a reference tagged %s', (_, tag) => {
   const [, , , holding] = places.find(([name]) => name === 'an operator reference')!
   expect(() => Artifact.requiredOperators(holding(tag).bundle)).toThrow('bundle.nodes.3.op._tag')
-})
-
-describe('Change.plan', () => {
-  const planned = (accepts: object) =>
-    Effect.runSync(Change.plan(Object.assign({ ...Add }, { accepts }), Path.from(State).x))
-
-  it('takes the checks a transition has', () => {
-    expect(() => planned(Add.accepts)).not.toThrow()
-  })
-
-  it.each(tags)('refuses a check, and a rule of one, tagged %s', (_, tag) => {
-    expect(() => planned({ ...Add.accepts, input: [{ _tag: tag }] })).toThrow(
-      'is no check this version knows',
-    )
-    expect(() => planned({ ...Add.accepts, input: [ruled(tag)] })).toThrow(
-      'is no rule of a check this version knows',
-    )
-  })
 })
 
 /** A host that knows `Add` alone. */

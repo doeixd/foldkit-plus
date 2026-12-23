@@ -30,8 +30,8 @@ export default [
   one(
     'the body of Transition.opaque is handed what is held',
     'transitionOpaque.ts',
-    'handOver(step, ({ state, input, supplied }) => config.run(state, input, supplied))',
-    'config.run(step.state, step.input, step.supplied)',
+    'handOver(step, ({ state, input, supplied }) => run(state, input, supplied))',
+    'run(step.state, step.input, step.supplied)',
   ),
   one(
     'a built-in a copy made is handed as it is',

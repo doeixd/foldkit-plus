@@ -4,9 +4,10 @@
  * view and a `monotone` claim, applied under the rewrite policy, lets the
  * checker bound it from its corners.
  */
-import { Match, Option, SchemaAST } from 'effect'
+import { Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { applyForeign, CheckMeaning, readCheck, type ForeignImplementations } from '../build.js'
+import { flatChecks } from '../flatChecks.js'
 import { foreignEntry } from '../implementationTable.js'
 import type { Authentic } from '../made.js'
 import * as RewritePolicy from '../ops/rewritePolicy.js'
@@ -61,16 +62,6 @@ const isConvexNumericBound = (node: Node.Node): boolean =>
     node.op.id === 'bool.and' &&
     node.args.length > 0 &&
     node.args.every(isConvexNumericBound))
-
-const flatChecks = (
-  checks: ReadonlyArray<SchemaAST.Check<unknown>> | undefined,
-): ReadonlyArray<SchemaAST.Check<unknown>> =>
-  (checks ?? []).flatMap(check =>
-    Match.valueTags(check, {
-      FilterGroup: group => flatChecks(group.checks),
-      Filter: filter => [filter],
-    }),
-  )
 
 const numericArgShape = (
   ast: SchemaAST.AST,

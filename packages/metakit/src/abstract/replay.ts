@@ -309,7 +309,7 @@ const stepCounterexample = <S, I, Emit, Sup>(
   const after = declaredCheck(schema)
   const inputCheck = Option.map(transition.inputSchema, domainCheck)
   const suppliedCheck = Option.map(transition.suppliedSchema, domainCheck)
-  const bound = Option.filter(transition.stateSchema, bound => bound !== schema)
+  const bound = Option.filter(transition.stateSchema, bound => bound.ast !== schema.ast)
   const boundCheck = Option.map(bound, domainCheck)
   const keeps = transition.keeps
   for (const [value, input, supplied] of combinations([

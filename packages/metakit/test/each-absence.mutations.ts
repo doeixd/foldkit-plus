@@ -8,8 +8,8 @@ export default [
     edits: [
       {
         file: '../src/machineEachInput.ts',
-        find: 'unsafePreserveChecks: true,',
-        replace: 'unsafePreserveChecks: false,',
+        find: '    childAst.checks,\n',
+        replace: '    undefined,\n',
       },
     ],
     tests,

@@ -32,6 +32,8 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { Arr, Bool, Eq, Expr, Node, Num, Ord, Path, Rec, Transition } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
 import * as Machine from '@doeixd/metakit/machine'
+import { placed } from '../src/machineTypes.js'
+import { noted } from '../src/transitionMade.js'
 
 // Emit `Compile.source(compiled)` as a real ES module on disk and import it,
 // rewriting `@doeixd/metakit/lowered` to the local compiled module URL.
@@ -231,7 +233,7 @@ describe("H1 / P6: 'internal' origin and multi-edge .cases answer validation", (
           const base = on(Schema.Struct({ reqId: Schema.String }))
             .from(state.Waiting)
             .to(state.Streaming, ({ input }) => ({ reqId: input.reqId, n: 1 }))
-          const twoEdges = Object.assign(Object.create(Object.getPrototypeOf(base)), base, {
+          const twoEdges = noted(base, {
             phaseEdges: {
               ...(base as { readonly phaseEdges: object }).phaseEdges,
               edges: [
@@ -1114,17 +1116,15 @@ describe('H4 / P7c: oneWriter accepts Row 179 initial Machine.each rows on state
       Machine.make({
         state: DirectParent,
         transitions: {
-          PlacedRow: Object.assign(
+          PlacedRow: placed(
             Transition.make({ state: DirectParent, input: Schema.Struct({}), apply: () => [] }),
             {
-              place: {
-                at: ['rows'],
-                state: Option.none(),
-                machine: DirectRowMachine,
-                tag: 'MarkPaid',
-                each: true,
-                key: Option.some('id'),
-              },
+              at: ['rows'],
+              state: Option.none(),
+              machine: DirectRowMachine,
+              tag: 'MarkPaid',
+              each: true,
+              key: Option.some('id'),
             },
           ) as never,
           Add: Transition.make({

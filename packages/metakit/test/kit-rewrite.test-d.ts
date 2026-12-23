@@ -30,7 +30,7 @@ test('every target takes the front', () => {
     input: Schema.Struct({}),
     apply: ({ state }) => [Transition.set(state.n, 1)],
   })
-  expectTypeOf(Front.transition(front, Bump)).toEqualTypeOf(Bump)
+  expectTypeOf(Compile.Front.transition(front, Bump)).toEqualTypeOf(Bump)
   Compile.transition(Bump, { front })
   Sql.toUpdate('rows', Bump, {}, { front })
 })

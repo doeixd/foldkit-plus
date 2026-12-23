@@ -20,8 +20,10 @@ import {
 } from './absenceWrite.js'
 import { type FieldHoldMeta, heldField } from './fieldHold.js'
 import { literalValue } from './literalValue.js'
+import type { DeclaredKeys } from './holdPlanParts.js'
 import * as Node from './node.js'
 import { isTable, readerOf } from './loweredTable.js'
+import { sameData } from './sameData.js'
 import { type HeldList, isHeldList, readable, readAt } from './pathStore.js'
 import {
   type Before,
@@ -84,7 +86,7 @@ export type HoldPlan = Data.TaggedEnum<{
   Fields: {
     readonly fields: ReadonlyArray<readonly [string, HoldPlan]>
     readonly rest: Option.Option<HoldPlan>
-    readonly known: ReadonlySet<PropertyKey>
+    readonly known: DeclaredKeys
     /**
      * A writer's plan of a struct with no index signature: an own key outside
      * `known`, a name or a symbol, is one its Schema does not declare, and the
@@ -437,19 +439,11 @@ const setOwn = (target: Record<string, unknown>, key: string, value: unknown): v
   }
 }
 
-/**
- * The names of a `Fields` plan's declared keys that have a portable form,
- * for a printed or wire plan: a symbol has none, and `Compile` refuses a
- * Schema that declares one.
- */
-export const namesOf = (known: ReadonlySet<PropertyKey>): ReadonlyArray<string> =>
-  [...known].filter((key): key is string => typeof key === 'string')
-
 const applyFieldsPlan = (
   value: unknown,
   fields: ReadonlyArray<readonly [string, HoldPlan]>,
   rest: Option.Option<HoldPlan>,
-  known: ReadonlySet<PropertyKey>,
+  known: DeclaredKeys,
   closed: boolean,
   before: Before,
   state: unknown,
@@ -633,59 +627,71 @@ export type HoldPlanDescriptor =
     }
   | { readonly _tag: 'Union'; readonly members: ReadonlyArray<HoldPlanDescriptor> }
 
-/** Serialize `plan` to its canonical JSON-portable descriptor. */
-export const describeHoldPlan = (plan: HoldPlan): HoldPlanDescriptor =>
-  HoldPlan.$match(plan, {
+/**
+ * Serialize `plan` to its canonical JSON-portable descriptor. `live` is given,
+ * in order, what the plan holds that the descriptor does not: a structured
+ * keyed list's codec, a union's `beside` tests and a struct's symbol keys. Each
+ * such place gives an entry whether or not it holds one, so the entries of two
+ * plans of one descriptor are of the same places.
+ */
+export const describeHoldPlan = (plan: HoldPlan, live: Array<unknown> = []): HoldPlanDescriptor => {
+  const of = (inner: HoldPlan) => describeHoldPlan(inner, live)
+  const maybe = (inner: Option.Option<HoldPlan>) => (Option.isSome(inner) ? of(inner.value) : null)
+  return HoldPlan.$match(plan, {
     Absence: ({ write, forms, inner }): HoldPlanDescriptor => ({
       _tag: 'Absence',
       write,
       forms: absenceKinds.filter(kind => forms[kind]),
-      inner: Option.isSome(inner) ? describeHoldPlan(inner.value) : null,
+      inner: maybe(inner),
     }),
-    Option: ({ inner, onlyIfOption }): HoldPlanDescriptor => ({
-      _tag: 'Option',
-      inner: Option.isSome(inner) ? describeHoldPlan(inner.value) : null,
-      ...(onlyIfOption === true ? { onlyIfOption: true as const } : {}),
-    }),
-    Keyed: ({ field, structured, row, fallbackOnIllTyped }): HoldPlanDescriptor => ({
-      _tag: 'Keyed',
-      field,
-      structured: Boolean(structured),
-      row: Option.isSome(row) ? describeHoldPlan(row.value) : null,
-      ...(fallbackOnIllTyped === true ? { fallbackOnIllTyped: true as const } : {}),
-    }),
-    Set: ({ element }): HoldPlanDescriptor => ({
-      _tag: 'Set',
-      element: Option.isSome(element) ? describeHoldPlan(element.value) : null,
-    }),
+    Option: ({ inner, onlyIfOption, beside }): HoldPlanDescriptor => {
+      live.push(beside?.of)
+      return {
+        _tag: 'Option',
+        inner: maybe(inner),
+        ...(onlyIfOption === true ? { onlyIfOption: true as const } : {}),
+      }
+    },
+    Keyed: ({ field, structured, structuredRef, row, fallbackOnIllTyped }): HoldPlanDescriptor => {
+      live.push(structuredRef)
+      return {
+        _tag: 'Keyed',
+        field,
+        structured: Boolean(structured),
+        row: maybe(row),
+        ...(fallbackOnIllTyped === true ? { fallbackOnIllTyped: true as const } : {}),
+      }
+    },
+    Set: ({ element }): HoldPlanDescriptor => ({ _tag: 'Set', element: maybe(element) }),
     Array: ({ elements, rest }): HoldPlanDescriptor => ({
       _tag: 'Array',
-      elements: elements.map(el => (Option.isSome(el) ? describeHoldPlan(el.value) : null)),
-      rest: Option.isSome(rest) ? describeHoldPlan(rest.value) : null,
+      elements: elements.map(maybe),
+      rest: maybe(rest),
     }),
-    Fields: ({ fields, rest, known, closed }): HoldPlanDescriptor => ({
-      _tag: 'Fields',
-      fields: fields.map(([name, inner]) => [name, describeHoldPlan(inner)] as const),
-      rest: Option.isSome(rest) ? describeHoldPlan(rest.value) : null,
-      known: [...namesOf(known)].sort(),
-      ...(closed ? { closed: true as const } : {}),
-    }),
+    Fields: ({ fields, rest, known, closed }): HoldPlanDescriptor => {
+      live.push(known.symbols)
+      return {
+        _tag: 'Fields',
+        fields: fields.map(([name, inner]) => [name, of(inner)] as const),
+        rest: maybe(rest),
+        known: [...known.names].sort(),
+        ...(closed ? { closed: true as const } : {}),
+      }
+    },
     Variants: ({ tag, members }): HoldPlanDescriptor => ({
       _tag: 'Variants',
       tag,
-      members: members.map(([t, inner]) => [t, describeHoldPlan(inner)] as const),
+      members: members.map(([t, inner]) => [t, of(inner)] as const),
     }),
     ByVariant: ({ at, tag, members }): HoldPlanDescriptor => ({
       _tag: 'ByVariant',
       at: [...at],
       tag,
-      members: members.map(([t, inner]) => [t, describeHoldPlan(inner)] as const),
+      members: members.map(([t, inner]) => [t, of(inner)] as const),
     }),
-    Union: ({ members }): HoldPlanDescriptor => ({
-      _tag: 'Union',
-      members: members.map(describeHoldPlan),
-    }),
+    Union: ({ members }): HoldPlanDescriptor => ({ _tag: 'Union', members: members.map(of) }),
   })
+}
 
 /** Direct top-level (or Option-unwrapped) keyed metadata for `Compile` lowering compatibility. */
 const directKeyedMeta = (
@@ -751,47 +757,15 @@ export const attachFieldHold = (
   )
 }
 
-/** What `plan` holds that its descriptor does not (a structured keyed list's codec, a union's `beside` tests), in order. */
-const liveRefsOf = (plan: HoldPlan, out: Array<unknown>): void => {
-  HoldPlan.$match(plan, {
-    Keyed: ({ structured, structuredRef, row }) => {
-      if (structured === true) out.push(structuredRef)
-      if (Option.isSome(row)) liveRefsOf(row.value, out)
-    },
-    Absence: ({ inner }) => {
-      if (Option.isSome(inner)) liveRefsOf(inner.value, out)
-    },
-    Option: ({ inner, beside }) => {
-      if (beside !== undefined) out.push(beside.of)
-      if (Option.isSome(inner)) liveRefsOf(inner.value, out)
-    },
-    Set: ({ element }) => {
-      if (Option.isSome(element)) liveRefsOf(element.value, out)
-    },
-    Array: ({ elements, rest }) => {
-      for (const el of elements) if (Option.isSome(el)) liveRefsOf(el.value, out)
-      if (Option.isSome(rest)) liveRefsOf(rest.value, out)
-    },
-    Fields: ({ fields, rest }) => {
-      for (const [, inner] of fields) liveRefsOf(inner, out)
-      if (Option.isSome(rest)) liveRefsOf(rest.value, out)
-    },
-    Variants: ({ members }) => {
-      for (const [, inner] of members) liveRefsOf(inner, out)
-    },
-    ByVariant: ({ members }) => {
-      for (const [, inner] of members) liveRefsOf(inner, out)
-    },
-    Union: ({ members }) => {
-      for (const member of members) liveRefsOf(member, out)
-    },
-  })
-}
+/** Whether two live entries of `describeHoldPlan` are the same: the same object, or symbol keys that name the same ones. */
+const sameRef = (a: unknown, b: unknown): boolean =>
+  a === b ||
+  (isArray(a) && isArray(b) && a.length === b.length && a.every(each => b.includes(each)))
 
 /**
  * The single `HoldPlan` all entries agree on structurally (via canonical
- * `describeHoldPlan`, and `liveRefsOf` identity), or none when empty, when
- * any entry is unheld, or when two entries disagree.
+ * `describeHoldPlan`, and the identity of what it leaves out), or none when
+ * empty, when any entry is unheld, or when two entries disagree.
  */
 export const agreedHoldPlan = (
   plans: ReadonlyArray<Option.Option<HoldPlan>>,
@@ -800,21 +774,16 @@ export const agreedHoldPlan = (
   if (firstOpt === undefined || Option.isNone(firstOpt)) return Option.none()
   const first = firstOpt.value
   if (plans.length === 1) return Option.some(first)
-  const firstDesc = JSON.stringify(describeHoldPlan(first))
   const firstRefs: Array<unknown> = []
-  liveRefsOf(first, firstRefs)
+  const firstDesc = describeHoldPlan(first, firstRefs)
   for (let i = 1; i < plans.length; i++) {
     const opt = plans[i]!
     if (Option.isNone(opt)) return Option.none()
     const candidate = opt.value
-    if (JSON.stringify(describeHoldPlan(candidate)) !== firstDesc) return Option.none()
-    if (firstRefs.length > 0) {
-      const refs: Array<unknown> = []
-      liveRefsOf(candidate, refs)
-      if (refs.length !== firstRefs.length || refs.some((ref, idx) => ref !== firstRefs[idx])) {
-        return Option.none()
-      }
-    }
+    const refs: Array<unknown> = []
+    if (!sameData(describeHoldPlan(candidate, refs), firstDesc)) return Option.none()
+    if (refs.length !== firstRefs.length || refs.some((ref, at) => !sameRef(ref, firstRefs[at])))
+      return Option.none()
   }
   return Option.some(first)
 }

@@ -50,13 +50,13 @@ export default [
   ),
   one(
     'an unknown way to write an absence is taken',
-    'interpreterLoad.ts',
+    'loadedStages.ts',
     'if (!isAbsentWrite(write))',
     'if (false)',
   ),
   one(
     'an unknown form of absence is dropped',
-    'interpreterLoad.ts',
+    'loadedStages.ts',
     'if (unknown >= 0)',
     'if (false)',
   ),

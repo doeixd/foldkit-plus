@@ -27,6 +27,7 @@ import {
 } from './replay.js'
 import { afterWritesRead, checkTransitionGaps, stepState, unlessDropped } from './stepCheck.js'
 import { provedVacuously, rerooted } from './support.js'
+import { ownTransition } from '../transitionMade.js'
 
 // The published face: what a caller asks. MetaKit's own readers take the rest from `readers.ts`.
 /** The state and input a `False` replayed: the counterexample it carries. */
@@ -64,11 +65,12 @@ export const checkGoal = <S extends Schema.Top, I, Emit, Sup>(
     readonly goal: Expr.Expr<GoalEnv<S['Type'], I, Sup>, boolean | null>
   },
 ): Verdict.Verdict<Witness> => {
+  const own = ownTransition(transition)
   const asked = readerOptions(options)
   const assume = (options.assume ?? []).map(each => each.node)
   const { state, perWriteParents, postGoals, reachable } = stepState(
     stateSchema,
-    transition,
+    own,
     assume,
     writes => [
       Node.mapPaths(options.goal.node, path =>
@@ -89,7 +91,7 @@ export const checkGoal = <S extends Schema.Top, I, Emit, Sup>(
     ? unlessDropped(state, state.entails(postGoals[0]!))
     : provedVacuously('zone')
   return replayFalse(verdict, () =>
-    goalCounterexample(state, stateSchema, transition, assume, options.goal.node),
+    goalCounterexample(state, stateSchema, own, assume, options.goal.node),
   )
 }
 
@@ -107,20 +109,21 @@ export const checkTransition = <S extends Schema.Top, I, Emit, Sup>(
   transition: Transition<S['Type'], I, Emit, Sup>,
   options?: Expr.ReaderOptions,
 ): Verdict.Verdict<Witness> => {
+  const own = ownTransition(transition)
   const { verdict, state, breakingBranches } = checkTransitionGaps(
     stateSchema,
-    transition,
+    own,
     [],
     readerOptions(options),
   )
   if (Verdict.isUnknown(verdict) && breakingBranches.length > 0) {
     return replayCandidate(verdict, () => {
       for (const branch of breakingBranches) {
-        const found = transitionCounterexample(branch, stateSchema, transition)
+        const found = transitionCounterexample(branch, stateSchema, own)
         if (Option.isSome(found)) return found
       }
       return Option.none()
     })
   }
-  return replayFalse(verdict, () => transitionCounterexample(state, stateSchema, transition))
+  return replayFalse(verdict, () => transitionCounterexample(state, stateSchema, own))
 }

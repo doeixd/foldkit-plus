@@ -177,7 +177,7 @@ export const verifyEmits = <State, Input, Supplied>(
     const declaredByTag = new Map(declared.map(e => [e.tag, rebuilt(e.schema)] as const))
     const declaredTags = new Set(declaredByTag.keys())
 
-    // cast: Front.transition preserves the transition's type parameters
+    // cast: Compile.Front.transition preserves the transition's type parameters
     const frontedTr = fronted(
       frontPipelines(options?.front ?? Front.standard).transition,
       transition,

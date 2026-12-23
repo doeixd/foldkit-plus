@@ -24,8 +24,8 @@ export default [
     edits: [
       {
         file: '../src/transitionMake.ts',
-        find: '        rejectReservedField(name)\n        closed(value',
-        replace: '        closed(value',
+        find: '        rejectReservedField(name)\n        return [name, closed(value',
+        replace: '        return [name, closed(value',
       },
     ],
     tests,

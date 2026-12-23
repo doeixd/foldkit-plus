@@ -16,6 +16,7 @@ import type { Machine } from './machineTypes.js'
 import type { Node } from './node.js'
 import { LowerUnsupportedError, refusal, type PassMeta } from './passes/error.js'
 import * as Front from './passes/front.js'
+import * as DefinitionFront from './passes/frontDefinition.js'
 import { normalized, over } from './passes/frontOver.js'
 import { heldOfExpr, heldOfMachine, heldOfTransition } from './passes/held.js'
 import * as Pass from './passes/pass.js'
@@ -140,25 +141,27 @@ export const printModulePass = Pass.sync<Module, string, LowerUnsupportedError>(
  * front's passes over the definition's terms, annotate, then lower.
  */
 const pipelinesFor = (front: Front.Front) => ({
-  transition: over(front, Front.transition<AnyTransition>, Front.transitionTerms).pipe(
-    Pipeline.andThen(annotateTransitionPass),
-    Pipeline.andThen(lowerTransitionPass),
-  ),
-  machine: over(front, Front.machine<AnyMachine>, Front.machineTerms).pipe(
+  transition: over(
+    front,
+    DefinitionFront.transition<AnyTransition>,
+    DefinitionFront.transitionTerms,
+  ).pipe(Pipeline.andThen(annotateTransitionPass), Pipeline.andThen(lowerTransitionPass)),
+  machine: over(front, DefinitionFront.machine<AnyMachine>, DefinitionFront.machineTerms).pipe(
     Pipeline.andThen(annotateMachinePass),
     Pipeline.andThen(lowerMachinePass),
   ),
-  machineClient: over(front, Front.machine<AnyMachine>, Front.machineTerms).pipe(
-    Pipeline.andThen(annotateMachinePass),
-    Pipeline.andThen(lowerMachineClientPass),
-  ),
+  machineClient: over(
+    front,
+    DefinitionFront.machine<AnyMachine>,
+    DefinitionFront.machineTerms,
+  ).pipe(Pipeline.andThen(annotateMachinePass), Pipeline.andThen(lowerMachineClientPass)),
   machineRequest: over<LowerMachineRequest>(
     front,
     (eachFront, request) => ({
-      definition: Front.machine<AnyMachine>(eachFront, request.definition),
+      definition: DefinitionFront.machine<AnyMachine>(eachFront, request.definition),
       clientOnly: request.clientOnly,
     }),
-    request => Front.machineTerms(request.definition),
+    request => DefinitionFront.machineTerms(request.definition),
   ).pipe(Pipeline.andThen(annotateMachineRequestPass), Pipeline.andThen(lowerMachineRequestPass)),
   expr: front.pipe(Pipeline.andThen(annotateExprPass), Pipeline.andThen(lowerExprPass)),
 })

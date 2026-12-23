@@ -23,6 +23,8 @@ import { identKey, quoteIdentFor } from './sqlRender.js'
 import { suppliedOf, updateGuard, type SuppliedOptionsArgs } from './sqlStatements.js'
 import { defaultColumn, renderer, type SqlFragment } from './sqlText.js'
 import type { NoSupplied, Refused, Transition } from './transition.js'
+import { owedBeyond, owedReason } from './transitionOwed.js'
+import { ownTransition } from './transitionMade.js'
 
 type Outcome<A> = Result.Result<A, LowerUnsupportedError>
 
@@ -305,10 +307,11 @@ export const toKeyedUpdate = <
   InputServices = unknown,
 >(
   table: KeyedSqlTable<Q, D>,
-  transition: Transition<State, Input, Emit, Supplied, InputServices>,
+  given: Transition<State, Input, Emit, Supplied, InputServices>,
   input: NoInfer<Input>,
   ...[options]: SuppliedOptionsArgs<Supplied, { readonly front?: Front }>
 ): Result.Result<SqlFragment<D>, LowerUnsupportedError | Refused> => {
+  const transition = ownTransition(given)
   const admittedInput = admission(transition, 'Input', input)
   if (Result.isFailure(admittedInput)) return Result.fail(admittedInput.failure)
   if (holdsSymbol(admittedInput.success)) {
@@ -357,6 +360,8 @@ export const toKeyedUpdate = <
     )
   }
   // A carried Schema (a lifted child's) is checked too; this update states only the columns'.
+  const owed = owedBeyond(transition, ['state', 'input', 'supplied'])
+  if (Option.isSome(owed)) return unsupported(owedReason(owed.value), source)
   if (transition.carried.length > 0) {
     return unsupported(
       'a SQL keyed update of a step that keeps a Schema at a place (a lifted child’s): SQL does not state its check',

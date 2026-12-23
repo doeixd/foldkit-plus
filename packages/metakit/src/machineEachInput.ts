@@ -300,17 +300,18 @@ export const placedInputSchema = (
     }
   }
   const childSchema = inputSchema.value
+  const childAst = childSchema.ast
   if (
-    !SchemaAST.isObjects(childSchema.ast) ||
-    childSchema.ast.encoding !== undefined ||
-    !('mapFields' in childSchema)
+    !SchemaAST.isObjects(childAst) ||
+    childAst.encoding !== undefined ||
+    childAst.indexSignatures.length > 0
   ) {
     throw new Error(
       `[metakit] Machine.each: the input of transition "${tag}" is not a plain struct, so the key "${key}" cannot be added beside its fields; give it a Schema.Struct input, with any checks on the struct.`,
     )
   }
   const nested =
-    Option.isSome(keyPropertyOf(childSchema.ast, key)) ||
+    Option.isSome(keyPropertyOf(childAst, key)) ||
     Option.exists(transition.keeps.recorded.input, rec =>
       rec.accepts.some(check => namesField(check, key)),
     )
@@ -331,15 +332,15 @@ export const placedInputSchema = (
       ...(projectedRecorded === undefined ? {} : { recorded: projectedRecorded }),
     }
   }
-  // cast: an Objects AST with no encoding and a `mapFields` is a Struct's
-  const struct = childSchema as unknown as Schema.Struct<Schema.Struct.Fields>
   // The child's checks read its own fields, which the key leaves as they were.
+  const placed = new SchemaAST.Objects(
+    [...childAst.propertySignatures, new SchemaAST.PropertySignature(key, keyAst)],
+    [],
+    undefined,
+    childAst.checks,
+  )
   return {
-    schema: Option.some(
-      struct.mapFields(fields => ({ ...fields, [key]: keyField }), {
-        unsafePreserveChecks: true,
-      }) as Schema.Codec<unknown, unknown, unknown, unknown>,
-    ),
+    schema: Option.some(Schema.make<Schema.Codec<unknown, unknown, unknown, unknown>>(placed)),
     nested: false,
     ...(projectedRecorded === undefined ? {} : { recorded: projectedRecorded }),
   }

@@ -38,6 +38,16 @@ describe('Machine.each takes only obligations MetaKit sealed', () => {
     },
   }
 
+  it('refuses one before it reads what the copy says it owes', () => {
+    let read = 0
+    const forged = Object.defineProperty({ ...setN }, 'keeps', {
+      enumerable: true,
+      get: () => (read++, setN.keeps),
+    })
+    expect(() => place(forged)).toThrow(/untrusted or forged/)
+    expect(read).toBe(0)
+  })
+
   it.each(Object.entries(forgeries))('refuses %s, and runs none of it', (_, forged) => {
     expect(() => place(forged)).toThrow(/untrusted or forged/)
     expect(ran).toBe(0)

@@ -38,6 +38,7 @@ import { snapshotRelations } from './sqlRender.js'
 import { defaultColumn, type ColumnName, type SqlFragment } from './sqlText.js'
 import { nodeOf } from './term.js'
 import type { Refused, Transition } from './transition.js'
+import { ownTransition } from './transitionMade.js'
 
 export {
   lowerNode,
@@ -86,7 +87,10 @@ export const readiness = (
     dialect,
     ...(options?.lowerings === undefined ? {} : { lowerings: options.lowerings }),
     update: transition =>
-      Option.map(updateProblem(transition, dialect, total, front), error => error.message),
+      Option.map(
+        updateProblem(ownTransition(transition), dialect, total, front),
+        error => error.message,
+      ),
   }
 }
 
@@ -219,7 +223,7 @@ export const toUpdate = <
   D extends SqlDialect = 'postgres',
 >(
   table: string,
-  transition: Transition<State, Input, Emit, Supplied, InputServices>,
+  given: Transition<State, Input, Emit, Supplied, InputServices>,
   input: NoInfer<Input>,
   ...[options]: SuppliedOptionsArgs<
     Supplied,
@@ -240,6 +244,7 @@ export const toUpdate = <
     } & ClaimOptions
   >
 ): Result.Result<SqlFragment<D>, LowerUnsupportedError | Refused> => {
+  const transition = ownTransition(given)
   const asked = askClaims(options)
   if (Result.isFailure(asked)) return namingTransition(transition, Result.fail(asked.failure))
   const dialect = options?.dialect

@@ -1,6 +1,7 @@
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Node, Num, Path, Transition } from '@doeixd/metakit'
+import * as Compile from '@doeixd/metakit/compile'
 import { Front, Normalize, Pass, Pipeline } from '@doeixd/metakit/kit'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Operation from '@doeixd/metakit/operation'
@@ -175,7 +176,7 @@ describe('Law.trace finds an author’s front pass inside a target’s pipeline 
 
   it('runs the prover’s front as its passes, answering as a proof of the definition already fronted', async () => {
     const withFront = await Effect.runPromise(Prove.transition(Row, Bump, { front }))
-    const folded = Front.transition(front, Bump)
+    const folded = Compile.Front.transition(front, Bump)
     expect(folded).not.toBe(Bump)
     expect(withFront).toEqual(await Effect.runPromise(Prove.transition(Row, folded)))
     expect(withFront._tag).toBe('True')

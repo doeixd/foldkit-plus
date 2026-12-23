@@ -13,6 +13,7 @@ import type { NoSupplied } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
 import * as Language from '@doeixd/metakit/language'
 import * as Machine from '@doeixd/metakit/machine'
+import { produced } from '../src/transitionRecorded.js'
 
 const Phase = Schema.Union([
   Schema.TaggedStruct('Closed', {}),
@@ -107,31 +108,31 @@ describe('a transition records what its step reads, when it is assembled', () =>
 })
 
 describe('the step and the bundle read the records, not the Schema', () => {
+  /** `Draft` built with other records, as only a producer inside the package can. */
+  const doctor = (records: Partial<Pick<typeof Draft, 'accepts' | 'writes'>>): typeof Draft =>
+    produced({ ...Draft, ...records })
   it('refuses an input its record refuses, though its Schema takes it', () => {
-    const doctored: typeof Draft = {
-      ...Draft,
+    const doctored = doctor({
       accepts: { ...Draft.accepts, input: [Transition.Check.Literals({ values: [] })] },
-    }
+    })
     expect(whyOf(Transition.step(Draft, editing, { text: 'b' }))).toBe('stepped')
     expect(whyOf(Transition.step(doctored, editing, { text: 'b' }))).toEqual(Transition.Why.Input())
   })
 
   it('refuses a write its variant record refuses, though the variant the state holds declares the field', () => {
     const detail = 'is refused by its record'
-    const doctored: typeof Draft = {
-      ...Draft,
+    const doctored = doctor({
       writes: [{ ...Draft.writes[0]!, variant: Result.fail(detail) }],
-    }
+    })
     expect(whyOf(Transition.step(doctored, editing, { text: 'b' }))).toEqual(
       Transition.Why.Unwritable({ target: ['phase', 'draft'], detail }),
     )
   })
 
   it('states in a bundle what the variant record requires', async () => {
-    const doctored: typeof Draft = {
-      ...Draft,
+    const doctored = doctor({
       writes: [{ ...Draft.writes[0]!, variant: Result.fail('is refused by its record') }],
-    }
+    })
     const refused = await Effect.runPromise(
       Effect.flip(Artifact.encodeTransitionBundle(doctored, { profile: Language.safeIntK3 })),
     )

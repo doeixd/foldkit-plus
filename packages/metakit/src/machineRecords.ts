@@ -8,12 +8,13 @@
 import { Option, Schema } from 'effect'
 import { absenceOf } from './absence.js'
 import { caseNarrowings, narrowedRaw, readMayMiss, type Narrowing } from './caseNarrowing.js'
-import { resolveRawSegments } from './artifactKinds.js'
+import { resolveRawSegments } from './schemaAt.js'
 import * as Node from './node.js'
 import { optionInner, readerAst } from './path.js'
 import { membersDroppingChecks } from './absenceShape.js'
 import { oneOfAsts } from './pathSchema.js'
 import type { Transition } from './transition.js'
+import { ownTransition } from './transitionMade.js'
 
 /** A record Schema per emitted tag, and the union of them. */
 export type Records<Emit> = Schema.Codec<Emit, unknown, never, never> & {
@@ -260,6 +261,7 @@ const built = new WeakMap<object, Schema.Top>()
 export const records = <State, Input, Emit, Supplied>(
   transition: Transition<State, Input, Emit, Supplied>,
 ): Records<Emit> => {
+  ownTransition(transition)
   const known = built.get(transition)
   if (known !== undefined) return known as Records<Emit>
   const reads = readsOf(transition)

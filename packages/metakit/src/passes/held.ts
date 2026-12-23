@@ -18,7 +18,7 @@ import * as Path from '../path.js'
 import type { Transition, TransitionWrite } from '../transitionShape.js'
 import { portableCheck, type PortableCheck } from '../valueCheck.js'
 import { absenceKinds } from '../absenceWrite.js'
-import { HoldPlan, namesOf, planHoldsOption } from '../writeHolds.js'
+import { HoldPlan, planHoldsOption } from '../writeHolds.js'
 import { compileHoldPlan, patchPlanOf, writePlanOf } from '../writeHoldsOf.js'
 import { fact } from './pass.js'
 import {
@@ -158,8 +158,8 @@ export const printableHoldPlan = (plan: HoldPlan, refuse: Refuse, asts: Places):
         _tag: 'Fields',
         fields: printedFields,
         ...(Option.isSome(printedRest) ? { rest: printedRest.value } : {}),
-        ...((Option.isSome(printedRest) || closed) && namesOf(known).length > 0
-          ? { known: [...namesOf(known)].sort() }
+        ...((Option.isSome(printedRest) || closed) && known.names.length > 0
+          ? { known: [...known.names].sort() }
           : {}),
         ...(closed ? { closed: true as const } : {}),
       }

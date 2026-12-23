@@ -10,6 +10,7 @@ import { fieldsOf } from '../src/abstract/fields.js'
 import { goalCounterexample, invariantCounterexample } from '../src/abstract/replay.js'
 import { AbstractState } from '../src/abstract/state.js'
 import { stepState } from '../src/abstract/stepCheck.js'
+import { ownTransition } from '../src/transitionMade.js'
 import { wrapRefused } from '../src/machineEachFold.js'
 import { refusedInvalid } from './support/refusedInvalid.js'
 import { under } from './support/witness.js'
@@ -71,7 +72,7 @@ describe('public checker refutations require reference replay', () => {
     })
     const env = Path.from(Schema.Struct({ state: Wide }))
     const goal = Opt.isNone(env.state.extra)
-    const step = stepState(Wide, keep, [], () => []).state
+    const step = stepState(Wide, ownTransition(keep), [], () => []).state
     expect(goalCounterexample(step, Wide, keep, [], goal.node)).toEqual(Option.none())
     expect(goalCounterexample(step, Wide, keep, [], neverHolds.node)).not.toEqual(Option.none())
   })
@@ -227,7 +228,7 @@ describe('public checker refutations require reference replay', () => {
       expect(Result.isSuccess(Transition.step(write, { n: last }, {}))).toBe(true)
       const env = Path.from(Schema.Struct({ state: Many }))
       const atLimit = Eq.is(Num.mul(env.state.n, 2), last * 2)
-      const step = stepState(Many, write, [], () => []).state
+      const step = stepState(Many, ownTransition(write), [], () => []).state
       expect(
         Option.isSome(goalCounterexample(step, Many, write, [atLimit.node], neverHolds.node)),
       ).toBe(true)
@@ -278,7 +279,7 @@ describe('public checker refutations require reference replay', () => {
   it('counts a null invariant and a null goal as failures to hold', () => {
     const keep = Transition.make({ state: State, input: Input, apply: () => [] })
     const before = new AbstractState([], fieldsOf([[[], State]]))
-    const step = stepState(State, keep, [], () => []).state
+    const step = stepState(State, ownTransition(keep), [], () => []).state
     const alwaysNull = Expr.lit(null).node
     expect(Option.isSome(invariantCounterexample(before, State, [], alwaysNull))).toBe(true)
     expect(Option.isSome(goalCounterexample(step, State, keep, [], alwaysNull))).toBe(true)
@@ -294,7 +295,7 @@ describe('public checker refutations require reference replay', () => {
     })
     const keep = Transition.make({ state: State, input: Input, apply: () => [] })
     const before = new AbstractState([], fieldsOf([[[], State]]))
-    const step = stepState(State, keep, [], () => []).state
+    const step = stepState(State, ownTransition(keep), [], () => []).state
     const paths = Path.from(Schema.Struct({ next: State }))
     expect(
       Option.isSome(invariantCounterexample(before, State, [], missing(Path.from(State).n).node)),

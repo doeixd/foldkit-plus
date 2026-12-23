@@ -7,6 +7,7 @@
  * carries its own constructor on its annotation.
  */
 import { Option, Result, Schema, SchemaAST } from 'effect'
+import { declaredKeys } from './holdPlanParts.js'
 import { absenceOf } from './absence.js'
 import { absenceKinds, optionBeside } from './absenceWrite.js'
 import * as Node from './node.js'
@@ -95,7 +96,7 @@ const fieldsPlanOf = (
   const rest = Option.flatMap(indexRestType(member), type => planAt(type, ancestors))
   const closed = closes && member.indexSignatures.length === 0
   if (fields.length === 0 && Option.isNone(rest) && !closed) return Option.none()
-  const known = new Set(member.propertySignatures.map(property => property.name))
+  const known = declaredKeys(member.propertySignatures.map(property => property.name))
   return Option.some(HoldPlan.Fields({ fields, rest, known, closed }))
 }
 
@@ -159,6 +160,12 @@ const patchedAt: PlaceOf = (ast, ancestors) => {
   return absenceOf(ast).absentWrite === 'refused'
     ? body
     : withAbsence(ast, body, Option.isSome(optionTargetInner(current)))
+}
+
+/** The writer's `Absence` step alone, at every place, one whose body says as much among them (`withAbsence`). */
+const nullAt: PlaceOf = ast => {
+  const { forms, absentWrite: write } = absenceOf(ast)
+  return Option.some(HoldPlan.Absence({ write, forms, inner: Option.none() }))
 }
 
 /** The plan of a value other than `null` written at a place of `current`; a writer's (`closes`) leaves out undeclared keys. */
@@ -267,7 +274,7 @@ const valuePlanAt = (
         }
       }
       const fields: Array<readonly [string, HoldPlan]> = []
-      const known = new Set(structs.flatMap(s => s.propertySignatures.map(prop => prop.name)))
+      const known = declaredKeys(structs.flatMap(s => s.propertySignatures.map(prop => prop.name)))
       for (const [name, types] of byName) {
         const inner = agreedHoldPlan(types.map(type => planAt(type, nextAncestors)))
         if (Option.isSome(inner)) fields.push([name, inner.value])
@@ -396,6 +403,30 @@ export const writePlanOf: (
   state: SchemaAST.AST,
   target: ReadonlyArray<string>,
 ) => Option.Option<CompiledHold> = compiledIn(new WeakMap(), writtenAt) // state: immutable Schema ASTs share their plans across transition definitions
+
+const nullPlans = compiledIn(new WeakMap(), nullAt) // state: immutable Schema ASTs share their plans across transition definitions
+
+/** `plan` with each choice among variants that all store a null alike made the one step they agree on. */
+const alikeAsOne = (plan: HoldPlan): HoldPlan => {
+  if (!HoldPlan.$is('ByVariant')(plan)) return plan
+  const members = plan.members.map(([tag, inner]) => [tag, alikeAsOne(inner)] as const)
+  return Option.getOrElse(agreedHoldPlan(members.map(([, inner]) => Option.some(inner))), () =>
+    HoldPlan.ByVariant({ ...plan, members }),
+  )
+}
+
+/**
+ * What a write of `null` to `target` of `state` stores, as the writer's plan
+ * says it (`writePlanOf`, by the same walk): an `Absence` step with nothing
+ * inside, or a `ByVariant` of them where the variant the state holds decides.
+ * A variant that has no such place has no say: the write is refused there
+ * before it stores anything. None where `state` has no such place. Two writes
+ * whose plans here agree (`agreedHoldPlan`) store a null alike.
+ */
+export const nullPlanOf = (
+  state: SchemaAST.AST,
+  target: ReadonlyArray<string>,
+): Option.Option<HoldPlan> => Option.map(nullPlans(state, target), ({ plan }) => alikeAsOne(plan))
 
 /**
  * The plan of a field a patch of rows writes, at `target` of the row `state`:

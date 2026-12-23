@@ -35,6 +35,8 @@ const state: typeof State.Type = {
 const env = { state }
 const NAMED =
   /did not make.*another copy of @doeixd\/metakit made \(is it installed or loaded twice\?\)/
+/** What a step says of a transition its copy did not build, whatever its parts are. */
+const FORGED = /Transition: untrusted or forged/
 
 it('refuses to evaluate a term, a fold or a path of another copy, which its own copy answers', async () => {
   const { a, b } = await twoCopies()
@@ -57,7 +59,7 @@ it('refuses to evaluate a term, a fold or a path of another copy, which its own 
   expect(b.Path.isPath(s.count)).toBe(false)
 })
 
-it('refuses to step a transition of another copy, at its guard and at its writes', async () => {
+it('refuses to step a transition of another copy, and to build one of its guard or its writes', async () => {
   const { a, b } = await twoCopies()
   const Bump = a.Transition.make({
     state: State,
@@ -65,12 +67,16 @@ it('refuses to step a transition of another copy, at its guard and at its writes
     apply: ({ state: s, input }) => [a.Transition.add(s.count, input.by)],
   })
   expect(Result.isSuccess(a.Transition.step(Bump, state, { by: 3 }))).toBe(true)
-  const other = b.Transition.step(Bump, state, { by: 3 })
-  const why = Result.isFailure(other) ? other.failure.why : undefined
-  expect(why?._tag === 'GuardRefused' && why.refusal.detail).toMatch(NAMED)
-  // Its guard replaced by one of the second copy's, the writes are still the first copy's.
-  const guarded = b.Transition.step({ ...Bump, when: b.Expr.lit(true) }, state, { by: 3 })
-  expect(Result.isFailure(guarded) && guarded.failure.why._tag).toBe('Evaluation')
+  expect(() => b.Transition.step(Bump, state, { by: 3 })).toThrow(FORGED)
+  expect(() => b.Transition.assemble(Bump)).toThrow(/untrusted or forged keeps\.recorded/)
+  // With the obligations of one the second copy built, its guard is refused, and then its writes.
+  const { keeps } = b.Transition.make({
+    state: State,
+    input: Schema.Struct({ by: Schema.Int }),
+    apply: ({ state: s, input }) => [b.Transition.add(s.count, input.by)],
+  })
+  expect(() => b.Transition.assemble({ ...Bump, keeps })).toThrow(NAMED)
+  expect(() => b.Transition.assemble({ ...Bump, keeps, when: b.Expr.lit(true) })).toThrow(NAMED)
 })
 
 it('refuses a guard and a written value of another copy that hold no operator', async () => {
@@ -81,12 +87,14 @@ it('refuses a guard and a written value of another copy that hold no operator', 
     apply: ({ state: s }) => [b.Transition.set(s.count, 1)],
   })
   expect(Result.isSuccess(b.Transition.step(Mine, state, {}))).toBe(true)
-  const guarded = b.Transition.step({ ...Mine, when: a.Expr.lit(true) }, state, {})
-  const guard = Result.isFailure(guarded) ? guarded.failure.why : undefined
-  expect(guard?._tag === 'GuardRefused' && guard.refusal.detail).toMatch(NAMED)
   const writes = Mine.writes.map(write => ({ ...write, value: a.Expr.lit(1) }))
-  const written = b.Transition.step({ ...Mine, writes }, state, {})
-  expect(JSON.stringify(written)).toMatch(NAMED)
+  for (const copy of [
+    { ...Mine, when: a.Expr.lit(true) },
+    { ...Mine, writes },
+  ]) {
+    expect(() => b.Transition.assemble(copy)).toThrow(NAMED)
+    expect(() => b.Transition.step(copy, state, {})).toThrow(FORGED)
+  }
 })
 
 it('refuses a guard and a written value that hold a node of this copy and are no term', async () => {
@@ -99,10 +107,14 @@ it('refuses a guard and a written value that hold a node of this copy and are no
   const TERM = /an expression this copy of MetaKit did not make/
   // A copy of a term has its node and its marks, and was not made.
   const spelled = <T extends object>(term: T): T => ({ ...term })
-  const guarded = b.Transition.step({ ...Mine, when: spelled(b.Expr.lit(true)) }, state, {})
-  expect(JSON.stringify(guarded)).toMatch(TERM)
   const writes = Mine.writes.map(write => ({ ...write, value: spelled(write.value) }))
-  expect(JSON.stringify(b.Transition.step({ ...Mine, writes }, state, {}))).toMatch(TERM)
+  for (const copy of [
+    { ...Mine, when: spelled(b.Expr.lit(true)) },
+    { ...Mine, writes },
+  ]) {
+    expect(() => b.Transition.assemble(copy)).toThrow(TERM)
+    expect(() => b.Transition.step(copy, state, {})).toThrow(FORGED)
+  }
 })
 
 it('writes no artifact of a term of another copy', async () => {

@@ -929,6 +929,23 @@ const detectors: Readonly<Record<string, ReadonlyArray<Detector>>> = {
         some(source, node => isFunction(node) && walksTwoSchemas(node)),
     },
   ],
+  'What a transition owes beyond its Schemas': [
+    {
+      what: "a recorded part of a transition's admission read off it (`transition.keeps.recorded.state`)",
+      finds: source =>
+        mentions(source, /\.recorded\./) &&
+        some(
+          source,
+          node =>
+            ts.isPropertyAccessExpression(node) &&
+            /^(input|supplied|state)$/.test(node.name.text) &&
+            ts.isPropertyAccessExpression(node.expression) &&
+            node.expression.name.text === 'recorded' &&
+            ts.isPropertyAccessExpression(node.expression.expression) &&
+            node.expression.expression.name.text === 'keeps',
+        ),
+    },
+  ],
 }
 
 // --- The page: the table, and a section per row. ---
@@ -1277,6 +1294,18 @@ describe('the seam map', () => {
   const redaction = 'Redaction and printing'
   const signature = 'Which index signature a key falls under'
   it.each<readonly [concept: string, detector: number, finds: boolean, text: string]>([
+    [
+      'What a transition owes beyond its Schemas',
+      0,
+      true,
+      'const owes = Option.isSome(transition.keeps.recorded.state)',
+    ],
+    [
+      'What a transition owes beyond its Schemas',
+      0,
+      false,
+      "const owes = owedBeyond(transition, ['state'])",
+    ],
     [signature, 0, true, 'const type = ast.indexSignatures[0]!.type'],
     [signature, 0, true, 'const [index] = ast.indexSignatures'],
     [signature, 0, true, 'const type = ast.indexSignatures.find(takes)?.type'],

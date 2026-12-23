@@ -298,7 +298,7 @@ describe('transitionOf: what the checker, the prover and the graph read', () => 
   const fieldsOf = (paths: ReadonlyArray<ReadonlyArray<string>>) =>
     new Set(paths.filter(([slice]) => slice === 'row').map(([, field]) => field))
   /** The transition's reads and writes of the state, as paths from the state. */
-  const pathsOf = (transition: Parameters<typeof Transition.footprint>[0]) => {
+  const pathsOf = (transition: ReturnType<typeof transitionOf>) => {
     const { reads, writes } = Graph.ofState(Transition.footprint(transition))
     return { stateReads: Graph.readPaths(reads), writes: Graph.writePaths(writes) }
   }

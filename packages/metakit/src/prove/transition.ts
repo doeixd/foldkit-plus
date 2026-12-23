@@ -52,6 +52,7 @@ import { partitionFacts } from './facts.js'
 import { refute, underFacts } from './refute.js'
 import { beforeSolver, type Proof, type SolverUnavailableError } from './solve.js'
 import { at, candidateOf, holdsOf, RefutationCause, type Replay } from './witness.js'
+import { ownTransition } from '../transitionMade.js'
 
 export { writtenFits } from './fits.js'
 
@@ -417,15 +418,6 @@ export const writePreconditionGoals = (
   return [...variant, ...parents]
 }
 
-const hasSuppliedFields = (schema: Schema.Top): boolean => {
-  const ast = schema.ast
-  return !(
-    SchemaAST.isObjects(ast) &&
-    ast.propertySignatures.length === 0 &&
-    ast.indexSignatures.length === 0
-  )
-}
-
 export const proveTransition = <State, Input, Emit, Supplied>(
   stateSchema: Schema.Codec<State, unknown, unknown, unknown>,
   given: Transition.Transition<State, Input, Emit, Supplied>,
@@ -437,7 +429,7 @@ export const proveTransition = <State, Input, Emit, Supplied>(
   const options = snapshotProofRequest(rawOptions)
   // Tier 3 runs when the proof does, within its `timeoutMs`, and the solver has what is left.
   return Effect.suspend(() => {
-    // cast: the front's transition keeps the types of the one it was given (`Front.transition`)
+    // cast: the front's transition keeps the types of the one it was given (`Compile.Front.transition`)
     const tr = fronted(
       frontPipelines(options?.front ?? Front.standard).transition,
       given,
@@ -450,7 +442,9 @@ export const proveTransition = <State, Input, Emit, Supplied>(
     const synchronous = (verdict: Proof) =>
       Effect.succeed({ verdict, replay: Option.none<Replay>() })
     const { assumedNodes } = partitionFacts(options?.facts)
-    const checked = beforeSolver(options, () => checkTransitionGaps(stateSchema, tr, assumedNodes))
+    const checked = beforeSolver(options, () =>
+      checkTransitionGaps(stateSchema, ownTransition(tr), assumedNodes),
+    )
     if (Result.isFailure(checked)) return synchronous(checked.failure)
     const { value: tier3, spentMs } = checked.success
     if (Option.isNone(ensuresOpt) && Verdict.isTrue(tier3.verdict)) {
@@ -975,9 +969,7 @@ const solveTransition = <State, Input, Emit, Supplied>(
           input,
           supplied,
         )
-        const suppliedOpt = Option.exists(tr.suppliedSchema, hasSuppliedFields)
-          ? Option.some(supplied)
-          : Option.none()
+        const suppliedOpt = Transition.declaresSupplied(tr) ? Option.some(supplied) : Option.none()
         if (Result.isFailure(stepped)) {
           // Classify `Invalid` via the shared concrete replay observer so evaluation refusals
           // and carried-owner rejections are never mistaken for requested state-Schema counterexamples.

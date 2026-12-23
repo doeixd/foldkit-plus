@@ -316,6 +316,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           "a call of a custom operation whose implementation answers gives what it gave, and one that fails is refused as it was: only a table made for a recorded or verified run also notes the failure; a reduction over a list with nothing to reduce is refused too where the implementation given under its operation's name is bound to another operation, as one over a list with something was",
       },
+      {
+        version: '18',
+        hash: 'a75e0410d43d2b1037b82493ddc71c64032b9b9d6115cfb1d65088f84b80670f',
+        unchanged:
+          'the keys a hold plan declares are a sealed list and what a fold carries is frozen; `evalNode` and partial evaluation ask neither for another answer',
+      },
     ],
   },
   {
@@ -1079,6 +1085,15 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a history and a journal come in through `takeWire` (`historyTake.ts`), which bounds and copies what is read before its Schema; no solver encoding reads a history',
       },
+      // whether an operand fits its operation’s argument was yes for a check of payload Infinity beside
+      // -Infinity, for 0 beside -0, and for one filter with no representation on two Schemas whose
+      // annotations differ; it is no. A definition loaded and assembled beside a wider Schema is
+      // refused, where it was answered from the wider one alone. That a kept proof rests on either is by
+      // reading: none was built
+      {
+        version: '+prove@14 1',
+        hash: 'a341a25dfd8ecc4ce616975091afd7e6106f25d1a9165b703e8a920dbf83aa7e',
+      },
     ],
   },
   {
@@ -1170,6 +1185,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '+pairs@7',
         hash: '1170df8035b2bdd932598f6efa921da995942800f52ddbd4d7039cf59b0e483a',
       },
+      {
+        version: '+pairs@7',
+        hash: '81942a12106629d7048be69a471270124879fa49f489cc7250ee731ad5bb0d6e',
+        unchanged:
+          'a transition is recorded where it is built and asked for where it is read; an arm loaded beside its own Schemas has the key of the arm it was written from, and one that keeps checks beyond them has no key, as before, so no kept answer is of either',
+      },
     ],
   },
   {
@@ -1206,6 +1227,13 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '+loadable@4',
         hash: 'b155f6d0f11709878d33652dd3fd31c2626257e7b3bd51332594f84e905c8d51',
+      },
+      // a write to a field two variants of a union hold in different forms was written with one form for
+      // both, and is refused. The text of any other definition is the same (the 50 of
+      // `support/smallMachines.ts` and the goldens)
+      {
+        version: '+loadable@5',
+        hash: 'de7c7c0cae803c60df7e91edb010701a6f824d523c2e964674ecdbad35df8ca3',
       },
     ],
   },
@@ -1589,6 +1617,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'c2ee10284e4404cf97ff801969463375b8593b6aed9e434679d3ae1b4cc76175',
         unchanged:
           "a call of a custom operation whose implementation answers gives what it gave, and one that fails is refused as it was: only a table made for a recorded or verified run also notes the failure; a reduction over a list with nothing to reduce is refused too where the implementation given under its operation's name is bound to another operation, as one over a list with something was",
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@8 metakit/lowered-structured@2 4',
+        hash: '8159d335eda7a1616d82b0a8fcc55eb9122c80bdf36170a4c679fc5cac433894',
+        unchanged:
+          'a transition is recorded where it is built and asked for where it is read; every module prints as it did',
       },
     ],
   },
@@ -2125,6 +2159,14 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           "a call of a custom operation whose implementation answers gives what it gave, and one that fails is refused as it was: only a table made for a recorded or verified run also notes the failure; a reduction over a list with nothing to reduce is refused too where the implementation given under its operation's name is bound to another operation, as one over a list with something was",
       },
+      // whether an operand fits its operation’s argument was yes for a check of payload Infinity beside
+      // -Infinity, for 0 beside -0, and for one filter with no representation on two Schemas whose
+      // annotations differ; it is no, which a lowering that leaves out a refusal rests on. That a kept
+      // lowering rests on it is by reading: none was built
+      {
+        version: '2,2 2 6',
+        hash: 'c4aa45403ac49da1ea7e1da14294532f87ea3fce5b4d87506fe39f15837eefbd',
+      },
     ],
   },
   {
@@ -2399,6 +2441,14 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'f0fbd11eff9a372ab291d351a0e870ae1f1769db34aaabf0f2a39453c0547d3c',
         unchanged:
           "a call of a custom operation whose implementation answers gives what it gave, and one that fails is refused as it was: only a table made for a recorded or verified run also notes the failure; a reduction over a list with nothing to reduce is refused too where the implementation given under its operation's name is bound to another operation, as one over a list with something was",
+      },
+      // whether an operand fits its operation’s argument was yes for a check of payload Infinity beside
+      // -Infinity, for 0 beside -0, and for one filter with no representation on two Schemas whose
+      // annotations differ; it is no, which the fact `mayRefuse` rests on. That a kept rewrite rests on
+      // it is by reading: none was built
+      {
+        version: '1,1,1 1 2,1 1',
+        hash: 'ba679a7324e5be6e4ba5d2248d87c30e62f50703428a83b0fe1f7d386c8af8fa',
       },
     ],
   },
@@ -2836,6 +2886,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           "a call of a custom operation whose implementation answers gives what it gave, and one that fails is refused as it was: only a table made for a recorded or verified run also notes the failure; a reduction over a list with nothing to reduce is refused too where the implementation given under its operation's name is bound to another operation, as one over a list with something was",
       },
+      {
+        version: '2',
+        hash: 'c0b1fedb8e2746d8c716e0dfc995e79b4ba19b00996618bcf0b64d53877e71bc',
+        unchanged:
+          'its one operation takes `SmallInt`, whose checks are compared as before; each pair of writes answers as it did',
+      },
     ],
   },
   {
@@ -3190,6 +3246,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'decodeManifest copies the manifest once and works each hash out again from its text; every manifest that manifest() wrote decodes to the same value',
       },
+      {
+        version: 'metakit/manifest@2 metakit/manifest@2',
+        hash: 'fd0fc8837d3f7919c8a54d9babd571dd198657e7f414df186241e67802b3bffa',
+        unchanged:
+          'a transition is recorded where it is built and asked for where it is read; a copy of a transition is refused; the manifest of any other is the same',
+      },
     ],
   },
   {
@@ -3305,6 +3367,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the limits a caller gives are asked whether they bound anything; the hashed text is as before',
       },
+      {
+        version: '7 2',
+        hash: '85e856e93a282bce571c66d4a7be958f0d41b323861d0f190e440b106b771ac0',
+        unchanged:
+          'a transition is recorded where it is built and asked for where it is read; the Schemas it holds have the AST they had; the goldens and the small machines hash as they did',
+      },
     ],
   },
   {
@@ -3333,6 +3401,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '2 2 4 2 2 2',
         hash: '70f8234ff2a32246ba5e1a45a73b96743884644f88d276f7dd0fe432e86567fa',
       },
+      {
+        version: '2 2 4 2 2 2',
+        hash: '01dd7878e63dd0ae3171f761f84159aa941ba6fc1d63c747b610e7ecd4544209',
+        unchanged:
+          'a transition is recorded where it is built and asked for where it is read; the Schemas it holds have the AST they had; the goldens and the small machines hash as they did',
+      },
     ],
   },
   {
@@ -3342,6 +3416,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
     sites: ['hash.ts#domain:signature'],
     history: [
       { version: '1', hash: 'def2a4d77087457e0168471fa07d18c3d5325911e68d9fd77097b50d6f33677b' },
+      {
+        version: '1',
+        hash: 'cedbcca9390d7a62f476bed3426a6cb1a883e631323772fe8ad741100dcc38a1',
+        unchanged:
+          'an operation’s Schemas are frozen where they are and its arguments read once; its signature is the same',
+      },
     ],
   },
   {
@@ -3351,6 +3431,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
     sites: ['hash.ts#domain:relation'],
     history: [
       { version: '1', hash: '69850f9a5ad5ee37c1047db6ade0104591619f7d34b42c29ac01fe52c949df9f' },
+      {
+        version: '1',
+        hash: 'cb5f6064841f61c46949be327fd71a9a512ec8a48ddb428ccc90b488bab58c19',
+        unchanged: 'the Schemas of a relation are read as they were; its contract is the same',
+      },
     ],
   },
   {

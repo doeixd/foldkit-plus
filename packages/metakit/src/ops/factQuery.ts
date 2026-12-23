@@ -6,7 +6,7 @@
  * resolved `Match` decisions, and proven constants shrink a term, and every
  * applied fact records its source's assumptions into the receipt.
  */
-import { Option, type Schema } from 'effect'
+import { Option, type SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import * as Verdict from '../verdict.js'
 import {
@@ -34,7 +34,7 @@ export interface PendingClaim {
 /** Mutable audit trace collected during one `specializeNode` pass. */
 export interface Trace {
   readonly assumptions: Array<Assumption>
-  readonly schemaIds: Map<Schema.Top, number>
+  readonly schemaIds: Map<SchemaAST.AST, number>
   readonly seenAssumptions: Set<string>
   readonly applied: Array<Applied>
   readonly leftAlone: Array<LeftAlone>
@@ -87,10 +87,10 @@ export const trackerSink = (tracker: FactEvidenceTracker): FactSink => ({
 const assumptionKey = (trace: Trace, assumption: Assumption): string =>
   Assumption.$match(assumption, {
     Schema: ({ at, schema, scope }) => {
-      let id = trace.schemaIds.get(schema)
+      let id = trace.schemaIds.get(schema.ast)
       if (id === undefined) {
         id = trace.schemaIds.size
-        trace.schemaIds.set(schema, id)
+        trace.schemaIds.set(schema.ast, id)
       }
       return `Schema:${id}:${JSON.stringify(at)}:${scope}`
     },

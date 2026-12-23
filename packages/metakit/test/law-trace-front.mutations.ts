@@ -48,8 +48,8 @@ export default [
     name: 'a transition’s written values are not among the terms a front pass is checked on',
     edits: [
       {
-        file: '../src/passes/front.ts',
-        find: '...definition.writes.map(write => write.value.node),',
+        file: '../src/passes/frontDefinition.ts',
+        find: '    ...writes.map(write => write.value.node),\n',
         replace: '',
       },
     ],
@@ -60,7 +60,7 @@ export default [
     edits: [
       {
         file: '../src/sqlPipeline.ts',
-        find: '        request => Front.transitionTerms(request.transition),\n      ),\n      Pipeline.andThen(lowerStepPass(form)),',
+        find: '        request => DefinitionFront.transitionTerms(request.transition),\n      ),\n      Pipeline.andThen(lowerStepPass(form)),',
         replace: '        () => [],\n      ),\n      Pipeline.andThen(lowerStepPass(form)),',
       },
     ],
@@ -78,8 +78,8 @@ export default [
     edits: [
       {
         file: js,
-        find: 'Front.machine<AnyMachine>, Front.machineTerms).pipe(',
-        replace: 'Front.machine<AnyMachine>, () => []).pipe(',
+        find: 'DefinitionFront.machine<AnyMachine>, DefinitionFront.machineTerms).pipe(',
+        replace: 'DefinitionFront.machine<AnyMachine>, () => []).pipe(',
         all: true,
       },
     ],
@@ -98,7 +98,9 @@ export default [
   },
   {
     name: 'the prover’s transition pipeline reads no terms of its front passes',
-    edits: [{ file: prover, find: 'Front.transitionTerms),', replace: '() => []),' }],
+    edits: [
+      { file: prover, find: '    DefinitionFront.transitionTerms,\n', replace: '    () => [],\n' },
+    ],
     tests,
   },
   {

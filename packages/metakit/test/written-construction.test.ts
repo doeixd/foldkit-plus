@@ -76,6 +76,11 @@ describe('H-1: an opaque step that changes a part in place and hands its state b
     }
   }
 
+  const Unused = Schema.Struct({
+    v: Counter.check(Schema.makeFilter((c: Counter) => c.fresh)),
+    n: Int,
+  })
+
   const cases = [
     {
       name: 'a Set given a value its Schema refuses',
@@ -96,10 +101,7 @@ describe('H-1: an opaque step that changes a part in place and hands its state b
     {
       name: 'a class instance whose method changes the #private state its filter reads',
       seen: false,
-      State: Schema.Struct({
-        v: Counter.check(Schema.makeFilter((c: Counter) => c.fresh)),
-        n: Int,
-      }),
+      State: Unused,
       start: () => ({ v: new Counter({ x: 1 }), n: 0 }),
       change: (state: { readonly v: unknown }) =>
         void Reflect.apply(Counter.prototype.use, state.v, []),
@@ -130,6 +132,15 @@ describe('H-1: an opaque step that changes a part in place and hands its state b
       }
     },
   )
+
+  it('a state a step gave is checked again where a step hands it back, and the caller’s code changed it since', () => {
+    const state = given(Unused, { v: new Counter({ x: 1 }), n: 0 })
+    // The body changes the state the caller holds, not the copy it is handed, and writes nothing.
+    const step = inPlace(Unused, () => state.v.use())
+    const stepped = Transition.step(step, state, {})
+    expect(Result.isFailure(stepped) && stepped.failure.why._tag).toBe('Invalid')
+    expect(Result.isFailure(checkerOf(Unused)(state))).toBe(true)
+  })
 
   it('the lowered check refuses a state handed back with a Set the page changed in place', () => {
     const State = Schema.Struct({ v: Sets.of(Int), n: Int })
@@ -224,13 +235,38 @@ describe('H-2: a copy is built by defining its parts, never by a function or set
 
   it('a setter at a position on Array.prototype', () => {
     const State = Schema.Struct({ xs: Schema.Array(Int), n: Int })
+    // Defined before the setter is there: the step's copy is asked about here, the definition below.
+    const first = bump(State)
     let state: typeof State.Type | undefined
     withSetter(Array.prototype, '0', stop => {
-      state = given(State, { xs: [7], n: 0 })
+      const stepped = Transition.step(first, { xs: [7], n: 0 }, {})
+      if (Result.isSuccess(stepped)) state = stepped.success.state
       stop()
     })
     expect(dataAt(state?.xs, '0')).toBe(true)
     expect(state !== undefined && Result.isSuccess(checkerOf(State)(state))).toBe(true)
+  })
+
+  it('a setter at a position on Array.prototype while a step is defined refuses it by name, and leaves nothing half defined', () => {
+    const State = Schema.Struct({ xs: Schema.Array(Int), n: Int })
+    let refused: unknown
+    withSetter(Array.prototype, '0', () => {
+      // Effect derives the type side of the Schema into lists the setter gives getters.
+      try {
+        bump(State)
+      } catch (error) {
+        refused = error
+      }
+    })
+    expect(refused).toBeInstanceOf(Error)
+    expect(String(refused)).toContain('of this Schema cannot be frozen')
+    // Effect keeps what it derived of a Schema, getters and all, so this one stays refused, by the same name.
+    expect(() => bump(State)).toThrow('of this Schema cannot be frozen')
+    // One written again shares nothing with it but `Int`, and defines well.
+    const Again = Schema.Struct({ xs: Schema.Array(Int), n: Int })
+    const state = given(Again, { xs: [7], n: 0 })
+    expect(state).toEqual({ xs: [7], n: 1 })
+    expect(Result.isSuccess(checkerOf(Again)(state))).toBe(true)
   })
 
   it.each([

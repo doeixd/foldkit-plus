@@ -111,8 +111,8 @@ export default [
     edits: [
       {
         file: '../src/bundleSlots.ts',
-        find: `  return { write: absentWrite, forms: absenceKinds.filter(kind => forms[kind]) }`,
-        replace: `  return { write: absentWrite === 'omit' ? 'null' : absentWrite, forms: absenceKinds.filter(kind => forms[kind]) }`,
+        find: `({ write, forms }) => ({ write, forms: absenceKinds`,
+        replace: `({ write, forms }) => ({ write: write === 'omit' ? 'null' : write, forms: absenceKinds`,
       },
     ],
     tests,

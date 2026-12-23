@@ -424,14 +424,24 @@ const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
       'takes the member of a union that is not null as the aggregate operand type',
     ),
   },
-  'artifactKinds.ts': {
+  'schemaAt.ts': {
     'SchemaAST.isNull': nullNode(
-      5,
-      'names the kind of a Schema node for the artifact language, where null and undefined are kinds of their own',
+      2,
+      'looks past the null beside a Schema to what a path reads under it, and puts one beside a list element that may be missing',
     ),
     'SchemaAST.isUndefined': undefinedNode(
-      4,
-      'names the kind of a Schema node for the artifact language, where null and undefined are kinds of their own',
+      1,
+      'looks past the undefined beside a Schema to what a path reads under it',
+    ),
+  },
+  'artifactKinds.ts': {
+    'SchemaAST.isNull': nullNode(
+      3,
+      'names the kind of a Schema node for the artifact language, and asks whether a place takes the kind null, which null and undefined share',
+    ),
+    'SchemaAST.isUndefined': undefinedNode(
+      3,
+      'names the kind of a Schema node for the artifact language, and asks whether a place takes the kind null, which null and undefined share',
     ),
   },
   'artifactResult.ts': {

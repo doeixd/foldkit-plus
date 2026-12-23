@@ -45,6 +45,7 @@ import {
   toDeduplicatingWrites,
   writeSafetyGoals,
 } from './mutantEquivalenceGoals.js'
+import { ownTransition } from './transitionMade.js'
 
 const SET_ABSTRACTED_OPS: ReadonlySet<string> = new Set([
   'arr.include',
@@ -329,8 +330,8 @@ export const proveTransitionEquivalent = <State, Input, Emit, Supplied>(
           ...t2.writes,
         ])
         if (Option.isSome(optionProblem)) return unknown(optionProblem.value)
-        const g1 = checkTransitionGaps(stateSchema, t1)
-        const g2 = checkTransitionGaps(stateSchema, t2)
+        const g1 = checkTransitionGaps(stateSchema, ownTransition(t1))
+        const g2 = checkTransitionGaps(stateSchema, ownTransition(t2))
         if (g1.gaps.length > 0 || g2.gaps.length > 0) {
           return unknown('Tier 3 Schema gap prevents proving differing write lists equivalent')
         }

@@ -7,6 +7,7 @@ const tests = ['packages/metakit/test/soundness-artifact-decoder-review.test.ts'
 const claims = '../src/artifactClaims.ts'
 const decode = '../src/artifactDecode.ts'
 const kinds = '../src/artifactKinds.ts'
+const schemaAt = '../src/schemaAt.ts'
 const result = '../src/artifactResult.ts'
 const resultChecks = '../src/artifactResultChecks.ts'
 const schema = '../src/artifactSchema.ts'
@@ -230,10 +231,10 @@ export default [
     tests,
   },
   {
-    name: 'M3: artifactKinds unwrapNullable skips unwrapSuspend',
+    name: 'M3: schemaAt unwrapNullable skips unwrapSuspend',
     edits: [
       {
-        file: kinds,
+        file: schemaAt,
         find: 'const opened = unwrapSuspend(declared)',
         replace: 'const opened = declared',
       },
@@ -366,7 +367,7 @@ export default [
     name: 'F3: arrayElementAst ignores fixed tuple elements on TupleWithRest',
     edits: [
       {
-        file: kinds,
+        file: schemaAt,
         find: '  if (\n    !SchemaAST.isArrays(unwrapped) ||\n    unwrapped.elements.length > 0 ||\n    unwrapped.rest.length !== 1\n  )\n    return Option.none()',
         replace:
           '  if (!SchemaAST.isArrays(unwrapped) || unwrapped.rest.length === 0) return Option.none()',

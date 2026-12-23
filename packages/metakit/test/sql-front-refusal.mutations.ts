@@ -40,8 +40,8 @@ export default [
     edits: [
       {
         file: '../src/sql.ts',
-        find: 'updateProblem(transition, dialect, total, front)',
-        replace: 'updateProblem(transition, dialect, total)',
+        find: 'updateProblem(ownTransition(transition), dialect, total, front)',
+        replace: 'updateProblem(ownTransition(transition), dialect, total)',
       },
     ],
     tests: front,

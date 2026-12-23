@@ -26,7 +26,6 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `exprShow.ts` | kernel |
 | `exprTerms.ts` | kernel |
 | `facts.ts` | kernel |
-| `flatChecks.ts` | kernel |
 | `foldScope.ts` | kernel |
 | `foreignNames.ts` | kernel |
 | `heldForms.ts` | kernel |

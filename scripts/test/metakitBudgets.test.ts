@@ -154,7 +154,9 @@ const ceilings: Record<string, number> = {
   // 32 (0.1%) over the last ceiling, 1,298 (2.2%) over f0ab3a706's.
   // 60,427 on 2026-12-23, the size measured: one renderer writes the text form and a query library's (`sqlRenderer`), in place of a walk for each (row 306).
   // 529 (0.9%) over the last ceiling, 1,827 (3.1%) over f0ab3a706's.
-  './aggregates/sql': 60_427,
+  // 61,392 on 2026-12-23, the size measured: whether an operand fits its argument is the one answer of `sameCheck` (`checksHeld`, `checkSame`), where two checks were compared by the text JSON gives.
+  // 965 (1.6%) over the last ceiling, 2,792 (4.8%) over f0ab3a706's.
+  './aggregates/sql': 61_392,
   // 40,295 bytes measured on 2026-11-29; 45,321 on 2026-11-30 after f206648a1, a fingerprint
   // over the Schema each path reads (Effect's SchemaRepresentation and the interface projection).
   // 53,528 on 2026-12-01 after the W4 A3 commit ("bundles"): the bundle codec, the profile check
@@ -528,7 +530,9 @@ const ceilings: Record<string, number> = {
   // 220,543 on 2026-12-23, the size measured: a path keeps the Schema it starts in (`startOf`) and joins what variants declare (`oneOfAsts`), so the decoder reads back a term built from it, and `Machine.records` asks the decoder's own functions.
   // 221,036 on 2026-12-23, the size measured, 493 over the last ceiling: a set and a map are recorded in one order (`historyOrder`) and two recorded states are compared as sets and maps (`journalSame`), one rule compares two hashes (`hashAnswer`), and one answer says whether two Schemas admit the same values (`schemaSame`, `checkSame`).
   // 221,211 on 2026-12-23, the size measured, 175 over the last ceiling: `For` asks whether a place above its tuple may be missing (`mayReadNone`), and `Machine.records` reads a lifted step by the Schemas it carries.
-  './tooling/verify': 221_211,
+  // 223,563 on 2026-12-23, the size measured: a transition is recorded as it is built and a loaded one keeps what it owes beyond the Schemas beside it (`sameDuties`, `readBy`, `transitionReassemble`), and a Schema is frozen whole where one is taken (`schemaFreeze`).
+  // 2,352 (1.1%) over the last ceiling, 3,563 (1.6%) over f0ab3a706's.
+  './tooling/verify': 223_563,
   // 46,828 bytes measured on 2026-11-30 (was 46,337: 46,798 already at 50cf46862, the custom
   // call's typed literal; 30 more from e8fc20b65, Path.format escaping a dot inside a segment).
   // 47,263 on 2026-11-30: f0d834dcd, 432bfb2cd, 326d2bcbc and 0d52b6e09, the SQL fixes from the
@@ -702,7 +706,9 @@ const ceilings: Record<string, number> = {
   // 23,840 on 2026-12-23, the size measured: a path keeps the Schema it starts in (`startOf`) and joins what variants declare (`oneOfAsts`), so the decoder reads back a term built from it.
   // 23,996 on 2026-12-23, the size measured: a node is made only by its constructor, which asks what each part is and copies it (`nodeParts`); a path is one.
   // 156 (0.7%) over the last ceiling, 886 (3.8%) over f0ab3a706's.
-  './path': 23_996,
+  // 24,033 on 2026-12-23, the size measured: whether two members of a union hold a value alike is asked of their hold plans by the one `sameData`, where the text JSON gives was compared, and the keys a plan declares are a sealed list (`holdPlanParts`).
+  // 37 (0.2%) over the last ceiling, 923 (4.0%) over f0ab3a706's.
+  './path': 24_033,
   // 6,947 on 2026-12-11, plus 3%: the entry's first ceiling (compile-passes items A and B: `Pass.fact`, `annotate`, `Pipeline`).
   './pass': 7200,
   // 6,168 on 2026-12-11, plus 3%: the entry's first ceiling (the pass laws, which answer counted `Result`s).
@@ -827,7 +833,9 @@ const ceilings: Record<string, number> = {
   // 29,306 on 2026-12-23, the size measured: a node is made only by its constructor, which asks what each part is and copies it (`nodeParts`), and a literal holds a frozen copy (`literalValue`).
   // 667 (2.3%) over the last ceiling, 1,476 (5.3%) over f0ab3a706's.
   // 29,422 on 2026-12-23, the size measured, 116 over the last ceiling: `For` over a tuple asks whether a place above the tuple may be missing (`mayReadNone`), so its answer is null there and not one over positions that are not.
-  './for': 29_422,
+  // 29,477 on 2026-12-23, the size measured: whether two members of a union hold a value alike is asked of their hold plans by the one `sameData`, where the text JSON gives was compared, and the keys a plan declares are a sealed list (`holdPlanParts`).
+  // 55 (0.2%) over the last ceiling, 1,647 (5.9%) over f0ab3a706's.
+  './for': 29_477,
   // 30,603 on 2026-12-06, plus 3%: `45cc248f1` (`ops/rec` soundness fixes) and `7fea1e6fd` (`nodeText`).
   // 35,162 on 2026-12-07, plus 3%: expr3 HoldPlan in `ops/recSchema` (`76a8ee9bb`, runtime `ops/rec` isolated via `writeHoldRun`).
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 36,555, plus 1%.
@@ -1679,6 +1687,13 @@ console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 
       'transitionAssemble',
       'transitionMake',
       'transitionRecorded',
+      // 2026-12-22: the one question whether this copy made a transition, which every reader asks.
+      'transitionMade',
+      // The same day: the keys a struct declares, as a sealed hold plan carries them: no `Set`, which a freeze leaves open.
+      'holdPlanParts',
+      // 2026-12-23: how two members of a union hold a value is compared as data; the Schemas a definition takes are settled in one place.
+      'sameData',
+      'schemaOwn',
       'transitionRun',
       'transitionShape',
       'transitionStep',
@@ -1772,6 +1787,13 @@ console.log(Transition.step(Increment, { count: 0 }, {}))`,
       'transitionAssemble',
       'transitionMake',
       'transitionRecorded',
+      // 2026-12-22: the one question whether this copy made a transition, which every reader asks.
+      'transitionMade',
+      // The same day: the keys a struct declares, as a sealed hold plan carries them: no `Set`, which a freeze leaves open.
+      'holdPlanParts',
+      // 2026-12-23: how two members of a union hold a value is compared as data; the Schemas a definition takes are settled in one place.
+      'sameData',
+      'schemaOwn',
       'transitionRun',
       'transitionShape',
       'transitionStep',
@@ -1887,6 +1909,13 @@ console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, 
       'transitionLists',
       'transitionMake',
       'transitionRecorded',
+      // 2026-12-22: the one question whether this copy made a transition, which every reader asks.
+      'transitionMade',
+      // The same day: the keys a struct declares, as a sealed hold plan carries them: no `Set`, which a freeze leaves open.
+      'holdPlanParts',
+      // 2026-12-23: how two members of a union hold a value is compared as data; the Schemas a definition takes are settled in one place.
+      'sameData',
+      'schemaOwn',
       'transitionRun',
       'transitionShape',
       'transitionStep',
@@ -1968,6 +1997,8 @@ console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
       'stateCopyStop',
       'transitionRun',
       'transitionStep',
+      // 2026-12-22: the one question whether this copy made a transition, which every reader asks.
+      'transitionMade',
       // 2026-12-22: a value may owe several checks, a list every reader asks through one leaf.
       'acceptedBy',
       'valueCheck',
@@ -2042,6 +2073,10 @@ console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
       'stateCopyMarks',
       'stateCopyStop',
       'transitionRecorded',
+      // 2026-12-22: the one question whether this copy made a transition, which every reader asks.
+      'transitionMade',
+      // The same day: what a loaded step checks of its values, cut out of `interpreterLoad` (the size limit).
+      'loadedStages',
       'transitionRun',
       'transitionStep',
       // 2026-12-22: a value may owe several checks, a list every reader asks through one leaf.
@@ -2122,6 +2157,10 @@ console.log(step(Increment, { count: 0 }, {}))`,
       'stateCopyMarks',
       'stateCopyStop',
       'transitionRecorded',
+      // 2026-12-22: the one question whether this copy made a transition, which every reader asks.
+      'transitionMade',
+      // The same day: what a loaded step checks of its values, cut out of `interpreterLoad` (the size limit).
+      'loadedStages',
       'transitionRun',
       'transitionStep',
       // 2026-12-22: a value may owe several checks, a list every reader asks through one leaf.
@@ -2386,6 +2425,20 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
       // The composing of a carried admission, split from `transitionAssemble` so a page with no transform keeps none of it.
       'transitionReassemble',
       'transitionRecorded',
+      // 2026-12-22: the one question whether this copy made a transition, which every reader asks.
+      'transitionMade',
+      // The same day: the keys a struct declares, as a sealed hold plan carries them: no `Set`, which a freeze leaves open.
+      'holdPlanParts',
+      // 2026-12-23: how two members of a union hold a value is compared as data; the Schemas a definition takes are settled in one place.
+      'sameData',
+      'schemaOwn',
+      // The same day: a definition loaded beside live Schemas owes both; what it owes is compared with theirs,
+      // and one that owes nothing more reads by them.
+      'caseNarrowing',
+      'copiedWith',
+      'readBy',
+      'sameDuties',
+      'schemaAt',
       'transitionRun',
       'transitionShape',
       'transitionStep',
@@ -2516,6 +2569,13 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
       'transitionLists',
       'transitionMake',
       'transitionRecorded',
+      // 2026-12-22: the one question whether this copy made a transition, which every reader asks.
+      'transitionMade',
+      // The same day: the keys a struct declares, as a sealed hold plan carries them: no `Set`, which a freeze leaves open.
+      'holdPlanParts',
+      // 2026-12-23: how two members of a union hold a value is compared as data; the Schemas a definition takes are settled in one place.
+      'sameData',
+      'schemaOwn',
       'transitionRun',
       'transitionShape',
       'transitionStep',
@@ -2705,11 +2765,19 @@ console.log(double(Expr.lit(2)))`,
       'plain',
       // 2026-12-21, row 296 step 2: as `literal`.
       'portable',
+      // 2026-12-23: `define` freezes the Schemas it is given.
+      'effectValue',
+      'pathSchemaLists',
+      'schemaFreeze',
+      'schemaOwn',
     ],
     // 80,885 / 334,894 on 2026-12-04, plus 2%: `Operation.validate` walks the Schemas and `define`
     // does not, so the use keeps neither `operationSchema` nor `schemaNumericChecks`, `absence`,
     // `absenceShape` and `intCheck` (W12 item 41 d). It read 85,858 / 346,909 with them.
-    ceilings: { rolldown: 82_510, esbuild: 341_600 },
+    // 83,416 / 342,813 on 2026-12-23, the size measured: `define` freezes the Schemas it is given, whole or refused
+    // (`schemaFreeze`), so no check of one changes under a transition that calls the operation.
+    // 906 (1.1%) and 1,213 (0.4%) over the last ceilings, which are f0ab3a706's.
+    ceilings: { rolldown: 83_416, esbuild: 342_813 },
   },
 }
 

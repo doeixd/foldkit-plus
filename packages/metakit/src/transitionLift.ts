@@ -12,9 +12,11 @@ import { wrap } from './ops/core.js'
 import { isNullOp } from './ops/optOps.js'
 import * as Path from './path.js'
 import type { Path as PathType } from './path.js'
+import { listOf } from './platform.js'
 import { rootOf } from './pathRoot.js'
 import { liftTransitionParts } from './transitionPreserve.js'
-import { authentic } from './transitionRecorded.js'
+import { ownTransition } from './transitionMade.js'
+import { snapshotStrings } from './transitionRecorded.js'
 import {
   type EmitSpec,
   type NoSupplied,
@@ -36,21 +38,27 @@ const isOptionAst = (ast: SchemaAST.AST, seen = new Set<SchemaAST.AST>()): boole
   return false
 }
 
-/** Refuse lifting along a path whose Schema AST is or passes through an `Option`. */
-export const assertLiftablePath = (
-  path: Pick<PathType<never, unknown>, 'segments' | 'ast'>,
+const refuseOption = (
+  segments: ReadonlyArray<string>,
+  ast: Option.Option<SchemaAST.AST>,
+  underOption: boolean,
 ): void => {
-  if (Path.underOption(path)) {
+  if (underOption) {
     throw new Error(
-      `[metakit] Transition.lift: "${Path.format(path.segments)}" is inside an Option, whose inner fields cannot be written; lift along a nullable field (Schema.NullOr) instead.`,
+      `[metakit] Transition.lift: "${Path.format(segments)}" is inside an Option, whose inner fields cannot be written; lift along a nullable field (Schema.NullOr) instead.`,
     )
   }
-  if (Option.exists(path.ast, isOptionAst)) {
+  if (Option.exists(ast, isOptionAst)) {
     throw new Error(
-      `[metakit] Transition.lift: "${Path.format(path.segments)}" is an Option field, whose inner fields cannot be written; lift along a nullable field (Schema.NullOr) instead.`,
+      `[metakit] Transition.lift: "${Path.format(segments)}" is an Option field, whose inner fields cannot be written; lift along a nullable field (Schema.NullOr) instead.`,
     )
   }
 }
+
+/** Refuse lifting along a path whose Schema AST is or passes through an `Option`. */
+export const assertLiftablePath = (
+  path: Pick<PathType<never, unknown>, 'segments' | 'ast'>,
+): void => refuseOption(path.segments, path.ast, Path.underOption(path))
 
 const STATE_ROOTS: ReadonlySet<string> = new Set(['state']) // state: a fixed set read once, never written; a second copy builds the same one
 const POST_ROOTS: ReadonlySet<string> = new Set(['state', 'next']) // state: a fixed set read once, never written; a second copy builds the same one
@@ -182,10 +190,15 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServ
     readonly state?: Schema.Codec<Outer, unknown, unknown, unknown>
   },
 ): Transition<Outer, Input, Emit, Supplied, InputServices> => {
-  assertLiftablePath(path)
-  const transition = authentic(child)
+  // Each part of the path is read here, once: what is asked of it is what the transition is lifted along.
+  const segments = snapshotStrings(path.segments)
+  const ast = Option.map(path.ast, held => held)
+  const { forms: given } = path.node
+  const outer = { segments, forms: given && Object.freeze(listOf(given)) }
+  refuseOption(segments, ast, Path.underOption(path))
+  const transition = ownTransition(child)
   const projected = new WeakMap<object, unknown>()
-  const move = stateRewriter(path.node, projected)
+  const move = stateRewriter(outer, projected)
   const parts = {
     stateSchema: Option.orElse(Option.fromUndefinedOr(options?.state), () =>
       // cast: a path from `Path.from(schema)` reads `Outer` from that Schema's root, so its Type is `Outer`
@@ -197,26 +210,26 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServ
     carried: Object.freeze([
       ...Option.match(transition.stateSchema, {
         onNone: () => [],
-        onSome: schema => [{ schema, at: path.segments }],
+        onSome: schema => [{ schema, at: segments }],
       }),
       ...transition.carried.map(owner => ({
         schema: owner.schema,
-        at: Object.freeze([...path.segments, ...owner.at]),
+        at: Object.freeze([...segments, ...owner.at]),
       })),
     ]),
     // A choice, not `and`: `and` evaluates both operands, so a child's guard that calls a
     // contracted function would refuse over a child that is not there.
     when: wrap<TransitionEnv<Outer, Input, Supplied>, boolean | null>(
-      path.segments.length === 0
+      segments.length === 0
         ? transition.when.node
         : Node.If({
             cond: Node.Call({
               op: isNullOp,
               args: [
                 Node.Path({
-                  segments: ['state', ...path.segments],
-                  ast: path.ast,
-                  ...Node.placedForms(Node.SLICE_FORMS, Node.formsAlong(path.node)),
+                  segments: ['state', ...segments],
+                  ast,
+                  ...Node.placedForms(Node.SLICE_FORMS, Node.formsAlong(outer)),
                 }),
               ],
             }),
@@ -227,7 +240,7 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServ
     writes: Object.freeze(
       transition.writes.map((eq): WriteEquation<Outer, Input, unknown, Supplied> => ({
         _tag: 'WriteEquation',
-        target: Object.freeze([...path.segments, ...eq.target]),
+        target: Object.freeze([...segments, ...eq.target]),
         value: wrap<TransitionEnv<Outer, Input, Supplied>, unknown>(move(eq.value.node)),
       })),
     ),
@@ -237,7 +250,7 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServ
       when: Option.map(entry.when, move),
     })),
     ensures: Option.map(transition.ensures, post => {
-      const movePost = stateRewriter(path.node, projected, POST_ROOTS)
+      const movePost = stateRewriter(outer, projected, POST_ROOTS)
       return wrap<TransitionPostEnv<Outer, Input, Supplied>, boolean | null>(movePost(post.node))
     }),
   }
@@ -246,11 +259,11 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServ
   const shiftedWrites = Object.freeze(
     parts.writes.map((write, index): TransitionWrite<Outer, Input, unknown, Supplied> => {
       const eq = transition.writes[index]!
-      const holds = shiftHolds(eq.holds, path.segments)
-      const optionHold = shiftHolds(eq.optionHold, path.segments)
+      const holds = shiftHolds(eq.holds, segments)
+      const optionHold = shiftHolds(eq.optionHold, segments)
       return {
         ...write,
-        variant: shiftVariant(eq.variant, path.segments),
+        variant: shiftVariant(eq.variant, segments),
         ...(holds === undefined ? {} : { holds }),
         ...(optionHold === undefined ? {} : { optionHold }),
       }
@@ -258,7 +271,7 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServ
   )
   return liftTransitionParts<Outer, Inner, Input, Emit, Supplied, InputServices>(
     transition,
-    path.segments,
+    segments,
     parts,
     shiftedWrites,
   )

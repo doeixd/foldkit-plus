@@ -15,10 +15,12 @@ import { isPlainObject } from './plain.js'
 import { isHeldList, readAt, rowsOf } from './pathStore.js'
 import type { Path as PathType, StatePath } from './path.js'
 import { ofSchemas } from './transitionAssemble.js'
+import { ownSchema } from './schemaOwn.js'
+import { snapshotStrings } from './transitionRecorded.js'
 import {
-  pathsOf,
+  pathsOfSchemas,
+  suppliedStruct,
   targetOf,
-  type EmitSpec,
   type Emitted,
   type NoSupplied,
   type SuppliedShape,
@@ -130,25 +132,37 @@ export const opaque = <
   I['DecodingServices'] | I['EncodingServices']
 > => {
   type Env = TransitionEnv<S['Type'], I['Type'], Path.EnvOf<Sup>>
-  const env = pathsOf(config.state, config.input, config.supplied ?? ({} as Sup))
-  const targets = config.writes(env).map(path => targetOf(path, 'opaque'))
+  // Each is read here, once: the paths, the checks and the transition are of one Schema.
+  const state = ownSchema(config.state as Schema.Codec<S['Type'], unknown, unknown, unknown>)
+  const input = ownSchema(
+    config.input as Schema.Codec<
+      I['Type'],
+      unknown,
+      I['DecodingServices'] | I['EncodingServices'],
+      I['DecodingServices'] | I['EncodingServices']
+    >,
+  )
+  const supplied = ownSchema(suppliedStruct<Sup>(config.supplied))
+  const env = pathsOfSchemas<typeof state, typeof input, Sup>(state, input, supplied)
+  const { name, when, run, emits } = config
+  // Each list the program gives is read once, into one of ours: its own `map` is not asked. By `Array.from` and
+  // not `listOf`, which reads by index and so gives nothing of a generator, and the step would lose what it named.
+  const targets = Array.from(config.writes(env)).map(path => targetOf(path, 'opaque'))
   if (targets.length === 0) {
-    throw new Error(
-      `[metakit] Transition.opaque "${config.name}" must declare at least one written path`,
-    )
+    throw new Error(`[metakit] Transition.opaque "${name}" must declare at least one written path`)
   }
   for (let i = 0; i < targets.length; i++) {
     for (let j = i + 1; j < targets.length; j++) {
       if (Path.isPrefix(targets[i]!, targets[j]!) || Path.isPrefix(targets[j]!, targets[i]!)) {
         throw new Error(
-          `[metakit] Transition.opaque "${config.name}" declares overlapping targets "${Path.format(targets[i]!)}" and "${Path.format(targets[j]!)}"`,
+          `[metakit] Transition.opaque "${name}" declares overlapping targets "${Path.format(targets[i]!)}" and "${Path.format(targets[j]!)}"`,
         )
       }
     }
   }
   // A written path's value before is read too: `run` is given it, and what it leaves there may rest on it.
   const reads = [
-    ...config.reads(env).map(path => path.segments),
+    ...Array.from(config.reads(env), path => snapshotStrings(path.segments)),
     ...targets.map(target => ['state', ...target]),
   ]
   // One run per step: each written value reads its part of the same next state.
@@ -156,12 +170,12 @@ export const opaque = <
   const next = (step: Env): S['Type'] => {
     const known = ran.get(step)
     if (known !== undefined) return known
-    const after = handOver(step, ({ state, input, supplied }) => config.run(state, input, supplied))
+    const after = handOver(step, ({ state, input, supplied }) => run(state, input, supplied))
     Option.match(strayWrite(step.state, after, targets), {
       onNone: () => {},
       onSome: stray => {
         throw new Error(
-          `[metakit] Transition.opaque "${config.name}" wrote "${Path.format(stray)}", which its writes do not name`,
+          `[metakit] Transition.opaque "${name}" wrote "${Path.format(stray)}", which its writes do not name`,
         )
       },
     })
@@ -176,33 +190,16 @@ export const opaque = <
     I['DecodingServices'] | I['EncodingServices']
   >({
     carried: [],
-    stateSchema: Option.some(config.state as Schema.Codec<S['Type'], unknown, unknown, unknown>),
-    inputSchema: Option.some(
-      config.input as Schema.Codec<
-        I['Type'],
-        unknown,
-        I['DecodingServices'] | I['EncodingServices'],
-        I['DecodingServices'] | I['EncodingServices']
-      >,
-    ),
-    suppliedSchema: Option.some(
-      // cast: Path.EnvOf<Sup> is a conditional over the unresolved Sup, which no value of Struct({}) is comparable to
-      Schema.Struct(config.supplied ?? {}) as unknown as Schema.Codec<
-        Path.EnvOf<Sup>,
-        unknown,
-        unknown,
-        unknown
-      >,
-    ),
-    when: wrap<Env, boolean>(
-      config.when === undefined ? Node.Lit({ value: true }) : toNode(config.when(env)),
-    ),
+    stateSchema: Option.some(state),
+    inputSchema: Option.some(input),
+    suppliedSchema: Option.some(supplied),
+    when: wrap<Env, boolean>(when === undefined ? Node.Lit({ value: true }) : toNode(when(env))),
     writes: targets.map(target => ({
       _tag: 'WriteEquation' as const,
       target,
       value: wrap<Env, unknown>(
         Node.Opaque({
-          name: `${config.name}:${Path.format(target)}`,
+          name: `${name}:${Path.format(target)}`,
           gives: 'state',
           reads: Option.some(reads),
           // A key the body left out is deleted, not written as null.
@@ -212,11 +209,7 @@ export const opaque = <
         }),
       ),
     })),
-    emits: (config.emits?.(env) ?? []).map((entry): EmitSpec => ({
-      tag: entry.tag,
-      fields: entry.fields,
-      when: entry.when,
-    })),
+    emits: emits?.(env) ?? [],
     ensures: Option.none(),
   })
 }

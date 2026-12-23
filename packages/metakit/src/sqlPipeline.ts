@@ -13,6 +13,7 @@ import type * as Node from './node.js'
 import type { ForeignLowerings } from './operationSql.js'
 import type { LowerUnsupportedError } from './passes/error.js'
 import * as Front from './passes/front.js'
+import * as DefinitionFront from './passes/frontDefinition.js'
 import { thenOver } from './passes/frontOver.js'
 import * as Pass from './passes/pass.js'
 import * as Pipeline from './passes/pipeline.js'
@@ -45,6 +46,7 @@ import {
 } from './sqlStatements.js'
 import type { ColumnName, RelationTables } from './sqlText.js'
 import type { Refused, Transition } from './transition.js'
+import { ownTransition } from './transitionMade.js'
 
 export interface SqlOptions<D extends SqlDialect = SqlDialect> extends ClaimOptions {
   /** Default `postgres`; it also types what the statement binds (`SqlParam`). */
@@ -235,7 +237,8 @@ const lowerStepPass = <
   Pass.sync<StepRequest<Table, Steps>, Update, LowerUnsupportedError | Refused>({
     ...sqlLowerPass,
     kind: 'lower',
-    run: ({ table, transition, input, supplied, key, options }) => {
+    run: ({ table, transition: given, input, supplied, key, options }) => {
+      const transition = ownTransition(given)
       const asked = askClaims(options)
       if (Result.isFailure(asked)) return namingTransition(transition, Result.fail(asked.failure))
       const dialect = options?.dialect ?? 'postgres'
@@ -369,17 +372,17 @@ export const pipelinesOf = <
     ),
     step: Pipeline.start(
       depthPass(
-        (request: StepRequest<Table, Steps>) => Front.transitionTerms(request.transition),
+        (request: StepRequest<Table, Steps>) => DefinitionFront.transitionTerms(request.transition),
         ({ transition }, refused) => namingTransition(transition, refused),
       ),
     ).pipe(
       thenOver(
         front,
         (alone, request: StepRequest<Table, Steps>) => {
-          const transition = Front.transition(alone, request.transition)
+          const transition = DefinitionFront.transition(alone, request.transition)
           return transition === request.transition ? request : { ...request, transition }
         },
-        request => Front.transitionTerms(request.transition),
+        request => DefinitionFront.transitionTerms(request.transition),
       ),
       Pipeline.andThen(lowerStepPass(form)),
     ),

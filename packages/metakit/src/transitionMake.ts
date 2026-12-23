@@ -5,7 +5,7 @@
  * namespace also groups (`step`, `run`, `can`), so building one reaches no
  * reader. `transition.ts` groups both.
  */
-import { Option, Schema } from 'effect'
+import { Option, type Schema } from 'effect'
 import * as Node from './node.js'
 import { outsideRoots } from './nodeReads.js'
 import { labelled } from './nodeWalks.js'
@@ -22,10 +22,12 @@ import { addOp } from './ops/num.js'
 import * as Path from './path.js'
 import type { Expr as ExprType, StatePath } from './path.js'
 import { ofSchemas, writeTargetsProblem } from './transitionAssemble.js'
+import { ownSchema } from './schemaOwn.js'
 export { writeTargetsProblem }
 import { patchedFields } from './transitionPatch.js'
 import {
-  pathsOf,
+  pathsOfSchemas,
+  suppliedStruct,
   targetOf,
   type Emitted,
   type EmitOfEntries,
@@ -38,6 +40,7 @@ import {
   type TransitionPostPaths,
   type WriteEquation,
 } from './transitionShape.js'
+import { ownTransition } from './transitionMade.js'
 
 /**
  * Attach an author-declared public label to a guard expression (or clause).
@@ -223,27 +226,34 @@ export const make = <
 > => {
   type Env = TransitionEnv<S['Type'], I['Type'], Path.EnvOf<Sup>>
   type PostEnv = TransitionPostEnv<S['Type'], I['Type'], Path.EnvOf<Sup>>
-  const env = pathsOf(config.state, config.input, config.supplied ?? ({} as Sup))
+  // Each is read here, once: the paths, the checks and the transition are of one Schema.
+  const state = ownSchema(config.state as Schema.Codec<S['Type'], unknown, unknown, unknown>)
+  const input = ownSchema(
+    config.input as Schema.Codec<
+      I['Type'],
+      unknown,
+      I['DecodingServices'] | I['EncodingServices'],
+      I['DecodingServices'] | I['EncodingServices']
+    >,
+  )
+  const supplied = ownSchema(suppliedStruct<Sup>(config.supplied))
+  const env = pathsOfSchemas<typeof state, typeof input, Sup>(state, input, supplied)
+  const { when, apply, emits, ensures } = config
   const whenExpr: ExprType<Env, boolean | null> = wrap(
-    config.when === undefined
-      ? Node.Lit({ value: true })
-      : closed(toNode(config.when(env)), 'its guard'),
+    when === undefined ? Node.Lit({ value: true }) : closed(toNode(when(env)), 'its guard'),
   )
   const ensuresExpr: Option.Option<ExprType<PostEnv, boolean | null>> =
-    config.ensures === undefined
+    ensures === undefined
       ? Option.none()
       : Option.some(
           wrap(
             closed(
               toNode(
-                config.ensures({
-                  state: Path.accessor(['state'], Option.some(config.state.ast)),
-                  input: Path.accessor(['input'], Option.some(config.input.ast)),
-                  supplied: Path.accessor(
-                    ['supplied'],
-                    Option.some(Schema.Struct(config.supplied ?? {}).ast),
-                  ),
-                  next: Path.accessor(['next'], Option.some(config.state.ast)),
+                ensures({
+                  state: Path.accessor(['state'], Option.some(state.ast)),
+                  input: Path.accessor(['input'], Option.some(input.ast)),
+                  supplied: Path.accessor(['supplied'], Option.some(supplied.ast)),
+                  next: Path.accessor(['next'], Option.some(state.ast)),
                 }),
               ),
               'its postcondition',
@@ -251,7 +261,7 @@ export const make = <
             ),
           ),
         )
-  const writes = checkedWrites(config.apply(env))
+  const writes = checkedWrites(apply(env))
   for (const write of writes)
     closed(nodeOf(write.value), `its write to "${Path.format(write.target)}"`)
   return ofSchemas<
@@ -262,34 +272,19 @@ export const make = <
     I['DecodingServices'] | I['EncodingServices']
   >({
     carried: [],
-    stateSchema: Option.some(config.state as Schema.Codec<S['Type'], unknown, unknown, unknown>),
-    inputSchema: Option.some(
-      config.input as Schema.Codec<
-        I['Type'],
-        unknown,
-        I['DecodingServices'] | I['EncodingServices'],
-        I['DecodingServices'] | I['EncodingServices']
-      >,
-    ),
-    suppliedSchema: Option.some(
-      // cast: Path.EnvOf<Sup> is a conditional over the unresolved Sup, which no value of Struct({}) is comparable to
-      Schema.Struct(config.supplied ?? {}) as unknown as Schema.Codec<
-        Path.EnvOf<Sup>,
-        unknown,
-        unknown,
-        unknown
-      >,
-    ),
+    stateSchema: Option.some(state),
+    inputSchema: Option.some(input),
+    suppliedSchema: Option.some(supplied),
     when: whenExpr,
     writes,
-    emits: (config.emits?.(env) ?? []).map(({ tag, fields, when }) => {
-      for (const [name, value] of fields) {
+    emits: Array.from(emits?.(env) ?? [], ({ tag, fields, when }) => ({
+      tag,
+      fields: Array.from(fields, ([name, value]) => {
         rejectReservedField(name)
-        closed(value, `its emit of "${tag}"`)
-      }
-      if (Option.isSome(when)) closed(when.value, `its emit of "${tag}"`)
-      return { tag, fields, when }
-    }),
+        return [name, closed(value, `its emit of "${tag}"`)] as const
+      }),
+      when: Option.map(when, node => closed(node, `its emit of "${tag}"`)),
+    })),
     ensures: ensuresExpr,
   })
 }
@@ -308,14 +303,17 @@ export const writtenPaths = (
 /** The nodes of a transition that read: its guard, each written value, and each emitted record. */
 export const readingNodes = <State, Input, Emit, Supplied>(
   transition: Transition<State, Input, Emit, Supplied>,
-): ReadonlyArray<Node.Node> => [
-  transition.when.node,
-  ...transition.writes.map(eq => eq.value.node),
-  ...transition.emits.flatMap(entry => [
-    ...Option.toArray(entry.when),
-    ...entry.fields.map(([, node]) => node),
-  ]),
-]
+): ReadonlyArray<Node.Node> => {
+  const { when, writes, emits } = ownTransition(transition)
+  return [
+    when.node,
+    ...writes.map(eq => eq.value.node),
+    ...emits.flatMap(entry => [
+      ...Option.toArray(entry.when),
+      ...entry.fields.map(([, node]) => node),
+    ]),
+  ]
+}
 
 /** A transition whose implementation loads on demand. */
 export interface LazyTransition<State, Input = unknown, Emit = never, Supplied = NoSupplied> {
@@ -345,7 +343,7 @@ export const lazy = <State, Input = unknown, Emit = never, Supplied = NoSupplied
       .then(loader)
       .then(
         mod => {
-          const transition = 'default' in mod ? mod.default : mod
+          const transition = ownTransition('default' in mod ? mod.default : mod)
           loaded = Option.some(transition)
           inflight = undefined
           return transition

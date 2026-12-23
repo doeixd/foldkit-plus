@@ -229,8 +229,8 @@ export default [
     edits: [
       {
         file: mTypes,
-        find: '  if (!isTransition(arm)) {',
-        replace: '  if (true) return arm\n  if (!isTransition(arm)) {',
+        find: '  const arm = ownTransition(\n',
+        replace: '  if (true) return given\n  const arm = ownTransition(\n',
       },
     ],
     tests,

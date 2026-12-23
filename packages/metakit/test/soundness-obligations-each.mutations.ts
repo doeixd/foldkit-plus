@@ -5,7 +5,7 @@ export default [
     edits: [
       {
         file: '../src/machineEach.ts',
-        find: 'const transition = authentic(given)',
+        find: 'const transition = ownTransition(given)',
         replace: 'const transition = given',
       },
     ],

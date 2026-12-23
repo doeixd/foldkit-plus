@@ -5,9 +5,9 @@ const choice = `        : Node.If({
               op: isNullOp,
               args: [
                 Node.Path({
-                  segments: ['state', ...path.segments],
-                  ast: path.ast,
-                  ...Node.placedForms(Node.SLICE_FORMS, Node.formsAlong(path.node)),
+                  segments: ['state', ...segments],
+                  ast,
+                  ...Node.placedForms(Node.SLICE_FORMS, Node.formsAlong(outer)),
                 }),
               ],
             }),
@@ -30,7 +30,7 @@ export default [
                 args: [
                   Node.Call({
                     op: isNullOp,
-                    args: [Node.Path({ segments: ['state', ...path.segments], ast: path.ast })],
+                    args: [Node.Path({ segments: ['state', ...segments], ast: path.ast })],
                   }),
                 ],
               }),

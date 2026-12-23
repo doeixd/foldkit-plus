@@ -117,12 +117,17 @@ export default [
     edits: [
       {
         file: '../src/schemaFreeze.ts',
-        find: `  walk(node)
+        find: `  walkAll(node, TERM)
   return node`,
         replace: `  freeze(node)
   return node`,
       },
     ],
+    tests,
+  },
+  {
+    name: 'C1: what tells a check apart stays writable',
+    edits: [{ file: '../src/schemaFreeze.ts', find: "  'representation',\n", replace: '' }],
     tests,
   },
   {
@@ -142,7 +147,7 @@ export default [
     edits: [
       {
         file: '../src/schemaFreeze.ts',
-        find: `    walk(SchemaAST.toType(value))
+        find: `    walk(SchemaAST.toType(node), PART, where, walked)
 `,
         replace: ``,
       },

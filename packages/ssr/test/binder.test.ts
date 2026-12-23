@@ -397,6 +397,20 @@ describe('foldkit-ssr/binder (Phase 6, Bouts 6.5–6.7)', () => {
     expect(Binder.canAnswerLocally(ReplaceUser, onlyNameBound)).toBe(false)
   })
 
+  it('canAnswerLocally leaves a transition that takes supplied values to the application', () => {
+    const answers = (supplied: { readonly by?: typeof Schema.Int }) =>
+      Binder.canAnswerLocally(
+        Transition.make({
+          state: Model,
+          input: Schema.Struct({}),
+          supplied,
+          apply: ({ state }) => [Transition.add(state.count, 1)],
+        }),
+        bindings,
+      )
+    expect([answers({ by: Schema.Int }), answers({})]).toEqual([false, true])
+  })
+
   it('recovers when wake() rejects so local transitions keep working (Audit #5)', async () => {
     const root = makeDom()
     const wake = vi.fn(() => Promise.reject(new Error('network offline')))

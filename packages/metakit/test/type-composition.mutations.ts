@@ -75,9 +75,9 @@ export default [
     edits: [
       {
         file: '../src/sql.ts',
-        find: '  transition: Transition<State, Input, Emit, Supplied, InputServices>,\n  input: NoInfer<Input>,\n  ...[options]: SuppliedOptionsArgs<\n    Supplied,\n    {\n      /** Default `postgres`; it also types what the statement binds (`SqlParam`). */',
+        find: '  given: Transition<State, Input, Emit, Supplied, InputServices>,\n  input: NoInfer<Input>,\n  ...[options]: SuppliedOptionsArgs<\n    Supplied,\n    {\n      /** Default `postgres`; it also types what the statement binds (`SqlParam`). */',
         replace:
-          '  transition: Transition<State, Input, Emit>,\n  input: NoInfer<Input>,\n  ...[options]: SuppliedOptionsArgs<\n    Supplied,\n    {\n      /** Default `postgres`; it also types what the statement binds (`SqlParam`). */',
+          '  given: Transition<State, Input, Emit>,\n  input: NoInfer<Input>,\n  ...[options]: SuppliedOptionsArgs<\n    Supplied,\n    {\n      /** Default `postgres`; it also types what the statement binds (`SqlParam`). */',
       },
     ],
     tests,

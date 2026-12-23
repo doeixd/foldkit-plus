@@ -449,7 +449,7 @@ describe('Sql.toUpdate soundness (reader review 2026-12-14)', () => {
       }
     })
 
-    it('declines Symbol in input when transition has no keeps.input without throwing', () => {
+    it('declines Symbol in input when the transition checks no input without throwing', () => {
       const State = Schema.Struct({ id: Schema.String, n: Schema.Int })
       const base = Transition.make({
         state: State,
@@ -457,10 +457,8 @@ describe('Sql.toUpdate soundness (reader review 2026-12-14)', () => {
         when: ({ state, input }) => Eq.is(state.n, input.x),
         apply: ({ state }) => [Transition.set(state.n, 1)],
       })
-      const noKeeps = {
-        ...base,
-        keeps: { ...base.keeps, input: Option.none() },
-      }
+      const noKeeps = Transition.assemble({ ...base, inputSchema: Option.none() })
+      expect(Option.isNone(noKeeps.keeps.input)).toBe(true)
       const res = Sql.toUpdate('t', noKeeps, { x: Symbol('boom') })
       expect(Result.isFailure(res)).toBe(true)
       if (Result.isFailure(res)) {

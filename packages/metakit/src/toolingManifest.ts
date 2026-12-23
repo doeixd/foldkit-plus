@@ -44,6 +44,7 @@ import {
   type Hashed,
   type TransitionDefinition,
 } from './transitionHash.js'
+import { ownTransition } from './transitionMade.js'
 import { transitionSpec } from './transitionSpecHash.js'
 
 /** One definition of a manifest. */
@@ -308,7 +309,7 @@ const computeEntry = (entry: DefinitionEntry): Effect.Effect<Computed, Failure> 
           referents: callsOf([expr.node]),
         }
       }),
-    Transition: ({ transition }) => computeTransition(transition),
+    Transition: ({ transition }) => computeTransition(ownTransition(transition)),
     TransitionContract: ({ contract }) =>
       Effect.gen(function* () {
         const spec = yield* transitionSpec(contract)

@@ -8,7 +8,8 @@ import type { Pipeable, Schema } from 'effect'
 import type * as Expr from './expr.js'
 import type * as Transition from './transition.js'
 import { rebindStateSchema } from './transitionPreserve.js'
-import { isTransition } from './transitionRecorded.js'
+import { frozenOption } from './transitionRecorded.js'
+import { noted, notedAs, ownTransition } from './transitionMade.js'
 import type { Owner } from './transitionShape.js'
 
 export type AnyTransition<State> = {
@@ -126,9 +127,7 @@ export const armOf = <T extends object>(
 ): T & { readonly name: string } =>
   'name' in transition && transition.name === name
     ? (transition as T & { readonly name: string })
-    : Object.freeze(
-        Object.assign(Object.create(Object.getPrototypeOf(transition)) as T, transition, { name }),
-      )
+    : noted(transition, { name })
 
 export const armsOf = <Transitions extends Readonly<Record<string, object>>>(
   transitions: Transitions,
@@ -159,9 +158,14 @@ export const placed = <T extends object>(
   transition: T,
   place: Placement,
 ): T & { readonly place: Placement } =>
-  Object.freeze(
-    Object.assign(Object.create(Object.getPrototypeOf(transition)) as T, transition, { place }),
-  )
+  noted(transition, {
+    place: Object.freeze({
+      ...place,
+      at: Object.freeze([...place.at]),
+      state: frozenOption(place.state),
+      key: frozenOption(place.key),
+    }),
+  })
 
 /**
  * The key under which `Machine.states` keeps the lowering of its states, which
@@ -174,12 +178,7 @@ export const lowerStates: unique symbol = /*#__PURE__*/ Symbol.for('metakit/Mach
 export const asAnswer = <T extends object>(
   transition: T,
   states: ReadonlyArray<string>,
-): T & AnswerArm =>
-  Object.freeze(
-    Object.assign(Object.create(Object.getPrototypeOf(transition)) as T, transition, {
-      answerStates: Object.freeze([...states]),
-    }),
-  )
+): T & AnswerArm => noted(transition, { answerStates: Object.freeze([...states]) })
 
 /** The states whose running work `arm` answers, where it is an answer arm. */
 const answerStatesOf = (arm: unknown): Option.Option<ReadonlyArray<string>> =>
@@ -194,13 +193,15 @@ const answerStatesOf = (arm: unknown): Option.Option<ReadonlyArray<string>> =>
 /** Whether `arm` answers a state's running work rather than a client intent. */
 export const isAnswerArm = (arm: unknown): arm is AnswerArm => Option.isSome(answerStatesOf(arm))
 
-/** A frozen copy of `transition` marked as an internal arm, excluded from wire Schemas and client dispatch. */
+/**
+ * A frozen copy of `transition` marked as an internal arm, excluded from wire Schemas and client dispatch.
+ * Refuses one this copy of MetaKit did not build.
+ */
+export const internal = <T extends AnyTransition<never>>(transition: T): T & InternalArm =>
+  asInternal(transition)
+
 export const asInternal = <T extends object>(transition: T): T & InternalArm =>
-  Object.freeze(
-    Object.assign(Object.create(Object.getPrototypeOf(transition)) as T, transition, {
-      internal: true as const,
-    }),
-  )
+  noted(transition, { internal: true as const })
 
 /** Whether `arm` is an internal arm (excluded from both `Machine.messages` and `Machine.answers`). */
 export const isInternalArm = (arm: unknown): arm is InternalArm =>
@@ -247,6 +248,14 @@ export interface Machine<State, Transitions extends Readonly<Record<string, unkn
   readonly transitions: Transitions
 }
 
+/** `machine`, refused where MetaKit did not build one of its arms. */
+export const withOwnArms = <M extends { readonly transitions: Readonly<Record<string, object>> }>(
+  machine: M,
+): M => {
+  for (const arm of Object.values(machine.transitions)) ownTransition(arm)
+  return machine
+}
+
 /** The Schema an arm is bound to at its root and the ones it carries. */
 interface Bound {
   readonly stateSchema: Option.Option<Schema.Codec<unknown, unknown, unknown, unknown>>
@@ -262,18 +271,13 @@ interface Bound {
  * alone would let a step leave a state the machine's Schema rejects.
  */
 export const withStateSchema = <State>(
-  arm: AnyTransition<State>,
+  given: AnyTransition<State>,
   stateSchema: Schema.Codec<State, unknown, unknown, unknown>,
 ): AnyTransition<State> => {
-  if (!isTransition(arm)) {
-    // A copy or a carrier a caller wrote, or another copy of MetaKit's: left as it is, its step would keep no machine Schema.
-    if ('keeps' in arm) {
-      throw new Error(
-        '[metakit] Machine: an arm holds the checks of a transition and is not one this copy of MetaKit built. Pass a changed copy through Transition.assemble; if you changed nothing, install one version of @doeixd/metakit and load every entry from one build',
-      )
-    }
-    return arm
-  }
+  const arm = ownTransition(
+    // cast: only a transition passes the question, whatever its type says of it
+    given as typeof given & Transition.Transition<unknown, unknown, unknown, unknown, unknown>,
+  )
   const keeps = (schema: Schema.Top): boolean => schema.ast === stateSchema.ast
   const bound = Option.match(arm.stateSchema, {
     onNone: (): Option.Option<Bound> =>
@@ -288,16 +292,8 @@ export const withStateSchema = <State>(
   })
   if (Option.isNone(bound)) return arm
   const assembled = rebindStateSchema(arm, bound.value.stateSchema, bound.value.carried)
-  const withPlace = Option.match(placementOf(arm), {
-    onNone: () => assembled,
-    onSome: place => placed(assembled, place),
-  })
-  const withMeta =
-    'phaseEdges' in arm
-      ? Object.assign(withPlace, {
-          phaseEdges: (arm as { readonly phaseEdges: unknown }).phaseEdges,
-        })
-      : withPlace
+  // What the arm holds beside its parts stays on it: its place, its phase edges, a carried reader.
+  const kept = notedAs(assembled, arm)
   // cast: re-assembled arm has the same input/emit/supplied types as `arm`
-  return preserveOrigin(arm, withMeta) as unknown as AnyTransition<State>
+  return preserveOrigin(arm, kept) as unknown as AnyTransition<State>
 }

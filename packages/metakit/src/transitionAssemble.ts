@@ -15,11 +15,11 @@ import { checkOf } from './checkOf.js'
 import { isPrefix } from './pathSegments.js'
 import { format } from './pathStore.js'
 import type { Checks, NoSupplied, Transition } from './transitionShape.js'
-import { frozen } from './schemaFreeze.js'
+import { ownSchema } from './schemaOwn.js'
 import { rebuilt } from './schemaRebuild.js'
 import {
   frozenOption,
-  keepsNone,
+  recordedNone,
   produced,
   type RecordedParts,
   snapshotStrings,
@@ -91,14 +91,21 @@ export const liveParts = <State, Input, Supplied, InputServices>(
   parts: LiveParts<State, Input, Supplied, InputServices>,
   admitted = false,
 ): RecordedParts<State, Input, Supplied, InputServices> => {
-  const stateSchema = frozenOption(parts.stateSchema)
-  const inputSchema = frozenOption(parts.inputSchema)
-  const suppliedSchema = frozenOption(parts.suppliedSchema)
+  // Each Schema the step reads is frozen as it is taken, so the checks it passed stay its checks.
+  const stateSchema = frozenOption(Option.map(parts.stateSchema, ownSchema))
+  const inputSchema = frozenOption(Option.map(parts.inputSchema, ownSchema))
+  const suppliedSchema = frozenOption(Option.map(parts.suppliedSchema, ownSchema))
   const carried = Array.from(parts.carried, ({ schema, at }) => ({
-    schema,
+    schema: ownSchema(schema),
     at: snapshotStrings(at),
   }))
-  const { when, emits, ensures } = parts
+  const { when, ensures } = parts
+  // By `Array.from`, as every list given here: `listOf` reads by index and so gives nothing of a generator.
+  const emits = Array.from(parts.emits, ({ tag, fields, when }) => ({
+    tag,
+    fields: Array.from(fields, ([name, node]) => [name, node] as const),
+    when,
+  }))
   const writes = Array.from(parts.writes, ({ target, value }) => ({
     target: snapshotStrings(target),
     value,
@@ -112,14 +119,6 @@ export const liveParts = <State, Input, Supplied, InputServices>(
   if (Option.isSome(targetProblem)) {
     throw new Error(`[metakit] Transition.assemble: ${targetProblem.value}`)
   }
-  // Each Schema the step reads is frozen as it is taken, so the checks it passed stay its checks.
-  for (const schema of [
-    ...Option.toArray(stateSchema),
-    ...Option.toArray(inputSchema),
-    ...Option.toArray(suppliedSchema),
-    ...carried.map(({ schema }) => schema),
-  ])
-    frozen(schema)
   declineUnwalkable('state', stateSchema)
   declineUnwalkable('input', inputSchema)
   declineUnwalkable('supplied values', suppliedSchema)
@@ -157,7 +156,7 @@ export const liveParts = <State, Input, Supplied, InputServices>(
               ),
             ),
       owners: owed.map(({ schema, at }) => ({ at, check: checkOf(schema) })),
-      recorded: keepsNone.recorded,
+      recorded: recordedNone,
     },
     writes: writes.map(({ target, value }) => {
       const compiled =

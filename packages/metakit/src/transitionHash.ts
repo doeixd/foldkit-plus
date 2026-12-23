@@ -13,6 +13,7 @@ import type * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import { format as formatPath } from './path.js'
 import { interfaceOfAst } from './schemaInterface.js'
+import { ownTransition } from './transitionMade.js'
 import type { EmitSpec, Keeps, TransitionWrite } from './transitionShape.js'
 import { wayOf, type Way } from './transitionWay.js'
 import type { Check, Rule } from './valueCheck.js'
@@ -392,7 +393,8 @@ export const transitionHashes = (
   transition: TransitionDefinition,
 ): Effect.Effect<DefinitionHashes<'transition'>, Unhashable | EncodeError> =>
   Effect.gen(function* () {
-    const executable = yield* transitionFingerprint(transition)
-    const contract = yield* transitionContract(transition, executable)
+    const own = ownTransition(transition)
+    const executable = yield* transitionFingerprint(own)
+    const contract = yield* transitionContract(own, executable)
     return { executable, contract: contract.hash }
   })

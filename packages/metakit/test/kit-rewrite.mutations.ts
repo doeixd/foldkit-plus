@@ -180,7 +180,7 @@ export default [
     edits: [
       {
         file: sqlPipeline,
-        find: 'const transition = Front.transition(alone, request.transition)',
+        find: 'const transition = DefinitionFront.transition(alone, request.transition)',
         replace: 'const transition = request.transition',
       },
     ],

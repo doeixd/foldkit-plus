@@ -16,9 +16,11 @@ import { judgeNode } from './ops/judge.js'
 import { checkReaderOptions, type CheckedReaderOptions } from './optionReads.js'
 import type { Transition, TransitionEnv } from './transition.js'
 import * as Verdict from './verdict.js'
+import { ownTransition } from './transitionMade.js'
+import type { Authentic } from './made.js'
 
 const canWith = <State, Input, Emit, Supplied>(
-  transition: Transition<State, Input, Emit, Supplied>,
+  transition: Authentic<Transition<State, Input, Emit, Supplied>>,
   partial: unknown,
   checked: CheckedReaderOptions,
   walk?: Copying,
@@ -55,7 +57,8 @@ export const can = <State, Input, Emit, Supplied>(
   transition: Transition<State, Input, Emit, Supplied>,
   partial: NoInfer<Expr.PartialEnv<TransitionEnv<State, Input, Supplied>>>,
   options?: Expr.ReaderOptions,
-): Verdict.Verdict<Refusal> => canWith(transition, partial, checkReaderOptions(options))
+): Verdict.Verdict<Refusal> =>
+  canWith(ownTransition(transition), partial, checkReaderOptions(options))
 
 type PartialDispatch<State, Arm> = {
   readonly state?: Expr.PartialEnv<State>
@@ -109,7 +112,9 @@ export const intent = <
     )
   }
   // cast: Arm is a structural subset of Transition (name, when, and the fields can reads), so the checker finds no overlap.
-  const transition = arm as unknown as Transition<StateOf<Arm>, unknown, unknown, unknown>
+  const transition = ownTransition(
+    arm as unknown as Transition<StateOf<Arm>, unknown, unknown, unknown>,
+  )
   const checked = checkReaderOptions(options)
   // Built on the first message, so an arm loaded from a bundle (no input Schema) still answers `can`.
   let Message: ReturnType<typeof inputMessageOf> | undefined
@@ -147,7 +152,9 @@ export const affordances = <State, Transitions extends Readonly<Record<string, u
   const partial = { state }
   const walk = reading()
   for (const tag of Object.keys(machine.transitions) as Array<ClientTag>) {
-    const transition = machine.transitions[tag] as Transition<State, unknown, unknown, unknown>
+    const transition = ownTransition(
+      machine.transitions[tag] as Transition<State, unknown, unknown, unknown>,
+    )
     if (!isClientArm(transition)) continue
     Verdict.match(canWith(transition, partial, checked, walk), {
       True: () => available.push(tag),

@@ -5,7 +5,9 @@
  * `src/effectValue.ts` is the one place that tells a value Effect made.
  */
 import { readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import {
   BigDecimal,
   Cause,
@@ -18,12 +20,14 @@ import {
   Redacted,
   Result,
   Schema,
+  SchemaAST,
 } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { mutatedText } from '../../../scripts/mutation-plugin.mjs'
 import { Eq, Expr, Path, Transition } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
 import {
+  claimsEffectAst,
   equalMethod,
   isEffectAst,
   isEffectCause,
@@ -37,6 +41,7 @@ import {
 import { encodeWireValue } from '../src/hostWire.js'
 import { toLogicalValue } from '../src/logicalDomain.js'
 import { heldAt } from '../src/heldRead.js'
+import { frozen } from '../src/schemaFreeze.js'
 import { sameStored } from '../src/storedSame.js'
 import { sanitizeForJson } from '../src/valueJson.js'
 
@@ -144,6 +149,32 @@ describe('the AST of a Schema', () => {
     Schema.Option(Schema.String),
     Schema.suspend(() => Schema.String),
   ].map(schema => schema.ast)
+
+  it('is claimed by one of this copy, of another copy and written by hand, and is one of Effect where Effect made it', async () => {
+    const entry = createRequire(import.meta.url).resolve('effect')
+    // The query makes Node load the module again: each class of an AST is another one, as a second install's is.
+    const second = (await import(
+      /* @vite-ignore */ `${pathToFileURL(join(dirname(entry), 'SchemaAST.js')).href}?second`
+    )) as typeof SchemaAST
+    const theirs = new second.Number()
+    const written = { ...Schema.Number.ast }
+    const taken = (ast: SchemaAST.AST) => () => frozen({ ast })
+    expect(theirs).not.toBeInstanceOf(SchemaAST.Number)
+    for (const [ast, claims, is] of [
+      [Schema.Number.ast, true, true],
+      [theirs, true, true],
+      // cast: a spread of a node has its parts and none of its methods
+      [written as SchemaAST.AST, true, false],
+      // cast: what claims nothing
+      [{ _tag: 'Number' } as unknown as SchemaAST.AST, false, false],
+    ] as const) {
+      expect(claimsEffectAst(ast)).toBe(claims)
+      expect(isEffectAst(ast)).toBe(is)
+    }
+    expect(taken(Schema.Number.ast)).not.toThrow()
+    expect(taken(theirs)).toThrow('another copy of effect')
+    expect(taken(written as SchemaAST.AST)).toThrow('another copy of effect')
+  })
 
   it('is known where Effect made it, frozen or not', () => {
     for (const ast of asts) {

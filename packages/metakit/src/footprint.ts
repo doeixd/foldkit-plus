@@ -19,6 +19,7 @@ import type { EnvOf, Path } from './path.js'
 import { EVERY, meets } from './pathSegments.js'
 import { Dynamic, Root, type Place, type Segment } from './place.js'
 import { readsList, readsTargetOf } from './transitionPatch.js'
+import { ownTransition } from './transitionMade.js'
 import type { Transition } from './transitionShape.js'
 import { Check } from './valueCheck.js'
 import { variantReads } from './variantWrite.js'
@@ -201,7 +202,10 @@ const checked = (slice: string, check: Check): ReadonlyArray<Found> => {
 const memo = new WeakMap<object, Footprint>() // state: footprints cached by immutable transition identity
 
 /** The dependencies and assignments of a transition, cached by definition, rooted at its environment. */
-export const of = (transition: AnyTransition): Footprint<'env'> => {
+export const of = <State, Input, Emit, Supplied, InputServices>(
+  definition: Transition<State, Input, Emit, Supplied, InputServices>,
+): Footprint<'env'> => {
+  const transition = ownTransition(definition)
   const known = memo.get(transition)
   if (known !== undefined) return known
   const found = collector()

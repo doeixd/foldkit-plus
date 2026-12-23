@@ -550,7 +550,7 @@ describe('a total over keyed rows under a write to one row', () => {
     expect(
       plan._tag === 'Update' &&
         plan.receipt.assumptions.some(
-          assumption => assumption._tag === 'Schema' && assumption.schema === State,
+          assumption => assumption._tag === 'Schema' && assumption.schema.ast === State.ast,
         ),
     ).toBe(true)
     // `next` moves it by the keeper it is handed, and does not evaluate it.

@@ -2,7 +2,7 @@
  * `foldkit-agent/metakit`: a metakit Machine's transitions as capabilities,
  * their schema, availability and refusals all read from the transition.
  */
-import { Effect, Option, Schema } from 'effect'
+import { Effect, Option, Result, Schema } from 'effect'
 import { defineMessageUnion } from 'foldkit/message'
 import { Expr, Num, Transition } from '@doeixd/metakit'
 import { Money } from '@doeixd/metakit/domain'
@@ -141,6 +141,14 @@ describe('the parameter schema', () => {
       required: [],
       additionalProperties: false,
     })
+  })
+
+  it('and refuses a call of it that brings a field', async () => {
+    const app = bank(open)
+    expect(Result.isFailure(await app.call('freeze', { extra: 1 }))).toBe(true)
+    expect(Result.isFailure(await app.call('freeze', []))).toBe(true)
+    expect(app.dispatched).toEqual([])
+    expect(Result.isSuccess(await app.call('freeze', {}))).toBe(true)
   })
 })
 

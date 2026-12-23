@@ -247,6 +247,13 @@ export default [
         find: 'Option.toArray(Option.map(stateSchema, schema => ({ schema, at: [] }))),',
         replace: 'Option.toArray(Option.map(parts.stateSchema, schema => ({ schema, at: [] }))),',
       },
+      // `Transition.assemble` hands on a snapshot of its own, so the reading again shows only without it.
+      {
+        file: reassemble,
+        find: '      stateSchema,\n      inputSchema,\n',
+        replace:
+          '      get stateSchema() {\n        return parts.stateSchema\n      },\n      inputSchema,\n',
+      },
     ],
     tests,
   },
@@ -255,8 +262,8 @@ export default [
     edits: [
       {
         file: reassemble,
-        find: '  const recorded = authenticRecorded(keeps)',
-        replace: '  const recorded = authenticRecorded(undefined)',
+        find: '  const carried = authenticRecorded(keeps)',
+        replace: '  const carried = authenticRecorded(undefined)',
       },
     ],
     tests,
@@ -266,7 +273,7 @@ export default [
     edits: [
       {
         file: recorded,
-        find: "  if (!isSealed(admission, 'recorded')) {",
+        find: "  if (!isAuthentic('admission', admission)) {",
         replace: '  if (false) {',
       },
     ],
@@ -300,7 +307,7 @@ export default [
     edits: [
       {
         file: preserve,
-        find: '  const moved = recordedUnder(source.keeps.recorded, path)',
+        find: '  const moved = sealRecorded(recordedUnder(source.keeps.recorded, path))',
         replace: '  const moved = source.keeps.recorded',
       },
     ],

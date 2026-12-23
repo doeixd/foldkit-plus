@@ -2,6 +2,7 @@ import { Result } from 'effect'
 import type { Expr } from '../path.js'
 import type { Transition } from '../transitionShape.js'
 import * as Front from '../passes/front.js'
+import * as DefinitionFront from '../passes/frontDefinition.js'
 import { over } from '../passes/frontOver.js'
 import * as Pipeline from '../passes/pipeline.js'
 
@@ -10,7 +11,11 @@ type AnyTransition = Transition<any, any, any, any, any>
 
 const pipelinesFor = (front: Front.Front) => ({
   invariant: over(front, Front.expr<any, any>, (goal: Expr<any, any>) => [goal.node]),
-  transition: over(front, Front.transition<AnyTransition>, Front.transitionTerms),
+  transition: over(
+    front,
+    DefinitionFront.transition<AnyTransition>,
+    DefinitionFront.transitionTerms,
+  ),
 })
 
 const built = new WeakMap<Front.Front, ReturnType<typeof pipelinesFor>>() // state: each front's pipelines, built on its first use

@@ -19,6 +19,7 @@ import * as Domain from '@doeixd/metakit/domain'
 import * as Policy from '@doeixd/metakit/policy'
 import { checkTransitionGaps, resultFit, ResultFit } from '../src/abstract/stepCheck.js'
 import { makeOp } from '../src/ops/rec.js'
+import { ownTransition } from '../src/transitionMade.js'
 
 const Principal = Schema.Struct({ role: Schema.Literals(['user', 'admin']) })
 
@@ -468,7 +469,7 @@ describe('Shared fits.ts non-number type-mismatch gap when !acceptsNull && !hasV
       // @ts-expect-error deliberate NullOr(Int) -> Boolean write
       apply: ({ state, input }) => [Transition.set(state.ok, input.x)],
     })
-    const { gaps } = checkTransitionGaps(State, t)
+    const { gaps } = checkTransitionGaps(State, ownTransition(t))
     expect(gaps.length).toBeGreaterThan(0)
   })
 

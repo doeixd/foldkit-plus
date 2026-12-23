@@ -29,9 +29,9 @@ export default [
     edits: [
       {
         file: '../src/writeHoldsOf.ts',
-        find: '  const known = new Set(member.propertySignatures.map(property => property.name))',
+        find: '  const known = declaredKeys(member.propertySignatures.map(property => property.name))',
         replace:
-          "  const known = new Set(member.propertySignatures.flatMap(property => typeof property.name === 'string' ? [property.name] : []))",
+          "  const known = declaredKeys(member.propertySignatures.flatMap(property => typeof property.name === 'string' ? [property.name] : []))",
       },
     ],
     tests,

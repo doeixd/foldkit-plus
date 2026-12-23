@@ -16,10 +16,9 @@ export default [
     name: 'arms are not frozen',
     edits: [
       {
-        file: '../src/machineTypes.ts',
-        find: '    : Object.freeze(\n        Object.assign(Object.create(Object.getPrototypeOf(transition)) as T, transition, { name }),',
-        replace:
-          '    : Object(\n        Object.assign(Object.create(Object.getPrototypeOf(transition)) as T, transition, { name }),',
+        file: '../src/made.ts',
+        find: '  freeze(target)\n',
+        replace: "  if (kind !== 'transition') freeze(target)\n",
       },
     ],
     tests,

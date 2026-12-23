@@ -11,16 +11,16 @@ import { proofKey } from './proofKey.js'
 import { schemaFingerprint } from './schemaInterface.js'
 import type { PairName } from './temporalObligations.js'
 import { transitionHashes, type TransitionDefinition } from './transitionHash.js'
+import { owedBeyond } from './transitionOwed.js'
 import type { Transition } from './transitionShape.js'
+import { ownTransition } from './transitionMade.js'
 
 const reader = { id: '@doeixd/metakit/pairs', version: `${PACKAGE_VERSION}+pairs@7` }
 
 type AnyTransition = Transition<unknown, unknown, unknown, unknown> & TransitionDefinition
 
 const hasRecordedAdmission = (arm: AnyTransition): boolean =>
-  Option.isSome(arm.keeps.recorded.state) ||
-  Option.isSome(arm.keeps.recorded.input) ||
-  Option.isSome(arm.keeps.recorded.supplied)
+  Option.isSome(owedBeyond(ownTransition(arm), ['state', 'input', 'supplied']))
 
 /** The reader options `Pairs.pairs` was given, and the walks `Pairs.settle` ran. */
 export interface PairKeyOptions extends ReaderOptions {

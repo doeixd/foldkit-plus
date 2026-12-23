@@ -143,7 +143,7 @@ it('refuses to resume where the node a check reads across is not granted whole',
   expect(Result.isFailure(denied) && denied.failure.path).toEqual(['box'])
 })
 
-it('a loaded transition, whose recorded check has no Schema to cut, resumes where its state is granted whole', async () => {
+it('a loaded transition resumes on the whole state where it owes a recorded check no Schema can cut, and on what it reads beside its own Schema', async () => {
   const Priced = Schema.Struct({ price: Schema.Int, secret: Schema.String })
   const Set = Transition.make({
     state: Priced,
@@ -154,15 +154,19 @@ it('a loaded transition, whose recorded check has no Schema to cut, resumes wher
     Artifact.encodeLoadable(Set, { profile: Language.safeIntK3 }),
   )
   const loaded = Result.getOrThrow(Interpreter.load(structuredClone(written), []))
-  const priced = Machine.make({ state: Priced, transitions: { Loaded: loaded } })
-  const rules = Policy.make({
-    row: Priced,
-    principal: Schema.Struct({}),
-    rules: () => ({ public: Expr.lit(true) }),
-  })
-  const at = Path.from(Priced)
-  const planned = (grants: ReadonlyArray<Path.Path<typeof Priced.Type, unknown>>) =>
-    resume(
+  // Beside a Schema that takes more, the loaded check is owed beyond it.
+  const Wider = Schema.Struct({ price: Schema.Number, secret: Schema.String })
+  const wider = Machine.make({ state: Wider, transitions: { Loaded: loaded } })
+  const own = Machine.make({ state: Priced, transitions: { Loaded: loaded } })
+  const planned = (priced: typeof own, granted: 'price' | 'whole') => {
+    const at = Path.from(priced.stateSchema)
+    const grants = [granted === 'price' ? at.price : at]
+    const rules = Policy.make({
+      row: priced.stateSchema,
+      principal: Schema.Struct({}),
+      rules: () => ({ public: Expr.lit(true) }),
+    })
+    return resume(
       priced,
       { price: 3, secret: 'hidden' },
       {
@@ -173,13 +177,65 @@ it('a loaded transition, whose recorded check has no Schema to cut, resumes wher
         grants: grants.map(path => ({ path, rule: rules.rules.public })),
       },
     )
-  const denied = planned([at.price])
+  }
+  const denied = planned(wider, 'price')
   expect(Result.isFailure(denied) && denied.failure.path).toEqual([])
-  const plan = Result.getOrThrow(planned([at]))
+  const plan = Result.getOrThrow(planned(wider, 'whole'))
   expect(plan.state).toEqual({ price: 3, secret: 'hidden' })
-  const taken = step(holding(priced.transitions.Loaded, plan), plan.state, { price: 5 })
+  const taken = step(holding(wider.transitions.Loaded, plan), plan.state, { price: 5 })
   expect(Result.isSuccess(taken) && taken.success.state).toEqual({ price: 5, secret: 'hidden' })
+  // Beside its own Schema it owes nothing the Schema does not say, so the Schema is cut as for any transition.
+  const cut = Result.getOrThrow(planned(own, 'price'))
+  expect(cut.state).toEqual({ price: 3 })
+  const onCut = step(holding(own.transitions.Loaded, cut), cut.state, { price: 5 })
+  expect(Result.isSuccess(onCut) && onCut.success.state).toEqual({ price: 5 })
+  expect(
+    Result.isFailure(step(holding(own.transitions.Loaded, cut), cut.state, { price: 0.5 })),
+  ).toBe(true)
 })
+
+it.each([
+  ['the loaded check asks more', Schema.String.check(Schema.isMinLength(3)), Schema.String],
+  ['the page asks more', Schema.String, Schema.String.check(Schema.isMinLength(3))],
+] as const)(
+  'a loaded transition whose check differs from the page only in a field held back demands that field: %s',
+  async (_, loadedSecret, pageSecret) => {
+    const Set = Transition.make({
+      state: Schema.Struct({ price: Schema.Int, secret: loadedSecret }),
+      input: Schema.Struct({ price: Schema.Int }),
+      apply: ({ state, input }) => [Transition.set(state.price, input.price)],
+    })
+    const written = await Effect.runPromise(
+      Artifact.encodeLoadable(Set, { profile: Language.safeIntK3 }),
+    )
+    const Page = Schema.Struct({ price: Schema.Int, secret: pageSecret })
+    const page = Machine.make({
+      state: Page,
+      transitions: { Loaded: Result.getOrThrow(Interpreter.load(structuredClone(written), [])) },
+    })
+    const rules = Policy.make({
+      row: Page,
+      principal: Schema.Struct({}),
+      rules: () => ({ public: Expr.lit(true) }),
+    })
+    const at = Path.from(Page)
+    const planned = (path: Path.Path<typeof Page.Type, unknown>) =>
+      resume(
+        page,
+        { price: 3, secret: 'hidden' },
+        {
+          policy: rules,
+          principal: {},
+          bindings: {},
+          messages: [page.transitions.Loaded],
+          grants: [{ path, rule: rules.rules.public }],
+        },
+      )
+    const denied = planned(at.price)
+    expect(Result.isFailure(denied) && denied.failure.path).toEqual([])
+    expect(Result.getOrThrow(planned(at)).state).toEqual({ price: 3, secret: 'hidden' })
+  },
+)
 
 it('refuses to bind a transition a caller copied', () => {
   const plan = Result.getOrThrow(resume(machine, start, options([Reprice], [fields.price])))

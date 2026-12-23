@@ -150,6 +150,8 @@ export interface Typed<S, I> {
   readonly input: Schema.Codec<I>
   readonly isState: (value: unknown) => value is S
   readonly isInput: (value: unknown) => value is I
+  /** The Schemas a loaded definition owes beside these, which the step asks as well. */
+  readonly owed?: { readonly state: Schema.Codec<S>; readonly input: Schema.Codec<I> }
 }
 
 /** What a reader is asked of a step, given the step with its own types. */

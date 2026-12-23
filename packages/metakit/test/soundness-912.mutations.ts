@@ -23,7 +23,7 @@ export default [
   edit(
     '#912 check: return False without replaying when breakingBranches is non-empty',
     '../src/abstract/check.ts',
-    '    return replayCandidate(verdict, () => {\n      for (const branch of breakingBranches) {\n        const found = transitionCounterexample(branch, stateSchema, transition)\n        if (Option.isSome(found)) return found\n      }\n      return Option.none()\n    })',
+    '    return replayCandidate(verdict, () => {\n      for (const branch of breakingBranches) {\n        const found = transitionCounterexample(branch, stateSchema, own)\n        if (Option.isSome(found)) return found\n      }\n      return Option.none()\n    })',
     '    return Verdict.False(Option.none())',
   ),
   edit(

@@ -20,6 +20,7 @@ import * as Expr from './expr.js'
 import type { Language } from './language.js'
 import { readiness } from './languageReadiness.js'
 import type { Top as OperationTop, OperationImplementations } from './operation.js'
+import { sameAnswer } from './ops/sameAnswer.js'
 import type { ForeignLowerings, SqlDialect } from './operationSql.js'
 import type { Expr as ExprType } from './path.js'
 
@@ -128,8 +129,7 @@ export const testLanguage = <F extends FamilyMap>(options: {
         const actual = Expr.evalResult(decoded, sample, { foreign })
         const same =
           Result.isSuccess(expected) && Result.isSuccess(actual)
-            ? Object.is(expected.success, actual.success) ||
-              JSON.stringify(expected.success) === JSON.stringify(actual.success)
+            ? sameAnswer(expected.success, actual.success)
             : Result.isFailure(expected) && Result.isFailure(actual)
               ? expected.failure.reason === actual.failure.reason &&
                 expected.failure.at === actual.failure.at

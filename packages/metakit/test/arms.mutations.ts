@@ -24,9 +24,9 @@ export default [
   ),
   edit(
     'Machine.make writes the name onto the transition it was given',
-    '../src/machineTypes.ts',
-    'Object.assign(Object.create(Object.getPrototypeOf(transition)) as T, transition, { name })',
-    'Object.assign(transition, { name })',
+    '../src/copiedWith.ts',
+    'const copy: object = create(protoOf(original))',
+    'const copy: object = original',
     arms,
   ),
   edit(

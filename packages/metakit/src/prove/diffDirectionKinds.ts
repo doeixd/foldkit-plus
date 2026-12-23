@@ -10,10 +10,12 @@ import { andOp } from '../ops/bool.js'
 import { isTypedRelation } from '../relationHash.js'
 import { areSame, bothSame } from '../schemaSame.js'
 import type { DeclarationId, DefinitionEntry, DefinitionKind } from '../toolingDefinitions.js'
+import { owedBeyond, owedReason } from '../transitionOwed.js'
 import * as Verdict from '../verdict.js'
 import type { EntryDirection } from './diffDirection.js'
 import { ChangeDirection } from './direction.js'
 import type { SolverUnavailableError } from './solve.js'
+import { ownTransition } from '../transitionMade.js'
 
 export interface DirectionBudget {
   readonly schemas: ReadonlyMap<DeclarationId, Schema.Top> | undefined
@@ -101,6 +103,10 @@ export const diffTransition = (
   budget: DirectionBudget,
 ): Effect.Effect<EntryDirection, SolverUnavailableError> =>
   Effect.gen(function* () {
+    for (const side of [before, after]) {
+      const owed = owedBeyond(ownTransition(side), ['state', 'input', 'supplied'])
+      if (Option.isSome(owed)) return unsupportedEntry(id, 'transition', owedReason(owed.value))
+    }
     let stateSchema: Schema.Top | undefined
     if (Option.isSome(before.stateSchema) && Option.isSome(after.stateSchema)) {
       if (!areSame(before.stateSchema.value.ast, after.stateSchema.value.ast)) {

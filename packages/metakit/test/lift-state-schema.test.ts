@@ -68,7 +68,7 @@ const states: ReadonlyArray<Outer> = [
 
 describe('a lifted transition carries the Schema its path is read from', () => {
   it.each(lifts)('$name', ({ lifted }) => {
-    expect(Option.getOrUndefined(lifted.stateSchema)).toBe(Outer)
+    expect(Option.getOrUndefined(lifted.stateSchema)?.ast).toBe(Outer.ast)
   })
 
   it('a path composed onto one from Path.from keeps the outer Schema', () => {
@@ -76,7 +76,7 @@ describe('a lifted transition carries the Schema its path is read from', () => {
     const Deep = Schema.Struct({ inner: Inner })
     const composed = Path.compose(Path.from(Deep).inner, Path.from(Inner).child)
     const lifted = Transition.lift(composed, bump)
-    expect(Option.getOrUndefined(lifted.stateSchema)).toBe(Deep)
+    expect(Option.getOrUndefined(lifted.stateSchema)?.ast).toBe(Deep.ast)
     const update = Result.getOrThrow(Sql.toUpdate('deep', lifted, { by: 5 }))
     expect(update.text).toContain('"inner_child_n" IS NULL')
   })

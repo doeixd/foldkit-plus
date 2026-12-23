@@ -35,8 +35,11 @@ import { pairName, type PairName } from './temporalObligations.js'
 import { heldOver } from './temporalWalk.js'
 import type * as Transition from './transition.js'
 import { commuteConditions, commutes as rawCommutes } from './transitionCommutes.js'
+import { owedBeyond } from './transitionOwed.js'
 import { wayOf } from './transitionWay.js'
 import * as Verdict from './verdict.js'
+import { ownTransition } from './transitionMade.js'
+import type { Authentic } from './made.js'
 
 export { idempotent } from './transitionCommutes.js'
 
@@ -45,8 +48,9 @@ type AnyTransition = Transition.Transition<unknown, unknown, unknown, unknown>
 const recordedStateReason =
   'a transition carries recorded state admission that static pair analysis cannot read'
 
-const hasOpaqueStateAdmission = (transition: AnyTransition): boolean =>
-  Option.isSome(transition.keeps.recorded.state) ||
+/** The state's alone is asked: why is in `transitionOwed.ts`. */
+const hasOpaqueStateAdmission = (transition: Authentic<AnyTransition>): boolean =>
+  Option.isSome(owedBeyond(transition, ['state'])) ||
   (Option.isNone(transition.stateSchema) && transition.carried.length === 0)
 
 /**
@@ -61,7 +65,10 @@ export const commutes = <State, InputA, EmitA, SuppliedA, InputB, EmitB, Supplie
   options?: ReaderOptions,
 ): Verdict.Verdict<never> => {
   // cast: erased read of transition admission records before delegating to the static analyzer
-  const [x, y] = [a as unknown as AnyTransition, b as unknown as AnyTransition]
+  const [x, y] = [
+    ownTransition(a as unknown as AnyTransition),
+    ownTransition(b as unknown as AnyTransition),
+  ]
   if (hasOpaqueStateAdmission(x) || hasOpaqueStateAdmission(y)) {
     return Verdict.Unknown(
       recordedStateReason,

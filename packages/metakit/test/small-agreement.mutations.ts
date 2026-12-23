@@ -11,7 +11,7 @@ export default [
     name: "the loaded step's hold ignores the write's absence (row 290)",
     edits: [
       {
-        file: '../src/interpreterLoad.ts',
+        file: '../src/loadedStages.ts',
         find: 'hold: (value, before) => (value === null ? heldAbsence(forms, write, before) : value)',
         replace: 'hold: value => value',
       },
@@ -22,7 +22,7 @@ export default [
     name: "the loaded step's State stage takes the start as given (row 290)",
     edits: [
       {
-        file: '../src/interpreterLoad.ts',
+        file: '../src/loadedStages.ts',
         find: 'return copied.ok ? Result.succeed(copied.state) : Result.fail(refusedOf(copied.why))',
         replace: 'return Result.succeed(given)',
       },

@@ -548,7 +548,9 @@ describe('H1 & H2: observedPlanOf preserves every HoldPlan field (onlyIfOption, 
           }
           if (Option.isSome(rest) && projects(rest.value)) {
             checkPlanCorrespondence(rest.value, obs.rest, `${at}.*`)
-            expect([...(obs.known ?? [])].sort(), `${at}: Fields.known`).toEqual([...known].sort())
+            expect([...(obs.known ?? [])].sort(), `${at}: Fields.known`).toEqual(
+              [...known.names].sort(),
+            )
           } else {
             expect(obs.rest, `${at}: Fields.rest absent`).toBeUndefined()
           }

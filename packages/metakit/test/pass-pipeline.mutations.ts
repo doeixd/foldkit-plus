@@ -33,9 +33,9 @@ export default [
     edits: [
       {
         file: '../src/compileJsPipeline.ts',
-        find: '  machine: over(front, Front.machine<AnyMachine>, Front.machineTerms).pipe(\n',
+        find: '  machine: over(front, DefinitionFront.machine<AnyMachine>, DefinitionFront.machineTerms).pipe(\n',
         replace:
-          '  machine: over(front, Front.machine<AnyMachine>, Front.machineTerms).pipe(\n    Pipeline.andThen(over(front, Front.machine<AnyMachine>, Front.machineTerms).passes[0]!),\n',
+          '  machine: over(front, DefinitionFront.machine<AnyMachine>, DefinitionFront.machineTerms).pipe(\n    Pipeline.andThen(over(front, DefinitionFront.machine<AnyMachine>, DefinitionFront.machineTerms).passes[0]!),\n',
       },
     ],
     tests,

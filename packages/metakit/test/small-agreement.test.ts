@@ -62,6 +62,7 @@ import * as Sql from '@doeixd/metakit/sql'
 import { covers } from '../src/abstract/domain.js'
 import { sameAnswer } from '../src/ops/sameAnswer.js'
 import { show } from './support/holdLaw.js'
+import { loadedBesideOwn, loadedBesideWider } from './support/loadedSteps.js'
 import {
   answered,
   attempt,
@@ -225,8 +226,11 @@ const heldAnswer = (answer: Answer): Answer =>
 const ask = async (result: Tally, small: SmallStep): Promise<void> =>
   small.use(async (transition, typed) => {
     result.steps++
-    const isAdmitted = Schema.is(typed.state)
-    const isInputAdmitted = Schema.is(typed.input)
+    const { owed } = typed
+    const isAdmitted = (value: unknown): boolean =>
+      Schema.is(typed.state)(value) && (owed === undefined || Schema.is(owed.state)(value))
+    const isInputAdmitted = (value: unknown): boolean =>
+      Schema.is(typed.input)(value) && (owed === undefined || Schema.is(owed.input)(value))
     const inDomain = covers(typed.state)
     const inputInDomain = covers(typed.input)
     const starts = smallValues(typed.state, scope.valueSize).filter(typed.isState)
@@ -505,6 +509,27 @@ describe('every reader of a step agrees with the reference on every small input'
       'a rule read at a key two declarations take, as steps',
       parsedReadSteps(),
       ['Abstract.checkTransition', 'Prove.transition', 'reference laws'],
+      [],
+    )
+  }, 600_000)
+
+  it(`a loaded definition beside its own Schemas, within scope ${scope.name}`, async () => {
+    const steps = [...smallSteps(scope.schemaSize - 1), ...refusalSteps(), ...portableSteps()]
+    await sweep(
+      'a loaded definition beside its own Schemas',
+      await loadedBesideOwn(steps),
+      readers,
+      [],
+    )
+  }, 600_000)
+
+  // What the definition owes beyond the live Schemas is read by the step and the compiled step
+  // alone: every other reader declines by name.
+  it(`a loaded definition beside a wider Schema, within scope ${scope.name}`, async () => {
+    await sweep(
+      'a loaded definition beside a wider Schema',
+      await loadedBesideWider(),
+      ['Compile.transition', 'reference laws'],
       [],
     )
   }, 600_000)

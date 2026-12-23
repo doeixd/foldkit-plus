@@ -22,7 +22,7 @@ export default [
   ),
   edit(
     'H1: sameCheck treats all recorded checks as identical',
-    '../src/mutantEquivalenceGoals.ts',
+    '../src/sameDuties.ts',
     'const sameCheck = (a: Check, b: Check): boolean => {\n  if (a === b) return true',
     'const sameCheck = (a: Check, b: Check): boolean => {\n  return true\n  if (a === b) return true',
   ),

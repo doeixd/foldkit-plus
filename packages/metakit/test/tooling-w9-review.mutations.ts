@@ -116,13 +116,12 @@ export default [
     tests,
   },
   {
-    name: 'M4: Machine fallback arm marks writes May rather than Exact',
+    name: 'M4: a machine is indexed with an arm MetaKit did not build',
     edits: [
       {
-        file: '../src/toolingRelationsWalk.ts',
-        find: 'const wMust = fp !== undefined ? fp.writes.must.map(segmentsOf) : []',
-        replace:
-          "const wMust = fp !== undefined ? fp.writes.must.map(segmentsOf) : arm.writes.map(w => ['state', ...w.target])",
+        file: '../src/toolingDefinitions.ts',
+        find: 'machine: withOwnArms(ref.def),',
+        replace: 'machine: ref.def,',
       },
     ],
     tests,

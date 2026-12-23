@@ -3,15 +3,15 @@
  * change to one that exists goes through here, so its obligations (the
  * checks of its input, supplied values and state, and what each write must
  * find) are carried by construction. Each transform checks its source's
- * obligations are ones a trusted producer sealed (`authentic`,
+ * obligations are ones a trusted producer sealed (`ownTransition`,
  * `authenticRecorded`) before it reads or runs one, so none can turn a
  * carrier a caller wrote into a sealed one.
  */
 import { Option, type Schema } from 'effect'
 import type { Expr as ExprType } from './path.js'
+import type { Authentic } from './made.js'
+import { ownTransition } from './transitionMade.js'
 import {
-  authentic,
-  type Authentic,
   authenticValue,
   produced,
   type RecordedAdmission,
@@ -21,6 +21,7 @@ import {
   sealWrite,
   type TransitionParts,
 } from './transitionRecorded.js'
+import { ownSchema } from './schemaOwn.js'
 import { assemble } from './transitionReassemble.js'
 import type {
   EmitSpec,
@@ -34,10 +35,14 @@ import type {
   WrittenStage,
 } from './transitionShape.js'
 
-/** `source` with the parts `changes` names replaced and every other kept. */
-const changed = <State, Input, Emit, Supplied, InputServices>(
+/**
+ * `source` with the parts `changes` names replaced and every other kept, its
+ * admission always. Only `ownTransition` gives a source, so a transform that does
+ * not ask it does not compile.
+ */
+export const remade = <State, Input, Emit, Supplied, InputServices>(
   source: Authentic<Transition<State, Input, Emit, Supplied, InputServices>>,
-  changes: Partial<RecordedParts<State, Input, Supplied, InputServices>>,
+  changes: Partial<Omit<RecordedParts<State, Input, Supplied, InputServices>, 'accepts'>>,
 ): Transition<State, Input, Emit, Supplied, InputServices> =>
   produced<State, Input, Emit, Supplied, InputServices>({
     stateSchema: changes.stateSchema ?? source.stateSchema,
@@ -47,8 +52,8 @@ const changed = <State, Input, Emit, Supplied, InputServices>(
     accepts: source.accepts,
     keeps: changes.keeps ?? source.keeps,
     when: changes.when ?? source.when,
-    writes: source.writes,
-    emits: source.emits,
+    writes: changes.writes ?? source.writes,
+    emits: changes.emits ?? source.emits,
     ensures: changes.ensures ?? source.ensures,
   })
 
@@ -65,7 +70,7 @@ export const withGuard = <State, Input, Emit, Supplied, InputServices>(
   transition: Transition<State, Input, Emit, Supplied, InputServices>,
   when: ExprType<TransitionEnv<State, Input, Supplied>, boolean | null>,
 ): Transition<State, Input, Emit, Supplied, InputServices> =>
-  changed(authentic(transition), { when })
+  remade(ownTransition(transition), { when })
 
 /** `transition` as a proof reads it: another postcondition and, where given, a narrower guard over a contract's own Schemas. */
 export const withProofView = <State, Input, Emit, Supplied, InputServices>(
@@ -77,14 +82,19 @@ export const withProofView = <State, Input, Emit, Supplied, InputServices>(
         'inputSchema' | 'suppliedSchema' | 'when'
       >
     >,
-): Transition<State, Input, Emit, Supplied, InputServices> => changed(authentic(transition), view)
+): Transition<State, Input, Emit, Supplied, InputServices> =>
+  remade(ownTransition(transition), {
+    ...view,
+    ...(view.inputSchema && { inputSchema: Option.map(view.inputSchema, ownSchema) }),
+    ...(view.suppliedSchema && { suppliedSchema: Option.map(view.suppliedSchema, ownSchema) }),
+  })
 
 /** `transition` whose step keeps no Schema of its state after the writes, for a witness of the state its `Written` stage refused. */
 export const withoutStateChecks = <State, Input, Emit, Supplied, InputServices>(
   transition: Transition<State, Input, Emit, Supplied, InputServices>,
 ): Transition<State, Input, Emit, Supplied, InputServices> => {
-  const source = authentic(transition)
-  return changed(source, {
+  const source = ownTransition(transition)
+  return remade(source, {
     stateSchema: Option.none(),
     carried: [],
     keeps: keepsWith(source.keeps, Option.none()),
@@ -96,7 +106,7 @@ export const watchingWritten = <State, Input, Emit, Supplied, InputServices>(
   transition: Transition<State, Input, Emit, Supplied, InputServices>,
   seen: (candidate: unknown, answer: ReturnType<WrittenStage['check']>) => void,
 ): Transition<State, Input, Emit, Supplied, InputServices> => {
-  const source = authentic(transition)
+  const source = ownTransition(transition)
   const written = Option.map(source.keeps.written, stage => ({
     copy: stage.copy,
     under: stage.under,
@@ -106,7 +116,7 @@ export const watchingWritten = <State, Input, Emit, Supplied, InputServices>(
       return answer
     },
   }))
-  return changed(source, { keeps: keepsWith(source.keeps, written) })
+  return remade(source, { keeps: keepsWith(source.keeps, written) })
 }
 
 /** Reassemble `transition` with a new root `stateSchema` and `carried` owners, keeping its recorded admission. */
@@ -115,7 +125,7 @@ export const rebindStateSchema = <State, Input, Emit, Supplied, InputServices>(
   stateSchema: Option.Option<Schema.Codec<State, unknown, unknown, unknown>>,
   carried: ReadonlyArray<Owner>,
 ): Transition<State, Input, Emit, Supplied, InputServices> => {
-  const source = authentic(transition)
+  const source = ownTransition(transition)
   return assemble<State, Input, Emit, Supplied, InputServices>({
     stateSchema,
     inputSchema: source.inputSchema,
@@ -158,7 +168,7 @@ export const liftTransitionParts = <Outer, Inner, Input, Emit, Supplied, InputSe
   shiftedWrites: ReadonlyArray<TransitionWrite<Outer, Input, unknown, Supplied>>,
 ): Transition<Outer, Input, Emit, Supplied, InputServices> => {
   const { stateSchema, inputSchema, suppliedSchema, carried, when, emits, ensures } = parts
-  const moved = recordedUnder(source.keeps.recorded, path)
+  const moved = sealRecorded(recordedUnder(source.keeps.recorded, path))
   if (Option.isSome(stateSchema)) {
     return assemble<Outer, Input, Emit, Supplied, InputServices>({
       stateSchema,
@@ -168,8 +178,8 @@ export const liftTransitionParts = <Outer, Inner, Input, Emit, Supplied, InputSe
       when,
       emits,
       ensures,
-      writes: shiftedWrites.map(sealWrite),
-      keeps: { recorded: sealRecorded(moved) },
+      writes: shiftedWrites.map(write => sealWrite(write, moved)),
+      keeps: { recorded: moved },
     })
   }
   return produced<Outer, Input, Emit, Supplied, InputServices>({

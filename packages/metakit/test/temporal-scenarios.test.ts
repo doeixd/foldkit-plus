@@ -405,12 +405,12 @@ describe('Phase 2: Temporal.narrow and 3-tier input drawing', () => {
       /at least one of input or supplied/,
     )
 
-    // Narrowing supplied on an arm with no suppliedSchema throws.
+    // Narrowing supplied on an arm that declares none throws.
     expect(() =>
       Temporal.narrow(CounterMachine.transitions.Inc, {
         supplied: Schema.Struct({}) as never,
       }),
-    ).toThrow(/no suppliedSchema/)
+    ).toThrow(/no supplied values/)
 
     // Passing both from and assumptions.start throws.
     expect(() =>

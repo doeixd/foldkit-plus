@@ -176,18 +176,6 @@ export interface Declared<Root, Message, Tag extends string, Resources = never, 
   readonly waitingFor: (tag: string) => ReadonlyArray<Message>
 }
 
-/** Whether a transition's `supplied` Schemas name at least one value. */
-const declaresSupplied = (transition: unknown): boolean =>
-  Predicate.hasProperty(transition, 'suppliedSchema') &&
-  Option.isOption(transition.suppliedSchema) &&
-  Option.match(transition.suppliedSchema, {
-    onNone: () => false,
-    onSome: schema =>
-      Predicate.hasProperty(schema, 'fields') &&
-      Predicate.isObject(schema.fields) &&
-      Object.keys(schema.fields).length > 0,
-  })
-
 /**
  * Derives a Foldkit `update`, exhaustive emitted-record Command dispatch,
  * and `Writes` path-skipping from one `metakit` Machine.
@@ -320,8 +308,10 @@ export const of = <
   const supplyTable: object = config?.supply ?? Object.create(null)
   const record = config?.record
   // Without its values a step is refused, and the Message would do nothing.
-  for (const [tag, transition] of Object.entries(machine.transitions)) {
-    if (declaresSupplied(transition) && !Object.hasOwn(supplyTable, tag)) {
+  for (const [tag, arm] of Object.entries(machine.transitions)) {
+    // cast: a machine's arm is a transition, which declaresSupplied asks before it reads one
+    const transition = arm as Transition.Transition<Root, unknown, unknown, unknown>
+    if (Transition.declaresSupplied(transition) && !Object.hasOwn(supplyTable, tag)) {
       throw new Error(
         `Declared.of: the transition "${tag}" takes supplied values, and supply has no entry for it`,
       )
@@ -469,7 +459,7 @@ export const of = <
         `Declared.of: registerArm("${tag}") cannot overwrite a statically declared transition`,
       )
     }
-    if (declaresSupplied(transition) && armSupply === undefined) {
+    if (Transition.declaresSupplied(transition) && armSupply === undefined) {
       throw new Error(
         `Declared.of: registerArm("${tag}") takes supplied values, and no supply function was given`,
       )

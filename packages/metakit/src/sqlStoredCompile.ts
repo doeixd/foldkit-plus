@@ -50,6 +50,7 @@ import { snapshotRelations } from './sqlRender.js'
 import type { RelationTables, SqlFragment } from './sqlText.js'
 import type { Refused, Transition } from './transition.js'
 import { transitionHashes } from './transitionHash.js'
+import { ownTransition } from './transitionMade.js'
 
 type SqlTargetLike = Target.Target<
   string,
@@ -369,7 +370,7 @@ export const storedWith = (compiler: SqlCompiler) => {
       D extends SqlDialect = 'postgres',
     >(
       table: string,
-      transition: Transition<State, Input, Emit, Supplied, InputServices>,
+      given: Transition<State, Input, Emit, Supplied, InputServices>,
       input: NoInfer<Input>,
       ...[options]: SuppliedOptionsArgs<
         Supplied,
@@ -389,6 +390,7 @@ export const storedWith = (compiler: SqlCompiler) => {
       EvidenceStore
     > =>
       Effect.gen(function* () {
+        const transition = ownTransition(given)
         const dialect = dialectOf(options?.dialect)
         const front = options?.front ?? Front.standard
         const foreign = options?.foreign

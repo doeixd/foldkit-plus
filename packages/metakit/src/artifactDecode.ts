@@ -47,13 +47,8 @@ import { resolveLimits } from './artifactLimits.js'
 import { emptyRegistry } from './artifactRegistry.js'
 import { takeArtifact, checkArity, checkCaseLabels, copyLiteral } from './artifactWire.js'
 import { openTaken } from './wireTake.js'
-import {
-  arrayElementAst,
-  inferNodeKind,
-  kindCompatible,
-  kindOfAst,
-  resolveRawSegments,
-} from './artifactKinds.js'
+import { inferNodeKind, kindCompatible, kindOfAst } from './artifactKinds.js'
+import { arrayElementAst, resolveRawSegments } from './schemaAt.js'
 import { elementAstOf, fitsResult, listAstOf } from './artifactResult.js'
 import { canonical, type Hashable } from './hash.js'
 import { optionInner } from './path.js'

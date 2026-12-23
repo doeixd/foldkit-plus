@@ -3,7 +3,7 @@
  * turn: `pnpm mutate packages/metakit/test/artifact-round-trip.mutations.ts`.
  */
 const tests = ['packages/metakit/test/artifact-round-trip.test.ts']
-const kinds = '../src/artifactKinds.ts'
+const kinds = '../src/schemaAt.ts'
 const decode = '../src/artifactDecode.ts'
 const result = '../src/artifactResult.ts'
 const bundleDecode = '../src/bundleDecode.ts'

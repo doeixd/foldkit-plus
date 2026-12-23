@@ -10,7 +10,6 @@
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Path, Transition } from '@doeixd/metakit'
-import * as Change from '@doeixd/metakit/change'
 import * as Artifact from '@doeixd/metakit/artifact'
 import * as Compile from '@doeixd/metakit/compile'
 import * as Interpreter from '@doeixd/metakit/interpreter'
@@ -191,7 +190,8 @@ it('a compiled step declines where the first check of a value has no plain form 
     carrier.accepts.input.map(check => Option.isSome(Transition.portableCheck(check)))
   expect([plain(beside(Even)), plain(beside(Given))]).toEqual([
     [false, true],
-    [true, true],
+    // Beside its own Schema the recorded check says nothing more, so one is left.
+    [true],
   ])
   expect(() => Compile.source(Compile.transition(beside(Even)))).toThrow(
     /a check that has no plain form/,
@@ -228,16 +228,6 @@ describe.each(['input', 'supplied'] as const)('accepts.%s, where a caller gives 
       of: part,
     })
     expect(Result.isFailure(refused) && refused.failure.message).toContain(`accepts.${part}`)
-
-    const planned = (accepts: object) =>
-      Effect.runSync(
-        // cast: as above
-        Change.plan({ ...Put, accepts } as unknown as typeof Put, Path.from(Row).id),
-      )
-    expect(() => planned({ ...Put.accepts, [part]: instead(Put.accepts[part]) })).toThrow(
-      `accepts.${part} of a transition is not a list of checks`,
-    )
-    expect(() => planned({ ...Put.accepts })).not.toThrow()
   })
 
   it('is refused at load where the definition has no accepts', async () => {

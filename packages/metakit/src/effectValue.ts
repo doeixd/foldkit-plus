@@ -82,6 +82,14 @@ export const isEffectAst = (value: unknown): value is SchemaAST.AST =>
   descriptorOf(value, '~effect/Schema') !== undefined &&
   typeof found(protoOf(value), 'toString')?.value === 'function'
 
+/**
+ * Whether `value` says it is an AST node, whoever made it: this copy of Effect, another copy, or a hand that wrote
+ * the key. Only for refusing: what says so and is no node of this copy is turned away, and a yes is never a reason
+ * to read it as one.
+ */
+export const claimsEffectAst = (value: unknown): boolean =>
+  typeof value === 'object' && value !== null && found(value, '~effect/Schema') !== undefined
+
 /** A `Cause` holds its key itself too, and is told by the `toJSON` of its prototype. */
 export const isEffectCause = (value: unknown): value is Cause.Cause<unknown> =>
   byEffect(value) &&

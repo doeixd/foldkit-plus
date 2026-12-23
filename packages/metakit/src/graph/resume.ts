@@ -172,7 +172,7 @@ export const resume = <S, T extends Arms, P, R extends Rules<S, P>>(
     ...(messages === undefined ? {} : { messages }),
     ...(replies === undefined ? {} : { replies }),
   }
-  if (policy.rowSchema !== machine.stateSchema)
+  if (policy.rowSchema.ast !== machine.stateSchema.ast)
     throw new Error('resume: build the policy over the machine state Schema')
   // A residual's literals may be private values; only its builder knows which.
   const bindings: Record<string, Expr.Expr<NoInfer<S>, unknown>> = Object.create(null)

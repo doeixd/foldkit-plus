@@ -4,6 +4,12 @@
 const tools = '../src/metakit.ts'
 const tests = ['packages/agent/test/metakit.test.ts']
 
+const emptyInput = (name: string, find: string, replace: string) => ({
+  name,
+  edits: [{ file: '../src/expose.ts', find, replace }],
+  tests: ['packages/agent/test/emptyInput.test.ts'],
+})
+
 export default [
   {
     name: 'a guard that is Unknown hides the tool',
@@ -109,4 +115,44 @@ export default [
     edits: [{ file: tools, find: 'authorize: declared.authorize,', replace: '' }],
     tests,
   },
+  emptyInput(
+    'a suspended input is not opened',
+    'takesNoFields(ast.thunk(), [...within, ast])',
+    'false',
+  ),
+  emptyInput(
+    'a union is not opened',
+    'given.length > 0 && given.every(member => takesNoFields(member, [...within, ast]))',
+    'false',
+  ),
+  emptyInput('one empty member makes a union empty', 'given.every(', 'given.some('),
+  emptyInput(
+    'what a default admits is a member like any other',
+    '!SchemaAST.isUndefined(member)',
+    'member !== undefined',
+  ),
+  emptyInput('a field is not counted', 'ast.propertySignatures.length === 0 &&', ''),
+  emptyInput('a record is empty', '&&\n    ast.indexSignatures.length === 0', ''),
+  emptyInput(
+    'what is decoded to is asked',
+    'SchemaAST.toEncoded(schema.ast)',
+    'SchemaAST.toType(schema.ast)',
+  ),
+  emptyInput(
+    'an object of a class is taken',
+    '(prototype === Object.prototype || prototype === null) && Reflect',
+    'prototype !== undefined && Reflect',
+  ),
+  emptyInput('a key is not refused', 'Reflect.ownKeys(value).length === 0', 'true'),
+  emptyInput(
+    'undefined is refused where the Schema takes it',
+    'value === undefined || isEmptyObject(value)',
+    'isEmptyObject(value)',
+  ),
+  emptyInput(
+    'what is written back is asked',
+    'encode: SchemaGetter.passthrough<unknown>(),',
+    "encode: SchemaGetter.checkEffect<unknown>(value => Effect.succeed(isEmptyObject(value) ? undefined : 'x')),",
+  ),
+  emptyInput('a key under a symbol is not seen', 'Reflect.ownKeys(value)', 'Object.keys(value)'),
 ]

@@ -10,7 +10,7 @@ import { givenBound } from './givenBound.js'
 import type * as History from './history.js'
 import { oneWriter, placementsOf } from './machineMake.js'
 import { memberName } from './member.js'
-import { isTransition } from './transitionRecorded.js'
+import { isTransition, notedAs } from './transitionMade.js'
 import { mutantsOfTransition } from './mutantTransition.js'
 import { DEFAULT_SAMPLE_SEED, GENERATION_CEILING, sampleCapped } from './mutantSample.js'
 import {
@@ -22,15 +22,6 @@ import {
 
 /** Default maximum number of mutants generated across all arms of a machine. */
 const DEFAULT_MACHINE_MAX_MUTANTS = 512
-
-/** Clone `originalArm` with the mutated transition's own fields, preserving all arm metadata descriptors before freezing. */
-const cloneArm = (originalArm: object, mutatedTransition: object): object => {
-  const copy: object = Object.create(Object.getPrototypeOf(originalArm), {
-    ...Object.getOwnPropertyDescriptors(originalArm),
-    ...Object.getOwnPropertyDescriptors(mutatedTransition),
-  })
-  return Object.isFrozen(originalArm) ? Object.freeze(copy) : copy
-}
 
 /** Clone `machine` with `transitions` replaced, preserving prototype, `PLACED_CHILDREN`, and frozen state. */
 const cloneMachine = <M extends History.AnyMachine>(
@@ -102,7 +93,7 @@ export const mutantsOfMachine = <M extends History.AnyMachine>(
           )
         },
         Mutant: valid => {
-          const nextArm = cloneArm(originalArm, valid.definition)
+          const nextArm = notedAs(valid.definition, originalArm)
           const nextTransitions: Readonly<Record<string, unknown>> = {
             ...machine.transitions,
             [tag]: nextArm,

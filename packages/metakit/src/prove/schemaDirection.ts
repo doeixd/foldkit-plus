@@ -3,9 +3,10 @@
  * on their common carrier, declining unmodelled declarations, array-element
  * check differences, kind mismatches, and genuinely unread checks as `Unknown`.
  */
-import { Effect, Match, Option, Result, Schema, SchemaAST } from 'effect'
+import { Effect, Option, Result, Schema, SchemaAST } from 'effect'
 import { absenceOf, checkKindOfId, wrap, type CheckKind } from '../build.js'
 import * as Expr from '../expr.js'
+import { flatChecks } from '../flatChecks.js'
 import * as Node from '../node.js'
 import { andOp } from '../ops/bool.js'
 import { inOp } from '../ops/eq.js'
@@ -28,19 +29,9 @@ const checkRepresentationId = (check: SchemaAST.Check<unknown>): Option.Option<s
 const isKindCheck = (check: SchemaAST.Check<unknown>): boolean =>
   Option.exists(checkRepresentationId(check), id => Option.isSome(checkKindOfId(id)))
 
-const flattenChecks = (
-  checks: ReadonlyArray<SchemaAST.Check<unknown>> | undefined,
-): ReadonlyArray<SchemaAST.Check<unknown>> =>
-  (checks ?? []).flatMap(check =>
-    Match.valueTags(check, {
-      FilterGroup: group => flattenChecks(group.checks),
-      Filter: filter => [filter],
-    }),
-  )
-
 const kindSetOf = (ast: SchemaAST.AST): ReadonlySet<CheckKind> => {
   const kinds = new Set<CheckKind>()
-  for (const check of flattenChecks(ast.checks)) {
+  for (const check of flatChecks(ast.checks)) {
     const kind = Option.flatMap(checkRepresentationId(check), checkKindOfId)
     if (Option.isSome(kind)) kinds.add(kind.value)
   }
@@ -54,7 +45,7 @@ const sameKindSets = (a: ReadonlySet<CheckKind>, b: ReadonlySet<CheckKind>): boo
 }
 
 const keepOnlyKindChecks = (ast: SchemaAST.AST): SchemaAST.AST => {
-  const kept = flattenChecks(ast.checks).filter(isKindCheck)
+  const kept = flatChecks(ast.checks).filter(isKindCheck)
   if ((ast.checks ?? []).length === 0 && kept.length === 0) return ast
   return Object.assign(create(protoOf(ast)), ast, {
     checks: kept.length === 0 ? undefined : kept,

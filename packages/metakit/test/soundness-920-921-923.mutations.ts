@@ -8,6 +8,7 @@ const tests = ['packages/metakit/test/soundness-920-921-923.test.ts']
 const assemble = '../src/transitionAssemble.ts'
 const reassemble = '../src/transitionReassemble.ts'
 const load = '../src/interpreterLoad.ts'
+const stages = '../src/loadedStages.ts'
 const loadable = '../src/bundleLoadable.ts'
 const machineTypes = '../src/machineTypes.ts'
 
@@ -76,7 +77,7 @@ export default [
     name: 'H4: Interpreter.load skips read-once input stage',
     edits: [
       {
-        file: load,
+        file: stages,
         find: "  const input = Option.some(admittedStages(accepts.input, 'Input'))",
         replace: '  const input = Option.none()',
       },
@@ -87,7 +88,7 @@ export default [
     name: 'H4: Interpreter.load skips read-once supplied stage',
     edits: [
       {
-        file: load,
+        file: stages,
         find: "  const supplied = Option.some(admittedStages(accepts.supplied, 'Supplied'))",
         replace: '  const supplied = Option.none()',
       },
@@ -98,7 +99,7 @@ export default [
     name: 'H4: loaded admittedStage skips decoded-form check',
     edits: [
       {
-        file: load,
+        file: stages,
         find: '    return decoded(guide, read.value)',
         replace: '    return true',
       },
@@ -109,7 +110,7 @@ export default [
     name: 'H4: loaded admittedStage collapses Unreadable to Invalid',
     edits: [
       {
-        file: load,
+        file: stages,
         find: 'return Result.fail(Failure.Unreadable({ at: placeOf(read.why.at), kind: read.why.kind }))',
         replace: 'return Result.fail(Failure.Invalid({ at: [] }))',
       },

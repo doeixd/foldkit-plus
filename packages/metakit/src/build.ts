@@ -94,7 +94,7 @@ export { isPlainObject } from './plain.js'
 export { ARRAY_INDEX } from './pathStore.js'
 export { readOf as pathReadOf, joinedReadForms, readForms } from './pathSchema.js'
 export { emitFieldsProblem, writeTargetsProblem } from './transitionMake.js'
-export { admission } from './transitionStep.js'
+export { askedAdmission as admission } from './transitionStep.js'
 export { formatValue } from './ops/format.js'
 export * as Facts from './facts.js'
 /** `knownVerdict` is the verdict a fully known value gives; `residualVerdict` reads it off a residual literal. */

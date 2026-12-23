@@ -4,6 +4,7 @@
  * transitions never bundle the artifact wire decoder.
  */
 import { Option, Result } from 'effect'
+import { declaredKeys } from './holdPlanParts.js'
 import { canonical, type Hashable } from './hash.js'
 import { keyedFromRows } from './keyedList.js'
 import * as Node from './node.js'
@@ -451,7 +452,7 @@ const hydrateValidated = (
         HoldPlan.Fields({
           fields,
           rest: rest.value,
-          known: new Set(desc.known),
+          known: declaredKeys(desc.known),
           closed: desc.closed === true,
         }),
       )

@@ -6,6 +6,7 @@
 import { Result, type Schema } from 'effect'
 import type { LowerUnsupportedError } from './passes/error.js'
 import * as Front from './passes/front.js'
+import * as DefinitionFront from './passes/frontDefinition.js'
 import { thenOver } from './passes/frontOver.js'
 import * as Pass from './passes/pass.js'
 import * as Pipeline from './passes/pipeline.js'
@@ -59,7 +60,7 @@ const lowerCheckPass = Pass.sync<CheckRequest, PartialCheck<string>, LowerUnsupp
 })
 
 const stepTemplateDepthPass = depthPass((request: StepTemplateRequest) =>
-  Front.transitionTerms(request.transition),
+  DefinitionFront.transitionTerms(request.transition),
 )
 
 const textForm: SqlForm<
@@ -109,10 +110,10 @@ export const sqlPipelines = byFront((front: Front.Front) => ({
     thenOver(
       front,
       (alone, request: StepTemplateRequest) => {
-        const transition = Front.transition(alone, request.transition)
+        const transition = DefinitionFront.transition(alone, request.transition)
         return transition === request.transition ? request : { ...request, transition }
       },
-      request => Front.transitionTerms(request.transition),
+      request => DefinitionFront.transitionTerms(request.transition),
     ),
     Pipeline.andThen(lowerStepTemplatePass),
   ),

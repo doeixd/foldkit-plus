@@ -15,14 +15,8 @@
  * no reader.
  */
 export { can } from './can.js'
-export {
-  explainGuard as explain,
-  refusalGuard as refusal,
-  type InputIssue,
-  type InputIssueReason,
-  type PublicOutcome,
-  type PublicRefusal,
-} from './guardExplain.js'
+export type { InputIssue, InputIssueReason, PublicOutcome, PublicRefusal } from './guardExplain.js'
+export { explain, refusal } from './transitionExplain.js'
 export { assertLiftablePath, lift } from './transitionLift.js'
 export {
   append,
@@ -52,7 +46,7 @@ export {
   type TaggedEmitSchema,
   type TransitionContract,
 } from './transitionContract.js'
-export { isTransition, type TransitionParts } from './transitionRecorded.js'
+export { type TransitionParts } from './transitionRecorded.js'
 export {
   CheckingStages,
   evaluateStep,
@@ -65,6 +59,8 @@ export {
   type StepResult,
   type SuppliedArgs,
 } from './transitionRun.js'
+export { isTransition } from './transitionMade.js'
+export { declaresSupplied } from './transitionSupplied.js'
 export { stepWith } from './transitionStep.js'
 export * from './transitionShape.js'
 export {

@@ -466,7 +466,7 @@ describe('what a bundle refuses', () => {
       reason: 'write',
       detail: 'a write by way of "append" is outside the profile',
     })
-    const noInput = { ...Freeze, inputSchema: Option.none() }
+    const noInput = Transition.assemble({ ...Freeze, inputSchema: Option.none() })
     expect(await refusalsOf(Artifact.encodeTransitionBundle(noInput, { profile }))).toMatchObject([
       {
         at: '$',

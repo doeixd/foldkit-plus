@@ -58,17 +58,22 @@ export default [
   ),
   one(
     'H-3: a transition takes its Schemas unfrozen',
-    'transitionAssemble.ts',
-    '    frozen(schema)\n',
-    '    void schema\n',
+    'schemaOwn.ts',
+    'const { ast } = frozen({ ast: schema.ast })',
+    'const { ast } = schema',
   ),
   one(
     "H-3: a node's checks array is not frozen",
     'schemaFreeze.ts',
-    '  if (isArray(value) || isEffectAst(value)) return true',
-    '  if (isEffectAst(value)) return true',
+    '  freeze(value)\n',
+    '  if (!isArray(value)) freeze(value)\n',
   ),
-  one('H-3: a filter is not frozen', 'schemaFreeze.ts', '  SchemaAST.Filter.prototype,\n', ''),
+  one(
+    'H-3: a filter is not frozen',
+    'schemaFreeze.ts',
+    '  freeze(value)\n',
+    '  if (!(value instanceof SchemaAST.Filter)) freeze(value)\n',
+  ),
   one(
     "L-1: a declaration's representation read through the prototype chain",
     'pathSchemaLists.ts',
@@ -81,10 +86,29 @@ export default [
     '  return Check.Tested({ test: value => Exit.isSuccess(parse(value)) })',
     '  void parse\n  return Check.Tested({ test: Schema.is(Schema.make(ast)) })',
   ),
+  {
+    name: "H-3: a key of a payload is taken for one of Effect's by its name",
+    edits: [
+      ['? DATA : PROGRAMS', '? PART : PROGRAMS'],
+      [
+        "key === 'constructorDefault' && proto === SchemaAST.Context.prototype",
+        "key === 'constructorDefault'",
+      ],
+      [
+        "key === 'annotations' && (isNode || includes(ANNOTATED, proto)) ? NOTES",
+        "key === 'annotations' ? NOTES",
+      ],
+    ].map(([find, replace]) => ({
+      file: '../src/schemaFreeze.ts',
+      find: find!,
+      replace: replace!,
+    })),
+    tests,
+  },
   one(
     "H-3: a suspended node's body is not reached",
     'schemaFreeze.ts',
-    '    if (SchemaAST.isSuspend(value)) walk(value.thunk())\n',
+    "    if (SchemaAST.isSuspend(node)) walk(node.thunk(), PART, 'thunk', walked)\n",
     '',
   ),
 ]

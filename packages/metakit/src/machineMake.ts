@@ -15,6 +15,7 @@ import {
   placed,
   placementOf,
   preserveOrigin,
+  withOwnArms,
   withStateSchema,
   type AnswerArm,
   type AnyTransition,
@@ -1091,9 +1092,9 @@ export const lazyChild = <State, M extends LazyMachineLike<State>>(
     if (inflight !== undefined) return inflight
     inflight = Promise.resolve()
       .then(loader)
+      .then(mod => withOwnArms('default' in mod ? mod.default : mod))
       .then(
-        mod => {
-          const machine = 'default' in mod ? mod.default : mod
+        machine => {
           loaded = Option.some(machine)
           inflight = undefined
           return machine

@@ -18,6 +18,7 @@ import { keyed } from '@doeixd/metakit/lowered'
 import * as Machine from '@doeixd/metakit/machine'
 import { checkOf } from '../src/checkOf.js'
 import { copied } from '../src/loweredWritten.js'
+import { produced } from '../src/transitionRecorded.js'
 import { portableCheck } from '../src/valueCheck.js'
 import { checkerOf } from '../src/wholeCheck.js'
 
@@ -421,7 +422,7 @@ describe('M-2: a throw while the message, the input or the options are read refu
       expect(verdictOf(() => Transition.step(loaded, start, input))).toEqual(expected)
       expect(readAgain(log)).toEqual([])
     }
-    const throwingCheck = {
+    const throwingCheck = produced<typeof start, { readonly m: number }>({
       ...loaded,
       accepts: {
         ...loaded.accepts,
@@ -433,7 +434,7 @@ describe('M-2: a throw while the message, the input or the options are read refu
           }),
         ],
       },
-    }
+    })
     expect(verdictOf(() => Transition.step(throwingCheck, start, { m: 1 }))).toEqual(
       unreadable('Input'),
     )

@@ -49,10 +49,10 @@ export default [
     tests: [test],
   },
   {
-    name: 'artifactKinds reads the declaration',
+    name: 'schemaAt reads the declaration',
     edits: [
       {
-        file: src('artifactKinds.ts'),
+        file: src('schemaAt.ts'),
         find: 'const ast = readerAst(opened)',
         replace: 'const ast = opened',
       },

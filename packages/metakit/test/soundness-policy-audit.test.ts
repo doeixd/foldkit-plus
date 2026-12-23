@@ -1,9 +1,10 @@
 /** The policy findings of the W12 item 80(d) audit: A1, A3 and C1. */
-import { Effect, Schema, SchemaAST } from 'effect'
+import { Effect, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Bool, Eq, Expr, Ord, Path } from '@doeixd/metakit'
 import * as Policy from '@doeixd/metakit/policy'
 import { policyFingerprint } from '../src/policyHash.js'
+import { unfrozenIn } from './support/frozenReach.js'
 
 const Row = Schema.Struct({
   secret: Schema.String,
@@ -230,22 +231,9 @@ describe('C1: immutable authoritative policy rules', () => {
         dated: Eq.is(row.on, row.on),
       }),
     })
-    const writable: Array<string> = []
-    const seen = new Set<object>()
-    const visit = (value: unknown, at: string): void => {
-      if (typeof value !== 'object' || value === null || seen.has(value)) return
-      seen.add(value)
-      // An Effect `Schema.make` runs for a key left out: no reader of a rule runs it.
-      if (at.endsWith('.constructorDefault')) return
-      if (!Object.isFrozen(value)) writable.push(at)
-      if (SchemaAST.isAST(value)) visit(SchemaAST.toType(value), `${at}.toType`)
-      for (const key of Reflect.ownKeys(value))
-        visit(Object.getOwnPropertyDescriptor(value, key)?.value, `${at}.${String(key)}`)
-    }
-    for (const [name, rule] of Object.entries({ ...pol.rules, staff: pol.always.staff }))
-      visit(rule.node, name)
-    expect(seen.size).toBeGreaterThan(30)
-    expect(writable).toEqual([])
+    const rules = Object.entries({ ...pol.rules, staff: pol.always.staff })
+    expect(rules).toHaveLength(3)
+    expect(rules.flatMap(([name, rule]) => unfrozenIn(rule.node, name))).toEqual([])
   })
 
   it('freezes the operator a rule names, so a denial cannot be re-pointed at another operator', () => {

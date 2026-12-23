@@ -100,7 +100,7 @@ export default [
     edits: [
       {
         file: '../src/kitCarrier.ts',
-        find: '  if (Object.hasOwn(value, slot.symbol)) {',
+        find: '  if (Object.hasOwn(value, symbol)) {',
         replace: '  if (false) {',
       },
     ],
@@ -111,8 +111,8 @@ export default [
     edits: [
       {
         file: '../src/kitCarrier.ts',
-        find: '  const copy = Object.create(\n    Object.getPrototypeOf(value) as object | null,\n    Object.getOwnPropertyDescriptors(value),\n  ) as V',
-        replace: '  const copy = { ...value } as V',
+        find: ': copied(value, carried)',
+        replace: ': copied({ ...value, [CarrierTypeId]: undefined }, carried)',
       },
     ],
     tests: kitTests,
@@ -122,8 +122,8 @@ export default [
     edits: [
       {
         file: '../src/kitCarrier.ts',
-        find: '  if (!hasReader(value, slot)) {',
-        replace: '  if (false) {',
+        find: '    () => new Error(`[metakit/kit] readerOf:',
+        replace: '    (): any => undefined && new Error(`[metakit/kit] readerOf:',
       },
     ],
     tests: kitTests,

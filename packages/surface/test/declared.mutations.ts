@@ -59,7 +59,7 @@ export default [
   ),
   edit(
     'a missing supply entry is not refused at definition time',
-    '    if (declaresSupplied(transition) && !Object.hasOwn(supplyTable, tag)) {',
+    '    if (Transition.declaresSupplied(transition) && !Object.hasOwn(supplyTable, tag)) {',
     '    if (false) {',
   ),
   edit(

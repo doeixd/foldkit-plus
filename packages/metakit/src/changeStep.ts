@@ -9,33 +9,17 @@ import { call, conjunctsOf, lit } from './changeRules.js'
 import { Admission, Unchanged, type Decider, type Question } from './changeShape.js'
 import { of as footprintOf, ofState } from './footprint.js'
 import type { Writes } from './footprint.js'
-import { listedChecks } from './listedChecks.js'
+import type { Authentic } from './made.js'
 import * as Node from './node.js'
 import { andOp } from './ops/bool.js'
 import { Assumption, assumptionCondition } from './ops/factSource.js'
 import type { FactSource, Receipt } from './ops/factSource.js'
-import { isTransition } from './transitionRecorded.js'
-import type { Accepts, Checks, Transition } from './transitionShape.js'
+import type { Transition } from './transitionShape.js'
 import * as Verdict from './verdict.js'
 
-/** What a plan reads of a transition over `State`: every `Transition<State, …>` is one. */
-export type Planning<State> = Pick<
-  Transition<State, never, unknown, never>,
-  'when' | 'writes' | 'emits' | 'accepts' | 'stateSchema'
-> & {
-  readonly inputSchema: Option.Option<Schema.Top>
-  readonly suppliedSchema: Option.Option<Schema.Top>
-}
-
-/** A transition over any state, as a step reads it once its pairs are planned. */
-type AnyPlanning = Pick<
-  Transition<never, never, unknown, never>,
-  'when' | 'writes' | 'emits' | 'accepts'
-> & {
-  readonly stateSchema: Option.Option<Schema.Top>
-  readonly inputSchema: Option.Option<Schema.Top>
-  readonly suppliedSchema: Option.Option<Schema.Top>
-}
+/** A transition over `State`, whatever else it takes. */
+// any: a transition is invariant in its types, and a plan reads its parts whatever they are
+export type AnyStep<State> = Transition<State, any, any, any, any>
 
 /** The most the decider is asked across a set of plans; a question past it is not asked. */
 export interface Budget {
@@ -70,7 +54,7 @@ export interface Known {
 
 /** One transition, as every pair of it reads it. */
 export interface Step {
-  readonly transition: AnyPlanning
+  readonly transition: Authentic<AnyStep<any>>
   readonly writes: Writes<'state'>
   /** The facts, told each conjunct of the guard holds; none where none were given. */
   readonly facts: Option.Option<ReadonlyArray<FactSource<never>>>
@@ -104,57 +88,10 @@ const schemaAssumption = (at: string, scope: 'decoded' | 'step-input') => (schem
 
 const isTrue = (node: Node.Node): boolean => Node.$is('Lit')(node) && node.value === true
 
-const snapshotOption = <A>(opt: Option.Option<A>): Option.Option<A> =>
-  Option.isSome(opt) ? Option.some(opt.value) : Option.none()
-
-/** The checks `accepts` lists for one value, each read once; an error where it lists none that can be read. */
-const checksAt = (accepts: Accepts, part: keyof Accepts): Checks =>
-  Option.getOrThrowWith(
-    listedChecks(accepts[part], ['accepts', part]),
-    () => new Error(`[metakit] Change: accepts.${part} of a transition is not a list of checks`),
-  )
-
-/** Capture a non-MetaKit `Planning` object once so later readers cannot observe flipping getters. */
-const snapshotPlanning = (transition: AnyPlanning): AnyPlanning => {
-  if (isTransition(transition)) return transition
-  const when = transition.when
-  const rawWrites = transition.writes
-  const writes = Object.freeze(
-    Array.from(rawWrites, write =>
-      Object.freeze({
-        ...write,
-        target: Object.freeze(Array.from(write.target, seg => seg)),
-      }),
-    ),
-  )
-  const rawEmits = transition.emits
-  const emits = Object.freeze(
-    Array.from(rawEmits, entry =>
-      Object.freeze({
-        tag: entry.tag,
-        fields: Object.freeze(
-          Array.from(entry.fields, pair => Object.freeze([pair[0], pair[1]] as const)),
-        ),
-        when: snapshotOption(entry.when),
-      }),
-    ),
-  )
-  const rawAccepts = transition.accepts
-  const accepts = Object.freeze({
-    input: checksAt(rawAccepts, 'input'),
-    supplied: checksAt(rawAccepts, 'supplied'),
-  })
-  const stateSchema = snapshotOption(transition.stateSchema)
-  const inputSchema = snapshotOption(transition.inputSchema)
-  const suppliedSchema = snapshotOption(transition.suppliedSchema)
-  return Object.freeze({ when, writes, emits, accepts, stateSchema, inputSchema, suppliedSchema })
-}
-
 export const stepOf = (
-  rawTransition: AnyPlanning,
+  transition: Authentic<AnyStep<any>>,
   facts: Option.Option<ReadonlyArray<FactSource<never>>>,
 ): Step => {
-  const transition = snapshotPlanning(rawTransition)
   const conjuncts = conjunctsOf(transition.when.node)
   return {
     transition,

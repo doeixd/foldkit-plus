@@ -72,7 +72,7 @@ export default [
     edits: [
       {
         file: '../src/machineEachInput.ts',
-        find: 'Option.isSome(keyPropertyOf(childSchema.ast, key))',
+        find: 'Option.isSome(keyPropertyOf(childAst, key))',
         replace: 'false',
       },
     ],

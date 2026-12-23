@@ -18,6 +18,7 @@ import * as Operation from '../src/operation.js'
 import { labelled, mapNodes } from '../src/nodeWalks.js'
 import { folds } from '../src/ops/folds.js'
 import * as Front from '../src/passes/front.js'
+import * as FrontDefinition from '../src/passes/frontDefinition.js'
 import * as Pass from '../src/passes/pass.js'
 import * as Pipeline from '../src/passes/pipeline.js'
 import * as Relation from '../src/relation.js'
@@ -520,7 +521,7 @@ describe('a transition is made of terms MetaKit made, and none of them changes a
           node === guard ? (hand as { readonly node: Node.Node }).node : node,
       }),
     )
-    expect(() => Front.transition(swapped, setPositive)).toThrow(says('a node'))
+    expect(() => FrontDefinition.transition(swapped, setPositive)).toThrow(says('a node'))
   })
 
   const [write] = setPositive.writes

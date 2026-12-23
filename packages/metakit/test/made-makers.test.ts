@@ -36,15 +36,29 @@ const MAKERS: Readonly<Record<string, ReadonlyArray<string>>> = {
   table: ['implementationTable.ts', 'implementationTableMake.ts'],
   policy: ['ops/lawsForeign.ts'],
   reduction: ['keptMakeFolds.ts'],
+  transition: ['transitionMade.ts', 'transitionRecorded.ts'],
+  admission: ['transitionRecorded.ts'],
+  'admission-value': ['transitionRecorded.ts'],
+  stage: ['transitionRecorded.ts'],
 }
 
-/** Each function a caller can reach that makes a thing, by way of no other named here: each builds it from its parts (`wrap` a term of a node, a node's constructor a node of nodes, operators and folds, each asked who made it; `reduce` a fold of an operation and a policy asked in the same way). None records an operator, a fold, an implementation, a table or a policy it is handed. */
+/** Each function a caller can reach that makes a thing, by way of no other named here: each builds it from its parts (`wrap` a term of a node, a node's constructor a node of nodes, operators and folds, each asked who made it; `reduce` a fold of an operation and a policy asked in the same way). None records an operator, a fold, an implementation, a table or a policy it is handed. One that gives a transition or a machine of transitions, or makes one of its own to answer, makes it from Schemas and terms, or of a transition it asks for (`published-takers.test.ts`); `Interpreter.load` believes the definition its page trusts. */
 const PUBLISHED: Readonly<Record<string, ReadonlyArray<string>>> = {
+  'abstract/check.ts': ['checkGoal', 'checkTransition'],
   'interpreterBackend.ts': ['makeMemoryBackend'],
   'interpreterLayers.ts': ['withAllowlist', 'withForeign'],
   'keptMakeFolds.ts': ['reduce'],
   'keptMakePipeline.ts': ['fromExpr'],
+  'interpreterLoad.ts': ['load'],
+  'kitCarrier.ts': ['carry'],
   'machineEach.ts': ['each'],
+  'machineMake.ts': ['attach', 'compose', 'lift', 'make'],
+  'machineMakeStates.ts': ['states'],
+  'machinePhases.ts': ['phases'],
+  'machineTypes.ts': ['internal'],
+  'mutantMachine.ts': ['mutantsOfMachine'],
+  'mutantReport.ts': ['checkMachineMutants', 'checkTransitionMutants'],
+  'mutantTransition.ts': ['mutantsOfTransition'],
   'node.ts': ['Opaque'],
   'nodePaths.ts': ['prefix'],
   'nodeTree.ts': ['Call', 'If', 'Lit', 'Match', 'Path', 'Rows', 'binder', 'scalar'],
@@ -56,8 +70,16 @@ const PUBLISHED: Readonly<Record<string, ReadonlyArray<string>>> = {
   'ops/core.ts': ['wrap'],
   'ops/rewritePolicy.ts': ['verified'],
   'passes/front.ts': ['expr'],
+  'passes/frontDefinition.ts': ['transition'],
+  'prove.ts': ['transition'],
+  'prove/implements.ts': ['proveImplements'],
+  'prove/machine.ts': ['machine'],
   'relation.ts': ['define', 'inverse', 'make'],
   'path.ts': ['accessor', 'child', 'compose', 'forSchema', 'from', 'make', 'of', 'reroot'],
+  'transitionLift.ts': ['lift'],
+  'transitionMake.ts': ['make'],
+  'transitionOpaque.ts': ['opaque'],
+  'transitionReassemble.ts': ['assemble'],
 }
 
 /**

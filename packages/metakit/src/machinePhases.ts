@@ -36,6 +36,7 @@ import { membersDroppingChecks } from './absenceShape.js'
 import * as Path from './path.js'
 import type { PathAccessor } from './path.js'
 import * as Transition from './transitionMake.js'
+import { noted } from './transitionMade.js'
 import { recordOf } from './transitionReplace.js'
 import { pathsOf, type TransitionEnv } from './transitionShape.js'
 
@@ -349,7 +350,7 @@ export const phasesWith = <S extends Schema.Top, P extends PhaseField>(
       path,
       edges: Object.freeze(edges),
     }) as unknown as PhaseEdges<State, I['Type'], Name>
-    return Object.assign(transition, { phaseEdges })
+    return noted(transition, { phaseEdges })
   }
 
   /**

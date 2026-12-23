@@ -7,7 +7,7 @@
  */
 import { Option, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
-import { arrayElementAst } from './artifactKinds.js'
+import { arrayElementAst } from './schemaAt.js'
 import {
   acceptsAny,
   hasOuterWrapperCheck,

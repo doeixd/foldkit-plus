@@ -1,5 +1,14 @@
+import { Option } from 'effect'
 import type { Transition } from '@doeixd/metakit'
-import { keepsNone, produced } from '../../src/transitionRecorded.js'
+import { produced, recordedNone } from '../../src/transitionRecorded.js'
+
+const keepsNone = {
+  input: Option.none(),
+  supplied: Option.none(),
+  written: Option.none(),
+  owners: [],
+  recorded: recordedNone,
+}
 
 /**
  * `transition` keeping no whole check (W12 item 66): its terms evaluate and

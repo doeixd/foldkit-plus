@@ -30,7 +30,9 @@ const assumesState = (
       '_tag' in assumption &&
       assumption._tag === 'Schema' &&
       'schema' in assumption &&
-      assumption.schema === state,
+      Schema.isSchema(assumption.schema) &&
+      // A transition holds a Schema of its own over the AST it was given.
+      assumption.schema.ast === state.ast,
   )
 
 /** A decider that counts what it is asked, by the text of each question's `before`. */

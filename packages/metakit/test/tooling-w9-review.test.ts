@@ -340,7 +340,7 @@ describe('W9 Security Review Regressions: Medium (M1–M4)', () => {
     expect(elapsedMs).toBeLessThan(1_000)
   })
 
-  it('M4: wildcard WritesPath (arr.append) is May, and Machine fallback arm collects writes/emits reads & marks writes May', async () => {
+  it('M4: wildcard WritesPath (arr.append) is May, and a machine with an arm MetaKit did not build is refused', async () => {
     const KeyedState = Schema.Struct({
       items: Arr.keyed(Item, i => i.id),
     })
@@ -358,7 +358,7 @@ describe('W9 Security Review Regressions: Medium (M1–M4)', () => {
     expect(wildcardWrite).toBeDefined()
     expect(wildcardWrite!.certainty._tag).toBe('May')
 
-    // Machine with a fallback arm lacking `accepts`
+    // A machine whose arm is a copy lacking `accepts`
     const realArm = Transition.make({
       state: State,
       input: Schema.Struct({}),
@@ -376,17 +376,9 @@ describe('W9 Security Review Regressions: Medium (M1–M4)', () => {
     } as unknown as Artifact.MachineDefinition
 
     const MDefs = Kit.refs('M4M', { syntheticMachine })
-    const idx2 = await run(Tooling.makeIndex([Tooling.Definition.machine(MDefs.syntheticMachine)]))
-    const deps2 = await run(idx2.dependencies(MDefs.syntheticMachine))
-
-    // Read from `writes` (`state.b`) MUST be collected even without `accepts`
-    expect(certOfRead(deps2.facts, 'state.b')).toBe('Exact')
-    // Write (`state.x`) MUST be May in the fallback path
-    const writeXFact = deps2.facts.find(
-      f => f.relation === Tooling.FactKind.WritesPath && f.target === 'state.x',
+    expect(() => Tooling.Definition.machine(MDefs.syntheticMachine)).toThrow(
+      'of this copy of MetaKit',
     )
-    expect(writeXFact).toBeDefined()
-    expect(writeXFact!.certainty._tag).toBe('May')
   })
 })
 

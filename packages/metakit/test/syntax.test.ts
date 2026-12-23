@@ -149,6 +149,41 @@ describe('metakit/syntax (#647 P0/P1)', () => {
     expect(report.cases[0]?.sqlReady).toEqual({ postgres: true, sqlite: true })
   })
 
+  it('testLanguage takes two answers for one as the language does, their fields in any order', async () => {
+    const Limit = Schema.Struct({ low: Schema.Int, high: Schema.Int })
+    const Limits = Operation.define({
+      id: 'pricing.limits',
+      version: 1,
+      args: [Schema.Int] as const,
+      returns: Limit,
+      nulls: 'strict',
+    })
+    const Limited = Language.make({ pricing: { limits: Limits } })
+    let calls = 0
+    const report = await Effect.runPromise(
+      Syntax.testLanguage({
+        language: Limited,
+        foreign: Operation.implementations(
+          'another-answer-each-time',
+          Operation.implement(Limits, () =>
+            calls++ % 2 === 0 ? { low: 1, high: 2 } : { high: 2, low: 1 },
+          ),
+        ),
+        cases: [
+          Syntax.testCase({
+            name: 'limits',
+            env: { n: Schema.Int },
+            result: Limit,
+            expr: Expr.in({ n: Schema.Int }, ({ n }) => Limits(n)),
+            samples: [{ n: 1 }],
+          }),
+        ],
+      }),
+    )
+    expect(calls).toBeGreaterThan(1)
+    expect(report.failures).toEqual([])
+  })
+
   it('testLanguage handles refusal samples cleanly', async () => {
     const Cart = Schema.Struct({ subtotal: Schema.Int, bps: Schema.Int })
     const report = await Effect.runPromise(

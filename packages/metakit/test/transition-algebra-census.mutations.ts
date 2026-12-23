@@ -51,13 +51,17 @@ export default [
     'a seal reached through a namespace',
     `import * as Recorded from './transitionRecorded.js'\nexport const bad = Recorded.sealRecorded`,
   ),
+  planted(
+    'a copy of an object by its descriptors',
+    `export const bad = (o: object) => Object.create(Object.getPrototypeOf(o), Object.getOwnPropertyDescriptors(o))`,
+  ),
   {
     name: 'planted offence: a second spread beside an allowed one, in the same declaration',
     edits: [
       {
-        file: '../src/machineTypes.ts',
-        find: '? Object.assign(withPlace, {',
-        replace: '? Object.assign(withPlace, withPlace, {',
+        file: '../src/transitionReassemble.ts',
+        find: '    ...bound,\n',
+        replace: '    ...bound,\n    ...{ ...bound },\n',
       },
     ],
     tests,
@@ -67,8 +71,8 @@ export default [
     edits: [
       {
         file: '../src/mutantTransition.ts',
-        find: "import { authentic, produced } from './transitionRecorded.js'",
-        replace: "import { authentic, authentic as produced } from './transitionRecorded.js'",
+        find: "import { remade } from './transitionPreserve.js'",
+        replace: "import { withProofView as remade } from './transitionPreserve.js'",
       },
     ],
     tests,

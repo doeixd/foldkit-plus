@@ -102,7 +102,7 @@ export default [
     edits: [
       {
         file: input,
-        find: '    Option.isSome(keyPropertyOf(childSchema.ast, key)) ||\n',
+        find: '    Option.isSome(keyPropertyOf(childAst, key)) ||\n',
         replace: '',
       },
     ],

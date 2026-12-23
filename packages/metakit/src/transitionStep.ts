@@ -16,7 +16,7 @@ import { format, readAt, setAt } from './pathStore.js'
 import { add, append, concat, put, same, type Scratch, scratch } from './platform.js'
 import { formatPlace, type Segment } from './storedPath.js'
 import { storedPlace } from './storedPlace.js'
-import { isExpr, notMadeTerm } from './term.js'
+import { ownTransition } from './transitionMade.js'
 import type {
   Accepts,
   Keeps,
@@ -29,6 +29,7 @@ import type { WholeFailure } from './wholeCheck.js'
 import { beforeWrite, holdWrite } from './writeHoldRun.js'
 import { insideOptionProblem, missingParentProblem, variantProblem } from './writeStepChecks.js'
 import { type CheckingStage, StepOrder, WriteOrder } from './writeStepOrder.js'
+import type { Authentic } from './made.js'
 
 /**
  * What made a place owe the check that failed there: the first listed write
@@ -152,7 +153,7 @@ export const stepWith = <State, Input, Emit, Supplied>(
   ) => void,
 ): Result.Result<StepResult<State, Emit>, Refused> => {
   const notices = onWrite === undefined ? undefined : scratch<Notice<State, Input, Supplied>>()
-  const result = stages(evaluate, transition, state, input, supplied, notices)
+  const result = stages(evaluate, ownTransition(transition), state, input, supplied, notices)
   // `onWrite` hears of a write only once the whole step has passed `Written`.
   if (onWrite !== undefined && notices !== undefined && Result.isSuccess(result))
     for (let at = 0; at < notices.length; at++) {
@@ -165,7 +166,7 @@ export const stepWith = <State, Input, Emit, Supplied>(
 /** `stepWith`'s stages: each write that changed the state is added to `notices`, where given. */
 const stages = <State, Input, Emit, Supplied>(
   evaluate: Evaluate,
-  transition: Transition<State, Input, Emit, Supplied>,
+  transition: Authentic<Transition<State, Input, Emit, Supplied>>,
   state: State,
   input: Input,
   supplied: Supplied | undefined,
@@ -215,16 +216,14 @@ const stages = <State, Input, Emit, Supplied>(
       }
       case 'Guard': {
         const { when } = transition
-        const refused = guardRefusal(isExpr(when) ? evaluate(when.node, env) : notMadeTerm())
+        const refused = guardRefusal(evaluate(when.node, env))
         if (refused !== undefined) return Result.fail(refused)
         break
       }
       case 'WriteValues': {
         const { writes } = transition
         for (let at = 0; at < writes.length; at++) {
-          const { value } = writes[at]!
-          if (isExpr(value)) add(computed, valueOf(value.node, 'state'))
-          else add(refusals, notMadeTerm())
+          add(computed, valueOf(writes[at]!.value.node, 'state'))
         }
         break
       }
@@ -305,7 +304,7 @@ interface Admitting {
  * step as `Unreadable` at `stage`.
  */
 export const admission = (
-  transition: Admitting,
+  transition: Authentic<Admitting>,
   stage: 'Input' | 'Supplied',
   value: unknown,
 ): Result.Result<unknown, Refused> => {
@@ -328,6 +327,13 @@ export const admission = (
   }
   return admitted ? Result.succeed(read) : Result.fail(new Refused({ why: refused }))
 }
+
+/** `admission` as `./build` publishes it: of any transition, refused where this copy of MetaKit did not build it. */
+export const askedAdmission = (
+  transition: Admitting,
+  stage: 'Input' | 'Supplied',
+  value: unknown,
+): Result.Result<unknown, Refused> => admission(ownTransition(transition), stage, value)
 
 /** The reason a value whose reading throws gives at `stage`. */
 export const unreadable = (stage: CheckingStage): Why =>

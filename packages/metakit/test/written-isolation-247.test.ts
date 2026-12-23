@@ -16,6 +16,7 @@ import { written } from '../src/loweredWritten.js'
 import { frozen } from '../src/schemaFreeze.js'
 import { admits as admitsCheck, portableCheck, type PortableCheck } from '../src/valueCheck.js'
 import { checkerOf } from '../src/wholeCheck.js'
+import { unfrozenIn } from './support/frozenReach.js'
 
 const Int = Schema.Int
 
@@ -440,33 +441,34 @@ describe('H-3: a Schema MetaKit takes is frozen', () => {
     expect([did.attack, Result.isSuccess(stepped)]).toEqual(['TypeError', false])
   })
 
-  it('every node, check, filter and annotation a Schema reaches is frozen once a transition takes it', () => {
+  it('every node, check and filter a Schema reaches, and each annotation a reader answers from, is frozen once a transition takes it', () => {
+    // A payload's own keys, named as two of Effect's: data like any other.
+    const payload = {
+      minimum: 0,
+      maximum: 9,
+      annotations: { kept: { min: 1 } },
+      constructorDefault: { kept: { max: 9 } },
+    }
+    const between = Schema.makeFilter<number>(() => true, {
+      representation: { id: 'effect/schema/isBetween', payload },
+    })
     const Tree = Schema.Struct({
       n: Schema.Number.check(Schema.isInt(), Schema.isGreaterThan(0)).annotate({ title: 'n' }),
       kids: Schema.Array(
         Schema.suspend((): Schema.Codec<string> => Schema.String.check(Schema.isMinLength(1))),
       ),
       at: Schema.NumberFromString,
+      within: Schema.Number.check(between),
     })
+    expect(unfrozenIn(Tree.ast).length).toBeGreaterThan(10)
     Transition.make({
       state: Tree,
       input: Schema.Struct({}),
       apply: () => [],
     })
-    const unfrozen: Array<string> = []
-    const seen = new Set<object>()
-    const visit = (value: unknown, at: string): void => {
-      if (typeof value !== 'object' || value === null || seen.has(value)) return
-      seen.add(value)
-      if (!Object.isFrozen(value)) unfrozen.push(at)
-      for (const key of Reflect.ownKeys(value)) {
-        const descriptor = Reflect.getOwnPropertyDescriptor(value, key)
-        if (descriptor && 'value' in descriptor) visit(descriptor.value, `${at}.${String(key)}`)
-      }
-      if (SchemaAST.isAST(value) && SchemaAST.isSuspend(value)) visit(value.thunk(), `${at}()`)
-    }
-    visit(Tree.ast, 'ast')
-    expect(unfrozen).toEqual([])
+    expect(unfrozenIn(Tree.ast)).toEqual([])
+    expect(Object.isFrozen(payload.annotations.kept)).toBe(true)
+    expect(Object.isFrozen(payload.constructorDefault.kept)).toBe(true)
   })
 
   it('Effect reads a frozen Schema as before: decode, encode, JSON Schema, Arbitrary, Equivalence, Standard Schema', () => {

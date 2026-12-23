@@ -1,7 +1,7 @@
-import { Equal, Hash, HashMap, Option, PrimaryKey, Schema } from 'effect'
+import { Equal, Hash, HashMap, Option, PrimaryKey, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as Address from '../src/address.js'
-import { Expr, Num, Path } from '../src/index.js'
+import { Expr, Num, Path, Transition } from '../src/index.js'
 import * as Kit from '../src/kit.js'
 import * as Language from '../src/language.js'
 import * as Operation from '../src/operation.js'
@@ -142,6 +142,15 @@ describe('@doeixd/metakit/kit', () => {
       expect(() => Kit.readerSlot<number>()('  ')).toThrow(/non-empty/)
 
       const Slot = Kit.readerSlot<number>()('test/dup')
+      const Put = Transition.make({
+        state: Schema.Struct({ n: Schema.Int }),
+        input: Schema.Struct({}),
+        apply: ({ state }) => [Transition.set(state.n, 1)],
+      })
+      const put = Kit.carry(Put, Slot, 42)
+      expect(Transition.isTransition(put)).toBe(true)
+      expect(Result.getOrThrow(Transition.step(put, { n: 0 }, {})).state).toEqual({ n: 1 })
+      expect(Transition.isTransition(Kit.carry({ ...Put }, Slot, 42))).toBe(false)
       const carried = Kit.carry({ a: 1 }, Slot, 42)
       expect(() => Kit.carry(carried, Slot, 99)).toThrow(/already carried/)
       expect(() => Kit.carry(null as never, Slot, 1)).toThrow(/non-null object/)

@@ -4,7 +4,7 @@
  * a browser page calling `fromMachine` carries zero `metakit` Abstract/Zone
  * checker code.
  */
-import { Option, Predicate, Result } from 'effect'
+import { Option, Result } from 'effect'
 import { Path, Transition } from '@doeixd/metakit'
 import { ofState, readPaths, writePaths } from '@doeixd/metakit/graph'
 import type { InputOf, Machine } from '@doeixd/metakit/machine'
@@ -14,19 +14,7 @@ import { messageTag, tagOf } from './messageTags.js'
 type AnyTransition<Root> = Transition.Transition<Root, unknown, unknown, unknown>
 
 const isTransition = <Root>(value: unknown): value is AnyTransition<Root> =>
-  Predicate.isTagged(value, 'Transition')
-
-/** Whether a transition's `supplied` Schema names at least one value, which a replay would have to be given. */
-const declaresSupplied = (transition: {
-  readonly suppliedSchema: Option.Option<unknown>
-}): boolean =>
-  Option.match(transition.suppliedSchema, {
-    onNone: () => false,
-    onSome: schema =>
-      Predicate.hasProperty(schema, 'fields') &&
-      Predicate.isObject(schema.fields) &&
-      Object.keys(schema.fields).length > 0,
-  })
+  Transition.isTransition(value)
 
 /**
  * Extracts the durable subset of an application's `metakit` `Machine` for
@@ -75,7 +63,7 @@ export const fromMachine = <
         `SyncDeclared.fromMachine: "${tag}" emits a Command; durable transitions are state-only`,
       )
     }
-    if (declaresSupplied(declared)) {
+    if (Transition.declaresSupplied(declared)) {
       throw new Error(
         `SyncDeclared.fromMachine: "${tag}" declares supplied values, and a replay passes none`,
       )

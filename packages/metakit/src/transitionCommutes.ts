@@ -72,6 +72,7 @@ import {
   type AnyTransition,
   type AnyWrite,
 } from './transitionWrites.js'
+import { ownTransition } from './transitionMade.js'
 
 /**
  * Whether `a` and `b` give one state, the same emitted records (in any order,
@@ -88,7 +89,10 @@ export const commutes = <State, InputA, EmitA, SuppliedA, InputB, EmitB, Supplie
   const asked = checkReaderOptions(options)
   if (!asked.ok) return walk(asked.refusal.detail)
   // cast: the readers take the erased AnyTransition; State, Input and Supplied are invariant in a Transition (schemas and env), so no overlap is found
-  const [x, y] = [a as unknown as AnyTransition, b as unknown as AnyTransition]
+  const [x, y] = [
+    ownTransition(a as unknown as AnyTransition),
+    ownTransition(b as unknown as AnyTransition),
+  ]
   for (const transition of [x, y]) {
     if (readingNodes(transition).some(node => Option.isNone(readsOfNode(node)))) {
       return walk('an opaque term may read anything')
@@ -388,7 +392,7 @@ export const idempotent = <State, Input, Emit, Supplied>(
   const asked = checkReaderOptions(options)
   if (!asked.ok) return walk(asked.refusal.detail)
   // cast: same erasure as in commutes above
-  const x = transition as unknown as AnyTransition
+  const x = ownTransition(transition as unknown as AnyTransition)
   if (readingNodes(x).some(node => Option.isNone(readsOfNode(node)) || opaqueIn(node))) {
     return walk('an opaque term may do anything')
   }

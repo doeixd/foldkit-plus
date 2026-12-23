@@ -24,6 +24,8 @@ import type { ObligationsOptions, ObligationsReport } from './toolingObligations
 import type { Certainty, DependencyEdgeKind, DerivedFact, EdgeKind } from './toolingRelations.js'
 import type * as Transition from './transition.js'
 import type { TransitionContract } from './transitionContract.js'
+import { withOwnArms } from './machineTypes.js'
+import { ownTransition } from './transitionMade.js'
 
 export type { DefinitionKind }
 
@@ -168,7 +170,12 @@ export const Definition = {
     ...base(ref, options, 'Definition.transition'),
     _tag: 'Transition',
     // cast: the entry table stores every transition erased; State, Input and Supplied are invariant
-    transition: ref.def as unknown as Transition.Transition<never, never, unknown, unknown>,
+    transition: ownTransition(ref.def) as unknown as Transition.Transition<
+      never,
+      never,
+      unknown,
+      unknown
+    >,
   }),
   /** A body-less transition contract (`Transition.contract`). */
   transitionContract: <S, I, Emit, Supplied, InputServices, EmitDeclared extends boolean>(
@@ -212,7 +219,7 @@ export const Definition = {
   ): DefinitionEntry => ({
     ...base(ref, options, 'Definition.machine'),
     _tag: 'Machine',
-    machine: ref.def,
+    machine: withOwnArms(ref.def),
   }),
   /** A migration (`Migration.make`). */
   migration: <From, To, Supplied>(

@@ -4,6 +4,7 @@
  */
 const tests = ['packages/metakit/test/interpreter-load.test.ts']
 const load = '../src/interpreterLoad.ts'
+const stages = '../src/loadedStages.ts'
 const loadable = '../src/bundleLoadable.ts'
 
 export default [
@@ -79,7 +80,7 @@ export default [
     name: "the loaded hold ignores the write's absence and stores the null as given",
     edits: [
       {
-        file: '../src/interpreterLoad.ts',
+        file: '../src/loadedStages.ts',
         find: 'hold: (value, before) => (value === null ? heldAbsence(forms, write, before) : value)',
         replace: 'hold: value => value',
       },
@@ -90,7 +91,7 @@ export default [
     name: 'the loaded hold takes the place as holding a value where its key is left out',
     edits: [
       {
-        file: '../src/interpreterLoad.ts',
+        file: '../src/loadedStages.ts',
         find: 'heldAbsence(forms, write, before)',
         replace: 'heldAbsence(forms, write, heldBefore(1))',
       },
@@ -101,7 +102,7 @@ export default [
     name: 'a loaded step keeps no check of its state',
     edits: [
       {
-        file: load,
+        file: stages,
         find: '    written: Option.some(written),\n',
         replace: '    written: Option.none(),\n',
       },
@@ -112,7 +113,7 @@ export default [
     name: "a loaded step's State stage takes the start as given",
     edits: [
       {
-        file: load,
+        file: stages,
         find: 'return copied.ok ? Result.succeed(copied.state) : Result.fail(refusedOf(copied.why))',
         replace: 'return Result.succeed(given)',
       },
@@ -123,7 +124,7 @@ export default [
     name: "a loaded step's Written stage takes the next state as given",
     edits: [
       {
-        file: load,
+        file: stages,
         find: 'return checked.ok ? Result.succeed(checked.state) : Result.fail(refusedOf(checked.why))',
         replace: 'return Result.succeed(candidate)',
       },
@@ -134,7 +135,7 @@ export default [
     name: "a loaded step's State refusal names no place",
     edits: [
       {
-        file: load,
+        file: stages,
         find: 'Why.State({ at: placeOf(why.at) })',
         replace: 'Why.State({ at: [] })',
       },

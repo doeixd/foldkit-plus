@@ -99,7 +99,6 @@ export const roles = {
   'bundleSchema.ts': 'reader',
   'bundleSlots.ts': 'reader',
   'can.ts': 'reader',
-  'caseNarrowing.ts': 'reader',
   // A change plan analyses a transition against a derived value for a runtime: a reader, like the graph.
   'change.ts': 'reader',
   'changeLinear.ts': 'reader',
@@ -253,6 +252,7 @@ export const roles = {
   'interpreterLayers.ts': 'reader',
   'indexSignatures.ts': 'value',
   'interpreterLoad.ts': 'reader',
+  'loadedStages.ts': 'reader',
   'malformed.ts': 'value',
   'listedChecks.ts': 'reader',
   'interpreterPrepare.ts': 'reader',
@@ -532,6 +532,7 @@ export const roles = {
   'passes/bottomUp.ts': 'reader',
   'passes/error.ts': 'value',
   'passes/front.ts': 'reader',
+  'passes/frontDefinition.ts': 'reader',
   'passes/frontOver.ts': 'reader',
   'passes/held.ts': 'reader',
   'passes/heldAsts.ts': 'reader',
@@ -624,6 +625,8 @@ export const roles = {
   'relationScope.ts': 'value',
   'residualJudge.ts': 'reader',
   'schemaAdmits.ts': 'value',
+  // The Schema a path finds under another, for the decoders and `readBy`.
+  'schemaAt.ts': 'value',
   'schemaChecks.ts': 'value',
   'schemaInterface.ts': 'reader',
   // A conditional's Schema as the union of its branches', which a fold's element reads.
@@ -668,10 +671,13 @@ export const roles = {
   'sqlWriter.ts': 'reader',
   // A Schema MetaKit takes, its AST graph frozen (row 247).
   'schemaFreeze.ts': 'value',
+  'schemaOwn.ts': 'value',
   // Each identified check of a Schema rebuilt as the check its identity names (row 251).
   'schemaRebuild.ts': 'value',
   'schemaSame.ts': 'value',
   'checkSame.ts': 'value',
+  // Whether an operand's Schema makes every check its argument's does.
+  'checksHeld.ts': 'value',
   // The copy both step checks read a state through (row 240); it imports nothing.
   'stateCopy.ts': 'shared',
   'readOnce.ts': 'reader',
@@ -679,6 +685,13 @@ export const roles = {
   'effectOptions.ts': 'reader',
   // The walk over plain records and arrays every copy makes (`stateCopy`, `readOnce`); it imports no copier.
   'callerView.ts': 'reader',
+  'copiedWith.ts': 'value',
+  // The member a case of a tag selects, for the decoders and `readBy`.
+  'caseNarrowing.ts': 'value',
+  // How a hold plan is built frozen, for whoever builds or loads one.
+  'holdPlanParts.ts': 'value',
+  // The reads of a loaded definition's terms, given the Schemas beside it.
+  'readBy.ts': 'value',
   'copyWalk.ts': 'shared',
   // What a caller's function is handed of a value held, and how one no Schema describes is built again.
   'handedOver.ts': 'value',
@@ -696,6 +709,7 @@ export const roles = {
   'keyedCopy.ts': 'value',
   // What a keyed list's declaration runs as it parses one (row 244).
   'keyedParse.ts': 'value',
+  'sameDuties.ts': 'value',
   // The whole check of a step's next value, read from parts known to pass (rows 229 and 230).
   'stepCheck.ts': 'value',
   'store.ts': 'reader',
@@ -750,8 +764,10 @@ export const roles = {
   'transitionCommutesSchema.ts': 'reader',
   'transitionContract.ts': 'value',
   'transitionHash.ts': 'reader',
+  'transitionExplain.ts': 'reader',
   'transitionLift.ts': 'value',
   'transitionLists.ts': 'value',
+  'transitionMade.ts': 'value',
   'transitionMake.ts': 'value',
   'transitionObserve.ts': 'reader',
   'transitionObserveDomain.ts': 'reader',
@@ -760,6 +776,7 @@ export const roles = {
   'transitionObserveReplay.ts': 'reader',
   'transitionObserveSchema.ts': 'reader',
   'transitionOpaque.ts': 'value',
+  'transitionOwed.ts': 'value',
   'transitionPatch.ts': 'value',
   'transitionPreserve.ts': 'value',
   'transitionReassemble.ts': 'value',
@@ -774,6 +791,7 @@ export const roles = {
   // reading is: `Transition.step` hands it evaluation, and a lifted child's
   // opaque term the evaluator of whichever reader runs the term.
   'transitionStep.ts': 'value',
+  'transitionSupplied.ts': 'value',
   'transitionWay.ts': 'value',
   'transitionWrites.ts': 'reader',
   // The membership test a write asks of a union's members, as `Schema.is` answers it.

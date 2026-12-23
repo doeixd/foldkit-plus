@@ -37,7 +37,10 @@ import { format as formatPath, type EnvOf, type Expr } from './path.js'
 import { interfaceOfAst } from './schemaInterface.js'
 import { nodeOf } from './term.js'
 import { executablePayload, transitionParts, type TransitionTerms } from './transitionHash.js'
+import { owedBeyond, owedReason } from './transitionOwed.js'
 import type { Transition } from './transitionShape.js'
+import { ownTransition } from './transitionMade.js'
+import type { Authentic } from './made.js'
 
 /** The root a transition's paths are read against: `{ state, input, supplied }`. */
 export const transitionRoot = (env: {
@@ -181,40 +184,23 @@ export const snapshotBundleOptions = <Shape extends Readonly<Record<string, Sche
 
 /** Refusals for recorded-only admission obligations that a bundle has no field to state. */
 const recordedAdmissionRefusals = (
-  transition: Pick<Transition<unknown, unknown, unknown, unknown, unknown>, 'keeps'>,
-): ReadonlyArray<Refusal> => {
-  const rec = transition.keeps.recorded
-  return [
-    ...(Option.isSome(rec.input)
-      ? [
-          {
-            at: 'input',
-            reason: 'accepts' as const,
-            detail:
-              'the transition carries recorded input admission beyond its live input Schema, which a bundle cannot state',
-          },
-        ]
-      : []),
-    ...(Option.isSome(rec.supplied)
-      ? [
-          {
-            at: 'supplied',
-            reason: 'accepts' as const,
-            detail:
-              'the transition carries recorded supplied admission beyond its live supplied Schema, which a bundle cannot state',
-          },
-        ]
-      : []),
-    ...(Option.isSome(rec.state)
-      ? rec.state.value.owners.map(({ at }) => ({
-          at: at.length === 0 ? 'state' : formatPath(['state', ...at]),
-          reason: 'accepts' as const,
-          detail:
-            'the transition carries recorded state admission beyond its live state Schema, which a bundle cannot state',
-        }))
-      : []),
-  ]
-}
+  transition: Authentic<Pick<Transition<unknown, unknown, unknown, unknown, unknown>, 'keeps'>>,
+): ReadonlyArray<Refusal> =>
+  (['input', 'supplied', 'state'] as const)
+    .filter(part => Option.isSome(owedBeyond(transition, [part])))
+    .flatMap(part =>
+      (part === 'state'
+        ? Option.match(transition.keeps.recorded.state, {
+            onNone: () => [],
+            onSome: ({ owners }) => owners.map(({ at }) => at),
+          })
+        : [[]]
+      ).map(at => ({
+        at: formatPath([part, ...at]),
+        reason: 'accepts' as const,
+        detail: `${owedReason(part)}, which a bundle cannot state`,
+      })),
+    )
 
 /** The definition hash a bundle's content gives, from its node table's hashes. */
 export const fingerprintOf = (bundle: PortableBundle): Effect.Effect<string, Unhashable> =>
@@ -313,10 +299,11 @@ const interfaceJson = (
  * transition missing a Schema (`Transition.opaque`) or a write of another way.
  */
 export const encodeTransitionBundle = <State, Input, Emit, Supplied, InputServices>(
-  transition: Transition<State, Input, Emit, Supplied, InputServices>,
+  given: Transition<State, Input, Emit, Supplied, InputServices>,
   options: { readonly profile: ReadinessProfile },
-): Effect.Effect<PortableTransitionBundle, BundleError> =>
-  Effect.gen(function* () {
+): Effect.Effect<PortableTransitionBundle, BundleError> => {
+  const transition = ownTransition(given)
+  return Effect.gen(function* () {
     const { profile } = options
     const schemas = Option.all({
       state: transition.stateSchema,
@@ -372,3 +359,4 @@ export const encodeTransitionBundle = <State, Input, Emit, Supplied, InputServic
     }
     return yield* sealed(bundle, profile)
   })
+}

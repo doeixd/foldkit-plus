@@ -8,7 +8,7 @@
 import { Effect, Option, type SchemaAST } from 'effect'
 import { callsOf } from './artifactCalls.js'
 import { childrenOf } from './artifactEntry.js'
-import { resolveAstSegments } from './artifactKinds.js'
+import { resolveAstSegments } from './schemaAt.js'
 import {
   caseNarrowings,
   isPrefixOf,

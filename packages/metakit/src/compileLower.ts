@@ -52,7 +52,7 @@ import { LowerUnsupportedError, refusal, within, type PassMeta } from './passes/
 import { astMayBeKeyed } from './passes/heldAsts.js'
 import type { Annotated } from './passes/pass.js'
 import * as Path from './path.js'
-import { isTransition } from './transitionRecorded.js'
+import { isTransition } from './transitionMade.js'
 import type { Checks, Transition } from './transitionShape.js'
 import { portableCheck, type PortableCheck } from './valueCheck.js'
 import { patchesInPlace } from './writeHoldRun.js'

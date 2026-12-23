@@ -45,8 +45,8 @@ export default [
     edits: [
       {
         file: '../src/definitionHash.ts',
-        find: '  Object.entries(machine.transitions).sort(([a], [b]) => byCodeUnits(a, b))',
-        replace: '  Object.entries(machine.transitions)',
+        find: '    .map(([tag, arm]) => [tag, ownTransition(arm)] as const)\n    .sort(([a], [b]) => byCodeUnits(a, b))',
+        replace: '    .map(([tag, arm]) => [tag, ownTransition(arm)] as const)',
       },
     ],
     tests,

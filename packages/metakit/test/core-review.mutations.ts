@@ -233,9 +233,9 @@ const transitions = [
     '../src/transitionLift.ts',
     `args: [
                 Node.Path({
-                  segments: ['state', ...path.segments],
-                  ast: path.ast,
-                  ...Node.placedForms(Node.SLICE_FORMS, Node.formsAlong(path.node)),
+                  segments: ['state', ...segments],
+                  ast,
+                  ...Node.placedForms(Node.SLICE_FORMS, Node.formsAlong(outer)),
                 }),
               ],`,
     'args: [Node.Lit({ value: 1 })],',

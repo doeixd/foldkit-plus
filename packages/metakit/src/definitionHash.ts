@@ -26,6 +26,7 @@ import {
   type Hashed,
   type TransitionDefinition,
 } from './transitionHash.js'
+import { ownTransition } from './transitionMade.js'
 
 type Failure = Unhashable | EncodeError
 
@@ -179,11 +180,13 @@ const startPayload = (machine: MachineDefinition): Effect.Effect<Hashable, Unhas
       }),
   })
 
-/** A machine's arms, sorted by tag. */
+/** A machine's arms, sorted by tag; refused where MetaKit did not build one. */
 export const armsOf = (
   machine: MachineDefinition,
 ): ReadonlyArray<readonly [tag: string, TransitionDefinition]> =>
-  Object.entries(machine.transitions).sort(([a], [b]) => byCodeUnits(a, b))
+  Object.entries(machine.transitions)
+    .map(([tag, arm]) => [tag, ownTransition(arm)] as const)
+    .sort(([a], [b]) => byCodeUnits(a, b))
 
 type ArmVisibility = 'client' | 'answer' | 'internal'
 

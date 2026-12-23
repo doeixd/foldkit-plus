@@ -16,7 +16,8 @@ import {
   type Top,
 } from './operationTop.js'
 import type { Expr } from './path.js'
-import { freeze, listOf } from './platform.js'
+import { freeze, isArray, listOf, map } from './platform.js'
+import { settled } from './schemaOwn.js'
 
 type CorePrefix = (typeof Node.RESERVED_PREFIXES)[number]
 
@@ -452,8 +453,11 @@ export const declare = <
   extra: X,
 ): Operation<Id, V, Args, R, N, C> & { readonly descriptor: X } => {
   // Each part is read once, the list by its positions: what is checked here is what the descriptor holds.
-  const { id, returns } = spec
-  const args = freeze(listOf(spec.args))
+  const { id, args: given } = spec
+  const returns = settled(spec.returns)
+  // A list by its positions, whatever it says of itself; one that can only be walked, by walking it once.
+  const listed = isArray(given) ? listOf(given) : Array.from(given)
+  const args = freeze(map(listed, settled))
   // cast: an omitted version infers `V` as its default, 1.
   const version = checkHead(id, spec.version) as V
   const claims = toForeignClaims(spec.claims)

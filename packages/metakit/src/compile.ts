@@ -29,5 +29,6 @@ export {
   type MigrationStepOutcome,
   type MigrationSuppliedArg,
 } from './compileMigration.js'
+export * as Front from './passes/frontDefinition.js'
 export { jsTarget } from './compileJsPipeline.js'
 export type { Answer, Outcome, Refusal, Why } from './lowered.js'

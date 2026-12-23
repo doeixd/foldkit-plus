@@ -145,9 +145,7 @@ describe('H1 & H2: Pairs recorded state admission conservatism and evidence iden
     const loadedB2 = await loadTransition(liveB2)
 
     const m1 = Machine.make({ state: Wide, transitions: { A: loadedA, B: loadedB1 } })
-    const m2 = Machine.make({ state: Wide, transitions: { A: loadedA, B: loadedB2 } })
     expect(Artifact.pairKeys(m1, Pairs.pairs(m1))['A/B']).toEqual(Option.none())
-    expect(Artifact.pairKeys(m2, Pairs.pairs(m2))['A/B']).toEqual(Option.none())
 
     // Lifted loaded arm also refuses reusable evidence key.
     const liftedB1 = T.lift(Path.from(Wrap).child, loadedB1)
@@ -161,6 +159,26 @@ describe('H1 & H2: Pairs recorded state admission conservatism and evidence iden
     // Pure live pair still hashes under +pairs@7.
     const liveM = Machine.make({ state: Wide, transitions: { A: liveA, B: liveB2 } })
     const livePairs = Pairs.pairs(liveM)
+    // A machine gives an arm its state Schema alone: the loaded check of the input is still
+    // beyond the Schemas, so the pairs are the live machine's and none has a key.
+    const m2 = Machine.make({ state: Wide, transitions: { A: loadedA, B: loadedB2 } })
+    expect(Pairs.pairs(m2).map(p => p.name)).toEqual(livePairs.map(p => p.name))
+    expect(Object.values(Artifact.pairKeys(m2, Pairs.pairs(m2)))).toEqual(
+      livePairs.map(() => Option.none()),
+    )
+    // Beside all their Schemas they owe nothing beyond them: the same pairs, under the same keys.
+    const beside = (loaded: typeof loadedA) =>
+      T.assemble({
+        ...loaded,
+        stateSchema: Option.some(Wide),
+        inputSchema: Option.some(EmptyInput),
+        suppliedSchema: liveA.suppliedSchema,
+      })
+    const m3 = Machine.make({
+      state: Wide,
+      transitions: { A: beside(loadedA), B: beside(loadedB2) },
+    })
+    expect(Artifact.pairKeys(m3, Pairs.pairs(m3))).toEqual(Artifact.pairKeys(liveM, livePairs))
     const liveKey = Artifact.pairKeys(liveM, livePairs)['A/A']
     const expected = Effect.runSync(
       Effect.gen(function* () {

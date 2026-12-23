@@ -476,7 +476,6 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `PlanOptions` | interface |
 | `Planned` | interface |
 | `PlannedOf` | type |
-| `Planning` | type |
 | `Plans` | interface |
 | `PlansOptions` | interface |
 | `Question` | interface |
@@ -502,6 +501,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `CompiledStepArgs` | type |
 | `CompiledStepOptions` | interface |
 | `Evaluation` | type |
+| `Front` | namespace re-export |
 | `Held` | type |
 | `MachineStep` | type |
 | `MigrationStepOutcome` | type |
@@ -2675,6 +2675,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `checkOf` | const |
 | `combine` | const |
 | `contract` | const |
+| `declaresSupplied` | const |
 | `emit` | const |
 | `evaluateStep` | const |
 | `exclude` | const |
@@ -2694,6 +2695,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `patch` | function |
 | `patchWhere` | const |
 | `pathsOf` | const |
+| `pathsOfSchemas` | const |
 | `portableCheck` | const |
 | `readingNodes` | const |
 | `refusal` | const |
@@ -2705,6 +2707,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `setAt` | const |
 | `step` | const |
 | `stepWith` | const |
+| `suppliedStruct` | const |
 | `targetOf` | const |
 | `wayOf` | const |
 | `writtenPaths` | const |

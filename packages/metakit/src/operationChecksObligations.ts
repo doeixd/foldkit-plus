@@ -12,6 +12,11 @@ import type { Expr } from './path.js'
 import * as Temporal from './temporal.js'
 import { instantiationName } from './artifactCalls.js'
 import { collectNodeOps } from './operationChecksDependencies.js'
+import { ownTransition } from './transitionMade.js'
+import type { Transition } from './transitionShape.js'
+
+// any: a transition is invariant in its types, and its operations are read whatever they are
+type AnyTransition = Transition<any, any, any, any, any>
 
 const claimNamesOf = (claims: Node.ForeignClaims): ReadonlyArray<string> => {
   const names: Array<string> = []
@@ -32,20 +37,13 @@ const claimNamesOf = (claims: Node.ForeignClaims): ReadonlyArray<string> => {
  * list of Operations, for each `OperationImplementations` table (and optional SQL dialects).
  * Each instantiation of a generic operation owes its own claims, under a name
  * holding its signature, which only a check of an instantiation with that
- * signature discharges.
+ * signature discharges. Refuses a transition, or an arm of a machine, that this copy of MetaKit did not build.
  */
 export const lawObligations = (
   from:
     | Pick<Language, 'operations'>
     | { readonly transitions: Readonly<Record<string, unknown>> }
-    | {
-        readonly when: Expr<never, boolean | null>
-        readonly writes: ReadonlyArray<{ readonly value: Expr<never, unknown> }>
-        readonly emits: ReadonlyArray<{
-          readonly when?: Option.Option<Node.Node> | undefined
-          readonly fields: ReadonlyArray<readonly [string, Node.Node]>
-        }>
-      }
+    | AnyTransition
     | Expr<never, unknown>
     | ReadonlyArray<OperationTop>,
   tables: ReadonlyArray<OperationImplementations>,
@@ -60,18 +58,12 @@ export const lawObligations = (
     }
     if (op.claims.retraction !== undefined) addOp(op.claims.retraction.of)
   }
-  const addTransition = (t: {
-    readonly when: Expr<never, boolean | null>
-    readonly writes: ReadonlyArray<{ readonly value: Expr<never, unknown> }>
-    readonly emits: ReadonlyArray<{
-      readonly when?: Option.Option<Node.Node> | undefined
-      readonly fields: ReadonlyArray<readonly [string, Node.Node]>
-    }>
-  }): void => {
+  const addTransition = (given: AnyTransition): void => {
+    const t = ownTransition(given)
     collectNodeOps(t.when.node, ops)
     for (const w of t.writes) collectNodeOps(w.value.node, ops)
     for (const e of t.emits) {
-      if (e.when !== undefined && Option.isSome(e.when)) collectNodeOps(e.when.value, ops)
+      if (Option.isSome(e.when)) collectNodeOps(e.when.value, ops)
       for (const [, fieldNode] of e.fields) collectNodeOps(fieldNode, ops)
     }
   }
@@ -81,15 +73,8 @@ export const lawObligations = (
     for (const op of source) addOp(op.descriptor)
   } else if ('transitions' in source) {
     for (const t of Object.values(source.transitions)) {
-      addTransition(
-        t as {
-          readonly when: Expr<never, boolean | null>
-          readonly writes: ReadonlyArray<{ readonly value: Expr<never, unknown> }>
-          readonly emits: ReadonlyArray<{
-            readonly fields: ReadonlyArray<readonly [string, Node.Node]>
-          }>
-        },
-      )
+      // cast: it is asked whether it is one before a part of it is read
+      addTransition(t as AnyTransition)
     }
   } else if ('writes' in source) {
     addTransition(source)

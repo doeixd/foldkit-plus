@@ -27,6 +27,7 @@ import {
 } from '../src/compileJsPipeline.js'
 import { lowerMachine } from '../src/compileLower.js'
 import * as Front from '../src/passes/front.js'
+import * as Definition from '../src/passes/frontDefinition.js'
 import { over } from '../src/passes/frontOver.js'
 import { Cart } from './support/statesCart.js'
 
@@ -521,7 +522,7 @@ describe('Compile through the pipeline', () => {
       session.post('Profiler.disable')
       return counted
     }
-    const standard = over(Front.standard, Front.machine<typeof Cart>, Front.machineTerms)
+    const standard = over(Front.standard, Definition.machine<typeof Cart>, Definition.machineTerms)
     const front = calls(() => Pipeline.runSync(standard, Cart))
     const direct = calls(() => lowerMachine(Pass.annotate(Cart), lowerMachinePass.meta))
     const piped = calls(() => Pipeline.runSync(jsMachinePipeline, Cart))

@@ -249,8 +249,19 @@ export default [
     edits: [
       {
         file: '../src/machine.ts',
-        find: 'if (declaresSupplied(declared)) {',
+        find: 'if (Transition.declaresSupplied(declared)) {',
         replace: 'if (false) {',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the law check spreads the transition it is given',
+    edits: [
+      {
+        file: '../src/syncDeclared.ts',
+        find: 'Transition.assemble({ ...declared, inputSchema: Option.some(input) })',
+        replace: '{ ...declared, inputSchema: Option.some(input) }',
       },
     ],
     tests,
@@ -284,6 +295,17 @@ export default [
         file: '../src/machine.ts',
         find: 'shared.dependencies.some(owned => Path.isPrefix(owned, path))',
         replace: 'shared.dependencies.some(owned => Path.meets(owned, path))',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'fromMachine takes what has the tag of a transition',
+    edits: [
+      {
+        file: '../src/machine.ts',
+        find: 'Transition.isTransition(value)',
+        replace: "(value as AnyTransition<Root> | undefined)?._tag === 'Transition'",
       },
     ],
     tests,

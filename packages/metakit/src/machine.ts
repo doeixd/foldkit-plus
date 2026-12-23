@@ -99,7 +99,7 @@ export {
   type Reachability,
 } from './machinePhaseGraph.js'
 export {
-  asInternal as internal,
+  internal,
   type AnswerArm,
   type AnswerTransitions,
   type ArmOf,

@@ -260,11 +260,15 @@ export interface TransitionPaths<State, Input, Supplied> {
   readonly supplied: PathAccessor<TransitionEnv<State, Input, Supplied>, Supplied>
 }
 
-/** The accessors of `{ state, input, supplied }`, each typed by its Schema. */
-export const pathsOf = <S extends Schema.Top, I extends Schema.Top, Sup extends SuppliedShape>(
+/** `pathsOf`, where the supplied values are of one Schema already. */
+export const pathsOfSchemas = <
+  S extends Schema.Top,
+  I extends Schema.Top,
+  Sup extends SuppliedShape,
+>(
   state: S,
   input: I,
-  supplied: Sup,
+  supplied: Schema.Codec<Path.EnvOf<Sup>, unknown, unknown, unknown>,
 ): TransitionPaths<S['Type'], I['Type'], Path.EnvOf<Sup>> => {
   type Env = TransitionEnv<S['Type'], I['Type'], Path.EnvOf<Sup>>
   return {
@@ -274,12 +278,32 @@ export const pathsOf = <S extends Schema.Top, I extends Schema.Top, Sup extends 
       true
     >,
     input: Path.accessor(['input'], Option.some(input.ast)),
-    supplied: Path.accessor(['supplied'], Option.some(Schema.Struct(supplied).ast)),
+    supplied: Path.accessor(['supplied'], Option.some(supplied.ast)),
   }
 }
 
+/** The accessors of `{ state, input, supplied }`, each typed by its Schema. */
+export const pathsOf = <S extends Schema.Top, I extends Schema.Top, Sup extends SuppliedShape>(
+  state: S,
+  input: I,
+  supplied: Sup,
+): TransitionPaths<S['Type'], I['Type'], Path.EnvOf<Sup>> =>
+  pathsOfSchemas<S, I, Sup>(state, input, suppliedStruct(supplied))
+
 /** The Schema of each supplied value, by name: `{ now: Schema.Int, id: Schema.String }`. */
 export type SuppliedShape = Readonly<Record<string, Schema.Top>>
+
+/** The Schema of the values `supplied` names. */
+export const suppliedStruct = <Sup extends SuppliedShape>(
+  supplied: Sup | undefined,
+): Schema.Codec<Path.EnvOf<Sup>, unknown, unknown, unknown> =>
+  // cast: Path.EnvOf<Sup> is a conditional over the unresolved Sup, which no value of Struct({}) is comparable to
+  Schema.Struct(supplied ?? {}) as unknown as Schema.Codec<
+    Path.EnvOf<Sup>,
+    unknown,
+    unknown,
+    unknown
+  >
 
 /** A write's target, checked to lie under `state`, without the leading segment. */
 export const targetOf = (target: unknown, name: string): ReadonlyArray<string> => {

@@ -1,7 +1,7 @@
 const tests = ['packages/metakit/test/pass-front.test.ts']
 const normalize = '../src/passes/normalize.ts'
 const specialize = '../src/passes/specialize.ts'
-const front = '../src/passes/front.ts'
+const front = '../src/passes/frontDefinition.ts'
 const bottomUp = '../src/passes/bottomUp.ts'
 const sqlPipeline = '../src/sqlPipeline.ts'
 const sqlLowering = '../src/sqlLowering.ts'
@@ -95,9 +95,9 @@ export default [
     name: 'a copied definition loses its prototype',
     edits: [
       {
-        file: front,
-        find: 'Object.create(Object.getPrototypeOf(from), {',
-        replace: 'Object.create(Object.prototype, {',
+        file: '../src/copiedWith.ts',
+        find: 'create(protoOf(original))',
+        replace: 'create(Object.prototype)',
       },
     ],
     tests,

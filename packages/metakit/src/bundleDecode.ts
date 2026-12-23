@@ -10,7 +10,7 @@ import {
 } from './artifactClaims.js'
 import { caseNarrowings, narrowedRead, type Narrowing } from './caseNarrowing.js'
 import { childrenOf } from './artifactEntry.js'
-import { resolveAstSegments, resolveRawSegments } from './artifactKinds.js'
+import { resolveAstSegments, resolveRawSegments } from './schemaAt.js'
 import {
   ArtifactDecodeError,
   type ArtifactClaimError,

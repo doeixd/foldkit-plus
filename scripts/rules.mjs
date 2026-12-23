@@ -350,6 +350,10 @@ export const checks = {
     also: 'each module that asks for members without their checks says why it may',
     ...census(`${metakit}test/members-dropping-checks.test.ts`, metakitSrcOr()),
   },
+  'census:annotation-reads': {
+    also: 'each annotation a reader answers from is on the list a Schema is frozen by',
+    ...census(`${metakit}test/annotation-reads.test.ts`, metakitSrcOr(`${metakit}test/support/`)),
+  },
   'census:made-makers': {
     also: 'row 305: each module that records a thing as made by MetaKit is named, and no caller reaches one that takes a thing as given',
     ...census(`${metakit}test/made-makers.test.ts`, metakitSrcOr(`${metakit}package.json`)),

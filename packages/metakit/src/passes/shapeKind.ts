@@ -6,31 +6,12 @@
  */
 import { Match, Option, SchemaAST, type Schema } from 'effect'
 import { isAlwaysInteger } from '../ops/integerTerm.js'
+import { holdsChecks } from '../checksHeld.js'
+import { flatChecks } from '../flatChecks.js'
 import * as Node from '../node.js'
 import { membersDroppingChecks, membersOf } from '../absenceShape.js'
 import { declaresNoNul, isFiniteNumber, isInteger, isText } from '../schemaAdmits.js'
 import { NumericCheck, readNumericCheck } from '../schemaNumericChecks.js'
-
-const flattenChecks = (
-  checks: ReadonlyArray<SchemaAST.Check<unknown>> | undefined,
-): ReadonlyArray<SchemaAST.Check<unknown>> =>
-  (checks ?? []).flatMap(check =>
-    Match.valueTags(check, {
-      FilterGroup: group => flattenChecks(group.checks),
-      Filter: () => [check],
-    }),
-  )
-
-const sameSchemaCheck = (
-  have: SchemaAST.Check<unknown>,
-  need: SchemaAST.Check<unknown>,
-): boolean => {
-  if (have === need) return true
-  const h = have.annotations?.representation
-  const n = need.annotations?.representation
-  if (h?.id === undefined || n?.id === undefined || h.id !== n.id) return false
-  return JSON.stringify(h.payload ?? null) === JSON.stringify(n.payload ?? null)
-}
 
 const memberWithinTarget = (
   member: SchemaAST.AST,
@@ -44,16 +25,14 @@ const memberWithinTarget = (
   }
   if (member._tag !== target._tag) return false
   if (SchemaAST.isNumber(member) || SchemaAST.isString(member) || SchemaAST.isBoolean(member)) {
-    const have = flattenChecks(member.checks)
-    const need = flattenChecks(target.checks)
-    return need.every(req => have.some(candidate => sameSchemaCheck(candidate, req)))
+    return holdsChecks(member, target)
   }
   return false
 }
 
 const onlyNumericKinds = (ast: SchemaAST.AST, allowed: ReadonlyArray<'finite' | 'int'>): boolean =>
   SchemaAST.isNumber(ast) &&
-  flattenChecks(ast.checks).every(check =>
+  flatChecks(ast.checks).every(check =>
     Option.exists(readNumericCheck(check), numeric =>
       NumericCheck.$is('Kind')(numeric) ? allowed.includes(numeric.kind) : false,
     ),
@@ -70,20 +49,20 @@ const targetAcceptsNumber = (target: SchemaAST.AST, integer: boolean, finite: bo
     if (!SchemaAST.isNumber(member)) return false
     if (integer) return onlyNumericKinds(member, ['finite', 'int'])
     if (finite) return onlyNumericKinds(member, ['finite'])
-    return flattenChecks(member.checks).length === 0
+    return flatChecks(member.checks).length === 0
   })
 
 const targetAcceptsText = (target: SchemaAST.AST, noNul: boolean): boolean =>
   membersToFit(target).some(member => {
     if (!SchemaAST.isString(member)) return false
     return noNul
-      ? flattenChecks(member.checks).every(declaresNoNul)
-      : flattenChecks(member.checks).length === 0
+      ? flatChecks(member.checks).every(declaresNoNul)
+      : flatChecks(member.checks).length === 0
   })
 
 const targetAcceptsBoolean = (target: SchemaAST.AST): boolean =>
   membersToFit(target).some(
-    member => SchemaAST.isBoolean(member) && flattenChecks(member.checks).length === 0,
+    member => SchemaAST.isBoolean(member) && flatChecks(member.checks).length === 0,
   )
 
 /** Whether every value `source` holds other than null fits `target`, `check` deciding a literal. */

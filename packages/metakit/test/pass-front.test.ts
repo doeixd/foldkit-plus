@@ -286,13 +286,14 @@ describe('Compile and SQL see the one front', () => {
       input: None,
       apply: ({ state }) => [Transition.set(state.x, 1)],
     })
-    expect(Front.transition(Front.standard, Same)).toBe(Same)
+    expect(Compile.Front.transition(Front.standard, Same)).toBe(Same)
     const definition = Machine.make({ state: State, transitions: { Zero, Same } })
-    const fronted = Front.machine(Front.standard, definition)
+    const fronted = Compile.Front.machine(Front.standard, definition)
     expect(fronted).not.toBe(definition)
     expect(Reflect.ownKeys(fronted)).toEqual(Reflect.ownKeys(definition))
     expect(Object.getPrototypeOf(fronted)).toBe(Object.getPrototypeOf(definition))
     const arms = fronted.transitions
+    expect(Transition.isTransition(arms['Zero'])).toBe(true)
     expect(arms['Same']).toBe(definition.transitions['Same'])
     expect(arms['Zero']).not.toBe(definition.transitions['Zero'])
     expect(Reflect.ownKeys(arms['Zero']!)).toEqual(Reflect.ownKeys(definition.transitions['Zero']!))

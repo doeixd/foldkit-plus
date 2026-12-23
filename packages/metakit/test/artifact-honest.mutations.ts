@@ -22,7 +22,7 @@ export default [
     name: 'a field one variant lacks is read as one that may be null',
     edits: [
       {
-        file: '../src/artifactKinds.ts',
+        file: '../src/schemaAt.ts',
         find: 'resolveRawSegments(oneOfAsts(hits), rest)',
         replace:
           'resolveRawSegments(oneOfAsts(hits.length < members.length ? [...hits, Schema.Null.ast] : hits), rest)',
@@ -79,7 +79,7 @@ export default [
     name: 'a field below one two variants declare otherwise is read of each alone',
     edits: [
       {
-        file: '../src/artifactKinds.ts',
+        file: '../src/schemaAt.ts',
         find: 'resolveRawSegments(oneOfAsts(hits), rest)',
         replace: 'resolveRawSegments(hits[0]!, rest)',
       },

@@ -35,6 +35,7 @@ import { onTheWay } from './readOnce.js'
 import type { Checks, Transition, TransitionEnv } from './transitionShape.js'
 import { admits, type Check } from './valueCheck.js'
 import * as Verdict from './verdict.js'
+import type { Authentic } from './made.js'
 
 export type { Reading } from './guardExplainReadings.js'
 
@@ -366,25 +367,20 @@ export const explain = <Env>(
   options?: Expr.ReaderOptions,
 ): Explanation<Env> => explainWith<Env>(nodeOf(expr), partialEnv, options, {})
 
-const transitionRoots = <S, I, E, Sup>(t: Transition<S, I, E, Sup>): EnvAstRoots => ({
+const transitionRoots = <S, I, E, Sup>(t: Authentic<Transition<S, I, E, Sup>>): EnvAstRoots => ({
   state: Option.map(t.stateSchema, s => s.ast),
   input: Option.map(t.inputSchema, s => s.ast),
   supplied: Option.map(t.suppliedSchema, s => s.ast),
 })
 
-/**
- * Developer explanation of why `transition`'s guard has `Transition.can`'s
- * verdict on `partial`. Redacted paths and Effect `Redacted` values are
- * replaced with `{ _tag: 'Redacted' }`; terms derived from secrets withhold
- * non-boolean values and refusal details. Carries state/supplied places and
- * terms — send `Transition.refusal` to clients.
- */
+/** `Transition.explain` (`transitionExplain.ts`), of a transition already asked for. */
 export const explainGuard = <State, Input, Emit, Supplied>(
-  transition: Transition<State, Input, Emit, Supplied>,
+  transition: Authentic<Transition<State, Input, Emit, Supplied>>,
   partial: NoInfer<Expr.PartialEnv<TransitionEnv<State, Input, Supplied>>>,
   options?: Expr.ReaderOptions,
-): Explanation<TransitionEnv<State, Input, Supplied>> =>
-  explainWith(transition.when.node, partial, options, transitionRoots(transition))
+): Explanation<TransitionEnv<State, Input, Supplied>> => {
+  return explainWith(transition.when.node, partial, options, transitionRoots(transition))
+}
 
 /** Collect every failing field path of `value` against `check`, without quoting any runtime value. */
 const failedInputFields = (
@@ -442,9 +438,9 @@ const rootReadable = (partial: object, walk: Copying): boolean => {
   }
 }
 
-/** Wire-safe public refusal for a client (`Transition.refusal`); carries only input field paths, fixed reason tags, and public labels. */
+/** `Transition.refusal` (`transitionExplain.ts`), of a transition already asked for. */
 export const refusalGuard = <State, Input, Emit, Supplied>(
-  transition: Transition<State, Input, Emit, Supplied>,
+  transition: Authentic<Transition<State, Input, Emit, Supplied>>,
   partial: NoInfer<Expr.PartialEnv<TransitionEnv<State, Input, Supplied>>>,
   options?: Expr.ReaderOptions,
 ): PublicRefusal => {

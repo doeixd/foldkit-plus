@@ -21,6 +21,8 @@ import {
   type HarvestedLiteral,
 } from './temporalInputDraw.js'
 import { generator } from './temporalWalk.js'
+import { ownTransition } from './transitionMade.js'
+import { declaresSupplied } from './transitionSupplied.js'
 
 /** A per-arm Schema narrowing, bound to the arm by typed reference (Rule 22). */
 export interface ArmAssumption<State> {
@@ -81,19 +83,9 @@ export interface DrawnArm<Tag extends string> {
  * of the arm's declared `Input` and `Supplied` types.
  *
  * Throws at definition time (Rule 11) if neither `input` nor `supplied` is
- * given, or if `input` (resp. `supplied`) is passed for an arm that declares
- * no `inputSchema` (resp. `suppliedSchema`).
+ * given, if `input` is passed for an arm that declares no input, or if
+ * `supplied` is passed for one that declares none (`Transition.declaresSupplied`).
  */
-const isEmptyStructSchema = (schema: Schema.Top): boolean => {
-  const ast = SchemaAST.toType(schema.ast)
-  const cur = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
-  return (
-    SchemaAST.isObjects(cur) &&
-    cur.propertySignatures.length === 0 &&
-    cur.indexSignatures.length === 0
-  )
-}
-
 export const narrow = <
   State,
   Input,
@@ -105,20 +97,16 @@ export const narrow = <
   arm: Transition<State, Input, Emit, Supplied>,
   schemas: NarrowSchemas<Input, Supplied, NI, NS>,
 ): ArmAssumption<State> => {
+  const { accepts } = ownTransition(arm)
   if (schemas.input === undefined && schemas.supplied === undefined) {
     throw new Error('[metakit] Temporal.narrow: at least one of input or supplied must be provided')
   }
-  if (schemas.input !== undefined && Option.isNone(arm.inputSchema)) {
-    throw new Error(
-      '[metakit] Temporal.narrow: arm declares no inputSchema, so input cannot be narrowed',
-    )
+  if (schemas.input !== undefined && accepts.input.length === 0) {
+    throw new Error('[metakit] Temporal.narrow: arm declares no input, so input cannot be narrowed')
   }
-  if (
-    schemas.supplied !== undefined &&
-    (Option.isNone(arm.suppliedSchema) || isEmptyStructSchema(arm.suppliedSchema.value))
-  ) {
+  if (schemas.supplied !== undefined && !declaresSupplied(arm)) {
     throw new Error(
-      '[metakit] Temporal.narrow: arm declares no suppliedSchema, so supplied cannot be narrowed',
+      '[metakit] Temporal.narrow: arm declares no supplied values, so supplied cannot be narrowed',
     )
   }
   return Object.freeze({

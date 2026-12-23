@@ -185,6 +185,20 @@ const board = Machine.compose({
   },
 })
 
+/** What is asked of a golden transition, given it with its own types. */
+type Ask<R> = <S, I, E>(transition: Transition.Transition<S, I, E>) => R
+
+/** Every golden transition, for a test that asks more of it than its hash. */
+export const goldenTransitions: ReadonlyArray<readonly [string, <R>(ask: Ask<R>) => R]> = [
+  ['bump', ask => ask(bump)],
+  ['bump grows', ask => ask(bumpGrows)],
+  ['reset', ask => ask(reset)],
+  ['taxed', ask => ask(taxed)],
+  ['update', ask => ask(update)],
+  ['freeze', ask => ask(freeze)],
+  ['deposit', ask => ask(deposit)],
+]
+
 /** Every golden definition, by a name used only to report a mismatch. */
 export const goldens: ReadonlyArray<readonly [string, Effect.Effect<Golden, unknown>]> = [
   ['schema Int', one(Artifact.schemaFingerprint(Schema.Int))],

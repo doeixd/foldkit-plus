@@ -1,12 +1,13 @@
 /**
  * What a `Match` on a union's tag tells of the reads inside its cases: the one
- * member a case selects. The artifact decoders and `Machine.records` ask here.
+ * member a case selects. The artifact decoders, `Machine.records` and the
+ * binding of a loaded definition's reads (`readBy.ts`) ask here.
  */
 import { Option, type SchemaAST } from 'effect'
-import { resolveRawSegments } from './artifactKinds.js'
 import type * as Node from './node.js'
 import { readerAst } from './path.js'
 import { wayMayMiss } from './pathSchema.js'
+import { resolveRawSegments } from './schemaAt.js'
 import { discriminantOf } from './unionDiscriminant.js'
 
 /**

@@ -29,8 +29,8 @@ export default [
     edits: [
       {
         file: '../src/transitionLift.ts',
-        find: '  if (Option.exists(path.ast, isOptionAst)) {',
-        replace: '  if (false && Option.exists(path.ast, isOptionAst)) {',
+        find: '  if (Option.exists(ast, isOptionAst)) {',
+        replace: '  if (false && Option.exists(ast, isOptionAst)) {',
       },
     ],
     tests,
@@ -84,7 +84,7 @@ export default [
     edits: [
       {
         file: '../src/transitionLift.ts',
-        find: 'if (Path.underOption(path)) {',
+        find: 'if (underOption) {',
         replace: 'if (false) {',
       },
     ],

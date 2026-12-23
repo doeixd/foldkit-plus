@@ -16,7 +16,7 @@ import * as Interpreter from '@doeixd/metakit/interpreter'
 import * as Language from '@doeixd/metakit/language'
 import * as Machine from '@doeixd/metakit/machine'
 import { Segment } from '../src/storedPath.js'
-import { keepsNone, produced } from '../src/transitionRecorded.js'
+import { unchecked } from './support/unchecked.js'
 import { Why } from '../src/transitionStep.js'
 
 const profile = Language.safeIntK3
@@ -286,8 +286,7 @@ describe('#921 (P5): admission required by Transition.assemble and Interpreter.l
       input: EmptyInput,
       apply: ({ state }) => [Transition.set(state.a, state.a)],
     })
-    const unchecked = produced({ ...Keep, keeps: keepsNone })
-    const err = await run(Effect.flip(Artifact.encodeLoadable(unchecked, { profile })))
+    const err = await run(Effect.flip(Artifact.encodeLoadable(unchecked(Keep), { profile })))
     expect(err).toMatchObject({
       _tag: 'BundleRefusedError',
       refusals: [{ at: 'state', reason: 'accepts' }],
