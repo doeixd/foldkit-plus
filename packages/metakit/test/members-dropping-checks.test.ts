@@ -23,6 +23,7 @@ const mayDrop: Readonly<Record<string, typeof READ | typeof KIND | typeof BESIDE
   'abstract/recordFits.ts': BESIDE,
   'abstract/support.ts': READ,
   'abstract/values.ts': READ,
+  'artifactKinds.ts': KIND,
   'artifactResult.ts': BESIDE,
   'artifactResultChecks.ts': BESIDE,
   'exprMatch.ts': READ,

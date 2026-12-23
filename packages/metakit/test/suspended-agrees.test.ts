@@ -40,7 +40,7 @@ import { acceptsAny } from '../src/artifactResultChecks.js'
 import { guardPlan } from '../src/fnGuardPlan.js'
 import { sampleArg } from '../src/operationChecksSamples.js'
 import { astWithin } from '../src/ops/lawsSchema.js'
-import { schemaOf } from '../src/pathSchema.js'
+import { oneOfAsts } from '../src/pathSchema.js'
 
 /** What puts suspends round a Schema: any number of them, none included. */
 type Lazily = <S extends Schema.Top>(schema: S) => S
@@ -612,16 +612,16 @@ describe('a suspended Schema with a check of its own', () => {
     expect(Expr.rulesOfExact(state).rules).toHaveLength(1)
     const under = Expr.rulesOfExact(Schema.Struct({ n: NonNegative })).unread
     expect(Expr.rulesOfExact(state).unread).toHaveLength(under.length + 1)
-    // Two variants share a field where it is one Schema; that Schema with a check more is another.
-    const nOf = (ofA: Schema.Codec<number>, ofB: Schema.Codec<number>) =>
-      schemaOf(
-        Schema.Union([
-          Schema.Struct({ _tag: Schema.Literal('A'), n: ofA }),
-          Schema.Struct({ _tag: Schema.Literal('B'), n: ofB }),
-        ]).ast,
-      ).field('n')
-    expect(Option.isSome(nOf(once(NonNegative), once(NonNegative)))).toBe(true)
-    expect(Option.isSome(nOf(NonNegative, checked))).toBe(false)
+    // Two variants share a field where it is one Schema; that Schema with a check more is another,
+    // and the field then holds what either says.
+    const shared = (ofA: Schema.Top, ofB: Schema.Top) => oneOfAsts([ofA.ast, ofB.ast])
+    expect(SchemaAST.isUnion(shared(once(NonNegative), once(NonNegative)))).toBe(false)
+    const either = shared(NonNegative, checked)
+    if (!SchemaAST.isUnion(either)) throw new Error('known as one Schema')
+    expect(either.types).toHaveLength(2)
+    expect(either.types[0]).toBe(NonNegative.ast)
+    expect(either.types[1]).toBe(checked.ast)
+    expect(either.types[1]!.checks).toEqual([three])
   })
 })
 

@@ -56,7 +56,7 @@ export default [
   each(
     'a field variants share under a Suspend is not known to be one',
     'pathSchema',
-    'const type = opened(declared)',
+    'const type = optional ? declared : opened(declared)',
     'const type = declared',
   ),
   each(
