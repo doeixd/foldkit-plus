@@ -485,10 +485,8 @@ export default [
     edits: [
       {
         file: '../src/historyBuild.ts',
-        find: `          Ensures: ({ arm: claimArm }) => {
-            if (claimArm !== lastTag || Option.isNone(lastTr.ensures)) return false`,
-        replace: `          Ensures: () => {
-            if (Option.isNone(lastTr.ensures)) return false`,
+        find: 'if (claimArm !== lastTag || Option.isNone(lastTr.ensures)) return false',
+        replace: 'if (Option.isNone(lastTr.ensures)) return false',
       },
     ],
     tests,

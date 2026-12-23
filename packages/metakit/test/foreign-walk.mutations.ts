@@ -59,13 +59,7 @@ export default [
     'a recording pins the direct calls alone',
     'historyRecord',
     'for (const name of foreignNamesOf(arm)) foreignSet.add(name)',
-    'for (const name of foreignNamesOf(arm, () => [])) foreignSet.add(name)',
-  ),
-  each(
-    'the runner needs no implementation',
-    'historyRunner',
-    'foreignNamesOf(arm, foreignCallsIn)',
-    'foreignNamesOf(arm, () => [])',
+    'for (const name of new Set<string>()) foreignSet.add(name)',
   ),
   each(
     'a history’s predicate may reduce by a foreign operation',

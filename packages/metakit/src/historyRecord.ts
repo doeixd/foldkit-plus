@@ -1,5 +1,5 @@
 /** Recording a live machine run into a `Recorded<M>` history (`recording`, `record`, `finish`). */
-import { Effect, Option, Result, SchemaAST, type Schema } from 'effect'
+import { Effect, identity, Option, Result, SchemaAST, type Schema } from 'effect'
 import type { Digest } from './hash.js'
 import { dispatched, type MessageWhy } from './loweredStep.js'
 import { isClientArm } from './machineTypes.js'
@@ -8,6 +8,8 @@ import * as Node from './node.js'
 import { foreignRunBy } from './nodeReads.js'
 import type { ForeignImplementations } from './ops/eval.js'
 import * as Path from './path.js'
+import { orThrow, readForeignOption } from './optionReads.js'
+import { watched } from './implementationTableMake.js'
 import { apart } from './rebuiltAround.js'
 import { schemaFingerprint } from './schemaInterface.js'
 import { transitionFingerprint, transitionParts } from './transitionHash.js'
@@ -15,13 +17,13 @@ import { copying, isStop } from './stateCopy.js'
 import { copyUnder } from './stateCopyForms.js'
 import { stepObserved } from './transitionObserve.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
-import { stepForeign } from './stepForeign.js'
 import { step as runTransitionStep } from './transitionRun.js'
 import type { Transition } from './transitionShape.js'
 import { admission, Refused, Why, type StepResult } from './transitionStep.js'
 import { sanitizeValue } from './historyEntryEncode.js'
 import { setOwnSafe } from './historyEscape.js'
 import { getMachineCodecs } from './historySchema.js'
+import { ImplementationError } from './historyFault.js'
 import {
   brandHistory,
   FORMAT,
@@ -125,7 +127,10 @@ const copiedUnder = <A>(
   schema: Option.Option<Schema.Codec<A, unknown, unknown, unknown>>,
   value: A,
 ): Option.Option<A> =>
-  Option.match(schema, { onNone: () => Option.some(value), onSome: each => ownCopy(each, value) })
+  Option.match(schema, {
+    onNone: () => Option.some(value),
+    onSome: each => ownCopy(each, value),
+  })
 
 export const fallbackObservedWrites = <State>(
   transition: Transition<State, unknown, unknown, unknown>,
@@ -152,10 +157,29 @@ export const fallbackObservedWrites = <State>(
 }
 
 /**
+ * What `run` gives with the implementations `foreign` gives, or in place of
+ * it the error that one of them failed the run: what such a run gave is no
+ * answer, and is not to be kept or reported.
+ */
+export const hosted = <A>(
+  foreign: ForeignImplementations | undefined,
+  run: (foreign: ForeignImplementations) => A,
+): Result.Result<A, ImplementationError> => {
+  const { table, faults } = watched(foreign)
+  const ran = run(table)
+  return faults.length === 0
+    ? Result.succeed(ran)
+    : Result.fail(new ImplementationError({ faults: [...faults] }))
+}
+
+/**
  * Step `rec` with `message` (and optional host `supplied` / `foreign`),
  * returning the updated immutable `Recording` alongside the step result.
  * Fails with `UnrecordableError` (leaving `rec` intact) if the step produces
- * an unobservable write or an unregistered symbol in a refusal place.
+ * an unobservable write or an unregistered symbol in a refusal place, and
+ * with `ImplementationError` if an implementation the step called was missing,
+ * threw or answered outside its operation's result Schema. Throws where
+ * `options.foreign` is no table `Operation.implementations` made.
  */
 export const record = <M extends AnyMachine>(
   rec: Recording<M>,
@@ -164,15 +188,26 @@ export const record = <M extends AnyMachine>(
     readonly supplied?: unknown
     readonly foreign?: ForeignImplementations
   },
-): Result.Result<RecordStep<M>, UnrecordableError> =>
-  recordUnder(rec, message, options, stepForeign(options))
+): Result.Result<RecordStep<M>, UnrecordableError | ImplementationError> =>
+  recordUnder(rec, message, options, orThrow(readForeignOption(options)).value)
 
 /** `record`, for a caller that has read `options.foreign` already. */
 export const recordUnder = <M extends AnyMachine>(
   rec: Recording<M>,
   message: unknown,
   options: { readonly supplied?: unknown } | undefined,
-  asked: ReturnType<typeof stepForeign>,
+  given: ForeignImplementations | undefined,
+): Result.Result<RecordStep<M>, UnrecordableError | ImplementationError> =>
+  Result.flatMap(
+    hosted(given, foreign => recordBy(rec, message, options, { foreign })),
+    identity,
+  )
+
+const recordBy = <M extends AnyMachine>(
+  rec: Recording<M>,
+  message: unknown,
+  options: { readonly supplied?: unknown } | undefined,
+  implementations: { readonly foreign: ForeignImplementations },
 ): Result.Result<RecordStep<M>, UnrecordableError> => {
   const clientOnly = rec.mode === 'client'
   // cast: `memberName` gives the key the arm has among the machine's own transitions
@@ -246,19 +281,14 @@ export const recordUnder = <M extends AnyMachine>(
   const input = inputCopy.value
   const supplied = suppliedCopy.value
 
-  // The two runs below are given one table.
-  const stepped = Result.flatMap(asked, foreign =>
-    stepObserved(transition, rec.state, input, supplied, { foreign }),
-  )
+  const stepped = stepObserved(transition, rec.state, input, supplied, implementations)
 
   if (Result.isFailure(stepped)) {
     const { why } = stepped.failure
     if (why._tag === 'Unobservable') {
       // Values such as `Schema.Redacted` are rejected by `stepObserved`'s plain-JSON wire;
       // step via the reference and record redacted writes using the history marker.
-      const fallback = Result.flatMap(asked, foreign =>
-        runTransitionStep(transition, rec.state, input, supplied, { foreign }),
-      )
+      const fallback = runTransitionStep(transition, rec.state, input, supplied, implementations)
       if (Result.isSuccess(fallback)) {
         const { state: nextState, emitted } = fallback.success
         let writes: ReadonlyArray<ObservedWrite>
@@ -310,14 +340,13 @@ export const recordUnder = <M extends AnyMachine>(
   })
 }
 
-/** The `id@version` of each foreign operation a step of `arm` may call, by `walk`. Its `ensures` does not run. */
+/** The `id@version` of each foreign operation a step of `arm` may call. Its `ensures` does not run. */
 export const foreignNamesOf = (
   arm: Transition<unknown, unknown, unknown, unknown>,
-  walk: (node: Node.Node) => ReadonlyArray<Node.ForeignOp> = foreignRunBy,
 ): ReadonlySet<string> =>
   new Set(
     transitionParts({ ...arm, ensures: Option.none() }).flatMap(({ node }) =>
-      walk(node).map(Node.foreignName),
+      foreignRunBy(node).map(Node.foreignName),
     ),
   )
 

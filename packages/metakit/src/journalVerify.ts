@@ -9,9 +9,9 @@ import type { Hashable } from './hash.js'
 import { decodeRecordedEntry } from './historyEntryDecode.js'
 import { entryEncoders } from './historyEntryEncode.js'
 import { runner as referenceRunner } from './historyRunner.js'
+import { RunFailed } from './historyFault.js'
 import {
   Foreign,
-  RunFailed,
   type AnyMachine,
   type DecodeOptions,
   type HistoryDecodeError,
@@ -181,7 +181,13 @@ const verifyLog = <R = never>(
         }
         const stepped = yield* Effect.result(prepared.step(given.value, command))
         if (Result.isFailure(stepped)) {
-          return stop({ _tag: 'Failed', entry: at, reason: stepped.failure.reason })
+          const { reason, faults } = stepped.failure
+          return stop({
+            _tag: 'Failed',
+            entry: at,
+            reason,
+            ...(faults === undefined ? {} : { faults }),
+          })
         }
         const answer = stepped.success
         const anotherKind = () =>

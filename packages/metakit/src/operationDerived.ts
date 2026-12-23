@@ -1,7 +1,7 @@
 import { readerOptions } from './optionReads.js'
 import { Option, Record, Result, SchemaAST } from 'effect'
-import type { Schema } from 'effect'
 import { isEffectOption } from './effectValue.js'
+import type { Schema } from 'effect'
 import { givenBound } from './givenBound.js'
 import type { Fn, ParamSchemas, UnstatedGuard } from './fn.js'
 import { runChecked } from './fnRun.js'
@@ -217,10 +217,10 @@ export const derived = <
         const env = Object.fromEntries(order.map((name, index) => [name, values[index]]))
         const result = runChecked(definition, env, { foreign })
         if (Result.isSuccess(result)) return result.success
-        // A refusal a term gave comes back unchanged, as the expansion's does; thrown, it
-        // would become `failed`. A contract that did not hold keeps its own reason.
+        // A refusal a term gave comes back unchanged, as the expansion's does. A contract that
+        // did not hold is `failed`, returned and not thrown: it is what the definition says.
         if (Node.isRefusal(result.failure.cause)) return result.failure.cause
-        throw result.failure
+        return Node.failed(op.descriptor, result.failure)
       },
       call => differenceFrom(op, call),
     ),

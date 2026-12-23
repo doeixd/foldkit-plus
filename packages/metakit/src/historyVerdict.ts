@@ -1,7 +1,9 @@
 /** What `History.verify` answers: the identity, the run, and each place the two differ. */
 import type { Option } from 'effect'
 import type { Digest } from './hash.js'
-import type { RunFailed, Verified } from './historyTypes.js'
+import type { RunFailed } from './historyFault.js'
+import type { Verified } from './historyTypes.js'
+import type { ForeignFault } from './implementationTable.js'
 import type { WhyPattern, WhyWire } from './historyWire.js'
 
 /** Outcome counts recorded during `verify`. */
@@ -115,7 +117,13 @@ export type VerificationRun =
       /** True when the caller gave no budget and `DEFAULT_BUDGET` was used. */
       readonly defaulted: boolean
     }
-  | { readonly _tag: 'Failed'; readonly entry: number; readonly reason: RunFailed['reason'] }
+  | {
+      readonly _tag: 'Failed'
+      readonly entry: number
+      readonly reason: RunFailed['reason']
+      /** What an implementation did, where the reason is `implementation`. */
+      readonly faults?: ReadonlyArray<ForeignFault>
+    }
 
 /** Result of `History.verify`. */
 export interface Verification<M> {

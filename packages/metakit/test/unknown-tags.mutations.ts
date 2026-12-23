@@ -80,11 +80,11 @@ export default [
         find: `Object.hasOwn(machine.transitions, tag) ? machine.transitions[tag] : undefined
         ) as Transition<unknown, unknown, unknown, unknown> | undefined
         if (arm === undefined) continue
-        for`,
+        const hashed`,
         replace: `machine.transitions[tag]
         ) as Transition<unknown, unknown, unknown, unknown> | undefined
         if (arm === undefined) continue
-        for`,
+        const hashed`,
       },
     ],
     tests,

@@ -255,14 +255,14 @@ export default [
   mutation(
     'a step nobody can observe runs under the options, read again',
     'historyRecord.ts',
-    '      const fallback = Result.flatMap(asked, foreign =>',
-    '      const fallback = Result.flatMap(stepForeign(options as any), foreign =>',
+    'const fallback = runTransitionStep(transition, rec.state, input, supplied, implementations)',
+    'const fallback = runTransitionStep(transition, rec.state, input, supplied, options as any)',
   ),
   mutation(
     'a journal reads the table of an append when its Effect runs',
     'journalOps.ts',
-    'recordUnder(started, message, options, asked)',
-    'recordUnder(started, message, options, stepForeign(options))',
+    'recordUnder(started, message, options, orThrow(asked).value)',
+    'recordUnder(started, message, options, orThrow(readForeignOption(options)).value)',
   ),
   mutation(
     'a kept reduce fold asks for a table it does not read',

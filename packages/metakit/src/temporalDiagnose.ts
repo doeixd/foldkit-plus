@@ -235,7 +235,10 @@ export const diagnose = <M extends History.AnyMachine>(
   options?: DiagnoseOptions<M>,
 ): Effect.Effect<
   DiagnosisReport<M>,
-  History.HistorySchemaError | History.UnrecordableError | History.HistoryEncodeError
+  | History.HistorySchemaError
+  | History.UnrecordableError
+  | History.HistoryEncodeError
+  | History.ImplementationError
 > => {
   const maxObservedValues = checkIntBound('maxObservedValues', options?.maxObservedValues ?? 16, 1)
   const maxObservedPairs = checkIntBound('maxObservedPairs', options?.maxObservedPairs ?? 64, 0)

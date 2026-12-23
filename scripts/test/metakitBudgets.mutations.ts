@@ -338,9 +338,9 @@ export default [
     edits: [
       {
         file: '../../packages/metakit/src/implementationTable.ts',
-        find: "import { create, hasOwn } from './platform.js'\n",
+        find: "import { create, facts, hasOwn } from './platform.js'\n",
         replace:
-          "import { create, hasOwn } from './platform.js'\nimport { implementationOf } from './ops/foreignCall.js'\n;(globalThis as { keeps?: unknown }).keeps = implementationOf\n",
+          "import { create, facts, hasOwn } from './platform.js'\nimport { implementationOf } from './ops/foreignCall.js'\n;(globalThis as { keeps?: unknown }).keeps = implementationOf\n",
       },
     ],
     tests,

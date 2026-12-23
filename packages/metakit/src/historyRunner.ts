@@ -3,10 +3,11 @@
  * host-lifting adapter (`History.fromHost`).
  *
  * Foreign operations under `verify` come only from the `History.Foreign`
- * service; without it, an arm calling a foreign operation fails `prepare` with
- * `LowerUnsupportedError`.
+ * service; a step that calls one the service does not have, or whose
+ * implementation throws or answers outside its result Schema, fails with
+ * `RunFailed` and is no answer.
  */
-import { askTable, foreignEntry } from './implementationTable.js'
+import { askTable } from './implementationTable.js'
 import { givenForeign } from './historyForeign.js'
 import { Effect, Layer, Match, Option, Result, Schema, SchemaAST } from 'effect'
 import { isEffectRedacted } from './effectValue.js'
@@ -17,7 +18,6 @@ import { records as recordsSchemaOf } from './machineRecords.js'
 import { isClientArm } from './machineTypes.js'
 import type { ForeignImplementations } from './ops/eval.js'
 import { LowerUnsupportedError, refusal } from './passes/error.js'
-import { foreignCallsIn } from './nodeReads.js'
 import { transitionFingerprint } from './transitionHash.js'
 import { isPlainRecord } from './transitionObserveSchema.js'
 import { step as runTransitionStep } from './transitionRun.js'
@@ -25,10 +25,10 @@ import type { Transition } from './transitionShape.js'
 import { Why } from './transitionStep.js'
 import { collectRedactedPaths } from './historyFlow.js'
 import { buildHistoryValueCodec, escapeWireValue, unescapeWireValue } from './historyRedact.js'
-import { foreignNamesOf } from './historyRecord.js'
+import { hosted } from './historyRecord.js'
+import { RunFailed } from './historyFault.js'
 import {
   Foreign,
-  RunFailed,
   type AnyMachine,
   type EmitOfMachine,
   type ForeignService,
@@ -46,7 +46,6 @@ import { stopWhyWire, WhyWire, whyToWire } from './historyWire.js'
 import { HOST_ANSWER_LIMITS } from './wireLimits.js'
 import { openTaken, takeWire } from './wireTake.js'
 
-const REFERENCE_PASS = { id: 'reference', version: 1 } as const
 const HOST_PASS = { id: 'host', version: 1 } as const
 
 /** Create a `Layer` providing `History.Foreign` implementations and their optional stable identities. */
@@ -88,7 +87,7 @@ export const runner: Runner<never> = {
     mode: HistoryMode,
   ): Effect.Effect<Prepared<M, never>, LowerUnsupportedError, never> =>
     Effect.gen(function* () {
-      const { implementations: foreignImpls } = yield* givenForeign
+      const { implementations } = yield* givenForeign
 
       const hashes = new Map<TagOf<M>, Option.Option<Digest<'transition'>>>()
       for (const tag of arms) {
@@ -96,18 +95,6 @@ export const runner: Runner<never> = {
           Object.hasOwn(machine.transitions, tag) ? machine.transitions[tag] : undefined
         ) as Transition<unknown, unknown, unknown, unknown> | undefined
         if (arm === undefined) continue
-        for (const opName of foreignNamesOf(arm, foreignCallsIn)) {
-          if (foreignEntry(foreignImpls, opName) === undefined) {
-            return yield* refusal(
-              'reference',
-              REFERENCE_PASS,
-              `missing foreign implementation "${opName}"`,
-              {
-                at: [tag],
-              },
-            )
-          }
-        }
         const hashed = yield* transitionFingerprint(arm).pipe(
           Effect.map(Option.some),
           Effect.catch(() => Effect.succeed(Option.none<Digest<'transition'>>())),
@@ -117,7 +104,6 @@ export const runner: Runner<never> = {
 
       const clientOnly = mode === 'client'
       const stateAst = machine.stateSchema.ast
-      const readerOpts = foreignImpls === undefined ? undefined : { foreign: foreignImpls }
 
       const step = (
         state: StateOf<M>,
@@ -125,20 +111,16 @@ export const runner: Runner<never> = {
       ): Effect.Effect<StepAnswer<M>, RunFailed> =>
         Effect.sync(() => {
           let message: unknown
-          let suppliedOpt:
-            | { readonly supplied?: unknown; readonly foreign?: ForeignImplementations }
-            | undefined
+          let suppliedOpt: { readonly supplied?: unknown } | undefined
           switch (command._tag) {
             case 'Sent':
               message = { _tag: command.arm, input: command.input }
-              suppliedOpt = { supplied: command.supplied, ...readerOpts }
+              suppliedOpt = { supplied: command.supplied }
               break
             case 'Raw':
               message = command.message
               suppliedOpt =
-                command.supplied === undefined
-                  ? readerOpts
-                  : { supplied: command.supplied, ...readerOpts }
+                command.supplied === undefined ? undefined : { supplied: command.supplied }
               break
             default:
               return command satisfies never
@@ -161,7 +143,20 @@ export const runner: Runner<never> = {
           }
 
           const transition = read.arm as Transition<StateOf<M>, unknown, EmitOfMachine<M>, unknown>
-          const res = runTransitionStep(transition, state, read.input, read.supplied, readerOpts)
+          const ran = Result.try(() =>
+            hosted(implementations, foreign =>
+              runTransitionStep(transition, state, read.input, read.supplied, { foreign }),
+            ),
+          )
+          // Only code of the arm's own throws (an opaque body), and what it threw is not said.
+          if (Result.isFailure(ran))
+            return Result.fail(new RunFailed({ reason: 'crashed', at: [] }))
+          const answered = ran.success
+          if (Result.isFailure(answered)) {
+            const { faults } = answered.failure
+            return Result.fail(new RunFailed({ reason: 'implementation', at: [], faults }))
+          }
+          const res = answered.success
           if (Result.isFailure(res)) {
             const wire = whyToWire(res.failure.why, stateAst)
             if (Result.isFailure(wire)) {

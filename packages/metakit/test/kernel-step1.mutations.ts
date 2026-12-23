@@ -298,8 +298,8 @@ const foreign = [
     foreignTests,
     'evaluation takes an answer of another kind',
     '../src/ops/foreignCall.ts',
-    'if (kindOfValue(result) !== op.returns) return Node.illTyped(op.id, `a ${op.returns}`, result)',
-    '',
+    'if (kindOfValue(result) !== op.returns) {',
+    'if (kindOfValue === undefined) {',
   ),
   mutation(
     foreignTests,

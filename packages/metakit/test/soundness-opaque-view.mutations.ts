@@ -105,7 +105,7 @@ export default [
   one(
     'foreign: a result is read outside the boundary of its call',
     'ops/foreignCall.ts',
-    '    } catch (error) {\n      return Node.failed(op, error)\n    }\n  })',
+    "    } catch (error) {\n      const refusal = Node.failed(op, error)\n      return Option.isSome(gave) ? unfit(gave.value, refusal) : faulty('threw', refusal)\n    }\n  })",
     '    } catch (error) {\n      throw error\n    }\n  })',
   ),
   one(

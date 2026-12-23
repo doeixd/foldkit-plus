@@ -10,7 +10,7 @@ import { resolveBudget } from './historyBudget.js'
 import { hashAny } from './historyEncode.js'
 import { findRedactedPlacesInStart } from './historyFlow.js'
 import { checkIdentity } from './historyIdentity.js'
-import { resolveRequiredForeign } from './historyRecord.js'
+import { hosted, resolveRequiredForeign } from './historyRecord.js'
 import { containsMutableBuiltin } from './historySnapshot.js'
 import type { AuthoredFor } from './historySignature.js'
 import {
@@ -113,8 +113,7 @@ export const verify = <M extends AnyMachine, R = never>(
       )
     }
 
-    const { implementations: foreignImpls, identities: foreignIdentities = {} } =
-      yield* givenForeign
+    const { implementations, identities: foreignIdentities = {} } = yield* givenForeign
 
     const usedArms: Array<TagOf<M>> = []
     for (const entry of h.entries) {
@@ -198,7 +197,15 @@ export const verify = <M extends AnyMachine, R = never>(
         return Result.fail(exceeded('evaluations', entry === 'start' ? 0 : entry))
       }
       evaluationsUsed++
-      return Result.succeed(evalNode(node, env, foreignImpls) === true)
+      return Result.mapError(
+        hosted(implementations, foreign => evalNode(node, env, foreign) === true),
+        ({ faults }) => ({
+          _tag: 'Failed',
+          entry: entry === 'start' ? 0 : entry,
+          reason: 'implementation',
+          faults,
+        }),
+      )
     }
 
     const checkInvariants = (entry: 'start' | number): Option.Option<VerificationRun> => {
@@ -314,7 +321,13 @@ export const verify = <M extends AnyMachine, R = never>(
 
       const stepRes = yield* prepared.step(currentState, execCmd).pipe(Effect.result)
       if (Result.isFailure(stepRes)) {
-        return yield* finishRun({ _tag: 'Failed', entry: i, reason: stepRes.failure.reason })
+        const { reason, faults } = stepRes.failure
+        return yield* finishRun({
+          _tag: 'Failed',
+          entry: i,
+          reason,
+          ...(faults === undefined ? {} : { faults }),
+        })
       }
 
       const normalizedAnswer = Match.valueTags(stepRes.success, {

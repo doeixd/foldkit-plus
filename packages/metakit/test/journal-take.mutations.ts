@@ -75,8 +75,8 @@ export default [
   each(
     'the commands in flight are mapped by their own list',
     'journalMigrate',
-    'const upcast = inFlight.map(',
-    'const upcast = (void inFlight, options?.inFlight ?? []).map(',
+    '        inFlight.map(command =>',
+    '        (void inFlight, options?.inFlight ?? []).map(command =>',
   ),
   each(
     'a queue’s length is asked again',
@@ -111,8 +111,8 @@ export default [
   each(
     'any reason is one of a run',
     'journalRunner',
-    'REASONS.includes(reason) ? new',
-    'REASONS.length > 0 ? new',
+    '    default:\n      return invalidAnswer()',
+    '    default:\n      return new RunFailed({ reason, at: [] })',
   ),
   each(
     'no table is one with no identities',

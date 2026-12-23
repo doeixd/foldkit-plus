@@ -17,7 +17,6 @@ import { AbstractState } from '../src/abstract/state.js'
 import * as Fn from '../src/fn.js'
 import { snapshotCoreExpr } from '../src/historyBudget.js'
 import { computePins } from '../src/historyRecord.js'
-import { foreignLayer, runner } from '../src/historyRunner.js'
 import { hasOnlyCoreOps } from '../src/historySchema.js'
 import * as Interpreter from '../src/interpreter.js'
 import * as Machine from '../src/machine.js'
@@ -240,18 +239,10 @@ describe('the foreign operations a term runs', () => {
     collectNodeOps(node, collected)
     expect(sorted([...collected].map(Node.foreignName))).toEqual(direct)
 
-    // What a recording pins, and what a runner must be given.
+    // What a recording pins.
     const machine = machineOf(node)
     const pins = await Effect.runPromise(computePins(machine, ['Go']))
     expect(Object.keys(pins.foreign)).toEqual(run)
-    for (const name of direct) {
-      const refused = await Effect.runPromise(
-        Effect.flip(runner.prepare(machine, ['Go'], 'host')).pipe(
-          Effect.provide(foreignLayer(without(name))),
-        ),
-      )
-      expect(refused.message).toContain(name)
-    }
 
     // What evidence is kept under: nothing, while one of them has no name of its own.
     const keyed = (names: ReadonlyArray<string>) =>

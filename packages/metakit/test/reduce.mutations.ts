@@ -25,7 +25,7 @@ export default [
   edit(
     'reduceFold skips unsupported check on empty list',
     folds,
-    'if (foreignEntry(foreign, Node.foreignName(op)) === undefined) return Node.unsupported(op)',
+    'if (Node.isRefusal(held)) return held',
     '',
   ),
   edit(

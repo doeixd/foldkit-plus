@@ -207,8 +207,8 @@ export default [
   each(
     'a migration reads its foreign operations twice',
     'journalMigrate',
-    'migrated(mm, state, supplied, foreign)',
-    'migrated(mm, state, supplied, options)',
+    'hosted(implementations, foreign => migrated(mm, state, supplied, { foreign }))',
+    'hosted(implementations, () => migrated(mm, state, supplied, options))',
   ),
   each(
     'a runner is given the list its hashes are checked by',

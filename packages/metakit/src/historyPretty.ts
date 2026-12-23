@@ -270,8 +270,8 @@ const runLinesOf = (run: VerificationRun, values: ValuePrinter): ReadonlyArray<s
     Exceeded: ({ budget, limit, entry, defaulted }) => [
       `  Exceeded: the ${defaulted ? 'default ' : ''}${budget} budget (${limit}) ran out at step ${entry + 1}.`,
     ],
-    Failed: ({ entry, reason }) => [
-      `  Failed: the runner failed at step ${entry + 1} (${reason}).`,
+    Failed: ({ entry, reason, faults = [] }) => [
+      `  Failed: the runner failed at step ${entry + 1} (${[reason, ...faults.map(({ operation, fault }) => `${operation} ${fault}`)].join(', ')}).`,
     ],
   })
 

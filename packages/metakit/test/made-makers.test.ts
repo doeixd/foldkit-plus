@@ -66,9 +66,14 @@ const PUBLISHED: Readonly<Record<string, ReadonlyArray<string>>> = {
  * what it is handed (`made-parts.test.ts`, `node-fixed.test.ts`), as a
  * constructor does, so what is built with one forges nothing.
  * `attachFieldHold` makes a field of a record with the hold it compiles of a
- * Schema: no function a caller gives is in it.
+ * Schema: no function a caller gives is in it. `watched` makes a table again
+ * of the entries of one it asks about.
  */
-const ASKS: ReadonlySet<string> = new Set(['nodeWalks.ts twin', 'writeHolds.ts attachFieldHold'])
+const ASKS: ReadonlySet<string> = new Set([
+  'implementationTableMake.ts watched',
+  'nodeWalks.ts twin',
+  'writeHolds.ts attachFieldHold',
+])
 
 /** Whether `specifier`, written in `file`, names `made.ts`. */
 const isMade = (file: string, specifier: ts.Node | undefined): boolean =>

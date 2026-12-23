@@ -62,7 +62,10 @@ export const generate = <M extends History.AnyMachine>(
   options?: GenerateOptions<M>,
 ): Effect.Effect<
   GeneratedSuite<M>,
-  History.HistorySchemaError | History.UnrecordableError | History.HistoryEncodeError
+  | History.HistorySchemaError
+  | History.UnrecordableError
+  | History.HistoryEncodeError
+  | History.ImplementationError
 > => {
   const scenarios = options?.scenarios ?? 12
   if (!Number.isInteger(scenarios) || scenarios < 0) {

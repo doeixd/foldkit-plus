@@ -152,20 +152,23 @@ describe('code of the caller’s that is given a state', () => {
     )
   })
 
-  it('is refused where the implementation is written by hand, which nothing runs', async () => {
+  it('is not run where the implementation is written by hand', async () => {
     const s = Journal.stream('foreign')
     await inMemory(
       Effect.gen(function* () {
         yield* Journal.open(s, Clock, start())
         const other = Journal.stream('by-hand')
         yield* Journal.open(other, Clock, start())
-        const refused = yield* Journal.append(other, Clock, tick, {
-          // @ts-expect-error a table no `Operation` function made
-          foreign: meddlingByHand,
-          foreignIdentities: identities,
-        })
-        expect(Result.isFailure(refused.result)).toBe(true)
-        expect(refused.state).toStrictEqual(start())
+        const appended = yield* Effect.exit(
+          Journal.append(other, Clock, tick, {
+            // @ts-expect-error a table no `Operation` function made
+            foreign: meddlingByHand,
+            foreignIdentities: identities,
+          }),
+        )
+        expect(String(appended)).toContain('did not make')
+        const { state, revision } = yield* Journal.replay(other, { schema: Timed })
+        expect({ state, revision }).toStrictEqual({ state: start(), revision: 0 })
 
         yield* Journal.append(s, Clock, tick, { foreign: pure, foreignIdentities: identities })
         const verified = (implementations: typeof pure) =>

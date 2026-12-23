@@ -8,6 +8,7 @@
  * `Decoded<M>`, which `verify` accepts and `replay`/`cut`/`adopt` refuse at
  * compile time.
  */
+export { ImplementationError, RunFailed } from './historyFault.js'
 export {
   AdoptError,
   DEFAULT_BUDGET,
@@ -18,7 +19,6 @@ export {
   HistoryEncodeError,
   HistorySchemaError,
   ReplayError,
-  RunFailed,
   UnrecordableError,
   WitnessError,
   type AnyMachine,
@@ -156,3 +156,5 @@ export {
 export { passed, projectBundleOutcome } from './historyWitness.js'
 
 export { pretty } from './historyPretty.js'
+
+export type { ForeignFault } from './implementationTable.js'

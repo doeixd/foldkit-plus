@@ -26,7 +26,7 @@ import { beforeWrite, givesStored, holdWrite } from '../writeHoldRun.js'
 import { patchPlanOf } from '../writeHoldsOf.js'
 import type { Authentic } from '../made.js'
 import type { ForeignImplementations } from './eval.js'
-import { applyForeign, EMPTY_FOREIGN, foreignEntry } from '../implementationTable.js'
+import { applyForeign, EMPTY_FOREIGN, heldForeign } from '../implementationTable.js'
 import { partialRows } from './partialRows.js'
 import {
   ambiguous,
@@ -347,7 +347,9 @@ export const reduceFold: Node.Fold = /* @__PURE__ */ fold(
         detail: 'reduce has no operation or identity',
       })
     }
-    if (foreignEntry(foreign, Node.foreignName(op)) === undefined) return Node.unsupported(op)
+    // Asked before any element, so an empty list too refuses an implementation it could not use.
+    const held = heldForeign(op, foreign)
+    if (Node.isRefusal(held)) return held
     let acc: unknown = op.claims.identity.value
     return (
       eachPassing(rows, elements, answers, index => {

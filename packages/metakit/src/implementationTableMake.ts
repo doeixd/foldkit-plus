@@ -9,7 +9,7 @@ import { made } from './made.js'
 import type { ForeignImplementation, ForeignImplementations } from './nodeTree.js'
 import type { Implementation } from './operationImplementations.js'
 import { create, facts, put } from './platform.js'
-import { askTable } from './implementationTable.js'
+import { askTable, EMPTY_FOREIGN, watches, type ForeignFault } from './implementationTable.js'
 
 /** The name a table was given, and the implementation behind each entry. */
 export interface ImplementationsMeta {
@@ -49,6 +49,29 @@ export const tableOf = (
   // A map of the table's own: the one it was given may still be written.
   metas.set(table, { name, entries: new Map(entries) })
   return table
+}
+
+/**
+ * `table` made again as one that lists in `faults` each fault a call through
+ * it meets, once for each kind, whether or not the refusal it gives reaches
+ * the answer: `any` and `coalesce` can settle past one.
+ */
+export const watched = (
+  table: ForeignImplementations = EMPTY_FOREIGN,
+): {
+  readonly table: ForeignImplementations
+  readonly faults: ReadonlyArray<ForeignFault>
+} => {
+  const { name, entries } = metaOf(table, 'History')
+  const again = tableOf(name, entries)
+  const faults: Array<ForeignFault> = []
+  watches.set(again, met => {
+    const known = faults.some(
+      ({ operation, fault }) => operation === met.operation && fault === met.fault,
+    )
+    if (!known) faults.push(met)
+  })
+  return { table: again, faults }
 }
 
 /** `base` with every entry of `changes`, which wins where both hold one. */

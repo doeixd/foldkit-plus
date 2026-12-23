@@ -113,14 +113,19 @@ export const compareStates = (
         ),
         _tag,
       )
-    const fields =
-      isPlainRecord(expected) && isPlainRecord(actual)
-        ? [...new Set([...Object.keys(expected), ...Object.keys(actual)])]
-            .sort()
-            .filter(
-              key => Object.hasOwn(expected, key) !== Object.hasOwn(actual, key) || unlike(key),
-            )
-        : []
+    // An answer that throws when it is asked for its keys is one no field of can be named.
+    const fields = Result.getOrElse(
+      Result.try(() =>
+        isPlainRecord(expected) && isPlainRecord(actual)
+          ? [...new Set([...Object.keys(expected), ...Object.keys(actual)])]
+              .sort()
+              .filter(
+                key => Object.hasOwn(expected, key) !== Object.hasOwn(actual, key) || unlike(key),
+              )
+          : [],
+      ),
+      (): ReadonlyArray<string> => [],
+    )
     return {
       _tag,
       fields: (fields.length > 0 ? fields.map(key => [key]) : [[]]).map(place => ({

@@ -11,8 +11,9 @@ import { evalNode, type ForeignImplementations } from './build.js'
 import type { Digest } from './hash.js'
 import { hashAny } from './historyEncode.js'
 import { findNonIdentityRedactedRead, normalizeRedactedMarkers } from './historyRedactedMarkers.js'
-import { computePins } from './historyRecord.js'
+import { computePins, hosted } from './historyRecord.js'
 import { getMachineCodecs } from './historySchema.js'
+import type { ImplementationError } from './historyFault.js'
 import {
   brandHistory,
   FORMAT,
@@ -155,7 +156,12 @@ export const crossSegment = <M1 extends AnyMachine, M2 extends AnyMachine, Suppl
   },
 ): Effect.Effect<
   { readonly segment: Recorded<M2>; readonly finalStateV1: StateOf<M1> },
-  MigrationRefused | CrossSegmentError | ReplayError | HistoryEncodeError | HistorySchemaError
+  | MigrationRefused
+  | CrossSegmentError
+  | ReplayError
+  | HistoryEncodeError
+  | HistorySchemaError
+  | ImplementationError
 > => {
   const asked = foreignOf(options)
   const given = suppliedOf(options)
@@ -175,7 +181,7 @@ export const crossSegment = <M1 extends AnyMachine, M2 extends AnyMachine, Suppl
 
     yield* Effect.fromResult(getMachineCodecs(mm.to))
 
-    const foreign = yield* Effect.fromResult(asked)
+    const implementations = yield* Effect.fromResult(asked)
     const foreignIdentities = options?.foreignIdentities
 
     const executedArms: Array<string> = []
@@ -218,24 +224,27 @@ export const crossSegment = <M1 extends AnyMachine, M2 extends AnyMachine, Suppl
       })
     }
 
-    const runOpts = foreign === undefined ? undefined : { foreign }
     const suppliedVal = yield* Effect.fromResult(given)
-    const migrated = Option.isSome(mm.state.suppliedSchema)
-      ? (
-          runMigration as (
-            m: unknown,
-            from: unknown,
-            supplied: unknown,
-            opts: unknown,
-          ) => Result.Result<StateOf<M2>, MigrationRefused>
-        )(mm.state, normalizedFinalStateV1, suppliedVal, runOpts)
-      : (
-          runMigration as (
-            m: unknown,
-            from: unknown,
-            opts: unknown,
-          ) => Result.Result<StateOf<M2>, MigrationRefused>
-        )(mm.state, normalizedFinalStateV1, runOpts)
+    const migrated = yield* Effect.fromResult(
+      hosted(implementations, foreign =>
+        Option.isSome(mm.state.suppliedSchema)
+          ? (
+              runMigration as (
+                m: unknown,
+                from: unknown,
+                supplied: unknown,
+                opts: unknown,
+              ) => Result.Result<StateOf<M2>, MigrationRefused>
+            )(mm.state, normalizedFinalStateV1, suppliedVal, { foreign })
+          : (
+              runMigration as (
+                m: unknown,
+                from: unknown,
+                opts: unknown,
+              ) => Result.Result<StateOf<M2>, MigrationRefused>
+            )(mm.state, normalizedFinalStateV1, { foreign }),
+      ),
+    )
     const startV2 = yield* Effect.fromResult(migrated)
 
     const previousDigest = yield* hashAny(mm.from, segment).pipe(

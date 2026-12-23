@@ -465,6 +465,7 @@ const noCall: Readonly<Record<string, string>> = {
   '/#Node.Fold.evaluate': asked,
   '/#Node.Fold.judge': asked,
   '/#Node.ForeignImplementation.call': asked,
+  '/#Node.ForeignImplementation.misbound': asked,
   '/#Node.ForeignImplementation.run': asked,
   '/#anyFold.evaluate': asked,
   '/#anyFold.judge': asked,

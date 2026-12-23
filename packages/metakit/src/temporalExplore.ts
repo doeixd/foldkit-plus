@@ -43,7 +43,10 @@ export const buildExploreStats = <M extends History.AnyMachine>(
   bfs: BfsOutcome<M>,
 ): Effect.Effect<
   ExploreStats<M>,
-  History.HistorySchemaError | History.UnrecordableError | History.HistoryEncodeError
+  | History.HistorySchemaError
+  | History.UnrecordableError
+  | History.HistoryEncodeError
+  | History.ImplementationError
 > =>
   Effect.gen(function* () {
     const deadEnds: Array<DeadEnd<M>> = []
@@ -84,7 +87,10 @@ export const explore = <M extends History.AnyMachine>(
   options?: ExploreOptions<M>,
 ): Effect.Effect<
   ExploreResult<M>,
-  History.HistorySchemaError | History.UnrecordableError | History.HistoryEncodeError
+  | History.HistorySchemaError
+  | History.UnrecordableError
+  | History.HistoryEncodeError
+  | History.ImplementationError
 > => {
   const prepEffect = prepareExploration(machine, options, 'Temporal.explore', 'checked')
   return Effect.gen(function* () {
@@ -132,7 +138,10 @@ export const reach = <M extends History.AnyMachine>(
   options?: Omit<ExploreOptions<M>, 'invariants'>,
 ): Effect.Effect<
   ReachResult<M>,
-  History.HistorySchemaError | History.UnrecordableError | History.HistoryEncodeError
+  | History.HistorySchemaError
+  | History.UnrecordableError
+  | History.HistoryEncodeError
+  | History.ImplementationError
 > => {
   const statePaths = Path.from(machine.stateSchema as Schema.Codec<History.StateOf<M>>)
   const targetExpr = target(statePaths)

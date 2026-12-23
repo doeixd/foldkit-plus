@@ -6,9 +6,9 @@
 import { Effect, Option, Result, Schema } from 'effect'
 import type { Digest } from './hash.js'
 import { resolveBudget, snapshotPayloadOnce, type ResolvedBudget } from './historyBudget.js'
-import { ownCopy } from './historyRecord.js'
+import { foreignNamesOf, ownCopy } from './historyRecord.js'
+import { RunFailed } from './historyFault.js'
 import {
-  RunFailed,
   type AnyMachine,
   type HistoryMode,
   type Prepared,
@@ -24,6 +24,8 @@ import { admit } from './journalHead.js'
 import { ownList, ownOption } from './journalTake.js'
 import { numberOf } from './journalTypes.js'
 import type { LowerUnsupportedError } from './passes/error.js'
+import type { ForeignFault } from './implementationTable.js'
+import type { Transition } from './transitionShape.js'
 
 /** What one step gave, of data the runner does not hold. */
 type RunnerAnswer =
@@ -99,15 +101,34 @@ const ownAnswer = (schema: StateSchema<unknown>, answer: unknown): RunnerAnswer 
   }
 }
 
-const REASONS: ReadonlyArray<RunFailed['reason']> = ['crashed', 'invalid-answer', 'internal']
+/**
+ * The error of a run, of nothing the runner wrote: an operation is named only
+ * where it is one that `called` holds.
+ */
+const ownFailure = (error: RunFailed, called: ReadonlySet<string>): RunFailed => {
+  const { reason, faults } = error
+  switch (reason) {
+    case 'crashed':
+    case 'internal':
+      return new RunFailed({ reason, at: [] })
+    case 'implementation':
+      return new RunFailed({
+        reason,
+        at: [],
+        faults: ownList('faults', faults).value.flatMap(({ operation, fault }) =>
+          called.has(operation) && FAULTS.includes(fault) ? [{ operation, fault }] : [],
+        ),
+      })
+    default:
+      return invalidAnswer()
+  }
+}
 
-/** The error of a run, of nothing the runner wrote. */
-const ownFailure = ({ reason }: RunFailed): RunFailed =>
-  REASONS.includes(reason) ? new RunFailed({ reason, at: [] }) : invalidAnswer()
+const FAULTS: ReadonlyArray<ForeignFault['fault']> = ['missing', 'threw', 'ill-typed']
 
 /** Why `prepare` failed, of texts alone. */
 const ownRefusal = (error: LowerUnsupportedError | RunFailed): CannotRun | RunFailed => {
-  if (error instanceof RunFailed) return ownFailure(error)
+  if (error instanceof RunFailed) return ownFailure(error, new Set())
   const { pass, parts, target } = error
   const kind: unknown = pass.id
   const id: unknown = parts[0].at[0] ?? target
@@ -116,10 +137,20 @@ const ownRefusal = (error: LowerUnsupportedError | RunFailed): CannotRun | RunFa
 }
 
 const ownPrepared = <R>(
-  schema: StateSchema<unknown>,
+  machine: AnyMachine,
   arms: ReadonlyArray<TagOf<AnyMachine>>,
   prepared: Prepared<AnyMachine, R>,
 ): OwnPrepared<R> => {
+  // cast: a machine's state Schema decodes its state
+  const schema = machine.stateSchema as StateSchema<unknown>
+  const called = new Set(
+    arms.flatMap(arm => [
+      ...foreignNamesOf(
+        // cast: each is an arm of the machine's own, whose names do not hang on its types
+        machine.transitions[arm] as Transition<unknown, unknown, unknown, unknown>,
+      ),
+    ]),
+  )
   const given = prepared.hashes
   const hashes = new Map<string, Option.Option<string>>()
   for (const arm of arms) {
@@ -131,7 +162,7 @@ const ownPrepared = <R>(
     step: (state, command) =>
       // cast: the caller admitted `state` under the Schema of the machine prepared
       prepared.step(state as StateOf<AnyMachine>, command).pipe(
-        Effect.catch(error => failed(() => ownFailure(error))),
+        Effect.catch(error => failed(() => ownFailure(error, called))),
         Effect.flatMap(answer => answered(() => ownAnswer(schema, answer))),
       ),
   }
@@ -147,10 +178,7 @@ export const ownRunner = <R>(runner: Runner<R>): OwnRunner<R> => {
     prepare: (machine, arms, mode) =>
       runner.prepare(machine, [...arms], mode).pipe(
         Effect.catch(error => failed(() => ownRefusal(error))),
-        Effect.flatMap(prepared =>
-          // cast: a machine's state Schema decodes its state
-          answered(() => ownPrepared(machine.stateSchema as StateSchema<unknown>, arms, prepared)),
-        ),
+        Effect.flatMap(prepared => answered(() => ownPrepared(machine, arms, prepared))),
       ),
   }
 }

@@ -9,6 +9,7 @@ import { encodeWriteWire, sanitizeObservedWrites } from './historyEntryEncode.js
 import { isValidWritePlace } from './historyFlow.js'
 import { recording, recordUnder } from './historyRecord.js'
 import { getMachineCodecs } from './historySchema.js'
+import type { ImplementationError } from './historyFault.js'
 import {
   HistoryEncodeError,
   HistorySchemaError,
@@ -78,7 +79,7 @@ import { stopStringPathAtRedacted } from './redactedFlow.js'
 import { Segment } from './storedPath.js'
 import { applyObserved, observedPlanOf } from './transitionObserve.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
-import { stepForeign } from './stepForeign.js'
+import { orThrow, readForeignOption } from './optionReads.js'
 import type { Refused, StepResult } from './transitionStep.js'
 
 /** Options for `Journal.append` and `Journal.appendRaw`. */
@@ -112,6 +113,7 @@ export type AppendError =
   | HistorySchemaError
   | HistoryEncodeError
   | UnrecordableError
+  | ImplementationError
 
 const wireSegments = (segments: ReadonlyArray<Segment>): ReadonlyArray<SegmentWire> =>
   segments.map(segment =>
@@ -278,7 +280,7 @@ const appendInternal = <M extends AnyMachine>(
   message: unknown,
   options?: AppendOptions<M>,
 ): Effect.Effect<AppendResult<M>, AppendError, JournalStore> => {
-  const asked = stepForeign(options)
+  const asked = readForeignOption(options)
   return Effect.gen(function* () {
     const { store, log } = yield* openLog(stream, options?.expectedRevision)
     const identities = ownIds(options?.foreignIdentities)
@@ -286,7 +288,7 @@ const appendInternal = <M extends AnyMachine>(
     const given = yield* lent(schema, state)
     const stepped = yield* Effect.fromResult(
       Result.flatMap(recording(machine, given, { mode: segment.mode }), started =>
-        recordUnder(started, message, options, asked),
+        recordUnder(started, message, options, orThrow(asked).value),
       ),
     )
     if (Result.isFailure(stepped.result) && !log.policy.keepRefused) {
@@ -385,7 +387,13 @@ const appendInternal = <M extends AnyMachine>(
   })
 }
 
-/** Append a typed wire message to a stream. */
+/**
+ * Append a typed wire message to a stream. Nothing is recorded where an
+ * implementation the step called failed (`ImplementationError`). An option
+ * that is not of its type (`foreign` that is no table, `expectedRevision`
+ * that is no number, an identity that is no `Option`) is a mistake in the
+ * program: the Effect dies with an error that names it, and nothing is recorded.
+ */
 export const append = <M extends AnyMachine>(
   stream: StreamId,
   machine: M,

@@ -215,6 +215,7 @@ export const roles = {
   'historyOrder.ts': 'reader',
   'historyExpect.ts': 'reader',
   // Asks a caller's layer for the table that runs a history's operations.
+  'historyFault.ts': 'reader',
   'historyForeign.ts': 'reader',
   'historyFlow.ts': 'reader',
   'historyIdentity.ts': 'reader',

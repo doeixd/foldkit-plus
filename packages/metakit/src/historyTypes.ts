@@ -11,6 +11,7 @@ import type {
 } from './machineTypes.js'
 import type { ForeignImplementations } from './ops/eval.js'
 import type { LowerUnsupportedError } from './passes/error.js'
+import type { RunFailed } from './historyFault.js'
 import type { Expr } from './path.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
 import type { TransitionPostEnv } from './transitionShape.js'
@@ -447,17 +448,6 @@ export class AdoptError extends Data.TaggedError('AdoptError')<{
   override get message(): string {
     const at = this.entry === undefined ? '' : ` at entry ${this.entry}`
     return `[metakit/history] adopt (${this.reason})${at}`
-  }
-}
-
-/** Error raised when a runner fails during `step`. */
-export class RunFailed extends Data.TaggedError('RunFailed')<{
-  readonly reason: 'crashed' | 'invalid-answer' | 'internal'
-  readonly at: ReadonlyArray<string>
-}> {
-  override get message(): string {
-    const where = this.at.length === 0 ? 'root' : this.at.join('.')
-    return `[metakit/history] runner failed (${this.reason}) at ${where}`
   }
 }
 

@@ -6,6 +6,7 @@
  */
 import { Option } from 'effect'
 import { isEffectOption } from '../effectValue.js'
+import { noteFault, type ForeignFault } from '../implementationTable.js'
 import { toLogicalValue, wellFormed } from '../logicalDomain.js'
 import { type Authentic, made } from '../made.js'
 import * as Node from '../node.js'
@@ -69,11 +70,23 @@ const firstNonFinite = (value: unknown, seen: Set<object>): number | undefined =
   return undefined
 }
 
+/** Whether `value` is one `op` says it answers with: by its result Schema, or by its kind where it has none. One that throws when it is read is not. */
+const declares = (op: Node.ForeignOp, value: unknown): boolean => {
+  try {
+    return op.checkResult === undefined
+      ? kindOfValue(value) === op.returns
+      : op.checkResult.is(value)
+  } catch {
+    return false
+  }
+}
+
 /**
- * What a call of `op` over argument values gives through `entry`: refused
- * where the entry was bound to another operation of its id and version
- * (`unsupported`), where it throws (`failed`), and where it answers with a
- * value not of the kind it declares, a number that is not finite, or a NUL.
+ * What a call of `op` over argument values gives through `entry`, which is
+ * bound to it: refused where it throws (`failed`), and where it answers with
+ * a value not of the kind it declares, a number that is not finite, or a NUL.
+ * What is the implementation's fault and no answer of the operation's is
+ * noted (`noteFault`); a refusal the implementation returns is its answer.
  */
 const answer = (
   entry: Node.ForeignImplementation,
@@ -82,13 +95,13 @@ const answer = (
   implementations: Node.ForeignImplementations,
 ): unknown => {
   const name = Node.foreignName(op)
-  const other = entry.mismatch(op)
-  if (Option.isSome(other)) {
-    return Node.unsupported(
-      op,
-      `the implementation given under this name was bound to another operation of it (${other.value})`,
-    )
+  const faulty = (fault: ForeignFault['fault'], refusal: Node.Refusal): Node.Refusal => {
+    noteFault(implementations, op, fault)
+    return refusal
   }
+  /** The refusal of an answer no term may hold: the operation's own where its declaration admits the answer, and else a fault. */
+  const unfit = (gave: unknown, refusal: Node.Refusal): Node.Refusal =>
+    declares(op, gave) ? refusal : faulty('ill-typed', refusal)
   return Node.applying(op, args, values => {
     if (op.checkArgs !== undefined) {
       for (let index = 0; index < op.checkArgs.length; index++) {
@@ -104,36 +117,46 @@ const answer = (
         }
       }
     }
+    let gave: Option.Option<unknown> = Option.none()
     try {
       // The table it is evaluated with, which a derived operation runs its own body against.
       let result: unknown = entry.run(values, implementations)
+      gave = Option.some(result)
       if (result === null || result === undefined) return null
       if (Node.isRefusal(result)) return result
       if (op.result === undefined) {
         result = toLogicalValue(result, op.id)
-        if (result === null || Node.isRefusal(result)) return result
+        if (Node.isRefusal(result)) return faulty('ill-typed', result)
+        if (result === null) return result
       }
-      if (kindOfValue(result) !== op.returns) return Node.illTyped(op.id, `a ${op.returns}`, result)
-      if (typeof result === 'number' && !Number.isFinite(result)) {
-        return new Node.Refusal({ reason: 'non-finite', at: op.id, detail: `gave ${result}` })
+      if (kindOfValue(result) !== op.returns) {
+        return unfit(result, Node.illTyped(op.id, `a ${op.returns}`, result))
       }
+      const notFinite = (number: number) =>
+        unfit(
+          result,
+          new Node.Refusal({ reason: 'non-finite', at: op.id, detail: `gave ${number}` }),
+        )
+      if (typeof result === 'number' && !Number.isFinite(result)) return notFinite(result)
       if (op.returns === 'object') {
         const bad = firstNonFinite(result, new Set())
-        if (bad !== undefined) {
-          return new Node.Refusal({ reason: 'non-finite', at: op.id, detail: `gave ${bad}` })
-        }
+        if (bad !== undefined) return notFinite(bad)
       }
       if (op.checkResult !== undefined && !op.checkResult.is(result)) {
-        return new Node.Refusal({
-          reason: 'ill-typed',
-          at: op.id,
-          detail: `${name}: the implementation gave ${String(result)}, outside its result Schema (${op.checkResult.issue(result)})`,
-        })
+        return faulty(
+          'ill-typed',
+          new Node.Refusal({
+            reason: 'ill-typed',
+            at: op.id,
+            detail: `${name}: the implementation gave ${String(result)}, outside its result Schema (${op.checkResult.issue(result)})`,
+          }),
+        )
       }
       if (typeof result === 'string') result = wellFormed(result)
       return Node.holdsNul([result]) ? Node.unportable(op.id) : Object.is(result, -0) ? 0 : result
     } catch (error) {
-      return Node.failed(op, error)
+      const refusal = Node.failed(op, error)
+      return Option.isSome(gave) ? unfit(gave.value, refusal) : faulty('threw', refusal)
     }
   })
 }
@@ -147,6 +170,15 @@ export const implementationOf = (
   const entry: Node.ForeignImplementation = made('implementation', {
     run,
     mismatch,
+    misbound: (op: Node.ForeignOp, table: Node.ForeignImplementations) => {
+      const other = entry.mismatch(op)
+      if (Option.isNone(other)) return undefined
+      noteFault(table, op, 'missing')
+      return Node.unsupported(
+        op,
+        `the implementation given under this name was bound to another operation of it (${other.value})`,
+      )
+    },
     call: (
       op: Authentic<Node.ForeignOp>,
       args: ReadonlyArray<unknown>,

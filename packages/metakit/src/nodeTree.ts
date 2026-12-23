@@ -146,7 +146,9 @@ export interface ForeignImplementation {
    * answers for another of the same `id@version`.
    */
   readonly mismatch: (op: ForeignOp) => Option.Option<string>
-  /** A whole call of `op`: `run`, behind every check of the operation, its arguments and its answer. */
+  /** The refusal of every call of `op` where `mismatch` names a difference, noted in `foreign`; undefined where it names none. */
+  readonly misbound: (op: ForeignOp, foreign: ForeignImplementations) => Refusal | undefined
+  /** A call of `op` this implementation is bound to: `run`, behind every check of the arguments and the answer. */
   readonly call: (
     op: Authentic<ForeignOp>,
     args: ReadonlyArray<unknown>,

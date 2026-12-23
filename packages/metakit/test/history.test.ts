@@ -409,7 +409,7 @@ describe('History: Rejected entries, budgets, decode limits, and unsupported run
     // It runs some 20,000 steps.
   }, 60_000)
 
-  it('reports Unsupported for a runner that cannot lower an arm, and requires History.Foreign for foreign ops', () => {
+  it('reports Unsupported for a runner that cannot lower an arm, and Failed for a foreign operation History.Foreign does not have', () => {
     const unsupportedRunner: History.Runner = {
       name: 'stub-unsupported',
       fidelity: 'full',
@@ -455,7 +455,12 @@ describe('History: Rejected entries, budgets, decode limits, and unsupported run
       .done()
 
     const noSvc = run(History.verify(ForeignMachine, fh, History.runner, { budget: BUDGET }))
-    expect(noSvc.run._tag).toBe('Unsupported')
+    expect(noSvc.run).toEqual({
+      _tag: 'Failed',
+      entry: 0,
+      reason: 'implementation',
+      faults: [{ operation: 'test.double@1', fault: 'missing' }],
+    })
 
     const impls = Operation.implementations(
       'test',

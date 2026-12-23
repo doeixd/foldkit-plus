@@ -7,10 +7,17 @@
  * (`call`), so a page that only reads a term holds none of it.
  */
 import { type Authentic, isAuthentic, made } from './made.js'
-import { isRefusal, unmadeOp, unmadePart, unsupported, type ForeignOp } from './nodeOps.js'
+import {
+  isRefusal,
+  unmadeOp,
+  unmadePart,
+  unsupported,
+  type ForeignOp,
+  type Refusal,
+} from './nodeOps.js'
 import { foreignName } from './foreignNames.js'
 import type { ForeignImplementation, ForeignImplementations } from './nodeTree.js'
-import { create, hasOwn } from './platform.js'
+import { create, facts, hasOwn } from './platform.js'
 
 /** The table of a reader that was given none. */
 export const EMPTY_FOREIGN: Authentic<ForeignImplementations> = /* @__PURE__ */ made(
@@ -25,6 +32,42 @@ export const foreignEntry = (
   name: string,
 ): ForeignImplementation | undefined =>
   table !== undefined && hasOwn(table, name) ? table[name] : undefined
+
+/** What an implementation did that is no answer of its operation: none is given, it threw, or it gave a value outside the declared result. */
+export interface ForeignFault {
+  /** The operation, as `id@version`. */
+  readonly operation: string
+  readonly fault: 'missing' | 'threw' | 'ill-typed'
+}
+
+/** Who is told of the faults calls through a table meet; most tables have nobody (`watched` in `implementationTableMake.ts`). */
+export const watches = /* @__PURE__ */ facts<
+  ForeignImplementations,
+  (fault: ForeignFault) => void
+>() // state: each entry dies with its table
+
+/** Tells whoever watches `table` that a call of `op` met `fault`. */
+export const noteFault = (
+  table: ForeignImplementations,
+  op: ForeignOp,
+  fault: ForeignFault['fault'],
+): void => watches.get(table)?.({ operation: foreignName(op), fault })
+
+/**
+ * The implementation `table` holds for `op`, or the refusal of every call of
+ * it, noted: it holds none, or one bound to another operation of that name.
+ */
+export const heldForeign = (
+  op: ForeignOp,
+  table: Authentic<ForeignImplementations>,
+): ForeignImplementation | Refusal => {
+  const entry = foreignEntry(table, foreignName(op))
+  if (entry === undefined) {
+    noteFault(table, op, 'missing')
+    return unsupported(op)
+  }
+  return entry.misbound(op, table) ?? entry
+}
 
 /** `table`, once it is found to be one this copy made; throws the refusal that names it and `caller`. */
 export const askTable = (
@@ -52,10 +95,9 @@ export const applyForeign = (
   if (!isAuthentic('op', op)) return unmadeOp(op)
   const refused = args.find(isRefusal)
   if (refused !== undefined) return refused
-  const name = foreignName(op)
-  if (!isAuthentic('table', table)) return unmadePart(name, UNMADE_TABLE)
-  const entry = foreignEntry(table, name)
-  return entry === undefined ? unsupported(op) : entry.call(op, args, table)
+  if (!isAuthentic('table', table)) return unmadePart(foreignName(op), UNMADE_TABLE)
+  const held = heldForeign(op, table)
+  return isRefusal(held) ? held : held.call(op, args, table)
 }
 
 /** How a refusal names a table this copy did not make. */

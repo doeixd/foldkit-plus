@@ -16,8 +16,9 @@ import { step as runTransitionStep } from './transitionRun.js'
 import type { Transition } from './transitionShape.js'
 import { setOwnSafe } from './historyEscape.js'
 import { isPortableFinite } from './historyFlow.js'
-import { computePins, fallbackObservedWrites } from './historyRecord.js'
+import { computePins, fallbackObservedWrites, hosted } from './historyRecord.js'
 import { getMachineCodecs, hasOnlyCoreOps } from './historySchema.js'
+import type { ImplementationError } from './historyFault.js'
 import {
   brandHistory,
   FORMAT,
@@ -67,7 +68,7 @@ const stepCommands = <M extends AnyMachine>(
   start: StateOf<M>,
   commands: ReadonlyArray<StepCommand<M>>,
   mode: HistoryMode,
-  foreignImpls: Authentic<ForeignImplementations> | undefined,
+  implementations: Authentic<ForeignImplementations> | undefined,
 ): Effect.Effect<
   {
     readonly entries: ReadonlyArray<ExactEntry<M>>
@@ -75,12 +76,11 @@ const stepCommands = <M extends AnyMachine>(
     readonly prevState: StateOf<M>
     readonly lastState: StateOf<M>
   },
-  UnrecordableError | HistoryEncodeError
+  UnrecordableError | HistoryEncodeError | ImplementationError
 > =>
   Effect.gen(function* () {
     const entries: Array<ExactEntry<M>> = []
     const usedArms: Array<string> = []
-    const readerOpts = foreignImpls === undefined ? undefined : { foreign: foreignImpls }
     let prevState = start
     let state = start
 
@@ -110,15 +110,20 @@ const stepCommands = <M extends AnyMachine>(
         supplied,
       } as SentCommand<M>
 
-      const stepped = stepObserved(
-        tr,
-        state,
-        cmd.input,
-        ...([supplied, readerOpts] as unknown as Parameters<
-          typeof stepObserved<StateOf<M>, unknown, unknown, unknown>
-        > extends [any, any, any, ...infer Rest]
-          ? Rest
-          : never),
+      const from = state
+      const stepped = yield* Effect.fromResult(
+        hosted(implementations, foreign =>
+          stepObserved(
+            tr,
+            from,
+            cmd.input,
+            ...([supplied, { foreign }] as unknown as Parameters<
+              typeof stepObserved<StateOf<M>, unknown, unknown, unknown>
+            > extends [any, any, any, ...infer Rest]
+              ? Rest
+              : never),
+          ),
+        ),
       )
 
       prevState = state
@@ -127,7 +132,11 @@ const stepCommands = <M extends AnyMachine>(
       if (Result.isFailure(stepped)) {
         const { why } = stepped.failure
         if (why._tag === 'Unobservable') {
-          const fallback = runTransitionStep(tr, state, cmd.input, supplied, readerOpts)
+          const fallback = yield* Effect.fromResult(
+            hosted(implementations, foreign =>
+              runTransitionStep(tr, from, cmd.input, supplied, { foreign }),
+            ),
+          )
           if (Result.isSuccess(fallback)) {
             const writes = fallbackObservedWrites(tr, state, fallback.success.state)
             const outcome: Outcome<M> = {
@@ -221,7 +230,10 @@ export const generated = <M extends AnyMachine>(
     readonly bounds: Readonly<Record<string, number>>
     readonly assumptions: Readonly<Record<string, string | number | boolean>>
   },
-): Effect.Effect<Generated<M>, HistorySchemaError | UnrecordableError | HistoryEncodeError> =>
+): Effect.Effect<
+  Generated<M>,
+  HistorySchemaError | UnrecordableError | HistoryEncodeError | ImplementationError
+> =>
   Effect.gen(function* () {
     yield* Effect.fromResult(getMachineCodecs(machine))
     if (!isPortableFinite(meta.seed)) {
@@ -234,14 +246,14 @@ export const generated = <M extends AnyMachine>(
     const assumptions = yield* cloneFiniteAssumptions(meta.assumptions)
     const checkedStart = yield* validateStart(machine, start, 'History.generated start')
     const mode = meta.mode ?? 'host'
-    const { implementations: foreignImpls, identities: foreignIdentities } = yield* givenForeign
+    const { implementations, identities: foreignIdentities } = yield* givenForeign
 
     const { entries, usedArms } = yield* stepCommands(
       machine,
       checkedStart,
       commands,
       mode,
-      foreignImpls,
+      implementations,
     )
     const pins = yield* computePins(machine, usedArms, foreignIdentities)
 
@@ -271,7 +283,7 @@ export const witnessTrace = <M extends AnyMachine>(
   options?: { readonly mode?: HistoryMode; readonly reached?: boolean },
 ): Effect.Effect<
   Witness<M>,
-  WitnessError | HistorySchemaError | UnrecordableError | HistoryEncodeError
+  WitnessError | HistorySchemaError | UnrecordableError | HistoryEncodeError | ImplementationError
 > =>
   Effect.gen(function* () {
     if (commands.length === 0) {
@@ -288,14 +300,14 @@ export const witnessTrace = <M extends AnyMachine>(
     const mode = options?.mode ?? 'host'
     const reached = options?.reached ?? false
 
-    const { implementations: foreignImpls, identities: foreignIdentities } = yield* givenForeign
+    const { implementations, identities: foreignIdentities } = yield* givenForeign
 
     const { entries, usedArms, prevState, lastState } = yield* stepCommands(
       machine,
       checkedStart,
       commands,
       mode,
-      foreignImpls,
+      implementations,
     )
     const lastEntry = entries[entries.length - 1]!
     const lastTag = lastEntry.command.arm
@@ -310,36 +322,40 @@ export const witnessTrace = <M extends AnyMachine>(
       }
     }
 
-    const stands = Match.valueTags(lastEntry.outcome, {
-      Refused: ({ why }) =>
-        claim._tag === 'StateInvariant' &&
-        why._tag === 'Invalid' &&
-        why.origin._tag === claim.origin &&
-        sameSegments(why.at, claim.at),
-      Admitted: () =>
-        Match.valueTags(claim, {
-          StateInvariant: () => false,
-          Ensures: ({ arm: claimArm }) => {
-            if (claimArm !== lastTag || Option.isNone(lastTr.ensures)) return false
-            const val = evalNode(
-              lastTr.ensures.value.node,
-              {
-                state: prevState,
-                next: lastState,
-                input: lastEntry.command.input,
-                supplied: lastEntry.command.supplied,
+    // A refusal stands for the claim only where the terms gave it.
+    const stands = yield* Effect.fromResult(
+      hosted(implementations, foreign =>
+        Match.valueTags(lastEntry.outcome, {
+          Refused: ({ why }) =>
+            claim._tag === 'StateInvariant' &&
+            why._tag === 'Invalid' &&
+            why.origin._tag === claim.origin &&
+            sameSegments(why.at, claim.at),
+          Admitted: () =>
+            Match.valueTags(claim, {
+              StateInvariant: () => false,
+              Ensures: ({ arm: claimArm }) => {
+                if (claimArm !== lastTag || Option.isNone(lastTr.ensures)) return false
+                const val = evalNode(
+                  lastTr.ensures.value.node,
+                  {
+                    state: prevState,
+                    next: lastState,
+                    input: lastEntry.command.input,
+                    supplied: lastEntry.command.supplied,
+                  },
+                  foreign,
+                )
+                return val === false || val === null || isRefusal(val)
               },
-              foreignImpls,
-            )
-            return val === false || val === null || isRefusal(val)
-          },
-          Predicate: ({ expr }) => {
-            const val = evalNode(expr.node, lastState, foreignImpls)
-            return val === false || val === null || isRefusal(val)
-          },
+              Predicate: ({ expr }) => {
+                const val = evalNode(expr.node, lastState, foreign)
+                return val === false || val === null || isRefusal(val)
+              },
+            }),
         }),
-    })
-
+      ),
+    )
     if (!stands) {
       return yield* new WitnessError({ reason: 'claim-did-not-stand', arm: lastTag })
     }
@@ -365,7 +381,7 @@ export const witness = <M extends AnyMachine>(
   input: ProverWitnessInput<StateOf<M>>,
   claim: WitnessClaim<M>,
   options?: { readonly mode?: HistoryMode; readonly reached?: boolean },
-): Effect.Effect<Witness<M>, WitnessError> =>
+): Effect.Effect<Witness<M>, WitnessError | ImplementationError> =>
   Effect.gen(function* () {
     let tag: TagOf<M> | undefined
     for (const [k, candidate] of Object.entries(machine.transitions)) {
@@ -386,7 +402,8 @@ export const witness = <M extends AnyMachine>(
     return yield* witnessTrace(machine, input.before, [command], claim, options).pipe(
       Effect.mapError(err =>
         Match.valueTags(err, {
-          WitnessError: e => e,
+          WitnessError: (e): WitnessError | ImplementationError => e,
+          ImplementationError: e => e,
           HistoryEncodeError: e =>
             new WitnessError({
               reason: e.phase === 'hash' ? 'unhashable' : 'claim-did-not-stand',

@@ -338,7 +338,7 @@ export default [
     foreign,
     'a throw is refused as unsupported',
     '../src/ops/foreignCall.ts',
-    '    } catch (error) {\n      return Node.failed(op, error)\n    }\n  })',
+    "    } catch (error) {\n      const refusal = Node.failed(op, error)\n      return Option.isSome(gave) ? unfit(gave.value, refusal) : faulty('threw', refusal)\n    }\n  })",
     '    } catch {\n      return Node.unsupported(op)\n    }\n  })',
   ),
   // A boolean SQLite cannot take for a column.

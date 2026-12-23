@@ -2,10 +2,12 @@
  * Cross-version journal migration (`Journal.migrate`), and the check that the
  * migrations at hand give the starts the log holds (`Journal.replayAcross`).
  */
-import { Effect, Option, Result, SchemaAST } from 'effect'
+import { Effect, identity, Match, Option, Result, SchemaAST } from 'effect'
 import { compareHash, type HashAnswer } from './hashAnswer.js'
 import type { Digest } from './hash.js'
 import { CrossSegmentError, upcastCommand } from './historyMigrate.js'
+import type { ImplementationError } from './historyFault.js'
+import { hosted } from './historyRecord.js'
 import { findNonIdentityRedactedRead } from './historyRedactedMarkers.js'
 import { getMachineCodecs } from './historySchema.js'
 import {
@@ -27,12 +29,7 @@ import {
   type StreamId,
 } from './journalTypes.js'
 import { machineMigrationHashes } from './migrationHash.js'
-import {
-  foreignOf,
-  run as runMigration,
-  suppliedOf,
-  type MigrationRunOptions,
-} from './migrationRun.js'
+import { foreignOf, run as runMigration, suppliedOf } from './migrationRun.js'
 import type { MachineMigration, MigrationRefused } from './migrationTypes.js'
 import type { ForeignImplementations } from './ops/eval.js'
 import { collectRedactedPaths } from './redactedFlow.js'
@@ -66,16 +63,6 @@ const runMigrationRaw = runMigration as (
   ...args: ReadonlyArray<unknown>
 ) => Result.Result<unknown, MigrationRefused>
 
-type HeldForeign = { readonly foreign?: ForeignImplementations }
-
-/** The foreign operations of `options`, read once for all that calls them; refused where they cannot be read. */
-const foreignOnce = (
-  options: MigrationRunOptions | undefined,
-): Result.Result<HeldForeign, MigrationRefused> =>
-  Result.map(foreignOf(options), (foreign): HeldForeign =>
-    foreign === undefined ? {} : { foreign },
-  )
-
 /** `mm` run on `state`, which holds no secret. */
 const migrated = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
   mm: MachineMigration<M1, M2, Supplied>,
@@ -99,7 +86,7 @@ export const migrate = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
     readonly inFlight?: ReadonlyArray<SentCommand<M1>>
   },
 ) => {
-  const asked = foreignOnce(options)
+  const asked = foreignOf(options)
   const given = suppliedOf(options)
   return Effect.gen(function* () {
     yield* Effect.fromResult(getMachineCodecs(mm.to))
@@ -128,8 +115,9 @@ export const migrate = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
     const supplied = yield* Effect.fromResult(given)
     // cast: a machine's state Schema decodes its state
     const schema = mm.to.stateSchema as StateSchema<unknown>
-    const foreign = yield* Effect.fromResult(asked)
-    const result = yield* Effect.fromResult(migrated(mm, state, supplied, foreign))
+    const implementations = yield* Effect.fromResult(asked)
+    const ran = hosted(implementations, foreign => migrated(mm, state, supplied, { foreign }))
+    const result = yield* Effect.fromResult(Result.flatMap(ran, identity))
     const start = yield* writeStart(schema, result)
     const hash = yield* migrationHash(mm)
     const pins = yield* pinsOf(mm.to, [], identities)
@@ -142,11 +130,16 @@ export const migrate = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
       },
       pins,
     })
-    const upcast = inFlight.map(command =>
-      upcastCommand(mm, state, command, {
-        ...(Option.isNone(hash) ? {} : { migrationDigest: hash.value }),
-        ...foreign,
-      }),
+    // Once the migration is in the log, a command its host failed could not be carried over again.
+    const upcast = yield* Effect.fromResult(
+      hosted(implementations, foreign =>
+        inFlight.map(command =>
+          upcastCommand(mm, state, command, {
+            ...(Option.isNone(hash) ? {} : { migrationDigest: hash.value }),
+            foreign,
+          }),
+        ),
+      ),
     )
     yield* store.commit(log.stream, log.version, {
       extended: Option.none(),
@@ -173,7 +166,7 @@ export type Crossing = {
   | /** It gives that start now. Only a `Same` migration that calls no foreign operation shows that it is what ran then. */
     { readonly _tag: 'Agreed' }
   | { readonly _tag: 'Differs' }
-  /** It refuses the state now (what it was supplied is not at hand, for one), or its answer cannot be compared. */
+  /** It refuses the state now (what it was supplied is not at hand, for one), an implementation failed it, or its answer cannot be compared. */
   | { readonly _tag: 'Unknown'; readonly refused: Option.Option<MigrationRefused> }
 )
 
@@ -204,7 +197,7 @@ export const replayAcross = (
   AcrossResult,
   JournalLogError | JournalFoldError | HistorySchemaError | HistoryEncodeError
 > => {
-  const foreign = foreignOnce(options)
+  const foreign = foreignOf(options)
   const asked = suppliedOf(options)
   return Effect.gen(function* () {
     const crossings: Array<Crossing> = []
@@ -235,7 +228,14 @@ export const replayAcross = (
         }
         const each = crossings.length
         const again = Result.flatMap(foreign, implementations =>
-          Result.flatMap(given, supplied => migrated(mm, state, supplied[each], implementations)),
+          Result.flatMap(given, supplied =>
+            Result.flatMap(
+              hosted(implementations, table =>
+                migrated(mm, state, supplied[each], { foreign: table }),
+              ),
+              identity,
+            ),
+          ),
         )
         schema = mm.to.stateSchema as StateSchema<unknown>
         const start = yield* startOf(segment, schema)
@@ -257,12 +257,18 @@ export const replayAcross = (
 
 const crossed = (
   schema: StateSchema<unknown>,
-  again: Result.Result<unknown, MigrationRefused>,
+  again: Result.Result<unknown, MigrationRefused | ImplementationError>,
   start: unknown,
 ) =>
   Effect.gen(function* () {
     if (Result.isFailure(again)) {
-      return { _tag: 'Unknown' as const, refused: Option.some(again.failure) }
+      return {
+        _tag: 'Unknown' as const,
+        refused: Match.valueTags(again.failure, {
+          MigrationRefused: Option.some,
+          ImplementationError: () => Option.none(),
+        }),
+      }
     }
     const absent = yield* Effect.option(settledState(schema, again.success))
     const parted = Option.isNone(absent)

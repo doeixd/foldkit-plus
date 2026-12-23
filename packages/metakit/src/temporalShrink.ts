@@ -236,7 +236,9 @@ export const shrink = <M extends History.AnyMachine, H extends ShrinkableHistory
               assumptions: gen.assumptions,
             }).pipe(
               Effect.map(h => Option.some(h as H)),
-              Effect.catchTag('UnrecordableError', () => Effect.succeed(Option.none<H>())),
+              Effect.catchTag(['UnrecordableError', 'ImplementationError'], () =>
+                Effect.succeed(Option.none<H>()),
+              ),
             ),
           Witness: wit =>
             History.witnessTrace(machine, start, commands, wit.claim, {
@@ -245,7 +247,9 @@ export const shrink = <M extends History.AnyMachine, H extends ShrinkableHistory
             }).pipe(
               Effect.map(h => Option.some(h as H)),
               Effect.catchTag('WitnessError', () => Effect.succeed(Option.none<H>())),
-              Effect.catchTag('UnrecordableError', () => Effect.succeed(Option.none<H>())),
+              Effect.catchTag(['UnrecordableError', 'ImplementationError'], () =>
+                Effect.succeed(Option.none<H>()),
+              ),
             ),
         })
 

@@ -310,6 +310,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '18',
         hash: '82a41df0b40b5b0fb096d2f27a5daf84bbdad7e30784164e35fa67690cddb307',
       },
+      {
+        version: '18',
+        hash: '8882dc11cff50975e490d0f1bdf85660181b5a7c3e5fa11213acf64831192217',
+        unchanged:
+          "a call of a custom operation whose implementation answers gives what it gave, and one that fails is refused as it was: only a table made for a recorded or verified run also notes the failure; a reduction over a list with nothing to reduce is refused too where the implementation given under its operation's name is bound to another operation, as one over a list with something was",
+      },
     ],
   },
   {
@@ -1061,6 +1067,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'no encoding or check changed: the test for a missing place moved from `ops/rec.ts` to `readsNone.ts`, and `readMayMiss` answers "may miss" where no Schema is known above a read, which the artifact decoder never meets; a combination of `For` over a tuple beneath a place that may hold none asks whether the tuple is there, so its term has another hash and an old key matches nothing; no other term changed',
       },
+      {
+        version: '+prove@13 1',
+        hash: 'e5bb1376a27a8f12d508f7cd116dddd69ccb228b9bc36ad775ad69da96a452a1',
+        unchanged:
+          "a call of a custom operation whose implementation answers gives what it gave, and one that fails is refused as it was: only a table made for a recorded or verified run also notes the failure; a reduction over a list with nothing to reduce is refused too where the implementation given under its operation's name is bound to another operation, as one over a list with something was",
+      },
     ],
   },
   {
@@ -1565,6 +1577,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '643621773efba99c3a18a949983147bd2bb69b3d14e529b2dae7073d3edde440',
         unchanged:
           'no answer changes: a list the platform module makes has a type of its own, and a step that threw on a set whose member is stored in another form now stores it, which no kept answer was made from',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@8 metakit/lowered-structured@2 4',
+        hash: 'c2ee10284e4404cf97ff801969463375b8593b6aed9e434679d3ae1b4cc76175',
+        unchanged:
+          "a call of a custom operation whose implementation answers gives what it gave, and one that fails is refused as it was: only a table made for a recorded or verified run also notes the failure; a reduction over a list with nothing to reduce is refused too where the implementation given under its operation's name is bound to another operation, as one over a list with something was",
       },
     ],
   },
@@ -2095,6 +2113,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a combination of `For` over a tuple beneath a place that may hold none asks whether the tuple is there, so its term has another hash and an old key matches nothing; no other term changed',
       },
+      {
+        version: '2,2 2 5',
+        hash: '7fc1475028024ed65c9dfae520b56fd8e7da7910abbd109186baf0f4767a15cb',
+        unchanged:
+          "a call of a custom operation whose implementation answers gives what it gave, and one that fails is refused as it was: only a table made for a recorded or verified run also notes the failure; a reduction over a list with nothing to reduce is refused too where the implementation given under its operation's name is bound to another operation, as one over a list with something was",
+      },
     ],
   },
   {
@@ -2363,6 +2387,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'c5ec7044ada6f03a2e10595872248b12081df9fee56e758060641aa11529b3f5',
         unchanged:
           'no answer changes: a list the platform module makes has a type of its own, and a step that threw on a set whose member is stored in another form now stores it, which no kept answer was made from',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: 'f0fbd11eff9a372ab291d351a0e870ae1f1769db34aaabf0f2a39453c0547d3c',
+        unchanged:
+          "a call of a custom operation whose implementation answers gives what it gave, and one that fails is refused as it was: only a table made for a recorded or verified run also notes the failure; a reduction over a list with nothing to reduce is refused too where the implementation given under its operation's name is bound to another operation, as one over a list with something was",
       },
     ],
   },
@@ -2794,6 +2824,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a combination of `For` over a tuple beneath a place that may hold none asks whether the tuple is there, so its term has another hash and an old key matches nothing; no other term changed',
       },
+      {
+        version: '2',
+        hash: 'f06c2f354ec3963a7dd9ac70caada98be815f0cfe2308fd73d6cc78b2d523481',
+        unchanged:
+          "a call of a custom operation whose implementation answers gives what it gave, and one that fails is refused as it was: only a table made for a recorded or verified run also notes the failure; a reduction over a list with nothing to reduce is refused too where the implementation given under its operation's name is bound to another operation, as one over a list with something was",
+      },
     ],
   },
   {
@@ -2859,6 +2895,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '4615ca0b208921aeaf64232f22d912a66ec70d3b57631f4eb93361c52ac6f31a',
         unchanged:
           'the table of a layer the caller wrote is asked about; a made one runs as before',
+      },
+      {
+        version: "1,'1' 1",
+        hash: '123934608568f6ed95a6f63743d193fba8ba3549eaa3269eef52b3052eefdc73',
       },
     ],
   },
@@ -3024,6 +3064,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '4f6ea402a6fb07022a006e20250f907b1db02588c2a7514179f21662137bff8d',
         unchanged:
           'a term over a suspended Schema is read, proved and refused as over the plain one; the codec version is part of each artifact, of the hash of a Schema with an Expr.refine rule and of the key a written page module is kept under',
+      },
+      {
+        version: 'metakit-history@1 metakit/history@1 1',
+        hash: '7829d59d043609c333d488947fd89da118e2abbcbc1af06c740064b03c17e164',
+        unchanged:
+          "a call of a custom operation whose implementation answers gives what it gave, and one that fails is refused as it was: only a table made for a recorded or verified run also notes the failure; a reduction over a list with nothing to reduce is refused too where the implementation given under its operation's name is bound to another operation, as one over a list with something was",
       },
     ],
   },

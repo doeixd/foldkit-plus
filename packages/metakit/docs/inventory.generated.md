@@ -931,6 +931,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Expectation` | type |
 | `FORMAT` | const |
 | `Foreign` | class |
+| `ForeignFault` | interface |
 | `ForeignService` | interface |
 | `Generated` | type |
 | `GeneratedData` | interface |
@@ -943,6 +944,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `Host` | interface |
 | `HostAnswer` | type |
 | `HostRequest` | interface |
+| `ImplementationError` | class |
 | `MachineSignature` | interface |
 | `MessageOfMachine` | type |
 | `OriginWire` | const, type |
