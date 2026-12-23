@@ -3,6 +3,7 @@
  * value each row projects to, and the values in an order-statistic index
  * ordered part by part.
  */
+import { valueKey, distinctText, recordKey, type KeyPart } from './ops/valueKey.js'
 import { Match, Result } from 'effect'
 import { entryAt, type KeyedTable } from './keyedTable.js'
 import { addedDelta, removedDelta, type RowDelta } from './keptDelta.js'
@@ -40,19 +41,6 @@ export interface DistinctState<In, Out> {
 }
 
 type Projected = Result.Result<{ readonly value: unknown; readonly text: string }, Node.Refusal>
-
-const scalarPart = (raw: unknown): unknown | Node.Refusal => {
-  if (raw === null || raw === undefined) return null
-  if (typeof raw === 'string') return Node.wellFormed(raw)
-  if (typeof raw === 'number') {
-    if (!Number.isFinite(raw)) {
-      return new Node.Refusal({ reason: 'non-finite', at: AT, detail: `distinct value is ${raw}` })
-    }
-    return raw === 0 ? 0 : raw
-  }
-  if (typeof raw === 'boolean') return raw
-  return Node.illTyped(AT, 'a scalar, or a record or tuple of scalars', raw)
-}
 
 const defineOwn = (target: Record<string, unknown>, name: string, value: unknown): void => {
   Object.defineProperty(target, name, {
@@ -121,33 +109,25 @@ const project = <In, Out>(spec: DistinctOp<In, Out>, row: In, outerEnv: unknown)
   const unequal = Node.refusedForEquality(AT, raw)
   if (unequal !== undefined) return Result.fail(unequal)
   if (Array.isArray(raw)) {
-    const parts = new Array<unknown>(raw.length)
+    const parts = new Array<KeyPart>(raw.length)
     for (let i = 0; i < raw.length; i++) {
-      const part = scalarPart(raw[i])
+      const part = valueKey(raw[i], AT, 'distinct value')
       if (Node.isRefusal(part)) return Result.fail(part)
       parts[i] = part
     }
-    return Result.succeed({ value: parts, text: `t:${JSON.stringify(parts)}` })
+    return Result.succeed({ value: parts, text: distinctText(parts) })
   }
   if (isPlainObject(raw)) {
-    const canonicalNames = Object.keys(raw).sort(compareCodePoint)
-    const partsByName = new Map<string, unknown>()
-    const entries: Array<readonly [string, unknown]> = new Array(canonicalNames.length)
-    for (let i = 0; i < canonicalNames.length; i++) {
-      const name = canonicalNames[i]!
-      const part = scalarPart(Reflect.get(raw, name))
-      if (Node.isRefusal(part)) return Result.fail(part)
-      partsByName.set(name, part)
-      entries[i] = [name, part]
-    }
+    const key = recordKey(raw, AT)
+    if (Node.isRefusal(key)) return Result.fail(key)
     const record: Record<string, unknown> = {}
     const presentationNames = orderedRecordKeys(raw, recordOrderOf(spec.project.node))
-    for (const name of presentationNames) defineOwn(record, name, partsByName.get(name))
-    return Result.succeed({ value: record, text: `r:${JSON.stringify(entries)}` })
+    for (const name of presentationNames) defineOwn(record, name, key.parts.get(name))
+    return Result.succeed({ value: record, text: key.text })
   }
-  const part = scalarPart(raw)
+  const part = valueKey(raw, AT, 'distinct value')
   if (Node.isRefusal(part)) return Result.fail(part)
-  return Result.succeed({ value: part, text: `s:${JSON.stringify(part)}` })
+  return Result.succeed({ value: part, text: distinctText(part) })
 }
 
 const shapeRank = (value: unknown): number =>

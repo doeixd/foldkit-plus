@@ -2,6 +2,7 @@
  * Persistent state, initialization, reading, and reference evaluation for a
  * kept `JoinOp` over a declared `Relation`.
  */
+import { valueKey, tupleText, type KeyPart } from './ops/valueKey.js'
 import { Match, Result } from 'effect'
 import { entryAt, type KeyedTable, ordOf } from './keyedTable.js'
 import { evaluateFold, foldOutcome, initFold, type FoldState } from './keptFolds.js'
@@ -14,7 +15,7 @@ import { readSegments } from './ops/eval.js'
 
 const normKey = <K>(k: K): K => (Object.is(k, -0) ? (0 as K) : k)
 
-type JoinKey = Result.Result<unknown, Node.Refusal>
+type JoinKey = Result.Result<KeyPart, Node.Refusal>
 
 /**
  * A row's join key: one field's scalar, or for several fields one text holding
@@ -23,7 +24,7 @@ type JoinKey = Result.Result<unknown, Node.Refusal>
  */
 export const readJoinKey = (row: unknown, fields: ReadonlyArray<string>, at: string): JoinKey => {
   if (fields.length === 1) return readJoinPart(row, fields[0]!, at)
-  const parts = new Array<unknown>(fields.length)
+  const parts = new Array<KeyPart>(fields.length)
   let hasNull = false
   for (let i = 0; i < fields.length; i++) {
     const part = readJoinPart(row, fields[i]!, at)
@@ -31,7 +32,7 @@ export const readJoinKey = (row: unknown, fields: ReadonlyArray<string>, at: str
     if (part.success === null) hasNull = true
     parts[i] = part.success
   }
-  return Result.succeed(hasNull ? null : JSON.stringify(parts))
+  return Result.succeed(hasNull ? null : tupleText(parts))
 }
 
 const readJoinPart = (row: unknown, field: string, at: string): JoinKey => {
@@ -42,17 +43,8 @@ const readJoinPart = (row: unknown, field: string, at: string): JoinKey => {
   if (Node.isRefusal(raw)) return Result.fail(raw)
   const refused = Node.refusedForEquality(at, raw)
   if (refused !== undefined) return Result.fail(refused)
-  if (typeof raw === 'string') return Result.succeed(Node.wellFormed(raw))
-  if (typeof raw === 'number') {
-    if (!Number.isFinite(raw)) {
-      return Result.fail(
-        new Node.Refusal({ reason: 'non-finite', at, detail: `join key is ${raw}` }),
-      )
-    }
-    return Result.succeed(raw === 0 ? 0 : raw)
-  }
-  if (typeof raw === 'boolean') return Result.succeed(raw)
-  return Result.fail(Node.illTyped(at, 'a scalar join key', raw))
+  const key = valueKey(raw, at, 'join key')
+  return Node.isRefusal(key) ? Result.fail(key) : Result.succeed(key)
 }
 
 /** Persistent state of a kept `JoinOp`. */

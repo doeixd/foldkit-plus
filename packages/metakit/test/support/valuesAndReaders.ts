@@ -511,6 +511,7 @@ export const roles = {
   'ops/rewritePolicy.ts': 'reader',
   // As `ops/partialRows.ts`.
   'ops/rows.ts': 'value',
+  'ops/valueKey.ts': 'value',
   'ops/sameAnswer.ts': 'reader',
   'ops/set.ts': 'value',
   'ops/str.ts': 'value',

@@ -629,6 +629,11 @@ describe('distinct', () => {
     const op = Kept.distinct(Item, () => Expr.opaque({}, (r: Item) => r.tag ?? r.x))
     const reason = (fields: Partial<Item>) => reasonOf(outcomeOf(op, [item('a', fields)]))
     expect(reason({ x: Number.NaN })).toBe('non-finite')
+    // An opaque result screens infinities itself. A path reaches the distinct key check.
+    const byNumber = Kept.distinct(Item, row => row.x)
+    for (const x of [Infinity, -Infinity]) {
+      expect(reasonOf(outcomeOf(byNumber, [item('a', { x })]))).toBe('non-finite')
+    }
     expect(reason({ x: Number.POSITIVE_INFINITY })).toBe('non-finite')
     expect(reason({ x: Number.NEGATIVE_INFINITY })).toBe('non-finite')
     expect(reason({ tag: 'a\u0000b' })).toBe('unportable')

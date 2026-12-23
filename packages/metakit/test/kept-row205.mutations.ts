@@ -28,8 +28,8 @@ export default [
     edits: [
       {
         file: joinState,
-        find: 'return Result.succeed(hasNull ? null : JSON.stringify(parts))',
-        replace: 'return Result.succeed(JSON.stringify(parts))',
+        find: 'return Result.succeed(hasNull ? null : tupleText(parts))',
+        replace: 'return Result.succeed(tupleText(parts))',
       },
     ],
     tests: [row205],
@@ -39,7 +39,7 @@ export default [
     edits: [
       {
         file: joinState,
-        find: 'return Result.succeed(hasNull ? null : JSON.stringify(parts))',
+        find: 'return Result.succeed(hasNull ? null : tupleText(parts))',
         replace: "return Result.succeed(hasNull ? null : parts.join('|'))",
       },
     ],

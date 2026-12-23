@@ -4,6 +4,7 @@
  * each fold combines them with, which evaluation and partial evaluation both
  * call, so the two cannot part.
  */
+import { valueKey } from './valueKey.js'
 import { Data, Option } from 'effect'
 import type { Authentic } from '../made.js'
 import * as Node from '../node.js'
@@ -138,17 +139,13 @@ export const canonicalDistinctKey = (
   value: unknown,
   where: string,
 ): string | null | Node.Refusal => {
-  if (value === null || value === undefined || Node.isRefusal(value)) return value ?? null
-  if (typeof value === 'number') {
-    return Number.isFinite(value)
-      ? `n:${value === 0 ? 0 : value}`
-      : new Node.Refusal({ reason: 'non-finite', at: where, detail: `a value is ${value}` })
-  }
-  if (typeof value === 'string') {
-    return Node.holdsNul([value]) ? Node.unportable(where) : `s:${Node.wellFormed(value)}`
-  }
-  if (typeof value === 'boolean') return value ? 'b:1' : 'b:0'
-  return Node.illTyped(where, 'a string, number, or boolean', value)
+  if (Node.isRefusal(value)) return value
+  if (typeof value === 'string' && Node.holdsNul([value])) return Node.unportable(where)
+  const key = valueKey(value, where, 'a value')
+  if (key === null || Node.isRefusal(key)) return key
+  if (typeof key === 'number') return `n:${key}`
+  if (typeof key === 'string') return `s:${key}`
+  return key ? 'b:1' : 'b:0'
 }
 
 /** The answers of `rows`'s body for each element, by evaluating it with the element under its binder. */

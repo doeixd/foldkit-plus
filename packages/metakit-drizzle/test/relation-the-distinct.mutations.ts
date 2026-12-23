@@ -22,12 +22,8 @@ export default [
     edits: [
       {
         file: '../../metakit/src/ops/rows.ts',
-        find: `  if (typeof value === 'string') {
-    return Node.holdsNul([value]) ? Node.unportable(where) : \`s:\${Node.wellFormed(value)}\`
-  }`,
-        replace: `  if (typeof value === 'string') {
-    return \`s:\${Node.wellFormed(value)}\`
-  }`,
+        find: "if (typeof value === 'string' && Node.holdsNul([value])) return Node.unportable(where)",
+        replace: '',
       },
     ],
     tests,

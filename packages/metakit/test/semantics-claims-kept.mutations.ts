@@ -209,8 +209,8 @@ export default [
     edits: [
       {
         file: joinState,
-        find: 'return Result.succeed(hasNull ? null : JSON.stringify(parts))',
-        replace: 'return Result.succeed(JSON.stringify(parts))',
+        find: 'return Result.succeed(hasNull ? null : tupleText(parts))',
+        replace: 'return Result.succeed(tupleText(parts))',
       },
     ],
     tests,
@@ -231,7 +231,7 @@ export default [
     edits: [
       {
         file: joinState,
-        find: 'return Result.succeed(hasNull ? null : JSON.stringify(parts))',
+        find: 'return Result.succeed(hasNull ? null : tupleText(parts))',
         replace: "return Result.succeed(hasNull ? null : parts.join('|'))",
       },
     ],
@@ -285,9 +285,9 @@ export default [
     name: 'distinct takes a nested record as a value',
     edits: [
       {
-        file: distinct,
-        find: "  return Node.illTyped(AT, 'a scalar, or a record or tuple of scalars', raw)",
-        replace: '  return raw',
+        file: '../src/ops/valueKey.ts',
+        find: 'return key === undefined ? Node.illTyped(at, expected[part], raw) : key',
+        replace: 'return key === undefined ? raw : key',
       },
     ],
     tests,
@@ -307,9 +307,9 @@ export default [
     name: 'distinct accepts an infinity',
     edits: [
       {
-        file: distinct,
-        find: '    if (!Number.isFinite(raw)) {',
-        replace: '    if (Number.isNaN(raw)) {',
+        file: '../src/ops/valueKey.ts',
+        find: "if (typeof raw === 'number' && !isFiniteNumber(raw))",
+        replace: 'if (raw === Infinity || raw === -Infinity) return raw; if (Number.isNaN(raw))',
       },
     ],
     tests,

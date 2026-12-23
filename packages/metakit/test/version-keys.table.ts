@@ -1267,6 +1267,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'a42c219d56ae9c74171bf7dea3002a16e1b525da2f3d4c6751b968340f4c0011',
         unchanged: 'Artifact request capture changes no proof inputs, rules or verdicts.',
       },
+      {
+        version: '+prove@15 1',
+        hash: 'bcf18faa033b807a43815551990eb49ceb082317e3c50b7bf9539c557153b4da',
+        unchanged:
+          'The four key readers share scalarKey. The prover and the equality classes of admissible keys stay the same.',
+      },
     ],
   },
   {
@@ -1842,6 +1848,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '3d142e4c34cbd220950776463e6e41ef8f24fa0e9e5f2b834fee767f00bde1e5',
         unchanged:
           'Opaque functions still have no lowered representation. Their result descriptor changes neither emitted code nor refusal.',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@8 metakit/lowered-structured@2 4',
+        hash: '9639f87b7ee03c7a806f17838596972cd3709db1cb6120987f79cea7e4b35467',
+        unchanged:
+          'The evaluator now uses the key kernel shared with compiled steps. No lowered node, check or output changes.',
       },
     ],
   },
@@ -2445,6 +2457,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Admission reads supplied values before starting stored updates. The template is independent of those values and all SQL passes still lower the same admitted inputs.',
       },
+      {
+        version: '2,2 2 6',
+        hash: '7b243e3a3c0499be4330f218382d00403ca6f7392e9712d68e86f7fba1c7930f',
+        unchanged:
+          'Counted values retain their scalar tags and skip null. SQL generation is unchanged.',
+      },
     ],
   },
   {
@@ -2757,6 +2775,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '086ebd8862d5efb8c29d09109c943711c93c5d94b0f73af7f8c62488eb455e52',
         unchanged:
           'Only the options of numeric constructors are read differently. Rewrite policies, facts and arithmetic laws are unchanged.',
+      },
+      {
+        version: '1,1,1 1 2,1 1',
+        hash: '538d1430ee776f56b032f0eac89e7b46236136bcc2f4b1463cd5a4bb05455d3f',
+        unchanged:
+          'Sharing key normalization leaves the countDistinct identity and every rewrite unchanged.',
       },
     ],
   },
@@ -3235,6 +3259,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '51d4157e035e56013825dfa8dc9d96d8d0073ca891c75d9581a5988c09577502',
         unchanged:
           'Numeric options are validated when building a term. The write checker sees the same call arguments and holds.',
+      },
+      {
+        version: '2',
+        hash: 'a44502db40bd4bfd99e0e5bc5cebc1182fe40bdd9b275720c8d8b89de4ea861d',
+        unchanged:
+          'Value keys use the existing scalar kernel. Writes still check the same row keys and constraints.',
       },
     ],
   },

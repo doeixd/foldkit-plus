@@ -59,13 +59,13 @@ export default [
   m(
     'H5a: restore unsafe property assignment in keptDistinct',
     keptDistinctFile,
-    '    for (const name of presentationNames) defineOwn(record, name, partsByName.get(name))',
-    '    for (const name of presentationNames) record[name] = partsByName.get(name)',
+    '    for (const name of presentationNames) defineOwn(record, name, key.parts.get(name))',
+    '    for (const name of presentationNames) record[name] = key.parts.get(name)',
   ),
   m(
     'H5b: restore runtime-order JSON.stringify identity in keptDistinct',
     keptDistinctFile,
-    '    return Result.succeed({ value: record, text: `r:${JSON.stringify(entries)}` })',
+    '    return Result.succeed({ value: record, text: key.text })',
     '    return Result.succeed({ value: record, text: JSON.stringify(raw) })',
   ),
   m(

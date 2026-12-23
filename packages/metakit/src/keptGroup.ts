@@ -3,6 +3,7 @@
  * buckets + reverse HAMT (`rowKey -> groupKey`) + optional per-group kept fold
  * + canonical group order index.
  */
+import { valueKey } from './ops/valueKey.js'
 import { Match, Result } from 'effect'
 import { sameStored } from './storedSame.js'
 import { entryAt, type KeyedTable, ordOf, rankOf } from './keyedTable.js'
@@ -52,21 +53,8 @@ const evalGroupKey = <Row>(
   if (raw === null || raw === undefined) return Result.succeed(null)
   const refused = Node.refusedForEquality('kept.group', raw)
   if (refused !== undefined) return Result.fail(refused)
-  if (typeof raw === 'string') return Result.succeed(Node.wellFormed(raw))
-  if (typeof raw === 'number') {
-    if (!Number.isFinite(raw)) {
-      return Result.fail(
-        new Node.Refusal({
-          reason: 'non-finite',
-          at: 'kept.group',
-          detail: `group key is ${raw}`,
-        }),
-      )
-    }
-    return Result.succeed(raw === 0 ? 0 : raw)
-  }
-  if (typeof raw === 'boolean') return Result.succeed(raw)
-  return Result.fail(Node.illTyped('kept.group', 'a scalar group key', raw))
+  const key = valueKey(raw, 'kept.group', 'group key')
+  return Node.isRefusal(key) ? Result.fail(key) : Result.succeed(key)
 }
 
 /** Initialize a persistent `GroupState`. */
