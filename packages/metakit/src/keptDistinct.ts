@@ -3,7 +3,8 @@
  * value each row projects to, and the values in an order-statistic index
  * ordered part by part.
  */
-import { valueKey, distinctText, recordKey, type KeyPart } from './ops/valueKey.js'
+import { valueKey, type KeyPart } from './logicalDomain.js'
+import { distinctText, recordKey } from './ops/valueKey.js'
 import { Match, Result } from 'effect'
 import { entryAt, type KeyedTable } from './keyedTable.js'
 import { addedDelta, removedDelta, type RowDelta } from './keptDelta.js'

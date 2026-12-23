@@ -397,6 +397,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Scalar comparison moved intact into portable.ts so an aggregate can compare a key without the row index. Key admission and refusals are unchanged.',
       },
+      {
+        version: '21',
+        hash: 'bb813b75936c19d6f1912d9e6aa4a2dec8358e71a6815d3e54069cd86128ae07',
+        unchanged:
+          'The same finite key reader moved into logicalDomain.ts. Aggregates still count the same scalar classes and reject the same inputs.',
+      },
     ],
   },
   {
@@ -1291,6 +1297,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'd21ad9e66d6d58880c593550e2add5c86237c087f2c74066be58fb0379d05f26',
         unchanged: 'The scalar key code moved without changing equality or its proof obligations.',
       },
+      {
+        version: '+prove@15 1',
+        hash: '527908e901ff5ec6e995080ba4d370cae6b5e7df9b42a74ae13ec381fe5fc9c8',
+        unchanged: 'The scalar key reader moved without changing equality or proof obligations.',
+      },
     ],
   },
   {
@@ -1882,6 +1893,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'd3c42472daded66a14dc30cf92250b43243f5c11b0ca1f7188c1fe2aebf81a01',
         unchanged:
           'The runtime imports the same scalar key function from the portability module. Generated calls and results are unchanged.',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@9 metakit/lowered-structured@2 4',
+        hash: 'a5c5f67f9a22b2810cb0cf93c8569e84a5e6d39bc5f05e46da5aa68404091acd',
+        unchanged:
+          'Only the shared scalar reader moved. No generated call or runtime result changes.',
       },
     ],
   },
@@ -2503,6 +2520,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The scalar key function moved. SQL key comparisons and bound parameters are unchanged.',
       },
+      {
+        version: '2,2 2 6',
+        hash: '5e00ade33d6126556f3adcd68a695dfb44b1894955b4935c1e9d58b19baecb4c',
+        unchanged:
+          'The logical domain now holds the in-memory key reader. No SQL expression changes.',
+      },
     ],
   },
   {
@@ -2832,6 +2855,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '1,1,1 1 2,1 1',
         hash: '82fac1a5ce932750b7e9868cbb984e76b67e954babdbcaee7c22d9bc62e909a8',
         unchanged: 'Only the location of the scalar comparison changed. No rule or key changes.',
+      },
+      {
+        version: '1,1,1 1 2,1 1',
+        hash: 'a0cfd4678f2a13aed06f74711dad88743e51e88d8f30339041bad81798a713ff',
+        unchanged: 'Moving the scalar key reader changes no rule or literal value.',
       },
     ],
   },
@@ -3327,6 +3355,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '2',
         hash: 'b40c22bfaf0568ea06c36beb4679d9ea677cf7c7fc54c68adf71716eef7e5dba',
         unchanged: 'The same scalar normalizer and key refusals run during a write.',
+      },
+      {
+        version: '2',
+        hash: '19caf4024affbd564a071e40d57aefa0b039059b8e9ea7e3c61394a3b565889e',
+        unchanged: 'The moved scalar key function does not change the checks on writes.',
       },
     ],
   },

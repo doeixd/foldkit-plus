@@ -24,5 +24,10 @@ export default [
     'Object.keys(value)',
   ),
   change('record keys lose field names', 'tupleText([name, part])', 'asJson(part)'),
-  change('keys keep lone surrogates', 'text: Node.wellFormed', 'text: value => value'),
+  change(
+    'keys keep lone surrogates',
+    'text: wellFormed',
+    'text: value => value',
+    '../src/logicalDomain.ts',
+  ),
 ]

@@ -2,7 +2,8 @@
  * Persistent state, initialization, reading, and reference evaluation for a
  * kept `JoinOp` over a declared `Relation`.
  */
-import { valueKey, tupleText, type KeyPart } from './ops/valueKey.js'
+import { valueKey, type KeyPart } from './logicalDomain.js'
+import { tupleText } from './ops/valueKey.js'
 import { Match, Result } from 'effect'
 import { entryAt, type KeyedTable, ordOf } from './keyedTable.js'
 import { evaluateFold, foldOutcome, initFold, type FoldState } from './keptFolds.js'

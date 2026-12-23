@@ -3,7 +3,7 @@
  * buckets + reverse HAMT (`rowKey -> groupKey`) + optional per-group kept fold
  * + canonical group order index.
  */
-import { valueKey } from './ops/valueKey.js'
+import { valueKey } from './logicalDomain.js'
 import { Match, Result } from 'effect'
 import { sameStored } from './storedSame.js'
 import { entryAt, type KeyedTable, ordOf, rankOf } from './keyedTable.js'

@@ -1,37 +1,8 @@
-/** Keys of equality classes for distinct values, groups, joins and counted values. */
+/** The text of composite keys exposed to downstream stages of a kept pipeline. */
 import * as Node from '../node.js'
-import { scalarKey, type KeyRefusals } from '../portable.js'
-import { asJson, isFiniteNumber } from '../platform.js'
+import { valueKey, type KeyPart } from '../logicalDomain.js'
+import { asJson } from '../platform.js'
 import { byCodePoint } from '../textOrder.js'
-
-export type KeyPart = ReturnType<typeof scalarKey<never>>
-
-// These operators screen the operand for equality first. Only the caller knows
-// the operation and position to name if the result is not a scalar.
-const screened: KeyRefusals<undefined> = {
-  text: Node.wellFormed,
-  nan: () => undefined,
-  notScalar: () => undefined,
-}
-
-const expected = {
-  'group key': 'a scalar group key',
-  'join key': 'a scalar join key',
-  'distinct value': 'a scalar, or a record or tuple of scalars',
-  'a value': 'a string, number, or boolean',
-}
-
-/** A scalar is its own map key once normalized. Each operation decides what a null key means. */
-export const valueKey = (
-  raw: unknown,
-  at: string,
-  part: keyof typeof expected,
-): KeyPart | Node.Refusal => {
-  const key = scalarKey(raw, screened)
-  if (typeof raw === 'number' && !isFiniteNumber(raw))
-    return new Node.Refusal({ reason: 'non-finite', at, detail: `${part} is ${raw}` })
-  return key === undefined ? Node.illTyped(at, expected[part], raw) : key
-}
 
 /** Each field is already a key. Serialize primitives only, so no container supplies its own toJSON. */
 export const tupleText = (parts: ReadonlyArray<KeyPart>): string =>

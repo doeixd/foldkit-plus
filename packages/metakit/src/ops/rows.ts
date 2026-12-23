@@ -4,7 +4,7 @@
  * each fold combines them with, which evaluation and partial evaluation both
  * call, so the two cannot part.
  */
-import { valueKey } from './valueKey.js'
+import { valueKey } from '../logicalDomain.js'
 import { Data, Option } from 'effect'
 import type { Authentic } from '../made.js'
 import * as Node from '../node.js'

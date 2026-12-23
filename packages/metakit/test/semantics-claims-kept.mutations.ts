@@ -285,8 +285,8 @@ export default [
     name: 'distinct takes a nested record as a value',
     edits: [
       {
-        file: '../src/ops/valueKey.ts',
-        find: 'return key === undefined ? Node.illTyped(at, expected[part], raw) : key',
+        file: '../src/logicalDomain.ts',
+        find: 'return key === undefined ? illTyped(at, expected[part], raw) : key',
         replace: 'return key === undefined ? raw : key',
       },
     ],
@@ -307,7 +307,7 @@ export default [
     name: 'distinct accepts an infinity',
     edits: [
       {
-        file: '../src/ops/valueKey.ts',
+        file: '../src/logicalDomain.ts',
         find: "if (typeof raw === 'number' && !isFiniteNumber(raw))",
         replace: 'if (raw === Infinity || raw === -Infinity) return raw; if (Number.isNaN(raw))',
       },

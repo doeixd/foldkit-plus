@@ -34,7 +34,7 @@ import {
 } from './effectValue.js'
 import { effectOption } from './loweredOption.js'
 import { claimsList, isPart, PARTIAL_LIST, isTable, LIST_NOT_MADE_HERE } from './loweredTable.js'
-import { isRefusal, Refusal } from './nodeOps.js'
+import { illTyped, isRefusal, Refusal } from './nodeOps.js'
 import { canonicalizeSet, MEMBERS_APART } from './nodeOrder.js'
 import {
   append,
@@ -59,11 +59,40 @@ import {
   setItems,
   setProto,
 } from './platform.js'
-import { holdsLoneSurrogate, wellFormed } from './portable.js'
+import { holdsLoneSurrogate, wellFormed, scalarKey, type KeyRefusals } from './portable.js'
 import { isRelationSlot } from './foldMade.js'
 
 // Re-export the single canonical well-formed text normalization (never duplicate).
 export { holdsLoneSurrogate, wellFormed, wellFormed as wellFormedText }
+
+export type KeyPart = ReturnType<typeof scalarKey<never>>
+
+// These operators screen the operand for equality first. Only the caller knows
+// the operation and position to name if the result is not a scalar.
+const screened: KeyRefusals<undefined> = {
+  text: wellFormed,
+  nan: () => undefined,
+  notScalar: () => undefined,
+}
+
+const expected = {
+  'group key': 'a scalar group key',
+  'join key': 'a scalar join key',
+  'distinct value': 'a scalar, or a record or tuple of scalars',
+  'a value': 'a string, number, or boolean',
+}
+
+/** A scalar is its own map key once normalized. Each operation decides what a null key means. */
+export const valueKey = (
+  raw: unknown,
+  at: string,
+  part: keyof typeof expected,
+): KeyPart | Refusal => {
+  const key = scalarKey(raw, screened)
+  if (typeof raw === 'number' && !isFiniteNumber(raw))
+    return new Refusal({ reason: 'non-finite', at, detail: `${part} is ${raw}` })
+  return key === undefined ? illTyped(at, expected[part], raw) : key
+}
 
 /** What a data property holds; undefined where there is no property, or an accessor, which no reader runs. */
 const heldBy = (descriptor: PropertyDescriptor | undefined): unknown =>
