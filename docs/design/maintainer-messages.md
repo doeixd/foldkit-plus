@@ -1652,3 +1652,27 @@ Is there a design issue causing the bugs?
 Okay do that continue implementing the plan and a wise way and make things in the plan more explicit so we can avoid issues like this in the future
 
 Sure
+
+FoldKit entity does not have any real users. It's fine for now. FoldKit, the library that entity is supposed to go with, has been discontinued so it's not really a big deal.
+
+Update me on the progress we've made today and what's still left to do.
+
+What about in relation to the plan steps / workstreams
+
+Can we do more work in parallel? To moethe ball forward? Use agy and Gemini neon?
+
+Waive jev
+
+I'm going to reboot the computer. stop all your agents and record things so you can pick back up
+
+ok resume work
+
+are any agents or tasks stuck?
+
+update me on the progress in relation to the plan
+
+how are the agents doing? there are many running? with many background tasks?
+
+So how is progress on W12 going?
+
+Use good judgment when determining the size of the pages and whether to adjust them
