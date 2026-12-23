@@ -32,7 +32,7 @@ import {
   type Lowered,
 } from './sqlPieces.js'
 import { exactMatch, exactText, sqliteCollation } from './sqlExact.js'
-import { bound, listParameter, PARAMETER_LIMIT, parameterCast, quoteIdentFor } from './sqlRender.js'
+import { quoteIdentFor } from './sqlRender.js'
 import { atNode } from './sqlSource.js'
 import { lowerStep, namingTransition, updateGuard } from './sqlStatements.js'
 import {
@@ -46,13 +46,7 @@ import {
   type SqlParamSlot,
   type SqlTemplate,
 } from './sqlTemplateSlots.js'
-import {
-  asParam,
-  defaultColumn,
-  renderer,
-  type ColumnName,
-  type RelationTables,
-} from './sqlText.js'
+import { defaultColumn, renderer, type ColumnName, type RelationTables } from './sqlText.js'
 import type { Transition } from './transition.js'
 
 export {
@@ -74,41 +68,17 @@ const templateRenderer = <D extends SqlDialect>(options: {
   readonly relations?: RelationTables | undefined
 }) => {
   const slots: Array<SqlParamSlot> = []
+  const push = (slot: SqlParamSlot): number => slots.push(slot)
   const { column, render } = renderer({
-    dialect: options.dialect,
-    column: options.column,
+    ...options,
     inline: false,
-    foreign: options.foreign,
-    table: options.table,
-    relations: options.relations,
-    onValue: (value, cast, dialect) => {
-      const limit = PARAMETER_LIMIT[dialect]
-      if (isSlotValue(value)) {
-        slots.push(value.slot)
-        if (slots.length > limit) {
-          return Option.some(
-            unsupported(
-              `${dialect} binds at most ${limit} parameters in one statement, and this one binds more`,
-            ),
+    onParam: value => push({ _tag: 'Literal', value }),
+    onValue: (value, cast) =>
+      isSlotValue(value)
+        ? Option.some(
+            renderSlotPlaceholder(value.slot.kind, cast, options.dialect, push(value.slot)),
           )
-        }
-        return Option.some(
-          Result.succeed(renderSlotPlaceholder(value.slot.kind, cast, dialect, slots.length)),
-        )
-      }
-      slots.push({ _tag: 'Literal', value: asParam(bound(value, dialect)) })
-      if (slots.length > limit) {
-        return Option.some(
-          unsupported(
-            `${dialect} binds at most ${limit} parameters in one statement, and this one binds more`,
-          ),
-        )
-      }
-      if (listParameter(value, dialect)) return Option.some(Result.succeed('json(?)'))
-      const [before, after] = parameterCast(value, cast, dialect)
-      const placeholder = dialect === 'postgres' ? `$${slots.length}` : '?'
-      return Option.some(Result.succeed(`${before}${placeholder}${after}`))
-    },
+        : Option.none(),
   })
   return { slots, column, render }
 }

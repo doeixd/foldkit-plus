@@ -53,13 +53,7 @@ export default [
   },
   {
     name: 'Drizzle.toUpdate does not pass the policy on',
-    edits: [
-      {
-        file: '../src/drizzle.ts',
-        find: '      totalUnder(asked.success),\n      front,\n      asked.success,',
-        replace: '      undefined,\n      front,\n      asked.success,',
-      },
-    ],
+    edits: [{ file: '../src/sqlWriter.ts', find: '    ...claimsOf(asked),\n', replace: '' }],
     tests: [test],
   },
   {

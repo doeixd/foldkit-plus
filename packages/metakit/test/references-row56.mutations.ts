@@ -51,7 +51,7 @@ export default [
     name: 'SQL text ignores its foreign lowerings',
     edits: [
       {
-        file: '../src/sqlText.ts',
+        file: '../src/sqlRenderer.ts',
         find: '  const foreign = options.foreign ?? lowerings()',
         replace: '  const foreign = lowerings()',
       },

@@ -6,7 +6,7 @@ import * as Prove from '@doeixd/metakit/prove'
 import * as Operation from '@doeixd/metakit/operation'
 import { Law } from '@doeixd/metakit/pass/laws'
 import { jsPipelines } from '../src/compileJsPipeline.js'
-import { sqlPipelines } from '../src/sqlPipeline.js'
+import { sqlPipelines } from '../src/sqlTextPipeline.js'
 import { frontPipelines } from '../src/prove/frontPipelines.js'
 import * as Machine from '@doeixd/metakit/machine'
 

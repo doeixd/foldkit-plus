@@ -16,10 +16,10 @@ export default [
     name: 'the SQL text renders the filter before the value, binding its parameter first (#691)',
     edits: [
       {
-        file: '../src/sqlText.ts',
-        find: '          Result.flatMap(body(piece.value), value =>\n            Result.flatMap(body(piece.where), where =>',
+        file: '../src/sqlRenderer.ts',
+        find: '          body(piece.value),\n          body(piece.where),\n',
         replace:
-          '          Result.flatMap(body(piece.where), where =>\n            Result.flatMap(body(piece.value), value =>',
+          '          ...(([where, value]) => [value, where])([body(piece.where), body(piece.value)]),\n',
       },
     ],
     tests,

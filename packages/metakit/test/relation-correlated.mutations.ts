@@ -7,78 +7,61 @@ const tests = ['packages/metakit/test/relation-correlated.test.ts']
 
 export default [
   {
-    name: 'sqlText qualifies outer Column inside a Rows subquery so inner columns do not shadow it',
+    name: 'an outer column inside a subquery is left unqualified',
     edits: [
       {
-        file: '../src/sqlText.ts',
-        find: `        Column: ({ segments }) =>
-          Result.map(column(segments), col =>
-            aliasStack.length > 0 && options.table !== undefined
-              ? \`\${quoteIdent(options.table)}.\${col}\`
-              : col,
-          ),`,
-        replace: `        Column: ({ segments }) => column(segments),`,
+        file: '../src/sqlRenderer.ts',
+        find: 'row: scopes.length > 0 ? SqlRow.Outer() : SqlRow.Own()',
+        replace: 'row: SqlRow.Own()',
       },
     ],
     tests,
   },
   {
-    name: 'sqlText resolves Piece.Each by lexical depth rather than always innermost',
+    name: 'a related row is always the innermost one',
     edits: [
       {
-        file: '../src/sqlText.ts',
-        find: `          const entry = aliasStack[aliasStack.length - 1 - depth]`,
-        replace: `          const entry = aliasStack[aliasStack.length - 1]`,
+        file: '../src/sqlRenderer.ts',
+        find: 'const scope = scopes[scopes.length - 1 - depth]',
+        replace: 'const scope = scopes[scopes.length - 1]',
       },
     ],
     tests,
   },
   {
-    name: 'sqlText joins nested Rows against parent subquery alias rather than outer table',
+    name: 'nested rows are joined to the outer table',
     edits: [
       {
-        file: '../src/sqlText.ts',
-        find: `      const parent = aliasStack[aliasStack.length - 1 - piece.ofDepth]
-      if (parent === undefined) {
-        return Result.fail(unsupportedError('a related row is read outside its rows'))
-      }
-      targetAlias = parent.alias`,
-        replace: `      targetAlias = outer`,
+        file: '../src/sqlRenderer.ts',
+        find: ': scopes[scopes.length - 1 - piece.ofDepth]\n',
+        replace: ': { table: root, row: SqlRow.Outer() }\n',
       },
     ],
     tests,
   },
   {
-    name: 'sqlText assigns a fresh alias per subquery so nested same-table folds do not collide',
+    name: 'a subquery is named after its table',
     edits: [
       {
-        file: '../src/sqlText.ts',
-        find: `      const alias = freshAlias()`,
-        replace: `      const alias = related.table === outer ? freshAlias() : related.table`,
+        file: '../src/sqlRenderer.ts',
+        find: 'const alias = freshAlias()',
+        replace: "const alias = table === root ? freshAlias() : (table.name ?? '')",
       },
     ],
     tests,
   },
   {
-    name: 'drizzle resolves Piece.Each by lexical depth rather than always innermost',
+    name: 'a nested relation’s key is looked up in the outer table',
     edits: [
       {
-        file: '../src/drizzle.ts',
-        find: `          const entry = aliasStack[aliasStack.length - 1 - depth]`,
-        replace: `          const entry = aliasStack[aliasStack.length - 1]`,
+        file: '../src/sqlRenderer.ts',
+        find: '[exact(target.table.table.id(',
+        replace: '[exact(root.table.id(',
       },
-    ],
-    tests,
-  },
-  {
-    name: 'drizzle validates nested relation key against parent table rather than root table',
-    edits: [
       {
-        file: '../src/drizzle.ts',
-        find: `      targetCols = getTableColumns(parent.rel.table)
-      targetAlias = parent.alias`,
-        replace: `      targetCols = columns
-      targetAlias = parent.alias`,
+        file: '../src/sqlRenderer.ts',
+        find: 'exact(target.table.table.named(key, `${role} key`))',
+        replace: 'exact(root.table.named(key, `${role} key`))',
       },
     ],
     tests,

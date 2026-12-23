@@ -11,6 +11,7 @@ import * as Prove from '@doeixd/metakit/prove'
 import * as Sql from '@doeixd/metakit/sql'
 import * as SqlStored from '@doeixd/metakit/sql/stored'
 import * as Artifact from '@doeixd/metakit/artifact'
+import { drizzleQuery } from './support/sqlStress.js'
 
 const Small = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100 }))
 const twice = Operation.define({ id: 'test.twice', version: 1, args: [Small], returns: Schema.Int })
@@ -127,6 +128,39 @@ describe('a front with a language’s own rewrite', () => {
     expect(
       Result.isSuccess(Drizzle.toUpdate(Set, { k: 4 }, table, { dialect: 'sqlite', front })),
     ).toBe(true)
+  })
+
+  it('SQL’s UPDATE runs a rewrite that reads the input by its place, in text and through Drizzle', () => {
+    // `n + k` as `k + n`: once the input is known, `k` is a value and no place to match.
+    const inputFirst = Pass.rewrite({
+      id: 'test.inputFirst',
+      version: 1,
+      rewrite: Front.bottomUp(node => {
+        if (!Node.$is('Call')(node)) return node
+        const [left, right] = node.args
+        return left !== undefined &&
+          right !== undefined &&
+          Node.$is('Path')(right) &&
+          right.segments[0] === 'input'
+          ? Node.Call({ op: node.op, args: [right, left] })
+          : node
+      }),
+    })
+    const options = {
+      dialect: 'sqlite' as const,
+      front: Front.standard.pipe(Pipeline.after(Normalize.pass, inputFirst)),
+    }
+    const Add = Transition.make({
+      state: Row,
+      input: Schema.Struct({ k: Small }),
+      apply: ({ state, input }) => [Transition.set(state.n, Num.add(state.n, input.k))],
+    })
+    const turned = '(CAST(? AS INTEGER) + "n")'
+    expect(Result.getOrThrow(Sql.toUpdate('rows', Add, { k: 4 }, options)).text).toContain(turned)
+    const table = sqliteTable('rows', { n: integer('n'), k: integer('k') })
+    const { set } = Result.getOrThrow(Drizzle.toUpdate(Add, { k: 4 }, table, options))
+    const [written] = Object.values(set).map(each => drizzleQuery('sqlite', each).text)
+    expect(written?.replaceAll('"rows".', '')).toContain(turned)
   })
 
   it('stored SQL keeps a statement lowered with the front apart from one lowered without', async () => {

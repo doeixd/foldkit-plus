@@ -60,9 +60,9 @@ export default [
   ),
   edit(
     'a statement past the binding limit is not refused',
-    '../src/sqlText.ts',
-    '          if (params.length > limit) {',
-    '          if (params.length > limit + 1) {',
+    '../src/sqlRenderer.ts',
+    'if (++params > limit) {',
+    'if (++params > limit + 1) {',
     [limits],
   ),
   edit(
@@ -116,9 +116,9 @@ export default [
   ),
   edit(
     'Drizzle reads a Postgres uuid or enum column as the column compares (SS-K1..K3)',
-    '../src/drizzleColumns.ts',
-    '    ? sql`${rendered}::text`',
-    '    ? rendered',
+    '../src/sqlRenderer.ts',
+    "return read?.asText === true ? writer.join([column, writer.text('::text')]) : column",
+    'return column',
     ['packages/metakit/test/sql-stress-columns.test.ts'],
   ),
   edit(

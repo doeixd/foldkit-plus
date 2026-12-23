@@ -96,24 +96,25 @@ export default [
     tests,
   },
   {
-    name: 'M2: Drizzle aliasedCol falls back to sql.raw with column key instead of aliasedTableColumn',
+    name: 'M2: Drizzle writes an aliased column as raw text, by its key',
     edits: [
       {
         file: '../src/drizzle.ts',
-        find: '  const aliasedCol = (col: SQLChunk, alias: string): SQLChunk =>\n    is(col, Column) ? aliasedTableColumn(col, alias) : col',
+        find: 'sql`${aliasedTableColumn(column, alias)}`',
         replace:
-          '  const aliasedCol = (col: SQLChunk, alias: string): SQLChunk =>\n    is(col, Column) ? sql.raw(`"${alias}"."${col.name.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase())}"`) : col',
+          'sql.raw(`"${alias}"."${column.name.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase())}"`)',
       },
     ],
     tests,
   },
   {
-    name: 'M2: Drizzle root correlation uses aliasedCol with outerName dropping PG schema',
+    name: 'M2: Drizzle names the outer row by its table alone, dropping the Postgres schema',
     edits: [
       {
         file: '../src/drizzle.ts',
-        find: "                            const right =\n                              piece.ofDepth === 'root'\n                                ? ownCols[i]!\n                                : aliasedCol(ownCols[i]!, targetAlias)",
-        replace: '                            const right = aliasedCol(ownCols[i]!, targetAlias)',
+        find: '      Outer: () => sql`${column}`,',
+        replace:
+          '      Outer: () => sql`${aliasedTableColumn(column, getTableName(column.table))}`,',
       },
     ],
     tests,

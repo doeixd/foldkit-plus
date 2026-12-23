@@ -615,6 +615,15 @@ export const askClaims = (
   return asked.ok ? Result.succeed(asked) : Result.fail(unsupportedError(asked.refusal.message))
 }
 
+/** The claims that were asked, as the options a pipeline is run with. */
+export const claimsOf = ({
+  implementations,
+  rewritePolicy,
+}: AskedOptions<'implementations'>): ClaimOptions => ({
+  ...(rewritePolicy === undefined ? {} : { rewritePolicy }),
+  ...(implementations === undefined ? {} : { implementations }),
+})
+
 /**
  * Which custom operations' `total` claim the policy lets SQL read, for the
  * implementations a `verified` policy's evidence was issued for: the gate

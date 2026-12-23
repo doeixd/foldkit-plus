@@ -134,24 +134,6 @@ const RAW_OPTION_READS: ReadonlyArray<CensusRow> = [
     why: 'reads options.facts once by raw property access instead of ownDataOption',
   },
   {
-    file: 'drizzle.ts',
-    fn: 'renderer',
-    detail: 'foreign',
-    why: 'reads ForeignLowerings from internal renderer options once by raw property access',
-  },
-  {
-    file: 'drizzle.ts',
-    fn: 'toUpdate',
-    detail: 'foreign',
-    why: 'reads options.foreign, which here is how each call is written (ForeignLowerings), not a table',
-  },
-  {
-    file: 'drizzle.ts',
-    fn: 'toWhere',
-    detail: 'foreign',
-    why: 'reads options.foreign, which here is how each call is written (ForeignLowerings), not a table',
-  },
-  {
     file: 'footprintApart.ts',
     fn: 'apartFor',
     detail: 'facts',
@@ -236,16 +218,10 @@ const RAW_OPTION_READS: ReadonlyArray<CensusRow> = [
     why: 'reads options.foreign, which here is how each call is written (ForeignLowerings), not a table',
   },
   {
-    file: 'sqlPipeline.ts',
-    fn: 'lowerExprPass',
+    file: 'sqlRenderer.ts',
+    fn: 'rendering',
     detail: 'foreign',
-    why: 'reads options.foreign, which here is how each call is written (ForeignLowerings), not a table',
-  },
-  {
-    file: 'sqlPipeline.ts',
-    fn: 'lowerStepPass',
-    detail: 'foreign',
-    why: 'reads options.foreign, which here is how each call is written (ForeignLowerings), not a table',
+    why: 'reads options.foreign (ForeignLowerings) raw once from internal renderer options',
   },
   {
     file: 'sqlStoredCompile.ts',
@@ -266,16 +242,16 @@ const RAW_OPTION_READS: ReadonlyArray<CensusRow> = [
     why: 'reads options?.foreign (ForeignLowerings) raw once',
   },
   {
-    file: 'sqlTemplate.ts',
-    fn: 'templateRenderer',
+    file: 'sqlTextPipeline.ts',
+    fn: 'textForm',
     detail: 'foreign',
-    why: 'reads options.foreign (ForeignLowerings) raw once',
+    why: 'reads options?.foreign (ForeignLowerings) raw once for a statement, as an expression or a step is opened',
   },
   {
-    file: 'sqlText.ts',
-    fn: 'renderer',
+    file: 'sqlWriter.ts',
+    fn: 'make',
     detail: 'foreign',
-    why: 'reads options.foreign (ForeignLowerings) raw once',
+    why: 'reads options.foreign (ForeignLowerings) raw once for a statement, from the options it has copied',
   },
 ]
 

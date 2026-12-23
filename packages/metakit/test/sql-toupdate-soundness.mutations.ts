@@ -89,7 +89,7 @@ export default [
     edits: [
       {
         file: '../src/sqlPipeline.ts',
-        find: "          const checked = sameKind('whereId', [\n            [field, astOperandKind(fieldAst.value)],\n            [String(value), ofValue(value)],\n          ])\n          if (Result.isFailure(checked)) return Result.fail(checked.failure)",
+        find: "            const checked = sameKind('whereId', [\n              [field, astOperandKind(fieldAst.value)],\n              [String(value), ofValue(value)],\n            ])\n            if (Result.isFailure(checked)) return Result.fail(checked.failure)\n",
         replace: '',
       },
     ],

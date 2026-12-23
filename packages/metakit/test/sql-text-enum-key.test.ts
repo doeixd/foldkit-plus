@@ -8,9 +8,9 @@
  * Broken in turn: `pnpm mutate packages/metakit/test/sql-text-enum-key.mutations.ts`.
  */
 import { pgSchema, pgTable, text, varchar } from 'drizzle-orm/pg-core'
-import { Option, Result, Schema } from 'effect'
+import { Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Eq, Expr, Path } from '@doeixd/metakit'
+import { Bool, Eq, Expr, Path } from '@doeixd/metakit'
 import * as Drizzle from '@doeixd/metakit/drizzle'
 import * as Relation from '@doeixd/metakit/relation'
 import { drizzleQuery, open, type Database } from './support/sqlStress.js'
@@ -42,7 +42,7 @@ describe('a join on Postgres text columns declared with an enum', () => {
   afterAll(() => db.close())
 
   it.each(['text', 'varchar'] as const)(
-    'today, Postgres raises on a %s key: it finds no one collation for the two columns',
+    'finds the rows whose %s key is the parent’s',
     async kind => {
       const options = {
         relations: [[Lines, { table: lines[kind], foreignKey: lines[kind].owner }]],
@@ -55,15 +55,21 @@ describe('a join on Postgres text columns declared with an enum', () => {
         const read = await db.run(`SELECT "id" FROM "owners" WHERE ${text}`, params)
         return Result.map(read, rows => rows.map(each => String(each['id'])).sort())
       }
-      const raised = Result.fail(expect.stringContaining('could not determine which collation'))
-      expect(await kept(Eq.equals(Relation.count(row, Lines), 2))).toEqual(raised)
-      expect(await kept(Relation.any(row, Lines, line => Eq.is(line.id, '3')))).toEqual(raised)
+      expect(await kept(Eq.equals(Relation.count(row, Lines), 2))).toEqual(Result.succeed(['a']))
+      expect(await kept(Relation.any(row, Lines, line => Eq.is(line.id, '3')))).toEqual(
+        Result.succeed(['A']),
+      )
     },
   )
 })
 
 const Member = Schema.Struct({ id: Schema.String, name: Schema.String })
-const Profile = Schema.Struct({ id: Schema.String, member: Schema.String, name: Schema.String })
+const Profile = Schema.Struct({
+  id: Schema.String,
+  member: Schema.String,
+  name: Schema.String,
+  nick: Schema.String,
+})
 const Profiles = Relation.make('Profile.member', Profile)
 const member = Path.forEnv({ row: Member }).row
 
@@ -72,9 +78,10 @@ const profiles = pgSchema('b').table('users', {
   id: text('id'),
   member: text('member'),
   name: text('full_name'),
+  nick: text('name'),
 })
 
-/** `b.users` holds a column `name` too, which its Drizzle table does not declare. */
+/** Each table has a column `name`, which `a.users` calls `name` and `b.users` calls `nick`. */
 describe('a join of two tables of one name in two Postgres schemas', () => {
   let db: Database
   beforeAll(async () => {
@@ -87,27 +94,28 @@ describe('a join of two tables of one name in two Postgres schemas', () => {
   }, 60_000)
   afterAll(() => db.close())
 
-  const where = (predicate: Expr.Expr<{ readonly row: typeof Member.Type }, boolean | null>) =>
-    Drizzle.toWhere(predicate, members, {
+  it.each([
+    [
+      'a path both tables have',
+      Relation.any(member, Profiles, each => Eq.is(each.name, member.name)),
+    ],
+    [
+      'a path only the related table has',
+      Relation.any(member, Profiles, each => Eq.is(each.member, '2')),
+    ],
+    [
+      'a column of one name, by another path in each',
+      Relation.any(member, Profiles, each =>
+        Bool.and(Eq.is(each.nick, 'Ann'), Eq.is(member.name, 'Bo')),
+      ),
+    ],
+  ])('reads %s from its own table', async (_, predicate) => {
+    const where = Drizzle.toWhere(predicate, members, {
       relations: [[Profiles, { table: profiles, foreignKey: profiles.member }]],
     })
-
-  it('reads a column both declare from its own table', async () => {
-    const { text, params } = drizzleQuery(
-      'postgres',
-      Result.getOrThrow(
-        where(Relation.any(member, Profiles, each => Eq.is(each.name, member.name))),
-      ),
-    )
+    const { text, params } = drizzleQuery('postgres', Result.getOrThrow(where))
     expect(await db.run(`SELECT "id" FROM "a"."users" WHERE ${text}`, params)).toEqual(
       Result.succeed([{ id: '2' }]),
-    )
-  })
-
-  it('today, refuses a column only the related table declares: it looks in the other one', () => {
-    const refused = where(Relation.any(member, Profiles, each => Eq.is(each.member, '2')))
-    expect(Option.map(Result.getFailure(refused), error => error.message)).toEqual(
-      Option.some(expect.stringContaining('table has no column "member"')),
     )
   })
 })

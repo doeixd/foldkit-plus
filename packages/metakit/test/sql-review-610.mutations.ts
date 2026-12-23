@@ -23,11 +23,10 @@ export default [
     name: 'a related aggregate binds its filter before its value',
     edits: [
       {
-        file: '../src/sqlText.ts',
-        find: `          Result.flatMap(body(piece.value), value =>
-            Result.flatMap(body(piece.where), where =>`,
-        replace: `          Result.flatMap(body(piece.where), where =>
-            Result.flatMap(body(piece.value), value =>`,
+        file: '../src/sqlRenderer.ts',
+        find: '          body(piece.value),\n          body(piece.where),\n',
+        replace:
+          '          ...(([where, value]) => [value, where])([body(piece.where), body(piece.value)]),\n',
       },
     ],
     tests,
@@ -36,31 +35,15 @@ export default [
     name: 'a related reduce binds its filter before its aggregate',
     edits: [
       {
-        file: '../src/sqlText.ts',
-        find: `      return Result.flatMap(
-        reduceAggregate(
-          piece,
-          options.dialect,
-          foreign,
-          s => render(s, nextStack),
-          t => t,
-          parts => parts.join(''),
-        ),
-        agg =>
-          Result.flatMap(body(piece.value), value =>
-            Result.flatMap(body(piece.where), where =>`,
-        replace: `      return Result.flatMap(body(piece.where), where =>
-        Result.flatMap(body(piece.value), value =>
-          Result.flatMap(
-            reduceAggregate(
-              piece,
-              options.dialect,
-              foreign,
-              s => render(s, nextStack),
-              t => t,
-              parts => parts.join(''),
-            ),
-            agg =>`,
+        file: '../src/sqlRenderer.ts',
+        find: '          body(piece.value),\n          body(piece.where),\n',
+        replace: '          held[1],\n          held[0],\n',
+      },
+      {
+        file: '../src/sqlRenderer.ts',
+        find: '        const parts = Result.all([\n',
+        replace:
+          '        const held = [body(piece.where), body(piece.value)]\n        const parts = Result.all([\n',
       },
     ],
     tests: ['packages/metakit/test/foreign.test.ts'],

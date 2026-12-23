@@ -251,13 +251,14 @@ describe('SQL', () => {
     const Owner = Schema.Struct({ id: Schema.String, parts: Schema.Array(Part) })
     const Parts = Relation.make('Part.ownerId', Part)
     const owner = Path.forSchema(Schema.Struct({ row: Owner })).row
-    // The sum of each part's n plus 10, taken for parts with a positive n; the lowering writes it twice.
+    // The sum of each part's n plus 10, taken for parts with n over 1; the lowering writes it twice.
+    // The identity 0, the 10 and the 1 each pick other rows in another's place.
     const twiceSum = Relation.reduce(
       owner,
       Parts,
       Total,
       each => Num.add(each.n, 10),
-      each => Ord.gt(each.n, 0),
+      each => Ord.gt(each.n, 1),
     )
     const foreign = lowerings(
       lowering(Total, {
@@ -266,7 +267,7 @@ describe('SQL', () => {
       }),
     )
     const where = Result.getOrThrow(
-      Sql.toWhere(Ord.gt(twiceSum, 40), {
+      Sql.toWhere(Ord.gt(twiceSum, 25), {
         dialect: 'sqlite',
         table: 'owners',
         relations: [[Parts, { table: 'parts', foreignKey: 'owner_id' }]],
@@ -289,7 +290,7 @@ describe('SQL', () => {
     const found = owners
       .prepare(`SELECT "id" FROM "owners" WHERE ${where.text}`)
       .all(...(where.params as Array<SQLInputValue>))
-    expect(found.map(each => each['id'])).toEqual(['a'])
+    expect(found.map(each => each['id'])).toEqual(['b'])
   })
 
   it('refuses a call with no lowering of that version and dialect, naming it', () => {

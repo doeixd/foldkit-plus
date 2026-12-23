@@ -43,21 +43,21 @@ export default [
   ),
   edit(
     'H1: Drizzle reads a char(n), citext or collated column',
-    '../src/drizzleColumns.ts',
-    '  return inexactText.test(type)',
-    '  return false',
+    '../src/sqlColumns.ts',
+    'inexactText.test(type.sql)',
+    'false',
   ),
   edit(
     'H1: Drizzle reads a citext column',
-    '../src/drizzleColumns.ts',
+    '../src/sqlColumns.ts',
     '|bpchar\\b|citext\\b)|',
     '|bpchar\\b)|',
   ),
   edit(
     "H1: Drizzle joins on a relation's char(n) key",
-    '../src/drizzle.ts',
-    "Result.flatMap(validCol(col, 'relation key'), c => exactColumn(options.dialect, c)),",
-    "Result.flatMap(validCol(col, 'relation key'), c => Result.succeed(c)),",
+    '../src/sqlRenderer.ts',
+    '          Result.map(column.read?.exact(column.read.name) ?? Result.void, () => column),',
+    '          Result.succeed(column),',
   ),
   edit(
     'M1: SQLite normalizes -0 only where Postgres would',

@@ -148,12 +148,12 @@ export default [
     tests,
   },
   {
-    name: "Drizzle's update drops the test of a refused step",
+    name: 'an update drops the test of a refused step',
     edits: [
       {
-        file: '../src/drizzle.ts',
-        find: 'return Result.map(render(updateGuard(update, dialect)), where => ({ set, where }))',
-        replace: 'return Result.map(render(update.when), where => ({ set, where }))',
+        file: '../src/sqlPipeline.ts',
+        find: 'const when = updateGuard(update, dialect)',
+        replace: 'const when = update.when',
       },
     ],
     tests,

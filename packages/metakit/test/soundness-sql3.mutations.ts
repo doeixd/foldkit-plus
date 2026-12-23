@@ -118,25 +118,12 @@ export default [
     tests,
   },
   {
-    name: 'H6: sqlText relatedSubquery omits COLLATE BINARY on SQLite FK join',
+    name: 'H6: a SQLite join omits COLLATE BINARY',
     edits: [
       {
-        file: '../src/sqlText.ts',
-        find: '${joinCollation(options.dialect, holdsText(quotedFk))} =',
-        replace:
-          "${options.dialect === 'sqlite' ? '' : joinCollation(options.dialect, holdsText(quotedFk))} =",
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'H6: drizzle relatedSubquery omits COLLATE BINARY on SQLite FK join',
-    edits: [
-      {
-        file: '../src/drizzle.ts',
-        find: '`${joinCollation(options.dialect, textKey(fc))} = `,',
-        replace:
-          "options.dialect === 'sqlite' ? ' = ' : `${joinCollation(options.dialect, textKey(fc))} = `,",
+        file: '../src/sqlRenderer.ts',
+        find: '${joinCollation(dialect, isText(key))} = ',
+        replace: "${dialect === 'sqlite' ? '' : joinCollation(dialect, isText(key))} = ",
       },
     ],
     tests,

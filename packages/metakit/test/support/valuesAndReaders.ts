@@ -147,7 +147,6 @@ export const roles = {
   'domain/text.ts': 'value',
   'domain/wellFormed.ts': 'value',
   'drizzle.ts': 'reader',
-  'drizzleColumns.ts': 'reader',
   'evaluationVersion.ts': 'shared',
   'evidenceStore.ts': 'reader',
   'expr.ts': 'entry',
@@ -631,6 +630,7 @@ export const roles = {
   'sql.ts': 'reader',
   'sqlBuilders.ts': 'reader',
   'sqlCheckExact.ts': 'reader',
+  'sqlColumns.ts': 'reader',
   'sqlDepth.ts': 'reader',
   'sqlElementAt.ts': 'reader',
   'sqlExact.ts': 'reader',
@@ -649,6 +649,7 @@ export const roles = {
   'sqlRefusal.ts': 'reader',
   'sqlRelatedRows.ts': 'reader',
   'sqlRender.ts': 'reader',
+  'sqlRenderer.ts': 'reader',
   'sqlRope.ts': 'reader',
   'sqlShapes.ts': 'reader',
   'sqlSource.ts': 'reader',
@@ -660,6 +661,8 @@ export const roles = {
   'sqlTemplate.ts': 'reader',
   'sqlTemplateSlots.ts': 'reader',
   'sqlText.ts': 'reader',
+  'sqlTextPipeline.ts': 'reader',
+  'sqlWriter.ts': 'reader',
   // A Schema MetaKit takes, its AST graph frozen (row 247).
   'schemaFreeze.ts': 'value',
   // Each identified check of a Schema rebuilt as the check its identity names (row 251).

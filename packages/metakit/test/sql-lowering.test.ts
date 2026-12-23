@@ -175,7 +175,7 @@ describe('what the lowering refuses', () => {
     const table = pgTable('t', { a_b: integer('a_b') })
     const drizzled = Drizzle.toWhere(predicate, table)
     expectRefusedNode(drizzled, predicate.node)
-    expect(reasonOf(drizzled)).toBe('paths "a_b" and "a.b" both name the column a_b')
+    expect(reasonOf(drizzled)).toBe('paths "a_b" and "a.b" both name the column "a_b"')
   })
 
   it('refuses the field "a.b" and the field b of a, which a naming by dots gives one column', () => {
@@ -284,6 +284,13 @@ describe('what the lowering refuses', () => {
     const update = Drizzle.toUpdate(Withdraw, { amount: 10 }, table)
     expectRefusedNode(update, Withdraw.writes[0]!.value.node)
     expect(reasonOf(update)).toBe('table has no column "balance"')
+  })
+
+  it('names a column a Drizzle table lacks, though every object has that name', () => {
+    const table = pgTable('acc', { id: text('id') })
+    const Named = Schema.Struct({ id: Schema.String, valueOf: Schema.Int })
+    const reads = Expr.in({ row: Named }, ({ row }) => Ord.gt(row.valueOf, 0))
+    expect(reasonOf(Drizzle.toWhere(reads, table))).toBe('table has no column "valueOf"')
   })
 })
 

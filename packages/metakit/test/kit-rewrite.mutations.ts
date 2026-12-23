@@ -10,7 +10,6 @@ const compileStep = '../src/compileStep.ts'
 const sql = '../src/sql.ts'
 const sqlPipeline = '../src/sqlPipeline.ts'
 const sqlStored = '../src/sqlStoredCompile.ts'
-const drizzle = '../src/drizzle.ts'
 const prove = '../src/prove.ts'
 const proveTransition = '../src/prove/transition.ts'
 
@@ -74,7 +73,8 @@ export default [
           "Pass.lift({ from: Pass.rewrite({ id: 'lifted', version: 1, rewrite: node => node }),",
       },
     ],
-    tests,
+    // `Law.trace` blames a lifted pass by the name of the front's own.
+    tests: ['packages/metakit/test/law-trace-front.test.ts'],
   },
   {
     name: 'a specializing front drops the front it is given',
@@ -135,9 +135,9 @@ export default [
     name: 'Drizzle’s WHERE ignores the front',
     edits: [
       {
-        file: drizzle,
-        find: 'runFront(front, specialized.success)',
-        replace: 'runFront(defaultFront, specialized.success)',
+        file: '../src/sqlWriter.ts',
+        find: 'pipelines(options.front).expr',
+        replace: 'pipelines(Front.standard).expr',
       },
     ],
     tests,
@@ -146,9 +146,9 @@ export default [
     name: 'Drizzle’s UPDATE ignores the front',
     edits: [
       {
-        file: drizzle,
-        find: '      totalUnder(asked.success),\n      front,\n      asked.success,',
-        replace: '      totalUnder(asked.success),\n      undefined,\n      asked.success,',
+        file: '../src/sqlWriter.ts',
+        find: 'const options = shared(given, asked.success)',
+        replace: 'const options = { ...shared(given, asked.success), front: Front.standard }',
       },
     ],
     tests,
@@ -174,5 +174,16 @@ export default [
       },
     ],
     tests,
+  },
+  {
+    name: 'an UPDATE runs the front only once the input is known',
+    edits: [
+      {
+        file: sqlPipeline,
+        find: 'const transition = Front.transition(alone, request.transition)',
+        replace: 'const transition = request.transition',
+      },
+    ],
+    tests: ['packages/metakit/test/kit-rewrite.test.ts'],
   },
 ]

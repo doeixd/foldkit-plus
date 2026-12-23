@@ -16,9 +16,9 @@ export default [
     name: 'Drizzle.toCheck stores the weaker CHECK, dropping omitted',
     edits: [
       {
-        file: '../src/drizzle.ts',
-        find: '  Result.flatMap(toCheckPartial(schema, table, options), exactCheck)',
-        replace: '  Result.map(toCheckPartial(schema, table, options), ({ sql }) => sql)',
+        file: '../src/sqlWriter.ts',
+        find: 'Result.flatMap(toCheckPartial(schema, table, options), exactCheck)',
+        replace: 'Result.map(toCheckPartial(schema, table, options), ({ sql }) => sql)',
       },
     ],
     tests,

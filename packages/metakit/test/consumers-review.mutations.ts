@@ -296,15 +296,15 @@ export default [
   mutation(
     'Drizzle reads a column the table lacks',
     drizzle,
-    'Object.hasOwn(columns, name)',
+    'Object.hasOwn(columns, key)',
     'true',
     loweringTests,
   ),
   mutation(
     'Drizzle binds a literal of a CHECK as a parameter',
-    drizzle,
-    'options.inline',
-    'false',
+    '../src/sqlWriter.ts',
+    '{ dialect, table, inline: true }',
+    '{ dialect, table, inline: false }',
     loweringTests,
   ),
 ]

@@ -60,9 +60,8 @@ export default [
     edits: [
       {
         file: '../src/sqlPipeline.ts',
-        find: 'request => Front.transitionTerms(request.transition),',
-        replace: '() => [],',
-        all: true,
+        find: '        request => Front.transitionTerms(request.transition),\n      ),\n      Pipeline.andThen(lowerStepPass(form)),',
+        replace: '        () => [],\n      ),\n      Pipeline.andThen(lowerStepPass(form)),',
       },
     ],
     tests,

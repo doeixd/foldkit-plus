@@ -32,7 +32,7 @@ import { isTypedRelation, relationFingerprint } from './relationHash.js'
 import { schemaFingerprint } from './schemaInterface.js'
 import { toCheck, type SqlOptions } from './sql.js'
 import { defaultRowPrefix, type SqlDialect } from './sqlLowering.js'
-import { sqlTarget } from './sqlPipeline.js'
+import { sqlTarget } from './sqlTextPipeline.js'
 import {
   namingTransition,
   stepAdmits,

@@ -38,7 +38,8 @@ const entries = [
   { entry: './change', excludes: [...inMemory, checker, lawChecks] },
   { entry: './aggregates/sql', excludes: [drizzle, solver, storeCheck] },
   { entry: './artifact', excludes: [...inMemory, /^interpreter\w*\.ts$/] },
-  { entry: './drizzle', excludes: [solver, storeCheck] },
+  // Drizzle writes the pieces itself: neither the text form nor its templates.
+  { entry: './drizzle', excludes: [solver, storeCheck, /^(?:sqlText\w*|sqlTemplate)\.ts$/] },
   { entry: './fn', excludes: inMemory },
   { entry: './machine', excludes: inMemory },
   { entry: './history', excludes: inMemory },
@@ -151,7 +152,8 @@ const entries = [
       /^(?:vite(?:\/|$)|@vitejs\/|foldkit|@effect\/ui|monaco-editor)/,
     ],
   },
-  { entry: './sql', excludes: [drizzle, solver, storeCheck] },
+  // A text column has no declared type to read.
+  { entry: './sql', excludes: [drizzle, solver, storeCheck, /^(?:sqlColumns|sqlWriter)\.ts$/] },
   { entry: './sql/stored', excludes: [drizzle, solver, storeCheck] },
   { entry: './prove', excludes: [sql, drizzle, storeCheck] },
   // `checkOpLowerings` holds the SQL lowerings and the solver to evaluation, so the

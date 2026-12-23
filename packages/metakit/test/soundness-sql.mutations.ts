@@ -99,23 +99,12 @@ export default [
     tests,
   },
   {
-    name: 'H8: sqlText Each skips related columnNames collision check',
+    name: 'H8: two paths may name one column',
     edits: [
       {
-        file: '../src/sqlText.ts',
-        find: 'Result.map(entry.column(segments), col => `${quoteIdent(entry.alias)}.${col}`)',
-        replace: 'Result.succeed(`${quoteIdent(entry.alias)}.${options.column(segments)}`)',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'H8: drizzle Each skips related columnNames collision check',
-    edits: [
-      {
-        file: '../src/drizzle.ts',
-        find: 'Result.flatMap(entry.column(segments), name =>',
-        replace: "Result.flatMap(Result.succeed(segments.join('_')), name =>",
+        file: '../src/sqlRenderer.ts',
+        find: 'if (prior !== undefined && prior !== path) {',
+        replace: 'if (false) {',
       },
     ],
     tests,

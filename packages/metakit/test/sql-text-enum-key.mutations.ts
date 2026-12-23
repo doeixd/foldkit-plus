@@ -6,23 +6,23 @@ const tests = ['packages/metakit/test/sql-text-enum-key.test.ts']
 
 export default [
   {
-    name: 'a text column with an enum is a text key',
+    name: 'a text column with an enum is an enum of the database',
     edits: [
       {
-        file: '../src/drizzleColumns.ts',
-        find: "is(chunk, Column) && chunk.dataType === 'string'\n",
-        replace: "is(chunk, Column) && ['string', 'string enum'].includes(chunk.dataType)\n",
+        file: '../src/drizzle.ts',
+        find: "column.columnType.startsWith('PgEnum')",
+        replace: "column.dataType === 'string enum'",
       },
     ],
     tests,
   },
   {
-    name: 'two tables of one name in two schemas are two tables',
+    name: 'two tables of one name in two schemas are one table',
     edits: [
       {
-        file: '../src/drizzle.ts',
-        find: 'related.table === table || sameIdent(relTableName, outerName, options.dialect)',
-        replace: 'related.table === table',
+        file: '../src/sqlRenderer.ts',
+        find: '(a.schema === undefined\n      ? b.schema === undefined\n      : b.schema !== undefined && sameIdent(a.schema, b.schema, dialect))',
+        replace: 'true',
       },
     ],
     tests,
@@ -31,9 +31,9 @@ export default [
     name: 'a related row’s column is read from the outer table',
     edits: [
       {
-        file: '../src/drizzle.ts',
-        find: 'columnOf(getTableColumns(entry.rel.table), name)',
-        replace: 'columnOf(columns, name)',
+        file: '../src/sqlRenderer.ts',
+        find: 'read(scope, segments)',
+        replace: 'read({ ...scope, table: root }, segments)',
       },
     ],
     tests,

@@ -49,7 +49,7 @@ export default [
   {
     name: 'a statement binding more values than the dialect takes is lowered',
     edits: [
-      { file: '../src/sqlText.ts', find: 'if (params.length > limit) {', replace: 'if (false) {' },
+      { file: '../src/sqlRenderer.ts', find: 'if (++params > limit) {', replace: 'if (false) {' },
     ],
     tests: ['packages/metakit/test/sql-where-review-parameters.test.ts'],
   },
@@ -57,9 +57,9 @@ export default [
     name: 'the dialect bound is read as the other dialect',
     edits: [
       {
-        file: '../src/sqlText.ts',
-        find: 'const limit = PARAMETER_LIMIT[options.dialect]',
-        replace: "const limit = PARAMETER_LIMIT['postgres']",
+        file: '../src/sqlRenderer.ts',
+        find: 'PARAMETER_LIMIT[dialect]',
+        replace: "PARAMETER_LIMIT['postgres']",
       },
     ],
     tests: ['packages/metakit/test/sql-where-review-parameters.test.ts'],

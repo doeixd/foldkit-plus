@@ -1543,9 +1543,13 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
   {
     id: 'passes-sql',
     keys: 'a target identity and every lowering kept under it: the SQL passes',
-    roots: ['sqlPipeline.ts', 'sqlPieces.ts'],
+    roots: ['sqlTextPipeline.ts', 'sqlPieces.ts'],
     through: ['evaluation'],
-    sites: ['sqlPipeline.ts#version-literal', 'sqlPieces.ts#version-literal'],
+    sites: [
+      'sqlPipeline.ts#version-literal',
+      'sqlTextPipeline.ts#version-literal',
+      'sqlPieces.ts#version-literal',
+    ],
     history: [
       {
         version: '1,1,1 1',
@@ -2044,6 +2048,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'bee9937ac319e38e3f2f0b2cc4a51ccdda08322b5a2a2a3fb86a0e103a8a96e3',
         unchanged:
           'that this copy made a part is kept in a private field of the part and no longer in a map beside it, and a list of one member or a rewrite with nothing to change is no longer built twice: each answer is the same',
+      },
+      {
+        version: '2,2 2 5',
+        hash: '674d579a105a4510131405b47c5f564af2b99ccb95c4f80bc4b9ae72c926ff4c',
+        unchanged:
+          'one renderer writes the pieces (sqlRenderer.ts, sqlColumns.ts), and the text form is a writer of it: every statement of fixtures/sql-statement-text.txt is the same to the byte; the text pass kept its version and moved to sqlTextPipeline.ts, so its 2 is listed apart',
       },
     ],
   },

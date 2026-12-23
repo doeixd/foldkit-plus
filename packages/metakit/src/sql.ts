@@ -3,26 +3,28 @@
  * `CHECK`, a boolean expression as a `WHERE` predicate with its parameters,
  * and a transition as a guarded `UPDATE`.
  *
- * Each runs one of the SQL target's pipelines (`sqlPipeline.ts`, `sqlTarget`):
+ * Each runs one of the SQL target's pipelines (`sqlTextPipeline.ts`, `sqlTarget`):
  * the lowering itself is `sqlLowering.ts`, which `@doeixd/metakit/drizzle`
  * renders too. A part SQL cannot lower is a `LowerUnsupportedError`
  * (`@doeixd/metakit/pass`).
  */
-import { type AskedOptions, readerOptions } from './optionReads.js'
 import { Data, Option, Result } from 'effect'
 import type { Schema } from 'effect'
 import type * as Expr from './expr.js'
 import { fieldOf } from './fieldSelector.js'
 import type { ReadinessTarget } from './languageReadiness.js'
 import type { ForeignLowerings } from './operationSql.js'
+import { readerOptions } from './optionReads.js'
 import type { LowerUnsupportedError } from './passes/error.js'
 import * as Pipeline from './passes/pipeline.js'
 import type * as Path from './path.js'
 import type { SqlDialect, SqlPiece as SqlPieceType } from './sqlLowering.js'
 import * as Front from './passes/front.js'
-import { sqlCheckPipeline, sqlPipelines, type SqlOptions } from './sqlPipeline.js'
+import type { SqlOptions } from './sqlPipeline.js'
+import { sqlCheckPipeline, sqlPipelines } from './sqlTextPipeline.js'
 import {
   askClaims,
+  claimsOf,
   exactCheck,
   namingTransition,
   suppliedOf,
@@ -61,7 +63,8 @@ export {
   migrationUpdate,
   type SqlMigrationOptions,
 } from './sqlMigration.js'
-export { sqlTarget, type SqlOptions } from './sqlPipeline.js'
+export type { SqlOptions } from './sqlPipeline.js'
+export { sqlTarget } from './sqlTextPipeline.js'
 
 /**
  * A SQL target for `Language.readiness` and `Tooling.explain` that also asks
@@ -150,15 +153,6 @@ export const toValue = <Env, D extends SqlDialect = 'postgres'>(
   options?: SqlOptions<D>,
 ): Result.Result<SqlFragment<D>, LowerUnsupportedError> => fragment(expr, options, 'value')
 
-/** The claim options a pipeline is run with, from those that were asked. */
-const claimsAgain = ({
-  implementations,
-  rewritePolicy,
-}: AskedOptions<'implementations'>): ClaimOptions => ({
-  ...(rewritePolicy === undefined ? {} : { rewritePolicy }),
-  ...(implementations === undefined ? {} : { implementations }),
-})
-
 // cast: the pipeline binds the parameters of `options.dialect`, which is `D` (`postgres` where absent).
 const fragment = <Env, D extends SqlDialect>(
   expr: Expr.Expr<Env, unknown>,
@@ -167,23 +161,28 @@ const fragment = <Env, D extends SqlDialect>(
 ): Result.Result<SqlFragment<D>, LowerUnsupportedError> => {
   const asked = askClaims(options)
   if (Result.isFailure(asked)) return Result.fail(asked.failure)
-  const front = options?.front ?? Front.standard
-  const snapped: SqlOptions<D> | undefined =
-    options === undefined
-      ? undefined
-      : {
-          ...(options.dialect === undefined ? {} : { dialect: options.dialect }),
-          ...(options.rowPrefix === undefined ? {} : { rowPrefix: options.rowPrefix }),
-          ...(options.column === undefined ? {} : { column: options.column }),
-          ...(options.env === undefined ? {} : { env: options.env }),
-          ...(options.foreign === undefined ? {} : { foreign: options.foreign }),
-          ...(options.table === undefined ? {} : { table: options.table }),
-          ...(options.relations === undefined
-            ? {}
-            : { relations: snapshotRelations(options.relations)! }),
-          front,
-          ...claimsAgain(asked.success),
-        }
+  const {
+    dialect,
+    rowPrefix,
+    column,
+    env,
+    foreign,
+    table,
+    relations: given,
+    front = Front.standard,
+  } = options ?? {}
+  const relations = snapshotRelations(given)
+  const snapped: SqlOptions<D> = {
+    ...(dialect === undefined ? {} : { dialect }),
+    ...(rowPrefix === undefined ? {} : { rowPrefix }),
+    ...(column === undefined ? {} : { column }),
+    ...(env === undefined ? {} : { env }),
+    ...(foreign === undefined ? {} : { foreign }),
+    ...(table === undefined ? {} : { table }),
+    ...(relations === undefined ? {} : { relations }),
+    front,
+    ...claimsOf(asked.success),
+  }
   return Pipeline.runSync(sqlPipelines(front).expr, {
     node: nodeOf(expr),
     options: snapped,
@@ -262,7 +261,7 @@ export const toUpdate = <
     ...(column === undefined ? {} : { column }),
     ...(foreign === undefined ? {} : { foreign }),
     front,
-    ...claimsAgain(asked.success),
+    ...claimsOf(asked.success),
   }
   // cast: the pipeline binds the parameters of `options.dialect`, which is `D` (`postgres` where absent).
   return Pipeline.runSync(sqlPipelines(front).step, {

@@ -474,7 +474,7 @@ describe('H2: SQLite dialect-aware identifier identity prevents relation alias c
     const sqDup = sqliteTable('dup', { a: sqInt('col'), A: sqInt('COL') })
     const dSq = Drizzle.toWhere(pred, sqDup, { dialect: 'sqlite' })
     expect(Result.isFailure(dSq)).toBe(true)
-    if (Result.isFailure(dSq)) expect(dSq.failure.message).toContain('collide')
+    if (Result.isFailure(dSq)) expect(dSq.failure.message).toContain('both name the column')
   })
 })
 

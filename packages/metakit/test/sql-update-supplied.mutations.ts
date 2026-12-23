@@ -56,9 +56,9 @@ export default [
     name: 'Drizzle.toUpdate drops the supplied values',
     edits: [
       {
-        file: '../src/drizzle.ts',
-        find: '      suppliedOf(options),\n      dialect,',
-        replace: '      undefined,\n      dialect,',
+        file: '../src/sqlWriter.ts',
+        find: 'supplied: suppliedOf(given)',
+        replace: 'supplied: undefined',
       },
     ],
     tests,

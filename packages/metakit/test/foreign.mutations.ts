@@ -17,9 +17,9 @@ export default [
     name: 'Drizzle SQL ignores its foreign lowerings',
     edits: [
       {
-        file: '../src/drizzle.ts',
-        find: '  const foreign = options.foreign ?? lowerings()',
-        replace: '  const foreign = lowerings()',
+        file: '../src/sqlWriter.ts',
+        find: '        foreign: options.foreign,\n        relations: options.relations,',
+        replace: '        relations: options.relations,',
       },
     ],
     tests,

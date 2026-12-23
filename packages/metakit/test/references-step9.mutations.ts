@@ -4,8 +4,8 @@ export default [
     edits: [
       {
         file: '../src/drizzle.ts',
-        find: '  Object.values(columns).includes(column)\n',
-        replace: '  true || Object.values(columns).includes(column)\n',
+        find: 'Result.fail(`"${column.name}" is not a column of its table`)',
+        replace: 'Result.succeed(found(column.name, column))',
       },
     ],
     tests: ['packages/metakit/test/sql-parity-rows.test.ts'],

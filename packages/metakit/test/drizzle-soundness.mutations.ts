@@ -24,46 +24,31 @@ export default [
     tests,
   },
   {
-    name: 'M2 (Drizzle): renderRows skips empty foreignKey check',
+    name: 'M2: renderRows skips the check of an empty foreignKey',
     edits: [
       {
-        file: '../src/drizzle.ts',
-        find: 'if (fkColumns.length === 0) {',
+        file: '../src/sqlRenderer.ts',
+        find: 'if (foreignKeys.length === 0) {',
         replace: 'if (false) {',
       },
     ],
     tests,
   },
   {
-    name: 'M2 (Sql): sqlText renderRows skips empty foreignKey check',
+    name: 'M3: an alias is taken as the related table',
     edits: [
       {
-        file: '../src/sqlText.ts',
-        find: 'if (fkCols.length === 0) {',
-        replace: 'if (false) {',
+        file: '../src/drizzle.ts',
+        find: '    isTableAlias(table)\n      ? Result.fail(',
+        replace: '    false\n      ? Result.fail(',
       },
     ],
     tests,
   },
   {
-    name: 'M3: renderRows skips isTableAlias check on related.table',
+    name: 'L1: the renderer skips the dialect’s limit of parameters',
     edits: [
-      {
-        file: '../src/drizzle.ts',
-        find: 'if (isTableAlias(related.table)) {',
-        replace: 'if (false) {',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'L1: Drizzle renderer skips dialect parameter limit check',
-    edits: [
-      {
-        file: '../src/drizzle.ts',
-        find: 'if (++paramCount > limit) {',
-        replace: 'if (false) {',
-      },
+      { file: '../src/sqlRenderer.ts', find: 'if (++params > limit) {', replace: 'if (false) {' },
     ],
     tests,
   },

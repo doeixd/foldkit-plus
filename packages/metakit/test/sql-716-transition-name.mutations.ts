@@ -18,17 +18,6 @@ export default [
     tests: [test],
   },
   {
-    name: 'Drizzle.toUpdate does not name the arm',
-    edits: [
-      {
-        file: '../src/drizzle.ts',
-        find: '  return namingTransition(transition, lowered)\n',
-        replace: '  return lowered\n',
-      },
-    ],
-    tests: [test],
-  },
-  {
     name: 'a transition with no name is named anyway',
     edits: [
       {

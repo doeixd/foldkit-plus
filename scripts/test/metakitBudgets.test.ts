@@ -152,7 +152,9 @@ const ceilings: Record<string, number> = {
   // 820 (1.4%) over the last ceiling, 1,266 (2.2%) over f0ab3a706's.
   // 59,898 on 2026-12-23, the size measured: the record of what MetaKit made is a private field of the thing, which gives back the time 8db2a2cb8 cost.
   // 32 (0.1%) over the last ceiling, 1,298 (2.2%) over f0ab3a706's.
-  './aggregates/sql': 59_898,
+  // 60,427 on 2026-12-23, the size measured: one renderer writes the text form and a query library's (`sqlRenderer`), in place of a walk for each (row 306).
+  // 529 (0.9%) over the last ceiling, 1,827 (3.1%) over f0ab3a706's.
+  './aggregates/sql': 60_427,
   // 40,295 bytes measured on 2026-11-29; 45,321 on 2026-11-30 after f206648a1, a fingerprint
   // over the Schema each path reads (Effect's SchemaRepresentation and the interface projection).
   // 53,528 on 2026-12-01 after the W4 A3 commit ("bundles"): the bundle codec, the profile check

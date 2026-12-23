@@ -1124,9 +1124,9 @@ Four slots that were listed here as unclear under rule 22 are decided and built 
 | `Path.make` | `segments` | [path.ts:83](../src/path.ts#L83) | schema field path given as raw segments | mint |
 | `Path.field` | `key` | [path.ts:105](../src/path.ts#L105) | direct field of the environment type | mint |
 | `Path.accessor` | `segments` | [path.ts:375](../src/path.ts#L375) | initial field path for the accessor | mint |
-| `Sql.RelationTable` | `table` | [sqlText.ts:28](../src/sqlText.ts#L28) | database table for the relation | database |
-| `Sql.RelationTable` | `foreignKey` | [sqlText.ts:29](../src/sqlText.ts#L29) | related table join column or columns | database |
-| `Sql.RelationTable` | `key` | [sqlText.ts:30](../src/sqlText.ts#L30) | parent table join column or columns | database |
+| `Sql.RelationTable` | `table` | [sqlRenderer.ts:78](../src/sqlRenderer.ts#L78) | database table for the relation | database |
+| `Sql.RelationTable` | `foreignKey` | [sqlRenderer.ts:79](../src/sqlRenderer.ts#L79) | related table join column or columns | database |
+| `Sql.RelationTable` | `key` | [sqlRenderer.ts:80](../src/sqlRenderer.ts#L80) | parent table join column or columns | database |
 | `Sql.toUpdate` | `table` | [sql.ts:148](../src/sql.ts#L148) | target database table by name | database |
 | `SqlOptions` | `table` | [sql.ts:64](../src/sql.ts#L64) | table owning the predicate row in a related subquery | database |
 | `Temporal.Scope` | `owner` | [temporalReport.ts:10](../src/temporalReport.ts#L10) | machine, protocol or package namespace printed in a report | label |
