@@ -9,7 +9,7 @@ import { Option, Result, Schema, SchemaAST } from 'effect'
 import { leftOut } from './absenceWrite.js'
 import { KeyLeftOut } from './placeBefore.js'
 import { holdPlanOf } from './writeHoldsOf.js'
-import { absenceOf, admission, readSegments } from './build.js'
+import { absenceOf, admission, nullWriteOf, readSegments } from './build.js'
 import * as Expr from './expr.js'
 import * as Node from './node.js'
 import { joinedReadForms } from './pathSchema.js'
@@ -1447,10 +1447,11 @@ const writtenScreenOver = (
     columns: ReadonlyArray<WrittenColumn>,
     chosen = false,
   ): Result.Result<Owed, LowerUnsupportedError> => {
-    const refusesNull = Option.exists(
-      singleAstAt(root, at),
-      each => absenceOf(each).nullWrite === 'refused',
-    )
+    const onNull = Option.map(singleAstAt(root, at), each => nullWriteOf(each))
+    if (Option.contains(onNull, 'unknown')) {
+      return declined(at, 'whether a record takes a null, which its own check does not say')
+    }
+    const refusesNull = Option.contains(onNull, 'refused')
     if (Node.$is('If')(record)) {
       const arms = Result.all([
         recordOwes(record.then, at, columns, true),

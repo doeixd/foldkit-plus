@@ -1,6 +1,7 @@
 import { Option, Schema, SchemaAST } from 'effect'
 import { absentForms, type Absent } from '../abstract/readers.js'
-import { absenceOf, type AbsenceInfo, type NullWritePolicy } from '../absence.js'
+import { absenceOf } from '../absence.js'
+import { mayHold, nullWriteOf, takenForms, type MayHold, type NullWritePolicy } from '../mayHold.js'
 import * as Node from '../node.js'
 import { isFiniteNumber, isInteger } from '../schemaAdmits.js'
 import { lengthIn, numberShape, type End, type NumberShape } from '../passes/shapeSchema.js'
@@ -17,10 +18,12 @@ export interface PathInfo {
   readonly ast: SchemaAST.AST
   /** The flags any of which makes a read of this path null: its ancestors' and its own. */
   readonly flags: ReadonlyArray<string>
-  /** What a write of null here leaves (`absenceOf`'s `nullWrite`): `fits` where the place holds any absence, else `refused`. */
+  /** What a write of null here leaves (`nullWriteOf`): `unknown` where a check of its Schema does not say. */
   readonly nullWrite: NullWritePolicy
   /** The ways the field itself, not a parent, holds no value. */
   readonly absent: Absent
+  /** The ways its Schema surely takes: what a copy into it rests on. */
+  readonly takes: Absent
   readonly literals: ReadonlyArray<string | number | boolean>
   /** Inclusive bounds and exclusive ones, each the tightest declared. */
   readonly min: Option.Option<number>
@@ -109,10 +112,10 @@ const oneRow = (segments: ReadonlyArray<string>): Option.Option<BoundedList> =>
     positionFlags: [[0, `pos:${Path.format(positionSegments(segments, 0))}`]],
   })
 
-/** A path that may read as null, and what a witness writes there: what a write of null stores (`absenceOf`'s `absentWrite`). */
+/** A path that may read as null, and what a witness writes there: what a write of null stores (`mayHold`'s `absentWrite`). */
 interface Absence {
   readonly segments: ReadonlyArray<string>
-  readonly as: Exclude<AbsenceInfo['absentWrite'], 'refused'>
+  readonly as: Exclude<MayHold['absentWrite'], 'refused'>
   readonly always: boolean
 }
 
@@ -300,8 +303,7 @@ const readShape = (
   const name = Path.format(segments)
   const absent = absentForms(ast)
   const kernel = absenceOf(ast)
-  const admitsNull = kernel.forms.null
-  const admitsUndefined = kernel.forms.undefined
+  const { noValue, absentWrite } = mayHold(ast)
   const isOption = kernel.isOption
   let current = kernel.inner
   let present = kernel.present
@@ -325,14 +327,13 @@ const readShape = (
     }
     present = [current]
   }
-  const mayBeAbsent = kernel.mayBeAbsent || optional
+  const mayBeAbsent = noValue || optional
   const flag = `absent:${name}`
   const flags = mayBeAbsent ? [...above, flag] : above
   // A field that may be absent holds some absence, so a null written there is never refused.
-  if (mayBeAbsent && kernel.absentWrite !== 'refused') {
-    shape.absences.set(flag, { segments, as: kernel.absentWrite, always: present.length === 0 })
+  if (mayBeAbsent && absentWrite !== 'refused') {
+    shape.absences.set(flag, { segments, as: absentWrite, always: present.length === 0 })
   }
-  const { nullWrite } = kernel
   const inner = present.length === 1 ? present[0]! : current
   const info = (sort: Sort, more?: Partial<PathInfo>): void => {
     shape.paths.set(name, {
@@ -340,8 +341,9 @@ const readShape = (
       sort,
       ast: inner,
       flags,
-      nullWrite,
+      nullWrite: nullWriteOf(ast),
       absent,
+      takes: takenForms(ast),
       literals: [],
       ...noBounds,
       nan: false,

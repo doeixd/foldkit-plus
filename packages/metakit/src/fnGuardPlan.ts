@@ -111,8 +111,8 @@ const isAnyValue = (member: SchemaAST.AST): boolean =>
 
 /** The value `null` itself is admitted: a null member (the kernel's `null` form), or `Any` or `Unknown`. */
 const admitsExplicitNull = (ast: SchemaAST.AST): boolean => {
-  const { forms, isOption, present } = absenceOf(ast)
-  return forms.null || (!isOption && present.some(isAnyValue))
+  const { declaresNull, isOption, present } = absenceOf(ast)
+  return declaresNull || (!isOption && present.some(isAnyValue))
 }
 
 type ValueType = 'string' | 'number' | 'boolean' | 'object'
@@ -232,7 +232,7 @@ const flatUnionMembers = (ast: SchemaAST.Union): ReadonlyArray<SchemaAST.AST> =>
 const unionConditions = (ast: SchemaAST.Union): Conditions => {
   const explicitNull = admitsExplicitNull(ast)
   const membersAll = flatUnionMembers(ast)
-  if (!explicitNull && absenceOf(ast).forms.undefined) {
+  if (!explicitNull && absenceOf(ast).declaresUndefined) {
     return unsupported('null for an undefined-only union')
   }
   const absent = explicitNull ? membersAll.filter(nullishMember) : []

@@ -13,7 +13,45 @@ const order = '../src/writeStepOrder.ts'
 const writeOrder =
   "export const WriteOrder = ['Variant', 'InsideOption', 'MissingParent', 'Hold', 'Mutate'] as const"
 
+const read = '../src/nodeText.ts'
+const isHalf = "Array.isArray(value) && JSON.stringify(value).includes('\\\\ud800')"
+const readAsIs = `  if (value instanceof Set) return canonicalSetFrom(value)
+  return value
+}`
+
 export default [
+  {
+    name: 'a list that holds half a character is stored with another item',
+    edits: [
+      {
+        file: read,
+        find: readAsIs,
+        replace: `  if (value instanceof Set) return canonicalSetFrom(value)
+  return ${isHalf} ? [...value, 0] : value
+}`,
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a key that holds half a character is dropped',
+    edits: [
+      {
+        file: read,
+        find: readAsIs,
+        replace: `  if (value instanceof Set) return canonicalSetFrom(value)
+  return ${isHalf}
+    ? value.map(each =>
+        typeof each === 'object' && each !== null
+          ? Object.fromEntries(Object.entries(each).filter(([key]) => key !== '\\ud800'))
+          : each,
+      )
+    : value
+}`,
+      },
+    ],
+    tests,
+  },
   {
     name: 'the input is checked by nothing',
     edits: [

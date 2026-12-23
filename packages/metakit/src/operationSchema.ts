@@ -141,7 +141,7 @@ const admittedField = (
   const abs = absenceOf(ast)
   if (abs.isNestedOption || abs.isNullableOption) return false
   if (abs.isOption) return admittedField(abs.inner, next)
-  if (abs.mayBeAbsent && abs.inner !== ast) {
+  if (abs.declaresAbsence && abs.inner !== ast) {
     if (encodingName(ast) !== undefined) return false
     return admittedField(abs.inner, next)
   }

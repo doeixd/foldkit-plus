@@ -87,7 +87,7 @@ export default [
   },
   {
     name: 'a patch refuses a null itself, away from the write of the list',
-    edits: [{ file: planFile, find: "absenceOf(ast).absentWrite === 'refused'", replace: 'false' }],
+    edits: [{ file: planFile, find: "mayHold(ast).absentWrite === 'refused'", replace: 'false' }],
     tests,
   },
   {

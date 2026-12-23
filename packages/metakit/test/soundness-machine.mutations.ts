@@ -115,10 +115,10 @@ export default [
   mutation(
     'H3: childInputNodeOf drops optionalKey fallback so omitted keys become null',
     'machineEachInput.ts',
-    `    if (abs.forms.omitted || abs.forms.undefined || hasLossyOption(property.type)) {
+    `    if (abs.forms.omitted || abs.declaresUndefined || hasLossyOption(property.type)) {
       return fallback()
     }`,
-    `    if (abs.forms.undefined || hasLossyOption(property.type)) {
+    `    if (abs.declaresUndefined || hasLossyOption(property.type)) {
       return fallback()
     }`,
   ),

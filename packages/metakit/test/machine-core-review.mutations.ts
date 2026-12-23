@@ -191,7 +191,7 @@ export default [
   edit(
     'H9: pathSchema ignores Schema.optionalKey absence',
     '../src/machineRecords.ts',
-    'const absent = absenceOf(ast).mayBeAbsent',
+    'const absent = absenceOf(ast).declaresAbsence',
     'const absent = false',
   ),
   edit(

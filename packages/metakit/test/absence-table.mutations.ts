@@ -17,12 +17,12 @@ export default [
     tests,
   },
   {
-    name: 'absenceOf refuses a null written onto an optional key',
+    name: 'a null written onto an optional key is read as refused',
     edits: [
       {
-        file: '../src/absence.ts',
-        find: '  const mayBeAbsent = forms.null || forms.undefined || forms.omitted || forms.none',
-        replace: '  const mayBeAbsent = forms.null || forms.undefined || forms.none',
+        file: '../src/mayHold.ts',
+        find: '    noValue: heldForms.null || heldForms.undefined || heldForms.omitted || heldForms.none,',
+        replace: '    noValue: heldForms.null || heldForms.undefined || heldForms.none,',
       },
     ],
     tests,
@@ -53,9 +53,9 @@ export default [
     name: 'a null written onto an Option is read as refused',
     edits: [
       {
-        file: '../src/absence.ts',
-        find: '  const mayBeAbsent = forms.null || forms.undefined || forms.omitted || forms.none',
-        replace: '  const mayBeAbsent = forms.null || forms.undefined || forms.omitted',
+        file: '../src/mayHold.ts',
+        find: '    noValue: heldForms.null || heldForms.undefined || heldForms.omitted || heldForms.none,',
+        replace: '    noValue: heldForms.null || heldForms.undefined || heldForms.omitted,',
       },
     ],
     tests,

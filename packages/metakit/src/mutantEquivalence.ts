@@ -318,7 +318,11 @@ export const proveTransitionEquivalent = <State, Input, Emit, Supplied>(
         for (const [key, target] of allTargets) {
           if (t1Targets.has(key) && t2Targets.has(key)) continue
           const info = shape.paths.get(Path.format(['state', ...target]))
-          if (info === undefined || info.absent.undefined || absenceOf(info.ast).forms.undefined) {
+          if (
+            info === undefined ||
+            info.absent.undefined ||
+            absenceOf(info.ast).declaresUndefined
+          ) {
             return unknown(`dropped write target "${Path.format(target)}" admits undefined`)
           }
           if (info.absent.none) {

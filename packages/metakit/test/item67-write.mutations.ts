@@ -62,8 +62,8 @@ export default [
     edits: [
       {
         file: '../src/absenceShape.ts',
-        find: "  if (forms.omitted) return 'omit'\n  if (forms.undefined) return 'undefined'\n",
-        replace: "  if (forms.undefined) return 'undefined'\n  if (forms.omitted) return 'omit'\n",
+        find: "  if (taken.omitted) return 'omit'\n  if (taken.undefined) return 'undefined'\n",
+        replace: "  if (taken.undefined) return 'undefined'\n  if (taken.omitted) return 'omit'\n",
       },
     ],
     tests,

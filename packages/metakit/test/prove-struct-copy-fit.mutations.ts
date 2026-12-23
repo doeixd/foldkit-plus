@@ -55,8 +55,8 @@ export default [
     edits: [
       {
         file: '../src/prove/transition.ts',
-        find: '    if (!takesAbsence(info.absent, source.absent)) {\n      const parent',
-        replace: '    if (false) {\n      const parent',
+        find: '    if (!takesAbsence(info.takes, source.absent)) {',
+        replace: '    if (false) {',
       },
     ],
     tests,
@@ -77,7 +77,7 @@ export default [
     edits: [
       {
         file: '../src/abstract/stepCheck.ts',
-        find: '    if (source !== undefined && !takesAbsence(info.absent, source.absent)) {',
+        find: '    if (source !== undefined && !takesAbsence(info.takes, source.absent)) {',
         replace: '    if (false) {',
       },
     ],

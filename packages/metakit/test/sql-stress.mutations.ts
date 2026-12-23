@@ -138,8 +138,8 @@ export default [
   edit(
     'a struct that may hold no value is not held all null or present (SS-C1)',
     '../src/sqlStoredForm.ts',
-    'if (info.mayBeAbsent && witnesses.length > 0 && all.length > 1) {',
-    'if (info.mayBeAbsent && witnesses.length > 0 && all.length > 100) {',
+    'if (info.declaresAbsence && witnesses.length > 0 && all.length > 1) {',
+    'if (info.declaresAbsence && witnesses.length > 0 && all.length > 100) {',
     [check],
   ),
   edit(

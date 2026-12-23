@@ -45,8 +45,8 @@ export default [
     edits: [
       {
         file: '../src/abstract/fits.ts',
-        find: "        if (absence.absentWrite === 'omit') return proved('concrete')",
-        replace: "        if (absence.absentWrite !== undefined) return proved('concrete')",
+        find: "        if (absentWrite === 'omit') return proved('concrete')",
+        replace: "        if (absentWrite !== undefined) return proved('concrete')",
       },
     ],
     tests,

@@ -111,7 +111,7 @@ const wholeNumber = (ast: Option.Option<SchemaAST.AST>): boolean =>
     read =>
       integral(
         Node.Path({ segments: [], ast: Option.some(read), ...readForms([], Option.some(read)) }),
-      ) && !absenceOf(read).mayBeAbsent,
+      ) && !absenceOf(read).declaresAbsence,
   )
 
 /** What the rule needs to know of the step beyond its writes. */

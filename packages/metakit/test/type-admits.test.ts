@@ -33,6 +33,7 @@ const corpus: ReadonlyArray<readonly [string, Schema.Codec<unknown, unknown>]> =
   ['Null', Schema.Null],
   ['Undefined', Schema.Undefined],
   ['Unknown', Schema.Unknown],
+  ['Void', Schema.Void],
   ['Never', Schema.Never],
   ['ObjectKeyword', Schema.ObjectKeyword],
   ['Literal', Schema.Literal('a')],
@@ -70,6 +71,7 @@ const corpus: ReadonlyArray<readonly [string, Schema.Codec<unknown, unknown>]> =
   ['NullOr', Schema.NullOr(Schema.Int)],
   ['UndefinedOr', Schema.UndefinedOr(Schema.String)],
   ['a union', Schema.Union([Schema.Int, Schema.String, Schema.Struct({ a: Schema.Int })])],
+  ['a union two of whose members admit a value', Schema.Union([Schema.Int, Schema.Number])],
   ['a oneOf union', Schema.Union([Schema.Int, Schema.Number], { mode: 'oneOf' })],
   ['Option', Schema.Option(Schema.Int)],
   ['Date', Schema.Date],
@@ -134,7 +136,7 @@ describe('typeAdmits answers as Schema.is with no parser', () => {
     const disagree = values.filter(value => plain(value) !== is(value))
     expect(disagree).toEqual([])
     // Both answers occur, so a test that always says one thing cannot pass.
-    if (schema !== Schema.Unknown && schema !== Schema.Never)
+    if (schema !== Schema.Unknown && schema !== Schema.Void && schema !== Schema.Never)
       expect(new Set(values.map(is))).toEqual(new Set([true, false]))
   })
 

@@ -1,6 +1,6 @@
 /**
  * What a write of `null` stores at a place, from the forms of absence its
- * Schema admits (`absenceShape.formsOf`), what a null write stores there
+ * Schema admits (`absenceShape.declaredFormsOf`), what a null write stores there
  * (`absenceShape.absentWriteOf`) and what the place holds: the one decision
  * every writer takes. A leaf that keeps no Schema parser, so every writer
  * of the hold plan (`writeHolds.ts`: a step, `Path.set`, `Arr.with`) runs

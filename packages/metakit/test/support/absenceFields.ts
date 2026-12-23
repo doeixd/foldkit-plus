@@ -1,7 +1,7 @@
 /**
  * Every field that admits an absence, by a generator: each set of the four
  * forms (a none, a null, a key left out, a held undefined) a field's Schema
- * can admit, a row holding each form, and the form a row holds. A test of a
+ * can admit, by its outer forms or by its value's own Schema, a row holding each form, and the form a row holds. A test of a
  * writer crosses it with the ways that writer is reached.
  */
 import { Option, Schema } from 'effect'
@@ -18,11 +18,70 @@ export interface Field {
   readonly admits: ReadonlyArray<Form>
   /** A value the field holds. */
   readonly value: unknown
+  /** Whether the Schema inside its outer forms takes an absence itself. */
+  readonly takesItself: boolean
+  /** Whether `Compile` declines a Schema that holds the field, its check having no plain form. */
+  readonly unprinted: boolean
 }
 
-/** A field's Schema inside its outer forms: with no `Option`, one alone, one beside another member. */
-const bodies = [
+/** What takes a null and no undefined, by a predicate only its declaration knows. */
+const NullOrText = Schema.declare(
+  (value: unknown): value is string | null => value === null || typeof value === 'string',
+)
+interface Body {
+  readonly label: string
+  readonly schema: Value
+  readonly value: unknown
+  readonly holdsNone: boolean
+  /** The absences the value's own Schema takes. */
+  readonly takes?: ReadonlyArray<Form>
+  /** Whether a page has no plain form of its check, so Compile declines a step or a migration over it. */
+  readonly unprinted?: true
+}
+
+/** A field's Schema inside its outer forms: with no `Option`, one that takes an absence itself, an `Option` alone, one beside another member. */
+const bodies: ReadonlyArray<Body> = [
   { label: 'Int', schema: Schema.Int, value: 1, holdsNone: false },
+  {
+    label: 'Unknown',
+    schema: Schema.Unknown,
+    value: 1,
+    holdsNone: false,
+    takes: ['null', 'undefined'],
+  },
+  { label: 'Any', schema: Schema.Any, value: 1, holdsNone: false, takes: ['null', 'undefined'] },
+  {
+    label: 'Json',
+    schema: Schema.Json,
+    value: 1,
+    holdsNone: false,
+    takes: ['null'],
+    unprinted: true,
+  },
+  {
+    label: 'a declaration',
+    schema: NullOrText,
+    value: 'a',
+    holdsNone: false,
+    takes: ['null'],
+    unprinted: true,
+  },
+  {
+    label: 'suspend(Union(Int, Json))',
+    schema: Schema.suspend(() => Schema.Union([Schema.Int, Schema.Json])),
+    value: 1,
+    holdsNone: false,
+    takes: ['null'],
+    unprinted: true,
+  },
+  {
+    label: 'Unknown that refuses null',
+    schema: Schema.Unknown.check(Schema.makeFilter(value => value !== null)),
+    value: 1,
+    holdsNone: false,
+    takes: ['undefined'],
+    unprinted: true,
+  },
   {
     label: 'Option(Int)',
     schema: Schema.Option(Schema.Int),
@@ -35,7 +94,7 @@ const bodies = [
     value: Option.some(1),
     holdsNone: true,
   },
-] as const
+]
 
 interface Wrap {
   readonly form: Form
@@ -56,17 +115,22 @@ const subsets = wraps.reduce<ReadonlyArray<ReadonlyArray<Wrap>>>(
 )
 
 /** Every field that admits an absence: each body inside each set of outer forms. */
-export const fields: ReadonlyArray<Field> = bodies.flatMap(({ label, schema, value, holdsNone }) =>
-  subsets
-    .filter(subset => holdsNone || subset.length > 0)
-    .map(subset => ({
-      label: subset.reduce<string>((inner, each) => `${each.label}(${inner})`, label),
-      schema: subset.reduce<Value>((inner, each) => each.wrap(inner), schema),
-      value,
-      admits: order.filter(form =>
-        form === 'none' ? holdsNone : subset.some(each => each.form === form),
-      ),
-    })),
+export const fields: ReadonlyArray<Field> = bodies.flatMap(
+  ({ label, schema, value, holdsNone, takes = [], unprinted = false }) =>
+    subsets
+      .filter(subset => holdsNone || takes.length > 0 || subset.length > 0)
+      .map(subset => ({
+        label: subset.reduce<string>((inner, each) => `${each.label}(${inner})`, label),
+        schema: subset.reduce<Value>((inner, each) => each.wrap(inner), schema),
+        value,
+        takesItself: takes.length > 0,
+        unprinted,
+        admits: order.filter(form =>
+          form === 'none'
+            ? holdsNone
+            : takes.includes(form) || subset.some(each => each.form === form),
+        ),
+      })),
 )
 
 export type Row = {

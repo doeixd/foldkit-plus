@@ -20,8 +20,10 @@
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Expr, Transition, type TransitionDef } from '@doeixd/metakit'
+import { covers } from '../src/abstract/domain.js'
 import { sameAnswer } from '../src/ops/sameAnswer.js'
 import {
+  agrees,
   answered,
   compare,
   expectAgreement,
@@ -47,7 +49,7 @@ import {
 } from './support/smallTerms.js'
 import { evaluate, type Refused } from './spec/evaluate.js'
 import { stageSteps, type Stepped } from './support/stageSteps.js'
-import { isRecord } from './spec/held.js'
+import { isRecord, wellFormed } from './spec/held.js'
 import { specStep, type SpecWhy } from './spec/step.js'
 
 const scopes = {
@@ -121,6 +123,11 @@ const askStep = <State, Input, Emit, Supplied>(
   label: string,
   transition: TransitionDef<State, Input, Emit, Supplied>,
   drawn: {
+    readonly schemas: {
+      readonly state: Schema.Top
+      readonly input: Schema.Top
+      readonly supplied: Schema.Top
+    }
     readonly states: ReadonlyArray<State>
     readonly inputs: ReadonlyArray<Input>
     readonly supplied: ReadonlyArray<Supplied>
@@ -128,6 +135,9 @@ const askStep = <State, Input, Emit, Supplied>(
   },
 ): void => {
   result.tally.steps++
+  const coversState = covers(drawn.schemas.state)
+  const coversInput = covers(drawn.schemas.input)
+  const coversSupplied = covers(drawn.schemas.supplied)
   for (const state of drawn.states)
     for (const input of drawn.inputs)
       for (const supplied of drawn.supplied) {
@@ -157,7 +167,7 @@ const askStep = <State, Input, Emit, Supplied>(
           reader,
           label,
           at: { state, input, supplied },
-          admitted: true,
+          admitted: coversState(state) && coversInput(input) && coversSupplied(supplied),
           want,
           got: answered(() =>
             fromSpec(specStep(transition, state, input, supplied), refusal, result),
@@ -171,6 +181,7 @@ const askSmall = (result: Reached, steps: ReadonlyArray<SmallStep>): void =>
   steps.forEach(small =>
     small.use((transition, typed) =>
       askStep(result, small.label, transition, {
+        schemas: { state: typed.state, input: typed.input, supplied: Schema.Struct({}) },
         states: smallValues(typed.state, scope.valueSize).filter(typed.isState),
         inputs: smallValues(typed.input, scope.valueSize).filter(typed.isInput),
         supplied: [{}],
@@ -183,6 +194,7 @@ const askStages = (result: Reached): void =>
   stageSteps.forEach(({ label, use }) =>
     use((transition, { state, input, supplied, step }) =>
       askStep(result, label, transition, {
+        schemas: { state: state.schema, input: input.schema, supplied: supplied.schema },
         states: smallValues(state.schema, scope.valueSize).filter(state.is),
         inputs: smallValues(input.schema, scope.valueSize).filter(input.is),
         supplied: smallValues(supplied.schema, scope.valueSize).filter(supplied.is),
@@ -262,6 +274,63 @@ const nestedSurrogate: Open = {
       JSON.stringify(got.value),
 }
 
+/** Whether `value` holds a lone surrogate, in a value or in a record's key. */
+const holdsHalf = (value: unknown): boolean => wellFormed(value) !== value
+
+const isSameValue = (left: unknown, right: unknown): boolean =>
+  agrees({ kind: 'value', value: left }, { kind: 'value', value: right })
+
+/**
+ * The same fault met by a step. The start or the input holds a lone surrogate,
+ * and only that may differ: what is stored is equal once it is replaced, and
+ * the emits are equal. Whether the step changed anything is equal too, with one
+ * allowance that follows from the fault: `a := a` over a start that holds the
+ * surrogate gives the start itself back, so the reference says nothing changed,
+ * and the specification, which replaced the text, says something did.
+ */
+const storedSurrogate: Open = {
+  name: 'a step stores a lone surrogate it read inside a list or record',
+  tracked: 'row 304, step C: a lone surrogate reads as U+FFFD at every depth',
+  rule: nestedSurrogate.rule,
+  is: ({ at, want, got }) => {
+    if (want.kind !== 'value' || got.kind !== 'value') return false
+    const [stored, specified] = [want.value, got.value]
+    if (!isRecord(at) || !isRecord(stored) || !isRecord(specified)) return false
+    const isGivenBack =
+      stored['isUnchanged'] === true &&
+      specified['isUnchanged'] === false &&
+      holdsHalf(at['state']) &&
+      Object.is(stored['state'], at['state'])
+    return (
+      (holdsHalf(at['state']) || holdsHalf(at['input'])) &&
+      isSameValue(wellFormed(stored['state']), specified['state']) &&
+      isSameValue(stored['emitted'], specified['emitted']) &&
+      (stored['isUnchanged'] === specified['isUnchanged'] || isGivenBack)
+    )
+  },
+}
+
+/** The field a small step writes, as the start holds it. */
+const heldAtField = ({ at }: Found): unknown => {
+  const state = isRecord(at) ? at['state'] : undefined
+  if (!isRecord(state)) return undefined
+  const parent = state['p']
+  return isRecord(parent) ? parent['a'] : state['a']
+}
+
+/** No answer covers such a start, so neither side is wrong: the reference writes into the `Option` held. */
+const optionAtUnknown: Open = {
+  name: 'a write over an Effect Option held at a place typed Unknown is stored in an Option',
+  tracked: 'W12 item 80',
+  rule: '§1, "What a reader\'s answer covers": no Effect Option at any depth of a place typed Unknown',
+  is: found =>
+    found.label.includes('Unknown') &&
+    Option.isOption(heldAtField(found)) &&
+    found.want.kind === 'value' &&
+    found.got.kind === 'value',
+}
+
+/** Asks a row, whose every disagreement is of a class in `open`, each of which is still found. */
 const sweep = (row: string, open: ReadonlyArray<Open>, ask: (result: Reached) => void): Reached => {
   const started = performance.now()
   const result = reached()
@@ -287,9 +356,30 @@ const sweep = (row: string, open: ReadonlyArray<Open>, ask: (result: Reached) =>
   return result
 }
 
+/**
+ * A sweep of steps, each class of its disagreements named in one of two closed
+ * lists: `covered`, where an answer covers the start and the input (`covers`),
+ * and `outside`, where none does. A class in one says nothing of the other's
+ * cases, and one no case is found of fails in either.
+ */
+const sweepSteps = (
+  row: string,
+  open: { readonly covered: ReadonlyArray<Open>; readonly outside: ReadonlyArray<Open> },
+  ask: (result: Reached) => void,
+): Reached => {
+  const within = (isCovered: boolean, classes: ReadonlyArray<Open>): ReadonlyArray<Open> =>
+    classes.map(each => ({
+      ...each,
+      name: `${each.name}, ${isCovered ? 'covered' : 'outside every answer'}`,
+      is: found => found.admitted === isCovered && each.is(found),
+    }))
+  return sweep(row, [...within(true, open.covered), ...within(false, open.outside)], ask)
+}
+
 describe('the reference agrees with the specification step on every small input', () => {
   it(`absence, a written value and the step's stages, within scope ${scope.name}`, () => {
-    sweep("absence and the step's stages, against the specification", [], result =>
+    const open = { covered: [storedSurrogate], outside: [storedSurrogate, optionAtUnknown] }
+    sweepSteps("absence and the step's stages, against the specification", open, result =>
       askSmall(result, [
         ...smallSteps(scope.schemaSize),
         ...refusalSteps(),
@@ -300,9 +390,9 @@ describe('the reference agrees with the specification step on every small input'
   }, 600_000)
 
   it(`the stages those steps have none of, within scope ${scope.name}`, () => {
-    const { stages } = sweep(
+    const { stages } = sweepSteps(
       'supplied values, emits, variants and carried Schemas, against the specification',
-      [],
+      { covered: [], outside: [] },
       askStages,
     )
     // Every outcome §6 names for plain data, so no stage agrees by never being asked.

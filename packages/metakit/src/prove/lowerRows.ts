@@ -1,5 +1,5 @@
 import { Option, SchemaAST } from 'effect'
-import { absenceOf } from '../build.js'
+import { mayHold } from '../mayHold.js'
 import * as Node from '../node.js'
 import { cannotRefuse } from '../ops/kind.js'
 import * as Path from '../path.js'
@@ -14,7 +14,7 @@ const segmentGuaranteedNonNull = (
   segments: ReadonlyArray<string>,
   at = 0,
 ): boolean => {
-  if (absenceOf(ast).mayBeAbsent) return false
+  if (mayHold(ast).noValue) return false
   if (at >= segments.length) return true
   const seg = segments[at]!
   const members = membersDroppingChecks(ast)
@@ -39,7 +39,7 @@ const guaranteedNonNullValue = (
     if (!Node.$is('Path')(node)) return false
     if (node.bound === undefined) {
       const info = ctx.shape.paths.get(Path.format(node.segments))
-      return info !== undefined && info.flags.length === 0 && !absenceOf(info.ast).mayBeAbsent
+      return info !== undefined && info.flags.length === 0
     }
     if (node.bound !== rows.binder) return false
     const ref = over.ref as { readonly from?: { readonly ast?: SchemaAST.AST } } | undefined

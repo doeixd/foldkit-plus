@@ -127,8 +127,8 @@ const checker = [
     soundness,
     'an optional key is taken to be present',
     fields,
-    'const nullable = under || absence.mayBeAbsent || optional',
-    'const nullable = under || absence.forms.null || absence.forms.undefined || absence.forms.none',
+    'const nullable = under || noValue || optional',
+    'const nullable = under || heldForms.null || heldForms.undefined || heldForms.none',
   ),
   mutation(
     soundness,

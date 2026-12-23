@@ -4,6 +4,7 @@
  */
 import { Option, Schema, SchemaAST } from 'effect'
 import { absenceOf } from '../absence.js'
+import { mayHold } from '../mayHold.js'
 import { carriedRecords, wrapOver } from './core.js'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
@@ -333,9 +334,8 @@ const unwrapSuspend = (ast: SchemaAST.AST): SchemaAST.AST => {
  * is rebuilt through that plan, and a null is stored as each place holds absence.
  */
 export const fieldSpec = (name: string, type: SchemaAST.AST): FieldSpec => {
-  const absence = absenceOf(type)
-  const option = absence.isOption
-  const omitNull = absence.absentWrite === 'omit'
+  const option = absenceOf(type).isOption
+  const omitNull = mayHold(type).absentWrite === 'omit'
   const plan = Option.map(writePlanOf(type, []), compiled => compiled.plan)
   return attachFieldHold(name, option, omitNull, plan)
 }

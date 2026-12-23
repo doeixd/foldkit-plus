@@ -33,7 +33,7 @@ export default [
   edit(
     'H1: uncertainAncestorPrefixes skips absent-capable object property check',
     '../src/footprint.ts',
-    '          if (\n            info.mayBeAbsent ||\n            info.present.length === 0 ||\n            !info.present.every(isContainerAst)\n          ) {\n            uncertain = true\n          }',
+    '          if (\n            info.declaresAbsence ||\n            info.present.length === 0 ||\n            !info.present.every(isContainerAst)\n          ) {\n            uncertain = true\n          }',
     '          if (info.present.length === 0) {\n            uncertain = true\n          }',
   ),
 

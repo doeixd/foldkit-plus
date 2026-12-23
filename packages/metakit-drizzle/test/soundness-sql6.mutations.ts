@@ -18,10 +18,10 @@ export default [
     "if (typeof field.name !== 'string' || mayHoldNoValue(field.type)) continue",
   ),
   edit(
-    'H1: Schema.Unknown counts as a kind that holds a value',
+    'H1: a declaration counts as a kind that holds a value',
     '../../metakit/src/sqlPresence.ts',
     '  SchemaAST.isString(ast) ||',
-    '  SchemaAST.isUnknown(ast) ||\n  SchemaAST.isString(ast) ||',
+    '  SchemaAST.isDeclaration(ast) ||\n  SchemaAST.isString(ast) ||',
   ),
   edit(
     'H2: a union whose tags the database stores as one is written',

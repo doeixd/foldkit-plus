@@ -59,9 +59,9 @@ export default [
     'void ancestorReads',
   ),
   edit(
-    'H3: ancestorReads ignores mayBeAbsent on NullOr/optionalKey/Option ancestors',
+    'H3: ancestorReads ignores declaresAbsence on NullOr/optionalKey/Option ancestors',
     '../src/footprint.ts',
-    'const info = absenceOf(prop.type)\n          if (\n            info.mayBeAbsent ||',
+    'const info = absenceOf(prop.type)\n          if (\n            info.declaresAbsence ||',
     'const info = absenceOf(prop.type)\n          if (\n            false ||',
   ),
   edit(

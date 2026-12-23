@@ -1,6 +1,6 @@
 /** Whether a source Schema's values are all within a target's: the check a foreign claim's rewrite makes of an operand. */
 import { SchemaAST } from 'effect'
-import { absenceOf } from '../absence.js'
+import { mayHold } from '../mayHold.js'
 import { membersDroppingChecks, membersOf } from '../absenceShape.js'
 import { holdsChecks } from '../checksHeld.js'
 
@@ -19,7 +19,7 @@ export const astWithin = (
   checkArg: (value: unknown) => boolean,
   allowNull: boolean,
 ): boolean => {
-  if (!allowNull && absenceOf(source).mayBeAbsent) return false
+  if (!allowNull && mayHold(source).noValue) return false
   if (source === target) return true
   const members = membersDroppingChecks(source)
   if (members.length === 0) return false

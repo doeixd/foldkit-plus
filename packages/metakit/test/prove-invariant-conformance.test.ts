@@ -57,6 +57,7 @@ import {
   proverBoundaryDrawn,
   sweepBoundary,
   type KnownFinding,
+  type SettledFinding,
 } from './support/proverBoundaryCases.js'
 import { under } from './support/witness.js'
 
@@ -793,16 +794,11 @@ describe('Prove.invariant conformance', () => {
 const boundaryProved = 66
 
 /** The wrong answers the boundary shapes find, each to be filed; a fix makes its entry stale. */
-const boundaryKnown: ReadonlyArray<KnownFinding> = [
-  {
-    id: 'PB-declare-null',
-    readers: ['invariant'],
-    family: 'transportedFact',
-    holds: /^!null\.isNull\(x\) @ .*"x":null/,
-    why: 'a `Schema.declare` that admits null is taken as present',
-    replay:
-      'seed 20261231, draw 51, transportedFact: !null.isNull(x) @ {"k":0,"xs":[2],"flag":false,"x":null,...} => {"value":false}',
-  },
+const boundaryKnown: ReadonlyArray<KnownFinding> = []
+
+/** The disagreements that were fixed: a declaration that takes a null was read as holding a value (#812). */
+const boundarySettled: ReadonlyArray<SettledFinding> = [
+  { id: 'PB-declare-null', draw: 51, term: '!null.isNull(x)', verdicts: { invariant: 'False' } },
 ]
 
 describe('Prove.invariant conformance on the boundary shapes (W12 item 67)', () => {
@@ -811,6 +807,7 @@ describe('Prove.invariant conformance on the boundary shapes (W12 item 67)', () 
       seed,
       cases: boundaryCases(seed, boundaryProved),
       answers: proverBoundaryDrawn,
+      settled: boundarySettled,
       readers: {
         invariant: async (c, predicate) => {
           const goal = predicate(Path.forSchema(c.schema))

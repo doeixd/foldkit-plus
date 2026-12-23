@@ -498,7 +498,7 @@ describe('W12 item 81 Bridge B: the corpus', () => {
     expect({ compared, defective, refused: Object.fromEntries(refused) }).toEqual({
       compared: 26,
       defective: 4,
-      refused: { schema: 453 },
+      refused: { schema: 701 },
     })
   }, 300_000)
 })

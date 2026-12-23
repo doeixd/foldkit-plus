@@ -1,5 +1,6 @@
 import { Option, Result, type Schema, SchemaAST } from 'effect'
 import { absenceOf } from '../absence.js'
+import { takenForms } from '../mayHold.js'
 import * as Node from '../node.js'
 import { foreignRunBy } from '../nodeReads.js'
 import { evalNode, evaluateWith } from '../ops/eval.js'
@@ -159,13 +160,14 @@ const candidates = (
   const key = pathKey(segments)
   const field = fields.get(key)
   if (field === undefined) return []
-  const { present, forms } = absenceOf(field.ast)
+  const { present } = absenceOf(field.ast)
+  const forms = takenForms(field.ast)
   const isNull = state.nullFacts.get(key)
   const choices: Array<unknown> = []
   if (isNull !== false) {
     if (forms.omitted) choices.push(omitted)
     if (forms.null) choices.push(null)
-    if (forms.undefined || present.some(SchemaAST.isVoid)) choices.push(undefined)
+    if (forms.undefined) choices.push(undefined)
     if (forms.none) choices.push(Option.none())
   }
   if (isNull !== true) {

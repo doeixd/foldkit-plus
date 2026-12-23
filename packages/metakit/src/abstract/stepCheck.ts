@@ -6,7 +6,7 @@
 import type { AskedOptions } from '../optionReads.js'
 import { Data, Option, Result, Schema, type SchemaAST } from 'effect'
 import { membersOf } from '../absenceShape.js'
-import { absenceOf, checkKindOfId } from '../build.js'
+import { absenceOf, checkKindOfId, nullWriteOf } from '../build.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import { foreignCallsIn } from '../nodeReads.js'
@@ -272,7 +272,7 @@ const fitsAt = (
     return Result.succeed(kleeneAnd(state.fits(value, whole), parsedOnly))
   }
   // A struct written from a path: each field takes the field of the same name.
-  if (absenceOf(whole.ast).nullWrite === 'refused' && !state.hasValue(value)) {
+  if (nullWriteOf(whole.ast) !== 'fits' && !state.hasValue(value)) {
     return Result.fail(
       undecided(
         'refused',
@@ -293,7 +293,7 @@ const fitsAt = (
   for (const info of fields.values()) {
     if (info.segments.length <= written.length || !Path.isPrefix(written, info.segments)) continue
     const source = fields.get(pathKey([...value.segments, ...info.segments.slice(written.length)]))
-    if (source !== undefined && !takesAbsence(info.absent, source.absent)) {
+    if (source !== undefined && !takesAbsence(info.takes, source.absent)) {
       verdict = kleeneAnd(
         verdict,
         undecided(
@@ -392,7 +392,8 @@ const recordFits = (
       `a check on "${Path.format(target)}"`,
     )
   }
-  const acceptsNull = absenceOf(held).nullWrite === 'fits'
+  const nullWrite = nullWriteOf(held)
+  const acceptsNull = nullWrite === 'fits'
   const unless = (reason: string, ...parts: ReadonlyArray<Verdict.Verdict<never>>) =>
     parts.every(Verdict.isTrue) ? proved('zone') : undecided('imprecise', reason)
   return readRecordWrite(held, target, value, {
@@ -465,7 +466,16 @@ const recordFits = (
     whole: literal =>
       Option.match(literal, {
         onNone: () => proved('zone'),
-        onSome: each => (storesExactly(held, each) ? proved('concrete') : refuted()),
+        onSome: each => {
+          if (each === null && nullWrite === 'unknown') {
+            return undecided(
+              'unsupported',
+              `whether "${Path.format(target)}" takes a null, which its own check does not say`,
+              Path.format(target),
+            )
+          }
+          return storesExactly(held, each) ? proved('concrete') : refuted()
+        },
       }),
     stray: () =>
       undecided(

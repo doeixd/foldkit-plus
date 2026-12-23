@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest'
 import { Arr, Eq, Expr, Rec, Sets, Transition } from '@doeixd/metakit'
 import type { NoSupplied } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
+import { Absent } from '../src/absent.js'
 import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
@@ -388,6 +389,30 @@ describe('a union of Options holds what one Option of the union holds', () => {
     const compiled = Compile.transition(put)(from, {})
     expect(Result.getOrThrow(Transition.step(put, from, {})).state).toStrictEqual(right)
     expect(compiled.ok && compiled.state).toStrictEqual(right)
+  })
+})
+
+describe('a body that leaves Absent', () => {
+  const state = Schema.Struct({ gone: Schema.optionalKey(Schema.Unknown), kept: Schema.Unknown })
+  const leave = (key: 'gone' | 'kept', value: unknown) =>
+    Transition.step(
+      Transition.opaque({
+        name: 'leave',
+        state,
+        input: NoInput,
+        reads: () => [],
+        writes: $ => [$.state[key]],
+        run: each => ({ ...each, [key]: value }),
+      }),
+      { gone: 1, kept: 1 },
+      {},
+    )
+
+  it('deletes an optional key, is refused at any other, and is a value inside one', () => {
+    expect(Result.getOrThrow(leave('gone', Absent)).state).toStrictEqual({ kept: 1 })
+    expect(leave('kept', Absent)).toMatchObject({ failure: { why: { _tag: 'Invalid' } } })
+    const inside = { a: Absent }
+    expect(Result.getOrThrow(leave('kept', inside)).state).toStrictEqual({ gone: 1, kept: inside })
   })
 })
 

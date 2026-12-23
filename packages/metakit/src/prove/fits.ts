@@ -302,6 +302,10 @@ const patchedField: FieldFits = ({ info, declared, value, unread, shape }) => {
  */
 const nullFits = (info: PathInfo): boolean => info.nullWrite === 'fits'
 
+/** The proof left undecided at `at`, a place whose own check does not say whether it takes a null. */
+export const nullUnsaid = (at: ReadonlyArray<string>) =>
+  unsupported(`whether "${Path.format(at)}" takes a null, which its own check does not say`)
+
 /** Whether `node` can be null, read off its form: an operator is null only of a null operand. */
 const mayBeNull = (node: Node.Node, shape: Shape): boolean =>
   Node.$match(node, {
@@ -355,6 +359,7 @@ const guardNull = (
   const whereNull = nullFits(info)
   if (whereNull === true) return fits.map(fit => call(orOp, isNull, fit))
   if (!mayBeNull(value, shape)) return fits
+  if (info.nullWrite === 'unknown') throw nullUnsaid(info.segments)
   if (whereNull === false) return [call(notOp, isNull), ...fits]
   return [call(orOp, call(notOp, isNull), whereNull), ...fits.map(fit => call(orOp, isNull, fit))]
 }

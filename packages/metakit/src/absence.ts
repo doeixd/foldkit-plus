@@ -5,27 +5,24 @@
  */
 import { Option, SchemaAST } from 'effect'
 import { isEffectOption } from './effectValue.js'
-import {
-  absentWriteOf,
-  flatUnion,
-  formsOf,
-  type AbsenceForms,
-  type AbsentWrite,
-} from './absenceShape.js'
+import { flatUnion, declaredFormsOf, type AbsenceForms } from './absenceShape.js'
 
 export type { AbsenceForms, AbsentWrite } from './absenceShape.js'
 
 /**
- * What writing `null` onto a field leaves: a state its Schema admits, the
- * field's absence stored whatever it held (`fits`, `absentWriteOf`), or
- * nothing, where the field holds no absence (`refused`).
+ * The absence a field's Schema declares. It is about the Schema and not about
+ * data: a Schema that takes a `null` itself (`Unknown`, `Json`, a declaration)
+ * declares none, and what a state may hold there is `mayHold`'s answer.
  */
-export type NullWritePolicy = 'fits' | 'refused'
-
-/** Complete absence metadata for a field's Schema AST. */
 export interface AbsenceInfo {
-  readonly mayBeAbsent: boolean
-  readonly forms: AbsenceForms
+  /** Whether the Schema declares any form of absence; whether a state may hold none is `mayHold(ast).noValue`. */
+  readonly declaresAbsence: boolean
+  /** Whether the Schema spells a `null`; one it takes without spelling it is in `mayHold(ast).heldForms`. */
+  readonly declaresNull: boolean
+  /** Whether the Schema spells an `undefined`, as `declaresNull`. */
+  readonly declaresUndefined: boolean
+  /** The forms no place holds undeclared: a key left out, and a none. */
+  readonly forms: Pick<AbsenceForms, 'none' | 'omitted'>
   /** Unwrapped inner AST with `Option`, `Null`, and `Undefined` stripped. */
   readonly inner: SchemaAST.AST
   /** The members of `inner` that hold a value: none where the field is only null or undefined. */
@@ -35,23 +32,21 @@ export interface AbsenceInfo {
   readonly isNestedOption: boolean
   /** `Option<T | null | undefined>` (none and some-of-null would read alike). */
   readonly isNullableOption: boolean
-  readonly nullWrite: NullWritePolicy
-  /** What a write of logical `null` stores (`absentWriteOf`); `'omit'` leaves the key out. */
-  readonly absentWrite: AbsentWrite
 }
 
-/** Read how `ast` holds no value, its unwrapped inner AST, and its `null` write policy. */
+/** Read how `ast` declares that it holds no value, and its unwrapped inner AST. */
 export const absenceOf = (ast: SchemaAST.AST): AbsenceInfo => {
   const {
     forms,
     shape: { inner: current, isOption, isNestedOption, isNullableOption },
-  } = formsOf(ast)
-  const mayBeAbsent = forms.null || forms.undefined || forms.omitted || forms.none
-  const absentWrite = absentWriteOf(ast, forms)
+  } = declaredFormsOf(ast)
+  const { none, null: declaresNull, omitted, undefined: declaresUndefined } = forms
 
   return {
-    mayBeAbsent,
-    forms,
+    declaresAbsence: declaresNull || declaresUndefined || omitted || none,
+    declaresNull,
+    declaresUndefined,
+    forms: { none, omitted },
     inner: current,
     present: flatUnion(current).filter(
       member => !SchemaAST.isNull(member) && !SchemaAST.isUndefined(member),
@@ -59,10 +54,6 @@ export const absenceOf = (ast: SchemaAST.AST): AbsenceInfo => {
     isOption,
     isNestedOption,
     isNullableOption,
-    // A null fits where the field holds an absence. A Schema that holds none but may
-    // take a null itself (`Unknown`, a declaration) keeps it for that Schema: no reader claims it fits.
-    nullWrite: mayBeAbsent ? 'fits' : 'refused',
-    absentWrite,
   }
 }
 

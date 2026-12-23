@@ -1,6 +1,7 @@
 /** Pure Schema AST check/wrapper and record-fit helpers shared by `artifactResult.ts`. */
 import { Match, Option, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
+import { mayHold } from './mayHold.js'
 import * as Node from './node.js'
 import { optionInner, readerAst } from './path.js'
 import { isLengthCheck } from './passes/shapeSchema.js'
@@ -101,7 +102,7 @@ export const makeMayBeNull = (
       Path: path =>
         Option.match(readOf(path), {
           onNone: () => true,
-          onSome: ast => absenceOf(ast).mayBeAbsent,
+          onSome: ast => mayHold(ast).noValue,
         }),
       If: ({ cond, then: t, otherwise }) => mayBeNull(cond) || mayBeNull(t) || mayBeNull(otherwise),
       Match: ({ on, cases, otherwise }) =>
@@ -112,7 +113,7 @@ export const makeMayBeNull = (
         if (Node.isForeign(op)) {
           return (
             op.result === undefined ||
-            absenceOf(op.result.ast).mayBeAbsent ||
+            mayHold(op.result.ast).noValue ||
             (op.nulls === 'strict' && args.some(mayBeNull))
           )
         }
@@ -154,7 +155,7 @@ export const makeMayBeNull = (
           return (
             rows.op === undefined ||
             rows.op.claims?.identity === undefined ||
-            (rows.op.result !== undefined && absenceOf(rows.op.result.ast).mayBeAbsent) ||
+            (rows.op.result !== undefined && mayHold(rows.op.result.ast).noValue) ||
             (Node.RowsOver.$is('List')(rows.over) && mayBeNull(rows.over.list))
           )
         }
@@ -234,9 +235,9 @@ export const recordCallFits = (
       const type = declared.get(name)
       const value = values[i]
       if (value === undefined || type === undefined) return false
-      const targetAbsence = absenceOf(type)
-      if (option !== targetAbsence.isOption) return false
-      if (Boolean(omitNull) !== (targetAbsence.absentWrite === 'omit')) return false
+      const target = mayHold(type)
+      if (option !== absenceOf(type).isOption) return false
+      if (Boolean(omitNull) !== (target.absentWrite === 'omit')) return false
       const hold = readFieldHold(field)
       const expected = writePlanOf(type, [])
       const needsHold = Option.isSome(expected) && !isPlainOptionPlan(expected.value.plan)
@@ -247,8 +248,8 @@ export const recordCallFits = (
       }
       if (Node.$is('Lit')(value) && value.value === null) {
         return (
-          targetAbsence.mayBeAbsent &&
-          (targetAbsence.absentWrite === 'omit' ||
+          target.noValue &&
+          (target.absentWrite === 'omit' ||
             (option && !hasOuterWrapperCheck(type)) ||
             valueFitsNull(type))
         )
@@ -260,8 +261,7 @@ export const recordCallFits = (
         )
       }
       const holdAllowsNull =
-        (hold !== undefined && targetAbsence.absentWrite === 'refused') ||
-        targetAbsence.absentWrite === 'omit'
+        (hold !== undefined && target.absentWrite === 'refused') || target.absentWrite === 'omit'
       return fieldFits(value, type, holdAllowsNull)
     })
   })

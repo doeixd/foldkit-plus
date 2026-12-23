@@ -25,19 +25,40 @@ import { besideItsOwn, loadedFrom } from './support/loadedSteps.js'
 
 const profile = Language.safeIntK3
 
-/** Each form of absence a slot may have, and the field that has none; a slot takes no `Option`. */
+/** Each form of absence a slot may have, and the field that has none; a slot takes no `Option`, and no Schema whose kind it cannot say. */
 const forms: ReadonlyArray<Field> = [
-  { label: 'Int', schema: Schema.Int, admits: [], value: 1 },
-  ...fields.filter(({ admits }) => !admits.includes('none')),
+  { label: 'Int', schema: Schema.Int, admits: [], value: 1, takesItself: false, unprinted: false },
+  ...fields.filter(({ admits, takesItself }) => !takesItself && !admits.includes('none')),
 ]
 
 /** The same forms of a text of one word: two such fields that differ still read as one slot. */
 const word = Schema.Literal('on')
 const textForms: ReadonlyArray<Field> = [
-  { label: 'a word', schema: word, admits: [], value: 'on' },
-  { label: 'NullOr', schema: Schema.NullOr(word), admits: ['null'], value: 'on' },
-  { label: 'optionalKey', schema: Schema.optionalKey(word), admits: ['left out'], value: 'on' },
-  { label: 'UndefinedOr', schema: Schema.UndefinedOr(word), admits: ['undefined'], value: 'on' },
+  { label: 'a word', schema: word, admits: [], value: 'on', takesItself: false, unprinted: false },
+  {
+    label: 'NullOr',
+    schema: Schema.NullOr(word),
+    admits: ['null'],
+    value: 'on',
+    takesItself: false,
+    unprinted: false,
+  },
+  {
+    label: 'optionalKey',
+    schema: Schema.optionalKey(word),
+    admits: ['left out'],
+    value: 'on',
+    takesItself: false,
+    unprinted: false,
+  },
+  {
+    label: 'UndefinedOr',
+    schema: Schema.UndefinedOr(word),
+    admits: ['undefined'],
+    value: 'on',
+    takesItself: false,
+    unprinted: false,
+  },
 ]
 
 type Variant = { readonly _tag: string; readonly x?: unknown; readonly y?: number }

@@ -31,9 +31,10 @@ import {
 const parseOptions: SchemaAST.ParseOptions = freeze(create(null)) // at load
 
 /** Names `Object.prototype` holds, which a struct's field must hold as its own, as Effect's parser asks. */
-const inherited: ReadonlyArray<PropertyKey> = concat<PropertyKey>(ownKeys(objectProto), [
-  '__proto__',
-]) // at load
+const inherited: ReadonlyArray<PropertyKey> = /* @__PURE__ */ concat<PropertyKey>(
+  /* @__PURE__ */ ownKeys(objectProto),
+  ['__proto__'],
+) // at load
 
 /** Whether `name` is on `record` or its prototype chain, as `in` asks, read by own keys. */
 const inChain = (record: object, name: PropertyKey): boolean => {
@@ -55,6 +56,19 @@ const checksPass = (checks: SchemaAST.Checks, ast: SchemaAST.AST, value: unknown
         return check.run(value, ast, parseOptions) !== undefined
     }
   })
+
+/** The kinds of node that may take a `null` or an `undefined`. */
+type TakesAbsence =
+  | SchemaAST.Declaration
+  | SchemaAST.Null
+  | SchemaAST.Undefined
+  | SchemaAST.Unknown
+  | SchemaAST.Any
+  | SchemaAST.Union
+  | SchemaAST.Suspend
+
+/** The test of every other kind: text, a list, a struct, and a `Void`, which changes the value. */
+type OtherKind = (ast: Exclude<SchemaAST.AST, TakesAbsence>, value: unknown) => boolean
 
 type Run = (value: unknown, self: SchemaAST.Declaration, options: SchemaAST.ParseOptions) => unknown
 
@@ -91,7 +105,7 @@ const listAdmits = (ast: SchemaAST.Arrays, value: unknown): boolean => {
     const place = placeAt(at)
     if (at >= length) {
       if (!SchemaAST.isOptional(place)) return false
-    } else if (!admits(place, value[at])) return false
+    } else if (!admits(place, value[at], otherAdmits)) return false
   }
   return true
 }
@@ -101,26 +115,56 @@ const structAdmits = (ast: SchemaAST.Objects, value: unknown): boolean => {
   if (typeof value !== 'object' || value === null || isArray(value)) return false
   return !some(ast.propertySignatures, property =>
     holds(value, property.name)
-      ? !admits(property.type, (value as Record<PropertyKey, unknown>)[property.name])
+      ? !admits(property.type, (value as Record<PropertyKey, unknown>)[property.name], otherAdmits)
       : !SchemaAST.isOptional(property.type),
   )
 }
 
-/** Whether `ast`'s node admits `value`, before its own checks. */
-const nodeAdmits = (ast: SchemaAST.AST, value: unknown): boolean => {
+/**
+ * Whether `ast`'s node admits `value`, before its own checks. The kinds that
+ * may take an absence are tested here and every other by `other`, so a page
+ * that asks only of an absence (`takes`) keeps no test of a list or a struct.
+ */
+const nodeAdmits = (ast: SchemaAST.AST, value: unknown, other: OtherKind): boolean => {
   switch (ast._tag) {
     case 'Declaration':
       return declared(ast, value)
     case 'Null':
       return value === null
     case 'Undefined':
-    case 'Void':
       return value === undefined
-    case 'Never':
-      return false
     case 'Unknown':
     case 'Any':
       return true
+    case 'Union': {
+      // The first member that admits settles it, the second under `oneOf`, as in Effect's parser.
+      const enough = ast.options?.mode === 'oneOf' ? 2 : 1
+      let admitted = 0
+      some(ast.types, member => admits(member, value, other) && ++admitted === enough)
+      return admitted === 1
+    }
+    case 'Suspend':
+      return admits(ast.thunk(), value, other)
+    case 'Never':
+    case 'Void':
+    case 'String':
+    case 'Number':
+    case 'Boolean':
+    case 'BigInt':
+    case 'Symbol':
+    case 'Literal':
+    case 'UniqueSymbol':
+    case 'ObjectKeyword':
+    case 'Enum':
+    case 'TemplateLiteral':
+    case 'Arrays':
+    case 'Objects':
+      return other(ast, value)
+  }
+}
+
+const otherAdmits: OtherKind = (ast, value) => {
+  switch (ast._tag) {
     case 'ObjectKeyword':
       return (typeof value === 'object' && value !== null) || typeof value === 'function'
     case 'String':
@@ -143,15 +187,13 @@ const nodeAdmits = (ast: SchemaAST.AST, value: unknown): boolean => {
       return listAdmits(ast, value)
     case 'Objects':
       return structAdmits(ast, value)
-    case 'Union': {
-      let admitted = 0
-      some(ast.types, member => admits(member, value) && ++admitted > 1)
-      return ast.options?.mode === 'oneOf' ? admitted === 1 : admitted > 0
-    }
-    case 'Suspend':
-      return admits(ast.thunk(), value)
     case 'TemplateLiteral':
-      return unread('a template literal')
+      return typeof value === 'string' && unread('a template literal')
+    case 'Never':
+      return false
+    // Effect's parser takes any value for a `Void`, and hands on an undefined.
+    case 'Void':
+      return true
   }
 }
 
@@ -159,8 +201,30 @@ const unread = (what: string): never => {
   throw new Error(`[metakit] ${what} has no test outside Effect's parser`)
 }
 
-const admits = (ast: SchemaAST.AST, value: unknown): boolean =>
-  nodeAdmits(ast, value) && (ast.checks === undefined || checksPass(ast.checks, ast, value))
+const admits = (ast: SchemaAST.AST, value: unknown, other: OtherKind): boolean =>
+  nodeAdmits(ast, value, other) && (ast.checks === undefined || checksPass(ast.checks, ast, value))
+
+/**
+ * Whether a Schema takes an absence. `unknown` claims neither: a check of it
+ * throws or answers later, and a union around the place may never ask it.
+ */
+export type Takes = 'fits' | 'refused' | 'unknown'
+
+/** Of an absence: no other kind takes one but a `Void`, and the checks around that are asked of what it hands on, which this walk does not follow. */
+const noOther: OtherKind = ast => ast._tag === 'Void' && unread('a Void')
+
+/**
+ * Whether `ast`'s type side takes `absence`: a null, an undefined, or the none
+ * an `Option` stores. Its own checks are asked, so `Unknown`, `Json` and a
+ * declaration are no special case.
+ */
+export const takes = (ast: SchemaAST.AST, absence: unknown): Takes => {
+  try {
+    return admits(SchemaAST.toType(ast), absence, noOther) ? 'fits' : 'refused'
+  } catch {
+    return 'unknown'
+  }
+}
 
 /** Refuses, naming it, a part of `ast` only the parser reads; a recursive Schema is read once. */
 const readable = (ast: SchemaAST.AST, met: Marks): boolean => {
@@ -183,5 +247,5 @@ const readable = (ast: SchemaAST.AST, met: Marks): boolean => {
 export const typeAdmits = (ast: SchemaAST.AST): ((value: unknown) => boolean) => {
   const type = SchemaAST.toType(ast)
   readable(type, marks())
-  return value => admits(type, value)
+  return value => admits(type, value, otherAdmits)
 }

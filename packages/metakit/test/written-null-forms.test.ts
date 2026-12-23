@@ -359,7 +359,14 @@ describe('a written null keeps the form of absence held (#926)', () => {
   })
 
   describe('a null onto a field that admits none is refused, with one reason and place in both steps', () => {
-    const field: Field = { label: 'Int', schema: Schema.Int, value: 1, admits: [] }
+    const field: Field = {
+      label: 'Int',
+      schema: Schema.Int,
+      value: 1,
+      admits: [],
+      takesItself: false,
+      unprinted: false,
+    }
     const row = { id: 'k', a: 1 }
     const whyOf = <A>(stepped: Result.Result<A, { readonly why: unknown }>): unknown =>
       Result.match(stepped, { onFailure: ({ why }) => why, onSuccess: () => 'committed' })

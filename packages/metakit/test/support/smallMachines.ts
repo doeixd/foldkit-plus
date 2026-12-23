@@ -35,6 +35,9 @@ const kinds: ReadonlyArray<Kind> = [
   { label: 'Int', schema: Schema.Int, size: 1, literal: 1 },
   { label: 'String', schema: Schema.String, size: 1, literal: 'x' },
   { label: 'Boolean', schema: Schema.Boolean, size: 1, literal: false },
+  // Each takes a null itself, and `Unknown` an undefined, with no form around it.
+  { label: 'Unknown', schema: Schema.Unknown, size: 1, literal: 1 },
+  { label: 'Json', schema: Schema.Json, size: 1, literal: 1 },
   {
     label: 'Union(Int, String)',
     schema: Schema.Union([Schema.Int, Schema.String]),

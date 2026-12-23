@@ -6,13 +6,13 @@ const test = 'packages/metakit/test/sql-toupdate-soundness.test.ts'
 
 export default [
   {
-    name: 'H1a: neverNull uses !absenceOf(ast).mayBeAbsent instead of witnesses',
+    name: 'H1a: neverNull uses !absenceOf(ast).declaresAbsence instead of witnesses',
     edits: [
       {
         file: '../src/sqlStatements.ts',
         find: 'Path: () => Option.exists(statePlace(term, root, prefix), witnesses),',
         replace:
-          'Path: () => Option.exists(statePlace(term, root, prefix), ast => !absenceOf(ast).mayBeAbsent),',
+          'Path: () => Option.exists(statePlace(term, root, prefix), ast => !absenceOf(ast).declaresAbsence),',
       },
     ],
     tests: [test],

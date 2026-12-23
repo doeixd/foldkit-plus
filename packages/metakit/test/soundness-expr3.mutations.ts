@@ -40,7 +40,7 @@ export default [
   mutation(
     'H2: fieldSpec ignores optional(Option) by using optionInner instead of absence.isOption',
     'ops/recSchema.ts',
-    `  const option = absence.isOption`,
+    `  const option = absenceOf(type).isOption`,
     `  const option = Option.isSome(Path.optionInner(type))`,
   ),
 

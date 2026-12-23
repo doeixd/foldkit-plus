@@ -40,7 +40,7 @@ export default [
     edits: [
       {
         file: '../src/abstract/stepCheck.ts',
-        find: "  if (absenceOf(whole.ast).nullWrite === 'refused' && !state.hasValue(value)) {",
+        find: "  if (nullWriteOf(whole.ast) !== 'fits' && !state.hasValue(value)) {",
         replace: '  if (false && !state.hasValue(value)) {',
       },
     ],
@@ -152,8 +152,8 @@ export default [
     edits: [
       {
         file: '../src/abstract/fits.ts',
-        find: "        if (absence.absentWrite === 'omit') return proved('concrete')",
-        replace: "        if (absence.absentWrite === 'omit') return refuted()",
+        find: "        if (absentWrite === 'omit') return proved('concrete')",
+        replace: "        if (absentWrite === 'omit') return refuted()",
       },
     ],
     tests: [...tests, 'packages/metakit/test/prove-optional-null-write.test.ts'],

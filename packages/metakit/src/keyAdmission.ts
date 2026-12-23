@@ -109,7 +109,7 @@ const walk = (
     walk(ast.thunk(), at, new Set([...seen, ast]), out)
     return
   }
-  if (absenceOf(ast).mayBeAbsent || SchemaAST.isVoid(ast)) {
+  if (absenceOf(ast).declaresAbsence || SchemaAST.isVoid(ast)) {
     return void refuse(
       'absent',
       'a value that may be absent (null, undefined, an Option or an optional key), which names no row',

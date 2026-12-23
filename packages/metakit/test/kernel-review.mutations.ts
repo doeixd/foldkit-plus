@@ -166,8 +166,8 @@ export default [
   edit(
     'lawsSchema ignores optionalKey absence',
     'ops/lawsSchema.ts',
-    '  if (!allowNull && absenceOf(source).mayBeAbsent) return false',
-    '  if (!allowNull && (absenceOf(source).forms.null || absenceOf(source).forms.undefined || absenceOf(source).forms.none)) return false',
+    '  if (!allowNull && mayHold(source).noValue) return false',
+    '  const { null: nullable, undefined: undefinable, none } = mayHold(source).heldForms\n  if (!allowNull && (nullable || undefinable || none)) return false',
     residualizeTests,
   ),
   edit(

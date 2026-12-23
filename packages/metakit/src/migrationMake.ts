@@ -282,7 +282,7 @@ export const carry = <
     const fromProp = fromProps.get(name)
     const toAbsence = absenceOf(prop.type)
     if (fromProp !== undefined) {
-      if (toAbsence.forms.omitted && toAbsence.forms.null) {
+      if (toAbsence.forms.omitted && toAbsence.declaresNull) {
         throw new Error(
           `[metakit] Migration.carry: field "${name}" is both optionalKey and NullOr; pass an explicit override or use Rec.make`,
         )

@@ -76,10 +76,12 @@ export const snapshotProofRequest = (options?: ProveOptions): ProofRequest => {
  * answers it, where the checker said Unknown; no True or False changed. 12: an
  * interrupt that found no check running no longer spoils the next solver, whose
  * `False` came out as Unknown.
+ * 15: a place whose Schema takes a `null` itself may hold no value; every `True`
+ * that rested on such a place holding one is withdrawn.
  */
 export const PROVER = {
   id: '@doeixd/metakit/prove',
-  version: `${PACKAGE_VERSION}+prove@14`,
+  version: `${PACKAGE_VERSION}+prove@15`,
 } as const
 
 const StoredAssumption = Schema.Struct({

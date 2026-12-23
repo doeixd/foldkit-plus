@@ -30,8 +30,8 @@ const read = (path: string, dir = packageDir) => {
   return mutatedText(fileURLToPath(file), readFileSync(file, 'utf8'))
 }
 
-/** The modules that answer the question: `absenceOf` and the Schema walk it is built on. */
-const kernel: ReadonlySet<string> = new Set(['absence.ts', 'absenceShape.ts'])
+/** The modules that answer the question: `absenceOf`, and the Schema walk that it and `mayHold` are built on. */
+const kernel: ReadonlySet<string> = new Set(['absence.ts', 'absenceShape.ts', 'mayHold.ts'])
 
 /**
  * `"_tag === 'Some'"` stands for any comparison with the text `'Some'` or `'None'` (`===`,
@@ -741,4 +741,88 @@ test('no module but the reference writer and a page makes the stored form a null
     )
     .sort()
   expect(deciders).toEqual(['absenceWrite.ts', 'loweredHold.ts'])
+})
+
+/**
+ * `absenceOf` says what a Schema declares, `mayHold` what a state may hold
+ * there: a Schema may take a `null` itself and declare none (`Unknown`,
+ * `Json`, a declaration). A reader that decides over data asks `mayHold`; one
+ * that asks the declared answer is listed here with how many times it names it
+ * and why the two cannot differ for it, or why the declared one is what it means. A new
+ * reader of the declared answer fails until its row is written.
+ */
+const asksDeclared: Readonly<Record<string, readonly [count: number, because: string]>> = {
+  'abstract/support.ts': [
+    1,
+    'names the scalar kind of a list element, which is numbers or text alone: neither takes a null itself',
+  ],
+  'changeRows.ts': [1, 'asks it of a field whose every value is a whole number'],
+  'exprMatch.ts': [1, 'asks it of a discriminated union, whose members are all structs'],
+  'fnGuardPlan.ts': [
+    3,
+    'asks what a union spells, to print a guard for that member; a Schema that takes a null itself is found beside it (`admitsAnyValue`) or is declined',
+  ],
+  'footprint.ts': [
+    2,
+    'goes on only where every member is a struct or a list, and reads the place whole otherwise',
+  ],
+  'journalRedactNormalize.ts': [
+    2,
+    'asks whether a union is a null and one secret, by its two members',
+  ],
+  'keyAdmission.ts': [
+    1,
+    'names the reason a key is refused; a Schema that takes a null itself is refused after it, as no key either',
+  ],
+  'machineEachInput.ts': [
+    2,
+    'picks between two ways to rebuild a child input, neither of which keeps a `Some` that holds a null (item 80)',
+  ],
+  'machineMake.ts': [
+    3,
+    'asks it of a place that holds a child machine, or of members that are all literals or all lists',
+  ],
+  'machinePhases.ts': [1, 'asks it of a phase, whose members must all be literals'],
+  'machineRecords.ts': [
+    1,
+    'puts a `NullOr` around a field that declares an absence; one that takes a null itself keeps its own Schema',
+  ],
+  'migrationMake.ts': [
+    1,
+    'refuses to carry into a field that declares both a null and a key left out',
+  ],
+  'mutantEquivalence.ts': [
+    1,
+    'asks beside the shape, whose forms are `mayHold`’s, whether a target may hold an undefined',
+  ],
+  'operationSchema.ts': [1, 'unwraps what a Schema declares around the field it describes'],
+  'ops/traits.ts': [
+    1,
+    'names the reason an order is refused; an Unknown or a declaration is refused after it',
+  ],
+
+  'prove/migration.ts': [
+    4,
+    'counts the forms a default is built from; a declaration is declined, and an Unknown is never proved',
+  ],
+  'prove/schemaDirection.ts': [8, 'compares two Schemas by what each declares, and rebuilds that'],
+  'redactedFlow.ts': [2, 'asks whether a union is a null and one secret, by its two members'],
+  'sqlKeyed.ts': [1, 'names a scalar column; a Schema of no scalar kind is refused after it'],
+  'sqlStoredForm.ts': [1, 'asks it of a place that is one struct'],
+  'sqlTemplateSlots.ts': [6, 'goes on only where every member is a scalar, or a struct on the way'],
+  'temporalInputDraw.ts': [2, 'asks whether a union is a null and one secret, by its two members'],
+}
+
+/** What `absenceOf` says of a form a Schema can also take undeclared: its name says it is the declared answer. */
+const declaredAnswer = /\bdeclares(?:Absence|Null|Undefined)\b/g
+
+test('a reader of the absence a Schema declares, and not of what a state may hold, says why', () => {
+  const found = sourceFiles()
+    .filter(file => file !== 'absence.ts')
+    .map(file => [file, read(file, srcDir).match(declaredAnswer)?.length ?? 0] as const)
+    .filter(([, count]) => count > 0)
+  expect(Object.fromEntries(found)).toEqual(
+    Object.fromEntries(Object.entries(asksDeclared).map(([file, [count]]) => [file, count])),
+  )
+  for (const [, because] of Object.values(asksDeclared)) expect(because.length).toBeGreaterThan(10)
 })

@@ -1631,6 +1631,8 @@ console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 
       ...wholeChecking,
       // 2026-12-20: `absence` reads a write's absence form (`e65b66f06`).
       'absence',
+      // What a write of null stores is decided there, which `writeHoldsOf` asks.
+      'mayHold',
       'absenceShape',
       'absent',
       'checkOf',
@@ -1732,6 +1734,8 @@ console.log(Transition.step(Increment, { count: 0 }, {}))`,
       ...wholeChecking,
       // 2026-12-20: `absence` reads a write's absence form (`e65b66f06`).
       'absence',
+      // What a write of null stores is decided there, which `writeHoldsOf` asks.
+      'mayHold',
       'absenceShape',
       'absent',
       'checkOf',
@@ -1838,6 +1842,8 @@ console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, 
       ...wholeChecking,
       // 2026-12-20: `absence` reads a write's absence form (`e65b66f06`).
       'absence',
+      // What a write of null stores is decided there, which `writeHoldsOf` asks.
+      'mayHold',
       'absenceShape',
       'absent',
       'checkOf',
@@ -2358,6 +2364,8 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
       ...wholeChecking,
       // `c5d2eeae5` (machine3 H14): `machineMake` `oneWriter` asks `absenceOf` whether a child slot admits absence or omission.
       'absence',
+      // What a write of null stores is decided there, which `writeHoldsOf` asks.
+      'mayHold',
       'absenceShape',
       'absent',
       'checkOf',
@@ -2487,6 +2495,8 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
       ...wholeChecking,
       // 2026-12-20: `absence` reads a write's absence form (`e65b66f06`).
       'absence',
+      // What a write of null stores is decided there, which `writeHoldsOf` asks.
+      'mayHold',
       // 2026-12-20: the key kernel's Effect-free half (`keyRow`, `5929e23a7`).
       'keyRow',
       // 2026-12-21, 1d5ab4d8f: as `loweredChecking`.

@@ -22,6 +22,7 @@ import { wrap } from './ops/core.js'
 import { format as formatPath, optionInner } from './path.js'
 import { wayMayMiss } from './pathSchema.js'
 import { isIntCheck } from './intCheck.js'
+import { mayHold } from './mayHold.js'
 import { astOperandKind, joinKinds, ofValue, type OperandKind } from './passes/shapeKind.js'
 import { wayOfTerm, type TransitionPart } from './transitionHash.js'
 import type { VariantWrite } from './transitionShape.js'
@@ -31,8 +32,8 @@ import { nullPlanOf } from './writeHoldsOf.js'
 
 /** Whether a field may read as null: null, undefined or a key left out. A stored `Option` does not count, which a slot refuses whole. */
 const mayHoldNoValue = (ast: SchemaAST.AST): boolean => {
-  const { forms } = absenceOf(ast)
-  return forms.null || forms.undefined || forms.omitted
+  const { heldForms } = mayHold(ast)
+  return heldForms.null || heldForms.undefined || heldForms.omitted
 }
 const checksOf = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.Check<unknown>> => ast.checks ?? []
 const onlyChecks = (
@@ -84,9 +85,9 @@ const slotOf = (
     }
     ast = at.value
   }
-  const { forms, mayBeAbsent, present } = absenceOf(ast)
+  const { forms, present } = absenceOf(ast)
   if (forms.none) return refuse(describeAst(ast))
-  const nullable = mayBeAbsent || wayMayMiss(root, segments)
+  const nullable = mayHold(ast).noValue || wayMayMiss(root, segments)
   const texts = present.flatMap(member =>
     SchemaAST.isLiteral(member) &&
     typeof member.literal === 'string' &&

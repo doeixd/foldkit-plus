@@ -1,5 +1,6 @@
 import { Option, SchemaAST } from 'effect'
-import { absenceOf } from '../build.js'
+import { absenceOf, mayHold } from '../build.js'
+import { takenForms } from '../mayHold.js'
 import * as Node from '../node.js'
 import { membersDroppingChecks } from '../absenceShape.js'
 import { isFiniteNumber, isInteger, isText } from '../schemaAdmits.js'
@@ -27,6 +28,8 @@ export interface FieldInfo {
   readonly optional: boolean
   /** The ways the field itself, not a parent, holds no value (`absentForms`). */
   readonly absent: Absent
+  /** The ways its Schema surely takes: what a copy into it rests on. */
+  readonly takes: Absent
   readonly interval: Interval.Interval
   readonly literals: Option.Option<ReadonlyArray<string | number | boolean>>
 }
@@ -66,11 +69,11 @@ export interface Absent {
   readonly none: boolean
 }
 
-/** The ways a field of Schema `ast` (a property's type) holds no value itself. */
-export const absentForms = (ast: SchemaAST.AST): Absent => absenceOf(ast).forms
+/** The ways a field of Schema `ast` (a property's type) may hold no value itself: what a claim allows for. */
+export const absentForms = (ast: SchemaAST.AST): Absent => mayHold(ast).heldForms
 
 /**
- * Whether every way `source` holds no value is one `target` takes, and both
+ * Whether every way `source` may hold no value is one `target` surely takes, and both
  * store an `Option` or neither: a copy stores the source's value as it is.
  */
 export const takesAbsence = (target: Absent, source: Absent): boolean =>
@@ -92,20 +95,18 @@ export const collectFields = (
   underOptional = false,
 ): void => {
   const absence = absenceOf(ast)
-  const optional = underOptional || absence.forms.omitted
+  const { noValue, heldForms } = mayHold(ast)
+  const optional = underOptional || heldForms.omitted
   // A direct `Option` reads as its value or null, and a write of null stores a none; keep its
   // real AST so wrapper checks attached to `Schema.Option(S)` stay visible to readers.
   const directOption =
     absence.isOption &&
     !absence.isNestedOption &&
-    !absence.forms.null &&
-    !absence.forms.undefined &&
-    !absence.forms.omitted
+    !heldForms.null &&
+    !heldForms.undefined &&
+    !heldForms.omitted
   const members = membersDroppingChecks(absence.inner)
-  const admitsNullish = members.some(
-    member => SchemaAST.isUnknown(member) || SchemaAST.isAny(member) || SchemaAST.isVoid(member),
-  )
-  const nullable = under || absence.mayBeAbsent || optional || admitsNullish
+  const nullable = under || noValue || optional
   const base: FieldInfo = {
     segments: prefix,
     ast,
@@ -115,7 +116,8 @@ export const collectFields = (
     nulFree: false,
     nullable,
     optional,
-    absent: absence.forms,
+    absent: heldForms,
+    takes: takenForms(ast),
     interval: Interval.top,
     literals: Option.none(),
   }

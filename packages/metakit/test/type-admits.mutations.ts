@@ -7,12 +7,28 @@ const file = '../src/typeAdmits.ts'
 
 export default [
   {
+    name: 'a Void takes only an undefined',
+    edits: [
+      {
+        file,
+        find: "    case 'Void':\n      return true",
+        replace: "    case 'Void':\n      return false",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a union asks a member after the one that settles it',
+    edits: [{ file, find: "mode === 'oneOf' ? 2 : 1", replace: "mode === 'oneOf' ? 2 : 0" }],
+    tests,
+  },
+  {
     name: 'a filter is not run',
     edits: [
       {
         file,
-        find: '  nodeAdmits(ast, value) && (ast.checks === undefined || checksPass(ast.checks, ast, value))',
-        replace: '  nodeAdmits(ast, value)',
+        find: '  nodeAdmits(ast, value, other) && (ast.checks === undefined || checksPass(ast.checks, ast, value))',
+        replace: '  nodeAdmits(ast, value, other)',
       },
     ],
     tests,
@@ -30,7 +46,13 @@ export default [
   },
   {
     name: 'a declaration admits whatever its parse answers',
-    edits: [{ file, find: '  return Exit.isSuccess(result)', replace: '  return true' }],
+    edits: [
+      {
+        file,
+        find: 'return Exit.isSuccess(result)',
+        replace: 'return true',
+      },
+    ],
     tests,
   },
   {
@@ -93,8 +115,8 @@ export default [
     edits: [
       {
         file,
-        find: "      return ast.options?.mode === 'oneOf' ? admitted === 1 : admitted > 0",
-        replace: '      return admitted > 0',
+        find: '      return admitted === 1\n',
+        replace: '      return admitted > 0\n',
       },
     ],
     tests,

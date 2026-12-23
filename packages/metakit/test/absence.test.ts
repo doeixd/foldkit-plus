@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import * as Path from '../src/path.js'
 import { absenceOf, readAbsent } from '../src/absence.js'
 import { optionInner } from '../src/absenceShape.js'
-import type { AbsenceForms, NullWritePolicy } from '../src/absence.js'
+import type { AbsenceForms, AbsenceInfo } from '../src/absence.js'
+import { nullWriteOf, type NullWritePolicy } from '../src/mayHold.js'
 
 const fieldAst = (schema: Schema.Struct<Schema.Struct.Fields>, name: string): SchemaAST.AST => {
   const ast = schema.ast
@@ -31,7 +32,7 @@ const Record = Schema.Struct({
 interface Case {
   readonly name: string
   readonly ast: SchemaAST.AST
-  readonly mayBeAbsent: boolean
+  readonly declaresAbsence: boolean
   readonly forms: AbsenceForms
   readonly nullWrite: NullWritePolicy
   readonly isOption: boolean
@@ -39,11 +40,18 @@ interface Case {
   readonly isNullableOption: boolean
 }
 
+/** The four forms `absenceOf` says a Schema declares, side by side. */
+const declared = ({ declaresNull, declaresUndefined, forms }: AbsenceInfo): AbsenceForms => ({
+  ...forms,
+  null: declaresNull,
+  undefined: declaresUndefined,
+})
+
 const cases: ReadonlyArray<Case> = [
   {
     name: 'required',
     ast: fieldAst(Record, 'required'),
-    mayBeAbsent: false,
+    declaresAbsence: false,
     forms: { null: false, undefined: false, omitted: false, none: false },
     nullWrite: 'refused',
     isOption: false,
@@ -53,7 +61,7 @@ const cases: ReadonlyArray<Case> = [
   {
     name: 'Schema.NullOr',
     ast: fieldAst(Record, 'nullOr'),
-    mayBeAbsent: true,
+    declaresAbsence: true,
     forms: { null: true, undefined: false, omitted: false, none: false },
     nullWrite: 'fits',
     isOption: false,
@@ -63,7 +71,7 @@ const cases: ReadonlyArray<Case> = [
   {
     name: 'Schema.optionalKey',
     ast: fieldAst(Record, 'optionalKey'),
-    mayBeAbsent: true,
+    declaresAbsence: true,
     forms: { null: false, undefined: false, omitted: true, none: false },
     nullWrite: 'fits',
     isOption: false,
@@ -73,7 +81,7 @@ const cases: ReadonlyArray<Case> = [
   {
     name: 'Schema.optional',
     ast: fieldAst(Record, 'optional'),
-    mayBeAbsent: true,
+    declaresAbsence: true,
     forms: { null: false, undefined: true, omitted: true, none: false },
     nullWrite: 'fits',
     isOption: false,
@@ -83,7 +91,7 @@ const cases: ReadonlyArray<Case> = [
   {
     name: 'Schema.Option',
     ast: fieldAst(Record, 'option'),
-    mayBeAbsent: true,
+    declaresAbsence: true,
     forms: { null: false, undefined: false, omitted: false, none: true },
     nullWrite: 'fits',
     isOption: true,
@@ -93,7 +101,7 @@ const cases: ReadonlyArray<Case> = [
   {
     name: 'Schema.OptionFromNullOr',
     ast: fieldAst(Record, 'optionFromNullOr'),
-    mayBeAbsent: true,
+    declaresAbsence: true,
     forms: { null: false, undefined: false, omitted: false, none: true },
     nullWrite: 'fits',
     isOption: true,
@@ -103,7 +111,7 @@ const cases: ReadonlyArray<Case> = [
   {
     name: 'Schema.optional(Schema.NullOr(...))',
     ast: fieldAst(Record, 'optionalNullOr'),
-    mayBeAbsent: true,
+    declaresAbsence: true,
     forms: { null: true, undefined: true, omitted: true, none: false },
     nullWrite: 'fits',
     isOption: false,
@@ -113,7 +121,7 @@ const cases: ReadonlyArray<Case> = [
   {
     name: 'Schema.optional(Schema.Option(...))',
     ast: fieldAst(Record, 'optionalOption'),
-    mayBeAbsent: true,
+    declaresAbsence: true,
     forms: { null: false, undefined: true, omitted: true, none: true },
     nullWrite: 'fits',
     isOption: true,
@@ -123,7 +131,7 @@ const cases: ReadonlyArray<Case> = [
   {
     name: 'Schema.optionalKey(Schema.Option(...))',
     ast: fieldAst(Record, 'optionalKeyOption'),
-    mayBeAbsent: true,
+    declaresAbsence: true,
     forms: { null: false, undefined: false, omitted: true, none: true },
     nullWrite: 'fits',
     isOption: true,
@@ -133,7 +141,7 @@ const cases: ReadonlyArray<Case> = [
   {
     name: 'Schema.Option(Schema.Option(...))',
     ast: fieldAst(Record, 'nestedOption'),
-    mayBeAbsent: true,
+    declaresAbsence: true,
     forms: { null: false, undefined: false, omitted: false, none: true },
     nullWrite: 'fits',
     isOption: true,
@@ -143,7 +151,7 @@ const cases: ReadonlyArray<Case> = [
   {
     name: 'Schema.Option(Schema.NullOr(...))',
     ast: fieldAst(Record, 'nullableOption'),
-    mayBeAbsent: true,
+    declaresAbsence: true,
     forms: { null: false, undefined: false, omitted: false, none: true },
     nullWrite: 'fits',
     isOption: true,
@@ -153,7 +161,7 @@ const cases: ReadonlyArray<Case> = [
   {
     name: 'Schema.Option(Schema.UndefinedOr(...))',
     ast: fieldAst(Record, 'undefinedOption'),
-    mayBeAbsent: true,
+    declaresAbsence: true,
     forms: { null: false, undefined: false, omitted: false, none: true },
     nullWrite: 'fits',
     isOption: true,
@@ -165,9 +173,9 @@ const cases: ReadonlyArray<Case> = [
 describe('absenceOf', () => {
   it.each(cases)('classifies $name', tc => {
     const info = absenceOf(tc.ast)
-    expect(info.mayBeAbsent).toBe(tc.mayBeAbsent)
-    expect(info.forms).toEqual(tc.forms)
-    expect(info.nullWrite).toBe(tc.nullWrite)
+    expect(info.declaresAbsence).toBe(tc.declaresAbsence)
+    expect(declared(info)).toEqual(tc.forms)
+    expect(nullWriteOf(tc.ast)).toBe(tc.nullWrite)
     expect(info.isOption).toBe(tc.isOption)
     expect(info.isNestedOption).toBe(tc.isNestedOption)
     expect(info.isNullableOption).toBe(tc.isNullableOption)
@@ -175,9 +183,10 @@ describe('absenceOf', () => {
   })
 
   it('strips null from a multi-member union in inner', () => {
-    const info = absenceOf(Schema.NullOr(Schema.Literals(['a', 'b'])).ast)
-    expect(info.mayBeAbsent).toBe(true)
-    expect(info.nullWrite).toBe('fits')
+    const { ast } = Schema.NullOr(Schema.Literals(['a', 'b']))
+    const info = absenceOf(ast)
+    expect(info.declaresAbsence).toBe(true)
+    expect(nullWriteOf(ast)).toBe('fits')
     expect(SchemaAST.isUnion(info.inner)).toBe(true)
     if (SchemaAST.isUnion(info.inner)) {
       expect(info.inner.types.every(SchemaAST.isLiteral)).toBe(true)
@@ -187,24 +196,24 @@ describe('absenceOf', () => {
 
   it('keeps inner as Null for a pure Schema.Null', () => {
     const info = absenceOf(Schema.Null.ast)
-    expect(info.mayBeAbsent).toBe(true)
-    expect(info.forms).toEqual({ null: true, undefined: false, omitted: false, none: false })
-    expect(info.nullWrite).toBe('fits')
+    expect(info.declaresAbsence).toBe(true)
+    expect(declared(info)).toEqual({ null: true, undefined: false, omitted: false, none: false })
+    expect(nullWriteOf(Schema.Null.ast)).toBe('fits')
     expect(SchemaAST.isNull(info.inner)).toBe(true)
   })
 
   it('unwraps Schema.suspend around Option and inside Option', () => {
     const suspendedOption = Schema.suspend(() => Schema.Option(Schema.Int))
     const optInfo = absenceOf(suspendedOption.ast)
-    expect(optInfo.mayBeAbsent).toBe(true)
+    expect(optInfo.declaresAbsence).toBe(true)
     expect(optInfo.isOption).toBe(true)
-    expect(optInfo.forms).toEqual({ null: false, undefined: false, omitted: false, none: true })
-    expect(optInfo.nullWrite).toBe('fits')
+    expect(declared(optInfo)).toEqual({ null: false, undefined: false, omitted: false, none: true })
+    expect(nullWriteOf(suspendedOption.ast)).toBe('fits')
     expect(SchemaAST.isNumber(optInfo.inner)).toBe(true)
 
     const optionOfSuspendedNullOr = Schema.Option(Schema.suspend(() => Schema.NullOr(Schema.Int)))
     const nullInfo = absenceOf(optionOfSuspendedNullOr.ast)
-    expect(nullInfo.mayBeAbsent).toBe(true)
+    expect(nullInfo.declaresAbsence).toBe(true)
     expect(nullInfo.isOption).toBe(true)
     expect(nullInfo.isNullableOption).toBe(true)
     expect(SchemaAST.isNumber(nullInfo.inner)).toBe(true)
@@ -213,11 +222,11 @@ describe('absenceOf', () => {
   it('detects Union members containing Option', () => {
     const unionSchema = Schema.Union([Schema.Option(Schema.Int), Schema.String])
     const info = absenceOf(unionSchema.ast)
-    expect(info.mayBeAbsent).toBe(true)
+    expect(info.declaresAbsence).toBe(true)
     expect(info.forms.none).toBe(true)
     expect(info.isOption).toBe(false)
     // A null stores the union's none (row 288), as the step stores it.
-    expect(info.nullWrite).toBe('fits')
+    expect(nullWriteOf(unionSchema.ast)).toBe('fits')
   })
 })
 

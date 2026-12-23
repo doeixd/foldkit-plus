@@ -187,7 +187,7 @@ const comparatorOf = (ast: SchemaAST.AST, seen: ReadonlySet<SchemaAST.AST>): Com
     return comparatorOf(ast.thunk(), next)
   }
   // An optional field or element is absent here too: `absenceOf` reads its `omitted` form.
-  if (absenceOf(ast).mayBeAbsent) {
+  if (absenceOf(ast).declaresAbsence) {
     throw new Error(
       '[metakit] Ord.order: schema admits an absent value (null, undefined, Option, or an omitted key), which has no total order.',
     )

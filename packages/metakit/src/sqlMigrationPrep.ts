@@ -3,7 +3,7 @@
  * substitution helpers for `sqlMigration.ts`.
  */
 import { Option, Result, Schema, SchemaAST } from 'effect'
-import { absenceOf } from './build.js'
+import { mayHold } from './build.js'
 import * as Node from './node.js'
 import { recordFields } from './ops/rec.js'
 import type { LowerUnsupportedError } from './passes/error.js'
@@ -63,17 +63,13 @@ export const collectStructColumns = (
       )
     }
     const at = [...prefix, prop.name]
-    const abs = absenceOf(prop.type)
+    const nullable = mayHold(prop.type).noValue
     const propType = unwrapType(prop.type)
-    if (
-      !abs.mayBeAbsent &&
-      SchemaAST.isObjects(propType) &&
-      propType.indexSignatures.length === 0
-    ) {
+    if (!nullable && SchemaAST.isObjects(propType) && propType.indexSignatures.length === 0) {
       const nested = collectStructColumns(propType, at, out, context)
       if (Result.isFailure(nested)) return nested
     } else {
-      out.push({ target: at, ast: prop.type, nullable: abs.mayBeAbsent })
+      out.push({ target: at, ast: prop.type, nullable })
     }
   }
   return Result.succeed(undefined)
@@ -226,17 +222,13 @@ export const fromNonNullChecks = (
   for (const prop of ast.propertySignatures) {
     if (typeof prop.name !== 'string') continue
     if (isRedactedBranch(prop.type)) continue
-    const abs = absenceOf(prop.type)
+    const nullable = mayHold(prop.type).noValue
     const propType = unwrapType(prop.type)
-    if (
-      !abs.mayBeAbsent &&
-      SchemaAST.isObjects(propType) &&
-      propType.indexSignatures.length === 0
-    ) {
+    if (!nullable && SchemaAST.isObjects(propType) && propType.indexSignatures.length === 0) {
       const nested = collectStructColumns(propType, [prop.name], cols, context)
       if (Result.isFailure(nested)) return Result.fail(nested.failure)
     } else {
-      cols.push({ target: [prop.name], ast: prop.type, nullable: abs.mayBeAbsent })
+      cols.push({ target: [prop.name], ast: prop.type, nullable })
     }
   }
   return Result.succeed(

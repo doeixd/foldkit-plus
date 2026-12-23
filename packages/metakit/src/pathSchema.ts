@@ -13,7 +13,7 @@ import {
   optionShape,
   type Passed,
 } from './absenceShape.js'
-import { formsOf } from './absenceShape.js'
+import { declaredFormsOf } from './absenceShape.js'
 import { append } from './platform.js'
 import type { HeldRead } from './nodeTree.js'
 import { placedForms } from './readFormsJoin.js'
@@ -88,7 +88,7 @@ const admitsOption = (ast: SchemaAST.AST): boolean => {
         own =
           typeof prop.name === 'string' &&
           !isOptionKey(prop.name) &&
-          !formsOf(prop.type).forms.omitted
+          !declaredFormsOf(prop.type).forms.omitted
       }
       if (!own) return true
     } else if (!(
@@ -114,7 +114,7 @@ const admitsOption = (ast: SchemaAST.AST): boolean => {
  * otherwise.
  */
 export const formOf = (ast: SchemaAST.AST): HeldRead =>
-  formsOf(ast).forms.none ? 'option' : admitsOption(ast) ? 'value' : 'exact'
+  declaredFormsOf(ast).forms.none ? 'option' : admitsOption(ast) ? 'value' : 'exact'
 
 /**
  * The read forms of a path node over `segments` whose end is `ast`, as
@@ -319,13 +319,14 @@ const propertyAsts = (ast: SchemaAST.AST): ReadonlyMap<string, SchemaAST.AST> =>
  * Whether a read of `segments` in a value of `ast` may find nothing on the
  * way, and so give null whatever the end's own Schema says: a place above the
  * end may hold no value, or may lack the field (a variant that does not
- * declare it, a list too short). What the end itself holds is `absenceOf`'s
+ * declare it, a list too short). A place that takes a null it does not declare
+ * declares no field under it either. What the end itself holds is `mayHold`'s
  * to say. A builder of a path and a reader of one from an artifact ask here.
  */
 export const wayMayMiss = (ast: SchemaAST.AST, segments: ReadonlyArray<string>): boolean => {
   let at = ast
   for (let position = 0; position < segments.length; position++) {
-    const { forms } = formsOf(at)
+    const { forms } = declaredFormsOf(at)
     const child: SchemaAST.AST | undefined = apply(mapGet, propertyAsts(at), [segments[position]!])
     if (forms.null || forms.undefined || forms.omitted || forms.none || child === undefined)
       return true

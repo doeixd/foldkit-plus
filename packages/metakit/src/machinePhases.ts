@@ -58,7 +58,7 @@ const phasesOf = (
   readonly discriminant: Option.Option<string>
   readonly phases: ReadonlyArray<readonly [name: string, variant: Option.Option<SchemaAST.Objects>]>
 } => {
-  if (Option.exists(ast, node => absenceOf(node).mayBeAbsent)) {
+  if (Option.exists(ast, node => absenceOf(node).declaresAbsence)) {
     throw new Error(
       `[metakit] Machine.phases: "${where}" may be absent (nullable or optional), so it cannot name a machine's phase`,
     )

@@ -57,7 +57,7 @@ export default [
     edits: [
       {
         file: '../src/keyAdmission.ts',
-        find: '  if (absenceOf(ast).mayBeAbsent || SchemaAST.isVoid(ast)) {',
+        find: '  if (absenceOf(ast).declaresAbsence || SchemaAST.isVoid(ast)) {',
         replace: '  if (SchemaAST.isVoid(ast)) {',
       },
     ],

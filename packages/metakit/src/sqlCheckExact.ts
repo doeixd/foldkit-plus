@@ -4,7 +4,7 @@
  * `kindRule`, and `literalRules`.
  */
 import { Data, Match, Option, Result, Schema, SchemaAST } from 'effect'
-import { absenceOf, checkKindOfId, type CheckKind } from './build.js'
+import { absenceOf, checkKindOfId, mayHold, type CheckKind } from './build.js'
 import { structsOf } from './abstract/readers.js'
 import type * as Expr from './expr.js'
 import * as Node from './node.js'
@@ -473,9 +473,8 @@ export const literalRules = (
   const omit = (at: ReadonlyArray<string>, describe: string) =>
     omitted.push({ at, id: Option.none(), describe })
   const walk = (ast: SchemaAST.AST, at: ReadonlyArray<string>, nullable: boolean): void => {
-    const info = absenceOf(ast)
-    const members = info.present
-    const mayBeNull = nullable || info.mayBeAbsent
+    const members = absenceOf(ast).present
+    const mayBeNull = nullable || mayHold(ast).noValue
     const [only] = members
     if (members.length === 1 && only !== undefined && SchemaAST.isObjects(only)) {
       for (const prop of only.propertySignatures) {

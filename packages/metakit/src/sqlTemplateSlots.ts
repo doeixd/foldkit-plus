@@ -183,8 +183,8 @@ const scalarKindOfAst = (
   ast: SchemaAST.AST,
   label: string,
 ): Result.Result<SqlScalarSlotKind, string> => {
-  const { mayBeAbsent, present: members } = absenceOf(ast)
-  if (mayBeAbsent) {
+  const { declaresAbsence, present: members } = absenceOf(ast)
+  if (declaresAbsence) {
     return Result.fail(
       `${label}: nullable, optional, or Option slot cannot be parameterized in SQL`,
     )
@@ -209,8 +209,8 @@ export const slotKindOfAst = (
   ast: SchemaAST.AST,
   label: string,
 ): Result.Result<SqlSlotKind, LowerUnsupportedError> => {
-  const { mayBeAbsent, present: members } = absenceOf(ast)
-  if (mayBeAbsent) {
+  const { declaresAbsence, present: members } = absenceOf(ast)
+  if (declaresAbsence) {
     return unsupported(
       `${label}: nullable, optional, or Option slot cannot be parameterized in SQL`,
     )
@@ -256,8 +256,8 @@ export const resolveInputAst = (
 ): Result.Result<SchemaAST.AST, LowerUnsupportedError> => {
   let current: SchemaAST.AST = root
   for (const segment of path) {
-    const { mayBeAbsent, present: members } = absenceOf(current)
-    if (mayBeAbsent || members.length === 0) {
+    const { declaresAbsence, present: members } = absenceOf(current)
+    if (declaresAbsence || members.length === 0) {
       return unsupported(`${label}: parent path may be absent and cannot be parameterized in SQL`)
     }
     const next = new Set<SchemaAST.AST>()

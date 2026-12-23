@@ -34,8 +34,8 @@ export default [
   edit(
     'H4: collectFields ignores Unknown/Any/Void when computing nullable',
     '../src/abstract/fields.ts',
-    'const nullable = under || absence.mayBeAbsent || optional || admitsNullish',
-    'const nullable = under || absence.mayBeAbsent || optional',
+    'const nullable = under || noValue || optional',
+    'const nullable = under || absence.declaresAbsence || optional',
   ),
   edit(
     'M1: rulesUnder drops only projected-read unread checks instead of all non-Kind unread checks',

@@ -322,6 +322,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the keys a hold plan declares are a sealed list and what a fold carries is frozen; `evalNode` and partial evaluation ask neither for another answer',
       },
+      { version: '19', hash: '59ae468a219bc9182dddc172387c30ba7e92888ed9a0a3393f062053029d4979' },
     ],
   },
   {
@@ -1100,6 +1101,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a Schema whose suspend names a domain of its own has another hash, and so another key; every other key is as it was, and no release has kept a proof under +prove@13',
       },
+      {
+        version: '+prove@15 1',
+        hash: '84a865495381de927353a328e86acdc8c7dbe28d7ba45b28bb47992c1318413c',
+      },
     ],
   },
   {
@@ -1197,6 +1202,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a transition is recorded where it is built and asked for where it is read; an arm loaded beside its own Schemas has the key of the arm it was written from, and one that keeps checks beyond them has no key, as before, so no kept answer is of either',
       },
+      {
+        version: '+pairs@7',
+        hash: 'f8da962c2149770f62aff50c07c03a93973e8575f4f02ca9b7fca8a388b734ce',
+        unchanged:
+          "a null, or an undefined, the Schema of a value takes itself without declaring it is one a state may hold there: a step stores it, and the checker, the prover, a migration's SQL and an artifact's reader allow for it, so a True that rested on such a place holding a value, and a module that deletes the key, are not served",
+      },
     ],
   },
   {
@@ -1240,6 +1251,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '+loadable@5',
         hash: 'de7c7c0cae803c60df7e91edb010701a6f824d523c2e964674ecdbad35df8ca3',
+      },
+      {
+        version: '+loadable@6',
+        hash: '3b010aef61182701406ba0f9d0191b1555af8c2d9d2a93c1ca4b98d2c3394c30',
       },
     ],
   },
@@ -1629,6 +1644,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '8159d335eda7a1616d82b0a8fcc55eb9122c80bdf36170a4c679fc5cac433894',
         unchanged:
           'a transition is recorded where it is built and asked for where it is read; every module prints as it did',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@8 metakit/lowered-structured@2 4',
+        hash: '3d3e4b7589edb025df4992d0890c33ab476b13e32d41d4d434a414dd4096d84b',
+        unchanged:
+          "a null, or an undefined, the Schema of a value takes itself without declaring it is one a state may hold there: a step stores it, and the checker, the prover, a migration's SQL and an artifact's reader allow for it, so a True that rested on such a place holding a value, and a module that deletes the key, are not served",
       },
     ],
   },
@@ -2185,6 +2206,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the renderer and the readiness walk ask one function whether two paths name one column: the same refusal in the same words',
       },
+      {
+        version: '2,2 2 6',
+        hash: '95939786f2c53521238c0e445a8d72d5afcff870cac8d5611c469f8d4e69e9d5',
+        unchanged:
+          "a null, or an undefined, the Schema of a value takes itself without declaring it is one a state may hold there: a step stores it, and the checker, the prover, a migration's SQL and an artifact's reader allow for it, so a True that rested on such a place holding a value, and a module that deletes the key, are not served",
+      },
     ],
   },
   {
@@ -2467,6 +2494,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '1,1,1 1 2,1 1',
         hash: 'ba679a7324e5be6e4ba5d2248d87c30e62f50703428a83b0fe1f7d386c8af8fa',
+      },
+      {
+        version: '1,1,1 1 2,1 1',
+        hash: 'a2614bfca4005e89dfdf5ed7e9dba4d6b78567df235b22032aa1d6baa9530a9a',
+        unchanged:
+          "a null, or an undefined, the Schema of a value takes itself without declaring it is one a state may hold there: a step stores it, and the checker, the prover, a migration's SQL and an artifact's reader allow for it, so a True that rested on such a place holding a value, and a module that deletes the key, are not served",
       },
     ],
   },
@@ -2909,6 +2942,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'c0b1fedb8e2746d8c716e0dfc995e79b4ba19b00996618bcf0b64d53877e71bc',
         unchanged:
           'its one operation takes `SmallInt`, whose checks are compared as before; each pair of writes answers as it did',
+      },
+      {
+        version: '2',
+        hash: '52edaff95080070fdb747966ddce37830b3f26d115581e0e08558cba78a98c0a',
+        unchanged:
+          "a null, or an undefined, the Schema of a value takes itself without declaring it is one a state may hold there: a step stores it, and the checker, the prover, a migration's SQL and an artifact's reader allow for it, so a True that rested on such a place holding a value, and a module that deletes the key, are not served",
       },
     ],
   },

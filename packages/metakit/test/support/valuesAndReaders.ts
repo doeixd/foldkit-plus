@@ -253,6 +253,7 @@ export const roles = {
   'interpreterLoad.ts': 'reader',
   'loadedStages.ts': 'reader',
   'malformed.ts': 'value',
+  'mayHold.ts': 'value',
   'listedChecks.ts': 'reader',
   'interpreterPrepare.ts': 'reader',
   'interpreterRun.ts': 'reader',

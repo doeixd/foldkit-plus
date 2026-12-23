@@ -109,8 +109,8 @@ export default [
     edits: [
       {
         file: '../src/mutantEquivalence.ts',
-        find: 'if (info === undefined || info.absent.undefined || absenceOf(info.ast).forms.undefined) {',
-        replace: 'if (info === undefined) {',
+        find: '            info.absent.undefined ||\n            absenceOf(info.ast).declaresUndefined\n',
+        replace: '            false\n',
       },
     ],
     tests: ['packages/metakit/test/mutants.test.ts'],

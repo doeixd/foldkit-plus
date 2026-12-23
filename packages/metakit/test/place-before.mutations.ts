@@ -9,6 +9,19 @@ const mutation = (name: string, file: string, find: string, replace: string, by 
 
 export default [
   mutation(
+    'a null the Schema of the value takes is no form it is stored in',
+    'mayHold.ts',
+    'null: holds(takes(ast, null), forms.null),',
+    'null: forms.null,',
+  ),
+  mutation(
+    'an undefined the Schema of the value takes is no form it is stored in',
+    'mayHold.ts',
+    'undefined: holds(takes(ast, undefined), forms.undefined),',
+    'undefined: forms.undefined,',
+    ['packages/metakit/test/written-null-forms.test.ts'],
+  ),
+  mutation(
     'a none stored over a Some that holds null is the Some it was',
     'writeHolds.ts',
     'if (Option.isNone(value)) return held !== undefined && Option.isNone(held) ? held : value',

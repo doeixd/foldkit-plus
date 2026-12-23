@@ -375,7 +375,7 @@ export const stripKey = (input: unknown, key: string): unknown => {
 const hasLossyOption = (ast: SchemaAST.AST): boolean => {
   const unwrapped = SchemaAST.isSuspend(ast) ? ast.thunk() : ast
   const inner = Path.optionInner(unwrapped)
-  if (Option.isSome(inner)) return absenceOf(inner.value).mayBeAbsent
+  if (Option.isSome(inner)) return absenceOf(inner.value).declaresAbsence
   if (SchemaAST.isUnion(unwrapped)) {
     return unwrapped.types.some(
       member => Option.isSome(Path.optionInner(member)) || hasLossyOption(member),
@@ -404,7 +404,7 @@ export const childInputNodeOf = (
   for (const property of ast.propertySignatures) {
     if (typeof property.name !== 'string') return fallback()
     const abs = absenceOf(property.type)
-    if (abs.forms.omitted || abs.forms.undefined || hasLossyOption(property.type)) {
+    if (abs.forms.omitted || abs.declaresUndefined || hasLossyOption(property.type)) {
       return fallback()
     }
     spec.push([property.name, Option.isSome(Path.optionInner(property.type))])

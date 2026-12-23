@@ -9,6 +9,10 @@ const tests = ['packages/metakit/test/absence-boundary.test.ts']
 const find = '.map(file => [file, asked(file, read(file, srcDir))] as const)'
 const reading = (appended: string, target: string) =>
   `.map(file => [file, asked(file, read(file, srcDir) + (file === '${target}' ? ${JSON.stringify(appended)} : ''))] as const)`
+const declaredFind = 'read(file, srcDir).match(declaredAnswer)'
+/** `sqlPresence.ts`, which decides over rows, read with `appended`. */
+const planted = (appended: string) =>
+  `(read(file, srcDir) + (file === 'sqlPresence.ts' ? ${JSON.stringify(appended)} : '')).match(declaredAnswer)`
 /** `target` read with each `[now, before]` text put back as it stood before a repair. */
 const restoring = (target: string, pairs: ReadonlyArray<readonly [string, string]>) =>
   `.map(file => [file, asked(file, file === '${target}' ? read(file, srcDir)${pairs.map(([now, before]) => `.replace(${JSON.stringify(now)}, ${JSON.stringify(before)})`).join('')} : read(file, srcDir))] as const)`
@@ -36,8 +40,8 @@ const raised = [
     name: 'absence boundary: fnGuardPlan asks null and undefined of its unions itself again (dcbfa51f1)',
     target: 'fnGuardPlan.ts',
     pairs: [
-      ['absenceOf(ast).forms.null ||', 'SchemaAST.isNull(ast) ||'],
-      ['absenceOf(ast).forms.undefined', 'membersAll.some(SchemaAST.isUndefined)'],
+      ['absenceOf(ast).declaresNull ||', 'SchemaAST.isNull(ast) ||'],
+      ['absenceOf(ast).declaresUndefined', 'membersAll.some(SchemaAST.isUndefined)'],
     ],
   },
 ] as const
@@ -173,6 +177,28 @@ export default [
           "\nexport const some = (v: { readonly _tag: string }) => v._tag === 'Some'\n",
           'journalRedactNormalize.ts',
         ),
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'absence boundary: a reader outside the list asks what a Schema declares',
+    edits: [
+      {
+        file: './absence-boundary.test.ts',
+        find: declaredFind,
+        replace: planted('\nconst asked = absenceOf(ast)\nconst no = asked.declaresNull\n'),
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'absence boundary: a reader outside the list takes the declared answer apart',
+    edits: [
+      {
+        file: './absence-boundary.test.ts',
+        find: declaredFind,
+        replace: planted('\nconst { declaresAbsence: no } = absenceOf(ast)\n'),
       },
     ],
     tests,

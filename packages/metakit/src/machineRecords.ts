@@ -51,7 +51,7 @@ const divZeroIsNull = (id: string, args: ReadonlyArray<Node.Node>): boolean => {
 /** The Schema a path reads as: an `Option` or optional field as its value or null, a keyed list as its rows. */
 const pathSchema = (ast: SchemaAST): Schema.Top => {
   const reader = readerAst(ast)
-  const absent = absenceOf(ast).mayBeAbsent
+  const absent = absenceOf(ast).declaresAbsence
   return Option.match(optionInner(reader), {
     onNone: () => orNull(Schema.make(reader), absent),
     onSome: inner => Schema.NullOr(Schema.make(readerAst(inner))),

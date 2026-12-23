@@ -37,7 +37,8 @@
  * asks `checkReaderOptions` once, where they are given, and hands on its answer.
  * `Facts` exposes what a reader can establish about a term, Schema or value.
  */
-export { absenceOf, type AbsenceForms, type AbsenceInfo, type NullWritePolicy } from './absence.js'
+export { absenceOf, type AbsenceForms, type AbsenceInfo } from './absence.js'
+export { mayHold, nullWriteOf, takenForms, type MayHold, type NullWritePolicy } from './mayHold.js'
 export { HeldForm, heldFormOf, readHeldValue } from './heldForms.js'
 export {
   checkKindOfId,

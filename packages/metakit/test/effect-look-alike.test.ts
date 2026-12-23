@@ -191,8 +191,8 @@ describe.each(Object.entries(leaves))('under %s', (leafName, leafOf) => {
     const present = Expr.in({ row: Row }, ({ row }) => Opt.isSome(row.a))
     const verdict = await run(Prove.invariant(Schema.Struct({ row: Row }), present))
     const value = JSON.parse(JSON.stringify({ [`${REAL}${kind}`]: 'x', ...rest }))
-    // The prover says nothing of a place whose Schema says nothing.
-    expect(verdict._tag).toBe(leafName === 'Unknown' ? 'Unknown' : 'True')
+    // `Schema.Unknown` admits a null there, which is not present.
+    expect(verdict._tag).toBe(leafName === 'Unknown' ? 'False' : 'True')
     expect(Expr.evaluate(present, { row: { a: value } })).toBe(true)
   })
 })

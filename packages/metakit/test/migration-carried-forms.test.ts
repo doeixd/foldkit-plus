@@ -44,12 +44,32 @@ interface Case {
   readonly to: Field
   readonly held: Form
 }
-const cases: ReadonlyArray<Case> = fields.flatMap(from =>
-  fields.flatMap(to => from.admits.map(held => ({ from, to, held }))),
+/** A field that declares all four forms, and which `Compile` takes. */
+const declaresEvery = fields.find(
+  ({ admits, label, takesItself }) =>
+    !takesItself && admits.length === order.length && !label.includes('Union('),
 )
-/** The cases of fields that hold no union of an `Option` and another member, which `Compile` declines. */
+/**
+ * Which fields are crossed. Those that declare their absences: each with each.
+ * One whose own Schema takes an absence (`Unknown`, `Json`): with itself, and,
+ * once as the source and once as the target, with the field that declares all
+ * four forms. So every way to carry a place meets every such field at both
+ * ends, and as the target with each form held. All pairs would be nine times
+ * as many.
+ */
+const isCrossed = (from: Field, to: Field) =>
+  (!from.takesItself && !to.takesItself) ||
+  from === to ||
+  from === declaresEvery ||
+  to === declaresEvery
+const cases: ReadonlyArray<Case> = fields.flatMap(from =>
+  fields
+    .filter(to => isCrossed(from, to))
+    .flatMap(to => from.admits.map(held => ({ from, to, held }))),
+)
+/** The cases `Compile` takes: no union of an `Option` and another member, and no check without a plain form. */
 const plain = cases.filter(({ from, to }) =>
-  [from, to].every(({ label }) => !label.includes('Union(')),
+  [from, to].every(({ label, unprinted }) => !unprinted && !label.includes('Union(')),
 )
 
 const wrong = (
@@ -74,17 +94,17 @@ const given = <A, E extends { readonly message: string }>(
 
 /**
  * What `Migration.run` gave of the row, where the function `Compile` made of
- * it gives the same form. `Compile` declines a union that holds an `Option`
- * beside another member, by name.
+ * it gives the same form. `Compile` declines, by name, a target that holds a
+ * union of an `Option` and another member, and a check without a plain form.
  */
 const agreed = <A, B, E extends { readonly message: string }>(
-  to: Field,
+  { from, to }: { readonly from: Field; readonly to: Field },
   ran: Result.Result<A, E>,
   compile: () => Compile.MigrationStepOutcome<B>,
   rowOf: (after: A | Compile.Held<B>) => unknown,
 ): unknown => {
   const row = given(ran, rowOf)
-  if (to.label.includes('Union(')) {
+  if (from.unprinted || to.unprinted || to.label.includes('Union(')) {
     expect(compile).toThrow(LowerUnsupportedError)
     return row
   }
@@ -116,14 +136,14 @@ const recordTo = (from: Field, to: Field) => {
   })
 }
 
-/** A carry refuses a target field whose key may be left out and which admits a null, and says to use `Rec.make`. */
-const carries = (to: Field) => !(to.admits.includes('left out') && to.admits.includes('null'))
+/** A carry refuses a target field whose key may be left out and which declares a null, and says to use `Rec.make`. */
+const carries = (to: Field) => !(to.admits.includes('left out') && to.label.includes('NullOr('))
 
 /** Each way a term carries the row's field, from a source row to the target's. */
 const ways: Readonly<Record<string, (each: Case) => unknown>> = {
   'Rec.make': ({ from, to, held }) =>
     agreed(
-      to,
+      { from, to },
       Migration.run(rowTo(from, to), rowIn[held]),
       () => Compile.migration(rowTo(from, to))(rowIn[held]),
       row => row,
@@ -137,7 +157,7 @@ const ways: Readonly<Record<string, (each: Case) => unknown>> = {
       transform: ({ from: row }) => Migration.carry(row, To, {}),
     })
     return agreed(
-      to,
+      { from, to },
       Migration.run(migration, rowIn[held]),
       () => Compile.migration(migration)(rowIn[held]),
       row => row,
@@ -145,7 +165,7 @@ const ways: Readonly<Record<string, (each: Case) => unknown>> = {
   },
   'a record in a record': ({ from, to, held }) =>
     agreed(
-      to,
+      { from, to },
       Migration.run(recordTo(from, to), { on: true, r: rowIn[held] }),
       () => Compile.migration(recordTo(from, to))({ on: true, r: rowIn[held] }),
       state => state.r,
@@ -161,7 +181,7 @@ const ways: Readonly<Record<string, (each: Case) => unknown>> = {
     })
     const state = { r: Option.some(rowIn[held]) }
     return agreed(
-      to,
+      { from, to },
       Migration.run(migration, state),
       () => Compile.migration(migration)(state),
       ({ r }) => (Option.isOption(r) ? Option.getOrNull(r) : 'a plain Option'),
@@ -186,7 +206,7 @@ const ways: Readonly<Record<string, (each: Case) => unknown>> = {
         }),
     })
     return agreed(
-      to,
+      { from, to },
       Migration.run(migration, { on: true, r: rowIn[held] }),
       () => Compile.migration(migration)({ on: true, r: rowIn[held] }),
       state => state.r,
@@ -208,7 +228,7 @@ const ways: Readonly<Record<string, (each: Case) => unknown>> = {
     })
     const state = { on: true, r: rowIn[held] }
     return agreed(
-      to,
+      { from, to },
       Migration.run(migration, state),
       () => Compile.migration(migration)(state),
       ({ pair }) => pair[1],
@@ -226,7 +246,7 @@ const ways: Readonly<Record<string, (each: Case) => unknown>> = {
         }),
     })
     return agreed(
-      to,
+      { from, to },
       Migration.run(migration, rowIn[held]),
       () => Compile.migration(migration)(rowIn[held]),
       ({ rows }) => rows.toArray()[0],
@@ -241,7 +261,7 @@ const ways: Readonly<Record<string, (each: Case) => unknown>> = {
       transform: ({ supplied }) => Rec.make(To, { id: supplied.row.id, a: supplied.row.a }),
     })
     return agreed(
-      to,
+      { from, to },
       Migration.run(migration, {}, { row: rowIn[held] }),
       () => Compile.migration(migration)({}, { row: rowIn[held] }),
       row => row,
@@ -269,7 +289,7 @@ const wholes: Readonly<Record<string, (field: Field, held: Form) => unknown>> = 
     const Row = rowSchema(field)
     const same = Migration.make({ from: Row, to: Row, transform: ({ from }) => from })
     return agreed(
-      field,
+      { from: field, to: field },
       Migration.run(same, rowIn[held]),
       () => Compile.migration(same)(rowIn[held]),
       row => row,
@@ -283,7 +303,7 @@ const wholes: Readonly<Record<string, (field: Field, held: Form) => unknown>> = 
       transform: ({ from }) => Rec.make(S, { on: from.on, r: from.r }),
     })
     return agreed(
-      field,
+      { from: field, to: field },
       Migration.run(same, { on: true, r: rowIn[held] }),
       () => Compile.migration(same)({ on: true, r: rowIn[held] }),
       state => state.r,
@@ -297,7 +317,7 @@ const wholes: Readonly<Record<string, (field: Field, held: Form) => unknown>> = 
       transform: ({ from }) => Rec.make(S, { rows: from.rows }),
     })
     return agreed(
-      field,
+      { from: field, to: field },
       Migration.run(same, { rows: [rowIn[held]] }),
       () => Compile.migration(same)({ rows: [rowIn[held]] }),
       state => state.rows[0],
@@ -312,7 +332,7 @@ const wholes: Readonly<Record<string, (field: Field, held: Form) => unknown>> = 
       transform: ({ from }) => Rec.make(S, { rows: from.rows }),
     })
     return agreed(
-      field,
+      { from: field, to: field },
       Migration.run(same, { rows: Keyed.make(Rows, [rowIn[held]]) }),
       () => Compile.migration(same)({ rows: Keyed.make(Rows, [rowIn[held]]) }),
       state => state.rows.toArray()[0],
@@ -393,9 +413,21 @@ const onPage = async (
 }
 
 describe('a migration keeps the form of absence its source held (#932)', () => {
-  it.each(Object.entries(ways))('%s', (_way, answer) => {
-    expect(cases.length).toBeGreaterThan(500)
-    expect(wrong(cases, answer)).toEqual([])
+  it.each(Object.entries(ways))(
+    '%s',
+    (_way, answer) => {
+      expect(cases.length).toBeGreaterThan(500)
+      expect(wrong(cases, answer)).toEqual([])
+    },
+    60_000,
+  )
+  it('crosses each field that takes an absence itself with the one that declares every form', () => {
+    const taking = fields.filter(({ takesItself }) => takesItself)
+    const met = (from: Field | undefined, to: Field | undefined) =>
+      cases.filter(each => each.from === from && each.to === to).length
+    expect(taking.length).toBeGreaterThan(40)
+    expect(taking.filter(field => met(declaresEvery, field) !== order.length)).toEqual([])
+    expect(taking.filter(field => met(field, declaresEvery) !== field.admits.length)).toEqual([])
   })
   it.each(Object.entries(wholes))('%s given back whole', (_whole, answer) => {
     expect(wrong(alone, ({ from, held }) => answer(from, held))).toEqual([])
@@ -417,7 +449,7 @@ describe('a migration keeps the form of absence its source held (#932)', () => {
       })
       const state = rowIn[held].a
       return agreed(
-        to,
+        { from, to },
         Migration.run(migration, state),
         () => Compile.migration(migration)(state),
         a => ({ id: 'k', a }),

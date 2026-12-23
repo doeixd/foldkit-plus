@@ -1,7 +1,7 @@
 /**
  * The part of the kernel's reading of absence that a path needs: whether a Schema AST
  * holds an `Option`, and of what, and the forms of absence it admits. `absenceOf`
- * (`absence.ts`) builds its answer from `formsOf`, and the writer's plan
+ * (`absence.ts`) builds its answer from `declaredFormsOf`, and the writer's plan
  * (`writeHoldsOf.ts`) what a write stores from `absenceOf`, so none can disagree.
  */
 import { Option, Predicate, SchemaAST } from 'effect'
@@ -91,8 +91,8 @@ const stripNullish = (ast: SchemaAST.AST): SchemaAST.AST => {
   return ast
 }
 
-/** The forms of absence `ast` admits, and how it holds an `Option`: what `absenceOf` and `absentWriteOf` both read. */
-export const formsOf = (
+/** The forms of absence `ast` declares, and how it holds an `Option`: what `absenceOf` and `mayHold` read. */
+export const declaredFormsOf = (
   ast: SchemaAST.AST,
 ): { readonly forms: AbsenceForms; readonly shape: OptionShape } => {
   const outerMembers = flatUnion(ast)
@@ -109,19 +109,22 @@ export const formsOf = (
 }
 
 /**
- * What a write of logical `null` stores at a place of `ast` (`AbsentWrite`).
- * A Schema whose members may themselves admit `null` (`Unknown`, `Any`, a
- * declaration that is no `Option`) keeps the `null` for that Schema to take
- * or refuse.
+ * What a write of logical `null` stores at a place of `ast` (`AbsentWrite`): the
+ * first form its Schema surely takes, and else one its states may hold. A
+ * declaration that is no `Option` and takes no `null` keeps it, for that Schema
+ * to refuse.
  */
 export const absentWriteOf = (
   ast: SchemaAST.AST,
-  forms: AbsenceForms = formsOf(ast).forms,
+  taken: AbsenceForms,
+  held: AbsenceForms,
 ): AbsentWrite => {
-  if (forms.none) return 'none'
-  if (forms.null) return 'null'
-  if (forms.omitted) return 'omit'
-  if (forms.undefined) return 'undefined'
+  if (taken.none) return 'none'
+  if (taken.null) return 'null'
+  if (taken.omitted) return 'omit'
+  if (taken.undefined) return 'undefined'
+  if (held.null) return 'null'
+  if (held.undefined) return 'undefined'
   return some(
     flatUnion(ast),
     member =>

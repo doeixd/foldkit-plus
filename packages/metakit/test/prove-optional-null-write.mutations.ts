@@ -36,9 +36,8 @@ export default [
     edits: [
       {
         file: '../src/abstract/fits.ts',
-        find: '        return acceptsNull && takesExactly(info.ast, storedAbsence(absence.absentWrite))',
-        replace:
-          '        return false && takesExactly(info.ast, storedAbsence(absence.absentWrite))',
+        find: '        return acceptsNull && takesExactly(info.ast, storedAbsence(absentWrite))',
+        replace: '        return false && takesExactly(info.ast, storedAbsence(absentWrite))',
       },
     ],
     tests,

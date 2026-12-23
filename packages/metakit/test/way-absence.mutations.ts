@@ -84,8 +84,8 @@ export default [
     edits: [
       {
         file: '../src/bundleSlots.ts',
-        find: 'mayBeAbsent || wayMayMiss(root, segments)',
-        replace: 'mayBeAbsent',
+        find: 'mayHold(ast).noValue || wayMayMiss(root, segments)',
+        replace: 'mayHold(ast).noValue',
       },
     ],
     tests,

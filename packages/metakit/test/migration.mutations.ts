@@ -43,8 +43,8 @@ export default [
     edits: [
       {
         file: '../src/migrationMake.ts',
-        find: `      if (toAbsence.forms.omitted && toAbsence.forms.null) {`,
-        replace: `      if (false && toAbsence.forms.omitted && toAbsence.forms.null) {`,
+        find: `      if (toAbsence.forms.omitted && toAbsence.declaresNull) {`,
+        replace: `      if (false && toAbsence.forms.omitted && toAbsence.declaresNull) {`,
       },
     ],
     tests,

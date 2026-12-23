@@ -17,6 +17,7 @@ import {
   recordCallFits,
   withReads,
 } from './artifactResultChecks.js'
+import { mayHold, nullWriteOf, takenForms } from './mayHold.js'
 import * as Node from './node.js'
 import { astFitsTarget, nodeFitsForeignArg } from './passes/shapeKind.js'
 import { optionInner, readerAst } from './path.js'
@@ -38,6 +39,7 @@ const every = (answers: ReadonlyArray<boolean | undefined>): boolean | undefined
  * holds; `undefined` where its checks cannot be read here.
  */
 export const valueFits = (value: unknown, declared: SchemaAST.AST): boolean | undefined => {
+  if (value === null && nullWriteOf(declared) === 'unknown') return undefined
   const ast = readerAst(declared)
   const hasChecks = (declared.checks ?? []).length > 0 || (ast.checks ?? []).length > 0
   if (SchemaAST.isSuspend(ast)) {
@@ -64,7 +66,8 @@ export const valueFits = (value: unknown, declared: SchemaAST.AST): boolean | un
   if (SchemaAST.isNull(ast) || SchemaAST.isUndefined(ast)) {
     return value !== null ? false : hasChecks ? undefined : true
   }
-  if (value === null) return false
+  // A Schema that takes a null itself (`Json`, a declaration) says so by its own check, checks included.
+  if (value === null) return takenForms(declared).null
   if (SchemaAST.isLiteral(ast)) {
     return value !== ast.literal
       ? false
@@ -149,7 +152,7 @@ const makeProof = (readOf: (path: Node.PathNode) => Option.Option<SchemaAST.AST>
   const astFits = (source: SchemaAST.AST, into: SchemaAST.AST, allowNull: boolean): boolean => {
     const reader = readerAst(into)
     const sourceReader = readerAst(source)
-    if (absenceOf(source).mayBeAbsent && !targetAdmitsNull(into, allowNull)) {
+    if (mayHold(source).noValue && !targetAdmitsNull(into, allowNull)) {
       return false
     }
     if (membersDroppingChecks(sourceReader).length === 0) {

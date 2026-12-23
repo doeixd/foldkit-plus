@@ -291,7 +291,7 @@ const joinScalarSetKind = (
 
 const elementAstScalarKind = (ast: SchemaAST.AST): Option.Option<'number' | 'string'> => {
   const absence = absenceOf(ast)
-  if (absence.mayBeAbsent || absence.isOption) return Option.none()
+  if (absence.declaresAbsence || absence.isOption) return Option.none()
   const members = membersDroppingChecks(ast)
   if (members.length === 0) return Option.none()
   const allNumbers = members.every(

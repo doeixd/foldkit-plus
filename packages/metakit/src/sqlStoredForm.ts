@@ -44,7 +44,7 @@ export const storedFormRules = (
     const fields = fieldsOf(ast)
     if (Option.isSome(fields)) {
       const { all, witnesses } = columnsUnder(fields.value, at)
-      if (info.mayBeAbsent && witnesses.length > 0 && all.length > 1) {
+      if (info.declaresAbsence && witnesses.length > 0 && all.length > 1) {
         const each = (columns: ReadonlyArray<ReadonlyArray<string>>, test: string) =>
           joined(
             columns.map(column => q`${columnPiece(column)} ${test}`),

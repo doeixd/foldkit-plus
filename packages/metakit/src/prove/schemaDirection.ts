@@ -120,8 +120,8 @@ const buildCarrier = (
   const absB = absenceOf(b)
   if (
     absA.forms.omitted !== absB.forms.omitted ||
-    absA.forms.null !== absB.forms.null ||
-    absA.forms.undefined !== absB.forms.undefined ||
+    absA.declaresNull !== absB.declaresNull ||
+    absA.declaresUndefined !== absB.declaresUndefined ||
     absA.isOption !== absB.isOption
   ) {
     return Result.fail(`absence forms differ at "${formatPlace(path)}"`)
@@ -142,7 +142,7 @@ const buildCarrier = (
     )
   }
 
-  if (absA.forms.null || absA.forms.undefined) {
+  if (absA.declaresNull || absA.declaresUndefined) {
     if ((a.checks ?? []).length > 0 || (b.checks ?? []).length > 0) {
       return Result.fail(`nullable union wrapper carries checks at "${formatPlace(path)}"`)
     }
@@ -151,8 +151,8 @@ const buildCarrier = (
         buildCarrier(absA.present[0]!, absB.present[0]!, path, extraBefore, extraAfter),
         inner => {
           let wrapped: Schema.Top = Schema.make<Schema.Top>(inner)
-          if (absA.forms.null) wrapped = Schema.NullOr(wrapped)
-          if (absA.forms.undefined) wrapped = Schema.UndefinedOr(wrapped)
+          if (absA.declaresNull) wrapped = Schema.NullOr(wrapped)
+          if (absA.declaresUndefined) wrapped = Schema.UndefinedOr(wrapped)
           return wrapped.ast
         },
       )

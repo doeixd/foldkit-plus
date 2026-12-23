@@ -304,7 +304,7 @@ const admitsAbsence = (
   stateName: Option.Option<string>,
 ): boolean => {
   const found = astsAt(stateAst, segments, stateName)
-  return found.length > 0 && found.every(ast => absenceOf(ast).mayBeAbsent)
+  return found.length > 0 && found.every(ast => absenceOf(ast).declaresAbsence)
 }
 
 const admitsOmission = (
@@ -683,7 +683,7 @@ const astSatisfiesPathLiteral = (
   expected: string,
 ): boolean => {
   const info = absenceOf(unwrapAst(ast))
-  if (info.mayBeAbsent || info.present.length === 0) return false
+  if (info.declaresAbsence || info.present.length === 0) return false
   if (path.length === 0) {
     return info.present.every(member => {
       const m = unwrapAst(member)
@@ -885,7 +885,7 @@ const listAstSatisfiesStart = (
   constraints: ReadonlyArray<StartConstraint>,
 ): boolean => {
   const info = absenceOf(unwrapAst(ast))
-  if (info.mayBeAbsent || info.present.length === 0) return false
+  if (info.declaresAbsence || info.present.length === 0) return false
   return info.present.every(member => {
     const m = unwrapAst(member)
     if (!SchemaAST.isArrays(m)) return false

@@ -4,7 +4,7 @@
  * null where the struct holds a value stands in for it.
  */
 import { Option, Result, SchemaAST } from 'effect'
-import { absenceOf } from './build.js'
+import { absenceOf, mayHold } from './build.js'
 import * as Node from './node.js'
 import { membersDroppingChecks } from './absenceShape.js'
 import * as Path from './path.js'
@@ -12,9 +12,9 @@ import type { LowerUnsupportedError } from './passes/error.js'
 import { unsupported } from './sqlPieces.js'
 import { taggedUnion } from './variantWrite.js'
 
-export const mayHoldNoValue = (ast: SchemaAST.AST): boolean => absenceOf(ast).mayBeAbsent
+export const mayHoldNoValue = (ast: SchemaAST.AST): boolean => mayHold(ast).noValue
 
-/** A Schema each of whose values is a value of one of these kinds, never null nor undefined. */
+/** A Schema of one of the kinds whose values no column stores as NULL. */
 const holdsAValue = (ast: SchemaAST.AST): boolean =>
   SchemaAST.isString(ast) ||
   SchemaAST.isNumber(ast) ||
@@ -28,15 +28,12 @@ const holdsAValue = (ast: SchemaAST.AST): boolean =>
 
 /**
  * Whether a field's column is null only where its struct holds no value: it
- * is marked as never absent, and each of its members is a positive kind.
- * `absenceOf` reads only the forms a Schema marks (null, undefined, a key
- * left out, an `Option`), and `Schema.Unknown`, `Schema.Any` and
- * `Schema.Void` admit null with none of them.
+ * holds one on every row, and each of its members is a kind whose column says
+ * so. A declaration's codec may write a value of it as NULL, so its column
+ * stands for no struct.
  */
-export const witnesses = (ast: SchemaAST.AST): boolean => {
-  const { mayBeAbsent, present: members } = absenceOf(ast)
-  return !mayBeAbsent && members.every(holdsAValue)
-}
+export const witnesses = (ast: SchemaAST.AST): boolean =>
+  !mayHoldNoValue(ast) && absenceOf(ast).present.every(holdsAValue)
 
 /** The fields of the one struct `ast` is, beside null and absence. */
 export const fieldsOf = (

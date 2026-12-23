@@ -22,7 +22,8 @@ export interface HarvestedLiteral {
 const nullOrRedactedInner = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> => {
   if (!SchemaAST.isUnion(ast) || ast.types.length !== 2) return Option.none()
   const info = absenceOf(ast)
-  if (!info.forms.null || info.forms.undefined || info.present.length !== 1) return Option.none()
+  if (!info.declaresNull || info.declaresUndefined || info.present.length !== 1)
+    return Option.none()
   return redactedInner(info.present[0]!)
 }
 

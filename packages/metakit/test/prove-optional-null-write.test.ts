@@ -14,7 +14,7 @@ import { Abstract } from '@doeixd/metakit/abstract'
 import * as Compile from '@doeixd/metakit/compile'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
-import { absenceOf } from '../src/absence.js'
+import { nullWriteOf } from '../src/mayHold.js'
 import { refusedInvalid } from './support/refusedInvalid.js'
 import { under } from './support/witness.js'
 
@@ -141,7 +141,7 @@ describe('the four readers of a null onto optional(Option(Int)) holding a value'
   })
 
   it('the table, the step, the checker and the prover agree', async () => {
-    expect(absenceOf(Field.ast).nullWrite).toBe('fits')
+    expect(nullWriteOf(Field.ast)).toBe('fits')
     expect(Transition.run(Clear, { o: Option.some(5) }, {})).toEqual(
       Result.succeed({ o: Option.none() }),
     )

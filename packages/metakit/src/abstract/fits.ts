@@ -1,7 +1,7 @@
 /** `AbstractState.fits`, kept apart from the class: `this` is the state. */
 import { Array as Arr, Option, Schema, SchemaAST } from 'effect'
 import { storedAbsence } from '../absenceWrite.js'
-import { absenceOf } from '../build.js'
+import { absenceOf, mayHold, nullWriteOf } from '../build.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import { membersDroppingChecks, membersOf } from '../absenceShape.js'
@@ -177,14 +177,23 @@ export function fits(
   info: FieldInfo,
 ): Verdict.Verdict<never> {
   const absence = absenceOf(info.ast)
-  const acceptsNull = absence.nullWrite === 'fits'
+  const { absentWrite } = mayHold(info.ast)
+  const nullWrite = nullWriteOf(info.ast)
+  const acceptsNull = nullWrite === 'fits'
   return Node.$match(value, {
     Lit: ({ value: literal }) => {
       // A null stores the place's absence: the key left out, or the form `absentWrite`
       // names, which the field's own checks must take.
       if ((literal ?? null) === null) {
-        if (absence.absentWrite === 'omit') return proved('concrete')
-        return acceptsNull && takesExactly(info.ast, storedAbsence(absence.absentWrite))
+        if (absentWrite === 'omit') return proved('concrete')
+        if (nullWrite === 'unknown') {
+          return undecided(
+            'unsupported',
+            `whether "${Path.format(info.segments)}" takes a null, which its own check does not say`,
+            Path.format(info.segments),
+          )
+        }
+        return acceptsNull && takesExactly(info.ast, storedAbsence(absentWrite))
           ? proved('concrete')
           : refuted()
       }

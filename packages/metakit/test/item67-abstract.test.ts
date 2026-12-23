@@ -3,7 +3,7 @@
  * issues where the abstract checker or partial evaluation carries a fact past
  * the place that proved it (phase 4). A `True` is checked against the
  * reference on an admitted value or a committed step. Each still breaks and is
- * held by `stillBroken` or `stillDisagrees`; `#672`, fixed, is an agreement test.
+ * held by `stillBroken`; `#672` and `#812`, fixed, are agreement tests.
  */
 import { Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
@@ -15,7 +15,6 @@ import {
   referenceOutcome,
   residualOutcome,
   stillBroken,
-  stillDisagrees,
   value,
 } from './support/holdLaw.js'
 
@@ -71,7 +70,7 @@ describe('W12 item 67: facts widen at transport', () => {
     )
   })
 
-  it('#812: a nullable Schema.declare is not taken as present', () => {
+  it('#812 (fixed): a nullable Schema.declare is not taken as present', () => {
     const N = Schema.declare((v): v is number | null => v === null || typeof v === 'number')
     const S = Schema.Struct({ x: N, ok: Schema.Boolean })
     const env = { x: null, ok: false }
@@ -79,7 +78,9 @@ describe('W12 item 67: facts widen at transport', () => {
     expect(Schema.is(S)(env)).toBe(true)
     const want = referenceOutcome(goal, env)
     expect(want).toEqual(value(false))
-    stillDisagrees(812, want, abstractOutcome(S, goal))
+    expect(agrees(want, abstractOutcome(S, goal))).toBe(true)
+    // The checker leaves a place that may hold a null open, as it does a `NullOr`.
+    expect(Abstract.checkInvariant(S, goal)._tag).toBe('Unknown')
   })
 
   it('#672 (fixed): a Schema rule holding a fold is not dropped into a refutation', () => {

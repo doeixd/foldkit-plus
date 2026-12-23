@@ -6,13 +6,15 @@
 import { foreignEntry } from './implementationTable.js'
 import { Option, SchemaAST } from 'effect'
 import { absenceOf } from './build.js'
+import { mayHold } from './mayHold.js'
 import * as Node from './node.js'
 import type { AskedOptions } from './optionReads.js'
 import * as RewritePolicy from './ops/rewritePolicy.js'
 import * as Path from './path.js'
 import type { CommuteCondition } from './properties.js'
+import type { TransitionDefinition } from './transitionHash.js'
 import { Way } from './transitionWay.js'
-import type { AnyTransition, AnyWrite } from './transitionWrites.js'
+import type { AnyWrite } from './transitionWrites.js'
 
 /** Each condition of `writeProperties`' `commutes`, as a statement of what holds. */
 export const commuteConditions: { readonly [Condition in CommuteCondition]: string } = {
@@ -130,6 +132,8 @@ export interface BoundElement {
   readonly ast: SchemaAST.AST
 }
 
+type ReadSchemas = Pick<TransitionDefinition, 'stateSchema' | 'inputSchema' | 'suppliedSchema'>
+
 const walkFields = (
   root: SchemaAST.AST,
   fields: ReadonlyArray<string>,
@@ -153,7 +157,7 @@ const walkFields = (
  * read is never null).
  */
 export const fieldSchemaOf = (
-  transition: AnyTransition,
+  transition: ReadSchemas,
   path: Node.PathNode,
   element: Option.Option<BoundElement> = Option.none(),
 ): Option.Option<SchemaAST.AST> => {
@@ -175,14 +179,14 @@ export const fieldSchemaOf = (
 }
 
 export const cannotBeNull = (
-  transition: AnyTransition,
+  transition: ReadSchemas,
   node: Node.Node,
   element: Option.Option<BoundElement>,
 ): boolean =>
   Node.$match(node, {
     Lit: ({ value }) => value !== null && value !== undefined,
     Path: path =>
-      Option.exists(fieldSchemaOf(transition, path, element), own => !absenceOf(own).mayBeAbsent),
+      Option.exists(fieldSchemaOf(transition, path, element), own => !mayHold(own).noValue),
     Call: ({ op, args }) =>
       !Node.isForeign(op) &&
       (op.id === 'null.isNull' ||

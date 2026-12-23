@@ -164,7 +164,7 @@ The soundness work left before W10, in order. **A step starts when the one befor
 | 2 | The `agreement` check in `pnpm rules` (item 77) | It is on, it fails on `7a438e390`'s change put back, and it takes about a minute |
 | 3 A | Row 296, in row 304's order. A keyed list is a list to every operator | The law "an index changes no answer" is green with no known entry, over every list and set operator, repeated keys, partial lists and the prover |
 | 3 B | One function writes the key of a distinct value, a group and a join, where four agree today | One key function is left, no answer has changed, and a law ties its text to `Eq.is` |
-| 3 C | A lone surrogate reads as U+FFFD at every depth | `spec-step.test.ts` no longer lists `nestedSurrogate` |
+| 3 C | A lone surrogate reads as U+FFFD at every depth | `spec-step.test.ts` no longer lists `nestedSurrogate` and `storedSurrogate` |
 | 3 D | A path to a place that admits an `Option` and a record shaped like one is refused where it is built | Every constructor of a path refuses it by name, the artifact decoder included |
 | 3 E | The new read, write and constructors, with nothing reading them; the generated tests extended to the judge, partial evaluation, SQL, the prover, kept views, histories, foreign calls and row identity; the law that equal values may be swapped in a whole term and a whole step (row 319 A) | The design note is adopted by the other model family; the new answers pass the oracle; the new rows fail for the old answers |
 | 3 F | The switch: every reader of what a composite value of a term is, in one commit | The note's laws are green but the kernel's, and `spec-step.test.ts` lists none of row 296's classes |

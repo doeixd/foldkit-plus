@@ -1,6 +1,7 @@
 /** Decoding and validation of wire artifacts (node tables) into typed `Expr`s. */
 import { Effect, Match, Option, Result, Schema, SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
+import { mayHold } from './mayHold.js'
 import type { OptionBeside } from './absenceWrite.js'
 import {
   checkCalls,
@@ -334,8 +335,10 @@ const decodeAgainstRoot = <Env, A>(
           if (!Array.isArray(entry) || typeof entry[0] !== 'string') return false
           const type = declared.get(entry[0])
           if (type === undefined) return false
-          const abs = absenceOf(type)
-          if (entry[1] !== abs.isOption || Boolean(entry[2]) !== (abs.absentWrite === 'omit')) {
+          if (
+            entry[1] !== absenceOf(type).isOption ||
+            Boolean(entry[2]) !== (mayHold(type).absentWrite === 'omit')
+          ) {
             return false
           }
           if (entry.length !== 4) continue

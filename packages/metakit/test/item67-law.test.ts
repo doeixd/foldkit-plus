@@ -65,13 +65,6 @@ const known: ReadonlyArray<Known> = [
     readers: ['kept, stepped'],
     why: 'a kept fold whose row reads the source list keeps the stale count',
   },
-  {
-    issue: 812,
-    family: 'transportedFact',
-    readers: ['abstract'],
-    holds: /^!null\.isNull\(x\)/,
-    why: 'a nullable Schema.declare is taken as present',
-  },
 ]
 
 describe('W12 item 67: the differential law', () => {

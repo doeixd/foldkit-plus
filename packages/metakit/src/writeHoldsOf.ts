@@ -8,8 +8,8 @@
  */
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import { declaredKeys } from './holdPlanParts.js'
-import { absenceOf } from './absence.js'
 import { absenceKinds, optionBeside } from './absenceWrite.js'
+import { mayHold } from './mayHold.js'
 import * as Node from './node.js'
 import { KEYED_ANNOTATION_KEY, keyedListOf, setListOf } from './pathSchema.js'
 import { NothingStood } from './placeBefore.js'
@@ -123,7 +123,7 @@ const withAbsence = (
   body: Option.Option<HoldPlan>,
   isOption: boolean,
 ): Option.Option<HoldPlan> => {
-  const { forms, absentWrite: write } = absenceOf(ast)
+  const { heldForms: forms, absentWrite: write } = mayHold(ast)
   const given = isOption ? 'none' : 'null'
   return write === given && absenceKinds.every(kind => kind === given || !forms[kind])
     ? body
@@ -142,7 +142,7 @@ const heldAt: PlaceOf = (ast, ancestors) => {
 
 /**
  * The writer's plan of a place of `ast`: what a write of `null` stores there
- * (`Absence`, from `absenceOf`'s `absentWrite`) around the plan of any other
+ * (`Absence`, from `mayHold`'s `absentWrite`) around the plan of any other
  * value, whose structs store their declared fields alone (`fieldsPlanOf`).
  */
 const writtenAt: PlaceOf = (ast, ancestors) => {
@@ -157,14 +157,14 @@ const patchedAt: PlaceOf = (ast, ancestors) => {
   const current = unwrapSuspend(ast)
   if (ancestors.has(current)) return Option.none()
   const body = valuePlanAt(current, ancestors, patchedAt, true)
-  return absenceOf(ast).absentWrite === 'refused'
+  return mayHold(ast).absentWrite === 'refused'
     ? body
     : withAbsence(ast, body, Option.isSome(optionTargetInner(current)))
 }
 
 /** The writer's `Absence` step alone, at every place, one whose body says as much among them (`withAbsence`). */
 const nullAt: PlaceOf = ast => {
-  const { forms, absentWrite: write } = absenceOf(ast)
+  const { heldForms: forms, absentWrite: write } = mayHold(ast)
   return Option.some(HoldPlan.Absence({ write, forms, inner: Option.none() }))
 }
 

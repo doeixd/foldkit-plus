@@ -84,7 +84,7 @@ export default [
     edits: [
       {
         file: slotsFile,
-        find: '  if (mayBeAbsent) {\n    return unsupported(\n      `${label}: nullable, optional, or Option slot cannot be parameterized in SQL`,\n    )\n  }',
+        find: '  if (declaresAbsence) {\n    return unsupported(\n      `${label}: nullable, optional, or Option slot cannot be parameterized in SQL`,\n    )\n  }',
         replace: '',
       },
     ],

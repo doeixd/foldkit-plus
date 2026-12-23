@@ -27,7 +27,7 @@ export default [
   mutation(
     'a null a field holds no absence for refuses the patch without its place',
     'writeHoldsOf.ts',
-    "absenceOf(ast).absentWrite === 'refused'",
+    "mayHold(ast).absentWrite === 'refused'",
     'false',
   ),
   mutation(

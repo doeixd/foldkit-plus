@@ -30,6 +30,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `foreignNames.ts` | kernel |
 | `heldForms.ts` | kernel |
 | `index.ts` | kernel |
+| `mayHold.ts` | kernel |
 | `node.ts` | kernel |
 | `nodeKey.ts` | kernel |
 | `nodeOps.ts` | kernel |
@@ -146,7 +147,7 @@ The generated list shows the export kinds for both entries. A namespace export m
 | --- | --- | --- |
 | `ARRAY_INDEX` | base | The path segment that names a list's element: an index counted from 0, with no leading zero. A decoder names list elements by it, as a path does. |
 | `AbsenceForms` | base | Records which absence representations a Schema AST admits (`null`, `undefined`, `omitted`, `none`). |
-| `AbsenceInfo` | base | Canonical absence classification of a Schema AST from `absenceOf`, including `nullWrite` policy, the unwrapped `inner` AST and the `present` members of it. |
+| `AbsenceInfo` | base | The absence a Schema AST declares, from `absenceOf`, with the unwrapped `inner` AST and the `present` members of it. |
 | `CheckKind` | base | Kind classification (`int`, `finite`, `noNul`) for Schema checks that narrow a field's type rather than adding a term. |
 | `CheckMeaning` | base | Tagged union (`Kind`, `Term`, `Refused`) returned by `readCheck` for every Effect Schema check representation ID. |
 | `ClaimResult` | base | Gives the outcome of checking a declared claim. |
@@ -164,13 +165,14 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `KNOWN_CHECK_IDS` | base | Immutable set of all Effect and MetaKit Schema check representation IDs registered in `schemaChecks`. |
 | `NullIn` | base | The null a result may gain from an argument's inferred value, `V & null`: an intersection, so a type parameter is read at its constraint. |
 | `NullOf` | base | Adds `null` to a result type when the argument may be null. |
-| `NullWritePolicy` | base | Whether writing `null` to a Schema field stores its absence (`fits`) or is refused where the field holds none (`refused`). |
+| `MayHold` | base | How a place of a state may hold no value, declared or taken by the value's own Schema, what its Schema surely takes, and what a `null` write leaves there. |
+| `NullWritePolicy` | base | Whether writing `null` to a Schema field stores its absence (`fits`), is refused where the field holds none (`refused`), or is not known from the Schema (`unknown`). |
 | `RewritePolicy` | base | Shares the claim gate and policy values exposed by `Expr.RewritePolicy`. |
 | `Settled` | base | Represents the result of partial evaluation, including an unknown result. |
 | `UnionToIntersection` | base | The intersection of a union's members, which `EnvOfEach` builds on. |
 | `UnionVariant` | base | Describes one tagged variant (`tag`, `ast`) inside a `DiscriminatedUnion`. |
 | `ValueOfInput` | base | The value type of an argument: the expression's result, or the literal's own. |
-| `absenceOf` | base | Single kernel classifier answering how a Schema AST holds no value and what a `null` write leaves. |
+| `absenceOf` | base | Single kernel classifier answering which absence a Schema AST declares. |
 | `admission` | base | Read-once boundary check and copy of a caller-supplied input or supplied value against a transition's contract, refusing accessors, unreadable kinds and schema failures. |
 | `applyCallOp` | base | Applies a core operator to evaluated values as evaluation does, handing the argument nodes to Schema-aware list builders. A second reader shares it. |
 | `AskedOptions` | base | The options `checkReaderOptions` answers with where it refuses none. Published so that a library which infers it can write its declarations. |
@@ -207,9 +209,11 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `knownVerdict` | base | Gives the verdict a fully known value has: held, false, or refused as evaluation refuses it. |
 | `labelled` | base | A node under the label another had, which a rewrite that builds the node again gives it back. |
 | `mapNodes` | base | A node with each node it holds given by a function, its label and all else kept: how a rewrite goes through a term, since a copy of a node is none. |
+| `mayHold` | base | Answers how a place of a Schema AST may hold no value in a state (`MayHold`), built on `absenceOf`. |
 | `matchArm` | base | Chooses the branch a `Match` takes for a value, or the null or refusal it gives instead. A second reader shares it. |
 | `nodeOf` | base | The node of a term this copy made; throws for any other value, a copy of a term included. |
 | `normalizeRead` | base | Reads `-0` as `0`, as the reference reader does for every path read. |
+| `nullWriteOf` | base | Answers what a write of `null` at a place of a Schema AST does: it `fits`, is `refused`, or is `unknown` where a check gives no answer. |
 | `ownNode` | base | The node it is given, once it is found to be one this copy made; throws for any other. A reader that takes a node asks it first. |
 | `pathReadOf` | base | What a path's reads and writes need of a Schema, as `Path.make` records it; a decoder rebuilds a path through it. |
 | `readCheck` | base | Classifies an Effect Schema check against `SCHEMA_CHECKS` into a kind, a MetaKit term, or a named refusal. |
@@ -230,6 +234,7 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `scalarCall` | base | `call` of an operator whose operands are expressions or scalars, with no walk for a list or a record. |
 | `scalarNode` | base | The node of one such operand. |
 | `settleNode` | base | Reports whether partial evaluation settled a node's value. |
+| `takenForms` | base | Answers which forms of absence a place of a Schema AST surely takes: what a claim that an absence fits rests on. |
 | `toNode` | base | Extracts an expression's node or constructs a literal node. |
 | `valueOf` | base | What a literal or an opaque term's result reads as: `undefined` is null, `-0` is `0`. A second reader shares it. |
 | `wrap` | base | Exposes a node as a typed expression. |

@@ -17,6 +17,7 @@ import {
   type Write,
 } from '../abstract/readers.js'
 import { absenceOf } from '../absence.js'
+import { mayHold, nullWriteOf, type NullWritePolicy } from '../mayHold.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import { keyDeclarationOfAst } from '../ops/arrKeyed.js'
@@ -39,7 +40,7 @@ import { Origin } from '../transitionStep.js'
 import { variantChecks } from '../variantWrite.js'
 import { storesExactly } from '../writeHoldsOf.js'
 import * as Verdict from '../verdict.js'
-import { makesFinite, unionFits, writtenFits } from './fits.js'
+import { makesFinite, nullUnsaid, unionFits, writtenFits } from './fits.js'
 import { literalKind, writtenKind } from './fitsKinds.js'
 import { explain, LowerUnsupportedError } from '../passes/error.js'
 import * as Front from '../passes/front.js'
@@ -64,6 +65,13 @@ export const refuseUnfollowable: Unfollowable = (_, reason) => {
 const call = (op: Node.Op, ...args: ReadonlyArray<Node.Node>): Node.Node => Node.Call({ op, args })
 const lit = (value: unknown): Node.Node => Node.Lit({ value })
 
+/** What a write of null does at `at`, a place of `ast`; no proof where its own check does not say. */
+const nullWriteAt = (ast: SchemaAST.AST, at: ReadonlyArray<string>): NullWritePolicy => {
+  const nullWrite = nullWriteOf(ast)
+  if (nullWrite === 'unknown') throw nullUnsaid(at)
+  return nullWrite
+}
+
 /**
  * Whether every value the leaf `source` takes, `target` takes: the same
  * Schema, or text whose checks are lengths and no NUL, the source's within the
@@ -84,7 +92,8 @@ const narrower = (source: PathInfo, target: PathInfo): boolean =>
  * asks of each field under it, as goals, the root itself being
  * `writtenFits`': where the parent holds a value, the source's field holds
  * one unless the target's takes each way the source's holds none
- * (`takesAbsence`); and a leaf of another Schema takes the source's leaf
+ * (`takesAbsence`), and no proof is made where the target's own check does
+ * not say (`nullUnsaid`); and a leaf of another Schema takes the source's leaf
  * wherever it holds a value, as a write of it would (`writtenFits`,
  * `unionFits`). A field the source lacks, a struct against a leaf, or an
  * `Option` against a field that stores none leaves the proof undecided; any
@@ -126,7 +135,8 @@ export const copyFits = (
       throw unlike()
     }
     const isNull = call(isNullOp, read)
-    if (!takesAbsence(info.absent, source.absent)) {
+    if (!takesAbsence(info.takes, source.absent)) {
+      if (info.nullWrite === 'unknown') throw nullUnsaid(info.segments)
       const parent = segments.slice(0, -1)
       const parentMayBeAbsent = (shape.paths.get(Path.format(parent))?.flags.length ?? 0) > 0
       goals.push(
@@ -267,7 +277,7 @@ export const recordFits = (
   if (membersOf(held).checks.length > 0) {
     throw unsupported(`a check on "${Path.format(target)}" written whole`)
   }
-  const acceptsNull = absenceOf(held).nullWrite === 'fits'
+  const acceptsNull = nullWriteAt(held, target) === 'fits'
   return readRecordWrite(held, target, value, {
     record: (member, given, specs) => {
       const memberSchema = rebuilt(Schema.make<Schema.Top>(member))
@@ -294,7 +304,7 @@ export const recordFits = (
         if (isRecordWrite(field, at)) return [recordFits(info.ast, at, field, shape, rootPrefix)]
         const fieldUnread = unread.filter(check => check.at[0] === name)
         if (Node.$is('Lit')(field)) {
-          if ((field.value ?? null) === null) return [lit(info.nullWrite === 'fits')]
+          if ((field.value ?? null) === null) return [lit(nullWriteAt(info.ast, at) === 'fits')]
           if (info.held === undefined) return [lit(storesExactly(info.ast, field.value))]
           return writtenFits(info, field, shape)
         }
@@ -478,6 +488,8 @@ const conjoin = (nodes: ReadonlyArray<Node.Node>): Node.Node =>
 const isTrueLit = (node: Node.Node): boolean => Node.$is('Lit')(node) && node.value === true
 const isFalseLit = (node: Node.Node): boolean => Node.$is('Lit')(node) && node.value !== true
 
+const noForms = { null: false, undefined: false, omitted: false, none: false }
+
 /** Minimal `PathInfo` used to reuse `writtenFits`'s `mayBeNull` + `guardNull` check without duplicating it. */
 const nullRefusedProbe: PathInfo = {
   segments: [],
@@ -485,7 +497,8 @@ const nullRefusedProbe: PathInfo = {
   ast: Schema.Number.ast,
   flags: [],
   nullWrite: 'refused',
-  absent: { null: false, undefined: false, omitted: false, none: false },
+  absent: noForms,
+  takes: noForms,
   literals: [],
   min: Option.none(),
   max: Option.none(),
@@ -511,7 +524,7 @@ const holdRecordGoals = (
   value: Node.Node,
   shape: Shape,
 ): Node.Node => {
-  const acceptsNull = absenceOf(held).nullWrite === 'fits'
+  const acceptsNull = nullWriteAt(held, target) === 'fits'
   return readRecordWrite(held, target, value, {
     record: (member, given, specs) => {
       const memberSchema = rebuilt(Schema.make<Schema.Top>(member))
@@ -570,15 +583,16 @@ const holdRecordGoals = (
   })
 }
 
+/** Whether a list holds no null element of `ast`: one it refuses, or one a key left out would stand for. */
+const elementRefusesNull = (ast: SchemaAST.AST): boolean =>
+  nullWriteAt(ast, []) === 'refused' || mayHold(ast).absentWrite === 'omit'
+
 const holdElementGoals = (
   elementAst: SchemaAST.AST,
   element: Node.Node,
   shape: Shape,
 ): ReadonlyArray<Node.Node> => {
-  const abs = absenceOf(elementAst)
-  return abs.nullWrite === 'refused' || abs.absentWrite === 'omit'
-    ? nonNullGoal(element, shape)
-    : []
+  return elementRefusesNull(elementAst) ? nonNullGoal(element, shape) : []
 }
 
 const holdListGoals = (
@@ -595,8 +609,7 @@ const holdListGoals = (
         if ((written[i] ?? null) !== null) continue
         const elAst = list.elements[i] ?? list.rest[0]
         if (elAst === undefined) continue
-        const abs = absenceOf(elAst)
-        if (abs.nullWrite === 'refused' || abs.absentWrite === 'omit') return [lit(false)]
+        if (elementRefusesNull(elAst)) return [lit(false)]
       }
       return []
     },

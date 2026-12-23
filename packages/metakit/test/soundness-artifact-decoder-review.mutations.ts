@@ -33,7 +33,7 @@ export default [
     edits: [
       {
         file: decode,
-        find: "          if (entry[1] !== abs.isOption || Boolean(entry[2]) !== (abs.absentWrite === 'omit')) {",
+        find: "          if (\n            entry[1] !== absenceOf(type).isOption ||\n            Boolean(entry[2]) !== (mayHold(type).absentWrite === 'omit')\n          ) {",
         replace: '          if (false) {',
       },
     ],
@@ -44,7 +44,7 @@ export default [
     edits: [
       {
         file: resultChecks,
-        find: 'if (option !== targetAbsence.isOption) return false',
+        find: 'if (option !== absenceOf(type).isOption) return false',
         replace: 'if (false) return false',
       },
     ],
@@ -335,7 +335,7 @@ export default [
     edits: [
       {
         file: result,
-        find: '    if (absenceOf(source).mayBeAbsent && !targetAdmitsNull(into, allowNull)) {\n      return false\n    }\n    if (membersDroppingChecks(sourceReader).length === 0) {\n      return targetAdmitsNull(into, allowNull)\n    }',
+        find: '    if (mayHold(source).noValue && !targetAdmitsNull(into, allowNull)) {\n      return false\n    }\n    if (membersDroppingChecks(sourceReader).length === 0) {\n      return targetAdmitsNull(into, allowNull)\n    }',
         replace: '',
       },
     ],
@@ -437,7 +437,7 @@ export default [
     edits: [
       {
         file: result,
-        find: '    if (absenceOf(source).mayBeAbsent && !targetAdmitsNull(into, allowNull)) {\n      return false\n    }',
+        find: '    if (mayHold(source).noValue && !targetAdmitsNull(into, allowNull)) {\n      return false\n    }',
         replace: '',
       },
     ],

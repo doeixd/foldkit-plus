@@ -37,6 +37,7 @@ import {
   sweepBoundary,
   unreplayedStep,
   type KnownFinding,
+  type SettledFinding,
   type Wrong,
 } from './support/proverBoundaryCases.js'
 import { refusedInvalid } from './support/refusedInvalid.js'
@@ -363,15 +364,15 @@ describe('the sweep found', () => {
 const boundaryProved = 66
 
 /** The wrong answers the boundary shapes find, each to be filed; a fix makes its entry stale. */
-const boundaryKnown: ReadonlyArray<KnownFinding> = [
+const boundaryKnown: ReadonlyArray<KnownFinding> = []
+
+/** The disagreements that were fixed: a declaration that takes a null was read as holding a value (#812). */
+const boundarySettled: ReadonlyArray<SettledFinding> = [
   {
     id: 'PB-declare-null',
-    readers: ['machine'],
-    family: 'transportedFact',
-    holds: /^!null\.isNull\(x\) @ .*"x":null/,
-    why: 'a `Schema.declare` that admits null is taken as present, so an arm guarded by its absence is proved to keep the Schema',
-    replay:
-      'seed 20261207, draw 62, transportedFact: !null.isNull(x) @ {"k":0,"xs":[2],"flag":false,"x":null,...} => the step refuses as Invalid: the predicate gives {"value":false}',
+    draw: 62,
+    term: '!null.isNull(x)',
+    verdicts: { machine: 'Writes refuted, Refutes refuted' },
   },
 ]
 
@@ -381,6 +382,7 @@ describe('machine conformance on the boundary shapes (W12 item 67)', () => {
       seed,
       cases: boundaryCases(seed, boundaryProved),
       answers: proverBoundaryDrawn,
+      settled: boundarySettled,
       readers: {
         machine: async (c, predicate) => {
           const { writes, refutes } = stepsOf(c, predicate)

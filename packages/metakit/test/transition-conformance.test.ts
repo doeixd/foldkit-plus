@@ -42,6 +42,7 @@ import {
   type BoundaryCase,
   type BoundaryStep,
   type KnownFinding,
+  type SettledFinding,
   type Predicate,
   type Wrong,
   unreplayedStep,
@@ -969,15 +970,24 @@ const boundaryProved = 66
 const NonNegative = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 
 /** The wrong answers the boundary shapes find, each to be filed; a fix makes its entry stale. */
-const boundaryKnown: ReadonlyArray<KnownFinding> = [
+const boundaryKnown: ReadonlyArray<KnownFinding> = []
+
+/** The disagreements that were fixed: a declaration that takes a null was read as holding a value (#812). */
+const checkerSettled: ReadonlyArray<SettledFinding> = [
   {
     id: 'PB-declare-null',
-    readers: ['checkTransition, refutes', 'transition, refutes'],
-    family: 'transportedFact',
-    holds: /^!null\.isNull\(x\) @ .*"x":null/,
-    why: 'a `Schema.declare` that admits null is taken as present, so a step guarded by its absence is proved never to run',
-    replay:
-      'seed 20261130, draw 216, transportedFact: !null.isNull(x) @ {"k":0,"xs":[2],"flag":false,"x":null,...} => the step refuses as Invalid: the predicate gives {"value":false}',
+    draw: 216,
+    term: '!null.isNull(x)',
+    verdicts: { checkTransition: 'Unknown', 'checkTransition, refutes': 'False' },
+  },
+]
+
+const proverSettled: ReadonlyArray<SettledFinding> = [
+  {
+    id: 'PB-declare-null',
+    draw: 7,
+    term: '!null.isNull(x)',
+    verdicts: { transition: 'False', 'transition, refutes': 'False', fn: 'False' },
   },
 ]
 
@@ -1012,6 +1022,7 @@ describe('transition conformance on the boundary shapes (W12 item 67)', () => {
       seed,
       cases: boundaryCases(seed, boundaryDraws),
       answers: proverBoundaryDrawn,
+      settled: checkerSettled,
       readers: {
         checkTransition: (c, predicate) => {
           const { writes } = stepsOf(c, predicate)
@@ -1031,6 +1042,7 @@ describe('transition conformance on the boundary shapes (W12 item 67)', () => {
       seed,
       cases: boundaryCases(seed, boundaryProved),
       answers: proverBoundaryDrawn,
+      settled: proverSettled,
       readers: {
         transition: (c, predicate) => proveStep(c, predicate, stepsOf(c, predicate).writes),
         'transition, refutes': (c, predicate) =>

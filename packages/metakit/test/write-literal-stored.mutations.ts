@@ -31,7 +31,7 @@ export default [
     edits: asWritten(
       '../src/abstract/stepCheck.ts',
       "import { storesExactly } from '../writeHoldsOf.js'",
-      "onSome: each => (storesExactly(held, each) ? proved('concrete') : refuted()),",
+      "return storesExactly(held, each) ? proved('concrete') : refuted()",
     ).edits,
     tests,
   },

@@ -275,8 +275,8 @@ const absentFormCount = (ast: SchemaAST.AST): number => {
   const abs = absenceOf(ast)
   return (
     (abs.forms.omitted ? 1 : 0) +
-    (abs.forms.null ? 1 : 0) +
-    (abs.forms.undefined ? 1 : 0) +
+    (abs.declaresNull ? 1 : 0) +
+    (abs.declaresUndefined ? 1 : 0) +
     (abs.isOption ? 1 : 0)
   )
 }
@@ -310,7 +310,7 @@ const buildDefaultEquivalence = (
     )
   }
   const abs = absenceOf(ast)
-  const nullable = abs.forms.omitted || abs.forms.null || abs.forms.undefined || abs.isOption
+  const nullable = abs.forms.omitted || abs.declaresNull || abs.declaresUndefined || abs.isOption
   const inner = abs.present.length === 1 ? abs.present[0]! : ast
   if (SchemaAST.isObjects(inner)) {
     const parts: Array<Node.Node> = []

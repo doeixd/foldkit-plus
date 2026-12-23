@@ -170,7 +170,7 @@ const taggedVariantsOf = (
   if (Option.isNone(ast)) {
     return { discriminant: '_tag', variants: new Map(), tagAst: Option.none(), nullable: false }
   }
-  const nullable = absenceOf(ast.value).mayBeAbsent
+  const nullable = absenceOf(ast.value).declaresAbsence
   const found = discriminantOf(ast.value)
   if (Option.isNone(found)) {
     throw new Error(

@@ -111,7 +111,7 @@ export const uncertainAncestorPrefixes = (
           matchedAny = true
           const info = absenceOf(prop.type)
           if (
-            info.mayBeAbsent ||
+            info.declaresAbsence ||
             info.present.length === 0 ||
             !info.present.every(isContainerAst)
           ) {
@@ -136,7 +136,7 @@ export const uncertainAncestorPrefixes = (
           const info = absenceOf(element)
           if (
             !fixed ||
-            info.mayBeAbsent ||
+            info.declaresAbsence ||
             info.present.length === 0 ||
             !info.present.every(isContainerAst)
           ) {

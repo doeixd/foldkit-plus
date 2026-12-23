@@ -390,6 +390,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `ForeignRewritePolicy` | interface | boundary: laws a reader may rewrite by |
 | `HeldForm` | const, type | boundary: reader |
 | `KNOWN_CHECK_IDS` | const | derived abstraction: checks read off a Schema |
+| `MayHold` | interface | derived abstraction: absence read off a Schema |
 | `NullIn` | type | formation rule: apply |
 | `NullOf` | type | formation rule: apply |
 | `NullWritePolicy` | type | derived abstraction: absence read off a Schema |
@@ -432,8 +433,10 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `labelled` | const | formation rule: the judgement |
 | `mapNodes` | const | formation rule: the judgement |
 | `matchArm` | const | boundary: reader |
+| `mayHold` | const | derived abstraction: absence read off a Schema |
 | `nodeOf` | const | formation rule: the judgement |
 | `normalizeRead` | const | boundary: reader |
+| `nullWriteOf` | const | derived abstraction: absence read off a Schema |
 | `ownNode` | const | formation rule: the judgement |
 | `pathReadOf` | const | boundary: reader |
 | `readCheck` | const | derived abstraction: checks read off a Schema |
@@ -454,6 +457,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `scalarCall` | const | formation rule: apply |
 | `scalarNode` | const | formation rule: apply |
 | `settleNode` | const | boundary: reader |
+| `takenForms` | const | derived abstraction: absence read off a Schema |
 | `toNode` | const | formation rule: the judgement |
 | `valueOf` | const | function valueOf() { [native code] } |
 | `wrap` | const | formation rule: the judgement |

@@ -49,7 +49,7 @@ const columnsOf = (
 ): Outcome<ReadonlyArray<Column>> => {
   const refused = () =>
     unsupported(`the field "${Path.format(path)}" has no required scalar column in a keyed table`)
-  if (absenceOf(ast).mayBeAbsent || ast.encoding !== undefined || SchemaAST.isDeclaration(ast))
+  if (absenceOf(ast).declaresAbsence || ast.encoding !== undefined || SchemaAST.isDeclaration(ast))
     return refused()
   const domain = Option.getOrUndefined(domainOfAst(ast))
   const id =

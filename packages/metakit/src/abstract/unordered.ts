@@ -1,5 +1,5 @@
 import { Option, Schema, SchemaAST } from 'effect'
-import { absenceOf } from '../build.js'
+import { absenceOf, mayHold } from '../build.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
@@ -19,8 +19,9 @@ const unordered = (
   let nullable = false
   for (const segment of segments) {
     const info = absenceOf(current)
-    absent ||= info.forms.omitted
-    nullable ||= info.forms.null || info.forms.undefined
+    const { heldForms } = mayHold(current)
+    absent ||= heldForms.omitted
+    nullable ||= heldForms.null || heldForms.undefined
     if (info.present.length !== 1) return false
     const container = info.present[0]!
     if (!SchemaAST.isObjects(container)) return false
@@ -30,8 +31,9 @@ const unordered = (
     current = property.type
   }
   const leaf = absenceOf(current)
-  absent ||= leaf.forms.omitted
-  nullable ||= leaf.forms.null || leaf.forms.undefined
+  const { heldForms } = mayHold(current)
+  absent ||= heldForms.omitted
+  nullable ||= heldForms.null || heldForms.undefined
   const numberMember = leaf.present.find(SchemaAST.isNumber)
   if (numberMember === undefined) return false
   if (absent || Schema.is(Schema.make(numberMember))(NaN)) return true

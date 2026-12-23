@@ -10,6 +10,7 @@
 import { Option, Result, SchemaAST } from 'effect'
 import { Absent } from './absent.js'
 import { absenceOf } from './absence.js'
+import { mayHold } from './mayHold.js'
 import { uncertainAncestorPrefixes } from './footprint.js'
 import * as Node from './node.js'
 import { holdsOpaque } from './nodeReads.js'
@@ -140,8 +141,7 @@ export const substitute = <State>(
           const val = given.get(property.name)
           if (val === undefined) return [property.name, Node.Lit({ value: Absent })] as const
           const lifted = onRow(val)
-          if (absenceOf(property.type).absentWrite !== 'omit')
-            return [property.name, lifted] as const
+          if (mayHold(property.type).absentWrite !== 'omit') return [property.name, lifted] as const
           if (Node.$is('Lit')(lifted) && (lifted.value === null || lifted.value === undefined)) {
             return [property.name, Node.Lit({ value: Absent })] as const
           }

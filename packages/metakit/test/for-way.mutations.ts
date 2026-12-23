@@ -18,7 +18,7 @@ export default [
   },
   {
     name: 'For asks only of the way to the tuple',
-    edits: [{ file: '../src/readsNone.ts', find: 'absenceOf(held).mayBeAbsent ||', replace: '' }],
+    edits: [{ file: '../src/readsNone.ts', find: 'mayHold(held).noValue ||', replace: '' }],
     tests,
   },
   {

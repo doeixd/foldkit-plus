@@ -3,7 +3,7 @@
  * refutes, kept apart from `fits.ts` so `fits.ts` and `state.ts` stay small.
  */
 import { Option } from 'effect'
-import { absenceOf } from '../build.js'
+import { nullWriteOf } from '../build.js'
 import * as Node from '../node.js'
 import * as Verdict from '../verdict.js'
 import type { FieldInfo } from './fields.js'
@@ -83,7 +83,7 @@ const collectRefusedBranches = (
         }
       } else if (
         pk !== undefined &&
-        absenceOf(info.ast).nullWrite === 'refused' &&
+        nullWriteOf(info.ast) === 'refused' &&
         state.nullFacts.get(pk) !== false &&
         state.fields.get(pk)?.nullable === true
       ) {

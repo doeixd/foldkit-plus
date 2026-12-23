@@ -26,8 +26,8 @@ export default [
   edit(
     'an Option key is never none for the solver',
     'prove/shape',
-    'const mayBeAbsent = kernel.mayBeAbsent || optional',
-    'const mayBeAbsent = (kernel.mayBeAbsent && !isOption) || optional',
+    'const mayBeAbsent = noValue || optional',
+    'const mayBeAbsent = (noValue && !isOption) || optional',
   ),
   edit(
     'a conditional is null only where its then branch is',

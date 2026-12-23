@@ -100,7 +100,7 @@ export const readHeld = (place: Option.Option<Place>, held: unknown): Read => {
 }
 
 /** Each lone surrogate as U+FFFD, in keys too; `value` itself where it has none. */
-const wellFormed = (value: unknown): unknown => {
+export const wellFormed = (value: unknown): unknown => {
   if (typeof value === 'string') return value.replace(/\p{Surrogate}/gu, '\uFFFD')
   if (Array.isArray(value)) return unlessSame(value, value.map(wellFormed))
   if (!isRecord(value)) return value

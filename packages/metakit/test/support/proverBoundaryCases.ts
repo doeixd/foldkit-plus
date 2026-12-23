@@ -729,6 +729,19 @@ export interface KnownFinding {
   readonly bySolver?: true
 }
 
+/**
+ * A disagreement that was fixed, kept as a case: what each reader answers now
+ * of the predicate drawn at `draw`, unwrapped. A reader that goes back to the
+ * wrong answer, or stops answering, is not equal to it.
+ */
+export interface SettledFinding {
+  readonly id: string
+  readonly draw: number
+  readonly term: string
+  /** The verdict of each reader, by its name in the sweep. */
+  readonly verdicts: Readonly<Record<string, string>>
+}
+
 const isKnownFinding = (known: KnownFinding, found: Finding): boolean =>
   known.family === found.family &&
   known.readers.includes(found.reader) &&
@@ -751,13 +764,24 @@ export const sweepBoundary = async (c: {
   readonly readers: Readonly<Record<string, BoundaryReader>>
   /** What the test says of each boundary shape (`proverBoundaryDrawn`, or that with its own answers). */
   readonly answers: BoundaryAnswers
+  readonly settled?: ReadonlyArray<SettledFinding>
 }) => {
+  const settled = c.settled ?? []
+  const settledNow: Array<SettledFinding> = []
   const drawn = shapeCounts(boundary(c.answers))
   const found = new Map<string, Finding>()
   let answered = 0
   for (const [draw, open] of c.cases.entries()) {
     await open(async boundaryCase => {
       for (const held of boundaryCase.states) drawn.drew(...new Set(held.shapes))
+      for (const { id } of settled.filter(each => each.draw === draw)) {
+        const verdicts: Record<string, string> = {}
+        for (const [reader, ask] of Object.entries(c.readers)) {
+          verdicts[reader] = (await ask(boundaryCase, boundaryCase.atom)).verdict
+        }
+        const term = Expr.show(boundaryCase.atom(Path.from(boundaryCase.schema)))
+        settledNow.push({ id, draw, term, verdicts })
+      }
       for (const [reader, ask] of Object.entries(c.readers)) {
         const first = await ask(boundaryCase, boundaryCase.goal)
         if (first.answered) answered++
@@ -779,13 +803,20 @@ export const sweepBoundary = async (c: {
       }
     })
   }
-  return { found: [...found.values()], answered, drawn, readers: Object.keys(c.readers) }
+  return {
+    found: [...found.values()],
+    answered,
+    drawn,
+    readers: Object.keys(c.readers),
+    settled,
+    settledNow,
+  }
 }
 
 /**
  * The checks every boundary sweep makes: each shape drawn, each disagreement
- * known, each known one naming a reader of this sweep still found, and some
- * answers checked at all.
+ * known, each known one naming a reader of this sweep still found, each fixed
+ * one answered as its case says, and some answers checked at all.
  */
 export const expectBoundary = (
   result: Awaited<ReturnType<typeof sweepBoundary>>,
@@ -808,5 +839,6 @@ export const expectBoundary = (
     stale,
     'a known disagreement no longer reproduces: the fix landed, so drop its entry',
   ).toEqual([])
+  expect(result.settledNow).toEqual(result.settled)
   expect(result.answered).toBeGreaterThan(0)
 }

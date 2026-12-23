@@ -1,6 +1,6 @@
 /**
  * The table of `docs/semantics.md` ("No value") is read from the document and
- * held against the code: `absenceOf`'s answer for each field Schema, an
+ * held against the code: `mayHold`'s answer for each field Schema, an
  * evaluation of a held value of each way a field holds no value, and a step
  * that writes null. A row that the document gains with no case here, or that
  * a case lacks in the document, fails.
@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Expr, Opt, Path, Transition } from '@doeixd/metakit'
-import { absenceOf, type NullWritePolicy } from '../src/absence.js'
+import { mayHold, nullWriteOf, type NullWritePolicy } from '../src/mayHold.js'
 
 const Value = Schema.Int
 const Input = Schema.Struct({ x: Schema.NullOr(Value) })
@@ -67,6 +67,63 @@ const besideOption = (
       [holding, Transition.run(Write, { k: held }, { x: null }), Result.succeed({ k: held })],
     ],
   }
+}
+
+/** The answers of a field whose Schema takes a null, and perhaps an undefined, as a value of its own. */
+const takesItself = <State>(
+  ast: SchemaAST.AST,
+  held: ReadonlyArray<readonly [holding: Holding, state: State]>,
+  ask: {
+    readonly isNone: (state: State) => boolean
+    readonly isSomeOfValue: () => boolean
+    readonly write: (state: State) => unknown
+    readonly writeOverValue: () => unknown
+  },
+): Case => ({
+  ast,
+  reads: () => held.map(([holding, state]) => [holding, ask.isNone(state), ask.isSomeOfValue()]),
+  writes: () => [
+    ['held', ask.writeOverValue(), Result.succeed({ k: null })],
+    ...held.map(([holding, state]) => [holding, ask.write(state), Result.succeed(state)] as const),
+  ],
+})
+
+const requiredTaking = (
+  schema: Schema.Codec<unknown>,
+  held: ReadonlyArray<readonly [Holding, { readonly k: unknown }]>,
+): Case => {
+  const St = Schema.Struct({ k: schema })
+  const $ = Path.from(St)
+  const Write = Transition.make({
+    state: St,
+    input: Input,
+    apply: ({ state, input }) => [Transition.set(state.k, input.x)],
+  })
+  return takesItself(fieldAst(St), held, {
+    isNone: state => Expr.eval(Opt.isNone($.k), state),
+    isSomeOfValue: () => Expr.eval(Opt.isSome($.k), { k: 3 }),
+    write: state => Transition.run(Write, state, { x: null }),
+    writeOverValue: () => Transition.run(Write, { k: 3 }, { x: null }),
+  })
+}
+
+const optionalTaking = (
+  schema: Schema.Codec<unknown>,
+  held: ReadonlyArray<readonly [Holding, { readonly k?: unknown }]>,
+): Case => {
+  const St = Schema.Struct({ k: Schema.optionalKey(schema) })
+  const $ = Path.from(St)
+  const Write = Transition.make({
+    state: St,
+    input: Input,
+    apply: ({ state, input }) => [Transition.set(state.k, input.x)],
+  })
+  return takesItself(fieldAst(St), held, {
+    isNone: state => Expr.eval(Opt.isNone($.k), state),
+    isSomeOfValue: () => Expr.eval(Opt.isSome($.k), { k: 3 }),
+    write: state => Transition.run(Write, state, { x: null }),
+    writeOverValue: () => Transition.run(Write, { k: 3 }, { x: null }),
+  })
 }
 
 const cases: Readonly<Record<string, Case>> = {
@@ -301,6 +358,24 @@ const cases: Readonly<Record<string, Case>> = {
       ],
     }
   })(),
+  '`Schema.Unknown`': requiredTaking(Schema.Unknown, [
+    ['null', { k: null }],
+    ['held undefined', { k: undefined }],
+  ]),
+  '`Schema.Any`': requiredTaking(Schema.Any, [
+    ['null', { k: null }],
+    ['held undefined', { k: undefined }],
+  ]),
+  '`Schema.Json`': requiredTaking(Schema.Json, [['null', { k: null }]]),
+  '`Schema.optionalKey(Schema.Unknown)`': optionalTaking(Schema.Unknown, [
+    ['null', { k: null }],
+    ['key left out', {}],
+    ['held undefined', { k: undefined }],
+  ]),
+  '`Schema.optionalKey(Schema.Json)`': optionalTaking(Schema.Json, [
+    ['null', { k: null }],
+    ['key left out', {}],
+  ]),
 }
 
 interface Row {
@@ -351,15 +426,16 @@ describe('semantics.md: the table of ways a field holds no value', () => {
     expect(rows.map(row => row.schema).sort()).toEqual(Object.keys(cases).sort())
   })
 
-  it.each(rows)('absenceOf reads $schema as the table says', row => {
-    const info = absenceOf(cases[row.schema]!.ast)
+  it.each(rows)('mayHold reads $schema as the table says', row => {
+    const { ast } = cases[row.schema]!
+    const { heldForms } = mayHold(ast)
     expect({
-      none: info.forms.none,
-      null: info.forms.null,
-      'key left out': info.forms.omitted,
-      'held undefined': info.forms.undefined,
+      none: heldForms.none,
+      null: heldForms.null,
+      'key left out': heldForms.omitted,
+      'held undefined': heldForms.undefined,
     }).toEqual(row.holds)
-    expect(info.nullWrite).toBe(policyOf[row.write])
+    expect(nullWriteOf(ast)).toBe(policyOf[row.write])
   })
 
   it.each(rows)(

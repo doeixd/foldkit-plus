@@ -5,6 +5,7 @@
  */
 import { Option, SchemaAST, type Schema } from 'effect'
 import { absenceOf } from './absence.js'
+import { mayHold } from './mayHold.js'
 import type { DiscriminantKey } from './build.js'
 import * as Node from './node.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
@@ -97,9 +98,8 @@ export const recordOf = (
       if (SchemaAST.isOptional(property.type)) continue
       throw new Error(`[metakit] ${caller}: the value of "${where}" needs its "${name}"`)
     }
-    const absence = absenceOf(property.type)
-    const option = absence.isOption
-    const omitNull = absence.absentWrite === 'omit'
+    const option = absenceOf(property.type).isOption
+    const omitNull = mayHold(property.type).absentWrite === 'omit'
     const plan = Option.map(writePlanOf(property.type, []), compiled => compiled.plan)
     spec.push(attachFieldHold(name, option, omitNull, plan))
     values.push(value.value)

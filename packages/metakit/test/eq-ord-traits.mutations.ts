@@ -134,8 +134,8 @@ export default [
     edits: [
       {
         file: '../src/ops/traits.ts',
-        find: '  if (absenceOf(ast).mayBeAbsent) {',
-        replace: '  if (false && absenceOf(ast).mayBeAbsent) {',
+        find: '  if (absenceOf(ast).declaresAbsence) {',
+        replace: '  if (false && absenceOf(ast).declaresAbsence) {',
       },
     ],
     tests,

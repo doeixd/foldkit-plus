@@ -30,9 +30,9 @@ export default [
     edits: [
       {
         file: '../src/absenceShape.ts',
-        find: "  if (forms.none) return 'none'\n  if (forms.null) return 'null'\n  if (forms.omitted) return 'omit'\n",
+        find: "  if (taken.none) return 'none'\n  if (taken.null) return 'null'\n  if (taken.omitted) return 'omit'\n",
         replace:
-          "  if (forms.omitted) return 'omit'\n  if (forms.none) return 'none'\n  if (forms.null) return 'null'\n",
+          "  if (taken.omitted) return 'omit'\n  if (taken.none) return 'none'\n  if (taken.null) return 'null'\n",
       },
     ],
     tests,
@@ -41,9 +41,10 @@ export default [
     name: 'nullWrite refuses a null where the key may be left out (the old whereAbsent)',
     edits: [
       {
-        file: '../src/absence.ts',
-        find: "nullWrite: mayBeAbsent ? 'fits' : 'refused',",
-        replace: "nullWrite: mayBeAbsent && absentWrite !== 'omit' ? 'fits' : 'refused',",
+        file: '../src/mayHold.ts',
+        find: "if (!noValue || absentWrite === 'refused') return 'refused'",
+        replace:
+          "if (!noValue || absentWrite === 'refused' || absentWrite === 'omit') return 'refused'",
       },
     ],
     tests,
@@ -65,8 +66,8 @@ export default [
     edits: [
       {
         file: '../src/abstract/fits.ts',
-        find: "        if (absence.absentWrite === 'omit') return proved('concrete')\n",
-        replace: "        if (absence.absentWrite === 'omit') return refuted()\n",
+        find: "        if (absentWrite === 'omit') return proved('concrete')\n",
+        replace: "        if (absentWrite === 'omit') return refuted()\n",
       },
     ],
     tests,

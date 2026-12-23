@@ -11,9 +11,9 @@ export default [
     edits: [
       {
         file: '../src/absenceShape.ts',
-        find: "  if (forms.none) return 'none'\n  if (forms.null) return 'null'\n  if (forms.omitted) return 'omit'\n",
+        find: "  if (taken.none) return 'none'\n  if (taken.null) return 'null'\n  if (taken.omitted) return 'omit'\n",
         replace:
-          "  if (forms.omitted) return 'omit'\n  if (forms.none) return 'none'\n  if (forms.null) return 'null'\n",
+          "  if (taken.omitted) return 'omit'\n  if (taken.none) return 'none'\n  if (taken.null) return 'null'\n",
       },
     ],
     tests: ['packages/metakit/test/absence-readers.test.ts'],
@@ -23,9 +23,9 @@ export default [
     edits: [
       {
         file: '../src/ops/recSchema.ts',
-        find: "  const omitNull = absence.absentWrite === 'omit'",
+        find: "  const omitNull = mayHold(type).absentWrite === 'omit'",
         replace:
-          '  const omitNull = !absence.isOption && absence.forms.omitted && !absence.forms.null',
+          '  const omitNull = absenceOf(type).forms.omitted && !absenceOf(type).isOption && !absenceOf(type).declaresNull',
       },
     ],
     tests: ['packages/metakit/test/absence-readers.test.ts'],
@@ -35,9 +35,9 @@ export default [
     edits: [
       {
         file: '../src/transitionReplace.ts',
-        find: "    const omitNull = absence.absentWrite === 'omit'",
+        find: "    const omitNull = mayHold(property.type).absentWrite === 'omit'",
         replace:
-          '    const omitNull = !absence.isOption && absence.forms.omitted && !absence.forms.null',
+          '    const omitNull = absenceOf(property.type).forms.omitted && !absenceOf(property.type).isOption && !absenceOf(property.type).declaresNull',
       },
     ],
     tests: ['packages/metakit/test/absence-readers.test.ts'],
@@ -47,9 +47,9 @@ export default [
     edits: [
       {
         file: '../src/machineEachSubstitute.ts',
-        find: "          if (absenceOf(property.type).absentWrite !== 'omit')\n",
+        find: "          if (mayHold(property.type).absentWrite !== 'omit') return [property.name, lifted] as const\n",
         replace:
-          '          if (!(absenceOf(property.type).forms.omitted && !absenceOf(property.type).isOption && !absenceOf(property.type).forms.null))\n',
+          '          if (!(absenceOf(property.type).forms.omitted && !absenceOf(property.type).isOption && !absenceOf(property.type).declaresNull)) return [property.name, lifted] as const\n',
       },
     ],
     tests: ['packages/metakit/test/absence-readers.test.ts'],
@@ -103,30 +103,30 @@ export default [
     edits: [
       {
         file: '../src/absence.ts',
-        find: '  const mayBeAbsent = forms.null || forms.undefined || forms.omitted || forms.none',
-        replace: '  const mayBeAbsent = forms.null || forms.undefined || forms.none',
+        find: '    declaresAbsence: declaresNull || declaresUndefined || omitted || none,',
+        replace: '    declaresAbsence: declaresNull || declaresUndefined || none,',
       },
     ],
     tests,
   },
   {
-    name: 'absenceOf lets a null fit where the field holds no absence',
+    name: 'nullWriteOf lets a null fit where the field holds no absence',
     edits: [
       {
-        file: '../src/absence.ts',
-        find: "    nullWrite: mayBeAbsent ? 'fits' : 'refused',",
-        replace: "    nullWrite: 'fits',",
+        file: '../src/mayHold.ts',
+        find: "if (!noValue || absentWrite === 'refused') return 'refused'",
+        replace: '',
       },
     ],
     tests,
   },
   {
-    name: 'absenceOf drops none from nullWrite fits',
+    name: 'absenceOf drops none from the ways a Schema declares',
     edits: [
       {
         file: '../src/absence.ts',
-        find: '  const mayBeAbsent = forms.null || forms.undefined || forms.omitted || forms.none',
-        replace: '  const mayBeAbsent = forms.null || forms.undefined || forms.omitted',
+        find: '    declaresAbsence: declaresNull || declaresUndefined || omitted || none,',
+        replace: '    declaresAbsence: declaresNull || declaresUndefined || omitted,',
       },
     ],
     tests,

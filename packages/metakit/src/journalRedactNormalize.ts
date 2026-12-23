@@ -114,7 +114,7 @@ const isRedactedAst = (ast: SchemaAST.AST): boolean => Option.isSome(redactedInn
 const isNullOrRedacted = (ast: SchemaAST.AST): boolean => {
   if (!SchemaAST.isUnion(ast) || ast.types.length !== 2) return false
   const info = absenceOf(ast)
-  if (!info.forms.null || info.forms.undefined || info.present.length !== 1) return false
+  if (!info.declaresNull || info.declaresUndefined || info.present.length !== 1) return false
   return isRedactedAst(info.present[0]!)
 }
 
