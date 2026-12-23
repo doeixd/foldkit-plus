@@ -5,6 +5,42 @@ const js = '../src/compileJsPipeline.ts'
 
 export default [
   {
+    name: 'a machine is lowered twice',
+    edits: [
+      {
+        file: '../src/compileJsPipeline.ts',
+        find: '        return Result.succeed(lowerer(annotated, meta))',
+        replace:
+          '        lowerer(annotated, meta)\n        return Result.succeed(lowerer(annotated, meta))',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the pipeline of a machine annotates it twice',
+    edits: [
+      {
+        file: '../src/compileJsPipeline.ts',
+        find: '    run: definition => Result.succeed(Pass.annotate(definition)),',
+        replace:
+          '    run: definition => Result.succeed(Pass.annotate(Pass.annotate(definition).definition)),',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the pipeline of a machine runs the front twice',
+    edits: [
+      {
+        file: '../src/compileJsPipeline.ts',
+        find: '  machine: over(front, Front.machine<AnyMachine>, Front.machineTerms).pipe(\n',
+        replace:
+          '  machine: over(front, Front.machine<AnyMachine>, Front.machineTerms).pipe(\n    Pipeline.andThen(over(front, Front.machine<AnyMachine>, Front.machineTerms).passes[0]!),\n',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'runSync goes on past a failing pass',
     edits: [
       {

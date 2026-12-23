@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { Session } from 'node:inspector'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Context, Effect, Option, Result, Schema } from 'effect'
@@ -25,6 +26,8 @@ import {
   printModulePass,
 } from '../src/compileJsPipeline.js'
 import { lowerMachine } from '../src/compileLower.js'
+import * as Front from '../src/passes/front.js'
+import { over } from '../src/passes/frontOver.js'
 import { Cart } from './support/statesCart.js'
 
 const double = Pass.sync({
@@ -494,23 +497,45 @@ describe('Compile through the pipeline', () => {
     expect(Compile.source(Compile.machineClient(Book))).not.toContain('Settle')
   })
 
-  it('lowers Cart through the pipeline within 1.2 times the lowering alone', () => {
-    const time = (run: () => unknown) => {
-      const start = performance.now()
-      for (let n = 0; n < 25; n++) run()
-      return performance.now() - start
+  it('lowers Cart calling nothing more often than the front and the lowering alone do together, so no pass or walk runs twice', () => {
+    const session = new Session()
+    session.connect()
+    /** How often `run` calls each function of `src`, counted by V8; the first run fills what is kept. */
+    const calls = (run: () => unknown): ReadonlyMap<string, number> => {
+      run()
+      session.post('Profiler.enable')
+      session.post('Profiler.startPreciseCoverage', { callCount: true, detailed: false })
+      run()
+      const counted = new Map<string, number>()
+      session.post('Profiler.takePreciseCoverage', (_, { result }) => {
+        for (const { url, functions } of result)
+          if (/\/src\//.test(url) && !url.includes('node_modules'))
+            for (const { functionName, ranges } of functions)
+              if (ranges[0]!.count > 0)
+                counted.set(
+                  `${url.replace(/^.*\/src\//, '')} ${functionName} ${ranges[0]!.startOffset}`,
+                  ranges[0]!.count,
+                )
+      })
+      session.post('Profiler.stopPreciseCoverage')
+      session.post('Profiler.disable')
+      return counted
     }
-    const direct = () => lowerMachine(Pass.annotate(Cart), lowerMachinePass.meta)
-    const piped = () => Pipeline.runSync(jsMachinePipeline, Cart)
-    const best = { direct: Number.POSITIVE_INFINITY, piped: Number.POSITIVE_INFINITY }
-    // Rounds alternate and each side keeps its fastest, so warm-up, a collection or a loaded
-    // machine slows both sides alike rather than one. A round of 25 lowerings (about 8 ms)
-    // outlasts a timer tick and a scheduler slice: CI measured 1.42 with rounds of 5 (2 ms).
-    for (let round = 0; round < 30; round++) {
-      best.direct = Math.min(best.direct, time(direct))
-      best.piped = Math.min(best.piped, time(piped))
-    }
-    expect(best.piped / best.direct).toBeLessThanOrEqual(1.2)
+    const standard = over(Front.standard, Front.machine<typeof Cart>, Front.machineTerms)
+    const front = calls(() => Pipeline.runSync(standard, Cart))
+    const direct = calls(() => lowerMachine(Pass.annotate(Cart), lowerMachinePass.meta))
+    const piped = calls(() => Pipeline.runSync(jsMachinePipeline, Cart))
+    session.disconnect()
+    const alone = new Map(direct)
+    for (const [name, count] of front) alone.set(name, (alone.get(name) ?? 0) + count)
+    const compared = [...piped].filter(([name]) => alone.has(name))
+    // Of about 290: a run that counts nothing, or little, compares nothing.
+    expect(compared.length).toBeGreaterThan(200)
+    // What neither calls alone is the `run` of a pass, which runs once.
+    const oftener = [...piped]
+      .map(([name, count]) => ({ name, piped: count, alone: alone.get(name) ?? 1 }))
+      .filter(each => each.piped > each.alone)
+    expect(oftener).toEqual([])
   })
 })
 
