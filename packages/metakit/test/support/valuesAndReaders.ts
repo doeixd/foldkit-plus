@@ -495,7 +495,7 @@ export const roles = {
   'ops/nonFinite.ts': 'value',
   'ops/num.ts': 'value',
   'ops/opt.ts': 'value',
-  'ops/opaqueView.ts': 'reader',
+  'opaqueResult.ts': 'value',
   'ops/optOps.ts': 'value',
   'ops/ord.ts': 'value',
   'ops/partial.ts': 'reader',
@@ -688,7 +688,7 @@ export const roles = {
   // Effect's `Option` prototypes, handed to `readOnce` by evaluation and a compiled step.
   'effectOptions.ts': 'reader',
   // The walk over plain records and arrays every copy makes (`stateCopy`, `readOnce`); it imports no copier.
-  'callerView.ts': 'reader',
+  'callerView.ts': 'shared',
   'copiedWith.ts': 'value',
   // The member a case of a tag selects, for the decoders and `readBy`.
   'caseNarrowing.ts': 'value',

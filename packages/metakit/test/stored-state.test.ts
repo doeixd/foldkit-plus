@@ -103,7 +103,7 @@ describe('a node that gives a stored state', () => {
   const env: typeof Env.Type = { rows: Keyed.make(Rows, [row]), n: 1 }
   const stored = Node.Opaque({
     name: 'left',
-    gives: 'state',
+    gives: Node.storedResult,
     reads: Option.some([]),
     run: () => Option.some(1),
   })
@@ -172,7 +172,7 @@ describe('a node that gives a stored state', () => {
   })
 
   it('is another node than one that gives a term, by key and by print', () => {
-    const term = Node.Opaque({ ...stored, gives: 'term' })
+    const term = Node.Opaque({ ...stored, gives: Node.termResult })
     expect(Node.key(stored)).not.toBe(Node.key(term))
     expect(Equal.equals(Expr.fromNode(stored), Expr.fromNode(term))).toBe(false)
     expect(Expr.show(Expr.fromNode(stored))).toBe('<stored state:left>')
@@ -183,20 +183,21 @@ describe('a node that gives a stored state', () => {
     ['put under a place', () => Node.inSlice(stored, ['at'])],
     ['mapped', () => Node.mapPaths(stored, path => path)],
   ])('gives one still when %s', (_, rewritten) => {
-    expect(rewritten()).toMatchObject({ gives: 'state' })
+    const node = rewritten()
+    expect(Node.$is('Opaque')(node) && node.gives).toBe(Node.storedResult)
   })
 })
 
 describe('a function that gives a term has no stored state to read', () => {
   const stored = Node.Opaque({
     name: 'stored',
-    gives: 'state',
+    gives: Node.storedResult,
     reads: Option.none(),
     run: () => Option.some(42),
   })
   const asking = Node.Opaque({
     name: 'asking',
-    gives: 'term',
+    gives: Node.termResult,
     reads: Option.none(),
     // @ts-expect-error a term's function asks for terms alone
     run: (env, _, evaluate) => evaluate(stored, env, 'state'),
@@ -230,7 +231,7 @@ describe('a function that gives a term has no stored state to read', () => {
   it('and no name makes the key of one kind the key of the other', () => {
     const run = () => 1
     const nodes = ['x', 'state:x', 'term:x', ':x'].flatMap(name =>
-      (['term', 'state'] as const).map(gives =>
+      [Node.termResult, Node.storedResult].map(gives =>
         Node.Opaque({ name, gives, reads: Option.none(), run }),
       ),
     )

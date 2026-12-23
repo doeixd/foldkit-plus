@@ -201,7 +201,7 @@ export const opaque = <
       value: wrap<Env, unknown>(
         Node.Opaque({
           name: `${name}:${Path.format(target)}`,
-          gives: 'state',
+          gives: Node.storedResult,
           reads: Option.some(reads),
           // A key the body left out is deleted, not written as null.
           run: handedAsHeld(step =>

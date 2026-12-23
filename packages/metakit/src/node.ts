@@ -10,14 +10,23 @@
  * over `If` and the primitives and need no table entry.
  */
 import { handed } from './handedOver.js'
-import { Opaque as opaqueNode, type Opaque as OpaqueNode, type OpaqueParts } from './nodeTree.js'
+import { Opaque as opaqueNode } from './nodeTree.js'
+import type { Opaque as OpaqueNode, OpaqueGives, OpaqueParts } from './nodeTree.js'
+
+export { termResult, storedResult } from './opaqueResult.js'
 
 /** A term over a function a caller wrote, which is handed copies of what can change in its environment. */
 export type Opaque = OpaqueNode
-export const Opaque = (parts: OpaqueParts): Opaque => {
-  const { run } = parts
+export const Opaque = <G extends OpaqueGives>(parts: OpaqueParts<G>): Opaque => {
+  const { name, gives, reads, run, label } = parts
   // What is no function goes on as it is, for the constructor to refuse by name.
-  return opaqueNode({ ...parts, run: typeof run === 'function' ? handed(run) : run })
+  return opaqueNode({
+    name,
+    gives,
+    reads,
+    label,
+    run: typeof run === 'function' ? handed(run) : run,
+  })
 }
 
 export { Absent } from './absent.js'
@@ -78,6 +87,7 @@ export {
   RowsOver,
   binder,
   formsAlong,
+  isOpaqueResult,
   rowsFolds,
   unknownFold,
 } from './nodeTree.js'

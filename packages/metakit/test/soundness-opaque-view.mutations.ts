@@ -79,22 +79,18 @@ export default [
   ),
   one(
     'an answer of an Opaque is taken as it is given',
-    'ops/opaqueView.ts',
-    `    toLogicalValue(
-      run(view, foreign, (body, at) => evalNode(body, at, foreign, walk, runOpaque)),
-      'opaque',
-    ),`,
-    '    run(view, foreign, (body, at) => evalNode(body, at, foreign, walk, runOpaque)),',
+    'opaqueResult.ts',
+    "toLogicalValue(run(held, foreign, evaluate), 'opaque')",
+    'run(held, foreign, evaluate)',
   ),
   one(
     'a step takes the answer of an Opaque as it is given',
     'ops/eval.ts',
-    `        : toLogicalValue(
-            // A term gives no stored state, so what it runs is asked for terms only.
-            node.run(env, foreign, (body, at) => evalRead(body, at, foreign, reads)),
-            'opaque',
-          )`,
-    '        : valueOf(node.run(env, foreign, (body, at) => evalRead(body, at, foreign, reads)))',
+    `    return toLogicalValue(
+      node.run(env, foreign, (body, at) => evalRead(body, at, foreign, reads)),
+      'opaque',
+    )`,
+    '    return valueOf(node.run(env, foreign, (body, at) => evalRead(body, at, foreign, reads)))',
   ),
   one(
     "rejection: the pair reader asks the caller's own policy",

@@ -166,13 +166,10 @@ export default [
     '  false\n    ? toLogicalValue(',
   ),
   edit(
-    'ops/opaqueView: Opaque skips logical ingress',
-    '../src/ops/opaqueView.ts',
-    `    toLogicalValue(
-      run(view, foreign, (body, at) => evalNode(body, at, foreign, walk, runOpaque)),
-      'opaque',
-    ),`,
-    '    run(view, foreign, (body, at) => evalNode(body, at, foreign, walk, runOpaque)),',
+    'opaqueResult: Opaque skips logical ingress',
+    '../src/opaqueResult.ts',
+    "toLogicalValue(run(held, foreign, evaluate), 'opaque')",
+    'run(held, foreign, evaluate)',
   ),
   edit(
     'ops/foreignCall: undeclared ForeignOp skips logical ingress',

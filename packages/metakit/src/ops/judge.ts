@@ -12,13 +12,13 @@ import * as Path from '../path.js'
 import * as Verdict from '../verdict.js'
 import {
   applyCallOp,
+  runOpaque,
   ifArm,
   keepsGivenOperand,
   matchArm,
   normalizeRead,
   type ForeignImplementations,
 } from './eval.js'
-import { runOpaque } from './opaqueView.js'
 import { foreignCallsIn, holdsOpaque } from '../nodeReads.js'
 import {
   createEvidenceTracker,
@@ -305,7 +305,7 @@ const settleWithTracker = (
       Opaque: opaque => {
         if (
           !inBranch &&
-          opaque.gives === 'term' &&
+          opaque.gives.kind === 'term' &&
           Option.isSome(opaque.reads) &&
           opaque.reads.value.every(segments =>
             Option.exists(
@@ -314,7 +314,7 @@ const settleWithTracker = (
             ),
           )
         ) {
-          return runOpaque(opaque.run, env, foreign, walk)
+          return runOpaque(opaque, env, foreign, walk)
         }
         return new Leftover(
           Option.none(),

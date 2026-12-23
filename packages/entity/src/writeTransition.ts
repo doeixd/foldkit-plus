@@ -222,7 +222,7 @@ const build = (write: AnyWrite): WriteTransition => {
     }
     return Node.Opaque({
       name: `${entity.name}.${field.key}:given`,
-      gives: 'state',
+      gives: Node.storedResult,
       reads: Option.some([
         ['input', key],
         ['state', 'row', field.key],
@@ -309,7 +309,7 @@ const build = (write: AnyWrite): WriteTransition => {
           ['row', field.key],
           Node.Opaque({
             name: `${entity.name}.${field.key}:revision`,
-            gives: 'term',
+            gives: Node.termResult,
             reads: Option.some([['state', 'row', field.key]]),
             run: env => {
               const held = (env as { state: WriteState }).state.row[field.key]

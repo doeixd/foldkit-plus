@@ -133,7 +133,7 @@ export const callOperator = (
     })
     return Node.Opaque({
       name: Node.foreignName(operator),
-      gives: 'term',
+      gives: Node.termResult,
       reads: Option.none(),
       run: () => refusal,
     })

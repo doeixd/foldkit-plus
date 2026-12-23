@@ -392,7 +392,7 @@ export const childInputNodeOf = (
   const fallback = () =>
     Node.Opaque({
       name: 'Machine.each.input',
-      gives: 'term',
+      gives: Node.termResult,
       reads: Option.some([['input']]),
       run: handedAsHeld(env => stripKey((env as { readonly input: unknown }).input, key)),
     })

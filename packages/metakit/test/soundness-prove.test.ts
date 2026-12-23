@@ -613,7 +613,7 @@ describe('prover and Abstract soundness pass (H1-H16)', () => {
       const S = Schema.Struct({ x: Schema.Int })
       const opq = Expr.fromNode<typeof S.Type, number | null>(
         Node.Opaque({
-          gives: 'term',
+          gives: Node.termResult,
           name: 'boom',
           reads: Option.none(),
           run: () => Node.illTyped('boom', 'a number', 'bad'),
@@ -622,7 +622,7 @@ describe('prover and Abstract soundness pass (H1-H16)', () => {
       const fnBoom = Fn.params({ x: Schema.Int }).body(() =>
         Expr.fromNode<unknown, number | null>(
           Node.Opaque({
-            gives: 'term',
+            gives: Node.termResult,
             name: 'boom',
             reads: Option.none(),
             run: () => Node.illTyped('boom', 'a number', 'bad'),
@@ -1392,7 +1392,7 @@ describe('seeded soundness property (edge values, 3VL, sets, keyed lists, nested
         .body(() =>
           Expr.fromNode<unknown, number>(
             Node.Opaque({
-              gives: 'term',
+              gives: Node.termResult,
               name: 'prop-opaque',
               reads: Option.none(),
               run: () => Node.illTyped('prop-opaque', 'number', 'bad'),

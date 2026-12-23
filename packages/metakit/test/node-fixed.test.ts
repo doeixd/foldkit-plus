@@ -352,7 +352,7 @@ describe('a term does not change after it is made, so what a reader remembers of
       name: 'o',
       reads: Option.some([['n']]),
       run: () => 1,
-      gives: 'term',
+      gives: Node.termResult,
     }),
     setting: Node.Rows({
       fold: patchFold,

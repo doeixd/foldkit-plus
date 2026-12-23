@@ -49,8 +49,9 @@ const rebuildList = (value: unknown, previous: unknown): unknown =>
   // held list's method: a `Keyed`'s, frozen, or a caller's, whose answer a step's copy refuses
   isHeldList(previous) && isArray(value) ? previous.rebuild(value) : value
 
-/** Whether what a write's `node` gives is stored as it is: what a body left in a state (`gives: 'state'`). */
-export const givesStored = (node: Node): boolean => node._tag === 'Opaque' && node.gives === 'state'
+/** Whether what a write's `node` gives is stored as it is: what a body left in a state (`Node.storedResult`). */
+export const givesStored = (node: Node): boolean =>
+  node._tag === 'Opaque' && node.gives.kind === 'state'
 
 /** Whether `node` patches a list, holding each field it writes over the row's own. */
 export const patchesInPlace = (node: Node): boolean =>

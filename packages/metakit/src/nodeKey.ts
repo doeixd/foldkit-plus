@@ -116,7 +116,7 @@ export const keyWithin = (node: Node, scope: ReadonlyArray<Binder>): string => {
         otherwise,
         { onNone: () => '', onSome: rest => `,_:${at(rest)}` },
       )})`,
-    Opaque: ({ name, gives, run }) => `opaque#${identityOf(run)}:${gives}:${name}`,
+    Opaque: ({ name, gives, run }) => `opaque#${identityOf(run)}:${gives.kind}:${name}`,
     Rows: rows => {
       const inner = [...scope, rows.binder]
       const body = (part: Node): string => keyWithin(part, inner)

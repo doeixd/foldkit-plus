@@ -197,12 +197,9 @@ export default [
   ),
   mutation(
     'H10: a reader takes the answer of an Opaque as it is given',
-    'ops/opaqueView.ts',
-    `    toLogicalValue(
-      run(view, foreign, (body, at) => evalNode(body, at, foreign, walk, runOpaque)),
-      'opaque',
-    ),`,
-    `    run(view, foreign, (body, at) => evalNode(body, at, foreign, walk, runOpaque)) ?? null,`,
+    'opaqueResult.ts',
+    "toLogicalValue(run(held, foreign, evaluate), 'opaque')",
+    'run(held, foreign, evaluate) ?? null',
   ),
 
   // H11: elementsOf unwraps Option.none() before null check

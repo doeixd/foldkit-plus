@@ -223,7 +223,7 @@ const ways: Readonly<Record<string, Way>> = {
       Expr.fromNode<Env, boolean>(
         Node.Opaque({
           name: 'outer',
-          gives: 'term',
+          gives: Node.termResult,
           reads: Option.none(),
           run: (env, _, evaluate) => evaluate(touching(given, true).node, env),
         }),

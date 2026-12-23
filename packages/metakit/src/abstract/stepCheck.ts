@@ -40,7 +40,7 @@ import type { Authentic } from '../made.js'
 const unreadable = (segments: ReadonlyArray<string>): Node.Node =>
   Node.Opaque({
     name: `written:${Path.format(segments)}`,
-    gives: 'term',
+    gives: Node.termResult,
     reads: Option.none(),
     run: () => null,
   })
@@ -104,7 +104,7 @@ export const rulesUnder = (schema: Schema.Top, under: Node.SliceAt): ReadonlyArr
       .map(check =>
         Node.Opaque({
           name: `the rule at "${Path.format([...under, ...check.at])}" ${check.describe}`,
-          gives: 'term',
+          gives: Node.termResult,
           reads: Option.none(),
           run: () => null,
         }),

@@ -11,7 +11,6 @@ import { isExpr, nodeOf, wrap } from './ops/core.js'
 import { evalNode, type ForeignImplementations } from './ops/eval.js'
 import type { FactSources, Receipt } from './ops/factSource.js'
 import { judgeNode } from './ops/judge.js'
-import { runOpaque } from './ops/opaqueView.js'
 import { residualizeNode, specializeNode } from './ops/residualize.js'
 import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
 import type { Expr as ExprType } from './path.js'
@@ -49,9 +48,7 @@ const read = (
 ): unknown => {
   if (!isExpr(expr)) return notMadeTerm()
   const foreign = readForeignOption(options)
-  return foreign.ok
-    ? evalNode(expr.node, env, foreign.value, reading(), runOpaque)
-    : foreign.refusal
+  return foreign.ok ? evalNode(expr.node, env, foreign.value, reading(), 'view') : foreign.refusal
 }
 
 /**

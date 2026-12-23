@@ -206,7 +206,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
   const steppedField = (field: string): Node.Node =>
     Node.Opaque({
       name: `Machine.each(${Path.format(list.segments)}).${field}`,
-      gives: 'state',
+      gives: Node.storedResult,
       reads: liftedReads,
       run: handedAsHeld((env, _foreign, evaluate) => {
         const row = stepRow(env as object, evaluate)

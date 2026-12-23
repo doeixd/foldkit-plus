@@ -89,21 +89,24 @@ export default [
   edit(
     'Confirm-H2-opaque-judge: judgeNode hands an Opaque the live environment',
     'ops/judge.ts',
-    'return runOpaque(opaque.run, env, foreign, walk)',
+    'return runOpaque(opaque, env, foreign, walk)',
     'return normalizeRead(opaque.run(env, foreign, () => null))',
   ),
   edit(
     'Confirm-H2-opaque-residualize: residualizeNode hands an Opaque the live environment',
     'ops/residualize.ts',
-    'value: runOpaque(opaque.run, env, foreign, reads)',
+    'value: runOpaque(opaque, env, foreign, reads)',
     'value: normalizeRead(opaque.run(env, foreign, () => null))',
   ),
-  edit(
-    'Confirm-H2-opaque-eval: evalResult hands an Opaque the live environment',
-    'exprRead.ts',
-    'evalNode(expr.node, env, foreign.value, reading(), runOpaque)',
-    'evalNode(expr.node, env, foreign.value, reading())',
-  ),
+  {
+    ...edit(
+      'Confirm-H2-opaque-eval: evalResult hands an Opaque the live environment',
+      'exprRead.ts',
+      "evalNode(expr.node, env, foreign.value, reading(), 'view')",
+      'evalNode(expr.node, env, foreign.value, reading())',
+    ),
+    tests: [...tests, 'packages/metakit/test/soundness-opaque-view.test.ts'],
+  },
   edit(
     'M1-intent-snapshot: Machine.intent re-reads options on every .can() call',
     'can.ts',

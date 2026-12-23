@@ -66,7 +66,7 @@ const good: Good = {
   Match: { on: text, cases: [['a', one]], otherwise: Option.some(one), label: 'match' },
   Opaque: {
     name: 'opaque',
-    gives: 'term',
+    gives: Node.termResult,
     reads: Option.some([['x'], ['y', 'z']]),
     run: () => 1,
     label: 'opaque',

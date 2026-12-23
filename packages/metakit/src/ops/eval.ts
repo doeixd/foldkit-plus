@@ -336,17 +336,28 @@ export const applyCallOp = (
 
 export { EVALUATION_VERSION } from '../evaluationVersion.js'
 
-/**
- * How a reader runs an `Opaque` term's function where it does not hand it the
- * environment as it is (`opaqueView.ts`): its answer in the logical domain, or
- * a refusal. Handed in, so a page that only steps holds no such runner.
- */
-export type OpaqueRunner = (
-  run: Node.Opaque['run'],
+/** A step already holds its environment. A deciding reader needs a view over the caller's. */
+type OpaqueRead = 'held' | 'view'
+
+/** Only an opaque term carries a view. Its nested terms share this traversal. */
+export const runOpaque = (
+  node: Node.Opaque,
   env: unknown,
   foreign: Authentic<Node.ForeignImplementations>,
   reads: Copying,
-) => unknown
+  opaque: OpaqueRead = 'view',
+): unknown => {
+  if (node.gives.kind === 'state') return storedState(node)
+  if (opaque === 'held')
+    return toLogicalValue(
+      node.run(env, foreign, (body, at) => evalRead(body, at, foreign, reads)),
+      'opaque',
+    )
+  const answer = node.gives.view(node.run, env, foreign, reads, (body, at) =>
+    evalNode(body, at, foreign, reads, 'view'),
+  )
+  return isStop<unknown>(answer) ? unreadable(answer) : answer
+}
 
 /**
  * Evaluate `node` against a concrete `env`: a value, null, or a
@@ -361,7 +372,7 @@ export const evalNode = (
   env: unknown,
   foreign: Node.ForeignImplementations = EMPTY_FOREIGN,
   reads: Copying = reading(),
-  opaque?: OpaqueRunner,
+  opaque: OpaqueRead = 'held',
 ): unknown => {
   const asked = askNode(node)
   if (Node.isRefusal(asked)) return asked
@@ -386,7 +397,7 @@ export const evaluateWith = (
 }
 
 const evalAs = (
-  takes: Node.OpaqueGives | undefined,
+  takes: Node.OpaqueGives['kind'] | undefined,
   node: Node.Node,
   env: unknown,
   foreign: Authentic<Node.ForeignImplementations>,
@@ -394,9 +405,9 @@ const evalAs = (
 ): unknown => {
   if (takes === 'state') {
     const each: Node.Evaluate = (body, at, taken) => evalAs(taken, body, at, foreign, reads)
-    if (Node.$is('Opaque')(node) && node.gives === 'state') return node.run(env, foreign, each)
+    if (Node.$is('Opaque')(node) && node.gives.kind === 'state') return node.run(env, foreign, each)
     // A patch that is the whole of a write writes its rows, so the fields it sets take one too.
-    if (Node.$is('Rows')(node)) return evalRows(node, env, foreign, reads, undefined, each)
+    if (Node.$is('Rows')(node)) return evalRows(node, env, foreign, reads, 'held', each)
   }
   return evalRead(node, env, foreign, reads)
 }
@@ -421,7 +432,7 @@ const evalRead = (
   env: unknown,
   foreign: Authentic<Node.ForeignImplementations>,
   reads: Copying,
-  opaque?: OpaqueRunner,
+  opaque: OpaqueRead = 'held',
 ): unknown =>
   Node.$match(node, {
     Lit: ({ value }) => valueOf(value),
@@ -438,16 +449,7 @@ const evalRead = (
       const taken = matchArm(node, evalRead(node.on, env, foreign, reads, opaque))
       return 'arm' in taken ? evalRead(taken.arm, env, foreign, reads, opaque) : taken.value
     },
-    Opaque: node => {
-      if (node.gives === 'state') return storedState(node)
-      return opaque !== undefined
-        ? opaque(node.run, env, foreign, reads)
-        : toLogicalValue(
-            // A term gives no stored state, so what it runs is asked for terms only.
-            node.run(env, foreign, (body, at) => evalRead(body, at, foreign, reads)),
-            'opaque',
-          )
-    },
+    Opaque: node => runOpaque(node, env, foreign, reads, opaque),
     Rows: rows =>
       evalRows(rows, env, foreign, reads, opaque, (body, each) =>
         evalRead(body, each, foreign, reads, opaque),
@@ -460,7 +462,7 @@ const evalRows = (
   env: unknown,
   foreign: Authentic<Node.ForeignImplementations>,
   reads: Copying,
-  opaque: OpaqueRunner | undefined,
+  opaque: OpaqueRead,
   each: Node.Evaluate,
 ): unknown => {
   const source = Node.rowsSource(rows.over)

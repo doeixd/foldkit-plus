@@ -452,7 +452,7 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
     it('normalizes Opaque undefined return to null so Opt.getOrElse takes the fallback', () => {
       const opUndef = Expr.fromNode<E, number | null>(
         Node.Opaque({
-          gives: 'term',
+          gives: Node.termResult,
           name: 'returnsUndefined',
           reads: Option.some([['x']]),
           run: () => undefined,

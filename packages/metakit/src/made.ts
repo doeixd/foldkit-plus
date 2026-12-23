@@ -17,6 +17,7 @@ export type MadeKind =
   | 'term'
   | 'path'
   | 'node'
+  | 'opaque-result'
   | 'binder'
   | 'op'
   | 'fold'

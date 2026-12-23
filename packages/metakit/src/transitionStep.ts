@@ -176,7 +176,7 @@ const stages = <State, Input, Emit, Supplied>(
   // The input and supplied values are read from the copies their checks make, once they are checked.
   let env: TransitionEnv<State, Input, Supplied> = { state, input, supplied: given }
   const refusals = scratch<Refusal>()
-  const valueOf = (node: Node, takes?: OpaqueGives): unknown => {
+  const valueOf = (node: Node, takes?: OpaqueGives['kind']): unknown => {
     const value = evaluate(node, env, takes)
     if (isRefusal(value)) add(refusals, value)
     return value

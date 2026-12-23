@@ -1871,6 +1871,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `inSlice` | const |
 | `isForeign` | const |
 | `isForeignAllowed` | const |
+| `isOpaqueResult` | const |
 | `isRefusal` | const |
 | `key` | const |
 | `keyWithin` | const |
@@ -1892,7 +1893,9 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `rowsBody` | const |
 | `rowsFolds` | const |
 | `rowsSource` | const |
+| `storedResult` | const |
 | `substitutePaths` | const |
+| `termResult` | const |
 | `textIdentity` | const |
 | `unbound` | const |
 | `unknownFold` | const |

@@ -177,6 +177,7 @@ const OTHER_KINDS: ReadonlySet<string> = new Set([
   'term',
   'path',
   'node',
+  'opaque-result',
   'binder',
   'op',
   'fold',

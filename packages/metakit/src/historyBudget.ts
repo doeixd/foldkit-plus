@@ -89,10 +89,10 @@ const readLabel = (raw: Readonly<Record<string, unknown>>): { readonly label?: s
   return { label }
 }
 
-/** What an opaque node's function gives, read once; anything but the two its constructors write is refused. */
+/** What an opaque node's function gives, read once; only a descriptor this copy made is accepted. */
 const readGives = (raw: unknown): Node.OpaqueGives => {
-  if (raw === 'term' || raw === 'state') return raw
-  throw new Error('Opaque.gives must be "term" or "state"')
+  if (Node.isOpaqueResult(raw)) return raw
+  throw new Error('Opaque.gives must be a result made here')
 }
 
 const readStringArray = (raw: unknown, label: string): ReadonlyArray<string> => {

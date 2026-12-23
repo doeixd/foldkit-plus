@@ -1,5 +1,6 @@
 /** The seven node kinds, a `Rows` node's folds, and the constructors, which alone make a node. */
 import { Data, Option, type SchemaAST } from 'effect'
+import type { Copying } from './copyWalk.js'
 import { literalValue } from './literalValue.js'
 import { type Authentic, isAuthentic, made } from './made.js'
 import {
@@ -193,7 +194,23 @@ export interface Opaque extends LabeledNode {
  * left out (`Absent`) and a `Map` keep their form. Every constructor of the
  * node says which, and a rewrite of the node keeps it.
  */
-export type OpaqueGives = 'term' | 'state'
+export type OpaqueGives = Authentic<
+  | {
+      readonly kind: 'term'
+      readonly view: (
+        run: Opaque['run'],
+        env: unknown,
+        foreign: ForeignImplementations,
+        walk: Copying,
+        evaluate: EvaluateTerm,
+      ) => unknown
+    }
+  | { readonly kind: 'state' }
+>
+
+/** The part itself is the authority. A copy with the same kind cannot supply a reader. */
+export const isOpaqueResult = (part: unknown): part is OpaqueGives =>
+  isAuthentic('opaque-result', part)
 
 /**
  * A reader's evaluation of `node` against a concrete `env`: a value, null,
@@ -201,24 +218,23 @@ export type OpaqueGives = 'term' | 'state'
  * term unless given: only a write's value and a field a patch sets take a
  * stored state, and everywhere else a node that gives one is refused.
  */
-export type Evaluate = (node: Node, env: unknown, takes?: OpaqueGives) => unknown
+export type Evaluate = (node: Node, env: unknown, takes?: OpaqueGives['kind']) => unknown
 
 /** The evaluation a function that gives a term is handed: it has no way to ask for a stored state. */
 export type EvaluateTerm = (node: Node, env: unknown) => unknown
 
 /** What an `Opaque` node is made of: what its function may ask its reader for follows from what it gives. */
-export type OpaqueParts = Pick<Opaque, 'name' | 'reads' | 'label'> &
-  (
-    | {
-        readonly gives: 'term'
-        readonly run: (
-          env: unknown,
-          foreign: ForeignImplementations,
-          evaluate: EvaluateTerm,
-        ) => unknown
-      }
-    | (Pick<Opaque, 'run'> & { readonly gives: 'state' })
-  )
+export type OpaqueParts<G extends OpaqueGives = OpaqueGives> = Pick<
+  Opaque,
+  'name' | 'reads' | 'label'
+> & {
+  readonly gives: G
+  readonly run: (
+    env: unknown,
+    foreign: ForeignImplementations,
+    evaluate: G['kind'] extends 'state' ? Evaluate : EvaluateTerm,
+  ) => unknown
+}
 
 /** The folds there are: the set a `Rows` node's fold is named from is closed. */
 export const rowsFolds = [
@@ -416,7 +432,8 @@ export const Match = (parts: Parts<'Match'>): Match =>
 
 const opaqueParts: Takes<Parts<'Opaque'>> = {
   name: text,
-  gives: /* @__PURE__ */ oneOf<OpaqueGives>('term', 'state'),
+  gives: (part, at) =>
+    isOpaqueResult(part) ? part : wrong(at, 'an opaque result made here', part),
   reads: /* @__PURE__ */ option(/* @__PURE__ */ list(segments)),
   run: running,
   label: maybeText,

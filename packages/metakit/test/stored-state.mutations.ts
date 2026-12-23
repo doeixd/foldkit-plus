@@ -17,27 +17,31 @@ export default [
   mutation(
     'the key of a node leaves out what it gives',
     'nodeKey.ts',
-    '${identityOf(run)}:${gives}:${name}',
+    '${identityOf(run)}:${gives.kind}:${name}',
     '${identityOf(run)}:${name}',
   ),
   mutation(
     'a stored state is read as a term by whatever operator holds it',
     'ops/eval.ts',
-    "      if (node.gives === 'state') return storedState(node)\n",
-    '',
+    "  if (node.gives.kind === 'state') return storedState(node)\n",
+    "  if (node.gives.kind === 'state') return toLogicalValue(node.run(env, foreign, (body, at) => evalRead(body, at, foreign, reads)), 'opaque')\n",
   ),
-  mutation(
-    'residualize runs a node that gives a stored state',
-    'ops/residualize.ts',
-    "opaque.gives === 'term' &&",
-    '',
-  ),
-  mutation(
-    'judge runs a node that gives a stored state',
-    'ops/judge.ts',
-    "opaque.gives === 'term' &&",
-    '',
-  ),
+  ...(['residualize', 'judge'] as const).map(reader => ({
+    name: `${reader} runs a node that gives a stored state`,
+    edits: [
+      {
+        file: `../src/ops/${reader}.ts`,
+        find: "opaque.gives.kind === 'term' &&",
+        replace: '',
+      },
+      {
+        file: `../src/ops/${reader}.ts`,
+        find: `runOpaque(opaque, env, foreign, ${reader === 'judge' ? 'walk' : 'reads'})`,
+        replace: `runOpaque({ ...opaque, gives: Node.termResult }, env, foreign, ${reader === 'judge' ? 'walk' : 'reads'})`,
+      },
+    ],
+    tests,
+  })),
   mutation(
     'a step takes a write as a term',
     'transitionStep.ts',
@@ -65,15 +69,26 @@ export default [
   mutation(
     'the print of a node leaves out what it gives',
     'exprShow.ts',
-    "gives === 'state' ? 'stored state' : 'opaque'",
+    "gives.kind === 'state' ? 'stored state' : 'opaque'",
     "'opaque'",
   ),
-  mutation(
-    'a node put under a place gives a term',
-    'nodePaths.ts',
-    '        gives,\n        reads: Option.map(reads, list => list.map(s =>',
-    "        gives: 'term',\n        reads: Option.map(reads, list => list.map(s =>",
-  ),
+  {
+    name: 'a node put under a place gives a term',
+    edits: [
+      {
+        file: '../src/nodePaths.ts',
+        find: "import { Option } from 'effect'",
+        replace: "import { Option } from 'effect'\nimport { termResult } from './opaqueResult.js'",
+      },
+      {
+        file: '../src/nodePaths.ts',
+        find: '        gives,\n        reads: Option.map(reads, list => list.map(s =>',
+        replace:
+          '        gives: termResult,\n        reads: Option.map(reads, list => list.map(s =>',
+      },
+    ],
+    tests,
+  },
   mutation(
     'Transition.opaque reads what its body left as a term',
     'transitionOpaque.ts',

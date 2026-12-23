@@ -21,6 +21,7 @@ import { askParts } from '../optionReads.js'
 import * as Path from '../path.js'
 import {
   applyCallOp,
+  runOpaque,
   evalNode,
   ifArm,
   keepsGivenOperand,
@@ -28,7 +29,6 @@ import {
   normalizeRead,
   type ForeignImplementations,
 } from './eval.js'
-import { runOpaque } from './opaqueView.js'
 import {
   createTrace,
   decideIfCondWithFacts,
@@ -441,7 +441,7 @@ const runSpecialize = (
       Opaque: opaque => {
         if (
           !inBranch &&
-          opaque.gives === 'term' &&
+          opaque.gives.kind === 'term' &&
           Option.isSome(opaque.reads) &&
           opaque.reads.value.every(segments =>
             Option.exists(
@@ -450,7 +450,7 @@ const runSpecialize = (
             ),
           )
         ) {
-          return Node.Lit({ value: runOpaque(opaque.run, env, foreign, reads) })
+          return Node.Lit({ value: runOpaque(opaque, env, foreign, reads) })
         }
         recordLeftAlone(
           trace,

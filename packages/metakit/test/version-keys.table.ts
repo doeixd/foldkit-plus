@@ -348,6 +348,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Path traits share the root key cache and path arm. The hold plan reads Option targets from the same non-null union members. No key, stored form or wire format changes.',
       },
+      {
+        version: '20',
+        hash: 'f197ba796a79da2ac800b9bf400081292a50e1914d41b6cd5f4f9ea6a402772c',
+        unchanged:
+          'Opaque results carry the existing caller view. Held evaluation and caller evaluation still normalize terms in their own environments, and only a whole write takes stored state.',
+      },
     ],
   },
   {
@@ -1172,6 +1178,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The proof checker does not compare histories or take runner lists. Only verification now projects each item as it is read and ranks differences ahead of unread values.',
       },
+      {
+        version: '+prove@15 1',
+        hash: 'b1188077098fe4e8894acf6e0e5a698fcc679179c993724d4f1b3a9b51b1cda4',
+        unchanged:
+          'The prover still treats opaque bodies as unknown. The result descriptor preserves the kind used in node keys.',
+      },
     ],
   },
   {
@@ -1735,6 +1747,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '9a0b7f207c76c638eea841145262bb4e134bfd399408fe100e602381e9dedcd5',
         unchanged:
           'Fold and source identities share one registry module. Literal symbol numbers remain process-local, and the relation digest, wire and evaluation rules are unchanged.',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@8 metakit/lowered-structured@2 4',
+        hash: '3d142e4c34cbd220950776463e6e41ef8f24fa0e9e5f2b834fee767f00bde1e5',
+        unchanged:
+          'Opaque functions still have no lowered representation. Their result descriptor changes neither emitted code nor refusal.',
       },
     ],
   },
@@ -2315,6 +2333,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Fold and source identities share one registry module. Literal symbol numbers remain process-local, and the relation digest, wire and evaluation rules are unchanged.',
       },
+      {
+        version: '2,2 2 6',
+        hash: '596b53557aaa5c799497c83574b5148cc0fde3957f67cec46deface15d343a02',
+        unchanged: 'SQL still refuses opaque bodies. No SQL expression or binding changes.',
+      },
     ],
   },
   {
@@ -2615,6 +2638,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'a3d16ba51f7ee828a0c727477b2cab4ab144ae4ee359380f125eb260dfa2f67a',
         unchanged:
           'Fold and source identities share one registry module. Literal symbol numbers remain process-local, and the relation digest, wire and evaluation rules are unchanged.',
+      },
+      {
+        version: '1,1,1 1 2,1 1',
+        hash: '2585a5d7504f0d4f4c090fdc11995093bc0fa02b68686ff350839475710245dc',
+        unchanged:
+          'Rewrites preserve the same opaque body and result kind by carrying the descriptor through intact. Node keys still use the kind.',
       },
     ],
   },
@@ -3081,6 +3110,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '8633f3096023d73450ee71e9e7af901ba434d68509ed5b542e67bacf14caf05c',
         unchanged:
           'Fold and source identities share one registry module. Literal symbol numbers remain process-local, and the relation digest, wire and evaluation rules are unchanged.',
+      },
+      {
+        version: '2',
+        hash: '8f8bf3a9fd547c7fe64d3779214e1b2287528407658027dab8ad7bfa612fcbfb',
+        unchanged:
+          'A stored result still requires a whole write. The check reads the same kind from the authenticated descriptor.',
       },
     ],
   },

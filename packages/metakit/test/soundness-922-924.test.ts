@@ -419,7 +419,7 @@ describe('#924 (M5): Abstract replay does not evaluate disabled emits', () => {
     })
     const opaqueChildRefusal = Expr.fromNode<unknown, number>(
       Node.Opaque({
-        gives: 'term',
+        gives: Node.termResult,
         name: 'child-invalid',
         reads: Option.none(),
         run: () =>
