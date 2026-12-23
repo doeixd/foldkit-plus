@@ -178,7 +178,7 @@ const cloneFiniteAssumptions`,
     name: 'B5: upcastCommand reads command.input a second time inside checkPart',
     edits: [
       {
-        file: '../src/historyMigrate.ts',
+        file: '../src/historyUpcastInput.ts',
         find: `    const checked = checkPart(
       checkerOf(rebuilt(inSchema)),
       rawInput,
@@ -203,7 +203,7 @@ const cloneFiniteAssumptions`,
     name: 'B5: upcastCommand reads command.supplied a second time inside checkPart',
     edits: [
       {
-        file: '../src/historyMigrate.ts',
+        file: '../src/historyUpcastInput.ts',
         find: `    const checked = checkPart(
       checkerOf(rebuilt(supSchema)),
       rawSupplied,
@@ -228,10 +228,11 @@ const cloneFiniteAssumptions`,
     name: 'B5: upcastCommand reads command.input without try/catch guard',
     edits: [
       {
-        file: '../src/historyMigrate.ts',
+        file: '../src/historyUpcastInput.ts',
         find: `  let rawInput: unknown
   try {
     rawInput = command.input
+    if (Option.isNone(fromArm.inputSchema)) rawInput = snapshotPayloadOnce(rawInput)
   } catch {
     return Result.fail(
       new UpcastRefused({
@@ -239,7 +240,7 @@ const cloneFiniteAssumptions`,
         arm,
         why: 'Input',
         at: [],
-        reason: 'command.input getter threw',
+        reason: 'command.input could not be read',
       }),
     )
   }`,

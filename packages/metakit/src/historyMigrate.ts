@@ -28,7 +28,7 @@ import {
   type SentCommand,
   type StateOf,
 } from './historyTypes.js'
-import { stopStringPathAtRedacted, type SegmentWire, type WhyWire } from './historyWire.js'
+import { stopStringPathAtRedacted } from './historyWire.js'
 import type { CarriedPlaces } from './migrationCarried.js'
 import { foreignOf, run as runMigration, suppliedOf } from './migrationRun.js'
 import { storeTerm } from './migrationStore.js'
@@ -37,12 +37,10 @@ import { readForeignOption } from './optionReads.js'
 import * as Node from './node.js'
 import { heldBefore } from './placeBefore.js'
 import { hasOwn } from './platform.js'
-import { stopSegmentsAtRedacted } from './redactedFlow.js'
-import { rebuilt } from './schemaRebuild.js'
-import { Segment } from './storedPath.js'
+import { captureCommand, checkPart, UpcastRefused, type Captured } from './historyUpcastInput.js'
 import { applyObserved, observedPlanOf } from './transitionObserve.js'
 import type { Transition } from './transitionShape.js'
-import { checkerOf, WholeFailure, type WholeCheck } from './wholeCheck.js'
+import type { WholeCheck } from './wholeCheck.js'
 import { holdWrite, type WriteHolds } from './writeHoldRun.js'
 
 /** Failure during `History.crossSegment`. */
@@ -51,20 +49,7 @@ export class CrossSegmentError extends Data.TaggedError('CrossSegmentError')<{
   readonly detail: string
 }> {}
 
-/** A step refusal an upcast passes on, named by the wire's own tags: a name `Why` lacks is an error. */
-type StepWhy<Tag extends WhyWire['_tag']> = Tag
-
-/** Failure during `History.upcastCommand`. */
-export class UpcastRefused extends Data.TaggedError('UpcastRefused')<{
-  readonly migration: Option.Option<Digest<'machine-migration'>>
-  readonly arm: string
-  readonly why:
-    | 'UnknownArm'
-    | 'Retired'
-    | StepWhy<'State' | 'Input' | 'Supplied' | 'Guard' | 'GuardRefused' | 'Evaluation' | 'Invalid'>
-  readonly at: ReadonlyArray<SegmentWire>
-  readonly reason?: string | undefined
-}> {}
+export { UpcastRefused } from './historyUpcastInput.js'
 
 /**
  * Fold a single `Recorded<M>` segment's entries from `segment.start`
@@ -270,39 +255,6 @@ export const crossSegment = <M1 extends AnyMachine, M2 extends AnyMachine, Suppl
   })
 }
 
-const toWireSegments = (
-  ast: SchemaAST.AST | undefined,
-  segments: ReadonlyArray<Segment>,
-): ReadonlyArray<SegmentWire> =>
-  stopSegmentsAtRedacted(ast, segments).map(seg =>
-    Segment.$match(seg, {
-      Field: ({ name }) =>
-        typeof name === 'symbol'
-          ? { _tag: 'SymbolField' as const, key: Symbol.keyFor(name) ?? name.description ?? '' }
-          : { _tag: 'Field' as const, name },
-      Index: ({ index }) => ({ _tag: 'Index' as const, index }),
-      Key: ({ key }) => ({ _tag: 'Key' as const, key }),
-    }),
-  )
-
-const checkPart = (
-  check: WholeCheck,
-  value: unknown,
-  ast: SchemaAST.AST | undefined,
-  migration: Option.Option<Digest<'machine-migration'>>,
-  arm: string,
-  why: 'State' | 'Input' | 'Supplied' | 'Invalid',
-): Result.Result<unknown, UpcastRefused> => {
-  const checked = check(value)
-  if (Result.isSuccess(checked)) return Result.succeed(checked.success)
-  const at = WholeFailure.$match(checked.failure, {
-    Invalid: ({ at: segs }) => toWireSegments(ast, segs),
-    Unreadable: ({ at: segs }) => toWireSegments(ast, segs),
-    Unavailable: () => [] as ReadonlyArray<SegmentWire>,
-  })
-  return Result.fail(new UpcastRefused({ migration, arm, why, at }))
-}
-
 /** A part of a command, as its target's write plan stores it. */
 type Part = (plan: Option.Option<WriteHolds>) => unknown
 /** A part sent on as it was recorded: it keeps its own forms of absence. */
@@ -332,6 +284,11 @@ const applyHoldAndCheck = (
 
 type RuntimeArm = Transition<unknown, unknown, unknown, unknown>
 
+interface UpcastOptions {
+  readonly migrationDigest?: Digest<'machine-migration'>
+  readonly foreign?: ForeignImplementations
+}
+
 /**
  * Upcast a pending command (or in-flight wait answer) captured under `M1`
  * against the pre-migration state `stateV1` into a `SentCommand<M2>`,
@@ -341,28 +298,32 @@ export const upcastCommand = <M1 extends AnyMachine, M2 extends AnyMachine, Supp
   mm: MachineMigration<M1, M2, Supplied>,
   stateV1: StateOf<M1>,
   command: SentCommand<M1>,
-  options?: {
-    readonly migrationDigest?: Digest<'machine-migration'>
-    readonly foreign?: ForeignImplementations
-  },
+  options?: UpcastOptions,
+): Result.Result<SentCommand<M2>, UpcastRefused> => {
+  return applyUpcast(mm, captureCommand(mm, command), stateV1, options)
+}
+
+/** Internal to the journal. Capture a command before the state and migration digest are available. */
+export const prepareUpcast = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
+  mm: MachineMigration<M1, M2, Supplied>,
+  command: SentCommand<M1>,
+) => {
+  const captured = captureCommand(mm, command)
+  return (stateV1: StateOf<M1>, options?: UpcastOptions) =>
+    applyUpcast(mm, captured, stateV1, options)
+}
+
+const applyUpcast = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
+  mm: MachineMigration<M1, M2, Supplied>,
+  captured: Result.Result<Captured, UpcastRefused>,
+  stateV1: StateOf<M1>,
+  options?: UpcastOptions,
 ): Result.Result<SentCommand<M2>, UpcastRefused> => {
   const migration = Option.fromUndefinedOr(options?.migrationDigest)
-  let arm: string
-  try {
-    arm = command.arm
-    // The type stops no JavaScript caller, whose value may be a secret: it is in no error.
-    if (typeof arm !== 'string') throw new Error('command.arm must be a text')
-  } catch {
-    return Result.fail(
-      new UpcastRefused({
-        migration,
-        arm: '',
-        why: 'Invalid',
-        at: [],
-        reason: 'command.arm is no text that can be read',
-      }),
-    )
-  }
+  const refused = ({ arm, why, at, reason }: UpcastRefused) =>
+    Result.fail(new UpcastRefused({ migration, arm, why, at, reason }))
+  if (Result.isFailure(captured)) return refused(captured.failure)
+  const { arm, disp, parts } = captured.success
   const foreignRead = readForeignOption(options)
   if (!foreignRead.ok) {
     return Result.fail(
@@ -377,19 +338,6 @@ export const upcastCommand = <M1 extends AnyMachine, M2 extends AnyMachine, Supp
   }
   const foreign = foreignRead.value
 
-  const disp = mm.dispositions.get(arm)
-  if (disp === undefined) {
-    return Result.fail(
-      new UpcastRefused({
-        migration,
-        arm,
-        why: 'UnknownArm',
-        at: [],
-        reason: `unknown arm "${arm}"`,
-      }),
-    )
-  }
-
   const stateChecked = checkPart(
     mm.state.keeps.from,
     stateV1,
@@ -401,75 +349,8 @@ export const upcastCommand = <M1 extends AnyMachine, M2 extends AnyMachine, Supp
   if (Result.isFailure(stateChecked)) return Result.fail(stateChecked.failure)
   const stateCopy = stateChecked.success
 
-  if (!hasOwn(mm.from.transitions, disp.fromTag)) {
-    return Result.fail(
-      new UpcastRefused({
-        migration,
-        arm,
-        why: 'UnknownArm',
-        at: [],
-        reason: `unknown arm "${disp.fromTag}"`,
-      }),
-    )
-  }
-  const fromArm = mm.from.transitions[disp.fromTag] as RuntimeArm
-  let rawInput: unknown
-  try {
-    rawInput = command.input
-  } catch {
-    return Result.fail(
-      new UpcastRefused({
-        migration,
-        arm,
-        why: 'Input',
-        at: [],
-        reason: 'command.input getter threw',
-      }),
-    )
-  }
-  let inputCopy: unknown = rawInput
-  if (Option.isSome(fromArm.inputSchema)) {
-    const inSchema = fromArm.inputSchema.value
-    const checked = checkPart(
-      checkerOf(rebuilt(inSchema)),
-      rawInput,
-      inSchema.ast,
-      migration,
-      arm,
-      'Input',
-    )
-    if (Result.isFailure(checked)) return Result.fail(checked.failure)
-    inputCopy = checked.success
-  }
-
-  let rawSupplied: unknown
-  try {
-    rawSupplied = command.supplied
-  } catch {
-    return Result.fail(
-      new UpcastRefused({
-        migration,
-        arm,
-        why: 'Supplied',
-        at: [],
-        reason: 'command.supplied getter threw',
-      }),
-    )
-  }
-  let suppliedCopy: unknown = rawSupplied ?? {}
-  if (Option.isSome(fromArm.suppliedSchema)) {
-    const supSchema = fromArm.suppliedSchema.value
-    const checked = checkPart(
-      checkerOf(rebuilt(supSchema)),
-      rawSupplied,
-      supSchema.ast,
-      migration,
-      arm,
-      'Supplied',
-    )
-    if (Result.isFailure(checked)) return Result.fail(checked.failure)
-    suppliedCopy = checked.success
-  }
+  if (Result.isFailure(parts)) return refused(parts.failure)
+  const { inputCopy, suppliedCopy } = parts.success
 
   const finishSent = (
     toTag: string,

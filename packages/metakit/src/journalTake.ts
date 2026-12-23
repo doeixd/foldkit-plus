@@ -106,5 +106,16 @@ export const requestedIds = (options?: { readonly foreignIdentities?: ForeignIds
     return ownIds(read.value)
   })
 
+export const requestedFlight = <A, B>(
+  options: { readonly inFlight?: ReadonlyArray<A> } | undefined,
+  take: (value: A) => B,
+) =>
+  takeAtCall(() => {
+    if (options === undefined) return ownList<A, B>('inFlight', undefined, take)
+    const read = ownDataOption(options, 'inFlight')
+    if (!read.ok) throw new Error('[metakit/journal] inFlight must be an own data property')
+    return ownList('inFlight', read.value, take)
+  })
+
 export const requestedRevision = (options?: { readonly expectedRevision?: number }) =>
   takeAtCall(() => numberOption(options, 'expectedRevision', undefined))

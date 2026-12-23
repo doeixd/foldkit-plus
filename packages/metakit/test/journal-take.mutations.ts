@@ -12,6 +12,24 @@ const each = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   each(
+    'a raw command can masquerade as sent',
+    'historyUpcastInput',
+    "if (command._tag !== 'Sent') throw new Error('expected a sent command')",
+    '',
+  ),
+  each(
+    'the migration takes flight commands only when run',
+    'journalMigrate',
+    'const { value: inFlight } = yield* flight',
+    'const { value: inFlight } = yield* (void flight, requestedFlight(options, command => prepareUpcast(mm, command)))',
+  ),
+  each(
+    'the migration postpones reading the fields of each queued command',
+    'historyMigrate',
+    'applyUpcast(mm, captured, stateV1, options)',
+    'applyUpcast(mm, (void captured, captureCommand(mm, command)), stateV1, options)',
+  ),
+  each(
     'a deferred operation captures options only when run',
     'journalTake',
     'return Effect.succeed(take())',
@@ -111,7 +129,7 @@ export default [
     'the commands in flight are mapped by their own list',
     'journalMigrate',
     '        inFlight.map(command =>',
-    '        (void inFlight, options?.inFlight ?? []).map(command =>',
+    '        (void inFlight, options?.inFlight ?? []).map(value => prepareUpcast(mm, value)).map(command =>',
   ),
   each(
     'a queue’s length is asked again',

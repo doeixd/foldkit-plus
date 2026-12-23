@@ -415,6 +415,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The registered reader identifies held lists directly. Only the same Keyed instances have that reader and their whole mark is unchanged.',
       },
+      {
+        version: '21',
+        hash: 'b61acc8020f7b583e0b8fb3846aff1a0d0ce955e182bbcbcce5cbde6bddfeef3',
+        unchanged:
+          'Only the journal option name inFlight was added to the option key types. No evaluator path changed.',
+      },
     ],
   },
   {
@@ -1337,6 +1343,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '965ab61393bd5b787e8eaffb6d70ea8c23b87b8cab9c29e07d481c4ec8ba6cab',
         unchanged:
           'The same page selectors and held lists are distinguished by the reader kind. No proof or finite-domain rule changes.',
+      },
+      {
+        version: '+prove@15 1',
+        hash: '982f9556323c144fcf44829b3a6b3c7e85b6aa1fd0ff189e4a3b605c68ae1029',
+        unchanged:
+          'The proof closure includes command migration. Capturing commands before running their upcasts changes no solver input or verdict.',
       },
     ],
   },

@@ -5,7 +5,7 @@
 import { Effect, identity, Match, Option, Result, SchemaAST } from 'effect'
 import { compareHash, type HashAnswer } from './hashAnswer.js'
 import type { Digest } from './hash.js'
-import { CrossSegmentError, upcastCommand } from './historyMigrate.js'
+import { CrossSegmentError, prepareUpcast } from './historyMigrate.js'
 import type { ImplementationError } from './historyFault.js'
 import { hosted } from './historyRecord.js'
 import { findNonIdentityRedactedRead } from './historyRedactedMarkers.js'
@@ -23,6 +23,7 @@ import { pinnedAs, pinsOf } from './journalPins.js'
 import { fromLog, inLog, readSegments } from './journalSegment.js'
 import {
   requestedIds,
+  requestedFlight,
   requestedRevision,
   ownList,
   ownStream,
@@ -96,10 +97,11 @@ export const migrate = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
   const given = suppliedOf(options)
   const ids = requestedIds(options)
   const revision = requestedRevision(options)
+  const flight = requestedFlight(options, command => prepareUpcast(mm, command))
   return Effect.gen(function* () {
     yield* Effect.fromResult(getMachineCodecs(mm.to))
     const identities = yield* ids
-    const { value: inFlight } = ownList('inFlight', options?.inFlight)
+    const { value: inFlight } = yield* flight
     const { store, log } = yield* openLog(stream, yield* revision)
     const { segment: head, state } = yield* readHead(log, mm.from)
 
@@ -142,7 +144,7 @@ export const migrate = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
     const upcast = yield* Effect.fromResult(
       hosted(implementations, foreign =>
         inFlight.map(command =>
-          upcastCommand(mm, state, command, {
+          command(state, {
             ...(Option.isNone(hash) ? {} : { migrationDigest: hash.value }),
             foreign,
           }),

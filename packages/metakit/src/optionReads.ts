@@ -44,6 +44,7 @@ export type OptionKey =
   | 'facts'
   | 'assumptions'
   | 'foreignIdentities'
+  | 'inFlight'
   | 'supplied'
   | 'goal'
   | 'assume'

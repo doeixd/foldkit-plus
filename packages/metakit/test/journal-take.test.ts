@@ -98,6 +98,69 @@ describe('a list a caller gives', () => {
     expect(copied).toEqual([{ value: 'before' }, { value: 'next' }])
   })
 
+  it('takes each command before the next index can change it and before migration runs', async () => {
+    const s = Journal.stream('moving')
+    const input = { by: 2 }
+    const first = { ...sent, input }
+    const other = { ...sent, input: { by: 5 } }
+    const commands = new Proxy([first, other], {
+      get(target, name, receiver) {
+        if (name === '1') input.by = 4
+        return Reflect.get(target, name, receiver)
+      },
+    })
+    const options = { inFlight: commands }
+    const migrate = Journal.migrate(s, same, options)
+    other.input.by = 7
+    commands.length = 0
+    options.inFlight = [first]
+    const { upcast } = await inMemory(
+      Effect.andThen(Journal.open(s, Counter, { count: 0 }), migrate),
+    )
+    expect(upcast.map(result => Result.getOrThrow(result).input)).toEqual([{ by: 2 }, { by: 5 }])
+  })
+
+  it('refuses a raw command disguised as a sent one in both upcast paths', async () => {
+    const s = Journal.stream('not-sent')
+    const raw = new Proxy(sent, {
+      get: (target, name, receiver) =>
+        name === '_tag' ? 'Raw' : Reflect.get(target, name, receiver),
+    })
+    const direct = History.upcastCommand(same, { count: 0 }, raw)
+    const { upcast } = await inMemory(
+      Effect.andThen(
+        Journal.open(s, Counter, { count: 0 }),
+        Journal.migrate(s, same, { inFlight: [raw] }),
+      ),
+    )
+    for (const result of [direct, upcast[0]]) {
+      expect(result).toMatchObject({ failure: { _tag: 'UpcastRefused', why: 'Invalid' } })
+    }
+  })
+
+  it('keeps an unreadable command as a refusal beside a valid one', async () => {
+    const s = Journal.stream('unreadable')
+    let reads = 0
+    const broken = {
+      ...sent,
+      get input(): { by: number } {
+        reads++
+        throw new Error('SENTINEL')
+      },
+    }
+    const migrate = Journal.migrate(s, same, { inFlight: [broken, sent] })
+    expect(reads).toBe(1)
+    const { upcast } = await inMemory(
+      Effect.andThen(Journal.open(s, Counter, { count: 0 }), migrate),
+    )
+    expect(reads).toBe(1)
+    expect(upcast[0]).toMatchObject({
+      failure: { _tag: 'UpcastRefused', arm: 'Add', why: 'Input' },
+    })
+    expect(JSON.stringify(upcast[0])).not.toContain('SENTINEL')
+    expect(Result.getOrThrow(upcast[1]!)).toEqual(sent)
+  })
+
   it('carries every command in flight across a migration', async () => {
     const s = Journal.stream('in-flight')
     const { upcast } = await inMemory(

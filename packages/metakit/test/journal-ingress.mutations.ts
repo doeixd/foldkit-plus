@@ -49,7 +49,7 @@ export default [
   ),
   each(
     'an arm that is no text is in the refusal',
-    'historyMigrate',
+    'historyUpcastInput',
     "if (typeof arm !== 'string') throw new Error('command.arm must be a text')",
     '',
   ),

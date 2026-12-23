@@ -65,7 +65,7 @@ A step checks its input and supplied values, copies the state, evaluates the gua
 
 **Other answers:**
 
-- `historyMigrate.ts`: names why an upcast of a recorded command was refused (`UpcastRefused`), passing on the names of the step's refusals; it orders no stage. It is listed in the row for refusal and its order.
+- `historyUpcastInput.ts`: `UpcastRefused` uses the step’s refusal names. The command reader orders no step stages.
 - `can.ts` (`Transition.can`, `Machine.affordances`, `Machine.intent`): runs no step. It judges the guard over a state known in part and reads no Schema, so it answers over states the Schema admits; from a start the Schema refuses it does not give the step's `State` refusal. This is stated, not a defect, and `state-start.test.ts` holds it.
 
 **Searches:** `git grep -n -E "from '\.+/(writeStepOrder|writtenStage|transitionStep|writeStepChecks|stepCheck|wholeCheck)(\.js)?'" -- packages/metakit/src`; `git grep -n -E "'(WriteValues|EmitValues|Writes|Written|InsideOption|MissingParent|Mutate|Guard)'"`; `git grep -n -i -E "stage|StepOrder|Why\b" -- vitestMatchers.ts valueScrub.ts provePretty.ts historyPretty.ts`.
@@ -125,7 +125,7 @@ Evaluation declines to answer with a `Refusal` (`nodeOps.ts`), whose reason is o
 
 **Other answers:**
 
-- `historyMigrate.ts`: names why an upcast of a recorded command was refused (`UpcastRefused`), passing on the names of the step's refusals.
+- `historyUpcastInput.ts`: checks each command’s arm, input and supplied values and records any `UpcastRefused` in command order. The journal and direct upcast both check the state before reporting a payload refusal and attach the migration digest in `historyMigrate.ts`.
 - `migrationTypes.ts`: a migration's own refusals (`MigrationWhy`), the reasons a migration's arm gives, which a migration's runner reports.
 - `wholeCheck.ts`: the outcomes of a whole check (`Unreadable`, `Unavailable`), which a step's checking stage turns into its reason.
 - `ops/arrIndex.ts`: an operator whose null rule is its own passes on its first refused operand itself, as `applying` does for a strict one.
