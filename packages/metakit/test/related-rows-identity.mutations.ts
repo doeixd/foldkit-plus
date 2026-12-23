@@ -32,9 +32,9 @@ export default [
     name: 'the relation picker reads the receiver option again after taking it',
     edits: [
       {
-        file: '../src/artifactDecode.ts',
-        find: 'const pickRelation = relationPicker(relations)',
-        replace: 'const pickRelation = relationPicker(options.relations ?? [])',
+        file: '../src/artifactDecodeOptions.ts',
+        find: "const list = read(options, 'relations')",
+        replace: "read(options,'relations');const list=options.relations",
       },
     ],
     tests,

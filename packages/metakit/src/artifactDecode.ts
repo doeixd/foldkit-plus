@@ -29,10 +29,10 @@ import type { Top as OperationTop } from './operation.js'
 import { wrap } from './ops/core.js'
 import { folds } from './ops/folds.js'
 import { format as formatPath, type EnvOf, type Expr } from './path.js'
-import type {
-  DecodeBaseOptions,
-  DecodeEnvOptions,
-  DecodeSchemaOptions,
+import {
+  takeDecodeOptions,
+  type DecodeEnvOptions,
+  type DecodeSchemaOptions,
 } from './artifactDecodeOptions.js'
 import {
   ArtifactClaimError,
@@ -44,9 +44,7 @@ import {
   type ArtifactEntry,
   type ArtifactError,
 } from './artifactSchema.js'
-import { resolveLimits } from './artifactLimits.js'
-import { emptyRegistry } from './artifactRegistry.js'
-import { relationPicker, takeRelations } from './artifactRelations.js'
+import { relationPicker } from './artifactRelations.js'
 import { takeArtifact, checkArity, checkCaseLabels, copyLiteral } from './artifactWire.js'
 import { openTaken } from './wireTake.js'
 import { inferNodeKind, kindCompatible, kindOfAst } from './artifactKinds.js'
@@ -64,11 +62,6 @@ import {
   type KeyedConstructor,
 } from './writeHoldsCodec.js'
 import { compileHoldPlan, writePlanOf } from './writeHoldsOf.js'
-
-const toSet = <T>(
-  input: ReadonlySet<T> | ReadonlyArray<T> | undefined,
-): ReadonlySet<T> | undefined =>
-  input === undefined ? undefined : input instanceof Set ? input : new Set(input)
 
 const schemaError = (path: string, detail: string) =>
   new ArtifactDecodeError({ phase: 'schema', path, detail })
@@ -94,14 +87,13 @@ const decodeAgainstRoot = <Env, A>(
   rootAst: SchemaAST.AST,
   resolveRootSegment: (segments: ReadonlyArray<string>) => Option.Option<SchemaAST.AST>,
   start: Start,
-  options: DecodeBaseOptions<Schema.Top>,
+  options: Result.Result.Success<ReturnType<typeof takeDecodeOptions>>,
 ): Effect.Effect<Expr<Env, A>, ArtifactError> =>
   Effect.gen(function* () {
     const versionFound = { present: false }
     const versionErr = codecVersionError(raw, versionFound)
     if (versionErr !== undefined) return yield* versionErr
-    const relations = yield* takeRelations(options)
-    const limits = resolveLimits(options.limits)
+    const { relations, limits, coreAllow, foreignAllow, registry: reg } = options
     const taken = yield* takeArtifact(raw, limits, versionFound.present)
     const { nodes } = yield* decodeWire(openTaken(taken), { onExcessProperty: 'error' }).pipe(
       Effect.mapError(err => schemaError('$', String(err))),
@@ -117,13 +109,6 @@ const decodeAgainstRoot = <Env, A>(
       if (wrong !== undefined) return yield* schemaError(`$.nodes[${index}]`, wrong)
     }
     yield* measureTable(nodes, limits)
-
-    const reg = options.registry ?? emptyRegistry
-    const coreAllow = toSet(options.allowlist?.core)
-    const foreignAllow =
-      options.allowlist === undefined
-        ? undefined
-        : (toSet(options.allowlist.foreign) ?? new Set<string>())
 
     const resolveForeign = (
       id: string,
@@ -295,9 +280,9 @@ const decodeAgainstRoot = <Env, A>(
       }
       for (const variants of reg.operations.values()) {
         for (const op of variants) {
-          for (const arg of op.descriptor.args ?? []) collectStructs(arg.ast, out, seen)
-          if (op.descriptor.result !== undefined) {
-            collectStructs(op.descriptor.result.ast, out, seen)
+          for (const arg of op.args ?? []) collectStructs(arg.ast, out, seen)
+          if (op.result !== undefined) {
+            collectStructs(op.result.ast, out, seen)
           }
         }
       }
@@ -825,18 +810,18 @@ export const decodeExpr = <
   raw: unknown,
   options: DecodeEnvOptions<Shape, R>,
 ): Effect.Effect<Expr<EnvOf<Shape>, R['Type']>, ArtifactError> => {
-  const rootSchema = Schema.Struct(options.env)
+  const taken = takeDecodeOptions(options, 'env')
+  if (Result.isFailure(taken)) return Effect.fail(taken.failure)
+  const { rootAst, slices } = taken.success
   return decodeAgainstRoot<EnvOf<Shape>, R['Type']>(
     raw,
-    rootSchema.ast,
+    rootAst,
     segments => {
-      const slice = segments[0]!
-      if (!Object.hasOwn(options.env, slice)) return Option.none()
-      const sliceSchema = options.env[slice]!
-      return resolveRawSegments(sliceSchema.ast, segments.slice(1))
+      const slice = slices.get(segments[0]!)
+      return slice === undefined ? Option.none() : resolveRawSegments(slice, segments.slice(1))
     },
     FROM_SLICES,
-    options,
+    taken.success,
   )
 }
 
@@ -849,11 +834,15 @@ export const decodeExpr = <
 export const decodeForSchema = <S extends Schema.Top, R extends Schema.Top>(
   raw: unknown,
   options: DecodeSchemaOptions<S, R>,
-): Effect.Effect<Expr<S['Type'], R['Type']>, ArtifactError> =>
-  decodeAgainstRoot<S['Type'], R['Type']>(
+): Effect.Effect<Expr<S['Type'], R['Type']>, ArtifactError> => {
+  const taken = takeDecodeOptions(options, 'schema')
+  if (Result.isFailure(taken)) return Effect.fail(taken.failure)
+  const { rootAst } = taken.success
+  return decodeAgainstRoot<S['Type'], R['Type']>(
     raw,
-    options.schema.ast,
-    segments => resolveRawSegments(options.schema.ast, segments),
+    rootAst,
+    segments => resolveRawSegments(rootAst, segments),
     FROM_VALUE,
-    options,
+    taken.success,
   )
+}

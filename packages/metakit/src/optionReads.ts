@@ -25,7 +25,7 @@ type NumericKey =
   | 'toScale'
   | 'rateScale'
   | 'shift'
-type OptionKey =
+export type OptionKey =
   | NumericKey
   | 'rounding'
   | 'onZero'
@@ -34,6 +34,20 @@ type OptionKey =
   | 'facts'
   | 'assumptions'
   | 'supplied'
+  | 'env'
+  | 'schema'
+  | 'result'
+  | 'registry'
+  | 'resolve'
+  | 'operations'
+  | 'relations'
+  | 'allowlist'
+  | 'core'
+  | 'allowUntypedReads'
+  | 'limits'
+  | 'maxNodes'
+  | 'maxDepth'
+  | 'maxStringLength'
 
 /**
  * Read one own data property of `options`, never invoking getters or throwing.
@@ -44,7 +58,12 @@ type OptionKey =
  * MetaKit made (a table, a policy) included. A proxy around a table is no thing
  * MetaKit made, and is read as options that hold none.
  */
-export const ownDataOption = (options: unknown, key: OptionKey): OptionRead<unknown> => {
+export function ownDataOption<A extends object, K extends keyof A & OptionKey>(
+  options: A,
+  key: K,
+): OptionRead<A[K]>
+export function ownDataOption(options: unknown, key: OptionKey): OptionRead<unknown>
+export function ownDataOption(options: unknown, key: OptionKey): OptionRead<unknown> {
   try {
     if (options === undefined) return { ok: true, value: undefined }
     if (

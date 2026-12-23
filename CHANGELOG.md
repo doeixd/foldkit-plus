@@ -9,6 +9,8 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `@doeixd/metakit/artifact` — `decodeExpr` and `decodeForSchema` capture receiver options when called. Give them own data properties, a plain environment with enumerable string keys, dense arrays and native Sets or Maps. Use `Artifact.registry` for operations. Getters and inherited options fail with `ArtifactDecodeError`. To change permissions or limits, request a new decode. Schema objects and custom resolver code remain trusted references.
+
 - `@doeixd/metakit` — Give `Num.div`, `Num.rem`, `Num.round`, `Num.toInt`, `Num.mulScaled`, `Decimal` and `Money` their numeric options as own data properties. Inherited options and getters are refused without invoking the getter. Compute the value first and pass it in an object literal.
 
 - `@doeixd/metakit`: if you build an opaque node directly, replace `gives: 'term'` with `gives: Node.termResult` and `gives: 'state'` with `gives: Node.storedResult`. Pass the original `node.gives` through rewrites. Use `node.gives.kind` to read its name. A copy of a result descriptor is refused. Calls to `Expr.opaque` and `Transition.opaque` stay the same. The fifth argument to `evalNode` now selects `'view'` for caller input or `'held'` (the default) for a checked environment. Remove any custom opaque runner.

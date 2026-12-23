@@ -8,45 +8,9 @@ import { relationDigest } from './relationHash.js'
 const DIGEST = /^sha256:[0-9a-f]{64}$/
 
 /** Only the relation constructors stamp a relation with its row Schema; a RelationRef has no from. */
-const isReceiverRelation = (value: unknown): value is RelationTop =>
+export const isReceiverRelation = (value: unknown): value is RelationTop =>
   isAuthentic('relation', value) &&
   Schema.isSchema(Object.getOwnPropertyDescriptor(value, 'from')?.value)
-
-/** The receiver's own relation list, copied by its positions before any decode can await. */
-export const takeRelations = (options: {
-  readonly relations?: ReadonlyArray<RelationTop>
-}): Effect.Effect<ReadonlyArray<RelationTop>, ArtifactDecodeError> =>
-  Effect.try({
-    try: () => {
-      const entry = Object.getOwnPropertyDescriptor(options, 'relations')
-      if (entry === undefined) return []
-      if (!('value' in entry)) throw new Error()
-      const given: unknown = entry.value
-      if (given === undefined) return []
-      if (!Array.isArray(given) || Object.getPrototypeOf(given) !== Array.prototype) {
-        throw new Error()
-      }
-      const length: unknown = Object.getOwnPropertyDescriptor(given, 'length')?.value
-      if (typeof length !== 'number' || !Number.isSafeInteger(length) || length < 0) {
-        throw new Error()
-      }
-      const relations: Array<RelationTop> = []
-      for (let index = 0; index < length; index++) {
-        const descriptor = Object.getOwnPropertyDescriptor(given, index)
-        if (descriptor === undefined || !('value' in descriptor)) throw new Error()
-        const relation: unknown = descriptor.value
-        if (!isReceiverRelation(relation)) throw new Error()
-        relations.push(relation)
-      }
-      return relations
-    },
-    catch: () =>
-      new ArtifactDecodeError({
-        phase: 'schema',
-        path: 'options.relations',
-        detail: 'give an own data array of relations made by Relation.define or Relation.make',
-      }),
-  })
 
 /**
  * Finds the relation a fold over related rows names, among `given`. Each

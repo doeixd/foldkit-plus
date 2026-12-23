@@ -372,6 +372,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Opaque result descriptors now live beside their sole constructor in Node. The private stamp, view function and stored result have the same meaning.',
       },
+      {
+        version: '20',
+        hash: '642341b47302a4ebc27fecc1fe10a19138f6d682375566eb1faf81e9b197e3c3',
+        unchanged:
+          'Only the typed option keys and overload changed in the evaluation graph. The decoder takes receiver choices earlier, outside evaluation.',
+      },
     ],
   },
   {
@@ -1219,6 +1225,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'b030f7758ec2e5b761be9838287a3cf19970aa1f38bc2c792e5fd11672c718c8',
         unchanged:
           'Temporal now propagates a host failure from bounded exploration or witness replay. Proof search and the interpretation of its solver answers are unchanged.',
+      },
+      {
+        version: '+prove@15 1',
+        hash: '3eaaf8c89291dc394450c3d8aa8dd4cb4f5423f950d9d6fbf230f8397b083aa2',
+        unchanged:
+          'Decoder option keys and a typed overload leave the prover and its answers unchanged.',
       },
     ],
   },

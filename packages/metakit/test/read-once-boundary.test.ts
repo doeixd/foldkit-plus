@@ -270,18 +270,6 @@ const DOUBLE_OPTION_READS: ReadonlyArray<CensusRow> = [
     why: 'reads options?.scopes and options?.labels inside a loop over slice entries (Rule 35 debt)',
   },
   {
-    file: 'artifactDecode.ts',
-    fn: 'decodeExpr',
-    detail: 'env',
-    why: 'reads options.env for Schema.Struct and again inside the path resolver callback (Rule 35 debt)',
-  },
-  {
-    file: 'artifactDecode.ts',
-    fn: 'decodeForSchema',
-    detail: 'schema',
-    why: 'reads options.schema for the root AST and again inside the path resolver callback (Rule 35 debt)',
-  },
-  {
     file: 'artifactTarget.ts',
     fn: 'targetIdentity',
     detail: 'backend, capability, ending, front, target',
