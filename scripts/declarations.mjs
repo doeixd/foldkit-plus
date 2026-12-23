@@ -18,9 +18,10 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readFlags, takeArguments } from './flags.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const asked = process.argv.slice(2)
+const asked = takeArguments('declarations', args => readFlags(args, {})).names
 
 /** A project path a `references` entry names: a config file, or a directory holding `tsconfig.json`. */
 const projectOf = (from, path) => {

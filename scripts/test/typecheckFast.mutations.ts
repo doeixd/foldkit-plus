@@ -11,17 +11,6 @@ export default [
     tests,
   },
   {
-    name: 'a problem with the arguments is not a failure',
-    edits: [
-      {
-        file,
-        find: 'console.error(`typecheck:fast: ${asked.problem}`)\n    process.exit(2)',
-        replace: 'console.error(`typecheck:fast: ${asked.problem}`)\n    process.exit(0)',
-      },
-    ],
-    tests,
-  },
-  {
     name: 'the dependents of a named project are left out',
     edits: [
       {

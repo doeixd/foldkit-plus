@@ -29,7 +29,8 @@
 import { existsSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { programsFor, projectsIn } from './programs.mjs'
+import { namedProjects, programsFor, projectsIn } from './programs.mjs'
+import { takeArguments } from './flags.mjs'
 // The compiler API, which TypeScript 7 no longer ships: 6 is installed beside it.
 import ts from 'typescript-6'
 
@@ -180,7 +181,8 @@ export const check = (program, files, found = findings, allowed = Object.keys(in
 
 const main = () => {
   // `node scripts/writes-check.mjs packages/remote` reads only the projects named.
-  const projects = projectsIn(root, process.argv.slice(2), reachesSeams)
+  const named = takeArguments('writes-check', namedProjects(root)).names
+  const projects = projectsIn(root, named, reachesSeams)
   for (const { options, files } of programsFor(projects)) {
     const program = ts.createProgram({ rootNames: files, options })
     check(program, files)

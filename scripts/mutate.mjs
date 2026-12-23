@@ -27,7 +27,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { readFlags } from './flags.mjs'
+import { readFlags, takeArguments } from './flags.mjs'
 import { namesAny, textOf } from './spec-files.mjs'
 
 const root = resolve(import.meta.dirname, '..')
@@ -212,10 +212,10 @@ const reasonOf = ({ mutation, outcome, failed, timedOut }) => {
 }
 
 // `--only` is repeatable, never a comma list: mutation names contain commas.
-const asked = readFlags(process.argv.slice(2), { only: 'values', check: 'switch' })
-if (asked.problem !== undefined) fail(asked.problem)
-const { only = [], check: checkOnly = false } = asked.flags
-const named = asked.names
+const { flags, names: named } = takeArguments('pnpm mutate', args =>
+  readFlags(args, { only: 'values', check: 'switch' }),
+)
+const { only = [], check: checkOnly = false } = flags
 if (checkOnly && only.length > 0)
   fail('--check reads every mutation of a spec and --only picks some: pass one or the other')
 

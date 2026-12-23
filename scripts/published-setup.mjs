@@ -48,19 +48,20 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { notOneCopy } from './pnpm-copies.mjs'
+import { readFlags, takeArguments } from './flags.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 
-const args = process.argv.slice(2)
+const { flags, names } = takeArguments('published-setup', args =>
+  readFlags(args, { rendering: 'value', manager: 'value' }, { most: 1 }),
+)
 const option = (name, values) => {
-  const at = args.indexOf(name)
-  if (at === -1) return values[0]
-  const [value] = args.splice(at, 2).slice(1)
-  if (!values.includes(value)) throw new Error(`${name} takes ${values.join(', ')}`)
+  const { [name]: value = values[0] } = flags
+  if (!values.includes(value)) throw new Error(`--${name} takes ${values.join(', ')}`)
   return value
 }
-const rendering = option('--rendering', ['ssr', 'spa', 'ssg'])
-const manager = option('--manager', ['npm', 'pnpm'])
+const rendering = option('rendering', ['ssr', 'spa', 'ssg'])
+const manager = option('manager', ['npm', 'pnpm'])
 const full = rendering === 'ssr' && manager === 'npm'
 
 /** Each of our packages' name, to its tarball. */
@@ -73,7 +74,7 @@ const nameIn = file => {
   if (read.status !== 0) throw new Error(`could not read the manifest in ${file}: ${read.stderr}`)
   return JSON.parse(read.stdout).name
 }
-const given = args[0]
+const [given] = names
 if (given === undefined) {
   for (const dir of readdirSync(join(root, 'packages'))) {
     const manifest = join(root, 'packages', dir, 'package.json')

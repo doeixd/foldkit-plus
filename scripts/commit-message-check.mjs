@@ -21,6 +21,7 @@ import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readFlags, takeArguments } from './flags.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 
@@ -109,24 +110,23 @@ export const messagesIn = (range, since = RULE_COMMIT, cwd = root) => {
     .map(sha => ({ name: sha.slice(0, 9), text: git(['log', '-1', '--format=%B', sha]) }))
 }
 
+/** The one message, file or range to check, or the `problem` with what was asked. */
+export const readArguments = args => {
+  const { problem, flags, names } = readFlags(args, { message: 'value', range: 'value' })
+  if (problem !== undefined) return { problem }
+  if (names.length + Object.keys(flags).length !== 1)
+    return { problem: 'pass one of <file>, --message <text> and --range <a..b>' }
+  return { file: names[0], ...flags }
+}
+
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const args = process.argv.slice(2)
-  const at = flag => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined)
-  const range = at('--range')
+  const { file, message, range } = takeArguments('commit-message', readArguments)
   const messages =
     range !== undefined
       ? messagesIn(range)
-      : at('--message') !== undefined
-        ? [{ name: 'message', text: at('--message') }]
-        : args[0] !== undefined
-          ? [{ name: args[0], text: readFileSync(args[0], 'utf8') }]
-          : []
-  if (messages.length === 0 && range === undefined) {
-    console.error(
-      'usage: node scripts/commit-message-check.mjs <file> | --message <text> | --range <a..b>',
-    )
-    process.exit(2)
-  }
+      : message !== undefined
+        ? [{ name: 'message', text: message }]
+        : [{ name: file, text: readFileSync(file, 'utf8') }]
   const found = messages.flatMap(({ name, text }) =>
     problemsOf(text).map(problem => `${name}: ${problem}`),
   )

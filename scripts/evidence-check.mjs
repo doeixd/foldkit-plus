@@ -13,6 +13,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { readFlags, takeArguments } from './flags.mjs'
 
 /** The modules that may make an issuer, each with why. */
 export const producers = {
@@ -36,9 +37,11 @@ const filesUnder = dir =>
     return code.test(entry.name) && !entry.name.endsWith('.d.ts') ? [path] : []
   })
 
+const scanned = ['packages', 'examples', 'scripts']
+
 /** Each `path:line` under `root` calling `Evidence.issuer` outside `producers`. */
 export const issuerFindings = root =>
-  ['packages', 'examples', 'scripts']
+  scanned
     .map(dir => join(root, dir))
     .filter(existsSync)
     .flatMap(filesUnder)
@@ -51,7 +54,13 @@ export const issuerFindings = root =>
     })
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const root = process.argv[2] ?? fileURLToPath(new URL('..', import.meta.url))
+  const [root = fileURLToPath(new URL('..', import.meta.url))] = takeArguments('evidence', args =>
+    readFlags(args, {}, { most: 1 }),
+  ).names
+  if (!scanned.some(dir => existsSync(join(root, dir)))) {
+    console.error(`evidence: ${root} holds none of ${scanned.join(', ')}`)
+    process.exit(2)
+  }
   const findings = issuerFindings(root)
   for (const finding of findings) console.log(finding)
   if (findings.length > 0) {

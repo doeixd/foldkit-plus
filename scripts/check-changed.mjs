@@ -24,7 +24,7 @@ import { createServer } from 'node:net'
 import { basename, extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { changedProjects, root } from './changed-projects.mjs'
-import { readFlags } from './flags.mjs'
+import { readFlags, takeArguments } from './flags.mjs'
 
 const CODE = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs'])
 
@@ -139,12 +139,7 @@ export const readArguments = args => {
 }
 
 const main = async () => {
-  const asked = readArguments(process.argv.slice(2))
-  if (asked.problem !== undefined) {
-    console.error(`check:changed: ${asked.problem}`)
-    return 2
-  }
-  const { since, dependents, browser, dry } = asked
+  const { since, dependents, browser, dry } = takeArguments('check:changed', readArguments)
   const { files, projects } = changedProjects({ since, dependents })
   const port = browser ? Number(process.env['FOLDKIT_BROWSER_PORT'] ?? (await freePort())) : 0
   const { steps, skipped } = plan({ files, projects, browser, dependents, since, port })

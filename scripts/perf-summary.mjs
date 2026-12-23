@@ -15,6 +15,7 @@
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { enforcingBudgets } from './perf-report.mjs'
+import { readFlags, takeArguments } from './flags.mjs'
 
 const ms = value => `${value.toFixed(1)} ms`
 const kb = value => `${(value / 1000).toFixed(1)} kB`
@@ -69,8 +70,9 @@ export const summarize = (lines, enforce = enforcingBudgets()) => {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const file = process.argv[2]
-  if (file === undefined) throw new Error('Usage: perf-summary.mjs <PERF_REPORT file>')
+  const [file] = takeArguments('perf-summary', args =>
+    readFlags(args, {}, { least: 1, most: 1 }),
+  ).names
   const { markdown, failed } = summarize(readFileSync(file, 'utf8').split('\n'))
   process.stdout.write(markdown)
   process.exitCode = failed ? 1 : 0

@@ -17,13 +17,16 @@ import { readdirSync, readFileSync, writeFileSync, existsSync, statSync } from '
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { format } from 'oxfmt'
+import { readFlags, takeArguments } from './flags.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 // oxfmt's `format` discovers no config; this is the one `pnpm format` reads.
 const { $schema: _, ...formatConfig } = JSON.parse(
   readFileSync(join(root, '.oxfmtrc.jsonc'), 'utf8'),
 )
-const check = process.argv.includes('--check')
+const { check = false } = takeArguments('workspace-paths', args =>
+  readFlags(args, { check: 'switch' }, { most: 0 }),
+).flags
 const posix = path => path.split(sep).join('/')
 const dirs = folder =>
   readdirSync(join(root, folder))

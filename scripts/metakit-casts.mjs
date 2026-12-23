@@ -1,6 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
-const root = process.argv[2]
+import { readFlags, takeArguments } from './flags.mjs'
+const [root, listing] = takeArguments('metakit-casts', args =>
+  readFlags(args, {}, { least: 1, most: 2 }),
+).names
 const walk = d =>
   fs
     .readdirSync(d, { withFileTypes: true })
@@ -101,4 +104,4 @@ console.log(
     .map(x => x.join(' '))
     .join('\n'),
 )
-if (process.argv[3]) fs.writeFileSync(process.argv[3], sites.map(x => x.join(':')).join('\n'))
+if (listing !== undefined) fs.writeFileSync(listing, sites.map(x => x.join(':')).join('\n'))

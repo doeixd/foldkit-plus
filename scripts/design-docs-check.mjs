@@ -25,6 +25,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readFlags, takeArguments } from './flags.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 
@@ -121,14 +122,26 @@ export const check = paths =>
     )
   })
 
+/** The documents to lint, or the `problem` with what was asked. */
+export const readArguments = args => {
+  const { problem, flags, names } = readFlags(args, { all: 'switch' })
+  if (problem !== undefined) return { problem }
+  if ((flags.all === true) === names.length > 0)
+    return { problem: 'pass the documents to lint, or --all' }
+  if (flags.all) return { paths: everyLinted() }
+  const paths = names.map(path => path.replaceAll('\\', '/'))
+  const not = paths.filter(path => kindOf(path) === undefined || !existsSync(join(root, path)))
+  if (not.length > 0) return { problem: `no document the lint covers: ${not.join(', ')}` }
+  return { paths }
+}
+
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const args = process.argv.slice(2)
-  const paths = args.includes('--all') ? everyLinted() : args.map(path => path.replaceAll('\\', '/'))
+  const paths = takeArguments('design-docs', readArguments).paths
   const found = check(paths)
   for (const line of found) console.error(line)
   console.log(
     found.length === 0
-      ? `design-docs: ${paths.filter(path => kindOf(path) !== undefined).length} documents checked, none lacking`
+      ? `design-docs: ${paths.length} documents checked, none lacking`
       : `\ndesign-docs: ${found.length} problems`,
   )
   process.exit(found.length === 0 ? 0 : 1)

@@ -1,6 +1,11 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { readFlags, takeArguments } from './flags.mjs'
 import ts from 'typescript-6'
+
+const { check = false } = takeArguments('metakit-inventory', args =>
+  readFlags(args, { check: 'switch' }, { most: 0 }),
+).flags
 
 const packageDir = new URL('../packages/metakit/', import.meta.url)
 const output = new URL('docs/inventory.generated.md', packageDir)
@@ -391,7 +396,7 @@ for (const { specifier, file } of entries) {
 }
 
 const markdown = lines.join('\n') + '\n'
-if (process.argv.includes('--check')) {
+if (check) {
   let current
   try {
     current = readFileSync(output, 'utf8')

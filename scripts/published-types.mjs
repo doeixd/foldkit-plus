@@ -27,11 +27,17 @@ import {
 import { availableParallelism } from 'node:os'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readFlags, takeArguments } from './flags.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const packagesDir = join(root, 'packages')
 const tsc = join(root, 'node_modules', 'typescript', 'bin', 'tsc')
-const only = process.argv.slice(2)
+const only = takeArguments('published-types', args => readFlags(args, {})).names
+const unknown = only.filter(dir => !existsSync(join(packagesDir, dir, 'package.json')))
+if (unknown.length > 0) {
+  console.error(`published-types: no package ${unknown.join(', ')} in packages/`)
+  process.exit(2)
+}
 
 const manifests = new Map()
 for (const dir of readdirSync(packagesDir)) {

@@ -27,7 +27,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { changedProjects, root, withDependents } from './changed-projects.mjs'
-import { readFlags } from './flags.mjs'
+import { readFlags, takeArguments } from './flags.mjs'
 
 const VERSION = '7.1.0-rc.1'
 
@@ -250,12 +250,7 @@ export const checkAll = projects => {
 }
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const asked = readArguments(process.argv.slice(2))
-  if (asked.problem !== undefined) {
-    console.error(`typecheck:fast: ${asked.problem}`)
-    process.exit(2)
-  }
-  const projects = projectsToCheck(asked)
+  const projects = projectsToCheck(takeArguments('typecheck:fast', readArguments))
   if (projects.length === 0) {
     console.log('typecheck:fast: no changed project to check')
     process.exit(0)

@@ -11,6 +11,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { readFlags, takeArguments } from './flags.mjs'
 
 const name = String.raw`[\w$]+`
 const declaration = new RegExp(
@@ -33,7 +34,12 @@ const walk = path =>
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const root = fileURLToPath(new URL('..', import.meta.url))
-  const asked = process.argv.slice(2)
+  const asked = takeArguments('declared-any', args => readFlags(args, {})).names
+  const unbuilt = asked.filter(dir => !existsSync(join(dir, 'dist')))
+  if (unbuilt.length > 0) {
+    console.error(`declared-any: no build in ${unbuilt.join(', ')}`)
+    process.exit(2)
+  }
   const dirs =
     asked.length === 0
       ? readdirSync(join(root, 'packages')).map(dir => join(root, 'packages', dir))

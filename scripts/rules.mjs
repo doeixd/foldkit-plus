@@ -45,6 +45,8 @@ import { join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { changedFiles, projectOf, root, stagedFiles, withAdded } from './changed-projects.mjs'
 import { problemsOf as messageProblems } from './commit-message-check.mjs'
+import { kindOf } from './design-docs-check.mjs'
+import { readFlags, takeArguments } from './flags.mjs'
 import { whose } from './rules-attribute.mjs'
 import { agreementFor, WORKERS } from './agreement.mjs'
 import { argumentsFor } from './lint-cached.mjs'
@@ -133,8 +135,11 @@ export const checks = {
       const projects = [
         ...new Set(
           present
-            .filter(path => isTs(path) && /^(?:packages|examples)\//.test(path))
-            .flatMap(path => projectOf(path) ?? []),
+            .filter(isTs)
+            // The check reads each project's src, and refuses a project that has none.
+            .flatMap(
+              path => /^((?:packages|examples(?:\/foldkit)?)\/[^/]+)\/src\//.exec(path)?.[1] ?? [],
+            ),
         ),
       ].sort()
       return projects.length === 0 ? undefined : ['node', 'scripts/tags-check.mjs', ...projects]
@@ -197,7 +202,7 @@ export const checks = {
   },
   'design-docs': {
     plan: ({ present }) => {
-      const files = present.filter(path => path.startsWith('docs/design/') && path.endsWith('.md'))
+      const files = present.filter(path => kindOf(path) !== undefined)
       return files.length === 0
         ? undefined
         : { command: ['node', 'scripts/design-docs-check.mjs'], paths: files }
@@ -666,20 +671,49 @@ const printTable = () => {
   }
 }
 
+/**
+ * What a run is asked: which change to judge, by one flag at most, and what
+ * beside it; or the `problem` with it. A misspelt `--staged` read as no flag
+ * would judge the working tree in place of the commit.
+ */
+export const readArguments = args => {
+  const { problem, flags, names } = readFlags(args, {
+    changed: 'switch',
+    staged: 'switch',
+    files: 'switch',
+    all: 'switch',
+    table: 'switch',
+    message: 'value',
+    'message-file': 'value',
+    messages: 'value',
+    since: 'value',
+    dry: 'switch',
+  })
+  if (problem !== undefined) return { problem }
+  const modes = ['changed', 'staged', 'files', 'all', 'table'].filter(name => flags[name])
+  if (modes.length > 1)
+    return { problem: `pass one of ${modes.map(name => `--${name}`).join(' and ')}` }
+  if (flags.files && names.length === 0) return { problem: '--files needs paths' }
+  if (!flags.files && names.length > 0)
+    return { problem: `paths are judged with --files: ${names.join(' ')}` }
+  if (flags.since !== undefined && modes.some(name => name !== 'changed'))
+    return { problem: `--since widens --changed, not --${modes[0]}` }
+  if (flags.message !== undefined && flags['message-file'] !== undefined)
+    return { problem: 'pass one of --message and --message-file' }
+  return { ...flags, paths: names }
+}
+
 const main = async () => {
-  const args = process.argv.slice(2)
-  const at = flag => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined)
-  if (args.includes('--table')) {
+  const asked = takeArguments('rules', readArguments)
+  if (asked.table) {
     printTable()
     return 0
   }
-  const all = args.includes('--all')
-  const commit = args.includes('--staged')
-  const filesAt = args.indexOf('--files')
+  const { all, staged: commit, dry, messages } = asked
   const message =
-    at('--message') ??
-    (at('--message-file') === undefined ? undefined : readFileSync(at('--message-file'), 'utf8'))
-  const messages = at('--messages')
+    asked['message-file'] === undefined
+      ? asked.message
+      : readFileSync(asked['message-file'], 'utf8')
   let files
   let source
   // The commit's tree, as an index: HEAD with the named paths (removed after), or
@@ -690,23 +724,17 @@ const main = async () => {
   if (all) {
     files = []
     source = 'the whole tree'
-  } else if (filesAt !== -1) {
-    const listed = args.slice(filesAt + 1)
-    const end = listed.findIndex(arg => arg.startsWith('--'))
-    files = (end === -1 ? listed : listed.slice(0, end)).map(path => {
+  } else if (asked.files) {
+    files = asked.paths.map(path => {
       const posix = path.replaceAll('\\', '/')
       return { path: posix, exists: existsSync(join(root, posix)) }
     })
-    if (files.length === 0) {
-      console.error('rules: --files needs paths')
-      return 2
-    }
     source = `${files.length} named files`
     index = pathsIndex({ root, env: process.env, paths: files.map(file => file.path) })
     own = true
   } else {
     const staged = stagedFiles()
-    files = changeSet({ staged, commit, working: () => changedFiles({ since: at('--since') }) })
+    files = changeSet({ staged, commit, working: () => changedFiles({ since: asked.since }) })
     source =
       staged.length > 0
         ? `${files.length} staged files`
@@ -721,7 +749,7 @@ const main = async () => {
     const { steps, skipped } = plan({ files: withAdded(files), all, message, messages })
     const started = Date.now()
     const runs = steps.some(step => typeof step.command !== 'function')
-    if (index !== undefined && runs && !args.includes('--dry')) {
+    if (index !== undefined && runs && !dry) {
       const tree = treeOf({ root, env: process.env, index })
       held = mirror({ root, env: process.env, tree })
       const gate = await gateOf(held.dir)
@@ -739,7 +767,7 @@ const main = async () => {
       })
     }
     report({ steps, skipped, source })
-    if (args.includes('--dry')) return 0
+    if (dry) return 0
     return await judge({ steps, files, all, started })
   } finally {
     held?.release()

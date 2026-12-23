@@ -57,7 +57,8 @@ describe('evidence-check', () => {
     expect(issuerFindings(root)).toEqual([])
   })
 
-  test('fails the command on a finding, and passes this repository', () => {
+  // Its second run reads the whole repository, which takes seconds; how long is no part of the claim.
+  test('fails the command on a finding, and passes this repository', { timeout: 30_000 }, () => {
     const root = tree({ 'packages/app/src/forge.ts': issuer('me') })
     const failed = spawnSync('node', [script, root], { encoding: 'utf8' })
     expect([failed.status, failed.stdout]).toEqual([1, 'packages/app/src/forge.ts:1\n'])

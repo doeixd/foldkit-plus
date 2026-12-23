@@ -13,6 +13,7 @@
 import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readFlags, takeArguments } from './flags.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const code = ['packages', 'examples']
@@ -22,15 +23,15 @@ const config = ['package.json', 'tsconfig.json', 'tsconfig.base.json', 'pnpm-wor
 export const checks = {
   paths: {
     script: 'paths:check',
-    inputs: [...code, ...config, 'scripts/workspace-paths.mjs', '.oxfmtrc.jsonc'],
+    inputs: [...code, ...config, 'scripts/workspace-paths.mjs', 'scripts/flags.mjs', '.oxfmtrc.jsonc'],
   },
   icons: {
     script: 'icons:check',
-    inputs: [...code, 'scripts/icons.mjs', '.oxfmtrc.jsonc', 'package.json'],
+    inputs: [...code, 'scripts/icons.mjs', 'scripts/flags.mjs', '.oxfmtrc.jsonc', 'package.json'],
   },
   tags: {
     script: 'tags:check',
-    inputs: [...code, ...config, 'scripts/tags-check.mjs', 'scripts/programs.mjs'],
+    inputs: [...code, ...config, 'scripts/tags-check.mjs', 'scripts/programs.mjs', 'scripts/flags.mjs'],
   },
   rtl: { script: 'rtl:check', inputs: [...code, 'scripts/rtl-check.mjs'] },
   namespaces: { script: 'namespaces:check', inputs: [...code, 'scripts/namespaces-check.mjs'] },
@@ -40,7 +41,7 @@ export const checks = {
   },
   writes: {
     script: 'writes:check',
-    inputs: [...code, ...config, 'scripts/writes-check.mjs', 'scripts/programs.mjs'],
+    inputs: [...code, ...config, 'scripts/writes-check.mjs', 'scripts/programs.mjs', 'scripts/flags.mjs'],
   },
   evidence: {
     script: 'evidence:check',
@@ -60,7 +61,7 @@ export const argumentsFor = name => {
 }
 
 const main = () => {
-  const named = process.argv.slice(2)
+  const named = takeArguments('lint:cached', args => readFlags(args, {})).names
   const unknown = named.filter(name => !Object.hasOwn(checks, name))
   if (unknown.length > 0) {
     console.error(

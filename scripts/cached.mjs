@@ -23,6 +23,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readFlags, takeArguments } from './flags.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 // Bump when the key's recipe changes, so no old pass is read as a new one.
@@ -106,22 +107,24 @@ const read = path => {
 
 const usage = 'usage: node scripts/cached.mjs <name> [--no-cache] --inputs <pathspec...> -- <command...>'
 
-const main = () => {
-  const args = process.argv.slice(2)
+/** What the arguments ask for, or the `problem` with them. */
+export const readArguments = args => {
   const split = args.indexOf('--')
-  const head = split === -1 ? args : args.slice(0, split)
+  const { problem, flags, names } = readFlags(split === -1 ? args : args.slice(0, split), {
+    'no-cache': 'switch',
+    inputs: 'switch',
+  })
+  if (problem !== undefined) return { problem }
   const command = split === -1 ? [] : args.slice(split + 1)
-  const inputsAt = head.indexOf('--inputs')
-  const name = head[0]
-  if (name === undefined || name.startsWith('--') || !/^[\w.:-]+$/.test(name) || inputsAt === -1 || command.length === 0) {
-    console.error(usage)
-    return 2
-  }
-  const pathspecs = head.slice(inputsAt + 1).filter(arg => !arg.startsWith('--'))
-  if (pathspecs.length === 0) {
-    console.error(`cached: ${name} names no inputs; ${usage}`)
-    return 2
-  }
+  const [name, ...pathspecs] = names
+  if (name === undefined || !/^[\w.:-]+$/.test(name) || !flags.inputs || command.length === 0)
+    return { problem: usage }
+  if (pathspecs.length === 0) return { problem: `${name} names no inputs; ${usage}` }
+  return { name, pathspecs, command, bypass: flags['no-cache'] === true }
+}
+
+const main = () => {
+  const { name, pathspecs, command, ...asked } = takeArguments('cached', readArguments)
   const blobs = inputBlobs(pathspecs)
   if (blobs.size === 0) {
     console.error(`cached: ${name}: no file matches ${pathspecs.join(' ')}; a check whose inputs are not named is not cached`)
@@ -129,7 +132,7 @@ const main = () => {
   }
   const key = keyOf({ command, blobs })
   const store = storeFor(name)
-  const bypass = head.includes('--no-cache') || process.env['FOLDKIT_NO_CACHE'] === '1'
+  const bypass = asked.bypass || process.env['FOLDKIT_NO_CACHE'] === '1'
   const earlier = read(store)
   if (!bypass && earlier?.key === key) {
     console.log(`skipped: ${name} unchanged since ${earlier.at} (${key})`)

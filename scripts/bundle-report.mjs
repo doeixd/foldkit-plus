@@ -39,6 +39,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib'
+import { readFlags, takeArguments } from './flags.mjs'
 
 const repo = resolve(import.meta.dirname, '..')
 const SOURCE_CONDITION = 'foldkit-plus:source'
@@ -879,51 +880,61 @@ export const measureServer = async (exampleDirectory, options) => {
   }
 }
 
+/** What the arguments ask for (`readFlags`' answer), or the `problem` with them. */
+export const readArguments = args => {
+  const asked = readFlags(
+    args,
+    {
+      json: 'value',
+      dump: 'value',
+      rebuild: 'switch',
+      route: 'values',
+      landing: 'value',
+      server: 'switch',
+      worker: 'value',
+    },
+    { least: 1, most: 1 },
+  )
+  if (asked.problem !== undefined) return asked
+  const { route = [], landing, dump, server, worker, rebuild } = asked.flags
+  const ofWorker = server === true || worker !== undefined
+  if (ofWorker && (route.length > 0 || landing !== undefined || dump !== undefined))
+    return { problem: '--server and --worker read no page: --route, --landing and --dump do not apply' }
+  if (server && worker !== undefined) return { problem: 'pass one of --server and --worker' }
+  if (worker !== undefined && rebuild) return { problem: '--worker reads an entry as it is: --rebuild does not apply' }
+  if (landing !== undefined && !route.some(each => each.startsWith(`${landing}=`)))
+    return { problem: `--landing ${landing} names no --route` }
+  return asked
+}
+
 if (
   process.argv[1] !== undefined &&
   import.meta.url === pathToFileURL(resolve(process.argv[1])).href
 ) {
-  const args = process.argv.slice(2)
-  const flag = name => args.indexOf(name)
-  const valueOf = name => (flag(name) === -1 ? undefined : args[flag(name) + 1])
-  const jsonPath = valueOf('--json')
-  const target = args.find(
-    (arg, index) =>
-      !arg.startsWith('--') &&
-      !['--json', '--worker', '--route', '--landing', '--dump'].includes(args[index - 1]),
-  )
-  if (target === undefined) {
-    console.error(
-      'usage: node scripts/bundle-report.mjs <example dir> [--json <file>] [--rebuild] [--dump <dir>]\n' +
-        '  [--route name=path/suffix.ts ... [--landing name]] [--server | --worker <entry>]',
-    )
-    process.exit(2)
-  }
+  const { flags, names } = takeArguments('bundle-report', readArguments)
+  const [target] = names
+  const { json: jsonPath, worker: workerEntry, landing, dump, rebuild = false } = flags
   const writeJson = report => {
     if (jsonPath === undefined) return
     mkdirSync(resolve(jsonPath, '..'), { recursive: true })
     writeFileSync(jsonPath, `${JSON.stringify(report, null, 2)}\n`)
   }
-  const workerEntry = valueOf('--worker')
-  if (flag('--server') !== -1 || workerEntry !== undefined) {
+  if (flags.server || workerEntry !== undefined) {
     const report =
       workerEntry === undefined
-        ? await measureServer(target, { rebuild: flag('--rebuild') !== -1 })
+        ? await measureServer(target, { rebuild })
         : await measureWorker(target, workerEntry)
     console.log(formatServerReport(report))
     writeJson(report)
     process.exit(0)
   }
   // `--route name=path/suffix.ts` per route root; `--landing name` marks the landing route.
-  const landing = valueOf('--landing')
-  const routes = args.flatMap((arg, index) => {
-    if (args[index - 1] !== '--route') return []
-    const [name, module] = arg.split('=')
-    return [{ name, module, landing: name === landing }]
+  const routes = (flags.route ?? []).map(route => {
+    const [name, module] = route.split('=')
+    return { name, module, landing: name === landing }
   })
-  const dump = valueOf('--dump')
   const report = await measure(target, {
-    rebuild: flag('--rebuild') !== -1,
+    rebuild,
     routes,
     dump: dump === undefined ? undefined : resolve(dump),
   })

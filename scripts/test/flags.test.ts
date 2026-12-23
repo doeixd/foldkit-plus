@@ -40,3 +40,12 @@ test.each([
   expect(read).toEqual({ problem: expect.stringMatching(problem) })
   if (typeof problem === 'string') expect(read.problem).toBe(problem)
 })
+
+test('a script says how many names it takes', () => {
+  const read = (args: ReadonlyArray<string>) => readFlags(args, {}, { least: 1, most: 2 })
+  expect(read(['a', 'b'])).toEqual({ flags: {}, names: ['a', 'b'] })
+  expect(read([])).toEqual({ problem: 'it needs 1 name and was given 0' })
+  expect(read(['a', 'b', 'c'])).toEqual({ problem: 'it takes 2 names at most, not 3: a b c' })
+  expect(readFlags(['a'], {}, { most: 0 })).toEqual({ problem: 'it takes no name: a' })
+  expect(readFlags(['--a'], {})).toEqual({ problem: 'there is no flag --a; there is none' })
+})

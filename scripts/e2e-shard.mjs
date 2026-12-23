@@ -11,10 +11,12 @@ import { spawnSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readFlags, takeArguments } from './flags.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const index = Number(process.argv[2])
-const total = Number(process.argv[3])
+const [index, total] = takeArguments('e2e-shard', args =>
+  readFlags(args, {}, { least: 2, most: 2 }),
+).names.map(Number)
 if (!Number.isInteger(index) || !Number.isInteger(total) || index < 1 || index > total) {
   console.error('usage: node scripts/e2e-shard.mjs <1..total> <total>')
   process.exit(2)
