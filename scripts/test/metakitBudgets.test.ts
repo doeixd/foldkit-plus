@@ -273,7 +273,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 42,800, plus 1%.
   // 2026-12-19: a path carries how it reads each position (`1e0399f07`, `72faaf23c`, `510e7cac1`: `heldRead`, `pathSchema`); one equality kernel for evaluation and the compiled reader (`b2fa35c1c`; `nodeOrder` split out of `nodeText` by `c1dadd868`); the splits of `nodeTree`, `ops/judge` and `ops/kind` under the size limit and `nodeListAst`'s leaf (`9133fb055`, `10f430979`); measured 44,186 (43,158 at ee2e1b334), plus 0.5%.
   // 2026-12-20: modules gained since 6de3abab6, by rendered bytes: new `platform` 2,055 (``), `plainOption` 1,031 (`4c8a7684e`), `portable` 1,019 (`94e2a29a8`), `readFormsJoin` 376 (`4ddb1ec3f`); grown `pathSchema` +250 (`1fa6827b3`, `4ddb1ec3f`); measured 44,468 (44,163 at 6de3abab6) on a clean export of `29496b1b5`, plus 0.5%.
-  './inspect': 44_700,
+  // 2026-12-22: a suspended Schema is read as the Schema it holds: `absenceShape`'s one walk to a Schema's members and the checks around them, a suspended list or set read as one (`pathSchema`), and the rules under a suspend (`exprRules`); measured 44,962 (44,612 before), nothing spare.
+  './inspect': 44_962,
   // 48,302 bytes measured on 2026-11-29; 50,379 on 2026-11-30 after f206648a1 (the Schema interface in its fingerprint).
   // 51,924 on 2026-12-01 after the W4 A3 commit ("bundles"), with C3's operation hash: the codec's label check (K27).
   // 53,632 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
@@ -793,7 +794,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-19: a path carries how it reads each position (`1e0399f07`, `72faaf23c`, `510e7cac1`: `heldRead`, `pathSchema`); `partialRows` reads a fold through the fold kernel, which keeps `ops/kind` and `passes/shapeSchema` (`0c0c4cb49`); one equality kernel for evaluation and the compiled reader (`b2fa35c1c`; `nodeOrder` split out of `nodeText` by `c1dadd868`); the splits of `nodeTree`, `ops/judge` and `ops/kind` under the size limit and `nodeListAst`'s leaf (`9133fb055`, `10f430979`); measured 26,441 (26,036 at ee2e1b334), plus 0.5%.
   // 2026-12-20, OPEN DEFECT, ceiling not raised: the entry measures 38,348 (26,332 at 6de3abab6), Effect's rendered code 67,456 -> 239,181: the same `Schema` runtime as `./path`, reached by `Arr.with`'s `writePlanOf` (`ops/arrIndex`) through `absenceWrite`'s `admitsOf` (`c35090273`).
   // 2026-12-20, the defect above fixed as in `./path` (`typeAdmits` and `platform`); what stays is `Arr.with`'s plan (`writeHolds` 17,373, `writeHoldsOf` 10,700); measured 27,690 (38,397 before) on a clean export, plus 0.5%.
-  './for': 27_830,
+  // 2026-12-22: a suspended Schema is read as the Schema it holds: `absenceShape`'s one walk to a Schema's members and the checks around them, and a suspended list or set read as one (`pathSchema`); measured 27,930 (27,768 before), nothing spare.
+  './for': 27_930,
   // 30,603 on 2026-12-06, plus 3%: `45cc248f1` (`ops/rec` soundness fixes) and `7fea1e6fd` (`nodeText`).
   // 35,162 on 2026-12-07, plus 3%: expr3 HoldPlan in `ops/recSchema` (`76a8ee9bb`, runtime `ops/rec` isolated via `writeHoldRun`).
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 36,555, plus 1%.
@@ -802,7 +804,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-19: a path carries how it reads each position (`1e0399f07`, `72faaf23c`, `510e7cac1`: `heldRead`, `pathSchema`); `partialRows` reads a fold through the fold kernel, which keeps `ops/kind` and `passes/shapeSchema` (`0c0c4cb49`); one equality kernel for evaluation and the compiled reader (`b2fa35c1c`; `nodeOrder` split out of `nodeText` by `c1dadd868`); measured 37,618 (37,417 at ee2e1b334), plus 0.5%.
   // 2026-12-20: modules gained since 6de3abab6, by rendered bytes: new `absenceWrite` 1,331 (`e65b66f06`), `portable` 768 (`94e2a29a8`), `loweredTable` 374 (``), `absent` 101 (``); grown `writeHolds` +3,316 (`c35090273`, `148caff12`, `e65b66f06`), `writeHoldsOf` +1,217 (`1fa6827b3`, `c35090273`, `148caff12`); measured 38,716 (37,661 at 6de3abab6) on a clean export of `29496b1b5`, plus 0.5%.
   // 2026-12-20: `typeAdmits` (about 4,300 rendered) in place of `Schema.is`, with the `platform` captures it calls (see `./path`); measured 39,620 on a clean export, plus 0.5%.
-  './rec': 39_820,
+  // 2026-12-22: a suspended Schema is read as the Schema it holds: as `./for`; measured 39,856 (39,707 before), nothing spare.
+  './rec': 39_856,
   // 16,082 on 2026-12-05, plus 3%: the folds read a held list in place (W12 item 42).
   // Effect 4.2: 16,597 in one run and over 16,600 in the next.
   // 29,990 on 2026-12-06, plus 3%: `Sets.of` declares a set over `Schema.ReadonlySet` and carries

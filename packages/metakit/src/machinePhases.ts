@@ -32,7 +32,7 @@ import { toNode, wrap } from './ops/core.js'
 import { notOp, orOp } from './ops/bool.js'
 import { isOp } from './ops/eq.js'
 import { coalesceOp } from './ops/optOps.js'
-import { present } from './schemaAdmits.js'
+import { membersDroppingChecks } from './absenceShape.js'
 import * as Path from './path.js'
 import type { PathAccessor } from './path.js'
 import * as Transition from './transitionMake.js'
@@ -62,7 +62,7 @@ const phasesOf = (
       `[metakit] Machine.phases: "${where}" may be absent (nullable or optional), so it cannot name a machine's phase`,
     )
   }
-  const members = Option.match(ast, { onNone: () => [], onSome: present })
+  const members = Option.match(ast, { onNone: () => [], onSome: membersDroppingChecks })
   const literals = members.flatMap(member =>
     SchemaAST.isLiteral(member) && typeof member.literal === 'string' ? [member.literal] : [],
   )

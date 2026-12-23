@@ -55,11 +55,23 @@ export default [
     tests,
   },
   {
+    name: 'Medium 2.3: a version that is text is written into the refusal',
+    edits: [
+      {
+        file: claims,
+        find: "typeof version === 'number' || typeof version === 'boolean'",
+        replace:
+          "typeof version === 'string' || typeof version === 'number' || typeof version === 'boolean'",
+      },
+    ],
+    tests,
+  },
+  {
     name: 'Medium 2.3: codecVersionError coerces object with String(version)',
     edits: [
       {
         file: claims,
-        find: "  const shown =\n    typeof version === 'string' || typeof version === 'number' || typeof version === 'boolean'\n      ? String(version)\n      : version === null\n        ? 'null'\n        : typeof version",
+        find: "  const shown =\n    typeof version === 'number' || typeof version === 'boolean'\n      ? String(version)\n      : version === null\n        ? 'null'\n        : typeof version",
         replace: '  const shown = String(version)',
       },
     ],

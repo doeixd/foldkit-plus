@@ -105,9 +105,9 @@ export default [
     edits: [
       {
         file: '../src/prove/fits.ts',
-        find: '  if (present(info.ast).some(SchemaAST.isArrays)) {\n    return guardNull(info, value, shape, listFits(info.ast, value, shape))\n  }',
+        find: '  if (membersDroppingChecks(info.ast).some(SchemaAST.isArrays)) {\n    return guardNull(info, value, shape, listFits(info.ast, value, shape))\n  }',
         replace:
-          '  if (present(info.ast).some(SchemaAST.isArrays) && (info.ast.checks ?? []).length > 0) {\n    return guardNull(info, value, shape, listFits(info.ast, value, shape))\n  }',
+          '  if (membersDroppingChecks(info.ast).some(SchemaAST.isArrays) && (info.ast.checks ?? []).length > 0) {\n    return guardNull(info, value, shape, listFits(info.ast, value, shape))\n  }',
       },
     ],
     tests,

@@ -6,7 +6,7 @@
 import { Option, Result, SchemaAST } from 'effect'
 import { absenceOf } from './build.js'
 import * as Node from './node.js'
-import { present } from './schemaAdmits.js'
+import { membersDroppingChecks } from './absenceShape.js'
 import * as Path from './path.js'
 import type { LowerUnsupportedError } from './passes/error.js'
 import { unsupported } from './sqlPieces.js'
@@ -42,7 +42,7 @@ export const witnesses = (ast: SchemaAST.AST): boolean => {
 export const fieldsOf = (
   ast: SchemaAST.AST,
 ): Option.Option<ReadonlyArray<SchemaAST.PropertySignature>> => {
-  const members = present(ast)
+  const members = membersDroppingChecks(ast)
   const [only] = members
   return members.length === 1 && only !== undefined && SchemaAST.isObjects(only)
     ? Option.some(only.propertySignatures)
@@ -60,12 +60,15 @@ export const presence = (
 ): Option.Option<ReadonlyArray<string>> => {
   const fields = fieldsOf(ast)
   if (Option.isNone(fields)) {
-    return Option.map(taggedUnion(present(ast)), ({ tag }) => [...at, tag])
+    return Option.map(taggedUnion(membersDroppingChecks(ast)), ({ tag }) => [...at, tag])
   }
   for (const field of fields.value) {
     if (typeof field.name !== 'string' || !witnesses(field.type)) continue
     const segments = [...at, field.name]
-    if (Option.isNone(fieldsOf(field.type)) && !present(field.type).some(SchemaAST.isObjects)) {
+    if (
+      Option.isNone(fieldsOf(field.type)) &&
+      !membersDroppingChecks(field.type).some(SchemaAST.isObjects)
+    ) {
       return Option.some(segments)
     }
     const inner = presence(field.type, segments)
@@ -96,7 +99,7 @@ export const columnsUnder = (
       const under = columnsUnder(inner.value, segments)
       all.push(...under.all)
       if (witnesses(field.type)) witnessing.push(...under.witnesses)
-    } else if (!present(field.type).some(SchemaAST.isObjects)) {
+    } else if (!membersDroppingChecks(field.type).some(SchemaAST.isObjects)) {
       all.push(segments)
       if (witnesses(field.type)) witnessing.push(segments)
     }
@@ -111,7 +114,7 @@ export const columnsUnder = (
 export const nullTestOf = (node: Node.Node): Result.Result<Node.Node, LowerUnsupportedError> => {
   if (!Node.$is('Path')(node) || Option.isNone(node.ast)) return Result.succeed(node)
   const ast = node.ast.value
-  if (Option.isNone(fieldsOf(ast)) && !present(ast).some(SchemaAST.isObjects)) {
+  if (Option.isNone(fieldsOf(ast)) && !membersDroppingChecks(ast).some(SchemaAST.isObjects)) {
     return Result.succeed(node)
   }
   return Option.match(presence(ast, node.segments), {

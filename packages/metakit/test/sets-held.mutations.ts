@@ -135,9 +135,9 @@ export default [
     edits: [
       {
         file: '../src/passes/shape.ts',
-        find: 'const presentReader = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> =>\n  present(ast).map(readerAst)',
+        find: 'const presentReader = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> =>\n  membersDroppingChecks(ast).map(readerAst)',
         replace:
-          'const presentReader = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> =>\n  present(ast)',
+          'const presentReader = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> =>\n  membersDroppingChecks(ast)',
       },
     ],
     tests,

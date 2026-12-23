@@ -15,7 +15,8 @@ import { Option, SchemaAST } from 'effect'
 import { isAlwaysInteger } from '../ops/integerTerm.js'
 import { isSafeNumber } from '../ops/admitted.js'
 import { cannotRefuse, isSafeRead, kindOf } from '../ops/kind.js'
-import { isFiniteNumber, isText, present } from '../schemaAdmits.js'
+import { membersDroppingChecks } from '../absenceShape.js'
+import { isFiniteNumber, isText } from '../schemaAdmits.js'
 import { isOnZero, isRoundingMode } from '../ops/num.js'
 import { readerAst } from '../pathSchema.js'
 import * as Node from '../node.js'
@@ -52,7 +53,7 @@ const isSafeNumericFold = (node: Node.Node): boolean =>
 
 /** The members of `ast` that hold a value, each as a read of it gives it (a declared set as its list). */
 export const presentReader = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> =>
-  present(ast).map(readerAst)
+  membersDroppingChecks(ast).map(readerAst)
 
 const cannotYieldRefusalOrNonFinite = (node: Node.Node): boolean =>
   cannotRefuse(node) || isSafeNumericFold(node)
@@ -183,7 +184,7 @@ export const mayRefuse = (node: Node.Node): boolean => {
       return !(
         Node.$is('Path')(on) &&
         Option.exists(on.ast, ast =>
-          present(ast).every(
+          membersDroppingChecks(ast).every(
             member =>
               SchemaAST.isLiteral(member) &&
               typeof member.literal === 'string' &&
@@ -241,7 +242,7 @@ export const isSafeBounded = (node: Node.Node): boolean =>
 
 /** Whether a value of `ast` can be text holding a NUL: template literals and string enums included. */
 export const astMayHoldNul = (ast: SchemaAST.AST): boolean =>
-  present(ast).some(
+  membersDroppingChecks(ast).some(
     member =>
       (SchemaAST.isString(member) && !isText(member)) ||
       (SchemaAST.isTemplateLiteral(member) && member.parts.some(astMayHoldNul)) ||
@@ -254,7 +255,7 @@ export const astMayHoldNul = (ast: SchemaAST.AST): boolean =>
 
 /** Whether a value of `ast` can be NaN or an infinity: number literals and enums included. */
 export const astMayBeNaN = (ast: SchemaAST.AST): boolean =>
-  present(ast).some(
+  membersDroppingChecks(ast).some(
     member =>
       (SchemaAST.isNumber(member) && !isFiniteNumber(member)) ||
       (SchemaAST.isLiteral(member) &&
@@ -265,7 +266,7 @@ export const astMayBeNaN = (ast: SchemaAST.AST): boolean =>
   )
 
 const astProvenNoNul = (ast: SchemaAST.AST): boolean => {
-  const members = present(ast)
+  const members = membersDroppingChecks(ast)
   return (
     members.length > 0 &&
     members.every(
@@ -282,7 +283,7 @@ const astProvenNoNul = (ast: SchemaAST.AST): boolean => {
 }
 
 const astProvenFinite = (ast: SchemaAST.AST): boolean => {
-  const members = present(ast)
+  const members = membersDroppingChecks(ast)
   return (
     members.length > 0 &&
     members.every(

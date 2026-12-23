@@ -8,7 +8,8 @@ import { CheckMeaning, readCheck } from '../build.js'
 import * as Node from '../node.js'
 import { isAlwaysInteger } from '../ops/integerTerm.js'
 import { textChecksOf } from '../ops/textChecks.js'
-import { isInteger, present } from '../schemaAdmits.js'
+import { membersDroppingChecks } from '../absenceShape.js'
+import { isInteger } from '../schemaAdmits.js'
 import { readName } from './lower.js'
 import type { Shape, Sort } from './shape.js'
 
@@ -75,7 +76,7 @@ export const sayable = (member: SchemaAST.AST, kind: Node.ValueKind, value: Node
  * (a struct, a declaration, `Unknown`) may hold one.
  */
 export const refusesKind = (ast: SchemaAST.AST, kind: Node.ValueKind): boolean =>
-  present(ast).every(member => {
+  membersDroppingChecks(ast).every(member => {
     if (SchemaAST.isLiteral(member)) return !Option.contains(literalKind(member.literal), kind)
     if (SchemaAST.isString(member)) return kind !== 'text'
     if (SchemaAST.isNumber(member)) return kind !== 'number'

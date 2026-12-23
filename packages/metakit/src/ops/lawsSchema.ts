@@ -2,7 +2,7 @@
 import { SchemaAST } from 'effect'
 import { absenceOf } from '../absence.js'
 import { flatChecks } from '../flatChecks.js'
-import { present } from '../schemaAdmits.js'
+import { membersDroppingChecks, membersOf } from '../absenceShape.js'
 
 const sameCheck = (have: SchemaAST.Check<unknown>, need: SchemaAST.Check<unknown>): boolean => {
   if (have === need) return true
@@ -12,14 +12,8 @@ const sameCheck = (have: SchemaAST.Check<unknown>, need: SchemaAST.Check<unknown
   return JSON.stringify(h.payload ?? null) === JSON.stringify(n.payload ?? null)
 }
 
-const memberWithin = (
-  member: SchemaAST.AST,
-  target: SchemaAST.AST,
-  checkArg: (value: unknown) => boolean,
-): boolean => {
+const memberWithin = (member: SchemaAST.AST, target: SchemaAST.AST): boolean => {
   if (member === target) return true
-  if (SchemaAST.isUnion(target)) return target.types.some(t => memberWithin(member, t, checkArg))
-  if (SchemaAST.isLiteral(member)) return checkArg(member.literal)
   if (member._tag !== target._tag) return false
   if (SchemaAST.isNumber(member) || SchemaAST.isString(member) || SchemaAST.isBoolean(member)) {
     const have = flatChecks(member.checks)
@@ -37,7 +31,12 @@ export const astWithin = (
 ): boolean => {
   if (!allowNull && absenceOf(source).mayBeAbsent) return false
   if (source === target) return true
-  const members = present(source)
+  const members = membersDroppingChecks(source)
   if (members.length === 0) return false
-  return members.every(member => memberWithin(member, target, checkArg))
+  const { members: targets, checks } = membersOf(target)
+  return members.every(member =>
+    SchemaAST.isLiteral(member)
+      ? checkArg(member.literal)
+      : checks.length === 0 && targets.some(each => memberWithin(member, each)),
+  )
 }

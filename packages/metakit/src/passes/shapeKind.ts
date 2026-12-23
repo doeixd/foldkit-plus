@@ -7,7 +7,8 @@
 import { Match, Option, SchemaAST, type Schema } from 'effect'
 import { isAlwaysInteger } from '../ops/integerTerm.js'
 import * as Node from '../node.js'
-import { declaresNoNul, isFiniteNumber, isInteger, isText, present } from '../schemaAdmits.js'
+import { membersDroppingChecks, membersOf } from '../absenceShape.js'
+import { declaresNoNul, isFiniteNumber, isInteger, isText } from '../schemaAdmits.js'
 import { NumericCheck, readNumericCheck } from '../schemaNumericChecks.js'
 
 const flattenChecks = (
@@ -37,9 +38,6 @@ const memberWithinTarget = (
   check: (value: unknown) => boolean,
 ): boolean => {
   if (member === target) return true
-  if (SchemaAST.isUnion(target)) {
-    return target.types.some(t => memberWithinTarget(member, t, check))
-  }
   if (SchemaAST.isLiteral(member)) return check(member.literal)
   if (SchemaAST.isEnum(member)) {
     return member.enums.length > 0 && member.enums.every(([, value]) => check(value))
@@ -61,8 +59,14 @@ const onlyNumericKinds = (ast: SchemaAST.AST, allowed: ReadonlyArray<'finite' | 
     ),
   )
 
+/** The members of `target` a value may be shown to fit by: none where a check around them asks more. */
+const membersToFit = (target: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
+  const { members, checks } = membersOf(target)
+  return checks.length === 0 ? members : []
+}
+
 const targetAcceptsNumber = (target: SchemaAST.AST, integer: boolean, finite: boolean): boolean =>
-  present(target).some(member => {
+  membersToFit(target).some(member => {
     if (!SchemaAST.isNumber(member)) return false
     if (integer) return onlyNumericKinds(member, ['finite', 'int'])
     if (finite) return onlyNumericKinds(member, ['finite'])
@@ -70,7 +74,7 @@ const targetAcceptsNumber = (target: SchemaAST.AST, integer: boolean, finite: bo
   })
 
 const targetAcceptsText = (target: SchemaAST.AST, noNul: boolean): boolean =>
-  present(target).some(member => {
+  membersToFit(target).some(member => {
     if (!SchemaAST.isString(member)) return false
     return noNul
       ? flattenChecks(member.checks).every(declaresNoNul)
@@ -78,7 +82,7 @@ const targetAcceptsText = (target: SchemaAST.AST, noNul: boolean): boolean =>
   })
 
 const targetAcceptsBoolean = (target: SchemaAST.AST): boolean =>
-  present(target).some(
+  membersToFit(target).some(
     member => SchemaAST.isBoolean(member) && flattenChecks(member.checks).length === 0,
   )
 
@@ -89,10 +93,13 @@ export const astFitsTarget = (
   check: (value: unknown) => boolean,
 ): boolean => {
   if (source === target) return true
-  const members = present(source)
+  const members = membersDroppingChecks(source)
   if (members.length === 0) return true
+  const targets = membersToFit(target)
   return members.every(member => {
-    if (memberWithinTarget(member, target, check)) return true
+    // A literal is asked of the whole target, checks and all.
+    if (SchemaAST.isLiteral(member)) return check(member.literal)
+    if (targets.some(each => memberWithinTarget(member, each, check))) return true
     if (isInteger(member)) return targetAcceptsNumber(target, true, true)
     if (isFiniteNumber(member)) return targetAcceptsNumber(target, false, true)
     if (isText(member)) return targetAcceptsText(target, true)
@@ -236,7 +243,7 @@ export const joinKinds = (kinds: ReadonlyArray<OperandKind>): OperandKind => {
 
 export const astOperandKind = (ast: SchemaAST.AST): OperandKind =>
   joinKinds(
-    present(ast).map(member => {
+    membersDroppingChecks(ast).map(member => {
       if (SchemaAST.isNumber(member)) return 'number'
       if (SchemaAST.isString(member) || SchemaAST.isTemplateLiteral(member)) return 'text'
       if (SchemaAST.isBoolean(member)) return 'boolean'
@@ -262,7 +269,7 @@ export const elementAstsAt = (
   index: Node.Node,
 ): Option.Option<ReadonlyArray<SchemaAST.AST>> => {
   if (!Node.$is('Path')(list) || Option.isNone(list.ast)) return Option.none()
-  const members = present(list.ast.value)
+  const members = membersDroppingChecks(list.ast.value)
   if (!members.every(SchemaAST.isArrays)) return Option.none()
   const at = literalPosition(index)
   return Option.some(

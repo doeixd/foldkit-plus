@@ -616,20 +616,6 @@ const nodeKinds: Readonly<Record<string, Partial<Record<Ask, Exception>>>> = {
       'draws a placeholder for the members of a union that hold a value',
     ),
   },
-  'schemaAdmits.ts': {
-    'SchemaAST.isNull': nullNode(1, 'lists the members a union admits other than null'),
-    'SchemaAST.isUndefined': undefinedNode(
-      1,
-      'lists the members a union admits other than undefined',
-    ),
-  },
-  'schemaChecks.ts': {
-    'SchemaAST.isNull': nullNode(1, 'lists the members a union checks other than null'),
-    'SchemaAST.isUndefined': undefinedNode(
-      1,
-      'lists the members a union checks other than undefined',
-    ),
-  },
   'stepCheck.ts': {
     'SchemaAST.isNull': nullNode(
       1,

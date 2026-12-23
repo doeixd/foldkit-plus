@@ -13,7 +13,7 @@ import { Option, Result, SchemaAST } from 'effect'
 import { guardOf } from './fnGuard.js'
 import * as Node from './node.js'
 import { run as runFront, standard as defaultFront } from './passes/front.js'
-import { present } from './schemaAdmits.js'
+import { membersDroppingChecks } from './absenceShape.js'
 import type { LowerUnsupportedError } from './passes/error.js'
 import * as Path from './path.js'
 import { lowerPosition } from './sqlElementAt.js'
@@ -256,7 +256,8 @@ const oneKind = (
  * keys, a struct that holds null) have no one column to lower to: only
  * `null.isNull` reads a struct, through `sqlPresence`, before it reaches here.
  */
-const holdsStruct = (ast: SchemaAST.AST): boolean => present(ast).some(SchemaAST.isObjects)
+const holdsStruct = (ast: SchemaAST.AST): boolean =>
+  membersDroppingChecks(ast).some(SchemaAST.isObjects)
 
 /**
  * Whether the first `count` segments of `read` name a list or tuple by the
@@ -272,7 +273,7 @@ const listAt = (read: Node.PathNode, count: number): Option.Option<boolean> => {
   const parent = read.segments.slice(root.at.length, count).reduce(
     (at, segment) =>
       Option.flatMap(at, (ast: SchemaAST.AST) => {
-        const [only, ...more] = present(Path.readerAst(ast))
+        const [only, ...more] = membersDroppingChecks(ast).map(Path.readerAst)
         if (only === undefined || more.length > 0) return Option.none()
         if (SchemaAST.isObjects(only)) {
           return Option.fromUndefinedOr(
@@ -286,7 +287,7 @@ const listAt = (read: Node.PathNode, count: number): Option.Option<boolean> => {
     Option.some<SchemaAST.AST>(root.ast),
   )
   return Option.map(parent, ast => {
-    const members = present(Path.readerAst(ast))
+    const members = membersDroppingChecks(ast).map(Path.readerAst)
     return members.length > 0 && members.every(SchemaAST.isArrays)
   })
 }
@@ -296,7 +297,7 @@ const structRead = (segments: ReadonlyArray<string>): string =>
 
 /** Postgres array type derived from a Schema array AST, for empty/all-null array literal foreign arguments. */
 const postgresArrayTypeOfAst = (ast: SchemaAST.AST): Option.Option<string> => {
-  const members = present(ast).map(Path.readerAst)
+  const members = membersDroppingChecks(ast).map(Path.readerAst)
   if (members.length === 0 || !members.every(SchemaAST.isArrays)) return Option.none()
   const elements = members.flatMap(member => [...member.elements, ...member.rest])
   if (elements.length === 0) return Option.none()
@@ -306,7 +307,7 @@ const postgresArrayTypeOfAst = (ast: SchemaAST.AST): Option.Option<string> => {
   if (only === 'text') return Option.some('text[]')
   if (only === 'boolean') return Option.some('boolean[]')
   if (only === 'number') {
-    const allInt = elements.every(el => present(el).every(isInteger))
+    const allInt = elements.every(el => membersDroppingChecks(el).every(isInteger))
     return Option.some(allInt ? 'bigint[]' : 'double precision[]')
   }
   return Option.none()

@@ -34,7 +34,7 @@ export default [
     edits: [
       {
         file: '../src/sqlLowering.ts',
-        find: 'present(ast).some(SchemaAST.isObjects)',
+        find: 'membersDroppingChecks(ast).some(SchemaAST.isObjects)',
         replace: '[ast].some(SchemaAST.isObjects)',
       },
     ],

@@ -9,7 +9,7 @@ import { Option, Schema } from 'effect'
 import { absenceOf } from './absence.js'
 import * as Node from './node.js'
 import { optionInner, readerAst } from './path.js'
-import { present } from './schemaAdmits.js'
+import { membersDroppingChecks } from './absenceShape.js'
 import type { Transition } from './transition.js'
 
 /** A record Schema per emitted tag, and the union of them. */
@@ -32,7 +32,7 @@ const union = (members: ReadonlyArray<Schema.Top>): Schema.Top =>
 
 /** The non-null Schema members of `schema`, or none when `schema` accepts only null/absent values. */
 const nonNullSchema = (schema: Schema.Top): Option.Option<Schema.Top> => {
-  const members = present(schema.ast)
+  const members = membersDroppingChecks(schema.ast)
   return members.length === 0
     ? Option.none()
     : Option.some(union(members.map(ast => Schema.make(ast))))

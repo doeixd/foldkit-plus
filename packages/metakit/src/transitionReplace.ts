@@ -8,7 +8,7 @@ import { absenceOf } from './absence.js'
 import type { DiscriminantKey } from './build.js'
 import * as Node from './node.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
-import { present } from './schemaAdmits.js'
+import { membersDroppingChecks } from './absenceShape.js'
 import { makeOp } from './ops/rec.js'
 import * as Path from './path.js'
 import type { StatePath } from './path.js'
@@ -60,9 +60,9 @@ export const replace = <State, Input, V, M extends NonNullable<V>, Supplied = No
     )
   }
   const ast = member.ast
-  if (!present(held).includes(ast) || !SchemaAST.isObjects(ast)) {
+  if (!membersDroppingChecks(held).includes(ast) || !SchemaAST.isObjects(ast)) {
     throw new Error(
-      `[metakit] Transition.replace: the Schema given is not ${present(held).length > 1 ? 'a member of the union' : 'the struct'} "${where}" holds; pass that Schema itself`,
+      `[metakit] Transition.replace: the Schema given is not ${membersDroppingChecks(held).length > 1 ? 'a member of the union' : 'the struct'} "${where}" holds; pass that Schema itself`,
     )
   }
   return {

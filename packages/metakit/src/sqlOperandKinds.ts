@@ -4,7 +4,7 @@ import { guardOf } from './fnGuard.js'
 import * as Node from './node.js'
 import type { LowerUnsupportedError } from './passes/error.js'
 import * as Path from './path.js'
-import { present } from './schemaAdmits.js'
+import { membersDroppingChecks } from './absenceShape.js'
 import { unsupported, type Lowered, type LoweringContext } from './sqlPieces.js'
 import { operandKind, type OperandKind } from './passes/shapeKind.js'
 import { elementKind } from './sqlShapes.js'
@@ -135,7 +135,7 @@ export const kindsOf = (
 }
 
 export const astMatchesDomain = (ast: SchemaAST.AST, domain: ExpectedDomain): boolean => {
-  const members = present(ast).map(Path.readerAst)
+  const members = membersDroppingChecks(ast).map(Path.readerAst)
   if (members.length === 0) return true
   if (domain === 'list') return members.every(SchemaAST.isArrays)
   return members.every(member => {

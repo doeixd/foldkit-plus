@@ -9,7 +9,7 @@ import { andOp, notOp } from './ops/bool.js'
 import { toNode, wrap } from './ops/core.js'
 import { remOp } from './ops/divRem.js'
 import { inOp, isOp } from './ops/eq.js'
-import { present as presentAst } from './schemaAdmits.js'
+import { membersDroppingChecks } from './absenceShape.js'
 import { isNullOp } from './ops/optOps.js'
 import { lteOp } from './ops/ord.js'
 import { getOp } from './ops/recGet.js'
@@ -106,19 +106,19 @@ const compare = (op: typeof isOp | typeof inOp, target: Node.Node, value: unknow
 const nullishMember = (ast: SchemaAST.AST): boolean =>
   SchemaAST.isNull(ast) || SchemaAST.isUndefined(ast)
 
-const admitsAnyValue = (ast: SchemaAST.AST): boolean =>
-  SchemaAST.isAny(ast) ||
-  SchemaAST.isUnknown(ast) ||
-  (SchemaAST.isUnion(ast) && ast.types.some(admitsAnyValue))
+const isAnyValue = (member: SchemaAST.AST): boolean =>
+  SchemaAST.isAny(member) || SchemaAST.isUnknown(member)
 
 /** The value `null` itself is admitted: a null member (the kernel's `null` form), or `Any` or `Unknown`. */
-const admitsExplicitNull = (ast: SchemaAST.AST): boolean =>
-  absenceOf(ast).forms.null || admitsAnyValue(ast)
+const admitsExplicitNull = (ast: SchemaAST.AST): boolean => {
+  const { forms, isOption, present } = absenceOf(ast)
+  return forms.null || (!isOption && present.some(isAnyValue))
+}
 
 type ValueType = 'string' | 'number' | 'boolean' | 'object'
 
 const astFitsType = (ast: SchemaAST.AST, kind: ValueType): boolean => {
-  const members = presentAst(ast)
+  const members = membersDroppingChecks(ast)
   if (members.length === 0) return true
   switch (kind) {
     case 'string':
@@ -202,7 +202,7 @@ const nodeFitsType = (node: Node.Node, kind: ValueType): boolean =>
 
 const elementAstOf = (node: Node.Node): Option.Option<SchemaAST.AST> => {
   if (!Node.$is('Path')(node) || Option.isNone(node.ast)) return Option.none()
-  const members = presentAst(node.ast.value)
+  const members = membersDroppingChecks(node.ast.value)
   if (members.length !== 1) return Option.none()
   const only = members[0]!
   if (!SchemaAST.isArrays(only) || only.elements.length !== 0 || only.rest.length !== 1) {

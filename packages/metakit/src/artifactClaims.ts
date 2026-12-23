@@ -152,7 +152,7 @@ export const codecVersionError = (
     return undefined
   }
   const shown =
-    typeof version === 'string' || typeof version === 'number' || typeof version === 'boolean'
+    typeof version === 'number' || typeof version === 'boolean'
       ? String(version)
       : version === null
         ? 'null'
@@ -160,7 +160,7 @@ export const codecVersionError = (
   return new ArtifactDecodeError({
     phase: 'version',
     path: '$.codecVersion',
-    detail: `unsupported codecVersion ${shown}; expected ${CODEC_VERSION}`,
+    detail: `unsupported codecVersion ${shown}; expected ${CODEC_VERSION}: write the definition, or the history that holds it, again with this version of MetaKit`,
   })
 }
 

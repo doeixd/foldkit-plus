@@ -69,14 +69,14 @@ export type Load = (specifier: string) => Promise<Record<string, unknown>>
 const EVIDENCE_KEY_RE = /^ev:sha256:([0-9a-f]{64})$/
 const MAX_ENTRY_BYTES = 16 * 1024 * 1024
 /**
- * Who writes a definition's module, in the key it is kept under. The release is part of it: the
- * module holds an encoded bundle and names the entry of each operator, and a release may move
- * either while the definition's hash stands still.
+ * Who writes a definition's module, in the key it is kept under. The release is part of it and
+ * the codec version is: the module holds an encoded bundle and names the entry of each operator,
+ * and either may move while the definition's hash stands still.
  */
-const LOADABLE_WRITER = {
+const loadableWriter = (codecVersion: number) => ({
   id: '@doeixd/metakit/vite/loadable',
-  version: `${PACKAGE_VERSION}+loadable@3`,
-} as const
+  version: `${PACKAGE_VERSION}+loadable@3+codec@${codecVersion}`,
+})
 const deferredCompileKey = '@doeixd/metakit/DeferredCompile'
 const deferredCompileId: unique symbol = Symbol.for(deferredCompileKey)
 
@@ -412,7 +412,7 @@ export const writeDefinitions = async (params: {
           const key = Option.getOrThrow(
             yield* Artifact.evidenceKey({
               fingerprint: executable,
-              reader: LOADABLE_WRITER,
+              reader: loadableWriter(Artifact.CODEC_VERSION),
               profile: Language.safeIntK3.id,
             }),
           )

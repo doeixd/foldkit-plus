@@ -66,6 +66,14 @@ const unwrapSuspend = (
   return { ast: current, seen: passed }
 }
 
+/** `ast` past the Suspends it is under; `ast` itself where one of them carries a check, which what is under does not say. */
+export const opened = (ast: SchemaAST.AST): SchemaAST.AST => {
+  const under = unwrapSuspend(ast, undefined)
+  for (let at = under.seen; at !== undefined; at = at.before)
+    if (at.node.checks !== undefined) return ast
+  return under.ast
+}
+
 /** The value's Schema, where `ast` declares an Effect `Option` (`Schema.Option`, `Schema.OptionFromNullOr`). */
 export const optionInner = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> => {
   const current = unwrapSuspend(ast, undefined).ast
@@ -189,25 +197,59 @@ export const optionShape = (ast: SchemaAST.AST): OptionShape => {
   return { inner: current, isOption, isNestedOption, isNullableOption }
 }
 
-/** The members of `ast` a path reads a value of: through an `Option` and a Suspend, without null and undefined. */
-export const presentMembers = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
-  const out: Array<SchemaAST.AST> = []
-  presentMembersInto(out, ast, undefined)
-  return out
+/** What holds a value under a Schema, and what is asked of it on the way there. */
+export interface Members {
+  /** The members that hold a value, past every Suspend, union and `Option`: null and undefined are none. */
+  readonly members: ReadonlyArray<SchemaAST.AST>
+  /** The checks on the Suspends, unions and `Option`s passed: no member says them. */
+  readonly checks: ReadonlyArray<SchemaAST.Check<unknown>>
 }
 
-const presentMembersInto = (
-  out: Array<SchemaAST.AST>,
+/**
+ * The members of `ast` and the checks around them: the one walk to them. A value is
+ * one `ast` takes where a member takes it and each of `checks` does, so a reader that
+ * claims a value fits reads both.
+ */
+export const membersOf = (ast: SchemaAST.AST): Members => {
+  const members: Array<SchemaAST.AST> = []
+  const checks: Array<SchemaAST.Check<unknown>> = []
+  membersInto(members, checks, ast, undefined)
+  return { members, checks }
+}
+
+/**
+ * The members of `ast` alone, without the checks around them, so a member may take a
+ * value `ast` refuses. It is right where those checks do not matter to the question (what
+ * a value read there may be, which fields or variants a place has), or where they are asked
+ * for elsewhere. For every other question, whether a value fits above all, use `membersOf`.
+ */
+export const membersDroppingChecks = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> =>
+  membersOf(ast).members
+
+const membersInto = (
+  members: Array<SchemaAST.AST>,
+  checks: Array<SchemaAST.Check<unknown>>,
   ast: SchemaAST.AST,
   passed: Passed | undefined,
 ): void => {
-  const members = flatUnion(ast)
-  for (let at = 0, length = members.length; at < length; at++) {
-    const node = members[at]!
-    const inner = optionInner(node)
-    // An `Option` that holds itself is a member where it is met again.
-    if (Option.isSome(inner) && !hasPassed(passed, node))
-      presentMembersInto(out, inner.value, { node, before: passed })
-    else if (!isNullish(node)) append(out, node)
+  // A Suspend, union or `Option` met again on the way is a member where it is met.
+  if (hasPassed(passed, ast)) return append(members, ast)
+  const inner = optionInner(ast)
+  const under = SchemaAST.isSuspend(ast)
+    ? [ast.thunk()]
+    : SchemaAST.isUnion(ast)
+      ? ast.types
+      : Option.isSome(inner)
+        ? [inner.value]
+        : undefined
+  if (under === undefined) {
+    if (!isNullish(ast)) append(members, ast)
+    return
   }
+  const own = ast.checks
+  if (own !== undefined)
+    for (let at = 0, length = own.length; at < length; at++) append(checks, own[at]!)
+  const here = { node: ast, before: passed }
+  for (let at = 0, length = under.length; at < length; at++)
+    membersInto(members, checks, under[at]!, here)
 }

@@ -4,76 +4,28 @@ import { absenceOf } from './absence.js'
 import * as Node from './node.js'
 import { optionInner, readerAst } from './path.js'
 import { isLengthCheck } from './passes/shapeSchema.js'
-import { present } from './schemaAdmits.js'
+import { membersDroppingChecks, membersOf } from './absenceShape.js'
+import { unwrapSuspend } from './schemaAdmits.js'
 import { interfaceOfAst } from './schemaInterface.js'
 import { isPlainOptionPlan } from './writeHolds.js'
-import { hasWrapperChecks, holdCompatible } from './writeHoldsJoin.js'
+import { holdCompatible } from './writeHoldsJoin.js'
 import { writePlanOf } from './writeHoldsOf.js'
 import { readFieldHold } from './writeHoldRun.js'
 
-/** Unwrap Suspend layers while preserving every check attached to traversed wrappers and the target AST. */
-export const unwrapWithChecks = (
-  ast: SchemaAST.AST,
-): {
-  readonly ast: SchemaAST.AST
-  readonly wrapperChecks: ReadonlyArray<SchemaAST.Check<unknown>>
-  readonly allChecks: ReadonlyArray<SchemaAST.Check<unknown>>
-} => {
-  let current = ast
-  const wrapperChecks: Array<SchemaAST.Check<unknown>> = []
-  const seen = new Set<SchemaAST.AST>()
-  while (SchemaAST.isSuspend(current) && !seen.has(current)) {
-    if (current.checks !== undefined) wrapperChecks.push(...current.checks)
-    seen.add(current)
-    current = current.thunk()
-  }
-  const ownChecks = current.checks ?? []
-  return {
-    ast: current,
-    wrapperChecks,
-    allChecks: wrapperChecks.length === 0 ? ownChecks : [...wrapperChecks, ...ownChecks],
-  }
-}
-
-/** Collect every check attached to `Suspend`, `Option`, or `Union` wrappers around `ast`. */
-const collectOuterWrapperChecks = (
-  ast: SchemaAST.AST,
-  out: Array<SchemaAST.Check<unknown>>,
-  seen: Set<SchemaAST.AST>,
-): void => {
-  if (seen.has(ast)) return
-  seen.add(ast)
-  if (SchemaAST.isSuspend(ast)) {
-    if (ast.checks !== undefined) out.push(...ast.checks)
-    collectOuterWrapperChecks(ast.thunk(), out, seen)
-    return
-  }
-  const inner = optionInner(ast)
-  if (Option.isSome(inner)) {
-    if (ast.checks !== undefined) out.push(...ast.checks)
-    collectOuterWrapperChecks(inner.value, out, seen)
-    return
-  }
-  if (SchemaAST.isUnion(ast)) {
-    if (ast.checks !== undefined) out.push(...ast.checks)
-    for (const member of ast.types) collectOuterWrapperChecks(member, out, seen)
-  }
-}
-
-/** Whether any `Suspend`, `Option`, or `Union` wrapper around `ast` carries checks of its own. */
-export const hasOuterWrapperCheck = (ast: SchemaAST.AST): boolean => {
-  const checks: Array<SchemaAST.Check<unknown>> = []
-  collectOuterWrapperChecks(ast, checks, new Set())
-  return checks.length > 0
-}
+/** Whether a Suspend, `Option` or union around the members of `ast` carries checks of its own. */
+export const hasOuterWrapperCheck = (ast: SchemaAST.AST): boolean =>
+  membersOf(ast).checks.length > 0
 
 export const acceptsAny = (ast: SchemaAST.AST): boolean => {
-  const { ast: at, allChecks } = unwrapWithChecks(ast)
-  if (allChecks.length > 0) return false
+  const { members, checks } = membersOf(ast)
   return (
-    SchemaAST.isUnknown(at) ||
-    SchemaAST.isAny(at) ||
-    (SchemaAST.isUnion(at) && at.types.some(acceptsAny))
+    checks.length === 0 &&
+    !absenceOf(ast).forms.none &&
+    members.some(
+      member =>
+        (SchemaAST.isUnknown(member) || SchemaAST.isAny(member)) &&
+        (member.checks ?? []).length === 0,
+    )
   )
 }
 
@@ -91,21 +43,18 @@ export const listMembers = (
   ast: SchemaAST.AST,
   preserveLength: boolean,
 ): ReadonlyArray<SchemaAST.AST> => {
-  const { ast: at, allChecks } = unwrapWithChecks(ast)
-  const inner = optionInner(at)
-  if (Option.isSome(inner)) {
-    return allChecks.length > 0 ? [] : listMembers(inner.value, preserveLength)
-  }
-  if (SchemaAST.isUnion(at)) {
-    return allChecks.length > 0 ? [] : at.types.flatMap(m => listMembers(m, preserveLength))
-  }
-  const reader = readerAst(at)
-  if (!SchemaAST.isArrays(reader) || reader.elements.length > 0 || reader.rest.length !== 1) {
-    return []
-  }
-  const checks = reader === at ? allChecks : [...allChecks, ...(reader.checks ?? [])]
-  const checksOk = preserveLength ? onlyLengthChecks(checks) : checks.length === 0
-  return checksOk ? [at] : []
+  const { members, checks } = membersOf(ast)
+  return members.filter(member => {
+    const list = readerAst(member)
+    if (!SchemaAST.isArrays(list) || list.elements.length > 0 || list.rest.length !== 1)
+      return false
+    const asked = [
+      ...checks,
+      ...(member.checks ?? []),
+      ...(list === member ? [] : (list.checks ?? [])),
+    ]
+    return preserveLength ? onlyLengthChecks(asked) : asked.length === 0
+  })
 }
 
 export const sameInterface = (a: SchemaAST.AST, b: SchemaAST.AST): boolean => {
@@ -237,11 +186,8 @@ export const patchPreservesElement = (
   fieldFits: (value: Node.Node, field: SchemaAST.AST, allowNull: boolean) => boolean,
 ): boolean => {
   if (hasOuterWrapperCheck(element)) return false
-  const { ast: unwrapped, allChecks } = unwrapWithChecks(element)
-  const struct = readerAst(unwrapped)
-  if (allChecks.length > 0 || !SchemaAST.isObjects(struct) || (struct.checks ?? []).length > 0) {
-    return false
-  }
+  const struct = unwrapSuspend(element)
+  if (!SchemaAST.isObjects(struct) || (struct.checks ?? []).length > 0) return false
   const declared = new Map(struct.propertySignatures.map(({ name, type }) => [name, type]))
   return set.every(([field, expr]) => {
     const type = declared.get(field)
@@ -266,7 +212,7 @@ export const recordCallFits = (
   valueFitsNull: (ast: SchemaAST.AST) => boolean,
   fieldFits: (value: Node.Node, field: SchemaAST.AST, allowNull: boolean) => boolean,
 ): boolean => {
-  if (!Node.$is('Lit')(spec) || !Array.isArray(spec.value) || hasWrapperChecks(target)) {
+  if (!Node.$is('Lit')(spec) || !Array.isArray(spec.value) || hasOuterWrapperCheck(target)) {
     return false
   }
   const fields: ReadonlyArray<unknown> = spec.value
@@ -284,7 +230,7 @@ export const recordCallFits = (
     }
     seenNames.add(field[0])
   }
-  return present(readerAst(target)).some(member => {
+  return membersDroppingChecks(target).some(member => {
     if (!SchemaAST.isObjects(member) || (member.checks ?? []).length > 0) return false
     const declared = new Map(member.propertySignatures.map(({ name, type }) => [name, type]))
     if (

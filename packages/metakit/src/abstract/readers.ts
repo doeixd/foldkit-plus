@@ -24,12 +24,6 @@ export { invariantUnder } from './invariant.js'
 export { observeTransitionStep, outside, type ObservedStep } from './replay.js'
 export { AbstractState } from './state.js'
 export { checkTransitionGaps, ResultFit, resultFit, rulesUnder } from './stepCheck.js'
-export {
-  hasWrapperChecks,
-  isRecordWrite,
-  readRecordWrite,
-  structsOf,
-  type RecordReader,
-} from './recordFits.js'
+export { isRecordWrite, readRecordWrite, structsOf, type RecordReader } from './recordFits.js'
 export { noCandidate, rerooted, withinTime } from './support.js'
 export { ordered } from './unordered.js'

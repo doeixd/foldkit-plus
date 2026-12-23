@@ -8,7 +8,7 @@ import { inOp, isOp } from '../ops/eq.js'
 import { coalesceOp } from '../ops/optOps.js'
 import { countOp } from '../ops/arrOps.js'
 import { isPortableRead } from '../ops/kind.js'
-import { present } from '../schemaAdmits.js'
+import { membersDroppingChecks, membersOf } from '../absenceShape.js'
 import { isLengthCheck } from '../passes/shapeSchema.js'
 import { numericKindOfId } from '../schemaNumericChecks.js'
 import { isNullOp } from '../ops/optOps.js'
@@ -116,9 +116,10 @@ const elementFits = (
   if (Option.exists(kind, kind => refusesKind(elementAst, kind))) {
     return guardNull(elementInfo, element, shape, [lit(false)])
   }
+  if (membersOf(elementAst).checks.length > 0) throw listUndecided()
   // As for a union's member: a scalar's goals say its bounds, not that it is an integer or finite.
   const said =
-    present(elementAst).some(SchemaAST.isArrays) ||
+    membersDroppingChecks(elementAst).some(SchemaAST.isArrays) ||
     (elementInfo.literals.length > 0 && elementInfo.sort !== 'other') ||
     Option.exists(kind, kind => sayable(elementAst, kind, element))
   if (!said) throw listUndecided()
@@ -140,7 +141,7 @@ const elementFits = (
  */
 const listFits = (ast: SchemaAST.AST, value: Node.Node, shape: Shape): ReadonlyArray<Node.Node> => {
   const undecided = listUndecided
-  const [list] = present(ast)
+  const [list] = membersDroppingChecks(ast)
   if (list === undefined || !SchemaAST.isArrays(list)) throw undecided()
   return Node.$match(value, {
     Lit: ({ value: written }) => {
@@ -283,7 +284,7 @@ const patchedField: FieldFits = ({ info, declared, value, unread, shape }) => {
   }
   const saidUnread = (check: Expr.UnreadCheck) =>
     check.at.length === 1 && (info.sort === 'text' || Option.exists(check.id, makesFinite))
-  const members = present(declared)
+  const members = membersDroppingChecks(declared)
   const said =
     (unread.length === 0 && info.literals.length > 0 && info.sort !== 'other') ||
     (members.length === 1 &&
@@ -369,7 +370,7 @@ export const writtenFits = (
   value: Node.Node,
   shape: Shape,
 ): ReadonlyArray<Node.Node> => {
-  if (present(info.ast).some(SchemaAST.isArrays)) {
+  if (membersDroppingChecks(info.ast).some(SchemaAST.isArrays)) {
     return guardNull(info, value, shape, listFits(info.ast, value, shape))
   }
   const bound = (op: Node.Op, limit: Option.Option<number>): ReadonlyArray<Node.Node> =>
@@ -444,7 +445,7 @@ export const unionFits = (
       throw error
     }
   }
-  const fits = present(info.ast)
+  const fits = membersDroppingChecks(info.ast)
     .filter(member => sayable(member, kind, value))
     .flatMap(fitsMember)
   if (fits.length === 0) throw undecided

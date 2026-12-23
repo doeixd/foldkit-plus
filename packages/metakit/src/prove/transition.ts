@@ -3,7 +3,6 @@ import type { Slice } from '../abstract/check.js'
 import {
   afterWrites,
   checkTransitionGaps,
-  hasWrapperChecks,
   isDistinctSetExpr,
   isRecordWrite,
   observeTransitionStep,
@@ -31,7 +30,8 @@ import { gteOp, ltOp, lteOp } from '../ops/ord.js'
 import { textChecksOf } from '../ops/textChecks.js'
 import * as Path from '../path.js'
 import type { ProveOptions } from '../prove.js'
-import { isInteger, present as presentMembers } from '../schemaAdmits.js'
+import { membersDroppingChecks, membersOf } from '../absenceShape.js'
+import { isInteger } from '../schemaAdmits.js'
 import { rebuilt } from '../schemaRebuild.js'
 import { formatPlace } from '../storedPath.js'
 import * as Transition from '../transition.js'
@@ -139,7 +139,7 @@ export const copyFits = (
       )
     }
     if (info.sort === 'struct' || narrower(source, info)) continue
-    if (!presentMembers(info.ast).some(SchemaAST.isArrays)) {
+    if (!membersDroppingChecks(info.ast).some(SchemaAST.isArrays)) {
       if (SchemaAST.isUnion(info.ast)) {
         if (info.literals.length > 0 && info.sort !== 'other') {
           const ok =
@@ -191,7 +191,7 @@ const isArrayExpr = (field: Node.Node, shape: Shape): boolean =>
     Lit: ({ value }) => Array.isArray(value) || value === null || value === undefined,
     Path: path =>
       Option.exists(Option.fromUndefinedOr(shape.paths.get(readName(path))), info =>
-        presentMembers(info.ast).some(SchemaAST.isArrays),
+        membersDroppingChecks(info.ast).some(SchemaAST.isArrays),
       ),
     Call: ({ op }) =>
       !Node.isForeign(op) &&
@@ -263,7 +263,7 @@ export const recordFits = (
   shape: Shape,
   rootPrefix: ReadonlyArray<string> = ['state'],
 ): Node.Node => {
-  if (hasWrapperChecks(held)) {
+  if (membersOf(held).checks.length > 0) {
     throw unsupported(`a check on "${Path.format(target)}" written whole`)
   }
   const acceptsNull = absenceOf(held).nullWrite === 'fits'
@@ -303,7 +303,7 @@ export const recordFits = (
           }
           return [...writtenFits(info, field, shape), ...copyFits(own, info, field, shape)]
         }
-        if (presentMembers(info.ast).some(SchemaAST.isArrays)) {
+        if (membersDroppingChecks(info.ast).some(SchemaAST.isArrays)) {
           if (!isArrayExpr(field, shape)) {
             throw unsupported(`a non-array write to "${Path.format(at)}" written whole`)
           }
@@ -594,7 +594,7 @@ const holdListGoals = (
   value: Node.Node,
   shape: Shape,
 ): ReadonlyArray<Node.Node> => {
-  const [list] = presentMembers(ast)
+  const [list] = membersDroppingChecks(ast)
   if (list === undefined || !SchemaAST.isArrays(list)) return []
   return Node.$match(value, {
     Lit: ({ value: written }) => {
@@ -712,7 +712,7 @@ const holdWriteGoals = (
           : call(notOp, call(isNullOp, read)),
       )
     }
-  } else if (presentMembers(info.ast).some(SchemaAST.isArrays)) {
+  } else if (membersDroppingChecks(info.ast).some(SchemaAST.isArrays)) {
     goals.push(...holdListGoals(info.ast, value, shape))
   }
   return goals

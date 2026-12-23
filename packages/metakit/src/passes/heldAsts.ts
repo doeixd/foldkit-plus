@@ -4,11 +4,10 @@
  * `refuse` a part with no plain form is refused through.
  */
 import { Option, SchemaAST } from 'effect'
-import { optionInner } from '../absenceShape.js'
+import { optionInner, membersDroppingChecks } from '../absenceShape.js'
 import * as Node from '../node.js'
 import { declaredKeyOfAst, keyDeclarationOfAst } from '../ops/arrKeyed.js'
 import { keyedListOf, setListOf } from '../pathSchema.js'
-import { present } from '../schemaAdmits.js'
 import type { StructuredKey } from '../keySelection.js'
 import { Check, type PortableCheck } from '../valueCheck.js'
 
@@ -278,7 +277,7 @@ export type KeyedSource =
 export const NONE_KEYED: KeyedSource = { kind: 'none' }
 export const MAYBE_KEYED: KeyedSource = { kind: 'maybe' }
 
-const nonNullLeafAsts = (asts: Places): Places => expandAst(asts).flatMap(present)
+const nonNullLeafAsts = (asts: Places): Places => expandAst(asts).flatMap(membersDroppingChecks)
 
 /** The keyed list `asts` declare: one declaration, maybe one (a union of lists), or none. */
 export const keyedFromAsts = (refuse: Refuse, asts: Places): KeyedSource => {

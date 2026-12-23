@@ -5,7 +5,6 @@
  * from the kind readers of `ops/kind.ts`, so building a definition reaches no reader.
  */
 import { Option, Predicate, SchemaAST } from 'effect'
-import { optionInner } from './absenceShape.js'
 import { DOMAIN_ANNOTATION_KEY } from './domain/annotation.js'
 import { NumericCheck, readNumericCheck } from './schemaNumericChecks.js'
 
@@ -39,14 +38,6 @@ export const propertyOf = (
   name: string,
 ): Option.Option<SchemaAST.PropertySignature> =>
   Option.fromUndefinedOr(member.propertySignatures.find(prop => prop.name === name))
-
-/** The members of `ast` other than null and undefined; an `Option`'s are its value's, which a path reads. */
-export const present = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
-  if (SchemaAST.isUnion(ast)) return ast.types.flatMap(present)
-  const inner = optionInner(ast)
-  if (Option.isSome(inner)) return present(inner.value)
-  return SchemaAST.isNull(ast) || SchemaAST.isUndefined(ast) ? [] : [ast]
-}
 
 /** A number Schema that admits neither NaN nor an infinity (`Schema.Int`, `Schema.Finite`). */
 export const isFiniteNumber = (ast: SchemaAST.AST): boolean =>

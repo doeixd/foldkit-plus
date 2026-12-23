@@ -24,7 +24,7 @@ const fixes: ReadonlyArray<
   [
     '3: a literal union of text is not compared as text',
     needleKind,
-    "const kind = Node.$is('Path')(node) && Option.exists(node.ast, ast => present(ast).some(SchemaAST.isLiteral)) ? 'unknown' : operandKind(node)",
+    "const kind = Node.$is('Path')(node) && Option.exists(node.ast, ast => membersDroppingChecks(ast).some(SchemaAST.isLiteral)) ? 'unknown' : operandKind(node)",
     'swept',
   ],
   ["2: a list element's NUL is not screened", '...(hazards.nul ? [', '...(false ? ['],

@@ -360,6 +360,14 @@ describe('Medium 2.3: codecVersion null-prototype and throwing coercions fail cl
     })
   })
 
+  it('says that a version is text, and not the text', async () => {
+    const err = await failureOf(
+      Artifact.decodeExpr({ codecVersion: 'hunter2' }, { env: {}, result: Schema.Number }),
+    )
+    expect(String(err)).toContain('unsupported codecVersion string')
+    expect(String(err)).not.toContain('hunter2')
+  })
+
   it.each(cases)('decodeBundle fails with ArtifactDecodeError on %s', async (_, raw) => {
     const err = await failureOf(
       Artifact.decodeBundle(raw, { env: {}, profile: Language.safeIntK3 }),

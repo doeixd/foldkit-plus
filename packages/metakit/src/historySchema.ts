@@ -9,7 +9,6 @@
  */
 import { Effect, Option, Result, Schema, SchemaAST } from 'effect'
 import { encodeExpr } from './artifactEncode.js'
-import { PortableArtifact } from './artifactSchema.js'
 import type { Hashable } from './hash.js'
 import { records as recordsSchemaOf } from './machineRecords.js'
 import * as Node from './node.js'
@@ -264,10 +263,13 @@ export const getMachineCodecs = (
     supplied: Schema.optionalKey(Schema.Unknown),
   })
 
+  // An expression is left as it came: its own decoder reads it, and says what it refuses and what to do.
+  const ExprWire = Schema.Unknown
+
   const ExpectationSchema = Schema.Union([
     Schema.TaggedStruct('Exact', { outcome: ExactOutcomeSchema }),
     Schema.TaggedStruct('Admitted', {
-      predicates: Schema.Array(PortableArtifact),
+      predicates: Schema.Array(ExprWire),
       emitted: Schema.Option(Schema.Array(Schema.Unknown)),
     }),
     Schema.TaggedStruct('Refused', { pattern: WhyPatternSchema }),
@@ -279,7 +281,7 @@ export const getMachineCodecs = (
       origin: Schema.Literals(['Write', 'Selection']),
     }),
     Schema.TaggedStruct('Ensures', { arm: Schema.String }),
-    Schema.TaggedStruct('Predicate', { expr: PortableArtifact }),
+    Schema.TaggedStruct('Predicate', { expr: ExprWire }),
   ]).pipe(Schema.toTaggedUnion('_tag'))
 
   const RecordedSchema = Schema.TaggedStruct('Recorded', {
@@ -295,7 +297,7 @@ export const getMachineCodecs = (
     format: Schema.Literal(FORMAT),
     mode: ModeSchema,
     start: stateCodec,
-    invariants: Schema.Array(PortableArtifact),
+    invariants: Schema.Array(ExprWire),
     entries: Schema.Array(
       Schema.Struct({
         command: Schema.Union([SentCommandSchema, RawCommandSchema]),

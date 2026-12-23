@@ -1,7 +1,7 @@
 import { Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
-import { present } from '../schemaAdmits.js'
+import { membersDroppingChecks } from '../absenceShape.js'
 import { countOf } from './lowerLists.js'
 import type { LowerCtx } from './lowerTerms.js'
 import { positionSegments, type PathInfo } from './shape.js'
@@ -209,7 +209,7 @@ export const setReading = (ctx: LowerCtx) => {
       Path: path => {
         const info = shape.paths.get(readName(path))
         if (info === undefined) return false
-        const members = present(info.ast)
+        const members = membersDroppingChecks(info.ast)
         return members.length > 0 && members.every(SchemaAST.isArrays)
       },
       Call: ({ op, args }) => {

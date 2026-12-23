@@ -14,7 +14,7 @@ import type { LowerUnsupportedError } from './passes/error.js'
 import { madeFrom } from './passes/origin.js'
 import * as Path from './path.js'
 import { holdsLoneSurrogate } from './portable.js'
-import { present } from './schemaAdmits.js'
+import { membersOf } from './absenceShape.js'
 import {
   NumericCheck,
   readNumericCheck,
@@ -166,9 +166,11 @@ export const collectBuiltinChecks = (
         if (typeof prop.name === 'string') walkAst(prop.type, [...at, prop.name])
       }
     } else {
-      const members = present(ast)
+      const { members, checks } = membersOf(ast)
       if (members.length === 1 && members[0] !== ast) {
         walkAst(members[0]!, at)
+        walkChecks(checks, at)
+        return
       }
     }
     if (ast.checks !== undefined) walkChecks(ast.checks, at)

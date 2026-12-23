@@ -243,7 +243,8 @@ These rows describe members of namespaces exported by `.` and `/build`.
 | `Facts.isText` | namespace member | Recognizes a text Schema that refuses NUL. |
 | `Facts.kindOf` | namespace member | Identifies a term's non-null value kind when known. |
 | `Facts.maxAbsOfAst` | namespace member | Gives an upper bound on the absolute value of a numeric Schema when shown. |
-| `Facts.present` | namespace member | Lists the present members of a Schema, unwrapping Options. |
+| `Facts.membersDroppingChecks` | namespace member | Lists those members alone, for a question the checks around them do not change. |
+| `Facts.membersOf` | namespace member | Lists the members of a Schema that hold a value, past every Option, union and suspend, and the checks around them. |
 | `Facts.textChecksOf` | namespace member | Reads length and NUL checks and reports whether every check was understood. |
 | `Facts.TextChecks` | namespace member | Describes the checks found by `Facts.textChecksOf`. |
 | `Num.isOnZero` | namespace member | Recognizes the `onZero` choice of `Num.div` and `Num.rem` that SQL lowering and the solver's lowering read. |

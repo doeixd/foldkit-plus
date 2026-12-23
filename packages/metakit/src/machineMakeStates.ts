@@ -36,7 +36,7 @@ import { andOp } from './ops/bool.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
 import { isOp } from './ops/eq.js'
 import * as Path from './path.js'
-import { present } from './schemaAdmits.js'
+import { membersDroppingChecks } from './absenceShape.js'
 import { withGuard } from './transitionPreserve.js'
 import { set } from './transitionMake.js'
 import { lift } from './transitionLift.js'
@@ -89,14 +89,11 @@ interface Place {
 const isOptionalMember = (member: Member): boolean =>
   Schema.isSchema(member) && absenceOf(member.ast).forms.omitted
 
-const unwrapAst = (ast: SchemaAST.AST): SchemaAST.AST =>
-  SchemaAST.isSuspend(ast) ? unwrapAst(ast.thunk()) : ast
-
 const pathDeclaresField = (path: Path.AnyPath, field: string): boolean =>
   Option.match(path.ast, {
     onNone: () => true,
     onSome: ast => {
-      const structs = present(unwrapAst(ast)).map(unwrapAst).filter(SchemaAST.isObjects)
+      const structs = membersDroppingChecks(ast).filter(SchemaAST.isObjects)
       return (
         structs.length === 0 || structs.every(m => m.propertySignatures.some(p => p.name === field))
       )

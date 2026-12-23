@@ -118,8 +118,50 @@ describe('the bytes of an encoded history', () => {
     const text = Effect.runSync(History.encode(machine, authored()))
     expect([text.length, digestOf(text)]).toEqual([
       990,
-      'd376d0e17c7c5b04c1c79ca419c9f7ebfe081a2ffbe5651155cf36b8c4e22da0',
+      '53d23597f019ec6cfc8a8e377c0e63bd3eddbee7eb1e6cc676b52d360a91f791',
     ])
+  })
+
+  describe('whose expression another codec version wrote is refused, and says what to do', () => {
+    const limits = { maxBytes: 100_000, maxDepth: 64 }
+    const VERSION = '"codecVersion":4'
+    const atMostTen = authored().invariants[0]!
+    const broken = () =>
+      Effect.runSync(
+        History.witnessTrace(
+          machine,
+          start,
+          [6, 6].map(by => ({
+            _tag: 'Sent' as const,
+            arm: 'Add' as const,
+            input: { by },
+            supplied: {},
+          })),
+          { _tag: 'Predicate', expr: atMostTen },
+        ),
+      )
+    // Every place a history's text holds an expression in, in the order it is written.
+    it.each([
+      ['an authored one, in an invariant', authored, 1, 2],
+      ['an authored one, in what an entry expects', authored, 2, 2],
+      ['a witness, in the predicate it breaks', broken, 1, 1],
+    ] as const)('%s', (_name, make, at, places) => {
+      const text = Effect.runSync(History.encode(machine, make()))
+      expect(Effect.runSync(History.decode(machine, text, limits))._tag).toBe(make()._tag)
+      const parts = text.split(VERSION)
+      expect(parts).toHaveLength(places + 1)
+      const older = [parts.slice(0, at), parts.slice(at)]
+        .map(each => each.join(VERSION))
+        .join('"codecVersion":3')
+      const refused = Effect.runSync(Effect.flip(History.decode(machine, older, limits)))
+      expect(refused).toMatchObject({ _tag: 'HistoryDecodeError', phase: 'expr' })
+      expect(refused.message).toContain('unsupported codecVersion 3; expected 4')
+      expect(refused.message).toContain('or the history that holds it, again')
+    })
+
+    it('and a recorded one holds none', () => {
+      expect(Effect.runSync(History.encode(machine, recorded()))).not.toContain('codecVersion')
+    })
   })
 
   it('and of a recorded one decoded, whose secrets are then absent', () => {

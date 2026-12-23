@@ -6,7 +6,8 @@
 import { Match, Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
-import { isFiniteNumber, isText, present } from '../schemaAdmits.js'
+import { membersDroppingChecks } from '../absenceShape.js'
+import { isFiniteNumber, isText } from '../schemaAdmits.js'
 import { countBounds, refusesNothing } from './lists.js'
 import { resolveMatchArm } from './matches.js'
 import { abstractOf } from './rowOf.js'
@@ -61,7 +62,7 @@ export function hasValue(this: AbstractState, node: Node.Node): boolean {
         if (evaluatedWrite) return true
         if (!Node.$is('Call')(branch.otherwise)) return false
         const keyed = Option.exists(this.fieldOf(branch.then), info =>
-          present(info.ast).some(member => Option.isSome(Path.keyedListOf(member))),
+          membersDroppingChecks(info.ast).some(member => Option.isSome(Path.keyedListOf(member))),
         )
         return !keyed && branch.otherwise.args.slice(1).every(arg => this.notRefused(arg))
       }
@@ -128,7 +129,7 @@ export const refusesNaN: ReadonlySet<string> = new Set([
  * with no required field, an Effect `Option` a read refuses.
  */
 const astNotNaN = (ast: SchemaAST.AST): boolean =>
-  present(ast).every(
+  membersDroppingChecks(ast).every(
     member =>
       SchemaAST.isBoolean(member) ||
       SchemaAST.isString(member) ||
@@ -141,7 +142,7 @@ const astNotNaN = (ast: SchemaAST.AST): boolean =>
 
 /** Whether every value of `ast` (recursing into arrays) holds no NUL text; a record never is shown so, as `astNotNaN` says. */
 const astPortable = (ast: SchemaAST.AST): boolean =>
-  present(ast).every(
+  membersDroppingChecks(ast).every(
     member =>
       SchemaAST.isNumber(member) ||
       SchemaAST.isBoolean(member) ||

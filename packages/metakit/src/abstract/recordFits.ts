@@ -7,13 +7,13 @@
 import { Option, SchemaAST } from 'effect'
 import { absenceOf } from '../build.js'
 import * as Node from '../node.js'
-import { present } from '../schemaAdmits.js'
+import { membersDroppingChecks } from '../absenceShape.js'
 import { recordFields } from '../ops/rec.js'
 import * as Path from '../path.js'
-import { hasWrapperChecks, holdCompatible } from '../writeHoldsJoin.js'
+import { holdCompatible } from '../writeHoldsJoin.js'
 import { readFieldHold, type FieldHoldMeta } from '../writeHoldRun.js'
 
-export { hasWrapperChecks, holdCompatible }
+export { holdCompatible }
 
 /** One field entry of a `rec.make` call, keeping its runtime encoding flags and hold metadata. */
 interface RecordFieldSpec {
@@ -92,7 +92,7 @@ const matchMember = (
 
 /** The structs `ast` holds, beside null; none where it holds anything else. */
 export const structsOf = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.Objects> => {
-  const members = present(ast)
+  const members = membersDroppingChecks(ast)
   return members.length > 0 && members.every(SchemaAST.isObjects) ? members : []
 }
 

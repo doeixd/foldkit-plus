@@ -1026,7 +1026,7 @@ describe('§5 the interface of a Schema', () => {
     }
     expect(checks[0]).toHaveProperty('rule')
     const rule = checks[0]!['rule'] as Artifact.PortableArtifact
-    expect(rule.codecVersion).toBe(3)
+    expect(rule.codecVersion).toBe(4)
     expect(rule.nodes[0]).toEqual({
       _tag: 'Path',
       segments: ['a'],

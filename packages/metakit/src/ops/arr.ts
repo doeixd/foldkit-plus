@@ -12,7 +12,7 @@
  * null list gives null; a test that gives null does not pass.
  */
 import { Function, Option, Schema, SchemaAST } from 'effect'
-import { presentMembers } from '../absenceShape.js'
+import { membersDroppingChecks } from '../absenceShape.js'
 import * as Node from '../node.js'
 import type { KeyedBy } from './arrKeyed.js'
 import { appendOp, countOp, excludeOp, hasOp, includeOp, isEmptyOp, moveOp } from './arrOps.js'
@@ -114,7 +114,7 @@ export const elementAst = (list: Node.Node): Option.Option<SchemaAST.AST> => {
   }
   if (Node.$is('If')(list)) return joinBranches(elementAst, list.then, list.otherwise)
   if (!Node.$is('Path')(list) || Option.isNone(list.ast)) return Option.none()
-  const found = presentMembers(list.ast.value).map(Path.readerAst).filter(SchemaAST.isArrays)
+  const found = membersDroppingChecks(list.ast.value).map(Path.readerAst).filter(SchemaAST.isArrays)
   return found.length === 1 && found[0]!.elements.length === 0 && found[0]!.rest.length === 1
     ? Option.some(found[0]!.rest[0]!)
     : Option.none()

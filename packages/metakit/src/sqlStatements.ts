@@ -30,7 +30,7 @@ import { LowerUnsupportedError, within, type UnsupportedPart } from './passes/er
 import { run as runFront, standard as defaultFront, type Front } from './passes/front.js'
 import { specializingFront } from './passes/specialize.js'
 import * as Path from './path.js'
-import { present } from './schemaAdmits.js'
+import { membersDroppingChecks } from './absenceShape.js'
 import {
   astsAt,
   collectBuiltinChecks,
@@ -263,7 +263,7 @@ const tagLiteralKind = (value: unknown): OperandKind =>
 const unionTagKind = (state: SchemaAST.AST, at: ReadonlyArray<string>): OperandKind => {
   const kinds = new Set<OperandKind>()
   for (const ast of astsAt(state, at)) {
-    const tagged = taggedUnion(present(ast))
+    const tagged = taggedUnion(membersDroppingChecks(ast))
     if (Option.isNone(tagged)) continue
     for (const tag of tagged.value.tags) kinds.add(tagLiteralKind(tag))
   }
@@ -282,7 +282,7 @@ const collapsedTags = (
   at: ReadonlyArray<string>,
 ): Option.Option<readonly [string, string]> => {
   for (const ast of astsAt(state, at)) {
-    const tagged = taggedUnion(present(ast))
+    const tagged = taggedUnion(membersDroppingChecks(ast))
     if (Option.isNone(tagged)) continue
     const stored = new Map<string, string>()
     for (const tag of tagged.value.tags) {

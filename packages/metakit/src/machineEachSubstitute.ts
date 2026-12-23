@@ -18,7 +18,7 @@ import { makeOp, recordFields } from './ops/rec.js'
 import { getOp } from './ops/recGet.js'
 import * as Path from './path.js'
 import { readForms } from './pathSchema.js'
-import { present } from './schemaAdmits.js'
+import { membersDroppingChecks } from './absenceShape.js'
 import type { Transition, VariantWrite } from './transitionShape.js'
 import { taggedUnion } from './variantWrite.js'
 import type { WriteHolds } from './writeHolds.js'
@@ -74,8 +74,6 @@ const collectIndices = (tree: Tree, out: Array<number>): void => {
   }
 }
 
-const unwrap = (ast: SchemaAST.AST): SchemaAST.AST => (SchemaAST.isSuspend(ast) ? ast.thunk() : ast)
-
 /** Whether `member` declares every top-level key of `tree`. */
 const declaresShallow = (member: SchemaAST.Objects, tree: Tree): boolean =>
   [...tree.keys()].every(name => member.propertySignatures.some(property => property.name === name))
@@ -86,7 +84,7 @@ const declaresTree = (member: SchemaAST.Objects, tree: Tree): boolean => {
     const prop = member.propertySignatures.find(property => property.name === name)
     if (prop === undefined) return false
     if (entry instanceof Map) {
-      const subMembers = present(unwrap(prop.type)).map(unwrap)
+      const subMembers = membersDroppingChecks(prop.type)
       const subStructs = subMembers.filter(SchemaAST.isObjects)
       if (subStructs.length === 0 || subStructs.length !== subMembers.length) return false
       if (!subStructs.some(sub => declaresTree(sub, entry))) return false
@@ -129,7 +127,7 @@ export const substitute = <State>(
     if (transition.writes.length > 1) {
       refuse('writes the whole row alongside another write')
     }
-    const members = present(unwrap(rowAst)).map(unwrap)
+    const members = membersDroppingChecks(rowAst)
     const structs = members.filter(SchemaAST.isObjects)
     if (structs.length !== 1 || structs.length !== members.length) {
       refuse('writes the whole row of a union state, which Machine.each cannot patch by field')
@@ -230,7 +228,7 @@ export const substitute = <State>(
     if (Option.isSome(Path.optionInner(ast))) {
       refuse(`writes inside the Option at "${where}", which a step refuses: write the whole value`)
     }
-    const members = present(unwrap(ast)).map(unwrap)
+    const members = membersDroppingChecks(ast)
     const structs = members.filter(SchemaAST.isObjects)
     if (structs.length === 0 || structs.length !== members.length) {
       refuse(`writes below "${where}", which is not a struct`)
@@ -304,7 +302,7 @@ export const substitute = <State>(
   }
 
   const rowFields = new Map(
-    present(unwrap(rowAst))
+    membersDroppingChecks(rowAst)
       .filter(SchemaAST.isObjects)
       .flatMap(member => member.propertySignatures)
       .flatMap(property =>

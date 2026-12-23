@@ -17,7 +17,7 @@ import * as Pipeline from './passes/pipeline.js'
 import * as Target from './passes/target.js'
 import type * as Path from './path.js'
 import { astOperandKind, ofValue } from './passes/shapeKind.js'
-import { present } from './schemaAdmits.js'
+import { membersDroppingChecks } from './absenceShape.js'
 import { normalizeNegativeZero } from './sqlBuilders.js'
 import { exactMatch, exactValue, sqliteCollation } from './sqlExact.js'
 import { termDepthRefusal } from './sqlDepth.js'
@@ -227,7 +227,7 @@ const lowerStepPass = Pass.sync<StepRequest, SqlFragment, LowerUnsupportedError 
             )
           }
           if (
-            present(fieldAst.value).some(
+            membersDroppingChecks(fieldAst.value).some(
               member => SchemaAST.isObjects(member) || SchemaAST.isArrays(member),
             )
           ) {

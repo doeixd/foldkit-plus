@@ -13,7 +13,7 @@ import { notOp } from '../ops/bool.js'
 import { isNullOp } from '../ops/optOps.js'
 import { recordFields } from '../ops/rec.js'
 import * as Path from '../path.js'
-import { present } from '../schemaAdmits.js'
+import { membersDroppingChecks } from '../absenceShape.js'
 
 /** One write: the path under `state` it targets and the value it writes. */
 export interface Write {
@@ -27,7 +27,7 @@ export interface Write {
 
 /** Whether `ast` holds a declared `Sets.of` member whose writes deduplicate elements. */
 export const isSetSchema = (ast: SchemaAST.AST): boolean =>
-  present(ast).some(member => Option.isSome(Path.setListOf(member)))
+  membersDroppingChecks(ast).some(member => Option.isSome(Path.setListOf(member)))
 
 /** Whether `node` already produces a deduplicated set (so writing it to `Sets.of` does not drop duplicates). */
 export const isDistinctSetExpr = (

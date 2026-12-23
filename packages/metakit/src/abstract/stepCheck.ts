@@ -4,6 +4,7 @@
  * which facts of the state or result Schema it could not show.
  */
 import { Data, Option, Result, Schema, type SchemaAST } from 'effect'
+import { membersOf } from '../absenceShape.js'
 import { absenceOf, checkKindOfId } from '../build.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
@@ -25,7 +26,7 @@ import {
 } from './afterWrites.js'
 import { collectFields, nanUpperBoundsOf, pathKey, takesAbsence, type FieldInfo } from './fields.js'
 import { normalize, normalizeWritten } from './normalize.js'
-import { hasWrapperChecks, holdCompatible, isRecordWrite, readRecordWrite } from './recordFits.js'
+import { holdCompatible, isRecordWrite, readRecordWrite } from './recordFits.js'
 import { refusedBranches } from './refusedBranches.js'
 import { abstractOf } from './rowOf.js'
 import { storesExactly } from '../writeHoldsOf.js'
@@ -382,7 +383,7 @@ const recordFits = (
   target: ReadonlyArray<string>,
   value: Node.Node,
 ): Verdict.Verdict<never> => {
-  if (hasWrapperChecks(held)) {
+  if (membersOf(held).checks.length > 0) {
     return state.gap(
       `a check on "${Path.format(target)}" is one no reader can read, and it is written whole`,
       `a check on "${Path.format(target)}"`,

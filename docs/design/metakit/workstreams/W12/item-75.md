@@ -14,3 +14,9 @@ An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PL
 **Done when** (a)'s three types are published with their type tests and no door takes a weaker type, and (b)'s tables are the *consumes* of every cell in their seam-map rows, each held by item 74.
 
 **Seams** (rule 47). (a) touches every door that steps a machine and every writer of a path or a write; the design note lists them from the seam map's columns. (b) changes each reader's cell from its own encoding to *consumes* the table.
+
+## Open question: a pin cannot say whether the definition changed or MetaKit's codec did
+
+Raised 2026-12-22 by the step to codec version 4. A Schema's hash holds the expression of an `Expr.refine` rule and `CODEC_VERSION` beside it, so that one version keeps one meaning. When the codec moves, the hash of such a Schema moves with it, and `History.verify` answers `Drifted` and `Journal.append` refuses with `schema-changed` for a definition nobody touched. A pin is one digest: it holds nothing that tells the two causes apart, so the user is told of a change they did not make. `history-codec-version.test.ts` holds the case.
+
+To decide: what a pin says beside its digest (the codec version it was made under, for one), and so which of the two causes a reader names. It is not decided here, and no reader guesses.

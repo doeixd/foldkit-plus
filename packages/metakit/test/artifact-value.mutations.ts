@@ -36,4 +36,20 @@ export default [
     ': Effect.fail(wireRefused(got.refusal))',
     ': Effect.succeed(wireRefused(got.refusal) as never)',
   ),
+  {
+    name: "the message says what the caller's Schema said of the value",
+    edits: [
+      {
+        file: '../src/artifactSchema.ts',
+        find: "return this.phase === 'value'",
+        replace: "return this.detail === ''",
+      },
+    ],
+    tests,
+  },
+  broken(
+    "a refusal of the caller's Schema is not known from one of the way in",
+    "phase: 'value'",
+    "phase: 'schema'",
+  ),
 ]

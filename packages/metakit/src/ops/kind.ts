@@ -6,7 +6,8 @@
 import { Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { isHeldList, readable } from '../pathStore.js'
-import { isFiniteNumber, isInteger, isText, present } from '../schemaAdmits.js'
+import { membersDroppingChecks } from '../absenceShape.js'
+import { isFiniteNumber, isInteger, isText } from '../schemaAdmits.js'
 import { maxMagnitude } from '../passes/shapeSchema.js'
 import { admitted, admitsNoRefusable, isPortableValue, isSafeNumber } from './admitted.js'
 
@@ -36,7 +37,7 @@ const holdsNoNulText = (ast: SchemaAST.AST, seen: Set<SchemaAST.AST> = new Set()
   if (seen.has(ast)) return false
   seen.add(ast)
   try {
-    return present(ast).every(
+    return membersDroppingChecks(ast).every(
       member =>
         isFiniteNumber(member) ||
         SchemaAST.isBoolean(member) ||
@@ -106,7 +107,8 @@ export const isPortableRead = (node: Node.Node): boolean => {
 export const isSafeRead = (node: Node.Node): boolean =>
   Node.$is('Lit')(node)
     ? isSafeNumber(node.value)
-    : Node.$is('Path')(node) && Option.exists(node.ast, ast => present(ast).every(isInteger))
+    : Node.$is('Path')(node) &&
+      Option.exists(node.ast, ast => membersDroppingChecks(ast).every(isInteger))
 
 /**
  * Whether evaluation can never refuse `node`, nor give a value an operation
@@ -168,7 +170,7 @@ const holdsSafeIntegers = (node: Node.Node): boolean =>
     ? Number.isSafeInteger(node.value)
     : Node.$is('Path')(node) &&
       Option.exists(node.ast, ast =>
-        present(ast).every(
+        membersDroppingChecks(ast).every(
           member =>
             isInteger(member) ||
             (SchemaAST.isLiteral(member) && Number.isSafeInteger(member.literal)),
@@ -181,7 +183,7 @@ const holdsAdmittedElements = (node: Node.Node): boolean =>
     ? Array.isArray(node.value) && admitted(node.value)
     : Node.$is('Path')(node) &&
       Option.exists(node.ast, ast =>
-        present(ast).every(
+        membersDroppingChecks(ast).every(
           member =>
             SchemaAST.isArrays(member) &&
             member.elements.every(admitsNoRefusable) &&
@@ -282,7 +284,7 @@ const matchCannotRefuse = (
 export const casesCoverRead = (cases: Node.Match['cases'], read: Node.PathNode): boolean => {
   const labels = new Set(cases.map(([label]) => Node.wellFormed(label)))
   return Option.exists(read.ast, ast =>
-    present(ast).every(
+    membersDroppingChecks(ast).every(
       member =>
         SchemaAST.isLiteral(member) &&
         typeof member.literal === 'string' &&
@@ -358,7 +360,8 @@ export const holdsValue = (over: Node.RowsOver, value: unknown): boolean =>
  */
 export const holdsRead = (over: Node.RowsOver, path: Node.PathNode): boolean =>
   Node.RowsOver.$match(over, {
-    List: () => Option.exists(path.ast, ast => present(ast).every(SchemaAST.isArrays)),
+    List: () =>
+      Option.exists(path.ast, ast => membersDroppingChecks(ast).every(SchemaAST.isArrays)),
     Related: () => false,
   })
 
@@ -392,7 +395,7 @@ export const callCannotRefuse = (
 }
 
 const kindOfAst = (ast: SchemaAST.AST): Option.Option<Node.ValueKind> => {
-  const members = present(ast)
+  const members = membersDroppingChecks(ast)
   if (members.length !== 1) return Option.none()
   const only = members[0]!
   if (isFiniteNumber(only)) return Option.some('number')

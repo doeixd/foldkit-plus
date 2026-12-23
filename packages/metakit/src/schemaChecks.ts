@@ -8,6 +8,7 @@
  * - `Refused`: named refusal with the reason MetaKit's operators do not match.
  */
 import { Data, Option, SchemaAST } from 'effect'
+import { membersDroppingChecks } from './absenceShape.js'
 import { isIntCheck } from './intCheck.js'
 import * as Node from './node.js'
 import { countOp } from './ops/arrOps.js'
@@ -16,7 +17,6 @@ import { remOp } from './ops/divRem.js'
 import { isOp } from './ops/eq.js'
 import { gtOp, gteOp, ltOp, lteOp } from './ops/ord.js'
 import { containsOp, endsWithOp, lenOp, startsWithOp } from './ops/str.js'
-import { optionInner } from './path.js'
 import { isText } from './schemaAdmits.js'
 import {
   checkFields,
@@ -53,13 +53,6 @@ type CheckHandler = (
 const call = (op: Node.Op, args: ReadonlyArray<Node.Node>): Node.Node => Node.Call({ op, args })
 const lit = (value: unknown): Node.Node => Node.Lit({ value })
 
-const presentMembers = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
-  if (SchemaAST.isUnion(ast)) return ast.types.flatMap(presentMembers)
-  const inner = optionInner(ast)
-  if (Option.isSome(inner)) return presentMembers(inner.value)
-  return SchemaAST.isNull(ast) || SchemaAST.isUndefined(ast) ? [] : [ast]
-}
-
 const isIntAst = (ast: SchemaAST.AST): boolean =>
   SchemaAST.isNumber(ast) && (ast.checks?.some(isIntCheck) ?? false)
 
@@ -91,7 +84,7 @@ const refused =
 const textTest =
   (op: Node.Op, key: string): CheckHandler =>
   (id, payload, subject, ast) => {
-    const members = presentMembers(ast)
+    const members = membersDroppingChecks(ast)
     if (members.length === 0 || !members.every(isText)) {
       return CheckMeaning.Refused({
         id,
@@ -154,7 +147,7 @@ const measureBound = (
 const lengthCheck =
   (mode: 'min' | 'max' | 'between', key: string): CheckHandler =>
   (id, payload, subject, ast) => {
-    const members = presentMembers(ast)
+    const members = membersDroppingChecks(ast)
     if (members.length > 0 && members.every(SchemaAST.isArrays)) {
       return measureBound(id, call(countOp, [subject]), payload, mode, key)
     }
@@ -174,7 +167,7 @@ const lengthCheck =
 const codePointCheck =
   (mode: 'min' | 'max' | 'between', key: string): CheckHandler =>
   (id, payload, subject, ast) => {
-    const members = presentMembers(ast)
+    const members = membersDroppingChecks(ast)
     if (members.length === 0 || !members.every(isText)) {
       return CheckMeaning.Refused({
         id,
@@ -206,7 +199,7 @@ export const SCHEMA_CHECKS: Readonly<Record<string, CheckHandler>> = {
         reason: `${id}: divisor must be a safe positive integer; non-integer or non-positive divisors rely on floating-point remainder precision`,
       })
     }
-    const members = presentMembers(ast)
+    const members = membersDroppingChecks(ast)
     if (members.length === 0 || !members.every(isIntAst)) {
       return CheckMeaning.Refused({
         id,

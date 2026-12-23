@@ -10,7 +10,7 @@ import type { FieldHoldKey } from '../nodeKey.js'
 import * as Path from '../path.js'
 import type { Expr } from '../path.js'
 import { rootOf } from '../pathRoot.js'
-import { present } from '../schemaAdmits.js'
+import { membersDroppingChecks } from '../absenceShape.js'
 import { attachFieldHold, type FieldHoldMeta } from '../writeHolds.js'
 import { unionAst } from '../schemaJoin.js'
 import { writePlanOf } from '../writeHoldsOf.js'
@@ -150,7 +150,7 @@ const elementAstOfArray = (
 ): Option.Option<SchemaAST.AST> => {
   const inner = Path.optionInner(ast)
   if (Option.isSome(inner)) return elementAstOfArray(inner.value, index)
-  const arrays = present(ast).filter(SchemaAST.isArrays)
+  const arrays = membersDroppingChecks(ast).filter(SchemaAST.isArrays)
   if (arrays.length !== 1) return Option.none()
   const arr = arrays[0]!
   if (index !== undefined && Number.isInteger(index) && index >= 0 && index < arr.elements.length) {

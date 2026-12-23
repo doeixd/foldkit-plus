@@ -9,7 +9,7 @@
 import { signaturesOf } from './indexSignatures.js'
 import { Option, Result, SchemaAST } from 'effect'
 import * as Node from './node.js'
-import { present } from './schemaAdmits.js'
+import { membersDroppingChecks } from './absenceShape.js'
 import * as Path from './path.js'
 import type { TagWrite, VariantCheck, VariantTag, VariantWrite } from './transitionShape.js'
 
@@ -265,7 +265,7 @@ const walkBranch = (
   for (let index = start; index < target.length; index++) {
     const field = target[index]!
     if (Option.isSome(Path.optionInner(ast))) break
-    const members = present(ast)
+    const members = membersDroppingChecks(ast)
     if (members.length === 0) return absent()
     const [only] = members
     if (only !== undefined && members.length === 1) {

@@ -12,7 +12,7 @@ import { appendOp } from './ops/arrOps.js'
 import { getOp, makeOp, memberOfRecord } from './ops/rec.js'
 import { keyedListOf } from './pathSchema.js'
 import { recordFields } from './recordFields.js'
-import { present } from './schemaAdmits.js'
+import { membersDroppingChecks } from './absenceShape.js'
 import { describeHoldPlan } from './writeHolds.js'
 import type { WriteHolds } from './writeHoldRun.js'
 import { writePlanOf } from './writeHoldsOf.js'
@@ -116,7 +116,7 @@ export const carriedPlaces = (
     }
     const items = itemsOf(node)
     if (Option.isSome(items) && items.value.length > 0) {
-      const lists = present(ast).flatMap(member =>
+      const lists = membersDroppingChecks(ast).flatMap(member =>
         SchemaAST.isArrays(member)
           ? [member]
           : Option.toArray(keyedListOf(member)).map(({ list }) => list),
@@ -129,7 +129,7 @@ export const carriedPlaces = (
     }
     const fields = recordFields(node)
     if (Option.isSome(fields)) {
-      const structs = present(ast).filter(SchemaAST.isObjects)
+      const structs = membersDroppingChecks(ast).filter(SchemaAST.isObjects)
       const struct =
         structs.length === 1 ? Option.some(structs[0]!) : memberOfRecord(structs, fields.value)
       if (Option.isNone(struct)) return Option.none()

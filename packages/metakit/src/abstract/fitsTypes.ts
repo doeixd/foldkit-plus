@@ -3,7 +3,7 @@ import { Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { addOp, mulOp, negOp, subOp } from '../ops/arith.js'
 import { divOp, remOp } from '../ops/divRem.js'
-import { present } from '../schemaAdmits.js'
+import { membersDroppingChecks } from '../absenceShape.js'
 import { taggedUnion } from '../variantWrite.js'
 import * as Verdict from '../verdict.js'
 import { collectFields, pathKey, type FieldInfo } from './fields.js'
@@ -27,8 +27,8 @@ const FINITE_RESULTS: ReadonlySet<Node.Op | Node.ForeignOp> = new Set([
 
 /** Every value of `source`, null aside, is a value of a member of `target`: each is one of them. */
 export const membersWithin = (source: SchemaAST.AST, target: SchemaAST.AST): boolean => {
-  const targets = present(target)
-  return present(source).every(member => targets.includes(member))
+  const targets = membersDroppingChecks(target)
+  return membersDroppingChecks(source).every(member => targets.includes(member))
 }
 
 const variantFieldAst = (
@@ -37,7 +37,7 @@ const variantFieldAst = (
 ): Option.Option<SchemaAST.AST> => {
   let current = ast
   for (const segment of segments) {
-    const members = present(current)
+    const members = membersDroppingChecks(current)
     const tagged = members.length > 1 ? taggedUnion(members) : Option.none()
     if (Option.isSome(tagged)) {
       const declared: Array<SchemaAST.AST> = []

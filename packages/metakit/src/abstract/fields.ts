@@ -1,7 +1,8 @@
 import { Option, SchemaAST } from 'effect'
 import { absenceOf } from '../build.js'
 import * as Node from '../node.js'
-import { isFiniteNumber, isInteger, isText, present } from '../schemaAdmits.js'
+import { membersDroppingChecks } from '../absenceShape.js'
+import { isFiniteNumber, isInteger, isText } from '../schemaAdmits.js'
 import { upperBoundsOf } from '../schemaNumericChecks.js'
 import { numberShape, type NumberShape } from '../passes/shapeSchema.js'
 import * as Interval from './interval.js'
@@ -100,7 +101,7 @@ export const collectFields = (
     !absence.forms.null &&
     !absence.forms.undefined &&
     !absence.forms.omitted
-  const members = present(absence.inner)
+  const members = membersDroppingChecks(absence.inner)
   const admitsNullish = members.some(
     member => SchemaAST.isUnknown(member) || SchemaAST.isAny(member) || SchemaAST.isVoid(member),
   )
@@ -183,7 +184,7 @@ export const nanUpperBoundsOf = (
 ): Map<string, number> => {
   const counts = new Map<string, number>()
   const walk = (current: SchemaAST.AST, prefix: ReadonlyArray<string>): void => {
-    const members = present(absenceOf(current).inner)
+    const members = membersDroppingChecks(absenceOf(current).inner)
     if (members.length !== 1) return
     const only = members[0]!
     if (SchemaAST.isObjects(only)) {

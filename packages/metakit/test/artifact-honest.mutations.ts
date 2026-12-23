@@ -12,9 +12,8 @@ export default [
     edits: [
       {
         file: shape,
-        find: '  const members = flatUnion(ast)\n  for (let at = 0, length = members.length; at < length; at++) {\n    const node',
-        replace:
-          '  const members = SchemaAST.isUnion(ast) ? ast.types : [ast]\n  for (let at = 0, length = members.length; at < length; at++) {\n    const node',
+        find: '[ast.thunk()]',
+        replace: 'undefined',
       },
     ],
     tests,
@@ -24,8 +23,8 @@ export default [
     edits: [
       {
         file: shape,
-        find: 'Option.isSome(inner) && !hasPassed(passed, node)',
-        replace: 'Option.isSome(inner)',
+        find: 'if (hasPassed(passed, ast)) return append(members, ast)',
+        replace: '',
       },
     ],
     tests,
@@ -35,7 +34,7 @@ export default [
     edits: [
       {
         file: '../src/ops/arr.ts',
-        find: 'presentMembers(list.ast.value).map',
+        find: 'membersDroppingChecks(list.ast.value).map',
         replace: '[list.ast.value].map',
       },
     ],

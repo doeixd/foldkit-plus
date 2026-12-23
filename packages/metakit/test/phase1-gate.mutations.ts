@@ -105,8 +105,8 @@ const unsafeOperands = [
     [...gateTests, nullStrict],
     'a finite number read is a safe number',
     '../src/ops/kind.ts',
-    'present(ast).every(isInteger)',
-    'present(ast).every(SchemaAST.isNumber)',
+    'membersDroppingChecks(ast).every(isInteger)',
+    'membersDroppingChecks(ast).every(SchemaAST.isNumber)',
   ),
   mutation(
     ['packages/metakit/test/rows.test.ts'],

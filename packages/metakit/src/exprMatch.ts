@@ -14,7 +14,7 @@ import {
   type ValueOfInput,
 } from './ops/core.js'
 import { formOf } from './pathSchema.js'
-import { present } from './schemaAdmits.js'
+import { membersDroppingChecks } from './absenceShape.js'
 import * as Path from './path.js'
 import { hasNul } from './portable.js'
 import type { Expr as ExprType, Path as PathType, PathAccessor } from './path.js'
@@ -32,7 +32,7 @@ export const readText = (read: Node.PathNode): string =>
 const literalsOf = (on: Node.PathNode): Option.Option<ReadonlyArray<string>> => {
   if (Option.isNone(on.ast)) return Option.none()
   const literals: Array<string> = []
-  for (const member of present(on.ast.value)) {
+  for (const member of membersDroppingChecks(on.ast.value)) {
     if (!SchemaAST.isLiteral(member) || typeof member.literal !== 'string') return Option.none()
     literals.push(member.literal)
   }

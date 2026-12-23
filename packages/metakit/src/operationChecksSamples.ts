@@ -2,7 +2,7 @@
 import { Option, Schema, SchemaAST } from 'effect'
 import { numericCheckBounds, sampleArbitrary } from './conformanceValues.js'
 import * as Node from './node.js'
-import { present } from './schemaAdmits.js'
+import { membersDroppingChecks } from './absenceShape.js'
 
 const AWKWARD_NUMBERS: ReadonlyArray<number> = [
   0,
@@ -56,7 +56,7 @@ export const sampleArg = (
   nulls: 'strict' | 'own',
 ): ArgSamples => {
   const is = Schema.is(schema)
-  const members = present(schema.ast)
+  const members = membersDroppingChecks(schema.ast)
   const hasNumber = members.some(SchemaAST.isNumber)
   const hasString = members.some(SchemaAST.isString)
   const hasBoolean = members.some(SchemaAST.isBoolean)

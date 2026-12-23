@@ -8,7 +8,8 @@
 import { Option, SchemaAST } from 'effect'
 import * as Node from './node.js'
 import { keyedListOf } from './pathSchema.js'
-import { present, propertyOf, unwrapSuspend } from './schemaAdmits.js'
+import { membersDroppingChecks } from './absenceShape.js'
+import { propertyOf } from './schemaAdmits.js'
 import { joinBranches, unionAst } from './schemaJoin.js'
 
 /** Element AST of a list/tuple/keyed AST (at fixed position `index` when given, or rest element otherwise). */
@@ -17,8 +18,7 @@ export const elementAstOfList = (
   index?: number,
 ): Option.Option<SchemaAST.AST> => {
   const arrays: Array<SchemaAST.Arrays> = []
-  for (const member of present(unwrapSuspend(ast))) {
-    const current = unwrapSuspend(member)
+  for (const current of membersDroppingChecks(ast)) {
     if (SchemaAST.isArrays(current)) {
       arrays.push(current)
       continue
@@ -43,7 +43,7 @@ export const elementAstOfList = (
 }
 
 const structAstOf = (ast: SchemaAST.AST): Option.Option<SchemaAST.Objects> => {
-  const members = present(unwrapSuspend(ast)).map(unwrapSuspend)
+  const members = membersDroppingChecks(ast)
   return members.length === 1 && SchemaAST.isObjects(members[0]!)
     ? Option.some(members[0]!)
     : Option.none()

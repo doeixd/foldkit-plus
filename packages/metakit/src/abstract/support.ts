@@ -5,7 +5,8 @@ import * as Node from '../node.js'
 import { wrap } from '../ops/core.js'
 import * as Path from '../path.js'
 import { hasNul } from '../portable.js'
-import { isFiniteNumber, isText, present } from '../schemaAdmits.js'
+import { membersDroppingChecks } from '../absenceShape.js'
+import { isFiniteNumber, isText } from '../schemaAdmits.js'
 import * as Verdict from '../verdict.js'
 import type { AbstractState } from './state.js'
 
@@ -245,7 +246,7 @@ const LIST_RETURNING_OPS: ReadonlySet<string> = new Set([
 const pathListMembers = (ast: SchemaAST.AST): Option.Option<ReadonlyArray<SchemaAST.AST>> => {
   const absence = absenceOf(ast)
   if (absence.isNestedOption) return Option.none()
-  const members = present(absence.inner)
+  const members = membersDroppingChecks(absence.inner)
   if (members.length === 0) return Option.none()
   return members.every(
     member =>
@@ -291,7 +292,7 @@ const joinScalarSetKind = (
 const elementAstScalarKind = (ast: SchemaAST.AST): Option.Option<'number' | 'string'> => {
   const absence = absenceOf(ast)
   if (absence.mayBeAbsent || absence.isOption) return Option.none()
-  const members = present(ast)
+  const members = membersDroppingChecks(ast)
   if (members.length === 0) return Option.none()
   const allNumbers = members.every(
     member =>

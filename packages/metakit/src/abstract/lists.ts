@@ -10,7 +10,8 @@ import { Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { countOp } from '../ops/arr.js'
 import { countFold } from '../ops/folds.js'
-import { isFiniteNumber, present } from '../schemaAdmits.js'
+import { membersDroppingChecks } from '../absenceShape.js'
+import { isFiniteNumber } from '../schemaAdmits.js'
 import { addOp } from '../ops/num.js'
 
 const countOf = (list: Node.Node): Node.Node => Node.Call({ op: countOp, args: [list] })
@@ -82,7 +83,7 @@ export const countOfWritten = (list: Node.Node, written?: ReadonlySet<string>): 
 const isBool = (node: Node.Node): boolean => {
   if (Node.$is('Lit')(node)) return typeof node.value === 'boolean'
   if (Node.$is('Path')(node)) {
-    return Option.exists(node.ast, ast => present(ast).every(SchemaAST.isBoolean))
+    return Option.exists(node.ast, ast => membersDroppingChecks(ast).every(SchemaAST.isBoolean))
   }
   return Node.$is('Call')(node) && node.op.returns === 'boolean' && refusesNothing(node)
 }
@@ -95,7 +96,9 @@ const isFiniteOrBool = (node: Node.Node): boolean => {
     )
   if (Node.$is('Path')(node)) {
     return Option.exists(node.ast, ast =>
-      present(ast).every(member => SchemaAST.isBoolean(member) || isFiniteNumber(member)),
+      membersDroppingChecks(ast).every(
+        member => SchemaAST.isBoolean(member) || isFiniteNumber(member),
+      ),
     )
   }
   return Node.$is('Call')(node) && node.op.returns === 'boolean' && refusesNothing(node)

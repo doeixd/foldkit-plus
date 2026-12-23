@@ -69,7 +69,7 @@ export default [
     edits: [
       {
         file: '../src/sqlPresence.ts',
-        find: 'if (Option.isNone(fieldsOf(ast)) && !present(ast).some(SchemaAST.isObjects)) {',
+        find: 'if (Option.isNone(fieldsOf(ast)) && !membersDroppingChecks(ast).some(SchemaAST.isObjects)) {',
         replace: 'if (absenceOf(ast).isOption || Option.isNone(fieldsOf(ast))) {',
       },
     ],
@@ -92,8 +92,8 @@ export default [
     edits: [
       {
         file: '../src/sqlPresence.ts',
-        find: 'if (Option.isNone(fieldsOf(field.type)) && !present(field.type).some(SchemaAST.isObjects)) {',
-        replace: 'if (Option.isNone(fieldsOf(field.type))) {',
+        find: 'Option.isNone(fieldsOf(field.type)) &&\n      !membersDroppingChecks(field.type).some(SchemaAST.isObjects)\n',
+        replace: 'Option.isNone(fieldsOf(field.type))\n',
       },
     ],
     tests,

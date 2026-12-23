@@ -14,7 +14,8 @@ import { run as runFront, standard, type Front } from './passes/front.js'
 import { specializingFront } from './passes/specialize.js'
 import type { LowerUnsupportedError } from './passes/error.js'
 import * as Path from './path.js'
-import { isInteger, present } from './schemaAdmits.js'
+import { membersDroppingChecks } from './absenceShape.js'
+import { isInteger } from './schemaAdmits.js'
 import { defaultRowPrefix, lowerKept, lowerNode, lowerPredicate } from './sqlLowering.js'
 import { holdsSymbol, joined, q, unsupported, type Sql, type SqlDialect } from './sqlPieces.js'
 import { foldRefusal } from './sqlRelatedRows.js'
@@ -72,7 +73,7 @@ const columnsOf = (
   }
   const kind = kindOfAst(ast)
   if (kind !== 'text' && kind !== 'number' && kind !== 'boolean') return refused()
-  const members = present(ast)
+  const members = membersDroppingChecks(ast)
   if (SchemaAST.isUnion(ast) && members.length !== ast.types.length) return refused()
   if (
     kind === 'number' &&

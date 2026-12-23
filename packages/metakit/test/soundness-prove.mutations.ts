@@ -43,8 +43,8 @@ export default [
   mutation(
     'H3: Abstract recordFits ignores wrapper checks on Schema.Union(...).check(...)',
     'abstract/stepCheck.ts',
-    '  if (hasWrapperChecks(held)) {',
-    '  if (false && hasWrapperChecks(held)) {',
+    '  if (membersOf(held).checks.length > 0) {',
+    '  if (false && membersOf(held).checks.length > 0) {',
   ),
   mutation(
     'H3: Abstract recordFits ignores nullable If condition',

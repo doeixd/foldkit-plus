@@ -36,7 +36,7 @@ const same = await Effect.runPromise(
 ```json
 {
   "_tag": "Expr",
-  "codecVersion": 3,
+  "codecVersion": 4,
   "profile": "metakit/safe-int-k3@1",
   "fingerprint": "sha256:d6b6ddad0f51e9baf464ca53d86c023da8b9da0fd72e00a3eee0d0b22f6b23bc",
   "slots": [
@@ -73,7 +73,7 @@ Every bundle has:
 | Field          | What it holds                                                             |
 | -------------- | ------------------------------------------------------------------------- |
 | `_tag`         | `"Expr"` or `"Transition"`                                                |
-| `codecVersion` | `3`                                                                       |
+| `codecVersion` | `4`                                                                       |
 | `profile`      | The profile's id, `"metakit/safe-int-k3@1"`                               |
 | `fingerprint`  | The rule's definition hash (below): `sha256:` and 64 lowercase hex digits |
 | `slots`        | Each path the rule reads, once, sorted                                    |
@@ -182,7 +182,7 @@ A transition's fingerprint is its executable hash, which leaves `ensures` out, s
 
 `decodeBundle(raw, { env, profile })` takes the parsed JSON, the Schemas its paths are read against (`env`, such as `{ state: Account }` for the expression above, or `{ state, input, supplied }` for a transition) and the profile. It refuses a bundle that `encodeExprBundle` or `encodeTransitionBundle` would not have written, and stops at the first of these that fails:
 
-1. `codecVersion` is 3 (`ArtifactDecodeError`, phase `version`).
+1. `codecVersion` is 4 (`ArtifactDecodeError`, phase `version`).
 2. Strings, keys and nesting are within the bounds of "Size", before anything else reads the value (`ArtifactLimitError`, kind `string` or `depth`).
 3. The shape is the one in "The fields": every key present with the right type, no key not listed, and `profile` the one given (`ArtifactDecodeError`, phase `schema`). An index must be a non-negative integer.
 4. The table is the canonical one, and every index is in range (`ArtifactDecodeError`).

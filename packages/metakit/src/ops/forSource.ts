@@ -12,7 +12,7 @@ import { ForOriginSource, type ForCombination } from '../forOrigin.js'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
 import type { Expr, Read } from '../path.js'
-import { present } from '../schemaAdmits.js'
+import { membersDroppingChecks } from '../absenceShape.js'
 import * as ArrIndex from './arrIndex.js'
 import { isExpr } from './core.js'
 
@@ -337,7 +337,7 @@ export const resolveSource = (source: unknown, combination: ForCombination): Res
         `[metakit] For.${combination}: expression has no fixed Schema.Tuple; use Arr.every / Arr.any for dynamic lists`,
       )
     }
-    const members = present(node.ast.value)
+    const members = membersDroppingChecks(node.ast.value)
     const arrays = members.filter(SchemaAST.isArrays)
     if (arrays.length !== 1 || members.length !== 1) {
       throw new Error(

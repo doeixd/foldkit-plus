@@ -7,7 +7,7 @@ import type { Schema } from 'effect'
 import * as Node from './node.js'
 import { toNode, wrap } from './ops/core.js'
 import { joinedReadForms } from './pathSchema.js'
-import { present } from './schemaAdmits.js'
+import { membersDroppingChecks } from './absenceShape.js'
 import * as Path from './path.js'
 import type { Expr as ExprType } from './path.js'
 import {
@@ -52,7 +52,7 @@ const fieldAstOf = (
   let current = ast
   for (const seg of rest) {
     if (Option.isNone(current)) return Option.none()
-    const members = present(current.value)
+    const members = membersDroppingChecks(current.value)
     if (members.length !== 1 || !SchemaAST.isObjects(members[0]!)) return Option.none()
     const prop = members[0]!.propertySignatures.find(p => p.name === seg)
     current = prop === undefined ? Option.none() : Option.some(prop.type)

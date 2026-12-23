@@ -29,8 +29,8 @@ export default [
     edits: [
       {
         file: '../src/abstract/fitsTypes.ts',
-        find: '  return present(source).every(member => targets.includes(member))',
-        replace: '  return targets.includes(present(source)[0]!)',
+        find: '  return membersDroppingChecks(source).every(member => targets.includes(member))',
+        replace: '  return targets.includes(membersDroppingChecks(source)[0]!)',
       },
     ],
     tests,

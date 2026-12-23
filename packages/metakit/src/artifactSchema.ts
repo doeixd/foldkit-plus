@@ -11,7 +11,7 @@ import { isPlainObject } from './plain.js'
  * transition bundle's write states what its `null` stores (`absence`) where
  * it stated `nullable`.
  */
-export const CODEC_VERSION = 3 as const
+export const CODEC_VERSION = 4 as const
 
 export { DEFAULT_LIMITS, type ArtifactLimits } from './artifactLimits.js'
 
@@ -31,7 +31,11 @@ export class UnsupportedNodeError extends Schema.TaggedError<UnsupportedNodeErro
     nodeTag: Schema.Literals(['Opaque', 'Lit', 'Path', 'Rows']),
     detail: Schema.String,
   },
-) {}
+) {
+  override get message(): string {
+    return `[metakit/artifact] ${this.detail}`
+  }
+}
 
 /** An artifact exceeded a configured resource limit. */
 export class ArtifactLimitError extends Schema.TaggedError<ArtifactLimitError>()(
@@ -41,7 +45,11 @@ export class ArtifactLimitError extends Schema.TaggedError<ArtifactLimitError>()
     limit: Schema.Number,
     actual: Schema.Number,
   },
-) {}
+) {
+  override get message(): string {
+    return `[metakit/artifact] limit: ${this.kind} ${this.actual} exceeds ${this.limit}`
+  }
+}
 
 /** Two incompatible operations were registered under the same `id@version`. */
 export class DuplicateOperationError extends Schema.TaggedError<DuplicateOperationError>()(
@@ -50,7 +58,11 @@ export class DuplicateOperationError extends Schema.TaggedError<DuplicateOperati
     op: Schema.String,
     detail: Schema.String,
   },
-) {}
+) {
+  override get message(): string {
+    return `[metakit/artifact] ${this.detail}`
+  }
+}
 
 /** An artifact referenced an unknown, unregistered, or disallowed operator. */
 export class UnknownOperationError extends Schema.TaggedError<UnknownOperationError>()(
@@ -60,17 +72,32 @@ export class UnknownOperationError extends Schema.TaggedError<UnknownOperationEr
     kind: Schema.Literals(['core', 'foreign']),
     detail: Schema.String,
   },
-) {}
+) {
+  override get message(): string {
+    return `[metakit/artifact] ${this.detail}`
+  }
+}
 
-/** A wire artifact failed version, schema, scope, arity, or result-type validation. */
+/**
+ * A wire artifact failed version, schema, scope, arity, or result-type validation,
+ * or a value was refused by the Schema it was to be decoded with (`'value'`). The
+ * message says no more of that last one than its phase: what `detail` holds then are
+ * the words of the caller's own Schema, which may say the value.
+ */
 export class ArtifactDecodeError extends Schema.TaggedError<ArtifactDecodeError>()(
   'ArtifactDecodeError',
   {
-    phase: Schema.Literals(['version', 'schema', 'scope', 'arity', 'type']),
+    phase: Schema.Literals(['version', 'schema', 'scope', 'arity', 'type', 'value']),
     path: Schema.String,
     detail: Schema.String,
   },
-) {}
+) {
+  override get message(): string {
+    return this.phase === 'value'
+      ? '[metakit/artifact] decode (value): its Schema refuses it, as `detail` says'
+      : `[metakit/artifact] decode (${this.phase}) at ${this.path}: ${this.detail}`
+  }
+}
 
 /**
  * A fact an artifact or a bundle carries is not the receiver's: a path's
@@ -87,7 +114,11 @@ export class ArtifactClaimError extends Schema.TaggedError<ArtifactClaimError>()
     at: Schema.String,
     detail: Schema.String,
   },
-) {}
+) {
+  override get message(): string {
+    return `[metakit/artifact] ${this.fact} of ${this.at}: ${this.detail}`
+  }
+}
 
 export type ArtifactError =
   | Unhashable

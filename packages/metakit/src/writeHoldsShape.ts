@@ -5,8 +5,8 @@
  * asked of the Schema alone.
  */
 import { Option, SchemaAST } from 'effect'
-import { optionInner } from './absenceShape.js'
-import { present, propertyOf, unwrapSuspend } from './schemaAdmits.js'
+import { optionInner, membersDroppingChecks } from './absenceShape.js'
+import { propertyOf, unwrapSuspend } from './schemaAdmits.js'
 import type { VariantTag } from './transitionShape.js'
 
 const literalTagOf = (ast: SchemaAST.AST): Option.Option<VariantTag> => {
@@ -54,7 +54,7 @@ export const optionTargetInner = (ast: SchemaAST.AST): Option.Option<SchemaAST.A
   const direct = optionInner(current)
   if (Option.isSome(direct)) return direct
   if (SchemaAST.isUnion(current)) {
-    const nonEmpty = current.types.filter(member => present(member).length > 0)
+    const nonEmpty = current.types.filter(member => membersDroppingChecks(member).length > 0)
     if (nonEmpty.length === 1) return optionTargetInner(nonEmpty[0]!)
   }
   return Option.none()
@@ -64,7 +64,7 @@ export const optionTargetInner = (ast: SchemaAST.AST): Option.Option<SchemaAST.A
 export const nonNullMembers = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
   const current = unwrapSuspend(ast)
   if (SchemaAST.isUnion(current)) return current.types.flatMap(nonNullMembers)
-  return present(current).length > 0 ? [current] : []
+  return membersDroppingChecks(current).length > 0 ? [current] : []
 }
 
 export const indexRestType = (member: SchemaAST.Objects): Option.Option<SchemaAST.AST> => {

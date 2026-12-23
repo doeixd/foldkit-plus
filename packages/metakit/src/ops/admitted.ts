@@ -4,7 +4,8 @@ import * as Node from '../node.js'
 import { isHeldList, readable } from '../pathStore.js'
 import { isPlainObject } from '../plain.js'
 import { hasNul } from '../portable.js'
-import { isFiniteNumber, isText, present } from '../schemaAdmits.js'
+import { membersDroppingChecks } from '../absenceShape.js'
+import { isFiniteNumber, isText } from '../schemaAdmits.js'
 
 /** A number within ±(2^53−1), past which arithmetic refuses an operand. */
 export const isSafeNumber = (value: unknown): boolean =>
@@ -55,7 +56,7 @@ export const admitted = (value: unknown): boolean => {
 
 /** Every value of `ast`, null aside, is one `admitted` takes. */
 export const admitsNoRefusable = (ast: SchemaAST.AST): boolean =>
-  present(ast).every(
+  membersDroppingChecks(ast).every(
     member =>
       isFiniteNumber(member) ||
       SchemaAST.isBoolean(member) ||

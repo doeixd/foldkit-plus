@@ -6,7 +6,7 @@ export default [
     edits: [
       {
         file: '../src/schemaChecks.ts',
-        find: `    const members = presentMembers(ast)
+        find: `    const members = membersDroppingChecks(ast)
     if (members.length === 0 || !members.every(isText)) {
       return CheckMeaning.Refused({
         id,
@@ -23,7 +23,7 @@ export default [
     edits: [
       {
         file: '../src/schemaChecks.ts',
-        find: `    const members = presentMembers(ast)
+        find: `    const members = membersDroppingChecks(ast)
     if (members.length === 0 || !members.every(isText)) {
       return CheckMeaning.Refused({
         id,

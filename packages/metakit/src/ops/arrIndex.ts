@@ -27,8 +27,7 @@ import {
 
 /** A list's value: the list or tuple, or null. */
 type Items = ReadonlyArray<unknown> | null
-import { present } from '../schemaAdmits.js'
-import { leftOut } from '../absenceShape.js'
+import { leftOut, membersDroppingChecks } from '../absenceShape.js'
 import { elementAstOfList, nodeListAst } from '../nodeListAst.js'
 import { writePlanOf } from '../writeHoldsOf.js'
 import { atOp, badIndex } from './arrAt.js'
@@ -193,7 +192,7 @@ const positionsOf = (
 }> =>
   !Node.$is('Path')(list) || Option.isNone(list.ast)
     ? []
-    : present(list.ast.value)
+    : membersDroppingChecks(list.ast.value)
         .filter(SchemaAST.isArrays)
         .map(ast => ({
           elements: ast.elements.length,

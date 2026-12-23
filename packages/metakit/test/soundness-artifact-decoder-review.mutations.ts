@@ -154,8 +154,8 @@ export default [
     edits: [
       {
         file: resultChecks,
-        find: '  const checksOk = preserveLength ? onlyLengthChecks(checks) : checks.length === 0',
-        replace: '  const checksOk = true',
+        find: 'return preserveLength ? onlyLengthChecks(asked) : asked.length === 0',
+        replace: 'return true',
       },
     ],
     tests,
@@ -344,7 +344,7 @@ export default [
     edits: [
       {
         file: result,
-        find: '    if (absenceOf(source).mayBeAbsent && !targetAdmitsNull(into, allowNull)) {\n      return false\n    }\n    if (present(sourceReader).length === 0) {\n      return targetAdmitsNull(into, allowNull)\n    }',
+        find: '    if (absenceOf(source).mayBeAbsent && !targetAdmitsNull(into, allowNull)) {\n      return false\n    }\n    if (membersDroppingChecks(sourceReader).length === 0) {\n      return targetAdmitsNull(into, allowNull)\n    }',
         replace: '',
       },
     ],
@@ -389,9 +389,8 @@ export default [
     edits: [
       {
         file: resultChecks,
-        find: 'export const acceptsAny = (ast: SchemaAST.AST): boolean => {\n  const { ast: at, allChecks } = unwrapWithChecks(ast)\n  if (allChecks.length > 0) return false',
-        replace:
-          'export const acceptsAny = (ast: SchemaAST.AST): boolean => {\n  const { ast: at } = unwrapWithChecks(ast)',
+        find: '        (SchemaAST.isUnknown(member) || SchemaAST.isAny(member)) &&\n        (member.checks ?? []).length === 0,',
+        replace: '        SchemaAST.isUnknown(member) || SchemaAST.isAny(member),',
       },
     ],
     tests,
@@ -488,12 +487,12 @@ export default [
     tests,
   },
   {
-    name: 'R2.3: unwrapWithChecks drops checks attached to Suspend wrappers',
+    name: 'R2.3: membersOf drops checks attached to Suspend wrappers',
     edits: [
       {
-        file: resultChecks,
-        find: '    if (current.checks !== undefined) wrapperChecks.push(...current.checks)',
-        replace: '',
+        file: '../src/absenceShape.ts',
+        find: '  const own = ast.checks\n',
+        replace: '  const own = SchemaAST.isSuspend(ast) ? undefined : ast.checks\n',
       },
     ],
     tests,

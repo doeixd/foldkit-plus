@@ -11,7 +11,8 @@ import type { ForeignImplementations } from './ops/eval.js'
 import { cannotRefuse } from './ops/kind.js'
 import { isPlainObject } from './plain.js'
 import { hasNul } from './portable.js'
-import { isFiniteNumber, isText, present } from './schemaAdmits.js'
+import { membersDroppingChecks } from './absenceShape.js'
+import { isFiniteNumber, isText } from './schemaAdmits.js'
 import { isNullOp } from './ops/optOps.js'
 import { readsOfNode } from './ops/reads.js'
 import type { Claims } from './operationClaims.js'
@@ -286,7 +287,7 @@ const isAdmittedAst = (ast: SchemaAST.AST, seen: Set<SchemaAST.AST> = new Set())
   if (seen.has(ast)) return false
   seen.add(ast)
   try {
-    return present(ast).every(
+    return membersDroppingChecks(ast).every(
       member =>
         isFiniteNumber(member) ||
         SchemaAST.isBoolean(member) ||

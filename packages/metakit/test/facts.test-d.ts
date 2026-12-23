@@ -15,7 +15,10 @@ expectTypeOf(Facts.isAlwaysInteger(term)).toEqualTypeOf<boolean>()
 expectTypeOf(Facts.isIntegerLiteral(term)).toEqualTypeOf<boolean>()
 expectTypeOf(Facts.fractionBesideInteger(term)).toEqualTypeOf<boolean>()
 
-expectTypeOf(Facts.present(ast)).toEqualTypeOf<ReadonlyArray<SchemaAST.AST>>()
+expectTypeOf(Facts.membersOf(ast)).toEqualTypeOf<Facts.Members>()
+expectTypeOf(Facts.membersOf(ast).members).toEqualTypeOf<ReadonlyArray<SchemaAST.AST>>()
+expectTypeOf(Facts.membersOf(ast).checks).toEqualTypeOf<ReadonlyArray<SchemaAST.Check<unknown>>>()
+expectTypeOf(Facts.membersDroppingChecks(ast)).toEqualTypeOf<ReadonlyArray<SchemaAST.AST>>()
 expectTypeOf(Facts.isFiniteNumber(ast)).toEqualTypeOf<boolean>()
 expectTypeOf(Facts.isInteger(ast)).toEqualTypeOf<boolean>()
 expectTypeOf(Facts.isText(ast)).toEqualTypeOf<boolean>()
@@ -48,8 +51,10 @@ Facts.isAlwaysInteger(ast)
 Facts.isIntegerLiteral(ast)
 // @ts-expect-error fractionBesideInteger needs a node
 Facts.fractionBesideInteger(ast)
-// @ts-expect-error present needs a Schema AST
-Facts.present(term)
+// @ts-expect-error membersOf needs a Schema AST
+Facts.membersOf(term)
+// @ts-expect-error membersDroppingChecks needs a Schema AST
+Facts.membersDroppingChecks(term)
 // @ts-expect-error isFiniteNumber needs a Schema AST
 Facts.isFiniteNumber(term)
 // @ts-expect-error isInteger needs a Schema AST

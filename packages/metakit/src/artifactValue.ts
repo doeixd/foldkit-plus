@@ -24,7 +24,7 @@ export interface DecodeValueOptions<S extends Schema.Top> {
  * what it gave is what is checked and returned. A class instance, a value that
  * holds itself and a getter that throws are refused, and so is a key the Schema
  * does not name, at every level. Fails with `ArtifactLimitError` past a limit and
- * with `ArtifactDecodeError` otherwise; an error `options.schema` itself throws is
+ * with `ArtifactDecodeError` otherwise, in phase `value` where the Schema refuses it; an error `options.schema` itself throws is
  * a defect.
  */
 export const decodeValue = <S extends Schema.Top>(
@@ -40,7 +40,7 @@ export const decodeValue = <S extends Schema.Top>(
           onExcessProperty: 'error',
         }).pipe(
           Effect.mapError(
-            error => new ArtifactDecodeError({ phase: 'schema', path: '$', detail: String(error) }),
+            error => new ArtifactDecodeError({ phase: 'value', path: '$', detail: String(error) }),
           ),
         )
       : Effect.fail(wireRefused(got.refusal))

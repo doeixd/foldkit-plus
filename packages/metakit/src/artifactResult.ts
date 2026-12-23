@@ -16,14 +16,14 @@ import {
   patchPreservesElement,
   recordCallFits,
   sameInterface,
-  unwrapWithChecks,
   withReads,
 } from './artifactResultChecks.js'
 import * as Node from './node.js'
 import { astFitsTarget, nodeFitsForeignArg } from './passes/shapeKind.js'
 import { optionInner, readerAst } from './path.js'
 import { keyedListOf } from './pathSchema.js'
-import { present } from './schemaAdmits.js'
+import { membersDroppingChecks } from './absenceShape.js'
+import { unwrapSuspend } from './schemaAdmits.js'
 import { joinBranches, unionAst } from './schemaJoin.js'
 
 export { sameInterface }
@@ -40,9 +40,15 @@ const every = (answers: ReadonlyArray<boolean | undefined>): boolean | undefined
  * holds; `undefined` where its checks cannot be read here.
  */
 export const valueFits = (value: unknown, declared: SchemaAST.AST): boolean | undefined => {
-  const { ast: unwrapped, allChecks } = unwrapWithChecks(declared)
-  const ast = readerAst(unwrapped)
-  const hasChecks = allChecks.length > 0 || (ast.checks ?? []).length > 0
+  const ast = readerAst(declared)
+  const hasChecks = (declared.checks ?? []).length > 0 || (ast.checks ?? []).length > 0
+  if (SchemaAST.isSuspend(ast)) {
+    // One that gives only itself says nothing.
+    if (SchemaAST.isSuspend(unwrapSuspend(ast))) return undefined
+    const innerFits = valueFits(value, ast.thunk())
+    if (innerFits !== true || !hasChecks) return innerFits
+    return Schema.is(Schema.make(declared))(value) ? true : undefined
+  }
   if (SchemaAST.isUnknown(ast) || SchemaAST.isAny(ast)) {
     return hasChecks ? Schema.is(Schema.make(declared))(value) : true
   }
@@ -148,7 +154,7 @@ const makeProof = (readOf: (path: Node.PathNode) => Option.Option<SchemaAST.AST>
     if (absenceOf(source).mayBeAbsent && !targetAdmitsNull(into, allowNull)) {
       return false
     }
-    if (present(sourceReader).length === 0) {
+    if (membersDroppingChecks(sourceReader).length === 0) {
       return targetAdmitsNull(into, allowNull)
     }
     if (source === reader || sameInterface(sourceReader, reader)) return true

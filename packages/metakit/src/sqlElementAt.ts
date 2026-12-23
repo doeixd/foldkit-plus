@@ -14,7 +14,7 @@ import * as Node from './node.js'
 import { astOperandKind, elementAstsAt } from './passes/shapeKind.js'
 import { optionInner } from './path.js'
 import { holdsLoneSurrogate } from './portable.js'
-import { present } from './schemaAdmits.js'
+import { membersDroppingChecks } from './absenceShape.js'
 import { q, unsupported, type Lowered, type LoweringContext, type Sql } from './sqlPieces.js'
 
 /** The greatest Postgres array subscript; no list held is longer. */
@@ -56,7 +56,7 @@ const elementRead = (
 /** A position of text other than well-formed literals, which may hold a lone surrogate. */
 const mayHoldLoneSurrogate = (ast: SchemaAST.AST): boolean =>
   astOperandKind(ast) === 'text' &&
-  !present(ast).every(
+  !membersDroppingChecks(ast).every(
     member =>
       SchemaAST.isLiteral(member) &&
       typeof member.literal === 'string' &&

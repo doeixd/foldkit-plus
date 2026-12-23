@@ -25,4 +25,38 @@ export default [
     ],
     tests,
   },
+  {
+    name: 'an expression another codec version wrote is not refused for its version',
+    edits: [
+      {
+        file: '../src/artifactClaims.ts',
+        find: 'if (version === CODEC_VERSION) {',
+        replace: 'if (version === CODEC_VERSION || version === 3) {',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the wire refuses an expression of another codec version before its decoder says why',
+    edits: [
+      {
+        file: '../src/historySchema.ts',
+        find: 'const ExprWire = Schema.Unknown',
+        replace:
+          'const ExprWire = Schema.Struct({ codecVersion: Schema.Literal(4), nodes: Schema.Unknown })',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a decode error says only its name to who prints it',
+    edits: [
+      {
+        file: '../src/artifactSchema.ts',
+        find: ': `[metakit/artifact] decode (${this.phase}) at ${this.path}: ${this.detail}`',
+        replace: ": ''",
+      },
+    ],
+    tests,
+  },
 ]

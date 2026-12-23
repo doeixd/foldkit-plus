@@ -15,7 +15,8 @@
  * undefined and an `Option`'s none hold none, and a `Some` holds its value.
  */
 import { Data, Option, Result, SchemaAST } from 'effect'
-import { isFiniteNumber, isInteger, present } from '../schemaAdmits.js'
+import { membersDroppingChecks } from '../absenceShape.js'
+import { isFiniteNumber, isInteger } from '../schemaAdmits.js'
 import {
   NumericCheck,
   readNumericCheck,
@@ -174,7 +175,7 @@ const numberMember = (member: SchemaAST.AST): Option.Option<NumberShape> => {
  * is a number. A union's range is the smallest one holding each member's.
  */
 export const numberShape = (ast: SchemaAST.AST): Option.Option<NumberShape> => {
-  const members = present(ast)
+  const members = membersDroppingChecks(ast)
   if (members.length === 0) return Option.none()
   const shapes = members.map(numberMember)
   if (!shapes.every(Option.isSome)) return Option.none()
@@ -275,7 +276,7 @@ const lengthsMember = (member: SchemaAST.AST): ReadonlyArray<Length> => {
  * A union's length is the smallest one holding each member's.
  */
 export const lengthsOf = (ast: SchemaAST.AST): ReadonlyArray<Length> => {
-  const members = present(ast).map(lengthsMember)
+  const members = membersDroppingChecks(ast).map(lengthsMember)
   if (members.length === 0 || members.some(lengths => lengths.length === 0)) return []
   const units = new Set(members[0]!.map(length => length.unit))
   if (!members.every(lengths => lengths.every(length => units.has(length.unit)))) return []

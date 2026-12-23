@@ -24,7 +24,7 @@ import {
   safeRootOf,
   unreadable,
 } from './eval.js'
-import { present } from '../schemaAdmits.js'
+import { membersDroppingChecks } from '../absenceShape.js'
 
 const isPlainSafe = (value: unknown): value is Readonly<Record<string, unknown>> => {
   if (value === null || typeof value !== 'object') return false
@@ -170,7 +170,7 @@ const elementAsts = (
 ): ((index: number) => Option.Option<SchemaAST.AST>) => {
   const members = Option.match(ast, {
     onNone: () => [],
-    onSome: list => present(list).map(readerAst),
+    onSome: list => membersDroppingChecks(list).map(readerAst),
   })
   if (members.some(isOpaqueMember)) return () => Option.none()
   const lists = members.map(unwrapSuspend).filter(SchemaAST.isArrays)
@@ -248,7 +248,7 @@ const listWhole = (
 const membersOf = (ast: Option.Option<SchemaAST.AST>): ReadonlyArray<SchemaAST.AST> =>
   Option.match(ast, {
     onNone: () => [],
-    onSome: a => present(a).map(m => unwrapSuspend(readerAst(m))),
+    onSome: a => membersDroppingChecks(a).map(m => unwrapSuspend(readerAst(m))),
   })
 
 const isOpenOpaque = (ast: SchemaAST.AST): boolean =>
@@ -365,7 +365,7 @@ const objectWhole = (
     if (!isPlainSafe(value)) return classInstanceWhole(value, ast, open, reads)
     if (!relatedWhole(value, open, reads)) return false
     if (Option.isNone(ast)) return false
-    const members = present(ast.value).map(readerAst)
+    const members = membersDroppingChecks(ast.value).map(readerAst)
     if (members.some(isOpaqueMember)) return false
     const structs = members.map(unwrapSuspend).filter(SchemaAST.isObjects)
     if (structs.length === 1) return structWhole(value, structs[0]!, open, reads)

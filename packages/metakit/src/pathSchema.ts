@@ -6,7 +6,14 @@
  * of this module.
  */
 import { Option, SchemaAST } from 'effect'
-import { append, optionShape, presentMembers } from './absenceShape.js'
+import {
+  append,
+  hasPassed,
+  membersDroppingChecks,
+  opened,
+  optionShape,
+  type Passed,
+} from './absenceShape.js'
 import { formsOf } from './absenceShape.js'
 import type { HeldRead, HeldSetAccess } from './nodeTree.js'
 import { placedForms } from './readFormsJoin.js'
@@ -72,7 +79,7 @@ const isOptionKey = (name: string): boolean => name === '_tag' || name === 'valu
  * its own, `Unknown`, `Any`, a declaration.
  */
 const admitsOption = (ast: SchemaAST.AST): boolean => {
-  const members = presentMembers(ast)
+  const members = membersDroppingChecks(ast)
   for (let at = 0; at < members.length; at++) {
     const member = members[at]!
     if (SchemaAST.isObjects(member)) {
@@ -182,10 +189,22 @@ export const schemaOf = (ast: SchemaAST.AST, underOption = false): PathSchema =>
 
 /** The struct a path into `ast` reads fields of: through an `Option` and a null or absent alternative. */
 const structOf = (ast: SchemaAST.AST): Option.Option<SchemaAST.Objects> => {
-  const present = presentMembers(ast)
+  const present = membersDroppingChecks(ast)
   return present.length === 1 && SchemaAST.isObjects(present[0]!)
     ? Option.some(present[0]!)
     : Option.none()
+}
+
+/**
+ * What a field's Schema is known by among variants: `type`, past its Suspends unless its key may be
+ * left out, which only the outermost says; and whether it is a tag, a literal whose key is there.
+ */
+const sharedType = (
+  declared: SchemaAST.AST,
+): { readonly type: SchemaAST.AST; readonly tag: boolean } => {
+  if (SchemaAST.isOptional(declared)) return { type: declared, tag: false }
+  const type = opened(declared)
+  return { type, tag: SchemaAST.isLiteral(type) }
 }
 
 /**
@@ -203,32 +222,31 @@ const sharedAsts = (members: ReadonlyArray<SchemaAST.Objects>): Map<string, Sche
     const prop = signatures[at]!
     const name = prop.name
     if (typeof name !== 'string') continue
-    const types: Array<SchemaAST.AST> = [prop.type]
+    const own = sharedType(prop.type)
+    const types: Array<SchemaAST.AST> = [own.type]
+    let allSame = true
+    let allTags = own.tag
     for (let each = 1; each < members.length; each++) {
       const others = members[each]!.propertySignatures
       for (let index = 0; index < others.length; index++) {
         if (others[index]!.name === name) {
-          append(types, others[index]!.type)
+          const theirs = sharedType(others[index]!.type)
+          append(types, theirs.type)
+          if (theirs.type !== own.type) allSame = false
+          if (!theirs.tag) allTags = false
           break
         }
       }
     }
     if (types.length !== members.length) continue
-    let allSame = true
-    let allLiteral = true
-    for (let index = 0; index < types.length; index++) {
-      const type = types[index]!
-      if (type !== prop.type) allSame = false
-      if (!(SchemaAST.isLiteral(type) && !SchemaAST.isOptional(type))) allLiteral = false
-    }
     if (allSame) apply(mapSet, map, [name, prop.type])
-    else if (allLiteral) apply(mapSet, map, [name, new SchemaAST.Union(types)])
+    else if (allTags) apply(mapSet, map, [name, new SchemaAST.Union(types)])
   }
   return map
 }
 
 const setOf = (ast: SchemaAST.AST): SetListInfo | undefined => {
-  const present = presentMembers(ast)
+  const present = membersDroppingChecks(ast)
   let only: SetListInfo | undefined
   for (let at = 0; at < present.length; at++) only = setInfoOf(present[at]!)
   return present.length === 1 ? only : undefined
@@ -239,11 +257,20 @@ const setOf = (ast: SchemaAST.AST): SetListInfo | undefined => {
  * `Arr.keyed`, which the state holds as a `Keyed`, is read as the list of its
  * rows with the key on its uniqueness check, and a declared `Sets.of` set is
  * read as the list of its elements, so every reader of a list reads either as
- * one; a nullable one stays nullable. A reader that walks an AST calls it on
+ * one, behind a Suspend that carries no check too; a nullable one stays nullable. A reader that walks an AST calls it on
  * each node it inspects; a path's readers call it through `schemaOf` and
  * `readOf`.
  */
-export const readerAst = (ast: SchemaAST.AST): SchemaAST.AST => {
+export const readerAst = (ast: SchemaAST.AST): SchemaAST.AST => readerUnder(ast, undefined)
+
+const readerUnder = (ast: SchemaAST.AST, passed: Passed | undefined): SchemaAST.AST => {
+  if (SchemaAST.isSuspend(ast)) {
+    const under = opened(ast)
+    if (under === ast || hasPassed(passed, ast)) return ast
+    const read = readerUnder(under, { node: ast, before: passed })
+    // Only a list held as something else is read in its place: the Suspend says whether its key may be left out.
+    return read === under ? ast : read
+  }
   if (SchemaAST.isDeclaration(ast)) {
     const keyed = keyedListOf(ast)
     if (Option.isSome(keyed)) return keyed.value.list
@@ -254,7 +281,7 @@ export const readerAst = (ast: SchemaAST.AST): SchemaAST.AST => {
   const types: Array<SchemaAST.AST> = []
   let changed = false
   for (let at = 0, length = ast.types.length; at < length; at++) {
-    const type = readerAst(ast.types[at]!)
+    const type = readerUnder(ast.types[at]!, passed)
     if (type !== ast.types[at]) changed = true
     append(types, type)
   }
@@ -262,7 +289,7 @@ export const readerAst = (ast: SchemaAST.AST): SchemaAST.AST => {
 }
 
 const propertyAsts = (ast: SchemaAST.AST): ReadonlyMap<string, SchemaAST.AST> => {
-  const present = presentMembers(ast)
+  const present = membersDroppingChecks(ast)
   const map = new MapOf<string, SchemaAST.AST>()
   if (present.length === 1) {
     const only = present[0]!

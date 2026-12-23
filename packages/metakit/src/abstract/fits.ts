@@ -4,7 +4,7 @@ import { storedAbsence } from '../absenceWrite.js'
 import { absenceOf } from '../build.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
-import { present } from '../schemaAdmits.js'
+import { membersDroppingChecks, membersOf } from '../absenceShape.js'
 import { numericKindOfId } from '../schemaNumericChecks.js'
 import { coalesceOp } from '../ops/optOps.js'
 import { textChecksOf } from '../ops/textChecks.js'
@@ -35,16 +35,9 @@ const firstUnread = (
   )
 }
 
-/** The first unread check on a union or an `Option` around the members of `ast`. */
-const wrapperUnread = (ast: SchemaAST.AST): Option.Option<Expr.UnreadCheck> => {
-  if (SchemaAST.isUnion(ast)) {
-    return Option.firstSomeOf([firstUnread(ast.checks, none), ...ast.types.map(wrapperUnread)])
-  }
-  return Option.match(Path.optionInner(ast), {
-    onNone: () => Option.none(),
-    onSome: inner => Option.orElse(firstUnread(ast.checks, none), () => wrapperUnread(inner)),
-  })
-}
+/** The first unread check on a Suspend, a union or an `Option` around the members of `ast`. */
+const wrapperUnread = (ast: SchemaAST.AST): Option.Option<Expr.UnreadCheck> =>
+  firstUnread(membersOf(ast).checks, none)
 
 /**
  * The first check on the field `info` that `fits` cannot show a value meets:
@@ -58,7 +51,9 @@ const unreadOf = (info: FieldInfo): Option.Option<Expr.UnreadCheck> =>
       return Option.none()
     }
     const modelled = info.kind === 'number' ? makesFinite : none
-    return Option.firstSomeOf(present(info.ast).map(member => firstUnread(member.checks, modelled)))
+    return Option.firstSomeOf(
+      membersDroppingChecks(info.ast).map(member => firstUnread(member.checks, modelled)),
+    )
   })
 
 /**
@@ -312,7 +307,7 @@ function fitsTerm(
       // A member Schema object shared by both sides admits the same values.
       if (Option.exists(source, s => membersWithin(s.ast, info.ast))) return proved('zone')
       const made = Node.$is('Call')(value) && value.op.returns === 'text'
-      const checks = textChecksOf(present(info.ast)[0]!)
+      const checks = textChecksOf(membersDroppingChecks(info.ast)[0]!)
       if (!checks.modelled) return undecided('unsupported', reason, show(value))
       // A text operation refuses a NUL, so what it gives holds none.
       if (checks.nulFree && !made && !state.portable(value)) {

@@ -311,6 +311,33 @@ const guardNullable = (node: Node.Node, at: ReadonlyArray<string>): Node.Node =>
         ],
       })
 
+/** The Schemas `collectAstRefinements` goes on to from `ast`. */
+const belowOf = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> => {
+  if (SchemaAST.isSuspend(ast)) return [ast.thunk()]
+  if (SchemaAST.isUnion(ast)) return ast.types
+  if (SchemaAST.isObjects(ast)) return ast.propertySignatures.map(({ type }) => type)
+  return Option.toArray(Path.optionInner(ast))
+}
+
+const SELF_HELD = 'a check in a Schema that holds itself'
+
+/** Where `lazy` comes back to itself, whether a Schema under it carries a check: each is looked at once. */
+const heldByItself = (lazy: SchemaAST.Suspend): Option.Option<{ readonly checked: boolean }> => {
+  const seen = new Set<SchemaAST.AST>()
+  const next: Array<SchemaAST.AST> = [lazy]
+  let [again, checked] = [false, false]
+  for (let ast = next.pop(); ast !== undefined; ast = next.pop()) {
+    if (seen.has(ast)) {
+      if (ast === lazy) again = true
+      continue
+    }
+    seen.add(ast)
+    if ((ast.checks ?? []).length > 0) checked = true
+    next.push(...belowOf(ast))
+  }
+  return again ? Option.some({ checked }) : Option.none()
+}
+
 const collectAstRefinements = (
   schemaAst: SchemaAST.AST,
   at: ReadonlyArray<string>,
@@ -321,7 +348,16 @@ const collectAstRefinements = (
   const ast = readerAst(schemaAst)
   const out: Array<RuleNode> = []
   const unread: Array<UnreadCheck> = []
-  if (SchemaAST.isObjects(ast)) {
+  if (SchemaAST.isSuspend(ast)) {
+    const holds = heldByItself(ast)
+    if (Option.isSome(holds)) {
+      if (holds.value.checked) unread.push({ at, id: Option.none(), describe: SELF_HELD })
+      return { rules: out, unread }
+    }
+    const under = collectAstRefinements(ast.thunk(), at, root, place)
+    out.push(...under.rules)
+    unread.push(...under.unread)
+  } else if (SchemaAST.isObjects(ast)) {
     for (const prop of ast.propertySignatures) {
       if (typeof prop.name === 'string') {
         const childAt = [...at, prop.name]

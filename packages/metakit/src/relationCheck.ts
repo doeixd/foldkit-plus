@@ -2,7 +2,7 @@
 import { Option, SchemaAST } from 'effect'
 import { domainOfAst } from './domain/annotation.js'
 import * as Path from './path.js'
-import { present } from './schemaAdmits.js'
+import { membersDroppingChecks } from './absenceShape.js'
 
 const memberKind = (m: SchemaAST.AST): string | undefined => {
   if (SchemaAST.isString(m)) return 'string'
@@ -65,8 +65,8 @@ export const assertCompatibleFields = (
     const bAst = fieldAst(Option.some(fromAst), byName),
       kAst = fieldAst(Option.some(toAst), keyName)
     if (Option.isNone(bAst) || Option.isNone(kAst)) continue
-    const bMs = present(bAst.value),
-      kMs = present(kAst.value)
+    const bMs = membersDroppingChecks(bAst.value),
+      kMs = membersDroppingChecks(kAst.value)
     const byKind = scalarKind(bMs),
       keyKind = scalarKind(kMs)
     if (byKind !== undefined && keyKind !== undefined && byKind !== keyKind) {

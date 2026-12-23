@@ -196,7 +196,7 @@ export default [
     exists,
     'a list read is taken for a list whatever its Schema',
     kind,
-    'List: () => Option.exists(path.ast, ast => present(ast).every(SchemaAST.isArrays)),',
+    'List: () =>\n      Option.exists(path.ast, ast => membersDroppingChecks(ast).every(SchemaAST.isArrays)),',
     'List: () => true,',
   ),
   mutation(

@@ -17,8 +17,8 @@ export default [
     edits: [
       {
         file: '../src/abstract/fits.ts',
-        find: 'Option.firstSomeOf([firstUnread(ast.checks, none), ...ast.types.map(wrapperUnread)])',
-        replace: 'Option.firstSomeOf(ast.types.map(wrapperUnread))',
+        find: '  firstUnread(membersOf(ast).checks, none)',
+        replace: '  Option.none()',
       },
     ],
     tests,
@@ -50,8 +50,8 @@ export default [
     edits: [
       {
         file: '../src/abstract/fitsTypes.ts',
-        find: '  return present(source).every(member => targets.includes(member))',
-        replace: '  return targets.includes(present(source)[0]!)',
+        find: '  return membersDroppingChecks(source).every(member => targets.includes(member))',
+        replace: '  return targets.includes(membersDroppingChecks(source)[0]!)',
       },
     ],
     tests,

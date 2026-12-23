@@ -3,7 +3,7 @@ import { absenceOf } from '../build.js'
 import * as Node from '../node.js'
 import { cannotRefuse } from '../ops/kind.js'
 import * as Path from '../path.js'
-import { present } from '../schemaAdmits.js'
+import { membersDroppingChecks } from '../absenceShape.js'
 import { relatedSlotKey } from './facts.js'
 import { lowerListFold } from './lowerLists.js'
 import type { LowerCtx } from './lowerTerms.js'
@@ -17,7 +17,7 @@ const segmentGuaranteedNonNull = (
   if (absenceOf(ast).mayBeAbsent) return false
   if (at >= segments.length) return true
   const seg = segments[at]!
-  const members = present(ast)
+  const members = membersDroppingChecks(ast)
   if (members.length === 0) return false
   return members.every(member => {
     if (!SchemaAST.isObjects(member)) return false

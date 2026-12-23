@@ -268,6 +268,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '`formsInserted`, which said storage for whatever it put before a path, is gone: `formsJoined` and `Node.prefix` require the outer forms, and `Node.inSlice` names a slice of the environment. A path over a suspended Schema, and a field `Rec.with`, `Rec.pick` or `Migration.carry` reads of one, says the form its Schema gives. No value a term gives changed; such a term, and a lifted one, now carries other forms, so its hash is another and an old key matches nothing',
       },
+      { version: '16', hash: '2c320cf11e4688ba32af72fc26adb8cd7e8e95dbabf13340e0149c080451df23' },
     ],
   },
   {
@@ -943,6 +944,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '+prove@12 1',
         hash: '13b58e16025c3f3860d563d339f6a64331e2eb9ac7b08a53d3be63746ba3f1a0',
       },
+      {
+        version: '+prove@12 1',
+        hash: '344213f2f10cd751f0a8e05bc5884332860646c08a3862bb4b3a711c52648d8d',
+        unchanged:
+          'a term over a suspended Schema is read, proved and refused as over the plain one; the codec version is part of each artifact, of the hash of a Schema with an Expr.refine rule and of the key a written page module is kept under',
+      },
     ],
   },
   {
@@ -1050,6 +1057,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '+loadable@3',
         hash: 'b9a18beec51ab7ec9e742a8ce9158a0e04cf2d7e2827081bd51f1d3d2007f166',
+      },
+      {
+        version: '+loadable@3',
+        hash: '2b375e7a9f00d4fcb3d10d48a8ee43c9de3423d99b40ba583713486a4f18a6e4',
+        unchanged:
+          'a term over a suspended Schema is read, proved and refused as over the plain one; the codec version is part of each artifact, of the hash of a Schema with an Expr.refine rule and of the key a written page module is kept under',
       },
     ],
   },
@@ -1381,6 +1394,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'ee0d1e6f923b778b941cc823011591184d79914a3a8ca612bca46b6f00e1bd21',
         unchanged:
           '`Keyed.fromTable` throws for a table a page keyed by a selector, and a reader of such a table says so (`bySelector`); the text of a selector is the same, with a narrower type: no other list or table is built, read, stored or answered otherwise',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@7 metakit/lowered-structured@2 4',
+        hash: 'd5a5858e28d46d22511db19531ae5dbf9241948f5da8fa5171e1732bebc2c5d5',
+        unchanged:
+          'a term over a suspended Schema is read, proved and refused as over the plain one; the codec version is part of each artifact, of the hash of a Schema with an Expr.refine rule and of the key a written page module is kept under',
       },
     ],
   },
@@ -1841,6 +1860,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '`abstract/fits.ts` asks of a literal as written what a field stores; the SQL passes take `structsOf` alone from the checker, which reads a Schema`s members and calls no `fits`, so no literal of theirs reaches the changed line',
       },
+      {
+        version: '2,2,2 5',
+        hash: 'cd2dd84546894500366423c03e43291467860c4f32b905e101723f7b133f788d',
+        unchanged:
+          'a term over a suspended Schema is read, proved and refused as over the plain one; the codec version is part of each artifact, of the hash of a Schema with an Expr.refine rule and of the key a written page module is kept under',
+      },
     ],
   },
   {
@@ -2067,6 +2092,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '57aa137f8801455748f324def1bfcdd6de33231ead54c4468fa88af81357079f',
         unchanged:
           '`Keyed.fromTable` throws for a table a page keyed by a selector, and a reader of such a table says so (`bySelector`); the text of a selector is the same, with a narrower type: no other list or table is built, read, stored or answered otherwise',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: '9988cfa3ed1f8e6de9095ab36ed7764e71e40e3d3d5533de409faa275128ea06',
+        unchanged:
+          'a term over a suspended Schema is read, proved and refused as over the plain one; the codec version is part of each artifact, of the hash of a Schema with an Expr.refine rule and of the key a written page module is kept under',
       },
     ],
   },
@@ -2450,6 +2481,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'A slice`s forms are the constant `SLICE_FORMS` where `formsInserted` wrote the same words; a lifted step has another hash',
       },
+      {
+        version: '2',
+        hash: 'fff5cde05101577b14e4ed7f95eb3205e0172242470368dab42400edc73891be',
+        unchanged:
+          'a term over a suspended Schema is read, proved and refused as over the plain one; the codec version is part of each artifact, of the hash of a Schema with an Expr.refine rule and of the key a written page module is kept under',
+      },
     ],
   },
   {
@@ -2544,6 +2581,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The four words of a read form are one list, `HELD_READS`, which this Schema and `Interpreter.load` read; the wire admits what it did',
       },
+      { version: '4', hash: '1bab1660c2a024d2993d024e8a10b025840d744d3475f8d2d74f8082cfb949d4' },
     ],
   },
   {
@@ -2655,6 +2693,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'c2ba56412c9a2d7a863f88e874ecee36daa475de92942cdad902618ed7e898ba',
         unchanged:
           'a step answer is compared by looking into it, never by a text; no lowering, printed text or hash changes',
+      },
+      {
+        version: 'metakit-history@1 metakit/history@1 1',
+        hash: '4f6ea402a6fb07022a006e20250f907b1db02588c2a7514179f21662137bff8d',
+        unchanged:
+          'a term over a suspended Schema is read, proved and refused as over the plain one; the codec version is part of each artifact, of the hash of a Schema with an Expr.refine rule and of the key a written page module is kept under',
       },
     ],
   },

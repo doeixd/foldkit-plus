@@ -105,7 +105,7 @@ export default [
   mutation(
     'H3: elementAst drops Option unwrap on list Path',
     'ops/arr.ts',
-    `presentMembers(list.ast.value).map`,
+    `membersDroppingChecks(list.ast.value).map`,
     `[list.ast.value].map`,
   ),
   mutation(
@@ -343,10 +343,9 @@ export default [
   // M9: Facts.isIntegerTerm unwraps Schema.Option
   mutation(
     'M9: isIntAst omits optionInner unwrap',
-    'schemaAdmits.ts',
-    `  const inner = optionInner(ast)
-  if (Option.isSome(inner)) return present(inner.value)`,
-    ``,
+    'absenceShape.ts',
+    '[inner.value]',
+    'undefined',
   ),
   // M10: str.endsWithOp declares total: { over: 'text' }
   mutation(

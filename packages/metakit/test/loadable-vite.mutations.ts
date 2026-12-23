@@ -9,12 +9,17 @@ const writer = '../src/loadableWrite.ts'
 
 export default [
   {
+    name: 'a written module is kept whichever codec version its bundle is of',
+    edits: [{ file: store, find: '+codec@${codecVersion}', replace: '' }],
+    tests,
+  },
+  {
     name: 'a written module is kept under another reader than the release that wrote it',
     edits: [
       {
         file: store,
-        find: 'reader: LOADABLE_WRITER,',
-        replace: "reader: { ...LOADABLE_WRITER, version: '3' },",
+        find: 'reader: loadableWriter(Artifact.CODEC_VERSION),',
+        replace: "reader: { ...loadableWriter(Artifact.CODEC_VERSION), version: '3' },",
       },
     ],
     tests,

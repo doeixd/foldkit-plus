@@ -4,7 +4,7 @@ import * as Node from '../node.js'
 import { countOp } from '../ops/arrOps.js'
 import { addOp } from '../ops/num.js'
 import * as Path from '../path.js'
-import { present as presentMembers } from '../schemaAdmits.js'
+import { membersDroppingChecks } from '../absenceShape.js'
 import { elementAt, isPositionWrite } from './lowerLists.js'
 import { lowerRows } from './lowerRows.js'
 import type { LowerCtx } from './lowerTerms.js'
@@ -38,7 +38,7 @@ export const nodeLowering = (
         if (info === undefined) return true
         if (info.held !== undefined && Option.isSome(Path.keyedListOf(info.held))) return true
         if (info.distinct === true) return false
-        return !presentMembers(info.ast).every(SchemaAST.isArrays)
+        return !membersDroppingChecks(info.ast).every(SchemaAST.isArrays)
       },
       Call: ({ op, args }) =>
         Node.isForeign(op) ||

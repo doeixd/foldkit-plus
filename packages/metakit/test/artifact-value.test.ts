@@ -49,7 +49,7 @@ describe('Artifact.decodeValue', () => {
       { _tag: 'Add', input: { by: 2, extra: 1 } },
     ]) {
       const refused = Result.getFailure(read(decodeValue(raw, { schema })))
-      expect(refused).toMatchObject({ value: { _tag: 'ArtifactDecodeError', phase: 'schema' } })
+      expect(refused).toMatchObject({ value: { _tag: 'ArtifactDecodeError', phase: 'value' } })
     }
   })
 
@@ -113,6 +113,16 @@ describe('Artifact.decodeValue', () => {
     const exit = Effect.runSyncExit(decodeValue(1, { schema: throws }))
     expect(Exit.isFailure(exit) && Cause.hasFails(exit.cause)).toBe(false)
     expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toBe(mine)
+  })
+
+  it("keeps what the caller's own Schema says of a value out of the message", () => {
+    const Word = Schema.String.check(Schema.makeFilter(word => `${word} is no word`))
+    const refused = Result.getOrThrow(Result.flip(read(decodeValue('hunter2', { schema: Word }))))
+    expect(refused).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'value' })
+    if (refused._tag !== 'ArtifactDecodeError') throw new Error(refused._tag)
+    expect(refused.detail).toContain('hunter2')
+    expect(refused.message).toContain('decode (value)')
+    expect(String(refused)).not.toContain('hunter2')
   })
 
   it('refuses an instance, even for a Schema that asks nothing', () => {
