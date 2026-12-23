@@ -40,9 +40,9 @@ export default [
     edits: [
       {
         file: held,
-        find: '      return { options, leaf, insideKeyed: false, holdsSet: astHoldsSet(leaf), plan }',
+        find: '      return { options, leaf, insideKeyed: false, setDeclared: declaresSet(leaf), plan }',
         replace:
-          '      return { options: options.map(() => false), leaf, insideKeyed: false, holdsSet: astHoldsSet(leaf), plan }',
+          '      return { options: options.map(() => false), leaf, insideKeyed: false, setDeclared: declaresSet(leaf), plan }',
       },
     ],
     tests,

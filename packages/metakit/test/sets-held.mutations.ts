@@ -33,7 +33,7 @@ export default [
     edits: [
       {
         file: '../src/nodeOrder.ts',
-        find: '  const sorted = [...items].sort(compareCanonical)',
+        find: '  const sorted = sort(listOf(items), compareCanonical)',
         replace: '  const sorted = [...items]',
       },
     ],

@@ -3,7 +3,7 @@
  * evaluation's answer for it, with the operator's own refusals thrown.
  */
 import { ill, Refusal, unordered } from './loweredRefusal.js'
-import { MAX, same } from './loweredBase.js'
+import { MAX, same, type SetsRead } from './loweredBase.js'
 import { equalityRefusal, nulRefusal, screened, screenEquality } from './loweredScreen.js'
 import {
   apply,
@@ -23,6 +23,7 @@ import {
   some,
 } from './platform.js'
 import { wellFormed } from './portable.js'
+import { byCodePoint } from './textOrder.js'
 
 const strStartsWith = /* @__PURE__ */ (() => String.prototype.startsWith)() // at load
 const strEndsWith = /* @__PURE__ */ (() => String.prototype.endsWith)() // at load
@@ -52,46 +53,46 @@ export const not = (value: unknown): boolean | null => {
 }
 
 /** `eq.is`: null equals null and nothing else. */
-export const is = (left: unknown, right: unknown): boolean => {
-  screenEquality('eq.is', [left, right])
-  return same(left, right)
+export const is = (left: unknown, right: unknown, sets?: SetsRead): boolean => {
+  screenEquality('eq.is', [left, right], sets)
+  return same(left, right, sets)
 }
 
 /** `eq.equals`, SQL's `=`. */
-export const equals = (left: unknown, right: unknown): boolean | null => {
+export const equals = (left: unknown, right: unknown, sets?: SetsRead): boolean | null => {
   if (left !== null) {
-    const refused = equalityRefusal('eq.equals', left)
+    const refused = equalityRefusal('eq.equals', left, sets)
     if (refused !== undefined) throw refused
   }
   if (right !== null) {
-    const refused = equalityRefusal('eq.equals', right)
+    const refused = equalityRefusal('eq.equals', right, sets)
     if (refused !== undefined) throw refused
   }
   if (left === null || right === null) return null
-  return same(left, right)
+  return same(left, right, sets)
 }
 
 /** `eq.in`. */
-export const isIn = (needle: unknown, haystack: unknown): boolean => {
-  screenEquality('eq.in', [needle])
+export const isIn = (needle: unknown, haystack: unknown, sets?: SetsRead): boolean => {
+  screenEquality('eq.in', [needle], sets)
   if (!isArray(haystack)) throw ill('eq.in', 'an array of candidates', haystack)
-  screenEquality('eq.in', [haystack])
+  screenEquality('eq.in', [haystack], sets)
   for (let i = 0; i < haystack.length; i++) {
     const item = haystack[i]
-    if (same(needle, item === undefined ? null : item)) return true
+    if (same(needle, item === undefined ? null : item, sets)) return true
   }
   return false
 }
 
 /** `eq.among`, SQL's `in`. */
-export const among = (needle: unknown, candidates: unknown): boolean | null => {
+export const among = (needle: unknown, candidates: unknown, sets?: SetsRead): boolean | null => {
   if (candidates === null) return null
   if (!isArray(candidates)) throw ill('eq.among', 'an array of candidates', candidates)
   if (candidates.length === 0) return false
-  screenEquality('eq.among', [needle, candidates])
+  screenEquality('eq.among', [needle, candidates], sets)
   if (needle === null) return null
   const present = filter(candidates, item => item !== null && item !== undefined)
-  if (some(present, item => same(needle, item))) return true
+  if (some(present, item => same(needle, item, sets))) return true
   return present.length < candidates.length ? null : false
 }
 
@@ -192,19 +193,6 @@ const textual = <A>(
     put(texts, i, wellFormed(value))
   }
   return decide(texts[0]!, texts.length > 1 ? texts[1]! : '')
-}
-
-/** -1, 0 or 1 as `a` is before, at or after `b` by code point. */
-const byCodePoint = (a: string, b: string): number => {
-  if (a === b) return 0
-  for (let i = 0, j = 0; ;) {
-    const x = codePointAt(a, i)
-    const y = codePointAt(b, j)
-    if (x !== y) return x === undefined ? -1 : y === undefined ? 1 : x < y ? -1 : 1
-    if (x === undefined) return 0
-    i += x > 0xffff ? 2 : 1
-    j += y! > 0xffff ? 2 : 1
-  }
 }
 
 /** `str.len`, in code points. */

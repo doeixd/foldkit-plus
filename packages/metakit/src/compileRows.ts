@@ -28,7 +28,7 @@ import {
 import * as Node from './node.js'
 import { patchPlanAt, printableHoldPlan } from './passes/held.js'
 import {
-  astHoldsSet,
+  declaresSet,
   keyedByOptionField,
   keyedFromAsts,
   listElementAsts,
@@ -337,7 +337,7 @@ export const lowerRows = (
                   rowAsts.length > 0
                     ? walkAstOptions(refuser(inner, value), rowAsts, [field])
                     : undefined
-                if (walked !== undefined && astHoldsSet(walked.leaf)) {
+                if (walked !== undefined && declaresSet(walked.leaf)) {
                   return refuse(inner, 'a write to a declared set', value)
                 }
                 const fieldHold = patchPlanAt(rowAsts, [field])

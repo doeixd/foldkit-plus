@@ -23,6 +23,7 @@ import {
   variantChecks,
 } from './compileLowerWriteChecks.js'
 import { keyedInfoOf, lower, sameStateList } from './compileNode.js'
+import { checkedWhole } from './compileSets.js'
 import {
   fresh,
   hoist,
@@ -91,6 +92,7 @@ const lowerStep = (
     )
   }
   const temps: Array<string> = []
+  const checked = checkedWhole(transition)
   const scope = (at: string): Scope => {
     const current: Scope = {
       unit,
@@ -98,6 +100,7 @@ const lowerStep = (
       temps,
       elements: new Map(),
       elementAsts: new Map(),
+      checked,
       root: (segments, path) =>
         segments[0] === 'state'
           ? [J.name('state'), segments.slice(1)]
@@ -244,7 +247,7 @@ const lowerStep = (
     const at = held.write(write, refuser(atScope, write.value.node))
     if (at.insideKeyed) refuse(atScope, 'a write inside a keyed list', write.value.node)
     const { options, leaf } = at
-    if (at.holdsSet) refuse(atScope, 'a write to a declared set', write.value.node)
+    if (at.setDeclared) refuse(atScope, 'a write to a declared set', write.value.node)
     // Each keyed list and Option the written value holds is rebuilt by the plan the step itself
     // holds it by; a keyed list already held by the same key (and same row schema when rows hold
     // nested forms) needs no re-hold.
@@ -502,6 +505,7 @@ export const lowerExpression = (annotated: Annotated<Node.Node>, pass: PassMeta)
     temps: [],
     elements: new Map(),
     elementAsts: new Map(),
+    checked: false,
     root: segments => [J.member(J.name(reads), 'root'), segments],
     read: (segments, path) => held.read(segments, path, refuser(scope, path)),
     mayBeKeyed: (segments, path) =>

@@ -93,10 +93,10 @@ export default [
     tests,
   },
   {
-    name: 'H5: loweredBase normalizeCanonical uses plain bracket assignment instead of put',
+    name: 'H5: loweredSets normalizeCanonical uses plain bracket assignment instead of put',
     edits: [
       {
-        file: loweredBase,
+        file: '../src/loweredSets.ts',
         find: '    put(out, k, normalizeCanonical((value as Record<string, unknown>)[k], seen))',
         replace: '    out[k] = normalizeCanonical((value as Record<string, unknown>)[k], seen)',
       },

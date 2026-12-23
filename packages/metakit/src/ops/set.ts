@@ -11,25 +11,66 @@
  * (`unportable`), non-finite numbers (`non-finite`), and mixed scalar kinds
  * (`ill-typed`), and are null-strict.
  */
-import { Schema } from 'effect'
+import { Schema, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { canonicalizeSet } from '../nodeOrder.js'
 import { canonicalSetFrom, refusedForSet, registerSetReader } from '../nodeText.js'
 import type { Expr } from '../path.js'
 import { SET_ANNOTATION_KEY } from '../pathSchema.js'
+import { ownValue } from '../pathSchemaLists.js'
 import { setDeclaration } from '../setHeld.js'
 import * as Arr from './arr.js'
 import { setScalar } from './arrOps.js'
 import * as Bool from './bool.js'
 import { call, type ExprInput, type NullIn } from './core.js'
 
+/** The kinds that have no order, by the id Effect declares each under, with why. */
+const UNORDERED_KINDS: Readonly<Record<string, string>> = {
+  'effect/schema/Redacted':
+    'a Redacted, since it would tell of the secret. Hold it in a keyed list (Arr.keyed), or hold in the set what is no secret',
+  'effect/schema/RegExp': 'a RegExp. Hold its source text',
+}
+
+/** The first kind with no order declared in `ast`. A suspended Schema may not be ready while one is declared, so it is not opened. */
+const unorderedIn = (ast: SchemaAST.AST): string | undefined => {
+  const within = (parts: ReadonlyArray<SchemaAST.AST>): string | undefined => {
+    for (const part of parts) {
+      const kind = unorderedIn(part)
+      if (kind !== undefined) return kind
+    }
+    return undefined
+  }
+  if (SchemaAST.isDeclaration(ast)) {
+    const id = ownValue(ownValue(ast.annotations, 'representation'), 'id')
+    return typeof id === 'string' && Object.hasOwn(UNORDERED_KINDS, id)
+      ? UNORDERED_KINDS[id]
+      : within(ast.typeParameters)
+  }
+  if (SchemaAST.isUnion(ast)) return within(ast.types)
+  if (SchemaAST.isArrays(ast)) return within([...ast.elements, ...ast.rest])
+  if (SchemaAST.isObjects(ast)) {
+    return within([
+      ...ast.propertySignatures.map(each => each.type),
+      ...ast.indexSignatures.map(each => each.type),
+    ])
+  }
+  return undefined
+}
+
 /**
  * Declare a set Schema over `element`, backed by Effect's `Schema.ReadonlySet`.
  * Readers read a declared set as a canonical ascending list of its elements, and
- * writes rebuild the `Set` with duplicates collapsed.
+ * writes rebuild the `Set` with duplicates collapsed. Throws where an element
+ * holds a kind with no order: a `Redacted` or a `RegExp`.
  */
 export const of = <E extends Schema.Top>(element: E): Schema.$ReadonlySet<E> => {
   registerSetReader(canonicalSetFrom)
+  const unordered = unorderedIn(element.ast)
+  if (unordered !== undefined) {
+    throw new Error(
+      `[metakit] Sets.of: a set is read in the order of its elements, and there is none for ${unordered}`,
+    )
+  }
   const list = Schema.Array(element)
   return Schema.ReadonlySet(element).annotate({
     [SET_ANNOTATION_KEY]: setDeclaration(element.ast, list.ast),

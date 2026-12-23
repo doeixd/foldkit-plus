@@ -4,7 +4,14 @@
  * apply those screens. A row's key is `loweredKey.ts`'s.
  */
 import { equalMethod } from './effectValue.js'
-import { isPlain, isSetObject, tableRows, toOption } from './loweredBase.js'
+import {
+  isPlain,
+  isSetObject,
+  type SetsRead,
+  tableRows,
+  toOption,
+  UNDECLARED_SET,
+} from './loweredBase.js'
 import {
   accessorRefusal,
   listNotMadeHere,
@@ -97,48 +104,58 @@ export const nulRefusal = (
   return undefined
 }
 
+/** Where an equality's screen stands. */
+interface Within {
+  /** The parts already screened. */
+  readonly seen: Marks
+  /** The parts the value lies inside. */
+  readonly open: Marks
+  /** Whether an infinity is refused too. */
+  readonly finite: boolean
+  /** Whether one of the parts it lies inside is a set, which holds only values that have an order. */
+  readonly member: boolean
+  readonly sets: SetsRead | undefined
+}
+
 /**
  * The refusal equality gives `value`: text holding a NUL or NaN, at any
  * depth, and a value that holds itself, which no equality walks to its end
- * (`nodeText.refusedForEquality`). `seen` the parts already screened, `open`
- * the parts `value` lies inside.
+ * (`nodeText.refusedForEquality`); and any set, where none was handed the way
+ * to read one.
  */
-export const equalityRefusal = (
-  at: string,
-  value: unknown,
-  seen: Marks = marks(),
-  open: Marks = marks(),
-  finite = false,
-): Refusal | undefined => {
+export const equalityRefusal = (at: string, value: unknown, sets?: SetsRead): Refusal | undefined =>
+  refusedWithin(at, value, { seen: marks(), open: marks(), finite: false, member: false, sets })
+
+const refusedWithin = (at: string, value: unknown, within: Within): Refusal | undefined => {
   if (typeof value === 'string') return hasNul(value) ? unportable(at) : undefined
   if (typeof value === 'number') {
-    if (finite && !isFiniteNumber(value))
+    if (within.finite && !isFiniteNumber(value))
       return new Refusal('non-finite', at, `${value} in a set or list`)
     return objectIs(value, NaN) ? unordered(at) : undefined
   }
   if (value === null || typeof value !== 'object') return undefined
-  if (open.has(value)) return new Refusal('unsupported', at, 'a value that holds itself')
-  if (seen.has(value)) return undefined
-  open.add(value)
+  if (within.open.has(value)) return new Refusal('unsupported', at, 'a value that holds itself')
+  if (within.seen.has(value)) return undefined
+  within.open.add(value)
   try {
-    return refusedParts(at, value, seen, open, finite)
+    return refusedParts(at, value, within)
   } finally {
-    open.delete(value)
+    within.open.delete(value)
   }
 }
 
 /** Screen a key, set, or list operand for NUL text, non-finite numbers, cycles, and non-comparable objects. */
 export const setRefusal = (at: string, value: unknown): Refusal | undefined =>
-  equalityRefusal(at, value, marks(), marks(), true)
+  refusedWithin(at, value, {
+    seen: marks(),
+    open: marks(),
+    finite: true,
+    member: false,
+    sets: undefined,
+  })
 
-const refusedParts = (
-  at: string,
-  value: object,
-  seen: Marks,
-  open: Marks,
-  finite: boolean,
-): Refusal | undefined => {
-  seen.add(value)
+const refusedParts = (at: string, value: object, within: Within): Refusal | undefined => {
+  within.seen.add(value)
   if (claimsList(value)) return listNotMadeHere(at)
   const option = effectOption(value)
   if (option !== undefined) {
@@ -146,41 +163,51 @@ const refusedParts = (
       case 'none':
         return undefined
       case 'some':
-        return equalityRefusal(at, option.held, seen, open, finite)
+        return refusedWithin(at, option.held, within)
       case 'accessor':
         return accessorRefusal(at)
     }
   }
-  const items = isSetObject(value) ? setItems(value) : tableRows(value)
+  const isSet = isSetObject(value)
+  if (isSet && within.sets === undefined) return new Refusal('unsupported', at, UNDECLARED_SET)
+  const items = isSet ? setItems(value) : tableRows(value)
   if (items !== undefined) {
+    // A part screened outside a set is screened again inside one, by the narrower rule.
+    const parts =
+      isSet && !within.member
+        ? {
+            seen: marks(),
+            open: within.open,
+            finite: within.finite,
+            member: true,
+            sets: within.sets,
+          }
+        : within
     for (let index = 0; index < items.length; index++) {
-      const refused = equalityRefusal(at, items[index], seen, open, finite)
+      const refused = refusedWithin(at, items[index], parts)
       if (refused !== undefined) return refused
     }
     return undefined
   }
   if (isArray(value)) {
     for (let index = 0; index < value.length; index++) {
-      const refused = equalityRefusal(at, value[index], seen, open, finite)
+      const refused = refusedWithin(at, value[index], within)
       if (refused !== undefined) return refused
     }
     return undefined
   }
-  if (!isPlain(value))
+  if (!isPlain(value)) {
+    if (within.member && within.sets?.isOrdered(value) === false)
+      return new Refusal('unsupported', at, within.sets.unordered)
     return dateTime(value) !== undefined ||
       regExpText(value) !== undefined ||
       equalMethod(value) !== undefined
       ? undefined
       : new Refusal('unsupported', at, OUTSIDE_EQUALITY)
+  }
   const keys = ownNames(value)
   for (let each = 0; each < keys.length; each++) {
-    const refused = equalityRefusal(
-      at,
-      (value as Record<string, unknown>)[keys[each]!],
-      seen,
-      open,
-      finite,
-    )
+    const refused = refusedWithin(at, (value as Record<string, unknown>)[keys[each]!], within)
     if (refused !== undefined) return refused
   }
   return undefined
@@ -190,9 +217,13 @@ const refusedParts = (
 const OUTSIDE_EQUALITY =
   'a value of no kind equality compares (a Map, a typed array, a class instance)'
 
-export const screenEquality = (at: string, values: ReadonlyArray<unknown>): void => {
+export const screenEquality = (
+  at: string,
+  values: ReadonlyArray<unknown>,
+  sets?: SetsRead,
+): void => {
   for (let index = 0; index < values.length; index++) {
-    const refused = equalityRefusal(at, values[index])
+    const refused = equalityRefusal(at, values[index], sets)
     if (refused !== undefined) throw refused
   }
 }

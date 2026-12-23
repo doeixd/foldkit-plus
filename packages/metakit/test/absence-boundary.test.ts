@@ -218,9 +218,6 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   'loweredOption.ts': {
     isEffectOption: heldValue(1, 'reads what an Option holds, on a page that has no Effect'),
   },
-  'nodeOrder.ts': {
-    isEffectOption: heldValue(5, 'orders and compares held Option values canonically'),
-  },
   'nodeText.ts': {
     isEffectOption: heldValue(
       3,

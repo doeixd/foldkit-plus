@@ -45,12 +45,9 @@ export default [
   mutation(
     'H9: compareValues returns 0 for plain objects (leaking JS Set insertion order)',
     'nodeOrder.ts',
-    `  if (isPlainObject(a) && isPlainObject(b)) {
-    const comparison = { left: a, right: b, parent }
-    const ka = Object.keys(a).sort(byCodePoint)`,
-    `  if (false && isPlainObject(a) && isPlainObject(b)) {
-    const comparison = { left: a, right: b, parent }
-    const ka = Object.keys(a).sort(byCodePoint)`,
+    `  if (x.place === 5 && y.place === 5) {`,
+    `  if (x.place === 5 && y.place === 5) {
+    if (parent === undefined) return 0`,
   ),
   mutation(
     'H9: hold plan ignores Array(StructWithSet)',

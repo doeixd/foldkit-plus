@@ -53,37 +53,40 @@ export const expandAst = (asts: Places, seen: Set<SchemaAST.AST> = new Set()): P
 export const isOptionAst = (asts: Places): boolean =>
   expandAst(asts).some(member => Option.isSome(optionInner(member)))
 
-/** Whether `asts` holds a declared set (`Sets.of`) anywhere inside (structs, lists, keyed lists, options, unions, suspends). */
-export const astHoldsSet = (asts: Places, seen: Set<SchemaAST.AST> = new Set()): boolean => {
+/**
+ * Whether `asts` declares a set (`Sets.of`) anywhere inside (structs, lists, keyed lists, options,
+ * unions, suspends); what an open Schema admits is `mayContainSet`'s to say.
+ */
+export const declaresSet = (asts: Places, seen: Set<SchemaAST.AST> = new Set()): boolean => {
   for (const ast of asts) {
     if (seen.has(ast)) continue
     seen.add(ast)
     if (Option.isSome(setListOf(ast))) return true
     if (SchemaAST.isSuspend(ast)) {
-      if (astHoldsSet([ast.thunk()], seen)) return true
+      if (declaresSet([ast.thunk()], seen)) return true
       continue
     }
     const opt = optionInner(ast)
     if (Option.isSome(opt)) {
-      if (astHoldsSet([opt.value], seen)) return true
+      if (declaresSet([opt.value], seen)) return true
       continue
     }
     const keyed = keyedListOf(ast)
     if (Option.isSome(keyed)) {
-      if (astHoldsSet([keyed.value.list], seen)) return true
+      if (declaresSet([keyed.value.list], seen)) return true
       continue
     }
     if (SchemaAST.isUnion(ast)) {
-      if (astHoldsSet(ast.types, seen)) return true
+      if (declaresSet(ast.types, seen)) return true
       continue
     }
     if (SchemaAST.isObjects(ast)) {
       if (
-        astHoldsSet(
+        declaresSet(
           ast.propertySignatures.map(property => property.type),
           seen,
         ) ||
-        astHoldsSet(
+        declaresSet(
           ast.indexSignatures.map(signature => signature.type),
           seen,
         )
@@ -93,12 +96,74 @@ export const astHoldsSet = (asts: Places, seen: Set<SchemaAST.AST> = new Set()):
       continue
     }
     if (SchemaAST.isArrays(ast)) {
-      if (astHoldsSet([...ast.elements, ...ast.rest], seen)) return true
+      if (declaresSet([...ast.elements, ...ast.rest], seen)) return true
       continue
     }
   }
   return false
 }
+
+/**
+ * Whether every value of a kind of Schema is one scalar, and so neither a set
+ * nor a holder of one. It says nothing of absence: whether a place may hold no
+ * value is `absenceOf`'s to say (`absence.ts`). A kind Effect adds is a type
+ * error here until it has an answer.
+ */
+const isScalar: Readonly<Record<SchemaAST.AST['_tag'], boolean>> = {
+  Any: false,
+  Arrays: false,
+  BigInt: true,
+  Boolean: true,
+  Declaration: false,
+  Enum: true,
+  Literal: true,
+  Never: true,
+  Null: true,
+  Number: true,
+  ObjectKeyword: false,
+  Objects: false,
+  String: true,
+  Suspend: false,
+  Symbol: true,
+  TemplateLiteral: true,
+  Undefined: true,
+  Union: false,
+  UniqueSymbol: true,
+  Unknown: false,
+  Void: false,
+}
+
+/**
+ * Whether a value `asts` admit may be a `Set`, or with `inside` hold one at
+ * any depth: yes wherever a Schema does not rule it out, an unknown place
+ * included. No struct is a `Set`, since a step refuses one where a struct is
+ * declared, though Effect's check of `{}` passes it. Every struct may hold one:
+ * a check passes a key the struct does not declare, and the value keeps it. So
+ * does `Void`, whose check passes any value.
+ */
+const setAdmitted = (asts: Places, inside: boolean, seen: Set<SchemaAST.AST>): boolean =>
+  asts.length === 0 ||
+  asts.some(ast => {
+    if (seen.has(ast)) return false
+    seen.add(ast)
+    if (isScalar[ast._tag]) return false
+    if (SchemaAST.isSuspend(ast)) return setAdmitted([ast.thunk()], inside, seen)
+    const held = optionInner(ast)
+    if (Option.isSome(held)) return setAdmitted([held.value], inside, seen)
+    const keyed = keyedListOf(ast)
+    if (Option.isSome(keyed)) return inside && setAdmitted([keyed.value.list], true, seen)
+    if (SchemaAST.isUnion(ast)) return ast.types.some(each => setAdmitted([each], inside, seen))
+    if (SchemaAST.isObjects(ast)) return inside
+    if (SchemaAST.isArrays(ast))
+      return inside && [...ast.elements, ...ast.rest].some(each => setAdmitted([each], true, seen))
+    return true
+  })
+
+/** Whether a value at `asts` may itself be a `Set`, what a read asks. */
+export const mayBeSet = (asts: Places): boolean => setAdmitted(asts, false, new Set())
+
+/** Whether a value at `asts` may hold a `Set` at any depth, itself included: what an equality asks. */
+export const mayContainSet = (asts: Places): boolean => setAdmitted(asts, true, new Set())
 
 const tagAdmitsOption = (ast: SchemaAST.AST): boolean =>
   expandAst([ast]).some(

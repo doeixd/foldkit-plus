@@ -17,6 +17,9 @@ export const loweredLeaves = [
   'keyedIndex',
   'keyedTable',
   'keyedTree',
+  // The one order of a set's members, which evaluation reads too, and the order of text it is made of.
+  'nodeOrder',
+  'textOrder',
   // The plain forms of an `Option`, as the equality kernel reads them (#903).
   'plainOption',
   // The built-ins captured at load (rows 241 and 243).

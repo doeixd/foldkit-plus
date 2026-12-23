@@ -88,8 +88,8 @@ export default [
     edits: [
       {
         file: '../src/compileLower.ts',
-        find: "if (at.holdsSet) refuse(atScope, 'a write to a declared set', write.value.node)",
-        replace: "if (at.holdsSet) refuse(atScope, 'a write to a declared set')",
+        find: "if (at.setDeclared) refuse(atScope, 'a write to a declared set', write.value.node)",
+        replace: "if (at.setDeclared) refuse(atScope, 'a write to a declared set')",
       },
       {
         file: '../src/compileLower.ts',

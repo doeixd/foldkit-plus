@@ -122,6 +122,7 @@ export const roles = {
   'compileNode.ts': 'reader',
   'compileRows.ts': 'reader',
   'compileScope.ts': 'reader',
+  'compileSets.ts': 'reader',
   'compileStep.ts': 'reader',
   'compileStored.ts': 'reader',
   'compileStoredLower.ts': 'reader',
@@ -346,6 +347,7 @@ export const roles = {
   'loweredPlaces.ts': 'reader',
   'loweredStoredPlace.ts': 'reader',
   'loweredScreen.ts': 'reader',
+  'loweredSets.ts': 'reader',
   'loweredRows.ts': 'reader',
   // A check's rules and a list's places, shared by the step's `admits` and the lowered whole check.
   'loweredRules.ts': 'value',
@@ -409,6 +411,7 @@ export const roles = {
   'nodeListAst.ts': 'value',
   'nodeOps.ts': 'value',
   'nodeOrder.ts': 'shared',
+  'textOrder.ts': 'shared',
   'nodePaths.ts': 'value',
   'nodeReads.ts': 'value',
   'nodeText.ts': 'shared',

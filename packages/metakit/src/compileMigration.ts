@@ -123,6 +123,7 @@ const lowerMigrationModule = <From, To, Supplied>(
       temps,
       elements: new Map(),
       elementAsts: new Map(),
+      checked: false,
       root: (segments, path) =>
         segments[0] === 'from'
           ? [J.name('from'), segments.slice(1)]

@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest'
 import { same as kernelSame, refusedForEquality } from '../src/nodeText.js'
 import { same as mirrorSame } from '../src/loweredBase.js'
 import { equalityRefusal } from '../src/loweredScreen.js'
+import { sets } from '../src/loweredSets.js'
 import { seeded } from './support/holdLawCases.js'
 
 class Point {
@@ -50,8 +51,8 @@ const kernel = (a: unknown, b: unknown): Outcome => {
 }
 
 const mirror = (a: unknown, b: unknown): Outcome => {
-  const refused = equalityRefusal('eq.is', a) ?? equalityRefusal('eq.is', b)
-  return refused !== undefined ? { refused: refused.reason } : { same: mirrorSame(a, b) }
+  const refused = equalityRefusal('eq.is', a, sets) ?? equalityRefusal('eq.is', b, sets)
+  return refused !== undefined ? { refused: refused.reason } : { same: mirrorSame(a, b, sets) }
 }
 
 describe('the equality kernel and its Effect-free mirror', () => {

@@ -83,14 +83,14 @@ export default [
 
   // H2: Compile refuses whole-struct writes carrying both Keyed and Sets.of
   mutation(
-    'H2: compileLower drops astHoldsSet refusal check',
+    'H2: compileLower drops declaresSet refusal check',
     'compileLower.ts',
-    `    if (at.holdsSet) refuse(atScope, 'a write to a declared set', write.value.node)`,
+    `    if (at.setDeclared) refuse(atScope, 'a write to a declared set', write.value.node)`,
     `    void at`,
     SET_REFUSED_BY_PLAN,
   ),
   mutation(
-    'H2: astHoldsSet fails to detect setListOf declarations',
+    'H2: declaresSet fails to detect setListOf declarations',
     'passes/heldAsts.ts',
     `    if (Option.isSome(setListOf(ast))) return true`,
     `    if (Option.isSome(setListOf(ast))) return false`,

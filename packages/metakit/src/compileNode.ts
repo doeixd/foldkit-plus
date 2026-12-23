@@ -12,6 +12,7 @@ import { Absent } from './absent.js'
 import { plainLiteral } from './compileHeld.js'
 import * as J from './compileJs.js'
 import { keyedSourceOf, lowerRows, sourceAsts } from './compileRows.js'
+import { literalHasSet, readValue, setsFor } from './compileSets.js'
 import {
   hoist,
   refuse,
@@ -30,7 +31,7 @@ import { effectOption } from './loweredOption.js'
 import * as Node from './node.js'
 import { planAt, printableHoldPlan, writtenPlanAt } from './passes/held.js'
 import {
-  astHoldsSet,
+  declaresSet,
   fieldAstsOf,
   isOptionAst,
   keyedByOptionField,
@@ -43,15 +44,23 @@ import { isPlainOptionPlan, type HoldPlan } from './writeHolds.js'
 
 /** The runtime function of each core operator a lowering writes as one call, by id. */
 const calls: Partial<
-  Record<Node.CoreOpId, { readonly fn: keyof typeof Lowered; readonly arity?: number }>
+  Record<
+    Node.CoreOpId,
+    {
+      readonly fn: keyof typeof Lowered
+      readonly arity?: number
+      /** Whether it compares its operands whole, and so is handed `sets` where one may hold a set. */
+      readonly equality?: true
+    }
+  >
 > = {
   'bool.and': { fn: 'and' },
   'bool.or': { fn: 'or' },
   'bool.not': { fn: 'not', arity: 1 },
-  'eq.is': { fn: 'is', arity: 2 },
-  'eq.equals': { fn: 'equals', arity: 2 },
-  'eq.in': { fn: 'isIn', arity: 2 },
-  'eq.among': { fn: 'among', arity: 2 },
+  'eq.is': { fn: 'is', arity: 2, equality: true },
+  'eq.equals': { fn: 'equals', arity: 2, equality: true },
+  'eq.in': { fn: 'isIn', arity: 2, equality: true },
+  'eq.among': { fn: 'among', arity: 2, equality: true },
   'null.isNull': { fn: 'isNull', arity: 1 },
   'ord.lt': { fn: 'lt', arity: 2 },
   'ord.lte': { fn: 'lte', arity: 2 },
@@ -313,27 +322,6 @@ const nodeHasOptionKey = (scope: Scope, node: Node.Node, field: string): boolean
     Opaque: () => false,
   })
 
-const valueHasSet = (value: unknown): boolean =>
-  readLiteral<boolean>(value, {
-    scalar: () => false,
-    list: (_, items) => [...items.values()].includes(true),
-    record: fields => fields.some(([, held]) => held),
-    option: { read: effectOption, make: held => Option.contains(held, true) },
-    refuse: fault => fault === 'set',
-  })
-
-const nodeHasSet = (node: Node.Node): boolean =>
-  Node.$match(node, {
-    Lit: ({ value }) => valueHasSet(value),
-    Path: () => false,
-    Opaque: () => false,
-    If: ({ then, otherwise }) => nodeHasSet(then) || nodeHasSet(otherwise),
-    Match: ({ cases, otherwise }) =>
-      cases.some(([, arm]) => nodeHasSet(arm)) || Option.exists(otherwise, nodeHasSet),
-    Call: ({ args }) => args.some(nodeHasSet),
-    Rows: rows => nodeHasSet(Node.rowsSource(rows.over)) || Node.rowsBody(rows).some(nodeHasSet),
-  })
-
 type RecFieldHold =
   | {
       readonly kind: 'plan'
@@ -367,7 +355,7 @@ const applyRecordField = (
         arg,
       )
     }
-    if (astHoldsSet(listElementAsts(argAsts)) || nodeHasSet(arg)) {
+    if (declaresSet(listElementAsts(argAsts)) || literalHasSet(arg)) {
       return refuse(scope, 'rec.make with a keyed list holding a declared set', arg)
     }
     if (holdMeta.kind === 'plan') {
@@ -492,7 +480,7 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
         `arr.append of a keyed list keyed by an Option field "${declared.value}"`,
         call,
       )
-    if (astHoldsSet(listElementAsts(listAsts)) || args.some(nodeHasSet))
+    if (declaresSet(listElementAsts(listAsts)) || args.some(literalHasSet))
       return refuse(scope, 'arr.append of a row holding a declared set', call)
     const keyed = keyedSource.kind !== 'none'
     if (
@@ -611,7 +599,7 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
     }
     if (op.id === 'arr.with' && args.length === 3) {
       const listAsts = sourceAsts(scope, list)
-      if (nodeHasSet(third)) {
+      if (literalHasSet(third)) {
         return refuse(scope, 'arr.with of a row holding a declared set', call)
       }
       const rowHold = writtenRowHoldPlanOf(scope, listAsts, call)
@@ -663,10 +651,10 @@ const lowerCall = (scope: Scope, call: Node.Call): J.Js => {
     return refuse(scope, `${op.id} of a keyed list`, call)
   if (known.arity !== undefined && args.length !== known.arity)
     return refuse(scope, `${op.id} of ${args.length} operands`, call)
-  return J.invoke(
-    use(unit, known.fn),
-    args.map(arg => lower(scope, arg)),
-  )
+  return J.invoke(use(unit, known.fn), [
+    ...args.map(arg => lower(scope, arg)),
+    ...(known.equality ? setsFor(scope, args) : []),
+  ])
 }
 
 /** `path`'s read; `rows` where it is the list a fold takes its rows from, read by its positions (`reads.list`). */
@@ -724,7 +712,7 @@ const lowerPath = (scope: Scope, path: Node.PathNode, rows = false): J.Js => {
     scope.reads === undefined
       ? walked
       : J.invoke(J.member(scope.reads, rows ? 'list' : 'end'), [walked])
-  return J.invoke(use(scope.unit, 'read'), [last])
+  return readValue(scope, path, last)
 }
 
 /** `node` as an expression of the function `scope` writes. */

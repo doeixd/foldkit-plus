@@ -61,6 +61,8 @@ export interface Scope {
    * made (a step's state and input).
    */
   readonly reads?: J.Js
+  /** Whether every value read was checked against its whole Schema before any read. */
+  readonly checked: boolean
 }
 
 /** Refusals of the Held fact's questions, as `scope`'s refusal, naming `node` where one term is asked about. */

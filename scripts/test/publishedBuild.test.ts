@@ -270,8 +270,9 @@ const ON_A_PAGE: ReadonlyArray<RegExp> = [
   // the read-once ceilings (f2140830d).
   /^(readOnce|copyWalk|stateCopyMarks|stateCopyStop|loweredOption|effectValue|effectOptions|platform)$/,
   // `heldRead` is how the evaluator reads a path's declared forms (1e0399f07); `nodeOrder` is the
-  // canonical order of values `nodeText` used to hold (c1dadd868). Both are evaluator code.
-  /^(heldRead|nodeOrder)$/,
+  // canonical order of values `nodeText` used to hold (c1dadd868), and `textOrder` the order of text
+  // cut out of it as a leaf. All are evaluator code.
+  /^(heldRead|nodeOrder|textOrder)$/,
   // `portable` (whether text holds a NUL or a lone surrogate) was `nodeText` and `nodeOps` code
   // until 94e2a29a8 (#899) made it the one leaf every reader asks; `plainOption` (the one
   // recogniser of a plain Option) was `loweredOption` and `heldRead` code until 4c8a7684e (#903);

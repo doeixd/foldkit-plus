@@ -20,7 +20,6 @@ import {
   apply,
   asJson,
   asText,
-  codePointAt,
   dateTime,
   hasOwn,
   isArray,
@@ -28,7 +27,6 @@ import {
   marks,
   type Marks,
   matches,
-  min,
   objectProto,
   ownNames,
   protoOf,
@@ -37,7 +35,6 @@ import {
   same as objectIs,
   setItems,
   setProto,
-  sort,
 } from './platform.js'
 import type { CheckingStage } from './writeStepOrder.js'
 
@@ -167,123 +164,22 @@ export const isSetObject = (value: object): boolean => protoOf(value) === setPro
 export const tableRows = (value: unknown): ReadonlyArray<unknown> | undefined =>
   isTable(value) ? readerOf(value)?.rows(value) : undefined
 
-const cmpLen = (a: number, b: number): number => (a < b ? -1 : a > b ? 1 : 0)
-
-const byCodePoint = (a: string, b: string): number => {
-  if (a === b) return 0
-  for (let i = 0, j = 0; ;) {
-    const x = codePointAt(a, i)
-    const y = codePointAt(b, j)
-    if (x !== y) return x === undefined ? -1 : y === undefined ? 1 : x < y ? -1 : 1
-    if (x === undefined) return 0
-    i += x > 0xffff ? 2 : 1
-    j += y! > 0xffff ? 2 : 1
-  }
+/** How a set is read (`loweredSets.ts`), which a printed step hands its readers where a value may hold one. */
+export interface SetsRead {
+  /** The set's canonical list. */
+  readonly list: (set: object) => ReadonlyArray<unknown>
+  /** Whether `value`, looked at no deeper, may be a member. */
+  readonly isOrdered: (value: unknown) => boolean
+  /** What is said of a set that holds a member with no order. */
+  readonly unordered: string
 }
 
-const canonicalRank = (value: unknown): number => {
-  if (value === null) return 0
-  const t = typeof value
-  if (t === 'boolean') return 1
-  if (t === 'number') return 2
-  if (t === 'string') return 3
-  if (isArray(value)) return 4
-  if (t === 'object' && isPlain(value as object)) return 5
-  if (dateTime(value) !== undefined) return 6
-  return 7
-}
+/** What a reader handed no `sets` says of a set: the step was printed for a Schema that admits none. */
+export const UNDECLARED_SET = 'a set where its Schema admits none'
 
-const compareCanonical = (a: unknown, b: unknown): number => {
-  if (a === b) return 0
-  const diff = canonicalRank(a) - canonicalRank(b)
-  if (diff !== 0) return diff
-  if (a === null) return 0
-  if (typeof a === 'boolean') return a ? 1 : -1
-  if (typeof a === 'number') {
-    if (objectIs(a, NaN)) return objectIs(b, NaN) ? 0 : 1
-    if (objectIs(b, NaN)) return -1
-    return a < (b as number) ? -1 : 1
-  }
-  if (typeof a === 'string') return byCodePoint(a, b as string)
-  const ta = dateTime(a)
-  if (ta !== undefined) return compareCanonical(ta, dateTime(b)!)
-  if (isArray(a) && isArray(b)) {
-    const len = min(a.length, b.length)
-    for (let i = 0; i < len; i++) {
-      const cmp = compareCanonical(a[i], b[i])
-      if (cmp !== 0) return cmp
-    }
-    return cmpLen(a.length, b.length)
-  }
-  if (typeof a === 'object' && typeof b === 'object' && isPlain(a!) && isPlain(b!)) {
-    const ka = sort(ownNames(a!), byCodePoint)
-    const kb = sort(ownNames(b!), byCodePoint)
-    const len = min(ka.length, kb.length)
-    for (let i = 0; i < len; i++) {
-      const kCmp = byCodePoint(ka[i]!, kb[i]!)
-      if (kCmp !== 0) return kCmp
-      const vCmp = compareCanonical(
-        (a as Record<string, unknown>)[ka[i]!],
-        (b as Record<string, unknown>)[kb[i]!],
-      )
-      if (vCmp !== 0) return vCmp
-    }
-    return cmpLen(ka.length, kb.length)
-  }
-  return 0
-}
-
-const normalizeCanonical = (value: unknown, seen: Marks): unknown => {
-  if (typeof value === 'string') return wellFormed(value)
-  if (value === 0) return 0
-  if (value === null || typeof value !== 'object' || seen.has(value)) return value
-  if (isSetObject(value)) return canonicalSet(value, seen)
-  const rows = tableRows(value)
-  if (rows !== undefined) {
-    seen.add(value)
-    const out = map(rows, row => normalizeCanonical(row, seen))
-    seen.delete(value)
-    return out
-  }
-  if (isArray(value)) {
-    seen.add(value)
-    const out = map(value, item => normalizeCanonical(item, seen))
-    seen.delete(value)
-    return out
-  }
-  if (!isPlain(value)) return value
-  seen.add(value)
-  const out: Record<string, unknown> = {}
-  const keys = ownNames(value)
-  for (let i = 0; i < keys.length; i++) {
-    const k = keys[i]!
-    put(out, k, normalizeCanonical((value as Record<string, unknown>)[k], seen))
-  }
-  seen.delete(value)
-  return out
-}
-
-const canonicalSet = (set: object, seen: Marks = marks()): ReadonlyArray<unknown> => {
-  seen.add(set)
-  const raw = setItems(set)
-  const items: Array<unknown> = []
-  for (let i = 0; i < raw.length; i++) append(items, normalizeCanonical(raw[i], seen))
-  seen.delete(set)
-  if (items.length <= 1) return items
-  sort(items, compareCanonical)
-  const out: Array<unknown> = [items[0]!]
-  for (let i = 1; i < items.length; i++) {
-    const item = items[i]!
-    let duplicate = false
-    for (let j = out.length - 1; j >= 0 && compareCanonical(item, out[j]) === 0; j--) {
-      if (same(item, out[j])) {
-        duplicate = true
-        break
-      }
-    }
-    if (!duplicate) append(out, item)
-  }
-  return out
+const listOfSet = (set: object, sets: SetsRead | undefined): ReadonlyArray<unknown> => {
+  if (sets === undefined) throw new Refusal('unsupported', 'path', UNDECLARED_SET)
+  return sets.list(set)
 }
 
 /**
@@ -295,9 +191,9 @@ const canonicalSet = (set: object, seen: Marks = marks()): ReadonlyArray<unknown
  * time, a pattern by its text and an Effect data type by its own `Equal`;
  * any other object only to itself.
  */
-export const same = (left: unknown, right: unknown): boolean => {
-  const a = isSet(left) ? canonicalSet(left) : (tableRows(left) ?? left)
-  const b = isSet(right) ? canonicalSet(right) : (tableRows(right) ?? right)
+export const same = (left: unknown, right: unknown, sets?: SetsRead): boolean => {
+  const a = isSet(left) ? listOfSet(left, sets) : (tableRows(left) ?? left)
+  const b = isSet(right) ? listOfSet(right, sets) : (tableRows(right) ?? right)
   if (typeof a === 'string' && typeof b === 'string')
     return a === b || wellFormed(a) === wellFormed(b)
   if (objectIs(a, b) || (a === 0 && b === 0)) return true
@@ -306,12 +202,12 @@ export const same = (left: unknown, right: unknown): boolean => {
   const optionB = optionOf(b)
   if (optionA !== undefined || optionB !== undefined) {
     if (optionA?.read === 'some' && optionB?.read === 'some')
-      return same(optionA.held, optionB.held)
+      return same(optionA.held, optionB.held, sets)
     return optionA?.read === 'none' && optionB?.read === 'none'
   }
   if (isArray(a)) {
     if (!isArray(b) || a.length !== b.length) return false
-    for (let index = 0; index < a.length; index++) if (!same(a[index], b[index])) return false
+    for (let index = 0; index < a.length; index++) if (!same(a[index], b[index], sets)) return false
     return true
   }
   if (isArray(b)) return false
@@ -334,7 +230,7 @@ export const same = (left: unknown, right: unknown): boolean => {
     const key = keys[at]!
     if (
       !hasOwn(b, key) ||
-      !same((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key])
+      !same((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key], sets)
     )
       return false
   }
@@ -369,12 +265,12 @@ export const isOption = (value: unknown): boolean => optionOf(value) !== undefin
 export const toOption = (value: unknown): PlainOption =>
   value === null || value === undefined ? { _tag: 'None' } : { _tag: 'Some', value }
 
-/** A read's value as evaluation gives it: absent is null, -0 is 0, text is well formed, and a Set is its canonical sorted array. */
-export const read = (value: unknown): unknown => {
+/** A read's value as evaluation gives it: absent is null, -0 is 0, text is well formed, and a Set is its canonical sorted array, which a page handed no `sets` refuses. */
+export const read = (value: unknown, sets?: SetsRead): unknown => {
   if (value === undefined) return null
   if (value === 0) return 0
   if (typeof value === 'string') return wellFormed(value)
-  return isSet(value) ? canonicalSet(value) : value
+  return isSet(value) ? listOfSet(value, sets) : value
 }
 
 // Choosing --------------------------------------------------------------

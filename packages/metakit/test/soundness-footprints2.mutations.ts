@@ -61,13 +61,13 @@ export default [
   edit(
     'H3: screenMoveKey checks only NaN and allows Infinity in structured key',
     '../src/loweredScreen.ts',
-    "    if (finite && !isFiniteNumber(value))\n      return new Refusal('non-finite', at, `${value} in a set or list`)",
-    "    if (finite && objectIs(value, NaN))\n      return new Refusal('non-finite', at, `${value} in a set or list`)",
+    "    if (within.finite && !isFiniteNumber(value))\n      return new Refusal('non-finite', at, `${value} in a set or list`)",
+    "    if (within.finite && objectIs(value, NaN))\n      return new Refusal('non-finite', at, `${value} in a set or list`)",
   ),
   edit(
     'H3: screenMoveKey skips plain object fields on structured-object keys',
     '../src/loweredScreen.ts',
-    '  const keys = ownNames(value)\n  for (let each = 0; each < keys.length; each++) {\n    const refused = equalityRefusal(\n      at,\n      (value as Record<string, unknown>)[keys[each]!],\n      seen,\n      open,\n      finite,\n    )\n    if (refused !== undefined) return refused\n  }',
+    '  const keys = ownNames(value)\n  for (let each = 0; each < keys.length; each++) {\n    const refused = refusedWithin(at, (value as Record<string, unknown>)[keys[each]!], within)\n    if (refused !== undefined) return refused\n  }',
     '  void ownNames',
   ),
   edit(

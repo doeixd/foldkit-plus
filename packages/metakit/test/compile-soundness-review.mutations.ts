@@ -29,10 +29,10 @@ export default [
     edits: [
       {
         file: loweredOps,
-        find: `  screenEquality('eq.in', [needle])
+        find: `  screenEquality('eq.in', [needle], sets)
   if (!isArray(haystack)) throw ill('eq.in', 'an array of candidates', haystack)`,
         replace: `  if (!isArray(haystack)) throw ill('eq.in', 'an array of candidates', haystack)
-  screenEquality('eq.in', [needle])`,
+  screenEquality('eq.in', [needle], sets)`,
       },
     ],
     tests,
@@ -44,10 +44,10 @@ export default [
         file: loweredOps,
         find: `  for (let i = 0; i < haystack.length; i++) {
     const item = haystack[i]
-    if (same(needle, item === undefined ? null : item)) return true
+    if (same(needle, item === undefined ? null : item, sets)) return true
   }
   return false`,
-        replace: `  return haystack.some(item => same(needle, item === undefined ? null : item))`,
+        replace: `  return haystack.some(item => same(needle, item === undefined ? null : item, sets))`,
       },
     ],
     tests,
@@ -68,7 +68,7 @@ export default [
     edits: [
       {
         file: loweredBase,
-        find: `  return isSet(value) ? canonicalSet(value) : value`,
+        find: `  return isSet(value) ? listOfSet(value, sets) : value`,
         replace: `  return value`,
       },
     ],
@@ -79,18 +79,10 @@ export default [
     edits: [
       {
         file: '../src/loweredScreen.ts',
-        find: `  const items = isSetObject(value) ? setItems(value) : tableRows(value)
-  if (items !== undefined) {
-    for (let index = 0; index < items.length; index++) {
-      const refused = equalityRefusal(at, items[index], seen, open, finite)
-      if (refused !== undefined) return refused
-    }
-    return undefined
-  }`,
-        replace: `  const items = undefined
-  if (items !== undefined) {
-    return undefined
-  }`,
+        find: `  const items = isSet ? setItems(value) : tableRows(value)
+`,
+        replace: `  const items: ReadonlyArray<unknown> | undefined = undefined
+`,
       },
     ],
     tests,

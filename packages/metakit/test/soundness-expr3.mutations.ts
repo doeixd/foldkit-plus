@@ -17,27 +17,23 @@ const mutation = (name: string, file: string, find: string, replace: string) => 
 export default [
   // H1: Option total canonical order & recursive equality in nodeOrder.ts
   mutation(
-    'H1: canonicalRank omits isEffectOption branch',
+    'H1: an Option that holds a value has no order',
     'nodeOrder.ts',
-    `  if (isEffectOption(value)) return 7
-  return 8`,
-    `  return 8`,
+    `  if (option?.read === 'some') return { place: 7, held: [option.held] }`,
+    `  if (option?.read === 'some') return UNORDERED`,
   ),
   mutation(
-    'H1: compareValues skips Option payload comparison',
+    'H1: two Options are ordered without what they hold',
     'nodeOrder.ts',
-    `  if (isEffectOption(a) && isEffectOption(b)) {
-    if (Option.isNone(a)) return Option.isNone(b) ? 0 : -1
-    if (Option.isNone(b)) return 1
-    return compareValues(a.value, b.value, { left: a, right: b, parent })
-  }`,
-    `  if (isEffectOption(a) && isEffectOption(b)) return 0`,
+    `  if (isArray(x.held) && isArray(y.held)) {`,
+    `  if (isArray(x.held) && isArray(y.held)) {
+    if (x.place === 7) return by(x.held.length, y.held.length)`,
   ),
   mutation(
-    'H1: sameCanonical collapses distinct rank-8 leaves inside plain objects',
+    'H1: two values with no order are taken for one',
     'nodeOrder.ts',
-    `  if (rank === 8) return Object.is(a, b)`,
-    `  if (rank === 8) return true`,
+    `  return NaN`,
+    `  return 0`,
   ),
 
   // H2: Rec.* preserves Schema.optional(Schema.Option(T)) via absenceOf(type).isOption

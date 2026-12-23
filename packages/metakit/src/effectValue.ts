@@ -1,6 +1,6 @@
 /**
  * Whether a value is one of Effect's own: an `Option`, a `Redacted`, a
- * `BigDecimal`, a `Duration`, a `DateTime`, a `HashSet` or a `Cause`. Effect's own
+ * `BigDecimal`, a `Duration`, a `DateTime`, a time zone, a `HashSet` or a `Cause`. Effect's own
  * predicates (`Option.isOption`) ask only whether a value has a text key such
  * as `~effect/Option`, and plain JSON can spell that key. A record its sender
  * wrote would then be opened as an `Option`, printed as redacted or read as a
@@ -55,6 +55,7 @@ export const isEffectRedacted = /* @__PURE__ */ made<Redacted.Redacted<unknown>>
 export const isEffectDecimal = /* @__PURE__ */ made<BigDecimal.BigDecimal>('~effect/BigDecimal')
 export const isEffectDuration = /* @__PURE__ */ made<Duration.Duration>('~effect/Duration')
 export const isEffectDateTime = /* @__PURE__ */ made<DateTime.DateTime>('~effect/DateTime')
+export const isEffectTimeZone = /* @__PURE__ */ made<DateTime.TimeZone>('~effect/DateTime/TimeZone')
 
 const iterator: symbol = Symbol.iterator // at load
 

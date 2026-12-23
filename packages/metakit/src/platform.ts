@@ -29,6 +29,7 @@ export const trunc = Math.trunc
 export const imul = Math.imul
 export const isFrozen = Object.isFrozen
 export const asText = String
+export const toBigInt = BigInt
 export const asJson = JSON.stringify
 export const ownNames = Object.keys
 

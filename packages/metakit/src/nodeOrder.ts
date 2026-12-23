@@ -1,153 +1,219 @@
-/** The one canonical order over expression values, which every set and sorted reader uses, and the sameness it implies. */
-import { Option } from 'effect'
-import { isEffectOption } from './effectValue.js'
-import { isPlainObject } from './plain.js'
+/**
+ * The one canonical order over expression values, which every set and sorted
+ * reader uses, and which values it orders. A leaf with no Effect import:
+ * evaluation and a page's compiled step (`loweredSets.ts`) both read it.
+ *
+ * It says 0 of two values exactly where equality (`nodeText.same`, and its
+ * mirror) calls them one, so a set's canonical list is a function of its
+ * members alone. `test/set-order.test.ts` holds the two together.
+ */
+import {
+  found,
+  isEffectDateTime,
+  isEffectDecimal,
+  isEffectDuration,
+  isEffectTimeZone,
+} from './effectValue.js'
+import { optionOf } from './loweredOption.js'
+import { isTable, readerOf } from './loweredTable.js'
+import {
+  append,
+  asText,
+  codeAt,
+  dateTime,
+  hasOwn,
+  isArray,
+  listOf,
+  max,
+  min,
+  objectProto,
+  ownNames,
+  protoOf,
+  sort,
+  toBigInt,
+} from './platform.js'
+import { byCodePoint } from './textOrder.js'
 
-/** -1, 0 or 1 as `a` is before, at or after `b` by Unicode code point (not UTF-16 code unit). */
-export const byCodePoint = (a: string, b: string): number => {
-  if (a === b) return 0
-  for (let i = 0, j = 0; ;) {
-    const x = a.codePointAt(i)
-    const y = b.codePointAt(j)
-    if (x !== y) return x === undefined ? -1 : y === undefined ? 1 : x < y ? -1 : 1
-    if (x === undefined) return 0
-    i += x > 0xffff ? 2 : 1
-    j += y! > 0xffff ? 2 : 1
-  }
-}
+type Scalar = number | bigint
 
-const canonicalRank = (value: unknown): number => {
-  if (value === null) return 0
-  const kind = typeof value
-  if (kind === 'boolean') return 1
-  if (kind === 'number') return 2
-  if (kind === 'string') return 3
-  if (Array.isArray(value)) return 4
-  if (isPlainObject(value)) return 5
-  if (value instanceof Date) return 6
-  if (isEffectOption(value)) return 7
-  return 8
-}
+const isScalar = (value: unknown): value is Scalar =>
+  typeof value === 'number' || typeof value === 'bigint'
+
+/** Two numbers by value, a `NaN` after every other. */
+const by = (a: Scalar, b: Scalar): number =>
+  a < b ? -1 : a > b ? 1 : a !== a ? (b !== b ? 0 : 1) : b !== b ? -1 : 0
 
 /**
- * Total canonical ordering over expression values: `null`, booleans
- * (`false < true`), numbers (ascending, `-0 === 0`, `NaN` last), strings by
- * Unicode code point, arrays lexicographically, plain objects by sorted
- * own keys then values, `Date` by epoch millis, and `Option` (`None < Some(v)`
- * ordered recursively by `v`). Shared by every set canonicalizer so `Sets.of`,
- * `Sets.*`, `arr.include`/`exclude`, and `heldForms` agree identically.
+ * A value as it is ordered: first by the place of its kind among the kinds,
+ * then by what it holds. One at the last place has no order: a `Redacted`,
+ * whose order would tell of its secret, a pattern, an instance of any other
+ * class.
  */
-export const compareCanonical = (a: unknown, b: unknown): number => compareValues(a, b)
+type Placed =
+  | { readonly place: 0 | 1 | 2 | 6 | 8 | 9 | 10 | 12; readonly held: Scalar }
+  | { readonly place: 3; readonly held: string }
+  | { readonly place: 4 | 7 | 14 | 15; readonly held: ReadonlyArray<unknown> }
+  | { readonly place: 5; readonly held: Readonly<Record<string, unknown>> }
+  | { readonly place: 11; readonly held: bigint; readonly scale: number }
+  | { readonly place: 16; readonly held?: undefined }
 
+const UNORDERED: Placed = { place: 16 }
+
+const scalar = (place: 0 | 1 | 2 | 6 | 8 | 9 | 10 | 12, held: unknown): Placed =>
+  isScalar(held) ? { place, held } : UNORDERED
+
+/** What `value` holds under `name` as Effect's constructors put it there. */
+const part = (value: object, name: string): unknown => found(value, name)?.value
+
+/** The lengths with no end, by the tag Effect's `Duration` holds for each. */
+const ENDLESS: Readonly<Record<string, number>> = { Infinity, NegativeInfinity: -Infinity }
+
+/** A `Duration` in nanoseconds, or its infinity. */
+const nanosOf = (duration: object): unknown => {
+  // cast: what Effect's `Duration` holds, each part checked where it is used
+  const held = part(duration, 'value') as
+    | { readonly _tag?: unknown; readonly millis?: unknown; readonly nanos?: unknown }
+    | undefined
+  const millis: unknown = held?.millis
+  // One that is no whole number is of no `Duration` Effect made, and `BigInt` would throw for it.
+  if (typeof millis === 'number' && millis % 1 === 0) return toBigInt(millis) * 1000000n
+  // tag-check: open — Effect's own data, read with no import of Effect; its tag is looked up, not branched on
+  const tag: unknown = held?._tag
+  return typeof tag === 'string' && hasOwn(ENDLESS, tag) ? ENDLESS[tag] : held?.nanos
+}
+
+/** What a zone is told by, as Effect's equality has it: its offset, or the name the platform resolves its own to (`GB` is `Europe/London`). */
+const zoneOf = (zone: object): unknown =>
+  part(zone, 'offset') ?? part(zone, 'resolvedId') ?? part(zone, 'id')
+
+const placed = (value: unknown): Placed => {
+  if (typeof value === 'number') return scalar(2, value)
+  if (typeof value === 'string') return { place: 3, held: value }
+  if (value === null) return scalar(0, 0)
+  if (typeof value === 'boolean') return scalar(1, value ? 1 : 0)
+  if (typeof value === 'bigint') return scalar(8, value)
+  if (value === undefined) return scalar(12, 0)
+  if (typeof value !== 'object') return UNORDERED
+  const list = isArray(value) ? value : isTable(value) ? readerOf(value)?.rows(value) : undefined
+  if (list !== undefined) return { place: 4, held: list }
+  const option = optionOf(value)
+  // A none is before every some, as the shorter of two lists is.
+  if (option?.read === 'none') return { place: 7, held: [] }
+  if (option?.read === 'some') return { place: 7, held: [option.held] }
+  if (option !== undefined) return UNORDERED
+  const proto: unknown = protoOf(value)
+  if (proto === objectProto || proto === null) {
+    // cast: a plain object, read by its own names alone
+    return { place: 5, held: value as Readonly<Record<string, unknown>> }
+  }
+  const time = dateTime(value)
+  if (time !== undefined) return scalar(6, time)
+  if (isEffectDateTime(value)) {
+    const instant: unknown = part(value, 'epochMilliseconds')
+    const zone: unknown = part(value, 'zone')
+    return isEffectTimeZone(zone)
+      ? { place: 14, held: [instant, zoneOf(zone)] }
+      : scalar(9, instant)
+  }
+  if (isEffectTimeZone(value)) return { place: 15, held: [zoneOf(value)] }
+  if (isEffectDuration(value)) return scalar(10, nanosOf(value))
+  if (isEffectDecimal(value)) {
+    const held: unknown = part(value, 'value')
+    const scale: unknown = part(value, 'scale')
+    if (typeof held === 'bigint' && typeof scale === 'number') {
+      return { place: 11, held, scale }
+    }
+  }
+  return UNORDERED
+}
+
+/** What an equality says of a set that holds a value with no order, which has no canonical list. */
+export const UNORDERED_MEMBER =
+  'a set that holds a value with no order (a Redacted, a pattern, a class instance)'
+
+/** Whether `value`, looked at no deeper, is of a kind that has an order. */
+export const isOrdered = (value: unknown): boolean => placed(value) !== UNORDERED
+
+/** By sign, then by where the first digit stands, then digit by digit: no power of ten is raised, however large a scale. */
+const byDecimal = (a: bigint, aScale: number, b: bigint, bScale: number): number => {
+  const sign = by(a, 0n)
+  const signs = by(sign, by(b, 0n))
+  if (signs !== 0 || sign === 0) return signs
+  const x = asText(sign < 0 ? -a : a)
+  const y = asText(sign < 0 ? -b : b)
+  let order = by(x.length - y.length, aScale - bScale)
+  for (let at = 0; order === 0 && at < max(x.length, y.length); at++) {
+    order = by(at < x.length ? codeAt(x, at) : 48, at < y.length ? codeAt(y, at) : 48)
+  }
+  return order * sign
+}
+
+/** The pair being compared and those it lies inside, so a value that holds itself is walked once. */
 interface Comparison {
-  readonly left: object
-  readonly right: object
+  readonly left: unknown
+  readonly right: unknown
   readonly parent: Comparison | undefined
 }
 
-const compareValues = (a: unknown, b: unknown, parent?: Comparison): number => {
+const compareWithin = (a: unknown, b: unknown, parent: Comparison | undefined): number => {
   if (a === b) return 0
-  const rankDiff = canonicalRank(a) - canonicalRank(b)
-  if (rankDiff !== 0) return rankDiff
-  if (a === null) return 0
-  if (typeof a === 'boolean') return a ? 1 : -1
-  if (typeof a === 'number') {
-    if (Number.isNaN(a)) return Number.isNaN(b) ? 0 : 1
-    if (Number.isNaN(b)) return -1
-    return a < (b as number) ? -1 : 1
-  }
-  if (typeof a === 'string') return byCodePoint(a, b as string)
-  if (a instanceof Date && b instanceof Date) return compareValues(a.getTime(), b.getTime())
+  const x = placed(a)
+  const y = placed(b)
+  if (x.place !== y.place) return by(x.place, y.place)
+  if (x.place === 3 && y.place === 3) return byCodePoint(x.held, y.held)
+  if (x.place === 11 && y.place === 11) return byDecimal(x.held, x.scale, y.held, y.scale)
+  if (isScalar(x.held) && isScalar(y.held)) return by(x.held, y.held)
   for (let each = parent; each !== undefined; each = each.parent) {
     if (each.left === a && each.right === b) return 0
   }
-  if (isEffectOption(a) && isEffectOption(b)) {
-    if (Option.isNone(a)) return Option.isNone(b) ? 0 : -1
-    if (Option.isNone(b)) return 1
-    return compareValues(a.value, b.value, { left: a, right: b, parent })
-  }
-  if (Array.isArray(a) && Array.isArray(b)) {
-    const comparison = { left: a, right: b, parent }
-    const len = Math.min(a.length, b.length)
-    for (let i = 0; i < len; i++) {
-      const diff = compareValues(a[i], b[i], comparison)
-      if (diff !== 0) return diff
+  const within = { left: a, right: b, parent }
+  if (isArray(x.held) && isArray(y.held)) {
+    for (let at = 0; at < min(x.held.length, y.held.length); at++) {
+      const order = compareWithin(x.held[at], y.held[at], within)
+      if (order !== 0) return order
     }
-    return Math.sign(a.length - b.length)
+    return by(x.held.length, y.held.length)
   }
-  if (isPlainObject(a) && isPlainObject(b)) {
-    const comparison = { left: a, right: b, parent }
-    const ka = Object.keys(a).sort(byCodePoint)
-    const kb = Object.keys(b).sort(byCodePoint)
-    const len = Math.min(ka.length, kb.length)
-    for (let i = 0; i < len; i++) {
-      const keyDiff = byCodePoint(ka[i]!, kb[i]!)
-      if (keyDiff !== 0) return keyDiff
-      const valDiff = compareValues(a[ka[i]!], b[kb[i]!], comparison)
-      if (valDiff !== 0) return valDiff
+  if (x.place === 5 && y.place === 5) {
+    const names = sort(ownNames(x.held), byCodePoint)
+    const others = sort(ownNames(y.held), byCodePoint)
+    for (let at = 0; at < min(names.length, others.length); at++) {
+      const order =
+        byCodePoint(names[at]!, others[at]!) ||
+        compareWithin(x.held[names[at]!], y.held[names[at]!], within)
+      if (order !== 0) return order
     }
-    return Math.sign(ka.length - kb.length)
+    return by(names.length, others.length)
   }
-  return 0
+  return NaN
 }
 
-const sameCanonical = (a: unknown, b: unknown, parent?: Comparison): boolean => {
-  if (a === b) return true
-  const rank = canonicalRank(a)
-  if (rank !== canonicalRank(b)) return false
-  if (rank === 0) return true
-  if (rank === 1 || rank === 3) return false
-  if (rank === 2) return Number.isNaN(a) && Number.isNaN(b)
-  if (rank === 6) {
-    const ta = (a as Date).getTime()
-    const tb = (b as Date).getTime()
-    return ta === tb || (Number.isNaN(ta) && Number.isNaN(tb))
-  }
-  if (rank === 8) return Object.is(a, b)
-  for (let each = parent; each !== undefined; each = each.parent) {
-    if (each.left === a && each.right === b) return true
-  }
-  if (isEffectOption(a) && isEffectOption(b)) {
-    if (Option.isNone(a)) return Option.isNone(b)
-    if (Option.isNone(b)) return false
-    return sameCanonical(a.value, b.value, { left: a, right: b, parent })
-  }
-  if (Array.isArray(a) && Array.isArray(b)) {
-    if (a.length !== b.length) return false
-    const comparison = { left: a, right: b, parent }
-    for (let i = 0; i < a.length; i++) {
-      if (!sameCanonical(a[i], b[i], comparison)) return false
-    }
-    return true
-  }
-  if (isPlainObject(a) && isPlainObject(b)) {
-    const ka = Object.keys(a)
-    const kb = Object.keys(b)
-    if (ka.length !== kb.length) return false
-    const comparison = { left: a, right: b, parent }
-    for (const key of ka) {
-      if (!Object.hasOwn(b, key) || !sameCanonical(a[key], b[key], comparison)) return false
-    }
-    return true
-  }
-  return Object.is(a, b)
-}
+/**
+ * Total canonical ordering over the values a set may hold: `null`, booleans
+ * (`false < true`), numbers (ascending, `-0 === 0`, `NaN` last), text by
+ * Unicode code point, lists by element, plain records by sorted own keys then
+ * values, `Date` by its time, an `Option` in either form (a none first, then by
+ * what it holds), bigints, `DateTime.Utc` by its time, `Duration` by its length,
+ * `BigDecimal` by its value whatever its scale, `undefined`, `DateTime.Zoned` by its
+ * time and then its zone, and a zone by its offset or name. Any other value
+ * comes after these, and two of them have no order: the answer is `NaN`.
+ *
+ * Text and sets inside are compared as they are given: what a set holds is
+ * made well formed, and a set in it made its canonical list, before it is
+ * asked of here (`nodeText.canonicalSetFrom`, `loweredSets.canonicalSet`).
+ */
+export const compareCanonical = (a: unknown, b: unknown): number => compareWithin(a, b, undefined)
 
-/** Sort and deduplicate `items` under `compareCanonical`: the single canonical set form across all readers. */
+/**
+ * `items` sorted and each held once: the single canonical set form across all
+ * readers. Of two members that are one (`1` and `1.0` as a `BigDecimal`) the
+ * first given stays. Values with no order each stay, in the order given.
+ */
 export const canonicalizeSet = <T>(items: ReadonlyArray<T>): ReadonlyArray<T> => {
-  if (items.length <= 1) return [...items]
-  const sorted = [...items].sort(compareCanonical)
-  const out: Array<T> = [sorted[0]!]
-  for (let i = 1; i < sorted.length; i++) {
-    const item = sorted[i]!
-    let duplicate = false
-    for (let j = out.length - 1; j >= 0 && compareValues(item, out[j]) === 0; j--) {
-      if (sameCanonical(item, out[j])) {
-        duplicate = true
-        break
-      }
-    }
-    if (!duplicate) out.push(item)
+  const sorted = sort(listOf(items), compareCanonical)
+  const out: Array<T> = []
+  for (let at = 0; at < sorted.length; at++) {
+    if (at === 0 || compareCanonical(sorted[at - 1], sorted[at]) !== 0) append(out, sorted[at])
   }
   return out
 }

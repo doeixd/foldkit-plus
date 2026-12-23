@@ -22,7 +22,7 @@ import { HoldPlan, namesOf, planHoldsOption } from '../writeHolds.js'
 import { compileHoldPlan, patchPlanOf, writePlanOf } from '../writeHoldsOf.js'
 import { fact } from './pass.js'
 import {
-  astHoldsSet,
+  declaresSet,
   expandAst,
   insideKeyed,
   keyedByOptionField,
@@ -198,8 +198,8 @@ interface WriteHeld {
   readonly leaf: Places
   /** Whether the target lies inside a keyed list the state declares. */
   readonly insideKeyed: boolean
-  /** Whether the target holds a declared set. */
-  readonly holdsSet: boolean
+  /** Whether the target declares a set, at any depth. */
+  readonly setDeclared: boolean
   /** The plan the step holds the written value by (`write.holds`), or none where it holds none. */
   readonly plan: Option.Option<HoldPlan>
 }
@@ -280,10 +280,10 @@ const transitionHeld = (
       // Inside a keyed list nothing else is asked: the walk below may refuse for a reason a
       // target would give only after this one.
       if (insideKeyed(root, written.target)) {
-        return { options: [], leaf: [], insideKeyed: true, holdsSet: false, plan }
+        return { options: [], leaf: [], insideKeyed: true, setDeclared: false, plan }
       }
       const { options, leaf } = walkAstOptions(refuse, [root], written.target)
-      return { options, leaf, insideKeyed: false, holdsSet: astHoldsSet(leaf), plan }
+      return { options, leaf, insideKeyed: false, setDeclared: declaresSet(leaf), plan }
     })
   return { state, read, write }
 }

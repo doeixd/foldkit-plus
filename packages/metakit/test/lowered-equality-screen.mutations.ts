@@ -21,7 +21,7 @@ export default [
     edits: [
       {
         file: '../src/loweredScreen.ts',
-        find: '        return equalityRefusal(at, option.held, seen, open, finite)',
+        find: '        return refusedWithin(at, option.held, within)',
         replace: '        return undefined',
       },
     ],

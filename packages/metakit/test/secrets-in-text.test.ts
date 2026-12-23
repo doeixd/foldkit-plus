@@ -100,8 +100,10 @@ const secrets: Readonly<Record<string, () => Held>> = {
   }),
 }
 
-const names = Object.keys(containers)
-const isSet = (name: string) => name === 'ReadonlySet' || name === 'Sets.of'
+/** The containers no secret can be declared in: a set is read in the order of its members. */
+const refusing = ['Sets.of']
+const names = Object.keys(containers).filter(name => !refusing.includes(name))
+const isSet = (name: string) => name === 'ReadonlySet'
 const nested = (path: ReadonlyArray<string>, secret: string): Held =>
   path.reduceRight<Held>((held, name) => row(containers[name]!(held)), secrets[secret]!())
 
@@ -290,6 +292,16 @@ const SHOWS: Readonly<Record<string, string>> = {
 }
 
 describe('a secret is in no text', () => {
+  it.each(refusing)('%s takes no secret, and says so without it', async container => {
+    for (const [kind, secret] of Object.entries(secrets)) {
+      for (const held of [{ schema: Red, value: live() }, secret()]) {
+        const { ok, text } = await written(() => containers[container]!(held))
+        expect([ok, text], kind).toEqual([false, expect.stringContaining('none for a Redacted')])
+        expect(text, kind).not.toContain(SENTINEL)
+      }
+    }
+  })
+
   it.each(pairs)('under a %s of a %s', async (outer, inner) => {
     const inSet = isSet(outer) || isSet(inner)
     // A state that holds an instance of a class has no digest, so a history of one is refused.

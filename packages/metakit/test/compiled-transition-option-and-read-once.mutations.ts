@@ -128,7 +128,7 @@ export default [
     edits: [
       {
         file: '../src/loweredScreen.ts',
-        find: '        return equalityRefusal(at, option.held, seen, open, finite)',
+        find: '        return refusedWithin(at, option.held, within)',
         replace: '        return undefined',
       },
     ],
@@ -241,7 +241,7 @@ export default [
     edits: [
       {
         file: '../src/loweredScreen.ts',
-        find: "  if (open.has(value)) return new Refusal('unsupported', at, 'a value that holds itself')\n",
+        find: "  if (within.open.has(value)) return new Refusal('unsupported', at, 'a value that holds itself')\n",
         replace: '',
       },
     ],

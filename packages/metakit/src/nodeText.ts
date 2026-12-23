@@ -11,7 +11,7 @@ import {
   wellFormed,
 } from './nodeOps.js'
 import { claimsList, isTable, LIST_NOT_MADE_HERE } from './loweredTable.js'
-import { canonicalizeSet } from './nodeOrder.js'
+import { canonicalizeSet, isOrdered, UNORDERED_MEMBER } from './nodeOrder.js'
 import { opened } from './openedOption.js'
 import { isPlainObject } from './plain.js'
 import { hasOwn } from './platform.js'
@@ -324,7 +324,8 @@ const holdsItself = (at: string): Refusal =>
 /**
  * The refusal `value` is screened to: `seen` the parts already screened, `open`
  * the parts `value` lies inside, so a part reached again inside itself is
- * refused, never walked again.
+ * refused, never walked again; `member` where one of those is a set, which
+ * holds only values that have an order.
  */
 const refusedForEqualityInner = (
   at: string,
@@ -332,13 +333,14 @@ const refusedForEqualityInner = (
   seen: Set<object>,
   finite: boolean,
   open: Set<object> = new Set(),
+  member = false,
 ): Refusal | undefined => {
   if (value !== null && typeof value === 'object') {
     if (open.has(value)) return holdsItself(at)
     if (seen.has(value)) return undefined
     open.add(value)
     try {
-      return refusedParts(at, value, seen, finite, open)
+      return refusedParts(at, value, seen, finite, open, member)
     } finally {
       open.delete(value)
     }
@@ -359,6 +361,7 @@ const refusedParts = (
   seen: Set<object>,
   finite: boolean,
   open: Set<object>,
+  member: boolean,
 ): Refusal | undefined => {
   seen.add(value)
   const option = optionHeld(value)
@@ -367,7 +370,7 @@ const refusedParts = (
       case 'none':
         return undefined
       case 'some':
-        return refusedForEqualityInner(at, option.held, seen, finite, open)
+        return refusedForEqualityInner(at, option.held, seen, finite, open, member)
       case 'accessor':
         return new Refusal({
           reason: 'unsupported',
@@ -381,18 +384,24 @@ const refusedParts = (
   }
   const rows = isReadableHeldList(value) ? value.toArray() : value
   if (rows instanceof Set || Array.isArray(rows)) {
+    const isSet = rows instanceof Set
+    // A part screened outside a set is screened again inside one, by the narrower rule.
+    const parts = isSet && !member ? new Set<object>() : seen
     for (const item of rows) {
-      const refused = refusedForEqualityInner(at, item, seen, finite, open)
+      const refused = refusedForEqualityInner(at, item, parts, finite, open, member || isSet)
       if (refused !== undefined) return refused
     }
     return undefined
   }
   if (isPlainObject(value)) {
     for (const key of Object.keys(value)) {
-      const refused = refusedForEqualityInner(at, value[key], seen, finite, open)
+      const refused = refusedForEqualityInner(at, value[key], seen, finite, open, member)
       if (refused !== undefined) return refused
     }
     return undefined
+  }
+  if (member && !isOrdered(value)) {
+    return new Refusal({ reason: 'unsupported', at, detail: UNORDERED_MEMBER })
   }
   return value instanceof Date || value instanceof RegExp || equalMethod(value) !== undefined
     ? undefined

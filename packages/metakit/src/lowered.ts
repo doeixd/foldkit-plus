@@ -28,6 +28,7 @@ export {
   type Why,
 } from './loweredBase.js'
 export { ill, Refusal } from './loweredRefusal.js'
+export { sets } from './loweredSets.js'
 export { declared, nulRefusal, optionSet, subject, unwrapOption } from './loweredScreen.js'
 export {
   add,

@@ -12,7 +12,7 @@
  */
 import * as Node from '../node.js'
 import { wellFormed } from '../node.js'
-import { byCodePoint } from '../nodeOrder.js'
+import { byCodePoint } from '../textOrder.js'
 import type { Expr } from '../path.js'
 import { call, type ExprInput, type NullIn } from './core.js'
 import * as Eq from './eq.js'

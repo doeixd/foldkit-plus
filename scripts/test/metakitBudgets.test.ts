@@ -114,7 +114,8 @@ const ceilings: Record<string, number> = {
   // 35,552 on 2026-12-07, plus 3%: #746 (`545082423`: `unknownFold` in `Node.Rows`, `nodeKey` and the readers)
   // 2026-12-19: one equality kernel for evaluation and the compiled reader (`b2fa35c1c`; `nodeOrder` split out of `nodeText` by `c1dadd868`); measured 37,003 (36,466 at ee2e1b334), plus 0.5%.
   // 2026-12-20: modules gained since 6de3abab6, by rendered bytes: new `platform` 2,033 (``), `portable` 1,021 (`94e2a29a8`), `plainOption` 1,021 (`4c8a7684e`); grown none; measured 37,214 (36,987 at 6de3abab6) on a clean export of `29496b1b5`, plus 0.5%.
-  './domain': 37_410,
+  // 38,046 on 2026-12-22, the size measured: `readHeldValue` gives a set in the order equality has, so it places times, zones, durations and decimals (`nodeOrder`).
+  './domain': 38_046,
   // 17,196 bytes measured on 2026-11-30 (was 16,133: 985065a84, evaluate runs the kernel's folds, #706).
   // 18,367 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 19,218 on 2026-12-05, plus 2%: the readers are named exports of `aggregatesRun` beside the
@@ -144,7 +145,8 @@ const ceilings: Record<string, number> = {
   // 53,351 on 2026-12-07, plus 3%: fifth SQL soundness pass (the emitters check their operands, screen foreign results; this commit).
   // 56,149 on 2026-12-11, plus 2%: the Shape fact (compile-passes item C, `c69a79d35`), composite join keys and `Kept.distinct` (`101e824f6`), the fold record on each fold (`9a8839fae`).
   // 57,367 on 2026-12-11, plus 2%: the shared front (compile-passes item E: Normalize, which SQL's lowering runs).
-  './aggregates/sql': 58600,
+  // 58,979 on 2026-12-22, the size measured: whether a literal may be compared asks which members of a set have an order (`isOrdered`).
+  './aggregates/sql': 58_979,
   // 40,295 bytes measured on 2026-11-29; 45,321 on 2026-11-30 after f206648a1, a fingerprint
   // over the Schema each path reads (Effect's SchemaRepresentation and the interface projection).
   // 53,528 on 2026-12-01 after the W4 A3 commit ("bundles"): the bundle codec, the profile check
@@ -274,7 +276,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-19: a path carries how it reads each position (`1e0399f07`, `72faaf23c`, `510e7cac1`: `heldRead`, `pathSchema`); one equality kernel for evaluation and the compiled reader (`b2fa35c1c`; `nodeOrder` split out of `nodeText` by `c1dadd868`); the splits of `nodeTree`, `ops/judge` and `ops/kind` under the size limit and `nodeListAst`'s leaf (`9133fb055`, `10f430979`); measured 44,186 (43,158 at ee2e1b334), plus 0.5%.
   // 2026-12-20: modules gained since 6de3abab6, by rendered bytes: new `platform` 2,055 (``), `plainOption` 1,031 (`4c8a7684e`), `portable` 1,019 (`94e2a29a8`), `readFormsJoin` 376 (`4ddb1ec3f`); grown `pathSchema` +250 (`1fa6827b3`, `4ddb1ec3f`); measured 44,468 (44,163 at 6de3abab6) on a clean export of `29496b1b5`, plus 0.5%.
   // 2026-12-22: a suspended Schema is read as the Schema it holds: `absenceShape`'s one walk to a Schema's members and the checks around them, a suspended list or set read as one (`pathSchema`), and the rules under a suspend (`exprRules`); measured 44,962 (44,612 before), nothing spare.
-  './inspect': 44_962,
+  // 45,492 on 2026-12-22, the size measured: a read of a path that holds a set gives its members in the order equality has (`nodeOrder`).
+  './inspect': 45_492,
   // 48,302 bytes measured on 2026-11-29; 50,379 on 2026-11-30 after f206648a1 (the Schema interface in its fingerprint).
   // 51,924 on 2026-12-01 after the W4 A3 commit ("bundles"), with C3's operation hash: the codec's label check (K27).
   // 53,632 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
@@ -675,7 +678,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-19: a path carries how it reads each position (`1e0399f07`, `72faaf23c`, `510e7cac1`: `heldRead`, `pathSchema`); one equality kernel for evaluation and the compiled reader (`b2fa35c1c`; `nodeOrder` split out of `nodeText` by `c1dadd868`); the splits of `nodeTree`, `ops/judge` and `ops/kind` under the size limit and `nodeListAst`'s leaf (`9133fb055`, `10f430979`); measured 18,697 (18,364 at ee2e1b334), plus 0.5%.
   // 2026-12-20, OPEN DEFECT, ceiling not raised: the entry measures 33,678 (18,688 at 6de3abab6) and keeps Effect's whole runtime `Schema` (rendered Effect 66,667 -> 238,608). `Path.set` runs the writer's plan (`1fa6827b3`: `writeHolds` 17,361 and `writeHoldsOf` 10,704 rendered, new here), which reaches `absenceWrite`'s `admitsOf`, and that builds `Schema.is(Schema.make(...))` (`c35090273`, #916): the one value use of `Schema` in a leaf the file's own comment says walks none. A page that reads paths without `Path.set` keeps none of it (the `path` use holds). The fix is a Schema-free test in `admitsOf`, not a higher ceiling.
   // 2026-12-20, the defect above fixed: the union's members are tried by their own tests (`typeAdmits` about 4,300 rendered, calling the built-ins `platform` captured at load (rows 243, 244), no `Schema`, no parser; held by "keeps neither Schema nor SchemaParser"). What stays is `Path.set` running the writer's plan (`1fa6827b3`: `writeHolds` 17,361, `writeHoldsOf` 10,698, `absenceShape` 4,515, `absenceWrite` 1,323); measured 22,986 (33,667 before) on a clean export, plus 0.5%.
-  './path': 23_110,
+  // 23,753 on 2026-12-22, the size measured: `Path.readAt` of a set gives its members in the order equality has, whatever their kind (`nodeOrder`).
+  './path': 23_753,
   // 6,947 on 2026-12-11, plus 3%: the entry's first ceiling (compile-passes items A and B: `Pass.fact`, `annotate`, `Pipeline`).
   './pass': 7200,
   // 6,168 on 2026-12-11, plus 3%: the entry's first ceiling (the pass laws, which answer counted `Result`s).
@@ -795,7 +799,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-20, OPEN DEFECT, ceiling not raised: the entry measures 38,348 (26,332 at 6de3abab6), Effect's rendered code 67,456 -> 239,181: the same `Schema` runtime as `./path`, reached by `Arr.with`'s `writePlanOf` (`ops/arrIndex`) through `absenceWrite`'s `admitsOf` (`c35090273`).
   // 2026-12-20, the defect above fixed as in `./path` (`typeAdmits` and `platform`); what stays is `Arr.with`'s plan (`writeHolds` 17,373, `writeHoldsOf` 10,700); measured 27,690 (38,397 before) on a clean export, plus 0.5%.
   // 2026-12-22: a suspended Schema is read as the Schema it holds: `absenceShape`'s one walk to a Schema's members and the checks around them, and a suspended list or set read as one (`pathSchema`); measured 27,930 (27,768 before), nothing spare.
-  './for': 27_930,
+  // 28,594 on 2026-12-22, the size measured: the list a `For` ranges over is read by `arr.at`, and an element that is a set is read in the order equality has (`nodeOrder`).
+  './for': 28_594,
   // 30,603 on 2026-12-06, plus 3%: `45cc248f1` (`ops/rec` soundness fixes) and `7fea1e6fd` (`nodeText`).
   // 35,162 on 2026-12-07, plus 3%: expr3 HoldPlan in `ops/recSchema` (`76a8ee9bb`, runtime `ops/rec` isolated via `writeHoldRun`).
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 36,555, plus 1%.
@@ -805,7 +810,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-20: modules gained since 6de3abab6, by rendered bytes: new `absenceWrite` 1,331 (`e65b66f06`), `portable` 768 (`94e2a29a8`), `loweredTable` 374 (``), `absent` 101 (``); grown `writeHolds` +3,316 (`c35090273`, `148caff12`, `e65b66f06`), `writeHoldsOf` +1,217 (`1fa6827b3`, `c35090273`, `148caff12`); measured 38,716 (37,661 at 6de3abab6) on a clean export of `29496b1b5`, plus 0.5%.
   // 2026-12-20: `typeAdmits` (about 4,300 rendered) in place of `Schema.is`, with the `platform` captures it calls (see `./path`); measured 39,620 on a clean export, plus 0.5%.
   // 2026-12-22: a suspended Schema is read as the Schema it holds: as `./for`; measured 39,856 (39,707 before), nothing spare.
-  './rec': 39_856,
+  // 40,511 on 2026-12-22, the size measured: `rec.get` of a field that holds a set reads its members in the order equality has (`nodeOrder`).
+  './rec': 40_511,
   // 16,082 on 2026-12-05, plus 3%: the folds read a held list in place (W12 item 42).
   // Effect 4.2: 16,597 in one run and over 16,600 in the next.
   // 29,990 on 2026-12-06, plus 3%: `Sets.of` declares a set over `Schema.ReadonlySet` and carries
@@ -1502,6 +1508,7 @@ console.log(Expr.eval(Ord.gte(Expr.lit(3), 2), {}))`,
       'heldOption',
       'nodeOps',
       'nodeOrder',
+      'textOrder',
       'nodeText',
       'nodeTree',
       'ops/core',
@@ -1563,6 +1570,7 @@ console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 
       'heldOption',
       'nodeOps',
       'nodeOrder',
+      'textOrder',
       'nodeReads',
       'nodeText',
       'nodeTree',
@@ -1655,6 +1663,7 @@ console.log(Transition.step(Increment, { count: 0 }, {}))`,
       'heldOption',
       'nodeOps',
       'nodeOrder',
+      'textOrder',
       'nodeReads',
       'nodeText',
       'nodeTree',
@@ -1754,6 +1763,7 @@ console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, 
       'heldOption',
       'nodeOps',
       'nodeOrder',
+      'textOrder',
       'nodeReads',
       'nodeText',
       'nodeTree',
@@ -1853,6 +1863,7 @@ console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
       'heldOption',
       'nodeOps',
       'nodeOrder',
+      'textOrder',
       'nodeText',
       'nodeTree',
       'ops/eval',
@@ -1922,6 +1933,7 @@ console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
       'heldOption',
       'nodeOps',
       'nodeOrder',
+      'textOrder',
       'nodeText',
       'nodeTree',
       'ops/arith',
@@ -2001,6 +2013,7 @@ console.log(step(Increment, { count: 0 }, {}))`,
       'heldOption',
       'nodeOps',
       'nodeOrder',
+      'textOrder',
       'nodeText',
       'nodeTree',
       'ops/arith',
@@ -2249,6 +2262,7 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
       'heldOption',
       'nodeOps',
       'nodeOrder',
+      'textOrder',
       'nodePaths',
       'nodeReads',
       'nodeText',
@@ -2374,6 +2388,7 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
       'heldOption',
       'nodeOps',
       'nodeOrder',
+      'textOrder',
       'nodeReads',
       'nodeText',
       'nodeTree',
@@ -2516,6 +2531,7 @@ console.log(Expr.judge(rule, { person: { role: 'guest' } }))`,
       'heldOption',
       'nodeOps',
       'nodeOrder',
+      'textOrder',
       'nodeReads',
       'nodeText',
       'nodeTree',

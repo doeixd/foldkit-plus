@@ -269,6 +269,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
           '`formsInserted`, which said storage for whatever it put before a path, is gone: `formsJoined` and `Node.prefix` require the outer forms, and `Node.inSlice` names a slice of the environment. A path over a suspended Schema, and a field `Rec.with`, `Rec.pick` or `Migration.carry` reads of one, says the form its Schema gives. No value a term gives changed; such a term, and a lifted one, now carries other forms, so its hash is another and an old key matches nothing',
       },
       { version: '16', hash: '2c320cf11e4688ba32af72fc26adb8cd7e8e95dbabf13340e0149c080451df23' },
+      { version: '17', hash: 'ec2d4016b287711b46fb0cb6b417e4398ed436b841d5cf28719071509bf63ada' },
     ],
   },
   {
@@ -950,6 +951,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a term over a suspended Schema is read, proved and refused as over the plain one; the codec version is part of each artifact, of the hash of a Schema with an Expr.refine rule and of the key a written page module is kept under',
       },
+      {
+        version: '+prove@12 1',
+        hash: '0ff6ae857affb08d298c619ccfa3b94db220cc1ca3cfcc093b8a9132b2e096ed',
+        unchanged:
+          'the members of a set are sorted by one order (`nodeOrder.ts`) that also places times, zones, decimals, durations and bigints: the scalars, lists and records a literal or a solver model can hold sort as they did, so what this reader answers is unchanged, and evaluation has a version of its own for the rest; the question whether a Schema declares a set has another name, and the order of text a module of its own',
+      },
     ],
   },
   {
@@ -1400,6 +1407,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'd5a5858e28d46d22511db19531ae5dbf9241948f5da8fa5171e1732bebc2c5d5',
         unchanged:
           'a term over a suspended Schema is read, proved and refused as over the plain one; the codec version is part of each artifact, of the hash of a Schema with an Expr.refine rule and of the key a written page module is kept under',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@8 metakit/lowered-structured@2 4',
+        hash: 'e8c0b78e9d321069aa2a96850abcefe000bc284cdc3f9f8a4912bd9bfb763c76',
       },
     ],
   },
@@ -1866,6 +1877,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a term over a suspended Schema is read, proved and refused as over the plain one; the codec version is part of each artifact, of the hash of a Schema with an Expr.refine rule and of the key a written page module is kept under',
       },
+      {
+        version: '2,2,2 5',
+        hash: '49cdf9e4ad0c35715395703330fe39dee57e7daa3f0b6ab9601f06edc6ae3d34',
+        unchanged:
+          'the members of a set are sorted by one order (`nodeOrder.ts`) that also places times, zones, decimals, durations and bigints: the scalars, lists and records a literal or a solver model can hold sort as they did, so what this reader answers is unchanged, and evaluation has a version of its own for the rest; the question whether a Schema declares a set has another name, and the order of text a module of its own',
+      },
     ],
   },
   {
@@ -2098,6 +2115,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '9988cfa3ed1f8e6de9095ab36ed7764e71e40e3d3d5533de409faa275128ea06',
         unchanged:
           'a term over a suspended Schema is read, proved and refused as over the plain one; the codec version is part of each artifact, of the hash of a Schema with an Expr.refine rule and of the key a written page module is kept under',
+      },
+      {
+        version: '1,1,1 1 1,1 1',
+        hash: 'b4b9c49ef382f460a1a0beb8cbb51e3197e70e6cbc9bd595a40b552966821262',
+        unchanged:
+          'the members of a set are sorted by one order (`nodeOrder.ts`) that also places times, zones, decimals, durations and bigints: the scalars, lists and records a literal or a solver model can hold sort as they did, so what this reader answers is unchanged, and evaluation has a version of its own for the rest; the question whether a Schema declares a set has another name, and the order of text a module of its own',
       },
     ],
   },
@@ -2486,6 +2509,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'fff5cde05101577b14e4ed7f95eb3205e0172242470368dab42400edc73891be',
         unchanged:
           'a term over a suspended Schema is read, proved and refused as over the plain one; the codec version is part of each artifact, of the hash of a Schema with an Expr.refine rule and of the key a written page module is kept under',
+      },
+      {
+        version: '2',
+        hash: '371e04806475db73fea9826a45a21a7e521719df36f04cb083e683f1438748fc',
+        unchanged:
+          'the members of a set are sorted by one order (`nodeOrder.ts`) that also places times, zones, decimals, durations and bigints: the scalars, lists and records a literal or a solver model can hold sort as they did, so what this reader answers is unchanged, and evaluation has a version of its own for the rest; the question whether a Schema declares a set has another name, and the order of text a module of its own',
       },
     ],
   },

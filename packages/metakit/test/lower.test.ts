@@ -84,6 +84,9 @@ const edges: ReadonlyArray<unknown> = [
   holed,
   new Array<unknown>(2),
   [holed],
+  // No Schema of these steps declares one: the page is handed no way to read it.
+  new Set([2, 1]),
+  [new Set([1])],
 ]
 /** Mostly `valid()`, now and then an edge value. */
 const sometimes = (random: Random, valid: () => unknown): unknown =>
