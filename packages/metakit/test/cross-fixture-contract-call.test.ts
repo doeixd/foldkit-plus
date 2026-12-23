@@ -191,8 +191,8 @@ describe('a contract-bearing call under Prove.fn, the abstract checker and the s
     '%s: no verdict contradicts the reference',
     async name => {
       const { abstract, z3 } = await proofs(Env, goals[name])
-      expect(contradictions(abstract, goals[name], samples.slice(0, 6))).toEqual([])
-      expect(contradictions(z3, goals[name], samples.slice(0, 6))).toEqual([])
+      expect(contradictions(Env, abstract, goals[name], samples.slice(0, 6))).toEqual([])
+      expect(contradictions(Env, z3, goals[name], samples.slice(0, 6))).toEqual([])
       // The checker cannot tell a guarded call apart from a refusal it must name; the solver refutes both goals.
       expect(abstract._tag).toBe('Unknown')
       expect(z3._tag).toBe('False')

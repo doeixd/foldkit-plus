@@ -7,8 +7,11 @@
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as Expr from '../src/expr.js'
+import * as Arr from '../src/ops/arr.js'
+import * as Bool from '../src/ops/bool.js'
 import * as Eq from '../src/ops/eq.js'
 import * as Opt from '../src/ops/opt.js'
+import * as Ord from '../src/ops/ord.js'
 import * as Path from '../src/path.js'
 import * as Policy from '../src/policy.js'
 import * as Prove from '../src/prove.js'
@@ -178,18 +181,19 @@ describe('the other provers give an Option field the same shape', () => {
   }, 30_000)
 })
 
-// A present value with nothing inside it is still present: left out of the witness it replays as absent (#914).
+// A present value with nothing inside it is still present: left out of the witness it replays as
+// absent (#914), or leaves a value the Schema refuses (#948).
 describe('a witness keeps a present value that holds nothing', () => {
-  /** `null.isNull(p)`, refuted only where `p` holds a value, which the witness must keep. */
+  /** A goal refuted where `p` holds a value, which the witness must keep. */
   const refuted = <S extends Schema.Top>(
     label: string,
     env: S,
-    absent: (s: Path.PathAccessor<S['Type'], S['Type']>) => Expr.Expr<S['Type'], boolean>,
+    goalOf: (s: Path.PathAccessor<S['Type'], S['Type']>) => Expr.Expr<S['Type'], boolean>,
   ) => ({
     label,
     run: async () => {
-      const isAbsent = absent(Path.forSchema(env))
-      const witness = witnessOf(await Effect.runPromise(Prove.invariant(env, isAbsent, options)))
+      const goal = goalOf(Path.forSchema(env))
+      const witness = witnessOf(await Effect.runPromise(Prove.invariant(env, goal, options)))
       const replayed = under(
         Object.fromEntries(Object.entries(witness).map(([k, v]) => [`s.${k}`, v])),
         's',
@@ -201,7 +205,7 @@ describe('a witness keeps a present value that holds nothing', () => {
         names.filter(name => name === 'p' || name.startsWith('p.')),
         show(witness),
       ).not.toEqual([])
-      expect(Result.getOrUndefined(Expr.evalResult(isAbsent, replayed))).toBe(false)
+      expect(Result.getOrUndefined(Expr.evalResult(goal, replayed))).toBe(false)
       // Each value is named once: no name is another's record.
       expect(names.filter(name => names.some(other => other.startsWith(`${name}.`)))).toEqual([])
     },
@@ -245,4 +249,48 @@ describe('a witness keeps a present value that holds nothing', () => {
       s => Opt.isNone(s.p),
     ),
   ])('Prove.invariant of "it is absent", refuted: $label', ({ run }) => run(), 30_000)
+
+  const Nothing = Schema.Struct({})
+  it.each([
+    refuted('a record of no fields', Schema.Struct({ n: Schema.Int, p: Nothing }), s =>
+      Ord.gt(s.n, 0),
+    ),
+    refuted(
+      'a record of no fields inside a record',
+      Schema.Struct({ n: Schema.Int, p: Schema.Struct({ q: Nothing }) }),
+      s => Ord.gt(s.n, 0),
+    ),
+    refuted(
+      'a record whose every field is left out',
+      Schema.Struct({ n: Schema.Int, p: Empty }),
+      s => Bool.or(Ord.gt(s.n, 0), Opt.isSome(s.p.a)),
+    ),
+    refuted(
+      "a record of no fields in a list's element",
+      Schema.Struct({
+        p: Schema.Array(Schema.Struct({ q: Nothing })).check(Schema.isMaxLength(2)),
+      }),
+      s => Ord.lt(Arr.count(s.p), 2),
+    ),
+    refuted(
+      "a list's element that is a record of no fields",
+      Schema.Struct({ p: Schema.Array(Nothing).check(Schema.isMaxLength(1)) }),
+      s => Ord.lt(Arr.count(s.p), 1),
+    ),
+    refuted(
+      'a record of no fields at a position of a tuple',
+      Schema.Struct({ n: Schema.Int, p: Schema.Tuple([Nothing, Schema.Struct({ q: Nothing })]) }),
+      s => Ord.gt(s.n, 0),
+    ),
+    refuted(
+      'a record of no fields in a member of a tagged union',
+      Schema.Struct({
+        p: Schema.Union([
+          Schema.TaggedStruct('A', { q: Nothing }),
+          Schema.TaggedStruct('B', { m: Schema.Int }),
+        ]),
+      }),
+      s => Eq.isNot(s.p._tag, 'A'),
+    ),
+  ])('Prove.invariant beside one its Schema requires: $label', ({ run }) => run(), 30_000)
 })

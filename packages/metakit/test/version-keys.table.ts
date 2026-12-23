@@ -993,6 +993,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a table of implementations and a rewrite policy are read only where MetaKit made them; under a made one a goal is settled as before',
       },
+      {
+        version: '+prove@12 1',
+        hash: 'eea7ed3f9bda5d06781ff669da0b863028dac30609b5b8c67e33b6c0740a60a1',
+        unchanged:
+          '#948: a False names a record that holds nothing where its Schema requires one; only the witness a False reports changes, and only a True is kept, so no stored answer changes.',
+      },
     ],
   },
   {

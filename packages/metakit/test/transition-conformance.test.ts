@@ -405,8 +405,8 @@ const checkerDeclined = declined()
 const checkedParts = inParts(transitions, 250, part => checkSweep(part, checkerDeclined))
 
 /**
- * Each `True` of the checker about `sweep` whose step breaks the Schema, with
- * the counts, and each transition with such a step it left `Unknown` (row 80),
+ * Each `True` of the checker about `sweep` whose step breaks the Schema and
+ * each witness that does not replay, with the counts, and each transition with such a step it left `Unknown` (row 80),
  * counted in `declines`.
  */
 const checkSweep = <S, I>(
@@ -418,6 +418,13 @@ const checkSweep = <S, I>(
   let runs = 0
   for (const g of sweep) {
     const verdict = Abstract.checkTransition(g.stateSchema, g.transition)
+    if (Verdict.isFalse(verdict)) {
+      const why = Option.match(verdict.witness, {
+        onNone: () => Option.some('it names no witness'),
+        onSome: witness => unreplayed(g, witness),
+      })
+      Option.map(why, each => failures.push(`${g.label}\nFalse, yet ${each}`))
+    }
     if (Verdict.isUnknown(verdict) && brokenRuns(g).length > 0) declines.saw(verdict, g.label)
     if (!Verdict.isTrue(verdict)) continue
     trues++
@@ -974,13 +981,13 @@ const boundaryKnown: ReadonlyArray<KnownFinding> = [
   },
 ]
 
-/** `Prove.transition`'s answer about `step`: a `True` held on every state, a witness replayed. */
-const proveStep = async <T extends { readonly k: number }>(
+/** A reader's `verdict` about `step`: a `True` held on every state, a witness replayed. */
+const judgedStep = <T extends { readonly k: number }>(
   c: BoundaryCase<T>,
   predicate: Predicate<T>,
   step: BoundaryStep<T>,
+  verdict: Verdict.Verdict<Readonly<Record<string, unknown>>>,
 ) => {
-  const verdict = await Effect.runPromise(Prove.transition(c.schema, step, options))
   if (Verdict.isTrue(verdict)) return judged('True', true, brokenFrom(c, predicate, step))
   if (Verdict.isFalse(verdict) && Option.isSome(verdict.witness)) {
     return judged(
@@ -992,8 +999,15 @@ const proveStep = async <T extends { readonly k: number }>(
   return judged(verdict._tag, false)
 }
 
+const proveStep = async <T extends { readonly k: number }>(
+  c: BoundaryCase<T>,
+  predicate: Predicate<T>,
+  step: BoundaryStep<T>,
+) =>
+  judgedStep(c, predicate, step, await Effect.runPromise(Prove.transition(c.schema, step, options)))
+
 describe('transition conformance on the boundary shapes (W12 item 67)', () => {
-  it(`holds each True of Abstract.checkTransition on runtime forms the Schema admits (seed ${seed}, ${boundaryDraws} draws)`, async () => {
+  it(`holds each True and False of Abstract.checkTransition on runtime forms the Schema admits (seed ${seed}, ${boundaryDraws} draws)`, async () => {
     const result = await sweepBoundary({
       seed,
       cases: boundaryCases(seed, boundaryDraws),
@@ -1001,17 +1015,11 @@ describe('transition conformance on the boundary shapes (W12 item 67)', () => {
       readers: {
         checkTransition: (c, predicate) => {
           const { writes } = stepsOf(c, predicate)
-          const verdict = Abstract.checkTransition(c.schema, writes)
-          return Verdict.isTrue(verdict)
-            ? judged('True', true, brokenFrom(c, predicate, writes))
-            : judged(verdict._tag, false)
+          return judgedStep(c, predicate, writes, Abstract.checkTransition(c.schema, writes))
         },
         'checkTransition, refutes': (c, predicate) => {
           const { refutes } = stepsOf(c, predicate)
-          const verdict = Abstract.checkTransition(c.schema, refutes)
-          return Verdict.isTrue(verdict)
-            ? judged('True', true, brokenFrom(c, predicate, refutes))
-            : judged(verdict._tag, false)
+          return judgedStep(c, predicate, refutes, Abstract.checkTransition(c.schema, refutes))
         },
       },
     })

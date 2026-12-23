@@ -99,6 +99,7 @@ export const readModel = (
   model: Model<'metakit'>,
   shape: Shape,
   { flagVar, vars, sets, lengths, codeTexts, codeOf }: Lowered,
+  slices: ReadonlyArray<Slice>,
 ): Option.Option<{ readonly env: unknown; readonly flat: Readonly<Record<string, unknown>> }> => {
   const isSet = (flag: string): boolean => model.eval(flagVar(flag), true).toString() === 'true'
   const absent = new Set(Array.from(shape.absences.keys()).filter(isSet))
@@ -264,12 +265,12 @@ export const readModel = (
   // A list's elements are named by the list, whole.
   const shown = named.filter(([, info]) => !inside(info.segments) && info.element === undefined)
   for (const [name, info] of shown) flat[name] = read(info.segments)
-  // A present record is named by its fields; one that names none (each left out) is named itself,
-  // or the witness would leave it out, and replay it as absent where the model holds it present.
+  // A present record is named by its fields; one that names none is named itself, or the witness
+  // would leave out a value the model holds. A slice named by nothing is read as `{}`.
+  const roots = new Set(slices.map(([under]) => Path.format(under)))
   for (const [name, info] of [...byDepth].reverse()) {
-    // A record its Schema requires is present by its parent; only one that may be absent needs naming.
     if (info.sort !== 'struct' || info.isOption || info.element !== undefined) continue
-    if (!shape.absences.has(`absent:${name}`)) continue
+    if (roots.has(name)) continue
     if (inside(info.segments) || shown.some(([, each]) => below(info.segments, each.segments)))
       continue
     const record = read(info.segments)

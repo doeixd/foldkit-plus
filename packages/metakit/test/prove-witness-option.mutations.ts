@@ -43,15 +43,26 @@ export default [
     'void 0',
   ),
   {
-    name: 'a present record its Schema requires is named too, an always-present slice among them (#914)',
+    name: 'a slice that holds nothing is named too (#914)',
     edits: [
       {
         file: '../src/prove/witness.ts',
-        find: '    if (!shape.absences.has(`absent:${name}`)) continue\n',
+        find: '    if (roots.has(name)) continue\n',
         replace: '\n',
       },
     ],
     tests: ['packages/metakit/test/prove-review.test.ts'],
+  },
+  {
+    name: 'a present record its Schema requires is left out of the witness (#948)',
+    edits: [
+      {
+        file: '../src/prove/witness.ts',
+        find: 'if (roots.has(name)) continue',
+        replace: 'if (!shape.absences.has(`absent:${name}`)) continue',
+      },
+    ],
+    tests: [...tests, 'packages/metakit/test/prove-witness-entries.test.ts'],
   },
   edit(
     'a present record inside an Option is left out of the witness',

@@ -236,8 +236,8 @@ describe('a claimed identity under the abstract checker and the solver', () => {
     const bound = { foreign: lyingTable }
     // The reference, running the implementation, does not make the claim's goal true.
     expect(reference(goal, { n: 7, m: 0 }, bound)).toBe(false)
-    expect(contradictions(abstract, goal, samples)).toEqual([])
-    expect(contradictions(z3, goal, samples)).toEqual([])
+    expect(contradictions(Env, abstract, goal, samples)).toEqual([])
+    expect(contradictions(Env, z3, goal, samples)).toEqual([])
   })
 })
 

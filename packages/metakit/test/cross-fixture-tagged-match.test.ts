@@ -147,8 +147,8 @@ describe('a tagged Match under the abstract checker and the solver', () => {
     const { abstract, z3 } = await proofs(Row, goal)
     expect(abstract._tag).toBe('Unknown')
     expect(z3._tag).toBe('True')
-    expect(contradictions(abstract, goal, named)).toEqual([])
-    expect(contradictions(z3, goal, named)).toEqual([])
+    expect(contradictions(Row, abstract, goal, named)).toEqual([])
+    expect(contradictions(Row, z3, goal, named)).toEqual([])
   })
 
   it('the solver refutes the bound a variant breaks, with a witness of that variant', async () => {
@@ -156,8 +156,8 @@ describe('a tagged Match under the abstract checker and the solver', () => {
     const { abstract, z3 } = await proofs(Row, goal)
     expect(abstract._tag).toBe('Unknown')
     expect(z3._tag).toBe('False')
-    expect(contradictions(abstract, goal, named)).toEqual([])
-    expect(contradictions(z3, goal, named)).toEqual([])
+    expect(contradictions(Row, abstract, goal, named)).toEqual([])
+    expect(contradictions(Row, z3, goal, named)).toEqual([])
     expect(z3._tag === 'False' ? JSON.stringify(z3.witness) : '').toContain('"shape._tag":"Rect"')
   })
 })

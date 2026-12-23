@@ -10,7 +10,7 @@
  */
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
-import { Effect, Option, Result, type Schema } from 'effect'
+import { Effect, Option, Result, Schema } from 'effect'
 import { Expr, Node, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import { sameAnswer } from '@doeixd/metakit/build'
@@ -20,6 +20,7 @@ import { LowerUnsupportedError } from '@doeixd/metakit/pass'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Artifact from '@doeixd/metakit/artifact'
 import { rootHash } from './nodeHash.js'
+import { named } from './witness.js'
 
 /** The reference answer: a value, null, or the `Node.Refusal`. */
 export const reference = <Env, A>(
@@ -120,30 +121,13 @@ export const expectJsAgrees = <Env, A>(
     expectSame('JavaScript', expr, env, reference(expr, env, options), compiled(env))
 }
 
-/** A flat `path.to.field -> value` record, as a prover's witness holds it, as the nested environment it names. */
-export const unflatten = (flat: Readonly<Record<string, unknown>>): Record<string, unknown> => {
-  const root: Record<string, unknown> = {}
-  for (const [path, value] of Object.entries(flat)) {
-    const segments = path.split('.')
-    let at = root
-    for (const segment of segments.slice(0, -1)) {
-      const next = at[segment]
-      at =
-        typeof next === 'object' && next !== null
-          ? (next as Record<string, unknown>)
-          : (at[segment] = {})
-    }
-    at[segments.at(-1)!] = value
-  }
-  return root
-}
-
 /**
  * What a verdict on `goal` says that the reference contradicts: a `True` where
- * a sample does not hold, a `False` whose witness the goal holds of. An
+ * a sample does not hold, a `False` whose witness the Schema refuses or the goal holds of. An
  * `Unknown` contradicts nothing, so a fixture pins which verdicts it expects.
  */
 export const contradictions = <Env>(
+  schema: Schema.Codec<Env, unknown, unknown, unknown>,
   verdict: Verdict.Verdict<unknown>,
   goal: Expr.Expr<Env, boolean | null>,
   samples: ReadonlyArray<Env>,
@@ -158,7 +142,9 @@ export const contradictions = <Env>(
         onNone: () => [],
         onSome: flat => {
           // cast: a witness of an invariant is the flat path record of the environment
-          const env = unflatten(flat as Record<string, unknown>) as Env
+          const env = named(flat as Record<string, unknown>)
+          if (!Schema.is(schema)(env))
+            return [`refuted, but the Schema refuses the witness ${JSON.stringify(flat)}`]
           return reference(goal, env) === true
             ? [`refuted, but it holds at the witness ${JSON.stringify(env)}`]
             : []

@@ -141,7 +141,7 @@ describe('a built record under the abstract checker and the solver', () => {
       for (const verdict of [abstract, z3]) {
         expect(verdict._tag).toBe('Unknown')
         expect(verdict._tag === 'Unknown' && Option.isSome(verdict.obligation)).toBe(true)
-        expect(contradictions(verdict, goals[name], samples.slice(0, 3))).toEqual([])
+        expect(contradictions(Env, verdict, goals[name], samples.slice(0, 3))).toEqual([])
       }
     },
   )

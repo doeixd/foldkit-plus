@@ -195,8 +195,8 @@ describe('a shared term under the abstract checker and the solver', () => {
     async name => {
       const { abstract, z3 } = await proofs(Env, goals[name])
       const named = samples.slice(0, 6)
-      expect(contradictions(abstract, goals[name], named)).toEqual([])
-      expect(contradictions(z3, goals[name], named)).toEqual([])
+      expect(contradictions(Env, abstract, goals[name], named)).toEqual([])
+      expect(contradictions(Env, z3, goals[name], named)).toEqual([])
       expect([abstract._tag, z3._tag]).toEqual(
         name === 'doubled' ? ['True', 'True'] : ['False', 'False'],
       )

@@ -151,8 +151,8 @@ describe('nested folds under the abstract checker and the solver', () => {
     async name => {
       const { abstract, z3 } = await proofs(Env, goals[name])
       expect(abstract._tag).toBe('Unknown')
-      expect(contradictions(abstract, goals[name], samples.slice(0, 5))).toEqual([])
-      expect(contradictions(z3, goals[name], samples.slice(0, 5))).toEqual([])
+      expect(contradictions(Env, abstract, goals[name], samples.slice(0, 5))).toEqual([])
+      expect(contradictions(Env, z3, goals[name], samples.slice(0, 5))).toEqual([])
       expect(z3._tag).toBe(name === 'needsAnElement' ? 'True' : 'False')
     },
   )

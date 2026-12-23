@@ -42,7 +42,6 @@ import * as Sql from '@doeixd/metakit/sql'
 import { covers } from '../../src/abstract/domain.js'
 import { sameAnswer } from '../../src/ops/sameAnswer.js'
 import { optionInner, root } from '../../src/path.js'
-import { unflatten } from './crossReaders.js'
 import {
   answered,
   attempt,
@@ -58,6 +57,7 @@ import {
 } from './smallAgreement.js'
 import { smallValues } from './smallMachines.js'
 import { scalarColumn, type Family, type SmallTerm } from './smallTerms.js'
+import { named } from './witness.js'
 
 type Env = Readonly<Record<string, unknown>>
 
@@ -421,12 +421,11 @@ const replay = (
     Option.isSome(verdict.witness) &&
     isRecord(verdict.witness.value)
   ) {
-    const env = unflatten(verdict.witness.value)
-    if (inDomain(env)) {
-      bump(result.answers, reader)
-      if (reference(goal, env) === true) found(env, 'False: the goal fails at this witness')
-      return
-    }
+    const env = named(verdict.witness.value)
+    bump(result.answers, reader)
+    if (!inDomain(env)) found(env, 'False: this witness is in the domain')
+    else if (reference(goal, env) === true) found(env, 'False: the goal fails at this witness')
+    return
   }
   bump(result.declines, reader)
 }

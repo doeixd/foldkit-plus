@@ -184,7 +184,7 @@ const solve = async (
   const read = (): SolverAnswer => {
     const model = solver.model()
     try {
-      return Option.match(readModel(z3, model, shape, lowered), {
+      return Option.match(readModel(z3, model, shape, lowered, problem.slices), {
         onNone: () =>
           undecided(
             'the solver assignment could not be materialized as a witness',
