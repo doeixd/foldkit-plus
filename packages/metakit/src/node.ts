@@ -83,9 +83,8 @@ export {
 } from './nodeTree.js'
 export { element, escaped, held, rootOf, withEach } from './foldScope.js'
 export { mapRows, partsOf, rowsBody, rowsSource } from './nodeWalks.js'
-export { relatedSegment, relationRef, withRelated, type RelationRef } from './relatedRows.js'
+export { ownerOf, relatedSegment, relationRef, withRelated, type RelationRef } from './foldMade.js'
 export { formsJoined, placedForms, SLICE_FORMS } from './readFormsJoin.js'
-export { ownerOf } from './foldMade.js'
 export type {
   Binder,
   Evaluate,

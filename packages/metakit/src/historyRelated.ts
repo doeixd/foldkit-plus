@@ -5,7 +5,7 @@
 import { Option, type SchemaAST } from 'effect'
 import { isEffectRedacted } from './effectValue.js'
 import { partsOf, shownPath } from './historySecretsWritten.js'
-import { isRelationSlot } from './relatedRows.js'
+import { isRelationSlot } from './foldMade.js'
 
 interface RelatedRows {
   readonly at: ReadonlyArray<string>

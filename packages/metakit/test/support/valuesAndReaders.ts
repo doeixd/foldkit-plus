@@ -625,7 +625,6 @@ export const roles = {
   'relation.ts': 'value',
   'relationCheck.ts': 'value',
   // Puts related rows on a row and reads them; the relation, evaluation and the screens ask it.
-  'relatedRows.ts': 'value',
   'relationHash.ts': 'reader',
   'relationScope.ts': 'value',
   'residualJudge.ts': 'reader',

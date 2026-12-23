@@ -10,7 +10,7 @@ import { joinedReadForms, readForms } from './pathSchema.js'
 import { assertCommutativeMonoid, bodyOf, type CommutativeMonoid, type Each } from './ops/arr.js'
 import { andOp, notOp } from './ops/bool.js'
 import { toNode, wrap, type ExprInput, type NullIn } from './ops/core.js'
-import { relationRef, withRelated } from './relatedRows.js'
+import { relationRef, withRelated } from './foldMade.js'
 import { isOp } from './ops/eq.js'
 import {
   anyFold,

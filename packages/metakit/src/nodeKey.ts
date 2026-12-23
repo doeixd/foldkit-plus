@@ -1,12 +1,11 @@
 /** A node's key: the string equal for two nodes exactly when they are the same term. */
-import { ownerOf } from './foldMade.js'
+import { ownerOf, symbolOf, type RelationRef } from './foldMade.js'
 import { Option } from 'effect'
 import { Absent } from './absent.js'
 import { readFieldHold } from './fieldHold.js'
 import { isForeign, type AnyOp } from './nodeOps.js'
 import { foreignName } from './foreignNames.js'
 import { isPlainObject } from './plain.js'
-import type { RelationRef } from './relatedRows.js'
 import { $match, ownNode, RowsOver, type Binder, type Node } from './nodeTree.js'
 
 const identities = new WeakMap<object, number>() // state: numbers an object for the keys of this copy only, weakly held; a key that names one is a value of one process and is never stored, and two copies number apart and never compare keys
@@ -21,15 +20,6 @@ const identityOf = (value: object): number => {
     identities.set(value, id)
   }
   return id
-}
-
-const symbols = new Map<symbol, number>() // state: numbers a symbol as `identities` numbers an object. It holds each strongly, one for each relation whose rows a literal carries, since not every engine takes a symbol as a weak key
-
-/** A symbol's number: two of one description are two keys. */
-const symbolOf = (key: symbol): number => {
-  const known = symbols.get(key) ?? symbols.size + 1
-  symbols.set(key, known)
-  return known
 }
 
 /**

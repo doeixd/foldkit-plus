@@ -10,7 +10,7 @@
 import { Effect, Option, Schema, type SchemaAST } from 'effect'
 import type { EncodeError } from './artifactSchema.js'
 import { digest, domains, Unhashable, type Digest } from './hash.js'
-import type { RelationRef } from './relatedRows.js'
+import type { RelationRef } from './foldMade.js'
 import { interfaceOfAst } from './schemaInterface.js'
 
 /** Full 256-bit content digest of a typed `Relation` (`sha256:<hex>`, domain `metakit/relation@1`). */

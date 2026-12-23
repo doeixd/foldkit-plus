@@ -330,6 +330,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
           'concrete write checks now distinguish a literal star from its siblings. Opaque bodies have no stored lowering or proof, and the literal prefix tests for narrowing and change plans retain their answers.',
       },
       { version: '20', hash: '4c8d37326a5035e62c0dbf71efa60022ad3f12738cc8c3c60973661133282759' },
+      {
+        version: '20',
+        hash: 'a89ba776f5d7a32f2aa03f1aa40d2365c43f5bfe134b03f5822fc9d2786c22f0',
+        unchanged:
+          'Fold and source identities share one registry module. Literal symbol numbers remain process-local, and the relation digest, wire and evaluation rules are unchanged.',
+      },
     ],
   },
   {
@@ -1130,6 +1136,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a fold reads related rows under the symbol of its relation, not under a text key made of the name: the solver is given the same problem, the facts kept for a relation are kept by its digest or not at all, and the evaluation version is part of every kept key',
       },
+      {
+        version: '+prove@15 1',
+        hash: '3db8105c399198e25145c665afc1eacd12ea3054857dfde16ac6ee92cbaa6b56',
+        unchanged:
+          'Fold and source identities share one registry module. Literal symbol numbers remain process-local, and the relation digest, wire and evaluation rules are unchanged.',
+      },
     ],
   },
   {
@@ -1687,6 +1699,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'ba1ac0d317e1980297bb752bb9b56efd14661b82603f8d14fc3015c151c11451',
         unchanged:
           'a fold reads related rows under the symbol of its relation, not under a text key made of the name: the page folds none, a step prints as it did, and a set that would lose the related rows of a member is refused by the page and by evaluation alike',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@8 metakit/lowered-structured@2 4',
+        hash: '9a0b7f207c76c638eea841145262bb4e134bfd399408fe100e602381e9dedcd5',
+        unchanged:
+          'Fold and source identities share one registry module. Literal symbol numbers remain process-local, and the relation digest, wire and evaluation rules are unchanged.',
       },
     ],
   },
@@ -2261,6 +2279,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'a fold reads related rows under the symbol of its relation, not under a text key made of the name: SQL finds the table given for the relation itself, and prints the same text',
       },
+      {
+        version: '2,2 2 6',
+        hash: '63af144d01fe541939e9357f4e2a4918afed762f6dcdf731969efc8fbe31284a',
+        unchanged:
+          'Fold and source identities share one registry module. Literal symbol numbers remain process-local, and the relation digest, wire and evaluation rules are unchanged.',
+      },
     ],
   },
   {
@@ -2555,6 +2579,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '4a47d87885e8e867347d35b4f0b0ca6748811c43213f2c75c2b0188be44725b8',
         unchanged:
           'a fold reads related rows under the symbol of its relation, not under a text key made of the name: each rewrite gives the term it gave',
+      },
+      {
+        version: '1,1,1 1 2,1 1',
+        hash: 'a3d16ba51f7ee828a0c727477b2cab4ab144ae4ee359380f125eb260dfa2f67a',
+        unchanged:
+          'Fold and source identities share one registry module. Literal symbol numbers remain process-local, and the relation digest, wire and evaluation rules are unchanged.',
       },
     ],
   },
@@ -3015,6 +3045,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '6dc4167a8fcc8e0c67f2c0c11aee03d51069f3102d16e0a88d113a2266fb720d',
         unchanged:
           'a fold reads related rows under the symbol of its relation, not under a text key made of the name: no write check folds any',
+      },
+      {
+        version: '2',
+        hash: '8633f3096023d73450ee71e9e7af901ba434d68509ed5b542e67bacf14caf05c',
+        unchanged:
+          'Fold and source identities share one registry module. Literal symbol numbers remain process-local, and the relation digest, wire and evaluation rules are unchanged.',
       },
     ],
   },
@@ -3602,6 +3638,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '34bbe1a1dc78c96007f20b71c8c0fae52f92e4f4a6ec7158682ded0f129109d6',
         unchanged:
           'the digest of a relation is made of the same parts; the module now also refuses to give one for a relation that does not say both of its ends',
+      },
+      {
+        version: '1',
+        hash: 'dd3837d90716709560e5c0a8e8bdfb756f5341781713b563bdd92b636c32dd1c',
+        unchanged:
+          'Fold and source identities share one registry module. Literal symbol numbers remain process-local, and the relation digest, wire and evaluation rules are unchanged.',
       },
     ],
   },

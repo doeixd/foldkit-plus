@@ -221,8 +221,8 @@ export default [
   mutation(
     'an object an entry gives holds what records any fold it is handed',
     '../src/node.ts',
-    "export { ownerOf } from './foldMade.js'",
-    "export { ownerOf, kernelFold } from './foldMade.js'",
+    'export { ownerOf, relatedSegment,',
+    'export { ownerOf, kernelFold, relatedSegment,',
     makers,
   ),
   mutation(

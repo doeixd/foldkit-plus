@@ -29,7 +29,7 @@ import {
   wrong,
 } from './nodeParts.js'
 import { freeze, hasOwn } from './platform.js'
-import type { RelationRef } from './relatedRows.js'
+import type { RelationRef } from './foldMade.js'
 
 /** Optional author-declared public label carried for `Transition.refusal` (ignored by all other readers). */
 interface Labeled {

@@ -5,7 +5,7 @@
  * `History.verify` of what a step answered. It keeps apart what the language's
  * equality and a stored form join: `-0` and `0`, a field left out and one
  * holding `undefined`, an `Option` and a record of its shape. The rows a row was
- * given of a relation are no part of it (`relatedRows.ts`), and are left out.
+ * given of a relation are no part of it (`foldMade.ts`), and are left out.
  */
 import { BigDecimal, Equal, Option, Redacted, Schema } from 'effect'
 import {
@@ -34,7 +34,7 @@ import {
   table,
   type Table,
 } from './platform.js'
-import { isRelationSlot } from './relatedRows.js'
+import { isRelationSlot } from './foldMade.js'
 import { isObject, settled } from './stateCopyMarks.js'
 import type { KeyedTable } from './keyedTable.js'
 

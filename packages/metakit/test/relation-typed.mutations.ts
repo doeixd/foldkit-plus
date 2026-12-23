@@ -33,7 +33,7 @@ export default [
     name: 'Relation.withRows keys typed relations by string name instead of Symbol slot',
     edits: [
       {
-        file: '../src/relatedRows.ts',
+        file: '../src/foldMade.ts',
         find: '[relation.slot]: { rows, whole }',
         replace: '[relatedSegment(relation.name)]: { rows, whole }',
       },
@@ -100,8 +100,8 @@ export default [
     name: 'a relation is found by a symbol its name gives',
     edits: [
       {
-        file: '../src/relatedRows.ts',
-        find: 'const slot = Symbol(name)',
+        file: '../src/foldMade.ts',
+        find: 'const slot = freshSymbol(name)',
         replace: 'const slot = Symbol.for(name)',
       },
     ],

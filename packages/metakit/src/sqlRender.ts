@@ -8,7 +8,7 @@ import { Option, Result } from 'effect'
 import type { ForeignLowerings } from './operationSql.js'
 import * as Path from './path.js'
 import { hasNul, holdsLoneSurrogate, wellFormed } from './portable.js'
-import type { RelationRef } from './relatedRows.js'
+import type { RelationRef } from './foldMade.js'
 import type { Relation } from './relation.js'
 import type { LowerUnsupportedError } from './passes/error.js'
 import {

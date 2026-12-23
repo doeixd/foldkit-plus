@@ -7,6 +7,17 @@ const tests = ['packages/metakit/test/related-rows-identity.test.ts']
 
 export default [
   {
+    name: 'numbering a caller symbol as a literal key makes it a relation slot',
+    edits: [
+      {
+        file: '../src/foldMade.ts',
+        find: 'symbols.set(key, { id, name: undefined })',
+        replace: 'symbols.set(key, { id, name: key.description })',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'a forged receiver relation passes as a definition',
     edits: [
       {
@@ -43,7 +54,7 @@ export default [
     name: 'rows under the name of a relation read as none',
     edits: [
       {
-        file: '../src/relatedRows.ts',
+        file: '../src/foldMade.ts',
         find: '  if (Object.hasOwn(row, relatedSegment(name))) {',
         replace: '  if (false) {',
       },
@@ -54,9 +65,9 @@ export default [
     name: 'rows of another relation of one name read as none',
     edits: [
       {
-        file: '../src/relatedRows.ts',
-        find: 'key.description === name && isRelationSlot(',
-        replace: 'key.description !== name && isRelationSlot(',
+        file: '../src/foldMade.ts',
+        find: 'symbols.get(key)?.name === name',
+        replace: 'symbols.get(key)?.name !== name',
       },
     ],
     tests,
@@ -65,9 +76,9 @@ export default [
     name: 'any symbol that spells the name is taken for rows',
     edits: [
       {
-        file: '../src/relatedRows.ts',
-        find: '&& isRelationSlot(key)',
-        replace: '',
+        file: '../src/foldMade.ts',
+        find: 'symbols.get(key)?.name === name',
+        replace: 'key.description === name',
       },
     ],
     tests,

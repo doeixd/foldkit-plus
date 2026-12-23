@@ -15,7 +15,7 @@
  * - `Keyed` / `HeldList` values are preserved (normalizing rows if needed);
  * - allowed atomic Effect data types (`Date`, `RegExp`, `DateTime.Utc`,
  *   `Duration`, `BigDecimal`) are preserved;
- * - a record's related rows (`relatedRows.ts`) stay under their relation's
+ * - a record's related rows (`foldMade.ts`) stay under their relation's
  *   symbol, read as any other value it holds;
  * - non-enumerable own properties, other symbol keys, accessors, sparse or extended
  *   arrays, colliding well-formed record keys, cycles, throwing traps, and all
@@ -60,7 +60,7 @@ import {
   setProto,
 } from './platform.js'
 import { holdsLoneSurrogate, wellFormed } from './portable.js'
-import { isRelationSlot } from './relatedRows.js'
+import { isRelationSlot } from './foldMade.js'
 
 // Re-export the single canonical well-formed text normalization (never duplicate).
 export { holdsLoneSurrogate, wellFormed, wellFormed as wellFormedText }

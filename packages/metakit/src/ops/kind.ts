@@ -6,7 +6,7 @@
 import { Option, SchemaAST } from 'effect'
 import * as Node from '../node.js'
 import { isHeldList, readable } from '../pathStore.js'
-import { misplacedRows, readRelated } from '../relatedRows.js'
+import { misplacedRows, readRelated } from '../foldMade.js'
 import { membersDroppingChecks } from '../absenceShape.js'
 import { isFiniteNumber, isInteger, isText } from '../schemaAdmits.js'
 import { maxMagnitude } from '../passes/shapeSchema.js'

@@ -10,7 +10,7 @@ import * as Node from '../node.js'
 import { readable } from '../path.js'
 import type { Pin } from '../keyedPin.js'
 import { type HeldList, rowsOf } from '../pathStore.js'
-import { misplacedRows, readRelated } from '../relatedRows.js'
+import { misplacedRows, readRelated } from '../foldMade.js'
 import type { ForeignImplementations } from './eval.js'
 
 /** The elements a `Rows` node folds, read from its source, or the value it gives without them. */

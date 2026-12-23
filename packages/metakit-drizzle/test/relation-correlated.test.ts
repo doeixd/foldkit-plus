@@ -15,7 +15,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Bool, Eq, Expr, Num, Opt, Ord, Path, Verdict } from '@doeixd/metakit'
 import * as Drizzle from '../src/index.js'
 import * as Relation from '@doeixd/metakit/relation'
-import { withRelated } from '../../metakit/src/relatedRows.js'
+import { withRelated } from '../../metakit/src/foldMade.js'
 import * as Sql from '@doeixd/metakit/sql'
 
 const Company = Schema.Struct({

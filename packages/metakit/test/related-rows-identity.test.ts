@@ -131,8 +131,10 @@ describe('a fold reads the rows of the relation it was built from', () => {
       expect(answer(total, { row: held })).toBe(null)
       expect(holdsValue(Node.RowsOver.Related({ of: row.node, relation: Lines }), held)).toBe(true)
     }
-    // A symbol of the caller's own that spells the name and holds no rows.
-    expect(answer(total, { row: { id: 1, [Symbol('lines')]: 1 } })).toBe(null)
+    const caller = { id: 1, [Symbol('lines')]: 1 }
+    const key = Node.key(Node.Lit({ value: caller }))
+    expect(Node.key(Node.Lit({ value: caller }))).toBe(key)
+    expect(answer(total, { row: caller })).toBe(null)
   })
 
   it.each(misplaced)('leaving a partly known row open where they are held %s', (_, held) => {
