@@ -17,6 +17,7 @@
  */
 import { Option } from 'effect'
 import { type Copying, fieldOnce, isStop, settled, Stop } from './copyWalk.js'
+import { isPart, PARTIAL_LIST } from './loweredTable.js'
 import { effectOption } from './loweredOption.js'
 import {
   arrayProto,
@@ -99,6 +100,7 @@ const readingOf = (value: object, walk: Copying, session: Session): Read => {
 }
 
 const viewOf = (value: unknown, walk: Copying, session: Session): unknown => {
+  if (isPart(value)) return refuse(session, PARTIAL_LIST)
   // What can never change is its own view.
   if (typeof value !== 'object' || value === null || settled(value)) return value
   const known = session.made.get(value)

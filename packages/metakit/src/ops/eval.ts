@@ -7,6 +7,7 @@
  * or a `Node.Refusal`. Uses each `Call`'s embedded `op.evaluate` directly, so
  * evaluating an expression never pulls unused operators into a bundle.
  */
+import { isPart, PARTIAL_LIST } from '../loweredTable.js'
 import { Option } from 'effect'
 import { toLogicalValue, wellFormed } from '../logicalDomain.js'
 import { type Authentic, isAuthentic } from '../made.js'
@@ -39,7 +40,7 @@ export const valueOf = (value: unknown): unknown =>
 
 /** Reading a list the environment holds in part as the list: its size, order and indices are not the list's. Every evaluation of a list reads it through a path, so this is the one place that refuses it. */
 const partialList = (): Node.Refusal =>
-  new Node.Refusal({ reason: 'unsupported', at: 'path', detail: 'a list held in part' })
+  new Node.Refusal({ reason: 'unsupported', at: 'path', detail: PARTIAL_LIST })
 
 /** The refusal of a part of the environment no copy reads: an accessor, a property no decoded value holds, a read that throws. */
 export const unreadable = (stop: Stop<unknown>): Node.Refusal =>
@@ -153,7 +154,7 @@ export const readSegment = (
   const list = safeHeldList(value)
   if (Node.isRefusal(list)) return list
   if (list !== undefined) {
-    return list.whole ? Option.getOrNull(rowAtSegment(list, segment)) : partialList()
+    return isPart(list) ? partialList() : Option.getOrNull(rowAtSegment(list, segment))
   }
   if (value === null || value === undefined || typeof value !== 'object') return null
   if (reads === undefined) {
@@ -198,7 +199,7 @@ const readSegmentsRaw = (
   if (Node.isRefusal(leaf)) return leaf
   const list = safeHeldList(leaf)
   if (Node.isRefusal(list)) return list
-  return list !== undefined && !list.whole ? partialList() : readValue(leaf)
+  return isPart(list) ? partialList() : readValue(leaf)
 }
 
 /**

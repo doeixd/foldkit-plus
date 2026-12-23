@@ -408,7 +408,7 @@ export const settleNode = (
   foreign: ForeignImplementations = EMPTY_FOREIGN,
   rewritePolicy?: ForeignRewritePolicy,
   facts?: FactSources,
-  walk: Copying = reading(),
+  walk: Copying = reading(true),
 ): Settled =>
   settleWithTracker(node, partialEnv, foreign, rewritePolicy, facts, createEvidenceTracker(), walk)
 
@@ -443,7 +443,7 @@ export const judgeNode = (
   foreign: ForeignImplementations = EMPTY_FOREIGN,
   rewritePolicy?: ForeignRewritePolicy,
   facts?: FactSources,
-  walk: Copying = reading(),
+  walk: Copying = reading(true),
 ): Verdict.Verdict<Node.Refusal> => {
   const tracker = createEvidenceTracker()
   return Settled.$match(

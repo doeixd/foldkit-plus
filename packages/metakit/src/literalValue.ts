@@ -9,6 +9,7 @@
  * holds. A row with its related rows, under a symbol, is copied and named with
  * them. A term a caller writes holds none (`outside`, given by `literal`).
  */
+import { isPart, PARTIAL_LIST } from './loweredTable.js'
 import { isAuthentic } from './made.js'
 import {
   descriptorOf,
@@ -45,6 +46,7 @@ const copyOf = (value: unknown, walk: Walk): unknown => {
     throw walk
   }
   if (value === null || ['string', 'number', 'boolean'].includes(typeof value)) return value
+  if (isPart(value)) refuse('must not contain ' + PARTIAL_LIST)
   const list = isArray(value)
   if (typeof value !== 'object' || !(list ? isPlainArray(value) : isPlainRecord(value)))
     return outside !== undefined || list || typeof value === 'function' ? refuse() : value

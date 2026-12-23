@@ -30,6 +30,7 @@ import {
   Stop,
   walkWith,
 } from './copyWalk.js'
+import { isPart, PARTIAL_LIST } from './loweredTable.js'
 import { effectOption } from './loweredOption.js'
 
 /** The walk of a reader that reads every object neither plain nor an `Option` in place. */
@@ -61,8 +62,10 @@ const readGuide: Guide<undefined, Place> = {
   index: () => undefined,
   element: () => undefined,
   entry: () => [undefined, undefined],
-  kind: (_, value, _proto, _earlier, copy) =>
-    optionRead(value, held => copy(undefined, held, undefined)),
+  kind: (_, value, _proto, _earlier, copy, state) => {
+    if (!state.reads?.knownRows && isPart(value)) return new Stop<Place>([], PARTIAL_LIST)
+    return optionRead(value, held => copy(undefined, held, undefined))
+  },
   indexSegment: atIndex,
   keySegment: atKey,
 }

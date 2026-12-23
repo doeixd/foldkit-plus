@@ -11,9 +11,9 @@ export default [
     edits: [
       {
         file: '../src/interpreterPrepare.ts',
-        find: `          if (c === true) return thenFn(env)
-          if (c === false) return elseFn(env)`,
-        replace: `          if (c === true) return thenFn(env)
+        find: `          if (c === true) return thenFn(env, reads)
+          if (c === false) return elseFn(env, reads)`,
+        replace: `          if (c === true) return thenFn(env, reads)
           if (c === false) return null`,
       },
     ],
@@ -24,10 +24,10 @@ export default [
     edits: [
       {
         file: '../src/interpreterPrepare.ts',
-        find: `          if (elseFn !== undefined) return elseFn(env)
+        find: `          if (elseFn !== undefined) return elseFn(env, reads)
           return new Node.Refusal({
             reason: 'unmatched',`,
-        replace: `          if (elseFn !== undefined) return elseFn(env)
+        replace: `          if (elseFn !== undefined) return elseFn(env, reads)
           return null
           return new Node.Refusal({
             reason: 'unmatched',`,

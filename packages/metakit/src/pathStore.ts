@@ -10,7 +10,7 @@
 import { Option } from 'effect'
 import type { Pin } from './keyedPin.js'
 import type { StructuredKey } from './keySelection.js'
-import { isTable } from './loweredTable.js'
+import { isHeldList } from './loweredTable.js'
 import { HeldListId, isRefusal, readable, type Refusal } from './nodeOps.js'
 import type { Rows } from './nodeTree.js'
 
@@ -77,9 +77,7 @@ export interface HeldList {
   readonly pinOf: (rows: Rows) => Option.Option<Pin>
 }
 
-/** Whether `value` is a held list this copy of the package made (`loweredTable.ts`): its mark alone, which data can carry, is not enough. */
-export const isHeldList = (value: unknown): value is HeldList =>
-  isTable(value) && hasOwn(value, HeldListId)
+export { isHeldList }
 
 /** The rows of a list value in order: an array as it is, a held list's rows; none for any other value. */
 export const rowsOf = (value: unknown): Option.Option<ReadonlyArray<unknown>> =>

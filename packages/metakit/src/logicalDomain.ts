@@ -33,7 +33,7 @@ import {
   isEffectHashSet,
 } from './effectValue.js'
 import { effectOption } from './loweredOption.js'
-import { claimsList, isTable, LIST_NOT_MADE_HERE } from './loweredTable.js'
+import { claimsList, isPart, PARTIAL_LIST, isTable, LIST_NOT_MADE_HERE } from './loweredTable.js'
 import { isRefusal, Refusal } from './nodeOps.js'
 import { canonicalizeSet, MEMBERS_APART } from './nodeOrder.js'
 import {
@@ -241,6 +241,7 @@ const objectOf = (value: object, at: string, read: Read): unknown => {
     for (const item of value) append(items, item)
     return setOf(items, at, read)
   }
+  if (isPart(value)) return unsupported(at, PARTIAL_LIST)
   if (isTable(value)) return heldListOf(value, at, read)
   if (claimsList(value)) return unsupported(at, LIST_NOT_MADE_HERE)
 

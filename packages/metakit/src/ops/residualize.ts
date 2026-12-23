@@ -164,7 +164,7 @@ const runSpecialize = (
   if (!parts.ok) return Node.Lit({ value: parts.refusal })
   const { foreign, rewritePolicy } = parts
   // The caller's environment is read once (`readOnce.ts`); a property no walk reads is not known.
-  const reads = reading()
+  const reads = reading(true)
   const bounds = new WeakMap<Node.Node, BoundHint>()
   const residual = viewFor(foreign, rewritePolicy, trace, bounds)
   const observed: (ObservedRewritePolicy & Authentic<ForeignRewritePolicy>) | undefined =

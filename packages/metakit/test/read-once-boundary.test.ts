@@ -104,7 +104,7 @@ const PURE_GUARDS: ReadonlySet<string> = new Set([
   'refuseClaim',
 ])
 const SHARED_SNAPSHOT_RE =
-  /\b(reading|copying)\(\)|\b(copyRead|copyState|copyValue|copyInput|copySupplied)\b/
+  /\b(reading\((?:true)?\)|copying\(\))|\b(copyRead|copyState|copyValue|copyInput|copySupplied)\b/
 
 interface CensusRow {
   readonly file: string

@@ -390,6 +390,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The dense positions reader infers its element type for typed inputs. Its checks and the values read by evaluation are unchanged.',
       },
+      { version: '21', hash: '0aa3d4e9ae9d37105230652b99132bc21e81bbef4cac22c87e3058d5f34a1aab' },
     ],
   },
   {
@@ -1273,6 +1274,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The four key readers share scalarKey. The prover and the equality classes of admissible keys stay the same.',
       },
+      {
+        version: '+prove@15 1',
+        hash: '970ed4ed9997e922747463b50a142a49e97bd63de78b84b917fa440ed57fa6d1',
+        unchanged:
+          'The prover emits the same obligations. The evaluation version separates proofs about the old reader.',
+      },
     ],
   },
   {
@@ -1854,6 +1861,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '9639f87b7ee03c7a806f17838596972cd3709db1cb6120987f79cea7e4b35467',
         unchanged:
           'The evaluator now uses the key kernel shared with compiled steps. No lowered node, check or output changes.',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@9 metakit/lowered-structured@2 4',
+        hash: '4827a70c82df2c1481c88191e59e0851a9f0bc72a50d3b99fb51a68ad0179453',
       },
     ],
   },
@@ -2463,6 +2474,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Counted values retain their scalar tags and skip null. SQL generation is unchanged.',
       },
+      {
+        version: '2,2 2 6',
+        hash: '3c05bc5b11ba4ec3614f9b2daaef39be1913766dec3de075ea6ce90617fb81c0',
+        unchanged:
+          'The SQL passes still emit the same text and slots. No SQL literal carries a partly known keyed list.',
+      },
     ],
   },
   {
@@ -2781,6 +2798,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '538d1430ee776f56b032f0eac89e7b46236136bcc2f4b1463cd5a4bb05455d3f',
         unchanged:
           'Sharing key normalization leaves the countDistinct identity and every rewrite unchanged.',
+      },
+      {
+        version: '1,1,1 1 2,1 1',
+        hash: 'c8275228dae1035cfca849c2286ae0666f2e09270e5abf087db39fd57b118fb9',
+        unchanged:
+          'The rewrite rules are unchanged. Partial evaluation still reads known rows explicitly and the evaluation version keys its answers.',
       },
     ],
   },
@@ -3265,6 +3288,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'a44502db40bd4bfd99e0e5bc5cebc1182fe40bdd9b275720c8d8b89de4ea861d',
         unchanged:
           'Value keys use the existing scalar kernel. Writes still check the same row keys and constraints.',
+      },
+      {
+        version: '2',
+        hash: '79a5126fe8d048182759ceb72d76da0c107351e18d3b111d7877cb98ba5d6084',
+        unchanged:
+          'Write checks already refuse a partial keyed list. Only the readers of expressions change.',
       },
     ],
   },

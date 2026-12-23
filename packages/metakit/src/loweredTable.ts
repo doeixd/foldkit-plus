@@ -7,6 +7,7 @@
  * it holds is taken for a list's. It imports only the platform's functions
  * captured at load.
  */
+import type { HeldList } from './pathStore.js'
 import type { KeyedTable } from './keyedTable.js'
 import { facts, hasOwn, marks } from './platform.js'
 
@@ -140,3 +141,12 @@ export const madeByKeyBy = /* @__PURE__ */ marks() // state: a fact of a key fix
  */
 export const readerOf = (value: unknown): TableReader | undefined =>
   typeof value === 'object' && value !== null ? vouched.get(value) : undefined
+
+/** Whether `value` is a held list this copy of the package made: its mark alone, which data can carry, is not enough. */
+export const isHeldList = (value: unknown): value is HeldList =>
+  isTable(value) && hasOwn(value, HeldListId)
+
+/** Only a held list made here can represent the known rows of a longer list. */
+export const isPart = (value: unknown): boolean => isHeldList(value) && !value.whole
+
+export const PARTIAL_LIST = 'a list held in part'

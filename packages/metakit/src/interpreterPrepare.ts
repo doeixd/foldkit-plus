@@ -1,16 +1,24 @@
 /** Evidence-gated prepared execution: an expression compiled once into a closure tree, no `eval()` (`@doeixd/metakit/interpreter`). */
 import { applyForeign, foreignEntry } from './implementationTable.js'
 import { isAuthentic } from './made.js'
-import { Effect, Option, Result } from 'effect'
+import { reading, type Copying } from './copyWalk.js'
+import { Effect, Option } from 'effect'
 import * as Artifact from './artifact.js'
 import { formatValue } from './build.js'
-import * as Expr from './expr.js'
+import type * as Expr from './expr.js'
 import { Interpreter } from './interpreterBackend.js'
 import { readiness } from './languageReadiness.js'
 import * as Node from './node.js'
 import { foreignRunBy } from './nodeReads.js'
 import { hasNul } from './portable.js'
-import { applyCallOp, EVALUATION_VERSION, matchArm, readSegments, valueOf } from './ops/eval.js'
+import {
+  applyCallOp,
+  evalNode,
+  EVALUATION_VERSION,
+  matchArm,
+  readSegments,
+  valueOf,
+} from './ops/eval.js'
 
 export interface PrepareOptions {
   /** Stable identities for foreign implementations, as `Artifact.EvidenceKeyInput.foreignIdentities`. */
@@ -35,7 +43,7 @@ export interface PreparedPlan<Env, A> {
   readonly evaluateSync: (env: Env) => A | null | Node.Refusal
 }
 
-type CompiledFn = (env: unknown) => unknown
+type CompiledFn = (env: unknown, reads: Copying) => unknown
 
 const compileNode = (
   root: Node.Node,
@@ -43,11 +51,11 @@ const compileNode = (
 ): { readonly fn: CompiledFn; readonly hybrid: boolean } => {
   let hybrid = false
 
-  /** A node evaluated by `Expr.evalResult` itself, which hands a function a view of what is held. */
-  const delegated = (node: Node.Node): CompiledFn => {
-    const term = Expr.fromNode<unknown, unknown>(node)
-    return env => Result.merge(Expr.evalResult(term, env, { foreign }))
-  }
+  // A delegated fold or callback sees the same fields as the prepared paths around it.
+  const delegated =
+    (node: Node.Node): CompiledFn =>
+    (env, reads) =>
+      evalNode(node, env, foreign, reads, 'view')
 
   const visit = (node: Node.Node): CompiledFn =>
     Node.$match(node, {
@@ -57,8 +65,8 @@ const compileNode = (
       },
       Path: ({ segments, bound, forms }): CompiledFn => {
         // Evaluation's own whole read, so a path of any length reads here as `Expr.evaluate` reads it.
-        const read = (env: unknown) => readSegments(env, segments, undefined, forms)
-        return bound === undefined ? read : env => read(Node.element(env, bound))
+        const read: CompiledFn = (env, reads) => readSegments(env, segments, reads, forms)
+        return bound === undefined ? read : (env, reads) => read(Node.element(env, bound), reads)
       },
       Call: ({ op, args }): CompiledFn => {
         const argFns = args.map(visit)
@@ -66,9 +74,9 @@ const compileNode = (
         const apply = Node.isForeign(op)
           ? (values: ReadonlyArray<unknown>) => applyForeign(op, values, foreign)
           : (values: ReadonlyArray<unknown>) => applyCallOp(op, values, args)
-        return (env: unknown) => {
+        return (env, reads) => {
           const values = new Array<unknown>(argFns.length)
-          for (let i = 0; i < argFns.length; i++) values[i] = argFns[i]!(env)
+          for (let i = 0; i < argFns.length; i++) values[i] = argFns[i]!(env, reads)
           return apply(values)
         }
       },
@@ -76,10 +84,10 @@ const compileNode = (
         const condFn = visit(cond)
         const thenFn = visit(t)
         const elseFn = visit(otherwise)
-        return (env: unknown) => {
-          const c = condFn(env)
-          if (c === true) return thenFn(env)
-          if (c === false) return elseFn(env)
+        return (env, reads) => {
+          const c = condFn(env, reads)
+          if (c === true) return thenFn(env, reads)
+          if (c === false) return elseFn(env, reads)
           if (c === null || Node.isRefusal(c)) return c
           return Node.illTyped('if', 'a boolean', c)
         }
@@ -93,18 +101,18 @@ const compileNode = (
           if (!table.has(key)) table.set(key, visit(branch))
         }
         const elseFn = Option.isSome(otherwise) ? visit(otherwise.value) : undefined
-        return (env: unknown) => {
-          const target = onFn(env)
+        return (env, reads) => {
+          const target = onFn(env, reads)
           if (Node.isRefusal(target)) return target
           if (typeof target === 'string' && !hasNul(target)) {
             const hit = table.get(Node.wellFormed(target))
-            if (hit !== undefined) return hit(env)
+            if (hit !== undefined) return hit(env, reads)
           } else {
             const taken = matchArm(match, target)
             if ('value' in taken) return taken.value
             // For these subjects the only branch matchArm can select is the fallback.
           }
-          if (elseFn !== undefined) return elseFn(env)
+          if (elseFn !== undefined) return elseFn(env, reads)
           return new Node.Refusal({
             reason: 'unmatched',
             at: 'match',
@@ -181,7 +189,8 @@ export const prepare = <Env, A>(
         : Option.none()
 
     const { fn, hybrid } = compileNode(expr.node, backend.foreign)
-    const evaluateSync = (env: Env): A | null | Node.Refusal => fn(env) as A | null | Node.Refusal
+    const evaluateSync = (env: Env): A | null | Node.Refusal =>
+      fn(env, reading()) as A | null | Node.Refusal
     const evaluate = (env: Env): Effect.Effect<A | null, Node.Refusal> =>
       Effect.suspend(() => {
         const out = evaluateSync(env)

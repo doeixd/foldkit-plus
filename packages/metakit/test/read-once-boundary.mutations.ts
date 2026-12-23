@@ -110,7 +110,7 @@ export default [
       {
         file: './read-once-boundary.test.ts',
         find,
-        replace: replacing('can.ts', 'const walk = reading()', 'const walk = undefined'),
+        replace: replacing('can.ts', 'const walk = reading(true)', 'const walk = undefined'),
       },
     ],
     tests,

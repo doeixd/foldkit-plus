@@ -114,22 +114,22 @@ export default [
     edits: [
       {
         file: evaluate,
-        find: '  return list !== undefined && !list.whole ? partialList() : readValue(leaf)',
+        find: '  return isPart(list) ? partialList() : readValue(leaf)',
         replace: '  return readValue(leaf)',
       },
     ],
-    tests: [test],
+    tests: [test, 'packages/metakit/test/partial-ingress.test.ts'],
   },
   {
     name: 'evaluation indexes a partial list',
     edits: [
       {
         file: evaluate,
-        find: 'return list.whole ? Option.getOrNull(rowAtSegment(list, segment)) : partialList()',
+        find: 'return isPart(list) ? partialList() : Option.getOrNull(rowAtSegment(list, segment))',
         replace: 'return Option.getOrNull(rowAtSegment(list, segment))',
       },
     ],
-    tests: [test],
+    tests: [test, 'packages/metakit/test/partial-ingress.test.ts'],
   },
   {
     name: 'the list Schema admits a partial list',

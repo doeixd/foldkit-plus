@@ -6,7 +6,7 @@ export default [
     edits: [
       {
         file: '../src/interpreterPrepare.ts',
-        find: 'const read = (env: unknown) => readSegments(env, segments, undefined, forms)',
+        find: 'const read: CompiledFn = (env, reads) => readSegments(env, segments, reads, forms)',
         replace:
           'const read = (env: unknown) => segments.reduce<unknown>((at, s) => Reflect.get(Object(at), s), env)',
       },

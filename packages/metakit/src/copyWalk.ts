@@ -61,6 +61,7 @@ interface FieldRead {
  * reads each part once: each own property it read, by its owner (`fieldOnce`).
  */
 export interface Reads {
+  readonly knownRows: boolean
   readonly fields: Facts<object, object>
   /** Each list read by its positions alone (`positionsOf`), which a whole read does not take for itself. */
   readonly lists: Facts<object, unknown>
@@ -76,11 +77,11 @@ export const copying = (): Copying => ({ fresh: marks(), open: marks() })
  * read once (`fieldOnce`), each value a path ends at copied once, remembered
  * by the value it was given.
  */
-export const reading = (): Copying => ({
+export const reading = (knownRows = false): Copying => ({
   fresh: marks(),
   open: marks(),
   wholes: facts(),
-  reads: { fields: facts(), lists: facts(), once: fieldOnce },
+  reads: { knownRows, fields: facts(), lists: facts(), once: fieldOnce },
 })
 
 /**

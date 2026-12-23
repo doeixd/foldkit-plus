@@ -150,7 +150,7 @@ export const affordances = <State, Transitions extends Readonly<Record<string, u
   const checked = checkReaderOptions(options)
   // Read `state` and `options` once across every client arm with an explicitly threaded walk.
   const partial = { state }
-  const walk = reading()
+  const walk = reading(true)
   for (const tag of Object.keys(machine.transitions) as Array<ClientTag>) {
     const transition = ownTransition(
       machine.transitions[tag] as Transition<State, unknown, unknown, unknown>,

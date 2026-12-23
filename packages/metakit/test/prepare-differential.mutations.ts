@@ -11,7 +11,7 @@ export default [
     edits: [
       {
         file: '../src/interpreterPrepare.ts',
-        find: 'const read = (env: unknown) => readSegments(env, segments, undefined, forms)',
+        find: 'const read: CompiledFn = (env, reads) => readSegments(env, segments, reads, forms)',
         replace:
           'const read = (env: unknown) => valueOf(segments.reduce<unknown>((at, s) => (typeof at === "object" && at !== null && Object.hasOwn(at, s) ? Reflect.get(at, s) : null), env))',
       },
@@ -23,7 +23,7 @@ export default [
     edits: [
       {
         file: '../src/interpreterPrepare.ts',
-        find: 'const read = (env: unknown) => readSegments(env, segments, undefined, forms)',
+        find: 'const read: CompiledFn = (env, reads) => readSegments(env, segments, reads, forms)',
         replace:
           'const read = (env: unknown) => (segments.reduce<unknown>((at, s) => (typeof at === "object" && at !== null && Object.hasOwn(at, s) ? Reflect.get(at, s) : null), env))',
       },

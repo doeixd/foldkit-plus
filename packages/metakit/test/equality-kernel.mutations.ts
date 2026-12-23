@@ -80,9 +80,9 @@ export default [
     name: 'a list held in part under a Some is read whole',
     edits: [
       {
-        file: '../src/ops/eval.ts',
-        find: '  return list !== undefined && !list.whole ? partialList() : readValue(leaf)',
-        replace: '  return readValue(leaf)',
+        file: '../src/loweredTable.ts',
+        find: 'isHeldList(value) && !value.whole',
+        replace: 'false',
       },
     ],
     tests: read,

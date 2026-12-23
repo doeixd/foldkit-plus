@@ -9,6 +9,8 @@ version changed; `pnpm` skips versions already in the registry.
 
 ### Breaking
 
+- `@doeixd/metakit` — Use `Keyed.partial` for partial evaluation. Ordinary expressions, including prepared and compiled reads, refuse a partially known list as `unsupported`. An opaque function cannot read or return one. Constructing a `Node.Lit` containing one throws. Use `Keyed.make` when all rows are known.
+
 - `@doeixd/metakit/sql` — Pass `supplied` as an own data property to SQL updates and migrations, including keyed, writer and Drizzle updates. A getter or inherited property gives `LowerUnsupportedError`. Stored updates check and copy input and supplied values when requested, before the Effect runs.
 
 - `@doeixd/metakit/abstract` — Pass original expressions to `checkGoal`, `checkInvariant` and `facts`. A spread copy loses its identity. Give options and per-slice labels and scopes as own data properties, and `assume` as a dense array. The checker uses the same goal for proof and replay.

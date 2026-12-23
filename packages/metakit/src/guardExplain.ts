@@ -339,7 +339,7 @@ const explainWith = <Env>(
       parts: [],
     }
   }
-  const walk = reading()
+  const walk = reading(true)
   return {
     verdict: verdictShown(node, partialEnv, opts, roots, walk),
     parts: explainLabeledNode<Env>(
@@ -446,7 +446,7 @@ export const refusalGuard = <State, Input, Emit, Supplied>(
 ): PublicRefusal => {
   const opts = checkReaderOptions(options)
   if (!opts.ok) return emptyRefusal('unknown')
-  const walk = reading()
+  const walk = reading(true)
   if (partial !== null && typeof partial === 'object') {
     if (!rootReadable(partial, walk)) return emptyRefusal('refused')
     const inputRead = fieldOnce<unknown>(partial, 'input', walk)
