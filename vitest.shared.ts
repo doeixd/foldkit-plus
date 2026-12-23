@@ -37,10 +37,10 @@ export const budgetsElsewhere =
  * The tests that make a production build of a page or a package. Run beside
  * the rest in one shard, they starved CI's runner of memory until it lost
  * contact with GitHub (PR #564's fourth shard), so on CI they run in the
- * `builds` job (`FOLDKIT_BUILDS=1`) with few workers, or the `prerender` job; locally they stay in
+ * `builds` job (`FOLDKIT_BUILDS=pages`) with few workers, or the `prerender` job; locally they stay in
  * `pnpm test`.
  */
-export const buildTests = [
+const pages = [
   'examples/**/test/bundle.test.ts',
   'examples/auth/test/{boot,split}.test.ts',
   'examples/cms/test/routes.test.ts',
@@ -50,9 +50,21 @@ export const buildTests = [
   'scripts/test/{readOnlyPage,publishedBuild}.test.ts',
   // Builds a page with `@doeixd/metakit/vite`'s plugin, and runs Vite servers.
   'packages/metakit/test/loadable-vite.test.ts',
-  // Prerenders the whole site: 10 of the 12.5 minutes of the shard that held it.
-  'examples/site/test/prerender.test.ts',
-] as const
+]
+const prerender = ['examples/site/test/prerender.test.ts']
+export const buildTests = [...pages, ...prerender]
+
+/** The same lists that leave the shards select the files each build job runs. */
+export const buildSelection = (otherwise: string[]) => {
+  switch (process.env.FOLDKIT_BUILDS) {
+    case 'pages':
+      return pages
+    case 'prerender':
+      return prerender
+    default:
+      return otherwise
+  }
+}
 
 /**
  * Whether the build tests are left to the `builds` job: on CI, outside it and

@@ -142,7 +142,7 @@ describe('a page built with loadables()', { timeout: 180_000 }, () => {
         fingerprint: executable,
         reader: {
           id: '@doeixd/metakit/vite/loadable',
-          version: `${PACKAGE_VERSION}+loadable@6+codec@4`,
+          version: `${PACKAGE_VERSION}+loadable@6+codec@${Artifact.CODEC_VERSION}`,
         },
         profile: profile.id,
       }),
@@ -375,8 +375,24 @@ describe('the dev server', () => {
   it('writes a definition again when a module it imports changes', async () => {
     const root = scratch('loadable-dev-')
     cpSync(join(fixtures, 'loadable'), root, { recursive: true })
+    const statePath = join(root, 'state.ts').replaceAll('\\', '/')
+    let signalUpdate!: () => void
+    const updated = new Promise<void>(resolve => {
+      signalUpdate = resolve
+    })
+    const settings = config(root)
     const server = await createServer({
-      ...config(root),
+      ...settings,
+      plugins: [
+        settings.plugins,
+        {
+          name: 'observe-loadable-update',
+          enforce: 'post',
+          hotUpdate({ file }) {
+            if (file === statePath && this.environment.config.consumer === 'client') signalUpdate()
+          },
+        },
+      ],
       // Vite runs no `hotUpdate` hook with `hmr: false`; no socket is needed for one to run.
       server: { middlewareMode: true, ws: false },
       appType: 'custom',
@@ -386,14 +402,9 @@ describe('the dev server', () => {
       const file = join(root, 'counter.loadable.ts').replaceAll('\\', '/')
       const id = `\0metakit-loadable:Add@${file}`
       expect(await container.load(id)).toContain('"open"')
-      const statePath = join(root, 'state.ts')
       writeFileSync(statePath, readFileSync(statePath, 'utf8').replace("'open'", "'shut'"))
-      // The watcher reports the change on its own time; wait for it, a bounded number of times.
-      let code = ''
-      for (let tries = 0; tries < 100 && !code.includes('"shut"'); tries++) {
-        await new Promise(done => setTimeout(done, 50))
-        code = String(await container.load(id))
-      }
+      await updated
+      const code = String(await container.load(id))
       expect(code).toContain('"shut"')
       expect(code).not.toContain('"open"')
     } finally {

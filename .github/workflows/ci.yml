@@ -308,7 +308,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      FOLDKIT_BUILDS: '1'
+      FOLDKIT_BUILDS: prerender
     steps:
       # The link check reads a post's links to a release tag in that tag's tree.
       - uses: actions/checkout@v7
@@ -317,7 +317,7 @@ jobs:
 
       - uses: ./.github/actions/setup-workspace
 
-      - run: pnpm exec vitest run --project unit examples/site/test/prerender.test.ts
+      - run: pnpm exec vitest run --project unit
 
   # PGlite's database collates by `C`, so a collation the Drizzle compiler
   # forgets to write passes every other test (expr-operations-DESIGN §17). These
@@ -434,7 +434,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      FOLDKIT_BUILDS: '1'
+      FOLDKIT_BUILDS: pages
     steps:
       - uses: actions/checkout@v7
 
@@ -446,14 +446,7 @@ jobs:
 
       - run: tar -xmf packages-dist.tar && rm -f packages-dist.tar
 
-      - run: >-
-          pnpm exec vitest run --project unit --maxWorkers=2
-          test/bundle.test.ts auth/test/boot.test.ts auth/test/split.test.ts
-          examples/cms/test/routes.test.ts
-          .build.test.ts
-          packages/mixins-ui/test/breadcrumbBuild.test.ts
-          packages/mixins-ui/test/treeShaking.test.ts
-          scripts/test/readOnlyPage.test.ts scripts/test/publishedBuild.test.ts
+      - run: pnpm exec vitest run --project unit --maxWorkers=2
 
   # Every performance budget, on one quiet Linux runner, reusing prebuilt `dist`.
   perf:

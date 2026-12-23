@@ -3,6 +3,7 @@ import { playwright } from '@vitest/browser-playwright'
 import { defineConfig, mergeConfig } from 'vitest/config'
 import {
   budgetsElsewhere,
+  buildSelection,
   buildTests,
   buildsElsewhere,
   inBrowser,
@@ -62,7 +63,7 @@ export default defineConfig({
       mergeConfig(shared, {
         test: {
           name: 'unit',
-          include: everywhere,
+          include: buildSelection(everywhere),
           exclude: [
             ...browserTests,
             ...(budgetsElsewhere ? perfTests.unit : []),
