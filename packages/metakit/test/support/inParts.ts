@@ -64,6 +64,16 @@ export const inParts = <Case, Found>({
   })
 }
 
+/** One record of counts from several, each name the sum of what they give it. */
+export const totalOf = <Name extends string>(
+  counts: ReadonlyArray<Readonly<Record<Name, number>>>,
+): Record<Name, number> =>
+  counts.reduce((total, part) => {
+    const next: Record<Name, number> = { ...total }
+    for (const name in next) next[name] += part[name]
+    return next
+  })
+
 /** What the parts of a sweep that holds a reader to its reference found, as one that ran them all would have. */
 export const inAll = <Name extends string>(
   found: ReadonlyArray<{
@@ -73,12 +83,6 @@ export const inAll = <Name extends string>(
   }>,
 ) => ({
   failures: found.flatMap(part => part.failures),
-  counts: found
-    .map(part => part.counts)
-    .reduce((total, part) => {
-      const next: Record<Name, number> = { ...total }
-      for (const name in next) next[name] += part[name]
-      return next
-    }),
+  counts: totalOf(found.map(part => part.counts)),
   declines: declinedInAll(found.map(part => part.declines)),
 })

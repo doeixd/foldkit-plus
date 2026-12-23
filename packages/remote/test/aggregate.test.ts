@@ -302,26 +302,31 @@ describe('An aggregate kept from the rows that changed', () => {
     }
   })
 
-  it('equals its recomputation after every step of seeded walks', async () => {
-    const result = await Walk.run({
-      cases,
-      from: [
-        { name: 'partial', start: partial },
-        { name: 'whole', start: whole },
-      ],
-      step: (model, message) => {
-        // The value before the step is the one the next read moves from.
-        disagreements(model)
-        return Data.reduce(model, message)
-      },
-      violations: (_before, _message, after) =>
-        disagreements(after).map(message => ({ law: 'kept equals recomputed', message })),
-      laws: ['kept equals recomputed'],
-      seeds: 150,
-      steps: 30,
-    })
-    expect(result.failures).toEqual([])
-  }, 120_000)
+  it.each([
+    { name: 'partial', start: partial },
+    { name: 'whole', start: whole },
+  ])(
+    'equals its recomputation after every step of seeded walks from a $name list',
+    async from => {
+      const result = await Walk.run({
+        cases,
+        from: [from],
+        step: (model, message) => {
+          // The value before the step is the one the next read moves from; it was compared after the step before.
+          for (const [, aggregate] of aggregates)
+            for (const unpaid of [false, true]) kept(model, aggregate, unpaid)
+          return Data.reduce(model, message)
+        },
+        violations: (_before, _message, after) =>
+          disagreements(after).map(message => ({ law: 'kept equals recomputed', message })),
+        laws: ['kept equals recomputed'],
+        seeds: 150,
+        steps: 30,
+      })
+      expect(result.failures).toEqual([])
+    },
+    120_000,
+  )
 })
 
 describe('The cheap path', () => {

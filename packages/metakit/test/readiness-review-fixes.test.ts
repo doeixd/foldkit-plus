@@ -1,6 +1,6 @@
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Expr, Ord, Path } from '@doeixd/metakit'
+import { Eq, Expr, Ord, Path } from '@doeixd/metakit'
 import { queryReadiness } from '@doeixd/metakit/graph/readiness'
 import * as Relation from '@doeixd/metakit/relation'
 import * as Sql from '@doeixd/metakit/sql'
@@ -119,10 +119,19 @@ describe('queryReadiness reader review fixes', () => {
     })
 
     it('reports unsupported when bound parameters exceed Postgres 65,535 limit', () => {
-      const expr = Expr.in({ row: Row }, ({ row }) =>
-        Expr.all(...Array.from({ length: 65_536 }, (_, i) => Ord.gt(row.a, i))),
-      )
-      const readiness = queryReadiness(expr, {})
+      // One list, so the time goes to the count and not to building a comparison for each parameter.
+      const binding = (count: number) =>
+        queryReadiness(
+          Expr.in({ row: Row }, ({ row }) =>
+            Eq.among(
+              row.a,
+              Array.from({ length: count }, (_, i) => i),
+            ),
+          ),
+          {},
+        )
+      expect(binding(65_535).ready).toBe(true)
+      const readiness = binding(65_536)
       expect(readiness.ready).toBe(false)
       if (!readiness.ready) {
         expect(readiness.missing).toEqual(Option.some([]))

@@ -11,6 +11,7 @@ import { Text } from '@doeixd/metakit/domain'
 import * as Graph from '@doeixd/metakit/graph'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Pairs from '@doeixd/metakit/pairs'
+import { inParts } from './support/inParts.js'
 import { started } from './support/started.js'
 
 // Ids hold no NUL: a removal by a key that may hold one is refused by some elements and not others.
@@ -553,31 +554,39 @@ const alike = (left: Outcome, right: Outcome): boolean =>
   })
 
 describe('every pair Pairs.commutes calls commuting gives one outcome in either order', () => {
-  const pairs = entries.flatMap(a => entries.map(b => [a, b] as const))
-  const commuting = () => pairs.filter(([a, b]) => Verdict.isTrue(a.commutesWith(b)))
-
-  it('calls some pairs commuting and leaves others to a walk', () => {
-    expect(commuting().length).toBeGreaterThan(15)
-    expect(commuting().length).toBeLessThan(pairs.length)
-  })
-
-  // One test over every pair, so a change to what commutes changes no test's name.
-  it('runs both orders of each, over seeded states and inputs', () => {
-    const parted: Array<string> = []
-    for (const [a, b] of commuting()) {
-      for (const state of states) {
-        for (const runA of a.runs) {
-          for (const runB of b.runs) {
-            if (!alike(then(runA(state), runB), then(runB(state), runA))) {
-              parted.push(`${a.name} then ${b.name}`)
+  // The parts are of all the pairs, so a change to what commutes changes no test's name.
+  inParts({
+    name: 'calls some pairs commuting and leaves others to a walk, and runs both orders of each',
+    // Every step checks the whole state it leaves, over thousands of runs.
+    timeout: 30_000,
+    parts: 4,
+    count: 13 * 13,
+    cases: () => entries.flatMap(a => entries.map(b => [a, b] as const)),
+    sweep: part => {
+      let commuting = 0
+      const parted = new Set<string>()
+      for (const [a, b] of part) {
+        if (!Verdict.isTrue(a.commutesWith(b))) continue
+        commuting++
+        for (const state of states) {
+          for (const runA of a.runs) {
+            for (const runB of b.runs) {
+              if (!alike(then(runA(state), runB), then(runB(state), runA))) {
+                parted.add(`${a.name} then ${b.name}`)
+              }
             }
           }
         }
       }
-    }
-    expect([...new Set(parted)]).toEqual([])
-    // Every step checks the whole state it leaves (W12 item 66), over thousands of runs.
-  }, 30_000)
+      return { commuting, parted: [...parted] }
+    },
+    whole: (found, pairs) => {
+      const commuting = found.reduce((total, part) => total + part.commuting, 0)
+      expect(commuting).toBeGreaterThan(15)
+      expect(commuting).toBeLessThan(pairs.length)
+      expect(found.flatMap(part => part.parted)).toEqual([])
+    },
+  })
 
   it('a walk finds a pair left Unknown that does not commute: a toggle and a clear', () => {
     const start = model([todo('a')])

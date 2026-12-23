@@ -40,6 +40,7 @@ import {
   stepList,
 } from './support/pairListSweep.js'
 import { generateDayMachines } from './support/generateDayTransitions.js'
+import { inParts } from './support/inParts.js'
 import {
   boundary,
   proverBoundary,
@@ -253,11 +254,20 @@ describe('pair conformance', { timeout: 60_000 }, () => {
     expect(counts.unknown, show(counts)).toBeGreaterThan(count / 2)
   })
 
-  it(`holds each True of Pairs.idempotent to a second run (seed ${seed}, ${count} machines)`, () => {
-    const { failures, trues, runs } = idempotentSweep(quietMachines)
-    expect(failures, report(seed, 'Pairs.idempotent', failures)).toEqual([])
-    expect(trues).toBeGreaterThan(count)
-    expect(runs).toBeGreaterThan(trues * 4)
+  inParts({
+    name: `holds each True of Pairs.idempotent to a second run (seed ${seed}, ${count} machines)`,
+    timeout: 60_000,
+    parts: 4,
+    count,
+    cases: () => quietMachines,
+    sweep: part => idempotentSweep(part),
+    whole: found => {
+      const failures = found.flatMap(part => part.failures)
+      const trues = found.reduce((total, part) => total + part.trues, 0)
+      expect(failures, report(seed, 'Pairs.idempotent', failures)).toEqual([])
+      expect(trues).toBeGreaterThan(count)
+      expect(found.reduce((total, part) => total + part.runs, 0)).toBeGreaterThan(trues * 4)
+    },
   })
 
   it(`holds Pairs.commutes and Pairs.idempotent to runs over days, lists of lists and null lists (seed ${daySeed}, ${dayCount} machines)`, () => {

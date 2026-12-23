@@ -45,7 +45,8 @@ import {
   type Choice,
   type Random,
 } from './support/generateTransitions.js'
-import { declined, type Ceilings } from './support/declined.js'
+import { declined, declinedInAll, type Ceilings } from './support/declined.js'
+import { inAll, inParts, totalOf } from './support/inParts.js'
 import { shapeCounts, shapes as row78 } from './support/shapes.js'
 import {
   boundaryCases,
@@ -213,8 +214,13 @@ interface GeneratedArm {
 interface GeneratedMachine {
   readonly stateSchema: Schema.Codec<State, unknown>
   readonly label: string
-  /** Admitted states: sampled, then what each arm leaves from them that the Schema admits. */
-  readonly states: ReadonlyArray<State>
+  /** The sampled states the Schema admits. */
+  readonly starts: ReadonlyArray<State>
+  /**
+   * `starts`, then what each arm leaves from them that the Schema admits. The steps are most of the
+   * sweep's time, so the part that asks about the machine takes them, once; they draw nothing.
+   */
+  readonly states: () => ReadonlyArray<State>
   /** Whether `xs`'s Schema bounds its length, so a fold over it is row 78's `boundedFold`. */
   readonly boundedXs: boolean
 }
@@ -441,8 +447,10 @@ const generate = (drawn: number, count: number): ReadonlyArray<GeneratedMachine>
     ].join('\n')
     // Every third start is stepped: the steps add states the sampling does not draw, and each is checked against every True.
     const stepped = starts.filter((_, k) => k % 3 === 0)
-    const states = [...starts, ...arms.flatMap(arm => stepped.flatMap(arm.afters))]
-    return { stateSchema, label, states, boundedXs: xs === boundedList }
+    let reached: ReadonlyArray<State> | undefined
+    const states = () =>
+      (reached ??= [...starts, ...arms.flatMap(arm => stepped.flatMap(arm.afters))])
+    return { stateSchema, label, starts, states, boundedXs: xs === boundedList }
   })
 }
 
@@ -660,7 +668,32 @@ const stateOf = (witness: Readonly<Record<string, unknown>>): unknown => {
   return under(prefixed, 'state')
 }
 
-const sweep = async (drawn: number, count: number) => {
+/** Row 78's shapes the goals drew. */
+const shaped = shapeCounts(goalShapes)
+
+/** The goals asked of each machine's state Schema, drawn in one pass: what a goal is goes by those before it. */
+const goalsAsked = () => {
+  const random = randomOf(seed + 1)
+  return generate(seed, machines).flatMap(g => {
+    const $ = Path.forSchema(g.stateSchema)
+    // The rule shape is drawn only where the state Schema refuses the value `m` is compared with.
+    const [sample] = g.starts
+    const ruleBroken =
+      sample !== undefined && !Schema.is(g.stateSchema)({ ...sample, m: numberRange.breaks })
+    return Array.from({ length: goalsPer }, () => {
+      const { goal, shapes, drawn } = goalOf(random, $, random.pick([1, 2, 3]))
+      for (const shape of drawn) {
+        if (shape === row78.schemaRule && !ruleBroken) continue
+        // Over a list with no bound the fold is the solver's `Unknown`, which the ceiling counts.
+        if (shape === row78.boundedFold && !g.boundedXs) continue
+        shaped.drew(shape)
+      }
+      return { g, goal, shapes }
+    })
+  })
+}
+
+const sweep = async (part: ReadonlyArray<ReturnType<typeof goalsAsked>[number]>) => {
   const failures: Array<string> = []
   const counts = {
     trues: 0,
@@ -669,92 +702,91 @@ const sweep = async (drawn: number, count: number) => {
     unwitnessed: 0,
     unknowns: 0,
     checks: 0,
-    /** Per shape, the goals holding it that were answered `True` and `False` with a witness. */
+  }
+  /** Per shape, the goals holding it that were answered `True` and `False` with a witness. */
+  const answered = {
     proved: { constant: 0, conditional: 0, list: 0, option: 0, each: 0, compound: 0 },
     refuted: { constant: 0, conditional: 0, list: 0, option: 0, each: 0, compound: 0 },
   }
-  const shaped = shapeCounts(goalShapes)
   const declines = declined()
   const behindChecker = declined()
-  const random = randomOf(drawn + 1)
-  for (const g of generate(drawn, count)) {
-    const $ = Path.forSchema(g.stateSchema)
-    const accepts = Schema.is(g.stateSchema)
-    // The rule shape is drawn only where the state Schema refuses the value `m` is compared with.
-    const [sample] = g.states
-    const ruleBroken = sample !== undefined && !accepts({ ...sample, m: numberRange.breaks })
-    for (let k = 0; k < goalsPer; k++) {
-      const { goal, shapes, drawn: held } = goalOf(random, $, random.pick([1, 2, 3]))
-      for (const shape of held) {
-        if (shape === row78.schemaRule && !ruleBroken) continue
-        // Over a list with no bound the fold is the solver's `Unknown`, which the ceiling counts.
-        if (shape === row78.boundedFold && !g.boundedXs) continue
-        shaped.drew(shape)
+  for (const { g, goal, shapes } of part) {
+    const verdict = await Effect.runPromise(Prove.invariant(g.stateSchema, goal, options))
+    const named = `${g.label}\ngoal ${Expr.show(goal)}`
+    if (Verdict.isUnknown(verdict)) {
+      counts.unknowns++
+      if (g.states().some(state => !holds(goal, state))) declines.saw(verdict, named)
+      if (Verdict.isTrue(Abstract.checkInvariant(g.stateSchema, goal))) {
+        behindChecker.saw(verdict, named)
       }
-      const verdict = await Effect.runPromise(Prove.invariant(g.stateSchema, goal, options))
-      const named = `${g.label}\ngoal ${Expr.show(goal)}`
-      if (Verdict.isUnknown(verdict)) {
-        counts.unknowns++
-        if (g.states.some(state => !holds(goal, state))) declines.saw(verdict, named)
-        if (Verdict.isTrue(Abstract.checkInvariant(g.stateSchema, goal))) {
-          behindChecker.saw(verdict, named)
-        }
-        continue
+      continue
+    }
+    if (Verdict.isTrue(verdict)) {
+      counts.trues++
+      for (const shape of shapes) answered.proved[shape]++
+      if (Option.getOrUndefined(verdict.evidence)?.tier === 'z3') counts.solverTrues++
+      for (const state of g.states()) {
+        counts.checks++
+        if (holds(goal, state)) continue
+        failures.push(
+          `${named}\nTrue, yet of ${show(state)} it gives ${show(Expr.evalResult(goal, state))}`,
+        )
+        break
       }
-      if (Verdict.isTrue(verdict)) {
-        counts.trues++
-        for (const shape of shapes) counts.proved[shape]++
-        if (Option.getOrUndefined(verdict.evidence)?.tier === 'z3') counts.solverTrues++
-        for (const state of g.states) {
-          counts.checks++
-          if (holds(goal, state)) continue
-          failures.push(
-            `${named}\nTrue, yet of ${show(state)} it gives ${show(Expr.evalResult(goal, state))}`,
-          )
-          break
-        }
-        continue
+      continue
+    }
+    if (Verdict.isFalse(verdict) && Option.isSome(verdict.witness)) {
+      counts.witnessed++
+      for (const shape of shapes) answered.refuted[shape]++
+      const state = stateOf(verdict.witness.value)
+      if (!Schema.is(g.stateSchema)(state)) {
+        failures.push(`${named}\nFalse, yet its witness ${show(state)} is refused by the Schema`)
+      } else if (holds(goal, state)) {
+        failures.push(`${named}\nFalse, yet of its witness ${show(state)} the goal holds`)
       }
-      if (Verdict.isFalse(verdict) && Option.isSome(verdict.witness)) {
-        counts.witnessed++
-        for (const shape of shapes) counts.refuted[shape]++
-        const state = stateOf(verdict.witness.value)
-        if (!accepts(state)) {
-          failures.push(`${named}\nFalse, yet its witness ${show(state)} is refused by the Schema`)
-        } else if (holds(goal, state)) {
-          failures.push(`${named}\nFalse, yet of its witness ${show(state)} the goal holds`)
-        }
-        continue
-      }
-      // Tier 3's refutation, which stands only where the solver found no witness; this seed draws none.
-      counts.unwitnessed++
-      if (g.states.every(state => holds(goal, state))) {
-        failures.push(`${named}\nFalse with no witness, yet it holds of every sampled state`)
-      }
+      continue
+    }
+    // Tier 3's refutation, which stands only where the solver found no witness; this seed draws none.
+    counts.unwitnessed++
+    if (g.states().every(state => holds(goal, state))) {
+      failures.push(`${named}\nFalse with no witness, yet it holds of every sampled state`)
     }
   }
-  return { failures, counts, shaped, declines, behindChecker }
+  return { failures, counts, answered, declines, behindChecker }
 }
 
 describe('Prove.invariant conformance', () => {
-  it(`holds each True and False of Prove.invariant to evaluation (seed ${seed}, ${machines * goalsPer} goals)`, async () => {
-    const { failures, counts, shaped, declines, behindChecker } = await sweep(seed, machines)
-    expect(
-      failures,
-      `seed ${seed}: ${failures.length} disagreements of Prove.invariant\n\n${failures.slice(0, 5).join('\n\n')}`,
-    ).toEqual([])
-    expect(shaped.missing(), show(shaped.report())).toEqual([])
-    expect(declines.against(proverDeclines), show(declines.counts())).toEqual([])
-    expect(behindChecker.against(proverBehindChecker), show(behindChecker.counts())).toEqual([])
-    const total = machines * goalsPer
-    expect(counts.trues, show(counts)).toBeGreaterThan(total / 20)
-    expect(counts.solverTrues, show(counts)).toBeGreaterThan(0)
-    expect(counts.checks, show(counts)).toBeGreaterThan(counts.trues * 100)
-    expect(counts.witnessed, show(counts)).toBeGreaterThan(total / 20)
-    for (const answered of [counts.proved, counts.refuted]) {
-      for (const each of Object.values(answered)) expect(each, show(counts)).toBeGreaterThan(0)
-    }
-  }, 120_000)
+  const total = machines * goalsPer
+  inParts({
+    name: `holds each True and False of Prove.invariant to evaluation (seed ${seed}, ${total} goals)`,
+    timeout: 120_000,
+    parts: 4,
+    count: total,
+    cases: goalsAsked,
+    sweep,
+    whole: found => {
+      const { failures, counts, declines } = inAll(found)
+      const behindChecker = declinedInAll(found.map(part => part.behindChecker))
+      const answered = [
+        totalOf(found.map(part => part.answered.proved)),
+        totalOf(found.map(part => part.answered.refuted)),
+      ]
+      expect(
+        failures,
+        `seed ${seed}: ${failures.length} disagreements of Prove.invariant\n\n${failures.slice(0, 5).join('\n\n')}`,
+      ).toEqual([])
+      expect(shaped.missing(), show(shaped.report())).toEqual([])
+      expect(declines.against(proverDeclines), show(declines.counts())).toEqual([])
+      expect(behindChecker.against(proverBehindChecker), show(behindChecker.counts())).toEqual([])
+      expect(counts.trues, show(counts)).toBeGreaterThan(total / 20)
+      expect(counts.solverTrues, show(counts)).toBeGreaterThan(0)
+      expect(counts.checks, show(counts)).toBeGreaterThan(counts.trues * 100)
+      expect(counts.witnessed, show(counts)).toBeGreaterThan(total / 20)
+      for (const shapes of answered) {
+        for (const each of Object.values(shapes)) expect(each, show(answered)).toBeGreaterThan(0)
+      }
+    },
+  })
 })
 
 /** Boundary draws asked of the solver: every family 6 times. */
