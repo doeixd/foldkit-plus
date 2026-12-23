@@ -10,6 +10,8 @@
  *   --browser      also run the browser tests related to the change, on a
  *                  free port (or $FOLDKIT_BROWSER_PORT)
  *
+ * Any other flag, and a named project, is refused with exit 2.
+ *
  * The steps: a fast typecheck (`typecheck:fast`, a look: `tsc -b` decides) of
  * the changed projects, then the unit tests related to the changed files
  * (`vitest related`, no module cache). Changes under `scripts/` also run the
@@ -22,6 +24,7 @@ import { createServer } from 'node:net'
 import { basename, extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { changedProjects, root } from './changed-projects.mjs'
+import { readFlags } from './flags.mjs'
 
 const CODE = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs'])
 
@@ -118,11 +121,30 @@ const run = ({ command, args }) => {
   return { status: result.status ?? 1, seconds: (Date.now() - started) / 1000 }
 }
 
+/** What the arguments ask for, or the `problem` with them. */
+export const readArguments = args => {
+  const { problem, flags, names } = readFlags(args, {
+    dry: 'switch',
+    since: 'value',
+    dependents: 'switch',
+    browser: 'switch',
+  })
+  if (problem !== undefined) return { problem }
+  if (names.length > 0)
+    return {
+      problem: `it checks what changed and takes no name (${names.join(' ')}): pnpm typecheck:fast checks a named project`,
+    }
+  const { dry = false, since, dependents = false, browser = false } = flags
+  return { dry, since, dependents, browser }
+}
+
 const main = async () => {
-  const args = process.argv.slice(2)
-  const since = args.includes('--since') ? args[args.indexOf('--since') + 1] : undefined
-  const dependents = args.includes('--dependents')
-  const browser = args.includes('--browser')
+  const asked = readArguments(process.argv.slice(2))
+  if (asked.problem !== undefined) {
+    console.error(`check:changed: ${asked.problem}`)
+    return 2
+  }
+  const { since, dependents, browser, dry } = asked
   const { files, projects } = changedProjects({ since, dependents })
   const port = browser ? Number(process.env['FOLDKIT_BROWSER_PORT'] ?? (await freePort())) : 0
   const { steps, skipped } = plan({ files, projects, browser, dependents, since, port })
@@ -130,7 +152,7 @@ const main = async () => {
   console.log(`check:changed: ${files.length} changed files, ${projects.length} projects`)
   for (const step of steps) console.log(`  run   ${step.name}`)
   for (const skip of skipped) console.log(`  skip  ${skip.name}: ${skip.why}`)
-  if (args.includes('--dry')) return 0
+  if (dry) return 0
 
   const results = steps.map(step => {
     console.log(`\n== ${step.name}`)

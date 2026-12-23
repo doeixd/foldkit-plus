@@ -5,9 +5,11 @@
  * `typecheck:force`.
  *
  * With no argument it checks the projects the working tree changed; with
- * arguments, those project folders (`packages/mixins`). `--dependents` adds
- * the projects that reference them, `--since <ref>` counts what differs from
- * that ref as changed too. Each project is checked alone against its
+ * arguments, those project folders (`packages/mixins`), whatever changed.
+ * `--dependents` adds the projects that reference either, however far, and
+ * `--since <ref>` counts what differs from that ref as changed too. The last
+ * line says how many projects were checked. Any other flag, and `--since`
+ * beside a named project, is refused with exit 2. Each project is checked alone against its
  * references' source: a temporary `tsconfig.fast.<pid>.json` beside the project's
  * (git-ignored, removed after) extends it with `references: []`, so tsrs
  * follows the `paths` maps to source and never reads a `.tsbuild` (through
@@ -24,7 +26,8 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { changedProjects, root } from './changed-projects.mjs'
+import { changedProjects, root, withDependents } from './changed-projects.mjs'
+import { readFlags } from './flags.mjs'
 
 const VERSION = '7.1.0-rc.1'
 
@@ -139,6 +142,33 @@ export const closurePaths = (project, base = root) => {
   return paths
 }
 
+/** What the arguments ask for (`projectsToCheck`'s input), or the `problem` with them. */
+export const readArguments = args => {
+  const { problem, flags, names: named } = readFlags(args, {
+    dependents: 'switch',
+    since: 'value',
+  })
+  if (problem !== undefined) return { problem }
+  const { dependents = false, since } = flags
+  if (since !== undefined && named.length > 0)
+    return {
+      problem:
+        '--since widens what changed, and a named project is checked whatever changed: pass one or the other',
+    }
+  return { named, since, dependents }
+}
+
+/**
+ * The projects a run checks: the named ones, or with none the changed ones,
+ * and with `dependents` every project that references one of them. A tree
+ * with nothing changed (a mirror of a commit) still has dependents.
+ */
+export const projectsToCheck = ({ named, since, dependents = false }, graph) => {
+  if (named.length === 0) return changedProjects({ since, dependents }).projects
+  const projects = named.map(project => project.replace(/\\/g, '/').replace(/\/$/, ''))
+  return dependents ? withDependents(projects, graph) : projects
+}
+
 /** Checks one project; its errors, and its exit status. */
 export const check = project => {
   // One name per run: two sessions checking one project at once each removed the other's config.
@@ -214,19 +244,18 @@ export const checkAll = projects => {
     worst = Math.max(worst, status)
   }
   console.log(
-    `typecheck:fast: ${letThrough} known errors let through (KNOWN, scripts/typecheck-fast.mjs)`,
+    `typecheck:fast: ${projects.length} ${projects.length === 1 ? 'project' : 'projects'} checked, ${letThrough} known errors let through (KNOWN, scripts/typecheck-fast.mjs)`,
   )
   return worst
 }
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const args = process.argv.slice(2)
-  const since = args.includes('--since') ? args[args.indexOf('--since') + 1] : undefined
-  const named = args.filter((arg, i) => !arg.startsWith('--') && args[i - 1] !== '--since')
-  const projects =
-    named.length > 0
-      ? named.map(project => project.replace(/\\/g, '/').replace(/\/$/, ''))
-      : changedProjects({ since, dependents: args.includes('--dependents') }).projects
+  const asked = readArguments(process.argv.slice(2))
+  if (asked.problem !== undefined) {
+    console.error(`typecheck:fast: ${asked.problem}`)
+    process.exit(2)
+  }
+  const projects = projectsToCheck(asked)
   if (projects.length === 0) {
     console.log('typecheck:fast: no changed project to check')
     process.exit(0)

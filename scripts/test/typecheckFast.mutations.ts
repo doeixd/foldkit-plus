@@ -6,6 +6,55 @@ const tests = ['scripts/test/typecheckFast.test.ts']
 
 export default [
   {
+    name: 'a ref beside a named project is dropped',
+    edits: [{ file, find: 'if (since !== undefined && named.length > 0)', replace: 'if (false)' }],
+    tests,
+  },
+  {
+    name: 'a problem with the arguments is not a failure',
+    edits: [
+      {
+        file,
+        find: 'console.error(`typecheck:fast: ${asked.problem}`)\n    process.exit(2)',
+        replace: 'console.error(`typecheck:fast: ${asked.problem}`)\n    process.exit(0)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the dependents of a named project are left out',
+    edits: [
+      {
+        file,
+        find: 'return dependents ? withDependents(projects, graph) : projects',
+        replace: 'return projects',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a named project brings its dependents unasked',
+    edits: [
+      {
+        file,
+        find: 'return dependents ? withDependents(projects, graph) : projects',
+        replace: 'return withDependents(projects, graph)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a name is taken as it is written',
+    edits: [
+      {
+        file,
+        find: "named.map(project => project.replace(/\\\\/g, '/').replace(/\\/$/, ''))",
+        replace: 'named',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'a project maps only what it references itself',
     edits: [{ file, find: 'for (const dir of dirs) {', replace: 'for (const dir of [start]) {' }],
     tests,

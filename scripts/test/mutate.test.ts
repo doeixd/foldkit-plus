@@ -144,6 +144,23 @@ test.concurrent('--only is repeatable, runs just those, and refuses a name that 
   expect(gone.output).not.toMatch(/as expected/)
 }, 300_000)
 
+test.concurrent('refuses a flag it does not know, and --only beside --check, before running anything', async () => {
+  const spec = [{ name: '-0 flips', edits: [edit('a + b', 'a - b')], tests }]
+  const [misspelt, both, dashed] = await Promise.all([
+    mutate('misspelt', spec, {}, ['--chekc']),
+    mutate('both', spec, {}, ['--check', '--only', '-0 flips']),
+    mutate('dashed', spec, {}, ['--only', '-0 is gone']),
+  ])
+  expect(misspelt).toEqual({
+    status: 2,
+    output: 'pnpm mutate: there is no flag --chekc; there is --only <value>, --check\n',
+  })
+  expect(both.status).toBe(2)
+  expect(both.output).toMatch(/one or the other/)
+  expect(dashed.status).toBe(2)
+  expect(dashed.output).toMatch(/no mutation named -0 is gone/)
+}, 60_000)
+
 test.concurrent('refuses to judge mutations against tests already red', async () => {
   const { status, output } = await mutate(
     'red',

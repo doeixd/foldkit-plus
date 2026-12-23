@@ -27,6 +27,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { readFlags } from './flags.mjs'
 import { namesAny, textOf } from './spec-files.mjs'
 
 const root = resolve(import.meta.dirname, '..')
@@ -86,7 +87,9 @@ const load = async path => {
         return []
       }
       if (!namesAny([file])(text))
-        problems.push(`${where}: spell ${file} whole, or the gate cannot tell that a change to it reaches this spec`)
+        problems.push(
+          `${where}: spell ${file} whole, or the gate cannot tell that a change to it reaches this spec`,
+        )
       const source = readFileSync(target, 'utf8')
       const count = source.split(find).length - 1
       if (count === 0)
@@ -208,13 +211,13 @@ const reasonOf = ({ mutation, outcome, failed, timedOut }) => {
   return ''
 }
 
-const args = process.argv.slice(2)
-// Repeatable, never a comma list: mutation names contain commas.
-const only = args.flatMap((arg, index) => (arg === '--only' ? [args[index + 1]] : []))
-if (only.some(name => name === undefined || name.startsWith('--')))
-  fail('--only needs a mutation name')
-const checkOnly = args.includes('--check')
-const named = args.filter((arg, index) => !arg.startsWith('--') && args[index - 1] !== '--only')
+// `--only` is repeatable, never a comma list: mutation names contain commas.
+const asked = readFlags(process.argv.slice(2), { only: 'values', check: 'switch' })
+if (asked.problem !== undefined) fail(asked.problem)
+const { only = [], check: checkOnly = false } = asked.flags
+const named = asked.names
+if (checkOnly && only.length > 0)
+  fail('--check reads every mutation of a spec and --only picks some: pass one or the other')
 
 // `--check`: every anchor and test of every spec (or of those named), and no
 // test run, so a spec whose code moved under it says so before anyone needs it.
