@@ -1,6 +1,6 @@
 # MetaKit: evaluation runs only what MetaKit made
 
-**Status (2026-12-21).** Proposed as [row 305](./metakit/decisions/305.md). It is reviewed, and accepted as two builds. *2026-12-23:* build 1 is built (`8db2a2cb8`, `cccc9ac0b`); the row says what is left of it. Build 2 is not built.
+**Status (2026-12-21).** Proposed as [row 305](./metakit/decisions/305.md). It is reviewed, and accepted as two builds. *2026-12-23:* build 1 is built (`8db2a2cb8`, `cccc9ac0b`); ["What is left of build 1"](#what-is-left-of-build-1) lists the rest. Build 2 is not built.
 
 - [Gemini's review](./metakit/probes/design-review-made-descriptors-gemini-2026-12-21.md) of the first version said *rework*. Its nine findings are answered below, and a prototype was measured.
 - [Codex's review](./metakit/probes/design-review-made-descriptors-codex-2026-12-21.md) of the second version said *revise*. Its findings are answered below. It declined to look for ways past the checks, so it says nothing about safety.
@@ -135,7 +135,7 @@ Five places run a function off a value that only a registered mark or nothing vo
 | an implementation written by hand | `operationImplementations.ts:241` | `implementations` takes only made implementations, `requires` included |
 | a set's `read` and `write` on a path node | `ops/partial.ts:512`, `path.ts:346` and `:401` | row 304's commit F deletes the field; until then it is copied only from a path MetaKit made |
 
-The safety review found more registered marks that decide something. Each stops:
+The safety review found more registered marks that decide something. Each stops. The answers were settled later, and ["What is left of build 1"](#what-is-left-of-build-1) has them; two differ from the first ones below, for `Kit.readerSlot` and `Kit.isRef`:
 
 | Mark | Decides today | Answer |
 | --- | --- | --- |
@@ -363,6 +363,34 @@ In build 1, `historyBudget.ts` takes an opaque node's `gives` only as one of two
 The compiled reader (`compileNode.ts:684`) works out for itself which positions are `Option`s and prefers that to the form the path carries. In build 2 it reads the form, and refuses a path whose Schema says otherwise.
 
 *Seams* (rule 47). **What a Schema declares at a place:** the resolver of section 5, a new row. **How a value is read:** the kernel stays `heldRead.ts` and `logicalDomain.ts`, and a reader reaches the second through the path. **What a call answers:** `applyForeign`, reached through the implementation. **Refusal of an unmade part:** one function, `unmadePart`, beside `madeAs`. A generated test holds them: a wrong part of each kind, put to every reader in `reader-agreement.test.ts`, is refused by each in one form.
+
+## What is left of build 1
+
+Accepted 2026-12-23, not built. Some registered marks still decide something ([#958](https://github.com/doeixd/foldkit-plus/issues/958)), and one hidden symbol holds a fact whose loss takes a refusal away ([#957](https://github.com/doeixd/foldkit-plus/issues/957)). Each forgery below was run at `5ce9dc081`, but for the ones marked *read*. "By data" is JSON decoded with a Schema; "by hand" is an object written in code.
+
+| Mark | Who reads it | What a forged one does today | What replaces it |
+| --- | --- | --- | --- |
+| `For.range` | `resolveSource` (`ops/forSource.ts`), for every function of `For` | by data: `0.5..3` is taken; `1..200000` calls the body 200,000 times before it is refused; an `end` of `Infinity` (`1e999` in JSON) never ends (*read*) | kind `source` |
+| `For.fields` | the same | by data: the body is given the data's names and values | `source` |
+| `For.table` | the same | by data: accepted. One `For.table` made reads its list late, so a value pushed afterwards is counted | `source`, and the list is copied when it is made |
+| `Kit.isRef` | `Equal`, `has`, `resolve`, `lookup`, `toolingDefinitions.ts`, `toolingCliFs.ts`, `valueJson.ts` | by data: `true`. By hand: an heir of a ref with another `def` equals it both ways, and a table written by hand answers `lookup` | kinds `ref` and `ref-table` |
+| a carried reader | `hasReader`, `findReader`, `readerOf` | by data: `hasReader` is `true` for a string. By hand: `readerOf` returns the caller's function | kind `carried`: the slot's symbol holds a recorded holder |
+| `Machine.states` | `Machine.make` | by hand: its function is called and its answer returned | kind `states` |
+| `Machine.places` | `compose`, `attach`, `each`, `mutantsOfMachine` | a spread of a lifted machine loses it, and `compose` then accepts two writers of one part | kind `machine`; the placements stand in the record or beside it |
+| `Machine.lift` | `foldkit-bundle` (`placed.ts`) | its function is called (*read*) | a public `Machine.isMachine`, asked first |
+| `eachGuard`, `eachPatch`, `eachRow` | the evaluator, `compileRows.ts`, `transitionWrites.ts` | nothing: they are read off a fold, which is recorded (*read*) | only their row in `global-marks.test.ts`, with a test |
+
+Three commits, in this order, after `foldkit-ssr` and `foldkit-surface` ask about their options once:
+
+1. **`source`, `ref`, `ref-table`.** The command line reads refs from the user's own module, so a test runs it over the packed package.
+2. **`carried`, with `Kit.carry`.** A carried term, path, transition or source is recorded again as what it was. What is known by its identity (`ref`, `op`, `binder`, `relation`) is refused by name. One function of `made.ts` gives a copy the kind of its original, and only `carry` may call it, which `made-makers.test.ts` holds.
+3. **`states`, `machine`.** Recording is the last step of each maker, since `made` freezes and `compose` and `attach` add to a machine after it is built.
+
+*Why a slot keeps its id.* Whoever knows a slot's id can call `Kit.carry` with it, so the record of the holder does not say who carried the reader. It says that `carry` did, and data cannot say that.
+
+*Why the other readers of a machine ask nothing.* They read its arms, and each arm is recorded and carries its own Schema. `dispatch` of a machine written by hand with `Schema.Unknown` still refuses a state the arm's Schema refuses (run); the other readers are *read*.
+
+*Pages,* estimated and not measured: `./kit` 200 to 350 bytes more, `./for` 60 to 150, `./machine` 100 to 200. Each commit gives its measured figures.
 
 ## What it saves
 
