@@ -263,18 +263,23 @@ describe('a thing is recorded as made', () => {
   })
 })
 
+const modules = import.meta.glob<Record<string, unknown>>('../src/**/*.ts')
+const load = (file: string) => modules[`../src/${file}`]!()
+
+// Every entry is loaded and every module parsed as this file loads, not in the test that asks about
+// them: on a busy machine that alone took the test's whole time, and it failed with nothing found.
+const manifest: {
+  readonly exports: Record<string, { readonly 'foldkit-plus:source': string }>
+} = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+const entries: Array<unknown> = []
+for (const entry of Object.values(manifest.exports))
+  entries.push(await load(entry['foldkit-plus:source'].replace('./src/', '')))
+const { users, exportedAs } = readModules()
+
 describe('no caller of a published entry', () => {
   it('reaches a function that makes a thing and is not named here', async () => {
-    const modules = import.meta.glob<Record<string, unknown>>('../src/**/*.ts')
-    const load = (file: string) => modules[`../src/${file}`]!()
-    const manifest: {
-      readonly exports: Record<string, { readonly 'foldkit-plus:source': string }>
-    } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
-
     const reached = new Set<unknown>()
-    const left: Array<unknown> = []
-    for (const entry of Object.values(manifest.exports))
-      left.push(await load(entry['foldkit-plus:source'].replace('./src/', '')))
+    const left = [...entries]
     while (left.length > 0) {
       const here = left.pop()
       if ((typeof here !== 'object' && typeof here !== 'function') || here === null) continue
@@ -291,7 +296,6 @@ describe('no caller of a published entry', () => {
     }
 
     // From `made` to each function that uses it, and on to that one's users, up to the first a caller can reach.
-    const { users, exportedAs } = readModules()
     const found: Record<string, Array<string>> = {}
     const makers = new Set(['made.ts made'])
     const asking = new Set<string>()
