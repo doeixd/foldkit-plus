@@ -18,11 +18,11 @@ import { evalNode, type ForeignImplementations } from './ops/eval.js'
 import { step as runStep } from './transitionRun.js'
 import type { Transition } from './transitionShape.js'
 import {
+  hostedSearch,
   prepareExploration,
   reconstructTrace,
   runBfs,
   type BfsOutcome,
-  type PreparedExploration,
 } from './temporalBfs.js'
 import { CandidateFact, synthesizeCandidates } from './temporalDiagnoseFacts.js'
 import { buildExploreStats } from './temporalExplore.js'
@@ -30,6 +30,7 @@ import {
   canonicalStateKey,
   type ExploreOptions,
   type ExploreStats,
+  type HostedExploration,
 } from './temporalExploreTypes.js'
 
 export { CandidateFact } from './temporalDiagnoseFacts.js'
@@ -112,9 +113,9 @@ const deriveClaim = <M extends History.AnyMachine>(
   input: unknown,
   supplied: Readonly<Record<string, unknown>>,
   invariants: ReadonlyArray<History.StatePredicate<M>>,
-  foreignImpls: Authentic<ForeignImplementations> | undefined,
+  foreignImpls: Authentic<ForeignImplementations>,
 ): Option.Option<History.WitnessClaim<M>> => {
-  const readerOpts = foreignImpls === undefined ? undefined : { foreign: foreignImpls }
+  const readerOpts = { foreign: foreignImpls }
   const res = runStep(
     tr,
     before,
@@ -180,7 +181,7 @@ const findReachableDefectForArm = <M extends History.AnyMachine>(
   machine: M,
   tag: History.TagOf<M>,
   tr: Transition<History.StateOf<M>, unknown, unknown, unknown>,
-  prep: PreparedExploration<M>,
+  prep: HostedExploration<M>,
   bfs: BfsOutcome<M>,
 ): Option.Option<{
   readonly start: History.StateOf<M>
@@ -249,7 +250,7 @@ export const diagnose = <M extends History.AnyMachine>(
   return Effect.gen(function* () {
     const prep = yield* prepEffect
     const codecs = yield* Effect.fromResult(getMachineCodecs(machine))
-    const bfs = runBfs(machine, prep, { stopOnDefect: false })
+    const bfs = yield* runBfs(machine, prep, { stopOnDefect: false })
     const stats = yield* buildExploreStats(machine, prep, bfs)
 
     const nodeIndexByKey = new Map<string, number>()
@@ -286,6 +287,28 @@ export const diagnose = <M extends History.AnyMachine>(
         unknown
       >
 
+      const claimAt = (
+        w: Option.Option.Value<typeof entry.witness>,
+        before: History.StateOf<M>,
+        supplied: Readonly<Record<string, unknown>>,
+      ) =>
+        Option.match(unwrapClaim<M>(w.claim), {
+          onSome: claim => Effect.succeed(Option.some(claim)),
+          onNone: () =>
+            hostedSearch(prep, checked =>
+              deriveClaim(
+                machine,
+                tag,
+                tr,
+                before,
+                w.input,
+                supplied,
+                checked.invariants,
+                checked.foreignImpls,
+              ),
+            ),
+        })
+
       // 1. Check if the solver's exact `before` state was reached and fails on this arm.
       let defectWitness: Option.Option<History.Witness<M>> = Option.none()
       if (Option.isSome(entry.witness)) {
@@ -295,18 +318,7 @@ export const diagnose = <M extends History.AnyMachine>(
         if (hitIdx !== undefined && isValidState(w.before)) {
           const before = w.before as History.StateOf<M>
           const supplied = (w.supplied ?? {}) as Readonly<Record<string, unknown>>
-          const claimOpt = Option.orElse(unwrapClaim<M>(w.claim), () =>
-            deriveClaim(
-              machine,
-              tag,
-              tr,
-              before,
-              w.input,
-              supplied,
-              prep.invariants,
-              prep.foreignImpls,
-            ),
-          )
+          const claimOpt = yield* claimAt(w, before, supplied)
           if (Option.isSome(claimOpt)) {
             const base = reconstructTrace(bfs.nodes, hitIdx)
             const cmd = {
@@ -340,7 +352,9 @@ export const diagnose = <M extends History.AnyMachine>(
 
       // 2. Otherwise check whether any reached state triggers a defect on this arm.
       if (Option.isNone(defectWitness)) {
-        const hit = findReachableDefectForArm(machine, tag, tr, prep, bfs)
+        const hit = yield* hostedSearch(prep, checked =>
+          findReachableDefectForArm(machine, tag, tr, checked, bfs),
+        )
         if (Option.isSome(hit)) {
           const reached = isMachineStart(hit.value.start)
           defectWitness = yield* History.witnessTrace(
@@ -387,18 +401,7 @@ export const diagnose = <M extends History.AnyMachine>(
       }
       const before = w.before as History.StateOf<M>
       const supplied = (w.supplied ?? {}) as Readonly<Record<string, unknown>>
-      const claimOpt = Option.orElse(unwrapClaim<M>(w.claim), () =>
-        deriveClaim(
-          machine,
-          tag,
-          tr,
-          before,
-          w.input,
-          supplied,
-          prep.invariants,
-          prep.foreignImpls,
-        ),
-      )
+      const claimOpt = yield* claimAt(w, before, supplied)
 
       if (Option.isNone(claimOpt)) {
         arms.push(

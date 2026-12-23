@@ -7,13 +7,7 @@ import { Effect, Option, Schema } from 'effect'
 import * as History from './history.js'
 import { hasOnlyCoreOps } from './historySchema.js'
 import * as Path from './path.js'
-import {
-  prepareExploration,
-  reconstructTrace,
-  runBfs,
-  type BfsOutcome,
-  type PreparedExploration,
-} from './temporalBfs.js'
+import { prepareExploration, reconstructTrace, runBfs, type BfsOutcome } from './temporalBfs.js'
 import {
   boundsRecord,
   canonicalStateKey,
@@ -22,6 +16,7 @@ import {
   type DeadEnd,
   type ExploreOptions,
   type ExploreStats,
+  type PreparedExploration,
 } from './temporalExploreTypes.js'
 
 export {
@@ -95,7 +90,7 @@ export const explore = <M extends History.AnyMachine>(
   const prepEffect = prepareExploration(machine, options, 'Temporal.explore', 'checked')
   return Effect.gen(function* () {
     const prep = yield* prepEffect
-    const bfs = runBfs(machine, prep, { stopOnDefect: true })
+    const bfs = yield* runBfs(machine, prep, { stopOnDefect: true })
     const stats = yield* buildExploreStats(machine, prep, bfs)
 
     if (Option.isSome(bfs.startDefect)) {
@@ -151,7 +146,7 @@ export const reach = <M extends History.AnyMachine>(
   const prepEffect = prepareExploration(machine, options, 'Temporal.reach', 'refused')
   return Effect.gen(function* () {
     const prep = yield* prepEffect
-    const bfs = runBfs(machine, prep, { target: targetExpr, stopOnDefect: false })
+    const bfs = yield* runBfs(machine, prep, { target: targetExpr, stopOnDefect: false })
     const stats = yield* buildExploreStats(machine, prep, bfs)
 
     if (Option.isSome(bfs.reachedTarget)) {

@@ -12,7 +12,39 @@ import type { Phase } from './machinePhases.js'
 import type { ForeignImplementations } from './ops/eval.js'
 import * as Path from './path.js'
 import { isHeldList } from './pathStore.js'
-import type { ArmAssumption, ArmInputSummary, AssumptionSummary } from './temporalInputs.js'
+import type {
+  ArmAssumption,
+  ArmInputSummary,
+  AssumptionSummary,
+  DrawnArm,
+} from './temporalInputs.js'
+
+import type { Transition } from './transitionShape.js'
+
+export type StateArm<M extends History.AnyMachine> = Transition<
+  History.StateOf<M>,
+  unknown,
+  unknown,
+  unknown
+>
+
+export interface PreparedExploration<M extends History.AnyMachine> {
+  readonly seed: number
+  readonly mode: History.HistoryMode
+  readonly bounds: ResolvedBounds
+  readonly starts: ReadonlyArray<History.StateOf<M>>
+  readonly startsExhaustive: boolean
+  readonly activeArms: ReadonlyArray<readonly [History.TagOf<M>, StateArm<M>]>
+  readonly drawnArms: ReadonlyArray<DrawnArm<History.TagOf<M>>>
+  readonly invariants: ReadonlyArray<History.StatePredicate<M>>
+  readonly assumptions: Readonly<Record<string, string | number | boolean>>
+  readonly assumptionDetails: ReadonlyArray<AssumptionSummary>
+  readonly foreignImpls: Authentic<ForeignImplementations> | undefined
+}
+
+export interface HostedExploration<M extends History.AnyMachine> extends PreparedExploration<M> {
+  readonly foreignImpls: Authentic<ForeignImplementations>
+}
 
 /** Resource bounds for bounded BFS exploration and generation. */
 export interface ExploreBounds {
@@ -211,7 +243,7 @@ export const canonicalStateKey = (value: unknown, redactedIds: Map<string, numbe
   return encode(value, new Set())
 }
 
-export interface ResolvedBounds {
+interface ResolvedBounds {
   readonly maxDepth: number
   readonly maxStates: number
   readonly maxSteps: number

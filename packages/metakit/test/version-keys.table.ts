@@ -1208,6 +1208,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Scale and rounding checks apply before a numeric term exists. The solver still receives the same operands, modes and scale factors.',
       },
+      {
+        version: '+prove@15 1',
+        hash: 'b030f7758ec2e5b761be9838287a3cf19970aa1f38bc2c792e5fd11672c718c8',
+        unchanged:
+          'Temporal now propagates a host failure from bounded exploration or witness replay. Proof search and the interpretation of its solver answers are unchanged.',
+      },
     ],
   },
   {

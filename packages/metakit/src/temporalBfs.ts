@@ -5,14 +5,15 @@
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import { givenForeign } from './historyForeign.js'
-import type { Authentic } from './made.js'
+import { hosted } from './historyRecord.js'
+import { askTable } from './implementationTable.js'
 import type { Digest } from './hash.js'
 import * as History from './history.js'
 import { getMachineCodecs, hasOnlyCoreOps } from './historySchema.js'
 import { checkedState, startsOf } from './machineStart.js'
 import { isClientArm } from './machineTypes.js'
 import { isRefusal } from './nodeOps.js'
-import { evalNode, type ForeignImplementations } from './ops/eval.js'
+import { evalNode } from './ops/eval.js'
 import * as Path from './path.js'
 import { schemaFingerprint } from './schemaInterface.js'
 import { step as runStep } from './transitionRun.js'
@@ -31,7 +32,9 @@ import {
   resolveBounds,
   type ExploreOptions,
   type PhaseTracker,
-  type ResolvedBounds,
+  type StateArm,
+  type PreparedExploration,
+  type HostedExploration,
 } from './temporalExploreTypes.js'
 
 interface BfsNode<M extends History.AnyMachine> {
@@ -57,27 +60,6 @@ export const reconstructTrace = <M extends History.AnyMachine>(
   }
   reversed.reverse()
   return { start: nodes[cur]!.state, commands: reversed }
-}
-
-type StateArm<M extends History.AnyMachine> = Transition<
-  History.StateOf<M>,
-  unknown,
-  unknown,
-  unknown
->
-
-export interface PreparedExploration<M extends History.AnyMachine> {
-  readonly seed: number
-  readonly mode: History.HistoryMode
-  readonly bounds: ResolvedBounds
-  readonly starts: ReadonlyArray<History.StateOf<M>>
-  readonly startsExhaustive: boolean
-  readonly activeArms: ReadonlyArray<readonly [History.TagOf<M>, StateArm<M>]>
-  readonly drawnArms: ReadonlyArray<DrawnArm<History.TagOf<M>>>
-  readonly invariants: ReadonlyArray<History.StatePredicate<M>>
-  readonly assumptions: Readonly<Record<string, string | number | boolean>>
-  readonly assumptionDetails: ReadonlyArray<AssumptionSummary>
-  readonly foreignImpls: Authentic<ForeignImplementations> | undefined
 }
 
 /** A caller's list read once, by index, so what is chosen from it and what is said of it agree. */
@@ -308,19 +290,37 @@ export interface BfsOutcome<M extends History.AnyMachine> {
   readonly redactedIds: Map<string, number>
 }
 
-/** Core bounded BFS engine shared by `explore`, `reach`, and `generate`. */
+/** A refused candidate may be skipped, but a failed host call invalidates the whole search. */
+export const hostedSearch = <M extends History.AnyMachine, A>(
+  prep: PreparedExploration<M>,
+  search: (checked: HostedExploration<M>) => A,
+): Effect.Effect<A, History.ImplementationError> =>
+  Effect.fromResult(
+    hosted(prep.foreignImpls, foreign =>
+      search({ ...prep, foreignImpls: askTable(foreign, 'Temporal') }),
+    ),
+  )
+
+interface SearchOptions<M extends History.AnyMachine> {
+  readonly target?: History.StatePredicate<M>
+  readonly collectEdgeTraces?: boolean
+  readonly stopOnDefect?: boolean
+}
+
 export const runBfs = <M extends History.AnyMachine>(
   machine: M,
   prep: PreparedExploration<M>,
-  options?: {
-    readonly target?: History.StatePredicate<M>
-    readonly collectEdgeTraces?: boolean
-    readonly stopOnDefect?: boolean
-  },
+  options: SearchOptions<M>,
+) => hostedSearch(prep, checked => traverse(machine, checked, options))
+
+const traverse = <M extends History.AnyMachine>(
+  machine: M,
+  prep: HostedExploration<M>,
+  options: SearchOptions<M>,
 ): BfsOutcome<M> => {
-  const stopOnDefect = options?.stopOnDefect ?? true
-  const collectEdges = options?.collectEdgeTraces ?? false
-  const readerOpts = prep.foreignImpls === undefined ? undefined : { foreign: prep.foreignImpls }
+  const stopOnDefect = options.stopOnDefect ?? true
+  const collectEdges = options.collectEdgeTraces ?? false
+  const readerOpts = { foreign: prep.foreignImpls }
   const phaseTracker = createPhaseTracker(machine, prep.foreignImpls)
   const redactedIds = new Map<string, number>()
   const visited = new Set<string>()
@@ -372,7 +372,7 @@ export const runBfs = <M extends History.AnyMachine>(
       }
     }
 
-    if (options?.target !== undefined) {
+    if (options.target !== undefined) {
       const hit = evalNode(options.target.node, start, prep.foreignImpls)
       if (hit === true) {
         return {
@@ -533,7 +533,7 @@ export const runBfs = <M extends History.AnyMachine>(
         }
 
         const nextDepth = node.depth + 1
-        if (options?.target !== undefined) {
+        if (options.target !== undefined) {
           const hit = evalNode(options.target.node, nextState, prep.foreignImpls)
           if (hit === true) {
             const targetIdx = nodes.length

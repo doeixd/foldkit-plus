@@ -7,7 +7,7 @@ import { Effect, Match, Option, Result } from 'effect'
 import * as History from './history.js'
 import type { PhaseNameOf } from './machinePhaseGraph.js'
 import { step as runStep } from './transitionRun.js'
-import { prepareExploration, runBfs } from './temporalBfs.js'
+import { hostedSearch, prepareExploration, runBfs } from './temporalBfs.js'
 import { boundsRecord, type ExploreOptions, type PhaseCoverage } from './temporalExploreTypes.js'
 import { generator } from './temporalWalk.js'
 
@@ -89,7 +89,7 @@ export const generate = <M extends History.AnyMachine>(
   const prepEffect = prepareExploration(machine, options, 'Temporal.generate', 'refused')
   return Effect.gen(function* () {
     const prep = yield* prepEffect
-    const bfs = runBfs(machine, prep, { collectEdgeTraces: true, stopOnDefect: false })
+    const bfs = yield* runBfs(machine, prep, { collectEdgeTraces: true, stopOnDefect: false })
     const bRec = boundsRecord(prep.bounds)
     const histories: Array<History.Generated<M>> = []
     const counts = { admitted: 0, refused: {} as Record<string, number> }
@@ -105,7 +105,6 @@ export const generate = <M extends History.AnyMachine>(
       histories.push(h)
     }
 
-    const readerOpts = prep.foreignImpls === undefined ? undefined : { foreign: prep.foreignImpls }
     const armPool = prep.activeArms
       .map((armPair, idx) => ({
         tag: armPair[0],
@@ -120,65 +119,69 @@ export const generate = <M extends History.AnyMachine>(
     if (armPool.length > 0 && maxLength > 0) {
       for (let s = 0; s < scenarios && remainingSteps > 0; s++) {
         const start = prep.starts[Math.floor(next() * prep.starts.length)]!
-        let state = start
-        const commands: Array<History.SentCommand<M>> = []
+        const commands = yield* hostedSearch(prep, checked => {
+          const readerOpts = { foreign: checked.foreignImpls }
+          let state = start
+          const walk: Array<History.SentCommand<M>> = []
 
-        for (let stepIdx = 0; stepIdx < maxLength && remainingSteps > 0; stepIdx++) {
-          const wantRefused = next() < refusedRatio
-          const probes = Math.min(remainingSteps, Math.max(armPool.length, 6))
-          let chosen:
-            | {
-                readonly cmd: History.SentCommand<M>
-                readonly nextState: History.StateOf<M>
-                readonly admitted: boolean
-              }
-            | undefined
+          for (let stepIdx = 0; stepIdx < maxLength && remainingSteps > 0; stepIdx++) {
+            const wantRefused = next() < refusedRatio
+            const probes = Math.min(remainingSteps, Math.max(armPool.length, 6))
+            let chosen:
+              | {
+                  readonly cmd: History.SentCommand<M>
+                  readonly nextState: History.StateOf<M>
+                  readonly admitted: boolean
+                }
+              | undefined
 
-          for (let p = 0; p < probes && remainingSteps > 0; p++) {
-            const pick = armPool[Math.floor(next() * armPool.length)]!
-            const cand = pick.candidates[Math.floor(next() * pick.candidates.length)]!
-            remainingSteps--
-            const res = runStep(
-              pick.tr,
-              state,
-              cand.input,
-              ...([cand.supplied, readerOpts] as unknown as Parameters<
-                typeof runStep<History.StateOf<M>, unknown, unknown, unknown>
-              > extends [any, any, any, ...infer Rest]
-                ? Rest
-                : never),
-            )
-            const cmd = {
-              _tag: 'Sent',
-              arm: pick.tag,
-              input: cand.input,
-              supplied: cand.supplied,
-            } as History.SentCommand<M>
+            for (let p = 0; p < probes && remainingSteps > 0; p++) {
+              const pick = armPool[Math.floor(next() * armPool.length)]!
+              const cand = pick.candidates[Math.floor(next() * pick.candidates.length)]!
+              remainingSteps--
+              const res = runStep(
+                pick.tr,
+                state,
+                cand.input,
+                ...([cand.supplied, readerOpts] as unknown as Parameters<
+                  typeof runStep<History.StateOf<M>, unknown, unknown, unknown>
+                > extends [any, any, any, ...infer Rest]
+                  ? Rest
+                  : never),
+              )
+              const cmd = {
+                _tag: 'Sent',
+                arm: pick.tag,
+                input: cand.input,
+                supplied: cand.supplied,
+              } as History.SentCommand<M>
 
-            if (Result.isSuccess(res)) {
-              const candidateChoice = { cmd, nextState: res.success.state, admitted: true }
-              if (!wantRefused) {
-                chosen = candidateChoice
-                break
+              if (Result.isSuccess(res)) {
+                const candidateChoice = { cmd, nextState: res.success.state, admitted: true }
+                if (!wantRefused) {
+                  chosen = candidateChoice
+                  break
+                }
+                if (chosen === undefined) chosen = candidateChoice
+              } else if (!History.isStepOneRefusal(res.failure.why)) {
+                const candidateChoice = { cmd, nextState: state, admitted: false }
+                if (wantRefused) {
+                  chosen = candidateChoice
+                  break
+                }
+                if (chosen === undefined) chosen = candidateChoice
               }
-              if (chosen === undefined) chosen = candidateChoice
-            } else if (!History.isStepOneRefusal(res.failure.why)) {
-              const candidateChoice = { cmd, nextState: state, admitted: false }
-              if (wantRefused) {
-                chosen = candidateChoice
-                break
-              }
-              if (chosen === undefined) chosen = candidateChoice
             }
-          }
 
-          if (chosen === undefined) break
-          if (chosen.admitted && Option.isSome(bfs.phaseTracker)) {
-            bfs.phaseTracker.value.record(state, chosen.cmd.arm, chosen.nextState)
+            if (chosen === undefined) break
+            if (chosen.admitted && Option.isSome(bfs.phaseTracker)) {
+              bfs.phaseTracker.value.record(state, chosen.cmd.arm, chosen.nextState)
+            }
+            walk.push(chosen.cmd)
+            state = chosen.nextState
           }
-          commands.push(chosen.cmd)
-          state = chosen.nextState
-        }
+          return walk
+        })
 
         if (commands.length > 0) {
           const h = yield* History.generated(machine, start, commands, {
