@@ -121,6 +121,8 @@ export type Digest<Kind extends string = string> = string & { readonly [DigestKi
 export class Unhashable extends Schema.TaggedError<Unhashable>()('Unhashable', {
   reason: Schema.Literals(['opaque', 'leaf', 'unidentified', 'cycle']),
   detail: Schema.String,
+  /** For `'unidentified'`: what has no identity and at which field, with no word of the Schema's author. */
+  unidentified: Schema.optionalKey(Schema.String),
 }) {}
 
 /** What `canonical` writes: JSON, where an object's key holding `undefined` is absent. */

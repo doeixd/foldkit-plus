@@ -696,7 +696,7 @@ describe('Phase 2: Temporal.explore, Temporal.reach, and Temporal.generate', () 
         History.verify(OpaqueMachine, opRes.history, History.runner, { budget: BUDGET }),
       )
       expect(ver.run._tag).toBe('Agreed')
-      expect(ver.identity._tag).toBe('Unhashable')
+      expect(ver.identity._tag).toBe('Unknown')
     }
 
     const fRes = run(

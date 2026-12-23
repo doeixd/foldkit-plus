@@ -3,6 +3,7 @@
  * migrations at hand give the starts the log holds (`Journal.replayAcross`).
  */
 import { Effect, Option, Result, SchemaAST } from 'effect'
+import { compareHash, type HashAnswer } from './hashAnswer.js'
 import type { Digest } from './hash.js'
 import { CrossSegmentError, upcastCommand } from './historyMigrate.js'
 import { findNonIdentityRedactedRead } from './historyRedactedMarkers.js'
@@ -16,7 +17,7 @@ import {
 import { startOf, type StateSchema } from './journalFold.js'
 import { headOf, schemaHash, settledState, stateDifference, writeStart } from './journalHead.js'
 import { followed, openLog, readHead } from './journalOps.js'
-import { compareHash, pinnedAs, pinsOf, type HashAnswer } from './journalPins.js'
+import { pinnedAs, pinsOf } from './journalPins.js'
 import { fromLog, inLog, readSegments } from './journalSegment.js'
 import { ownIds, ownList, ownStream, type ForeignIds } from './journalTake.js'
 import {

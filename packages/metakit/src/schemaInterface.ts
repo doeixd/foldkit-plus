@@ -29,11 +29,14 @@ interface Walk {
 
 const place = (where: string): string => (where === '' ? 'the root' : where)
 
-const unidentified = (what: string, where: string, expected: unknown): Unhashable =>
-  new Unhashable({
+const unidentified = (what: string, where: string, expected: unknown): Unhashable => {
+  const found = `${what} at ${place(where)}`
+  return new Unhashable({
     reason: 'unidentified',
-    detail: `${what} at ${place(where)}${typeof expected === 'string' ? ` (expected: ${expected})` : ''}`,
+    detail: `${found}${typeof expected === 'string' ? ` (expected: ${expected})` : ''}`,
+    unidentified: found,
   })
+}
 
 const field = (where: string, name: string): string => (where === '' ? name : `${where}.${name}`)
 

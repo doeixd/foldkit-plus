@@ -215,10 +215,24 @@ const identityLines = (identity: VerificationIdentity): ReadonlyArray<string> =>
   Match.valueTags(identity, {
     Pinned: () => [],
     Unpinned: () => [],
-    Unhashable: ({ arms }) => [`  Unhashable: the arms ${arms.join(', ')} cannot be hashed`],
+    Unknown: ({ arms, foreign }) => [
+      '  Unknown: neither the history nor the machine names a hash for these, so nothing says whether they changed',
+      ...arms.map(arm => `    ${arm} has code no hash can be made of`),
+      ...foreign.map(id => `    the foreign operation ${id} was given no identity`),
+    ],
     Drifted: ({ state, arms, foreign }) => [
       '  Drifted: the machine is not the one the history pinned',
-      ...(Option.isSome(state) ? ['    the state Schema changed'] : []),
+      ...Option.match(state, {
+        onNone: () => [],
+        onSome: ({ running, unidentified }) => [
+          Option.isSome(running)
+            ? '    the state Schema changed'
+            : `    the running state Schema has no hash, so nothing says whether it changed${Option.match(
+                unidentified,
+                { onNone: () => '', onSome: what => `: it has ${what}` },
+              )}`,
+        ],
+      }),
       ...arms.map(arm => `    ${arm.tag} changed`),
       ...foreign.map(op => `    the foreign operation ${op.id} changed`),
     ],

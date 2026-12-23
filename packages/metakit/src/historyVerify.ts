@@ -9,6 +9,7 @@ import type { Transition } from './transitionShape.js'
 import { resolveBudget } from './historyBudget.js'
 import { hashAny } from './historyEncode.js'
 import { findRedactedPlacesInStart } from './historyFlow.js'
+import { checkIdentity } from './historyIdentity.js'
 import { resolveRequiredForeign } from './historyRecord.js'
 import { containsMutableBuiltin } from './historySnapshot.js'
 import type { AuthoredFor } from './historySignature.js'
@@ -40,7 +41,6 @@ import { equalWhyWire, matchesWhyPattern, stopWhyWire, type WhyWire } from './hi
 import { snapshotHistory, startedHistory } from './historyReplay.js'
 import {
   armReadsTainted,
-  checkIdentity,
   checkWitnessClaim,
   clearTaintForWrites,
   commandHasRedacted,

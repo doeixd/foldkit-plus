@@ -199,6 +199,7 @@ export const roles = {
   'guardExplainReadings.ts': 'reader',
   'guardExplainRedact.ts': 'reader',
   'hash.ts': 'reader',
+  'hashAnswer.ts': 'shared',
   'hashSha256.ts': 'reader',
   'heldForms.ts': 'shared',
   'heldOption.ts': 'value',
@@ -217,6 +218,7 @@ export const roles = {
   // Asks a caller's layer for the table that runs a history's operations.
   'historyForeign.ts': 'reader',
   'historyFlow.ts': 'reader',
+  'historyIdentity.ts': 'reader',
   'historyMigrate.ts': 'reader',
   'historyRedactedMarkers.ts': 'reader',
   'historyPretty.ts': 'reader',

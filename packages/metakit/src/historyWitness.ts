@@ -1,19 +1,16 @@
 /**
  * `History.passed`, `History.projectBundleOutcome`, and verification helper
- * routines (comparison, taint tracking, identity checks, witness claim checks).
+ * routines (comparison, taint tracking, witness claim checks).
  */
-import { Effect, Match, Option, Redacted, Result, Schema, SchemaAST } from 'effect'
+import { Match, Option, Redacted, Result, Schema, SchemaAST } from 'effect'
 import { isEffectRedacted } from './effectValue.js'
 import { optionInner } from './absenceShape.js'
 import { absenceOf } from './build.js'
 import { readable } from './nodeText.js'
 import * as Footprint from './footprint.js'
-import type { Digest } from './hash.js'
 import { signaturesOf } from './indexSignatures.js'
 import { keyedListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
-import { schemaFingerprint } from './schemaInterface.js'
-import { transitionFingerprint } from './transitionHash.js'
 import { isPlainRecord, type ObservedWrite } from './transitionObserveSchema.js'
 import type { Transition } from './transitionShape.js'
 import { mapOf } from './wholeCheckForms.js'
@@ -29,22 +26,15 @@ import {
 } from './historyEscape.js'
 import { liveDifference, type Reading } from './journalSame.js'
 import { isRedactedMarker } from './redactedMarker.js'
-import { foreignNamesOf } from './historyRecord.js'
 import {
   HistoryDecodeError,
   type AnyMachine,
   type Outcome,
-  type Pins,
   type SentCommand,
   type StateOf,
   type WitnessClaim,
 } from './historyTypes.js'
-import type {
-  Difference,
-  Verification,
-  VerificationIdentity,
-  VerificationRun,
-} from './historyVerdict.js'
+import type { Difference, Verification, VerificationRun } from './historyVerdict.js'
 import { sameSegments, stopStringPathAtRedacted, type WhyWire } from './historyWire.js'
 
 /** Strict CI pass check: `Pinned` or `Unpinned` with `Agreed` at `full` fidelity. */
@@ -308,99 +298,6 @@ export const clearTaintForWrites = (
     }
   }
 }
-
-export const checkIdentity = (
-  machine: AnyMachine,
-  pins: Pins,
-  usedArms: ReadonlyArray<string>,
-  foreignIdentities: Readonly<Record<string, Option.Option<string>>>,
-): Effect.Effect<
-  | { readonly _tag: 'Identity'; readonly identity: VerificationIdentity }
-  | {
-      readonly _tag: 'Missing'
-      readonly arm: string
-      readonly hash: Option.Option<Digest<'transition'>>
-    },
-  never
-> =>
-  Effect.gen(function* () {
-    const ownPin = <A>(
-      rec: Readonly<Record<string, Option.Option<A>>>,
-      k: string,
-    ): Option.Option<A> => (Object.hasOwn(rec, k) ? rec[k]! : Option.none())
-    const allArmTags = [...new Set([...usedArms, ...Object.keys(pins.arms)])].sort()
-    for (const tag of allArmTags) {
-      if (!Object.hasOwn(machine.transitions, tag)) {
-        return { _tag: 'Missing' as const, arm: tag, hash: ownPin(pins.arms, tag) }
-      }
-    }
-
-    const runningStateHash = yield* schemaFingerprint(machine.stateSchema).pipe(
-      Effect.map(Option.some),
-      Effect.catch(() => Effect.succeed(Option.none<Digest<'schema'>>())),
-    )
-
-    const stateDrift =
-      Option.isSome(runningStateHash) && runningStateHash.value !== pins.stateSchema
-        ? Option.some({ pinned: pins.stateSchema, running: runningStateHash.value })
-        : Option.none()
-
-    const armDrifts: Array<{
-      readonly tag: string
-      readonly pinned: Option.Option<Digest<'transition'>>
-      readonly running: Option.Option<Digest<'transition'>>
-    }> = []
-    const unhashableArms: Array<string> = []
-
-    for (const tag of allArmTags) {
-      const arm = machine.transitions[tag] as Transition<unknown, unknown, unknown, unknown>
-      const running = yield* transitionFingerprint(arm).pipe(
-        Effect.map(Option.some),
-        Effect.catch(() => Effect.succeed(Option.none<Digest<'transition'>>())),
-      )
-      const pinned = ownPin(pins.arms, tag)
-      if (Option.isNone(pinned) && Option.isNone(running)) {
-        unhashableArms.push(tag)
-      } else if (
-        Option.isSome(pinned) !== Option.isSome(running) ||
-        (Option.isSome(pinned) && Option.isSome(running) && pinned.value !== running.value)
-      ) {
-        armDrifts.push({ tag, pinned, running })
-      }
-    }
-
-    const requiredForeign = new Set<string>(Object.keys(pins.foreign))
-    for (const tag of allArmTags) {
-      const arm = machine.transitions[tag] as Transition<unknown, unknown, unknown, unknown>
-      for (const name of foreignNamesOf(arm)) requiredForeign.add(name)
-    }
-
-    const foreignDrifts: Array<{
-      readonly id: string
-      readonly pinned: Option.Option<string>
-      readonly running: Option.Option<string>
-    }> = []
-    for (const id of [...requiredForeign].sort()) {
-      const pinned = ownPin(pins.foreign, id)
-      const running = ownPin(foreignIdentities, id)
-      const same =
-        Option.isNone(pinned) && Option.isNone(running)
-          ? true
-          : Option.isSome(pinned) && Option.isSome(running) && pinned.value === running.value
-      if (!same) foreignDrifts.push({ id, pinned, running })
-    }
-
-    if (Option.isSome(stateDrift) || armDrifts.length > 0 || foreignDrifts.length > 0) {
-      return {
-        _tag: 'Identity' as const,
-        identity: { _tag: 'Drifted', state: stateDrift, arms: armDrifts, foreign: foreignDrifts },
-      }
-    }
-    if (unhashableArms.length > 0) {
-      return { _tag: 'Identity' as const, identity: { _tag: 'Unhashable', arms: unhashableArms } }
-    }
-    return { _tag: 'Identity' as const, identity: { _tag: 'Pinned' } }
-  })
 
 /** Evaluate whether a `WitnessClaim` still stands on the final step of a verified run. */
 export const checkWitnessClaim = <M extends AnyMachine>(

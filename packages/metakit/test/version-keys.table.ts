@@ -1021,6 +1021,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '`sameCheck` knows a check again on a node with more checks; no reader this version stands for asks it. `sameValues` answers Same for Schemas that differ in words or in what their JSON Schema says, where it said Unknown: only a proof is kept, so every kept answer stands',
       },
+      {
+        version: '+prove@13 1',
+        hash: 'e5f0b56bed3596815513a85472e3d9ee5a97e12bd732ff6e9c8a9459c8ac1d60',
+        unchanged:
+          "the answers of a check of a history's identity: `Unknown` names what has no hash on either side, and a state Schema with no hash is `Drifted`; no recorded text changes",
+      },
     ],
   },
   {
@@ -3237,6 +3243,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
     sites: ['hash.ts#domain:schema'],
     history: [
       { version: '2', hash: '937fcfa7a6e0c533fb506fadee8bdab02b35c53c5f0e971335f7746fcda076b3' },
+      {
+        version: '2',
+        hash: '69d74b86d424e54c3b8a7be2ddd7ea8c32d8f6e3f05a805be34bdbcfdd53258c',
+        unchanged:
+          "the answers of a check of a history's identity: `Unknown` names what has no hash on either side, and a state Schema with no hash is `Drifted`; no recorded text changes",
+      },
     ],
   },
   {

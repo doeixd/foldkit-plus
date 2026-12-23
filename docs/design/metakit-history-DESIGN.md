@@ -261,8 +261,8 @@ Inside that database, `Sql.runner` seeds tables from the history's start by boun
 interface Verification<M> {
   readonly identity:
     | { readonly _tag: 'Pinned' }
-    | { readonly _tag: 'Drifted'; readonly state: Option<{ pinned; running }>; readonly arms: ReadonlyArray<{ tag; pinned; running }>; readonly foreign: ReadonlyArray<{ id; pinned; running }> }
-    | { readonly _tag: 'Unhashable'; readonly arms: ReadonlyArray<Tag> }
+    | { readonly _tag: 'Drifted'; readonly state: Option<{ pinned; running: Option; unidentified: Option<string> }>; readonly arms: ReadonlyArray<{ tag; pinned; running }>; readonly foreign: ReadonlyArray<{ id; pinned; running }> }
+    | { readonly _tag: 'Unknown'; readonly arms: ReadonlyArray<Tag>; readonly foreign: ReadonlyArray<Id> }  // no hash on either side
     | { readonly _tag: 'Unpinned' }                                    // an authored history
   readonly run:
     | { readonly _tag: 'Agreed'; readonly fidelity; readonly compared: number; readonly reached: Reached }

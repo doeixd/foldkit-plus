@@ -330,14 +330,9 @@ export default [
     name: 'Pass2-H5: checkIdentity skips required foreign ops not in pins.foreign',
     edits: [
       {
-        file: '../src/historyWitness.ts',
-        find: `    for (const tag of allArmTags) {
-      const arm = machine.transitions[tag] as Transition<unknown, unknown, unknown, unknown>
-      for (const name of foreignNamesOf(arm)) requiredForeign.add(name)
-    }`,
-        replace: `    for (const _tag of allArmTags) {
-      // dropped required foreign ops collection
-    }`,
+        file: '../src/historyIdentity.ts',
+        find: 'for (const operation of foreignNamesOf(arm)) operations.add(operation)',
+        replace: 'void foreignNamesOf',
       },
     ],
     tests,
@@ -604,9 +599,9 @@ export default [
     name: 'Pass4-L1: ownPin reads pins.arms without Object.hasOwn',
     edits: [
       {
-        file: '../src/historyWitness.ts',
-        find: `    ): Option.Option<A> => (Object.hasOwn(rec, k) ? rec[k]! : Option.none())`,
-        replace: `    ): Option.Option<A> => rec[k] ?? Option.none()`,
+        file: '../src/historyIdentity.ts',
+        find: 'Object.hasOwn(pins, name) ? pins[name]! : Option.none()',
+        replace: 'pins[name] ?? Option.none()',
       },
     ],
     tests,

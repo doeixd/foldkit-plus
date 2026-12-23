@@ -38,7 +38,10 @@ export type VerificationIdentity =
       readonly _tag: 'Drifted'
       readonly state: Option.Option<{
         readonly pinned: Digest<'schema'>
-        readonly running: Digest<'schema'>
+        /** None where the running state Schema has no hash. */
+        readonly running: Option.Option<Digest<'schema'>>
+        /** What in it has no identity, and at which field; none where it has a hash, or none for another reason. */
+        readonly unidentified: Option.Option<string>
       }>
       readonly arms: ReadonlyArray<{
         readonly tag: string
@@ -51,7 +54,16 @@ export type VerificationIdentity =
         readonly running: Option.Option<string>
       }>
     }
-  | { readonly _tag: 'Unhashable'; readonly arms: ReadonlyArray<string> }
+  /**
+   * Neither the history nor the running machine names a hash for these, so
+   * nothing says whether they changed: an arm with code of the caller's own, a
+   * foreign operation given no identity (`foreignLayer`, `finish`).
+   */
+  | {
+      readonly _tag: 'Unknown'
+      readonly arms: ReadonlyArray<string>
+      readonly foreign: ReadonlyArray<string>
+    }
   | { readonly _tag: 'Unpinned' }
 
 /** Execution result of `verify`. */

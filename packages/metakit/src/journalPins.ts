@@ -4,6 +4,7 @@
  * its answers.
  */
 import { Effect, Option } from 'effect'
+import { compareHash, type HashAnswer } from './hashAnswer.js'
 import { computePins } from './historyRecord.js'
 import type { AnyMachine, HistoryEncodeError } from './historyTypes.js'
 import { fromLog, inLog } from './journalSegment.js'
@@ -39,9 +40,6 @@ export const pinsOf = (
  */
 type PinAnswer = 'Missing' | 'Gone' | HashAnswer
 
-/** How the hashes of a definition that both have stand to each other. */
-export type HashAnswer = 'Unknown' | 'Same' | 'Changed'
-
 const comparePin = (
   recorded: Readonly<Record<string, LogOption>>,
   now: Readonly<Record<string, LogOption>>,
@@ -50,12 +48,6 @@ const comparePin = (
   if (!hasOwn(recorded, name)) return 'Missing'
   if (!hasOwn(now, name)) return 'Gone'
   return compareHash(fromLog(recorded[name]!), fromLog(now[name]!))
-}
-
-/** How the hash a definition has now, `is`, stands to the one recorded. */
-export const compareHash = (was: Option.Option<string>, is: Option.Option<string>): HashAnswer => {
-  if (Option.isNone(was)) return Option.isNone(is) ? 'Unknown' : 'Changed'
-  return Option.contains(is, was.value) ? 'Same' : 'Changed'
 }
 
 const merged = (

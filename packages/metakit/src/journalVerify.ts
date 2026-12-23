@@ -4,6 +4,7 @@
  * it, and compares what the runner gives with the state after it.
  */
 import { Effect, Match, Option, Result, SchemaAST } from 'effect'
+import { compareHash } from './hashAnswer.js'
 import type { Hashable } from './hash.js'
 import { decodeRecordedEntry } from './historyEntryDecode.js'
 import { entryEncoders } from './historyEntryEncode.js'
@@ -34,7 +35,7 @@ import {
   secretsAbsent,
   stateDifference,
 } from './journalHead.js'
-import { compareHash, pinsOf } from './journalPins.js'
+import { pinsOf } from './journalPins.js'
 import type {
   GivenStart,
   JournalVerifyReport,

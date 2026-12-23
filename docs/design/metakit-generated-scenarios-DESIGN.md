@@ -401,7 +401,7 @@ The random-walk phase shares `bounds.maxSteps` as a hard total evaluation budget
 
 **Expected `History.verify` outcomes for generated traces:**
 - Plain deterministic arms: `run._tag === 'Agreed'` and `identity._tag === 'Pinned'` (`History.passed === true`).
-- Machines with `Opaque` arms: `run._tag === 'Agreed'` and `identity._tag === 'Unhashable'` (`historyWitness.ts:389-391`).
+- Machines with `Opaque` arms: `run._tag === 'Agreed'` and `identity._tag === 'Unknown'` (`historyIdentity.ts`).
 - Traces containing entries with redacted commands: `run._tag === 'Partial'` (`historyVerify.ts:303-310, 506-514`, so `History.passed === false` and redacted/tainted entries are reported in `skipped`).
 
 ### 4.5 History Shrinking (`Temporal.shrink`)
