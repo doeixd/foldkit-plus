@@ -14,6 +14,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { readFlags, takeArguments } from './flags.mjs'
 
 const file = 'scripts/peer-exceptions.json'
 
@@ -78,7 +79,10 @@ export const priorExceptions = (range, read = git) => {
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const exceptions = JSON.parse(readFileSync(join(root, file), 'utf8'))
-  const before = priorExceptions(process.argv[2])
+  const {
+    names: [range],
+  } = takeArguments('peers-check', args => readFlags(args, {}, { most: 1 }))
+  const before = priorExceptions(range)
   const problems = problemsOf(manifestsIn(root), exceptions, before)
   if (problems.length > 0) {
     console.error(problems.join('\n'))
