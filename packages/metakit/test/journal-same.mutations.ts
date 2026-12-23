@@ -14,12 +14,69 @@ export default [
     'if (others.length !== keys.length) {',
     'if (false) {',
   ),
-  each(
-    'sets of any order are one',
-    'return lists(setItems(a), setItems(b), depth, reading) ??',
-    'return',
-  ),
+  each('any two sets are one', 'return members(a, b, depth, reading) ??', 'return'),
   each('maps are not read', 'return entries(a, b, depth, reading) ??', 'return'),
+  each('one item is paired twice', 'taken[j] !== undefined || ', ''),
+  each(
+    'an item is one with the first of its hint',
+    'if (taken[j] !== undefined || unlike(i, j)) continue',
+    'if (taken[j] !== undefined) continue',
+  ),
+  each('an item left over asks none to move', '(!whole && reseat(i))', '(void reseat, false)'),
+  each('items left over are tried without end', 'asked.tries-- <= 0', 'asked.tries < 0'),
+  each(
+    'a pairing given up is a difference',
+    'gaveUp ? unread(asked) : HERE',
+    '(void unread, HERE)',
+  ),
+  each(
+    'a difference after a pairing given up is passed over',
+    'gaveUp ? unread(asked) : HERE',
+    'asked.tries < 0 ? unread(asked) : HERE',
+  ),
+  each('two secrets have one hint', "asked.secrets === 'apart'", 'asked.secrets !== undefined'),
+  each(
+    'a part that is unread is taken as read',
+    "text: '?', whole: false",
+    "text: '?', whole: true",
+  ),
+  each(
+    'a hint tells decimals of one number apart',
+    'BigDecimal.normalize(value)',
+    '(void BigDecimal, value)',
+  ),
+  each(
+    'a hint goes by the order of the keys',
+    'return gathered(\n    kind,',
+    'return joined(\n    kind,',
+  ),
+  each(
+    "a hint goes by the order of a set's members",
+    "return gathered('set',",
+    "return joined('set',",
+  ),
+  each(
+    'a hint tells no zero from another',
+    "same(value, -0) ? '-0' : String(value)",
+    'String(value)',
+  ),
+  each(
+    'a hint says nothing of an object',
+    'objectHint(value, depth + 1, asked)',
+    "(void objectHint, leaf(''))",
+  ),
+  each('a hint is worked out at each level', 'asked.hints.set(value, hint)', 'void 0'),
+  each('the holder of a place is not asked to move', 'asking.push(holder)', 'void holder'),
+  each(
+    'one who moves leaves its place to none',
+    'free = before',
+    'free = (void before, undefined)',
+  ),
+  each(
+    "a map's value is not compared",
+    'differs(one[1], other[1], depth, reading) === undefined',
+    'true',
+  ),
   each(
     'any two keyed lists are one',
     'return lists(left.rows(a), right.rows(b), depth, reading)',
@@ -27,8 +84,8 @@ export default [
   ),
   each(
     'a field added to a built-in is not seen',
-    'setItems(b), depth, reading) ?? properties(a, b, depth, reading)',
-    'setItems(b), depth, reading)',
+    'return members(a, b, depth, reading) ?? properties(a, b, depth, reading)',
+    'return members(a, b, depth, reading)',
   ),
   each(
     'a hidden key is one that is listed',
@@ -39,6 +96,13 @@ export default [
     'a field added to an Option is not seen',
     'return found ?? properties(a, b, depth, reading)',
     'return found',
+  ),
+  each(
+    "an Option's getter is run",
+    `differs(left.held, right.held, depth, reading)
+        : undefined`,
+    `differs(left.held, right.held, depth, reading)
+        : differs(Reflect.get(a, 'value'), Reflect.get(b, 'value'), depth, reading)`,
   ),
   each('any two Options are one', 'return found ?? properties(a, b, depth, reading)', 'return'),
   each(
@@ -69,8 +133,8 @@ export default [
   ),
   each(
     'a cycle is followed',
-    "if (depth >= MAX_DEPTH) throw new Error('too deep to compare')",
-    'if (depth >= MAX_DEPTH) return',
+    "b === null) return HERE\n  if (depth >= MAX_DEPTH) throw new Error('too deep to compare')",
+    'b === null) return HERE\n  if (depth >= MAX_DEPTH) return',
   ),
   each('a journal compares two secrets', "reading.secrets === 'apart' || ", ''),
   ...[

@@ -48,11 +48,11 @@ export default [
       {
         file: src('journalSame'),
         find: 'if (proto !== other) return HERE',
-        replace: 'if (proto !== other && !(isEffectOption(a) && isEffectOption(b))) return HERE',
+        replace: 'if (proto !== other && !(effectOption(a) && effectOption(b))) return HERE',
       },
       {
         file: src('journalSame'),
-        find: 'if (a._tag !== b._tag) return HERE',
+        find: 'if (left.read !== right?.read) return HERE',
         replace: 'if (Option.getOrNull(a) === Option.getOrNull(b)) return undefined',
       },
     ],

@@ -14,6 +14,7 @@ import { liveDifference, sameLive } from '../src/journalSame.js'
 import { keyedFromRows } from '../src/keyedList.js'
 import * as Node from '../src/node.js'
 import * as Arr from '../src/ops/arr.js'
+import { seeded } from './support/holdLawCases.js'
 
 const Row = Schema.Struct({ id: Schema.String, n: Schema.Finite })
 class Point extends Schema.Class<Point>('Point')({ x: Schema.Finite }) {}
@@ -64,7 +65,7 @@ const values: Readonly<Record<string, () => unknown>> = {
   'an Option of undefined': () => Option.some(undefined),
   'a set': () => new Set(['a', 'b']),
   'a set with a field': () => Object.assign(new Set(['a', 'b']), { extra: 1 }),
-  'a set in another order': () => new Set(['b', 'a']),
+  'a set of another member': () => new Set(['a', 'c']),
   'a map': () => new Map([['a', 1]]),
   'a map with a field': () => Object.assign(new Map([['a', 1]]), { extra: 1 }),
   'a map of another value': () => new Map([['a', 2]]),
@@ -126,6 +127,62 @@ const schemas = {
   date: Schema.Date,
 }
 
+/** A value, and the same value built another way: its keys and items in another order, its decimals in another scale. */
+interface Drawn {
+  readonly one: unknown
+  readonly other: unknown
+}
+
+const drawnValues = (seed: number, count: number): ReadonlyArray<Drawn> => {
+  const random = seeded(seed)
+  const pick = <A>(pool: ReadonlyArray<A>): A => pool[Math.floor(random() * pool.length)]!
+  const alike = (make: () => unknown): Drawn => ({ one: make(), other: make() })
+  const decimal = (one: string, other: string): Drawn => ({
+    one: BigDecimal.fromStringUnsafe(one),
+    other: BigDecimal.fromStringUnsafe(other),
+  })
+  const scalar = (): Drawn =>
+    pick([
+      ...[0, -0, NaN, 1, 1n, '1', '0', '', null, undefined, true].map(value => () => ({
+        one: value,
+        other: value,
+      })),
+      () => alike(() => new Date(5)),
+      () => alike(() => new Date(5).toISOString()),
+      () => alike(() => new Date(NaN)),
+      () => alike(() => new URL('https://a.test/')),
+      () => decimal('1.5', '1.50'),
+      () => decimal('0', '0.00'),
+      () => decimal('1', '1.0'),
+    ])()
+  const draw = (depth: number): Drawn => {
+    if (depth === 0) return scalar()
+    const [a, b] = [draw(depth - 1), draw(depth - 1)]
+    const both = (
+      build: (first: unknown, second: unknown, swapped: boolean) => unknown,
+    ): Drawn => ({
+      one: build(a.one, b.one, false),
+      other: build(a.other, b.other, true),
+    })
+    return pick([
+      scalar,
+      () => both((x, y, swapped) => (swapped ? { b: y, a: x } : { a: x, b: y })),
+      () => both((x, y) => [x, y]),
+      () => both(x => Option.some(x)),
+      () => both(() => Option.none()),
+      () => both(x => ({ _tag: 'Some', value: x })),
+      () => both(x => Object.assign(new Point({ x: 1 }), { x })),
+      () => both((x, y, swapped) => new Set(swapped ? [y, x] : [x, y])),
+      () =>
+        both((x, y, swapped) => {
+          const entries = [[{ k: x }, y] as const, [{ k: y }, x] as const]
+          return new Map(swapped ? entries.reverse() : entries)
+        }),
+    ])()
+  }
+  return Array.from({ length: count }, (_, index) => draw(index % 4))
+}
+
 const placed: ReadonlyArray<readonly [string, (value: unknown) => unknown]> = [
   ['itself', value => value],
   ['in a record', value => ({ held: value })],
@@ -155,6 +212,313 @@ describe('sameLive', () => {
       const held = place(make())
       expect(sameLive(held, held)).toBe(false)
     }
+  })
+
+  it('takes a set and a map as one in any order, and an item of another kind as another', () => {
+    const at = new Date(5)
+    const text = at.toISOString()
+    const one: ReadonlyArray<readonly [unknown, unknown]> = [
+      [new Set(['a', 'b']), new Set(['b', 'a'])],
+      [new Set([{ n: 1 }, { n: 2 }, { n: 1 }]), new Set([{ n: 1 }, { n: 1 }, { n: 2 }])],
+      [new Set([at, text]), new Set([text, new Date(5)])],
+      [new Set([{ a: 1, b: 2 }]), new Set([{ b: 2, a: 1 }])],
+      [
+        new Set([BigDecimal.fromStringUnsafe('1.0'), BigDecimal.fromStringUnsafe('2')]),
+        new Set([BigDecimal.fromStringUnsafe('2.00'), BigDecimal.fromStringUnsafe('1')]),
+      ],
+      [new Set([new Set([1, 2]), new Set([3])]), new Set([new Set([3]), new Set([2, 1])])],
+      [
+        new Set([{ a: { b: { c: { d: 1 } } } }, { a: { b: { c: { d: 2 } } } }]),
+        new Set([{ a: { b: { c: { d: 2 } } } }, { a: { b: { c: { d: 1 } } } }]),
+      ],
+      [
+        new Map([
+          ['a', 1],
+          ['b', 2],
+        ]),
+        new Map([
+          ['b', 2],
+          ['a', 1],
+        ]),
+      ],
+      [
+        new Map([
+          [{ n: 1 }, 1],
+          [{ n: 1 }, 2],
+        ]),
+        new Map([
+          [{ n: 1 }, 2],
+          [{ n: 1 }, 1],
+        ]),
+      ],
+    ]
+    for (const [a, b] of one)
+      expect(liveDifference({ held: a }, { held: b })).toEqual(Option.none())
+    const apart: ReadonlyArray<readonly [unknown, unknown]> = [
+      [new Set([at, text]), new Set([new Date(5), new Date(5)])],
+      [new Set([{ n: 1 }, { n: 1 }]), new Set([{ n: 1 }, { n: 2 }])],
+      [new Set([{ n: 0 }]), new Set([{ n: -0 }])],
+      [
+        new Map([
+          ['a', 1],
+          ['b', 2],
+        ]),
+        new Map([
+          ['a', 2],
+          ['b', 1],
+        ]),
+      ],
+      [
+        new Map([
+          [{ n: 1 }, 1],
+          [{ n: 1 }, 1],
+        ]),
+        new Map([
+          [{ n: 1 }, 1],
+          [{ n: 1 }, 2],
+        ]),
+      ],
+    ]
+    for (const [a, b] of apart) {
+      expect(liveDifference({ held: a }, { held: b })).toEqual(Option.some(['held']))
+      expect(liveDifference({ held: b }, { held: a })).toEqual(Option.some(['held']))
+    }
+  })
+
+  it('finds each item its own partner, where another choice came first', () => {
+    const some = () => Option.some(1)
+    const shaped = () => ({ _tag: 'Some', value: 1 })
+    const point = () => new Point({ x: 1 })
+    const plain = () => ({ x: 1 })
+    const at = () => new Date(5)
+    const text = at().toISOString()
+    const items: ReadonlyArray<ReadonlyArray<() => unknown>> = [
+      [() => new Set([1]), () => new Set([2]), () => new Set([1, 2])],
+      [() => new Set([at(), text]), () => new Set([text]), () => new Set([at()])],
+      [() => ({ held: some() }), () => ({ held: shaped() }), () => ({ held: some() })],
+      [() => ({ held: point() }), () => ({ held: plain() }), () => ({ held: point() })],
+      [() => ({ held: at() }), () => ({ held: text }), () => ({ held: at() })],
+      [
+        () => new Map([[plain(), at()]]),
+        () => new Map<unknown, unknown>([[plain(), text]]),
+        () => new Map([[plain(), at()]]),
+      ],
+    ]
+    const orders = [
+      [0, 1, 2],
+      [0, 2, 1],
+      [1, 0, 2],
+      [1, 2, 0],
+      [2, 0, 1],
+      [2, 1, 0],
+    ]
+    for (const makes of items) {
+      const of = (order: ReadonlyArray<number>) => order.map(index => makes[index]!())
+      const keyedBy = (order: ReadonlyArray<number>) =>
+        new Map(of(order).map((key, index) => [key, order[index]! === 0]))
+      expect(sameLive(keyedBy([0, 1]), keyedBy([1, 0]))).toBe(true)
+      for (const one of orders) {
+        for (const other of orders) {
+          expect(sameLive(new Set(of(one)), new Set(of(other)))).toBe(true)
+        }
+        // The first two are apart; here the second is there twice and the third not at all.
+        expect(sameLive(new Set(of(one)), new Set(of([0, 1, 1])))).toBe(false)
+        expect(sameLive(new Set(of([0, 1, 1])), new Set(of(one)))).toBe(false)
+      }
+    }
+  })
+
+  it('where what is unread is passed over, tries every way to pair the items', () => {
+    const reading = { secrets: 'compared', unread: 'passed' } as const
+    const getter = (more: object = {}) =>
+      Object.defineProperty({ ...more }, 'x', {
+        get: () => 1,
+        enumerable: true,
+        configurable: true,
+      })
+    // Which partner an item is given first goes by the order of the others.
+    const passes = (a: ReadonlyArray<unknown>, b: ReadonlyArray<unknown>) => {
+      const [one, other] = [b, [...b].reverse()].map(items =>
+        Option.isNone(liveDifference(new Set(a), new Set(items), reading)),
+      )
+      expect(other).toBe(one)
+      return one
+    }
+    // A getter passes for any value under its key, and no text of the two says so.
+    expect(passes([getter()], [{ x: 1 }])).toBe(true)
+    // In one of the orders it takes the 1 first, which the other cannot do without.
+    expect(passes([getter(), { x: 1 }], [{ x: 1 }, { x: 2 }])).toBe(true)
+    expect(passes([getter(), getter(), { x: 1 }], [{ x: 1 }, { x: 2 }, { x: 3 }])).toBe(true)
+    expect(passes([getter(), { x: 1 }], [{ x: 2 }, { x: 3 }])).toBe(false)
+    expect(passes([getter({ y: 1 }), { x: 1 }], [{ x: 1 }, { x: 2 }])).toBe(false)
+    // The getter fits nowhere else, and the 1 it holds is not there twice.
+    expect(passes([getter(), { x: 1 }], [{ x: 1 }, { y: 1 }])).toBe(false)
+    // The getter moves for the first 1, and there is no place left for the second.
+    expect(passes([getter(), { x: 1 }, { x: 1 }], [{ x: 1 }, { x: 2 }, { x: 3 }])).toBe(false)
+    // Many alike, one more than there is room for: nobody runs out of stack asking.
+    const many = (length: number) => Array.from({ length }, () => ({ x: 1 }))
+    expect(passes(many(12_000), [...many(11_999), { x: 2 }])).toBe(false)
+  })
+
+  it('takes two values as one in a set and as a map’s key just where they are one by themselves', () => {
+    const places: ReadonlyArray<readonly [string, (value: unknown) => unknown]> = [
+      ['itself', value => value],
+      ['in a set', value => new Set([{ held: value }])],
+      ['in a map’s key', value => new Map([[{ held: value }, 1]])],
+      ['in a map', value => new Map([[1, value]])],
+    ]
+    const drawn = drawnValues(311, 70)
+    const wrong: Array<string> = []
+    let alike = 0
+    for (const [at, { one }] of drawn.entries()) {
+      for (const [to, { other }] of drawn.entries()) {
+        const same = at === to || sameLive(one, other)
+        if (same) alike++
+        for (const [name, place] of places) {
+          if (sameLive(place(one), place(other)) !== same) wrong.push(`${at} / ${to}, ${name}`)
+        }
+      }
+    }
+    expect(wrong).toEqual([])
+    // More than each with itself: most of these are scalars drawn twice.
+    expect(alike).toBeGreaterThan(1.5 * drawn.length)
+  })
+
+  it('reads each item a few times, however many there are and however deep they nest', () => {
+    let reads = 0
+    const counted = (value: object) =>
+      new Proxy(value, {
+        ownKeys: held => {
+          reads++
+          return Reflect.ownKeys(held)
+        },
+      })
+    const count = 300
+    const below = (index: number) => counted({ a: { b: { c: { d: { e: index } } } } })
+    const items = (from: (index: number) => number) =>
+      new Set(Array.from({ length: count }, (_, index) => below(from(index))))
+    const up = items(index => index)
+    const down = items(index => count - 1 - index)
+    const other = items(index => count - index)
+    const nested = (value: unknown): unknown =>
+      Array.from({ length: 100 }).reduce(held => new Set([held]), value)
+    const reading = { secrets: 'compared', unread: 'passed' } as const
+    const readsOf = (a: unknown, b: unknown, same: boolean) => {
+      reads = 0
+      expect(Option.isNone(liveDifference(a, b, reading))).toBe(same)
+      return reads
+    }
+    expect(readsOf(up, down, true)).toBeLessThan(10 * count)
+    expect(readsOf(up, other, false)).toBeLessThan(10 * count)
+    const zeros = (first: number) =>
+      new Set(
+        Array.from({ length: count }, (_, index) =>
+          counted({ n: index < count / 2 ? first : -first }),
+        ),
+      )
+    expect(readsOf(zeros(0), zeros(-0), true)).toBeLessThan(10 * count)
+    expect(readsOf(nested(below(1)), nested(below(1)), true)).toBeLessThan(10)
+  })
+
+  it('takes an Option whose value is a getter as unread, and does not run it', () => {
+    let runs = 0
+    const some = (): unknown =>
+      Object.create(Object.getPrototypeOf(Option.some(1)), {
+        value: { get: () => ++runs, enumerable: true },
+      })
+    const one = (a: unknown, b: unknown, unread: 'apart' | 'passed') =>
+      Option.isNone(liveDifference(a, b, { secrets: 'compared', unread }))
+    const places = [(held: unknown) => held, (held: unknown) => new Set([held])]
+    for (const place of places) {
+      expect(one(place(some()), place(some()), 'apart')).toBe(false)
+      expect(one(place(some()), place(some()), 'passed')).toBe(true)
+      expect(one(place(some()), place(Option.none()), 'passed')).toBe(false)
+    }
+    expect(runs).toBe(0)
+  })
+
+  it('gives up pairing many items that hold what cannot be read, and passes them over', () => {
+    let reads = 0
+    const kept = (kind: number) =>
+      new Proxy(
+        { kind, held: /unread/ },
+        {
+          ownKeys: held => {
+            reads++
+            return Reflect.ownKeys(held)
+          },
+        },
+      )
+    // One more of the first kind than the other has: every one of them asks all of the second.
+    const items = (count: number, first: number) =>
+      new Set(Array.from({ length: count }, (_, index) => kept(index < first ? 0 : 1)))
+    const answer = (count: number, unread: 'apart' | 'passed') =>
+      Option.isNone(
+        liveDifference(items(count, count / 2 + 1), items(count, count / 2), {
+          secrets: 'compared',
+          unread,
+        }),
+      )
+    expect(answer(20, 'passed')).toBe(false)
+    reads = 0
+    expect(answer(600, 'passed')).toBe(true)
+    // 300 of one kind by 300 of the other, each read twice, are 180,000.
+    expect(reads).toBeLessThan(30_000)
+    expect(answer(600, 'apart')).toBe(false)
+  })
+
+  it('says a sure difference beside a pairing that was given up, whichever comes first', () => {
+    const reading = { secrets: 'compared', unread: 'passed' } as const
+    const items = (first: number) =>
+      new Set(
+        Array.from({ length: 600 }, (_, index) => ({
+          kind: index < first ? 0 : 1,
+          held: /unread/,
+        })),
+      )
+    const differs = (a: unknown, b: unknown) => Option.isSome(liveDifference(a, b, reading))
+    const [many, others] = [items(301), items(300)]
+    expect(differs([many, 1], [others, 1])).toBe(false)
+    for (const [one, other] of [
+      [new Set([1, 2]), new Set([1, 3])],
+      [new Map([[1, 2]]), new Map([[1, 3]])],
+      [new Set([new Set([1])]), new Set([new Set([2])])],
+    ]) {
+      expect(differs([many, one], [others, other])).toBe(true)
+      expect(differs([one, many], [other, others])).toBe(true)
+      expect(differs([many, one], [others, one])).toBe(false)
+    }
+  })
+
+  it('finds each secret of a set its own partner where two are compared by what they hold', () => {
+    const secrets = (from: (index: number) => number) =>
+      new Set(Array.from({ length: 600 }, (_, index) => ({ s: Redacted.make(from(index)) })))
+    const up = secrets(index => index)
+    const compared = { secrets: 'compared', unread: 'apart' } as const
+    expect(
+      Option.isNone(
+        liveDifference(
+          up,
+          secrets(index => 599 - index),
+          compared,
+        ),
+      ),
+    ).toBe(true)
+    expect(
+      Option.isNone(
+        liveDifference(
+          up,
+          secrets(index => 600 - index),
+          compared,
+        ),
+      ),
+    ).toBe(false)
+    expect(
+      sameLive(
+        up,
+        secrets(index => index),
+      ),
+    ).toBe(false)
   })
 
   it('names the first place that differs, and stops at a cycle', () => {

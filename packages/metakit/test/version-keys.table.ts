@@ -999,6 +999,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           '#948: a False names a record that holds nothing where its Schema requires one; only the witness a False reports changes, and only a True is kept, so no stored answer changes.',
       },
+      {
+        version: '+prove@12 1',
+        hash: '466862980d5d7dbfb8faa40b54f8073dee648093177b38ac1f4504355bd785e9',
+        unchanged:
+          "a recorded set or map is written in the order of its members' own texts; what was recorded in another order is still read, verified and appended to",
+      },
     ],
   },
   {

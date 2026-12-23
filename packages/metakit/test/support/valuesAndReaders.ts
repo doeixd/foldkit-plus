@@ -212,6 +212,7 @@ export const roles = {
   'historyEntryDecode.ts': 'reader',
   'historyEntryEncode.ts': 'reader',
   'historyEscape.ts': 'reader',
+  'historyOrder.ts': 'reader',
   'historyExpect.ts': 'reader',
   // Asks a caller's layer for the table that runs a history's operations.
   'historyForeign.ts': 'reader',

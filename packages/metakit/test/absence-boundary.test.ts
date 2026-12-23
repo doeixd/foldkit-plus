@@ -194,9 +194,6 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
       'checks whether a retention floor option is present when computing retention windows',
     ),
   },
-  'journalSame.ts': {
-    isEffectOption: heldValue(2, 'compares two held Option values by tag and contents'),
-  },
   'heldOption.ts': {
     isEffectOption: heldValue(
       1,

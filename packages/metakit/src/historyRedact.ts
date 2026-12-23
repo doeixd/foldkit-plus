@@ -26,6 +26,7 @@ import { isHeldList } from './pathStore.js'
 import { create, protoOf } from './platform.js'
 import { isRedactedMarker } from './redactedMarker.js'
 import { classFields, mapOf, redactedInner, representationOf } from './wholeCheckForms.js'
+import { recordedInOrder } from './historyOrder.js'
 import { hidingSecrets } from './historySecretsWritten.js'
 import { HistorySchemaError } from './historyTypes.js'
 import { type RecursAst, withContextAndChecks } from './historyBudget.js'
@@ -521,8 +522,10 @@ const rewriteAst = (
   if ('recur' in ast) {
     const childStrict = SchemaAST.isUnion(ast) ? inStringUnion || unionAllowsString(ast) : false
     // cast: Effect AST nodes expose `recur` at runtime; Suspend's recur is lazy.
-    const made = (ast as unknown as RecursAst).recur(child =>
-      rewriteAst(child, memos, allowMarkers, childStrict),
+    const made = recordedInOrder(
+      (ast as unknown as RecursAst).recur(child =>
+        rewriteAst(child, memos, allowMarkers, childStrict),
+      ),
     )
     memo.set(ast, made)
     return made

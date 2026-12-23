@@ -91,6 +91,13 @@ const strayWrite = (
  * `Date`, a class instance) is a copy of its own. Changing one changes that
  * copy: left in the state it returns, the change is a write there, checked as
  * any other is and refused by name where `writes` does not declare it.
+ *
+ * `run` must give one answer for two sets that hold the same members, and for two
+ * maps that hold the same entries: MetaKit calls the two one state, and a history
+ * records them in one order, whatever order they were built in. `History.verify`
+ * names a value that breaks this (`Differs`). It never compares a secret, so one
+ * that breaks it is not named: the step is counted as `tainted`, the run is
+ * `Partial`, and `History.passed` is false.
  */
 export const opaque = <
   S extends Schema.Top,
