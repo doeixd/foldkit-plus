@@ -310,7 +310,7 @@ const selected = <Table extends KeyedTable>(table: Table, selector: KeySelectorS
 
 /** How a check reads a table `keyedStructured` keyed: a row replaced or the rows rebuilt keep its selector. */
 const selectorReader: TableReader = /* @__PURE__ */ freeze({
-  bySelector: true,
+  kind: 'selector',
   rows: tableReader.rows,
   held: tableReader.held,
   since: tableReader.since,

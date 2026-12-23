@@ -105,6 +105,7 @@ export const tableOf = (table: KeyedTable, parts: Parts): KeyedTable =>
  * `rebuild`, which keep it one. Frozen: a check calls its functions.
  */
 export const tableReader: TableReader = /* @__PURE__ */ freeze({
+  kind: 'table',
   rows: (table: KeyedTable) => table.toArray(), // frozen method
   // Wrapped: these are defined below.
   held: (table: KeyedTable, keyOf: (row: unknown) => unknown) => heldInOrder(table, keyOf),

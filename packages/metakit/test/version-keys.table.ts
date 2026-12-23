@@ -409,6 +409,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The option key types now name journal revisions and foreign identities. Evaluator inputs and reads are unchanged.',
       },
+      {
+        version: '21',
+        hash: 'b1828cf735fc5441f386b9132bd84b1877722f0a2818e10b0d420a2f661475e6',
+        unchanged:
+          'The registered reader identifies held lists directly. Only the same Keyed instances have that reader and their whole mark is unchanged.',
+      },
     ],
   },
   {
@@ -1326,6 +1332,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Temporal execution reads only the same authenticated implementation table. The proof and search semantics for a supplied table are unchanged.',
       },
+      {
+        version: '+prove@15 1',
+        hash: '965ab61393bd5b787e8eaffb6d70ea8c23b87b8cab9c29e07d481c4ec8ba6cab',
+        unchanged:
+          'The same page selectors and held lists are distinguished by the reader kind. No proof or finite-domain rule changes.',
+      },
     ],
   },
   {
@@ -1929,6 +1941,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'ee47bc3656e5088a2534953965e2ed0b39633b847b4e21b301baf3762bde37dc',
         unchanged:
           'The interpreter carries the existing whole bit through each list rebuild. The emitted JavaScript and runtime contracts are unchanged.',
+      },
+      {
+        version: '2,4,2,3,2 metakit/lowered@9 metakit/lowered-structured@2 4',
+        hash: '0940e27d3cc4533d4940b3f2309468b32a1c8dc42496c512b69093bd00aceaa5',
+        unchanged:
+          'A registered reader names its kind instead of checking a symbol on the table. All three readers handle the same tables as before.',
       },
     ],
   },
@@ -2562,6 +2580,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Keyed list rebuilds preserve completeness explicitly. No SQL key or row mapping changed.',
       },
+      {
+        version: '2,2 2 6',
+        hash: '21499692dc0394e889ef752cb9031422d670d49d19fc6bd74d59f7446354d8d5',
+        unchanged:
+          'Table reader classification is internal to JavaScript. No SQL or key encoding changes.',
+      },
     ],
   },
   {
@@ -2902,6 +2926,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '7dc4b2bef02fac61e73f238bcec339692ee772fdc0758d55fdc2f6d6ca74e939',
         unchanged:
           'Known rows stay partial and complete rows stay complete. The residual and rewrite rules did not move.',
+      },
+      {
+        version: '1,1,1 1 2,1 1',
+        hash: 'c4bcc37fdd4ca70ed2f31686dab0afac6b299ef86f1b887a56f296b2789770e9',
+        unchanged:
+          'The same held lists are recognized without looking up their symbol. The set of literals and rewrites is unchanged.',
       },
     ],
   },
@@ -3408,6 +3438,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '1ccb0f1e5c93c58a8310db86214708ceb83177b68d0d11a15de2ff3eabaa5f64',
         unchanged:
           'Constructors now require the same completeness bit that checks already inspect. Each write has the same outcome.',
+      },
+      {
+        version: '2',
+        hash: '0892672583e2a1732497db86a4fe839f539694600a2c255c2cbabe260a03af5c',
+        unchanged:
+          'The frozen reader now names its kind. The same tables are vouched for and no row or key check changes.',
       },
     ],
   },

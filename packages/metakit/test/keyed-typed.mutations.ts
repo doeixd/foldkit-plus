@@ -10,19 +10,25 @@ const edit = (name: string, find: string, replace: string, file = keyedListFile)
 
 export default [
   edit(
+    'every table is a held list',
+    "readerOf(value)?.kind === 'held'",
+    'readerOf(value) !== undefined',
+    '../src/loweredTable.ts',
+  ),
+  edit(
     'Keyed.fromTable: takes a table keyed by a selector as one keyed by a field',
-    'if (readerOf(table)?.bySelector) {',
+    "if (readerOf(table)?.kind === 'selector') {",
     'if (false) {',
   ),
   edit(
     'Keyed.fromTable: tells a selector by its text',
-    'if (readerOf(table)?.bySelector) {',
+    "if (readerOf(table)?.kind === 'selector') {",
     'if (table.keyField.startsWith(`{`)) {',
   ),
   edit(
     'a table keyed by a selector does not say so',
-    '  bySelector: true,\n',
-    '',
+    "  kind: 'selector',\n",
+    "  kind: 'table',\n",
     '../src/loweredObservedTable.ts',
   ),
   edit(

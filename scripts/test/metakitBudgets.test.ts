@@ -1396,8 +1396,7 @@ const loweredChecking = [
   'loweredWritten',
   'loweredWrittenCheck',
   'loweredWrittenTable',
-  // 2026-12-20: the key kernel's Effect-free half (`keyRow`, `5929e23a7`), the plain-Option rule (`plainOption`, `4c8a7684e`) and the portable-text leaf (`portable`, `94e2a29a8`), which the lowered runtime's screens ask.
-  'keyRow',
+  // The lowered screens share the plain-Option and portable-text checks.
   'platform',
   'plainOption',
   'portable',
@@ -2254,6 +2253,8 @@ import Cart from './KeyedCartLowered.mjs'
 console.log(Cart({ lines: keyed('id', []) }, { _tag: 'Insert', input: { id: 'a', qty: 1 } }))`,
     modules: [
       ...loweredChecking,
+      // Only the keyed cart checks for duplicate row keys when constructing the table.
+      'keyRow',
       'keyedIndex',
       'keyedTable',
       'keyedTree',

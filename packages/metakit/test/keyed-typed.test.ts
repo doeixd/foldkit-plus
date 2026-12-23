@@ -7,7 +7,7 @@ import * as Keyed from '@doeixd/metakit/keyed'
 import * as Lowered from '@doeixd/metakit/lowered'
 import { keyedStructured } from '@doeixd/metakit/lowered/observed'
 import type { KeyedTable } from '../src/keyedTable.js'
-import { readerOf } from '../src/loweredTable.js'
+import { readerOf, isHeldList } from '../src/loweredTable.js'
 import { CartMachine } from './support/messagesCart.js'
 
 const Item = Schema.Struct({ sku: Schema.String, qty: Schema.Int })
@@ -213,7 +213,10 @@ describe('lowered rowOf', () => {
 
   it('takes a table keyed by a field that has the name a selector prints', () => {
     const name = '{"tuple":["x","y"]}'
-    const list = Keyed.fromTable(Lowered.keyed(name, [{ [name]: 'a', x: 1, y: 1 }]))
+    const table = Lowered.keyed(name, [{ [name]: 'a', x: 1, y: 1 }])
+    const list = Keyed.fromTable(table)
+    expect(isHeldList(table)).toBe(false)
+    expect(isHeldList(list)).toBe(true)
     expect(Keyed.get(list, 'a')).toEqual(Option.some({ [name]: 'a', x: 1, y: 1 }))
   })
 

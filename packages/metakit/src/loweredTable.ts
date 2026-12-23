@@ -50,12 +50,12 @@ export type KeyedByField<K extends string> = [K, SelectorText] extends [Selector
   : unknown
 
 /**
- * How a check reads a table this copy of the package made: by the table
- * module's own functions, never by a method or a field the table carries.
+ * Internal protocol shared by the three frozen readers. The reader records
+ * how this copy built the table. A caller's field or method cannot establish it.
  */
 export interface TableReader {
-  /** Set for a table a page keyed by a selector it holds no declaration of: its `keyField` is the selector's text, no field of a row. */
-  readonly bySelector?: true
+  /** Only a held list carries completeness. A page selector's text is never a field name. */
+  readonly kind: 'table' | 'held' | 'selector'
   /** Its rows in order. */
   readonly rows: (table: KeyedTable) => ReadonlyArray<unknown>
   /**
@@ -143,8 +143,7 @@ export const readerOf = (value: unknown): TableReader | undefined =>
   typeof value === 'object' && value !== null ? vouched.get(value) : undefined
 
 /** Whether `value` is a held list this copy of the package made: its mark alone, which data can carry, is not enough. */
-export const isHeldList = (value: unknown): value is HeldList =>
-  isTable(value) && hasOwn(value, HeldListId)
+export const isHeldList = (value: unknown): value is HeldList => readerOf(value)?.kind === 'held'
 
 /** Only a held list made here can represent the known rows of a longer list. */
 export const isPart = (value: unknown): boolean => isHeldList(value) && !value.whole

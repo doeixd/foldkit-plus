@@ -162,6 +162,7 @@ const keyedRebuild = (table: KeyedTable, rows: ReadonlyArray<unknown>): KeyedTab
 }
 
 const keyedReader: TableReader = /* @__PURE__ */ freeze({
+  kind: 'held',
   rows: tableReader.rows,
   held: tableReader.held,
   since: tableReader.since,
@@ -394,7 +395,7 @@ export const fromTable = <Row, K extends string>(
   table: KeyedTable<Row, K> & KeyedByField<NoInfer<K>>,
 ): Keyed<Row, K> => {
   if (!isTable(table)) throw new Error(`[metakit] refused ${LIST_NOT_MADE_HERE}`)
-  if (readerOf(table)?.bySelector) {
+  if (readerOf(table)?.kind === 'selector') {
     throw new Error(
       '[metakit] Keyed.fromTable: a page keyed this table by a selector and holds no declaration of it; make the list from its rows with `Keyed.make(Rows, table.toArray())`',
     )

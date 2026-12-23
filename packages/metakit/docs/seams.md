@@ -86,7 +86,7 @@ A `Schema.is` of one place's Schema (`Schema.make(ast)`, in `prove/fits.ts`, `pr
 
 ### A value's read forms
 
-A keyed list may hold only the known rows. The table registry establishes which lists can report that fact (`isPart` in `loweredTable.ts`). Evaluation, prepared paths and compiled expressions share the walk in `readOnce.ts`. A function cannot read such a list through its view or return it as a complete answer, and a literal cannot capture it. The judge and residualizer opt in to read known rows. See `test/partial-ingress.test.ts` and `test/keyed-judge.test.ts`.
+A keyed list may hold only the known rows. The frozen reader distinguishes a held list from a plain table or a page selector. Only a held list can report that fact (`isPart` in `loweredTable.ts`). Evaluation, prepared paths and compiled expressions share the walk in `readOnce.ts`. A function cannot read such a list through its view or return it as a complete answer, and a literal cannot capture it. The judge and residualizer opt in to read known rows. See `test/partial-ingress.test.ts` and `test/keyed-judge.test.ts`.
 
 **Kernel:** `nodeTree.ts`, `heldRead.ts`, `openedOption.ts`, `pathSchema.ts`, `path.ts`, `nodePaths.ts`, `ops/eval.ts`.
 
