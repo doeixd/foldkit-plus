@@ -17,6 +17,7 @@ import { hashAny } from '../src/historyEncode.js'
 import { sanitizeObservedWrites } from '../src/historyEntryEncode.js'
 import { escapeWireValue } from '../src/historyEscape.js'
 import { isValidWritePlace } from '../src/historyFlow.js'
+import { snapshotHistory } from '../src/historyReplay.js'
 import { encodeExprCore } from '../src/historySchema.js'
 import { HISTORY_DOMAIN } from '../src/historyTypes.js'
 import { HeldListId } from '../src/pathStore.js'
@@ -1417,6 +1418,8 @@ describe('History outside reader + security review fixes', () => {
       )
       expect(badVer.run._tag).toBe('Failed')
       expect(Option.isNone(badVer.verified)).toBe(true)
+      // The state Schema refuses that start too, so the snapshot is asked by itself.
+      expect(() => snapshotHistory(badStart, CheckedM)).toThrow()
     })
 
     it('Confirm-H3: keyed writes validate key domain, keyed-insert row key identity, and forbid key-field mutation', async () => {
@@ -2426,6 +2429,10 @@ describe('History outside reader + security review fixes', () => {
       )
       expect(verMismatch.run._tag).toBe('Failed')
       expect(Option.isNone(verMismatch.verified)).toBe(true)
+      // The state Schema refuses these starts too, so the snapshot is asked by itself.
+      expect(() => snapshotHistory(mismatched, SingleM)).toThrow(
+        'keyed list does not match declared schema',
+      )
 
       // 2. HeldList whose rebuild returns a real Refusal fails verification instead of keeping original value
       const rowA1 = { aId: 'a1', item: new ItemA({ n: 1 }) }
@@ -2462,6 +2469,14 @@ describe('History outside reader + security review fixes', () => {
       )
       expect(verRefused.run._tag).toBe('Failed')
       expect(Option.isNone(verRefused.verified)).toBe(true)
+      // A list keeps the rows it was made of, so a caller can still give two of them one key.
+      const renamed = { aId: 'a2', item: new ItemA({ n: 2 }) }
+      const changed = {
+        ...badRebuildHistory,
+        start: { rows: Keyed.make(KeyedA, [rowA1, renamed]) },
+      } as unknown as History.Decoded<typeof SingleM>
+      renamed.aId = 'a1'
+      expect(() => snapshotHistory(changed, SingleM)).toThrow('keyed list restoration refused')
 
       // 3. Union of two keyed collections with different key fields restores second branch in both orders
       for (const [label, rowsUnion] of [
