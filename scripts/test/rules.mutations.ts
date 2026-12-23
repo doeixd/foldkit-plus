@@ -8,9 +8,52 @@ const attribute = '../rules-attribute.mjs'
 const message = '../commit-message-check.mjs'
 const tree = '../rules-tree.mjs'
 const agreement = '../agreement.mjs'
+const specFiles = '../spec-files.mjs'
 const tests = ['scripts/test/rules.test.ts']
 
 export default [
+  {
+    name: 'a test that walks the source is neither a gate check nor recorded',
+    edits: [{ file: gate, find: 'test/unknown-tags.test.ts', replace: 'test/file-size.test.ts' }],
+    tests,
+  },
+  {
+    name: 'a test that lists a folder loses its CI-only line',
+    edits: [
+      {
+        file: table,
+        find: "  'packages/metakit/test/given-bound.test.ts':",
+        replace: "  'packages/metakit/test/file-size.test.ts':",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a new test file does not run the rules table',
+    edits: [{ file: gate, find: '(file.added || !file.exists)', replace: '!file.exists' }],
+    tests,
+  },
+  {
+    name: 'a deleted test file does not run the rules table',
+    edits: [{ file: gate, find: '(file.added || !file.exists)', replace: 'file.added' }],
+    tests,
+  },
+  {
+    name: 'every edited test file runs the rules table',
+    edits: [{ file: gate, find: '(file.added || !file.exists) && ', replace: '' }],
+    tests,
+  },
+  {
+    name: 'every file of a change counts as new',
+    edits: [
+      {
+        file: '../changed-projects.mjs',
+        find: 'added: file.exists && !held.has(file.path)',
+        replace: 'added: file.exists',
+      },
+    ],
+    tests,
+  },
   {
     name: 'a commit is judged by the working tree’s list of checks',
     edits: [
@@ -489,6 +532,34 @@ export default [
       },
     ],
     tests,
+  },
+  {
+    name: 'the mutate step takes only the specs the commit holds',
+    edits: [
+      {
+        file: gate,
+        find: 'held.has(spec) || reached(textOf(join(base, spec)))',
+        replace: 'held.has(spec)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a spec is found only by a path it spells with the folder',
+    edits: [{ file: specFiles, find: '`(?<![\\\\w$-])(?:', replace: '`/(?:' }],
+    tests,
+  },
+  {
+    name: 'the names a helper beside the spec holds are not read',
+    edits: [
+      { file: specFiles, find: "return [text, ...beside].join('\\n')", replace: 'return text' },
+    ],
+    tests,
+  },
+  {
+    name: 'a spec that edits a file it does not spell is let through',
+    edits: [{ file: '../mutate.mjs', find: 'if (!namesAny([file])(text))', replace: 'if (false)' }],
+    tests: ['scripts/test/mutate.test.ts'],
   },
   {
     name: 'what a check left in a mirror stays',

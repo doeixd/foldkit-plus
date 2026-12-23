@@ -27,6 +27,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { namesAny, textOf } from './spec-files.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 // One directory per run, so two runs at once do not read each other's reports.
@@ -46,6 +47,7 @@ const load = async path => {
   const absolute = resolve(path)
   const problems = []
   const { default: mutations } = await import(pathToFileURL(absolute).href)
+  const text = textOf(absolute)
   if (!Array.isArray(mutations) || mutations.length === 0) {
     return { mutations: [], problems: [`${path} exports no mutations`] }
   }
@@ -83,6 +85,8 @@ const load = async path => {
         problems.push(`${where}: ${file} does not exist`)
         return []
       }
+      if (!namesAny([file])(text))
+        problems.push(`${where}: spell ${file} whole, or the gate cannot tell that a change to it reaches this spec`)
       const source = readFileSync(target, 'utf8')
       const count = source.split(find).length - 1
       if (count === 0)

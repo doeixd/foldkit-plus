@@ -61,6 +61,25 @@ test.concurrent.each([
   60_000,
 )
 
+test.concurrent('refuses a file the spec does not spell, which the gate could not find it by', async () => {
+  const spec = join(directory, 'pieces.mutations.mjs')
+  const file = JSON.stringify(sum).replace('sum.ts', 'su" + "m.ts')
+  writeFileSync(
+    spec,
+    `export default [{ name: 'flip', edits: [{ file: ${file}, find: 'a + b', replace: 'a - b' }], tests: ['scripts/test/mutate.test.ts'] }]\n`,
+  )
+  const output = await new Promise<string>(done => {
+    execFile(
+      process.execPath,
+      ['scripts/mutate.mjs', '--check', spec],
+      { cwd: root, encoding: 'utf8' },
+      (_, stdout, stderr) => done(stdout + stderr),
+    )
+  })
+  expect(output).toMatch(/flip: spell .*sum\.ts whole/)
+  expect(output).toMatch(/1 problems in 1 specs/)
+}, 60_000)
+
 test.concurrent('refuses an anchor found twice unless told to take every one', async () => {
   const twice = edit('a', 'c')
   const { status, output } = await mutate('twice', [{ name: 'twice', edits: [twice], tests }])

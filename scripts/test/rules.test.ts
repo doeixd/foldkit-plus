@@ -20,10 +20,10 @@ import {
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
-import { describe, expect, test } from 'vitest'
+import { afterAll, describe, expect, test } from 'vitest'
 import { messagesIn, problemsOf as messageProblems } from '../commit-message-check.mjs'
 import { CUTOFF, kindOf, problemsOf as docProblems } from '../design-docs-check.mjs'
-import { root } from '../changed-projects.mjs'
+import { root, withAdded } from '../changed-projects.mjs'
 import {
   batches,
   changeSet,
@@ -143,6 +143,33 @@ describe('the rules table', () => {
     }
   })
 
+  test('a MetaKit test that lists a folder is a gate check or a recorded CI-only entry, whatever its name', () => {
+    const dir = 'packages/metakit/test'
+    const lists = /\b(?:readdir|readdirSync|globSync)\(|'ls-files'/
+    const named = (folder: string) =>
+      readdirSync(join(root, folder)).filter(name => name.endsWith('.ts'))
+    // A helper that lists the source for a test: the test walks it too.
+    const helpers = named(`${dir}/support`)
+      .filter(name => lists.test(read(`${dir}/support/${name}`)))
+      .map(name => `./support/${name.replace(/\.ts$/, '.js')}'`)
+    const found = named(dir)
+      .filter(name => name.endsWith('.test.ts'))
+      .map(name => `${dir}/${name}`)
+      .filter(file => {
+        const text = read(file)
+        return lists.test(text) || helpers.some(helper => text.includes(helper))
+      })
+    const gated = new Set(
+      Object.values(checks).flatMap(check => ('kind' in check ? filesOf(check) : [])),
+    )
+    expect(helpers).toContain("./support/importGraph.js'")
+    expect(found.length).toBeGreaterThan(20)
+    expect(
+      found.filter(file => !gated.has(file) && !(file in CI_ONLY)),
+      'nothing that changes in src loads such a test: add a census check to rules.mjs, or a CI_ONLY entry with its reason and time',
+    ).toEqual([])
+  })
+
   test('every check the table names enforces a rule the gate can print', () => {
     expect(rulesOf('census:import-graph')).toEqual([26, 27, 28])
     expect(rulesOf('commit-message')).toEqual([42])
@@ -159,8 +186,16 @@ describe('the rules table', () => {
 
 describe('scoping', () => {
   const file = (path: string) => ({ path, exists: true })
+  // A tree of the changed files alone: these ask which checks a change names, and a plan reads every spec its tree holds.
+  const small = mkdtempSync(join(tmpdir(), 'rules-small-'))
+  afterAll(() => rmSync(small, { recursive: true, force: true }))
+  const held = (path: string) => {
+    mkdirSync(join(small, path, '..'), { recursive: true })
+    writeFileSync(join(small, path), '')
+    return file(path)
+  }
   const ran = (paths: ReadonlyArray<string>) =>
-    plan({ files: paths.map(file) }).steps.map(step => step.name)
+    plan({ files: paths.map(held), base: small }).steps.map(step => step.name)
 
   test('a MetaKit source file runs its project typecheck, format, and the censuses that read source', () => {
     const steps = ran(['packages/metakit/src/absence.ts'])
@@ -185,9 +220,30 @@ describe('scoping', () => {
     expect(ran(['docs/design/metakit-PLAN.md'])).toContain('rules-table')
   })
 
+  test('a test file that is new or gone runs the rules table, which reads their names, and an edited one does not', () => {
+    const { path } = held('packages/metakit/test/file-size.test.ts')
+    const runs = (file: { exists: boolean; added?: boolean }) =>
+      plan({ files: [{ path, ...file }], base: small }).steps.some(
+        step => step.name === 'rules-table',
+      )
+    expect(runs({ exists: true, added: true })).toBe(true)
+    expect(runs({ exists: false })).toBe(true)
+    expect(runs({ exists: true, added: false })).toBe(false)
+  })
+
+  test('a file is new when HEAD does not hold it', () => {
+    const files = [
+      { path: 'package.json', exists: true },
+      { path: 'packages/metakit/test/zz-some-boundary.test.ts', exists: true },
+      { path: 'packages/metakit/test/zz-gone.test.ts', exists: false },
+    ]
+    expect(withAdded(files).map(file => file.added)).toEqual([false, true, false])
+  })
+
   test('a deleted source file runs the censuses and the typecheck, and lints no text', () => {
     const steps = plan({
       files: [{ path: 'packages/metakit/src/gone.ts', exists: false }],
+      base: small,
     }).steps.map(step => step.name)
     expect(steps).toEqual(
       expect.arrayContaining(['typecheck', 'census:import-graph', 'census:file-size']),
@@ -792,6 +848,42 @@ describe('a commit is judged on its own tree (#918)', BUILDS_A_REPOSITORY, () =>
       expect(steps().find(step => step.name === 'mutate')?.paths).toEqual([spec])
       writeFileSync(join(base, path), 'export const a = 1')
       expect(steps().map(step => step.name)).not.toContain('evidence')
+    } finally {
+      rmSync(base, { recursive: true, force: true })
+    }
+  })
+
+  test('the mutate step takes each spec left out of the commit that edits a file the commit touches', () => {
+    const base = mkdtempSync(join(tmpdir(), 'rules-specs-'))
+    try {
+      const at = 'packages/zz-gone/test'
+      mkdirSync(join(base, at), { recursive: true })
+      const write = (name: string, text: string) => writeFileSync(join(base, at, name), text)
+      write('whole.mutations.ts', "export default [{ file: '../src/solve.ts' }]")
+      write(
+        'helper.mutations.ts',
+        "const at = (f: string) => `../src/${f}.ts`\nexport default [at('solve')]",
+      )
+      write('beside.mutations.ts', "import { at } from './places.js'\nexport default [at()]")
+      write('places.ts', "export const at = () => ['../src/' + 'solve']")
+      write('text.mutations.ts', "export default [{ file: '../solve.json' }]")
+      write(
+        'other.mutations.ts',
+        "import { resolve } from 'node:path'\nexport default ['pre-solve']",
+      )
+      const specs = (path: string, exists = true) =>
+        plan({ files: [{ path, exists }], base })
+          .steps.find(step => step.name === 'mutate')
+          ?.paths?.map(spec => spec.slice(at.length + 1))
+          .sort()
+      const source = 'packages/zz-gone/src/solve.ts'
+      mkdirSync(join(base, 'packages/zz-gone/src'))
+      writeFileSync(join(base, source), 'export const a = 1')
+      const editing = ['beside', 'helper', 'text', 'whole'].map(name => `${name}.mutations.ts`)
+      expect(specs(source)).toEqual(editing)
+      expect(specs(source, false)).toEqual(editing)
+      writeFileSync(join(base, 'packages/zz-gone/solve.json'), '{}')
+      expect(specs('packages/zz-gone/solve.json')).toEqual(['text.mutations.ts'])
     } finally {
       rmSync(base, { recursive: true, force: true })
     }

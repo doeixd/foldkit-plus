@@ -43,13 +43,14 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node
 import { tmpdir } from 'node:os'
 import { join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { changedFiles, projectOf, root, stagedFiles } from './changed-projects.mjs'
+import { changedFiles, projectOf, root, stagedFiles, withAdded } from './changed-projects.mjs'
 import { problemsOf as messageProblems } from './commit-message-check.mjs'
 import { whose } from './rules-attribute.mjs'
 import { agreementFor, WORKERS } from './agreement.mjs'
 import { argumentsFor } from './lint-cached.mjs'
 import { rules } from './rules-table.mjs'
 import { mirror, pathsIndex, stagedIndex, treeOf } from './rules-tree.mjs'
+import { isSpec, namesAny, textOf } from './spec-files.mjs'
 
 /**
  * The tools a check runs, by path from the root of the tree it runs in: the
@@ -70,7 +71,9 @@ const formatted = path => /\.(?:ts|json|yaml)$/.test(path)
 /**
  * A census: a test file whose suite holds a rule over a whole package, run when
  * a touched path is one it reads. `optional` is a census another piece of work is
- * writing; until its file exists it is skipped by name.
+ * writing; until its file exists it is skipped by name. `lists`, beside it, says
+ * which paths it reads the names of and not the text: such a path runs it when the
+ * file is new or gone (a moved one is both), and not when it is edited.
  */
 const census = (file, reads, optional = false) => ({ kind: 'census', file, reads, optional })
 const metakitSrcOr =
@@ -220,9 +223,10 @@ export const checks = {
       path =>
         path === 'docs/design/metakit-PLAN.md' ||
         path === '.github/workflows/ci.yml' ||
-        /^scripts\/(?:rules|design-docs-check|commit-message-check)/.test(path) ||
+        /^scripts\/(?:rules|spec-files|design-docs-check|commit-message-check)/.test(path) ||
         path === 'scripts/test/rules.test.ts',
     ),
+    lists: path => path.endsWith('.test.ts'),
   },
   'census:exports': census(
     `${metakit}test/exports-census.test.ts`,
@@ -303,6 +307,50 @@ export const checks = {
     also: 'row 298 / W12 item 80 (c): a caller’s value and options are read once',
     ...census(`${metakit}test/read-once-boundary.test.ts`, metakitSrcOr(`${metakit}package.json`)),
   },
+  'census:unknown-tags': {
+    also: 'a table read by the tag of a value is read through entryOf, or says why no tag from outside reaches it',
+    ...census(`${metakit}test/unknown-tags.test.ts`, metakitSrcOr()),
+  },
+  'census:schedule-step': {
+    also: 'docs/semantics.md §6: the order of the stages of a step has one definition',
+    ...census(`${metakit}test/schedule-step.test.ts`, metakitSrcOr(`${metakit}docs/semantics.md`)),
+  },
+  'census:effect-values': {
+    also: 'src/effectValue.ts is the one place that tells a value Effect made',
+    ...census(`${metakit}test/effect-values.test.ts`, metakitSrcOr()),
+  },
+  'census:handed-over': {
+    also: 'a function a caller wrote is handed no value it can change',
+    ...census(`${metakit}test/handed-over.test.ts`, metakitSrcOr()),
+  },
+  'census:global-marks': {
+    also: 'every registered symbol of src has a row that says what a forged one does',
+    ...census(`${metakit}test/global-marks.test.ts`, metakitSrcOr()),
+  },
+  'census:held-option': {
+    also: 'heldOption.ts is the one place that asks whether a held value is an Option',
+    ...census(`${metakit}test/held-option.test.ts`, metakitSrcOr()),
+  },
+  'census:members-dropping-checks': {
+    also: 'each module that asks for members without their checks says why it may',
+    ...census(`${metakit}test/members-dropping-checks.test.ts`, metakitSrcOr()),
+  },
+  'census:made-makers': {
+    also: 'row 305: each module that records a thing as made by MetaKit is named, and no caller reaches one that takes a thing as given',
+    ...census(`${metakit}test/made-makers.test.ts`, metakitSrcOr(`${metakit}package.json`)),
+  },
+  'census:pass-front': {
+    also: 'no target canonicalizes a literal itself: the front of the pipeline does',
+    ...census(`${metakit}test/pass-front.test.ts`, metakitSrcOr()),
+  },
+  'census:shape-guard': {
+    also: 'what a Schema bounds is read in one place, passes/shapeSchema.ts',
+    ...census(`${metakit}test/shape-guard.test.ts`, metakitSrcOr()),
+  },
+  'census:read-forms-makers': {
+    also: 'a path node built by hand takes its read forms from the makers',
+    ...census(`${metakit}test/read-forms-makers.test.ts`, metakitSrcOr()),
+  },
   'census:str-surrogate': {
     also: 'row 296 (#904, Decision 4): dynamic str.* surrogate well-formedness & congruence census',
     ...census(`${metakit}test/str-surrogate-census.test.ts`, metakitSrcOr()),
@@ -312,7 +360,7 @@ export const checks = {
 /** The test files a census check runs (most run their one file). */
 export const filesOf = check => check.files ?? [check.file]
 
-/** The mutation specs a change can break: those it touches, and those that name a touched file. */
+/** The mutation specs a change can break: those it holds, and those that edit, or run, a file it touches. */
 const specsTouching = (present, touched, base) => {
   const specs = []
   const walk = dir => {
@@ -320,20 +368,14 @@ const specsTouching = (present, touched, base) => {
       if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue
       const path = `${dir}/${entry.name}`
       if (entry.isDirectory()) walk(path)
-      else if (entry.name.endsWith('.mutations.ts')) specs.push(path)
+      else if (isSpec(path)) specs.push(path)
     }
   }
   for (const top of ['packages', 'examples', 'scripts']) if (existsSync(join(base, top))) walk(top)
-  const names = touched
-    .filter(path => isCode(path) && !path.endsWith('.mutations.ts'))
-    .map(path => path.slice(path.lastIndexOf('/') + 1).replace(/\.[^.]+$/, ''))
-  const edited = new Set(present.filter(path => path.endsWith('.mutations.ts')))
-  return specs.filter(spec => {
-    if (edited.has(spec)) return true
-    if (names.length === 0) return false
-    const text = readFileSync(join(base, spec), 'utf8')
-    return names.some(name => text.includes(`/${name}.`))
-  })
+  const held = new Set(present.filter(isSpec))
+  const files = touched.filter(path => !isSpec(path))
+  const reached = files.length === 0 ? () => false : namesAny(files)
+  return specs.filter(spec => held.has(spec) || reached(textOf(join(base, spec))))
 }
 
 /** The §4 rules each check enforces, from the table. */
@@ -370,7 +412,8 @@ export const plan = ({ files, all = false, message, messages, base = root }) => 
     if (check.kind === 'census') {
       if (check.optional && !existsSync(join(base, check.file))) {
         skipped.push({ name, why: `${check.file} does not exist yet` })
-      } else if (all || touched.some(path => check.reads(path) || filesOf(check).includes(path))) {
+      } else if (all || touched.some(path => check.reads(path) || filesOf(check).includes(path)) ||
+        files.some(file => (file.added || !file.exists) && check.lists?.(file.path))) {
         steps.push({ name, files: filesOf(check) })
       } else {
         skipped.push({ name, why: 'the change touches nothing it reads' })
@@ -661,7 +704,7 @@ const main = async () => {
 
   let held
   try {
-    const { steps, skipped } = plan({ files, all, message, messages })
+    const { steps, skipped } = plan({ files: withAdded(files), all, message, messages })
     const started = Date.now()
     const runs = steps.some(step => typeof step.command !== 'function')
     if (index !== undefined && runs && !args.includes('--dry')) {
@@ -716,7 +759,7 @@ export const gateOf = async dir => {
  * read by commits on both sides of it.
  */
 export const judgeCommit = async ({ files, source, message, messages, at, started, shared }) => {
-  const held = files.map(path => ({ path, exists: existsSync(join(at.cwd, path)) }))
+  const held = withAdded(files.map(path => ({ path, exists: existsSync(join(at.cwd, path)) })))
   const { steps, skipped } = plan({ files: held, message, messages, base: at.cwd })
   // One place, shared by every step: the censuses run in one Vitest start.
   for (const step of steps) step.at = at

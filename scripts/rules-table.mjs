@@ -136,4 +136,16 @@ export const CI_ONLY = {
     'behaviour of the step-4 meanings in every reader, not a scan of the source',
   'packages/metakit/test/key-kernel.test.ts':
     "behaviour: every reader's row key against evaluation's, not a scan of the source",
+  'packages/metakit/test/given-bound.test.ts':
+    'one test walks src beside behaviour tests, 7.5 s on CI: whoever next owns the file moves the walk to a file of its own',
+  'packages/metakit/test/claim-parts.test.ts':
+    'one test walks src beside behaviour tests, 7.5 s on CI: whoever next owns the file moves the walk to a file of its own',
+  'packages/metakit/test/wire-ingress.test.ts':
+    'one test walks src beside behaviour tests, 7.7 s on CI: whoever next owns the file moves the walk to a file of its own',
+  'packages/metakit/test/c6-proof-cache.test.ts':
+    'lists the folder of a cache it made, not the source, 0.5 s on CI',
+  'packages/metakit/test/lowering-store-core.test.ts':
+    'lists the folder of a store it made, not the source, 0.1 s on CI',
+  'packages/metakit/test/tooling-cli.test.ts':
+    'lists the folder of a store the command line made, not the source, and starts that command as a process',
 }
