@@ -2179,6 +2179,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'four types became exports and three values say theirs (TS4023): types alone, no pass runs other code',
       },
+      {
+        version: '2,2 2 6',
+        hash: '42ba4cdb9c3fb5b9c2f0f71c7366661354a9db4cb8bc6ae8a7b4489f1670cde8',
+        unchanged:
+          'the renderer and the readiness walk ask one function whether two paths name one column: the same refusal in the same words',
+      },
     ],
   },
   {

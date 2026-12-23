@@ -26,9 +26,9 @@ import { fieldsOf } from './sqlPresence.js'
 import {
   PARAMETER_LIMIT,
   bound,
-  identKey,
   inlineLiteral,
   listParameter,
+  onePathPerColumn,
   parameterCast,
   quoteIdentFor,
   reduceAggregate,
@@ -165,10 +165,10 @@ export const rendering = <Table, Key, Ref, Out>(
     (a.schema === undefined
       ? b.schema === undefined
       : b.schema !== undefined && sameIdent(a.schema, b.schema, dialect))
-  /** Each table as it was given, and the path that names each of its columns. */
+  /** Each table as it was given, and what holds each of its columns to one path. */
   const described = new Map<
     Table,
-    { readonly as: Described; readonly paths: Map<string, string> }
+    { readonly as: Described; readonly held: ReturnType<typeof onePathPerColumn> }
   >()
   const describe = (given: Table): Described => {
     const known = described.get(given)
@@ -184,26 +184,18 @@ export const rendering = <Table, Key, Ref, Out>(
         const path = Path.format(segments)
         const known = found.get(path)
         if (known !== undefined) return known
-        const column = Result.flatMap(table.at(segments), column => {
-          const key = identKey(column.label, dialect)
-          const prior = entry.paths.get(key)
-          if (prior !== undefined && prior !== path) {
-            return unsupported(
-              `paths "${prior}" and "${path}" both name the column ${column.label}`,
-            )
-          }
-          entry.paths.set(key, path)
-          return Result.succeed(column)
-        })
+        const column = Result.flatMap(table.at(segments), column =>
+          Result.map(entry.held(column.label, path), () => column),
+        )
         found.set(path, column)
         return column
       },
     }
     const entry = {
       as,
-      paths:
-        Array.from(described.values()).find(each => sameTable(each.as, as))?.paths ??
-        new Map<string, string>(),
+      held:
+        Array.from(described.values()).find(each => sameTable(each.as, as))?.held ??
+        onePathPerColumn(dialect),
     }
     described.set(given, entry)
     return as

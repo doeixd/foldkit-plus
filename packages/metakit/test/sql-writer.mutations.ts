@@ -64,7 +64,7 @@ export default [
     edits: [
       {
         file: renderer,
-        find: 'Array.from(described.values()).find(each => sameTable(each.as, as))?.paths ??',
+        find: 'Array.from(described.values()).find(each => sameTable(each.as, as))?.held ??',
         replace: '',
       },
     ],

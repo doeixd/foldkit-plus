@@ -102,7 +102,7 @@ export default [
     name: 'H8: two paths may name one column',
     edits: [
       {
-        file: '../src/sqlRenderer.ts',
+        file: '../src/sqlRender.ts',
         find: 'if (prior !== undefined && prior !== path) {',
         replace: 'if (false) {',
       },

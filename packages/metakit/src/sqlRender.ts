@@ -224,25 +224,34 @@ export const listParameter = (value: unknown, dialect: SqlDialect): boolean =>
   dialect === 'sqlite' && Array.isArray(value)
 
 /**
- * Names each path's column once. Two paths that come to one name (`a_b` and
- * `a.b` under the default naming, or `"a"` and `"A"` on SQLite) would read
- * one column for two fields.
+ * Holds each column to the first path that names it. Two paths that come to
+ * one name (`a_b` and `a.b` under the default naming, or `"a"` and `"A"` on
+ * SQLite) would read one column for two fields.
  */
-export const columnNames = (
-  name: (segments: ReadonlyArray<string>) => string,
-  dialect: SqlDialect = 'postgres',
-): ((segments: ReadonlyArray<string>) => Result.Result<string, LowerUnsupportedError>) => {
+export const onePathPerColumn = (
+  dialect: SqlDialect,
+): ((column: string, path: string) => Result.Result<void, LowerUnsupportedError>) => {
   const paths = new Map<string, string>()
-  return segments => {
-    const column = name(segments)
+  return (column, path) => {
     const key = identKey(column, dialect)
-    const path = Path.format(segments)
     const prior = paths.get(key)
     if (prior !== undefined && prior !== path) {
       return unsupported(`paths "${prior}" and "${path}" both name the column ${column}`)
     }
     paths.set(key, path)
-    return Result.succeed(column)
+    return Result.void
+  }
+}
+
+/** Names each path's column, and refuses two paths of one. */
+export const columnNames = (
+  name: (segments: ReadonlyArray<string>) => string,
+  dialect: SqlDialect = 'postgres',
+): ((segments: ReadonlyArray<string>) => Result.Result<string, LowerUnsupportedError>) => {
+  const held = onePathPerColumn(dialect)
+  return segments => {
+    const column = name(segments)
+    return Result.map(held(column, Path.format(segments)), () => column)
   }
 }
 
