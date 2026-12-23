@@ -1471,11 +1471,15 @@ const madeOperators = [
  * operation is on its implementation, so such a page no longer holds `ops/foreignCall`; "a step
  * that calls a custom operation" below holds a page that needs it to it.
  */
-const askedOptions = [
+const readerOptions = [
   // Looks up the implementation of the custom operation a term calls, in a table MetaKit made.
   'implementationTable',
   // Reads `foreign` and `rewritePolicy` once, each an own property, before any of the term.
   'optionReads',
+]
+
+const askedOptions = [
+  ...readerOptions,
   // Asks both for a step, whose refusal is an outcome.
   'stepForeign',
 ]
@@ -1555,6 +1559,7 @@ console.log(Expr.lit(1))`,
 import * as Ord from '@doeixd/metakit/ord'
 console.log(Expr.eval(Ord.gte(Expr.lit(3), 2), {}))`,
     modules: [
+      ...readerOptions,
       ...madeTerms,
       ...madeOperators,
       ...entering,
@@ -1924,6 +1929,8 @@ console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, 
     source: `import * as Transition from '@doeixd/metakit/transition'
 console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
     modules: [
+      // The logical domain admits symbol keys only for relation slots.
+      'foldMade',
       // A supplied step checks the maker's stamp without constructing a term.
       'made',
       // As in `madeNodes`; this page makes no node.
@@ -2004,6 +2011,8 @@ console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
 import { step } from '@doeixd/metakit/transition'
 console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     modules: [
+      // The loader checks variant ancestry with literal path segments.
+      'pathSegments',
       ...madeTerms,
       ...madeOperators,
       ...entering,
@@ -2089,6 +2098,8 @@ console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
 import { step } from '@doeixd/metakit/transition'
 console.log(step(Increment, { count: 0 }, {}))`,
     modules: [
+      // The loader checks variant ancestry with literal path segments.
+      'pathSegments',
       ...madeTerms,
       ...madeOperators,
       ...entering,
@@ -2623,6 +2634,7 @@ const rule = Expr.in({ person: Person }, ({ person }) =>
 )
 console.log(Expr.judge(rule, { person: { role: 'guest' } }))`,
     modules: [
+      ...readerOptions,
       ...madeTerms,
       ...madeOperators,
       ...entering,
