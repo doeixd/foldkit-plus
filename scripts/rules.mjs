@@ -204,6 +204,14 @@ export const checks = {
     },
     whole: { command: ['node', 'scripts/design-docs-check.mjs', '--all'] },
   },
+  changelog: {
+    also: 'what a release said does not change after it: an entry for a later change goes under Unreleased',
+    plan: ({ touched }) =>
+      touched.includes('CHANGELOG.md') || touched.includes('scripts/changelog-check.mjs')
+        ? ['node', 'scripts/changelog-check.mjs']
+        : undefined,
+    whole: { command: ['node', 'scripts/changelog-check.mjs'] },
+  },
   'commit-message': {
     also: 'AGENTS.md "Fixing a finding": remove the class, not the instance',
     plan: ({ message, messages }) =>
