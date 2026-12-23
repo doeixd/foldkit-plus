@@ -22,6 +22,7 @@ import {
   actorId as toActorId,
   cursor as toCursor,
   documentId as toDocumentId,
+  holdsNul,
   opId as toOpId,
   sequence as toSequence,
   type ActorId,
@@ -576,6 +577,21 @@ const retriesFailed = (
 const journalError = (message: string, cause: unknown): JournalError =>
   new JournalError({ message, cause })
 
+/** Fails for a name or key read back as another where it holds a NUL (`holdsNul`). */
+const refuseNul = (what: string, text: string): Effect.Effect<void, JournalError> =>
+  holdsNul(text)
+    ? Effect.fail(journalError(`${what} holds a NUL: ${JSON.stringify(text)}`, undefined))
+    : Effect.void
+
+/**
+ * `column` of a statement that reads an id back. A row stored before ids refused
+ * a NUL fails the statement, naming the id's bytes: some drivers would read it as another.
+ */
+const wholeId = (sql: SqlClient.SqlClient, column: string) =>
+  sql.literal(
+    `CASE WHEN instr(${column}, char(0)) > 0 THEN json_extract('{}', 'an id with a NUL, in hex ' || hex(${column})) ELSE ${column} END AS ${column}`,
+  )
+
 const asJournalError =
   (message: string) =>
   (cause: unknown): Effect.Effect<never, JournalError> =>
@@ -631,7 +647,7 @@ const makeShapeEffect = <
             readonly op_id: string
             readonly actor_id: string
             readonly input: string | null
-          }>`SELECT key, op_id, actor_id, input FROM operations WHERE replica_id IS NULL`
+          }>`SELECT ${wholeId(sql, 'key')}, ${wholeId(sql, 'op_id')}, ${wholeId(sql, 'actor_id')}, input FROM operations WHERE replica_id IS NULL`
           for (const row of legacy) {
             const replica = yield* Effect.try({
               try: () => {
@@ -644,7 +660,7 @@ const makeShapeEffect = <
             })
             const bound = yield* sql<{
               readonly actor_id: string
-            }>`SELECT actor_id FROM replicas WHERE key = ${row.key} AND replica_id = ${replica}`
+            }>`SELECT ${wholeId(sql, 'actor_id')} FROM replicas WHERE key = ${row.key} AND replica_id = ${replica}`
             if (bound.length > 0 && bound[0]!.actor_id !== row.actor_id)
               return yield* Effect.fail(
                 journalError(`Replica "${replica}" has operations from different actors`, row),
@@ -1168,7 +1184,7 @@ const makeShape = <
             }),
           )
         const page =
-          yield* sql<OperationRow>`SELECT actor_id, op_id, sequence, input FROM operations WHERE key = ${key} AND sequence > ${after} AND input IS NOT NULL ORDER BY sequence LIMIT ${limit}`
+          yield* sql<OperationRow>`SELECT ${wholeId(sql, 'actor_id')}, ${wholeId(sql, 'op_id')}, sequence, input FROM operations WHERE key = ${key} AND sequence > ${after} AND input IS NOT NULL ORDER BY sequence LIMIT ${limit}`
         if (d1) {
           const reread = yield* sql<{
             readonly compact_before: number
@@ -1287,7 +1303,7 @@ const makeShape = <
           message: `Operation "${opId}" was reused with different data or actor`,
         })
       const prior =
-        yield* sql<OperationRow>`SELECT actor_id, op_id, sequence, input, payload_hash FROM operations WHERE key = ${key} AND op_id = ${opId}`
+        yield* sql<OperationRow>`SELECT ${wholeId(sql, 'actor_id')}, ${wholeId(sql, 'op_id')}, sequence, input, payload_hash FROM operations WHERE key = ${key} AND op_id = ${opId}`
       if (prior.length > 0) {
         const row = prior[0]!
         const sequence = toSequence(Number(row.sequence))
@@ -1342,7 +1358,7 @@ const makeShape = <
         })
         const bound = yield* sql<{
           readonly actor_id: string
-        }>`SELECT actor_id FROM replicas WHERE key = ${key} AND replica_id = ${replica}`
+        }>`SELECT ${wholeId(sql, 'actor_id')} FROM replicas WHERE key = ${key} AND replica_id = ${replica}`
         if (bound.length === 0)
           yield* sql`INSERT INTO replicas (key, replica_id, actor_id) VALUES (${key}, ${replica}, ${actorId})`
         else if (String(bound[0]!.actor_id) !== actorId)
@@ -1670,7 +1686,7 @@ const makeShape = <
   const effect: Shape['effect'] = Effect.fn('Journal.effect')(function* (key: string) {
     yield* Effect.annotateCurrentSpan({ key })
     const rows =
-      yield* sql<EffectRow>`SELECT key, status, result, error FROM effects WHERE key = ${key}`.pipe(
+      yield* sql<EffectRow>`SELECT ${wholeId(sql, 'key')}, status, result, error FROM effects WHERE key = ${key}`.pipe(
         Effect.catchTag('SqlError', asJournalError('Could not read the effect record')),
       )
     const row = rows[0]
@@ -1684,7 +1700,7 @@ const makeShape = <
   const keys: Shape['keys'] = Effect.fn('Journal.keys')(function* () {
     const rows = yield* sql<{
       readonly key: string
-    }>`SELECT key FROM documents UNION SELECT key FROM operations ORDER BY key`.pipe(
+    }>`SELECT ${wholeId(sql, 'key')} FROM documents UNION SELECT ${wholeId(sql, 'key')} FROM operations ORDER BY key`.pipe(
       Effect.catchTag('SqlError', asJournalError('Could not list journal keys')),
     )
     return yield* Effect.try({
@@ -1695,7 +1711,7 @@ const makeShape = <
 
   const unfinished: Shape['unfinished'] = Effect.fn('Journal.unfinished')(function* () {
     const rows =
-      yield* sql<EffectRow>`SELECT key, status, result, error FROM effects WHERE status != 'succeeded' ORDER BY key`.pipe(
+      yield* sql<EffectRow>`SELECT ${wholeId(sql, 'key')}, status, result, error FROM effects WHERE status != 'succeeded' ORDER BY effects.key`.pipe(
         Effect.catchTag('SqlError', asJournalError('Could not read unfinished effects')),
       )
     return yield* Effect.try({
@@ -1753,6 +1769,7 @@ const makeShape = <
   ) =>
     Effect.gen(function* () {
       yield* Effect.annotateCurrentSpan({ key })
+      yield* refuseNul('An effect key', key)
       // Check-and-reserve is one atomic step, so a concurrent call joins the
       // run already in flight instead of starting a second one.
       const entry = yield* SynchronizedRef.modify(
@@ -1847,6 +1864,7 @@ const makeShape = <
   const cursors: Cursors = {
     track: Effect.fn('Journal.cursors.track')(function* (key, name, trackOptions) {
       yield* Effect.annotateCurrentSpan({ key, name })
+      yield* refuseNul('A cursor name', name)
       const before = yield* epoch(key)
       const start =
         trackOptions?.from === 'floor' ? Number(yield* floor(key)) : Number(yield* cursor(key))
@@ -1920,6 +1938,7 @@ const makeShape = <
     // parked now would be recorded nowhere once its cursor moved past it.
     park: Effect.fn('Journal.cursors.park')(function* (key, run) {
       yield* Effect.annotateCurrentSpan({ key, name: run.name, opId: run.opId })
+      yield* refuseNul('A cursor name', run.name)
       const input = yield* Effect.try({
         try: () => {
           const json = canonicalJson(run.input)
@@ -1941,7 +1960,7 @@ const makeShape = <
         readonly sequence: number
         readonly input: string
         readonly error: string
-      }>`SELECT name, op_id, epoch, sequence, input, error FROM foldkit_durable_parked WHERE key = ${key} ORDER BY name, sequence, op_id`.pipe(
+      }>`SELECT ${wholeId(sql, 'name')}, ${wholeId(sql, 'op_id')}, epoch, sequence, input, error FROM foldkit_durable_parked WHERE key = ${key} ORDER BY foldkit_durable_parked.name, sequence, foldkit_durable_parked.op_id`.pipe(
         Effect.catchTag('SqlError', asJournalError('Could not read the parked runs')),
       )
       return yield* Effect.try({

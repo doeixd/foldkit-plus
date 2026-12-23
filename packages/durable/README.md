@@ -221,6 +221,8 @@ const capped: Pick<JournalOptions<Operation, Snapshot, Principal>, 'judge'> = {
 
 `judge` checks `after` strictly regardless of `before`, so a document already breaking a newly added law accepts only operations that repair it. A throwing `judge` or `reduce` produces `InvalidOperationError`. Sync contracts pass `laws` here via `journalContract()`.
 
+**Ids.** A document key, operation id, actor id, effect key or cursor name can be any text without a NUL character. `ActorId.make('alice\0x')` throws: Node 22's SQLite driver reads that id back as `alice`, and one actor would be taken for the other. Take an actor's id from your sign-in, not from the client, and refuse a sign-in whose id has one.
+
 **Replica binding.** When `replicaId` is provided (supplied by `journalContract()`), the first commit from a replica binds that replica id to its actor for that document, and later commits from other actors using that replica id are refused before `validate`. Use unguessable or server-assigned replica ids. If migrating an older compacted database created before schema 6, supply `legacyReplicaId` so existing ids can be recovered.
 
 ## Reading history

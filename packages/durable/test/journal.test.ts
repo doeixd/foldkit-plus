@@ -3,12 +3,15 @@ import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { inspect } from 'node:util'
 import { Config, Deferred, Effect, Fiber, Metric, Option, Schema, Stream, type Scope } from 'effect'
 import { describe, expect, it } from 'vitest'
 import {
+  ActorId,
   Codec,
   InvalidOperationError,
   Journal,
+  JournalError,
   JournalService,
   actorId,
   cursor,
@@ -132,6 +135,136 @@ const appendCommitted = <Operation>(result: AppendResult<Operation>): Committed<
   if (result._tag !== 'Committed') throw new Error('Expected a committed operation')
   return result.committed
 }
+
+describe('a text the driver of Node 22 and 24 reads back cut short', () => {
+  it.each([
+    ['a document key', documentId],
+    ['an operation id', opId],
+    ['an actor id', actorId],
+  ])('is no %s', (_, make) => {
+    expect(make('alice')).toBe('alice')
+    for (const id of ['alice\0x', 'alice\0', '\0'])
+      expect(() => make(id)).toThrow('an id without a NUL')
+  })
+
+  it('is no actor an operation commits as, so no other actor is credited with it', () =>
+    withJournal(function* (journal) {
+      const refused = yield* Effect.result(
+        journal.append(todos, add(1), { actorId: 'owner\0x', canWrite: true }),
+      )
+      expect(refused).toMatchObject({ failure: { _tag: 'InvalidOperationError' } })
+      expect(yield* journal.read(todos, cursor(0))).toEqual([])
+    }))
+
+  // Only a file written before ids refused a NUL holds one: put there by SQLite itself.
+  it('fails what reads it from an older file, on every Node, and is named by its bytes', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'foldkit-nul-'))
+    const file = join(directory, 'journal.sqlite')
+    const hooks = { replicaId: (op: Operation) => op.opId.split(':')[0]! }
+    const parked = { opId: opId('a:1'), sequence: sequence(1), input: {}, error: 'failed' }
+    const failure = (effect: Effect.Effect<unknown, unknown>) =>
+      Effect.map(Effect.flip(effect), error => {
+        expect(error).toBeInstanceOf(JournalError)
+        return /in hex (\w+)/.exec(inspect(error, { depth: 9 }))?.[1]
+      })
+    const hex = (id: string) => Buffer.from(id).toString('hex').toUpperCase()
+    try {
+      await withJournal(
+        function* (journal) {
+          yield* journal.append(todos, add(1), principal)
+          yield* journal.runEffect('send', Effect.fail('no')).pipe(Effect.ignore)
+          const epoch = yield* journal.epoch(todos)
+          yield* journal.cursors.park(todos, { ...parked, name: 'mail', epoch })
+        },
+        hooks,
+        file,
+      )
+      const holding = async (
+        table: string,
+        column: string,
+        id: string,
+        ask: (journal: Journal<Operation, Snapshot, Principal>) => Effect.Effect<unknown, unknown>,
+      ) => {
+        const set = (value: string, was: string) => {
+          const database = new DatabaseSync(file)
+          database.prepare(`UPDATE ${table} SET ${column} = ? WHERE ${column} = ?`).run(value, was)
+          database.close()
+        }
+        set(`${id}\0x`, id)
+        try {
+          await withJournal(
+            function* (journal) {
+              expect([table, column, yield* failure(ask(journal))]).toEqual([
+                table,
+                column,
+                hex(`${id}\0x`),
+              ])
+            },
+            hooks,
+            file,
+          )
+        } finally {
+          set(id, `${id}\0x`)
+        }
+      }
+      const read = (journal: Journal<Operation, Snapshot, Principal>) =>
+        journal.read(todos, cursor(0))
+      await holding('operations', 'actor_id', 'owner', read)
+      await holding('operations', 'op_id', 'a:1', read)
+      await holding('operations', 'actor_id', 'owner', journal =>
+        journal.append(todos, add(1), principal),
+      )
+      await holding('replicas', 'actor_id', 'owner', journal =>
+        journal.append(todos, add(2), principal),
+      )
+      await holding('documents', 'key', 'todos', journal => journal.keys())
+      await holding('effects', 'key', 'send', journal => journal.unfinished())
+      await holding('foldkit_durable_parked', 'name', 'mail', journal =>
+        journal.cursors.parked(todos),
+      )
+      await holding('foldkit_durable_parked', 'op_id', 'a:1', journal =>
+        journal.cursors.parked(todos),
+      )
+      // Each was put back: the journal reads as it did.
+      await withJournal(
+        function* (journal) {
+          expect(yield* read(journal)).toMatchObject([{ opId: 'a:1', actorId: 'owner' }])
+        },
+        hooks,
+        file,
+      )
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  })
+
+  it('is no effect key and no cursor name', () =>
+    withJournal(function* (journal) {
+      let ran = 0
+      const run = Effect.sync(() => ran++)
+      const epoch = yield* journal.epoch(todos)
+      const parked = {
+        name: 'mail\0x',
+        opId: opId('a:1'),
+        epoch,
+        sequence: sequence(1),
+        input: {},
+        error: 'failed',
+      }
+      const refusals = [
+        yield* Effect.flip(journal.runEffect('send\0x', run)),
+        yield* Effect.flip(journal.cursors.track(todos, 'mail\0x')),
+        yield* Effect.flip(journal.cursors.park(todos, parked)),
+      ]
+      expect(refusals.map(refusal => refusal.message)).toEqual([
+        'An effect key holds a NUL: "send\\u0000x"',
+        'A cursor name holds a NUL: "mail\\u0000x"',
+        'A cursor name holds a NUL: "mail\\u0000x"',
+      ])
+      expect(ran).toBe(0)
+      expect(yield* journal.unfinished()).toEqual([])
+    }))
+})
 
 it('fails as a JournalError where the file cannot be opened', async () => {
   const file = join(tmpdir(), `foldkit-missing-${process.pid}`, 'nested', 'journal.db')

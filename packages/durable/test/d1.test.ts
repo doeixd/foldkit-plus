@@ -337,7 +337,7 @@ describe('durable over D1', () => {
 
   it('refuses a tail a compaction cut short mid-read', async () => {
     const { appendJournal: journal } = await openInstrumentedPair(
-      'SELECT actor_id, op_id, sequence, input FROM operations',
+      ', sequence, input FROM operations WHERE key',
       () => true,
       () =>
         db.batch([
