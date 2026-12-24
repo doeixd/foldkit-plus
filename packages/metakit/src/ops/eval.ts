@@ -8,7 +8,6 @@
  * evaluating an expression never pulls unused operators into a bundle.
  */
 import { ifArm } from '../ifArm.js'
-import { atRead } from '../foreignFrame.js'
 import { isTable, isPart, PARTIAL_LIST } from '../loweredTable.js'
 import { Option } from 'effect'
 import { toLogicalValue } from '../logicalDomain.js'
@@ -24,7 +23,7 @@ import { copyRead, leafStop, listRead, onTheWay } from '../readOnce.js'
 import { type Copying, fieldOnce, isStop, reading, Stop } from '../copyWalk.js'
 import { descriptorOf, hasOwn } from '../platform.js'
 import { listCall } from '../listEdit.js'
-import { applyForeign, EMPTY_FOREIGN } from '../implementationTable.js'
+import { applyForeign, frameOf, EMPTY_FOREIGN } from '../implementationTable.js'
 import { nodeListAst } from '../nodeListAst.js'
 import { formatValue } from './format.js'
 
@@ -403,7 +402,7 @@ const evalRead = (
         evalRead(arg, env, foreign, reads, opaque, edit && i === 0),
       )
       return Node.isForeign(op)
-        ? applyForeign(op, values, foreign, atRead(reads))
+        ? applyForeign(op, values, foreign, frameOf(foreign, reads))
         : applyCallOp(op, values, args)
     },
     If: node => {
@@ -441,7 +440,7 @@ const evalRows = (
     env,
     each,
     foreign,
-    atRead(reads),
+    frameOf(foreign, reads),
   )
   if (stored && rows.fold.id === 'keep') return result
   return readFoldResult(rows, result, reads, value => whole(value, reads))

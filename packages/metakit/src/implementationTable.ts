@@ -6,6 +6,7 @@
  * `implementationTableMake.ts`; the code that runs an entry is on the entry
  * (`call`), so a page that only reads a term holds none of it.
  */
+import type { Copying } from './copyWalk.js'
 import type { CallFrame } from './foreignFrame.js'
 import { type Authentic, isAuthentic, made } from './made.js'
 import {
@@ -41,18 +42,27 @@ export interface ForeignFault {
   readonly fault: 'missing' | 'threw' | 'ill-typed'
 }
 
-/** Who is told of the faults calls through a table meet; most tables have nobody (`watched` in `implementationTableMake.ts`). */
-export const watches = /* @__PURE__ */ facts<
+/** Only a made table carries the authority to share the current snapshot.
+ * A page without implementations never needs to construct a call frame. */
+export const invocations = /* @__PURE__ */ facts<
   ForeignImplementations,
-  (fault: ForeignFault) => void
->() // state: each entry dies with its table
+  {
+    readonly atRead: (reads: Copying) => CallFrame
+    readonly watch: ((fault: ForeignFault) => void) | undefined
+  }
+>() // state: the capabilities of each table die with it
+
+export const frameOf = (
+  table: Authentic<ForeignImplementations>,
+  reads: Copying,
+): CallFrame | undefined => invocations.get(table)?.atRead(reads)
 
 /** Tells whoever watches `table` that a call of `op` met `fault`. */
 export const noteFault = (
   table: ForeignImplementations,
   op: ForeignOp,
   fault: ForeignFault['fault'],
-): void => watches.get(table)?.({ operation: foreignName(op), fault })
+): void => invocations.get(table)?.watch?.({ operation: foreignName(op), fault })
 
 /**
  * The implementation `table` holds for `op`, or the refusal of every call of

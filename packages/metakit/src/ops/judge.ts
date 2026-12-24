@@ -3,7 +3,6 @@
  * partial environment and optional `facts`, as `residualizeNode` answers,
  * keeping a `Leftover` summary of open parts rather than a residual AST.
  */
-import { atRead } from '../foreignFrame.js'
 import { ifArm } from '../ifArm.js'
 import { Data, Option, Schema } from 'effect'
 import * as Node from '../node.js'
@@ -47,7 +46,7 @@ import {
 } from './kind.js'
 import { nullBesideUnrefused, rewrite } from './laws.js'
 import { type Copying, reading } from '../copyWalk.js'
-import { applyForeign, EMPTY_FOREIGN, foreignEntry } from '../implementationTable.js'
+import { applyForeign, frameOf, EMPTY_FOREIGN, foreignEntry } from '../implementationTable.js'
 import { lookupHeld, lookupPartial, lookupRead } from './partial.js'
 import { readsOfRows, readsOfTerm } from './reads.js'
 import type { ForeignRewritePolicy } from './rewritePolicy.js'
@@ -235,7 +234,7 @@ const settleWithTracker = (
           if (foreignEntry(foreign, Node.foreignName(op)) === undefined) {
             return openCall(op, judged, foreign, rewritePolicy, builtNode())
           }
-          if (known) return applyForeign(op, judged, foreign, atRead(walk))
+          if (known) return applyForeign(op, judged, foreign, frameOf(foreign, walk))
           return Option.match(rewritePolicy?.rewrite(view, op, judged, foreign) ?? Option.none(), {
             onNone: openOrFacts,
             onSome: settleRewrite,
@@ -390,7 +389,7 @@ const settleWithTracker = (
           },
           path => lookupHeld(env, path, walk),
           foreign,
-          atRead(walk),
+          frameOf(foreign, walk),
         )
       },
     })

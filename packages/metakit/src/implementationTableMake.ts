@@ -5,11 +5,12 @@
  * entry came from, so every table a table is made from says as much as the
  * first.
  */
+import { atRead } from './foreignFrame.js'
 import { made } from './made.js'
 import type { ForeignImplementation, ForeignImplementations } from './nodeTree.js'
 import type { Implementation } from './operationImplementations.js'
-import { create, facts, put } from './platform.js'
-import { askTable, EMPTY_FOREIGN, watches, type ForeignFault } from './implementationTable.js'
+import { create, facts, freeze, put } from './platform.js'
+import { askTable, EMPTY_FOREIGN, invocations, type ForeignFault } from './implementationTable.js'
 
 /** The name a table was given, and the implementation behind each entry. */
 export interface ImplementationsMeta {
@@ -41,12 +42,14 @@ export const implementationsMeta = (
 export const tableOf = (
   name: string,
   entries: ReadonlyMap<string, Implementation>,
+  watch?: (fault: ForeignFault) => void,
 ): ForeignImplementations => {
   const record: Record<string, ForeignImplementation> = create(null)
   for (const [key, { entry }] of entries) put(record, key, entry)
   // cast: this is the one place a table is made, and the record says so.
   const table = made('table', record as ForeignImplementations)
   // A map of the table's own: the one it was given may still be written.
+  invocations.set(table, freeze({ atRead, watch }))
   metas.set(table, { name, entries: new Map(entries) })
   return table
 }
@@ -63,9 +66,8 @@ export const watched = (
   readonly faults: ReadonlyArray<ForeignFault>
 } => {
   const { name, entries } = metaOf(table, 'History')
-  const again = tableOf(name, entries)
   const faults: Array<ForeignFault> = []
-  watches.set(again, met => {
+  const again = tableOf(name, entries, met => {
     const known = faults.some(
       ({ operation, fault }) => operation === met.operation && fault === met.fault,
     )

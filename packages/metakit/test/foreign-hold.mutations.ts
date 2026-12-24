@@ -138,7 +138,7 @@ export default [
     edits: [
       {
         file: '../src/ops/eval.ts',
-        find: 'applyForeign(op, values, foreign, atRead(reads))',
+        find: 'applyForeign(op, values, foreign, frameOf(foreign, reads))',
         replace: 'applyForeign(op, values, foreign)',
       },
     ],

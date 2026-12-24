@@ -46,7 +46,13 @@ export const pageModules = async (
   root: string,
   page: string,
   alias: ReadonlyArray<Alias>,
-): Promise<ReadonlyArray<{ readonly id: string; readonly length: number }>> => {
+): Promise<
+  ReadonlyArray<{
+    readonly id: string
+    readonly length: number
+    readonly renderedExports: ReadonlyArray<string>
+  }>
+> => {
   writeFileSync(join(root, 'page.ts'), page)
   const result = await buildPage({
     configFile: false,
@@ -65,7 +71,11 @@ export const pageModules = async (
     .flat()
     .flatMap(built => ('output' in built ? built.output : []))
     .flatMap(chunk => (chunk.type === 'chunk' ? Object.entries(chunk.modules) : []))
-    .map(([id, module]) => ({ id: id.replaceAll('\\', '/'), length: module.renderedLength }))
+    .map(([id, module]) => ({
+      id: id.replaceAll('\\', '/'),
+      length: module.renderedLength,
+      renderedExports: module.renderedExports,
+    }))
 }
 
 /**

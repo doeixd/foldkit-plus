@@ -13,7 +13,6 @@
  * opaque term) from object-level `null` (a known runtime value): `{ row: { x: null } }`
  * folds `row.x` to `Lit(null)`, never to `Unknown`.
  */
-import { atRead } from '../foreignFrame.js'
 import { ifArm } from '../ifArm.js'
 import { Option, Schema, SchemaAST } from 'effect'
 import * as Node from '../node.js'
@@ -68,7 +67,7 @@ import {
 import { nullBesideUnrefused, rewrite } from './laws.js'
 import { lookupHeld, lookupPartial, lookupRead } from './partial.js'
 import { reading } from '../copyWalk.js'
-import { applyForeign, EMPTY_FOREIGN, foreignEntry } from '../implementationTable.js'
+import { applyForeign, frameOf, EMPTY_FOREIGN, foreignEntry } from '../implementationTable.js'
 import type { ForeignRewritePolicy } from './rewritePolicy.js'
 
 const astOfNode = (node: Node.Node): Option.Option<SchemaAST.AST> =>
@@ -264,7 +263,7 @@ const runSpecialize = (
                 op,
                 nextArgs.map(arg => arg.value),
                 foreign,
-                atRead(reads),
+                frameOf(foreign, reads),
               ),
             })
           }
@@ -492,7 +491,7 @@ const runSpecialize = (
           },
           path => lookupHeld(env, path, reads),
           foreign,
-          atRead(reads),
+          frameOf(foreign, reads),
         )
       },
     })

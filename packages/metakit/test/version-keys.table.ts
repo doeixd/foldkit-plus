@@ -530,6 +530,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       { version: '49', hash: '5c0b01b39710533e705acc29376b95b8e328b1bf3b52980ceeacd04ebd46b24b' },
       { version: '50', hash: '028f07c823df371ea923c86dc2d66bfb13f7707e59bec2043d1b36962b7da91c' },
       { version: '51', hash: 'f33af42803286d92460be666380872833651552009bfc28c13c69ae0d5039234' },
+      {
+        version: '51',
+        hash: '13fa0e32068b6bc0fbbcd0fa5a801389da0a155fc15dd3e58312dde8f5fea197',
+        unchanged:
+          'Each nonempty table supplies the same snapshot frame as before. The empty table has no implementation that could observe a frame. Only the module retaining its constructor changes.',
+      },
     ],
   },
   {
@@ -1706,6 +1712,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '+prove@23 1',
         hash: '5df48cfaea5f76b95e0cfbed49f8ba57a90a904eb428e34d04742dfa5c1bc9fb',
+      },
+      {
+        version: '+prove@23 1',
+        hash: '26c731a1428bd4b2832442f77ec1955a135c5f1f7440dce5f2c74505362ca87e',
+        unchanged:
+          'Each nonempty table supplies the same snapshot frame as before. The empty table has no implementation that could observe a frame. Only the module retaining its constructor changes.',
       },
     ],
   },
@@ -3328,6 +3340,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '2,2 2 10',
         hash: '954ce70f432d4cef5a72f4aeb5e56758f96ee57b76c2ed5d440a70ceaaffee6a',
       },
+      {
+        version: '2,2 2 10',
+        hash: '9d45b90b970043676797e49ae16a8ba4e66473f6bdd784edda66beb27fb18511',
+        unchanged:
+          'Each nonempty table supplies the same snapshot frame as before. The empty table has no implementation that could observe a frame. Only the module retaining its constructor changes.',
+      },
     ],
   },
   {
@@ -3836,6 +3854,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '3,3,3 1 3,1 3',
         hash: '3b00dfbe9cdc2bf2dd167836d04e00000747b59cfd977b6399cbb7465696267b',
+      },
+      {
+        version: '3,3,3 1 3,1 3',
+        hash: '0a713d044ebf92873c42a634a9f515dfa77a1f680d4b17ffdee1fa690abd87a7',
+        unchanged:
+          'Each nonempty table supplies the same snapshot frame as before. The empty table has no implementation that could observe a frame. Only the module retaining its constructor changes.',
       },
     ],
   },
@@ -4549,6 +4573,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '656efe0653b4f1faff876b4e76e8895dade6fbba1b70b4a9052fee0a84e79714',
         unchanged:
           'The check.max examples use two finite numbers and a numeric result. The receiver and admission check leave those values and the commutativity verdict unchanged.',
+      },
+      {
+        version: '2',
+        hash: 'ea69bf34416f5bec6b33071ccb92d54b950b45896e5f4fc7adb0bab55fc601a2',
+        unchanged:
+          'Each nonempty table supplies the same snapshot frame as before. The empty table has no implementation that could observe a frame. Only the module retaining its constructor changes.',
       },
     ],
   },

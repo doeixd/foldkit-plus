@@ -314,8 +314,17 @@ const ON_A_PAGE: ReadonlyArray<RegExp> = [
   /^graph\/match$/,
   /^domain\/[^/]+$/,
 ]
-const metakitKeptOffAPage = (id: string) => {
+type PageModule = Awaited<ReturnType<typeof pageModules>>[number]
+
+// Form and maintained Remote run the partial judge. Its Suspend traversal
+// moved from absenceShape into schemaUnion in c3b68cbbf.
+const metakitKeptOffAPage = ({ id, renderedExports }: PageModule, evaluator: boolean) => {
   const inMetakit = /\/metakit\/(?:src|dist)\/(.+)\.(?:js|ts)$/.exec(id)
+  if (evaluator && inMetakit?.[1] === 'schemaUnion')
+    return (
+      renderedExports.length === 0 ||
+      renderedExports.some(key => key !== 'hasPassed' && key !== 'unwrapSuspend')
+    )
   return (
     (inMetakit !== null && !ON_A_PAGE.some(pattern => pattern.test(inMetakit[1]!))) ||
     /\/metakit\.(js|ts)$/.test(id)
@@ -349,13 +358,15 @@ test.each([
     const root = scratchIn(name, 'published-')
     made.push(root)
     const kept = async (entry: string) =>
-      (await pageModules(root, page, [{ find: 'pkg', replacement: entry }])).map(({ id }) => id)
+      pageModules(root, page, [{ find: 'pkg', replacement: entry }])
     const built = await kept(await buildPublished(name, root))
     const source = await kept(join(packages, name, 'src', 'index.ts'))
-    expect(built.some(id => id.endsWith(`/dist/${index}`))).toBe(true)
+    expect(built.some(({ id }) => id.endsWith(`/dist/${index}`))).toBe(true)
     // `foldkit-agent`'s index only re-exports its namespace, so a page keeps its modules, not the index.
-    expect(source.some(id => id.includes(`/${name}/src/`))).toBe(true)
-    expect([...built, ...source].filter(metakitKeptOffAPage)).toEqual([])
+    expect(source.some(({ id }) => id.includes(`/${name}/src/`))).toBe(true)
+    expect(
+      [...built, ...source].filter(module => metakitKeptOffAPage(module, name === 'form')),
+    ).toEqual([])
   },
   120_000,
 )
@@ -523,21 +534,22 @@ test.each([
     const root = scratchIn('remote', 'published-')
     made.push(root)
     const modules = async (entry: string) =>
-      (await pageModules(root, page, [{ find: 'pkg', replacement: entry }])).map(({ id }) => id)
+      pageModules(root, page, [{ find: 'pkg', replacement: entry }])
     const index = await buildPublished('remote', root)
     const built = await modules(join(dirname(index), `${file}.js`))
     const source = await modules(join(packages, 'remote', 'src', `${file}.ts`))
-    expect(built.some(id => id.endsWith(`/dist/${kept}.js`))).toBe(true)
-    expect(source.some(id => id.endsWith(`/remote/src/${kept}.ts`))).toBe(true)
+    expect(built.some(({ id }) => id.endsWith(`/dist/${kept}.js`))).toBe(true)
+    expect(source.some(({ id }) => id.endsWith(`/remote/src/${kept}.ts`))).toBe(true)
     const maintained = /\/(dist|remote\/src)\/maintained\//
     // The maintained entry folds an aggregate through its readers (`Rows.evaluate`, the deltas),
     // which are a module of their own since a value no longer carries its runner (W12 item 41 b).
     // The row evaluator reads each patch through the same field plan as a child transition.
     const aggregateReaders =
       /\/metakit\/(src|dist)\/(aggregatesRun|machineEachRow|readRowField|runRowField)\.(js|ts)$/
-    const forbidden = (id: string) =>
-      (metakitKeptOffAPage(id) && !(file !== 'index' && aggregateReaders.test(id))) ||
-      (file === 'index' && maintained.test(id))
+    const forbidden = (module: PageModule) =>
+      (metakitKeptOffAPage(module, file === 'maintained/index') &&
+        !(file !== 'index' && aggregateReaders.test(module.id))) ||
+      (file === 'index' && maintained.test(module.id))
     expect([...built, ...source].filter(forbidden)).toEqual([])
   },
   120_000,
